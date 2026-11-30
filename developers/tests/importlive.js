@@ -89,7 +89,7 @@ check('extras: an older export without the Multibox players\' profiles leaves th
         vm.createContext(c);
         vm.runInContext('var defaultmapsettings = { mbInactive: "move", showMass: true, massFormat: 2, shortMass: true };\n' +
             'var LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));\n' +
-            'var LM_SETTINGS_SCHEMA = { massFormat: [1, 3, 1], mbInactive: { choices: ["move", "stay"] } };\n' + helpers.join('\n') + '\n' +
+            'var LM_SETTINGS_SCHEMA = { massFormat: { range: [1, 3, 1] }, mbInactive: { choices: ["move", "stay"] } };\n' + helpers.join('\n') + '\n' +
             'this.imp = function (importValue) {\n' + impLoop.replace(/\}\s*$/, '') + '\n};\n' +
             'this.app = { ' + liveSrc + ', saveSettings() { },\n' +
             ' setSettings(id, checked) { checked = lmSettingValue(id, checked); if (checked === undefined || !defaultmapsettings.hasOwnProperty(id)) return; defaultmapsettings[id] = checked; } };', c);

@@ -7,7 +7,9 @@ var defaultmapsettings = {
     webgl2Acceleration: true,
     /* cameraSpeed, commanderDelay, limLB, limTP, soundSplit and isAlphaChanged were removed:
      * nothing read them and no menu showed them. Old saves and imports that still have them
-     * are fine: loadSettings and importSettings skip keys that are not listed here. */
+     * are fine: loadSettings and importSettings skip keys that are not listed here. The same for
+     * spawnSpecialEffects, unlockedFPS, rotateMap, textStroke and mouseInvert: no switch and no
+     * effect any more (the settings test fails for a setting nothing uses). */
     jellyPhisycs: true,
     virusSound: false,
     onlineStatus: true,
@@ -15,12 +17,10 @@ var defaultmapsettings = {
     //massBooster: false,
     quickResp: true,
     autoResp: false,
-    spawnSpecialEffects: false,   /* retired: its spawn effect was taken out (no switch; kept so saved settings and scripts stay valid) */
     deathParticles: true,         /* particle burst when a cell is eaten */
     eatPulse: true,               /* brief size pulse on the eater cell */
     animatedRainbowColor: false,
     autoZoom: false,
-    unlockedFPS: false,
     highDPI: false,
     glAntialias: true,            /* WebGL anti-aliasing (MSAA); read when the GPU context is created */
     fpsLimit: 0,                  /* frames per second cap (0 = off): less heat/battery on laptops and phones */
@@ -108,7 +108,6 @@ var defaultmapsettings = {
     /* gamepadEnabled (support is always on) is gone: a saved value is skipped on load */
     //showPartyBots: false,
     showMiniMap: true,
-    rotateMap: true,              /* retired: it only started the removed map orientation server (no switch; kept so saved settings and scripts stay valid) */
     showMiniMapGrid: false,
     showMiniMapGuides: true,
     showExtraMiniMapGuides: true,
@@ -131,7 +130,6 @@ var defaultmapsettings = {
     hudEdgeThreats: false,        /* screen-edge arrows toward big cells that just left the screen */
     massFormat: 2,                /* mass text: 1 exact, 2 12.3k from 1000 (was Short mass), 3 auto; 0 of older versions = Short mass */
     virusesRange: false,
-    textStroke: false,            /* legacy: no switch and no effect (namesStroke / massStroke are used); kept for saved settings and old scripts */
     namesStroke: true,
     massStroke: true,
     bubbleCursorTracker: false,
@@ -146,7 +144,6 @@ var defaultmapsettings = {
     mouseWheelClick: false,
     mouseCommand4: false,
     mouseCommand5: false,
-    mouseInvert: false,           /* legacy: no switch and no effect (the mouse buttons have their own commands); kept for saved settings and old scripts */
     disableChat: false,
     coloredNicks: false,
     hideChat: false,
@@ -271,50 +268,226 @@ var defaultmapsettings = {
  * schema that stored and imported settings are checked against. (Comparing with
  * defaultmapsettings itself compared with whatever had been loaded into it.) */
 var LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));
-/* The valid values of the gameplay settings that are not plain switches or free text:
- * [min, max, step] (step 0 = any value in the range) or { choices: [...] }. It is the one
- * schema for loading, importing, profiles, the Theme Workshop, the cloud download and the
- * sliders (application.addSliderBox builds its range from it), so a value the slider
- * cannot show (fps limit -1, mass format 1.7) never reaches the game. Ranges and steps are
- * those of the menu sliders (the gamepad ones: ogario/modules/gamepad-ui.js). */
+/* The schema of the gameplay settings: one entry per setting of defaultmapsettings, its one
+ * definition next to the default.
+ *   owner      the feature that owns the setting (its Settings section, or the module)
+ *   consumers  the files that use it at runtime (file name without .js; a path from LMexpress/
+ *              where two files share a name); developers/tests/settings.js fails for a setting
+ *              nothing uses, a listed file that no longer uses it, a file that reads it
+ *              (defaultmapsettings.x) without being listed, and a setting read but not listed here
+ *   range      [min, max, step] (step 0 = any value in the range) of a number setting
+ *   choices    the valid values of a setting that is one of a list
+ *   from       old keys folded into it once on load and import (lmFoldLegacySettings and the
+ *              other folds below; dyinglight1load: LMexpress.js; the old mouse switches:
+ *              hotkeys-setup.js migrateMouseControls)
+ *   alias      a copy kept for scripts and older versions that follows that setting
+ * range and choices are the one rule for loading, importing, profiles, the Theme Workshop, the
+ * cloud download and the sliders (application.addSliderBox builds its range from it), so a value
+ * the slider cannot show (fps limit -1, mass format 1.7) never reaches the game. Ranges and steps
+ * are those of the menu sliders (the gamepad ones: ogario/modules/gamepad-ui.js). Every number
+ * setting has a range or choices. */
 var LM_SETTINGS_SCHEMA = Object.freeze({
-    fpsLimit: [0, 240, 10],
+    webgl2Acceleration: { owner: 'graphics', consumers: ['render-2d-overlays', 'render-frame', 'render-webgl-init', 'render-webgl-land', 'render-webgl-shaders'] },
+    jellyPhisycs: { owner: 'graphics', consumers: ['app-menu', 'render-el-map', 'render-frame', 'render-webgl-cells', 'render-webgl-init', 'render-webgl-text', 'map-settings', 'cell-model', 'auto-join'] },
+    virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu', 'render-webgl-cells', 'map-settings', 'cell-model', 'world-cell-updates'] },
+    onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'settings-theme'] },
+    potionsDrinker: { owner: 'mass', consumers: ['runtime-globals'] },
+    quickResp: { owner: 'respawn', consumers: ['app-core', 'gamepad', 'hotkeysCommand', 'LMmobile'] },
+    autoResp: { owner: 'respawn', consumers: ['app-core', 'app-menu', 'packet-dispatcher', 'world-cell-updates', 'hotkeysCommand', 'auto-join'] },
+    deathParticles: { owner: 'effects', consumers: ['theme-presets'] },
+    eatPulse: { owner: 'effects', consumers: ['map-settings', 'theme-presets', 'world-cell-updates'] },
+    animatedRainbowColor: { owner: 'cells', consumers: ['app-core', 'app-menu', 'map-settings'] },
+    autoZoom: { owner: 'camera', consumers: ['app-core', 'render-frame', 'world-state'] },
+    highDPI: { owner: 'graphics', consumers: ['app-menu', 'render-webgl-init', 'map-settings'] },
+    glAntialias: { owner: 'graphics', consumers: ['app-menu', 'render-webgl-shaders', 'map-settings'] },
+    fpsLimit: { owner: 'graphics', range: [0, 240, 10], consumers: ['app-menu', 'render-2d-overlays'] },
+    reducedMotion: { owner: 'expanding land', consumers: ['app-menu', 'render-frame', 'theme-presets', 'discovery', 'smalltools', 'standby-server', 'utils/dyinglight'] },
+    autoHideNames: { owner: 'names', consumers: ['autoplay', 'render-frame', 'render-webgl-init', 'render-webgl-text', 'cell-model'] },
+    autoHideMass: { owner: 'mass', consumers: ['autoplay', 'app-menu', 'render-webgl-init', 'render-webgl-text', 'cell-model'] },
+    autoHideFood: { owner: 'food', consumers: ['autoplay', 'app-menu', 'render-2d-overlays'] },
+    autoHideFoodOnZoom: { owner: 'food', consumers: ['autoplay', 'render-2d-overlays'] },
+    noNames: { owner: 'names', consumers: ['autoplay', 'app-core', 'app-menu', 'render-frame', 'render-webgl-init', 'render-webgl-text', 'cell-model'] },
+    optimizedNames: { owner: 'names', consumers: ['render-frame', 'cell-model'] },
+    hideMyName: { owner: 'names', consumers: ['autoplay', 'render-webgl-text', 'cell-model'] },
+    hideTeammatesNames: { owner: 'names', consumers: ['autoplay', 'app-core', 'app-menu', 'render-webgl-text', 'cell-model', 'hotkeysCommand'] },
+    showMass: { owner: 'mass', consumers: ['autoplay', 'app-core', 'app-menu', 'render-webgl-init', 'render-webgl-text', 'cell-model', 'hotkeysCommand'] },
+    showChat: { owner: 'chat', consumers: ['app-menu', 'render-frame', 'render-webgl-init', 'cell-model'] },
+    showChatMyOwn: { owner: 'chat', consumers: ['render-frame'] },
+    oneColoredSpectator: { owner: 'multibox', consumers: ['runtime-globals'] },
+    multiBoxShadow: { owner: 'multibox', consumers: ['app-chat-upload', 'app-menu', 'runtime-globals', 'cell-model'] },
+    mbInactive: { owner: 'multibox', choices: ['move', 'stay'], from: ['multiKeepMoving', 'mbFreeze'], consumers: ['app-menu', 'map-settings'] },
+    middleMultiView: { owner: 'multibox', consumers: ['render-frame', 'hotkeysCommand'] },
+    middleMultiViewWhenClose: { owner: 'multibox', consumers: ['app-menu', 'render-frame'] },
     /* how many players Add Player may open, the main one included (lmMbCapacity); it opens no
      * connection itself, so a saved or imported value never does either */
-    multiboxAmount: [2, 6, 1],
+    multiboxAmount: { owner: 'multibox', range: [2, 6, 1], consumers: ['app-menu', 'mb-players'] },
+    mbSwitchAfterDeath: { owner: 'multibox', consumers: ['app-menu', 'mb-players', 'world-cell-updates'] },
+    mbAutoRespawn: { owner: 'multibox', consumers: ['app-core', 'app-menu', 'spect'] },
+    cameraSmoothLerp: { owner: 'multibox', consumers: ['app-menu', 'render-frame'] },
+    centerWeightCamera: { owner: 'camera', consumers: ['render-frame'] },
+    mergeTimer: { owner: 'merge timer (engine/mergetimer)', from: ['optimizedMass'], consumers: ['anti', 'app-menu', 'render-2d-overlays', 'render-webgl-init', 'map-settings', 'cell-model', 'mergetimer'] },
+    shortMass: { owner: 'mass', alias: 'massFormat', consumers: ['app-menu', 'render-frame', 'render-webgl-text', 'map-settings', 'cell-model', 'world-cell-updates', 'ws-client', 'spect', 'director', 'hudhelpers'] },
+    cellContours: { owner: 'cells', consumers: ['render-webgl-cells', 'render-webgl-init', 'cell-model'] },
+    virMassShots: { owner: 'mass', consumers: ['autoplay', 'app-menu', 'render-frame', 'render-webgl-text', 'cell-model', 'world-cell-updates', 'ws-client', 'spect'] },
+    hideMyMass: { owner: 'mass', consumers: ['app-menu', 'render-webgl-text', 'cell-model'] },
+    hideEnemiesMass: { owner: 'mass', consumers: ['autoplay', 'app-menu', 'render-webgl-text', 'cell-model'] },
+    vanillaSkins: { owner: 'skins', consumers: ['app-core', 'app-menu', 'app-skins', 'runtime-globals', 'gui-context-chat'] },
+    ownVanillaSkin: { owner: 'skins', consumers: ['app-menu', 'app-skins', 'runtime-globals'] },
+    customSkins: { owner: 'skins', consumers: ['app-core', 'app-menu', 'app-skins', 'runtime-globals', 'render-webgl-init', 'render-webgl-text', 'cell-model', 'auto-join'] },
+    noSkins: { owner: 'skins', consumers: ['app-core', 'app-menu'] },
+    noColors: { owner: 'cells', consumers: ['app-core', 'app-menu', 'runtime-globals'] },
+    videoSkins: { owner: 'skins', consumers: ['app-menu', 'render-webgl-cells', 'map-settings', 'cell-model', 'dom-setup', 'auto-join'] },
+    videoDestorted: { owner: 'skins', consumers: ['app-menu', 'cell-model'] },
+    videoSkinsMusic2: { owner: 'skins', consumers: ['agar-actions', 'app-menu'] },
+    videoOthersSkinSoundLevelproportion: { owner: 'skins', consumers: ['agar-actions', 'app-menu'] },
+    myTransparentSkin: { owner: 'cells', consumers: ['render-webgl-cells', 'render-webgl-init', 'render-webgl-text', 'cell-model'] },
+    myCustomColor: { owner: 'cells', consumers: ['app-menu', 'runtime-globals', 'world-cell-updates', 'spect'] },
+    transparentCells: { owner: 'cells', consumers: ['render-webgl-cells', 'render-webgl-init', 'cell-model'] },
+    transparentViruses: { owner: 'cells', consumers: ['render-webgl-cells', 'cell-model'] },
+    transparentSkins: { owner: 'cells', consumers: ['app-core', 'render-webgl-cells', 'render-webgl-init', 'render-webgl-text', 'cell-model', 'hotkeysCommand'] },
+    showGrid: { owner: 'map', consumers: ['app-core', 'render-frame', 'render-webgl-land', 'hotkeysCommand', 'hudeditor-ui'] },
+    showBgSectors: { owner: 'map', consumers: ['app-core', 'app-menu', 'render-frame', 'render-webgl-land', 'map-settings', 'hotkeysCommand', 'auto-join'] },
+    showMapBorders: { owner: 'map', consumers: ['app-menu', 'render-frame', 'render-webgl-land', 'auto-join'] },
+    showGhostCells: { owner: 'helpers', consumers: ['app-core', 'app-menu', 'render-2d-overlays', 'auto-join'] },
+    showCellShadows: { owner: 'cells', consumers: ['render-webgl-init', 'cell-model'] },
     /* a single split is just the split key: a saved 1 is read as 2 */
-    lineSplitCount: [2, 4, 1],
-    lineSplitHold: [0, 3000, 100],
-    gamepadDeadzone: [0.05, 0.5, 0.01],
-    gamepadMoveRange: [0.15, 1, 0.01],
-    gamepadMoveCurve: [0.5, 3, 0.1],
-    gamepadZoomSens: [0.2, 4, 0.1],
-    gamepadTrigger: [0.1, 0.95, 0.05],
+    lineSplitCount: { owner: 'line split', range: [2, 4, 1], consumers: ['world-cell-updates'] },
+    lineSplitHold: { owner: 'line split', range: [0, 3000, 100], consumers: ['world-cell-updates'] },
+    stickyCell: { owner: 'hotkeys', consumers: ['app-menu', 'hotkeys-setup', 'input-handlers'] },
+    gamepadDeadzone: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', range: [0.05, 0.5, 0.01], consumers: ['gamepad', 'gamepad-ui'] },
+    gamepadMoveRange: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', range: [0.15, 1, 0.01], consumers: ['gamepad', 'gamepad-ui'] },
+    gamepadMoveCurve: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', range: [0.5, 3, 0.1], consumers: ['gamepad', 'gamepad-ui'] },
+    gamepadZoomSens: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', range: [0.2, 4, 0.1], consumers: ['gamepad', 'gamepad-ui'] },
+    gamepadTrigger: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', range: [0.1, 0.95, 0.05], consumers: ['gamepad', 'gamepad-ui'] },
+    gamepadInvertX: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', consumers: ['gamepad', 'gamepad-ui'] },
+    gamepadInvertY: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', consumers: ['gamepad', 'gamepad-ui'] },
+    gamepadInvertZoom: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', consumers: ['gamepad', 'gamepad-ui'] },
+    gamepadVibrate: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', consumers: ['gamepad', 'gamepad-ui'] },
+    showMiniMap: { owner: 'minimap', consumers: ['app-chat-upload', 'app-core', 'app-menu', 'hotkeysCommand'] },
+    showMiniMapGrid: { owner: 'minimap', consumers: ['app-menu', 'render-2d-overlays'] },
+    showMiniMapGuides: { owner: 'minimap', consumers: ['app-core', 'app-menu', 'app-skins', 'hotkeysCommand'] },
+    showExtraMiniMapGuides: { owner: 'minimap', consumers: ['app-menu', 'app-skins', 'auto-join'] },
+    showMiniMapGhostCells: { owner: 'minimap', consumers: ['app-menu', 'app-skins', 'auto-join'] },
+    showMiniMapTrail: { owner: 'minimap', consumers: ['app-menu', 'app-skins'] },
+    oneColoredTeammates: { owner: 'minimap', consumers: ['app-menu', 'gui-context-chat'] },
+    rainbowFood: { owner: 'food', consumers: ['render-2d-overlays', 'render-webgl-land', 'spect', 'auto-join'] },
+    oppColors: { owner: 'helpers', consumers: ['app-core', 'app-menu', 'app-skins', 'cell-model', 'world-cell-updates', 'spect', 'auto-join'] },
+    oppRings: { owner: 'helpers', consumers: ['app-core', 'app-menu', 'app-skins', 'render-2d-overlays', 'cell-model', 'world-cell-updates', 'spect', 'auto-join'] },
+    virColors: { owner: 'helpers', consumers: ['app-menu', 'render-webgl-cells', 'cell-model', 'world-cell-updates', 'spect', 'auto-join'] },
+    splitRange: { owner: 'helpers', consumers: ['app-core', 'app-menu', 'app-skins', 'render-2d-overlays', 'world-cell-updates', 'spect', 'auto-join'] },
+    qdsplitRange: { owner: 'helpers', consumers: ['render-2d-overlays', 'cell-model'] },
+    sdsplitRange: { owner: 'helpers', consumers: ['render-2d-overlays'] },
+    tripleSplitRange: { owner: 'helpers', consumers: ['render-2d-overlays', 'world-cell-updates', 'spect'] },
+    hudMoveDir: { owner: 'hud helpers (modules/hudhelpers)', consumers: ['discovery', 'hudhelpers'] },
+    hudMergeSound: { owner: 'hud helpers (modules/hudhelpers)', consumers: ['app-chat-upload', 'app-menu', 'discovery', 'hudhelpers'] },
+    hudRelativeMass: { owner: 'hud helpers (modules/hudhelpers)', consumers: ['app-menu', 'render-webgl-init', 'render-webgl-text', 'cell-model', 'discovery', 'hudhelpers'] },
+    hudEdgeTeammates: { owner: 'hud helpers (modules/hudhelpers)', consumers: ['discovery', 'hudhelpers'] },
+    hudEdgeThreats: { owner: 'hud helpers (modules/hudhelpers)', consumers: ['discovery', 'hudhelpers'] },
     /* 0 ("as Short mass") of older versions is folded before the check (lmFoldLegacySettings) */
-    massFormat: [1, 3, 1],
-    hudBlur: [0, 8, 1],
-    animation: [5, 200, 1],
-    macroFeeding: [1, 160, 1],
-    macroSplitDelay: [20, 120, 1],
-    macroPopSplitDelay: [100, 400, 10],
+    massFormat: { owner: 'mass', range: [1, 3, 1], from: ['shortMass'], consumers: ['app-menu', 'app-skins', 'render-webgl-init', 'render-webgl-text', 'map-settings', 'cell-model', 'economy-handlers', 'hudhelpers'] },
+    virusesRange: { owner: 'helpers', consumers: ['app-menu', 'render-frame', 'render-webgl-land', 'world-cell-updates', 'ws-client', 'spect', 'auto-join'] },
+    namesStroke: { owner: 'names', consumers: ['render-2d-overlays', 'render-frame', 'render-webgl-init', 'render-webgl-text', 'cell-model'] },
+    massStroke: { owner: 'mass', consumers: ['render-frame', 'render-webgl-init', 'render-webgl-text', 'cell-model'] },
+    bubbleCursorTracker: { owner: 'helpers', consumers: ['app-menu', 'render-2d-overlays', 'render-frame', 'map-settings'] },
+    bubbleInd: { owner: 'helpers', consumers: ['app-menu', 'render-2d-overlays'] },
+    cursorTracking: { owner: 'helpers', from: ['bubbleCursorTracker'], consumers: ['app-menu', 'render-2d-overlays', 'render-frame', 'map-settings'] },
+    FBTracking: { owner: 'helpers', consumers: ['render-2d-overlays', 'render-webgl-init', 'render-webgl-text', 'cell-model', 'economy-handlers'] },
+    teammatesInd: { owner: 'helpers', consumers: ['app-core', 'app-menu', 'render-webgl-init', 'render-webgl-text', 'cell-model', 'auto-join'] },
+    mouseSplit: { owner: 'hotkeys (old mouse switches, read once)', consumers: ['hotkeys-setup'] },
+    mouseFeed: { owner: 'hotkeys (old mouse switches, read once)', consumers: ['hotkeys-setup'] },
+    mouseWheelClick: { owner: 'hotkeys (old mouse switches, read once)', consumers: ['hotkeys-setup'] },
+    mouseCommand4: { owner: 'hotkeys (old mouse switches, read once)', consumers: ['hotkeys-setup'] },
+    mouseCommand5: { owner: 'hotkeys (old mouse switches, read once)', consumers: ['hotkeys-setup'] },
+    disableChat: { owner: 'chat', consumers: ['app-chat-upload', 'app-core', 'app-menu', 'packet-dispatcher'] },
+    coloredNicks: { owner: 'chat', consumers: ['app-chat-upload'] },
+    hideChat: { owner: 'chat', consumers: ['app-chat-upload', 'app-core', 'app-menu', 'hotkeysCommand'] },
+    chatSounds: { owner: 'chat', consumers: ['app-chat-upload', 'app-menu', 'map-settings', 'auto-join'] },
+    chatEmoticons: { owner: 'chat', consumers: ['app-chat-upload'] },
+    showChatBox: { owner: 'chat', consumers: ['app-chat-upload', 'app-core', 'app-menu'] },
+    showChatTranslation: { owner: 'chat translation (modules/i18n/chat-translation)', consumers: ['chat-translation'] },
+    hidecountry: { owner: 'chat', consumers: ['app-menu', 'snez-relay'] },
+    showChatImages: { owner: 'chat', consumers: ['app-chat-upload', 'app-menu', 'auto-join'] },
+    showChatVideos: { owner: 'chat', consumers: ['app-chat-upload', 'app-menu', 'auto-join'] },
+    showTop5: { owner: 'hud', consumers: ['app-core', 'app-menu', 'hotkeysCommand'] },
+    showTargeting: { owner: 'hud', consumers: ['app-chat-upload', 'app-core', 'app-menu', 'hotkeysCommand'] },
+    showLbData: { owner: 'hud', consumers: ['app-menu', 'economy-handlers'] },
+    lbHideBots: { owner: 'hud', consumers: ['economy-handlers'] },
+    lbPassToast: { owner: 'hud', consumers: ['economy-handlers'] },
+    showTime: { owner: 'stats', consumers: ['app-chat-upload', 'app-core', 'app-menu', 'hotkeysCommand', 'dom-setup'] },
+    showDevConsole: { owner: 'stats', consumers: ['app-core', 'app-menu', 'packet-dispatcher', 'profiler'] },
+    centeredLb: { owner: 'hud', consumers: ['app-core', 'app-menu'] },
+    tweenMaxEffect: { owner: 'hud', consumers: ['app-core', 'app-menu'] },
+    top5skins: { owner: 'hud', consumers: ['app-core', 'app-menu', 'auto-join'] },
+    showStats: { owner: 'stats', consumers: ['app-core', 'app-menu', 'hotkeysCommand', 'admin', 'LMmobile'] },
+    showStatsMass: { owner: 'stats', consumers: ['app-core', 'app-menu'] },
+    showStatsESTE: { owner: 'stats', consumers: ['app-core', 'app-menu'] },
+    showStatsEMTE: { owner: 'stats', consumers: ['app-core', 'app-menu'] },
+    showStatsMTE: { owner: 'stats', consumers: ['app-core', 'app-menu'] },
+    showStatsTTE: { owner: 'stats', consumers: ['app-core', 'app-menu'] },
+    showStatsPTE: { owner: 'stats', consumers: ['app-core', 'app-menu'] },
+    showStatsSTE: { owner: 'stats', consumers: ['app-core', 'app-menu', 'app-skins', 'world-cell-updates', 'spect'] },
+    showStatsN16: { owner: 'stats', consumers: ['app-core', 'app-menu'] },
+    showStatsWorldSize: { owner: 'expanding land', consumers: ['app-core', 'app-menu'] },
+    showStatsDecayInfo: { owner: 'expanding land', consumers: ['app-core', 'app-menu'] },
+    showStatsFPS: { owner: 'stats', consumers: ['app-core', 'app-menu', 'render-2d-overlays', 'utils/dyinglight'] },
+    showStatsAlive: { owner: 'stats', consumers: ['app-core', 'app-menu'] },
+    mergeRings: { owner: 'merge', consumers: ['app-menu', 'render-2d-overlays', 'map-settings'] },
+    mentionNotify: { owner: 'chat', consumers: ['app-chat-upload', 'app-menu'] },
+    chatShowId: { owner: 'chat', consumers: ['app-chat-upload'] },
+    rainbowMapBorders: { owner: 'map', consumers: ['app-menu', 'private-rooms'] },
+    hudBlur: { owner: 'hud', range: [0, 8, 1], consumers: ['app-core', 'app-menu'] },
+    showStatsPPS: { owner: 'stats', consumers: ['app-core', 'app-menu'] },
+    showStatsServerHz: { owner: 'expanding land', consumers: ['app-core', 'app-menu'] },
+    blockPopups: { owner: 'extras', consumers: ['app-core', 'app-menu'] },
+    gameOverStats: { owner: 'death recap (modules/deathrecap)', consumers: ['app-core', 'app-menu', 'core-init', 'packet-dispatcher', 'deathrecap', 'discovery'] },
+    coachToast: { owner: 'coach (modules/analytics)', consumers: ['analytics', 'discovery'] },
+    streamMode: { owner: 'stream mode', consumers: ['app-menu', 'snez-relay', 'utils/dyinglight'] },
+    hideSkinUrl: { owner: 'stream mode', consumers: ['app-menu', 'snez-relay'] },
+    showQuickMenu: { owner: 'menu', consumers: ['app-menu'] },
+    showQuickBots: { owner: 'menu', consumers: ['app-menu', 'gui-context-chat'] },
+    showSkinsPanel: { owner: 'menu', consumers: ['app-menu'] },
+    animation: { owner: 'graphics', range: [5, 200, 1], consumers: ['app-menu', 'cell-model'] },
+    macroFeeding: { owner: 'macros', range: [1, 160, 1], consumers: ['app-core'] },
+    macroSplitDelay: { owner: 'macros', range: [20, 120, 1], consumers: ['history-badges'] },
+    macroPopSplitDelay: { owner: 'macros', range: [100, 400, 10], consumers: ['history-badges'] },
     /* no menu control: the size ratio that makes a cell edible (4/3) and its inverse */
-    dominationRate: [1, 4, 0],
-    dominatedRate: [0.25, 1, 0],
-    profileNumber: [10, 54, 1],
-    zoomSpeedValue2: [-0.9, 0.9, 0.01],
-    videoSkinSoundLevel: [0, 1, 0.01],
-    leaderboardlimit: [10, 30, 5],
-    teamboardlimit: [5, 40, 5],
-    volMaster: [0, 1, 0.01],
-    volChat: [0, 1, 0.01],
-    volCommands: [0, 1, 0.01],
-    volGameplay: [0, 1, 0.01],
-    volNotifications: [0, 1, 0.01],
-    a11yTextScale: [1, 1.6, 0.05],
-    a11yHudTextScale: [1, 1.6, 0.05],
-    dyingLightIntensity: { choices: ['competitive', 'immersive', 'nightmare'] },
-    mbInactive: { choices: ['move', 'stay'] },
-    dyingLightVolume: [0, 1, 0.05]
+    dominationRate: { owner: 'helpers', range: [1, 4, 0], consumers: ['world-cell-updates', 'spect'] },
+    dominatedRate: { owner: 'helpers', range: [0.25, 1, 0], consumers: ['world-cell-updates', 'spect'] },
+    profileNumber: { owner: 'profiles', range: [10, 54, 1], consumers: ['app-menu'] },
+    suckAnimation: { owner: 'graphics', consumers: ['app-menu', 'map-settings', 'cell-model'] },
+    virusSpikes: { owner: 'mass', consumers: ['render-webgl-cells', 'cell-model'] },
+    virusGlow: { owner: 'cells', consumers: ['app-menu', 'render-webgl-cells', 'render-webgl-init', 'cell-model', 'auto-join'] },
+    borderGlow: { owner: 'map', consumers: ['app-menu', 'render-2d-overlays', 'render-webgl-land', 'map-settings', 'auto-join'] },
+    zoomSpeedValue2: { owner: 'camera', range: [-0.9, 0.9, 0.01], consumers: ['world-cell-updates'] },
+    videoSkinSoundLevel: { owner: 'skins', range: [0, 1, 0.01], from: ['volVideo'], consumers: ['agar-actions', 'app-menu', 'map-settings'] },
+    leaderboardlimit: { owner: 'leaderboard', range: [10, 30, 5], consumers: ['economy-handlers'] },
+    teamboardlimit: { owner: 'leaderboard', range: [5, 40, 5], consumers: ['app-core'] },
+    messageSound: { owner: 'sounds', consumers: ['app-chat-upload', 'app-core', 'app-menu', 'themeworkshop', 'LanguagePackHandler'] },
+    commandSound: { owner: 'sounds', consumers: ['app-chat-upload', 'app-core', 'app-menu', 'themeworkshop', 'LanguagePackHandler'] },
+    virusSoundurl: { owner: 'sounds', consumers: ['app-chat-upload', 'app-core', 'app-menu', 'render-webgl-cells', 'cell-model', 'world-cell-updates', 'themeworkshop', 'LanguagePackHandler'] },
+    notificationCentre: { owner: 'notifications (modules/notifications)', consumers: ['discovery', 'notifications'] },
+    x16Sound: { owner: 'sounds', consumers: ['app-chat-upload', 'app-menu', 'mb-camera-hud'] },
+    non16Sound: { owner: 'sounds', consumers: ['app-chat-upload', 'app-menu', 'mb-camera-hud'] },
+    agarToolTeam: { owner: 'agartool (modules/agartool)', consumers: ['agartool'] },
+    volMaster: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['agar-actions', 'notifications', 'utils/dyinglight'] },
+    volChat: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-chat-upload', 'app-menu', 'notifications'] },
+    volCommands: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-chat-upload', 'app-menu', 'notifications'] },
+    volGameplay: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-chat-upload', 'notifications', 'utils/dyinglight'] },
+    volNotifications: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-chat-upload', 'notifications'] },
+    audioDucking: { owner: 'sounds', consumers: ['notifications'] },
+    leftClick: { owner: 'hotkeys (mouse buttons)', from: ['mouseSplit'], consumers: ['hotkeys-setup'] },
+    rightClick: { owner: 'hotkeys (mouse buttons)', from: ['mouseFeed'], consumers: ['hotkeys-setup'] },
+    middleClick: { owner: 'hotkeys (mouse buttons)', from: ['mouseWheelClick'], consumers: ['hotkeys-setup'] },
+    mouse4Click: { owner: 'hotkeys (mouse buttons)', from: ['mouseCommand4'], consumers: ['hotkeys-setup'] },
+    mouse5Click: { owner: 'hotkeys (mouse buttons)', from: ['mouseCommand5'], consumers: ['hotkeys-setup'] },
+    a11yTextScale: { owner: 'accessibility (modules/accessibility)', range: [1, 1.6, 0.05], consumers: ['accessibility'] },
+    a11yHudTextScale: { owner: 'accessibility (modules/accessibility)', range: [1, 1.6, 0.05], consumers: ['settings-theme', 'accessibility'] },
+    dyingLight: { owner: 'dying light (modules/dyinglight)', from: ['dyinglight1load'], consumers: ['modules/dyinglight/dyinglight', 'utils/dyinglight'] },
+    dyingLightIntensity: { owner: 'dying light (modules/dyinglight)', choices: ['competitive', 'immersive', 'nightmare'], consumers: ['modules/dyinglight/dyinglight', 'utils/dyinglight'] },
+    dyingLightVolume: { owner: 'dying light (modules/dyinglight)', range: [0, 1, 0.05], consumers: ['modules/dyinglight/dyinglight', 'utils/dyinglight'] },
+    dyingLightCycle: { owner: 'dying light (modules/dyinglight)', consumers: ['runtime-globals', 'modules/dyinglight/dyinglight', 'utils/dyinglight'] },
+    dyingLightScares: { owner: 'dying light (modules/dyinglight)', consumers: ['modules/dyinglight/dyinglight', 'utils/dyinglight'] },
+    FacebookIDs: { owner: 'social (Facebook friends)', consumers: ['app-chat-upload', 'app-core', 'ws-client', 'smalltools'] }
 });
 /* the number of decimals of a step or bound (0.05 -> 2), to drop float noise after snapping */
 function lmSchemaDecimals(x) {
@@ -353,7 +526,7 @@ function lmSettingValue(key, value) {
         var n = typeof value === 'number' ? value : (typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN);
         if (!Number.isFinite(n)) return undefined;
         if (rule && rule.choices) return rule.choices.indexOf(n) >= 0 ? n : undefined;
-        return rule ? lmSchemaFit(rule, n) : n;
+        return rule && rule.range ? lmSchemaFit(rule.range, n) : n;
     }
     if (typeof def === 'string') {
         if (typeof value !== 'string') return undefined;
@@ -374,7 +547,7 @@ function lmFoldVideoVolume(s) {
     if (!Number.isFinite(f) || f >= 1) return true;
     var lv = lmSettingValue('videoSkinSoundLevel', s.videoSkinSoundLevel);
     if (lv === undefined) lv = LM_SETTINGS_DEFAULTS.videoSkinSoundLevel;
-    s.videoSkinSoundLevel = lmSchemaFit(LM_SETTINGS_SCHEMA.videoSkinSoundLevel, lv * Math.max(0, f));
+    s.videoSkinSoundLevel = lmSchemaFit(LM_SETTINGS_SCHEMA.videoSkinSoundLevel.range, lv * Math.max(0, f));
     return true;
 }
 /* Anti-aliasing (glAntialias) is fixed when the WebGL context is made: drawRender._lmGlAA is what

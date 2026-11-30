@@ -153,16 +153,14 @@
         }
     }
 
+    /* both set unlockedFPS off, a setting nothing read (it is gone); kept for scripts that call them */
     function changeFrameWork() {
-        if (window.defaultmapsettings) window.defaultmapsettings.unlockedFPS = false;
         if (window.application && typeof window.application.saveSettings === 'function') {
             window.application.saveSettings(window.defaultmapsettings, 'ogarioSettings');
         }
     }
 
-    function changeFrameWorkStart() {
-        if (window.defaultmapsettings) window.defaultmapsettings.unlockedFPS = false;
-    }
+    function changeFrameWorkStart() { }
 
     LM.boot.onLegendWebsite      = _lmOnLegendWebsite;
     LM.boot.launchLink           = _lmLaunchLink;

@@ -487,11 +487,9 @@
         setBgColor() {
             $('body').css('background-color', defaultSettings.bgColor);
         },
-        setFoodColor() {
-            if (defaultmapsettings.optimizedFood && drawRender) {
-                drawRender.preDrawPellet();
-            }
-        },
+        /* the food colour and size callback: food is drawn with the current theme values each frame
+         * (the pellet image of the removed optimizedFood setting is no longer used) */
+        setFoodColor() { },
         setIndicatorColor() {
             if (drawRender) {
                 drawRender.preDrawIndicator();

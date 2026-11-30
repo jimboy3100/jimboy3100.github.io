@@ -33,11 +33,12 @@ const D = ctx.LM_SETTINGS_DEFAULTS, SCH = ctx.LM_SETTINGS_SCHEMA, V = ctx.lmSett
 // ── S1 the schema
 check('every default is a valid value (nothing a player has by default changes)', Object.keys(D).every(k => V(k, D[k]) === D[k]));
 const numKeys = Object.keys(D).filter(k => typeof D[k] === 'number');
-check('every number setting has a range or a list of choices (also those without a slider)', numKeys.every(k => Object.prototype.hasOwnProperty.call(SCH, k)) || (console.log('   no rule: ' + numKeys.filter(k => !(k in SCH)).join(', ')), false));
-check('the schema names only real settings of the right type', Object.keys(SCH).every(k => k in D && (Array.isArray(SCH[k]) ? typeof D[k] === 'number' && SCH[k][0] <= SCH[k][1] : Array.isArray(SCH[k].choices))));
+const hasRule = k => Object.prototype.hasOwnProperty.call(SCH, k) && (Array.isArray(SCH[k].range) || Array.isArray(SCH[k].choices));
+check('every number setting has a range or a list of choices (also those without a slider)', numKeys.every(hasRule) || (console.log('   no rule: ' + numKeys.filter(k => !hasRule(k)).join(', ')), false));
+check('the schema names only real settings of the right type', Object.keys(SCH).every(k => k in D && (Array.isArray(SCH[k].range) ? typeof D[k] === 'number' && SCH[k].range[0] <= SCH[k].range[1] : !SCH[k].choices || Array.isArray(SCH[k].choices))));
 let offStep = [];
 Object.keys(SCH).forEach(k => {
-  const r = SCH[k];
+  const r = SCH[k].range;
   if (!Array.isArray(r) || !(r[2] > 0)) return;
   const n = Math.floor((r[1] - r[0]) / r[2] + 1e-9);
   for (let i = 0; i <= n; i++) { const v = Number((r[0] + i * r[2]).toFixed(6)); if (V(k, v) !== v) offStep.push(k + '=' + v + '->' + V(k, v)); }
@@ -65,7 +66,7 @@ const GONE = ['hudMergeCountdown', 'menuFpsCap', 'adaptivePerfTarget', 'adaptive
  * the chat #id are settings again, off by default, and a saved value is read */
 check('x16Sound / non16Sound / tripleSplitRange / lbHideBots / chatShowId: settings again, off by default, true kept', ['x16Sound', 'non16Sound', 'tripleSplitRange', 'lbHideBots', 'chatShowId'].every(k => D[k] === false && V(k, true) === true));
 check('removed settings are no settings any more (a saved value is ignored)', GONE.every(k => !(k in D) && !(k in SCH) && V(k, true) === undefined && V(k, 30) === undefined));
-check('line split: 2-4 splits per press, a saved 1 is read as 2', V('lineSplitCount', 1) === 2 && V('lineSplitCount', 4) === 4 && V('lineSplitCount', 9) === 4 && SCH.lineSplitCount[0] === 2);
+check('line split: 2-4 splits per press, a saved 1 is read as 2', V('lineSplitCount', 1) === 2 && V('lineSplitCount', 4) === 4 && V('lineSplitCount', 9) === 4 && SCH.lineSplitCount.range[0] === 2);
 check('gamepadMoveCurve 100 -> 3', V('gamepadMoveCurve', 100) === 3);
 check('massFormat 1.7 -> 2 (a mode, not a fraction)', V('massFormat', 1.7) === 2);
 check('fractional step values snap to the slider step', V('zoomSpeedValue2', -0.134) === -0.13 && V('volMaster', 0.123) === 0.12 && V('a11yTextScale', 1.12) === 1.1 && V('a11yHudTextScale', 1.12) === 1.1 && V('gamepadTrigger', 0.93) === 0.95);
@@ -81,7 +82,7 @@ check('settings without a slider have a range too (domination rate)', V('dominat
 check('booleans: "true"/"false" converted, other values refused', V('showMass', 'false') === false && V('showMass', 1) === undefined && V('showMass', true) === true);
 check('free text kept, unknown keys refused', V('messageSound', 'a,b') === 'a,b' && V('messageSound', 5) === undefined && V('noSuchSetting', 1) === undefined && V('__proto__', 1) === undefined);
 check('maximum Multibox players 2-6 (the players Add Player may open): an old 3 or 4 stays as it was, 6 is valid, 9 is 6, 1 is 2', V('multiboxAmount', 3) === 3 && V('multiboxAmount', 4) === 4 && V('multiboxAmount', 6) === 6 && V('multiboxAmount', 9) === 6 && V('multiboxAmount', 1) === 2);
-check('maximum Multibox players: shipped 2 (P1 + P2), the slider range 2-6 step 1', D.multiboxAmount === 2 && J(SCH.multiboxAmount) === J([2, 6, 1]) &&
+check('maximum Multibox players: shipped 2 (P1 + P2), the slider range 2-6 step 1', D.multiboxAmount === 2 && J(SCH.multiboxAmount.range) === J([2, 6, 1]) &&
   main.includes('this.addSliderBox(".multiBox", "multiboxAmount", 2, 6, 1);'));
 
 // ── S1 the import path of the settings file (the real loop of importSettings)
@@ -105,7 +106,7 @@ ctx.localStorage.setItem('ogarioSettings', JSON.stringify(saved));
 app.loadSettings();
 const S = ctx.defaultmapsettings;
 check('load: off-range/off-step values fitted, invalid choice keeps the default, valid values kept', S.fpsLimit === 150 && S.massFormat === 2 && S.macroFeeding === 3 && S.showMass === !D.showMass && S.positionClass === D.positionClass && S.messageSound === 'spam.mp3');
-check('HUD background blur: off (0) by default, 0-8 px, a saved value is read again', D.hudBlur === 0 && J(SCH.hudBlur) === J([0, 8, 1]) && S.hudBlur === 3 && V('hudBlur', 9) === 8);
+check('HUD background blur: off (0) by default, 0-8 px, a saved value is read again', D.hudBlur === 0 && J(SCH.hudBlur.range) === J([0, 8, 1]) && S.hudBlur === 3 && V('hudBlur', 9) === 8);
 /* applyHudBlur (the real method): a style only while the blur is above 0 */
 {
   const hb = { head: { kids: [], appendChild(e) { this.kids.push(e); e.parentNode = this; }, removeChild(e) { this.kids.splice(this.kids.indexOf(e), 1); } } };
@@ -233,7 +234,7 @@ S.lbPassToast = D.lbPassToast;
   pctx.defaultmapsettings.lbPassToast = false; step(6); step(5);
   check('pass toast off: nothing', toasts.length === 1);
 }
-check('sound mixer: the notification sounds volume (1) and audio ducking (off) are settings again, a saved value is read', D.volNotifications === 1 && D.audioDucking === false && J(SCH.volNotifications) === J([0, 1, 0.01]) && S.audioDucking === true && S.volNotifications === 0.2);
+check('sound mixer: the notification sounds volume (1) and audio ducking (off) are settings again, a saved value is read', D.volNotifications === 1 && D.audioDucking === false && J(SCH.volNotifications.range) === J([0, 1, 0.01]) && S.audioDucking === true && S.volNotifications === 0.2);
 vm.runInContext(cut('/* Settings > Sounds: a volume setting is a number', 'function checkIfPlayerIsInView'), ctx);
 S.volMaster = 0.5; S.volChat = 0.4; S.volGameplay = 1;
 check('sound volume: own volume x master; other sounds the master only; video level x master', Math.abs(ctx.lmSoundVolume('volChat') - 0.2) < 1e-12 && ctx.lmSoundVolume('volGameplay') === 0.5 && ctx.lmSoundVolume('') === 0.5 && Math.abs(ctx._lmVideoVol(0.8) - 0.4) < 1e-12);
@@ -907,6 +908,75 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
   check('Opponent rings off: neither rings nor bubbles drawn (the bubble style needs the rings)', r1.length === 0);
   check('Opponent rings on: the bubble style replaces the rings, off gives the rings', J(r2) === J([['bubbles']]) && J(r3) === J([['rings']]));
   Object.assign(dmsDep, D);
+}
+
+// ── S9 who owns a setting and who uses it (LM_SETTINGS_SCHEMA owner / consumers): the runtime files
+// (LMexpress, LMmobile) are scanned with comments and preset JSON texts left out, and without the
+// defaults and the schema themselves and the menu rows (addOptions / addSliderBox / addInputBox)
+{
+  const walk = (d, out) => {
+    for (const f of fs.readdirSync(path.join(root, d))) {
+      const p = d + '/' + f;
+      if (fs.statSync(path.join(root, p)).isDirectory()) { if (!/^(vendor|extension|node_modules)$/.test(f)) walk(p, out); }
+      else if (/\.js$/.test(f) && !/sniff|\.user\.js$/.test(f)) out.push(p);
+    }
+    return out;
+  };
+  const files = walk('LMexpress', []).concat(['LMmobile/LMmobile.js']);
+  const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\\'"`])\/\/[^\n]*/g, '$1')
+    .replace(/'(?:[^'\\\n]|\\.)*'/g, q => (q.indexOf('":') >= 0 ? "''" : q));
+  const toks = {}, src = {}, byName = {};
+  for (const f of files) {
+    let s = strip(fs.readFileSync(path.join(root, f), 'latin1'));
+    if (f.endsWith('map-settings.js')) s = s.slice(0, s.indexOf('var defaultmapsettings = {')) + s.slice(s.indexOf('function lmSchemaDecimals'));
+    if (f.endsWith('app-menu.js')) s = s.replace(/this\.add(Options|SliderBox|InputBox)\([^\n]*/g, ' ');
+    src[f] = s;
+    toks[f] = new Set(s.match(/[A-Za-z_$][\w$]*/g) || []);
+    const b = f.split('/').pop().replace(/\.js$/, '');
+    (byName[b] = byName[b] || []).push(f);
+  }
+  /* a consumer is a file name without .js, or a path from LMexpress/ where two files share the name */
+  const fileOf = c => (c.indexOf('/') >= 0 ? (files.includes('LMexpress/' + c + '.js') ? 'LMexpress/' + c + '.js' : null) : (byName[c] && byName[c].length === 1 ? byName[c][0] : null));
+  const nameOf = f => { const b = f.split('/').pop().replace(/\.js$/, ''); return byName[b].length === 1 ? b : f.replace(/^LMexpress\//, '').replace(/\.js$/, ''); };
+  const keys = Object.keys(D);
+  const noEntry = keys.filter(k => !(SCH[k] && typeof SCH[k].owner === 'string' && SCH[k].owner && Array.isArray(SCH[k].consumers)));
+  check('ownership: every setting has a schema entry with its owner and its consumers', noEntry.length === 0 || (console.log('   no entry: ' + noEntry.join(', ')), false));
+  const own = keys.filter(k => noEntry.indexOf(k) < 0);
+  /* a dead setting: no runtime file uses it (remove it, with its menu row, and fold a saved value
+   * into the setting that replaces it, if any) */
+  const dead = own.filter(k => !files.some(f => toks[f].has(k)));
+  check('ownership: no dead setting (every setting is used by runtime code)', dead.length === 0 || (console.log('   nothing uses: ' + dead.join(', ')), false));
+  const badFile = [], stale = [];
+  own.forEach(k => SCH[k].consumers.forEach(c => { const f = fileOf(c); if (!f) badFile.push(k + ':' + c); else if (!toks[f].has(k)) stale.push(k + ':' + c); }));
+  check('ownership: every consumer is one runtime file', badFile.length === 0 || (console.log('   no such file: ' + badFile.join(', ')), false));
+  check('ownership: every listed consumer still uses the setting', stale.length === 0 || (console.log('   no longer uses it: ' + stale.join(', ')), false));
+  /* direct reads: defaultmapsettings.x / legendmod5.x / defaultmapsettings['x'] */
+  const READ = /\b(?:defaultmapsettings|legendmod5)\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*['"]([\w$]+)['"]\s*\])/g;
+  /* values kept on the settings object that are no settings (never saved, no default): the debug
+   * switch of the top bar, Stream mode's "fog is on" mark, the potion auto-brew that only a script
+   * can switch on (no default, no menu row; economy-handlers.js autobrew) */
+  const NOT_SETTINGS = ['debug', 'streamModeFlag', 'autobrewing'];
+  const METHODS = ['hasOwnProperty'];
+  const unlisted = [], missing = [];
+  files.forEach(f => {
+    let m; READ.lastIndex = 0;
+    while ((m = READ.exec(src[f]))) {
+      const k = m[1] || m[2];
+      if (METHODS.indexOf(k) >= 0 || NOT_SETTINGS.indexOf(k) >= 0) continue;
+      if (!(k in D)) { if (missing.indexOf(k + ' (' + nameOf(f) + ')') < 0) missing.push(k + ' (' + nameOf(f) + ')'); continue; }
+      if (SCH[k] && Array.isArray(SCH[k].consumers) && SCH[k].consumers.indexOf(nameOf(f)) < 0 && unlisted.indexOf(k + ':' + nameOf(f)) < 0) unlisted.push(k + ':' + nameOf(f));
+    }
+  });
+  check('ownership: no setting is read in code without being in the schema', missing.length === 0 || (console.log('   read, not in the schema: ' + missing.join(', ')), false));
+  check('ownership: every file that reads a setting is one of its consumers', unlisted.length === 0 || (console.log('   not listed: ' + unlisted.join(', ')), false));
+  check('ownership: migration (from) and alias name other keys', own.every(k => (!SCH[k].from || (Array.isArray(SCH[k].from) && SCH[k].from.every(o => typeof o === 'string' && o !== k))) && (!SCH[k].alias || SCH[k].alias in D)));
+  check('ownership: the retired settings without effect are gone (saved values are skipped on load)', ['spawnSpecialEffects', 'rotateMap', 'textStroke', 'mouseInvert', 'unlockedFPS'].every(k => !(k in D) && !(k in SCH) && V(k, true) === undefined));
+  /* settings with the same type and the same consumers: candidates for one setting (a reviewed group
+   * of different things is fine; a genuine duplicate gets one key, the other folded into it) */
+  const same = {};
+  own.forEach(k => { const id = typeof D[k] + ':' + SCH[k].consumers.slice().sort().join(','); (same[id] = same[id] || []).push(k); });
+  const groups = Object.keys(same).filter(id => same[id].length > 1).map(id => same[id]);
+  console.log('     same type and consumers (' + groups.length + ' groups): ' + groups.map(g => g.join(' = ')).join('; '));
 }
 
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');

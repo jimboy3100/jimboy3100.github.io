@@ -10,9 +10,9 @@
   var sliders = 0, off = [];
   Object.keys(SCH).forEach(function (k) {
     var el = document.getElementById(k + '-slider');
-    if (!el || !$(el).closest('#og-options').length || !Array.isArray(SCH[k])) return;
+    if (!el || !$(el).closest('#og-options').length || !Array.isArray(SCH[k].range)) return;
     sliders++;
-    var r = SCH[k];
+    var r = SCH[k].range;
     if (Number(el.min) !== r[0] || Number(el.max) !== r[1] || (r[2] > 0 && Number(el.step) !== r[2])) off.push(k + ' range ' + el.min + '-' + el.max + '/' + el.step);
     if (Number(el.value) !== S[k]) off.push(k + ' shows ' + el.value + ', game ' + S[k]);
     var label = document.getElementById(k + '-value');
