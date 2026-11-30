@@ -33,7 +33,7 @@
     /**
      * Escape a value for safe insertion into HTML.
      * Handles null/undefined gracefully.
-     * @param {*} value
+     * @param {unknown} value
      * @returns {string}
      */
     function escapeHtml(value) {
@@ -45,7 +45,7 @@
     /**
      * Lighter escape: only &, <, >.
      * Used for language names and contexts where quotes are safe.
-     * @param {*} value
+     * @param {unknown} value
      * @returns {string}
      */
     function escapeBasic(value) {

@@ -3,7 +3,8 @@
  *   - checker directives: @ts-ignore, @ts-expect-error, @ts-nocheck. There are none and there must
  *     be none (AGENTS.md: no @ts-ignore); any one fails;
  *   - `any` in a type: in a .js file each `any` inside the {...} type of a JSDoc tag (@type {any},
- *     @param {Record<string, any>} x, @typedef {{ slot: any }} ...); in a .d.ts each `any` of the code
+ *     @param {Record<string, any>} x, @typedef {{ slot: any }} ...) and its JSDoc spellings {*} and
+ *     {?}, also as a part (Object<string, *>, Array<?>, {*=}); in a .d.ts each `any` of the code
  *     (comments and quoted strings left out).
  * The `any` counts per file are compared with developers/tests/fixtures/unsafetypes-baseline.json:
  * a file with more than its baseline fails (a file not in it has 0). Fewer is printed as an
@@ -29,6 +30,11 @@ const DIRECTIVE = /@ts-(?:ignore|expect-error|nocheck)\b/g;
 const ANY = /\bany\b/g;
 const noStrings = (s) => s.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g, '""');
 const count = (s, re) => (s.match(re) || []).length;
+/* the JSDoc spellings of any: {*} and {?} (the unknown type), also as a part ({Object<string, *>},
+ * {Array<?>}, {*=}, {function(*): *}); ?string (nullable) and string? are not */
+const JSDOC_ANY = /(?:^|[<,|(:\[{])\s*[*?]\s*(?=$|[>,|)\]}=])/g;
+/* a JSDoc type: its \n * continuation marks out, strings blanked; the number of any in it */
+const jsdocAny = (t) => { const s = noStrings(t.replace(/\n\s*\*(?!\/)/g, '\n')); return count(s, ANY) + count(s, JSDOC_ANY); };
 
 /* the type expressions of the JSDoc tags of a .js file: the balanced {...} after @tag */
 function jsdocTypes(src) {
@@ -59,7 +65,7 @@ for (const f of [...files].sort()) {
     if (d) directives.push(f + ': ' + d);
     const n = /\.d\.ts$/.test(f)
         ? count(noStrings(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')), ANY)
-        : jsdocTypes(src).reduce((a, t) => a + count(noStrings(t), ANY), 0);
+        : jsdocTypes(src).reduce((a, t) => a + jsdocAny(t), 0);
     if (n) anyCounts[f] = n;
 }
 const total = Object.values(anyCounts).reduce((a, n) => a + n, 0);

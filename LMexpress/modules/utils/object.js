@@ -41,7 +41,7 @@
 
     /**
      * Check if a value is a plain object (not null, not an array).
-     * @param {*} val
+     * @param {unknown} val
      * @returns {boolean}
      */
     function isObject(val) {
