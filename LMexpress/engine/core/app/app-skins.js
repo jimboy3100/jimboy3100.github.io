@@ -59,7 +59,15 @@
             /* The image is published under the resolved URL, but getCustomSkin looks up the
              * original one: remember original -> loaded key. */
             if (!app._skinUrlAlias) app._skinUrlAlias = {};
-            if (url !== origUrl) app._skinUrlAlias[origUrl] = url;
+            if (url !== origUrl && app._skinUrlAlias[origUrl] !== url) {
+                /* bounded like the other URL memos (one entry per spelling seen): started again
+                 * at 2000; a spelling still drawn is recorded again by its next getCustomSkin */
+                if (app._skinUrlAlias[origUrl] === undefined && (app._skinUrlAliasN = (app._skinUrlAliasN || 0) + 1) > 2000) {
+                    app._skinUrlAlias = {};
+                    app._skinUrlAliasN = 1;
+                }
+                app._skinUrlAlias[origUrl] = url;
+            }
 
             if (!app._failedSkinURLs) app._failedSkinURLs = {};
             if (!app._pendingSkinLoads) app._pendingSkinLoads = new Set();
@@ -540,7 +548,20 @@
                     return;
                 }
                 if (app._pendingSkinLoads) app._pendingSkinLoads.delete(url);
-                if (app._failedSkinURLs) app._failedSkinURLs[url] = Date.now();
+                if (app._failedSkinURLs) {
+                    var _lmFailNow = Date.now(), _lmFails = app._failedSkinURLs;
+                    _lmFails[url] = _lmFailNow;
+                    /* bounded: past 500 failed URLs, those whose longest cooldown (10 min) is over
+                     * are forgotten with their retry count (asked again, they load as a new URL) */
+                    if (Object.keys(_lmFails).length > 500) {
+                        for (var _lmFk in _lmFails) {
+                            if (_lmFailNow - _lmFails[_lmFk] >= 600000) {
+                                delete _lmFails[_lmFk];
+                                if (app._failedSkinRetries) delete app._failedSkinRetries[_lmFk];
+                            }
+                        }
+                    }
+                }
                 if (!(app._failedSkinRetries && app._failedSkinRetries[url])) console.warn("[LM] Skin URL failed to load: " + url);
             };
 
@@ -1563,6 +1584,9 @@
             var skinKeyUrl = this._lmSkinCacheKey(skinUrl);
             if (!this.customSkinsCache.hasOwnProperty(skinKeyUrl)) {
                 this.loadSkin(this.customSkinsCache, skinUrl, undefined, true);
+                /* loadSkin records the spelling's alias (again, after the bounded alias map
+                 * started over): an image already kept under the resolved key shows this frame */
+                skinKeyUrl = this._lmSkinCacheKey(skinUrl);
             }
             return skinKeyUrl;
         },
