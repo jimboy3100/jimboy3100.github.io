@@ -823,7 +823,8 @@ function lmDlSync() {
  * server's exact eat boundary, the same on every server. Users: the split range rings
  * (render-2d-overlays.js drawSplitRange, drawDoubleSplitRange, the triple split range and the
  * draw2Circles wrapper: the ring batches take (offset, mult) as before), the Dying Light threat
- * level below and the special-skin split waves (cell-model.js drawSpecialSkinDancer). Plain numbers
+ * level below, the special-skin split waves (cell-model.js drawSpecialSkinDancer) and the launch
+ * envelope of a split piece around its parent (mergetimer.js, singleSplitReach). Plain numbers
  * and functions: nothing is built per cell. Not here, on purpose: the split guide's 700 (the cursor
  * line's length cap), the mass ratios (Domination rate settings, compareCells), the merge time
  * (mergetimer.js), autoplay / bot distances and Practice's own physics. */

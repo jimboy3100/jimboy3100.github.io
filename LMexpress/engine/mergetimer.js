@@ -8,10 +8,19 @@
  * Driven by observations, not by polling: each owner (the main player, window.legendmod, and
  * each multibox unit, a Spect) reports its accepted world updates (onWorldCommit, called only
  * after an update was applied whole) and its split requests that went out (onSplitRequest).
- * A split is confirmed when a new own cell and an own cell that lost mass (more than 1/1.4 of
- * it) are seen across one or two accepted updates (the own id, opcode 32, can come before or
- * after the cell's record). New own cells without such a loss (a spawn, a reset, cells taken
- * over) and a mass loss without a new cell (feeding a small cell) arm nothing. Each owner is
+ * A split is inferred, never assumed: an own cell that lost mass (more than 1/1.4 of it) waits
+ * as a pending parent for up to 2 accepted updates (the own id, opcode 32, can come after the
+ * record of its new cell), and the new own cells of an update arm only with the parents they
+ * can have come from: no heavier than what the parent lost, inside its split launch envelope,
+ * and the parents' mass before the split about their kept mass plus the new cells (see match).
+ * Unrelated new own cells (a spawn, a reset, cells taken over, a reappearance), a mass loss
+ * without a new cell (feeding a small cell) and a set that does not add up arm nothing.
+ * New cells never wait for a later loss (no pending pieces): a split changes the parent's size
+ * in the server tick that makes the new cell, so both come in one world update; each parser
+ * (main standard / Garix / Sigmally, Spect.updateCells) reports an update only after applying
+ * it whole, and an own id (32) only makes own a cell a world update made (packet-dispatcher.js,
+ * world-cell-updates.js, spect.js _lmOwnAdd). The parent's loss is seen with its new cell's
+ * record or before it, never after; a new own cell seen before any loss stays unknown. Each owner is
  * apart, scoped to its connection generation and life; a death, a new life or a reconnect
  * starts it again, a focus change does nothing.
  * Cells first seen without an observed split (a setting turned on mid-life) are unknown (null):
@@ -26,7 +35,23 @@ window.ExternalScripts = true;
     "use strict";
 
     var LOSS = 1.4;          /* a parent keeps at most 1/1.4 of its mass in a split or a virus pop */
-    var STASH_COMMITS = 2;   /* a loss waits this many accepted updates for its new own cell */
+    var PEND_COMMITS = 2;    /* a parent's loss waits this many accepted updates for its new own cells */
+    var PEND_MS = 1000;      /* ... and at most this long (a stalled stream pairs no old loss) */
+    var PEND_MAX = 16;       /* pending parents per owner (agar.io: 16 cells a player) */
+    var PIECES_MAX = 16;     /* new own cells matched in one update; more: unknown */
+    /* Mass of a split set: the parents' mass before = their kept mass + the new cells, within
+     * 10 % + 20 per parent (not exact: food, an eject, an eat and the integer sizes of the
+     * protocol change it in the same update); a parent that ate a virus (pop) may gain one
+     * virus more. Assumption: a virus is at most 200 mass (agar.io: 100, grown by shots up to
+     * about 200 before it splits). */
+    var MASS_REL = 0.1, MASS_ABS = 20, POP_GAIN = 200;
+    /* The launch envelope of a new piece around its parent's position before the split:
+     * 2 x the split reach of the parent's radius (lmPhysicsRules.singleSplitReach, r + 760;
+     * twice, as two splits can land in one update: a double split macro), plus MOVE units a
+     * second the parent may have moved meanwhile. Assumption, the indicator model of the split
+     * range rings, not the server's exact physics: generous, as it only keeps far cells
+     * (another part of the map, another player's cell taken over) out of a set. */
+    var MOVE = 1000;
     var REQ_TTL = 2000;      /* ms a split request that went out waits for its split */
     var REQ_MAX = 8;         /* split requests kept per owner (a macro sends a few at once) */
 
@@ -186,8 +211,9 @@ window.ExternalScripts = true;
         if (!st && create) {
             st = {
                 owner: owner, dom: dom, gen: gen, life: life, lastT: -Infinity,
-                pIds: [], pMass: [], pCell: [], cIds: [], cMass: [], cCell: [],
-                fresh: [], lost: [], stash: [], stashLeft: 0, stashPop: false, reqs: [], armed: []
+                pIds: [], pMass: [], pCell: [], pX: [], pY: [], pT: -Infinity,
+                cIds: [], cMass: [], cCell: [], cX: [], cY: [],
+                upd: 0, fresh: [], pend: [], uf: [], reqs: [], armed: []
             };
             states.set(owner, st);
         }
@@ -223,12 +249,96 @@ window.ExternalScripts = true;
         if (st.armed.indexOf(cell) === -1) st.armed.push(cell);
     }
 
+    /** @param {number[]} uf @param {number} a @returns {number} */
+    function root(uf, a) {
+        while (uf[a] !== a) { uf[a] = uf[uf[a]]; a = uf[a]; }
+        return a;
+    }
+
+    /* Inside the launch envelope of pending parent e (its position before the split, the
+     * server's targetX / targetY, never the drawn one): a new piece at x, y seen at t. No
+     * position (or no split reach loaded) is no evidence. */
+    /** @param {LmMergePending} e @param {number} x @param {number} y @param {number} t @returns {boolean} */
+    function inReach(e, x, y, t) {
+        var rules = typeof lmPhysicsRules !== 'undefined' ? lmPhysicsRules : null;
+        if (!rules || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(e.x) || !Number.isFinite(e.y)) return false;
+        var dt = t - e.tp;
+        dt = dt > 0 ? (dt < PEND_MS ? dt : PEND_MS) : 0;
+        var reach = 2 * rules.singleSplitReach(e.r) + MOVE * dt / 1000;
+        var dx = x - e.x, dy = y - e.y;
+        return dx * dx + dy * dy <= reach * reach;
+    }
+
+    /* The split sets of this update. Each new own cell is linked to every pending parent it can
+     * have come from (no heavier than what that parent lost, within tolerance; inside its launch
+     * envelope); linked parents and cells form groups, and a group arms when its parents' mass
+     * before the split is about their kept mass plus its new cells (MASS_REL / MASS_ABS, one
+     * virus more after a pop). Which parent a cell came from inside a group is not decided (each
+     * deadline needs only the cell's own mass and the split's time); a group that does not add
+     * up (an unrelated cell next to a split, part of a set not own yet) stays unknown, its
+     * parents pending. Time: the group's parents' observed loss (the update that showed the
+     * mass drop, the latest of them), never the later update that brought the own ids: the
+     * split was before that loss was seen, so the deadline is not early and is the same for
+     * every reader. Cause: a virus eaten with a parent's loss labels it 'pop'; else one split
+     * request that went out before the loss labels every group armed in this update 'split'
+     * (one request splits every big enough cell; a group armed without one is 'unknown', and
+     * requests are taken only when a group arms). Neither links a cell to a parent. */
+    /** @param {LmMergeOwnerState} st @param {number} t */
+    function match(st, t) {
+        var pend = st.pend, fresh = st.fresh, P = pend.length, F = fresh.length, uf = st.uf;
+        var cMass = st.cMass, cCell = st.cCell, i, j, a, b, e;
+        if (!P || !F || F > PIECES_MAX) return;
+        uf.length = P + F;
+        for (i = 0; i < P + F; i++) uf[i] = i;
+        var linked = false;
+        for (j = 0; j < F; j++) {
+            var cj = fresh[j], cm = cMass[cj];
+            for (i = 0; i < P; i++) {
+                e = pend[i];
+                if (cm > e.prior - e.kept + MASS_REL * e.prior + MASS_ABS + (e.pop ? POP_GAIN : 0) || !inReach(e, st.cX[cj], st.cY[cj], t)) continue;
+                /* (a piece joins the parent's group: the roots are always parents) */
+                a = root(uf, i); b = root(uf, P + j);
+                if (a !== b) uf[b] = a;
+                linked = true;
+            }
+        }
+        if (!linked) return;
+        var seq = 0, req = -1, w = 0;
+        for (i = 0; i < P; i++) {
+            if (root(uf, i) !== i) continue;
+            var prior = 0, kept = 0, kids = 0, tol = 0, popd = false, at = -Infinity;
+            for (a = 0; a < P; a++) {
+                if (root(uf, a) !== i) continue;
+                e = pend[a];
+                prior += e.prior; kept += e.kept; tol += MASS_REL * e.prior + MASS_ABS;
+                if (e.pop) popd = true;
+                if (e.t > at) at = e.t;
+            }
+            for (j = 0; j < F; j++) if (root(uf, P + j) === i) kids += cMass[fresh[j]];
+            var gain = kept + kids - prior;
+            if (!(kids > 0) || gain < -tol || gain > tol + (popd ? POP_GAIN : 0)) continue;
+            if (!popd && req < 0) req = takeRequest(st, at) ? 1 : 0;
+            var kind = /** @type {LmMergeKind} */ (popd ? 'pop' : req ? 'split' : 'unknown');
+            if (!seq) seq = ++armSeqNext;
+            for (j = 0; j < F; j++) if (root(uf, P + j) === i) armCell(st, cCell[fresh[j]], cMass[fresh[j]], at, seq, kind);
+            for (a = 0; a < P; a++) {
+                if (root(uf, a) !== i) continue;
+                armCell(st, cCell[pend[a].j], cMass[pend[a].j], at, seq, kind);
+                pend[a].until = -1;
+            }
+        }
+        /* the parents of an armed group are no longer pending */
+        for (i = 0; i < P; i++) if (pend[i].until >= 0) pend[w++] = pend[i];
+        pend.length = w;
+    }
+
     /* One accepted update of one owner: compare its own cells with those of its last accepted
-     * update and arm the cells of a confirmed split. Reuses the state's arrays (no allocation
-     * per update; an arm makes one record per cell, reused on a re-split). */
+     * update, keep the parents that lost mass pending and arm the split sets (match). Reuses
+     * the state's arrays (no allocation per update; a loss makes one pending entry, an arm one
+     * record per cell, reused on a re-split). */
     /** @param {LmMergeOwnerState} st @param {ArrayLike<LmMergeOwnCell | null | undefined>} cells @param {number} n @param {number} t @param {boolean} pop */
     function observe(st, cells, n, t, pop) {
-        var cIds = st.cIds, cMass = st.cMass, cCell = st.cCell, k = 0, i, j, c, m, id;
+        var cIds = st.cIds, cMass = st.cMass, cCell = st.cCell, cX = st.cX, cY = st.cY, k = 0, i, j, c, m, id;
         for (i = 0; i < n; i++) {
             c = cells[i];
             if (!c || c.removed) continue;
@@ -236,9 +346,13 @@ window.ExternalScripts = true;
             if (id === undefined || id === null) continue;
             m = cellMass(c);
             if (!(m > 0) || !Number.isFinite(m)) continue;
-            cIds[k] = id; cMass[k] = m; cCell[k] = c; k++;
+            cIds[k] = id; cMass[k] = m; cCell[k] = c;
+            /* the server's position (targetX / targetY), not the drawn one; none: NaN */
+            cX[k] = typeof c.targetX === 'number' ? c.targetX : NaN;
+            cY[k] = typeof c.targetY === 'number' ? c.targetY : NaN;
+            k++;
         }
-        cIds.length = k; cMass.length = k; cCell.length = k;
+        cIds.length = k; cMass.length = k; cCell.length = k; cX.length = k; cY.length = k;
 
         /* records of cells that are no longer this owner's (merged, eaten, a pooled cell reused) */
         var armed = st.armed, w = 0;
@@ -250,45 +364,41 @@ window.ExternalScripts = true;
         }
         armed.length = w;
 
-        var fresh = st.fresh, lost = st.lost;
-        fresh.length = 0; lost.length = 0;
+        var fresh = st.fresh, pend = st.pend, upd = ++st.upd, w = 0, e;
+        fresh.length = 0;
+        /* pending parents still own (same cell, same id), within PEND_COMMITS updates and
+         * PEND_MS of their loss; e.j: their index in this update */
+        for (i = 0; i < pend.length; i++) {
+            e = pend[i];
+            j = k > 0 && upd <= e.until && t - e.t <= PEND_MS && e.cell.id === e.id ? cCell.indexOf(e.cell) : -1;
+            if (j !== -1) { e.j = j; pend[w++] = e; }
+        }
+        pend.length = w;
         /* (a new state has no prior cells: every cell is new, none lost, so its first update is the
          * baseline and arms nothing; one own cell left can be the parent of a split whose new cell is
          * not own yet: its loss waits) */
-        if (k > 0) {
-            for (j = 0; j < k; j++) {
-                var at = -1;
-                for (i = 0; i < st.pIds.length; i++) if (st.pIds[i] === cIds[j]) { at = i; break; }
-                if (at < 0 || st.pCell[at] !== cCell[j]) fresh.push(j);
-                else if (st.pMass[at] > cMass[j] * LOSS) lost.push(j);
-            }
-            var stashed = st.stashLeft > 0 && st.stash.length > 0;
-            if (k > 1 && fresh.length && (lost.length || stashed)) {
-                var kind = /** @type {LmMergeKind} */ (pop || (!lost.length && st.stashPop) ? 'pop' : takeRequest(st, t) ? 'split' : 'unknown');
-                var seq = ++armSeqNext;
-                for (i = 0; i < fresh.length; i++) armCell(st, cCell[fresh[i]], cMass[fresh[i]], t, seq, kind);
-                for (i = 0; i < lost.length; i++) armCell(st, cCell[lost[i]], cMass[lost[i]], t, seq, kind);
-                /* the parents of an earlier update whose new cells came only now (id after record) */
-                if (!lost.length) {
-                    for (i = 0; i < st.stash.length; i++) {
-                        j = cCell.indexOf(st.stash[i]);
-                        if (j !== -1) armCell(st, cCell[j], cMass[j], t, seq, kind);
-                    }
-                }
-                st.stash.length = 0; st.stashLeft = 0;
-            } else if (lost.length) {
-                st.stash.length = 0;
-                for (i = 0; i < lost.length; i++) st.stash.push(cCell[lost[i]]);
-                st.stashLeft = STASH_COMMITS;
-                st.stashPop = pop;
-            } else if (st.stashLeft > 0 && --st.stashLeft === 0) st.stash.length = 0;
-        } else {
-            st.stash.length = 0; st.stashLeft = 0;
+        for (j = 0; j < k; j++) {
+            var at = -1;
+            for (i = 0; i < st.pIds.length; i++) if (st.pIds[i] === cIds[j]) { at = i; break; }
+            if (at < 0 || st.pCell[at] !== cCell[j]) { fresh.push(j); continue; }
+            if (!(st.pMass[at] > cMass[j] * LOSS)) continue;
+            /* a parent that lost mass: pending (again: it keeps its first mass and position before
+             * the split, and its latest loss) */
+            for (i = 0; i < pend.length && pend[i].cell !== cCell[j]; i++);
+            if (i < pend.length) e = pend[i];
+            else if (pend.length < PEND_MAX) {
+                var pm = st.pMass[at];
+                e = { cell: cCell[j], id: cIds[j], prior: pm, r: Math.sqrt(pm * 100), x: st.pX[at], y: st.pY[at], tp: st.pT, kept: 0, t: t, until: 0, j: j, pop: false };
+                pend.push(e);
+            } else continue; /* (more than PEND_MAX: this loss stays unknown) */
+            e.kept = cMass[j]; e.t = t; e.until = upd + PEND_COMMITS; e.j = j;
+            if (pop) e.pop = true;
         }
+        if (k > 1) match(st, t);
 
         /* this update's cells are the next one's prior snapshot (the arrays swap) */
-        st.cIds = st.pIds; st.cMass = st.pMass; st.cCell = st.pCell;
-        st.pIds = cIds; st.pMass = cMass; st.pCell = cCell;
+        st.cIds = st.pIds; st.cMass = st.pMass; st.cCell = st.pCell; st.cX = st.pX; st.cY = st.pY;
+        st.pIds = cIds; st.pMass = cMass; st.pCell = cCell; st.pX = cX; st.pY = cY; st.pT = t;
     }
 
     /* The legacy projection, window.playerCellsId[id] of the main player's cells, while the

@@ -23,6 +23,8 @@ vm.createContext(ctx);
 i18n(ctx);
 /* the merge time comes from the merge timer (ogario/mergetimer.js), the one rule of every merge countdown */
 vm.runInContext(_lmReadSource(_lmResolvePath('ogario/' + 'mergetimer.js')), ctx);
+/* its split launch envelope: the split reach (boot/runtime-globals.js lmPhysicsRules, real code), loaded before it on the page */
+{ const rg = _lmReadSource('LMexpress/engine/core/boot/runtime-globals.js'), i = rg.indexOf('var lmPhysicsRules = {'); vm.runInContext(rg.slice(i, rg.indexOf('};', i) + 2), ctx); }
 vm.runInContext(src, ctx);
 vm.runInContext(src, ctx); /* loading twice must keep the first copy */
 const H = ctx.LMHudHelpers, P = H._pure;
@@ -95,14 +97,14 @@ check('the merge countdown in seconds is gone', !('countdownText' in P) && !('me
     const lmo = { ws: 'wss://test', _connectSeq: 1, _lmLife: 1 };
     const newOwner = () => ({ prevCount: 0, beep: false, seq: -1, beepSeq: 0, beepReady: false });
     const owner = newOwner();
-    const big = { id: 1, size: 200, targetSize: 200 }; /* mass 400 */
+    const big = { id: 1, size: 200, targetSize: 200, targetX: 0, targetY: 0 }; /* mass 400 */
     nowT = 0;
     MT.onWorldCommit(lmo, [big]);
     let r = P.trackMerge(owner, [big], 1);
     check('merge: one cell has nothing to merge', MT.remaining(big) === null && r === 0 && !owner.beep);
     nowT = 1000;
     big.targetSize = big.size = Math.sqrt(20000); /* split: 200 mass each */
-    const piece = { id: 2, size: big.size, targetSize: big.size };
+    const piece = { id: 2, size: big.size, targetSize: big.size, targetX: 0, targetY: 0 };
     MT.onWorldCommit(lmo, [big, piece]);
     r = P.trackMerge(owner, [big, piece], 2);
     const d = MT.duration(200);
@@ -122,27 +124,27 @@ check('the merge countdown in seconds is gone', !('countdownText' in P) && !('me
     /* option turned on mid-game: pieces without a seen split are unknown */
     const lmo2 = { ws: 'wss://test', _connectSeq: 1, _lmLife: 1 };
     const o2 = newOwner();
-    const a = { id: 11, size: 100, targetSize: 100 }, b = { id: 12, size: 100, targetSize: 100 };
+    const a = { id: 11, size: 100, targetSize: 100, targetX: 0, targetY: 0 }, b = { id: 12, size: 100, targetSize: 100, targetX: 0, targetY: 0 };
     MT.onWorldCommit(lmo2, [a, b]);
     const r2 = P.trackMerge(o2, [a, b], 2);
     check('merge: pieces from before are unknown, never ready', MT.remaining(a) === null && MT.remaining(b) === null && !o2.beep && r2 === 0);
     /* re-split of one piece arms it and its new piece, not the others */
     nowT += 20000;
     a.size = a.targetSize = Math.sqrt(5000);
-    const a2 = { id: 13, size: a.size, targetSize: a.size };
+    const a2 = { id: 13, size: a.size, targetSize: a.size, targetX: 0, targetY: 0 };
     MT.onWorldCommit(lmo2, [a, b, a2]);
     P.trackMerge(o2, [a, b, a2], 3);
     check('merge: re-split re-arms the split piece and the new one, not the others', MT.remaining(a) > 0 && MT.remaining(a2) > 0 && MT.remaining(b) === null && o2.beep);
     /* an older split's pieces ready, a new split not yet: no beep until a piece of the new one can merge */
     const lmo3 = { ws: 'wss://test', _connectSeq: 1, _lmLife: 1 };
     const o3 = newOwner();
-    const e1 = { id: 21, size: 200, targetSize: 200 };
+    const e1 = { id: 21, size: 200, targetSize: 200, targetX: 0, targetY: 0 };
     MT.onWorldCommit(lmo3, [e1]); P.trackMerge(o3, [e1], 1);
     nowT += 40; e1.size = e1.targetSize = Math.sqrt(20000);
-    const e2 = { id: 22, size: e1.size, targetSize: e1.size };
+    const e2 = { id: 22, size: e1.size, targetSize: e1.size, targetX: 0, targetY: 0 };
     MT.onWorldCommit(lmo3, [e1, e2]); P.trackMerge(o3, [e1, e2], 2);
     nowT += 40; e1.size = e1.targetSize = 100; e2.size = e2.targetSize = 100;
-    const e3 = { id: 23, size: 100, targetSize: 100 }, e4 = { id: 24, size: 100, targetSize: 100 };
+    const e3 = { id: 23, size: 100, targetSize: 100, targetX: 0, targetY: 0 }, e4 = { id: 24, size: 100, targetSize: 100, targetX: 0, targetY: 0 };
     MT.onWorldCommit(lmo3, [e1, e2, e3, e4]); P.trackMerge(o3, [e1, e2, e3, e4], 4);
     o3.beep = false; o3.beepSeq = 0; /* (the beep of that split played) */
     nowT += MT.duration(100) * 1000 + 1;
@@ -150,7 +152,7 @@ check('the merge countdown in seconds is gone', !('countdownText' in P) && !('me
     let r3 = P.trackMerge(o3, [e1, e2, e3, e4], 4);
     const oldReady = r3 === 4;
     nowT += 40; e1.size = e1.targetSize = Math.sqrt(5000);
-    const e5 = { id: 25, size: e1.size, targetSize: e1.size };
+    const e5 = { id: 25, size: e1.size, targetSize: e1.size, targetX: 0, targetY: 0 };
     MT.onWorldCommit(lmo3, [e1, e2, e3, e4, e5]);
     r3 = P.trackMerge(o3, [e1, e2, e3, e4, e5], 5);
     check('merge: old pieces ready, a new split counting: the beep waits for the new split', oldReady && r3 === 3 && o3.beep && !o3.beepReady);
@@ -270,7 +272,7 @@ check('the merge countdown in seconds is gone', !('countdownText' in P) && !('me
     ctx.application = { _lmOptSound: k => k, playSound: k => sounds.push(k) };
     let drawn = 0;
     const g = new Proxy({}, { get(t, k) { drawn++; return () => {}; }, set() { drawn++; return true; } });
-    const cell = { id: 1, x: 0, y: 0, size: 200, targetSize: 200, isPlayerCell: true, isInView: () => true };
+    const cell = { id: 1, x: 0, y: 0, targetX: 0, targetY: 0, size: 200, targetSize: 200, isPlayerCell: true, isInView: () => true };
     const LM = { play: true, integrity: true, isLegendWorld: false, playerCells: [cell], playerCellsMulti: [] };
     const R = { scale: 1, getLegendWorldAttachedRenderPoint: (x, y, o) => { o.x = x; o.y = y; return o; } };
     nowT = 100000;
@@ -278,7 +280,7 @@ check('the merge countdown in seconds is gone', !('countdownText' in P) && !('me
     MT.onWorldCommit(LM, LM.playerCells);
     H.frame(R, g, LM);
     cell.size = cell.targetSize = Math.sqrt(20000);
-    LM.playerCells = [cell, { id: 2, x: 50, y: 0, size: cell.size, targetSize: cell.size, isPlayerCell: true, isInView: () => true }];
+    LM.playerCells = [cell, { id: 2, x: 50, y: 0, targetX: 50, targetY: 0, size: cell.size, targetSize: cell.size, isPlayerCell: true, isInView: () => true }];
     nowT += 16; MT.onWorldCommit(LM, LM.playerCells); H.frame(R, g, LM);
     nowT += 5000; H.frame(R, g, LM);
     check('merge sound: not before the merge time', sounds.length === 0);
@@ -290,11 +292,11 @@ check('the merge countdown in seconds is gone', !('countdownText' in P) && !('me
     /* Expanding Land / LegendWorld: the server merges by the same rule, so the sound plays there too;
      * other servers (no agar.io host, not Expanding Land) stay silent */
     const playOn = (lm) => {
-        const c1 = { id: 1, x: 0, y: 0, size: 200, targetSize: 200, isPlayerCell: true, isInView: () => true };
+        const c1 = { id: 1, x: 0, y: 0, targetX: 0, targetY: 0, size: 200, targetSize: 200, isPlayerCell: true, isInView: () => true };
         Object.assign(LM, lm, { playerCells: [c1] });
         sounds.length = 0; nowT += 100000; MT.onWorldCommit(LM, LM.playerCells); H.frame(R, g, LM);
         c1.size = c1.targetSize = Math.sqrt(20000);
-        LM.playerCells = [c1, { id: 2, x: 50, y: 0, size: c1.size, targetSize: c1.size, isPlayerCell: true, isInView: () => true }];
+        LM.playerCells = [c1, { id: 2, x: 50, y: 0, targetX: 50, targetY: 0, size: c1.size, targetSize: c1.size, isPlayerCell: true, isInView: () => true }];
         nowT += 16; MT.onWorldCommit(LM, LM.playerCells); H.frame(R, g, LM);
         nowT += MT.duration(200) * 1000 + 5000; H.frame(R, g, LM);
         return sounds.length;

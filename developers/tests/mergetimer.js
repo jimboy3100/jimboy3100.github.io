@@ -31,6 +31,8 @@ ctx.legendmod5 = { mergeRings: true, mergeTimer: false, hudMergeSound: false };
 ctx.playerCellsId = {};
 vm.createContext(ctx);
 i18n(ctx);
+/* the split reach (boot/runtime-globals.js lmPhysicsRules, real code): the launch envelope of a split piece */
+{ const rg = _lmReadSource('LMexpress/engine/core/boot/runtime-globals.js'), i = rg.indexOf('var lmPhysicsRules = {'); vm.runInContext(rg.slice(i, rg.indexOf('};', i) + 2), ctx); }
 vm.runInContext(src, ctx);
 vm.runInContext(hudSrc, ctx);
 const MT = ctx.MergeTimerController, HP = ctx.LMHudHelpers._pure;
@@ -39,7 +41,7 @@ const LM = ctx.legendmod = { ws: 'wss://live.test', _connectSeq: 1, _lmLife: 1, 
 
 let nextId = 100;
 const sizeOf = (m) => Math.sqrt(m * 100);
-const mk = (mass, id) => ({ id: id === undefined ? nextId++ : id, size: sizeOf(mass), targetSize: sizeOf(mass), isPlayerCell: true, isInView: () => true, x: 0, y: 0 });
+const mk = (mass, id) => ({ id: id === undefined ? nextId++ : id, size: sizeOf(mass), targetSize: sizeOf(mass), isPlayerCell: true, isInView: () => true, x: 0, y: 0, targetX: 0, targetY: 0 });
 const setMass = (c, m) => { c.size = c.targetSize = sizeOf(m); };
 const unit = (n) => ({ number: n, connectionGeneration: 1, _lmLife: 1 });
 /* an accepted world update of owner; for the main player its cells are the page's own cells */
@@ -151,8 +153,194 @@ check('the API: the old members and the observation / read members', ['reset', '
     tick(40);
     const c = mk(200);
     commit(lm, [p, c]); /* 32 came: the cell is own in the next accepted update */
-    check('32 after 16: the next update with the new own cell arms both (at that update)', near(MT.remaining(p), d200) && near(MT.remaining(c), d200));
+    /* timed at the observed loss (40 ms ago), not at the update that brought the own id (OP-R05 deadline policy) */
+    check('32 after 16: the next update with the new own cell arms both (timed at the loss)', near(MT.remaining(p), d200 - 0.04) && near(MT.remaining(c), d200 - 0.04));
     /* 32 first: the id is pending without a cell, the update brings cell and loss together (above) */
+}
+
+/* ── OP-R05: split evidence. A new own cell arms only with a parent it can have come from: no
+ * heavier than the parent's loss, inside its launch envelope (lmPhysicsRules split reach around
+ * the parent's server position before the split), and the set's mass adding up. Requests and
+ * virus eats only label the cause. ── */
+{
+    let gen = 100;
+    const own = () => ({ ws: 'wss://live.test', _connectSeq: gen++, _lmLife: 1 });
+    /* a cell at a server position (targetX / targetY; the drawn x / y, never read, all at 0, 0) */
+    const at = (mass, x, y, id) => Object.assign(mk(mass, id), { targetX: x, targetY: y, x: 0, y: 0 }); /* (drawn: all still at one place) */
+    const none = (...cs) => cs.every((c) => MT.remaining(c) === null && MT.kind(c) === null);
+
+    /* normal: parent and new piece in one update (32 before 16), the piece inside the envelope */
+    {
+        const o = own(), p = at(400, 1000, 1000); commit(o, [p]);
+        tick(40); MT.onSplitRequest(o); setMass(p, 200);
+        const c = at(200, 1700, 1000); commit(o, [p, c]);
+        check('R05 same-update split: parent and piece armed, a split, 29 + 8/300 * mass from this update', near(MT.remaining(p), d200) && near(MT.remaining(c), d200) && MT.kind(c) === 'split' && MT.armSeq(p) === MT.armSeq(c));
+    }
+    /* loss before its piece (32 after 16): timed at the observed loss, for every reader */
+    {
+        const o = own(), p = at(400, 0, 0); commit(o, [p]);
+        tick(40); setMass(p, 200); commit(o, [p]);
+        const lossAt = now;
+        tick(40); commit(o, [p]);
+        tick(40);
+        const c = at(200, 800, 0); commit(o, [p, c]);
+        check('R05 loss first, piece own 2 updates later: both armed, timed at the loss (not at the confirmation)', near(MT.remaining(c), d200 - (now - lossAt) / 1000) && near(MT.remaining(p), MT.remaining(c)) && near(MT.progress(c), (now - lossAt) / 1000 / d200) && MT.seconds(c) === Math.ceil(d200 - 0.08));
+    }
+    /* a double split whose own ids both come late: the parent pending again keeps its mass before the first split */
+    {
+        const o = own(), p = at(800, 0, 0); commit(o, [p]);
+        tick(40); setMass(p, 400); commit(o, [p]);
+        tick(40); setMass(p, 200); commit(o, [p]);
+        tick(40); const c1 = at(400, 700, 0), c2 = at(200, 0, 700); commit(o, [p, c1, c2]);
+        check('R05 two losses, then both pieces own: one set (800 = 200 + 400 + 200), timed at the latest loss', near(MT.remaining(c2), d200 - 0.04) && near(MT.remaining(c1), MT.duration(400) - 0.04) && near(MT.remaining(p), d200 - 0.04));
+    }
+    /* piece before its parent's loss: not delivered by the supported protocols (the parent's new
+     * size and the new piece are in the same world update; an own id only adopts a cell that
+     * update made), so a new own cell without a loss seen stays unknown, also when a loss follows */
+    {
+        const o = own(), p = at(400, 0, 0, 7100); commit(o, [p]);
+        tick(40); const c = at(200, 300, 0, 7101); commit(o, [p, c]);
+        tick(40); setMass(p, 200); commit(o, [p, c]);
+        tick(40); commit(o, [p, c]);
+        check('R05 piece before the parent\'s loss (unsupported order): unknown, no countdown', none(p, c));
+    }
+    /* false pairing */
+    {
+        const o = own(), p = at(100, 0, 0), q = at(500, 2000, 0); commit(o, [p, q]);
+        tick(40); setMass(p, 60); /* an eject: lost more than 1/1.4 */
+        const u = at(300, 100, 0); commit(o, [p, q, u]); /* a cell taken over next to it */
+        check('R05 false pairing: an unrelated new cell heavier than the loss: unknown', none(p, u, q));
+        const o2 = own(), p2 = at(400, 0, 0); commit(o2, [p2]);
+        tick(40); setMass(p2, 200);
+        const far = at(200, 9000, 0); commit(o2, [p2, far]); /* mass fits, but across the map */
+        check('R05 false pairing: a new cell of the lost mass outside the launch envelope: unknown', none(p2, far));
+        const o3 = own(), p3 = at(400, 0, 0); commit(o3, [p3]);
+        tick(40); setMass(p3, 200); commit(o3, [p3]);
+        tick(1500); /* the stream stalls */
+        const late = at(200, 300, 0); commit(o3, [p3, late]);
+        check('R05 false pairing: a stale loss (1.5 s old, the next update) pairs with no new cell', none(p3, late));
+        /* the parent's cell object reused under another id before the new cell came */
+        const o4 = own(), p4 = at(400, 0, 0, 7200), k4 = at(300, 0, 500, 7201); commit(o4, [p4, k4]);
+        tick(40); setMass(p4, 200); commit(o4, [p4, k4]);
+        tick(40); p4.id = 7299; setMass(p4, 20); /* (now a small cell: with the old loss its mass would add up) */
+        const c4 = at(200, 300, 0, 7202); commit(o4, [p4, k4, c4]);
+        check('R05 false pairing: a pending parent\'s object reused under another id: unknown', none(p4, c4, k4));
+        /* the parent's id given to another cell object */
+        const o5 = own(), p5 = at(400, 0, 0, 7300), k5 = at(300, 0, 500, 7301); commit(o5, [p5, k5]);
+        tick(40); setMass(p5, 200); commit(o5, [p5, k5]);
+        tick(40); const r5 = at(200, 0, 0, 7300), c5 = at(200, 300, 0, 7302); commit(o5, [r5, k5, c5]);
+        check('R05 false pairing: a pending parent\'s id now another cell: unknown', none(r5, c5, k5));
+    }
+    /* several parents at once */
+    {
+        const o = own(), a = at(400, 0, 0), b = at(800, 10000, 0); commit(o, [a, b]);
+        tick(40); MT.onSplitRequest(o); MT.onSplitRequest(o); setMass(a, 200); setMass(b, 400);
+        const ca = at(200, 500, 0), cb = at(400, 10000, 600); commit(o, [a, b, ca, cb]);
+        check('R05 two parents split at once (one request): each set armed by its own mass, one split number', near(MT.remaining(ca), d200) && near(MT.remaining(b), MT.duration(400)) && near(MT.remaining(cb), MT.duration(400)) &&
+            MT.kind(a) === 'split' && MT.kind(cb) === 'split' && MT.armSeq(a) === MT.armSeq(cb));
+        tick(40); setMass(a, 100); const ca2 = at(100, 0, 400); commit(o, [a, b, ca, cb, ca2]);
+        check('  one request armed both sets: the second request is left for the next split', MT.kind(ca2) === 'split');
+        const o2 = own(), x = at(400, 0, 0), y = at(400, 10000, 0); commit(o2, [x, y]);
+        tick(40); setMass(x, 200); setMass(y, 200);
+        const cx = at(200, 400, 0), cy = at(200, 10000, 400), big = at(150, 10300, 0); commit(o2, [x, y, cx, cy, big]);
+        check('R05 two parents, one with an unrelated cell in its set: the clean set armed, the other unknown', near(MT.remaining(cx), d200) && near(MT.remaining(x), d200) && none(y, cy, big));
+        const o3 = own(), m = at(400, 0, 0), n = at(400, 300, 0); commit(o3, [m, n]);
+        tick(40); setMass(m, 200); setMass(n, 200);
+        const c1 = at(200, 0, 300), c2 = at(200, 300, 300), extra = at(200, 150, 150); commit(o3, [m, n, c1, c2, extra]);
+        check('R05 ambiguous: two parents close together and one new cell too many: all of them unknown', none(m, n, c1, c2, extra));
+        const o4 = own(), h = at(400, 0, 0), i4 = at(800, 300, 0); commit(o4, [h, i4]);
+        tick(40); setMass(h, 200); setMass(i4, 400);
+        const h1 = at(300, 0, 300), h2 = at(300, 300, 300); commit(o4, [h, i4, h1, h2]); /* the sum fits, each piece heavier than the smaller loss */
+        check('R05 pieces that add up only together (each heavier than one parent\'s loss): unknown', none(h, i4, h1, h2));
+    }
+    /* a merge and a split in one update */
+    {
+        const o = own(), a = at(400, 0, 0), b = at(100, 3000, 0), c = at(300, 3100, 0); commit(o, [a, b, c]);
+        tick(40); setMass(a, 200); setMass(c, 400);
+        const d = at(200, 500, 0); commit(o, [a, c, d]); /* b merged into c, a split */
+        check('R05 a merge elsewhere and a split at once: the split set armed, the merged cell unknown', near(MT.remaining(a), d200) && near(MT.remaining(d), d200) && none(c, b));
+        const o2 = own(), e = at(400, 0, 0), f = at(100, 100, 0); commit(o2, [e, f]);
+        tick(40); setMass(e, 300);
+        const g = at(200, 500, 0); commit(o2, [e, g]); /* f merged into e as it split: e kept more than 1/1.4 */
+        check('  a merge into the splitting parent hides its loss: unknown (no parent seen)', none(e, g, f));
+    }
+    /* virus pops */
+    {
+        const o = own(), v = at(400, 0, 0), small = [];
+        for (let i = 0; i < 12; i++) small.push(at(40, 20000 + i * 300, 0));
+        commit(o, [v].concat(small));
+        tick(40); setMass(v, 125); /* 400 + a virus of 100 = 4 x 125 */
+        const pieces = [at(125, 400, 0), at(125, -400, 0), at(125, 0, 400)]; /* 16 cells: 3 pieces only */
+        commit(o, [v].concat(small, pieces), true);
+        check('R05 pop limited by the cell count (ate a virus: the set gains its mass): a pop, the other cells unknown', MT.kind(v) === 'pop' && pieces.every((x) => MT.kind(x) === 'pop' && near(MT.remaining(x), MT.duration(125))) && none(...small));
+        const o1 = own(), v1 = at(400, 0, 0); commit(o1, [v1]);
+        tick(40); setMass(v1, 125); const ps1 = [at(125, 400, 0), at(125, -400, 0), at(125, 0, 400)]; commit(o1, [v1].concat(ps1), false);
+        check('  the same gain without a virus eaten: more than the tolerance, unknown', none(v1, ...ps1));
+        const o2 = own(), w = at(1000, 0, 0); commit(o2, [w]);
+        tick(40); setMass(w, 300);
+        const ps = [100, 100, 100, 100, 100, 100, 100].map((m, i) => at(m, 300 * Math.cos(i), 300 * Math.sin(i)));
+        commit(o2, [w].concat(ps.slice(0, 3)), true); /* part of the pop own in this update */
+        tick(40); commit(o2, [w].concat(ps), false);
+        check('R05 a pop seen in parts (3 pieces, then 4): the set never adds up in one update, unknown', none(w, ...ps));
+    }
+    /* split requests: label only, one taken per arm, kept when nothing armed */
+    {
+        const o = own(), p = at(400, 0, 0); commit(o, [p]);
+        MT.onSplitRequest(o);
+        tick(40); const u = at(200, 200, 0); commit(o, [p, u]); /* a new cell, no loss */
+        check('R05 a request and a new cell without a loss: unknown (a request proves no split)', none(p, u));
+        tick(40); setMass(p, 200); const c = at(200, 300, 0); commit(o, [p, u, c]);
+        check('  the request was not taken by the unarmed update: the split after it is a split', MT.kind(c) === 'split' && MT.kind(p) === 'split' && MT.remaining(u) === null);
+        const o2 = own(), q = at(800, 0, 0); commit(o2, [q]);
+        MT.onSplitRequest(o2); MT.onSplitRequest(o2);
+        tick(40); setMass(q, 400); const q1 = at(400, 300, 0); commit(o2, [q, q1]);
+        tick(40); setMass(q, 200); setMass(q1, 200); const q2 = at(200, 0, 300), q3 = at(200, 300, 300); commit(o2, [q, q1, q2, q3]);
+        tick(40); setMass(q2, 100); const q4 = at(100, 0, 500); commit(o2, [q, q1, q2, q3, q4]);
+        check('R05 a double split (2 requests, 2 updates): both splits; a third split without a request: unknown', MT.kind(q1) === 'split' && MT.kind(q3) === 'split' && MT.kind(q4) === 'unknown');
+        const o3 = own(), s = at(400, 0, 0); commit(o3, [s]);
+        MT.onSplitRequest(o3); tick(2500);
+        setMass(s, 200); const s1 = at(200, 300, 0); commit(o3, [s, s1]);
+        check('R05 an expired request (sent, the split never came): the next split is unknown', MT.kind(s1) === 'unknown');
+    }
+    /* ownership */
+    {
+        const o = own(), p = at(400, 0, 0); commit(o, [p]);
+        tick(40); setMass(p, 200); commit(o, [p]); /* its piece never became own (no 32) */
+        tick(40); commit(o, [p]); tick(40); commit(o, [p]);
+        tick(40); const late = at(200, 300, 0); commit(o, [p, late]);
+        check('R05 a piece whose ownership never came: the parent stays unknown, a cell own later is no split', none(p, late));
+        /* a cell moves from P2 to P3 while P3 has an unrelated loss of that mass, far from it */
+        const p2 = unit(2), p3 = unit(3); p2.connectionGeneration = p3.connectionGeneration = gen++;
+        const t2 = at(200, 8000, 0), k2 = at(300, 8000, 500), b3 = at(400, 0, 0); commit(p2, [t2, k2]); commit(p3, [b3]);
+        tick(40); setMass(b3, 200); commit(p2, [k2]); commit(p3, [b3, t2]);
+        check('R05 owner switch: the cell taken over is no split piece of the new owner, the old owner arms nothing', none(t2, k2, b3));
+    }
+    /* replay: a pending loss does not survive a seek back */
+    {
+        let rpT = 5000;
+        ctx.lmReplayClockMs = (lm) => lm && lm.ws.indexOf('imsolo.pro.replay') !== -1 ? rpT : null;
+        const R = { ws: 'wss://imsolo.pro.replay/r05', _connectSeq: gen++, _lmLife: 1 };
+        const p = at(400, 0, 0); commit(R, [p]);
+        rpT += 40; setMass(p, 200); commit(R, [p]);
+        rpT = 1000; commit(R, [p]); /* seek back */
+        rpT = 1040; const c = at(200, 300, 0); commit(R, [p, c]);
+        check('R05 replay seek back: the pending loss is gone, the new cell after it is unknown', none(p, c));
+        delete ctx.lmReplayClockMs;
+    }
+    /* P1-P6 apart: the same ids and positions on every owner, each owner's evidence its own */
+    {
+        const os = [1, 2, 3, 4, 5, 6].map((i) => { const u = unit(i); u.connectionGeneration = gen++; return u; });
+        const par = os.map(() => at(400, 0, 0, 1)); os.forEach((o, i) => commit(o, [par[i]]));
+        tick(40);
+        setMass(par[0], 200); commit(os[0], [par[0]]); /* P1: loss, its piece not own yet */
+        const p2c = at(200, 300, 0, 2); commit(os[1], [par[1], p2c]); /* P2: the same id and place, no loss */
+        setMass(par[2], 200); const p3c = at(200, 300, 0, 2); commit(os[2], [par[2], p3c]); /* P3: a split */
+        setMass(par[3], 200); const p4c = at(900, 300, 0, 2); commit(os[3], [par[3], p4c]); /* P4: no fit */
+        commit(os[4], [par[4]]); commit(os[5], [par[5]]);
+        check('R05 P1-P6: P3 armed; P1 pending, P2 a new cell without its own loss, P4 no fit: unknown', near(MT.remaining(p3c), d200) && none(par[0], p2c, par[1], par[3], p4c, par[4], par[5]));
+        tick(40); const p1c = at(200, 300, 0, 2); commit(os[0], [par[0], p1c]);
+        check('  P1\'s piece own now: P1 armed at its loss; P2 and P3 unchanged', near(MT.remaining(p1c), d200 - 0.04) && none(p2c) && near(MT.remaining(p3c), d200 - 0.04));
+    }
 }
 
 /* ── several owners at once: P1 and units P2-P6, apart; ids repeat across them ── */

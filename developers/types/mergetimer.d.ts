@@ -25,6 +25,9 @@ interface LmMassCell {
 interface LmMergeOwnCell extends LmMassCell {
     id?: number | string | null;
     removed?: boolean;
+    /* the server's position (not the drawn one): a split piece's launch envelope */
+    targetX?: number | null;
+    targetY?: number | null;
     isPlayerCell?: boolean;
     isPlayerCellMulti?: boolean;
 }
@@ -51,24 +54,54 @@ interface LmMergeOwnerState {
     gen: number;
     life: number;
     lastT: number;
-    /* the last accepted update's own cells (prior snapshot) and this one's, swapped per update */
+    /* the last accepted update's own cells (prior snapshot, its time pT) and this one's, swapped
+     * per update; x / y: the server's position (targetX / targetY), NaN when unknown */
     pIds: (number | string)[];
     pMass: number[];
     pCell: LmMergeOwnCell[];
+    pX: number[];
+    pY: number[];
+    pT: number;
     cIds: (number | string)[];
     cMass: number[];
     cCell: LmMergeOwnCell[];
-    /* indexes into this update's cells: new ones, ones that lost mass */
+    cX: number[];
+    cY: number[];
+    /* accepted updates observed (the pending window counts them) */
+    upd: number;
+    /* indexes into this update's cells: new ones */
     fresh: number[];
-    lost: number[];
-    /* parents that lost mass waiting for their new own cell (its id came after its record) */
-    stash: LmMergeOwnCell[];
-    stashLeft: number;
-    stashPop: boolean;
+    /* parents that lost mass, waiting for their new own cells (at most 16) */
+    pend: LmMergePending[];
+    /* the grouping of parents and new cells of one update (reused) */
+    uf: number[];
     /* times of split requests that went out */
     reqs: number[];
     /* cells with a record of this state */
     armed: LmMergeOwnCell[];
+}
+
+/* An own cell that lost more than 1/1.4 of its mass: a possible split parent, until its new
+ * own cells arm with it (match) or its window ends. */
+interface LmMergePending {
+    cell: LmMergeOwnCell;
+    /* the cell's id at its loss (the cell object reused under another id: no longer pending) */
+    id: number | string;
+    /* mass, radius and server position before the split, and that observation's time */
+    prior: number;
+    r: number;
+    x: number;
+    y: number;
+    tp: number;
+    /* mass kept at the (latest) loss, the time that loss was observed */
+    kept: number;
+    t: number;
+    /* the last accepted update (upd) it waits for; -1: armed */
+    until: number;
+    /* its index in the current update's cells */
+    j: number;
+    /* an own cell ate a virus in the update of its loss */
+    pop: boolean;
 }
 
 /* The merge timing of one armed cell. */
