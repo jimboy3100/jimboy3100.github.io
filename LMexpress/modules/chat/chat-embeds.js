@@ -185,6 +185,9 @@
                 });
             }
         } else if (MSGCOMMANDS.includes('https://agar.io/sip=151.80.91.73:1511')) {
+            /* the admin's reconnect: team lines only, as the Script commands (a replayed or
+             * AgarTool line asked to reconnect); the raw line leaves the chat either way */
+            if (trusted === false) { _lmRemoveCmdMsg(); return; }
             window.commandMsg = window.getParameterByName('com', MSGCOMMANDS);
             window.otherMsg   = window.getParameterByName('do', MSGCOMMANDS);
             _lmRemoveCmdMsg();

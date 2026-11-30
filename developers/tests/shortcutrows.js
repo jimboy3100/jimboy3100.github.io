@@ -146,6 +146,9 @@ check('disconnect in 2 minutes / now type their command line', typed.includes('h
 const t2 = toasts.length; node('#nick').v = 'Bob';
 ctx.MsgCommands1('https://agar.io/sip=151.80.91.73:1511&?do=&?com=EU-London', 'Admin', node('m5'));
 check('a teammate gets the reconnect toast', toasts.length === t2 + 1 && /asksReconnect/.test(toasts[t2].msg));
+const t2b = toasts.length; const m5b = node('m5b');
+ctx.MsgCommands1('https://agar.io/sip=151.80.91.73:1511&?do=&?com=EU-London', 'Admin', m5b, false);
+check('a reconnect line not from the team (AgarTool, replay): no toast, the raw line leaves the chat', toasts.length === t2b && m5b.removed, toasts.length - t2b);
 
 /* 6. the commander's target ([DosAttack] ...): team lines only, as Hello */
 ctx.legendmod = { mapOffsetX: 0, mapOffsetY: 0, drawCommander2: false };
