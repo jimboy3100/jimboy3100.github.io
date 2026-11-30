@@ -406,6 +406,17 @@
                     case 'autoResp':
                         this.setAutoResp();
                         break;
+                    /* the sound URL boxes (addInputBox): an import, a profile or a script loads the
+                     * new sound as typing in the box does (_lmOptionUi shows the URL) */
+                    case 'messageSound':
+                        if (!_lmSame) this.setMessageSound();
+                        break;
+                    case 'commandSound':
+                        if (!_lmSame) this.setCommandSound();
+                        break;
+                    case 'virusSoundurl':
+                        if (!_lmSame) this.setvirusSound();
+                        break;
                     case 'noSkins':
                         /* "No skins" was listed but had no setting, so the menu dropped it */
                         this.noSkins = !!checked;
@@ -595,7 +606,7 @@
             }
         },
         /* A setting's switch (and its Switchery, which follows a change event that does not
-         * bubble, so the settings handler is not run) or dropdown shows its value without
+         * bubble, so the settings handler is not run), dropdown or text box shows its value without
          * running anything; setSettings moves a slider itself. */
         _lmOptionUi(key) {
             if (typeof document === 'undefined' || !document.getElementById) return;
@@ -609,6 +620,9 @@
                 if (typeof app._lmDepRefresh === 'function' && !app._lmDepT) app._lmDepT = setTimeout(function () { app._lmDepT = null; try { /** @type {() => void} checked when the timer was set */ (app._lmDepRefresh)(); } catch (e) { } }, 0);
             } else if (el && el.tagName === 'SELECT' && el.value !== String(v)) {
                 el.value = String(v);
+            } else if (el && el.tagName === 'INPUT' && el.type === 'text' && el.value !== (v == null ? '' : String(v))) {
+                /* a text box of addInputBox (the sound URLs): its value, as a property (no HTML) */
+                el.value = v == null ? '' : String(v);
             }
         },
         profiling() {

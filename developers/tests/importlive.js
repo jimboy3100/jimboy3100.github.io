@@ -260,5 +260,31 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         !!r4.seen && r4.seen[0].nick === 'imported0', r4);
 }
 
+/* M9: an import with other sound URLs (messageSound, commandSound, virusSoundurl) loads them and
+ * shows them in their boxes. The real setSettings and _lmOptionUi run here. */
+{
+    const mcut = (a, b) => { const t = cut(og, a, b); return t.slice(0, t.lastIndexOf('},') + 1); };
+    const meth = [mcut('        setSettings(id, checked) {', "        /* A setting's switch (and its Switchery"), mcut("        _lmOptionUi(key) {", '        profiling() {')].join(',\n');
+    const c = { console: { log() { }, warn() { }, error: console.error }, Math, Date, JSON, Object, Array, Number, parseInt, isFinite, setTimeout() { }, clearTimeout() { } };
+    c.window = c; vm.createContext(c);
+    vm.runInContext(cut(og, 'var defaultmapsettings = {', '/* ─── §3.3 profiles'), c);
+    const box = (id) => ({ id, tagName: 'INPUT', type: 'text', value: '' });
+    const els = { messageSound: box('messageSound'), commandSound: box('commandSound'), virusSoundurl: box('virusSoundurl') };
+    c.document = { getElementById: (id) => els[id] || null };
+    vm.runInContext('var ogario = {}; var LM = {}; window.legendmod = LM; var loaded = window.loaded = [];\n' +
+        'function $() { var o = { val() { return o; }, text() { return o; } }; return o; }\n' +
+        'var application = window.application = { _lmSliderCb: {}, saveSettings() { },\n' +
+        ' setMessageSound() { loaded.push("chat " + defaultmapsettings.messageSound); }, setCommandSound() { loaded.push("command " + defaultmapsettings.commandSound); }, setvirusSound() { loaded.push("virus " + defaultmapsettings.virusSoundurl); },\n' +
+        meth + ' };', c);
+    const a = c.application;
+    a.setSettings('messageSound', 'https://x/chat.mp3');
+    a.setSettings('commandSound', 'https://x/cmd.mp3');
+    a.setSettings('virusSoundurl', 'https://x/virus.mp3');
+    a.setSettings('messageSound', 'https://x/chat.mp3');
+    check('M9: a new sound URL from setSettings (an import, a profile) is loaded once and shown in its box',
+        c.loaded.join() === 'chat https://x/chat.mp3,command https://x/cmd.mp3,virus https://x/virus.mp3' &&
+        els.messageSound.value === 'https://x/chat.mp3' && els.commandSound.value === 'https://x/cmd.mp3' && els.virusSoundurl.value === 'https://x/virus.mp3', c.loaded.join());
+}
+
 console.log(fail ? fail + ' failed' : 'all import checks passed');
 process.exit(fail ? 1 : 0);
