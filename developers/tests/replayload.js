@@ -107,6 +107,9 @@ check('link: http from an https page is refused, allowed from an http page', u('
 check('link: a user name or password in it is refused', u('https://user:pw@example.com/x.lm') === null);
 check('link: .lm only in the host name is refused', u('https://evil.lm.example.com/page') === null && u('https://x.lmfoo.com/a') === null);
 check('link: not a .lm file is refused', u('https://example.com/x.lmx') === null && u('') === null && u(null) === null);
+const tr = (s, pg) => !!(L.replayTrusted && L.replayTrusted(s, pg || page));
+check('link: files on the Legend Mod sites load without asking', ['https://www.legendmod.ml/x.lm', 'https://jimboy3100.github.io/x.lm', 'https://expanding.land/r/x.lm', 'https://agar.io/x.lm'].every(s => tr(s)));
+check('link: a file on another site is asked about first', !tr('https://example.com/x.lm') && !tr('https://www.legendmod.ml.evil.com/x.lm') && !tr('https://expanding.land.evil.com/x.lm') && !tr('nope'));
 
 /* ---- 4. downloads: out of order, cancelled, live game started meanwhile ---- */
 function deferred() { let res, rej; const p = new Promise((a, b) => { res = a; rej = b; }); return { p, res, rej }; }

@@ -562,6 +562,15 @@
         if (!name) return null;
         return { url: u.href, name: cleanText(name, 100) };
     }
+    /* a replay file on a Legend Mod site (or the page's own) loads by itself; one from any
+     * other site is asked about first (its packets would be played and kept in the library) */
+    var REPLAY_HOSTS = ['www.legendmod.ml', 'legendmod.ml', 'jimboy3100.github.io', 'expanding.land', 'www.expanding.land'];
+    function replayTrusted(url, page) {
+        var h = '', p = '';
+        try { h = new URL(url).hostname.toLowerCase(); } catch (e) { return false; }
+        try { p = page ? new URL(page).hostname.toLowerCase() : ''; } catch (e) { }
+        return REPLAY_HOSTS.indexOf(h) !== -1 || (!!p && h === p);
+    }
     /* a download's text, refused as soon as it passes max bytes (Content-Length first, then
      * while it streams); cur() false = the download was replaced: it stops */
     function readCapped(r, max, cur) {
@@ -651,7 +660,7 @@
         validateRecord: validateRecord, parseTags: parseTags, sortRecords: sortRecords, searchRecords: searchRecords,
         packPackets: packPackets, unpackPackets: unpackPackets, lmFileParts: lmFileParts, parseLmText: parseLmText,
         fileSpec: fileSpec, fmtTime: fmtTime, serverLabel: serverLabel,
-        LIMITS: LIMITS, strView: strView, sideOut: sideOut, replayUrl: replayUrl, readCapped: readCapped,
+        LIMITS: LIMITS, strView: strView, sideOut: sideOut, replayUrl: replayUrl, replayTrusted: replayTrusted, readCapped: readCapped,
         urlLoader: urlLoader, urlPlan: urlPlan
     };
 
@@ -1614,6 +1623,7 @@
         var u = replayUrl(url, location.href);
         if (!u) { toast('warning', String(url || '').indexOf('.lm') === -1 ? T('urlNotLm') : T('urlBad')); return; }
         if (typeof fetch !== 'function') { toast('error', T('urlFailed')); return; }
+        if (!replayTrusted(u.url, location.href) && !window.confirm(T('title') + ': ' + T('import') + '?\n\n' + u.url)) return;
         urlJob.load({ url: u.url, name: u.name, start: start, end: end });
     }
     function urlOpen(key, start, end) {
