@@ -2037,22 +2037,39 @@ $("#ogario-theme").click(function() {
 </div>
 </div>
 <script>
-var xhttp = new XMLHttpRequest();
+/* The old cloud record of a Social ID (saved with the "LMSettings" password). The mod now keeps cloud
+ * settings behind the player's Facebook / Google login (cloud-settings.js) and leaves "{}" here, which
+ * this page cannot read: it says so instead of showing an empty theme. */
 function SNEZOgarDownload() {
-	var userid = $('#import-settings').val();
-    if (userid == "" || userid == null) {
-        alert(lmT('site.themes.pleaseUseAValidSocialId'))
-    } else {
-        getSNEZ("https://api.legendmod.ml/lm-settings", userid, "LMSettings");
-        var responseSNEZ = xhttp.response;
-        $('#export-settings').val(unescape(responseSNEZ));
+	var userid = $.trim($('#import-settings').val() || '');
+    if (!userid) {
+        alert(lmT('site.themes.pleaseUseAValidSocialId'));
+        return;
     }
+    getSNEZ("https://api.legendmod.ml/lm-settings", userid, "LMSettings", function (status, text) {
+        if (status === 0) { alert(lmT('site.themes.cloudDownloadNetwork')); return; }
+        if (status === 404) { $('#export-settings').val(''); alert(lmT('site.themes.cloudDownloadMoved')); return; }
+        if (status !== 200) { alert(lmT('site.themes.cloudDownloadFailed', [status])); return; }
+        var body = text || '';
+        try { body = decodeURIComponent(body); } catch (e) { try { body = unescape(body); } catch (e2) { } }
+        if (!$.trim(body) || $.trim(body) === '{}' || $.trim(body) === 'null') {
+            $('#export-settings').val('');
+            alert(lmT('site.themes.cloudDownloadMoved'));
+            return;
+        }
+        $('#export-settings').val(body);
+    });
 }
-function getSNEZ(server, username, password) {
-    xhttp.open("GET", server, false);
-    xhttp.setRequestHeader("username", username);
-    xhttp.setRequestHeader("password", password);
-    xhttp.send();
+function getSNEZ(server, username, password, done) {
+    var xhttp = new XMLHttpRequest();
+    try {
+        xhttp.open("GET", server, true);
+        xhttp.setRequestHeader("username", username);
+        xhttp.setRequestHeader("password", password);
+        xhttp.onload = function () { done(xhttp.status, xhttp.responseText); };
+        xhttp.onerror = function () { done(0, ''); };
+        xhttp.send();
+    } catch (e) { done(0, ''); }
 }
 
 </script>
