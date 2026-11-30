@@ -289,11 +289,13 @@
             }
         }
 
+        /* a disabled Buy button (buying, reward or offer only: setSkinBuyButtonPending) keeps its own
+         * dimmed look: this every-3-s pass made it look clickable again */
         if (!allReady) {
-            $('.skin-btn-equip, .skin-btn-buy').css({ opacity: 0.4, cursor: 'not-allowed', pointerEvents: 'none' });
+            $('.skin-btn-equip, .skin-btn-buy:not([disabled])').css({ opacity: 0.4, cursor: 'not-allowed', pointerEvents: 'none' });
             $('#unequipSkinBtn').css({ opacity: 0.4, cursor: 'not-allowed', pointerEvents: 'none' });
         } else {
-            $('.skin-btn-equip, .skin-btn-buy').css({ opacity: 1, cursor: 'pointer', pointerEvents: 'auto' });
+            $('.skin-btn-equip, .skin-btn-buy:not([disabled])').css({ opacity: 1, cursor: 'pointer', pointerEvents: 'auto' });
             $('#unequipSkinBtn').css({ opacity: 1, cursor: 'pointer', pointerEvents: 'auto' });
         }
 
