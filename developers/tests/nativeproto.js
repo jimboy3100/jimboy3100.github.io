@@ -277,7 +277,8 @@ ok(crep.connection.state === null && cst.state === 'open' && cst.why === 'server
 // the hooks: one guarded check each where the role timing is off
 {
     const rd = (f) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', ...f.split('/')), 'utf8');
-    const sp = rd('spect.js'), eh = rd('core/world/economy-handlers.js'), wc = rd('core/world/world-cell-updates.js');
+    /* spect.js is type checked: a JSDoc cast of a name, /** @type {T} why *\/ (a.b), reads as a.b */
+    const sp = rd('spect.js').replace(/\/\*\* @type \{[^}]*\}[^*]*\*\/ \(([\w.]+)\)/g, '$1'), eh = rd('core/world/economy-handlers.js'), wc = rd('core/world/world-cell-updates.js');
     const on = 'window.clientProfiler && window.clientProfiler.netOn';
     ok(sp.split(on).length - 1 === 6 && sp.indexOf('window.clientProfiler.net.apply(this, tApply);') > 0 && sp.indexOf('if (net && me) net.sent(went === true);') > 0 &&
         sp.indexOf('if (P) P.tileQWait(w);') > 0 && sp.indexOf('if (P) P.tileQSlice(depth, now - t0, late);') > 0, 'spect.js: message, decode error, decompression, world update, cursor timer and tile queue (GQ-R05: one check per slice) hooks');

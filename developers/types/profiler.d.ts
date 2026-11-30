@@ -29,11 +29,11 @@ interface LmAuditSource {
     isLegendWorld?: boolean;
     ws?: string | null;
     gameMode?: string;
-    integrity?: boolean;
+    integrity?: boolean | null;
     closedByUser?: boolean;
     /* a spect.js socket's generation; the main connection's is _connectSeq */
     connectionGeneration?: ConnectionGeneration;
-    _connectSeq?: ConnectionGeneration;
+    _connectSeq?: ConnectionGeneration | undefined;
     /* the own cells: the main player's / a unit's (spect.js getOwnPlayerCells) */
     playerCells?: LmCell[];
     _lmOwn?: LmCell[];

@@ -13,6 +13,8 @@ interface LmWuBuffer extends Uint8Array {
     readUInt16LE(offset: number): number;
     readUInt32LE(offset: number): number;
     readInt32LE(offset: number): number;
+    /* spect.js reads the border (opcode 64) */
+    readDoubleLE(offset: number): number;
 }
 /* a record layout of _lmWorldWalk (LM._lmWuLay): head bytes after the id up to and with the flags,
  * fl the flags byte in them, z a string after them (Sigmally), leg protocol 6-10 extras (no extended
@@ -49,12 +51,5 @@ interface LmWave {
 }
 /* getLineSplitSettings: the Line split settings, clamped */
 interface LmLineSplitSettings { splits: number; delay: number; hold: number; }
-/* what a multibox unit (spect.js Spect, not checked) has besides multibox.d.ts LmMbUnit and these
- * parsers read: its own cells' smallest / biggest mass and their recalculation (recalculatePlayerMass,
- * compareCells, updateMultiboxUnitPositions). They belong in LmMbUnit (multibox.d.ts); until then the
- * reads cast the unit to LmMbUnit & LmWuUnitMass. */
-interface LmWuUnitMass {
-    playerMinMass: number;
-    playerMaxMass: number;
-    calculatePlayerMassAndPosition(): void;
-}
+/* a multibox unit's own cells' smallest / biggest mass and their recalculation (recalculatePlayerMass,
+ * compareCells, updateMultiboxUnitPositions): LmMbUnit's (Spect, engine/spect.js, checked) */

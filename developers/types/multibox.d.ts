@@ -1,6 +1,6 @@
 /* Multibox players (core/multibox/mb-players.js, mb-camera-hud.js; application in core/app/).
  * A unit is a spect.js connection (player true; window.spects also holds the Full Map tiles and the
- * spectator, the same class): only the members the checked files read are typed, no index signature.
+ * spectator, the same class Spect, LmMbUnit below), no index signature.
  * Selection (no other writer):
  *  - lmMbPlayers.selectPlayer(target, why) is the one selection operation: the user's kinds
  *    ('roster', 'switch', 'api', 'user') go to application._lmMbFocus (a dead unit chosen respawns
@@ -13,16 +13,27 @@
  *    It spawns nothing.
  *  - lmMbProfileIdx(p) only reads the profile a player plays (-1: unassigned);
  *    application.ensureMbSlots() is the allocator of application.mbSlots. */
-interface LmMbUnit {
+/* A unit is the class Spect of engine/spect.js (checked): one type, LmMbUnit is its name in the
+ * contracts. The `interface Spect` blocks of the .d.ts files merge into that class: they hold the
+ * data members other files read or write (one definition each; spect.js's own assignments are
+ * checked against them). Its methods and the members only spect.js uses are typed by spect.js's
+ * JSDoc (a method or accessor is never declared here too: a merged method would only add an overload).
+ * types/lm-globals.d.ts is the first entry of tsconfig.check.json so that these declarations are
+ * bound before spect.js's assignments to the same members (TypeScript 5.4 otherwise takes such an
+ * assignment as the member's declaration and stops on an internal assertion). */
+type LmMbUnit = Spect;
+interface Spect {
     /* true: a multibox player (false: a Full Map tile or the in-game spectator) */
     player: boolean;
     number: ConnectionId;
-    slotId: PlayerSlotId;
+    /* its player slot (lmMbPlayers), 0: a spectator */
+    slotId: PlayerSlotId | 0;
     /* one per occupancy of the slot (lmMbPlayers.reserve) */
     slotEpoch: number;
     connectionGeneration: ConnectionGeneration;
     socket: WebSocket | null;
-    active: boolean;
+    /* alive (its first own cell; null: a new socket, before one) */
+    active: boolean | null;
     /* its lifecycle state, written only by lmMbPlayers.unitTo (Spect._lmUnitSync where its flags change) */
     _lmUnitState?: LmMbUnitState;
     _lmUnitWhy?: string;
@@ -44,8 +55,10 @@ interface LmMbUnit {
     playerMass: number;
     /* the highest playerMass of this socket's life */
     playerScore: number;
-    /* the cell ids the server gave it on this socket (a getter / setter of _lmOwnIdList) */
-    playerCellIDs: number[];
+    /* its own cells' smallest and biggest mass (recalculatePlayerMass; world-cell-updates.js reads them) */
+    playerMinMass: number;
+    playerMaxMass: number;
+    /* playerCellIDs: the cell ids the server gave it on this socket (spect.js: a getter / setter of _lmOwnIdList) */
     /* its lives (spawns), never reset; _lmLifeEnded: the life lmMbUnitLifeEnd recorded */
     _lmLife: number;
     _lmLifeEnded?: number;
@@ -70,22 +83,6 @@ interface LmMbUnit {
      * count at the last lmPieceSound */
     _lmCamLast?: LmMbBox;
     _lmPrevCells?: number;
-    isSocketOpen(): boolean;
-    /* the id is one the server gave it on this socket (a Set lookup) */
-    _lmOwnsId(id: CellId | number): boolean;
-    /* its own cells (_lmAdoptOwn / _lmOwnDrop), the index itself: read only */
-    getOwnPlayerCells(): LmCell[];
-    _lmOwnDrop(cell: LmCell): boolean;
-    /* border known and orientation verified (or a conflicted player) / verified for the reconciliation */
-    transformReady(): boolean;
-    _lmFeedOk(): boolean;
-    _lmWorldStamp(): number;
-    _lmFresh(now?: number): boolean;
-    _lmCoverageOk(now?: number): boolean;
-    /* the server camera on the tile (raw target, default the current one) */
-    _lmTileArrived(raw?: number[] | null, now?: number): boolean;
-    /* its server view [x0, y0, x1, y1] in the main display space, filled into out (null: unknown) */
-    _lmServerViewDisplay(out?: number[], anyAge?: boolean): number[] | null;
     /* ---- what mb-players.js reads and writes (focus, lifecycle state, invariants) ---- */
     /* closed for good (lmMbRemoveUnit); closedByUser: its socket closed on purpose */
     _lmRemoved?: boolean;
@@ -94,8 +91,8 @@ interface LmMbUnit {
     reconnectTimer: number | null;
     /* the server's hello came on this socket; integrity / clientKey: the cipher (null: none) */
     connectionOpened: boolean;
-    integrity: unknown;
-    clientKey: unknown;
+    integrity: boolean | null;
+    clientKey: number | null;
     /* Date.now() of the socket's open (0: not open) */
     _openedAt?: number;
     /* a life began once (a dead unit, not one still connecting) */
@@ -128,20 +125,9 @@ interface LmMbUnit {
     /* its own cells (getOwnPlayerCells gives the same list) */
     _lmOwn?: LmCell[];
     /* a Full Map tile's state (Spect#_lmTileTo, Spect._lmTileTable) */
-    _lmTileState?: string;
-    /* a respawn of this socket's own went out; the hello allows a spawn; the login popup is bound to it */
-    _lmRecovered(): boolean;
-    _lmSpawnReady(): boolean;
-    _lmPendBound(): boolean;
-    /* its life ends (removePlayer: why 'removed'), the socket closes (closeConnection) */
-    terminate(why?: string): void;
-    closeConnection(): void;
-    /* its look again from the profile its slot plays now (lmMbProfileLooksAgain) */
-    _lmRefreshProfileSkin(): void;
+    _lmTileState?: LmTileState;
 }
-/* spect.js (not checked): the grace of a unit's world reset; a tile's updates are stale after this */
-declare var LM_MB_RESET_MS: number;
-declare var LM_TILE_STALE_MS: number;
+/* LM_MB_RESET_MS, LM_TILE_STALE_MS ...: engine/spect.js (checked), typed by its JSDoc */
 /* the registry as mb-players.js fills it: its read-only members are set there once */
 type LmMbPlayersOwn = { -readonly [K in keyof LmMbPlayers]: LmMbPlayers[K] };
 /* lmMbPlayers.selectPlayer why: the user's choice (may respawn a dead unit) or an automatic change (never spawns) */
@@ -259,4 +245,5 @@ interface LmApplicationMultibox {
 /* lmActiveUnit: mb-camera-hud.js (checked), typed by its JSDoc */
 /* _lmMbStalled, _lmMbFeeds: mb-food-dedup.js (checked), typed by its JSDoc (its structures: food.d.ts) */
 /* a leaderboard row (opcode 53 / 49): the nick shown and its id ('isPlayer': this connection's player) */
-interface LmLbRow { nick: string; id: number | string; }
+/* (opcode 49: false or 'isPlayer') */
+interface LmLbRow { nick: string; id: number | string | boolean; }

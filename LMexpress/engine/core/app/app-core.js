@@ -2184,7 +2184,7 @@
             * respawn did not happen within 3 s, show the menu after all. */
             if (defaultmapsettings.autoResp && this._lmAutoRespAt && Date.now() - this._lmAutoRespAt < 1000 && !ogario.play) {
                 var _lmApp = this;
-                clearTimeout(this._lmAutoRespMenuT);
+                clearTimeout(/** @type {number | undefined} clearTimeout(null) does nothing */ (this._lmAutoRespMenuT));
                 this._lmAutoRespMenuT = setTimeout(function () {
                     _lmApp._lmAutoRespAt = 0;
                     if (!ogario.play) _lmApp.showMenu(value);

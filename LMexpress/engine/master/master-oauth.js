@@ -94,7 +94,7 @@
     }
 
     /* a 4th argument: the auth generation the answer is for (arguments[3]) */
-    /** @param {LmFbLoginStatus | null | undefined} response @param {boolean} forMulti @param {unknown} req spect.js lmMbLoginReq's request, passed back as it is */
+    /** @param {LmFbLoginStatus | null | undefined} response @param {boolean} forMulti @param {LmMbLoginReq | null} req spect.js lmMbLoginReq's request, passed back as it is */
     function init(response, forMulti, req) {
         var expectedAuthGen = arguments.length > 3 ? arguments[3] : undefined;
         var currentAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
@@ -214,7 +214,7 @@
         /* the last Google click was for a multibox unit's login (window.MultiPending) */
         var multiAsked = false;
         /* the unit, request and provider of that click (spect.js lmMbLoginReq) */
-        /** @type {unknown} */
+        /** @type {LmMbLoginReq | null} */
         var multiReq = null;
         var gisFailed = false;
         /** @type {HTMLDivElement | null} */
@@ -225,7 +225,7 @@
         var fallbackShown = false;
         var fallbackGen = gisAttemptGen;
         var fallbackMulti = false;
-        /** @type {unknown} */
+        /** @type {LmMbLoginReq | null} */
         var fallbackMultiReq = null;
 
         self._lmGisReset = function () {
@@ -241,7 +241,7 @@
             if (fallbackBox) fallbackBox.style.display = "none";
         };
 
-        /** @param {number} reqGen @param {boolean} wasMulti @param {unknown} reqObj */
+        /** @param {number} reqGen @param {boolean} wasMulti @param {LmMbLoginReq | null} reqObj */
         function showFallbackButton(reqGen, wasMulti, reqObj) {
             if (!gisReady || !self.google || !self.google.accounts) return;
             if (!fallbackBox) {
@@ -592,7 +592,7 @@
     }
 
     /* the multibox unit of the last Google click (gapi.auth2; spect.js lmMbLoginReq), until answered */
-    /** @type {unknown} */
+    /** @type {LmMbLoginReq | null} */
     var gapiMultiReq = null;
     var gapiAttemptGen = 0;
     var gapiMultiGen = 0;

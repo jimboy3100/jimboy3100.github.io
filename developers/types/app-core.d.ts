@@ -5,16 +5,7 @@
 /* ---- engine/core/boot/core-init.js ---- */
 /* the actions core.act sends: a method of both protocols (ws-client.js LM.send*, spect.js Spect.send*) */
 type LmCoreAction = 'sendBotEject' | 'sendBotSplit' | 'sendEject' | 'sendSplit' | 'sendDoubleSplit' | 'sendTripleSplit' | 'sendQuadSplit';
-/* spect.js (not checked): the actions core.act calls on a multibox unit (lmActiveUnit(true).target) */
-interface LmMbUnit {
-    sendBotEject(): void;
-    sendBotSplit(): void;
-    sendEject(): void;
-    sendSplit(): void;
-    sendDoubleSplit(): void;
-    sendTripleSplit(): void;
-    sendQuadSplit(): void;
-}
+/* the actions core.act calls on a multibox unit (lmActiveUnit(true).target): methods of Spect (engine/spect.js, checked) */
 /* window.core: the manual actions and the server-facing calls of the UI, userscripts and the mobile
  * app. The action methods take the lmActiveUnit(true) record taken when a held or timed action
  * started (bound) and return whether it was sent. */
@@ -82,12 +73,10 @@ interface LmAppSkinCanvas { complete?: undefined; src?: undefined }
 /* app-ppv7.js updateTeamPlayers / team-panels.js: the teamboard row's skin as resolved (displayTop5)
  * and a teammate shown from the temporary socket */
 interface LmTop5Row { skinURL?: string; temp?: boolean }
-/* spect.js (not checked): what app-core.js reads and calls on a unit */
-interface LmMbUnit {
-    respawn(): void;
-    sendFreeSpectate(want?: boolean): void;
-    isSpectateEnabled?: boolean;
-    isFreeSpectate?: boolean;
+/* what app-core.js reads on a unit (Spect, engine/spect.js; respawn / sendFreeSpectate: its methods) */
+interface Spect {
+    isSpectateEnabled?: boolean | undefined;
+    isFreeSpectate?: boolean | undefined;
     /* an extra player does not take the focus at its first spawn (mbAddPlayer, _lmMbFocus) */
     _lmFocusClaimed?: boolean;
     /* the stats line: own cells and the split / eat masses (world-cell-updates.js names) */
@@ -132,7 +121,7 @@ interface LmApplication {
     tryResp(): void;
     /* Date.now() auto-respawn pressed Play, the timer of the menu it put off */
     _lmAutoRespAt?: number;
-    _lmAutoRespMenuT?: number;
+    _lmAutoRespMenuT?: number | null;
     skipStats: boolean;
     _lmSkipStatsByAutoResp?: boolean;
     agarStatsAfterDeath(): boolean;
@@ -275,8 +264,7 @@ interface LmApplication {
     hideChat(): void;
     exportSettings(): void;
 }
-declare function addBox(): LmMbUnit | null;              /* engine/spect.js (window.addBox) */
-declare function lmPreloadUnitSkin(url: string): void;   /* engine/spect.js */
+/* addBox, lmPreloadUnitSkin: engine/spect.js (checked), typed by its JSDoc */
 declare function play(): void;                          /* modules/server/server-search.js (window.play) */
 declare function initTilt(): void;                      /* engine/core/agar-config/agar-actions.js */
 declare function stopTilt(): void;                      /* engine/core/agar-config/agar-actions.js */

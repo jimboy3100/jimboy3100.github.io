@@ -1,13 +1,16 @@
+// @ts-check
 //SPECS v4.8 WORKS UNTIL HERE
 
+/** @param {Spect} spect @returns {ProfileId | -1} */
 /* The profile a unit plays: the one of its player slot (lmMbProfileIdx, ogario.v4.js: P2 is
  * application.mbSlots[1] ...). An older core: by its number, as before. */
 function lmUnitProfileIdx(spect) {
     if (typeof lmMbProfileIdx === 'function') return lmMbProfileIdx(spect);
     return (application.mbSlots && spect && spect.number < application.mbSlots.length)
-        ? application.mbSlots[spect.number] : application.selectedOldProfile;
+        ? /** @type {ProfileId | -1} an older core without lmMbProfileIdx: its slot as before (an empty one, null, finds no profile, as -1) */ (application.mbSlots[spect.number]) : application.selectedOldProfile;
 }
 
+/** @param {Spect} spect */
 function loadMultiCellSkin(spect) {
     var prof = profiles[lmUnitProfileIdx(spect)];
     if (prof && prof.nick && prof.skinURL) {
@@ -15,6 +18,7 @@ function loadMultiCellSkin(spect) {
     }
 }
 
+/** @param {string} url */
 /*
  * A unit's profile skin is carried by its own cells (cell.skin = the URL), so it is
  * only loaded here. It used to be stored under the profile's nick, which is often
@@ -33,6 +37,7 @@ if (typeof window.spects === "undefined" || !window.spects) {
 }
 var spects = window.spects;
 
+/** @type {LmSpectIdx} */
 /* The core's indexed-list helpers (lmCellIdx, ogario.v4.js). A cached older core
  * without them gets the plain array operations it was written for. */
 var _lmIdxPlain = {
@@ -41,13 +46,15 @@ var _lmIdxPlain = {
     remove: function (a, c) { var i = a.indexOf(c); if (i !== -1) a.splice(i, 1); return i !== -1; },
     filter: function (a, p, keep) { return a.filter(keep); }
 };
+/** @returns {LmSpectIdx} */
 function lmSpectIdx() { return window.lmCellIdx || _lmIdxPlain; }
 
+/** @param {string} msg */
 /* A routine protocol note (an opcode that came: '[SPECT] case 102'): written only with the debug
  * switch on (defaultmapsettings.debug, the top bar debug button, as the debug viewports), not for
  * every packet of every connection. Errors and connection failures are logged as before. */
 function lmSpectTrace(msg) {
-    if (typeof defaultmapsettings !== 'undefined' && defaultmapsettings && defaultmapsettings.debug) console.log(msg);
+    if (typeof defaultmapsettings !== 'undefined' && defaultmapsettings && /** @type {LmDebugSettings} the debug switch is no schema setting */ (defaultmapsettings).debug) console.log(msg);
 }
 
 /* removed pellets a connection keeps for its next pellets (Spect._lmFoodRelease) */
@@ -58,9 +65,10 @@ var LM_SPECT_FOOD_POOL = 256;
  * generation) repeated and the old object's cells, anchors and colours passed as its own.
  * Always above the connection's previous one. */
 var _lmSpectGenSeq = 0;
+/** @param {Spect | null | undefined} sp @returns {ConnectionGeneration} */
 function lmSpectNextGen(sp) {
     _lmSpectGenSeq = Math.max(_lmSpectGenSeq, (sp && sp.connectionGeneration) || 0) + 1;
-    return _lmSpectGenSeq;
+    return /** @type {ConnectionGeneration} the counter's new value */ (_lmSpectGenSeq);
 }
 
 /*
@@ -90,20 +98,27 @@ function lmSpectNextGen(sp) {
  * integer the server reads only when it is sent.
  */
 var LM_WORLD_SIZE = 14142.135623730952;
+/** raw -> world on one axis (the contract above)
+ * @param {number} raw @param {number} c @param {number} s @param {number} d @param {number} k @returns {number} */
 function lmRawToWorld(raw, c, s, d, k) { return s * k * (raw - c) + d; }
+/** world -> raw on one axis
+ * @param {number} world @param {number} c @param {number} s @param {number} d @param {number} k @returns {number} */
 function lmWorldToRaw(world, c, s, d, k) { return c + s * (world - d) / k; }
+/** @param {number} axis 0: x, 1: y @returns {number} */
 /* the main connection's border centre (its raw frame); an older core: its mapOffsetX */
 function lmMainCentre(axis) {
     var lm = window.legendmod;
     var c = axis ? lm._lmBorderCY : lm._lmBorderCX;
     return Number.isFinite(c) ? c : -(axis ? lm.mapOffsetY : lm.mapOffsetX);
 }
+/** @param {number} axis 0: x, 1: y @returns {number} */
 /* the main connection's scale k (world units per raw unit); 1 when unknown (older core, private) */
 function lmMainScale(axis) {
     var lm = window.legendmod;
     var k = axis ? lm._lmBorderKY : lm._lmBorderKX;
     return Number.isFinite(k) && k > 0 ? k : 1;
 }
+/** @param {number} v @param {number} axis 0: x, 1: y @returns {number} */
 /* Rotate Map display flip (self-inverse), as the main client does for its own cells */
 function lmDisplayFlip(v, axis) {
     var lm = window.legendmod;
@@ -111,12 +126,14 @@ function lmDisplayFlip(v, axis) {
     if (!vec || !vec[axis]) return v;
     return axis ? lm.mapMaxY - (v - lm.mapMinY) : lm.mapMaxX - (v - lm.mapMinX);
 }
+/** @param {number} v @param {number} axis @param {LmSpectXf} T @returns {number} */
 /* raw -> drawn (main frame + Rotate Map) with a transform snapshot T (Spect._lmXf) */
 function lmXfFwd(v, axis, T) {
     if (!T.ok) return v;
     var res = T.same ? v : lmRawToWorld(v, axis ? T.cy : T.cx, axis ? T.sy : T.sx, axis ? T.dy : T.dx, axis ? T.ky : T.kx) / (axis ? T.mky : T.mkx) + (axis ? T.my : T.mx);
     return lmDisplayFlip(res, axis);
 }
+/** @param {number} v @param {number} axis @param {LmSpectXf} T @returns {number} */
 /* drawn -> raw (exact, not rounded) with the same snapshot */
 function lmXfInv(v, axis, T) {
     if (!T.ok) return v;
@@ -126,6 +143,8 @@ function lmXfInv(v, axis, T) {
 
 /* orientation candidates [sx, sy] against the main connection */
 var LM_ORI = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
+/** @param {LmOriPoint[]} ref @param {LmOriPoint[]} obs @param {number} tol @param {number} massTol
+ * @param {boolean} distinct @returns {number[]} per candidate of LM_ORI */
 /*
  * Top players (opcode 69) of the main connection (ref, world) and of this one (obs,
  * raw - C): per candidate, how many pair up one-to-one with the same mass (massTol) and
@@ -165,6 +184,8 @@ function lmGhostOrientationCounts(ref, obs, tol, massTol, distinct) {
  * second later is not a second confirmation).
  */
 var LM_GHOST_MAX_DT = 1000, LM_GHOST_TOL0 = 60, LM_GHOST_SPEED = 0.5, LM_GHOST_MASS = 0.03, LM_GHOST_VOTE_GAP = 1500;
+/** @param {number[]} counts @param {number} minBest @param {number} minMargin @param {number} ratio
+ * @returns {number} the candidate of LM_ORI, -1: none */
 /* the candidate that clearly wins (at least minBest, minMargin more than any other and the
  * runner-up at most ratio of it), else -1 (ambiguous: wait for more) */
 function lmDecideOrientation(counts, minBest, minMargin, ratio) {
@@ -189,24 +210,31 @@ var LM_ANCHOR_MAX = 384;
 /* copies of one pellet: integer positions and per-axis scales (live max 1.8 apart) */
 var LM_ANCHOR_COPY = 4;
 var LM_ANCHOR_SLOTS = 16384;
+/** @param {number} gx @param {number} gy @returns {number} */
 function lmAnchorSlot(gx, gy) { return (Math.imul(gx, 73856093) ^ Math.imul(gy, 19349663)) & (LM_ANCHOR_SLOTS - 1); }
+/** @returns {LmAnchorGrid} */
 function lmAnchorGrid() {
-    var g = { n: 0, cap: 0, q: 0, head: new Int32Array(LM_ANCHOR_SLOTS).fill(-1), pick: new Int32Array(128), a: [], u: [], f: [] };
+    var g = /** @type {LmAnchorGrid} its typed arrays are made by lmAnchorGrow below */ ({ n: 0, cap: 0, q: 0, head: new Int32Array(LM_ANCHOR_SLOTS).fill(-1), pick: new Int32Array(128), a: /** @type {(LmFoodAnchor | null)[]} */ ([]), u: /** @type {(Spect | null)[]} */ ([]), f: /** @type {(LmCell | null)[]} */ ([]) });
     lmAnchorGrow(g, 1024);
     return g;
 }
+/** @param {LmAnchorGrid} g @param {number} cap */
 function lmAnchorGrow(g, cap) {
-    var F = ['x', 'y', 'size', 'gen'], I = ['next', 'gx', 'gy', 'src', 'ent', 'entNext', 'claimQ', 'claimN'], k, v;
+    var /** @type {LmAnchorGridF[]} */ F = ['x', 'y', 'size', 'gen'], /** @type {LmAnchorGridI[]} */ I = ['next', 'gx', 'gy', 'src', 'ent', 'entNext', 'claimQ', 'claimN'], k, v;
     for (k = 0; k < F.length; k++) { v = new Float64Array(cap); if (g[F[k]]) v.set(g[F[k]]); g[F[k]] = v; }
     for (k = 0; k < I.length; k++) { v = new Int32Array(cap); if (g[I[k]]) v.set(g[I[k]]); g[I[k]] = v; }
     g.cap = cap;
 }
+/** @param {LmAnchorGrid} g */
 /* empty for a rebuild: the arrays stay, the pellets and anchors are let go */
 function lmAnchorReset(g) {
     g.head.fill(-1);
     for (var i = 0; i < g.n; i++) { g.a[i] = null; g.u[i] = null; g.f[i] = null; }
     g.n = 0;
 }
+/** @param {LmAnchorGrid} grid @param {number} x @param {number} y @param {number} size
+ * @param {number} src the connection number (0: main) @param {LmFoodAnchor | null} a @param {Spect | null} u
+ * @param {LmCell | null} [f] */
 /* one record: a = the anchor and u = the connection (another connection's pellet), f = the main food cell */
 function lmAnchorPut(grid, x, y, size, src, a, u, f) {
     if (grid.n === grid.cap) lmAnchorGrow(grid, grid.cap * 2);
@@ -234,6 +262,7 @@ function lmAnchorPut(grid, x, y, size, src, a, u, f) {
     grid.next[i] = grid.head[h];
     grid.head[h] = i;
 }
+/** @param {LmAnchorGrid} grid @param {number} i @returns {boolean} */
 /* a record counts while its pellet is there: checked at use, the reference is cached */
 function lmAnchorRecLive(grid, i) {
     var f = grid.f[i];
@@ -241,6 +270,8 @@ function lmAnchorRecLive(grid, i) {
     var a = grid.a[i];
     return !a || lmAnchorLive(a, grid.gen[i]);
 }
+/** @param {LmAnchorGrid} grid @param {LmAnchorObs[]} obs @param {number} R @param {number} skipSrc
+ * @param {boolean | undefined} needD @returns {LmAnchorResidual[]} */
 /*
  * Residuals (reference - observation) of observed food (world, {x, y, size}) against the
  * reference: per observation the live reference records of the same size (+-1) within R
@@ -249,7 +280,7 @@ function lmAnchorRecLive(grid, i) {
  * claimed by two observations is skipped for both (one-to-one, whatever their order).
  */
 function lmAnchorResiduals(grid, obs, R, skipSrc, needD) {
-    var out = [], R2 = R * R, reach = Math.ceil(R / LM_ANCHOR_CELL), q = ++grid.q;
+    var /** @type {LmAnchorResidual[]} */ out = [], R2 = R * R, reach = Math.ceil(R / LM_ANCHOR_CELL), q = ++grid.q;
     var X = grid.x, Y = grid.y, S = grid.size, GX = grid.gx, GY = grid.gy, SRC = grid.src, ENT = grid.ent, NX = grid.next, U = grid.u;
     var pick = grid.pick.length >= obs.length ? grid.pick : (grid.pick = new Int32Array(obs.length));
     for (var i = 0; i < obs.length; i++) {
@@ -260,7 +291,7 @@ function lmAnchorResiduals(grid, obs, R, skipSrc, needD) {
                 for (var j = grid.head[lmAnchorSlot(ix, iy)]; j >= 0; j = NX[j]) {
                     if (GX[j] !== ix || GY[j] !== iy || SRC[j] === skipSrc || Math.abs(S[j] - o.size) > 1) continue;
                     var dx = X[j] - o.x, dy = Y[j] - o.y, dd = dx * dx + dy * dy;
-                    if (dd > R2 || !lmAnchorRecLive(grid, j) || (needD && U[j] && !U[j].foodCalibrated)) continue;
+                    if (dd > R2 || !lmAnchorRecLive(grid, j) || (needD && U[j] && !/** @type {Spect} tested just before */ (U[j]).foodCalibrated)) continue;
                     if (best >= 0 && ENT[j] !== ENT[best]) amb = true;
                     if (dd < bestD) { best = j; bestD = dd; }
                 }
@@ -279,11 +310,13 @@ function lmAnchorResiduals(grid, obs, R, skipSrc, needD) {
     }
     return out;
 }
+/** @param {number[]} a @returns {number} */
 function lmMedian(a) {
     if (!a.length) return 0;
     var s = a.slice().sort(function (p, q) { return p - q; }), h = s.length >> 1;
     return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2;
 }
+/** @param {LmAnchorResidual[]} res @returns {LmRobustOffset} */
 /* median residual, the matches within 2 units of it (inliers) and their p95 distance */
 function lmRobustOffset(res) {
     var mx = lmMedian(res.map(function (r) { return r[0]; })), my = lmMedian(res.map(function (r) { return r[1]; }));
@@ -293,6 +326,7 @@ function lmRobustOffset(res) {
         all.push(e);
         if (e <= 2) dev.push(e); else rest.push(res[i]);
     }
+    /** @param {number[]} a @returns {number} */
     var q95 = function (a) { a.sort(function (p, q) { return p - q; }); return a.length ? a[Math.min(a.length - 1, Math.floor(a.length * 0.95))] : Infinity; };
     var alt = 0;
     if (rest.length) {
@@ -301,6 +335,7 @@ function lmRobustOffset(res) {
     }
     return { n: res.length, inl: dev.length, mx: mx, my: my, p95: q95(dev), p95All: q95(all), alt: alt };
 }
+/** @param {LmFoodAnchor | null | undefined} a @param {number} gen @returns {boolean} */
 /*
  * A food anchor: one pellet as one connection saw it, for the orientation and residual
  * checks: { sourceId, generation, rawId, rawX, rawY, size, observedAt, alive, cell }.
@@ -316,6 +351,7 @@ function lmAnchorLive(a, gen) {
     }
     return true;
 }
+/** @type {LmFoodRef} */
 /*
  * Reference food for every connection's check, rebuilt at most once a second: the main
  * connection's food (its frame -> world) and the live anchors of the connections whose
@@ -329,6 +365,7 @@ function lmFoodRefInvalidate() {
     _lmFoodRef.t = -Infinity;
     _lmFoodRef.sigN = -1;
 }
+/** @param {number[]} out @returns {number} */
 /* the transforms the reference is built with, as numbers into out; their count */
 function lmFoodRefSig(out) {
     var n = 0;
@@ -342,11 +379,12 @@ function lmFoodRefSig(out) {
     }
     return n;
 }
+/** @param {number} now @returns {LmFoodRefBuilt} */
 function lmFoodReference(now) {
     /* fresh: the same transforms, built less than 1 s before now (a clock gone back is not fresh) */
     var R = _lmFoodRef, n = lmFoodRefSig(R.cur), age = now - R.t, same = !!R.grid && n === R.sigN && age >= 0 && age < 1000;
     for (var q = 0; same && q < n; q++) same = R.cur[q] === R.sig[q] || (R.cur[q] !== R.cur[q] && R.sig[q] !== R.sig[q]);
-    if (same) return R;
+    if (same) return /** @type {LmFoodRefBuilt} same: its grid is there */ (R);
     var grid = R.grid || (R.grid = lmAnchorGrid()), lm = window.legendmod, food = lm.food || [];
     lmAnchorReset(grid);
     var cmx = lmMainCentre(0), cmy = lmMainCentre(1), mkx = lmMainScale(0), mky = lmMainScale(1);
@@ -374,9 +412,10 @@ function lmFoodReference(now) {
     R.sig = R.cur;
     R.cur = t;
     R.sigN = n;
-    return R;
+    return /** @type {LmFoodRefBuilt} built above */ (R);
 }
 
+/** @returns {Spect | null} */
 /* Opens one multibox unit (a playing connection) in the lowest free player slot and returns it;
  * null when Settings "Maximum Multibox players" is reached (lmMbCapacity, P1 and the slots taken
  * or being opened count, Full Map tiles never; checked before a slot is held or a socket made,
@@ -406,7 +445,7 @@ function addBox() {
     try {
         spect = new Spect({ player: true, slotId: r ? r.slotId : 0, slotEpoch: r ? r.slotEpoch : 0 });
     } catch (e) {
-        if (reg) { reg._busy = false; reg.release(r.slotId, r.slotEpoch); }
+        if (reg) { reg._busy = false; reg.release(/** @type {NonNullable<typeof r>} reserved (reg && !r returned) */ (r).slotId, /** @type {NonNullable<typeof r>} */ (r).slotEpoch); }
         throw e;
     }
     if (reg) reg._busy = false;
@@ -417,7 +456,7 @@ function addBox() {
         spect.closeConnection();
         const i = spects.indexOf(spect);
         if (i !== -1) spects.splice(i, 1);
-        reg.release(r.slotId, r.slotEpoch);
+        reg.release(/** @type {NonNullable<typeof r>} reserved (reg && !r returned) */ (r).slotId, /** @type {NonNullable<typeof r>} */ (r).slotEpoch);
         return null;
     }
     if (typeof lmMbSyncExists === 'function') lmMbSyncExists();
@@ -427,6 +466,7 @@ function addBox() {
 }
 window.addBox = addBox;
 
+/** the in-game spectator */
 function addSpectator() {
     let spect = new Spect();
     spects.push(spect);
@@ -452,6 +492,7 @@ window.addSpectator = addSpectator;
  * and 0.4 for a free spectator.
  */
 var LM_VIEW_BASE_W = 2028.7, LM_VIEW_BASE_H = 1188.8, LM_SPECT_FREE_SCALE = 0.4;
+/** @param {number} scale @param {number[]} [out] @returns {number[]} [width, height] */
 /* out: an array to fill instead of a new one (callers that run every frame) */
 function lmServerViewSize(scale, out) {
     if (!(scale > 0.01 && scale <= 4)) scale = LM_SPECT_FREE_SCALE;
@@ -461,6 +502,7 @@ function lmServerViewSize(scale, out) {
 }
 /* scratch of Spect._lmServerViewWorld / _lmServerViewDisplay (used at once, never kept) */
 var _lmSvSize = [0, 0], _lmSvWorld = [0, 0, 0, 0];
+/** @param {number} totalSize @returns {number} */
 function lmPlayerViewScale(totalSize) {
     return Math.pow(Math.min(64 / (totalSize > 0 ? totalSize : 1), 1), 0.4);
 }
@@ -508,6 +550,7 @@ var LM_MB_SPAWN_HOLD_MS = 3000;
  * are no death for this long: its cells come back (32 / their records). After it, or at its game
  * over, a world update without own cells is its death again (Spect._lmOwnLost) */
 var LM_MB_RESET_MS = 5000;
+/** @param {number} map @param {number} view @param {number} seam @returns {number} */
 /* tiles on one axis: the fewest views of length view covering map + 2 * edge with seams >= seam */
 function lmFullMapAxis(map, view, seam) {
     var span = map + 2 * LM_FULLMAP_EDGE;
@@ -515,6 +558,8 @@ function lmFullMapAxis(map, view, seam) {
     if (!(view > seam)) return Infinity;
     return Math.ceil((span - seam) / (view - seam) - 1e-9);
 }
+/** @param {number} mapW @param {number} mapH @param {number} viewW @param {number} viewH
+ * @param {number} [budget] @returns {LmFullMapPlan | null} */
 function lmFullMapPlan(mapW, mapH, viewW, viewH, budget) {
     budget = budget || LM_FULLMAP_MAX;
     if (!(mapW >= 1 && mapH >= 1 && viewW > 1 && viewH > 1)) return null;
@@ -538,6 +583,7 @@ function lmFullMapPlan(mapW, mapH, viewW, viewH, budget) {
 }
 window.lmFullMapPlan = lmFullMapPlan;
 
+/** @returns {LmFullMapPlan | null} */
 /* The Full Map plan (null: the map needs more than LM_FULLMAP_MAX views). Tiles are world
  * coordinates (lmRawToWorld): the full agar.io map is LM_WORLD_SIZE wide and high in them,
  * whatever the main connection's own scale (its border is 14073..14211 wide), so the plan never
@@ -550,6 +596,7 @@ function lmFullMapTilePlan() {
     return plan;
 }
 
+/** @param {number} index @returns {Spect | null} */
 /*
  * Opens Full Map tile `index` of the plan: one free spectator held on that tile. Which tiles open,
  * and when, is decided by LM._lmSpecReconcile (ogario.v4.js): only from the validated main border
@@ -567,6 +614,7 @@ function addFullSpectator(index) {
     return spect;
 }
 
+/** @returns {LmFullMapHealth} */
 /* Full Map state per tile, for the console: lmFullMapHealth() counts the tiles per state
  * (Spect._lmTileStateNow: live / moving / calibrating / stalled / connecting / failed / refused /
  * captcha) and lists them; perTile ages are ms (-1: none yet). crowd / reason: the grid is held
@@ -595,6 +643,7 @@ function addFullSpectator(index) {
 window.lmFullMapHealth = function () {
     var plan = window.lmSpecMode === 'full' ? lmFullMapTilePlan() : null, now = Date.now();
     var contrib = typeof lmSrcContributes === 'function' ? lmSrcContributes : null;
+    /** @type {LmFullMapHealth} */
     var h = { planned: plan ? plan.tiles.length : 0, live: 0, moving: 0, calibrating: 0, stalled: 0, connecting: 0, failed: 0, refused: 0, captcha: 0,
         connected: 0, calibrated: 0, covering: 0, contributing: contrib ? 0 : null, missing: 0, crowd: false, reason: '', perTile: [] };
     var LM = window.legendmod;
@@ -607,7 +656,7 @@ window.lmFullMapHealth = function () {
         h.reason = h.crowd ? 'more than ' + LM_FULLMAP_MAX_PLAYERS + ' players (opens again at ' + LM_FULLMAP_REOPEN_PLAYERS + ' or fewer)' : 'waiting for the player count';
     }
     else if (plan && LM && !LM.mapOffsetFixed) h.reason = 'waiting for the map border';
-    var list = window.spects || [], seen = plan ? [] : null;
+    var list = window.spects || [], /** @type {boolean[] | null} */ seen = plan ? [] : null;
     for (var i = 0; i < list.length; i++) {
         var s = list[i];
         if (!s || s.player || s.tile == null || typeof s._lmTileStateNow !== 'function') continue;
@@ -619,14 +668,14 @@ window.lmFullMapHealth = function () {
         if (connected) h.connected++;
         if (calibrated) h.calibrated++;
         if (covers) h.covering++;
-        if (contributes) h.contributing++;
+        if (contributes) /** @type {number} contributes: lmSrcContributes is there, so 0 or more */ (h.contributing)++;
         if (seen && s.tile >= 0 && s.tile < h.planned) seen[s.tile] = true;
         h.perTile.push({ tile: s.tile, number: s.number, state: st, reason: s._lmTileReason || '', connected: connected, calibrated: calibrated,
             covers: covers, contributes: contributes, camAge: s._lmCamAt > 0 ? now - s._lmCamAt : -1, worldAge: w > 0 ? now - w : -1,
             /* GQ-R02: its last world update's wait in the tile queue (receive to applied, ms) */
             worldWait: w > 0 && s._lmWorldApplyAt >= w ? Math.round(s._lmWorldApplyAt - w) : -1 });
     }
-    for (var t = 0; t < h.planned; t++) if (!seen[t]) h.missing++;
+    for (var t = 0; t < h.planned; t++) if (!/** @type {boolean[]} planned: a plan, so a list */ (seen)[t]) h.missing++;
     h.perTile.sort(function (a, b) { return a.tile - b.tile; });
     /* the tiles' group health as the last tick round saw it (Spect._lmTileGroupNow): a correlated
      * delay holds and spaces the renewals; the states and tests above stay what they are. Not of
@@ -637,6 +686,7 @@ window.lmFullMapHealth = function () {
         correlated: g.correlated, delayMs: g.since > 0 ? now - g.since : 0, holdMs: g.holdAt > 0 ? Math.max(0, Spect.LM_TILE_GROUP_HOLD_MS - (now - g.holdAt)) : 0 };
     return h;
 };
+/** @returns {number} */
 /* Reconnects the spectators that gave up (8 failed reconnects) at once, without waiting for
  * their 3-minute retry (Spect.onclose): the Full Map tiles and the
  * in-game spectator (it held the in-game mode with nothing open), on the same objects: no new
@@ -658,12 +708,13 @@ if (!window.spects) window.spects = [];
 spects = window.spects;
 
 class Spect {
+    /** @param {LmSpectOptions} [options] */
     constructor(options) {
         options = options || {};
         this.number = Spect._lmFreeNumber();
         this.player = options.player === true;
         /* the player slot (2..6) and its occupancy (lmMbPlayers, addBox); 0 for a spectator */
-        this.slotId = this.player && options.slotId >= 2 ? options.slotId : 0;
+        this.slotId = this.player && /** @type {number} undefined >= 2 is false */ (options.slotId) >= 2 ? /** @type {PlayerSlotId} 2 or more */ (options.slotId) : 0;
         this.slotEpoch = this.slotId ? options.slotEpoch || 0 : 0;
         this.staticX = options.staticX != null ? options.staticX : null;
         this.staticY = options.staticY != null ? options.staticY : null;
@@ -672,7 +723,7 @@ class Spect {
          * to this connection's raw frame just before each send. */
         this.tile = options.tile != null ? options.tile : null;
         this.socket = null;
-        this.connectionGeneration = 0;
+        this.connectionGeneration = /** @type {ConnectionGeneration} none yet */ (0);
         this.positionController = null;
         this.staticPositionController = null;
         this.socketErrorTimer = null;
@@ -689,7 +740,7 @@ class Spect {
         if (!legendmod.playerCellsMulti) legendmod.playerCellsMulti = []
         this.integrity = null;
         /* this unit's own cells (_lmAdoptOwn / _lmOwnDrop) and its lives (spawns), never reset */
-        this._lmOwn = [];
+        this._lmOwn = /** @type {LmCell[]} */ ([]);
         this._lmLife = 0;
         this.resetConnectionState();
         /* connect() fails after making the socket (the socket factory, a handler): the caller
@@ -748,7 +799,7 @@ class Spect {
         /* the packet path's raw id index is checked again against LM.indexedCells (_lmIdsFor);
          * the old socket's spare pellets go */
         this._lmIdxSeen = null
-        this._lmFoodPool = []
+        this._lmFoodPool = /** @type {LmCell[]} */ ([])
         this.ws = null
         this.nick = null
         this.accessTokenSent = false
@@ -813,18 +864,18 @@ class Spect {
             if (this._lmAnchors[_a]) { this._lmAnchors[_a].alive = false; this._lmAnchors[_a].cell = null; }
         }
         if (typeof lmFoodRefInvalidate === 'function') lmFoodRefInvalidate();
-        this._lmAnchors = []
+        this._lmAnchors = /** @type {LmFoodAnchor[]} */ ([])
         this._lmAnchorNext = 0
         this._lmCalibAt = 0
-        this._lmCalibSnaps = []
+        this._lmCalibSnaps = /** @type {LmCalibSnap[]} */ ([])
         /* d (fix3x/fix3y) verified on shared food */
         this.foodCalibrated = false
         this.openFirst = false
         this.openSecond = false
         this.annoucementTold = false
         this.friends = 0
-        this.leaderboard = []
-        this.ghostCells = []
+        this.leaderboard = /** @type {LmLbRow[]} */ ([])
+        this.ghostCells = /** @type {LmSpectGhost[]} */ ([])
         this.playerSize = 0
         this.playerMass = 0
         this.playerMinMass = 0
@@ -832,6 +883,7 @@ class Spect {
         this.playerSplitCells = 0
     }
 
+    /** @returns {boolean} */
     /* A player unit opens legendmod.ws as it is. In an Expanding Land private room that URL holds the
      * main connection's single-use ticket (private-rooms.js: spent once, refused again, every retry
      * only ran the backoff); a replay or Practice has no game server (LM._lmSpecLocal). No unit is
@@ -843,6 +895,7 @@ class Spect {
             (typeof lm._lmSpecLocal === 'function' && lm._lmSpecLocal()));
     }
 
+    /** @returns {ConnectionId} */
     /* REVISED 2026-11-30 (GP-11): a new connection's number (its source number: cell.spectator, the
      * per-connection tables of the hide step, the food list and the ghosts, all as long as the highest
      * number) is the lowest one free: no connection in spects holds it, no player slot names it
@@ -857,8 +910,8 @@ class Spect {
         for (n = 1; ; n++) {
             for (i = 0, used = false; i < list.length && !used; i++) used = !!list[i] && list[i].number === n;
             if (used || (reg && reg.bySource.has(n))) continue;
-            obs = typeof lmObsOfSource === 'function' ? lmObsOfSource(n) : null;
-            if (!obs || !obs.size) return n;
+            obs = typeof lmObsOfSource === 'function' ? lmObsOfSource(/** @type {ConnectionId} a connection number */ (n)) : null;
+            if (!obs || !obs.size) return /** @type {ConnectionId} */ (n);
         }
     }
 
@@ -891,7 +944,7 @@ class Spect {
         /* cells of an earlier socket of this unit (a second connect() while connecting) are
          * not this socket's: its ids may name other cells */
         this._lmDropOtherGenerations(generation);
-        const createSocket = window.createLegendWebSocket || function (url) { return new WebSocket(url); };
+        const createSocket = window.createLegendWebSocket || /** @param {string} url */ function (url) { return new WebSocket(url); };
         const socket = createSocket(legendmod.ws);
         this.socket = socket;
         this.integrity =
@@ -904,7 +957,7 @@ class Spect {
         };
         /* a passive Full Map tile's message waits in the tile queue (_lmTQPut), so that a round of
          * 15 tiles does not hold the input, the controlled player's packets and the frame */
-        socket.onmessage = (message) => {
+        socket.onmessage = /** @param {MessageEvent} message */ (message) => {
             if (this.socket === socket && this.connectionGeneration === generation &&
                 !(this.tile != null && this.player !== true && this._lmTQPut(message))) this.onmessage(message);
         };
@@ -941,7 +994,7 @@ class Spect {
         if (!this.integrity) {
             view.setUint32(1, 1, true);
         } else {
-            view.setUint32(1, this.clientVersion, true);
+            view.setUint32(1, /** @type {number} window.master's, set above */ (this.clientVersion), true);
         }
         this.sendMessage(view);
         this.connectionOpened = true;
@@ -950,6 +1003,7 @@ class Spect {
 
     }
 
+    /** @param {MessageEvent | DataView} message the socket event (then its bytes as a DataView) */
     onmessage(message) {
         /* the whole decode in the one error boundary: a payload that is no binary buffer or a
          * failed protocol shift is counted and reported as any unreadable packet (_lmDecodeError) */
@@ -957,21 +1011,22 @@ class Spect {
          * one check) */
         const t0 = window.clientProfiler && window.clientProfiler.netOn ? performance.now() : -1;
         try {
-            message = new DataView(message.data);
+            message = new DataView(/** @type {MessageEvent} the socket event */ (message).data);
             //if (this.buffersKey) message.data = algorithm.rotateBufferBytes(message.data, this.buffersKey)
 
             if (this.protocolKey) {
-                message = this.shiftMessage(message, this.protocolKey ^ this.clientVersion);
+                message = this.shiftMessage(message, this.protocolKey ^ /** @type {number} set at the open (onopen), before any message */ (this.clientVersion));
                 /* its stage split: the view + shift (clientProfiler.net.stage) */
-                if (t0 >= 0) window.clientProfiler.net.stage(this, 0, t0);
+                if (t0 >= 0) /** @type {LmClientProfiler} on: t0 was taken */ (window.clientProfiler).net.stage(this, 0, t0);
             }
             this.handleMessage(message);
         } catch (e) {
             this._lmDecodeError(e);
         }
-        if (t0 >= 0) window.clientProfiler.net.packet(this, t0, message);
+        if (t0 >= 0) /** @type {LmClientProfiler} on: t0 was taken */ (window.clientProfiler).net.packet(this, t0, /** @type {DataView} its bytes (a payload that was no buffer: the event, see packet) */ (message));
     }
 
+    /** @param {MessageEvent} message @returns {boolean} queued */
     /* The Full Map tile queue (Spect._lmTQ; handoff 2026-11-30 GP-12's "smaller first step"): the
      * socket messages of the passive tiles wait in one queue in arrival order (so each socket's
      * order, its key and every opcode between its world updates stay as they came) and are handled
@@ -1011,7 +1066,7 @@ class Spect {
          * with the most queued messages (_lmTQShed), never handles the whole queue at once (that
          * held the page for as long as the queue was) */
         if (q.length - Q.head >= 5 * Spect.LM_TILE_Q_MAX) Spect._lmTQShed(performance.now(), true);
-        if (!Q.posted && q.length > Q.head) { Q.posted = true; Q.port.postMessage(0); }
+        if (!Q.posted && q.length > Q.head) { Q.posted = true; /** @type {MessagePort} made with the first message */ (Q.port).postMessage(0); }
         return true;
     }
 
@@ -1028,17 +1083,17 @@ class Spect {
         var P = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null;
         var head0 = Q.head, depth = (q.length - Q.head) / 5, late = 0, sp = null;
         Q.posted = false; Q.slices++;
-        if (depth > 0 && t0 - q[Q.head + 4] >= Spect.LM_TILE_Q_SHED_MS) Spect._lmTQShed(t0, false);
+        if (depth > 0 && t0 - /** @type {number} slot 4: the time queued */ (q[Q.head + 4]) >= Spect.LM_TILE_Q_SHED_MS) Spect._lmTQShed(t0, false);
         /* finally: a handler that throws past onmessage's own boundary leaves the rest to the next slice */
         try {
             while (Q.head < q.length) {
-                var i = Q.head, at = q[i + 4], el = now - t0;
+                var i = Q.head, at = /** @type {number} slot 4: the time queued */ (q[i + 4]), el = now - t0;
                 if (i > head0 && el >= (B > 0 ? B : H)) {
                     if (el >= H || now - at < Spect.LM_TILE_Q_LAG_MS) break;
                     late++;
                 }
-                var sock = q[i + 1], gen = q[i + 2], m = q[i + 3], w = now - at;
-                sp = q[i];
+                var sock = q[i + 1], gen = q[i + 2], m = /** @type {MessageEvent} slot 3: the event */ (q[i + 3]), w = now - at;
+                sp = /** @type {Spect} slot 0: the unit */ (q[i]);
                 q[i] = q[i + 1] = q[i + 3] = null;
                 Q.head = i + 5;
                 if (w > Q.lagMax) Q.lagMax = w;
@@ -1066,6 +1121,7 @@ class Spect {
         }
     }
 
+    /** @param {number} now performance.now() @param {boolean} force @returns {boolean} */
     /* GQ-R01, the tile queue's overload rule: the passive tile with the most messages queued (ties:
      * the one first in the queue) is renewed, as a stalled one (_lmTileTick): its socket closed, so
      * its close event flushes its world, resets its state and takes onclose's backoff and budget
@@ -1078,9 +1134,9 @@ class Spect {
     static _lmTQShed(now, force) {
         var Q = Spect._lmTQ, q = Q.q, i, sp, best = null;
         if (!force && Q.shedAt > 0 && now - Q.shedAt < Spect.LM_TILE_RENEW_GAP_MS) return false;
-        for (i = Q.head; i < q.length; i += 5) q[i]._lmTQN = 0;
+        for (i = Q.head; i < q.length; i += 5) /** @type {Spect} slot 0: the unit */ (q[i])._lmTQN = 0;
         for (i = Q.head; i < q.length; i += 5) {
-            sp = q[i];
+            sp = /** @type {Spect} slot 0: the unit */ (q[i]);
             if (sp.socket !== q[i + 1] || sp.connectionGeneration !== q[i + 2]) continue;
             if (++sp._lmTQN > (best ? best._lmTQN : 0)) best = sp;
         }
@@ -1101,6 +1157,7 @@ class Spect {
         return true;
     }
 
+    /** @param {unknown} e what was thrown, or a text */
     /* A packet this connection could not read: counted (_lmDecodeErrors), and at most one
      * warning per connection per minute (a bad stream logged every packet before, or nothing).
      * Any other error is a fault in the handler: logged with its stack, once per message. */
@@ -1108,18 +1165,19 @@ class Spect {
         this._lmDecodeErrors = (this._lmDecodeErrors || 0) + 1;
         if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.error(this);
         if (e && typeof e === 'object' && !(e instanceof RangeError)) {
-            const seen = this._lmFaultsSeen || (this._lmFaultsSeen = new Set()), key = String(e.message);
+            const seen = this._lmFaultsSeen || (this._lmFaultsSeen = new Set()), key = String(/** @type {{ message?: unknown }} an object thrown */ (e).message);
             if (seen.has(key) || seen.size >= 32) return;
             seen.add(key);
-            console.error('[SPECT] Unit ' + this.number + ' packet handler error:', e && e.stack ? e.stack : e);
+            console.error('[SPECT] Unit ' + this.number + ' packet handler error:', e && /** @type {{ stack?: unknown }} an object thrown */ (e).stack ? /** @type {{ stack?: unknown }} */ (e).stack : e);
             return;
         }
         const now = Date.now();
         if (now - (this._lmDecodeWarnAt || 0) < 60000) return;
         this._lmDecodeWarnAt = now;
-        console.warn('[SPECT] Unit ' + this.number + ': unreadable packet (' + this._lmDecodeErrors + ' so far):', e && e.message ? e.message : e);
+        console.warn('[SPECT] Unit ' + this.number + ': unreadable packet (' + this._lmDecodeErrors + ' so far):', e && /** @type {{ message?: unknown }} an error (a text has none) */ (e).message ? /** @type {{ message?: unknown }} */ (e).message : e);
     }
 
+    /** @param {WebSocket} socket @param {ConnectionGeneration} generation */
     onerror(socket, generation) {
         if (this.socketErrorTimer) clearTimeout(this.socketErrorTimer);
         this.socketErrorTimer = setTimeout(() => {
@@ -1134,6 +1192,7 @@ class Spect {
         console.log('error')
     }
 
+    /** @param {WebSocket} socket @param {ConnectionGeneration} generation */
     onclose(socket, generation) {
         if (this.socket !== socket || this.connectionGeneration !== generation) return;
         const shouldReconnect = !this.closedByUser;
@@ -1253,7 +1312,7 @@ class Spect {
     flushCellsData() {
         this.isSpectateEnabled = false
         this.isFreeSpectate = false;
-        this.ghostCells = [];
+        this.ghostCells = /** @type {LmSpectGhost[]} */ ([]);
         //this.indexedCells = {};
         //this.deletefromObject("indexedCells")
         //this.cells = [];
@@ -1295,6 +1354,7 @@ class Spect {
         _lmMbLooks.forEach(function (v, k) { if (k.lastIndexOf(p, 0) === 0) _lmMbLooks.delete(k); });
     }
 
+    /** @param {ConnectionGeneration} generation */
     /* Removes this connection's cells that came from another socket generation. */
     _lmDropOtherGenerations(generation) {
         const ownedCells = typeof lmObsOfSource === 'function' ? lmObsOfSource(this.number) : null;
@@ -1304,16 +1364,19 @@ class Spect {
         }
     }
 
+    /** @returns {this is { socket: WebSocket }} */
     isSocketOpen() {
         return this.socket !== null && this.socket.readyState === this.socket.OPEN;
     }
 
+    /** @param {number} value its length in bytes @returns {DataView} */
     createView(value) {
         return new DataView(new ArrayBuffer(value));
 
 
     }
 
+    /** @param {DataView} data @returns {boolean} */
     /* Every caller in this file passes a whole-buffer view (createView, new DataView(u8.buffer),
      * the 226 answer is a new createView): data.buffer is exactly its bytes and goes as it is, no
      * copy. A view on a part of a bigger buffer (byteOffset / byteLength) sends only its own bytes
@@ -1334,6 +1397,7 @@ class Spect {
         return true;
     }
 
+    /** @param {DataView} message @returns {boolean} */
     /* true when the message was queued on the open socket (sendBuffer). Nothing goes out on a
      * socket that is not open, or before the client key on a socket with the cipher: then the key
      * is not stepped either (it steps once per message that goes out, as the server's does): it
@@ -1357,6 +1421,7 @@ class Spect {
 
     }
 
+    /** @param {number} action the opcode @returns {boolean} */
     /* MB-R31: true when the action went out (sendMessage), false when nothing was sent, so a
      * caller commits its state (spectate flags, the cursor loop) only after a real send. A split
      * that went out (17; 28 / 26 / 27 on private servers) is told to the merge timing state
@@ -1372,6 +1437,7 @@ class Spect {
         return sent;
     }
 
+    /** @param {boolean} [releaseOnly] */
     /*
      * If the multibox login popup is cancelled or blocked, window.MultiPending
      * stayed set and hijacked the next MAIN login. Release it after 60 s and let
@@ -1387,6 +1453,7 @@ class Spect {
             spect._lmLoginEnd(!releaseOnly);
         }, 60000);
     }
+    /** @param {string} provider */
     /* this socket and slot wait for the login popup of provider (MultiTokenReady takes its answer
      * only for them); _lmPendId names this request: the popup takes it when it opens (lmMbLoginReq) */
     _lmPendLogin(provider) {
@@ -1401,12 +1468,14 @@ class Spect {
         if (prev && prev !== this && typeof prev._lmUnitSync === 'function') prev._lmUnitSync('login end')
         this._lmUnitSync('hello')
     }
+    /** @returns {boolean} */
     /* the socket and slot that opened the login popup are still this unit's (no reconnect, no
      * removal, the slot not given to another unit since) */
     _lmPendBound() {
         return !this.closedByUser && this._lmPendGen === this.connectionGeneration && this._lmPendEpoch === this.slotEpoch &&
             (!this.slotId || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
     }
+    /** @param {boolean} guest @returns {boolean} */
     /* The login popup of this unit ended without a token (cancelled, blocked, 60 s): the login is
      * free for the main player again, the timer goes, and with guest the socket that asked plays
      * as guest (a later socket of it, a removed unit: nothing sent). */
@@ -1422,12 +1491,14 @@ class Spect {
         return true;
     }
 
+    /** @returns {boolean} */
     /* The server takes a spawn on this socket: open, its handshake (254 / 255) sent, and on agar.io
      * its cipher (opcode 241) and hello (242) read. Before that a spawn was dropped by sendMessage
      * (no client key) and still counted for the 2 s limit, so the hello's own spawn came late. */
     _lmSpawnReady() {
         return this.isSocketOpen() && this.connectionOpened === true && (!this.integrity || (!!this.clientKey && this._lmHello === true));
     }
+    /** @param {'hello' | 'login' | 'auto' | 'manual'} kind @returns {boolean} */
     /* The one eligibility test of every spawn kind (_lmSpawn, so also the game over _lm102, the
      * death's recovery _lmArmAutoResp and respawn): its socket takes a spawn (_lmSpawnReady: on
      * agar.io only after its hello), and a background or asked-for respawn ('auto', 'manual') not
@@ -1439,6 +1510,7 @@ class Spect {
         if (!this._lmSpawnReady()) return false;
         return !((kind === 'auto' || kind === 'manual') && window.MultiPending === this && this._lmPendBound());
     }
+    /** @param {'hello' | 'login' | 'auto' | 'manual'} kind @returns {boolean} */
     /*
      * One spawn request (handleSendNick: opcode 0 with the nick) of this unit, by kind:
      *   'hello'  the first spawn on a socket: the server's hello (242, private servers the border),
@@ -1461,7 +1533,7 @@ class Spect {
      */
     _lmSpawn(kind) {
         if (!this.player || this.active) return false;
-        var now = Date.now(), ms = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
+        var now = Date.now(), /** @type {Partial<LmSettingsValues>} */ ms = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
         if (kind === 'auto' && ms.mbAutoRespawn === false) return false;
         /* the event of this request in the lifecycle table (lmMbPlayers.unitTable) */
         var why = kind === 'hello' ? 'hello' : kind === 'login' ? 'login answer' : kind === 'auto' ? 'auto-respawn' : 'respawn';
@@ -1497,6 +1569,7 @@ class Spect {
         this._lmUnitSync(why);
         return true;
     }
+    /** @returns {boolean} */
     /* The unit's current death (dead after life _lmLife) already got a spawn request that went out
      * on this socket (_lmSpawn, any kind): its automatic recovery is done, a later or repeated game
      * over asks for nothing (_lm102Kind). Queued on the socket is no proof the server spawns it: the
@@ -1506,11 +1579,13 @@ class Spect {
     _lmRecovered() {
         return this._lmAutoRespFor !== undefined && this._lmAutoRespFor === (this._lmLife || 0) && this._lmAutoRespGen === this.connectionGeneration;
     }
+    /** @param {number} now @returns {number} */
     /* ms until a spawn request other than a socket's first may go (0: now): one every
      * LM_MB_SPAWN_GAP_MS, the one rule of _lmSpawn and of the death's fallback (_lmArmAutoResp) */
     _lmSpawnWait(now) {
         return Math.max(0, (this._lmLastSpawnReq || 0) + LM_MB_SPAWN_GAP_MS + 1 - now);
     }
+    /** @param {number} [delay] @param {'auto' | 'manual'} [kind] @returns {boolean} */
     /*
      * The unit's own death on this socket (opcode 16, its last own cell gone): Background
      * auto-respawn came only from the server's game over (102 type 62). If none comes for this
@@ -1536,7 +1611,7 @@ class Spect {
         /* the player's pending respawn is this death's recovery too */
         if (!manual && this._lmManualPend()) return true;
         this._lmCancelAutoResp();
-        var ms = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
+        var /** @type {Partial<LmSettingsValues>} */ ms = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
         /* the lifecycle event: the player's respawn or the death's automatic one (lmMbPlayers.unitTable) */
         var why = manual ? 'respawn' : 'auto-respawn';
         if (!this.player || this.active || this.closedByUser || !this.socket || (!manual && ms.mbAutoRespawn === false)) {
@@ -1575,6 +1650,7 @@ class Spect {
         this._lmAutoRespTimer = null;
         this._lmRespKind = '';
     }
+    /** @returns {boolean} */
     /* the player's respawn waits for the 2 s limit (_lmArmAutoResp 'manual') */
     _lmManualPend() {
         return !!this._lmAutoRespTimer && this._lmRespKind === 'manual';
@@ -1594,12 +1670,14 @@ class Spect {
         }
         this._lmUnitSync('request refused');
     }
+    /** @param {string} why */
     /* The unit's lifecycle state (_lmUnitState) written as its flags now give it (lmMbPlayers.unitSync,
      * the one writer, mb-players.js): called right where those flags change, why naming the event
      * (lmMbPlayers.unitTable). A player only; nothing without the registry (an older page). */
     _lmUnitSync(why) {
         if (this.player === true && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.unitSync === 'function') lmMbPlayers.unitSync(this, why);
     }
+    /** @param {number} [now] */
     /* AUTH-3: a spectator's (Full Map tile, in-game spectator) written state (_lmTileState) as its
      * inputs give it now (_lmTileStateNow, the one writer _lmTileTo, why 'view'), called where they
      * change: its socket opens or closes (onopen, onclose, closeConnection), a whole world update
@@ -1609,15 +1687,16 @@ class Spect {
     _lmTileSync(now) {
         if (!this.player) this._lmTileStateNow(now);
     }
+    /** @param {number | Spect} target @param {LmMbSelectWhy} why */
     /* An automatic focus change of this unit's (its death, a lost socket, a focus due later): the
      * selection operation (lmMbPlayers.selectPlayer, never a spawn) to target, a connection number
      * (0: the main player) or a unit object (itself: a late call of a unit gone, its number given
      * to a new one, takes nothing); lmSetMbUnit itself without the registry (an older page). */
     _lmFocusTo(target, why) {
         var obj = typeof target === 'object' && target ? target : null;
-        if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.selectPlayer === 'function') lmMbPlayers.selectPlayer(obj || (target ? getActiveSpect(target) : null), why);
+        if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.selectPlayer === 'function') lmMbPlayers.selectPlayer(obj || (target ? getActiveSpect(/** @type {number} not an object: a number */ (target)) : null), why);
         else if (obj) lmSetMbUnit(obj.number, obj);
-        else lmSetMbUnit(target);
+        else lmSetMbUnit(/** @type {number} not an object: a number */ (target));
     }
     /* ClearAll (18) / ClearOwned (20) on this socket emptied the own cells of a living unit: a
      * world reset, not a death (it was: the next world update found no own cell, terminate
@@ -1628,6 +1707,7 @@ class Spect {
         this._lmResetAt = Date.now();
         this._lmUnitSync('world reset');
     }
+    /** @param {boolean} force @returns {boolean} */
     /* After a world update (opcode 16): a living unit with no own cell left is lost (its death),
      * except within LM_MB_RESET_MS of a world reset of this socket (_lmWorldReset), whose cells
      * come back (as the main player's: no death without an own cell taken). force: its game over
@@ -1641,7 +1721,7 @@ class Spect {
             }
             return false;
         }
-        if (!force && this._lmResetGen && this._lmResetGen === this.connectionGeneration && Date.now() - this._lmResetAt < LM_MB_RESET_MS) return false;
+        if (!force && this._lmResetGen && this._lmResetGen === this.connectionGeneration && Date.now() - /** @type {number} set with _lmResetGen */ (this._lmResetAt) < LM_MB_RESET_MS) return false;
         this._lmResetGen = 0;
         console.log('[SPECT] Multibox Player ' + this.number + ' lost');
         /* dead until a respawn: a reconnect does not bring it back with Background auto-respawn off (_lmSpawn) */
@@ -1651,6 +1731,7 @@ class Spect {
         this._lmArmAutoResp();
         return true;
     }
+    /** @param {unknown} type @returns {'' | 'login' | 'auto'} */
     /* Opcode 102 (protobuf): which spawn it asks for, by its type ('' none). The game over (62) is
      * a death: Background auto-respawn; the login answer (11) spawns; before the first life any
      * other answer to this socket's token too (a refused login plays as guest, as every 102 did).
@@ -1666,6 +1747,7 @@ class Spect {
         if (type === 20 || type === 31 || type === 34) return '';
         return !this._lmHasSpawned && this.accessTokenSent ? 'login' : '';
     }
+    /** @param {number} type @param {LmSpect102At | null} [at] @returns {boolean} */
     /* A 102 of this socket, by its type (_lm102Kind). at: the unit when a compressed one came (case
      * 102: its life, whether it lived), for the decision made once it is inflated: a game over read
      * while the unit lived, or before a life that began since, is not the death found now (as a
@@ -1778,14 +1860,17 @@ class Spect {
         }
     }
 
+    /** @param {string} token */
     sendFbToken(token) {
         this.sendAccessToken(token, 2);
     }
 
+    /** @param {string} token */
     sendGplusToken(token) {
         this.sendAccessToken(token, 4);
     }
 
+    /** @param {string} shapes the token @param {number} options the provider (2 Facebook, 4 Google) @param {number} [oW] the opcode */
     sendAccessToken(shapes, options, oW) {
         if (!this.integrity) {
             return
@@ -1803,6 +1888,7 @@ class Spect {
         }
         const curr = shapes.length;
         const count = legendmod.clientVersionString.length;
+        /** @type {number[] | Uint8Array} */
         let data = [oW, 8, 1, 18];
         application.writeUint32(data, curr + count + 23);
         data.push(8, 10, 82);
@@ -1879,6 +1965,7 @@ class Spect {
         //this.sendFreeSpectate()
     }
 
+    /** @returns {boolean} the aim went out */
     /* The aim sent by the cursor loop and before a split or feed (as LM.sendPosition() before the
      * main player's), in its order: a held Limit position / dance key steers the unit you control
      * (also over a hold and Pause); else nothing while its crazy double split holds the position;
@@ -1909,6 +1996,7 @@ class Spect {
         return ok;
     }
 
+    /** @returns {boolean} */
     /* Is the aim of this unit held by a crazy double split (window.lockPosition): the one pressed
      * for it (window._lmLockBy.to, the player it was pressed for), whoever you control now; a
      * lock without that owner holds the unit you control, as before */
@@ -1918,6 +2006,7 @@ class Spect {
         return by && by.to ? by.to === this : window.multiboxPlayerEnabled === this.number;
     }
 
+    /** @param {number} rx @param {number} ry */
     /* "Keep moving" (lmMbInactiveMoves): the offset of the aim this unit just sent (raw rx, ry of
      * this socket) to its centre, in world units (the same for every socket of the unit, so a
      * background reconnect on a mirrored socket keeps the direction; Rotate Map does not touch it).
@@ -1933,12 +2022,14 @@ class Spect {
         this.distY = dy;
     }
 
+    /** @returns {boolean} */
     /* the unit's centre (playerX/Y) is finite and of its current life (_lmLife): set by
      * calculatePlayerMassAndPosition from this life's own cells, not left from the last one */
     _lmCentreOk() {
         return Number.isFinite(this.playerX) && Number.isFinite(this.playerY) && this._lmCentreLife === this._lmLife;
     }
 
+    /** @param {number} count */
     /* LMEvents 'split' for a split of this unit, as LM.sendSplit for the main player's, with unit:
      * its number (count: pieces asked for, before: its own cells then) */
     _lmEmitSplit(count) {
@@ -1948,6 +2039,7 @@ class Spect {
         E.emit('split', { time: Date.now(), count: count, before: own ? own.length : 0, unit: this.number });
     }
 
+    /** @returns {number[]} [x, y] */
     /* Cursor target for the controlled unit, in client space (like legendmod.cursorX/Y).
      * Mirrors LM.sendPosition: line lock snaps to the nearest of 8 directions, dance spins;
      * a running line split keeps its locked cursor (legendmod.cursorX/Y) over both. */
@@ -1977,6 +2069,7 @@ class Spect {
         return [cx, cy];
     }
 
+    /** @returns {boolean} */
     /* MB-R31: the flag only once the server got the request (a closed socket or a missing
      * client key left it on with no spectate on the server) */
     sendSpectate() {
@@ -1992,6 +2085,7 @@ class Spect {
         return true;
     }
 
+    /** @param {boolean} [want] @returns {boolean} */
     /* MB-R30: accepts an optional desired state so callers that need
      * idempotency (e.g. tile handshake, spectator reconciliation) can set
      * free-spectate without toggling back and forth.  Called without an
@@ -2040,6 +2134,7 @@ class Spect {
         this.staticPositionController = setInterval(() => this._lmTileTick(), 100);
     }
 
+    /** @param {number[] | null} r @param {number[]} [out] @returns {number[] | null} */
     /* A world rectangle [minX, minY, maxX, maxY] in the main connection's display space (its
      * frame, then Rotate Map), where getX draws this connection's cells; sorted again after the
      * flip. null until the main border is fixed. */
@@ -2054,6 +2149,8 @@ class Spect {
         return o;
     }
 
+    /** its server view [x0, y0, x1, y1] in the main display space, filled into out (null: unknown)
+     * @param {number[]} [out] @param {boolean} [anyAge] @returns {number[] | null} */
     /* Show viewports: this connection's server view around its server camera, drawn where its
      * cells are drawn. out: an array to fill instead of a new one (the ghost cells' coverage,
      * every frame); anyAge: also from a camera that is not fresh (_lmServerViewWorld) */
@@ -2061,6 +2158,7 @@ class Spect {
         return this._lmWorldRectDisplay(this._lmServerViewWorld(_lmSvWorld, anyAge), out);
     }
 
+    /** @returns {number[] | null} */
     /* The tile centre in the main connection's display space (world -> main frame with its
      * centre and scale, then Rotate Map), where getX draws this connection's cells; null until
      * the main border is fixed. */
@@ -2072,6 +2170,7 @@ class Spect {
         return (Number.isFinite(x) && Number.isFinite(y)) ? [x, y] : null;
     }
 
+    /** @param {number} [now] @param {number[]} [out] @returns {number[] | null} */
     /* The tile centre in this connection's raw frame (what opcode 16 carries); null until this
      * connection's border is fixed too, and until its orientation is verified or
      * LM_TILE_UNVERIFIED_MS after its border (sent with the PROVISIONAL "not mirrored" guess, a
@@ -2089,6 +2188,8 @@ class Spect {
         return out;
     }
 
+    /** the server camera on the tile (raw target, default the current one)
+     * @param {number[] | null} [raw] @param {number} [now] @returns {boolean} */
     /* is the server camera (opcode 17) on the tile (raw target, default the current one)? Only a
      * fresh camera: an old one is where the camera was, not where it is. Without raw the target
      * goes into this spectator's own array (_lmTileSync runs it per world update: nothing allocated). */
@@ -2098,6 +2199,7 @@ class Spect {
             Math.abs(this.viewX - raw[0]) <= LM_TILE_SETTLED && Math.abs(this.viewY - raw[1]) <= LM_TILE_SETTLED);
     }
 
+    /** @param {number} [now] @returns {boolean} */
     /* Is the server camera (opcode 17) current? It is at most LM_CAM_FRESH_MS old, or it is a
      * Full Map tile camera that sits on the last target sent, reported after that target was
      * set (or that already sat on that target when it was sent: no newer 17 comes for a camera
@@ -2115,6 +2217,7 @@ class Spect {
             Math.abs(this.viewX - this._lmTileSentX) <= LM_TILE_SETTLED && Math.abs(this.viewY - this._lmTileSentY) <= LM_TILE_SETTLED;
     }
 
+    /** @returns {number} */
     /* time of the last whole world update (_lmWorldAt, set by updateCells once it is parsed to
      * its end; 0 before the first one of this socket): when the socket delivered it, not when the
      * tile queue let it be applied (GQ-R02, see _lmTQPut) */
@@ -2122,6 +2225,7 @@ class Spect {
         return this._lmWorldAt || 0;
     }
 
+    /** @param {number} [now] @returns {boolean} */
     /* socket open, camera fresh and a world packet within LM_TILE_STALE_MS */
     _lmFresh(now) {
         now = now || Date.now();
@@ -2129,12 +2233,14 @@ class Spect {
         return this.isSocketOpen() && this._lmCamFresh(now) && w > 0 && now - w <= LM_TILE_STALE_MS;
     }
 
+    /** @param {number} [now] @returns {boolean} */
     /* May this connection's server view stand for what is there (ghost cells, the settled
      * viewport box)? Fresh (_lmFresh) and its transform verified (_lmFeedOk). */
     _lmCoverageOk(now) {
         return this._lmFresh(now) && this._lmFeedOk();
     }
 
+    /** @param {number} [now] @returns {Exclude<LmTileState, 'none'>} */
     /* A spectator's state: failed / refused / captcha as stored (the connection was stopped);
      * otherwise connecting (no open socket, or open without a fresh view for less than
      * LM_TILE_STALE_MS), stalled (open, no fresh view after that), calibrating (orientation not
@@ -2152,11 +2258,12 @@ class Spect {
         return st;
     }
 
+    /** @param {'refused' | 'captcha'} state @param {string} reason @param {string} text the lmT key of the toast */
     /* A spectator the server will not serve (114 spectate mode full, 85 captcha): closed without
      * a reconnect but kept in spects with its state, so its Full Map slot is not opened again
      * until Full Map goes off and on. One toast per grid: the first tile stopped for this reason. */
     _lmSpectStop(state, reason, text) {
-        var first = !spects.some(function (s) { return s && s !== this && !s.player && s._lmTileState === state; }, this);
+        var first = !spects.some(/** @this {Spect} */ function (s) { return s && s !== this && !s.player && s._lmTileState === state; }, this);
         this.closeConnection();
         this._lmTileTo(state, 'stop', reason);
         if (first) toastr.warning("<b>[" + Premadeletter123 + "]:</b> " + lmT(text));
@@ -2174,6 +2281,7 @@ class Spect {
         }, LM_TILE_STALE_MS);
     }
 
+    /** @param {LmTileState} next @param {string} why @param {string} [reason] @returns {boolean} */
     /* The one writer of _lmTileState (and _lmTileReason when reason is given; _lmTileWhy /
      * _lmTileAt: the last change), built as lmMbPlayers.unitTo / ws-client _lmConnTo: a step not in
      * Spect._lmTileTable is counted (lmCounters 'illegalTileSteps', Spect._lmTileIllegal,
@@ -2199,6 +2307,7 @@ class Spect {
         return true;
     }
 
+    /** @param {LmTileState} from @param {string} why @param {LmTileState} to @returns {boolean} */
     /* Is from > to by why a row of Spect._lmTileTable ('*': any state, '~': any not stopped)? */
     static _lmTileStepOk(from, why, to) {
         if (from === to) return true;
@@ -2210,12 +2319,14 @@ class Spect {
         return false;
     }
 
+    /** @param {LmTileState | '*' | '~'} p @param {LmTileState} st @returns {boolean} */
     /* state st matches the table's pattern p (a state, or '~': connecting / stalled / calibrating /
      * moving / live, the states _lmTileStateNow reads live) */
     static _lmTileIs(p, st) {
         return p === st || (p === '~' && st !== 'failed' && st !== 'refused' && st !== 'captcha' && st !== 'none');
     }
 
+    /** @returns {number} */
     /* The last valid packet of this socket that shows the server still serves it: a whole world
      * update (_lmWorldAt, an empty one too), a camera (17, _lmCamAt) or a ghost list (69,
      * _lmGhostTime); 0 before the first one (all three are reset with the socket). */
@@ -2223,6 +2334,7 @@ class Spect {
         return Math.max(this._lmWorldAt || 0, this._lmCamAt || 0, this._lmGhostTime || 0);
     }
 
+    /** @param {number} now @returns {boolean} */
     /* Has this tile's server gone silent: open, had valid packets on this socket, none for
      * LM_TILE_STALE_MS, and no run of rejected world updates (packets that arrive but do not parse
      * are its own fault: _lmBadWorldUpdate renews it). A stall with packets arriving (a camera
@@ -2232,6 +2344,7 @@ class Spect {
         return rx > 0 && now - rx > LM_TILE_STALE_MS && !(this._lmBadRun > 0);
     }
 
+    /** @param {number} now @returns {LmTileGroup} */
     /* Full Map group health: the tiles' delays compared with each other, computed once per tick
      * round (the first _lmTileTick of each LM_TILE_GROUP_TICK_MS, no timer of its own) into
      * Spect._lmTileGroup, read by every tile's renewal (_lmRenewOk). Counted: the tiles of this
@@ -2257,14 +2370,14 @@ class Spect {
             if (!s || s.player || s.tile == null || s.closedByUser || !s.socket) continue;
             var st = s._lmTileState;
             if (st === 'failed' || st === 'refused' || st === 'captcha') continue;
-            if (!s.isSocketOpen() || !(s._openedAt > 0) || now - s._openedAt <= LM_TILE_STALE_MS) continue;
+            if (!s.isSocketOpen() || !(/** @type {number} undefined > 0 is false */ (s._openedAt) > 0) || now - /** @type {number} (above 0) */ (s._openedAt) <= LM_TILE_STALE_MS) continue;
             if (LM && s.ws !== LM.ws) continue;
             if (!(s._lmRxStamp() > 0)) continue;
             eligible++;
             if (!s._lmFresh(now)) stalled++;
             if (s._lmSilent(now)) silent++;
         }
-        var mw = LM ? LM._lmLastWorldUpdate : 0, mainSilent = mw > 0 && now - mw > LM_TILE_STALE_MS;
+        var mw = LM ? LM._lmLastWorldUpdate : 0, mainSilent = /** @type {number} undefined > 0 is false, as 0 > 0 */ (mw) > 0 && now - /** @type {number} (above 0) */ (mw) > LM_TILE_STALE_MS;
         var correlated = silent >= 2 && 2 * silent >= eligible && (silent >= 3 || mainSilent || gap);
         if (correlated && !g.since) g.since = now;
         else if (g.since && silent <= 1) { g.since = 0; g.holdAt = 0; }
@@ -2273,6 +2386,7 @@ class Spect {
         return g;
     }
 
+    /** @returns {boolean} */
     /* OP-R09: the group state (Spect._lmTileGroup) is of one grid: the main connection's server
      * (ws), its connection (_connectSeq: the same URL connected again is another one) and the grid
      * (Spect._lmGridEpoch: Full Map off and on, a grid closed and opened again). When one of them
@@ -2282,7 +2396,7 @@ class Spect {
      * Returns true when it reset. */
     static _lmTileGroupScope() {
         var g = Spect._lmTileGroup, LM = typeof legendmod !== 'undefined' ? legendmod : null;
-        var ws = LM && LM.ws ? String(LM.ws) : '', seq = LM ? +LM._connectSeq || 0 : 0, grid = Spect._lmGridEpoch;
+        var ws = LM && LM.ws ? String(LM.ws) : '', seq = LM ? +/** @type {number} +undefined is NaN: 0 */ (LM._connectSeq) || 0 : 0, grid = Spect._lmGridEpoch;
         if (g.ws === ws && g.seq === seq && g.grid === grid) return false;
         g.ws = ws; g.seq = seq; g.grid = grid;
         g.at = 0; g.eligible = 0; g.silent = 0; g.stalled = 0; g.mainSilent = false; g.gap = false; g.correlated = false;
@@ -2290,6 +2404,7 @@ class Spect {
         return true;
     }
 
+    /** @param {number} now @returns {boolean} */
     /* May this stalled tile be renewed now (its LM_TILE_RENEW_MS are over)? Yes as before when
      * no correlated delay is on (Spect._lmTileGroupNow) or this tile is not silent (its own stall;
      * a silent one only waits out LM_TILE_RENEW_GAP_MS after a renewal of a delay). In a
@@ -2312,6 +2427,7 @@ class Spect {
         return true;
     }
 
+    /** @param {number} [now] */
     _lmTileTick(now) {
         now = now || Date.now();
         /* the grid's health for this round (computed by the first tile of the round) */
@@ -2376,6 +2492,7 @@ class Spect {
         this.sendAction(17);
     }
 
+    /** @returns {boolean} */
     /*
      * window.core routes double/triple/quad split and freeze to the active
      * multibox unit; these were missing and threw a TypeError. Same opcodes as
@@ -2422,13 +2539,14 @@ class Spect {
         if (this._usesMultiSplitOpcodes()) this.sendAction(32);
     }
 
+    /** @param {string} nick @returns {boolean} */
     /* true when the spawn request was queued on the socket (sendMessage); a living unit sends none */
     sendNick(nick) {
         if (!this.active) { //if cell didn't start
             //console.log(nick)
             //this.sendNickOnce=true
             const self = this;
-            const sendSpawn = function (token) {
+            const sendSpawn = /** @param {string} token */ function (token) {
                 //var token = grecaptcha.getResponse();
                 const wire = window.unescape(window.encodeURIComponent(nick));
                 const view = self.createView(1 + wire.length + 1 + token.length + 1);
@@ -2450,6 +2568,7 @@ class Spect {
         return false;
     }
 
+    /** @param {number} x @param {number} y raw, in this socket's frame @param {boolean} [hold] @returns {boolean} */
     sendPosition(x, y, hold) {
         if (!this.isSocketOpen() || !this.connectionOpened || (!this.clientKey && this.integrity)) {
             return false;
@@ -2457,8 +2576,8 @@ class Spect {
         let sendX = x;
         let sendY = y;
         if (this.player === true && !this.active && Number.isFinite(this.targetX) && Number.isFinite(this.targetY)) {
-            sendX = this.targetX;
-            sendY = this.targetY;
+            sendX = /** @type {number} finite (checked) */ (this.targetX);
+            sendY = /** @type {number} finite (checked) */ (this.targetY);
         }
         if (!Number.isFinite(sendX) || !Number.isFinite(sendY)) return false;
         /* hold: the cursor loop's send for an inactive unit (sendCursor, every 40 ms). The server
@@ -2472,7 +2591,7 @@ class Spect {
         view.setUint8(0, 16);
         view.setInt32(1, sendX, true);
         view.setInt32(5, sendY, true);
-        view.setUint32(9, this.protocolKey, true);
+        view.setUint32(9, /** @type {number} null (no key: a private server) is written as 0 */ (this.protocolKey), true);
         /* MB-R31: true only when the target went out; a failed send keeps the last target the
          * server has (targetX/Y is what a not living unit sends again) */
         if (!this.sendMessage(view)) return false;
@@ -2485,6 +2604,7 @@ class Spect {
         return true;
     }
 
+    /** @param {string} ip the server URL @param {Uint8Array} options @returns {number | null} */
     generateClientKey(ip, options) {
         if (!ip.length || !options.byteLength) {
             return null;
@@ -2540,6 +2660,7 @@ class Spect {
         return x;
     }
 
+    /** @param {number} key @returns {number} */
     /* the packet cipher: the main connection's (runtime-globals.js lmShiftKey / lmShiftMessage),
      * always on here (plain false). window.disableIntegrity is the main connection's switch only:
      * a unit or tile takes its cipher from its own socket (this.integrity, connect) and its
@@ -2550,10 +2671,12 @@ class Spect {
         return lmShiftKey(key, false);
     }
 
+    /** @param {DataView} view @param {number} key @param {boolean} [write] @returns {DataView} */
     shiftMessage(view, key, write) {
         return lmShiftMessage(view, key, write, false);
     }
 
+    /** @param {DataView} message @returns {LmWuBuffer} */
     /* opcode 255: the main client's LZ4 decoder (ws-client.js LM.decompressMessage, which refuses
      * a block that decodes short). spect.js runs only after it: play.html and LMexpress.html (the
      * pages the userscript, the extension, the apps and Expanding Land open) load ws-client.js
@@ -2563,10 +2686,13 @@ class Spect {
         return window.legendmod.decompressMessage(message);
     }
 
+    /** @param {DataView} view */
     handleMessage(view) {
+         /** @type {number} */
          let offset;
 //view.getStringUTF8();
         let temp;
+        /** @returns {string} the 0-ended text at offset (offset moves past it) */
         const encode = () => {
             let text;
             for (text = ''; ;) {
@@ -2664,10 +2790,11 @@ class Spect {
 
                 break;
             case 49: //leaderboard for specific private servers
-                this.leaderboard = [];
+                this.leaderboard = /** @type {LmLbRow[]} */ ([]);
                 const count = view.getUint32(offset, true);
                 offset += 4;
                 for (let i = 0; i < count; ++i) {
+                    /** @type {boolean | 'isPlayer'} */
                     let isMe = !!view.getUint32(offset, true);
                     offset += 4;
                     if (isMe) {
@@ -2720,6 +2847,7 @@ class Spect {
                 for (let position = 0; !_lmLbCut && offset < view.byteLength;) {
                     const flags = view.getUint8(offset++);
                     let nick = '';
+                    /** @type {number | 'isPlayer'} */
                     let id = 0;
                     /* the id as sent (flag 4) beside id ('isPlayer' on the own row), as the main connection */
                     let wireId = 0, hasWireId = false;
@@ -2781,7 +2909,7 @@ class Spect {
                 const length = view.getUint16(offset, true);
                 if (3 + length * 13 > view.byteLength) { this._lmDecodeError('opcode 69: ' + view.byteLength + ' bytes for ' + length + ' records'); break; }
                 offset += 2;
-                this.ghostCells = [];
+                this.ghostCells = /** @type {LmSpectGhost[]} */ ([]);
                 for (let i = 0; i < length; i++) {
                     const x = view.getInt32(offset, true);
                     offset += 4;
@@ -2843,7 +2971,7 @@ class Spect {
                 break;
             case 87:
                 var _lm87Sock = this.socket, _lm87Gen = this.connectionGeneration;
-                window.agarCaptcha.requestCaptchaV3("play", (a) => {
+                window.agarCaptcha.requestCaptchaV3("play", /** @param {string} a the v3 token */ (a) => {
                     if (!a) return; /* as the main client */
                     /* only to the socket that asked: after a reconnect the token went to the new socket unasked */
                     if (this.socket !== _lm87Sock || this.connectionGeneration !== _lm87Gen) return;
@@ -2875,7 +3003,7 @@ class Spect {
                     if (_lm102 && _lm102.uncompressedData) _lm102Type = _lm102.uncompressedData.type;
                 } catch (e102) { _lm102 = null; }
                 /* AP-23: the decoded type and its field presence, as the main unpackageMessage */
-                if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && Number.isInteger(_lm102Type) && _lm102Type >= 0) { window.lmProtocolAudit.add(this, 'proto', _lm102Type, 0); window.lmProtocolAudit.protoFields(this, _lm102Type, _lm102.uncompressedData); }
+                if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && Number.isInteger(_lm102Type) && _lm102Type >= 0) { window.lmProtocolAudit.add(this, 'proto', _lm102Type, 0); window.lmProtocolAudit.protoFields(this, _lm102Type, /** @type {LmProtoEnvelope} decoded (its type was read) */ (_lm102).uncompressedData); }
                 var _lm102Z = !!(_lm102 && !_lm102.uncompressedData && _lm102.compressedData && _lm102.compressedData.length &&
                     typeof window.decodeCompressedMobileData === 'function');
                 if (this.player && _lm102Z) {
@@ -2886,7 +3014,7 @@ class Spect {
                     var _lm102Sock = this.socket, _lm102Gen = this.connectionGeneration, _lm102Epoch = this.slotEpoch;
                     var _lm102Audit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
                     var _lm102At = { life: this._lmLife || 0, active: this.active === true };
-                    window.decodeCompressedMobileData(_lm102.compressedData).then((u) => {
+                    window.decodeCompressedMobileData(/** @type {LmProtoEnvelope} decoded (_lm102Z) */ (_lm102).compressedData).then(/** @param {LmProtoMessage | null | undefined} u */ (u) => {
                         /* AP-01: counted as the main connection's stale inflate (no replay here: these
                          * sockets never open for a replay, so no protocol epoch to compare) */
                         if (this.socket !== _lm102Sock || this.connectionGeneration !== _lm102Gen || this.slotEpoch !== _lm102Epoch || this.closedByUser) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
@@ -2903,10 +3031,10 @@ class Spect {
                         if ((this._lm102Audits | 0) >= 4) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); }
                         else {
                             var _lm102ASock = this.socket, _lm102AGen = this.connectionGeneration, _lm102AEpoch = this.slotEpoch, _lm102AP = null, _lm102AAudit = window.lmProtocolAudit.epoch;
-                            try { _lm102AP = window.decodeCompressedMobileData(_lm102.compressedData); } catch (eZ) { _lm102AP = null; }
+                            try { _lm102AP = window.decodeCompressedMobileData(/** @type {LmProtoEnvelope} decoded (_lm102Z) */ (_lm102).compressedData); } catch (eZ) { _lm102AP = null; }
                             if (_lm102AP && typeof _lm102AP.then === 'function') {
                                 this._lm102Audits = (this._lm102Audits | 0) + 1;
-                                _lm102AP.then((u) => {
+                                _lm102AP.then(/** @param {LmProtoMessage | null | undefined} u */ (u) => {
                                     this._lm102Audits--;
                                     if (this.socket !== _lm102ASock || this.connectionGeneration !== _lm102AGen || this.slotEpoch !== _lm102AEpoch || this.closedByUser) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
                                     if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) { window.lmProtocolAudit.add(this, 'proto', u.type, 0, _lm102AAudit); window.lmProtocolAudit.protoFields(this, u.type, u, _lm102AAudit); }
@@ -2995,7 +3123,7 @@ class Spect {
                 this.protocolKey = view.getUint32(offset, true);
                 //console.log('[SPECT] Received protocol key:', this.protocolKey);
                 const agarioReader = new Uint8Array(view.buffer, offset += 4);
-                this.clientKey = this.generateClientKey(this.ws, agarioReader);
+                this.clientKey = this.generateClientKey(/** @type {string} the URL connect() opened */ (this.ws), agarioReader);
                 if (this.integrity && !this.pingInterval) this.pingInterval = setInterval(() => this.sendPing(), 3000);
                 /* lifecycle: the cipher key (with the hello, the socket takes a spawn: _lmSpawnReady) */
                 this._lmUnitSync('hello');
@@ -3072,6 +3200,7 @@ class Spect {
                 /* a cut border set some of the four sides, then threw */
                 if (view.byteLength < offset + 32) { this._lmDecodeError('opcode 64: ' + view.byteLength + ' bytes'); break; }
                 if (!this.mapOffsetFixed) {
+                    /** @type {LmWuBuffer} */
                     const message = new window.buffer.Buffer(view.buffer, view.byteOffset, view.byteLength);
                     this.viewMinX = message.readDoubleLE(offset);
                     offset += 8;
@@ -3104,6 +3233,7 @@ class Spect {
         }
     }
 
+    /** @returns {boolean} */
     /*
      * The nick a unit spawns with: its player slot's profile (lmUnitProfileIdx: P2 mbSlots[1],
      * P3 mbSlots[2] ...), whatever Settings "Players glow (profile colors)" (multiBoxShadow) is;
@@ -3133,6 +3263,7 @@ class Spect {
         this.detectOrientation();
     }
 
+    /** border known and orientation verified (or a conflicted player) @returns {boolean} */
     /*
      * Offset and orientation known: positions (and the camera) can be trusted.
      * A spectator connection only once its orientation is VERIFIED (or nothing to verify);
@@ -3153,6 +3284,7 @@ class Spect {
         return this.player === true && this._lmOri === 'CONFLICTED';
     }
 
+    /** border known and orientation verified, for the reconciliation @returns {boolean} */
     /*
      * May this connection's cells and pellets take part in the cross-connection
      * reconciliation (twins, the shared food list, the food reference)? Only with its
@@ -3167,11 +3299,12 @@ class Spect {
         return !this.integrity || this._lmSameFrame || this._lmOri === 'VERIFIED';
     }
 
+    /** @param {'WAITING_BORDER' | 'PROVISIONAL' | 'VERIFIED' | 'CONFLICTED'} state */
     _lmOriSet(state) {
         if (state !== this._lmOri) {
             /* residual evidence is per transform state; d is verified again after a new orientation or a conflict (d itself stays) */
             this._lmXfRev = (this._lmXfRev || 0) + 1;
-            this._lmCalibSnaps = [];
+            this._lmCalibSnaps = /** @type {LmCalibSnap[]} */ ([]);
             if (state !== 'VERIFIED') this.foodCalibrated = false;
             if (typeof lmFoodRefInvalidate === 'function') lmFoodRefInvalidate();
             /* the food list adds the pellets kept out while not fed when it sees the feed state
@@ -3190,10 +3323,12 @@ class Spect {
         }
     }
 
+    /** @returns {number} */
     _lmOriIndex() {
         return (this.fixX < 0 ? 1 : 0) + (this.fixY < 0 ? 2 : 0);
     }
 
+    /** @param {number} c a candidate of LM_ORI @param {string} why */
     /*
      * One decisive observation (top players or shared food) for candidate c of LM_ORI.
      * PROVISIONAL / CONFLICTED: 2 in a row verify it (3 for a candidate other than the
@@ -3230,6 +3365,7 @@ class Spect {
         console.log('[SPECT] Unit ' + this.number + ' orientation vs main (x, y):', LM_ORI[c][0], LM_ORI[c][1], '(verified by ' + why + ')');
     }
 
+    /** @param {number} m 0 none, 1 x, 2 y, 3 both mirrored */
     /*
      * Its own cells as the main connection sees them (lmMbFrameHide): a main copy of the same
      * server name and size only at its own place (m 0) or only at the place mirrored on x (1),
@@ -3299,6 +3435,7 @@ class Spect {
         this._lmOriVote(c, counts[c] + ' top players');
     }
 
+    /** @param {number} fixX @param {number} fixY */
     /* Legacy setter: set the orientation and move the cells already placed. */
     setOrientation(fixX, fixY) {
         this._lmApplyTransform(fixX, fixY, this.fix3x, this.fix3y);
@@ -3306,6 +3443,7 @@ class Spect {
         this._lmOriSet('VERIFIED');
     }
 
+    /** @returns {LmSpectXf} */
     /* the current transform as a snapshot (see lmXfFwd / lmXfInv) */
     _lmXf() {
         return {
@@ -3315,13 +3453,14 @@ class Spect {
         };
     }
 
+    /** @param {number} sx @param {number} sy @param {number} dx @param {number} dy */
     /* new s and d: every cell already placed is reprojected */
     _lmApplyTransform(sx, sy, dx, dy) {
         if (sx === this.fixX && sy === this.fixY && dx === this.fix3x && dy === this.fix3y) return;
         var old = this._lmXf();
         /* pending residual evidence was measured under the old transform; a new orientation needs d verified again */
         this._lmXfRev = (this._lmXfRev || 0) + 1;
-        this._lmCalibSnaps = [];
+        this._lmCalibSnaps = /** @type {LmCalibSnap[]} */ ([]);
         if (sx !== this.fixX || sy !== this.fixY) this.foodCalibrated = false;
         this.fixX = sx;
         this.fixY = sy;
@@ -3331,6 +3470,7 @@ class Spect {
         this._lmReproject(old);
     }
 
+    /** @param {LmSpectXf} oldT */
     /*
      * Put this connection's cells where the current transform says. The target (the
      * last packet's position) comes from the raw value stored at decode time
@@ -3342,7 +3482,9 @@ class Spect {
      */
     _lmReproject(oldT) {
         var newT = this._lmXf(), gen = this.connectionGeneration;
+        /** @param {number} v @returns {number} */
         var mapX = function (v) { return lmXfFwd(lmXfInv(v, 0, oldT), 0, newT); };
+        /** @param {number} v @returns {number} */
         var mapY = function (v) { return lmXfFwd(lmXfInv(v, 1, oldT), 1, newT); };
         /* velocity (units per ms, used to extrapolate between packets) follows the linear
          * part of the map only: a flip negates it, a scale scales it, a shift leaves it */
@@ -3377,11 +3519,13 @@ class Spect {
         }
     }
 
+    /** @param {(cell: LmCell) => void} fn */
     /* Every cell of this unit, including those still animating their removal: its own
      * index (lmObsOfSource, ogario.v4.js) and the short list of removed cells, not a scan
      * of every cell of the world (an older core without the index: the scan). */
     _lmForEachUnitCell(fn) {
         var n = this.number;
+        /** @param {LmCell | null | undefined} c @returns {boolean | null | undefined} */
         var mine = function (c) { return c && (c._lmSrc === n || c.spectator === n); };
         var own = typeof lmObsOfSource === 'function' ? lmObsOfSource(n) : undefined;
         if (own !== undefined) {
@@ -3403,16 +3547,23 @@ class Spect {
         }
     }
 
+    /** @param {number} x @returns {number} */
     /* the contract itself (no Rotate Map): this connection's raw <-> world */
     rawToWorldX(x) { return this._lmSameFrame ? (x - lmMainCentre(0)) * lmMainScale(0) : lmRawToWorld(x, -this.mapOffsetX, this.fixX, this.fix3x, this._lmKX || 1); }
+    /** @param {number} y @returns {number} */
     rawToWorldY(y) { return this._lmSameFrame ? (y - lmMainCentre(1)) * lmMainScale(1) : lmRawToWorld(y, -this.mapOffsetY, this.fixY, this.fix3y, this._lmKY || 1); }
+    /** @param {number} x @returns {number} */
     worldToRawX(x) { return this._lmSameFrame ? x / lmMainScale(0) + lmMainCentre(0) : lmWorldToRaw(x, -this.mapOffsetX, this.fixX, this.fix3x, this._lmKX || 1); }
+    /** @param {number} y @returns {number} */
     worldToRawY(y) { return this._lmSameFrame ? y / lmMainScale(1) + lmMainCentre(1) : lmWorldToRaw(y, -this.mapOffsetY, this.fixY, this.fix3y, this._lmKY || 1); }
+    /** @param {number} x @returns {number} */
     /* a point in the main client's raw frame WITHOUT Rotate Map -> the integer raw position
      * this connection sends */
     mainToRawX(x) { return this.mapOffsetFixed ? Math.round(this.worldToRawX((x - lmMainCentre(0)) * lmMainScale(0))) : x; }
+    /** @param {number} y @returns {number} */
     mainToRawY(y) { return this.mapOffsetFixed ? Math.round(this.worldToRawY((y - lmMainCentre(1)) * lmMainScale(1))) : y; }
 
+    /** its raw coordinate on an axis mapped into the main display space @param {number} x @returns {number} */
     /*
      * This connection's raw coordinates -> the main client's drawn coordinates:
      * world = s * k * (raw - C) + d, to the main frame (/ main k + main centre), then the main client's
@@ -3433,6 +3584,7 @@ class Spect {
         return x;
     }
 
+    /** @param {number} y @returns {number} */
     getY(y) {
         if (this.mapOffsetFixed) {
             var res = this._lmSameFrame ? y : (this.fixY * (this._lmKY || 1) * (y + this.mapOffsetY) + this.fix3y) /
@@ -3446,6 +3598,7 @@ class Spect {
         return y;
     }
 
+    /** @param {number} x @returns {number} */
     /* Drawn coordinates (cursor, unit centre) -> the integer raw position sent to this
      * connection: the exact inverse of getX, rounded once (setInt32 truncated it, up to
      * 1 unit toward 0). */
@@ -3454,11 +3607,14 @@ class Spect {
         return Math.round(lmXfInv(x, 0, this._lmXf()));
     }
 
+    /** @param {number} y @returns {number} */
     convertY(y) {
         if (!this.mapOffsetFixed) return y;
         return Math.round(lmXfInv(y, 1, this._lmXf()));
     }
 
+    /** @param {number} rawX @param {number} rawY @param {number} size @param {number} now @param {LmCell | null} [cell]
+     * @returns {LmFoodAnchor | undefined} */
     /* a new food pellet seen by this connection: its authoritative raw place, for the checks
      * (see lmAnchorLive); the newest LM_ANCHOR_MAX, oldest replaced first */
     _lmAnchorPush(rawX, rawY, size, now, cell) {
@@ -3475,6 +3631,7 @@ class Spect {
         return a;
     }
 
+    /** @param {number} now */
     /*
      * Orientation and d from stationary food this connection shares with the main one or
      * with any connection whose orientation is verified (lmFoodReference). This replaces
@@ -3518,7 +3675,7 @@ class Spect {
          * next vote. A d check on a slice of them split the thin overlap with a neighbour
          * (~13-26 shared pellets) below 8 matches per check. */
         var A = this._lmAnchors, len = A.length, gen = this.connectionGeneration;
-        var raw = this._lmCalRaw || (this._lmCalRaw = []), fresh = this._lmCalFresh || (this._lmCalFresh = []);
+        var raw = this._lmCalRaw || (this._lmCalRaw = /** @type {LmFoodAnchor[]} */ ([])), fresh = this._lmCalFresh || (this._lmCalFresh = /** @type {LmFoodAnchor[]} */ ([]));
         raw.length = 0;
         fresh.length = 0;
         var start = len < LM_ANCHOR_MAX ? len - 1 : (this._lmAnchorNext - 1 + len) % len;
@@ -3551,6 +3708,7 @@ class Spect {
             }
         }
         if (this._lmOri !== 'VERIFIED') return;
+        /** @param {LmRobustOffset} st @returns {boolean} */
         var ok = function (st) { return st.inl >= 8 && st.inl >= st.n * 0.5 && st.alt < Math.max(4, st.inl / 2); };
         /* against the main food and the connections whose d is verified: may correct d; else
          * against every verified connection: may only verify it (vonly) */
@@ -3575,7 +3733,7 @@ class Spect {
             snaps.shift();
             return;
         }
-        this._lmCalibSnaps = [];
+        this._lmCalibSnaps = /** @type {LmCalibSnap[]} */ ([]);
         if (Math.abs(mx) <= 1 && Math.abs(my) <= 1) {
             if (!this.foodCalibrated) {
                 console.log('[SPECT] Unit ' + this.number + ' placement verified on shared food: residual', mx.toFixed(2), my.toFixed(2), '(' + snaps[0].n + ', ' + snaps[1].n + ' pellets)');
@@ -3588,12 +3746,13 @@ class Spect {
         console.log('[SPECT] Unit ' + this.number + ' food calibration (fix3x, fix3y):', this.fix3x.toFixed(2), this.fix3y.toFixed(2));
     }
 
+    /** @param {LmFoodRefBuilt} ref @param {LmFoodAnchor[]} anchors @param {number} c @param {boolean} [needD] @returns {LmCalStats} */
     /* Residuals of anchors (world under orientation candidate c) against the reference;
      * the observation objects are reused between calls. */
     _lmCalStats(ref, anchors, c, needD) {
         var cx = -this.mapOffsetX, cy = -this.mapOffsetY, sx = LM_ORI[c][0], sy = LM_ORI[c][1];
         var kx = this._lmKX || 1, ky = this._lmKY || 1;
-        var pool = this._lmCalPool || (this._lmCalPool = []), obs = this._lmCalObs || (this._lmCalObs = []);
+        var pool = this._lmCalPool || (this._lmCalPool = /** @type {LmAnchorObs[]} */ ([])), obs = this._lmCalObs || (this._lmCalObs = /** @type {LmAnchorObs[]} */ ([]));
         obs.length = 0;
         for (var j = 0; j < anchors.length; j++) {
             var o = pool[j] || (pool[j] = { x: 0, y: 0, size: 0 });
@@ -3603,11 +3762,12 @@ class Spect {
             obs.push(o);
         }
         var res = lmAnchorResiduals(ref.grid, obs, 24, this.number, needD);
-        var st = lmRobustOffset(res);
+        var st = /** @type {LmCalStats} its residuals are set below */ (lmRobustOffset(res));
         st.res = res;
         return st;
     }
 
+    /** @param {number[]} [out] @param {boolean} [anyAge] @returns {number[] | null} */
     /*
      * This connection's server view in world coordinates: its camera (opcode 17, raw) and
      * the measured view for its scale (lmServerViewSize): where a pellet's centre is seen (a
@@ -3626,6 +3786,7 @@ class Spect {
         return o;
     }
 
+    /** @param {number} left @param {number} top @param {number} right @param {number} bottom */
     /*
      * This connection's map offset, from its own border packet (opcode 64).
      *
@@ -3740,6 +3901,7 @@ class Spect {
         }
     }
 
+    /** its life ends (removePlayer: reason 'removed') @param {string} [reason] */
     /* The unit's life ended. reason: 'death' (no own cell left; the default), 'disconnect' (its
      * socket closed: no death, so no game-over menu while something else of ours lives; it
      * reconnects in its slot, and its spawn hides the menu shown when it was the last one) or 'removed'
@@ -3829,8 +3991,8 @@ class Spect {
              * server list, death card) or it is older than LM_MB_DEATH_MENU_MS */
             window._lmMbDeathMenuAt = Date.now();
             if (!window._lmMbMenuUse && typeof document !== 'undefined' && document && document.addEventListener) {
-                window._lmMbMenuUse = function (e) {
-                    var t = e && e.target;
+                window._lmMbMenuUse = /** @param {Event} e */ function (e) {
+                    var /** @type {Partial<Element> | null | undefined} */ t = e && e.target;
                     if (t && t.closest && t.closest('#overlays, .ogario-menu, #helloContainer')) window._lmMbDeathMenuAt = 0;
                 };
                 ['keydown', 'mousedown', 'touchstart', 'input', 'focusin'].forEach(function (type) {
@@ -3888,12 +4050,13 @@ class Spect {
         }
     }
 
+    /** @param {DataView | LmWuBuffer} message the opcode 255 packet (then the block it inflates to) @returns {boolean} */
     handleSubmessage(message) {
         /* role timing of the decompression (clientProfiler.net stage lz4; off: this one check) */
         const tz = window.clientProfiler && window.clientProfiler.netOn ? performance.now() : -1;
         try {
             message =
-                this.decompressMessage(message);
+                this.decompressMessage(/** @type {DataView} the opcode 255 packet */ (message));
         } catch (error) {
             /* counted, one warning a minute (see _lmDecodeError); a block that cannot be decoded
              * is a world update lost like a cut one (agar.io sends its updates as opcode 255) */
@@ -3901,7 +4064,7 @@ class Spect {
             this._lmBadWorldUpdate();
             return false;
         }
-        if (tz >= 0) window.clientProfiler.net.stage(this, 1, tz);
+        if (tz >= 0) /** @type {LmClientProfiler} on: tz was taken */ (window.clientProfiler).net.stage(this, 1, tz);
 
         if (!message || message.length < 1) {
             this._lmDecodeError('empty decompressed packet');
@@ -3942,6 +4105,7 @@ class Spect {
         }
     }
 
+    /** @param {LmWuBuffer} view @param {number} offset @returns {boolean} */
     /* true once a whole world update is applied; false when refused (cut short: nothing changed,
      * counted, MB-R38: no evidence of a death for the caller). A parser fault still throws. */
     updateCells(view, offset) {
@@ -3950,6 +4114,7 @@ class Spect {
         let id;
         /* role timing of the check + apply (clientProfiler.net; off: this one check) */
         const tApply = window.clientProfiler && window.clientProfiler.netOn ? performance.now() : -1;
+        /** @returns {string} the 0-ended text at offset (offset moves past it) */
         const encode = () => {
             let text;
             for (text = ''; ;) {
@@ -3978,12 +4143,13 @@ class Spect {
             }
         }
         /* its stage split: the check pass (clientProfiler.net.stage) */
-        if (tApply >= 0) window.clientProfiler.net.stage(this, 2, tApply);
+        if (tApply >= 0) /** @type {LmClientProfiler} on: tApply was taken */ (window.clientProfiler).net.stage(this, 2, tApply);
         /* a world packet applied: the multibox search index kept is checked again before it is
          * searched (mb-food-dedup.js _lmMbGridFor) */
         if (typeof lmMbWorldPacket === 'function') lmMbWorldPacket();
         this.time = Date.now();
         this.removePlayerCell = false;
+        /** @type {boolean | -1} */
         /* the feed state the food list's stored one was last compared with in this packet (-1:
          * none): the next pellets of that state need no Map lookups (only lmFoodFrame sets it) */
         let foodChk = -1;
@@ -4174,7 +4340,7 @@ class Spect {
                     /* two teammates of one nick (a multiboxer's profiles): the lower colour
                      * string, as on the main connection (_teamColorMap) */
                     for (let t = 0; mates && t < mates.length; t++) {
-                        if (mates[t] && mates[t].nick === colName && mates[t].color && mates[t]._lmColorSent && (!teamColour || mates[t].color < color)) {
+                        if (mates[t] && mates[t].nick === colName && mates[t].color && mates[t]._lmColorSent && (!teamColour || /** @type {string} tested above */ (mates[t].color) < /** @type {string} a teammate's (teamColour) */ (color))) {
                             color = mates[t].color
                             ownOrTeamColor = teamColour = true
                         }
@@ -4241,7 +4407,7 @@ class Spect {
             if (!cell) {
                 /* a pellet: one this connection removed before, made new (_lmFoodRelease) */
                 const spare = isFood ? this._lmFoodPool : undefined;
-                if (spare !== undefined && spare.length) cell = spare.pop()._lmRenew(id, x, y, size, color, isFood, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
+                if (spare !== undefined && spare.length) cell = /** @type {LmCell} the list is not empty */ (spare.pop())._lmRenew(id, x, y, size, color, isFood, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
                 else cell = new window.legendmod1(id, x, y, size, color, isFood, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
                 cell.time = this.time;
                 cell.spectator = this.number;
@@ -4394,10 +4560,11 @@ class Spect {
         /* the merge timing state of this unit's own cells: only an update applied whole (a
          * refused one returned false above); its own state apart from every other owner's */
         if (window.MergeTimerController && typeof window.MergeTimerController.onWorldCommit === 'function') window.MergeTimerController.onWorldCommit(this, this.getOwnPlayerCells(), mtPop);
-        if (tApply >= 0) window.clientProfiler.net.apply(this, tApply);
+        if (tApply >= 0) /** @type {LmClientProfiler} on: tApply was taken */ (window.clientProfiler).net.apply(this, tApply);
         return true;
     }
 
+    /** @returns {'agar' | 'legacy' | 'garix'} */
     /* This connection's world update layout (a key of LM._lmWuLay): the main client's own choice
      * (garixUpdateCells, updateCells _lmWuLegacy) with this connection's integrity in place of the
      * main one's (as ws-client.js connectionIntegrity: Deltio counts as one without a socket flag).
@@ -4449,6 +4616,7 @@ class Spect {
             /* a focus due because the player in focus is not alive never takes it over a choice
              * that still waits (another unit chosen, or the dead player in focus chosen and spawning
              * again: lmMbAutoFocusOk); a background reconnect + spawn took it from that choice */
+            /** @param {Spect} u @returns {boolean} */
             var _lmAutoOk = function (u) { return typeof lmMbAutoFocusOk !== 'function' || lmMbAutoFocusOk(u); };
             if (!this.openSecond && !(typeof this._lmSpawnHold === 'function' && this._lmSpawnHold(Date.now()))) {
                 this.openSecond = true;
@@ -4507,7 +4675,7 @@ class Spect {
                     if (!legendmod.play && _lmDeathMenu && !(_lmAe && _lmAe.closest && _lmAe.closest('#overlays, .ogario-menu, #helloContainer')) &&
                         typeof application !== 'undefined' && application && typeof application.hideMenu === 'function') {
                         /* and the auto-respawn's delayed showMenu must not bring it back over the unit */
-                        clearTimeout(application._lmAutoRespMenuT);
+                        clearTimeout(/** @type {number | undefined} clearTimeout(null) does nothing */ (application._lmAutoRespMenuT));
                         application._lmAutoRespMenuT = null;
                         application.hideMenu();
                     }
@@ -4534,6 +4702,7 @@ class Spect {
         this.calculatePlayerMassAndPosition(ownCells);
     }
 
+    /** @param {number} now @returns {boolean} */
     /* The first spawn of a life (its focus, the death menu it hides) waits while the unit has no
      * place on this map yet (transformReady: orientation not verified, the camera would show it
      * at a mirrored place), at most LM_MB_SPAWN_HOLD_MS from its first own cell. Then the spawn
@@ -4551,12 +4720,15 @@ class Spect {
         return false;
     }
 
+    /** its own cells (_lmAdoptOwn / _lmOwnDrop), the index itself: read only
+     * @returns {LmCell[]} */
     /* This unit's own cells: its own index, kept by _lmAdoptOwn / _lmOwnDrop (no scan of
      * playerCellsMulti, no new array). Callers only read it. */
     getOwnPlayerCells() {
         return this._lmOwn || (this._lmOwn = []);
     }
 
+    /** @type {number[]} the cell ids the server gave it on this socket */
     /* The cell ids the server gave this unit (opcode 32) on this socket: playerCellIDs, with
      * _lmOwnIds as its lookup. A new list (a new socket, a death, a flush) replaces both. */
     get playerCellIDs() {
@@ -4569,10 +4741,13 @@ class Spect {
         for (let i = 0; list && i < list.length; i++) ids.add(list[i]);
     }
 
+    /** the id is one the server gave it on this socket (a Set lookup)
+     * @param {CellId | number} id @returns {boolean} */
     _lmOwnsId(id) {
         return !!this._lmOwnIds && this._lmOwnIds.has(id);
     }
 
+    /** @param {CellId} id */
     /* Opcode 32: the id is this unit's on this socket. Its cell is adopted at once when its
      * record came first; else updateCells adopts it when it comes. */
     _lmOwnAdd(id) {
@@ -4585,6 +4760,7 @@ class Spect {
         if (cell) this._lmAdoptOwn(cell);
     }
 
+    /** @param {CellId} id */
     /* An own id gone before its cell came (eaten or removed while unknown here) */
     _lmOwnForget(id) {
         if (!this._lmOwnIds || !this._lmOwnIds.delete(id)) return;
@@ -4621,6 +4797,7 @@ class Spect {
         }
     }
 
+    /** @param {LmCell | null | undefined} cell @returns {boolean} */
     /*
      * One own cell joins this unit: its index, the aggregate playerCellsMulti, the profile look
      * and, the first one, the life. From the new-cell record and from opcode 32 (whichever comes
@@ -4690,6 +4867,7 @@ class Spect {
         return true;
     }
 
+    /** @param {LmCell} cell @returns {boolean} */
     /* An own cell leaves: its index, playerCellsMulti and playerCellIDs, exactly once (every
      * removal path comes here: eats, the remove list, removeCell() in ogario.v4.js). */
     _lmOwnDrop(cell) {
@@ -4735,6 +4913,7 @@ class Spect {
         if (window.MergeTimerController && typeof window.MergeTimerController.resetOwner === 'function') window.MergeTimerController.resetOwner(this);
     }
 
+    /** @returns {Map<number, LmCell> | null} */
     /* This connection's raw id -> cell index (lmObsIds, ogario.v4.js), or null (an older core:
      * the lookups go through LM.indexedCells). After LM.indexedCells was replaced (a flush keeps
      * the connections' cells) each entry is checked once against it: one no longer stored there
@@ -4750,6 +4929,7 @@ class Spect {
         return ids;
     }
 
+    /** @param {Map<number, LmCell> | null} ids @param {number} rawId @param {CellId} id @returns {LmCell | null} */
     /* The cell this connection has under a raw id (id: its unit id), or null: the index first,
      * LM.indexedCells for one it does not hold. */
     _lmCellOf(ids, rawId, id) {
@@ -4760,6 +4940,7 @@ class Spect {
         return legendmod.indexedCells['' + id] || null;
     }
 
+    /** @param {LmCell} cell */
     /* A pellet of this connection gone (eaten, out of its view): kept, at most LM_SPECT_FOOD_POOL,
      * for its next pellet (_lmRenew runs the constructor on it again). Only when nothing holds it
      * any more: removeCell() took it out of every list, the food list (_lmFoodEnt) and this
@@ -4769,7 +4950,7 @@ class Spect {
      * removed, lmAnchorLive), so the anchor never takes the next pellet as its own. */
     _lmFoodRelease(cell) {
         let pool = this._lmFoodPool;
-        if (pool === undefined) pool = this._lmFoodPool = [];
+        if (pool === undefined) pool = this._lmFoodPool = /** @type {LmCell[]} */ ([]);
         if (pool.length >= LM_SPECT_FOOD_POOL || !cell.removed || cell.spectator !== this.number || typeof cell._lmRenew !== 'function' ||
             cell._lmFoodEnt || cell._lmObsSet || cell._lmOwner || cell.redrawed || cell._lmMbSeenF !== undefined || cell._lmMbTwin !== undefined ||
             cell.accID !== undefined || cell.fbID !== undefined || cell.isFriend !== undefined) return;
@@ -4785,12 +4966,14 @@ class Spect {
         pool.push(cell);
     }
 
+    /** @param {number} id the raw id @returns {CellId} */
     newID(id) {
         //return id
         /* see LM_UNIT_ID_STEP in ogario.v4.js: agar.io ids go past 1e9 */
         return lmUnitCellId(id, this.number)
     }
 
+    /** @param {LmCell[]} [ownCells] */
     calculatePlayerMassAndPosition(ownCells) {
 
         let size = 0;
@@ -4829,6 +5012,7 @@ class Spect {
          * (LM.updateMultiboxUnitPositions), also while the main player is dead. */
     }
 
+    /** @param {LmCell[]} [ownCells] */
     /* ownCells: this unit's own cells when the caller has them (every frame from
      * calculatePlayerMassAndPosition), else they are collected. Smallest and biggest in one pass:
      * it copied and sorted the cells every frame for two values. */
@@ -4881,6 +5065,7 @@ Spect.LM_TILE_RENEW_GAP_MS = 1000;
 Spect._lmCalibSlot = 60;
 /* the group health of the last round (Spect._lmTileGroupNow; lmFullMapHealth().group) and its
  * scope (ws, seq, grid: Spect._lmTileGroupScope) */
+/** @type {LmTileGroup} */
 Spect._lmTileGroup = { ws: '', seq: 0, grid: 0, at: 0, eligible: 0, silent: 0, stalled: 0, mainSilent: false, gap: false, correlated: false, since: 0, holdAt: 0, renewAt: 0 };
 /* the Full Map grid: raised when its first tile opens with no other tile open (addFullSpectator):
  * Full Map on, back on after off, a grid opened again after it was closed (server change, Teams,
@@ -4902,6 +5087,7 @@ Spect.LM_TILE_Q_LAG_MS = 80;
 Spect.LM_TILE_Q_HARD_MS = 8;
 Spect.LM_TILE_Q_SHED_MS = 1000;
 Spect.LM_TILE_Q_MAX = 1500;
+/** @type {LmTileQueue} */
 Spect._lmTQ = { q: [], head: 0, port: null, rx: null, posted: false, n: 0, slices: 0, late: 0, dropped: 0, shed: 0, renewed: 0, shedAt: 0, lagMax: 0 };
 /* A spectator's (Full Map tile, in-game spectator) _lmTileState transitions, rows [from, why, to] as
  * ws-client _lmConnTable ('*': any state, 'none' the unset one; '~': any of connecting / stalled /
@@ -4914,18 +5100,22 @@ Spect._lmTQ = { q: [], head: 0, port: null, rx: null, posted: false, n: 0, slice
  *   ~         stop (_lmSpectStop: 114 not served, 85 captcha)     refused / captcha
  * failed / refused / captcha leave only by connect. _lmTileIllegal: the illegal steps counted
  * (_lmTileIllegalLast the last one), _lmTileWarned: the pairs warned. */
+/** @type {LmTileRow[]} */
 Spect._lmTileTable = [
     ['none', 'new', 'connecting'], ['*', 'connect', 'connecting'], ['~', 'view', '~'],
     ['~', 'retries over', 'failed'], ['~', 'stop', 'refused'], ['~', 'stop', 'captcha']
 ];
 Spect._lmTileIllegal = 0;
 Spect._lmTileIllegalLast = '';
+/** @type {Record<string, boolean>} */
 Spect._lmTileWarned = {};
 
+/** @param {number} action */
 window.sendAction = action => {
     legendmod.sendAction(action);
 };
 
+/** @param {string} provider @returns {LmMbLoginReq | null} */
 /* The owner of a login popup, taken by ogario.v4.master.js when the popup opens: the unit waiting
  * for it (window.MultiPending), its request (_lmPendId: the socket and slot epoch _lmPendLogin took
  * with it) and the popup's provider. null: no unit waits, the popup is the main player's. Its
@@ -4936,10 +5126,12 @@ function lmMbLoginReq(provider) {
     return sp ? { unit: sp, id: sp._lmPendId, provider: provider, purpose: 'multi' } : null;
 }
 window.lmMbLoginReq = lmMbLoginReq;
+/** @param {LmMbLoginReq | null | undefined} req @returns {req is LmMbLoginReq} */
 function lmMbLoginOwns(req) {
     var sp = req && req.unit;
-    return !!(sp && window.MultiPending === sp && sp._lmPendId === req.id && sp._lmPendProv === req.provider);
+    return !!(sp && window.MultiPending === sp && sp._lmPendId === /** @type {LmMbLoginReq} sp is its unit */ (req).id && sp._lmPendProv === /** @type {LmMbLoginReq} */ (req).provider);
 }
+/** @param {LmMbLoginReq | null | undefined} req @returns {boolean} */
 /* The popup of req answered with its provider's token (master.accessToken*, kept there for the
  * next multibox login in every case): sent only on the socket and slot that asked (MultiTokenReady
  * fromLogin). false: nothing sent (the answer of another request changes nothing). */
@@ -4954,6 +5146,7 @@ function lmMbLoginDone(req) {
     return true;
 }
 window.lmMbLoginDone = lmMbLoginDone;
+/** @param {LmMbLoginReq | null | undefined} req @returns {boolean} */
 /* The multibox login popup req was cancelled (ogario.v4.master.js): the unit that waited plays as
  * guest now (it waited 60 s), on the socket that asked only (Spect._lmLoginEnd). */
 function lmMbLoginCancelled(req) {
@@ -4961,6 +5154,7 @@ function lmMbLoginCancelled(req) {
 }
 window.lmMbLoginCancelled = lmMbLoginCancelled;
 
+/** @param {Spect | null | undefined} spector @param {boolean} [fromLogin] */
 /* fromLogin: the answer of the login popup (ogario.v4.master.js), taken only for the socket and
  * slot that asked (a reconnect or a removed unit since: the token stays in master for the next
  * login and nothing is sent) */

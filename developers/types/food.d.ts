@@ -170,14 +170,5 @@ interface LmFoodDrawOnly {
     pool: number[][];
 }
 
-/* the spect.js members the hide step and the food list read (each checked with typeof / != null:
- * an older cached spect.js may lack them) */
-interface LmMbUnit {
-    /* the orientation an unverified unit's own cells showed (0 none, 1 x, 2 y, 3 both mirrored) */
-    _lmOwnCellVote?(m: number): void;
-    /* Full Map: its tile (null: a unit or the in-game spectator) */
-    tile?: unknown;
-    /* its raw coordinate on an axis mapped into the world frame */
-    getX?(raw: number): number;
-    getY?(raw: number): number;
-}
+/* the spect.js members the hide step and the food list read (_lmOwnCellVote, tile, getX / getY; each
+ * checked with typeof / != null: an older cached spect.js may lack them): Spect's, typed by its JSDoc */

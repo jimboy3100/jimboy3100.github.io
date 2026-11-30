@@ -579,7 +579,8 @@ const ringBody = (() => {
         /if \(victimCell && victimCell\.isVirus && eaterCell && eaterCell\._lmOwner === this\) mtPop = true;/.test(spectSrc));
     check('main: the standard parser commits before the death check', /onWorldCommit\(this, this\.playerCells, _lmMtPop\);[^\n]*\n\s*this\._lmOwnDeathCheck\(\);/.test(wu));
     const u0 = spectSrc.indexOf('    updateCells(view, offset) {'), u1 = spectSrc.indexOf('\n    }\n', u0) > 0 ? spectSrc.indexOf('\n    }\n', u0) : spectSrc.indexOf('\n    }\r\n', u0);
-    const up = spectSrc.slice(u0, u1);
+    /* spect.js is type checked: a JSDoc cast of a name, /** @type {T} why *\/ (a.b), reads as a.b */
+    const up = spectSrc.slice(u0, u1).replace(/\/\*\* @type \{[^}]*\}[^*]*\*\/ \(([\w.]+)\)/g, '$1');
     /* OP-R11: between the commit and the return only the known profiling statement (the role
      * timing of the apply, clientProfiler.net.apply) may stand, nothing else (the real handler
      * runs below: one commit after the whole apply, none for a refused update) */

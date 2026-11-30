@@ -2694,7 +2694,7 @@
             if (this.multiBoxPlayerExists && typeof spects !== "undefined" && spects) {
                 for (var s = 0; s < spects.length; s++) {
                     if (spects[s] && spects[s].playerCellIDs && spects[s].playerCellIDs.length) {
-                        /** @type {LmMbUnit & LmWuUnitMass} a spect.js unit */ (spects[s]).calculatePlayerMassAndPosition();
+                        spects[s].calculatePlayerMassAndPosition();
                     }
                 }
             }
@@ -2712,7 +2712,7 @@
             }
             var mass
             if (window.multiboxPlayerEnabled && getActiveSpect(window.multiboxPlayerEnabled)) {
-                mass = this.selectBiggestCell ? /** @type {LmMbUnit & LmWuUnitMass} checked above */ (getActiveSpect(window.multiboxPlayerEnabled)).playerMaxMass : /** @type {LmMbUnit & LmWuUnitMass} */ (getActiveSpect(window.multiboxPlayerEnabled)).playerMinMass;
+                mass = this.selectBiggestCell ? /** @type {LmMbUnit} checked above */ (getActiveSpect(window.multiboxPlayerEnabled)).playerMaxMass : /** @type {LmMbUnit} */ (getActiveSpect(window.multiboxPlayerEnabled)).playerMinMass;
             } else {
                 mass = this.selectBiggestCell ? this.playerMaxMass : this.playerMinMass;
             }
@@ -2794,7 +2794,7 @@
                 var _integrity = LM.integrity;
                 var _sizeThreshold = _integrity ? 13 : 14;
                 var _mass;
-                var _activeSpect2 = window.multiboxPlayerEnabled ? /** @type {(LmMbUnit & LmWuUnitMass) | null} a spect.js unit */ (getActiveSpect(window.multiboxPlayerEnabled)) : null;
+                var _activeSpect2 = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : null;
                 if (_activeSpect2) {
                     _mass = this.selectBiggestCell ? _activeSpect2.playerMaxMass : _activeSpect2.playerMinMass;
                 } else {

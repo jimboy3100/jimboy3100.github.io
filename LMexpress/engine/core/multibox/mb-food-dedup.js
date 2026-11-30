@@ -1029,7 +1029,7 @@ function lmMbLookOf(src, gen, raw, name) {
  * @param {string} name the server name ('' none)
  * @param {string | null | undefined} colour
  * @param {boolean} auth
- * @param {LmCell | null} cell
+ * @param {LmCell | null | undefined} cell
  * @param {number} px (undefined: an older caller, no group)
  * @param {number} py
  * @param {number} pr
@@ -1099,7 +1099,7 @@ function _lmMbNearPiece(e, px, py, pr, not) {
 /** @type {LmMbLookGroups | null} */
 var _lmMbNewGroup = null;
 /** @param {string} k0
- * @param {LmCell | null} cell
+ * @param {LmCell | null | undefined} cell
  * @param {number} px
  * @param {number} py
  * @param {number} pr

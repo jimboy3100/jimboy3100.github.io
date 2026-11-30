@@ -9,15 +9,12 @@ type DrawRender2D = DrawRender & { ctx: CanvasRenderingContext2D };
 
 /* multibox/mb-camera-hud.js (checked): lmUnitCellsInto and lmPlayGate are typed by its JSDoc */
 /* multibox/mb-players.js (checked): lmMbMainHeld is typed by its JSDoc */
-/* spect.js (not checked): a Full Map tile counts as arrived within this many units of its target */
-declare var LM_TILE_SETTLED: number;
 /* multibox/mb-food-dedup.js (checked): lmFoodDrawList, lmFoodDrawOnlyList, lmSrcContributes, _lmMbFeed
  * and _lmMbGrow are typed by its JSDoc */
 /* multibox/mb-ghosts.js (checked): the ghost matcher's per-ghost arrays (_lmGhostX ...), its limits
  * (LM_GHOST_COV_SLACK ...) and helpers (lmSrcMainFresh, lmGhostRowLevel, lmGhostName, lmGhostMassMax,
  * _lmGhostMatch) are typed by its JSDoc */
-/* spect.js (not checked): the ghost position tolerance and its growth per ms */
-declare var LM_GHOST_TOL0: number, LM_GHOST_SPEED: number;
+/* LM_TILE_SETTLED, LM_GHOST_TOL0, LM_GHOST_SPEED: engine/spect.js (checked), typed by its JSDoc */
 /* no current file defines it: render() calls it only when typeof says it is a function */
 declare function ogarhusettings(): void;
 /* Show viewports: a connection's food box (n pellets; 0: none) and a settled view of the grid

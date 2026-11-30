@@ -41,7 +41,7 @@ function lmMultiboxRingPlayer(cell) {
 function lmMultiboxControlledPlayer() {
     if (window.multiboxPlayerEnabled && typeof lmMbFocusCheck === 'function') lmMbFocusCheck();
     var sp = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : null;
-    return sp ? (sp.slotId >= 2 ? sp.slotId : 2) : 1;
+    return sp ? (sp.slotId >= 2 ? /** @type {PlayerSlotId} 2 or more */ (sp.slotId) : 2) : 1;
 }
 /* C4: the player the mouse and keys move now, as window.core.split picks it (the selected
  * multibox unit when it exists, else the main player):

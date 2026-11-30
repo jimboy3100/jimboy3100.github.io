@@ -20,6 +20,7 @@
     "exactOptionalPropertyTypes": true
   },
   "files": [
+    "types/lm-globals.d.ts",
     "../LMexpress/bannedUID.js",
     "../LMexpress/engine/anti.js",
     "../LMexpress/engine/autoplay.js",
@@ -77,6 +78,7 @@
     "../LMexpress/engine/ogario.v4.static.js",
     "../LMexpress/engine/skinregistry.js",
     "../LMexpress/engine/skinresolver.js",
+    "../LMexpress/engine/spect.js",
     "../LMexpress/engine/wasm_cells.js",
     "../LMexpress/engine/wasm_quadtree.js",
     "../LMexpress/extension/background.js",
@@ -214,7 +216,6 @@
     "../LMexpress/utils/legendhelper.js",
     "../LMexpress/utils/rotating500images.js",
     "../LMmobile/LMmobile-editor.js",
-    "../LMmobile/LMmobile.js",
-    "types/lm-globals.d.ts"
+    "../LMmobile/LMmobile.js"
   ]
 }
