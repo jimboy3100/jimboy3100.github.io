@@ -130,7 +130,22 @@ lc._lmImportSet('minimapbckimg', '');
 check('Legend: a changed key read at load offers Reload; empty over nothing is no change', JSON.stringify(w._lmImportReload) === '["note1"]', w._lmImportReload);
 lc._lmImportSet('languagemod', '5');
 check('Legend: the language switches at once, no Reload for it', JSON.stringify(langs) === '["5"]' && w._lmImportReload.indexOf('languagemod') === -1);
-check('Legend: new user scripts offer Reload', /localStorage\.setItem\('UserscriptEnabled' \+ slot, '1'\);\s*\}\);\s*\/\* a user script runs when the page loads: the import offers a Reload \*\/\s*if \(Array\.isArray\(window\._lmImportReload\)\) window\._lmImportReload\.push\('userscripts'\);/.test(impUsSrc));
+{
+    const asked = [];
+    let answer = false;
+    lc.Object = Object;
+    lc.confirm = (m) => { asked.push(m); return answer; };
+    vm.runInContext('this._lmImportWebhooks = importWebhooks;', lc);
+    store.discwebhook1 = 'https://discord.com/api/webhooks/1/mine';
+    lc._lmImportWebhooks({ discwebhook1: 'https://discord.com/api/webhooks/2/other' });
+    check('Legend: an imported Discord webhook is asked about, Cancel keeps mine', asked.length === 1 && store.discwebhook1 === 'https://discord.com/api/webhooks/1/mine', asked);
+    answer = true;
+    lc._lmImportWebhooks({ discwebhook1: 'https://discord.com/api/webhooks/2/other', discwebhook2: '' });
+    check('Legend: OK imports the webhook', asked.length === 2 && store.discwebhook1 === 'https://discord.com/api/webhooks/2/other');
+    lc._lmImportWebhooks({ discwebhook1: 'https://discord.com/api/webhooks/2/other' });
+    check('Legend: an unchanged webhook is not asked about', asked.length === 2);
+}
+check('Legend: new user scripts offer Reload',/localStorage\.setItem\('UserscriptEnabled' \+ slot, '1'\);\s*\}\);\s*\/\* a user script runs when the page loads: the import offers a Reload \*\/\s*if \(Array\.isArray\(window\._lmImportReload\)\) window\._lmImportReload\.push\('userscripts'\);/.test(impUsSrc));
 check('Legend: the list starts with each Legend Mod import, none without it', /window\._lmImportReload = \[\];\s*if \(typeof window\.saveLegendJSONAPI === 'function'\) window\.saveLegendJSONAPI\(\);/.test(lmx) && /window\._lmImportReload = null;\s*\$\('#import-settings-btn'\)\.click\(\);/.test(lmx));
 
 /* an import that changes anti-aliasing gives one message: the import's Reload notice names it

@@ -11360,5 +11360,41 @@
     "id": "Agar.io berjalan lebih dulu: memulai ulang sekali agar hanya Legend Mod yang berjalan",
     "ja": "Agar.ioが先に起動しました：Legend Modだけが動くよう一度だけ再起動します",
     "it": "Agar.io è partito per primo: riavvio una volta perché giri solo Legend Mod"
+  },
+  "lmx.ex.importWebhooksAsk": {
+    "en": "The imported settings change your Discord webhooks ({0}).\n\nThe Post to Discord button sends your server link, clan tag and profile to these webhooks. Import them only if you trust where these settings came from.\n\nOK = import them, Cancel = keep your current ones",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "lmx.sn.gateMissing": {
+    "en": "User script {0} was not started: the script check did not load. Reload the page to try again.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

@@ -135,6 +135,30 @@
         } catch (e) { }
     }
 
+    /* Discord webhooks: the server link, clan tag and profile are posted there, so a shared settings
+     * file must not change them silently (the cloud download asks the same, cloud-settings.js) */
+    var WEBHOOK_KEYS = { discwebhook1: 1, discwebhook2: 1 };
+
+    function importWebhooks(ls) {
+        var changed = Object.keys(WEBHOOK_KEYS).filter(function (k) {
+            var v = ls[k];
+            if (v === undefined || v === null) return false;
+            var cur = localStorage.getItem(k);
+            return String(v) !== (cur === null ? '' : String(cur));
+        });
+        if (!changed.length) return;
+        var confirmed = window._lmCloudConfirmedScripts || {};
+        var ask = changed.some(function (k) {
+            var v = String(ls[k]);
+            return v !== '' && v !== 'null' && confirmed[k] !== v;
+        });
+        var askMsg = typeof window._lmxT === 'function'
+            ? window._lmxT('lmx.ex.importWebhooksAsk', [changed.join(', ')])
+            : 'Import Discord webhooks: ' + changed.join(', ') + '?';
+        if (ask && !confirm(askMsg)) return;
+        changed.forEach(function (k) { importSet(k, ls[k]); });
+    }
+
     function importUserscripts(ls) {
         var changed = [];
         for (var n = 1; n <= SCRIPT_COUNT; n++) {
@@ -182,10 +206,11 @@
         importSet('MAINBTBtn', ls.MAINBTBtn);
         importSet('dyinglight1load', ls.dyinglight1load);
 
-        /* Simple keys */
+        /* Simple keys (the Discord webhooks are asked about below) */
         SIMPLE_KEYS.forEach(function (k) {
-            importSet(k, ls[k]);
+            if (!WEBHOOK_KEYS[k]) importSet(k, ls[k]);
         });
+        importWebhooks(ls);
 
         /* Notes */
         for (var n = 1; n <= NOTE_COUNT; n++) {

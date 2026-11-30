@@ -69,7 +69,9 @@
             try {
                 ok = window._lmUsGate(n, $('#Userscripttexture' + n).val(), ask);
             } catch (err) {
-                ok = true;
+                /* fail closed: a broken check must not let the script run */
+                ok = false;
+                if (window.console) console.warn('[Legend Mod] user script ' + n + ' not run: the check failed', err);
             }
             if (ok) {
                 run();
@@ -84,8 +86,14 @@
         }
         var t0 = Date.now();
         (function wait() {
-            if (typeof window._lmUsGate === 'function' || Date.now() - t0 > 8000) {
+            if (typeof window._lmUsGate === 'function') {
                 _lmUsGateRun(n, { isTrigger: true, _lmWaited: true }, run);
+                return;
+            }
+            if (Date.now() - t0 > 8000) {
+                /* fail closed: the automatic start never runs a script without its check (plugins.js) */
+                if (window.console) console.warn('[Legend Mod] user script ' + n + ' not started: the script check did not load');
+                if (window.toastr && typeof toastr.warning === 'function') toastr.warning(_lmsnE('lmx.sn.gateMissing', [n]));
                 return;
             }
             setTimeout(wait, 200);
