@@ -1,2 +1,4 @@
+// @ts-check
 var bannedUID = localStorage.getItem("bannedUID");
-if (bannedUID && (bannedUID=="true" || bannedUID==true)) document.documentElement.innerHTML = "";
+/* ban-system.js stores the flag as the text "true" */
+if (bannedUID && bannedUID=="true") document.documentElement.innerHTML = "";

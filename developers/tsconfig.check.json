@@ -18,6 +18,7 @@
     "noFallthroughCasesInSwitch": true
   },
   "files": [
+    "../LMexpress/bannedUID.js",
     "../LMexpress/engine/anti.js",
     "../LMexpress/engine/autoplay.js",
     "../LMexpress/engine/captcha.js",

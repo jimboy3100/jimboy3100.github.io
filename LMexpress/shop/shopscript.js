@@ -101,7 +101,7 @@ setTimeout(function() {
 			//
 			animatedskins[application.lastSentNick] = null
 			//
-			localStorage.setItem("isActualUsingSpecialEffectsSkin", null);
+			localStorage.removeItem("isActualUsingSpecialEffectsSkin");  /* setItem(null) stored the text "null" */
 			window.application.sendSocket3Info("spfc", null)		
     });	
 	//setTimeout(function() {
