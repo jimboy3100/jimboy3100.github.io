@@ -354,6 +354,13 @@
                     queueDone();
                 };
 
+            /* a different, decoded picture is already published for this URL (the IndexedDB and
+             * network copies race): the later one is dropped */
+            var otherPublished = function (self) {
+                var p = img && img[url] ? img[url] : null;
+                return !!p && p !== self && p.complete === true && (p.naturalWidth || p.width || 0) > 0 && (p.naturalHeight || p.height || 0) > 0;
+            };
+
             var acceptSkinCandidate =
                 function acceptSkinCandidate(
                     imageObj,
@@ -455,26 +462,7 @@
                                 return;
                             }
 
-                            var alreadyPublished =
-                                img && img[url]
-                                    ? img[url]
-                                    : null;
-
-                            if (
-                                alreadyPublished &&
-                                alreadyPublished !== this &&
-                                alreadyPublished.complete === true &&
-                                (
-                                    alreadyPublished.naturalWidth ||
-                                    alreadyPublished.width ||
-                                    0
-                                ) > 0 &&
-                                (
-                                    alreadyPublished.naturalHeight ||
-                                    alreadyPublished.height ||
-                                    0
-                                ) > 0
-                            ) {
+                            if (otherPublished(this)) {
                                 if (objUrl) {
                                     URL.revokeObjectURL(
                                         objUrl
@@ -860,26 +848,7 @@
                                 return;
                             }
 
-                            var alreadyPublished =
-                                img && img[url]
-                                    ? img[url]
-                                    : null;
-
-                            if (
-                                alreadyPublished &&
-                                alreadyPublished !== this &&
-                                alreadyPublished.complete === true &&
-                                (
-                                    alreadyPublished.naturalWidth ||
-                                    alreadyPublished.width ||
-                                    0
-                                ) > 0 &&
-                                (
-                                    alreadyPublished.naturalHeight ||
-                                    alreadyPublished.height ||
-                                    0
-                                ) > 0
-                            ) {
+                            if (otherPublished(this)) {
                                 URL.revokeObjectURL(
                                     blobUrl
                                 );
@@ -1154,18 +1123,9 @@
             while (0 !== this.cacheQueue.length) {
                 var e = this.cacheQueue.shift();
                 if (e && !this.customSkinsCache[e + "_cached"]) {
-                    var depth = 512;
-                    this.checkgraphics();
-                    if (application.graphics) {
-                        depth = depth / application.graphics;
-                    }
-                    var i = document.createElement("canvas");
-                    i.width = depth;
-                    i.height = depth;
+                    var depth = this._lmSkinDepth();
+                    var i = this._lmSkinCircle(depth);
                     var sCtx = i.getContext("2d");
-                    sCtx.beginPath();
-                    sCtx.arc(depth / 2, depth / 2, depth / 2, 0, 2 * Math.PI, false);
-                    sCtx.clip();
                     try {
                         var imgObj = this.customSkinsCache[e];
                         if (imgObj) {
@@ -1201,13 +1161,8 @@
                 var e = this.cacheQueue2.shift();
                 if (e && !this.customSkinsCache[e + "_cached2"]) {
                     const depth = 64;
-                    let i = document.createElement("canvas");
-                    i.width = depth;
-                    i.height = depth;
+                    let i = this._lmSkinCircle(depth);
                     const sCtx = i.getContext("2d");
-                    sCtx.beginPath();
-                    sCtx.arc(depth / 2, depth / 2, depth / 2, 0, 2 * Math.PI, false);
-                    sCtx.clip();
                     try {
                         var img2 = this.customSkinsCache[e];
                         if (img2) {
@@ -1232,18 +1187,9 @@
             while (0 !== this.cacheQueue3.length) {
                 const e = this.cacheQueue3.shift();
                 if (e && !this.customSkinsCache[e + "_cached3"]) {
-                    let depth = 512;
-                    this.checkgraphics();
-                    if (application.graphics) {
-                        depth = depth / application.graphics;
-                    }
-                    let i = document.createElement("canvas");
-                    i.width = depth;
-                    i.height = depth;
+                    let depth = this._lmSkinDepth();
+                    let i = this._lmSkinCircle(depth);
                     const sCtx = i.getContext("2d");
-                    sCtx.beginPath();
-                    sCtx.arc(depth / 2, depth / 2, depth / 2, 0, 2 * Math.PI, false);
-                    sCtx.clip();
                     try {
                         var img3 = this.customSkinsCache[e];
                         if (img3) {
@@ -1267,63 +1213,51 @@
             }
         },
         cacheSkin4(skinCache) {
-            while (0 !== this.cacheQueue4.length) {
-                var e = this.cacheQueue4.shift();
-                if (e && !this.customSkinsCache[e + "_cached4"]) {
-                    let depth = 512;
-                    this.checkgraphics();
-                    if (application.graphics) {
-                        depth = depth / application.graphics;
-                    }
-                    let i = document.createElement("canvas");
-                    i.width = depth;
-                    i.height = depth;
-                    const sCtx = i.getContext("2d");
-                    sCtx.beginPath();
-                    sCtx.arc(depth / 2, depth / 2, depth / 2, 0, 2 * Math.PI, false);
-                    sCtx.clip();
+            /* fbSkin pictures are square (never 2-frame sheets): the whole image */
+            this._lmCacheWholeSkin(this.cacheQueue4, "_cached4");
+        },
+        cacheSkinAnimated(skinCache, animated) {
+            this._lmCacheWholeSkin(this.cacheQueueSkinAnimated, "_cached" + skinCache);
+        },
+        /* the whole picture in a circle canvas, kept as url + suffix (cacheSkin4, cacheSkinAnimated) */
+        _lmCacheWholeSkin(queue, suffix) {
+            while (0 !== queue.length) {
+                var e = queue.shift();
+                if (e && !this.customSkinsCache[e + suffix]) {
+                    var depth = this._lmSkinDepth();
+                    var i = this._lmSkinCircle(depth);
                     try {
                         if (this.customSkinsCache[e]) {
-                            /* fbSkin pictures are square (never 2-frame sheets): draw the whole image */
-                            sCtx.drawImage(this.customSkinsCache[e], 0, 0, depth, depth);
+                            i.getContext("2d").drawImage(this.customSkinsCache[e], 0, 0, depth, depth);
                         }
                     } catch (error) { }
                     try {
-                        this.customSkinsCache[e + "_cached4"] = i;
+                        this.customSkinsCache[e + suffix] = i;
                     } catch (eErr) {
-                        this.customSkinsCache[e + "_cached4"] = this.customSkinsCache[e];
+                        this.customSkinsCache[e + suffix] = this.customSkinsCache[e];
                     }
                 }
             }
         },
-        cacheSkinAnimated(skinCache, animated) {
-            while (0 !== this.cacheQueueSkinAnimated.length) {
-                const e = this.cacheQueueSkinAnimated.shift();
-                if (e && !this.customSkinsCache[e + "_cached" + skinCache]) {
-                    let depth = 512;
-                    this.checkgraphics();
-                    if (application.graphics) {
-                        depth = depth / application.graphics;
-                    }
-                    let i = document.createElement("canvas");
-                    i.width = depth;
-                    i.height = depth;
-                    const sCtx = i.getContext("2d");
-                    sCtx.beginPath();
-                    sCtx.arc(depth / 2, depth / 2, depth / 2, 0, 2 * Math.PI, false);
-                    sCtx.clip();
-                    try {
-                        if (this.customSkinsCache[e]) {
-                            sCtx.drawImage(this.customSkinsCache[e], 0, 0, depth, depth);
-                        }
-                    } catch (error) { }
-                    try {
-                        this.customSkinsCache[e + "_cached" + skinCache] = i;
-                    } catch (eErr) {
-                        this.customSkinsCache[e + "_cached" + skinCache] = this.customSkinsCache[e];
-                    }
-                }
+        /* skin canvas size: 512 px divided by the graphics quality */
+        _lmSkinDepth() {
+            var depth = 512;
+            this.checkgraphics();
+            if (application.graphics) {
+                depth = depth / application.graphics;
             }
+            return depth;
+        },
+        /* a depth x depth canvas cut to a circle (every skin canvas) */
+        _lmSkinCircle(depth) {
+            var i = document.createElement("canvas");
+            i.width = depth;
+            i.height = depth;
+            var sCtx = i.getContext("2d");
+            sCtx.beginPath();
+            sCtx.arc(depth / 2, depth / 2, depth / 2, 0, 2 * Math.PI, false);
+            sCtx.clip();
+            return i;
         },
         /*
          * customSkinsCache keeps the image plus up to four 512 px canvases per URL and
