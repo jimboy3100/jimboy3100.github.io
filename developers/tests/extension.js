@@ -256,6 +256,8 @@ r = run('/', {}, true, { session: { 'lm-loader-owner': 'userscript:1699999999999
 check('a record of an earlier page load (another timeOrigin): taken over, record replaced', /LEGEND/.test(r.written) && r.ss['lm-loader-owner'] === 'extension:' + ORIGIN);
 r = run('/', {}, true, { session: { 'lm-loader-owner': 'extension:' + ORIGIN } });
 check('its own record: taken over as usual', /LEGEND/.test(r.written));
+r = run('/', {}, true, { ready: 'complete', session: { 'lm-loader-owner': 'extension:' + ORIGIN }, attr: 'extension:' + ORIGIN });
+check('its own record of this page load after the page was parsed (Firefox ran it again in an open tab): the running page is left alone', r.log.length === 0 && !r.written);
 r = run('/', { lmExpressEnabled: '0' }, true, { session: { lmExpressReload: String(Date.now()) } });
 check('switched on late: claimed when it takes over', r.ss['lm-loader-owner'] === 'extension:' + ORIGIN);
 

@@ -153,6 +153,11 @@ function lmxUsableRelease(r, page) {
  */
 const ownerMark = 'extension:' + lmxTimeOrigin;
 const otherLoaderOwned = otherLoaderOwns();
+/* This extension's own record of this page load, found after the page was parsed: Firefox ran this
+ * script again in an open tab (the add-on updated, or was disabled and enabled) where an earlier copy of it
+ * already runs Legend Mod. That page is left as it is: taking over again would write over the running
+ * game while its connections and timers go on. At document_start (a page load) the record is never live. */
+const alreadyMine = document.readyState !== 'loading' && lmxOwnerRecords().some((v) => lmxLiveOwner(v) === 'extension');
 
 /*
  * Loads Legend Mod in place of agar.io's own page:
@@ -220,7 +225,7 @@ function go(next, info) { lmxStage(diag, startedAt, next, info); }
 /* agar.io without the mod, asked for at agar.io/normal by the Legend Express userscript: it writes agar.io's
  * page here (the same note and rule as LMexpress.user.js vanillaWanted), so this page is left to it */
 const vanilla = isLegendPath && lmxVanillaWanted();
-if (!otherLoaderOwned && !vanilla && (isLegendPath || isCaptchaPath) && mirroredOn) {
+if (!alreadyMine && !otherLoaderOwned && !vanilla && (isLegendPath || isCaptchaPath) && mirroredOn) {
     go('ROUTING');
     claimOwner();
     stopAgario();
@@ -232,8 +237,9 @@ chrome.storage.local.get(isLegendPath ? { enabled: true, [CACHE_KEY]: null } : {
     const isEnabled = result.enabled !== false;
     console.log('[Legend Express] Extension status:', isEnabled ? 'Enabled' : 'Disabled');
     try { localStorage.setItem(ENABLED_KEY, isEnabled ? '1' : '0'); } catch (e) { }
-    /* the userscript runs Legend Mod (or agar.io without the mod) on this page: leave it alone, whatever the switch says */
-    if (!stopped && (otherLoaderOwns() || vanilla)) return;
+    /* the userscript, or an earlier copy of this extension, runs Legend Mod (or agar.io without the mod) on
+     * this page: leave it alone, whatever the switch says */
+    if (!stopped && (alreadyMine || otherLoaderOwns() || vanilla)) return;
 
     if (!isEnabled) {
         // If we are on a mod-redirected page but extension is disabled, go back to vanilla agar.io
