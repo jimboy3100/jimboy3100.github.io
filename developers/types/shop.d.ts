@@ -264,6 +264,11 @@ interface LmShop {
     deleteCustomSkin?: (skinId: string) => void;
     openCustomSkinUploader?: () => void;
     refreshSkinGrid?: () => void;
+    /* skin-shop-core.js: the grid's paging state (accessors on its closure; updatePaginationUI reads them) */
+    _skinShopFiltered?: LmShopSkinEntry[];
+    _skinShopLoadedPages?: number;
+    _skinShopPerPage?: number;
+    _skinShopPage?: number;
     /* skin-grid-helpers.js (loadSkinShopImage, observeSkinShopImages, populateLibConfig: as shop-image-loader.js / deal-utils.js) */
     updatePaginationUI?: () => void;
     _showSkinPacksModal?: (skinName: string, productId: string) => void;

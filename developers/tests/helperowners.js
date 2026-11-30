@@ -299,7 +299,7 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     const store = {}, labels = {};
     shop.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
     const $ = (sel) => { const p = new Proxy(function () {}, { get(t, k) {
-        if (k === 'length') return 0; if (k === 'attr') return () => 'all'; if (k === 'val') return () => '';
+        if (k === 'length') return 0; if (k === 'attr') return (...a) => (a.length > 1 ? p : 'all'); if (k === 'val') return () => '';
         return (...a) => { if ((k === 'html' || k === 'text') && /data-filter/.test(sel)) labels[/data-filter="(\w+)"/.exec(sel)[1]] = String(a[0]); return p; };
     } }); return p; };
     const saved = [shop.$, shop.jQuery];
@@ -321,6 +321,25 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     shop._skinShopRefresh();
     check('shop: a refresh updates the Owned (N) label', before !== labels.owned && /ownedSkinsN:\[2\]/.test(labels.owned || ''));
     [shop.$, shop.jQuery] = saved; shop.application = undefined; shop.GameConfiguration = undefined;
+}
+/* paging: updatePaginationUI reads skin-shop-core.js's list (LM.shop._skinShopFiltered); it read
+ * window.skinShopFiltered, which nothing sets: "60 of 0", Load More hidden, only the first 60 skins */
+{
+    const seen = [];
+    const $ = (sel) => { const p = new Proxy(function () {}, { get(t, k) {
+        if (k === 'length') return 0;
+        return (...a) => { if (k === 'text' || k === 'show' || k === 'hide') seen.push(sel + ' ' + k + (a.length ? ' ' + a[0] : '')); return p; };
+    } }); return p; };
+    const saved = [shop.$, shop.jQuery, shop.document.getElementById];
+    shop.$ = shop.jQuery = $;
+    const cards = new Array(60).fill({});
+    shop.document.getElementById = (id) => (id === 'skinGrid' ? { querySelectorAll: () => cards } : null);
+    shop.LM.shop._skinShopFiltered = new Array(100).fill({ productId: 'skin_x' });
+    shop.LM.shop.updatePaginationUI();
+    check('shop: paging counts skin-shop-core\'s list (60 of 100) and shows Load More',
+        seen.indexOf('#skinCount text 60') !== -1 && seen.indexOf('#skinTotal text 100') !== -1 && seen.indexOf('#skinLoadMore show') !== -1);
+    shop.LM.shop._skinShopFiltered = [];
+    [shop.$, shop.jQuery, shop.document.getElementById] = saved;
 }
 const ext = load('lm_extended_ui.js');
 check('extended UI: _lmUE escapes & < > " \'', ext._lmUE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && ext._lmUR('k', [2]) === 'T[k:[2]]<&>"\'');

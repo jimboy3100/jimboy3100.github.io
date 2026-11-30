@@ -160,16 +160,17 @@
 
     /* ------------------------------------------------------------------ */
     /*  3. updatePaginationUI  (L7065-7091)                               */
-    /*     Reads skinShopFiltered / skinShopLoadedPages / skinShopPerPage  */
-    /*     which are local to skinsAndDeals.js — module version falls     */
-    /*     back to window.* equivalents.                                  */
+    /*     Reads the paging state of skin-shop-core.js (its one owner),   */
+    /*     exposed as LM.shop._skinShopFiltered / _skinShopLoadedPages /  */
+    /*     _skinShopPerPage. Nothing sets window.skinShopFiltered.        */
     /* ------------------------------------------------------------------ */
 
     function updatePaginationUI() {
+        var shop = /** @type {LmShop} */ (LM.shop || {});
         /** @type {LmShopSkinEntry[]} */
-        var skinShopFiltered   = window.skinShopFiltered   || [];
-        var skinShopLoadedPages = typeof window.skinShopLoadedPages === 'number' ? window.skinShopLoadedPages : 1;
-        var skinShopPerPage    = typeof window.skinShopPerPage === 'number' ? window.skinShopPerPage : 60;
+        var skinShopFiltered   = Array.isArray(shop._skinShopFiltered) ? shop._skinShopFiltered : [];
+        var skinShopLoadedPages = typeof shop._skinShopLoadedPages === 'number' ? shop._skinShopLoadedPages : 1;
+        var skinShopPerPage    = typeof shop._skinShopPerPage === 'number' ? shop._skinShopPerPage : 60;
 
         var grid = document.getElementById('skinGrid');
         var total = skinShopFiltered ? skinShopFiltered.length : 0;
