@@ -73,8 +73,6 @@ interface LmModules {
     safeAreaRing?: { x: number; y: number; radius: number }; /* app-skins.js minimap ring */
     lastGameOver?: unknown;                       /* challenges.js, before window._lmLastGameOverField */
     playerCells?: LmCell[];                       /* LMmobile.js, after legendmod.playerCells */
-    /* ws-client.js sendNick2 (the "already playing" chat line) checks for it; nothing defines it */
-    displayChatMsg?: (wasSent: boolean, nick: string, message: string) => void;
 }
 interface Window {
     [key: string]: any;

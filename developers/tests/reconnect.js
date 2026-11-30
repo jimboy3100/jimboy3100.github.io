@@ -1096,6 +1096,13 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         check('sendFBIDS: no FacebookIDs (null) sends the master\'s friends only; set ones go first',
             r === 'ok' && a.sent.length === 1 && text(a.sent[0]) === '12|34' && b.sent.length === 1 && text(b.sent[0]) === '111|222|12', r);
     }
+    {
+        const { lm, base, sent } = mk({ serverType: 'agario' });
+        base.ogario.play = true;
+        const r = tries(() => lm.sendNick2('me'));
+        check('sendNick2 while playing: no spawn, no call to a chat function nothing defines (window.LM.displayChatMsg)',
+            r === 'ok' && sent.length === 0 && !/displayChatMsg/.test(parts[2]), r);
+    }
 })();
 
 console.log(fail ? 'FAILED ' + fail : 'all ok');

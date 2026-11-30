@@ -3079,7 +3079,7 @@
         },
         sendNick2(nick) {
             if (ogario.play) {
-                if (window.LM && typeof window.LM.displayChatMsg === 'function') window.LM.displayChatMsg(false, '[' + lmT('game1.tag.server') + ']', lmT('game1.conn.alreadyPlaying'));
+                /* as sendNick: Play also resumes the game from the menu, no client-made "[SERVER]" chat line */
                 return;
             }
             this.playerNick = nick,
