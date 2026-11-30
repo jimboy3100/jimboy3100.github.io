@@ -352,8 +352,9 @@
             card.setAttribute('data-card', c.id);
             var name = mk('div', 'lm-dc-name', t('card.' + c.id));
             if (st.seen.indexOf(seenKey(c)) < 0) {
-                /* the settings' NEW badge text (core key lmNewBadge) */
-                name.appendChild(mk('span', 'lm-new-badge', plain(typeof W.lmT === 'function' ? W.lmT('lmNewBadge') : '')));
+                /* the NEW badge text (pack.new; the key lmNewBadge it read exists nowhere, so the
+                 * badge showed "lmNewBadge") */
+                name.appendChild(mk('span', 'lm-new-badge', plain(typeof W.lmT === 'function' ? W.lmT('pack.new') : '')));
             }
             card.appendChild(name);
             card.appendChild(mk('div', 'lm-dc-desc', t('card.' + c.id + '.desc')));
