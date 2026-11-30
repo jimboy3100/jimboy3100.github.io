@@ -1,0 +1,70 @@
+/* Weekly Leagues (LMexpress/modules/leagues/): the My League banner shows the weekly tier of the
+ * player's My League row (leagueName), not the tier of his current level, and takes that tier's
+ * colour.
+ * leagues-core.js and leagues-modal.js run in a vm with a stub DOM and a stub "Leagues - Tiers"
+ * config.
+ * node developers/tests/leagues.js */
+'use strict';
+const fs = require('fs'), vm = require('vm'), path = require('path');
+const i18n = require('./lib/i18n-env');
+const root = path.join(__dirname, '..', '..');
+const dir = path.join(root, 'LMexpress', 'modules', 'leagues');
+let fail = 0;
+const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : ' (' + info + ')')); if (!c) fail++; };
+
+/* ---- stub "Leagues - Tiers" / "Visual - Leagues" (the shapes of config-economy.js / config-evaluators.js) ---- */
+const tiers = [['country', 1, 150], ['Fly', 1, 9], ['Wasp', 10, 19], ['Bat', 20, 29], ['Fox', 30, 39]]
+    .map(([leagueName, levelFrom, levelTo]) => ({ leagueName, levelFrom, levelTo }));
+const colours = { fly: [1, 2, 3], wasp: [202, 143, 1], bat: [4, 5, 6], fox: [230, 90, 20] };
+const area = { innerHTML: '' };
+const ctx = {
+    console: { log() { }, warn() { }, error() { } },
+    location: { hostname: 'jimboy3100.github.io' },
+    document: { getElementById: (id) => (id === 'lm-leagues-content-area' ? area : null), querySelector: () => null, addEventListener() { } },
+    getAgarConfigIndex: () => ({ leagueTiers: tiers }),
+    getAgarLeagueTierFromLevel(level) {
+        const row = tiers.find((r) => r.leagueName !== 'country' && level >= r.levelFrom && level <= r.levelTo);
+        return row ? { id: row.leagueName.toLowerCase(), configName: row.leagueName, name: row.leagueName + ' League', levelFrom: row.levelFrom, levelTo: row.levelTo } : null;
+    },
+    getAgarVisualLeague(name) {
+        const c = colours[String(name).toLowerCase()];
+        return c ? { localeTag: '', icon: null, isTiered: true, raw: null, outlineColor: { valid: true, css: 'rgb(' + c + ')', r: c[0], g: c[1], b: c[2] } } : null;
+    }
+};
+ctx.window = ctx;
+vm.createContext(ctx);
+i18n(ctx);
+for (const f of ['leagues-core.js', 'leagues-modal.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
+
+/** the banner of My League for a response whose own row has this leagueName (level 15: Wasp by level) */
+function banner(leagueName) {
+    ctx._leagueCurrentUserIdentity = null;
+    ctx.application = { user: { userId: 'google$u-me', level: 15, country: 'gr' } };
+    ctx.renderLeaguesContent(1, { leagueRequestType: 1, league: [
+        { userId: 'u-other', displayName: 'Other', leagueName, rank: 1, trophies: 90, level: 33 },
+        { userId: 'u-me', displayName: 'Me', leagueName, rank: 2, trophies: 50, level: 15 }], country: [], world: [], friends: [] });
+    const title = /font-size: 18px; font-weight: 800;[^>]*>([^<]*)</.exec(area.innerHTML);
+    const bg = /<div style="background: ([^;]*);/.exec(area.innerHTML);
+    return { title: title ? title[1].trim() : '', gradient: bg ? bg[1] : '' };
+}
+const tierLeague = (name) => i18n.t('lmx.ui.tierLeague', [name]);
+
+check('LG-1: the official prize API is not loaded on LM pages (the resolver stops at api-unavailable)',
+    ctx._resolveOfficialLeaguePrizeData(1, { leagueRequestType: 1, league: [] }).reason === 'api-unavailable');
+let b = banner('Fox');
+check('LG-1: banner title is the weekly tier of his My League row (Fox), not his level tier (Wasp)', b.title === tierLeague('Fox'), b.title);
+check('LG-1: banner colour follows the weekly tier', b.gradient.indexOf('rgb(230,90,20)') !== -1, b.gradient);
+check('LG-1: the identity keeps the weekly leagueName', ctx._leagueCurrentUserIdentity && ctx._leagueCurrentUserIdentity.leagueName === 'Fox');
+b = banner('fox_league');
+check('LG-1: an official style name (fox_league) shows "Fox League" with the Fox colour',
+    b.title === tierLeague('Fox') && b.gradient.indexOf('rgb(230,90,20)') !== -1, JSON.stringify(b));
+b = banner('');
+check('LG-1: without a weekly leagueName the level tier stays (Wasp, its colour)',
+    b.title === 'Wasp League' && b.gradient.indexOf('rgb(202,143,1)') !== -1, JSON.stringify(b));
+const byName = ctx.LM.leagues.getLeagueTierFromName;
+check('LG-1: getLeagueTierFromName reads the configured tier (any case, _league suffix), null for unknown',
+    typeof byName === 'function' && byName('FOX League').name === 'Fox League' && byName('bat_league').name === 'Bat League' &&
+    byName('kraken') === null && byName('') === null);
+
+console.log(fail ? fail + ' failed' : 'all ok');
+process.exit(fail ? 1 : 0);

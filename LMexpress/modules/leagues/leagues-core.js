@@ -9,6 +9,7 @@
  *   _getLeagueEntryIdentityId, _getLeagueEntryIdentityName,
  *   _captureLeagueCurrentUserIdentity, _isLeagueCurrentUser,
  *   _normalizeLeagueAvatarUrl, _resolveOfficialLeaguePrizeData
+ * and on LM.leagues only: getLeagueTierFromName
  *
  * Depends on: LM namespace (_namespace.js), LM.utils.escapeHtml (html-escape.js),
  *             LM.theme.getModalTheme (modal-chrome.js), _lmUR / lmT (i18n)
@@ -266,6 +267,24 @@
                     ? visual.raw
                     : null
         };
+    }
+
+    /*
+     * The tier of a weekly league name (Fox, fox_league, "Fox League"): its "Leagues - Tiers" row read
+     * through getLeagueTierFromLevel at the row's first level, so the name, colour and icon are the ones
+     * that level shows. null when the name is not a configured tier.
+     */
+    /** @param {unknown} leagueName */
+    function getLeagueTierFromName(leagueName) {
+        var key = String(leagueName || '').replace(/_/g, ' ').trim().replace(/\s*\bleague$/i, '').toLowerCase();
+        var index = key && typeof window.getAgarConfigIndex === 'function' ? window.getAgarConfigIndex() : null;
+        var rows = index && Array.isArray(index.leagueTiers) ? index.leagueTiers : [];
+        for (var i = 0; i < rows.length; i++) {
+            if (rows[i] && String(rows[i].leagueName || '').trim().toLowerCase() === key && Number.isFinite(Number(rows[i].levelFrom))) {
+                return getLeagueTierFromLevel(rows[i].levelFrom);
+            }
+        }
+        return null;
     }
 
     /** @param {unknown} value @returns {string} '' unless a string or number */
@@ -999,6 +1018,11 @@
                 selectedRow.avatar ||
                 '',
 
+            /* the weekly tier of his row: it stays for the week while his level changes */
+            leagueName:
+                selectedRow.leagueName ||
+                '',
+
             source:
                 selectedSource,
 
@@ -1457,6 +1481,7 @@
 
     LM.leagues.currentLeagueTab                 = window.currentLeagueTab;
     LM.leagues.getLeagueTierFromLevel           = getLeagueTierFromLevel;
+    LM.leagues.getLeagueTierFromName            = getLeagueTierFromName;
     LM.leagues._escapeLeagueHtmlText            = _escapeLeagueHtmlText;
     LM.leagues._normalizeLeagueCountryCode      = _normalizeLeagueCountryCode;
     LM.leagues._normalizeLeagueIdentityId       = _normalizeLeagueIdentityId;

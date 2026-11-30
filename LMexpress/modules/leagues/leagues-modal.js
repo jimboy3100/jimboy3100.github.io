@@ -50,6 +50,18 @@
         var myTier = window.getLeagueTierFromLevel(userLevel);
 
         /*
+         * Always resolve identity from data.league before rendering whichever
+         * tab is currently selected (an other response type keeps the identity).
+         *
+         * Country, World and Friends may display different players, but they
+         * are forbidden from changing who the logged-in user is.
+         */
+        var leagueIdentity =
+            window._captureLeagueCurrentUserIdentity(
+                data
+            );
+
+        /*
          * Use only prizes resolved by Agar.io's own API.
          * Do not read rewardAmount or display invented quantities.
          */
@@ -131,9 +143,25 @@
                     ) || '—';
             };
 
+        /*
+         * The weekly tier stays fixed for the week while the level changes: Agar.io's own value, else
+         * the leagueName of the player's My League row (the official API is not loaded on LM pages);
+         * the level tier only when neither is known.
+         */
+        var weeklyTierName =
+            String(
+                officialHeaderPrizeData.userTier ||
+                (leagueIdentity && leagueIdentity.leagueName) ||
+                ''
+            ).trim();
+
+        var weeklyTier =
+            weeklyTierName && typeof LM.leagues.getLeagueTierFromName === 'function'
+                ? LM.leagues.getLeagueTierFromName(weeklyTierName)
+                : null;
+
         var officialTierTitle =
-            officialHeaderPrizeData
-                .userTier || '';
+            weeklyTierName;
 
         if (officialTierTitle) {
             officialTierTitle =
@@ -160,7 +188,7 @@
                     myTier.name,
 
                 gradient:
-                    myTier.gradient,
+                    (weeklyTier || myTier).gradient,
 
                 icon:
                     '⭐',
@@ -262,19 +290,8 @@
                 data.leagueRequestType
             ) === 1;
 
-        /*
-         * Always resolve identity from data.league before rendering whichever
-         * tab is currently selected.
-         *
-         * Country, World and Friends may display different players, but they
-         * are forbidden from changing who the logged-in user is.
-         */
+        /* the identity was resolved from data.league at the top (leagueIdentity) */
         if (isOfficialResponse) {
-            window
-                ._captureLeagueCurrentUserIdentity(
-                    data
-                );
-
             var officialEntries;
 
             switch (Number(tabType)) {

@@ -121,14 +121,19 @@
         /*
          * Keep this object only for compatibility with the existing
          * title-building code below. Its ID is the exact weekly tier
-         * supplied by Agar.io, not a level-derived approximation.
+         * supplied by Agar.io (else the leagueName of the player's My League
+         * row), not a level-derived approximation.
          */
+        var weeklyTierName =
+            resolvedPrizeData.userTier ||
+            (window._leagueCurrentUserIdentity && window._leagueCurrentUserIdentity.leagueName) ||
+            '';
+
         var officialTier =
-            resolvedPrizeData.userTier
+            weeklyTierName
                 ? {
                     id:
-                        resolvedPrizeData
-                            .userTier
+                        weeklyTierName
                 }
                 : null;
 

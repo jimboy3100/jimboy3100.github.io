@@ -371,6 +371,7 @@ interface LmLeaguePrizeData {
 interface LmLeagues {
     /* leagues-core.js */
     getLeagueTierFromLevel?: (level: unknown) => unknown;
+    getLeagueTierFromName?: (leagueName: unknown) => { name: unknown; gradient: string; [field: string]: unknown } | null;
     _escapeLeagueHtmlText?: (value: unknown) => string;
     _normalizeLeagueCountryCode?: (value: unknown) => string;
     _normalizeLeagueIdentityId?: (value: unknown) => string;

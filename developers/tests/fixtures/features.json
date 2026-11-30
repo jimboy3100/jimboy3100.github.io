@@ -119,6 +119,10 @@
    "paths": ["LMexpress/modules/deathrecap.js"],
    "tests": ["deathrecap"]
   },
+  "leagues": {
+   "paths": ["LMexpress/modules/leagues/**"],
+   "tests": ["leagues"]
+  },
   "smalltools": {
    "paths": ["LMexpress/modules/smalltools.js"],
    "tests": ["smalltools", "debugreport"]
