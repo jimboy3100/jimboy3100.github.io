@@ -2972,23 +2972,12 @@
                 this.playerCells &&
                 this.playerCells.length
             ) {
-                if (
-                    Number.isFinite(
-                        this.playerX
-                    )
-                ) {
-                    originX =
-                        this.playerX;
-                }
-
-                if (
-                    Number.isFinite(
-                        this.playerY
-                    )
-                ) {
-                    originY =
-                        this.playerY;
-                }
+                /* P1's own centre (lmPlayerPoint), not playerX/Y: that is the camera, which with
+                 * "View on middle of the players" sits between the players */
+                var own = typeof lmPlayerPoint === 'function' ? lmPlayerPoint(true, false, this._lmOwnPt || (this._lmOwnPt = { x: 0, y: 0, mass: 0 })) : null;
+                var ownX = own ? own.x : this.playerX, ownY = own ? own.y : this.playerY;
+                if (Number.isFinite(ownX)) originX = ownX;
+                if (Number.isFinite(ownY)) originY = ownY;
             }
 
             return {
@@ -3619,7 +3608,11 @@
         setTargetPosition(t, e) {
             this.targetX = t - this.mapOffsetX;
             this.targetY = e - this.mapOffsetY;
-            this.targetDistance = Math.round(Math.sqrt(Math.pow(this.playerX - this.targetX, 2) + Math.pow(this.playerY - this.targetY, 2)));
+            /* from the player you control (lmPlayerPoint), not playerX/Y: the camera, between the
+             * players with "View on middle of the players" */
+            var me = typeof lmPlayerPoint === 'function' ? lmPlayerPoint(false, false, this._lmMePt || (this._lmMePt = { x: 0, y: 0, mass: 0 })) : null;
+            var meX = me ? me.x : this.playerX, meY = me ? me.y : this.playerY;
+            this.targetDistance = Math.round(Math.sqrt(Math.pow(meX - this.targetX, 2) + Math.pow(meY - this.targetY, 2)));
             window.targetDistance = this.targetDistance;
         },
         resetTargetPosition() {

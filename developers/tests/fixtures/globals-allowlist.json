@@ -1,6 +1,7 @@
 {
  "about": "Globals created by LMexpress/ (developers/tests/globals.js). baseline: the ones that existed on 2026-11-30 (lower it with node developers/tests/globals.js --update when they go). allow: globals added since, name: why it must be global (read by userscripts / plugins / another file / tests). Prefer keeping a new name local or a member of its owner object.",
  "allow": {
+  "_apMe": "autoplay.js: P1's own centre (lmPlayerPoint, not the camera LM.playerX/Y) filled once per calcTarget and read by its helpers (calcDist, the virus shot, the sandwich escape), like the baseline _apSavedDisplay at that classic script's top level; read by developers/tests/weightcamera.js",
   "_showDealBuyConfirmationModal": "a page global in skinsAndDeals.js before the module split (deal-utils.js owns it now, LM.shop._showDealBuyConfirmationModal); the shop-payment.js / skin-shop-core.js lookups read window too",
   "_lmMbSrcQ": "mb-food-dedup.js hide step's per-frame source quality (one object: controlled unit, sources behind, fresh coverage, rank / inCover), read by _lmMbOutranks and lmMultiboxPositionTwin across that classic script's top level like the baseline _lmMb* arrays",
   "lmMbHandoff": "mb-food-dedup.js: keeps the drawn trajectory when the drawn copy of a cell changes; called by cell-model.js removeCell (the hand-over) as well as the hide step",

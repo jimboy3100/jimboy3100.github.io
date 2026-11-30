@@ -536,6 +536,28 @@ check('spectating: the camera follows the view centre as before', near(R.camX, 3
     const cx = LM.cursorX; sent.length = 0; LM.sendPosition();
     check('Limit position on P1, cursor at world x ' + Math.round(cx) + ' (right of P1): the line goes right (sent ' + sent[0] + ')', cx > 0 && sent.length === 1 && sent[0][0] > 40000 && sent[0][1] === 0);
     ctx.followStraight = false;
+    /* GP-10 audit of the other readers of LM.playerX/Y (the camera): the Scan Trick turns around
+     * P1's own centre, the tracked target's distance is from the player you control, autoplay
+     * (it drives P1) measures from P1's own centre */
+    const mth = (sig) => { const a = main.indexOf(sig); return a < 0 ? '' : main.slice(a, main.indexOf('\n        },\n', a) + 11); };
+    Object.assign(LM, vm.runInContext('({\n' + mth('        getScanTrickOrigin() {') + mth('        setTargetPosition(t, e) {') + '\n})', ctx));
+    const so = LM.getScanTrickOrigin();
+    check('Scan Trick on P1: it turns around P1 (0, 0), not the camera (origin ' + Math.round(so.x) + ')', near(so.x, 0) && near(so.y, 0));
+    const offs = [LM.mapOffsetX, LM.mapOffsetY]; LM.mapOffsetX = LM.mapOffsetY = 0;
+    LM.setTargetPosition(0, 500);
+    check('target 500 below P1: distance 500 from P1, not from the camera (' + LM.targetDistance + ')', LM.targetDistance === 500);
+    ctx.multiboxPlayerEnabled = 1; LM.setTargetPosition(1200, 500); ctx.multiboxPlayerEnabled = 0;
+    check('target 500 below P2, P2 controlled: distance 500 (' + LM.targetDistance + ')', LM.targetDistance === 500);
+    LM.mapOffsetX = offs[0]; LM.mapOffsetY = offs[1];
+    ctx.legendmod5 = {}; ctx.teammatenicks = []; LM.playerNick = '';
+    vm.runInContext(_lmReadSource('LMexpress/engine/autoplay.js'), ctx);
+    /* food 300 left of P1 (900 from the camera), food 900 right of P1 (300 from the camera), a cell far right */
+    LM.food = { a: { isFood: true, x: -300, y: 0 }, b: { isFood: true, x: 900, y: 0 } };
+    LM.cells = { c: { id: 42, x: 5000, y: 0, nick: 'far', size: 10, mass: 1 } };
+    ctx.autoPlay = true; sent.length = 0; ctx.calcTarget(); ctx.autoPlay = false;
+    check('autoplay on P1: the other cell is 5000 from P1 (DistanceX ' + Math.round(ctx.DistanceX[42]) + '), not from the camera', near(ctx.DistanceX[42], 5000));
+    check('autoplay on P1: it goes for the food nearest P1 (-300), not the one nearest the camera (sent ' + sent[0] + ')', sent.length === 1 && sent[0][0] === -300);
+    LM.food = []; LM.cells = [];
     /* P1's place right at its death: the last cell is gone, no frame since (playerSize still holds it) */
     LM.playerCells = []; LM.play = false;
     const d = typeof ctx.lmPlayerPoint === 'function' ? ctx.lmPlayerPoint(true, false, { x: 0, y: 0, mass: 0 }) : { x: LM.playerX, y: LM.playerY };
@@ -543,6 +565,7 @@ check('spectating: the camera follows the view centre as before', near(R.camX, 3
     const am = _lmReadSource('LMexpress/engine/core/app/app-menu.js'), pp = _lmReadSource('LMexpress/engine/core/app/app-ppv7.js');
     check('onPlayerDeath records the death where P1 died (lmPlayerPoint(true)), not at the camera', /lmPlayerPoint\(true[^\n]*\n\s*this\.updateDeathLocations\(_lmDp\.x, _lmDp\.y\)/.test(am) && am.indexOf('this.updateDeathLocations(ogario.playerX, ogario.playerY)') < 0);
     check('the quadrant sent to teammates (hidden tab) is the one of the player you control, not the camera', /calculateMapSector\(_lmQp\.x, _lmQp\.y, true\)/.test(pp));
+    check('Play: the position sent to teammates (Socket3) is the player you control (lmMyPosition), not the camera', /x: _lmMe \? _lmMe\.x \+ ogario\.mapOffsetX : application\.getPlayerX\(\)/.test(am) && am.indexOf('x: application.getPlayerX(),\n') < 0 && am.indexOf('x: application.getPlayerX(),\r\n') < 0);
     ctx.spects.length = 0; LM.multiBoxPlayerExists = false; S.middleMultiViewWhenClose = false;
 }
 

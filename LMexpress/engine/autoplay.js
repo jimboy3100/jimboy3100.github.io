@@ -21,6 +21,10 @@ var _apForcedDisplay = {
 };
 /** @type {Record<string, unknown> | null} */
 var _apSavedDisplay = null;
+/* Where autoplay measures from: P1's own centre (autoplay drives the main player), filled at the
+ * start of each calcTarget (lmPlayerPoint). Not LM.playerX/Y: that is the camera, which with
+ * "View on middle of the players" sits between the players. */
+var _apMe = { x: 0, y: 0, mass: 0 };
 var _apOn = false;
 Object.defineProperty(window, 'autoPlay', {
     configurable: true,
@@ -49,6 +53,7 @@ function calcTarget() {
         Object.keys(_apForcedDisplay).forEach(function (k) { /** @type {Record<string, unknown>} */ (_apSavedDisplay)[k] = window.legendmod5[k]; }); /* set just above */
     }
     Object.keys(_apForcedDisplay).forEach(function (k) { window.legendmod5[k] = _apForcedDisplay[k]; });
+    if (!(typeof lmPlayerPoint === 'function' && lmPlayerPoint(true, false, _apMe))) { _apMe.x = window.legendmod.playerX; _apMe.y = window.legendmod.playerY; }
     let target;
     /** @type {LmApTarget} */
     let target2 = {};
@@ -111,8 +116,8 @@ function calcTarget() {
             //remember cells
 
             try {
-                window.DistanceX[PlayerCell.id] = PlayerCell.x - window.legendmod.playerX;
-                window.DistanceY[PlayerCell.id] = PlayerCell.y - window.legendmod.playerY;
+                window.DistanceX[PlayerCell.id] = PlayerCell.x - _apMe.x;
+                window.DistanceY[PlayerCell.id] = PlayerCell.y - _apMe.y;
                 window.DistanceName[PlayerCell.id] = PlayerCell.nick;
                 window.DistanceId[distcounterflag] = PlayerCell.id; //not used
                 if (PlayerCell.isVirus) {
@@ -312,23 +317,23 @@ function DefineVirusshootCaseAndShoot(target2, doFeed, VirusCellDontDoTheRest) {
                         if (Math.abs(window.VirusDistanceX[window.FlagVirusCells[i]]) < Math.abs(window.BadCellsDistanceX[window.FlagDangerCells[j]]) && Math.abs(window.VirusDistanceY[window.FlagVirusCells[i]]) < Math.abs(window.BadCellsDistanceY[window.FlagDangerCells[j]])) {
                             if (window.VirusDistanceX[window.FlagVirusCells[i]] > 0 && window.BadCellsDistanceX[window.FlagDangerCells[j]] > 0 && window.VirusDistanceY[window.FlagVirusCells[i]] > 0 && window.BadCellsDistanceY[window.FlagDangerCells[j]] > 0) {
                                 AnnounceBadCellShooting(window.VirusDistanceX[window.FlagVirusCells[i]], window.VirusDistanceY[window.FlagVirusCells[i]], window.BadCellsDistanceName[window.FlagDangerCells[j]], window.BadCellsDistanceX[window.FlagDangerCells[j]], window.BadCellsDistanceY[window.FlagDangerCells[j]]);
-                                target2.x = window.legendmod.playerX + window.VirusDistanceX[window.FlagVirusCells[i]];
-                                target2.y = window.legendmod.playerY + window.VirusDistanceY[window.FlagVirusCells[i]];
+                                target2.x = _apMe.x + window.VirusDistanceX[window.FlagVirusCells[i]];
+                                target2.y = _apMe.y + window.VirusDistanceY[window.FlagVirusCells[i]];
                                 return true;
                             } else if (window.VirusDistanceX[window.FlagVirusCells[i]] > 0 && window.BadCellsDistanceX[window.FlagDangerCells[j]] < 0 && window.VirusDistanceY[window.FlagVirusCells[i]] > 0 && window.BadCellsDistanceY[window.FlagDangerCells[j]] < 0) {
                                 AnnounceBadCellShooting(window.VirusDistanceX[window.FlagVirusCells[i]], window.VirusDistanceY[window.FlagVirusCells[i]], window.BadCellsDistanceName[window.FlagDangerCells[j]], window.BadCellsDistanceX[window.FlagDangerCells[j]], window.BadCellsDistanceY[window.FlagDangerCells[j]]);
-                                target2.x = window.legendmod.playerX + window.VirusDistanceX[window.FlagVirusCells[i]];
-                                target2.y = window.legendmod.playerY + window.VirusDistanceY[window.FlagVirusCells[i]];
+                                target2.x = _apMe.x + window.VirusDistanceX[window.FlagVirusCells[i]];
+                                target2.y = _apMe.y + window.VirusDistanceY[window.FlagVirusCells[i]];
                                 return true;
                             } else if (window.VirusDistanceX[window.FlagVirusCells[i]] < 0 && window.BadCellsDistanceX[window.FlagDangerCells[j]] > 0 && window.VirusDistanceY[window.FlagVirusCells[i]] < 0 && window.BadCellsDistanceY[window.FlagDangerCells[j]] > 0) {
                                 AnnounceBadCellShooting(window.VirusDistanceX[window.FlagVirusCells[i]], window.VirusDistanceY[window.FlagVirusCells[i]], window.BadCellsDistanceName[window.FlagDangerCells[j]], window.BadCellsDistanceX[window.FlagDangerCells[j]], window.BadCellsDistanceY[window.FlagDangerCells[j]]);
-                                target2.x = window.legendmod.playerX + window.VirusDistanceX[window.FlagVirusCells[i]];
-                                target2.y = window.legendmod.playerY + window.VirusDistanceY[window.FlagVirusCells[i]];
+                                target2.x = _apMe.x + window.VirusDistanceX[window.FlagVirusCells[i]];
+                                target2.y = _apMe.y + window.VirusDistanceY[window.FlagVirusCells[i]];
                                 return true;
                             } else if (window.VirusDistanceX[window.FlagVirusCells[i]] < 0 && window.BadCellsDistanceX[window.FlagDangerCells[j]] < 0 && window.VirusDistanceY[window.FlagVirusCells[i]] < 0 && window.BadCellsDistanceY[window.FlagDangerCells[j]] < 0) {
                                 AnnounceBadCellShooting(window.VirusDistanceX[window.FlagVirusCells[i]], window.VirusDistanceY[window.FlagVirusCells[i]], window.BadCellsDistanceName[window.FlagDangerCells[j]], window.BadCellsDistanceX[window.FlagDangerCells[j]], window.BadCellsDistanceY[window.FlagDangerCells[j]]);
-                                target2.x = window.legendmod.playerX + window.VirusDistanceX[window.FlagVirusCells[i]];
-                                target2.y = window.legendmod.playerY + window.VirusDistanceY[window.FlagVirusCells[i]];
+                                target2.x = _apMe.x + window.VirusDistanceX[window.FlagVirusCells[i]];
+                                target2.y = _apMe.y + window.VirusDistanceY[window.FlagVirusCells[i]];
                                 return true;
                             }
                         }
@@ -407,11 +412,11 @@ function handleSandwichCellCase(target2) {
     //console.log(closestX, closestY);
     //here is the difference with the GeneralAvoiding
     if (Math.abs(-closestX) < Math.abs(-closestY)) {
-        target2.x = window.legendmod.playerX - closestX;
-        target2.y = window.legendmod.playerY + closestY;
+        target2.x = _apMe.x - closestX;
+        target2.y = _apMe.y + closestY;
     } else {
-        target2.x = window.legendmod.playerX + closestX;
-        target2.y = window.legendmod.playerY - closestY;
+        target2.x = _apMe.x + closestX;
+        target2.y = _apMe.y - closestY;
     }
     //target2.x = -closestX; normaly
     //target2.y = -closestY; normaly
@@ -508,7 +513,7 @@ function avoidCorners(biggercell, target2, PlayerCell, doSplittoAvoidCorner) {
  * @param {number} y
  */
 function calcDist(x, y) {
-    return Math.round(Math.sqrt(Math.pow(window.legendmod.playerX - x, 2) + Math.pow(window.legendmod.playerY - y, 2)));
+    return Math.round(Math.sqrt(Math.pow(_apMe.x - x, 2) + Math.pow(_apMe.y - y, 2)));
 }
 
 /**
