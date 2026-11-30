@@ -475,6 +475,22 @@ check('setSettings on and off: two events, the new value each time', J(events) =
   check('Notification centre switch: one settingsChange (the module refreshes on it), no second direct refresh', n === 0 && J(events) === J([['settingsChange', 'notificationCentre', !was]]));
   app2.setSettings('notificationCentre', was); delete ctx.LMNotifications;
 }
+/* the online status friends see: sent for a change from any source (import, profile, script,
+ * the switch's change), not for the same value (a switch press sends its old value first) */
+{
+  const sent = []; const oldSet = ctx.Settings;
+  ctx.Settings = { switchOnlineStatus() { sent.push(S.onlineStatus); } };
+  const was = S.onlineStatus;
+  app2.setSettings('onlineStatus', was);
+  app2.setSettings('onlineStatus', !was);
+  app2.setSettings('onlineStatus', was);
+  check('online status: the status packet goes for each change only, with the new value', J(sent) === J([!was, was]));
+  ctx.Settings = { switchOnlineStatus() { throw new Error('no core'); } };
+  let threw = null; try { app2.setSettings('onlineStatus', !was); } catch (e) { threw = e; }
+  check('online status: no connection to send it on does not stop the setting', !threw && S.onlineStatus === !was);
+  app2.setSettings('onlineStatus', was); ctx.Settings = oldSet;
+  check('online status: no separate click handler of #onlineStatus (one path, setSettings)', main.indexOf('"#onlineStatus"') < 0 && main.indexOf("'#onlineStatus'") < 0);
+}
 // ── S08b / S15a the real preset row: one save per preset and per Undo; an import's copy is the one Undo uses
 {
   const mk = (html) => {

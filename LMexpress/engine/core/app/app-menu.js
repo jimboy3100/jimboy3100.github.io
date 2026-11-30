@@ -579,6 +579,11 @@
                     case 'autobrewing':
                         if (checked && typeof LM.autobrew === 'function') LM.autobrew();
                         break;
+                    /* the status friends see goes to agar.io for a change from any source: the
+                     * switch (its change), an import, a settings profile, a script */
+                    case 'onlineStatus':
+                        if (!_lmSame) { try { Settings.switchOnlineStatus(); } catch (eOs) { } }
+                        break;
                     /* one merge countdown or the other: the seconds merge timer (LMexpress/engine/mergetimer.js)
                      * and the merge progress rings are never on together */
                     case 'mergeTimer':
@@ -2492,11 +2497,6 @@
             $(document).on(`click`, `#use-boost`, /** @param {LmJqEvent} event */ event => {
                 event.preventDefault();
                 useBoost($("#s-boost").val());
-            });
-            $(document).on("click", "#onlineStatus", /** @param {LmJqEvent} event */ event => {
-                setTimeout(() => {
-                    Settings.switchOnlineStatus()
-                }, 500);
             });
             $(document).on(`click`, `#potions`, /** @param {LmJqEvent} event */ event => {
                 if (event.target.id === 'lm-potions-help-btn' || $(event.target).closest('#lm-potions-help-btn').length) {
