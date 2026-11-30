@@ -345,6 +345,22 @@
                 }
             }
         },
+        /* Room for one more teammate under the 250 cap. Entries are only removed by opcode 12 or a
+         * flush, so departed teammates filled a long session's list and new ones were refused: at
+         * the cap the oldest entry that is dead and not seen for 60 s makes room. */
+        _lmTeamRoom() {
+            if (this.teamPlayers.length < 250) return true;
+            var now = Date.now(), old = -1, oldAt = Infinity;
+            for (var i = 0; i < this.teamPlayers.length; i++) {
+                var p = this.teamPlayers[i], at = p.updateTime || 0;
+                if (!p.alive && at < oldAt && now - at >= 60000 && !(this.targetID && p.id === this.targetID)) {
+                    old = i; oldAt = at;
+                }
+            }
+            if (old < 0) return false;
+            this.teamPlayers.splice(old, 1);
+            return true;
+        },
         readPpv7(view) {
             if (
                 !view ||
@@ -622,7 +638,7 @@
 
                 /* Cap teammates: a crafted relay stream with endless new IDs and skin
                  * URLs grew teamPlayers (O(n^2) parsing) and the skin cache without limit. */
-                if (existingIdx === null && this.teamPlayers.length >= 250) {
+                if (existingIdx === null && !this._lmTeamRoom()) {
                     continue;
                 }
 
@@ -1641,7 +1657,7 @@
                 this.checkPlayerID(id);
 
             /* same teammate cap as readPpv7 */
-            if (userId === null && this.teamPlayers.length >= 250) {
+            if (userId === null && !this._lmTeamRoom()) {
                 return;
             }
 
@@ -1677,6 +1693,8 @@
                     defaultColor,
                     customColor
                 );
+                /* last seen, for _lmTeamRoom (alive stays false until a position arrives) */
+                map.updateTime = Date.now();
 
                 this.teamPlayers.push(
                     map

@@ -294,5 +294,23 @@ safe('LMEvents getPosition', () => {
     check('getPosition: not playing: the camera, as before', g() === '7050,-7000', g());
 });
 
+/* the 250 cap counts present teammates: at the cap the oldest dead one unseen for 60 s makes room */
+safe('teammate cap', () => {
+    const roomSrc = method('_lmTeamRoom()');
+    if (!roomSrc) { check('teammate cap: an older source has no _lmTeamRoom (skipped)', true); return; }
+    const now = 1e7, ctx = { Date: { now: () => now } };
+    vm.createContext(ctx);
+    const app = vm.runInContext('({' + roomSrc + '})', ctx);
+    const mk = (id, alive, at) => ({ id, alive, updateTime: at });
+    app.teamPlayers = [];
+    for (let i = 0; i < 250; i++) app.teamPlayers.push(mk(i + 1, true, now));
+    check('teammate cap: 250 present: a new one is refused', app._lmTeamRoom() === false && app.teamPlayers.length === 250);
+    app.teamPlayers[10] = mk(11, false, now - 30000);
+    check('teammate cap: dead for only 30 s: still refused', app._lmTeamRoom() === false && app.teamPlayers.length === 250);
+    app.teamPlayers[20] = mk(21, false, now - 90000); app.teamPlayers[30] = mk(31, false, now - 120000); app.targetID = 31;
+    check('teammate cap: the oldest dead one unseen for 60 s (not the target) makes room',
+        app._lmTeamRoom() === true && app.teamPlayers.length === 249 && !app.teamPlayers.some(p => p.id === 21) && app.teamPlayers.some(p => p.id === 31));
+});
+
 console.log(failed ? 'RESULT: FAIL (' + failed + ')' : 'RESULT: PASS');
 process.exit(failed ? 1 : 0);
