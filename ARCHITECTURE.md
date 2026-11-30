@@ -117,10 +117,10 @@ Migration plan (phases in order) and status:
 
 | Phase | Status |
 | --- | --- |
-| 1. Canonical source and module extraction | engine split by domain into `engine/core/` and `LMexpress/modules/` as classic scripts; no ES modules or build yet |
-| 2. TypeScript | as comments only: JSDoc types + `// @ts-check` in plain .js files, checked strict by `developers/tools/typecheck.js` (`developers/tsconfig.check.json`) |
-| 3. State ownership and lifecycle | single writers in place for the selected player and profile slots; a player lifecycle state machine and one `selectPlayer` operation are not decided |
+| 1. Canonical source and module extraction | engine split by domain into `engine/core/` and `LMexpress/modules/` as classic scripts; no ES modules and no build step (GitHub Pages serves the files as they are, by owner decision) |
+| 2. TypeScript | as comments only: JSDoc types + `// @ts-check` in plain .js files, checked strict by `developers/tools/typecheck.js` (`developers/tsconfig.check.json`, contracts in `developers/types/`): 147 files on 2026-11-30 (render, settings and config, shop, feature modules, app layer); files owned by multibox/protocol work and a few large legacy files are not checked yet |
+| 3. State ownership and lifecycle | main connection: `LM._lmConnState` with one writer `_lmConnTo` and the table `_lmConnTable` (ws-client.js); players: one writer `lmMbPlayers.unitTo` with `unitTable`, one selection operation `lmMbPlayers.selectPlayer(target, why)` ([multibox README](LMexpress/engine/core/multibox/README.md)); illegal steps are counted (`lmCounters`) and still applied |
 | 4. Agent infrastructure | these documents and the architecture checks |
 | 5. Startup and rendering | lazy features through `L.load` (Replay Studio, Practice on first open); WebGL state cache `_lmGlPass` |
-| 6. Data-oriented optimisation | targeted, measured with `developers/tests/bench.js` and `ghostbench.js` |
+| 6. Data-oriented optimisation | measured first; done: packed jelly points (`_lmJp`, about 18% faster jelly stages, identical output), food in typed arrays; `developers/tests/bench.js` and `ghostbench.js` |
 | 7. Workers and WebAssembly | not started: `engine/wasm_quadtree.js` is a plain JS index now (the name stays), `wasm/` and `engine/wasm_cells.js` are not loaded (only `engine/senpa_module.js` runs Senpa's own `.wasm`); workers only where measured |
