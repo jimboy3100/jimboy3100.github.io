@@ -362,7 +362,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     /* a single split is just the split key: a saved 1 is read as 2 */
     lineSplitCount: { owner: 'line split', range: [2, 4, 1], consumers: ['world-cell-updates'] },
     lineSplitHold: { owner: 'line split', range: [0, 3000, 100], consumers: ['world-cell-updates'] },
-    stickyCell: { owner: 'hotkeys', consumers: ['app-menu', 'hotkeys-setup', 'input-handlers'] },
+    stickyCell: { owner: 'hotkeys', consumers: ['app-menu', 'hotkeys-setup', 'input-handlers', 'render-2d-overlays', 'render-webgl-init'] },
     gamepadDeadzone: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', range: [0.05, 0.5, 0.01], consumers: ['gamepad', 'gamepad-ui'] },
     gamepadMoveRange: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', range: [0.15, 1, 0.01], consumers: ['gamepad', 'gamepad-ui'] },
     gamepadMoveCurve: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', range: [0.5, 3, 0.1], consumers: ['gamepad', 'gamepad-ui'] },

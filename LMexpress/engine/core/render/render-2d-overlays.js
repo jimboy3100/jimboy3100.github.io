@@ -364,6 +364,8 @@
         drawRMB() {
             if (
                 !drawRender.RMB ||
+                /* only with Sticky cell on (a target kept from before it was turned off) */
+                !defaultmapsettings.stickyCell ||
                 !LM.indexedCells[LM.selected] ||
                 !LM.playerCellIDs.length
             ) {
@@ -448,7 +450,8 @@
         /** @this {DrawRender2D} (renderFrame, after its 2D context test) @param {CanvasRenderingContext2D} ctx */
         drawRings(ctx) {
             ctx = ctx || this.ctx;
-            if (LM.indexedCells[LM.selected]) {
+            /* the Sticky cell target: only with that setting on */
+            if (defaultmapsettings.stickyCell && LM.indexedCells[LM.selected]) {
                 //console.log("LM.indexedCells[LM.selected]")
                 this.drawRing(ctx,
                     LM.indexedCells[LM.selected].x,

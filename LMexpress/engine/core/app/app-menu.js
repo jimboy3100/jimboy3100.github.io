@@ -445,6 +445,10 @@
                     case 'myCustomColor':
                         if (!checked && _lmSetWas && window.legendmod && legendmod._lmOwnColorsRestore) legendmod._lmOwnColorsRestore();
                         break;
+                    /* turned off: its target goes (else it came back with the setting) */
+                    case 'stickyCell':
+                        if (!checked && window.legendmod) legendmod.selected = null;
+                        break;
                     case 'gameOverStats':
                         if (window.LMDeathRecap) LMDeathRecap.sync();
                         break;

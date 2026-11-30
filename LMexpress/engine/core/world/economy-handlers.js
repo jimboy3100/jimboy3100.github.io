@@ -4170,6 +4170,10 @@
             if (!_lmKeepSp) this.playerCellsMulti = []; //for multi fix
             this.playerCellIDs = [];
             if (this._playerCellIDSet) this._playerCellIDSet.clear();
+            /* the Sticky cell target (a cell id) was of this world: the next one (a server change,
+             * ClearAll, a respawn wipe) reuses ids, and its ring and right-button aim went to
+             * whatever cell got that id */
+            if (this === window.legendmod) this.selected = null;
             /* the merge timing of the cells that left ends here, also when no accepted update
              * follows (ClearAll, a respawn flush, a connection change; the units: their own flush) */
             if (window.MergeTimerController && typeof window.MergeTimerController.reset === 'function') window.MergeTimerController.reset();

@@ -160,6 +160,19 @@ const mainGone = (L) => !L.indexedCells[11] && !L.indexedCells[13] && !L.indexed
     M.flushCellsData(true); /* the respawn flush of the same connection keeps the gate */
     check('the Expanding Land respawn flush keeps the gate (it waits for this connection\'s spawn)', M._spawnTransitGate === true);
 }
+/* OVL-04: the Sticky cell target (a cell id) goes with the world it belongs to: a connection
+ * flush (server change) and a ClearAll / respawn flush; the next world reuses ids */
+{
+    const L = client();
+    mainWorld(L);
+    L.selected = 11;
+    L.flushCellsData();
+    const afterConnect = L.selected;
+    mainWorld(L);
+    L.selected = 11;
+    L.flushCellsData(true);
+    check('Sticky cell target cleared by a connection flush and a ClearAll / respawn flush', afterConnect === null && L.selected === null, [afterConnect, L.selected]);
+}
 
 /* ---- 3. own last cell eaten in an update whose records are cut short ---- */
 function ownWorld() {

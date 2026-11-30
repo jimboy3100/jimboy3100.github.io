@@ -1012,8 +1012,8 @@ reset(); team(['mate2']); SEP.hatty = 'Gladiator';
 
 /* ---- selected-cell ring (sticky cells) ----
  * drawRings strokes it after the whole cell pass, over every cell and label: in a WebGL frame
- * on the overlay at that point (the main canvas is under the GL cells). */
-reset(); strokes.on = true; R.drawRings = realDrawRings;
+ * on the overlay at that point (the main canvas is under the GL cells). Only with Sticky cell on. */
+reset(); setSettings({ map: { stickyCell: true } }); strokes.on = true; R.drawRings = realDrawRings;
 {
     const sel = makeCell({ x: -10, y: 0, size: 60, targetNick: 'sel' });
     const over = makeCell({ x: 40, y: 10, size: 70, targetNick: 'over' });
@@ -1086,6 +1086,16 @@ reset(); strokes.on = true; R.drawRings = realDrawRings;
     LM.selected = 999999;
     r = frame(S1);
     check('  selected id of a cell that is gone: WebGL, no ring, equal', r.gl && r.d.n === 0, 'gl ' + r.gl + ' ' + r.d.n + ' px');
+    /* OVL-04: a target kept from before Sticky cell was turned off: no ring (overlay or GL) */
+    LM.selected = sel.id; ms.stickyCell = false;
+    r = frame(S1);
+    const offPx = diff(r.out, none.out).n;
+    check('  OVL-04 Sticky cell off, a cell still selected: no ring (overlay hidden, no GL ring), equal', r.gl && !r.shown && !R._lmRingGl && offPx === 0 && r.d.n === 0,
+        'gl ' + r.gl + ' shown ' + r.shown + ' ring px ' + offPx + ' ' + r.d.n + ' px');
+    LM._elWorldEntrance = { active: true }; R._elEntranceAlpha = 0.5;
+    r = frame(S1);
+    check('  OVL-04 ...also while the join entrance holds the overlay: no GL ring', r.gl && !R._lmRingGl && r.d.n === 0, 'gl ' + r.gl + ' ring ' + R._lmRingGl + ' ' + r.d.n + ' px');
+    LM._elWorldEntrance = null;
     LM.selected = null; LM.indexedCells = {};
 }
 R.drawRings = stubRings; strokes.on = false;

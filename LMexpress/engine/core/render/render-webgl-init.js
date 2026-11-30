@@ -1504,6 +1504,8 @@
             this._lmRingGl = false;
             var _glRing = !!(
                 (
+                    /* the Sticky cell target: only with that setting on (drawRings) */
+                    defaultmapsettings.stickyCell &&
                     LM.selected != null &&
                     LM.indexedCells &&
                     LM.indexedCells[LM.selected]
