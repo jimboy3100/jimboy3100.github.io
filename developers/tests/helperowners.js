@@ -66,6 +66,31 @@ check('shop: lmShopMsg / getShopTheme / _sdEscHtml are the owners on window too'
     shop.LM.shop.getShopTheme === shop.getShopTheme && shop.LM.shop.escHtml === shop._sdEscHtml);
 check('shop: _lmsdE escapes & < > " (not \')', shop._lmsdE('k', [1]) === 'T[k:[1]]&lt;&amp;&gt;&quot;\'');
 check('shop: _sdEscHtml escapes & < > " \'', shop._sdEscHtml('<a href="x">\'&') === '&lt;a href=&quot;x&quot;&gt;&#039;&amp;' && shop._sdEscHtml(null) === '');
+/* the deal buy confirmation (lost in the skinsAndDeals.js split): one owner, and buyDealSoft spends nothing
+ * until the modal's Confirm button (Cancel spends nothing); the server-given texts are escaped */
+{
+    let els = {};
+    const made = [], bought = [], ev = { preventDefault() {}, stopPropagation() {} };
+    const mk = () => ({ style: {}, on: {}, setAttribute() {}, remove() {}, addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); } });
+    shop.document.getElementById = (id) => (els[id] = els[id] || mk());
+    shop.document.createElement = () => { const e = mk(); made.push(e); return e; };
+    shop.toastr = { info() {}, error() {}, success() {} };
+    shop.validateShopIntegrity = () => true; /* logged in and connected */
+    shop.softPurchase = (id) => { bought.push(id); return true; };
+    const press = (id) => { const h = els[id] && els[id].on.click; if (h) h[0](ev); };
+    check('shop: _showDealBuyConfirmationModal owned by deal-utils.js (LM.shop === window)', typeof shop.LM.shop._showDealBuyConfirmationModal === 'function' &&
+        shop.LM.shop._showDealBuyConfirmationModal === shop._showDealBuyConfirmationModal);
+    shop.buyDealSoft('com.miniclip.agar.io.x<b>_y', 1000, 'dna');
+    const html = String((made[made.length - 1] || {}).innerHTML);
+    check('shop: buyDealSoft opens the confirmation, nothing bought yet', bought.length === 0 && html.indexOf('deal-buy-confirm-modal-buy') !== -1);
+    check('shop: confirmation escapes the title and the texts', html.indexOf('x&lt;b&gt; y') !== -1 && html.indexOf('<b>') === -1 && html.indexOf('<&>') === -1);
+    press('deal-buy-confirm-modal-cancel');
+    check('shop: Cancel buys nothing', bought.length === 0);
+    els = {};
+    shop.buyDealSoft('com.miniclip.agar.io.z', 5, 'coins');
+    press('deal-buy-confirm-modal-buy');
+    check('shop: Confirm buys once', bought.length === 1 && bought[0] === 'com.miniclip.agar.io.z');
+}
 const ext = load('lm_extended_ui.js');
 check('extended UI: _lmUE escapes & < > " \'', ext._lmUE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && ext._lmUR('k', [2]) === 'T[k:[2]]<&>"\'');
 const core = load('LMexpress.js');

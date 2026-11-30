@@ -97,7 +97,7 @@
                : function () { return false; };
         return fn(promo, productId);
     }
-    /* no module defines it (see shop-payment.js), so the fallback below runs: nothing happens */
+    /* owner: deal-utils.js (loaded before this file); the empty fallback only if it did not load */
     /** @param {string} msg @param {string | null} amt @param {() => void} cb @param {string} [title] */
     function _showDealBuyConfirmationModal(msg, amt, cb, title) {
         var fn = (typeof window._showDealBuyConfirmationModal === 'function') ? window._showDealBuyConfirmationModal

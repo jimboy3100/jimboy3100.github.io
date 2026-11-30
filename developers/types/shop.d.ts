@@ -292,8 +292,9 @@ interface LmShop {
     buyDealBundle?: (bundleId: string, dealDesc?: string) => boolean | void;
     activateBoost?: (productId: string) => void;
     buydeals?: () => void;
-    /* read by shop-payment.js and skin-shop-core.js, set by no module (the skinsAndDeals.js split left
-     * the function out): their bridges confirm nothing (shop-payment.js runs the purchase at once) */
+    /* deal-utils.js (also window._showDealBuyConfirmationModal): the confirm modal before a soft deal
+     * buy, a bundle, a boost activation (shop-payment.js) and a custom skin delete (skin-shop-core.js);
+     * onConfirm runs only after Confirm */
     _showDealBuyConfirmationModal?: (title: string, priceLabel: string | null, onConfirm: () => void, headerText?: string) => void;
     /* shop-uploader.js: the upload tab (a 512x512 PNG8 for agar.io's custom skins) */
     getOfficialAgarUPNG?: () => any;

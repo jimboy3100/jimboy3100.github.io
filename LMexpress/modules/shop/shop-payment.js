@@ -24,13 +24,13 @@
     /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
 
-    /* No module defines LM.shop / window._showDealBuyConfirmationModal (the skinsAndDeals.js split
-     * left it out), so this bridge runs onConfirm at once, without a confirmation. */
+    /* owner: deal-utils.js (LM.shop._showDealBuyConfirmationModal, window alias), loaded before this
+     * file; onConfirm runs only after its Confirm button, never without a confirmation. */
     /** @param {string} title @param {string | null} priceText @param {() => void} onConfirm */
     function _showDealBuyConfirmationModal(title, priceText, onConfirm) {
         if (LM.shop && typeof LM.shop._showDealBuyConfirmationModal === 'function') return LM.shop._showDealBuyConfirmationModal(title, priceText, onConfirm);
         if (typeof window._showDealBuyConfirmationModal === 'function') return window._showDealBuyConfirmationModal(title, priceText, onConfirm);
-        if (typeof onConfirm === 'function') onConfirm();
+        console.warn('[SHOP] confirmation modal missing (deal-utils.js), purchase not run');
     }
 
     function updateDealsBalance() {

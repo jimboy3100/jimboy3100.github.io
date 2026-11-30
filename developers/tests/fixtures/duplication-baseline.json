@@ -99,6 +99,7 @@
    "LMexpress/modules/shop/skin-discovery.js"
   ],
   "_showDealBuyConfirmationModal": [
+   "LMexpress/modules/shop/deal-utils.js",
    "LMexpress/modules/shop/shop-payment.js",
    "LMexpress/modules/shop/skin-shop-core.js"
   ],
