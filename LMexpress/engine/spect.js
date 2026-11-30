@@ -637,6 +637,8 @@ window.lmFullMapHealth = function () {
     var LM = window.legendmod;
     if (plan && LM && typeof LM._lmSpecLocal === 'function' && LM._lmSpecLocal()) h.reason = 'replay or Practice (no game server)';
     else if (plan && LM && typeof LM._lmFullMapModeOff === 'function' && LM._lmFullMapModeOff()) h.reason = 'Teams / Battle Royale';
+    /* A1: the grid held closed on a private server, the mode kept (LM._lmSpecReconcile) */
+    else if (plan && LM && !LM.integrity) h.reason = 'private server (opens again on agar.io)';
     else if (plan && LM && LM.integrity && LM._lmFullMapCrowd !== false) {
         h.crowd = LM._lmFullMapCrowd === true;
         h.reason = h.crowd ? 'more than ' + LM_FULLMAP_MAX_PLAYERS + ' players (opens again at ' + LM_FULLMAP_REOPEN_PLAYERS + ' or fewer)' : 'waiting for the player count';
@@ -663,7 +665,8 @@ window.lmFullMapHealth = function () {
     h.perTile.sort(function (a, b) { return a.tile - b.tile; });
     return h;
 };
-/* Reconnects the spectators that gave up (8 failed reconnects): the Full Map tiles and the
+/* Reconnects the spectators that gave up (8 failed reconnects) at once, without waiting for
+ * their 3-minute retry (Spect.onclose): the Full Map tiles and the
  * in-game spectator (it held the in-game mode with nothing open), on the same objects: no new
  * spectator, no second socket. Refused (114) and captcha (85) ones wait for their mode off / on.
  * Returns how many were restarted. */
@@ -1036,8 +1039,19 @@ class Spect {
                  * (ogario.v4.master.js) */
                 if (window.MultiPending === this) this._lmLoginEnd(false);
                 /* a spectator stays in spects and holds its slot (a Full Map tile is not opened
-                 * again by LM.addSpect); window.lmFullMapRetry reconnects it */
-                if (!this.player) { this._lmTileState = 'failed'; this._lmTileReason = 'gave up after 8 reconnects'; }
+                 * again by LM.addSpect); window.lmFullMapRetry reconnects it at once. A1: after
+                 * ~2 min of a short outage it stayed failed for good (nothing else reopens it), so
+                 * it is tried again every 3 min with a new budget, on this timer (connect() and
+                 * closeConnection() clear it: lmFullMapRetry, Full Map off, a server change) */
+                if (!this.player) {
+                    this._lmTileState = 'failed'; this._lmTileReason = 'gave up after 8 reconnects';
+                    this.reconnectTimer = setTimeout(() => {
+                        this.reconnectTimer = null;
+                        if (this.closedByUser || this.connectionGeneration !== generation || this.socket) return;
+                        this._reconnectAttempts = 0;
+                        this.connect();
+                    }, 180000);
+                }
                 return;
             }
             var reconnectDelay = Math.min(30000, 1000 * Math.pow(2, this._reconnectAttempts - 1));
@@ -1916,6 +1930,19 @@ class Spect {
 
     _lmTileTick(now) {
         now = now || Date.now();
+        /* A1: a tile whose socket stays open but is no longer served (stalled, as _lmTileStateNow
+         * says: open, no fresh view, opened over LM_TILE_STALE_MS ago) kept that socket for good:
+         * nothing reconnects an open socket and LM._lmSpecReconcile counts the tile present. After
+         * 10 s stalled the socket is closed, so its close event takes onclose's backoff (counted in
+         * the reconnect budget, as _lmBadWorldUpdate's renewal). */
+        if (this.isSocketOpen() && this._openedAt && now - this._openedAt > LM_TILE_STALE_MS && !this._lmFresh(now)) {
+            if (!this._lmStallAt) this._lmStallAt = now;
+            else if (now - this._lmStallAt > 10000) {
+                this._lmStallAt = 0;
+                try { this.socket.close(); } catch (e) { }
+                return;
+            }
+        } else this._lmStallAt = 0;
         var raw = this._lmTileRaw(now);
         if (!raw) return;
         var changed = raw[0] !== this._lmTileSentX || raw[1] !== this._lmTileSentY;
@@ -2559,6 +2586,12 @@ class Spect {
                     for (let c = 0; c < a.length; c++) b.setUint8(1 + c, a.charCodeAt(c));
                     b.setUint8(a.length + 1, 0);
                     this.sendMessage(b)
+                }, 0, false, {
+                    /* A1: the request waits in the one v3 queue (captcha.js) behind the main
+                     * client's: skipped there once this socket is gone, and a spectator's failed
+                     * check neither toasts nor opens the main menu (the main player's Play) */
+                    alive: () => this.socket === _lm87Sock && this.connectionGeneration === _lm87Gen,
+                    quiet: !this.player
                 });
                 break;
             case 102:

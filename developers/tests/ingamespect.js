@@ -564,7 +564,8 @@ for (const withUnit of [false, true]) {
             check('(7) a mode change with no unit left clears a stale multiBoxPlayerExists', e.LM.multiBoxPlayerExists === false && e.ingame().length === 1);
         } else check('(7) a mode change with a unit keeps multiBoxPlayerExists', e.LM.multiBoxPlayerExists === true && e.unitOk());
     }
-    /* (8) a tile that keeps dropping: failed after 8 reconnects, kept with its reason, its slot not refilled */
+    /* (8) a tile that keeps dropping: failed after 8 reconnects, kept with its reason, its slot not refilled;
+     * A1: no fast retry after the 8th, only the slow one (3 min, section 30: it failed for good) */
     {
         const e = mk();
         e.app.setShowFullSpectator();
@@ -574,9 +575,11 @@ for (const withUnit of [false, true]) {
         for (let k = 0; k < 12 && t.socket; k++) {
             e.drop(t);
             const rt = t.reconnectTimer && e.timers.get(t.reconnectTimer);
-            if (!rt) break;
+            if (!rt || rt.ms > 30000) break;
             e.timers.delete(t.reconnectTimer); rt.fn(); attempts++;
         }
+        const slow = t.reconnectTimer && e.timers.get(t.reconnectTimer);
+        check('    (8) A1: after the 8th reconnect only the slow retry is pending (3 min)' + tag, !!slow && slow.ms === 180000 && !t.socket, slow && slow.ms);
         e.LM.addSpect(); e.LM.addSpect();
         const h = e.ctx.lmFullMapHealth();
         check('(8) tile dropped repeatedly: failed after 8 reconnects, kept in its slot with the reason, not opened again' + tag, attempts === 8 && t._lmTileState === 'failed' && /8/.test(t._lmTileReason) &&
@@ -1019,6 +1022,109 @@ for (const withUnit of [false, true]) {
         const old = { number: 99, player: false, _lmFeedOk: () => true };
         check('    ... a spect.js without _lmWorldStamp (older cached copy): contributing as before (it cannot say)' + tag, e.ctx.lmSrcContributes(old, Date.now()) === true);
         e.LM._lmLastWorldUpdate = 0;
+        e.app.setShowFullSpectator();
+    }
+    /* (29) A1: a tile whose socket stays open but is no longer served (stalled) kept that socket for good
+     * (nothing reconnects an open socket, the reconcile counts it present): closed after 10 s stalled,
+     * its close event takes the reconnect backoff on the same tile; a live tile is never closed */
+    {
+        const e = mk();
+        e.app.setShowFullSpectator();
+        e.tiles().forEach(e.handshake);
+        const t = e.tiles()[6], u = e.tiles()[7], sock = t.socket, now = Date.now();
+        e.live(t, now - 300000); t._openedAt = now - 600000;
+        t._lmTileTick(now);
+        const st = t._lmTileStateNow(now);
+        t._lmTileTick(now + 5000);
+        const kept = !sock.closed;
+        t._lmTileTick(now + 10100);
+        check('(29) A1 stalled tile: kept 5 s, its socket closed after 10 s stalled' + tag, st === 'stalled' && kept && !!sock.closed && e.unitOk(), [st, kept, !!sock.closed].join());
+        const n0 = e.sockets.length;
+        if (sock.onclose) sock.onclose();
+        const rt = t.reconnectTimer && e.timers.get(t.reconnectTimer);
+        if (rt) { e.timers.delete(t.reconnectTimer); rt.fn(); }
+        check('    ... the close takes the reconnect backoff: a new socket on the same tile, no new tile' + tag, !!rt && rt.ms <= 30000 && e.sockets.length === n0 + 1 &&
+            !!t.socket && t.socket !== sock && e.tiles().includes(t) && e.tiles().length === 15 && e.unitOk(), rt && rt.ms);
+        e.live(u, now); u._openedAt = now - 600000;
+        for (let ms = 0; ms <= 20000; ms += 100) { u._lmCamAt = u.time = u._lmWorldAt = now + ms - 20; u._lmTileTick(now + ms); }
+        check('    ... a live tile over 20 s: never closed' + tag, u.isSocketOpen() && !u.socket.closed);
+        e.app.setShowFullSpectator();
+    }
+    /* (30) A1: a tile that gave up (8 failed reconnects, ~2 min) stayed failed for good after a short outage
+     * (main border packets never reopen it): a slow retry after 3 min reconnects it on the same object with a
+     * new budget; lmFullMapRetry or Full Map off take the pending retry with them */
+    {
+        const e = mk();
+        e.app.setShowFullSpectator();
+        e.tiles().forEach(e.handshake);
+        const t = e.tiles()[4];
+        t._reconnectAttempts = 8; e.drop(t);
+        const id = t.reconnectTimer, rt = id && e.timers.get(id);
+        e.LM.addSpect(); e.LM.addSpect();
+        check('(30) A1 a tile that gave up: failed, kept, a slow retry pending (3 min)' + tag, t._lmTileState === 'failed' && !t.socket && !!rt && rt.ms === 180000 &&
+            e.tiles().length === 15 && e.tiles().includes(t), rt && rt.ms);
+        const n0 = e.sockets.length;
+        if (rt) { e.timers.delete(id); rt.fn(); }
+        check('    ... it fires: the same tile reconnects with a new budget (one new socket, no new tile)' + tag, e.sockets.length === n0 + 1 && !!t.socket &&
+            t._lmTileState === 'connecting' && t._reconnectAttempts === 0 && e.tiles().length === 15 && e.tiles().includes(t) && e.unitOk());
+        t._reconnectAttempts = 8; if (t.socket) e.drop(t);
+        const id2 = t.reconnectTimer;
+        const n = e.ctx.lmFullMapRetry();
+        check('    ... lmFullMapRetry before it: reconnects at once, the slow retry goes' + tag, n === 1 && !!id2 && !e.timers.has(id2) && !!t.socket);
+        t._reconnectAttempts = 8; if (t.socket) e.drop(t);
+        const id3 = t.reconnectTimer;
+        e.app.setShowFullSpectator();
+        check('    ... Full Map off: no retry left' + tag, !!id3 && !e.timers.has(id3) && e.tiles().length === 0);
+    }
+    /* (31) A1: visiting a private server (no integrity) with Full Map on turned Full Map off for good (the
+     * reconcile's "private server" toast and mode off): the tiles close quietly, the mode stays (as a replay
+     * or Practice), back on agar.io the grid opens again; the user's own press keeps the toast (16, 18) */
+    {
+        const e = mk();
+        e.app.setShowFullSpectator();
+        const grid = e.tiles();
+        Object.assign(e.LM, { ws: 'wss://private:443', integrity: false });
+        e.LM.addSpect(); e.LM.addSpect();
+        check('(31) A1 private server with Full Map on: no toast, the mode kept, the tiles closed' + tag, !e.ctx.toasts && e.ctx.lmSpecMode === 'full' && e.ctx.fullSpectator === true &&
+            grid.length === 15 && grid.every((s) => s.closedByUser) && e.tiles().length === 0 && e.unitOk(), [e.ctx.toasts, e.ctx.lmSpecMode, e.tiles().length].join());
+        check('    ... lmFullMapHealth says why nothing is open' + tag, /private/.test(e.ctx.lmFullMapHealth().reason), e.ctx.lmFullMapHealth().reason);
+        Object.assign(e.LM, { ws: 'wss://test', integrity: true });
+        e.LM.addSpect();
+        check('    ... back on agar.io: the 15 tiles open again' + tag, e.ctx.lmSpecMode === 'full' && e.tiles().length === 15 && e.unitOk());
+        e.app.setShowFullSpectator();
+    }
+    /* (32) A1: a tile's captcha (opcode 87) waits in the one v3 queue of the real ogario/captcha.js behind
+     * the main client's: a tile whose socket is gone is skipped before execute (it held the next request), and a
+     * tile's failed check neither toasts nor opens the main menu; the main client's failure still does */
+    {
+        const e = mk();
+        const pend = [];
+        e.ctx.document = { getElementById: () => ({ style: {} }) };
+        e.ctx.grecaptchaV3 = { render: () => 1, reset() { }, execute: () => ({ then(ok, bad) { pend.push({ ok, bad }); } }) };
+        vm.runInContext(_lmReadSource(_lmResolvePath('ogario/captcha.js')), e.ctx);
+        e.app.setShowFullSpectator();
+        e.tiles().forEach(e.handshake);
+        const a = e.tiles()[2], b = e.tiles()[3];
+        let mainTok = null;
+        e.ctx.agarCaptcha.requestCaptchaV3('play', (tok) => { mainTok = tok; });
+        a.handleMessage(e.op(87)); b.handleMessage(e.op(87));
+        e.drop(a);
+        pend[0].ok('m');
+        const executed = pend.length;
+        const sent = b.socket.sent;
+        if (pend[1]) pend[1].ok('t');
+        check('(32) A1 captcha queue: the dropped tile\'s request skipped, the next tile\'s executed and answered on its socket' + tag,
+            mainTok === 'm' && executed === 2 && b.socket.sent === sent + 1, [executed, b.socket.sent - sent].join());
+        const fail2 = () => {
+            pend[pend.length - 1].bad('x');
+            [...e.timers.entries()].filter(([, x]) => x.ms === 500).forEach(([k, x]) => { e.timers.delete(k); x.fn(); });
+            pend[pend.length - 1].bad('x');
+        };
+        b.handleMessage(e.op(87)); fail2();
+        check('    ... a tile\'s check failing twice: no toast, no menu' + tag, !e.ctx.toasts && !e.ctx.menuShown, [e.ctx.toasts, e.ctx.menuShown].join());
+        e.ctx.agarCaptcha.requestCaptchaV3('play', () => { }); fail2();
+        /* the menu as before: not over the living unit you control (captcha.js lmReopenMenu) */
+        check('    ... the main client\'s check failing twice: the toast and the menu as before' + tag, e.ctx.toasts === 1 && (e.ctx.menuShown || 0) === (withUnit ? 0 : 1), [e.ctx.toasts, e.ctx.menuShown].join());
         e.app.setShowFullSpectator();
     }
 }

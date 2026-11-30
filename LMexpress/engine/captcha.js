@@ -30,21 +30,26 @@ function CaptchaRouter(arg) {
             if (window.application && window.legendmod && !window.legendmod.play && !(typeof window.lmMbSteersLiving === 'function' && window.lmMbSteersLiving())) window.application.showMenu(300);
         } catch (err) { }
     }
-    function requestCaptchaV3(t, e, _tries, _retried) {
+    /* owner (optional, a Spect's request, spect.js opcode 87): alive() false once the socket that
+     * asked is gone: the request is dropped before it runs (a dropped Full Map tile held the queue
+     * for the next one); quiet: a spectator's failure neither toasts nor reopens the main menu */
+    function requestCaptchaV3(t, e, _tries, _retried, owner) {
+        if (owner && !owner.alive()) return;
+        var quiet = !!(owner && owner.quiet);
         if (!window.grecaptchaV3 || typeof window.grecaptchaV3.execute !== "function") {
             /* Not loaded yet: retry for ~15 s instead of dropping the request. */
             _tries = (_tries || 0) + 1;
             if (_tries > 15) {
                 console.warn("[Captcha] reCAPTCHA v3 did not load; request dropped");
-                if (window.toastr) toastr.error(lmT('game2.captchaLoadFailed'));
-                lmReopenMenu();
+                if (window.toastr && !quiet) toastr.error(lmT('game2.captchaLoadFailed'));
+                if (!quiet) lmReopenMenu();
                 return;
             }
-            setTimeout(function () { requestCaptchaV3(t, e, _tries, _retried); }, 1000);
+            setTimeout(function () { requestCaptchaV3(t, e, _tries, _retried, owner); }, 1000);
             return;
         }
         if (_captchaV3Busy) {
-            _captchaV3Queue.push([t, e]);
+            _captchaV3Queue.push([t, e, owner]);
             return;
         }
         _captchaV3Busy = true;
@@ -55,17 +60,19 @@ function CaptchaRouter(arg) {
             settled = true;
             clearTimeout(hangTimer);
             _captchaV3Busy = false;
+            /* the queued requests of sockets that are gone are skipped, not executed */
             var queued = _captchaV3Queue.shift();
-            if (queued) requestCaptchaV3(queued[0], queued[1]);
+            while (queued && queued[2] && !queued[2].alive()) queued = _captchaV3Queue.shift();
+            if (queued) requestCaptchaV3(queued[0], queued[1], 0, false, queued[2]);
         }
         function fail() {
             next();
             if (!_retried) {
-                setTimeout(function () { requestCaptchaV3(t, e, 0, true); }, 500);
-            } else if (window.toastr) {
+                setTimeout(function () { requestCaptchaV3(t, e, 0, true, owner); }, 500);
+            } else if (window.toastr && !quiet) {
                 toastr.error(lmT('game2.captchaFailed'));
             }
-            if (_retried) lmReopenMenu();
+            if (_retried && !quiet) lmReopenMenu();
         }
         /* execute() can stay pending forever (blocked iframe): do not wedge the queue. */
         var hangTimer = setTimeout(function () {

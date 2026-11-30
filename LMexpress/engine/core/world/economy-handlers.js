@@ -4334,7 +4334,8 @@
          * is fixed, a tile for every planned index without a spectator, at most LM_FULLMAP_MAX
          * spectator sockets; a tile whose index left the plan is closed. A tile that gave up
          * (failed), was refused (114) or asked for a captcha (85) keeps its slot and is not opened
-         * again (window.lmFullMapRetry reconnects the failed ones; off / on starts over). It
+         * again here (a failed one retries itself every 3 min, spect.js onclose, and
+         * window.lmFullMapRetry reconnects it at once; off / on starts over). It
          * checked only "is any spectator open": one lost tile was never replaced, and with a tile
          * removed (captcha) the grid stayed one short. */
         _lmSpecReconcile() {
@@ -4398,8 +4399,11 @@
              * players or no count yet (_lmFullMapCrowdCheck): its tiles close, quietly, the mode stays
              * and the grid opens again when it may (FFA, Experimental or Party; few enough players).
              * MB-R27: an ordinary spectator (no tile) closes too, as in the open grid below: the
-             * in-game mode is off while Full Map is the mode, so none belongs here (it survived) */
-            if (this._lmFullMapModeOff() || (this.integrity && this._lmFullMapCrowd !== false)) {
+             * in-game mode is off while Full Map is the mode, so none belongs here (it survived).
+             * A1: a private server (no integrity) the same: its "private server" toast and mode
+             * off here turned Full Map off for good after a visit (the user's own press still gets
+             * the toast, _lmSpecSetMode) */
+            if (this._lmFullMapModeOff() || !this.integrity || this._lmFullMapCrowd !== false) {
                 var kept = [];
                 for (i = 0; i < sp.length; i++) {
                     s = sp[i];
@@ -4407,11 +4411,6 @@
                     else if (s) kept.push(s);
                 }
                 if (kept.length !== sp.length) window.spects = kept;
-                return;
-            }
-            if (!this.integrity) {
-                toastr.error(lmT('game2.spPrivateNoFull'));
-                this._lmSpecSetMode('off');
                 return;
             }
             if (!this.mapOffsetFixed) return;

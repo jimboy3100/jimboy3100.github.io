@@ -987,7 +987,9 @@ reset();
         const renewed = made.length === 2 && made[1].closes === 1;
         made[1].readyState = 3;
         made[1].onclose();
-        check('renewal with the reconnect budget used up (even after > 60 s open): closed, but no further reconnect', renewed && timers.length === 2 && sp.socket === null && made.length === 2, timers.length);
+        /* A1: no fast reconnect after the 8th; only the spectator's slow retry (3 min, a new budget) */
+        check('renewal with the reconnect budget used up (even after > 60 s open): closed, no fast reconnect, only the 3-minute retry', renewed && timers.length === 3 && timers[2][1] === 180000 &&
+            sp.socket === null && made.length === 2, timers.map((t) => t[1]).join());
         g.setTimeout = st; delete g.createLegendWebSocket;
     }
     /* a playing multibox unit with its own cells: bad updates never flush or end it */
