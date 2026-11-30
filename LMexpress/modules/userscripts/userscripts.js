@@ -155,9 +155,8 @@
         return function () {
             var name = $('#Userscripttext' + letter).val();
             localStorage.setItem('Userscripttext1' + slot, name);
-            if (name !== '') {
-                $('#Userscriptpages3>option:nth-child(' + slot + ')').text(name);
-            }
+            /* a cleared name gives the slot its default name back (it kept the old one) */
+            $('#Userscriptpages3>option:nth-child(' + slot + ')').text(name !== '' ? name : _lmUsDefaultName(slot));
         };
     }
 
@@ -204,6 +203,12 @@
                 }
                 window[texKey] = code;
                 localStorage.setItem(texKey, code);
+            } else if (!$('#Userscript' + letter).val() && localStorage.getItem(texKey)) {
+                /* the pasted code of a slot without a URL cleared: saved, and the slot off (the old
+                 * code ran again at the next start) */
+                window[texKey] = '';
+                localStorage.setItem(texKey, '');
+                _lmUserscriptSetEnabled(slot, false);
             }
         });
 

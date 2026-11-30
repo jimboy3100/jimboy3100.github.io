@@ -173,9 +173,44 @@ check('sha256 matches the standard digest', P.sha256('abc') === require('crypto'
     check('pasted code without a URL still runs', ctx._lmUsGate(3, 'five()', false) === true && asks === 0);
     store.Userscript3 = 'null';
     check('an old "null" URL value counts as no URL', ctx._lmUsGate(3, 'five()', false) === true);
+})();
+
+/* ---- the User Scripts window (userscripts/userscripts.js) in a small fake jQuery ---- */
+(function () {
+    const store = { UserscriptEnabledInit: '1', Userscripttexture1: 'old()', UserscriptEnabled1: '1', Userscripttext11: 'Mine' };
+    const els = {}, gets = [];
+    const node = (sel) => els[sel] || (els[sel] = {
+        v: '', txt: '', on: { blur: [], click: [] },
+        val(x) { if (x === undefined) return this.v; this.v = x == null ? '' : String(x); return this; },
+        text(x) { if (x === undefined) return this.txt; this.txt = String(x); return this; },
+        blur(f) { if (f) this.on.blur.push(f); else this.on.blur.forEach((h) => h.call(this, { isTrigger: true })); return this; },
+        click(f) { if (f) this.on.click.push(f); else this.on.click.forEach((h) => h.call(this, { isTrigger: true })); return this; },
+        after() { return this; }, hide() { return this; }, show() { return this; }, toggle() { return this; }, append() { return this; }
+    });
+    const $ = (sel) => node(sel);
+    $.get = (u) => { gets.push(u); };
+    const ctx = {
+        console, setTimeout: () => 0, $, _lmUsGate: () => true,
+        localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+        document: {
+            getElementById: (id) => (id === 'userscripts' ? null : { get value() { return node('#' + id).v; }, set value(x) { node('#' + id).val(x); } }),
+            createElement: () => ({})
+        }
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'userscripts', 'userscripts.js'), 'utf8'), ctx);
+    const user = (sel, v) => { node(sel).v = v; node(sel).on.blur.forEach((h) => h.call(node(sel), { isTrigger: false })); };
+    check('user scripts: a slot with pasted code starts with it', node('#Userscripttexture1').v === 'old()' && node('#Userscriptpages3>option:nth-child(1)').txt === 'Mine');
+    user('#Userscripttexture1', '');
+    check('user scripts: clearing the pasted code (no URL) is saved and turns the slot off', store.Userscripttexture1 === '' && store.UserscriptEnabled1 === '0');
+    node('#UserscripttextA').v = ''; ctx.Userscripttext11();
+    check('user scripts: a cleared name gives the slot its default name back', store.Userscripttext11 === '' && node('#Userscriptpages3>option:nth-child(1)').txt === 'lmx.sn.scriptN');
     /* the URL box fetches only a plain http(s) address */
-    const us = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'userscripts', 'userscripts.js'), 'utf8');
-    check('userscripts: the URL box fetches only http(s) addresses', /var fetchable = \/\^https\?:\\\/\\\/\/i\.test\(/.test(us) && /if \(fetchable\) \$\.get\(newUrl/.test(us) && (us.match(/\$\.get\(/g) || []).length === 1);
+    for (const u of ['//evil.example/x.js', '\\\\evil.example\\x.js', 'https:\\\\evil.example/x.js']) user('#UserscriptB', u);
+    check('user scripts: a URL that is not http(s) is not fetched and leaves the slot off', gets.length === 0 && store.UserscriptEnabled2 === '0', gets.join());
+    user('#UserscriptB', 'https://example.com/p.js');
+    check('user scripts: an http(s) URL is fetched and the slot on', gets.join() === 'https://example.com/p.js' && store.UserscriptEnabled2 === '1', gets.join());
 })();
 
 /* ---- Lab storage ---- */
