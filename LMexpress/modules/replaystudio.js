@@ -2497,9 +2497,15 @@
         /** @param {boolean} saveIt */
         var done = function (saveIt) {
             if (saveIt) {
-                /* on the shown record too: an edit opened before the list is drawn again starts from it */
-                if (field === 'name') m.name = inp.value; else m.tags = parseTags(inp.value);
-                libUpdateMeta(JSON.parse(JSON.stringify(m))).then(refreshLibrary, libError);
+                /** @type {RsRecord} */
+                var c = JSON.parse(JSON.stringify(m));
+                if (field === 'name') c.name = inp.value; else c.tags = parseTags(inp.value);
+                libUpdateMeta(c).then(function () {
+                    /* on the shown record too, once saved (a failed save kept the unsaved value on
+                     * the row): an edit opened before the list is drawn again starts from it */
+                    if (field === 'name') m.name = c.name; else m.tags = c.tags;
+                    refreshLibrary();
+                }, libError);
             }
             box.remove();
         };
