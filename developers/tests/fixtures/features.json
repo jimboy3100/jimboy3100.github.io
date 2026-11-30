@@ -1,5 +1,5 @@
 {
- "about": "Feature -> its focused quick node tests (developers/tools/verify.js). paths: globs of the files that belong to the feature (verify.js --changed picks the features whose paths match the changed files, and always runs architecture; architecture's own paths are only the check scripts, so a source file without a feature of its own is listed as having no feature tests). tsconfig: the feature also owns the files that tsconfig checks. tests: quick node tests in developers/tests (seconds each); a name with a slash is a script of developers/ (tools/typecheck). chrome: the headless Chrome tests of the feature, run only with --chrome. Keep the lists to existing tests; add a test of a feature here when you add it.",
+ "about": "Feature -> its focused quick node tests (developers/tools/verify.js). paths: globs of the files that belong to the feature (verify.js --changed picks the features whose paths match the changed files, and always runs architecture; architecture's own paths are only the check scripts, so a source file without a feature of its own is listed as having no feature tests). tsconfig: the feature also owns the files that tsconfig checks. tests: quick node tests in developers/tests (seconds each); a name with a slash is a script of developers/ (tools/typecheck). chrome: the headless Chrome tests of the feature, run only with --chrome. A helper of developers/tests/lib belongs to the feature(s) whose tests use it; one shared by many features (source-paths, differential, i18n-env) has a feature of its own with a quick representative set of its users (keep a feature under about 30 s); the libraries of the Chrome harnesses (testchrome, bench-*) belong to none. Keep the lists to existing tests; add a test of a feature here when you add it.",
  "features": {
   "architecture": {
    "paths": ["developers/tests/lib/jsscan.js", "developers/tests/fixtures/*.json", "developers/tests/duplication.js", "developers/tests/loadorder.js", "developers/tests/globals.js", "developers/tests/boundaries.js", "developers/tests/publicapi.js", "developers/tests/generated.js", "developers/tests/helperowners.js", "developers/tests/unsafetypes.js", "developers/audit/inventory.js", "developers/tools/verify.js", "developers/tests/settings.js"],
@@ -11,20 +11,20 @@
    "tests": ["tools/typecheck", "generated", "unsafetypes"]
   },
   "multibox": {
-   "paths": ["LMexpress/engine/core/multibox/**", "LMexpress/engine/spect.js", "LMexpress/engine/core/input/**"],
-   "tests": ["mbswap", "mbdeath", "mbring", "mbtwin", "linesplit", "mainflush", "ingamespect", "spectcoords"]
+   "paths": ["LMexpress/engine/core/multibox/**", "LMexpress/engine/spect.js", "LMexpress/engine/core/input/**", "developers/tests/lib/mbplayers.js", "developers/tests/lib/lifecycle-cover.js"],
+   "tests": ["mbswap", "mbdeath", "mbring", "mbtwin", "linesplit", "mainflush", "ingamespect", "spectcoords", "playgate", "x16sound"]
   },
   "fullmap": {
-   "paths": ["LMexpress/engine/core/multibox/mb-ghosts.js", "LMexpress/engine/core/multibox/mb-food-dedup.js", "LMexpress/engine/core/render/render-el-map.js", "LMexpress/engine/spect.js"],
+   "paths": ["LMexpress/engine/core/multibox/mb-ghosts.js", "LMexpress/engine/core/multibox/mb-food-dedup.js", "LMexpress/engine/core/render/render-el-map.js", "LMexpress/engine/spect.js", "developers/tests/lib/fullmap-*-live.json"],
    "tests": ["fullmapfood", "fullmaplifecycle", "fullmaptwin", "fullmapgpu", "debugviewports"]
   },
   "world": {
    "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "developers/tests/privatepackets.js", "developers/tests/lib/senpa-world.js", "developers/tests/potionquest.js"],
-   "tests": ["packets", "nativeproto", "malformed", "cellparsers", "privatepackets", "sendbounds", "mapborder", "reconnect", "elidentity", "cellindex", "chatunnamed", "teamscale", "waves", "potionquest"]
+   "tests": ["packets", "nativeproto", "malformed", "cellparsers", "privatepackets", "sendbounds", "mapborder", "reconnect", "elidentity", "cellindex", "chatunnamed", "teamscale", "waves", "potionquest", "debugreport"]
   },
   "render": {
    "paths": ["LMexpress/engine/core/render/**", "LMexpress/engine/quadtree.js", "LMexpress/engine/wasm_*.js"],
-   "tests": ["renderbatch", "gltextstate", "viewbounds", "overlayfx", "spawnburst", "hotpaths", "textskin", "skincache", "jelly", "jellycadence", "gridclear"],
+   "tests": ["renderbatch", "gltextstate", "viewbounds", "overlayfx", "spawnburst", "hotpaths", "textskin", "skincache", "jelly", "jellycadence", "gridclear", "weightcamera", "frametime"],
    "chrome": ["glbatch", "skinbanks", "cellcolors"]
   },
   "skins": {
@@ -34,7 +34,7 @@
   },
   "settings": {
    "paths": ["LMexpress/engine/core/settings/**", "LMexpress/modules/settings/**", "LMexpress/engine/core/app/app-menu.js", "lib/lm-theme-bridge.js"],
-   "tests": ["settings", "settingsmerge", "profiles", "themesettings", "toolstab", "importlive", "cloudsettings", "massformat", "themebridge"]
+   "tests": ["settings", "settingsmerge", "profiles", "themesettings", "toolstab", "importlive", "cloudsettings", "massformat", "themebridge", "frametime"]
   },
   "shop": {
    "paths": ["LMexpress/modules/shop/**", "LMexpress/modules/store/**", "LMexpress/skinsAndDeals.js", "LMexpress/modules/economy/**"],
@@ -45,8 +45,8 @@
    "tests": ["i18n", "generated", "helperowners"]
   },
   "loaders": {
-   "paths": ["LMexpress/LMexpress.js", "LMexpress/LMexpress.user.js", "LMexpress/engine/ogario.v4.js", "LMexpress/LMexpress.sniff*.js", "LMexpress/legend.sniff2.js", "LMexpress/lm_extended_ui.js", "LMexpress/LMexpress.html", "play.html", "LMexpress/engine/core/loader/**", "LMexpress/engine/core/boot/**", "LMexpress/extension/**", "LMexpress/addons/**", "developers/audit/public-urls.json", "developers/audit/manifest.json"],
-   "tests": ["loader-contract", "loadorder", "public-url-contract", "loadernotice", "extension", "libguard", "publicapi", "repo-integrity"],
+   "paths": ["LMexpress/LMexpress.js", "LMexpress/LMexpress.user.js", "LMexpress/engine/ogario.v4.js", "LMexpress/LMexpress.sniff*.js", "LMexpress/legend.sniff2.js", "LMexpress/lm_extended_ui.js", "LMexpress/LMexpress.html", "play.html", "LMexpress/engine/core/loader/**", "LMexpress/engine/core/boot/**", "LMexpress/extension/**", "LMexpress/addons/**", "developers/audit/public-urls.json", "developers/audit/manifest.json", "LMexpress/utils/legendhelper.js"],
+   "tests": ["loader-contract", "loadorder", "public-url-contract", "loadernotice", "extension", "libguard", "publicapi", "repo-integrity", "voicechat", "legacyextras", "auditmedia"],
    "chrome": ["agarloader"]
   },
   "bots": {
@@ -54,11 +54,11 @@
    "tests": ["bots", "lbbots"]
   },
   "hotkeys": {
-   "paths": ["LMexpress/engine/hotkeysCommand.js", "LMexpress/engine/core/input/**", "LMexpress/engine/gamepad.js", "LMexpress/modules/gamepad-ui.js"],
-   "tests": ["hotkeysautosave", "hotkeysrestore", "deadhotkeys", "zoomlevels", "gamepad", "splitmacros", "scantrick"]
+   "paths": ["LMexpress/engine/hotkeysCommand.js", "LMexpress/engine/core/input/**", "LMexpress/engine/gamepad.js", "LMexpress/modules/gamepad-ui.js", "developers/tests/lib/mbaction.js"],
+   "tests": ["hotkeysautosave", "hotkeysrestore", "deadhotkeys", "zoomlevels", "gamepad", "splitmacros", "scantrick", "ccremoved"]
   },
   "replay": {
-   "paths": ["LMexpress/modules/replaystudio.js", "LMexpress/engine/core/replay/**"],
+   "paths": ["LMexpress/modules/replaystudio.js", "LMexpress/engine/core/replay/**", "developers/tests/lib/fakedom.js"],
    "tests": ["replaystudio", "replayload", "replaymemory", "replayviews", "replaywindow", "replaydl"]
   },
   "mergetimer": {
@@ -67,11 +67,11 @@
   },
   "dyinglight": {
    "paths": ["LMexpress/utils/dyinglight.js", "LMexpress/modules/dyinglight/**", "LMexpress/assets/dyinglight/**", "LMexpress/assets/sounds/dyinglight/**", "LMexpress/assets/icons/dyinglight/**", "developers/tests/dyinglightassets.js"],
-   "tests": ["dlfx", "dlreplay", "dlthreat", "dyinglightassets", "dyinglightdirector", "overlayfx"],
+   "tests": ["dlfx", "dlreplay", "dlthreat", "dyinglightassets", "dyinglightdirector", "overlayfx", "legacyextras"],
    "chrome": ["dlphones"]
   },
   "mobile": {
-   "paths": ["LMmobile/**"],
+   "paths": ["LMmobile/**", "developers/tests/lib/mbaction.js"],
    "tests": ["mobileeditor", "mobilestatsping", "phoneextras", "phonejoystick", "minimaprows", "shortcutrows", "clickfollow"],
    "chrome": ["menuhudtaps"]
   },
@@ -80,12 +80,12 @@
    "tests": ["plugins", "publicapi"]
   },
   "app": {
-   "paths": ["LMexpress/engine/core/app/**", "LMexpress/engine/core/stats/**", "LMexpress/engine/core/ui/team-panels.js", "LMexpress/engine/core/ui/gui-context-chat.js"],
+   "paths": ["LMexpress/engine/core/app/**", "LMexpress/engine/core/stats/**", "LMexpress/engine/core/ui/team-panels.js", "LMexpress/engine/core/ui/gui-context-chat.js", "developers/tests/lib/skinres-env.js"],
    "tests": ["playerkeys", "minimaptrail", "timealive", "massformat", "skinresolver", "skincache", "teamskins", "skintoggles", "videoskins", "specialskins", "animskins", "textskin"]
   },
   "hud": {
-   "paths": ["LMexpress/modules/hudhelpers.js", "LMexpress/engine/core/app/app-core.js", "LMexpress/engine/core/input/input-handlers.js", "LMexpress/engine/core/settings/settings-theme.js", "LMexpress/engine/core/world/economy-handlers.js", "LMexpress/engine/hotkeysCommand.js", "LMexpress/modules/smalltools.js"],
-   "tests": ["hudhelpers", "hudscale", "hudhide", "massformat", "menufit"]
+   "paths": ["LMexpress/modules/hudhelpers.js", "LMexpress/engine/core/app/app-core.js", "LMexpress/engine/core/input/input-handlers.js", "LMexpress/engine/core/settings/settings-theme.js", "LMexpress/engine/core/world/economy-handlers.js", "LMexpress/engine/hotkeysCommand.js", "LMexpress/modules/smalltools.js", "LMexpress/modules/ui/copy-tools.js", "LMexpress/modules/utils/inject.js"],
+   "tests": ["hudhelpers", "hudscale", "hudhide", "massformat", "menufit", "gameovershare", "copytools"]
   },
   "director": {
    "paths": ["LMexpress/modules/director.js", "LMexpress/engine/core/ui/server-browser.js", "LMexpress/engine/core/world/economy-handlers.js"],
@@ -100,7 +100,7 @@
    "tests": ["hudeditor"]
   },
   "notifications": {
-   "paths": ["LMexpress/modules/notifications.js"],
+   "paths": ["LMexpress/modules/notifications.js", "developers/tests/lib/fakedom.js"],
    "tests": ["notifications", "notifpoll"]
   },
   "winstack": {
@@ -112,7 +112,7 @@
    "tests": ["discovery"]
   },
   "analytics": {
-   "paths": ["LMexpress/modules/analytics.js"],
+   "paths": ["LMexpress/modules/analytics.js", "developers/tests/lib/fakedom.js"],
    "tests": ["analytics", "anpoll"]
   },
   "deathrecap": {
@@ -121,7 +121,7 @@
   },
   "smalltools": {
    "paths": ["LMexpress/modules/smalltools.js"],
-   "tests": ["smalltools"]
+   "tests": ["smalltools", "debugreport"]
   },
   "themeworkshop": {
    "paths": ["LMexpress/modules/themeworkshop.js"],
@@ -132,8 +132,25 @@
    "tests": ["agartool"]
   },
   "accessibility": {
-   "paths": ["LMexpress/modules/accessibility.js"],
+   "paths": ["LMexpress/modules/accessibility.js", "developers/tests/lib/fakedom.js"],
    "tests": ["a11ypoll"]
+  },
+  "sourcepaths": {
+   "paths": ["developers/tests/lib/source-paths.js"],
+   "tests": ["debugreport", "x16sound", "chatunnamed", "legacyextras", "copytools", "plugins", "themebridge", "bots"]
+  },
+  "differential": {
+   "paths": ["developers/tests/lib/differential.js", "developers/tests/fixtures/diff-*.json"],
+   "tests": ["mergetimer", "renderbatch", "sendbounds", "skinresolver", "jelly", "fullmapfood"]
+  },
+  "i18nenv": {
+   "paths": ["developers/tests/lib/i18n-env.js"],
+   "tests": ["smalltools", "hudhelpers", "notifications", "deathrecap", "profiles", "skintoggles", "chatunnamed"]
+  },
+  "nopresence": {
+   "paths": ["developers/tests/lib/nopresence.js"],
+   "tests": ["nopresence"],
+   "chrome": ["agarloader"]
   }
  }
 }
