@@ -7,7 +7,15 @@
   "LM_OBS_UNAVAILABLE": "protocol session",
   "LM_OBS_RESOLVED": "protocol session",
   "LM_OBS_AMBIGUOUS": "protocol session",
-  "LM_OBS_NEAR": "protocol session"
+  "LM_OBS_NEAR": "protocol session",
+  "LM_MB_SPLIT_NEAR": "multibox session: split-piece look groups in mb-food-dedup.js (CC colour fix, before this check)",
+  "_lmMbGroupAdd": "multibox session: split-piece look groups in mb-food-dedup.js (CC colour fix, before this check)",
+  "_lmMbGroupKey": "multibox session: split-piece look groups in mb-food-dedup.js (CC colour fix, before this check)",
+  "_lmMbGroupsOf": "multibox session: split-piece look groups in mb-food-dedup.js (CC colour fix, before this check)",
+  "_lmMbMoveNameless": "multibox session: split-piece look groups in mb-food-dedup.js (CC colour fix, before this check)",
+  "_lmMbNearPiece": "multibox session: split-piece look groups in mb-food-dedup.js (CC colour fix, before this check)",
+  "_lmMbNewGroup": "multibox session: split-piece look groups in mb-food-dedup.js (CC colour fix, before this check)",
+  "lmConnState": "connection state readout for diagnostics (profiler.js, lmCounters.report)"
  },
  "baseline": [
   "AddAgarBannedUIDs",
