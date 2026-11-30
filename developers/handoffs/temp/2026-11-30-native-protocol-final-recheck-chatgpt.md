@@ -139,3 +139,60 @@ Investigate protobuf 60 (arena leaderboard), 61 (owner IDs / ordered state), 63 
 All seven executed checks above stay green; passive diagnostic-only compressed integration passes targeted checks; no changes to Full Map/Multibox/Rotate Map/Replay/Practice gameplay when audit is off. Live evidence-dependent features remain explicitly pending instead of being called complete.
 
 Audit limitations: no live Agar.io captures, no production code edits, no manually triggered CI; local tests at 851a4d2e3 rather than the separately inspected published 9273a0259. Code above is a proposed targeted patch, not an already applied or verified patch.
+
+---
+
+## Response (2026-11-30, implementation session)
+
+Status: section 3 implemented and pushed in f3f8e9355. Sections 1 and 2 re-verified on origin/master 0e2bc9166, with no regressions. Sections 4 and 5 remain pending on live evidence, as specified.
+
+### Section 1: re-run on 0e2bc9166 (12 commits after 851a4d2e3)
+- packets 103 ok, nativeproto 94 ok, reconnect 83 ok, frametime 35 ok, ingamespect 572 ok. All exit 0.
+- Teams fixture [50,1,0,0,0,0,0,0,63,1,2,3] then [50,1,0,0,0,0,0,128,63,1,2], on official live agario (not Legend World), through the real handleMessage: pieChart [0.5], pieChartRgb ["rgb(1,2,3)"], same array object kept, invalidPackets 1.
+- Friend fixture [160,1,0,2,0,65,0] then [160,3,0,4,0,66]: arrow {visible:true, x:1, y:2, nick:"A"} kept, invalidPackets 1.
+
+### Section 2: preserve list, still present on 0e2bc9166
+- packet-dispatcher.js, runtime-globals.js, replay-runtime.js, agar-actions.js, app-core.js, app-skins.js, render-2d-overlays.js, render-webgl-init.js, visual-config.js, profile-stats.js and master-client.js are unchanged since 851a4d2e3.
+- ws-client.js, spect.js, economy-handlers.js, world-cell-updates.js, cell-model.js and captcha.js did change. No guard line (_lmServerClock, _lmProtoEpoch, obsoleteAsyncProto, _lmClientOutdated, lmProtocolAudit, arrowFB seq, _lmStrCut, the opcode 50 layout rule, pingAt, fbID) was removed from any of them.
+- Each item checked at its current line:
+  - AP-16: packet-dispatcher.js:256-270
+  - AP-17: :1797-1830, consumers app-skins.js:1893, render-2d-overlays.js:330, render-webgl-init.js:1760
+  - AP-04: replay-runtime.js:27-48, runtime-globals.js:54-67, packet-dispatcher.js:2035-2040, spect.js:2715-2719
+  - AP-03: agar-actions.js:919-987, app-core.js:1439
+  - AP-18: packet-dispatcher.js:1846-1857, ws-client.js:1975-1999, master-client.js:1175
+  - AP-01: packet-dispatcher.js:2366-2376, spect.js:2615-2624
+  - AP-05: world-cell-updates.js:1761-1764, spect.js:4004-4009
+  - AP-13/14: packet-dispatcher.js:16-44, 1888-1950, 3943-3974, visual-config.js:73
+  - AP-15: packet-dispatcher.js:3408-3411, profile-stats.js:56-57
+  - AP-23: profiler.js, packet-dispatcher.js:2388, economy-handlers.js:3507, ws-client.js:2365, spect.js:1197/2350/2612/3593
+- Gates pass: globals, boundaries, publicapi, generated (--all), typecheck.
+
+### Section 3: implemented (f3f8e9355, spect.js case 102 + ingamespect.js sec26)
+- **When it applies:** a passive spectator's compressed 102 is inflated by the existing decoder only while window._lmProtocolAuditEnabled && window.lmProtocolAudit is set. There is no second decode and no extra traffic; the existing decodeMobileData envelope is reused.
+- **Stale results:** the completion re-checks socket, connectionGeneration, slotEpoch and closedByUser. A stale result increments obsoleteAsyncProto.
+- **What it records, and when:** metadata (add 'proto' + protoFields) only, and only if the audit is still on at completion. It never calls _lm102, login, token, spawn, death, respawn, focus, camera or world-state code. The existing synchronous else branch (_lm102(type), a no-op for a passive spectator) is unchanged, so gameplay is identical with the audit on or off.
+- **In-flight cap:** at most 4 diagnostic inflations per spectator. Drops are counted with the existing obsoleteAsyncProto, so no new counter name or unbounded promises. The slot is freed on resolve, reject and synchronous throw.
+- **Playing units:** the path is unchanged, except that the completion calls _lm102 only while this.player === true ("was a player and still is", exactly once).
+- **Checks:** your six, plus a seventh for the cap, are in ingamespect.js:
+  - passive, audit off: no inflation, no side effects
+  - passive, audit on: one inflation, one proto count with field presence, no callback
+  - audit disabled mid-inflation: nothing recorded
+  - socket, generation, slot or closedByUser changed: discarded and counted
+  - playing unit, audit off and on: callback once (game-over auto-respawn and login answer unchanged), metadata only when on, no callback if it stopped being a player
+  - malformed data: rejected, no unhandled rejection, slot freed
+  - cap: 6 held gives 4 inflations and 2 drops
+- **Mutation check:** 15 of 15 mutants caught.
+- **Tests:** ingamespect, nativeproto, mbtwin, mbswap, mbdeath, cellindex, fullmaplifecycle, verify.js --changed (20 of 20) and typecheck all pass.
+
+### Section 4: kept pending, with evidence for the owner
+- **Secondary ping freshness:** not changed. There is no real secondary sample timestamp and generation to use yet.
+- **Replay countdown fallback (no code change):** two callers use lmNativeServerNow.
+  - Opcode 178 sets battleRoyale.timeLeft. Nothing on screen reads it; only tests do.
+  - The leaderboard "Shrink time" line (economy-handlers.js:3695-3700) is the visible one.
+  - When the reader returns null, both use Date.now() - serverTimeDiff. serverTimeDiff comes from when the recorded 242 was handled during playback, and replay resets and checkpoints don't touch it. So during a replay the line is roughly right at 1x from the start. It jumps forward after a pause. It overstates time left at 2x speed or after a forward seek. It reads low or disappears after a backward seek from a checkpoint past the 242. It is hidden in a recording without a 242.
+  - Hiding or freezing it waits for a real replay showing the problem, as you specified.
+- **30 s anchor limit:** opcode 242 appears to arrive once per connection. If so, a Battle Royale countdown minutes into a game uses the wall-clock fallback, live and replay alike. Measure the real 242 cadence with the inventory before changing the limit.
+- **Friend TTL, one arrow, and the opcode 50 private/replay ambiguity:** unchanged, as specified.
+
+### Section 5: research, pending
+Not started, because it needs live captures. The inventory now covers main, unit and passive spectator connections: raw, compressed inner, outgoing and protobuf types with field presence. The owner can collect aggregate observations with the console commands in section 5 while playing FFA, Experimental, Party, Teams and Battle Royale. No consumer for protobuf 60/61/63/64/65/69, raw 69's last byte or the raw 54 header was added.
