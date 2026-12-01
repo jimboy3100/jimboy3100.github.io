@@ -72,9 +72,19 @@
         IdfromLegendmod();
         var login = _lmCloudLogin();
         if (!login) { _lmCloudNeedLogin(false); return; }
+        // Confirm the exact snapshot before sending it. Local file/clipboard exports are unaffected.
+        var snapshot = String($('#export-settings').val() || '');
+        try {
+            var parsed = JSON.parse(snapshot);
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Object.keys(parsed).length) throw Error('Empty settings');
+        } catch (e) {
+            toastr.warning(_lmxT('lmx.ex.cloudUploadInvalid'));
+            return;
+        }
+        if (!confirm(_lmxT('lmx.ex.cloudUploadConfirm'))) return;
         _lmCloudRequest('POST',
             { username: login.user, 'lm-auth': login.auth },
-            encodeURIComponent($('#export-settings').val()),
+            encodeURIComponent(snapshot),
             function (x) {
                 if (!x) { toastr.error(_lmxT('lmx.ex.cloudUploadNetwork')); return; }
                 if (x.status === 401) { _lmCloudNeedLogin(true); return; }

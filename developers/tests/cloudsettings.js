@@ -33,6 +33,7 @@ const jwt = 'h.' + b64url({ sub: '1122334455', aud: 'x' }) + '.s';
 function setup(opts) {
   const reqs = [], toasts = [], posts = [], store = Object.assign({}, opts.store || {});
   let imported = null, clicked = 0, prompted = 0;
+  const confirmations = [];
   const ctx = {
     console, JSON, String, Object, Array, Math, Date, encodeURIComponent, decodeURIComponent, unescape,
     atob: s => Buffer.from(s, 'base64').toString('binary'),
@@ -41,14 +42,14 @@ function setup(opts) {
     userid: opts.userid === undefined ? '1122334455' : opts.userid,
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
     toastr: { warning: m => toasts.push(['w', m]), info: m => toasts.push(['i', m]), error: m => toasts.push(['e', m]) },
-    confirm: () => true,
+    confirm: message => { confirmations.push(message); return opts.confirm !== false; },
     prompt: () => { prompted++; return ''; },
     postSNEZ: (url, u, p, body) => posts.push([u, p, body]),
     _lmOnLegendWebsite: () => false,
     IdfromLegendmod: () => { },
     _lmCloudSettingsFilter: t => t,
     $: sel => ({
-      val: v => { if (v === undefined) return '{"a":1}'; if (sel === '#import-settings') imported = v; },
+      val: v => { if (v === undefined) return opts.exportText === undefined ? '{"a":1}' : opts.exportText; if (sel === '#import-settings') imported = v; },
       click: () => { if (sel === '#import-settings-btn2') clicked++; }
     }),
     XMLHttpRequest: function () {
@@ -67,7 +68,7 @@ function setup(opts) {
   ctx.window.master = opts.master === undefined ? { context: 'google', accessToken: jwt } : opts.master;
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
-  return { ctx, reqs, toasts, posts, get imported() { return imported; }, get clicked() { return clicked; }, get prompted() { return prompted; } };
+  return { ctx, reqs, toasts, posts, confirmations, get imported() { return imported; }, get clicked() { return clicked; }, get prompted() { return prompted; } };
 }
 const tick = () => new Promise(r => setTimeout(r, 20));
 
@@ -79,7 +80,7 @@ const tick = () => new Promise(r => setTimeout(r, 20));
   await tick();
   check('not logged in: no request', t.reqs.length === 0);
   check('not logged in: says to log in', t.toasts.length === 2 && /Log in with Google or Facebook/.test(t.toasts[0][1]));
-  check('not logged in: no prompt', t.prompted === 0);
+  check('not logged in: no prompt or confirmation', t.prompted === 0 && t.confirmations.length === 0);
 
   // 2. upload with Google: lm-auth + the token's account; old records blanked
   t = setup({ store: { lmCloudSyncCode: 'ab'.repeat(12) }, userid: 'someone-else', server: () => [200, 'OK'] });
@@ -91,6 +92,21 @@ const tick = () => new Promise(r => setTimeout(r, 20));
   check('upload: no password header', !('password' in t.reqs[0].headers));
   check('upload: blanks the plain and the sync code record', t.posts.length === 2 && t.posts[0][1] === 'LMSettings' && t.posts[1][1] === 'LMSettings:' + 'ab'.repeat(12) && t.posts.every(p => p[2] === '{}'));
   check('upload: says saved, no sync code', t.toasts.some(x => x[0] === 'i' && /Google account/.test(x[1]) && !/sync code/i.test(x[1])));
+
+  // Upload consent must precede all network writes. Use only synthetic configuration in these fixtures.
+  const sensitive = JSON.stringify({legendSettings:{discwebhook1:'https://example.invalid/synthetic-webhook',Userscript1:'synthetic script',note1:'synthetic note'},ogarioSettings:{x:true}});
+  t = setup({ exportText: sensitive, confirm: false, server: () => [200, 'OK'] });
+  t.ctx.SNEZOgarUpload(); await tick();
+  check('declined upload: no POST and no legacy cleanup', t.confirmations.length === 1 && t.reqs.length === 0 && t.posts.length === 0);
+  check('confirmation describes sensitive data without displaying actual values', /webhook/i.test(t.confirmations[0]) && /script/i.test(t.confirmations[0]) && !/synthetic/.test(t.confirmations[0]));
+  t = setup({ exportText: sensitive, server: () => [200, 'OK'] });
+  t.ctx.SNEZOgarUpload(); await tick();
+  check('confirmed upload preserves exact export snapshot', t.confirmations.length === 1 && t.reqs.length === 1 && decodeURIComponent(t.reqs[0].body) === sensitive);
+  for (const invalid of ['', '{', 'null', '[]', '{}', '42']) {
+    t = setup({ exportText: invalid, server: () => [200, 'OK'] });
+    t.ctx.SNEZOgarUpload();
+    check('invalid upload rejected before consent or requests: '+JSON.stringify(invalid), t.confirmations.length === 0 && t.reqs.length === 0 && t.posts.length === 0 && t.toasts.some(x => x[0] === 'w'));
+  }
 
   // 3. upload with an expired login
   t = setup({ server: () => [401, 'Login not verified'] });

@@ -11558,5 +11558,41 @@
     "id": "Dukung Legend Mod",
     "ja": "Legend Mod を支援する",
     "it": "Sostieni Legend Mod"
+  },
+  "lmx.ex.cloudUploadConfirm": {
+    "en": "Upload this settings backup to your Legend Mod cloud account?\n\nThe export may include profiles, private notes, user scripts and Discord webhook URLs containing credentials. Review the export before uploading. Only continue if you intend to store these settings on the server.\n\nOK = upload, Cancel = keep the existing backup",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "lmx.ex.cloudUploadInvalid": {
+    "en": "Cloud upload cancelled: export valid settings first.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }
