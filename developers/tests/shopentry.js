@@ -1158,6 +1158,182 @@ async function runRest() {
         check('#78 C18: createOwnedSkinLookup matches isSkinOwned across 2,000+ cases & 500+ wallet entries', !mismatch, mismatch);
     }
 
+    /* ═══ 9. #69 Part B: real application.softPurchase, window.softPurchase & core.proxyMobileData transport contract ═══ */
+    {
+        const coreInitSrc = rd('LMexpress/engine/core/boot/core-init.js');
+        const uploadSrc = rd('LMexpress/engine/core/app/app-chat-upload.js');
+        const actionsSrc = rd('LMexpress/engine/core/agar-config/agar-actions.js');
+        const startAnchor = '/** @param {unknown} purchaseId @returns {string} */\nfunction normalizeSoftPurchaseId(';
+        const startIdx = actionsSrc.indexOf(startAnchor);
+        const afterSoft = actionsSrc.indexOf('return false;\n    };', actionsSrc.indexOf('window.softPurchase ='));
+        if (startIdx < 0 || afterSoft < 0) {
+            check('#69 Part B: locate softPurchase slice in agar-actions.js', false, { startIdx, afterSoft });
+        } else {
+            const softActionsSrc = actionsSrc.slice(startIdx, afterSoft + 'return false;\n    };'.length);
+
+            function makeSoftEnv(opts) {
+                const encodePayloads = [];
+                const sends = [];
+                const infoToasts = [];
+                const errorToasts = [];
+                const timers = [];
+                let accountReady = opts && 'accountReady' in opts ? opts.accountReady : true;
+                let sendReturn = opts && 'sendReturn' in opts ? opts.sendReturn : true;
+                let sendThrows = opts && opts.sendThrows;
+                let encodeThrows = opts && opts.encodeThrows;
+                let infoThrows = opts && opts.infoThrows;
+                const silentConsole = { log() {}, warn() {}, error() {}, debug() {} };
+                const ctx = {
+                    console: silentConsole,
+                    Object, Array, String, Uint8Array, DataView, Date, RegExp, Math, Error,
+                    setTimeout: (fn) => { timers.push(fn); return timers.length; },
+                    clearTimeout: () => {},
+                    setInterval: () => 0,
+                    $: makeJq({}),
+                    toastr: {
+                        info: (m) => { if (infoThrows) throw new Error('toastr boom'); infoToasts.push(m); },
+                        error: (m) => errorToasts.push(m),
+                        warning() {}
+                    },
+                    _lmG1tag: (tag, key) => tag + ':' + key,
+                    _lmG1e: (s) => String(s),
+                    _lmTH: (k, d) => d || k,
+                    _lmMergeDescriptors: (target, src) => {
+                        Object.defineProperties(target, Object.getOwnPropertyDescriptors(src));
+                        return target;
+                    },
+                    consoleMsgLM: '[LM]',
+                    lmAccountReady: () => accountReady,
+                    Settings: {},
+                    drawRender: {},
+                    hotkeysSetup: {},
+                    ogario: {},
+                    defaultmapsettings: {},
+                    legendmod: {
+                        sendMessage(view) {
+                            if (sendThrows) throw new Error('send boom');
+                            sends.push(Array.from(new Uint8Array(view.buffer, view.byteOffset, view.byteLength)));
+                            return sendReturn;
+                        }
+                    },
+                    mesega: {
+                        encode(payload) {
+                            if (encodeThrows) throw new Error('encode boom');
+                            encodePayloads.push(payload);
+                            return { finish: () => new Uint8Array([8, 1, 18, 2, 70, 0]) };
+                        }
+                    }
+                };
+                ctx.window = ctx;
+                ctx.self = ctx;
+                vm.createContext(ctx);
+                vm.runInContext(coreInitSrc, ctx, { filename: 'core-init.js' });
+                if (!opts || opts.loadApp !== false) {
+                    vm.runInContext(uploadSrc, ctx, { filename: 'app-chat-upload.js' });
+                }
+                vm.runInContext(softActionsSrc, ctx, { filename: 'agar-actions-soft.js' });
+                return {
+                    ctx, encodePayloads, sends, infoToasts, errorToasts,
+                    setAccountReady: (v) => { accountReady = v; },
+                    setSendReturn: (v) => { sendReturn = v; },
+                    setSendThrows: (v) => { sendThrows = v; },
+                    setEncodeThrows: (v) => { encodeThrows = v; },
+                    setInfoThrows: (v) => { infoThrows = v; }
+                };
+            }
+
+            /* core.proxyMobileData returns boolean */
+            const eCore = makeSoftEnv({});
+            const pmInvalid = eCore.ctx.core.proxyMobileData(new Uint8Array([7, 8]));
+            const pmFalse = (eCore.setSendReturn(false), eCore.ctx.core.proxyMobileData(new Uint8Array([8, 1, 18, 0])));
+            const pmTrue = (eCore.setSendReturn(true), eCore.ctx.core.proxyMobileData(new Uint8Array([8, 1, 18, 0])));
+            check('#69 Part B: core.proxyMobileData propagates boolean send result',
+                pmInvalid === false && pmFalse === false && pmTrue === true &&
+                eCore.sends.length === 2 &&
+                JSON.stringify(eCore.sends[1]) === JSON.stringify([102, 8, 1, 18, 0]),
+                { pmInvalid, pmFalse, pmTrue, sends: eCore.sends });
+
+            /* Primary application.softPurchase + core.proxyMobileData false -> false, no retry, cleaned once */
+            const eFail = makeSoftEnv({ sendReturn: false });
+            let takeCallsFail = 0;
+            const origTakeFail = eFail.ctx._lmTakeSoftPurchase;
+            eFail.ctx._lmTakeSoftPurchase = (id) => { takeCallsFail++; return origTakeFail(id); };
+            const appFailRes = eFail.ctx.window.softPurchase(' com.miniclip.agar.io.skin_x ');
+            check('#69 Part B: primary proxyMobileData(false) rejects without fallback resend and cleans pending once',
+                appFailRes === false &&
+                eFail.encodePayloads.length === 1 &&
+                eFail.sends.length === 1 &&
+                takeCallsFail === 1 &&
+                !eFail.ctx._lmHasPendingSoftPurchase('skin_x') &&
+                eFail.infoToasts.length === 0 &&
+                eFail.errorToasts.includes('game1.tag.error:game1.buy.notConnected'),
+                { appFailRes, encodes: eFail.encodePayloads.length, sends: eFail.sends.length, takeCallsFail, pending: eFail.ctx._lmHasPendingSoftPurchase('skin_x'), errorToasts: eFail.errorToasts });
+
+            /* Primary application.softPurchase accepts (proxyMobileData true) while toastr.info throws -> true, pending kept, single send */
+            const eToast = makeSoftEnv({ sendReturn: true, infoThrows: true });
+            const appToastRes = eToast.ctx.window.softPurchase('skin_toast_ok');
+            check('#69 Part B: accepted send with throwing toastr.info still returns true, keeps pending, no duplicate send',
+                appToastRes === true &&
+                eToast.encodePayloads.length === 1 &&
+                eToast.sends.length === 1 &&
+                eToast.ctx._lmHasPendingSoftPurchase('skin_toast_ok') === true &&
+                eToast.errorToasts.length === 0,
+                { appToastRes, encodes: eToast.encodePayloads.length, sends: eToast.sends.length, pending: eToast.ctx._lmHasPendingSoftPurchase('skin_toast_ok'), errorToasts: eToast.errorToasts });
+
+            /* application.softPurchase returns undefined or throws -> single clean-up, no mesega fallback */
+            const eMock = makeSoftEnv({});
+            let takeMock = 0;
+            const origTakeMock = eMock.ctx._lmTakeSoftPurchase;
+            eMock.ctx._lmTakeSoftPurchase = (id) => { takeMock++; return origTakeMock(id); };
+            eMock.ctx.application.softPurchase = () => undefined;
+            const rUndef = eMock.ctx.window.softPurchase('skin_undef');
+            eMock.ctx.application.softPurchase = () => { throw new Error('app fail'); };
+            const rThrow = eMock.ctx.window.softPurchase('skin_throw');
+            check('#69 Part B: non-true or throwing application.softPurchase cleans pending once without mesega fallback',
+                rUndef === false && rThrow === false &&
+                eMock.encodePayloads.length === 0 && eMock.sends.length === 0 &&
+                takeMock === 2 &&
+                !eMock.ctx._lmHasPendingSoftPurchase('skin_undef') &&
+                !eMock.ctx._lmHasPendingSoftPurchase('skin_throw'),
+                { rUndef, rThrow, encodes: eMock.encodePayloads.length, takeMock });
+
+            /* Not logged in -> refuses before registration or encode */
+            const eOut = makeSoftEnv({ accountReady: false });
+            const rOut = eOut.ctx.window.softPurchase('skin_logged_out');
+            const rAppOut = eOut.ctx.application.softPurchase('skin_logged_out');
+            check('#69 Part B: !lmAccountReady refuses in both window.softPurchase and application.softPurchase',
+                rOut === false && rAppOut === false && eOut.encodePayloads.length === 0 && !eOut.ctx._lmHasPendingSoftPurchase('skin_logged_out'),
+                { rOut, rAppOut, encodes: eOut.encodePayloads.length });
+
+            /* Fallback path (application.softPurchase absent): send false / throw / encode throw / true + pending dedupe */
+            const eFb = makeSoftEnv({ loadApp: false });
+            eFb.setSendReturn(false);
+            const fbFalse = eFb.ctx.window.softPurchase('  skin_fb  ');
+            const pendingAfterFalse = eFb.ctx._lmHasPendingSoftPurchase('skin_fb');
+            eFb.setSendReturn(true);
+            eFb.setSendThrows(true);
+            const fbThrow = eFb.ctx.window.softPurchase('skin_fb');
+            const pendingAfterThrow = eFb.ctx._lmHasPendingSoftPurchase('skin_fb');
+            eFb.setSendThrows(false);
+            eFb.setEncodeThrows(true);
+            const fbEncThrow = eFb.ctx.window.softPurchase('skin_fb');
+            const pendingAfterEnc = eFb.ctx._lmHasPendingSoftPurchase('skin_fb');
+            eFb.setEncodeThrows(false);
+            const fbTrue = eFb.ctx.window.softPurchase('  skin_fb  ');
+            const fbDup = eFb.ctx.window.softPurchase('skin_fb');
+            check('#69 Part B: fallback path enforces boolean send, cleans on failure/throw, trims opcode 70 & blocks duplicate pending',
+                fbFalse === false && !pendingAfterFalse &&
+                fbThrow === false && !pendingAfterThrow &&
+                fbEncThrow === false && !pendingAfterEnc &&
+                fbTrue === true && fbDup === false &&
+                eFb.ctx._lmHasPendingSoftPurchase('skin_fb') === true &&
+                eFb.sends.length === 2 &&
+                eFb.encodePayloads.length === 3 &&
+                eFb.encodePayloads[eFb.encodePayloads.length - 1].uncompressedData.softPurchaseRequestField.purchaseId === 'skin_fb',
+                { fbFalse, pendingAfterFalse, fbThrow, pendingAfterThrow, fbEncThrow, pendingAfterEnc, fbTrue, fbDup, sends: eFb.sends.length, payloads: eFb.encodePayloads });
+        }
+    }
+
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }

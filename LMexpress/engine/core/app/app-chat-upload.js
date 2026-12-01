@@ -1093,12 +1093,12 @@
         /* ─── §4.20b Soft Purchase (DNA buy) ─── */
         softPurchase(purchaseId) {
             console.log("[LM] Soft Purchase — id: " + purchaseId);
-            if (!window.lmAccountReady()) {
-                toastr.error(_lmG1tag('game1.tag.error', 'game1.buy.login'));
+            if (typeof window.lmAccountReady !== 'function' || !window.lmAccountReady()) {
+                if (window.toastr) window.toastr.error(_lmG1tag('game1.tag.error', 'game1.buy.login'));
                 return false;
             }
             if (!purchaseId) {
-                toastr.error(_lmG1tag('game1.tag.error', 'game1.buy.noId'));
+                if (window.toastr) window.toastr.error(_lmG1tag('game1.tag.error', 'game1.buy.noId'));
                 return false;
             }
             if (window.mesega) {
@@ -1113,22 +1113,31 @@
                         }
                     }).finish();
 
-                    if (window.core && window.core.proxyMobileData) {
-                        window.core.proxyMobileData(buffer);
-                        console.log("%c[LM] SUCCESS: Sent soft purchase request (" + buffer.length + " bytes) for " + purchaseId, "color: #00FF00;");
-                        toastr.info(_lmG1tag('game1.tag.server', 'game1.buy.sent', [_lmG1e(purchaseId.replace('com.miniclip.agar.io.', ''))]));
+                    if (
+                        window.core &&
+                        typeof window.core.proxyMobileData === 'function' &&
+                        window.core.proxyMobileData(buffer) === true
+                    ) {
+                        try {
+                            console.log("%c[LM] SUCCESS: Sent soft purchase request (" + buffer.length + " bytes) for " + purchaseId, "color: #00FF00;");
+                            if (window.toastr) {
+                                window.toastr.info(_lmG1tag('game1.tag.server', 'game1.buy.sent', [_lmG1e(String(purchaseId).replace('com.miniclip.agar.io.', ''))]));
+                            }
+                        } catch (_) {}
                         return true;
                     } else {
-                        toastr.error(_lmG1tag('game1.tag.error', 'game1.buy.notConnected'));
+                        if (window.toastr) window.toastr.error(_lmG1tag('game1.tag.error', 'game1.buy.notConnected'));
                         return false;
                     }
                 } catch (e) {
                     console.error("[LM] Protobuf encode error (soft purchase):", e);
-                    toastr.error(_lmG1tag('game1.tag.error', 'game1.buy.encodeFailed', [_lmG1e(/** @type {Error} */ (e).message)])); /* a thrown value, read like an Error */
+                    try {
+                        if (window.toastr) window.toastr.error(_lmG1tag('game1.tag.error', 'game1.buy.encodeFailed', [_lmG1e(/** @type {Error} */ (e).message)])); /* a thrown value, read like an Error */
+                    } catch (_) {}
                     return false;
                 }
             } else {
-                toastr.error(_lmG1tag('game1.tag.error', 'game1.buy.protocolRefresh'));
+                if (window.toastr) window.toastr.error(_lmG1tag('game1.tag.error', 'game1.buy.protocolRefresh'));
                 return false;
             }
         },

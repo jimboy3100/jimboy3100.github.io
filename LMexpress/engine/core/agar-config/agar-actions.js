@@ -556,15 +556,32 @@ window.softPurchase =
             window.application &&
             typeof window.application.softPurchase === 'function'
         ) {
+            var appSent = false;
+
             try {
-                if (window.application.softPurchase(purchaseId) !== false) {
-                    return true;
-                }
-                /* Not sent (not connected / protocol not ready): fall through to the
-                 * mesega path, and cancel below if that is unavailable too. */
+                appSent =
+                    window.application.softPurchase(
+                        purchaseId
+                    ) === true;
             } catch (appErr) {
-                console.warn('[LM] application.softPurchase threw error, falling back to mesega:', appErr);
+                console.warn(
+                    '[LM] application.softPurchase threw error:',
+                    appErr
+                );
+                appSent = false;
             }
+
+            if (appSent) {
+                return true;
+            }
+
+            if (window._lmTakeSoftPurchase) {
+                window._lmTakeSoftPurchase(
+                    purchaseId
+                );
+            }
+
+            return false;
         }
 
         if (
@@ -582,11 +599,18 @@ window.softPurchase =
                         }
                     }
                 }).finish();
-                window.core.proxyMobileData(buffer);
-                console.log('[LM] Sent softPurchase (opcode 70) via proxyMobileData:', purchaseId);
+                if (window.core.proxyMobileData(buffer) !== true) {
+                    if (window._lmTakeSoftPurchase) {
+                        window._lmTakeSoftPurchase(purchaseId);
+                    }
+                    return false;
+                }
+                try {
+                    console.log('[LM] Sent softPurchase (opcode 70) via proxyMobileData:', purchaseId);
+                } catch (_) {}
                 return true;
             } catch (encErr) {
-                console.error('[LM] Failed to encode softPurchase opcode 70:', encErr);
+                console.error('[LM] Failed to encode/send softPurchase opcode 70:', encErr);
                 /* Not sent: drop the pending entry without onFailure. Callers
                  * handle the false return; both ran their failure path twice. */
                 if (window._lmTakeSoftPurchase) {
