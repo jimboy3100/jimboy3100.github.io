@@ -704,15 +704,19 @@
          * all of those in its one canvas at glCanvas's place, so such a canvas is shown in the stage
          * instead, right above the #canvas bridge (under the cells): the same order as with WebGL. Its
          * element gets filter opacity(0) (its taps, none, unchanged), given back when PixiJS does not
-         * draw (on false) or a canvas leaves the page. Uploaded every frame it is there. */
+         * draw (on false) or a canvas leaves the page. Uploaded every frame it is there.
+         * The canvases after #canvas are listed again only when its parent's children change
+         * (_lmPixiExtrasList); the tests of each one stay per frame. */
         _lmPixiExtras(P, on) {
-            var X = /** @type {Map<HTMLCanvasElement, any>} */ (P.extras || (P.extras = new Map())), main = this.canvas, seen = new Set();
+            var X = /** @type {Map<HTMLCanvasElement, any>} */ (P.extras || (P.extras = new Map())), main = this.canvas, seen = null;
             if (on && main && main.parentNode && P.layers && P.layers.bridge) {
-                var z = main.style.zIndex, at = P.layers.bridge.getChildIndex(P.bridge.sprite) + 1;
-                for (var el = main.nextElementSibling; el; el = el.nextElementSibling) {
-                    var c = /** @type {HTMLCanvasElement} */ (el);
-                    if (c.tagName !== 'CANVAS' || c === P.canvas || c === this.overlayCanvas || c === this.gridCanvas || c === this.backgroundCanvas) continue;
-                    if (!z || c.style.zIndex !== z || c.style.display === 'none' || !(c.width > 0 && c.height > 0)) continue;
+                var L = this._lmPixiExtrasList(main), z = main.style.zIndex, at = -1;
+                for (var li = 0; li < L.length && z; li++) {
+                    var c = L[li];
+                    if (c === P.canvas || c === this.overlayCanvas || c === this.gridCanvas || c === this.backgroundCanvas) continue;
+                    if (c.style.zIndex !== z || c.style.display === 'none' || !(c.width > 0 && c.height > 0)) continue;
+                    if (at < 0) at = P.layers.bridge.getChildIndex(P.bridge.sprite) + 1;
+                    if (!seen) seen = new Set();
                     var E = X.get(c);
                     if (!E) {
                         E = this._lmPixiBridge(c);
@@ -726,8 +730,8 @@
                     seen.add(c);
                 }
             }
-            X.forEach(function (E, c) {
-                if (seen.has(c)) return;
+            if (X.size) X.forEach(function (E, c) {
+                if (seen && seen.has(c)) return;
                 if (c.style.filter === 'opacity(0)') c.style.filter = '';
                 if (on || !c.parentNode) {
                     if (E.sprite.parent) E.sprite.parent.removeChild(E.sprite);
@@ -735,6 +739,32 @@
                     X.delete(c);
                 } else E.sprite.visible = false;
             });
+        },
+        /* the canvases after main among its parent's children, in their order: listed again only when
+         * those children changed (a MutationObserver on the parent: its records taken at once, so a
+         * canvas put there in this frame counts in this frame) or main has another parent; without
+         * MutationObserver, every frame */
+        _lmPixiExtrasList(main) {
+            var S = this._lmPxExS || (this._lmPxExS = { main: null, par: null, obs: null, dirty: true, list: /** @type {HTMLCanvasElement[]} */ ([]) });
+            var par = main.parentNode, MO = window.MutationObserver;
+            if (S.main !== main || S.par !== par) {
+                if (S.obs) S.obs.disconnect();
+                S.obs = null;
+                S.main = main;
+                S.par = par;
+                S.dirty = true;
+                if (MO && par) {
+                    S.obs = new MO(function () { S.dirty = true; });
+                    S.obs.observe(par, { childList: true });
+                }
+            }
+            if (!S.obs || S.dirty || S.obs.takeRecords().length) {
+                S.dirty = false;
+                var L = S.list;
+                L.length = 0;
+                for (var el = main.nextElementSibling; el; el = el.nextElementSibling) if (el.tagName === 'CANVAS') L.push(/** @type {HTMLCanvasElement} */ (el));
+            }
+            return S.list;
         }
     });
     window._lmCore_render_pixi_init = true;
