@@ -1,0 +1,155 @@
+diff --git a/LMexpress/engine/core/multibox/mb-food-dedup.js b/LMexpress/engine/core/multibox/mb-food-dedup.js
+index 21d114571..0c5db6196 100644
+--- a/LMexpress/engine/core/multibox/mb-food-dedup.js
++++ b/LMexpress/engine/core/multibox/mb-food-dedup.js
+@@ -88,7 +88,7 @@ function lmElIdentityRelation(a, b) {
+     var ag = ac ? ao.connectionGeneration : ao._connectSeq || 0, bg = bc ? bo.connectionGeneration : bo._connectSeq || 0;
+     if (a._lmGen !== ag || b._lmGen !== bg) return -1;
+     var ar = a._lmRawId, br = b._lmRawId;
+-    if (ar == null || br == null || !Number.isInteger(ar) || !Number.isInteger(br) || ar <= 0 || br <= 0 || ar > 0xffffffff || br > 0xffffffff) return native ? -1 : 0;
++    if (ar == null || br == null || !Number.isInteger(ar) || !Number.isInteger(br) || ar <= 0 || br <= 0 || ar > 0xffffffff || br > 0xffffffff) return -1; // a negotiated namespace requires valid IDs
+     return ar === br ? 1 : -1;
+ }
+ /*
+@@ -1431,6 +1431,26 @@ function _lmMbListedFirst(a, b) {
+     var kb = Math.floor(p.x / LM_MB_BUCKET) * 65536 + Math.floor(p.y / LM_MB_BUCKET);
+     return ka !== kb ? ka < kb : a._lmMbCI < b._lmMbCI;
+ }
++/* A single-source reciprocal search has at most one exact-ID candidate.
++ * Return its existing spatial-index rank, not a new entity or a bypass of
++ * the regular eligibility tests. Missing/unknown proof or index => legacy. */
++/** @param {LmMbIndex} idx
++ * @param {LmCell} cell
++ * @param {number} conn
++ * @returns {number} */
++function _lmElIndexedRank(idx, cell, conn) {
++    var LM = window.legendmod;
++    if (conn < 0 || !LM || !LM.isLegendWorld || !cell._lmRawId) return -1;
++    var mine = cell.spectator > 0 ? cell.spectator : 0;
++    if (mine === conn) return -1;
++    var owner = _lmElIdSource(conn), token = lmElWorldToken(owner);
++    if (!token || lmElWorldToken(_lmElIdSource(mine)) !== token) return -1;
++    var ids = conn && typeof lmObsIds === 'function' ? lmObsIds(/** @type {ConnectionId} */ (conn)) : null;
++    var o = conn ? ids && ids.get(cell._lmRawId) : LM.indexedCells[cell._lmRawId];
++    if (!o || lmElIdentityRelation(cell, o) !== 1 || o._lmMbGB !== _lmMbGridId) return -1;
++    var r = idx.rank[o._lmMbGS];
++    return r >= 0 && r < idx.n && idx.cells[r] === o && idx.conns[r] === conn ? r : -1;
++}
+ /* (skip, skipE: a copy and a look that are no match, _lmMbShareClear) */
+ /** @param {LmMbIndex} idx
+  * @param {LmCell} cell
+@@ -1452,6 +1472,14 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE)
+     var gx = Math.floor(px / LM_MB_BUCKET), gy = Math.floor(py / LM_MB_BUCKET);
+     var rb = Math.max(1, Math.ceil(wide / LM_MB_BUCKET));
+     var keys = idx.keys, list = idx.cells, conns = idx.conns, xs = idx.px, ys = idx.py, lo = 0, best = null, bestD = Infinity;
++    var direct = conn >= 0 && asOther ? _lmElIndexedRank(idx, cell, conn) : -1;
++    if (direct >= 0) {
++        // Preserve the original bucket window, including a retained grid's drift.
++        var slot = /** @type {LmCell} direct rank verified above */ (list[direct])._lmMbGS;
++        var col = Math.floor(_lmMbTmpPX[slot] / LM_MB_BUCKET) - gx;
++        var center = (gx + col) * 65536 + gy;
++        if (Math.abs(col) > rb || keys[direct] < center - rb || keys[direct] > center + rb) direct = -1;
++    }
+     /* bestU: the copy found is an unverified unit's own cell; own0 / own1: the connection of the
+      * first own cell matched (verified / not), amb0 / amb1: one of another connection too */
+     var bestU = 0, own0 = -1, own1 = -1, amb0 = false, amb1 = false;
+@@ -1459,13 +1487,14 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE)
+     var st = idx.start, sh = idx.sh, sw = idx.sw, sx = idx.sx, ry = gy - rb;
+     if (!(ry >= -idx.srow && ry <= idx.srow)) sh = 0;
+     ry = ry < idx.sy ? 0 : ry - idx.sy >= sh ? sh - 1 : ry - idx.sy;
+-    for (var ox = -rb; ox <= rb; ox++) {
++    for (var ox = direct >= 0 ? 0 : -rb; ox <= (direct >= 0 ? 0 : rb); ox++) {
+         /* buckets (gx + ox, gy - rb .. gy + rb): consecutive keys */
+         var base = (gx + ox) * 65536 + gy, k0 = base - rb, k1 = base + rb;
+-        if (k1 < idx.minKey) continue;
+-        if (k0 > idx.maxKey) break;
++        if (direct < 0 && k1 < idx.minKey) continue;
++        if (direct < 0 && k0 > idx.maxKey) break;
+         var a = lo, b = n;
+-        if (sh) {
++        if (direct >= 0) { a = direct; k1 = keys[direct]; }
++        else if (sh) {
+             /* the first key not below k0, as the binary search below finds it */
+             b = gx + ox - sx;
+             b = b < 0 ? 0 : b >= sw ? n : st[b * sh + ry];
+@@ -1477,7 +1506,7 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE)
+                 else b = m;
+             }
+         }
+-        for (; a < n && keys[a] <= k1; a++) {
++        for (; a < n && keys[a] <= k1 && (direct < 0 || a === direct); a++) {
+             if (conn >= 0 ? conns[a] !== conn : conns[a] === notConn) continue;
+             if (Math.abs(xs[a] - px) > lim || Math.abs(ys[a] - py) > lim) continue;
+             var o = /** @type {LmCell} a < n: a cell */ (list[a]);
+diff --git a/developers/tests/mbtwin.js b/developers/tests/mbtwin.js
+index 319859583..16af8dcb8 100644
+--- a/developers/tests/mbtwin.js
++++ b/developers/tests/mbtwin.js
+@@ -1390,6 +1390,67 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
+     b._lmNativeObservation=false;u.nativeWorld=false;LM.isLegendWorld=false;
+     check('EL identity: legacy agar matching unchanged',c.lmElIdentityRelation(a,b)===0);
+ }
++/* EL single-source indexed search: differential against the production spatial path. */
++{
++    const c=env(1), LM=c.window.legendmod, u=c.window.spects[0];
++    LM.isLegendWorld=true; LM.socket={readyState:1};LM._connectSeq=4;
++    u.socket={readyState:1};u.connectionGeneration=7;
++    const packet=new DataView(Uint8Array.from([240,73,68,1,...Array(16).fill(11)]).buffer);
++    c.lmElIdentityAccept(LM,packet);c.lmElIdentityAccept(u,packet);
++    const obsStart=src.indexOf('var _lmSrcObs = new Map();'), obsEnd=src.indexOf('\n}',src.indexOf('function lmObsOfSource(',obsStart))+2;
++    vm.runInContext(src.slice(obsStart,obsEnd),c);
++    const rows=[], copies=[];
++    for(let i=1;i<=180;i++){
++        const x=1000+(i%15)*2,y=1000+Math.floor(i/15)*2;
++        const a=cell({id:i,_lmRawId:i,_lmGen:4,x,y});
++        const b=cell({id:c.lmUnitCellId(i,1),spectator:1,_lmRawId:i,_lmGen:7,x:x+1,y});
++        rows.push(a,b);copies.push([a,b]);c.lmObsTrack(b,1);
++    }
++    run(rows,1,c);
++    const [a,b]=copies[80], idx=c._lmMbAll, direct=c._lmElIndexedRank;
++    function search(q,conn,skip,skipE){
++        const p=c._lmMbPosOf(q,c._lmMbPosC);
++        c._lmMbQ[0]=p.x;c._lmMbQ[1]=p.y;c._lmMbQ[2]=80;
++        return c._lmMbNearest(idx,q,conn,-1,true,true,skip,skipE);
++    }
++    function pair(q,conn,skip,skipE){
++        c._lmElIndexedRank=direct;const fast=search(q,conn,skip,skipE), fd=c._lmMbD2[1];
++        c._lmElIndexedRank=()=>-1;const slow=search(q,conn,skip,skipE), sd=c._lmMbD2[1];
++        c._lmElIndexedRank=direct;return {fast,slow,ok:fast===slow && Object.is(fd,sd)};
++    }
++    check('EL indexed: main and secondary ranks exist in the current grid',direct(idx,a,1)>=0 && direct(idx,b,0)>=0);
++    check('EL indexed: all 360 single-source searches match spatial result and distance',copies.every(([m,s])=>pair(m,1).ok&&pair(s,0).ok));
++    check('EL indexed: skip argument excludes exact candidate',pair(a,1,b).ok&&search(a,1,b)===null);
++    const look={};b._lmMbLookE=look;
++    check('EL indexed: skip appearance group excludes exact candidate',pair(a,1,undefined,look).ok&&search(a,1,undefined,look)===null);
++    b._lmMbLookE=null;
++    const old=b._lmMbGB;b._lmMbGB=-1;
++    check('EL indexed: obsolete grid membership falls back',direct(idx,a,1)===-1);b._lmMbGB=old;
++    const r=b._lmRawId;b._lmRawId=0;
++    check('EL indexed: malformed raw ID in proven namespace cannot match',c.lmElIdentityRelation(a,b)===-1&&direct(idx,a,1)===-1);b._lmRawId=r;
++    u.socket={readyState:1};
++    check('EL indexed: replacement socket falls back',direct(idx,a,1)===-1);
++    c.lmElIdentityAccept(u,packet);
++    const original=c._lmMbTwinTest;let calls=0;
++    c._lmMbTwinTest=(...args)=>{calls++;return original(...args);};
++    c._lmElIndexedRank=()=>-1;for(const [m,s] of copies){search(m,1);search(s,0);}const slowCalls=calls;
++    calls=0;c._lmElIndexedRank=direct;for(const [m,s] of copies){search(m,1);search(s,0);}const fastCalls=calls;
++    c._lmMbTwinTest=original;
++    check('EL indexed: reduces comparator work in dense verified scene',fastCalls===360 && slowCalls>fastCalls,slowCalls+' -> '+fastCalls);
++    console.log('EL indexed comparator counts: '+slowCalls+' -> '+fastCalls+' (360 searches)');
++    if(process.env.LM_BENCH_INDEXED==='1'){
++        const times={spatial:[],indexed:[]};
++        for(let rep=0;rep<8;rep++)for(const name of rep%2?['indexed','spatial']:['spatial','indexed']){
++            c._lmElIndexedRank=name==='indexed'?direct:()=>-1;
++            const start=process.hrtime.bigint();
++            for(let k=0;k<8;k++)for(const [m,s] of copies){search(m,1);search(s,0);}
++            times[name].push(Number(process.hrtime.bigint()-start)/1e6);
++        }
++        const med=a=>a.sort((x,y)=>x-y)[Math.floor(a.length/2)];
++        console.log('EL indexed benchmark (2880 searches per sample, 8 alternating samples): '+JSON.stringify({spatialMs:med(times.spatial),indexedMs:med(times.indexed)}));
++        c._lmElIndexedRank=direct;
++    }
++}
+ if (failed) {
+     console.log(failed + ' check(s) failed');
+     process.exit(1);
