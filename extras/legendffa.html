@@ -263,7 +263,7 @@
         }
     </script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js" data-areas="site-legendffa" charset="utf-8"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js" data-areas="site-legendffa site-help" charset="utf-8"></script>
 <link rel="stylesheet" href="/css/website/public-site.css">
 <script src="/lib/lm-public-site.js" defer></script>
 <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" data-lm-css="site" charset="utf-8"></script>
@@ -271,6 +271,7 @@
 
 <body translate="no" class="lm-web-doc lm-web-help-home">
 
+    <div class="lm-el-site-brand"><a class="lm-el-site-identity" href="https://help.expanding.land/" target="_top"><img src="/LMexpress/assets/icons/expanding_ico.ico" width="40" height="40" alt=""><span>Expanding Land</span></a><span id="hs-status" class="lm-el-site-status" role="status"><span id="hs-dot"></span><strong id="hs-text">…</strong><span id="hs-info"></span></span><a class="lm-el-site-play" href="https://expanding.land/" target="_top">Play Now</a></div>
     <nav class="site-nav">
         <a data-i18n="site.legendffa.guide" href="https://help.expanding.land/guide.html" target="_top">Guide</a>
         <a data-i18n="site.changelog" href="https://help.expanding.land/changelog.html" target="_top">Changelog</a>
@@ -278,13 +279,16 @@
         <a data-i18n="site.legendffa.glossary" href="https://help.expanding.land/glossary.html" target="_top">Glossary</a>
         <a data-i18n="site.legendffa.playersAndBots" href="https://help.expanding.land/no-bots.html" target="_top">Players and bots</a>
         <a data-i18n="site.legendffa.alternative" href="https://help.expanding.land/alternative.html" target="_top">Alternative</a>
+            <a data-i18n="site.help.dynamicMap" href="https://help.expanding.land/dynamic-map.html" target="_top">Dynamic map</a>
+        <a data-i18n="site.help.projectFacts" href="https://help.expanding.land/knowledge/" target="_top">Project facts</a>
+        <a href="https://help.expanding.land/unblocked.html" target="_top">Unblocked</a>
     </nav>
 
     <div class="panel">
 
         <div data-i18n="site.legendffa.theLegendModProject" class="brand">THE LEGEND MOD PROJECT</div>
         <div data-i18n="site.legendffa.expandingLandFfaServer" class="headline">EXPANDING LAND FFA SERVER</div>
-        <div data-i18n="site.legendffa.dynamicMultiplayerArenaC" class="sub">Dynamic multiplayer arena &bull; C-based server</div>
+        <div data-i18n="site.legendffa.dynamicMultiplayerArenaC" class="sub">Dynamic multiplayer arena · C-based server</div>
 
         <div style="margin: 20px auto 14px; border-radius: 12px; overflow: hidden; box-shadow: var(--lmweb-shadow); border: 1px solid var(--lmweb-line); max-width: 800px; width: 100%; aspect-ratio: 16/9;">
             <iframe width="100%" height="100%" src="https://www.youtube.com/embed/fWlrAHVtZHc?autoplay=1&mute=1" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="display:block;"></iframe>
@@ -577,19 +581,42 @@
 
     </div>
 
-    <footer class="site-footer">
-        <a data-i18n="site.legendffa.guide" href="https://help.expanding.land/guide.html" target="_top">Guide</a>
-        <a data-i18n="site.changelog" href="https://help.expanding.land/changelog.html" target="_top">Changelog</a>
-        <a data-i18n="site.legendffa.bestIoGames" href="https://help.expanding.land/best-io-games.html" target="_top">Best IO Games</a>
-        <a data-i18n="site.legendffa.glossary" href="https://help.expanding.land/glossary.html" target="_top">Glossary</a>
-        <a data-i18n="site.legendffa.playersAndBots" href="https://help.expanding.land/no-bots.html" target="_top">Players and bots</a>
-        <a data-i18n="site.legendffa.alternative" href="https://help.expanding.land/alternative.html" target="_top">Alternative</a>
-        <a data-i18n="site.legendffa.termsOfService" href="https://expanding.land/terms.html" target="_top">Terms of Service</a>
-        <a href="https://discord.com/invite/JUfpR9k" target="_blank" rel="noopener">Discord</a>
-        <a href="https://expanding.land" target="_top">Expanding Land</a>
-    </footer>
-
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/2.1.3/jquery.min.js"></script>
+    <footer class="site-footer lm-el-site-footer"><a data-i18n="site.help.privacyPolicy" href="https://expanding.land/privacy.html" target="_top">Privacy Policy</a><a data-i18n="site.help.termsOfService" href="https://expanding.land/terms.html" target="_top">Terms of Service</a><a href="https://discord.com/invite/JUfpR9k" target="_blank" rel="noopener noreferrer">Discord</a><a href="https://www.legendmod.ml/" target="_top">Legend Mod</a><a href="https://join.lc/" target="_top">Legend Clan</a><a href="https://expanding.land/" target="_top">Expanding Land</a></footer>
+<script>
+  (function() {
+    var dot = document.getElementById('hs-dot');
+    var txt = document.getElementById('hs-text');
+    var info = document.getElementById('hs-info');
+    if (!dot) return;
+    /* texts in the visitor's language (developers/i18n in Legend Mod); English when they did not load */
+    var _t = function (k, en) { var s = window.lmT ? window.lmT(k) : ''; return s && s !== k ? s : en; };
+    var last = null, checked = false;
+    function show() {
+      txt.textContent = !checked ? '…' : last ? _t('site.help.live', 'LIVE') : _t('site.help.offline', 'OFFLINE');
+      info.textContent = last ? _t('site.help.playersSpectators', '· {0} playing, {1} spectating').replace('{0}', last.alive || 0).replace('{1}', last.spectators || 0) : '';
+    }
+    if (window.LMi18n) window.LMi18n.onChange(show);
+    show();
+    function go() {
+      fetch('https://ffa.legendmod.ml:8080/status', { mode: 'cors' })
+        .then(function(r) { return r.ok ? r.json() : Promise.reject(); })
+        .then(function(d) {
+          dot.style.background = 'var(--lmweb-green)';
+          txt.style.color = 'var(--lmweb-green)';
+          checked = true; last = d || {};
+          show();
+        })
+        .catch(function() {
+          dot.style.background = 'var(--lmweb-red)';
+          txt.style.color = 'var(--lmweb-red)';
+          checked = true; last = null;
+          show();
+        });
+    }
+    go();
+    setInterval(go, 60000);
+  })();
+  </script>
 </body>
 
 </html>

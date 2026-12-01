@@ -333,3 +333,28 @@ html.lm-clan-root.dark-theme .lm-web-clan #navbar {background:var(--lmweb-panel)
 @media(prefers-reduced-motion:reduce) {
     .lm-web-clan :is(.custom.span3,.video-card,.gallery-item,#nav a,.theme-toggle) {transition:none!important;transform:none!important;}
 }
+
+/* Help centre chrome: public information only, never the game or its legal overlay. */
+.lm-web-doc.lm-web-help-home .lm-el-site-brand,
+.lm-web-doc.lm-web-help-section .lm-el-site-brand {
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
+ width:min(1100px,calc(100% - 24px));margin:0 auto;padding:12px 0 8px;
+}
+.lm-el-site-identity{display:inline-flex;align-items:center;gap:8px;font-size:1.2rem;font-weight:800;text-decoration:none!important;color:var(--lmweb-ink)!important}
+.lm-el-site-identity img{width:40px;height:40px;object-fit:contain}
+.lm-el-site-status{display:inline-flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:6px;font-size:.82rem;color:var(--lmweb-muted)}
+.lm-el-site-status #hs-dot{width:7px;height:7px;border-radius:50%;background:var(--lmweb-muted)}
+.lm-el-site-play{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:7px 14px;border-radius:9px;background:linear-gradient(135deg,#6823d7,#8735e7);color:white!important;font-weight:700;text-decoration:none!important}
+.lm-web-doc:is(.lm-web-help-home,.lm-web-help-section) :is(.site-nav,.nav){gap:4px;padding:6px!important;margin:0 auto 12px!important;background:var(--lmweb-panel)!important}
+.lm-web-doc:is(.lm-web-help-home,.lm-web-help-section) :is(.site-nav,.nav) a{font-size:.8rem;min-height:38px;line-height:1.35;text-align:center;overflow-wrap:anywhere}
+.lm-web-doc:is(.lm-web-help-home,.lm-web-help-section) .lm-web-toolbar{display:inline-flex;width:auto;margin:0;padding:0;gap:6px;flex-wrap:wrap;justify-content:center}
+.lm-web-doc:is(.lm-web-help-home,.lm-web-help-section) .lm-web-toolbar select{max-width:135px}
+.lm-web-doc:is(.lm-web-help-home,.lm-web-help-section) .lm-el-site-footer{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 18px;position:static!important;width:min(1100px,calc(100% - 24px));margin:16px auto 24px;padding:16px;border:1px solid var(--lmweb-line);border-radius:12px;background:var(--lmweb-panel)!important;font-size:.82rem;line-height:1.5}
+.lm-web-doc .lm-el-site-footer a{color:var(--lmweb-muted)!important;text-decoration:none}
+.lm-web-doc .lm-el-site-footer a:hover{text-decoration:underline}
+@media(max-width:600px){
+ .lm-web-doc:is(.lm-web-help-home,.lm-web-help-section) .lm-el-site-brand{justify-content:center;gap:8px;padding:10px 0}
+ .lm-el-site-status{order:3;flex:0 0 100%}
+ .lm-web-doc:is(.lm-web-help-home,.lm-web-help-section) :is(.site-nav,.nav){width:calc(100% - 16px)}
+ .lm-web-doc:is(.lm-web-help-home,.lm-web-help-section) .lm-web-toolbar{flex:0 0 100%}
+}
