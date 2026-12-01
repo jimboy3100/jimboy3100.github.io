@@ -115,6 +115,10 @@
         input:focus-visible + .slider, .link-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
         input:disabled { cursor: wait; }
         input:disabled + .slider { opacity: .58; }
+        .toggle-container:has(.state[data-state="error"]) input:disabled { cursor: not-allowed; }
+        .toggle-container:has(.state[data-state="error"]) .slider { background: var(--switch-off); border-color: var(--switch-line); }
+        .toggle-container:has(.state[data-state="error"]) .slider::before { inset-inline-start: 13px; transform: none; background: var(--switch-knob); }
+
         #reloadHint { display: none; margin: 8px 0 0; padding: 8px 10px; border-inline-start: 2px solid var(--accent); border-radius: 4px; background: var(--hint); color: var(--ink); font-size: .8125rem; overflow-wrap: anywhere; }
         #reloadHint[data-tone="error"] { border-color: var(--warning); color: var(--warning); }
         .link-button {
@@ -140,6 +144,12 @@
         #play:active { background: var(--accent-active); border-color: var(--accent-active); }
         #play[data-mode="neutral"] { background: var(--neutral-button); border-color: var(--neutral-line); color: var(--ink); }
         #play[data-mode="neutral"]:hover { background: var(--neutral-hover); }
+        #play[data-mode="pending"] { background: var(--neutral-button); border-color: var(--line); color: var(--muted); cursor: wait; }
+        #play[data-mode="pending"] .external { visibility: hidden; }
+        #play[data-mode="pending"] .glyph:not(.external) { visibility: hidden; }
+        #play[data-mode="pending"] .label { font-weight: 600; }
+        .state:is([data-state="loading"],[data-state="saving"])::before { animation: preference-spin .85s linear infinite; }
+        @keyframes preference-spin { to { transform: rotate(360deg); } }
         .resources { border: 1px solid var(--line); border-radius: 12px; padding: 3px; background: var(--resource); box-shadow: var(--shadow); }
         .resources .link-button + .link-button { margin-block-start: 1px; border-block-start-color: var(--line); }
         .resources .link-button:first-child { border-end-start-radius: 4px; border-end-end-radius: 4px; }
@@ -147,16 +157,19 @@
         .footer { border-block-start: 1px solid var(--header-line); padding-block-start: 3px; }
         #donate { color: var(--muted); font-size: .8125rem; min-height: 44px; padding-inline: 8px; }
         #donate:hover { color: var(--ink); }
-        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
         @media (forced-colors: active) {
             .state::before { forced-color-adjust: none; background: CanvasText; border-color: CanvasText; }
             .state[data-state="disabled"]::before { background: transparent; }
             .state:is([data-state="loading"],[data-state="saving"])::before { background: transparent; border-inline-end-color: transparent; }
             .control-panel, .resources { border-color: CanvasText; box-shadow: none; }
             #play { border: 1px solid LinkText; }
+            #play[data-mode="pending"] { border-color: GrayText; color: GrayText; }
             .resources .glyph:not(.external) { border: 1px solid CanvasText; }
             .slider { forced-color-adjust: none; background: Canvas; border-color: CanvasText; }
             .slider::before { background: CanvasText; }
+            .toggle-container:has(.state[data-state="error"]) .slider { background: Canvas; border-color: CanvasText; }
+            .toggle-container:has(.state[data-state="error"]) .slider::before { background: CanvasText; }
             input:checked + .slider { background: Highlight; border-color: Highlight; }
             input:checked + .slider::before { background: HighlightText; }
             .link-button:focus-visible, input:focus-visible + .slider { outline-color: Highlight; }

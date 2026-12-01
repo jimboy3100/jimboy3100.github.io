@@ -21,13 +21,27 @@ document.addEventListener('DOMContentLoaded', () => {
     let stateKey = 'lmx.ext.stateLoading';
     let playKey = 'lmx.ext.openAgario';
     let hintKey = '';
+    const launchHref = play.getAttribute('href') || 'https://agar.io/';
+    let preferenceOperation = 0;
+    let preferenceTimer = 0;
     /** @param {'loading'|'enabled'|'disabled'|'saving'|'error'} value */
     function showState(value) {
         state.dataset.state = value;
         stateKey = 'lmx.ext.state' + value[0].toUpperCase() + value.slice(1);
         stateText.textContent = lmxExtText(stateKey, language);
+        const pending = value === 'loading' || value === 'saving';
         playKey = value === 'enabled' ? 'lmx.ext.playNow' : 'lmx.ext.openAgario';
-        play.dataset.mode = value === 'enabled' ? 'legend' : 'neutral';
+        play.dataset.mode = pending ? 'pending' : value === 'enabled' ? 'legend' : 'neutral';
+        if (pending) {
+            // Remove navigation itself, not just pointer events: Enter, middle click and context-menu opens must wait too.
+            play.removeAttribute('href');
+            play.setAttribute('role', 'link');
+            play.setAttribute('aria-disabled', 'true');
+        } else {
+            play.setAttribute('href', launchHref);
+            play.removeAttribute('role');
+            play.removeAttribute('aria-disabled');
+        }
         playLabel.textContent = lmxExtText(playKey, language);
     }
     showState('loading');
@@ -39,39 +53,69 @@ document.addEventListener('DOMContentLoaded', () => {
         hint.style.display = 'block';
     }
     /** @type {HTMLElement} */ (document.getElementById('extensionVersion')).textContent = chrome.runtime.getManifest().version;
-    chrome.storage.local.get(['languagemod'], (result) => {
-        if (!chrome.runtime.lastError && result && result.languagemod) { language = lmxExtLang(result.languagemod); showTexts(language); stateText.textContent = lmxExtText(stateKey, language); playLabel.textContent = lmxExtText(playKey, language); if (hintKey) showHint(hintKey); }
-    });
+    try {
+        chrome.storage.local.get(['languagemod'], (result) => {
+            if (!chrome.runtime.lastError && result && result.languagemod) { language = lmxExtLang(result.languagemod); showTexts(language); stateText.textContent = lmxExtText(stateKey, language); playLabel.textContent = lmxExtText(playKey, language); if (hintKey) showHint(hintKey); }
+        });
+    } catch (e) { /* The browser language remains usable if the extension context was invalidated. */ }
     let savedEnabled = true;
 
-    // Load current state
-    chrome.storage.local.get(['enabled'], (result) => {
-        if (chrome.runtime.lastError || !result) {
-            showState('error');
-            showHint('lmx.ext.noAnswer');
-            return;
-        }
-        savedEnabled = result.enabled !== false;
-        toggle.checked = savedEnabled;
-        toggle.disabled = false;
-        showState(savedEnabled ? 'enabled' : 'disabled');
-    });
-
-    // Handle toggle changes
-    toggle.addEventListener('change', () => {
-        const requested = toggle.checked;
+    function preferenceUnavailable() {
         toggle.disabled = true;
-        hintKey = '';
-        hint.style.display = 'none';
-        showState('saving');
-        chrome.storage.local.set({ enabled: requested }, () => {
+        showState('error');
+        showHint('lmx.ext.noAnswer');
+    }
+    /** @param {'loading'|'saving'} value */
+    function beginPreference(value) {
+        const id = ++preferenceOperation;
+        toggle.disabled = true;
+        showState(value);
+        clearTimeout(preferenceTimer);
+        preferenceTimer = window.setTimeout(() => {
+            if (finishPreference(id)) preferenceUnavailable();
+        }, 5000);
+        return id;
+    }
+    /** @param {number} id */
+    function finishPreference(id) {
+        if (id !== preferenceOperation) return false;
+        preferenceOperation++;
+        clearTimeout(preferenceTimer);
+        return true;
+    }
+
+    // Load current state; an invalidated context or missing callback must not leave the popup waiting forever.
+    const readId = beginPreference('loading');
+    try {
+        chrome.storage.local.get(['enabled'], (result) => {
             const error = chrome.runtime.lastError;
-            if (!error) savedEnabled = requested;
+            if (!finishPreference(readId)) return;
+            if (error || !result) { preferenceUnavailable(); return; }
+            savedEnabled = result.enabled !== false;
             toggle.checked = savedEnabled;
             toggle.disabled = false;
             showState(savedEnabled ? 'enabled' : 'disabled');
-            showHint(error ? 'lmx.ext.noAnswer' : 'lmx.ext.reloadHint');
         });
+    } catch (e) { if (finishPreference(readId)) preferenceUnavailable(); }
+
+    // Handle toggle changes
+    toggle.addEventListener('change', () => {
+        if (toggle.disabled) return;
+        const requested = toggle.checked;
+        hintKey = '';
+        hint.style.display = 'none';
+        const writeId = beginPreference('saving');
+        try {
+            chrome.storage.local.set({ enabled: requested }, () => {
+                const error = chrome.runtime.lastError;
+                if (!finishPreference(writeId)) return;
+                if (!error) savedEnabled = requested;
+                toggle.checked = savedEnabled;
+                toggle.disabled = false;
+                showState(savedEnabled ? 'enabled' : 'disabled');
+                showHint(error ? 'lmx.ext.noAnswer' : 'lmx.ext.reloadHint');
+            });
+        } catch (e) { if (finishPreference(writeId)) preferenceUnavailable(); }
     });
 
 });
