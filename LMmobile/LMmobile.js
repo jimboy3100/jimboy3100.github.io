@@ -1878,16 +1878,19 @@
                 var S = window.Settings;
                 if (S && typeof S.setHudScale === 'function') S.setHudScale(); /* queues the menu fit */
                 else if (window.lmMenuFit && window.lmMenuFit.queue) window.lmMenuFit.queue(); /* once per frame while pinching */
-                /* the Theme tab's HUD scale range input; ns: a number, the DOM turns it into text (the cast) */
+                /* the Theme tab's HUD scale range input; shown: a number, the DOM turns it into text (the
+                 * cast). They and the label show the scale drawn on this screen: a stored 1.1 above a 0.9
+                 * top is drawn at 0.9 (it showed 110%); the stored value stays */
+                var shown = Math.min(ns, hi);
                 var sl = /** @type {HTMLInputElement | null} */ (document.getElementById('hudScale-slider')), sv = document.getElementById('hudScale-value');
-                if (sl) sl.value = /** @type {string} */ (/** @type {unknown} */ (ns));
-                if (sv) sv.textContent = String(Math.round(ns * 100) / 100);
+                if (sl) sl.value = /** @type {string} */ (/** @type {unknown} */ (shown));
+                if (sv) sv.textContent = String(Math.round(shown * 100) / 100);
                 /* nothing changed: no save (a save queued by an earlier step stays) */
                 if (ns !== st) {
                     clearTimeout(hudSaveT);
                     hudSaveT = setTimeout(function () { if (S && typeof S.saveThemeSettings === 'function') S.saveThemeSettings(); }, 600);
                 }
-                zP.textContent = '🔍 ' + T('misc.mobile.hudZoom', [Math.round(ns * 100)]);
+                zP.textContent = '🔍 ' + T('misc.mobile.hudZoom', [Math.round(shown * 100)]);
             }
         }
         /* The open menu (#overlays, the whole screen) lies over the canvas, so a pinch there never

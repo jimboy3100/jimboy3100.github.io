@@ -176,8 +176,13 @@ check('slider: a call cannot widen the hudScale range', /min="0.3"/.test(el('#t5
   let saves = 0;
   pc.Settings.saveThemeSettings = () => { saves++; }; pc.setTimeout = f => { f(); };
   pc._lmHudScaleLimit = () => 0.9; pc.defaultSettings.hudScale = 1.1;
+  /* the label and the Theme tab slider show the scale drawn there (90%), not the stored 1.1 */
+  const ui = { 'hudScale-slider': { value: '' }, 'hudScale-value': { textContent: '' } };
+  pc.document.getElementById = id => ui[id] || null; pc.T = (k, a) => k + ':' + a;
   pc.hudPinch(30);
   const spread = pc.defaultSettings.hudScale, spreadSaves = saves;
+  check('phone pinch: a stored 1.1 at a 0.9 screen top shows 90% in the label and 0.9 on the slider (' + pc.zP.textContent + ', ' + ui['hudScale-slider'].value + ', ' + ui['hudScale-value'].textContent + ')',
+    /:90$/.test(pc.zP.textContent) && ui['hudScale-slider'].value === 0.9 && ui['hudScale-value'].textContent === '0.9');
   pc.hudPinch(-30);
   check('phone pinch: a spread at a 0.9 screen top keeps the stored 1.1 (' + spread + ', saves ' + spreadSaves + '); a pinch lowers it (' + pc.defaultSettings.hudScale + ')',
     spread === 1.1 && spreadSaves === 0 && Math.abs(pc.defaultSettings.hudScale - 0.81) < 1e-9 && saves === 1);
