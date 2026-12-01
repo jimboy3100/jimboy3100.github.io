@@ -43,7 +43,14 @@
             }
             this.setParty();
             //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Connecting to ogario socket'),
-            this.socket = new WebSocket(this.publicIP);
+            /* standby-server restores the original WebSocket after the first relay.
+             * Reuse the same adapter for this relay URL, not the obsolete OGARio host. */
+            var relayAdapter = this._lmRelayAdapter;
+            var Relay = relayAdapter && relayAdapter.url === _lmTarget ? relayAdapter.ctor : WebSocket;
+            this.socket = new Relay(this.publicIP);
+            if (typeof window !== 'undefined' && this.socket === window.ogarioWS) {
+                this._lmRelayAdapter = { url: _lmTarget, ctor: Relay };
+            }
             this.socket.ogarioWS = true;
             this.socket.binaryType = 'arraybuffer';
             var app = this;

@@ -281,6 +281,7 @@ interface LmApplication {
     /* the relay URL the socket was opened to, the reconnect state (retries: drops in a row; the
      * retry timer; the 60 s slow poll after 20 drops; reconnecting: the next connect is a reconnect) */
     _lmRelayTarget?: string;
+    _lmRelayAdapter?: { url: string; ctor: typeof WebSocket };
     _lmRelayRetries?: number;
     _lmRelayRetryTimer?: number | null;
     _lmRelaySlowPoll?: number | null;
