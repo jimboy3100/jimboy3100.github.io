@@ -35,3 +35,22 @@ The indexed public listing and a fresh public CRX download from Google on 2026-1
 ## Outstanding review
 
 The extension uses remote HTML/code and has a MAIN-world DOM event writer; those are architecture-level review topics, not fixed by narrower fetch allowlists. The legacy captcha helper and broader game messaging code require their own review; this release does not change those flows. The browser test matrix and store review are not completed by automated Node regression tests. No production merge or store upload is implied by a branch push.
+
+
+## Verification record (2026-12-01)
+
+- Repository package 1.9.1; game entry point 3.709; official public Chrome update-service CRX 1.8.1. The notice follows the published store version and points to the existing store item.
+- 159 focused extension checks passed. Loader-contract checks and generated-language consistency (851 files) passed. Both ZIPs contain 28 files; archived files match the source (Firefox uses its generated platform manifest). The original 16, 48 and 128 pixel icons are unchanged.
+- Chromium 153.0.8010.12: the extension loaded, the popup reported 1.9.1, the 48-pixel icon loaded, and the real game reached READY in 5.354 s. No page-script exceptions were captured.
+- Chrome for Testing 158.0.8127.88, extracted final Chromium ZIP: popup version and icon verified; the real 44 x 22 pixel checkbox correctly disabled and re-enabled the legend_page ruleset. Game startup reached READY in 5.365 s; LMstarted, menu and canvas were present, with no captured page-script exceptions. The guest button was disabled at the sampled instant; player spawning was not verified.
+- Firefox 161.0, temporary installation of final Firefox ZIP: READY in 5.804 s, LMstarted, menu and canvas present. A subsequent sample showed an open Agar.io WebSocket and enabled guest control. The test did not establish a successful guest click or player spawn (zero owned cells, not playing). Firefox signing and store distribution are not verified.
+- The browser tests used temporary profiles and did not modify the owner's normal browser profile. These results establish packaged installation/startup, not full authentication, gameplay, Multibox or Full Map parity.
+- The repository update and Chrome Web Store update are separate. The remaining store review requires a valid developer-dashboard session and confirmation that remote MAIN-world game execution qualifies under the current Manifest V3 policy. Do not represent repository publication as store approval.
+
+## Store listing draft (pending review)
+
+Short description: Legend Mod browser adapter for Agar.io with customizable controls, skins, themes and gameplay tools.
+
+Long description: Legend Express loads the Legend Mod client on Agar.io. The popup provides a single enable switch and links to the official project resources. Version 1.9.1 improves startup recovery, validates the requested public pages, bounds failed retries, and synchronizes extension network rules and preferences. Game features depend on the remotely maintained client and supported server. Refer to the privacy policy for information processed by the loaded game. This is an independent community client, not an official Miniclip product.
+
+Reviewer notes: disclose the exact public HTML fetch endpoints, the packaged service worker and content scripts, the MAIN-world document replacement and the remotely loaded game scripts. Review the existing permissions and the game's data handling against the current store form; do not certify compliance based on this draft or previous approval. Submit only through the existing item after the policy and gameplay gates are resolved.
