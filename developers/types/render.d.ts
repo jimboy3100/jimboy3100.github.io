@@ -300,6 +300,13 @@ interface LmMbCamera {
 /* boot/lib-guard.js: the top-level alias of window.application */
 declare var application: Window['application'];
 /* ---- page globals of render-frame.js (the camera and renderFrame) ---- */
+/* drawRender._lmCellCullFrame: the screen of this frame for _lmCellOffScreen (on: the camera is known;
+ * names / auto / ns: the nick rules; noNick: the margin of a nick not laid out; pad: _lmDeformCullPad;
+ * vid: top-5 nicks with video skin music, kept in the grown box LM.camMin/Max (wide: that box is known)) */
+interface LmCellCull {
+    on: boolean; names: boolean; auto: boolean; ns: number; scale: number; noNick: number; pad: number;
+    minX: number; maxX: number; minY: number; maxY: number; vid: Set<string> | null; wide: boolean;
+}
 /* multibox/mb-players.js (checked): spects, the spect.js connections, is typed by its JSDoc */
 /* multibox/mb-camera-hud.js (checked): LM_MB_CAMERA_NEAR / FAR, lmSmoothstep, lmMbEachPlayer and
  * lmMbCameraCollect are typed by its JSDoc */
@@ -943,6 +950,11 @@ interface DrawRender {
     /* the multibox camera, null: only the player you control */
     getMultiboxFrame(mainSize: number): LmMbCameraOut | null;
     getZoom(): number;
+    /* the screen cull of a cell (the Canvas2D cell pass, the GL jelly batch): this frame part, and
+     * whether nothing of the cell reaches that screen */
+    _lmCellCullFrame(): LmCellCull;
+    _lmCellOffScreen(cell: LmCell, st: LmCellCull): boolean;
+    _lmCcSt?: LmCellCull;
     renderFrame(): void;
     /* nick -> its chat line (showChat) */
     /* nick -> its newest chat or command line of the last 15 s (application.chatHistory / commandHistory) */

@@ -14,7 +14,7 @@ const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./li
 const fs = require('fs');
 const path = require('path');
 const { rendererFactory } = require('./glbatch.js');
-const { makeRng } = require('./bench-dense.js');
+const { makeRng, loadJelly } = require('./bench-dense.js');
 
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
 let failed = 0;
@@ -742,6 +742,52 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
     }
     check('gridGl blends (' + desc.join(' | ') + ') over a premultiplied canvas show what Canvas2D shows (grid, zone, zone over grid, food over grid, dark and light): worst ' + worst.toExponential(1),
         modes.length > 0 && worst < 1e-9);
+}
+
+/* ---- jelly bodies in the server view but off screen: zoomed in or on a phone the server view
+ * (LM.camMin/Max, which isInView reads) is several screens. Their perimeters are still prepared and
+ * stepped (LM.prepareJellyCells, Cell.movePoints: a body coming onto the screen has its continuous
+ * jelly), but the batch packs and draws only the bodies something of which reaches the screen
+ * (_lmCellOffScreen, the screen cull of the Canvas2D cell pass: 4 radii, radius + 160, the nick) ---- */
+{
+    const J = loadJelly();
+    const LMj = J.LM;
+    /* the grown box: -8000..8000 x -5000..5000; the screen of R: zoom 0.35, 1920x1080 at 0,0: +-2743 x +-1543 */
+    LMj.camMinX = -8000; LMj.camMaxX = 8000; LMj.camMinY = -5000; LMj.camMaxY = 5000;
+    R.scale = 0.35; R.camX = 0; R.camY = 0; R.canvasWidth = 1920; R.canvasHeight = 1080;
+    let id = 900000;
+    const body = (x, y, size) => {
+        const c = new J.Cell();
+        Object.assign(c, { id: id++, x, y, size, isVirus: false, isFood: false, isEjected: false, removed: false, invisible: false, color: '#3388ff',
+            targetNick: '', skin: '', points: [], pointsVel: [], maxPointRad: 0, vx: 0, vy: 0, lmChatLine() { return null; } });
+        return c;
+    };
+    /* on screen; off screen with its 4 radii reaching it (2743 + 300 - 400); off screen in the server view; past the server view */
+    const on = body(0, 0, 100), edge = body(2743 + 300, 0, 100), off = body(6000, 0, 100), out = body(9000, 0, 100);
+    const jcells = [on, edge, off, out];
+    LMj.cells = jcells;
+    const scratch = [];
+    let stepped = true, rl0 = null;
+    for (let f = 0; f < 6; f++) {
+        J.drawRender._jellyFrameId++;
+        /* the off-screen body grows: its perimeter must follow */
+        off.size += 20;
+        const jc = LMj.prepareJellyCells(LMj.cells, scratch, false, 0);
+        if (jc.indexOf(off) < 0 || jc.indexOf(on) < 0 || jc.indexOf(out) >= 0) stepped = false;
+        if (jc.length) LMj.updateQuadtree(jc); else LMj.quadtree = null;
+        for (const c of jc) c.movePoints();
+        if (f === 0) rl0 = off.points.map((p) => p.rl).join();
+        for (const c of jcells) c._webglRendered = false;
+        gl.draws.length = 0;
+        R.drawWebGLCellBatch(jcells);
+    }
+    check('jelly off screen in the server view: its perimeter is prepared and stepped every frame (one past the server view is not)',
+        stepped && off.points.length >= 3 && off.points.map((p) => p.rl).join() !== rl0);
+    const fill = gl.draws.filter((d) => d.vao === R.glJellyVAO);
+    const want = (on.points.length + edge.points.length) * 3;
+    check('jelly off screen in the server view: not packed or drawn (only the bodies reaching the screen: ' + want / 3 + ' points)',
+        !off._webglRendered && !out._webglRendered && R._glJellyIdxCells === 2 && fill.length === 1 && fill[0].count === want);
+    check('jelly on screen, and off screen with its rings reaching the screen: packed and drawn', on._webglRendered === true && edge._webglRendered === true);
 }
 
 if (failed) { console.log(failed + ' check(s) failed'); process.exit(1); }

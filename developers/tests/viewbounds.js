@@ -140,16 +140,24 @@ g.fullSpectator = false; g.multiboxPlayerEnabled = false;
  * cell never drawn yet has none (it must still get the margin), and none is drawn while names
  * are hidden for the cell (No names, auto hidden small cells). */
 {
-    const a = src.indexOf('var _dcNames = '), b = src.indexOf('/* EXPANDING LAND', a);
+    const a = src.indexOf('var _dcSt = '), b = src.indexOf('/* EXPANDING LAND', a);
     if (a < 0 || b < 0) throw new Error('Canvas2D cell pass cull not found');
     vm.runInContext('var ogario = { viewScale: 0.4 }; var application = {' + block('        setAutoHideCellInfo(t) {') + '};', g);
     const dms = g.defaultmapsettings, ds = g.defaultSettings;
     dms.noNames = false; dms.autoHideNames = false; ds.namesScale = 1;
     const pass = vm.runInContext('(function (LM) { var out = []; ' + src.slice(a, b) + ' out.push(drawCell); } return out; })', g);
+    /* the cull itself: drawRender._lmCellCullFrame / _lmCellOffScreen (the GL jelly batch uses them too) */
+    const cull = vm.runInContext('({' + block('        _lmDeformCullPad() {') + ',' + block('        _lmCellCullFrame() {') + ',' +
+        block('        _lmCellOffScreen(cell, st) {') + '})', g);
     /* zoom 0.4, screen 1600x900: the view is -2000..2000 x -1125..1125 */
     const cam = { cells: [], camMinX: -2000, camMaxX: 2000, camMinY: -1125, camMaxY: 1125, hideSmallBots: false };
     const cell = (o) => Object.assign({ x: 0, y: 0, size: 100, nick: '', targetNick: '', redrawed: 0, lmChatLine() { return null; } }, o);
-    const drawn = (c, scale) => { cam.cells = [c]; return pass.call({ scale: scale || 0.4, canvasWidth: 1600, canvasHeight: 900, camX: 0, camY: 0 }, cam).length === 1; };
+    const drawn = (c, scale) => {
+        cam.cells = [c];
+        /* the grown box: LM.camMin/Max */
+        Object.assign(LM, { camMinX: cam.camMinX, camMaxX: cam.camMaxX, camMinY: cam.camMinY, camMaxY: cam.camMaxY });
+        return pass.call(Object.assign(Object.create(cull), { scale: scale || 0.4, canvasWidth: 1600, canvasHeight: 900, camX: 0, camY: 0 }), cam).length === 1;
+    };
     check('a cell without nick 500 past the screen (4 radii 400) is left out', !drawn(cell({ x: 2500 })));
     check('a cell without nick 350 past the screen is drawn', drawn(cell({ x: 2350 })));
     /* as a cell arrives: its packets set targetNick, nick stays '' until the text pass ran */

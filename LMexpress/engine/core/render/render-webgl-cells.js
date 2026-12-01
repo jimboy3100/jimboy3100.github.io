@@ -2265,6 +2265,16 @@
                 var _jellyCullPad =
                     this._lmDeformCullPad();
 
+                /* The screen cull of the Canvas2D cell pass (_lmCellOffScreen: the body, rings and
+                 * labels of the cell all off screen). The perimeters of the whole server view are
+                 * still prepared and stepped (LM.prepareJellyCells, by the box of _lmJellyInView),
+                 * so a cell coming onto the screen has its continuous jelly; only the bodies nobody
+                 * sees are not packed and drawn (zoomed in or on a phone the server view is several
+                 * screens: every jelly body of it was built and drawn each frame). The Canvas2D
+                 * pass leaves out the same cells, so neither draws them. */
+                var _jellyScreen =
+                    this._lmCellCullFrame();
+
 
                 var needFill =
                     0;
@@ -2342,7 +2352,8 @@
                     ) {
                         try {
                             if (
-                                !this._lmJellyInView(jellyCountCell, _jellyCullPad)
+                                !this._lmJellyInView(jellyCountCell, _jellyCullPad) ||
+                                (_jellyScreen.on && this._lmCellOffScreen(jellyCountCell, _jellyScreen))
                             ) {
                                 continue;
                             }
@@ -2641,7 +2652,8 @@
                     ) {
                         try {
                             if (
-                                !this._lmJellyInView(cell, _jellyCullPad)
+                                !this._lmJellyInView(cell, _jellyCullPad) ||
+                                (_jellyScreen.on && this._lmCellOffScreen(cell, _jellyScreen))
                             ) {
                                 continue;
                             }

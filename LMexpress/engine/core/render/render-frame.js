@@ -318,6 +318,78 @@
             return Math.max(this.canvasWidth / 1080, this.canvasHeight / 1920) * LM.zoomValue;
         },
 
+        /* The screen cull of a cell: the Canvas2D cell pass of renderFrame and the WebGL jelly
+         * batch (drawWebGLCellBatch) leave out a cell of which nothing reaches the screen.
+         * This is the part of the frame (_lmCellOffScreen reads it): the screen is the camera
+         * box of this frame before calMinMax grew it by the server views (LM.camMin/Max). The
+         * cells the server sends off screen keep their jelly simulation, opponent colours and
+         * rings by that grown box, but with the view of the server larger than the screen
+         * (zoomed in, phones) every one of them was painted, body, skin and labels, each frame:
+         * 790 cells in the bench scene of 1000 cells without jelly at zoom 1, render p50
+         * 12.6 -> 3.4 ms. 1000 more units with the Expanding Land map deformation
+         * (_lmDeformCullPad). on: false when the camera is not known (nothing is culled). */
+        _lmCellCullFrame() {
+            var st = this._lmCcSt || (this._lmCcSt = {
+                on: false, names: false, auto: false, ns: 1, scale: 1, noNick: 0, pad: 0,
+                minX: 0, maxX: 0, minY: 0, maxY: 0, vid: null, wide: false
+            });
+            /* the nick the text pass draws is targetNick (cell.nick is only set where a nick is
+             * laid out: a cell never drawn yet has none), unless names are hidden for it */
+            st.names = !defaultmapsettings.noNames;
+            st.auto = !!defaultmapsettings.autoHideNames;
+            st.ns = defaultSettings.namesScale;
+            var scale = st.scale = this.scale || 1;
+            st.noNick = 600 / scale;
+            var pad = st.pad = this._lmDeformCullPad();
+            var hw = this.canvasWidth * 0.5 / scale, hh = this.canvasHeight * 0.5 / scale;
+            st.minX = this.camX - hw - pad; st.maxX = this.camX + hw + pad;
+            st.minY = this.camY - hh - pad; st.maxY = this.camY + hh + pad;
+            st.on = Number.isFinite(st.minX) && Number.isFinite(st.maxX) && Number.isFinite(st.minY) && Number.isFinite(st.maxY);
+            /* Video skin music: a teammate's video plays while his cell is drawn (paused 3 s
+             * after the last draw) and is heard while his cell is in the world
+             * (lmVideoSkinRegistry, top 5 and "in view"): his cells keep the grown box, so
+             * his music goes on while he is off screen, as before. Nicks as the registry's
+             * normNick. */
+            st.vid = null;
+            var t5 = application.top5;
+            if (st.on && defaultmapsettings.videoSkins && defaultmapsettings.videoSkinsMusic2 && t5 && t5.length) {
+                var vid = st.vid = this._lmDcVid || (this._lmDcVid = new Set());
+                vid.clear();
+                for (var ti = 0; ti < t5.length; ti++) if (t5[ti] && t5[ti].nick) vid.add(String(t5[ti].nick).replace(/\s{2,}/g, ' '));
+            }
+            st.wide = Number.isFinite(LM.camMinX) && Number.isFinite(LM.camMaxX) && Number.isFinite(LM.camMinY) && Number.isFinite(LM.camMaxY);
+            return st;
+        },
+
+        /* Whether nothing of the cell reaches the screen of st (_lmCellCullFrame, st.on): body,
+         * skin, rings, hats, teammate indicator and labels. Its margin: 4 radii (hats, rings),
+         * its radius + 160 (the teammate indicator above it), half its nick width as last laid
+         * out (grown with the cell, the zoom out and the names scale since), 600 screen pixels
+         * only for a nick not laid out yet. A blanket 600 screen pixels for every cell kept
+         * ~120 off-screen cells of the map in the Canvas2D pass each frame. A cell with a chat
+         * bubble is never left out (the bubble can be wide), nor a top-5 teammate with video
+         * skin music while he is in the grown box. */
+        _lmCellOffScreen(cell, st) {
+            var s = cell.size, r = s + 160, nw = cell._lmNickW, nk = cell.targetNick;
+            if (4 * s > r) r = 4 * s;
+            if (nk && st.names && !(st.auto && !cell.isPlayerCell && application.setAutoHideCellInfo(s))) {
+                if (nw > 0 && cell._lmNickT === nk) {
+                    nw *= 0.5;
+                    if (s > cell._lmNickR) nw *= s / cell._lmNickR;
+                    if (st.scale < cell._lmNickS) nw *= cell._lmNickS / st.scale;
+                    /* names scale raised since */
+                    if (st.ns > cell._lmNickQ) nw *= st.ns / cell._lmNickQ;
+                    if (nw > r) r = nw;
+                } else r += st.noNick;
+            }
+            if (!(cell.x + r < st.minX || cell.x - r > st.maxX || cell.y + r < st.minY || cell.y - r > st.maxY)) return false;
+            if (cell.lmChatLine()) return false;
+            var pad = st.pad;
+            return !(st.vid && nk && st.vid.has(String(nk).replace(/\s{2,}/g, ' ')) && (!st.wide ||
+                !(cell.x + r < LM.camMinX - pad || cell.x - r > LM.camMaxX + pad ||
+                    cell.y + r < LM.camMinY - pad || cell.y - r > LM.camMaxY + pad)));
+        },
+
         renderFrame() {
             /* Frame id: lets cell.draw() tell whether jelly points were updated this frame. */
             this._jellyFrameId = (this._jellyFrameId || 0) + 1;
@@ -2256,43 +2328,13 @@
                  *
                  * Therefore Canvas is now FALLBACK ONLY.
                  */
-                /* A cell far off screen (body, nick, mass, effects and rings all outside it) is not
-                 * drawn: with Full Map the world holds the cells of the whole map, and each was
-                 * drawn in Canvas2D every frame (the GL batch leaves out the cells off screen),
-                 * hundreds of arcs, skins and texts nobody sees. The margin of a cell: 4 radii
-                 * (hats, rings), its radius + 160 (the teammate indicator above it), half its nick
-                 * width as last laid out (grown with the cell and the zoom out since), 600 screen
-                 * pixels only for a nick not laid out yet; 1000 more units with the Expanding Land
-                 * map deformation (it moves cells up to ~700). A blanket 600 screen pixels for every
-                 * cell kept ~120 off-screen cells of the map in the Canvas2D pass each frame. A cell
-                 * with a chat bubble is drawn as before (the bubble can be wide). */
-                /* the nick the text pass draws is targetNick (cell.nick is only set where a nick is
-                 * laid out: a cell never drawn yet has none), unless names are hidden for it */
-                var _dcNames = !defaultmapsettings.noNames, _dcAuto = !!defaultmapsettings.autoHideNames, _dcNs = defaultSettings.namesScale;
-                var _dcScale = this.scale || 1, _dcNoNick = 600 / _dcScale, _dcPad =
-                    ((this.isLegendWorldMapDeformationVisible && this.isLegendWorldMapDeformationVisible()) ? 1000 : 0);
-                /* The screen: the camera box of this frame before calMinMax grew it by the server
-                 * views (LM.camMin/Max). The cells the server sends off screen keep their jelly,
-                 * opponent colours and rings by that grown box, but with the view of the server
-                 * larger than the screen (zoomed in, phones) every one of them was painted here,
-                 * body, skin and labels, each frame: 790 cells in the bench scene of 1000 cells
-                 * without jelly at zoom 1, render p50 12.6 -> 3.4 ms (the GL cell batch culls by the
-                 * screen too). */
-                var _dcHw = this.canvasWidth * 0.5 / _dcScale, _dcHh = this.canvasHeight * 0.5 / _dcScale;
-                var _dcMinX = this.camX - _dcHw - _dcPad, _dcMaxX = this.camX + _dcHw + _dcPad, _dcMinY = this.camY - _dcHh - _dcPad, _dcMaxY = this.camY + _dcHh + _dcPad;
-                var _dcCull = Number.isFinite(_dcMinX) && Number.isFinite(_dcMaxX) && Number.isFinite(_dcMinY) && Number.isFinite(_dcMaxY);
-                /* Video skin music: a teammate's video plays while his cell is drawn (paused 3 s
-                 * after the last draw) and is heard while his cell is in the world
-                 * (lmVideoSkinRegistry, top 5 and "in view"): his cells keep the grown box, so
-                 * his music goes on while he is off screen, as before. Nicks as the registry's
-                 * normNick. */
-                var _dcVid = null, _dcT5 = application.top5;
-                if (_dcCull && defaultmapsettings.videoSkins && defaultmapsettings.videoSkinsMusic2 && _dcT5 && _dcT5.length) {
-                    _dcVid = this._lmDcVid || (this._lmDcVid = new Set());
-                    _dcVid.clear();
-                    for (var _dcTi = 0; _dcTi < _dcT5.length; _dcTi++) if (_dcT5[_dcTi] && _dcT5[_dcTi].nick) _dcVid.add(String(_dcT5[_dcTi].nick).replace(/\s{2,}/g, ' '));
-                }
-                var _dcWide = Number.isFinite(LM.camMinX) && Number.isFinite(LM.camMaxX) && Number.isFinite(LM.camMinY) && Number.isFinite(LM.camMaxY);
+                /* A cell of which nothing reaches the screen (body, nick, mass, effects and rings) is
+                 * not drawn (_lmCellOffScreen): with Full Map the world holds the cells of the whole
+                 * map, and with the view of the server larger than the screen (zoomed in, phones)
+                 * every cell it sends off screen was drawn in Canvas2D every frame, hundreds of arcs,
+                 * skins and texts nobody sees. The GL batch culls by the screen too (the jelly bodies
+                 * by this same test). */
+                var _dcSt = this._lmCellCullFrame(), _dcCull = _dcSt.on;
                 for (
                     var cellDrawIndex = 0;
                     cellDrawIndex <
@@ -2310,28 +2352,10 @@
                     ) {
                         continue;
                     }
-                    if (_dcCull && !drawCell._webglRendered) {
-                        var _dcS = drawCell.size, _dcR = _dcS + 160, _dcNw = drawCell._lmNickW, _dcNk = drawCell.targetNick;
-                        if (4 * _dcS > _dcR) _dcR = 4 * _dcS;
-                        if (_dcNk && _dcNames && !(_dcAuto && !drawCell.isPlayerCell && application.setAutoHideCellInfo(_dcS))) {
-                            if (_dcNw > 0 && drawCell._lmNickT === _dcNk) {
-                                _dcNw *= 0.5;
-                                if (_dcS > drawCell._lmNickR) _dcNw *= _dcS / drawCell._lmNickR;
-                                if (_dcScale < drawCell._lmNickS) _dcNw *= drawCell._lmNickS / _dcScale;
-                                /* names scale raised since */
-                                if (_dcNs > drawCell._lmNickQ) _dcNw *= _dcNs / drawCell._lmNickQ;
-                                if (_dcNw > _dcR) _dcR = _dcNw;
-                            } else _dcR += _dcNoNick;
-                        }
-                        if ((drawCell.x + _dcR < _dcMinX || drawCell.x - _dcR > _dcMaxX || drawCell.y + _dcR < _dcMinY || drawCell.y - _dcR > _dcMaxY) &&
-                            !drawCell.lmChatLine() &&
-                            !(_dcVid && _dcNk && _dcVid.has(String(_dcNk).replace(/\s{2,}/g, ' ')) && (!_dcWide ||
-                                !(drawCell.x + _dcR < LM.camMinX - _dcPad || drawCell.x - _dcR > LM.camMaxX + _dcPad ||
-                                    drawCell.y + _dcR < LM.camMinY - _dcPad || drawCell.y - _dcR > LM.camMaxY + _dcPad)))) {
-                            /* counted as drawn when draw() would have counted it (its removal still fades) */
-                            if (drawCell.invisible !== true && !(LM.hideSmallBots && drawCell.size <= 36)) drawCell.redrawed++;
-                            continue;
-                        }
+                    if (_dcCull && !drawCell._webglRendered && this._lmCellOffScreen(drawCell, _dcSt)) {
+                        /* counted as drawn when draw() would have counted it (its removal still fades) */
+                        if (drawCell.invisible !== true && !(LM.hideSmallBots && drawCell.size <= 36)) drawCell.redrawed++;
+                        continue;
                     }
 
 
