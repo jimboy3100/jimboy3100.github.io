@@ -706,7 +706,7 @@ html.lm-themed-root .lm-faq-item summary:hover {background:var(--lm-btn1)!import
     min-height:40px;padding:7px 9px;
     border:1px solid var(--border-strong);border-radius:8px;
     color:var(--text)!important;background:var(--bg-subtle)!important;
-    font:600 .82rem/1.35 var(--font);color-scheme:light;
+    font:600 .82rem/1.35 system-ui,sans-serif;color-scheme:light;
     transition:border-color .16s ease;
 }
 .lm-public-home.dark-theme #nav select.lm-lang-select {color-scheme:dark;}

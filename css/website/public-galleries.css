@@ -7,7 +7,7 @@
 :is(.lm-skin-catalogue,.lm-theme-catalogue) :is(button,input:not([type=hidden]),select):focus-visible,
 :is(.lm-skin-catalogue,.lm-theme-catalogue) a:focus-visible {outline:3px solid var(--lmweb-accent);outline-offset:2px;}
 :is(.lm-skin-catalogue,.lm-theme-catalogue) #lm-gallery-theme {font:600 1.15rem/1 var(--lmweb-font);width:40px;height:40px;border-radius:8px;border:1px solid var(--lmweb-line);background:var(--lmweb-button);color:var(--lmweb-ink);cursor:pointer;}
-:is(.lm-skin-catalogue,.lm-theme-catalogue) select.lm-lang-select {font:600 .85rem/1.3 var(--lmweb-font);min-height:40px;max-width:160px;background:var(--lmweb-panel);color:var(--lmweb-ink);border:1px solid var(--lmweb-line);border-radius:8px;padding:6px 8px;}
+:is(.lm-skin-catalogue,.lm-theme-catalogue) select.lm-lang-select {font:600 .85rem/1.3 system-ui,sans-serif;min-height:40px;max-width:160px;background:var(--lmweb-panel);color:var(--lmweb-ink);border:1px solid var(--lmweb-line);border-radius:8px;padding:6px 8px;}
 html.lm-web-dark :is(.lm-skin-catalogue,.lm-theme-catalogue) select {color-scheme:dark;}
 .lm-skin-catalogue #customskins {max-width:1400px;margin:0 auto;padding:0 12px 24px;}
 .lm-skin-catalogue #navbar {position:sticky;top:0;left:auto;right:auto;height:auto;z-index:10;padding:8px 12px;border:1px solid var(--lmweb-line);border-radius:0 0 12px 12px;}
