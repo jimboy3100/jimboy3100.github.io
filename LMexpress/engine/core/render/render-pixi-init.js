@@ -519,19 +519,26 @@
         /* The 2D draw calls on #canvas are counted (P.ink: this frame, P.inkN: all): renderFrame
          * clears it at the start of every frame, so in a frame without one it is empty and the
          * bridge is neither uploaded nor drawn. While P.inkClip is set (renderFrame: a cell whose
-         * centre is off screen) a drawImage wholly outside the canvas is not counted (P.inkOff). */
+         * centre is off screen) a drawImage wholly outside the canvas is not counted (P.inkOff), nor
+         * made: it would change no pixel (_lmPixiInkSkip: only a source that cannot throw).
+         * The calls that change the transform (and save / restore) count its changes
+         * (ctx._lmPxTv), so _lmPixiInkOut reads it (getTransform: a new DOMMatrix, ~1 us) once per
+         * change, not for every drawImage: about one read a frame for ~240 tests. */
         _lmPixiInk(P) {
             var ctx = this.canvas && this.canvas.getContext('2d'), self = this;
             if (!ctx || ctx._lmPxInk) return;
             ctx._lmPxInk = true;
+            P.inkCtx = ctx;
             var orig = ctx._lmPxInkOrig = /** @type {Record<string, Function>} */ ({});
             ['fill', 'stroke', 'fillRect', 'strokeRect', 'fillText', 'strokeText', 'drawImage', 'putImageData'].forEach(function (k) {
                 var f = ctx[k];
                 if (typeof f !== 'function') return;
                 orig[k] = f;
                 var w = k === 'drawImage' ? function () {
-                    if (P.inkClip && self._lmPixiInkOut(ctx, arguments)) P.inkOff = (P.inkOff || 0) + 1;
-                    else P.ink = (P.ink || 0) + 1;
+                    if (P.inkClip && self._lmPixiInkOut(ctx, arguments)) {
+                        P.inkOff = (P.inkOff || 0) + 1;
+                        if (self._lmPixiInkSkip(arguments[0])) return;
+                    } else P.ink = (P.ink || 0) + 1;
                     return f.apply(ctx, arguments);
                 } : function () {
                     P.ink = (P.ink || 0) + 1;
@@ -540,6 +547,43 @@
                 w._lmPxInkW = true;
                 ctx[k] = w;
             });
+            /* the transform's changes: a new number; restore takes the one save had back when nothing
+             * changed in between (a restore with no save of ours: a change). Only with all of them. */
+            var tk = ['setTransform', 'resetTransform', 'transform', 'translate', 'scale', 'rotate', 'reset', 'save', 'restore'];
+            if (!tk.every(function (k) { return k === 'reset' || typeof ctx[k] === 'function'; })) return;
+            var ts = ctx._lmPxTs = /** @type {number[]} */ ([]);
+            ctx._lmPxTv = 1;
+            tk.forEach(function (k) {
+                var f = ctx[k];
+                if (typeof f !== 'function') return;
+                orig[k] = f;
+                var w = k === 'save' ? function () {
+                    ts.push(ctx._lmPxTv);
+                    return f.apply(ctx, arguments);
+                } : k === 'restore' ? function () {
+                    var v = ts.length ? ts.pop() : -1;
+                    if (v !== ctx._lmPxTv) ctx._lmPxTv = (ctx._lmPxTn = (ctx._lmPxTn || 1) + 1);
+                    return f.apply(ctx, arguments);
+                } : function () {
+                    /* (reset also empties the save stack) */
+                    if (k === 'reset') ts.length = 0;
+                    ctx._lmPxTv = (ctx._lmPxTn = (ctx._lmPxTn || 1) + 1);
+                    return f.apply(ctx, arguments);
+                };
+                w._lmPxInkW = true;
+                ctx[k] = w;
+            });
+        },
+        /* a drawImage source _lmPixiInkOut found off the canvas can be left out: drawImage would draw
+         * nothing and throws for none of these (a canvas or bitmap with pixels, a decoded image); a
+         * video or anything else is still drawn */
+        _lmPixiInkSkip(img) {
+            var W = window;
+            if (!img) return false;
+            if ((W.HTMLCanvasElement && img instanceof W.HTMLCanvasElement) || (W.OffscreenCanvas && img instanceof W.OffscreenCanvas) ||
+                (W.ImageBitmap && img instanceof W.ImageBitmap)) return img.width > 0 && img.height > 0;
+            if (W.HTMLImageElement && img instanceof W.HTMLImageElement) return img.complete && img.naturalWidth > 0 && img.naturalHeight > 0;
+            return false;
         },
         /* the counters of _lmPixiInk taken off #canvas's context (PixiJS let go): the methods it
          * wrapped are the context's own again (one a page script wrapped since is left as it is) */
@@ -555,6 +599,9 @@
             }
             ctx._lmPxInk = false;
             ctx._lmPxInkOrig = null;
+            ctx._lmPxTv = 0;
+            ctx._lmPxTs = null;
+            ctx._lmPxT = null;
         },
         /* a drawImage (its arguments a) that covers no pixel of ctx's canvas: its destination
          * rectangle through the current transform, and its shadow (moved by the shadow offset and
@@ -570,11 +617,20 @@
                 h = img.naturalHeight || img.videoHeight || img.displayHeight || img.height;
             } else return false;
             if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(w) && Number.isFinite(h))) return false;
-            if (ctx.globalCompositeOperation !== 'source-over' || ctx.filter !== 'none') return false;
-            var m = ctx.getTransform(), W = ctx.canvas.width, H = ctx.canvas.height;
+            var W = ctx.canvas.width, H = ctx.canvas.height, m = ctx._lmPxT;
+            /* the transform as last read, while no call changed it (_lmPixiInk: ctx._lmPxTv) and the
+             * canvas kept its size (a new size resets it); else read */
+            if (!(m && ctx._lmPxTv && m.v === ctx._lmPxTv && m.W === W && m.H === H)) {
+                var t = ctx.getTransform();
+                m = { v: ctx._lmPxTv, W: W, H: H, a: t.a, b: t.b, c: t.c, d: t.d, e: t.e, f: t.f };
+                if (ctx._lmPxTv) ctx._lmPxT = m;
+            }
             var x0 = m.a * x + m.c * y + m.e, y0 = m.b * x + m.d * y + m.f, ax = m.a * w, ay = m.b * w, cx = m.c * h, cy = m.d * h;
             var lx = x0 + Math.min(0, ax) + Math.min(0, cx), hx = x0 + Math.max(0, ax) + Math.max(0, cx);
             var ly = y0 + Math.min(0, ay) + Math.min(0, cy), hy = y0 + Math.max(0, ay) + Math.max(0, cy);
+            /* (inside without its shadow: drawn whatever the rest says) */
+            if (!(hx < -1 || lx > W + 1 || hy < -1 || ly > H + 1)) return false;
+            if (ctx.globalCompositeOperation !== 'source-over' || ctx.filter !== 'none') return false;
             var sb = ctx.shadowBlur, ox = ctx.shadowOffsetX, oy = ctx.shadowOffsetY;
             if (sb || ox || oy) {
                 var g = 2 * (sb > 0 ? sb : 0) + 2;
@@ -646,6 +702,12 @@
             P.inkN = (P.inkN || 0) + (P.ink || 0);
             P.ink = 0;
             P.inkClip = false;
+            /* #canvas's transform is read again in the new frame (a resize to the same size resets it) */
+            var ic = P.inkCtx;
+            if (ic && ic._lmPxTs) {
+                ic._lmPxTs.length = 0;
+                ic._lmPxTv = (ic._lmPxTn = (ic._lmPxTn || 1) + 1);
+            }
             /* the arenas start empty (_lmPxArena) */
             if (P.arenas) for (var an in P.arenas) P.arenas[an].n = 0;
             /* the skin arrays: made again after WebGL was off for a while (_lmGlSkinRelease) */

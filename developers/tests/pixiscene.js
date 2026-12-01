@@ -346,6 +346,47 @@ check('present of a frame that drew nothing on #canvas (it is cleared at the fra
     check('#canvas ink: a drawImage off the canvas while P.inkClip is not counted; partly inside, without the flag, a shadow or composite reaching it, a rotation onto it, a fill are',
         res === '0/1 1/0 1/0 0/1 0/1 0/1 1/0 0/1 1/0 1/0 1/0 1/0', res);
 }
+/* the transform read once per change (the calls that change it are counted), and a drawImage found off
+ * the canvas is not made when its source cannot throw (a canvas with pixels, a decoded image) */
+{
+    const IP = {}, cv = { width: 200, height: 100 };
+    let M = { a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 }, reads = 0;
+    const stack = [], drawn = [];
+    const ic = { canvas: cv, shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, globalCompositeOperation: 'source-over', filter: 'none',
+        getTransform: () => (reads++, M), drawImage: (i) => drawn.push(i.id), fill() { },
+        setTransform: (a, b, c, d, e, f) => { M = { a, b, c, d, e, f }; }, resetTransform: () => { M = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }; },
+        transform() { }, translate: (x, y) => { M = Object.assign({}, M, { e: M.e + M.a * x, f: M.f + M.d * y }); }, scale() { }, rotate() { },
+        save: () => stack.push(M), restore: () => { if (stack.length) M = stack.pop(); } };
+    cv.getContext = () => ic;
+    const D2 = Object.assign(Object.create(D), { canvas: cv });
+    D2._lmPixiInk(IP);
+    class Cv { constructor(w, h, id) { this.width = w; this.height = h; this.id = id; } }
+    const win = w.pg.win, had = win.HTMLCanvasElement;
+    win.HTMLCanvasElement = Cv;
+    const img = new Cv(10, 10, 'c'), empty = new Cv(0, 10, 'e'), plain = { width: 10, height: 10, id: 'p' };
+    const ink = (fn) => { IP.ink = 0; IP.inkOff = 0; IP.inkClip = true; fn(); IP.inkClip = false; return IP.ink + '/' + IP.inkOff; };
+    const res = [
+        ink(() => { ic.drawImage(img, -20, 5, 10, 10); ic.drawImage(img, -30, 5, 10, 10); ic.drawImage(img, 120, 5, 10, 10); }),
+        /* (a translate: read again; save / restore without a change in between: the same) */
+        ink(() => { ic.translate(30, 0); ic.drawImage(img, -20, 5, 10, 10); ic.save(); ic.restore(); ic.drawImage(img, -45, 5, 10, 10); }),
+        /* (a restore after a change: read again, back where save was) */
+        ink(() => { ic.save(); ic.setTransform(1, 0, 0, 1, 0, 0); ic.drawImage(img, -20, 5, 10, 10); ic.restore(); ic.drawImage(img, -20, 5, 10, 10); }),
+        /* (the canvas a new size: read again) */
+        ink(() => { cv.width = 300; ic.drawImage(img, -45, 5, 10, 10); cv.width = 200; }),
+        /* (a source that would throw, or of another kind: drawn) */
+        ink(() => { ic.drawImage(empty, -45, 5, 10, 10); ic.drawImage(plain, -45, 5, 10, 10); })
+    ].join(' ');
+    const r1 = reads;
+    IP.inkClip = true;
+    reads = 0;
+    D2._lmPixiFrameStart.call(Object.assign(Object.create(D2), { _lmPixi: Object.assign(IP, { parts: [] }) }));
+    IP.inkClip = true;
+    ic.drawImage(img, -45, 5, 10, 10);
+    IP.inkClip = false;
+    win.HTMLCanvasElement = had;
+    check('#canvas ink: the transform read once per change (translate, setTransform, a restore after a change, a new canvas size, a new frame), not per drawImage; off-canvas canvases with pixels not drawn, a 0-size canvas and other sources still drawn',
+        res === '0/3 1/1 1/1 0/1 0/2' && r1 === 6 && reads === 1 && drawn.join() === 'c,c,e,p', res + ' reads ' + r1 + '/' + reads + ' drawn ' + drawn.join());
+}
 
 /* back to WebGL: the switch, a lost context not restored, a failed load */
 function adopted(settings) {
