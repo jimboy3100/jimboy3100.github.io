@@ -1349,7 +1349,7 @@
         function releaseHeld() {
             feedStop();
             if (jId !== null) { jId = null; jHide(); }
-            pOn = false; pDist = 0; swStart = null; chatDismissId = null; downAt = {};
+            pOn = false; pDist = 0; swStart = null; chatDismissId = null; downAt = {}; restIds = {};
             if (_cancelPing) _cancelPing();
         }
         document.addEventListener('visibilitychange', function () { if (document.hidden) releaseHeld(); });
@@ -1543,6 +1543,9 @@
         /* when each finger now on the canvas touched down (by identifier): the pinch starts only when
          * the two fingers came down together (a finger on a button never comes here) */
         var downAt = /** @type {Object<number, number>} */ ({});
+        /* fingers that came down while another finger steered (a missed Split resting on the canvas):
+         * never one finger of a pinch (a thumb put back just outside the joystick zone zoomed) */
+        var restIds = /** @type {Object<number, number>} */ ({});
         var asp = window.innerWidth / window.innerHeight;
         // JS sensitivity now comes from prefs (live-updated by slider)
         var JR = 55 * (prefs.jsSize || 1); /* the knob's travel (joystickLook) */
@@ -1556,7 +1559,11 @@
         });
 
         canvas.addEventListener('touchstart', function (e) {
-            for (var di = 0; di < e.changedTouches.length; di++) downAt[e.changedTouches[di].identifier] = Date.now();
+            for (var di = 0; di < e.changedTouches.length; di++) {
+                /* (a finger within 200 ms of the steering one came down with it: a pinch) */
+                if (jId !== null && Date.now() - (downAt[jId] || 0) > 200) restIds[e.changedTouches[di].identifier] = 1;
+                downAt[e.changedTouches[di].identifier] = Date.now();
+            }
             /* one new finger: alone on the canvas, or next to fingers of which none steers and no
              * pinch runs. A finger resting on the canvas (a missed Split) no longer stops the thumb
              * steering again when it is lifted and put back (only one canvas finger was asked for:
@@ -1587,7 +1594,7 @@
         }, { passive: true });
 
         canvas.addEventListener('touchend', function (e) {
-            for (var di = 0; di < e.changedTouches.length; di++) delete downAt[e.changedTouches[di].identifier];
+            for (var di = 0; di < e.changedTouches.length; di++) { delete downAt[e.changedTouches[di].identifier]; delete restIds[e.changedTouches[di].identifier]; }
             for (var i = 0; i < e.changedTouches.length; i++) {
                 if (e.changedTouches[i].identifier === jId) {
                     jId = null;
@@ -1609,7 +1616,7 @@
             jId = null;
             jHide();
             /* system gesture / call during a pinch left it on (stale zoom jump, frozen steering) */
-            pOn = false; pDist = 0; swStart = null; downAt = {};
+            pOn = false; pDist = 0; swStart = null; downAt = {}; restIds = {};
         }, { passive: true });
 
         canvas.addEventListener('touchmove', function (e) {
@@ -1730,6 +1737,9 @@
                  * joystick zone; no zone: anywhere): two fingers outside the zone never steer, a slow pinch zooms */
                 var pOther = e.targetTouches[0].identifier === e.changedTouches[0].identifier ? e.targetTouches[1] : e.targetTouches[0];
                 if ((jId !== null || inJoyZone(pOther.clientX, pOther.clientY)) && Date.now() - (downAt[pOther.identifier] || 0) > 200) return;
+                /* a finger that came down while the other one steered rests (a thumb put back just
+                 * outside the zone next to it zoomed) */
+                if (restIds[e.targetTouches[0].identifier] || restIds[e.targetTouches[1].identifier]) return;
                 /* one of them is the finger that closed the chat box */
                 if (chatDismissId !== null && tById(e.targetTouches, chatDismissId)) return;
                 pOn = true;
