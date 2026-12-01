@@ -713,8 +713,7 @@
                 if (ww < 0) { x0 += ww; ww = -ww; }
                 if (hh < 0) { y0 += hh; hh = -hh; }
                 if (!R._lmMkClean(img)) {
-                    /* (a picture WebGL may not read: the caller draws it in Canvas2D, _lmPixiBackground) */
-                    R._lmPixi.fxTaint = true;
+                    /* (a picture WebGL may not read: counted as not drawn) */
                     return this._miss('tainted image');
                 }
                 /* clipped to a circle it fills: the picture cut to that circle */
@@ -1026,27 +1025,6 @@
             vf.u_px = px;
             P.fxViewF.update();
             P.fxDiscF.update();
-        },
-        /* drawCustomBackgrounds on the background layer (the picture, the Dying Light grade and fog);
-         * false when a picture cannot be uploaded (no CORS): renderFrame draws it on backgroundCanvas */
-        _lmPixiBackground() {
-            var P = this._lmPixi, c = this._lmPixiCtxFor(0);
-            if (!c) return false;
-            P.fxTaint = false;
-            this.drawCustomBackgrounds(/** @type {any} */ (c));
-            c._close();
-            c.L.open = false;
-            if (P.fxTaint) {
-                c.L.c.removeChildren();
-                return false;
-            }
-            /* backgroundCanvas is cleared once when the layer takes over */
-            if (!this._lmBgPx && this.backgroundCtx) {
-                this.backgroundCtx.setTransform(1, 0, 0, 1, 0, 0);
-                this.backgroundCtx.clearRect(0, 0, this.backgroundCtx.canvas.width, this.backgroundCtx.canvas.height);
-                this._lmBgPx = true;
-            }
-            return true;
         },
         /* drawGhostCells on the layer under the cells; the names along the arc (drawTextAlongArc
          * turns every letter) are drawn by drawTextAlongArc itself into a picture of their own,

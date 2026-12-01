@@ -104,8 +104,8 @@ Settings switch "Renderer: PixiJS" (`pixiRenderer`, with Anti-aliasing) is off: 
   `drawLegendWorldMapMaterialWebGL` / `drawLegendWorldMapDebrisWebGL` write, one mesh per
   `_flushLegendWorldMapTriangleBatch` with the material GLSL (`_lmGlslElMap`); the deformed food.
 - `render-pixi-fx.js`: what Canvas2D draws around the cells. The routed callers of renderFrame
-  (sectors, borders, virus ranges, the Canvas2D parts of `drawHelpers`, ghosts, viewports, the
-  background, and over the cells the split guide, merge rings, HUD arrow, particles, selected ring,
+  (sectors, borders, virus ranges, the Canvas2D parts of `drawHelpers`, ghosts, viewports, and over
+  the cells the split guide, merge rings, HUD arrow, particles, selected ring,
   pings, FB arrow) draw as before on a stand-in 2D context (`_lmPixiCtxFor(k)`, layers bg, map, help,
   under, over in the Canvas2D order) that turns paths, texts and images into instances of the shared
   GLSL (`_lmGlslLine`, `_lmGlslMbRing`, `_lmGlslFood`, `_lmGlslElMap`, the label atlas; its text
@@ -123,6 +123,12 @@ Settings switch "Renderer: PixiJS" (`pixiRenderer`, with Anti-aliasing) is off: 
   where it can be seen (`P.ink` counts its 2D calls; cells wholly off screen are not drawn,
   `_lmCellOffScreen`; a `drawImage` of a kept cell with its centre off screen that lands outside the
   canvas is not counted: `P.inkOff`, `_lmPixiInkOut`).
+- Layers of the page (PX-3): the background picture (custom background, Dying Light's scene) stays on
+  `backgroundCanvas`, so what modules put above it (Dying Light's side figures) stays under the grid
+  as with WebGL. A canvas a module puts right after `#canvas` at its z-index (the Practice overlay,
+  the Replay Studio cursor and split overlay) lies with WebGL above the grid, food and sectors and
+  under the cells; PixiJS shows it in the stage right above the `#canvas` bridge (`_lmPixiExtras`,
+  its element `opacity(0)` meanwhile), so the order is the same.
 - Ordered mode (P7, `render-pixi-cells.js`): a frame WebGL hands to Canvas2D for the order of what is
   drawn (`alpha`, `cellShadows`, `replay`, the `covered*` marks, `mbShadow`, `merge`, `chatNew`,
   `ownLabel`, `cinematic`) is checked again as an ordered one (`_lmPixiCanScene`, `_lmPxOrd`) and drawn

@@ -799,10 +799,6 @@ interface DrawRender {
     _lmPixiScreen(): CanvasRenderingContext2D | null;
     /* the team pie at x, y (CSS pixels) in that layer: a sprite of its canvas */
     _lmPixiPie(c: CanvasRenderingContext2D, img: HTMLCanvasElement | HTMLImageElement, x: number, y: number): void;
-    /* drawCustomBackgrounds on the PixiJS background layer; false: on backgroundCanvas */
-    _lmPixiBackground(): boolean;
-    /* backgroundCanvas was cleared for the PixiJS background layer */
-    _lmBgPx: boolean | undefined;
     drawPixiBubbles(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number): boolean;
     drawPixiLines(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number | null, lineWidth: number | null): boolean;
     _lmPixiRingOne(cell: LmCell): void;

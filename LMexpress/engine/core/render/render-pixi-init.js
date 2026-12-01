@@ -23,13 +23,15 @@
          * the rest of the page (_lmPixiFail: one console note); the switch set to WebGL goes back to it
          * at the next frame (_lmPixiDrop).
          *
-         * One stage, in the WebGL order: the background (render-pixi-fx.js), the layers of gridGl (grid and
+         * One stage, in the WebGL order (the background picture stays on backgroundCanvas, under it): the
+         * layers of gridGl (grid and
          * Expanding Land land, helper rings, food, land debris with gridGl's blend; a frame with rings
          * or land on a multisampled canvas: through one render texture, render-pixi-world.js), sectors,
          * borders and virus ranges (map, render-pixi-fx.js), the opponent bubbles (help), ghosts and
          * viewports (under), the bridge (a sprite of
          * #canvas: what is still drawn on it, uploaded only in a frame that drew on it; #canvas itself
-         * then has filter opacity(0), which keeps its pointer events), the opponent bands and cells
+         * then has filter opacity(0), which keeps its pointer events; above it the overlays modules put
+         * at #canvas's place, _lmPixiExtras), the opponent bands and cells
          * (render-pixi-cells.js), the labels and marks (render-pixi-text.js), what Canvas2D drew over
          * the cells (render-pixi-fx.js). overlayCanvas stays its own DOM layer above for what is still
          * drawn on it. The stage is drawn once per frame, after renderFrame (render(), _lmPixiPresent).
@@ -260,6 +262,11 @@
             try { this._lmGlSkinRelease(); } catch (e) { }
             this._lmPixiCachesReset();
             this._lmPixiInkOff();
+            if (P.extras) {
+                this._lmPixiExtras(P, false);
+                P.extras.forEach(function (E, c) { if (c.style.filter === 'opacity(0)') c.style.filter = ''; });
+                P.extras = null;
+            }
             try { if (P.stage) P.stage.destroy({ children: true }); } catch (e1) { }
             P.stage = null;
             try { if (P.renderer) P.renderer.destroy(); } catch (e2) { }
@@ -590,6 +597,8 @@
                     P.bridge.sprite.visible = !!P.ink;
                     if (P.ink) this._lmPixiBridgeSync(P.bridge);
                     else P.bridgeSkip = (P.bridgeSkip || 0) + 1;
+                    /* the overlays modules put at #canvas's place (Practice, Replay Studio) */
+                    this._lmPixiExtras(P, true);
                     P.renderer.render({ container: P.stage, clear: true });
                     P.frames = (P.frames || 0) + 1;
                 } catch (e) {
@@ -601,6 +610,45 @@
             }
             var f = on ? 'opacity(0)' : '';
             if (this.canvas && this.canvas.style.filter !== f) this.canvas.style.filter = f;
+            if (!on && this._lmPixi === P) this._lmPixiExtras(P, false);
+        },
+        /* A canvas a module puts right after #canvas at #canvas's z-index (the Practice overlay, the
+         * Replay Studio cursor and split overlay: insertAdjacentElement('afterend')) lies, with WebGL,
+         * above #canvas and gridCanvas (grid, food, sectors) and under glCanvas (cells). PixiJS draws
+         * all of those in its one canvas at glCanvas's place, so such a canvas is shown in the stage
+         * instead, right above the #canvas bridge (under the cells): the same order as with WebGL. Its
+         * element gets filter opacity(0) (its taps, none, unchanged), given back when PixiJS does not
+         * draw (on false) or a canvas leaves the page. Uploaded every frame it is there. */
+        _lmPixiExtras(P, on) {
+            var X = /** @type {Map<HTMLCanvasElement, any>} */ (P.extras || (P.extras = new Map())), main = this.canvas, seen = new Set();
+            if (on && main && main.parentNode && P.layers && P.layers.bridge) {
+                var z = main.style.zIndex, at = P.layers.bridge.getChildIndex(P.bridge.sprite) + 1;
+                for (var el = main.nextElementSibling; el; el = el.nextElementSibling) {
+                    var c = /** @type {HTMLCanvasElement} */ (el);
+                    if (c.tagName !== 'CANVAS' || c === P.canvas || c === this.overlayCanvas || c === this.gridCanvas || c === this.backgroundCanvas) continue;
+                    if (!z || c.style.zIndex !== z || c.style.display === 'none' || !(c.width > 0 && c.height > 0)) continue;
+                    var E = X.get(c);
+                    if (!E) {
+                        E = this._lmPixiBridge(c);
+                        X.set(c, E);
+                    }
+                    if (E.sprite.parent !== P.layers.bridge) P.layers.bridge.addChildAt(E.sprite, Math.min(at, P.layers.bridge.children.length));
+                    at++;
+                    this._lmPixiBridgeSync(E);
+                    E.sprite.visible = true;
+                    if (c.style.filter !== 'opacity(0)') c.style.filter = 'opacity(0)';
+                    seen.add(c);
+                }
+            }
+            X.forEach(function (E, c) {
+                if (seen.has(c)) return;
+                if (c.style.filter === 'opacity(0)') c.style.filter = '';
+                if (on || !c.parentNode) {
+                    if (E.sprite.parent) E.sprite.parent.removeChild(E.sprite);
+                    try { E.tex.destroy(true); } catch (e) { }
+                    X.delete(c);
+                } else E.sprite.visible = false;
+            });
         }
     });
     window._lmCore_render_pixi_init = true;

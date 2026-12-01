@@ -317,6 +317,49 @@ b = adopted();
         b.D._lmTextAtlasOff === false && b.D._lmTextAtlas === null && b.calls.indexOf('initWebGL') > b.calls.indexOf('stage {"children":true}'), b.calls.join());
 }
 
+/* PX-3: a canvas a module puts right after #canvas at its z-index (Practice, Replay Studio overlays) is
+ * shown in the stage above the #canvas bridge and under the cells, as with WebGL (above gridCanvas and
+ * #canvas, under glCanvas); PixiJS's grid, food and sectors no longer cover it */
+b = adopted();
+{
+    const P3 = b.D._lmPixi, ups = [];
+    b.pg.win.PIXI = {
+        CanvasSource: class { constructor(o) { Object.assign(this, o); } update() { ups.push(this.resource.id); } },
+        Texture: class { constructor(o) { this.source = o.source; } destroy() { this.dead = true; } },
+        Sprite: class { constructor(t) { this.texture = t; this.parent = null; this.visible = true; } }
+    };
+    const layer = { children: [], getChildIndex(c) { return this.children.indexOf(c); },
+        addChildAt(c, i) { c.parent = this; this.children.splice(i, 0, c); return c; }, removeChild(c) { this.children.splice(this.children.indexOf(c), 1); c.parent = null; } };
+    P3.layers = { bridge: layer };
+    P3.bridge = { sprite: { parent: layer, visible: false } };
+    layer.children.push(P3.bridge.sprite);
+    P3.renderer.render = () => { };
+    b.D.canvasWidth = 800; b.D.canvasHeight = 600;
+    b.D.canvas.style.zIndex = '12';
+    const parent = b.pg.parent, ov = el('canvas'), other = el('canvas');
+    ov.id = 'lm-pr-overlay'; ov.width = 1600; ov.height = 1200; ov.style.zIndex = '12';
+    other.id = 'x'; other.width = 10; other.height = 10; other.style.zIndex = '30';
+    /* after #canvas: the overlay, then a canvas at another z */
+    parent.children.splice(parent.children.indexOf(b.D.canvas) + 1, 0, ov, other);
+    ov.parentNode = other.parentNode = parent;
+    parent.children.forEach((c, i) => { c.nextElementSibling = parent.children[i + 1] || null; });
+    b.D._lmPixiPresent();
+    const E = P3.extras && P3.extras.get(ov);
+    check('PX-3: the Practice / Replay Studio overlay canvas shown in the stage right above the #canvas bridge (under the cells), uploaded, its element opacity(0); a canvas at another z left alone',
+        !!E && layer.children[1] === E.sprite && E.sprite.visible && ups.join() === 'lm-pr-overlay' && ov.style.filter === 'opacity(0)' && P3.extras.size === 1 && other.style.filter === '');
+    /* the module removes its overlay (Practice ends) */
+    parent.children.splice(parent.children.indexOf(ov), 1); ov.parentNode = null;
+    parent.children.forEach((c, i) => { c.nextElementSibling = parent.children[i + 1] || null; });
+    b.D._lmPixiPresent();
+    check('PX-3: an overlay that left the page leaves the stage (its texture freed, its element as it was)', P3.extras.size === 0 && layer.children.length === 1 && E.tex.dead === true && ov.style.filter === '');
+    parent.children.splice(parent.children.indexOf(b.D.canvas) + 1, 0, ov); ov.parentNode = parent;
+    parent.children.forEach((c, i) => { c.nextElementSibling = parent.children[i + 1] || null; });
+    b.D._lmPixiPresent();
+    b.pg.ctx.defaultmapsettings.pixiRenderer = false;
+    b.D._lmPixiTick(48);
+    check('PX-3: back to WebGL: the overlay element shown again', ov.style.filter === '' && !b.D._lmPixi);
+}
+
 /* PX-1: a frame PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): not PixiJS again */
 b = adopted();
 b.D._lmPixi.bridge = { sprite: { visible: false } };
@@ -445,8 +488,13 @@ check('the WebGL batches route to PixiJS only when it is chosen (bubbles, lines,
 check('renderFrame: the callers of #canvas under the cells and of the overlay (P8: the spawn burst, the team pie, the death cinematic) draw on the stand-in contexts when PixiJS draws (else as before)',
     /this\.drawSectors\(\n\s+_pxU \|\| this\.ctx,/.test(frameSrc) && /\(!defaultmapsettings\.borderGlow && this\._lmPixi && this\._lmPixiCtxFor\(1\)\) \|\| this\.ctx,/.test(frameSrc) && /this\.drawVirusesRange\(_pxU \|\| this\.ctx, LM\.viruses\)/.test(frameSrc) &&
     /if \(!\(_pxU && this\._lmPixiWith\(2, 'drawHelpers'\)\)\) this\.drawHelpers\(\);/.test(frameSrc) && /if \(!\(_pxU && this\._lmPixiGhosts\(\)\)\) this\.drawGhostCells\(\);/.test(frameSrc) &&
-    /if \(_pxO\) _lmFxCtx = _pxO;/.test(frameSrc) && /this\.drawSpawnEffect\(_pxO \|\| _lmFxReal\);/.test(frameSrc) && /this\._lmPixiBackground\(\)/.test(frameSrc) &&
+    /if \(_pxO\) _lmFxCtx = _pxO;/.test(frameSrc) && /this\.drawSpawnEffect\(_pxO \|\| _lmFxReal\);/.test(frameSrc) &&
     /var _pxS = this\._lmPixi \? this\._lmPixiScreen\(\) : null;/.test(frameSrc) && /var dCtx = _pxS \|\| oCtx;/.test(frameSrc) && /this\._lmPixiPie\(_pxS, this\.pieChart, /.test(frameSrc));
+/* PX-3: the background picture is never moved into the PixiJS canvas (it would cover Dying Light's side
+ * figures above backgroundCanvas and the overlays at #canvas's place, Practice and Replay Studio) */
+check('PixiJS: the background picture stays on backgroundCanvas (no PixiJS background route)',
+    !/_lmPixiBackground|_pxBgOk|_lmBgPx/.test(frameSrc + R('LMexpress/engine/core/render/render-pixi-fx.js') + R('LMexpress/engine/core/render/render-pixi-init.js')) &&
+    /if \(\n\s+this\.backgroundCtx &&\n\s+\/\* the same background drawCustomBackgrounds draws/.test(frameSrc));
 /* the stand-in 2D context on stand-ins of its batches (no PixiJS) */
 const fxPage = page('?renderer=pixi', makeStorage());
 const FD = fxPage.dr, batches = [], groups = [], quads = [];
