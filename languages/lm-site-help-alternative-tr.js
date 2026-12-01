@@ -15,7 +15,7 @@
 "site.help.alternative.multiplayerModes": "Çok oyunculu modlar",
 "site.help.alternative.playFfaOrTeams": "Destekleyen arenalarda FFA ya da Teams oyna. Gerçek oyuncu ve sunucu botu sayıları değişir; <a href=\"no-bots.html\">oyuncular ve botlar rehberine</a> göz at.",
 "site.help.alternative.controlsAndCustomization": "Kontroller ve özelleştirme",
-"site.help.alternative.legendModOffersSkins": "Legend Mod skinler, temalar ve ayarlanabilir kontroller sunar. <a href=\"https://www.legendmod.ml/features.html\">Özelliklere</a> ve <a href=\"guide.html\">oynanış rehberine</a> göz at.",
+"site.help.alternative.legendModOffersSkins": "Legend Mod skinler, temalar ve ayarlanabilir kontroller sunar. <a href=\"https://www.legendmod.ml/#Features\">Özelliklere</a> ve <a href=\"guide.html\">oynanış rehberine</a> göz at.",
 "site.help.alternative.tryBothGames": "İki oyunu da dene",
 "site.help.alternative.compareYourOwnExperience": "Kendi cihazında deneyimini kendin karşılaştır. Ping ve oyuncu sayısı bağlantıya ve sunucuya göre değişir.",
 "site.help.alternative.playExpandingLand": "Expanding Land oyna"

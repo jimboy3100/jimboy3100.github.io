@@ -15,7 +15,7 @@
 "site.help.alternative.multiplayerModes": "Modes multijoueur",
 "site.help.alternative.playFfaOrTeams": "Joue en FFA ou en Teams dans les arènes qui le proposent. Le nombre de joueurs humains et de bots du serveur varie ; consulte le <a href=\"no-bots.html\">guide joueurs et bots</a>.",
 "site.help.alternative.controlsAndCustomization": "Commandes et personnalisation",
-"site.help.alternative.legendModOffersSkins": "Legend Mod propose des skins, des thèmes et des commandes configurables. Découvre les <a href=\"https://www.legendmod.ml/features.html\">fonctionnalités</a> et le <a href=\"guide.html\">guide du jeu</a>.",
+"site.help.alternative.legendModOffersSkins": "Legend Mod propose des skins, des thèmes et des commandes configurables. Découvre les <a href=\"https://www.legendmod.ml/#Features\">fonctionnalités</a> et le <a href=\"guide.html\">guide du jeu</a>.",
 "site.help.alternative.tryBothGames": "Essaie les deux jeux",
 "site.help.alternative.compareYourOwnExperience": "Compare par toi-même sur ton appareil. Le ping et le nombre de joueurs dépendent de ta connexion et du serveur.",
 "site.help.alternative.playExpandingLand": "Jouer à Expanding Land"

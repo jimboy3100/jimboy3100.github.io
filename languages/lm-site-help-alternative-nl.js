@@ -15,7 +15,7 @@
 "site.help.alternative.multiplayerModes": "Multiplayermodi",
 "site.help.alternative.playFfaOrTeams": "Speel FFA of Teams in de arena's die dat ondersteunen. Hoeveel mensen en serverbots er zijn wisselt; zie de <a href=\"no-bots.html\">gids over spelers en bots</a>.",
 "site.help.alternative.controlsAndCustomization": "Besturing en aanpassing",
-"site.help.alternative.legendModOffersSkins": "Legend Mod biedt skins, thema's en instelbare besturing. Bekijk de <a href=\"https://www.legendmod.ml/features.html\">functies</a> en de <a href=\"guide.html\">spelgids</a>.",
+"site.help.alternative.legendModOffersSkins": "Legend Mod biedt skins, thema's en instelbare besturing. Bekijk de <a href=\"https://www.legendmod.ml/#Features\">functies</a> en de <a href=\"guide.html\">spelgids</a>.",
 "site.help.alternative.tryBothGames": "Probeer beide games",
 "site.help.alternative.compareYourOwnExperience": "Vergelijk het zelf op je eigen apparaat. Ping en aantal spelers hangen af van je verbinding en de server.",
 "site.help.alternative.playExpandingLand": "Speel Expanding Land"

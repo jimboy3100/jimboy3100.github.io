@@ -15,7 +15,7 @@
 "site.help.alternative.multiplayerModes": "Λειτουργίες multiplayer",
 "site.help.alternative.playFfaOrTeams": "Παίξε FFA ή Teams στις αρένες που το υποστηρίζουν. Ο αριθμός ανθρώπων και bots του server διαφέρει· δες τον <a href=\"no-bots.html\">οδηγό για παίκτες και bots</a>.",
 "site.help.alternative.controlsAndCustomization": "Χειριστήρια και προσαρμογή",
-"site.help.alternative.legendModOffersSkins": "Το Legend Mod προσφέρει skins, θέματα και χειριστήρια που ρυθμίζεις όπως θες. Δες τις <a href=\"https://www.legendmod.ml/features.html\">δυνατότητες</a> και τον <a href=\"guide.html\">οδηγό παιχνιδιού</a>.",
+"site.help.alternative.legendModOffersSkins": "Το Legend Mod προσφέρει skins, θέματα και χειριστήρια που ρυθμίζεις όπως θες. Δες τις <a href=\"https://www.legendmod.ml/#Features\">δυνατότητες</a> και τον <a href=\"guide.html\">οδηγό παιχνιδιού</a>.",
 "site.help.alternative.tryBothGames": "Δοκίμασε και τα δύο παιχνίδια",
 "site.help.alternative.compareYourOwnExperience": "Σύγκρινε την εμπειρία σου στη δική σου συσκευή. Το ping και ο αριθμός παικτών εξαρτώνται από τη σύνδεση και τον server.",
 "site.help.alternative.playExpandingLand": "Παίξε Expanding Land"

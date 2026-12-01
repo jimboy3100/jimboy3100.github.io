@@ -15,7 +15,7 @@
 "site.help.alternative.multiplayerModes": "Mode multiplayer",
 "site.help.alternative.playFfaOrTeams": "Main FFA atau Teams di arena yang mendukung. Jumlah pemain manusia dan bot server bervariasi; lihat <a href=\"no-bots.html\">panduan pemain dan bot</a>.",
 "site.help.alternative.controlsAndCustomization": "Kontrol dan kustomisasi",
-"site.help.alternative.legendModOffersSkins": "Legend Mod menyediakan skin, tema, dan kontrol yang bisa diatur. Lihat <a href=\"https://www.legendmod.ml/features.html\">fitur</a> dan <a href=\"guide.html\">panduan gameplay</a>.",
+"site.help.alternative.legendModOffersSkins": "Legend Mod menyediakan skin, tema, dan kontrol yang bisa diatur. Lihat <a href=\"https://www.legendmod.ml/#Features\">fitur</a> dan <a href=\"guide.html\">panduan gameplay</a>.",
 "site.help.alternative.tryBothGames": "Coba kedua game",
 "site.help.alternative.compareYourOwnExperience": "Bandingkan sendiri pengalamanmu di perangkatmu. Ping dan jumlah pemain tergantung koneksi dan server.",
 "site.help.alternative.playExpandingLand": "Main Expanding Land"

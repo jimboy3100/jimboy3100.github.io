@@ -341,7 +341,7 @@
       <rdf:type rdf:resource="https://schema.org/ListItem"/>
       <schema:position>3</schema:position>
       <schema:name>Features</schema:name>
-      <schema:item rdf:resource="https://www.legendmod.ml/features.html"/>
+      <schema:item rdf:resource="https://www.legendmod.ml/#Features"/>
     </schema:itemListElement>
     <schema:itemListElement rdf:parseType="Resource">
       <rdf:type rdf:resource="https://schema.org/ListItem"/>

@@ -187,7 +187,7 @@
   ], [
     a schema:ListItem ; schema:position 2 ; schema:name "Play" ; schema:item <https://www.legendmod.ml/play.html>
   ], [
-    a schema:ListItem ; schema:position 3 ; schema:name "Features" ; schema:item <https://www.legendmod.ml/features.html>
+    a schema:ListItem ; schema:position 3 ; schema:name "Features" ; schema:item <https://www.legendmod.ml/#Features>
   ], [
     a schema:ListItem ; schema:position 4 ; schema:name "Skins" ; schema:item <https://www.legendmod.ml/skins/>
   ], [

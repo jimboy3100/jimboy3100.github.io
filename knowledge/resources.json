@@ -19,7 +19,7 @@
     {
       "name": "Features",
       "description": "Feature showcase: controls, skins, themes, multibox, replays, gamepad, performance tools.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "name": "FAQ",
@@ -34,7 +34,7 @@
     {
       "name": "Developers",
       "description": "Developer resources including tests, scripts and documentation.",
-      "url": "https://www.legendmod.ml/developers/"
+      "url": "https://www.legendmod.ml/#Developers"
     },
     {
       "name": "Skins gallery",

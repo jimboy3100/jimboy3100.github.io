@@ -15,7 +15,7 @@
 "site.help.alternative.multiplayerModes": "أوضاع اللعب الجماعي",
 "site.help.alternative.playFfaOrTeams": "العب FFA أو Teams في الساحات التي تدعمها. يختلف عدد اللاعبين البشر وبوتات السيرفر؛ راجع <a href=\"no-bots.html\">دليل اللاعبين والبوتات</a>.",
 "site.help.alternative.controlsAndCustomization": "التحكم والتخصيص",
-"site.help.alternative.legendModOffersSkins": "يوفر Legend Mod سكنات وثيمات وتحكمًا قابلًا للضبط. راجع <a href=\"https://www.legendmod.ml/features.html\">الميزات</a> و<a href=\"guide.html\">دليل اللعب</a>.",
+"site.help.alternative.legendModOffersSkins": "يوفر Legend Mod سكنات وثيمات وتحكمًا قابلًا للضبط. راجع <a href=\"https://www.legendmod.ml/#Features\">الميزات</a> و<a href=\"guide.html\">دليل اللعب</a>.",
 "site.help.alternative.tryBothGames": "جرّب اللعبتين",
 "site.help.alternative.compareYourOwnExperience": "قارن تجربتك بنفسك على جهازك. البينغ وعدد اللاعبين يختلفان حسب الاتصال والسيرفر.",
 "site.help.alternative.playExpandingLand": "العب Expanding Land"

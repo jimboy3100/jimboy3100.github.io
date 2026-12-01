@@ -15,7 +15,7 @@
 "site.help.alternative.multiplayerModes": "Многопользовательские режимы",
 "site.help.alternative.playFfaOrTeams": "Играй в FFA или Teams на аренах, где они есть. Число живых игроков и ботов сервера меняется; смотри <a href=\"no-bots.html\">гайд об игроках и ботах</a>.",
 "site.help.alternative.controlsAndCustomization": "Управление и настройка",
-"site.help.alternative.legendModOffersSkins": "В Legend Mod есть скины, темы и настраиваемое управление. Смотри <a href=\"https://www.legendmod.ml/features.html\">возможности</a> и <a href=\"guide.html\">гайд по игре</a>.",
+"site.help.alternative.legendModOffersSkins": "В Legend Mod есть скины, темы и настраиваемое управление. Смотри <a href=\"https://www.legendmod.ml/#Features\">возможности</a> и <a href=\"guide.html\">гайд по игре</a>.",
 "site.help.alternative.tryBothGames": "Попробуй обе игры",
 "site.help.alternative.compareYourOwnExperience": "Сравни сам на своём устройстве. Пинг и онлайн зависят от соединения и сервера.",
 "site.help.alternative.playExpandingLand": "Играть в Expanding Land"

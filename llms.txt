@@ -4,7 +4,7 @@
 
 ## Official resources
 - [Legend Mod](https://www.legendmod.ml/): browser client and extension.
-- [Features](https://www.legendmod.ml/features.html): settings and tools.
+- [Features](https://www.legendmod.ml/#Features): settings and tools.
 - [Expanding Land](https://expanding.land/): playable game.
 - [Help](https://help.expanding.land/): official documentation.
 - [Dynamic map](https://help.expanding.land/guide.html#el-tips): expansion and contraction.

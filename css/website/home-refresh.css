@@ -365,3 +365,25 @@ body>section:first-of-type>#navbar {
 .lm-footer .lm-project-note {margin:8px auto 0;color:var(--text-secondary,#475569);}
 .lm-footer .lm-project-note summary {font-weight:500;font-size:.8rem;padding:5px 8px;}
 .lm-footer .lm-project-note p {max-width:680px;}
+
+/* Canonical Features and Devs content, migrated from the retired pages. */
+#Features .lm-dev-current {max-width:none;}
+.lm-full-features {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0;}
+.lm-full-feature {min-width:0;padding:17px;border:1px solid var(--lm-ui-line);border-radius:12px;background:var(--lm-ui-panel);text-align:start;}
+.lm-feature-symbol {display:inline-flex;align-items:center;justify-content:center;width:39px;height:39px;border-radius:10px;background:var(--btn-bg,rgba(124,58,237,.08));color:var(--lm-ui-icon);font-size:1.15rem;margin-bottom:10px;}
+.lm-full-feature h3 {font-size:1.05rem!important;line-height:1.4;margin:0 0 7px!important;color:var(--lm-ui-ink)!important;font-weight:700!important;}
+.lm-full-feature p {margin:0 0 9px;}
+.lm-full-feature ul {padding-inline-start:1.2rem;margin:8px 0 0;color:var(--lm-ui-secondary);font-size:.87rem;line-height:1.55;}
+.lm-full-feature li {margin:5px 0;}
+.lm-full-feature .badge-new {display:inline-block;font-size:.64rem;vertical-align:middle;padding:2px 6px;border-radius:5px;background:rgba(22,163,74,.12);color:var(--text,#166534);}
+.lm-full-feature a {color:var(--accent,#7c3aed)!important;text-decoration:underline!important;overflow-wrap:anywhere;}
+.lm-dev-quick {margin-top:24px;padding-top:18px;border-top:1px solid var(--lm-ui-line);}
+.lm-dev-quick h2 {margin-top:18px!important;}
+.lm-source-panel {margin-top:20px;}
+.lm-source-panel .lm-project-note {text-align:start;}
+#Developers .lm-legacy textarea {max-width:100%;width:100%;box-sizing:border-box;}
+#Developers .lm-legacy iframe {max-width:100%;}
+@media(max-width:600px){.lm-full-features{grid-template-columns:1fr;gap:10px;}.lm-full-feature{padding:14px;}}
+
+.lm-source-panel .lm-project-note {border:1px solid var(--lm-ui-line);border-radius:11px;padding:12px;}
+.lm-source-panel .lm-project-note ul {padding-inline-start:1.2rem;line-height:1.55;}

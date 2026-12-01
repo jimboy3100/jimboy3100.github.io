@@ -15,7 +15,7 @@
 "site.help.alternative.multiplayerModes": "Мултиплейър режими",
 "site.help.alternative.playFfaOrTeams": "Играй FFA или Teams на арените, които ги поддържат. Броят на хората и ботовете на сървъра варира; виж <a href=\"no-bots.html\">ръководството за играчи и ботове</a>.",
 "site.help.alternative.controlsAndCustomization": "Управление и персонализиране",
-"site.help.alternative.legendModOffersSkins": "Legend Mod предлага скинове, теми и управление, което настройваш както искаш. Виж <a href=\"https://www.legendmod.ml/features.html\">функциите</a> и <a href=\"guide.html\">ръководството за играта</a>.",
+"site.help.alternative.legendModOffersSkins": "Legend Mod предлага скинове, теми и управление, което настройваш както искаш. Виж <a href=\"https://www.legendmod.ml/#Features\">функциите</a> и <a href=\"guide.html\">ръководството за играта</a>.",
 "site.help.alternative.tryBothGames": "Пробвай и двете игри",
 "site.help.alternative.compareYourOwnExperience": "Сравни сам на своето устройство. Пингът и броят играчи зависят от връзката и сървъра.",
 "site.help.alternative.playExpandingLand": "Играй Expanding Land"

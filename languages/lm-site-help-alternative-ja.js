@@ -15,7 +15,7 @@
 "site.help.alternative.multiplayerModes": "マルチプレイモード",
 "site.help.alternative.playFfaOrTeams": "対応しているアリーナで FFA や Teams を遊べます。人間とサーバーのボットの数は変動します。<a href=\"no-bots.html\">プレイヤーとボットのガイド</a>を見てください。",
 "site.help.alternative.controlsAndCustomization": "操作とカスタマイズ",
-"site.help.alternative.legendModOffersSkins": "Legend Mod では、スキン、テーマ、自由に設定できる操作が使えます。<a href=\"https://www.legendmod.ml/features.html\">機能</a>と<a href=\"guide.html\">ゲームガイド</a>を見てください。",
+"site.help.alternative.legendModOffersSkins": "Legend Mod では、スキン、テーマ、自由に設定できる操作が使えます。<a href=\"https://www.legendmod.ml/#Features\">機能</a>と<a href=\"guide.html\">ゲームガイド</a>を見てください。",
 "site.help.alternative.tryBothGames": "両方のゲームを試そう",
 "site.help.alternative.compareYourOwnExperience": "自分のデバイスで実際に遊んで比べてみてください。遅延と人数は回線とサーバーによって変わります。",
 "site.help.alternative.playExpandingLand": "Expanding Land をプレイ"

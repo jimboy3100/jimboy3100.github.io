@@ -6,7 +6,7 @@
       "id": "controls",
       "name": "Configurable controls and hotkeys",
       "description": "Fully rebindable keyboard, mouse and gamepad controls. 94 hotkey commands covering gameplay, toggles, zoom levels, chat commands and windows. Default: Space=split, W=eject, E=macro, Q=double-split. Mouse buttons and scroll wheel are configurable. All hotkeys can be rebound or left unassigned.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "skins",
@@ -24,13 +24,13 @@
       "id": "themeworkshop",
       "name": "Theme Workshop",
       "description": "Theme tab, the Theme workshop button at its top (the one place for the built-in game and menu presets): My themes (save the current theme, rename, copy, delete, up to 30 themes with their last 5 saved versions, restore a version), a small picture of each theme, live preview with Keep / Revert (back by itself after 15 s), Compare any two themes setting by setting, and a Gallery of the built-in presets and of themes shipped with Legend Mod. Kept in this browser; Export / Import settings carries them. Values are checked against the theme schema; URLs must be HTTPS.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "dyinglight",
       "name": "Dying Light expansion (Dying Light 3.0)",
       "description": "Optional horror look, off by default, turned on and off by its banner in the Tools tab (Expansions row) or in the Mod Info templates, with a confirmation first; no reload or reconnect, and a page load with it saved on turns it on again without asking. Cosmetic only: gameplay, physics, camera, server connection and renderer settings stay, and the player's theme, settings, profiles, hotkeys and chat commands are never changed or imported. While on: one of six zombie designs on other named players' cells without a skin of their own (the player's own skin always wins; never on your own or multibox cells, food, viruses or ejected mass; none in Teams or with skins hidden), a night map scene, an infected virus picture, themed death particles, spawn burst and Game Over card, and its colours over the menu and HUD (the player's theme comes back when off). Intensity: Competitive (fixed scene, no scares), Immersive (a local 10 minute day / dusk / night / deep night / dawn scene cycle, rare radio calls, figures at the screen edge, ambience, heartbeat and a dark red screen edge while a bigger player is close) or Nightmare (more kinds of events, more often). Controls under the banner: Intensity, Sound, Day and night, Scares. Radio calls and signals are short sound files; ambience, heartbeat, screams, growls, footsteps, static, breathing and impacts are generated in the browser (Web Audio); all through the Legend sound mixer. Quiet in the menu, spectating, replays, the practice arena, a hidden tab, while typing and just after a spawn; no figures in Stream mode. A replay recorded with it on plays with its look in Replay Studio (for that replay only, silent). Its script loads only when first turned on, and off leaves nothing running.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "mobile",
@@ -42,115 +42,115 @@
       "id": "gamepad",
       "name": "Gamepad support",
       "description": "Full controller support. The 16 buttons are bound in the Hotkeys window like keys and mouse buttons (any hotkey command; click a field and press the button). Default: A=split, B=feed, X=doubleSplit, Y=respawn, LB=multibox, RB=split16. Settings: dead zone (0.05-0.5), response curve (0.5-3), zoom sensitivity (0.2-4), trigger threshold, axis inversion, vibration on split and death (Gamepad window, with a live test).",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "multibox",
       "name": "Multibox controls",
       "description": "Play 2 to 6 players from one tab: the Multibox switch key (Tab) starts multibox with P2 and then controls the next player, the stats HUD roster adds, picks and removes players (Settings 'Maximum Multibox players', 2-6, default 2, sets how many), 'Multibox off' (no default key) closes them. Each slot (P1-P6) keeps its colour and plays its own profile; a ring on the player you control, a camera that frames the players, a minimap dot for each and its own life in stats and history. Full Map (Premium) can stay on while you play, also with multibox. Options: middle view, inactive players (keep moving or stay still), background auto-respawn, switch after death, players glow, smooth camera. Bot controls: bot feed, split, macro, double/pop/16-split.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "replays",
       "name": "Replay tools and Replay Studio",
       "description": "Record server packets for faithful replays. Replay Studio: full timeline with automatic bookmarks, variable speed (0.25x-4x), pause, packet-by-packet stepping, forward/backward seeking, timeline scrubbing. Clip export as .lm files. Replay library in IndexedDB. The same window shows the recorded games: Match history (last 50 lives: mass, time alive, killer, server, mode), a Dashboard (500 game summaries) and Heatmaps. Every game is recorded (no switch); only the latest game's replay stays in memory (saved ones stay in the library). Personal bests tracked (Game Over card).",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "performance",
       "name": "WebGL rendering",
       "description": "WebGL2 acceleration with Canvas2D fallback. High DPI rendering, anti-aliasing, FPS cap (0-240), Battery saver preset for weak devices.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "chat",
       "name": "Chat system",
       "description": "In-game text chat with image/video sharing, emoticons, auto-translation, universal cross-server chat, mention notifications, coloured nicks, player ID display. 31 customizable chat command slots. Voice chat (push-to-talk). Team pings (Help, Danger, Go here, Virus). Chat message and command sounds with their own volumes (Settings > Sounds).",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "hud",
       "name": "HUD helpers",
       "description": "Split range circles (single/double/triple/quad), merge sound and progress rings, relative mass display, edge arrows for teammates and threats, move direction arrow. Mass format modes (short/exact/12.3k/auto).",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "hudeditor",
       "name": "HUD Editor",
       "description": "Drag and resize 12 HUD components (leaderboard, minimap, stats, team, time, target, chatBox, chatInput, popups, bell, etc.). Up to 20 named layouts. Scale 0.3x-3x per box. Grid snapping (0/8/16/32px). Lock and hide per box. Edge-relative positioning for responsiveness.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "stats",
       "name": "Stats and analytics",
       "description": "Live stats HUD (mass, FPS or optionally the frame time, ping, PPS, server Hz, alive time, 16-cell count). Death recap (last 20s, 3-6 steps, mass sparkline, killer attribution). Mass graph on Game Over card. The game stats (Dashboard, Heatmaps, Coach, Objectives, match history) are in the Replays window.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "notifications",
       "name": "Notification centre",
       "description": "Bell icon with unread count. 8 categories: achievements, bests, party, replay, connection, settings, chat, other. Up to 200 notifications (120KB). Filterable list, mark read, clear, per-category muting. Sound mixer integration.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "scantrick",
       "name": "Scan trick and line split",
       "description": "Scan trick: hold its key and the cell heads far out toward the cursor at the exact angle; with the left mouse button held too it snaps to 16 directions (no settings). Line split: straight-line rapid multi-split (2-4 splits per press) with a configurable aim lock time; a line shows the locked direction.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "practice",
       "name": "Practice Arena",
       "description": "Offline drills against bots (no server needed). 8 exercise modes: free, split, virus, dodge, path, escape, feed, merge. Uses MultiOgar protocol. Personal bests with ghost replay of best run. Configurable: seed, start mass, bots (0-30), difficulty (1-4), viruses (0-4), map size, latency simulation (0-500ms), duration (10-600s).",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "director",
       "name": "Spectator Director",
       "description": "Automatic camera follows most interesting action (scoring: big cells, proximity, mass changes, splits, #1 player). Watchlist of up to 20 players. Map bookmarks (up to 20 positions with zoom). 5 cinematic easing functions. Broadcast HUD with player info and leaderboard ticker (50 items). Leaderboard history (600 entries).",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "radialmenu",
       "name": "Radial menu",
       "description": "Hold-point-release radial command menu with up to 8 slots. Assign any hotkey command to a slot. Radial editor (opens with the hotkey \"Radial menu: choose commands\", no default key, or when the ring is empty) for customization. Quick access to frequent commands without memorising keys.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "plugins",
       "name": "User scripts and plugins",
       "description": "5 script slots for custom JavaScript. Plugin header format: ==LMPlugin== with name, version, author, permissions (8 types). Settings API: up to 20 settings per plugin. Version compatibility checking. Third-party URL confirmation prompt.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "lab",
       "name": "Lab (experimental features)",
       "description": "Experimental features with on/off switches in the User Scripts window, next to the plugin that registered them (others in its Experiments group). Modules and plugins register experiments via LMLab.register(). Up to 100 experiments. Stored separately from settings (lmLab, not exported). A Turn all experiments off button while there is any. Independent of profiles.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "discovery",
       "name": "Discovery / Feature Guide",
       "description": "Feature guide cards with one-tap option switches. Never opens by itself; scripts open it with LMDiscovery.open().",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "accessibility",
       "name": "Accessibility features",
       "description": "Reduced motion in Settings > Expanding Land (no Expanding Land death shake, particles, entrance spin). Menu text scale (1.0-1.6x). Colour-blind safe theme preset (Okabe-Ito). Clean HUD preset.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "privacy",
       "name": "Privacy and streamer mode",
       "description": "Streamer preset: one-click setup hiding country, chat, images, videos, dev console. Stream mode blurs nick, clan tag and skin URL. Hide skin URL, own name, country flag. Debug info redaction for screenshots.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "i18n",
       "name": "16-language support",
       "description": "Translated into Arabic, Bulgarian, German, Greek, English, Spanish, French, Indonesian (beta), Italian (beta), Japanese (beta), Dutch, Polish, Portuguese (beta), Russian, Turkish, and Traditional Chinese. Over 2,000 strings per language. Per-page translation packs for all site pages.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "monitor",
@@ -162,13 +162,13 @@
       "id": "deathrecap",
       "name": "Death recap",
       "description": "Game Over card showing the last 20 seconds of your life as 3-6 summarised steps with a mass sparkline. Attributes the killer by name and mass from eat events. Expanding Land uses server-provided killer info for accuracy.",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     },
     {
       "id": "soundmixer",
       "name": "Sound volumes",
       "description": "Settings > Sounds has each sound's switch, sound file and volume: chat message and command sounds (with their volumes), the virus sound (a virus is shot, or you pop or eat one), the 16 pieces sounds, a gameplay effects volume and a master volume (0-100%) that also scales the video skins (their own level is in Settings > Skins).",
-      "url": "https://www.legendmod.ml/features.html"
+      "url": "https://www.legendmod.ml/#Features"
     }
   ]
 }

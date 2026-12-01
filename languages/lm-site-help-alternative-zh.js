@@ -15,7 +15,7 @@
 "site.help.alternative.multiplayerModes": "多人模式",
 "site.help.alternative.playFfaOrTeams": "在支援的競技場玩 FFA 或 Teams。真人和伺服器機器人的數量會變動；請看<a href=\"no-bots.html\">玩家與機器人指南</a>。",
 "site.help.alternative.controlsAndCustomization": "操作與自訂",
-"site.help.alternative.legendModOffersSkins": "Legend Mod 提供造型、主題和可自訂的操作。請看<a href=\"https://www.legendmod.ml/features.html\">功能</a>和<a href=\"guide.html\">遊戲指南</a>。",
+"site.help.alternative.legendModOffersSkins": "Legend Mod 提供造型、主題和可自訂的操作。請看<a href=\"https://www.legendmod.ml/#Features\">功能</a>和<a href=\"guide.html\">遊戲指南</a>。",
 "site.help.alternative.tryBothGames": "兩款都試試看",
 "site.help.alternative.compareYourOwnExperience": "在你自己的裝置上比較實際體驗。延遲和人數會因連線和伺服器而不同。",
 "site.help.alternative.playExpandingLand": "玩 Expanding Land"
