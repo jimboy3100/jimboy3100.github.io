@@ -5,7 +5,7 @@
   var fail = [], info = {};
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var hs = window.legendmod6;
-  if (typeof window.__lmInput !== 'function') return { skip: 'no real input' };
+  if (typeof window.__lmInput !== 'function') return { fail: ['the harness has no real input (window.__lmInput)'], info: info };
   var mobile = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   var send = function (q) {
     return new Promise(function (res) {
