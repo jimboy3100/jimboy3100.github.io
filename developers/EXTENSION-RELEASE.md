@@ -54,3 +54,37 @@ Short description: Legend Mod browser adapter for Agar.io with customizable cont
 Long description: Legend Express loads the Legend Mod client on Agar.io. The popup provides a single enable switch and links to the official project resources. Version 1.9.1 improves startup recovery, validates the requested public pages, bounds failed retries, and synchronizes extension network rules and preferences. Game features depend on the remotely maintained client and supported server. Refer to the privacy policy for information processed by the loaded game. This is an independent community client, not an official Miniclip product.
 
 Reviewer notes: disclose the exact public HTML fetch endpoints, the packaged service worker and content scripts, the MAIN-world document replacement and the remotely loaded game scripts. Review the existing permissions and the game's data handling against the current store form; do not certify compliance based on this draft or previous approval. Submit only through the existing item after the policy and gameplay gates are resolved.
+
+
+## Follow-up live gameplay verification (2026-12-01)
+
+- Firefox 161.0, installed from the final 1.9.1 Firefox ZIP in a temporary profile: the first guest test was obstructed by the existing FFA promotion and then the first-run language dialog. Their normal UI controls (CloseLMPromoLegendFFA and lm-lang-first-ok) were used, without suppressing or removing the dialogs by script.
+- After those actions, the official Agar.io socket was open (readyState 1), guest Play was enabled and physically reachable, and the normal WebDriver button click succeeded. The server returned one owned cell and legendmod.play became true. After a normal mouse movement, the connection remained open and the player still owned one cell. This closes the basic live Firefox guest gameplay check. It is not a full authentication or Multibox/Full Map parity test.
+- Chrome for Testing 158.0.8127.88, extracted final Chromium ZIP: early startup reached READY at 5.486 s, both normal first-run dialogs were dismissed, and no page-script exceptions were captured. The selected official Agar.io socket closed (readyState 3), and the existing play gate reported pkg.playdis.closed. No player was spawned. Chromium 153 separately reached READY but also experienced a closed socket after dismissing the promotion. This does not establish a Chrome-specific extension defect or prove that Chrome gameplay is fully working. Do not force-enable Play, bypass verification, or repeatedly attempt automated joins. Recheck a normal Chrome guest session with a healthy server connection.
+- No game engine or extension source changes were necessary to resolve the Firefox interaction problem. Existing 159 extension checks, package hashes, and original icon verification remain valid for the unchanged archives.
+
+## Store submission worksheet
+
+Existing item: nmkhchnpjlcnicfchpkhckidmmmondja. Candidate: 1.9.1. Last verified published version: 1.8.1. The repository master branch contains the candidate; store publication is separate.
+
+Single purpose: load the independent Legend Mod client on Agar.io and provide its enable switch and client-related controls.
+
+Permission explanations for reviewer confirmation:
+- storage: persist the enable preference, language selection and last valid public HTML release on the device.
+- declarativeNetRequest: apply the existing Legend page routing and content-type rules, and the existing compatible-server WebSocket Origin rules. Explain the origin modifications explicitly and verify that the affected services permit this use.
+- https://agar.io/*: document-start scripts, page takeover, and existing routing rules.
+- https://www.legendmod.ml/* and https://jimboy3100.github.io/*: existing public Legend Mod page fetch allowlist; the worker restricts fetches to play.html and the existing helper page. Review whether the unused fallback origin permission can be reduced in a separately tested revision.
+- Sigmally, Senpa and mi.com host permissions: existing network header rule scope; no new permissions were added in 1.9.1. Do not claim these hosts are part of the actual content-script match list.
+
+Remote-code declaration: Yes, the packaged adapter downloads public HTML and writes it into Agar.io's MAIN world, where remote Legend Mod game scripts execute. Explain the exact architecture and source URLs. Do not assert the isolated-context exemption without confirmation. Google requires the full functionality to be discernible and compliance with data policies. Review references: https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements and https://developer.chrome.com/docs/extensions/develop/migrate/remote-hosted-code.
+
+Privacy review: the adapter's local cache/preferences and the loaded game's network activity are distinct. The current public policy describes presence data (nickname, server, clan tag, account identifiers, level, playing status, skin URL), IP-derived approximate location, session history, and opt-in names. Confirm all applicable store categories, authentication-related disclosures, retention and deletion handling against actual implementation. Do not submit a blanket no-data declaration for the loaded product. Firefox's generated data_collection_permissions declaration also requires separate review before signed distribution.
+
+Developer-dashboard procedure:
+1. Sign in to the authorized publisher account at https://chrome.google.com/webstore/devconsole (Google requires two-step verification).
+2. Open the existing item, not a new listing. Verify the currently published version and any pending draft or review.
+3. After the remaining Chrome gameplay and compliance gates are satisfied, upload LMexpress/LegendExpressExtension.zip in Package, update the listing metadata and accurately complete Privacy practices including remote-code disclosure.
+4. Submit for review. Google review and actual publication are separate events; record the dashboard outcome. See https://developer.chrome.com/docs/webstore/update.
+5. Verify the newly published CRX manifest through the public extension update service; only then advance LMX_LATEST.extension and publishedChromeVersion in knowledge/extension.json, with the verified date.
+
+The current session has no authenticated developer-dashboard access or configured publishing credentials. Do not claim submission or approval. No user passwords, session cookies or two-factor codes should be placed in repository files or chat.
