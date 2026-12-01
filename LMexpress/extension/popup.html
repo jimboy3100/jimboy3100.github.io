@@ -7,13 +7,13 @@
     <style>
         :root {
             color-scheme: dark;
-            --bg: #0b1725;
-            --panel: #132638;
-            --panel-hover: #1b3348;
-            --line: #30475a;
-            --ink: #edf5fa;
-            --muted: #a9bdcc;
-            --accent: #60e7d2;
+            --bg: #0c1622;
+            --panel: #132435;
+            --panel-hover: #1b3042;
+            --line: #2b4052;
+            --ink: #edf4f8;
+            --muted: #a7b9c9;
+            --accent: #65e4d1;
             --accent-ink: #092d2b;
             --warning: #ffd39a;
             font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
@@ -21,42 +21,34 @@
         }
         *, *::before, *::after { box-sizing: border-box; }
         body {
-            width: 332px;
-            max-width: 100vw;
-            margin: 0;
-            padding: 18px 16px 16px;
-            background: radial-gradient(ellipse at 100% 0, #163d4b 0, transparent 56%), var(--bg);
-            color: var(--ink);
-            line-height: 1.45;
+            width: 340px; max-width: 100vw; margin: 0; padding: 18px 16px 12px;
+            background: var(--bg); color: var(--ink); line-height: 1.45;
         }
-        .header { display: flex; align-items: center; gap: 12px; margin-block-end: 14px; }
-        .header img {
-            width: 48px; height: 48px; flex: none; object-fit: contain;
-            border-radius: 12px;
-        }
+        .header { display: flex; align-items: center; gap: 12px; margin-block-end: 18px; }
+        .header img { width: 48px; height: 48px; flex: none; object-fit: contain; border-radius: 9px; }
         .brand { min-width: 0; flex: 1; }
-        .header h1 { margin: 0; font-size: 21px; line-height: 1.15; font-weight: 700; letter-spacing: -.5px; }
-        .brand-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block-start: 5px; color: var(--muted); font-size: 11px; }
-        .version { border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font-variant-numeric: tabular-nums; }
-        .description { color: var(--muted); margin: 0 0 16px; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
-        .links { display: grid; gap: 10px; }
-        .toggle-container {
-            display: flex; align-items: center; justify-content: space-between; gap: 12px;
-            background: var(--panel); padding: 13px; border-radius: 12px; border: 1px solid var(--line);
+        .header h1 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 700; letter-spacing: -.4px; }
+        .brand-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; margin-block-start: 4px; color: var(--muted); font-size: 11px; }
+        .version { white-space: nowrap; border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font-variant-numeric: tabular-nums; }
+        .links { display: grid; gap: 12px; }
+        .control-panel {
+            padding: 13px; border: 1px solid var(--line); border-radius: 14px;
+            background: linear-gradient(155deg, #182f3d 0%, var(--panel) 64%);
         }
+        .toggle-container { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
         .toggle-copy { min-width: 0; flex: 1; }
-        #extensionToggleLabel { display: block; font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
+        #extensionToggleLabel { display: block; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; cursor: pointer; }
         .state { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; margin-block-start: 4px; }
         .state::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; background: currentColor; }
         .state[data-state="enabled"] { color: var(--accent); }
         .state[data-state="error"] { color: var(--warning); }
         .state span { min-width: 0; overflow-wrap: anywhere; }
-        .switch { position: relative; display: block; width: 46px; height: 34px; flex: none; }
+        .switch { position: relative; display: block; width: 48px; height: 44px; flex: none; }
         .switch input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; z-index: 1; cursor: pointer; }
-        .slider { position: absolute; inset: 4px 0; background: #45586b; border: 1px solid #6c8193; border-radius: 18px; transition: background-color .16s, border-color .16s; }
+        .slider { position: absolute; inset: 8px 0; background: #45586b; border: 1px solid #6c8193; border-radius: 18px; transition: background-color .15s, border-color .15s; }
         .slider::before {
-            position: absolute; content: ""; width: 18px; height: 18px; inset-inline-start: 3px; top: 3px;
-            border-radius: 50%; background: #f5faff; transition: transform .16s; box-shadow: 0 1px 3px #0005;
+            position: absolute; content: ""; width: 20px; height: 20px; inset-inline-start: 3px; top: 3px;
+            border-radius: 50%; background: #f5faff; transition: transform .15s; box-shadow: 0 1px 3px #0005;
         }
         input:checked + .slider { background: var(--accent); border-color: var(--accent); }
         input:checked + .slider::before { transform: translateX(20px); background: var(--accent-ink); }
@@ -64,27 +56,36 @@
         input:focus-visible + .slider, .link-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
         input:disabled { cursor: wait; }
         input:disabled + .slider { opacity: .58; }
-        #reloadHint { display: none; margin: 0; padding: 9px 11px; border-inline-start: 2px solid var(--accent); border-radius: 5px; background: #142b39; color: var(--ink); font-size: 12px; overflow-wrap: anywhere; }
+        #reloadHint { display: none; margin: 8px 0 0; padding: 8px 10px; border-inline-start: 2px solid var(--accent); border-radius: 4px; background: #0e202e; color: var(--ink); font-size: 12px; overflow-wrap: anywhere; }
         #reloadHint[data-tone="error"] { border-color: var(--warning); color: var(--warning); }
         .link-button {
-            display: flex; align-items: center; gap: 10px; width: 100%; min-height: 43px;
-            padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px;
-            background: var(--panel); color: var(--ink); font: inherit; font-weight: 600;
-            text-align: start; cursor: pointer; transition: background-color .16s, border-color .16s;
+            display: flex; align-items: center; gap: 11px; width: 100%; min-height: 44px;
+            padding: 10px 12px; border: 1px solid transparent; border-radius: 8px;
+            background: transparent; color: var(--ink); font: inherit; font-weight: 600;
+            text-align: start; text-decoration: none; cursor: pointer; transition: background-color .15s, border-color .15s;
         }
-        .link-button:hover { background: var(--panel-hover); border-color: #5b7789; }
+        .link-button:hover { background: var(--panel-hover); }
         .link-button:active { background: #223b4f; }
         .link-button .label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-        .glyph { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+        .glyph { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
         .link-button .glyph { color: var(--muted); }
         .link-button .external { width: 14px; height: 14px; }
-        #play { min-height: 48px; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-size: 14px; font-weight: 750; }
+        #play {
+            margin-block-start: 12px; min-height: 46px; background: var(--accent); border-color: var(--accent);
+            color: var(--accent-ink); font-size: 14px; font-weight: 700;
+        }
         #play .glyph { color: inherit; }
         #play:hover { background: #91f3e3; border-color: #91f3e3; }
         #play:active { background: #45cfbb; border-color: #45cfbb; }
-        .resources { display: grid; gap: 6px; padding-block-start: 2px; }
-        #donate { background: transparent; border-color: transparent; color: var(--muted); font-size: 12px; min-height: 36px; }
-        #donate:hover { background: var(--panel); border-color: var(--line); color: var(--ink); }
+        #play[data-mode="neutral"] { background: #23394a; border-color: #526e80; color: var(--ink); }
+        #play[data-mode="neutral"]:hover { background: #30495c; }
+        .resources { border: 1px solid var(--line); border-radius: 12px; padding: 3px; background: #101f2e; }
+        .resources .link-button + .link-button { border-block-start-color: var(--line); }
+        .resources .link-button:first-child { border-end-start-radius: 3px; border-end-end-radius: 3px; }
+        .resources .link-button:last-child { border-start-start-radius: 3px; border-start-end-radius: 3px; }
+        .footer { margin-block-start: 0; }
+        #donate { color: var(--muted); font-size: 12px; min-height: 38px; padding-inline: 8px; }
+        #donate:hover { color: var(--ink); }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
         @media (forced-colors: active) {
             .state::before { forced-color-adjust: none; background: CanvasText; }
@@ -120,46 +121,49 @@
         <img src="icon48.png" alt="" data-i18n-alt="lmx.ext.logoAlt" width="48" height="48">
         <div class="brand">
             <h1>Legend Express</h1>
-            <div class="brand-meta"><span>Legend Mod</span><span class="version" id="extensionVersion"></span></div>
+            <div class="brand-meta"><span data-i18n="lmx.ext.popupSubtitle"></span><span class="version" id="extensionVersion" dir="ltr"></span></div>
         </div>
     </header>
-    <p class="description" data-i18n="lmx.ext.description"></p>
     <main class="links">
-        <div class="toggle-container">
-            <div class="toggle-copy">
-                <label id="extensionToggleLabel" for="extensionToggle" data-i18n="lmx.ext.enable"></label>
-                <div class="state" id="extensionState" data-state="loading" role="status" aria-live="polite">
-                    <span id="extensionStateText" data-i18n="lmx.ext.stateLoading"></span>
+        <section class="control-panel" aria-labelledby="extensionToggleLabel">
+            <div class="toggle-container">
+                <div class="toggle-copy">
+                    <label id="extensionToggleLabel" for="extensionToggle" data-i18n="lmx.ext.enable"></label>
+                    <div class="state" id="extensionState" data-state="loading" role="status" aria-live="polite">
+                        <span id="extensionStateText" data-i18n="lmx.ext.stateLoading"></span>
+                    </div>
                 </div>
+                <label class="switch">
+                    <input type="checkbox" role="switch" id="extensionToggle" aria-describedby="extensionStateText" aria-labelledby="extensionToggleLabel" disabled>
+                    <span class="slider" aria-hidden="true"></span>
+                </label>
             </div>
-            <label class="switch">
-                <input type="checkbox" id="extensionToggle" aria-labelledby="extensionToggleLabel" disabled>
-                <span class="slider" aria-hidden="true"></span>
-            </label>
-        </div>
-        <p id="reloadHint" role="status" aria-live="polite" data-i18n="lmx.ext.reloadHint"></p>
-        <button id="play" class="link-button" type="button">
-            <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/></svg>
-            <span class="label" data-i18n="lmx.ext.playNow"></span>
-            <svg class="glyph external" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>
-        </button>
+            <p id="reloadHint" role="status" aria-live="polite" data-i18n="lmx.ext.reloadHint"></p>
+            <a id="play" class="link-button" href="https://agar.io/" target="_blank" rel="noopener noreferrer" data-mode="neutral">
+                <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/></svg>
+                <span class="label" id="playLabel" data-i18n="lmx.ext.openAgario"></span>
+                <svg class="glyph external" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>
+            </a>
+        </section>
         <div class="resources">
-            <button id="website" class="link-button" type="button">
+            <a id="website" class="link-button" href="https://www.legendmod.ml" target="_blank" rel="noopener noreferrer">
                 <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
                 <span class="label" data-i18n="lmx.ext.website"></span>
                 <svg class="glyph external" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>
-            </button>
-            <button id="library" class="link-button" type="button">
+            </a>
+            <a id="library" class="link-button" href="https://github.com/jimboy3100/jimboy3100.github.io/" target="_blank" rel="noopener noreferrer">
                 <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18"/></svg>
                 <span class="label" data-i18n="lmx.ext.library"></span>
                 <svg class="glyph external" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>
-            </button>
-            <button id="donate" class="link-button" type="button">
-                <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.6c0 3.5-4.9 6.7-8.8 10-3.9-3.3-8.8-6.5-8.8-10a4.6 4.6 0 0 1 8.8-2 4.6 4.6 0 0 1 8.8 2Z"/></svg>
-                <span class="label" data-i18n="lmx.ext.beer"></span>
-                <svg class="glyph external" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>
-            </button>
+            </a>
         </div>
+        <footer class="footer">
+            <a id="donate" class="link-button" href="https://www.buymeacoffee.com/legendmod" target="_blank" rel="noopener noreferrer">
+                <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.6c0 3.5-4.9 6.7-8.8 10-3.9-3.3-8.8-6.5-8.8-10a4.6 4.6 0 0 1 8.8-2 4.6 4.6 0 0 1 8.8 2Z"/></svg>
+                <span class="label" data-i18n="lmx.ext.supportProject"></span>
+                <svg class="glyph external" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>
+            </a>
+        </footer>
     </main>
     <script src="texts.js"></script>
     <script src="popup.js"></script>

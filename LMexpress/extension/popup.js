@@ -16,13 +16,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const hint = /** @type {HTMLElement} */ (document.getElementById('reloadHint'));
     const state = /** @type {HTMLElement} */ (document.getElementById('extensionState'));
     const stateText = /** @type {HTMLElement} */ (document.getElementById('extensionStateText'));
+    const play = /** @type {HTMLElement} */ (document.getElementById('play'));
+    const playLabel = /** @type {HTMLElement} */ (document.getElementById('playLabel'));
     let stateKey = 'lmx.ext.stateLoading';
+    let playKey = 'lmx.ext.openAgario';
     let hintKey = '';
     /** @param {'loading'|'enabled'|'disabled'|'saving'|'error'} value */
     function showState(value) {
         state.dataset.state = value;
         stateKey = 'lmx.ext.state' + value[0].toUpperCase() + value.slice(1);
         stateText.textContent = lmxExtText(stateKey, language);
+        playKey = value === 'enabled' ? 'lmx.ext.playNow' : 'lmx.ext.openAgario';
+        play.dataset.mode = value === 'enabled' ? 'legend' : 'neutral';
+        playLabel.textContent = lmxExtText(playKey, language);
     }
     showState('loading');
     /** @param {string} key */
@@ -34,7 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     /** @type {HTMLElement} */ (document.getElementById('extensionVersion')).textContent = chrome.runtime.getManifest().version;
     chrome.storage.local.get(['languagemod'], (result) => {
-        if (!chrome.runtime.lastError && result && result.languagemod) { language = lmxExtLang(result.languagemod); showTexts(language); stateText.textContent = lmxExtText(stateKey, language); if (hintKey) showHint(hintKey); }
+        if (!chrome.runtime.lastError && result && result.languagemod) { language = lmxExtLang(result.languagemod); showTexts(language); stateText.textContent = lmxExtText(stateKey, language); playLabel.textContent = lmxExtText(playKey, language); if (hintKey) showHint(hintKey); }
     });
     let savedEnabled = true;
 
@@ -55,6 +61,8 @@ document.addEventListener('DOMContentLoaded', () => {
     toggle.addEventListener('change', () => {
         const requested = toggle.checked;
         toggle.disabled = true;
+        hintKey = '';
+        hint.style.display = 'none';
         showState('saving');
         chrome.storage.local.set({ enabled: requested }, () => {
             const error = chrome.runtime.lastError;
@@ -66,19 +74,4 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Links
-    /** @type {HTMLElement} */ (document.getElementById('play')).addEventListener('click', () => {
-        window.open('https://agar.io/', '_blank', 'noopener');
-    });
-    /** @type {HTMLElement} */ (document.getElementById('website')).addEventListener('click', () => {
-        window.open('https://www.legendmod.ml', '_blank', 'noopener');
-    });
-
-    /** @type {HTMLElement} */ (document.getElementById('library')).addEventListener('click', () => {
-        window.open('https://github.com/jimboy3100/jimboy3100.github.io/', '_blank', 'noopener');
-    });
-
-    /** @type {HTMLElement} */ (document.getElementById('donate')).addEventListener('click', () => {
-        window.open('https://www.buymeacoffee.com/legendmod', '_blank', 'noopener');
-    });
 });

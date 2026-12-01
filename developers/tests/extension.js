@@ -602,17 +602,18 @@ check('.gitattributes: *.zip binary', /^\*\.zip\s+binary\s*$/m.test(attrs));
     vm.runInNewContext(popupSource, ctx); start();
     const toggle = node('extensionToggle'), hint = node('reloadHint');
     check('popup: actual installed version displayed and switch disabled until storage loads', node('extensionVersion').textContent === manifest.version && toggle.disabled && /aria-labelledby="extensionToggleLabel" disabled/.test(popupHtml));
-    check('popup: starts in loading state, not falsely enabled', node('extensionState').dataset.state === 'loading');
+    check('popup: starts in loading state, not falsely enabled', node('extensionState').dataset.state === 'loading' && /openAgario:1/.test(node('playLabel').textContent) && node('play').dataset.mode === 'neutral');
+    check('popup: all four native links retain their destinations and safe new-tab semantics', [['play','https://agar.io/'],['website','https://www.legendmod.ml'],['library','https://github.com/jimboy3100/jimboy3100.github.io/'],['donate','https://www.buymeacoffee.com/legendmod']].every(([id,url]) => popupHtml.includes('<a id="'+id+'" class="link-button" href="'+url+'" target="_blank" rel="noopener noreferrer"')));
     reads.enabled({ enabled: true });
-    check('popup: shows confirmed enabled preference', node('extensionState').dataset.state === 'enabled');
+    check('popup: shows confirmed enabled preference', node('extensionState').dataset.state === 'enabled' && /playNow:1/.test(node('playLabel').textContent) && node('play').dataset.mode === 'legend');
     toggle.checked = false; callbacks['extensionToggle:change']();
     check('popup: disables switch while write is pending', toggle.disabled && writes[0].value.enabled === false && node('extensionState').dataset.state === 'saving');
     runtime.lastError = { message: 'denied' }; writes[0].cb(); runtime.lastError = undefined;
     check('popup: failed storage write restores the last saved value', toggle.checked && !toggle.disabled && /noAnswer:1/.test(hint.textContent) && hint.dataset.tone === 'error' && node('extensionState').dataset.state === 'enabled');
     reads.languagemod({ languagemod: 2 });
-    check('popup: delayed language response preserves the error message', /noAnswer:2/.test(hint.textContent) && /stateEnabled:2/.test(node('extensionStateText').textContent));
+    check('popup: delayed language response preserves the error message', /noAnswer:2/.test(hint.textContent) && /stateEnabled:2/.test(node('extensionStateText').textContent) && /playNow:2/.test(node('playLabel').textContent));
     toggle.checked = false; callbacks['extensionToggle:change'](); writes[1].cb();
-    check('popup: successful write shows reload hint in chosen language', !toggle.checked && !toggle.disabled && /reloadHint:2/.test(hint.textContent) && hint.dataset.tone === 'info' && node('extensionState').dataset.state === 'disabled');
+    check('popup: successful write shows reload hint in chosen language', !toggle.checked && !toggle.disabled && /reloadHint:2/.test(hint.textContent) && hint.dataset.tone === 'info' && node('extensionState').dataset.state === 'disabled' && /openAgario:2/.test(node('playLabel').textContent) && node('play').dataset.mode === 'neutral');
 }
 
 /* Exercise the real service worker with deferred rule writes and a stub network. */
