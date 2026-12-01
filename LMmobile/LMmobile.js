@@ -401,8 +401,22 @@
                 if (c) { obs = new MutationObserver(lmPhNotesPlace); obs.observe(c, { childList: true, subtree: true }); }
                 lmPhNotesPlace(); /* without a container: lets the notices of the old one go */
             }
+            /* a HUD layout (#lm-hud-layout, hudeditor.js writeStyle, which has no event) added, changed
+             * or removed while notices are up (an editor drag, LMHudEditor.refresh from the chat scale):
+             * the notices are marked or let go at once (they waited for the next popup or resize) */
+            var layout = /** @type {HTMLElement | null} */ (null), layoutObs = new MutationObserver(lmPhNotesPlace);
+            function lmPhNotesLayout() {
+                var hl = document.getElementById('lm-hud-layout');
+                if (hl === layout) return;
+                layout = hl;
+                layoutObs.disconnect();
+                if (hl) layoutObs.observe(hl, { childList: true, characterData: true, subtree: true });
+                lmPhNotesPlace();
+            }
             new MutationObserver(lmPhNotesWatch).observe(document.body, { childList: true });
+            new MutationObserver(lmPhNotesLayout).observe(document.head || document.documentElement, { childList: true });
             window.addEventListener('resize', lmPhNotesPlace);
+            lmPhNotesLayout();
             lmPhNotesWatch();
         })();
         /* ── Phone visuals: a fainter grid and smaller food than the theme says. The core calls

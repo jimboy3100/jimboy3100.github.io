@@ -77,19 +77,35 @@ function topProbe() {
     document.getElementById('lm-pr-hud').style.display = 'flex';
     res.practice = snap(ids.concat('lm-pr-hud'));
     /* a HUD layout that places the popups (its rule as hudeditor.js writes it): the notices stay in it */
+    /* no resize after it: the notices follow the layout as it is added, changed and removed (a
+     * microtask later, when the observers report; each step runs after the one before reported) */
+    var placed = 'html body #toast-container{position:fixed!important;margin:0!important;left:300px!important;right:auto!important;top:20px!important;bottom:auto!important;transform:scale(1)!important}';
+    var laid = function () { var lc = R('toast-container'), l1 = R('t1'); return [Math.round(lc.left), Math.round(lc.top), Math.round(l1.left), Math.round(l1.top)].join(); };
+    var centred = function () { var q = R('t1'); return Math.abs(Math.round(q.left + q.width / 2 - innerWidth / 2)) <= 1 && Math.abs(Math.round(q.top) - res.practice.note[1]) <= 1; };
     var st = document.createElement('style');
     st.id = 'lm-hud-layout';
-    st.textContent = 'html body #toast-container{position:fixed!important;margin:0!important;left:300px!important;right:auto!important;top:20px!important;bottom:auto!important;transform:scale(1)!important}';
+    st.textContent = placed;
     document.head.appendChild(st);
-    window.dispatchEvent(new Event('resize'));
-    var lc = R('toast-container'), l1 = R('t1');
-    res.laid = [Math.round(lc.left), Math.round(lc.top), Math.round(l1.left), Math.round(l1.top)];
-    st.remove();
-    window.dispatchEvent(new Event('resize'));
-    document.body.classList.add('lm-menu');
-    var c = R('toast-container');
-    res.menu = [Math.round(c.left), Math.round(innerHeight - c.bottom)];
-    document.body.setAttribute('data-t', encodeURIComponent(JSON.stringify(res)));
+    Promise.resolve().then(function () {
+        res.laid = laid();
+        st.textContent = '#minimap-hud{opacity:1}';
+    }).then(function () {
+        res.free = centred();
+        st.textContent = placed;
+    }).then(function () {
+        res.laid2 = laid();
+        st.remove();
+    }).then(function () {
+        res.back = centred();
+        document.body.classList.add('lm-menu');
+        var c = R('toast-container');
+        res.menu = [Math.round(c.left), Math.round(innerHeight - c.bottom)];
+        var t2 = document.getElementById('t2');
+        t2.parentNode.removeChild(t2);
+    }).then(function () {
+        res.watched2 = ro ? ro.els.map(function (e) { return e.id; }).join() : '-';
+        document.body.setAttribute('data-t', encodeURIComponent(JSON.stringify(res)));
+    });
 }
 fs.writeFileSync(page, '<!doctype html><html><head><style>' + topBase + '</style><style>' + cssText.replace(/<\/style/gi, '') + '</style></head>' +
     '<body class="lm-menu" style="margin:0">' +
@@ -128,7 +144,9 @@ check('playing, popups shown: a thumb in the lower left (the joystick) reaches t
 check('top centre column: target buttons, target name, event banner, plain notices (and the Practice bar) do not overlap', !!t && !t.play.overlaps.length && !t.practice.overlaps.length, T);
 check('playing: the plain notices (not the chat popup) are watched for size; one that grows moves the next one below it', !!t && t.watched === 't1,t2' && t.grow[0] < 0 && t.grow[1] === 6, T);
 check('target buttons are at least 27 px on the screen', !!t && t.play.link >= 27, T);
-check('a HUD layout that places the popups keeps the notices where it puts them', !!t && t.laid.join() === '300,20,300,20', T);
+check('a HUD layout that places the popups, added while notices are up (no resize), keeps them where it puts them', !!t && t.laid === '300,20,300,20', T);
+check('that layout changed in place: the notices follow it (out of it: top centre, back into it: its place); removed: top centre again', !!t && t.free === true && t.laid2 === '300,20,300,20' && t.back === true, T);
+check('a removed notice is no longer watched for size', !!t && t.watched2 === 't1', T);
 check('menu open: all popups stay bottom left', !!t && t.menu[0] === 10 && t.menu[1] === 86, T);
 console.log(fail ? fail + ' check(s) failed' : 'all menu HUD tap checks passed');
 process.exit(fail ? 1 : 0);
