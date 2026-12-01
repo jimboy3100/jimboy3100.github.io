@@ -57,6 +57,12 @@
     function getOwnedSkinsMap()           { return _resolve('getOwnedSkinsMap')(); }
     /** @param {LmShopSkinEntry | null | undefined} skin @param {LmOwnedSkinsMap | null} [map] @returns {boolean} */
     function isSkinOwned(skin, map)        { return _resolve('isSkinOwned')(skin, map); }
+    /** @param {LmOwnedSkinsMap | null} [map] @returns {(s: LmShopSkinEntry | null | undefined) => boolean} */
+    function ownedLookupFor(map) {
+        return LM.shop && typeof LM.shop.createOwnedSkinLookup === 'function'
+            ? LM.shop.createOwnedSkinLookup(map)
+            : function (s) { return isSkinOwned(s, map); };
+    }
     /** @param {unknown} id @param {unknown} img @returns {string} */
     function resolveSkinAssetUrl(id, img)  { return _resolve('resolveSkinAssetUrl')(id, img); }
     /** @param {unknown} id @param {LmShopSkinEntry | null | undefined} skin @returns {LmSkinPurchaseInfo} */
@@ -158,6 +164,7 @@
                     : '';
 
             var ownedSkinsObj = getOwnedSkinsMap();
+            var checkOwned = ownedLookupFor(ownedSkinsObj);
 
             /*
              * Uploaded custom skins are not in "Gameplay - Equippable Skins". The
@@ -180,7 +187,7 @@
                     /** @param {LmShopSkinEntry} skin */
                     function (skin) {
                         if (!skin || !skin.productId || skin.productId === unequippedTag) return false;
-                        if (currentFilter === 'owned' && !isSkinOwned(skin, ownedSkinsObj)) return false;
+                        if (currentFilter === 'owned' && !checkOwned(skin)) return false;
                         if (query !== '') {
                             var name = _lmSkinFold(skin.displayName || skin.productId.replace('skin_', '').replace(/_/g, ' '));
                             var productId = _lmSkinFold(skin.productId);
@@ -200,7 +207,7 @@
             var configIndex = new Map();
             for (var ci = 0; ci < sourceSkins.length; ci++) configIndex.set(sourceSkins[ci], ci);
             var keyedSkins = skinShopFiltered.map(function (skin) {
-                var owned = currentFilter === 'owned' || isSkinOwned(skin, ownedSkinsObj);
+                var owned = currentFilter === 'owned' || checkOwned(skin);
                 var info = getSkinPurchaseInfo(skin.productId, skin);
                 return {
                     skin: skin,
@@ -381,9 +388,10 @@
             var newCount = newestSkins.length;
             $('.skin-filter-btn[data-filter="new"]').html('&#x1F195; ' + (newCount > 0 ? _lmsdE('lmx.sd.newSkinsN', [newCount]) : _lmsdE('lmx.sd.newSkins')));
             var ownedSkinsObj = getOwnedSkinsMap();
+            var checkOwned = ownedLookupFor(ownedSkinsObj);
             var ownedCount = 0;
             skins.concat(getOwnedCustomSkinEntries(ownedSkinsObj)).forEach(/** @param {LmShopSkinEntry} s */ function(s) {
-                if (s.productId !== 'skin_empty' && isSkinOwned(s, ownedSkinsObj)) ownedCount++;
+                if (s.productId !== 'skin_empty' && checkOwned(s)) ownedCount++;
             });
             $('.skin-filter-btn[data-filter="owned"]').html('&#x2B50; ' + (ownedCount > 0 ? _lmsdE('lmx.sd.ownedSkinsN', [ownedCount]) : _lmsdE('lmx.sd.ownedSkins')));
         };
@@ -500,6 +508,7 @@
                 window.application.user
                     .skins
             ) || {};
+        var checkOwned = ownedLookupFor(ownedSkinsObj);
 
         /** @template {keyof HTMLElementTagNameMap} K
          *  @param {K} tagName @param {string} [className] @param {unknown} [text] @returns {HTMLElementTagNameMap[K]} */
@@ -701,10 +710,7 @@
 
             var isOwned =
                 isEquipped ||
-                isSkinOwned(
-                    skin,
-                    ownedSkinsObj
-                );
+                checkOwned(skin);
 
             var purchaseInfo =
                 getSkinPurchaseInfo(

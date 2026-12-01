@@ -1123,6 +1123,41 @@ async function runRest() {
         }
     }
 
+    /* ═══ 8. #78 C18: createOwnedSkinLookup parity with isSkinOwned across large wallet/catalogue ═══ */
+    {
+        const ownSrc = rd('LMexpress/modules/shop/skin-ownership.js');
+        const c = { Set, Object, String, LM: { shop: {} } };
+        c.window = c;
+        vm.runInNewContext(ownSrc, c);
+        const wallet = Object.assign(Object.create({ inherited_key: { productId: 'skin_proto' } }), {
+            skin_raw: { amount: 1 },
+            '%mod': { amount: 2 },
+            clean: { amount: 1 },
+            arbitrary: { productId: 'skin_via_pid' },
+            'cdn/path/img_match.png': { amount: 1 },
+            'deep/a/b/sub_match.png': { amount: 1 },
+            '/img_match_bad_leading.png': { amount: 1 },
+            'bare_no_slash.png': { amount: 1 },
+            zero_amt: { productId: 'skin_zero', amount: 0 },
+            neg_amt: { productId: 'skin_neg', amount: -1 }
+        });
+        for (let i = 0; i < 500; i++) wallet['cdn/bulk/skin_' + i + '.png'] = { productId: 'skin_bulk_' + i, amount: 1 };
+        const lookup = c.LM.shop.createOwnedSkinLookup(wallet);
+        const cases = [
+            { productId: 'skin_raw' }, { productId: 'skin_mod' }, { productId: 'skin_clean' },
+            { productId: 'skin_via_pid' }, { productId: 'skin_i1', image: 'img_match.png' },
+            { productId: 'skin_i2', image: 'a/b/sub_match.png' }, { productId: 'skin_i3', image: 'b/sub_match.png' },
+            { productId: 'skin_bad1', image: 'img_match_bad_leading.png' },
+            { productId: 'skin_bad2', image: 'bare_no_slash.png' },
+            { productId: 'skin_bad3', image: 'uses_spine' },
+            { productId: 'skin_zero' }, { productId: 'skin_neg' }, { productId: 'skin_proto' },
+            null, {}
+        ];
+        for (let i = 0; i < 2000; i++) cases.push({ productId: 'skin_bulk_' + i, image: 'skin_' + i + '.png' });
+        const mismatch = cases.find((s) => lookup(s) !== c.LM.shop.isSkinOwned(s, wallet));
+        check('#78 C18: createOwnedSkinLookup matches isSkinOwned across 2,000+ cases & 500+ wallet entries', !mismatch, mismatch);
+    }
+
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }

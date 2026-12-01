@@ -34,8 +34,8 @@
     /** @param {string} key @param {any} [vars] lmT vars (any, as lmT) */
     function _e(key, vars) {
         if (typeof window._lmUE === 'function') return window._lmUE(key, vars);
-        if (LM.utils && typeof LM.utils.escapeHtml === 'function') return /** @type {(v: unknown) => string} */ (LM.utils.escapeHtml)(_t(key, vars));
-        return String(_t(key, vars)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        var esc = LM.utils && LM.utils.escapeHtml;
+        return esc ? esc(_t(key, vars)) : String(_t(key, vars));
     }
 
     function getAppUser() {

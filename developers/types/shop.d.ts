@@ -322,6 +322,7 @@ interface LmShop {
     /* skin-ownership.js */
     getOwnedSkinsMap?: () => LmOwnedSkinsMap;
     isSkinOwned?: (s: LmShopSkinEntry | null | undefined, ownedSkinsObj?: LmOwnedSkinsMap | null) => boolean;
+    createOwnedSkinLookup?: (ownedSkinsObj?: LmOwnedSkinsMap | null) => (s: LmShopSkinEntry | null | undefined) => boolean;
     getOwnedCustomSkinEntries?: (ownedSkinsObj: LmOwnedSkinsMap | null | undefined) => LmShopSkinEntry[];
 }
 /* lmShopMsg(tag, key, vars, html): "<b>Tag:</b> text"; tag: shop, upload, skin, server or error (others: shop); html: the text is HTML already */

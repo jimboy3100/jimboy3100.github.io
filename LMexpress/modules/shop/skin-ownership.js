@@ -28,38 +28,78 @@
         return {};
     }
 
+    /** @param {LmOwnedSkinItem | null | undefined} item @returns {item is LmOwnedSkinItem} */
+    function isOwnedSkinItemActive(item) {
+        return !!item && !(typeof item.amount === 'number' && item.amount <= 0);
+    }
+
+    /** @param {LmShopSkinEntry | null | undefined} s */
+    function skinLookupParts(s) {
+        if (!s || !s.productId) return null;
+        var rawId = s.productId;
+        return {
+            rawId: rawId,
+            modId: rawId.replace('skin_', '%'),
+            cleanId: rawId.replace('skin_', ''),
+            imageSuffix: s.image && s.image !== 'uses_spine' ? '/' + s.image : ''
+        };
+    }
+
     /** @param {LmShopSkinEntry | null | undefined} s @param {LmOwnedSkinsMap | null} [ownedSkinsObj] @returns {boolean} */
     function isSkinOwned(s, ownedSkinsObj) {
-        if (!s || !s.productId) return false;
+        var q = skinLookupParts(s);
+        if (!q) return false;
         if (!ownedSkinsObj) ownedSkinsObj = getOwnedSkinsMap();
-        var rawId = s.productId;
-        var modId = s.productId ? s.productId.replace('skin_', '%') : '';
-        var cleanId = s.productId ? s.productId.replace('skin_', '') : '';
 
-        /** @param {LmOwnedSkinItem | null | undefined} item @returns {item is LmOwnedSkinItem} */
-        function active(item) {
-            return !!item && !(typeof item.amount === 'number' && item.amount <= 0);
-        }
-
-        if ((ownedSkinsObj.hasOwnProperty(rawId) && active(ownedSkinsObj[rawId])) ||
-            (ownedSkinsObj.hasOwnProperty(modId) && active(ownedSkinsObj[modId])) ||
-            (ownedSkinsObj.hasOwnProperty(cleanId) && active(ownedSkinsObj[cleanId]))) {
+        if ((ownedSkinsObj.hasOwnProperty(q.rawId) && isOwnedSkinItemActive(ownedSkinsObj[q.rawId])) ||
+            (ownedSkinsObj.hasOwnProperty(q.modId) && isOwnedSkinItemActive(ownedSkinsObj[q.modId])) ||
+            (ownedSkinsObj.hasOwnProperty(q.cleanId) && isOwnedSkinItemActive(ownedSkinsObj[q.cleanId]))) {
             return true;
         }
-
-        var imageSuffix = s.image && s.image !== 'uses_spine' ? '/' + s.image : '';
 
         for (var k in ownedSkinsObj) {
             if (ownedSkinsObj.hasOwnProperty(k)) {
                 var item = ownedSkinsObj[k];
-                if (active(item)) {
-                    if (item.productId === rawId || item.productId === modId || item.productId === cleanId) return true;
-                    if (imageSuffix && typeof k === 'string' && k.length > imageSuffix.length &&
-                        k.slice(-imageSuffix.length) === imageSuffix) return true;
+                if (isOwnedSkinItemActive(item)) {
+                    if (item.productId === q.rawId || item.productId === q.modId || item.productId === q.cleanId) return true;
+                    if (q.imageSuffix && typeof k === 'string' && k.length > q.imageSuffix.length &&
+                        k.slice(-q.imageSuffix.length) === q.imageSuffix) return true;
                 }
             }
         }
         return false;
+    }
+
+    /** Build a point-in-time O(1) ownership lookup for one synchronous grid pass.
+     *  Matches isSkinOwned() semantics identically across raw keys, productIds, and '/image' suffixes.
+     *  @param {LmOwnedSkinsMap | null} [ownedSkinsObj]
+     *  @returns {(s: LmShopSkinEntry | null | undefined) => boolean} */
+    function createOwnedSkinLookup(ownedSkinsObj) {
+        var map = ownedSkinsObj || getOwnedSkinsMap();
+        var keys = new Set(), pids = new Set(), suffixes = new Set();
+        for (var k in map) {
+            if (!Object.prototype.hasOwnProperty.call(map, k)) continue;
+            var item = map[k];
+            if (!isOwnedSkinItemActive(item)) continue;
+            keys.add(k);
+            if (item.productId !== undefined) pids.add(item.productId);
+            if (typeof k === 'string') {
+                var pos = k.indexOf('/', 1);
+                while (pos !== -1) {
+                    suffixes.add(k.slice(pos));
+                    pos = k.indexOf('/', pos + 1);
+                }
+            }
+        }
+        return function (s) {
+            var q = skinLookupParts(s);
+            if (!q) return false;
+            if (keys.has(q.rawId) || keys.has(q.modId) || keys.has(q.cleanId) ||
+                pids.has(q.rawId) || pids.has(q.modId) || pids.has(q.cleanId)) {
+                return true;
+            }
+            return !!(q.imageSuffix && suffixes.has(q.imageSuffix));
+        };
     }
 
     /** @param {LmOwnedSkinsMap | null | undefined} ownedSkinsObj @returns {LmShopSkinEntry[]} */
@@ -71,7 +111,7 @@
         for (var k in ownedSkinsObj) {
             if (!ownedSkinsObj.hasOwnProperty(k)) continue;
             var item = ownedSkinsObj[k];
-            if (!item || (typeof item.amount === 'number' && item.amount <= 0)) continue;
+            if (!isOwnedSkinItemActive(item)) continue;
             var id = String(item.productId || k);
             if (id.indexOf('skin_custom_') !== 0 || seen[id]) continue;
             seen[id] = true;
@@ -81,8 +121,9 @@
     }
 
     /* ---- Register on namespace ---- */
-    LM.shop.getOwnedSkinsMap         = getOwnedSkinsMap;
-    LM.shop.isSkinOwned              = isSkinOwned;
+    LM.shop.getOwnedSkinsMap          = getOwnedSkinsMap;
+    LM.shop.isSkinOwned               = isSkinOwned;
+    LM.shop.createOwnedSkinLookup     = createOwnedSkinLookup;
     LM.shop.getOwnedCustomSkinEntries = getOwnedCustomSkinEntries;
 
     /* Backward-compat window globals */

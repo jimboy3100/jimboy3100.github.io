@@ -445,7 +445,7 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
     const KNOWN = {
         'LMexpress.user.js': 1, 'utils/dyinglight.js': 1, 'utils/LcHistory/LcHistoryBanner.js': 1,
         'utils/legendformIframe.js': 1, 'utils/legendhelper.js': 1,
-        'modules/auth/auth.js': 1, 'modules/hudeditor.js': 1,
+        'modules/hudeditor.js': 1,
         'modules/ui/copy-tools.js': 1,
         'modules/userscripts/userscripts.js': 1, 'modules/voice/voice-chat.js': 1, 'engine/autoplay.js': 1,
         'engine/core/agar-config/agar-actions.js': 1, 'engine/core/app/app-chat-upload.js': 1,
