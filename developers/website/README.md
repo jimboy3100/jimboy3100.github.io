@@ -83,7 +83,32 @@ node developers/website/build-public-icons.cjs --check
 
 The direct asset version generator owns the allowlisted homepage and Clan
 CSS/JS links. Icon CSS and WebP URLs remain owned by their generators.
-Translation runtime versions are intentionally excluded: the i18n runtime
-passes its version to dependent language bundles, so hashing only its own
-source would leave translation-only changes stale. No new CI workflow is
-required for these local verification commands.
+Translation versions now include the generated website runtime, the shared
+site bundle and every declared area in all 16 languages. The homepage, Clan,
+Clan Rules and Expanding Land Help are versioned independently. The existing
+runtime propagates that version to its requested language files. This is a
+page-level invalidation policy; shared translation bundles may be cached
+under different versions across pages. After updating translations, run:
+
+```sh
+node developers/i18n/build.js
+node developers/website/build-public-versions.cjs
+node developers/website/build-public-versions.cjs --check
+```
+
+The game translation loader and other public pages are unchanged. No new CI
+workflow is required for these local verification commands.
+
+## Local public fonts
+
+The homepage and Clan page share `css/website/public-fonts.css`. It contains
+the original Google Fonts CSS face descriptors, with only the source URLs
+changed. The 13 WOFF2 subsets preserve all the original Unicode ranges and
+weight mappings. Their original source URLs, SHA-256 digests and byte sizes
+are recorded in `css/website/fonts/manifest.json`; both SIL OFL 1.1 licenses
+are included. Font binaries are named by content digest and must not be
+replaced under the same name. When refreshing fonts, update the manifest,
+licenses and CSS together, then regenerate public asset versions. Do not
+add an external font request to either page. The browser only requests the
+subsets needed for rendered text. Expanding Land Help uses a separate font
+configuration and is intentionally unchanged in this pass.

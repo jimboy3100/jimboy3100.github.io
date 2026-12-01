@@ -1,7 +1,6 @@
 /* Content-derived versions for direct public-site CSS and JS references.
  * Keep generated icon CSS and picture markup under their existing generators.
- * The i18n runtime and its transitively loaded language bundles require a
- * separate version policy, so do not hash the runtime by itself here.
+ * Translation versions include every language bundle used by that page.
  */
 'use strict';
 const fs = require('node:fs');
@@ -10,8 +9,27 @@ const {createHash} = require('node:crypto');
 const root = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
 const check = process.argv.includes('--check');
+// Validate the local font snapshot before generating links to it.
+const fontDir = 'css/website/fonts/';
+const manifest = JSON.parse(read(fontDir + 'manifest.json'));
+const fontCSS = read('css/website/public-fonts.css');
+const fontNames = new Set();
+for (const item of manifest.fonts) {
+    if (!/^(inter|roboto-mono)-[a-f0-9]{16}\.woff2$/.test(item.file) || fontNames.has(item.file)) throw Error('Invalid font manifest entry');
+    const data = fs.readFileSync(path.join(root, fontDir + item.file));
+    const hash = createHash('sha256').update(data).digest('hex');
+    if (hash !== item.sha256 || !item.file.includes(hash.slice(0, 16)) || data.length !== item.bytes || data.subarray(0, 4).toString() !== 'wOF2') throw Error('Invalid font asset: ' + item.file);
+    fontNames.add(item.file);
+}
+const cssFonts = new Set([...fontCSS.matchAll(/url\(\/css\/website\/fonts\/([^)]*)\)/g)].map(m => m[1]));
+if (cssFonts.size !== fontNames.size || [...cssFonts].some(name => !fontNames.has(name)) || /url\(https?:/i.test(fontCSS)) throw Error('Font CSS and manifest differ');
+for (const item of manifest.licenses) {
+    if (!/^(inter|roboto-mono)-OFL\.txt$/.test(item.file) || createHash('sha256').update(read(fontDir + item.file)).digest('hex') !== item.sha256) throw Error('Invalid font license: ' + item.file);
+}
+
 const shared = [
     'css/website/normalize.css',
+    'css/website/public-fonts.css',
     'css/website/public-site.css',
     'lib/lm-public-site.js',
     'lib/lm-public-media.js'
@@ -40,5 +58,32 @@ for (const [page, files] of Object.entries(pages)) {
         if (check) throw Error(page + ': stale public asset versions');
         fs.writeFileSync(path.join(root, page), next);
     }
+}
+// The existing runtime propagates its URL version to dependent language files.
+const {CODES} = require('../i18n/lib');
+const translationPages = ['index.html', 'Lc/Lc.html', 'Lc/rules.html', 'extras/legendffa.html'];
+for (const page of translationPages) {
+    const original = read(page);
+    const re = /<script\b[^>]*\bsrc="(?:https:\/\/www\.legendmod\.ml)?\/lib\/lm-i18n\.js(?:\?v=[a-zA-Z0-9-]+)?"[^>]*>/g;
+    const matches = [...original.matchAll(re)];
+    if (matches.length !== 1) throw Error(page + ': expected one i18n loader');
+    const tag = matches[0][0];
+    const areas = /\bdata-areas="([^"]+)"/.exec(tag);
+    if (!areas) throw Error(page + ': missing translation areas');
+    const bundles = [...new Set(['site', ...areas[1].split(/\s+/).filter(Boolean)])].sort();
+    const files = ['lib/lm-i18n.js'];
+    for (const bundle of bundles) {
+        if (!/^(mod|site(?:-[a-z0-9-]+)?)$/.test(bundle)) throw Error('Invalid area: ' + bundle);
+        for (const code of CODES) files.push('languages/lm-' + (bundle === 'mod' ? '' : bundle + '-') + code + '.js');
+    }
+    const hash = createHash('sha256');
+    for (const file of files) hash.update(file + '\0' + read(file) + '\0');
+    const version = hash.digest('hex').slice(0, 12);
+    const next = original.replace(tag, tag.replace(/(\/lib\/lm-i18n\.js)(?:\?v=[a-zA-Z0-9-]+)?"/, '$1?v=' + version + '"'));
+    if (next !== original) {
+        if (check) throw Error(page + ': stale translation bundle version');
+        fs.writeFileSync(path.join(root, page), next);
+    }
+    count++;
 }
 console.log('Public asset versions: ' + count + ' references' + (check ? ' verified' : ' updated'));

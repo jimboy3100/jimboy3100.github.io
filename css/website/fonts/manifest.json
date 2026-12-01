@@ -1,0 +1,98 @@
+{
+  "source_css": "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Mono:wght@400&display=swap",
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
+  "fonts": [
+    {
+      "file": "inter-71d5ee93cc1e9f1d.woff2",
+      "source": "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa0ZL7SUc.woff2",
+      "sha256": "71d5ee93cc1e9f1d520a3a8b66456de18c7879d8df09d57fcd2eaff75fef0075",
+      "bytes": 18748
+    },
+    {
+      "file": "inter-3100e775e8616cd2.woff2",
+      "source": "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2",
+      "sha256": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62",
+      "bytes": 48256
+    },
+    {
+      "file": "inter-1be3448e292fbf05.woff2",
+      "source": "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1pL7SUc.woff2",
+      "sha256": "1be3448e292fbf05ffe176fe1e43f135013d50b1e7d324ad1a558f623d3bb6f6",
+      "bytes": 18996
+    },
+    {
+      "file": "inter-34b9c504cab7a73e.woff2",
+      "source": "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa25L7SUc.woff2",
+      "sha256": "34b9c504cab7a73e37b746343a449132e56cf7b5481af2cb81dc74dcff25c956",
+      "bytes": 85068
+    },
+    {
+      "file": "inter-ca157063339ac4ad.woff2",
+      "source": "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa2JL7SUc.woff2",
+      "sha256": "ca157063339ac4ad418f214f3abfed119b0798ab4d377386ce5c9e5a7a435ebd",
+      "bytes": 25960
+    },
+    {
+      "file": "inter-6e9e020a25f9b56d.woff2",
+      "source": "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa2ZL7SUc.woff2",
+      "sha256": "6e9e020a25f9b56d418f2c085b1d3c09725a4da23fe693a5b463064606732190",
+      "bytes": 11232
+    },
+    {
+      "file": "inter-5c66f9e07e90c6d4.woff2",
+      "source": "https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa2pL7SUc.woff2",
+      "sha256": "5c66f9e07e90c6d4ac4922cc68d60de26c17b1858e677fb5e603fce3952b3ff2",
+      "bytes": 10252
+    },
+    {
+      "file": "roboto-mono-e3e9abf60b61dbf8.woff2",
+      "source": "https://fonts.gstatic.com/s/robotomono/v31/L0xuDF4xlVMF-BfR8bXMIhJHg45mwgGEFl0_3vq_QOW4Ep0.woff2",
+      "sha256": "e3e9abf60b61dbf89160e8ad6cbc60ba0116a6d7297f5173c787aaeb6a6772dc",
+      "bytes": 7456
+    },
+    {
+      "file": "roboto-mono-4b1c9b0ba29c3f32.woff2",
+      "source": "https://fonts.gstatic.com/s/robotomono/v31/L0xuDF4xlVMF-BfR8bXMIhJHg45mwgGEFl0_3vq_R-W4Ep0.woff2",
+      "sha256": "4b1c9b0ba29c3f32c0a04915792aeab9d614d147d8c695d955dc069c285b329e",
+      "bytes": 5940
+    },
+    {
+      "file": "roboto-mono-e03013e0baa5690a.woff2",
+      "source": "https://fonts.gstatic.com/s/robotomono/v31/L0xuDF4xlVMF-BfR8bXMIhJHg45mwgGEFl0_3vq_ROW4.woff2",
+      "sha256": "e03013e0baa5690a803c188da2214d920c3245b25ad78421ecc8ae86cd842ae9",
+      "bytes": 12680
+    },
+    {
+      "file": "roboto-mono-90237ead9085efcd.woff2",
+      "source": "https://fonts.gstatic.com/s/robotomono/v31/L0xuDF4xlVMF-BfR8bXMIhJHg45mwgGEFl0_3vq_S-W4Ep0.woff2",
+      "sha256": "90237ead9085efcdb757ba498a2d46460e009c2907c83291ec56f59813976593",
+      "bytes": 4636
+    },
+    {
+      "file": "roboto-mono-de9d9d69c7140eb0.woff2",
+      "source": "https://fonts.gstatic.com/s/robotomono/v31/L0xuDF4xlVMF-BfR8bXMIhJHg45mwgGEFl0_3vq_SeW4Ep0.woff2",
+      "sha256": "de9d9d69c7140eb0ba951986b1181ff1725c14c79a9deffc13cc645cfd312a3e",
+      "bytes": 13732
+    },
+    {
+      "file": "roboto-mono-3d1e72bf2f7f579e.woff2",
+      "source": "https://fonts.gstatic.com/s/robotomono/v31/L0xuDF4xlVMF-BfR8bXMIhJHg45mwgGEFl0_3vq_SuW4Ep0.woff2",
+      "sha256": "3d1e72bf2f7f579e5680e87a492bf14f156c01d09da741d5bb657f2841787157",
+      "bytes": 9592
+    }
+  ],
+  "licenses": [
+    {
+      "file": "inter-OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt",
+      "sha256": "5dd548d31a85f756e01d63e00d7faf1e324103ed3e9102fcbbabf2cc2db6dd39",
+      "normalization": "LF line endings; trailing whitespace removed"
+    },
+    {
+      "file": "roboto-mono-OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/OFL.txt",
+      "sha256": "b6cab49aed2ccfb5f63d27fd252eb0226a4bc882528ba5fdcccd593883b9bf55",
+      "normalization": "LF line endings; trailing whitespace removed"
+    }
+  ]
+}
