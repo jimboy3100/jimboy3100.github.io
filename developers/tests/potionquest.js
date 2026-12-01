@@ -5,6 +5,8 @@
  *    is promoted to "open" (status 3) and autobrew starts the new potion;
  *  - two slots brewing at once: the first end promotes that slot and re-arms one timer for the other
  *    (autobrew waits and no packet comes), which is promoted at its own end; never two timers;
+ *  - one autobrew path with one login gate (_lmHasLoginSession): a Discord login (no facebook/google
+ *    context) brews the first and the next potion; a guest brews none, newPotion included;
  *  - the 30 s quest repaint carries the exact expiry: 1 h and 24 h quests never drift;
  *  - once every quest has run out the repaint interval stops (no more empty updates) and starts again
  *    when quests come back.
@@ -38,6 +40,7 @@ const advance = (ms) => {
 const pending = (every) => [...timers.values()].filter((t) => !!t.every === every).length;
 
 const events = [], brews = [];
+let login = true;
 const jq = { attr() { return jq; }, css() { return jq; }, text() { return jq; }, empty() { return jq; }, appendTo() { return jq; } };
 const ctx = {
     $: () => jq,
@@ -45,6 +48,7 @@ const ctx = {
     CustomEvent: function (type, init) { this.type = type; this.detail = init && init.detail; },
     defaultmapsettings: { autobrewing: true },
     master: { context: 'facebook' },
+    _lmHasLoginSession: () => login,
     brewPotion: (slot) => brews.push(slot),
     setTimeout: (fn, ms) => add(fn, ms, 0), clearTimeout: drop,
     setInterval: (fn, ms) => add(fn, ms, ms), clearInterval: drop,
@@ -110,6 +114,28 @@ check('two brewing: slot 2 promoted at its end', S('potion2').status === 3);
 check('two brewing: autobrew called again and starts slot 3', autobrewCalls === 2 && brews.length === brewsBefore + 1 && brews[brews.length - 1] === 3);
 check('two brewing: no brewing timer left, never more than one pending (max ' + maxOneShot + ')', pending(false) === 0 && maxOneShot === 1 && fired === 2);
 LM.autobrew = realAutobrew;
+
+/* EC-04: one autobrew path, one login gate. Discord login (Expanding Land): master.context is not
+ * facebook/google, _lmHasLoginSession() is true */
+ctx.master.context = null;
+LM.user = {};
+LM.newPotion({ slot: 1, productId: 'potion_a', status: 1 });
+check('Discord login: the first new potion is brewed', brews.length === brewsBefore + 2 && brews[brews.length - 1] === 1);
+LM.updatePotions([{ slot: 1, productId: 'potion_a', status: 2, secondsRemaining: 600 }]);
+LM.newPotion({ slot: 2, productId: 'potion_b', status: 1 });
+check('Discord login: the next potion waits while slot 1 brews', brews.length === brewsBefore + 2);
+advance(600000 + LATE);
+check('Discord login: when slot 1 ends the next potion is brewed', S('potion1').status === 3 && brews.length === brewsBefore + 3 && brews[brews.length - 1] === 2);
+/* a guest: neither newPotion nor the timer nor the menu switch brews */
+login = false;
+LM.user = {};
+const guestBefore = brews.length;
+LM.newPotion({ slot: 1, productId: 'potion_a', status: 1 });
+LM.autobrew();
+check('guest (no login session): newPotion and autobrew brew nothing', brews.length === guestBefore);
+login = true;
+LM.autobrew();
+check('logged in again: the menu switch (autobrew) brews the waiting potion', brews.length === guestBefore + 1 && brews[brews.length - 1] === 1);
 
 /* EC-02: 1 h and 24 h quests over many 30 s repaints */
 events.length = 0;

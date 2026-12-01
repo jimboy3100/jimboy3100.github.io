@@ -2293,7 +2293,7 @@
                  * needs the merge times of agar.io or Expanding Land (hudhelpers.js mergeFrame:
                  * LM.integrity || LM.isLegendWorld) */
                 /** @type {Record<string, string[]>} */
-                var SRV = { hudMergeSound: ['agario', 'expandingland'], autobrewing: ['agario'] };
+                var SRV = { hudMergeSound: ['agario', 'expandingland'], autobrewing: ['agario', 'expandingland'] };
                 /* server type (window.legendmod.serverType) -> its name; private servers: pkg.n56.protoPriv */
                 // i18n-ok: server proper names
                 /** @type {Record<string, string>} */

@@ -1289,70 +1289,9 @@
                     );
 
 
-                if (
-                    defaultmapsettings
-                        .autobrewing
-                ) {
-                    var anotherPotionBrewing =
-                        false;
-
-
-                    var currentStatuses =
-                        this.user
-                            .potionsStatus;
-
-
-                    for (
-                        var key in currentStatuses
-                    ) {
-                        if (
-                            !Object.prototype
-                                .hasOwnProperty
-                                .call(
-                                    currentStatuses,
-                                    key
-                                )
-                        ) {
-                            continue;
-                        }
-
-
-                        var currentPotion =
-                            currentStatuses[
-                                key
-                            ];
-
-
-                        if (
-                            currentPotion &&
-                            currentPotion.status ===
-                                2 &&
-                            Number(
-                                currentPotion
-                                    .readyAt
-                            ) >
-                                Date.now()
-                        ) {
-                            anotherPotionBrewing =
-                                true;
-
-                            break;
-                        }
-                    }
-
-
-                    if (
-                        !anotherPotionBrewing &&
-                        typeof window
-                            .brewPotion ===
-                            'function'
-                    ) {
-                        window
-                            .brewPotion(
-                                slot
-                            );
-                    }
-                }
+                /* the one autobrew path (the setting, the login gate, never while another slot
+                 * brews); _lmArmPotionTimer below calls it again when a running brew ends */
+                this.autobrew();
             }
 
 
@@ -2117,15 +2056,13 @@
             if (
                 !defaultmapsettings
                     .autobrewing ||
-                !window.master ||
-                (
-                    window.master
-                        .context !==
-                        'facebook' &&
-                    window.master
-                        .context !==
-                        'google'
-                )
+                /* any login session: agar.io Facebook/Google, Expanding Land Discord/Google/Facebook
+                 * (agar-auth.js; a guest has none) */
+                typeof window
+                    ._lmHasLoginSession !==
+                    'function' ||
+                !window
+                    ._lmHasLoginSession()
             ) {
                 return;
             }
@@ -2212,15 +2149,13 @@
 
         getPotionForOpen() {
             if (
-                !window.master ||
-                (
-                    window.master
-                        .context !==
-                        'facebook' &&
-                    window.master
-                        .context !==
-                        'google'
-                )
+                /* any login session: agar.io Facebook/Google, Expanding Land Discord/Google/Facebook
+                 * (agar-auth.js; a guest has none) */
+                typeof window
+                    ._lmHasLoginSession !==
+                    'function' ||
+                !window
+                    ._lmHasLoginSession()
             ) {
                 return;
             }
@@ -3733,12 +3668,16 @@
              * respawns, multibox swaps or server changes, not passes) */
             if (defaultmapsettings.lbPassToast) {
                 var _lmLbPos = this.play ? (this.playerPosition | 0) : 0;
-                var _lmLbPrev = this._lmPrevLbPos | 0;
+                /* the previous position counts only on the same connection: another server or a
+                 * reconnect (_connectSeq) starts again, like the director's lbGate */
+                var _lmLbSeq = this._connectSeq || 0;
+                var _lmLbPrev = this._lmPrevLbSeq === _lmLbSeq ? this._lmPrevLbPos | 0 : 0;
                 if (_lmLbPos > 0 && _lmLbPrev > 0 && _lmLbPos < _lmLbPrev && _lmLbPrev - _lmLbPos <= 3 && window.toastr) {
                     var _lmLbBelow = this.leaderboard[_lmLbPos];
                     toastr.info('\u25B2 #' + _lmLbPos + (_lmLbBelow && _lmLbBelow.nick ? ' (' + application.escapeHTML(_lmLbBelow.nick) + ')' : ''));
                 }
                 this._lmPrevLbPos = _lmLbPos;
+                this._lmPrevLbSeq = _lmLbSeq;
             } else this._lmPrevLbPos = 0;
             application.displayLeaderboard(teamText, text);
             if (this._lmSpecLb != null) this._lmSpecLbCheck();

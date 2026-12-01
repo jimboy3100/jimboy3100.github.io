@@ -244,8 +244,11 @@ S.lbPassToast = D.lbPassToast;
   pctx.me = { leaderboard: [{ nick: 'A' }, { nick: 'B' }, { nick: 'C' }, { nick: 'D' }, { nick: 'E' }, { nick: 'F' }, { nick: 'G' }] };
   step(6); step(5); step(5); step(1); step(3, false); step(2);
   check('pass toast: one toast per climb of 1-3 places while playing (not for a jump of 4, not right after not playing)', a > 0 && b > a && toasts.length === 1 && toasts[0] === '\u25B2 #5 (F)');
+  /* another server or a reconnect (_connectSeq): its first board is not compared with the old position */
+  step(8); pctx.me._connectSeq = 2; step(6); step(5);
+  check('pass toast: no toast for the first board of a new connection (#8 before, #6 after), the next climb toasts', toasts.length === 2 && toasts[1] === '▲ #5 (F)');
   pctx.defaultmapsettings.lbPassToast = false; step(6); step(5);
-  check('pass toast off: nothing', toasts.length === 1);
+  check('pass toast off: nothing', toasts.length === 2);
 }
 check('sound mixer: the notification sounds volume (1) and audio ducking (off) are settings again, a saved value is read', D.volNotifications === 1 && D.audioDucking === false && J(SCH.volNotifications.range) === J([0, 1, 0.01]) && S.audioDucking === true && S.volNotifications === 0.2);
 vm.runInContext(cut('/* Settings > Sounds: a volume setting is a number', 'function checkIfPlayerIsInView'), ctx);

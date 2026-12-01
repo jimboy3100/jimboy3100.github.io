@@ -16,7 +16,7 @@ var defaultmapsettings = {
     virusSound: false,
     onlineStatus: true,
     potionsDrinker: true,
-    /* agar.io, Facebook/Google login: brew an obtained potion as soon as no slot is brewing
+    /* any login (agar.io Facebook/Google, Expanding Land Discord/Google/Facebook): brew an obtained potion as soon as no slot is brewing
      * (economy-handlers.js newPotion / autobrew; opcode 122, free: only starts the slot's timer) */
     autobrewing: false,
     //massBooster: false,
