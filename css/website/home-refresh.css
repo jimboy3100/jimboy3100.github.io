@@ -407,10 +407,6 @@ body>section:first-of-type>#navbar {
     background:radial-gradient(circle at 93% 16%,transparent 0 96px,rgba(255,255,255,.3) 97px 98px,transparent 99px 145px,rgba(255,255,255,.18) 146px 147px,transparent 148px);
 }
 #expanding-land-promo .lm-el-intro {
-    display:grid;
-    grid-template-columns:minmax(0,1fr) minmax(0,250px);
-    align-items:center;
-    gap:20px;
     margin-bottom:18px;
 }
 #expanding-land-promo .lm-el-copy {min-width:0;}
@@ -442,15 +438,7 @@ body>section:first-of-type>#navbar {
     letter-spacing:-.045em;line-height:1.08;text-align:start!important;
 }
 #expanding-land-promo .lm-el-byline {font-size:.77rem;font-weight:700;color:var(--el-purple)!important;margin:0 0 7px!important;text-align:start;}
-#expanding-land-promo .lm-el-description {font-size:.91rem;line-height:1.5;color:var(--el-sub)!important;margin:0!important;max-width:530px;text-align:start;}
-#expanding-land-promo .lm-el-art {
-    overflow:hidden;
-    border:1px solid rgba(255,255,255,.8);border-radius:12px;
-    background:#272442;
-    box-shadow:0 7px 20px rgba(57,32,104,.2);
-    aspect-ratio:3/2;
-}
-#expanding-land-promo .lm-el-art img {display:block;width:100%;height:100%;object-fit:cover;margin:0!important;}
+#expanding-land-promo .lm-el-description {font-size:.91rem;line-height:1.5;color:var(--el-sub)!important;margin:0!important;max-width:720px;text-align:start;}
 #expanding-land-promo .lm-el-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px;}
 #expanding-land-promo .lm-el-stat {
     min-width:0;
@@ -541,8 +529,7 @@ body>section:first-of-type>section.lm-brand-header {
     .lm-brand-header .hero-banner-wrap .flex-center {justify-content:center;}
 }
 @media(max-width:600px) {
-    #expanding-land-promo .lm-el-intro {grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:14px;}
-    #expanding-land-promo .lm-el-art {max-width:220px;width:100%;justify-self:center;}
+    #expanding-land-promo .lm-el-intro {margin-bottom:14px;}
     #expanding-land-promo .lm-el-stats {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
     #expanding-land-promo .lm-el-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
     #expanding-land-promo .lm-el-actions>a:last-child {grid-column:1/-1;}
