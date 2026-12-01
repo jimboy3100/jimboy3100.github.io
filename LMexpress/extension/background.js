@@ -61,6 +61,10 @@ function isContentSender(sender) {
     try { return sender.id === chrome.runtime.id && typeof sender.url === 'string' && new URL(sender.url).origin === 'https://agar.io'; }
     catch (e) { return false; }
 }
+/** @param {chrome.runtime.MessageSender} sender */
+function isPopupSender(sender) {
+    return sender.id === chrome.runtime.id && sender.url === chrome.runtime.getURL('popup.html');
+}
 /* an update or a browser start can bring back the manifest's default (on) */
 chrome.runtime.onInstalled.addListener(syncAndLog);
 chrome.runtime.onStartup.addListener(syncAndLog);
@@ -73,8 +77,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (!request || (request.type !== 'fetch' && request.type !== 'syncRules')) {
         return false;
     }
-    /* Only this extension's own content script may ask */
-    if (!isContentSender(sender)) {
+    // The popup may synchronize rules, but only the Agar.io content script may fetch pages.
+    if (!isContentSender(sender) && !(request.type === 'syncRules' && isPopupSender(sender))) {
         sendResponse({ error: 'request not from an agar.io content script' });
         return false;
     }

@@ -591,9 +591,9 @@ check('.gitattributes: *.zip binary', /^\*\.zip\s+binary\s*$/m.test(attrs));
 {
     const popupSource = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'extension', 'popup.js'), 'utf8');
     const popupHtml = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'extension', 'popup.html'), 'utf8');
-    const nodes = {}, reads = {}, writes = [], callbacks = {}, timers = new Map();
+    const nodes = {}, reads = {}, writes = [], callbacks = {}, timers = new Map(), messages = [];
     let start, nextTimer = 0;
-    const runtime = { getManifest: () => ({ version: manifest.version }), lastError: undefined };
+    const runtime = { getManifest: () => ({ version: manifest.version }), lastError: undefined, sendMessage(message, cb) { messages.push({ message, cb }); } };
     const node = id => nodes[id] || (nodes[id] = { disabled: id === 'extensionToggle', checked: false, style: {}, dataset: {}, attrs: id === 'play' ? { href: 'https://agar.io/' } : {}, getAttribute(k) { return this.attrs[k] ?? null; }, setAttribute(k,v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, addEventListener(type, cb) { callbacks[id + ':' + type] = cb; } });
     const ctx = { document: { documentElement: {}, querySelectorAll: () => [], getElementById: node, addEventListener(type, cb) { start = cb; } },
         lmxExtLang: v => v || 1, lmxExtText: (key, lang) => key + ':' + lang, LMX_EXT_CODES: ['en', 'el'],
@@ -609,24 +609,35 @@ check('.gitattributes: *.zip binary', /^\*\.zip\s+binary\s*$/m.test(attrs));
     check('popup: all visible strings have translations in all 16 supported languages', popupKeys.every(k => localeCodes.every(c => typeof popupTranslations[k]?.[c] === 'string' && popupTranslations[k][c].trim())));
     check('popup: starts in loading state, not falsely enabled', node('extensionState').dataset.state === 'loading' && /openAgario:1/.test(node('playLabel').textContent) && node('play').dataset.mode === 'pending' && !node('play').getAttribute('href') && node('play').getAttribute('aria-disabled') === 'true');
     check('popup: all four native links retain their destinations and safe new-tab semantics', [['play','https://agar.io/'],['website','https://www.legendmod.ml'],['library','https://github.com/jimboy3100/jimboy3100.github.io/'],['donate','https://www.buymeacoffee.com/legendmod']].every(([id,url]) => popupHtml.includes('<a id="'+id+'" class="link-button" href="'+url+'" target="_blank" rel="noopener noreferrer"')));
-    reads.enabled({ enabled: true });
+    check('popup: opening requests the canonical ruleset synchronization', messages.length === 1 && messages[0].message.type === 'syncRules');
+    messages.shift().cb({ on: true });
     check('popup: shows confirmed enabled preference', node('extensionState').dataset.state === 'enabled' && /playNow:1/.test(node('playLabel').textContent) && node('play').dataset.mode === 'legend' && node('play').getAttribute('href') === 'https://agar.io/' && !node('play').getAttribute('aria-disabled') && timers.size === 0);
     toggle.checked = false; callbacks['extensionToggle:change']();
     check('popup: disables switch while write is pending', toggle.disabled && writes[0].value.enabled === false && node('extensionState').dataset.state === 'saving' && !node('play').getAttribute('href') && node('play').getAttribute('aria-disabled') === 'true');
     runtime.lastError = { message: 'denied' }; writes[0].cb(); runtime.lastError = undefined;
+    messages.shift().cb({ on: true });
     check('popup: failed storage write restores the last saved value', toggle.checked && !toggle.disabled && /noAnswer:1/.test(hint.textContent) && hint.dataset.tone === 'error' && node('extensionState').dataset.state === 'enabled');
     reads.languagemod({ languagemod: 2 });
     check('popup: delayed language response preserves the error message', /noAnswer:2/.test(hint.textContent) && /stateEnabled:2/.test(node('extensionStateText').textContent) && /playNow:2/.test(node('playLabel').textContent));
     toggle.checked = false; callbacks['extensionToggle:change'](); writes[1].cb();
+    check('popup: successful storage write alone cannot unlock Play', toggle.disabled && node('extensionState').dataset.state === 'saving' && !node('play').getAttribute('href'));
+    messages.shift().cb({ on: false });
     check('popup: successful write shows reload hint in chosen language', !toggle.checked && !toggle.disabled && /reloadHint:2/.test(hint.textContent) && hint.dataset.tone === 'info' && node('extensionState').dataset.state === 'disabled' && /openAgario:2/.test(node('playLabel').textContent) && node('play').dataset.mode === 'neutral' && node('play').getAttribute('href') === 'https://agar.io/');
     toggle.checked = true; callbacks['extensionToggle:change']();
     const saveTimeout = [...timers.values()][0]; saveTimeout.fn();
     check('popup: missing save callback exits pending state without claiming a confirmed preference', saveTimeout.ms === 5000 && toggle.disabled && node('extensionState').dataset.state === 'error' && node('play').getAttribute('href') === 'https://agar.io/' && hint.dataset.tone === 'error');
     writes[2].cb();
     check('popup: late save callback cannot overwrite the timeout state', toggle.disabled && node('extensionState').dataset.state === 'error');
+    check('popup: timed-out write cannot initiate a new ruleset operation', messages.length === 0);
     start();
-    const readTimeout = [...timers.values()][0]; readTimeout.fn(); reads.enabled({ enabled: true });
-    check('popup: missing initial read and late response leave a bounded, neutral error state', readTimeout.ms === 5000 && toggle.disabled && node('extensionState').dataset.state === 'error' && node('play').dataset.mode === 'neutral' && node('play').getAttribute('href') === 'https://agar.io/');
+    const readTimeout = [...timers.values()][0]; readTimeout.fn(); messages.shift().cb({ on: true });
+    check('popup: missing initial rule response and late response leave a bounded, neutral error state', readTimeout.ms === 5000 && toggle.disabled && node('extensionState').dataset.state === 'error' && node('play').dataset.mode === 'neutral' && node('play').getAttribute('href') === 'https://agar.io/');
+    start(); messages.shift().cb({ on: true });
+    toggle.checked = false; callbacks['extensionToggle:change'](); writes[3].cb(); messages.shift().cb({ error: 'rules denied' });
+    check('popup: ruleset failure cannot masquerade as a successful preference change', toggle.disabled && node('extensionState').dataset.state === 'error' && hint.dataset.tone === 'error');
+    start(); messages.shift().cb({ on: false });
+    toggle.checked = true; callbacks['extensionToggle:change'](); writes[4].cb(); messages.shift().cb({ on: false });
+    check('popup: competing preference changes display the actual applied state', !toggle.checked && !toggle.disabled && node('extensionState').dataset.state === 'disabled' && hint.dataset.tone === 'error');
 }
 
 /* Exercise the real service worker with deferred rule writes and a stub network. */
@@ -634,7 +645,7 @@ async function verifyWorker() {
     const source = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'extension', 'background.js'), 'utf8');
     let handler, enabled = true, storageError = false, calls = [], pending = [], requests = [];
     const event = { addListener() {} };
-    const runtime = { id: 'test-extension', lastError: undefined, onInstalled: event, onStartup: event,
+    const runtime = { id: 'test-extension', getURL: p => 'chrome-extension://test-extension/' + p, lastError: undefined, onInstalled: event, onStartup: event,
         onMessage: { addListener(fn) { handler = fn; } } };
     const ctx = { URL, AbortController, setTimeout, clearTimeout, console: { error() {} },
         chrome: { runtime, storage: { local: { get(keys, cb) {
@@ -664,8 +675,13 @@ async function verifyWorker() {
     const c = send({ type: 'syncRules' });
     await tick(); pending.shift()();
     check('worker: rule queue recovers after failure', (await c).on === false);
+    const popupSender = { id: runtime.id, url: runtime.getURL('popup.html') };
+    const popupSync = send({ type: 'syncRules' }, popupSender);
+    await tick(); pending.shift()();
+    check('worker: authentic popup uses the existing serialized rule synchronization', (await popupSync).on === false && calls.length === 4);
+    check('worker: popup cannot fetch pages or impersonate another extension page', !!(await send({ type: 'fetch', url: 'https://www.legendmod.ml/play.html?2' }, popupSender)).error && !!(await send({ type: 'syncRules' }, { id: runtime.id, url: runtime.getURL('other.html') })).error && requests.length === 0);
     storageError = true;
-    check('worker: storage failure does not alter rules', !!(await send({ type: 'syncRules' })).error && calls.length === 3);
+    check('worker: storage failure does not alter rules', !!(await send({ type: 'syncRules' })).error && calls.length === 4);
     const play = 'https://www.legendmod.ml/play.html?2';
     check('worker: permitted public page fetched without credentials or redirects', (await send({ type: 'fetch', url: play })).data === 'page' &&
         requests.length === 1 && requests[0].opts.credentials === 'omit' && requests[0].opts.redirect === 'error');

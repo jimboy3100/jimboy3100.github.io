@@ -17,6 +17,8 @@ declare namespace chrome {
         interface MessageSender { id?: string; url?: string; }
         const id: string;
         function getManifest(): { version: string };
+        function getURL(path: string): string;
+        function sendMessage(message: unknown, callback: (response?: { on?: boolean; error?: string }) => void): void;
         const lastError: { message?: string } | undefined;
         const onInstalled: LmChromeEvent<() => void>;
         const onStartup: LmChromeEvent<() => void>;

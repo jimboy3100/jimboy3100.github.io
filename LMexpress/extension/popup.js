@@ -84,19 +84,30 @@ document.addEventListener('DOMContentLoaded', () => {
         return true;
     }
 
-    // Load current state; an invalidated context or missing callback must not leave the popup waiting forever.
+    // Use the existing serialized worker operation as the authority for the applied preference.
+    // A storage callback alone cannot establish that the redirect ruleset has been updated.
+    /** @param {number} id @param {boolean|undefined} requested @param {boolean} writeFailed */
+    function confirmPreference(id, requested, writeFailed) {
+        if (id !== preferenceOperation) return;
+        try {
+            chrome.runtime.sendMessage({ type: 'syncRules' }, (result) => {
+                const error = chrome.runtime.lastError;
+                if (!finishPreference(id)) return;
+                if (error || !result || result.error || typeof result.on !== 'boolean') {
+                    preferenceUnavailable();
+                    return;
+                }
+                savedEnabled = result.on;
+                toggle.checked = savedEnabled;
+                toggle.disabled = false;
+                showState(savedEnabled ? 'enabled' : 'disabled');
+                if (requested !== undefined) showHint(writeFailed || requested !== savedEnabled ? 'lmx.ext.noAnswer' : 'lmx.ext.reloadHint');
+            });
+        } catch (e) { if (finishPreference(id)) preferenceUnavailable(); }
+    }
+
     const readId = beginPreference('loading');
-    try {
-        chrome.storage.local.get(['enabled'], (result) => {
-            const error = chrome.runtime.lastError;
-            if (!finishPreference(readId)) return;
-            if (error || !result) { preferenceUnavailable(); return; }
-            savedEnabled = result.enabled !== false;
-            toggle.checked = savedEnabled;
-            toggle.disabled = false;
-            showState(savedEnabled ? 'enabled' : 'disabled');
-        });
-    } catch (e) { if (finishPreference(readId)) preferenceUnavailable(); }
+    confirmPreference(readId, undefined, false);
 
     // Handle toggle changes
     toggle.addEventListener('change', () => {
@@ -108,12 +119,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             chrome.storage.local.set({ enabled: requested }, () => {
                 const error = chrome.runtime.lastError;
-                if (!finishPreference(writeId)) return;
-                if (!error) savedEnabled = requested;
-                toggle.checked = savedEnabled;
-                toggle.disabled = false;
-                showState(savedEnabled ? 'enabled' : 'disabled');
-                showHint(error ? 'lmx.ext.noAnswer' : 'lmx.ext.reloadHint');
+                confirmPreference(writeId, requested, !!error);
             });
         } catch (e) { if (finishPreference(writeId)) preferenceUnavailable(); }
     });
