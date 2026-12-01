@@ -21,6 +21,7 @@ function run(pathname, stored, enabled, opts) {
     const log = [], ls = Object.assign({}, stored || {}), ss = Object.assign({}, opts.session || {});
     let storageCb = null, msgCb = null, written = '', attr = opts.attr || null, fails = opts.fails || 0, docListeners = {};
     const pages = [];
+    let writeResult = null, writerCalls = 0;
     let asked = [], saved = null;
     const timers = [];
     // Normal simulated traffic runs the short cache/retry timers; long watchdogs are advanced explicitly.
@@ -34,8 +35,9 @@ function run(pathname, stored, enabled, opts) {
     const docEl = {
         set innerHTML(v) { log.push('clear'); },
         appendChild() { log.push('loading'); },
-        getAttribute: (k) => (k === 'data-lm-loader' ? attr : k === 'data-lmx-init-reason' ? opts.initReason || null : null),
-        setAttribute: (k, v) => { if (k === 'data-lm-loader') attr = v; }
+        getAttribute: (k) => (k === 'data-lm-loader' ? attr : k === 'data-lmx-init-reason' ? opts.initReason || null : k === 'data-lmx-write-result' ? writeResult : null),
+        setAttribute: (k, v) => { if (k === 'data-lm-loader') attr = v; if (k === 'data-lmx-write-result') writeResult = v; },
+        removeAttribute: (k) => { if (k === 'data-lmx-write-result') writeResult = null; }
     };
     const search = opts.search || '', hash = opts.hash || '';
     const ctx = {
@@ -51,7 +53,7 @@ function run(pathname, stored, enabled, opts) {
             documentElement: docEl, readyState: opts.ready || 'loading', currentScript: null,
             getElementsByTagName: (t) => (t === 'script' ? (opts.scripts || []) : []),
             createElement: () => ({ style: {}, set innerHTML(v) { }, firstChild: { lastChild: {} } }),
-            open() { log.push('open'); docListeners = {}; pages.push(''); }, write(h) { written += h; pages[pages.length - 1] += h; log.push('write'); }, close() { },
+            open() { log.push('open'); if (opts.directWriteFailure) throw Error('Document unavailable'); docListeners = {}; pages.push(''); }, write(h) { written += h; pages[pages.length - 1] += h; log.push('write'); }, close() { },
             addEventListener: (t, fn) => { docListeners[t] = fn; }
         },
         chrome: {
@@ -72,7 +74,11 @@ function run(pathname, stored, enabled, opts) {
     /* writer.js in agar.io's own world: it cancels the event and writes the page itself */
     ctx.window.dispatchEvent = (e) => {
         if (!opts.writer || e.type !== 'lmx-write-page') return true;
-        written += e.detail; pages.push('writer:' + e.detail); log.push('writer');
+        writerCalls++;
+        log.push('writer');
+        if (opts.writerFailAt === writerCalls) return false;
+        written += e.detail; pages.push('writer:' + e.detail);
+        writeResult = 'ok';
         return false;
     };
     vm.createContext(ctx);
@@ -109,6 +115,24 @@ check('the loading screen is shown once', r.log.filter(x => x === 'loading').len
 check('it names itself owner of this page load (sessionStorage and html attribute)', r.ss['lm-loader-owner'] === 'extension:' + ORIGIN && r.attr() === 'extension:' + ORIGIN);
 r = run('/', {}, true, { writer: true });
 check('with writer.js (Firefox refuses document.open() from the isolated world): every page goes through it', r.log.indexOf('open') < 0 && r.log.filter(x => x === 'writer').length === 2 && /LEGEND/.test(r.written));
+r = run('/', {}, true, { writer: true, writerFailAt: 1 });
+check('writer: unacknowledged initial takeover aborts before fetch or isolated fallback', r.boot().info === 'extension-page-write-failed' && !r.log.includes('open') && !r.log.includes('fetch') && !r.log.includes('clear'));
+r = run('/', {}, true, { writer: true, writerFailAt: 2 });
+check('writer: unacknowledged final replacement cannot become READY or retry the write', r.boot().info === 'extension-page-write-failed' && !r.log.includes('open') && r.log.filter(x => x === 'writer').length === 2 && !r.log.includes('reload'));
+r.tick(135000); r.fire('lmx-init-ok');
+check('writer: failed replacement never arms a readiness watchdog or listener', r.boot().info === 'extension-page-write-failed');
+r = run('/', {}, true, { directWriteFailure: true });
+check('writer: isolated fallback exception is diagnosed and prevents download', r.boot().info === 'extension-page-write-failed' && !r.log.includes('fetch'));
+{
+    const source = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'extension', 'writer.js'), 'utf8');
+    let handler, ack, steps, failAt, listens = 0;
+    const doc = { documentElement: { setAttribute(k,v) { if (k === 'data-lmx-write-result') ack = v; } }, open() { steps.push('open'); if (failAt === 'open') throw Error('open'); }, write() { steps.push('write'); if (failAt === 'write') throw Error('write'); }, close() { steps.push('close'); if (failAt === 'close') throw Error('close'); } };
+    vm.runInNewContext(source, { document: doc, window: { addEventListener(name, fn) { handler = fn; listens++; } }, console: { error() {} } });
+    const attempt = (failure) => { ack = null; steps = []; failAt = failure; handler({ detail: '<html></html>', preventDefault() { steps.push('claim'); }, stopImmediatePropagation() {} }); return { ack, steps: steps.join() }; };
+    const good = attempt(''); const failed = ['open','write','close'].map(attempt);
+    check('real writer: claims before writing but acknowledges only after all three calls succeed', good.ack === 'ok' && good.steps === 'claim,open,write,close' && failed.every(x => x.ack === null));
+    check('real writer: listener restored after successful and failed replacements', listens === 5 && attempt('').ack === 'ok');
+}
 r = run('/legendmod', { lmExpressEnabled: '1' }, true);
 check('agar.io/legendmod: stopped at once too', r.sync[0] === 'open' && /LEGEND/.test(r.written));
 r = run('/legendmod/', {}, true, { search: '?sip=1.2.3.4:1500', hash: '#ffa' });

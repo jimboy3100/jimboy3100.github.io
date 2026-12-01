@@ -234,6 +234,7 @@ const isCaptchaPath = path === '/captcha' || path === '/captcha/';
 let mirroredOn = true;
 try { mirroredOn = localStorage.getItem(ENABLED_KEY) !== '0'; } catch (e) { }
 let stopped = false;
+let takeoverFailed = false;
 /*
  * Stages and diagnostics, the same as the userscript's (LMexpress.user.js): ROUTING -> TAKEOVER -> LOADING ->
  * INITIALIZING -> READY, or FAILED / RECOVERY, with their times in sessionStorage "lmx-boot" (written only
@@ -259,8 +260,7 @@ const vanilla = isLegendPath && lmxVanillaWanted();
 if (!alreadyMine && !otherLoaderOwned && !vanilla && (isLegendPath || isCaptchaPath) && mirroredOn) {
     go('ROUTING');
     claimOwner();
-    stopAgario();
-    if (isLegendPath) showLoading();
+    if (stopAgario() && isLegendPath) showLoading();
 }
 
 /* Browser callbacks can fail synchronously (an invalidated extension context), return lastError,
@@ -292,6 +292,7 @@ function extensionMessage(message, timeoutMs, callback) {
 
 /* the saved release comes with the switch (one answer), on the Legend page only */
 extensionCall((done) => chrome.storage.local.get(isLegendPath ? { enabled: true, [CACHE_KEY]: null } : { enabled: true }, done), 10000, (result, storageProblem) => {
+    if (takeoverFailed) return;
     if (storageProblem || !result) {
         const problem = 'extension-storage-unavailable';
         if (stopped) { go('FAILED', problem); showLoadError(location.href, problem); }
@@ -417,28 +418,46 @@ function recentlyDone(key) {
 
 /* Stop agar.io's page: no more parsing, no more of its scripts (the fetched page replaces it) */
 function stopAgario() {
-    if (stopped) return;
+    if (takeoverFailed) return false;
+    if (stopped) return true;
     stopped = true;
     go('TAKEOVER');
     /* document.open() drops the rest of agar.io's page and its scripts. Not window.stop(): it marks the
      * page's parser as aborted, and the browser then ignores the later document.open()/write() of the
      * Legend page (the player got a white page) */
-    try { writePage('<!DOCTYPE html><html><head>' + (adGuard ? LMX_AD_GUARD : '') + '</head><body></body></html>'); } catch (e) { }
+    if (!writePage('<!DOCTYPE html><html><head>' + (adGuard ? LMX_AD_GUARD : '') + '</head><body></body></html>')) {
+        takeoverFailed = true;
+        return false;
+    }
     try { document.documentElement.innerHTML = ''; } catch (e) { }
     markPage();
+    return true;
 }
 
 /* Write a whole page over agar.io's: through writer.js in agar.io's own world (Firefox refuses
  * document.open() from this isolated world), here when writer.js is not there */
 function writePage(html) {
-    let written = false;
-    try { written = !window.dispatchEvent(new CustomEvent('lmx-write-page', { detail: html, cancelable: true })); } catch (e) { }
-    if (!written) {
-        document.open();
-        document.write(html);
-        document.close();
+    const resultAttr = 'data-lmx-write-result';
+    try {
+        // Clear any previous acknowledgement before this synchronous request.
+        if (document.documentElement) document.documentElement.removeAttribute(resultAttr);
+        const claimed = !window.dispatchEvent(new CustomEvent('lmx-write-page', { detail: html, cancelable: true }));
+        if (claimed) {
+            // A claimed request may have partially written the page. Never retry it in the other world.
+            if (!document.documentElement || document.documentElement.getAttribute(resultAttr) !== 'ok') throw Error('Unconfirmed page replacement');
+            document.documentElement.removeAttribute(resultAttr);
+        } else {
+            document.open();
+            document.write(html);
+            document.close();
+        }
+        markPage();
+        return true;
+    } catch (e) {
+        go('FAILED', 'extension-page-write-failed');
+        console.error('[LMexpress] Page replacement failed', e);
+        return false;
     }
-    markPage();
 }
 
 function loadLegendPage(saved) {
@@ -479,7 +498,7 @@ function dropRelease(then) {
 function loadPage(pageUrl, isLegendPage, saved) {
     /* Stop agar.io's own page (already done at document_start unless the switch was just turned on) */
     const wasStopped = stopped;
-    stopAgario();
+    if (!stopAgario()) return;
     /* the tab stayed white while the page was fetched; play.html shows its own loading screen next */
     if (isLegendPage && !wasStopped) showLoading();
 
@@ -503,8 +522,7 @@ function loadPage(pageUrl, isLegendPage, saved) {
         if (isLegendPage) {
             writeLegendPage(html, source);
         } else {
-            writePage(html);
-            go('READY');
+            if (writePage(html)) go('READY');
         }
     };
     if (recent) wait = setTimeout(() => write(cached.html, 'cache', cached), LMX_FRESH_WAIT_MS);
@@ -549,7 +567,7 @@ function writeLegendPage(html, source) {
     let page = lmxAddInitCall(html, modVersion, 'extension');
     /* first in its <head>, before the Legend page's own scripts */
     if (adGuard) page = page.replace(/<head(\s[^>]*)?>/i, (tag) => tag + LMX_AD_GUARD);
-    writePage(page);
+    if (!writePage(page)) return;
     /* document.open() dropped every listener, so they are added after the write (the call comes after the
      * page's script files: it has not run yet) */
     let settled = false;
