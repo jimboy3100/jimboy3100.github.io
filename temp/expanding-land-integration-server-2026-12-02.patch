@@ -1,5 +1,5 @@
 diff --git a/src/client.c b/src/client.c
-index a2919f2..22813cc 100644
+index a2919f2..7ccde68 100644
 --- a/src/client.c
 +++ b/src/client.c
 @@ -25,6 +25,8 @@
@@ -47,7 +47,16 @@ index a2919f2..22813cc 100644
  
    INFO_LOG(
        "[Player %d] Full map spectate: ON capacity=%d tracked=%d\n",
-@@ -4571,7 +4578,13 @@ void client_handle_message(ClientHandler *ch, const uint8_t *data, size_t len) {
+@@ -1136,6 +1143,8 @@ static void on_quit_game(ClientHandler *ch, const uint8_t *data, size_t len) {
+     Cell *c = player->cells[i];
+     c->owner_id = -1;
+   }
++  /* Refresh orphan appearance without disturbing any viewer tracking. */
++  server_invalidate_player_cells(ch->server, player->id);
+   player->cell_count = 0;
+   ch->server->lb_dirty = true;
+ }
+@@ -4571,7 +4580,13 @@ void client_handle_message(ClientHandler *ch, const uint8_t *data, size_t len) {
          uint8_t old_caps = ch->lm_caps;
          ch->lm_caps = len >= 4 ? data[3] : 0;
          if (ch->player_id >= 0) {
@@ -62,7 +71,7 @@ index a2919f2..22813cc 100644
            /* Event schedule (only when events.tsv has events), once: when
             * LM_CAP_EVENTS is newly set on this connection. */
            if ((ch->lm_caps & LM_CAP_EVENTS) && !(old_caps & LM_CAP_EVENTS))
-@@ -4619,12 +4632,7 @@ void client_handle_message(ClientHandler *ch, const uint8_t *data, size_t len) {
+@@ -4619,12 +4634,7 @@ void client_handle_message(ClientHandler *ch, const uint8_t *data, size_t len) {
          break;
        }
  
