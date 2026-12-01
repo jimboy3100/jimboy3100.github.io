@@ -6,9 +6,9 @@
 
     window._lmMergeDescriptors(drawRender, {
         /* The default renderer is PixiJS. Settings "Renderer: PixiJS" (pixiRenderer) off: WebGL.
-         * ?renderer=pixi, =webgl or =canvas chooses for this page and later ones (remembered in
-         * localStorage.lmRenderer, over the setting, until the Settings switch is changed; =canvas is
-         * the WebGL renderer with its Canvas2D frames, as before).
+         * ?renderer=pixi, =webgl or =canvas chooses for this page only, over the setting (not stored:
+         * the next page without it follows the setting again; =canvas is the WebGL renderer with its
+         * Canvas2D frames, as before).
          *
          * setCanvas always sets up the WebGL renderer: it draws until PixiJS is ready. PixiJS
          * (LMexpress/vendor/pixi-8.23.0.min.js) is loaded by the feature loader (L.load('pixi')) on the
@@ -40,32 +40,36 @@
          */
         /* the vendored PixiJS bundle (public forever: the version in its name) */
         _lmPixiUrl: 'https://www.legendmod.ml/LMexpress/vendor/pixi-8.23.0.min.js',
-        /* PixiJS wanted: ?renderer= of this page (pixi, webgl or canvas; remembered), else the
-         * remembered one, else the setting (default on). The query and storage are read once per page
-         * (_lmPixiPick: true / false, null: the setting decides). */
-        _lmPixiWanted() {
-            if (this._lmPixiPick === undefined) {
-                var q = '', pick = null;
+        /* ?renderer= of this page: 'pixi', 'webgl', 'canvas', else '' (read once per page, never stored) */
+        _lmRendererQuery() {
+            if (this._lmRendererQ === undefined) {
+                var q = '';
                 try {
                     q = typeof window.getParameterByName2 === 'function' ? String(window.getParameterByName2('renderer') || '').toLowerCase() : '';
                 } catch (e) { }
-                if (q === 'pixi' || q === 'webgl' || q === 'canvas') {
-                    pick = q === 'pixi';
-                    try { localStorage.setItem('lmRenderer', q); } catch (e) { }
-                } else {
-                    var m = null;
-                    try { m = localStorage.getItem('lmRenderer'); } catch (e) { }
-                    if (m === 'pixi') pick = true;
-                    else if (m === 'webgl' || m === 'canvas') pick = false;
-                }
-                this._lmPixiPick = pick;
+                this._lmRendererQ = q === 'pixi' || q === 'webgl' || q === 'canvas' ? q : '';
+            }
+            return this._lmRendererQ;
+        },
+        /* PixiJS wanted: ?renderer= of this page (pixi; webgl or canvas: not), else the setting
+         * (default on); decided once per page (_lmPixiPick: true / false, null: the setting decides).
+         * A choice an older version remembered (localStorage.lmRenderer) counts once, for this page
+         * when it has no query, and is removed: nobody stays on it. */
+        _lmPixiWanted() {
+            if (this._lmPixiPick === undefined) {
+                var q = this._lmRendererQuery(), m = null;
+                try {
+                    m = localStorage.getItem('lmRenderer');
+                    if (m !== null) localStorage.removeItem('lmRenderer');
+                } catch (e) { }
+                if (!q) q = m;
+                this._lmPixiPick = q === 'pixi' ? true : q === 'webgl' || q === 'canvas' ? false : null;
             }
             return this._lmPixiPick !== null ? this._lmPixiPick : defaultmapsettings.pixiRenderer !== false;
         },
-        /* the Settings switch changed (app-menu.js): it decides from now on (a remembered ?renderer=
-         * is forgotten), and PixiJS may be tried again after a failure; _lmPixiTick applies it */
+        /* the Settings switch changed (app-menu.js): it decides from now on (over this page's
+         * ?renderer=), and PixiJS may be tried again after a failure; _lmPixiTick applies it */
         _lmPixiSettingChanged() {
-            try { localStorage.removeItem('lmRenderer'); } catch (e) { }
             this._lmPixiPick = null;
             this._lmPixiOff = false;
         },

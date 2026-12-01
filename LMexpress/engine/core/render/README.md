@@ -66,8 +66,10 @@ the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md
 
 PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`) draws the GPU scene for every player unless the
 Settings switch "Renderer: PixiJS" (`pixiRenderer`, with Anti-aliasing) is off: then WebGL2 as before.
-`?renderer=pixi`, `=webgl` or `=canvas` chooses over the setting (remembered in
-`localStorage.lmRenderer` until the switch is changed; `canvas` is the WebGL renderer, as before).
+`?renderer=pixi`, `=webgl` or `=canvas` chooses over the setting for that page only (not stored; the
+Settings switch changed on the page decides again; `canvas` is the WebGL renderer, as before). A choice
+an older version stored in `localStorage.lmRenderer` counts once, for the next page without a query,
+and is removed.
 
 - Start and fallback (`render-pixi-init.js`, `_lmPixiTick` at every frame start): `setCanvas` always
   sets up WebGL, which draws until PixiJS is ready. PixiJS is loaded through the feature loader

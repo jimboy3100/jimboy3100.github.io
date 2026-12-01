@@ -637,8 +637,8 @@
                             else if (_lmAA === 'refused') toastr.warning(lmT('pkg.hor9w.aaRefused'));
                         }
                         break;
-                    /* the renderer: PixiJS or WebGL from the next frame on (a remembered ?renderer= is
-                     * forgotten; render-pixi-init.js _lmPixiTick switches, no reload) */
+                    /* the renderer: PixiJS or WebGL from the next frame on (over this page's ?renderer=;
+                     * render-pixi-init.js _lmPixiTick switches, no reload) */
                     case 'pixiRenderer':
                         if (!_lmSame && window.drawRender && typeof window.drawRender._lmPixiSettingChanged === 'function') window.drawRender._lmPixiSettingChanged();
                         break;

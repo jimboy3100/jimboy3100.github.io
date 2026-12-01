@@ -5,7 +5,7 @@
  *   render-pixi-*.js files are in every load list in the same place (between render-webgl-cells.js
  *   and render-frame.js);
  * - the choice: PixiJS by default, the Settings switch (pixiRenderer) read live, ?renderer=pixi /
- *   webgl / canvas over it (remembered in localStorage.lmRenderer) until the switch is changed;
+ *   webgl / canvas over it for its page only (not stored; an old stored lmRenderer counts once);
  * - setCanvas always sets up WebGL; PixiJS waits on a hidden canvas (taps pass: pointer-events none),
  *   loads with WebGL acceleration on, and is adopted at a frame start (WebGL contexts lost, canvases
  *   removed, their GL objects and caches dropped, that frame drawn by PixiJS);
@@ -111,17 +111,30 @@ p = page('', null, { pixiRenderer: false });
 check('the Settings switch off: WebGL', p.dr._lmPixiWanted() === false);
 p.ctx.defaultmapsettings.pixiRenderer = true;
 check('the switch is read live (no reload)', p.dr._lmPixiWanted() === true);
+/* PM-4: ?renderer= chooses for its page only (never stored: it does not override the switch later) */
 const ls = makeStorage();
 p = page('?renderer=webgl', ls);
-check('?renderer=webgl: WebGL over the setting, remembered', p.dr._lmPixiWanted() === false && ls.getItem('lmRenderer') === 'webgl');
+check('PM-4: ?renderer=webgl: WebGL over the setting, for this page only (nothing stored)', p.dr._lmPixiWanted() === false && ls._m.size === 0);
 p = page('', ls);
-check('next page without a query: WebGL again (localStorage.lmRenderer)', p.dr._lmPixiWanted() === false);
+check('PM-4: next page without a query: the setting (PixiJS) again', p.dr._lmPixiWanted() === true);
+p = page('?renderer=webgl', ls);
+p.dr._lmPixiWanted();
 p.dr._lmPixiSettingChanged();
-check('the Settings switch changed: the remembered choice forgotten, the setting decides', p.dr._lmPixiWanted() === true && ls.getItem('lmRenderer') === null);
+check('the Settings switch changed: it decides over the query of the page', p.dr._lmPixiWanted() === true && ls._m.size === 0);
 p = page('?renderer=canvas', ls);
-check('?renderer=canvas: not PixiJS, remembered', p.dr._lmPixiWanted() === false && ls.getItem('lmRenderer') === 'canvas');
+check('PM-4: ?renderer=canvas: not PixiJS, nothing stored', p.dr._lmPixiWanted() === false && ls._m.size === 0);
 p = page('?renderer=pixi', ls, { pixiRenderer: false });
-check('?renderer=pixi: PixiJS over the setting, remembered', p.dr._lmPixiWanted() === true && ls.getItem('lmRenderer') === 'pixi');
+check('PM-4: ?renderer=pixi: PixiJS over the setting, nothing stored', p.dr._lmPixiWanted() === true && ls._m.size === 0);
+p = page('?renderer=PIXI&x=1', ls, { pixiRenderer: false });
+check('?renderer= read in any case; an unknown value: the setting', p.dr._lmPixiWanted() === true && page('?renderer=gpu', ls, { pixiRenderer: false }).dr._lmPixiWanted() === false);
+/* a choice an older version stored: honoured for one page, then removed (nobody stays stuck on it) */
+const oldLs = makeStorage({ lmRenderer: 'webgl' });
+p = page('', oldLs);
+check('PM-4: an old stored localStorage.lmRenderer=webgl: WebGL for that page once, then removed', p.dr._lmPixiWanted() === false && oldLs.getItem('lmRenderer') === null);
+check('PM-4: the page after it: the setting (PixiJS)', page('', oldLs).dr._lmPixiWanted() === true);
+const oldLs2 = makeStorage({ lmRenderer: 'webgl' });
+p = page('?renderer=pixi', oldLs2);
+check('PM-4: an old stored value under a query: the query decides, the old value removed', p.dr._lmPixiWanted() === true && oldLs2._m.size === 0);
 const badLs = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
 check('storage blocked: the query decides, else the setting', page('?renderer=webgl', badLs).dr._lmPixiWanted() === false && page('', badLs).dr._lmPixiWanted() === true &&
     page('', badLs, { pixiRenderer: false }).dr._lmPixiWanted() === false);

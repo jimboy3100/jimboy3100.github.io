@@ -751,8 +751,11 @@ interface DrawRender {
     _lmPixi: LmPixiState | null | undefined;
     /* PixiJS loading beside the WebGL renderer, until it is adopted (_lmPixiAdopt) */
     _lmPixiWait: LmPixiState | null | undefined;
-    /* ?renderer= of the page or remembered (null: the Settings switch decides); PixiJS failed on this page */
+    /* ?renderer= of the page (or an old stored choice, once; null: the Settings switch decides); PixiJS failed on this page */
     _lmPixiPick: boolean | null | undefined;
+    /* ?renderer= of this page: 'pixi', 'webgl', 'canvas' or '' (read once, never stored) */
+    _lmRendererQ: string | undefined;
+    _lmRendererQuery(): string;
     _lmPixiOff: boolean | undefined;
     pixiCanvas: HTMLCanvasElement | null;
     _lmPixiWanted(): boolean;
