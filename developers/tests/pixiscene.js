@@ -385,6 +385,19 @@ b = adopted();
         f1 === 912 && shown() === 912 && P4.food.length === 3, f1 + ' / ' + shown() + ' / ' + P4.food.length);
 }
 
+/* PX-5: a shader PixiJS cannot link (it only logs and draws nothing): WebGL from the next frame */
+b = adopted();
+{
+    const P5 = b.D._lmPixi, gl = { LINK_STATUS: 0x8B82, isContextLost: () => false, linkProgram() { }, getProgramParameter: (p) => p.ok, getProgramInfoLog: () => 'ERROR: 0:12: syntax error' };
+    P5.gl = gl;
+    P5.bridge = { sprite: { visible: false } };
+    P5.renderer.render = () => { gl.linkProgram({ ok: true }); gl.linkProgram({ ok: false }); };
+    if (typeof b.D._lmPixiLinkWatch === 'function') b.D._lmPixiLinkWatch(P5);
+    b.D._lmPixiPresent();
+    check('PX-5: a PixiJS shader that does not link: the WebGL renderer from the next frame, one console note naming it',
+        !b.D._lmPixi && b.calls.indexOf('initWebGL') >= 0 && b.notes.length === 1 && /shader link failed: ERROR: 0:12/.test(b.notes[0]), b.notes.join(' | '));
+}
+
 /* PX-1: a frame PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): not PixiJS again */
 b = adopted();
 b.D._lmPixi.bridge = { sprite: { visible: false } };

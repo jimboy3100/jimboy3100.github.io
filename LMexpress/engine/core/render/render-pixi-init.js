@@ -326,6 +326,7 @@
             });
             P.parts = [];
             P.gl = P.renderer.gl;
+            this._lmPixiLinkWatch(P);
             P.bridge = this._lmPixiBridge(this.canvas);
             P.layers.bridge.addChild(P.bridge.sprite);
             this._lmPixiInk(P);
@@ -347,6 +348,25 @@
                 if (P.text) self._lmPixiTextReset();
                 if (P.skins) self._lmPixiSkinsReset();
             }, false);
+        },
+        /* A shader PixiJS cannot link (a GPU or driver that rejects one of the LM programs) only logs
+         * and draws nothing: every linkProgram on its context is followed by the link status (PixiJS
+         * reads it itself right after, so nothing waits more), a failed one is kept in P.linkFail and
+         * the present that follows hands over to WebGL (_lmPixiPresent, _lmPixiFail). */
+        _lmPixiLinkWatch(P) {
+            var gl = P.gl;
+            if (!gl || gl._lmPxLink || typeof gl.linkProgram !== 'function') return;
+            var link = gl.linkProgram;
+            gl._lmPxLink = true;
+            gl.linkProgram = function (prog) {
+                var r = link.call(gl, prog);
+                try {
+                    if (!P.linkFail && !gl.isContextLost() && !gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+                        P.linkFail = 'shader link failed: ' + String(gl.getProgramInfoLog(prog) || '').slice(0, 160);
+                    }
+                } catch (e) { }
+                return r;
+            };
         },
         /* An instance arena: one buffer and one geometry of a kind for the whole frame. The draws of
          * that kind whose number grows with the scene (the runs of the ordered mode, the label batches,
@@ -602,6 +622,7 @@
                     /* the overlays modules put at #canvas's place (Practice, Replay Studio) */
                     this._lmPixiExtras(P, true);
                     P.renderer.render({ container: P.stage, clear: true });
+                    if (P.linkFail) throw new Error(P.linkFail);
                     P.frames = (P.frames || 0) + 1;
                 } catch (e) {
                     /* PixiJS cannot draw here: the WebGL renderer from the next frame on (one note);
