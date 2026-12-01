@@ -2,10 +2,6 @@
 <html lang="en-us"><head>	
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link rel="stylesheet" type="text/css" href="https://www.legendmod.ml/css/website/normalize.css" media="screen">
-        <link href="/css/website/public-legacy-fonts.css?v=9cf515f5599d" rel="stylesheet" type="text/css">
-        <link rel="stylesheet" type="text/css" href="https://www.legendmod.ml/css/website/stylesheet.css" media="screen">
-        <link rel="stylesheet" type="text/css" href="https://www.legendmod.ml/css/website/github-light.css" media="screen">
     <title>Old Deals — Legend Mod Shop</title><link type="image/x-icon" rel="shortcut icon" href="https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif">
     <!-- ═══ SEO: Auto-added metadata ═══ -->
     <meta name="description" content="Browse old agar.io deals and skins available through the Legend Mod shop system.">
@@ -28,20 +24,41 @@
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
     <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=36447008e84b" data-areas="site-olddeals" charset="utf-8"></script>
-    <style>img.irc_mi, #animatedpromosIframe4, textarea { max-width: 100%; box-sizing: border-box; } img.irc_mi { height: auto; }</style>
+    <link rel="stylesheet" href="/css/website/public-fonts.css?v=efddb7909847">
+    <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
+    <link rel="stylesheet" href="/css/website/public-utilities.css?v=15c1c09629f8">
+    <script src="/lib/lm-public-site.js?v=a502f4d7fa57" defer></script>
+    <script src="/lib/lm-public-utilities.js?v=6e2605db52f5" defer></script>
+    <style>
+        .lm-olddeals {padding:0 12px 24px;}
+        .lm-olddeals .lm-deals-brand {display:flex;align-items:center;gap:10px;font-weight:750;}
+        .lm-olddeals .lm-deals-brand img {display:block;width:40px;height:40px;object-fit:contain;}
+        .lm-olddeals .lm-deals-main {max-width:1120px;margin:16px auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;}
+        .lm-olddeals .lm-deals-card {min-width:0;background:var(--lmweb-panel);color:var(--lmweb-ink);border:1px solid var(--lmweb-line);border-radius:14px;padding:20px;overflow-wrap:anywhere;}
+        .lm-olddeals h1,.lm-olddeals h2 {margin:0 0 16px;font-size:clamp(18px,2.4vw,25px);line-height:1.35;}
+        .lm-olddeals .lm-deals-image {display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--lmweb-line);}
+        .lm-olddeals #lm-deals-disclaimer {display:block;width:100%;min-width:0;resize:vertical;min-height:240px;padding:14px;line-height:1.65;}
+        .lm-olddeals .lm-deals-warning {border-inline-start:3px solid var(--lmweb-accent);}
+        .lm-olddeals .lm-deals-source {display:inline-flex;align-items:center;gap:8px;margin-top:16px;}
+        .lm-olddeals .lm-deals-source img {width:30px;height:30px;}
+        @media(max-width:780px) {.lm-olddeals .lm-deals-main {grid-template-columns:1fr;}.lm-olddeals .lm-deals-card {padding:16px;}}
+    </style>
 </head>
-    <body>
-        <section height="100px" style="padding-top: 0px;padding-bottom: 0px;background-image: url();background-size: 100%; background-position-x: -240px;background-position-y: -100px;color: black;text-align: center;">
-            <section height="200px" style="padding-top: 0px;padding-bottom: 0px; background-image: url(https://www.legendmod.ml/LMexpress/assets/icons/iconmod3.png);background-repeat: no-repeat; background-position: center; background-size: 100%;  color: black;text-align: center;">
-			<iframe id="animatedpromosIframe4" class="result-iframe" style="border: none;" src="https://jimboy3100.github.io/quarantine/extras-old/banneranimated4.html" name="CodePen" width="700" height="80" frameborder="0" scrolling="no" sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms" allowfullscreen="allowfullscreen"></iframe>
-			</section>
-			<br>
-			
-           <h2 data-i18n="site.olddeals.buyOldDeals">Buy Old deals </h2>
-		  <br><img class="irc_mi" src="https://www.legendmod.ml/LMexpress/assets/icons/iconsolddeals.png" width="800" height="400">
-		  <br>
-<font data-i18n="site.olddeals.readFirst" color="red">Read First!</font>
-		   <br><textarea rows="10" cols="100" data-i18n="site.olddeals.disclaimer">This is a BETA on Developing OPEN SOURCE script.
+<body class="lm-public-utility lm-olddeals">
+    <nav class="lm-utility-nav" aria-label="Legend Mod">
+        <a class="lm-deals-brand" href="/"><img src="/LMexpress/assets/icons/icon128croped.gif" width="40" height="40" alt=""><span>Legend Mod</span></a>
+        <span class="lang" data-lm-lang-picker></span>
+        <button type="button" class="lm-utility-theme" aria-label="Toggle theme"></button>
+    </nav>
+    <main class="lm-deals-main">
+        <section class="lm-deals-card">
+            <h1 data-i18n="site.olddeals.buyOldDeals">Buy Old deals</h1>
+            <img class="lm-deals-image" src="/LMexpress/assets/icons/iconsolddeals.png" width="800" height="400" alt="Old deals interface">
+            <a class="btn lm-deals-source" href="https://github.com/jimboy3100/jimboy3100.github.io" target="_blank" rel="noopener"><img src="/LMexpress/assets/icons/icon128croped.gif" width="30" height="30" alt="">GitHub</a>
+        </section>
+        <section class="lm-deals-card lm-deals-warning">
+            <h2 id="lm-deals-warning-label" data-i18n="site.olddeals.readFirst">Read First!</h2>
+            <textarea id="lm-deals-disclaimer" aria-labelledby="lm-deals-warning-label" rows="16" readonly spellcheck="false" data-i18n="site.olddeals.disclaimer">This is a BETA on Developing OPEN SOURCE script.
 https://github.com/jimboy3100/jimboy3100.github.io/blob/master/LMexpress/skinsAndDeals.js
 You use this function on YOUR OWN!
 Developers of Legend mod DO NOT GET ANY RESPONSIBILITY of the amount of money you may loose, or not get the specific skin, or coins, or DNA.
@@ -63,21 +80,7 @@ You can check if deals exist on this file:
 https://configs-web.agario.miniclippt.com/live/v12/2168/GameConfiguration.json
 
 * This script or any part of Legend mod will be taken down, if miniclips asks for it.
-** Bad use of any code may lead to ban from Legend mod or agar.io for the user.</textarea> 		   
-
-<br><br><a href="https://github.com/jimboy3100/jimboy3100.github.io" target="_blank" rel="noopener"><img id="legendAdImg" height="70px" src="https://www.legendmod.ml/LMexpress/assets/icons/iconLMbannerwhite.png" align="middle"></a>
-
- </section>
-	<script>
-	setTimeout(function(){
-	(function() {
-    var link = document.querySelector("link[rel*='icon']") || document.createElement('link');
-    link.type = 'image/x-icon';
-    link.rel = 'shortcut icon';
-    link.href = 'https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif';
-    document.getElementsByTagName('head')[0].appendChild(link);
-	})();
-	}, 3000);
-	</script>
-
+** Bad use of any code may lead to ban from Legend mod or agar.io for the user.</textarea>
+        </section>
+    </main>
 </body></html>

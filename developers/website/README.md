@@ -146,3 +146,14 @@ The focused public-site smoke checks were run with Chromium 153, Firefox 155
 and Playwright WebKit 26.6 on Windows. The WebKit result is engine coverage,
 not a claim that macOS or iOS Safari has been tested. Keep browser testing
 separate from gameplay tests and avoid unnecessary CI workflow runs.
+
+## Static public-page consistency
+
+Run `python developers/website/check-public-pages.py` before publishing a
+public-page change. It checks the managed page manifest, tracked local asset
+and link paths (including exact case, deferred skin images and srcset),
+same-page anchors, duplicate IDs and image alternative text. It uses only
+Python's standard library and the Git index. Stage newly referenced files
+before running it. External URLs are counted, not fetched; generated DOM,
+third-party availability and real browser behavior still need separate tests.
+The intentionally deferred Clan lightbox image and portraits remain lazy.

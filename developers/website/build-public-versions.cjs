@@ -51,7 +51,7 @@ const pages = {
     'developers/videoskins.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js', 'lib/lm-public-media.js'],
     'Lc/rules.html': ['css/website/clan-book-fonts.css'],
     'Lc/members.html': ['css/website/help-normalize.css', 'css/website/public-legacy-fonts.css'],
-    'LMexpress/olddeals.html': ['css/website/public-legacy-fonts.css'],
+    'LMexpress/olddeals.html': ['css/website/public-fonts.css','css/website/public-site.css','css/website/public-utilities.css','lib/lm-public-site.js','lib/lm-public-utilities.js'],
     'monitor/index.html': ['css/website/monitor-fonts.css','css/website/public-site.css','css/website/public-monitor.css','lib/lm-public-site.js','lib/lm-public-monitor.js'],
     'monitor/history.html': ['css/website/monitor-fonts.css','css/website/public-site.css','css/website/public-monitor.css','lib/lm-public-site.js','lib/lm-public-monitor.js'],
     'extras/legendffa.html': ['css/website/help-normalize.css', 'css/website/public-help-fonts.css', 'css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js', 'lib/lm-server-status.js'],
