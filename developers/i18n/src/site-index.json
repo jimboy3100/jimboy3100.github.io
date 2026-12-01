@@ -6928,16 +6928,16 @@
     "el": "Εγκατάσταση Legend Express"
   },
   "site.index.installMainScriptDesc": {
-    "en": "Open the main userscript and confirm Install or Update in Tampermonkey. Disable competing main Agar.io mods or extensions to avoid conflicts.",
-    "el": "Ανοίξτε το κύριο userscript και επιβεβαιώστε Install ή Update στο Tampermonkey. Απενεργοποιήστε άλλα κύρια mods ή επεκτάσεις του Agar.io για αποφυγή συγκρούσεων."
+    "en": "Open the main userscript and confirm <strong>Install or Update</strong> in Tampermonkey. Disable competing main Agar.io mods or extensions to avoid conflicts.",
+    "el": "Ανοίξτε το κύριο userscript και επιβεβαιώστε <strong>Install ή Update</strong> στο Tampermonkey. Απενεργοποιήστε άλλα κύρια mods ή επεκτάσεις του Agar.io για αποφυγή συγκρούσεων."
   },
   "site.index.installPlay": {
     "en": "Open Agar.io",
     "el": "Άνοιγμα Agar.io"
   },
   "site.index.installPlayDesc": {
-    "en": "Open or reload Agar.io. Make sure Legend Express is enabled in Tampermonkey. You do not need to install the optional scripts below.",
-    "el": "Ανοίξτε ή ανανεώστε το Agar.io. Βεβαιωθείτε ότι το Legend Express είναι ενεργό στο Tampermonkey. Τα προαιρετικά scripts παρακάτω δεν απαιτούνται."
+    "en": "Open or reload Agar.io. Make sure <strong>Legend Express is enabled</strong> in Tampermonkey. You do not need to install the optional scripts below.",
+    "el": "Ανοίξτε ή ανανεώστε το Agar.io. Βεβαιωθείτε ότι <strong>το Legend Express είναι ενεργό</strong> στο Tampermonkey. Τα προαιρετικά scripts παρακάτω δεν απαιτούνται."
   },
   "site.index.installOpenGame": {
     "en": "Open Agar.io",
@@ -6948,8 +6948,8 @@
     "el": "Δεν φορτώνει;"
   },
   "site.index.installTroubleDesc": {
-    "en": "Check that Tampermonkey and Legend Express are enabled, check the permissions above, and reload the page.",
-    "el": "Ελέγξτε ότι το Tampermonkey και το Legend Express είναι ενεργά, ελέγξτε τις άδειες και ανανεώστε τη σελίδα."
+    "en": "Check that <strong>Tampermonkey and Legend Express are enabled</strong>, check the permissions above, and reload the page.",
+    "el": "Ελέγξτε ότι <strong>το Tampermonkey και το Legend Express είναι ενεργά</strong>, ελέγξτε τις άδειες και ανανεώστε τη σελίδα."
   },
   "site.index.alternateTitle": {
     "en": "Other ways to play",
@@ -7146,31 +7146,31 @@
     "en": "Performance and connection troubleshooting"
   },
   "site.index.fpsIntro": {
-    "en": "Start with the built-in settings. Rendering performance, network latency and server conditions are different problems."
+    "en": "Start with <strong>Battery saver</strong> and adjust the settings below for your device. Aim for <strong>stable frame times</strong> as well as high FPS. Rendering performance, network latency and server conditions are separate."
   },
   "site.index.fpsRendering": {
     "en": "Rendering and FPS"
   },
   "site.index.fpsRenderingDesc": {
-    "en": "Start with the Battery saver preset near the Settings search (60 FPS, less animation and lower rendering detail). Keep PixiJS as the starting point; turn off Renderer: PixiJS to compare WebGL, or use Canvas2D if GPU rendering is unavailable. Test a stable 60 FPS cap, or 30 FPS on weaker devices. A limit of 0 removes the game cap but still follows browser frame scheduling. More FPS is not always smoother."
+    "en": "Open <strong>Settings → Animation → FPS limit</strong>. Start with 60 FPS; try 30 on a weak device or 120/144 on a matching high-refresh display if it stays smooth. <strong>0 = no game FPS cap</strong>; browser scheduling still applies. Compare <strong>Renderer: PixiJS</strong> (on) with WebGL (off) under identical conditions. Canvas2D is a fallback when GPU rendering is unavailable. Use the renderer with the most stable measured frame times."
   },
   "site.index.fpsCost": {
     "en": "Reduce expensive features"
   },
   "site.index.fpsCostDesc": {
-    "en": "Turn off jelly physics, video skins and unnecessary animated effects first. On slower devices also try disabling High DPI rendering, Anti-aliasing (after reload), ghost cells, skins on teamboard, background sectors, grid and rainbow food. Use Auto hide food or Auto hide food on zoom, simpler themes and fewer helpers. Test Full Map and Multibox separately before combining them. Change one setting at a time; effects and renderer costs differ."
+    "en": "For a low-end PC or phone, switch off <strong>Jelly physics</strong>, <strong>Video skins</strong>, <strong>Cell Eat (Sucking) Animation</strong> and animated rainbow colors. Disable <strong>High DPI rendering</strong> and, if needed, Anti-aliasing (reload afterwards). Turn off Cell shadows, Virus Glow, Border Glow, rainbow map borders and unneeded player glow. Set <strong>HUD background blur to 0</strong>."
   },
   "site.index.fpsNetwork": {
     "en": "Network and connection"
   },
   "site.index.fpsNetworkDesc": {
-    "en": "Choose a nearby server and use a stable connection, preferably Ethernet. Stop heavy downloads or streams while playing. If lag persists even at stable FPS, check ping, jitter and packet loss; ask your provider to investigate persistent latency or loss. High FPS cannot fix a slow connection or a stalled server."
+    "en": "Choose a <strong>nearby server</strong> and use <strong>Ethernet instead of Wi-Fi</strong> when practical. Pause large downloads, streams and uploads. Check ping, jitter and packet loss if movement feels delayed despite stable FPS; ask your provider about persistent latency or loss. Higher FPS cannot fix a slow connection or a stalled server."
   },
   "site.index.fpsConflicts": {
     "en": "Installation conflicts"
   },
   "site.index.fpsConflictsDesc": {
-    "en": "Run one main mod loader at a time: the userscript or the extension, not both. Disable only a suspected competing game script or extension temporarily to isolate the conflict, then restore it if unrelated. Do not disable browser security, privacy settings or cookie protection as a general performance fix."
+    "en": "Use <strong>one main Legend Mod loader</strong>: the userscript or the extension, not both. Temporarily disable only a suspected competing game script or extension, then restore it if unrelated. Keep normal browser security, cookie protection and privacy settings enabled."
   },
   "site.index.fpsFAQ": {
     "en": "Troubleshooting FAQ"
@@ -7204,12 +7204,12 @@
     "el": "Ανοικτός κώδικας και πόροι ανάπτυξης"
   },
   "site.index.installPermissionModern": {
-    "en": "Chrome 138 and newer: open Tampermonkey Details and turn on Allow User Scripts.",
-    "el": "Chrome 138 και νεότερο: ανοίξτε τις λεπτομέρειες του Tampermonkey (Details) και ενεργοποιήστε το Allow User Scripts."
+    "en": "Chrome 138 and newer: open Tampermonkey Details and turn on <strong>Allow User Scripts</strong>.",
+    "el": "Chrome 138 και νεότερο: ανοίξτε τις λεπτομέρειες του Tampermonkey (Details) και ενεργοποιήστε το <strong>Allow User Scripts</strong>."
   },
   "site.index.installPermissionLegacy": {
-    "en": "Older Chrome and other Chromium browsers without that toggle: turn on Developer Mode at the top right of the extensions page.",
-    "el": "Παλαιότερο Chrome και άλλοι browsers Chromium χωρίς αυτή την επιλογή: ενεργοποιήστε το Developer Mode επάνω δεξιά στη σελίδα επεκτάσεων."
+    "en": "Older Chrome and other Chromium browsers without that toggle: turn on <strong>Developer Mode</strong> at the top right of the extensions page.",
+    "el": "Παλαιότερο Chrome και άλλοι browsers Chromium χωρίς αυτή την επιλογή: ενεργοποιήστε το <strong>Developer Mode</strong> επάνω δεξιά στη σελίδα επεκτάσεων."
   },
   "site.index.installPermissionFinish": {
     "en": "If Tampermonkey asks for additional permission to run userscripts, approve it. Firefox does not require the Chromium Developer Mode setting.",
@@ -7307,19 +7307,19 @@
     "en": "Names, mass and zoom"
   },
   "site.index.fpsLabelsDesc": {
-    "en": "Keep Optimized names enabled, use Auto hide names and Auto hide mass, and choose Short in Mass format for compact labels. Hide names or mass entirely if you can play comfortably without them. If automatic zoom shows too much of the world on a slow device, try turning Auto zoom off. Compare at the same zoom level."
+    "en": "Keep <strong>Optimized names</strong> enabled. Use Auto hide names, Auto hide mass and <strong>Mass format: Short</strong> (e.g. 12.3k). Hide names or mass entirely only if you can play comfortably without them. If a wide camera view is expensive, turn off Auto zoom and use a practical zoom level. Compare FPS at the same zoom and in similar gameplay."
   },
   "site.index.fpsBrowser": {
     "en": "Browser and device"
   },
   "site.index.fpsBrowserDesc": {
-    "en": "Check that browser graphics acceleration is enabled where available, then restart the browser. Keep the browser and Legend Mod updated. Close unnecessary tabs, video playback and background apps. Try another current supported browser if performance remains poor. Leave experimental browser flags at their defaults; do not force GPU compatibility overrides."
+    "en": "Enable <strong>graphics acceleration</strong> in your browser when available (Chrome: chrome://settings/system), then relaunch it. Update your browser and Legend Mod, close unused tabs, video playback, overlays and unnecessary background apps. Compare current browsers on your own hardware rather than assuming one is always faster. Keep experimental flags at their defaults; do not force GPU compatibility overrides."
   },
   "site.index.supportRequestTitle": {
     "en": "Need help or have a suggestion?"
   },
   "site.index.supportRequestDesc": {
-    "en": "Report bugs, request new features or ask for improvements through GitHub Issues. We review requests and track accepted improvements until completion."
+    "en": "Report bugs, request new features or ask for improvements through <strong>GitHub Issues</strong>. We review requests and track accepted improvements until completion."
   },
   "site.index.supportRequestOpen": {
     "en": "Open a GitHub issue"
@@ -7328,6 +7328,114 @@
     "en": "Check existing issues"
   },
   "site.index.supportRequestPrivacy": {
-    "en": "Include your browser, Legend Mod version and steps to reproduce the problem. Never post passwords, session tokens or other private information."
+    "en": "Include your browser, Legend Mod version and steps to reproduce the problem. <strong>Never post passwords, session tokens or other private information.</strong>"
+  },
+  "site.index.fpsWorld": {
+    "en": "World detail and graphics",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "site.index.fpsWorldDesc": {
+    "en": "Open <strong>Theme → Graphics / cursors</strong> and choose a simpler appearance. Prefer static skins or <strong>No skins</strong> when maximum performance is more important than appearance. Disable Ghost cells, Skins on teamboard, Background sectors, Show grid and Rainbow food if you do not need them. Use <strong>Auto hide food</strong> or Auto hide food - zoom. Keep essential competitive indicators, but turn off unused ranges, effects, minimap extras and other helpers.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "site.index.fpsModes": {
+    "en": "Full Map, Multibox and recording",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "site.index.fpsModesDesc": {
+    "en": "Start with <strong>one player and Full Map off</strong> to establish a baseline. Add only the Multibox players you need (two by default, up to six); additional active connections and Full Map can increase network, CPU and rendering work. Close unused players rather than only lowering the slot limit. Stop active recording or screen sharing when not required. Disable optional visual expansions such as Dying Light if you prefer maximum performance.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "site.index.fpsMeasure": {
+    "en": "Measure smoothness",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "site.index.fpsMeasureDesc": {
+    "en": "Enable <strong>Settings → Stats → FPS</strong> and optionally Frame time in the FPS counter. At 60 FPS the frame budget is about 16.7 ms; at 120 FPS it is 8.3 ms. Compare settings in the same server, zoom and game mode. Change <strong>one setting at a time</strong> and prefer fewer long frame-time spikes over a high peak FPS. Use Undo after applying a preset if you want to restore the previous settings.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }
