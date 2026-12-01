@@ -188,13 +188,31 @@ check('the team skins are rebuilt with the teammate nick set', /_lmTeammateNickS
           addClass() { return j; }, removeClass() { return j; }, attr(k, v) { if (v === undefined) return j._attr; attrs[sel + ' ' + k] = v; return j; } };
       return j;
   };
-  const ctx = { $, console, Number, String, defaultmapsettings: { showTargeting: false }, ogario: { resetTargetPosition() { }, setTargetPosition() { } },
-      textLanguage: { targetNotSet: 'not set' }, Languageletter369: 'dead' };
+  const ctx = {
+      $, console, Number, String,
+      defaultmapsettings: { showTargeting: false },
+      ogario: { resetTargetPosition() { }, setTargetPosition() { } },
+      textLanguage: { targetNotSet: 'not set' }, Languageletter369: 'dead',
+      application: {}, legendmod: {}, Settings: {}, drawRender: {}, hotkeysSetup: {}, core: {}
+  };
   ctx.window = ctx;
   vm.createContext(ctx);
-  const app = vm.runInContext('({' + ['setTargetStatus', 'setTargetingInfo', 'updateTarget'].map(m => method(appChatUploadSrc, m)).concat([method(appSkinsSrc, '_lmSkinCacheKey')]).join(',') +
-      ', escapeHTML: function (s) { return s; }, shortMassFormat: function (m) { return String(m); }, calculateMapSector: function () { return "A1"; },' +
-      ' customSkinsCache: {}, loadSkin: function () { }, targeting: false })', ctx);
+  const libGuardSrc = _lmReadSource('LMexpress/engine/core/boot/lib-guard.js');
+  const mergeStart = libGuardSrc.indexOf('window._lmMergeDescriptors = function');
+  const mergeEnd = libGuardSrc.indexOf('window._lmCore_boot_lib_guard', mergeStart);
+  if (mergeStart < 0 || mergeEnd < 0) throw new Error('registration owner missing');
+  vm.runInContext(libGuardSrc.slice(mergeStart, mergeEnd), ctx);
+  vm.runInContext(appSkinsSrc, ctx);
+  vm.runInContext(appChatUploadSrc, ctx);
+  const app = ctx.application;
+  const userDesc = Object.getOwnPropertyDescriptor(app, 'user');
+  chk('app-skins and app-chat-upload descriptor registration preserves module markers and getters',
+      ctx._lmCore_app_skins === true && ctx._lmCore_app_chat_upload === true && !!(userDesc && typeof userDesc.get === 'function'),
+      JSON.stringify({ skins: ctx._lmCore_app_skins, chat: ctx._lmCore_app_chat_upload, userGetter: !!(userDesc && userDesc.get) }));
+  Object.assign(app, {
+      escapeHTML: s => s, shortMassFormat: m => String(m), calculateMapSector: () => 'A1',
+      customSkinsCache: {}, loadSkin() { }, targeting: false
+  });
 
   /* 1. Show targeting off */
   app.setTargetStatus(1);
