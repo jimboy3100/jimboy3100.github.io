@@ -1647,6 +1647,12 @@ function pageLib() {
             var okPx = drawPx(), gl2 = P.renderer.gl, pxPx = new Uint8Array(W * H * 4);
             gl2.readPixels(0, 0, W, H, gl2.RGBA, gl2.UNSIGNED_BYTE, pxPx);
             var res = diff(pxGl, pxPx, null);
+            /* the pixels of a magenta multibox ring (a P2 colour set in the theme: lmMbSlotColor) */
+            if (cfg.magenta) {
+                var mag = function (p) { var n = 0; for (var q = 0; q < p.length; q += 4) if (p[q] > 180 && p[q + 1] < 80 && p[q + 2] > 180 && p[q + 3] > 128) n++; return n; };
+                res.magGl = mag(pxGl);
+                res.magPixi = mag(pxPx);
+            }
             res.okGl = okGl; res.okPixi = okPx; res.glError = glErr; res.pixiGlError = gl2.getError();
             res.bodies = 0;
             env.LM.cells.forEach(function (c) { if (c._webglZ !== undefined) res.bodies++; });
@@ -2374,7 +2380,10 @@ async function main() {
                 { name: 'jelly on, skins and labels', jelly: true, skins: true, labels: true },
                 { name: 'jelly on, cell contours', jelly: true, map: { noNames: true, showMass: false, cellContours: true } },
                 { name: 'jelly on, transparent cells / skins / viruses', jelly: true, skins: true, map: { noNames: true, showMass: false, transparentCells: true, transparentSkins: true, transparentViruses: true }, settings: { cellsAlpha: 0.6, skinsAlpha: 0.5, virusAlpha: 0.4 } },
-                { name: 'jelly on, zoomed in', jelly: true, skins: true, labels: true, scale: 1.1, camX: 300, camY: -200 }
+                { name: 'jelly on, zoomed in', jelly: true, skins: true, labels: true, scale: 1.1, camX: 300, camY: -200 },
+                /* multibox ring colours are theme colours (lmMbSlotColor): PixiJS takes them from the
+                 * same ring writer (_lmMbRingPut), no copy of the fixed defaults */
+                { name: 'jelly off, multibox rings, P2 colour set in the theme (mbRingColorP2 magenta)', jelly: false, map: { noNames: true, showMass: false }, settings: { mbRingColorP2: '#ff00ff' }, magenta: true }
             ];
             for (const c of pcases) {
                 if (ONLY && c.name.indexOf(ONLY) < 0) continue;
@@ -2395,6 +2404,11 @@ async function main() {
                 console.log((okDraw ? 'ok   ' : 'FAIL ') + c.name + ': WebGL and PixiJS both draw the bodies, no GL error');
                 console.log((okPx ? 'ok   ' : 'FAIL ') + c.name + ': PixiJS picture = WebGL picture (max channel diff <= 8, < 0.05% channels over 8)');
                 if (!okDraw || !okPx) pf2++;
+                if (c.magenta) {
+                    const okMag = r.magPixi > 100 && Math.abs(r.magPixi - r.magGl) <= Math.max(8, r.magGl * 0.02);
+                    console.log((okMag ? 'ok   ' : 'FAIL ') + c.name + ': the P2 rings in the theme colour on PixiJS as on WebGL (magenta pixels ' + r.magPixi + ' / ' + r.magGl + ')');
+                    if (!okMag) pf2++;
+                }
             }
             /* P9: Full Map rounds on PixiJS (the GPU objects and pools do not grow from round to round) */
             if (!ONLY || 'Full Map rounds'.indexOf(ONLY) >= 0) {
