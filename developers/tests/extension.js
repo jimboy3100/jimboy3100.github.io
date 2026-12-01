@@ -667,14 +667,20 @@ check('.gitattributes: *.zip binary', /^\*\.zip\s+binary\s*$/m.test(attrs));
 async function verifyWorker() {
     const source = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'extension', 'background.js'), 'utf8');
     let handler, enabled = true, storageError = false, calls = [], pending = [], requests = [];
+    let deferRead = false, throwRead = false, throwRule = false;
+    const deferredReads = [], timers = new Map();
+    let nextTimer = 0;
     const event = { addListener() {} };
     const runtime = { id: 'test-extension', getURL: p => 'chrome-extension://test-extension/' + p, lastError: undefined, onInstalled: event, onStartup: event,
         onMessage: { addListener(fn) { handler = fn; } } };
-    const ctx = { URL, AbortController, setTimeout, clearTimeout, console: { error() {} },
+    const ctx = { URL, AbortController, setTimeout(fn, ms) { timers.set(++nextTimer, { fn, ms }); return nextTimer; }, clearTimeout(id) { timers.delete(id); }, console: { error() {} },
         chrome: { runtime, storage: { local: { get(keys, cb) {
+            if (throwRead) throw Error('Storage unavailable');
+            if (deferRead) { deferredReads.push(cb); return; }
             runtime.lastError = storageError ? { message: 'storage denied' } : undefined;
             cb(storageError ? undefined : { enabled }); runtime.lastError = undefined;
         } }, onChanged: event }, declarativeNetRequest: { updateEnabledRulesets(change, cb) {
+            if (throwRule) throw Error('Rules unavailable');
             calls.push(change); pending.push(error => { runtime.lastError = error; cb(); runtime.lastError = undefined; });
         } } },
         fetch: async (url, opts) => { requests.push({ url, opts }); return { ok: true, url, text: async () => 'page' }; }
@@ -705,6 +711,25 @@ async function verifyWorker() {
     check('worker: popup cannot fetch pages or impersonate another extension page', !!(await send({ type: 'fetch', url: 'https://www.legendmod.ml/play.html?2' }, popupSender)).error && !!(await send({ type: 'syncRules' }, { id: runtime.id, url: runtime.getURL('other.html') })).error && requests.length === 0);
     storageError = true;
     check('worker: storage failure does not alter rules', !!(await send({ type: 'syncRules' })).error && calls.length === 4);
+    storageError = false;
+    deferRead = true;
+    const stalled = send({ type: 'syncRules' }); await tick();
+    const watchdog = [...timers.values()][0]; watchdog.fn();
+    check('worker: stalled preference read has a bounded failure', watchdog.ms === 3000 && (await stalled).error === 'Extension switch read timed out' && calls.length === 4);
+    deferRead = false; enabled = true;
+    const recovery = send({ type: 'syncRules' }); await tick();
+    deferredReads.shift()({ enabled: false });
+    check('worker: late timed-out read cannot issue an obsolete network write', calls.length === 5 && pending.length === 1 && calls[4].enableRulesetIds[0] === 'legend_page');
+    pending.shift()();
+    check('worker: retry succeeds after a read timeout', (await recovery).on === true);
+    throwRead = true;
+    check('worker: synchronous read exception settles without a rule write', !!(await send({ type: 'syncRules' })).error && calls.length === 5);
+    throwRead = false; deferRead = true; throwRule = true;
+    const writeException = send({ type: 'syncRules' }); await tick(); deferredReads.shift()({ enabled: true });
+    check('worker: network API throw inside async storage callback settles the queue', !!(await writeException).error && calls.length === 5);
+    deferRead = false; throwRule = false;
+    const afterException = send({ type: 'syncRules' }); await tick(); pending.shift()();
+    check('worker: next request succeeds after asynchronous callback exception', (await afterException).on === true && calls.length === 6);
     const play = 'https://www.legendmod.ml/play.html?2';
     check('worker: permitted public page fetched without credentials or redirects', (await send({ type: 'fetch', url: play })).data === 'page' &&
         requests.length === 1 && requests[0].opts.credentials === 'omit' && requests[0].opts.redirect === 'error');

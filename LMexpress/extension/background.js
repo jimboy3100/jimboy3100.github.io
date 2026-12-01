@@ -27,6 +27,7 @@ function isAllowedUrl(url) {
  * The rule follows the on/off switch, so with the switch off agar.io/ is agar.io's page again.
  */
 const legendRuleset = 'legend_page';
+const preferenceReadTimeoutMs = 3000;
 /** @typedef {{on: boolean}|{error: string}} RuleResult */
 /** @type {Promise<unknown>} */
 let ruleQueue = Promise.resolve();
@@ -35,18 +36,41 @@ function syncLegendRules() {
     // Serialize writes and read the current preference when each operation starts.
     /** @type {Promise<RuleResult>} */
     const next = ruleQueue.then(() => new Promise((resolve) => {
-        chrome.storage.local.get({ enabled: true }, (result) => {
-            if (chrome.runtime.lastError || !result) {
-                resolve({ error: 'Could not read the extension switch' });
-                return;
-            }
-            const on = result.enabled !== false;
-            const change = on ? { enableRulesetIds: [legendRuleset] } : { disableRulesetIds: [legendRuleset] };
-            chrome.declarativeNetRequest.updateEnabledRulesets(change, () => {
+        // A read has no side effects, so it can safely time out. Ignore any late result before issuing a write.
+        let readPending = true;
+        const timer = setTimeout(() => {
+            readPending = false;
+            resolve({ error: 'Extension switch read timed out' });
+        }, preferenceReadTimeoutMs);
+        try {
+            chrome.storage.local.get({ enabled: true }, (result) => {
                 const error = chrome.runtime.lastError;
-                resolve(error ? { error: error.message || 'Could not switch the agar.io rule' } : { on });
+                if (!readPending) return;
+                readPending = false;
+                clearTimeout(timer);
+                if (error || !result) {
+                    resolve({ error: 'Could not read the extension switch' });
+                    return;
+                }
+                const on = result.enabled !== false;
+                const change = on ? { enableRulesetIds: [legendRuleset] } : { disableRulesetIds: [legendRuleset] };
+                // A synchronous throw here occurs in an asynchronous storage callback, outside the Promise executor.
+                // Do not release serialization on a write timeout: its eventual mutation could overwrite a newer write.
+                try {
+                    chrome.declarativeNetRequest.updateEnabledRulesets(change, () => {
+                        const error = chrome.runtime.lastError;
+                        resolve(error ? { error: error.message || 'Could not switch the agar.io rule' } : { on });
+                    });
+                } catch (e) {
+                    resolve({ error: 'Could not switch the agar.io rule' });
+                }
             });
-        });
+        } catch (e) {
+            if (!readPending) return;
+            readPending = false;
+            clearTimeout(timer);
+            resolve({ error: 'Could not read the extension switch' });
+        }
     })).catch(() => ({ error: 'Could not synchronize the agar.io rule' }));
     ruleQueue = next;
     return next;
