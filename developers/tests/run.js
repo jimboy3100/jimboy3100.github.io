@@ -1,7 +1,9 @@
 // Legend Mod test runner.
 // 1. node --check on the main JS files.
 // 2. Desktop and mobile smoke test (smoke.js) with every probe in probes/.
-// Exit code is non-zero on a syntax error, a page exception or a probe failure.
+// Exit code is non-zero on a syntax error, a page exception or a probe failure. A probe that returns
+// { skip: reason } (it cannot run here, e.g. no live game connection offline) is printed as "skip" with
+// the reason and counted apart in the summary; a skip is not a failure.
 // Console/network "log errors" are reported as warnings only: the smoke test
 // loads the real game servers, which are not always reachable.
 //
@@ -53,6 +55,9 @@ const SLOW = {
   'themeworkshop': 5, 'server-token-typing': 31, 'conn-drop-menu': 10, 'zzz-rotate': 21
 };
 const weight = name => SLOW[name] || 2;
+/* one probe result: 'FAIL' (err or fail entries), 'skip' (it returned { skip: reason }: it could not run
+ * here, e.g. no live game connection offline; not a failure) or 'ok' */
+const probeStatus = p => (p.err || (p.fail && p.fail.length) ? 'FAIL' : p.skip ? 'skip' : 'ok');
 
 const FILES = [...new Set(['LMexpress/engine/skinresolver.js', 'LMexpress/engine/skinregistry.js', 'LMexpress/engine/ogario.v4.js',
   'LMexpress/engine/ogario.v4.master.js', 'LMexpress/engine/ogario.v4.static.js', 'LMexpress/engine/hotkeysCommand.js',
@@ -240,6 +245,7 @@ async function runNodeTests(n) {
     const res = JSON.parse(fs.readFileSync(resFile, 'utf8'));
     let probe = null;
     const probeProblems = [];
+    let probeOk = 0, probeSkipped = 0;
     try { probe = typeof res.probe === 'string' ? JSON.parse(res.probe) : null; } catch (e) { }
     /* out of time: the probes that finished are reported, the one that was running is named */
     const to = res.timedOut;
@@ -253,7 +259,9 @@ async function runNodeTests(n) {
         if (p.err) probeProblems.push(name + ': ' + p.err);
         (p.fail || []).forEach(f => probeProblems.push(name + ': ' + f));
         const ts = res.probeTimes && res.probeTimes[name];
-        log('  probe ' + name + ': ' + (p.err || (p.fail && p.fail.length) ? 'FAIL' : 'ok') + (ts != null ? ' (' + ts + ' s)' : '') + (p.info ? ' ' + JSON.stringify(p.info) : ''));
+        const st = probeStatus(p);
+        if (st === 'ok') probeOk++; else if (st === 'skip') probeSkipped++;
+        log('  probe ' + name + ': ' + st + (st === 'skip' && typeof p.skip === 'string' ? ' (' + p.skip + ')' : '') + (ts != null ? ' (' + ts + ' s)' : '') + (p.info ? ' ' + JSON.stringify(p.info) : ''));
       }
     }
     log('  served from repo: ' + res.served + (res.missing.length ? ', missing on disk: ' + res.missing.slice(0, 15).join(', ') : ''));
@@ -265,7 +273,7 @@ async function runNodeTests(n) {
     if (res.logErrorCount) warnings.push(mode + ': ' + res.logErrorCount + ' log errors');
     const ok = res.errorCount === 0 && probeProblems.length === 0;
     if (!ok) failed = true;
-    summary.push(mode + ': ' + (ok ? 'ok' : 'FAILED') + ' (page errors ' + res.errorCount + ', probe problems ' + probeProblems.length + ', log errors ' + res.logErrorCount + ')');
+    summary.push(mode + ': ' + (ok ? 'ok' : 'FAILED') + ' (probes ok ' + probeOk + ', skipped ' + probeSkipped + ', page errors ' + res.errorCount + ', probe problems ' + probeProblems.length + ', log errors ' + res.logErrorCount + ')');
     return lines;
   }
 
