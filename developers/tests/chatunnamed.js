@@ -428,5 +428,142 @@ const msgText = (html) => { const m = /<span class="message-text">(.*?)<\/span>/
   check('EN-4: after a recalled line was not sent, Up in the empty box recalls the newest line again', box.value === 'c', box.value);
 }
 
+/* ── #60, #61, #62, #66: sendChatMessage failed send, sendCommand rate limit/cooldown,
+ * serverChatUserId bounded cache with muted preservation, unmuteChatUser shared nickname ── */
+{
+  const realTooSoon = fnFrom(src, '        lmLegendChatTooSoon() {').trim();
+  const realB99 = fnFrom(src, '        buildChat99View(text) {').trim();
+  const mPrepare = between(src, '        prepareCommand(command) {', '        sendCommand(command) {').replace(/\},\s*$/, '}');
+  const mCmd = between(src, '        sendCommand(command) {', '        addChatUser(id, name) {').replace(/\},\s*$/, '}');
+  const mAdd = between(src, '        addChatUser(id, name) {', '        /* stable chat id per nick').replace(/\},\s*$/, '}');
+  const mSrvId = between(src, '        serverChatUserId(nick) {', '        getChatUserNick(id) {').replace(/\},\s*$/, '}');
+  const mGetNick = between(src, '        getChatUserNick(id) {', '        /* the answer to the player').replace(/\},\s*$/, '}');
+  const mMute = between(src, '        muteChatUser(id) {', '        unmuteChatUser(id) {').replace(/\},\s*$/, '}');
+  const mUnmute = between(src, '        unmuteChatUser(id) {', '        isChatUserMuted(id) {').replace(/\},\s*$/, '}');
+  const mIsMuted = between(src, '        isChatUserMuted(id) {', '        parseMessage(string) {').replace(/\},\s*$/, '}');
+
+  // #60: EL team-chat sendMessage returning false must abort before cooldown/echo/display and return false
+  {
+    const b = boot();
+    let allowSend = false;
+    const sent = [];
+    Object.assign(b.ctx, { ogarcopythelb: { nick: 'Me' }, _lmElTeamChat: () => true });
+    Object.assign(b.ctx.legendmod, {
+      isSocketOpen: () => true,
+      socket: {},
+      createView: (n) => new DataView(new ArrayBuffer(n)),
+      sendMessage: (v) => { if (!allowSend) return false; sent.push(v); return true; }
+    });
+    vm.runInContext('application.lmLegendChatTooSoon = function ' + realTooSoon.replace(/^lmLegendChatTooSoon/, '') + ';', b.ctx);
+    vm.runInContext('application.sendChatMessage = function ' + scm.replace(/^sendChatMessage/, '') + ';', b.ctx);
+    const rFail = b.app.sendChatMessage(101, 'team hi');
+    const cleanAfterFail = rFail === false && !b.app._lmLegendChatLast && b.app.lastMessageSentTime === undefined &&
+      (!b.app._lmElSentChat || b.app._lmElSentChat.length === 0) && b.box.length === 0 && b.app.chatHistory.length === 0;
+    allowSend = true;
+    const rOk = b.app.sendChatMessage(101, 'team hi');
+    check('#60: failed team-chat sendMessage returns false with no cooldown, echo or local render; retry succeeds',
+      cleanAfterFail && rOk === true && sent.length === 1 && b.app.chatHistory.length === 1 && b.app._lmElSentChat.length === 1);
+  }
+
+  // #61: sendCommand shares 500ms rate limit, works with relay absent + game open, updates EL 2s cooldown only on success, obeys tag
+  {
+    let fakeNow = 10000;
+    const realDate = Date;
+    const b = boot();
+    b.ctx.Date = class extends realDate { static now() { return fakeNow; } };
+    let relayOpen = false, gameOpen = true, gameOk = true;
+    const gameSent = [], relaySent = [];
+    b.ctx.chatCommand = { comm1: 'Split @ %currentSector%', comm2: '' };
+    b.ctx._tag = '';
+    b.ctx._lmG1tag = (a, t) => t;
+    b.ctx.ogarcopythelb = { nick: 'Me', clanTag: '' };
+    b.ctx._lmElTeamChat = () => false;
+    b.ctx.TextEncoder = TextEncoder;
+    b.ctx.LM = { integrity: false, serverType: 'expandingland', isLegendWorld: true, socket: {} };
+    b.ctx.legendmod = {
+      isSocketOpen: () => gameOpen,
+      socket: b.ctx.LM.socket,
+      createView: (n) => new DataView(new ArrayBuffer(n)),
+      sendMessage: (v) => { if (!gameOk) return false; gameSent.push(v); return true; }
+    };
+    b.app.isSocketOpen = () => relayOpen;
+    b.app.createView = (n) => new DataView(new ArrayBuffer(n));
+    b.app.sendBuffer = (v) => relaySent.push(v);
+    b.app.currentSector = 'B4';
+    b.app.lastMessageSentTime = 0;
+    vm.runInContext([
+      'application.lmLegendChatTooSoon = function ' + realTooSoon.replace(/^lmLegendChatTooSoon/, ''),
+      'application.buildChat99View = function ' + realB99.replace(/^buildChat99View/, ''),
+      'application.sendChatMessage = function ' + scm.replace(/^sendChatMessage/, ''),
+      'application.prepareCommand = function ' + mPrepare.replace(/^prepareCommand/, ''),
+      'application.sendCommand = function ' + mCmd.replace(/^sendCommand/, '')
+    ].join(';\n') + ';', b.ctx);
+
+    const g1 = b.app.sendCommand(1); // game-only open
+    fakeNow += 200; // within 500ms
+    const g2 = b.app.sendCommand(1); // blocked by 500ms rate limit
+    fakeNow += 1500; // within EL 2s cooldown (1700ms < 2100ms)
+    const g3 = b.app.sendCommand(1); // blocked by EL 2s cooldown
+    fakeNow += 1000; // past EL 2s cooldown -> test failed sendMessage
+    gameOk = false;
+    const gFail = b.app.sendCommand(1);
+    const afterG1Len = gameSent.length;
+    const noCooldownAfterFail = gFail === false && b.app._lmLegendChatLast === 10000 && (!b.app._lmElSentChat || b.app._lmElSentChat.length === 1);
+    // Test dual delivery (both relay and game open) + tag blocks public op99
+    fakeNow += 3000;
+    relayOpen = true; gameOk = true; b.ctx.LM.isLegendWorld = false; b.app._lmLegendChatLast = 0;
+    const dual1 = b.app.sendCommand(1);
+    fakeNow += 200;
+    const dualBlocked = b.app.sendCommand(1);
+    fakeNow += 600;
+    b.ctx._tag = 'TEAM';
+    const tagged = b.app.sendCommand(1);
+    check('#61: sendCommand enforces 500ms rate limit, EL 2s cooldown only on sent, dual delivery, and tag exclusion',
+      g1 === true && g2 === false && g3 === false && afterG1Len === 1 && noCooldownAfterFail &&
+      dual1 === true && dualBlocked === false && relaySent.length === 2 && gameSent.length === 2 && tagged === true,
+      JSON.stringify({ g1, g2, g3, afterG1Len, noCooldownAfterFail, dual1, dualBlocked, relay: relaySent.length, game: gameSent.length, tagged }));
+  }
+
+  // #62 & #66: serverChatUserId bounded at 1000 while keeping muted IDs, and unmuteChatUser preserves shared nickname mute
+  {
+    const b = boot();
+    b.ctx.textLanguage = { userMuted: '%user% muted', userUnmuted: '%user% unmuted', unmute: 'Unmute' };
+    b.app.chatMutedUsers = {}; b.app.chatMutedUserIDs = [];
+    b.app._lmAskedToast = () => { };
+    vm.runInContext([
+      'application.addChatUser = function ' + mAdd.replace(/^addChatUser/, ''),
+      'application.serverChatUserId = function ' + mSrvId.replace(/^serverChatUserId/, ''),
+      'application.getChatUserNick = function ' + mGetNick.replace(/^getChatUserNick/, ''),
+      'application.muteChatUser = function ' + mMute.replace(/^muteChatUser/, ''),
+      'application.unmuteChatUser = function ' + mUnmute.replace(/^unmuteChatUser/, ''),
+      'application.isChatUserMuted = function ' + mIsMuted.replace(/^isChatUserMuted/, '')
+    ].join(';\n') + ';', b.ctx);
+
+    const mutedIds = [];
+    for (let i = 0; i < 1000; i++) {
+      const id = b.app.serverChatUserId('M' + i);
+      b.app.addChatUser(id, 'M' + i);
+      b.app.muteChatUser(id);
+      mutedIds.push(id);
+    }
+    for (let j = 0; j < 100; j++) b.app.serverChatUserId('U' + j);
+    const bounded = b.app._lmSrvChatIds.size <= 1000;
+    const mutedPreserved = b.app.serverChatUserId('M0') === mutedIds[0] && b.app.serverChatUserId('M999') === mutedIds[999] &&
+      b.app.isChatUserMuted(mutedIds[0]) && b.app.isChatUserMuted(mutedIds[999]);
+
+    // #66 shared nickname unmute
+    b.app.addChatUser(201, 'DupNick'); b.app.muteChatUser(201);
+    b.app.addChatUser(202, 'DupNick'); b.app.muteChatUser(202);
+    b.app.addChatUser(203, 'OtherNick'); b.app.muteChatUser(203);
+    b.app.unmuteChatUser(201);
+    const sharedKept = !b.app.isChatUserMuted(201) && b.app.isChatUserMuted(202) && b.app._lmMutedNicks.has('DupNick') && b.app._lmMutedNicks.has('OtherNick');
+    b.app.unmuteChatUser(202);
+    const lastCleared = !b.app.isChatUserMuted(202) && !b.app._lmMutedNicks.has('DupNick') && b.app._lmMutedNicks.has('OtherNick');
+    b.app.addChatUser(204, ''); b.app.muteChatUser(204); b.app.unmuteChatUser(204);
+    check('#62/#66: srv chat id cache stays <=1000 keeping muted IDs; unmute preserves shared _lmMutedNicks until last ID unmuted',
+      bounded && mutedPreserved && sharedKept && lastCleared);
+  }
+}
+
 console.log(failed ? failed + ' FAILED' : 'all ok');
 process.exit(failed ? 1 : 0);

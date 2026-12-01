@@ -39,8 +39,7 @@ interface LmApplication {
     /* true: sent; false: rate limit, empty or no chat socket; undefined: Expanding Land's 2 s limit */
     sendChatMessage(type: number, message: string): boolean | undefined;
     prepareCommand(command: string): string;
-    /* command: the number n of the quick chat command chatCommand['comm' + n] */
-    sendCommand(command: number): void;
+    sendCommand(command: number): boolean;
     addChatUser(id: LmChatUserId, name: string): void;
     /* the chat id given to a nick of game-server chat (from 0x40000001 up) */
     serverChatUserId(nick: string): number;
@@ -142,11 +141,13 @@ interface LmApplication {
     _lmMutedNicks?: Set<string>;
     _lmChatNicks?: Map<LmChatUserId, string>;
     _lmSrvChatIds?: Map<string, number>;
+    _lmMutedSrvIds?: Map<string, number>;
     _lmSrvChatNext?: number;
     _lmMentionNotifAt?: number;
     _lmIntervalsSet?: boolean;
     _lmSecPt?: { x?: number; y?: number };
-    targetLbgpi?: number;
+    _targetRequestedSkin?: string;
+    targetLbgpi?: number | undefined;
 }
 /* application.user: the agar.io account (economy-handlers.js keeps it on legendmod.user, server JSON
  * of which these are the fields the modules read; dna / coins from the wallet amounts) or the

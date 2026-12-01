@@ -15,6 +15,7 @@ const worldCellUpdatesSrc = _lmReadSource('LMexpress/engine/core/world/world-cel
 const renderWebglCellsSrc = _lmReadSource('LMexpress/engine/core/render/render-webgl-cells.js');
 const economyHandlersSrc = _lmReadSource('LMexpress/engine/core/world/economy-handlers.js');
 const appChatUploadSrc = _lmReadSource('LMexpress/engine/core/app/app-chat-upload.js');
+const appPpv7Src = _lmReadSource('LMexpress/engine/core/app/app-ppv7.js');
 const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-menu.js');
 
 function bodyEnd(src, openIdx, openCh = '{', closeCh = '}') {
@@ -238,6 +239,108 @@ check('the team skins are rebuilt with the teammate nick set', /_lmTeammateNickS
   app.updateTarget('Mate', 'https://www.legendmod.ml/skins/notloaded.png', 100, 100, 500, '#ff0000');
   chk('a target whose skin is still loading shows the same blank picture', attrs['#target-skin img src'] === blank, attrs['#target-skin img src']);
   chk('the HUD markup uses that same picture', appMenuSrc.indexOf('<span id="target-skin"><img src="' + blank + '"') >= 0);
+}
+
+/* ── #63, #64, #67: changeTarget dead-target cleanup, targetLbgpi reset/retention, target skin dedup/retry ── */
+{
+  let fakeNow = 100000;
+  const realDate = Date;
+  const domAttrs = {}, loadCalls = [];
+  const jq = (sel) => {
+    const j = {
+      show() { return j; }, hide() { return j; }, text() { return j; }, html() { return j; },
+      css() { return j; }, addClass() { return j; }, removeClass() { return j; },
+      attr(k, v) { if (v === undefined) return domAttrs[sel + ' ' + k]; domAttrs[sel + ' ' + k] = v; return j; }
+    };
+    return j;
+  };
+  const ctx = {
+    $: jq, console, Number, String, Set, Math, Date: class extends realDate { static now() { return fakeNow; } }, loadCalls,
+    defaultmapsettings: { showTargeting: true },
+    ogario: { resetTargetPosition() { }, setTargetPosition() { } },
+    textLanguage: { targetNotSet: 'not set' }, Languageletter369: 'dead'
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  const app = vm.runInContext('({' + [
+    method(appChatUploadSrc, 'setTarget'),
+    method(appChatUploadSrc, 'setTargetStatus'),
+    method(appChatUploadSrc, 'setTargetingInfo'),
+    method(appChatUploadSrc, 'changeTarget'),
+    method(appChatUploadSrc, 'updateTarget'),
+    method(appPpv7Src, 'checkPlayerID'),
+    method(appSkinsSrc, '_lmSkinCacheKey')
+  ].join(',') + ', escapeHTML: function (s) { return s; }, shortMassFormat: function (m) { return String(m); }, calculateMapSector: function () { return "A1"; },' +
+    ' customSkinsCache: {}, _pendingSkinLoads: new Set(), _failedSkinURLs: {}, _failedSkinRetries: {},' +
+    ' loadSkin: function (cache, url) { loadCalls.push(url); }, teamPlayers: [], targetID: 0, targeting: false })', ctx);
+
+  // #63 changeTarget: all dead clears, wrap works, sparse array works, single alive reselects itself, missing clears
+  const p1 = { id: 1, nick: 'A', skinURL: '', x: 0, y: 0, mass: 100, color: '#111', alive: false };
+  const p2 = { id: 2, nick: 'B', skinURL: '', x: 0, y: 0, mass: 100, color: '#222', alive: false };
+  app.teamPlayers = [p1, p2];
+  app.setTarget(1);
+  app.changeTarget();
+  const clearedAllDead = app.targetStatus === 0 && app.targetID === 0;
+
+  p1.alive = true;
+  app.teamPlayers = [p1];
+  app.setTarget(1);
+  app.changeTarget();
+  const singleAliveKept = app.targetStatus === 1 && app.targetID === 1;
+
+  const p3 = { id: 3, nick: 'C', skinURL: '', x: 0, y: 0, mass: 100, color: '#333', alive: true, lbgpi: 3 };
+  app.teamPlayers = [undefined, p1, undefined, p3];
+  app.changeTarget();
+  const sparseNext = app.targetID === 3;
+  app.changeTarget();
+  const sparseWrap = app.targetID === 1;
+  app.teamPlayers = [p1, p2];
+  app.targetID = 999; // missing target
+  app.changeTarget();
+  const missingPicksFirst = app.targetID === 1;
+  app.teamPlayers = [];
+  app.targetID = 999;
+  app.changeTarget();
+  const emptyClears = app.targetStatus === 0 && app.targetID === 0;
+  check('#63 changeTarget clears when all teammates dead, wraps sparse arrays, preserves single-alive',
+    clearedAllDead && singleAliveKept && sparseNext && sparseWrap && missingPicksFirst && emptyClears);
+
+  // #67 targetLbgpi reset on switch/cancel, retained on same-target metadata omission
+  app.teamPlayers = [p3, p2];
+  app.setTarget(3); // lbgpi: 3
+  const lbgpiSet = app.targetLbgpi === 3;
+  app.updateTarget('C', '', 50, 60, 200, '#333'); // same target omits lbgpi
+  const lbgpiRetained = app.targetLbgpi === 3;
+  p2.alive = true;
+  app.setTarget(2); // target B without lbgpi
+  const lbgpiResetOnSwitch = app.targetLbgpi === undefined;
+  app.updateTarget('B', '', 50, 60, 200, '#222', 4);
+  app.setTargetStatus(0);
+  const lbgpiClearedOnCancel = app.targetLbgpi === undefined;
+  check('#67 targetLbgpi retains across same-target updates, resets on target change and cancellation',
+    lbgpiSet && lbgpiRetained && lbgpiResetOnSwitch && lbgpiClearedOnCancel);
+
+  // #64 target skin loading deduplicates repeated position updates, allows switch & cooldown retry, updates once cached
+  loadCalls.length = 0;
+  const u1 = 'https://www.legendmod.ml/skins/a.png', u2 = 'https://www.legendmod.ml/skins/b.png';
+  app.updateTarget('C', u1, 1, 2, 100, '#fff');
+  app.updateTarget('C', u1, 3, 4, 110, '#fff');
+  app.updateTarget('C', u1, 5, 6, 120, '#fff');
+  const dedupOnce = loadCalls.length === 1 && app.targetSkinURL === '';
+  app.updateTarget('C', u2, 5, 6, 120, '#fff');
+  app.updateTarget('C', u1, 5, 6, 120, '#fff');
+  const reloadOnSwitch = loadCalls.length === 3 && loadCalls[1] === u2 && loadCalls[2] === u1;
+  app._failedSkinURLs[u1] = fakeNow;
+  app.updateTarget('C', u1, 7, 8, 125, '#fff'); // in 30s backoff
+  const backoffBlocked = loadCalls.length === 3;
+  fakeNow += 31000;
+  app.updateTarget('C', u1, 9, 10, 130, '#fff'); // past backoff -> retries
+  const retryAfterBackoff = loadCalls.length === 4;
+  app.customSkinsCache[u1] = { naturalWidth: 64 };
+  app.updateTarget('C', u1, 11, 12, 140, '#fff');
+  const cachedShown = app.targetSkinURL === u1 && domAttrs['#target-skin img src'] === u1 && loadCalls.length === 4;
+  check('#64 updateTarget deduplicates skin loads while pending, supports target switch, cooldown retry and ready display',
+    dedupOnce && reloadOnSwitch && backoffBlocked && retryAfterBackoff && cachedShown);
 }
 
 console.log(failed ? 'FAILED ' + failed : 'all ok');

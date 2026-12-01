@@ -400,6 +400,42 @@ function runRest() {
         );
     }
 
+    /* ═══ 4. #65 generateStrictFooter: XML escaping, #000000 preservation, varint/byte length ═══ */
+    {
+        const uploadSrcFooter = rd('LMexpress/engine/core/app/app-chat-upload.js');
+        const ctx = {
+            console, Object, Number, String, Array, TextEncoder, setInterval: () => 0,
+            $: makeJq({}),
+            toastr: { error() {}, warning() {}, info() {} },
+            _lmG1tag: (t, k) => t + ':' + k,
+            _lmG1e: (s) => String(s),
+            _lmTH: (k, d) => d || k,
+            _lmMergeDescriptors: (t, s) => { Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)); return t; },
+            Settings: {}, drawRender: {}, hotkeysSetup: {}, core: {}, ogario: {}, defaultmapsettings: {}
+        };
+        ctx.window = ctx; ctx.self = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(uploadSrcFooter, ctx, { filename: 'app-chat-upload.js' });
+        const decodeFooter = (arr) => {
+            let i = 1, len = 0, shift = 0;
+            while (i < arr.length) { const b = arr[i++]; len |= (b & 127) << shift; shift += 7; if (!(b & 128)) break; }
+            const payload = arr.slice(i);
+            return { tag: arr[0], len, payloadLen: payload.length, xml: Buffer.from(payload).toString('utf8') };
+        };
+        const fOrd = decodeFooter(ctx.application.generateStrictFooter('Normal', '#E05A00'));
+        const fBlk = decodeFooter(ctx.application.generateStrictFooter('Black', '#000000'));
+        const fEsc = decodeFooter(ctx.application.generateStrictFooter('A&B<c>"\'', '000000'));
+        const fBad = decodeFooter(ctx.application.generateStrictFooter('   ', 'zzzzzz'));
+        check(
+            '#65 generateStrictFooter: preserves #000000 as 0, escapes XML entities, matches varint byte length',
+            fOrd.tag === 18 && fOrd.len === fOrd.payloadLen && fOrd.xml.includes('<string>Normal</string>') && fOrd.xml.includes('<integer>14703104</integer>') &&
+            fBlk.len === fBlk.payloadLen && fBlk.xml.includes('<integer>0</integer>') &&
+            fEsc.len === fEsc.payloadLen && fEsc.xml.includes('<string>A&amp;B&lt;c&gt;&quot;&apos;</string>') && fEsc.xml.includes('<integer>0</integer>') &&
+            fBad.len === fBad.payloadLen && fBad.xml.includes('<string>test</string>') && fBad.xml.includes('<integer>14703104</integer>'),
+            { fOrd, fBlk, fEsc, fBad }
+        );
+    }
+
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }

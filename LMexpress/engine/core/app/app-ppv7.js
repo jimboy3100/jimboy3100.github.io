@@ -1576,7 +1576,7 @@
         checkPlayerID(id) {
             if (id) {
                 for (let length = 0; length < this.teamPlayers.length; length++) {
-                    if (this.teamPlayers[length].id === id) {
+                    if (this.teamPlayers[length] && this.teamPlayers[length].id === id) {
                         return length;
                     }
                 }
@@ -1586,7 +1586,7 @@
         checkPlayerNick(nick) {
             if (nick)
                 for (var length = 0; length < this.teamPlayers.length; length++)
-                    if (this.teamPlayers[length].nick === nick) return length;
+                    if (this.teamPlayers[length] && this.teamPlayers[length].nick === nick) return length;
             return null;
         },
         checkPlayerChat(message) {

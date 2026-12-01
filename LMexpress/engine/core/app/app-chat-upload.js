@@ -151,9 +151,8 @@
                 if (_lmElTeamChat(LM) && legendmod.isSocketOpen()) {
                     if (this.lmLegendChatTooSoon()) {
                         toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.slowDown2s'));
-                        return;
+                        return false;
                     }
-                    this._lmLegendChatLast = Date.now();
                     var fullMsg = currentNick + ': ' + message;
                     var teamView = legendmod.createView(2 + 2 * fullMsg.length + 2);
                     teamView.setUint8(0, 202); // opcode 0xCA
@@ -162,13 +161,15 @@
                         teamView.setUint16(2 + 2 * ti, fullMsg.charCodeAt(ti), true);
                     }
                     teamView.setUint16(2 + 2 * fullMsg.length, 0, true); // null term
-                    legendmod.sendMessage(teamView);
-                    this.lastMessageSentTime = Date.now();
+                    if (legendmod.sendMessage(teamView) === false) return false;
+                    var sentAt = Date.now();
+                    this._lmLegendChatLast = sentAt;
+                    this.lastMessageSentTime = sentAt;
                     /* the server sends team chat to the team mates only, not back to the sender
                      * (teams_chat_recipient): show it here as our own line, like a team mate's line.
                      * Remembered so an echo from a server that does send it back is not shown twice. */
                     var _lmSentT = this._lmElSentChat || (this._lmElSentChat = []);
-                    _lmSentT.push({ text: fullMsg, at: Date.now(), socket: legendmod.socket, team: true });
+                    _lmSentT.push({ text: fullMsg, at: sentAt, socket: legendmod.socket, team: true });
                     if (_lmSentT.length > 8) _lmSentT.shift();
                     try {
                         this.displayChatMessage(new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1'), type, this.playerID, fullMsg, null, currentNick); /* the sent type: a command (102) is shown as a command; null (no relay id yet) equals this.playerID there: an own line, no id tag */
@@ -198,25 +199,32 @@
         },
         sendCommand(command) {
             var _lmCommandText = chatCommand['comm' + command];
-            if (typeof _lmCommandText !== 'string' || !_lmCommandText.length) return;
+            if (typeof _lmCommandText !== 'string' || !_lmCommandText.length) return false;
             var prepareCommand = this.prepareCommand(_lmCommandText);
+            if (!prepareCommand.length || Date.now() - this.lastMessageSentTime < 500) return false;
             /* Expanding Land drops chat within 2 s and restarts its window even for dropped
              * messages: a command hotkey made the next typed message vanish silently */
             if (LM.isLegendWorld && this.lmLegendChatTooSoon()) {
                 toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.slowDown2s'));
-                return;
+                return false;
             }
-            this.sendChatMessage(102, prepareCommand);
+            var sentRelay = !!this.sendChatMessage(102, prepareCommand);
 
-            //		
-            //if (LM.ws.includes("imsolo.pro") && $("#clantag").val() == ""){
-            if (!LM.integrity && LM.serverType !== 'sigmally' && LM.serverType !== 'senpa' && $("#clantag").val() === "" && !_lmElTeamChat(LM)) { /* EL with a stored tag (or in Teams) goes through team chat 202 (sendChatMessage); Sigmally/Senpa have no chat 99 */
-
+            var tagOff = $("#clantag").val() === "" && !(typeof ogarcopythelb === 'object' && ogarcopythelb && ogarcopythelb.clanTag);
+            var sentGame = false;
+            if (!LM.integrity && LM.serverType !== 'sigmally' && LM.serverType !== 'senpa' && tagOff && !_lmElTeamChat(LM) && (!legendmod.isSocketOpen || legendmod.isSocketOpen())) { /* EL with a stored tag (or in Teams) goes through team chat 202 (sendChatMessage); Sigmally/Senpa have no chat 99 */
                 var view = application.buildChat99View(prepareCommand);
-                legendmod.sendMessage(view);
-                if (LM.isLegendWorld) this._lmLegendChatLast = Date.now();
+                sentGame = legendmod.sendMessage(view) !== false;
+                if (sentGame) {
+                    var _sentNow = Date.now();
+                    this.lastMessageSentTime = _sentNow;
+                    if (LM.isLegendWorld) this._lmLegendChatLast = _sentNow;
+                } else if (LM.isLegendWorld && this._lmElSentChat && this._lmElSentChat.length) {
+                    var _lastEcho = this._lmElSentChat[this._lmElSentChat.length - 1];
+                    if (_lastEcho && _lastEcho.text === prepareCommand && !_lastEcho.team) this._lmElSentChat.pop();
+                }
             }
-            //
+            return !!(sentRelay || sentGame);
         },
         addChatUser(id, name) {
             this.chatUsers[id] = name;
@@ -231,16 +239,28 @@
         serverChatUserId(nick) {
             var ids = this._lmSrvChatIds || (this._lmSrvChatIds = new Map());
             nick = String(nick || '');
-            if (!ids.has(nick)) {
-                if (ids.size >= 1000) {
-                    for (var [k, v] of ids) {
-                        if (!this.isChatUserMuted(v)) { ids.delete(k); break; }
-                    }
-                }
-                this._lmSrvChatNext = (this._lmSrvChatNext || 0x40000000) + 1;
-                ids.set(nick, this._lmSrvChatNext);
+            if (this._lmMutedSrvIds && this._lmMutedSrvIds.has(nick)) {
+                var mutedId = /** @type {number} */ (this._lmMutedSrvIds.get(nick));
+                if (this.isChatUserMuted(mutedId)) return mutedId;
+                this._lmMutedSrvIds.delete(nick);
             }
-            return /** @type {number} */ (ids.get(nick)); /* set just above when missing */
+            if (ids.has(nick)) {
+                var existing = /** @type {number} */ (ids.get(nick));
+                ids.delete(nick);
+                ids.set(nick, existing);
+                return existing;
+            }
+            while (ids.size >= 1000) {
+                var oldest = ids.entries().next().value;
+                if (!oldest) break;
+                ids.delete(oldest[0]);
+                if (this.isChatUserMuted(oldest[1])) {
+                    (this._lmMutedSrvIds || (this._lmMutedSrvIds = new Map())).set(oldest[0], oldest[1]);
+                }
+            }
+            this._lmSrvChatNext = (this._lmSrvChatNext || 0x40000000) + 1;
+            ids.set(nick, this._lmSrvChatNext);
+            return this._lmSrvChatNext;
         },
         getChatUserNick(id) {
             if (this.chatUsers.hasOwnProperty(id)) {
@@ -274,11 +294,24 @@
             if (id) {
                 var User = this.chatMutedUserIDs.indexOf(id);
                 if (-1 != User) {
-                    var who = '<strong>' + this.escapeHTML(this.chatMutedUsers[id]) + '</strong>';
+                    var nick = this.chatMutedUsers[id];
+                    var who = '<strong>' + this.escapeHTML(nick) + '</strong>';
                     this.chatMutedUserIDs.splice(User, 1);
-                    if (this._lmMutedNicks) this._lmMutedNicks.delete(this.chatMutedUsers[id]);
-                    this._lmAskedToast('info', textLanguage.userUnmuted.replace("%user%", function () { return who; }));
                     delete this.chatMutedUsers[id];
+                    if (this._lmMutedNicks && nick) {
+                        var nickStillMuted = false;
+                        for (var mi = 0; mi < this.chatMutedUserIDs.length; mi++) {
+                            if (this.chatMutedUsers[this.chatMutedUserIDs[mi]] === nick) {
+                                nickStillMuted = true;
+                                break;
+                            }
+                        }
+                        if (!nickStillMuted) this._lmMutedNicks.delete(nick);
+                    }
+                    if (this._lmMutedSrvIds && nick && this._lmMutedSrvIds.get(nick) === id) {
+                        this._lmMutedSrvIds.delete(nick);
+                    }
+                    this._lmAskedToast('info', textLanguage.userUnmuted.replace("%user%", function () { return who; }));
                 }
             }
         },
@@ -678,8 +711,13 @@
             const userId = this.checkPlayerID(id);
             if (userId !== null && this.teamPlayers[userId]) {
                 const teamPlayer = this.teamPlayers[userId];
+                var prevTargetId = this.targetID;
                 this.targetID = /** @type {number} */ (teamPlayer.id); /* the relay's teammate ids are numbers (app-ppv7.js) */
-                this.updateTarget(teamPlayer.nick, teamPlayer.skinURL, teamPlayer.x, teamPlayer.y, teamPlayer.mass, teamPlayer.color);
+                if (this.targetID !== prevTargetId) {
+                    this._targetRequestedSkin = '';
+                    this.targetLbgpi = (teamPlayer.lbgpi !== undefined && teamPlayer.lbgpi !== null) ? teamPlayer.lbgpi : undefined;
+                }
+                this.updateTarget(teamPlayer.nick, teamPlayer.skinURL, teamPlayer.x, teamPlayer.y, teamPlayer.mass, teamPlayer.color, teamPlayer.lbgpi);
                 if (!teamPlayer.alive) {
                     this.setTargetStatus(2);
                     return;
@@ -696,6 +734,8 @@
                     this.targetID = 0;
                     this.targetNick = '';
                     this.targetSkinURL = '';
+                    this._targetRequestedSkin = '';
+                    this.targetLbgpi = undefined;
                     this.targeting = false;
                     ogario.targeting = false;
                     this.privateMiniMap = false;
@@ -725,81 +765,24 @@
             }
         },
         changeTarget() {
-            var targetId =
-                this.checkPlayerID(
-                    this.targetID
-                );
-
-            var target =
-                null;
-
-            for (
-                var length = 0;
-                length <
-                    this.teamPlayers.length;
-                length++
-            ) {
-                var teamPlayer =
-                    this.teamPlayers[
-                        length
-                    ];
-
-                if (
-                    !teamPlayer ||
-                    !teamPlayer.alive
-                ) {
-                    continue;
-                }
-
-                if (targetId === null) {
-                    targetId =
-                        length;
-
-                    break;
-                }
-
-                if (
-                    length <
-                        targetId &&
-                    target === null
-                ) {
-                    target =
-                        length;
-
-                    continue;
-                }
-
-                if (
-                    length >
-                    targetId
-                ) {
-                    target =
-                        length;
-
+            var targetId = this.checkPlayerID(this.targetID);
+            var list = this.teamPlayers || [];
+            var firstAlive = null;
+            var nextAlive = null;
+            for (var i = 0; i < list.length; i++) {
+                var tp = list[i];
+                if (!tp || !tp.alive) continue;
+                if (firstAlive === null) firstAlive = i;
+                if (targetId !== null && i > targetId) {
+                    nextAlive = i;
                     break;
                 }
             }
-
-            if (target !== null) {
-                targetId =
-                    target;
-            }
-
-            if (
-                targetId !== null &&
-                this.teamPlayers[
-                    targetId
-                ]
-            ) {
-                this.setTarget(
-                    this.teamPlayers[
-                        targetId
-                    ].id
-                );
+            var chosen = nextAlive !== null ? nextAlive : firstAlive;
+            if (chosen !== null && list[chosen]) {
+                this.setTarget(list[chosen].id);
             } else {
-                this.setTargetStatus(
-                    0
-                );
+                this.setTargetStatus(0);
             }
         },
 
@@ -903,75 +886,60 @@
             /*
              * Resolve whichever skin-cache representation is currently ready.
              */
-            var cachedSkin =
-                null;
+            var cachedSkin = null;
             /* the key loadSkin keeps it under (ogario/skinresolver.js: another spelling or a
              * copy of the same file is cached under its canonical URL) */
             var skinKeyUrl = skinUrl && this._lmSkinCacheKey ? this._lmSkinCacheKey(skinUrl) : skinUrl;
+            if (skinUrl && this.customSkinsCache && !(this.customSkinsCache[skinKeyUrl + '_cached2'] || this.customSkinsCache[skinKeyUrl + '_cached'] || this.customSkinsCache[/** @type {string} */ (skinKeyUrl)])) {
+                try {
+                    var _resKey = window.LMSkinResolver && typeof window.LMSkinResolver.key === 'function' ? window.LMSkinResolver.key(skinUrl) : '';
+                    if (_resKey) skinKeyUrl = _resKey;
+                } catch (eR) { }
+            }
 
             if (skinUrl) {
                 cachedSkin =
-                    this.customSkinsCache[
-                        skinKeyUrl +
-                        '_cached2'
-                    ] ||
-                    this.customSkinsCache[
-                        skinKeyUrl +
-                        '_cached'
-                    ] ||
-                    this.customSkinsCache[
-                        /** @type {string} */ (skinKeyUrl) /* skinUrl is set: its key, or skinUrl itself */
-                    ] ||
+                    this.customSkinsCache[skinKeyUrl + '_cached2'] ||
+                    this.customSkinsCache[skinKeyUrl + '_cached'] ||
+                    this.customSkinsCache[/** @type {string} */ (skinKeyUrl)] ||
                     null;
             }
+            var blankSkinUrl = 'https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png';
+            var reqKey = /** @type {string} */ (skinKeyUrl || skinUrl || '');
 
-            if (
-                skinUrl &&
-                cachedSkin
-            ) {
-                $('#target-skin img')
-                    .attr(
-                        'src',
-                        skinKeyUrl
-                    );
-
-                this.targetSkinURL =
-                    skinUrl;
-            } else if (
-                skinUrl &&
-                this.targetSkinURL !==
-                    skinUrl
-            ) {
-                /*
-                 * Start loading the target skin without blocking HUD updates.
-                 */
-                if (
-                    typeof this.loadSkin ===
-                    'function'
-                ) {
-                    this.loadSkin(
-                        this.customSkinsCache,
-                        skinUrl
-                    );
+            if (skinUrl && cachedSkin && !cachedSkin._failed) {
+                var readySrc = /** @type {string} */ (skinKeyUrl);
+                if ($('#target-skin img').attr('src') !== readySrc) {
+                    $('#target-skin img').attr('src', readySrc);
                 }
-
-                $('#target-skin img')
-                    .attr(
-                        'src',
-                        'https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png'
-                    );
-
-                this.targetSkinURL =
-                    '';
-            } else if (!skinUrl) {
-                $('#target-skin img')
-                    .attr(
-                        'src',
-                        'https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png'
-                    );
-
-                this.targetSkinURL =
-                    '';
+                if (typeof this._lmTouchSkin === 'function') this._lmTouchSkin(readySrc);
+                this.targetSkinURL = skinUrl;
+                this._targetRequestedSkin = '';
+            } else if (skinUrl) {
+                /* Track requested URL separately from targetSkinURL so position updates don't spam
+                 * loadSkin or blank src mutations while loading/on cooldown; allow retry after backoff. */
+                var pendingSet = this._pendingSkinLoads;
+                var failedMap = this._failedSkinURLs;
+                var isPending = !!(pendingSet && (pendingSet.has(reqKey) || pendingSet.has(skinUrl)));
+                var failTime = failedMap ? (failedMap[reqKey] || failedMap[skinUrl]) : 0;
+                var failRetries = (this._failedSkinRetries && (this._failedSkinRetries[reqKey] || this._failedSkinRetries[skinUrl])) || 0;
+                var retryReady = !!(failTime && (Date.now() - failTime) >= Math.min(30000 * Math.pow(2, failRetries), 600000));
+                if (!isPending && (this._targetRequestedSkin !== reqKey || retryReady) && (!failTime || retryReady)) {
+                    this._targetRequestedSkin = reqKey;
+                    if (typeof this.loadSkin === 'function') {
+                        this.loadSkin(this.customSkinsCache, skinUrl);
+                    }
+                }
+                if ($('#target-skin img').attr('src') !== blankSkinUrl) {
+                    $('#target-skin img').attr('src', blankSkinUrl);
+                }
+                this.targetSkinURL = '';
+            } else {
+                if ($('#target-skin img').attr('src') !== blankSkinUrl) {
+                    $('#target-skin img').attr('src', blankSkinUrl);
+                }
+                this.targetSkinURL = '';
+                this._targetRequestedSkin = '';
             }
 
             $('#target-status')
@@ -1074,18 +1042,22 @@
 
         // --- 1. STRICT PROTOCOL HANDLER (VER 4.4 - FINAL) ---
         writeVarint(value) {
+            var v = (typeof value === 'number' && isFinite(value) && value >= 0) ? (value >>> 0) : 0;
             let bytes = [];
-            while (value > 127) {
-                bytes.push((value & 127) | 128);
-                value >>>= 7;
+            while (v > 127) {
+                bytes.push((v & 127) | 128);
+                v >>>= 7;
             }
-            bytes.push(value);
+            bytes.push(v);
             return bytes;
         },
         generateStrictFooter(name, colorHex) {
-            const colorInt = parseInt(colorHex.replace(/^#/, ''), 16) || 14703104;
+            var hex = typeof colorHex === 'string' ? colorHex.trim().replace(/^#/, '') : '';
+            var colorInt = /^[0-9a-fA-F]{6}$/.test(hex) ? parseInt(hex, 16) : 14703104;
             const timestamp = 1766099274; // Matches your sniffer
-            const safeName = name.replace(/[^\x20-\x7E]/g, "").substring(0, 15) || "test";
+            var rawName = typeof name === 'string' ? name.replace(/[^\x20-\x7E]/g, "").substring(0, 15) : "";
+            if (rawName.trim() === "") rawName = "test";
+            const safeName = _lmEscapeSkinXml(rawName);
 
             // BUILDING XML EXACTLY AS SNIFFED (DO NOT ADD EXTRA SPACES)
             const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' +
@@ -1103,9 +1075,11 @@
                 '</dict>\n' +
                 '</plist>';
 
-            let xmlBytes = [];
-            for (let i = 0; i < xml.length; i++) {
-                xmlBytes.push(xml.charCodeAt(i) & 0xFF);
+            let xmlBytes = typeof TextEncoder !== 'undefined'
+                ? Array.from(new TextEncoder().encode(xml))
+                : [];
+            if (!xmlBytes.length && xml.length) {
+                for (let i = 0; i < xml.length; i++) xmlBytes.push(xml.charCodeAt(i) & 0xFF);
             }
 
             const xmlLenVarint = this.writeVarint(xmlBytes.length);
@@ -1771,17 +1745,7 @@
                 colorInt = 14703104;
             }
 
-            /** @param {unknown} value */
-            function escapeSkinXml(value) {
-                return String(value)
-                    .replace(/&/g, "&amp;")
-                    .replace(/</g, "&lt;")
-                    .replace(/>/g, "&gt;")
-                    .replace(/"/g, "&quot;")
-                    .replace(/'/g, "&apos;");
-            }
-
-            var safeName = escapeSkinXml(
+            var safeName = _lmEscapeSkinXml(
                 String(skinName || "My Skin")
                     .replace(/[^\x20-\x7E]/g, "")
                     .substring(0, 15)
@@ -1796,7 +1760,7 @@
                     '<array>\n' +
                     indexedSubscriptions
                         .map(function (item) {
-                            return '      <string>' + escapeSkinXml(item) + '</string>';
+                            return '      <string>' + _lmEscapeSkinXml(item) + '</string>';
                         })
                         .join('\n') +
                     '\n    </array>';
@@ -2363,6 +2327,16 @@
         configurable: true,
         enumerable: true
     });
+
+    /** @param {unknown} value */
+    function _lmEscapeSkinXml(value) {
+        return String(value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&apos;");
+    }
 
     window._lmCore_app_chat_upload = true;
 })();
