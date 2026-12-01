@@ -369,7 +369,7 @@ cursor:pointer;
 <!-- opened from Legend Mod: the theme and language come with the link (#lm=...); direct visitors keep this page as it is -->
 <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8" data-lm-css="site"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=cdb89f65b8d5" data-areas="site-skinrotator" charset="utf-8"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=d0f25a8a2500" data-areas="site-skinrotator" charset="utf-8"></script>
 <link rel="stylesheet" href="/css/website/public-fonts.css?v=efddb7909847">
 <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
 <link rel="stylesheet" href="/css/website/public-utilities.css?v=15c1c09629f8">
@@ -386,20 +386,20 @@ cursor:pointer;
 
 </center><div class="lm-rotator-workspace"><div class="lm-rotator-preview"><img class='img' id="preview" alt="Skin rotation preview" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
   <div>
-  <input style="width:250px" value="500" id="speed" type="range" min="10" max="1000">
+  <input style="width:250px" value="500" id="speed" aria-label="Rotation interval (ms)" data-i18n-aria-label="site.skinrotator.rotationInterval" type="range" min="10" max="1000">
 </div>
 </div><div class="lm-rotator-code">
  <div class="topright"><span data-i18n="site.skinrotator.forVanillaGameVisible">* For vanilla game (visible to actual user)</span>
  <br><span data-i18n-html="site.skinrotator.forRagaMod" data-i18n-vars="{&quot;0&quot;:&quot;<img src=\&quot;https://www.legendmod.ml/LMexpress/skins/vanilla/iconMinions.png\&quot; alt=\&quot;\&quot; width=\&quot;25\&quot; height=\&quot;20\&quot;><a target=\&quot;_blank\&quot; href=\&quot;https://chrome.google.com/webstore/detail/raga-minions/dbcocnmfmbpgfgffogfckoljdjcefgko\&quot; rel=\&quot;noopener\&quot;><b style=\&quot;color:#FF0000\&quot;>Raga</b></a>&quot;}">** For <img src="https://www.legendmod.ml/LMexpress/skins/vanilla/iconMinions.png" alt="" width="25" height="20"><a target="_blank" href="https://chrome.google.com/webstore/detail/raga-minions/dbcocnmfmbpgfgffogfckoljdjcefgko" rel="noopener"><b style="color:#FF0000">Raga</b></a> mod (visible to all Raga users)</span>
  <br><span data-i18n-html="site.skinrotator.generateNickname">*** Generate <a target="_blank" href="https://jimboy3100.github.io/nicks" rel="noopener"><b style="color:#FF0000">nickname</b></a></span></div>
 <div id="tab" style="width:100%">
-<span data-i18n="site.skinrotator.version" style="display:inline; font-size: 25px;">Version:</span> <select id="ss-select-agarVersionDestinations" onchange="changeFunction()" class="form-control" required="" style="display:inline; width: 160px; margin-top: -30px;font-size: 25px;"></select>
+<span data-i18n="site.skinrotator.version" style="display:inline; font-size: 25px;">Version:</span> <select id="ss-select-agarVersionDestinations" aria-label="Version" data-i18n-aria-label="site.skinrotator.version" onchange="changeFunction()" class="form-control" required="" style="display:inline; width: 160px; margin-top: -30px;font-size: 25px;"></select>
 <a data-i18n="site.skinrotator.webConsoleF12" class="tabActive" id="wc" href="javascript:void(0);">Web console [F12]</a>
 <a data-i18n="site.skinrotator.tampermonkeyGreasemonkey" class="tab" id="tm" href="javascript:void(0);">Tampermonkey | Greasemonkey</a>
 </div>
 <div id="btn">
 <button type="button" data-i18n="site.skinrotator.copy" id="copy">Copy</button><button type="button" data-i18n="site.skinrotator.clear" id="clear">Clear</button></div>
-<textarea id="textarea" onclick="sA('textarea')" readonly></textarea></div></div>
+<textarea id="textarea" aria-label="Generated script" data-i18n-aria-label="site.skinrotator.generatedScript" onclick="sA('textarea')" readonly></textarea></div></div>
 <div class="page"></div>
 <div id="result"><a target="_blank" href="https://www.legendmod.ml/" rel="noopener"><font size="5" color="#FF0000"><b data-i18n="site.skinrotator.newVersionHere">[NEW VERSION HERE]</b></font></a></div>
 
