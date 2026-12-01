@@ -18,6 +18,17 @@
         return String(value).trim();
     }
 
+    /* Normalize the server account ID and official bridge ID identically. */
+    /** @param {unknown} value @returns {string} */
+    window._lmNormalizeOfficialUID = function (value) {
+        if (typeof value !== 'string') return '';
+        var parts = value.split('$');
+        if (parts.length > 2 || (parts.length === 2 && !/^(google|facebook)$/i.test(parts[0]))) return '';
+        var uid = parts[parts.length - 1];
+        if (!/^[A-Za-z0-9_-]{8,128}$/.test(uid) || /^(undefined|null|guest|0+)$/i.test(uid)) return '';
+        return uid;
+    };
+
     /** @param {string} key @param {string} value */
     function saveIdentityValue(key, value) {
         /*
@@ -193,9 +204,7 @@
         }
 
         var uid =
-            cleanIdentityValue(
-                officialUser.id
-            );
+            window._lmNormalizeOfficialUID(officialUser.id);
 
         var encodedUid =
             cleanIdentityValue(
@@ -218,24 +227,19 @@
             );
 
         var changed = false;
+        if (!uid) return false;
 
         if (
             uid &&
             uid !== "0"
         ) {
+            if (window.agarioUID !== uid) window.agarioEncodedUID = '';
             window.agarioUID = uid;
 
             saveIdentityValue(
                 "agarioUID",
                 uid
             );
-
-            if (
-                typeof window.syncProfileTabUI ===
-                "function"
-            ) {
-                window.syncProfileTabUI();
-            }
 
             changed = true;
         }
@@ -314,9 +318,7 @@
             }
 
             var uid =
-                cleanIdentityValue(
-                    detail.id
-                );
+                window._lmNormalizeOfficialUID(detail.id);
 
             if (
                 !uid ||
@@ -325,19 +327,13 @@
                 return;
             }
 
+            if (window.agarioUID !== uid) window.agarioEncodedUID = '';
             window.agarioUID = uid;
 
             saveIdentityValue(
                 "agarioUID",
                 uid
             );
-
-            if (
-                typeof window.syncProfileTabUI ===
-                "function"
-            ) {
-                window.syncProfileTabUI();
-            }
 
             var profileName =
                 cleanIdentityValue(

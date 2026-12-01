@@ -218,16 +218,7 @@
         window._lmSkinEncodeJobId = (window._lmSkinEncodeJobId || 0) + 1;
         if (typeof LM.shop.setProcessedSkinBuffer === 'function') LM.shop.setProcessedSkinBuffer(null);
 
-        try {
-            if (!window.agarioUID) {
-                window.agarioUID = localStorage.getItem('agarioUID') || '';
-            }
-            if (!window.agarioEncodedUID) {
-                window.agarioEncodedUID = localStorage.getItem('agarioEncodedUID') || '';
-            }
-        } catch (error) {
-            console.warn('[SHOP] Could not restore Agar.io identity:', error);
-        }
+        /* Account credentials must come from the live login, never storage. */
 
         if (!window.agarioEncodedUID) {
             if (window.toastr) {

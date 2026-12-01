@@ -567,7 +567,7 @@ check('no uncaught errors logged', () => !warns.some(w => w.startsWith('ERROR'))
         h.handleMessage(new DataView(b.buffer, 128, 1050));
         if (ctx.agarioUID !== undefined || ctx.testobjects !== undefined) envOk = false;
     }
-    // Valid >1000B offset subview must read ONLY its own bytes (inner UID), never outer poison before byteOffset
+    // Valid >1000B offset subview must read only its own bytes and never write account identity from raw text.
     const largeBuf = new Uint8Array(1300).fill(0x20);
     largeBuf.set(poison, 0);
     const off = 100;
@@ -577,9 +577,9 @@ check('no uncaught errors logged', () => !warns.some(w => w.startsWith('ERROR'))
     const hdr = [102, 8, 1, 18, innerLen, 8, 11, 26, innerStr.length];
     largeBuf.set(hdr, off);
     largeBuf.set(innerStr, off + hdr.length);
-    ctx.agarioUID = undefined;
+    ctx.agarioUID = 'decoded-authoritative-uid';
     h.handleMessage(new DataView(largeBuf.buffer, off, 1050));
-    const sliceOk = typeof ctx.agarioUID === 'string' && ctx.agarioUID.indexOf('INNERUID') === 0 && String(ctx.testobjects2 || '').indexOf('BADOUTERUID') === -1;
+    const sliceOk = ctx.agarioUID === 'decoded-authoritative-uid' && String(ctx.testobjects2 || '').includes('INNERUID') && !String(ctx.testobjects2 || '').includes('BADOUTERUID');
     h.onMobileData = oldOm; ctx.LM = oldLm; ctx.agarioUID = oldUid; ctx.testobjects = oldTo; ctx.testobjects2 = oldTo2;
     ctx.application.findOwnedVanillaSkin = oldFind; ctx.syncProfileTabUI = oldSync;
     if (hadUidCtrl) ctx.UIDcontroller = oldUidCtrl; else delete ctx.UIDcontroller;

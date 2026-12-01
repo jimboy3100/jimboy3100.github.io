@@ -1369,7 +1369,7 @@
                                 try { _lmVanillaPreviewSync(); } catch (e) { }
                                 //window.UserVanillaSkin = "https://configs-web.agario.miniclippt.com/live/" + window.agarversion + temp.charAt(0).toUpperCase() + temp.slice(1) + '.png'
                             }
-                            if (_lmRawAgario) window.agarioUID = window.testobjects2.split('$')[1].substr(0, 36);
+                            /* Account UID is owned by the decoded type-11 response. */
                             if (
                                 typeof window.syncProfileTabUI ===
                                 'function'
@@ -1446,13 +1446,7 @@
                             window.checkOneTheUID = true;
                             UIDfunction();
                         }
-                        if (_lmRawAgario && window.testobjects2.split('" ')[1]) {
-                            window.agarioEncodedUID = window.testobjects2.split('" ')[1].split('=')[0] + "%3D";
-                        }
-                        else if (_lmRawAgario && window.testobjects2.split('"�\x01')[1]) { //6/8/2024 fix
-                            //window.agarioEncodedUID = window.testobjects2.split('"?\x01')[1].split('=')[0] + "%3D"; 
-                            window.agarioEncodedUID = window.testobjects2.split('"�\x01')[1].split('=')[0] + "%3D"; //3/11/2024 TEST
-                        }
+                        /* Xsolla token is owned by the decoded type-11 response. */
 
                     }
 
@@ -2728,23 +2722,21 @@
                         this.updateUserInfo(u.userInfo);
                     } catch (e) { console.error('[LW 102] updateUserInfo error:', e); }
 
-                    /* agar.io UID and xsolla token from the decoded login. The raw-text parse in
-                     * case 102 only reads an uncompressed reply (> 1000 bytes), so a compressed
-                     * login left them empty; for an uncompressed one it still runs after this.
-                     * Official: id after "provider$", xsollaToken = urlEncode(tokens.xsolla). */
+                    /* The decoded response owns UID and Xsolla token, not raw packet text. */
                     try {
                         if (this.serverType === 'agario' && !LM.isLegendWorld && u) {
-                            var _uidParts = (u.userInfo && u.userInfo.userId) ? String(u.userInfo.userId).split('$') : [];
-                            if (_uidParts.length >= 2 && _uidParts[1]) {
-                                window.agarioUID = _uidParts[1].substr(0, 36);
-                                $("#UserProfileUUID1").val(window.agarioUID);
-                                if (typeof window.syncProfileTabUI === 'function') window.syncProfileTabUI();
-                            }
-                            if (u.tokens && u.tokens.xsolla) {
-                                window.agarioEncodedUID = encodeURIComponent(String(u.tokens.xsolla));
-                            }
+                            var _uid = window._lmNormalizeOfficialUID(u.userInfo && u.userInfo.userId);
+                            var _xsolla = _uid && u.tokens && u.tokens.xsolla
+                                ? encodeURIComponent(String(u.tokens.xsolla)) : '';
+                            window.agarioUID = _uid;
+                            window.agarioEncodedUID = _xsolla;
+                            $("#UserProfileUUID1").val(_uid);
                         }
-                    } catch (e) { console.error('[LM 102] agar.io UID from login error:', e); }
+                    } catch (e) {
+                        window.agarioUID = '';
+                        window.agarioEncodedUID = '';
+                        console.error('[LM 102] agar.io UID from login error:', e);
+                    }
                     /* Expanding Land: tokens.auth is "el$<numeric uid>" (LegendWorld proto102.c); the
                      * raw-text parse that used to read it is skipped there. */
                     try {
@@ -2760,6 +2752,10 @@
                         this.user.unapprovedSkins = u.userUnapprovedSkinsIds;
 
                     }
+
+                    /* Refresh after both identifiers and profile data have been set. */
+                    if (typeof window._lmRefreshIdentityUI === 'function') window._lmRefreshIdentityUI();
+                    else if (typeof window.syncProfileTabUI === 'function') window.syncProfileTabUI();
 
                     /* LW: Show agar.io-style login notification after confirmed
                      * server login (protobuf type-11). Uses server-confirmed data. */

@@ -101,7 +101,7 @@
 
         var isUserLoggedIn = /** @type {LmAuthApi} */ (LM.auth).isLoggedIn();
         var hasUserUID = /** @type {LmAuthApi} */ (LM.auth).hasValidUID();
-        var buttonsEnabled = (window.loggedIn === true) && !!uid;
+        var buttonsEnabled = isUserLoggedIn && hasUserUID;
 
         var menuBtns = $('#SpecialDealsBtn, #lm-extended-menu-btns button:not(#lm-claim-remind)');
         menuBtns.prop('disabled', !buttonsEnabled).attr('aria-disabled', buttonsEnabled ? 'false' : 'true');

@@ -569,5 +569,59 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
   ok(sp.indexOf('window.lmProtocolAudit.ghostByte(this, view.getUint8(offset - 1), i, this.ghostCells[i]);') > 0 && sp.indexOf('window.lmProtocolAudit.lb54Board(this, _lm54H,') > 0 &&
     sp.split('protoFields(this, u.type, u, _lm102').length === 3, 'Idea 10 spect.js hooks');
 }
+// Account identity: independent wire fixtures, real decoder and both production login paths.
+{
+  const read = rel => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+  const identity = read('LMexpress/engine/core/agar-config/agar-identity.js');
+  const authSrc = read('LMexpress/modules/auth/auth.js');
+  const normStart = identity.indexOf('    window._lmNormalizeOfficialUID = function');
+  const normEnd = identity.indexOf('\n    };', normStart) + 7;
+  const loginStart = pdSrc.indexOf('                case 11:\n                    /* Without the sub-message');
+  const loginEnd = pdSrc.indexOf('                case 20:', loginStart);
+  const rawStart = pdSrc.indexOf('                case 102:\n                    if (data.byteLength < 2)');
+  const rawEnd = pdSrc.indexOf('                    try {\n                    const node = new window._lmPbNode', rawStart);
+  const cat = (...p) => Buffer.concat(p);
+  const v = x => { const a = []; do { a.push((x & 127) | (x > 127 ? 128 : 0)); x >>>= 7; } while (x); return Buffer.from(a); };
+  const f = (i, s) => { s = Buffer.from(s); return cat(v(i * 8 + 2), v(s.length), s); };
+  const n = (i, x) => cat(v(i * 8), v(x));
+  const uid = '12345678-1234-1234-1234-123456789abc';
+  for (const [label, opaque, wireId, pad, token, want] of [
+    ['short prefixed', 'opaque', 'google$' + uid, 0, 'test+token=', uid],
+    ['long prefixed', 'opaque', 'facebook$' + uid, 1100, 'test+token=', uid],
+    ['earlier unrelated dollar field', 'opaque$bad$rest', 'google$' + uid, 1100, 'test+token=', uid],
+    ['bare UUID', 'opaque', uid, 0, 'test+token=', uid],
+    ['ambiguous ID', 'opaque', 'google$bad$' + uid, 0, 'test+token=', ''],
+    ['missing ID', 'opaque', '', 0, 'test+token=', ''],
+    ['guest prefix', 'opaque', 'guest$' + uid, 0, 'test+token=', ''],
+    ['missing shop token', 'opaque', 'google$' + uid, 0, '', uid]
+  ]) {
+    const login = cat(f(1, cat(f(1, opaque), f(4, token))), f(7, cat(f(1, wireId), f(2, 'Example'), n(4, 101))), f(8, n(1, 123)), f(9, cat(f(2, 'coins'), n(3, 1380))), ...(pad ? [f(99, 'x'.repeat(pad))] : []));
+    const packet = cat(Buffer.from([102]), n(1, 1), f(2, cat(n(1, 11), f(11, login))));
+    const w = { console, Uint8Array, ArrayBuffer, DataView, TextDecoder, Buffer, Date, setTimeout: () => 1, clearTimeout() {},
+      localStorage: { removeItem() {} }, $: () => ({ val() {} }), UIDcontroller: false,
+      agarioUID: 'old-account-uid', agarioEncodedUID: 'old-token',
+      application: { findOwnedVanillaSkin() {} }, _lmVanillaPreviewSync() {}, setLevelProgressBar() {},
+      callEveryFullHourCoinDigger() {}, defaultmapsettings: {} };
+    w.window = w; w.LM = w; w.legendmod = w; w.serverType = 'agario'; w.isSocketOpen = () => true;
+    const sync = [];
+    w.syncProfileTabUI = () => sync.push([w.agarioUID, w.agarioEncodedUID]);
+    for (const k of ['updateWalletInfo', 'displayActiveBoosts', 'displayStats', 'updateEvents', 'displayActiveQuests', 'createSkinsHTML', 'updateUserSettings', 'updatePotions']) w[k] = () => {};
+    w.updateUserInfo = i => { w.user.userId = i.userId; w.user.level = i.level; };
+    vm.createContext(w);
+    vm.runInContext(read('LMexpress/vendor/protobuf.min.js'), w);
+    vm.runInContext(read('LMexpress/proto.decoder.js'), w);
+    vm.runInContext(identity.slice(normStart, normEnd), w);
+    const runLogin = vm.runInContext('(function(r){switch(11){' + pdSrc.slice(loginStart, loginEnd) + '}})', w);
+    w.onMobileData = msg => runLogin.call(w, w.decodeMobileData(msg));
+    w.data = new DataView(Uint8Array.from(packet).buffer);
+    vm.runInContext('(function(data){switch(102){' + pdSrc.slice(rawStart, rawEnd) + 'break;}}).call(window,data)', w);
+    vm.runInContext(authSrc, w);
+    const expectedToken = want && token ? encodeURIComponent(token) : '';
+    ok(w.agarioUID === want && w.agarioEncodedUID === expectedToken &&
+      w.loggedIn === true && w.user.level === 101 && w.LM.auth.hasValidUID() === !!want &&
+      sync.length > 0 && sync.every(pair => pair[0] === want && pair[1] === expectedToken),
+      'account login: ' + label + ' retains only decoded credentials and syncs complete state');
+  }
+}
 console.log(failed ? failed + ' check(s) failed' : 'all native protobuf checks passed');
 process.exit(failed ? 1 : 0);

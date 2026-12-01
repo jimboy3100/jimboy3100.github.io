@@ -48,7 +48,7 @@
         var uid = typeof window.agarioUID === 'string' ? window.agarioUID.trim() : '';
         if (!uid) return '';
         var normalized = uid.toLowerCase();
-        if (uid.length < 8 || uid.indexOf('$') !== -1 || uid === '0' ||
+        if (uid.length < 8 || /[\x00-\x20\x7f$]/.test(uid) || uid === '0' ||
             normalized === 'null' || normalized === 'undefined') {
             return '';
         }
