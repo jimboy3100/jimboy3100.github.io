@@ -1254,6 +1254,18 @@ now = load(); G = groups();
             check('ghost fixture 6 inside its own stalled unit\'s view: drawn', drawn(X(), fix6[5][1](), () => { g.window.spects = [view({ number: 2, _lmWorldStamp: () => Date.now() - 5000 })]; slots([2]); }) === 1);
             const mv = fix6.map(([, cells, off]) => 1 - drawn(X(), cells(), () => { slots(off); LM.srvViewMinX = LM.srvViewMinY = -2000; LM.srvViewMaxX = LM.srvViewMaxY = 2000; LM._lmLastWorldUpdate = Date.now(); })).join('');
             check('ghost fixtures inside the fresh main view: all hidden (his cells there, or he is not)', mv === '111111', mv);
+            LM.srvViewMinX = LM.srvViewMinY = LM.srvViewMaxX = LM.srvViewMaxY = NaN; LM._lmLastWorldUpdate = 0;
+            const spSrc = _lmReadSource(_lmResolvePath('ogario/spect.js'));
+            const feedFn = new Function('return ({' + spSrc.slice(spSrc.indexOf('    _lmFeedOk() {'), spSrc.indexOf('    /** @param {\'WAITING_BORDER\'', spSrc.indexOf('    _lmFeedOk() {'))) + '})._lmFeedOk;')();
+            const shutSock = { readyState: 1 };
+            const shedTile = view({ number: 3, tile: 0, player: false, socket: shutSock, _lmTQShut: shutSock, mapOffsetFixed: true, integrity: true, _lmOri: 'VERIFIED', _lmFeedOk: feedFn });
+            shedTile._lmCoverageOk = (now) => shedTile._lmFeedOk() && now - shedTile._lmWorldStamp() <= 3000;
+            const shRes = covered(shedTile);
+            shedTile._lmTQShut = null;
+            const okRes = fix6.map(([, cells, off]) => 1 - drawn(X(), cells(), () => { g.window.spects = [shedTile]; slots(off); g.lmMbFrameHide(); })).join('');
+            g.window.spects = [];
+            check('#75 ghost fixtures under a shed Full Map tile (pre-onclose, real _lmFeedOk): identity verdicts only (' + ident + '), untouched hides non-ambiguous (' + okRes + ')',
+                shRes === ident && okRes === '110111', shRes + ' / ' + okRes);
         }
     }
     /* one pass over the cells: 50 ghosts and 4000 cells */

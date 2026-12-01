@@ -3349,6 +3349,7 @@ class Spect {
      * copy at its place; CONFLICTED: not where it has one at a mirrored place, lmMbFrameHide).
      */
     _lmFeedOk() {
+        if (this.tile != null && this.socket && this._lmTQShut === this.socket) return false;
         if (!this.mapOffsetFixed) return false;
         return !this.integrity || this._lmSameFrame || this._lmOri === 'VERIFIED';
     }

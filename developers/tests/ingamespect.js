@@ -1568,6 +1568,57 @@ for (const withUnit of [false, true]) {
         const camAge = Date.now() - r._lmCamAt;
         check('    ... a real camera (17): not applied while queued, applied when handled, stamped with its receive time (GQ-R02: 50 ms in the queue)' + tag,
             before === 0 && r._lmCamAt > 0 && camAge >= 50 && camAge < 80 && r.viewX === 1200 && r.viewY === -800, [before, camAge, r.viewX].join());
+        /* #75: all-stale queue records (no live best): _lmTQShed returns false cleanly, keeps queue order,
+         * and does not discard a live delta arriving afterward */
+        log.length = 0;
+        const staleSock = U[0].socket, stSh0 = Q.shed, stRn0 = Q.renewed, stDrop0 = Q.dropped;
+        U[0].socket = { readyState: 1, send() {}, close() {} }; U[0].connectionGeneration = (U[0].connectionGeneration || 0) + 1;
+        Q.q.push(U[0], staleSock, (U[0].connectionGeneration - 1), { data: new ArrayBuffer(1), tag: 'stale1' }, clock);
+        Q.q.push(U[0], staleSock, (U[0].connectionGeneration - 1), { data: new ArrayBuffer(1), tag: 'stale2' }, clock);
+        const shedNone = K._lmTQShed(clock, true);
+        send(U[1], 'liveAfterStale');
+        pump();
+        check('    ... #75 all-stale queue records: _lmTQShed finds no live best (false), stale dropped, live delta preserved in order' + tag,
+            shedNone === false && Q.shed === stSh0 && Q.renewed === stRn0 && Q.dropped - stDrop0 === 2 &&
+            U[0]._lmTQShut === null && log.join() === U[1].number + ':liveAfterStale',
+            [shedNone, Q.shed - stSh0, Q.renewed - stRn0, Q.dropped - stDrop0, U[0]._lmTQShut, log.join()].join(' / '));
+        /* #75: verified fresh passive tile shed before onclose (even if sock.close throws) must cease
+         * _lmFeedOk / _lmCoverageOk / lmSrcContributes / lmFullMapHealth calibrated/covers/contributes immediately;
+         * new socket via resetConnectionState clears _lmTQShut and waits for _lmWorldAt > 0 */
+        const tShed = U[2], tKeep = U[4];
+        const prepTile = (t) => {
+            t.mapOffsetFixed = true; t._lmOriSet('VERIFIED');
+            t._lmCamAt = Date.now(); t._lmWorldAt = Date.now(); t.integrity = true; t._openedAt = Date.now();
+        };
+        prepTile(tShed); prepTile(tKeep);
+        e.LM._lmLastWorldUpdate = Date.now(); e.LM.mapOffsetFixed = true;
+        const preContrib = e.ctx.lmSrcContributes(tShed, Date.now()) && tShed._lmCoverageOk(Date.now()) && tShed._lmFeedOk();
+        const oldShedSock = tShed.socket;
+        oldShedSock.close = () => { throw new Error('close threw'); };
+        K.LM_TILE_Q_MAX = 2;
+        tShed.socket.onmessage({ data: new ArrayBuffer(1), tag: 'ov1' });
+        tShed.socket.onmessage({ data: new ArrayBuffer(1), tag: 'ov2' });
+        K.LM_TILE_Q_MAX = 1500;
+        tShed.socket.onmessage({ data: new ArrayBuffer(1), tag: 'lateDrop' });
+        const shutSet = tShed._lmTQShut === oldShedSock;
+        const hMid = e.ctx.lmFullMapHealth().perTile;
+        const pMidShed = hMid.find((x) => x.number === tShed.number);
+        const pMidKeep = hMid.find((x) => x.number === tKeep.number);
+        const midStop = tShed._lmFeedOk() === false && tShed._lmCoverageOk(Date.now()) === false &&
+            e.ctx.lmSrcContributes(tShed, Date.now()) === false &&
+            pMidShed.calibrated === false && pMidShed.covers === false && pMidShed.contributes === false &&
+            pMidKeep.calibrated === true && pMidKeep.covers === true && pMidKeep.contributes === true;
+        const prevOldShutCheck = (() => { tShed.socket = { readyState: 1, send() {}, close() {} }; const ok = tShed._lmFeedOk(); tShed.socket = oldShedSock; return ok; })();
+        tShed.resetConnectionState();
+        const afterResetNull = tShed._lmTQShut === null && tShed._lmWorldStamp() === 0;
+        tShed.connect(); e.handshake(tShed); tShed.mapOffsetFixed = true; tShed._lmOriSet('VERIFIED'); tShed._lmCamAt = Date.now();
+        const beforeWorld = e.ctx.lmSrcContributes(tShed, Date.now()) === false && tShed._lmFeedOk() === true;
+        tShed._lmWorldAt = Date.now();
+        const afterWorld = e.ctx.lmSrcContributes(tShed, Date.now()) === true;
+        pump();
+        check('    ... #75 shed tile (sock.close throws, pre-onclose): _lmFeedOk/_lmCoverageOk/lmSrcContributes/health false at once; sibling ok; reset clears _lmTQShut and awaits first world packet' + tag,
+            preContrib && shutSet && midStop && prevOldShutCheck && afterResetNull && beforeWorld && afterWorld,
+            JSON.stringify({ preContrib, shutSet, midStop, prevOldShutCheck, afterResetNull, beforeWorld, afterWorld, pMidShed, pMidKeep }));
         e.app.setShowFullSpectator();
     }
     /* (35) plan 12B: a spectator's _lmTileState has one writer, Spect#_lmTileTo, and the table
