@@ -72,7 +72,7 @@ function run(pathname, stored, enabled, opts) {
     /* the downloads: the failed ones, each followed by the timer of the next try */
     for (let i = 0; i < 4 && msgCb; i++) {
         const cb = msgCb; msgCb = null;
-        cb(fails-- > 0 ? { error: 'status 503' } : { data: opts.data || '<html><body>LEGEND</body></html>' });
+        cb(fails-- > 0 ? { error: 'status 503' } : { data: opts.data === undefined ? '<html><head><script src="https://www.legendmod.ml/LMexpress/LMexpress.js?v=3.700"></script></head><body>LEGEND' + 'x'.repeat(1200) + '</body></html>' : opts.data });
         runTimers();
     }
     return { log, sync, ls, ss, written, pages, ctx, asked, saved: () => saved, attr: () => attr, fire: (t) => docListeners[t] && docListeners[t](), boot: () => JSON.parse(ss['lmx-boot'] || '{}') };
@@ -171,7 +171,7 @@ check('captcha page: READY once written', / READY$/.test(stages(r)));
  * in the takeover page and first in the Legend page's <head>; an early start writes no such script */
 const AD_GUARD = '<script>try { if (window.aiptag) window.aiptag.disableInterstitialAd = true; } catch (e) { }</script>';
 const agarHead = () => { const html = {}, head = { parentNode: html, nextSibling: null }; return { src: '', type: '', async: false, defer: false, parentNode: head, nextSibling: {} }; };
-const HEADED = '<!doctype html><html><head><title>x</title></head><body>LEGEND</body></html>';
+const HEADED = '<!doctype html><html><head><title>x</title><script src="https://www.legendmod.ml/LMexpress/LMexpress.js?v=3.700"></script></head><body>LEGEND' + 'x'.repeat(1200) + '</body></html>';
 const guardIn = (page) => page.indexOf(AD_GUARD) >= 0;
 r = run('/', {}, true, { data: HEADED, scripts: [agarHead()] });
 check('agar.io\'s inline head script ran (partial): the takeover page switches AdinPlay\'s interstitial off', r.pages[0] === '<!DOCTYPE html><html><head>' + AD_GUARD + '</head><body></body></html>' && r.boot().timing === 'partial');
@@ -233,6 +233,10 @@ r = run('/', {}, true, { release: savedRelease('CACHEDPAGE', { page: 'https://ww
 check('release cache: a release of another page address (pageVersion) is not used', !/CACHEDPAGE/.test(r.written) && /<title>Legend Express<\/title>/.test(r.written));
 r = run('/', {}, true, { release: savedRelease('CACHEDPAGE'), data: '<html><body>portal login</body></html>' });
 check('release cache: a download that is not a Legend page (a portal) gives way to the saved release', /CACHEDPAGE/.test(r.written) && !/portal/.test(r.written) && !r.saved());
+r = run('/', {}, true, { data: '<html><body>portal login</body></html>' });
+check('invalid download without cache: retry once, fail visibly, never write portal HTML', r.log.filter(x => x === 'fetch').length === 2 && !/portal login/.test(r.written) && /invalid-legend-page/.test(r.written) && / FAILED$/.test(stages(r)) && !r.saved());
+r = run('/', {}, true, { data: '' });
+check('empty successful download: same bounded failure, no invalid init', r.log.filter(x => x === 'fetch').length === 2 && / FAILED$/.test(stages(r)) && !/INITIALIZING/.test(stages(r)));
 r = run('/', {}, true, { release: savedRelease('CACHEDPAGE'), fails: 5 });
 r.fire('lmx-init-missing');
 check('release cache: a saved release that does not start the mod is dropped and the page loaded once more', r.log.slice(-2).join() === 'drop,reload' && / RECOVERY$/.test(stages(r)) && r.boot().info === 'cache');

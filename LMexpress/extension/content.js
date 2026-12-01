@@ -401,9 +401,11 @@ function loadPage(pageUrl, isLegendPage, saved) {
         go('LOADING', tries++ ? 'retry' : '');
         chrome.runtime.sendMessage({ type: 'fetch', url: pageUrl }, (response) => {
             /* lastError: the background worker could not answer (e.g. the extension was just reloaded) */
+            const fresh = isLegendPage && response && !response.error ? lmxMakeRelease(response.data, pageUrl) : null;
             const problem = chrome.runtime.lastError ? chrome.runtime.lastError.message
                 : !response ? text('lmx.ext.noAnswer')
                 : response.error ? response.error
+                : isLegendPage && !fresh ? 'invalid-legend-page'
                 : '';
             if (problem) {
                 if (written) return;
@@ -424,12 +426,7 @@ function loadPage(pageUrl, isLegendPage, saved) {
                 write(response.data, 'network', null);
                 return;
             }
-            const fresh = lmxMakeRelease(response.data, pageUrl);
             if (fresh && (!cached || fresh.sum !== cached.sum || Date.now() - cached.time > 3600000)) saveRelease(fresh);
-            if (!fresh && cached) {
-                write(cached.html, 'cache', cached);
-                return;
-            }
             write(response.data, 'network', fresh);
         });
     };
