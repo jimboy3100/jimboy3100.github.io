@@ -210,7 +210,6 @@
                 /* the LM shaders use sampler2DArray: WebGL2 only (no WebGL1, WebGPU or canvas renderer) */
                 if (R.name !== 'webgl' || !R.context || R.context.webGLVersion !== 2) {
                     disposeCand();
-                    try { if (typeof R.destroy === 'function') R.destroy(); } catch (e) { }
                     throw new Error('PixiJS gave no WebGL2 renderer');
                 }
                 if (self._lmPixiWait !== P || !self._lmPixiWanted() || self._lmGlOff()) {
@@ -381,6 +380,70 @@
                 P.bigTex.clear();
                 P.bigTex = null;
             }
+            var killObj = function (o, arg) {
+                if (!o || o.destroyed) return;
+                try { if (typeof o.destroy === 'function') arg !== undefined ? o.destroy(arg) : o.destroy(); } catch (ed) { }
+            };
+            if (P.gridGroup) { killObj(P.gridGroup, { children: true }); P.gridGroup = null; }
+            if (P.gridRT) { killObj(P.gridRT, true); P.gridRT = null; }
+            P.gridSprite = null;
+            if (P.bridge) { killObj(P.bridge.tex, true); P.bridge = null; }
+            if (P.slots) {
+                for (var si = 0; si < P.slots.length; si++) {
+                    var sl = P.slots[si];
+                    if (!sl) continue;
+                    killObj(sl.tex, true);
+                    sl.canvas = null;
+                }
+                P.slots = null;
+            }
+            if (P.skinNone) { killObj(P.skinNone); P.skinNone = null; }
+            if (P.arenas) {
+                for (var ak in P.arenas) {
+                    var ar = P.arenas[ak];
+                    if (!ar) continue;
+                    killObj(ar.geom, true);
+                    if (ar.own) killObj(ar.buf);
+                }
+                P.arenas = null;
+            }
+            if (P.fx) {
+                for (var fi = 0; fi < P.fx.length; fi++) {
+                    var ly = P.fx[fi];
+                    if (!ly) continue;
+                    if (ly.pools) {
+                        for (var pk in ly.pools) {
+                            var pool = ly.pools[pk] || [];
+                            for (var pi = 0; pi < pool.length; pi++) {
+                                var pb = pool[pi];
+                                if (!pb) continue;
+                                killObj(pb.geom, true);
+                                killObj(pb.buf);
+                                killObj(pb.ib);
+                                killObj(pb.mesh);
+                            }
+                        }
+                    }
+                    if (ly.sprites) for (var sp = 0; sp < ly.sprites.length; sp++) killObj(ly.sprites[sp]);
+                    if (ly.tiles) for (var tp = 0; tp < ly.tiles.length; tp++) killObj(ly.tiles[tp]);
+                    killObj(ly.c, { children: true });
+                }
+                P.fx = null;
+            }
+            killObj(P.mbRing && P.mbRing.mesh);
+            killObj(P.mbRing && P.mbRing.geom, true);
+            killObj(P.mbRing && P.mbRing.buf);
+            P.mbRing = null;
+            killObj(P.grid); P.grid = null;
+            killObj(P.replayF); P.replayF = null;
+            killObj(P.cellGeom, true); P.cellGeom = null;
+            killObj(P.cellBuf); P.cellBuf = null;
+            killObj(P.cellQuad); P.cellQuad = null;
+            killObj(P.bandGeom, true); P.bandGeom = null;
+            killObj(P.bandBuf); P.bandBuf = null;
+            killObj(P.fxQuad); P.fxQuad = null;
+            P.pxSeq = null;
+            P.parts = [];
             try { if (P.stage) P.stage.destroy({ children: true }); } catch (e1) { }
             P.stage = null;
             try { if (P.renderer) P.renderer.destroy(); } catch (e2) { }

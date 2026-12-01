@@ -2074,7 +2074,9 @@ function pageLib() {
             C.R._textCanvas = document.createElement('canvas');
             C.R._textCtx = C.R._textCanvas.getContext('2d');
             x2.setTransform(s2, 0, 0, s2, W / 2 - C.R.camX * s2, H / 2 - C.R.camY * s2);
+            C.R.ctx = x2;
             scene(x2, C.R, C.env.LM, '2d');
+            C.R.ctx = null;
             var id2 = x2.getImageData(0, 0, W, H).data, pc = new Uint8Array(W * H * 4);
             for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) {
                 var si = (yy * W + xx) * 4, di = ((H - 1 - yy) * W + xx) * 4, a2 = id2[si + 3];
@@ -2091,7 +2093,9 @@ function pageLib() {
                 Rb._lmPixiFrameStart();
                 var c = Rb._lmPixiCtxFor(cfg.layer || 1);
                 if (!c) return false;
-                scene(c, Rb, B.env.LM, 'pixi');
+                var prevCtx = Rb.ctx;
+                Rb.ctx = c;
+                try { scene(c, Rb, B.env.LM, 'pixi'); } finally { Rb.ctx = prevCtx; }
                 Rb._lmPixiFxClose();
                 if (P.rawGl) { P.renderer.resetState(); P.rawGl = false; }
                 Rb._lmPixiPresent();
@@ -2128,7 +2132,7 @@ function pageLib() {
                 if (Math.max(Math.abs(sa[0] - sb[0]), Math.abs(sa[1] - sb[1]), Math.abs(sa[2] - sb[2]), Math.abs(sa[3] - sb[3])) > 16 * 24) blkBad++;
             }
             var res = { ok: ok, n: n, bad8: bad8, bad32: bad32, max: max, mean: n ? sum / n : 0, inkRatio: ink[0] ? ink[1] / ink[0] : 0,
-                blocks: blk, blocksBad: blkBad, miss: P.fxMiss || 0, missWhy: P.fxMissWhy || '', ink: P.ink || 0, pixiGlError: g2.getError() };
+                blocks: blk, blocksBad: blkBad, miss: P.fxMiss || 0, missWhy: P.fxMissWhy || '', ink: P.ink || 0, linkFail: P.linkFail || '', pixiGlError: g2.getError() };
             if (cfg.dump) { res.pngGl = png(pc); res.pngPixi = png(pb); }
             try { P.renderer.destroy(); } catch (e) { }
             B.host.remove();
@@ -2622,6 +2626,22 @@ async function main() {
                     ctx.save(); ctx.lineCap = 'round'; ctx.globalAlpha = 0.6; ctx.strokeStyle = ctx.fillStyle = 'rgba(255, 214, 64, 1)'; ctx.lineWidth = 8;
                     ctx.beginPath(); ctx.moveTo(-300, -900); ctx.lineTo(300, -900); ctx.stroke();
                     ctx.beginPath(); ctx.moveTo(400, -900); ctx.lineTo(280, -970); ctx.lineTo(280, -830); ctx.closePath(); ctx.fill(); ctx.restore();
+                } },
+                { name: 'waves annulus shader (_lmGlslWaveAnnulus vs Canvas2D)', scale: 0.35, layer: 1, litMin: 8, scene: function (ctx, R, LM, kind) {
+                    var t0 = 1700000000000;
+                    LM.Waves = [
+                        { x: -600, y: 200, time: t0 - 800, wavelength: 1000, color: '#00e6ff', moreAnimation: false },
+                        { x: 900, y: -250, time: t0 - 2500, wavelength: 2000, color: '#ff8800', moreAnimation: true }
+                    ];
+                    var origNow = Date.now;
+                    Date.now = function () { return t0; };
+                    try { R.drawWaves(); } finally { Date.now = origNow; }
+                    void kind;
+                } },
+                { name: 'battle royale danger + safe area (_lmGlslDangerRect vs Canvas2D)', scale: 0.2, layer: 1, litMin: 8, scene: function (ctx, R, LM, kind) {
+                    LM.battleRoyale = { state: 1, x: -300, y: 150, radius: 1800, maxRadius: 7071, targetX: -200, targetY: 100, targetRadius: 1100 };
+                    var brCtx = kind === 'pixi' ? R._lmPixiBattleCtx() : ctx;
+                    R.drawBattleArea(brCtx);
                 } }
             ];
             for (const fc of FXS) {
@@ -2635,10 +2655,10 @@ async function main() {
                 }
                 if (r.why) { console.log('FAIL ' + fc.name + ': ' + r.why); pf2++; continue; }
                 console.log('     ' + fc.name + ': ' + r.n + ' px with alpha > ' + (fc.litMin || 32) + ', ' + r.bad8 + ' differ by more than 8 (' + (100 * r.bad8 / Math.max(1, r.n)).toFixed(2) + '%), ' + r.bad32 + ' by more than 32 (' +
-                    (100 * r.bad32 / Math.max(1, r.n)).toFixed(2) + '%), mean ' + r.mean.toFixed(2) + ', max ' + r.max + ', ink ' + r.inkRatio.toFixed(3) + 'x, 4x4 blocks differing by more than 24: ' + r.blocksBad + ' / ' + r.blocks + '; not drawn by the stand-in: ' + r.miss + (r.missWhy ? ' (' + r.missWhy + ')' : '') + '; 2D calls on #canvas: ' + r.ink);
+                    (100 * r.bad32 / Math.max(1, r.n)).toFixed(2) + '%), mean ' + r.mean.toFixed(2) + ', max ' + r.max + ', ink ' + r.inkRatio.toFixed(3) + 'x, 4x4 blocks differing by more than 24: ' + r.blocksBad + ' / ' + r.blocks + '; not drawn by the stand-in: ' + r.miss + (r.missWhy ? ' (' + r.missWhy + ')' : '') + '; 2D calls on #canvas: ' + r.ink + (r.linkFail ? '; linkFail: ' + r.linkFail : ''));
                 /* shapes: Canvas2D's own antialiasing is the reference (edges may differ by a fraction of a
                  * pixel's coverage); labels: atlas rasters resampled as in the WebGL label pass */
-                const okF = r.ok && r.pixiGlError === 0 && r.n > 0 && r.miss === 0 && r.ink === 0 &&
+                const okF = r.ok && !r.linkFail && r.pixiGlError === 0 && r.n > 0 && r.miss === 0 && r.ink === 0 &&
                     (fc.text ? Math.abs(r.inkRatio - 1) < 0.08 && r.blocksBad < r.blocks * 0.02 : r.bad32 < r.n * 0.05 && Math.abs(r.inkRatio - 1) < 0.05);
                 console.log((okF ? 'ok   ' : 'FAIL ') + fc.name + ': PixiJS stand-in = Canvas2D (' + (fc.text ? 'labels: ink within 8 %, under 2 % of the 4x4 blocks differ by more than 24' :
                     'alpha > ' + (fc.litMin || 32) + ': under 5 % of the pixels differ by more than 32, ink within 5 %') + '), nothing left out, no 2D call');

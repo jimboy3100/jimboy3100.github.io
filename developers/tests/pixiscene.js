@@ -1610,6 +1610,34 @@ b = adopted();
     check('PX-13E: preculled single-color _lmFoodInst fast path matches slow path bit-for-bit across 0..10000 pellets', bitExact);
 }
 
+/* PX-11D: _lmPixiDrop destroys detached gridGroup/gridRT/bridge/slots/arenas/fx/pxSeq/skinNone cleanly */
+{
+    const pd = page('?renderer=pixi', makeStorage()), Dd = pd.dr;
+    let kills = 0;
+    const mkRes = () => ({ destroyed: false, destroy() { if (this.destroyed) throw new Error('double destroy'); this.destroyed = true; kills++; } });
+    const gGroup = mkRes(), gRt = mkRes(), brTex = mkRes(), slTex = mkRes(), sNone = mkRes();
+    const aGeom = mkRes(), aBuf = mkRes(), fxGeom = mkRes(), fxBuf = mkRes(), fxIb = mkRes(), fxMesh = mkRes(), fxC = mkRes();
+    const st = mkRes(), ren = mkRes();
+    Dd._lmPixi = {
+        state: 'ready', stage: st, renderer: ren, canvas: { style: {}, parentNode: null },
+        extras: null, bigTexRetire: null, bigTex: null,
+        gridGroup: gGroup, gridRT: gRt, gridSprite: {}, bridge: { tex: brTex },
+        slots: [{ tex: slTex, canvas: {} }], skinNone: sNone,
+        arenas: { a: { geom: aGeom, buf: aBuf, own: true } },
+        fx: [{ pools: { tri: [{ geom: fxGeom, buf: fxBuf, ib: fxIb, mesh: fxMesh }] }, sprites: [], tiles: [], c: fxC }],
+        pxSeq: [fxC], parts: [fxC], mbRing: { mesh: mkRes(), geom: mkRes(), buf: mkRes() },
+        grid: mkRes(), replayF: mkRes(), cellGeom: mkRes(), cellBuf: mkRes(), cellQuad: mkRes(),
+        bandGeom: mkRes(), bandBuf: mkRes(), fxQuad: mkRes()
+    };
+    Dd.initWebGL = () => {}; Dd.initGridWebGL = () => {}; Dd.initOverlayCanvas = () => {}; Dd.resizeCanvas = () => {};
+    Dd._lmPixiDrop();
+    check('PX-11D: _lmPixiDrop destroys all detached Pixi containers/textures/arenas/pools without leaks or double destroy',
+        Dd._lmPixi === null && gGroup.destroyed && gRt.destroyed && brTex.destroyed && slTex.destroyed && sNone.destroyed &&
+        aGeom.destroyed && aBuf.destroyed && fxGeom.destroyed && fxBuf.destroyed && fxIb.destroyed && fxMesh.destroyed && fxC.destroyed &&
+        st.destroyed && ren.destroyed && kills === 25,
+        JSON.stringify({ kills, gGroup: gGroup.destroyed, gRt: gRt.destroyed, brTex: brTex.destroyed, aBuf: aBuf.destroyed, fxMesh: fxMesh.destroyed }));
+}
+
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
     process.exit(failed ? 1 : 0);

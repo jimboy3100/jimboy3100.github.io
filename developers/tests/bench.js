@@ -59,11 +59,15 @@ function slim(r) {
     };
 }
 
+function isRealGpu(g) {
+    return !!(g && g !== '?' && g !== 'no WebGL');
+}
+
 function sameMachine(a, b) {
     const major = (v) => String(v || '').split('.')[0];
     const be = (m) => (m && m.backend) || 'webgl2';
     const ver = (m) => (m && m.version) || 1;
-    return !!(a && b && a.gpu && a.gpu === b.gpu && major(a.browser) === major(b.browser) && be(a) === be(b) && ver(a) === ver(b));
+    return !!(a && b && isRealGpu(a.gpu) && a.gpu === b.gpu && major(a.browser) === major(b.browser) && be(a) === be(b) && ver(a) === ver(b));
 }
 
 /* Compares a run with the baseline: { fail: [...], info: [...] } */
@@ -120,7 +124,7 @@ function sameCompareEnv(list) {
     const ref = list[0].meta || {};
     return list.every((run) => {
         const m = run.meta || {};
-        return m.gpu === ref.gpu && major(m.browser) === major(ref.browser) && m.canvas === ref.canvas &&
+        return isRealGpu(m.gpu) && m.gpu === ref.gpu && major(m.browser) === major(ref.browser) && m.canvas === ref.canvas &&
             m.dpr === ref.dpr && !!m.vsync === !!ref.vsync && (m.version || 1) === (ref.version || 1);
     });
 }
@@ -403,6 +407,11 @@ function selfCheck() {
         pixi: mkBe('webgl2', 'renderer=pixi', 10, 5, 140)
     }, { backends: ['webgl', 'pixi'], label: 'bad' });
     ok(!cmpBad.scenes[0].rows.pixi.valid && /backend=webgl2!=expected:pixi/.test(cmpBad.scenes[0].rows.pixi.status), 'compareSummary rejects fallback run claiming wrong backend');
+    /* B1: 'no WebGL' or '?' must never count as comparable GPU identity across runs */
+    ok(!sameMachine({ gpu: 'no WebGL', browser: '150.0' }, { gpu: 'no WebGL', browser: '150.0' }), 'sameMachine treats no-WebGL GPUs as incomparable');
+    const noGpuA = mkBe('canvas2d', 'renderer=canvas', 40, 25, 50); noGpuA.meta.gpu = 'no WebGL';
+    const noGpuB = mkBe('canvas2d', 'renderer=canvas', 42, 26, 48); noGpuB.meta.gpu = 'no WebGL';
+    ok(!compareSummary({ canvasA: noGpuA, canvasB: noGpuB }, { backends: ['canvasA', 'canvasB'], label: 'nogpu' }).meta.comparable, 'compareSummary marks no-WebGL runs as incomparable');
     if (fs.existsSync(BASELINE)) {
         try {
             const bl = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));

@@ -496,14 +496,14 @@
             var isPrepare = stage === 'render', isPresent = stage === 'pixi present';
             var f = function () {
                 if (!sc.on) return orig.apply(this, arguments);
-                if (isPrepare) s.prepareAttempts = (s.prepareAttempts || 0) + 1;
-                var px = isPresent && this._lmPixi, prevFrames = px ? (px.frames || 0) : 0;
+                if (isPrepare) { s.prepareAttempts = (s.prepareAttempts || 0) + 1; s.frameRendered = true; }
+                var px = isPresent && this._lmPixi, pxActive = !!(px && typeof this._lmPixiActive === 'function' && this._lmPixiActive()), prevFrames = pxActive ? (px.frames || 0) : 0;
                 var t0 = isRender || isPk ? now() : 0, d = sc.b(stage);
                 try { return orig.apply(this, arguments); } finally {
                     sc.e(d);
                     if (isRender) s.frameRender += now() - t0;
                     else if (isPk && sc.depth() === 0) s.packetIncl += now() - t0;
-                    if (isPresent && px) {
+                    if (pxActive) {
                         s.presentAttempts = (s.presentAttempts || 0) + 1;
                         if ((px.frames || 0) > prevFrames) s.presents = (s.presents || 0) + 1;
                         else s.presentFailures = (s.presentFailures || 0) + 1;
@@ -664,6 +664,8 @@
             }
             if (prevCreate === undefined) try { delete window.createLegendWebSocket; } catch (e) { }
         }
+        s.socketsRequested = spec.sockets;
+        s.socketsActual = 1 + s.units.length;
         s.timer = setInterval(loop, 8);
         return s;
     }
@@ -717,7 +719,7 @@
      * tasks (main thread busy 50 ms or more at a time) while measuring: count, total and longest */
     function measureFrames(s, ms) {
         return new Promise(function (resolve) {
-            var iv = [], rt = [], prev = 0, t0 = now(), pk0 = s.packetIncl, ticks0 = s.w.tick, glN = 0, dr = DR();
+            var iv = [], rt = [], prev = 0, t0 = now(), pk0 = s.packetIncl, ticks0 = s.w.tick, glN = 0, zeroRenderFrames = 0, dr = DR();
             var why0 = dr._lmGlWhyN ? Array.prototype.slice.call(dr._lmGlWhyN) : null;
             var prep0 = s.prepareAttempts || 0, presAtt0 = s.presentAttempts || 0, presOk0 = s.presents || 0, presFail0 = s.presentFailures || 0;
             var lt = { n: 0, ms: 0, max: 0, supported: false }, obs = null;
@@ -729,9 +731,16 @@
                 lt.supported = true;
             } catch (e) { obs = null; }
             s.frameRender = 0;
+            s.frameRendered = false;
             function f(t) {
-                if (prev) { iv.push(t - prev); rt.push(s.frameRender); if (dr._lmFrameGL) glN++; }
+                if (prev) {
+                    iv.push(t - prev);
+                    rt.push(s.frameRender);
+                    if (dr._lmFrameGL) glN++;
+                    if (!s.frameRendered) zeroRenderFrames++;
+                }
                 s.frameRender = 0;
+                s.frameRendered = false;
                 prev = t;
                 if (t - t0 < ms) { requestAnimationFrame(f); return; }
                 if (obs) {
@@ -750,7 +759,7 @@
                 resolve({
                     iv: iv, rt: rt, secs: secs, packetMs: s.packetIncl - pk0, ticks: s.w.tick - ticks0, glFrames: glN,
                     whyCounts: whyCounts,
-                    present: { prepareAttempts: (s.prepareAttempts || 0) - prep0, presentAttempts: (s.presentAttempts || 0) - presAtt0, presents: (s.presents || 0) - presOk0, presentFailures: (s.presentFailures || 0) - presFail0 },
+                    present: { prepareAttempts: (s.prepareAttempts || 0) - prep0, presentAttempts: (s.presentAttempts || 0) - presAtt0, presents: (s.presents || 0) - presOk0, presentFailures: (s.presentFailures || 0) - presFail0, zeroRenderFrames: zeroRenderFrames },
                     longTasks: { supported: lt.supported, count: lt.n, ms: r2(lt.ms), max: r2(lt.max), msPerSec: r2(secs ? lt.ms / secs : 0) }
                 });
             }
@@ -899,7 +908,11 @@
 
     /* asked once per context: this getParameter waits until the GPU has done every frame
      * queued before it (seconds on a busy GPU), which showed as the top cost in --profile */
-    var gpuNameOf = null, gpuNameVal = '';
+    var gpuNameOf = null, gpuNameVal = '', probedGpuName = null;
+    function readGpuRenderer(gl) {
+        var ext = gl.getExtension('WEBGL_debug_renderer_info');
+        return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    }
     function gpuName() {
         try {
             var dr = DR();
@@ -909,11 +922,20 @@
                 var g = cands[i];
                 if (g && !(typeof g.isContextLost === 'function' && g.isContextLost())) { gl = g; break; }
             }
-            if (!gl) return 'no WebGL';
+            if (!gl) {
+                if (probedGpuName !== null) return probedGpuName;
+                var tc = document.createElement('canvas');
+                var tg = tc.getContext('webgl2', { antialias: false });
+                if (!tg) return (probedGpuName = 'no WebGL');
+                probedGpuName = readGpuRenderer(tg);
+                var lex = tg.getExtension('WEBGL_lose_context');
+                if (lex) lex.loseContext();
+                return probedGpuName;
+            }
             if (gpuNameOf === gl) return gpuNameVal;
-            var ext = gl.getExtension('WEBGL_debug_renderer_info');
-            gpuNameVal = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+            gpuNameVal = readGpuRenderer(gl);
             gpuNameOf = gl;
+            probedGpuName = gpuNameVal;
             return gpuNameVal;
         } catch (e) { return '?'; }
     }
@@ -961,6 +983,7 @@
         var res = {
             name: spec.name, spec: spec, version: VERSION, backend: backendEnd, gpu: gpuEnd, dpr: window.devicePixelRatio || 1,
             canvas: [dr.canvasWidth, dr.canvasHeight], scale: VIEW.scale, settings: s.settings,
+            sockets: { requested: s.socketsRequested, actual: s.socketsActual },
             frames: fr.iv.length, secs: r2(fr.secs), fps: r2(fr.iv.length / fr.secs), ticksPerSec: r2(fr.ticks / fr.secs),
             glShare: fr.iv.length ? r2(fr.glFrames / fr.iv.length) : 0,
             whyCounts: fr.whyCounts, present: fr.present,
@@ -1033,7 +1056,8 @@
             if (!e || seen.indexOf(e) >= 0) continue;
             seen.push(e);
             if (!e.width || e.style.display === 'none') continue;
-            if (pixiActive && e === dr.canvas && e.style.filter === 'opacity(0)') continue;
+            if (pixiActive && e !== pxCanvas && e.style.filter === 'opacity(0)' &&
+                (e === dr.canvas || (dr._lmPixi.extras && typeof dr._lmPixi.extras.has === 'function' && dr._lmPixi.extras.has(e)))) continue;
             layers.push(e);
         }
         layers.sort(function (a, b) { return (+getComputedStyle(a).zIndex || 0) - (+getComputedStyle(b).zIndex || 0); });
