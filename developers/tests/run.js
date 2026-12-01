@@ -5,8 +5,10 @@
 // { skip: reason } (it cannot run here, e.g. no live game connection offline) is printed as "skip" with
 // the reason and counted apart in the summary; a skip is not a failure, except a phone probe's
 // 'not the phone run' in the mobile run (the phone emulation did not take): that is a FAIL.
-// Console/network "log errors" are reported as warnings only: the smoke test
-// loads the real game servers, which are not always reachable.
+// Console/network "log errors" are reported as warnings only: the smoke test runs offline
+// (lib/offline.js): the game servers, the relay and every other internet host but the CDNs and fonts
+// are unreachable (the www.legendmod.ml files come from the checkout), so their failed requests are expected.
+// LM_TEST_ONLINE=1 turns the guard off for a deliberate live run.
 //
 // Usage: node developers/tests/run.js [--secs N] [--only desktop|mobile] [--probes a,b] [--limit N] [--keep]
 //                                     [--full] [--jobs N] [--prune DAYS] [--node]

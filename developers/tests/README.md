@@ -54,13 +54,14 @@ off for a deliberate live check only.
 1. `node --check` on the main scripts (`LMexpress/engine/`, `LMexpress/`, `LMmobile/`).
 2. A desktop and a mobile (touch emulation) run of `play.html`. Every request for
    `www.legendmod.ml` / `jimboy3100.github.io` is served from this checkout; everything
-   else (agar.io, game servers) is loaded live.
+   else but the CDNs and fonts (agar.io, the game servers, the relay) is unreachable: the offline guard above.
 3. The probes in `probes/` run in the page: the boot screen, the settings menu and its schema,
    hotkeys, profiles, skins, the renderer with jelly and the Practice arena, translations, the phone
    controls, and that each feature window loads, fits and closes.
 
 The run fails on a syntax error, an uncaught page exception, a `console.error`, or a probe failure.
-Network/console log errors are printed as warnings only, because the live servers are not always reachable.
+Network/console log errors are printed as warnings only, because the run is offline (the servers' requests fail).
+A phone probe that skips with 'not the phone run' in the mobile run is a failure (the phone emulation did not take).
 
 ## Node tests
 
