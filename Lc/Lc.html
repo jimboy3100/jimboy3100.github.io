@@ -744,19 +744,68 @@
 	}
 	</script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js" data-areas="site-lc" charset="utf-8"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js" data-areas="site-lc site-banners site-lc-articles" charset="utf-8"></script>
 	<link rel="stylesheet" href="/css/website/public-site.css">
+<style>
+/* Native clan header, history and roster. No fixed-size cross-origin visual frames. */
+.lm-web-clan .page-header{width:min(var(--max-w),calc(100% - 16px));margin:12px auto!important;padding:clamp(12px,3vw,24px)!important;background:linear-gradient(125deg,rgba(124,58,237,.08),transparent),var(--lmweb-panel,#fff)!important;border:1px solid var(--lmweb-line,var(--border));border-radius:14px!important;box-shadow:var(--lmweb-shadow,var(--shadow-sm))}
+.lm-web-clan .hero-banner-lc{background:none!important;min-height:0;display:grid;justify-items:center;gap:12px;width:100%}
+.lm-web-clan .lc-wordmark{display:block;width:min(100%,460px);height:auto;max-height:120px;object-fit:contain;border-radius:8px}
+.lm-web-clan .lc-social{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.lm-web-clan .lc-social a,.lm-web-clan .lc-slide-controls button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:8px;border:1px solid var(--lmweb-line,var(--border));border-radius:10px;color:var(--accent);background:var(--lmweb-button,var(--bg-subtle));font:inherit;cursor:pointer}
+.lm-web-clan .lc-social a:hover,.lm-web-clan .lc-slide-controls button:hover{border-color:var(--accent);color:var(--accent)}
+.lm-web-clan .lc-social i{font-size:20px;line-height:1}
+.lm-web-clan .lc-history,.lm-web-clan .lc-roster{border:1px solid var(--lmweb-line,var(--border));border-radius:12px;overflow:hidden;background:var(--bg-subtle);min-width:0}
+.lm-web-clan .lc-slide-stack{display:grid;grid-template-columns:minmax(0,1fr)}
+.lm-web-clan .lc-slide{grid-area:1/1;min-width:0;visibility:hidden;display:flex;flex-direction:column;margin:0;padding:0;opacity:0}
+.lm-web-clan .lc-slide.is-current{visibility:visible;opacity:1}
+.lm-web-clan .lc-slide img{display:block;width:100%;aspect-ratio:2/1;object-fit:contain;background:#111827}
+.lm-web-clan .lc-slide-copy{padding:clamp(12px,3vw,22px);text-align:center;overflow-wrap:anywhere}
+.lm-web-clan .lc-slide-copy h3{margin:0 0 8px;font-size:clamp(1.05rem,3vw,1.5rem);line-height:1.3}
+.lm-web-clan .lc-slide-copy p{margin:0;font-size:clamp(.9rem,2.2vw,1rem);line-height:1.55;color:var(--text-secondary)}
+.lm-web-clan .lc-slide-controls{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:2px;padding:6px;border-top:1px solid var(--border)}
+.lm-web-clan .lc-slide-controls .lc-slide-dot{border:0;background:transparent;min-width:32px;padding:4px}
+.lm-web-clan .lc-slide-dot span{width:9px;height:9px;border-radius:50%;background:var(--text-muted)}
+.lm-web-clan .lc-slide-dot[aria-pressed="true"] span{background:var(--accent);width:13px;height:13px}
+.lm-web-clan .lc-tagline{padding:12px 4px;margin:0;text-align:center;min-height:3em;color:var(--text-muted);font-size:.9rem;overflow-wrap:anywhere}
+.lm-web-clan .lc-tagline [hidden]{display:none!important}
+.lm-web-clan .lc-roster{padding:clamp(12px,3vw,22px)}
+.lm-web-clan .lc-roster-heading{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.lm-web-clan .lc-roster-heading h3{font-size:1.15rem;margin:0;line-height:1.4}
+.lm-web-clan .lc-roster ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px;list-style:none;padding:0;margin:0}
+.lm-web-clan .lc-roster li{padding:9px 10px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:.9rem;line-height:1.5;overflow-wrap:anywhere}
+.lm-web-clan .iframe-wrap--policies{padding-bottom:0;height:clamp(520px,75vh,820px)}
+.lm-web-clan .iframe-wrap--friends{padding-bottom:0;height:clamp(240px,45vh,420px)}
+.lm-web-clan #video-lightbox iframe{height:100%;width:100%}
+.lm-web-clan .custom{min-width:0;overflow-wrap:anywhere}
+@media(max-width:600px){
+ .lm-web-clan .page-header{margin:8px auto!important}
+ .lm-web-clan .lc-slide-controls .lc-slide-dot{min-width:26px}
+ .lm-web-clan .lc-social{gap:6px}
+ .lm-web-clan .lc-social a{min-width:44px}
+ .lm-web-clan .boxes{grid-template-columns:1fr!important}
+ .lm-web-clan #nav ul{justify-content:flex-start}
+ .lm-web-clan #Members .custom.span3{grid-column:1/-1!important}
+ .lm-web-clan #Members .custom.span3 ul{grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr))!important}
+}
+</style>
 </head>
 
 <body class="lm-web-clan">
 	<header class="page-header">
-		<div class="hero-banner-lc">
-			<div class="iframe-wrap iframe-wrap--banner">
-				<iframe id="animatedpromosIframe4" class="result-iframe"
-					src="https://jimboy3100.github.io/quarantine/extras-old/banneranimated2c.html" name="CodePen"
-					scrolling="no"
-					sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms allow-popups-to-escape-sandbox"
-					allowfullscreen="allowfullscreen"></iframe>
+		<div class="hero-banner-lc" id="animatedpromosIframe4">
+			<img class="lc-wordmark" src="https://www.legendmod.ml/LMexpress/assets/icons/iconLc.png" alt="Legend Clan">
+			<div class="lc-social">
+				<a href="https://www.legendmod.ml/Lc/Lc.html" target="_blank" rel="noopener noreferrer" aria-label="Legend Clan website" data-i18n-aria-label="site.banners.lcWebsite" title="Legend Clan website"><i data-i18n-title="site.banners.lcWebsite" id="legendclan"
+        class="fas fa-home " title="Website of ℄ Legend Clan"> aria-hidden="true"></i></a>
+				<a href="https://www.facebook.com/Lcclan/" target="_blank" rel="noopener noreferrer" aria-label="Legend Clan Facebook" data-i18n-aria-label="site.banners.facebook" title="Legend Clan Facebook"><i data-i18n-title="site.banners.facebook" id="legendfacebook"
+        class="fab fa-facebook " title="Facebook of ℄ Legend Clan"> aria-hidden="true"></i></a>
+				<a href="https://discord.com/invite/JUfpR9k" target="_blank" rel="noopener noreferrer" aria-label="Legend Clan Discord" data-i18n-aria-label="site.banners.lcDiscordCandidates" title="Legend Clan Discord"><i data-i18n-title="site.banners.lcDiscordCandidates" id="legenddiscord"
+        class="fab fa-discord " title="Join Discord ℄ Legend Clan Candidates"> aria-hidden="true"></i></a>
+				<a href="https://www.youtube.com/watch?v=CN5-RFGsqcY&list=PL5ieCNyP97uduCS_zVmr9BWiwm48zxg0Y" target="_blank" rel="noopener noreferrer" aria-label="YouTube" title="YouTube"><i id="legendyoutube"
+        class="fab fa-youtube "> aria-hidden="true"></i></a>
+				<a href="https://jimboy3100.github.io/" target="_blank" rel="noopener noreferrer" aria-label="Legend Mod website" data-i18n-aria-label="site.banners.website" title="Legend Mod website"><i data-i18n-title="site.banners.website" id="legendmodwebsite"
+        class="fas fa-paper-plane " title="Legend Mod website"> aria-hidden="true"></i></a>
 			</div>
 		</div>
 	</header>
@@ -788,20 +837,22 @@
 
 	<div id="Clan" class="skins-wrapper" style="display: block;">
 		<section>
-			<div class="iframe-wrap iframe-wrap--slideshow">
-				<iframe id="animatedpromosIframe4b" class="result-iframe"
-					src="https://jimboy3100.github.io/quarantine/extras-old/LcHistory/LcSlideshow.html" name="CodePen"
-					scrolling="no"
-					sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms"
-					allowfullscreen="allowfullscreen"></iframe>
+			<div id="animatedpromosIframe4b" class="lc-history" aria-label="Legend Clan history">
+				<div class="lc-slide-stack">
+					<article class="lc-slide is-current"><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconLcclanpic0.png" alt="" fetchpriority="high"><div class="lc-slide-copy"><h3>PZA - Agar,Pizza&Fun</h3><p data-i18n="site.banners.itAllStartedFrom">“It all started from PZA room, September 2016”</p></div></article>
+					<article class="lc-slide" inert aria-hidden="true"><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconLcclanpic4.jpg" alt="" loading="lazy"><div class="lc-slide-copy"><h3>♋ 69 Clan</h3><p data-i18n="site.banners.playersUsed69Symbol">“5-6 players used ♋ 69 symbol for first time, 12/11/2016”</p></div></article>
+					<article class="lc-slide" inert aria-hidden="true"><img src="https://www.legendmod.ml/LMexpress/assets/icons/Lcclan6.png" alt="" loading="lazy"><div class="lc-slide-copy"><h3>❶LEGEND</h3><p data-i18n="site.banners.weElectedNewClan">“We elected new clan name and symbol, 26-27/11/2016”</p></div></article>
+					<article class="lc-slide" inert aria-hidden="true"><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconLcclanpic3.jpg" alt="" loading="lazy"><div class="lc-slide-copy"><h3 data-i18n="site.banners.warsAndProsperity">Wars and Prosperity</h3><p data-i18n="site.banners.euClanAlsoStarted">“EU clan also started from PZA and other rooms. We were the remnants, not eligible for their standards. They made us war, we defended.”</p></div></article>
+					<article class="lc-slide" inert aria-hidden="true"><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconLcclanpic2.jpg" alt="" loading="lazy"><div class="lc-slide-copy"><h3 data-i18n="site.banners.legendOurHeroes">Legend = Our Heroes</h3><p data-i18n="site.banners.legendExistsBecauseOf">“℄Legend exists because of our heroes!”</p></div></article>
+				</div>
+				<div class="lc-slide-controls">
+					<button type="button" data-lc-step="-1" aria-label="Previous slide" data-i18n-aria-label="site.banners.toLeft"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+					<button type="button" class="lc-slide-dot" data-lc-slide="0" aria-label="1 / 5" aria-pressed="true"><span></span></button><button type="button" class="lc-slide-dot" data-lc-slide="1" aria-label="2 / 5" aria-pressed="false"><span></span></button><button type="button" class="lc-slide-dot" data-lc-slide="2" aria-label="3 / 5" aria-pressed="false"><span></span></button><button type="button" class="lc-slide-dot" data-lc-slide="3" aria-label="4 / 5" aria-pressed="false"><span></span></button><button type="button" class="lc-slide-dot" data-lc-slide="4" aria-label="5 / 5" aria-pressed="false"><span></span></button>
+					<button type="button" data-lc-step="1" aria-label="Next slide" data-i18n-aria-label="site.banners.toRight"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+					<button type="button" data-lc-pause aria-label="Pause slideshow" title="Pause slideshow"><i class="fas fa-pause" aria-hidden="true"></i></button>
+				</div>
 			</div>
-			<div class="iframe-wrap iframe-wrap--tagline">
-				<iframe id="customskinsIframe1" class="result-iframe"
-					src="https://jimboy3100.github.io/quarantine/extras-old/banneranimated9.html"
-					name="CodePen" scrolling="no"
-					sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms"
-					allowfullscreen="allowfullscreen"></iframe>
-			</div>
+			<div id="customskinsIframe1" class="lc-tagline" aria-live="off"><span>℄ Legend Clan</span><span hidden data-i18n="site.banners.matrixQuote1">Neo,</span><span hidden data-i18n="site.banners.matrixQuote2">sooner or later</span><span hidden data-i18n="site.banners.matrixQuote3">you're going to realize</span><span hidden data-i18n="site.banners.matrixQuote4">just as I did</span><span hidden data-i18n="site.banners.matrixQuote5">that there's a difference</span><span hidden data-i18n="site.banners.matrixQuote6">between knowing the path</span><span hidden data-i18n="site.banners.matrixQuote7">and walking the path</span><span hidden>℄ Legend Clan</span><span hidden>Agar.io</span></div>
 
 			<div style="text-align: center; margin-top: 40px;">
 				<h3 data-i18n="site.lc.aboutUs" class="project-tagline" style="display: inline-block;">About Us</h3>
@@ -1153,12 +1204,19 @@
 		<section>
 			<h2 data-i18n="site.lc.legendClanHeroes">Legend Clan Heroes</h2>
 			<div style="margin-bottom: 24px;">
-				<div class="iframe-wrap iframe-wrap--members">
-					<iframe id="LegendClanIframe1" class="result-iframe"
-						style="border: none; border-radius: var(--radius-sm); box-shadow: var(--shadow-sm);"
-						src="https://jimboy3100.github.io/Lc/members.html" name="CodePen"
-						sandbox="allow-scripts allow-pointer-lock allow-same-origin allow-popups allow-modals allow-forms"
-						allowfullscreen="allowfullscreen"></iframe>
+				<div id="LegendClanIframe1" class="lc-roster">
+					<div class="lc-roster-heading"><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconLc32.png" alt="" width="32" height="32"><h3><span data-i18n="site.lc.articles.members">MEMBERS</span> <span>℄ Legend Clan</span></h3></div>
+					<ul><li data-i18n="site.lc.articles.proudLcMember">℄🌀Proud Lc Member</li>
+<li data-i18n="site.lc.articles.freePalestineHano">℄🌀Free Palestine (Hano)</li>
+<li data-i18n="site.lc.articles.anotherzone">℄🌀Anotherzone</li>
+<li>℄🌀ᒎᑌᑎᛕƳ</li>
+<li data-i18n="site.lc.articles.andrea">℄🌀Andrea</li>
+<li data-i18n="site.lc.articles.sTNl">℄🌀SᗩᗰᗩᑎTᕼᗩ👻NL</li>
+<li data-i18n="site.lc.articles.wsizproturk">℄🌀WSIZPROTURK🇹🇷</li>
+<li>℄🌀"007"</li>
+<li data-i18n="site.lc.articles.guard">℄🌀GUARD</li>
+<li data-i18n="site.lc.articles.andy">℄🌀ANDY</li>
+<li data-i18n="site.lc.articles.snez">℄🌀snez</li></ul>
 				</div>
 			</div>
 
@@ -1716,6 +1774,50 @@
 	<div id="gallery-lightbox" class="gallery-lightbox" onclick="closeGalleryImage()">
 		<img data-i18n-alt="site.lc.enlargedGalleryImage" src="" alt="Enlarged gallery image">
 	</div>
+<script>
+(function(){
+ const root=document.getElementById('animatedpromosIframe4b');
+ const slides=Array.from(root.querySelectorAll('.lc-slide'));
+ const dots=Array.from(root.querySelectorAll('[data-lc-slide]'));
+ const pause=root.querySelector('[data-lc-pause]');
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+ const tagline=document.getElementById('customskinsIframe1');
+ const phrases=Array.from(tagline.children);
+ let active=0,quote=0,paused=reduced.matches;
+ function show(index){
+  active=(index+slides.length)%slides.length;
+  slides.forEach((slide,i)=>{slide.classList.toggle('is-current',i===active);slide.inert=i!==active;if(i===active)slide.removeAttribute('aria-hidden');else slide.setAttribute('aria-hidden','true');});
+  dots.forEach((dot,i)=>dot.setAttribute('aria-pressed',String(i===active)));
+ }
+ function syncPause(){
+  const label=paused?'Play slideshow':'Pause slideshow';
+  pause.setAttribute('aria-label',label);pause.title=label;
+  pause.firstElementChild.className=paused?'fas fa-play':'fas fa-pause';
+ }
+ function stop(){paused=true;syncPause();}
+ root.addEventListener('click',function(e){
+  const button=e.target.closest('button');
+  if(!button||!root.contains(button))return;
+  if(button===pause){paused=!paused;syncPause();return;}
+  if(button.hasAttribute('data-lc-step')){show(active+Number(button.dataset.lcStep));stop();}
+  else if(button.hasAttribute('data-lc-slide')){show(Number(button.dataset.lcSlide));stop();}
+ });
+ root.addEventListener('keydown',function(e){
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(active+(e.key==='ArrowLeft'?-1:1));stop();}
+ });
+ root.addEventListener('focusin',function(e){if(e.target!==pause)stop();});
+ root.addEventListener('pointerenter',function(e){if(e.pointerType==='mouse')stop();});
+ syncPause();
+ setInterval(function(){
+  if(paused||document.hidden||!root.getClientRects().length)return;
+  show(active+1);
+ },6500);
+ setInterval(function(){
+  if(paused||reduced.matches||document.hidden||!tagline.getClientRects().length)return;
+  phrases[quote].hidden=true;quote=(quote+1)%phrases.length;phrases[quote].hidden=false;
+ },4500);
+})();
+</script>
 </body>
 
 </html>
