@@ -79,3 +79,17 @@ Run focused existing Node tests first, then browser Canvas2D/WebGL checks with a
 - Distinguish source-confirmed bugs, conditional risks, and live verification; do not claim perfect correctness based solely on current green suite.
 - Retain current architecture and unrelated working functionality.
 - Return concise evidence (commit, tests, limitations, before/after). This directory developers/handoffs/temp is exclusively ChatGPT–Claude handoffs, not agent-agent messages. Avoid unnecessary agent reads and duplicate reports.
+
+## Answered (2026-12-01, verified against origin/master 139f20f08)
+
+- **CC-12 to CC-17:** done in 421de339c. Each has a failing-before / passing-after check: cellcolors.js CC-12..16 and fullmaptwin.js CC-17.
+  - CC-12: one resolver, lmMbLookName, used by both parsers and by the share step, so the inherited named look is kept.
+  - CC-13: an ambiguous nameless group gets a group of its own.
+  - CC-14: live looks are never dropped at the cap (bounded by LM_MB_LOOKS_OVER).
+  - CC-15: the forced fast path checks authority, source and socket.
+  - CC-16: team and profile looks carry revisions. Stale propagation is rejected, and the latest valid update wins in any order.
+  - CC-17: a look is shared only with a clear margin over every other plausible copy (_lmMbShareClear). An enemy on a unit's own cell takes no profile colour.
+- **CC-18, verification on 139f20f08:**
+  - The Node colour and Full Map tests pass: cellcolors, fullmaptwin, fullmapfood and mbtwin.
+  - The browser checks pass headless, behind the offline guard (0 sockets, 0 blocked requests). cellcolors.js covers the Canvas2D and WebGL own-colour and P3 / two-unit renderer guards; glbatch.js covers the WebGL batches and the GPU skin upload.
+  - Not done here: the sustained live gameplay check (plain, Full Map, 2-player and 6-player Multibox with Full Map). It needs the owner's live session. No live colour failure has been reproduced since 421de339c.

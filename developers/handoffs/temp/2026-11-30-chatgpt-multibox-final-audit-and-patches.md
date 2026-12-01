@@ -536,3 +536,25 @@ Capture actual packet/life events if possible, using existing opt-in protocol in
 5. Separate confirmed source fixes, local deterministic pass, live gameplay results and remaining uncertainty. No invented measurements or blanket "complete" without evidence.
 
 This handoff is an explicit exception to the local-only temp-folder convention requested by the repository owner. It contains public code analysis and no private data. No production code was changed by ChatGPT.
+
+## Answered (2026-12-01, verified against origin/master 139f20f08)
+
+- **P0 and P1 items:** all done on master.
+  - P0-A / MB-R38: ae2181275.
+  - P0-B / MB-R33.
+  - P1-A / MB-R23+R35, strict ownership: 226b627c5, 9633e29f1.
+  - P1-B / MB-R10, strict lmMbProfileIdx.
+  - P1-C / MB-R31, the nick is set after a successful send: 685281e2e.
+  - P1-D / MB-R05, video sound follows the current skin: 46bc751dd. The loop over the other units also skips invalid units since 9a523eef2.
+  - Section 7.2, same-nick attribution.
+  - P1-E / MB-R12, bare play(): not needed, because window.play clicks Play through app.onPlay.
+- **Opcode 64 border:** both Spect parsers need the whole 32 bytes (536b90848). Spect#setMapOffset refuses a non-finite or reversed border (max at least 1 above min on both axes), like the main client's _lmBorderValid.
+- **Raw-id cross-socket fallback:** mb-ghosts.js lmMbOwnUnitCell now says in a comment which id guarantee it assumes and why a chance match is harmless (289265924).
+- **Later, beyond this handoff:**
+  - written player lifecycle state with one writer, which since 985295dc4 refuses illegal steps (lmMbPlayers.unitTo / unitCan, gates in Spect#_lmSpawn, #respawn and #_lmAdoptOwn; console escape window._lmMbLenient);
+  - one canonical selection, lmMbPlayers.selectPlayer;
+  - the Full Map tile state machine (illegalTileSteps);
+  - MB-H1..H3 (ade02a9ed);
+  - no unit on Sigmally or Senpa (c88ae7d2f).
+- **Tests:** mbdeath, mbswap, ingamespect, mbring, profiles, sendbounds, videoskins and fullmaplifecycle pass. Each lifecycle context ends with 0 illegal steps and 0 drift.
+- **Open:** the section 10 live acceptance matrix needs a live session by the owner. The console check is lmMbPlayers.watchInvariants(1000), then lmCounters.snapshot(): mbInvariantViolations, mbIllegalUnitStep, illegalTileSteps and illegalConnTransitions should all be 0.
