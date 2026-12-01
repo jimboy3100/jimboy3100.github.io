@@ -476,6 +476,18 @@ b = adopted();
     check('PX-8: PixiJS context restored: the label atlas may be made again (_lmTextAtlasOff reset), not lost any more', P8.lost === false && b.D._lmTextAtlasOff === false && b.D._lmGlLost === false);
 }
 
+/* PX-9: Settings > Anti-aliasing under PixiJS: its context's state, not "reload" every time */
+{
+    const ms = R('LMexpress/engine/core/settings/map-settings.js');
+    const aaSrc = ms.slice(ms.indexOf('function lmGlAAState()'), ms.indexOf('function lmGlAAPending()'));
+    const aaRun = (dr, want) => { const c = vm.createContext({ window: { drawRender: dr }, defaultmapsettings: { glAntialias: want } }); vm.runInContext(aaSrc, c); return vm.runInContext('lmGlAAState()', c); };
+    const px = (aa, got) => ({ gl: null, _lmPixi: { renderer: {}, aa, aaGot: got } });
+    const res = [aaRun(px(true, true), true), aaRun(px(true, true), false), aaRun(px(false, false), true), aaRun(px(true, false), true),
+        aaRun({ gl: {}, _lmGlAA: true, _lmGlAAGot: true }, true), aaRun({ gl: null, _lmPixi: null }, true)].join(',');
+    check('PX-9: Anti-aliasing with PixiJS: applied as made, reload when changed, refused when the GPU gave none; WebGL as before',
+        res === ',reload,reload,refused,,reload' && /P\.aa = aa;/.test(pinit) && /P\.aaGot = ca\.antialias/.test(pinit), res);
+}
+
 /* PX-1: a frame PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): not PixiJS again */
 b = adopted();
 b.D._lmPixi.bridge = { sprite: { visible: false } };

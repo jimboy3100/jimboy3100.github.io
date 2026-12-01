@@ -129,6 +129,8 @@
             var L = window._lmLoader;
             var load = window.PIXI ? Promise.resolve() :
                 (L && typeof L.load === 'function' ? L.load('pixi', self._lmPixiUrl) : Promise.reject(new Error('no script loader')));
+            /* Anti-aliasing asked for (lmGlAAState: a change needs a reload while it differs) */
+            var aa = defaultmapsettings.glAntialias !== false;
             P.promise = load.then(function () {
                 if (self._lmPixiWait !== P) throw new Error('not wanted any more');
                 var X = window.PIXI;
@@ -136,7 +138,7 @@
                 return X.autoDetectRenderer({
                     preference: 'webgl', preferWebGLVersion: 2, canvas: P.canvas,
                     width: Math.max(1, self.canvasWidth || window.innerWidth), height: Math.max(1, self.canvasHeight || window.innerHeight),
-                    resolution: self.dpr || 1, autoDensity: false, antialias: defaultmapsettings.glAntialias !== false,
+                    resolution: self.dpr || 1, autoDensity: false, antialias: aa,
                     backgroundAlpha: 0, premultipliedAlpha: true, preserveDrawingBuffer: false
                 });
             }).then(function (R) {
@@ -150,6 +152,8 @@
                     return;
                 }
                 P.renderer = R;
+                P.aa = aa;
+                try { var ca = R.gl.getContextAttributes(); if (ca && typeof ca.antialias === 'boolean') P.aaGot = ca.antialias; } catch (e) { }
                 P.state = 'made';
                 if (!self.gl) self._lmPixiAdopt(P);
             }).catch(function (e) {
@@ -276,6 +280,9 @@
             this.pixiCanvas = null;
             this._lmPixi = null;
             this._lmGlHidden = false;
+            /* the new WebGL context records the Anti-aliasing it is made with (initWebGL) */
+            this._lmGlAA = undefined;
+            this._lmGlAAGot = undefined;
             if (this.canvas) this.canvas.style.filter = '';
             try {
                 this.initWebGL();

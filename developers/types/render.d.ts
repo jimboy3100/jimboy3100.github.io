@@ -253,6 +253,9 @@ interface LmPixiState {
     ink?: number;
     inkOff?: number;
     inkClip?: boolean;
+    /* Anti-aliasing its context was asked for and was given (lmGlAAState) */
+    aa?: boolean;
+    aaGot?: boolean;
     [k: string]: unknown;
 }
 type LmGlWhyCodes = {

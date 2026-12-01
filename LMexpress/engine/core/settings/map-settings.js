@@ -601,11 +601,15 @@ function lmFoldVideoVolume(s) {
  * it; 'refused': on and asked for, but the context has none (a reload does not help); '': applied */
 function lmGlAAState() {
     var dr = window.drawRender;
-    if (!(dr && dr.gl && typeof dr._lmGlAA === 'boolean')) return 'reload';
+    /* the GPU context that draws: PixiJS's (P.aa asked for, P.aaGot given: render-pixi-init.js), else gl */
+    var P = dr && dr._lmPixi && dr._lmPixi.renderer ? dr._lmPixi : null;
+    var asked = P ? P.aa : dr && dr.gl ? dr._lmGlAA : undefined;
+    if (typeof asked !== 'boolean') return 'reload';
     var want = defaultmapsettings.glAntialias !== false;
-    var got = typeof dr._lmGlAAGot === 'boolean' ? dr._lmGlAAGot : dr._lmGlAA;
+    var g = P ? P.aaGot : dr._lmGlAAGot;
+    var got = typeof g === 'boolean' ? g : asked;
     if (want === got) return '';
-    return want && dr._lmGlAA ? 'refused' : 'reload';
+    return want && asked ? 'refused' : 'reload';
 }
 function lmGlAAPending() { return lmGlAAState() === 'reload'; }
 /* the names of settings for a message (their Settings label, else the key), HTML-escaped */
