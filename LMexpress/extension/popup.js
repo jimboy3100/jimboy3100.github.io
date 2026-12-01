@@ -14,39 +14,54 @@ document.addEventListener('DOMContentLoaded', () => {
     let language = lmxExtLang(null);
     showTexts(language);
     const hint = /** @type {HTMLElement} */ (document.getElementById('reloadHint'));
+    const state = /** @type {HTMLElement} */ (document.getElementById('extensionState'));
+    const stateText = /** @type {HTMLElement} */ (document.getElementById('extensionStateText'));
+    let stateKey = 'lmx.ext.stateLoading';
     let hintKey = '';
+    /** @param {'loading'|'enabled'|'disabled'|'saving'|'error'} value */
+    function showState(value) {
+        state.dataset.state = value;
+        stateKey = 'lmx.ext.state' + value[0].toUpperCase() + value.slice(1);
+        stateText.textContent = lmxExtText(stateKey, language);
+    }
+    showState('loading');
     /** @param {string} key */
     function showHint(key) {
         hintKey = key;
         hint.textContent = lmxExtText(key, language);
+        hint.dataset.tone = key === 'lmx.ext.noAnswer' ? 'error' : 'info';
         hint.style.display = 'block';
     }
     /** @type {HTMLElement} */ (document.getElementById('extensionVersion')).textContent = chrome.runtime.getManifest().version;
     chrome.storage.local.get(['languagemod'], (result) => {
-        if (!chrome.runtime.lastError && result && result.languagemod) { language = lmxExtLang(result.languagemod); showTexts(language); if (hintKey) showHint(hintKey); }
+        if (!chrome.runtime.lastError && result && result.languagemod) { language = lmxExtLang(result.languagemod); showTexts(language); stateText.textContent = lmxExtText(stateKey, language); if (hintKey) showHint(hintKey); }
     });
     let savedEnabled = true;
 
     // Load current state
     chrome.storage.local.get(['enabled'], (result) => {
         if (chrome.runtime.lastError || !result) {
+            showState('error');
             showHint('lmx.ext.noAnswer');
             return;
         }
         savedEnabled = result.enabled !== false;
         toggle.checked = savedEnabled;
         toggle.disabled = false;
+        showState(savedEnabled ? 'enabled' : 'disabled');
     });
 
     // Handle toggle changes
     toggle.addEventListener('change', () => {
         const requested = toggle.checked;
         toggle.disabled = true;
+        showState('saving');
         chrome.storage.local.set({ enabled: requested }, () => {
             const error = chrome.runtime.lastError;
             if (!error) savedEnabled = requested;
             toggle.checked = savedEnabled;
             toggle.disabled = false;
+            showState(savedEnabled ? 'enabled' : 'disabled');
             showHint(error ? 'lmx.ext.noAnswer' : 'lmx.ext.reloadHint');
         });
     });

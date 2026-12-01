@@ -594,7 +594,7 @@ check('.gitattributes: *.zip binary', /^\*\.zip\s+binary\s*$/m.test(attrs));
     const nodes = {}, reads = {}, writes = [], callbacks = {};
     let start;
     const runtime = { getManifest: () => ({ version: manifest.version }), lastError: undefined };
-    const node = id => nodes[id] || (nodes[id] = { disabled: id === 'extensionToggle', checked: false, style: {}, addEventListener(type, cb) { callbacks[id + ':' + type] = cb; } });
+    const node = id => nodes[id] || (nodes[id] = { disabled: id === 'extensionToggle', checked: false, style: {}, dataset: {}, addEventListener(type, cb) { callbacks[id + ':' + type] = cb; } });
     const ctx = { document: { documentElement: {}, querySelectorAll: () => [], getElementById: node, addEventListener(type, cb) { start = cb; } },
         lmxExtLang: v => v || 1, lmxExtText: (key, lang) => key + ':' + lang, LMX_EXT_CODES: ['en', 'el'],
         chrome: { runtime, storage: { local: { get(keys, cb) { reads[keys[0]] = cb; }, set(value, cb) { writes.push({ value, cb }); } } } }
@@ -602,14 +602,17 @@ check('.gitattributes: *.zip binary', /^\*\.zip\s+binary\s*$/m.test(attrs));
     vm.runInNewContext(popupSource, ctx); start();
     const toggle = node('extensionToggle'), hint = node('reloadHint');
     check('popup: actual installed version displayed and switch disabled until storage loads', node('extensionVersion').textContent === manifest.version && toggle.disabled && /aria-labelledby="extensionToggleLabel" disabled/.test(popupHtml));
-    reads.enabled({ enabled: true }); toggle.checked = false; callbacks['extensionToggle:change']();
-    check('popup: disables switch while write is pending', toggle.disabled && writes[0].value.enabled === false);
+    check('popup: starts in loading state, not falsely enabled', node('extensionState').dataset.state === 'loading');
+    reads.enabled({ enabled: true });
+    check('popup: shows confirmed enabled preference', node('extensionState').dataset.state === 'enabled');
+    toggle.checked = false; callbacks['extensionToggle:change']();
+    check('popup: disables switch while write is pending', toggle.disabled && writes[0].value.enabled === false && node('extensionState').dataset.state === 'saving');
     runtime.lastError = { message: 'denied' }; writes[0].cb(); runtime.lastError = undefined;
-    check('popup: failed storage write restores the last saved value', toggle.checked && !toggle.disabled && /noAnswer:1/.test(hint.textContent));
+    check('popup: failed storage write restores the last saved value', toggle.checked && !toggle.disabled && /noAnswer:1/.test(hint.textContent) && hint.dataset.tone === 'error' && node('extensionState').dataset.state === 'enabled');
     reads.languagemod({ languagemod: 2 });
-    check('popup: delayed language response preserves the error message', /noAnswer:2/.test(hint.textContent));
+    check('popup: delayed language response preserves the error message', /noAnswer:2/.test(hint.textContent) && /stateEnabled:2/.test(node('extensionStateText').textContent));
     toggle.checked = false; callbacks['extensionToggle:change'](); writes[1].cb();
-    check('popup: successful write shows reload hint in chosen language', !toggle.checked && !toggle.disabled && /reloadHint:2/.test(hint.textContent));
+    check('popup: successful write shows reload hint in chosen language', !toggle.checked && !toggle.disabled && /reloadHint:2/.test(hint.textContent) && hint.dataset.tone === 'info' && node('extensionState').dataset.state === 'disabled');
 }
 
 /* Exercise the real service worker with deferred rule writes and a stub network. */
