@@ -245,14 +245,14 @@
     <link rel="dns-prefetch" href="https://expanding.land">
 
     <!-- ═══ Stylesheets ═══ -->
-    <link rel="stylesheet" type="text/css" href="/css/website/normalize.css"
+    <link rel="stylesheet" type="text/css" href="/css/website/normalize.css?v=cc05deb16561"
         media="screen">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" type="text/css" href="/css/website/stylesheet.css"
+    <link rel="stylesheet" type="text/css" href="/css/website/stylesheet.css?v=ae5578fcdf03"
         media="screen">
-    <link rel="stylesheet" type="text/css" href="/css/website/github-light.css"
+    <link rel="stylesheet" type="text/css" href="/css/website/github-light.css?v=7dc911ebb574"
         media="screen">
-    <link rel="stylesheet" type="text/css" href="/css/styles.css" media="all">
+    <link rel="stylesheet" type="text/css" href="/css/styles.css?v=76a2903803a4" media="all">
     <!-- Fav Icon -->
     <link type="image/x-icon" rel="shortcut icon" href="/LMexpress/assets/icons/icon32croped.ico.gif">
     <link rel="icon" type="image/gif" href="/LMexpress/assets/icons/icon32croped.ico.gif">
@@ -739,9 +739,9 @@ html.lm-themed-root #nav .active:hover { color: var(--lm-btn-tc) !important; }
 html.lm-themed-root #nav a:not(.active):hover, html.lm-themed-root .theme-toggle:hover, html.lm-themed-root .fallback-toggle:hover { background: color-mix(in srgb, var(--lm-mc) 8%, transparent) !important; }
 html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-btn-tc) !important; box-shadow: none; }</style>
 <link rel="alternate" type="application/ld+json" href="https://www.legendmod.ml/knowledge/graph.jsonld">
-<link rel="stylesheet" href="/css/website/home-refresh.css">
-<link rel="stylesheet" href="/css/website/public-site.css">
-<script src="/lib/lm-news-changelog.js" defer></script>
+<link rel="stylesheet" href="/css/website/home-refresh.css?v=d72acf0d8a31">
+<link rel="stylesheet" href="/css/website/public-site.css?v=e9a02ba91b90">
+<script src="/lib/lm-news-changelog.js?v=a1e99e1b0933" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -833,7 +833,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
 </head>
 
 <body class="lm-public-home">
-    <script src="/lib/lm-public-site.js?v=theme-20261201" data-lm-theme-only></script>
+    <script src="/lib/lm-public-site.js?v=0334dc8b940b" data-lm-theme-only></script>
     <script>window.LMPublicTheme?.subscribe(function(dark){document.body.classList.toggle('dark-theme',dark);});</script>
 
 
@@ -846,7 +846,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
         <section class="lm-brand-header" data-i18n-aria-label="site.index.legendModHero"
             role="banner" aria-label="Legend Mod Hero">
             <div class="hero-banner-wrap">
-                <div class="lm-brand-identity"><img class="lm-brand-wordmark" src="/LMexpress/assets/icons/iconmod3.png" width="649" height="133" alt="Legend Mod"></div>
+                <div class="lm-brand-identity"><picture class="lm-web-picture"><source type="image/webp" srcset="/LMexpress/assets/icons/public-webp/iconmod3.webp?v=c20d4becb1ae"><img class="lm-brand-wordmark" src="/LMexpress/assets/icons/iconmod3.png" width="649" height="133" alt="Legend Mod"></picture></div>
                 <div class="flex-center">
                     <a data-i18n-aria-label="site.index.legendModYoutubeChannel" target="_blank" href="https://www.youtube.com/watch?v=CN5-RFGsqcY&list=PL5ieCNyP97uduCS_zVmr9BWiwm48zxg0Y" aria-label="Legend Mod YouTube Channel" rel="noopener"><i id="legendyoutube" class="fab fa-youtube fa-3x icon-3d"></i></a>
                     <a data-i18n-aria-label="site.index.legendModGithubRepository" target="_blank" href="https://github.com/jimboy3100/jimboy3100.github.io/" rel="noopener" aria-label="Legend Mod GitHub Repository"><i id="legendgithub" class="fab fa-github fa-3x icon-3d"></i></a>
@@ -1457,7 +1457,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
             <br>
             <br>
             <h3 class="project-tagline"><i class="fas fa-server lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.makeYourOwnServer">Make your own server</span></h3>
-            <img data-i18n-alt="site.index.multiogarPrivateServer" loading="lazy" width="60%" height="40%" alt="MultiOgar private server" src="/LMexpress/assets/icons/MultiOgarExp.png">
+            <picture class="lm-web-picture"><source type="image/webp" srcset="/LMexpress/assets/icons/public-webp/MultiOgarExp.webp?v=d567b3fb1f4d"><img data-i18n-alt="site.index.multiogarPrivateServer" loading="lazy" width="60%" height="40%" alt="MultiOgar private server" src="/LMexpress/assets/icons/MultiOgarExp.png"></picture>
             <br>
             <br><div class="yt-wrap"><iframe loading="lazy" data-i18n-title="site.index.videoServerTitle" title="Historical private server tutorial" referrerpolicy="strict-origin-when-cross-origin" data-lm-media data-src="https://www.youtube-nocookie.com/embed/vpjfGYrKqO8"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -1659,7 +1659,7 @@ GM_xmlhttpRequest({
             <span data-i18n="site.index.mobileCurrent">Open the standalone client on a phone or tablet for supported private servers. Touch controls load automatically. Official Agar.io requires a compatible installation on the Agar.io site.</span> <div class="lm-actions lm-mobile-actions"><a class="lm-action lm-action-primary" href="/play"><i class="fas fa-play lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.featuresStandalone">Standalone play</span></a></div>
         </section>
     </div>
-    <script src="/lib/lm-public-media.js"></script>
+    <script src="/lib/lm-public-media.js?v=a9bd85eef14e"></script>
     <script>
         (function () {
             var start = document.getElementById('LMiframeBtn');
@@ -1797,7 +1797,7 @@ GM_xmlhttpRequest({
     </script>
     <footer class="lm-footer"><span data-i18n="site.footerProject">© 2026 Legend Mod Project</span> · <a href="/#Features" data-i18n="site.features">Features</a> · <a href="/#lm-faq-setup">FAQ</a> · <a href="/compare.html" data-i18n="site.compare">Compare</a> · <a href="/skins/" data-i18n="site.skins">Skins</a> · <a href="/themes/" data-i18n="site.themes">Themes</a> · <a href="/skinrotator.html" data-i18n="site.skinRotator">Skin Rotator</a> · <a href="/changelog.html" data-i18n="site.changelog">Changelog</a> · <a href="/#Developers" data-i18n="site.developers">Developers</a> · <a href="https://github.com/jimboy3100/jimboy3100.github.io/issues" data-i18n="site.index.hubTesting">Support and development requests</a> · <a href="/Lc/Lc.html" data-i18n="site.index.legendClanWebsite">Legend Clan Website</a> · <a href="/privacy.html" data-i18n="site.privacy">Privacy</a> · <a href="/terms.html" data-i18n="site.terms">Terms</a> · <a href="https://github.com/jimboy3100" target="_blank" rel="noopener">GitHub</a>
     </footer>
-    <script src="/lib/lm-server-status.js"></script>
+    <script src="/lib/lm-server-status.js?v=1cd6fddf2773"></script>
     <script>
     /* Shared Expanding Land status; preserve existing advertisement DOM. */
     (function(){

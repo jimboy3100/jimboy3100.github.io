@@ -58,3 +58,32 @@ handler, a recognized URL hash (including FAQ aliases), or the `nav` query
 parameter. A valid hash takes precedence over the query parameter. Keep
 `.skins-wrapper` visibility and `aria-current` synchronized: News and the
 media lifecycle observe panel visibility. Do not add a second tab handler.
+
+## Public-site image variants and direct asset versions
+
+The original PNGs remain canonical and retain all existing URLs.
+`build-public-images.py` produces lossless WebP copies only for the
+explicitly selected homepage and Clan images, verifies every decoded RGBA
+byte and dimension, preserves ICC profiles when present, and generates
+`picture` markup with content-versioned sources and the original IMG fallback.
+Gallery links still open the original files. The scoped picture styles
+preserve the existing image layout, including flex gaps.
+
+Run these developer commands after changing a selected public image or
+stylesheet/script. Pillow with WebP support is required for the image command
+only; no browser or game runtime dependency is introduced.
+
+```sh
+python developers/website/build-public-images.py
+node developers/website/build-public-versions.cjs
+python developers/website/build-public-images.py --check
+node developers/website/build-public-versions.cjs --check
+node developers/website/build-public-icons.cjs --check
+```
+
+The direct asset version generator owns the allowlisted homepage and Clan
+CSS/JS links. Icon CSS and WebP URLs remain owned by their generators.
+Translation runtime versions are intentionally excluded: the i18n runtime
+passes its version to dependent language bundles, so hashing only its own
+source would leave translation-only changes stale. No new CI workflow is
+required for these local verification commands.

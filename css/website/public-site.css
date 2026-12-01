@@ -393,3 +393,7 @@ html.lm-web-dark .lm-web-doc select,html.dark-theme .lm-web-clan select {color-s
 .lm-web-help-home #hs-status[data-state="unavailable"] {--lm-status-color:var(--lmweb-gold);}
 .lm-web-help-home #hs-text {color:var(--lm-status-color);}
 .lm-web-help-home #hs-status #hs-dot {background:var(--lm-status-color);}
+
+/* Keep the existing IMG as the layout item when selecting a lossless source. */
+.lm-public-home picture.lm-web-picture,.lm-web-clan picture.lm-web-picture {display:contents;}
+.lm-public-home picture.lm-web-picture>source,.lm-web-clan picture.lm-web-picture>source {display:none;}
