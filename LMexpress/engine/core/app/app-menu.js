@@ -1363,33 +1363,55 @@
                 if (typeof lmPreloadUnitSkin === 'function') lmPreloadUnitSkin(_url);
             }
         },
-        /* MB-R08: the slot a profile click and the prev / next profile keys change: the player you
-         * control (lmMbPlayers.activeSlot) while it is open, else P1, whatever the number of
-         * players (with two players controlling P2 a click changed P1, with three P2). */
-        _lmMbNavSlot() {
-            var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers : null;
-            var sl = reg ? +reg.activeSlot || 1 : 1;
-            return sl > 1 && /** @type {LmMbPlayers} sl > 1 only with reg */ (reg).get && /** @type {LmMbPlayers} */ (reg).get(sl) ? sl : 1;
+        /* Ordinary selection in the Skin/Profile tab (click / prev / next): promote idx to P1 and
+         * shift previously held profiles in most-recent-selection order up to LM_MB_MAX_PLAYERS,
+         * compacting empty slots without disturbing explicit right-click or focus state. */
+        _lmPromoteProfile(value) {
+            var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
+            var idx = parseInt(/** @type {string} parseInt reads a number's text too */ (value), 10);
+            if (typeof profiles === 'undefined' || !profiles || !(idx >= 0 && idx < profiles.length)) return false;
+            var old = Array.isArray(this.mbSlots) && this.mbSlots.length ? this.mbSlots : [this.selectedProfile, this.selectedOldProfile];
+            if (old[0] === idx) return true;
+            /** @type {ProfileId[]} */
+            var out = [/** @type {ProfileId} checked: 0 <= idx < profiles.length */ (idx)];
+            for (var i = 0; i < old.length && out.length < max; i++) {
+                var p = old[i];
+                if (typeof p === 'number' && p % 1 === 0 && p >= 0 && p < profiles.length && out.indexOf(/** @type {ProfileId} */ (p)) === -1) {
+                    out.push(/** @type {ProfileId} checked: integer in [0, profiles.length) */ (p));
+                }
+            }
+            var was = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null;
+            /* save outgoing DOM edits (and flush any delayed colour-picker timer) while outgoing P1 still owns them */
+            if (typeof this.saveProfileFields === 'function') this.saveProfileFields();
+            this._lmHiddenSel = null;
+            this.mbSlots = out;
+            this.syncFromMbSlots();
+            var prevWas = this._lmMbWas;
+            this._lmMbWas = was;
+            try { this.setProfile(); } finally { this._lmMbWas = prevWas !== undefined ? prevWas : null; }
+            if (defaultmapsettings.multiBoxShadow) this.setProfileboxShadow();
+            else this.eraseProfileboxShadow();
+            return true;
         },
         prevProfile() {
-            var slot = this._lmMbNavSlot(), n = profiles.length;
-            var cur = slot > 1 && this.mbSlots ? this.mbSlots[slot - 1] : this.selectedProfile;
-            /* a player without a profile of its own (none was free) starts from the end */
-            this.assignMbSlot(slot, cur != null && cur >= 0 ? (n + cur - 1) % n : n - 1);
+            if (typeof profiles === 'undefined' || !profiles || !profiles.length) return;
+            var n = profiles.length, cur = this.selectedProfile;
+            this._lmPromoteProfile(cur != null && cur >= 0 && cur < n ? (n + cur - 1) % n : n - 1);
         },
         nextProfile() {
-            var slot = this._lmMbNavSlot(), n = profiles.length;
-            var cur = slot > 1 && this.mbSlots ? this.mbSlots[slot - 1] : this.selectedProfile;
-            this.assignMbSlot(slot, cur != null && cur >= 0 ? (cur + 1) % n : 0);
+            if (typeof profiles === 'undefined' || !profiles || !profiles.length) return;
+            var n = profiles.length, cur = this.selectedProfile;
+            this._lmPromoteProfile(cur != null && cur >= 0 && cur < n ? (cur + 1) % n : 0);
         },
-        /* A profile clicked in the list: the same rule as the keys (assignMbSlot): the controlled
-         * player gets it, a slot that had it takes that player's profile; no other slot changes */
+        /* Ordinary profile selection in the list: Add Player's pending picker (_lmMbAskPick) keeps
+         * first claim while waiting for a new slot's profile; otherwise promote the profile to P1
+         * and shift P2..P6 in most-recent-selection order regardless of active Multibox focus. */
         selectProfile(value) {
             var idx = parseInt(/** @type {string} parseInt reads a number's text too */ (value), 10);
             if (typeof profiles === 'undefined' || !profiles || !(idx >= 0 && idx < profiles.length)) return;
             /* Add Player waits for a slot's profile (_lmMbAsk): the click gives it this one */
             if (this._lmMbAskSlot && this._lmMbAskPick(idx)) return;
-            this.assignMbSlot(this._lmMbNavSlot(), idx);
+            this._lmPromoteProfile(idx);
         },
         /* Owner (MB-UI): Add Player (the roster's +: application.mbAddPlayer, _lmMbStart) for a slot
          * that has no profile of its own (application._lmMbAskFirst): the user chooses it first, in
@@ -2786,10 +2808,13 @@
              * event, so a picked profile colour was lost on a reload; saved once the picking
              * pauses (the event comes for every step of a drag) */
             /** @type {number | null} */
-            var _lmProfColorT = null;
+            app._lmProfColorT = null;
             $(document).on("changeColor.colorpicker", ".skin", function () {
-                clearTimeout(_lmProfColorT);
-                _lmProfColorT = setTimeout(function () { app.saveProfileFields(); }, 250);
+                clearTimeout(app._lmProfColorT);
+                app._lmProfColorT = setTimeout(function () {
+                    app._lmProfColorT = null;
+                    app.saveProfileFields();
+                }, 250);
             });
             $(document).on("change", "#og-options input[type='checkbox']", /** @this {HTMLElement} */ function () {
                 var template = $(this);
@@ -4171,6 +4196,7 @@
             }
         },
         saveProfileFields() {
+            if (this._lmProfColorT) { clearTimeout(this._lmProfColorT); this._lmProfColorT = null; }
             var profile = profiles[this.selectedProfile];
             if (!profile) return;
             var nick = $('#nick').val();

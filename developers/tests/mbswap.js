@@ -1101,6 +1101,91 @@ for (const how of ['terminate', 'beforecalculation']) {
     }
 }
 
+/* #77: ordinary profile selection promotes to P1 and shifts P2-P6 in most-recent-selection order;
+ * explicit right-click (assignMbSlot) and pending Add Player (_lmMbAskPick) keep their contracts. */
+{
+    const MB = require('./lib/mbplayers'), LC = require('./lib/lifecycle-cover');
+    for (const fullMap of [false, true]) {
+        const tag = fullMap ? ' (Full Map on)' : ' (Full Map off)';
+        const s = MB.scene({ players: 6, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        MB.populate(s); s.step(2);
+        const c = s.ctx, app = c.application, R = c.lmMbPlayers, rec = LC.attach(c);
+        while (c.profiles.length < 8) { const i = c.profiles.length; c.profiles.push({ nick: 'prof' + i, color: '#00000' + i, skinURL: 'skin' + i }); }
+        c.legendmod.playerCells = [{ skin: 'srv1' }];
+        app.ensureMbSlots();
+        const ref = [0, 0, 0, 0, 0, 0], savedP1 = [];
+        const origP1Ref = app._lmRefreshP1ProfileSkin;
+        app._lmRefreshP1ProfileSkin = function () { ref[0]++; return origP1Ref.apply(this, arguments); };
+        for (let sl = 2; sl <= 6; sl++) {
+            const u = R.get(sl);
+            u._lmRefreshProfileSkin = () => { ref[sl - 1]++; };
+        }
+        app.saveProfileFields = function () { savedP1.push(this.selectedProfile); };
+        const snapConn = () => [2, 3, 4, 5, 6].map((sl) => { const u = R.get(sl); return u.connects + ':' + u.spawnRequests + ':' + u._lmUnitState; }).join(',');
+        const beforeConn = snapConn(), startFocus = R.activeSlot;
+        const idxs = () => [1, 2, 3, 4, 5, 6].map((sl) => c.lmMbProfileIdx(sl === 1 ? c.legendmod : R.get(sl)));
+        const tileIdxs = () => s.tiles.map((t) => c.lmMbProfileIdx(t.unit));
+        const runStep = (why, fn) => {
+            ref.fill(0); savedP1.length = 0;
+            rec.step(why, () => { fn(); s.step(1); });
+            return { slots: JSON.stringify(app.mbSlots), look: JSON.stringify(idxs()), ref: JSON.stringify(ref),
+                saved: JSON.stringify(savedP1), sel: app.selectedProfile, oldSel: app.selectedOldProfile, focus: R.activeSlot };
+        };
+        const rP6 = runStep('promote P6', () => app.selectProfile(5));
+        const rNoop = runStep('repeat P1', () => app.selectProfile(5));
+        const r7th = runStep('promote 7th evicts P6', () => app.selectProfile(6));
+        const rP3 = runStep('promote existing P3', () => app.selectProfile(0));
+        rec.step('focus P3', () => { app.mbSelectPlayer(3); s.step(2); });
+        const rActiveP3 = runStep('promote P5 while P3 active', () => app.selectProfile(2));
+        const rNext = runStep('nextProfile while P3 active', () => app.nextProfile());
+        const rPrev = runStep('prevProfile while P3 active', () => app.prevProfile());
+        const rRight = runStep('explicit right-click swap', () => app.assignMbSlot(2, 6));
+        const lcr = rec.report('mbpromote' + tag); rec.detach();
+        const uniq = (arr) => arr.length === new Set(arr).size;
+        check('promotion table' + tag + ': P6, P1 no-op, 7th eviction, existing P3 (unchanged slots not refreshed), active P3 unchanged focus & right-click swap',
+            rP6.slots === '[5,0,1,2,3,4]' && rP6.look === rP6.slots && rP6.ref === '[1,1,1,1,1,1]' && rP6.saved === '[0]' && rP6.sel === 5 && rP6.oldSel === 0 && rP6.focus === startFocus &&
+            rNoop.slots === '[5,0,1,2,3,4]' && rNoop.ref === '[0,0,0,0,0,0]' && rNoop.saved === '[]' && rNoop.focus === startFocus &&
+            r7th.slots === '[6,5,0,1,2,3]' && r7th.look === r7th.slots && r7th.ref === '[1,1,1,1,1,1]' && r7th.saved === '[5]' && uniq(app.mbSlots) && r7th.focus === startFocus &&
+            rP3.slots === '[0,6,5,1,2,3]' && rP3.look === rP3.slots && rP3.ref === '[1,1,1,0,0,0]' && rP3.saved === '[6]' && rP3.focus === startFocus &&
+            rActiveP3.slots === '[2,0,6,5,1,3]' && rActiveP3.look === rActiveP3.slots && rActiveP3.ref === '[1,1,1,1,1,0]' && rActiveP3.focus === 3 &&
+            rNext.slots === '[3,2,0,6,5,1]' && rNext.ref === '[1,1,1,1,1,1]' && rNext.focus === 3 &&
+            rPrev.slots === '[2,3,0,6,5,1]' && rPrev.ref === '[1,1,0,0,0,0]' && rPrev.focus === 3 &&
+            rRight.slots === '[2,6,0,3,5,1]' && rRight.look === rRight.slots && rRight.ref === '[0,1,0,1,0,0]' && rRight.focus === 3 &&
+            snapConn() === beforeConn && R.count() === 6 && (!fullMap || tileIdxs().every((x) => x === -1)) && !lcr.problems.length,
+            JSON.stringify({ rP6, rNoop, r7th, rP3, rActiveP3, rNext, rPrev, rRight, connOk: snapConn() === beforeConn, lcr: lcr.problems }));
+        /* default 2 -> promote -> add P3, pending Add Player (_lmMbAskPick) unchanged, storage reload preserves order */
+        const s2 = MB.scene({ players: 2, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        const c2 = s2.ctx, a2 = c2.application;
+        while (c2.profiles.length < 8) { const i = c2.profiles.length; c2.profiles.push({ nick: 'prof' + i, color: '#00000' + i, skinURL: 'skin' + i }); }
+        a2.ensureMbSlots();
+        a2.selectProfile(4);
+        const prom2 = JSON.stringify(a2.mbSlots);
+        c2.defaultmapsettings.multiboxAmount = 6;
+        const u3 = a2.mbAddPlayer();
+        const sAsk = MB.scene({ players: 2, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        const cAsk = sAsk.ctx, aAsk = cAsk.application;
+        aAsk.ensureMbSlots();
+        cAsk.defaultmapsettings.multiboxAmount = 6;
+        aAsk._lmMbAskSlot = 3;
+        aAsk.selectProfile(5);
+        const askPick = JSON.stringify([aAsk.mbSlots, aAsk.selectedProfile, aAsk._lmMbAskSlot, cAsk.lmMbPlayers.count()]);
+        const sLoad = MB.scene({ players: 1, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        const cl = sLoad.ctx, al = cl.application;
+        while (cl.profiles.length < 8) { const i = cl.profiles.length; cl.profiles.push({ nick: 'prof' + i, color: '#00000' + i, skinURL: 'skin' + i }); }
+        cl.localStorage = { getItem: (k) => k === 'lmMbProfileSlots' ? JSON.stringify(cl.lmMbSlotsPack(app.mbSlots)) : null };
+        vm.runInContext(v4.slice(v4.indexOf('function readLocalStorageJSON('), v4.indexOf('/* ─── Persistent Skin & Audio Storage')) + '\n' +
+            block(v4, 'function lmMbSlotsPack(') + '\n' + block(v4, 'function lmMbSlotsRead(') + '\n' +
+            'application._lmMbSlotsLoad = ({ ' + block(v4, '        _lmMbSlotsLoad(adopt) {').slice(8) + ' })._lmMbSlotsLoad;', cl);
+        al.selectedProfile = app.selectedProfile; al.selectedOldProfile = app.selectedOldProfile;
+        al._lmMbSlotsLoad();
+        al.setProfile();
+        check('promotion default 2 / Add Player / pending picker / reload' + tag,
+            prom2 === '[4,0,1]' && !!u3 && u3.slotId === 3 && c2.lmMbProfileIdx(u3) === 1 && JSON.stringify(a2.mbSlots) === '[4,0,1]' &&
+            askPick === '[[0,1,5],0,0,3]' && JSON.stringify(al.mbSlots) === JSON.stringify(app.mbSlots),
+            JSON.stringify({ prom2, a2Slots: a2.mbSlots, askPick, loaded: al.mbSlots, expected: app.mbSlots }));
+    }
+}
+
 {
     const e = LCW.end();
     check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);

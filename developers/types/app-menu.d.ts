@@ -65,6 +65,7 @@ interface LmApplication {
     setSkinPreview(t: string, e: string): void;
     /* the latest load of each preview (only it may show its picture) */
     _lmSkinPreviewReq?: Record<string, number>;
+    _lmProfColorT?: number | null;
     saveProfileFields(): void;
     findOwnedVanillaSkin(): void;
     setPlayerSettings(): void;
@@ -93,8 +94,8 @@ interface LmApplication {
     /* slot: 1..6 (a number or its text); value: a profile index (a number or its text);
      * false: refused */
     assignMbSlot(slot: number | string, value: number | string): boolean;
-    /* the slot a profile click or the prev / next keys change (PlayerSlotId as a number) */
-    _lmMbNavSlot(): number;
+    /* ordinary selection (click / prev / next): promotes value to P1 and shifts P2..P6 */
+    _lmPromoteProfile(value: number | string): boolean;
     prevProfile(): void;
     nextProfile(): void;
     /* value: a profile index (data-profile text) */

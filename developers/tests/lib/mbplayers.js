@@ -74,7 +74,7 @@ function load(o) {
     const idx = ['    function lmIdxFilter(', '    function lmIdxClear('].map((m) => need(block(v4, m), m.trim()));
     const app = ['        multiboxchange() {', '        multiboxback() {', '        _lmMbStart() {', '        mbEnable() {', '        mbDisable() {', '        mbAddPlayer() {',
         '        mbRemovePlayer(slot) {', '        mbSelectPlayer(slot) {', '        mbSelectAdjacent(dir) {', '        _lmMbFocus(sp) {',
-        '        ensureMbSlots() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmMbNavSlot() {', '        selectProfile(value) {', '        _lmMbAskFirst() {'].map((m) => need(block(v4, m), m.trim()));
+        '        ensureMbSlots() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmPromoteProfile(value) {', '        prevProfile() {', '        nextProfile() {', '        selectProfile(value) {', '        _lmMbAskFirst() {', '        _lmMbSlotState(sl) {', '        _lmMbAskPick(idx) {', '        _lmMbAskEnd(open) {'].map((m) => need(block(v4, m), m.trim()));
     const addBox = need(block(sp, 'function addBox() {'), 'spect.js addBox');
     const flush = need(block(v4, '        flushSpecsData() {'), 'flushSpecsData') + ',\n' + need(block(v4, '        _lmMbStop() {'), '_lmMbStop');
     const r = {
@@ -111,7 +111,7 @@ function scene(o) {
         'function play() { legendmod.play = true; }\n' +
         'var application = window.application = { menuShown: 0, menuHidden: 0, autoResps: 0, mbSlots: [0, 1], selectedProfile: 0, selectedOldProfile: 1, skins: [], preloaded: [],\n' +
         ' showMenu() { this.menuShown++; }, hideMenu() { this.menuHidden++; }, autoResp() { this.autoResps++; }, cacheCustomSkin(nick) { this.skins.push(nick); },\n' +
-        ' setPlayerSettings() { }, setProfile() { this.ensureMbSlots(); }, setProfileboxShadow() { }, eraseProfileboxShadow() { },\n' +
+        ' setPlayerSettings() { }, saveProfileFields() { }, setProfile() { this.ensureMbSlots(); }, setProfileboxShadow() { }, eraseProfileboxShadow() { },\n' +
         ' onPlayerDeath() {\n' + C.deathSwitch + '\nthis.autoResp();\n}' + (o.app ? ',\n' + C.app : '') + ' };\n' +
         'window.Unit = class Unit { constructor(n, player, op) { this.number = n; this.player = player === true; this.active = null; this.playerCellIDs = [];\n' +
         ' this.slotId = this.player && op && op.slotId >= 2 ? op.slotId : 0; this.slotEpoch = this.slotId ? op.slotEpoch : 0;\n' +

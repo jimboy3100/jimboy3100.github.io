@@ -231,8 +231,8 @@ tplIds.forEach(id => {
   const src = main.replace(/\r\n/g, '\n');
   const blk = (start) => { const i = src.indexOf(start); if (i < 0) throw new Error('not found: ' + start); for (let k = src.indexOf('{', i), d = 0; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && !--d) return src.slice(i, k + 1); } };
   const evA = src.indexOf('/* LMEvents: hooks'), ev = src.slice(evA, src.indexOf('window.OgVer', evA));
-  const meth = ['        ensureMbSlots() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmMbNavSlot() {', '        prevProfile() {', '        nextProfile() {', '        selectProfile(value) {',
-    '        setProfileCount() {'].filter((s) => (s !== '        _lmMbNavSlot() {' && s !== '        _lmRefreshP1ProfileSkin() {') || src.indexOf(s) >= 0).map(blk).join(',\n');
+  const meth = ['        ensureMbSlots() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmPromoteProfile(value) {', '        prevProfile() {', '        nextProfile() {', '        selectProfile(value) {',
+    '        setProfileCount() {'].filter((s) => s !== '        _lmRefreshP1ProfileSkin() {' || src.indexOf(s) >= 0).map(blk).join(',\n');
   const mk = (cap, n) => {
     const c = { console, Math, Date, JSON, Object, Array, Number, Map, Set };
     c.window = c;
@@ -241,7 +241,7 @@ tplIds.forEach(id => {
     vm.runInContext('var defaultmapsettings = window.defaultmapsettings = { multiboxAmount: ' + cap + ', profileNumber: ' + n + ', multiBoxShadow: false };\n' +
       'var profiles = []; for (var i = 0; i < ' + n + '; i++) profiles.push({ nick: "p" + i, skinURL: "s" + i });\n' +
       'function $() { return { length: 0 }; }\n' +
-      'var application = window.application = { selectedProfile: 0, selectedOldProfile: 1, mbSlots: [], setPlayerSettings() { }, setProfile() { this.ensureMbSlots(); },\n' +
+      'var application = window.application = { selectedProfile: 0, selectedOldProfile: 1, mbSlots: [], setPlayerSettings() { }, saveProfileFields() { }, setProfile() { this.ensureMbSlots(); },\n' +
       ' setProfileboxShadow() { }, eraseProfileboxShadow() { }, saveSettings() { }, profiling() { }, _lmFitProfiles(k) { profiles.length = k; },\n' + meth + ' };', c);
     return c;
   };
@@ -425,14 +425,14 @@ tplIds.forEach(id => {
     }
     /* the click tests below: P3 and P4 with profiles of their own */
     a.assignMbSlot(3, 2); a.assignMbSlot(4, 3); a.assignMbSlot(5, 4); a.assignMbSlot(6, 5);
-    /* only P1 plays (P1 controlled): a click gives P1 that profile; a slot that had it takes P1's
-     * (assignMbSlot, the one rule of clicks and keys, MB-R08) */
+    /* only P1 plays: ordinary profile clicks promote the chosen profile to P1 and shift P2..P6
+     * in most-recent-selection order up to 6 */
     a.selectProfile(1);
-    check('two players: the second profile clicked swaps P1 and P2 (' + J(a.mbSlots) + ')', J(a.mbSlots.slice(0, 2)) === '[1,0]' && a.selectedProfile === 1 && a.selectedOldProfile === 0);
+    check('two players: the second profile clicked becomes P1 and shifts P2 (' + J(a.mbSlots) + ')', J(a.mbSlots) === '[1,0,2,3,4,5]' && a.selectedProfile === 1 && a.selectedOldProfile === 0);
     a.selectProfile(7);
-    check('    ... a new profile becomes P1, P2 keeps its own (no cascade: the same rule as with more players) (' + J(a.mbSlots) + ')', J(a.mbSlots) === '[7,0,2,3,4,5]' && a.selectedOldProfile === 0);
+    check('    ... a new profile becomes P1 and shifts P2..P5, evicting the oldest P6 (' + J(a.mbSlots) + ')', J(a.mbSlots) === '[7,1,0,2,3,4]' && a.selectedOldProfile === 1);
     a.selectProfile(2);
-    check('    ... the profile P3 had becomes P1, P3 takes P1\'s, P4 (and P5 / P6 above the maximum) keep their own (' + J(a.mbSlots) + ')', J(a.mbSlots) === '[2,0,7,3,4,5]');
+    check('    ... promoting an existing profile removes its earlier slot and shifts P1..P3 ahead of it, keeping P5 / P6 (' + J(a.mbSlots) + ')', J(a.mbSlots) === '[2,7,1,0,3,4]');
   }
   /* MB-R10: one allocator (ensureMbSlots), lmMbProfileIdx only reads, no player plays another one's profile */
   {
@@ -608,7 +608,8 @@ tplIds.forEach(id => {
       c3.legendmod.playerCells = []; a3.selectedProfile = 3; n1 = 0; a3.ensureMbSlots();
       check('    ... P1 without cells (dead): its profile changes, nothing to refresh', n1 === 0);
     }
-    /* MB-R08: clicks and the prev / next keys change the player you control, with two players as with three */
+    /* Ordinary clicks and prev / next keys promote to P1 and shift P2..P6 regardless of focus,
+     * leaving activeSlot unchanged; prev / next navigate relative to P1 */
     for (const k of [1, 2]) {
       const c = mk(6, 12), a = c.application;
       c.legendmod = {};
@@ -616,15 +617,18 @@ tplIds.forEach(id => {
       open(c, k);
       c.lmSetMbUnit(1);
       a.nextProfile();
-      const afterKey = J(a.mbSlots);
+      const afterKey = J(a.mbSlots), focusKey = c.lmMbPlayers.activeSlot;
       a.selectProfile(7);
-      const afterClick = J(a.mbSlots);
+      const afterClick = J(a.mbSlots), focusClick = c.lmMbPlayers.activeSlot;
       a.prevProfile();
-      check('MB-R08: ' + (k + 1) + ' players, P2 controlled: next key, a click and the prev key change P2, P1 keeps its profile (' + afterKey + ' ' + afterClick + ' ' + J(a.mbSlots) + ')',
-        afterKey === (k === 1 ? '[0,2]' : '[0,2,1]') && afterClick === (k === 1 ? '[0,7]' : '[0,7,1]') && J(a.mbSlots) === (k === 1 ? '[0,6]' : '[0,6,1]') && a.selectedProfile === 0);
+      const afterPrev = J(a.mbSlots), focusPrev = c.lmMbPlayers.activeSlot;
+      check('ordinary selection: ' + (k + 1) + ' players, P2 controlled: next, click and prev promote P1 and shift P2..P6 while focus stays P2 (' + afterKey + ' ' + afterClick + ' ' + afterPrev + ')',
+        afterKey === (k === 1 ? '[1,0]' : '[1,0,2]') && afterClick === (k === 1 ? '[7,1,0]' : '[7,1,0,2]') && afterPrev === (k === 1 ? '[6,7,1,0]' : '[6,7,1,0,2]') &&
+        a.selectedProfile === 6 && focusKey === 2 && focusClick === 2 && focusPrev === 2);
       c.lmSetMbUnit(0);
       a.nextProfile();
-      check('    ... P1 controlled: the key changes P1', a.mbSlots[0] === 1 && a.selectedProfile === 1);
+      check('    ... P1 controlled: next key promotes P1 and keeps focus P1 (' + J(a.mbSlots) + ')',
+        J(a.mbSlots) === (k === 1 ? '[7,6,1,0]' : '[7,6,1,0,2]') && a.selectedProfile === 7 && c.lmMbPlayers.activeSlot === 1);
     }
     {
       const c = mk(6, 12), a = c.application;
@@ -632,7 +636,37 @@ tplIds.forEach(id => {
       vm.runInContext('lmMbPlayers = null;', c);
       let ok = true;
       try { a.selectProfile(3); a.nextProfile(); } catch (e) { ok = false; }
-      check('MB-R08: no player registry: a click and the keys still work on P1 (' + J(a.mbSlots) + ')', ok && a.selectedProfile === 4);
+      check('ordinary selection: no player registry: a click and the keys still promote P1 (' + J(a.mbSlots) + ')', ok && a.selectedProfile === 4 && J(a.mbSlots) === '[4,3,0,1]');
+    }
+    {
+      /* delayed colorpicker save: clicking another profile before the 250 ms timer fires saves
+       * outgoing edits once on the outgoing P1 and cancels the timer so stale DOM values never leak */
+      const c = mk(4, 6), a = c.application;
+      const fields = { '#nick': 'NewNick', '#clantag': 'TAG', '#skin': 'newSkin', '#color': '#abcdef' };
+      const pending = [];
+      let cleared = 0;
+      c.document = {};
+      c.$ = (sel, fn) => {
+        if (sel === c.document) return { on(ev, sub, cb) { if (ev === 'changeColor.colorpicker') c._colorCb = cb; return this; } };
+        return { length: 1, val: (v) => (v !== undefined ? (fields[sel] = v) : fields[sel]) };
+      };
+      c.setTimeout = (fn) => { const id = pending.length + 1; pending.push({ id, fn, cancelled: false }); return id; };
+      c.clearTimeout = (id) => { const t = pending.find((x) => x.id === id); if (t) { t.cancelled = true; cleared++; } };
+      a.checkSkinURL = (u) => u;
+      a.saveProfileFields = vm.runInContext('({' + blk('        saveProfileFields() {') + '}).saveProfileFields', c);
+      const pickerSrc = src.slice(src.indexOf('            app._lmProfColorT = null;'), src.indexOf('$(document).on("change", "#og-options', src.indexOf('            app._lmProfColorT = null;')));
+      vm.runInContext('(function (app) {\n' + pickerSrc + '\n})(application);', c);
+      a.ensureMbSlots();
+      c._colorCb();
+      const armedId = a._lmProfColorT;
+      let calls = 0;
+      const origSaveFields = a.saveProfileFields;
+      a.saveProfileFields = function () { calls++; return origSaveFields.apply(this, arguments); };
+      a.selectProfile(2);
+      pending.forEach((t) => { if (!t.cancelled) t.fn(); });
+      check('delayed colorpicker save: promoting P1 saves outgoing edits onto old P1 once and cancels pending timer',
+        calls === 1 && cleared >= 1 && !!armedId && !a._lmProfColorT && c.profiles[0].color === '#abcdef' && c.profiles[0].nick === 'NewNick' &&
+        c.profiles[2].color === undefined && a.selectedProfile === 2, J([calls, cleared, a._lmProfColorT, c.profiles[0], c.profiles[2]]));
     }
     {
       /* MB-R06: P1 given a profile without a skin: its cells keep their own skin lookup (not '' with the guard) */
@@ -727,24 +761,27 @@ tplIds.forEach(id => {
   {
     const c = mk(4, 12), a = c.application, reg = c.lmMbPlayers;
     a.ensureMbSlots();
-    const mkUnit = (n) => { const r = reg.reserve(); const u = { number: n, player: true, slotId: r.slotId, slotEpoch: r.slotEpoch, socket: {} }; reg.attach(u); c.spects.push(u); return u; };
-    const u2 = mkUnit(1), u3 = mkUnit(16);
+    const mkUnit = (ctxObj, n) => { const r = ctxObj.lmMbPlayers.reserve(); const u = { number: n, player: true, slotId: r.slotId, slotEpoch: r.slotEpoch, socket: {} }; ctxObj.lmMbPlayers.attach(u); ctxObj.spects.push(u); return u; };
+    const u2 = mkUnit(c, 1), u3 = mkUnit(c, 16);
     c.lmSetMbUnit(16);
     a.selectProfile(9);
-    check('an optional player (P3) open and controlled: the click gives P3 that profile only (' + J(a.mbSlots) + ')', J(a.mbSlots.slice(0, 3)) === '[0,1,9]' &&
-      a.selectedProfile === 0 && a.selectedOldProfile === 1 && c.lmMbProfileIdx(u3) === 9 && c.lmMbProfileIdx(u2) === 1);
+    check('an optional player (P3) open and controlled: ordinary click promotes 9 to P1 and shifts [0,1] -> [9,0,1] while focus stays P3 (' + J(a.mbSlots) + ')', J(a.mbSlots) === '[9,0,1]' &&
+      a.selectedProfile === 9 && a.selectedOldProfile === 0 && reg.activeSlot === 3 && c.lmMbProfileIdx(u2) === 0 && c.lmMbProfileIdx(u3) === 1);
     c.lmSetMbUnit(0);
     a.selectProfile(8);
-    check('    ... P1 controlled: P1 gets it, no cascade into the living P2 (' + J(a.mbSlots) + ')', J(a.mbSlots.slice(0, 3)) === '[8,1,9]' && a.selectedProfile === 8 && a.selectedOldProfile === 1);
-    /* the profile count cut from 12 to 10 while a skin of P3's profile still loads: P3's profile is gone, it
-     * gets another one; P4 keeps its own; a unit's skin is loaded by its link, so the picture
-     * that arrives later belongs to no slot */
-    a.mbSlots[3] = 4;
-    a.selectedProfile = 0;
-    c.defaultmapsettings.profileNumber = 10;
-    a.setProfileCount();
-    check('the profile count cut (12 -> 10, two profiles gone): P1 / P2 from the selection, P3 (profile 9 gone) gets a free one, P4 keeps 4 (' + J(a.mbSlots) + ')',
-      a.mbSlots[0] === 0 && a.mbSlots[1] === 1 && a.mbSlots[2] < 10 && [0, 1, 4].indexOf(a.mbSlots[2]) === -1 && a.mbSlots[3] === 4 && c.lmMbProfileIdx(u3) === a.mbSlots[2]);
+    check('    ... P1 controlled: 8 promotes to P1 and shifts prior slots (' + J(a.mbSlots) + ')', J(a.mbSlots) === '[8,9,0,1]' && a.selectedProfile === 8 && a.selectedOldProfile === 9 && reg.activeSlot === 1);
+    /* Separate profile-count shrink fixture: P3 holds out-of-range profile 11 before 12 -> 10 shrink */
+    const c2 = mk(4, 12), a2 = c2.application;
+    mkUnit(c2, 1);
+    const u3b = mkUnit(c2, 16);
+    a2.mbSlots = [0, 1, 11, 4];
+    a2.selectedProfile = 0;
+    a2.selectedOldProfile = 1;
+    a2.ensureMbSlots();
+    c2.defaultmapsettings.profileNumber = 10;
+    a2.setProfileCount();
+    check('the profile count cut (12 -> 10, profile 11 gone): P1 / P2 keep selection, P3 (11 gone) gets a free one, P4 keeps 4 (' + J(a2.mbSlots) + ')',
+      a2.mbSlots[0] === 0 && a2.mbSlots[1] === 1 && a2.mbSlots[2] < 10 && [0, 1, 4].indexOf(a2.mbSlots[2]) === -1 && a2.mbSlots[3] === 4 && c2.lmMbProfileIdx(u3b) === a2.mbSlots[2]);
   }
   /* MB-03 asynchronous skin assignment, with the real assignMbSlot / lmMbRemoveUnit and spect.js
    * lmPreloadUnitSkin / _lmAdoptOwn / _lmRefreshProfileSkin / handleSendNick / _lmSpawn /
@@ -851,8 +888,8 @@ tplIds.forEach(id => {
       /* the slot colours and their one reader (lmMbSlotColor), up to LM_MB_RING_SIZE */
       src.slice(src.indexOf('var LM_MB_RING_DEFAULT_COLORS'), src.indexOf('var LM_MB_RING_SIZE', src.indexOf('var LM_MB_RING_DEFAULT_COLORS')));
     const all = ['        setProfile() {', '        _lmMbSlotsLoad(adopt) {', '        ensureMbSlots() {', '        syncFromMbSlots() {', '        eraseProfileboxShadow() {',
-      '        setProfileboxShadow() {', '        _lmMbSlotState(sl) {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmMbNavSlot() {', '        selectProfile(value) {', '        setProfileCount() {']
-      .filter((s) => (s !== '        _lmMbNavSlot() {' && s !== '        _lmRefreshP1ProfileSkin() {') || src.indexOf(s) >= 0).map(blk).join(',\n');
+      '        setProfileboxShadow() {', '        _lmMbSlotState(sl) {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmPromoteProfile(value) {', '        selectProfile(value) {', '        setProfileCount() {']
+      .filter((s) => s !== '        _lmRefreshP1ProfileSkin() {' || src.indexOf(s) >= 0).map(blk).join(',\n');
     const page = (ls, cap, n, shadow) => {
       const c = { console: { log() { }, warn() { }, error: console.error }, Math, Date, JSON, Object, Array, Number, Map, Set, parseInt, isFinite, localStorage: ls, css: {} };
       c.window = c;
@@ -863,7 +900,7 @@ tplIds.forEach(id => {
         'var profiles = []; for (var i = 0; i < ' + n + '; i++) profiles.push({ nick: "p" + i, clanTag: "", skinURL: "s" + i, color: "#1100" + (10 + i) });\n' +
         'function $(sel) { var o = { length: 0, val: function () { return o; }, colorpicker: function () { return o; }, removeClass: function () { return o; }, addClass: function () { return o; },\n' +
         '  css: function (k, v) { if (sel.indexOf("#profile-") === 0) window.css[sel.slice(9)] = v; return o; } }; return o; }\n' +
-        'var application = window.application = { selectedProfile: 0, selectedOldProfile: 0, mbSlots: [], setPlayerSettings() { }, setSkinPreview() { }, profiling() { },\n' +
+        'var application = window.application = { selectedProfile: 0, selectedOldProfile: 0, mbSlots: [], setPlayerSettings() { }, saveProfileFields() { }, setProfile() { }, setSkinPreview() { }, profiling() { },\n' +
         ' _lmFitProfiles(k) { profiles.length = k; }, saveSettings(v, k) { localStorage.setItem(k, JSON.stringify(v)); },\n' + all + ' };', c);
       return c;
     };
@@ -904,13 +941,20 @@ tplIds.forEach(id => {
       c.spects.push(reg.get(2), u3);
       c.lmSetMbUnit(2);
       a.selectProfile(9);
+      let saves2 = 0, spCalls2 = 0;
+      const origSave = a.saveSettings.bind(a), origSp = a.setProfile.bind(a);
+      a.saveSettings = (v, k) => { saves2++; origSave(v, k); };
+      a.setProfile = () => { spCalls2++; origSp(); };
       a.selectProfile(9);
-      check('P3 open and controlled, profile 9 chosen for it: saved for P3 only (' + J(saved(ls)) + ')', J(saved(ls).slots) === J([0, 1, 9]) && c.lmMbProfileIdx(u3) === 9);
+      a.saveSettings = origSave;
+      a.setProfile = origSp;
+      check('P3 open and controlled, profile 9 clicked: [9,0,1] saved, second same click is a no-op (' + J(saved(ls)) + ')',
+        J(saved(ls).slots) === J([9, 0, 1]) && c.lmMbProfileIdx(u3) === 1 && saves2 === 0 && spCalls2 === 0 && reg.activeSlot === 3);
       const d = reload(ls, 6, 12);
-      check('    ... the next load: P1..P6 have the same profiles, nothing is opened (no unit, no socket)', J(d.application.mbSlots) === '[0,1,9]' &&
-        d.lmMbPlayers.count() === 1 && d.spects.length === 0 && d.application.selectedProfile === 0 && d.application.selectedOldProfile === 1);
+      check('    ... the next load: P1..P6 keep the promoted order, nothing is opened (no unit, no socket)', J(d.application.mbSlots) === '[9,0,1]' &&
+        d.lmMbPlayers.count() === 1 && d.spects.length === 0 && d.application.selectedProfile === 9 && d.application.selectedOldProfile === 0);
       const e = reload(ls, 2, 12);
-      check('    ... loaded with the shipped maximum 2: P3..P6 keep theirs (saved as they were), P1 / P2 play', J(e.application.mbSlots) === '[0,1,9]' && J(saved(ls).slots) === '[0,1,9]');
+      check('    ... loaded with the shipped maximum 2: all assigned IDs kept without sockets (' + J(e.application.mbSlots) + ')', J(e.application.mbSlots) === '[9,0,1]' && J(saved(ls).slots) === '[9,0,1]' && e.lmMbPlayers.count() === 1 && e.spects.length === 0);
     }
     {
       /* an older version changed the pair after the slots were saved: the pair wins, a later player

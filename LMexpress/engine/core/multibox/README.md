@@ -52,9 +52,12 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   otherwise it falls back (`lmMbFallbackUnit`).
 - `lmMbProfileIdx` only reads and returns -1 for an unassigned slot (the player keeps the default look);
   `application.ensureMbSlots` is the one place that gives a slot a profile automatically; no slot plays
-  another slot's profile. A fresh setup has P1 and P2 only; P3-P6 get one by the user's choice
-  (`assignMbSlot`: the right-click P1-P6 menu) or when a player opens in them, never because the
-  maximum changed. Add Player (`application.mbAddPlayer`, `_lmMbStart`) opens the lowest free slot
+  another slot's profile. A fresh setup has P1 and P2 only; ordinary profile selection (`selectProfile`,
+  `prevProfile`, `nextProfile` -> `application._lmPromoteProfile`) promotes the chosen profile to P1
+  and shifts previously held profiles P2-P6 in most-recent-selection order up to 6 regardless of active
+  focus. P3-P6 get explicit assignments by the user's choice (`assignMbSlot`: the right-click P1-P6 menu)
+  or when a player opens in them, never because the maximum changed. Add Player (`application.mbAddPlayer`,
+  `_lmMbStart`) opens the lowest free slot
   with its saved profile; a slot without one waits for the user's choice in the profile list first
   (`application._lmMbAskFirst` / `_lmMbAsk`: never another playing player's profile; none free: a
   new profile or the default look).
