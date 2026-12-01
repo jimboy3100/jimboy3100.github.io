@@ -250,7 +250,7 @@ const stmtDeletePlayer = db.prepare(`
 `);
 
 const stmtSearchPlayers = db.prepare(`
-  SELECT * FROM players
+  SELECT nickname, server, tag, agario_level, country, is_playing, updated, hidecountry FROM players
   WHERE updated > unixepoch() - 120
   ORDER BY updated DESC
   LIMIT 500
@@ -740,7 +740,13 @@ const httpServer = http.createServer((req, res) => {
 // WebSocket Server — Player Tracker (replaces agar.snez.org:63051)
 // ---------------------------------------------------------------------------
 
-const wss = new WebSocketServer({ port: WS_PORT });
+// Relay JSON contains only short presence/search fields; no uploads use this socket.
+const WS_MAX_MESSAGE_BYTES = 64 * 1024;
+const WS_MAX_QUEUED_BYTES = 2 * 1024 * 1024;
+const WS_MESSAGE_BURST = 40;
+const WS_MESSAGE_REFILL_PER_SECOND = 10;
+const WS_SEARCH_COST = 8;
+const wss = new WebSocketServer({ port: WS_PORT, maxPayload: WS_MAX_MESSAGE_BYTES });
 
 // Map of ws → session info
 const clients = new Map();
@@ -757,6 +763,8 @@ wss.on('connection', (ws, req) => {
     ip: clientIP,
     country,
     alive: true,
+    messageBudget: WS_MESSAGE_BURST,
+    budgetUpdated: Date.now(),
     lastUpdate: Date.now(),
     historySessionId: null,  // set when we know the player_id
     playerId: null,
@@ -768,6 +776,10 @@ wss.on('connection', (ws, req) => {
   });
 
   ws.on('message', (rawData) => {
+    const info = clients.get(ws);
+    if (!info) return;
+    // Charge even malformed messages before parsing; search has additional SQL/serialization cost.
+    if (!consumeMessageBudget(info, 1)) return stopRelaySocket(ws);
     try {
       const msg = JSON.parse(rawData.toString());
       if (!msg || typeof msg.type !== 'string') return;
@@ -779,10 +791,9 @@ wss.on('connection', (ws, req) => {
 
         case 'pong':
           // Mark as alive for heartbeat AND refresh DB timestamp
-          const info = clients.get(ws);
-          if (info) {
+          if (!info.alive) {
             info.alive = true;
-            // Keep the player alive in the DB
+            // Only a response to an outstanding heartbeat refreshes the database.
             try {
               if (liveOwners.get(info.sessionId) === ws) db.prepare('UPDATE players SET updated = unixepoch() WHERE session_id = ?').run(info.sessionId);
             } catch (e) {}
@@ -790,6 +801,7 @@ wss.on('connection', (ws, req) => {
           break;
 
         case 'search':
+          if (!consumeMessageBudget(info, WS_SEARCH_COST - 1)) return stopRelaySocket(ws);
           handleSearch(ws, msg);
           break;
 
@@ -803,11 +815,35 @@ wss.on('connection', (ws, req) => {
 
   ws.on('close', () => finalizeConnection(ws));
 
-  ws.on('error', () => {
-    finalizeConnection(ws);
-    ws.terminate();
-  });
+  ws.on('error', () => stopRelaySocket(ws));
 });
+
+function consumeMessageBudget(info, cost) {
+  const now = Date.now();
+  const elapsed = Math.max(0, now - info.budgetUpdated);
+  info.budgetUpdated = Math.max(now, info.budgetUpdated);
+  info.messageBudget = Math.min(WS_MESSAGE_BURST, info.messageBudget + elapsed * WS_MESSAGE_REFILL_PER_SECOND / 1000);
+  if (info.messageBudget < cost) return false;
+  info.messageBudget -= cost;
+  return true;
+}
+
+function stopRelaySocket(ws) {
+  if (!clients.has(ws)) return;
+  finalizeConnection(ws);
+  try { ws.terminate(); } catch (e) {}
+}
+
+function relayCanSend(ws, bytes = 0) {
+  if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount + bytes <= WS_MAX_QUEUED_BYTES) return true;
+  stopRelaySocket(ws);
+  return false;
+}
+
+function sendRelayPacket(ws, payload) {
+  if (!relayCanSend(ws, Buffer.byteLength(payload))) return;
+  try { ws.send(payload); } catch (e) { stopRelaySocket(ws); }
+}
 
 function releaseLiveRow(ws, sid) {
   if (liveOwners.get(sid) !== ws) return;
@@ -1028,6 +1064,7 @@ const updateHistoryTransaction = db.transaction((info, data, sid, clientIP, coun
 });
 
 function handleSearch(ws, msg) {
+  if (!relayCanSend(ws)) return;
   try {
     // The original SNEZ sends ALL players back — the client filters locally
     // (see getSNEZServers() → updatePlayers() in LMexpress.js)
@@ -1049,7 +1086,7 @@ function handleSearch(ws, msg) {
       }
     }));
 
-    ws.send(JSON.stringify({
+    sendRelayPacket(ws, JSON.stringify({
       type: 'players_list',
       data: players
     }));
@@ -1069,17 +1106,12 @@ const pingInterval = setInterval(() => {
 
     if (!info.alive) {
       // Didn't respond to last ping — terminate
-      finalizeConnection(ws);
-      ws.terminate();
+      stopRelaySocket(ws);
       return;
     }
 
     info.alive = false;
-    try {
-      ws.send(JSON.stringify({ type: 'ping' }));
-    } catch (e) {
-      // Dead socket, will be cleaned on next cycle
-    }
+    sendRelayPacket(ws, JSON.stringify({ type: 'ping' }));
   });
 }, PING_INTERVAL_MS);
 

@@ -467,7 +467,10 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     const operations=[], clients=new Map(), liveOwners=new Map(), sockets=new Set(), sent=[];
     let connect, heartbeat, rows=[], historyRows=[], nextSession=10, failEvent=false, failUpsert=false, nextSocket=0;
     const closedIds=new Set(), shutdownOps=[];
-    const b={clients, liveOwners, JSON, Date, console:{error(){},log(){}}, PING_INTERVAL_MS:30000,
+    let clockOffset=0, searchQueries=0;
+    const baseClock=Date.now();
+    const Clock={now:()=>baseClock+clockOffset};
+    const b={clients, liveOwners, JSON, Date:Clock, Buffer, WebSocket:{OPEN:1}, console:{error(){},log(){}}, PING_INTERVAL_MS:30000,
         db:{transaction:fn=>(...args)=>{const checkpoint=operations.length,oldClosed=new Set(closedIds);try{return fn(...args);}catch(e){operations.length=checkpoint;closedIds.clear();for(const id of oldClosed)closedIds.add(id);throw e;}},prepare:()=>({run:id=>operations.push(['heartbeat',id]),all:()=>historyRows}),close:()=>shutdownOps.push('db-close')},
         clearInterval:()=>shutdownOps.push('clear'), pingInterval:1, httpServer:{close:()=>shutdownOps.push('http-close')}, process:{exit:()=>shutdownOps.push('exit')},
         wss:{clients:sockets,on(name,fn){if(name==='connection')connect=fn;},close:()=>shutdownOps.push('ws-close')},
@@ -482,15 +485,15 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
         stmtRefreshSessionCount:{run:data=>operations.push(['count',data.pid])},
         stmtInsertEvent:{run:data=>{if(failEvent)throw Error('synthetic event failure');operations.push(['event',data.event_type,data.player_id,data.session_id]);}},
         stmtAddPlayTime:{run:(seconds,id)=>operations.push(['play',seconds,id])},
-        stmtSearchPlayers:{all:()=>rows},
+        stmtSearchPlayers:{all:()=>{searchQueries++;return rows;}},
         setInterval(fn){heartbeat=fn;}
     };
     vm.createContext(b);
-    vm.runInContext(extract("wss.on('connection', (ws, req) => {","\nfunction handleSearch")+ '\n'+extract('function handleSearch(ws, msg) {','\n// ---------------------------------------------------------------------------')+'\n'+extract('const pingInterval = setInterval','\n// ---------------------------------------------------------------------------').replace('const pingInterval =','var pingInterval =')+'\n'+extract('function getPlaySessions(','// Helper: determine a stable player_id')+'\n'+source.slice(source.indexOf('let shuttingDown = false;')),b);
-    const socket=()=>{const handlers={};const ws={on(name,fn){handlers[name]=fn;},terminate(){this.terminated=(this.terminated||0)+1;handlers.close();},send(msg){sent.push(JSON.parse(msg));},close(){shutdownOps.push('socket-close');handlers.close();},handlers};sockets.add(ws);connect(ws,{});return ws;};
+    vm.runInContext(extract('const WS_MAX_MESSAGE_BYTES =','const wss = new WebSocketServer')+'\n'+extract("wss.on('connection', (ws, req) => {","\nfunction handleSearch")+ '\n'+extract('function handleSearch(ws, msg) {','\n// ---------------------------------------------------------------------------')+'\n'+extract('const pingInterval = setInterval','\n// ---------------------------------------------------------------------------').replace('const pingInterval =','var pingInterval =')+'\n'+extract('function getPlaySessions(','// Helper: determine a stable player_id')+'\n'+source.slice(source.indexOf('let shuttingDown = false;')),b);
+    const socket=()=>{const handlers={};const ws={readyState:1,bufferedAmount:0,on(name,fn){handlers[name]=fn;},terminate(){this.terminated=(this.terminated||0)+1;handlers.close();},send(msg){sent.push(JSON.parse(msg));},close(){shutdownOps.push('socket-close');handlers.close();},handlers};sockets.add(ws);connect(ws,{});return ws;};
     const seed=ws=>{const info=clients.get(ws);liveOwners.set(info.sessionId,ws);Object.assign(info,{historySessionId:++nextSession,playerId:'synthetic-player',accumulatedPlaySecs:20,lastNickname:'synthetic-nick'});};
     rows=[{nickname:'hidden',country:'gr',hidecountry:1},{nickname:'visible',country:'de',hidecountry:0}];
-    b.handleSearch({send(msg){sent.push(JSON.parse(msg));}},{});
+    b.handleSearch({readyState:1,bufferedAmount:0,send(msg){sent.push(JSON.parse(msg));}},{});
     const result=sent.at(-1).data;
     check('backend presence: hidden country suppressed in both public fields',result[0].country==='un' && result[0].extra.ip_info.country==='un' && result[0].hidecountry===true);
     check('backend presence: visible country and response shape preserved',result[1].country==='de' && result[1].extra.ip_info.country==='de' && result[1].hidecountry===false);
@@ -506,6 +509,7 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     check('backend presence: last successful update owns shared live row',liveOwners.get('shared-id')===newSocket);
     operations.length=0;oldSocket.handlers.message(JSON.stringify({type:'pong'}));oldSocket.handlers.close();
     check('backend presence: superseded socket cannot refresh or delete newer live row',liveOwners.get('shared-id')===newSocket&&!operations.some(o=>o[0]==='delete'||o[0]==='heartbeat'));
+    clients.get(newSocket).alive=false;
     newSocket.handlers.message(JSON.stringify({type:'pong'}));
     check('backend presence: current owner can refresh live row',operations.some(o=>o[0]==='heartbeat'&&o[1]==='shared-id'));
     operations.length=0;const prior=clients.get(newSocket).historySessionId;
@@ -528,7 +532,7 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     check('backend presence: count refreshed only on successful new session',operations.filter(o=>o[0]==='count').length===1);
     operations.length=0;update(hist,'history-id','synthetic-history','renamed');
     check('backend presence: ordinary state update does not increment session count',!operations.some(o=>o[0]==='count'));
-    const now=Math.floor(Date.now()/1000);
+    const now=Math.floor(Clock.now()/1000);
     historyRows=[{player_id:'synthetic-history',session_id:101,event_type:'connect',is_playing:1,timestamp:now-60},{player_id:'synthetic-history',session_id:102,event_type:'disconnect',timestamp:now-30}];
     let history=b.getPlaySessions(null,null,null,null,200);
     check('backend presence: unmatched crash-era session is unknown, not ongoing or cross-paired',history.length===1&&history[0].incomplete&&history[0].duration_secs===null&&history[0].ended_at===null);
@@ -541,6 +545,28 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     check('backend presence: ongoing requires matching current live play start',history[0].ongoing&&history[0].duration_secs>=20);
     history=b.getPlaySessions(null,null,now-1,null,200);
     check('backend presence: historical cutoff does not claim ongoing play',history[0].incomplete&&!history[0].ongoing);
+    operations.length=0;newSocket.handlers.message(JSON.stringify({type:'pong'}));
+    check('backend presence: obsolete connection cannot process messages',operations.length===0);
+    const paced=socket();const search=()=>paced.handlers.message(JSON.stringify({type:'search'}));
+    let q0=searchQueries;for(let i=0;i<5;i++)search();
+    check('backend presence: ordinary search and bounded burst remain supported',searchQueries===q0+5&&clients.has(paced));
+    search();
+    check('backend presence: excessive search closes before another database query',searchQueries===q0+5&&!clients.has(paced)&&paced.terminated===1);
+    const normal=socket();normal.handlers.message(JSON.stringify({type:'search'}));clockOffset+=1000;
+    normal.handlers.message(JSON.stringify({type:'search'}));
+    check('backend presence: elapsed time replenishes message budget',clients.has(normal)&&clients.get(normal).messageBudget>=32);
+    const malformed=socket();for(let i=0;i<41;i++)malformed.handlers.message('{');
+    check('backend presence: malformed JSON also consumes bounded message budget',!clients.has(malformed)&&malformed.terminated===1);
+    const slow=socket();slow.bufferedAmount=2*1024*1024+1;q0=searchQueries;
+    slow.handlers.message(JSON.stringify({type:'search'}));
+    check('backend presence: backpressured search closes before SQL',searchQueries===q0&&!clients.has(slow)&&slow.terminated===1);
+    const near=socket();near.bufferedAmount=2*1024*1024-1;q0=sent.length;
+    near.handlers.message(JSON.stringify({type:'search'}));
+    check('backend presence: projected response cannot exceed outbound queue limit',sent.length===q0&&!clients.has(near));
+    operations.length=0;const pong=socket();update(pong,'pong-id','account-pong');operations.length=0;
+    pong.handlers.message(JSON.stringify({type:'pong'}));clients.get(pong).alive=false;pong.handlers.message(JSON.stringify({type:'pong'}));pong.handlers.message(JSON.stringify({type:'pong'}));
+    check('backend presence: unsolicited or repeated pong cannot trigger extra database refresh',operations.filter(o=>o[0]==='heartbeat').length===1);
+    check('backend presence: transport payload cap is configured',source.includes('maxPayload: WS_MAX_MESSAGE_BYTES')&&source.includes('WS_MAX_MESSAGE_BYTES = 64 * 1024'));
     operations.length=0;b.shutdown();b.shutdown();
     check('backend presence: shutdown finalizes active history once before closing database',clients.size===0&&operations.some(o=>o[0]==='close'&&o[1]===histId)&&shutdownOps.filter(x=>x==='db-close').length===1&&shutdownOps.indexOf('db-close')<shutdownOps.indexOf('exit'));
 }
