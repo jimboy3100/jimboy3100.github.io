@@ -538,5 +538,14 @@
     "id": "Expanding Land adalah game sel multiplayer berbasis browser yang independen, dengan peta melingkar yang bisa membesar dan mengecil. Jumlah pemain manusia dan bot server berbeda-beda di tiap arena. <a href=\"https://expanding.land/\" target=\"_blank\" rel=\"noopener\">Expanding Land</a>.",
     "ja": "Expanding Landは、広がったり縮んだりする円形のマップで遊ぶ、独立したマルチプレイヤーのブラウザ向けセルゲームです。人間のプレイヤーとサーバーが操作するボットの数はアリーナによって異なります。<a href=\"https://expanding.land/\" target=\"_blank\" rel=\"noopener\">Expanding Land</a>。",
     "it": "Expanding Land è un gioco di cellule multiplayer indipendente per browser, con una mappa circolare che si espande e si restringe. Il numero di giocatori umani e di bot controllati dal server varia da arena ad arena. <a href=\"https://expanding.land/\" target=\"_blank\" rel=\"noopener\">Expanding Land</a>."
+  },
+  "site.faq.installCurrent": {
+    "en": "Recommended: install Tampermonkey for your browser, allow userscripts if required, then install the <a href=\"/LMexpress/LMexpress.user.js\">Legend Express userscript</a> and open Agar.io. See the <a href=\"/#lm-install\">installation guide</a>. A compatible browser extension is an alternative; do not install both main loaders together. Standalone <a href=\"/play\">browser play</a> is for supported private servers, not official Agar.io arenas."
+  },
+  "site.faq.safetyCurrent": {
+    "en": "Legend Mod is open source. Obtain the userscript or extension from the project?s official links and review permissions before installing. The client uses online services; see the <a href=\"/privacy.html\">privacy policy</a> for details about authentication, player presence and other data."
+  },
+  "site.faq.serversCurrent": {
+    "en": "Legend Mod supports official Agar.io through a compatible installation, and compatible private servers through the standalone client. Individual features vary by server and mode. <a href=\"https://expanding.land/\">Expanding Land</a> is a separate multiplayer game by Legend Clan."
   }
 }

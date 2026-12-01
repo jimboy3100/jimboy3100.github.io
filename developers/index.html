@@ -71,31 +71,38 @@
     </style>
         <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
     <script src="https://www.legendmod.ml/lib/lm-i18n.js" data-areas="site-developers" charset="utf-8"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+<link rel="stylesheet" href="/css/website/home-refresh.css">
 </head>
-    <body>
+    <body class="lm-developer-site">
 <!-- the page language (Legend Mod's language packs) -->
 <div class="lm-lang-bar" style="text-align:right;padding:6px 12px;font-size:14px;line-height:1.4"><span data-lm-lang-picker></span></div>
 
         <section height="100px" style="padding-top: 0px;padding-bottom: 0px;background-image: url();background-size: 100%; background-position-x: -240px;background-position-y: -100px;color: black;text-align: center;">
             <section height="200px" style="padding-top: 0px;padding-bottom: 0px; background-image: url();background-repeat: no-repeat; background-position: center; background-size: 100%;  color: black;text-align: center;">
 			</section>
-	<script>
-	setTimeout(function(){
-	document.title = "OGARio Developers"; /* i18n-ok: the old OGARio tool name in the tab */
-	(function() {
-    var link = document.querySelector("link[rel*='icon']") || document.createElement('link');
-    link.type = 'image/x-icon';
-    link.rel = 'shortcut icon';
-    link.href = 'https://agar.io/favicon-32x32.png';
-    document.getElementsByTagName('head')[0].appendChild(link);
-	})();
-	}, 1000);
-	</script>
+
 			<br>
-           <h2 data-i18n="site.developers.ogarioDevelopersTheOgario">OGARio Developers - The OGARio ongoing project</h2>
+           <main class="lm-dev-current lm-dev-page"><p><a href="/"><i class="fas fa-arrow-left lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.backHome">Back to Legend Mod</span></a></p><div class="lm-dev-current"><h2><i class="fas fa-code lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.hubTitle">Build with Legend Mod</span></h2><p><span data-i18n="site.developers.hubIntro">Start with the maintained project and its documented interfaces. Use private servers or local practice for development and testing.</span></p><div class="lm-resource-grid">
+                <article class="lm-resource-card"><h3><i class="fas fa-puzzle-piece lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.hubApi">User scripts and plugins</span></h3><p><span data-i18n="site.developers.hubApiDesc">Use LMEvents and its documented API rather than patching the game engine.</span></p><a href="https://github.com/jimboy3100/jimboy3100.github.io/blob/master/developers/LMEvents.md"><i class="fas fa-book-open lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.hubApiLink">Read the API reference</span></a></article>
+                <article class="lm-resource-card"><h3><i class="fab fa-github lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.hubSource">Source and contribution</span></h3><p><span data-i18n="site.developers.hubSourceDesc">Explore the current code, open an issue or submit a focused pull request.</span></p><a href="https://github.com/jimboy3100/jimboy3100.github.io"><i class="fas fa-external-link-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.hubSourceLink">Open GitHub</span></a></article>
+                <article class="lm-resource-card"><h3><i class="fas fa-sitemap lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.hubArchitecture">Repository and architecture</span></h3><p><span data-i18n="site.developers.hubArchitectureDesc">Understand active source paths, public URLs and compatibility rules before moving files.</span></p><a href="https://github.com/jimboy3100/jimboy3100.github.io/blob/master/developers/REPOSITORY.md"><i class="fas fa-book lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.hubArchitectureLink">Repository guide</span></a></article>
+                <article class="lm-resource-card"><h3><i class="fas fa-palette lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.hubSkins">Skins and themes</span></h3><p><span data-i18n="site.developers.hubSkinsDesc">Create visual assets or learn how to prepare video skins.</span></p><a href="/developers/videoskins.html"><i class="fas fa-film lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.hubSkinsLink">Video skin guide</span></a></article>
+                <article class="lm-resource-card"><h3><i class="fas fa-bug lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.hubTesting">Testing and releases</span></h3><p><span data-i18n="site.developers.hubTestingDesc">Report reproducible defects with browser, mode, version and steps. Avoid posting account credentials or session tokens.</span></p><a href="https://github.com/jimboy3100/jimboy3100.github.io/issues"><i class="fas fa-flag lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.hubTestingLink">Report an issue</span></a></article>
+                <article class="lm-resource-card"><h3><i class="fas fa-terminal lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.hubTools">Development tools</span></h3><p><span data-i18n="site.developers.hubToolsDesc">Use the maintained tooling and test instructions in the repository.</span></p><a href="https://github.com/jimboy3100/jimboy3100.github.io/tree/master/developers/tools"><i class="fas fa-arrow-right lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.hubToolsLink">Developer tooling</span></a></article>
+            </div></div><h2><i class="fas fa-terminal lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.quickStart">Quick start</span></h2><p><span data-i18n="site.developers.quickStartDesc">Use the current repository as your source of truth. Clone it, read the repository guide, then test a focused change on a local static server or supported private arena.</span></p>
+<!-- i18n-ok: literal shell commands -->
+<pre><code>git clone https://github.com/jimboy3100/jimboy3100.github.io.git
+cd jimboy3100.github.io
+python -m http.server 8000</code></pre><p><span data-i18n="site.developers.localNote">Some game services require the production domain. Local hosting is useful for static website and isolated development checks; it does not grant access to official Agar.io arenas.</span></p><h2><i class="fas fa-code lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.eventExample">Example: a documented event hook</span></h2>
+<!-- i18n-ok: literal JavaScript example -->
+<pre><code>LMEvents.on('death', function (e) {
+  LMEvents.api.toast('Mass: ' + e.mass);
+});</code></pre><p><a href="https://github.com/jimboy3100/jimboy3100.github.io/blob/master/developers/LMEvents.md"><i class="fas fa-book-open lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.eventDocs">Read the complete LMEvents and plugin documentation</span></a></p></main><details class="lm-legacy"><summary><i class="fas fa-archive lm-glyph" aria-hidden="true"></i><span data-i18n="site.developers.legacyTitle">Historical OGARio development tutorial (archived)</span></summary><p><span data-i18n="site.developers.legacyWarning">The original OGARio CDN is offline. The tutorial below is retained for historical reference, not current installation instructions.</span></p>
+<h2 data-i18n="site.developers.ogarioDevelopersTheOgario">OGARio Developers - The OGARio ongoing project</h2>
 		  <br><img class="irc_mi" src="https://www.legendmod.ml/LMexpress/assets/icons/ogario.png" width="810" height="100">
 		  <br>
-<iframe width="560" height="315" src="https://www.youtube.com/embed/Jr5hvKbXEwM" frameborder="0" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+<iframe data-i18n-title="site.developers.legacyVideoTitle" title="Historical OGARio developer tutorial" loading="lazy" width="560" height="315" src="https://www.youtube-nocookie.com/embed/Jr5hvKbXEwM" frameborder="0" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 <br>
 <b data-i18n="site.developers.welcomeToTheCommunity">Welcome to the community for developing custom OGARio scripts</b>
 <br>
@@ -177,6 +184,7 @@ GM_xmlhttpRequest({
 <br>
 
 
+</details>
  </section>
 	
 </body></html>

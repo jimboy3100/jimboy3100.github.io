@@ -1,0 +1,367 @@
+/* Legend Mod public website UI. Shared by the homepage and developer guide.
+   Keep game styles, existing promotions, translations and theme bridge independent. */
+.lm-launch,.lm-dev-current,.lm-legacy,.lm-project-note {
+    --lm-ui-ink:var(--text,#0f172a);
+    --lm-ui-secondary:var(--text-secondary,#475569);
+    --lm-ui-panel:var(--bg-card,#fff);
+    --lm-ui-line:var(--border,rgba(15,23,42,.12));
+    --lm-ui-icon:#6d28d9;
+    color:var(--lm-ui-ink);
+    box-sizing:border-box;
+}
+.dark-theme .lm-launch,.dark-theme .lm-dev-current,.dark-theme .lm-legacy,.dark-theme .lm-project-note {
+    --lm-ui-icon:#c4b5fd;
+}
+html.lm-themed-root :is(.lm-launch,.lm-dev-current,.lm-legacy,.lm-project-note) {
+    --lm-ui-ink:var(--lm-tc,#fff);
+    --lm-ui-secondary:var(--text-secondary,var(--lm-tc,#fff));
+    --lm-ui-panel:var(--lm-pc2,#002f52);
+    --lm-ui-line:var(--border,rgba(255,255,255,.2));
+    --lm-ui-icon:var(--lm-tc,#fff);
+}
+.lm-launch {
+    padding:clamp(16px,3vw,26px);
+    border:1px solid var(--lm-ui-line);
+    border-radius:var(--radius,14px);
+    background:var(--lm-ui-panel);
+    margin:16px auto;
+    text-align:start;
+    box-shadow:0 2px 10px rgba(15,23,42,.035);
+}
+.lm-launch h2,.lm-dev-current h2,.lm-page-title {
+    font-size:clamp(1.35rem,3vw,1.8rem)!important;
+    color:var(--lm-ui-ink,var(--text,#0f172a))!important;
+    margin:0 0 10px!important;
+    line-height:1.28;
+    letter-spacing:-.025em;
+    font-weight:750!important;
+}
+.lm-launch p,.lm-dev-current p {
+    margin:7px 0 12px;
+    color:var(--lm-ui-secondary);
+    line-height:1.6;
+    font-size:.94rem;
+}
+.lm-launch h2>.lm-glyph,.lm-dev-current h2>.lm-glyph,.lm-page-title>.lm-glyph {
+    color:var(--lm-ui-icon,var(--accent,#7c3aed));
+    margin-inline-end:.45em;
+    font-size:.82em;
+}
+.lm-glyph,.lm-nav-icon { flex:none; line-height:1; vertical-align:middle; }
+.lm-product-mark {
+    width:25px!important;height:25px!important;object-fit:contain;flex:none;
+    display:inline-block;vertical-align:middle;max-width:25px!important;
+    margin:0!important;
+}
+.lm-resource-grid {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));
+    gap:12px;
+    margin:16px 0 0;
+    align-items:stretch;
+}
+.lm-resource-card {
+    display:flex;flex-direction:column;align-items:flex-start;
+    min-width:0;padding:16px;
+    border:1px solid var(--lm-ui-line);
+    border-radius:12px;background:var(--lm-ui-panel);
+    color:inherit;box-sizing:border-box;
+}
+.lm-resource-card h3,.lm-fps-tip h3 {
+    display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+    margin:0 0 7px!important;font-size:1.02rem!important;
+    font-weight:700!important;color:var(--lm-ui-ink)!important;
+    line-height:1.4;
+}
+.lm-resource-card h3>span,.lm-fps-tip h3>span { min-width:0; flex:1 1 95px; }
+.lm-resource-card h3>.lm-glyph,.lm-fps-tip h3>.lm-glyph {
+    display:inline-flex;align-items:center;justify-content:center;
+    width:32px;height:32px;border-radius:9px;
+    background:var(--btn-bg,rgba(124,58,237,.08));
+    color:var(--lm-ui-icon);
+    font-size:.92rem;
+}
+.lm-resource-card p { margin:5px 0 13px;font-size:.88rem;flex:1; }
+.lm-actions { display:flex;flex-wrap:wrap;gap:8px;align-items:center; }
+.lm-actions .lm-glyph,.lm-resource-card>a .lm-glyph { font-size:.83em; }
+.lm-resource-card>a,.lm-action {
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    box-sizing:border-box;min-height:44px;min-width:0;max-width:100%;
+    padding:9px 13px;border:1px solid var(--btn-border,#d7ccf0);
+    border-radius:9px;font-size:.85rem;font-weight:650!important;
+    line-height:1.35;text-align:center;white-space:normal;overflow-wrap:anywhere;
+    color:var(--lm-ui-ink,var(--text,#182238))!important;
+    background:var(--btn-bg,#f3efff)!important;
+    text-decoration:none!important;background-image:none!important;
+    transition:background-color .15s,border-color .15s!important;
+}
+.lm-resource-card>a { margin-top:auto; }
+.lm-resource-card>a+a { margin-top:8px; }
+:is(#Scripts,#About,#Features,#Changelog,#FPS,#Developers,#LMmobile,.lm-developer-site) :is(.lm-action,.lm-resource-card>a):is(:link,:visited,:hover,:focus-visible) {
+    color:var(--lm-ui-ink,var(--text,#182238))!important;
+    background-image:none!important;
+}
+:is(#Scripts,#About,#Features,#Changelog,#FPS,#Developers,#LMmobile,.lm-developer-site) :is(.lm-action,.lm-resource-card>a) :is(span,i) {
+    color:inherit!important;-webkit-text-fill-color:currentColor!important;opacity:1!important;visibility:visible!important;
+}
+:is(#Scripts,#About,#Features,#Changelog,#FPS,#Developers,#LMmobile,.lm-developer-site) :is(.lm-action,.lm-resource-card>a):hover {
+    border-color:var(--accent,#7c3aed)!important;
+    background:var(--bg-subtle,#eae7f0)!important;
+}
+#Scripts a.lm-action.lm-install-primary:is(:link,:visited,:hover,:focus-visible) {
+    background:#6d28d9!important;border-color:#6d28d9!important;color:#fff!important;
+    font-size:.92rem;
+}
+#Scripts a.lm-action.lm-install-primary:is(:hover,:focus-visible) {background:#5b21b6!important;border-color:#5b21b6!important;}
+#Scripts .lm-install-primary .lm-product-mark { width:22px!important;height:22px!important;max-width:22px!important; }
+#Scripts a.lm-action.lm-install-jump:is(:link,:visited,:hover,:focus-visible) {
+    background:transparent!important;border-color:transparent!important;
+    text-decoration:underline!important;text-underline-offset:3px;
+}
+.lm-dev-current {
+    max-width:900px;margin:12px auto;padding:clamp(8px,2vw,18px);
+    text-align:start;
+}
+.lm-dev-current pre {
+    overflow:auto;max-width:100%;padding:14px;border:1px solid var(--lm-ui-line);
+    border-radius:10px;background:var(--bg-subtle,#f5f5fa);color:var(--lm-ui-ink);text-align:left;
+}
+.lm-dev-current img,.lm-legacy img { max-width:100%;height:auto; }
+.lm-dev-current a:focus-visible,.lm-launch a:focus-visible,.lm-legacy summary:focus-visible,.lm-replay-controls button:focus-visible,.lm-project-note summary:focus-visible,#nav a:focus-visible {
+    outline:3px solid var(--accent,#7c3aed);outline-offset:3px;
+}
+html.lm-themed-root .lm-dev-current,html.lm-themed-root .lm-legacy { color:var(--lm-tc)!important; }
+html.lm-themed-root :is(.lm-action,.lm-resource-card>a):not(.lm-install-primary) {
+    color:var(--lm-btn-tc)!important;background:var(--lm-btn1)!important;
+}
+html.lm-themed-root :is(.lm-action,.lm-resource-card>a):not(.lm-install-primary):hover { background:var(--lm-btn1b)!important; }
+html.lm-themed-root #Scripts a.lm-action.lm-install-primary:is(:link,:visited,:hover,:focus-visible) { background:var(--lm-btn1)!important;border-color:var(--lm-mc)!important;color:var(--lm-btn-tc)!important; }
+
+/* Navigation: compact, readable labels with the established Font Awesome set. */
+#nav a[name] { display:inline-flex!important;align-items:center;justify-content:center;gap:7px;padding:10px 12px!important; }
+#nav a[name] .lm-nav-icon { font-size:.9em;color:inherit!important; }
+#nav a[name]>span { color:inherit!important; }
+#nav a[name].active { color:#fff!important; }
+html.lm-themed-root #nav a[name].active { color:var(--lm-btn-tc)!important; }
+#nav a[name=LMmobile] { display:none!important; } /* kept available by the mobile-guide link */
+#nav ul { align-items:center; }
+
+/* Installation: one heading, four clearly numbered steps, no competing panels. */
+.lm-install-guide,.lm-script-library,#lm-alternatives,#lm-install-steps {scroll-margin-top:85px;}
+.lm-install-heading {display:flex;align-items:flex-start;gap:14px;justify-content:space-between;margin-bottom:8px;}
+.lm-install-heading>div {min-width:0;}
+.lm-install-heading>img {width:56px!important;height:56px!important;object-fit:contain;flex:none;}
+.lm-install-heading p {margin:5px 0;}
+.lm-install-quick {margin:12px 0 17px;}
+.lm-install-steps {display:grid;gap:10px;}
+.lm-install-step {
+    display:grid;grid-template-columns:36px minmax(0,1fr);align-items:start;gap:12px;
+    padding:14px;border:1px solid var(--lm-ui-line);border-radius:11px;
+}
+.lm-install-step h3,.lm-catalog-group>h3 {
+    margin:0 0 6px!important;color:var(--lm-ui-ink)!important;
+    font-weight:700!important;font-size:1.03rem!important;line-height:1.4;
+}
+.lm-install-step h3>.lm-glyph,.lm-catalog-group>h3>.lm-glyph { color:var(--lm-ui-icon);margin-inline-end:7px;font-size:.9em; }
+.lm-install-step p {margin:0 0 9px;}
+.lm-install-step .lm-permission-note {padding-inline-start:11px;border-inline-start:2px solid var(--lm-ui-line);}
+.lm-browser-links {display:flex;flex-wrap:wrap;gap:7px;}
+.lm-install-help {border-top:1px solid var(--lm-ui-line);padding-top:12px;margin-top:14px;color:var(--lm-ui-secondary);font-size:.88rem;}
+.lm-catalog-group {margin-top:22px;padding-top:16px;border-top:1px solid var(--lm-ui-line);}
+.lm-catalog-group:first-of-type {border-top:0;padding-top:0;}
+.lm-script-library .lm-resource-grid {margin-top:9px;}
+.lm-project-note {margin:8px auto 12px;max-width:800px;font-size:.82rem;text-align:center;}
+.lm-project-note summary {display:inline-block;cursor:pointer;padding:7px 12px;text-decoration:underline;text-underline-offset:3px;}
+.lm-project-note summary .lm-glyph {margin-inline-end:6px;}
+.lm-project-note p {line-height:1.55;margin:5px auto;}
+.lm-project-note a {color:inherit!important;text-decoration:underline!important;}
+
+/* Information tabs: consistent typography and readable content width. */
+:is(#About,#Features,#Changelog,#FPS,#Developers,#LMmobile)>section {
+    box-sizing:border-box;width:calc(100% - 24px);max-width:var(--max-w,880px)!important;
+    margin:16px auto!important;padding:clamp(18px,3vw,32px)!important;
+    line-height:1.65;
+}
+:is(#About,#Features,#Changelog,#FPS,#Developers,#LMmobile) .lm-page-title {
+    text-align:center!important;border:0!important;border-image:none!important;padding:0!important;
+    margin:0 auto 15px!important;font-size:clamp(1.45rem,3.8vw,2rem)!important;
+}
+:is(#About,#Features,#Changelog,#FPS,#Developers,#LMmobile) .project-tagline .lm-glyph {margin-inline-end:7px;color:var(--accent,#7c3aed);}
+:is(#About,#Features,#Changelog)>section>strong {display:block;font-size:.86rem;color:var(--text-secondary,#475569);font-weight:550;margin-bottom:9px;}
+.lm-about-video {max-width:720px;margin:16px auto 24px;}
+.lm-about-video .yt-wrap {margin:0 auto!important;}
+.lm-feature-tiles {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:17px 0;}
+.lm-feature-tile {
+    min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;gap:8px;padding:14px 8px;min-height:85px;
+    border:1px solid var(--lm-ui-line);border-radius:11px;
+    font-weight:650;font-size:.87rem;line-height:1.4;color:var(--lm-ui-ink);
+}
+.lm-feature-tile .lm-glyph {font-size:1.25rem;color:var(--lm-ui-icon);}
+.lm-fps-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0;}
+.lm-fps-tip {padding:16px;border:1px solid var(--lm-ui-line);border-radius:11px;}
+.lm-fps-tip p {margin:8px 0 0;font-size:.9rem;}
+.lm-dev-entry {margin:12px 0;}
+.lm-mobile-actions {justify-content:center;margin:15px 0 0;}
+.lm-legacy {max-width:900px;margin:14px auto;padding:12px;border:1px solid var(--lm-ui-line);border-radius:11px;text-align:start;}
+.lm-legacy summary {cursor:pointer;padding:7px;font-weight:650;color:var(--lm-ui-ink);}
+.lm-legacy summary .lm-glyph {margin:0 7px;color:var(--lm-ui-icon);}
+.lm-legacy[open] summary {margin-bottom:10px;}
+.lm-release-archive ul {padding-inline-start:1.4rem;}
+.lm-release-archive li {margin:0 0 9px;}
+.lm-legacy iframe,.lm-replay-frame {
+    display:block;border:0;width:100%!important;max-width:100%!important;aspect-ratio:16/9;
+    height:auto!important;min-height:0!important;margin:12px auto;background:#101522;
+}
+#animatedpromosIframe4,#customskinsIframe2 {min-height:0!important;width:100%!important;height:auto!important;aspect-ratio:16/9;}
+.lm-replay-controls {display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:9px;margin:12px 0;}
+.lm-replay-controls [hidden] {display:none!important;}
+.lm-replay-frame {aspect-ratio:16/10;min-height:260px!important;}
+
+/* Standalone Devs page: same card system and palette, independent of the game. */
+body.lm-developer-site {
+    --bg:#f4f2f7;--bg-card:#fff;--bg-subtle:#eae7f0;--text:#0f172a;
+    --text-secondary:#475569;--border:rgba(15,23,42,.12);--accent:#7c3aed;
+    --btn-bg:#f3efff;--btn-border:#d7ccf0;
+    background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;
+}
+.lm-developer-site>section {max-width:980px;width:calc(100% - 24px);margin:0 auto;box-sizing:border-box;}
+.lm-developer-site .lm-dev-page {max-width:900px;margin:12px auto 18px;padding:clamp(16px,3vw,30px);background:var(--lm-ui-panel);border:1px solid var(--lm-ui-line);border-radius:14px;}
+.lm-developer-site .lm-dev-page>.lm-dev-current {padding:0;margin:18px 0 22px;}
+.lm-developer-site .lm-dev-page>h2 {margin-top:24px!important;}
+.lm-developer-site .lm-legacy {background:var(--lm-ui-panel);}
+.lm-developer-site .lm-dev-page a>.lm-glyph {margin-inline-end:5px;}
+.lm-developer-site .lm-resource-card>a>.lm-glyph {margin:0;}
+
+@media(max-width:600px) {
+    #nav a[name] {padding:9px 9px!important;gap:5px;font-size:.75rem!important;}
+    .lm-launch {margin:12px 0;padding:14px;}
+    .lm-resource-grid,.lm-fps-grid {grid-template-columns:1fr;}
+    .lm-resource-card {padding:14px;}
+    .lm-resource-card>a,.lm-action {width:100%;}
+    .lm-install-heading>img {width:40px!important;height:40px!important;}
+    .lm-install-quick {gap:4px;}
+    #Scripts .lm-install-quick .lm-install-jump {min-height:36px;width:auto;flex:1 1 125px;}
+    .lm-install-step {grid-template-columns:32px minmax(0,1fr);padding:10px;gap:8px;}
+    .lm-install-step .step-badge {min-width:32px;height:32px;}
+    .lm-browser-links {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr));}
+    .lm-feature-tiles {grid-template-columns:repeat(2,minmax(0,1fr));}
+    .lm-feature-tile {min-height:76px;padding:10px 5px;}
+    .lm-replay-frame {min-height:220px!important;}
+    :is(#About,#Features,#Changelog,#FPS,#Developers,#LMmobile)>section {width:calc(100% - 16px);padding:16px!important;margin:12px auto!important;}
+}
+@media(prefers-reduced-motion:reduce) {
+    .lm-action,.lm-resource-card>a {transition:none!important;}
+}
+
+
+/* Original Legend Mod artwork as an actual image, not a low-contrast
+   background hidden behind the social icons. */
+body>section:first-of-type>section.lm-brand-header {
+    box-sizing:border-box;width:calc(100% - 24px);max-width:1000px!important;
+    padding:16px 12px 12px!important;background:none!important;
+}
+.lm-brand-header .hero-banner-wrap {
+    display:flex;align-items:center;justify-content:space-between;gap:20px;
+    min-height:0;width:100%;
+}
+.lm-brand-header .lm-brand-wordmark {
+    display:block;flex:0 1 330px;min-width:0;width:min(100%,330px);
+    height:auto;max-height:68px;object-fit:contain;
+}
+.lm-brand-header .hero-banner-wrap .flex-center {
+    display:flex;flex:0 0 auto;align-items:center;justify-content:center;
+    width:auto;min-height:0;padding:0;gap:6px;flex-wrap:wrap;
+}
+.lm-brand-header .hero-banner-wrap .flex-center>a,
+.lm-brand-header .hero-banner-wrap .flex-center>a:hover {
+    display:inline-flex;align-items:center;justify-content:center;
+    width:39px;height:39px;padding:0!important;margin:0;
+    box-sizing:border-box;border:1px solid var(--border,rgba(15,23,42,.12));
+    border-radius:10px;background:var(--bg-card,#fff)!important;
+    color:var(--text-secondary,#475569)!important;
+    background-image:none!important;
+    transition:background-color .15s,transform .15s!important;
+}
+.lm-brand-header .hero-banner-wrap .flex-center>a:hover {
+    background:var(--btn-bg,#f3efff)!important;color:var(--text,#0f172a)!important;
+    border-color:var(--accent,#7c3aed);transform:translateY(-2px);
+}
+.lm-brand-header .hero-banner-wrap .icon-3d {
+    padding:0!important;font-size:1.28rem!important;color:inherit!important;
+    animation:none!important;text-shadow:none;
+}
+.lm-brand-header .hero-banner-wrap a:hover .icon-3d {animation:icon3d 200ms 2!important;}
+.lm-brand-header .hero-banner-wrap a:focus-visible {outline:3px solid var(--accent,#7c3aed);outline-offset:3px;}
+@media(max-width:700px) {
+    body>section:first-of-type>section.lm-brand-header {padding:13px 8px 10px!important;}
+    .lm-brand-header .hero-banner-wrap {flex-direction:column;gap:10px;}
+    .lm-brand-header .lm-brand-wordmark {flex:0 0 auto;width:min(100%,265px);max-height:55px;}
+    .lm-brand-header .hero-banner-wrap .flex-center {gap:5px;}
+    .lm-brand-header .hero-banner-wrap .flex-center>a {width:35px;height:35px;}
+    .lm-brand-header .hero-banner-wrap .icon-3d {font-size:1.1rem!important;}
+}
+@media(prefers-reduced-motion:reduce) {
+    .lm-brand-header .hero-banner-wrap a:hover .icon-3d {animation:none!important;}
+    .lm-brand-header .hero-banner-wrap a {transition:none!important;}
+}
+
+/* Cohesive page width, visible clan link, and status contrast. */
+body>section:first-of-type>section.lm-brand-header {
+    max-width:1100px!important;
+    padding:14px 0 10px!important;
+}
+.lm-brand-header .lm-brand-identity {
+    display:flex;align-items:center;gap:12px;min-width:0;flex:1 1 auto;
+}
+.lm-brand-header .lm-brand-wordmark {
+    flex:0 1 270px;width:min(100%,270px);max-height:58px;
+    background:#000;border-radius:8px;
+}
+.lm-brand-header a.lm-clan-link,.lm-brand-header a.lm-clan-link:visited {
+    display:inline-flex;align-items:center;gap:7px;min-width:0;
+    padding:7px 10px!important;min-height:44px;
+    border:1px solid var(--border,rgba(15,23,42,.12));border-radius:10px;
+    background:var(--bg-card,#fff)!important;background-image:none!important;
+    color:var(--text,#0f172a)!important;font-size:.81rem;font-weight:650!important;
+    line-height:1.3;text-decoration:none!important;
+}
+.lm-brand-header a.lm-clan-link:hover {border-color:var(--accent,#7c3aed);background:var(--btn-bg,#f3efff)!important;}
+.lm-brand-header .lm-clan-link img {width:24px;height:24px;flex:none;border-radius:5px;}
+.lm-brand-header .lm-clan-link span {color:inherit!important;overflow-wrap:normal;}
+.lm-brand-header .lm-clan-link .lm-glyph {font-size:.72em;color:inherit!important;}
+body>section:first-of-type>#navbar {
+    box-sizing:border-box;width:calc(100% - 24px);max-width:1100px!important;
+    border:1px solid var(--border);border-radius:12px;
+}
+#nav {max-width:100%;margin:0 auto;}
+#Scripts {box-sizing:border-box;width:calc(100% - 24px);max-width:1100px!important;margin:0 auto!important;}
+:is(#About,#Features,#Changelog,#FPS,#Developers,#LMmobile)>section {max-width:1100px!important;}
+.lm-section-subtitle {margin:0 auto 15px;color:var(--text-secondary,#475569);font-size:.9rem;}
+#About .lm-community-actions {justify-content:center;margin:15px auto 22px;}
+#About .lm-community-actions .lm-action {color:var(--text,#0f172a)!important;}
+#expanding-land-promo .lm-el-primary i,#expanding-land-promo .lm-el-android i {color:inherit!important;}
+#expanding-land-promo #el-status-badge[data-state=checking] {
+    color:var(--text-secondary,#475569)!important;background:var(--bg-subtle,#eae7f0)!important;border-color:var(--border-strong,rgba(15,23,42,.16))!important;
+}
+#expanding-land-promo #el-status-badge[data-state=checking] #el-status-dot {background:currentColor!important;}
+#expanding-land-promo #el-status-badge[data-state=unavailable] {color:#92400e!important;background:rgba(245,158,11,.12)!important;border-color:rgba(245,158,11,.3)!important;}
+#expanding-land-promo #el-status-badge[data-state=unavailable] #el-status-dot {background:#d97706!important;}
+#expanding-land-promo #el-status-badge[data-state=online] {color:#166534!important;}
+#expanding-land-promo #el-status-badge[data-state=offline] {color:#b91c1c!important;}
+.dark-theme #expanding-land-promo #el-status-badge[data-state=unavailable],html.lm-themed-root #expanding-land-promo #el-status-badge[data-state=unavailable] {color:#fbbf24!important;}
+.dark-theme #expanding-land-promo #el-status-badge[data-state=online],html.lm-themed-root #expanding-land-promo #el-status-badge[data-state=online] {color:#86efac!important;}
+.dark-theme #expanding-land-promo #el-status-badge[data-state=offline],html.lm-themed-root #expanding-land-promo #el-status-badge[data-state=offline] {color:#fca5a5!important;}
+@media(max-width:900px) {
+    .lm-brand-header .hero-banner-wrap {flex-direction:column;gap:10px;}
+    .lm-brand-header .lm-brand-identity {flex:0 0 auto;justify-content:center;flex-wrap:wrap;width:100%;}
+    .lm-brand-header .lm-brand-wordmark {flex:0 1 260px;}
+}
+@media(max-width:600px) {
+    #Scripts,body>section:first-of-type>#navbar {width:calc(100% - 16px);}
+    .lm-brand-header .lm-brand-identity {gap:8px;}
+    .lm-brand-header .lm-brand-wordmark {flex:0 1 190px;}
+    .lm-brand-header a.lm-clan-link {font-size:.75rem;padding:5px 7px!important;min-height:38px;}
+    .lm-brand-header .lm-clan-link img {width:21px;height:21px;}
+    #About .lm-community-actions .lm-action {width:100%;}
+}

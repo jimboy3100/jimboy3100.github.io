@@ -340,5 +340,11 @@
     "id": "URL siap pakai:",
     "ja": "すぐに使える URL：",
     "it": "URL pronto all'uso:"
+  },
+  "site.developers.videoskins.socialFrameTitle": {
+    "en": "Legend Mod social links"
+  },
+  "site.developers.videoskins.videoFrameTitle": {
+    "en": "Video skin tutorial"
   }
 }

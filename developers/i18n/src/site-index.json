@@ -6748,5 +6748,500 @@
     "id": "Peta dinamis Expanding Land",
     "ja": "Expanding Land のダイナミックマップ",
     "it": "Mappa dinamica di Expanding Land"
+  },
+  "site.index.launchTitle": {
+    "en": "Choose how to play"
+  },
+  "site.index.launchIntro": {
+    "en": "Legend Mod brings custom skins, themes, controls, replays and more to compatible cell games."
+  },
+  "site.index.launchBrowser": {
+    "en": "Play in your browser"
+  },
+  "site.index.launchBrowserDesc": {
+    "en": "No installation. Play Expanding Land and other supported private servers. Official Agar.io is not available directly from this website."
+  },
+  "site.index.launchPlay": {
+    "en": "Play now"
+  },
+  "site.index.launchOfficial": {
+    "en": "Play on Agar.io"
+  },
+  "site.index.launchOfficialDesc": {
+    "en": "Install Legend Express and open Agar.io. The standalone website cannot connect directly to official arenas."
+  },
+  "site.index.launchExtension": {
+    "en": "Get the extension"
+  },
+  "site.index.launchScript": {
+    "en": "Prefer a userscript?"
+  },
+  "site.index.launchScriptDesc": {
+    "en": "Use the existing Tampermonkey setup on supported browsers. Follow the installation steps below."
+  },
+  "site.index.launchInstructions": {
+    "en": "Installation guide"
+  },
+  "site.index.launchFeatures": {
+    "en": "Explore features"
+  },
+  "site.index.launchDevelopers": {
+    "en": "Developer resources"
+  },
+  "site.index.hubTitle": {
+    "en": "Build with Legend Mod"
+  },
+  "site.index.hubIntro": {
+    "en": "Start with the maintained project and its documented interfaces. Use private servers or local practice for development and testing."
+  },
+  "site.index.hubApi": {
+    "en": "User scripts and plugins"
+  },
+  "site.index.hubApiDesc": {
+    "en": "Use LMEvents and its documented API rather than patching the game engine."
+  },
+  "site.index.hubApiLink": {
+    "en": "Read the API reference"
+  },
+  "site.index.hubSource": {
+    "en": "Source and contribution"
+  },
+  "site.index.hubSourceDesc": {
+    "en": "Explore the current code, open an issue or submit a focused pull request."
+  },
+  "site.index.hubSourceLink": {
+    "en": "Open GitHub"
+  },
+  "site.index.hubArchitecture": {
+    "en": "Repository and architecture"
+  },
+  "site.index.hubArchitectureDesc": {
+    "en": "Understand active source paths, public URLs and compatibility rules before moving files."
+  },
+  "site.index.hubArchitectureLink": {
+    "en": "Repository guide"
+  },
+  "site.index.hubSkins": {
+    "en": "Skins and themes"
+  },
+  "site.index.hubSkinsDesc": {
+    "en": "Create visual assets or learn how to prepare video skins."
+  },
+  "site.index.hubSkinsLink": {
+    "en": "Video skin guide"
+  },
+  "site.index.hubTesting": {
+    "en": "Testing and releases"
+  },
+  "site.index.hubTestingDesc": {
+    "en": "Report reproducible defects with browser, mode, version and steps. Avoid posting account credentials or session tokens."
+  },
+  "site.index.hubTestingLink": {
+    "en": "Report an issue"
+  },
+  "site.index.hubTools": {
+    "en": "Development tools"
+  },
+  "site.index.hubToolsDesc": {
+    "en": "Use the maintained tooling and test instructions in the repository."
+  },
+  "site.index.hubToolsLink": {
+    "en": "Developer tooling"
+  },
+  "site.index.devArchive": {
+    "en": "Historical OGARio resources and protocol references"
+  },
+  "site.index.replayOpen": {
+    "en": "Open replay in a new tab"
+  },
+  "site.index.archiveanimatedpromosIframe4": {
+    "en": "Historical animated promotion"
+  },
+  "site.index.archivecustomskinsIframe2": {
+    "en": "Historical Mega FFA promotion"
+  },
+  "site.index.videoAboutTitle": {
+    "en": "About Legend Mod"
+  },
+  "site.index.videoFeaturesTitle": {
+    "en": "Legend Mod features"
+  },
+  "site.index.videoServerTitle": {
+    "en": "Historical private server tutorial"
+  },
+  "site.index.videoDevTitle": {
+    "en": "Historical developer tutorial"
+  },
+  "site.index.videoMobileTitle": {
+    "en": "Mobile gameplay"
+  },
+  "site.index.legacyPromoTitle": {
+    "en": "Historical animated promotion"
+  },
+  "site.index.legacyMegaTitle": {
+    "en": "Historical Mega FFA promotion"
+  },
+  "site.index.replayFrameTitle": {
+    "en": "Legend Mod replay"
+  },
+  "site.index.installKicker": {
+    "en": "Recommended installation"
+  },
+  "site.index.installTitle": {
+    "en": "Install Legend Mod for Agar.io"
+  },
+  "site.index.installIntro": {
+    "en": "Install Tampermonkey, install the Legend Express userscript, then open Agar.io. Already using Tampermonkey? Install or update directly."
+  },
+  "site.index.installBegin": {
+    "en": "New user? Start here"
+  },
+  "site.index.installMainButton": {
+    "en": "Install / update Legend Mod"
+  },
+  "site.index.installOtherScripts": {
+    "en": "Optional scripts and tools"
+  },
+  "site.index.installGuideTitle": {
+    "en": "Install Legend Express userscript"
+  },
+  "site.index.installManager": {
+    "en": "Install Tampermonkey"
+  },
+  "site.index.installManagerDesc": {
+    "en": "Choose your browser. If you already have Tampermonkey, continue to step 2."
+  },
+  "site.index.installPermissions": {
+    "en": "Enable Developer Mode or Allow User Scripts"
+  },
+  "site.index.installPermissionsDesc": {
+    "en": "Open your browser extensions page: chrome://extensions in Chrome or edge://extensions in Edge."
+  },
+  "site.index.installPermissionHelp": {
+    "en": "Permission help"
+  },
+  "site.index.installMainScript": {
+    "en": "Install Legend Express"
+  },
+  "site.index.installMainScriptDesc": {
+    "en": "Open the main userscript and confirm Install or Update in Tampermonkey. Disable competing main Agar.io mods or extensions to avoid conflicts."
+  },
+  "site.index.installPlay": {
+    "en": "Open Agar.io"
+  },
+  "site.index.installPlayDesc": {
+    "en": "Open or reload Agar.io. Make sure Legend Express is enabled in Tampermonkey. You do not need to install the optional scripts below."
+  },
+  "site.index.installOpenGame": {
+    "en": "Open Agar.io"
+  },
+  "site.index.installTrouble": {
+    "en": "Not loading?"
+  },
+  "site.index.installTroubleDesc": {
+    "en": "Check that Tampermonkey and Legend Express are enabled, check the permissions above, and reload the page."
+  },
+  "site.index.alternateTitle": {
+    "en": "Other ways to play"
+  },
+  "site.index.alternateIntro": {
+    "en": "Choose one main installation method. You do not need the browser extension and userscript together."
+  },
+  "site.index.alternateExtension": {
+    "en": "Legend Express extension"
+  },
+  "site.index.alternateExtensionDesc": {
+    "en": "An alternative to Tampermonkey for compatible Chromium browsers. Install the extension, then open Agar.io."
+  },
+  "site.index.alternateExtensionButton": {
+    "en": "Get the extension"
+  },
+  "site.index.alternateBrowser": {
+    "en": "Play without installation"
+  },
+  "site.index.alternateBrowserDesc": {
+    "en": "Open Legend Mod directly for Expanding Land and compatible private servers. Official Agar.io is not available directly from this website."
+  },
+  "site.index.alternateBrowserButton": {
+    "en": "Play in browser"
+  },
+  "site.index.catalogTitle": {
+    "en": "Scripts and tools"
+  },
+  "site.index.catalogIntro": {
+    "en": "These are optional products, not required steps for installing the main Legend Mod userscript. Read each description before installing."
+  },
+  "site.index.catalogView": {
+    "en": "View script or tool"
+  },
+  "site.index.catalogDelta": {
+    "en": "For Delta users"
+  },
+  "site.index.catalogDeltaDesc": {
+    "en": "These scripts are intended for Delta-related features, not a second installation of the main mod."
+  },
+  "site.index.catalogDeltaAddon": {
+    "en": "Legend Mod addon for Delta"
+  },
+  "site.index.catalogDeltaAddonDesc": {
+    "en": "An integration for Delta with Legend Mod-related features and settings."
+  },
+  "site.index.catalogDeltaSkins": {
+    "en": "Skin Rotator for Delta"
+  },
+  "site.index.catalogDeltaSkinsDesc": {
+    "en": "Skin rotation tool for Delta users."
+  },
+  "site.index.catalogSmall": {
+    "en": "Standalone and compatibility scripts"
+  },
+  "site.index.catalogSmallDesc": {
+    "en": "Separate projects. Some features already exist in Legend Mod; install only when needed."
+  },
+  "site.index.catalogTiny": {
+    "en": "LM Tiny OpenSource"
+  },
+  "site.index.catalogTinyDesc": {
+    "en": "A smaller standalone script rather than the full Legend Express experience."
+  },
+  "site.index.catalogVideo": {
+    "en": "Video Skins"
+  },
+  "site.index.catalogVideoDesc": {
+    "en": "A separate video skin script. Legend Mod already provides custom skin features."
+  },
+  "site.index.catalogVoice": {
+    "en": "Voice and camera compatibility"
+  },
+  "site.index.catalogVoiceDesc": {
+    "en": "Voice chat rooms for vanilla and other mods without the existing Legend Mod voice button."
+  },
+  "site.index.catalogSIP": {
+    "en": "Simple multiplayer script"
+  },
+  "site.index.catalogSIPDesc": {
+    "en": "A separate historical multiplayer IP utility."
+  },
+  "site.index.catalogDiscord": {
+    "en": "Send SIP to Discord"
+  },
+  "site.index.catalogDiscordDesc": {
+    "en": "A separate utility for sharing server information to Discord."
+  },
+  "site.index.catalogBleeding": {
+    "en": "Bleeding Script"
+  },
+  "site.index.catalogBleedingDesc": {
+    "en": "A separate visual effects experiment, formerly called Cancer Script."
+  },
+  "site.index.catalogAppearance": {
+    "en": "Skins and themes"
+  },
+  "site.index.catalogAppearanceDesc": {
+    "en": "Browse or prepare visual assets. No additional main script is required."
+  },
+  "site.index.catalogSkins": {
+    "en": "Skins"
+  },
+  "site.index.catalogSkinsDesc": {
+    "en": "Browse the skin collection."
+  },
+  "site.index.catalogThemes": {
+    "en": "Themes and templates"
+  },
+  "site.index.catalogThemesDesc": {
+    "en": "Find themes and templates."
+  },
+  "site.index.catalogRotator": {
+    "en": "Skins Rotator"
+  },
+  "site.index.catalogRotatorDesc": {
+    "en": "Open the skin rotation tool."
+  },
+  "site.index.catalogChecker": {
+    "en": "Skin Checker"
+  },
+  "site.index.catalogCheckerDesc": {
+    "en": "Check skin images and URLs."
+  },
+  "site.index.catalogHistory": {
+    "en": "Historical experiments and videos"
+  },
+  "site.index.catalogVideoDemo": {
+    "en": "Video skins demo"
+  },
+  "site.index.catalogBleedingDemo": {
+    "en": "Bleeding Script demo"
+  },
+  "site.index.catalogOldGame": {
+    "en": "Agar.io Gamble (archive)"
+  },
+  "site.index.browserChrome": {
+    "en": "Chrome / Brave / Vivaldi"
+  },
+  "site.index.browserFirefox": {
+    "en": "Firefox"
+  },
+  "site.index.browserEdge": {
+    "en": "Edge"
+  },
+  "site.index.browserOpera": {
+    "en": "Opera"
+  },
+  "site.index.browserSafari": {
+    "en": "Safari / mobile"
+  },
+  "site.index.aboutCurrent": {
+    "en": "Legend Mod is a long-running independent browser client and mod project, developed from the OGARio tradition and maintained in its own open-source repository."
+  },
+  "site.index.aboutFunction": {
+    "en": "It includes custom skins and themes, configurable controls, team communication, Multibox, replays, performance settings and supported private-server gameplay."
+  },
+  "site.index.aboutData": {
+    "en": "The client also connects to online services for features such as player discovery, chat, cloud settings and sign-in. See the privacy policy for the information processed and available controls."
+  },
+  "site.index.aboutFeatures": {
+    "en": "Full feature guide"
+  },
+  "site.index.aboutPrivacy": {
+    "en": "Privacy policy"
+  },
+  "site.index.aboutDevelopment": {
+    "en": "Developer resources"
+  },
+  "site.index.featuresCurrent": {
+    "en": "Explore the current client: custom and animated skins, themes, hotkeys, team communication, Multibox, Full Map, map rotation, practice, replays and gamepad controls. Availability depends on server and mode."
+  },
+  "site.index.featuresMobileCurrent": {
+    "en": "Standalone touch controls are available for supported private servers. Official Agar.io requires a compatible installation on the Agar.io site."
+  },
+  "site.index.featuresFullGuide": {
+    "en": "All features"
+  },
+  "site.index.featuresFAQ": {
+    "en": "Setup and troubleshooting"
+  },
+  "site.index.featuresStandalone": {
+    "en": "Standalone play"
+  },
+  "site.index.featuresLegacyCommands": {
+    "en": "Chat commands and historical feature notes"
+  },
+  "site.index.fpsCurrentTitle": {
+    "en": "Performance and connection troubleshooting"
+  },
+  "site.index.fpsIntro": {
+    "en": "Start with the built-in settings. Rendering performance, network latency and server conditions are different problems."
+  },
+  "site.index.fpsRendering": {
+    "en": "Rendering and FPS"
+  },
+  "site.index.fpsRenderingDesc": {
+    "en": "Try the Battery saver preset, check hardware acceleration, and choose a sustainable FPS limit. Compare Canvas and WebGL where available; some modes or visual effects require a fallback renderer."
+  },
+  "site.index.fpsCost": {
+    "en": "Reduce expensive features"
+  },
+  "site.index.fpsCostDesc": {
+    "en": "On slower devices, reduce animated or video skins, jelly physics, effects, names, food detail and other overlays. Test Full Map and Multibox separately before combining them."
+  },
+  "site.index.fpsNetwork": {
+    "en": "Network and connection"
+  },
+  "site.index.fpsNetworkDesc": {
+    "en": "Use a nearby server and stable connection, preferably Ethernet. High FPS cannot fix a high network ping or a stalled server connection."
+  },
+  "site.index.fpsConflicts": {
+    "en": "Installation conflicts"
+  },
+  "site.index.fpsConflictsDesc": {
+    "en": "Run one main mod loader at a time. Test suspected conflicting extensions individually. Do not disable browser security, privacy settings or all extensions as a general performance fix."
+  },
+  "site.index.fpsFAQ": {
+    "en": "Troubleshooting FAQ"
+  },
+  "site.index.fpsHistorical": {
+    "en": "Historical performance notes (not current recommendations)"
+  },
+  "site.index.newsAllVersions": {
+    "en": "Complete release history"
+  },
+  "site.index.elChecking": {
+    "en": "Checking"
+  },
+  "site.index.elUnavailable": {
+    "en": "Status unavailable"
+  },
+  "site.index.mobileCurrent": {
+    "en": "Open the standalone client on a phone or tablet for supported private servers. Touch controls load automatically. Official Agar.io requires a compatible installation on the Agar.io site."
+  },
+  "site.index.mobileTitleCurrent": {
+    "en": "Play on mobile and tablet"
+  },
+  "site.index.mobileControlsCurrent": {
+    "en": "Legend Mod mobile controls"
+  },
+  "site.index.installQuickIntro": {
+    "en": "Already have Tampermonkey? Install or update directly. Otherwise, follow the four steps below."
+  },
+  "site.index.projectSourceNote": {
+    "en": "Open source and developer resources"
+  },
+  "site.index.installPermissionModern": {
+    "en": "Chrome 138 and newer: open Tampermonkey Details and turn on Allow User Scripts."
+  },
+  "site.index.installPermissionLegacy": {
+    "en": "Older Chrome and other Chromium browsers without that toggle: turn on Developer Mode at the top right of the extensions page."
+  },
+  "site.index.installPermissionFinish": {
+    "en": "If Tampermonkey asks for additional permission to run userscripts, approve it. Firefox does not require the Chromium Developer Mode setting."
+  },
+  "site.index.catalogGreasyFork": {
+    "en": "View on Greasy Fork"
+  },
+  "site.index.catalogBrowseSkins": {
+    "en": "Browse skins"
+  },
+  "site.index.catalogBrowseThemes": {
+    "en": "Browse themes"
+  },
+  "site.index.catalogOpenTool": {
+    "en": "Open tool"
+  },
+  "site.index.catalogInstallScript": {
+    "en": "Install script"
+  },
+  "site.index.featureTileControls": {
+    "en": "Controls & hotkeys"
+  },
+  "site.index.featureTileVisuals": {
+    "en": "Skins & themes"
+  },
+  "site.index.featureTileMultibox": {
+    "en": "Multibox"
+  },
+  "site.index.featureTileMap": {
+    "en": "Full Map & rotation"
+  },
+  "site.index.featureTileReplay": {
+    "en": "Replays & practice"
+  },
+  "site.index.featureTileTeam": {
+    "en": "Team chat & minimap"
+  },
+  "site.index.featureTileRender": {
+    "en": "WebGL & performance"
+  },
+  "site.index.featureTileController": {
+    "en": "Gamepad & touch controls"
+  },
+  "site.index.newsArchiveLabel": {
+    "en": "Earlier November 2026 release notes"
+  },
+  "site.index.hubOpenGuide": {
+    "en": "Open developer guide"
+  },
+  "site.index.alternateMobileGuide": {
+    "en": "Mobile guide"
   }
 }

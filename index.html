@@ -743,6 +743,7 @@ html.lm-themed-root #nav .active:hover { color: var(--lm-btn-tc) !important; }
 html.lm-themed-root #nav a:not(.active):hover, html.lm-themed-root .theme-toggle:hover, html.lm-themed-root .fallback-toggle:hover { background: color-mix(in srgb, var(--lm-mc) 8%, transparent) !important; }
 html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-btn-tc) !important; box-shadow: none; }</style>
 <link rel="alternate" type="application/ld+json" href="https://www.legendmod.ml/knowledge/graph.jsonld">
+<link rel="stylesheet" href="/css/website/home-refresh.css">
 </head>
 
 <body>
@@ -811,10 +812,10 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
     </script>
     <section style="text-align: center;color: black;" itemscope itemtype="https://schema.org/WebPage">
         <h1 data-i18n="site.index.legendModTheBest" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">Legend Mod – The Best Agar.io Extension with 60+ Macros, Custom Skins, and Anti-Lag</h1>
-        <section data-i18n-aria-label="site.index.legendModHero"
-            style="background-image: url(https://www.legendmod.ml/LMexpress/assets/icons/iconmod3.png);background-repeat: no-repeat; background-position: center; background-size: 70%; object-fit: fill; color: black;text-align: center;"
+        <section class="lm-brand-header" data-i18n-aria-label="site.index.legendModHero"
             role="banner" aria-label="Legend Mod Hero">
             <div class="hero-banner-wrap">
+                <div class="lm-brand-identity"><img class="lm-brand-wordmark" src="/LMexpress/assets/icons/iconmod3.png" width="649" height="133" alt=""><a class="lm-clan-link" href="/Lc/Lc.html" data-i18n-title="site.index.legendClanWebsite" title="Legend Clan Website"><img src="/LMexpress/assets/icons/iconLc32.png" width="32" height="32" alt=""><span data-i18n="site.index.legendClanWebsite">Legend Clan Website</span><i class="fas fa-external-link-alt lm-glyph" aria-hidden="true"></i></a></div>
                 <div class="flex-center">
                     <a data-i18n-aria-label="site.index.legendModYoutubeChannel" target="_blank" href="https://www.youtube.com/watch?v=CN5-RFGsqcY&list=PL5ieCNyP97uduCS_zVmr9BWiwm48zxg0Y" aria-label="Legend Mod YouTube Channel" rel="noopener"><i id="legendyoutube" class="fab fa-youtube fa-3x icon-3d"></i></a>
                     <a data-i18n-aria-label="site.index.legendModGithubRepository" target="_blank" href="https://github.com/jimboy3100/jimboy3100.github.io/" rel="noopener" aria-label="Legend Mod GitHub Repository"><i id="legendgithub" class="fab fa-github fa-3x icon-3d"></i></a>
@@ -829,14 +830,14 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
         <div id="navbar">
             <div id="nav">
                 <ul>
-                    <li><a data-i18n="site.index.scripts" name="Scripts" href="#Scripts" class="active">Scripts</a></li>
-                    <li><a data-i18n="site.index.about" name="About" href="#About">About</a></li>
-                    <li><a data-i18n="site.features" name="Features" href="#Features">Features</a></li>
-                    <li><a data-i18n="site.index.news" name="Changelog" href="#Changelog">News</a></li>
-                    <li><a name="FPS" href="#FPS">FPS</a></li>
-                    <li><a data-i18n="site.index.devs" name="Developers" href="#Developers">Devs</a></li>
+                    <li><a name="Scripts" href="#Scripts" class="active"><i class="fas fa-download lm-nav-icon" aria-hidden="true"></i><span data-i18n="site.index.scripts">Scripts</span></a></li>
+                    <li><a name="About" href="#About"><i class="fas fa-info-circle lm-nav-icon" aria-hidden="true"></i><span data-i18n="site.index.about">About</span></a></li>
+                    <li><a name="Features" href="#Features"><i class="fas fa-th-large lm-nav-icon" aria-hidden="true"></i><span data-i18n="site.features">Features</span></a></li>
+                    <li><a name="Changelog" href="#Changelog"><i class="fas fa-newspaper lm-nav-icon" aria-hidden="true"></i><span data-i18n="site.index.news">News</span></a></li>
+                    <li><a name="FPS" href="#FPS"><i class="fas fa-tachometer-alt lm-nav-icon" aria-hidden="true"></i><span>FPS</span></a></li>
+                    <li><a name="Developers" href="#Developers"><i class="fas fa-code lm-nav-icon" aria-hidden="true"></i><span data-i18n="site.index.devs">Devs</span></a></li>
                     <li data-lm-lang-picker title="Language" data-i18n-title="site.language"></li>
-                    <li><a data-i18n="site.index.lmmobile" name="LMmobile" href="#LMmobile" style="display: none;">LMmobile</a></li>
+                    <li><a name="LMmobile" href="#LMmobile" style="display: none;"><i class="fas fa-mobile-alt lm-nav-icon" aria-hidden="true"></i><span data-i18n="site.index.lmmobile">LMmobile</span></a></li>
                     <li>
                         <button data-i18n-title="site.index.toggleTheme" id="theme-toggle" class="theme-toggle" title="Toggle Theme">
                             <i class="fas fa-sun light-theme-icon"></i>
@@ -875,9 +876,9 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
 
                 <!-- Live indicator + Title (dynamic) -->
                 <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;animation:elSlideUp 0.6s ease both;">
-                    <span id="el-status-badge" style="display:inline-flex;align-items:center;gap:6px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.25);border-radius:20px;padding:4px 12px;font-size:0.72rem;font-weight:700;color:#ef4444;letter-spacing:0.05em;text-transform:uppercase;transition:all .4s ease;">
+                    <span id="el-status-badge" data-state="checking" style="display:inline-flex;align-items:center;gap:6px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.25);border-radius:20px;padding:4px 12px;font-size:0.72rem;font-weight:700;color:#ef4444;letter-spacing:0.05em;text-transform:uppercase;transition:all .4s ease;">
                         <span id="el-status-dot" style="width:7px;height:7px;border-radius:50%;background:#ef4444;transition:all .4s ease;"></span>
-                        <span data-i18n="site.index.offline" id="el-status-text">OFFLINE</span>
+                        <span data-i18n="site.index.elChecking" id="el-status-text" role="status" aria-live="polite">Checking</span>
                     </span>
                     <span data-i18n="site.index.newGameByLegend" style="font-size:0.78rem;color:var(--text-secondary);font-weight:600;">New Game by Legend Clan</span>
                 </div>
@@ -928,7 +929,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
 
                 <!-- CTA Buttons -->
                 <div style="display:flex;flex-wrap:wrap;gap:12px;animation:elSlideUp 0.6s ease 0.4s both;">
-                    <a href="https://expanding.land/" target="_blank" style="
+                    <a class="lm-el-primary" href="https://expanding.land/" target="_blank" style="
                         display:inline-flex;align-items:center;gap:10px;
                         padding:12px 28px;
                         background:linear-gradient(135deg,var(--lm-cta1,#7c3aed),var(--lm-cta2,#9333ea),var(--lm-cta3,#a855f7)) !important;
@@ -942,7 +943,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                         <i class="fas fa-play" style="font-size:0.85rem;"></i>
                         <span data-i18n="site.index.playNow" style="color:#fff !important;">Play Now</span>
                     </a>
-                    <a href="https://github.com/jimboy3100/jimboy3100.github.io/raw/refs/heads/master/LMexpress/mobileApp/ExpandingLand-v2.apk" target="_blank" style="
+                    <a class="lm-el-android" href="https://github.com/jimboy3100/jimboy3100.github.io/raw/refs/heads/master/LMexpress/mobileApp/ExpandingLand-v2.apk" target="_blank" style="
                         display:inline-flex;align-items:center;gap:10px;
                         padding:12px 22px;
                         background:linear-gradient(135deg,#34d399,#10b981,#059669) !important;
@@ -997,212 +998,60 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                     </a>
                 </div>
             </div>
-            <span data-i18n-html="site.index.lmGithubIs100">LM <a href="https://github.com/jimboy3100/jimboy3100.github.io/"
+            <div class="lm-launch lm-install-guide" id="lm-install">
+                <div class="lm-install-heading">
+                    <div><h2><i class="fas fa-download lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installTitle">Install Legend Mod for Agar.io</span></h2>
+                    <p><span data-i18n="site.index.installQuickIntro">Already have Tampermonkey? Install or update directly. Otherwise, follow the four steps below.</span></p></div>
+                    <img src="/LMexpress/assets/icons/icon512.png" width="56" height="56" alt="Legend Mod">
+                </div>
+                <div class="lm-actions lm-install-quick">
+                    <a class="lm-action lm-install-primary" href="/LMexpress/LMexpress.user.js"><img class="lm-product-mark" src="/LMexpress/assets/icons/icon32croped.ico.gif" width="25" height="25" alt=""><span data-i18n="site.index.installMainButton">Install / update Legend Mod</span></a>
+                    <a class="lm-action lm-install-jump" href="#lm-install-steps"><i class="fas fa-list-ol lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installBegin">New user? Start here</span></a>
+                    <a class="lm-action lm-install-jump" href="#lm-script-library"><i class="fas fa-th-large lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installOtherScripts">Optional scripts and tools</span></a>
+                </div>
+                <div class="lm-install-steps" id="lm-install-steps">
+
+                <div class="lm-install-step"><span class="step-badge" aria-hidden="true">1</span><div><h3><i class="fas fa-puzzle-piece lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installManager">Install Tampermonkey</span></h3><p><span data-i18n="site.index.installManagerDesc">Choose your browser. If you already have Tampermonkey, continue to step 2.</span></p><div class="lm-browser-links"><a class="lm-action" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank" rel="noopener"><i class="fab fa-chrome lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.browserChrome">Chrome / Brave / Vivaldi</span></a><a class="lm-action" href="https://addons.mozilla.org/en-US/firefox/addon/tampermonkey/" target="_blank" rel="noopener"><i class="fab fa-firefox-browser lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.browserFirefox">Firefox</span></a><a class="lm-action" href="https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd" target="_blank" rel="noopener"><i class="fab fa-edge lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.browserEdge">Edge</span></a><a class="lm-action" href="https://addons.opera.com/en/extensions/details/tampermonkey-beta" target="_blank" rel="noopener"><i class="fab fa-opera lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.browserOpera">Opera</span></a><a class="lm-action" href="https://www.tampermonkey.net/" target="_blank" rel="noopener"><i class="fab fa-safari lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.browserSafari">Safari / mobile</span></a></div></div></div>
+                <div class="lm-install-step"><span class="step-badge" aria-hidden="true">2</span><div><h3><i class="fas fa-shield-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installPermissions">Enable Developer Mode or Allow User Scripts</span></h3><p><span data-i18n="site.index.installPermissionsDesc">Open your browser extensions page: chrome://extensions in Chrome or edge://extensions in Edge.</span></p><p class="lm-permission-note"><span data-i18n="site.index.installPermissionModern">Chrome 138 and newer: open Tampermonkey Details and turn on Allow User Scripts.</span></p><p class="lm-permission-note"><span data-i18n="site.index.installPermissionLegacy">Older Chrome and other Chromium browsers without that toggle: turn on Developer Mode at the top right of the extensions page.</span></p><p class="lm-permission-note"><span data-i18n="site.index.installPermissionFinish">If Tampermonkey asks for additional permission to run userscripts, approve it. Firefox does not require the Chromium Developer Mode setting.</span></p><div class="lm-actions"><a class="lm-action" href="https://www.tampermonkey.net/faq.php?locale=en&amp;q=Q209" target="_blank" rel="noopener"><i class="fas fa-question-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installPermissionHelp">Permission help</span></a></div></div></div>
+                <div class="lm-install-step"><span class="step-badge" aria-hidden="true">3</span><div><h3><i class="fas fa-file-code lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installMainScript">Install Legend Express</span></h3><p><span data-i18n="site.index.installMainScriptDesc">Open the main userscript and confirm Install or Update in Tampermonkey. Disable competing main Agar.io mods or extensions to avoid conflicts.</span></p><div class="lm-actions"><a class="lm-action lm-install-primary" href="/LMexpress/LMexpress.user.js"><img class="lm-product-mark" src="/LMexpress/assets/icons/icon32croped.ico.gif" width="25" height="25" alt=""><span data-i18n="site.index.installMainButton">Install / update Legend Mod</span></a></div></div></div>
+                <div class="lm-install-step"><span class="step-badge" aria-hidden="true">4</span><div><h3><i class="fas fa-play-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installPlay">Open Agar.io</span></h3><p><span data-i18n="site.index.installPlayDesc">Open or reload Agar.io. Make sure Legend Express is enabled in Tampermonkey. You do not need to install the optional scripts below.</span></p><div class="lm-actions"><a class="lm-action" href="https://agar.io/" target="_blank" rel="noopener"><i class="fas fa-play lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installOpenGame">Open Agar.io</span></a></div></div></div></div><div class="lm-install-help"><strong><span data-i18n="site.index.installTrouble">Not loading?</span></strong> <span data-i18n="site.index.installTroubleDesc">Check that Tampermonkey and Legend Express are enabled, check the permissions above, and reload the page.</span> <a href="https://www.youtube.com/watch?v=vuRK1qUnSKY" target="_blank" rel="noopener" data-i18n="site.index.watchVideo">Watch video</a> ? <a href="/faq.html">FAQ</a></div></div>
+            <div class="lm-launch" id="lm-alternatives"><h2><i class="fas fa-compass lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.alternateTitle">Other ways to play</span></h2><p><span data-i18n="site.index.alternateIntro">Choose one main installation method. You do not need the browser extension and userscript together.</span></p><div class="lm-resource-grid">
+                <article class="lm-resource-card"><h3><img class="lm-product-mark" src="/LMexpress/assets/icons/icon32croped.ico.gif" width="25" height="25" alt=""><span data-i18n="site.index.alternateExtension">Legend Express extension</span></h3><p><span data-i18n="site.index.alternateExtensionDesc">An alternative to Tampermonkey for compatible Chromium browsers. Install the extension, then open Agar.io.</span></p><a class="lm-action" href="https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja" target="_blank" rel="noopener"><i class="fab fa-chrome lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.alternateExtensionButton">Get the extension</span></a></article>
+                <article class="lm-resource-card"><h3><i class="fas fa-globe lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.alternateBrowser">Play without installation</span></h3><p><span data-i18n="site.index.alternateBrowserDesc">Open Legend Mod directly for Expanding Land and compatible private servers. Official Agar.io is not available directly from this website.</span></p><a class="lm-action" href="/play"><i class="fas fa-play lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.alternateBrowserButton">Play in browser</span></a> <a class="lm-mobile-link" href="/?nav=LMmobile"><i class="fas fa-mobile-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.alternateMobileGuide">Mobile guide</span></a></article></div></div>
+            <div class="lm-launch lm-script-library" id="lm-script-library"><h2><i class="fas fa-th-large lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogTitle">Scripts and tools</span></h2><p><span data-i18n="site.index.catalogIntro">These are optional products, not required steps for installing the main Legend Mod userscript. Read each description before installing.</span></p>
+                <div class="lm-catalog-group"><h3><i class="fas fa-code-branch lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogDelta">For Delta users</span></h3><p><span data-i18n="site.index.catalogDeltaDesc">These scripts are intended for Delta-related features, not a second installation of the main mod.</span></p><div class="lm-resource-grid">
+
+                <article class="lm-resource-card"><h3><img class="lm-product-mark" src="/LMexpress/assets/icons/icontinyAddon.png" width="25" height="25" alt=""><img class="lm-product-mark" src="/LMexpress/assets/icons/icontinyDelta.png" width="25" height="25" alt=""><span data-i18n="site.index.catalogDeltaAddon">Legend Mod addon for Delta</span></h3><p><span data-i18n="site.index.catalogDeltaAddonDesc">An integration for Delta with Legend Mod-related features and settings.</span></p><a class="lm-action" href="https://greasyfork.org/en/scripts/559441-lmaddonfordelta" target="_blank" rel="noopener"><i class="fas fa-external-link-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogGreasyFork">View on Greasy Fork</span></a></article>
+
+                <article class="lm-resource-card"><h3><img class="lm-product-mark" src="/LMexpress/assets/icons/icontinyAddon.png" width="25" height="25" alt=""><img class="lm-product-mark" src="/LMexpress/assets/icons/icontinyDelta.png" width="25" height="25" alt=""><span data-i18n="site.index.catalogDeltaSkins">Skin Rotator for Delta</span></h3><p><span data-i18n="site.index.catalogDeltaSkinsDesc">Skin rotation tool for Delta users.</span></p><a class="lm-action" href="https://greasyfork.org/en/scripts/472009-skin-rotator-similar-to-legends-mod-for-deltaagario" target="_blank" rel="noopener"><i class="fas fa-external-link-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogGreasyFork">View on Greasy Fork</span></a></article></div></div>
+                <div class="lm-catalog-group"><h3><i class="fas fa-palette lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogAppearance">Skins and themes</span></h3><p><span data-i18n="site.index.catalogAppearanceDesc">Browse or prepare visual assets. No additional main script is required.</span></p><div class="lm-resource-grid">
+
+                <article class="lm-resource-card"><h3><i class="fas fa-images lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogSkins">Skins</span></h3><p><span data-i18n="site.index.catalogSkinsDesc">Browse the skin collection.</span></p><a class="lm-action" href="https://jimboy3100.github.io/skins/" target="_blank" rel="noopener"><i class="fas fa-images lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogBrowseSkins">Browse skins</span></a></article>
+
+                <article class="lm-resource-card"><h3><i class="fas fa-palette lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogThemes">Themes and templates</span></h3><p><span data-i18n="site.index.catalogThemesDesc">Find themes and templates.</span></p><a class="lm-action" href="https://jimboy3100.github.io/themes/" target="_blank" rel="noopener"><i class="fas fa-palette lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogBrowseThemes">Browse themes</span></a></article>
+
+                <article class="lm-resource-card"><h3><i class="fas fa-sync-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogRotator">Skins Rotator</span></h3><p><span data-i18n="site.index.catalogRotatorDesc">Open the skin rotation tool.</span></p><a class="lm-action" href="https://jimboy3100.github.io/skinrotator.html" target="_blank" rel="noopener"><i class="fas fa-arrow-right lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogOpenTool">Open tool</span></a></article>
+
+                <article class="lm-resource-card"><h3><i class="fas fa-check-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogChecker">Skin Checker</span></h3><p><span data-i18n="site.index.catalogCheckerDesc">Check skin images and URLs.</span></p><a class="lm-action" href="https://jimboy3100.github.io/skins/skinchecker.html" target="_blank" rel="noopener"><i class="fas fa-arrow-right lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogOpenTool">Open tool</span></a></article></div></div>
+                <div class="lm-catalog-group"><h3><i class="fas fa-tools lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogSmall">Standalone and compatibility scripts</span></h3><p><span data-i18n="site.index.catalogSmallDesc">Separate projects. Some features already exist in Legend Mod; install only when needed.</span></p><div class="lm-resource-grid">
+
+                <article class="lm-resource-card"><h3><img class="lm-product-mark" src="/LMexpress/assets/icons/favicon-32x32.png" width="25" height="25" alt=""><span data-i18n="site.index.catalogTiny">LM Tiny OpenSource</span></h3><p><span data-i18n="site.index.catalogTinyDesc">A smaller standalone script rather than the full Legend Express experience.</span></p><a class="lm-action" href="https://www.legendmod.ml/LMexpress/addons/LMTiny.user.js" target="_blank" rel="noopener"><i class="fas fa-download lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogInstallScript">Install script</span></a></article>
+
+                <article class="lm-resource-card"><h3><i class="fas fa-film lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogVideo">Video Skins</span></h3><p><span data-i18n="site.index.catalogVideoDesc">A separate video skin script. Legend Mod already provides custom skin features.</span></p><a class="lm-action" href="https://www.legendmod.ml/LMexpress/addons/VidMod.user.js" target="_blank" rel="noopener"><i class="fas fa-download lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogInstallScript">Install script</span></a></article>
+
+                <article class="lm-resource-card"><h3><i class="fas fa-microphone-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogVoice">Voice and camera compatibility</span></h3><p><span data-i18n="site.index.catalogVoiceDesc">Voice chat rooms for vanilla and other mods without the existing Legend Mod voice button.</span></p><a class="lm-action" href="https://greasyfork.org/el/scripts/31353-agario-voice-chat-rooms" target="_blank" rel="noopener"><i class="fas fa-external-link-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogGreasyFork">View on Greasy Fork</span></a></article>
+
+                <article class="lm-resource-card"><h3><i class="fas fa-network-wired lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogSIP">Simple multiplayer script</span></h3><p><span data-i18n="site.index.catalogSIPDesc">A separate historical multiplayer IP utility.</span></p><a class="lm-action" href="https://greasyfork.org/el/scripts/30289-simple-multiplayer-ip-agario-script" target="_blank" rel="noopener"><i class="fas fa-external-link-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogGreasyFork">View on Greasy Fork</span></a></article>
+
+                <article class="lm-resource-card"><h3><i class="fab fa-discord lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogDiscord">Send SIP to Discord</span></h3><p><span data-i18n="site.index.catalogDiscordDesc">A separate utility for sharing server information to Discord.</span></p><a class="lm-action" href="https://greasyfork.org/el/scripts/30292-send-agario-sip-to-discord" target="_blank" rel="noopener"><i class="fas fa-external-link-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogGreasyFork">View on Greasy Fork</span></a></article>
+
+                <article class="lm-resource-card"><h3><i class="fas fa-tint lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogBleeding">Bleeding Script</span></h3><p><span data-i18n="site.index.catalogBleedingDesc">A separate visual effects experiment, formerly called Cancer Script.</span></p><a class="lm-action" href="https://www.legendmod.ml/LMexpress/addons/BleedingMod.user.js" target="_blank" rel="noopener"><i class="fas fa-download lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogInstallScript">Install script</span></a></article></div></div><details class="lm-legacy"><summary><i class="fas fa-archive lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogHistory">Historical experiments and videos</span></summary><div class="lm-actions"><a class="lm-action" href="https://www.youtube.com/watch?v=-OHbflAMDiU" target="_blank" rel="noopener"><span data-i18n="site.index.catalogVideoDemo">Video skins demo</span></a><a class="lm-action" href="https://www.youtube.com/watch?v=cAGjWeDaVX8" target="_blank" rel="noopener"><span data-i18n="site.index.catalogBleedingDemo">Bleeding Script demo</span></a><a class="lm-action" href="https://jimboy3100.github.io/quarantine/extras-old/gamble.html" target="_blank" rel="noopener"><span data-i18n="site.index.catalogOldGame">Agar.io Gamble (archive)</span></a></div></details></div>
+            <details class="lm-project-note"><summary><i class="fab fa-github lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.projectSourceNote">Open source and developer resources</span></summary><p><span data-i18n-html="site.index.lmGithubIs100">LM <a href="https://github.com/jimboy3100/jimboy3100.github.io/"
                     target="_blank" rel="noopener"><b>Github</b></a> is 100% open source. <a
                     href="https://github.com/jimboy3100/jimboy3100.github.io/tree/master/quarantine/server-side/server-side"
                     target="_blank" rel="noopener"><b>Server side</b></a> directory added.
                 <br>Visit Devs section. Feel free to make your <a
-                    href="https://jimboy3100.github.io/developers/index.html" target="_blank" rel="noopener"><b>own mod</b></a></span>.
-            <h2 class="project-tagline"><span class="step-badge">1</span><span data-i18n="site.index.step1InstallScript">Install Script Manager (Tampermonkey)</span></h2>
-                <div data-i18n-html="site.index.forChromeVivaldiTampermonkey">
-                    <span>
-                        For
-                        <img title="Chrome" src="/LMexpress/assets/icons/iconbrowserchrome16.png" alt="Chrome">
-                        <a href="https://www.google.com/chrome/" target="_blank" rel="noopener">Chrome</a>
-                    </span>,
-                    <img title="Vivaldi" src="/LMexpress/assets/icons/iconbrowservivaldi16.png" alt="Vivaldi">
-                    <a href="https://vivaldi.com/" target="_blank" rel="noopener">Vivaldi</a>:
-                    <a align="center" style="max-width: 50%; min-width: 15%;" class="btn"
-                        href="https://chrome.google.com/webstore/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo"
-                        target="_blank" rel="noopener">
-                        <img title="Chrome"
-                            src="https://raw.githubusercontent.com/Tampermonkey/tampermonkey/master/images/licon.png"
-                            alt="Chrome" style="float: left; position: relative">
-                        <span style="position: relative;">Tampermonkey</span>
-                    </a>
-                    <br>
-                    <span> For <img title="Opera"
-                            src="/LMexpress/assets/icons/iconbrowseropera16.png" alt="Opera">
-                        <a href="https://www.opera.com/" target="_blank" rel="noopener">Opera</a>: </span>
-                    <a align="center" style="max-width: 50%; min-width: 15%;" class="btn"
-                        href="https://addons.opera.com/en/extensions/details/tampermonkey-beta" target="_blank" rel="noopener">
-                        <span style="position: relative;">
-                            <img title="Chrome"
-                                src="https://raw.githubusercontent.com/Tampermonkey/tampermonkey/master/images/licon.png"
-                                alt="Chrome" style="float: left; position: relative">
-                            Tampermonkey
-                        </span>
-                    </a>
-                    <br>
-                    <span> For <img title="Edge"
-                            src="/LMexpress/assets/icons/iconbrowseredge16.png" alt="Opera">
-                        <a href="https://www.microsoft.com/edge" target="_blank" rel="noopener">Edge</a>: </span>
-                    <a align="center" style="max-width: 50%; min-width: 15%;" class="btn"
-                        href="https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd"
-                        target="_blank" rel="noopener">
-                        <span style="position: relative;">
-                            <img title="Chrome"
-                                src="https://raw.githubusercontent.com/Tampermonkey/tampermonkey/master/images/licon.png"
-                                alt="Chrome" style="float: left; position: relative">
-                            Tampermonkey
-                        </span>
-                    </a>
-                    <br>
-                    <span> For <img title="Android / iOS Mozilla"
-                            src="/LMexpress/assets/icons/iconMozzila32.png" width="16px"
-                            alt="Android / iOS Mozilla">
-                        <a href="https://www.mozilla.org/el/firefox/mobile/" target="_blank" rel="noopener">Android / iOS Mozilla</a>:
-                    </span>
-                    <a align="center" style="max-width: 50%; min-width: 15%;" class="btn"
-                        href="https://addons.mozilla.org/en/firefox/addon/tampermonkey/" target="_blank" rel="noopener">
-                        <span style="position: relative;">
-                            <img title="Chrome"
-                                src="https://raw.githubusercontent.com/Tampermonkey/tampermonkey/master/images/licon.png"
-                                alt="Chrome" style="float: left; position: relative">
-                            Tampermonkey
-                        </span>
-                    </a> (Open agar.io on desktop mode)
-                </div>
-                <h2 class="project-tagline">
-                    <span class="step-badge">2</span><span data-i18n="site.index.step2InstallScript">Install Script</span>
-                    <font data-i18n-html="site.index.disableOtherMainTampermonkey" size="3"><br>Disable other "main" Tampermonkey userscripts or Chrome Extensions</font>
-                </h2>
-                <a align="center" style="cursor:pointer; max-width: 50%; min-width: 15%;" class="btn"
-                    onclick="JoinLcPartyMode()">
-                    <span data-i18n-html="site.index.legendExpressV18" style="position: relative;"><img title="Chrome"
-                            src="/LMexpress/assets/icons/icon32croped.ico.gif" alt="LM"
-                            style="float: left; position: relative">
-                        Legend Express v1.9
-                    </span>
-                </a>
-                <h2 class="project-tagline">
-                    <span class="step-badge">3</span><span data-i18n="site.index.step3OpenExtensions">Open extensions menu</span>
-                    <font data-i18n-html="site.index.chromeExtensions" size="3"><br>chrome://extensions/</font>
-                    <font data-i18n-html="site.index.enableDeveloperModeUpper" size="3"><br>Enable: Developer Mode (upper right corner)</font>
-                    <font data-i18n-html="site.index.tampermonkeyDetails" size="3"><br>Click "Details" at Tampermonkey</font>
-                    <font data-i18n-html="site.index.allowUserScripts" size="3"><br>Enable: Allow User Scripts (needed on Chrome 138 and newer)</font>
-                </h2>
-                <span style="color: black;"></span>
-                <br><span data-i18n="site.index.cannotInstall" style="color: black;">Cannot install?</span> <a href="https://www.youtube.com/watch?v=vuRK1qUnSKY"
-                    target="_blank" rel="noopener"><b data-i18n="site.index.watchVideo">Watch video</b></a>
-
-            <hr>
-
-            <button data-i18n-html="site.index.preferAChromeExtension" class="fallback-toggle" onclick="this.classList.toggle('open'); document.getElementById('fallbackSteps').classList.toggle('open');">
-                <i class="fas fa-chevron-down"></i> Prefer a Chrome Extension instead?
-            </button>
-            <div id="fallbackSteps" class="fallback-content">
-                <h3 data-i18n="site.index.installChromeExtension" class="project-tagline">Install Chrome Extension</h3>
-                <div style="margin: 16px 0;">
-                    <a class="cta-primary" style="background: linear-gradient(135deg, var(--lm-cta1, #7c3aed), var(--lm-cta2, #9333ea), var(--lm-cta1, #7c3aed)) !important; color: var(--lm-cta-tc, #fff) !important; background-image: linear-gradient(135deg, var(--lm-cta1, #7c3aed), var(--lm-cta2, #9333ea), var(--lm-cta1, #7c3aed)) !important; background-size: 100% 100% !important;" href="https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja" target="_blank" rel="noopener">
-                        <img data-i18n-title="site.index.legendExpress" title="Legend Express" src="/LMexpress/assets/icons/icon32croped.ico.gif" alt="LM">
-                        <span data-i18n="site.index.addLegendExpressTo" style="color: var(--lm-cta-tc, #fff) !important;">Add Legend Express to Chrome</span>
-                    </a>
-                    <span data-i18n="site.index.worksOnChromeEdge" class="cta-subtitle">Works on Chrome, Edge, Vivaldi, Brave & other Chromium browsers</span>
-                    <div data-i18n-html="site.index.verifiedOnChromeWeb" class="cta-badge"><i class="fas fa-shield-alt"></i> Verified on Chrome Web Store</div>
-                </div>
-            </div>
-            <hr>
-            <hr>
-            <h2 data-i18n="site.index.legendModAddonFor" class="project-tagline">Legend mod addon for Delta mod</h2>
-            <a align="center" style="max-width: 50%; min-width: 15%;" class="btn"
-                href="https://greasyfork.org/en/scripts/559441-lmaddonfordelta" target="_blank" rel="noopener"><span data-i18n-html="site.index.deltaAddon"
-                    style="position: relative;"><img title="Chrome"
-                        src="/LMexpress/assets/icons/icontinyAddon.png" height="26" width="26" alt="Agario"
-                        style="float: left; position: relative"><img title="Chrome"
-                        src="/LMexpress/assets/icons/icontinyDelta.png" height="26" width="26" alt="Agario"
-                        style="float: left; position: relative">Delta addon</span></a> <span></span>
-            <!--            <br><a align="center" style="max-width: 50%;min-width: 15%;border-color: black;" class="btn" href="https://affanfals.github.io/" target="_blank" rel="noopener"><span-->
-            <!--                style="left;position: relative;color: black;"><img title="Chrome"-->
-            <!--                src="/LMexpress/assets/icons/icon32croped.ico.gif" alt="Agario"-->
-            <!--                style="float: left; position: relative">Affanfal's bots</span></a>-->
-            <!--            <span style="color: black;"></span>-->
-            <hr>
-            <hr>
-            <h2 data-i18n="site.index.otherMainProducts" class="project-tagline">Other Main Products</h2>
-            <span></span> <a align="center"
-                style="max-width: 50%; min-width: 15%;" class="btn"
-                href="https://www.legendmod.ml/LMexpress/addons/LMTiny.user.js" target="_blank" rel="noopener"><span data-i18n-html="site.index.lmTinyOpensource"
-                    style="position: relative;"><img title="Chrome"
-                        src="/LMexpress/assets/icons/favicon-32x32.png" alt="LM"
-                        style="float: left; position: relative">LM Tiny OpenSource</span></a> <span data-i18n="site.index.aTinyOpenSource">(A tiny Open Source Script)</span>
-            <br> <a align="center" style="max-width: 50%;min-width: 15%;border-color: black;" class="btn"
-                href="https://greasyfork.org/en/scripts/472009-skin-rotator-similar-to-legends-mod-for-deltaagario"
-                target="_blank" rel="noopener"><span data-i18n-html="site.index.skinForDeltaagario" style="float: left;position: relative;color: black;"><img title="Chrome"
-                        src="/LMexpress/assets/icons/icontinyAddon.png" height="26" width="26" alt="Agario"
-                        style="float: left; position: relative"><img title="Chrome"
-                        src="/LMexpress/assets/icons/icontinyDelta.png" height="26" width="26" alt="Agario"
-                        style="float: left; position: relative">Skin for DeltaAgario</span></a><span
-                style="color: black;"></span>
-            <hr>
-            <h2 data-i18n="site.index.manualSkinsTemplates" class="project-tagline"> Manual Skins / Templates</h2>
-            <a align="center" style="max-width: 50%;min-width: 15%;border-color: black;" class="btn"
-                href="https://jimboy3100.github.io/skins/" target="_blank" rel="noopener"><span data-i18n-html="site.index.skins"
-                    style="float: left;position: relative;color: black;"><img title="Chrome"
-                        src="/LMexpress/assets/icons/icon32croped.ico.gif" alt="Agario"
-                        style="float: left; position: relative">Skins</span></a> <span style="color: black;"></span>
-            <span style="color: black;"></span> <a align="center"
-                style="max-width: 50%;min-width: 15%;border-color: black;" class="btn"
-                href="https://jimboy3100.github.io/themes/" target="_blank" rel="noopener"><span data-i18n-html="site.index.templates"
-                    style="float: left;position: relative;color: black;"><img title="Chrome"
-                        src="/LMexpress/assets/icons/icon32croped.ico.gif" alt="LM"
-                        style="float: left; position: relative">Templates</span></a> <span style="color: black;"></span>
-            <a align="center" style="max-width: 50%;min-width: 15%;border-color: black;" class="btn"
-                href="https://jimboy3100.github.io/skinrotator.html" target="_blank" rel="noopener"><span data-i18n-html="site.index.skinsRotator"
-                    style="float: left;position: relative;color: black;"><img title="Chrome"
-                        src="/LMexpress/assets/icons/favicon-32x32.png" alt="Agario"
-                        style="float: left; position: relative">Skins Rotator</span></a> <span
-                style="color: black;"></span>
-            <span style="color: black;"></span> <a align="center"
-                style="max-width: 50%;min-width: 15%;border-color: black;" class="btn"
-                href="https://jimboy3100.github.io/skins/skinchecker.html" target="_blank" rel="noopener"><span data-i18n-html="site.index.skinChecker"
-                    style="float: left;position: relative;color: black;"><img title="Chrome"
-                        src="/LMexpress/assets/icons/icon32croped.ico.gif" alt="LM"
-                        style="float: left; position: relative">Skin Checker</span></a> <span
-                style="color: black;"></span>
-            <hr>
-            <h2 data-i18n="site.index.smallOpenSourceScripts" class="project-tagline">Small Open Source Scripts
-            </h2>
-            <a align="center" style="max-width: 50%;min-width: 15%;border-color: black;" class="btn"
-                href="https://www.legendmod.ml/LMexpress/addons/VidMod.user.js" target="_blank" rel="noopener"><span data-i18n-html="site.index.videoSkins"
-                    style="float: left;position: relative;color: black;"><img title="Chrome"
-                        src="/LMexpress/assets/icons/favicon-32x32.png" alt="Agario"
-                        style="float: left; position: relative">Video Skins</span></a> <span style="color: black;"><a
-                    href="https://www.youtube.com/watch?v=-OHbflAMDiU" target="_blank" rel="noopener"><b data-i18n="site.index.watchVideo">Watch video</b></a></span>
-            <span style="color: black;"></span>
-            <a align="center" style="max-width: 50%;min-width: 15%;border-color: black;" class="btn"
-                href="https://greasyfork.org/el/scripts/31353-agario-voice-chat-rooms" target="_blank" rel="noopener">
-                <span data-i18n-html="site.index.voiceAndCameraCompatibility" style="float: left;position: relative;color: black;"><img title="Chrome"
-                        src="/LMexpress/assets/icons/favicon-32x32.png" alt="LM"
-                        style="float: left; position: relative">
-                    Voice and Camera compatibility for other mods with LM</span></a> 
-            <br>
-            <a align="center" style="max-width: 50%;min-width: 15%;border-color: black;" class="btn"
-                href="https://greasyfork.org/el/scripts/30289-simple-multiplayer-ip-agario-script" target="_blank" rel="noopener"><span data-i18n-html="site.index.simpleMultiplayerAgarioScript"
-                    style="float: left;position: relative;color: black;"><img title="Chrome"
-                        src="/LMexpress/assets/icons/favicon-32x32.png" alt="Agario"
-                        style="float: left; position: relative">Simple multiplayer agario Script</span></a> 
-            <span style="color: black;"></span> <a align="center"
-                style="max-width: 50%;min-width: 15%;border-color: black;" class="btn"
-                href="https://greasyfork.org/el/scripts/30292-send-agario-sip-to-discord" target="_blank" rel="noopener"><span data-i18n-html="site.index.sendSipToDiscord"
-                    style="float: left;position: relative;color: black;"><img title="Chrome"
-                        src="/LMexpress/assets/icons/favicon-32x32.png" alt="LM"
-                        style="float: left; position: relative">Send SIP to Discord</span></a> 
-            <a align="center" style="max-width: 50%;min-width: 15%;border-color: black;" class="btn"
-                href="https://www.legendmod.ml/LMexpress/addons/BleedingMod.user.js" target="_blank" rel="noopener"><span data-i18n-html="site.index.cancerScript"
-                    style="float: left;position: relative;color: black;"><img title="Chrome"
-                        src="/LMexpress/assets/icons/favicon-32x32.png" alt="Agario"
-                        style="float: left; position: relative">Cancer Script</span></a> <span style="color: black;"><a
-                    href="https://www.youtube.com/watch?v=cAGjWeDaVX8" target="_blank" rel="noopener"><b data-i18n="site.index.watchVideo">Watch video</b></a></span>
-            <hr>
-            <h2 data-i18n="site.index.fun" class="project-tagline">Fun</h2>
-            <a align="center" style="max-width: 50%;min-width: 15%;border-color: black;" class="btn"
-                href="https://jimboy3100.github.io/quarantine/extras-old/gamble.html" target="_blank" rel="noopener"><span data-i18n-html="site.index.agarioGamble"
-                    style="float: left;position: relative;color: black;"><img title="Chrome"
-                        src="/LMexpress/assets/icons/icon32croped.ico.gif" alt="Agario"
-                        style="float: left; position: relative">Agario Gamble</span></a> <span
-                style="color: black;"></span>
-
+                    href="https://jimboy3100.github.io/developers/index.html" target="_blank" rel="noopener"><b>own mod</b></a></span></p></details>
             <hr id="LMscriptsEnd">
 
         </div>
@@ -1210,30 +1059,20 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
     <div id="About" class="skins-wrapper" style="display: none;">
         <section style="text-align: center;">
             <strong data-i18n="site.index.modForAgarIo">Mod for Agar.io multiplayer action browsergame</strong>
-            <h2 data-i18n="site.index.aboutMod" class="project-tagline">About Mod</h2>
+            <h2 class="lm-page-title project-tagline"><i class="fas fa-info-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.aboutMod">About Mod</span></h2>
 <p><a href="/knowledge/" data-i18n="site.index.officialProjectFacts">Official project facts</a> · <a href="https://help.expanding.land/guide.html#el-tips" data-i18n="site.index.expandingLandDynamicMap">Expanding Land dynamic map</a></p>
-            <div class="yt-wrap"><iframe loading="lazy" src="https://www.youtube.com/embed/-OHbflAMDiU"
-                allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
-                allowfullscreen></iframe></div>
+
             <br>
             <span data-i18n="site.index.author">Author:</span> <a href="https://github.com/kyriakidisdimitrios" target="_blank" rel="noopener noreferrer">Jimboy3100</a>
-            <br><span data-i18n="site.index.thisModCombinesMany">This mod combines many scripts for agario game. It is based on ogario.ovh platform with all features,</span>
-            <br><span data-i18n="site.index.andUsesScriptCodes">and uses script codes such as auto-respawn, kitty insist reconnects for ffa/exp tokens and plenty</span>
-            <br><span data-i18n="site.index.ofOtherScriptsThat">of other scripts that can be found on greasefork website. It works only as javascript / jquery</span>
-            <br><span data-i18n="site.index.designPaletteScriptThat">design palette script that works on the users terminal, using dynamic libraries from cloud,</span>
-            <br><span data-i18n="site.index.butNotSendingAny">but not sending any user information to the web. It also does not use any cheat codes,</span>
-            <br><span data-i18n="site.index.butProvidesMathematicalProgramming">but provides mathematical / programming scripts that help users play with comfort.</span>
-            <br><span data-i18n="site.index.itAlsoProvidesBetter">It also provides better ogario.ovh syncing support with the game and some basic game bug fixes to the
-            game itself</span>
-            <br><span data-i18n="site.index.itAlso">It also:</span>
-            <br><span data-i18n="site.index.autoUpdates">Auto Updates</span>
-            <br><span data-i18n="site.index.providesManyFeaturesShown">Provides many features shown on the feature section</span>
-            <br><span data-i18n="site.index.isEncoded">Is encoded</span>
-            <br><span data-i18n="site.index.hasTheBestScripts">Has the best scripts and features than any other mod for agar.io (as far as i know)</span>
-            <br><span data-i18n="site.index.providesVanillaLikeFramework">Provides vanilla-like framework with one button click, for users who are used to vanilla game</span>
+
+            <div class="lm-dev-current">
+              <p><span data-i18n="site.index.aboutCurrent">Legend Mod is a long-running independent browser client and mod project, developed from the OGARio tradition and maintained in its own open-source repository.</span></p><p><span data-i18n="site.index.aboutFunction">It includes custom skins and themes, configurable controls, team communication, Multibox, replays, performance settings and supported private-server gameplay.</span></p><p><span data-i18n="site.index.aboutData">The client also connects to online services for features such as player discovery, chat, cloud settings and sign-in. See the privacy policy for the information processed and available controls.</span></p><div class="lm-actions"><a class="lm-action" href="/features.html"><span data-i18n="site.index.aboutFeatures">Full feature guide</span></a><a class="lm-action" href="/privacy.html"><span data-i18n="site.index.aboutPrivacy">Privacy policy</span></a><a class="lm-action" href="/developers/"><span data-i18n="site.index.aboutDevelopment">Developer resources</span></a></div></div>
+            <div class="lm-about-video"><div class="yt-wrap"><iframe loading="lazy" data-i18n-title="site.index.videoAboutTitle" title="About Legend Mod" referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/-OHbflAMDiU"
+                allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
+                allowfullscreen></iframe></div></div>
             <h2><img loading="lazy" style="display: block; margin-left: auto; margin-right: auto;"
                     src="/LMexpress/assets/icons/icon128croped.gif" alt=""></h2>
-            <h2 data-i18n="site.index.whoWeAre" class="project-tagline">Who we are</h2>
+            <h2 class="project-tagline"><i class="fas fa-users lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.whoWeAre">Who we are</span></h2>
             <span data-i18n="site.index.weAreAClan">We are a clan named</span> <a data-i18n-title="site.index.legendClanWebsite" title="Legend Clan Website" href="https://www.legendmod.ml/Lc/Lc.html" target="_blank"
                 rel="noopener noreferrer"><span style="text-decoration: underline;">℄ＬＥＧＥＮＤ</span></a>,
             <br><span data-i18n="site.index.weUseSymbolTo">we use ℄ symbol to be recognised. We love agar.io. We are an active elite clan.</span>
@@ -1241,11 +1080,12 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                     href="https://discord.gg/JUfpR9k" target="_blank"
                     rel="noopener noreferrer">discord</a></span>.
             <br><span data-i18n="site.index.weShareOursScripts">We share&nbsp;ours&nbsp;scripts with everyone</span>
-            <h2 data-i18n="site.index.weNeed" class="project-tagline">We need</h2>
+            <div class="lm-actions lm-community-actions"><a class="lm-action" href="/Lc/Lc.html"><img class="lm-product-mark" src="/LMexpress/assets/icons/iconLc32.png" width="25" height="25" alt=""><span data-i18n="site.index.legendClanWebsite">Legend Clan Website</span></a><a class="lm-action" href="https://discord.gg/JUfpR9k" target="_blank" rel="noopener"><i class="fab fa-discord lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.legendClanDiscord">Legend Clan Discord</span></a></div>
+            <h2 class="project-tagline"><i class="fas fa-hands-helping lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.weNeed">We need</span></h2>
             <span data-i18n="site.index.moddersPeopleWhoAre">Modders, people who are used to scripting</span> <em data-i18n="site.index.javascriptJquery">javascript / jquery</em> <span data-i18n="site.index.orProgramming">or programming</span> <em data-i18n="site.index.vbAspNet">vb / asp.net</em>
             <br><span data-i18n="site.index.playerDesignSettingsShare">Player design settings, share your game settings with everyone</span>
             <br><span data-i18n="site.index.testersForTheNew">Testers for the new beta versions</span>
-            <h2 data-i18n="site.index.support" class="project-tagline">Support</h2>
+            <h2 class="project-tagline"><i class="fas fa-heart lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.support">Support</span></h2>
             <span data-i18n="site.index.ifYouLikePlease">If you like, please support the mod with any donation</span>
             <br>
             <a href="https://www.buymeacoffee.com/legendmod"><img
@@ -1254,35 +1094,15 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
     </div>
     <div id="Features" class="skins-wrapper" style="display: none;">
         <section style="text-align: center;">
-            <strong data-i18n="site.index.lmeIsTheBiggest">LME is the biggest and quickest mod for agario</strong>
-            <br>
-            <br>
-            <div class="yt-wrap"><iframe loading="lazy" src="https://www.youtube.com/embed/CN5-RFGsqcY"
+            <h2 class="lm-page-title project-tagline"><i class="fas fa-gamepad lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.legendModExpressFeatures">Legend Mod Express Features</span></h2>
+
+            <div class="lm-dev-current"><p><span data-i18n="site.index.featuresCurrent">Explore the current client: custom and animated skins, themes, hotkeys, team communication, Multibox, Full Map, map rotation, practice, replays and gamepad controls. Availability depends on server and mode.</span></p><p><span data-i18n="site.index.featuresMobileCurrent">Standalone touch controls are available for supported private servers. Official Agar.io requires a compatible installation on the Agar.io site.</span></p><div class="lm-feature-tiles"><div class="lm-feature-tile"><i class="fas fa-keyboard lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.featureTileControls">Controls &amp; hotkeys</span></div><div class="lm-feature-tile"><i class="fas fa-palette lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.featureTileVisuals">Skins &amp; themes</span></div><div class="lm-feature-tile"><i class="fas fa-layer-group lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.featureTileMultibox">Multibox</span></div><div class="lm-feature-tile"><i class="fas fa-map lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.featureTileMap">Full Map &amp; rotation</span></div><div class="lm-feature-tile"><i class="fas fa-film lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.featureTileReplay">Replays &amp; practice</span></div><div class="lm-feature-tile"><i class="fas fa-users lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.featureTileTeam">Team chat &amp; minimap</span></div><div class="lm-feature-tile"><i class="fas fa-tachometer-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.featureTileRender">WebGL &amp; performance</span></div><div class="lm-feature-tile"><i class="fas fa-gamepad lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.featureTileController">Gamepad &amp; touch controls</span></div></div><div class="lm-actions"><a class="lm-action" href="/features.html"><span data-i18n="site.index.featuresFullGuide">All features</span></a><a class="lm-action" href="/faq.html"><span data-i18n="site.index.featuresFAQ">Setup and troubleshooting</span></a><a class="lm-action" href="/play"><span data-i18n="site.index.featuresStandalone">Standalone play</span></a></div></div>
+            <div class="lm-about-video"><div class="yt-wrap"><iframe loading="lazy" data-i18n-title="site.index.videoFeaturesTitle" title="Legend Mod features" referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/CN5-RFGsqcY"
                 allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
-                allowfullscreen></iframe></div>
-            <h2 data-i18n="site.index.legendModExpressFeatures" class="project-tagline">Legend Mod Express Features</h2>
-            <span data-i18n="site.index.autoUpdates">Auto Updates</span>
-            <br><b data-i18n="site.index.unlimitedFps">Unlimited FPS</b>&nbsp;<span data-i18n="site.index.unlocked">unlocked (</span><i data-i18n="site.index.quickerThanVanilla">quicker than Vanilla</i>)
-            <br><span data-i18n="site.index.oldSkins">Old Skins (</span><i data-i18n="site.index.needsLmeExpansionPack">needs LME Expansion Pack</i>)
-            <br><span data-i18n="site.index.animatedSkins">Animated Skins (</span><i data-i18n="site.index.notReadyYet">Not ready yet</i>)
-            <br><span data-i18n="site.index.userscriptsManager">UserScripts Manager (</span><i data-i18n="site.index.urlOrPasted">URL or pasted</i>)
-            <br><span data-i18n="site.index.languagePacks">Language Packs</span>
-            <br><span data-i18n="site.index.direct">Direct</span>&nbsp;<b data-i18n="site.index.partyFfaExpTeam">PARTY / FFA / EXP / TEAM</b>&nbsp;<span data-i18n="site.index.serverByUsingTokens">server by using tokens / sips or connector</span>
-            <br><span data-i18n="site.index.searchEngineForPlayer">Search engine for player name / clan / tag / leaderboard / ip / token</span>
-            <br><span data-i18n="site.index.integratedChatMinimapAnd">Integrated Chat, minimap and teamboard. Chat rooms per server/per team password(</span><i data-i18n="site.index.orPublic">or public</i>)
-            <br><span data-i18n="site.index.newTemplateSkinsAnimations">New Template / skins / animations / zoom / respawn / helpers / hud controls and many extras</span>
-            <br><span data-i18n="site.index.themesForQuiteAll">Themes for quite all textures and map (</span><i data-i18n="site.index.basicMenuHudChat">Basic / Menu / Hud / chat / minimap / graphics and cursor</i>)
-            <br><span data-i18n="site.index.bannersForManyClans">Banners for many clans (</span><i data-i18n="site.index.emailMeYourSymbol">Email me your symbol and weblink for updates</i>)
-            <br><span data-i18n="site.index.macrosEventsHotkeys">60++ Macros / Events / Hotkeys (</span><i data-i18n="site.index.scriptDoesManyCalculations">Script does many calculations</i>)
-            <br><span data-i18n="site.index.toolsForQuestsYoutubers">Tools for quests / youtubers / timers / coin auto digger</span>
-            <br><span data-i18n="site.index.sendMessagePicturesVideos">Send message pictures, videos and also various message commands directly to teammate's script</span>
-            <br><span data-i18n="site.index.changeVariousTexturesAdd">Change various textures, add photos on huds and clan's pictures and url links</span>
-            <br><span data-i18n="site.index.discordWebhookHandlerS">Discord webhook handler's for sending IP, and many more...</span>
-            <br><i data-i18n="site.index.noProfileLibrariesNo">No profile libraries, no Private Servers support, vanilla skins and other libraries are not
-                loaded</i>
-            <h2 data-i18n="site.index.legendModMobileFeatures" class="project-tagline">Legend Mod Mobile Features</h2>
-            <span data-i18n="site.index.pureAgarioWith2">Pure Agario with 2 buttons to split and W for mobiles / tablets to play PC Agario</span>
-            <h2 data-i18n="site.index.lmeChatCommands" class="project-tagline">LME Chat&nbsp;Commands</h2>
+                allowfullscreen></iframe></div></div>
+            <details class="lm-legacy"><summary><i class="fas fa-book lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.featuresLegacyCommands">Chat commands and historical feature notes</span></summary>
+            <p data-i18n="site.index.lmeIsTheBiggest">LME is the biggest and quickest mod for agario</p>
+            <h2 class="project-tagline"><i class="fas fa-comments lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.lmeChatCommands">LME Chat&nbsp;Commands</span></h2>
             <span data-i18n="site.index.sendANewAgario">1. “Send a new agario server” -&nbsp;send your agario server link to users and suggest them to join</span>
             <br><span data-i18n="site.index.messageFormatSrvAgario">Message format: [srv]agario URL[/srv]</span><br><span data-i18n="site.index.example1ToSend">Example 1: To send this server:&nbsp;http://agar.io/#2DUZJJ</span>
             <br><span data-i18n="site.index.putInTheMessage">put in the message: [srv]http://agar.io/#2DUZJJ[/srv]</span>&nbsp;</p>
@@ -1319,9 +1139,9 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
             <br><em data-i18n="site.index.abusingPlayersOrInappropriate">*Abusing players or inappropriate use (spamming) will lead to user's permanent&nbsp;ban from usage
                 of&nbsp;LM extensions</em>
             <br>&nbsp;
-            <h2 data-i18n="site.index.easterEggs" class="project-tagline">Easter Eggs</h2>
+            <h2 class="project-tagline"><i class="fas fa-gift lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.easterEggs">Easter Eggs</span></h2>
             <span data-i18n="site.index.useNameEasteregg1Or">1. Use name EasterEgg1 or EasterEgg2 and you will see! (not work&nbsp;on Legend Express)</span>
-            <h2 data-i18n="site.index.otherFeatures" class="project-tagline">Other Features</h2>
+            <h2 class="project-tagline"><i class="fas fa-star lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.otherFeatures">Other Features</span></h2>
             <span data-i18n="site.index.ifUploadedYourSettings">1. If uploaded your settings from LM, you can find them on this cloud:</span> <span
                 style="text-decoration: underline;"><a data-i18n="site.index.jimboy3100GithubIoThemes" href="https://jimboy3100.github.io/themes/" target="_blank"
                     rel="noopener noreferrer">jimboy3100.github.io/themes/</a></span>&nbsp; <span data-i18n="site.index.yourThemesSectionBy">("your themes" section) by
@@ -1343,7 +1163,8 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                     href="https://github.com/dkyriak/dkyriak.github.io" target="_blank" rel="noopener noreferrer">sample
                     directory</a>
             </span>
-            <h2 class="project-tagline"><span id="result_box" class="short_text" lang="en"><span data-i18n="site.index.userComments" class="">User
+            </details>
+            <h2 class="project-tagline"><span id="result_box" class="short_text" lang="en"><i class="fas fa-quote-left lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.userComments" class="">User
                         comments</span></span>
             </h2>
             <blockquote>
@@ -1364,14 +1185,8 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
     </div>
     <div id="Changelog" class="skins-wrapper" style="display: none;">
         <section style="text-align: center;">
-            <strong data-i18n="site.index.stayUpToDate">Stay up-to-date</strong>
-            <br>
-            <iframe loading="lazy" id="animatedpromosIframe4" style="border: none;"
-                src="https://jimboy3100.github.io/quarantine/extras-old/banneranimated3.html" width="100%" height="320"
-                frameborder="0"
-                allowfullscreen></iframe>
-            <h2 data-i18n="site.index.updates" class="project-tagline">Updates</h2>
-            <h3 data-i18n="site.index.november2026Build3" class="project-tagline">November 2026 (build 3.547)</h3>
+            <h2 class="lm-page-title project-tagline"><i class="fas fa-newspaper lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.updates">Updates</span></h2><p class="lm-section-subtitle" data-i18n="site.index.stayUpToDate">Stay up-to-date</p><div class="lm-actions" style="justify-content:center"><a class="lm-action" href="/changelog.html"><i class="fas fa-history lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.newsAllVersions">Complete release history</span></a></div>
+            <details class="lm-legacy lm-release-archive"><summary><i class="fas fa-calendar-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.newsArchiveLabel">Earlier November 2026 release notes</span></summary><h3 data-i18n="site.index.november2026Build3" class="project-tagline">November 2026 (build 3.547)</h3>
             <div style="text-align: left; display: inline-block; max-width: 760px;">
                 <ul>
                     <li data-i18n-html="site.index.multiboxAndPageFixes"><b>Multibox and page fixes</b>: an enemy cell or a virus over your multibox unit is no longer hidden, the player 1 multibox ring is off by default, the page loads the patched jQuery 3.7.1 and Bootstrap 3.4.1 again with fresh files after each update, and the Vanilla, OGARio and Delta loader links show an info page again.</li>
@@ -1437,8 +1252,12 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                     <li data-i18n-html="site.index.newOptionOffBy2"><b>New option</b> (off by default): <b>Gamepad / controller support</b> in Mouse control. Left stick moves, A split, B feed (hold), X double split, Y respawn, RB 16 split, LB multibox swap, Start menu, right stick zoom.</li>
                 </ul>
             </div>
-            <br>
-            <h3 data-i18n="site.index.makingReplayIframes" class="project-tagline">Making replay iframes</h3>
+            <br></details>
+            <details class="lm-legacy lm-deferred-frame"><summary><i class="fas fa-images lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.archiveanimatedpromosIframe4">Historical animated promotion</span></summary><iframe data-i18n-title="site.index.legacyPromoTitle" title="Historical animated promotion" loading="lazy" id="animatedpromosIframe4" style="border: none;"
+                data-src="/quarantine/extras-old/banneranimated3.html" width="100%" height="320"
+                frameborder="0"
+                allowfullscreen></iframe></details>
+            <h3 class="project-tagline"><i class="fas fa-film lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.makingReplayIframes">Making replay iframes</span></h3>
             <span data-i18n="site.index.saveYourReplayAnd">Save your replay and upload it as file or as raw .lm on the web</span>
             <br><span data-i18n="site.index.ifYouWantTo">(If you want to use github see this repo:</span> <a href="https://github.com/dkyriak/dkyriak.github.io"
                 target="_blank" rel="noopener">https://github.com/dkyriak/dkyriak.github.io</a>)
@@ -1447,22 +1266,24 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
             <br><textarea rows="1"
                 cols="80">https://jimboy3100.github.io/play?replay=https://jimboy3100.github.io/quarantine/extras-old/jim.lm</textarea>
             <br><textarea rows="2"
-                cols="80">https://jimboy3100.github.io/play?replay=https://jimboy3100.github.io/quarantine/extras-old/jim.lm&?replayStart=100&?replayEnd=1000</textarea>
+                cols="80">https://jimboy3100.github.io/play?replay=https://jimboy3100.github.io/quarantine/extras-old/jim.lm&amp;replayStart=100&amp;replayEnd=1000</textarea>
             <br><b data-i18n="site.index.iframeExample">Iframe example:</b>
-            <br><textarea rows="2"
-                cols="80"><iframe id="LMFrame" width="50%" height="50%" src="https://jimboy3100.github.io/play?replay=https://jimboy3100.github.io/quarantine/extras-old/jim.lm" frameborder="0" allowfullscreen=""></iframe></textarea>
-            <br><br><button data-i18n="site.index.startIframe" data-i18n-data-original-title="site.index.clickToStartIframe" id="LMiframeBtn" class="btn-link" data-toggle="tooltip"
+            <!-- i18n-ok: literal HTML embed code example -->
+            <br><textarea rows="2" cols="80">&lt;iframe title="Legend Mod replay" width="800" height="450" src="https://www.legendmod.ml/play?replay=https%3A%2F%2Fwww.legendmod.ml%2Fquarantine%2Fextras-old%2Fjim.lm" loading="lazy" allowfullscreen&gt;&lt;/iframe&gt;</textarea>
+            <div class="lm-replay-controls"><button type="button" aria-controls="lm-replay-host" aria-expanded="false" data-i18n="site.index.startIframe" data-i18n-data-original-title="site.index.clickToStartIframe" id="LMiframeBtn" class="btn-link" data-toggle="tooltip"
                 data-original-title="Click to start iframe">Start iframe</button>
+                <button type="button" id="LMCloseiframeBtn" class="btn-link" data-i18n="site.close" hidden>Close</button>
+                <a class="lm-action" href="/play?replay=https%3A%2F%2Fwww.legendmod.ml%2Fquarantine%2Fextras-old%2Fjim.lm" target="_blank" rel="noopener"><i class="fas fa-external-link-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.replayOpen">Open replay in a new tab</span></a></div><div id="lm-replay-host"></div>
             <br>
-            <h3 data-i18n="site.index.megaFfaPromo" class="project-tagline">Mega FFA promo</h3>
-            <br><iframe loading="lazy" id="customskinsIframe2" src="https://jimboy3100.github.io/quarantine/extras-old/2020.html" width="60%"
-                height="490"></iframe>
+            <h3 class="project-tagline"><i class="fas fa-gamepad lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.megaFfaPromo">Mega FFA promo</span></h3>
+            <br><details class="lm-legacy lm-deferred-frame"><summary><i class="fas fa-play-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.archivecustomskinsIframe2">Historical Mega FFA promotion</span></summary><iframe data-i18n-title="site.index.legacyMegaTitle" title="Historical Mega FFA promotion" loading="lazy" id="customskinsIframe2" data-src="/quarantine/extras-old/2020.html" width="60%"
+                height="490"></iframe></details>
             <br>
             <br>
-            <h3 data-i18n="site.index.makeYourOwnServer" class="project-tagline">Make your own server</h3>
+            <h3 class="project-tagline"><i class="fas fa-server lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.makeYourOwnServer">Make your own server</span></h3>
             <img data-i18n-alt="site.index.multiogarPrivateServer" loading="lazy" width="60%" height="40%" alt="MultiOgar private server" src="/LMexpress/assets/icons/MultiOgarExp.png">
             <br>
-            <br><div class="yt-wrap"><iframe loading="lazy" src="https://www.youtube.com/embed/vpjfGYrKqO8"
+            <br><div class="yt-wrap"><iframe loading="lazy" data-i18n-title="site.index.videoServerTitle" title="Historical private server tutorial" referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/vpjfGYrKqO8"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowfullscreen></iframe></div>
             <br>
@@ -1471,8 +1292,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
     </div>
     <div id="FPS" class="skins-wrapper" style="display: none;">
         <section style="background-image: url();background-size: 100%; text-align: center;">
-            <span data-i18n="site.index.readAndApplyThese" style="color:#ff4444;font-size:1.1rem;font-weight:900;letter-spacing:1px;text-shadow:0 0 8px rgba(255,68,68,0.5);">⚠️ READ AND APPLY! THESE ARE IMPORTANT ⚠️</span>
-            <br>
+            <div class="lm-dev-current"><h2><i class="fas fa-tachometer-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsCurrentTitle">Performance and connection troubleshooting</span></h2><p><span data-i18n="site.index.fpsIntro">Start with the built-in settings. Rendering performance, network latency and server conditions are different problems.</span></p><div class="lm-fps-grid"><article class="lm-fps-tip"><h3><i class="fas fa-desktop lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsRendering">Rendering and FPS</span></h3><p><span data-i18n="site.index.fpsRenderingDesc">Try the Battery saver preset, check hardware acceleration, and choose a sustainable FPS limit. Compare Canvas and WebGL where available; some modes or visual effects require a fallback renderer.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-sliders-h lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsCost">Reduce expensive features</span></h3><p><span data-i18n="site.index.fpsCostDesc">On slower devices, reduce animated or video skins, jelly physics, effects, names, food detail and other overlays. Test Full Map and Multibox separately before combining them.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-wifi lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsNetwork">Network and connection</span></h3><p><span data-i18n="site.index.fpsNetworkDesc">Use a nearby server and stable connection, preferably Ethernet. High FPS cannot fix a high network ping or a stalled server connection.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-puzzle-piece lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsConflicts">Installation conflicts</span></h3><p><span data-i18n="site.index.fpsConflictsDesc">Run one main mod loader at a time. Test suspected conflicting extensions individually. Do not disable browser security, privacy settings or all extensions as a general performance fix.</span></p></article></div><div class="lm-actions"><a class="lm-action" href="/faq.html"><i class="fas fa-question-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsFAQ">Troubleshooting FAQ</span></a></div></div><details class="lm-legacy"><summary><i class="fas fa-archive lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsHistorical">Historical performance notes (not current recommendations)</span></summary>
             <h2 data-i18n="site.index.bestPerformanceValues" class="project-tagline">Best Performance values</h2>
             <strong data-i18n="site.index.settingsFramesPerSeconds">Settings -> Animation -> FPS limit -> 0 (no limit, suggested)</strong>
             <br><span data-i18n="site.index.moreFpsDoNot">More FPS do not always mean better rendering.</span>
@@ -1545,14 +1365,24 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                     rel="noopener noreferrer">Agario Voice Chat rooms - GreaseFork</a>
                 <br>
                 <br><span data-i18n="site.index.pleaseAvoidAskingMe">*Please avoid asking me questions about the mod, there are so many requests</span>
+            </details>
         </section>
     </div>
     <div id="Developers" class="skins-wrapper" style="display: none;">
         <section style="background-image: url();background-size: 100%; color: black;text-align: center;">
+            <div class="lm-dev-current"><h2><i class="fas fa-code lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.hubTitle">Build with Legend Mod</span></h2><p><span data-i18n="site.index.hubIntro">Start with the maintained project and its documented interfaces. Use private servers or local practice for development and testing.</span></p><div class="lm-actions lm-dev-entry"><a class="lm-action" href="/developers/"><i class="fas fa-book-open lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.hubOpenGuide">Open developer guide</span></a></div><div class="lm-resource-grid">
+                <article class="lm-resource-card"><h3><i class="fas fa-puzzle-piece lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.hubApi">User scripts and plugins</span></h3><p><span data-i18n="site.index.hubApiDesc">Use LMEvents and its documented API rather than patching the game engine.</span></p><a href="https://github.com/jimboy3100/jimboy3100.github.io/blob/master/developers/LMEvents.md"><i class="fas fa-book-open lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.hubApiLink">Read the API reference</span></a></article>
+                <article class="lm-resource-card"><h3><i class="fab fa-github lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.hubSource">Source and contribution</span></h3><p><span data-i18n="site.index.hubSourceDesc">Explore the current code, open an issue or submit a focused pull request.</span></p><a href="https://github.com/jimboy3100/jimboy3100.github.io"><i class="fas fa-external-link-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.hubSourceLink">Open GitHub</span></a></article>
+                <article class="lm-resource-card"><h3><i class="fas fa-sitemap lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.hubArchitecture">Repository and architecture</span></h3><p><span data-i18n="site.index.hubArchitectureDesc">Understand active source paths, public URLs and compatibility rules before moving files.</span></p><a href="https://github.com/jimboy3100/jimboy3100.github.io/blob/master/developers/REPOSITORY.md"><i class="fas fa-book lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.hubArchitectureLink">Repository guide</span></a></article>
+                <article class="lm-resource-card"><h3><i class="fas fa-palette lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.hubSkins">Skins and themes</span></h3><p><span data-i18n="site.index.hubSkinsDesc">Create visual assets or learn how to prepare video skins.</span></p><a href="/developers/videoskins.html"><i class="fas fa-film lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.hubSkinsLink">Video skin guide</span></a></article>
+                <article class="lm-resource-card"><h3><i class="fas fa-bug lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.hubTesting">Testing and releases</span></h3><p><span data-i18n="site.index.hubTestingDesc">Report reproducible defects with browser, mode, version and steps. Avoid posting account credentials or session tokens.</span></p><a href="https://github.com/jimboy3100/jimboy3100.github.io/issues"><i class="fas fa-flag lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.hubTestingLink">Report an issue</span></a></article>
+                <article class="lm-resource-card"><h3><i class="fas fa-terminal lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.hubTools">Development tools</span></h3><p><span data-i18n="site.index.hubToolsDesc">Use the maintained tooling and test instructions in the repository.</span></p><a href="https://github.com/jimboy3100/jimboy3100.github.io/tree/master/developers/tools"><i class="fas fa-arrow-right lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.hubToolsLink">Developer tooling</span></a></article>
+            </div></div>
+            <details class="lm-legacy"><summary><span data-i18n="site.index.devArchive">Historical OGARio resources and protocol references</span></summary>
             <strong data-i18n="site.index.doMore">Do more...</strong>
             <br>
             <br>
-            <div class="yt-wrap"><iframe loading="lazy" src="https://www.youtube.com/embed/B87655tH0Lg"
+            <div class="yt-wrap"><iframe loading="lazy" data-i18n-title="site.index.videoDevTitle" title="Historical developer tutorial" referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/B87655tH0Lg"
                 allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
                 allowfullscreen></iframe></div>
             <h3 data-i18n="site.index.legendModDevs" class="project-tagline">Legend mod Devs</h3>
@@ -1603,41 +1433,65 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                     rel="noopener noreferrer">issy123</a>&nbsp;<span data-i18n="site.index.githubLibraries">github libraries.</span> <a data-i18n="site.index.example2"
                     href="https://github.com/jimboy3100/jimboy3100.github.io/blob/master/LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js"
                     target="_blank" rel="noopener noreferrer">Example</a> <span data-i18n="site.index.ofWatchingProtocol">of watching protocol</span>
+            </details>
         </section>
     </div>
     <div id="LMmobile" class="skins-wrapper" style="display: none;">
         <section height="10%" style="background-image: url();background-size: 100%; color: black;text-align: center;">
-            <strong data-i18n="site.index.playAgarioOnTablet">Play Agario on tablet / mobile</strong>
+            <h2 class="lm-page-title"><i class="fas fa-mobile-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.mobileTitleCurrent">Play on mobile and tablet</span></h2>
             <br>
             <br>
-            <div class="yt-wrap"><iframe loading="lazy" src="https://www.youtube.com/embed/JOAPoEXXRYw"
+            <div class="yt-wrap"><iframe loading="lazy" data-i18n-title="site.index.videoMobileTitle" title="Mobile gameplay" referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/JOAPoEXXRYw"
                 allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
                 allowfullscreen></iframe></div>
-            <h3 data-i18n="site.index.agarioMobile" class="project-tagline">Agario Mobile</h3>
-            <span data-i18n="site.index.onAPhoneOr">On a phone or tablet, open</span> <a href="https://www.legendmod.ml/play.html">www.legendmod.ml/play.html</a><span data-i18n="site.index.theTouchControlsJoystick">:
-            the touch controls (joystick, split, feed) load automatically.</span>
+            <h3 class="project-tagline"><i class="fas fa-gamepad lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.mobileControlsCurrent">Legend Mod mobile controls</span></h3>
+            <span data-i18n="site.index.mobileCurrent">Open the standalone client on a phone or tablet for supported private servers. Touch controls load automatically. Official Agar.io requires a compatible installation on the Agar.io site.</span> <div class="lm-actions lm-mobile-actions"><a class="lm-action" href="/play"><i class="fas fa-play lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.featuresStandalone">Standalone play</span></a></div>
         </section>
     </div>
     <script>
-        $("#LMiframeBtn").click(function () {
-
-            if ($("#LMCloseiframeBtn").length) {
-                $("#LMCloseiframeBtn").show()
+        (function () {
+            var start = document.getElementById('LMiframeBtn');
+            var close = document.getElementById('LMCloseiframeBtn');
+            var host = document.getElementById('lm-replay-host');
+            function stop(restoreFocus) {
+                host.textContent = '';
+                close.hidden = true;
+                start.hidden = false;
+                start.setAttribute('aria-expanded', 'false');
+                if (restoreFocus) start.focus();
             }
-            else {
-                $("#LMiframeBtn").after('<br><button id="LMCloseiframeBtn" class="btn-link" data-toggle="tooltip" data-original-title="Click to start iframe" data-i18n="site.close" data-i18n-data-original-title="site.index.clickToStartIframe">Close</button>');
-                if (window.LMi18n) LMi18n.apply(document.getElementById('LMCloseiframeBtn'))
-                $("#LMCloseiframeBtn").click(function () {
-                    $("#LMFrame-replay").remove();
-                    $("#LMiframeBtn").show();
-                    $("#LMCloseiframeBtn").hide();
+            start.addEventListener('click', function () {
+                if (host.firstChild) return;
+                var frame = document.createElement('iframe');
+                frame.id = 'LMFrame-replay';
+                frame.className = 'lm-replay-frame';
+                frame.title = 'Legend Mod replay'; // i18n-ok: fallback; LMi18n applies replayFrameTitle below
+                frame.setAttribute('data-i18n-title', 'site.index.replayFrameTitle');
+                frame.src = '/play?replay=' + encodeURIComponent(location.origin + '/quarantine/extras-old/jim.lm');
+                frame.allowFullscreen = true;
+                host.appendChild(frame);
+                if (window.LMi18n) LMi18n.apply(frame);
+                start.setAttribute('aria-expanded', 'true');
+                start.hidden = true;
+                close.hidden = false;
+                close.focus();
+            });
+            close.addEventListener('click', function () { stop(true); });
+            document.querySelectorAll('.lm-deferred-frame').forEach(function (details) {
+                var frame = details.querySelector('iframe');
+                details.addEventListener('toggle', function () {
+                    if (details.open) { frame.loading = 'eager'; frame.src = frame.dataset.src; }
+                    else frame.removeAttribute('src');
                 });
-            }
-            $("#LMFrame-replay").remove();
-            $("#LMiframeBtn").after('<iframe id="LMFrame-replay" width="50%" height="50%" src="https://jimboy3100.github.io/play?replay=https://jimboy3100.github.io/quarantine/extras-old/jim.lm" frameborder="0" allowfullscreen=""></iframe>')
-            $("#LMiframeBtn").hide();
-        });
-
+            });
+            document.getElementById('nav').addEventListener('click', function (event) {
+                var link = event.target.closest('a[name]');
+                if (link && link.name !== 'Changelog') {
+                    stop(false);
+                    document.querySelectorAll('.lm-deferred-frame[open]').forEach(function (details) { details.open = false; });
+                }
+            }, true);
+        })();
 
         function JoinLcPartyMode() {
             window.open('https://www.legendmod.ml/LMexpress/LMexpress.user.js');
@@ -1659,7 +1513,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
          * link). It waited 2 s; now it runs right after the page is ready (skins.js, loaded below,
          * binds the tab clicks in its own ready handler, so wait for the handlers to finish). */
         $(function () { setTimeout(function () {
-            var nav = getParameterByName("nav");
+            var nav = getParameterByName("nav") || window.location.hash.slice(1);
             if (nav) {
                 var tabLink = document.getElementsByName(nav)[0];
                 if (tabLink) tabLink.click();
@@ -1709,7 +1563,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
         /* after skins.js binds the #nav clicks in its own ready handler (as the ?nav= code above) */
         if (lmTab) $(function () { setTimeout(function () { $('#nav a[name="' + lmTab[1] + '"]').trigger('click'); }, 0); });
         // Inject footer
-        $('body').append('<div class="lm-footer"><span data-i18n="site.footerProject">© 2026 Legend Mod Project</span> · <a href="/features.html" data-i18n="site.features">Features</a> · <a href="/faq.html">FAQ</a> · <a href="/compare.html" data-i18n="site.compare">Compare</a> · <a href="/skins/" data-i18n="site.skins">Skins</a> · <a href="/themes/" data-i18n="site.themes">Themes</a> · <a href="/skinrotator.html" data-i18n="site.skinRotator">Skin Rotator</a> · <a href="/changelog.html" data-i18n="site.changelog">Changelog</a> · <a href="/developers/" data-i18n="site.developers">Developers</a> · <a href="/privacy.html" data-i18n="site.privacy">Privacy</a> · <a href="/terms.html" data-i18n="site.terms">Terms</a> · <a href="https://github.com/jimboy3100" target="_blank" rel="noopener">GitHub</a></div>');
+        $('body').append('<div class="lm-footer"><span data-i18n="site.footerProject">© 2026 Legend Mod Project</span> · <a href="/features.html" data-i18n="site.features">Features</a> · <a href="/faq.html">FAQ</a> · <a href="/compare.html" data-i18n="site.compare">Compare</a> · <a href="/skins/" data-i18n="site.skins">Skins</a> · <a href="/themes/" data-i18n="site.themes">Themes</a> · <a href="/skinrotator.html" data-i18n="site.skinRotator">Skin Rotator</a> · <a href="/changelog.html" data-i18n="site.changelog">Changelog</a> · <a href="/developers/" data-i18n="site.developers">Developers</a> · <a href="/Lc/Lc.html" data-i18n="site.index.legendClanWebsite">Legend Clan Website</a> · <a href="/privacy.html" data-i18n="site.privacy">Privacy</a> · <a href="/terms.html" data-i18n="site.terms">Terms</a> · <a href="https://github.com/jimboy3100" target="_blank" rel="noopener">GitHub</a></div>');
         /* the footer is built here: its data-i18n texts get the visitor's language */
         if (window.LMi18n) LMi18n.apply(document.querySelector('.lm-footer'));
     </script>
@@ -1743,11 +1597,13 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
       }
 
       function setOnline(d) {
+        badge.dataset.state = 'online';
         badge.style.background = 'rgba(34,197,94,0.10)';
         badge.style.borderColor = 'rgba(34,197,94,0.30)';
         badge.style.color = '#22c55e';
         dot.style.background = '#22c55e';
         dot.style.animation = 'elPulse 1.5s ease-in-out infinite';
+        text.setAttribute('data-i18n', 'site.index.live');
         text.textContent = lmT('site.index.live');
         alive.textContent = d.alive || '0';
         specs.textContent = d.spectators || '0';
@@ -1755,13 +1611,16 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
         if (d.map_scale) mapEl.textContent = fmtScale(d.map_scale);
       }
 
-      function setOffline() {
+      function setUnavailable(confirmedOffline) {
+        badge.dataset.state = confirmedOffline ? 'offline' : 'unavailable';
         badge.style.background = 'rgba(239,68,68,0.10)';
         badge.style.borderColor = 'rgba(239,68,68,0.30)';
         badge.style.color = '#ef4444';
         dot.style.background = '#ef4444';
         dot.style.animation = 'none';
-        text.textContent = lmT('site.index.offline');
+        var key = confirmedOffline ? 'site.index.offline' : 'site.index.elUnavailable';
+        text.setAttribute('data-i18n', key);
+        text.textContent = lmT(key);
         alive.textContent = '—';
         specs.textContent = '—';
         upt.textContent = '—';
@@ -1771,8 +1630,12 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
       function fetchStatus() {
         fetch('https://ffa.legendmod.ml:8080/status', { mode: 'cors' })
           .then(function(r) { return r.ok ? r.json() : Promise.reject(); })
-          .then(function(d) { setOnline(d); })
-          .catch(function() { setOffline(); });
+          .then(function(d) {
+            if (d && d.status === 'offline') { setUnavailable(true); return; }
+            if (!d || d.status !== 'online' || typeof d.alive !== 'number' || typeof d.spectators !== 'number') throw new Error('Invalid status');
+            setOnline(d);
+          })
+          .catch(function() { setUnavailable(); });
       }
 
       fetchStatus();

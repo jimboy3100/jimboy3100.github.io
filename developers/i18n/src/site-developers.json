@@ -448,5 +448,92 @@
     "id": "Lihat di tab Sources Chrome [F12].",
     "ja": "Chrome の Sources タブで確認できます [F12]。",
     "it": "Guardalo nella scheda Sources di Chrome [F12]."
+  },
+  "site.developers.backHome": {
+    "en": "Back to Legend Mod"
+  },
+  "site.developers.hubTitle": {
+    "en": "Build with Legend Mod"
+  },
+  "site.developers.hubIntro": {
+    "en": "Start with the maintained project and its documented interfaces. Use private servers or local practice for development and testing."
+  },
+  "site.developers.hubApi": {
+    "en": "User scripts and plugins"
+  },
+  "site.developers.hubApiDesc": {
+    "en": "Use LMEvents and its documented API rather than patching the game engine."
+  },
+  "site.developers.hubApiLink": {
+    "en": "Read the API reference"
+  },
+  "site.developers.hubSource": {
+    "en": "Source and contribution"
+  },
+  "site.developers.hubSourceDesc": {
+    "en": "Explore the current code, open an issue or submit a focused pull request."
+  },
+  "site.developers.hubSourceLink": {
+    "en": "Open GitHub"
+  },
+  "site.developers.hubArchitecture": {
+    "en": "Repository and architecture"
+  },
+  "site.developers.hubArchitectureDesc": {
+    "en": "Understand active source paths, public URLs and compatibility rules before moving files."
+  },
+  "site.developers.hubArchitectureLink": {
+    "en": "Repository guide"
+  },
+  "site.developers.hubSkins": {
+    "en": "Skins and themes"
+  },
+  "site.developers.hubSkinsDesc": {
+    "en": "Create visual assets or learn how to prepare video skins."
+  },
+  "site.developers.hubSkinsLink": {
+    "en": "Video skin guide"
+  },
+  "site.developers.hubTesting": {
+    "en": "Testing and releases"
+  },
+  "site.developers.hubTestingDesc": {
+    "en": "Report reproducible defects with browser, mode, version and steps. Avoid posting account credentials or session tokens."
+  },
+  "site.developers.hubTestingLink": {
+    "en": "Report an issue"
+  },
+  "site.developers.hubTools": {
+    "en": "Development tools"
+  },
+  "site.developers.hubToolsDesc": {
+    "en": "Use the maintained tooling and test instructions in the repository."
+  },
+  "site.developers.hubToolsLink": {
+    "en": "Developer tooling"
+  },
+  "site.developers.quickStart": {
+    "en": "Quick start"
+  },
+  "site.developers.quickStartDesc": {
+    "en": "Use the current repository as your source of truth. Clone it, read the repository guide, then test a focused change on a local static server or supported private arena."
+  },
+  "site.developers.localNote": {
+    "en": "Some game services require the production domain. Local hosting is useful for static website and isolated development checks; it does not grant access to official Agar.io arenas."
+  },
+  "site.developers.eventExample": {
+    "en": "Example: a documented event hook"
+  },
+  "site.developers.eventDocs": {
+    "en": "Read the complete LMEvents and plugin documentation"
+  },
+  "site.developers.legacyTitle": {
+    "en": "Historical OGARio development tutorial (archived)"
+  },
+  "site.developers.legacyWarning": {
+    "en": "The original OGARio CDN is offline. The tutorial below is retained for historical reference, not current installation instructions."
+  },
+  "site.developers.legacyVideoTitle": {
+    "en": "Historical OGARio developer tutorial"
   }
 }
