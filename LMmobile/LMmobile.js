@@ -210,11 +210,13 @@
          * phones' HUD scale, away from the touch buttons (it was hidden here for that overlap; a
          * HUD layout that places it wins, its rule is more specific) */
         /* the top centre column, one row below the other: the clock (or the Practice bar, above
-         * everything, which covered the target buttons), the target HUD, the event banner. A row
-         * that is not shown takes no space (without :has every row keeps its space). */
-        'body{--lm-ph-t0:24px;--lm-ph-tg:72px}' +
+         * everything, which covered the target buttons), the target HUD, the event banner, the plain
+         * notices (.lm-ph-note below). A row that is not shown takes no space (without :has every row
+         * keeps its space). */
+        'body{--lm-ph-t0:24px;--lm-ph-tg:72px;--lm-ph-tb:26px}' +
         'body:has(#lm-pr-hud:not([style*="display: none"])){--lm-ph-t0:46px}' +
         'body:not(:has(#target-panel-hud:not([style*="display: none"]))){--lm-ph-tg:4px}' +
+        'body:not(:has(#lm-event-banner:not([style*="display: none"]))){--lm-ph-tb:0px}' +
         '#target-panel-hud,#target-hud{position:fixed!important;top:var(--lm-ph-t0,24px)!important;bottom:auto!important;left:50%!important;right:auto!important;' +
         'transform:translate(-50%,0) scale(0.75)!important;transform-origin:top center!important}' +
         /* its buttons a thumb's size: 37 px drawn at 0.75 (they were 16 x 11 px on the screen); the
@@ -317,6 +319,16 @@
          * drops the rule and keeps the old behaviour.) */
         '#toast-container>.toast:has(.message-nick,.command-nick){pointer-events:none!important}' +
         '#toast-container>.toast:has(.message-nick,.command-nick) :is(a,button){pointer-events:auto!important}' +
+        /* the other popups (plain notices, which keep their tap) took the touch of a thumb landing
+         * on one bottom left to steer: while playing they sit at the top centre below the event banner,
+         * one below the other (phoneNotices marks them and gives each its place, --lm-ph-ny); chat
+         * popups stay bottom left, and in the menu all do; the theme's popup width (inherit) */
+        ':where(body:not(.lm-menu)) #toast-container>.lm-ph-note{position:fixed!important;' +
+        'top:calc(var(--lm-ph-t0,24px) + var(--lm-ph-tg,72px) + var(--lm-ph-tb,26px) + 2px + var(--lm-ph-ny,0px))!important;' +
+        'bottom:auto!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;width:inherit!important;margin:0!important}' +
+        /* (portrait: below the leaderboard too) */
+        '@media (orientation:portrait){:where(body:not(.lm-menu)) #toast-container>.lm-ph-note{' +
+        'top:calc(max(140px,calc(var(--lm-ph-t0,24px) + var(--lm-ph-tg,72px) + var(--lm-ph-tb,26px) + 2px)) + var(--lm-ph-ny,0px))!important}}' +
         /* User Scripts window switches ("Runs at start"): the menu is drawn at about 0.6
          * on a phone, which made them 11 px; larger here, so they stay a thumb's size on the screen */
         'label.lm-us-tg{min-height:52px!important}label.lm-us-tg input{width:32px!important;height:32px!important}';
@@ -351,6 +363,38 @@
          * resize, orientation, visualViewport and menu size changes, and keeps the layout while
          * the phone keyboard is open for a field in the menu. ── */
         window._lm_fitHC = function () { if (typeof window.lmMenuFit === 'function') window.lmMenuFit(); };
+        /* ── Plain notices at the top centre while playing (the stylesheet's .lm-ph-note): each popup
+         * without a chat nick (the marker the chat popups' tap rule uses) gets the class and its place
+         * in the column below the ones above it (--lm-ph-ny). A HUD layout that places the popups
+         * (#lm-hud-layout) keeps them all where it puts them: no popup is marked then. ── */
+        (function phoneNotices() {
+            var box = /** @type {HTMLElement | null} */ (null), obs = /** @type {MutationObserver | null} */ (null);
+            function lmPhNotesPlace() {
+                var c = document.getElementById('toast-container');
+                if (!c) return;
+                var hl = document.getElementById('lm-hud-layout');
+                var laid = !!hl && /#toast-container\{[^}]*position:fixed/.test(hl.textContent || '');
+                var y = 0;
+                for (var i = 0; i < c.children.length; i++) {
+                    var t = /** @type {HTMLElement} */ (c.children[i]);
+                    var note = !laid && !t.querySelector('.message-nick,.command-nick');
+                    t.classList.toggle('lm-ph-note', note);
+                    if (note) { t.style.setProperty('--lm-ph-ny', y + 'px'); y += t.offsetHeight + 6; }
+                }
+            }
+            /* toastr makes the container with the first popup and removes it with the last */
+            function lmPhNotesWatch() {
+                var c = document.getElementById('toast-container');
+                if (c === box) return;
+                box = c;
+                if (obs) obs.disconnect();
+                obs = null;
+                if (c) { obs = new MutationObserver(lmPhNotesPlace); obs.observe(c, { childList: true, subtree: true }); lmPhNotesPlace(); }
+            }
+            new MutationObserver(lmPhNotesWatch).observe(document.body, { childList: true });
+            window.addEventListener('resize', lmPhNotesPlace);
+            lmPhNotesWatch();
+        })();
         /* ── Phone visuals: a fainter grid and smaller food than the theme says. The core calls
          * window._lmPhoneVis(true) right before it draws a frame and (false) right after it, so the
          * theme keeps the player's own values: this wrote the reduced ones into the theme itself, so a

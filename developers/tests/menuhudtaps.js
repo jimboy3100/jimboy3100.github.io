@@ -1,7 +1,9 @@
 /* Phones, main menu open: the button rows above the minimap (the .hud children LMexpress.js puts
  * into #minimap-hud, with an inline pointer-events:auto) take no taps, as the minimap itself
  * (hudTaps), and take them again once the menu is closed; they stay shown. While playing, the top
- * centre column (target buttons and name, event banner, Practice bar) has no overlaps. The real stylesheet
+ * centre column (target buttons and name, event banner, plain notices, Practice bar) has no overlaps,
+ * a plain notice sits there and a chat popup stays bottom left, so the lower left (the joystick) is
+ * the game's. The real stylesheet
  * of LMmobile/LMmobile.js in headless Chrome (--dump-dom, about 2 s; skipped without Chrome),
  * where elementFromPoint says what a tap would hit.
  * node developers/tests/menuhudtaps.js */
@@ -33,11 +35,15 @@ const topBase = '#toast-container{position:fixed;z-index:999999;pointer-events:n
     '#target-hud{font-size:80%;padding-top:20px;padding-bottom:10px}#target-panel-hud{font-size:60%;display:block;pointer-events:auto}' +
     '#target-panel-hud a{padding:2px 5px}#target-skin img{width:24px;height:24px}';
 const topHtml = '<canvas id="canvas" style="position:fixed;left:0;top:0;width:800px;height:400px"></canvas>' +
-    '<div id="lm-pr-hud" style="position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:100003;height:37px;width:290px;pointer-events:none;display:none"></div>' +
+    '<div id="lm-pr-hud" style="position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:100003;height:37px;width:290px;pointer-events:none;display: none"></div>' +
     '<div id="target-hud" class="hud" style="display: block;"><div id="target-player"><span id="target-skin"><img alt=""></span><span id="target-nick">Nick</span></div></div>' +
     '<div id="target-panel-hud" class="hud" style="display: block;">' + '<a href="#">x</a>'.repeat(8) + '</div>' +
     '<div id="lm-event-banner" style="position:fixed;top:28px;left:50%;transform:translateX(-50%);z-index:150;pointer-events:none;padding:3px 12px;font:bold 13px Arial;white-space:nowrap">Double coins ends in 14:00</div>' +
-    '<div id="toast-container" class="toast-bottom-left"><div class="toast" id="t1">notice</div><div class="toast" id="t2">notice 2</div></div>';
+    '<div id="toast-container" class="toast-bottom-left"><div class="toast" id="t1">notice</div>' +
+    '<div class="toast" id="t3"><span class="message-nick">Nick: </span>hi</div><div class="toast" id="t2">notice 2</div></div>';
+/* the real marker of the plain notices (LMmobile.js boot, phoneNotices); none in an older file */
+const ni = mob.indexOf('        (function phoneNotices() {'), nj = mob.indexOf('\n        })();', ni);
+const notesJs = ni >= 0 && nj >= 0 ? mob.slice(ni, nj + 14) : '';
 function topProbe() {
     document.getElementById('menu').style.display = 'none';
     var R = function (id) { return document.getElementById(id).getBoundingClientRect(); };
@@ -46,12 +52,24 @@ function topProbe() {
         var o = [], b = ids.map(R);
         for (var i = 0; i < b.length; i++) for (var j = i + 1; j < b.length; j++) if (b[i].left < b[j].right && b[i].right > b[j].left && b[i].top < b[j].bottom && b[i].bottom > b[j].top) o.push(ids[i] + '~' + ids[j]);
         var t = R('t1'), l = [].map.call(document.querySelectorAll('#target-panel-hud a'), function (a) { var q = a.getBoundingClientRect(); return Math.min(q.width, q.height); });
-        return { overlaps: o, joy: hitId(150, innerHeight - 106), vh: innerHeight, toast: hitId(t.left + t.width / 2, t.top + t.height / 2), link: Math.min.apply(Math, l) };
+        var n2 = R('t2'), ch = R('t3');
+        return { overlaps: o, joy: hitId(150, innerHeight - 106), vh: innerHeight, toast: hitId(t.left + t.width / 2, t.top + t.height / 2), link: Math.min.apply(Math, l),
+            note: [Math.round(t.left + t.width / 2 - innerWidth / 2), Math.round(t.top), Math.round(n2.top - t.bottom)], chat: [Math.round(ch.left), Math.round(innerHeight - ch.bottom)] };
     };
-    var ids = ['target-panel-hud', 'target-player', 'lm-event-banner'], res = {};
+    var ids = ['target-panel-hud', 'target-player', 'lm-event-banner', 't1', 't2'], res = {};
     res.play = snap(ids);
     document.getElementById('lm-pr-hud').style.display = 'flex';
     res.practice = snap(ids.concat('lm-pr-hud'));
+    /* a HUD layout that places the popups (its rule as hudeditor.js writes it): the notices stay in it */
+    var st = document.createElement('style');
+    st.id = 'lm-hud-layout';
+    st.textContent = 'html body #toast-container{position:fixed!important;margin:0!important;left:300px!important;right:auto!important;top:20px!important;bottom:auto!important;transform:scale(1)!important}';
+    document.head.appendChild(st);
+    window.dispatchEvent(new Event('resize'));
+    var lc = R('toast-container'), l1 = R('t1');
+    res.laid = [Math.round(lc.left), Math.round(lc.top), Math.round(l1.left), Math.round(l1.top)];
+    st.remove();
+    window.dispatchEvent(new Event('resize'));
     document.body.classList.add('lm-menu');
     var c = R('toast-container');
     res.menu = [Math.round(c.left), Math.round(innerHeight - c.bottom)];
@@ -70,7 +88,7 @@ fs.writeFileSync(page, '<!doctype html><html><head><style>' + topBase + '</style
     'mm.style.setProperty("pointer-events", "none", "important"); out.push(hit());' +
     'document.body.classList.remove("lm-menu"); mm.style.setProperty("pointer-events", "auto", "important"); out.push(hit());' +
     'document.body.setAttribute("data-r", out.join("|"));' +
-    '</script>' + topHtml + '<script>(' + topProbe.toString() + ')();</script></body></html>');
+    '</script>' + topHtml + '<script>' + notesJs + '</script><script>(' + topProbe.toString() + ')();</script></body></html>');
 let dom = '';
 /* no internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
 const guard = require('./lib/offline.js').guard('menuhudtaps');
@@ -88,7 +106,12 @@ const tm = /data-t="([^"]*)"/.exec(dom);
 let t = null;
 try { t = JSON.parse(decodeURIComponent(tm ? tm[1] : '')); } catch (e) { }
 const T = JSON.stringify(t);
-check('top centre column: target buttons, target name, event banner (and the Practice bar) do not overlap', !!t && !t.play.overlaps.length && !t.practice.overlaps.length, T);
+check('playing: a plain notice sits at the top centre, the next one below it', !!t && Math.abs(t.play.note[0]) <= 1 && t.play.note[1] < 140 && t.play.note[2] >= 0, T);
+check('playing: a chat popup stays bottom left', !!t && t.play.chat[0] === 10 && t.play.chat[1] === 86 + 6, T);
+check('playing, popups shown: a thumb in the lower left (the joystick) reaches the game, a notice keeps its own tap', !!t && t.play.joy === 'canvas' && t.play.toast === 't1', T);
+check('top centre column: target buttons, target name, event banner, plain notices (and the Practice bar) do not overlap', !!t && !t.play.overlaps.length && !t.practice.overlaps.length, T);
 check('target buttons are at least 27 px on the screen', !!t && t.play.link >= 27, T);
+check('a HUD layout that places the popups keeps the notices where it puts them', !!t && t.laid.join() === '300,20,300,20', T);
+check('menu open: all popups stay bottom left', !!t && t.menu[0] === 10 && t.menu[1] === 86, T);
 console.log(fail ? fail + ' check(s) failed' : 'all menu HUD tap checks passed');
 process.exit(fail ? 1 : 0);
