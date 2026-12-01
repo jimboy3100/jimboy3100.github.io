@@ -1942,7 +1942,7 @@ class Spect {
         }
         data = new Uint8Array(data);
         const raw_basefont = new DataView(data.buffer);
-        this.sendMessage(raw_basefont);
+        if (this.sendMessage(raw_basefont) !== true) return;
         /* Servers no longer send 103, so mark the token as sent here (as the main
          * client does); re-sending it on an authenticated socket gets it kicked.
          * resetConnectionState() clears it for the next connection. */

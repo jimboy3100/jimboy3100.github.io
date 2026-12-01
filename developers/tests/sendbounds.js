@@ -47,7 +47,7 @@ const hsStd = between(src, '                // ===== Standard Handshake: 0xFE + 
 const hsGarixAt = src.indexOf("            else if (this.serverType === 'garix') {\n                this.garixProtocol = 1;");
 const hsGarix = hsGarixAt < 0 ? (need.push('garix handshake'), '{}') : block(src, '{', hsGarixAt);
 lmParts.push('_hsStandard() {' + hsStd + '}', '_hsGarix() ' + hsGarix);
-const appParts = ['        isSocketOpen() {', '        createView(value) {', '        strToBuff(offset, str) {', '        sendBuffer(value) {', '        buildChat99View(text) {']
+const appParts = ['        isSocketOpen() {', '        writeUint32(data, value) {', '        createView(value) {', '        strToBuff(offset, str) {', '        sendBuffer(value) {', '        buildChat99View(text) {']
     .map((m) => get(src, m));
 const coreParts = ['        proxyMobileData(arr = []) {', '        proxy(data) {'].map((m) => get(src, m));
 const handler = (() => {
@@ -58,7 +58,7 @@ const handler = (() => {
 const recVars = ['\nvar LM_REC_PKT_OVERHEAD = ', '\nvar _lmTokGen = 0, '].map((a) => { const i = src.indexOf(a); if (i < 0) { need.push(a.trim()); return ''; } return src.slice(i, src.indexOf('\n', i + 1)); });
 const recHelpers = [...recVars, get(src, '\nfunction _lmTokChanged('), get(src, '\nfunction _lmRecTokenOk('), get(src, '\nfunction lmRecRoom('), get(src, '\nfunction lmRecPacketBytes('), get(src, '\nfunction _lmTokenBoxValue(')];
 const spectParts = ['    isSocketOpen() {', '    createView(value) {', '    sendBuffer(data) {', '    sendMessage(message) {', '    sendAction(action) {',
-    '    sendPosition(x, y, hold) {', '    shiftKey(key) {', '    shiftMessage(view, key, write) {', '    onopen() {', '    _lmUnitSync(why) {', '    _lmTileSync(now) {'].map((m) => get(spectSrc, m));
+    '    sendPosition(x, y, hold) {', '    sendAccessToken(shapes, options, oW) {', '    shiftKey(key) {', '    shiftMessage(view, key, write) {', '    onopen() {', '    _lmUnitSync(why) {', '    _lmTileSync(now) {'].map((m) => get(spectSrc, m));
 const standbySend = (() => { const i = standbySrc.indexOf('        this.send = function (data) {'); return i < 0 ? (need.push('standby send'), '') : block(standbySrc, 'function (data) {', i); })();
 if (need.length) { console.log('FAIL code not found: ' + need.join(', ')); process.exit(1); }
 
@@ -321,6 +321,45 @@ function lmEnv() {
     check('Spect.sendMessage: an enciphered subview sends its one byte, the key steps once per packet as for whole views', sp.socket.sent.map(hex).join(' ') === want &&
         sp.clientKey === refKey(refKey(k0)), sp.socket.sent.map(hex).join(' ') + ' / ' + want);
     check('    ... the bytes around the subview are untouched by the cipher', bytesOf(back5).join() === [0xee, 17 ^ (k0 & 255), 0xee, 0xee, 0xee].join(), bytesOf(back5).join());
+
+    /* #44: Spect.sendAccessToken leaves accessTokenSent false and key unchanged if sendMessage fails/throws;
+     * retry sends one valid encrypted opcode 102 packet and marks sent; third call suppressed; resetConnectionState clears */
+    const appHelper = vm.runInContext('({' + appParts[1] + '})', ctx);
+    ctx.application = { writeUint32: appHelper.writeUint32 };
+    ctx.legendmod.clientVersionString = '3.12.0';
+    const resetFnSrc = get(spectSrc, '    resetConnectionState() {');
+    const tokSp = vm.runInContext('({' + spectParts.join(',\n') + ',\n' + resetFnSrc + '})', ctx);
+    for (const prov of [2, 4]) {
+        const sent = [];
+        const sock = { readyState: 1, OPEN: 1, send() { throw new Error('tx fail'); } };
+        Object.assign(tokSp, {
+            socket: sock, integrity: true, connectionOpened: true, clientKey: k0, protocolKey: 0x11223344,
+            number: 2, player: true, active: true, accessTokenSent: false, clearAsyncState() { }
+        });
+        tokSp.sendAccessToken('mock-token', prov);
+        const failUnchanged = tokSp.accessTokenSent === false && tokSp.clientKey === k0 && sent.length === 0;
+        sock.send = (d) => { sent.push(d); };
+        tokSp.sendAccessToken('mock-token', prov);
+        const okSent = sent.length === 1 && tokSp.accessTokenSent === true && tokSp.clientKey === refKey(k0);
+        const dec = okSent ? refXor(bytesOf(sent[0]), k0) : [];
+        const tokBytes = Array.from(Buffer.from('mock-token', 'utf8'));
+        const hdrIdx = dec.indexOf(82, 5);
+        let pIdx = hdrIdx >= 0 ? hdrIdx + 1 : -1;
+        while (pIdx > 0 && pIdx < dec.length && (dec[pIdx] & 128)) pIdx++;
+        if (pIdx > 0) pIdx++;
+        const decodedOk = dec[0] === 102 && hdrIdx >= 5 && dec[pIdx] === 8 && dec[pIdx + 1] === prov &&
+            dec.slice(-tokBytes.length).join() === tokBytes.join();
+        tokSp.sendAccessToken('mock-token', prov);
+        const thirdSuppressed = sent.length === 1 && tokSp.clientKey === refKey(k0);
+        tokSp.resetConnectionState();
+        const resetCleared = tokSp.accessTokenSent === false;
+        tokSp.socket = fakeSocket(); tokSp.connectionOpened = true; tokSp.clientKey = k0;
+        tokSp.sendAccessToken('mock-token', prov);
+        const reSentAfterReset = tokSp.socket.sent.length === 1 && tokSp.accessTokenSent === true;
+        check('#44 Spect.sendAccessToken provider ' + prov + ': failed send keeps flag false and key intact; retry sends valid encrypted 102 packet once; repeat suppressed; reset clears',
+            failUnchanged && okSent && decodedOk && thirdSuppressed && resetCleared && reSentAfterReset,
+            JSON.stringify({ prov, failUnchanged, okSent, decodedOk, thirdSuppressed, resetCleared, reSentAfterReset, decHead: dec.slice(0, 14) }));
+    }
 }
 
 /* ---- 9b. PFC: the cursor loop (sendCursor, every 40 ms) of an inactive unit holding still sends its
