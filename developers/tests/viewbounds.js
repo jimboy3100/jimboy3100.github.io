@@ -149,7 +149,7 @@ g.fullSpectator = false; g.multiboxPlayerEnabled = false;
     /* zoom 0.4, screen 1600x900: the view is -2000..2000 x -1125..1125 */
     const cam = { cells: [], camMinX: -2000, camMaxX: 2000, camMinY: -1125, camMaxY: 1125, hideSmallBots: false };
     const cell = (o) => Object.assign({ x: 0, y: 0, size: 100, nick: '', targetNick: '', redrawed: 0, lmChatLine() { return null; } }, o);
-    const drawn = (c, scale) => { cam.cells = [c]; return pass.call({ scale: scale || 0.4 }, cam).length === 1; };
+    const drawn = (c, scale) => { cam.cells = [c]; return pass.call({ scale: scale || 0.4, canvasWidth: 1600, canvasHeight: 900, camX: 0, camY: 0 }, cam).length === 1; };
     check('a cell without nick 500 past the screen (4 radii 400) is left out', !drawn(cell({ x: 2500 })));
     check('a cell without nick 350 past the screen is drawn', drawn(cell({ x: 2350 })));
     /* as a cell arrives: its packets set targetNick, nick stays '' until the text pass ran */
@@ -171,6 +171,25 @@ g.fullSpectator = false; g.multiboxPlayerEnabled = false;
     check('a small cell below the screen whose teammate indicator reaches it is drawn', drawn(cell({ y: 1125 + 170, size: 20 })) && !drawn(cell({ y: 1125 + 190, size: 20 })));
     check('a cell with a chat line far off screen is drawn', drawn(cell({ x: 6000, lmChatLine() { return 'hi'; } })));
     check('a cell left out still counts as drawn (its removal fades)', (() => { const c = cell({ x: 9000 }); drawn(c); return c.redrawed === 1; })());
+    /* The pass culls by the screen, not by LM.camMin/Max: calMinMax grows that box by the server
+     * views, so zoomed in (or on a phone) every cell the server sends off screen was painted, body,
+     * skin and labels. Zoom 1, screen 1600x900: -800..800 x -450..450; the server view -2000..2000. */
+    const zoomIn = (c) => drawn(c, 1);
+    check('zoomed in: a cell in the server view whose body, rings and labels are off screen is left out', !zoomIn(cell({ x: 1500 })) && !zoomIn(cell({ y: 900, size: 50 })));
+    check('zoomed in: a cell just off screen whose rings reach it is drawn', zoomIn(cell({ x: 1150 })) && zoomIn(cell({ y: 450 + 170, size: 20 })));
+    check('zoomed in: a cell off screen whose laid out nick reaches it is drawn, a shorter nick not', zoomIn(cell(Object.assign({}, laid, { x: 1350, _lmNickW: 1200, _lmNickS: 1 }))) &&
+        !zoomIn(cell(Object.assign({}, laid, { x: 1350, _lmNickW: 600, _lmNickS: 1 }))));
+    check('zoomed in: a nick never laid out keeps its 600 screen px', zoomIn(cell({ x: 1500, targetNick: 'abc' })) && !zoomIn(cell({ x: 1900, targetNick: 'abc' })));
+    /* a teammate's video skin music plays while his cells are drawn: they keep the server view box */
+    g.application.top5 = [{ nick: 'mate  one', mass: 5000 }];
+    dms.videoSkins = true; dms.videoSkinsMusic2 = true; dms.noNames = true;
+    const mate = () => cell({ x: 1500, targetNick: 'mate one' });
+    const mateOn = zoomIn(mate()), mateFar = zoomIn(cell({ x: 2500, targetNick: 'mate one' })), other = zoomIn(cell({ x: 1500, targetNick: 'someone' }));
+    dms.videoSkinsMusic2 = false;
+    const mateOff = zoomIn(mate());
+    dms.videoSkins = false; dms.noNames = false; g.application.top5 = [];
+    check('zoomed in: a teammate of the top 5 with video skin music is drawn in the server view, not past it, others and without music not',
+        mateOn && !mateFar && !other && !mateOff, [mateOn, mateFar, other, mateOff].join(' '));
 }
 
 /* Triple split range (Helpers, off by default): enemies 8x your mass or more are listed for their

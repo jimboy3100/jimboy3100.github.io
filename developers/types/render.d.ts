@@ -957,6 +957,8 @@ interface DrawRender {
     _jellyFrameId: number;
     _lmBgDirty: boolean;
     _lmCamUnit: number;
+    /* the Canvas2D cell pass: the top 5 nicks whose video skin music keeps their cells drawn off screen */
+    _lmDcVid?: Set<string>;
     /* frames of 60 fps this frame took (the glide speed) */
     _lmFrameF: number;
     _lmFrameGL: boolean;

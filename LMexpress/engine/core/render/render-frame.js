@@ -2271,8 +2271,28 @@
                 var _dcNames = !defaultmapsettings.noNames, _dcAuto = !!defaultmapsettings.autoHideNames, _dcNs = defaultSettings.namesScale;
                 var _dcScale = this.scale || 1, _dcNoNick = 600 / _dcScale, _dcPad =
                     ((this.isLegendWorldMapDeformationVisible && this.isLegendWorldMapDeformationVisible()) ? 1000 : 0);
-                var _dcMinX = LM.camMinX - _dcPad, _dcMaxX = LM.camMaxX + _dcPad, _dcMinY = LM.camMinY - _dcPad, _dcMaxY = LM.camMaxY + _dcPad;
+                /* The screen: the camera box of this frame before calMinMax grew it by the server
+                 * views (LM.camMin/Max). The cells the server sends off screen keep their jelly,
+                 * opponent colours and rings by that grown box, but with the view of the server
+                 * larger than the screen (zoomed in, phones) every one of them was painted here,
+                 * body, skin and labels, each frame: 790 cells in the bench scene of 1000 cells
+                 * without jelly at zoom 1, render p50 12.6 -> 3.4 ms (the GL cell batch culls by the
+                 * screen too). */
+                var _dcHw = this.canvasWidth * 0.5 / _dcScale, _dcHh = this.canvasHeight * 0.5 / _dcScale;
+                var _dcMinX = this.camX - _dcHw - _dcPad, _dcMaxX = this.camX + _dcHw + _dcPad, _dcMinY = this.camY - _dcHh - _dcPad, _dcMaxY = this.camY + _dcHh + _dcPad;
                 var _dcCull = Number.isFinite(_dcMinX) && Number.isFinite(_dcMaxX) && Number.isFinite(_dcMinY) && Number.isFinite(_dcMaxY);
+                /* Video skin music: a teammate's video plays while his cell is drawn (paused 3 s
+                 * after the last draw) and is heard while his cell is in the world
+                 * (lmVideoSkinRegistry, top 5 and "in view"): his cells keep the grown box, so
+                 * his music goes on while he is off screen, as before. Nicks as the registry's
+                 * normNick. */
+                var _dcVid = null, _dcT5 = application.top5;
+                if (_dcCull && defaultmapsettings.videoSkins && defaultmapsettings.videoSkinsMusic2 && _dcT5 && _dcT5.length) {
+                    _dcVid = this._lmDcVid || (this._lmDcVid = new Set());
+                    _dcVid.clear();
+                    for (var _dcTi = 0; _dcTi < _dcT5.length; _dcTi++) if (_dcT5[_dcTi] && _dcT5[_dcTi].nick) _dcVid.add(String(_dcT5[_dcTi].nick).replace(/\s{2,}/g, ' '));
+                }
+                var _dcWide = Number.isFinite(LM.camMinX) && Number.isFinite(LM.camMaxX) && Number.isFinite(LM.camMinY) && Number.isFinite(LM.camMaxY);
                 for (
                     var cellDrawIndex = 0;
                     cellDrawIndex <
@@ -2304,7 +2324,10 @@
                             } else _dcR += _dcNoNick;
                         }
                         if ((drawCell.x + _dcR < _dcMinX || drawCell.x - _dcR > _dcMaxX || drawCell.y + _dcR < _dcMinY || drawCell.y - _dcR > _dcMaxY) &&
-                            !drawCell.lmChatLine()) {
+                            !drawCell.lmChatLine() &&
+                            !(_dcVid && _dcNk && _dcVid.has(String(_dcNk).replace(/\s{2,}/g, ' ')) && (!_dcWide ||
+                                !(drawCell.x + _dcR < LM.camMinX - _dcPad || drawCell.x - _dcR > LM.camMaxX + _dcPad ||
+                                    drawCell.y + _dcR < LM.camMinY - _dcPad || drawCell.y - _dcR > LM.camMaxY + _dcPad)))) {
                             /* counted as drawn when draw() would have counted it (its removal still fades) */
                             if (drawCell.invisible !== true && !(LM.hideSmallBots && drawCell.size <= 36)) drawCell.redrawed++;
                             continue;
