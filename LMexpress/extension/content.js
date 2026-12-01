@@ -94,17 +94,19 @@ var LMX_AD_GUARD = '<script>try { if (window.aiptag) window.aiptag.disableInters
 /* LMexpress.js's init is a stand-in (init._lmStub) that keeps the call until modules/boot/init.js puts the
  * real one in its place, and modules/boot/init.js reports completion through LM.boot.initState ("ready" |
  * "failed"). The signal emits "ok" only once LM.boot.initState === "ready", and emits "missing" on
- * "failed", _lmStubFailed, a thrown init(), or after the bounded wait. */
+ * "failed", _lmStubFailed, a thrown init(), or after the bounded wait.
+ * A fixed failure category crosses the DOM boundary; detailed exceptions stay in the page console. */
 function lmxAddInitCall(html, version, loaderName) {
     /* JSON quoting, with "<" escaped so the version text can never close the script tag */
     var args = JSON.stringify(version).replace(/</g, '\\u003c') + (loaderName ? ', ' + JSON.stringify(loaderName) : '');
     var call = '<script>' +
         '(function () {' +
         ' var root = document.documentElement, timer = null, settled = false;' +
-        ' var lmxInit = function (s) {' +
+        ' var lmxInit = function (s, reason) {' +
         ' clearTimeout(timer); timer = null;' +
         ' if (settled || !root || document.documentElement !== root) { settled = true; return; }' +
         ' settled = true;' +
+        ' if (reason) root.setAttribute("data-lmx-init-reason", reason);' +
         ' root.setAttribute("data-lmx-init", s);' +
         ' document.dispatchEvent(new Event("lmx-init-" + s));' +
         ' };' +
@@ -114,20 +116,29 @@ function lmxAddInitCall(html, version, loaderName) {
         ' if (state === "ready") { lmxInit("ok"); return; }' +
         ' if (state === "failed" || (f && f._lmStubFailed) || n >= 1200) {' +
         ' console.error("[LMexpress] init() did not complete: " + (state === "failed" ? (boot && boot.initError) || "initialization failed" : "modules/boot/init.js did not load"));' +
-        ' lmxInit("missing"); return;' +
+        ' lmxInit("missing", state === "failed" ? (boot.requiredFailed ? "required module failed" : "init state failed") : (f && f._lmStubFailed) ? "init module failed" : "init readiness timeout"); return;' +
         ' }' +
         ' timer = setTimeout(function () { lmxStarted(n + 1); }, 100);' +
         ' };' +
         ' if (typeof window.init === "function") {' +
         ' try { window.init(' + args + '); lmxStarted(0); }' +
-        ' catch (e) { console.error("[LMexpress] init() failed", e); lmxInit("missing"); }' +
+        ' catch (e) { console.error("[LMexpress] init() failed", e); lmxInit("missing", "init threw"); }' +
         ' }' +
-        ' else { console.error("[LMexpress] init() is missing: LMexpress.js did not load"); lmxInit("missing"); }' +
+        ' else { console.error("[LMexpress] init() is missing: LMexpress.js did not load"); lmxInit("missing", "init unavailable"); }' +
         '})();' +
         '</script>';
     var bodyEnd = html.toLowerCase().lastIndexOf('</body>');
     if (bodyEnd === -1) return html + call;
     return html.slice(0, bodyEnd) + call + html.slice(bodyEnd);
+}
+
+/* Read only recognized diagnostic categories from the page; never persist arbitrary page text. */
+function lmxInitFailureReason() {
+    try {
+        var reason = document.documentElement && document.documentElement.getAttribute('data-lmx-init-reason');
+        if (/^(required module failed|init state failed|init module failed|init readiness timeout|init threw|init unavailable)$/.test(reason || '')) return reason;
+    } catch (e) { }
+    return 'init missing';
 }
 
 function lmxEscapeHtml(text) {
@@ -558,7 +569,7 @@ function writeLegendPage(html, source) {
             }
             dropRelease();
         }
-        go('FAILED', 'init missing');
+        go('FAILED', lmxInitFailureReason());
     };
     try {
         document.addEventListener('lmx-init-ok', onOk);

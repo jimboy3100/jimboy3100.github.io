@@ -34,7 +34,7 @@ function run(pathname, stored, enabled, opts) {
     const docEl = {
         set innerHTML(v) { log.push('clear'); },
         appendChild() { log.push('loading'); },
-        getAttribute: (k) => (k === 'data-lm-loader' ? attr : null),
+        getAttribute: (k) => (k === 'data-lm-loader' ? attr : k === 'data-lmx-init-reason' ? opts.initReason || null : null),
         setAttribute: (k, v) => { if (k === 'data-lm-loader') attr = v; }
     };
     const search = opts.search || '', hash = opts.hash || '';
@@ -164,7 +164,7 @@ check('two failed downloads: the error page (with Try again), no endless retries
 const stages = (x) => (x.boot().states || []).map((s) => s[0]).join(' ');
 r = run('/', {}, true);
 check('stages: ROUTING TAKEOVER LOADING INITIALIZING, the extension named, an early start', stages(r) === 'ROUTING TAKEOVER LOADING INITIALIZING' && r.boot().loader === 'extension' && r.boot().timing === 'early' && r.boot().source === 'network');
-check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the userscript\'s)', /lmxStarted\(0\)/.test(r.written) && /lmxInit\("ok"\)/.test(r.written) && /lmxInit\("missing"\)/.test(r.written) && /boot\.initState/.test(r.written));
+check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the userscript\'s)', /lmxStarted\(0\)/.test(r.written) && /lmxInit\("ok"\)/.test(r.written) && /lmxInit\("missing",/.test(r.written) && /boot\.initState/.test(r.written));
 /* CE-07: ok only when LM.boot.initState === "ready"; waiting stays pending; thrown init, failed state,
  * missing/replaced-stub without ready state, or timeout emit missing once; replaced root stops polling. */
 {
@@ -190,6 +190,8 @@ check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the u
   };
   const stub = () => { const f = function () { }; f._lmStub = true; return f; };
   const throwing = call(function () { throw new Error('init failed'); });
+  const unavailable = call(undefined);
+  const requiredFailed = call(function () {}, { boot: { initState: 'failed', requiredFailed: 'boot/dom-setup.js' } });
   const waiting = call(function () { this.LM.boot.initState = 'waiting'; });
   const becomesReady = call(function () { this.LM.boot.initState = 'waiting'; });
   becomesReady.tick(3); const waitSig = becomesReady.sig.join();
@@ -218,6 +220,8 @@ check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the u
     stubFailed.sig.join() === 'lmx-init-missing' &&
     beforeCap === 0 && never.sig.join() === 'lmx-init-missing',
     JSON.stringify([throwing.sig, waiting.sig, becomesReady.sig, becomesFailed.sig, noStateWaitSig, stubNoState.sig, staleRoot.sig, stubFailed.sig, beforeCap, never.sig]));
+  check('shared init signal distinguishes all six fixed failure categories',
+    [[throwing, 'init threw'], [unavailable, 'init unavailable'], [requiredFailed, 'required module failed'], [becomesFailed, 'init state failed'], [stubFailed, 'init module failed'], [never, 'init readiness timeout']].every(([x, reason]) => x.sig.join() === 'lmx-init-missing' && x.root.attrs['data-lmx-init-reason'] === reason) && !becomesReady.root.attrs['data-lmx-init-reason']);
 }
 /* Real modules/boot/init.js state transitions (ready, missing/throwing mandatory step, bounded wait, single observer, stale root, requiredFailed) */
 {
@@ -288,7 +292,11 @@ r.fire('lmx-init-ok');
 check('late readiness signal can recover the diagnostic', / READY$/.test(stages(r)));
 r = run('/', {}, true);
 r.fire('lmx-init-missing');
-check('...FAILED (init missing) when LMexpress.js did not load', / FAILED$/.test(stages(r)) && r.boot().info === 'init missing');
+check('...FAILED (init missing) for legacy signals without a category', / FAILED$/.test(stages(r)) && r.boot().info === 'init missing');
+r = run('/', {}, true, { initReason: 'required module failed' }); r.fire('lmx-init-missing');
+check('extension diagnostics preserve recognized readiness failure categories', / FAILED$/.test(stages(r)) && r.boot().info === 'required module failed');
+r = run('/', {}, true, { initReason: 'arbitrary page text' }); r.fire('lmx-init-missing');
+check('extension diagnostics reject arbitrary page-supplied reason text', r.boot().info === 'init missing');
 r = run('/', {}, true, { fails: 5 });
 check('two failed downloads: FAILED with the reason', / FAILED$/.test(stages(r)) && /status 503/.test(r.boot().info));
 r = run('/', { lmExpressEnabled: '0' }, true);
@@ -556,7 +564,7 @@ const earlier = runUs('/', null, { session: { 'lm-loader-owner': 'extension:0.5'
 check('userscript: a record of an earlier page load: taken over, record replaced', earlier.writes.length > 0 && earlier.ss['lm-loader-owner'] === 'userscript:1');
 /* the shared init call: the same readiness signal as the extension's, without a loader name */
 const legendWrite = back.writes[back.writes.length - 1] || '';
-check('userscript: the init call signals readiness like the extension\'s', /window\.init\("1\.9"\); lmxStarted\(0\)/.test(legendWrite) && /lmxInit\("ok"\)/.test(legendWrite) && /lmxInit\("missing"\)/.test(legendWrite) && /data-lmx-init/.test(legendWrite));
+check('userscript: the init call signals readiness like the extension\'s', /window\.init\("1\.9"\); lmxStarted\(0\)/.test(legendWrite) && /lmxInit\("ok"\)/.test(legendWrite) && /lmxInit\("missing",/.test(legendWrite) && /data-lmx-init/.test(legendWrite));
 /* CE-01a: synchronous data-lmx-init attribute before listener fires reaches READY */
 const syncReadyUs = runUs('/', null, { syncInit: 'ok' });
 check('userscript CE-01a: synchronous data-lmx-init=ok settles READY', syncReadyUs.boot.states.map((x) => x[0]).pop() === 'READY');

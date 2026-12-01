@@ -99,3 +99,16 @@ After the preceding live tests, master advanced to 5d470190a (including c7679a12
 - Revised Firefox ZIP SHA-256: 2847BBC6C6066898D1E15AF6F3B90FA6A6BE3026F764B4CB208604C3F09E0EDF.
 - A fresh Firefox guest session with the revised ZIP spawned one cell and remained alive after normal mouse movement. The new readiness diagnostic reported failed/missing in that particular session despite gameplay. A separate fresh Firefox startup on the same revised package reached ready/ok in 8.393 s with no initError or requiredFailed. The failure was not reproduced in that second startup. Treat the intermittent initialization discrepancy as open; do not conclude the new readiness state machine is fully validated from separate successful startup and gameplay samples.
 - Revised Chromium startup reached ready/ok in 7.829 s, no initError/requiredFailed and no captured page-script exceptions. Full Chrome guest spawning on the revised ZIP remains unverified. Store submission and publication still require authorized dashboard access and policy review.
+
+
+### Readiness failure diagnostics update
+
+The shared loader now emits a fixed failure category via data-lmx-init-reason before dispatching lmx-init-missing. Both adapters read the same allowlisted categories: required module failed, init state failed, init module failed, init readiness timeout, init threw, init unavailable. Older pages without a valid category still report init missing. Arbitrary page-supplied strings are not persisted; the detailed exception stays in the page console. This preserves existing events and success criteria. It improves investigation of the intermittent Firefox diagnostic but does not establish its root cause or constitute a fix to initialization itself.
+
+165 extension regression checks and the loader-contract checks passed. Shared generated regions were rebuilt using the existing generator; both extension ZIPs were rebuilt. A new complete browser gameplay test is still required on the exact final candidate.
+
+### Distribution policy decision
+
+Chrome's published MV3 requirements allow certain isolated execution contexts, but the current remote MAIN-world loader requires a specific review. Mozilla's published add-on policies separately require self-contained code and accurate data transmission disclosure/consent. Temporary Firefox installation and successful gameplay do not establish eligibility for signed distribution. The current Firefox manifest declares required data collection as none; do not rely on that declaration for distribution until the loaded game's data flows and consent requirements have been reviewed. Do not silently change the declaration without implementing any required consent behaviour.
+
+Official references: https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements ; https://extensionworkshop.com/documentation/publish/add-on-policies/ ; https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/ . If the remote-loader model cannot be approved, migrate the executable dependency graph to packaged, reviewed code through an explicitly planned compatibility migration. Do not disguise remote execution or treat a signed manifest as proof of approval.
