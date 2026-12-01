@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Legend Mod v3.582: Resolve 6 P1 bugs</title>
+  <meta name="description" content="Release notes for Legend Mod v3.582. Resolve 6 P1 bugs - edge canvas VRAM, ensureEntry crash, saveNamed rollback, layout desync, mid-drag rotation, precisi">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://www.legendmod.ml/releases/v3582.html">
+  <link rel="alternate" type="application/rss+xml" title="Legend Mod Changelog" href="https://www.legendmod.ml/rss.xml">
+  <link rel="stylesheet" href="/css/website/public-site.css">
+  <link rel="icon" href="/favicon.ico">
+  <meta property="og:site_name" content="Legend Mod">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Legend Mod v3.582: Resolve 6 P1 bugs">
+  <meta property="og:description" content="Release notes for Legend Mod v3.582. Resolve 6 P1 bugs - edge canvas VRAM, ensureEntry crash, saveNamed rollback, layout desync, mid-drag rotation, precisi">
+  <meta property="og:url" content="https://www.legendmod.ml/releases/v3582.html">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://www.legendmod.ml/releases/v3582.html#release-notes",
+  "url": "https://www.legendmod.ml/releases/v3582.html",
+  "headline": "Legend Mod v3.582: Resolve 6 P1 bugs",
+  "description": "Release notes for Legend Mod v3.582. Resolve 6 P1 bugs - edge canvas VRAM, ensureEntry crash, saveNamed rollback, layout desync, mid-drag rotation, precisi",
+  "mainEntityOfPage": "https://www.legendmod.ml/releases/v3582.html",
+  "inLanguage": "en",
+  "genre": "Software release notes",
+  "isPartOf": {
+    "@type": "WebPage",
+    "@id": "https://www.legendmod.ml/changelog.html"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "@id": "https://www.legendmod.ml/releases/v3582.html#software-release",
+    "name": "Legend Mod",
+    "softwareVersion": "3.582",
+    "isPartOf": {
+      "@id": "https://www.legendmod.ml/#app"
+    }
+  }
+}
+  </script>
+</head>
+<body class="lm-web-doc">
+  <main lang="en" data-i18n-off="English release notes from the git history">
+    <p><a href="/">Legend Mod</a> / <a href="/changelog.html#v3582">Changelog</a></p>
+    <h1>Legend Mod v3.582: Resolve 6 P1 bugs</h1>
+    <p>Release date: <time datetime="2026-11-24">2026-11-24</time></p>
+    <h2>Release notes</h2>
+    <ul>
+      <li>Resolve 6 P1 bugs - edge canvas VRAM, ensureEntry crash, saveNamed rollback, layout desync, mid-drag rotation, precision zoom preservation</li>
+      <li>Resolve 4 P2 bugs - double .lm extension, speed reschedule, dynamic maxCells, prototype pollution guard</li>
+      <li>Resolve 5 P2 bugs - evalT cancel on listen(false), duplicate save guard, daily objective undergen, zoom bookmarks in profiles, writeBookmarks helper</li>
+      <li>Resolve 3 P2 bugs - overlay canvas DOM cleanup, empty storage defaults, simultaneous pinch detection</li>
+      <li>Replays share one memory budget across all recordings in memory (by device, about 150 MB on phones, 300 MB on desktop): the oldest recordings are freed from memory first, then the current one stops like at 100 MB</li>
+    </ul>
+    <p><a href="https://github.com/jimboy3100/jimboy3100.github.io/commit/1f54cfe90d4ee7424184212d31e3b03de3f30039">Version commit on GitHub</a></p>
+    <p><a href="/changelog.html">All releases</a> | <a href="/rss.xml">RSS</a> | <a href="/play.html">Play Legend Mod</a></p>
+  </main>
+</body>
+</html>

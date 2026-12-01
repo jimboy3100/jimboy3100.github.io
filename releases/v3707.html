@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Legend Mod v3.707: Full Map cells, Full Map &amp; Legend Express</title>
+  <meta name="description" content="Release notes for Legend Mod v3.707. Full Map cells — an eat that reaches the connections at different times is shown once, no fade on a live cell when the">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://www.legendmod.ml/releases/v3707.html">
+  <link rel="alternate" type="application/rss+xml" title="Legend Mod Changelog" href="https://www.legendmod.ml/rss.xml">
+  <link rel="stylesheet" href="/css/website/public-site.css">
+  <link rel="icon" href="/favicon.ico">
+  <meta property="og:site_name" content="Legend Mod">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Legend Mod v3.707: Full Map cells, Full Map &amp; Legend Express">
+  <meta property="og:description" content="Release notes for Legend Mod v3.707. Full Map cells — an eat that reaches the connections at different times is shown once, no fade on a live cell when the">
+  <meta property="og:url" content="https://www.legendmod.ml/releases/v3707.html">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://www.legendmod.ml/releases/v3707.html#release-notes",
+  "url": "https://www.legendmod.ml/releases/v3707.html",
+  "headline": "Legend Mod v3.707: Full Map cells, Full Map & Legend Express",
+  "description": "Release notes for Legend Mod v3.707. Full Map cells — an eat that reaches the connections at different times is shown once, no fade on a live cell when the",
+  "mainEntityOfPage": "https://www.legendmod.ml/releases/v3707.html",
+  "inLanguage": "en",
+  "genre": "Software release notes",
+  "isPartOf": {
+    "@type": "WebPage",
+    "@id": "https://www.legendmod.ml/changelog.html"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "@id": "https://www.legendmod.ml/releases/v3707.html#software-release",
+    "name": "Legend Mod",
+    "softwareVersion": "3.707",
+    "isPartOf": {
+      "@id": "https://www.legendmod.ml/#app"
+    }
+  }
+}
+  </script>
+</head>
+<body class="lm-web-doc">
+  <main lang="en" data-i18n-off="English release notes from the git history">
+    <p><a href="/">Legend Mod</a> / <a href="/changelog.html#v3707">Changelog</a></p>
+    <h1>Legend Mod v3.707: Full Map cells, Full Map &amp; Legend Express</h1>
+    <p>Release date: <time datetime="2026-11-28">2026-11-28</time></p>
+    <h2>Release notes</h2>
+    <ul>
+      <li>Full Map cells — an eat that reaches the connections at different times is shown once, no fade on a live cell when the drawn copy and the copy it showed leave in one task, and a stalled connection's cells are no longer drawn</li>
+      <li>Full Map cells — a split that reaches the connections one packet apart is drawn once</li>
+      <li>Full Map — play with it on (owner)</li>
+      <li>Multibox works with Full Map on or off</li>
+      <li>Legend Express — agar.io/normal plays agar.io without the mod in agar.io's own page instead of a copy downloaded and written over its 404 page</li>
+      <li>knowledge/settings.json no longer lists two removed options, massInTab (mass in the tab title, removed) and wordFilter (the chat word filter, removed), and its Presets list names the presets the Settings row has…</li>
+      <li>Dying Light director, controls and colours. extras/dyinglight.js gets a director part (started with each activation, stopped by the turn-off): one clock on performance.now counted only while the tab is visible and one one-shot…</li>
+      <li>Replay recording — the server-token box is no longer read on every packet, and a new game no longer walks the last game's whole recording once</li>
+      <li>Notification centre — one way from the switch to the module</li>
+      <li>Coach objectives for experienced players in long sessions (owner: &quot;make it for good players who play for longer time&quot;)</li>
+      <li>Texts — the chosen language no longer comes by a synchronous request when its file was refused</li>
+      <li>After a death there is one stats screen — with the Game Over card on, agar.io's own stats panel (#stats, the same game stats with its Continue button) is no longer shown under the card, so the card is not followed by a second screen and a second click</li>
+      <li>FB friends — the leaderboard and the cell records find a friend by id from an index instead of a scan of LM.fbOnline per record. _lmFbFriend gives the same entry as list.find(e =&gt; e.id === id)…</li>
+      <li>Multibox camera — the &quot;View on middle of both&quot; switch said &quot;(disables when close)&quot; but always centres the camera between both units, also when they are far apart, and wins over &quot;View on middle of both (when close)&quot;</li>
+      <li>Phones — the button rows above the minimap (shortcuts, images, commands, scripts, administration: the .hud children LMexpress.js puts into #minimap-hud above its top edge, shown on Expanding Land too since be27a2446) work on their own</li>
+      <li>Theme &gt; HUD scale slider starts at 0.3, like the phone's two-finger HUD zoom and the theme schema (hudScale 0.3 .. 1.5): from 0.5, a HUD pinched down to 0.3 showed the slider thumb at 0.5 next to the label 0.3, and touching the…</li>
+      <li>Special-effect skin heartbeat (every 10 s) — the nick box is read once per tick instead of three times</li>
+      <li>Mass-loss alert removed again with its functionality (owner — &quot;no, delete it&quot;)</li>
+      <li>Multibox units — Triple split range alone keeps a unit's smallest / biggest cell mass up to date…</li>
+      <li>Multibox — the selected player's own cells, not the list of every unit's cells (LM.playerCellsMulti), for the opponent colours' playing test…</li>
+      <li>HUD helpers (movement arrow, merge sound, relative mass, threat arrows): a multibox unit numbered 9 or more is an owner too</li>
+      <li>Death recap — the dead multibox branch of its sampler is removed</li>
+      <li>Dead multibox UI residue removed — the profile badge CSS (.mb-badge, .mb-badge-1..4) injected by updateProfileBadges, which removed every badge right after (badges hidden since), and its copy in skins/skins.css</li>
+      <li>Multibox — each unit keeps its own-cell index, socket generations come from one counter, lives are counted and a spectator is never a living player. spect.js: _lmOwn…</li>
+      <li>Multibox consumers — what says where you are, the phone mass line and P1/P2 indicator, the held phone Feed and the pad's Y follow the player you control</li>
+      <li>Pictures, styles and scripts load from www.legendmod.ml instead of the jimboy3100.github.io redirect, and three duplicate pictures have one address</li>
+      <li>Legend Express extension — the same stages, diagnostics and readiness signal as the userscript. content.js now records ROUTING -&gt; TAKEOVER -&gt; LOADING -&gt; INITIALIZING -&gt; READY, or FAILED / RECOVERY, with their times in sessionStorage lmx-boot in the…</li>
+      <li>Broken links of this site fixed (they were broken before the repository cleanup): developers/videoskins.html no longer lists the three example video skins removed on 2026-03-20…</li>
+      <li>Optimized mass (+/-2%) removed (owner) — the old switch &quot;Optimized mass (+/-2%) OR Merge timer (BETA)&quot; is now only the seconds merge timer, &quot;Merge timer (seconds)&quot; (Settings &gt; Mass, mergeTimer, off by default as the timer was before)</li>
+      <li>Theme workshop — a preview's resize listener goes when the preview ends without the window open</li>
+      <li>Extras that came back with the restores and are not in the owner's list are removed with what they did: (1) Mod Info window footer buttons Manual templates, Languages and Information…</li>
+      <li>Multibox render — the jelly shape of a hidden copy is taken only from the same cell, eating an own unit is no kill, one own colour rule for Canvas2D and WebGL, the Player 1 &amp; 2 glow by ownership, the culling box grown only by views on screen</li>
+      <li>Full Map — three bad opcode 255 world updates renew the tile socket, a tile camera already on its target is live, lmFullMapHealth names the player limit</li>
+      <li>WebGL skins — the player's own skins are put on the GPU before the other skins on screen</li>
+      <li>Dying Light director — no death or signal-lost sound and no rare events in the practice arena or a Replay Studio replay</li>
+      <li>Dying Light banner — no longer left showing 'loading' after the question is refused or the theme is turned off while its script loads</li>
+      <li>Dying Light intensity follows its setting when something else changes it</li>
+      <li>Optimized mass (+/-2%) leftovers in ogario.v4.js — the commented-out old setMass with the 2% mass-label throttle is deleted, and the commented-out old drawCellInfo no longer names the removed optimizedMass setting…</li>
+      <li>Texts — a language file that came late after a refused write also fills the menus filled by id</li>
+      <li>Unreachable 2017 promo extras/banneranimatedFayiz1.html removed with its own two pictures (banners/FAYiz/FayizPromoCar.jpg, FayizPromoBusstop.jpg; 0.27 MiB)</li>
+      <li>Radial menu editor and Screenshot window open from the Command Centre again</li>
+      <li>WebGL skins — a picture whose width reads 0 but that has its natural size is uploaded from the budgeted frame job like every other undecodable picture, instead of inside the cell draw (texSubImage3D from the picture there waits for the GPU)</li>
+      <li>Two large videos re-encoded at the same address, size, frame rate and sound: extras/LcHistory/LegendClanAdvertisementFinal.mp4 (the Legend Clan history page) 22.80 MB -&gt; 17.26 MB and banners/testvideodyinglight.mp4…</li>
+      <li>Multibox actions — one dispatch point for feed and splits, held feeds and macros stay with the player they started on, a unit feeds and splits with the main player's aim, quick respawn keeps the units</li>
+      <li>Replays remember Dying Light — each recording keeps whether the theme was on, its intensity, the Day and night setting and the director's clock, with every later change and its time. window._lmRecDl (ogario.v4.js) adds to the recording's Replay Studio data…</li>
+      <li>Replays with Dying Light — a hidden tab is now recorded</li>
+      <li>Website pages load their pictures, icons, styles, scripts and the clan video from www.legendmod.ml instead of the jimboy3100.github.io redirect, as the shop, the rotator, the galleries and the engine already do…</li>
+      <li>Replays of Dying Light games show the Dying Light look</li>
+      <li>Multibox / Full Map with 3 to 6 playing clients — stacked own cells of two players drawn twice, a verified copy behind an unverified unit's cell, draw-only cells and pellets hidden by coverage alone, a second unverified unit's pellets left to the first, calibration entities…</li>
+      <li>Multibox team position — the Socket3 &quot;pos&quot; message and the mass sent with the team position are those of the player you control</li>
+      <li>Multibox camera, minimap and leaderboard for 1-6 playing clients</li>
+      <li>Phones, main menu open — the button rows above the minimap (shortcuts, images, commands, scripts, administration) no longer take the menu's taps. hudTaps sets pointer-events none on #minimap-hud while the menu is open, but its .hud rows keep the inline…</li>
+      <li>Multibox players — one registry of player slots and one set of player calls, the two-player mode goes through them</li>
+      <li>Multibox profiles by player slot, up to six — application.mbSlots is indexed by the slot (P1 index 0, P2 index 1 ... P6 index 5), not by the connection number</li>
+      <li>Multibox roster in the stats HUD, the HUD label and the phone indicator by player slot</li>
+      <li>Legend Express — one bootstrap for the userscript and the extension</li>
+      <li>Texts — why languages/lm-i18n.js and lm-en.js stay parser-blocking in play.html (documented there, in LMexpress.html and in developers/i18n/README.md; no code change)</li>
+      <li>Multibox — window.multiboxPlayerEnabledSaved removed</li>
+      <li>ogario/fullzoom.js removed — the old spectator code (&quot;SPECS v1.6&quot;, 2020) with its own addBox, newID and flushCellsData, a second multibox unit implementation beside spect.js and the player registry</li>
+      <li>Multibox — the window.switchToPrevLivingUnit / switchToNextLivingUnit shims removed</li>
+      <li>Multibox chat nick — the controlled unit's profile comes from lmMbProfileIdx alone</li>
+      <li>Camera — drawRender._lmSpectCenter removed, nothing calls it any more (the multibox camera builds each player's box from its cells in getMultiboxFrame / lmMbEachPlayer). weightcamera.js used its first line only as the start of the code it…</li>
+      <li>Multibox — commented-out remnants removed: the old aggregate death test of a unit (legendmod.playerCellsMulti empty for 3 s) above both opcode 16 checks in spect.js, which ask the unit's own cells (getOwnPlayerCells), and the…</li>
+      <li>Site and phone texts — multibox is 2 to 6 players, not a second unit. features.html…</li>
+      <li>WebGL renderer — the seconds merge timer and the selected-cell ring no longer switch the whole frame to Canvas2D, and a missing multibox ring program only does on frames that show the ring</li>
+      <li>Dying Light colours in every themed window — the windows that paint with resolved theme colours read the theme as shown (lmThemeEffective: the player's theme with the expansion's menu / HUD colours on top while it is on), not the saved theme</li>
+      <li>Dying Light uses the WebP copies of its last interface pictures (banners/dyinglight/manifest.json): the minimap picture while it is on is interface/teamboard-323.webp (3 KB, same 323 x 256 picture) instead of…</li>
+      <li>Dying Light threat look and Stream mode. (1) Threat — while Dying Light is on (Immersive or Nightmare) the edge of the screen turns dark red when a bigger player is near (level 1) or one can split onto one of your cells from where it is (level 2). compareCells judges it in the pass…</li>
+      <li>Changelog and project facts for builds 3.703 to 3.706…</li>
+      <li>WebGL renderer, merge timer — an own cell whose mass label is hidden (hideMyMass, names and mass off) has no timer, so _lmCellMerge no longer asks for its place</li>
+      <li>Multibox off, unit cells from their own index, one-nick skins, named ghosts</li>
+      <li>Dying Light colours — the repaint of the HUD colours (setHudColors, run when the expansion's colours are set or cleared) gave the team top 5 bars the Theme picker's HUD colour while the team top 5 builds them in the HUD colour as shown, so the bars…</li>
+      <li>Phone — the expanded stats (with the multibox roster) sit above the teamboard</li>
+      <li>Multibox / Full Map hide step without per-frame garbage — about 930 KB of heap numbers per frame to under 1 KB with Full Map and a unit, 2.2 to 0.9 ms per frame, and a connection's old copies no longer fade over its own copies sent again after opcode 18</li>
+      <li>WebGL renderer — FB friend badges, special effects (hats, crowns, smoke...) and agar.io / Agar2 Teams no longer switch whole frames to Canvas2D</li>
+      <li>Multibox players — each life counts by itself, the game over and the controlled player's death reach the consumers</li>
+      <li>WebGL renderer — cell contours no longer switch the whole frame to Canvas2D</li>
+      <li>WebGL renderer — the &quot;Player 1 &amp; 2&quot; glow and the Expanding Land death cinematic / join entrance no longer switch the whole frame to Canvas2D</li>
+      <li>Canvas2D renderer — special effects (hats, crowns, smoke...) and the FB friend badge again only with Custom skins on, as the WebGL renderer draws them</li>
+      <li>WebGL cell contours with jelly and skins — the skin border is only its inner half, as Cell.draw clips it to the body</li>
+      <li>Expanding Land death cinematic — the overlay it is drawn on is shown while it plays</li>
+      <li>WebGL renderer, &quot;Player 1 &amp; 2&quot; glow — a glowing own cell off screen no longer keeps every frame on Canvas2D while the merge timer is on</li>
+      <li>Multibox glow for every player — a unit's cell glows in its player's slot profile (lmMbProfileIdx of its owner: mbSlots by slot since the registry), not mbSlots[connection number], which gave P3-P6 and a unit numbered past the slots (Full Map tiles) another…</li>
+      <li>WebGL jelly cells with a custom skin — the skin border is drawn only inside the body, as Cell.draw clips it to the body</li>
+      <li>WebGL renderer, Cell shadows — a frame no longer falls back to Canvas2D (reason cellShadows) when the Canvas2D shadow paints nothing: a fully transparent shadow colour (alpha 0 in rgba/hsla/#rgba/#rrggbbaa, transparent), or blur 0 with both offsets 0, read as…</li>
+      <li>Multibox death menu and main own cells — (1) the last living player is a unit whose socket is lost: terminate('disconnect') returned before the &quot;anything alive?&quot; check, so there was no menu at all, also after the 8 refused reconnects gave up</li>
+      <li>Multibox — lmMbSyncExists is the one writer of multiBoxPlayerExists also in LM._lmMbStop, flushSpecsData and a unit's captcha / refusal removal…</li>
+      <li>Dying Light sounds — a sound already playing follows a volume change at once</li>
+      <li>Multibox 2.0 and Full Map in llms-full.txt, the knowledge files and the READMEs. llms-full.txt section 6 is now Multiboxing and Full Map: 2 to 6 players from one tab, slots P1-P6 with their colours, the Multibox switch key (Tab)…</li>
+      <li>WebGL renderer, Cell shadows with Virus glow — a virus on screen keeps the Canvas2D fallback (reason cellShadows) when the shadow colour is fully transparent but an offset is set. cell.draw sets the cell shadow (colour, blur, offsets) and then, for a virus with Virus glow…</li>
+      <li>Language packs — translation pass for the 15 languages</li>
+      <li>Dying Light threat level — judged about 4 times a second instead of in every frame, without square roots, and valid with the opponent indicators off. compareCells judged it for every candidate cell in every frame…</li>
+      <li>Dying Light ambience and heartbeat (Immersive and Nightmare)</li>
+      <li>Dying Light spawn burst at the player that spawned — with the multibox players' events (playerSpawned, every player of ours with its connection number) the burst takes its point from that player's own cells…</li>
+      <li>Dying Light asks in Legend's own dialog instead of the browser's confirm box</li>
+      <li>Dying Light events — distant screams, growls, footsteps, radio static, breathing and impacts</li>
+      <li>Dying Light events — the Scares switch also silences the startling made sounds</li>
+      <li>Dying Light director — the threat look's timer stops in Competitive and while suppressed, the level is not asked for on a busy page, and the game state comes from the multibox players' lifecycle</li>
+      <li>Dying Light turn-on and turn-off made safe</li>
+      <li>Multibox — a unit socket with a mirrored frame no longer puts the camera and the unit's own cells at the mirrored place while its orientation is PROVISIONAL (most unit sockets are mirrored; verified 0.2-2.8 s later). transformReady() is…</li>
+      <li>Multibox camera — zooming out to a frame that fits more than one player now goes as fast as the camera centre (2/3 a frame at 60 fps, frame-rate independent like the centre) instead of the 10 % glide</li>
+      <li>Ghost cells (drawGhostCells) — (1) culling used a box rebuilt from camX/Y and moved to the main player's view (LM.viewX/Y) when the two were half a screen apart, so with the camera on a distant multibox unit (or framing several) the ghosts on screen were…</li>
+      <li>Dying Light figures and the light of the hour</li>
+      <li>Dying Light death particles — its colours only for the other players, as its skins</li>
+      <li>Minimap ghost cells follow the game canvas's list age — an agar.io ghost list (opcode 69) that has not come again for LM_GHOST_LIST_MAX_AGE (3 s) is no longer drawn on the minimap either</li>
+      <li>Dying Light on the Legend pages opened from the mod — while it is on, a Legend page opened from the game (a link with the theme, an embedded page, a tab that asks for the theme) gets the colours as shown…</li>
+      <li>Dying Light threat look — only a death or spawn of the player you control resets it</li>
+      <li>Dying Light sounds — a context the browser refuses is asked for once per activation</li>
+      <li>Cell colours — the main parser (updateCells) keeps the server's own RGB, unscaled, as cell._lmServerColor (#rrggbb exactly as the record gave it)</li>
+      <li>Protocol — a plain opcode 16 cell update (agar.io, Expanding Land, private servers) that is cut short or malformed is no longer skipped silently: the caught RangeError now goes through _lmWuIncomplete like the Garix and Sigmally parsers, so…</li>
+      <li>lib/jquery.min.js (jQuery 3.2.1, 86 KB) removed with a manifest record</li>
+      <li>Mod Info 'vanillalike' template — its menu background pointed to https://www.legendmod.ml/legend.github.io/banners/grey-08.jpg, which does not exist, so importing that template gave an empty menu background</li>
+      <li>Dying Light — a turn-off the browser refuses to keep stays kept in the old flag also when the switch is already off for the visit. persist() saved only when the in-memory value changed, so a second turn-off while storage still refused…</li>
+      <li>Full Map lifecycle and eligibility — (1) the spectator licence (proLicenceUID, or the clan tag with '?' in the nick) is one helper, LM._lmSpecEligible, for the buttons (addSpect) and the mode (_lmSpecSetMode)</li>
+      <li>Multibox glow — without the slot helper (lmMbProfileIdx, e.g. an older core or a renderer test) a unit's glow profile is mbSlots[connection number] as before, not always the second profile…</li>
+      <li>Command Centre deleted completely (owner) — it must never come back. 5ca9c13d6 restored it citing an owner order that was never given</li>
+      <li>Coach fitted to the player — game mode baselines, skill tier, session length</li>
+      <li>Cell colours — the Expanding Land identity scan (_lmCellIdentityScan, world updates dropped by the spawn transit gate or while a multibox unit plays) now keeps the server's unscaled colour (srv) beside the shown one, as updateCells does</li>
+      <li>Settings — no silent failures</li>
+      <li>Skin queues and text atlas clocks</li>
+      <li>Git keeps the Legend Express extension packages (LMexpress/LegendExpressExtension.zip and -firefox.zip) byte for byte: .gitattributes marks *.zip binary, so no line-ending conversion of a checkout or commit with core.autocrlf can…</li>
+      <li>Legend Express — userscript 1.9.1, a release cache for the extension, the address put back by the userscript too</li>
+      <li>Multibox FAQ names Tab as the Multibox Toggle Next default (not a key to set) and the Multibox off hotkey without a default key</li>
+      <li>Coach — the French name of Experimental (Expérimental) saved in older records now counts as Experimental, not FFA (the accent did not match 'experim')</li>
+      <li>Dying Light background — the way back to the Theme's background is bounded</li>
+      <li>Phone controls — the simulated key fallbacks are gone</li>
+      <li>Gamepad — a pad button runs the same hotkey command as its key</li>
+      <li>Hotkeys window — binding the left or right mouse button while Sticky cells is on now warns at once that Sticky cells use that button on the game (its command runs only with Sticky cells off)</li>
+      <li>Director — its rows, its leaderboard and the broadcast HUD show mass with the HUD's own formatter (application.shortMassFormat: Settings &gt; Mass &gt; Mass format, as the leaderboard, top 5 and target)</li>
+      <li>Settings &gt; Skins — while No skins is on, Custom skins, Vanilla skins and Own vanilla skin when no custom are dimmed and say 'No effect while No skins is on'…</li>
+      <li>Full Map food — past LM_FOOD_COMP_MAX copies around a change, the copies grouped again no longer depend on the order of the entries in the grid buckets. _lmFoodGather took the entries it met first up to the 64-copy limit and then any smaller one…</li>
+      <li>Dying Light question dialog — Esc and keys stay in it, and a dialog that could not be shown no longer keeps its answer</li>
+      <li>Death burst colours — the multibox unit lookup for Dying Light's keepColour runs only while Dying Light is on</li>
+      <li>WebGL frame check, mark boxes (_lmFxCovered) — with many overlay mark boxes in a frame every later cell was tested against every box (only the bounds of all boxes rejected a cell away from all of them)</li>
+      <li>Phone controls — the Split, Feed and Chat section notes in LMmobile.js named the simulated keys (Space keyCode 32, W keyCode 87 hold to repeat, Enter keyCode 13) that are no longer sent</li>
+      <li>Dying Light background — turned on again during the short fade back to the Theme's background, and off once more, the Theme image is still the kept one</li>
+      <li>Banners/ — every file the audit could not place is classified one by one</li>
+      <li>Four large banners/ pictures the owner decides about (kept until then) are re-encoded losslessly at the same addresses, 1.26 MB smaller: LM_Marquee_Tile_1400x560.png 1.80 -&gt; 1.10 MB, iconretro.png 1.21 -&gt; 0.87 MB…</li>
+      <li>Abandoned groups with no reference classified one by one</li>
+      <li>ExampleScripts/ classified. Removed with a manifest record — AgarSkinSnifferUploader.user.js with the createSkinsSniffer.js only it named, 'Agario%20Custom skin Uploader v2.user.js' (a literal %20 in its name), CanvasChangeGoldScript.js, ListentoAgario.js, agario-custom-skin.user.js…</li>
+      <li>Duplicates left without a record — themes/backgrounds/a.txt and server-side/lc/a (two-byte placeholders that created their folders on GitHub in 2018 / 2022, the same bytes as .well-known/pki-validation/a.html) removed with a manifest record</li>
+      <li>Agario/ — the 2017 client copies kept 'for reference' are removed with a manifest record (developers/REPOSITORY.md rule 5: the git history is the archive): master.js (397 KB), main_out.js, i18n.js, css/master.css and img/star.png</li>
+      <li>Ghost cells (drawGhostCells) — a split player's ghost was drawn over him again since c454b5ed7</li>
+      <li>Multibox — a player chosen while a new unit's first spawn waits for its place on the map keeps the focus</li>
+      <li>Banners/ classification finished, and two checks that were wrong</li>
+      <li>Dying Light — the infected virus picture (banners/dyinglight/effects/virus-150.webp, in the manifest but unused) is drawn inside every virus while Dying Light is on, through the existing virus rendering only</li>
+    </ul>
+    <p><a href="https://github.com/jimboy3100/jimboy3100.github.io/commit/9012e144f197a95a1f1808b1132ce37cb8e0c875">Version commit on GitHub</a></p>
+    <p><a href="/changelog.html">All releases</a> | <a href="/rss.xml">RSS</a> | <a href="/play.html">Play Legend Mod</a></p>
+  </main>
+</body>
+</html>

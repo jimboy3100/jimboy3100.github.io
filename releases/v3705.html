@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Legend Mod v3.705: Main menu server finder, Notification centre removed &amp; Shortcut bar</title>
+  <meta name="description" content="Release notes for Legend Mod v3.705. Main menu server finder — the small line under the finder row (&quot;4 London FFA servers · counts refresh every 20 s&quot;, &quot;Lo">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://www.legendmod.ml/releases/v3705.html">
+  <link rel="alternate" type="application/rss+xml" title="Legend Mod Changelog" href="https://www.legendmod.ml/rss.xml">
+  <link rel="stylesheet" href="/css/website/public-site.css">
+  <link rel="icon" href="/favicon.ico">
+  <meta property="og:site_name" content="Legend Mod">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Legend Mod v3.705: Main menu server finder, Notification centre removed &amp; Shortcut bar">
+  <meta property="og:description" content="Release notes for Legend Mod v3.705. Main menu server finder — the small line under the finder row (&quot;4 London FFA servers · counts refresh every 20 s&quot;, &quot;Lo">
+  <meta property="og:url" content="https://www.legendmod.ml/releases/v3705.html">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://www.legendmod.ml/releases/v3705.html#release-notes",
+  "url": "https://www.legendmod.ml/releases/v3705.html",
+  "headline": "Legend Mod v3.705: Main menu server finder, Notification centre removed & Shortcut bar",
+  "description": "Release notes for Legend Mod v3.705. Main menu server finder — the small line under the finder row (\"4 London FFA servers · counts refresh every 20 s\", \"Lo",
+  "mainEntityOfPage": "https://www.legendmod.ml/releases/v3705.html",
+  "inLanguage": "en",
+  "genre": "Software release notes",
+  "isPartOf": {
+    "@type": "WebPage",
+    "@id": "https://www.legendmod.ml/changelog.html"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "@id": "https://www.legendmod.ml/releases/v3705.html#software-release",
+    "name": "Legend Mod",
+    "softwareVersion": "3.705",
+    "isPartOf": {
+      "@id": "https://www.legendmod.ml/#app"
+    }
+  }
+}
+  </script>
+</head>
+<body class="lm-web-doc">
+  <main lang="en" data-i18n-off="English release notes from the git history">
+    <p><a href="/">Legend Mod</a> / <a href="/changelog.html#v3705">Changelog</a></p>
+    <h1>Legend Mod v3.705: Main menu server finder, Notification centre removed &amp; Shortcut bar</h1>
+    <p>Release date: <time datetime="2026-11-28">2026-11-28</time></p>
+    <h2>Release notes</h2>
+    <ul>
+      <li>Main menu server finder — the small line under the finder row (&quot;4 London FFA servers · counts refresh every 20 s&quot;, &quot;Looking for London FFA servers 4/12…&quot;, &quot;Press Scan…&quot;, &quot;Waiting for the connection…&quot;, &quot;Scan stopped.&quot;) is removed with its element, its CSS…</li>
+      <li>Notification centre removed — ogario/modules/notifications.js (the bell with its unread count, the list of the last 200 toasts with its filters, Mark read, Clear and the per-category mute switches), its option in Settings &gt; HUD, its hotkey and its HUD editor…</li>
+      <li>Shortcut bar — the 'Message Script Commands' row is removed with its commands</li>
+      <li>Menu FPS cap leftovers — the fpsLimit default comment still said the menu draws at 25 FPS while not playing, and a perf.js frame-gap comment still gave the removed menu FPS cap as the reason</li>
+      <li>Team chat — the [skype] command is removed</li>
+      <li>Leftovers of the removed leaderboard &quot;pass&quot; toast — the home page update note no longer lists &quot;a toast when you move up the leaderboard&quot; among the new options (all 16 languages and the page's own text), and the knowledge settings list no longer names passToast…</li>
+      <li>Hotkeys — &quot;Switch server [public/private]&quot; is removed with everything behind it</li>
+      <li>Hotkeys — &quot;Show/hide quest&quot; is removed with its empty quest box</li>
+      <li>Hotkeys — the commented-out &quot;Multibox Toggle Back&quot; entry and the texts of two commands that no longer exist are removed</li>
+      <li>HUD background blur removed — the Settings slider (hudBlur, 0-8 px backdrop blur behind the HUD panels), its default and schema range, the code that put the blur style on the page (applyHudBlur, #lm-hud-blur), its NEW badge, its place in the Battery saver…</li>
+      <li>Shortcut bar — the 'Message Youtube Videos' row and its six YouTube fields in the Tools tab are removed</li>
+      <li>Theme &gt; Minimap — the 'Minimap text' field is removed</li>
+      <li>Theme tab — the Save button is removed</li>
+      <li>HUD editor — the layout name box no longer offers five fixed names (competitive, streaming, mobile, spectating, multibox)</li>
+      <li>Optimized mass switch leftovers — the language pack handler (languages/LanguagePackHandler.js) still renamed the removed switch's label in Settings &gt; Mass…</li>
+      <li>Theme &gt; Basic — the background sector symbol is removed</li>
+      <li>Game stats position on a phone — a saved bottom left or bottom centre went into the HUD layout at the desktop place (10 px from the left, scale 1), but a touch-only phone (LMmobile.js) draws the stats line 4 px from the left at 0.75, so the tapped stats line…</li>
+      <li>Hotkeys — the keys that only opened a window or a panel, the replay keys and the switches of rarely changed settings are removed, so the Hotkeys window lists what is pressed during play</li>
+      <li>HUD background blur leftovers — knowledge/features.json still listed HUD blur among the theme features, and the settings.js setSettings check still stubbed the removed applyHudBlur</li>
+      <li>Dying Light theme removed with its functionality</li>
+      <li>Kill feed removed — the lines at the top right next to the leaderboard (&quot;You ate ...&quot;, &quot;Eaten by ...&quot;, &quot;You were eaten&quot;) and the killFeed setting (its switch in Settings &gt; Stats, default, saved-settings list) are gone, with the feed box, its fade…</li>
+      <li>Quick menu — the Reward Day button (gift icon) is removed</li>
+      <li>Theme Save button leftovers — the mobile userscript mode's gamepad.user.js clicked the removed Theme tab Save button to keep its phone HUD scale and minimap width, which now did nothing</li>
+      <li>Theme options removed with their code — Game brightness (%) and Game colour saturation (%) (Theme &gt; Basic theming, setGameFilter and its CSS filter on the game canvases), Background sector symbol (Theme &gt; Basic theming, setSectorsSymbol; the sectors always read A1..E5)…</li>
+      <li>Bots — the bot server address field is gone</li>
+      <li>Game Over card — Share, Download match card and the invite link removed</li>
+      <li>Custom macros and notification centre leftovers — the phone option label &quot;Custom macro buttons (M1-M3)&quot; (pkg.agm.m_macroBtns) was still shipped in all 16 language packs, although the option is gone from the phone controls and from the settings profiles' phone list</li>
+      <li>Admin tools — the 'disconnect enemies in 2 minutes' and 'disconnect enemies now' buttons are removed with their chat command</li>
+      <li>Home page Updates — four notes still named hotkeys removed in 25ad67901…</li>
+      <li>Spectate — the follows are always on and work from every spectate mode</li>
+      <li>Play — the hidden analytics frame and the footer's ga() call are removed</li>
+      <li>Settings &gt; Stats &quot;Ping jitter&quot; (showStatsJitter) removed completely: its switch and default, its NEW badge entry, its &quot;Needs: FPS&quot; dependency entry, the +/- part it added after PING on the stats line, and the last-20-pings…</li>
+      <li>Start — the remote disable switch is removed</li>
+    </ul>
+    <p><a href="https://github.com/jimboy3100/jimboy3100.github.io/commit/b5a712bf7973d0cff44a3c49d1faeddc946731ee">Version commit on GitHub</a></p>
+    <p><a href="/changelog.html">All releases</a> | <a href="/rss.xml">RSS</a> | <a href="/play.html">Play Legend Mod</a></p>
+  </main>
+</body>
+</html>

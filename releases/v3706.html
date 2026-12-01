@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Legend Mod v3.706: Mod Info window, Theme options removal leftovers &amp; Website</title>
+  <meta name="description" content="Release notes for Legend Mod v3.706. Mod Info window — the Templates, Manual templates, Languages and Information buttons are removed Theme options removal">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://www.legendmod.ml/releases/v3706.html">
+  <link rel="alternate" type="application/rss+xml" title="Legend Mod Changelog" href="https://www.legendmod.ml/rss.xml">
+  <link rel="stylesheet" href="/css/website/public-site.css">
+  <link rel="icon" href="/favicon.ico">
+  <meta property="og:site_name" content="Legend Mod">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Legend Mod v3.706: Mod Info window, Theme options removal leftovers &amp; Website">
+  <meta property="og:description" content="Release notes for Legend Mod v3.706. Mod Info window — the Templates, Manual templates, Languages and Information buttons are removed Theme options removal">
+  <meta property="og:url" content="https://www.legendmod.ml/releases/v3706.html">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://www.legendmod.ml/releases/v3706.html#release-notes",
+  "url": "https://www.legendmod.ml/releases/v3706.html",
+  "headline": "Legend Mod v3.706: Mod Info window, Theme options removal leftovers & Website",
+  "description": "Release notes for Legend Mod v3.706. Mod Info window — the Templates, Manual templates, Languages and Information buttons are removed Theme options removal",
+  "mainEntityOfPage": "https://www.legendmod.ml/releases/v3706.html",
+  "inLanguage": "en",
+  "genre": "Software release notes",
+  "isPartOf": {
+    "@type": "WebPage",
+    "@id": "https://www.legendmod.ml/changelog.html"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "@id": "https://www.legendmod.ml/releases/v3706.html#software-release",
+    "name": "Legend Mod",
+    "softwareVersion": "3.706",
+    "isPartOf": {
+      "@id": "https://www.legendmod.ml/#app"
+    }
+  }
+}
+  </script>
+</head>
+<body class="lm-web-doc">
+  <main lang="en" data-i18n-off="English release notes from the git history">
+    <p><a href="/">Legend Mod</a> / <a href="/changelog.html#v3706">Changelog</a></p>
+    <h1>Legend Mod v3.706: Mod Info window, Theme options removal leftovers &amp; Website</h1>
+    <p>Release date: <time datetime="2026-11-28">2026-11-28</time></p>
+    <h2>Release notes</h2>
+    <ul>
+      <li>Mod Info window — the Templates, Manual templates, Languages and Information buttons are removed</li>
+      <li>Theme options removal leftovers — the knowledge files and llms-full.txt still described the removed HUD text size (features, modules, the Accessibility section and the settings categories), the removed game brightness / saturation (theme properties) and the…</li>
+      <li>Website — the 'use https' warning toast is removed</li>
+      <li>Nick easter eggs removed — typing EasterEgg1, EasterEgg2 or EasterEgg3 as the nick renamed you to 'Easter Egg' (or 'Video'), pressed Play and loaded a script with no off switch until a reload: extras/BleedingMod.js wrapped the canvas drawing functions and…</li>
+      <li>Mass in the browser tab title removed with its code — the Settings switch (massInTitle), its default, its NEW badge entry and the 1 s timer that wrote the mass in front of the page title (e.g. '102 · LM express')</li>
+      <li>Home page Updates — the note on new options still named the ping jitter next to PING, removed in 83cf5048c</li>
+      <li>Hotkeys — Reconnect to the previous server removed, with its stored list of the last 10 servers (localStorage lmServerHistory, removed at start)</li>
+      <li>Two promo windows that nothing opened are removed — VideoSkinsPromo (developers/videoskins.html in a window) and LMadvertisementMegaFFA (the 2020 Mega FFA page extras/2020.html in a window, its only call commented out)</li>
+      <li>Settings &gt; Merging — &quot;Merge countdown in seconds on your cells&quot; (hudMergeCountdown) is removed completely</li>
+      <li>Full Map performance — the measured per-frame costs of the whole-map world cut in the existing code, nothing dropped and no new pass, registry or timer</li>
+      <li>User Scripts window — the notice 'Do not keep URLs ... onload events</li>
+      <li>Language files rebuilt — the text counts in their headers were off by one after two removals were merged</li>
+      <li>Settings &gt; Expanding Land — the &quot;Hide the server event countdown&quot; option (hideEventBanner) is removed with its code: its switch, default, NEW badge entry, the settings-change handler and the check in _lmEventBanner that hid the banner</li>
+      <li>Stats line — the frame time replaces the FPS</li>
+      <li>Facebook bubble tracker (FBTracking, on by default) removed with its functionality</li>
+      <li>Spectate — a player clicked in Expanding Land World Spectate stays followed while the free camera travels to it</li>
+      <li>Merge countdown removal leftovers — llms-full.txt still listed the Merging settings as 'Countdown, sound, progress rings', and llms-full.txt and knowledge/faq.json said the mod shows 'a countdown overlay and progress rings' on your cells</li>
+      <li>User Scripts &gt; Plugins — the Catalogue view and its three example plugins are removed</li>
+      <li>Server token box — the right-click 'Open' menu for *.glitch.me addresses is removed</li>
+      <li>Settings profiles removed completely — the Settings profiles window with its four tabs (Profiles, Compare, Auto, Backups), named settings profiles, the comparison, automatic switching per server type / game mode / input device, the automatic settings backups…</li>
+      <li>Home page — the Expanding Land events line still told players in 15 languages to hide the countdown with 'Hide the server event countdown' in the stats options, an option removed in 38ebed234</li>
+      <li>Time alive — from the first own cell to none left</li>
+      <li>Analytics dashboard — the 'Best servers' list is removed</li>
+      <li>Settings — ten options that tuned a detail nobody changes, or were gimmicks, are removed with their code</li>
+      <li>Phones — four gear panel options and the replay seek buttons removed</li>
+      <li>HUD editor — the stats line part is named 'Game stats (frame time, ping, mass)' instead of '(FPS, ping, mass)', since the stats line shows the frame time where the FPS was</li>
+      <li>Private servers — dead connect branches and hidden list entries removed</li>
+      <li>Full Map Canvas2D cell cull (4b4df6e2d) — the nick margin now follows the nick that is drawn</li>
+      <li>Replays — match history and Analytics are one feature under Record replays</li>
+      <li>Settings — the NEW badges and the &quot;Show new options&quot; button are removed</li>
+      <li>Settings &gt; Extras — the &quot;Show quest&quot; row is removed</li>
+      <li>Minimap trail leftovers — knowledge/settings.json still listed minimapTrail in the Minimap settings and llms-full.txt still named the trail among the minimap settings</li>
+      <li>Chat leftovers — knowledge/features.json and the llms-full.txt chat settings line still named the player id display and the word filter, both removed with their options (7e3a36800)</li>
+      <li>Mega FFA giveaway removed</li>
+      <li>Hotkeys window saves by itself, like the Theme tab — the Save Settings button is removed</li>
+      <li>Home page and play page — the ?ref= 'Referral System' is removed</li>
+      <li>Gamepad — the isSplit helper is deleted</li>
+      <li>LMadvertisement2020 removed — nothing called it</li>
+      <li>Settings — three extras removed with their code. &quot;Clear recordings in memory&quot; (the button under Record replays, window._lmRecClearMemory, lmRecFreeMemory, _lmRecKeepOnClear and its texts): Replay Studio's library lists the recordings in…</li>
+      <li>Leftovers of the removed word filter, Show quest row and NEW badges: the features page still listed the chat word filter (removed in 7e3a36800; its text site.features.optionalWordFilterHides goes in all 16 languages), the old…</li>
+      <li>Import settings and the cloud Download apply without reloading the page</li>
+      <li>Leftovers of two removals in the docs — the plugin catalogue (081c64462) was still named in developers/LMEvents.md (its 'Catalogue' view), knowledge/faq.json, knowledge/features.json and llms-full.txt (twice), and the Mod Info page…</li>
+      <li>Skin shop — the mobile config fallback is removed. _lmFetchMobileConfig (GET https://biteyt.com/GameConfiguration.json) was only called from a commented line, and could not have worked on agar.io (biteyt.com sends no CORS header)</li>
+      <li>Multibox — a unit that dies and respawns on its socket while the main player is dead takes the focus again</li>
+      <li>Full Map / multibox — dead helpers removed. spect.js: Spect.isInViewCustom, isInViewCustom2, isInViewCustom3 and isInViewCustom4 (four 'in view' boxes of their own: the main player's screen, viewXTrue, the multibox box twice) and the global…</li>
+      <li>Bots button (the trophy in the row of round buttons) hidden on every server again (owner): its panel stays closed and its flag off</li>
+      <li>Windows — '?' buttons that opened unrelated pages are removed</li>
+      <li>Game stats under Record replays (aa1ceec21) — the recording follows the saved switch from the first game. analytics.js is added to the page by ogario.v4.js before the core starts (ogario.v4.static.js) and can run first</li>
+      <li>Core — the unused SkinExplain list (imgur, put.re, postimages image hosts with example links) is removed</li>
+      <li>Theme tab — the My themes row (list, Save current as theme, Update, Delete) is removed with its module ogario/modules/mythemes.js, its loader, its texts modules.mythemes.* and its test</li>
+      <li>Leftovers of the settings removed in 7e3a36800 — knowledge/settings.json still listed the camera on the centre of mass (massWeightedCamera), the triple split range (splitRangeTriple) and the Split prediction switch (it is part of Cursor tracking now), and llms-full.txt still…</li>
+      <li>Hotkeys auto-save — an imported gamepad button map is no longer written over by the next key change</li>
+      <li>Multibox on agar.io — the main player's cells are no longer hidden while the unit is far away</li>
+      <li>Replays — the Match history view no longer has its own &quot;Turn on&quot; button</li>
+      <li>Phones — the ping dot shows no ping while a replay plays, like the desktop stats line (83790328b)</li>
+      <li>Minimap trail is back (owner — kept)</li>
+      <li>Delta addon — the [skype] chat command is removed as well (80feba827 removed it from Legend Mod's team chat)</li>
+      <li>Replays window, Dashboard and Heatmaps — a page loaded before the merge (aa1ceec21) no longer waits on &quot;Loading...&quot;</li>
+      <li>Replay Studio window — the minimise button is removed and the window is moved by its title bar</li>
+      <li>Phones — four removed extras are back (owner), as they were before f4f7108d6: phones have no keyboard, so these buttons are often the only way</li>
+      <li>Theme tab — the Theme preset list (Theme &gt; main) and the Menu theme list (Theme &gt; Menu) are removed</li>
+      <li>Line split — a multibox unit keeps the locked aim, and the section loses two settings</li>
+      <li>Premium for the players of earlier builds — once per browser, at the start of LMexpress.js and before this build writes anything, a browser that already has Legend Mod data of an earlier build (&quot;timesopened&quot;, stored by every build at each start since 2017) and no lasting…</li>
+      <li>Dance (Alt+R) is removed with what it did (owner)</li>
+      <li>Camera on the centre of mass is back (owner — only if it truly works)</li>
+      <li>Home page update notes — the camera on the centre of mass is named again among the new options of that build (English), as before 7e3a36800, now that the option is back (59e8b43ab). index.html and site.index.newUpDownIn</li>
+      <li>Dance (Alt+R) is back (owner — &quot;bring back dance&quot;), as it was before e90caddf5: the hotkey hk-dance (default Alt+R) in the Hotkeys window, the core's dance() method and its LM.dance state</li>
+      <li>Multibox units — a dead unit's HUD numbers are reset, its split / eat numbers match the main player's, its background respawn hides the death menu, the opcode 87 token goes only to the socket that asked. spect.js terminate(): when a unit dies…</li>
+      <li>Multibox &quot;Keep moving&quot; — a unit that reconnects in the background on a mirrored socket keeps its world direction. spect.js sendCursor stored the keep-moving offset (cursor minus unit centre) as a raw delta of the unit's socket, and resetConnectionState…</li>
+      <li>Multibox — a unit's background respawn hides only the death menu of its own death, not a menu the player is using or opened. beforecalculation hid the menu on every respawn that takes the focus while the main player is dead…</li>
+      <li>Show stopwatch (above the minimap) is removed with what it did (owner): the setting showStopwatch (Settings &gt; Stats, after Show current time) with its default, its switch and its setSettings case</li>
+      <li>Settings &gt; Performance and network removed with what it did (owner): every option added there since 2026-11-24 goes with its code</li>
+      <li>Full Map — velocity on reprojection and flips, accurate viewport trim, colour cache eviction, Teams colours on spectator connections</li>
+      <li>Full Map follow-up — Teams own-cell colour with one-colour spectators, viewport trim tolerance from the settle distance, colour cache keeps looks in use, late colour without a name</li>
+      <li>Full Map / multibox connections — a packet cut short changes nothing</li>
+      <li>Full Map / multibox connections, follow-up on cut packets</li>
+      <li>Gamepad — inverted axes and vibration brought back as they were before 8f3811193 and 2a071dadf (owner)</li>
+      <li>Main menu footer — 'More FPS' sits at the horizontal centre of the footer (owner)</li>
+      <li>Facebook bubble tracker (FBTracking) restored as it was before 3b97abfb7 (owner: legacy, bring back)</li>
+      <li>HUD background blur is back as it was (owner) — the Settings &gt; HUD slider hudBlur (0-8 px backdrop blur behind the HUD panels, 0 = off by default) with its schema range, applyHudBlur (the #lm-hud-blur style, only while above 0) and its place in the Battery saver preset (0)</li>
+      <li>Dying Light expansion theme restored as it was before 8f91a74e9 (owner: legacy, bring back)</li>
+      <li>Full Map — the spectator calibration takes only sound evidence, and its food reference no longer allocates per pellet</li>
+      <li>Full Map — d is verified again across neighbouring tiles, not only on the main view</li>
+      <li>Merge timer in seconds restored (owner) — the &quot;Optimized mass (+/-2%) OR Merge timer (BETA)&quot; switch (optimizedMass, Settings &gt; Mass, on by default) and ogario/mergetimer.js are back as they were before fed43a9a6: switched off, the seconds until each own cell can merge…</li>
+      <li>Import settings — an import that changes anti-aliasing gives one message again</li>
+      <li>Shortcut bar — the 'Message Youtube Videos' row is back as it was (owner: the shortcuts are legacy and stay)</li>
+      <li>Shortcut bar — the 'Message Script Commands' row is back as it was (owner: the shortcuts are legacy and stay)</li>
+      <li>Shortcuts above the minimap — the admin row's 'disconnect enemies in 2 minutes' and 'disconnect enemies now' buttons are back as they were (owner: the shortcuts are legacy and stay)</li>
+      <li>Phones — a short tap on a player cell while spectating follows that player, always on, as a desktop left click (owner)</li>
+      <li>Mod Info window — Templates, Manual templates, Languages and Information restored as they were before 8db4824a5 (owner: legacy, bring back)</li>
+      <li>Menu text size, HUD text size, Game brightness and Game colour saturation brought back as they were before 84da69c09 and 03052decc (owner)</li>
+      <li>Desktop notification on a nick mention is back as it was (owner): Settings &gt; Chat mentionNotify (off by default), the browser permission request only right after the player's click or key with the 'notifications are blocked'…</li>
+      <li>Hotkeys brought back as they were (owner) — Multibox middle view, enlarge the minimap, precision zoom and the Hotkeys window's conflict list</li>
+      <li>Profile badges are back as they were before 906eb006b (owner's restore order): the Badges button in the profile stats…</li>
+      <li>Coach and objectives are back as they were before d67c509c6 (owner's restore order): the Coach (scores for survival, growth, splits, movement and retention with suggestions), its toast after every recorded game, the objectives…</li>
+      <li>Nick easter eggs restored as they were before 375cedc8b (owner: legacy, bring back): the nick EasterEgg1 renames you to 'Easter Egg', presses Play and loads extras/BleedingMod.js, EasterEgg2 does the same with…</li>
+      <li>Phones — the Joystick sensitivity slider (100-600, default 300) and the Response curve choice (Linear / Ease / Aggressive, default Linear) in the phone settings brought back as they were before a25466b63 (owner)</li>
+      <li>Phones, tap to follow — a touch on the canvas that is no tap no longer follows through the browser's emulated mouse click</li>
+      <li>Notification centre is back as it was (owner), off by default: ogario/modules/notifications.js…</li>
+      <li>Full Map — one copy of each cell drawn whatever the list order, no cells from unverified or closed spectators, no fade on top of a live copy, and ghost cells that hide only for the right reasons</li>
+      <li>Full Map — a steered multibox unit that is not verified yet no longer draws a cell twice where a verified spectator sees it too</li>
+      <li>Four Settings options restored as they were before 7e3a36800 (owner), each off by default, with their code and texts (old translations): Settings &gt; Sounds &quot;Sound at 16 pieces&quot; / &quot;back below 16&quot;…</li>
+      <li>Full Map / in-game spectator — three cut world updates in a row renew the socket instead of flushing its cells. agar.io world updates are incremental…</li>
+      <li>In-game Spectator — a hotkey for its follow / free camera switch (owner): hk-ingameSpectatorMode, no default key, label &quot;In-game Spectator: follow the player / move with the cursor (Premium)&quot; (settings.hk-ingameSpectatorMode, English; pack rebuilt)</li>
+      <li>Sound mixer is back as it was (owner), its extras off by default: ogario/modules/notifications.js again works out each sound's volume per channel (chat, commands, gameplay, notifications) times the master volume…</li>
+      <li>Full Map / multibox — the copy drawn in another copy's place keeps the jelly shape</li>
+      <li>Game Over card Share, Download match card and the invite link, and the ?ref= pages, are back as they were (owner)</li>
+      <li>Mass-loss alert, movement direction arrow and screen-edge arrows are back as they were before 53dbec7e1 (owner's restore order), off by default</li>
+      <li>Merge timer in seconds and merge progress rings, one or the other also for older saves: a saved, imported or loaded set with Optimized mass off (the seconds timer on) and Merge progress rings on…</li>
+      <li>Full Map — one spectator mode, tiles that keep their slot, fresh cameras only</li>
+      <li>Full Map — a settled tile stays live whatever the camera cadence, 114 checked before closing, Full Map refused before anything closes, no Full Map in Teams / Battle Royale (owner)</li>
+      <li>Full Map only on a server with at most 180 players (owner) — its 15 extra connections must not overload or get kicked from a crowded server</li>
+      <li>Full Map freshness reads the world time of a whole update only: Spect._lmWorldStamp is _lmWorldAt, which updateCells now sets once an update is parsed to its end…</li>
+      <li>Replays — every game is recorded and only the latest game stays in memory (owner: &quot;it should only keep the latest&quot;)</li>
+      <li>Radial command menu and Screenshot window are back as they were before 4c0c1824e (owner's restore order): the radial menu (hold its key, point, release; a short press keeps it open for a tap; Esc closes it), its editor…</li>
+      <li>Player profile favourite stars and search are back as they were before b9427973b and 3efe5a68c (owner's restore order), on top of the player profiles that Skin Collections became: the star above every profile in the skins panel…</li>
+      <li>Language packs — translation pass for the 15 languages (owner: &quot;update the language packs&quot;)</li>
+      <li>Nick easter egg EasterEgg1 works again after the Mod Info window was opened. extras/legendhelper.js (loaded when Mod Info opens) had its own copies of openbleedmod / openrotatingmod, restored with b4a9f062b: as later global…</li>
+      <li>Spectator director is back as it was before d30c79a04 and 76d192011 (owner's restore order): ogario/modules/director.js (its window, auto camera, watchlist, broadcast HUD, camera bookmarks and leaderboard history) with its…</li>
+      <li>Language packs — the FAQ anti-lag answer names the Battery saver preset by its button text in el, es, fr and de…</li>
+      <li>Sound mixer — LMNotifications.play(audio, channel, gain) takes an optional third gain (0..1, default 1) that lowers one sound inside its channel: its volume is the channel volume x master x gain, a gain above 1 or below 0 is clamped and a…</li>
+      <li>LMEvents — the death event says whose death it is and whether the game goes on, and a new disconnect event reports a closed game connection. death now carries unit (0 = the main player) and scope: 'unit' while the main player or another…</li>
+      <li>Spawn burst — startSpawnBurst(x, y, colour) is the presentation-only part of the spawn effect (rings and rays at a world point for 1.4 s on the existing effect pass, any server, no death screen, game state or server check). triggerSpawnEffect…</li>
+      <li>Discover features is back as it was before 723a423aa (owner's restore order): ogario/modules/discovery.js (the feature cards with their switches, Open and Show in settings, and the &quot;What works on this server&quot; table window), its…</li>
+      <li>Mod Info page — the YouTube video messages and the 6 message commands are named again in 'More Stuff' (extras/helper.html, text site.helper.more). dbf1c95aa took them out when the Message Youtube Videos and Message Script Commands rows were…</li>
+      <li>Docs after today's restores — the home page update notes, knowledge files and llms-full.txt describe what exists again</li>
+      <li>Lab is back as it was before 7c8c800d4 (owner's restore order): ogario/modules/lab.js (LMLab: experiments that modules and plugins register, each with its switch, stored in lmLab) with its loader, its Experiments group with &quot;Turn…</li>
+      <li>Dying Light — optimized copies of its pictures and sounds with a manifest the runtime can read (banners/dyinglight/manifest.json)</li>
+      <li>Expanding Land reward reminder bell and the leaderboard &quot;pass&quot; toast are back as they were before 32cc9096c and 426d9959d (owner's restore order), off by default</li>
+      <li>Dying Light can be turned on and off without a reload and without touching the player's settings. extras/dyinglight.js (still the entry point) is now window.LMDyingLight: state off / loading / on / disabling with a generation…</li>
+      <li>Dying Light uses the optimized copies of its pictures (banners/dyinglight/manifest.json): the fallback skin key is skins/zombie-512.webp (the 512 px of the WebGL skin layers) and the map scene backgrounds/back0-1920.webp, instead…</li>
+      <li>Dying Light in the world renderers through one skin key and one background provider. lmWorldSkinKey(cell, normalKey): the cell's own key from customSkinKey always wins (also while it loads, failed or is a video)</li>
+      <li>Dying Light skin — the mass of a cell comes from its size, in LMDyingLight.getFallbackSkinKey and the renderers' lmDlSkinCell alike (more than 12, as before). cell.mass is only kept while the cell's mass label is drawn, so with Show mass off…</li>
+      <li>Player profile favourite stars removed again with what they did (owner): the star above every profile in the skins panel, its click / key handlers and the save of the fav field, the gold ring on a favourite, their CSS, the &quot;*&quot;…</li>
+      <li>Command Centre is back as it was before 6e4a009e7 (owner's restore order; supersedes its deletion): ogario/modules/commandcentre.js…</li>
+      <li>Dying Light off really stays off in three cases</li>
+      <li>Full Map food — copies of one pellet are grouped the same whatever order they came in</li>
+      <li>Full Map food — a steered multibox unit that is not verified yet gets its pellets drawn again, the list stays cheap when copies come in another order, pellets keep their Rainbow colour over a rebuild, and a rebuild no longer loses an unverified…</li>
+      <li>Player profile search removed with what it did (owner) — the search box above the profiles in the skins panel (shown with more than 15 profiles, by nick, clan tag or skin link), its 'no profile matches' line, lmProfileMatches, _lmProfileTools / _lmProfileFilter, their input and…</li>
+      <li>Dying Light no longer leaves its zombie picture in the page after it is turned off</li>
+      <li>Command Centre — the note on the removed Skin collections stars no longer says the player profiles have favourites and a search (both removed, 750fce392 and 9acc9a052)</li>
+      <li>Hotkeys window — the Hotkey conflicts section and its Show all conflicts (keys, mouse buttons, gamepad) button are removed with what they did (owner 2026-11-28 04:22)</li>
+      <li>New shipped defaults from the owner's settings (no personal data): they fill only keys a player never saved and Restore defaults</li>
+      <li>Dying Light effects — six zombie designs, themed death particles, its spawn burst and Game Over card, each suppressible on its own</li>
+      <li>Dying Light spawn burst — an LMEvents spawn event of the practice arena or a replay (its context) starts no burst</li>
+      <li>The N key's Scan trick note in knowledge/controls.json says what it does (the cell heads far toward the cursor while held; with the left mouse button too, one of 16 directions), and knowledge/techniques.json gives its default key…</li>
+      <li>Default menu background is the owner's picture (https://i.imgur.com/oNKOdq4.png) instead of the old pattern: defaultSettings.menuBg, so LM_THEME_DEFAULTS, Restore default and the Theme workshop's fallback for a theme that names…</li>
+      <li>Dying Light spawn burst at the player on every server — it took its point from getPlayerX(), which adds the border offset (mapOffsetX, the centred map coordinate), while the burst is drawn in the cells' own coordinates, so on a server whose border is not centred…</li>
+      <li>Full Map — Spect.isOutsideServerView removed (no caller in the game: the cell parser that used it was cleaned up earlier, only debugviewports.js still called it)</li>
+      <li>Freeze detector — a world update counts only once it was read whole</li>
+      <li>Lowresskins/ — the 1,799 byte-identical copies of vanillaskins/ files are deleted (75.75 MiB)</li>
+      <li>Legend Express update notice — the extension is no longer told to update to 1.9 while the Chrome Web Store still has 1.8.5</li>
+      <li>Presets — one save per preset, per Undo preset and per import instead of one per changed key, and Undo preset after an import uses the copy the import brought</li>
+      <li>Dead code of the removed mouse controls block removed — window.MouseClicks, addPresetBox2 / addPresetBox3 (the dropdowns of the old mouse buttons) and changeleftCmd, changerightCmd, changemiddleCmd, change4Cmd and change5Cmd (their save handlers)</li>
+      <li>Command Centre — a star or recent entry of a removed item no longer points at another removed one</li>
+      <li>Dying Light — the Game Over card CSS line is marked as CSS for the text scanner (i18n.js failed on it as hard-coded text)</li>
+    </ul>
+    <p><a href="https://github.com/jimboy3100/jimboy3100.github.io/commit/e7f78bf947c488afc9a253c74115246b3a8a643b">Version commit on GitHub</a></p>
+    <p><a href="/changelog.html">All releases</a> | <a href="/rss.xml">RSS</a> | <a href="/play.html">Play Legend Mod</a></p>
+  </main>
+</body>
+</html>

@@ -43,7 +43,7 @@
         "agario/live/**", "languages/LanguagePack*.js", "languages/lm-*.js", "developers/i18n/src/**",
         "LMexpress/mobileApp/**", "LMexpress/LegendExpressExtension*.zip", "knowledge/**", "llms*.txt",
         "skins/skins.html", "skins/skins3.html", "skins/skinsworking.html", "extras/website/index*.html",
-        "Lc/Lc.html", "play.html", "index.html", "VERSION.txt", "monitor/**",
+        "Lc/Lc.html", "play.html", "index.html", "VERSION.txt", "monitor/**", "releases/**",
         "developers/audit/public-urls.json", "developers/audit/manifest.json", "developers/audit/deletion-guard.js",
         "developers/tests/repo-integrity.js", ".github/workflows/tests.yml"
     ],

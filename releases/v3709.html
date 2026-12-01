@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Legend Mod v3.709: Texts, Show viewports &amp; Full Map health</title>
+  <meta name="description" content="Release notes for Legend Mod v3.709. Rotate Map keeps the World Spectate pan on its place Texts — Maximum Multibox players (default 2), unused rotation key">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://www.legendmod.ml/releases/v3709.html">
+  <link rel="alternate" type="application/rss+xml" title="Legend Mod Changelog" href="https://www.legendmod.ml/rss.xml">
+  <link rel="stylesheet" href="/css/website/public-site.css">
+  <link rel="icon" href="/favicon.ico">
+  <meta property="og:site_name" content="Legend Mod">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Legend Mod v3.709: Texts, Show viewports &amp; Full Map health">
+  <meta property="og:description" content="Release notes for Legend Mod v3.709. Rotate Map keeps the World Spectate pan on its place Texts — Maximum Multibox players (default 2), unused rotation key">
+  <meta property="og:url" content="https://www.legendmod.ml/releases/v3709.html">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://www.legendmod.ml/releases/v3709.html#release-notes",
+  "url": "https://www.legendmod.ml/releases/v3709.html",
+  "headline": "Legend Mod v3.709: Texts, Show viewports & Full Map health",
+  "description": "Release notes for Legend Mod v3.709. Rotate Map keeps the World Spectate pan on its place Texts — Maximum Multibox players (default 2), unused rotation key",
+  "mainEntityOfPage": "https://www.legendmod.ml/releases/v3709.html",
+  "inLanguage": "en",
+  "genre": "Software release notes",
+  "isPartOf": {
+    "@type": "WebPage",
+    "@id": "https://www.legendmod.ml/changelog.html"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "@id": "https://www.legendmod.ml/releases/v3709.html#software-release",
+    "name": "Legend Mod",
+    "softwareVersion": "3.709",
+    "isPartOf": {
+      "@id": "https://www.legendmod.ml/#app"
+    }
+  }
+}
+  </script>
+</head>
+<body class="lm-web-doc">
+  <main lang="en" data-i18n-off="English release notes from the git history">
+    <p><a href="/">Legend Mod</a> / <a href="/changelog.html#v3709">Changelog</a></p>
+    <h1>Legend Mod v3.709: Texts, Show viewports &amp; Full Map health</h1>
+    <p>Release date: <time datetime="2026-11-28">2026-11-28</time></p>
+    <h2>Release notes</h2>
+    <ul>
+      <li>Rotate Map keeps the World Spectate pan on its place</li>
+      <li>Texts — Maximum Multibox players (default 2), unused rotation keys removed, translation pass for the 15 languages</li>
+      <li>Show viewports — a Multibox player's box says its slot (P1 ... P6) in its slot colour</li>
+      <li>Full Map health — connected, calibrated, covering and contributing counted apart</li>
+      <li>Multibox — one &quot;Inactive players&quot; choice (Keep moving / Stay still) replaces the keep-moving and freeze switches</li>
+      <li>Language packs — Multibox &quot;Inactive players&quot; choice (Keep moving / Stay still) in all 15 languages</li>
+      <li>Multibox — profile without a colour keeps the server colour</li>
+      <li>Rotate Map — a paused player keeps its hold point</li>
+      <li>Ghost cells — being near or owning a cell is not being the ghost's player</li>
+      <li>Spectator / multibox packets — known cells found by raw id, removed pellets reused</li>
+      <li>Multibox / Full Map hide step — the search index is kept between world packets</li>
+      <li>Player Monitor and history — the clan tag of a player whose Legend Mod build sends only the hashed tag (an older cached LMexpress / extension) is shown as the real tag when another player with the same tag sent both (the same tag gives the same hash)</li>
+      <li>Multibox camera (handoff section 8) — the &quot;when close&quot; frame for 3-6 players no longer depends on slot order, and a stalled unit no longer pulls the frame</li>
+      <li>Multibox — a unit always spawns with its slot profile's nick (the glow setting is the glow only)</li>
+      <li>Multibox &quot;Keep moving&quot; — an inactive player runs on where it was actually going (the aim it last sent), not toward the raw cursor</li>
+      <li>Full Map food — stale sources keep pellets except where a fresh view shows them gone</li>
+      <li>Multibox input at the end of a life — a lost socket, removal, Multibox off or server change of the unit you steer ends its Pause, permanent feed and aim lock</li>
+      <li>Multibox / Full Map hide step — the kept search index is checked once per hide step, not once per LM.time</li>
+      <li>Multibox focus (handoff sections 2-4) — a manual choice follows the spawn focus, a lost socket hands the focus on, the focus is resolved before anything acts</li>
+      <li>Multibox — spawn requests by kind (hello, login answer, game over, manual) and the login popup bound to its socket and slot</li>
+      <li>Multibox — a unit's own death auto-respawns once by itself when no game over (102 type 62) comes within 1.5 s</li>
+      <li>Ghost cells — owned cells, the main socket's freshness and the board rows are evidence, not identity</li>
+      <li>Multibox spawn requests — the death's one auto-respawn waits for the 2 s limit instead of being lost, and only a request that went out counts</li>
+      <li>Ghost cells — one colour per other connection in the same-nick twin test, whichever copy is drawn (FM-01)</li>
+      <li>Full Map food — a stalled main socket's pellet a newer fresh view shows gone leaves the drawn list only</li>
+      <li>Full Map — a source contributes only after a whole world update on its current socket</li>
+      <li>Ghost cells — label, skin, leaderboard mass/sector, targeting and follows use the list's own rows, not the current board's rank</li>
+      <li>Multibox spawn lifecycle — an accepted request satisfies the death's recovery, respawn kept through the 2 s limit, one eligibility test</li>
+      <li>Multibox — the split guide of the controlled player only, also with Follow Mouse (it drew over P1's cells and every unit's cells, LM.playerCellsMulti, while a split goes only to the controlled player)</li>
+      <li>HUD edge arrows — with multibox, an arrow toward each of your other players off the screen</li>
+      <li>HUD edge arrows — an own player in the team list gets only its P&lt;n&gt; arrow</li>
+      <li>Minimap — a trail for each multibox player, in its slot colour, kept by slot</li>
+      <li>Ghost cells — the reach grid is kept while the ghosts in view are the same</li>
+      <li>Coach — the toast after each game is a setting (coachToast, off by default) in Settings &gt; Stats and on the Analytics card</li>
+      <li>Director — a nick known for two ghosts names neither (the camera keeps its last spot, held)</li>
+      <li>Dying Light in a replay — a turn-off by the player holds over the recording's off and on points until the playback session ends</li>
+      <li>Multibox / Full Map — a connection that fails while it is made or closed leaves nothing open</li>
+      <li>Dying Light 3.0 described as it is now in the README, the features page, the knowledge files (features, settings, modules), llms-full.txt and developers/LMEvents.md: turning it on and off by its banner…</li>
+      <li>Dying Light on phones — story lines clear of the phone buttons, sound started by the first touch, small scenes, fewer wake-ups</li>
+      <li>Language packs — the 21 unused texts of the 2020 Dying Light theme are removed (misc.dl.*: its 'settings will be lost' question, the YouTube songs and picture names, the hint to its old tab, the game quotes and 'Server Changed')</li>
+      <li>Multibox login — a popup answers or cancels only the request that opened it</li>
+      <li>Dying Light director — its once-a-second tick makes no new strings for the scene and the light of the hour</li>
+      <li>Dying Light — a moving fog over the scene, on the background canvas only</li>
+      <li>Full Map follows — a player's identity, never a hint, a rank or a first nick match (FM-R01 R02 R03 R06 R07)</li>
+      <li>Multibox aim — a crazy double split holds the player it was pressed for</li>
+      <li>Multibox — a unit's first centre no longer writes window.targetingLeadX/Y (no reader of it is left: the commander marker it fed is not drawn)</li>
+      <li>Multibox — whole unit packet decode in the one error boundary</li>
+      <li>Dying Light — the core's start reads the old flag safely when the browser blocks the storage (the read threw and stopped the rest of ogario.v4.js)</li>
+      <li>Dying Light — titles in a horror type and the phase of the day on the clock</li>
+      <li>Dying Light theme — readable menu, HUD and Game Over texts (WCAG AA 4.5:1)</li>
+      <li>Dying Light — no flashing when a replay is sought across the phases</li>
+      <li>Multibox focus — Play ends the choices still waiting</li>
+      <li>Dying Light on phones — a story line at the top centre replaces the one still there (one fixed spot, not stacked like the popups), so a radio line and nightfall within 6 s no longer lie over each other</li>
+      <li>Dying Light — the replay's light and fog still follow seeks given faster than 20 / 10 a second</li>
+    </ul>
+    <p><a href="https://github.com/jimboy3100/jimboy3100.github.io/commit/b2d1127189ee9568a7aacdd363cf734b72703ab8">Version commit on GitHub</a></p>
+    <p><a href="/changelog.html">All releases</a> | <a href="/rss.xml">RSS</a> | <a href="/play.html">Play Legend Mod</a></p>
+  </main>
+</body>
+</html>

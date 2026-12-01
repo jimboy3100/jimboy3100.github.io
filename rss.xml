@@ -173,5 +173,1053 @@
       <description>Mobile UX — multibox indicator, joystick response curve, zoom and free-spectate buttons</description>
     </item>
 
+    <item>
+      <title>v3.689 — Smooth bot rotation &amp; Hotkeys window</title>
+      <link>https://www.legendmod.ml/changelog.html#v3689</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3689</guid>
+      <pubDate>Thu, 26 Nov 2026 16:55:06 +0000</pubDate>
+      <description>Smooth bot rotation — persistent direction and movement lerp · Hotkeys window — the key list ends where the instructions start again</description>
+    </item>
+
+    <item>
+      <title>v3.688 — Skin field &amp; Chat mentions</title>
+      <link>https://www.legendmod.ml/changelog.html#v3688</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3688</guid>
+      <pubDate>Thu, 26 Nov 2026 16:36:27 +0000</pubDate>
+      <description>Skin field — a skin link typed without https:// (i.imgur.com/..., an imgur page link) is saved and played as https://, but the skin preview and the profile box loaded it as a path on this site and stayed empty · Chat mentions — a chat line with your nick was marked only in the chat box · Copy leaderboard (hotkey and the leaderboard menu's copy button) and TK &amp; ALL: the rows were copied run together (&quot;1. Alice2. Bob3. Carl&quot;)</description>
+    </item>
+
+    <item>
+      <title>v3.687 — Every language but English</title>
+      <link>https://www.legendmod.ml/changelog.html#v3687</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3687</guid>
+      <pubDate>Thu, 26 Nov 2026 16:16:26 +0000</pubDate>
+      <description>Theme &gt; HUD leaderboard, team list and minimap image URL — emptying the URL gives the box its normal look back (it kept an empty image at 0.8 opacity for the rest of the session, also after the Team5 and troll chat commands put the image back) · Every language but English — the Settings tab's Copy debug info link keeps its own name (the language pack handler counted the restore links by position, so it was called Restore theme default settings while the Theme tab's restore link stayed in English) · A long leaderboard (20 rows on a 1366 x 768 window, e.g. on Expanding Land) no longer reaches…</description>
+    </item>
+
+    <item>
+      <title>v3.686 — Settings profiles</title>
+      <link>https://www.legendmod.ml/changelog.html#v3686</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3686</guid>
+      <pubDate>Thu, 26 Nov 2026 16:14:12 +0000</pubDate>
+      <description>Settings profiles — a profile's changes list names Game stats position by its label in every language (it showed the raw key statsPosition)</description>
+    </item>
+
+    <item>
+      <title>v3.685 — HUD text size</title>
+      <link>https://www.legendmod.ml/changelog.html#v3685</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3685</guid>
+      <pubDate>Thu, 26 Nov 2026 16:12:35 +0000</pubDate>
+      <description>HUD text size — the slider is in Theme &gt; HUD right after HUD scale (it multiplies the HUD scale) instead of Settings &gt; Accessibility · Fix 16 bot code defects (P0 crashes, P1 functional, P2 design)</description>
+    </item>
+
+    <item>
+      <title>v3.684 — Show/hide HUD</title>
+      <link>https://www.legendmod.ml/changelog.html#v3684</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3684</guid>
+      <pubDate>Thu, 26 Nov 2026 15:58:11 +0000</pubDate>
+      <description>Show/hide HUD — Alt+H is the one HUD hide and does what Screenshot mode did: it hides the whole HUD (also Legend Mod boxes, windows and popups) and keeps the game view with a small Capture / x chip</description>
+    </item>
+
+    <item>
+      <title>v3.683 — Game stats position</title>
+      <link>https://www.legendmod.ml/changelog.html#v3683</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3683</guid>
+      <pubDate>Thu, 26 Nov 2026 15:47:17 +0000</pubDate>
+      <description>Game stats position — the &quot;Game stats at the top&quot; and &quot;Game stats at the bottom centre&quot; switches are one &quot;Game stats position&quot; choice in Settings &gt; HUD: Top left (the default as before), Bottom left or Bottom centre</description>
+    </item>
+
+    <item>
+      <title>v3.682 — Window stacking, Ingame Spectator &amp; Show viewports</title>
+      <link>https://www.legendmod.ml/changelog.html#v3682</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3682</guid>
+      <pubDate>Thu, 26 Nov 2026 15:36:29 +0000</pubDate>
+      <description>Window stacking — Esc with a menu page in front of windows no longer throws when the key event's target is not a page element (window.dispatchEvent on window, or no target) · Ingame Spectator — pressing Play closed only the spectator's switch, not its connection, so it kept running unseen and the next press of the hotkey or the top bar button did nothing · Show viewports — with Expanding Land World Spectate (Full Map) open, the boxes 2, 3 of the multibox units were sized from the main camera's zoom, so zoomed out over the whole map they grew far past the map</description>
+    </item>
+
+    <item>
+      <title>v3.681 — FAQ and Features pages &amp; Mass format</title>
+      <link>https://www.legendmod.ml/changelog.html#v3681</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3681</guid>
+      <pubDate>Thu, 26 Nov 2026 15:26:51 +0000</pubDate>
+      <description>FAQ and Features pages — a controller works as soon as it is connected (the pages still said to turn on Gamepad / controller support first, which is always on now) · Mass format — &quot;Short mass&quot; and the &quot;Mass format&quot; slider are one &quot;Mass format&quot; choice in Settings &gt; Mass: Exact (12345), Short (12.3k, the default as before) or Auto (exact below 10000, then 12.3k, 123k, 1.2M)</description>
+    </item>
+
+    <item>
+      <title>v3.680 — Tools tab &amp; Theme &gt; HUD &quot;Rounded corners&quot;</title>
+      <link>https://www.legendmod.ml/changelog.html#v3680</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3680</guid>
+      <pubDate>Thu, 26 Nov 2026 15:06:54 +0000</pubDate>
+      <description>Tools tab — Hide Shortcuts | Hide Everything on the first row · Theme &gt; HUD &quot;Rounded corners&quot; — the switch takes its name in the new language at once on Choose Language, like the other Theme tab rows</description>
+    </item>
+
+    <item>
+      <title>v3.679 — Mouse buttons are hotkeys</title>
+      <link>https://www.legendmod.ml/changelog.html#v3679</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3679</guid>
+      <pubDate>Thu, 26 Nov 2026 14:45:15 +0000</pubDate>
+      <description>Theme tab and Hotkeys window in every language but English — each row has its own setting's name again · Mouse buttons are hotkeys — every key field takes the right button, wheel click and side buttons 4 / 5 (Shift + left click the left button) next to its key, and a bound button runs its command once per press like a key…</description>
+    </item>
+
+    <item>
+      <title>v3.678 — Theme workshop &amp; Replay Studio</title>
+      <link>https://www.legendmod.ml/changelog.html#v3678</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3678</guid>
+      <pubDate>Thu, 26 Nov 2026 14:43:02 +0000</pubDate>
+      <description>Theme workshop — a preview and its Revert never write the stored theme… · Replay Studio — while a seek or a step backwards is rebuilt, the last frame is held up to 5 s between two slices (was 1 s: a loaded device stalled 1 to 3 s between slices and the frames then showed the world half rebuilt) · Where-to-find texts match the menu as it is now — Custom macros' &quot;Hotkey: not set&quot; note has a button that opens the Hotkeys window at the slot's &quot;Custom macro N&quot; row (scrolled to, blinking, through the Command Centre reveal, which now also takes key rows of the Hotkeys window)…</description>
+    </item>
+
+    <item>
+      <title>v3.677 — Mobile UX</title>
+      <link>https://www.legendmod.ml/changelog.html#v3677</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3677</guid>
+      <pubDate>Thu, 26 Nov 2026 14:37:07 +0000</pubDate>
+      <description>Mobile UX — fix audit defects B1-B7</description>
+    </item>
+
+    <item>
+      <title>v3.676 — The Lab is part of the User Scripts window</title>
+      <link>https://www.legendmod.ml/changelog.html#v3676</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3676</guid>
+      <pubDate>Thu, 26 Nov 2026 14:17:56 +0000</pubDate>
+      <description>The Lab is part of the User Scripts window — the &quot;Lab (experimental)&quot; section is gone from the Settings tab (its note, &quot;No experiments right now&quot; and Reset Lab)</description>
+    </item>
+
+    <item>
+      <title>v3.675 — Mobile UX</title>
+      <link>https://www.legendmod.ml/changelog.html#v3675</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3675</guid>
+      <pubDate>Thu, 26 Nov 2026 14:08:24 +0000</pubDate>
+      <description>Mobile UX — wave button, stats-teamboard overlap fix, hudFade slider, top-10 leaderboard</description>
+    </item>
+
+    <item>
+      <title>v3.674 — Hotkeys window &amp; Theme &gt; Images</title>
+      <link>https://www.legendmod.ml/changelog.html#v3674</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3674</guid>
+      <pubDate>Thu, 26 Nov 2026 13:57:17 +0000</pubDate>
+      <description>Hotkeys window — the x next to a key field clears the key again with a real click or tap · Theme &gt; Images — a cursor picked from the cursor list is saved like the tab's other controls · Loading with Rounded HUD saved (Tools tab) — no error any more · Loading with Show Timer Calc. saved (Tools tab) — no error any more · Clock (Settings &gt; Stats &gt; Show current time) — a clock switched on is shown again after a reload (every load hid it while the switch stayed on, so no clock was visible anywhere)</description>
+    </item>
+
+    <item>
+      <title>v3.673 — Mobile UX &amp; Dropdown lists</title>
+      <link>https://www.legendmod.ml/changelog.html#v3673</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3673</guid>
+      <pubDate>Thu, 26 Nov 2026 13:42:14 +0000</pubDate>
+      <description>Mobile UX — fix follow-up defects — drawer, radial scope, chat gen, slider · Dropdown lists — a dark select's open list kept the browser's white background with the light theme text, so the choices could not be read (Discover &gt; This server and other LM windows)</description>
+    </item>
+
+    <item>
+      <title>v3.672 — Zoom levels</title>
+      <link>https://www.legendmod.ml/changelog.html#v3672</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3672</guid>
+      <pubDate>Thu, 26 Nov 2026 13:31:41 +0000</pubDate>
+      <description>Zoom levels — the zoom bookmarks were the zoom level hotkeys again, now they are one: &quot;Save the current zoom as zoom level 1-5&quot; (no default keys) and Zoom level 1-5 (Alt+1-5) then go to that zoom, otherwise to their fixed zoom as before</description>
+    </item>
+
+    <item>
+      <title>v3.671 — Mobile UX</title>
+      <link>https://www.legendmod.ml/changelog.html#v3671</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3671</guid>
+      <pubDate>Thu, 26 Nov 2026 13:19:33 +0000</pubDate>
+      <description>The remaining live extras pages in the player's language (16 languages): the Mega FFA promo shown on the home page (2020.html), the 2020 promo, social icons, scrambled quote and members banners of the clan page, the clan history… · Mobile UX — fix audit defects A1-A5, chat bugs, gear guard</description>
+    </item>
+
+    <item>
+      <title>v3.670 — Mobile UX &amp; Language packs</title>
+      <link>https://www.legendmod.ml/changelog.html#v3670</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3670</guid>
+      <pubDate>Thu, 26 Nov 2026 12:50:35 +0000</pubDate>
+      <description>Mobile UX — M4 combat ergonomics, M5 compact HUD, M6 performance, built-in presets · Language packs — rebuilt for the new mobile texts in misc.json (generated files were out of date again)</description>
+    </item>
+
+    <item>
+      <title>v3.669 — Mobile UX, Friends while logged out &amp; Leagues &gt; More Prizes without prize data</title>
+      <link>https://www.legendmod.ml/changelog.html#v3669</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3669</guid>
+      <pubDate>Thu, 26 Nov 2026 12:30:36 +0000</pubDate>
+      <description>Mobile UX — M1 event-driven state sync, M2 chat send/dismiss separation, M3 extended editor controls, M6 ResizeObserver · Esc with two windows open that close on Esc (Analytics, Radial menu / Screenshot / Skin collections, Custom Macros): only the window in front closes, the next Esc the other one… · Friends while logged out — one toast says it, no browser alert any more (the alert stopped the game and a toast said it again) · Leagues &gt; More Prizes without prize data — the toast says it as before, the console gets a warning instead of an error (it is an expected state) · User Scripts &gt;…</description>
+    </item>
+
+    <item>
+      <title>v3.668 — HUD editor</title>
+      <link>https://www.legendmod.ml/changelog.html#v3668</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3668</guid>
+      <pubDate>Thu, 26 Nov 2026 12:04:55 +0000</pubDate>
+      <description>Fix Legend Clan canonical to match sitemap URL · HUD editor — the minimap canvases get the minimap's size before the game first draws it…</description>
+    </item>
+
+    <item>
+      <title>v3.667 — Replay Studio</title>
+      <link>https://www.legendmod.ml/changelog.html#v3667</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3667</guid>
+      <pubDate>Thu, 26 Nov 2026 11:09:10 +0000</pubDate>
+      <description>Replay Studio, seeking and playing backwards — the packets handled again to rebuild a moment change only the world: no chat line twice (the chat box shows the lines up to the moment, each once; seeking back takes the later ones out), no chat sound, toast, kill feed line…</description>
+    </item>
+
+    <item>
+      <title>v3.666 — Tests, Knowledge &amp; Team waves from Delta</title>
+      <link>https://www.legendmod.ml/changelog.html#v3666</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3666</guid>
+      <pubDate>Thu, 26 Nov 2026 10:49:21 +0000</pubDate>
+      <description>Tests — the Game Over share probe waits for the match card image to be ready (a flag on the Share button set when the image is drawn) instead of a fixed 1.2 s, which a busy machine at a low frame rate did not reach · Knowledge — expand FAQ to 48 entries, add monitor/sound/deathrecap features, update llms-full.txt · Team waves from Delta — a Delta player's wave is no longer dropped when its playerID (a tab ID) equals our relay ID</description>
+    </item>
+
+    <item>
+      <title>v3.665 — Privacy and Terms pages &amp; Replay links and files</title>
+      <link>https://www.legendmod.ml/changelog.html#v3665</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3665</guid>
+      <pubDate>Thu, 26 Nov 2026 09:38:08 +0000</pubDate>
+      <description>Privacy and Terms pages opened from the game with its theme — they use the full Theme Bridge stylesheet, so their background, text and headings take the theme's colours and the theme's background image fills the window… · Privacy and Terms pages — &quot;Back to Expanding Land&quot; goes to expanding.land (on www.legendmod.ml it opened the Legend Mod home page) · The moved LMexpress/privacy.html keeps the language and theme it was opened with (#lm= / ?lm=) when it forwards to privacy.html#extension (it dropped them, so the policy showed in English without the theme) · Privacy and Terms pages of…</description>
+    </item>
+
+    <item>
+      <title>v3.664 — Replay Studio, playing backwards</title>
+      <link>https://www.legendmod.ml/changelog.html#v3664</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3664</guid>
+      <pubDate>Thu, 26 Nov 2026 09:19:08 +0000</pubDate>
+      <description>Replay Studio, playing backwards — each step now shows the world of that moment (handling earlier packets again left removed and eaten cells gone and kept cells from later on)</description>
+    </item>
+
+    <item>
+      <title>v3.663 — Settings profiles, Settings menu &amp; Windows</title>
+      <link>https://www.legendmod.ml/changelog.html#v3663</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3663</guid>
+      <pubDate>Thu, 26 Nov 2026 09:05:24 +0000</pubDate>
+      <description>Settings profiles — Update on a gameplay-only set saved before the ring colours moved to the theme keeps it gameplay-only (it updates just its ring colours; it saved the whole current theme into it, so applying it later replaced the theme) · Settings menu — the list's scrollbar follows its content (rows added later, a section opened, a language or text size change): its thumb and scroll range were left at the old size until the list was scrolled, because the list's height and the… · Windows — Esc in a menu page opened over windows (Command Centre, User Scripts hotkey) brings the windows back…</description>
+    </item>
+
+    <item>
+      <title>v3.662 — Gamepad profiles</title>
+      <link>https://www.legendmod.ml/changelog.html#v3662</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3662</guid>
+      <pubDate>Thu, 26 Nov 2026 08:56:25 +0000</pubDate>
+      <description>Legend Express userscript 1.8.7 and extension 1.8.5 — agar.io showed a white page instead of Legend Mod. window.stop() at document start marks agar.io's page parser as aborted, and the browser then ignores the later document.open()/write() of play.html · Gamepad profiles — the old Gamepad window setups all become gamepad profiles (one whose name a gamepad profile has, with other buttons, gets a number; one with the same buttons under its own name is kept; names like &quot;constructor&quot; work)</description>
+    </item>
+
+    <item>
+      <title>v3.661 — GPU skin upload, Who ate you &amp; Game Over Share</title>
+      <link>https://www.legendmod.ml/changelog.html#v3661</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3661</guid>
+      <pubDate>Thu, 26 Nov 2026 07:54:27 +0000</pubDate>
+      <description>GPU skin upload — when the skin layers cannot be drawn into (an incomplete framebuffer, asked once per texture array), the skin is uploaded from its canvas instead of being marked as uploaded with nothing drawn · Who ate you — kept by one rule for Eaten by, Match history, Death recap and Kill feed, for the server's report and the one seen in the game, and the guard against naming your own multibox unit works with any of them… · Game Over Share — the match card image is drawn while the card is shown, so the share sheet opens at the tap (a browser refuses it a moment later)</description>
+    </item>
+
+    <item>
+      <title>v3.660 — Command Centre, Match history (History tab of Analytics) &amp; Renderer</title>
+      <link>https://www.legendmod.ml/changelog.html#v3660</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3660</guid>
+      <pubDate>Thu, 26 Nov 2026 07:37:39 +0000</pubDate>
+      <description>Settings profiles, backups and Undo saved before the video volume and ring colour changes keep them: a set with the old Video skins volume is folded into Video skin sound level… · Command Centre — a button in the Tools tab (under User Scripts) opens it, so it is reachable by touch on phones and tablets without a keyboard, a hotkey or the quick bar · Match history (History tab of Analytics) — the chosen Account (server) list stays chosen when the window is drawn again (opened again, a language change), an open list goes back to This device after a logout or an account change… · Main menu in a…</description>
+    </item>
+
+    <item>
+      <title>v3.659 — One place per purpose &amp; Design</title>
+      <link>https://www.legendmod.ml/changelog.html#v3659</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3659</guid>
+      <pubDate>Thu, 26 Nov 2026 07:19:18 +0000</pubDate>
+      <description>One place per purpose — the Settings presets are the one list of starter setups… · Design — add lm-theme-bridge.js to knowledge and companion-guide pages</description>
+    </item>
+
+    <item>
+      <title>v3.658 — Replay Studio plays every replay and the old replay window is removed</title>
+      <link>https://www.legendmod.ml/changelog.html#v3658</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3658</guid>
+      <pubDate>Thu, 26 Nov 2026 07:04:09 +0000</pubDate>
+      <description>Replay Studio plays every replay and the old replay window is removed: the Replay button of the Home tab, Command Centre &gt; Replays, replay^ server tokens, Death recap links and ?replay= links (with replayStart / replayEnd) open…</description>
+    </item>
+
+    <item>
+      <title>v3.657 — Leaderboard, HUD editor &amp; Windows</title>
+      <link>https://www.legendmod.ml/changelog.html#v3657</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3657</guid>
+      <pubDate>Thu, 26 Nov 2026 06:45:48 +0000</pubDate>
+      <description>Leaderboard — names with decorative characters (stacked accents, Javanese ornaments, tall scripts) no longer draw into the rows above and below: each row clips its text at its own top and bottom… · HUD editor — the names of boxes that share a corner (stats line, phone stats, team list, chat box at the top left on phones; target and target panel) no longer lie on top of each other or under a resize handle: a name keeps its usual spot… · Windows — the window opened or touched last is in front: User Scripts or a menu page opened from its hotkey or the Command Centre no longer opens behind Custom…</description>
+    </item>
+
+    <item>
+      <title>v3.656 — Game Over card</title>
+      <link>https://www.legendmod.ml/changelog.html#v3656</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3656</guid>
+      <pubDate>Thu, 26 Nov 2026 06:08:29 +0000</pubDate>
+      <description>Dead selectors removed from the login / logout button locks (ogario.v4.js, skinsAndDeals.js, lm_extended_ui.js) and the language handler: #SpecialDealsQuickBtn, .lm-skins-btn, .lm-deals-btn and .lm-leagues-btn exist nowhere… · Game Over card — one Share button: the share icon now shares the match card image with the text (mass, time, server) and your link, or the text and link where images cannot be shared, else a tweet</description>
+    </item>
+
+    <item>
+      <title>v3.655 — Video skins, Settings &gt; Lab &amp; Menu left column</title>
+      <link>https://www.legendmod.ml/changelog.html#v3655</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3655</guid>
+      <pubDate>Thu, 26 Nov 2026 05:53:22 +0000</pubDate>
+      <description>Video skins — one volume slider · Settings &gt; Lab — its User Scripts (plugins) button is removed · Menu left column — its Skins link is removed · Sounds in one place — the message, command and virus shot sound files moved from the Sounds panel of the Youtube &amp; Sounds tab to Settings &gt; Sounds, each next to its volume or switch (same settings, searchable there) · Settings layout — Jelly physics and the cell eat animation moved from Skins to Animation, Show developer console (render time and profiler) from Stats to Performance and network · Theme tab — the minimap, leaderboard and teamboard…</description>
+    </item>
+
+    <item>
+      <title>v3.654 — Menu dialogs on phones &amp; Phones</title>
+      <link>https://www.legendmod.ml/changelog.html#v3654</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3654</guid>
+      <pubDate>Thu, 26 Nov 2026 05:32:25 +0000</pubDate>
+      <description>Menu dialogs on phones — the Report as fake (change skin) window, built hidden, is centred when it opens (it opened half a screen down with about 300 px below the screen that could not be reached) and a dialog taller than the screen scrolls by touch · Phones — a two-finger pinch on the open menu changes the HUD scale again (the menu layer lies over the game canvas, whose pinch handler never got those touches)</description>
+    </item>
+
+    <item>
+      <title>v3.653 — Mouse buttons</title>
+      <link>https://www.legendmod.ml/changelog.html#v3653</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3653</guid>
+      <pubDate>Thu, 26 Nov 2026 05:27:24 +0000</pubDate>
+      <description>Mouse buttons, sticky cells and gamepad support moved from the Settings tab to the Hotkeys window (Mouse control and Gamepad blocks above a Keyboard heading, same setting keys, switches and command lists, saved at once)</description>
+    </item>
+
+    <item>
+      <title>v3.652 — Skins website, One privacy policy page &amp; Old copies of the website</title>
+      <link>https://www.legendmod.ml/changelog.html#v3652</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3652</guid>
+      <pubDate>Thu, 26 Nov 2026 04:59:20 +0000</pubDate>
+      <description>Frame time on the stats line is a Stats option (Settings &gt; Stats, next to FPS: &quot;Frame time in the FPS counter&quot;, off by default) instead of a Lab experiment: stats line items have one place · Match history is the History tab of the Analytics window (one window for your past games: list, statistics, heatmaps, coach, objectives) instead of a window of its own · Copy debug info is the one report for a bug report — it now ends with the performance report (frame times, freezes, renderer, network) and the Copy button of the Performance diagnostics window copies the same text, with private data taken…</description>
+    </item>
+
+    <item>
+      <title>v3.651 — Settings &gt; Lab</title>
+      <link>https://www.legendmod.ml/changelog.html#v3651</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3651</guid>
+      <pubDate>Thu, 26 Nov 2026 04:39:28 +0000</pubDate>
+      <description>Settings &gt; Lab — a click on the &quot;Frame time in the FPS counter&quot; switch turns it on (it hit the list's scroll bar rail, which scrolled the list up, and the box was never ticked)</description>
+    </item>
+
+    <item>
+      <title>v3.650 — WebGL skins</title>
+      <link>https://www.legendmod.ml/changelog.html#v3650</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3650</guid>
+      <pubDate>Thu, 26 Nov 2026 03:06:40 +0000</pubDate>
+      <description>WebGL skins — a new skin goes into its texture layer through a GPU canvas, a 2D texture and one draw instead of texSubImage3D from a canvas kept in CPU memory, which waited for the GPU to finish the frames before it…</description>
+    </item>
+
+    <item>
+      <title>v3.649 — Players named like members of Object or Array</title>
+      <link>https://www.legendmod.ml/changelog.html#v3649</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3649</guid>
+      <pubDate>Thu, 26 Nov 2026 02:52:29 +0000</pubDate>
+      <description>Players named like members of Object or Array (&quot;constructor&quot;, &quot;toString&quot;, &quot;valueOf&quot;, &quot;hasOwnProperty&quot;, &quot;__proto__&quot;, &quot;at&quot;, &quot;map&quot;, &quot;length&quot;...) keep their skin, colour and effects: the nick maps…</description>
+    </item>
+
+    <item>
+      <title>v3.648 — Skins hotkeys</title>
+      <link>https://www.legendmod.ml/changelog.html#v3648</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3648</guid>
+      <pubDate>Thu, 26 Nov 2026 02:42:28 +0000</pubDate>
+      <description>Videoskins lang picker + expand llms-full.txt anti-cheat &amp; anti-teaming details · Skins hotkeys — each press of Toggle skins shows a short message naming the mode it entered (Skins: custom + agar.io, Skins: custom only, Skins: agar.io only; vanilla only was read as vanilla off), with a note when Show/hide skins still hides… · Expanding Land team chat of a player without a nick (his client writes &quot;Unnamed: &quot;): shown under the name the server sends for him, the account name or the translated unnamed label, instead of &quot;Account name: Unnamed: text&quot; in…</description>
+    </item>
+
+    <item>
+      <title>v3.647 — Keys, Language across Legend sites &amp; Game in a Legend frame</title>
+      <link>https://www.legendmod.ml/changelog.html#v3647</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3647</guid>
+      <pubDate>Thu, 26 Nov 2026 02:26:26 +0000</pubDate>
+      <description>Keys — Q free spectate keeps working after the hotkeys window was opened and after a death also outside protocol mode (the old OGARio reset left an empty key handler there instead of putting the Q handler back) · Language across Legend sites — frames with a jimboy3100.github.io address (GitHub Pages runs them on www.legendmod.ml: expanding.land skins and themes, legendffa and the unblocked game on help.expanding.land) get and send the language · Mod Info window (extras/helper.html), its FAQ and the gift page (rewardday2.html) in the player's language: their texts come from the language packs…</description>
+    </item>
+
+    <item>
+      <title>v3.646 — HUD scale</title>
+      <link>https://www.legendmod.ml/changelog.html#v3646</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3646</guid>
+      <pubDate>Thu, 26 Nov 2026 02:07:40 +0000</pubDate>
+      <description>Expanding Land chat of logged-in players without a nick — lines sent under an account name longer than 15 characters are shown instead of dropped, the name cut short on screen with the full name in the tooltip, the click-to-reply text, the mute list and the chat bubbles… · Settings menu without perfect-scrollbar (agar.io can refuse its script): the settings list and the other scroll boxes scroll natively inside their own height while the plugin is missing… · HUD scale — a larger value chosen on a bigger screen is kept</description>
+    </item>
+
+    <item>
+      <title>v3.645 — Skins</title>
+      <link>https://www.legendmod.ml/changelog.html#v3645</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3645</guid>
+      <pubDate>Thu, 26 Nov 2026 01:45:58 +0000</pubDate>
+      <description>Skins — Vanilla skins off hides only the agar.io skins (skin ids, flag and free name skins) and keeps every custom skin, the own one included…</description>
+    </item>
+
+    <item>
+      <title>v3.644 — HUD editor</title>
+      <link>https://www.legendmod.ml/changelog.html#v3644</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3644</guid>
+      <pubDate>Thu, 26 Nov 2026 01:36:19 +0000</pubDate>
+      <description>HUD editor — the full stats line (Mass | Score | 1/16 | FPS | PING | PPS, shown on phones by tapping the phone stats) can be placed while it is folded · Expanding Land chat of players without a nick — shown under a translated Unnamed player label in the chat box and popups (also when the label is longer than 15 characters) and never as a bubble over a cell, since the chat packet carries no player or cell id</description>
+    </item>
+
+    <item>
+      <title>v3.643 — Build update</title>
+      <link>https://www.legendmod.ml/changelog.html#v3643</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3643</guid>
+      <pubDate>Thu, 26 Nov 2026 01:29:24 +0000</pubDate>
+      <description>New build number; the code changes are on GitHub</description>
+    </item>
+
+    <item>
+      <title>v3.642 — HUD cell panel, Project facts page &amp; Keys</title>
+      <link>https://www.legendmod.ml/changelog.html#v3642</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3642</guid>
+      <pubDate>Thu, 26 Nov 2026 01:27:47 +0000</pubDate>
+      <description>HUD cell panel — its text and width follow the HUD scale again (Theme &gt; HUD) · Project facts page — the Changelog, Modules, Languages and Compatibility links are shown in the visitor's language (16 languages) · Keys — one Space is one split again when an older loader left agar.io's own key handler in the page (Play and Spectate installed it next to the hotkeys: two splits per Space, two ejects per W, whatever keys were bound)</description>
+    </item>
+
+    <item>
+      <title>v3.641 — Expanding Land &amp; WebGL labels</title>
+      <link>https://www.legendmod.ml/changelog.html#v3641</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3641</guid>
+      <pubDate>Thu, 26 Nov 2026 01:08:43 +0000</pubDate>
+      <description>Expanding Land — cells no longer come back without nick, skin and colour (grey) after pressing Play or respawning · WebGL labels — the label atlas may grow past 16 pages up to its memory budget (twice the text + mass budgets, within the GPU layer limit) in steps of a quarter, so dense worlds no longer leave hundreds of labels with their own texture and draw…</description>
+    </item>
+
+    <item>
+      <title>v3.640 — Special effects</title>
+      <link>https://www.legendmod.ml/changelog.html#v3640</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3640</guid>
+      <pubDate>Thu, 26 Nov 2026 00:52:50 +0000</pubDate>
+      <description>Special effects — a player whose nick names an Array method (at, map, join...) or whose effect is not text no longer throws in every frame and keeps its nick and mass (in WebGL frames they were moved to the overlay and lost)</description>
+    </item>
+
+    <item>
+      <title>v3.639 — Multibox ring colours are theme settings</title>
+      <link>https://www.legendmod.ml/changelog.html#v3639</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3639</guid>
+      <pubDate>Thu, 26 Nov 2026 00:39:34 +0000</pubDate>
+      <description>Multibox ring colours are theme settings — Player 1 / Player 2 ring color moved from Settings &gt; Multibox rings to Theme &gt; Basic theming (next to the teammate indicator), with theme export/import, settings profiles, the Theme Workshop and presets</description>
+    </item>
+
+    <item>
+      <title>v3.638 — Knowledge, knowledge/index.html &amp; Multibox on agar.io</title>
+      <link>https://www.legendmod.ml/changelog.html#v3638</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3638</guid>
+      <pubDate>Thu, 26 Nov 2026 00:30:53 +0000</pubDate>
+      <description>Knowledge — add changelog.json, modules.json · Knowledge — prettify graph.jsonld and index.html formatting · Fix 404 canonical URLs, expand sitemap lastmod, add crawler hints, fix knowledge/index.html duplicate body, add .well-known/llms.txt · Knowledge — add languages.json (16 languages), compatibility.json (4 games, 6 platforms, feature matrix) · knowledge/index.html — add data-i18n attributes to Changelog, Modules, Languages, Compatibility links · Lang picker on monitor pages + expand FAQ/knowledge graphs · Multibox on agar.io — each own cell is drawn once again (the main player's and the…</description>
+    </item>
+
+    <item>
+      <title>v3.637 — Main menu fits the window</title>
+      <link>https://www.legendmod.ml/changelog.html#v3637</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3637</guid>
+      <pubDate>Wed, 25 Nov 2026 20:25:09 +0000</pubDate>
+      <description>Main menu fits the window — one layout owner sizes and centres the menu from its real header, tab bar and footer, the open tab's settings list gets the room that is left (scrolls to its last row), hudScale is the menu scale whenever it fits and is never…</description>
+    </item>
+
+    <item>
+      <title>v3.636 — WebGL labels</title>
+      <link>https://www.legendmod.ml/changelog.html#v3636</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3636</guid>
+      <pubDate>Wed, 25 Nov 2026 20:18:39 +0000</pubDate>
+      <description>WebGL labels — a new nick or mass label goes into the label atlas by a 2D upload and a GPU copy instead of texSubImage3D from the canvas, which waited for the GPU (6-70 ms per label on an Intel UHD, about 60 ms of every dense frame)</description>
+    </item>
+
+    <item>
+      <title>v3.635 — Web pages in the visitor's language &amp; Translations</title>
+      <link>https://www.legendmod.ml/changelog.html#v3635</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3635</guid>
+      <pubDate>Wed, 25 Nov 2026 20:15:08 +0000</pubDate>
+      <description>Web pages in the visitor's language — legendffa (shown on help.expanding.land), the Expanding Land description, companion guide, project facts, developer and video skin guides, LM Express privacy, nickname characters, LM Mobile, old deals and the player monitor now… · Translations — Greek and Traditional Chinese settings and old pack texts read naturally… · Translations — Arabic settings and old pack texts read naturally (الكتلة, السيرفر, الثيم, لوحة الصدارة, بارتي; wrong meanings fixed such as virus transparency, Turkey, troll on death)</description>
+    </item>
+
+    <item>
+      <title>v3.634 — Translations &amp; Theme settings</title>
+      <link>https://www.legendmod.ml/changelog.html#v3634</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3634</guid>
+      <pubDate>Wed, 25 Nov 2026 20:07:12 +0000</pubDate>
+      <description>Translations — Spanish and German settings and old pack texts read naturally… · Translations — Dutch and Polish settings and old pack texts read naturally… · Translations — French and Turkish settings and old pack texts read naturally… · Translations — Russian and Bulgarian settings and old pack texts read naturally… · Theme settings — one schema of ranges, steps, choices and colour formats for every theme setting (loading, Export/Import Settings, settings profiles, the Theme Workshop, the theme presets and the Theme tab sliders), so a stored theme value is…</description>
+    </item>
+
+    <item>
+      <title>v3.633 — Languages</title>
+      <link>https://www.legendmod.ml/changelog.html#v3633</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3633</guid>
+      <pubDate>Wed, 25 Nov 2026 19:44:17 +0000</pubDate>
+      <description>Languages — Brazilian Portuguese, Indonesian, Japanese and Italian released… · Userscript 1.8.6 (detects Brazilian Portuguese, Indonesian, Japanese and Italian browsers)</description>
+    </item>
+
+    <item>
+      <title>v3.632 — Knowledge &amp; WebGL renderer</title>
+      <link>https://www.legendmod.ml/changelog.html#v3632</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3632</guid>
+      <pubDate>Wed, 25 Nov 2026 19:36:27 +0000</pubDate>
+      <description>Knowledge — add extension.json, presets.json · WebGL renderer — frames with an FB friend badge or a special effect (hats, crowns, smoke...) stay on WebGL, the badge or effect and then that cell's multibox ring, nick and mass go on the overlay in the Canvas2D order…</description>
+    </item>
+
+    <item>
+      <title>v3.631 — Translations, HUD &amp; Performance report</title>
+      <link>https://www.legendmod.ml/changelog.html#v3631</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3631</guid>
+      <pubDate>Wed, 25 Nov 2026 18:58:58 +0000</pubDate>
+      <description>Translations — module window terms in the 11 other languages follow the glossary (split, feed, replay, spectate, minimap, leaderboard, server, hotkey, theme), leftover English translated, wrong meanings fixed… · HUD — the cell panel follows the HUD weight and scale · Performance report — a long animation frame with two or more scripts no longer stops the report and the diagnostics window with an error (each script is listed) · Language packs — pt-BR/id/ja/it for game1, game2, site-index and the skins/nicks/themes/404/skinrotator pages · Cell shadows — with WebGL acceleration a frame with a…</description>
+    </item>
+
+    <item>
+      <title>v3.630 — Knowledge expansion, Knowledge &amp; Settings</title>
+      <link>https://www.legendmod.ml/changelog.html#v3630</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3630</guid>
+      <pubDate>Wed, 25 Nov 2026 18:42:10 +0000</pubDate>
+      <description>Chat bubbles over cells follow only Show chat and Show my own chat: they no longer need the mass label, look the same in Canvas2D and WebGL with names or mass hidden (own or enemy cells, auto-hide), use the cell's current nick… · Knowledge expansion — llms-full.txt 7x larger, enriched JSON files with descriptions, new controls.json and faq.json, graph.jsonld applicationCategory fix · Knowledge — expand graph (32 entities), regenerate TTL/RDF, expand llms-full.txt (554 lines) · Knowledge — add glossary, techniques, settings JSON · Settings — Performance mode puts back only the values nobody…</description>
+    </item>
+
+    <item>
+      <title>v3.629 — Windows, SEO and discovery &amp; Language packs</title>
+      <link>https://www.legendmod.ml/changelog.html#v3629</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3629</guid>
+      <pubDate>Wed, 25 Nov 2026 14:57:26 +0000</pubDate>
+      <description>Windows — shared window kit (lmUiKit) with --lm-w-* sizes and the menu surface (opacity, background image) · Windows — Profiles, Performance, Gamepad, HUD Editor, Replay Studio, Macro Editor, Theme Workshop, Command Centre, Discover, Analytics/Coach/Goals, Director, Notifications, Practice, User Scripts, Lab, Death Recap and the small tools… · SEO and discovery — knowledge graph, llms.txt, factual corrections, metadata on all pages, sitemap and robots cleanup · Language packs — removed translator recruitment, translation fixes, four new languages (pt-BR/id/ja/it Beta), companion title fix and…</description>
+    </item>
+
+    <item>
+      <title>v3.628 — Map border shrank</title>
+      <link>https://www.legendmod.ml/changelog.html#v3628</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3628</guid>
+      <pubDate>Wed, 25 Nov 2026 09:37:15 +0000</pubDate>
+      <description>Map border shrank (Expanding Land, mostly phones) — the show-viewports box from 3.614 was stored in LM.viewMin/Max, the fields that hold the server's map border, so every frame overwrote the border with the food box and a tab coming back from background rebuilt the map from it</description>
+    </item>
+
+    <item>
+      <title>v3.627 — Jelly point grid, Multibox position twin &amp; WebGL overlay marks</title>
+      <link>https://www.legendmod.ml/changelog.html#v3627</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3627</guid>
+      <pubDate>Wed, 25 Nov 2026 09:27:37 +0000</pubDate>
+      <description>Jelly point grid — release the indexed scene on flush, empty/failed builds and hidden tab · Multibox position twin — main-connection cells search only the units' own cells · WebGL overlay marks — prepare the overlay before the cell pass, keep Canvas2D order · Theme Bridge — exact HTTPS origins, anchors kept, safe background export, strict schema, live sync, HUD schema, Restore website theme · Cell lists — O(1) membership for every list, no scans in removeCell</description>
+    </item>
+
+    <item>
+      <title>v3.626 — LMexpress.js</title>
+      <link>https://www.legendmod.ml/changelog.html#v3626</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3626</guid>
+      <pubDate>Wed, 25 Nov 2026 08:46:05 +0000</pubDate>
+      <description>LMexpress.js — the comment above _lmxT/_lmxE lost its */ (split over two lines), so both functions were commented out and LMexpress stopped at adminstuff ('_lmxE is not defined')</description>
+    </item>
+
+    <item>
+      <title>v3.625 — P2 O(1) removedCells with _removedIdx</title>
+      <link>https://www.legendmod.ml/changelog.html#v3625</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3625</guid>
+      <pubDate>Wed, 25 Nov 2026 08:23:29 +0000</pubDate>
+      <description>P2 O(1) removedCells with _removedIdx (was O(R^2) indexOf), P1a FB badge draw in WebGL branch</description>
+    </item>
+
+    <item>
+      <title>v3.624 — P1a overlay lifecycle</title>
+      <link>https://www.legendmod.ml/changelog.html#v3624</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3624</guid>
+      <pubDate>Wed, 25 Nov 2026 08:15:48 +0000</pubDate>
+      <description>P1a overlay lifecycle, P2a O(1) removeCell index rebuild, P3 quadtree clear, T4a smalltools modal class, T6/T7 bridge UTF-8 safe btoa + bare domain, A-profile ml/template fix</description>
+    </item>
+
+    <item>
+      <title>v3.623 — skinsAndDeals z-index unification</title>
+      <link>https://www.legendmod.ml/changelog.html#v3623</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3623</guid>
+      <pubDate>Wed, 25 Nov 2026 07:15:24 +0000</pubDate>
+      <description>skinsAndDeals z-index unification (2000000-&gt;999990, 2100000-&gt;999996)</description>
+    </item>
+
+    <item>
+      <title>v3.622 — Unified z-index scale</title>
+      <link>https://www.legendmod.ml/changelog.html#v3622</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3622</guid>
+      <pubDate>Wed, 25 Nov 2026 07:10:28 +0000</pubDate>
+      <description>Unified z-index scale, .lm-modal-container on all module dialogs</description>
+    </item>
+
+    <item>
+      <title>v3.621 — T4 modal z-index standardization</title>
+      <link>https://www.legendmod.ml/changelog.html#v3621</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3621</guid>
+      <pubDate>Wed, 25 Nov 2026 06:25:49 +0000</pubDate>
+      <description>T4 modal z-index standardization, font-family vars, visual test checklist</description>
+    </item>
+
+    <item>
+      <title>v3.620 — WebGL overlay context fix</title>
+      <link>https://www.legendmod.ml/changelog.html#v3620</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3620</guid>
+      <pubDate>Wed, 25 Nov 2026 06:19:15 +0000</pubDate>
+      <description>WebGL overlay context fix, T2 dead code cleanup, T3 mobile theme-color</description>
+    </item>
+
+    <item>
+      <title>v3.619 — Theme CSS vars</title>
+      <link>https://www.legendmod.ml/changelog.html#v3619</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3619</guid>
+      <pubDate>Wed, 25 Nov 2026 06:03:16 +0000</pubDate>
+      <description>Theme CSS vars (T2 radius, T3 mobile fonts, T4 modal footer, D3 hybrid renderer)</description>
+    </item>
+
+    <item>
+      <title>v3.618 — Theme/HUD fixes</title>
+      <link>https://www.legendmod.ml/changelog.html#v3618</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3618</guid>
+      <pubDate>Wed, 25 Nov 2026 05:39:26 +0000</pubDate>
+      <description>Theme/HUD fixes, O(1) removeCell, bridge security, accessibility</description>
+    </item>
+
+    <item>
+      <title>v3.617 — IndexNow</title>
+      <link>https://www.legendmod.ml/changelog.html#v3617</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3617</guid>
+      <pubDate>Wed, 25 Nov 2026 04:09:25 +0000</pubDate>
+      <description>Legend Clan pages follow the language too — the clan home page (both designs), rules, members, the Projeto X pages, every announcement and history article and the Discord login window show their texts in the visitor's language (12 languages, Arabic right to left) with a… · Changelog, Compare, Privacy, Terms, Skin Rotator, 404, Themes, Nicknames and the Skins pages (with the Skin Checker) show their texts in the visitor's language with a language list, Arabic right to left · IndexNow — site key file and a manual submission script (developers/indexnow.py, run by hand; no CI)</description>
+    </item>
+
+    <item>
+      <title>v3.616 — Translation tools, Web pages follow the language too &amp; WebGL jelly bodies</title>
+      <link>https://www.legendmod.ml/changelog.html#v3616</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3616</guid>
+      <pubDate>Wed, 25 Nov 2026 04:02:20 +0000</pubDate>
+      <description>Translations come from one source (developers/i18n/src, built into languages/lm-&lt;code&gt;.js): lmT, the settings labels, the old language-pack texts and agar.io's page texts all follow Choose Language, the missing translations were… · Translation tools — hard-coded text scanner (developers/i18n/scan.js, per-file strict list), page extractor (html-extract.js), README with the steps for adding texts · Web pages follow the language too — index, features and FAQ show their texts in the visitor's language (the one passed from the mod with the Theme Bridge, the site's Choose Language, else the…</description>
+    </item>
+
+    <item>
+      <title>v3.615 — User Scripts &amp; Shop help button</title>
+      <link>https://www.legendmod.ml/changelog.html#v3615</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3615</guid>
+      <pubDate>Wed, 25 Nov 2026 03:40:41 +0000</pubDate>
+      <description>User Scripts — the active (success) buttons use the player's button colour 2 instead of a fixed green · Shop help button — opens the old deals page once (an inline onclick opened it a second time) and with the player's theme</description>
+    </item>
+
+    <item>
+      <title>v3.614 — Theme Workshop</title>
+      <link>https://www.legendmod.ml/changelog.html#v3614</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3614</guid>
+      <pubDate>Wed, 25 Nov 2026 03:36:06 +0000</pubDate>
+      <description>Rounded / Square HUD sets --lm-radius (windows) and --lm-radius-s (their buttons and fields): one stylesheet gives the menu and HUD corners from it instead of two hand-written lists, and the Legend windows… · Both WebGL skin lookups (cell batch and per-cell) use the shared application.customSkinKey, which includes the team list skins · Legend pages follow the menu theme when the mod opens them — one helper (lmThemeUrl) adds the theme to every Legend page the mod opens (menu footer, quick menu Themes / Skins, More skins, More FPS, Server Monitor, old deals, promo windows, Companion) and never…</description>
+    </item>
+
+    <item>
+      <title>v3.613 — Custom skins sent over the chat socket</title>
+      <link>https://www.legendmod.ml/changelog.html#v3613</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3613</guid>
+      <pubDate>Wed, 25 Nov 2026 02:54:38 +0000</pubDate>
+      <description>Custom skins sent over the chat socket (and other skins loaded from another address or given as a cell's own URL) are drawn in game again, not only on the teamboard and for a moment while cells overlap: the WebGL renderer now…</description>
+    </item>
+
+    <item>
+      <title>v3.612 — Theme bridge &amp; Theme properties</title>
+      <link>https://www.legendmod.ml/changelog.html#v3612</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3612</guid>
+      <pubDate>Wed, 25 Nov 2026 02:56:01 +0000</pubDate>
+      <description>Theme bridge — a theme message is accepted only from the parent / opener window on a Legend origin, and the mod sends it only to Legend pages (no '*') · Teammates' custom skins show on their cells again — a name skin (the &quot;bait&quot; flag) no longer replaces a skin already set for that name, and a teammate's cell draws the skin its team list row shows in every renderer (Canvas, WebGL, WebGL jelly), also when the name map lost it or the… · Theme properties — one set on :root written by the theme setters</description>
+    </item>
+
+    <item>
+      <title>v3.611 — Shop (special skin effects)</title>
+      <link>https://www.legendmod.ml/changelog.html#v3611</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3611</guid>
+      <pubDate>Wed, 25 Nov 2026 02:39:29 +0000</pubDate>
+      <description>Shop (special skin effects) — follows the user theme (panel, text, accent, button colours 1/2/4) with the same header as the other Legend windows</description>
+    </item>
+
+    <item>
+      <title>v3.610 — Theme &amp; Profile tab</title>
+      <link>https://www.legendmod.ml/changelog.html#v3610</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3610</guid>
+      <pubDate>Wed, 25 Nov 2026 02:29:02 +0000</pubDate>
+      <description>Theme — HUD background colour applies (invalid selector dropped the rule), switches, info buttons and info pop-ups follow the theme, shop header like the other windows, nickname page themed · Profile tab — compact (no empty gaps), badges behind a Badges x/y button that opens a themed window with each badge and what it needs</description>
+    </item>
+
+    <item>
+      <title>v3.609 — The menu follows the player's menu theme again</title>
+      <link>https://www.legendmod.ml/changelog.html#v3609</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3609</guid>
+      <pubDate>Wed, 25 Nov 2026 01:59:10 +0000</pubDate>
+      <description>The menu follows the player's menu theme again — the loading screen was a &lt;div&gt; in &lt;head&gt;, which ends &lt;head&gt; for the browser, so every stylesheet after it went into &lt;body&gt;, after the theme's style tags, and their default colours (navy panels, cyan) won</description>
+    </item>
+
+    <item>
+      <title>v3.608 — Build update</title>
+      <link>https://www.legendmod.ml/changelog.html#v3608</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3608</guid>
+      <pubDate>Wed, 25 Nov 2026 01:49:45 +0000</pubDate>
+      <description>New build number; the code changes are on GitHub</description>
+    </item>
+
+    <item>
+      <title>v3.607 — Menu buttons Hide Shortcuts</title>
+      <link>https://www.legendmod.ml/changelog.html#v3607</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3607</guid>
+      <pubDate>Wed, 25 Nov 2026 01:48:58 +0000</pubDate>
+      <description>Menu buttons Hide Shortcuts, Rounded Hud, Hide Everything, Timer Calc. and YouTube background switch back on the second click: Bootstrap's own button toggle (data-toggle=button) undid the state the buttons set themselves, so… · Rounded / Square Hud also cover the main menu, skins panel, quick menu, XP bar and timer tools, with !important in the style itself</description>
+    </item>
+
+    <item>
+      <title>v3.606 — Jelly physics on crowded screens</title>
+      <link>https://www.legendmod.ml/changelog.html#v3606</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3606</guid>
+      <pubDate>Wed, 25 Nov 2026 01:45:50 +0000</pubDate>
+      <description>Jelly physics on crowded screens — the collision index is a packed point grid instead of quadtree.wasm, which held only 32768 points and 4096 results per query (cells past that silently lost their collisions) and called back into JS for every point it found · Jelly physics skips cells that are not drawn (multibox copies hidden as duplicates, small bots while Hide small bots is on): they no longer dent the shown cells they overlap, and a cell shown again starts with a round perimeter</description>
+    </item>
+
+    <item>
+      <title>v3.605 — User Scripts window</title>
+      <link>https://www.legendmod.ml/changelog.html#v3605</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3605</guid>
+      <pubDate>Wed, 25 Nov 2026 01:38:11 +0000</pubDate>
+      <description>Cache-bust legendhelper.js URL to force fresh fetch (SyntaxError fix) · User Scripts window — the list of the 5 slots (Plugins) is the main view and opens first</description>
+    </item>
+
+    <item>
+      <title>v3.604 — Theme #1 same layout as other themes</title>
+      <link>https://www.legendmod.ml/changelog.html#v3604</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3604</guid>
+      <pubDate>Wed, 25 Nov 2026 01:16:30 +0000</pubDate>
+      <description>Theme #1 same layout as other themes, Replay dark theme, HUD toggle self-managed aria-pressed · Remove stray closing brace in legendhelper.js (SyntaxError) · Legend Express extension 1.8.4 and userscript 1.8.5 — agar.io's own page is stopped at once (window.stop at document_start) instead of after the asynchronous on/off switch and the page download, so a slow download or a sleeping extension worker no longer leaves the vanilla game…</description>
+    </item>
+
+    <item>
+      <title>v3.603 — Loading screen in the language chosen in Legend Mod</title>
+      <link>https://www.legendmod.ml/changelog.html#v3603</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3603</guid>
+      <pubDate>Wed, 25 Nov 2026 01:01:25 +0000</pubDate>
+      <description>Loading screen in the language chosen in Legend Mod (Choose Language, all 12 languages, Arabic right to left)</description>
+    </item>
+
+    <item>
+      <title>v3.602 — Settings profiles</title>
+      <link>https://www.legendmod.ml/changelog.html#v3602</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3602</guid>
+      <pubDate>Wed, 25 Nov 2026 00:58:29 +0000</pubDate>
+      <description>Mod Info button fallback, themed modal body/footer/inputs, Theme #1 CSS cache-bust · Settings profiles — phone preferences are applied the first time on a device and at once (the phone controls read them again, panel switches included), their Undo removes them when there were none, and the gamepad buttons have their own Include…</description>
+    </item>
+
+    <item>
+      <title>v3.601 — Settings profiles</title>
+      <link>https://www.legendmod.ml/changelog.html#v3601</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3601</guid>
+      <pubDate>Wed, 25 Nov 2026 00:46:05 +0000</pubDate>
+      <description>Settings profiles — Undo and backups of a state without zoom bookmarks, gamepad buttons or a phone control layout say so, and restoring them removes what a profile added (it stayed)</description>
+    </item>
+
+    <item>
+      <title>v3.600 — Set --lm-mc/pc/tc CSS vars from user theme instead of removing them</title>
+      <link>https://www.legendmod.ml/changelog.html#v3600</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3600</guid>
+      <pubDate>Wed, 25 Nov 2026 00:39:21 +0000</pubDate>
+      <description>Set --lm-mc/pc/tc CSS vars from user theme instead of removing them · Adaptive performance lowers effects only while drawing is what is slow (at least half of each frame): when the time goes to packets, scripts or the browser, fewer effects could not help and only made the game look worse</description>
+    </item>
+
+    <item>
+      <title>v3.599 — Cloud settings never ask for a sync code</title>
+      <link>https://www.legendmod.ml/changelog.html#v3599</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3599</guid>
+      <pubDate>Wed, 25 Nov 2026 00:34:37 +0000</pubDate>
+      <description>Unify all popup borders, theme Replay modal, fix Theme #1 sizing · Cloud settings never ask for a sync code — Upload and Download use the Google / Facebook account that is logged in (the settings server checks the login with Google / Facebook, so only that account can read or write its record)</description>
+    </item>
+
+    <item>
+      <title>v3.598 — Skins</title>
+      <link>https://www.legendmod.ml/changelog.html#v3598</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3598</guid>
+      <pubDate>Wed, 25 Nov 2026 00:03:03 +0000</pubDate>
+      <description>Unify all popup visual chrome to match lmPromoChrome style · Skins — a picture that is fully transparent or solid black is no skin (placeholder and broken skin links of chat teammates drew black cells and black team list avatars)</description>
+    </item>
+
+    <item>
+      <title>v3.597 — Loading screen instead of a white page while Legend Mod loads</title>
+      <link>https://www.legendmod.ml/changelog.html#v3597</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3597</guid>
+      <pubDate>Wed, 25 Nov 2026 00:01:59 +0000</pubDate>
+      <description>Loading screen instead of a white page while Legend Mod loads: Legend Mod title, Loading... please wait (Greek for Greek browsers), a progress bar and the file being loaded, in the player's menu colours</description>
+    </item>
+
+    <item>
+      <title>v3.596 — Theme #1 no longer constrained to small fixed size</title>
+      <link>https://www.legendmod.ml/changelog.html#v3596</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3596</guid>
+      <pubDate>Tue, 24 Nov 2026 23:45:59 +0000</pubDate>
+      <description>Theme #1 no longer constrained to small fixed size (matches others) · Set --lm-* CSS vars from actual user theme, not hardcoded defaults · Restore Save for Later, Results and Search panels to original transparent style · Remove obsolete 1-by-1 manual search leaderboard prompt · Theme #1 image now stretches full width and displays block like others · Guard lmThemeData in lmPromoChrome + make all theme images full-width · Themed windows, Theme Workshop presets, settings menu groups, renderer and macro fixes</description>
+    </item>
+
+    <item>
+      <title>v3.595 — Precision zoom</title>
+      <link>https://www.legendmod.ml/changelog.html#v3595</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3595</guid>
+      <pubDate>Tue, 24 Nov 2026 23:23:05 +0000</pubDate>
+      <description>Custom macros stop on death, respawn, reconnect, server or unit switch, practice/replay transitions and when the tab loses focus (they no longer start while dead or in the menu) · Precision zoom — a zoom bookmark recalled while it is held is the zoom after release, saving while held stores the zoom it returns to (also after the wheel), both clamped, and it is released on a reconnect or unit switch · Accessibility symbols compare with the unit you control (also a multibox unit while the main player is dead), with the biggest/smallest cell choice of the opponent colours, and are not drawn…</description>
+    </item>
+
+    <item>
+      <title>v3.594 — Settings profiles</title>
+      <link>https://www.legendmod.ml/changelog.html#v3594</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3594</guid>
+      <pubDate>Tue, 24 Nov 2026 23:11:16 +0000</pubDate>
+      <description>Remove duplicate legendhelper code, add dark iframe backgrounds for themed popups · Settings profiles — zoom bookmarks, gamepad buttons and phone control layouts are compared and applied (gamepad buttons let go and reloaded, phone controls placed again)</description>
+    </item>
+
+    <item>
+      <title>v3.593 — Find player / server</title>
+      <link>https://www.legendmod.ml/changelog.html#v3593</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3593</guid>
+      <pubDate>Tue, 24 Nov 2026 23:07:27 +0000</pubDate>
+      <description>Home tab background image now uses !important CSS to survive agar.io overrides · Find player / server — send the search to lm-ws when the connection opens (the server that replaced SNEZ answers only a search, so the list never came and nothing was found)</description>
+    </item>
+
+    <item>
+      <title>v3.592 — Skinchanger</title>
+      <link>https://www.legendmod.ml/changelog.html#v3592</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3592</guid>
+      <pubDate>Tue, 24 Nov 2026 22:45:37 +0000</pubDate>
+      <description>Skinchanger — convert to Bootstrap modal with themed close button · Adaptive performance no longer lowers the resolution by default (the picture got blurry): new option &quot;may lower the resolution (blurrier)&quot;, off</description>
+    </item>
+
+    <item>
+      <title>v3.591 — Compare, Themes &amp; Footer</title>
+      <link>https://www.legendmod.ml/changelog.html#v3591</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3591</guid>
+      <pubDate>Tue, 24 Nov 2026 22:40:37 +0000</pubDate>
+      <description>Compare — rewrite with accurate Delta mod features from codebase research · Compare — fix cannon split and custom macros accuracy for Delta · Themes — fix Theme #1 image size to match other themes · Footer — match OgVer color to version label (remove opacity) · Helper — center Mod Info panel on screen with fixed positioning · Panels — convert Mod Info and Nickname Chars to Bootstrap modal pattern · Performance diagnostics — each freeze gets a breakdown of what ran during it (packets, cell update and sort, render phases, skin and text textures, HUD timers, storage writes) and the browser's…</description>
+    </item>
+
+    <item>
+      <title>v3.590 — Themes &amp; Critical (agar.io)</title>
+      <link>https://www.legendmod.ml/changelog.html#v3590</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3590</guid>
+      <pubDate>Tue, 24 Nov 2026 22:17:34 +0000</pubDate>
+      <description>Remove skin editor from Legend Mod, merge into skinchecker.html · Themes — remove broken sniikz.com nav links and offcanvas menus · Critical (agar.io) — the mod no longer stops at start when Chrome refuses a document.write library on a slow connection (perfectScrollbar is not a function): missing jQuery plugins, toastr and Switchery get a stand-in, are loaded again with a normal…</description>
+    </item>
+
+    <item>
+      <title>v3.589 — Performance diagnostics &amp; Hotkeys window</title>
+      <link>https://www.legendmod.ml/changelog.html#v3589</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3589</guid>
+      <pubDate>Tue, 24 Nov 2026 21:42:39 +0000</pubDate>
+      <description>Performance diagnostics — drag the window by its title bar (mouse or touch) · Hotkeys window — no Bound keys and Conflicts buttons (the window already shows every key)</description>
+    </item>
+
+    <item>
+      <title>v3.588 — Settings</title>
+      <link>https://www.legendmod.ml/changelog.html#v3588</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3588</guid>
+      <pubDate>Tue, 24 Nov 2026 21:27:52 +0000</pubDate>
+      <description>Settings — Performance diagnostics, Open companion and User Scripts (plugins) buttons were white text on a near-white background (invisible)</description>
+    </item>
+
+    <item>
+      <title>v3.587 — Hotkeys window</title>
+      <link>https://www.legendmod.ml/changelog.html#v3587</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3587</guid>
+      <pubDate>Tue, 24 Nov 2026 21:22:55 +0000</pubDate>
+      <description>Hotkeys window — Close is the last button on the right again (Bound keys and Conflicts come before it)</description>
+    </item>
+
+    <item>
+      <title>v3.586 — Performance diagnostics</title>
+      <link>https://www.legendmod.ml/changelog.html#v3586</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3586</guid>
+      <pubDate>Tue, 24 Nov 2026 19:39:48 +0000</pubDate>
+      <description>Performance diagnostics — freezes of 250 ms - 10 s in the foreground are counted with duration and time and are part of the frame times, measured between frame callbacks before the FPS limit so its own gaps and a hidden tab are not stalls…</description>
+    </item>
+
+    <item>
+      <title>v3.585 — Skin jobs</title>
+      <link>https://www.legendmod.ml/changelog.html#v3585</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3585</guid>
+      <pubDate>Tue, 24 Nov 2026 17:33:56 +0000</pubDate>
+      <description>Skin jobs — past twice the waiting-job cap even recently requested skins are dropped (least recently asked for first, never one drawn in this frame) and the cap is applied again on every queue frame, not only on new jobs</description>
+    </item>
+
+    <item>
+      <title>v3.584 — WebGL mass text</title>
+      <link>https://www.legendmod.ml/changelog.html#v3584</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3584</guid>
+      <pubDate>Tue, 24 Nov 2026 16:36:26 +0000</pubDate>
+      <description>WebGL mass text — the per-cell textures count their bytes against their own budget and are trimmed every 30 frames (at once when over it)</description>
+    </item>
+
+    <item>
+      <title>v3.583 — WebGL mass text keeps one texture per cell that is redrawn in place when the mass changes</title>
+      <link>https://www.legendmod.ml/changelog.html#v3583</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3583</guid>
+      <pubDate>Tue, 24 Nov 2026 16:21:46 +0000</pubDate>
+      <description>WebGL mass text keeps one texture per cell that is redrawn in place when the mass changes (at most about 2 ms of redraws per frame, a value never shows longer than 100 ms late) instead of a new cached texture for every value</description>
+    </item>
+
+    <item>
+      <title>v3.582 — Resolve 6 P1 bugs</title>
+      <link>https://www.legendmod.ml/changelog.html#v3582</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3582</guid>
+      <pubDate>Tue, 24 Nov 2026 16:14:14 +0000</pubDate>
+      <description>Resolve 6 P1 bugs - edge canvas VRAM, ensureEntry crash, saveNamed rollback, layout desync, mid-drag rotation, precision zoom preservation · Resolve 4 P2 bugs - double .lm extension, speed reschedule, dynamic maxCells, prototype pollution guard · Resolve 5 P2 bugs - evalT cancel on listen(false), duplicate save guard, daily objective undergen, zoom bookmarks in profiles, writeBookmarks helper · Resolve 3 P2 bugs - overlay canvas DOM cleanup, empty storage defaults, simultaneous pinch detection · Replays share one memory budget across all recordings in memory (by device, about 150 MB on…</description>
+    </item>
+
+    <item>
+      <title>v3.581 — WebGL skins</title>
+      <link>https://www.legendmod.ml/changelog.html#v3581</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3581</guid>
+      <pubDate>Tue, 24 Nov 2026 15:00:08 +0000</pubDate>
+      <description>Cell sorting no longer stalls a frame when many cells arrive out of order (bulk spawn, reconnect, world spectate) · Resolve 6 P1 bugs - checkpoint compression, restore purity, spawn accuracy, editor rollback, beep timing, precision zoom · WebGL skins — with more than 128 skins the least recently drawn texture layer is reused instead of rebuilding the whole 128 MB skin array and drawing with Canvas2D for 5 s (periodic stall)</description>
+    </item>
+
+    <item>
+      <title>v3.580 — Analytics</title>
+      <link>https://www.legendmod.ml/changelog.html#v3580</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3580</guid>
+      <pubDate>Tue, 24 Nov 2026 14:55:29 +0000</pubDate>
+      <description>Analytics — a life's end mass is again the last mass before the death (the death event's mass is 0 once the cells are gone, which made the retention score always 0) · Remove the duplicate result image (Game Over card icon, Settings button, hotkey, Command Centre entry and its window) · Resolve 5 P1 bugs - profiles slider/prototype/crashguard, perf session-start/ping-sampling · Resolve 6 P1 bugs - replay ghost cells/budget/live-playback/back-to-game, gamepad zoom-conflict/edge-trigger · Resolve 5 P1 bugs - auto-switch timeout, server hop tracking, replay warnings, growth formula, heatmap shape…</description>
+    </item>
+
+    <item>
+      <title>v3.579 — Phones</title>
+      <link>https://www.legendmod.ml/changelog.html#v3579</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3579</guid>
+      <pubDate>Tue, 24 Nov 2026 14:35:25 +0000</pubDate>
+      <description>Resolve 6 P1 bugs - replay skins, memory cap, Live indicator, analytics retention/quota/clock · Phones — the game canvas gets its 2x resolution right after start instead of only after the first rotation, fullscreen or menu resize</description>
+    </item>
+
+    <item>
+      <title>v3.578 — Resolve 11 P1 bugs from deep audit</title>
+      <link>https://www.legendmod.ml/changelog.html#v3578</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3578</guid>
+      <pubDate>Tue, 24 Nov 2026 14:31:44 +0000</pubDate>
+      <description>Resolve 11 P1 bugs from deep audit · Theme workshop window (Theme tab button, hotkey without a default key, Command Centre): my themes (save the current theme, rename, copy, delete, the last 5 saved versions of each with restore), live preview with Keep / Revert… · Remove the Servers window's favourites key from export/import and its Greek label again (they came back with an earlier fix commit)</description>
+    </item>
+
+    <item>
+      <title>v3.577 — Resolve 19 P0 bugs from deep 3.571 audit</title>
+      <link>https://www.legendmod.ml/changelog.html#v3577</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3577</guid>
+      <pubDate>Tue, 24 Nov 2026 14:21:28 +0000</pubDate>
+      <description>Resolve 19 P0 bugs from deep 3.571 audit · Discover features (Command Centre, link in the What's new toast; opens by itself once after an update for returning players, can be turned off): a card per optional feature with what it does, one-tap switches on the real options…</description>
+    </item>
+
+    <item>
+      <title>v3.576 — Skin editor</title>
+      <link>https://www.legendmod.ml/changelog.html#v3576</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3576</guid>
+      <pubDate>Tue, 24 Nov 2026 14:17:20 +0000</pubDate>
+      <description>Skin editor — load an image from a link or this device, crop it in a circle, zoom, rotate and preview it in cells of several sizes with your name and mass, then download a PNG or keep it in this browser for local preview only</description>
+    </item>
+
+    <item>
+      <title>v3.575 — User Scripts panel</title>
+      <link>https://www.legendmod.ml/changelog.html#v3575</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3575</guid>
+      <pubDate>Tue, 24 Nov 2026 14:13:59 +0000</pubDate>
+      <description>User Scripts panel — plugins (a user script with a ==LMPlugin== header: name, version, author, Legend Mod version limits, declared permissions), its header shown under the slot chooser, a Plugins view with every slot's header, compatibility…</description>
+    </item>
+
+    <item>
+      <title>v3.574 — Practice arena &amp; Small tools</title>
+      <link>https://www.legendmod.ml/changelog.html#v3574</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3574</guid>
+      <pubDate>Tue, 24 Nov 2026 14:02:46 +0000</pubDate>
+      <description>Practice arena (new window, from the Command Centre or its hotkey, no default key): offline drills against bots in a world simulated in the browser, nothing sent to any server · Practice arena — starting a session cancels a pending automatic reconnect or delayed join of the server left, which could replace the session mid-run · Small tools, each off until used and listed in the Command Centre (hotkeys without default keys): radial command menu… · Small tools — removed what Legend Mod already has: the bug report window, its hotkey and error capture (Settings &gt; Copy debug info now leaves out…</description>
+    </item>
+
+    <item>
+      <title>v3.573 — Fix freeze investigation findings</title>
+      <link>https://www.legendmod.ml/changelog.html#v3573</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3573</guid>
+      <pubDate>Tue, 24 Nov 2026 13:53:53 +0000</pubDate>
+      <description>Fix freeze investigation findings - optimize special skin timer, video timer leak, enhanced stall diagnostics · Spectator director (window in the Command Centre and a hotkey with no default key; nothing runs until it is used, never while playing): automatic camera in free spectate and Expanding Land World Spectate that follows the most… · HUD editor (Theme &gt; HUD &gt; Edit HUD, a hotkey with no default key, the Command Centre): frames over the leaderboard, minimap, stats, team list, time, target, chat box, chat input, popups, network graph, cell panel, notification…</description>
+    </item>
+
+    <item>
+      <title>v3.572 — Servers window removed</title>
+      <link>https://www.legendmod.ml/changelog.html#v3572</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3572</guid>
+      <pubDate>Tue, 24 Nov 2026 13:15:24 +0000</pubDate>
+      <description>Branded match card image generator + referral system · Revert &quot;Merge Servers window (favourites, recent, arenas, private servers, Expanding Land)&quot; · Servers window removed — the existing server controls already cover it</description>
+    </item>
+
+    <item>
+      <title>v3.571 — Growth</title>
+      <link>https://www.legendmod.ml/changelog.html#v3571</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3571</guid>
+      <pubDate>Tue, 24 Nov 2026 13:07:52 +0000</pubDate>
+      <description>Growth — README overhaul with badges and CTA, changelog page, RSS feed, internal cross-links, manifest description update · Servers window (button next to the server token box, hotkey with no default key, Command Centre): favourites with your own labels (localStorage lmServerFavs, exported and imported with the gameplay settings), recent servers, the… · Stream overlay / second screen (option, off by default) — the game publishes mass, rank, cells, time alive, cells eaten, server and mode, leaderboard top 10, minimap (own dot, trail, teammates, ghost cells), events and optional chat at most 4…</description>
+    </item>
+
+    <item>
+      <title>v3.570 — Server list</title>
+      <link>https://www.legendmod.ml/changelog.html#v3570</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3570</guid>
+      <pubDate>Tue, 24 Nov 2026 12:42:48 +0000</pubDate>
+      <description>Add OG, Twitter, canonical, noindex metadata to 92 pages - 25 article fragments wrapped in full HTML with OG, Twitter Card, canonical - 63 banner/iframe/utility pages marked noindex - 4 headless fragments wrapped in minimal HTML… · Analytics window (Settings &gt; Stats option &quot;Analytics&quot;, off by default; Analytics button in the profile stats, hotkey with no default key, menu footer link while recording): dashboard with games, highest mass, average survival and… · Server list — the same arena reached under two addresses is shown once (its players mostly the same as your arena's or as a listed…</description>
+    </item>
+
+    <item>
+      <title>v3.569 — Death Recap, Kill Feed &amp; Mass-Loss Alert</title>
+      <link>https://www.legendmod.ml/changelog.html#v3569</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3569</guid>
+      <pubDate>Tue, 24 Nov 2026 12:30:43 +0000</pubDate>
+      <description>Death recap on the Game Over card — the last 20 seconds as 3-6 steps: mass &amp; cells, splits, viruses, merges, quick mass losses, who ate you — with a mass sparkline · Kill feed — live log of your eats and deaths, left of the leaderboard · Mass-loss alert with configurable threshold slider · Steps link to that moment in the replay when the life was recorded · Exact names from eat events and the Expanding Land killer info</description>
+    </item>
+
+    <item>
+      <title>v3.568 — Adaptive Performance &amp; Network Diagnostics</title>
+      <link>https://www.legendmod.ml/changelog.html#v3568</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3568</guid>
+      <pubDate>Tue, 24 Nov 2026 12:26:53 +0000</pubDate>
+      <description>Adaptive performance — auto-optimizes when FPS drops: effects → jelly physics → resolution, restores when stable · Performance diagnostics window — frame time graph, p50/p95/p99, long frames, render vs other time, copy report · Network quality history — ping, jitter, packets/s and disconnects across sessions</description>
+    </item>
+
+    <item>
+      <title>v3.567 — Command Centre, Notifications &amp; Sound Mixer</title>
+      <link>https://www.legendmod.ml/changelog.html#v3567</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3567</guid>
+      <pubDate>Tue, 24 Nov 2026 12:22:00 +0000</pubDate>
+      <description>Command Centre (Ctrl+K) — search every hotkey, switch, slider, theme setting and menu window; recent &amp; starred items · Quick bar — starred commands shown in-game (optional) · Notification centre — last 200 toasts with filters, mark read, clear and per-category toast control · Sound mixer — master + per-channel volumes (chat, commands, gameplay, video skins) with audio ducking</description>
+    </item>
+
+    <item>
+      <title>v3.566 — HUD Helpers &amp; Settings Profiles</title>
+      <link>https://www.legendmod.ml/changelog.html#v3566</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3566</guid>
+      <pubDate>Tue, 24 Nov 2026 12:16:14 +0000</pubDate>
+      <description>Movement direction arrow from how your cells really move (also multibox) · Merge countdown in seconds on your cells with optional sound · Enemy mass ratio relative to your biggest cell · Screen-edge arrows to teammates and threats that left the screen · Cell panel — masses, count/16, largest, smallest, total · Settings profiles — named sets with templates (FFA, Teams, Multibox, Streaming, Mobile, Competitive), auto-switching per server type · Analytics dashboard — games, peak mass, top-10 rate, mass/min, heatmaps, coaching report with scores and suggestions · Daily objectives from your…</description>
+    </item>
+
+    <item>
+      <title>v3.565 — Gamepad Customization &amp; Badges</title>
+      <link>https://www.legendmod.ml/changelog.html#v3565</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3565</guid>
+      <pubDate>Tue, 24 Nov 2026 11:48:35 +0000</pubDate>
+      <description>Gamepad button mapping — any pad button can run any hotkey command; hold commands stay held · Movement range, curve tuning, LT/RT threshold, inverted axes, vibration on split/death · Named gamepad profiles with live stick test and drift measurement · 18 achievement badges with tiers from your account stats · Share button on Game Over card · Hotkey to reconnect to previous server (last 10 remembered) · Direction on touch — cell moves toward your finger instead of joystick</description>
+    </item>
+
+    <item>
+      <title>v3.564 — Protocol Hardening &amp; Bug Fixes</title>
+      <link>https://www.legendmod.ml/changelog.html#v3564</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3564</guid>
+      <pubDate>Tue, 24 Nov 2026 09:48:33 +0000</pubDate>
+      <description>Truncated packets dropped with a warning instead of uncaught RangeError · Friend list, leaderboard, and private leaderboard bounds checking · Settings export: Performance mode backup and preset undo scoped correctly · Phone controls now included in settings export/import · parseInt radix parameter, style-in-body, lang/charset corrections · Gamepad focus handling, dead-zone reset, disconnected pad cleanup · drawTextAlongArc uses passed ctx parameter correctly · 182 duplicate HTML element IDs renamed</description>
+    </item>
+
+    <item>
+      <title>v3.563 — Private rooms, Expanding Land Teams &amp; Phones</title>
+      <link>https://www.legendmod.ml/changelog.html#v3563</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3563</guid>
+      <pubDate>Tue, 24 Nov 2026 09:29:59 +0000</pubDate>
+      <description>Private rooms — the creator can close the room for everyone (Close room with a confirm step in the room window) · Deep audit phase 2 — 17 bugs fixed across JS/HTML/CSS · Deep audit phase 3 — spect.js, LMmobile.js, skins accessibility · Expanding Land Teams — draw frames with WebGL instead of Canvas · Phones — chat Send also on Firefox (it ignores keyCode in new KeyboardEvent, the chat checks keyCode 13) · EL Teams — team pie left of the Leaderboard box (it lists the team shares now), one line per team row · skinrotator.html — style to head, font-weight typos, noopener on 7 links · Add…</description>
+    </item>
+
+    <item>
+      <title>v3.557 — Multibox, Skins &amp; Multibox camera</title>
+      <link>https://www.legendmod.ml/changelog.html#v3557</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3557</guid>
+      <pubDate>Tue, 24 Nov 2026 07:33:11 +0000</pubDate>
+      <description>Rewrite the loader and play.html · Rewrite the browser extension's loader · Add a Line split hotkey · Fix multibox units drawn off the map and the camera not lining up · Multibox — draw each cell once when both connections see it · Skins — keep each cell's own skin instead of one skin per name · Multibox — player 1/2 rings, smooth unit movement, WebGL kept on · Multibox camera — keep both players in view, aim where the mouse points · Phones — Split/Feed/4x/16x stay visible while the menu is open (no taps there instead of hidden) · Og:image dimensions, twitter:image:alt, RDFa typeof/vocab,…</description>
+    </item>
+
+    <item>
+      <title>v3.555 — Server browser, Private room fixes &amp; LM Fixes Round 14</title>
+      <link>https://www.legendmod.ml/changelog.html#v3555</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3555</guid>
+      <pubDate>Tue, 24 Nov 2026 06:44:33 +0000</pubDate>
+      <description>Server browser — switch agar.io servers from a dropdown in the join area · Stamp LM.ghostCellsTime when an opcode 69 list arrives · Net graph shows which renderer drew the frame (WebGL, Canvas, Canvas off, Canvas reset) · Private room fixes — friends in one room share the LM token (the per-player ticket is cut off), Copy buttons give the room link, older ?sip= room links and room tokens open the room window and are not stored as recent servers, Reconnect and server… · LM Fixes Round 14 — ghost cell loop break (50), minimap font cache (51), scan-trick element cache (52), MutationObserver…</description>
+    </item>
+
+    <item>
+      <title>v3.551 — WebGL renderer fixes</title>
+      <link>https://www.legendmod.ml/changelog.html#v3551</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3551</guid>
+      <pubDate>Tue, 24 Nov 2026 05:32:13 +0000</pubDate>
+      <description>WebGL renderer fixes — agar.io custom skins show again (that frame falls back to Canvas when a skin cannot be uploaded), Show grid works without WebGL2 or after a lost grid context, split guide, merge rings, death particles, spawn burst and team pings… · WebGL fixes</description>
+    </item>
+
+    <item>
+      <title>v3.550 — Private rooms</title>
+      <link>https://www.legendmod.ml/changelog.html#v3550</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3550</guid>
+      <pubDate>Tue, 24 Nov 2026 05:24:01 +0000</pubDate>
+      <description>Private rooms</description>
+    </item>
+
   </channel>
 </rss>
