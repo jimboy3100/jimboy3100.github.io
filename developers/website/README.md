@@ -157,3 +157,14 @@ Python's standard library and the Git index. Stage newly referenced files
 before running it. External URLs are counted, not fetched; generated DOM,
 third-party availability and real browser behavior still need separate tests.
 The intentionally deferred Clan lightbox image and portraits remain lazy.
+
+## Theme catalogue thumbnails
+
+Run `python developers/website/build-theme-thumbnails.py` after replacing a
+full-resolution theme preview. The generator produces 768-pixel-wide WebP
+variants with lossless encoding of the Lanczos-resized pixels and preserves
+embedded ICC profiles. The original PNG URLs remain in each image fallback
+and preview link. The dialog continues to load the full-resolution original.
+Use `--check` to verify every thumbnail against its resized source and
+validate the content-versioned picture markup. Stage the generated assets
+before running the static public-page consistency checker.
