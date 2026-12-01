@@ -291,6 +291,9 @@
             this.pixiCanvas = null;
             this._lmPixi = null;
             this._lmGlHidden = false;
+            /* the WebGL fallback reads _lmPxOrd raw (overlap tests of marks): no PixiJS ordered frame now */
+            this._lmPxOrd = false;
+            this._lmPxSlots = false;
             /* the new WebGL context records the Anti-aliasing it is made with (initWebGL) */
             this._lmGlAA = undefined;
             this._lmGlAAGot = undefined;

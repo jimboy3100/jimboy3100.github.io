@@ -1909,10 +1909,15 @@
                  * a restore cells were drawn into a hidden canvas (empty world).
                  * gl = null (other lost handler) already routes drawing to Canvas2D.
                  */
-                if (!this._glCooldownListenerAdded) {
+                /* once per canvas (a canvas made after a PixiJS drop gets its own); a loss on a
+                 * canvas that is no longer glCanvas (PixiJS adopting: loseContext on the old one)
+                 * starts no cooldown */
+                if (this._glCooldownCanvas !== this.glCanvas) {
                     this._glCooldownListenerAdded = true;
-                    this.glCanvas.addEventListener('webglcontextlost', function (event) {
+                    var _cd = this._glCooldownCanvas = this.glCanvas;
+                    _cd.addEventListener('webglcontextlost', function (event) {
                         event.preventDefault();
+                        if (_cd !== self.glCanvas) return;
                         self._webglDisabledUntil = Date.now() + 5000;
                         self._gpuSceneActive = false;
                     }, false);

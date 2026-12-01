@@ -967,6 +967,8 @@ interface DrawRender {
     _frameHoursAt: number;
     _frameHoursNext: number;
     _glCooldownListenerAdded: boolean;
+    /** the canvas the cooldown listener is on (one per canvas) */
+    _glCooldownCanvas?: HTMLCanvasElement | null;
     _glSkinLayers: LmSkinLayers | null;
     _lmBareHexInt: Map<string, number>;
     _lmGlAA: boolean;
