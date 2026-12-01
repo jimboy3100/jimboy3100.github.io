@@ -7295,5 +7295,17 @@
   "site.index.newsReleaseRetry": {
     "en": "Retry",
     "el": "Επανάληψη"
+  },
+  "site.index.faqUpdateAnswer": {
+    "en": "When Agar.io changes its client, Legend Mod may need a compatibility update. First check that Tampermonkey and Legend Express are enabled, that the required permissions are granted, and that no other main mod is running. Update the userscript using the official installation link above. If you use the extension instead, check for updates on the browser extensions page. Reload the page and, if necessary, clear only the browser cache. If the problem persists, report your browser, version and reproduction steps.",
+    "el": "Όταν αλλάζει ο client του Agar.io, το Legend Mod μπορεί να χρειαστεί ενημέρωση συμβατότητας. Ελέγξτε πρώτα ότι το Tampermonkey και το Legend Express είναι ενεργά, ότι έχουν τις απαιτούμενες άδειες και ότι δεν εκτελείται άλλο κύριο mod. Ενημερώστε το userscript από τον επίσημο σύνδεσμο εγκατάστασης. Αν χρησιμοποιείτε την επέκταση, ελέγξτε για ενημερώσεις στη σελίδα επεκτάσεων. Ανανεώστε τη σελίδα και, αν χρειάζεται, καθαρίστε μόνο την προσωρινή μνήμη του browser. Αν το πρόβλημα παραμένει, αναφέρετε τον browser, την έκδοση και τα βήματα αναπαραγωγής."
+  },
+  "site.index.faqLagAnswer": {
+    "en": "Try the <strong>Battery saver</strong> preset next to the settings search. Reduce animated and video skins, choose a sustainable FPS limit, and reduce food rendering. Compare Canvas and WebGL where supported. Close unnecessary tabs and use a stable connection, preferably Ethernet. Higher FPS cannot fix high network ping.",
+    "el": "Δοκιμάστε την προεπιλογή <strong>Battery saver</strong> δίπλα στην αναζήτηση ρυθμίσεων. Μειώστε τα κινούμενα και video skins, επιλέξτε σταθερό όριο FPS και περιορίστε την εμφάνιση τροφής. Συγκρίνετε Canvas και WebGL όπου υποστηρίζονται. Κλείστε περιττές καρτέλες και χρησιμοποιήστε σταθερή σύνδεση, κατά προτίμηση Ethernet. Το υψηλό ping δεν διορθώνεται με περισσότερα FPS."
+  },
+  "site.index.faqFreeAnswer": {
+    "en": "Legend Mod is available free of charge as a userscript and extension. The source code is available on <a href=\"https://github.com/jimboy3100/jimboy3100.github.io/\" target=\"_blank\" rel=\"noopener\">GitHub</a>.",
+    "el": "Το Legend Mod διατίθεται δωρεάν ως userscript και επέκταση. Ο πηγαίος κώδικας είναι διαθέσιμος στο <a href=\"https://github.com/jimboy3100/jimboy3100.github.io/\" target=\"_blank\" rel=\"noopener\">GitHub</a>."
   }
 }

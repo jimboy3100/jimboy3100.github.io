@@ -29,7 +29,7 @@
      * or failed: from a busy machine that took 6 to 30 s, so the wait runs until the frame loaded
      * (at most 45 s), then the handshake has 6 s as before */
     var loaded = false;
-    f.addEventListener('load', function () { try { loaded = /faq\.html/.test(f.contentDocument.URL); } catch (e) { } });
+    f.addEventListener('load', function () { try { loaded = !!f.contentDocument.getElementById("lm-faq-setup"); } catch (e) { } });
     document.body.appendChild(f);
     var d = null;
     for (var l = 0; l < 450 && !loaded; l++) {

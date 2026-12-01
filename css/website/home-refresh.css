@@ -550,3 +550,23 @@ body>section:first-of-type>section.lm-brand-header {
     #navbar #nav a[name] {min-height:38px;box-sizing:border-box;}
     #navbar #nav select {max-width:100%;}
 }
+
+/* Integrated FAQ: native keyboard-accessible disclosures with no fixed answer height. */
+.lm-faq-block {margin:20px auto 12px;text-align:start;scroll-margin-top:85px;max-width:100%;min-width:0;}
+.lm-launch>.lm-faq-block {margin:0;}
+.lm-faq-block h2 {margin-bottom:13px!important;font-size:clamp(1.2rem,2.4vw,1.5rem)!important;color:var(--text,#0f172a)!important;}
+.lm-faq-block h2>.lm-glyph {margin-inline-end:7px;color:var(--accent,#7c3aed);}
+.lm-faq-item {margin:8px 0;border:1px solid var(--lmweb-line,var(--border));border-radius:10px;background:var(--bg-card,#fff);color:var(--text,#0f172a);scroll-margin-top:85px;overflow:hidden;}
+.lm-faq-item summary {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:12px 14px;cursor:pointer;list-style:none;font-weight:650;font-size:.92rem;line-height:1.45;text-align:start;}
+.lm-faq-item summary::-webkit-details-marker {display:none;}
+.lm-faq-item summary:focus-visible {outline:3px solid var(--accent,#7c3aed);outline-offset:-3px;border-radius:9px;}
+.lm-faq-item summary:hover {background:var(--btn-bg,#f3efff);}
+.lm-faq-chevron {flex:none;font-size:.8rem;color:var(--accent,#7c3aed);}
+.lm-faq-item[open] .lm-faq-chevron {transform:rotate(180deg);}
+.lm-faq-answer {padding:0 14px 14px;overflow-wrap:anywhere;}
+.lm-faq-answer p {margin:0!important;color:var(--text-secondary,#475569)!important;font-size:.91rem;line-height:1.65;}
+.lm-faq-answer a,.lm-faq-related a {text-decoration:underline!important;text-underline-offset:3px;}
+.lm-faq-related {display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.82rem;margin-top:12px;}
+html.lm-themed-root .lm-faq-item {background:var(--lm-pc2)!important;color:var(--lm-tc)!important;border-color:var(--lm-tc2)!important;}
+html.lm-themed-root .lm-faq-answer p,html.lm-themed-root .lm-faq-block h2 {color:var(--lm-tc)!important;}
+html.lm-themed-root .lm-faq-item summary:hover {background:var(--lm-btn1)!important;}

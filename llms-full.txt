@@ -611,7 +611,7 @@ Settings > Sounds has each sound's switch, sound file and volume: chat message a
 - [Play with Legend Mod](https://www.legendmod.ml/play.html) — game page
 - [Install Chrome extension](https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja)
 - [Features](https://www.legendmod.ml/#Features) — feature showcase
-- [FAQ](https://www.legendmod.ml/faq.html) — frequently asked questions
+- [FAQ](https://www.legendmod.ml/#lm-faq-setup) — frequently asked questions
 - [Release notes](https://www.legendmod.ml/changelog.html) — version history
 - [Developers](https://www.legendmod.ml/developers/) — developer resources
 - [Skins gallery](https://www.legendmod.ml/skins/) — custom skin browser

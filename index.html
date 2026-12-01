@@ -730,7 +730,7 @@
     }
     </style>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js" data-areas="site-index site-features site-developers site-changelog" charset="utf-8"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js" data-areas="site-index site-features site-developers site-changelog site-faq" charset="utf-8"></script>
 <!-- opened from Legend Mod: the page follows the player's menu theme (#lm=...); direct visitors keep this design -->
 <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8" data-lm-css="site"></script>
 <style>/* opened from Legend Mod: the purple glow in the theme accent, and the older inline black text readable (like the dark mode) */ html.lm-themed-root body { background-image: radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--lm-mc) 8%, transparent) 0%, transparent 50%) !important; } html.lm-themed-root [style*="color: black"], html.lm-themed-root [style*="color:black"] { color: var(--lm-tc) !important; }
@@ -746,6 +746,110 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
 <link rel="stylesheet" href="/css/website/home-refresh.css">
 <link rel="stylesheet" href="/css/website/public-site.css">
 <script src="/lib/lm-news-changelog.js" defer></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "What is Legend Mod and how does it improve agar.io?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Legend Mod is the most feature-rich free agar.io extension. It adds 60+ macros (tricksplit, doublesplit, popsplit, quick feeding, cannon split, freeze cell), custom skins with animated/video support, anti-lag FPS boost with WASM acceleration, team chat, minimap, multibox, gamepad support, and more. It works on Chrome, Edge, Firefox, Opera, Brave, and mobile browsers."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I install Legend Mod?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Recommended: install Tampermonkey for your browser, allow userscripts if required, then install the Legend Express userscript and open Agar.io. See the installation guide. A compatible browser extension is an alternative; do not install both main loaders together. Standalone browser play is for supported private servers, not official Agar.io arenas."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is Legend Mod free?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Legend Mod is available free of charge as a userscript and extension. The source code is available on GitHub."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is Legend Mod safe? Does it contain viruses?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Legend Mod is open source. Obtain the userscript or extension from the project?s official links and review permissions before installing. The client uses online services; see the privacy policy for details about authentication, player presence and other data."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What macros does Legend Mod support?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Legend Mod supports 60+ macros including: Tricksplit, Doublesplit, Popsplit, Cannon Split, Quick Feeding (W spam), Freeze Cell, Auto Respawn, Auto Coins, Reverse Movement, Line Split, and many more. All macros are customizable \u2014 you can rebind any key in the Hotkeys window (the keyboard icon in the menu)."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I use multibox in Legend Mod?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Multibox lets you play 2 to 6 players in the same tab. Press Tab (the Multibox Toggle Next hotkey, which you can change in the Hotkeys window, the keyboard icon in the menu): the first press starts a second player, then each press switches control to the next player. Multibox off (close the other players) has no default key: set one there to close the other players and go back to your main player. While multibox is on, the stats HUD lists your players: click one to control it, + adds a player (up to Settings Maximum Multibox players, 2 to 6, default 2) and \u00d7 removes one. The MultiBox options can show the middle of all players and freeze the ones you do not control, and each player can use its own skin profile."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does Legend Mod support gamepads?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes! Legend Mod has gamepad support. Just connect an Xbox, PlayStation or other controller that the browser reports with the standard layout: it works at once. Its buttons are bound in the Hotkeys window like keys (click a field and press the button); the sensitivity and a live test are in the Gamepad window there. Left stick moves, right stick zooms, A splits, X double splits, RB splits 16 times, B feeds (hold), Y respawns, LB swaps the multibox unit and Start opens the menu."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I add custom skins?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Use the skin field on the Home tab of the Legend Mod menu (under your nick) and the Skins section of Settings. You can: 1) Paste any image URL as a skin. 2) Upload your own image file. 3) Use the Skin Rotator to cycle through multiple skins. 4) Add animated GIF or video skins. 5) Browse community skins at legendmod.ml/skins."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Why is Legend Mod not working after an agar.io update?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "When Agar.io changes its client, Legend Mod may need a compatibility update. First check that Tampermonkey and Legend Express are enabled, that the required permissions are granted, and that no other main mod is running. Update the userscript using the official installation link above. If you use the extension instead, check for updates on the browser extensions page. Reload the page and, if necessary, clear only the browser cache. If the problem persists, report your browser, version and reproduction steps."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I fix lag in agar.io?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Try the Battery saver preset next to the settings search. Reduce animated and video skins, choose a sustainable FPS limit, and reduce food rendering. Compare Canvas and WebGL where supported. Close unnecessary tabs and use a stable connection, preferably Ethernet. Higher FPS cannot fix high network ping."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does Legend Mod work on Sigmally and Senpa.io?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Legend Mod supports official Agar.io through a compatible installation, and compatible private servers through the standalone client. Individual features vary by server and mode. Expanding Land is a separate multiplayer game by Legend Clan."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What is Expanding Land?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Expanding Land is an independent multiplayer browser cell game with a circular map that expands and contracts. Human and server-controlled bot populations vary by arena. Play Expanding Land."
+      }
+    }
+  ]
+}
+</script>
 </head>
 
 <body>
@@ -919,7 +1023,11 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                 <div class="lm-install-step"><span class="step-badge" aria-hidden="true">1</span><div><h3><i class="fas fa-puzzle-piece lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installManager">Install Tampermonkey</span></h3><p><span data-i18n="site.index.installManagerDesc">Choose your browser. If you already have Tampermonkey, continue to step 2.</span></p><div class="lm-browser-links"><a class="lm-action" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank" rel="noopener"><i class="fab fa-chrome lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.browserChrome">Chrome / Brave / Vivaldi</span></a><a class="lm-action" href="https://addons.mozilla.org/en-US/firefox/addon/tampermonkey/" target="_blank" rel="noopener"><i class="fab fa-firefox-browser lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.browserFirefox">Firefox</span></a><a class="lm-action" href="https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd" target="_blank" rel="noopener"><i class="fab fa-edge lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.browserEdge">Edge</span></a><a class="lm-action" href="https://addons.opera.com/en/extensions/details/tampermonkey-beta" target="_blank" rel="noopener"><i class="fab fa-opera lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.browserOpera">Opera</span></a><a class="lm-action" href="https://www.tampermonkey.net/" target="_blank" rel="noopener"><i class="fab fa-safari lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.browserSafari">Safari / mobile</span></a></div></div></div>
                 <div class="lm-install-step"><span class="step-badge" aria-hidden="true">2</span><div><h3><i class="fas fa-shield-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installPermissions">Enable Developer Mode or Allow User Scripts</span></h3><p><span data-i18n="site.index.installPermissionsDesc">Open your browser extensions page: chrome://extensions in Chrome or edge://extensions in Edge.</span></p><p class="lm-permission-note"><span data-i18n="site.index.installPermissionModern">Chrome 138 and newer: open Tampermonkey Details and turn on Allow User Scripts.</span></p><p class="lm-permission-note"><span data-i18n="site.index.installPermissionLegacy">Older Chrome and other Chromium browsers without that toggle: turn on Developer Mode at the top right of the extensions page.</span></p><p class="lm-permission-note"><span data-i18n="site.index.installPermissionFinish">If Tampermonkey asks for additional permission to run userscripts, approve it. Firefox does not require the Chromium Developer Mode setting.</span></p><div class="lm-actions"><a class="lm-action" href="https://www.tampermonkey.net/faq.php?locale=en&amp;q=Q209" target="_blank" rel="noopener"><i class="fas fa-question-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installPermissionHelp">Permission help</span></a></div></div></div>
                 <div class="lm-install-step"><span class="step-badge" aria-hidden="true">3</span><div><h3><i class="fas fa-file-code lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installMainScript">Install Legend Express</span></h3><p><span data-i18n="site.index.installMainScriptDesc">Open the main userscript and confirm Install or Update in Tampermonkey. Disable competing main Agar.io mods or extensions to avoid conflicts.</span></p><div class="lm-actions"><a class="lm-action lm-install-primary" href="/LMexpress/LMexpress.user.js"><img class="lm-product-mark" src="/LMexpress/assets/icons/icon32croped.ico.gif" width="25" height="25" alt=""><span data-i18n="site.index.installMainButton">Install / update Legend Mod</span></a></div></div></div>
-                <div class="lm-install-step"><span class="step-badge" aria-hidden="true">4</span><div><h3><i class="fas fa-play-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installPlay">Open Agar.io</span></h3><p><span data-i18n="site.index.installPlayDesc">Open or reload Agar.io. Make sure Legend Express is enabled in Tampermonkey. You do not need to install the optional scripts below.</span></p><div class="lm-actions"><a class="lm-action" href="https://agar.io/" target="_blank" rel="noopener"><i class="fas fa-play lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installOpenGame">Open Agar.io</span></a></div></div></div></div><div class="lm-install-help"><strong><span data-i18n="site.index.installTrouble">Not loading?</span></strong> <span data-i18n="site.index.installTroubleDesc">Check that Tampermonkey and Legend Express are enabled, check the permissions above, and reload the page.</span> <a href="https://www.youtube.com/watch?v=vuRK1qUnSKY" target="_blank" rel="noopener" data-i18n="site.index.watchVideo">Watch video</a> ? <a href="/faq.html">FAQ</a></div></div>
+                <div class="lm-install-step"><span class="step-badge" aria-hidden="true">4</span><div><h3><i class="fas fa-play-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installPlay">Open Agar.io</span></h3><p><span data-i18n="site.index.installPlayDesc">Open or reload Agar.io. Make sure Legend Express is enabled in Tampermonkey. You do not need to install the optional scripts below.</span></p><div class="lm-actions"><a class="lm-action" href="https://agar.io/" target="_blank" rel="noopener"><i class="fas fa-play lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installOpenGame">Open Agar.io</span></a></div></div></div></div><div class="lm-install-help"><strong><span data-i18n="site.index.installTrouble">Not loading?</span></strong> <span data-i18n="site.index.installTroubleDesc">Check that Tampermonkey and Legend Express are enabled, check the permissions above, and reload the page.</span> <a href="https://www.youtube.com/watch?v=vuRK1qUnSKY" target="_blank" rel="noopener" data-i18n="site.index.watchVideo">Watch video</a> ? <a href="/#lm-faq-setup">FAQ</a></div></div>
+            <div class="lm-launch"><div class="lm-faq-block" id="lm-faq-setup"><h2><i class="fas fa-question-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.featuresFAQ">Setup and troubleshooting</span></h2>
+<details class="lm-faq-item" id="lm-faq-howDoIInstall"><summary><span data-i18n="site.faq.howDoIInstall">How do I install Legend Mod?</span><i class="fas fa-chevron-down lm-faq-chevron" aria-hidden="true"></i></summary><div class="lm-faq-answer"><p data-i18n-html="site.faq.installCurrent">Recommended: install Tampermonkey for your browser, allow userscripts if required, then install the <a href="/LMexpress/LMexpress.user.js">Legend Express userscript</a> and open Agar.io. See the <a href="/#lm-install">installation guide</a>. A compatible browser extension is an alternative; do not install both main loaders together. Standalone <a href="/play">browser play</a> is for supported private servers, not official Agar.io arenas.</p></div></details>
+<details class="lm-faq-item" id="lm-faq-whyIsLegendMod"><summary><span data-i18n="site.faq.whyIsLegendMod">Why is Legend Mod not working after an agar.io update?</span><i class="fas fa-chevron-down lm-faq-chevron" aria-hidden="true"></i></summary><div class="lm-faq-answer"><p data-i18n-html="site.index.faqUpdateAnswer">When Agar.io changes its client, Legend Mod may need a compatibility update. First check that Tampermonkey and Legend Express are enabled, that the required permissions are granted, and that no other main mod is running. Update the userscript using the official installation link above. If you use the extension instead, check for updates on the browser extensions page. Reload the page and, if necessary, clear only the browser cache. If the problem persists, report your browser, version and reproduction steps.</p></div></details><div class="lm-faq-related"><a href="/#lm-faq-gameplay" data-i18n="site.faq.macrosControls">Macros &amp; Controls</a> <a href="/#lm-faq-performance" data-i18n="site.index.fpsCurrentTitle">Performance and connection troubleshooting</a> <a href="/#lm-faq-about" data-i18n="site.faq.gettingStarted">Getting Started</a></div>
+</div></div>
             <div class="lm-launch" id="lm-alternatives"><h2><i class="fas fa-compass lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.alternateTitle">Other ways to play</span></h2><p><span data-i18n="site.index.alternateIntro">Choose one main installation method. You do not need the browser extension and userscript together.</span></p><div class="lm-resource-grid">
                 <article class="lm-resource-card"><h3><img class="lm-product-mark" src="/LMexpress/assets/icons/icon32croped.ico.gif" width="25" height="25" alt=""><span data-i18n="site.index.alternateExtension">Legend Express extension</span></h3><p><span data-i18n="site.index.alternateExtensionDesc">An alternative to Tampermonkey for compatible Chromium browsers. Install the extension, then open Agar.io.</span></p><a class="lm-action" href="https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja" target="_blank" rel="noopener"><i class="fab fa-chrome lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.alternateExtensionButton">Get the extension</span></a></article>
                 <article class="lm-resource-card"><h3><i class="fas fa-globe lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.alternateBrowser">Play without installation</span></h3><p><span data-i18n="site.index.alternateBrowserDesc">Open Legend Mod directly for Expanding Land and compatible private servers. Official Agar.io is not available directly from this website.</span></p><a class="lm-action" href="/play"><i class="fas fa-play lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.alternateBrowserButton">Play in browser</span></a> <a class="lm-mobile-link" href="/?nav=LMmobile"><i class="fas fa-mobile-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.alternateMobileGuide">Mobile guide</span></a></article></div></div>
@@ -966,6 +1074,12 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
 
             <div class="lm-dev-current">
               <p><span data-i18n="site.index.aboutCurrent">Legend Mod is a long-running independent browser client and mod project, developed from the OGARio tradition and maintained in its own open-source repository.</span></p><p><span data-i18n="site.index.aboutFunction">It includes custom skins and themes, configurable controls, team communication, Multibox, replays, performance settings and supported private-server gameplay.</span></p><p><span data-i18n="site.index.aboutData">The client also connects to online services for features such as player discovery, chat, cloud settings and sign-in. See the privacy policy for the information processed and available controls.</span></p></div>
+<div class="lm-faq-block" id="lm-faq-about"><h2><i class="fas fa-info-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.faq.gettingStarted">Getting Started</span></h2>
+<details class="lm-faq-item" id="lm-faq-whatIsLegendMod"><summary><span data-i18n="site.faq.whatIsLegendMod">What is Legend Mod and how does it improve agar.io?</span><i class="fas fa-chevron-down lm-faq-chevron" aria-hidden="true"></i></summary><div class="lm-faq-answer"><p data-i18n-html="site.faq.legendModIsThe">Legend Mod is the most feature-rich free agar.io extension. It adds <strong>60+ macros</strong> (tricksplit, doublesplit, popsplit, quick feeding, cannon split, freeze cell), <strong>custom skins</strong> with animated/video support, <strong>anti-lag FPS boost</strong> with WASM acceleration, team chat, minimap, multibox, gamepad support, and more. It works on Chrome, Edge, Firefox, Opera, Brave, and mobile browsers.</p></div></details>
+<details class="lm-faq-item" id="lm-faq-isLegendModFree"><summary><span data-i18n="site.faq.isLegendModFree">Is Legend Mod free?</span><i class="fas fa-chevron-down lm-faq-chevron" aria-hidden="true"></i></summary><div class="lm-faq-answer"><p data-i18n-html="site.index.faqFreeAnswer">Legend Mod is available free of charge as a userscript and extension. The source code is available on <a href="https://github.com/jimboy3100/jimboy3100.github.io/" target="_blank" rel="noopener">GitHub</a>.</p></div></details>
+<details class="lm-faq-item" id="lm-faq-isLegendModSafe"><summary><span data-i18n="site.faq.isLegendModSafe">Is Legend Mod safe? Does it contain viruses?</span><i class="fas fa-chevron-down lm-faq-chevron" aria-hidden="true"></i></summary><div class="lm-faq-answer"><p data-i18n-html="site.faq.safetyCurrent">Legend Mod is open source. Obtain the userscript or extension from the project?s official links and review permissions before installing. The client uses online services; see the <a href="/privacy.html">privacy policy</a> for details about authentication, player presence and other data.</p></div></details>
+<details class="lm-faq-item" id="lm-faq-whatIsExpandingLand"><summary><span data-i18n="site.faq.whatIsExpandingLand">What is Expanding Land?</span><i class="fas fa-chevron-down lm-faq-chevron" aria-hidden="true"></i></summary><div class="lm-faq-answer"><p data-i18n-html="site.faq.expandingLandIsAn">Expanding Land is an independent multiplayer browser cell game with a circular map that expands and contracts. Human and server-controlled bot populations vary by arena. <a href="https://expanding.land/" target="_blank" rel="noopener">Play Expanding Land</a>.</p></div></details>
+</div>
             <div class="lm-about-video"><div class="yt-wrap"><iframe loading="lazy" data-i18n-title="site.index.videoAboutTitle" title="About Legend Mod" referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/-OHbflAMDiU"
                 allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
                 allowfullscreen></iframe></div></div>
@@ -1220,7 +1334,13 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                 <li data-i18n="site.features.dyingLightReplays">Replays recorded with it play back with its look</li>
             </ul>
         </div>
-</div><div class="lm-actions"><a class="lm-action" href="/faq.html"><span data-i18n="site.index.featuresFAQ">Setup and troubleshooting</span></a><a class="lm-action" href="/play"><span data-i18n="site.index.featuresStandalone">Standalone play</span></a></div></div>
+</div><div class="lm-faq-block" id="lm-faq-gameplay"><h2><i class="fas fa-gamepad lm-glyph" aria-hidden="true"></i><span data-i18n="site.faq.macrosControls">Macros &amp; Controls</span></h2>
+<details class="lm-faq-item" id="lm-faq-whatMacrosDoesLegend"><summary><span data-i18n="site.faq.whatMacrosDoesLegend">What macros does Legend Mod support?</span><i class="fas fa-chevron-down lm-faq-chevron" aria-hidden="true"></i></summary><div class="lm-faq-answer"><p data-i18n-html="site.faq.legendModSupports60">Legend Mod supports <strong>60+ macros</strong> including: Tricksplit, Doublesplit, Popsplit, Cannon Split, Quick Feeding (W spam), Freeze Cell, Auto Respawn, Auto Coins, Reverse Movement, Line Split, and many more. All macros are customizable — you can rebind any key in the Hotkeys window (the keyboard icon in the menu).</p></div></details>
+<details class="lm-faq-item" id="lm-faq-howDoIUse"><summary><span data-i18n="site.faq.howDoIUse">How do I use multibox in Legend Mod?</span><i class="fas fa-chevron-down lm-faq-chevron" aria-hidden="true"></i></summary><div class="lm-faq-answer"><p data-i18n-html="site.faq.multiboxGivesYouA">Multibox lets you play 2 to 6 players in the same tab. Press <strong>Tab</strong> (the <strong>Multibox Toggle Next</strong> hotkey, which you can change in the Hotkeys window, the keyboard icon in the menu): the first press starts a second player, then each press switches control to the next player. <strong>Multibox off (close the other players)</strong> has no default key: set one there to close the other players and go back to your main player. While multibox is on, the stats HUD lists your players: click one to control it, <strong>+</strong> adds a player (up to Settings <strong>Maximum Multibox players</strong>, 2 to 6, default 2) and <strong>×</strong> removes one. The MultiBox options can show the middle of all players and freeze the ones you do not control, and each player can use its own skin profile.</p></div></details>
+<details class="lm-faq-item" id="lm-faq-doesLegendModSupport"><summary><span data-i18n="site.faq.doesLegendModSupport">Does Legend Mod support gamepads?</span><i class="fas fa-chevron-down lm-faq-chevron" aria-hidden="true"></i></summary><div class="lm-faq-answer"><p data-i18n-html="site.faq.yesLegendModIs3">Yes! Legend Mod has <strong>gamepad support</strong>. Just connect an Xbox, PlayStation or other controller that the browser reports with the standard layout: it works at once. Its buttons are bound in the Hotkeys window like keys (click a field and press the button); the sensitivity and a live test are in the Gamepad window there. Left stick moves, right stick zooms, A splits, X double splits, RB splits 16 times, B feeds (hold), Y respawns, LB swaps the multibox unit and Start opens the menu.</p></div></details>
+<details class="lm-faq-item" id="lm-faq-howDoIAdd"><summary><span data-i18n="site.faq.howDoIAdd">How do I add custom skins?</span><i class="fas fa-chevron-down lm-faq-chevron" aria-hidden="true"></i></summary><div class="lm-faq-answer"><p data-i18n-html="site.faq.openTheLegendMod">Use the skin field on the Home tab of the Legend Mod menu (under your nick) and the Skins section of Settings. You can: 1) Paste any image URL as a skin. 2) Upload your own image file. 3) Use the <strong>Skin Rotator</strong> to cycle through multiple skins. 4) Add animated GIF or video skins. 5) Browse community skins at <a href="/skins/">legendmod.ml/skins</a>.</p></div></details>
+<details class="lm-faq-item" id="lm-faq-doesLegendModWork"><summary><span data-i18n="site.faq.doesLegendModWork">Does Legend Mod work on Sigmally and Senpa.io?</span><i class="fas fa-chevron-down lm-faq-chevron" aria-hidden="true"></i></summary><div class="lm-faq-answer"><p data-i18n-html="site.faq.serversCurrent">Legend Mod supports official Agar.io through a compatible installation, and compatible private servers through the standalone client. Individual features vary by server and mode. <a href="https://expanding.land/">Expanding Land</a> is a separate multiplayer game by Legend Clan.</p></div></details>
+</div></div>
             <div class="lm-about-video"><div class="yt-wrap"><iframe loading="lazy" data-i18n-title="site.index.videoFeaturesTitle" title="Legend Mod features" referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/CN5-RFGsqcY"
                 allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
                 allowfullscreen></iframe></div></div>
@@ -1424,7 +1544,9 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
     </div>
     <div id="FPS" class="skins-wrapper" style="display: none;">
         <section style="background-image: url();background-size: 100%; text-align: center;">
-            <div class="lm-dev-current"><h2><i class="fas fa-tachometer-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsCurrentTitle">Performance and connection troubleshooting</span></h2><p><span data-i18n="site.index.fpsIntro">Start with the built-in settings. Rendering performance, network latency and server conditions are different problems.</span></p><div class="lm-fps-grid"><article class="lm-fps-tip"><h3><i class="fas fa-desktop lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsRendering">Rendering and FPS</span></h3><p><span data-i18n="site.index.fpsRenderingDesc">Try the Battery saver preset, check hardware acceleration, and choose a sustainable FPS limit. Compare Canvas and WebGL where available; some modes or visual effects require a fallback renderer.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-sliders-h lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsCost">Reduce expensive features</span></h3><p><span data-i18n="site.index.fpsCostDesc">On slower devices, reduce animated or video skins, jelly physics, effects, names, food detail and other overlays. Test Full Map and Multibox separately before combining them.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-wifi lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsNetwork">Network and connection</span></h3><p><span data-i18n="site.index.fpsNetworkDesc">Use a nearby server and stable connection, preferably Ethernet. High FPS cannot fix a high network ping or a stalled server connection.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-puzzle-piece lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsConflicts">Installation conflicts</span></h3><p><span data-i18n="site.index.fpsConflictsDesc">Run one main mod loader at a time. Test suspected conflicting extensions individually. Do not disable browser security, privacy settings or all extensions as a general performance fix.</span></p></article></div><div class="lm-actions"><a class="lm-action" href="/faq.html"><i class="fas fa-question-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsFAQ">Troubleshooting FAQ</span></a></div></div><details class="lm-legacy"><summary><i class="fas fa-archive lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsHistorical">Historical performance notes (not current recommendations)</span></summary>
+            <div class="lm-dev-current"><h2><i class="fas fa-tachometer-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsCurrentTitle">Performance and connection troubleshooting</span></h2><p><span data-i18n="site.index.fpsIntro">Start with the built-in settings. Rendering performance, network latency and server conditions are different problems.</span></p><div class="lm-fps-grid"><article class="lm-fps-tip"><h3><i class="fas fa-desktop lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsRendering">Rendering and FPS</span></h3><p><span data-i18n="site.index.fpsRenderingDesc">Try the Battery saver preset, check hardware acceleration, and choose a sustainable FPS limit. Compare Canvas and WebGL where available; some modes or visual effects require a fallback renderer.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-sliders-h lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsCost">Reduce expensive features</span></h3><p><span data-i18n="site.index.fpsCostDesc">On slower devices, reduce animated or video skins, jelly physics, effects, names, food detail and other overlays. Test Full Map and Multibox separately before combining them.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-wifi lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsNetwork">Network and connection</span></h3><p><span data-i18n="site.index.fpsNetworkDesc">Use a nearby server and stable connection, preferably Ethernet. High FPS cannot fix a high network ping or a stalled server connection.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-puzzle-piece lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsConflicts">Installation conflicts</span></h3><p><span data-i18n="site.index.fpsConflictsDesc">Run one main mod loader at a time. Test suspected conflicting extensions individually. Do not disable browser security, privacy settings or all extensions as a general performance fix.</span></p></article></div><div class="lm-faq-block" id="lm-faq-performance"><h2><i class="fas fa-question-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.faq.troubleshooting">Troubleshooting</span></h2>
+<details class="lm-faq-item" id="lm-faq-howDoIFix"><summary><span data-i18n="site.faq.howDoIFix">How do I fix lag in agar.io?</span><i class="fas fa-chevron-down lm-faq-chevron" aria-hidden="true"></i></summary><div class="lm-faq-answer"><p data-i18n-html="site.index.faqLagAnswer">Try the <strong>Battery saver</strong> preset next to the settings search. Reduce animated and video skins, choose a sustainable FPS limit, and reduce food rendering. Compare Canvas and WebGL where supported. Close unnecessary tabs and use a stable connection, preferably Ethernet. Higher FPS cannot fix high network ping.</p></div></details>
+</div></div><details class="lm-legacy"><summary><i class="fas fa-archive lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsHistorical">Historical performance notes (not current recommendations)</span></summary>
             <h2 data-i18n="site.index.bestPerformanceValues" class="project-tagline">Best Performance values</h2>
             <strong data-i18n="site.index.settingsFramesPerSeconds">Settings -> Animation -> FPS limit -> 0 (no limit, suggested)</strong>
             <br><span data-i18n="site.index.moreFpsDoNot">More FPS do not always mean better rendering.</span>
@@ -1800,23 +1922,30 @@ GM_xmlhttpRequest({
     <script>
         // Open the tab named in the URL hash (/#Changelog, /#Features from the FAQ/Features pages)
         function lmOpenHashTab() {
-            var match = /^#(Scripts|About|Features|Changelog|FPS|Developers|LMmobile)(&|$)/.exec(location.hash);
-            if (match) {
-                var link = document.querySelector('#nav a[name="' + match[1] + '"]');
-                if (link) link.click();
+            var id = location.hash.slice(1).split('&')[0];
+            if (!/^(Scripts|About|Features|Changelog|FPS|Developers|LMmobile|lm-install|lm-faq-[A-Za-z0-9-]+)$/.test(id)) return;
+            var target = document.getElementById(id);
+            if (!target) return;
+            var tab = target.closest('.skins-wrapper');
+            if (!tab) return;
+            var link = document.querySelector('#nav a[name="' + tab.id + '"]');
+            if (link) link.click();
+            if (target !== tab) {
+                if (target.tagName === 'DETAILS') target.open = true;
+                requestAnimationFrame(function () { target.scrollIntoView({block:'start'}); });
             }
         }
         $(function () { setTimeout(lmOpenHashTab, 0); });
         window.addEventListener('hashchange', lmOpenHashTab);
         document.addEventListener('click', function (event) {
-            var a = event.target.closest('footer.lm-footer a');
-            if (!a || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+            var a = event.target.closest('a[href]');
+            if (!a || a.closest('#nav') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0 || a.target === '_blank') return;
             var url = new URL(a.href, location.href);
             if (url.origin === location.origin && url.pathname === location.pathname &&
                 url.search === location.search && url.hash === location.hash) lmOpenHashTab();
         });
     </script>
-    <footer class="lm-footer"><span data-i18n="site.footerProject">© 2026 Legend Mod Project</span> · <a href="/#Features" data-i18n="site.features">Features</a> · <a href="/faq.html">FAQ</a> · <a href="/compare.html" data-i18n="site.compare">Compare</a> · <a href="/skins/" data-i18n="site.skins">Skins</a> · <a href="/themes/" data-i18n="site.themes">Themes</a> · <a href="/skinrotator.html" data-i18n="site.skinRotator">Skin Rotator</a> · <a href="/changelog.html" data-i18n="site.changelog">Changelog</a> · <a href="/#Developers" data-i18n="site.developers">Developers</a> · <a href="/Lc/Lc.html" data-i18n="site.index.legendClanWebsite">Legend Clan Website</a> · <a href="/privacy.html" data-i18n="site.privacy">Privacy</a> · <a href="/terms.html" data-i18n="site.terms">Terms</a> · <a href="https://github.com/jimboy3100" target="_blank" rel="noopener">GitHub</a>
+    <footer class="lm-footer"><span data-i18n="site.footerProject">© 2026 Legend Mod Project</span> · <a href="/#Features" data-i18n="site.features">Features</a> · <a href="/#lm-faq-setup">FAQ</a> · <a href="/compare.html" data-i18n="site.compare">Compare</a> · <a href="/skins/" data-i18n="site.skins">Skins</a> · <a href="/themes/" data-i18n="site.themes">Themes</a> · <a href="/skinrotator.html" data-i18n="site.skinRotator">Skin Rotator</a> · <a href="/changelog.html" data-i18n="site.changelog">Changelog</a> · <a href="/#Developers" data-i18n="site.developers">Developers</a> · <a href="/Lc/Lc.html" data-i18n="site.index.legendClanWebsite">Legend Clan Website</a> · <a href="/privacy.html" data-i18n="site.privacy">Privacy</a> · <a href="/terms.html" data-i18n="site.terms">Terms</a> · <a href="https://github.com/jimboy3100" target="_blank" rel="noopener">GitHub</a>
     </footer>
     <script>
     /* ── Expanding Land server status ─────────────────────────── */
