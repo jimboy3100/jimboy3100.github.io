@@ -59,7 +59,7 @@
 
     /** @param {unknown} slot a potion slot number @returns {string} the skip_brew_slot_<n> item id, '' none */
     function getSkipBrewTokenForSlot(slot) {
-        var u = (LM.auth && LM.auth.getAppUser()) ||
+        var u = (LM.auth && typeof LM.auth.getAppUser === 'function' && LM.auth.getAppUser()) ||
                 (window.application && window.application.user) ||
                 (window.legendmod && window.legendmod.user) || null;
         var tokens = (u && u.skipBrew) || {};
