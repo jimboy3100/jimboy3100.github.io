@@ -12,7 +12,7 @@
   },
   "multibox": {
    "paths": ["LMexpress/engine/core/multibox/**", "LMexpress/engine/spect.js", "LMexpress/engine/core/input/**", "developers/tests/lib/mbplayers.js", "developers/tests/lib/lifecycle-cover.js"],
-   "tests": ["mbswap", "mbdeath", "mbring", "mbtwin", "linesplit", "mainflush", "ingamespect", "spectcoords", "playgate", "x16sound"]
+   "tests": ["mbswap", "mbdeath", "mbring", "mbtwin", "linesplit", "mainflush", "ingamespect", "spectcoords", "playgate", "x16sound", "mboffscreen"]
   },
   "fullmap": {
    "paths": ["LMexpress/engine/core/multibox/mb-ghosts.js", "LMexpress/engine/core/multibox/mb-food-dedup.js", "LMexpress/engine/core/render/render-el-map.js", "LMexpress/engine/spect.js", "developers/tests/lib/fullmap-*-live.json"],
@@ -85,7 +85,7 @@
   },
   "hud": {
    "paths": ["LMexpress/modules/hudhelpers.js", "LMexpress/engine/core/app/app-core.js", "LMexpress/engine/core/input/input-handlers.js", "LMexpress/engine/core/settings/settings-theme.js", "LMexpress/engine/core/world/economy-handlers.js", "LMexpress/engine/hotkeysCommand.js", "LMexpress/modules/smalltools.js", "LMexpress/modules/ui/copy-tools.js", "LMexpress/modules/utils/inject.js"],
-   "tests": ["hudhelpers", "hudscale", "hudhide", "massformat", "menufit", "gameovershare", "copytools"]
+   "tests": ["hudhelpers", "hudscale", "hudhide", "massformat", "menufit", "gameovershare", "copytools", "mboffscreen"]
   },
   "director": {
    "paths": ["LMexpress/modules/director.js", "LMexpress/engine/core/ui/server-browser.js", "LMexpress/engine/core/world/economy-handlers.js"],

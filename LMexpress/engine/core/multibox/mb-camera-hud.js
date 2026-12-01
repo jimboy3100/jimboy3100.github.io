@@ -179,16 +179,26 @@ function lmPlayerPoint(mainOnly, screen, out) {
     } else {
         out.x = LM.playerX; out.y = LM.playerY; out.mass = +LM.playerMass || 0;
     }
-    if (screen) {
-        var dr = window.drawRender, s = Number.isFinite(LM.viewScale) && Math.abs(LM.viewScale) > 0.000001 ? LM.viewScale : 1;
-        var cx = dr && Number.isFinite(dr.camX) ? dr.camX : Number.isFinite(LM.viewX) ? LM.viewX : 0;
-        var cy = dr && Number.isFinite(dr.camY) ? dr.camY : Number.isFinite(LM.viewY) ? LM.viewY : 0;
-        var w = Number.isFinite(LM.canvasWidth) ? LM.canvasWidth : window.innerWidth, h = Number.isFinite(LM.canvasHeight) ? LM.canvasHeight : window.innerHeight;
-        /* no place yet (no camera, no cells): the screen centre, as before (the casts: finite just tested) */
-        out.x = Number.isFinite(out.x) ? (/** @type {number} */ (out.x) - cx) * s + w * 0.5 : w * 0.5;
-        out.y = Number.isFinite(out.y) ? (/** @type {number} */ (out.y) - cy) * s + h * 0.5 : h * 0.5;
-    }
+    if (screen) lmWorldToScreen(LM, out);
     return /** @type {T & LmPlayerPoint} x, y and mass written above on every path */ (out);
+}
+/** lmPlayerPoint's screen step, also for any other point of the world frame (lmMbOffscreen): pt.x /
+ * pt.y in place to page px (CSS px, coords.d.ts ScreenPosition), the frame drawn around
+ * drawRender.camX/Y at LM.viewScale on an LM.canvasWidth x canvasHeight screen. Kept between
+ * lmPlayerPoint and its window line: the tests that cut lmPlayerPoint out take it along.
+ * @template {{ x?: number, y?: number }} T
+ * @param {LmConnection} LM
+ * @param {T} pt
+ * @returns {T} pt */
+function lmWorldToScreen(LM, pt) {
+    var dr = window.drawRender, s = Number.isFinite(LM.viewScale) && Math.abs(LM.viewScale) > 0.000001 ? LM.viewScale : 1;
+    var cx = dr && Number.isFinite(dr.camX) ? dr.camX : Number.isFinite(LM.viewX) ? LM.viewX : 0;
+    var cy = dr && Number.isFinite(dr.camY) ? dr.camY : Number.isFinite(LM.viewY) ? LM.viewY : 0;
+    var w = Number.isFinite(LM.canvasWidth) ? LM.canvasWidth : window.innerWidth, h = Number.isFinite(LM.canvasHeight) ? LM.canvasHeight : window.innerHeight;
+    /* no place yet (no camera, no cells): the screen centre, as before (the casts: finite just tested) */
+    pt.x = Number.isFinite(pt.x) ? (/** @type {number} */ (pt.x) - cx) * s + w * 0.5 : w * 0.5;
+    pt.y = Number.isFinite(pt.y) ? (/** @type {number} */ (pt.y) - cy) * s + h * 0.5 : h * 0.5;
+    return pt;
 }
 window.lmPlayerPoint = lmPlayerPoint;
 /** C2: what the page shows now: 'practice' (practice arena), 'replay' (a replay plays),
@@ -599,6 +609,71 @@ function lmMbMiniMapMarkers(ctx, r, l, n, th, trail) {
     m.ctx = m.th = m.active = null;
     return m.drawn > 0;
 }
+/*
+ * Off-screen markers (Settings > Multibox, mbOffscreenArrows; modules/hudhelpers.js draws them on
+ * its edge canvas, the 2D layer above the game canvas in every renderer): each of our other players
+ * (lmMbEachPlayer: P1 and the units in their slots, never a Full Map tile or the in-game spectator;
+ * never the one you control) that is ALIVE (lmMbPlayers.unitState: a dead unit, one in RESET_WAIT,
+ * a spectator are not), whose world updates have not stopped (_lmMbStalled, the camera's rule), with
+ * a place on this map (lmMbCameraBox, the minimap dot's place: a unit only once its orientation is
+ * known, so a mirrored map is already in the drawn frame) and its centre outside the w x h screen
+ * (CSS px, lmWorldToScreen: the transform the frame is drawn with). Into _lmMbOff.list[0 .. n): screen
+ * x / y, slot, the slot colour (read as the ring and the minimap dot read it) and the label: P2, with
+ * dist "P2 3.4k" (world units from the player you control, lmPlayerPoint). Nothing allocated per
+ * frame: the entries are reused and a slot's label is made again only when its distance moves by
+ * 100 units. n 0 while multibox is off.
+ */
+/** @typedef {{ x: number, y: number, slot: number, color: string, label: string }} LmMbOffMark */
+/** @typedef {{ n: number, list: LmMbOffMark[], w: number, h: number, dist: boolean, meOk: boolean, now: number,
+ *   active: LmConnection | LmMbUnit | null, box: LmMbBox, pt: { x: number, y: number }, me: LmPlayerPoint,
+ *   labels: string[], keys: number[] }} LmMbOff */
+/** @type {LmMbOff} */
+var _lmMbOff = { n: 0, list: [], w: 0, h: 0, dist: false, meOk: false, now: 0, active: null,
+    box: { x: 0, y: 0, size: 0, minX: 0, maxX: 0, minY: 0, maxY: 0 }, pt: { x: 0, y: 0 }, me: { x: 0, y: 0, mass: 0 },
+    labels: [], keys: [] };
+/** @param {LmConnection | LmMbUnit} p
+ * @param {number} slot
+ * @param {LmMbOff} o
+ * @returns {void} */
+function lmMbOffscreenStep(p, slot, o) {
+    var LM = window.legendmod;
+    if (p === o.active || lmMbPlayers.unitState(p, o.now) !== lmMbPlayers.ST.ALIVE) return;
+    if (p !== LM && typeof _lmMbStalled === 'function' && _lmMbStalled(p, o.now)) return;
+    var b = lmMbCameraBox(p, o.box), pt = o.pt, key = -1;
+    if (!b) return;
+    pt.x = b.x; pt.y = b.y;
+    lmWorldToScreen(LM, pt);
+    if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y) || (pt.x >= 0 && pt.x <= o.w && pt.y >= 0 && pt.y <= o.h)) return;
+    var m = o.list[o.n] || (o.list[o.n] = { x: 0, y: 0, slot: 0, color: '', label: '' });
+    m.x = pt.x; m.y = pt.y; m.slot = slot;
+    m.color = LM_MB_RING_DEFAULT_COLORS[slot] || '#FFFFFF';
+    if (o.dist) {
+        if (!o.meOk) { o.meOk = true; lmPlayerPoint(false, false, o.me); }
+        key = Math.round(Math.sqrt((b.x - o.me.x) * (b.x - o.me.x) + (b.y - o.me.y) * (b.y - o.me.y)) / 100);
+        if (!Number.isFinite(key)) key = -1;
+    }
+    if (o.keys[slot] !== key || o.labels[slot] === undefined) {
+        o.keys[slot] = key;
+        o.labels[slot] = 'P' + slot + (key < 0 ? '' : ' ' + (key < 10 ? String(key * 100) : key < 100 ? (key / 10).toFixed(1) + 'k' : Math.round(key / 10) + 'k'));
+    }
+    m.label = /** @type {string} set just above */ (o.labels[slot]);
+    o.n++;
+}
+/** @param {number} w the screen's width (CSS px)
+ * @param {number} h its height
+ * @param {boolean} dist the labels with the distance
+ * @returns {LmMbOff} _lmMbOff, its list[0 .. n) filled */
+function lmMbOffscreen(w, h, dist) {
+    var o = _lmMbOff, LM = window.legendmod;
+    o.n = 0;
+    if (!LM || !LM.multiBoxPlayerExists || !(w > 0) || !(h > 0)) return o;
+    var focus = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : null;
+    o.active = focus || LM; o.w = w; o.h = h; o.dist = !!dist; o.meOk = false; o.now = Date.now();
+    lmMbEachPlayer(lmMbOffscreenStep, o);
+    o.active = null;
+    return o;
+}
+window.lmMbOffscreen = lmMbOffscreen;
 /*
  * Rows (0-based) of the leaderboard lb that are our multibox units, into out (in rank order,
  * reused). The evidence is each unit's own leaderboard: its server marks the row of that

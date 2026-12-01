@@ -37,6 +37,8 @@ interface LmSettingsValues {
     mbSwitchAfterDeath: boolean; /* owner multibox */
     mbAutoRespawn: boolean; /* owner multibox */
     cameraSmoothLerp: boolean; /* owner multibox */
+    mbOffscreenArrows: boolean; /* owner multibox */
+    mbOffscreenDistance: boolean; /* owner multibox */
     centerWeightCamera: boolean; /* owner camera */
     mergeTimer: boolean; /* owner merge timer (engine/mergetimer) */
     shortMass: boolean; /* owner mass, alias massFormat */

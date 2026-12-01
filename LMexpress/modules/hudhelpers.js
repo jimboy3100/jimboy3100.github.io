@@ -10,8 +10,9 @@
  *                      server.c merge_seconds = 29 + 8/300 * mass)
  *   hudRelativeMass    other players' mass as a ratio to your biggest cell (1.75x, 0.40x, "=")
  *   hudEdgeTeammates   arrows at the screen edges toward teammates (positions the minimap gets)
- *                      and, with multibox, toward each of your other players (P1..P6) off the
- *                      screen, in its slot colour
+ *   mbOffscreenArrows  (Settings > Multibox, on by default) with multibox, an arrow toward each of
+ *                      your other players (P1..P6) off the screen, in its slot colour with its
+ *                      label; mbOffscreenDistance adds its distance
  *   hudEdgeThreats     arrows toward big cells that just left the screen (last position received,
  *                      fading after a few seconds)
  *   massFormat         1 exact, 2 12.3k, 3 auto (Settings > Mass: "Mass format"; 0 of older
@@ -428,21 +429,19 @@
         return tm._lmHHNick;
     }
 
-    /* Our other players (multibox, with hudEdgeTeammates): an arrow toward each one whose cells
-     * are off the screen, in its slot colour (window.LM_MB_RING_DEFAULT_COLORS: its ring, minimap
-     * dot and roster chip) with its label (P2). P1 = the main client while it plays (the centre of
-     * its own cells, owners[0]); a unit while it may take the controls (window.lmMbCanSteer:
-     * alive, ours, orientation known; never a PROVISIONAL unit, a Full Map tile or a spectator)
-     * and its world updates have not stopped (the camera's stall rule): the centre of its own
-     * cells. The player you control gets none. The core's helpers are read from window at each
-     * call (this module may load after the core). Nothing allocated: the unit list and the point
-     * are reused.
+    /* Our other players (multibox, Settings > Multibox mbOffscreenArrows, on by default; its own
+     * switch, not hudEdgeTeammates): an arrow toward each one whose centre is off the screen, in its
+     * slot colour (its ring and minimap dot) with its label (P2, with mbOffscreenDistance "P2 3.4k").
+     * Which players and where on the screen is the core's (window.lmMbOffscreen, mb-camera-hud.js:
+     * alive by lmMbPlayers.unitState, never the player you control, a Full Map tile or the in-game
+     * spectator, through the frame's own world-to-screen step); read from window at each call (this
+     * module may load after the core). Nothing is drawn, and the edge canvas stays hidden, while
+     * none is off the screen.
      * A teammate who is one of our players (a unit's nick seen by the team server) gets no
      * teammate arrow: one player never gets two. The team list has no id of our units, so the
      * match is the nick each one spawned with (_mbNicks). */
-    var _mbUnits = /** @type {LmMbUnit[]} */ ([]), _mbNicks = /** @type {string[]} */ ([]), _mbAt = { x: 0, y: 0 };
-    var MB_LABELS = ['', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
-    var MB_STALL_MS = 1000; /* LM_MB_STALL_MS of ogario.v4.js */
+    /** @typedef {{ n: number, list: { x: number, y: number, color: string, label: string }[] }} HhOffscreen  lmMbOffscreen's result */
+    var _mbUnits = /** @type {LmMbUnit[]} */ ([]), _mbNicks = /** @type {string[]} */ ([]);
 
     /* The nick a unit spawned with: the one it sent (spect.js handleSendNick: this.nick), else
      * its slot's profile nick (the lookup handleSendNick uses: lmUnitProfileIdx) */
@@ -478,69 +477,37 @@
         return false;
     }
 
-    /** @param {LmConnection | LmMbUnit} p @param {{ x: number, y: number }} out */
-    function ownUnitAt(p, out) {
-        if (!p || p.player !== true) return false;
-        var can = window.lmMbCanSteer;
-        if (typeof can === 'function') { if (!can(p)) return false; }
-        else if (p.active !== true || (typeof p.transformReady === 'function' && !p.transformReady())) return false;
-        var stalled = window._lmMbStalled, now = Date.now();
-        if (typeof stalled === 'function') { if (stalled(p, now)) return false; }
-        else {
-            var ws = typeof p._lmWorldStamp === 'function' ? p._lmWorldStamp() : 0;
-            if (ws > 0 && now - ws > MB_STALL_MS) return false;
-        }
-        var cells = typeof p.getOwnPlayerCells === 'function' ? p.getOwnPlayerCells() : null;
-        var sx = 0, sy = 0, sw = 0, c, w;
-        for (var i = 0; cells && i < cells.length; i++) {
-            c = cells[i];
-            if (!c || c.removed || !Number.isFinite(c.x) || !Number.isFinite(c.y) || !(c.size > 0)) continue;
-            w = c.size * c.size;
-            sx += c.x * w; sy += c.y * w; sw += w;
-        }
-        if (!(sw > 0)) return false;
-        out.x = sx / sw; out.y = sy / sw;
-        return true;
+    /* this frame's off-screen players of ours (lmMbOffscreen), null when none is off the screen or
+     * the switch is off */
+    /** @param {HhRender} render @param {LmConnection} LM @param {Partial<LmSettingsValues>} s @returns {HhOffscreen | null} */
+    function ownOffscreen(render, LM, s) {
+        var f = window.lmMbOffscreen;
+        if (!s.mbOffscreenArrows || !LM.multiBoxPlayerExists || typeof f !== 'function') return null;
+        /** @type {HhOffscreen | null} */
+        var off = f(render.canvasWidth || window.innerWidth, render.canvasHeight || window.innerHeight, !!s.mbOffscreenDistance);
+        return off && off.n > 0 ? off : null;
     }
 
-    /* after gatherOwnPlayers: the units are in _mbUnits */
-    /** @param {CanvasRenderingContext2D} ctx @param {LmConnection} LM @param {number} cx @param {number} cy @param {number} W @param {number} H
-     *  @param {number} camX @param {number} camY @param {number} scale @param {number} size @param {number} margin */
-    function drawOwnEdges(ctx, LM, cx, cy, W, H, camX, camY, scale, size, margin) {
-        var units = _mbUnits;
-        if (!units.length) return;
-        var n = +/** @type {number} */ (window.multiboxPlayerEnabled) || 0, /* +null: 0 */ gs = window.getActiveSpect;
-        var active = (n && typeof gs === 'function' ? gs(n) : null) || LM;
-        var cols = window.LM_MB_RING_DEFAULT_COLORS, slotOf = window.lmMbSlotOf, o0 = owners[0];
-        for (var i = -1; i < units.length; i++) {
-            var p = i < 0 ? LM : units[i];
-            if (!p || p === active) continue;
-            if (i < 0) {
-                if (!LM.play || !o0.n || !(o0.sw > 0)) continue;
-                _mbAt.x = o0.sx; _mbAt.y = o0.sy;
-            } else if (!ownUnitAt(p, _mbAt)) continue;
-            var sx = cx + (_mbAt.x - camX) * scale, sy = cy + (_mbAt.y - camY) * scale;
-            if (!Number.isFinite(sx) || !Number.isFinite(sy) || (sx >= 0 && sx <= W && sy >= 0 && sy <= H)) continue;
-            /* a slot id: 1 (main), lmMbSlotOf's, or the unit's own slotId (2..6) */
-            var slot = /** @type {PlayerSlotId} */ (i < 0 ? 1 : typeof slotOf === 'function' ? slotOf(p) : (p.slotId >= 2 ? p.slotId : 2));
-            var col = (cols && typeof cols[slot] === 'string') ? cols[slot] : '#4dd2ff';
-            edgePoint(cx, cy, sx, sy, W, H, margin, _edge);
-            drawArrow(ctx, _edge.x, _edge.y, _edge.a, size, col, 0.9);
-            var lb = MB_LABELS[slot];
-            if (lb) {
-                var lx = _edge.x - Math.cos(_edge.a) * (size + 14), ly = _edge.y - Math.sin(_edge.a) * (size + 10);
-                ctx.globalAlpha = 0.85;
-                ctx.lineWidth = 3;
-                ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-                ctx.strokeText(lb, lx, ly);
-                ctx.fillStyle = col;
-                ctx.fillText(lb, lx, ly);
-            }
+    /** @param {CanvasRenderingContext2D} ctx @param {HhOffscreen} off @param {number} cx @param {number} cy @param {number} W @param {number} H
+     *  @param {number} size @param {number} margin */
+    function drawOwnEdges(ctx, off, cx, cy, W, H, size, margin) {
+        for (var i = 0; i < off.n; i++) {
+            var m = off.list[i];
+            edgePoint(cx, cy, m.x, m.y, W, H, margin, _edge);
+            drawArrow(ctx, _edge.x, _edge.y, _edge.a, size, m.color, 0.9);
+            var lx = _edge.x - Math.cos(_edge.a) * (size + 14), ly = _edge.y - Math.sin(_edge.a) * (size + 10);
+            ctx.globalAlpha = 0.85;
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+            ctx.strokeText(m.label, lx, ly);
+            ctx.fillStyle = m.color;
+            ctx.fillText(m.label, lx, ly);
         }
     }
 
-    /** @param {HhRender} render @param {LmConnection} LM @param {number} now @param {Partial<LmSettingsValues>} s */
-    function drawEdges(render, LM, now, s) {
+    /** @param {HhRender} render @param {LmConnection} LM @param {number} now @param {Partial<LmSettingsValues>} s
+     *  @param {HhOffscreen | null} own ownOffscreen's */
+    function drawEdges(render, LM, now, s, own) {
         var cv = ensureEdgeCanvas(render);
         if (!cv) return;
         var W = render.canvasWidth || window.innerWidth, H = render.canvasHeight || window.innerHeight;
@@ -593,8 +560,8 @@
                     }
                 }
             }
-            if (mb) drawOwnEdges(ctx, LM, cx, cy, W, H, camX, camY, scale, size, margin);
         }
+        if (own) drawOwnEdges(ctx, own, cx, cy, W, H, size, margin);
 
         if (s.hudEdgeThreats) {
             var playing = refMass > 0;
@@ -661,6 +628,10 @@
                 hideEdges();
                 for (var i = 0; i < MAX_OWNERS; i++) { owners[i].dir.has = false; owners[i].prevCount = 0; owners[i].seq = -1; owners[i].beep = false; owners[i].cells.length = 0; }
             }
+            /* the multibox off-screen arrows have their own switch (Settings > Multibox) */
+            var off0 = render && LM ? ownOffscreen(render, LM, s) : null;
+            if (off0) drawEdges(/** @type {HhRender} off0: set */ (render), /** @type {LmConnection} off0: set */ (LM), performance.now(), s, off0);
+            else hideEdges();
             return;
         }
         _wasOn = true;
@@ -671,7 +642,8 @@
         if (s.hudMergeSound) mergeFrame(LM, now);
         /* sound off: the splits armed meanwhile are not new when it is turned on again */
         else for (var _so = 0; _so < MAX_OWNERS; _so++) { owners[_so].seq = -1; owners[_so].beep = false; }
-        if (s.hudEdgeTeammates || s.hudEdgeThreats) drawEdges(render, LM, now, s);
+        var off = ownOffscreen(render, LM, s);
+        if (s.hudEdgeTeammates || s.hudEdgeThreats || off) drawEdges(render, LM, now, s, off);
         else hideEdges();
     }
 

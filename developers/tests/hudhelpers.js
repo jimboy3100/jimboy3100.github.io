@@ -337,93 +337,74 @@ let edgeCanvas = null; /* the module keeps the first edge canvas it made: later 
     nowT = 0;
 }
 
-// multibox (spec 10.8): an edge arrow toward each of our other players off the screen, in its slot colour
+// multibox (spec 10.8): an edge arrow toward each of our other players off the screen, in its slot colour.
+// Which players and where is the core's (lmMbOffscreen, mb-camera-hud.js: developers/tests/mboffscreen.js
+// checks it with the real code); here a stand-in list checks the drawing and the switches.
 {
     const s = ctx.legendmod5;
     const arrows = [], texts = [];
     let fillStyle = '', rot = 0, at = [0, 0];
     /* the edge canvas the module made in the check above: record what is drawn on it */
-    const g = edgeCanvas.g, saved = Object.assign({}, g);
+    const g = edgeCanvas.g, saved = Object.assign({}, g), cv = edgeCanvas.cv;
     Object.assign(g, { moveTo() {}, lineTo() {}, stroke() {}, translate(x, y) { at = [x, y]; }, rotate(a) { rot = a; },
         fill() { arrows.push({ color: fillStyle, x: at[0], y: at[1], a: rot }); }, strokeText() {},
         fillText(t) { texts.push({ t, color: fillStyle }); } });
     Object.defineProperty(g, 'fillStyle', { configurable: true, get: () => fillStyle, set: v => { fillStyle = v; } });
     const R = { scale: 1, camX: 0, camY: 0, canvasWidth: 1000, canvasHeight: 800, dpr: 1, canvas: { parentNode: { appendChild() {} } } };
     const COLORS = { 1: '#FF2FD6', 2: '#00E5FF', 3: '#A855F7', 4: '#10B981', 5: '#FFB020', 6: '#FF5A36' };
-    const unit = (number, slotId, x, y) => ({ number, slotId, player: true, active: true, ready: true,
-        cells: [{ x, y, size: 100 }], getOwnPlayerCells() { return this.cells; }, transformReady() { return this.ready; }, _lmWorldStamp() { return Date.now(); } });
-    const u2 = unit(5, 2, 3000, 0), u3 = unit(6, 3, 0, 100), u4 = unit(7, 4, 0, -4000);
-    const tile = { number: 16, player: false, active: true, cells: [{ x: -5000, y: 0, size: 100 }], getOwnPlayerCells() { return this.cells; }, transformReady: () => true };
-    let units = [u2, u3, u4];
+    /* the core's result: screen places (CSS px) of the players off the screen, P2 right, P4 above */
+    const OFF = { n: 2, list: [{ x: 3500, y: 400, slot: 2, color: COLORS[2], label: 'P2' }, { x: 500, y: -3600, slot: 4, color: COLORS[4], label: 'P4' }] };
+    const asked = [];
+    ctx.lmMbOffscreen = (w, h, dist) => { asked.push([w, h, dist]); return OFF; };
     const prevLM = ctx.legendmod;
-    ctx.LM_MB_RING_DEFAULT_COLORS = COLORS;
-    ctx.lmMbUnits = out => { out.length = 0; for (const u of units) out.push(u); return out; };
-    ctx.lmMbSlotOf = p => (!p || p === ctx.legendmod ? 1 : p.slotId >= 2 ? p.slotId : 2);
-    ctx.getActiveSpect = n => units.find(u => u.number === n) || null;
-    ctx.lmMbCanSteer = p => (p === ctx.legendmod ? !!p.play : p.player === true && p.active === true && p.transformReady());
     const LM = { play: true, multiBoxPlayerExists: true, playerCells: [{ x: -3000, y: 0, size: 100 }], playerCellsMulti: [], cells: [], mapOffsetX: 0, mapOffsetY: 0 };
     ctx.legendmod = LM;
-    const run = () => { arrows.length = 0; texts.length = 0; H.frame(R, null, LM); };
+    const run = () => { arrows.length = 0; texts.length = 0; asked.length = 0; H.frame(R, null, LM); };
     const byColor = c => arrows.filter(a => a.color === c);
-    s.hudEdgeTeammates = true; s.hudEdgeThreats = false; s.hudMoveDir = false;
-    ctx.multiboxPlayerEnabled = null; /* P1 controlled */
+    s.hudEdgeTeammates = false; s.hudEdgeThreats = false; s.hudMoveDir = false;
+    s.mbOffscreenArrows = true; s.mbOffscreenDistance = false;
     run();
-    check('MB edge: an arrow for each off-screen unit in its slot colour (P2 right, P4 top)',
+    check('MB edge: with every HUD helper off, the Multibox switch alone draws an arrow for each off-screen player in its slot colour (P2 right, P4 top)',
         arrows.length === 2 && byColor(COLORS[2]).length === 1 && byColor(COLORS[4]).length === 1 &&
-        near(byColor(COLORS[2])[0].a, 0) && near(byColor(COLORS[4])[0].a, -Math.PI / 2));
+        near(byColor(COLORS[2])[0].a, 0) && near(byColor(COLORS[4])[0].a, -Math.PI / 2) && cv.style.display === 'block');
+    check('MB edge: the core is asked with the screen size (CSS px) and the distance switch', asked.length === 1 && asked[0][0] === 1000 && asked[0][1] === 800 && asked[0][2] === false);
     check('MB edge: same arrow size and edge rule as the teammates (12 px, 26 px margin)', near(byColor(COLORS[2])[0].x, 1000 - 26) && near(byColor(COLORS[4])[0].y, 26));
-    check('MB edge: labelled with the slot in its colour', texts.some(t => t.t === 'P2' && t.color === COLORS[2]) && texts.some(t => t.t === 'P4' && t.color === COLORS[4]));
-    check('MB edge: an on-screen unit (P3) gets no arrow', byColor(COLORS[3]).length === 0 && !texts.some(t => t.t === 'P3'));
-    check('MB edge: the controlled player (P1) gets no arrow', byColor(COLORS[1]).length === 0);
-    /* control P2: P1 (off screen to the left) gets an arrow, P2 none */
-    ctx.multiboxPlayerEnabled = 5;
+    check('MB edge: labelled with the core\'s label in its colour', texts.some(t => t.t === 'P2' && t.color === COLORS[2]) && texts.some(t => t.t === 'P4' && t.color === COLORS[4]));
+    s.mbOffscreenDistance = true;
+    OFF.list[0].label = 'P2 3.0k';
     run();
-    check('MB edge: controlling P2, P1 gets an arrow in its colour toward its own cells, P2 none',
-        byColor(COLORS[1]).length === 1 && near(Math.abs(byColor(COLORS[1])[0].a), Math.PI) && byColor(COLORS[2]).length === 0 && byColor(COLORS[4]).length === 1);
-    LM.play = false;
+    check('MB edge: the distance switch reaches the core and its label is drawn', asked[0][2] === true && texts.some(t => t.t === 'P2 3.0k'));
+    OFF.list[0].label = 'P2'; s.mbOffscreenDistance = false;
+    /* none off the screen: nothing drawn, the edge canvas hidden (no full-screen clear each frame) */
+    OFF.n = 0;
     run();
-    check('MB edge: the main player not playing gets no arrow', byColor(COLORS[1]).length === 0);
-    LM.play = true;
-    ctx.multiboxPlayerEnabled = null;
-    /* a Full Map tile among the players never; a PROVISIONAL unit, a dead one and a stalled one neither */
-    units = [u2, tile, u4];
-    u4.ready = false;
+    check('MB edge: no player off the screen, nothing drawn and the edge canvas hidden', arrows.length === 0 && cv.style.display === 'none' && cv.width === 0);
+    OFF.n = 2;
+    /* the switch off: the core is not asked and nothing is drawn */
+    s.mbOffscreenArrows = false;
     run();
-    check('MB edge: a Full Map tile never gets an arrow', arrows.length === 1 && byColor(COLORS[2]).length === 1);
-    check('MB edge: a PROVISIONAL unit (orientation not verified) gets no arrow', byColor(COLORS[4]).length === 0);
-    u4.ready = true; u4.active = false;
+    check('MB edge: Multibox switch off, no own-player arrows and the core not asked', arrows.length === 0 && asked.length === 0);
+    s.hudEdgeThreats = true;
     run();
-    check('MB edge: a dead unit gets no arrow', byColor(COLORS[4]).length === 0);
-    u4.active = true; u4._lmWorldStamp = () => Date.now() - 5000;
-    run();
-    check('MB edge: a stalled unit (no world update for 5 s) gets no arrow', byColor(COLORS[4]).length === 0 && byColor(COLORS[2]).length === 1);
-    u4._lmWorldStamp = () => Date.now();
-    u4.cells = [];
-    run();
-    check('MB edge: a unit without own cells gets no arrow', byColor(COLORS[4]).length === 0);
-    u4.cells = [{ x: 0, y: -4000, size: 100 }];
-    units = [u2, u3, u4];
-    /* the switch off: none */
-    s.hudEdgeTeammates = false; s.hudEdgeThreats = true;
-    run();
-    check('MB edge: hudEdgeTeammates off, no own-player arrows', arrows.length === 0);
-    s.hudEdgeTeammates = true; s.hudEdgeThreats = false;
-    /* nothing allocated per frame: the same unit list each frame */
-    const lists = new Set();
-    ctx.lmMbUnits = out => { lists.add(out); out.length = 0; for (const u of units) out.push(u); return out; };
-    run(); run(); run();
-    check('MB edge: the unit list is reused across frames', lists.size === 1 && arrows.length === 2);
-    /* without multibox: unchanged (teammates only) */
+    check('MB edge: Multibox switch off, another edge helper on: still no own-player arrows', arrows.length === 0 && asked.length === 0);
+    s.hudEdgeThreats = false; s.mbOffscreenArrows = true;
+    /* without multibox: never asked */
     LM.multiBoxPlayerExists = false;
+    run();
+    check('MB edge: not multiboxing, the core is not asked and nothing is drawn', arrows.length === 0 && asked.length === 0);
     ctx.application = { teamPlayers: [{ alive: true, x: 0, y: 5000, nick: 'mate', color: '#123456' }] };
+    s.hudEdgeTeammates = true;
     run();
     check('MB edge: single player, only the teammate arrow as before', arrows.length === 1 && arrows[0].color === '#123456' && texts.length === 1 && texts[0].t === 'mate');
     LM.multiBoxPlayerExists = true;
+    /* the team list dedup reads our units (lmMbUnits) and their nicks */
+    const u2 = { number: 5, slotId: 2, player: true, nick: 'Unit2' }, u4 = { number: 7, slotId: 4, player: true };
+    const lists = new Set();
+    ctx.lmMbUnits = out => { lists.add(out); out.length = 0; out.push(u2, u4); return out; };
     run();
     check('MB edge: with multibox, the teammate arrow is kept beside the own-player arrows', arrows.length === 3 && byColor('#123456').length === 1);
     /* our own players in the team list (same tag): only their P<n> arrow, no second teammate arrow.
      * The nick each spawned with: P1 LM.playerNick, a unit its sent nick, else its slot's profile nick */
-    u2.nick = 'Unit2';
     ctx.profiles = [{ nick: 'Main' }, { nick: 'Prof2' }, { nick: 'Prof3' }, { nick: 'Prof4' }];
     ctx.lmUnitProfileIdx = p => p.slotId - 1;
     LM.playerNick = 'MainNick';
@@ -438,15 +419,15 @@ let edgeCanvas = null; /* the module keeps the first edge canvas it made: later 
         byColor('#222222').length === 0 && byColor('#444444').length === 0 && byColor('#111111').length === 0 &&
         byColor(COLORS[2]).length === 1 && byColor(COLORS[4]).length === 1 && !texts.some(t => t.t === 'Unit2' || t.t === 'Prof4' || t.t === 'MainNick'));
     check('MB edge: a real teammate with another nick keeps its arrow', byColor('#123456').length === 1 && texts.some(t => t.t === 'mate') && arrows.length === 3);
+    run(); run();
+    check('MB edge: the unit list is reused across frames', lists.size === 1);
     LM.multiBoxPlayerExists = false;
     run();
     check('MB edge: without multibox the same team list shows every teammate as before', arrows.length === 4 && byColor('#222222').length === 1 && byColor('#111111').length === 1);
     LM.multiBoxPlayerExists = true;
-    delete ctx.profiles; delete ctx.lmUnitProfileIdx; delete LM.playerNick; delete u2.nick;
-    delete ctx.application;
-    delete ctx.LM_MB_RING_DEFAULT_COLORS; delete ctx.lmMbUnits; delete ctx.lmMbSlotOf; delete ctx.getActiveSpect; delete ctx.lmMbCanSteer;
-    ctx.multiboxPlayerEnabled = null;
-    s.hudEdgeTeammates = false;
+    delete ctx.profiles; delete ctx.lmUnitProfileIdx; delete LM.playerNick;
+    delete ctx.application; delete ctx.lmMbUnits; delete ctx.lmMbOffscreen;
+    s.hudEdgeTeammates = false; delete s.mbOffscreenArrows; delete s.mbOffscreenDistance;
     H.frame(R, null, LM);
     delete g.fillStyle; Object.assign(g, saved);
     ctx.legendmod = prevLM;

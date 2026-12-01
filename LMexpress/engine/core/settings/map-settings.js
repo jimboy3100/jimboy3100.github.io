@@ -57,6 +57,10 @@ var defaultmapsettings = {
     mbSwitchAfterDeath: true,
     mbAutoRespawn: false,
     cameraSmoothLerp: true,
+    /* an arrow at the screen edge toward each of your other multibox players off the screen, in its
+     * slot colour (modules/hudhelpers.js, lmMbOffscreen); with mbOffscreenDistance also how far */
+    mbOffscreenArrows: true,
+    mbOffscreenDistance: false,
     centerWeightCamera: false,    /* camera target = mass-weighted centre of the own cells (like Delta) */
     mergeTimer: false,            /* seconds until each own cell can merge, under the cell (LMexpress/engine/mergetimer.js) */
     shortMass: true,              /* copy of massFormat === 2 for scripts and older versions (lmFoldLegacySettings) */
@@ -335,6 +339,8 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     mbSwitchAfterDeath: { owner: 'multibox', consumers: ['app-menu', 'mb-players', 'world-cell-updates'] },
     mbAutoRespawn: { owner: 'multibox', consumers: ['app-core', 'app-menu', 'spect'] },
     cameraSmoothLerp: { owner: 'multibox', consumers: ['app-menu', 'render-frame'] },
+    mbOffscreenArrows: { owner: 'multibox', consumers: ['hudhelpers'] },
+    mbOffscreenDistance: { owner: 'multibox', consumers: ['hudhelpers'] },
     centerWeightCamera: { owner: 'camera', consumers: ['render-frame'] },
     mergeTimer: { owner: 'merge timer (engine/mergetimer)', from: ['optimizedMass'], consumers: ['anti', 'app-menu', 'render-2d-overlays', 'render-frame', 'render-webgl-init', 'map-settings', 'cell-model', 'mergetimer'] },
     shortMass: { owner: 'mass', alias: 'massFormat', consumers: ['app-menu', 'render-frame', 'render-webgl-text', 'map-settings', 'cell-model', 'world-cell-updates', 'ws-client', 'spect', 'director', 'hudhelpers'] },
