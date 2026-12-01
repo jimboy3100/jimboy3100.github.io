@@ -1700,6 +1700,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
 		<button type="button" class="close-btn" aria-label="Close gallery"><i class="fas fa-times" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-times"></use></svg></i></button>
 		<img data-i18n-alt="site.lc.enlargedGalleryImage" alt="Enlarged gallery image">
 	</dialog>
+<script src="/lib/lm-public-media.js"></script>
 <script>
 (function(){
  'use strict';
@@ -1769,7 +1770,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
  }
  function showPanel(id,scroll){
   if(!validPanel(id))id='Clan';
-  for(const p of panels){p.style.display=p.id===id?'block':'none';if(p.id===id){loadPortraits(p);p.querySelectorAll('iframe[data-src]').forEach(f=>{if(!f.getAttribute('src'))f.src=f.dataset.src;else syncFrame(f);});}}
+  for(const p of panels){p.style.display=p.id===id?'block':'none';if(p.id===id){loadPortraits(p);p.querySelectorAll('iframe[data-src]').forEach(f=>{if(!LMPublicMedia.load(f))syncFrame(f);});}}
   const parentTab=id==='Friendship2'?'Friendship':id;
   tabs.forEach(a=>{const active=a.hash==='#'+parentTab||(a.name==='Clan'&&!['Clan','Members','Policies','Videos','Gallery'].includes(parentTab));a.classList.toggle('active',active);if(active&&!a.closest('li').hidden)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
   if(scroll)window.scrollTo(0,0);
@@ -1799,9 +1800,11 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
  let previousOverflow='',trigger=null;
  function openModal(dialog,from){trigger=from;previousOverflow=doc.body.style.overflow;dialog.showModal();doc.body.style.overflow='hidden';}
  function bindDialog(dialog,cleanup){dialog.querySelector('.close-btn').addEventListener('click',()=>dialog.close());dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.addEventListener('close',()=>{cleanup();doc.body.style.overflow=previousOverflow;trigger?.focus();trigger=null;});}
- bindDialog(video,()=>video.querySelector('iframe').removeAttribute('src'));
+ const videoFrame=video.querySelector('iframe');
+ bindDialog(video,()=>LMPublicMedia.unload(videoFrame));
+ window.addEventListener('pagehide',()=>{if(video.open){LMPublicMedia.unload(videoFrame);video.close();}});
  bindDialog(gallery,()=>gallery.querySelector('img').removeAttribute('src'));
- doc.addEventListener('click',e=>{const a=e.target.closest('a[data-video-id],a.lc-gallery-link');if(!a||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||!video.showModal)return;if(video.open||gallery.open)return;if(a.dataset.videoId&&!/^[A-Za-z0-9_-]{11}$/.test(a.dataset.videoId))return;e.preventDefault();if(a.dataset.videoId){openModal(video,a);video.querySelector('iframe').src='https://www.youtube-nocookie.com/embed/'+a.dataset.videoId+'?autoplay=1';}else{openModal(gallery,a);gallery.querySelector('img').src=a.href;}});
+ doc.addEventListener('click',e=>{const a=e.target.closest('a[data-video-id],a.lc-gallery-link');if(!a||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||!video.showModal)return;if(video.open||gallery.open)return;if(a.dataset.videoId&&!/^[A-Za-z0-9_-]{11}$/.test(a.dataset.videoId))return;e.preventDefault();if(a.dataset.videoId){openModal(video,a);LMPublicMedia.load(videoFrame,'https://www.youtube-nocookie.com/embed/'+a.dataset.videoId+'?autoplay=1');}else{openModal(gallery,a);gallery.querySelector('img').src=a.href;}});
 })();
 </script>
 <script src="/lib/lm-clan-quote.js"></script>
