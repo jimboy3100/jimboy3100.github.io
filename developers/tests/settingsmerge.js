@@ -85,7 +85,7 @@ check('mass: load of an old save with Short mass off -> exact, save rewritten', 
   check('performance mode on without a copy (storage was full): the values stay as saved', S.jellyPhisycs === false && !('performanceMode' in sv));
   sv = loadWith(Object.assign({}, D, { performanceMode: 'true', jellyPhisycs: false, videoSkins: true }), { jellyPhisycs: 'true', videoSkins: 'false' });
   check('performance mode "true" (an older save keeps a string) with a copy of strings: the effects come back too', S.jellyPhisycs === true && S.videoSkins === false && sv.jellyPhisycs === true && !('performanceMode' in sv));
-  /* High DPI on by default: a save holds every setting, so a saved off stays off (no migration);
+  /* High DPI on by default: a save of this version (it has the mark _hiDpiOn) keeps a saved off;
    * a save without the key gets the default */
   S.highDPI = D.highDPI;
   sv = loadWith(Object.assign({}, D, { highDPI: false }));
@@ -94,7 +94,63 @@ check('mass: load of an old save with Short mass off -> exact, save rewritten', 
   delete dpiNoKey.highDPI;
   S.highDPI = D.highDPI;
   loadWith(dpiNoKey);
-  check('High DPI: on by default; a saved off is kept, a save without it gets on', D.highDPI === true && dpiKeptOff && S.highDPI === true);
+  check('High DPI: on by default; a saved off is kept, a save without it gets on', D.highDPI === true && D._hiDpiOn === true && dpiKeptOff && S.highDPI === true);
+  /* the one-time High DPI step (lmFoldHiDpiOn in lmFoldLegacySettings): a save from before the
+   * mark has High DPI off mostly as the old default; it is turned on once, unless the save is the
+   * Battery saver's, Performance mode's or a preset Undo copy holds High DPI */
+  const OLD = Object.assign({}, D);
+  delete OLD._hiDpiOn;
+  const dpiLoad = (extra, perfCopy, undo) => {
+    if (undo) ctx.localStorage.setItem('lmPresetUndo', JSON.stringify(undo)); else ctx.localStorage.removeItem('lmPresetUndo');
+    S.highDPI = D.highDPI; S._hiDpiOn = D._hiDpiOn;
+    const r = loadWith(Object.assign({}, OLD, extra), perfCopy);
+    ctx.localStorage.removeItem('lmPresetUndo');
+    return r;
+  };
+  sv = dpiLoad({ highDPI: false });
+  check('High DPI once: an old save with it off gets it on, the save rewritten with the mark', S.highDPI === true && sv.highDPI === true && sv._hiDpiOn === true && S._hiDpiOn === true);
+  /* the player turns it off again: the save (every setting, the mark too) keeps it off for good */
+  S.highDPI = false;
+  ctx.localStorage.setItem('ogarioSettings', JSON.stringify(S));
+  app.loadSettings();
+  app.loadSettings();
+  sv = JSON.parse(ctx.localStorage.getItem('ogarioSettings'));
+  check('High DPI once: turned off after the step, it stays off at the next loads', S.highDPI === false && sv.highDPI === false && sv._hiDpiOn === true);
+  sv = dpiLoad({ highDPI: 'false' });
+  check('High DPI once: an older save with the string "false" gets it on too', S.highDPI === true && sv.highDPI === true && sv._hiDpiOn === true);
+  const BAT = ctx.LM_PRESET_BATTERY;
+  sv = dpiLoad(Object.assign({}, BAT));
+  const batKept = S.highDPI === false && sv.highDPI === false && sv._hiDpiOn === true;
+  /* the keys the preset turns away from the default: fpsLimit 60, jelly physics, video skins and the
+   * suck animation off; three of the four are the preset, two are a player's own choice */
+  sv = dpiLoad({ highDPI: false, fpsLimit: 60, jellyPhisycs: false, videoSkins: false, suckAnimation: true });
+  const bat3 = S.highDPI === false && sv._hiDpiOn === true;
+  sv = dpiLoad({ highDPI: false, jellyPhisycs: false, videoSkins: false });
+  check('High DPI once: a Battery saver save stays off (more than half of its keys that differ from the defaults), two of four is not that',
+    BAT && BAT.highDPI === false && batKept && bat3 && S.highDPI === true && sv.highDPI === true);
+  sv = dpiLoad({ highDPI: false }, undefined, { highDPI: false, fpsLimit: 0 });
+  const undoOff = S.highDPI === false && sv.highDPI === false && sv._hiDpiOn === true;
+  sv = dpiLoad({ highDPI: false }, undefined, { showMass: true });
+  check('High DPI once: a preset Undo copy with High DPI keeps it off; an Undo copy without it does not', undoOff && S.highDPI === true && sv.highDPI === true);
+  sv = dpiLoad({ performanceMode: true, highDPI: false, jellyPhisycs: false }, { highDPI: false, jellyPhisycs: true });
+  const perfOff = S.highDPI === false && sv.highDPI === false && sv._hiDpiOn === true && S.jellyPhisycs === true && !('performanceMode' in sv);
+  sv = dpiLoad({ performanceMode: 'true', highDPI: false }, { highDPI: true });
+  const perfOn = S.highDPI === true && sv.highDPI === true;
+  sv = dpiLoad({ performanceMode: true, highDPI: false });
+  check('High DPI once: a Performance mode save gets the High DPI of its copy (off stays off), without a copy the one it saved',
+    perfOff && perfOn && S.highDPI === false && sv.highDPI === false && sv._hiDpiOn === true);
+  const noKey = Object.assign({}, OLD);
+  delete noKey.highDPI;
+  /* a fresh page: the settings start from the defaults */
+  S.highDPI = D.highDPI; S._hiDpiOn = D._hiDpiOn;
+  ctx.localStorage.setItem('ogarioSettings', JSON.stringify(noKey));
+  app.loadSettings();
+  check('High DPI once: an old save without the key gets on (the default) and the mark', S.highDPI === true && S._hiDpiOn === true);
+  const [onSet, onR] = fold({ highDPI: true, showMass: false });
+  const [noSet, noR] = fold({ showMass: false });
+  const [offSet, offR] = fold({ highDPI: false, showMass: false });
+  check('High DPI once (the fold): a set with it off gets it on and the mark; one with it on or without it is left as it is',
+    offR === true && J(offSet) === J({ highDPI: true, showMass: false, _hiDpiOn: true }) && onR === false && noR === false && J(onSet) === J({ highDPI: true, showMass: false }) && J(noSet) === J({ showMass: false }));
   ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, D, { shortMass: false, massFormat: 0 })));
   app.loadSettings();
 }

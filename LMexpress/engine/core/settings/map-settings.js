@@ -27,6 +27,7 @@ var defaultmapsettings = {
     animatedRainbowColor: false,
     autoZoom: false,
     highDPI: true,                /* backing store at the screen's pixel ratio, at most 2x (resizeCanvas); off: CSS pixels, stretched (soft edges at 125-150 % scaling). The Battery saver preset turns it off; phones use the ratio either way */
+    _hiDpiOn: true,               /* no switch: the save had the one-time High DPI step (lmFoldHiDpiOn); a save or export without it is from before */
     glAntialias: true,            /* WebGL anti-aliasing (MSAA); read when the GPU context is created */
     fpsLimit: 0,                  /* frames per second cap (0 = off): less heat/battery on laptops and phones */
     reducedMotion: true,          /* no death screen shake, death particles or Expanding Land entrance spin */
@@ -314,8 +315,9 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     animatedRainbowColor: { owner: 'cells', consumers: ['app-core', 'app-menu', 'map-settings'] },
     autoZoom: { owner: 'camera', consumers: ['app-core', 'render-frame', 'world-state'] },
     highDPI: { owner: 'graphics', consumers: ['app-menu', 'render-webgl-init', 'map-settings'] },
+    _hiDpiOn: { owner: 'graphics', consumers: ['map-settings'] },
     glAntialias: { owner: 'graphics', consumers: ['app-menu', 'render-webgl-shaders', 'map-settings'] },
-    fpsLimit: { owner: 'graphics', range: [0, 240, 10], consumers: ['app-menu', 'render-2d-overlays'] },
+    fpsLimit: { owner: 'graphics', range: [0, 240, 10], consumers: ['map-settings', 'render-2d-overlays'] },
     reducedMotion: { owner: 'expanding land', consumers: ['app-menu', 'render-frame', 'theme-presets', 'discovery', 'smalltools', 'standby-server', 'utils/dyinglight'] },
     autoHideNames: { owner: 'names', consumers: ['autoplay', 'render-frame', 'render-webgl-init', 'render-webgl-text', 'cell-model'] },
     autoHideMass: { owner: 'mass', consumers: ['autoplay', 'app-menu', 'render-webgl-init', 'render-webgl-text', 'cell-model'] },
@@ -363,9 +365,9 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     transparentViruses: { owner: 'cells', consumers: ['render-webgl-cells', 'cell-model'] },
     transparentSkins: { owner: 'cells', consumers: ['render-webgl-cells', 'render-webgl-init', 'render-webgl-text', 'cell-model'] },
     showGrid: { owner: 'map', consumers: ['app-core', 'render-frame', 'render-webgl-land', 'hotkeysCommand', 'hudeditor-ui'] },
-    showBgSectors: { owner: 'map', consumers: ['app-core', 'app-menu', 'render-frame', 'render-webgl-land', 'map-settings', 'hotkeysCommand', 'auto-join'] },
+    showBgSectors: { owner: 'map', consumers: ['app-core', 'render-frame', 'render-webgl-land', 'map-settings', 'hotkeysCommand', 'auto-join'] },
     showMapBorders: { owner: 'map', consumers: ['app-menu', 'render-frame', 'render-webgl-land', 'auto-join'] },
-    showGhostCells: { owner: 'helpers', consumers: ['app-core', 'app-menu', 'render-2d-overlays', 'auto-join'] },
+    showGhostCells: { owner: 'helpers', consumers: ['app-core', 'map-settings', 'render-2d-overlays', 'auto-join'] },
     showCellShadows: { owner: 'cells', consumers: ['render-webgl-init', 'cell-model'] },
     /* a single split is just the split key: a saved 1 is read as 2 */
     lineSplitCount: { owner: 'line split', range: [2, 4, 1], consumers: ['world-cell-updates'] },
@@ -452,7 +454,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     mentionNotify: { owner: 'chat', consumers: ['app-chat-upload', 'app-menu'] },
     chatShowId: { owner: 'chat', consumers: ['app-chat-upload'] },
     rainbowMapBorders: { owner: 'map', consumers: ['app-menu', 'private-rooms'] },
-    hudBlur: { owner: 'hud', range: [0, 8, 1], consumers: ['app-core', 'app-menu'] },
+    hudBlur: { owner: 'hud', range: [0, 8, 1], consumers: ['app-core', 'map-settings'] },
     showStatsPPS: { owner: 'stats', consumers: ['app-core', 'app-menu'] },
     showStatsFrameTime: { owner: 'stats', consumers: ['app-core', 'app-menu'] },
     showStatsServerHz: { owner: 'expanding land', consumers: ['app-core', 'app-menu'] },
@@ -474,8 +476,8 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     profileNumber: { owner: 'profiles', range: [10, 54, 1], consumers: ['app-menu'] },
     suckAnimation: { owner: 'graphics', consumers: ['app-menu', 'map-settings', 'cell-model'] },
     virusSpikes: { owner: 'mass', consumers: ['render-webgl-cells', 'cell-model'] },
-    virusGlow: { owner: 'cells', consumers: ['app-menu', 'render-webgl-cells', 'render-webgl-init', 'cell-model', 'auto-join'] },
-    borderGlow: { owner: 'map', consumers: ['app-menu', 'render-2d-overlays', 'render-webgl-land', 'map-settings', 'auto-join'] },
+    virusGlow: { owner: 'cells', consumers: ['map-settings', 'render-webgl-cells', 'render-webgl-init', 'cell-model', 'auto-join'] },
+    borderGlow: { owner: 'map', consumers: ['render-2d-overlays', 'render-webgl-land', 'map-settings', 'auto-join'] },
     zoomSpeedValue2: { owner: 'camera', range: [-0.9, 0.9, 0.01], consumers: ['world-cell-updates'] },
     videoSkinSoundLevel: { owner: 'skins', range: [0, 1, 0.01], from: ['volVideo'], consumers: ['agar-actions', 'app-menu', 'map-settings'] },
     leaderboardlimit: { owner: 'leaderboard', range: [10, 30, 5], consumers: ['economy-handlers'] },
@@ -616,14 +618,17 @@ function lmSettingNames(keys) {
  * 3 auto; the 0 of older versions meant "as Short mass"). The old key stays as a copy that follows
  * the choice (scripts and older versions read it). A stored, imported or profile set from before
  * gets its choice from the old key once, before the values are checked; then the copy is
- * written from the choice. Also folds the old video volume and the virus pop / eat sounds. Returns true when s changed. */
-/** @param {LmStoredSettings | null | undefined} s @returns {boolean} */
-function lmFoldLegacySettings(s) {
+ * written from the choice. Also folds the old video volume and the virus pop / eat sounds, and
+ * takes the one-time High DPI step (lmFoldHiDpiOn; undo: the preset Undo copy that belongs to s).
+ * Returns true when s changed. */
+/** @param {LmStoredSettings | null | undefined} s @param {unknown} [undo] @returns {boolean} */
+function lmFoldLegacySettings(s, undo) {
     if (!s || typeof s !== 'object') return false;
     /** @param {string} k */
     var has = function (k) { return Object.prototype.hasOwnProperty.call(s, k); };
     var was = JSON.stringify([s.massFormat, s.shortMass]);
     var changed = lmFoldVideoVolume(s);
+    if (lmFoldHiDpiOn(s, undo)) changed = true;
     /* the bubble tracker is the bubble look of Cursor tracking now; older versions drew it on its
      * own: such a set gets Cursor tracking on, so the same bubble is drawn (and nothing else) */
     if (has('bubbleCursorTracker') && lmSettingValue('bubbleCursorTracker', s.bubbleCursorTracker) === true
@@ -666,6 +671,41 @@ function lmFoldLegacySettings(s) {
         if (mfOk !== undefined) s.shortMass = mfOk === 2;
     }
     return changed || JSON.stringify([s.massFormat, s.shortMass]) !== was;
+}
+/* The values of the Battery saver preset (Settings > Presets: application.lmPresets.battery, app-menu.js
+ * takes them from here), read by lmFoldHiDpiOn on load and import as well. */
+/** @type {Readonly<Record<string, boolean | number | string>>} */
+var LM_PRESET_BATTERY = Object.freeze({ fpsLimit: 60, jellyPhisycs: false, videoSkins: false, animatedRainbowColor: false, rainbowMapBorders: false, borderGlow: false, virusGlow: false, suckAnimation: false, showGhostCells: false, hudBlur: 0, highDPI: false, showBgSectors: false });
+/* High DPI (highDPI) was off by default and is on now; every save holds every setting, so an older
+ * save has it off mostly because that was the default. Once per stored or imported set (one without
+ * the mark _hiDpiOn; the step sets it, and every save writes it after, as defaultmapsettings has it
+ * on, so a High DPI the player turns off later stays off), a saved off (false or "false") is turned
+ * on, unless:
+ *   - Performance mode was on in it: performanceMode on (an import), or the mark lmEndPerfMode set
+ *     on load when its backup put High DPI back (or left it as the mode saved it);
+ *   - a preset Undo copy (undo: the copy that belongs to s; omitted: the stored lmPresetUndo) holds
+ *     highDPI: only the Battery saver preset sets it, so the off is the preset's, whatever it was before;
+ *   - it has the Battery saver look: more than half of the preset's keys whose preset value differs
+ *     from the shipped default (fpsLimit 60, jelly physics, video skins and suck animation off; High
+ *     DPI itself not counted) are stored with the preset's value.
+ * A set with High DPI on or without it is left as it is (without it, the default, on, applies).
+ * Returns true when s changed (the mark is set whenever the step decides). */
+/** @param {LmStoredSettings | null | undefined} s @param {unknown} [undo] @returns {boolean} */
+function lmFoldHiDpiOn(s, undo) {
+    if (!s || typeof s !== 'object' || Object.prototype.hasOwnProperty.call(s, '_hiDpiOn') || !(s.highDPI === false || s.highDPI === 'false')) return false;
+    s._hiDpiOn = true;
+    if (s.performanceMode === true || s.performanceMode === 'true') return true;
+    if (undo === undefined) { try { undo = JSON.parse(window.localStorage.getItem('lmPresetUndo') || 'null'); } catch (e) { undo = null; } }
+    if (undo && typeof undo === 'object' && Object.prototype.hasOwnProperty.call(undo, 'highDPI')) return true;
+    var n = 0, same = 0;
+    for (var k in LM_PRESET_BATTERY) {
+        var v = LM_PRESET_BATTERY[k];
+        if (k === 'highDPI' || !Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, k) || /** @type {Record<string, unknown>} */ (LM_SETTINGS_DEFAULTS)[k] === v) continue;
+        n++;
+        if (Object.prototype.hasOwnProperty.call(s, k) && lmSettingValue(k, s[k]) === v) same++;
+    }
+    if (!(n > 0 && same * 2 > n)) s.highDPI = true;
+    return true;
 }
 /* "Inactive unit keeps moving" (multiKeepMoving, on by default) and "Freeze inactive multibox unit"
  * (mbFreeze, off) are one choice now, mbInactive. An inactive player kept moving only with the
@@ -768,7 +808,10 @@ function lmFoldClickFollow(s) {
  * window are gone. A stored set saved with the mode on had the effects it turns off saved as off,
  * their earlier values kept in lmPerfBackup: they are put back once, as turning the mode off did.
  * The stored keys of the three (that copy, the window's place, the old network history) are
- * removed. s: the stored gameplay settings or null. Returns true when s changed. */
+ * removed. s: the stored gameplay settings or null. Runs before lmFoldLegacySettings on load: a set
+ * with the mode on gets the High DPI mark (_hiDpiOn), so the one-time High DPI step
+ * (lmFoldHiDpiOn) keeps the High DPI put back from the copy, or left as the mode saved it.
+ * Returns true when s changed. */
 /** @param {LmStoredSettings | null | undefined} s @returns {boolean} */
 function lmEndPerfMode(s) {
     /* bak: the parsed lmPerfBackup (JSON boundary, checked below) */
@@ -776,6 +819,7 @@ function lmEndPerfMode(s) {
     try { bak = JSON.parse(window.localStorage.getItem('lmPerfBackup') || 'null'); } catch (e) { bak = null; }
     if (s && typeof s === 'object' && !Array.isArray(s)) {
         /* older saves kept "true" / "false" strings */
+        if ((s.performanceMode === true || s.performanceMode === 'true') && !Object.prototype.hasOwnProperty.call(s, '_hiDpiOn')) s._hiDpiOn = true;
         if ((s.performanceMode === true || s.performanceMode === 'true') && bak && typeof bak === 'object' && !Array.isArray(bak)) {
             ['jellyPhisycs', 'videoSkins', 'highDPI', 'showBgSectors', 'animatedRainbowColor', 'borderGlow', 'suckAnimation', 'eatPulse', 'glAntialias'].forEach(function (k) {
                 if (!Object.prototype.hasOwnProperty.call(bak, k)) return;

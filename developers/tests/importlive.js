@@ -156,7 +156,7 @@ check('extras: an older export without the Multibox players\' profiles leaves th
  * (lmMbInactiveMoves, lmMbInactiveMode); the old keys never reach the game */
 {
     const helpers = ['lmSchemaDecimals', 'lmSchemaFit', 'lmSettingValue', 'lmFoldVideoVolume',
-        'lmFoldLegacySettings', 'lmFoldMbInactive', 'lmMbInactiveMoves', 'lmMbInactiveMode', 'lmFoldClickFollow'].map(n => extractFn(mapSettingsSrc, n));
+        'lmFoldLegacySettings', 'lmFoldMbInactive', 'lmMbInactiveMoves', 'lmMbInactiveMode', 'lmFoldClickFollow', 'lmFoldHiDpiOn'].map(n => extractFn(mapSettingsSrc, n));
     const impAt = imp.indexOf("if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings')");
     const impLoop = impAt >= 0 ? imp.slice(impAt, scanBalancedEnd(imp, imp.indexOf('{', impAt))) : '';
     const liveSrc = liveMethod;
@@ -183,6 +183,36 @@ check('extras: an older export without the Multibox players\' profiles leaves th
     check('live import of a new export (Stay still): applied at once', run({ mbInactive: 'stay' }) === 'stay,false,false,false,stay', run({ mbInactive: 'stay' }));
     check('live import of a new export (Move to last target): applied at once', run({ mbInactive: 'target' }) === 'target,true,false,false,target', run({ mbInactive: 'target' }));
     check('live import of an old export with stray old keys and Move to last target: the valid choice wins', run({ mbInactive: 'target', mbFreeze: true }) === 'target,true,false,false,target', run({ mbInactive: 'target', mbFreeze: true }));
+
+    /* the one-time High DPI step on import: the same fold as the load (lmFoldLegacySettings ->
+     * lmFoldHiDpiOn), with the preset Undo copy the export brings (the stored one is replaced by it) */
+    const battery = (/\nvar LM_PRESET_BATTERY = [^\n]*\n/.exec(mapSettingsSrc) || [''])[0];
+    const dpi = (exp, storedUndo) => {
+        const c = { window: {}, clearTimeout: () => { }, JSON, Object, Number, String, Math, Array };
+        c.window.localStorage = { getItem: (k) => (k === 'lmPresetUndo' && storedUndo ? JSON.stringify(storedUndo) : null), setItem() { }, removeItem() { } };
+        vm.createContext(c);
+        vm.runInContext('var defaultmapsettings = { highDPI: true, _hiDpiOn: true, fpsLimit: 0, jellyPhisycs: true, videoSkins: true, suckAnimation: true, showMass: true, mbInactive: "move", massFormat: 2, shortMass: true };\n' +
+            'var LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));\n' +
+            'var LM_SETTINGS_SCHEMA = { massFormat: { range: [1, 3, 1] }, fpsLimit: { range: [0, 240, 10] }, mbInactive: { choices: ["target", "move", "stay"] } };\n' + battery + helpers.join('\n') + '\n' +
+            'this.imp = function (importValue) {\n' + impLoop + '\n};\n' +
+            'this.app = { ' + liveSrc + ', saveSettings() { },\n' +
+            ' setSettings(id, checked) { checked = lmSettingValue(id, checked); if (checked === undefined || !defaultmapsettings.hasOwnProperty(id)) return; defaultmapsettings[id] = checked; } };', c);
+        const v = Object.assign({}, exp, { ogarioSettings: Object.assign({}, exp.ogarioSettings) });
+        c.imp(v);
+        c.app._lmImportLive(v, (k) => k === 'ogarioSettings', {}, []);
+        return [c.defaultmapsettings.highDPI, v.ogarioSettings._hiDpiOn, c.defaultmapsettings._hiDpiOn].join();
+    };
+    check('High DPI import: the preset values found in map-settings.js', /fpsLimit: 60/.test(battery) && /highDPI: false/.test(battery));
+    check('High DPI import: an old export with it off (false or "false") gets it on once, with the mark',
+        dpi({ ogarioSettings: { highDPI: false, showMass: false } }) === 'true,true,true' && dpi({ ogarioSettings: { highDPI: 'false' } }) === 'true,true,true');
+    check('High DPI import: an export with the mark keeps its off (the same export without it gets it on)',
+        dpi({ ogarioSettings: { highDPI: false, _hiDpiOn: true } }) === 'false,true,true' && dpi({ ogarioSettings: { highDPI: false } }) === 'true,true,true');
+    check('High DPI import: a Battery saver export, one with Performance mode on and one whose preset Undo copy has High DPI keep it off',
+        dpi({ ogarioSettings: { highDPI: false, fpsLimit: 60, jellyPhisycs: false, videoSkins: false, suckAnimation: false } }) === 'false,true,true' &&
+        dpi({ ogarioSettings: { highDPI: false, performanceMode: true } }) === 'false,true,true' &&
+        dpi({ ogarioSettings: { highDPI: false }, lmPresetUndo: { highDPI: false } }) === 'false,true,true');
+    check('High DPI import: the Undo copy is the export\'s, not the one stored on this device (the import replaces it)',
+        dpi({ ogarioSettings: { highDPI: false } }, { highDPI: false }) === 'true,true,true');
 }
 
 /* Legend Mod settings */

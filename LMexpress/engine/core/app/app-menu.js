@@ -56,7 +56,8 @@
                 if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings') && importValue.ogarioSettings && typeof importValue.ogarioSettings === 'object') {
                     var _impS = importValue.ogarioSettings;
                     _impOldS = Object.assign({}, _impS);
-                    lmFoldLegacySettings(_impS);
+                    /* the preset Undo copy the import brings with the settings (or none: it removes the stored one) */
+                    lmFoldLegacySettings(_impS, Object.prototype.hasOwnProperty.call(importValue, 'lmPresetUndo') ? importValue.lmPresetUndo : null);
                     for (var _impK in _impS) {
                         if (!Object.prototype.hasOwnProperty.call(_impS, _impK)) continue;
                         var _impV = lmSettingValue(_impK, _impS[_impK]);
@@ -2013,7 +2014,8 @@
                     /* with the switches its options need: Stats for FPS / PPS; Cursor tracking (its
                      * line, with split prediction, or bubble look stays the player's) */
                     competitive: { key: 'lmPresetCompetitive', en: 'Competitive', set: { oppColors: true, oppRings: true, virColors: true, splitRange: true, virusesRange: true, virMassShots: true, showMass: true, mergeRings: true, showStats: true, showStatsFPS: true, showStatsPPS: true, cursorTracking: true } },
-                    battery: { key: 'lmPresetBattery', en: 'Battery saver', set: { fpsLimit: 60, jellyPhisycs: false, videoSkins: false, animatedRainbowColor: false, rainbowMapBorders: false, borderGlow: false, virusGlow: false, suckAnimation: false, showGhostCells: false, hudBlur: 0, highDPI: false, showBgSectors: false } },
+                    /* its values: LM_PRESET_BATTERY (map-settings.js; the one-time High DPI step reads them too) */
+                    battery: { key: 'lmPresetBattery', en: 'Battery saver', set: LM_PRESET_BATTERY },
                     /* tip: what it changes and what it leaves (not a privacy guarantee: nothing drawn
                      * in the game is hidden) */
                     streamer: { key: 'lmPresetStreamer', en: 'Streamer', tip: 'pkg.pt.streamerTip', set: { hidecountry: true, showChat: false, showChatImages: false, showChatVideos: false, showDevConsole: false, streamMode: true, hideSkinUrl: true }, lbl: { streamMode: 'pkg.pt.streamMode', hideSkinUrl: 'pkg.pt.hideSkinUrl' } },

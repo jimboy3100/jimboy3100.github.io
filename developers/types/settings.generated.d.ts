@@ -14,6 +14,7 @@ interface LmSettingsValues {
     animatedRainbowColor: boolean; /* owner cells */
     autoZoom: boolean; /* owner camera */
     highDPI: boolean; /* owner graphics */
+    _hiDpiOn: boolean; /* owner graphics */
     glAntialias: boolean; /* owner graphics */
     fpsLimit: number; /* owner graphics, range [0,240,10] */
     reducedMotion: boolean; /* owner expanding land */

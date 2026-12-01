@@ -2311,7 +2311,8 @@
             /* the old second video volume (folded into the level) and the settings that became one
              * choice (lmFoldLegacySettings): the save is rewritten, so it is folded once */
             /* the old Game stats position: a place other than the top goes once into the HUD layout */
-            /* Performance mode gone: the effects it had turned off come back once (lmEndPerfMode) */
+            /* Performance mode gone: the effects it had turned off come back once (lmEndPerfMode);
+             * before the fold, whose one-time High DPI step keeps the High DPI the mode had */
             var _lmPerfGone = lmEndPerfMode(settings);
             /* | runs all three (no short circuit): booleans as numbers */
             if (settings && (/** @type {number} */ (/** @type {unknown} */ (lmFoldLegacySettings(settings))) | /** @type {number} */ (/** @type {unknown} */ (lmHudAdoptOld(settings, false))) | /** @type {number} */ (/** @type {unknown} */ (_lmPerfGone)))) {
