@@ -266,7 +266,7 @@ const stmtCleanStale = db.prepare(`
 
 const stmtUpsertProfile = db.prepare(`
   INSERT INTO player_profiles (player_id, agario_uid, aid, first_name, last_name, first_nickname, first_seen, last_seen, total_sessions)
-  VALUES (@player_id, @agario_uid, @aid, @first_name, @last_name, @first_nickname, unixepoch(), unixepoch(), 1)
+  VALUES (@player_id, @agario_uid, @aid, @first_name, @last_name, @first_nickname, unixepoch(), unixepoch(), 0)
   ON CONFLICT(player_id) DO UPDATE SET
     agario_uid = COALESCE(NULLIF(excluded.agario_uid, ''), player_profiles.agario_uid),
     aid = COALESCE(NULLIF(excluded.aid, ''), player_profiles.aid),
@@ -286,7 +286,7 @@ const stmtCloseSession = db.prepare(`
       last_nickname = @last_nickname,
       last_server = @last_server,
       play_seconds = @play_seconds
-  WHERE id = @id
+  WHERE id = @id AND disconnected_at IS NULL
 `);
 
 const stmtInsertEvent = db.prepare(`
@@ -298,8 +298,8 @@ const stmtAddPlayTime = db.prepare(`
   UPDATE player_profiles SET total_play_secs = total_play_secs + ? WHERE player_id = ?
 `);
 
-const stmtIncrementSessions = db.prepare(`
-  UPDATE player_profiles SET total_sessions = total_sessions + 1 WHERE player_id = ?
+const stmtRefreshSessionCount = db.prepare(`
+  UPDATE player_profiles SET total_sessions = (SELECT COUNT(*) FROM player_sessions WHERE player_id = @pid) WHERE player_id = @pid
 `);
 
 // History query statements
@@ -383,25 +383,31 @@ function getPlaySessions(playerIdFilter, fromTs, toTs, regionFilter, limit) {
     query += ' AND e.region LIKE @region';
     params.region = '%' + regionFilter + '%';
   }
-  query += ' ORDER BY e.timestamp ASC LIMIT 5000';
+  query += ' ORDER BY e.timestamp ASC, e.id ASC LIMIT 5000';
 
   const events = db.prepare(query).all(params);
 
-  // Group events by player_id, then pair play_start with play_stop
-  const byPlayer = {};
+  // Never pair events across separate connections or trust an unknown historical end.
+  const bySession = new Map();
   for (const ev of events) {
-    if (!byPlayer[ev.player_id]) byPlayer[ev.player_id] = [];
-    byPlayer[ev.player_id].push(ev);
+    if (ev.session_id == null) continue;
+    const key = JSON.stringify([ev.player_id, ev.session_id]);
+    if (!bySession.has(key)) bySession.set(key, []);
+    bySession.get(key).push(ev);
   }
-
+  const active = new Map();
+  for (const info of clients.values()) {
+    if (info.lastIsPlaying && info.historySessionId != null && info.playStartTime != null) active.set(JSON.stringify([info.playerId, info.historySessionId]), Math.floor(info.playStartTime / 1000));
+  }
   const sessions = [];
-  for (const [pid, evts] of Object.entries(byPlayer)) {
+  for (const [key, evts] of bySession) {
+    const pid = evts[0].player_id;
     let currentStart = null;
     for (const ev of evts) {
-      if (ev.event_type === 'play_start') {
+      if (ev.event_type === 'play_start' || (ev.event_type === 'connect' && ev.is_playing === 1)) {
         currentStart = ev;
       } else if ((ev.event_type === 'play_stop' || ev.event_type === 'disconnect') && currentStart) {
-        const duration = ev.timestamp - currentStart.timestamp;
+        const duration = Math.max(0, ev.timestamp - currentStart.timestamp);
         sessions.push({
           player_id: pid,
           nickname: currentStart.nickname || ev.nickname,
@@ -420,9 +426,10 @@ function getPlaySessions(playerIdFilter, fromTs, toTs, regionFilter, limit) {
         currentStart = null;
       }
     }
-    // If still playing (no stop yet), show as ongoing
+    // A missing end can also mean a crash, a filtered range or a truncated query.
     if (currentStart) {
       const now = Math.floor(Date.now() / 1000);
+      const ongoing = active.get(key) === currentStart.timestamp && (!toTs || toTs >= now);
       sessions.push({
         player_id: pid,
         nickname: currentStart.nickname,
@@ -436,8 +443,9 @@ function getPlaySessions(playerIdFilter, fromTs, toTs, regionFilter, limit) {
         session_id: currentStart.session_id,
         started_at: currentStart.timestamp,
         ended_at: null,
-        duration_secs: now - currentStart.timestamp,
-        ongoing: true
+        duration_secs: ongoing ? Math.max(0, now - currentStart.timestamp) : null,
+        ongoing,
+        incomplete: !ongoing
       });
     }
   }
@@ -682,7 +690,7 @@ const httpServer = http.createServer((req, res) => {
         }
         if (pid) {
           result.player = db.prepare(
-            // total_sessions in player_profiles is never incremented: count the session rows
+            // Count session rows, including profiles not yet refreshed since upgrade.
             'SELECT player_id, first_nickname, first_seen, last_seen, total_play_secs, (SELECT COUNT(*) FROM player_sessions WHERE player_id = @pid) AS total_sessions FROM player_profiles WHERE player_id = @pid'
           ).get({ pid }) || null;
           result.player_ips = db.prepare(`
@@ -828,12 +836,13 @@ function closeHistory(info) {
 
   // Close the history session
   if (info.historySessionId) {
-    stmtCloseSession.run({
+    const closed = stmtCloseSession.run({
       id: info.historySessionId,
       last_nickname: info.lastNickname || '',
       last_server: info.lastServer || '',
       play_seconds: info.accumulatedPlaySecs
     });
+    if (!closed.changes) return;
 
     // Log disconnect event
     const { region, mode } = parseServerString(info.lastServer || '');
@@ -946,6 +955,7 @@ const updateHistoryTransaction = db.transaction((info, data, sid, clientIP, coun
         country: country
       });
       info.historySessionId = result.lastInsertRowid;
+      stmtRefreshSessionCount.run({ pid: playerId });
 
       // Log connect event
       stmtInsertEvent.run({
@@ -1107,10 +1117,15 @@ console.log(`[LM Server] Starting...`);
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
+let shuttingDown = false;
 function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log('[LM Server] Shutting down...');
   clearInterval(pingInterval);
 
+  // Finalize synchronously before closing SQLite or exiting the process.
+  for (const ws of clients.keys()) finalizeConnection(ws);
   wss.clients.forEach((ws) => {
     try { ws.close(); } catch (e) {}
   });

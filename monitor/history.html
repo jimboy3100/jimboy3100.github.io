@@ -938,7 +938,7 @@ function renderResultsPage() {
             const cc = ccOf(s.country);
             const srv = parseServer(s.server);
             const mc = modeColors[s.mode] || '#636e72';
-            const durText = s.ongoing
+            const durText = s.incomplete ? 'Unknown' : s.ongoing
                 ? '<span style="color:#00b894;font-weight:600">▶ ' + formatDuration(s.duration_secs) + '</span>'
                 : formatDuration(s.duration_secs);
             return `<tr class="clickable" data-pid="${esc(s.player_id)}">
@@ -946,7 +946,7 @@ function renderResultsPage() {
                 <td class="nick">${esc(s.nickname || '—')}</td>
                 <td><span style="font-size:11px; font-family:monospace; color:#636e72;">${esc(s.aid || '')}</span></td>
                 <td class="time-text">${formatTime(s.started_at)}</td>
-                <td class="time-text">${s.ended_at ? formatTime(s.ended_at) : '<span style="color:#00b894;font-weight:600">Now</span>'}</td>
+                <td class="time-text">${s.ended_at ? formatTime(s.ended_at) : s.incomplete ? 'Unknown' : '<span style="color:#00b894;font-weight:600">Now</span>'}</td>
                 <td>${durText}</td>
                 <td>${srv.id ? '<span class="server-link">' + esc(srv.id) + '</span>' : '<span style="color:#dfe6e9">—</span>'}</td>
                 <td class="name-text">${esc(s.region || '')}</td>
@@ -1040,13 +1040,13 @@ function renderDetailPage() {
         const cc = ccOf(s.country);
         const srv = parseServer(s.server);
         const mc = modeColors[s.mode] || '#636e72';
-        const durText = s.ongoing
+        const durText = s.incomplete ? 'Unknown' : s.ongoing
             ? '<span style="color:#00b894;font-weight:600">▶ ' + formatDuration(s.duration_secs) + '</span>'
             : formatDuration(s.duration_secs);
         return `<tr>
             <td style="color:#b2bec3;font-size:11px">${globalIdx}</td>
             <td class="time-text">${formatTime(s.started_at)}</td>
-            <td class="time-text">${s.ended_at ? formatTime(s.ended_at) : '<span style="color:#00b894;font-weight:600">Playing now</span>'}</td>
+            <td class="time-text">${s.ended_at ? formatTime(s.ended_at) : s.incomplete ? 'Unknown' : '<span style="color:#00b894;font-weight:600">Playing now</span>'}</td>
             <td>${durText}</td>
             <td class="nick">${esc(s.nickname || '—')}</td>
             <td>${srv.id ? '<a href="https://agar.io/?ip=' + encodeURI(s.server) + '" target="_blank" class="server-link" rel="noopener">' + esc(srv.id) + '</a>' : '<span style="color:#dfe6e9">—</span>'}</td>

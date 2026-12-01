@@ -465,10 +465,12 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     const source = _lmReadSource(path.join(root,'quarantine','server-side','server-side','lm-server','server.js')).replace(/\r\n/g,'\n');
     const extract=(start,end)=>{const i=source.indexOf(start),j=source.indexOf(end,i+start.length);if(i<0||j<0)throw Error('backend test source boundary missing');return source.slice(i,j);};
     const operations=[], clients=new Map(), liveOwners=new Map(), sockets=new Set(), sent=[];
-    let connect, heartbeat, rows=[], nextSession=10, failEvent=false, failUpsert=false, nextSocket=0;
-    const b={clients, liveOwners, JSON, Date, console:{error(){}}, PING_INTERVAL_MS:30000,
-        db:{transaction:fn=>(...args)=>{const checkpoint=operations.length;try{return fn(...args);}catch(e){operations.length=checkpoint;throw e;}},prepare:()=>({run:id=>operations.push(['heartbeat',id])})},
-        wss:{clients:sockets,on(name,fn){if(name==='connection')connect=fn;}},
+    let connect, heartbeat, rows=[], historyRows=[], nextSession=10, failEvent=false, failUpsert=false, nextSocket=0;
+    const closedIds=new Set(), shutdownOps=[];
+    const b={clients, liveOwners, JSON, Date, console:{error(){},log(){}}, PING_INTERVAL_MS:30000,
+        db:{transaction:fn=>(...args)=>{const checkpoint=operations.length,oldClosed=new Set(closedIds);try{return fn(...args);}catch(e){operations.length=checkpoint;closedIds.clear();for(const id of oldClosed)closedIds.add(id);throw e;}},prepare:()=>({run:id=>operations.push(['heartbeat',id]),all:()=>historyRows}),close:()=>shutdownOps.push('db-close')},
+        clearInterval:()=>shutdownOps.push('clear'), pingInterval:1, httpServer:{close:()=>shutdownOps.push('http-close')}, process:{exit:()=>shutdownOps.push('exit')},
+        wss:{clients:sockets,on(name,fn){if(name==='connection')connect=fn;},close:()=>shutdownOps.push('ws-close')},
         getClientIP:()=> 'synthetic-ip', geolocateCountry:()=> 'xx', crypto:{randomUUID:()=> 'synthetic-socket-'+ ++nextSocket},
         parseServerString:()=>({region:'',mode:''}), tagHash:v=>v||'', tagPlainFor:()=>'',
         sanitize:v=>String(v||''), resolvePlayerId:(d,sid)=>d.agarioUID||d.AID||'ws:'+sid,
@@ -476,16 +478,17 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
         stmtUpsertProfile:{run:data=>operations.push(['profile',data.player_id])},
         stmtCreateSession:{run:data=>{operations.push(['create',data.player_id]);return {lastInsertRowid:++nextSession};}},
         stmtDeletePlayer:{run:id=>operations.push(['delete',id])},
-        stmtCloseSession:{run:data=>operations.push(['close',data.id])},
+        stmtCloseSession:{run:data=>{if(closedIds.has(data.id))return {changes:0};closedIds.add(data.id);operations.push(['close',data.id]);return {changes:1};}},
+        stmtRefreshSessionCount:{run:data=>operations.push(['count',data.pid])},
         stmtInsertEvent:{run:data=>{if(failEvent)throw Error('synthetic event failure');operations.push(['event',data.event_type,data.player_id,data.session_id]);}},
         stmtAddPlayTime:{run:(seconds,id)=>operations.push(['play',seconds,id])},
         stmtSearchPlayers:{all:()=>rows},
         setInterval(fn){heartbeat=fn;}
     };
     vm.createContext(b);
-    vm.runInContext(extract("wss.on('connection', (ws, req) => {","\nfunction handleSearch")+ '\n'+extract('function handleSearch(ws, msg) {','\n// ---------------------------------------------------------------------------')+'\n'+extract('const pingInterval = setInterval','\n// ---------------------------------------------------------------------------'),b);
-    const socket=()=>{const handlers={};const ws={on(name,fn){handlers[name]=fn;},terminate(){this.terminated=(this.terminated||0)+1;handlers.close();},send(msg){sent.push(JSON.parse(msg));},handlers};sockets.add(ws);connect(ws,{});return ws;};
-    const seed=ws=>{const info=clients.get(ws);liveOwners.set(info.sessionId,ws);Object.assign(info,{historySessionId:11,playerId:'synthetic-player',accumulatedPlaySecs:20,lastNickname:'synthetic-nick'});};
+    vm.runInContext(extract("wss.on('connection', (ws, req) => {","\nfunction handleSearch")+ '\n'+extract('function handleSearch(ws, msg) {','\n// ---------------------------------------------------------------------------')+'\n'+extract('const pingInterval = setInterval','\n// ---------------------------------------------------------------------------').replace('const pingInterval =','var pingInterval =')+'\n'+extract('function getPlaySessions(','// Helper: determine a stable player_id')+'\n'+source.slice(source.indexOf('let shuttingDown = false;')),b);
+    const socket=()=>{const handlers={};const ws={on(name,fn){handlers[name]=fn;},terminate(){this.terminated=(this.terminated||0)+1;handlers.close();},send(msg){sent.push(JSON.parse(msg));},close(){shutdownOps.push('socket-close');handlers.close();},handlers};sockets.add(ws);connect(ws,{});return ws;};
+    const seed=ws=>{const info=clients.get(ws);liveOwners.set(info.sessionId,ws);Object.assign(info,{historySessionId:++nextSession,playerId:'synthetic-player',accumulatedPlaySecs:20,lastNickname:'synthetic-nick'});};
     rows=[{nickname:'hidden',country:'gr',hidecountry:1},{nickname:'visible',country:'de',hidecountry:0}];
     b.handleSearch({send(msg){sent.push(JSON.parse(msg));}},{});
     const result=sent.at(-1).data;
@@ -520,6 +523,26 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     check('backend presence: changed live identifier releases only previous owned row',!liveOwners.has('shared-id')&&liveOwners.get('changed-id')===newSocket&&operations.some(o=>o[0]==='delete'&&o[1]==='shared-id'));
     newSocket.handlers.close();
     check('backend presence: closing owner releases current row',!liveOwners.has('changed-id')&&operations.some(o=>o[0]==='delete'&&o[1]==='changed-id'));
+    const hist=socket(); operations.length=0; update(hist,'history-id','synthetic-history');
+    const histId=clients.get(hist).historySessionId;
+    check('backend presence: count refreshed only on successful new session',operations.filter(o=>o[0]==='count').length===1);
+    operations.length=0;update(hist,'history-id','synthetic-history','renamed');
+    check('backend presence: ordinary state update does not increment session count',!operations.some(o=>o[0]==='count'));
+    const now=Math.floor(Date.now()/1000);
+    historyRows=[{player_id:'synthetic-history',session_id:101,event_type:'connect',is_playing:1,timestamp:now-60},{player_id:'synthetic-history',session_id:102,event_type:'disconnect',timestamp:now-30}];
+    let history=b.getPlaySessions(null,null,null,null,200);
+    check('backend presence: unmatched crash-era session is unknown, not ongoing or cross-paired',history.length===1&&history[0].incomplete&&history[0].duration_secs===null&&history[0].ended_at===null);
+    historyRows.push({player_id:'synthetic-history',session_id:101,event_type:'disconnect',timestamp:now-10});
+    history=b.getPlaySessions(null,null,null,null,200);
+    check('backend presence: playing at connection is paired with same-session end',history.length===1&&history[0].duration_secs===50);
+    Object.assign(clients.get(hist),{lastIsPlaying:true,playStartTime:(now-20)*1000});
+    historyRows=[{player_id:'synthetic-history',session_id:histId,event_type:'play_start',timestamp:now-20}];
+    history=b.getPlaySessions(null,null,null,null,200);
+    check('backend presence: ongoing requires matching current live play start',history[0].ongoing&&history[0].duration_secs>=20);
+    history=b.getPlaySessions(null,null,now-1,null,200);
+    check('backend presence: historical cutoff does not claim ongoing play',history[0].incomplete&&!history[0].ongoing);
+    operations.length=0;b.shutdown();b.shutdown();
+    check('backend presence: shutdown finalizes active history once before closing database',clients.size===0&&operations.some(o=>o[0]==='close'&&o[1]===histId)&&shutdownOps.filter(x=>x==='db-close').length===1&&shutdownOps.indexOf('db-close')<shutdownOps.indexOf('exit'));
 }
 /* one owner for the row toggles and their show/hide helpers: ui/panel-toggles.js (chat-panel-toggles.js
  * had a second copy of all 12, never used as panel-toggles.js loads first) */
