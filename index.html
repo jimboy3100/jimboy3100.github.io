@@ -1994,7 +1994,19 @@ GM_xmlhttpRequest({
         const poller=LMServerStatus.createPoller({render});
         window.LMi18n?.ready(poller.repaint);
         window.LMi18n?.onChange(poller.repaint);
-        poller.start();
+        // The advertisement is only shown on the installation tab. Stop polling
+        // while another homepage panel is selected, and refresh when it returns.
+        const panel=document.getElementById('Scripts');
+        function syncStatus(){
+            if(panel && panel.getClientRects().length) poller.start();
+            else poller.stop();
+        }
+        if(panel) new MutationObserver(syncStatus).observe(panel,{
+            attributes:true,attributeFilter:['style','class','hidden']
+        });
+        // Navigation resolves the initial hash/query before this listener.
+        if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',syncStatus,{once:true});
+        else syncStatus();
     })();
     </script>
     <!-- ═══ Referral System ═══ -->
