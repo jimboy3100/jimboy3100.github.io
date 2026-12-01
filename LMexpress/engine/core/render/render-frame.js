@@ -363,15 +363,29 @@
 
         /* Whether nothing of the cell reaches the screen of st (_lmCellCullFrame, st.on): body,
          * skin, rings, hats, teammate indicator and labels. Its margin: 4 radii (hats, rings),
-         * its radius + 160 (the teammate indicator above it), half its nick width as last laid
-         * out (grown with the cell, the zoom out and the names scale since), for a nick not laid
-         * out yet the reach of its labels (_lmCullNickReach). A blanket 600 screen pixels for
-         * every cell kept ~120 off-screen cells of the map in the Canvas2D pass each frame. A
-         * cell with a chat bubble is never left out (the bubble can be wide), nor a top-5
-         * teammate with video skin music while he is in the grown box. */
+         * its radius + 160 (the teammate indicator above it), its special effect (12 radii for
+         * a White Arrow while its intro can still run, the waves of a Panic At Disco dancer),
+         * half its nick width as last laid out (grown with the cell, the zoom out and the names
+         * scale since), for a nick not laid out yet the reach of its labels (_lmCullNickReach).
+         * A blanket 600 screen pixels for every cell kept ~120 off-screen cells of the map in
+         * the Canvas2D pass each frame. A cell with a chat bubble is never left out (the bubble
+         * can be wide), nor a top-5 teammate with video skin music while he is in the grown box. */
         _lmCellOffScreen(cell, st) {
             var s = cell.size, r = s + 160, nw = cell._lmNickW, nk = cell.targetNick;
             if (4 * s > r) r = 4 * s;
+            /* special effects (cell.drawSpecialSkin, with the eat pulse): the images lie within
+             * 2.5 radii, inside the 4; the White Arrow grows to 11.5 radii in the first 5 s after
+             * its first draw (_lmSpFxReach: 12 until window.testAnimatCells); a Panic At Disco
+             * dancer moves and restarts the waves (drawWaves, out to its split reach) where it is
+             * drawn, so it stays drawn while they can reach the screen */
+            if (nk && typeof SpecialEffectPlayers !== 'undefined' && SpecialEffectPlayers) {
+                var fx = SpecialEffectPlayers[nk];
+                if (typeof fx === 'string' && fx) {
+                    var fr = this._lmSpFxReach(fx) * s * (1 + _EAT_PULSE_MAGNITUDE);
+                    if (fx.indexOf('PanicAtDisco') !== -1 && lmPhysicsRules.quickDoubleSplitReach(s) > fr) fr = lmPhysicsRules.quickDoubleSplitReach(s);
+                    if (fr > r) r = fr;
+                }
+            }
             if (nk && st.names && !(st.auto && !cell.isPlayerCell && application.setAutoHideCellInfo(s))) {
                 if (nw > 0 && cell._lmNickT === nk) {
                     nw *= 0.5;

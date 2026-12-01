@@ -143,12 +143,14 @@ g.fullSpectator = false; g.multiboxPlayerEnabled = false;
     const a = src.indexOf('var _dcSt = '), b = src.indexOf('/* EXPANDING LAND', a);
     if (a < 0 || b < 0) throw new Error('Canvas2D cell pass cull not found');
     vm.runInContext('var ogario = { viewScale: 0.4 }; var application = {' + block('        setAutoHideCellInfo(t) {') + '};', g);
+    /* the special effect margin: the effect list (none here), the eat pulse, the split reach */
+    vm.runInContext('var SpecialEffectPlayers; var _EAT_PULSE_MAGNITUDE = 0.08;\n' + block('var lmPhysicsRules = {') + ';', g);
     const dms = g.defaultmapsettings, ds = g.defaultSettings;
     dms.noNames = false; dms.autoHideNames = false; ds.namesScale = 1;
     const pass = vm.runInContext('(function (LM) { var out = []; ' + src.slice(a, b) + ' out.push(drawCell); } return out; })', g);
     /* the cull itself: drawRender._lmCellCullFrame / _lmCellOffScreen (the GL jelly batch uses them too) */
     const cull = vm.runInContext('({' + block('        _lmDeformCullPad() {') + ',' + block('        _lmCellCullFrame() {') + ',' +
-        block('        _lmCellOffScreen(cell, st) {') + ',' + block('        _lmCullNickReach(cell) {') + '})', g);
+        block('        _lmCellOffScreen(cell, st) {') + ',' + block('        _lmCullNickReach(cell) {') + ',' + block('        _lmSpFxReach(raw) {') + '})', g);
     /* zoom 0.4, screen 1600x900: the view is -2000..2000 x -1125..1125 */
     const cam = { cells: [], camMinX: -2000, camMaxX: 2000, camMinY: -1125, camMaxY: 1125, hideSmallBots: false };
     const cell = (o) => Object.assign({ x: 0, y: 0, size: 100, nick: '', targetNick: '', redrawed: 0, lmChatLine() { return null; } }, o);
@@ -211,7 +213,7 @@ g.fullSpectator = false; g.multiboxPlayerEnabled = false;
         const ctx2d = () => ({ font: '', measureText(t) { return { width: textW(t, this.font) }; }, scale() { }, strokeText() { }, fillText() { } });
         g.document = { createElement: () => ({ width: 0, height: 0, getContext: ctx2d }) };
         vm.runInContext(block('function lmLabelFamily(') + '\n' + block('    function irenderfromagario() {') + '\nthis.irenderfromagario = irenderfromagario;\n' +
-            'var drawRender = {}; var _EAT_PULSE_MAGNITUDE = 0.08;\n' +
+            'var drawRender = {};\n' +
             'this.lmCellText = function () {\n' + ['this.setScale = function (', 'this.setFontSize = function () {', 'this.setStrokeSize = function () {',
                 'this.setDrawing = function () {', 'this.setDrawingScale = function () {', 'this.layoutNick = function () {', 'this.setNick = function (nick) {']
                 .map((m) => block(m) + ';').join('\n') + '\n};', g);
@@ -219,7 +221,7 @@ g.fullSpectator = false; g.multiboxPlayerEnabled = false;
         Object.assign(dms, { optimizedNames: true, namesStroke: true, showMass: false });
         g.LM_DPR = 1;
         const text = vm.runInContext('({' + ['        _lmLabelExt(cell) {', '        _lmLabelExt2D(cell) {', '        _lmNickEm(cell) {', '        _lmMassEm() {',
-            '        _lmEmCheck() {', '        _lmSpFxReach(raw) {', '        _lmCullNickReach(cell) {'].map(block).join(',') + '})', g);
+            '        _lmEmCheck() {', '        _lmCullNickReach(cell) {'].map(block).join(',') + '})', g);
         const R = (scale) => Object.assign(Object.create(cull), text, { scale, canvasWidth: 1600, canvasHeight: 900, camX: 0, camY: 0, _textCtx: ctx2d(), _glSkinFrame: 1 });
         /* the nick raster of a cell as the text pass makes it, at zoom z: its reach from the centre
          * (the raster is drawn at ~~x - ~~(w / 2): one unit more on either side) */
@@ -267,6 +269,28 @@ g.fullSpectator = false; g.multiboxPlayerEnabled = false;
         check('a short nick never laid out 400 past the screen at zoom 0.4: left out (the 600 screen px margin, 1500 units, drew it)', !passT(short, 0.4));
         g.document = undefined;
         g.ogario.viewScale = 0.4;
+    }
+    /* Special effects (cell.drawSpecialSkin): the White Arrow grows to 11.5 radii (12 with the eat
+     * pulse) in the first 5 s after its first draw, until window.testAnimatCells; a Panic At Disco
+     * dancer moves and restarts its waves (out to its split reach) where it is drawn. Zoom 0.4,
+     * size 100 (4 radii: 400), names off (no nick margin). */
+    {
+        dms.noNames = true;
+        const fxCell = (nick, x) => cell({ x, size: 100, targetNick: nick });
+        g.SpecialEffectPlayers = { arrow: 'WhiteArrow', both: 'Hat;WhiteArrow', hat: 'Hat', dancer: 'PanicAtDisco' };
+        g.testAnimatCells = undefined;
+        const introOn = drawn(fxCell('arrow', 2000 + 1150)) && drawn(fxCell('both', 2000 + 1150)) && !drawn(fxCell('arrow', 2000 + 1350));
+        g.testAnimatCells = true;
+        const introOff = !drawn(fxCell('arrow', 2000 + 1150)) && drawn(fxCell('arrow', 2000 + 350));
+        g.testAnimatCells = undefined;
+        check('a White Arrow cell whose intro (11.5 radii) can still run is drawn while it reaches the screen, not past 12 radii; after the intro 4 radii', introOn && introOff, introOn + ' ' + introOff);
+        check('other effect images keep the 4 radii', !drawn(fxCell('hat', 2000 + 450)) && drawn(fxCell('hat', 2000 + 350)));
+        check('a Panic At Disco dancer is drawn while its waves (quick double split reach, 960) can reach the screen', drawn(fxCell('dancer', 2000 + 900)) && !drawn(fxCell('dancer', 2000 + 1000)));
+        /* the list is an Array in the client: a nick naming one of its methods is no effect */
+        g.SpecialEffectPlayers = [];
+        check('a nick that names a method of the effect list gets no effect margin', !drawn(fxCell('map', 2000 + 450)));
+        g.SpecialEffectPlayers = undefined;
+        dms.noNames = false;
     }
 }
 
