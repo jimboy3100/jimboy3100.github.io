@@ -2675,55 +2675,7 @@ class Spect {
         if (!ip.length || !options.byteLength) {
             return null;
         }
-        let x = null;
-        const Length = 1540483477;
-		
-        //const ipCheck = ip.match(/(ws+:\/\/)([^:]*)(:\d+)/)[2];
-		// new code 6/8/2024
-		var parsedUrl = new URL(ip);
-		var ipCheck = parsedUrl.hostname + parsedUrl.pathname.replace(/\/$/g, '');
-		
-        const newLength = ipCheck.length + options.byteLength;
-        const uint8Arr = new Uint8Array(newLength);
-        for (let length = 0; length < ipCheck.length; length++) {
-            uint8Arr[length] = ipCheck.charCodeAt(length);
-        }
-        uint8Arr.set(options, ipCheck.length);
-        const dataview = new DataView(uint8Arr.buffer);
-        let type = newLength - 1;
-        const value = (type - 4 & -4) + 4 | 0;
-        let newValue = type ^ 255;
-        let offset = 0;
-        while (type > 3) {
-            x = Math.imul(dataview.getInt32(offset, true), Length) | 0;
-            newValue = (Math.imul(x >>> 24 ^ x, Length) | 0) ^ (Math.imul(newValue, Length) | 0);
-            type -= 4;
-            offset += 4;
-        }
-        switch (type) {
-            case 3:
-                newValue = uint8Arr[value + 2] << 16 ^ newValue;
-                newValue = uint8Arr[value + 1] << 8 ^ newValue;
-                break;
-            case 2:
-                newValue = uint8Arr[value + 1] << 8 ^ newValue;
-                break;
-            case 1:
-                break;
-            default:
-                x = newValue;
-                break;
-        }
-        if (x !== newValue) {
-            x = Math.imul(uint8Arr[value] ^ newValue, Length) | 0;
-        }
-        newValue = x >>> 13;
-        x = newValue ^ x;
-        x = Math.imul(x, Length) | 0;
-        newValue = x >>> 15;
-        x = newValue ^ x;
-        //console.log('[SPECT] Generated client key:', x);
-        return x;
+        return lmGenerateClientKey(ip, options);
     }
 
     /** @param {number} key @returns {number} */

@@ -37,11 +37,11 @@ const between = (text, a, b) => { const i = text.indexOf(a), j = text.indexOf(b,
 
 /* ---- the code under test ---- */
 const lmParts = ['        isSocketOpen() {', '        createView(t) {', '        sendBuffer(data) {', '        sendMessage(message) {', '        sendAction(action) {', '        _lmSplitSent() {',
-    '        sendPosition(cell, target2, specialcommand, periodic) {', '        _startGarixPing() {', '        _lmConnIs(kind) {']
+    '        sendPosition(cell, target2, specialcommand, periodic) {', '        _startGarixPing() {', '        _lmConnIs(kind) {', '        generateClientKey(ip, options) {']
     .map((m) => get(src, m, m === '        isSocketOpen() {' ? src.indexOf('        _startGarixPing() {') - 400 : 0));
 lmParts.push(get(src, '        "shiftMessage": function (view, key, write) {'), get(src, '        "shiftKey": function (key) {'));
-/* DUP-03: the cipher LM and Spect call (top-level functions of runtime-globals.js), run in every context first */
-const cipherSrc = [get(src, '\nfunction lmShiftKey('), get(src, '\nfunction lmShiftMessage(')].join('\n');
+/* DUP-03 / C16: the agar.io cipher & client-key helpers LM and Spect call (runtime-globals.js) */
+const cipherSrc = [get(src, '\nfunction lmShiftKey('), get(src, '\nfunction lmGenerateClientKey('), get(src, '\nfunction lmShiftMessage(')].join('\n');
 /* the handshakes of onOpen: the standard 254 + 255 pair and Garix opcode 171 */
 const hsStd = between(src, '                // ===== Standard Handshake: 0xFE + 0xFF =====', '            } // end of non-garix handshake');
 const hsGarixAt = src.indexOf("            else if (this.serverType === 'garix') {\n                this.garixProtocol = 1;");
@@ -58,7 +58,7 @@ const handler = (() => {
 const recVars = ['\nvar LM_REC_PKT_OVERHEAD = ', '\nvar _lmTokGen = 0, '].map((a) => { const i = src.indexOf(a); if (i < 0) { need.push(a.trim()); return ''; } return src.slice(i, src.indexOf('\n', i + 1)); });
 const recHelpers = [...recVars, get(src, '\nfunction _lmTokChanged('), get(src, '\nfunction _lmRecTokenOk('), get(src, '\nfunction lmRecRoom('), get(src, '\nfunction lmRecPacketBytes('), get(src, '\nfunction _lmTokenBoxValue(')];
 const spectParts = ['    isSocketOpen() {', '    createView(value) {', '    sendBuffer(data) {', '    sendMessage(message) {', '    sendAction(action) {',
-    '    sendPosition(x, y, hold) {', '    sendAccessToken(shapes, options, oW) {', '    shiftKey(key) {', '    shiftMessage(view, key, write) {', '    onopen() {', '    _lmUnitSync(why) {', '    _lmTileSync(now) {'].map((m) => get(spectSrc, m));
+    '    sendPosition(x, y, hold) {', '    sendAccessToken(shapes, options, oW) {', '    generateClientKey(ip, options) {', '    shiftKey(key) {', '    shiftMessage(view, key, write) {', '    onopen() {', '    _lmUnitSync(why) {', '    _lmTileSync(now) {'].map((m) => get(spectSrc, m));
 const standbySend = (() => { const i = standbySrc.indexOf('        this.send = function (data) {'); return i < 0 ? (need.push('standby send'), '') : block(standbySrc, 'function (data) {', i); })();
 if (need.length) { console.log('FAIL code not found: ' + need.join(', ')); process.exit(1); }
 
@@ -635,6 +635,85 @@ function lmEnv() {
     check('DUP-03: LM and Spect have no cipher of their own (they call lmShiftKey / lmShiftMessage: LM with window.disableIntegrity == true, Spect with false)',
         !/1540483477|setUint8|writeUInt8/.test(lmSh + spSh) && /lmShiftKey\(key, window\.disableIntegrity == true\)/.test(lmSh) && /lmShiftMessage\(view, key, write, window\.disableIntegrity == true\)/.test(lmSh) &&
         /lmShiftKey\(key, false\)/.test(spSh) && /lmShiftMessage\(view, key, write, false\)/.test(spSh));
+
+    /* ---- C16: one client-key hash (runtime-globals.js lmGenerateClientKey) for LM and Spect.
+     * Both share the exact trailing-slash normalization and tail mix (including conditional x != newValue);
+     * LM throws on null ip and sets window.generatedClientKey, Spect never writes that global. ---- */
+    const refClientKey = (ip, options) => {
+        let x = null;
+        const suggestedValue = 1540483477;
+        const parsedUrl = new URL(ip);
+        const ipCheck = parsedUrl.hostname + parsedUrl.pathname.replace(/\/$/g, '');
+        const newLength = ipCheck.length + options.byteLength;
+        const uint8Arr = new Uint8Array(newLength);
+        for (let i = 0; i < ipCheck.length; i++) uint8Arr[i] = ipCheck.charCodeAt(i);
+        uint8Arr.set(options, ipCheck.length);
+        const dv = new DataView(uint8Arr.buffer);
+        let type = newLength - 1;
+        const tailOffset = (type - 4 & -4) + 4 | 0;
+        let newValue = type ^ 255;
+        let offset = 0;
+        for (; type > 3;) {
+            x = Math.imul(dv.getInt32(offset, true), suggestedValue) | 0;
+            newValue = (Math.imul(x >>> 24 ^ x, suggestedValue) | 0) ^ (Math.imul(newValue, suggestedValue) | 0);
+            type -= 4;
+            offset += 4;
+        }
+        if (type === 3) { newValue = uint8Arr[tailOffset + 2] << 16 ^ newValue; newValue = uint8Arr[tailOffset + 1] << 8 ^ newValue; }
+        else if (type === 2) { newValue = uint8Arr[tailOffset + 1] << 8 ^ newValue; }
+        else if (type !== 1) { x = newValue; }
+        if (x != newValue) x = Math.imul(uint8Arr[tailOffset] ^ newValue, suggestedValue) | 0;
+        x = (x >>> 13) ^ x;
+        x = Math.imul(x, suggestedValue) | 0;
+        return (x >>> 15) ^ x;
+    };
+    const ckCtx = { window: win, DataView, Uint8Array, Math, URL };
+    vm.createContext(ckCtx);
+    vm.runInContext(cipherSrc, ckCtx);
+    const Lgk = vm.runInContext('({' + lmParts.filter((p) => /^        generateClientKey\(/.test(p)).join(',\n') + '})', ckCtx);
+    const Sgk = vm.runInContext('({' + spectParts.filter((p) => /^    generateClientKey\(/.test(p)).join(',\n') + '})', ckCtx);
+    const urls = [
+        'wss://live-arena-19y1u3v.agar.io:443',
+        'wss://live-arena-a.agar.io:443/',
+        'wss://live-arena-ab.agar.io:443/room/',
+        'wss://live-arena-abc.agar.io:443/r?x=1',
+        'wss://x.io:443',
+        'wss://ab.cd:443'
+    ];
+    const verBytesList = [
+        new Uint8Array([54, 46, 48, 0]),
+        new Uint8Array([0]),
+        new Uint8Array([1, 2, 0]),
+        new Uint8Array([1, 2, 3, 0]),
+        new Uint8Array([1, 2, 3, 4, 0]),
+        new Uint8Array([255, 128, 0])
+    ];
+    let ckBad = [], ckCases = 0;
+    for (const u of urls) {
+        for (const vb of verBytesList) {
+            ckCases++;
+            const want = refClientKey(u, vb);
+            win.generatedClientKey = 'untouched';
+            const gs = Sgk.generateClientKey(u, vb);
+            const spectClean = win.generatedClientKey === 'untouched';
+            const gl = Lgk.generateClientKey(u, vb);
+            const lmSet = win.generatedClientKey === want;
+            const gh = ckCtx.lmGenerateClientKey(u, vb);
+            if (gh !== want || gl !== want || gs !== want || !spectClean || !lmSet) {
+                ckBad.push(u + ' len=' + vb.byteLength + ' want=' + want + ' got=' + [gh, gl, gs].join('/'));
+            }
+        }
+    }
+    let nullThrew = false;
+    try { Lgk.generateClientKey(null, verBytesList[0]); } catch (_) { nullThrew = true; }
+    const emptyOk = Lgk.generateClientKey('', verBytesList[0]) === null &&
+        Sgk.generateClientKey('', verBytesList[0]) === null &&
+        Lgk.generateClientKey(urls[0], new Uint8Array(0)) === null &&
+        Sgk.generateClientKey(urls[0], new Uint8Array(0)) === null;
+    check('C16: lmGenerateClientKey, LM and Spect match across ' + ckCases + ' URL/tail cases; LM throws null & writes generatedClientKey, Spect does not',
+        ckBad.length === 0 && nullThrew && emptyOk &&
+        !/1540483477/.test(Lgk.generateClientKey.toString() + Sgk.generateClientKey.toString()),
+        ckBad.slice(0, 3).join('; ') + ' nullThrew=' + nullThrew + ' emptyOk=' + emptyOk);
 }
 
 console.log(failed ? failed + ' check(s) failed' : 'all send bounds checks passed');

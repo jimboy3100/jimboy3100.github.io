@@ -1663,7 +1663,7 @@ pending.push((async function () {
  * sendNick2, sendFBIDS and closeConnection with stubs (no TypeError reaches the Play button) */
 (function () {
     const { block } = require('./lib/differential');
-    const parts = ['        closeConnection() {\n            /* P1 fix', '        sendNick(nick) {\n', '        sendNick2(nick) {\n', '        sendFBIDS(data) {']
+    const parts = ['        closeConnection() {\n            /* P1 fix', '        _clearKeepalives() {', '        sendNick(nick) {\n', '        sendNick2(nick) {\n', '        sendFBIDS(data) {']
         .map((m) => { const b = block(src, m); if (!b) throw new Error('code not found: ' + m.trim()); return b; });
     const mk = (o) => {
         const stub = mkStub(), sent = [];
@@ -1711,8 +1711,9 @@ pending.push((async function () {
     }
     {
         /* opcode 241 closes the socket on a throw: a null server URL must throw, an empty one or key keeps its null */
+        const gk = block(src, '\nfunction lmGenerateClientKey(');
         const kb = block(src, '        generateClientKey(ip, options) {');
-        const lm = new Function('window', 'return ({' + kb + '});')({});
+        const lm = new Function('window', gk + '\nreturn ({' + kb + '});')({});
         const k = new Uint8Array([1, 2, 3, 4, 5]);
         check('generateClientKey: no server URL (ws null) throws for the opcode 241 close; "" or no key bytes give null; a URL gives a number',
             tries(() => lm.generateClientKey(null, k)) !== 'ok' && lm.generateClientKey('', k) === null && lm.generateClientKey('wss://a.b', new Uint8Array(0)) === null &&
@@ -2051,6 +2052,114 @@ pending.push((async function () {
     check('EN-1: deleteGamemode() with no connect within 100 ms still connects Expanding Land FFA (5001)',
         b.connects.length === 1 && b.connects[0] === 'wss://ffa.legendmod.ml:8080' && b.dom.gm === '5001', JSON.stringify(b.connects) + ' ' + b.dom.gm);
 })();
+
+/* #78 C08: keepalive cleanup consolidation & onClose disconnect-subscriber reentrancy */
+(function () {
+    const clearedIntervals = [];
+    const clearedTimeouts = [];
+    const sockets = [];
+    const disconnectEvents = [];
+    let nextTimer = 100;
+    class WS { constructor(u) { this.url = u; this.readyState = 0; sockets.push(this); } send() { } close() { this.readyState = 3; } }
+    WS.CONNECTING = 0; WS.OPEN = 1; WS.CLOSING = 2; WS.CLOSED = 3;
+    const ogario = { elPlayerCount: 11, elBotCount: 22, serverHz: 25 };
+    let lm;
+    const stub = mkStub();
+    const winRaw = {
+        legendmod: null,
+        LMEvents: {
+            _has: () => true,
+            emit(ev, payload) {
+                disconnectEvents.push(payload);
+                /* Synchronous replacement connection opened inside disconnect subscriber */
+                lm.connect('wss://replacement.legendmod.ml:8080');
+                lm.isLegendWorld = true;
+                win.LM.isLegendWorld = true;
+                lm.elPlayerCount = 42;
+                lm.elBotCount = 7;
+                ogario.elPlayerCount = 42;
+                ogario.elBotCount = 7;
+                ogario.serverHz = 30;
+                lm.pingInterval = 901;
+                lm.garixPingInterval = 902;
+                lm.sigPingInterval = 903;
+                lm._senpaPingInterval = 904;
+                lm.imsoloHeartbeatInterval = 905;
+                lm._deltioHeartbeatInterval = 906;
+                lm._reconnStabilityTimer = 907;
+            }
+        },
+        LM: { isLegendWorld: true },
+        master: null,
+        _lmReplayQuiet: false,
+        toastr: { warning() { } },
+        _lmHostOnly: (u) => String(u || '').replace(/^wss?:\/\//, '')
+    };
+    const win = new Proxy(winRaw, { get: (t, k) => k in t ? t[k] : stub, set: (t, k, v) => { t[k] = v; return true; } });
+    const base = {
+        window: win, WebSocket: WS, ogario, LM: win.LM,
+        application: new Proxy({}, { get: () => stub }),
+        MergeTimerController: { reset() { } },
+        setTimeout: () => ++nextTimer,
+        clearTimeout: (id) => { clearedTimeouts.push(id); },
+        setInterval: () => ++nextTimer,
+        clearInterval: (id) => { clearedIntervals.push(id); },
+        console: { log() { }, warn() { }, error() { } },
+        Date: { now: () => 50000 }, Math, Object, Array, String, Number, Boolean, JSON, parseInt, URL, URLSearchParams,
+        consoleMsgLM: '[LM]',
+        _lmAddrParts: HOST._lmAddrParts,
+        _lmAddrHostIs: HOST._lmAddrHostIs,
+        _lmHostOnly: (u) => String(u || '').replace(/^wss?:\/\//, ''),
+        _lmConnIs: () => false,
+        celltimerstop: () => { },
+        lmT: (k) => k
+    };
+    const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (k in t ? t[k] : stub) });
+    const noop = () => { };
+    lm = Object.assign(new Function('scope', 'with (scope) { return ({' + methods + '}); }')(scope), {
+        ws: 'wss://old.legendmod.ml:8080',
+        serverType: 'expandingland',
+        _connectSeq: 1,
+        play: false,
+        isLegendWorld: true,
+        elPlayerCount: 11,
+        elBotCount: 22,
+        socket: new WS('wss://old.legendmod.ml:8080'),
+        pingInterval: 101,
+        garixPingInterval: 102,
+        sigPingInterval: 103,
+        _senpaPingInterval: 104,
+        imsoloHeartbeatInterval: 105,
+        _deltioHeartbeatInterval: 106,
+        _reconnStabilityTimer: 107,
+        _lmReconnWs: null,
+        _lmConnTo: noop,
+        _lmConnCloseStart: noop,
+        _lmResetFreezeDetector: noop,
+        _lmNetDiagEnd: noop,
+        flushCellsData: noop,
+        replayfunctions: noop,
+        flushMegaFFAscore: noop,
+        _lmConnWatch: noop
+    });
+    win.legendmod = lm;
+    base.LM = win.LM;
+    lm.onClose({ code: 1006, wasClean: false });
+    const oldCleared = [101, 102, 103, 104, 105, 106].every((id) => clearedIntervals.includes(id)) && clearedTimeouts.includes(107);
+    const newPreserved =
+        lm.pingInterval === 901 && lm.garixPingInterval === 902 && lm.sigPingInterval === 903 &&
+        lm._senpaPingInterval === 904 && lm.imsoloHeartbeatInterval === 905 && lm._deltioHeartbeatInterval === 906 &&
+        lm._reconnStabilityTimer === 907 &&
+        !clearedIntervals.some((id) => id >= 901 && id <= 906) && !clearedTimeouts.includes(907) &&
+        lm.isLegendWorld === true && win.LM.isLegendWorld === true &&
+        lm.elPlayerCount === 42 && ogario.elPlayerCount === 42 && ogario.serverHz === 30 &&
+        lm._lmReconnWs === null &&
+        disconnectEvents.length === 1 && disconnectEvents[0].server === 'old.legendmod.ml:8080';
+    check('#78 C08: onClose clears closing keepalives/stability timer before disconnect emit and never clobbers synchronous replacement connect()',
+        oldCleared && newPreserved,
+        JSON.stringify({ clearedIntervals, clearedTimeouts, ping: lm.pingInterval, stab: lm._reconnStabilityTimer, lw: lm.isLegendWorld, reconn: lm._lmReconnWs, ev: disconnectEvents }));
+})();
+
 Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && e.stack)).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);

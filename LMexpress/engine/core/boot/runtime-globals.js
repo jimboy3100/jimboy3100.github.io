@@ -96,6 +96,58 @@ function lmShiftKey(key, plain) {
     key = Math.imul(key >>> 13 ^ key, 1540483477) | 0;
     return key >>> 15 ^ key;
 }
+/* C16: pure agar.io initial client-key hash shared by LM.generateClientKey (ws-client.js) and
+ * Spect.generateClientKey (spect.js); callers own URL null/empty validation and key storage. */
+/** @param {string} ip @param {Uint8Array} options @returns {number} */
+function lmGenerateClientKey(ip, options) {
+    var x = null;
+    var suggestedValue = 1540483477;
+    /* key input: host + path (no trailing slash) of the server URL */
+    var parsedUrl = new URL(ip);
+    var ipCheck = parsedUrl.hostname + parsedUrl.pathname.replace(/\/$/g, '');
+
+    var newLength = ipCheck.length + options.byteLength;
+    var uint8Arr = new Uint8Array(newLength);
+    var value = 0;
+    for (; value < ipCheck.length; value++) {
+        uint8Arr[value] = ipCheck.charCodeAt(value);
+    }
+    uint8Arr.set(options, ipCheck.length);
+    var dataview = new DataView(uint8Arr.buffer);
+    var type = newLength - 1;
+    var tailOffset = (type - 4 & -4) + 4 | 0;
+    var newValue = type ^ 255;
+    var offset = 0;
+    for (; type > 3;) {
+        x = Math.imul(dataview.getInt32(offset, true), suggestedValue) | 0;
+        newValue = (Math.imul(x >>> 24 ^ x, suggestedValue) | 0) ^ (Math.imul(newValue, suggestedValue) | 0);
+        type = type - 4;
+        offset = offset + 4;
+    }
+    switch (type) {
+        case 3:
+            newValue = uint8Arr[tailOffset + 2] << 16 ^ newValue;
+            newValue = uint8Arr[tailOffset + 1] << 8 ^ newValue;
+            break;
+        case 2:
+            newValue = uint8Arr[tailOffset + 1] << 8 ^ newValue;
+            break;
+        case 1:
+            break;
+        default:
+            x = newValue;
+            break;
+    }
+    if (x != newValue) {
+        x = Math.imul(uint8Arr[tailOffset] ^ newValue, suggestedValue) | 0;
+    }
+    newValue = x >>> 13;
+    x = newValue ^ x;
+    x = Math.imul(x, suggestedValue) | 0;
+    newValue = x >>> 15;
+    x = newValue ^ x;
+    return x;
+}
 /* Byte i of the view, counted from the view's own start (any byteOffset), XOR key byte i % 4 (the
  * low byte first), in place; returns the same view. That is the key XORed over each 4 bytes read
  * as a little-endian word: a DataView (received packets, createView) goes 4 bytes a step (a

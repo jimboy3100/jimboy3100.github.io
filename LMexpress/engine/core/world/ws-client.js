@@ -507,35 +507,18 @@
             this.garixHandshakeDone = false;
             this.garixPingCounter = 0;
             this._garixCaptchaWarned = false;
-            // Clear any existing ping interval on reconnect
-            if (this.pingInterval) {
-                clearInterval(this.pingInterval);
-                this.pingInterval = null;
-            }
-            // Clear any existing Garix ping interval
-            if (this.garixPingInterval) {
-                clearInterval(this.garixPingInterval);
-                this.garixPingInterval = null;
-            }
             // Sigmally state reset
             this.sigOpcodeMap = null;        // qe - 256-byte outgoing opcode mapping
             this.sigOpcodeMapInverse = null; // Re - 256-byte incoming opcode decode
             this.sigHandshakeDone = false;   // true after hello echo + mapping received
             this.sigPingId = 0;
-            if (this.sigPingInterval) {
-                clearInterval(this.sigPingInterval);
-                this.sigPingInterval = null;
-            }
             // Senpa state reset
             this._senpaClients = {};
             this._senpaPlayers = {};
             this._senpaMyClientID = -1;
             this._senpaSpectate = false;
             this._senpaAuthSent = false;
-            if (this._senpaPingInterval) {
-                clearInterval(this._senpaPingInterval);
-                this._senpaPingInterval = null;
-            }
+            this._clearKeepalives();
             this.ws = t;
             this.integrity = _lmOfficialHost; // 2026 JIMBOY3100 (agar.io / miniclippt.com host names only)
             this._lmElTokenHost = _lmElHost;
@@ -2002,17 +1985,9 @@
                 this.play = false;
                 if (window.application && typeof application.showMenu === 'function') application.showMenu(300);
             }
-            /* LMEvents 'disconnect': the game server closed the main connection (or it failed to
-             * open). Not sent for a server switch or a closed replay: those drop onclose first */
-            if (this === window.legendmod && window.LMEvents._has('disconnect')) {
-                window.LMEvents.emit('disconnect', {
-                    time: Date.now(),
-                    server: typeof _lmHostOnly === 'function' ? _lmHostOnly(this.ws) : '',
-                    code: t && +t.code || 0,
-                    clean: !!(t && t.wasClean),
-                    playing: _lmClosedAlive
-                });
-            }
+            /* C08: clear the closing socket's metadata, keepalives and stability timer BEFORE
+             * LMEvents 'disconnect' so a synchronous connect() inside a subscriber never has its
+             * replacement timers or metadata cleared afterwards. */
             this.isLegendWorld = false;
             LM.isLegendWorld = false;
             this.elPlayerCount = null;
@@ -2020,11 +1995,20 @@
             ogario.elPlayerCount = null;
             ogario.elBotCount = null;
             ogario.serverHz = 0;
-            if (this.pingInterval) { clearInterval(this.pingInterval); this.pingInterval = null; }
-            if (this._senpaPingInterval) { clearInterval(this._senpaPingInterval); this._senpaPingInterval = null; }
-            if (this.garixPingInterval) { clearInterval(this.garixPingInterval); this.garixPingInterval = null; }
+            this._clearKeepalives();
             /* Cancel the stability timer — connection wasn't stable */
             if (this._reconnStabilityTimer) { clearTimeout(this._reconnStabilityTimer); this._reconnStabilityTimer = null; }
+            /* LMEvents 'disconnect': the game server closed the main connection (or it failed to
+             * open). Not sent for a server switch or a closed replay: those drop onclose first */
+            if (this === window.legendmod && window.LMEvents._has('disconnect')) {
+                window.LMEvents.emit('disconnect', {
+                    time: Date.now(),
+                    server: typeof _lmHostOnly === 'function' ? _lmHostOnly(lastWs) : '',
+                    code: t && +t.code || 0,
+                    clean: !!(t && t.wasClean),
+                    playing: _lmClosedAlive
+                });
+            }
             /* ── Reconnect with mutual exclusion ──
              * Two reconnect systems exist:
              *   1. master.onDisconnect() — for agar.io official servers (integrity)
@@ -2057,7 +2041,7 @@
              * generic connection-lost message (the "Incompatible client" toast told why). A new
              * connection the user starts has another _connectSeq and works as usual. */
             var _lmOutdated = this._lmClientOutdated !== undefined && this._lmClientOutdated === (closeSeq || 0);
-            if (_lmOutdated) {
+            if (_lmOutdated && !_lmSuperseded) {
                 console.log(consoleMsgLM + ' Not reconnecting: the server rejected this client version');
                 if (this._reconnTimer) { clearTimeout(this._reconnTimer); this._reconnTimer = null; }
                 this._reconnAttempts = 0;
@@ -2386,34 +2370,8 @@
             window._lmRecLive = false;
             /* no connection watchdog for a connection that is closed on purpose (Practice, disconnect) */
             if (this._lmConnWatchTimer) { clearTimeout(this._lmConnWatchTimer); this._lmConnWatchTimer = null; }
-            // Clear Imsolo/Agar2 heartbeat interval on disconnect
-            if (this.imsoloHeartbeatInterval) {
-                clearInterval(this.imsoloHeartbeatInterval);
-                this.imsoloHeartbeatInterval = null;
-            }
-            // Clear the Garix, agar.io (ReqPing), Senpa and delt.io keepalives on disconnect
-            // (connect() and onClose cleared them, a bare closeConnection left them running)
-            if (this.garixPingInterval) {
-                clearInterval(this.garixPingInterval);
-                this.garixPingInterval = null;
-            }
-            if (this.pingInterval) {
-                clearInterval(this.pingInterval);
-                this.pingInterval = null;
-            }
-            if (this._senpaPingInterval) {
-                clearInterval(this._senpaPingInterval);
-                this._senpaPingInterval = null;
-            }
-            if (this._deltioHeartbeatInterval) {
-                clearInterval(this._deltioHeartbeatInterval);
-                this._deltioHeartbeatInterval = null;
-            }
-            // Clear Sigmally ping interval on disconnect
-            if (this.sigPingInterval) {
-                clearInterval(this.sigPingInterval);
-                this.sigPingInterval = null;
-            }
+            // Clear all socket-owned keepalive intervals (imsolo, Garix, agar.io, Senpa, delt.io, Sigmally)
+            this._clearKeepalives();
             /* the Sigmally handshake belongs to the socket dropped below (connect() clears it the same
              * way): a Play after core.disconnect stops at sendNick's handshake check, not at a null socket */
             this.sigOpcodeMap = null;
@@ -2452,6 +2410,15 @@
 
             this._worldSpectatePendingUrl =
                 null;
+        },
+        /* Clear socket-scoped keepalive timers (never reconnect retry timers). */
+        _clearKeepalives() {
+            if (this.pingInterval) { clearInterval(this.pingInterval); this.pingInterval = null; }
+            if (this.garixPingInterval) { clearInterval(this.garixPingInterval); this.garixPingInterval = null; }
+            if (this.sigPingInterval) { clearInterval(this.sigPingInterval); this.sigPingInterval = null; }
+            if (this._senpaPingInterval) { clearInterval(this._senpaPingInterval); this._senpaPingInterval = null; }
+            if (this.imsoloHeartbeatInterval) { clearInterval(this.imsoloHeartbeatInterval); this.imsoloHeartbeatInterval = null; }
+            if (this._deltioHeartbeatInterval) { clearInterval(this._deltioHeartbeatInterval); this._deltioHeartbeatInterval = null; }
         },
         isSocketOpen() {
             return this.socket !== null && this.socket.readyState === this.socket.OPEN;
@@ -3634,56 +3601,9 @@
             if (!ip.length || !options.byteLength) {
                 return null;
             }
-            var x = null;
-            var suggestedValue = 1540483477;
-            /* key input: host + path (no trailing slash) of the server URL */
-            var parsedUrl = new URL(ip);
-            var ipCheck = parsedUrl.hostname + parsedUrl.pathname.replace(/\/$/g, '');
-
-            var newLength = ipCheck.length + options.byteLength;
-            var uint8Arr = new Uint8Array(newLength);
-            var value = 0;
-            for (; value < ipCheck.length; value++) {
-                uint8Arr[value] = ipCheck.charCodeAt(value);
-            }
-            uint8Arr.set(options, ipCheck.length);
-            var dataview = new DataView(uint8Arr.buffer);
-            var type = newLength - 1;
-            var value = (type - 4 & -4) + 4 | 0;
-            var newValue = type ^ 255;
-            var offset = 0;
-            for (; type > 3;) {
-                x = Math.imul(dataview.getInt32(offset, true), suggestedValue) | 0;
-                newValue = (Math.imul(x >>> 24 ^ x, suggestedValue) | 0) ^ (Math.imul(newValue, suggestedValue) | 0);
-                type = type - 4;
-                offset = offset + 4;
-            }
-            switch (type) {
-                case 3:
-                    newValue = uint8Arr[value + 2] << 16 ^ newValue;
-                    newValue = uint8Arr[value + 1] << 8 ^ newValue;
-                    break;
-                case 2:
-                    newValue = uint8Arr[value + 1] << 8 ^ newValue;
-                    break;
-                case 1:
-                    break;
-                default:
-                    x = newValue;
-                    break;
-            }
-            if (x != newValue) {
-                x = Math.imul(uint8Arr[value] ^ newValue, suggestedValue) | 0;
-            }
-            newValue = x >>> 13;
-            x = newValue ^ x;
-            x = Math.imul(x, suggestedValue) | 0;
-            newValue = x >>> 15;
-            x = newValue ^ x;
-            //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Generated client key:', x);
+            var x = lmGenerateClientKey(ip, options);
             window.generatedClientKey = x;
             return x;
-
         },
         /* the packet cipher (runtime-globals.js lmShiftKey / lmShiftMessage, the same as a Spect's);
          * window.disableIntegrity == true turns it off on this connection only: the bytes go as
