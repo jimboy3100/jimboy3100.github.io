@@ -299,7 +299,12 @@ extensionCall((done) => chrome.storage.local.get(isLegendPath ? { enabled: true,
     }
     const isEnabled = result.enabled !== false;
     console.log('[Legend Express] Extension status:', isEnabled ? 'Enabled' : 'Disabled');
-    try { localStorage.setItem(ENABLED_KEY, isEnabled ? '1' : '0'); } catch (e) { }
+    let mirrorSaved = false;
+    try {
+        const value = isEnabled ? '1' : '0';
+        localStorage.setItem(ENABLED_KEY, value);
+        mirrorSaved = localStorage.getItem(ENABLED_KEY) === value;
+    } catch (e) { }
     /* the userscript, or an earlier copy of this extension, runs Legend Mod (or agar.io without the mod) on
      * this page: leave it alone, whatever the switch says */
     if (!stopped && (alreadyMine || otherLoaderOwns() || vanilla)) return;
@@ -312,15 +317,29 @@ extensionCall((done) => chrome.storage.local.get(isLegendPath ? { enabled: true,
              * in 10 s, so a rule that could not be switched off never makes a reload loop */
             const target = 'https://agar.io/' + (path === '/legendmod/' ? location.search : '') + location.hash;
             if (stopped) go('RECOVERY', 'switched off');
-            if (!recentlyDone('lmExpressLeft')) extensionMessage({ type: 'syncRules' }, 10000, (response, problem) => {
+            if (recentlyDone('lmExpressLeft')) {
+                const reason = 'extension-reload-guard';
+                go('FAILED', reason);
+                showLoadError(location.href, reason);
+                return;
+            }
+            extensionMessage({ type: 'syncRules' }, 10000, (response, problem) => {
                 if (!problem && response && response.on === false) {
                     location.href = target;
                     return;
                 }
                 try { sessionStorage.removeItem('lmExpressLeft'); } catch (e) { }
                 if (response && response.on === true && !problem) {
-                    try { localStorage.setItem(ENABLED_KEY, '1'); } catch (e) { }
-                    location.reload();
+                    try {
+                        localStorage.setItem(ENABLED_KEY, '1');
+                        if (localStorage.getItem(ENABLED_KEY) === '1') {
+                            location.reload();
+                            return;
+                        }
+                    } catch (e) { }
+                    const reason = 'extension-switch-mirror-unavailable';
+                    go('FAILED', reason);
+                    showLoadError(location.href, reason);
                     return;
                 }
                 const reason = 'extension-rules-unavailable';
@@ -329,6 +348,12 @@ extensionCall((done) => chrome.storage.local.get(isLegendPath ? { enabled: true,
             });
         } else if (stopped) {
             /* stopped on an out-of-date "on": agar.io's page again, now left alone */
+            if (!mirrorSaved || recentlyDone('lmExpressReloadOff')) {
+                const reason = 'extension-switch-mirror-unavailable';
+                go('FAILED', reason);
+                showLoadError(location.href, reason);
+                return;
+            }
             go('RECOVERY', 'switched off');
             location.reload();
         }
@@ -342,7 +367,7 @@ extensionCall((done) => chrome.storage.local.get(isLegendPath ? { enabled: true,
          * beside Legend Mod, so the page is loaded once more, now taken over at its start. At most once
          * in 10 s: if the mirror could not be saved, the page is taken over late instead of reloading again. */
         go('ROUTING');
-        if (!recentlyDone('lmExpressReload')) {
+        if (mirrorSaved && !recentlyDone('lmExpressReload')) {
             go('RECOVERY', 'late');
             location.reload();
             return;
@@ -380,11 +405,14 @@ function markPage() {
     try { document.documentElement.setAttribute(LMX_OWNER_ATTR, ownerMark); } catch (e) { }
 }
 
-/* True when this was already done less than 10 s ago in this tab (then it is not done again) */
+/* True if recently attempted, or if a persistent guard cannot be established. Never reload blindly. */
 function recentlyDone(key) {
-    let again = false;
-    try { again = Date.now() - (+sessionStorage.getItem(key) || 0) < 10000; sessionStorage.setItem(key, String(Date.now())); } catch (e) { }
-    return again;
+    try {
+        const now = String(Date.now());
+        if (+now - (+sessionStorage.getItem(key) || 0) < 10000) return true;
+        sessionStorage.setItem(key, now);
+        return sessionStorage.getItem(key) !== now;
+    } catch (e) { return true; }
 }
 
 /* Stop agar.io's page: no more parsing, no more of its scripts (the fetched page replaces it) */

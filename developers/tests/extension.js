@@ -44,8 +44,8 @@ function run(pathname, stored, enabled, opts) {
         setTimeout: (f, ms) => { const t = { f, ms }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.f = null; },
         location: { pathname, search, hash, href: 'https://agar.io' + pathname + search + hash, reload() { log.push('reload'); } },
         history: { state: null, replaceState: (s, t, u) => { log.push('replace ' + u); ctx.location.href = 'https://agar.io' + u; } },
-        localStorage: { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); } },
-        sessionStorage: { getItem: (k) => (k in ss ? ss[k] : null), setItem: (k, v) => { ss[k] = String(v); }, removeItem: (k) => { delete ss[k]; } },
+        localStorage: { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { if (k === 'lmExpressEnabled' && opts.mirrorDenied) throw Error('Mirror unavailable'); if (k === 'lmExpressEnabled' && opts.mirrorSilent) return; ls[k] = String(v); } },
+        sessionStorage: { getItem: (k) => (k in ss ? ss[k] : null), setItem: (k, v) => { if (k.startsWith('lmExpress') && opts.guardDenied) throw Error('Guard unavailable'); if (k.startsWith('lmExpress') && opts.guardSilent) return; ss[k] = String(v); }, removeItem: (k) => { delete ss[k]; } },
         CustomEvent: function (type, init) { this.type = type; this.detail = init.detail; this.cancelable = init.cancelable; },
         document: {
             documentElement: docEl, readyState: opts.ready || 'loading', currentScript: null,
@@ -144,7 +144,19 @@ check('invalidated messaging context retries once and fails visibly', r.log.filt
 r = run('/', {}, true, { messageSilent: true });
 check('missing fetch callbacks retry once and ignore late success', r.log.filter(x => x === 'fetch').length === 2 && /extension-response-timeout/.test(r.written) && !/LEGEND/.test(r.written));
 r = run('/legendmod/', { lmExpressEnabled: '0' }, false, { search: '?sip=x', hash: '#h', session: { lmExpressLeft: String(Date.now()) } });
-check('...at most once in 10 s (a rule that could not be switched off makes no loop)', r.log.length === 0);
+check('...at most once in 10 s (a rule that could not be switched off makes no loop)', !r.log.includes('syncRules') && /extension-reload-guard/.test(r.written) && !r.log.includes('reload'));
+r = run('/', { lmExpressEnabled: '1' }, false, { mirrorDenied: true });
+check('denied off mirror: show recovery instead of reloading forever', !r.log.includes('reload') && /extension-switch-mirror-unavailable/.test(r.written));
+r = run('/', { lmExpressEnabled: '1' }, false, { mirrorSilent: true });
+check('silently dropped mirror write cannot authorize an off reload', !r.log.includes('reload') && /extension-switch-mirror-unavailable/.test(r.written));
+r = run('/', { lmExpressEnabled: '1' }, false, { guardDenied: true });
+check('unavailable off reload guard prevents blind navigation', !r.log.includes('reload') && /extension-switch-mirror-unavailable/.test(r.written));
+r = run('/legendmod/', { lmExpressEnabled: '0' }, false, { guardSilent: true });
+check('unpersisted redirect guard prevents loop and shows recovery', !r.log.includes('syncRules') && /extension-reload-guard/.test(r.written));
+r = run('/legendmod/', { lmExpressEnabled: '0' }, false, { ruleResponse: { on: true }, mirrorDenied: true });
+check('competing switch with denied mirror does not reload', !r.log.includes('reload') && /extension-switch-mirror-unavailable/.test(r.written));
+r = run('/', { lmExpressEnabled: '0' }, true, { mirrorDenied: true, guardDenied: true });
+check('unavailable on mirror or reload guard uses existing guarded late-start path', !r.log.includes('reload') && /LEGEND/.test(r.written) && r.boot().conflict === 'late-start');
 r = run('/legendmod/', { lmExpressEnabled: '1' }, true, { session: { 'lmx-vanilla': 'go:' + Date.now() } });
 check('agar.io/normal of the userscript (its note): the extension leaves the page to it', r.log.length === 0 && !r.ss['lm-loader-owner'] && !r.written);
 r = run('/legendmod/', { lmExpressEnabled: '1' }, true, { session: { 'lmx-vanilla': 'go:' + (Date.now() - 60000) } });
