@@ -1302,7 +1302,7 @@
 			<h2 data-i18n="site.lc.clanPolicies">Clan Policies</h2>
 			<div style="margin-bottom: 24px;">
 				<div class="iframe-wrap iframe-wrap--policies">
-					<iframe id="LegendClanIframePolicies" class="result-iframe" title="Legend Clan policies" data-i18n-title="site.lc.clanPolicies" data-src="/Lc/rules.html" data-lm-lang-frame loading="lazy"></iframe>
+					<iframe id="LegendClanIframePolicies" class="result-iframe" title="Legend Clan policies" data-i18n-title="site.lc.clanPolicies" data-src="/Lc/rules.html?lc_rev=904de3a2" data-lm-lang-frame loading="lazy"></iframe>
 				</div>
 				<p class="lc-embed-fallback"><a href="/Lc/rules.html" target="_blank" rel="noopener" data-i18n="site.lc.clanPolicies">Clan Policies</a> <i class="fas fa-external-link-alt" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></p>
 			</div>
@@ -1742,7 +1742,18 @@
    resize();
   }catch(e){/* Cross-origin or blocked frame: standalone link and internal scrolling remain available. */}
  }
- frames.forEach(frame=>frame.addEventListener('load',()=>syncFrame(frame)));
+ // The general i18n bridge intentionally skips same-origin frames.
+ function syncFrameLanguage(frame,code){
+  try{
+   const child=frame.contentWindow?.LMi18n;
+   if(code&&child&&child.lang()!==code)child.setLang(code,{save:false});
+  }catch(e){/* Only the trusted same-origin Rules document is synchronized. */}
+ }
+ frames.forEach(frame=>frame.addEventListener('load',()=>{
+  syncFrame(frame);
+  syncFrameLanguage(frame,window.LMi18n?.lang());
+ }));
+ window.LMi18n?.onChange(code=>frames.forEach(frame=>syncFrameLanguage(frame,code)));
  function syncTheme(){theme.setAttribute('aria-pressed',String(html.classList.contains('dark-theme')));frames.forEach(syncFrame);}
  theme.addEventListener('click',()=>{write('theme',html.classList.toggle('dark-theme')?'dark':'light');syncTheme();});
  syncTheme();
