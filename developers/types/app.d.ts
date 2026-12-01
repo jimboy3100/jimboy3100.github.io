@@ -232,7 +232,7 @@ interface LmApplication {
     /* app-menu.js: P1's cells show P1's profile skin again (after its profile changed) */
     _lmRefreshP1ProfileSkin(): void;
 }
-declare function lmSoundVolume(key: string): number;                            /* engine/core/agar-config/agar-actions.js */
+/* lmSoundVolume: engine/core/agar-config/agar-actions.js (checked) */
 declare var Languageletter369: string;                                          /* the language packs ("dead") */
 /* window.SpecialDeals (modules/shop/shop-modal.js): the shop window, opened on a tab (undefined until it loads) */
 declare var SpecialDeals: ((defaultTab?: string) => void) | undefined;

@@ -266,8 +266,7 @@ interface LmApplication {
 }
 /* addBox, lmPreloadUnitSkin: engine/spect.js (checked), typed by its JSDoc */
 declare function play(): void;                          /* modules/server/server-search.js (window.play) */
-declare function initTilt(): void;                      /* engine/core/agar-config/agar-actions.js */
-declare function stopTilt(): void;                      /* engine/core/agar-config/agar-actions.js */
+/* initTilt, stopTilt: engine/core/agar-config/agar-actions.js (checked) */
 declare var Languageletter366: string;                  /* the language packs */
 /* modules/ui/copy-tools.js (window.tcm2): the animated canvas text hooks */
 declare var tcm2: { f?: { override?: () => void; restore?: () => void } } | undefined;

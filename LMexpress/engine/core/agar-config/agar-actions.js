@@ -1,6 +1,14 @@
+// @ts-check
 /* agar-actions.js — Potions, challenges, skin purchase/upload actions, window.buffers, video skins.
  * Extracted from LMexpress/engine/ogario.v4.js (L9016-L11764).
  */
+/**
+ * @typedef {{ slot: number, type: string, goal: number, progress: number, lowerIsBetter: boolean, rewardCoins: number, rewardDna: number, completed: boolean, claimed: boolean }} LmDailyChallengeItem
+ * @typedef {{ day: number, secondsLeft: number, receivedAt: number, resetAt: number, challenges: LmDailyChallengeItem[] }} LmDailyChallengesState
+ * @typedef {{ onTimeout?: (entry: LmSoftPurchaseEntry) => void, onFailure?: (reason: string, entry: LmSoftPurchaseEntry) => void, [key: string]: unknown }} LmSoftPurchaseContext
+ * @typedef {{ purchaseId: string, context: LmSoftPurchaseContext | null, createdAt: number, timeoutId: number | null, tombstoneUntil?: number }} LmSoftPurchaseEntry
+ */
+/** @returns {void} */
 function autoRandomPotionDigger() {
     /* One run at a time; the counter used to be left at 7, so it only worked once per page. */
     if (window._lmPotionDiggerRunning) return;
@@ -44,6 +52,7 @@ function _autoRandomPotionStep() {
     }, 5000);
 }
 
+/** @param {number} slot @returns {{ status: number, readyAt: unknown } | null} */
 function _lmPotionSlot(slot) {
     var u = window.legendmod && window.legendmod.user;
     var p = u && u.potionsStatus && u.potionsStatus['potion' + slot];
@@ -61,19 +70,22 @@ function _lmPotionSlot(slot) {
  * for that productId. Without a known detail for every potion the slots are not cleared,
  * only the known ones are updated. Core.user.userPotions (not exported) is not touched.
  */
+/** @type {Record<string, { id?: string, name?: unknown, asset?: unknown, skipPrice?: unknown, [key: string]: unknown }>} */
 window._lmVuePotionDetail = {};
 document.addEventListener('update_potion', function (e) {
-    var d = e && e.detail;
+    var d = (/** @type {CustomEvent<{ id?: string, name?: unknown, asset?: unknown, skipPrice?: unknown, [key: string]: unknown } | null>} */ (e)).detail;
     if (d && d.id && d.name && d.asset) window._lmVuePotionDetail[d.id] = d;
 }, true);
+/** @param {ArrayLike<{ productId?: string, status?: number | string, secondsRemaining?: number | string, slot?: number | string } | null | undefined> | null | undefined} userPotions */
 window._lmSyncOfficialPotionSlots = function (userPotions) {
     try {
-        var list = Array.from(userPotions || []).filter(Boolean);
+        var list = /** @type {Array<{ productId?: string, status?: number | string, secondsRemaining?: number | string, slot?: number | string }>} */ (Array.from(userPotions || []).filter(Boolean));
         /* official getPotionState: an obtained potion is UNAVAILABLE while another brews */
         var brewing = list.some(function (p) { return Number(p.status) === 2; });
+        /** @type {Array<Record<string, unknown>>} */
         var details = [], complete = true;
         list.forEach(function (p) {
-            var base = window._lmVuePotionDetail[p.productId];
+            var base = window._lmVuePotionDetail[/** @type {string} */ (p.productId)];
             if (!base) { complete = false; return; }
             var st = Number(p.status), secs = Math.max(0, Number(p.secondsRemaining) || 0);
             var state = st === 2 ? ['BREWING', 1] : st === 3 ? ['READY', 2]
@@ -81,7 +93,7 @@ window._lmSyncOfficialPotionSlots = function (userPotions) {
             var price = base.skipPrice;
             try {
                 if (window.agarApp && window.agarApp.API && typeof window.agarApp.API.getPriceForPotionSkip === 'function') {
-                    price = window.agarApp.API.getPriceForPotionSkip(secs, p.productId, Number(p.slot));
+                    price = window.agarApp.API.getPriceForPotionSkip(secs, /** @type {string} */ (p.productId), Number(p.slot));
                 }
             } catch (priceErr) { }
             details.push(Object.assign({}, base, { totalTime: secs, state: state, skipPrice: price, slot: Number(p.slot), id: p.productId }));
@@ -93,6 +105,7 @@ window._lmSyncOfficialPotionSlots = function (userPotions) {
     }
 };
 
+/** @param {number} [slot] @returns {boolean | void} */
 function userLeaguesInfoRequest(slot) {
     // Prefer sendProto-based method
     if (window.application && typeof window.application.requestLeaguesInfo === 'function') {
@@ -105,6 +118,7 @@ function userLeaguesInfoRequest(slot) {
 
 // genericVideoAdRewardTokenRequest: removed (superseded by application.requestAdRewardToken)
 
+/** @param {number | string} slot @param {boolean} [isUserAction] @returns {boolean | void} */
 window.openPotion = function (slot, isUserAction) {
     if (isUserAction === false) {
         window._userInitiatedPotionOpen = false;
@@ -120,6 +134,7 @@ window.openPotion = function (slot, isUserAction) {
     window.core.proxyMobileData(bytes);
 }
 
+/** @param {number | string} slot @returns {boolean | void} */
 window.brewPotion = function (slot) {
     if (window.application && typeof window.application.brewPotion === 'function') {
         return window.application.brewPotion(slot);
@@ -129,6 +144,7 @@ window.brewPotion = function (slot) {
     var bytes = [8, 1, 18, 7, 8, 122, 210, 7, 2, 8, slot]
     window.core.proxyMobileData(bytes);
 }
+/** @returns {boolean | void} */
 window.questActivationReq = function () {
     if (window.application && typeof window.application.activateTimedEvent === 'function') {
         return window.application.activateTimedEvent("dailyQuest");
@@ -143,11 +159,15 @@ window.questActivationReq = function () {
  * opcode 240 caps bit 1, claims go out as type 221 only for a list the server sent. Other servers
  * never set _lmDailyChallenges, so nothing here shows or sends anything there.
  */
+/** @type {LmDailyChallengesState | null} */
 window._lmDailyChallenges = null;
+/** @param {{ type?: string, goal?: number | string } | null | undefined} c @returns {string} */
 window._lmDailyChallengeText = function (c) {
     var type = String((c && c.type) || '');
     var goal = Number(c && c.goal) || 0;
+    /** @type {Record<string, string>} */
     var keys = { players_eaten: 'chPlayersEaten', time_alive: 'chTimeAlive', top_position: 'chTopPosition', viruses_eaten: 'chVirusesEaten' };
+    /** @type {Record<string, string>} */
     var en = { players_eaten: 'Eat {0} player cells in one life', time_alive: 'Survive {0} minutes in one life', top_position: 'Reach the top {0} of the leaderboard', viruses_eaten: 'Eat {0} viruses in one life' };
     /* time_alive goal and progress are seconds */
     var shown = type === 'time_alive' ? Math.round(goal / 6) / 10 : goal;
@@ -156,6 +176,7 @@ window._lmDailyChallengeText = function (c) {
     if (!s || s === keys[type]) s = en[type];
     return String(s).replace('{0}', String(shown));
 };
+/** @param {{ progress?: number | string, goal?: number | string, lowerIsBetter?: boolean, type?: string, completed?: boolean } | null | undefined} c @returns {{ ratio: number, text: string }} */
 window._lmDailyChallengeProgress = function (c) {
     var p = Math.max(0, Number(c && c.progress) || 0), goal = Math.max(0, Number(c && c.goal) || 0);
     var ratio, text;
@@ -163,6 +184,7 @@ window._lmDailyChallengeProgress = function (c) {
         ratio = p > 0 && goal > 0 ? Math.min(1, goal / p) : 0;
         text = (p > 0 ? '#' + p : '\u2014') + ' / #' + goal;
     } else if (c && c.type === 'time_alive') {
+        /** @param {number} s @returns {string} */
         var mmss = function (s) { s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
         ratio = goal > 0 ? Math.min(1, p / goal) : 0;
         text = mmss(Math.min(p, goal)) + ' / ' + mmss(goal);
@@ -173,14 +195,17 @@ window._lmDailyChallengeProgress = function (c) {
     if (c && c.completed) ratio = 1;
     return { ratio: ratio, text: text };
 };
+/** @param {{ rewardCoins?: number | string, rewardDna?: number | string } | null | undefined} c @returns {string} */
 window._lmDailyChallengeRewardText = function (c) {
     var s = (window.lmT && window.lmT('chReward')) || '+{0} coins, +{1} DNA';
     if (s === 'chReward') s = '+{0} coins, +{1} DNA';
     return String(s).replace('{0}', String(Number(c && c.rewardCoins) || 0)).replace('{1}', String(Number(c && c.rewardDna) || 0));
 };
+/** @param {{ challenges?: Array<Record<string, unknown> | null | undefined>, secondsLeft?: number | string, day?: number | string, claimSlot?: number | string, claimResult?: number | string } | null | undefined} msg */
 window._lmApplyDailyChallenges = function (msg) {
     if (!msg) return;
     var prev = window._lmDailyChallenges;
+    /** @type {LmDailyChallengeItem[]} */
     var list = [];
     (Array.isArray(msg.challenges) ? msg.challenges : []).forEach(function (c) {
         if (!c) return;
@@ -192,8 +217,10 @@ window._lmApplyDailyChallenges = function (msg) {
         });
     });
     var now = Date.now(), left = Math.max(0, Number(msg.secondsLeft) || 0);
+    /** @type {LmDailyChallengesState} */
     var state = { day: Number(msg.day) || 0, secondsLeft: left, receivedAt: now, resetAt: now + left * 1000, challenges: list };
     window._lmDailyChallenges = state;
+    /** @param {LmDailyChallengeItem[] | null | undefined} arr @param {number} slot @returns {LmDailyChallengeItem | null} */
     var findSlot = function (arr, slot) { for (var i = 0; arr && i < arr.length; i++) if (arr[i].slot === slot) return arr[i]; return null; };
     try {
         if (window.toastr) {
@@ -206,7 +233,7 @@ window._lmApplyDailyChallenges = function (msg) {
                 list.forEach(function (c) {
                     var was = findSlot(prev.challenges, c.slot);
                     if (c.completed && !c.claimed && was && !was.completed) {
-                        var text = String(window._lmDailyChallengeText(c)).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; });
+                        var text = String(window._lmDailyChallengeText(c)).replace(/[&<>"]/g, function (ch) { return (/** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }))[ch]; });
                         toastr.success('<b>\uD83C\uDFC5</b> ' + _lmTH('chCompleted', 'Daily challenge complete: {0}. Claim it in Challenges.').replace('{0}', text), '', { /* i18n-ok: a medal emoji */
                             onclick: function () { if (typeof window.showChallengesModal === 'function') window.showChallengesModal(); }
                         });
@@ -218,6 +245,7 @@ window._lmApplyDailyChallenges = function (msg) {
     try { document.dispatchEvent(new CustomEvent('lm-daily-challenges-updated', { detail: state })); } catch (dchEvtErr) { }
 };
 /* Claim one slot of the list the server sent; false when nothing was sent. */
+/** @param {number | string} slot @returns {boolean} */
 window.claimDailyChallenge = function (slot) {
     var st = window._lmDailyChallenges;
     slot = Number(slot) || 0;
@@ -225,6 +253,7 @@ window.claimDailyChallenge = function (slot) {
     if (!(window.legendmod && window.legendmod.isLegendWorld)) return false; /* Expanding Land only */
     return window.application.sendProto(221, { lmDailyChallengeRequestField: { slot: slot, day: st.day } });
 };
+/** @returns {boolean | void} */
 window.activateQuest = function () {
     if (window.application && typeof window.application.activateQuest === 'function') {
         return window.application.activateQuest("quest_activation_24h");
@@ -240,9 +269,11 @@ window.activateQuest = function () {
 window._lmSkinEquipTime = 0;
 window._lmSkinEquipId = '';
 
+/** @param {string | null | undefined} productID */
 window.changeSkin = function (productID) {
     if (productID == null) return;
 
+    /** @param {string} str */
     var encode = function (str) {
         bytes.push(str.length);
         for (var i = 0; i < str.length; i++) {
@@ -277,15 +308,24 @@ window.changeSkin = function (productID) {
 }
 
 // ─── Expose application protocol functions on window for UI use ───
+/** @param {string[]} giftIds @returns {boolean | void} */
 window.sendGifts = function (giftIds) { if (window.application) return window.application.sendGifts(giftIds); };
+/** @param {string[]} ids @returns {boolean | void} */
 window.consumeGiftRequests = function (ids) { if (window.application) return window.application.consumeGiftRequests(ids); };
+/** @param {string[]} giftIds @returns {boolean | void} */
 window.requestGifts = function (giftIds) { if (window.application) return window.application.requestGifts(giftIds); };
+/** @param {string} productId @returns {boolean | void} */
 window.openPotionForProduct = function (productId) { if (window.application) return window.application.openPotionForProduct(productId); };
+/** @param {string} token @returns {boolean | void} */
 window.activateRewardLink = function (token) { if (window.application) return window.application.activateRewardLink(token); };
+/** @returns {boolean | void} */
 window.requestAdRewardToken = function () { if (window.application) return window.application.requestAdRewardToken(); };
+/** @param {string} userId @returns {boolean | void} */
 window.inspectUserStats = function (userId) { if (window.application) return window.application.inspectUserStats(userId); };
+/** @param {string[]} giftIds @returns {boolean | void} */
 window.claimGifts = function (giftIds) { if (window.application) return window.application.claimGifts(giftIds); };
 
+/** @param {unknown} purchaseId @returns {string} */
 function normalizeSoftPurchaseId(purchaseId) {
     return String(purchaseId || '')
         .trim()
@@ -299,6 +339,7 @@ function normalizeSoftPurchaseId(purchaseId) {
 window.normalizeSoftPurchaseId =
     normalizeSoftPurchaseId;
 
+/** @type {Record<string, LmSoftPurchaseEntry | undefined>} */
 window._lmPendingSoftPurchases =
     window._lmPendingSoftPurchases ||
     Object.create(null);
@@ -307,6 +348,7 @@ window._lmPendingSoftPurchases =
  * A timed-out purchase may still be processed by the server. Keep blocking a
  * resend for 60 s (tombstone) so a retry cannot spend the currency twice.
  */
+/** @param {string} key @returns {LmSoftPurchaseEntry | null} */
 window._lmLiveSoftPurchaseEntry = function (key) {
     var entry = window._lmPendingSoftPurchases[key];
     if (entry && entry.tombstoneUntil && entry.tombstoneUntil <= Date.now()) {
@@ -316,6 +358,7 @@ window._lmLiveSoftPurchaseEntry = function (key) {
     return entry || null;
 };
 
+/** @param {unknown} purchaseId @returns {boolean} */
 window._lmHasPendingSoftPurchase =
     function (purchaseId) {
         var key =
@@ -329,6 +372,7 @@ window._lmHasPendingSoftPurchase =
         );
     };
 
+/** @param {unknown} purchaseId @param {LmSoftPurchaseContext | null} [context] @returns {boolean} */
 window._lmRegisterSoftPurchase =
     function (purchaseId, context) {
         var key =
@@ -346,6 +390,7 @@ window._lmRegisterSoftPurchase =
             return false;
         }
 
+        /** @type {LmSoftPurchaseEntry} */
         var entry = {
             purchaseId: String(
                 purchaseId || ''
@@ -401,6 +446,7 @@ window._lmRegisterSoftPurchase =
         return true;
     };
 
+/** @param {unknown} purchaseId @returns {LmSoftPurchaseEntry | null} */
 window._lmTakeSoftPurchase =
     function (purchaseId) {
         var key =
@@ -437,6 +483,7 @@ window._lmTakeSoftPurchase =
         return entry;
     };
 
+/** @param {unknown} purchaseId @param {string} [reason] @returns {LmSoftPurchaseEntry | null} */
 window._lmCancelSoftPurchase =
     function (
         purchaseId,
@@ -475,6 +522,7 @@ window._lmCancelSoftPurchase =
         return entry;
     };
 
+/** @param {string} purchaseId @param {LmSoftPurchaseContext | null} [context] @returns {boolean} */
 window.softPurchase =
     function (
         purchaseId,
@@ -555,6 +603,7 @@ window.softPurchase =
         return false;
     };
 
+/** @type {{ busy: boolean, originalButtonText: string | null }} */
 window._lmSkinUploadState =
     window._lmSkinUploadState || {
         busy: false,
@@ -571,6 +620,7 @@ window._lmSkinUploadState =
  *
  * If the config is unavailable, returns a generic label.
  */
+/** @returns {string} */
 window.getSkinUploadButtonLabel =
     function () {
         var purchaseId =
@@ -622,6 +672,7 @@ window.getSkinUploadButtonLabel =
     };
 
 
+/** @param {string} [message] */
 window._lmSetSkinUploadBusy =
     function (message) {
         var state =
@@ -668,6 +719,7 @@ window._lmSetSkinUploadBusy =
             .text( message || lmT('game1.skinUp.working') );
     };
 
+/** @param {boolean} [success] @param {string} [message] */
 window._lmFinishSkinUploadUi =
     function (
         success,
@@ -728,6 +780,7 @@ window._lmFinishSkinUploadUi =
         }
     };
 
+/** @returns {Record<string, unknown> | null} */
 window._lmClearSkinCreatePending =
     function () {
         var pending =
@@ -751,14 +804,23 @@ window._lmClearSkinCreatePending =
         return pending;
     };
 
+/** @param {string} eventId @returns {boolean | void} */
 window.activateTimedEvent = function (eventId) { if (window.application) return window.application.activateTimedEvent(eventId); };
+/** @param {unknown} [rewardIds] @returns {boolean | void} */
 window.activateUserRewards = function (rewardIds) { if (window.application) return window.application.activateUserRewards(rewardIds); };
+/** @param {number} [type] @returns {boolean | void} */
 window.requestLeaguesInfo = function (type) { if (window.application) return window.application.requestLeaguesInfo(type); };
+/** @param {Record<string, unknown>} [data] @returns {boolean | void} */
 window.updateLeaguesPass = function (data) { if (window.application) return window.application.updateLeaguesPass(data); };
+/** @param {string[]} friendIds @returns {boolean | void} */
 window.sendFacebookInvite = function (friendIds) { if (window.application) return window.application.sendFacebookInvite(friendIds); };
+/** @returns {boolean | void} */
 window.requestFriendListUpdate = function () { if (window.application) return window.application.requestFriendListUpdate(); };
+/** @param {string} [eventFinished] @returns {boolean | void} */
 window.sendAutomationUpdate = function (eventFinished) { if (window.application) return window.application.sendAutomationUpdate(eventFinished); };
+/** @param {Record<string, unknown>} [counters] @returns {boolean | void} */
 window.sendActionCountersUpdate = function (counters) { if (window.application) return window.application.sendActionCountersUpdate(counters); };
+/** @param {Record<string, unknown>} [groups] @returns {boolean | void} */
 window.sendAbTestGroupsUpdate = function (groups) { if (window.application) return window.application.sendAbTestGroupsUpdate(groups); };
 
 /* protobuf.min.js did not load: proto.decoder.js already logged it. The agar.io messages cannot be
@@ -766,13 +828,14 @@ window.sendAbTestGroupsUpdate = function (groups) { if (window.application) retu
 var root = typeof protobuf !== "undefined" ? protobuf.parse(proto, { keepCase: true }).root : undefined;
 window.mesega = root ? root.lookupType("Data") : undefined;
 var compressed = root ? root.lookupType("uncompressedData") : undefined;
+/** @param {Uint8Array} data @returns {LmProtoEnvelope} */
 function decodeMobileData(data) {
     /*
      * Decode exactly what was received.
      * Never hide a malformed packet by
      * deleting bytes from its tail.
      */
-    return window.mesega.decode(data);
+    return (/** @type {LmProtobufType} */ (window.mesega)).decode(data);
 }
 
 /*
@@ -789,7 +852,9 @@ function decodeMobileData(data) {
  *   _lmTakePendingLeagueRequest()         -> remove and return the oldest (0 if none)
  * Entries older than 30 s were never answered and are dropped.
  */
+/** @type {Array<{ type: number, at: number }>} */
 window._lmPendingLeagueRequests = [];
+/** @param {number} [type] @param {number} [queueType] @returns {number} */
 window._lmTakePendingLeagueRequest = function (type, queueType) {
     var list = window._lmPendingLeagueRequests;
     var now = Date.now();
@@ -804,20 +869,23 @@ window._lmTakePendingLeagueRequest = function (type, queueType) {
         }
         return type;
     }
-    return list.length ? list.shift().type : 0;
+    return list.length ? (/** @type {{ type: number, at: number }} */ (list.shift())).type : 0;
 };
 
+/** @param {Uint8Array | ArrayBuffer} bytes @returns {Promise<LmProtoFields>} */
 window.decodeCompressedMobileData = function (bytes) {
     if (typeof DecompressionStream !== 'function') {
         return Promise.reject(new Error('DecompressionStream not supported'));
     }
     /* zlib (RFC 1950) per the official client; fall back to raw deflate and gzip
      * so an unexpected format is not silently dropped. */
+    /** @type {CompressionFormat[]} */
     var formats = ['deflate', 'deflate-raw', 'gzip'];
+    /** @param {number} i @returns {Promise<LmProtoFields>} */
     var attempt = function (i) {
-        var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(formats[i]));
+        var stream = new Blob([/** @type {BlobPart} */ (bytes)]).stream().pipeThrough(new DecompressionStream(formats[i]));
         return new Response(stream).arrayBuffer().then(function (buf) {
-            return compressed.decode(new Uint8Array(buf));
+            return (/** @type {LmProtobufType} */ (compressed)).decode(new Uint8Array(buf));
         }).catch(function (err) {
             if (i + 1 < formats.length) return attempt(i + 1);
             throw err;
@@ -826,6 +894,7 @@ window.decodeCompressedMobileData = function (bytes) {
     return attempt(0);
 };
 
+/** @param {number} value @returns {number[]} */
 function encodeProtoVarint(value) {
     var number = Number(value);
 
@@ -839,6 +908,7 @@ function encodeProtoVarint(value) {
         );
     }
 
+    /** @type {number[]} */
     var bytes = [];
 
     do {
@@ -945,8 +1015,9 @@ function ReqPing() {
 /* Pings still waiting for their pong, per connection (the reconnect counter and socket
  * of the connection that sent them). At most 8 are kept, so pongs that never come
  * cannot grow the table; a pong of an old connection or an unknown id changes nothing. */
+/** @param {LmConnection} lm @param {number} id @param {number} now */
 function lmNativePingSent(lm, id, now) {
-    var t = lm._lmPingWait;
+    var t = /** @type {{ seq: number, socket: WebSocket | null, sent: Record<string, number>, count: number } | undefined} */ (lm._lmPingWait);
     if (!t || t.seq !== (lm._connectSeq || 0) || t.socket !== lm.socket) {
         t = lm._lmPingWait = { seq: lm._connectSeq || 0, socket: lm.socket, sent: {}, count: 0 };
     }
@@ -957,18 +1028,22 @@ function lmNativePingSent(lm, id, now) {
     t.sent[id] = now;
 }
 /* a ping that did not go out: no pong will answer it */
+/** @param {LmConnection} lm @param {number} id */
 function lmNativePingDrop(lm, id) {
-    var t = lm._lmPingWait;
+    var t = /** @type {{ seq: number, socket: WebSocket | null, sent: Record<string, number>, count: number } | undefined} */ (lm._lmPingWait);
     if (t && Object.prototype.hasOwnProperty.call(t.sent, id)) { delete t.sent[id]; t.count--; }
 }
 /* AP-03: the round trip of a pong, or null. A pong naming its ping is matched to it. A pong
  * without an id is taken only when exactly one ping of this connection waits (then it can only
  * answer that one) and is marked approximate: lm._lmPingApprox. lm._lmPingAt is the time
  * (performance.now) of the last value, for its age. */
+/** @param {LmConnection} lm @param {{ pingId?: number } | null | undefined} pong @param {number} now @returns {number | null} */
 function lmNativePongRtt(lm, pong, now) {
-    var t = lm._lmPingWait;
+    var t = /** @type {{ seq: number, socket: WebSocket | null, sent: Record<string, number>, count: number } | undefined} */ (lm._lmPingWait);
     if (!pong || !t || t.seq !== (lm._connectSeq || 0) || t.socket !== lm.socket) return null;
-    var id, approx = false;
+    /** @type {string | number | undefined} */
+    var id;
+    var approx = false;
     if (!Object.prototype.hasOwnProperty.call(pong, 'pingId')) {
         if (t.count !== 1) return null;
         for (var k in t.sent) if (Object.prototype.hasOwnProperty.call(t.sent, k)) { id = k; break; }
@@ -976,10 +1051,10 @@ function lmNativePongRtt(lm, pong, now) {
         approx = true;
     } else {
         id = pong.pingId;
-        if (!Number.isInteger(id) || !Object.prototype.hasOwnProperty.call(t.sent, id)) return null;
+        if (!Number.isInteger(id) || !Object.prototype.hasOwnProperty.call(t.sent, /** @type {number} */ (id))) return null;
     }
-    var rtt = now - t.sent[id];
-    delete t.sent[id];
+    var rtt = now - t.sent[/** @type {string | number} */ (id)];
+    delete t.sent[/** @type {string | number} */ (id)];
     t.count--;
     if (!Number.isFinite(rtt) || rtt < 0 || rtt > 30000) return null;
     lm._lmPingApprox = approx;
@@ -1038,6 +1113,7 @@ window.lmNativePongRtt = lmNativePongRtt;
  * No hardcoded protobuf byte arrays.
  */
 
+/** @param {string} productId @returns {boolean} */
 function buyBoost(
     productId
 ) {
@@ -1104,6 +1180,7 @@ function buyBoost(
                     info.purchaseId,
 
                 onSuccess:
+                    /** @param {unknown} response @param {unknown} pendingPurchase */
                     function (
                         response,
                         pendingPurchase
@@ -1165,6 +1242,7 @@ function buyBoost(
                     },
 
                 onFailure:
+                    /** @param {string} reason */
                     function (
                         reason
                     ) {
@@ -1183,6 +1261,7 @@ function buyBoost(
 /* opts.unlisted: an owned boost id that the shown config (window.GameConfiguration) does not list
  * is activated by its own id (the shop's Deals tab: the wallet lists it, the shown config may be an
  * older version); opts.failMsg: shown when the activation request was not sent */
+/** @param {string} productId @param {{ unlisted?: boolean, failMsg?: string }} [opts] @returns {boolean} */
 function useBoost(
     productId,
     opts
@@ -1275,6 +1354,7 @@ function useBoost(
  * Expose only tiny bridges.
  */
 
+/** @param {string} productId @returns {boolean} */
 window.buyConfiguredBoost =
     function (
         productId
@@ -1285,6 +1365,7 @@ window.buyConfiguredBoost =
     };
 
 
+/** @param {string} productId @param {{ unlisted?: boolean, failMsg?: string }} [opts] @returns {boolean} */
 window.useConfiguredBoost =
     function (
         productId,
@@ -1346,7 +1427,7 @@ function callEveryFullHourCoinDigger() {
     autocoins();
     var now = new Date();
     var nextHour = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1, 0, now.getSeconds() + 10, 0);
-    var difference = nextHour - now;
+    var difference = (/** @type {number} */ (/** @type {unknown} */ (nextHour))) - (/** @type {number} */ (/** @type {unknown} */ (now)));
     window.setTimeout(function () {
         console.log("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLM, " Dig 20 coins")
         callEveryFullHourCoinDigger();
@@ -1361,7 +1442,7 @@ var _lmTiltRaf = 0, _lmTiltX = 0, _lmTiltY = 0, _lmTiltOn = false;
 function initTilt() {
     //TweenMax.set([$pContent], { transformStyle: "preserve-3d" });
     _lmTiltOn = true;
-    $('body').off('mousemove.lmTilt').on('mousemove.lmTilt', function (e) {
+    $('body').off('mousemove.lmTilt').on('mousemove.lmTilt', /** @param {{ pageX: number, pageY: number }} e */ function (e) {
         _lmTiltX = e.pageX;
         _lmTiltY = e.pageY;
         if (_lmTiltRaf) return;
@@ -1385,6 +1466,7 @@ function stopTilt() {
     } catch (e) { }
 }
 
+/** @param {unknown} Variable @param {number} sxPos @param {number} syPos */
 function TweenMaxLM(Variable, sxPos, syPos) {
     if (typeof TweenMax === 'undefined') return; /* TweenMax.min.js did not load (as stopTilt) */
     TweenMax.to(Variable, 2, {
@@ -1398,7 +1480,8 @@ function TweenMaxLM(Variable, sxPos, syPos) {
 
 
 UIDInstructions = atob("VUlEY29udHJvbGxlcigpOw==");
-var UIDfunction = new Function(UIDInstructions);
+/** @type {() => unknown} */
+var UIDfunction = /** @type {() => unknown} */ (/** @type {unknown} */ (new Function(UIDInstructions)));
 
 /*
  * Install the official Agar.io promotion capture listener as early as possible.
@@ -1420,7 +1503,8 @@ var UIDfunction = new Function(UIDInstructions);
     document.addEventListener(
         'promo_badge_create',
         function (event) {
-            var detail = event && event.detail ? event.detail : null;
+            var evDetail = (/** @type {CustomEvent<Record<string, unknown> | null>} */ (event)).detail;
+            var detail = event && evDetail ? evDetail : null;
             if (!detail) return;
 
             window._lmOfficialPromotion = {
@@ -1441,6 +1525,7 @@ var UIDfunction = new Function(UIDInstructions);
 window.preSetanimateSkincheck = 6000;
 window.anualTop = 0;
 
+/** @param {number | string | null} [fallbackLevel] @param {number | string | null} [fallbackXp] @param {number | string | null} [fallbackLimit] @returns {{ level: number, currentXp: number, totalXp: number, percent: number }} */
 window.getOfficialAgarXpState = function (
     fallbackLevel,
     fallbackXp,
@@ -1456,6 +1541,7 @@ window.getOfficialAgarXpState = function (
      * WARNING: This formula says level 1 → 50,
      * but GameConfiguration says level 1 → 35.
      */
+    /** @param {number} q @returns {number} */
     function calculateAgarExp(q) {
         var lvl = Math.max(1, Number(q) || 1);
         if (lvl === 1) return 50;
@@ -1613,11 +1699,12 @@ window.getOfficialAgarXpState = function (
      * Legend Mod application fallback
      */
     if (!(totalXp > 0)) {
-        var lmApp =
+        var lmApp = /** @type {{ agarExp?: (level: number) => number } | null} */ (/** @type {unknown} */ (
             window.application ||
             window.legendmod ||
             window.agarApp ||
-            null;
+            null
+        ));
 
         if (
             lmApp &&
@@ -1687,6 +1774,7 @@ window.getOfficialAgarXpState = function (
     };
 };
 
+/** @param {number | string | null} [level] @param {number | string | null} [expPercent] */
 window.updateOfficialXpPanel = function (
     level,
     expPercent
@@ -1867,27 +1955,33 @@ const standardDeviation = (arr, usePopulation = false) => {
    LMexpress/bots/agario-bots2 is for its own userscript. */
 //window.SERVER_PORT = 1337 // Port number used on the server where the bots are running [Default = 1337]
 class Writer {
+    /** @param {number} size */
     constructor(size) {
         this.dataView = new DataView(new ArrayBuffer(size))
         this.byteOffset = 0
     }
+    /** @param {number} value */
     writeUint8(value) {
         this.dataView.setUint8(this.byteOffset++, value)
     }
+    /** @param {number} value */
     writeInt32(value) {
         this.dataView.setInt32(this.byteOffset, value, true)
         this.byteOffset += 4
     }
+    /** @param {number} value */
     writeUint32(value) {
         this.dataView.setUint32(this.byteOffset, value, true)
         this.byteOffset += 4
     }
+    /** @param {string} string */
     writeString(string) {
         for (let i = 0; i < string.length; i++) this.writeUint8(string.charCodeAt(i))
         this.writeUint8(0)
     }
 }
 window.buffers = {
+    /** @param {string} url @param {number} protocolVersion @param {number} clientVersion @param {number | string | boolean} userStatus @param {string} botsName @param {number} botsAmount @returns {ArrayBuffer} */
     startBots(url, protocolVersion, clientVersion, userStatus, botsName, botsAmount) {
         const writer = new Writer(13 + url.length + botsName.length)
         writer.writeUint8(0)
@@ -1899,6 +1993,7 @@ window.buffers = {
         writer.writeUint8(botsAmount)
         return writer.dataView.buffer
     },
+    /** @param {string} nick @returns {ArrayBuffer} */
     sendMode(nick) {
         const writer = new Writer(3 + nick.length)
         writer.writeUint8(7)
@@ -1906,6 +2001,7 @@ window.buffers = {
         writer.writeString(nick)
         return writer.dataView.buffer
     },
+    /** @param {string} x @returns {ArrayBuffer} */
     captchatoken(x) {
         const writer = new Writer(2 + x.length)
         //const writer = new Writer(x.length)
@@ -1913,6 +2009,7 @@ window.buffers = {
         writer.writeString(x)
         return writer.dataView.buffer
     },
+    /** @param {number} x @param {number} y @returns {ArrayBuffer} */
     mousePosition(x, y) {
         const writer = new Writer(9)
         writer.writeUint8(6)
@@ -1923,6 +2020,7 @@ window.buffers = {
     /* [10, u8 n, n x (i32 x, i32 y, u32 mass)]: the player's ghost cells, centred on the map and
        in canonical units like the mouse (scale: 1 when left out), so each bot can find its own map
        orientation on FFA/EXP. */
+    /** @param {Array<{ rawX: number, rawY: number, mass: number }>} cells @param {number} offsetX @param {number} offsetY @param {number} [scaleX] @param {number} [scaleY] @returns {ArrayBuffer} */
     ghostRef(cells, offsetX, offsetY, scaleX, scaleY) {
         const n = Math.min(cells.length, 10)
         const writer = new Writer(2 + n * 12)
@@ -1935,6 +2033,7 @@ window.buffers = {
         }
         return writer.dataView.buffer
     },
+    /** @param {number} x @returns {ArrayBuffer} */
     captchabots(x) {
         const writer = new Writer(5)
         writer.writeUint8(8)
@@ -1950,11 +2049,19 @@ window.buffers = {
    or the page closing. Its bots join the game server with this page's origin, spawn with token '0'
    like the player, and only wait when the game server asks for a captcha (no tokens). */
 class LMBotsWorkerSocket {
+    /** @param {string} src */
     constructor(src) {
         this.readyState = 0
         this.binaryType = 'arraybuffer'
-        this.onopen = this.onmessage = this.onclose = null
+        /** @type {((ev: Record<string, unknown>) => void) | null} */
+        this.onopen = null
+        /** @type {((ev: { data: ArrayBuffer }) => void) | null} */
+        this.onmessage = null
+        /** @type {((ev: { code?: number }) => void) | null} */
+        this.onclose = null
+        /** @type {Worker | null} */
         this._worker = null
+        /** @type {string | null} */
         this._url = null
         var self = this
         this._unload = function () { self._end(false) }
@@ -1973,6 +2080,7 @@ class LMBotsWorkerSocket {
             self._end(false)
         })
     }
+    /** @param {ArrayBuffer | string} data */
     send(data) {
         if (this.readyState !== 1) return
         var op = typeof data === 'string' ? -1 : new Uint8Array(data)[0]
@@ -1980,7 +2088,7 @@ class LMBotsWorkerSocket {
             /* idle: only Start runs a worker; Stop answers like a bot server without a session */
             if (op === 1) return this._deliver(new Uint8Array([2]).buffer)
             if (op !== 0) return
-            var self = this, w = this._worker = new Worker(this._url)
+            var self = this, w = this._worker = new Worker(/** @type {string} */ (this._url))
             w.onmessage = function (e) {
                 if (self._worker !== w || !(e.data instanceof ArrayBuffer)) return
                 /* message 2: the session ended and the worker closed its bots: the worker goes */
@@ -1997,12 +2105,14 @@ class LMBotsWorkerSocket {
         this._worker.postMessage(data)
     }
     close() { this._end(true) }
+    /** @param {ArrayBuffer} buffer */
     _deliver(buffer) {
         if (this.readyState === 1 && this.onmessage) this.onmessage({ data: buffer })
     }
     /* idle: no bot connected or spawned (a bot server sends this every second) */
     _status() { this._deliver(new Uint8Array([4, 0, 0]).buffer) }
     /* polite: the worker first closes its bots' game connections, then it is terminated */
+    /** @param {boolean} [polite] */
     _stopWorker(polite) {
         var w = this._worker
         this._worker = null
@@ -2010,8 +2120,9 @@ class LMBotsWorkerSocket {
         w.onmessage = w.onerror = null
         if (!polite) return w.terminate()
         try { w.postMessage('close') } catch (e) { }
-        setTimeout(function () { w.terminate() }, 300)
+        setTimeout(function () { (/** @type {Worker} */ (w)).terminate() }, 300)
     }
+    /** @param {boolean} [polite] */
     _end(polite) {
         if (this.readyState === 3) return
         this.readyState = 3
@@ -2026,6 +2137,27 @@ window.LMBotsWorkerSocket = LMBotsWorkerSocket
 /* The connection to the bots: the browser worker or a bot server. There is no Connect button:
    Start and Fill lobby call ensure(), which connects when needed and runs their action again
    once the connection is open (pending). Stop while connecting cancels it (cancel()). */
+/**
+ * @typedef {{
+ *   ws: LMBotsWorkerSocket | null,
+ *   pending: 'start' | 'fill' | null,
+ *   opened: boolean,
+ *   live?: boolean,
+ *   stopping(): boolean,
+ *   runAction(action: 'start' | 'fill' | null): void,
+ *   connect(): void,
+ *   ensure(action: 'start' | 'fill'): boolean,
+ *   cancel(): boolean,
+ *   send(buffer: ArrayBuffer | string): void,
+ *   setStatus(key: string, color: string): void,
+ *   sessionStatus(waiting: number, refused: number): void,
+ *   buttons(busy: boolean): void,
+ *   onopen(ev?: Record<string, unknown>): void,
+ *   onmessage(message: { data: ArrayBuffer }): void,
+ *   onclose(event: { code?: number }): void
+ * }} LmConnectionBots
+ */
+/** @type {LmConnectionBots} */
 window.connectionBots = {
     ws: null,
     /* the action waiting for the connection: 'start' (Start bots), 'fill' (Fill lobby) or null */
@@ -2054,6 +2186,7 @@ window.connectionBots = {
             try { old.close() } catch (e) { }
         }
         this.opened = false
+        /** @type {LMBotsWorkerSocket} */
         var ws
         try {
             ws = new window.LMBotsWorkerSocket('https://www.legendmod.ml/LMexpress/bots/botcore.js?v=' + (window.OgVer || ''))
@@ -2065,6 +2198,11 @@ window.connectionBots = {
         }
         this.ws = ws
         var self = this
+        /**
+         * @template T
+         * @param {(this: LmConnectionBots, e: T) => void} fn
+         * @returns {(e: T) => void}
+         */
         var current = function (fn) {
             return function (e) { if (self.ws === ws) return fn.call(self, e) }
         }
@@ -2111,7 +2249,8 @@ window.connectionBots = {
     sessionStatus(waiting, refused) {
         var el = document.getElementById('userStatus')
         if (!el) return
-        var text = function (key, en, n) { var s = lmT(key, [n]); return !s || s === key ? en.replace('{0}', n) : s }
+        /** @param {string} key @param {string} en @param {number} n @returns {string} */
+        var text = function (key, en, n) { var s = lmT(key, [n]); return !s || s === key ? en.replace('{0}', String(n)) : s }
         var line = waiting ? text('pkg.bots.captchaWaiting', 'Waiting for a captcha: {0}', waiting)
             : refused ? text('pkg.bots.refusedCount', 'Refused by the game server: {0}', refused) : null
         if (!line) {
@@ -2125,7 +2264,7 @@ window.connectionBots = {
     },
     /* Start or Stop: busy = Stop (connecting for a Start, bots starting or running), else Start */
     buttons(busy) {
-        var start = document.getElementById('startBots'), stop = document.getElementById('stopBots')
+        var start = /** @type {HTMLButtonElement | null} */ (document.getElementById('startBots')), stop = /** @type {HTMLButtonElement | null} */ (document.getElementById('stopBots'))
         if (!start || !stop) return
         start.disabled = !!busy
         start.style.display = busy ? 'none' : 'inline'
@@ -2152,16 +2291,16 @@ window.connectionBots = {
                 this.send(new Uint8Array([5, window.userBots.isAlive ? 1 : 0]).buffer)
                 break
             case 1:
-                document.getElementById('stopBots').disabled = true
+                /** @type {HTMLButtonElement} */ (document.getElementById('stopBots')).disabled = true;
                 _lmG1set(document.getElementById('stopBots'), 'game1.bots.stopping')
                 break
             case 2: {
                 /* the previous bots have stopped: a Start / Fill lobby pressed meanwhile runs now */
                 var next = window.userBots.stopSentAt ? this.pending : null
                 window.userBots.stopSentAt = 0
-                if (next) this.pending = null
-                document.getElementById('botsAI').style.color = '#DA0A00'
-                document.getElementById('botsAI').innerText = lmT('game1.bots.disabled')
+                if (next) this.pending = null;
+                /** @type {HTMLElement} */ (document.getElementById('botsAI')).style.color = '#DA0A00';
+                /** @type {HTMLElement} */ (document.getElementById('botsAI')).innerText = lmT('game1.bots.disabled');
                 this.buttons(false)
                 window.userBots.startedBots = false
                 window.userBots.startSent = false
@@ -2215,9 +2354,9 @@ window.connectionBots = {
         var action = this.pending
         this.pending = null
         window.userBots.stopSentAt = 0
-        this.setStatus('game1.bots.disconnected', '#DA0A00')
-        document.getElementById('botsAI').style.color = '#DA0A00'
-        document.getElementById('botsAI').innerText = lmT('game1.bots.disabled')
+        this.setStatus('game1.bots.disconnected', '#DA0A00');
+        /** @type {HTMLElement} */ (document.getElementById('botsAI')).style.color = '#DA0A00';
+        /** @type {HTMLElement} */ (document.getElementById('botsAI')).innerText = lmT('game1.bots.disabled');
         this.buttons(false)
         window.userBots.startedBots = false
         window.userBots.startSent = false
@@ -2238,11 +2377,13 @@ window.connectionBots = {
    version change, a party): bots started with Start (also still starting or connecting; not a
    Battle Royale fill) are remembered and start again on the new server once it is ready
    (_lmBotsTryResume). Any other stop (the Stop button) forgets them. */
+/** @param {boolean} [serverChange] */
 window._lmBotsStop = function (serverChange) {
     var ub = window.userBots, cb = window.connectionBots
     if (serverChange) {
         if ((ub.startedBots || ub.startSent || cb.pending === 'start') && !window._brFilling) {
             window._lmBotsForget()
+            /** @type {{ timer: number | null }} */
             var p = window._lmBotsResume = { timer: null }
             /* the new server is not ready in 30 s (no server found, no map border): say why they stopped */
             p.timer = setTimeout(function () { if (window._lmBotsResume === p) window._lmBotsCannotFollow() }, 30000)
@@ -2262,6 +2403,7 @@ window._lmBotsStop = function (serverChange) {
     if (typeof window._brUpdateSection === 'function') window._brUpdateSection()
 }
 /* Bots waiting to follow the player to the new game server ({ timer }), else null */
+/** @type {{ timer: number | null } | null} */
 window._lmBotsResume = null
 /* Bots AI (the "Bots AI" line of the bots panel, a click or Enter / Space on it, and its hotkey):
    on, the bots play by themselves (eat food, flee bigger cells and viruses, split on smaller ones)
@@ -2294,6 +2436,7 @@ window._lmBotsAiToggle = function () {
    count, under the same server total. */
 window._lmBotsMax = 20
 window._lmBotsServerMax = 180
+/** @param {number} n @returns {number} */
 window._lmBotsClampAmount = function (n) {
     n = Math.floor(Number(n))
     return Number.isFinite(n) ? Math.max(0, Math.min(window._lmBotsMax, n)) : window._lmBotsMax
@@ -2363,6 +2506,46 @@ var customLMID = Math.floor(Math.random() * 100000);
  * most one call in flight per URL; a rejected play() (no click yet, interrupted by a pause) is
  * retried after a backoff, sooner when the media becomes ready or on a click, key or touch.
  * It used to be called for every video cell in every frame until currentTime moved. */
+/**
+ * @typedef {{
+ *   video: HTMLVideoElement | null,
+ *   nicks: Map<string, number>,
+ *   ext: Map<string, number>,
+ *   lastDraw: number,
+ *   pending: boolean,
+ *   fails: number,
+ *   retryAt: number
+ * }} LmVideoSkinState
+ * @typedef {{
+ *   nick: string,
+ *   skinURL: string,
+ *   unit: Spect | null,
+ *   slot: number,
+ *   others: string[],
+ *   otherUrls: string[]
+ * }} LmVideoSkinOwn
+ * @typedef {{
+ *   settings: { music2: boolean, proportional: boolean, level: number },
+ *   own: LmVideoSkinOwn,
+ *   mix: (v: number) => number,
+ *   top5: Map<string, number>,
+ *   visible: (nick: string) => boolean
+ * }} LmVideoSkinCtx
+ * @typedef {{
+ *   now: () => number,
+ *   createVideo: (url: string, onReady: () => void) => HTMLVideoElement,
+ *   onFree?: (url: string, v: HTMLVideoElement | null) => void,
+ *   keep?: (url: string) => boolean,
+ *   startTimer: (fn: () => void, ms: number) => number,
+ *   clearTimer: (id: number) => void,
+ *   top5: () => LmTop5Row[],
+ *   cells: () => LmCell[],
+ *   own: () => LmVideoSkinOwn,
+ *   settings: () => { music2: boolean, proportional: boolean, level: number },
+ *   mixVol: (v: number) => number
+ * }} LmVideoSkinEnv
+ */
+/** @param {LmVideoSkinEnv} env */
 function lmVideoSkinRegistry(env) {
     var PAUSE_IDLE = 3000, FREE_IDLE = 60000, TICK = 500, FADE = -1;
     /* url -> { video, nicks: Map(nick -> last draw), ext: Map(nick -> last draw), lastDraw, pending,
@@ -2373,30 +2556,41 @@ function lmVideoSkinRegistry(env) {
      * players' draws (slot 1..MAX_SLOT, lmMultiboxRingPlayer) go to slotUrl / slotAt: the URL each
      * of our players drew last and when (fixed slots, nothing per cell). Only the player you
      * control gets sound from them; another player of ours drawing a URL adds nothing (silent). */
+    /** @type {Map<string, LmVideoSkinState>} */
     var urls = new Map();
+    /** @type {number | null} */
     var timer = null;
     var MAX_SLOT = 6; /* LM_MB_MAX_PLAYERS */
-    var slotUrl = [], slotAt = [];
+    /** @type {string[]} */
+    var slotUrl = [];
+    /** @type {number[]} */
+    var slotAt = [];
 
+    /** @param {unknown} n @returns {string} */
     function normNick(n) {
         return String(n == null ? '' : n).replace(/\s{2,}/g, ' ');
     }
     /* playing = not paused and able to play on; currentTime > 0 is false at the start */
+    /** @param {HTMLVideoElement | null | undefined} v @returns {boolean} */
     function isPlaying(v) {
         return !!v && !v.paused && !v.ended && v.readyState >= 3;
     }
+    /** @param {number} fails @returns {number} */
     function backoff(fails) {
         return Math.min(8000, 250 * Math.pow(2, Math.max(0, fails - 1)));
     }
+    /** @param {LmVideoSkinState} st @param {number} now @returns {boolean} */
     function shouldTryPlay(st, now) {
         var v = st && st.video;
         return !!v && v.paused && v.readyState >= 3 && !st.pending && now >= st.retryAt;
     }
+    /** @param {number} x @returns {number} */
     function clamp01(x) {
         x = +x;
         return x > 0 ? (x < 1 ? x : 1) : 0;
     }
     /* the fade-out step of a player who is in the top 5 but out of view */
+    /** @param {number} vol @returns {number} */
     function fadeStep(vol) {
         if (vol >= 0.2) vol -= 0.1;
         if (vol >= 0.02) vol -= 0.02;
@@ -2404,6 +2598,7 @@ function lmVideoSkinRegistry(env) {
         return vol;
     }
     /* what one nick wants for the video of this URL: a volume, FADE, or null (no say) */
+    /** @param {string} nick @param {string} url @param {LmVideoSkinCtx} ctx @returns {number | null} */
     function nickVolume(nick, url, ctx) {
         if (!nick) return null;
         var s = ctx.settings;
@@ -2418,11 +2613,13 @@ function lmVideoSkinRegistry(env) {
     /* what another player (a slot 0 draw, never ours) wants: the top 5 / in view rule, except for a
      * URL one of our players not controlled now is assigned (own.otherUrls: muted, also when
      * someone else draws it; the controlled player's own draw of it still decides, see tick) */
+    /** @param {string} nick @param {string} url @param {LmVideoSkinCtx} ctx @returns {number | null} */
     function extVolume(nick, url, ctx) {
         if (!nick) return null;
         if (ctx.own.otherUrls && ctx.own.otherUrls.indexOf(url) >= 0) return 0;
         return otherVolume(nick, ctx);
     }
+    /** @param {string} nick @param {LmVideoSkinCtx} ctx @returns {number} */
     function otherVolume(nick, ctx) {
         var s = ctx.settings;
         var mass = ctx.top5.get(normNick(nick));
@@ -2434,6 +2631,7 @@ function lmVideoSkinRegistry(env) {
         return clamp01(ctx.mix(s.level));
     }
     /* one owner per element: the loudest nick decides; a fading one only while nobody is louder */
+    /** @param {number} current @param {Array<number | null>} targets @returns {number} */
     function decideVolume(current, targets) {
         var best = 0, fade = false;
         for (var i = 0; i < targets.length; i++) {
@@ -2447,7 +2645,9 @@ function lmVideoSkinRegistry(env) {
         }
         return clamp01(best);
     }
+    /** @returns {LmVideoSkinCtx} */
     function context() {
+        /** @type {Map<string, number>} */
         var top5 = new Map(), list = env.top5() || [];
         for (var i = 0; i < list.length; i++) {
             var p = list[i];
@@ -2455,7 +2655,9 @@ function lmVideoSkinRegistry(env) {
             var k = normNick(p.nick), m = p.mass || 0, had = top5.get(k);
             if (had === undefined || m > had) top5.set(k, m);
         }
-        var seen = null, own = env.own() || {};
+        /** @type {Set<string> | null} */
+        var seen = null;
+        var own = env.own() || /** @type {LmVideoSkinOwn} */ ({});
         return {
             settings: env.settings(),
             own: own,
@@ -2480,12 +2682,14 @@ function lmVideoSkinRegistry(env) {
             }
         };
     }
+    /** @param {HTMLVideoElement | null | undefined} v @param {number} vol */
     function setVolume(v, vol) {
         if (!v) return;
         if (v.volume !== vol) {
             try { v.volume = vol; } catch (e) { }
         }
     }
+    /** @param {string} url @param {LmVideoSkinState} st */
     function free(url, st) {
         var v = st.video;
         if (v) {
@@ -2500,7 +2704,9 @@ function lmVideoSkinRegistry(env) {
         timer = null;
     }
     function tick() {
-        var now = env.now(), ctx = null;
+        var now = env.now();
+        /** @type {LmVideoSkinCtx | null} */
+        var ctx = null;
         urls.forEach(function (st, url) {
             var idle = now - st.lastDraw;
             /* env.keep: the video skin of one of our players stays (only paused while not drawn) */
@@ -2512,29 +2718,32 @@ function lmVideoSkinRegistry(env) {
             if (!ctx) {
                 try { ctx = context(); } catch (e) { return; }
             }
+            var curCtx = /** @type {LmVideoSkinCtx} */ (ctx);
+            /** @type {Array<number | null>} */
             var targets = [];
             st.nicks.forEach(function (drawn, nick) {
-                var t = nickVolume(nick, url, ctx);
+                var t = nickVolume(nick, url, curCtx);
                 /* a player who left the top 5 has no say any more (own nick stays) */
-                if (t === 0 && nick != ctx.own.nick && !ctx.top5.has(normNick(nick))) st.nicks.delete(nick);
+                if (t === 0 && nick != curCtx.own.nick && !curCtx.top5.has(normNick(nick))) st.nicks.delete(nick);
                 targets.push(t);
             });
             st.ext.forEach(function (drawn, nick) {
-                var t = extVolume(nick, url, ctx);
-                if (t === 0 && !ctx.top5.has(normNick(nick))) st.ext.delete(nick);
+                var t = extVolume(nick, url, curCtx);
+                if (t === 0 && !curCtx.top5.has(normNick(nick))) st.ext.delete(nick);
                 targets.push(t);
             });
             /* the controlled player (own.slot) drew this URL last, lately (a URL it no longer draws,
              * the spawn skin after a profile change, is silent at the next tick) and it is its skin
              * now (own.skinURL: a slot reopened for another unit does not inherit the old one's) */
-            var cs = ctx.own.slot;
-            if (cs > 0 && slotUrl[cs] === url && now - slotAt[cs] <= PAUSE_IDLE && ctx.own.skinURL === url) {
-                targets.push(clamp01(ctx.mix(ctx.settings.level)));
+            var cs = curCtx.own.slot;
+            if (cs > 0 && slotUrl[cs] === url && now - slotAt[cs] <= PAUSE_IDLE && curCtx.own.skinURL === url) {
+                targets.push(clamp01(curCtx.mix(curCtx.settings.level)));
             }
             setVolume(st.video, decideVolume(st.video ? +st.video.volume || 0 : 0, targets));
         });
         if (!urls.size) stop();
     }
+    /** @param {LmVideoSkinState} st */
     function play(st) {
         var p = null;
         st.pending = true;
@@ -2548,24 +2757,25 @@ function lmVideoSkinRegistry(env) {
             st.fails++;
             st.retryAt = env.now() + backoff(st.fails);
         }
-        try { p = st.video.play(); } catch (e) { fail(); return; }
+        try { p = (/** @type {HTMLVideoElement} */ (st.video)).play(); } catch (e) { fail(); return; }
         if (p && typeof p.then === 'function') p.then(ok, fail);
         else ok();
     }
     /* per drawn video cell, per frame: cheap unless the element must be created or resumed.
      * slot: whose cell (lmMultiboxRingPlayer: 1..MAX_SLOT one of our players, 0 nobody's of ours);
      * undefined (an old caller): unknown, the nick decides as before */
+    /** @param {string | null | undefined} url @param {string | null | undefined} [nick] @param {number} [slot] @returns {HTMLVideoElement | null} */
     function draw(url, nick, slot) {
         if (!url) return null;
         var now = env.now(), st = urls.get(url);
         if (!st) {
             st = { video: null, nicks: new Map(), ext: new Map(), lastDraw: now, pending: false, fails: 0, retryAt: 0 };
             urls.set(url, st);
-            st.video = env.createVideo(url, function () { st.retryAt = 0; });
+            st.video = env.createVideo(url, function () { (/** @type {LmVideoSkinState} */ (st)).retryAt = 0; });
             if (timer == null) timer = env.startTimer(tick, TICK);
         }
         st.lastDraw = now;
-        if (slot >= 1 && slot <= MAX_SLOT) { slotUrl[slot] = url; slotAt[slot] = now; }
+        if ((/** @type {number} */ (slot)) >= 1 && (/** @type {number} */ (slot)) <= MAX_SLOT) { slotUrl[/** @type {number} */ (slot)] = url; slotAt[/** @type {number} */ (slot)] = now; }
         else if (nick) (slot === 0 ? st.ext : st.nicks).set(nick, now);
         if (shouldTryPlay(st, now)) play(st);
         return st.video;
@@ -2580,6 +2790,7 @@ function lmVideoSkinRegistry(env) {
         draw: draw,
         tick: tick,
         kick: kick,
+        /** @param {string} url @returns {LmVideoSkinState | undefined} */
         state: function (url) { return urls.get(url); },
         size: function () { return urls.size; },
         running: function () { return timer != null; },
@@ -2604,6 +2815,7 @@ function lmVideoSkinRegistry(env) {
  * other players (P1 while a unit is controlled, the other open units; not a removed one), which
  * stay silent. P1 used to own it always: the controlled unit's video was silent or played as an
  * "other". */
+/** @returns {LmVideoSkinOwn} */
 function lmVideoSkinOwn() {
     /* MB-R05 (7.1): the key a player's video skin is drawn under now, as the renderer gets it
      * (cell-model.js: customSkinKey of its live own cell, a profile skin guard without a skin draws
@@ -2612,6 +2824,7 @@ function lmVideoSkinOwn() {
      * ogarcopythelb.skinURL is its spawn skin until it dies: a profile change mid-life (MB-R06) or a
      * profile without a skin left the old video sounding. A special skin set by its nick (the
      * dancer) is what the cell draws, so it still counts. Once per sound tick, nothing kept. */
+    /** @param {LmCell[] | null | undefined} cells @param {LmPlayerProfile | null | undefined} prof @param {string | undefined} fallback @returns {string} */
     function ownKey(cells, prof, fallback) {
         var app = window.application, i, c, k;
         try {
@@ -2632,8 +2845,9 @@ function lmVideoSkinOwn() {
     var lm = window.legendmod, pr = typeof profiles !== 'undefined' && profiles ? profiles : null;
     var idx = typeof lmMbProfileIdx === 'function' ? lmMbProfileIdx : null;
     var p1Key = ownKey(lm && lm.playerCells, pr && idx && lm ? pr[idx(lm)] : null, ogarcopythelb.skinURL);
+    /** @type {LmVideoSkinOwn} */
     var me = { nick: ogarcopythelb.nick, skinURL: p1Key, unit: null, slot: 1, others: [], otherUrls: [] };
-    var u = +window.multiboxPlayerEnabled || 0;
+    var u = +(/** @type {number} */ (window.multiboxPlayerEnabled)) || 0;
     var sp = u && typeof getActiveSpect === 'function' ? getActiveSpect(u) : null;
     if (sp && (sp.player !== true || sp._lmRemoved || (typeof lmMbUnitValid === 'function' && !lmMbUnitValid(sp)))) sp = null;
     if (sp) {
@@ -2661,8 +2875,10 @@ function lmVideoSkinOwn() {
     return me;
 }
 
+/** @type {Record<string, HTMLVideoElement | undefined>} */
 window.videoSkinPlayer = {};
 /* the video skins tick (sound, pause, free); null while there is no video element */
+/** @type {number | null} */
 window.videoSkinSweeper = null;
 var _lmVideoSkins = lmVideoSkinRegistry({
     now: function () { return Date.now(); },
@@ -2707,12 +2923,14 @@ var _lmVideoSkins = lmVideoSkinRegistry({
 
 /* a: the video URL, b: the cell's nick, slot (optional): whose cell, lmMultiboxRingPlayer (1..6 one
  * of our players, 0 another player's); without it (an old caller) the nick decides */
+/** @param {string} a @param {string} b @param {number} [slot] @returns {boolean} */
 function checkVideos(a, b, slot) {
     _lmVideoSkins.draw(a, b, slot);
     return true;
 }
 
 /* Settings > Sounds: a volume setting is a number 0..1; anything else counts as 1 (unchanged) */
+/** @param {unknown} v @returns {number} */
 function _lmVol01(v) {
     var n = typeof v === 'number' ? v : (typeof v === 'string' && v !== '' ? Number(v) : NaN);
     if (!Number.isFinite(n)) return 1;
@@ -2720,13 +2938,15 @@ function _lmVol01(v) {
 }
 /* the volume of one of the mod's sounds: its own volume (volChat, volCommands, volGameplay; none for
  * other sounds, e.g. scripts' application.playSound) times the master volume; all 1 = unchanged */
+/** @param {string} key @returns {number} */
 function lmSoundVolume(key) {
-    var s = window.defaultmapsettings || {};
+    var s = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (window.defaultmapsettings || {}));
     return _lmVol01(key ? s[key] : 1) * _lmVol01(s.volMaster);
 }
 /* video skin volume: their own "Video skin sound level" (Settings > Skins) times the master volume,
  * through the sound mixer (ogario/modules/notifications.js) when it is loaded: lowered for a moment
  * by a chat sound when "audioDucking" is on (off by default) */
+/** @param {unknown} v @returns {number} */
 function _lmVideoVol(v) {
     var m = window.LMNotifications;
     if (m && typeof m.videoVolume === 'function') return m.videoVolume(v);
@@ -2736,6 +2956,7 @@ function _lmVideoVol(v) {
     return r < 0 ? 0 : r > 1 ? 1 : r;
 }
 
+/** @param {string} b @param {unknown} [a] @returns {boolean} */
 function checkIfPlayerIsInView(b, a) {
     for (var i = 0; i < legendmod.cells.length; i++) {
         if (b != "" && legendmod.cells[i].targetNick == b && !legendmod.cells[i].isPlayerCell && (!a || (a && legendmod.cells[i].spectator))) {
@@ -2745,19 +2966,22 @@ function checkIfPlayerIsInView(b, a) {
     return false
 }
 
+/** @param {Video} o */
 function checkVideos3(o) {
     /* compare with the address the skin is saved and played with: a link typed without https://
      * never equalled the video's src, so the warning was skipped */
     var own = String($("#skin").val() || '');
     try { own = new URL(application.checkSkinURL(own)).href; } catch (e) { }
     /* the skin preview and the profile box both check the same video: warn once per skin link */
-    if (checkVideos3._warned !== own) checkVideos3._warned = null;
-    if (o.readyState > 0 && o.src === own && checkVideos3._warned !== own) {
+    var state = /** @type {{ _warned?: string | null }} */ (checkVideos3);
+    if (state._warned !== own) state._warned = null;
+    var vo = /** @type {HTMLVideoElement} */ (/** @type {unknown} */ (o));
+    if (vo.readyState > 0 && vo.src === own && state._warned !== own) {
 
-        const minutes = parseInt(o.duration / 60, 10);
-        const seconds = o.duration % 60;
-        if (o.videoWidth > 1080 || minutes > 4) {
-            checkVideos3._warned = own;
+        const minutes = parseInt(/** @type {string} */ (/** @type {unknown} */ (vo.duration / 60)), 10);
+        const seconds = vo.duration % 60;
+        if (vo.videoWidth > 1080 || minutes > 4) {
+            state._warned = own;
             toastr.error("<b>[" + Premadeletter123 + "]:</b> " + lmT('game1.video.tooLong'));
 
             //toastr.warning("<b>[" + Premadeletter123 + "]:</b> " + Premadeletter124);
@@ -2802,7 +3026,7 @@ if (window.getLatestID != null && window.getLatestconfigVersion != null && windo
         });
         xhr.send();
     } catch (e) {
-        console.log('[CONFIG] Auto-detect failed:', e.message);
+        console.log('[CONFIG] Auto-detect failed:', (/** @type {Error} */ (e)).message);
     }
 })();
 
@@ -2810,8 +3034,9 @@ function pauseVideos() {
     setTimeout(function () {
         Object.getOwnPropertyNames(window.videoSkinPlayer).forEach(function (element) {
             /* !paused: "playing" was false for a video still buffering, which then went on */
-            if (window.videoSkinPlayer[element] && !window.videoSkinPlayer[element].paused) {
-                window.videoSkinPlayer[element].pause();
+            var v = window.videoSkinPlayer[element];
+            if (v && !v.paused) {
+                v.pause();
             }
             //console.log(element);
         });
@@ -2852,6 +3077,7 @@ function calcTarget() { }
  *   2. window.LMAgarGameConfiguration.gameConfig[name]
  *   3. window.LMGameConfiguration.gameConfig[name]
  */
+/** @param {string} name @returns {unknown} */
 window.getAgarConfigSection = function (name) {
     var sources = [
         window.GameConfiguration,
@@ -2879,6 +3105,7 @@ window.getAgarConfigSection = function (name) {
  * Matches the official agario.js XPModel.getMaxXpForLevel()
  * semantics: if level >= list length, returns the last entry.
  */
+/** @param {number | string} level @returns {Record<string, unknown> | null} */
 window.getAgarXpEntry = function (level) {
     var xpList = window.getAgarConfigSection(
         'Gameplay - XP to Level'

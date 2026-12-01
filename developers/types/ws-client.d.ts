@@ -87,6 +87,5 @@ interface WebSocket {
     _lwIntegrity?: boolean;
 }
 
-/* page globals ws-client.js calls by their bare name */
-declare function ReqPing(): void;                                  /* agar-config/agar-actions.js: opcode 30 ping */
+/* page globals ws-client.js calls by their bare name (ReqPing: agar-config/agar-actions.js, checked) */
 declare var Universalchatfix: (() => void) | undefined;           /* an optional chat fix: absent unless a script defines it */

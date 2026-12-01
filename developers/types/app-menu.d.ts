@@ -205,9 +205,4 @@ declare function clearInterval(id: number | null | undefined): void;
 /* an expando setSkinPreview writes on its preview <img> / <video> (no browser reads it) */
 interface Video { referrer?: string }
 
-/* globals of unchecked files this file calls by their bare name */
-declare function checkVideos3(o: Video): void;                  /* engine/core/agar-config/agar-actions.js */
-declare function pauseVideos(): void;                            /* engine/core/agar-config/agar-actions.js */
-declare function buyBoost(productId: string): void;              /* engine/core/agar-config/agar-actions.js */
-declare function useBoost(productId: string): void;              /* engine/core/agar-config/agar-actions.js */
-declare function LegendModSpawn(): void;                         /* engine/core/agar-config/agar-actions.js (a hook for scripts) */
+/* checkVideos3, pauseVideos, buyBoost, useBoost, LegendModSpawn: engine/core/agar-config/agar-actions.js (checked) */

@@ -84,8 +84,18 @@ declare var master: LmMaster;
 /* config-economy.js evaluateAgarChallenges / getAgarChallengeMetric: what the game-over screen knows
  * besides the server's stats */
 interface LmChallengeContext { gameEnded?: boolean; finalLevel?: unknown; [key: string]: unknown; }
-/* agar-actions.js window.getAgarConfigSection: a GameConfiguration section by name (server JSON) */
+/* agar-config/agar-actions.js (checked): a GameConfiguration section by name (server JSON) */
 declare function getAgarConfigSection(name: string): any;
+/* agar-actions.js defines these on window; called bare inside autoRandomPotionDigger and initTilt / stopTilt / getOfficialAgarXpState (`let` keeps window.* typed as before for other files) */
+declare let openPotion: (slot: number | string, isUserAction?: boolean) => boolean | void;
+declare let brewPotion: (slot: number | string) => boolean | void;
+declare let TweenMax: { to(target: unknown, duration: number, vars: { rotationY?: number; rotationX?: number; transformPerspective?: number; transformOrigin?: string; ease?: unknown }): unknown } | undefined;
+declare let Expo: { easeOut?: unknown };
+interface LmAgarApp {
+    storageInfo?: { userInfo?: { xpNeeded?: unknown } | null } | null;
+    API?: { getPriceForPotionSkip?: (secs: number, productId: string, slot: number) => unknown } | null;
+}
+declare let agarApp: LmAgarApp;
 
 /* agario.core.js MiniclipAPI (the official client's own object, agar.io only): compatibility boundary */
 declare var MC: any;
@@ -173,8 +183,7 @@ declare var userid: string | null;
 declare var userfirstname: string | null;
 declare var userlastname: string | null;
 declare var usergender: string | null;
-/* engine/core/agar-config/agar-actions.js (not checked): the level bar of the logged-in account */
-declare function setLevelProgressBar(): void;
+/* setLevelProgressBar: engine/core/agar-config/agar-actions.js (checked) */
 /* master-oauth.js `options`: the login kept in localStorage storeObjectInfo (a stored copy replaces
  * it as parsed: JSON boundary, only these fields are read) */
 interface LmOAuthOptions {

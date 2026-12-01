@@ -65,7 +65,6 @@ interface LmSkinResolverStub extends LmSkinResolver {
 interface Video extends LmSkinImage { }
 
 /* multibox/mb-ghosts.js (checked): _lmMbOwnLive is typed by its JSDoc */
-/* agar-config/agar-actions.js (not checked): drinks a random potion */
-declare function autoRandomPotionDigger(): void;
+/* agar-config/agar-actions.js (checked): drinks a random potion (autoRandomPotionDigger) */
 /* multibox/mb-food-dedup.js (checked): the motion-aware threat of lmDlThreatLevel (_lmThrConf,
  * lmClosestApproach, lmObsMotionConf, lmThrOwnConf) is typed by its JSDoc */

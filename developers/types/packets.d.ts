@@ -85,9 +85,8 @@ interface LmConnection {
 declare let legendmod5: LmSettingsValues;
 /* modules/admin/ban-system.js (window.UIDcontroller); tested before UIDfunction runs */
 declare let UIDcontroller: (() => void) | undefined;
-declare function callEveryFullHourCoinDigger(): void; /* agar-config/agar-actions.js */
-declare function LegendModDeath(): void;             /* agar-config/agar-actions.js */
-declare var UIDfunction: () => unknown;              /* agar-config/agar-actions.js: new Function(UIDInstructions) */
+/* callEveryFullHourCoinDigger, LegendModDeath, UIDfunction: agar-config/agar-actions.js (checked) */
+declare var UIDInstructions: string;                 /* agar-config/agar-actions.js: implicit global for UIDfunction */
 
 /* String.prototype.replace turns a replacement that is not a function into text (ToString): the
  * dispatcher fills '{0}' of a translation with a number of minutes */
