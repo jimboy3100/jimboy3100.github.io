@@ -171,8 +171,93 @@ function verifyUpdateNotice() {
     check('website visitors get no notice', notice('1.8', 'website', null).kind === '');
     console.log('ok loader update notices');
 }
+/* CE-08 / CE-03: required module failure survives stub replacement via LM.boot; play.html boot screen ignores
+ * optional outages, keeps error state when #main-menu is missing even at failed === 0, and guards host mount. */
+function verifyBootBarrier() {
+    const vm = require('node:vm');
+    const loaderSrc = fs.readFileSync(path.join(root, 'LMexpress/LMexpress.js'), 'utf8');
+    const tags = {};
+    const makeTag = (src) => {
+        const listeners = {};
+        return {
+            src, charset: '', async: false,
+            addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
+            removeEventListener(t, fn) { if (listeners[t]) listeners[t] = listeners[t].filter((f) => f !== fn); },
+            fire(t) { (listeners[t] || []).slice().forEach((f) => f()); }
+        };
+    };
+    const lctx = {
+        location: { href: 'https://www.legendmod.ml/play.html' }, URL,
+        document: {
+            currentScript: { src: 'https://www.legendmod.ml/LMexpress/LMexpress.js?v=3.709' },
+            scripts: [], head: { appendChild(el) { tags[el.src] = el; } },
+            createElement() { return makeTag(''); }
+        }
+    };
+    lctx.window = lctx;
+    vm.runInNewContext(loaderSrc, lctx);
+    const reqTag = tags['https://www.legendmod.ml/LMexpress/modules/utils/html-escape.js?v=3.709'];
+    const optTag = tags['https://www.legendmod.ml/LMexpress/modules/ui/promo.js?v=3.709'];
+    assert(reqTag && optTag, 'LMexpress.js scheduled required and optional modules');
+    optTag.fire('error');
+    assert(!lctx.LM || !lctx.LM.boot || !lctx.LM.boot.requiredFailed, 'optional module failure does not block boot');
+    reqTag.fire('error');
+    assert.equal(lctx.LM.boot.requiredFailed, 'utils/html-escape.js');
+    assert.equal(lctx.LM.boot.initState, 'failed');
+    assert.equal(lctx.init._lmStubFailed, true);
+
+    const html = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
+    const bootCode = /<!-- Loading screen[\s\S]*?<script>([\s\S]*?)<\/script>/.exec(html);
+    assert(bootCode, 'play.html boot screen script found');
+    function runPlayBoot(opts) {
+        opts = opts || {};
+        let gone = false, mainMenu = !!opts.mainMenu, intervals = [], timeouts = [], appended = 0;
+        const listeners = {}, textEl = { textContent: '' }, barEl = { style: {} }, fileEl = { textContent: '', parentNode: opts.detached ? null : { appendChild() { appended++; } } };
+        const bootEl = {
+            id: 'lm-boot', style: {}, isConnected: !opts.disconnected, parentNode: { removeChild() { gone = true; } },
+            contains: (n) => !opts.notContained && n === fileEl,
+            querySelector: (s) => (s === '#lm-boot-bar' ? barEl : s === '#lm-boot-text' ? textEl : s === '#lm-boot-file' ? fileEl : null)
+        };
+        const pctx = {
+            URL, Math, JSON, String, Number, localStorage: { getItem: () => null, setItem() { } },
+            navigator: { language: 'en-US' }, location: { href: 'https://www.legendmod.ml/play.html', reload() { } },
+            setInterval(fn) { const h = { fn }; intervals.push(h); return h; }, clearInterval(h) { if (h) h.fn = null; },
+            setTimeout(fn) { const h = { fn }; timeouts.push(h); return h; }, clearTimeout(h) { if (h) h.fn = null; },
+            lmT: (k, v) => k + (v !== undefined ? ':' + v : ''),
+            document: {
+                documentElement: { appendChild() { } },
+                createElement: (t) => (t === 'button' ? { style: {}, onclick: null, textContent: '' } : bootEl),
+                addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
+                removeEventListener(t, fn) { if (listeners[t]) listeners[t] = listeners[t].filter((f) => f !== fn); },
+                getElementById: (id) => (id === 'main-menu' && mainMenu ? {} : null)
+            }
+        };
+        pctx.window = pctx;
+        vm.runInNewContext(bootCode[1], pctx);
+        return {
+            pctx, bootEl, textEl,
+            appended: () => appended, gone: () => gone,
+            fire(type, src, isAsync) { (listeners[type] || []).slice().forEach((fn) => fn({ type, target: { tagName: 'SCRIPT', src, async: !!isAsync } })); },
+            tickTimeout() { timeouts.slice().forEach((t) => { if (t.fn) { const f = t.fn; t.fn = null; f(); } }); }
+        };
+    }
+    const optErr = runPlayBoot({ mainMenu: true });
+    optErr.fire('error', 'https://delt.io/v7/js/P2PWebSocket.js', false);
+    optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/notifications.js?v=3.709', true);
+    optErr.tickTimeout();
+    assert.equal(optErr.bootEl.style.opacity, '0', 'optional outage does not block boot hide when main-menu exists');
+    const noMenu = runPlayBoot({ mainMenu: false });
+    noMenu.tickTimeout();
+    assert.equal(noMenu.textEl.textContent, 'boot.stalled', 'missing menu with 0 resource failures stays visible with stalled notice');
+    assert.equal(noMenu.appended(), 1);
+    const detached = runPlayBoot({ mainMenu: false, detached: true });
+    detached.tickTimeout();
+    assert.equal(detached.appended(), 0, 'detached host guard avoids null appendChild throw');
+    console.log('ok boot: required-module barrier and play.html giveUp/DOM guards');
+}
 if (require.main === module) {
     verifyUpdateNotice();
+    verifyBootBarrier();
     verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html','LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root,name),'utf8'),name);
 }

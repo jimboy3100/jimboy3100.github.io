@@ -89,55 +89,87 @@
             var total = 40, done = 0, failed = 0, gone = false;
             try { total = +localStorage.getItem('lmBootScripts') || 40; } catch (e) { }
             var name = function (src) { return String(src || '').split(/[?#]/)[0].split('/').pop(); };
+            var isRequiredBootScript = function (t) {
+                var src = String((t && t.src) || '');
+                if (!src || t.async) return false;
+                if (t.hasAttribute && t.hasAttribute('data-optional')) return false;
+                try {
+                    var p = new URL(src, location.href).pathname || '';
+                    if (p.indexOf('/LMexpress/') < 0 && p.indexOf('/lib/jquery-') < 0) return false;
+                    if (p.indexOf('/LMexpress/addons/') >= 0 || p.indexOf('/LMexpress/lm_extended_ui.js') >= 0) return false;
+                    if (/\/LMexpress\/modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects))\.js$/i.test(p)) return false;
+                    return true;
+                } catch (e) {
+                    return false;
+                }
+            };
+            var bootInitFailed = function () {
+                var bootState = window.LM && window.LM.boot;
+                if (bootState && (bootState.initState === 'failed' || bootState.requiredFailed)) return true;
+                return !!(window.init && window.init._lmStubFailed);
+            };
             var onLoad = function (e) {
                 var t = e.target;
                 if (gone || !t || t.tagName !== 'SCRIPT' || !t.src) return;
                 done++;
-                if (e.type === 'error') failed++;
+                if (e.type === 'error' && isRequiredBootScript(t)) failed++;
                 bar.style.width = Math.min(95, 3 + 92 * done / total) + '%';
                 file.textContent = (e.type === 'error' ? '! ' : '') + name(t.src) + ' (' + done + ')';
             };
             document.addEventListener('load', onLoad, true);
             document.addEventListener('error', onLoad, true);
+            var wait = null, dclTimer = null, maxTimer = null, stuck = false;
+            var onDcl = function () {
+                try { if (done > 5 && !failed) localStorage.setItem('lmBootScripts', String(done)); } catch (e) { }
+                if (!gone && !stuck && !dclTimer) dclTimer = setTimeout(giveUp, 15000);
+            };
+            var clearTimersAndListeners = function () {
+                clearInterval(wait); wait = null;
+                clearTimeout(dclTimer); dclTimer = null;
+                clearTimeout(maxTimer); maxTimer = null;
+                document.removeEventListener('load', onLoad, true);
+                document.removeEventListener('error', onLoad, true);
+                document.removeEventListener('DOMContentLoaded', onDcl);
+            };
             var hide = function () {
                 if (gone) return;
                 gone = true;
-                document.removeEventListener('load', onLoad, true);
-                document.removeEventListener('error', onLoad, true);
+                clearTimersAndListeners();
                 bar.style.width = '100%';
                 boot.style.opacity = '0';
                 setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 450);
             };
             window._lmBootHide = hide;
-            /* gone as soon as the menu is there (the mod builds it while its scripts run); this waited for
-             * DOMContentLoaded first, which a slow third-party script could hold back */
-            var wait = setInterval(function () {
-                if (document.getElementById('main-menu')) { clearInterval(wait); hide(); }
+            /* gone as soon as the menu is there and no required boot failure occurred (the mod builds it while its
+             * scripts run); this waited for DOMContentLoaded first, which a slow third-party script could hold back */
+            wait = setInterval(function () {
+                if (bootInitFailed()) { giveUp(); return; }
+                if (!failed && document.getElementById('main-menu')) { hide(); }
             }, 100);
-            /* no menu and files that did not load: the page behind is broken, so the screen stays and says so,
-             * with a Reload button (it went away and left the player on that page); the menu coming later
-             * still takes it away. The texts come from lm-en.js and the chosen language when they loaded. */
-            var stuck = false;
+            /* no menu, required files that did not load, or failed init(): keep the boot screen and show Reload */
             var giveUp = function () {
-                if (gone) return;
-                if (!failed || document.getElementById('main-menu')) { clearInterval(wait); hide(); return; }
-                if (stuck) return;
+                if (gone || stuck) return;
+                if (!failed && !bootInitFailed() && document.getElementById('main-menu')) { hide(); return; }
                 stuck = true;
+                clearTimersAndListeners();
                 var tr = typeof window.lmT === 'function';
-                text.textContent = tr ? window.lmT('boot.failed', failed) : failed + ' files did not load. Check your connection, then reload the page.'; // i18n-ok: lmT is not there when its own file did not load
+                if (failed > 0) {
+                    text.textContent = tr ? window.lmT('boot.failed', failed) : failed + ' files did not load. Check your connection, then reload the page.'; // i18n-ok: lmT is not there when its own file did not load
+                } else {
+                    text.textContent = tr ? window.lmT('boot.stalled') : 'Startup did not finish. Reload the page or check browser extensions.'; // i18n-ok: lmT may not be there when startup stalls
+                }
+                var host = file && file.parentNode;
+                if (!host || (boot.isConnected === false) || (boot.contains && !boot.contains(file))) return;
                 var btn = document.createElement('button');
                 btn.textContent = tr ? window.lmT('boot.reload') : 'Reload'; // i18n-ok: as above
                 btn.style.cssText = 'pointer-events:auto;cursor:pointer;margin-top:14px;padding:6px 22px;border:0;border-radius:4px;color:#fff;font:inherit;background:' + (bar.style.background || '#01d9cc') + ';';
                 btn.onclick = function () { location.reload(); };
-                file.parentNode.appendChild(btn);
+                host.appendChild(btn);
             };
             /* every script of the page has run: the menu has at most 15 s more */
-            document.addEventListener('DOMContentLoaded', function () {
-                try { if (done > 5 && !failed) localStorage.setItem('lmBootScripts', String(done)); } catch (e) { }
-                setTimeout(giveUp, 15000);
-            });
-            /* never stays for good (a stuck load still shows what the page has) */
-            setTimeout(giveUp, 90000);
+            document.addEventListener('DOMContentLoaded', onDcl);
+            /* never stays for good: transition to explicit Reload UI rather than abandoning broken state */
+            maxTimer = setTimeout(giveUp, 90000);
         })();
     </script>
     <!-- No service worker any more. Browsers keep a registration after its file is gone: the one at

@@ -36,7 +36,8 @@ loaders['extension+writer'] = read('LMexpress/extension/writer.js') + '\n' + loa
 const agarPage = '<!DOCTYPE html><html><head><meta charset="windows-1252"><title>Agar.io</title></head><body>' +
   '<script>window.__vanilla = 1;</script>' + '<p>agar.io</p>'.repeat(20000) + '<script>window.__vanilla = 2;</script></body></html>';
 const legendPage = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><div id="lm-ok">Legend</div>' +
-  '<script>window.__lmScript = 1;</script><script>function init(v) { window.__lmInit = v; }</script></body></html>';
+  '<!-- /LMexpress/LMexpress.js ' + '.'.repeat(1000) + ' -->' +
+  '<script>window.__lmScript = 1;</script><script>function init(v) { window.__lmInit = v; window.LM = { boot: { initState: "ready" } }; }</script></body></html>';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fail = 0;

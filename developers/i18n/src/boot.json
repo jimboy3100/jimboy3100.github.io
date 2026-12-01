@@ -53,5 +53,23 @@
     "id": "Muat ulang",
     "ja": "再読み込み",
     "it": "Ricarica"
+  },
+  "boot.stalled": {
+    "en": "Startup did not finish. Reload the page or check browser extensions.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }
