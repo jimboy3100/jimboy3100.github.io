@@ -160,5 +160,41 @@
     "id": "· {0} bermain, {1} menonton",
     "ja": "· プレイ中 {0}人、観戦中 {1}人",
     "it": "· in gioco: {0}, spettatori: {1}"
+  },
+  "site.help.playNow": {
+    "en": "Play Now",
+    "el": "Παίξτε τώρα",
+    "es": "Jugar ahora",
+    "bg": "Играй сега",
+    "fr": "Jouer maintenant",
+    "ar": "العب الآن",
+    "zh": "立即遊玩",
+    "ru": "Играть",
+    "de": "Jetzt spielen",
+    "tr": "Şimdi Oyna",
+    "pl": "Graj teraz",
+    "nl": "Speel nu",
+    "pt": "Jogar agora",
+    "id": "Main sekarang",
+    "ja": "今すぐプレイ",
+    "it": "Gioca ora"
+  },
+  "site.help.toggleTheme": {
+    "en": "Toggle Theme",
+    "el": "Αλλαγή θέματος",
+    "es": "Cambiar tema",
+    "bg": "Смяна на темата",
+    "fr": "Changer de thème",
+    "ar": "تبديل السمة",
+    "zh": "切換主題",
+    "ru": "Сменить тему",
+    "de": "Theme wechseln",
+    "tr": "Temayı Değiştir",
+    "pl": "Przełącz motyw",
+    "nl": "Thema wisselen",
+    "pt": "Alternar tema",
+    "id": "Ganti Tema",
+    "ja": "テーマ切り替え",
+    "it": "Cambia tema"
   }
 }

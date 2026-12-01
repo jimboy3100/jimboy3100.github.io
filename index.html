@@ -929,7 +929,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                     <li data-lm-lang-picker title="Language" data-i18n-title="site.language"></li>
                     <li><a name="LMmobile" href="#LMmobile" style="display: none;"><i class="fas fa-mobile-alt lm-nav-icon" aria-hidden="true"></i><span data-i18n="site.index.lmmobile">LMmobile</span></a></li>
                     <li>
-                        <button data-i18n-title="site.index.toggleTheme" id="theme-toggle" class="theme-toggle" title="Toggle Theme">
+                        <button data-i18n-title="site.index.toggleTheme" id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle Theme" data-i18n-aria-label="site.index.toggleTheme" aria-pressed="false" title="Toggle Theme">
                             <i class="fas fa-sun light-theme-icon"></i>
                             <i class="fas fa-moon dark-theme-icon"></i>
                         </button>
@@ -1802,11 +1802,12 @@ GM_xmlhttpRequest({
         // THEME LOGIC
         function toggleTheme() {
             const isDark = document.body.classList.toggle('dark-theme');
-            localStorage.setItem('theme', isDark ? 'dark' : 'light');
+            try { localStorage.setItem('theme', isDark ? 'dark' : 'light'); } catch (_) {}
+            document.getElementById('theme-toggle')?.setAttribute('aria-pressed',String(isDark));
         }
 
         function initTheme() {
-            const savedTheme = localStorage.getItem('theme');
+            let savedTheme; try { savedTheme = localStorage.getItem('theme'); } catch (_) {}
             if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
                 document.body.classList.add('dark-theme');
             }
@@ -1817,7 +1818,9 @@ GM_xmlhttpRequest({
 
         $(document).ready(function() {
             $('#theme-toggle').on('click', toggleTheme);
+            $('#theme-toggle').attr('aria-pressed',String(document.body.classList.contains('dark-theme')));
         });
+        window.addEventListener('storage',function(e){if(e.key==='theme'){const dark=e.newValue==='dark'||(!e.newValue&&matchMedia('(prefers-color-scheme: dark)').matches);document.body.classList.toggle('dark-theme',dark);document.getElementById('theme-toggle')?.setAttribute('aria-pressed',String(dark));}});
 
         function getParameterByName(name, url) {
             if (!url) url = window.location.href;

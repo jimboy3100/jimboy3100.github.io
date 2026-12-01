@@ -719,7 +719,7 @@
 
 .lm-web-clan .page-header{width:min(var(--max-w),calc(100% - 24px));margin:0 auto!important;padding:14px 0 11px!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
 .lm-web-clan .hero-banner-lc{background:none!important;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;width:100%;max-width:none!important;padding:0!important}
-.lm-web-clan .lc-wordmark{display:block;width:min(100%,290px);height:auto;object-fit:contain;border-radius:8px;max-width:100%}
+.lm-web-clan .lc-brand-heading{margin:0;line-height:0;width:min(100%,290px);min-width:0}.lm-web-clan .lc-wordmark{display:block;width:min(100%,290px);height:auto;object-fit:contain;border-radius:8px;max-width:100%}
 .lm-web-clan .lc-social{display:flex;flex-flow:row nowrap;justify-content:center;align-items:center;gap:6px;min-width:0;width:max-content;max-width:100%}
 .lm-web-clan .lc-social a,.lm-web-clan .lc-slide-controls button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:8px;border:1px solid var(--border);border-radius:10px;color:var(--accent);background:var(--lmweb-button,var(--bg-subtle));font:inherit;cursor:pointer}
 .lm-web-clan .lc-social a:hover,.lm-web-clan .lc-slide-controls button:hover{border-color:var(--accent);color:var(--accent)}
@@ -785,10 +785,10 @@
 .lm-web-clan dialog .close-btn{position:absolute;top:-48px;right:0;width:44px;height:44px;border-radius:10px;background:#1f2937;color:#fff;z-index:2;display:grid;place-items:center}
 .lm-web-clan #gallery-lightbox .close-btn{top:12px;right:12px}
 .lm-web-clan #gallery-lightbox img{max-width:100%;max-height:calc(100% - 70px);transform:none}
-@media(min-width:981px){.lm-web-clan .hero-banner-lc{display:grid;grid-template-columns:minmax(0,1fr) 320px minmax(0,1fr);align-items:center;gap:12px}.lm-web-clan .lc-wordmark{grid-column:2;grid-row:1;width:320px;justify-self:center}.lm-web-clan .lc-social{grid-column:3;grid-row:1;justify-self:end;justify-content:flex-end;max-width:none}}
+@media(min-width:981px){.lm-web-clan .hero-banner-lc{display:grid;grid-template-columns:minmax(0,1fr) 320px minmax(0,1fr);align-items:center;gap:12px}.lm-web-clan .lc-brand-heading{grid-column:2;grid-row:1;width:320px;justify-self:center}.lm-web-clan .lc-wordmark{width:100%}.lm-web-clan .lc-social{grid-column:3;grid-row:1;justify-self:end;justify-content:flex-end;max-width:none}}
 @media(max-width:600px){
  .lm-web-clan .page-header{padding:10px 0!important;margin:0 auto!important}
- .lm-web-clan .lc-wordmark{width:min(100%,260px)}
+ .lm-web-clan .lc-brand-heading{width:min(100%,260px)}.lm-web-clan .lc-wordmark{width:100%}
  .lm-web-clan .lc-social{gap:5px}.lm-web-clan .lc-social a{flex-basis:39px}
  .lm-web-clan #nav a{padding:7px 8px!important;font-size:.73rem!important}
  .lm-web-clan #nav .theme-toggle{padding:8px!important}
@@ -832,7 +832,7 @@
 </svg>
 	<header class="page-header lm-brand-header" aria-label="Legend Clan">
 		<div class="hero-banner-lc" id="animatedpromosIframe4">
-			<img class="lc-wordmark lm-brand-wordmark" src="/LMexpress/assets/icons/iconLc.png" alt="Legend Clan">
+			<h1 class="lc-brand-heading"><img class="lc-wordmark lm-brand-wordmark" src="/LMexpress/assets/icons/iconLc.png" alt="Legend Clan"></h1>
 			<div class="lc-social">
 				<a href="https://www.legendmod.ml/Lc/Lc.html" target="_blank" rel="noopener noreferrer" aria-label="Legend Clan website" data-i18n-aria-label="site.banners.lcWebsite" title="Legend Clan website"><i data-i18n-title="site.banners.lcWebsite" id="legendclan"
         class="fas fa-home " title="Website of ℄ Legend Clan" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-home"></use></svg></i></a>
@@ -1754,6 +1754,7 @@
   syncFrameLanguage(frame,window.LMi18n?.lang());
  }));
  window.LMi18n?.onChange(code=>frames.forEach(frame=>syncFrameLanguage(frame,code)));
+ window.addEventListener('storage',e=>{if(e.key==='theme'){html.classList.toggle('dark-theme',e.newValue==='dark'||(!e.newValue&&matchMedia('(prefers-color-scheme: dark)').matches));syncTheme();}});
  function syncTheme(){theme.setAttribute('aria-pressed',String(html.classList.contains('dark-theme')));frames.forEach(syncFrame);}
  theme.addEventListener('click',()=>{write('theme',html.classList.toggle('dark-theme')?'dark':'light');syncTheme();});
  syncTheme();
