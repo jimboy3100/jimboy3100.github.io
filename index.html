@@ -245,9 +245,203 @@
     <link rel="stylesheet" type="text/css" href="/css/website/normalize.css?v=cc05deb16561"
         media="screen">
     <link rel="stylesheet" href="/css/website/public-fonts.css?v=efddb7909847">
-    <link rel="stylesheet" type="text/css" href="/css/website/stylesheet.css?v=ae5578fcdf03"
-        media="screen">
-    <link rel="stylesheet" type="text/css" href="/css/styles.css?v=76a2903803a4" media="all">
+    <style media="screen">
+/* Base document, translated button fallback and responsive heading styles. */
+* {
+  box-sizing: border-box; }
+
+body {
+  padding: 0;
+  background-color: white;
+  margin: 0;
+  font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #606c71;
+  }
+
+a {
+  color: #1e6bb8;
+  text-decoration: none; }
+  a:hover {
+    text-decoration: underline; }
+
+.btn {
+  display: inline-block;
+  margin-bottom: 1rem;
+  margin-left: auto;
+  margin-right: auto;
+  color: rgba(255, 255, 255, 0.7);
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  border-style: solid;
+  border-width: 1px;
+  border-radius: 0.3rem;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s; }
+  .btn + .btn {
+    margin-left: 1rem; }
+
+.btn:hover {
+  color: rgba(255, 255, 255, 0.8);
+  text-decoration: none;
+  background-color: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.3); }
+
+@media screen and (min-width: 64em) {
+  .btn {
+    padding: 0.75rem 1rem; } }
+
+@media screen and (min-width: 42em) and (max-width: 64em) {
+  .btn {
+    padding: 0.6rem 0.9rem;
+    font-size: 0.9rem; } }
+
+@media screen and (max-width: 42em) {
+  .btn {
+    display: block;
+    width: 100%;
+    padding: 0.75rem;
+    font-size: 0.9rem; }
+    .btn + .btn {
+      margin-top: 1rem;
+      margin-left: 0; } }
+
+.page-header {
+  color: #fff;
+  text-align: center;
+  background-color: #159957;
+  background-image: linear-gradient(120deg, #155799, #159957); }
+
+@media screen and (min-width: 64em) {
+  .page-header {
+    padding: 5rem 6rem; } }
+
+@media screen and (min-width: 42em) and (max-width: 64em) {
+  .page-header {
+    padding: 3rem 4rem; } }
+
+@media screen and (max-width: 42em) {
+  .page-header {
+    padding: 2rem 1rem; } }
+
+.project-name {
+  margin-top: 0;
+  margin-bottom: 0.1rem; }
+
+@media screen and (min-width: 64em) {
+  .project-name {
+    font-size: 3.25rem; } }
+
+@media screen and (min-width: 42em) and (max-width: 64em) {
+  .project-name {
+    font-size: 2.25rem; } }
+
+@media screen and (max-width: 42em) {
+  .project-name {
+    font-size: 1.75rem; } }
+
+.project-tagline {
+  margin-bottom: 2rem;
+  font-weight: normal;
+  opacity: 0.7; }
+
+@media screen and (min-width: 64em) {
+  .project-tagline {
+    font-size: 1.25rem; } }
+
+@media screen and (min-width: 42em) and (max-width: 64em) {
+  .project-tagline {
+    font-size: 1.15rem; } }
+
+@media screen and (max-width: 42em) {
+  .project-tagline {
+    font-size: 1rem; } }
+</style>
+    <style>
+/* Legacy navigation baseline retained in its original cascade order. */
+* {
+   box-sizing: border-box;
+}
+
+::-webkit-input-placeholder {
+    color: #d1d1d1 !important;
+}
+
+::-moz-placeholder {
+    color: #d1d1d1 !important;
+}
+
+::-moz-selection {
+    color: #fff !important;
+    background-color: #a06ee1 !important;
+}
+
+::selection {
+    color: #fff !important;
+    background-color: #a06ee1 !important;
+}
+
+body {
+    overflow: hidden;
+}
+
+#navbar {
+    display: flex;
+    justify-content: center;
+    height: 76px;
+    background-color: #fff;
+}
+
+#nav {
+    overflow: hidden;
+}
+
+#nav ul {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    float: left;
+}
+
+#nav ul li {
+    list-style-type: none;
+    margin-left: 8px;
+    float: left;
+}
+
+#nav a {
+    display: block;
+    font-family: "OpenSans-Semibold", sans-serif;
+    font-weight: normal;
+    font-size: 0.8em;
+    color: #969696;
+    border: 2px solid #969696;
+    border-radius: 8px;
+    text-decoration: none;
+    padding: 8px 2px;
+    margin-top: 18px;
+}
+
+#nav a:hover, #nav .active {
+    color: #a06ee1;
+    border-color: #a06ee1;
+    text-decoration: none;
+}
+
+#nav .active {
+    color: #fff;
+    background-color: #a06ee1;
+}
+
+#nav .active:hover {
+    color: #fff;
+}
+
+.skins-wrapper {
+    overflow: hidden;
+    padding: 10px;
+}
+</style>
     <!-- Fav Icon -->
     <link type="image/x-icon" rel="shortcut icon" href="/LMexpress/assets/icons/icon32croped.ico.gif">
     <link rel="icon" type="image/gif" href="/LMexpress/assets/icons/icon32croped.ico.gif">
