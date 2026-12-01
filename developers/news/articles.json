@@ -1,9 +1,9 @@
 [
   {
     "slug": "multibox-full-map-november-2026",
-    "status": "draft",
-    "publishedAt": null,
-    "author": null,
+    "status": "published",
+    "publishedAt": "2026-12-01T19:28:24Z",
+    "author": "Legend Clan",
     "title": "Legend Mod updates Multibox controls and Full Map spectator coverage",
     "description": "The November 28 release notes describe changes to player switching, per-slot controls, spectator coverage and the way the map handles uncertain player identities.",
     "releaseIds": [
@@ -15,7 +15,7 @@
       {
         "heading": "Playing while Full Map is open",
         "paragraphs": [
-          "The recorded releases of November 28, 2026 describe an important change to Legend Mod: Full Map can remain enabled while a player is playing, and Multibox can be used whether Full Map is on or off. Previously separate observation and playing roles now have an explicit coexistence requirement.",
+          "The November 28, 2026 release notes document support for keeping Full Map enabled during play. They also describe Multibox working with Full Map switched on or off, so players can choose whether to use the wider spectator view.",
           "Build 3.707 also documents corrections for cells seen by multiple connections. Split and eat events arriving at different times are intended to be represented once, rather than producing separate copies or inappropriate removal effects."
         ]
       },
