@@ -1,0 +1,449 @@
+diff --git a/src/client.c b/src/client.c
+index a2919f2..bec4a94 100644
+--- a/src/client.c
++++ b/src/client.c
+@@ -25,6 +25,8 @@
+ #endif
+ 
+ #include "net.h"
++#include "world_spectate_status.h"
++#include "world_identity.h"
+ 
+ /* potion_open is defined in server.c (non-static) */
+ struct GameServer;
+@@ -1043,8 +1045,10 @@ static void on_full_map_spectate(
+       &ch->server->players[
+           ch->player_id];
+ 
+-  if (player->cell_count > 0)
++  if (player->cell_count > 0) {
++    lw_world_status(player, LW_WS_DENIED);
+     return;
++  }
+ 
+   if (player->full_map_spectate)
+     return;
+@@ -1057,6 +1061,7 @@ static void on_full_map_spectate(
+         player->id,
+         WORLD_SPECTATE_MAX_NODES);
+ 
++    lw_world_status(player, LW_WS_DENIED);
+     return;
+   }
+ 
+@@ -1073,6 +1078,7 @@ static void on_full_map_spectate(
+   player->spectate = true;
+   player->free_roam = true;
+   player->full_map_spectate = true;
++  player->lm_world_status_sent = LW_WS_NONE;
+ 
+   /*
+    * Clear stale per-connection view tracking before entering world spectate.
+@@ -1103,6 +1109,7 @@ static void on_full_map_spectate(
+   player->center = map_center;
+   player->mouse = map_center;
+   player->mouse_target = map_center;
++  lw_world_status(player, LW_WS_ADMITTED);
+ 
+   INFO_LOG(
+       "[Player %d] Full map spectate: ON capacity=%d tracked=%d\n",
+@@ -4571,7 +4578,13 @@ void client_handle_message(ClientHandler *ch, const uint8_t *data, size_t len) {
+         uint8_t old_caps = ch->lm_caps;
+         ch->lm_caps = len >= 4 ? data[3] : 0;
+         if (ch->player_id >= 0) {
+-          ch->server->players[ch->player_id].lm_caps = ch->lm_caps;
++          Player *cap_player = &ch->server->players[ch->player_id];
++          cap_player->lm_caps = ch->lm_caps;
++          lw_world_id_sync(ch->server, cap_player);
++          if (!(ch->lm_caps & LM_CAP_WORLD_STATUS))
++            cap_player->lm_world_status_sent = LW_WS_NONE;
++          else if (!cap_player->full_map_spectate)
++            lw_world_status(cap_player, LW_WS_READY);
+           /* Event schedule (only when events.tsv has events), once: when
+            * LM_CAP_EVENTS is newly set on this connection. */
+           if ((ch->lm_caps & LM_CAP_EVENTS) && !(old_caps & LM_CAP_EVENTS))
+diff --git a/src/main.c b/src/main.c
+index e7f3109..32f4af1 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -605,6 +605,7 @@ int main(int argc, char **argv) {
+   double tick_us_min = 1e30;
+ 
+   while (!g_stop_requested &&
++         g_server_ptr->last_cell_id != UINT32_MAX &&
+          atomic_load_explicit(
+              &g_running, memory_order_acquire)) {
+     uint64_t now_ms = server_time_ms();
+@@ -785,6 +786,9 @@ int main(int argc, char **argv) {
+   net_stop();
+ 
+   /* Shutdown — broadcast message to all players first */
++  const bool id_exhausted = g_server_ptr->last_cell_id == UINT32_MAX;
++  if (id_exhausted)
++    async_log("[Main] Orderly shutdown: exhausted cell ID namespace\n");
+   async_log("[Main] Stopping...\n");
+   server_send_chat(g_server_ptr, NULL, NULL, "Server updating...");
+   net_flush_all(); /* make sure the message reaches clients */
+@@ -796,5 +800,5 @@ int main(int argc, char **argv) {
+ 
+   async_log("[Main] Done.\n");
+   async_log_shutdown();
+-  return 0;
++  return id_exhausted ? EXIT_FAILURE : EXIT_SUCCESS;
+ }
+diff --git a/src/player.h b/src/player.h
+index 402b1fa..380e618 100644
+--- a/src/player.h
++++ b/src/player.h
+@@ -13,6 +13,8 @@
+ #include <stdint.h>
+ 
+ /* Legend Mod capability bits: optional 4th byte of opcode 240 [0xF0,'L','M',caps] */
++#define LM_CAP_WORLD_ID 0x20 /* opt-in shared raw-ID namespace proof */
++#define LM_CAP_WORLD_STATUS 0x10 /* opt-in native World Spectate status, not absence authority */
+ #define LM_CAP_KILLER_INFO 0x01 /* understands lmKiller (field 40) in the game over */
+ #define LM_CAP_MATCH_HISTORY 0x08 /* may request its server match history (102 type 1080) */
+ #define LM_CAP_EVENTS 0x04      /* understands 102 type 196 (scheduled events, events.tsv) */
+@@ -193,6 +195,8 @@ typedef struct Player {
+   /* Spectate */
+   bool spectate;
+   bool free_roam;
++  uint8_t lm_world_id_sent; /* 0 unannounced, 1 granted, 2 permanently withdrawn */
++  uint8_t lm_world_status_sent; /* last successfully queued WS v1 status */
+   bool full_map_spectate; /* reveal prioritized cells across the map */
+   bool full_map_resync_pending; /* rebuild view after socket backpressure */
+ 
+diff --git a/src/server.c b/src/server.c
+index 1b289c6..c97dda1 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -10,6 +10,8 @@
+ #include "view_diff.h"
+ #include "total_skip.h"
+ #include "spectator_sync.h"
++#include "world_spectate_status.h"
++#include "world_identity.h"
+ #include "fast_math.h"
+ #include "teams.h"
+ 
+@@ -887,6 +889,7 @@ void server_init(GameServer *srv) {
+    */
+ 
+   srv->last_cell_id = 1;
++  srv->lm_world_id_valid = lw_world_id_init(srv->lm_world_id);
+   srv->tick_interval = 40.0;  /* 40ms = 25Hz */
+   srv->leaderboard_type = 49; /* FFA */
+ 
+@@ -1130,7 +1133,9 @@ void server_shutdown(GameServer *srv) {
+ /* ── Cell management ─────────────────────────────────────────── */
+ 
+ Cell *server_alloc_cell(GameServer *server) {
+-  if (!server)
++  /* Zero terminates world-update records. Never wrap or reuse a wire ID
++   * during this world incarnation. Check before touching either pool. */
++  if (!server || server->last_cell_id == UINT32_MAX)
+     return NULL;
+ 
+   Cell *cell = NULL;
+@@ -1193,6 +1198,13 @@ Cell *server_alloc_cell(GameServer *server) {
+ 
+   cell->id =
+       ++server->last_cell_id;
++  /* One-time warning with 2^24-1 IDs remaining, for scheduled maintenance.
++   * The last nonzero ID is legal; main.c stops at the next loop boundary. */
++  if (UNLIKELY(cell->id == UINT32_MAX - 0xffffffu))
++    async_log("[Server] WARNING: cell ID namespace nearing exhaustion; schedule restart (remaining=%u)\n",
++              (unsigned)(UINT32_MAX - cell->id));
++  if (UNLIKELY(cell->id == UINT32_MAX))
++    async_log("[Server] Cell ID namespace exhausted; orderly restart required\n");
+ 
+   cell->created_tick =
+       server->ticks;
+@@ -5605,7 +5617,11 @@ static void server_send_player_updates(GameServer *srv) {
+     /* Cork the socket: all queued packets for this player will be batched
+      * into a single TCP segment. Uncork happens inside net_flush_player(). */
+     net_cork_player(player->conn_id);
+-
++    /* Do not queue new entity records ahead of a pending identity revocation. */
++    if (!lw_world_id_sync(srv, player)) {
++      net_flush_player(player->conn_id);
++      continue;
++    }
+ 
+     /* ═══ WORLD SPECTATOR fast path ═══════════════════════════════
+      *
+@@ -5661,6 +5677,17 @@ static void server_send_player_updates(GameServer *srv) {
+ 
+       player->bp_stall_ticks = 0;
+ 
++      /* Admission must precede every native delta on the wire. If the
++       * entry-handler notification could not queue, retry before building
++       * or committing any native frame. Legacy clients are unaffected. */
++      if ((player->lm_caps & LM_CAP_WORLD_STATUS) &&
++          player->lm_world_status_sent < LW_WS_ADMITTED) {
++        if (!lw_world_status(player, LW_WS_ADMITTED)) {
++          net_flush_player(player->conn_id);
++          continue;
++        }
++      }
++
+       if (server_prune_player_tracking(
+               srv,
+               player) < 0) {
+@@ -5984,6 +6011,11 @@ static void server_send_player_updates(GameServer *srv) {
+       player->force_full_diff_next_tick =
+           total_world_adds >
+           accepted_world_adds;
++      if (player->lm_caps & LM_CAP_WORLD_STATUS) {
++        lw_world_status(player, lw_world_status_after_commit(
++            total_world_adds, accepted_world_adds,
++            world_visible_count, world_commit_count));
++      }
+ 
+       player->full_map_resync_pending = false;
+ 
+diff --git a/src/server.h b/src/server.h
+index 22493db..4e95617 100644
+--- a/src/server.h
++++ b/src/server.h
+@@ -81,6 +81,8 @@ struct GameServer {
+   int pending_free_count;
+   int removed_cell_count;   /* diagnostic only (not used for compaction) */
+   uint32_t last_cell_id;
++  uint8_t lm_world_id[16];
++  bool lm_world_id_valid; /* false if world nonce generation failed */
+ 
+   /* Players */
+   Player players[MAX_PLAYERS];
+diff --git a/src/world_identity.h b/src/world_identity.h
+new file mode 100644
+index 0000000..b0e6c92
+--- /dev/null
++++ b/src/world_identity.h
+@@ -0,0 +1,44 @@
++#ifndef WORLD_IDENTITY_H
++#define WORLD_IDENTITY_H
++#include "net.h"
++#include <stdio.h>
++#include <string.h>
++
++/* One public nonce per world incarnation, never a credential. Fail closed if
++ * the platform cannot supply entropy. No new linked dependency. */
++static inline bool lw_world_id_init(uint8_t token[16]) {
++  memset(token, 0, 16);
++#ifdef _WIN32
++  HMODULE lib = LoadLibraryA("advapi32.dll");
++  if (!lib) return false;
++  typedef BOOLEAN (APIENTRY *RandomFn)(PVOID, ULONG);
++  RandomFn random_fn = (RandomFn)GetProcAddress(lib, "SystemFunction036");
++  bool ok = random_fn && random_fn(token, 16);
++  FreeLibrary(lib);
++#else
++  FILE *f = fopen("/dev/urandom", "rb");
++  if (!f) return false;
++  bool ok = fread(token, 1, 16, f) == 16;
++  fclose(f);
++#endif
++  uint8_t any = 0;
++  for (int i = 0; i < 16; ++i) any |= token[i];
++  return ok && any != 0;
++}
++
++/* Must precede entity updates. Once withdrawn, never grant again on this
++ * connection. All-zero payload revokes the proof. Legacy clients receive none. */
++static inline bool lw_world_id_sync(GameServer *s, Player *p) {
++  if (!p || p->conn_id < 0 || p->lm_world_id_sent == 2) return true;
++  if (!(p->lm_caps & LM_CAP_WORLD_ID) && p->lm_world_id_sent == 0) return true;
++  bool grant = (p->lm_caps & LM_CAP_WORLD_ID) && s->lm_world_id_valid &&
++      s->config.server_scramble_level == 0 && p->scramble_id == 0 &&
++      p->scramble_x == 0.0 && p->scramble_y == 0.0;
++  if (grant && p->lm_world_id_sent == 1) return true;
++  uint8_t bytes[20] = {240, 'I', 'D', 1};
++  if (grant) memcpy(bytes + 4, s->lm_world_id, 16);
++  if (!net_try_queue_to_player(p->conn_id, bytes, sizeof(bytes))) return false;
++  p->lm_world_id_sent = grant ? 1 : 2;
++  return true;
++}
++#endif
+diff --git a/src/world_spectate_status.h b/src/world_spectate_status.h
+new file mode 100644
+index 0000000..de1056a
+--- /dev/null
++++ b/src/world_spectate_status.h
+@@ -0,0 +1,38 @@
++#ifndef WORLD_SPECTATE_STATUS_H
++#define WORLD_SPECTATE_STATUS_H
++
++#include "net.h"
++
++/* Optional server -> client control packet [240,'W','S',version,status].
++ * BASELINE means the prioritized interest set was committed, NOT all entities.
++ * No global negative evidence or gameplay authority is conveyed by this packet. */
++typedef enum {
++  LW_WS_NONE = 0,
++  LW_WS_READY = 1,
++  LW_WS_ADMITTED = 2,
++  LW_WS_DENIED = 3,
++  LW_WS_PARTIAL = 4,
++  LW_WS_BASELINE = 5
++} LwWorldStatus;
++
++static inline bool lw_world_status(Player *p, LwWorldStatus status) {
++  if (!p || p->conn_id < 0 || !(p->lm_caps & LM_CAP_WORLD_STATUS) ||
++      status <= LW_WS_NONE || status > LW_WS_BASELINE)
++    return false;
++  if (p->lm_world_status_sent == (uint8_t)status)
++    return true;
++  const uint8_t bytes[5] = {240, 'W', 'S', 1, (uint8_t)status};
++  if (!net_try_queue_to_player(p->conn_id, bytes, sizeof(bytes)))
++    return false;
++  p->lm_world_status_sent = (uint8_t)status;
++  return true;
++}
++
++/* Called only after the actual world packet was queued and tracking committed. */
++static inline LwWorldStatus lw_world_status_after_commit(
++    int total_adds, int accepted_adds, int visible, int committed) {
++  return total_adds >= 0 && total_adds == accepted_adds &&
++         visible >= 0 && visible == committed
++      ? LW_WS_BASELINE : LW_WS_PARTIAL;
++}
++#endif
+diff --git a/tests/test_cell_id_exhaustion.c b/tests/test_cell_id_exhaustion.c
+new file mode 100644
+index 0000000..78636b0
+--- /dev/null
++++ b/tests/test_cell_id_exhaustion.c
+@@ -0,0 +1,39 @@
++/* Exercise production server_alloc_cell at the wire-ID boundary.
++ * Link this translation unit (assertions enabled) against the CMake server
++ * target's object files EXCEPT main.c, using the same platform libraries.
++ * Run in an isolated test directory. */
++#include "server.h"
++#include "async_log.h"
++#include <assert.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++int main(void) {
++  async_log_init();
++  GameServer *s=calloc(1,sizeof(*s)); assert(s);
++  assert(server_alloc_cell(NULL)==NULL);
++  s->last_cell_id=UINT32_MAX-0xffffffu-1;
++  assert(server_alloc_cell(s)->id==UINT32_MAX-0xffffffu);
++
++  assert(server_alloc_cell(s)->id==UINT32_MAX-0xffffffu+1);
++
++  s->last_cell_id=UINT32_MAX-2;
++  s->lm_world_id_valid=true;
++  Cell *a=server_alloc_cell(s); assert(a&&a->id==UINT32_MAX-1);
++  a->is_removed=true; a->is_pending_free=false;
++  int slot=(int)(a-s->cells); uint32_t generation=a->generation;
++  s->free_list[s->free_count++]=slot;
++  Cell *b=server_alloc_cell(s); assert(b==a&&b->id==UINT32_MAX&&b->generation==generation+1);
++  assert(s->lm_world_id_valid);
++  b->is_removed=true; b->is_pending_free=false;
++  s->free_list[s->free_count++]=slot;
++  int count=s->cell_count, free_count=s->free_count;
++  unsigned char saved[sizeof(Cell)]; memcpy(saved,b,sizeof(saved));
++  for(int i=0;i<32;i++) assert(server_alloc_cell(s)==NULL);
++  assert(s->last_cell_id==UINT32_MAX&&s->cell_count==count&&s->free_count==free_count);
++  assert(!memcmp(saved,b,sizeof(saved)));
++  s->free_count=0; assert(server_alloc_cell(s)==NULL&&s->cell_count==count);
++  s->last_cell_id=10; s->cell_count=MAX_CELLS; assert(server_alloc_cell(s)==NULL&&s->last_cell_id==10);
++  free(s); async_log_shutdown(); puts("cell ID exhaustion: all assertions passed"); return 0;
++}
+diff --git a/tests/test_world_identity.c b/tests/test_world_identity.c
+new file mode 100644
+index 0000000..401d5fc
+--- /dev/null
++++ b/tests/test_world_identity.c
+@@ -0,0 +1,35 @@
++/* gcc -std=gnu17 -Isrc -Ibots/c_bots tests/test_world_identity.c -o id-test */
++#include "world_identity.h"
++#include <assert.h>
++#include <stdlib.h>
++#include <stdio.h>
++static int attempts;
++static bool queue_ok;
++static uint8_t last[20];
++bool net_try_queue_to_player(int conn_id,const uint8_t *d,size_t n) {
++  assert(conn_id==7 && n==sizeof(last)); ++attempts; memcpy(last,d,n); return queue_ok;
++}
++int main(void) {
++  GameServer *s=calloc(1,sizeof(*s)); assert(s);
++  static Player p; p.conn_id=7; s->lm_world_id_valid=true;
++  memset(s->lm_world_id,42,16);
++  assert(lw_world_id_sync(s,&p)&&attempts==0);
++  p.lm_caps=LM_CAP_WORLD_ID;
++  assert(!lw_world_id_sync(s,&p)&&p.lm_world_id_sent==0);
++  queue_ok=true;
++  assert(lw_world_id_sync(s,&p)&&p.lm_world_id_sent==1&&attempts==2);
++  assert(last[0]==240&&last[1]=='I'&&last[2]=='D'&&last[3]==1&&last[19]==42);
++  assert(lw_world_id_sync(s,&p)&&attempts==2);
++  s->lm_world_id_valid=false; queue_ok=false;
++  assert(!lw_world_id_sync(s,&p)&&p.lm_world_id_sent==1);
++  queue_ok=true;
++  assert(lw_world_id_sync(s,&p)&&p.lm_world_id_sent==2&&last[19]==0);
++  s->lm_world_id_valid=true;
++  assert(lw_world_id_sync(s,&p)&&attempts==4);
++  p.lm_world_id_sent=0; s->config.server_scramble_level=1;
++  assert(lw_world_id_sync(s,&p)&&p.lm_world_id_sent==2&&last[4]==0);
++  p.lm_world_id_sent=0; s->config.server_scramble_level=0; p.scramble_x=5;
++  assert(lw_world_id_sync(s,&p)&&p.lm_world_id_sent==2);
++  uint8_t token[16]; assert(lw_world_id_init(token));
++  free(s); puts("world identity assertions passed"); return 0;
++}
+diff --git a/tests/test_world_spectate_status.c b/tests/test_world_spectate_status.c
+new file mode 100644
+index 0000000..8d57c61
+--- /dev/null
++++ b/tests/test_world_spectate_status.c
+@@ -0,0 +1,46 @@
++/* gcc -std=gnu17 -Isrc -Ibots/c_bots tests/test_world_spectate_status.c -o ws-status-test */
++#include "world_spectate_status.h"
++#include <assert.h>
++#include <stdio.h>
++#include <string.h>
++static int attempts;
++static bool queue_ok;
++static uint8_t last[5];
++bool net_try_queue_to_player(int conn_id, const uint8_t *data, size_t len) {
++  assert(conn_id == 7 && len == sizeof(last));
++  ++attempts;
++  memcpy(last, data, len);
++  return queue_ok;
++}
++int main(void) {
++  static Player p;
++  p.conn_id = 7;
++  assert(!lw_world_status(&p, LW_WS_READY) && attempts == 0);
++  p.lm_caps = LM_CAP_WORLD_STATUS;
++  assert(!lw_world_status(&p, LW_WS_READY) && p.lm_world_status_sent == 0);
++  queue_ok = true;
++  assert(lw_world_status(&p, LW_WS_READY) && attempts == 2);
++  assert(last[0] == 240 && last[1] == 'W' && last[2] == 'S' &&
++         last[3] == 1 && last[4] == LW_WS_READY);
++  assert(lw_world_status(&p, LW_WS_READY) && attempts == 2);
++  assert(lw_world_status(&p, LW_WS_ADMITTED) && attempts == 3);
++  assert(lw_world_status_after_commit(2049, 2048, 2049, 2048) == LW_WS_PARTIAL);
++  assert(lw_world_status_after_commit(1, 1, 2049, 2048) == LW_WS_PARTIAL);
++  assert(lw_world_status_after_commit(1, 1, 2049, 2049) == LW_WS_BASELINE);
++  assert(lw_world_status_after_commit(0, 0, 0, 0) == LW_WS_BASELINE);
++  assert(lw_world_status_after_commit(-1, -1, 0, 0) == LW_WS_PARTIAL);
++  assert(lw_world_status(&p, LW_WS_PARTIAL) && attempts == 4);
++  queue_ok = false;
++  assert(!lw_world_status(&p, LW_WS_BASELINE) && p.lm_world_status_sent == LW_WS_PARTIAL);
++  queue_ok = true;
++  assert(lw_world_status(&p, LW_WS_BASELINE) && attempts == 6);
++  assert(lw_world_status(&p, LW_WS_PARTIAL) && attempts == 7);
++  assert(lw_world_status(&p, LW_WS_DENIED) && attempts == 8);
++  p.lm_caps = 0;
++  assert(!lw_world_status(&p, LW_WS_READY) && attempts == 8);
++  p.lm_caps = LM_CAP_WORLD_STATUS; p.conn_id = -1;
++  assert(!lw_world_status(&p, LW_WS_READY) && attempts == 8);
++  assert(!lw_world_status(NULL, LW_WS_READY) && attempts == 8);
++  puts("world spectate status: all assertions passed");
++  return 0;
++}
