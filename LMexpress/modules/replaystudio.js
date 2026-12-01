@@ -1095,7 +1095,7 @@
      * (playerCellIDs) come back with the copy: an Expanding Land "clear all" while alive (its
      * resync) keeps them, the cells come again with the same ids and no opcode 32 (the
      * dispatcher's case 18; any other "clear all" drops them again when it is handled), and the
-     * next world update builds its lookup (_playerCellIDSet) from the list. P.base has none (the
+     * next world update builds its lookup (_playerCellIDSet) from the list. P.base has an empty list (the
      * world was just emptied). */
     var CARRY = ['mapMinX', 'mapMinY', 'mapMaxX', 'mapMaxY', 'mapMidX', 'mapMidY', 'mapOffsetX', 'mapOffsetY', 'mapOffset', 'mapOffsetFixed',
         'mapSize', 'mapTier', 'viewMinX', 'viewMinY', 'viewMaxX', 'viewMaxY', '_lmServerBorder', 'isLegendWorld', 'gameMode',
