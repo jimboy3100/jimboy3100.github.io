@@ -54,22 +54,7 @@
     "it": "Tabella di confronto delle funzioni"
   },
   "site.compare.supportedNotSupportedPartial": {
-    "en": "✓ = Supported ✗ = Not supported ~ = Partial",
-    "el": "✓ = Υποστηρίζεται ✗ = Δεν υποστηρίζεται ~ = Μερικώς",
-    "es": "✓ = Compatible ✗ = No compatible ~ = Parcial",
-    "bg": "✓ = Поддържа се ✗ = Не се поддържа ~ = Частично",
-    "fr": "✓ = Pris en charge ✗ = Non pris en charge ~ = Partiel",
-    "ar": "✓ = مدعوم ✗ = غير مدعوم ~ = جزئي",
-    "zh": "✓ = 支援 ✗ = 不支援 ~ = 部分支援",
-    "ru": "✓ = Поддерживается ✗ = Не поддерживается ~ = Частично",
-    "de": "✓ = Unterstützt ✗ = Nicht unterstützt ~ = Teilweise",
-    "tr": "✓ = Destekleniyor ✗ = Desteklenmiyor ~ = Kısmen",
-    "pl": "✓ = Obsługiwane ✗ = Nieobsługiwane ~ = Częściowo",
-    "nl": "✓ = Ondersteund ✗ = Niet ondersteund ~ = Gedeeltelijk",
-    "pt": "✓ = Suportado ✗ = Não suportado ~ = Parcial",
-    "id": "✓ = Didukung ✗ = Tidak didukung ~ = Sebagian",
-    "ja": "✓ = 対応 ✗ = 非対応 ~ = 一部対応",
-    "it": "✓ = Supportato ✗ = Non supportato ~ = Parziale"
+    "en": "✓ = Supported ✗ = Not supported ~ = Partial  ? = Not verified"
   },
   "site.compare.feature": {
     "en": "Feature",
@@ -683,42 +668,6 @@
     "ja": "公式agar.io",
     "it": "agar.io ufficiale"
   },
-  "site.compare.sigmallySupport": {
-    "en": "Sigmally support",
-    "el": "Υποστήριξη Sigmally",
-    "es": "Compatibilidad con Sigmally",
-    "bg": "Поддръжка на Sigmally",
-    "fr": "Compatibilité Sigmally",
-    "ar": "دعم Sigmally",
-    "zh": "Sigmally 支援",
-    "ru": "Поддержка Sigmally",
-    "de": "Sigmally-Unterstützung",
-    "tr": "Sigmally desteği",
-    "pl": "Obsługa Sigmally",
-    "nl": "Sigmally-ondersteuning",
-    "pt": "Suporte ao Sigmally",
-    "id": "Dukungan Sigmally",
-    "ja": "Sigmally対応",
-    "it": "Supporto Sigmally"
-  },
-  "site.compare.senpaIoSupport": {
-    "en": "Senpa.io support",
-    "el": "Υποστήριξη Senpa.io",
-    "es": "Compatibilidad con Senpa.io",
-    "bg": "Поддръжка на Senpa.io",
-    "fr": "Compatibilité Senpa.io",
-    "ar": "دعم Senpa.io",
-    "zh": "Senpa.io 支援",
-    "ru": "Поддержка Senpa.io",
-    "de": "Senpa.io-Unterstützung",
-    "tr": "Senpa.io desteği",
-    "pl": "Obsługa Senpa.io",
-    "nl": "Senpa.io-ondersteuning",
-    "pt": "Suporte ao Senpa.io",
-    "id": "Dukungan Senpa.io",
-    "ja": "Senpa.io対応",
-    "it": "Supporto Senpa.io"
-  },
   "site.compare.gotaIoSupport": {
     "en": "Gota.io support",
     "el": "Υποστήριξη Gota.io",
@@ -1206,22 +1155,7 @@
     "it": "<strong>Legend Mod</strong> e <strong>Delta</strong> sono oggi le due mod per agar.io con più funzioni, entrambe molto più avanti di Ogario e HSLO. Legend Mod si distingue per il supporto gamepad, il rotatore di skin, l'accelerazione WASM, la macro di movimento inverso e per essere completamente open source. Ha anche il supporto mobile nativo e un proprio server privato (Expanding Land)."
   },
   "site.compare.deltaIsAPowerhouse": {
-    "en": "<strong>Delta</strong> is a powerhouse with its own impressive strengths: three separate rendering engines (Canvas, Pixi, WebGL) with custom shaders, video skins (MP4/WebM), AI minion bots, multi-viewport spectating (1×/4×/16×), a full account system with Google/Facebook login, P2P WebRTC support, a modding API, and its own private servers at delt.io with multiple game modes. Both mods support Sigmally and Senpa.io.",
-    "el": "Το <strong>Delta</strong> είναι πανίσχυρο με τα δικά του σημαντικά πλεονεκτήματα: τρεις ξεχωριστές μηχανές σχεδίασης (Canvas, Pixi, WebGL) με προσαρμοσμένους shaders, video skins (MP4/WebM), bots minion με AI, παρακολούθηση σε πολλές προβολές (1×/4×/16×), πλήρες σύστημα λογαριασμών με σύνδεση Google/Facebook, υποστήριξη P2P WebRTC, API για modding και δικούς του ιδιωτικούς servers στο delt.io με πολλά είδη παιχνιδιού. Και τα δύο mods υποστηρίζουν Sigmally και Senpa.io.",
-    "es": "<strong>Delta</strong> es una bestia con sus propios puntos fuertes: tres motores de renderizado distintos (Canvas, Pixi, WebGL) con shaders personalizados, video skins (MP4/WebM), bots minion con IA, espectador con varias vistas (1×/4×/16×), un sistema de cuentas completo con inicio de sesión de Google/Facebook, compatibilidad con P2P WebRTC, una API de modding y sus propios servidores privados en delt.io con varios modos de juego. Ambos mods son compatibles con Sigmally y Senpa.io.",
-    "bg": "<strong>Delta</strong> е истинска сила със свои впечатляващи предимства: три отделни двигателя за рендиране (Canvas, Pixi, WebGL) със собствени шейдъри, видео скинове (MP4/WebM), AI ботове миньони, наблюдение в няколко изгледа (1×/4×/16×), пълна система с акаунти с вход през Google/Facebook, поддръжка на P2P WebRTC, API за модинг и собствени частни сървъри на delt.io с няколко режима на игра. И двата мода поддържат Sigmally и Senpa.io.",
-    "fr": "<strong>Delta</strong> est un poids lourd avec ses propres atouts impressionnants : trois moteurs de rendu distincts (Canvas, Pixi, WebGL) avec shaders personnalisés, video skins (MP4/WebM), bots minion avec IA, mode spectateur multi-vues (1×/4×/16×), un système de comptes complet avec connexion Google/Facebook, la prise en charge P2P WebRTC, une API de modding et ses propres serveurs privés sur delt.io avec plusieurs modes de jeu. Les deux mods sont compatibles avec Sigmally et Senpa.io.",
-    "ar": "<strong>Delta</strong> قوة حقيقية بمزايا مبهرة خاصة به: ثلاثة محركات رسم منفصلة (Canvas وPixi وWebGL) مع مظلّلات مخصصة، وسكنات فيديو (MP4/WebM)، وبوتات minion بالذكاء الاصطناعي، ومشاهدة بعدة نوافذ عرض (1×/4×/16×)، ونظام حسابات كامل مع تسجيل الدخول عبر Google/Facebook، ودعم P2P WebRTC، وواجهة API للتعديل، وخوادمه الخاصة على delt.io بأنماط لعب متعددة. كلا الموديْن يدعمان Sigmally وSenpa.io.",
-    "zh": "<strong>Delta</strong> 實力強大，擁有自己的亮眼優勢：三套獨立繪製引擎（Canvas、Pixi、WebGL）與自訂著色器、影片造型 (MP4/WebM)、AI 小兵機器人、多視窗觀戰 (1×/4×/16×)、支援 Google/Facebook 登入的完整帳號系統、P2P WebRTC 支援、模組 API，以及位於 delt.io、提供多種遊戲模式的自有私人伺服器。兩款模組都支援 Sigmally 與 Senpa.io。",
-    "ru": "<strong>Delta</strong> — мощный мод со своими впечатляющими сильными сторонами: три отдельных движка отрисовки (Canvas, Pixi, WebGL) со своими шейдерами, видеоскины (MP4/WebM), ИИ-боты миньоны, наблюдение в нескольких окнах (1×/4×/16×), полноценная система аккаунтов со входом через Google/Facebook, поддержка P2P WebRTC, API для моддинга и собственные приватные серверы на delt.io с несколькими игровыми режимами. Оба мода поддерживают Sigmally и Senpa.io.",
-    "de": "<strong>Delta</strong> ist ein Kraftpaket mit eigenen beeindruckenden Stärken: drei separate Rendering-Engines (Canvas, Pixi, WebGL) mit eigenen Shadern, Video-Skins (MP4/WebM), KI-Minion-Bots, Zuschauen mit mehreren Ansichten (1×/4×/16×), ein vollständiges Kontosystem mit Google/Facebook-Login, P2P WebRTC-Unterstützung, eine Modding-API und eigene private Server auf delt.io mit mehreren Spielmodi. Beide Mods unterstützen Sigmally und Senpa.io.",
-    "tr": "<strong>Delta</strong> kendine has etkileyici güçlü yanlarıyla tam bir canavar: özel shader'larla üç ayrı çizim motoru (Canvas, Pixi, WebGL), video skinler (MP4/WebM), yapay zekâlı minion botları, çoklu görünümde izleme (1×/4×/16×), Google/Facebook girişli eksiksiz bir hesap sistemi, P2P WebRTC desteği, bir modding API'si ve delt.io'da birden çok oyun modu sunan kendi özel sunucuları. İki mod da Sigmally ve Senpa.io'yu destekliyor.",
-    "pl": "<strong>Delta</strong> to potęga z własnymi imponującymi atutami: trzy oddzielne silniki renderowania (Canvas, Pixi, WebGL) z własnymi shaderami, video skiny (MP4/WebM), boty minionów z AI, obserwowanie w wielu widokach (1×/4×/16×), pełny system kont z logowaniem przez Google/Facebook, obsługa P2P WebRTC, API do modowania oraz własne prywatne serwery na delt.io z wieloma trybami gry. Oba mody obsługują Sigmally i Senpa.io.",
-    "nl": "<strong>Delta</strong> is een krachtpatser met eigen indrukwekkende sterke punten: drie aparte rendering-engines (Canvas, Pixi, WebGL) met eigen shaders, videoskins (MP4/WebM), AI-minionbots, toekijken met meerdere beelden (1×/4×/16×), een volledig accountsysteem met Google/Facebook-login, P2P WebRTC-ondersteuning, een modding-API en eigen privéservers op delt.io met meerdere spelmodi. Beide mods ondersteunen Sigmally en Senpa.io.",
-    "pt": "O <strong>Delta</strong> é um mod poderoso com pontos fortes impressionantes: três motores de renderização separados (Canvas, Pixi, WebGL) com shaders personalizados, skins em vídeo (MP4/WebM), bots minion com IA, espectar com várias telas (1×/4×/16×), um sistema de contas completo com login pelo Google/Facebook, suporte a P2P WebRTC, uma API de mods e os seus próprios servidores privados em delt.io com vários modos de jogo. Os dois mods funcionam no Sigmally e no Senpa.io.",
-    "id": "<strong>Delta</strong> juga sangat kuat dengan keunggulannya sendiri: tiga mesin rendering terpisah (Canvas, Pixi, WebGL) dengan shader kustom, skin video (MP4/WebM), bot minion AI, spectate multi-viewport (1×/4×/16×), sistem akun lengkap dengan login Google/Facebook, dukungan P2P WebRTC, API modding, dan server privat sendiri di delt.io dengan banyak mode game. Kedua mod ini mendukung Sigmally dan Senpa.io.",
-    "ja": "<strong>Delta</strong>も独自の強みを持つ強力なModです。カスタムシェーダー対応の3つの描画エンジン（Canvas、Pixi、WebGL）、動画スキン（MP4/WebM）、AIミニオンボット、マルチ画面観戦（1×/4×/16×）、Google/Facebookログインに対応した本格的なアカウントシステム、P2P WebRTC対応、Mod用API、そして複数のゲームモードを備えたdelt.ioの独自プライベートサーバーがあります。どちらのModもSigmallyとSenpa.ioに対応しています。",
-    "it": "<strong>Delta</strong> è una potenza con i suoi notevoli punti di forza: tre motori di rendering separati (Canvas, Pixi, WebGL) con shader personalizzati, skin video (MP4/WebM), bot minion con IA, modalità spettatore multi-visuale (1×/4×/16×), un sistema di account completo con accesso Google/Facebook, supporto P2P WebRTC, un'API di modding e i propri server privati su delt.io con più modalità di gioco. Entrambe le mod supportano Sigmally e Senpa.io."
+    "en": "<strong>Delta</strong> is a powerhouse with its own impressive strengths: three separate rendering engines (Canvas, Pixi, WebGL) with custom shaders, video skins (MP4/WebM), AI minion bots, multi-viewport spectating (1×/4×/16×), a full account system with Google/Facebook login, P2P WebRTC support, a modding API, and its own private servers at delt.io with multiple game modes."
   },
   "site.compare.bottomLineBothLegend": {
     "en": "<strong>Bottom line:</strong> Both Legend Mod and Delta are excellent choices. Legend Mod is the best pick if you want open source, gamepad, and mobile support. Delta is the best pick if you want video skins, AI bots, multi-viewport spectating, and an account system. Either way, you're getting a top-tier mod.",
@@ -1258,5 +1192,8 @@
     "id": "Dibuat oleh proyek Legend Mod, jadi ini bukan ulasan netral: tabel menunjukkan apa yang kami ketahui tentang setiap mod pada 2026. Mod lain juga terus berubah, jadi cek halaman mereka sendiri untuk melihat apa yang mereka tawarkan sekarang.",
     "ja": "この比較はLegend Modプロジェクトが作成したもので、中立的なレビューではありません。表は2026年時点で私たちが把握している各Modの情報です。他のModも変わっていくので、現在の機能はそれぞれの公式ページで確認してください。",
     "it": "Realizzato dal progetto Legend Mod, quindi non è una recensione neutrale: la tabella mostra ciò che sappiamo di ogni mod nel 2026. Anche le altre mod cambiano, quindi controlla le loro pagine per vedere cosa offrono ora."
+  },
+  "site.compare.agar2Support": {
+    "en": "Agar2 support"
   }
 }

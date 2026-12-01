@@ -7307,5 +7307,8 @@
   "site.index.faqFreeAnswer": {
     "en": "Legend Mod is available free of charge as a userscript and extension. The source code is available on <a href=\"https://github.com/jimboy3100/jimboy3100.github.io/\" target=\"_blank\" rel=\"noopener\">GitHub</a>.",
     "el": "Το Legend Mod διατίθεται δωρεάν ως userscript και επέκταση. Ο πηγαίος κώδικας είναι διαθέσιμος στο <a href=\"https://github.com/jimboy3100/jimboy3100.github.io/\" target=\"_blank\" rel=\"noopener\">GitHub</a>."
+  },
+  "site.index.featureAgar2": {
+    "en": "Agar2"
   }
 }

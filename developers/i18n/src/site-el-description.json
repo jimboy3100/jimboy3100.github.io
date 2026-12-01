@@ -522,22 +522,7 @@
     "it": "<b>[Ctrl + Shift + `]</b> — Imposta un nuovo nick (salvato per sempre)"
   },
   "site.el.description.supportedGamesAgarIo": {
-    "en": "Supported games: Agar.io, MooMoo.io, Diep.io, Surviv.io, Zombs.io, Agma.io, Agar.pro, Germs.io, Senpa.io, and Expanding Land.",
-    "el": "Υποστηριζόμενα games: Agar.io, MooMoo.io, Diep.io, Surviv.io, Zombs.io, Agma.io, Agar.pro, Germs.io, Senpa.io και Expanding Land.",
-    "es": "Juegos compatibles: Agar.io, MooMoo.io, Diep.io, Surviv.io, Zombs.io, Agma.io, Agar.pro, Germs.io, Senpa.io y Expanding Land.",
-    "bg": "Поддържани игри: Agar.io, MooMoo.io, Diep.io, Surviv.io, Zombs.io, Agma.io, Agar.pro, Germs.io, Senpa.io и Expanding Land.",
-    "fr": "Jeux pris en charge : Agar.io, MooMoo.io, Diep.io, Surviv.io, Zombs.io, Agma.io, Agar.pro, Germs.io, Senpa.io et Expanding Land.",
-    "ar": "الألعاب المدعومة: Agar.io وMooMoo.io وDiep.io وSurviv.io وZombs.io وAgma.io وAgar.pro وGerms.io وSenpa.io وExpanding Land.",
-    "zh": "支援的遊戲：Agar.io、MooMoo.io、Diep.io、Surviv.io、Zombs.io、Agma.io、Agar.pro、Germs.io、Senpa.io 和 Expanding Land。",
-    "ru": "Поддерживаемые игры: Agar.io, MooMoo.io, Diep.io, Surviv.io, Zombs.io, Agma.io, Agar.pro, Germs.io, Senpa.io и Expanding Land.",
-    "de": "Unterstützte Spiele: Agar.io, MooMoo.io, Diep.io, Surviv.io, Zombs.io, Agma.io, Agar.pro, Germs.io, Senpa.io und Expanding Land.",
-    "tr": "Desteklenen oyunlar: Agar.io, MooMoo.io, Diep.io, Surviv.io, Zombs.io, Agma.io, Agar.pro, Germs.io, Senpa.io ve Expanding Land.",
-    "pl": "Obsługiwane gry: Agar.io, MooMoo.io, Diep.io, Surviv.io, Zombs.io, Agma.io, Agar.pro, Germs.io, Senpa.io i Expanding Land.",
-    "nl": "Ondersteunde games: Agar.io, MooMoo.io, Diep.io, Surviv.io, Zombs.io, Agma.io, Agar.pro, Germs.io, Senpa.io en Expanding Land.",
-    "pt": "Jogos suportados: Agar.io, MooMoo.io, Diep.io, Surviv.io, Zombs.io, Agma.io, Agar.pro, Germs.io, Senpa.io e Expanding Land.",
-    "id": "Game yang didukung: Agar.io, MooMoo.io, Diep.io, Surviv.io, Zombs.io, Agma.io, Agar.pro, Germs.io, Senpa.io, dan Expanding Land.",
-    "ja": "対応ゲーム：Agar.io、MooMoo.io、Diep.io、Surviv.io、Zombs.io、Agma.io、Agar.pro、Germs.io、Senpa.io、Expanding Land。",
-    "it": "Giochi supportati: Agar.io, MooMoo.io, Diep.io, Surviv.io, Zombs.io, Agma.io, Agar.pro, Germs.io, Senpa.io ed Expanding Land."
+    "en": "Supported games: Agar.io, MooMoo.io, Diep.io, Surviv.io, Zombs.io, Agma.io, Agar.pro, Germs.io, and Expanding Land."
   },
   "site.el.description.free50BotsUser": {
     "en": "🤖 FREE 50 Bots (User-Side)",
@@ -738,22 +723,7 @@
     "it": "Questo script funziona su questi giochi con supporto completo alle macro:"
   },
   "site.el.description.agarIoMoomooIo": {
-    "en": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land",
-    "el": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land",
-    "es": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land",
-    "bg": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land",
-    "fr": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land",
-    "ar": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land",
-    "zh": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land",
-    "ru": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land",
-    "de": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land",
-    "tr": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land",
-    "pl": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land",
-    "nl": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land",
-    "pt": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land",
-    "id": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land",
-    "ja": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land",
-    "it": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Senpa.io • Expanding Land"
+    "en": "Agar.io • MooMoo.io • Diep.io • Surviv.io • Zombs.io • Agma.io • Agar.pro • Germs.io • Expanding Land"
   },
   "site.el.description.androidApp": {
     "en": "📱 Android App",

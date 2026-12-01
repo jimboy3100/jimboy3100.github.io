@@ -468,40 +468,7 @@
     "it": "🌐 Server"
   },
   "site.faq.doesLegendModWork": {
-    "en": "Does Legend Mod work on Sigmally and Senpa.io?",
-    "el": "Λειτουργεί το Legend Mod σε Sigmally και Senpa.io;",
-    "es": "¿Funciona Legend Mod en Sigmally y Senpa.io?",
-    "bg": "Работи ли Legend Mod в Sigmally и Senpa.io?",
-    "fr": "Legend Mod fonctionne-t-il sur Sigmally et Senpa.io ?",
-    "ar": "هل يعمل Legend Mod على Sigmally وSenpa.io؟",
-    "zh": "Legend Mod 能在 Sigmally 和 Senpa.io 上使用嗎？",
-    "ru": "Работает ли Legend Mod на Sigmally и Senpa.io?",
-    "de": "Funktioniert Legend Mod auf Sigmally und Senpa.io?",
-    "tr": "Legend Mod, Sigmally ve Senpa.io'da çalışıyor mu?",
-    "pl": "Czy Legend Mod działa na Sigmally i Senpa.io?",
-    "nl": "Werkt Legend Mod op Sigmally en Senpa.io?",
-    "pt": "O Legend Mod funciona no Sigmally e no Senpa.io?",
-    "id": "Apakah Legend Mod bisa dipakai di Sigmally dan Senpa.io?",
-    "ja": "Legend ModはSigmallyやSenpa.ioでも使えますか？",
-    "it": "Legend Mod funziona su Sigmally e Senpa.io?"
-  },
-  "site.faq.yesLegendModIs4": {
-    "en": "Yes! Legend Mod supports <strong>multiple game servers</strong>: official agar.io, Sigmally, and Senpa.io. All macros, skins, and features work across all supported servers. You can also play on <strong>Expanding Land</strong> — Legend Mod's own private server with up to 3840 players per arena at <a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a>.",
-    "el": "Ναι! Το Legend Mod υποστηρίζει <strong>πολλούς game servers</strong>: επίσημο agar.io, Sigmally και Senpa.io. Όλα τα macros, τα skins και οι λειτουργίες δουλεύουν σε όλους τους υποστηριζόμενους servers. Μπορείτε επίσης να παίξετε στο <strong>Expanding Land</strong> — τον δικό ιδιωτικό server του Legend Mod με έως 3840 παίκτες ανά αρένα στο <a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a>.",
-    "es": "¡Sí! Legend Mod es compatible con <strong>varios servidores de juego</strong>: agar.io oficial, Sigmally y Senpa.io. Todas las macros, skins y funciones funcionan en todos los servidores compatibles. También puedes jugar en <strong>Expanding Land</strong>, el servidor privado propio de Legend Mod con hasta 3840 jugadores por arena, en <a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a>.",
-    "bg": "Да! Legend Mod поддържа <strong>няколко игрови сървъра</strong>: официалния agar.io, Sigmally и Senpa.io. Всички макроси, скинове и функции работят на всички поддържани сървъри. Можете да играете и на <strong>Expanding Land</strong> — собствения частен сървър на Legend Mod с до 3840 играчи на арена, на <a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a>.",
-    "fr": "Oui ! Legend Mod est compatible avec <strong>plusieurs serveurs de jeu</strong> : agar.io officiel, Sigmally et Senpa.io. Toutes les macros, skins et fonctionnalités marchent sur tous les serveurs pris en charge. Vous pouvez aussi jouer sur <strong>Expanding Land</strong>, le serveur privé de Legend Mod qui accueille jusqu'à 3840 joueurs par arène, sur <a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a>.",
-    "ar": "نعم! Legend Mod يدعم <strong>عدة خوادم لعب</strong>: agar.io الرسمي وSigmally وSenpa.io. تعمل جميع الماكرو والسكنات والميزات على كل الخوادم المدعومة. ويمكنك أيضًا اللعب على <strong>Expanding Land</strong> — الخادم الخاص بـ Legend Mod الذي يتسع لما يصل إلى 3840 لاعبًا في كل ساحة، على <a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a>.",
-    "zh": "可以！Legend Mod <strong>支援多個遊戲伺服器</strong>：官方 agar.io、Sigmally 和 Senpa.io。所有巨集、造型與功能在所有支援的伺服器上都能使用。你也可以在 <strong>Expanding Land</strong> 上遊玩，這是 Legend Mod 自己的私人伺服器，每個競技場最多可容納 3840 名玩家，網址為 <a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a>。",
-    "ru": "Да! Legend Mod поддерживает <strong>несколько игровых серверов</strong>: официальный agar.io, Sigmally и Senpa.io. Все макросы, скины и функции работают на всех поддерживаемых серверах. Также можно играть на <strong>Expanding Land</strong> — собственном приватном сервере Legend Mod до 3840 игроков на арене, на <a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a>.",
-    "de": "Ja! Legend Mod unterstützt <strong>mehrere Spielserver</strong>: das offizielle agar.io, Sigmally und Senpa.io. Alle Makros, Skins und Funktionen laufen auf allen unterstützten Servern. Du kannst auch auf <strong>Expanding Land</strong> spielen – dem eigenen privaten Server von Legend Mod mit bis zu 3840 Spielern pro Arena auf <a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a>.",
-    "tr": "Evet! Legend Mod <strong>birden çok oyun sunucusunu</strong> destekler: resmi agar.io, Sigmally ve Senpa.io. Tüm makrolar, skinler ve özellikler desteklenen tüm sunucularda çalışır. Ayrıca Legend Mod'un arena başına 3840 oyuncuya kadar destekleyen kendi özel sunucusu <strong>Expanding Land</strong>'de de <a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a> adresinden oynayabilirsiniz.",
-    "pl": "Tak! Legend Mod obsługuje <strong>wiele serwerów gry</strong>: oficjalne agar.io, Sigmally i Senpa.io. Wszystkie makra, skiny i funkcje działają na wszystkich obsługiwanych serwerach. Możesz też grać na <strong>Expanding Land</strong> — własnym prywatnym serwerze Legend Mod dla maksymalnie 3840 graczy na arenę, na <a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a>.",
-    "nl": "Ja! Legend Mod ondersteunt <strong>meerdere gameservers</strong>: het officiële agar.io, Sigmally en Senpa.io. Alle macro's, skins en functies werken op alle ondersteunde servers. Je kunt ook spelen op <strong>Expanding Land</strong> — de eigen privéserver van Legend Mod met tot 3840 spelers per arena, op <a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a>.",
-    "pt": "Sim! O Legend Mod funciona em <strong>vários servidores de jogo</strong>: agar.io oficial, Sigmally e Senpa.io. Todas as macros, skins e recursos funcionam em todos os servidores suportados. Você também pode jogar no <strong>Expanding Land</strong>, o servidor privado do próprio Legend Mod com até 3840 jogadores por arena, em <a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a>.",
-    "id": "Bisa! Legend Mod mendukung <strong>beberapa server game</strong>: agar.io resmi, Sigmally, dan Senpa.io. Semua macro, skin, dan fitur berfungsi di semua server yang didukung. Kamu juga bisa main di <strong>Expanding Land</strong> — server privat milik Legend Mod dengan kapasitas hingga 3840 pemain per arena di <a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a>.",
-    "ja": "はい！Legend Modは、公式agar.io、Sigmally、Senpa.ioという<strong>複数のゲームサーバー</strong>に対応しています。すべてのマクロ、スキン、機能が対応サーバーのどこでも使えます。<a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a>では、1アリーナ最大3840人が遊べるLegend Mod独自のプライベートサーバー<strong>Expanding Land</strong>でもプレイできます。",
-    "it": "Sì! Legend Mod supporta <strong>più server di gioco</strong>: agar.io ufficiale, Sigmally e Senpa.io. Tutte le macro, le skin e le funzioni vanno su tutti i server supportati. Puoi anche giocare su <strong>Expanding Land</strong>, il server privato di Legend Mod con fino a 3840 giocatori per arena, su <a href=\"https://expanding.land\" target=\"_blank\" rel=\"noopener\">expanding.land</a>."
+    "en": "Does Legend Mod work on Agar2?"
   },
   "site.faq.whatIsExpandingLand": {
     "en": "What is Expanding Land?",
@@ -546,6 +513,6 @@
     "en": "Legend Mod is open source. Obtain the userscript or extension from the project?s official links and review permissions before installing. The client uses online services; see the <a href=\"/privacy.html\">privacy policy</a> for details about authentication, player presence and other data."
   },
   "site.faq.serversCurrent": {
-    "en": "Legend Mod supports official Agar.io through a compatible installation, and compatible private servers through the standalone client. Individual features vary by server and mode. <a href=\"https://expanding.land/\">Expanding Land</a> is a separate multiplayer game by Legend Clan."
+    "en": "Legend Mod supports official Agar.io through a compatible installation, and compatible private servers (including Agar2) through the standalone client. Individual features vary by server and mode. <a href=\"https://expanding.land/\">Expanding Land</a> is a separate multiplayer game by Legend Clan."
   }
 }
