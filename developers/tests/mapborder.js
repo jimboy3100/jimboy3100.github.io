@@ -16,6 +16,8 @@
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
+/* the engine's address helpers (stats/history-badges.js, loaded before ws-client.js and app-menu.js) */
+const HOST = require('./lib/host-helpers').hostHelpers();
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok) failed++; };
@@ -343,6 +345,7 @@ const foodBox = (h, half) => { h.food = []; for (let x = -half; x <= half; x += 
     else {
         const noop = () => { };
         const g = { console: { log: noop, warn: noop, error: noop }, Math, Date, Number, Object, JSON, parseInt, setTimeout: noop, clearTimeout: noop, setInterval: noop, clearInterval: noop };
+        Object.assign(g, HOST);
         g.window = g;
         g.WebSocket = function (url) { this.url = url; this.readyState = 0; this.close = noop; };
         g.WebSocket.CONNECTING = 0; g.WebSocket.OPEN = 1;

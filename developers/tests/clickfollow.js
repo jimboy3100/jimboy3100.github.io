@@ -16,6 +16,8 @@
  * node developers/tests/clickfollow.js   (LM_ROOT=<other checkout> runs it on another version) */
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
+/* the engine's address helpers (stats/history-badges.js, loaded before ws-client.js and app-menu.js) */
+Object.assign(global, require('./lib/host-helpers').hostHelpers());
 const root = process.env.LM_ROOT || path.join(__dirname, '..', '..');
 const main = _lmReadSource('ogario/ogario.v4.js');
 const hkSrc = _lmReadSource(_lmResolvePath('ogario/' + 'hotkeysCommand.js'));

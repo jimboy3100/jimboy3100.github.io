@@ -35,10 +35,15 @@
 
     /** @param {string} tab */
     function openSpecialDeals(tab) {
-        if (typeof window.BeforeSpecialDeals === 'function') {
+        /* Skins always goes through the login gate; Coins / DNA / deals open the loaded shop as it
+         * is (logged out: its logged-out state, SpecialDeals > startShopLoginSync) and only load it
+         * through BeforeSpecialDeals when it is not there yet */
+        if (typeof window.BeforeSpecialDeals === 'function' && tab === 'skins') {
             window.BeforeSpecialDeals(tab);
         } else if (typeof window.SpecialDeals === 'function') {
             window.SpecialDeals(tab);
+        } else if (typeof window.BeforeSpecialDeals === 'function') {
+            window.BeforeSpecialDeals(tab);
         }
     }
 

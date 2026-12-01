@@ -17,6 +17,8 @@ function makeStorage() {
   return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); }, _map: m };
 }
 const ctx = { console, JSON, Math, Date, Object, Array, Number, String, isFinite, setTimeout() { }, clearTimeout() { } };
+/* the engine's address helpers (stats/history-badges.js, loaded before ws-client.js and app-menu.js) */
+Object.assign(ctx, require('./lib/host-helpers').hostHelpers());
 ctx.window = ctx;
 ctx.localStorage = makeStorage();
 /* a minimal LMEvents: the core only calls _has and emit */

@@ -124,10 +124,9 @@ async function pool(items, n, fn) {
 /* the node tests, n at once: one line each with its time, the output of the failed ones */
 async function runNodeTests(n) {
   const TOOLS = new Set(['run.js', 'smoke.js', 'crlf.js']);
-  const CHROME_TESTS = new Set([
-    'agarloader.js', 'cellcolors.js', 'dlphones.js', 'glbatch.js',
-    'menuhudtaps.js', 'skinbanks.js', 'skinqueue.js'
-  ]);
+  /* the headless Chrome tests: the "chrome" lists of fixtures/features.json (as developers/tools/verify.js reads them) */
+  const CHROME_TESTS = new Set();
+  for (const f of Object.values(JSON.parse(fs.readFileSync(path.join(here, 'fixtures', 'features.json'), 'utf8')).features)) for (const t of f.chrome || []) CHROME_TESTS.add(t + '.js');
   const all = fs.readdirSync(here).filter(f => f.endsWith('.js') && !TOOLS.has(f)).sort();
   if (testArgPresent && !testPick.length) { console.log('--tests needs test names'); process.exit(1); }
   if (testPick.length) {

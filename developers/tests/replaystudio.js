@@ -4,6 +4,8 @@
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
+/* the engine's address helpers (stats/history-badges.js, loaded before ws-client.js and app-menu.js) */
+const HOST = require('./lib/host-helpers').hostHelpers();
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + ('replaystudio.js')));
 const ctx = { console, Date, Math, JSON, ArrayBuffer, Uint8Array, Uint32Array, DataView, Error, isFinite, Number, String, Array, Object };
 ctx.window = ctx;
@@ -273,7 +275,8 @@ function driverEnv(packets, opts) {
     const self = new Proxy(l, { get: (t, k) => k in t ? t[k] : k === 'flushCellsData' ? () => g.lmReplayResetWorld() : k === '_finishConnect' ? () => rf.call(l) : stub });
     const win = new Proxy(g, { get: (t, k) => k in t ? t[k] : stub });
     const base = { window: win, LM: self, setTimeout: () => 0, clearTimeout() { }, setInterval: () => 0, clearInterval() { }, console: { log() { }, info() { }, warn() { }, error() { } },
-      Date, Math, Object, Array, String, Number, Boolean, JSON, parseInt, URL, Promise, Map, Set, Error, undefined };
+      Date, Math, Object, Array, String, Number, Boolean, JSON, parseInt, URL, Promise, Map, Set, Error, undefined,
+      _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : k in t ? t[k] : stub });
     new Function('scope', 'with (scope) { return ({' + connSrc.replace(/,\s*$/, '') + '}).connect; }')(scope).call(self, url);
   };

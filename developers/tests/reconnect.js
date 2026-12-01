@@ -13,6 +13,10 @@
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path');
+/* the engine's address helpers (stats/history-badges.js, loaded before ws-client.js and app-menu.js):
+ * global for the code cut into new Function(), in the scope of the stubbed ones */
+const HOST = require('./lib/host-helpers').hostHelpers();
+Object.assign(global, HOST);
 const root = path.join(__dirname, '..', '..');
 const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 const msrc = _lmReadSource('ogario/ogario.v4.master.js').replace(/\r\n/g, '\n');
@@ -55,7 +59,8 @@ function world(opts) {
         core: { connect: (u) => LM.connect(u) } }, { get: (t, k) => k in t ? t[k] : stub, set: (t, k, v) => { t[k] = v; return true; } });
     const base = { window: win, WebSocket: WS, setTimeout: setTimeout_, clearTimeout: clearTimeout_, setInterval: () => 0, clearInterval: () => { },
         console: { log() { }, warn(m) { w.warns.push(String(m)); }, error() { } }, Date: { now: () => w.now }, Math: Object.assign(Object.create(Math), { random: () => 0.5 }),
-        Object, Array, String, Number, Boolean, JSON, parseInt, URL, URLSearchParams, Promise, undefined, Error };
+        Object, Array, String, Number, Boolean, JSON, parseInt, URL, URLSearchParams, Promise, undefined, Error,
+        _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (k in t ? t[k] : stub) });
     const noop = () => { };
     LM = Object.assign(new Function('scope', 'with (scope) { return ({' + methods + '}); }')(scope), {
@@ -1352,7 +1357,7 @@ pending.push((async function () {
         const wsSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8').replace(/\r\n/g, '\n');
         const authSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
         const pdSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n');
-        const clsBody = cut(wsSrc, "            var _lmHost = '';", '            /*\n             * Keep a pending World Spectate request');
+        const clsBody = cut(wsSrc, '            var _lmHost = _lmAddrParts(t).host;', '            /*\n             * Keep a pending World Spectate request');
         const classify = new Function('t', clsBody + '\nreturn { type: _earlyType, official: _lmOfficialHost, el: _lmElHost };');
         const want = {
             'wss://live-arena-19bfbrb.agar.io:443': ['agario', true, false],
@@ -1435,7 +1440,7 @@ pending.push((async function () {
         const cAgSpoofEl = runClose('wss://live-arena-abcde.agar.io:443/?sip=expanding.land');
         const cAgSpoofRoom = runClose('wss://live-arena-abcde.agar.io:443/?sip=/el-room/ABC123');
         const cSubSpoof = runClose('wss://ffa.legendmod.attacker.tld:8080');
-        const cFfaLeg = runClose('wss://ffa.legendmod:8080');
+        const cFfaLeg = runClose('wss://ffa.legendmod.ml:8080');
         const cQueryRoom = runClose('wss://ffa.legendmod.ml:8080/?sip=/el-room/ABC123');
         const cRealRoom = runClose('wss://api.legendmod.ml/el-room/ABC234?t=xyz');
         const cImsoloWithQuery = runClose('wss://imsolo.pro:2102/?replay=imsolo.pro.replay');
@@ -1446,13 +1451,28 @@ pending.push((async function () {
             !cAgSpoofEl.reconn && cAgSpoofEl.master === 1 &&
             !cAgSpoofRoom.reconn && cAgSpoofRoom.master === 1 && cAgSpoofRoom.room === 0 && cAgSpoofRoom.roomOpen === 0,
             JSON.stringify({ cAgSpoofImsolo, cAgSpoofEl, cAgSpoofRoom }));
-        check('AI-14: onClose() & _finishConnect() reject evil subdomain, preserve ffa.legendmod, ignore query /el-room/ & query imsolo.pro.replay',
+        check('AI-14: onClose() & _finishConnect() reject evil subdomain, reconnect ffa.legendmod.ml, ignore query /el-room/ & query imsolo.pro.replay',
             !cSubSpoof.reconn && cFfaLeg.reconn &&
             cQueryRoom.reconn && cQueryRoom.room === 0 && cQueryRoom.roomOpen === 0 &&
             !cRealRoom.reconn && cRealRoom.room === 1 && cRealRoom.roomOpen === 1 &&
             cImsoloWithQuery.reconn && cReplaySpoof.logouts === 1 && cReplaySpoof.watchArmed &&
             cRealReplay.logouts === 0 && !cRealReplay.reconn && !cRealReplay.watchArmed,
             JSON.stringify({ cSubSpoof, cFfaLeg, cQueryRoom, cRealRoom, cImsoloWithQuery, cReplaySpoof, cRealReplay }));
+        /* R20-3 / R20-4: Senpa (senpa.io, mi.com) and Garix keep the address text match connect() uses
+         * for their server type; the other private servers match by host, and a bare ffa.legendmod
+         * host (no .ml) is no Legend Mod server */
+        const closeAs = (url, type) => {
+            const g = world({ loggedIn: false });
+            g.LM.connect('wss://eu.expanding.land/ws.lm'); const gs = g.LM.socket; gs.readyState = 1;
+            g.LM.ws = url; g.LM.serverType = type; g.LM.integrity = false;
+            g.now = 5000; gs.readyState = 3; gs.onclose({ code: 1006 });
+            return !!g.LM._reconnTimer && g.LM._lmReconnWs === url;
+        };
+        const txt = { senpa: closeAs('wss://proxy.example/?s=senpa.io', 'senpa'), mi: closeAs('wss://proxy.example/mi.com', 'senpa'),
+            garix: closeAs('wss://proxy.example/?garix.io', 'garix'), ffaBare: closeAs('wss://ffa.legendmod:8080', 'private'),
+            ffa: closeAs('wss://ffa.legendmod.ml:8080', 'private'), elQuery: closeAs('wss://proxy.example/?expanding.land', 'private') };
+        check('R20-3/4: onClose() reconnects senpa.io / mi.com / garix.io by address text (as connect() types them), the others by host; a bare ffa.legendmod host is none',
+            txt.senpa && txt.mi && txt.garix && !txt.ffaBare && txt.ffa && !txt.elQuery, JSON.stringify(txt));
 
         /* ws-client sendNick / sendNick2 #server-token host check */
         const nickFull = cut(wsSrc, '        sendNick(nick) {', '        sendPosition(');

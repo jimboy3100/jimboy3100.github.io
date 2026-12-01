@@ -1,9 +1,11 @@
 /* Regression tests for shop entry points & validation hardening:
  *   1. LMexpress/modules/store/shop-hub.js openSpecialDeals(tab) preserves 'deals' when
- *      BeforeSpecialDeals is called before SpecialDeals loads (Coins / DNA tiles & openShop).
- *   2. LMexpress/engine/core/app/app-chat-upload.js .quick-custom-skin routes through
- *      BeforeSpecialDeals('upload') when available before falling back to SpecialDeals('upload')
- *      or the missing-uploader error toast.
+ *      BeforeSpecialDeals is called before SpecialDeals loads (Coins / DNA tiles & openShop);
+ *      once the shop is loaded, Coins / DNA / deals open it as it is (logged out too: no login
+ *      gate), Skins always goes through BeforeSpecialDeals.
+ *   2. LMexpress/engine/core/app/app-chat-upload.js .quick-custom-skin opens the loaded shop
+ *      (SpecialDeals('upload')), else loads it through BeforeSpecialDeals('upload'), else the
+ *      missing-uploader error toast.
  *   3. LMexpress/modules/shop/shop-payment.js fails closed when the config validator is missing
  *      and LMexpress/modules/shop/shop-buy-skin.js no longer carries the dead 0-arg bridge.
  * node developers/tests/shopentry.js */
@@ -103,6 +105,22 @@ function makeJq(handlers) {
         beforeCalls
     );
 
+    /* Shop loaded and BeforeSpecialDeals there: Coins / DNA / deals open SpecialDeals directly
+     * (no login gate), Skins goes through BeforeSpecialDeals */
+    const both = [];
+    const ctxB = makeHubCtx({ BeforeSpecialDeals: (tab) => { both.push('before:' + tab); }, SpecialDeals: (tab) => { both.push('deals:' + tab); } });
+    ctxB.openShop('coins');
+    ctxB.openShop('dna');
+    ctxB.openShop('deals');
+    ctxB.openShop('skins');
+    ctxB.showShopModal();
+    ctxB.onShopCategoryClick('coins');
+    check(
+        'shop-hub with the shop loaded: Coins/DNA/deals call SpecialDeals("deals"), Skins calls BeforeSpecialDeals("skins")',
+        JSON.stringify(both) === JSON.stringify(['deals:deals', 'deals:deals', 'deals:deals', 'before:skins', 'deals:deals']),
+        both
+    );
+
     /* Fallback when BeforeSpecialDeals is absent and SpecialDeals is loaded */
     const directCalls = [];
     const ctx2 = makeHubCtx({ SpecialDeals: (tab) => { directCalls.push(tab); } });
@@ -177,12 +195,21 @@ function makeJq(handlers) {
             loadedCalls
         );
 
-        /* Logged-out user clicking Coins is blocked by BeforeSpecialDeals gate */
+        /* Logged out with the shop loaded: Coins / DNA / Deals open the shop in its logged-out
+         * state (SpecialDeals > startShopLoginSync), no login toast; Skins is still gated */
         loggedIn = false;
+        ctx3.openShop('deals');
         ctx3.openShop('coins');
+        ctx3.openShop('dna');
         check(
-            'shop-hub + shop-loader logged out: BeforeSpecialDeals gates Coins click with login toast',
-            loaderErrors.length === 1 && loaderErrors[0] === 'lmx.ex.shopNeedLogin' && loadedCalls.length === 2,
+            'shop-hub + shop-loader logged out, shop loaded: Deals/Coins/DNA call SpecialDeals("deals"), no login toast',
+            loaderErrors.length === 0 && JSON.stringify(loadedCalls) === JSON.stringify(['deals', 'deals', 'deals', 'deals', 'deals']),
+            { loaderErrors, loadedCalls }
+        );
+        ctx3.openShop('skins');
+        check(
+            'shop-hub + shop-loader logged out: Skins goes through the BeforeSpecialDeals login gate (toast, no SpecialDeals)',
+            loaderErrors.length === 1 && loaderErrors[0] === 'lmx.ex.shopNeedLogin' && loadedCalls.length === 5,
             { loaderErrors, loadedCalls }
         );
 
@@ -238,6 +265,16 @@ function runRest() {
             '.quick-custom-skin before shop load: calls BeforeSpecialDeals("upload") with no error toast',
             r1.hasHandler && r1.prevented && JSON.stringify(r1.calls) === JSON.stringify(['BeforeSpecialDeals:upload']) && r1.errors.length === 0,
             r1
+        );
+
+        const r1b = runQuickCustomSkin((ctx, calls) => {
+            ctx.BeforeSpecialDeals = (tab) => calls.push('BeforeSpecialDeals:' + tab);
+            ctx.SpecialDeals = (tab) => calls.push('window.SpecialDeals:' + tab);
+        });
+        check(
+            '.quick-custom-skin with the shop loaded: calls SpecialDeals("upload"), not BeforeSpecialDeals',
+            r1b.hasHandler && r1b.prevented && JSON.stringify(r1b.calls) === JSON.stringify(['window.SpecialDeals:upload']) && r1b.errors.length === 0,
+            r1b
         );
 
         const r2 = runQuickCustomSkin((ctx, calls) => {

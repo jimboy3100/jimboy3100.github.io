@@ -3343,23 +3343,10 @@
         },
         setMainButtons() {
             var app = this;
-            /** @param {unknown} u */
-            var _elHost = function (u) {
-                var s = typeof u === "string" ? u.trim() : "", h = "", parsed = false;
-                if (!s) return false;
-                if (typeof URL === "function") {
-                    try {
-                        var p = new URL(/^[a-z][a-z0-9+.-]*:\/[/]/i.test(s) ? s : (s.indexOf("//") === 0 ? "wss:" + s : "wss://" + s));
-                        if (typeof p.hostname === "string") { parsed = true; h = p.hostname.toLowerCase().replace(/\.$/, ""); }
-                    } catch (e) { parsed = true; }
-                }
-                if (!parsed) h = s.replace(/^(?:[a-z][a-z0-9+.-]*:)?\/[/]/i, "").split(/[\\\/?#]/)[0].replace(/^.*@/, "").replace(/:\d+$/, "").toLowerCase().replace(/\.$/, "");
-                return h === "legendmod.ml" || h.slice(-13) === ".legendmod.ml" || h === "expanding.land" || h.slice(-15) === ".expanding.land";
-            };
             $(document).on("click", ".btn-play", /** @this {HTMLElement} */ function () {
                 /* Toast buttons reuse these classes for styling; they are not the menu buttons. */
                 if ($(this).closest('#toast-container, .toast').length) return;
-                var _lmConn = window.legendmod || {}; var isLegend = _lmConn.serverType === "expandingland" || !!_lmConn.isLegendWorld || _elHost(app.ws);
+                var _lmConn = window.legendmod || {}; var isLegend = _lmConn.serverType === "expandingland" || !!_lmConn.isLegendWorld || _lmAddrHostIs(app.ws, ["legendmod.ml", "expanding.land"]);
                 /* app.play is the play() method; the alive flag lives on legendmod.play */
                 if (isLegend && _lmConn.play === true) {
                     app.hideMenu();
@@ -3370,7 +3357,7 @@
             $(document).on("click", ".btn-play-guest", /** @this {HTMLElement} */ function () {
                 /* Toast buttons reuse these classes for styling; they are not the menu buttons. */
                 if ($(this).closest('#toast-container, .toast').length) return;
-                var _lmConn = window.legendmod || {}; var isLegend = _lmConn.serverType === "expandingland" || !!_lmConn.isLegendWorld || _elHost(app.ws);
+                var _lmConn = window.legendmod || {}; var isLegend = _lmConn.serverType === "expandingland" || !!_lmConn.isLegendWorld || _lmAddrHostIs(app.ws, ["legendmod.ml", "expanding.land"]);
                 /* app.play is the play() method; the alive flag lives on legendmod.play */
                 if (isLegend && _lmConn.play === true) {
                     app.hideMenu();
@@ -3401,24 +3388,11 @@
                     /* Check URL field AND already-connected server type.
                      * This ensures the button appears on auto-connect from
                      * expanding.land even when the URL field is empty. */
-                    /** @param {unknown} u */
-                    var _isElAddr = function (u) {
-                        var s = typeof u === "string" ? u.trim() : "", h = "", parsed = false;
-                        if (!s) return false;
-                        if (typeof URL === "function") {
-                            try {
-                                var p = new URL(/^[a-z][a-z0-9+.-]*:\/[/]/i.test(s) ? s : (s.indexOf("//") === 0 ? "wss:" + s : "wss://" + s));
-                                if (typeof p.hostname === "string") { parsed = true; h = p.hostname.toLowerCase().replace(/\.$/, ""); }
-                            } catch (e) { parsed = true; }
-                        }
-                        if (!parsed) h = s.replace(/^(?:[a-z][a-z0-9+.-]*:)?\/[/]/i, "").split(/[\\\/?#]/)[0].replace(/^.*@/, "").replace(/:\d+$/, "").toLowerCase().replace(/\.$/, "");
-                        return h === "legendmod.ml" || h.slice(-13) === ".legendmod.ml" || h === "expanding.land" || h.slice(-15) === ".expanding.land";
-                    };
                     /* the server boxes: the address (#server-ws) and the token / link one types (#server-token) */
-                    var isEl = _isElAddr($("#server-ws").val()) || _isElAddr($("#server-token").val())
+                    var isEl = _lmAddrHostIs($("#server-ws").val(), ["legendmod.ml", "expanding.land"]) || _lmAddrHostIs($("#server-token").val(), ["legendmod.ml", "expanding.land"])
                         /* the connected server type and address are on legendmod (application has neither) */
                         || legendmod.serverType === "expandingland"
-                        || _isElAddr(legendmod.ws);
+                        || _lmAddrHostIs(legendmod.ws, ["legendmod.ml", "expanding.land"]);
                     if (isEl) {
                         var $btn = $(".btn-full-map-spec");
                         _applyWorldSpecStyle($btn);
@@ -3435,28 +3409,15 @@
                 setTimeout(updateWorldSpecButton, 300);
             }
             $(document).on("click", ".btn-full-map-spec", function () {
-                /** @param {unknown} u */
-                var _isElSpecHost = function (u) {
-                    var s = typeof u === "string" ? u.trim() : "", h = "", parsed = false;
-                    if (!s) return false;
-                    if (typeof URL === "function") {
-                        try {
-                            var p = new URL(/^[a-z][a-z0-9+.-]*:\/[/]/i.test(s) ? s : (s.indexOf("//") === 0 ? "wss:" + s : "wss://" + s));
-                            if (typeof p.hostname === "string") { parsed = true; h = p.hostname.toLowerCase().replace(/\.$/, ""); }
-                        } catch (e) { parsed = true; }
-                    }
-                    if (!parsed) h = s.replace(/^(?:[a-z][a-z0-9+.-]*:)?\/[/]/i, "").split(/[\\\/?#]/)[0].replace(/^.*@/, "").replace(/:\d+$/, "").toLowerCase().replace(/\.$/, "");
-                    return h === "legendmod.ml" || h.slice(-13) === ".legendmod.ml" || h === "expanding.land" || h.slice(-15) === ".expanding.land";
-                };
                 var connUrl = legendmod.ws || (typeof app.ws === "string" ? app.ws : "") || "";
                 /* the connection now is Expanding Land (as updateWorldSpecButton tells it) */
-                var connEl = legendmod.serverType === "expandingland" || app.serverType === "expandingland" || _isElSpecHost(connUrl);
+                var connEl = legendmod.serverType === "expandingland" || app.serverType === "expandingland" || _lmAddrHostIs(connUrl, ["legendmod.ml", "expanding.land"]);
                 var typedTok = String($("#server-token").val() || "");
                 /* the address typed in the server box, or a server address typed in the token box */
                 var typed = String($("#server-ws").val() || "") || (/^wss?:\/\//.test(typedTok) ? typedTok : "");
                 /* connected elsewhere (agar.io): the Expanding Land address typed, joined below
                  * (the connected server's address is not Legend: the click did nothing) */
-                var gameUrl = connEl ? (connUrl || typed) : (_isElSpecHost(typed) ? typed : "");
+                var gameUrl = connEl ? (connUrl || typed) : (_lmAddrHostIs(typed, ["legendmod.ml", "expanding.land"]) ? typed : "");
 
                 if (!connEl && !gameUrl) {
                     return;
@@ -3550,7 +3511,7 @@
                 //$("#helloContainer").attr("data-party-state", "6");
             })
             $(document).on("click", "#statsContinue2", function () {
-                var _lmConn = window.legendmod || {}; var isLegend = _lmConn.serverType === "expandingland" || !!_lmConn.isLegendWorld || _elHost(app.ws);
+                var _lmConn = window.legendmod || {}; var isLegend = _lmConn.serverType === "expandingland" || !!_lmConn.isLegendWorld || _lmAddrHostIs(app.ws, ["legendmod.ml", "expanding.land"]);
                 /* a server that does not work: back to the menu, where Play says why it waits */
                 if (isLegend && !(typeof lmPlayGate === 'function' && lmPlayGate(false))) {
                     // On private LW server: spawn and hide menu, same as spectate hides it
@@ -3625,18 +3586,7 @@
              * opcode 32 may follow, and the gate would blank the world for 3s.
              * Never in a replay: Play spawns nobody there, and the gate emptied
              * the replayed world and dropped its cell updates (opcode 16) for 3s. */
-            var _lmIsLegend = legendmod.serverType === "expandingland" || !!legendmod.isLegendWorld || (typeof this.ws === "string" && (/** @param {string} u */ function (u) {
-                var s = u.trim(), h = "", parsed = false;
-                if (!s) return false;
-                if (typeof URL === "function") {
-                    try {
-                        var p = new URL(/^[a-z][a-z0-9+.-]*:\/[/]/i.test(s) ? s : (s.indexOf("//") === 0 ? "wss:" + s : "wss://" + s));
-                        if (typeof p.hostname === "string") { parsed = true; h = p.hostname.toLowerCase().replace(/\.$/, ""); }
-                    } catch (e) { parsed = true; }
-                }
-                if (!parsed) h = s.replace(/^(?:[a-z][a-z0-9+.-]*:)?\/[/]/i, "").split(/[\\\/?#]/)[0].replace(/^.*@/, "").replace(/:\d+$/, "").toLowerCase().replace(/\.$/, "");
-                return h === "legendmod.ml" || h.slice(-13) === ".legendmod.ml" || h === "expanding.land" || h.slice(-15) === ".expanding.land";
-            })(this.ws));
+            var _lmIsLegend = legendmod.serverType === "expandingland" || !!legendmod.isLegendWorld || _lmAddrHostIs(this.ws, ["legendmod.ml", "expanding.land"]);
             var _lmInReplay = String(legendmod.ws || '').indexOf('replay') !== -1;
             if (!_lmInReplay && !legendmod.play && (_lmIsLegend || legendmod._isWorldSpectating)) {
                 legendmod._spawnTransitGate = true;

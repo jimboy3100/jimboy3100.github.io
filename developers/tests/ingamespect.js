@@ -24,6 +24,8 @@ const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./li
 const fs = require('fs'), path = require('path'), vm = require('vm');
 /* AUTH-1 lifecycle coverage (section 36; section 11 adds its scenes to lcReps) */
 const LC = require('./lib/lifecycle-cover'), lcReps = [];
+/* the engine's address helpers (stats/history-badges.js, loaded before ws-client.js and app-menu.js) */
+const HOST = require('./lib/host-helpers').hostHelpers();
 /* every context's unit machine at the end: no illegal step, no drift (LC.end) */
 LC.watch();
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
@@ -3971,7 +3973,7 @@ function sec26w() {
     const boxes = (upd.match(/\$\("#([\w-]+)"\)/g) || []).map((m) => m.slice(4, -2)).filter((b) => b !== 'btn-full-map-spec');
     check('26w. the World Spectate updater reads only boxes the menu makes (' + boxes.join() + ' of ' + ids.join() + ')', boxes.length > 0 && boxes.every((b) => ids.indexOf(b) >= 0), boxes.join());
     const run = (vals) => {
-        const c = { shown: null, legendmod: { serverType: 'agario', ws: '' }, lmT: (k) => k, _lmG1s: (k) => k };
+        const c = Object.assign({ shown: null, legendmod: { serverType: 'agario', ws: '' }, lmT: (k) => k, _lmG1s: (k) => k }, HOST);
         const jq = (sel) => ({ val: () => vals[sel.slice(1)] || '', outerHeight: () => 0, html() { return this; }, attr() { return this; }, css() { return this; }, show() { c.shown = true; return this; }, hide() { c.shown = false; return this; } });
         c.$ = jq;
         vm.createContext(c);

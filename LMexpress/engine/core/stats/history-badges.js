@@ -287,6 +287,39 @@ function _lmHostOnly(u) {
     return m ? m[1].slice(0, 80) : '';
 }
 window._lmHostOnly = _lmHostOnly;
+/* A server address as the connection and menu code compare it (the one parser of ws-client.js and
+ * app-menu.js): its host name in lower case without the trailing dot, and its path. An address
+ * without a scheme (host:port, //host, user@host) is read as wss://; one URL cannot read gives ''.
+ * Only where URL does not exist is the host cut from the text. */
+/** @param {unknown} u @returns {{ host: string, path: string }} */
+function _lmAddrParts(u) {
+    var s = typeof u === 'string' ? u.trim() : '', r = { host: '', path: '' };
+    if (!s) return r;
+    if (typeof URL === 'function') {
+        try {
+            var p = new URL(/^[a-z][a-z0-9+.-]*:\/[/]/i.test(s) ? s : (s.indexOf('//') === 0 ? 'wss:' + s : 'wss://' + s));
+            if (typeof p.hostname === 'string') r.host = p.hostname.toLowerCase().replace(/\.$/, '');
+            if (typeof p.pathname === 'string') r.path = p.pathname;
+        } catch (e) { }
+        return r;
+    }
+    r.host = s.replace(/^(?:[a-z][a-z0-9+.-]*:)?\/[/]/i, '').split(/[\\\/?#]/)[0].replace(/^.*@/, '').replace(/:\d+$/, '').toLowerCase().replace(/\.$/, '');
+    return r;
+}
+window._lmAddrParts = _lmAddrParts;
+/* The address's host is one of the domains or a subdomain of one: 'legendmod.ml' takes ffa.legendmod.ml
+ * and LEGENDMOD.ML., never legendmod.ml.evil.com, xn--legendmod.ml or a ?sip=legendmod.ml query. */
+/** @param {unknown} u @param {string | string[]} domains */
+function _lmAddrHostIs(u, domains) {
+    var h = _lmAddrParts(u).host, list = typeof domains === 'string' ? [domains] : domains;
+    if (!h) return false;
+    for (var i = 0; i < list.length; i++) {
+        var d = list[i];
+        if (h === d || h.slice(-(d.length + 1)) === '.' + d) return true;
+    }
+    return false;
+}
+window._lmAddrHostIs = _lmAddrHostIs;
 /* A multibox unit's life ended in a death (spect.js terminate, before its numbers are reset): it
  * counts as the main player's lives do, by itself: the session line and the personal bests (with
  * 'personalBest', slot 2-6), and, while it was the player you control (active), a match history
