@@ -43,7 +43,7 @@
 	<meta name="dcterms.language" content="en">
 	<link rel="stylesheet" type="text/css" href="/css/website/normalize.css"
 		media="screen">
-	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Mono:wght@400&display=swap">
 
 	<script>
 		(function () {
@@ -746,9 +746,15 @@
 .lm-web-clan .lc-slide-controls .lc-slide-dot{border:0;background:transparent;min-width:30px;padding:4px}
 .lm-web-clan .lc-slide-dot span{width:9px;height:9px;border-radius:50%;background:var(--text-muted)}
 .lm-web-clan .lc-slide-dot[aria-pressed="true"] span{background:var(--accent);width:13px;height:13px}
-.lm-web-clan .lc-tagline{display:grid;padding:12px 4px;margin:0;text-align:center;min-height:3em;color:var(--text-muted);font-size:.9rem;overflow-wrap:anywhere}
-.lm-web-clan .lc-tagline span{grid-area:1/1}
-.lm-web-clan .lc-tagline [hidden]{display:block!important;visibility:hidden}
+.lm-web-clan .lc-tagline{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;padding:12px 4px;margin:0;text-align:center;min-height:3em;color:#212121;font:400 clamp(18px,4.7vw,24px)/1.4 'Roboto Mono',ui-monospace,monospace;letter-spacing:-.02em;overflow-wrap:anywhere}
+html.dark-theme .lm-web-clan .lc-tagline{color:#fff}
+html.lm-themed-root .lm-web-clan .lc-tagline{color:var(--text)}
+.lm-web-clan .lc-tagline>.lc-tagline-phrase{grid-area:1/1;display:block!important;visibility:hidden;min-width:0;pointer-events:none}
+.lm-web-clan .lc-tagline>.lc-tagline-output{grid-area:1/1;display:block;width:100%;min-width:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:center;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.lm-web-clan .lc-tagline .dud{color:#757575;opacity:.7}
+html.dark-theme .lm-web-clan .lc-tagline .dud{color:#94a3b8}
+html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
+.lm-web-clan .lc-tagline-output:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
 .lm-web-clan .lc-roster{padding:clamp(12px,3vw,22px)}
 .lm-web-clan .lc-roster-heading{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
 .lm-web-clan .lc-roster-heading h3{font-size:1.15rem;margin:0;line-height:1.4}
@@ -889,7 +895,7 @@
 					<button type="button" data-lc-pause aria-label="Pause slideshow" title="Pause slideshow"><i class="fas fa-pause" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-pause"></use></svg></i></button>
 				</div>
 			</div>
-			<div id="customskinsIframe1" class="lc-tagline" aria-live="off"><span>℄ Legend Clan</span><span hidden data-i18n="site.banners.matrixQuote1">Neo,</span><span hidden data-i18n="site.banners.matrixQuote2">sooner or later</span><span hidden data-i18n="site.banners.matrixQuote3">you're going to realize</span><span hidden data-i18n="site.banners.matrixQuote4">just as I did</span><span hidden data-i18n="site.banners.matrixQuote5">that there's a difference</span><span hidden data-i18n="site.banners.matrixQuote6">between knowing the path</span><span hidden data-i18n="site.banners.matrixQuote7">and walking the path</span><span hidden>℄ Legend Clan</span><span hidden>Agar.io</span></div>
+			<div id="customskinsIframe1" class="lc-tagline" aria-live="off"><button type="button" class="lc-tagline-output" aria-pressed="false" aria-label="Pause quotation animation" data-i18n-aria-label="site.banners.pauseQuote" data-i18n-title="site.banners.pauseQuote"><span aria-hidden="true">℄ Legend Clan</span></button><span class="lc-tagline-phrase" hidden aria-hidden="true" data-i18n="site.banners.matrixQuote1">Neo,</span><span class="lc-tagline-phrase" hidden aria-hidden="true" data-i18n="site.banners.matrixQuote2">sooner or later</span><span class="lc-tagline-phrase" hidden aria-hidden="true" data-i18n="site.banners.matrixQuote3">you're going to realize</span><span class="lc-tagline-phrase" hidden aria-hidden="true" data-i18n="site.banners.matrixQuote4">just as I did</span><span class="lc-tagline-phrase" hidden aria-hidden="true" data-i18n="site.banners.matrixQuote5">that there's a difference</span><span class="lc-tagline-phrase" hidden aria-hidden="true" data-i18n="site.banners.matrixQuote6">between knowing the path</span><span class="lc-tagline-phrase" hidden aria-hidden="true" data-i18n="site.banners.matrixQuote7">and walking the path</span><span class="lc-tagline-phrase" hidden aria-hidden="true">℄ Legend Clan</span><span class="lc-tagline-phrase" hidden aria-hidden="true">Agar.io</span></div>
 
 			<div style="text-align: center; margin-top: 40px;">
 				<h3 data-i18n="site.lc.aboutUs" class="project-tagline" style="display: inline-block;">About Us</h3>
@@ -1798,8 +1804,8 @@
  window.addEventListener('hashchange',()=>showPanel(currentHash(),true));
  window.addEventListener('popstate',()=>showPanel(currentHash(),true));
  showPanel(resolveInitial(),false);
- const root=doc.getElementById('animatedpromosIframe4b'),slides=Array.from(root.querySelectorAll('.lc-slide')),dots=Array.from(root.querySelectorAll('[data-lc-slide]')),pause=root.querySelector('[data-lc-pause]'),reduced=matchMedia('(prefers-reduced-motion: reduce)'),tagline=doc.getElementById('customskinsIframe1'),phrases=Array.from(tagline.children);
- let active=0,quote=0,paused=reduced.matches;
+ const root=doc.getElementById('animatedpromosIframe4b'),slides=Array.from(root.querySelectorAll('.lc-slide')),dots=Array.from(root.querySelectorAll('[data-lc-slide]')),pause=root.querySelector('[data-lc-pause]'),reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ let active=0,paused=reduced.matches;
  function show(index){active=(index+slides.length)%slides.length;slides.forEach((s,i)=>{s.classList.toggle('is-current',i===active);s.inert=i!==active;if(i===active)s.removeAttribute('aria-hidden');else s.setAttribute('aria-hidden','true');});dots.forEach((d,i)=>d.setAttribute('aria-pressed',String(i===active)));}
  function syncPause(){const label=paused?'Play slideshow':'Pause slideshow';pause.setAttribute('aria-label',label);pause.title=label;pause.firstElementChild.querySelector('use').setAttribute('href',paused?'#lc-icon-play':'#lc-icon-pause');}
  function stop(){paused=true;syncPause();}
@@ -1813,7 +1819,7 @@
  if('IntersectionObserver' in window)new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;}).observe(root);
  const canRotate=()=>!paused&&!reduced.matches&&!doc.hidden&&visible&&root.getClientRects().length;
  setInterval(()=>{if(canRotate())show(active+1);},6500);
- setInterval(()=>{if(!canRotate())return;phrases[quote].hidden=true;quote=(quote+1)%phrases.length;phrases[quote].hidden=false;},4500);
+
  const video=doc.getElementById('video-lightbox'),gallery=doc.getElementById('gallery-lightbox');
  let previousOverflow='',trigger=null;
  function openModal(dialog,from){trigger=from;previousOverflow=doc.body.style.overflow;dialog.showModal();doc.body.style.overflow='hidden';}
@@ -1823,6 +1829,7 @@
  doc.addEventListener('click',e=>{const a=e.target.closest('a[data-video-id],a.lc-gallery-link');if(!a||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||!video.showModal)return;if(video.open||gallery.open)return;if(a.dataset.videoId&&!/^[A-Za-z0-9_-]{11}$/.test(a.dataset.videoId))return;e.preventDefault();if(a.dataset.videoId){openModal(video,a);video.querySelector('iframe').src='https://www.youtube-nocookie.com/embed/'+a.dataset.videoId+'?autoplay=1';}else{openModal(gallery,a);gallery.querySelector('img').src=a.href;}});
 })();
 </script>
+<script src="/lib/lm-clan-quote.js"></script>
 </body>
 
 </html>

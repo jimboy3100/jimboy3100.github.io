@@ -898,5 +898,23 @@
     "id": "“℄Legend ada karena para pahlawan kami!”",
     "ja": "「℄Legendは私たちのヒーローのおかげで存在している！」",
     "it": "“℄Legend esiste grazie ai nostri eroi!”"
+  },
+  "site.banners.pauseQuote": {
+    "en": "Pause quotation animation",
+    "el": "Παύση κίνησης κειμένου",
+    "es": "Pausar la animación del texto",
+    "bg": "Пауза на текстовата анимация",
+    "fr": "Mettre en pause l’animation du texte",
+    "ar": "إيقاف حركة النص مؤقتًا",
+    "zh": "暫停文字動畫",
+    "ru": "Приостановить анимацию текста",
+    "de": "Textanimation anhalten",
+    "tr": "Metin animasyonunu duraklat",
+    "pl": "Wstrzymaj animację tekstu",
+    "nl": "Tekstanimatie pauzeren",
+    "pt": "Pausar a animação do texto",
+    "id": "Jeda animasi teks",
+    "ja": "テキストアニメーションを一時停止",
+    "it": "Metti in pausa l’animazione del testo"
   }
 }
