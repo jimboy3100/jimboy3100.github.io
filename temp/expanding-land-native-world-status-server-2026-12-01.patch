@@ -81,7 +81,7 @@ index 402b1fa..e6cd022 100644
    bool full_map_resync_pending; /* rebuild view after socket backpressure */
  
 diff --git a/src/server.c b/src/server.c
-index 1b289c6..85e1f14 100644
+index 1b289c6..638d5ef 100644
 --- a/src/server.c
 +++ b/src/server.c
 @@ -10,6 +10,7 @@
@@ -92,7 +92,25 @@ index 1b289c6..85e1f14 100644
  #include "fast_math.h"
  #include "teams.h"
  
-@@ -5984,6 +5985,11 @@ static void server_send_player_updates(GameServer *srv) {
+@@ -5661,6 +5662,17 @@ static void server_send_player_updates(GameServer *srv) {
+ 
+       player->bp_stall_ticks = 0;
+ 
++      /* Admission must precede every native delta on the wire. If the
++       * entry-handler notification could not queue, retry before building
++       * or committing any native frame. Legacy clients are unaffected. */
++      if ((player->lm_caps & LM_CAP_WORLD_STATUS) &&
++          player->lm_world_status_sent < LW_WS_ADMITTED) {
++        if (!lw_world_status(player, LW_WS_ADMITTED)) {
++          net_flush_player(player->conn_id);
++          continue;
++        }
++      }
++
+       if (server_prune_player_tracking(
+               srv,
+               player) < 0) {
+@@ -5984,6 +5996,11 @@ static void server_send_player_updates(GameServer *srv) {
        player->force_full_diff_next_tick =
            total_world_adds >
            accepted_world_adds;
