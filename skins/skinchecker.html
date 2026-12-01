@@ -138,22 +138,27 @@
         html.lm-themed-root .note { color: var(--lm-tc); }
         html.lm-themed-root .btn.primary:disabled { background: color-mix(in srgb, var(--lm-btn1) 40%, transparent); color: color-mix(in srgb, var(--lm-btn-tc) 50%, transparent); }
     </style>
-    </head>
+    <link rel="stylesheet" href="/css/website/public-fonts.css?v=efddb7909847">
+<link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
+<link rel="stylesheet" href="/css/website/public-utilities.css?v=15c1c09629f8">
+<script src="/lib/lm-public-site.js?v=a502f4d7fa57" defer></script>
+<script src="/lib/lm-public-utilities.js?v=6e2605db52f5" defer></script>
+</head>
         <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
     <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=762d70e7119b" data-areas="site-skins-skinchecker" charset="utf-8"></script>
 </head>
-    <body>
-        <div class="topbar">
+    <body class="lm-public-utility lm-checker">
+        <div class="topbar lm-utility-nav">
             <span data-i18n="site.skins.skinchecker.title">Skin Checker &amp; Editor</span>
             <a data-i18n="site.skins.skinchecker.customSkins" href="https://www.legendmod.ml/skins/">Custom Skins</a>
             <a href="https://www.legendmod.ml/">Legend Mod</a>
-            <span class="lang" data-lm-lang-picker></span>
+            <span class="lang" data-lm-lang-picker></span><button type="button" class="lm-utility-theme" aria-label="Toggle theme"></button>
         </div>
 
-        <div class="app">
+        <main class="app">
             <div class="col-left">
                 <canvas id="editor-canvas"></canvas>
-                <div data-i18n="site.skins.skinchecker.loadAnImageUrl" id="status" class="status">Load an image (URL or file) to get started</div>
+                <div data-i18n="site.skins.skinchecker.loadAnImageUrl" id="status" class="status" role="status">Load an image (URL or file) to get started</div>
             </div>
             <div class="col-right">
                 <div data-i18n="site.skins.skinchecker.localPreviewOnlyImages" class="note">
@@ -168,12 +173,12 @@
                         <button data-i18n="site.skins.skinchecker.file" class="btn" id="file-btn">File…</button>
                     </div>
                     <div class="row">
-                        <label data-i18n="site.skins.skinchecker.zoom">Zoom</label>
-                        <input type="range" id="zoom-range" min="20" max="800" value="100" step="1">
+                        <label for="zoom-range" data-i18n="site.skins.skinchecker.zoom">Zoom</label>
+                        <input type="range" id="zoom-range" min="20" max="800" value="100" step="1"><output id="lm-zoom-value" for="zoom-range">100%</output>
                     </div>
                     <div class="row">
-                        <label data-i18n="site.skins.skinchecker.rotate">Rotate</label>
-                        <input type="range" id="rot-range" min="-180" max="180" value="0" step="1">
+                        <label for="rot-range" data-i18n="site.skins.skinchecker.rotate">Rotate</label>
+                        <input type="range" id="rot-range" min="-180" max="180" value="0" step="1"><output id="lm-rotation-value" for="rot-range">0&#176;</output>
                         <button data-i18n-title="site.skins.skinchecker.rotateLeft90" class="btn" id="rot-left" title="Rotate left 90°">↺</button>
                         <button data-i18n-title="site.skins.skinchecker.rotateRight90" class="btn" id="rot-right" title="Rotate right 90°">↻</button>
                         <button data-i18n="site.skins.skinchecker.reset" class="btn" id="reset-btn">Reset</button>
@@ -186,7 +191,7 @@
                         <input data-i18n-placeholder="site.skins.skinchecker.cellName" type="text" id="name-input" placeholder="Cell name" value="Skinchecker" maxlength="30">
                     </div>
                     <div class="row">
-                        <label data-i18n="site.skins.skinchecker.color">Color</label>
+                        <label for="color-select" data-i18n="site.skins.skinchecker.color">Color</label>
                         <select id="color-select">
                             <option data-i18n="site.skins.skinchecker.colorNone" value="">None</option>
                             <option data-i18n="site.skins.skinchecker.colorTeal" value="#01d9cc" selected>Teal</option>
@@ -215,7 +220,7 @@
                     </div>
                 </div>
             </div>
-        </div>
+        </main>
 
 <script>
 (function () {
@@ -461,6 +466,8 @@
     function syncControls() {
         zoomIn.value = String(Math.round(state.zoom * 100));
         rotIn.value = String(Math.round(state.rot));
+        document.getElementById("lm-zoom-value").value = zoomIn.value + "%";
+        document.getElementById("lm-rotation-value").value = rotIn.value + "\u00b0";
         var dis = !img || tainted;
         dlBtn.disabled = dis;
         keepBtn.disabled = dis;
