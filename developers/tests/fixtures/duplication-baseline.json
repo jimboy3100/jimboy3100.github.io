@@ -70,10 +70,6 @@
    "LMexpress/modules/shop/shop-modal.js",
    "LMexpress/modules/shop/shop-uploader.js"
   ],
-  "_sdAccountReadyFor": [
-   "LMexpress/modules/shop/shop-buy-skin.js",
-   "LMexpress/modules/shop/skin-equip.js"
-  ],
   "_showDealBuyConfirmationModal": [
    "LMexpress/modules/shop/deal-utils.js",
    "LMexpress/modules/shop/skin-shop-core.js"
@@ -254,7 +250,6 @@
    "LMexpress/modules/hudeditor-ui.js"
   ],
   "equipSkin": [
-   "LMexpress/modules/shop/shop-buy-skin.js",
    "LMexpress/modules/shop/skin-equip.js",
    "LMexpress/modules/shop/skin-shop-core.js"
   ],
@@ -268,9 +263,7 @@
    "LMexpress/modules/plugins.js"
   ],
   "findSkinInConfig": [
-   "LMexpress/modules/shop/shop-buy-skin.js",
    "LMexpress/modules/shop/skin-config-resolver.js",
-   "LMexpress/modules/shop/skin-equip.js",
    "LMexpress/modules/shop/skin-shop-core.js"
   ],
   "finish": [
@@ -307,17 +300,11 @@
    "LMexpress/modules/shop/skin-ownership.js",
    "LMexpress/modules/shop/skin-shop-core.js"
   ],
-  "getSkinDealPacks": [
-   "LMexpress/modules/shop/shop-buy-skin.js",
-   "LMexpress/modules/shop/skin-discovery.js"
-  ],
   "getSkinPrice": [
-   "LMexpress/modules/shop/shop-buy-skin.js",
    "LMexpress/modules/shop/skin-config-resolver.js",
    "LMexpress/modules/shop/skin-shop-core.js"
   ],
   "getSkinPurchaseInfo": [
-   "LMexpress/modules/shop/shop-buy-skin.js",
    "LMexpress/modules/shop/skin-config-resolver.js",
    "LMexpress/modules/shop/skin-shop-core.js"
   ],
@@ -626,10 +613,6 @@
    "LMexpress/modules/themeworkshop.js",
    "LMmobile/LMmobile-editor.js"
   ],
-  "renderDealSkinMiniIcons": [
-   "LMexpress/modules/shop/deal-skin-helpers.js",
-   "LMexpress/modules/shop/shop-buy-skin.js"
-  ],
   "reset": [
    "LMexpress/engine/mergetimer.js",
    "LMexpress/modules/lab.js",
@@ -640,7 +623,6 @@
    "LMexpress/modules/themeworkshop.js"
   ],
   "resolveSkinAssetUrl": [
-   "LMexpress/modules/shop/shop-buy-skin.js",
    "LMexpress/modules/shop/skin-config-resolver.js",
    "LMexpress/modules/shop/skin-equip.js",
    "LMexpress/modules/shop/skin-shop-core.js",
@@ -694,10 +676,6 @@
   "setNewSkinPackButton": [
    "LMexpress/modules/shop/skin-grid-helpers.js",
    "LMexpress/modules/shop/skin-shop-core.js"
-  ],
-  "setSkinBuyButtonPending": [
-   "LMexpress/modules/shop/shop-buy-skin.js",
-   "LMexpress/modules/shop/skin-config-resolver.js"
   ],
   "settings": [
    "LMexpress/engine/gamepad.js",

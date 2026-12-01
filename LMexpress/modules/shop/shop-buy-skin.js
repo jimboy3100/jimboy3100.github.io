@@ -18,7 +18,7 @@
     var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
-    /* ───── helper bridges ───── */
+    /* ───── helpers ───── */
 
     var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
     var _lmsdE = (LM.shop && LM.shop._lmsdE) || function (k) { return k; }; /* owner: shop-i18n.js */
@@ -26,66 +26,7 @@
     /* the fallback has 5 of the 12 slots, so a slot may be missing */
     /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
-
-    /** @param {unknown} productId @param {LmShopSkinEntry | null | undefined} skinData */
-    function getSkinPurchaseInfo(productId, skinData) {
-        if (LM.shop && typeof LM.shop.getSkinPurchaseInfo === 'function') return LM.shop.getSkinPurchaseInfo(productId, skinData);
-        if (typeof window.getSkinPurchaseInfo === 'function') return window.getSkinPurchaseInfo(productId, skinData);
-        return {};
-    }
-
-    /** @param {unknown} productId @returns {LmShopSkinEntry | null} */
-    function findSkinInConfig(productId) {
-        if (LM.shop && typeof LM.shop.findSkinInConfig === 'function') return LM.shop.findSkinInConfig(productId);
-        if (typeof window.findSkinInConfig === 'function') return window.findSkinInConfig(productId);
-        return null;
-    }
-
-    /** @param {unknown} productId @param {unknown} imageFile @returns {string} */
-    function resolveSkinAssetUrl(productId, imageFile) {
-        if (LM.shop && typeof LM.shop.resolveSkinAssetUrl === 'function') return LM.shop.resolveSkinAssetUrl(productId, imageFile);
-        if (typeof window.resolveSkinAssetUrl === 'function') return window.resolveSkinAssetUrl(productId, imageFile);
-        return '';
-    }
-
-    /** @param {unknown} productId @returns {LmSkinPrice | null} */
-    function getSkinPrice(productId) {
-        if (LM.shop && typeof LM.shop.getSkinPrice === 'function') return LM.shop.getSkinPrice(productId);
-        if (typeof window.getSkinPrice === 'function') return window.getSkinPrice(productId);
-        return null;
-    }
-
-    /** @param {unknown} productId @param {boolean} pending */
-    function setSkinBuyButtonPending(productId, pending) {
-        if (LM.shop && typeof LM.shop.setSkinBuyButtonPending === 'function') return LM.shop.setSkinBuyButtonPending(productId, pending);
-        if (typeof window.setSkinBuyButtonPending === 'function') return window.setSkinBuyButtonPending(productId, pending);
-    }
-
-    /** @param {string} productId */
-    function equipSkin(productId) {
-        if (LM.shop && typeof LM.shop.equipSkin === 'function') return LM.shop.equipSkin(productId);
-        if (typeof window.equipSkin === 'function') return window.equipSkin(productId);
-    }
-
     var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */
-
-    /** @param {string} feature an action name (skin-equip.js _SD_ACTIONS) @returns {boolean} */
-    function _sdAccountReadyFor(feature) {
-        if (LM.shop && typeof LM.shop._sdAccountReadyFor === 'function') return LM.shop._sdAccountReadyFor(feature);
-        if (typeof window._sdAccountReadyFor === 'function') return window._sdAccountReadyFor(feature);
-        return false;
-    }
-
-    function renderDealSkinMiniIcons() {
-        if (LM.shop && typeof LM.shop.renderDealSkinMiniIcons === 'function') return LM.shop.renderDealSkinMiniIcons.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.renderDealSkinMiniIcons === 'function') return window.renderDealSkinMiniIcons.apply(null, arguments);
-    }
-
-    function getSkinDealPacks() {
-        if (LM.shop && typeof LM.shop.getSkinDealPacks === 'function') return LM.shop.getSkinDealPacks.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.getSkinDealPacks === 'function') return window.getSkinDealPacks.apply(null, arguments);
-        return [];
-    }
 
     /** @returns {boolean} */
     function _skinLiveCfgOk() {
@@ -170,18 +111,16 @@
 
         var confirmSnap = _captureSkinConfirmSnap();
 
-        var skinData =
-            findSkinInConfig(
-                productId
-            );
+        var skinData = (LM.shop && typeof LM.shop.findSkinInConfig === 'function')
+            ? LM.shop.findSkinInConfig(productId)
+            : null;
 
-        var purchaseInfo =
-            getSkinPurchaseInfo(
-                productId,
-                skinData
-            );
+        var purchaseInfo = (LM.shop && typeof LM.shop.getSkinPurchaseInfo === 'function')
+            ? LM.shop.getSkinPurchaseInfo(productId, skinData)
+            : null;
 
         if (
+            !purchaseInfo ||
             !purchaseInfo
                 .purchasable ||
             !purchaseInfo
@@ -201,7 +140,7 @@
             toastr.warning(
                 '<b>' + _lmsdE('lmx.sd.tagShop') + ':</b> ' +
                 _sdEscHtml(
-                    purchaseInfo.reason ||
+                    (purchaseInfo && purchaseInfo.reason) ||
                     _lmsdT('lmx.sd.notDirect')
                 )
             );
@@ -268,11 +207,9 @@
                 '.png';
         }
 
-        var skinImageUrl =
-            resolveSkinAssetUrl(
-                productId,
-                imageFile
-            );
+        var skinImageUrl = (LM.shop && typeof LM.shop.resolveSkinAssetUrl === 'function')
+            ? LM.shop.resolveSkinAssetUrl(productId, imageFile)
+            : '';
 
         if (!skinImageUrl) {
             skinImageUrl =
@@ -803,7 +740,8 @@
             }
         }
 
-        var liveInfo = getSkinPurchaseInfo(productId, findSkinInConfig(productId));
+        var liveSkin = (LM.shop && typeof LM.shop.findSkinInConfig === 'function') ? LM.shop.findSkinInConfig(productId) : null;
+        var liveInfo = (LM.shop && typeof LM.shop.getSkinPurchaseInfo === 'function') ? LM.shop.getSkinPurchaseInfo(productId, liveSkin) : null;
         if (
             !liveInfo ||
             !liveInfo.purchasable ||
@@ -831,10 +769,9 @@
             return false;
         }
 
-        setSkinBuyButtonPending(
-            productId,
-            true
-        );
+        if (LM.shop && typeof LM.shop.setSkinBuyButtonPending === 'function') {
+            LM.shop.setSkinBuyButtonPending(productId, true);
+        }
 
         console.log(
             '[SHOP] Requesting strict skin purchase:',
@@ -867,33 +804,40 @@
                     kind: 'skin',
 
                     onSuccess: function () {
-                        setSkinBuyButtonPending(productId, false);
+                        if (LM.shop && typeof LM.shop.setSkinBuyButtonPending === 'function') {
+                            LM.shop.setSkinBuyButtonPending(productId, false);
+                        }
                         toastr.success(lmShopMsg('shop', 'lmx.sd.purchaseOk'));
-                        equipSkin(productId);
+                        if (LM.shop && typeof LM.shop.equipSkin === 'function') {
+                            LM.shop.equipSkin(productId);
+                        }
                         if (typeof window.renderSkinPage === 'function') {
                             window.renderSkinPage(false);
                         }
                     },
 
                     onFailure: /** @param {unknown} resultCode 2: not enough currency */ function (resultCode) {
-                        setSkinBuyButtonPending(productId, false);
+                        if (LM.shop && typeof LM.shop.setSkinBuyButtonPending === 'function') {
+                            LM.shop.setSkinBuyButtonPending(productId, false);
+                        }
                         toastr.error(
                             lmShopMsg('shop', resultCode === 2 ? 'lmx.sd.purchaseNoFunds' : 'lmx.sd.purchaseFailed')
                         );
                     },
 
                     onTimeout: function () {
-                        setSkinBuyButtonPending(productId, false);
+                        if (LM.shop && typeof LM.shop.setSkinBuyButtonPending === 'function') {
+                            LM.shop.setSkinBuyButtonPending(productId, false);
+                        }
                         toastr.error(lmShopMsg('shop', 'lmx.sd.purchaseUnconfirmed'));
                     }
                 }
             ) === true;
 
         if (!requested) {
-            setSkinBuyButtonPending(
-                productId,
-                false
-            );
+            if (LM.shop && typeof LM.shop.setSkinBuyButtonPending === 'function') {
+                LM.shop.setSkinBuyButtonPending(productId, false);
+            }
 
             toastr.error(
                 lmShopMsg('shop', 'lmx.sd.purchaseSendFailed')

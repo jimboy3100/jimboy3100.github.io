@@ -27,12 +27,6 @@
     /* the fallback has 5 of the 12 slots, so a slot may be missing */
     /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
-    /** @param {unknown} productId @returns {LmShopSkinEntry | null} */
-    function findSkinInConfig(productId) {
-        if (LM.shop && typeof LM.shop.findSkinInConfig === 'function') return LM.shop.findSkinInConfig(productId);
-        if (typeof window.findSkinInConfig === 'function') return window.findSkinInConfig(productId);
-        return null;
-    }
     /** @param {unknown} productId @param {unknown} image @returns {string} */
     function resolveSkinAssetUrl(productId, image) {
         if (LM.shop && typeof LM.shop.resolveSkinAssetUrl === 'function') return LM.shop.resolveSkinAssetUrl(productId, image);
@@ -151,7 +145,7 @@
         if (serverSkinId !== localStorage.getItem('equippedSkinId')) {
             localStorage.setItem('equippedSkinId', serverSkinId);
 
-            var skinData = findSkinInConfig(serverSkinId);
+            var skinData = (LM.shop && typeof LM.shop.findSkinInConfig === 'function') ? LM.shop.findSkinInConfig(serverSkinId) : null;
             if (skinData && skinData.image) {
                 localStorage.setItem('equippedSkinImage', skinData.image);
             }
@@ -178,7 +172,7 @@
                 : equippedId.replace('skin_', '').replace(/_/g, ' ').replace(/\b\w/g, /** @param {string} c */ function(c) { return c.toUpperCase(); });
             bannerName.text(displayName);
 
-            var skinData = findSkinInConfig(equippedId);
+            var skinData = (LM.shop && typeof LM.shop.findSkinInConfig === 'function') ? LM.shop.findSkinInConfig(equippedId) : null;
             var imgSrc = '';
             var cellColor = '';
 
