@@ -3,7 +3,8 @@
 // 2. Desktop and mobile smoke test (smoke.js) with every probe in probes/.
 // Exit code is non-zero on a syntax error, a page exception or a probe failure. A probe that returns
 // { skip: reason } (it cannot run here, e.g. no live game connection offline) is printed as "skip" with
-// the reason and counted apart in the summary; a skip is not a failure.
+// the reason and counted apart in the summary; a skip is not a failure, except a phone probe's
+// 'not the phone run' in the mobile run (the phone emulation did not take): that is a FAIL.
 // Console/network "log errors" are reported as warnings only: the smoke test
 // loads the real game servers, which are not always reachable.
 //
@@ -56,8 +57,9 @@ const SLOW = {
 };
 const weight = name => SLOW[name] || 2;
 /* one probe result: 'FAIL' (err or fail entries), 'skip' (it returned { skip: reason }: it could not run
- * here, e.g. no live game connection offline; not a failure) or 'ok' */
-const probeStatus = p => (p.err || (p.fail && p.fail.length) ? 'FAIL' : p.skip ? 'skip' : 'ok');
+ * here, e.g. no live game connection offline; not a failure) or 'ok'. In the mobile run a phone probe's
+ * skip 'not the phone run' is a FAIL: the phone emulation did not take (a skip in the desktop run). */
+const probeStatus = (p, mobile) => (p.err || (p.fail && p.fail.length) || (mobile && p.skip === 'not the phone run') ? 'FAIL' : p.skip ? 'skip' : 'ok');
 
 const FILES = [...new Set(['LMexpress/engine/skinresolver.js', 'LMexpress/engine/skinregistry.js', 'LMexpress/engine/ogario.v4.js',
   'LMexpress/engine/ogario.v4.master.js', 'LMexpress/engine/ogario.v4.static.js', 'LMexpress/engine/hotkeysCommand.js',
@@ -259,7 +261,8 @@ async function runNodeTests(n) {
         if (p.err) probeProblems.push(name + ': ' + p.err);
         (p.fail || []).forEach(f => probeProblems.push(name + ': ' + f));
         const ts = res.probeTimes && res.probeTimes[name];
-        const st = probeStatus(p);
+        const st = probeStatus(p, t.mode === 'mobile');
+        if (st === 'FAIL' && p.skip && !p.err && !(p.fail && p.fail.length)) probeProblems.push(name + ': skipped in the mobile run (' + p.skip + '): the phone emulation did not take');
         if (st === 'ok') probeOk++; else if (st === 'skip') probeSkipped++;
         log('  probe ' + name + ': ' + st + (st === 'skip' && typeof p.skip === 'string' ? ' (' + p.skip + ')' : '') + (ts != null ? ' (' + ts + ' s)' : '') + (p.info ? ' ' + JSON.stringify(p.info) : ''));
       }
