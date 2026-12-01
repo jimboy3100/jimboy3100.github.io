@@ -530,6 +530,8 @@
     }
     /** @param {boolean} on */
     function hud(on) {
+        /* while the bar shows (the phone's top centre column starts below it, LMmobile.js) */
+        document.body.classList.toggle('lm-pr-on', on);
         if (!on) {
             if (H) H.style.display = 'none';
             if (hudTimer) { clearInterval(hudTimer); hudTimer = 0; }

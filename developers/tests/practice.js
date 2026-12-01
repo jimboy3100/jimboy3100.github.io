@@ -529,10 +529,12 @@ S.SPLIT_MODES.forEach(mode => {
 {
     const uiSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice.js'));
     const elStub = () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, dataset: {}, appendChild(c) { return c; }, removeChild() {}, addEventListener() {}, setAttribute() {}, getAttribute: () => null, querySelector: () => null, querySelectorAll: () => [], insertBefore() {}, focus() {}, offsetWidth: 0, parentNode: { style: {} } });
+    /** the body classes practice.js toggles (lm-pr-on while its bar shows) */
+    const bodyCls = {};
     const w = {
         Math, JSON, Date, ArrayBuffer, Uint8Array, DataView, Map, Set, Object, Array, Number, String, isFinite, console,
         localStorage: { getItem: () => null, setItem() {} },
-        document: { getElementById: () => null, createElement: elStub, createTextNode: () => elStub(), addEventListener() {}, head: elStub(), body: elStub(), activeElement: null, querySelector: () => null },
+        document: { getElementById: () => null, createElement: elStub, createTextNode: () => elStub(), addEventListener() {}, head: elStub(), body: Object.assign(elStub(), { classList: { add() {}, remove() {}, contains: () => false, toggle(c, on) { bodyCls[c] = on; } } }), activeElement: null, querySelector: () => null },
         toastr: { info() {}, success() {}, warning() {}, error() {} },
         performance: { now: () => 0 }, setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
         requestAnimationFrame: () => 1, cancelAnimationFrame() {}, addEventListener() {}, removeEventListener() {}, getComputedStyle: () => ({ getPropertyValue: () => '' })
@@ -546,6 +548,7 @@ S.SPLIT_MODES.forEach(mode => {
     w.legendmod = { handleMessage() {}, play: false, socket: null, ws: '', closeConnection() {}, flushCellsData() {} };
     let err = '';
     try { P.start({}); } catch (e) { err = e.message; }
+    const barOn = bodyCls['lm-pr-on'];
     const ins = [], orig = PS.input;
     PS.input = function (pw, c) { ins.push(c.t); return orig.apply(this, arguments); };
     try { P.open(); } catch (e) { err = err || e.message; }
@@ -557,6 +560,8 @@ S.SPLIT_MODES.forEach(mode => {
     check('practice: split / feed while the window is open are dropped, after it closes they play (' + [err, P.state().paused, paused, ins.join()].join(' | ') + ')',
         !err && paused === '' && ins.join() === 'split,eject');
     try { P.stop(); } catch (e) { }
+    check('practice: the body class lm-pr-on while the Practice bar shows (the phone top centre column keys on it), gone after the end (' + barOn + ' -> ' + bodyCls['lm-pr-on'] + ')',
+        barOn === true && bodyCls['lm-pr-on'] === false);
 }
 
 console.log(fail ? fail + ' check(s) failed' : 'all practice checks passed');

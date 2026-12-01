@@ -74,7 +74,9 @@ function topProbe() {
     res.grow.push(gap());
     t1.style.height = '';
     if (ro) ro.cb([]);
+    /* the Practice bar shown as practice.js shows it: with the body class the column keys on */
     document.getElementById('lm-pr-hud').style.display = 'flex';
+    document.body.classList.add('lm-pr-on');
     res.practice = snap(ids.concat('lm-pr-hud'));
     /* a HUD layout that places the popups (its rule as hudeditor.js writes it): the notices stay in it */
     /* no resize after it: the notices follow the layout as it is added, changed and removed (a

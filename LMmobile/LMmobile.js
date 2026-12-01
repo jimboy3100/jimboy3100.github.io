@@ -211,10 +211,11 @@
          * HUD layout that places it wins, its rule is more specific) */
         /* the top centre column, one row below the other: the clock (or the Practice bar, above
          * everything, which covered the target buttons), the target HUD, the event banner, the plain
-         * notices (.lm-ph-note below). A row that is not shown takes no space (without :has every row
-         * keeps its space). */
+         * notices (.lm-ph-note below). A row that is not shown takes no space (without :has the target
+         * HUD and the banner keep their space; the Practice bar is keyed on the body class practice.js
+         * sets while it shows, so it never lies over the target buttons). */
         'body{--lm-ph-t0:24px;--lm-ph-tg:72px;--lm-ph-tb:26px}' +
-        'body:has(#lm-pr-hud:not([style*="display: none"])){--lm-ph-t0:46px}' +
+        'body.lm-pr-on{--lm-ph-t0:46px}' +
         'body:not(:has(#target-panel-hud:not([style*="display: none"]))){--lm-ph-tg:4px}' +
         'body:not(:has(#lm-event-banner:not([style*="display: none"]))){--lm-ph-tb:0px}' +
         '#target-panel-hud,#target-hud{position:fixed!important;top:var(--lm-ph-t0,24px)!important;bottom:auto!important;left:50%!important;right:auto!important;' +
