@@ -468,14 +468,14 @@ check('disconnect: every emit is guarded by _has(\'disconnect\')', (function () 
     const a = v4.indexOf('/* LMEvents: hooks for user scripts');
     const b = v4.indexOf('window.spects = window.spects');
     const s = v4.indexOf('function lmDeathScope(unit) {'), e = v4.indexOf('window.lmDeathScope = lmDeathScope;', s);
-    const c0 = v4.indexOf('var _lmClosedAlive = !!this.play;'), c1 = v4.indexOf('this.isLegendWorld = false;', c0);
+    const c0 = v4.indexOf('var _lmClosedAlive = !!this.play;'), c1 = v4.indexOf('/* ── Reconnect with mutual exclusion', c0);
     if (a < 0 || b < 0 || s < 0 || e < 0 || c0 < 0 || c1 < 0) { check('death scope / disconnect code found', false); return; }
     const ctx = { console, menus: 0 };
     ctx.window = ctx;
     vm.runInNewContext(v4.slice(a, b) + '\n' + v4.slice(s, e) +
         '\nfunction _lmHostOnly(u) { return String(u || "").replace(/^wss?:\\/\\//, "").split(/[/?]/)[0]; }' +
         '\nvar application = { showMenu: function () { window.menus++; } };' +
-        '\nwindow.onCloseTail = function (t) {\n' + v4.slice(c0, c1) + '\n};', ctx);
+        '\nwindow.onCloseTail = function (t) {\nvar lastWs = this.ws, closeSeq = this._connectSeq, LM = this, ogario = {};\nif (!this._clearKeepalives) this._clearKeepalives = function () {};\n' + v4.slice(c0, c1) + '\n};', ctx);
     const scope = ctx.lmDeathScope;
     const unit = (n, active, player) => ({ number: n, active: active, player: player !== false });
     ctx.legendmod = { play: false };

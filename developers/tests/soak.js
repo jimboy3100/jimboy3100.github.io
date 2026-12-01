@@ -27,9 +27,9 @@ const fs = require('fs'), path = require('path'), vm = require('vm'), v8 = requi
 const root = path.join(__dirname, '..', '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
 const src = _lmReadSource('ogario/ogario.v4.js'), spectSrc = _lmReadSource('ogario/spect.js'), drSrc = _lmReadSource('ogario/modules/deathrecap.js');
-/* DUP-03: the shared cipher (runtime-globals.js lmShiftKey / lmShiftMessage) that Spect.shiftKey / shiftMessage call */
+/* DUP-03 / C16: the shared helpers (runtime-globals.js lmShiftKey / lmShiftMessage / lmGenerateClientKey) */
 const _lmTopFn = (start) => { const i = src.indexOf(start); if (i < 0) throw new Error(start + ' not found'); return src.slice(i, src.indexOf('\n}', i) + 2); };
-const shiftSrc = _lmTopFn('function lmShiftKey(') + '\n' + _lmTopFn('function lmShiftMessage(');
+const shiftSrc = _lmTopFn('function lmShiftKey(') + '\n' + _lmTopFn('function lmShiftMessage(') + '\n' + _lmTopFn('function lmGenerateClientKey(');
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + info + ']')); if (!c) fail++; };
 const cut = (s, from, to) => { const a = s.indexOf(from), b = a < 0 ? -1 : s.indexOf(to, a + from.length); if (a < 0 || b < 0) throw new Error('code not found: ' + from.trim()); return s.slice(a, b); };

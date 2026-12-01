@@ -898,7 +898,7 @@ reset();
  * GL cells, as in Expanding Land Teams (the real renderFrame lines and late overlay pass) */
 reset();
 {
-    const pieSrc = frameLines('/* WebGL frame: the cells sit above this canvas, so the pie', 'this.renderingDelay +=');
+    const pieSrc = frameLines('/* WebGL frame: the cells sit above this canvas, so the pie', '/* Top overlay pass below runs');
     LM.gameMode = ':teams';
     R.pieChart = img('pie', 40, 40);
     scene([makeCell({ x: 0, y: 0, size: 50, targetNick: 'a' }), makeCell({ x: 60, y: 30, size: 40, targetNick: 'b' })]);
