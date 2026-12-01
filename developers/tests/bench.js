@@ -383,6 +383,8 @@ function selfCheck() {
     const d1 = pSc.b('render'); scT += 3; pSc.e(d1);
     const d2 = pSc.b('pixi present'); scT += 5; pSc.e(d2);
     ok(pSc.acc[0] === 3 && pSc.acc[1] === 5 && (pSc.acc[0] + pSc.acc[1]) === 8, 'pixi present sibling timing adds to 8 ms without double count');
+    ok(B.detectBackend({ _lmGlOff: () => true, gl: { isContextLost: () => false } }) === 'canvas2d', 'detectBackend reports canvas2d when GL acceleration is off');
+    ok(B.matrix('quick').some((s) => s.name === COMPARE_DEFAULTS[2]), 'compare default fullmap scene resolves under quick preset');
     /* B2: compareSummary validity, % delta vs webgl, 5% tie tolerance, backend mismatch */
     const mkBe = (be, q, p95, rp50, fps) => ({
         meta: { version: B.VERSION, backend: be, gpu: 'G', browser: '150.0.1', canvas: '1600x900', dpr: 1, vsync: false, errors: [], query: q },
@@ -428,7 +430,7 @@ async function runCompare(argv, client) {
         if (a === '--backends' || a === '--rotate' || a === '--label' || a === '--query') { i++; continue; }
         pass.push(a);
     }
-    if (!has('--preset') && !has('--scenes')) pass.push('--scenes', COMPARE_DEFAULTS.join(','));
+    if (!has('--preset') && !has('--scenes')) pass.push('--preset', 'quick', '--scenes', COMPARE_DEFAULTS.join(','));
     if (!has('--warm')) pass.push('--warm', String(QUICK.warm));
     if (!has('--measure')) pass.push('--measure', String(QUICK.measure));
     const runsByBackend = {};

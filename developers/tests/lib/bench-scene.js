@@ -448,11 +448,19 @@
         return sink > 0 ? Math.round(times[3] * 100) / 100 : 0;
     }
 
+    function detectBackend(dr) {
+        if (!dr) return 'canvas2d';
+        if (typeof dr._lmGlOff === 'function' && dr._lmGlOff()) return 'canvas2d';
+        if (dr._lmPixi && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive()) return 'pixi';
+        var gl = dr.gl || dr.gridGl;
+        if (gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost())) return 'webgl2';
+        return 'canvas2d';
+    }
     var pure = {
         VERSION: VERSION, VIEW: VIEW, TICK_MS: TICK_MS, makeRng: makeRng, scene: scene, matrix: matrix, createWorld: createWorld, step: step,
         encodeUpdate: encodeUpdate, encodeClear: encodeClear, encodeBorder: encodeBorder, encodeAddOwn: encodeAddOwn, sees: sees, seenFood: seenFood, socketId: socketId,
         percentile: percentile, dist: dist, createScopes: createScopes, STAGES: STAGES, WRAPS: WRAPS, calibrate: calibrate,
-        bufferPayloadBytes: bufferPayloadBytes, rgba8TexturePayload: rgba8TexturePayload
+        bufferPayloadBytes: bufferPayloadBytes, rgba8TexturePayload: rgba8TexturePayload, detectBackend: detectBackend
     };
     if (typeof module === 'object' && module.exports && typeof window === 'undefined') { module.exports = pure; return; }
     if (root.LMBenchDense && root.LMBenchDense.VERSION >= VERSION) return;
@@ -892,13 +900,6 @@
     /* asked once per context: this getParameter waits until the GPU has done every frame
      * queued before it (seconds on a busy GPU), which showed as the top cost in --profile */
     var gpuNameOf = null, gpuNameVal = '';
-    function detectBackend(dr) {
-        if (!dr) return 'canvas2d';
-        if (dr._lmPixi && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive()) return 'pixi';
-        var gl = dr.gl || dr.gridGl;
-        if (gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost())) return 'webgl2';
-        return 'canvas2d';
-    }
     function gpuName() {
         try {
             var dr = DR();
@@ -1076,7 +1077,7 @@
     var api = {};
     Object.keys(pure).forEach(function (k) { api[k] = pure[k]; });
     api.calibrateGpu = calibrateGpu;
-    api.run = run; api.runAll = runAll; api.capture = capture; api.stop = teardown; api.diffImages = diffImages; api.summary = summary;
+    api.run = run; api.runAll = runAll; api.capture = capture; api.stop = teardown; api.diffImages = diffImages; api.summary = summary; api.detectBackend = detectBackend;
     api.state = function () { return ses ? { on: true, name: ses.spec.name, tick: ses.w.tick, errors: ses.errors, units: ses.units.length } : { on: false }; };
     api.pause = function (p) { if (ses) { ses.paused = p !== false; ses.last = now(); } };
     root.LMBenchDense = api;

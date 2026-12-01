@@ -136,6 +136,11 @@ async function main(argv) {
     const B = require('./bench-scene.js');
     let list = B.matrix(opt('--preset', 'default'));
     const only = opt('--scenes', '');
+    if (only && !has('--preset')) {
+        const byN = new Map();
+        ['default', 'quick', 'fullmap', 'bots'].forEach((p) => B.matrix(p).forEach((s) => { if (!byN.has(s.name)) byN.set(s.name, s); }));
+        list = [...byN.values()];
+    }
     if (only) { const want = only.split(','); list = list.filter((s) => want.indexOf(s.name) >= 0); }
     if (!list.length) { console.log('no scenes'); return 1; }
 
