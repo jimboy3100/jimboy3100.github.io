@@ -34,6 +34,9 @@
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
+/* every context's unit machine at the end: no illegal step, no drift (lib/lifecycle-cover.js watch) */
+const LCW = require('./lib/lifecycle-cover');
+LCW.watch();
 const root = path.join(__dirname, '..', '..');
 const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
 const v4 = read(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
@@ -737,7 +740,7 @@ function death(o) {
         check('repeated enable: one unit (P2), the main player controlled until its first spawn', units().length === 1 && units()[0].slotId === 2 && s.focus() === 0);
         /* its first own cell (spect.js beforecalculation): it takes the focus */
         const p2 = units()[0];
-        p2._lmOwn = [{ x: 0, y: 0, size: 60, targetSize: 60, spectator: p2.number }]; p2.active = true;
+        p2._lmOwn = [{ x: 0, y: 0, size: 60, targetSize: 60, spectator: p2.number }]; p2.active = true; p2._lmUnitSync('own cell');
         p2.beforecalculation();
         check('    ... its first spawn: P2 controlled', s.focus() === p2.number, s.focus());
         const u3 = app.mbAddPlayer();
@@ -761,7 +764,7 @@ function death(o) {
             const u = units()[units().length - 1];
             u._lmHeld = true;
             u._lmSpawnHold = function () { return this._lmHeld; };
-            u._lmOwn = [{ x: 0, y: 0, size: 60, targetSize: 60, spectator: u.number }]; u.active = true;
+            u._lmOwn = [{ x: 0, y: 0, size: 60, targetSize: 60, spectator: u.number }]; u.active = true; u._lmUnitSync('own cell');
             u.beforecalculation();
             return { s, app, units, u, held: s.focus(), go() { u._lmHeld = false; u.beforecalculation(); return s.focus(); } };
         };
@@ -795,17 +798,17 @@ function death(o) {
             const { s, app, units } = fresh(3);
             app.mbEnable();
             const p2 = units()[0];
-            p2._lmOwn = [{ x: 0, y: 0, size: 60, targetSize: 60, spectator: p2.number }]; p2.active = true;
+            p2._lmOwn = [{ x: 0, y: 0, size: 60, targetSize: 60, spectator: p2.number }]; p2.active = true; p2._lmUnitSync('own cell');
             p2.beforecalculation();
             const p3 = app.mbAddPlayer();
             p3._lmHeld = true; p3._lmSpawnHold = function () { return this._lmHeld; };
-            p3._lmOwn = [{ x: 9, y: 9, size: 60, targetSize: 60, spectator: p3.number }]; p3.active = true;
+            p3._lmOwn = [{ x: 9, y: 9, size: 60, targetSize: 60, spectator: p3.number }]; p3.active = true; p3._lmUnitSync('own cell');
             p3.beforecalculation();
             app.mbSelectPlayer(1);
             p3._lmHeld = false; p3.beforecalculation();
             check('three players: P1 chosen while the first spawn of P3 is held: P1 stays controlled', s.focus() === 0 && p3._lmSpawnedOnce === true, s.focus());
             const p4 = (s.ctx.defaultmapsettings.multiboxAmount = 4, app.mbAddPlayer());
-            p4._lmOwn = [{ x: 5, y: 5, size: 60, targetSize: 60, spectator: p4.number }]; p4.active = true;
+            p4._lmOwn = [{ x: 5, y: 5, size: 60, targetSize: 60, spectator: p4.number }]; p4.active = true; p4._lmUnitSync('own cell');
             p4.beforecalculation();
             check('    ... an extra player added afterwards (Add Player): its first spawn does not take the focus from living P1', s.focus() === 0 && p4._lmSpawnedOnce === true, s.focus());
             app.mbSelectPlayer(4);
@@ -818,23 +821,23 @@ function death(o) {
             const { s, app, units } = fresh(4);
             app.mbEnable();
             const p2 = units()[0];
-            p2._lmOwn = [{ x: 0, y: 0, size: 60, targetSize: 60, spectator: p2.number }]; p2.active = true;
+            p2._lmOwn = [{ x: 0, y: 0, size: 60, targetSize: 60, spectator: p2.number }]; p2.active = true; p2._lmUnitSync('own cell');
             p2.beforecalculation();
             const p3 = app.mbAddPlayer();
-            p3._lmOwn = [{ x: 9, y: 9, size: 60, targetSize: 60, spectator: p3.number }]; p3.active = true;
+            p3._lmOwn = [{ x: 9, y: 9, size: 60, targetSize: 60, spectator: p3.number }]; p3.active = true; p3._lmUnitSync('own cell');
             p3.beforecalculation();
             check('P2 controlled from its first spawn; P3 added (Add Player): its verified first spawn leaves P2 controlled', s.focus() === p2.number && p3._lmSpawnedOnce === true,
                 s.focus() + ' / ' + p2.number);
             const p4 = app.mbAddPlayer();
             app.mbSelectPlayer(4);
-            p4._lmOwn = [{ x: 7, y: 7, size: 60, targetSize: 60, spectator: p4.number }]; p4.active = true;
+            p4._lmOwn = [{ x: 7, y: 7, size: 60, targetSize: 60, spectator: p4.number }]; p4.active = true; p4._lmUnitSync('own cell');
             p4.beforecalculation();
             check('    ... P4 added and chosen before its first spawn: controlled, and stays so when it spawns', s.focus() === p4.number, s.focus());
             const q = fresh(4);
             q.app.mbEnable();
             const u = q.units()[0];
             u.transformReady = function () { return !!this._lmPlaced; };
-            u._lmOwn = [{ x: 0, y: 0, size: 60, targetSize: 60, spectator: u.number }]; u.active = true;
+            u._lmOwn = [{ x: 0, y: 0, size: 60, targetSize: 60, spectator: u.number }]; u.active = true; u._lmUnitSync('own cell');
             u.beforecalculation();
             check('P2\'s first spawn after a hold that ran out unverified: P1 stays controlled, the focus waits', q.s.focus() === 0 && u._lmFocusWait === 1, q.s.focus());
             const u3 = q.app.mbAddPlayer();
@@ -843,7 +846,7 @@ function death(o) {
             /* P3 is not spawned yet: the choice waits (handoff 2026-11-28 section 2), P1 keeps the control */
             check('    ... P3 (not spawned yet) chosen meanwhile, the latest choice: P1 keeps the control while it spawns, P2 verified later does not take it',
                 q.s.focus() === 0 && !u._lmFocusWait && pendOf(q.s.ctx) === u3 && u3.spawnRequests === 1, q.s.focus());
-            u3._lmOwn = [{ x: 3, y: 3, size: 60, targetSize: 60, spectator: u3.number }]; u3.active = true;
+            u3._lmOwn = [{ x: 3, y: 3, size: 60, targetSize: 60, spectator: u3.number }]; u3.active = true; u3._lmUnitSync('own cell');
             u3.beforecalculation();
             check('    ... P3 spawns: it takes the control, once', q.s.focus() === u3.number && !pendOf(q.s.ctx), q.s.focus());
         }
@@ -1062,7 +1065,7 @@ function death(o) {
         app.mbEnable();
         for (let i = 0; i < 4; i++) app.mbAddPlayer();
         const p6 = reg.get(6), n6 = p6.number;
-        units().forEach((x) => { x.active = true; });
+        units().forEach((x) => { x.active = true; x._lmUnitSync('own cell'); });
         check('remove P3 while P6 stays: P6 keeps slot 6 and its number, nobody is renumbered', app.mbRemovePlayer(3) === true && reg.get(6) === p6 && p6.number === n6 &&
             units().map((x) => x.slotId).join() === '2,4,5,6' && reg.get(3) === null);
         app.mbSelectPlayer(4);
@@ -2275,7 +2278,8 @@ function death(o) {
     };
     /* dead after a life, Background auto-respawn off: it waits dead (_lmDeadIdle) */
     const dead = (u) => { u.active = false; u._lmHasSpawned = true; u._lmLife = 1; u._lmDeadIdle = true; u._lmLastSpawnReq = 0; };
-    const opened = (u) => { u.socket.readyState = 1; u.connectionOpened = true; };
+    /* its socket opens (onopen: the lifecycle step it writes) */
+    const opened = (u) => { u.socket.readyState = 1; u.connectionOpened = true; u._lmUnitSync('socket open'); };
     /* the socket closes and the reconnect timer opens the next one */
     const drop = (u) => { const s = u.socket, g = u.connectionGeneration; u.onclose(s, g); u.connect(); };
     {
@@ -2305,7 +2309,7 @@ function death(o) {
         check('    ... a respawn whose request went nowhere, then a reconnect: no spawn (the dead wait is back)', u.nicks === 0 && u._lmDeadIdle === true, u.nicks + ' ' + u._lmDeadIdle);
     }
     {
-        const u = mk(); u.connect(); dead(u); u.socket = null; u.connectionOpened = false;
+        const u = mk(); u.connect(); dead(u); u.socket = null; u.connectionOpened = false; LCW.put(ctx.lmMbPlayers, u);
         u.respawn();                         /* no socket: respawn opens one */
         opened(u); u._lmSpawn('hello');
         check('    ... respawn with no socket: the socket it opens spawns it at its hello', u.nicks === 1, u.nicks);
@@ -2315,6 +2319,7 @@ function death(o) {
         const u = mk(); u.connect(); opened(u);
         u.active = true; u._lmHasSpawned = true; u._lmLife = 1;
         u.getOwnPlayerCells().push({ id: 1, spectator: 1 });
+        LCW.put(ctx.lmMbPlayers, u);
         /* a whole world update (updateCells: true once applied; false refused, MB-R38) */
         u.updateCells = () => true; u.beforecalculation = noop;
         u.decompressMessage = () => ({ length: 1, readUInt8: () => 16 });
@@ -2420,7 +2425,7 @@ function death(o) {
         /* a reset of an earlier socket of this unit is no authority on this one */
         const s = alive();
         op(s, 18);
-        s.connectionGeneration++;
+        s.connectionGeneration++; LCW.put(ctx.lmMbPlayers, s); /* the fixture's next socket, written as its flags give */
         s._lm102(62, { life: 1, active: true });
         check('    ... a reset left by an earlier generation: a game over read while it lived ends nothing', s.active === true && s.terms.length === 0, s.terms.join());
     }
@@ -2865,5 +2870,9 @@ function death(o) {
     }
 }
 
+{
+    const e = LCW.end();
+    check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);
+}
 console.log(failed ? failed + ' failed' : 'all multibox death checks passed');
 process.exit(failed ? 1 : 0);

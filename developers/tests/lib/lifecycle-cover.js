@@ -209,4 +209,53 @@ function merge(reps) {
     return out;
 }
 
-module.exports = { attach, merge, summary };
+/* Every vm context of a suite (vm.createContext wrapped once, by the first watch() call: call it
+ * before the suite makes its contexts) that runs the real mb-players.js: at the end of the suite
+ * (end()) the unit machine of each must show no illegal step (lmMbPlayers.illegalSteps: refused by
+ * lmMbPlayers.unitTo, or applied under window._lmMbLenient) and no drift (stateDrift(): every unit
+ * in spects written as its flags give). A fixture that sets a unit's flags by hand writes the state
+ * they give (put()), as the real code does where it changes them (Spect#_lmUnitSync). A check that
+ * makes an illegal step on purpose takes it back (forgive()). */
+const made = [];
+let watched = false;
+function watch() {
+    if (watched) return;
+    watched = true;
+    const cc0 = vm.createContext;
+    vm.createContext = function () {
+        const r = cc0.apply(this, arguments);
+        /* where the suite made it (file:line), named in a failure */
+        const at = (String(new Error().stack).split('\n').slice(2).find((l) => !/[\\/]lib[\\/]/.test(l)) || '').replace(/^.*[\\/]/, '').replace(/\)$/, '');
+        made.push({ c: r, at });
+        return r;
+    };
+}
+/** @returns {{ contexts: number, illegal: number, drift: number, last: string }} */
+function end() {
+    const out = { contexts: 0, illegal: 0, drift: 0, last: '' };
+    for (const m of made) {
+        const c = m.c, R = c && c.lmMbPlayers;
+        if (!R || typeof R.stateDrift !== 'function') continue;
+        out.contexts++;
+        out.illegal += R.illegalSteps || 0;
+        if (R.illegalSteps && R.illegalLast) out.last += ' | ' + R.illegalLast + ' (' + m.at + ')';
+        const d = R.stateDrift();
+        if (!d) continue;
+        out.drift += d;
+        for (const u of c.spects || []) {
+            if (u && u.player === true && u._lmUnitState !== undefined && u._lmUnitState !== R.unitState(u)) out.last += ' | drift (' + m.at + '): unit ' + u.number + ' written ' + R.stateNames[u._lmUnitState] + ', flags ' + R.stateNames[R.unitState(u)];
+        }
+    }
+    return out;
+}
+/* a fixture's hand-set flags: the unit written as they give (no lifecycle step) */
+function put(R, u) {
+    if (u && u.player === true) u._lmUnitState = R.unitState(u);
+    return u;
+}
+/* the illegal steps a check made on purpose since n0 (lmMbPlayers.illegalSteps then) taken back */
+function forgive(R, n0) {
+    R.illegalSteps = n0;
+}
+
+module.exports = { attach, merge, summary, watch, end, put, forgive };

@@ -12,6 +12,9 @@
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
+/* every context's unit machine at the end: no illegal step, no drift (lib/lifecycle-cover.js watch) */
+const LCW = require('./lib/lifecycle-cover');
+LCW.watch();
 const root = path.join(__dirname, '..', '..');
 const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
 const v4 = read(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
@@ -648,9 +651,12 @@ for (const how of ['terminate', 'beforecalculation']) {
             const p2 = e.unit(1), p3 = e.unit(2);
             Object.assign(p2, { active: false, cells: 0, openSecond: false, _lmSpawnedOnce: true, _lmHasSpawned: true, _lmLife: 1, _lmLastSpawnReq: e.clock - 200 });
             Object.assign(p3, { cells: 3, openSecond: true, _lmSpawnedOnce: true });
+            /* the fixture's flags: each unit written as they give */
+            LCW.put(c.lmMbPlayers, p2); LCW.put(c.lmMbPlayers, p3);
             e.timers = timers;
             e.run = () => { const id = p2._lmAutoRespTimer, t = timers.get(id); if (!t) return false; timers.delete(id); t.fn(); return true; };
-            e.spawn = (u) => { u.active = true; u.cells = 3; u.openSecond = false; u.beforecalculation(); };
+            /* its first own cell (spect.js _lmAdoptOwn: a life, its lifecycle step) */
+            e.spawn = (u) => { u.active = true; u.cells = 3; u.openSecond = false; u._lmUnitSync('own cell'); u.beforecalculation(); };
             return Object.assign(e, { c, p2, p3 });
         };
         let e = scene({});
@@ -1010,5 +1016,9 @@ for (const how of ['terminate', 'beforecalculation']) {
     }
 }
 
+{
+    const e = LCW.end();
+    check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);
+}
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);

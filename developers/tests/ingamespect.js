@@ -24,6 +24,8 @@ const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./li
 const fs = require('fs'), path = require('path'), vm = require('vm');
 /* AUTH-1 lifecycle coverage (section 36; section 11 adds its scenes to lcReps) */
 const LC = require('./lib/lifecycle-cover'), lcReps = [];
+/* every context's unit machine at the end: no illegal step, no drift (LC.end) */
+LC.watch();
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 let failed = 0;
 /* the unit chosen that waits to take the focus (lmMbPendingUnit); 'none' in a file without it */
@@ -235,7 +237,7 @@ const addSpectatorOf = (e, extra) => { e.ctx.addSpectator(); const s = spectator
 {
     const e = mbEnv();
     const unit = e.ctx.addUnit();
-    unit.active = true; unit.respawn = () => { unit.respawned = true; };
+    unit.active = true; LC.put(e.ctx.lmMbPlayers, unit); unit.respawn = () => { unit.respawned = true; };
     e.LM.multiBoxPlayerExists = true;
     e.app.setShowIngameSpectator();
     const sp = spectators(e.win)[0];
@@ -356,7 +358,7 @@ for (const how of ['null', 'throw']) {
         e.win.lmSpecMode === 'full' && e.win.fullSpectator === true);
     check('    ... one unit added, numbered 4 (not 1, a tile); the main player controlled until its first spawn', !!unit && unit.number === 4 && !e.win.multiboxPlayerEnabled && e.ctx.played === 1,
         unit && unit.number + ' / ' + e.win.multiboxPlayerEnabled);
-    if (unit) unit.active = true;
+    if (unit) { unit.active = true; LC.put(e.ctx.lmMbPlayers, unit); }
     const seen = [];
     for (let i = 0; i < 4; i++) { e.app.multiboxchange(); seen.push(e.win.multiboxPlayerEnabled || 0); }
     check('    ... the switch goes unit / main only, never to a tile, no second unit', seen.join() === [4, 0, 4, 0].join() && e.win.spects.filter((s) => s.player).length === 1 &&
@@ -538,7 +540,7 @@ for (const withUnit of [false, true]) {
         e.rec = LC.attach(e.ctx);
         let unit = null;
         if (withUnit) {
-            e.ctx.addBox(); unit = e.ctx.spects[0]; unit.socket.readyState = 1; unit.active = true;
+            e.ctx.addBox(); unit = e.ctx.spects[0]; unit.socket.readyState = 1; unit.active = true; LC.put(e.ctx.lmMbPlayers, unit);
             e.LM.multiBoxPlayerExists = true; e.ctx.multiboxPlayerEnabled = unit.number;
         }
         const tiles = () => e.ctx.spects.filter((s) => !s.player && s.tile != null);
@@ -1619,7 +1621,7 @@ for (const withUnit of [false, true]) {
         vm.runInContext('Object.assign(application, {' + mbMethods[2][1] + '});', e.ctx);
         let unit = null;
         if (withUnit) {
-            e.ctx.addBox(); unit = e.ctx.spects[0]; unit.socket.readyState = 1; unit.active = true;
+            e.ctx.addBox(); unit = e.ctx.spects[0]; unit.socket.readyState = 1; unit.active = true; LC.put(e.ctx.lmMbPlayers, unit);
             e.LM.multiBoxPlayerExists = true;
         }
         const tiles = () => e.ctx.spects.filter((s) => !s.player && s.tile != null);
@@ -1730,7 +1732,7 @@ for (const withUnit of [false, true]) {
             e.ctx.getActiveSpect(unit.number) === unit && e.LM.multiBoxPlayerExists === true, unit && unit.number + ' focus ' + e.focus());
         check('    ... a tile number is never the controlled unit (getActiveSpect)' + tag, grid.every((t) => e.ctx.getActiveSpect(t.number) === null));
         check('    ... the main player is spawned only from the menu' + tag, e.ctx.played === (mainAlive ? 0 : 1), e.ctx.played);
-        unit.socket.readyState = 1; unit.active = true;
+        unit.socket.readyState = 1; unit.active = true; LC.put(e.ctx.lmMbPlayers, unit);
         const au = e.ctx.lmActiveUnit();
         check('    ... lmActiveUnit is the unit, by its number' + tag, !!au && au.index === 1 && au.number === unit.number, au && JSON.stringify({ index: au.index, number: au.number }));
         /* Full Map off and on while multibox runs */
@@ -1843,7 +1845,7 @@ for (const withUnit of [false, true]) {
             const e = mk(o);
             e.app.multiboxchange();
             const unit = e.units()[0];
-            unit.active = true; unit._lmOwn = [{ x: 0, y: 0, size: 60, targetSize: 60, spectator: unit.number }];
+            unit.active = true; LC.put(e.ctx.lmMbPlayers, unit); unit._lmOwn = [{ x: 0, y: 0, size: 60, targetSize: 60, spectator: unit.number }];
             unit.beforecalculation();
             const heldFocus = e.focus(), wasHeld = !unit._lmSpawnedOnce && !unit.transformReady();
             /* the hold runs out (3 s): it goes on unverified */
@@ -1964,7 +1966,7 @@ for (const withUnit of [false, true]) {
             check('23. nothing alive, the switch key on the dead unit: the menu stays for its spawn; a captcha on it shows the menu, focus on P1, the tiles untouched',
                 kept && (e.ctx.menuShown || 0) - shown === 1 && e.focus() === 0 && e.units().length === 0 && e.same(grid, socks), [kept, hidden, (e.ctx.menuShown || 0) - shown, e.focus()].join());
         } else {
-            unit.active = true;
+            unit.active = true; LC.put(e.ctx.lmMbPlayers, unit);
             unit.socket.readyState = 3; unit.socket.closed = true; unit.socket.onclose();
             check('23. nothing else alive, the last unit\'s socket closes: the menu once (its spawn after the reconnect may hide it), focus on P1, the tiles untouched',
                 (e.ctx.menuShown || 0) - shown === 1 && !!e.ctx._lmMbDeathMenuAt && e.focus() === 0 && e.same(grid, socks), [(e.ctx.menuShown || 0) - shown, e.focus()].join());
@@ -1978,7 +1980,7 @@ for (const withUnit of [false, true]) {
         e.app.multiboxchange();
         const unit = e.units()[0];
         unit.socket.readyState = 1; unit.socket.onopen();
-        unit.connectionOpened = true; unit.protocolKey = 5; unit.clientKey = 7; unit.active = true;
+        unit.connectionOpened = true; unit.protocolKey = 5; unit.clientKey = 7; unit.active = true; LC.put(e.ctx.lmMbPlayers, unit);
         const okSend = unit.sendPosition(100, 200);
         const t0 = [unit.targetX, unit.targetY];
         unit.socket.send = () => { throw new Error('send failed'); };
@@ -2003,7 +2005,7 @@ for (const withUnit of [false, true]) {
         e.tiles().forEach(e.handshake);
         e.app.multiboxchange();
         const unit = e.units()[0], sock = unit.socket, slot = unit.slotId;
-        unit.socket.readyState = 1; unit.socket.onopen(); unit.active = true;
+        unit.socket.readyState = 1; unit.socket.onopen(); unit.active = true; LC.put(e.ctx.lmMbPlayers, unit);
         e.ctx.lmSetMbUnit(unit.number);
         const errs = [];
         e.ctx.console.error = (...a) => { errs.push(a.join(' ')); };
@@ -2054,7 +2056,7 @@ for (const withUnit of [false, true]) {
         /* onclose with terminate('disconnect') throwing: flush, reset and the reconnect timer still run */
         e.app.multiboxchange();
         const u4 = e.units().filter((u) => u !== u3)[0] || e.units()[0], s4 = u4.socket;
-        s4.readyState = 1; s4.onopen(); u4.active = true;
+        s4.readyState = 1; s4.onopen(); u4.active = true; LC.put(e.ctx.lmMbPlayers, u4);
         u4.terminate = () => { throw new Error('terminate failed'); };
         let flushed = 0; u4.flushCellsData = () => { flushed++; };
         threw = null;
@@ -2333,7 +2335,7 @@ for (const glow of [false, true]) {
     c.application.mbSlots[1] = -1;
     const r4 = u.handleSendNick();
     check('    ... a slot without a profile: an empty nick', r4 === true && u.nick === '' && u.playerNick === '' && wire.join() === want(''), [u.nick, wire.join()].join(' / '));
-    u.active = true; wire = [];
+    u.active = true; LC.put(c.lmMbPlayers, u); wire = [];
     check('    ... a living unit: no packet, nick unchanged', u.handleSendNick() === false && wire.length === 0 && u.nick === '');
 }
 
@@ -2412,7 +2414,7 @@ async function sec26() {
     check('    ... a second login answer within 2 s: no second spawn', p2.nicks === 1);
     /* P3 lived and died (its game over comes as a 102). relive: one more life of it that ended (a game
      * over is a death's only once a life came after the last spawn request: a repeated one is not) */
-    const relive = (u) => { u.active = true; u._lmLife = (u._lmLife || 0) + 1; u._lmHasSpawned = true; u.active = false; };
+    const relive = (u) => { u.active = true; u._lmLife = (u._lmLife || 0) + 1; u._lmHasSpawned = true; u.active = false; LC.put(c.lmMbPlayers, u); };
     p3._lmHasSpawned = true; p3.active = false;
     const n3 = p3.nicks;
     for (const pk of [raw(102), raw(102, 0xff, 0xff, 0xff, 0xff), raw(102, 0x12, 0x05, 1, 2), p102(31), p102(20), p102(34), p102(22), p102(75), p102(11 + 1000)]) { later(3000); p3.handleMessage(pk); }
@@ -2804,7 +2806,8 @@ async function sec26() {
     c.buffer = { Buffer: function (ab) { return Buffer.from(ab); } };
     p3.updateCells = () => true;
     const fb = () => [...e.timers.entries()].filter(([, t]) => t.ms === 1500);
-    const live = (u) => { u.active = true; u._lmLife = (u._lmLife || 0) + 1; u._lmHasSpawned = true; };
+    /* a life (its spawn and first own cell not modelled: the fixture writes the state its flags give) */
+    const live = (u) => { u.active = true; u._lmLife = (u._lmLife || 0) + 1; u._lmHasSpawned = true; LC.put(c.lmMbPlayers, u); };
     const die = (u) => { later(3000); u.handleMessage(raw(16)); };
     const fire = () => fb().forEach(([id, t]) => { e.timers.delete(id); t.fn(); });
     c.defaultmapsettings.mbAutoRespawn = true;
@@ -3306,6 +3309,60 @@ async function sec26() {
         check('    ... another one\'s socket closing when it runs: nothing sent, the choice kept until the close, which ends it (a later focus free)',
             held && pendOf(c) === null && v._lmFocusOnSpawn === false && !v._lmWantFocusAt && c.lmMbAutoFocusOk(w) === true, [held, v.out - ov, pendOf(c) && pendOf(c).number].join());
         gone(u); gone(v); gone(w);
+    }
+    {
+        /* ENF (owner decision 2026-12-01): the unit machine enforces. lmMbPlayers.unitTo refuses a step
+         * not in unitTable (the written state stays; counted, illegalLast); window._lmMbLenient = true
+         * applies it as before. The actions that would revive a removed or failed unit ask
+         * lmMbPlayers.unitCan first and are not taken: a stray respawn / spawn / game over / late own
+         * cell of a removed unit sends nothing and changes no flag; a failed unit's stray spawn or
+         * own cell neither, its respawn connects (FAILED -> CONNECTING) and that socket's hello spawns it. */
+        const R = c.lmMbPlayers, ST = R.ST;
+        const flags = (x) => [x.active, x._lmLife, x._lmDeadIdle, x._lmIdleReq, x._lmWantFocusAt, x._lmFocusOnSpawn, x._lmFocusWait, !!x.socket,
+            x.closedByUser, !!x._lmAutoRespTimer, x._lmSpawnGen, x._lmLastSpawnReq, x._lmUnitState].join();
+        /* a late own cell of this unit's current socket (its record and opcode 32) */
+        const lateCell = (x) => { const id = 900 + x.number; x._lmOwnIds = new Set([id]); return { id, spectator: x.number, _lmGen: x.connectionGeneration, removed: false, isFood: false }; };
+        const stray = (x) => {
+            const r = [];
+            for (const f of [() => x.respawn(), () => x._lmSpawn('hello'), () => x._lmSpawn('login'), () => x._lmSpawn('auto'), () => x._lmSpawn('manual'),
+                () => x._lm102(62), () => x._lm102(11), () => x._lmAdoptOwn(lateCell(x))]) {
+                try { r.push(f()); } catch (err) { r.push('threw ' + err.message); }
+            }
+            return r.join();
+        };
+        const u = mk();
+        later(3000); live(u); later(100); killU(u);
+        const n0 = R.illegalSteps, s0 = u._lmUnitState;
+        const refused = R.unitTo(u, ST.ALIVE, 'stray') === false && u._lmUnitState === s0 && R.illegalSteps === n0 + 1 && R.illegalLast === 'unit ' + u.number + ': ' + R.stateNames[s0] + ' > ALIVE (stray)' && R.stateDrift() === 0;
+        c._lmMbLenient = true;
+        const applied = R.unitTo(u, ST.ALIVE, 'stray') === true && u._lmUnitState === ST.ALIVE && R.illegalSteps === n0 + 2;
+        c._lmMbLenient = false;
+        /* both on purpose: taken back (the written state as the flags give, the count as before) */
+        LC.put(R, u); LC.forgive(R, n0);
+        check('ENF-1. lmMbPlayers.unitTo enforces: a step not in unitTable is refused (written ' + R.stateNames[s0] + ' kept, counted, illegalLast); window._lmMbLenient = true applies it as before',
+            refused && applied, [refused, applied, R.illegalLast].join(' / '));
+        /* removed (mbRemovePlayer): every stray action of the old object is refused before any flag changes */
+        gone(u);
+        const fu = flags(u), ou = u.out, sock0 = e.sockets.length;
+        const ru = stray(u);
+        check('ENF-2. a removed unit: a stray respawn, spawn (hello, login answer, auto, manual), game over, login answer and late own cell revive nothing (no spawn packet, no socket, flags unchanged, REMOVED)',
+            u.out === ou && e.sockets.length === sock0 && flags(u) === fu && u._lmUnitState === ST.REMOVED && !u.active && R.unitCan(u, 'connect', ST.CONNECTING) === false,
+            [u.out - ou, e.sockets.length - sock0, ru, flags(u) === fu ? 'flags kept' : fu + ' -> ' + flags(u)].join(' / '));
+        /* failed (its last retry given up): a stray spawn or own cell changes nothing; its respawn connects */
+        const v = mk();
+        later(3000); live(v); later(100); killU(v);
+        v._reconnectAttempts = 8; v.socket.readyState = 3; v.socket.closed = true; v.socket.onclose();
+        const failed = v._lmUnitState === ST.FAILED && R.unitState(v) === ST.FAILED;
+        const fv = flags(v), ov = v.out, sv0 = e.sockets.length;
+        const rv = [v._lmSpawn('hello'), v._lmSpawn('auto'), v._lm102(62), v._lmAdoptOwn(lateCell(v))].join();
+        const kept = v.out === ov && e.sockets.length === sv0 && flags(v) === fv && !v.active;
+        v.respawn();
+        const conn = !!v.socket && e.sockets.length === sv0 + 1 && v._lmUnitState === ST.CONNECTING;
+        if (conn) { open(v); hello(v); }
+        check('ENF-3. a failed unit: a stray spawn, game over or late own cell revives nothing; its respawn goes only through connect (FAILED -> CONNECTING) and that socket\'s hello spawns it',
+            failed && kept && conn && v.out === ov + 1 && R.illegalSteps === n0 && R.stateDrift() === 0,
+            [failed, kept, rv, conn, v.out - ov, R.illegalSteps - n0, R.illegalLast].join(' / '));
+        gone(v);
     }
     {
         /* Multibox turned off, a server change: a pending respawn sends nothing afterwards */
@@ -3930,6 +3987,8 @@ sec26().then(() => {
     sec26h();
     sec27();
     sec36();
+    const e = LC.end();
+    check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);
     console.log(failed ? 'FAILED ' + failed : 'all ingamespect checks passed');
     process.exit(failed ? 1 : 0);
 }, (err) => { console.error(err && err.stack || err); process.exit(1); });

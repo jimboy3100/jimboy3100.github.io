@@ -185,9 +185,14 @@ interface LmMbPlayers extends LmMbPlayersCore {
     /* the transition table [from, why, to] (-1: any state) of the writer unitTo */
     readonly unitTable: ReadonlyArray<[LmMbUnitState | -1, string, LmMbUnitState]>;
     unitStepOk(from: LmMbUnitState, why: string, to: LmMbUnitState): boolean;
-    /* the one writer of a unit's _lmUnitState: a step not in unitTable is counted (illegalSteps,
-     * lmCounters 'mbIllegalUnitStep', illegalLast) and applied; true when it changed */
+    /* the one writer of a unit's _lmUnitState: a step not in unitTable is refused (the state stays),
+     * counted (illegalSteps, lmCounters 'mbIllegalUnitStep', illegalLast) and warned once per pair in
+     * developer mode; window._lmMbLenient = true applies it as before enforcement; true when it changed */
     unitTo(u: LmMbUnit, next: LmMbUnitState, why: string): boolean;
+    /* side-effect free: whether the action of event why that takes u to next may be taken now (false:
+     * a unit REMOVED or FAILED, written or by its flags, without a row from there; a unit no longer in
+     * its slot); asked before any flag changes (spect.js _lmSpawn, respawn, _lmAdoptOwn) */
+    unitCan(u: LmMbUnit | null | undefined, why: string, next: LmMbUnitState): boolean;
     /* unitTo with the state the unit's flags give now (spect.js Spect._lmUnitSync) */
     unitSync(u: LmMbUnit, why: string): boolean;
     /* units in spects whose written state is not the derived one (0: none) */

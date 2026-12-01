@@ -1547,6 +1547,10 @@ class Spect {
         if (kind === 'auto' && ms.mbAutoRespawn === false) return false;
         /* the event of this request in the lifecycle table (lmMbPlayers.unitTable) */
         var why = kind === 'hello' ? 'hello' : kind === 'login' ? 'login answer' : kind === 'auto' ? 'auto-respawn' : 'respawn';
+        /* the lifecycle gate (lmMbPlayers.unitCan), before any flag changes: a unit removed or failed,
+         * or no longer in its slot, sends no spawn (a stray event or an old socket's timer revives none) */
+        var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers;
+        if (reg && typeof reg.unitCan === 'function' && !reg.unitCan(this, why, this._lmLife > 0 ? reg.ST.RESPAWN_REQUESTED : reg.ST.SPAWN_REQUESTED)) return false;
         /* a respawn asked for that lifted the dead wait is for its own connection attempt only
          * (respawn, _lmIdleReq): another socket's hello / login answer finds the unit dead again
          * (a drop and reconnect spawned a dead unit nobody asked for) */
@@ -4058,6 +4062,11 @@ class Spect {
          * (lmMbPendingUnit: the roster marked it, lmMbAutoFocusOk held other spawns back) until
          * its death; a dead unit is the one this asks a spawn for. */
         if (!this.player || this.active) return;
+        /* the lifecycle gate (lmMbPlayers.unitCan), before any flag changes: a removed unit, or one no
+         * longer in its slot, is never revived (no focus mark, no connect); a failed one only through
+         * the connect below (its socket not open: that connect is the step) */
+        var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers, open = this.isSocketOpen();
+        if (reg && typeof reg.unitCan === 'function' && !reg.unitCan(this, open ? 'respawn' : 'connect', open ? reg.ST.RESPAWN_REQUESTED : reg.ST.CONNECTING)) return;
         /* The player switched to this dead unit: keep the focus on it until it
          * spawns (beforecalculation used to hand it back on the next packet). */
         this._lmWantFocusAt = Date.now();
@@ -4857,6 +4866,9 @@ class Spect {
     _lmAdoptOwn(cell) {
         if (!cell || cell.removed || cell._lmOwner || cell.isFood || cell.spectator !== this.number ||
             cell._lmGen !== this.connectionGeneration || !this._lmOwnsId(cell.id)) return false;
+        /* the lifecycle gate (lmMbPlayers.unitCan): a late own cell of a unit removed or failed, or no
+         * longer in its slot, is not taken (no life, no ALIVE) */
+        if (!this.active && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.unitCan === 'function' && !lmMbPlayers.unitCan(this, 'own cell', lmMbPlayers.ST.ALIVE)) return false;
         const idx = lmSpectIdx();
         cell._lmOwner = this;
         idx.push(this.getOwnPlayerCells(), cell, '_lmOwnIdx');

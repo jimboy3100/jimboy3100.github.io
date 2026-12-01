@@ -579,12 +579,19 @@ window.lmMbTokenSlot = lmMbTokenSlot;
  * reconnectTimer, a tile's _lmTileState); P1 (window.legendmod) from LM._lmConnState and LM.play. It
  * writes nothing (no _lmTileStateNow, no lmMbFocused: both write).
  * Each unit (player true) also carries its written state, _lmUnitState, with one writer:
- * lmMbPlayers.unitTo(u, next, why), as _lmConnTo of ws-client.js for the main connection: a step
- * not in unitTable [from, why, to] (-1: any state) is counted (lmCounters 'mbIllegalUnitStep',
- * lmMbPlayers.illegalSteps), warned once per pair in developer mode and still applied. spect.js calls
- * it (Spect._lmUnitSync -> unitSync: the state its flags give now) right where those flags change,
- * so the written state equals unitState(u) after every step (stateDrift() counts the units where it
- * does not); the flags stay the source of every decision this round. Spectators and P1 have no
+ * lmMbPlayers.unitTo(u, next, why), enforcing as _lmConnTo of ws-client.js for the main connection:
+ * a step not in unitTable [from, why, to] (-1: any state) is refused (the written state stays),
+ * counted (lmCounters 'mbIllegalUnitStep', lmMbPlayers.illegalSteps, illegalLast) and warned once
+ * per pair in developer mode; window._lmMbLenient = true (the escape, from the console or a
+ * userscript) applies it again as before enforcement. spect.js calls it (Spect._lmUnitSync ->
+ * unitSync: the state its flags give now) right where those flags change, so the written state
+ * equals unitState(u) after every step (stateDrift() counts the units where it does not). Refusing
+ * the written step alone would stop nothing (the flags, and so the behaviour, changed already): the
+ * actions that would revive a unit ask unitCan(u, why, next) first, before any flag changes, and
+ * are not taken when it says no (spect.js: _lmSpawn, every spawn request: the hello, the login
+ * answer, the game over and death's auto-respawn, respawn; respawn itself; _lmAdoptOwn, the own
+ * cell that starts a life): a REMOVED or FAILED unit (written, or by its flags) or one no longer in
+ * its slot is never revived by a stray event or an old socket's packet. Spectators and P1 have no
  * written state (P1: the connection machine, _lmConnState).
  * checkInvariants() counts the combinations of flags that must never be (INV below,
  * core/multibox/README.md), allocation-free; watchInvariants(ms) runs it and stateDrift() on a timer
@@ -608,9 +615,10 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     var counts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     var /** @type {-1} any state */ A = -1, S = ST;
     /* the transitions of unitTo: [from, why, to]; a step from a state to itself is always legal (no
-     * change). Events with no row ('world rejected', 'game over (old life)', 'game over (old
-     * socket)') may change nothing: a malformed packet or an obsolete game over is no evidence about
-     * a life (handoff 2026-11-30 sections 2-3). */
+     * change), any other step without a row is refused (unitTo) and an action that would make one
+     * from REMOVED or FAILED is not taken (unitCan). Events with no row ('world rejected', 'game
+     * over (old life)', 'game over (old socket)') may change nothing: a malformed packet or an
+     * obsolete game over is no evidence about a life (handoff 2026-11-30 sections 2-3). */
     /** @type {Array<[LmMbUnitState | -1, string, LmMbUnitState]>} */
     var TABLE = [
         /* connect() refused (a private room's ticket, a replay, Practice: Spect._lmNoUnitServer) */
@@ -645,6 +653,9 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         [S.DEAD_IDLE, 'auto-respawn', S.RESPAWN_REQUESTED], [S.DEAD_IDLE, 'respawn', S.RESPAWN_REQUESTED],
         [S.LOBBY, 'respawn', S.RESPAWN_REQUESTED], [S.RECONNECTING, 'respawn', S.RESPAWN_REQUESTED], [S.FAILED, 'respawn', S.CONNECTING],
         [S.RESPAWN_REQUESTED, 'request refused', S.DEAD_IDLE], [S.RESPAWN_REQUESTED, 'request refused', S.LOBBY],
+        /* the respawn's timer runs while its socket is closing (readyState 2, its onclose not yet
+         * come): nothing sent, the flags already give the reconnect */
+        [S.RESPAWN_REQUESTED, 'request refused', S.RECONNECTING],
         [S.OBSERVING, 'stale', S.STALLED], [S.STALLED, 'fresh', S.OBSERVING],
         [A, 'socket close', S.RECONNECTING], [A, 'socket close', S.FAILED], [S.RECONNECTING, 'retry timer', S.CONNECTING],
         [S.RECONNECTING, 'retries over', S.FAILED], [S.FAILED, 'retry timer', S.CONNECTING], [A, 'stopped', S.FAILED],
@@ -780,9 +791,11 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     }
     /** @type {Object<string, boolean>} */
     var stepWarned = {};
-    /** The one writer of a unit's _lmUnitState (players only): a step not in the table is counted
-     * (lmCounters 'mbIllegalUnitStep', illegalSteps) and still applied, as _lmConnTo. Returns
-     * whether it changed. Nothing allocated unless an illegal pair is warned once in developer mode.
+    /** The one writer of a unit's _lmUnitState (players only), enforcing as _lmConnTo: a step not in
+     * the table is refused (the written state stays), counted (lmCounters 'mbIllegalUnitStep',
+     * illegalSteps, illegalLast) and warned once per pair in developer mode; window._lmMbLenient =
+     * true (the escape) applies it as before enforcement. Returns whether it changed. Nothing
+     * allocated unless an illegal pair is warned once in developer mode.
      * @param {LmMbUnit} u @param {LmMbUnitState} next @param {string} why @returns {boolean} */
     function unitTo(u, next, why) {
         if (!u || u.player !== true) return false;
@@ -791,13 +804,15 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         if (!unitStepOk(from, why, next)) {
             reg.illegalSteps++;
             if (window.lmCounters) window.lmCounters.inc('mbIllegalUnitStep');
+            var lenient = window._lmMbLenient === true;
             var pair = NAMES[from] + ' > ' + NAMES[next] + ' (' + why + ')';
             /* the last one, for "Copy debug info" and the tests */
             reg.illegalLast = 'unit ' + u.number + ': ' + pair;
             if (!stepWarned[pair] && (window._lmCountersStrict === true || (window.clientProfiler && typeof window.clientProfiler.isEnabled === 'function' && window.clientProfiler.isEnabled()))) {
                 stepWarned[pair] = true;
-                console.warn('[MB] unit ' + u.number + ' state ' + pair + ' is not in lmMbPlayers.unitTable');
+                console.warn('[MB] unit ' + u.number + ' state ' + pair + ' is not in lmMbPlayers.unitTable: ' + (lenient ? 'applied (window._lmMbLenient)' : 'refused'));
             }
+            if (!lenient) return false;
         }
         u._lmUnitState = next;
         u._lmUnitWhy = why;
@@ -808,6 +823,22 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * @param {LmMbUnit} u @param {string} why @returns {boolean} */
     function unitSync(u, why) {
         return u && u.player === true ? unitTo(u, unitState(u), why) : false;
+    }
+    /** Side-effect free: may the action of event why, which takes u to next, be taken now? Asked
+     * before any flag changes where an illegal step would do harm (spect.js: _lmSpawn, respawn,
+     * _lmAdoptOwn); no: the action is not taken, so its flags stay and the written state with them.
+     * A unit taken out of the roster (_lmRemoved, lmMbRemoveUnit) or no longer in its slot (an old
+     * object: removed, the slot given to another) never. A unit REMOVED or FAILED, by its written
+     * state or by its flags, only by a row of the table from there (its connect: a failed unit's
+     * respawn or retry, a unit closed with the session and still in its slot). Any other unit: yes
+     * (its own checks decide, unitTo writes the step). Not a player: yes. Nothing allocated.
+     * @param {LmMbUnit | null | undefined} u @param {string} why @param {LmMbUnitState} next @returns {boolean} */
+    function unitCan(u, why, next) {
+        if (!u || u.player !== true) return true;
+        if (u._lmRemoved || (u.slotId && !reg.isCurrent(u))) return false;
+        var w = u._lmUnitState, d = unitState(u);
+        if ((w === ST.REMOVED || w === ST.FAILED) && !unitStepOk(w, why, next)) return false;
+        return !((d === ST.REMOVED || d === ST.FAILED) && !unitStepOk(d, why, next));
     }
     /** Units whose written state is not the one their flags give (0: none); nothing allocated.
      * A unit never written (made outside spect.js) is not counted. @returns {number} */
@@ -895,6 +926,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     reg.illegalSteps = reg.illegalSteps || 0;
     reg.unitTo = unitTo;
     reg.unitSync = unitSync;
+    reg.unitCan = unitCan;
     reg.stateDrift = stateDrift;
     reg.selectWhy = reg.selectWhy || '';
     reg.selectCount = reg.selectCount || 0;

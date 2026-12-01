@@ -88,6 +88,9 @@ interface Window {
     /* escape of the connection state machine (ws-client.js _lmConnTo): true applies a step that is
      * not in _lmConnTable (counted), as before enforcement; unset: it is refused */
     _lmConnLenient?: boolean;
+    /* escape of the unit state machine (mb-players.js lmMbPlayers.unitTo): true applies a step that
+     * is not in unitTable (counted), as before enforcement; unset: it is refused */
+    _lmMbLenient?: boolean;
     _lmLoader: LmLoader;                          /* the lm-loader bootstrap of every loader */
 }
 declare var defaultSettings: any;                 /* engine/core/settings/settings-theme.js */

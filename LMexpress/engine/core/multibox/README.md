@@ -121,11 +121,22 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 `lmMbPlayers.unitState(p)` (`mb-players.js`) derives one state number from the flags the code keeps;
 it writes nothing. Each unit (`player === true`) also carries its written state `_lmUnitState`
 (`_lmUnitWhy`, `_lmUnitAt`), with one writer, `lmMbPlayers.unitTo(u, next, why)`, built like the main
-connection's `_lmConnTo` (ws-client.js), but count-and-apply: a step not in `unitTable` is counted
-(`lmCounters` `mbIllegalUnitStep`, `lmMbPlayers.illegalSteps`, `illegalLast`), warned once per pair in
-developer mode and still applied. The main connection's `_lmConnTo` now ENFORCES its table (a step not
-in `_lmConnTable` is refused and counted in `illegalConnTransitions`; `window._lmConnLenient = true`
-restores count-and-apply); the unit machine is not enforcing yet. P1's derived state (`p1State`) reads
+connection's `_lmConnTo` (ws-client.js), and ENFORCING like it (owner decision 2026-12-01): a step
+not in `unitTable` is refused (the written state stays), counted (`lmCounters` `mbIllegalUnitStep`,
+`lmMbPlayers.illegalSteps`, `illegalLast`) and warned once per pair in developer mode. Escape:
+`window._lmMbLenient = true` (console or a userscript) counts and applies it, as before enforcement
+(the main connection's is `window._lmConnLenient`). Refusing the written step alone would stop
+nothing, because the written state only mirrors the flags: the flags (and the behaviour) changed
+already and it would just go stale. So the actions that would revive a unit ask
+`lmMbPlayers.unitCan(u, why, next)` first (side-effect free) and are not taken when it says no,
+before any flag changes: `Spect#_lmSpawn` (every spawn request: the hello, the login answer, the
+game over's and the death's auto-respawn, the player's respawn and its timer), `Spect#respawn` (the
+roster / Tab / `selectPlayer` choice: no focus mark, no connect) and `Spect#_lmAdoptOwn` (the own
+cell that starts a life). `unitCan` says no for a unit taken out of the roster (`_lmRemoved`) or no
+longer in its slot (an old object), and for a unit REMOVED or FAILED (written, or by its flags)
+unless the table has the row from there (a failed unit's respawn goes through `connect`: FAILED ->
+CONNECTING). So a removed or failed player is never revived by a stray event or an old socket's
+packet; the other paths keep their flag checks. P1's derived state (`p1State`) reads
 the main connection's written `_lmConnState` directly, because it needs its finer states
 (connecting / handshaking / closing / gave-up), not only `LM._lmConnIs('live')`. spect.js calls it through `Spect._lmUnitSync(why)` (= `unitSync`: the state
 the flags give now) right where those flags change: connect, onopen, the cipher key (241) and hello
@@ -196,10 +207,10 @@ LOGIN_WAIT; `own cell` SPAWN_REQUESTED / RESPAWN_REQUESTED / LOGIN_WAIT -> ALIVE
 `world reset` -> RESET_WAIT, `cells back` -> ALIVE; ALIVE / RESET_WAIT `death`, `world update` or
 `game over` (same life) -> DEAD_IDLE / RESPAWN_REQUESTED; DEAD_IDLE / LOBBY `respawn`,
 `auto-respawn`, `game over` -> RESPAWN_REQUESTED (LOBBY: SPAWN_REQUESTED); RESPAWN_REQUESTED
-`request refused` -> DEAD_IDLE; any `socket close` -> RECONNECTING / FAILED; RECONNECTING
-`retry timer` -> CONNECTING, `retries over` -> FAILED; any `remove` -> REMOVED. Not in the table
-(counted): a spawn nobody asked for (DEAD_IDLE -> ALIVE), any change on `world rejected`,
-`game over (old life)`, `game over (old socket)`.
+`request refused` -> DEAD_IDLE (its socket closing meanwhile: RECONNECTING); any `socket close` ->
+RECONNECTING / FAILED; RECONNECTING `retry timer` -> CONNECTING, `retries over` -> FAILED; any
+`remove` -> REMOVED. Not in the table (refused and counted): a spawn nobody asked for (DEAD_IDLE ->
+ALIVE), any change on `world rejected`, `game over (old life)`, `game over (old socket)`.
 
 Tests: `mbdeath.js` 10c (real spect.js: respawn / drop / ClearAll / ClearOwned scenarios, the P0
 reproductions; the written state equals the derived one after every step, no illegal step),
@@ -227,11 +238,18 @@ within 2 s of that request; and the respawn asked for while that socket connects
 is a socket's first spawn as its hello is (`_lmSpawn`, `_lmSpawnGen`), not refused by the 2 s limit
 of the last socket's request. Who may spawn is unchanged (MB-R12: dead with Background auto-respawn
 off and nothing asked for, or asked for on an earlier socket: nothing).
+Enforcement: every vm context of `mbdeath.js`, `mbswap.js` and `ingamespect.js` ends with 0 illegal
+unit steps and 0 drift ("LC end", `lib/lifecycle-cover.js` `watch` / `end`; a fixture that sets a
+unit's flags by hand writes the state they give, `put`); `ingamespect.js` ENF-1 (refused, the state
+kept; `_lmMbLenient` applies), ENF-2 (a removed unit: stray respawn / spawns / game over / late own
+cell send nothing and change no flag), ENF-3 (a failed unit: the same, and its respawn connects and
+spawns at that socket's hello).
 
 ### Authority
 
 The machines become the source of decisions one read at a time (owner plan "authoritative
-lifecycle"); an illegal step is still counted and applied (instrumentation). Every read switched
+lifecycle"); an illegal step is refused and counted (`window._lmMbLenient`: applied), and the
+revive gates above (`unitCan`) decide before the flags change. Every read switched
 keeps a test that the old flag test and the written state agree after every step of the matrix
 above (`lib/lifecycle-cover.js` and `mbdeath.js` 10c / 10d: a drift fails); a read inside a handler is
 also compared with the flags at that moment (`lmMbStatus(u, true)`; the entry of `_lmSpawn` 'hello' /
@@ -243,6 +261,7 @@ also compared with the flags at that moment (`lmMbStatus(u, true)`; the entry of
 | `lmSetMbUnit`'s `takes` (a focus to an offline unit refused) | written: `lmMbStatus(s, true)`, FAILED or REMOVED. `Spect#onclose` writes the state without a socket (FAILED: no reconnect timer yet) before its focus move and `playerDisconnected`, then RECONNECTING once the timer is armed; compared with the flags at every read (`ingamespect.js` 36 "focus", `mbdeath.js` 10d) | AUTH-3 |
 | `lmMbStatus(p)` (no second argument) | flags (no socket, no reconnect timer) | - |
 | `_lmDeadIdle` (`_lmSpawn` 'hello' / 'login', `respawn`), spawn eligibility, the 2 s limit | flags; the state is written before them (AUTH-3: the hello, case 242, writes its step before its spawn or login), checked at their entry. Not switched: `_lmDeadIdle` is an input of the state, not a state (DEAD_IDLE is also "nothing pending, socket ready": the flag stays true through CONNECTING / HANDSHAKE / LOGIN_WAIT of a reconnect) | - |
+| `_lmSpawn` / `respawn` / `_lmAdoptOwn` (the life start): may it be revived | `lmMbPlayers.unitCan`: `_lmRemoved`, the slot (`isCurrent`), the written and the derived state REMOVED / FAILED against `unitTable`; no: the action is not taken, no flag changes | ENF |
 | P1 (`_lmConnState`, `LM.play`) | its own machine, as before | - |
 | Full Map tiles / in-game spectator (`_lmTileState`, `lmFullMapHealth`) | their own machine; written where its inputs change (AUTH-3, above), not only when read | AUTH-3 (writes) |
 
@@ -254,7 +273,8 @@ also compared with the flags at that moment (`lmMbStatus(u, true)`; the entry of
 - `lmMbPlayers.get(slot)`, `getBySource(n)`, `isCurrent(sp)`, `count()`, `reserve()`, `attach(sp)`,
   `release(slot, epoch)`.
 - Lifecycle: `lmMbPlayers.unitState(p)`, `stateName(p)`, `unitTo(u, next, why)`, `unitSync(u, why)`,
-  `unitTable`, `unitStepOk`, `stateDrift()`, `checkInvariants()`, `watchInvariants(ms)`.
+  `unitCan(u, why, next)`, `unitTable`, `unitStepOk`, `stateDrift()`, `checkInvariants()`,
+  `watchInvariants(ms)`.
 - `lmMbAlive(p)`, `lmMbStatus(p, written)` ('alive', 'dead', 'connecting', 'offline'; written: a
   unit's offline from its written state, see "Authority"), `lmDeathScope(unit)`.
 - `lmMbProfileIdx(p)`, `application.ensureMbSlots()`, `application.mbSlots`.

@@ -121,7 +121,9 @@ function scene(o) {
          * next one fails / runs a function while it is made (a reentrant addBox) */
         'window.Spect = class Spect extends Unit { constructor(op) { if (window.spectThrows) { window.spectThrows = false; throw new Error("socket refused"); }\n' +
         ' super(spects.reduce(function (m, s) { return s && s.number > m ? s.number : m; }, 0) + 1, !!(op && op.player === true), op);\n' +
-        ' if (window.spectHook) { var h = window.spectHook; window.spectHook = null; h(this); } } };\n' +
+        ' if (window.spectHook) { var h = window.spectHook; window.spectHook = null; h(this); }\n' +
+        /* made open (no connect / onopen steps): a player written as its flags give, as populate does */
+        ' if (this.player && lmMbPlayers.unitState) this._lmUnitState = lmMbPlayers.unitState(this); } };\n' +
         /* spect.js lmPreloadUnitSkin: a unit's skin is only loaded by its link */
         'function lmPreloadUnitSkin(url) { application.preloaded.push(url); }\n' +
         C.addBox, { filename: 'mbplayers-scene.js' });
@@ -249,8 +251,15 @@ function scene(o) {
         if (!p || p.alive) return;
         p.lifeGeneration++;
         p.alive = true;
-        if (p.unit) { if (!(o3 && o3.background)) p.unit.respawn(); }
-        else { LM.play = true; ctx.mainPlayerDeadMbActive = false; p.observing = true; s.reobserve(0); }
+        if (p.unit) {
+            if (!(o3 && o3.background)) p.unit.respawn();
+            else {
+                /* the request the unit's own code sent (spect.js _lmSpawn: a dead unit's auto-respawn,
+                 * a new socket's hello), the lifecycle step it writes before the server's own cell */
+                const R = ctx.lmMbPlayers, u = p.unit, ST = R.ST;
+                R.unitTo(u, u._lmLife > 0 ? ST.RESPAWN_REQUESTED : ST.SPAWN_REQUESTED, u._lmUnitState === ST.DEAD_IDLE ? 'auto-respawn' : 'hello');
+            }
+        } else { LM.play = true; ctx.mainPlayerDeadMbActive = false; p.observing = true; s.reobserve(0); }
         (cells || [{}]).forEach((c, i) => s.own(slot, Object.assign({ x: slot * 900 + i * 150, y: 0, size: 60, seenBy: p.lastSeenBy || [] }, c)));
     };
     /* a new socket for a unit: socketGeneration + 1, its observations go (resetConnectionState
@@ -267,7 +276,16 @@ function scene(o) {
         /* spect.js onclose: a dropped socket ends the life, no death */
         if (p.unit.active) p.unit.terminate('disconnect');
         p.alive = false;
-        p.unit._lmUnitSync('socket close');
+        /* the scene keeps one socket object: the steps spect.js writes from the lost socket to the
+         * new one (onclose, its reconnect timer, the new socket's onopen) */
+        const R = ctx.lmMbPlayers;
+        /* a socket its onclose took (a test ran it): the one its reconnect timer opens */
+        if (!p.unit.socket) { p.unit.socket = {}; p.unit.reconnectTimer = null; }
+        /* a background spawn goes out on the new socket after its handshake (a test's onclose cleared it) */
+        if (!o2 || o2.respawn !== false) p.unit.connectionOpened = true;
+        R.unitTo(p.unit, R.ST.RECONNECTING, 'socket close');
+        R.unitTo(p.unit, R.ST.CONNECTING, 'retry timer');
+        p.unit._lmUnitSync('socket open');
         s.reobserve(p.src);
         if (!o2 || o2.respawn !== false) s.respawn(slot, own.length ? own : undefined, { background: true });
     };
