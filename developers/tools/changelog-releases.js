@@ -14,6 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const cp = require('child_process');
+const { planEditorial } = require('./site/editorial-news');
 
 const REPO = path.resolve(__dirname, '..', '..');
 const git = (repo, args) => cp.execFileSync('git', ['-C', repo].concat(args), { encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -334,24 +335,36 @@ if (require.main === module) {
     const entries = changelogEntries(html2), newest = entries[0] || {};
     const pages = releasePages(entries, releases(REPO));
     const sitemap = lf(fs.readFileSync(path.join(REPO, 'sitemap.xml'), 'utf8'));
-    const sitemap2 = updateSitemap(sitemap, entries);
+    const facts = newest.v ? updateBuildFacts(REPO, newest.v, newest.date) : {};
+    const homepageOriginal = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8');
+    const homepage = facts['index.html'] || homepageOriginal;
+    const editorial = planEditorial(REPO, entries, lf(homepage), updateSitemap(sitemap, entries));
+    const sitemap2 = editorial.sitemap;
+    if (editorial.homepage !== lf(homepage)) facts['index.html'] = homepage.includes('\r\n') ? editorial.homepage.replace(/\n/g, '\r\n') : editorial.homepage;
+    Object.assign(pages, editorial.pages);
     const dir = path.join(REPO, 'releases');
     if (fs.existsSync(dir)) for (const name of fs.readdirSync(dir)) {
         if (/^v\d{4}\.html$/.test(name) && !Object.hasOwn(pages, 'releases/' + name))
             throw new Error('Orphaned public release URL: ' + name + '; refusing to delete');
     }
+    const newsDir = path.join(REPO, 'news');
+    if (fs.existsSync(newsDir)) for (const name of fs.readdirSync(newsDir)) {
+        if (/^[a-z0-9]+(?:-[a-z0-9]+)*\.html$/.test(name) && !Object.hasOwn(pages, 'news/' + name))
+            throw new Error('Orphaned public editorial URL: ' + name + '; refusing to delete');
+    }
     const changedPages = Object.keys(pages).filter((f) => !fs.existsSync(path.join(REPO, f)) || lf(fs.readFileSync(path.join(REPO, f), 'utf8')) !== pages[f]);
-    const facts = newest.v ? updateBuildFacts(REPO, newest.v, newest.date) : {};
-    const stale = [html2 !== html && 'changelog.html', rss2 !== rss && 'rss.xml', sitemap2 !== sitemap && 'sitemap.xml', changedPages.length && changedPages.length + ' release pages'].concat(Object.keys(facts)).filter(Boolean);
+    const stale = [html2 !== html && 'changelog.html', rss2 !== rss && 'rss.xml', sitemap2 !== sitemap && 'sitemap.xml', changedPages.length && changedPages.length + ' release/editorial pages'].concat(Object.keys(facts)).filter(Boolean);
     if (check) {
-        console.log(stale.length ? 'not up to date: ' + stale.join(', ') : 'changelog.html, rss.xml, release pages, sitemap and project facts are up to date');
+        console.log(stale.length ? 'not up to date: ' + stale.join(', ') : 'changelog.html, rss.xml, release/editorial pages, sitemap and project facts are up to date');
         process.exit(stale.length ? 1 : 0);
     }
     Object.keys(facts).forEach((f) => fs.writeFileSync(path.join(REPO, f), facts[f]));
     if (html2 !== html) fs.writeFileSync(cl, html2);
     if (sitemap2 !== sitemap) fs.writeFileSync(path.join(REPO, 'sitemap.xml'), sitemap2);
-    if (changedPages.length) fs.mkdirSync(dir, { recursive: true });
-    changedPages.forEach((f) => fs.writeFileSync(path.join(REPO, f), pages[f]));
+    changedPages.forEach((f) => {
+        fs.mkdirSync(path.dirname(path.join(REPO, f)), { recursive: true });
+        fs.writeFileSync(path.join(REPO, f), pages[f]);
+    });
     if (rss2 !== rss) fs.writeFileSync(rs, rss2);
     console.log(stale.length ? 'updated: ' + stale.join(', ') + ' (' + (anchors(html2).length - anchors(html).length) + ' new releases)' : 'nothing to update');
 }

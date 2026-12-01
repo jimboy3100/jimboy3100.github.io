@@ -1,0 +1,44 @@
+[
+  {
+    "slug": "multibox-full-map-november-2026",
+    "status": "draft",
+    "publishedAt": null,
+    "author": null,
+    "title": "Legend Mod updates Multibox controls and Full Map spectator coverage",
+    "description": "The November 28 release notes describe changes to player switching, per-slot controls, spectator coverage and the way the map handles uncertain player identities.",
+    "releaseIds": [
+      "v3707",
+      "v3708",
+      "v3709"
+    ],
+    "sections": [
+      {
+        "heading": "Playing while Full Map is open",
+        "paragraphs": [
+          "The recorded releases of November 28, 2026 describe an important change to Legend Mod: Full Map can remain enabled while a player is playing, and Multibox can be used whether Full Map is on or off. Previously separate observation and playing roles now have an explicit coexistence requirement.",
+          "Build 3.707 also documents corrections for cells seen by multiple connections. Split and eat events arriving at different times are intended to be represented once, rather than producing separate copies or inappropriate removal effects."
+        ]
+      },
+      {
+        "heading": "More predictable player switching",
+        "paragraphs": [
+          "Builds 3.708 and 3.709 describe a configurable Multibox limit, with two players as the default and support for up to six slots. Profiles are saved by slot, and focus should move only according to the selected player or the documented recovery rules.",
+          "The inactive-player control offers a choice between continuing the last movement and staying still. The minimap can show a trail for each player, and viewport labels identify the corresponding P1 to P6 slot."
+        ]
+      },
+      {
+        "heading": "What the coverage indicators tell players",
+        "paragraphs": [
+          "The Full Map health display distinguishes connected, calibrated, covering and contributing sources. A connected socket by itself does not establish that its view is current or that its observations can be used.",
+          "The release notes also describe more conservative ghost-cell matching and spectator targeting. Matching a nickname, a nearby cell or a leaderboard rank alone should not cause the camera to follow a different player when identity is uncertain."
+        ]
+      },
+      {
+        "heading": "Availability and limitations",
+        "paragraphs": [
+          "These are changes documented in builds 3.707 through 3.709, not independent measurements of live gameplay performance. Server restrictions, network conditions and the installed build still affect the experience. The linked release notes contain the detailed changes."
+        ]
+      }
+    ]
+  }
+]
