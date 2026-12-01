@@ -68,7 +68,7 @@
     }
     </script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=01d68f21a3ef" data-areas="site-privacy" charset="utf-8"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=9dcb03d05327" data-areas="site-privacy" charset="utf-8"></script>
     <!-- the full Theme Bridge stylesheet (no data-lm-css="site"): this page has no colour variables of its own, so the theme sets its text and background -->
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
     <link rel="stylesheet" href="/css/website/public-fonts.css?v=efddb7909847">
@@ -102,11 +102,10 @@
     <p data-i18n-html="site.privacy.weDoNotSell">We do <strong>not</strong> sell, trade, or transfer your personal information to third parties.</p>
 
     <h3 data-i18n="site.privacy.legendModPlayerMonitor">Legend Mod Player Monitor</h3>
-    <p data-i18n="site.privacy.legendModSendsPresence">Legend Mod sends presence information to api.legendmod.ml for player and server discovery and the restricted Player Monitor. This includes the nickname, game server, clan tag, account identifiers, level, playing status and the skin URL unless hidden by the skin or stream privacy settings. The server also receives the network IP address, derives approximate location and records session history. If you explicitly select the name-sharing checkbox, your current Google or Facebook first and last names are sent to the restricted monitor and may be retained in player history. Name sharing is off by default, applies only to your current authenticated profile and page session, and can be turned off at any time. Turning it off clears the live name on the next update; it does not delete previous history. Use the data deletion contact below to request removal of stored information.</p>
+    <p data-i18n="site.privacy.legendModSendsPresence">Legend Mod sends presence information to api.legendmod.ml for player and server discovery and the restricted Player Monitor. This includes the nickname, game server, clan tag (plain text and a hash), account identifiers, level, playing status, country-visibility preference and the skin URL unless hidden by the skin or stream privacy settings. The server also receives the network IP address, derives approximate location and records session history. If you explicitly select the name-sharing checkbox, your current Google or Facebook first and last names are sent to the restricted monitor and may be retained in player history. Name sharing is off by default, applies only to your current authenticated profile and page session, and can be turned off at any time. Turning it off clears the live name on the next update; it does not delete previous history. Use the data deletion contact below to request removal of stored information.</p>
 
     <h2 data-i18n="site.privacy.dataStorage">3. Data Storage</h2>
-    <p data-i18n="site.privacy.yourLoginSessionAnd">Your login session and game preferences are stored locally in your browser using cookies and localStorage.
-    Game data (scores, leaderboard entries) is stored on our game server for the duration of your session.</p>
+    <p data-i18n="site.privacy.yourLoginSessionAnd">Your login session and game preferences are stored locally in your browser using cookies and localStorage. Game data (scores, leaderboard entries) is stored on our game server for the duration of your session. If you choose cloud settings upload or download, the service at api.legendmod.ml receives your account identifier and authentication information. Upload sends your exported settings, which can include profiles, user-script settings and Discord webhook settings. Review those settings before uploading. Match analytics records in the local analytics module stay in your browser.</p>
 
     <h2 id="extension" data-i18n="site.privacy.chromeExtensionLegendExpress">4. Browser Extension (Legend Express)</h2>
     <p data-i18n-html="site.privacy.legendExpressDoesNot">The packaged Legend Express adapter uses <strong>local browser storage</strong> for its activation preference, selected language and cached public game page. It requests public game HTML from Legend Mod servers without sending cookies or authentication credentials in those background requests. The receiving server can still observe ordinary network information, such as the IP address.</p>

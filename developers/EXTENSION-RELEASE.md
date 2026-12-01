@@ -213,3 +213,37 @@ Confirmed discrepancy corrected in privacy.html and the canonical site-privacy t
 Packaging review: the Firefox generator still emits data_collection_permissions.required=['none']; the complete remotely loaded game is not verified to qualify for that declaration. Do not upload that candidate for signing or claim no data transmission based on local adapter storage. A complete inventory of actual data transmissions (including optional account, presence, session and third-party flows), necessary/optional classification and required consent controls must precede changing that declaration. Review existing compatible-server Origin rules and service permissions separately. No package or executable code changes were made.
 
 Migration decision gate: play.html contains 100 static script src references (98 www.legendmod.ml, one cdn.jsdelivr.net, one www.google.com), before dynamic loaders and dependencies. A compliant packaged-code approach, if needed, requires an inventory of the entire executable dependency graph, including lazy modules, workers, WASM, translations containing executable JS and external SDK integrations; separate data/assets from executable logic; use only approved service interfaces; obtain necessary licenses; use the existing canonical game source and build a reproducible store release; preserve website/userscript compatibility and stable public URLs; validate game startup, authentication, settings, gameplay, Multibox, Full Map, practice and replay before switching distribution. Do not treat this static count as the complete graph, bundle third-party code without checking its terms, weaken CSP, conceal remote code, or replace the current loader speculatively. Obtain a reviewer decision on the existing architecture first, then scope an explicitly approved migration if required. Dashboard access, approval and current-candidate gameplay remain unresolved.
+
+
+### Executable dependency and data-flow inventory (2026-12-01)
+
+Baseline source: 97080d880. Read-only static scan of play.html script src attributes and LMexpress/LMexpress.js MODULES array:
+- 100 static script references: 98 first-party URLs, two external (jsDelivr and Google).
+- 47 ordered boot-module entries, including one already referenced by play.html.
+- 144 unique first-party repository JavaScript paths across those two entry lists, all present, 7,022,127 bytes uncompressed. This is a lower bound, not an archive size prediction or a complete dependency graph.
+
+Additional executable owners to inventory before any packaging migration:
+
+| Owner | Required decision |
+| --- | --- |
+| engine/core/loader/feature-loaders.js and existing _lmLoader | Resolve ordered and lazy modules (including Practice, Replay Studio, theme workshop, discovery, plugins, HUD editor and gamepad) from a build-generated local inventory in a store build; retain one loader and the existing public URL contracts. |
+| engine/wasm_cells.js | Currently fetches cell_parser.wasm from a mutable CDN repository reference. Include reviewed binary and source/build provenance in a packaged release if used; retain the JS fallback. |
+| engine/core/agar-config/agar-actions.js; modules/shop/shop-uploader.js | Review generated worker code and importScripts dependencies; use audited packaged worker entry points where required. |
+| engine/master/master-config.js; engine/core/agar-config/agar-actions.js; other dynamic execution sites | Inventory runtime code generation (new Function and related mechanisms), distinguish fixed local code from external/user-controlled input; replace unsupported execution paths with reviewed explicit logic without changing protocols. |
+| modules/userscripts/userscripts.js; modules/plugins.js | Existing five-slot user-script system requires separate policy review. A user-script manager exception cannot be assumed for this multi-purpose game client. Do not silently run imported code in a store build. Preserve the existing website/userscript functionality. |
+| External SDKs and third-party vendor scripts | Determine supported integration, redistribution terms and any applicable policy exception before inclusion. Do not download executable code as a fallback for missing packaged files. |
+
+Confirmed client-side data-flow inventory (not a complete server-side audit):
+
+| Flow / source | Trigger and transmitted/stored data | Review |
+| --- | --- | --- |
+| extension/background.js; content.js; popup.js | Public HTML retrieval without credentials; local activation, language, release cache | Network metadata can be visible; separate from game transmission. |
+| modules/server/snez-relay.js | Presence updates (5-second check), session identifier, nickname, server, plain and hashed clan tag, account IDs, level, playing state, country-visibility preference and skin URL; optional authenticated names | Existing name-sharing checkbox is scoped to names, not consent for all presence data. Assess necessity, retention and control for each field. |
+| modules/settings/cloud-settings.js; settings/settings-io.js | User-initiated authenticated upload/download at api.legendmod.ml/lm-settings; exported settings may contain user-script and Discord webhook configuration | Correct privacy disclosure; review export allowlist, sensitive configuration handling and server retention before signing. Do not log actual authentication headers, session identifiers or webhook URLs. |
+| modules/analytics.js | Match records and goals in localStorage; module documents no network activity | Keep local analytics distinct from relay and server-side telemetry. |
+| modules/shop/shop-uploader.js; engine/core/app/app-chat-upload.js | User-initiated custom skin image submission | Inspect destination, associated account fields and retention/consent before declaration. |
+| Authentication, game sockets, third-party services and optional integrations | Network flows depend on game mode, provider and feature use | Full data classification and runtime verification still required. |
+
+The privacy page now explicitly describes optional cloud settings transfer, local analytics, plain/hashed clan tag and country-visibility preference. New English wording replaces obsolete translations through the canonical generator. The existing public policy remains subject to server-side verification, including data retention and deletion. The Firefox none declaration remains unapproved for distribution; do not treat the repository test ZIP as a compliant signing candidate.
+
+Release sequence: first resolve policy eligibility with reviewers (Chrome MV3 requirements and Mozilla Add-on Policies/data consent guidance, checked 2026-12-01); then, if local packaging is required, derive a reproducible manifest of reachable executable files from canonical source, account for dynamic edges and third-party licenses, implement consent controls before corresponding transmission, and use focused compatibility acceptance checks. No independent game fork, no new build system for the public website, no remote-code concealment, no unsupported permission expansion. No runtime or package changes in this audit.
