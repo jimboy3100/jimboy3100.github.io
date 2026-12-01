@@ -207,3 +207,16 @@ reason on the line (or on a comment line just above), or an entry in `scan-confi
 - Quick chat commands (`settings.comm0..50`) are sent to teammates: they stay English in every
   language but Polish (as before).
 - `convert.js` is the one-off converter from 3.603's tables (kept for the record; do not run it again).
+
+## Public-page caching
+
+After generating language files, run
+`node developers/website/build-public-versions.cjs` (with `--help-root <checkout>`
+when synchronizing Expanding Land Help). Managed pages use the same content
+revision for the website runtime and an independent revision for each required
+translation area, recorded in `data-bundle-versions`. The area revision covers
+all 16 language files for that area. Unchanged areas therefore retain the same
+request URL across pages and deployments; modifying one area invalidates only
+that area's files. The runtime still accepts the old page-wide `?v=` convention
+for pages that do not supply this attribute. Script order, English fallback,
+CDN fallback and the game/extension language runtimes are unchanged.

@@ -65,7 +65,23 @@ function build() {
     const aliasSrc = 'var ALIASES = ' + JSON.stringify(aliases, Object.keys(aliases).sort()).replace(/","/g, '",\n        "') + '; /* old global -> key */';
     const mark = (s, from, to) => { if (s.indexOf(from) < 0) throw new Error('runtime.js: marker missing: ' + from); return s.replace(from, to); };
     files['languages/lm-i18n.js'] = HEADER + mark(runtime, 'var ALIASES = {}; /* @ALIASES@ */', aliasSrc);
-    files['lib/lm-i18n.js'] = HEADER + mark(runtime, 'var SITE = false; /* @SITE@ */', 'var SITE = true; /* the web pages */');
+    // Only the website runtime reads per-area revisions from its script tag.
+    // The game runtime and old pack URLs remain byte-for-byte unchanged.
+    const originalUrlFor = "function urlFor(code, bundle, host) { return (host || HOSTS[0]) + 'languages/' + fileFor(code, bundle) + (ver ? '?v=' + ver : ''); }";
+    const siteUrlFor = [
+        'var bundleVersions = Object.create(null);',
+        '    var versionList = cs && cs.getAttribute && cs.getAttribute("data-bundle-versions");',
+        '    if (versionList) versionList.split(/\\s+/).forEach(function (part) {',
+        '        var m = /^(mod|site(?:-[a-z0-9-]+)?):([a-f0-9]{12})$/.exec(part);',
+        '        if (m) bundleVersions[m[1]] = m[2];',
+        '    });',
+        '    function urlFor(code, bundle, host) {',
+        '        var revision = bundleVersions[bundle] || ver;',
+        "        return (host || HOSTS[0]) + 'languages/' + fileFor(code, bundle) + (revision ? '?v=' + revision : '');",
+        '    }'
+    ].join('\n');
+    const siteRuntime = mark(runtime, 'var SITE = false; /* @SITE@ */', 'var SITE = true; /* the web pages */');
+    files['lib/lm-i18n.js'] = HEADER + mark(siteRuntime, originalUrlFor, siteUrlFor);
 
     I.CODES.forEach((c) => {
         files['languages/LanguagePack' + I.PACK_NAMES[c] + '.js'] = shim(c);

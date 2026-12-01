@@ -78,7 +78,7 @@ for (const [page, files] of Object.entries(pages)) {
         fs.writeFileSync(path.join(root, page), next);
     }
 }
-// The existing runtime propagates its URL version to dependent language files.
+// Shared runtime revision and independent area revisions avoid page-specific cache keys.
 const {CODES} = require('../i18n/lib');
 // Public document and utility pages only; authentication and gameplay are excluded.
 const translationPages = [
@@ -133,6 +133,19 @@ const translationPages = [
     'terms.html',
     'themes/index.html',
 ];
+const translationRuntimeVersion = createHash('sha256').update(read('lib/lm-i18n.js')).digest('hex').slice(0,12);
+const areaVersions = new Map();
+function areaVersion(bundle) {
+    if (!areaVersions.has(bundle)) {
+        const hash = createHash('sha256');
+        for (const code of CODES) {
+            const file = 'languages/lm-' + (bundle === 'mod' ? '' : bundle + '-') + code + '.js';
+            hash.update(file + '\0' + read(file) + '\0');
+        }
+        areaVersions.set(bundle, hash.digest('hex').slice(0,12));
+    }
+    return areaVersions.get(bundle);
+}
 function updateTranslations(page, original) {
     const re = /<script\b[^>]*\bsrc="(?:https:\/\/www\.legendmod\.ml)?\/lib\/lm-i18n\.js(?:\?v=[a-zA-Z0-9-]+)?"[^>]*>/g;
     const matches = [...original.matchAll(re)];
@@ -141,16 +154,14 @@ function updateTranslations(page, original) {
     const areas = /\bdata-areas="([^"]+)"/.exec(tag);
     if (!areas) throw Error(page + ': missing translation areas');
     const bundles = [...new Set(['site', ...areas[1].split(/\s+/).filter(Boolean)])].sort();
-    const files = ['lib/lm-i18n.js'];
     for (const bundle of bundles) {
         if (!/^(mod|site(?:-[a-z0-9-]+)?)$/.test(bundle)) throw Error('Invalid area: ' + bundle);
-        for (const code of CODES) files.push('languages/lm-' + (bundle === 'mod' ? '' : bundle + '-') + code + '.js');
     }
-    const hash = createHash('sha256');
-    for (const file of files) hash.update(file + '\0' + read(file) + '\0');
-    const version = hash.digest('hex').slice(0, 12);
+    const revisions = bundles.map(bundle => bundle + ':' + areaVersion(bundle)).join(' ');
     count++;
-    const versionedTag = tag.replace(/(\/lib\/lm-i18n\.js)(?:\?v=[a-zA-Z0-9-]+)?"/, '$1?v=' + version + '"');
+    const versionedTag = tag.replace(/(\/lib\/lm-i18n\.js)(?:\?v=[a-zA-Z0-9-]+)?"/, '$1?v=' + translationRuntimeVersion + '"')
+        .replace(/\sdata-bundle-versions="[^"]*"/g, '')
+        .replace(/>$/, ' data-bundle-versions="' + revisions + '">');
     return original.replace(tag, versionedTag);
 }
 for (const page of translationPages) {
