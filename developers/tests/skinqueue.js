@@ -94,6 +94,25 @@ if (O) {
     check('own skin not on screen: skins on screen first', P([{ seen: 0, own: true }, { seen: 4990 }]) === 1);
     check('no own skin: the oldest on screen, else the oldest (as before)', P([{ seen: 0 }, { seen: 4990 }, { seen: 4995 }]) === 1 && P([{ seen: 0 }, { seen: 1 }]) === 0 && P([]) === -1);
 }
+{
+    const q = [], lane = { starved: false, lastVideo: false };
+    let t = 0, avg = 0;
+    const done = [];
+    for (let frame = 1; frame <= 30; frame++) {
+        q.push({ id: 's' + frame, seen: frame, own: true, video: false, c: 4 });
+        q.push({ id: 'v' + frame, seen: frame, own: false, video: true, c: 4 });
+        for (const j of q) j.seen = frame;
+        avg = N.lmSkinJobsRun(q, 4, avg, () => t, frame, 2,
+            (j) => { done.push(j.id); t += j.c; }, null, frame, lane,
+            (jobs, now, seenMs) => N.lmSkinJobPick(jobs, now, seenMs, lane));
+    }
+    check('PX-42 mixed GPU queue alternates despite endless own static arrivals',
+        done.length === 30 && done.every((id, i) => id === (i % 2 ? 's' : 'v') + (1 + (i >> 1))));
+    check('static-only picker preserves own priority',
+        N.lmSkinJobPick([{ seen: 30 }, { seen: 30, own: true }], 30, 2, lane) === 1);
+    check('video-only picker preserves FIFO',
+        N.lmSkinJobPick([{ seen: 30, video: true }, { seen: 30, video: true }], 30, 2, lane) === 0);
+}
 
 /* ---- 2. the shared budget ---- */
 {

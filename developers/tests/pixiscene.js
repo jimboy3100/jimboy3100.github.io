@@ -1858,6 +1858,60 @@ b = adopted();
     const cellSrc = R('LMexpress/engine/core/render/render-webgl-cells.js');
     check('PX-15A/15B: _lmFoodGpuOk checks ink owner for waves/BR and early raw-map video veto removed',
         /!ink\._lmPxInk \|\| ink\._lmPxInkOwner !== P/.test(landSrc) && !/_vsUrl/.test(cellSrc));
+
+    /* PX-41..44 + PX-18C + PX-19: native video layer, ownership, purge, raw GPU put, jelly sentinel */
+    const shSrc = R('LMexpress/engine/core/render/render-webgl-shaders.js');
+    const cSrc = R('LMexpress/engine/core/render/render-webgl-cells.js');
+    vm.runInContext(
+        'var lmClockMs = function(){ return 1000; }, checkVideos = function(){ return true; }, _lmVideoSkins = { frameClock: function(u, v){ return v._clk || null; } };' +
+        'window.videoSkinPlayer = window.videoSkinPlayer || {}; window.legendmod = { gameMode: ":ffa" };' +
+        'var lmSkinLayerPick = window.lmSkinLayerPick = function(){ return 2; };' +
+        'var lmSkinLayersGrow = window.lmSkinLayersGrow = function(){};' +
+        'var lmSkinLayersNew = window.lmSkinLayersNew = function(m){ return { max: m, next: 0, used: [], owner: new Array(m).fill(null) }; };' +
+        'var lmSkinLayerTake = window.lmSkinLayerTake = function(st, l, o){ var old = st.owner[l]; st.owner[l] = o; return old; };' +
+        'var lmSkinLayerTouch = window.lmSkinLayerTouch = function(){};' +
+        'window._lmMergeDescriptors(window.drawRender, {' + [
+            method(shSrc, '_lmSkinLayerOwned'),
+            method(shSrc, '_lmSkinLayerStore'),
+            method(shSrc, '_lmSkinLayers'),
+            method(shSrc, '_lmPixiVideoCan'),
+            method(shSrc, '_lmVideoCrop'),
+            method(shSrc, '_lmPixiVideoLayer'),
+            method(shSrc, '_lmVideoJobCurrent'),
+            method(shSrc, '_lmUploadVideoJob'),
+            method(shSrc, '_lmDropSkinJob'),
+            method(shSrc, '_lmSkinPurge'),
+            method(shSrc, '_lmSkinStale')
+        ].map((s) => s.replace(/,\s*$/, '')).join(',\n') + '});',
+        pb.ctx
+    );
+    Db.gl = null;
+    Db._lmGlGen = 4;
+    Db._glSkinFrame = 10;
+    Db.glSkinArray = { id: 'arr' };
+    Db._lmSkinPut = {};
+    Db._lmPixi = { state: 'ready', lost: false, skins: true };
+    Db._lmPixiActive = () => true;
+    Db._lmScheduleSkinUploads = () => {};
+    pb.ctx.defaultmapsettings = { videoSkins: true, jellyPhisycs: false, videoDestorted: true };
+    const vidEl = { readyState: 3, seeking: false, videoWidth: 1920, videoHeight: 1080, currentSrc: 'clip.mp4', currentTime: 1.5, _clk: { presented: true, serial: 5 } };
+    pb.ctx.window.videoSkinPlayer['clip.mp4'] = vidEl;
+    Db._lmSkinReady = [];
+    const reqLayer1 = Db._lmPixiVideoLayer('clip.mp4', { targetNick: 'v1' }, false);
+    const reqLayer2 = Db._lmPixiVideoLayer('clip.mp4', { targetNick: 'v1' }, false);
+    const cropOut = new Float64Array(4);
+    Db._lmVideoCrop(1920, 1080, true, cropOut);
+    Db.glSkinMap = { 'clip.mp4': 2 };
+    Db.glSkinNodeMap = new WeakMap([[vidEl, 2]]);
+    Db._lmSkinLayerStore(2, vidEl, ['clip.mp4']);
+    const ownsClip = Db._lmSkinLayerOwned(2, vidEl, 'clip.mp4');
+    const ownsOther = Db._lmSkinLayerOwned(2, vidEl, 'other.mp4');
+    check('PX-41/18C: native video deduplicates queued job, computes centered cover crop, and checks allocator ownership',
+        reqLayer1 === -1 && reqLayer2 === -1 && Db._lmSkinReady.length === 1 && cropOut[0] === 420 && cropOut[2] === 1080 &&
+        ownsClip && !ownsOther && /bool video = v_skinAlpha == -2\.0;/.test(cSrc));
+    Db._lmGlGen = 5;
+    Db._lmSkinPurge(Db._lmSkinReady);
+    check('PX-43: _lmSkinPurge evicts old-generation pending video job immediately', Db._lmSkinReady.length === 0);
 }
 
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {

@@ -180,19 +180,35 @@
      * multibox unit cell) before the others, else the oldest one; -1 when there is none.
      */
     /**
-     * @param {LmSkinQueued[]} jobs
+     * @template {LmSkinQueued} J
+     * @param {J[]} jobs
      * @param {number} now
      * @param {number} seenMs
+     * @param {((job: J) => boolean) | LmSkinLane} [accept]
+     * @return {number}
      */
-    function lmSkinJobPick(jobs, now, seenMs) {
-        var seen = -1;
+    function lmSkinJobPick(jobs, now, seenMs, accept) {
+        if (accept && typeof accept === 'object') {
+            var lane = accept;
+            var wantVideo = !lane.lastVideo;
+            var picked = lmSkinJobPick(jobs, now, seenMs, function (j) {
+                return wantVideo ? !!(j && j.video) : !!(j && !j.video);
+            });
+            if (picked < 0) picked = lmSkinJobPick(jobs, now, seenMs);
+            if (picked >= 0) lane.lastVideo = !!(jobs[picked] && jobs[picked].video);
+            return picked;
+        }
+        var seen = -1, first = -1;
         for (var i = 0; i < jobs.length; i++) {
-            if (jobs[i] && jobs[i].seen > 0 && now - jobs[i].seen < seenMs) {
-                if (jobs[i].own) return i;
+            var j = jobs[i];
+            if (accept && !accept(j)) continue;
+            if (first < 0) first = i;
+            if (j && j.seen > 0 && now - j.seen < seenMs) {
+                if (j.own) return i;
                 if (seen < 0) seen = i;
             }
         }
-        return seen >= 0 ? seen : jobs.length ? 0 : -1;
+        return seen >= 0 ? seen : first;
     }
     /* runs jobs until budgetMs of this frame is used: the first always runs, each next one only
      * when it is expected to fit (running average of the last ones, as _lmScheduleSkinUploads).
@@ -215,8 +231,9 @@
      * @param {LmSkinSlack | null | undefined} slack
      * @param {number | null | undefined} stamp
      * @param {LmSkinLane | null | undefined} lane
+     * @param {(jobs: J[], now: number, seenMs: number) => number} [pick]
      */
-    function lmSkinJobsRun(jobs, budgetMs, avg, clock, now, seenMs, run, slack, stamp, lane) {
+    function lmSkinJobsRun(jobs, budgetMs, avg, clock, now, seenMs, run, slack, stamp, lane, pick) {
         var t0 = clock(), n = 0, used = 0;
         if (slack) {
             if (stamp == null || slack.stamp !== stamp) {
@@ -229,8 +246,10 @@
         while (jobs.length) {
             var ts = clock();
             if ((n || !first) && used + ts - t0 + avg > budgetMs) break;
+            var index = pick ? pick(jobs, now, seenMs) : lmSkinJobPick(jobs, now, seenMs);
+            if (index < 0 || index >= jobs.length) break;
             n++;
-            var job = jobs.splice(lmSkinJobPick(jobs, now, seenMs), 1)[0];
+            var job = jobs.splice(index, 1)[0];
             try {
                 run(job);
             } catch (e) { }

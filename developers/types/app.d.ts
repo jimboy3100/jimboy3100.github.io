@@ -718,10 +718,10 @@ type LmEventListener = ((data: LmEventData) => unknown) & { _lmOrig?: LmEventLis
  * (LmAtlasAlloc / LmAtlasPage / LmAtlasShelf / LmAtlasSlot): render.d.ts. A skin job as the two
  * skin queues share it (cacheSkin canvases, GPU uploads): seen = Date.now() a draw last asked for
  * it (0: never), own: asked for by an own or multibox unit cell */
-interface LmSkinQueued { seen: number; own?: boolean }
+interface LmSkinQueued { seen: number; own?: boolean; video?: boolean }
 /* the per-frame budget both skin queues share (lmSkinSlack) and a queue's lane (lmSkinJobsRun) */
 interface LmSkinSlack { stamp: number | null; used: number }
-interface LmSkinLane { starved?: boolean }
+interface LmSkinLane { starved?: boolean; lastVideo?: boolean }
 interface LmSkinSlackFn { (): LmSkinSlack; s?: LmSkinSlack }
 
 /* stats/history-badges.js */

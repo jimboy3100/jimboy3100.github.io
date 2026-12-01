@@ -398,6 +398,34 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
         check('on, square video: the square', drawVid(true, 500, 500) === '50,150,100,100');
         check('off: stretched to the square (unchanged)', drawVid(false, 1920, 1080) === '50,150,100,100');
     }
+    /* 14. PX-17: frameClock lazy decoded-frame observer, seek/emptied invalidation, free cleanup */
+    {
+        const t = setup();
+        t.reg.draw('clk.mp4', 'p');
+        const v = t.videos[0];
+        const ev = {};
+        let nextCid = 10;
+        const canceled = [], pendingCbs = {};
+        v.currentSrc = 'clk.mp4';
+        v.seeking = false;
+        v.addEventListener = (k, fn) => { (ev[k] = ev[k] || []).push(fn); };
+        v.removeEventListener = (k, fn) => { if (ev[k]) ev[k] = ev[k].filter((x) => x !== fn); };
+        v.requestVideoFrameCallback = (cb) => { const id = ++nextCid; pendingCbs[id] = cb; return id; };
+        v.cancelVideoFrameCallback = (id) => { canceled.push(id); delete pendingCbs[id]; };
+        const c1 = t.reg.frameClock('clk.mp4', v);
+        const c2 = t.reg.frameClock('clk.mp4', v);
+        const s0 = c1 && c1.serial;
+        const firstId = c1 && c1.id;
+        pendingCbs[firstId]();
+        const delivered = c1 && c1.presented === true && c1.serial === s0 + 1 && c1.id !== firstId;
+        ev.seeking[0]();
+        const seekCleared = c1.presented === false && canceled.includes(c1.id === null ? nextCid : -1);
+        pendingCbs[firstId] && pendingCbs[firstId]();
+        t.now += 70000;
+        t.reg.tick();
+        check('PX-17: frameClock deduplicates watches, advances serial on frame, resets on seek, and cleans up on idle free',
+            c1 === c2 && delivered && seekCleared && !ev.seeking.length && !t.reg.frameClock('clk.mp4', v));
+    }
     console.log(failed ? failed + ' FAILED' : 'all video skins checks passed');
     process.exit(failed ? 1 : 0);
 })();

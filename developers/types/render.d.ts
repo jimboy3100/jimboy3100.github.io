@@ -270,6 +270,9 @@ interface LmPixiState {
     textOwnRetire?: LmPixiSource[] | null;
     textEpochF?: number;
     textEpochError?: Error | null;
+    videoLayers?: WeakMap<HTMLVideoElement, LmVideoLayerState>;
+    videoCrop?: Float64Array;
+    videoScratch?: LmSkinCanvas | null;
     initPending?: boolean;
     /* 2D calls on #canvas this frame (the bridge is uploaded only with some); drawImage calls outside the canvas of cells with the centre off screen (render-frame.js: inkClip, inkOff) */
     ink?: number;
@@ -310,14 +313,23 @@ interface LmGlSets {
     grid: LmGlMember[]; retry: LmGlMember[]; rings: LmGlMember[]; elMap: LmGlMember[]; elMapLoc: LmGlMember[];
     elMapBytes: ('_elMapTriangleGpuBytes' | '_elMapFoodGpuBytes')[];
 }
+interface LmVideoLayerState {
+    gen: number; arr: LmSkinArray | null; url: string; layer: number;
+    valid: boolean; pending: LmSkinJob | null; retryAt: number;
+    failSrc: string; failCover: boolean;
+    src: string; w: number; h: number; cover: boolean;
+    clock: unknown; frameKind: string; stamp: number; uploadedAt: number;
+}
 interface LmSkinJob {
-    node: LmSkinNode; keys: string[]; clip: boolean; seen: number; bytes: number;
+    node: LmSkinNode | HTMLVideoElement; keys: string[]; clip: boolean; seen: number; bytes: number;
     sync: boolean; bmp: ImageBitmap | null; own: boolean;
     /* DrawRender._lmGlGen when it was queued: a job of an earlier context is dropped */
     gen: number;
+    video?: boolean; arr?: LmSkinArray | null; url?: string; e?: LmVideoLayerState; P?: LmPixiState;
+    wall?: number; src?: string; w?: number; h?: number; cover?: boolean;
 }
 /* app/app-helpers.js lmSkinLayersNew: which skin each layer holds and when it was last drawn */
-interface LmSkinLayerOwner { node: LmSkinNode | WeakRef<LmSkinNode>; keys: string[]; }
+interface LmSkinLayerOwner { node: LmSkinNode | HTMLVideoElement | WeakRef<LmSkinNode | HTMLVideoElement>; keys: string[]; }
 interface LmSkinLayers { max: number; next: number; used: number[]; owner: (LmSkinLayerOwner | null)[]; }
 /* boot/runtime-globals.js */
 declare var _lmDlVirus: string | null;
@@ -1005,8 +1017,16 @@ interface DrawRender {
     _lmSkinLayerUsed(layer: number): void;
     /* the skin layer of the Dying Light virus picture, -1: none */
     _lmDlVirusLayer(): number;
-    _lmSkinLayerStore(layer: number, node: LmSkinNode, keys: string[]): void;
+    _lmSkinLayerStore(layer: number, node: LmSkinNode | HTMLVideoElement, keys: string[]): void;
     _lmSkinLayerKey(layer: number, key: string): void;
+    _lmSkinLayerOwned(layer: number, node: object, key: string): boolean;
+    _lmPixiVideoCan(): boolean;
+    _lmVideoCrop(w: number, h: number, cover: boolean, out: Float64Array): boolean;
+    _lmPixiVideoSized(P: LmPixiState, v: HTMLVideoElement, cover: boolean): LmSkinCanvas | null;
+    _lmPixiVideoLayer(url: string, cell: LmCell, forJelly?: boolean): number;
+    _lmVideoJobCurrent(j: LmSkinJob): boolean;
+    _lmUploadVideoJob(j: LmSkinJob): void;
+    _lmSkinUpPick?: (q: LmSkinJob[], now: number, seenMs: number) => number;
     /* [r, g, b, 1] in 0..1 (fallbackHex, else white, when colorHex is no colour) */
     parseWebGLOverlayColor(colorHex: unknown, fallbackHex?: unknown): number[];
     /* 0xRRGGBB, -1: no colour */
@@ -1043,7 +1063,7 @@ interface DrawRender {
     _lmSkinScratch: HTMLCanvasElement | null;
     _lmSkinUpRun: (job: LmSkinJob) => void;
     _lmSkinUpTick: (stamp: number) => void;
-    _lmSkinLane: { starved: boolean };
+    _lmSkinLane: { starved: boolean; lastVideo?: boolean };
     _lmSkinJobMs: number;
     /* the canvas every WebGL label / mark is drawn on before its upload */
     _textCanvas: HTMLCanvasElement;

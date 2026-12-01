@@ -115,32 +115,28 @@
                      *
                      *      body + texture-array skin
                      */
+                    bool video = v_skinAlpha == -2.0;
+                    bool insideVideo = all(greaterThanEqual(v_uv, vec2(0.0))) &&
+                                       all(lessThanEqual(v_uv, vec2(1.0)));
                     if (
-                        v_skinLayer >=
-                        0.0
+                        v_skinLayer >= 0.0 &&
+                        (!video || insideVideo)
                     ) {
+                        vec2 uv = clamp(v_uv, vec2(0.0), vec2(1.0));
                         /* layers from 128 on: the second texture array (_lmSkinBankAdd) */
                         vec4 skin =
                             v_skinLayer >= 128.0 ?
                             texture(
                                 u_skinArray2,
                                 vec3(
-                                    clamp(
-                                        v_uv,
-                                        vec2(0.0),
-                                        vec2(1.0)
-                                    ),
+                                    uv,
                                     v_skinLayer - 128.0
                                 )
                             ) :
                             texture(
                                 u_skinArray,
                                 vec3(
-                                    clamp(
-                                        v_uv,
-                                        vec2(0.0),
-                                        vec2(1.0)
-                                    ),
+                                    uv,
                                     v_skinLayer
                                 )
                             );
@@ -148,7 +144,7 @@
                         float skinA =
                             clamp(
                                 skin.a *
-                                v_skinAlpha,
+                                (video ? 1.0 : v_skinAlpha),
                                 0.0,
                                 1.0
                             );
@@ -1776,7 +1772,7 @@
 
 
             /*
-             * Video skins remain Canvas-only.
+             * Native Pixi video layer when available; else legacy Canvas2D video fallback.
              */
             if (
                 typeof skinUrl ===
@@ -1786,8 +1782,11 @@
                         skinUrl
                     )
             ) {
-                /* the caller still forces the Canvas2D frame for videos only */
                 result.video = true;
+                if (this._lmPixiVideoCan && this._lmPixiVideoCan()) {
+                    result.layer = this._lmPixiVideoLayer(skinUrl, cell, true);
+                    result.arrayChanged = this.glSkinArray !== skinArrayAtStart;
+                }
                 return result;
             }
 
@@ -2921,6 +2920,7 @@
                  * WRITE FINAL cell.points[] TO THE GPU STREAM
                  * ========================================================
                  */
+                var videoIncomplete = false;
                 for (
                     var jellyIndex = 0;
                     jellyIndex <
@@ -3285,17 +3285,21 @@
                             0 &&
                         (skinRes.video || skinRes.canvasOnly)
                     ) {
+                        if (skinRes.video && this._lmPixiVideoCan && this._lmPixiVideoCan()) {
+                            videoIncomplete = true;
+                            continue;
+                        }
                         return abortJellyLayout();
                     }
 
+                    var nativeVideo = !!(skinRes.video && skinRes.layer >= 0);
 
                     /*
                      * Canvas's jelly skin branch uses a visible perimeter
-                     * border of at least 10 world units.
+                     * border of at least 10 world units (static image only).
                      */
                     var skinBorder =
-                        skinRes.layer >=
-                            0
+                        skinRes.layer >= 0 && !nativeVideo
                             ? Math.max(
                                 ~~(
                                     cell.size /
@@ -3320,22 +3324,33 @@
                      *
                      * Keep the texture anchored on the cell center.
                      */
-                    var textureRadius =
-                        Math.max(
-                            1,
+                    var textureRadius;
+                    if (nativeVideo) {
+                        textureRadius = cell.size;
+                        if (cell._eatPulseTime) {
+                            textureRadius *= this._lmEatPulseK(cell, Date.now());
+                        }
+                        if (!(textureRadius > 0 && Number.isFinite(textureRadius))) {
+                            return abortJellyLayout();
+                        }
+                    } else {
+                        textureRadius =
+                            Math.max(
+                                1,
 
-                            Number(
-                                cell
-                                    .maxPointRad
-                            ) ||
+                                Number(
+                                    cell
+                                        .maxPointRad
+                                ) ||
 
-                            Number(
-                                cell.size
-                            ) ||
+                                Number(
+                                    cell.size
+                                ) ||
 
-                            1
-                        ) +
-                        skinBorder;
+                                1
+                            ) +
+                            skinBorder;
+                    }
 
 
                     /*
@@ -3372,6 +3387,8 @@
                             return abortJellyLayout();
                         }
                     }
+                    var fillAlpha = dlVirusLayer >= 0 ? bodyAlpha * LM_DL_VIRUS_A : skinRes.alpha;
+                    var packedSkinAlpha = nativeVideo ? -2 : Math.max(0, Math.min(1, fillAlpha));
                     var fillStart =
                         this._lmJellyWriteFill(
                             cell,
@@ -3380,7 +3397,7 @@
                             bodyRGB,
                             jellyRing ? 0 : bodyAlpha,
                             dlVirusLayer >= 0 ? dlVirusLayer : skinRes.layer,
-                            dlVirusLayer >= 0 ? bodyAlpha * LM_DL_VIRUS_A : skinRes.alpha,
+                            packedSkinAlpha,
                             z
                         );
 
@@ -3481,8 +3498,7 @@
                      * ====================================================
                      */
                     else if (
-                        skinRes.layer >=
-                            0
+                        skinRes.layer >= 0 && !nativeVideo
                     ) {
                         jellyBands += this
                             .writeWebGLJellyStrokeBand(
@@ -3560,6 +3576,9 @@
                         z;
                 }
 
+                if (videoIncomplete) {
+                    return abortJellyLayout();
+                }
 
                 /*
                  * No visible world cells is still a successful GPU batch.
@@ -3627,6 +3646,7 @@
             /* the array is only replaced by initWebGL (context restore); layers
              * already written for earlier cells would then be stale. */
             var skinArrayAtStart = this.glSkinArray;
+            var videoIncomplete = false;
 
             // Viewport culling bounds
             var minX, maxX, minY, maxY;
@@ -4057,39 +4077,53 @@
                         return abortCellBatch();
                     }
                     if (skinUrl) {
-                        /* A video URL found through an alternate skin-map key must
-                         * also force the complete batch to Canvas2D. */
-                        if (typeof skinUrl === 'string' &&
-                            /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(skinUrl)) {
-                            return abortCellBatch();
-                        }
+                        var isVideo = typeof skinUrl === 'string' && /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(skinUrl);
+                        var mappedLayer = -1;
+                        var activeKey = skinUrl;
+                        if (isVideo) {
+                            if (!defaultmapsettings.videoSkins) {
+                                mappedLayer = -1;
+                            } else {
+                                if (!this._lmPixiVideoCan || !this._lmPixiVideoCan()) {
+                                    return abortCellBatch();
+                                }
+                                mappedLayer = this._lmPixiVideoLayer(skinUrl, cell, false);
+                                if (this.glSkinArray !== skinArrayAtStart) {
+                                    return abortCellBatch();
+                                }
+                                if (mappedLayer < 0) {
+                                    videoIncomplete = true;
+                                    continue;
+                                }
+                            }
+                        } else {
+                            skinRequested = true;
+                            if (!application.customSkinsCache.hasOwnProperty(skinUrl)) {
+                                application.loadSkin(application.customSkinsCache, skinUrl, undefined, true);
+                            }
+                            /* Pick the node from the key: the "url" key must get the
+                             * first frame, "url_cached3" the second (animated skins),
+                             * and the second-frame key is uploaded lazily after any
+                             * layer reuse (lmSkinLayerPick) or context restore. */
+                            application._lmTouchSkin(skinUrl);
+                            var _skinCache3 = application.customSkinsCache[skinUrl + "_cached3"];
+                            activeKey = (this._skinHalf && _skinCache3) ? (skinUrl + "_cached3") : skinUrl;
+                            var skinNode = activeKey !== skinUrl ? _skinCache3 : (application.customSkinsCache[skinUrl + "_cached"] || application.customSkinsCache[skinUrl]);
 
-                        skinRequested = true;
-                        if (!application.customSkinsCache.hasOwnProperty(skinUrl)) {
-                            application.loadSkin(application.customSkinsCache, skinUrl, undefined, true);
-                        }
-                        /* Pick the node from the key: the "url" key must get the
-                         * first frame, "url_cached3" the second (animated skins),
-                         * and the second-frame key is uploaded lazily after any
-                         * layer reuse (lmSkinLayerPick) or context restore. */
-                        application._lmTouchSkin(skinUrl);
-                        var _skinCache3 = application.customSkinsCache[skinUrl + "_cached3"];
-                        var activeKey = (this._skinHalf && _skinCache3) ? (skinUrl + "_cached3") : skinUrl;
-                        var skinNode = activeKey !== skinUrl ? _skinCache3 : (application.customSkinsCache[skinUrl + "_cached"] || application.customSkinsCache[skinUrl]);
-
-                        var mappedLayer = this.glSkinMap[activeKey];
-                        if (mappedLayer === undefined && skinNode && !skinNode._failed && (/** @type {number} */ (skinNode.naturalWidth) > 0 || skinNode.width > 0)) {
-                            mappedLayer = this.uploadSkinTexture(activeKey, skinNode, !!(cell.isPlayerCell || cell.isPlayerCellMulti));
-                            if (this.glSkinArray !== skinArrayAtStart) {
+                            mappedLayer = this.glSkinMap[activeKey];
+                            if (mappedLayer === undefined && skinNode && !skinNode._failed && (/** @type {number} */ (skinNode.naturalWidth) > 0 || skinNode.width > 0)) {
+                                mappedLayer = this.uploadSkinTexture(activeKey, skinNode, !!(cell.isPlayerCell || cell.isPlayerCellMulti));
+                                if (this.glSkinArray !== skinArrayAtStart) {
+                                    return abortCellBatch();
+                                }
+                            }
+                            if (!(mappedLayer >= 0) && activeKey !== skinUrl && this.glSkinMap[skinUrl] >= 0) {
+                                mappedLayer = this.glSkinMap[skinUrl];
+                            }
+                            /* a loaded skin that cannot be uploaded (tainted, -1) is drawn by Canvas2D */
+                            if (!(mappedLayer >= 0) && this.glSkinMap[activeKey] === -1) {
                                 return abortCellBatch();
                             }
-                        }
-                        if (!(mappedLayer >= 0) && activeKey !== skinUrl && this.glSkinMap[skinUrl] >= 0) {
-                            mappedLayer = this.glSkinMap[skinUrl];
-                        }
-                        /* a loaded skin that cannot be uploaded (tainted, -1) is drawn by Canvas2D */
-                        if (!(mappedLayer >= 0) && this.glSkinMap[activeKey] === -1) {
-                            return abortCellBatch();
                         }
 
                         if (
@@ -4104,10 +4138,10 @@
                             this._lmSkinLayerUsed(mappedLayer);
 
                             /*
-                             * Fade only the skin overlay.
+                             * Fade only the skin overlay (static images only; video matches Canvas opacity).
                              * bodyAlpha remains untouched.
                              */
-                            if (this._lmSkinFades(cell)) {
+                            if (!isVideo && this._lmSkinFades(cell)) {
                                 skinAlpha =
                                     defaultSettings
                                         .skinsAlpha;
@@ -4253,6 +4287,10 @@
 
                 cell._webglRendered =
                     true;
+            }
+
+            if (videoIncomplete) {
+                return abortCellBatch();
             }
 
             /*

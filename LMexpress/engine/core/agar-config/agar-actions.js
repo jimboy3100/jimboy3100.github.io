@@ -2532,13 +2532,25 @@ var customLMID = Math.floor(Math.random() * 100000);
  * It used to be called for every video cell in every frame until currentTime moved. */
 /**
  * @typedef {{
+ *   source: string,
+ *   video: HTMLVideoElement,
+ *   id: number | null,
+ *   epoch: number,
+ *   serial: number,
+ *   presented: boolean,
+ *   failed: boolean,
+ *   reset: () => void,
+ *   resume: () => void
+ * }} LmVideoFrameClock
+ * @typedef {{
  *   video: HTMLVideoElement | null,
  *   nicks: Map<string, number>,
  *   ext: Map<string, number>,
  *   lastDraw: number,
  *   pending: boolean,
  *   fails: number,
- *   retryAt: number
+ *   retryAt: number,
+ *   frameClock?: LmVideoFrameClock | null
  * }} LmVideoSkinState
  * @typedef {{
  *   nick: string,
@@ -2713,8 +2725,79 @@ function lmVideoSkinRegistry(env) {
             try { v.volume = vol; } catch (e) { }
         }
     }
+    /** @param {LmVideoSkinState} st */
+    function stopFrameClock(st) {
+        var c = st.frameClock;
+        if (!c) return;
+        st.frameClock = null;
+        c.epoch++;
+        if (c.id !== null) {
+            try { c.video.cancelVideoFrameCallback(c.id); } catch (e) { }
+            c.id = null;
+        }
+        c.video.removeEventListener('seeking', c.reset);
+        c.video.removeEventListener('emptied', c.reset);
+        c.video.removeEventListener('seeked', c.resume);
+        c.video.removeEventListener('loadeddata', c.resume);
+    }
+    /** Lazily observe decoded frames for the native renderer; not a new playback owner.
+     * @param {string} url @param {HTMLVideoElement} v @returns {LmVideoFrameClock | null} */
+    function frameClock(url, v) {
+        var st = urls.get(url);
+        if (!st || st.video !== v || typeof v.requestVideoFrameCallback !== 'function') return null;
+        var source = v.currentSrc || v.src || '';
+        var c = st.frameClock;
+        if (c && (c.video !== v || c.source !== source)) {
+            stopFrameClock(st);
+            c = null;
+        }
+        if (c) return c.failed ? null : c;
+        var owner = st;
+        /** @type {LmVideoFrameClock} */
+        var clock = {
+            source: source, video: v, id: null, epoch: 0, serial: 0,
+            presented: false, failed: false, reset: reset, resume: schedule
+        };
+        owner.frameClock = clock;
+        function current() {
+            return urls.get(url) === owner && owner.video === v &&
+                owner.frameClock === clock && clock.source === (v.currentSrc || v.src || '');
+        }
+        function schedule() {
+            if (!current() || clock.failed || clock.id !== null || v.seeking) return;
+            var epoch = clock.epoch;
+            try {
+                clock.id = v.requestVideoFrameCallback(function () {
+                    if (!current() || clock.epoch !== epoch) return;
+                    clock.id = null;
+                    if (!v.seeking) {
+                        clock.serial++;
+                        clock.presented = true;
+                    }
+                    schedule();
+                });
+            } catch (e) { clock.failed = true; clock.id = null; }
+        }
+        function reset() {
+            if (!current()) return;
+            clock.epoch++;
+            clock.serial++;
+            clock.presented = false;
+            if (clock.id !== null) {
+                try { v.cancelVideoFrameCallback(clock.id); } catch (e) { }
+                clock.id = null;
+            }
+        }
+        v.addEventListener('seeking', reset);
+        v.addEventListener('emptied', reset);
+        v.addEventListener('seeked', schedule);
+        v.addEventListener('loadeddata', schedule);
+        schedule();
+        return clock.failed ? null : clock;
+    }
     /** @param {string} url @param {LmVideoSkinState} st */
     function free(url, st) {
+        stopFrameClock(st);
         var v = st.video;
         if (v) {
             try { v.pause(); } catch (e) { }
@@ -2814,6 +2897,7 @@ function lmVideoSkinRegistry(env) {
         draw: draw,
         tick: tick,
         kick: kick,
+        frameClock: frameClock,
         /** @param {string} url @returns {LmVideoSkinState | undefined} */
         state: function (url) { return urls.get(url); },
         size: function () { return urls.size; },
