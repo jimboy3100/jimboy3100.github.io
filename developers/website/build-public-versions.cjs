@@ -35,6 +35,7 @@ const shared = [
     'lib/lm-public-media.js'
 ];
 const pages = {
+    'nicks/index.html': ['css/website/public-fonts.css','css/website/public-site.css','css/website/public-utilities.css','css/website/public-nicks.css','lib/lm-public-site.js','nicks/symbols.js','nicks/nick-ui.js'],
     'skins/skinchecker.html': ['css/website/public-fonts.css','css/website/public-site.css','css/website/public-utilities.css','lib/lm-public-site.js','lib/lm-public-utilities.js'],
     'skinrotator.html': ['css/website/public-fonts.css','css/website/public-site.css','css/website/public-utilities.css','lib/lm-public-site.js','lib/lm-public-utilities.js'],
     'index.html': [...shared, 'css/website/stylesheet.css',

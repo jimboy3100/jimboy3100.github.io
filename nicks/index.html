@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en" prefix="og: https://ogp.me/ns#">
+<html class="lm-nick-root" lang="en" prefix="og: https://ogp.me/ns#">
     <head>
 	<meta charset="UTF-8">
-<style>html,body{background:transparent;margin:0;padding:8px;color:#fff;}</style>
+<script>if(window.top!==window.self)document.documentElement.classList.add("lm-nick-embedded");</script>
 <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js"></script>
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>Agar.io Nickname Generator — Fancy Names & Special Characters | Legend Mod</title>
@@ -38,7 +38,6 @@
 	<meta name="dcterms.type" content="Text">
 	<meta name="dcterms.format" content="text/html">
 	<meta name="dcterms.language" content="en">
-	<link href="https://www.legendmod.ml/nicks/emoji.css" rel="stylesheet" type="text/css">	
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
@@ -67,45 +66,36 @@
     }
     </script>
 	    <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=a8879c60cdad" data-areas="site-nicks" charset="utf-8"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=d1bf27c96305" data-areas="site-nicks" charset="utf-8"></script>
+<link rel="stylesheet" href="/css/website/public-fonts.css?v=efddb7909847">
+<link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
+<link rel="stylesheet" href="/css/website/public-utilities.css?v=15c1c09629f8">
+<link rel="stylesheet" href="/css/website/public-nicks.css?v=03b737957fd1">
+<script src="/lib/lm-public-site.js?v=a502f4d7fa57" defer></script>
+<script src="/nicks/symbols.js?v=82db7c4e8067" defer></script>
+<script src="/nicks/nick-ui.js?v=17aadc752caf" defer></script>
 </head>
-    <body>
-<div class="modal fade in" id="myModal" style="display: block; padding-right: 17px;" align="middle">
-    <div class="modal-dialog">
-        <div class="modal-content">
-			<button data-i18n="site.nicks.comboName" onclick="generateWordComboName()">Combo Name</button>
-			<button data-i18n="site.nicks.urbanName" onclick="generateNameWithUrbanWord()">Urban Name</button>			
-            <div class="modal-header">
-                <span data-lm-lang-picker></span>
-            </div>
-            <div class="modal-body">
-			<input data-i18n-placeholder="site.nicks.startTypingYourNick" type="text" class="form-control" id="nick_generator" placeholder="Start typing your Nick..." style="text-align: center;">
-<div class="container">
-    <div id="emojis">
-    </div>
-</div>			
-                <div class="form-group" style="margin-top:10px;font-size:18px;color:#859096;line-height:1.228571">
-                    <div id="nick_generator_result"></div>
-                </div>
-            </div>
-
+<body class="lm-public-utility lm-nicks">
+<main id="myModal">
+    <div class="modal-content">
+        <div class="lm-nick-header">
+            <img src="/LMexpress/assets/icons/icon128croped.gif" width="40" height="40" alt="">
+            <h1 data-i18n="site.nicks.title">Nickname Generator</h1>
+            <div class="lm-nick-tools"><a class="lm-nick-home" href="/" data-i18n="site.home">Home</a><span data-lm-lang-picker></span><button type="button" class="lm-utility-theme" aria-label="Toggle theme"></button></div>
         </div>
+        <div class="lm-nick-input">
+            <input data-i18n-placeholder="site.nicks.startTypingYourNick" type="text" id="nick_generator" placeholder="Start typing your Nick..." aria-label="Nickname" autocomplete="off" dir="auto">
+            <output id="lm-nick-count" for="nick_generator">0 / 15</output>
+        </div>
+        <div class="lm-nick-actions">
+            <button type="button" class="btn primary" data-i18n="site.nicks.comboName" onclick="generateWordComboName()">Combo Name</button>
+            <button type="button" class="btn" data-i18n="site.nicks.urbanName" onclick="generateNameWithUrbanWord()">Urban Name</button>
+        </div>
+        <div id="emojis"></div>
+        <div id="lm-nick-status" role="status" aria-live="polite"></div>
+        <div id="nick_generator_result"></div>
     </div>
-</div>
-
-<script src="https://code.jquery.com/jquery-3.5.1.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@twemoji/api@17.0.3/dist/twemoji.min.js" integrity="sha384-Y5xukbGJwykbHHkTbLJykYLcBPFxrwipTbEh0puxhkz9CZ90raTPGe2Ks4vCxsYU" crossorigin="anonymous"></script>
-<script src="https://www.legendmod.ml/LMexpress/vendor/DisMojiPicker.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
-<script>
-
-
-    $("#emojis").disMojiPicker()
-    $("#emojis").picker(emoji => document.getElementById("nick_generator").value += emoji);
-    var twemoji;
-	if (twemoji) twemoji.parse(document.body);
-
-</script>
+</main>
 
         <script type="text/javascript" charset="utf-8">
     function getRandomInt(e, t) {
@@ -233,7 +223,9 @@
             l = n.length,
             c = 0,
             o = "caps";
-        if (a.innerHTML = "", e.length)
+        a.replaceChildren();
+        if (!e.length) return true;
+        if (e.length)
             for (var i, s = 0; s < e.length; s++) {
                 if (e.charAt(s) >= "a" && e.charAt(s) <= "z") c = e.charCodeAt(s) - "a".charCodeAt(0), o = "small";
                 else {
@@ -256,7 +248,16 @@
                 r.push(u)
             }
         /* the nick can hold words from api.urbandictionary.com: text, never HTML */
-        for (i = 0; i < r.length; i++) { var pEl = document.createElement("p"); pEl.textContent = r[i]; a.appendChild(pEl); }
+        for (i = 0; i < r.length; i++) {
+            if (!r[i]) continue;
+            var pEl = document.createElement("p");
+            var value = document.createElement("span");
+            value.className = "lm-nick-value"; value.dir = "auto"; value.textContent = r[i];
+            var copy = document.createElement("button");
+            copy.type = "button"; copy.className = "btn"; copy.dataset.copy = "";
+            copy.dataset.i18n = "site.nicks.copy"; copy.textContent = lmT("site.nicks.copy");
+            pEl.append(value, copy); a.appendChild(pEl);
+        }
         return !0
     }
     var nickGenerator = {
@@ -275,7 +276,7 @@
 function GenerateNickFunction(e){
 		//console.log(e);
 		var t = e.target;
-        n = Array.from(t.value);
+        var n = Array.from(t.value);
         n.length > nickGenerator.maxLength && t.storedValue ? t.value = t.storedValue : (nickGenerator.selStart = t.selectionStart, nickGenerator.selEnd = t.selectionEnd, n.length = Math.min(n.length, nickGenerator.maxLength), t.value = t.storedValue = n.join(""), generateNick(t.value)), t.selectionStart = nickGenerator.selStart, t.selectionEnd = nickGenerator.selEnd    
 }
 	
@@ -1790,54 +1791,53 @@ const firstNames = ["	Aafea	",
 "	Zyunko	"
 ]; 
 
-async function fetchRandomWord() {
-  try {
-    const response = await axios.get("https://api.urbandictionary.com/v0/random");
-    const wordWithSpaces = response.data.list[0].word;
-    const wordWithoutSpaces = wordWithSpaces.replace(/\s+/g, '');
-    return wordWithoutSpaces;
-  } catch (error) {
-    console.error(error);
-    return null;
-  }
+async function fetchRandomWord(signal) {
+    try {
+        const response = await fetch("https://api.urbandictionary.com/v0/random", {signal});
+        if (!response.ok) return null;
+        const data = await response.json();
+        const word = data && data.list && data.list[0] && data.list[0].word;
+        return typeof word === "string" ? word.replace(/\s+/g, "") : null;
+    } catch (_) { return null; }
 }
 
-async function generateWordComboName() {
-  const randomWord1 = await fetchRandomWord();
-  const randomWord2 = await fetchRandomWord();
-  
-  if (randomWord1 && randomWord2) {
-    const randomNumber = Math.floor(Math.random() * 100);
-    const gamerName = `${randomWord1}${randomWord2}${randomNumber}`;
-	if (gamerName.length<16){
-		applyRandomFontAndDisplay(gamerName);
-	}
-	else{
-	generateNameWithUrbanWord();
-	}	
-  } else {
-    document.getElementById("nick_generator_result").textContent = lmT('site.nicks.failedToGenerateName');
-  }
+let randomRequest = null;
+nickGenerator.input.addEventListener("input", () => {
+    if (randomRequest) randomRequest.abort();
+});
+async function generateRandomName(combo) {
+    if (randomRequest) randomRequest.abort();
+    const controller = new AbortController();
+    randomRequest = controller;
+    const timeout = setTimeout(() => controller.abort(new DOMException("Timed out", "TimeoutError")), 8000);
+    const buttons = document.querySelectorAll(".lm-nick-actions button");
+    buttons.forEach(b => b.disabled = true);
+    try {
+        for (let attempt = 0; attempt < 4 && !controller.signal.aborted; attempt++) {
+            const first = await fetchRandomWord(controller.signal);
+            if (!first || controller.signal.aborted) break;
+            const second = combo && attempt === 0 ? await fetchRandomWord(controller.signal) : firstNames[Math.floor(Math.random()*firstNames.length)];
+            if (!second || controller.signal.aborted) break;
+            const name = (combo && attempt === 0 ? first + second + Math.floor(Math.random()*100) : second + first).replace(/\s+/g, "");
+            if (name && Array.from(name).length <= nickGenerator.maxLength) {
+                randomRequest = null;
+                applyRandomFontAndDisplay(name);
+                return;
+            }
+        }
+        if (!controller.signal.aborted || randomRequest === controller && controller.signal.reason && controller.signal.reason.name === "TimeoutError") {
+            document.getElementById("nick_generator_result").textContent = lmT("site.nicks.failedToGenerateName");
+        }
+    } finally {
+        clearTimeout(timeout);
+        if (randomRequest === controller || !randomRequest) {
+            randomRequest = null;
+            buttons.forEach(b => b.disabled = false);
+        }
+    }
 }
-
-async function generateNameWithUrbanWord() {
-  const randomWord = await fetchRandomWord();
-  const randomFirstNameIndex = Math.floor(Math.random() * firstNames.length);
-  const randomFirstName = firstNames[randomFirstNameIndex];
-
-
-  if (randomWord && randomFirstName) {
-    const gamerName = `${randomFirstName}${randomWord}`;
-	if (gamerName.length<16){
-		applyRandomFontAndDisplay(gamerName);
-	}
-	else{
-	generateNameWithUrbanWord();
-	}
-  } else {
-    document.getElementById("nick_generator_result").textContent = lmT('site.nicks.failedToGenerateName');
-  }
-}
+function generateWordComboName() { return generateRandomName(true); }
+function generateNameWithUrbanWord() { return generateRandomName(false); }
 
 function applyRandomFontAndDisplay(gamerName) {
     gamerName = gamerName.replace(/\s+/g, '');
