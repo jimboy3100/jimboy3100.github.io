@@ -735,7 +735,7 @@ html.lm-themed-root #nav .active:hover { color: var(--lm-btn-tc) !important; }
 html.lm-themed-root #nav a:not(.active):hover, html.lm-themed-root .theme-toggle:hover, html.lm-themed-root .fallback-toggle:hover { background: color-mix(in srgb, var(--lm-mc) 8%, transparent) !important; }
 html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-btn-tc) !important; box-shadow: none; }</style>
 <link rel="alternate" type="application/ld+json" href="https://www.legendmod.ml/knowledge/graph.jsonld">
-<link rel="stylesheet" href="/css/website/home-refresh.css?v=3d8c1a7240a0">
+<link rel="stylesheet" href="/css/website/home-refresh.css?v=e08fddc8e87f">
 <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
 <script src="/lib/lm-news-changelog.js?v=a1e99e1b0933" defer></script>
 <script type="application/ld+json">
@@ -837,15 +837,6 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
         try { sessionStorage.setItem('presentationLoaded', 'true'); } catch (e) {}
         document.body.style.overflow = 'auto';
     </script>
-    <!-- Decorative only: keep the ambient graphics outside the navigation and page content. -->
-    <div class="lm-cell-field" aria-hidden="true">
-        <span class="lm-ambient-cell"></span>
-        <span class="lm-ambient-cell"></span>
-        <span class="lm-ambient-cell"></span>
-        <span class="lm-ambient-cell"></span>
-        <span class="lm-ambient-cell"></span>
-        <span class="lm-ambient-cell"></span>
-    </div>
     <script>
         (function () {
             function syncMotion() {
@@ -860,7 +851,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
         <section class="lm-brand-header" data-i18n-aria-label="site.index.legendModHero"
             role="banner" aria-label="Legend Mod Hero">
             <div class="hero-banner-wrap">
-                <div class="lm-brand-identity"><picture class="lm-web-picture"><source type="image/webp" srcset="/LMexpress/assets/icons/public-webp/iconmod3.webp?v=c20d4becb1ae"><img class="lm-brand-wordmark" src="/LMexpress/assets/icons/iconmod3.png" width="649" height="133" alt="Legend Mod"></picture></div>
+                <div class="lm-brand-identity"><div class="lm-brand-motion"><picture class="lm-web-picture"><source type="image/webp" srcset="/LMexpress/assets/icons/public-webp/iconmod3.webp?v=c20d4becb1ae"><img class="lm-brand-wordmark" src="/LMexpress/assets/icons/iconmod3.png" width="649" height="133" alt="Legend Mod"></picture></div></div>
                 <div class="flex-center">
                     <a data-i18n-aria-label="site.index.legendModYoutubeChannel" target="_blank" href="https://www.youtube.com/watch?v=CN5-RFGsqcY&list=PL5ieCNyP97uduCS_zVmr9BWiwm48zxg0Y" aria-label="Legend Mod YouTube Channel" rel="noopener"><i id="legendyoutube" class="fab fa-youtube fa-3x icon-3d"></i></a>
                     <a data-i18n-aria-label="site.index.legendModGithubRepository" target="_blank" href="https://github.com/jimboy3100/jimboy3100.github.io/" rel="noopener" aria-label="Legend Mod GitHub Repository"><i id="legendgithub" class="fab fa-github fa-3x icon-3d"></i></a>
