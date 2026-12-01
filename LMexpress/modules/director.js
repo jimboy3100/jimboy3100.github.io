@@ -861,13 +861,19 @@
         var seq = (LM && +LM._connectSeq) || 0;
         if (seq !== st.lbSeq) {
             st.lbSeq = seq;
-            st.lastSnap = null;
-            if (st.hist.length || st.ticker.length) {
-                st.hist.length = 0; st.ticker.length = 0;
-                if (ui.open && ui.tab === 'history') ui.dirty = true;
-            }
+            clearHistory();
         }
         if (!spec) st.lastSnap = null;
+    }
+    /* drops the history, its ticker and the diff baseline: a new connection (lbGate), the Director
+     * turned off (disable: on again, even on the same server, it starts fresh) and Clear. The
+     * History tab and the broadcast ticker read them each update: empty, they show nothing. */
+    function clearHistory() {
+        st.lastSnap = null;
+        if (st.hist.length || st.ticker.length) {
+            st.hist.length = 0; st.ticker.length = 0;
+            if (ui.open && ui.tab === 'history') ui.dirty = true;
+        }
     }
     function onLeaderboard(ev) {
         if (!st.enabled) return;
@@ -913,7 +919,7 @@
         st.manual = null; st.has = false; st.lastId = ''; st.zoomTr = null; st.tr = null;
         st.sel = { key: null, partner: null, since: 0, lostAt: null, changed: false };
         hookLb(false);
-        st.lastSnap = null;    /* boards are not seen while off: the next one is a new baseline */
+        clearHistory();        /* boards are not seen while off: on again, the history starts fresh */
         if (listening) {
             listening = false;
             W.removeEventListener('pointermove', onPointerMove, { passive: true, capture: true });
@@ -1359,7 +1365,7 @@
                 case 'mgo': recallBookmark(i); break;
                 case 'mdel': removeBookmark(i); break;
                 case 'bc': setBroadcast(!st.broadcast); break;
-                case 'hclear': st.hist.length = 0; st.ticker.length = 0; st.lastSnap = null; this.sigs = {}; break;
+                case 'hclear': clearHistory(); this.sigs = {}; break;
             }
             this.update();
         },

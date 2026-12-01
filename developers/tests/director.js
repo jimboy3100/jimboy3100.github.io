@@ -497,13 +497,23 @@ const sizeOf = m => Math.sqrt(m * 100);
   check('toast in Greek', toasts[toasts.length - 1] === T('dirOn', null, 'el'));
   D.toggleAuto();
   ctx.LMi18n.setLang('en');
-  /* P9: turned off and on again: boards were not seen meanwhile, the next one is a baseline */
+  /* P9: turned off and on again on the same server: boards were not seen meanwhile and the owner's
+   * rule is a fresh start: the history, the ticker and the diff baseline are dropped at the stop */
   {
-    lmListeners.leaderboard({ entries: [{ nick: 'K' }, { nick: 'L' }] });
-    const n0 = D.ticker().length;
-    D.disable(); D.setAuto(true);
-    lmListeners.leaderboard({ entries: [{ nick: 'L' }, { nick: 'K' }] });
-    check('P9: off and on again: the first board is a baseline only', D.ticker().length === n0);
+    const lb = (...n) => lmListeners.leaderboard({ entries: n.map(nick => ({ nick })) });
+    const seq = LM._connectSeq;
+    lb('K', 'L'); lb('L', 'K');
+    check('P9: before the stop: a history and a "passed" event', D.history().length >= 2 && D.ticker().some(e => e.nick === 'L' && e.passed === 'K'));
+    D.disable();
+    check('P9: off: the history and the ticker are dropped', D.history().length === 0 && D.ticker().length === 0);
+    D.setAuto(true);
+    check('P9: on again on the same server: nothing of the old history', LM._connectSeq === seq && D.history().length === 0 && D.ticker().length === 0);
+    const nt = toasts.length;
+    lb('K', 'L');
+    check('P9: off and on again: the first board is a baseline only (no "passed" event against the old board)',
+      D.ticker().length === 0 && D.history().length === 1 && D.history()[0].r.join() === 'K,L' && toasts.length === nt);
+    lb('L', 'K');
+    check('P9: off and on again: then a real change is an event', D.ticker().length === 1 && D.ticker()[0].nick === 'L' && D.history().length === 2);
     D.setAuto(false);
   }
   D.disable();
@@ -757,6 +767,28 @@ const sizeOf = m => Math.sqrt(m * 100);
         D.watchNext(); step(30, 16); step(1, 4500);
         check('EC-04 plain nicks: other nicks (case, a space) are not the watched one', D.camPoint(lm) === null && bcText().indexOf('#') < 0 && bcText().indexOf('1500') < 0, bcText());
         D.removeWatch('olleh'); D.setBroadcast(false); lm.cells = [];
+      }
+      /* turned off and on again on the same server: the History tab and the broadcast ticker show
+       * nothing of the old history (no stale "passed" row or line) and draw the empty state */
+      {
+        const bcText = () => { const e = body.children.find(c => c.id === 'lm-dir-bc'); return e && e.style.display !== 'none' ? e.textContent : ''; };
+        const lb = (...n) => D._onLeaderboard({ entries: n.map(nick => ({ nick })) });
+        const passed = T('passed', ['Beta', 'Alpha']);
+        const rowsWith = (s) => all(panel(), n => n.tagName === 'LI' && n.textContent.indexOf(s) >= 0).length;
+        const ht = find(panel(), n => n.attrs['data-act'] === 'tab' && n.attrs['data-tab'] === 'history');
+        if (ht) panel()._h.click({ target: { closest: () => ht }, preventDefault() { } });
+        D.setBroadcast(true);
+        lb('Alpha', 'Beta'); lb('Beta', 'Alpha'); tick();
+        check('history tab and broadcast: the "passed" event shown', ht && rowsWith(passed) === 1 && bcText().indexOf(passed) >= 0, bcText());
+        D.disable();
+        check('off: the history and the ticker are dropped', D.history().length === 0 && D.ticker().length === 0 && bcText() === '');
+        let threw = null;
+        try { D.setBroadcast(true); tick(); tick(); } catch (e) { threw = e; }
+        check('on again on the same server: no stale "passed" row or broadcast line, empty state drawn',
+          !threw && lm._connectSeq === 0 && rowsWith(passed) === 0 && rowsWith(T('none')) >= 1 && bcText().indexOf(passed) < 0, bcText());
+        lb('Alpha', 'Beta'); tick();
+        check('on again: the first board is a baseline (no "passed" event against the old board)', D.history().length === 1 && D.ticker().length === 0 && rowsWith(passed) === 0);
+        D.setBroadcast(false);
       }
     }
     D.disable();
