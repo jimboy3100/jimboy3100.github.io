@@ -1,4 +1,4 @@
-"""Generate lossless public-site WebP variants; never replace the PNG originals.
+"""Generate lossless public-site WebP variants; never replace the original image files.
 
 Requires Pillow with WebP support on the developer machine.
 Run from any directory; --check validates existing assets without encoding.
@@ -17,7 +17,9 @@ URL = "/LMexpress/assets/icons/"
 FILES = {
     "index.html": ("iconmod3.png", "MultiOgarExp.png"),
     "Lc/Lc.html": ("iconLc.png", "iconLcclanpic0.png", "Lcclan6.png",
-                   "Lcclan7.png", "Lcclan8.png"),
+                   "Lcclan7.png", "Lcclan8.png", "Lcclan5.gif", "Lcclan27.png"),
+    "LMmobile/index.html": ("iconmod3.png", "iconLMbannerwhite.png"),
+    "developers/videoskins.html": ("iconExampleGitHubVideoSkins.png", "iconLMbannerwhite.png"),
 }
 EXPECTED = {"Lcclan6.png": 2}
 parser = argparse.ArgumentParser(description=__doc__)
@@ -26,24 +28,27 @@ args = parser.parse_args()
 if not args.check:
     VARIANTS.mkdir(exist_ok=True)
 original_bytes = variant_bytes = 0
+variant_urls = {}
 
 def pixels(image):
     return image.convert("RGBA").tobytes()
 
 def variant(name):
     global original_bytes, variant_bytes
+    if name in variant_urls:
+        return variant_urls[name]
     original = ASSETS / name
     target = VARIANTS / (Path(name).stem + ".webp")
     with Image.open(original) as src:
-        if src.format != "PNG" or getattr(src, "n_frames", 1) != 1:
-            raise ValueError(f"{name}: expected a single PNG frame")
+        if src.format not in ("PNG", "GIF") or getattr(src, "n_frames", 1) != 1:
+            raise ValueError(f"{name}: expected a single PNG or GIF frame")
         if not args.check:
             out = io.BytesIO()
             # Do not discard RGB values under fully transparent pixels.
             kwargs = {"lossless": True, "method": 6, "exact": True}
             if src.info.get("icc_profile"):
                 kwargs["icc_profile"] = src.info["icc_profile"]
-            src.save(out, format="WEBP", **kwargs)
+            (src.convert("RGBA") if src.format == "GIF" else src).save(out, format="WEBP", **kwargs)
             data = out.getvalue()
         else:
             data = target.read_bytes()
@@ -59,7 +64,8 @@ def variant(name):
     original_bytes += original.stat().st_size
     variant_bytes += len(data)
     print(f"{name}: {original.stat().st_size:,} -> {len(data):,} bytes")
-    return URL + "public-webp/" + target.name + "?v=" + hashlib.sha256(data).hexdigest()[:12]
+    variant_urls[name] = URL + "public-webp/" + target.name + "?v=" + hashlib.sha256(data).hexdigest()[:12]
+    return variant_urls[name]
 
 for page, names in FILES.items():
     path = ROOT / page
@@ -67,7 +73,7 @@ for page, names in FILES.items():
     initial = text
     for name in names:
         url = variant(name)
-        img = r'<img\b[^>]*\bsrc="' + re.escape(URL + name) + r'"[^>]*>'
+        img = r'<img\b[^>]*\bsrc="(?:https://www\.legendmod\.ml)?' + re.escape(URL + name) + r'"[^>]*>'
         # Match either the original IMG or this generator's existing wrapper.
         wrapper = (r'<picture class="lm-web-picture"><source type="image/webp" '
                    r'srcset="[^"]+">(' + img + r')</picture>|(' + img + r')')

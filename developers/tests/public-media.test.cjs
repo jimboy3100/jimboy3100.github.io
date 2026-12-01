@@ -51,3 +51,21 @@ test('dispose removes observers and listeners and unloads media',()=>{
     assert.equal(e.observer().closed,true);assert.equal(e.frame.hasAttribute('src'),false);
     e.sync();assert.equal(e.frame.hasAttribute('src'),false);
 });
+test('hidden browser tabs unload only decorative animations and restore them when visible',()=>{
+    const e=env(), video=node('IFRAME',e.inner);
+    video.setAttribute('data-src','/ordinary-video');
+    e.frame.setAttribute('data-lm-media-pause-hidden','');
+    e.doc.querySelectorAll=()=>[e.frame,video];
+    const events=new Map();
+    e.doc.addEventListener=(k,fn)=>events.set(k,fn);
+    e.doc.removeEventListener=k=>events.delete(k);
+    const dispose=media.watch(e.doc,e.win);
+    assert.equal(e.frame.getAttribute('src'),'/video');
+    assert.equal(video.getAttribute('src'),'/ordinary-video');
+    e.doc.hidden=true;events.get('visibilitychange')();
+    assert.equal(e.frame.hasAttribute('src'),false);
+    assert.equal(video.getAttribute('src'),'/ordinary-video');
+    e.doc.hidden=false;events.get('visibilitychange')();
+    assert.equal(e.frame.getAttribute('src'),'/video');
+    dispose();assert.equal(events.size,0);
+});

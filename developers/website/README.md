@@ -61,9 +61,9 @@ media lifecycle observe panel visibility. Do not add a second tab handler.
 
 ## Public-site image variants and direct asset versions
 
-The original PNGs remain canonical and retain all existing URLs.
+The original image files remain canonical and retain all existing URLs.
 `build-public-images.py` produces lossless WebP copies only for the
-explicitly selected homepage and Clan images, verifies every decoded RGBA
+explicitly selected homepage, Clan and tutorial images, verifies every decoded RGBA
 byte and dimension, preserves ICC profiles when present, and generates
 `picture` markup with content-versioned sources and the original IMG fallback.
 Gallery links still open the original files. The scoped picture styles
@@ -81,10 +81,9 @@ node developers/website/build-public-versions.cjs --check
 node developers/website/build-public-icons.cjs --check
 ```
 
-The direct asset version generator owns the allowlisted homepage and Clan
-CSS/JS links. Icon CSS and WebP URLs remain owned by their generators.
+The direct asset version generator owns the allowlisted public-site CSS/JS links. Icon CSS and WebP URLs remain owned by their generators.
 Translation versions now include the generated website runtime, the shared
-site bundle and every declared area in all 16 languages. The allowlisted public information pages are versioned independently. The existing
+site bundle and every declared area in all 16 languages. All 50 allowlisted public document and utility pages and 13 companion Help pages are versioned independently. The existing
 runtime propagates that version to its requested language files. This is a
 page-level invalidation policy; shared translation bundles may be cached
 under different versions across pages. After updating translations, run:
@@ -100,17 +99,25 @@ workflow is required for these local verification commands.
 
 ## Local public fonts
 
-The homepage and Clan page share `css/website/public-fonts.css`. It contains
-the original Google Fonts CSS face descriptors, with only the source URLs
-changed. The 13 WOFF2 subsets preserve all the original Unicode ranges and
-weight mappings. Their original source URLs, SHA-256 digests and byte sizes
-are recorded in `css/website/fonts/manifest.json`; both SIL OFL 1.1 licenses
-are included. Font binaries are named by content digest and must not be
-replaced under the same name. When refreshing fonts, update the manifest,
-licenses and CSS together, then regenerate public asset versions. Do not
-add an external font request to either page. The browser only requests the
-subsets needed for rendered text. Expanding Land Help uses a separate font
-configuration and is intentionally unchanged in this pass.
+The public font snapshots preserve the upstream face descriptors and Unicode
+ranges, with local content-addressed WOFF2 binaries. The original source URLs,
+SHA-256 digests and byte sizes of all 61 subsets are recorded in
+`css/website/fonts/manifest.json`, together with the nine upstream licences.
+Keep the Rules book and roster typography distinct from the main site. The
+monitor uses its original Inter weights without additional font binaries.
+The browser requests only subsets needed for rendered text. The old
+Normalize 5.0.0 dependency is also served locally with its MIT licence.
+Game and authentication resources remain outside this public-site policy.
+
+Do not preload English translation dictionaries speculatively: the current
+synchronous runtime already dispatches the fallback bundles efficiently,
+and a controlled Firefox experiment produced duplicate requests. Preserve
+its synchronous contract until a separately measured replacement is ready.
+
+Decorative iframe animations can opt into `data-lm-media-pause-hidden`.
+Their browsing context is released when the document becomes hidden and
+restored only when its containing panel or disclosure is still visible.
+Ordinary videos do not opt in. Never apply this to gameplay or reading frames.
 
 ## Public document polish and companion Help repository
 
@@ -132,3 +139,10 @@ node developers/website/build-public-versions.cjs --check --help-root /path/to/l
 
 Publish the main repository before the companion Help changes. The optional
 argument is the only way this tool writes into a separate checkout.
+
+## Cross-browser verification
+
+The focused public-site smoke checks were run with Chromium 153, Firefox 155
+and Playwright WebKit 26.6 on Windows. The WebKit result is engine coverage,
+not a claim that macOS or iOS Safari has been tested. Keep browser testing
+separate from gameplay tests and avoid unnecessary CI workflow runs.
