@@ -396,7 +396,7 @@ function drawable(c) { return c && !c.invisible && !c.removed && !c.isFood && !(
 
 /* ---- one frame through the real frame block and late pass ---- */
 const runFrameBlock = new Function('LM', 'defaultmapsettings', 'defaultSettings', 'drawRender', 'window', 'unifiedWebGLWorldOK', '_elEntranceRunning',
-    '_elDeathVisual', '_deathParticles', '_getParticleBlob', frameSrc);
+    '_elDeathVisual', '_deathParticles', '_getParticleBlob', 'application', frameSrc);
 /* renderFrame: the Canvas2D reason before canUseWebGLScene and the frame count after the
  * WebGL world pass (absent in older versions) */
 function frameLines(from, to) {
@@ -488,7 +488,7 @@ function frame(s) {
         gctx.restore();
     }
     if (runCount) runCount.call(R, gl, allowed);
-    runFrameBlock.call(R, LM, ms, ds, R, window, gl, false, globalThis._elDeathVisual, [], null);
+    runFrameBlock.call(R, LM, ms, ds, R, window, gl, false, globalThis._elDeathVisual, [], null, application);
     mctx.restore();
     runLatePass.call(R, LM, window, false, null, null, null, null);
     const shown = overlay.style.display === 'block';
