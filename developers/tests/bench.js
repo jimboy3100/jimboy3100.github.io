@@ -44,8 +44,15 @@ const LIMITS = {
 /* the numbers the baseline keeps of a scene */
 function slim(r) {
     return {
-        name: r.name, fps: r.fps, frameMs: r.frameMs, renderMs: r.renderMs, glShare: r.glShare,
-        counts: { draws: r.counts.draws, pointsSubmitted: r.counts.pointsSubmitted, pointsIndexed: r.counts.pointsIndexed, uploadMs: r.counts.uploadMs, textRasters: r.counts.textRasters },
+        name: r.name, version: r.version, backend: r.backend, fps: r.fps,
+        frameMs: r.frameMs, renderMs: r.renderMs, glShare: r.glShare,
+        counts: {
+            draws: r.counts.draws, pointsSubmitted: r.counts.pointsSubmitted, pointsIndexed: r.counts.pointsIndexed,
+            uploadMs: r.counts.uploadMs, uploadBytes: r.counts.uploadBytes, bufferAllocBytes: r.counts.bufferAllocBytes,
+            unknownUploadRanges: r.counts.unknownUploadRanges, unknownTexUploads: r.counts.unknownTexUploads,
+            textRasters: r.counts.textRasters
+        },
+        whyCounts: r.whyCounts,
         world: { cells: r.world.cells, food: r.world.food },
         longTasks: r.longTasks ? { count: r.longTasks.count, msPerSec: r.longTasks.msPerSec, max: r.longTasks.max } : undefined,
         foodObs: r.foodObs ? { observations: r.foodObs.observations, drawn: r.foodObs.drawn, unique: r.foodObs.unique, extra: r.foodObs.extra } : undefined
@@ -54,7 +61,9 @@ function slim(r) {
 
 function sameMachine(a, b) {
     const major = (v) => String(v || '').split('.')[0];
-    return !!(a && b && a.gpu && a.gpu === b.gpu && major(a.browser) === major(b.browser));
+    const be = (m) => (m && m.backend) || 'webgl2';
+    const ver = (m) => (m && m.version) || 1;
+    return !!(a && b && a.gpu && a.gpu === b.gpu && major(a.browser) === major(b.browser) && be(a) === be(b) && ver(a) === ver(b));
 }
 
 /* Compares a run with the baseline: { fail: [...], info: [...] } */
@@ -67,7 +76,7 @@ function gate(base, cur) {
     const slower = (k) => base.meta[k] > 0 && cur.meta[k] > base.meta[k] * LIMITS.busy;
     const busy = same && (slower('calibrationMs') || slower('calibrationGpuMs'));
     const timed = same && !busy;
-    if (!same) info.push('baseline from another GPU or Chrome (' + (base.meta.gpu || '?') + ', ' + (base.meta.browser || '?') + '): timings not gated');
+    if (!same) info.push('baseline from another GPU, Chrome, backend or schema (' + (base.meta.gpu || '?') + ', ' + (base.meta.browser || '?') + ', ' + ((base.meta && base.meta.backend) || 'webgl2') + ', v' + ((base.meta && base.meta.version) || 1) + '): timings not gated');
     if (busy) info.push('machine busy (speed check CPU ' + cur.meta.calibrationMs + ' / GPU ' + cur.meta.calibrationGpuMs + ' ms, baseline ' + base.meta.calibrationMs + ' / ' + base.meta.calibrationGpuMs + ' ms): timings not gated, re-run when it is idle');
     const byName = {};
     base.results.forEach((r) => (byName[r.name] = r));
@@ -232,8 +241,47 @@ function selfCheck() {
     const old = mod(() => { });
     delete base.results[0].longTasks; delete base.results[0].foodObs;
     ok(gate(base, old).fail.length === 0, 'gate fails against a baseline without the new counters');
-    const sl = slim(Object.assign({ fps: 1, frameMs: {}, renderMs: {}, glShare: 1 }, old.results[0], { counts: { draws: 1 }, world: { cells: 1, food: 1 } }));
-    ok(sl.longTasks && sl.longTasks.max === 80 && sl.foodObs && sl.foodObs.extra === 5, 'baseline keeps the long tasks and food counters');
+    const sl = slim(Object.assign({}, old.results[0], { version: B.VERSION, backend: 'pixi', fps: 1, frameMs: { p50: 1, p95: 2, p99: 4 }, renderMs: { p50: 1, p95: 2, p99: 3 }, glShare: 1, whyCounts: { pixi: 10 }, counts: { draws: 1, uploadBytes: 400, bufferAllocBytes: 128 }, world: { cells: 1, food: 1 } }));
+    ok(sl.longTasks && sl.longTasks.max === 80 && sl.foodObs && sl.foodObs.extra === 5 && sl.frameMs.p99 === 4 && sl.renderMs.p99 === 3 && sl.backend === 'pixi' && sl.whyCounts && sl.whyCounts.pixi === 10 && sl.counts.uploadBytes === 400, 'baseline keeps p99, backend, whyCounts, uploadBytes, long tasks and food counters');
+    /* WebGL2 buffer & RGBA8 texture byte accounting + schema/backend gating */
+    const u32 = new Uint32Array(100);
+    const dv = new DataView(new ArrayBuffer(100), 20, 60);
+    [
+        ['bufferData', [0, u32, 0], 400],
+        ['bufferData', [0, u32, 0, 20, 5], 20],
+        ['bufferData', [0, u32, 0, 20, 0], 320],
+        ['bufferSubData', [0, 10, u32, 20, 5], 20],
+        ['bufferSubData', [0, 10, u32, 20], 320],
+        ['bufferSubData', [0, 10, dv, 20, 5], 5],
+        ['bufferData', [0, new ArrayBuffer(16), 0], 16],
+        ['bufferData', [0, 128, 0], 0],
+        ['bufferSubData', [0, 0, u32, 99, 2], null],
+        ['bufferSubData', [0, 0, u32, -1, 0], null]
+    ].forEach(([k, args, want]) => ok(B.bufferPayloadBytes(k, args) === want, 'buffer byte range ' + k + ' len=' + args.length + ' -> ' + B.bufferPayloadBytes(k, args)));
+    const imgEl = { naturalWidth: 64, naturalHeight: 32, width: 16, height: 16 };
+    const vidEl = { videoWidth: 128, videoHeight: 64, width: 10, height: 10 };
+    [
+        ['texImage2D', [0, 0, 0x1908, 0x1908, 0x1401, imgEl], 64 * 32 * 4],
+        ['texImage2D', [0, 0, 0x1908, 0x1908, 0x1401, vidEl], 128 * 64 * 4],
+        ['texImage2D', [0, 0, 0x1908, 16, 8, 0, 0x1908, 0x1401, null], 0],
+        ['texSubImage2D', [0, 0, 4, 8, 10, 20, 0x1908, 0x1401, { width: 512, height: 512 }], 10 * 20 * 4],
+        ['texImage3D', [0, 0, 0x1908, 16, 16, 3, 0, 0x1908, 0x1401, new Uint8Array(3072)], 16 * 16 * 3 * 4],
+        ['texSubImage2D', [0, 0, 0, 0, 8, 8, 0x1907, 0x1401, new Uint8Array(192)], null],
+        ['texSubImage2D', [0, 0, 0, 0, 8, 8, 0x1908, 0x1401, 64], 0]
+    ].forEach(([k, args, want]) => ok(B.rgba8TexturePayload(k, args) === want, 'texture byte accounting ' + k + ' -> ' + B.rgba8TexturePayload(k, args)));
+    ok(B.STAGES.indexOf('pixi present') >= 0 && B.WRAPS.some((w) => w[1] === '_lmPixiPresent' && w[2] === 'pixi present'), 'bench includes pixi present stage and wrap');
+    const diffBe = mod((x) => (x.renderMs.p50 = 40)); diffBe.meta.backend = 'pixi'; diffBe.meta.version = B.VERSION;
+    const baseBe = { meta: Object.assign({}, meta, { backend: 'webgl2', version: B.VERSION }), results: [r] };
+    ok(gate(baseBe, diffBe).fail.length === 0 && gate(baseBe, diffBe).info.some((m) => /backend/.test(m)), 'timings not gated across different backends');
+    const diffVer = mod((x) => (x.renderMs.p50 = 40)); diffVer.meta.backend = 'webgl2'; diffVer.meta.version = B.VERSION + 1;
+    ok(gate(baseBe, diffVer).fail.length === 0, 'timings not gated across different schema versions');
+    /* isolated simulated installTiming behavior for render + pixi present inclusive frameRender */
+    let scT = 0;
+    const pSc = B.createScopes(() => scT, ['render', 'pixi present']);
+    pSc.on = true;
+    const d1 = pSc.b('render'); scT += 3; pSc.e(d1);
+    const d2 = pSc.b('pixi present'); scT += 5; pSc.e(d2);
+    ok(pSc.acc[0] === 3 && pSc.acc[1] === 5 && (pSc.acc[0] + pSc.acc[1]) === 8, 'pixi present sibling timing adds to 8 ms without double count');
     if (fs.existsSync(BASELINE)) {
         try {
             const bl = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
@@ -286,7 +334,7 @@ async function main(argv) {
         await again(cur.results.map((r) => r.name));
         if (cur.meta.errors.length) { console.log('bench: page errors, baseline not written: ' + cur.meta.errors.slice(0, 5).join(' / ')); return 1; }
         const m = cur.meta;
-        const bl = { meta: { gpu: m.gpu, browser: m.browser, head: m.head, date: m.date, canvas: m.canvas, dpr: m.dpr, warm: m.warm, measure: m.measure, calibrationMs: m.calibrationMs, calibrationGpuMs: m.calibrationGpuMs, errors: [] }, results: cur.results.map(slim) };
+        const bl = { meta: { version: m.version || B.VERSION, backend: m.backend || 'webgl2', gpu: m.gpu, browser: m.browser, head: m.head, date: m.date, canvas: m.canvas, dpr: m.dpr, warm: m.warm, measure: m.measure, calibrationMs: m.calibrationMs, calibrationGpuMs: m.calibrationGpuMs, errors: [] }, results: cur.results.map(slim) };
         fs.writeFileSync(BASELINE, JSON.stringify(bl, null, 1) + '\n');
         console.log('bench: baseline written to ' + BASELINE + ' (the better of two runs per scene)');
         return 0;

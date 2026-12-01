@@ -294,7 +294,9 @@ async function main(argv) {
          * only (before, the page is still uploading skins and fonts: 15-30x slower) */
         const calibrationMs = Math.max(calib[0][0], calib[1][0]), calibrationGpuMs = calib[1][1];
         console.log('bench: machine speed check CPU ' + calib[0][0] + ' / ' + calib[1][0] + ' ms, GPU ' + calib[0][1] + ' / ' + calib[1][1] + ' ms (fixed workloads before / after; lower is faster)');
-        const meta = { label, repo, head, browser, gpu, canvas, dpr, scale: B.VIEW.scale, warm, measure, repeat, vsync, compare: cmp || null, setup, errors: [...new Set(errors)], date: new Date().toISOString(), calibrationMs, calibrationGpuMs };
+        const backends = results.map((r) => r && r.backend).filter(Boolean);
+        const backend = backends.length ? backends[0] : (/\brenderer=pixi\b/.test(query) ? 'pixi' : /\brenderer=canvas\b/.test(query) ? 'canvas2d' : 'webgl2');
+        const meta = { label, repo, head, version: B.VERSION, backend, query: query || null, browser, gpu, canvas, dpr, scale: B.VIEW.scale, warm, measure, repeat, vsync, compare: cmp || null, setup, errors: [...new Set(errors)], date: new Date().toISOString(), calibrationMs, calibrationGpuMs };
         fs.writeFileSync(path.join(outRoot, 'bench-' + label + '.json'), JSON.stringify({ meta, results }, null, 1));
         fs.writeFileSync(path.join(outRoot, 'bench-' + label + '.md'), summaryMd(meta, results, prev ? prevByName : null));
         console.log('bench: wrote ' + path.join(outRoot, 'bench-' + label + '.json') + ' and .md');

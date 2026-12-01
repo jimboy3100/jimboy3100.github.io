@@ -25,7 +25,7 @@
  * In Node (require) only the pure parts load: scenes, world, packets, statistics. */
 (function (root) {
     'use strict';
-    var VERSION = 2;
+    var VERSION = 3;
 
     /* ------------------------------------------------------------------ */
     /* Pure parts (also used by developers/tests/bench-dense.js in Node)   */
@@ -339,12 +339,57 @@
     }
     function r2(x) { return Math.round(x * 100) / 100; }
 
+    /* WebGL2 bufferData / bufferSubData payload byte accounting (handles element vs byte offsets). */
+    function bufferPayloadBytes(k, a) {
+        var d = k === 'bufferData' ? a[1] : a[2];
+        if (d == null || typeof d === 'number') return 0;
+        var bytes = d.byteLength;
+        if (!Number.isSafeInteger(bytes) || bytes < 0) return null;
+        if (a.length < 4) return bytes;
+        var unit = d.BYTES_PER_ELEMENT || 1;
+        var off = a[3] === undefined ? 0 : a[3];
+        var len = a[4] === undefined ? 0 : a[4];
+        if (!Number.isSafeInteger(off) || off < 0 || !Number.isSafeInteger(len) || len < 0 || off * unit > bytes) return null;
+        var n = len === 0 ? bytes - off * unit : len * unit;
+        return n <= bytes - off * unit ? n : null;
+    }
+
+    /* WebGL2 RGBA8 logical texture upload byte accounting (null/PBO = 0, non-RGBA8 = null). */
+    function rgba8TexturePayload(k, a) {
+        var w, h, d = 1, fmt, type, src;
+        if (k === 'texImage2D') {
+            if (a.length === 6) { fmt = a[3]; type = a[4]; src = a[5]; }
+            else { w = a[3]; h = a[4]; fmt = a[6]; type = a[7]; src = a[8]; }
+        } else if (k === 'texSubImage2D') {
+            if (a.length === 7) { fmt = a[4]; type = a[5]; src = a[6]; }
+            else { w = a[4]; h = a[5]; fmt = a[6]; type = a[7]; src = a[8]; }
+        } else if (k === 'texImage3D') {
+            w = a[3]; h = a[4]; d = a[5]; fmt = a[7]; type = a[8]; src = a[9];
+        } else if (k === 'texSubImage3D') {
+            w = a[5]; h = a[6]; d = a[7]; fmt = a[8]; type = a[9]; src = a[10];
+        } else {
+            return null;
+        }
+        if (src === null || typeof src === 'number') return 0;
+        if (src === undefined) return null;
+        if (fmt !== 0x1908 || type !== 0x1401) return null; /* RGBA + UNSIGNED_BYTE */
+        if (w === undefined) {
+            w = src.videoWidth || src.naturalWidth || src.displayWidth || src.width;
+            h = src.videoHeight || src.naturalHeight || src.displayHeight || src.height;
+        }
+        if (!Number.isSafeInteger(w) || !Number.isSafeInteger(h) || !Number.isSafeInteger(d) || w < 0 || h < 0 || d < 0) return null;
+        var n = w * h * d * 4;
+        return Number.isSafeInteger(n) ? n : null;
+    }
+
     /* timed parts: self time between two frames (a part called
      * inside another counts only for itself) */
     /* 'jelly physics' is the inline marker of renderFrame around prepare + build + the
      * movePoints loop ('jelly move', a marker of its own): with the three timed on their own,
-     * its self time is what is left around them */
-    var STAGES = ['packets', 'cells update', 'unit packets', 'render', 'cell sort', 'cell compare', 'grid', 'helpers',
+     * its self time is what is left around them. 'pixi present' captures drawRender._lmPixiPresent
+     * as its own sibling stage and sums with 'render' into frameRender without double-counting
+     * stagesTotalMsPerFrame. */
+    var STAGES = ['packets', 'cells update', 'unit packets', 'render', 'pixi present', 'cell sort', 'cell compare', 'grid', 'helpers',
         'food', 'jelly physics', 'jelly prepare', 'jelly build', 'jelly move', 'eligibility', 'WebGL cells', 'WebGL batch', 'multibox rings',
         'text pass', 'text raster', 'post overlays', 'rings/HUD pass', 'minimap', 'leaderboard', 'teamboard', 'stats HUD', 'skin jobs', 'skin upload'];
     function createScopes(clock, names) {
@@ -379,7 +424,7 @@
     var WRAPS = [
         ['legendmod', 'handleMessage', 'packets'], ['legendmod', 'updateCells', 'cells update'], ['legendmod', 'sortCells', 'cell sort'],
         ['legendmod', 'compareCells', 'cell compare'], ['legendmod', 'prepareJellyCells', 'jelly prepare'], ['legendmod', 'updateQuadtree', 'jelly build'],
-        ['drawRender', 'renderFrame', 'render'], ['drawRender', 'drawHelpers', 'helpers'], ['drawRender', 'drawFood', 'food'],
+        ['drawRender', 'renderFrame', 'render'], ['drawRender', '_lmPixiPresent', 'pixi present'], ['drawRender', 'drawHelpers', 'helpers'], ['drawRender', 'drawFood', 'food'],
         ['drawRender', 'canUseWebGLScene', 'eligibility'], ['drawRender', 'drawWebGLCellBatch', 'WebGL cells'],
         ['drawRender', 'drawWebGLMultiboxRings', 'multibox rings'], ['drawRender', '_lmRasterText', 'text raster'], ['drawRender', 'drawPostCellOverlays', 'post overlays'],
         ['application', 'drawMiniMap', 'minimap'], ['legendmod', 'handleLeaderboard', 'leaderboard'], ['application', 'displayTop5', 'teamboard'],
@@ -406,7 +451,8 @@
     var pure = {
         VERSION: VERSION, VIEW: VIEW, TICK_MS: TICK_MS, makeRng: makeRng, scene: scene, matrix: matrix, createWorld: createWorld, step: step,
         encodeUpdate: encodeUpdate, encodeClear: encodeClear, encodeBorder: encodeBorder, encodeAddOwn: encodeAddOwn, sees: sees, seenFood: seenFood, socketId: socketId,
-        percentile: percentile, dist: dist, createScopes: createScopes, STAGES: STAGES, WRAPS: WRAPS, calibrate: calibrate
+        percentile: percentile, dist: dist, createScopes: createScopes, STAGES: STAGES, WRAPS: WRAPS, calibrate: calibrate,
+        bufferPayloadBytes: bufferPayloadBytes, rgba8TexturePayload: rgba8TexturePayload
     };
     if (typeof module === 'object' && module.exports && typeof window === 'undefined') { module.exports = pure; return; }
     if (root.LMBenchDense && root.LMBenchDense.VERSION >= VERSION) return;
@@ -438,14 +484,22 @@
             var o = window[w[0]], m = w[1];
             if (!o || typeof o[m] !== 'function') { s.missing.push(w[0] + '.' + m); return; }
             var orig = o[m], own = Object.prototype.hasOwnProperty.call(o, m), stage = w[2];
-            var isRender = stage === 'render', isPk = stage === 'packets';
+            var isRender = stage === 'render' || stage === 'pixi present', isPk = stage === 'packets';
+            var isPrepare = stage === 'render', isPresent = stage === 'pixi present';
             var f = function () {
                 if (!sc.on) return orig.apply(this, arguments);
+                if (isPrepare) s.prepareAttempts = (s.prepareAttempts || 0) + 1;
+                var px = isPresent && this._lmPixi, prevFrames = px ? (px.frames || 0) : 0;
                 var t0 = isRender || isPk ? now() : 0, d = sc.b(stage);
                 try { return orig.apply(this, arguments); } finally {
                     sc.e(d);
                     if (isRender) s.frameRender += now() - t0;
                     else if (isPk && sc.depth() === 0) s.packetIncl += now() - t0;
+                    if (isPresent && px) {
+                        s.presentAttempts = (s.presentAttempts || 0) + 1;
+                        if ((px.frames || 0) > prevFrames) s.presents = (s.presents || 0) + 1;
+                        else s.presentFailures = (s.presentFailures || 0) + 1;
+                    }
                 }
             };
             o[m] = f;
@@ -656,6 +710,8 @@
     function measureFrames(s, ms) {
         return new Promise(function (resolve) {
             var iv = [], rt = [], prev = 0, t0 = now(), pk0 = s.packetIncl, ticks0 = s.w.tick, glN = 0, dr = DR();
+            var why0 = dr._lmGlWhyN ? Array.prototype.slice.call(dr._lmGlWhyN) : null;
+            var prep0 = s.prepareAttempts || 0, presAtt0 = s.presentAttempts || 0, presOk0 = s.presents || 0, presFail0 = s.presentFailures || 0;
             var lt = { n: 0, ms: 0, max: 0, supported: false }, obs = null;
             try {
                 obs = new PerformanceObserver(function (list) {
@@ -675,8 +731,20 @@
                     obs.disconnect();
                 }
                 var secs = (t - t0) / 1000;
-                resolve({ iv: iv, rt: rt, secs: secs, packetMs: s.packetIncl - pk0, ticks: s.w.tick - ticks0, glFrames: glN,
-                    longTasks: { supported: lt.supported, count: lt.n, ms: r2(lt.ms), max: r2(lt.max), msPerSec: r2(secs ? lt.ms / secs : 0) } });
+                var whyCounts = null;
+                if (why0 && dr._lmGlWhyN && Array.isArray(dr.GLW_IDS)) {
+                    whyCounts = {};
+                    for (var wi = 0; wi < dr._lmGlWhyN.length && wi < why0.length; wi++) {
+                        var dv = dr._lmGlWhyN[wi] - why0[wi];
+                        if (dv > 0) whyCounts[dr.GLW_IDS[wi] || ('w' + wi)] = dv;
+                    }
+                }
+                resolve({
+                    iv: iv, rt: rt, secs: secs, packetMs: s.packetIncl - pk0, ticks: s.w.tick - ticks0, glFrames: glN,
+                    whyCounts: whyCounts,
+                    present: { prepareAttempts: (s.prepareAttempts || 0) - prep0, presentAttempts: (s.presentAttempts || 0) - presAtt0, presents: (s.presents || 0) - presOk0, presentFailures: (s.presentFailures || 0) - presFail0 },
+                    longTasks: { supported: lt.supported, count: lt.n, ms: r2(lt.ms), max: r2(lt.max), msPerSec: r2(secs ? lt.ms / secs : 0) }
+                });
             }
             requestAnimationFrame(f);
         });
@@ -707,11 +775,17 @@
                     else if (k === 'drawArraysInstanced') { st.vertices += a[2] * a[3]; st.instances += a[3]; }
                     else { st.vertices += a[1] * a[4]; st.instances += a[4]; }
                 } else if (k === 'bufferSubData' || k === 'bufferData') {
-                    var d = arguments[2];
-                    if (d && d.byteLength !== undefined) st.uploadBytes += d.byteLength;
+                    var bytes = bufferPayloadBytes(k, arguments);
+                    if (bytes === null) st.unknownUploadRanges++;
+                    else st.uploadBytes += bytes;
+                    if (k === 'bufferData' && typeof arguments[1] === 'number' && arguments[1] >= 0) st.bufferAllocBytes += arguments[1];
                 } else if (k === 'texSubImage2D' || k === 'texImage2D' || k === 'texSubImage3D' || k === 'texImage3D') {
-                    var src = arguments[arguments.length - 1];
-                    if (src && src.width) st.uploadBytes += src.width * src.height * 4;
+                    var tbytes = rgba8TexturePayload(k, arguments);
+                    if (tbytes === null) st.unknownTexUploads++;
+                    else st.uploadBytes += tbytes;
+                } else if (k === 'copyTexSubImage2D' || k === 'copyTexSubImage3D') {
+                    var cw = arguments[arguments.length - 2], ch = arguments[arguments.length - 1];
+                    if (Number.isSafeInteger(cw) && Number.isSafeInteger(ch) && cw >= 0 && ch >= 0) st.copyTexPixels += cw * ch;
                 }
                 if (!UPLOAD[k]) return f.apply(gl, arguments);
                 /* an upload that waits for the GPU shows here */
@@ -747,7 +821,7 @@
     }
     function countFrames(frames) {
         return new Promise(function (resolve) {
-            var dr = DR(), st = { frames: 0, draws: 0, glCalls: 0, vertices: 0, instances: 0, uploadBytes: 0, uploads: 0, uploadMs: 0, textRasters: 0, ctxCalls: 0, ctxDraws: 0, ctxArcs: 0 };
+            var dr = DR(), st = { frames: 0, draws: 0, glCalls: 0, vertices: 0, instances: 0, uploadBytes: 0, bufferAllocBytes: 0, unknownUploadRanges: 0, unknownTexUploads: 0, copyTexPixels: 0, uploads: 0, uploadMs: 0, textRasters: 0, ctxCalls: 0, ctxDraws: 0, ctxArcs: 0 };
             var un = [];
             if (typeof dr._lmRasterText === 'function') {
                 var rt = dr._lmRasterText, own = Object.prototype.hasOwnProperty.call(dr, '_lmRasterText');
@@ -818,9 +892,22 @@
     /* asked once per context: this getParameter waits until the GPU has done every frame
      * queued before it (seconds on a busy GPU), which showed as the top cost in --profile */
     var gpuNameOf = null, gpuNameVal = '';
+    function detectBackend(dr) {
+        if (!dr) return 'canvas2d';
+        if (dr._lmPixi && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive()) return 'pixi';
+        var gl = dr.gl || dr.gridGl;
+        if (gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost())) return 'webgl2';
+        return 'canvas2d';
+    }
     function gpuName() {
         try {
-            var gl = DR().gl;
+            var dr = DR();
+            var cands = [dr && dr._lmPixi && dr._lmPixi.gl, dr && dr.gl, dr && dr.gridGl];
+            var gl = null;
+            for (var i = 0; i < cands.length; i++) {
+                var g = cands[i];
+                if (g && !(typeof g.isContextLost === 'function' && g.isContextLost())) { gl = g; break; }
+            }
             if (!gl) return 'no WebGL';
             if (gpuNameOf === gl) return gpuNameVal;
             var ext = gl.getExtension('WEBGL_debug_renderer_info');
@@ -866,14 +953,18 @@
         startMeasure(s);
         var fr = await measureFrames(s, ms);
         stopMeasure(s);
+        /* Snapshot world, food, adapter, and settings right at the end of the timed window before countFrames runs. */
+        var dr = DR();
+        var worldEnd = worldCounts(), foodEnd = foodCounts(s), backendEnd = detectBackend(dr), gpuEnd = gpuName();
         var cnt = await countFrames(opts.countFrames || 20);
         var res = {
-            name: spec.name, spec: spec, version: VERSION, gpu: gpuName(), dpr: window.devicePixelRatio || 1,
-            canvas: [DR().canvasWidth, DR().canvasHeight], scale: VIEW.scale, settings: s.settings,
+            name: spec.name, spec: spec, version: VERSION, backend: backendEnd, gpu: gpuEnd, dpr: window.devicePixelRatio || 1,
+            canvas: [dr.canvasWidth, dr.canvasHeight], scale: VIEW.scale, settings: s.settings,
             frames: fr.iv.length, secs: r2(fr.secs), fps: r2(fr.iv.length / fr.secs), ticksPerSec: r2(fr.ticks / fr.secs),
             glShare: fr.iv.length ? r2(fr.glFrames / fr.iv.length) : 0,
+            whyCounts: fr.whyCounts, present: fr.present,
             frameMs: dist(fr.iv), renderMs: dist(fr.rt), packetMsPerSec: r2(fr.packetMs / fr.secs), longTasks: fr.longTasks,
-            stages: {}, counts: cnt, world: worldCounts(), foodObs: foodCounts(s), heapMB: { before: heap0, after: heapMB() }, errors: s.errors, missingStages: s.missing
+            stages: {}, counts: cnt, world: worldEnd, foodObs: foodEnd, heapMB: { before: heap0, after: heapMB() }, errors: s.errors, missingStages: s.missing
         };
         var n = Math.max(1, fr.iv.length);
         for (var i = 0; i < STAGES.length; i++) {
@@ -933,7 +1024,17 @@
         c.width = W; c.height = H;
         var x = c.getContext('2d');
         x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
-        var layers = [dr.backgroundCanvas, dr.gridCanvas, dr.canvas, dr.glCanvas, dr.overlayCanvas].filter(function (e) { return e && e.width && e.style.display !== 'none'; });
+        var pxCanvas = dr._lmPixi && (dr._lmPixi.canvas || (dr._lmPixi.renderer && dr._lmPixi.renderer.canvas));
+        var pixiActive = !!(dr._lmPixi && dr._lmPixi.frames > 0 && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive());
+        var raw = [dr.backgroundCanvas, dr.gridCanvas, dr.canvas, pxCanvas, dr.glCanvas, dr.overlayCanvas], seen = [], layers = [];
+        for (var i = 0; i < raw.length; i++) {
+            var e = raw[i];
+            if (!e || seen.indexOf(e) >= 0) continue;
+            seen.push(e);
+            if (!e.width || e.style.display === 'none') continue;
+            if (pixiActive && e === dr.canvas && e.style.filter === 'opacity(0)') continue;
+            layers.push(e);
+        }
         layers.sort(function (a, b) { return (+getComputedStyle(a).zIndex || 0) - (+getComputedStyle(b).zIndex || 0); });
         layers.forEach(function (e) { try { x.drawImage(e, 0, 0, W, H); } catch (err) { } });
         return { png: c.toDataURL('image/png'), w: W, h: H, layers: layers.map(function (e) { return e.id || e.tagName; }) };
