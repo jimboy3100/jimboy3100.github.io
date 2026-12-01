@@ -1,7 +1,8 @@
 /* Camera on the centre of mass (Settings > Zoom, centerWeightCamera) with the real code of
- * ogario/ogario.v4.js: the setting (off by default, a boolean, in the Zoom group), the camera
- * (calculatePlayerMassAndPosition + setView: off = plain average of the own cells, on = the
- * mass-weighted centre, reached with the usual glide), the sent cursor (getCursorPosition: the
+ * LMexpress/engine/core/: the setting (off by default, a boolean, in the Zoom group in
+ * app-menu.js / map-settings.js), the camera (calculatePlayerMassAndPosition in
+ * world-cell-updates.js + setView in render-frame.js: off = plain average of the own cells, on =
+ * the mass-weighted centre, reached with the usual glide), the sent cursor (getCursorPosition: the
  * world point under the mouse on the drawn screen, alone and with a multibox unit), spectating.
  * The multibox frame (drawRender.getMultiboxFrame) for 1..6 players: two players give exactly the
  * result of the two-player version (kept below as OLD_FRAME) on 3000 seeded cases; 3..6 players fit
@@ -12,44 +13,128 @@
  * LM_MB_STALL_MS does not pull the frame (a shorter gap and the controlled one do), Rotate Map flips
  * mirror the frame; wide / tall screens, manual and Auto zoom, split players. setScale: zooming out to a frame that fits
  * several players as fast as the camera centre (a far unit taking the focus is on screen at once).
- * node developers/tests/weightcamera.js [other ogario.v4.js] */
-const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
-const fs = require('fs'), vm = require('vm'), path = require('path');
-const root = path.join(__dirname, '..', '..');
-const main = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
-/* a block-comment marker matches as written or as its JSDoc form ('/* x' or '/** x'), so JSDoc on the sliced sources does not move the cut */
-const cut = (a, b) => { const i = main.indexOf(a); let j = main.indexOf(b, i); if (j < 0 && b.indexOf('/* ') === 0) j = main.indexOf('/** ' + b.slice(3), i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + (i < 0 ? a : b)); return main.slice(i, j); };
+ * node developers/tests/weightcamera.js */
+const { readSource: _lmReadSource } = require('./lib/source-paths');
+const vm = require('vm');
+const mapSettingsSrc = _lmReadSource('LMexpress/engine/core/settings/map-settings.js');
+const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-menu.js');
+const mbCameraHudSrc = _lmReadSource('LMexpress/engine/core/multibox/mb-camera-hud.js');
+const mbGhostsSrc = _lmReadSource('LMexpress/engine/core/multibox/mb-ghosts.js');
+const mbFoodDedupSrc = _lmReadSource('LMexpress/engine/core/multibox/mb-food-dedup.js');
+const mbPlayersSrc = _lmReadSource('LMexpress/engine/core/multibox/mb-players.js');
+const worldCellUpdatesSrc = _lmReadSource('LMexpress/engine/core/world/world-cell-updates.js');
+const renderFrameSrc = _lmReadSource('LMexpress/engine/core/render/render-frame.js');
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
+
+function scanBalancedEnd(src, openIdx, openCh = '{', closeCh = '}', stopSemi = false) {
+    let d = 0, prevTok = '';
+    const tplDepths = [];
+    for (let k = openIdx; k < src.length; k++) {
+        const ch = src[k], nx = src[k + 1];
+        if (ch === '/' && nx === '/') { const nl = src.indexOf('\n', k + 2); k = nl < 0 ? src.length : nl; continue; }
+        if (ch === '/' && nx === '*') { k = src.indexOf('*/', k + 2) + 1; continue; }
+        if (ch === "'" || ch === '"') { for (k++; k < src.length && src[k] !== ch; k++) if (src[k] === '\\') k++; prevTok = ch; continue; }
+        if (ch === '`' && !stopSemi && openCh === '{') {
+            for (k++; k < src.length; k++) {
+                if (src[k] === '\\') { k++; continue; }
+                if (src[k] === '$' && src[k + 1] === '{') { tplDepths.push(d); d++; prevTok = '{'; k++; break; }
+                if (src[k] === '`') { prevTok = '`'; break; }
+            }
+            continue;
+        }
+        if (ch === '/' && '(=[:,!&|?{};~^+-*%<>'.includes(prevTok)) {
+            let inClass = false;
+            for (k++; k < src.length; k++) {
+                if (src[k] === '\\') { k++; continue; }
+                if (src[k] === '[') inClass = true;
+                else if (src[k] === ']') inClass = false;
+                else if (src[k] === '/' && !inClass) break;
+            }
+            prevTok = '/';
+            continue;
+        }
+        if (stopSemi) {
+            if (ch === '{' || ch === '(' || ch === '[') d++;
+            else if (ch === '}' || ch === ')' || ch === ']') d--;
+            else if (ch === ';' && d === 0) return k + 1;
+        } else {
+            if (ch === openCh) d++;
+            else if (ch === closeCh) {
+                d--;
+                if (openCh === '{' && tplDepths.length && d === tplDepths[tplDepths.length - 1]) {
+                    tplDepths.pop();
+                    for (k++; k < src.length; k++) {
+                        if (src[k] === '\\') { k++; continue; }
+                        if (src[k] === '$' && src[k + 1] === '{') { tplDepths.push(d); d++; prevTok = '{'; k++; break; }
+                        if (src[k] === '`') { prevTok = '`'; break; }
+                    }
+                    continue;
+                }
+                if (d === 0) return k + 1;
+            }
+        }
+        if (!/\s/.test(ch)) {
+            if (/[A-Za-z0-9_$]/.test(ch)) {
+                let j = k;
+                while (j + 1 < src.length && /[A-Za-z0-9_$]/.test(src[j + 1])) j++;
+                const w = src.slice(k, j + 1);
+                prevTok = /^(?:return|throw|case|else|typeof|void|delete|in|instanceof|new|do)$/.test(w) ? '=' : 'w';
+                k = j;
+            } else prevTok = ch;
+        }
+    }
+    throw new Error('unbalanced at ' + openIdx);
+}
+function extractFn(src, name) {
+    const i = src.indexOf('\nfunction ' + name + '(');
+    if (i < 0) throw new Error('function not found: ' + name);
+    return src.slice(i + 1, scanBalancedEnd(src, src.indexOf('{', i)));
+}
+function extractMethod(src, name) {
+    let i = src.indexOf('\n        ' + name + '(');
+    if (i < 0) i = src.indexOf('\n        ' + name + ': function (');
+    if (i < 0) throw new Error('method not found: ' + name);
+    const pEnd = scanBalancedEnd(src, src.indexOf('(', i + 9), '(', ')');
+    return src.slice(i + 1, scanBalancedEnd(src, src.indexOf('{', pEnd)));
+}
+function extractVar(src, name) {
+    const i = src.indexOf('\nvar ' + name + ' =');
+    if (i < 0) throw new Error('var not found: ' + name);
+    return src.slice(i + 1, scanBalancedEnd(src, i + 1, '{', '}', true));
+}
 
 /* the setting: default, value check, menu group */
 const sctx = { console, JSON, Math, Date, Object, Array, Number, String, isFinite, setTimeout() { }, clearTimeout() { } };
 sctx.window = sctx;
 sctx.localStorage = { getItem: () => null, setItem() { }, removeItem() { } };
 vm.createContext(sctx);
-vm.runInContext(cut('function readLocalStorageJSON(key, fallbackValue) {', '/* ─── Persistent Skin & Audio Storage'), sctx);
-vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), sctx);
-vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), sctx);
-vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), sctx);
+vm.runInContext([
+    extractVar(mapSettingsSrc, 'defaultmapsettings'),
+    extractVar(mapSettingsSrc, 'LM_SETTINGS_DEFAULTS'),
+    extractVar(mapSettingsSrc, 'LM_SETTINGS_SCHEMA'),
+    extractFn(mapSettingsSrc, 'lmSchemaDecimals'),
+    extractFn(mapSettingsSrc, 'lmSchemaFit'),
+    extractFn(mapSettingsSrc, 'lmSettingValue')
+].join('\n'), sctx);
 const D = sctx.LM_SETTINGS_DEFAULTS, V = sctx.lmSettingValue;
 check('centerWeightCamera is a setting, off by default', D.centerWeightCamera === false);
 check('a saved value is read (true / "true" kept, other types refused)', V('centerWeightCamera', true) === true && V('centerWeightCamera', 'true') === true && V('centerWeightCamera', 5) === undefined);
-check('its switch is in Settings > Zoom', /this\.addOptions\(\[[^\]]*"centerWeightCamera"[^\]]*\], "zoomGroup"\)/.test(main));
+check('its switch is in Settings > Zoom', /this\.addOptions\(\[[^\]]*"centerWeightCamera"[^\]]*\], "zoomGroup"\)/.test(appMenuSrc));
 
 /* the camera and the cursor: the real methods, with the multibox helpers */
 const ctx = { console, Math, Number, Infinity, NaN, isFinite, performance: { now: () => t } };
 let t = 1000;
 ctx.window = ctx;
 vm.createContext(ctx);
-vm.runInContext(cut('var LM_MB_CAMERA_NEAR = ', '/* OgVer set above'), ctx);
+vm.runInContext(mbCameraHudSrc, ctx);
 /* the stall rule of the frame's hide step, which the camera reuses (a unit without _lmWorldStamp never stalls) */
-vm.runInContext(cut('var LM_MB_STALL_MS = ', '/* A spectator or Full Map tile') + cut('function _lmMbStalled(sp, now) {', '/* Does this connection'), ctx);
+vm.runInContext(extractVar(mbGhostsSrc, 'LM_MB_STALL_MS') + '\n' + extractFn(mbFoodDedupSrc, '_lmMbStalled'), ctx);
 vm.runInContext('var playersLength = 0, spects = [], defaultmapsettings = {}; function getActiveSpect(n) { for (var i = 0; i < spects.length; i++) if (spects[i] && spects[i].number === n && spects[i].player !== false) return spects[i]; return null; }', ctx);
 ctx.LMEvents = { _has: () => false };
-const LM = vm.runInContext('({\n' + cut('        calculatePlayerMassAndPosition() {', '        recalculatePlayerMass() {') +
-  cut('        getCursorPosition() {', '        getLineSplitSettings() {') + '\n})', ctx);
+const LM = vm.runInContext('({\n' + ['calculatePlayerMassAndPosition', 'updateMultiboxUnitPositions', 'getCursorPosition'].map(m => extractMethod(worldCellUpdatesSrc, m)).join(',\n') + '\n})', ctx);
 Object.assign(LM, { recalculatePlayerMass() { }, play: true, playerCells: [], canvasWidth: 1920, canvasHeight: 1080, viewScale: 0.5, autoZoom: false, zoomValue: 1, scale: 1, serverType: 'agario' });
-const R = vm.runInContext('({\n' + cut('        setView() {', '        renderFrame() {') + '\n})', ctx);
+const R = vm.runInContext('({\n' + ['setView', 'getTargetScale', 'setScale', 'getMultiboxFrame', 'getZoom'].map(m => extractMethod(renderFrameSrc, m)).join(',\n') + '\n})', ctx);
 Object.assign(R, { canvasWidth: 1920, canvasHeight: 1080, scale: 0.5 });
 ctx.LM = ctx.legendmod = LM; ctx.drawRender = R;
 const S = ctx.defaultmapsettings;
@@ -275,15 +360,14 @@ S.middleMultiView = true; S.middleMultiViewWhenClose = false;
     S.middleMultiView = false; S.middleMultiViewWhenClose = true;
     const a = R.getMultiboxFrame(32), b = R.getMultiboxFrame(32);
     check('one reused result object', a === b);
-    const camBlock = cut('var LM_MB_CAMERA_NEAR = ', '/* OgVer set above');
-    const methods = cut('        getTargetScale(size, unitPlaying) {', '        /* fit (0..1)') + cut('        getZoom() {', '        renderFrame() {');
-    const frameNow = cut('        getMultiboxFrame(mainSize) {', '        getZoom() {');
+    const methods = ['getTargetScale', 'getZoom'].map(m => extractMethod(renderFrameSrc, m)).join(',\n') + ',\n';
+    const frameNow = extractMethod(renderFrameSrc, 'getMultiboxFrame');
     /* the same scene in plain objects of this script (as the page's own objects) */
     const copy = (cells) => cells.map((c) => ({ x: c.x, y: c.y, size: c.size, targetSize: c.targetSize }));
     const pLM = { multiBoxPlayerExists: true, playerCells: copy(LM.playerCells), viewXTrue: LM.viewXTrue, viewYTrue: LM.viewYTrue, play: true, autoZoom: false, zoomValue: LM.zoomValue, scale: 1, serverType: 'agario' };
     const pSpects = ctx.spects.map((u) => mkUnit(u.number, copy(u.getOwnPlayerCells())));
     const plain = (frameSrc) => new Function('window', 'spects', 'defaultmapsettings', 'LM',
-        cut('function getActiveSpect(unitNumber) {', '/* The one place') + camBlock + '\nvar R = ({\n' + methods + frameSrc + '\n});\nR.canvasWidth = 1920; R.canvasHeight = 1080; return R;')(
+        extractFn(mbPlayersSrc, 'getActiveSpect') + '\n' + mbCameraHudSrc + '\nvar R = ({\n' + methods + frameSrc + '\n});\nR.canvasWidth = 1920; R.canvasHeight = 1080; return R;')(
         { legendmod: pLM, multiboxPlayerEnabled: 0 }, pSpects, { middleMultiView: false, middleMultiViewWhenClose: true }, pLM);
     const Rn = plain(frameNow), Ro = plain(OLD_FRAME.slice(OLD_FRAME.indexOf('getMultiboxFrame'), OLD_FRAME.lastIndexOf(' })')));
     check('the plain copy gives the same frame', same(Rn.getMultiboxFrame(32), R.getMultiboxFrame(32)));
@@ -514,12 +598,8 @@ check('spectating: the camera follows the view centre as before', near(R.camX, 3
  * lmPlayerPoint (mb-camera-hud.js): Pause (resetTargetPosition) holds P1 on its own cells, Limit
  * position (sendPosition) runs from P1's own centre, the death place is P1's. */
 {
-    const hud = _lmReadSource('LMexpress/engine/core/multibox/mb-camera-hud.js').replace(/\r\n/g, '\n'), ppA = hud.indexOf('function lmPlayerPoint(');
-    if (ppA >= 0) vm.runInContext(hud.slice(ppA, hud.indexOf('window.lmPlayerPoint = lmPlayerPoint;', ppA)), ctx);
-    const wc = _lmReadSource('LMexpress/engine/core/world/ws-client.js').replace(/\r\n/g, '\n');
-    const spA = wc.indexOf('        sendPosition(cell, target2, specialcommand, periodic) {'), spB = wc.indexOf('\n        },\n', spA);
-    const rtA = main.indexOf('        resetTargetPosition() {'), rtB = main.indexOf('\n        },\n', rtA);
-    Object.assign(LM, vm.runInContext('({\n' + wc.slice(spA, spB + 11) + main.slice(rtA, rtB + 11) + '\n})', ctx));
+    const wc = _lmReadSource('LMexpress/engine/core/world/ws-client.js');
+    Object.assign(LM, vm.runInContext('({\n' + [extractMethod(wc, 'sendPosition'), extractMethod(worldCellUpdatesSrc, 'resetTargetPosition')].join(',\n') + '\n})', ctx));
     const sent = [];
     Object.assign(LM, { isSocketOpen: () => true, connectionOpened: true, _lmConnIs: () => true, clientKey: 1, integrity: true, vector: [[0, 0]], vnr: 0, protocolKey: 0, pause: false, dance: false, lineSplitActive: false, scanTrickHeld: false,
         createView: (n) => new DataView(new ArrayBuffer(n)), sendMessage: (dv) => sent.push([dv.getInt32(1, true), dv.getInt32(5, true)]), translateX: (x) => x, translateY: (y) => y });
@@ -540,8 +620,7 @@ check('spectating: the camera follows the view centre as before', near(R.camX, 3
     /* GP-10 audit of the other readers of LM.playerX/Y (the camera): the Scan Trick turns around
      * P1's own centre, the tracked target's distance is from the player you control, autoplay
      * (it drives P1) measures from P1's own centre */
-    const mth = (sig) => { const a = main.indexOf(sig); return a < 0 ? '' : main.slice(a, main.indexOf('\n        },\n', a) + 11); };
-    Object.assign(LM, vm.runInContext('({\n' + mth('        getScanTrickOrigin() {') + mth('        setTargetPosition(t, e) {') + '\n})', ctx));
+    Object.assign(LM, vm.runInContext('({\n' + [extractMethod(worldCellUpdatesSrc, 'getScanTrickOrigin'), extractMethod(worldCellUpdatesSrc, 'setTargetPosition')].join(',\n') + '\n})', ctx));
     const so = LM.getScanTrickOrigin();
     check('Scan Trick on P1: it turns around P1 (0, 0), not the camera (origin ' + Math.round(so.x) + ')', near(so.x, 0) && near(so.y, 0));
     const offs = [LM.mapOffsetX, LM.mapOffsetY]; LM.mapOffsetX = LM.mapOffsetY = 0;
@@ -568,7 +647,7 @@ check('spectating: the camera follows the view centre as before', near(R.camX, 3
     LM.playerCells = []; LM.play = false;
     const d = typeof ctx.lmPlayerPoint === 'function' ? ctx.lmPlayerPoint(true, false, { x: 0, y: 0, mass: 0 }) : { x: LM.playerX, y: LM.playerY };
     check('P1 dies: its own place (0, 0), not the camera (' + Math.round(LM.playerX) + ')', near(d.x, 0) && near(d.y, 0));
-    const am = _lmReadSource('LMexpress/engine/core/app/app-menu.js'), pp = _lmReadSource('LMexpress/engine/core/app/app-ppv7.js');
+    const am = appMenuSrc, pp = _lmReadSource('LMexpress/engine/core/app/app-ppv7.js');
     check('onPlayerDeath records the death where P1 died (lmPlayerPoint(true)), not at the camera', /lmPlayerPoint\(true[^\n]*\n\s*this\.updateDeathLocations\(_lmDp\.x, _lmDp\.y\)/.test(am) && am.indexOf('this.updateDeathLocations(ogario.playerX, ogario.playerY)') < 0);
     check('the quadrant sent to teammates (hidden tab) is the one of the player you control, not the camera', /calculateMapSector\(_lmQp\.x, _lmQp\.y, true\)/.test(pp));
     check('Play: the position sent to teammates (Socket3) is the player you control (lmMyPosition), not the camera', /x: _lmMe \? _lmMe\.x \+ ogario\.mapOffsetX : application\.getPlayerX\(\)/.test(am) && am.indexOf('x: application.getPlayerX(),\n') < 0 && am.indexOf('x: application.getPlayerX(),\r\n') < 0);

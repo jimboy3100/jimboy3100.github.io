@@ -38,7 +38,7 @@
   },
   "shop": {
    "paths": ["LMexpress/modules/shop/**", "LMexpress/modules/store/**", "LMexpress/skinsAndDeals.js", "LMexpress/modules/economy/**"],
-   "tests": ["helperowners", "loadorder", "legacypremium", "claimremind"]
+   "tests": ["helperowners", "loadorder", "legacypremium", "claimremind", "shopentry"]
   },
   "i18n": {
    "paths": ["developers/i18n/**", "languages/**", "lib/lm-i18n.js", "LMexpress/modules/i18n/**"],

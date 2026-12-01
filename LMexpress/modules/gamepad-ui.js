@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod Gamepad window: stick / zoom / trigger tuning and a live controller test with dead
  * zone calibration (the buttons are bound in the Hotkeys window, like keys and mouse buttons).
  * Loaded by LMexpress/engine/gamepad.js (LMGamepad.openWindow) the first time the window opens; it only
@@ -12,16 +13,22 @@
 
     /* texts: developers/i18n/src (modules.gamepadui.*); vars: { l: .., r: .. } for {l} {r} */
     var P = 'modules.gamepadui.';
+    /** @param {string} k @param {unknown} [vars] @returns {string} */
     function t(k, vars) { return typeof window.lmT === 'function' ? window.lmT(P + k, vars) : k; }
     /* button names: the letters printed on a pad stay, the D-pad directions are translated */
+    /** @type {Record<string, string>} */
     var DPAD = { 'D-pad up': 'dpadUp', 'D-pad down': 'dpadDown', 'D-pad left': 'dpadLeft', 'D-pad right': 'dpadRight' };
+    /** @param {string} name @returns {string} */
     function buttonTitle(name) { return Object.prototype.hasOwnProperty.call(DPAD, name) ? t('dpad', [t(DPAD[name])]) : name; }
+    /** @param {string} name @returns {string} */
     function buttonChip(name) { return Object.prototype.hasOwnProperty.call(DPAD, name) ? '\u271a ' + t(DPAD[name]) : name; }
+    /** @param {HTMLElement | null} e */
     function setDir(e) {
         try { if (e && window.LMi18n && window.LMi18n.dir) e.setAttribute('dir', window.LMi18n.dir()); } catch (er) { }
     }
 
     var MEASURE_MS = 2000;
+    /** @type {[keyof LmGamepadNumOpts, number, number, number][]} */
     var SLIDERS = [
         ['gamepadDeadzone', 0.05, 0.5, 0.01],
         ['gamepadMoveRange', 0.15, 1, 0.01],
@@ -29,25 +36,46 @@
         ['gamepadZoomSens', 0.2, 4, 0.1],
         ['gamepadTrigger', 0.1, 0.95, 0.05]
     ];
+    /** @type {(keyof LmGamepadBoolOpts)[]} */
     var TOGGLES = ['gamepadInvertX', 'gamepadInvertY', 'gamepadInvertZoom', 'gamepadVibrate'];
 
-    var modal = null, backdrop = null, body = null, tabsEl = null, msgEl = null;
+    /** @typedef {{ mc: string, pc: string, pc2: string, tc: string, tc2: string }} LmGpColors */
+    /** @typedef {{ box: HTMLDivElement, cv: HTMLCanvasElement, val: HTMLDivElement }} LmGpStickEl */
+    /** @typedef {HTMLDivElement & { _on?: boolean }} LmGpChipEl */
+    /** @typedef {HTMLDivElement & { _lmEscTop?: boolean }} LmGpModal */
+    /** @typedef {{ chips: LmGpChipEl[], info: HTMLDivElement, ls: LmGpStickEl, rs: LmGpStickEl, res: HTMLDivElement, use: HTMLButtonElement, padsKey: string | null }} LmGpLive */
+
+    /** @type {LmGpModal | null} */
+    var modal = null;
+    /** @type {HTMLDivElement | null} */
+    var backdrop = null;
+    /** @type {HTMLDivElement | null} */
+    var body = null;
+    /** @type {HTMLDivElement | null} */
+    var tabsEl = null;
+    /** @type {HTMLDivElement | null} */
+    var msgEl = null;
+    /** @type {'tuning' | 'test'} */
     var tab = 'tuning';
     var raf = 0;
+    /** @type {LmGpLive | null} */
     var live = null;       // elements the live loop updates on the current tab
     var testPad = -1;      // pad index shown on the Test tab
+    /** @type {{ until: number, left: number, right: number } | null} */
     var measure = null;    // { until, left, right } while measuring drift
 
+    /** @returns {LmGamepad | null} */
     function G() {
         return window.LMGamepad || null;
     }
 
     /* colors() gives CSS (var(--lm-x, current) so the open window follows a theme change);
      * colors(true) gives the resolved colours for the stick canvas */
+    /** @param {boolean} [raw] @returns {LmGpColors} */
     function colors(raw) {
         /* the theme as shown (an expansion's colours while it is on), not only the saved one */
-        var ds = typeof window.lmThemeEffective === 'function' && window.lmThemeEffective() ||
-            (typeof defaultSettings !== 'undefined' && defaultSettings ? defaultSettings : {});
+        var ds = /** @type {{ menuMainColor?: string, menuPanelColor?: string, menuPanelColor2?: string, menuTextColor?: string, menuTextColor2?: string }} */ (typeof window.lmThemeEffective === 'function' && window.lmThemeEffective() ||
+            (typeof defaultSettings !== 'undefined' && defaultSettings ? defaultSettings : {}));
         var r = {
             mc: ds.menuMainColor || '#01d9cc', pc: ds.menuPanelColor || '#00243e', pc2: ds.menuPanelColor2 || '#002f52',
             tc: ds.menuTextColor || '#ffffff', tc2: ds.menuTextColor2 || '#8096a7'
@@ -56,6 +84,13 @@
         return { mc: 'var(--lm-mc,' + r.mc + ')', pc: 'var(--lm-pc,' + r.pc + ')', pc2: 'var(--lm-pc2,' + r.pc2 + ')', tc: 'var(--lm-tc,' + r.tc + ')', tc2: 'var(--lm-tc2,' + r.tc2 + ')' };
     }
 
+    /**
+     * @template {keyof HTMLElementTagNameMap} K
+     * @param {K} tag
+     * @param {string} [css]
+     * @param {string} [text]
+     * @returns {HTMLElementTagNameMap[K]}
+     */
     function el(tag, css, text) {
         var e = document.createElement(tag);
         if (css) e.style.cssText = css;
@@ -63,6 +98,7 @@
         return e;
     }
 
+    /** @param {string} text @param {string} [cls] @returns {HTMLButtonElement} */
     function btn(text, cls) {
         var b = el('button', '', text);
         b.type = 'button';
@@ -70,16 +106,19 @@
         return b;
     }
 
+    /** @param {number} v @returns {number} */
     function round2(v) {
         return Math.round(v * 100) / 100;
     }
 
+    /** @param {string} [text] */
     function note(text) {
         if (!msgEl) return;
         msgEl.textContent = text || '';
         msgEl.style.display = text ? '' : 'none';
     }
 
+    /** @param {LmGpColors} c */
     function addStyle(c) {
         /* the shared window look (LMexpress.js) */
         if (typeof window.lmUiKit === 'function') window.lmUiKit();
@@ -99,8 +138,9 @@
         document.head.appendChild(s);
     }
 
+    /** @param {LmGpColors} c @returns {HTMLDivElement} */
     function buildTuning(c) {
-        var g = G();
+        var g = /** @type {LmGamepad} */ (G());
         var o = g.getOpts();
         var wrap = el('div');
         var grid = el('div', 'display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 16px;');
@@ -112,7 +152,7 @@
             var val = el('span', 'color:' + c.mc + ';font-weight:700;', String(o[k]));
             val.id = 'lm-gp-val-' + k;
             top.appendChild(val);
-            var r = document.createElement('input');
+            var r = /** @type {LmRoomRangeInput} */ (document.createElement('input'));
             r.type = 'range';
             r.id = 'lm-gp-' + k;
             r.min = d[1];
@@ -126,6 +166,7 @@
                 if (window.legendmod5) window.legendmod5[k] = v;
             });
             r.addEventListener('change', function () {
+                /** @type {Partial<LmGamepadOpts>} */
                 var p = {};
                 p[k] = parseFloat(r.value);
                 g.setOpts(p);
@@ -143,6 +184,7 @@
             cb.id = 'lm-gp-' + k;
             cb.checked = !!o[k];
             cb.addEventListener('change', function () {
+                /** @type {Partial<LmGamepadOpts>} */
                 var p = {};
                 p[k] = cb.checked;
                 g.setOpts(p);
@@ -170,6 +212,7 @@
         return wrap;
     }
 
+    /** @param {LmGpColors} c @param {string} title @param {string} id @returns {LmGpStickEl} */
     function stickBox(c, title, id) {
         var box = el('div', 'display:flex;flex-direction:column;align-items:center;gap:2px;');
         box.appendChild(el('div', 'font-size:11px;color:' + c.tc2 + ';', title));
@@ -185,6 +228,7 @@
         return { box: box, cv: cv, val: v };
     }
 
+    /** @param {LmGpStickEl} s @param {number} x @param {number} y @param {number} dz @param {LmGpColors} c */
     function drawStick(s, x, y, dz, c) {
         var ctx = s.cv.getContext && s.cv.getContext('2d');
         if (!ctx) return;
@@ -202,15 +246,18 @@
         s.val.textContent = (x < 0 ? '' : ' ') + x.toFixed(2) + ', ' + (y < 0 ? '' : ' ') + y.toFixed(2);
     }
 
+    /** @param {LmGpColors} c @returns {HTMLDivElement} */
     function buildTest(c) {
-        var g = G();
+        var g = /** @type {LmGamepad} */ (G());
         var wrap = el('div');
         var info = el('div', 'font-size:12px;margin-bottom:6px;');
         info.id = 'lm-gp-pads';
         wrap.appendChild(info);
         var chipRow = el('div', 'display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;');
+        /** @type {LmGpChipEl[]} */
         var chips = [];
         g.BUTTON_NAMES.forEach(function (name) {
+            /** @type {LmGpChipEl} */
             var chip = el('div', '', buttonChip(name));
             chip.className = 'lm-gp-chip';
             chip.title = buttonTitle(name);
@@ -254,12 +301,14 @@
     }
 
     /* pads line on the Test tab, rebuilt only when the connected pads change */
+    /** @param {LmGpColors} c @param {Gamepad[]} list */
     function padsInfo(c, list) {
-        var g = G();
+        var g = /** @type {LmGamepad} */ (G());
+        var lv = /** @type {LmGpLive} */ (live);
         var key = list.map(function (p) { return p.index + ':' + p.id; }).join('|');
-        if (live.padsKey === key) return;
-        live.padsKey = key;
-        var info = live.info;
+        if (lv.padsKey === key) return;
+        lv.padsKey = key;
+        var info = lv.info;
         while (info.firstChild) info.removeChild(info.firstChild);
         if (!list.length) { info.appendChild(el('div', 'color:' + c.tc2 + ';', t('noPad'))); return; }
         if (!list.some(function (p) { return p.index === testPad; })) testPad = list[0].index;
@@ -287,34 +336,40 @@
         var g = G();
         var c = colors();
         var list = g ? g.pads() : [];
-        if (live && live.chips) {
+        var lv = live;
+        if (g && lv && lv.chips) {
+            /** @type {Record<number, boolean>} */
             var down = {};
+            var gp = g, chips = lv.chips, hasInfo = !!lv.info;
             list.forEach(function (p) {
-                if (live.info && p.index !== testPad && list.length > 1) return;
+                if (hasInfo && p.index !== testPad && list.length > 1) return;
                 var b = p.buttons || [];
-                for (var i = 0; i < live.chips.length; i++) if (g.buttonDown(b[i], i)) down[i] = true;
+                for (var i = 0; i < chips.length; i++) if (gp.buttonDown(b[i], i)) down[i] = true;
             });
-            for (var j = 0; j < live.chips.length; j++) {
+            for (var j = 0; j < chips.length; j++) {
                 var on = !!down[j];
-                if (live.chips[j]._on !== on) { live.chips[j]._on = on; live.chips[j].className = 'lm-gp-chip' + (on ? ' on' : ''); }
+                if (chips[j]._on !== on) { chips[j]._on = on; chips[j].className = 'lm-gp-chip' + (on ? ' on' : ''); }
             }
         }
-        if (live && live.info) {
+        if (g && lv && lv.info) {
             padsInfo(c, list);
+            /** @type {Gamepad | null} */
             var pad = null;
             for (var k = 0; k < list.length; k++) if (list[k].index === testPad) pad = list[k];
             var a = pad && pad.axes ? pad.axes : [];
+            /** @param {number} i @returns {number} */
             var ax = function (i) { var v = Number(a[i]); return isFinite(v) ? v : 0; };
             var dz = g.getOpts().gamepadDeadzone;
             var cr = colors(true);
-            drawStick(live.ls, ax(0), ax(1), dz, cr);
-            drawStick(live.rs, ax(2), ax(3), dz, cr);
+            drawStick(lv.ls, ax(0), ax(1), dz, cr);
+            drawStick(lv.rs, ax(2), ax(3), dz, cr);
             /* LT / RT pull on their chips */
+            var gp2 = g, lvChips = lv.chips;
             [6, 7].forEach(function (i) {
                 var b = pad && pad.buttons && pad.buttons[i];
                 var v = b && typeof b.value === 'number' ? b.value : 0;
-                var txt = g.BUTTON_NAMES[i] + (v > 0 && v < 1 ? ' ' + v.toFixed(2) : '');
-                if (live.chips[i].textContent !== txt) live.chips[i].textContent = txt;
+                var txt = gp2.BUTTON_NAMES[i] + (v > 0 && v < 1 ? ' ' + v.toFixed(2) : '');
+                if (lvChips[i].textContent !== txt) lvChips[i].textContent = txt;
             });
             if (measure) {
                 if (pad) {
@@ -323,10 +378,10 @@
                 }
                 if (Date.now() >= measure.until) {
                     var sug = g.suggestDeadzone(Math.max(measure.left, measure.right));
-                    live.res.textContent = t('drift', { l: round2(measure.left).toFixed(2), r: round2(measure.right).toFixed(2), s: sug.toFixed(2) });
-                    live.use.textContent = t('use', { s: sug.toFixed(2) });
-                    live.use.setAttribute('data-v', String(sug));
-                    live.use.style.display = '';
+                    lv.res.textContent = t('drift', { l: round2(measure.left).toFixed(2), r: round2(measure.right).toFixed(2), s: sug.toFixed(2) });
+                    lv.use.textContent = t('use', { s: sug.toFixed(2) });
+                    lv.use.setAttribute('data-v', String(sug));
+                    lv.use.style.display = '';
                     measure = null;
                 }
             }
@@ -334,25 +389,29 @@
         raf = requestAnimationFrame(tick);
     }
 
+    /** @param {'tuning' | 'test'} name */
     function show(name) {
         if (!modal) return;
         tab = name;
         measure = null;
         var c = colors();
-        for (var i = 0; i < tabsEl.children.length; i++) {
-            var b = tabsEl.children[i];
+        var tb = /** @type {HTMLDivElement} */ (tabsEl);
+        for (var i = 0; i < tb.children.length; i++) {
+            var b = /** @type {HTMLElement} */ (tb.children[i]);
             var on = b.getAttribute('data-tab') === name;
             b.style.background = on ? c.mc : 'rgba(255,255,255,0.05)';
             b.style.color = on ? c.pc : c.tc2;
             b.style.fontWeight = on ? '700' : '400';
         }
         note('');
-        while (body.firstChild) body.removeChild(body.firstChild);
+        var bd = /** @type {HTMLDivElement} */ (body);
+        while (bd.firstChild) bd.removeChild(bd.firstChild);
         live = null;
         var f = name === 'test' ? buildTest : buildTuning;
-        body.appendChild(f(c));
+        bd.appendChild(f(c));
     }
 
+    /** @param {KeyboardEvent} e */
     function onKey(e) {
         if (e.key === 'Escape' || e.keyCode === 27) { e.preventDefault(); e.stopPropagation(); close(); }
     }
@@ -394,12 +453,12 @@
         var head = el('div', 'flex:none;display:flex;align-items:center;gap:8px;padding:var(--lm-w-hpad,6px 8px 6px 12px);border-bottom:1px solid ' + c.pc2 + ';background:var(--lm-w-head,linear-gradient(180deg,' + c.pc2 + ' 0%,' + c.pc + ' 100%));');
         head.appendChild(el('div', 'font-size:var(--lm-w-title,15px);font-weight:700;color:' + c.mc + ';letter-spacing:1px;text-transform:uppercase;flex:none;', '\ud83c\udfae ' + t('title')));
         tabsEl = el('div', 'flex:1;min-width:0;display:flex;align-items:center;gap:4px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;');
-        [['tuning', t('tabTuning')], ['test', t('tabTest')]].forEach(function (d) {
+        (/** @type {['tuning' | 'test', string][]} */ ([['tuning', t('tabTuning')], ['test', t('tabTest')]])).forEach(function (d) {
             var b = el('div', 'flex:none;cursor:pointer;font-size:var(--lm-w-fs,12px);padding:0 10px;height:var(--lm-w-ctl,30px);line-height:var(--lm-w-ctl,30px);border-radius:var(--lm-radius-s,4px);border:1px solid ' + c.pc2 + ';', d[1]);
             b.id = 'lm-gp-tab-' + d[0];
             b.setAttribute('data-tab', d[0]);
             b.addEventListener('click', function (e) { e.stopPropagation(); show(d[0]); });
-            tabsEl.appendChild(b);
+            /** @type {HTMLDivElement} */ (tabsEl).appendChild(b);
         });
         head.appendChild(tabsEl);
         var x = el('div', 'flex:none;cursor:pointer;font-size:18px;color:' + c.tc2 + ';width:var(--lm-w-x,34px);height:var(--lm-w-x,34px);display:flex;align-items:center;justify-content:center;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,0.06));', '\u2715');

@@ -46,6 +46,66 @@ interface LmHotkeyPad {
     commit(): boolean;
     resetMap(temp?: boolean): void;
 }
+/* numeric and boolean tuning options for engine/gamepad.js and modules/gamepad-ui.js */
+interface LmGamepadNumOpts {
+    gamepadDeadzone: number;
+    gamepadMoveRange: number;
+    gamepadMoveCurve: number;
+    gamepadZoomSens: number;
+    gamepadTrigger: number;
+}
+interface LmGamepadBoolOpts {
+    gamepadInvertX: boolean;
+    gamepadInvertY: boolean;
+    gamepadInvertZoom: boolean;
+    gamepadVibrate: boolean;
+}
+type LmGamepadOpts = LmGamepadNumOpts & LmGamepadBoolOpts;
+type LmGamepadOptsDef = {
+    [K in keyof LmGamepadNumOpts]: [number, number, number];
+} & {
+    [K in keyof LmGamepadBoolOpts]: boolean;
+};
+/* older Firefox Gamepad haptic API (no longer in lib.dom.d.ts) */
+interface Gamepad {
+    readonly hapticActuators?: readonly { pulse(value: number, duration: number): Promise<boolean> }[];
+}
+/* window.LMGamepad (engine/gamepad.js) */
+interface LmGamepad extends LmHotkeyPad {
+    readonly BUTTON_NAMES: string[];
+    KEY_NAMES: string[];
+    OPTS: LmGamepadOptsDef;
+    defaultMap(): Record<number, string>;
+    getMap(): Record<number, string>;
+    setButton(i: number, action: string): boolean;
+    getOpts(): LmGamepadOpts;
+    setOpts(o: Partial<LmGamepadOpts>): void;
+    resetOpts(): void;
+    restore(snap: unknown): void;
+    setSuspended(on: boolean): void;
+    buttonDown(b: GamepadButton | null | undefined, i: number): boolean;
+    isHeld(id: string): boolean;
+    suggestDeadzone(drift: unknown): number;
+    testRumble(pad: Gamepad | null | undefined): boolean;
+    canVibrate(pad: Gamepad | null | undefined): boolean;
+    pads(): Gamepad[];
+    openWindow(): void;
+    _cleanConfig(c: unknown): { v: number; map: Record<number, string> };
+    _cleanOpt(k: string, v: unknown): number | boolean | undefined;
+    _stickOffset(x: unknown, y: unknown, dz: number, curve: number, invX?: boolean, invY?: boolean): [number, number] | null;
+    _buttonDown(b: GamepadButton | null | undefined, i: number, thr: number): boolean;
+}
+/* window.LMGamepadUI (modules/gamepad-ui.js) */
+interface LmGamepadUI {
+    open(): void;
+    close(): void;
+    isOpen(): boolean;
+    show(name: 'tuning' | 'test'): void;
+}
+interface Window {
+    LMGamepad?: LmGamepad;
+    LMGamepadUI?: LmGamepadUI;
+}
 
 /* window.hotkeysSetup (alias window.legendmod6): the members hotkeys-setup.js merges into it and the
  * fields input-handlers.js adds */

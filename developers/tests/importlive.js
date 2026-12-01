@@ -1,5 +1,7 @@
 /* Import settings / cloud Download without reloading the page (owner, 2026-11-28), with the real
- * functions cut out of ogario.v4.js and LMexpress.js:
+ * code from LMexpress/engine/core/stats/history-badges.js, LMexpress/engine/core/app/app-menu.js,
+ * LMexpress/engine/core/settings/map-settings.js, LMexpress/modules/settings/settings-io.js and
+ * LMexpress/modules/settings/settings-ui.js:
  * - the import writes as before (all or nothing), then puts the values into the running game
  *   (_lmImportLive: settings, theme, hotkeys, commands, player profiles, phone controls); it never
  *   reloads by itself, only the Reload now button of a part read at the next load does
@@ -11,39 +13,116 @@
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs');
-const path = require('path');
 const vm = require('vm');
 
-const repo = path.resolve(__dirname, '..', '..');
-const og = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
-const lmx = _lmReadSource('LMexpress/LMexpress.js').replace(/\r\n/g, '\n');
+const historyBadgesSrc = _lmReadSource('LMexpress/engine/core/stats/history-badges.js');
+const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-menu.js');
+const appCoreSrc = _lmReadSource('LMexpress/engine/core/app/app-core.js');
+const mapSettingsSrc = _lmReadSource('LMexpress/engine/core/settings/map-settings.js');
+const themePresetsSrc = _lmReadSource('LMexpress/engine/core/settings/theme-presets.js');
+const agarIdentitySrc = _lmReadSource('LMexpress/engine/core/agar-config/agar-identity.js');
+const libGuardSrc = _lmReadSource('LMexpress/engine/core/boot/lib-guard.js');
+const settingsIoSrc = _lmReadSource('LMexpress/modules/settings/settings-io.js');
+const settingsUiSrc = _lmReadSource('LMexpress/modules/settings/settings-ui.js');
 let fail = 0;
 function check(name, ok, info) {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : ' -> ' + JSON.stringify(info)));
     if (!ok) fail++;
 }
 /* the import toasts escape with the engine's _lmG1e (stats/history-badges.js; here without its owner module, with the same output) */
-const g1e = (/^function _lmG1e\(s\) \{.*$/m.exec(og) || [''])[0];
+const g1e = (/^function _lmG1e\(s\) \{.*$/m.exec(historyBadgesSrc) || [''])[0];
 check('_lmG1e found', g1e.length > 0);
-const cut = (src, start, end) => { const a = src.indexOf(start); const b = src.indexOf(end, a); return a < 0 || b < 0 ? '' : src.slice(a, b); };
+function scanBalancedEnd(src, openIdx, openCh = '{', closeCh = '}') {
+    let d = 0, prevTok = '';
+    const tplDepths = [];
+    for (let k = openIdx; k < src.length; k++) {
+        const ch = src[k], nx = src[k + 1];
+        if (ch === '/' && nx === '/') { const nl = src.indexOf('\n', k + 2); k = nl < 0 ? src.length : nl; continue; }
+        if (ch === '/' && nx === '*') { k = src.indexOf('*/', k + 2) + 1; continue; }
+        if (ch === "'" || ch === '"') { for (k++; k < src.length && src[k] !== ch; k++) if (src[k] === '\\') k++; prevTok = ch; continue; }
+        if (openCh === '{' && ch === '`') {
+            for (k++; k < src.length; k++) {
+                if (src[k] === '\\') { k++; continue; }
+                if (src[k] === '$' && src[k + 1] === '{') { tplDepths.push(d); d++; prevTok = '{'; k++; break; }
+                if (src[k] === '`') { prevTok = '`'; break; }
+            }
+            continue;
+        }
+        if (ch === '/' && '(=[:,!&|?{};~^+-*%<>'.includes(prevTok)) {
+            let inClass = false;
+            for (k++; k < src.length; k++) {
+                if (src[k] === '\\') { k++; continue; }
+                if (src[k] === '[') inClass = true;
+                else if (src[k] === ']') inClass = false;
+                else if (src[k] === '/' && !inClass) break;
+            }
+            prevTok = '/';
+            continue;
+        }
+        if (ch === openCh) d++;
+        else if (ch === closeCh) {
+            d--;
+            if (openCh === '{' && tplDepths.length && d === tplDepths[tplDepths.length - 1]) {
+                tplDepths.pop();
+                for (k++; k < src.length; k++) {
+                    if (src[k] === '\\') { k++; continue; }
+                    if (src[k] === '$' && src[k + 1] === '{') { tplDepths.push(d); d++; prevTok = '{'; k++; break; }
+                    if (src[k] === '`') { prevTok = '`'; break; }
+                }
+                continue;
+            }
+            if (d === 0) return k + 1;
+        }
+        if (!/\s/.test(ch)) {
+            if (/[A-Za-z0-9_$]/.test(ch)) {
+                let j = k;
+                while (j + 1 < src.length && /[A-Za-z0-9_$]/.test(src[j + 1])) j++;
+                const w = src.slice(k, j + 1);
+                prevTok = /^(?:return|throw|case|else|typeof|void|delete|in|instanceof|new|do)$/.test(w) ? '=' : 'w';
+                k = j;
+            } else prevTok = ch;
+        }
+    }
+    throw new Error('unbalanced ' + openCh + closeCh + ' at ' + openIdx);
+}
+function extractFn(src, name) {
+    const i = src.indexOf('\nfunction ' + name + '(');
+    if (i < 0) return '';
+    return src.slice(i + 1, scanBalancedEnd(src, src.indexOf('{', i)));
+}
+function extractMethod(src, name) {
+    let i = src.indexOf('\n        ' + name + '(');
+    if (i < 0) i = src.indexOf('\n        ' + name + ': function (');
+    if (i < 0) return '';
+    const pEnd = scanBalancedEnd(src, src.indexOf('(', i + 9), '(', ')');
+    return src.slice(i + 1, scanBalancedEnd(src, src.indexOf('{', pEnd)));
+}
+function extractVar(src, name, openCh = '{', closeCh = '}') {
+    const i = src.indexOf('\nvar ' + name + ' = ' + openCh);
+    if (i < 0) return '';
+    const end = scanBalancedEnd(src, src.indexOf(openCh, i), openCh, closeCh);
+    return src.slice(i + 1, src[end] === ';' ? end + 1 : end);
+}
 
 /* the core import */
-const imp = cut(og, '        importSettings() {', '        restoreSettings() {');
+const imp = extractMethod(appMenuSrc, 'importSettings');
+const liveMethod = extractMethod(appMenuSrc, '_lmImportLive');
+const doneMethod = extractMethod(appMenuSrc, '_lmImportDone');
 check('importSettings found', imp.length > 0);
 check('import: writes everything first, then applies it live', imp.includes("var importKeys = ['ogarioCommands', 'ogarioHotkeys', 'ogarioPlayerProfiles', 'ogarioSettings', 'ogarioThemeSettings'];") &&
     imp.indexOf('var _impNeed = this._lmImportLive(importValue, _impSelected, _impBackup, _impTouched, _impFailed);') > imp.indexOf('fullRolledBack'));
-check('import: no reload by itself, only from the Reload now button', (imp.match(/location\.reload\(\)/g) || []).length === 1 &&
-    /'\.lm-import-reload', function \(\) \{\s*window\._lmSettingsReload = true;\s*window\.location\.reload\(\);/.test(imp));
-check('import: settings through setSettings, theme, hotkeys with new defaults, commands, player profiles', imp.includes('        _lmImportLive(v, sel, backup, touched, failed) {') &&
-    imp.includes('app.setSettings(k, sv[k]);') && !imp.includes('performanceMode') && !imp.includes('lmPerfBackup') && imp.includes('Settings.setTheme(); Settings.saveThemeSettings();') &&
-    imp.includes("if (typeof dk === 'string' && dk && !own(h, dk)) h[dk] = c;") && imp.includes('this._lmImportCommandsLive()') && imp.includes('this._lmImportProfilesLive()'));
-check('import: anti-aliasing, gamepad, voice and the director offer Reload when they changed', imp.includes("need.push('glAntialias')") &&
-    imp.includes("['lmGamepad', 'prefix', 'lang', 'lm-director', 'lm-director-bookmarks'].forEach(function (k) { if (changed(k)) need.push(k); });"));
-check('import: a part read at the next load offers Reload (button), else a done notice', imp.includes('        _lmImportDone(need, failed) {') && imp.includes("'game1.import.needsReload'") && imp.includes("'game1.import.done'"));
-check('no settings profiles module to depend on', !og.includes('LMProfiles') && !fs.existsSync(_lmResolvePath('ogario/modules/' + 'profiles.js')));
+check('import: no reload by itself, only from the Reload now button', (doneMethod.match(/location\.reload\(\)/g) || []).length === 1 &&
+    /'\.lm-import-reload', function \(\) \{\s*window\._lmSettingsReload = true;\s*window\.location\.reload\(\);/.test(doneMethod));
+check('import: settings through setSettings, theme, hotkeys with new defaults, commands, player profiles', liveMethod.includes('        _lmImportLive(v, sel, backup, touched, failed) {') &&
+    liveMethod.includes('app.setSettings(k, sv[k]);') && !liveMethod.includes('performanceMode') && !liveMethod.includes('lmPerfBackup') && liveMethod.includes('Settings.setTheme(); Settings.saveThemeSettings();') &&
+    liveMethod.includes("if (typeof dk === 'string' && dk && !own(h, dk)) h[dk] = c;") && liveMethod.includes('this._lmImportCommandsLive()') && liveMethod.includes('this._lmImportProfilesLive()'));
+check('import: anti-aliasing, gamepad, voice and the director offer Reload when they changed', liveMethod.includes("need.push('glAntialias')") &&
+    liveMethod.includes("['lmGamepad', 'prefix', 'lang', 'lm-director', 'lm-director-bookmarks'].forEach(function (k) { if (changed(k)) need.push(k); });"));
+check('import: a part read at the next load offers Reload (button), else a done notice', doneMethod.includes('        _lmImportDone(need, failed) {') && doneMethod.includes("'game1.import.needsReload'") && doneMethod.includes("'game1.import.done'"));
+check('no settings profiles module to depend on', !appMenuSrc.includes('LMProfiles') && !appCoreSrc.includes('LMProfiles') && !mapSettingsSrc.includes('LMProfiles') && !fs.existsSync(_lmResolvePath('LMexpress/modules/profiles.js')));
 
 /* lmImportExtras */
-const extrasSrc = cut(og, 'var LM_EXPORT_KEYS = [', '/* the registered keys found in storage ls') + cut(og, 'function lmImportExtras(', '\n}\n') + '\n}\n';
+const extrasSrc = [extractVar(mapSettingsSrc, 'LM_EXPORT_KEYS', '[', ']'), extractFn(mapSettingsSrc, 'lmExportFits'), extractFn(mapSettingsSrc, 'lmExportPick'), extractFn(mapSettingsSrc, 'lmImportExtras')].join('\n');
 check('lmImportExtras found', extrasSrc.length > 0);
 const ctx = {};
 vm.createContext(ctx);
@@ -65,11 +144,10 @@ check('extras: an older export without the Multibox players\' profiles leaves th
 }
 /* applied at once: the import's P1..P6 into the running game (the pair follows), nothing opened */
 {
-    const live = cut(og, '        _lmImportLive(v, sel, backup, touched, failed) {', '        _lmImportCommandsLive() {');
-    const prof = cut(og, '        _lmImportProfilesLive() {', '        _lmImportDone(need, failed) {');
+    const prof = extractMethod(appMenuSrc, '_lmImportProfilesLive');
     check('live import: changed Multibox players\' profiles are applied (_lmMbSlotsLoad(true) + setProfile); a profiles import reads them again in loadProfiles',
-        /if \(changed\('lmMbProfileSlots'\)\) \{\s*try \{\s*var keepSlots = app\.mbSlots;\s*if \(app\._lmMbSlotsLoad\(true\)\) \{\s*app\.setProfile\(\);/.test(live) &&
-        prof.includes('this.loadProfiles();') && !prof.includes('this.mbSlots = [];') && !/addBox|mbAddPlayer|mbEnable/.test(live + prof));
+        /if \(changed\('lmMbProfileSlots'\)\) \{\s*try \{\s*var keepSlots = app\.mbSlots;\s*if \(app\._lmMbSlotsLoad\(true\)\) \{\s*app\.setProfile\(\);/.test(liveMethod) &&
+        prof.includes('this.loadProfiles();') && !prof.includes('this.mbSlots = [];') && !/addBox|mbAddPlayer|mbEnable/.test(liveMethod + prof));
 }
 
 /* an old export with the two inactive-player switches ("Inactive unit keeps moving", "Freeze inactive
@@ -77,14 +155,11 @@ check('extras: an older export without the Multibox players\' profiles leaves th
  * _lmImportLive puts it into the running game, and the inactive players follow it at once
  * (lmMbInactiveMoves, lmMbInactiveMode); the old keys never reach the game */
 {
-    const fn = (name, next) => cut(og, 'function ' + name, next);
-    const helpers = [fn('lmSchemaDecimals(x) {', '/* A number put on its range'), fn('lmSchemaFit(r, n) {', '/* A stored/imported value'),
-        fn('lmSettingValue(key, value) {', '/* "Video skins volume"'), fn('lmFoldVideoVolume(s) {', '/* Anti-aliasing (glAntialias)'),
-        fn('lmFoldLegacySettings(s) {', '/* "Inactive unit keeps moving"'), fn('lmFoldMbInactive(s) {', '/* Whether a multibox player'),
-        fn('lmMbInactiveMoves() {', '/* The HUD editor'), fn('lmFoldClickFollow(s) {', '/* Performance mode, its automatic')];
-    const impLoop = cut(og, '                    var _impS = importValue.ogarioSettings;', "                if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioThemeSettings')");
-    const liveCut = cut(og, '        _lmImportLive(v, sel, backup, touched, failed) {', '        _lmImportCommandsLive() {');
-    const liveSrc = liveCut.slice(0, liveCut.lastIndexOf('return need;')) + 'return need; }';
+    const helpers = ['lmSchemaDecimals', 'lmSchemaFit', 'lmSettingValue', 'lmFoldVideoVolume',
+        'lmFoldLegacySettings', 'lmFoldMbInactive', 'lmMbInactiveMoves', 'lmMbInactiveMode', 'lmFoldClickFollow'].map(n => extractFn(mapSettingsSrc, n));
+    const impAt = imp.indexOf("if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings')");
+    const impLoop = impAt >= 0 ? imp.slice(impAt, scanBalancedEnd(imp, imp.indexOf('{', impAt))) : '';
+    const liveSrc = liveMethod;
     check('inactive players import: the real fold, import loop and live import found', helpers.every((h) => h.length > 0) && impLoop.length > 0 && liveSrc.length > 100);
     const run = (old) => {
         const c = { window: {}, clearTimeout: () => { }, JSON, Object, Number, String, Math, Array };
@@ -93,7 +168,7 @@ check('extras: an older export without the Multibox players\' profiles leaves th
         vm.runInContext('var defaultmapsettings = { mbInactive: "move", showMass: true, massFormat: 2, shortMass: true };\n' +
             'var LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));\n' +
             'var LM_SETTINGS_SCHEMA = { massFormat: { range: [1, 3, 1] }, mbInactive: { choices: ["target", "move", "stay"] } };\n' + helpers.join('\n') + '\n' +
-            'this.imp = function (importValue) {\n' + impLoop.replace(/\}\s*$/, '') + '\n};\n' +
+            'this.imp = function (importValue) {\n' + impLoop + '\n};\n' +
             'this.app = { ' + liveSrc + ', saveSettings() { },\n' +
             ' setSettings(id, checked) { checked = lmSettingValue(id, checked); if (checked === undefined || !defaultmapsettings.hasOwnProperty(id)) return; defaultmapsettings[id] = checked; } };', c);
         const v = { ogarioSettings: Object.assign({ showMass: false }, old) };
@@ -111,76 +186,76 @@ check('extras: an older export without the Multibox players\' profiles leaves th
 }
 
 /* Legend Mod settings */
-const setSrc = cut(lmx, '    var IMPORT_LIVE_KEYS = ', '    /* ---- import (saveLegendJSONAPI)');
-const impUsSrc = cut(lmx, '    function importUserscripts(ls) {', '    /* ---- import (saveLegendJSONAPI)');
-check('LMexpress: _lmImportSet found', setSrc.length > 0);
+check('LMexpress: _lmImportSet found', settingsIoSrc.includes('function importSet(') && settingsIoSrc.includes('function importWebhooks(') && settingsIoSrc.includes('function importUserscripts('));
 const store = { gamemode: ':ffa', note1: 'old', languagemod: '1' }, langs = [];
 const w = { _lmImportReload: [] };
 const lc = {
-    window: w, String, Array,
+    window: w, String, Array, Object,
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
     $: () => ({ length: 0 }),
     changeModLanguage() { }
 };
 w.LMi18n = { setLang: n => langs.push(n) };
 vm.createContext(lc);
-vm.runInContext(setSrc + '\nthis._lmImportSet = importSet;', lc);
-lc._lmImportSet('gamemode', ':experimental');
-lc._lmImportSet('previousnickname', 'Me');
+vm.runInContext(settingsIoSrc, lc);
+w._lmImportSet('gamemode', ':experimental');
+w._lmImportSet('previousnickname', 'Me');
 check('Legend: memory keys need no reload', w._lmImportReload.length === 0 && store.gamemode === ':experimental');
-lc._lmImportSet('note1', 'old');
+w._lmImportSet('note1', 'old');
 check('Legend: an unchanged value is nothing', w._lmImportReload.length === 0);
-lc._lmImportSet('note1', 'new');
-lc._lmImportSet('minimapbckimg', '');
+w._lmImportSet('note1', 'new');
+w._lmImportSet('minimapbckimg', '');
 check('Legend: a changed key read at load offers Reload; empty over nothing is no change', JSON.stringify(w._lmImportReload) === '["note1"]', w._lmImportReload);
-lc._lmImportSet('languagemod', '5');
+w._lmImportSet('languagemod', '5');
 check('Legend: the language switches at once, no Reload for it', JSON.stringify(langs) === '["5"]' && w._lmImportReload.indexOf('languagemod') === -1);
 /* S3: an export from a device that never chose a language or played on a server carried
  * languagemod '' and lastIP '0.0.0.0:0': the import kept this device's */
 store.lastIP = '1.2.3.4:443';
-lc._lmImportSet('languagemod', '');
-lc._lmImportSet('lastIP', '0.0.0.0:0');
-lc._lmImportSet('lastIP', '');
+w._lmImportSet('languagemod', '');
+w._lmImportSet('lastIP', '0.0.0.0:0');
+w._lmImportSet('lastIP', '');
 check('Legend: an empty language and the last-server placeholder do not overwrite the device value', store.languagemod === '5' && store.lastIP === '1.2.3.4:443' && JSON.stringify(langs) === '["5"]', { store, langs });
 w.LMi18n.code = (x) => (/^(?:[1-9]|1[0-6])$/.test(String(x)) ? 'xx' : null);
-lc._lmImportSet('languagemod', '99');
-lc._lmImportSet('languagemod', '7');
+w._lmImportSet('languagemod', '99');
+w._lmImportSet('languagemod', '7');
 check('Legend: the language is checked with the i18n code check', store.languagemod === '7' && JSON.stringify(langs) === '["5","7"]', { store, langs });
 delete w.LMi18n.code;
 {
-    const io = cut(lmx, '    var SIMPLE_KEYS = [', '    /* ---- helpers') + cut(lmx, '    /* ---- export (parseLegendJSONAPI)', '    /* ---- import helpers');
     const st = { languagemod: 'null', gamemode: ':ffa', note2: '' };
-    const ec = { localStorage: { getItem: k => (k in st ? st[k] : null) } };
+    const ec = { window: {}, localStorage: { getItem: k => (k in st ? st[k] : null) } };
     vm.createContext(ec);
-    vm.runInContext(io + '\nthis.exp = parseLegendJSON;', ec);
-    const out = ec.exp({}).legendSettings;
-    check('Legend export: keys never stored are left out (no empty language, no 0.0.0.0:0), stored ones kept, an empty stored one too', io.length > 0 &&
+    vm.runInContext(settingsIoSrc, ec);
+    const out = ec.window.parseLegendJSONAPI({}).legendSettings;
+    check('Legend export: keys never stored are left out (no empty language, no 0.0.0.0:0), stored ones kept, an empty stored one too', settingsIoSrc.length > 0 &&
         JSON.stringify(out) === JSON.stringify({ previousMode: ':ffa', note2: '' }), out);
 }
 {
     const asked = [];
     let answer = false;
-    lc.Object = Object;
     lc.confirm = (m) => { asked.push(m); return answer; };
-    vm.runInContext('this._lmImportWebhooks = importWebhooks;', lc);
     store.discwebhook1 = 'https://discord.com/api/webhooks/1/mine';
-    lc._lmImportWebhooks({ discwebhook1: 'https://discord.com/api/webhooks/2/other' });
+    w.LM.settings.importTx();
+    w.LegendJSON = { legendSettings: { discwebhook1: 'https://discord.com/api/webhooks/2/other' } };
+    w.saveLegendJSONAPI();
     check('Legend: an imported Discord webhook is asked about, Cancel keeps mine', asked.length === 1 && store.discwebhook1 === 'https://discord.com/api/webhooks/1/mine', asked);
     answer = true;
-    lc._lmImportWebhooks({ discwebhook1: 'https://discord.com/api/webhooks/2/other', discwebhook2: '' });
+    w.LM.settings.importTx();
+    w.LegendJSON = { legendSettings: { discwebhook1: 'https://discord.com/api/webhooks/2/other', discwebhook2: '' } };
+    w.saveLegendJSONAPI();
     check('Legend: OK imports the webhook', asked.length === 2 && store.discwebhook1 === 'https://discord.com/api/webhooks/2/other');
-    lc._lmImportWebhooks({ discwebhook1: 'https://discord.com/api/webhooks/2/other' });
+    w.LM.settings.importTx();
+    w.LegendJSON = { legendSettings: { discwebhook1: 'https://discord.com/api/webhooks/2/other' } };
+    w.saveLegendJSONAPI();
     check('Legend: an unchanged webhook is not asked about', asked.length === 2);
 }
-check('Legend: new user scripts offer Reload',/txSet\('UserscriptEnabled' \+ slot, [^;]*\);\s*\}\);[^]{0,400}?if \(!changed\.length\) return;\s*\/\* a user script runs when the page loads: the import offers a Reload \*\/\s*if \(Array\.isArray\(window\._lmImportReload\)\) window\._lmImportReload\.push\('userscripts'\);/.test(impUsSrc));
-check('Legend: the list starts with each Legend Mod import, none without it', /window\._lmImportReload = \[\];[\s\S]{0,200}?if \(typeof window\.saveLegendJSONAPI === 'function' && window\.saveLegendJSONAPI\(\) === false\) \{ window\._lmImportReload = null; return; \}/.test(lmx) && /window\._lmImportReload = null;\s*\$\('#import-settings-btn'\)\.click\(\);/.test(lmx));
+check('Legend: new user scripts offer Reload', /txSet\('UserscriptEnabled' \+ slot, [^;]*\);\s*\}\);[^]{0,400}?if \(!changed\.length\) return;\s*\/\* a user script runs when the page loads: the import offers a Reload \*\/\s*if \(Array\.isArray\(window\._lmImportReload\)\) window\._lmImportReload\.push\('userscripts'\);/.test(settingsIoSrc));
+check('Legend: the list starts with each Legend Mod import, none without it', /window\._lmImportReload = \[\];[\s\S]{0,200}?if \(typeof window\.saveLegendJSONAPI === 'function' && window\.saveLegendJSONAPI\(\) === false\) \{ window\._lmImportReload = null; return; \}/.test(settingsUiSrc) && /window\._lmImportReload = null;\s*\$\('#import-settings-btn'\)\.click\(\);/.test(settingsUiSrc));
 /* S4: the Legend Mod part is written in the import's transaction. A full storage rolls it back with
  * the storage-full error (and the main import does not run); once written, the main import takes
  * its backup, so a failure of the main import rolls back the Legend Mod keys too (user scripts
  * switched on included) and "all changes rolled back" is true. The real saveLegendJSON and the real
  * importSettings run here. */
 {
-    const io = cut(lmx, '    var SIMPLE_KEYS = [', '    /* ---- helpers') + cut(lmx, '    var IMPORT_LIVE_KEYS = ', '    /* ---- namespace registration');
     const mk = (init, full) => {
         const st = Object.assign({}, init);
         const quota = () => { const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; return e; };
@@ -191,14 +266,14 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         const c = { localStorage: ls, String, Object, Array, confirm: () => true, $: () => ({ length: 0 }) };
         c.window = { LegendJSON: { legendSettings: legend }, _lmImportReload: [], toastr: { error: (m) => shown.push(m) }, _lmG1tag: (t, k, v) => k + ':' + v.join(), LMi18n: { setLang: n => langs.push(n) } };
         vm.createContext(c);
-        vm.runInContext(io + '\nthis._save = saveLegendJSON; this._takeTx = importTx; this._switchOff = importSwitchOff;', c);
+        vm.runInContext(settingsIoSrc + '\nthis._save = window.saveLegendJSONAPI; this._takeTx = window.LM.settings.importTx; this._switchOff = window.LM.settings.importSwitchOff;', c);
         return { c, shown, langs };
     };
     const legend = { languagemod: '3', note1: 'new', note3: 'big', Userscript1: 'alert(1)' };
     let ls = mk({ languagemod: '1', note1: 'old' }, 'note3');
     let b = boot(ls, legend);
     const r = b.c._save();
-    check('S4: storage full in the Legend Mod part: rolled back, the storage-full error shown, the language kept', io.length > 0 && r === false &&
+    check('S4: storage full in the Legend Mod part: rolled back, the storage-full error shown, the language kept', settingsIoSrc.length > 0 && r === false &&
         JSON.stringify(ls.st) === JSON.stringify({ languagemod: '1', note1: 'old' }) && b.shown.join() === 'game1.import.fullRolledBack:note3' && !b.langs.length && b.c._takeTx() === null, { r, st: ls.st, shown: b.shown, langs: b.langs });
     ls = mk({ languagemod: '1', note1: 'old' });
     b = boot(ls, legend);
@@ -209,15 +284,14 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     /* MS-2: a user script's switch and name travel with the export: a script turned off on one
      * device stays off on the other, names kept; an older export (no switch) still turns it on */
     {
-        const exSrc = cut(lmx, '    /* ---- export (parseLegendJSONAPI)', '    /* ---- import helpers');
-        const ec = { localStorage: mk({ Userscript1: '', Userscripttexture1: 'one()', UserscriptEnabled1: '1', Userscripttext11: 'My HUD',
+        const ec = { window: {}, localStorage: mk({ Userscript1: '', Userscripttexture1: 'one()', UserscriptEnabled1: '1', Userscripttext11: 'My HUD',
             Userscript2: '', Userscripttexture2: 'two()', UserscriptEnabled2: '0', Userscripttext12: 'Old bot' }) };
         vm.createContext(ec);
-        vm.runInContext(cut(lmx, '    var SIMPLE_KEYS = [', '    /* ---- helpers') + exSrc + '\nthis.exp = parseLegendJSON;', ec);
-        const file = ec.exp({}).legendSettings;
+        vm.runInContext(settingsIoSrc, ec);
+        const file = ec.window.parseLegendJSONAPI({}).legendSettings;
         const lsU = mk({});
         boot(lsU, file).c._save();
-        check('MS-2: export and import keep a script off, the other on, and both names', exSrc.length > 0 && file.UserscriptEnabled2 === '0' &&
+        check('MS-2: export and import keep a script off, the other on, and both names', settingsIoSrc.length > 0 && file.UserscriptEnabled2 === '0' &&
             lsU.st.UserscriptEnabled1 === '1' && lsU.st.UserscriptEnabled2 === '0' && lsU.st.Userscripttexture2 === 'two()' &&
             lsU.st.Userscripttext11 === 'My HUD' && lsU.st.Userscripttext12 === 'Old bot', lsU.st);
         const lsO = mk({});
@@ -261,7 +335,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
             JSON.stringify(lsB.st) === JSON.stringify({ languagemod: '1', note1: 'old' }) && bb.shown.join() === 'game1.import.failedRolledBack:' && !bb.langs.length, { st: lsB.st, shown: bb.shown });
     }
     /* the main import fails (storage full at ogarioCommands): the Legend Mod keys go back too */
-    const impM = cut(og, '        importSettings() {', '        /* Import without a reload');
+    const impM = imp;
     const shown = [];
     const c = { JSON, Object, Array, clearTimeout() { }, toastr: { error: (m) => shown.push(m) }, _lmG1tag: (t, k, v) => k + ':' + (v || []).join(),
         lmFoldLegacySettings() { }, lmSettingValue: (k, v) => v, lmThemeValue: (k, v) => v, lmImportExtras() { } };
@@ -271,7 +345,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     c.window = { localStorage: ls, LM: { settings: { importTx: () => t, importLanguage: (n) => switched.push(n), importSwitchOff: (o) => offs.push(o.join()) } } };
     const full = ls.setItem; ls.setItem = (k, v) => { if (k === 'ogarioCommands') throw new Error('QuotaExceededError'); full(k, v); };
     vm.createContext(c);
-    vm.runInContext(g1e + '\nthis.app = { ' + impM.slice(0, impM.lastIndexOf('},') + 1) + ' };', c);
+    vm.runInContext(g1e + '\nthis.app = { ' + impM + ' };', c);
     c.app.importSettings();
     check('S4: the main import fails: the Legend Mod part is rolled back too ("all changes rolled back" is true)', impM.length > 0 &&
         JSON.stringify(ls.st) === JSON.stringify({ languagemod: '1', note1: 'old' }) && shown.join() === 'game1.import.fullRolledBack:ogarioCommands', { st: ls.st, shown });
@@ -291,8 +365,6 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
  * values just imported), so the language did not switch, the plugins were not stopped, no Reload
  * was offered and the main import ran twice. The real settings-io.js and settings-ui.js run here. */
 {
-    const ioSrc = cut(lmx, '    if (window._lmSettingsIOLoaded) return;', '    /* ---- backward-compat window globals');
-    const uiSrc = cut(lmx, '    if (window._lmSettingsUILoaded) return;', '    LM.settings.initUI');
     const st = { languagemod: '1', note1: 'old', Userscripttexture2: 'two()', UserscriptEnabled2: '1' };
     const timers = [], langs = [], stopped = [], runs = [];
     let file = { legendSettings: { languagemod: '7', note1: 'new', Userscripttexture2: 'two()', UserscriptEnabled2: '0' } };
@@ -313,13 +385,13 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         if (t && t.off.length) c.LM.settings.importSwitchOff(t.off);
     } });
     vm.createContext(c);
-    vm.runInContext('(function () {\n' + ioSrc + '\nwindow.saveLegendJSONAPI = saveLegendJSON;\n})();\n(function () {\n' + uiSrc + '\nwindow._imp = LegendSettingsImport;\n})();', c);
+    vm.runInContext(settingsIoSrc + '\n' + settingsUiSrc + '\nwindow._imp = window.LegendSettingsImport;', c);
     const sw = { isChecked: () => true };
     c._imp(sw); c._imp(sw);
     const timersAfterClicks = timers.length;
     timers.splice(0).forEach(f => f());
     check('double click on Import: one import, the language switched, the plugin stopped, Reload offered, the old values backed up',
-        ioSrc.length > 0 && uiSrc.length > 0 && timersAfterClicks === 1 && runs.length === 1 && JSON.stringify(langs) === '["7"]' && JSON.stringify(stopped) === '["2:false"]' &&
+        settingsIoSrc.length > 0 && settingsUiSrc.length > 0 && timersAfterClicks === 1 && runs.length === 1 && JSON.stringify(langs) === '["7"]' && JSON.stringify(stopped) === '["2:false"]' &&
         Array.isArray(c._lmImportReload) && c._lmImportReload.indexOf('note1') !== -1 && !!runs[0] && runs[0].backup.languagemod === '1' && runs[0].backup.note1 === 'old',
         { timersAfterClicks, runs, langs, stopped, reload: c._lmImportReload });
     /* the part written again while its transaction waits: nothing written over it */
@@ -367,9 +439,11 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
  * (need), setSettings's own "reload for anti-aliasing" toast is not shown during the import.
  * The real _lmImportLive and the real glAntialias case of setSettings run here. */
 {
-    const liveCut = cut(og, '        _lmImportLive(v, sel, backup, touched, failed) {', '        _lmImportCommandsLive() {');
-    const liveSrc = liveCut.slice(0, liveCut.lastIndexOf('return need;')) + 'return need; }';
-    const caseSrc = cut(og, "                    case 'glAntialias':", '                        break;').replace("case 'glAntialias':", '');
+    const liveSrc = liveMethod;
+    const setSettingsSrc = extractMethod(appMenuSrc, 'setSettings');
+    const cStart = setSettingsSrc.indexOf("                    case 'glAntialias':");
+    const cEnd = cStart >= 0 ? setSettingsSrc.indexOf('                        break;', cStart) : -1;
+    const caseSrc = cStart >= 0 && cEnd > cStart ? setSettingsSrc.slice(cStart, cEnd).replace("case 'glAntialias':", '') : '';
     const toasts = [];
     const c2 = {
         window: {}, toasts, clearTimeout: () => { },
@@ -400,7 +474,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         failed.slice().sort().join() === 'glAntialias,jellyPhisycs,streamMode' && need2.indexOf('jellyPhisycs') !== -1 && need2.indexOf('streamMode') !== -1 && need2.indexOf('glAntialias') === -1 &&
         c2.defaultmapsettings.jellyPhisycs === true && c2.defaultmapsettings.streamMode === true, { failed, need2 });
     /* the real _lmImportDone: a warning naming them, never "done" */
-    const doneSrc = cut(og, '        _lmImportDone(need, failed) {', '        restoreSettings() {');
+    const doneSrc = doneMethod;
     const shown = [];
     const c3 = {
         toastr: { warning: (t) => shown.push(['warning', t]), info: (t) => shown.push(['info', t]), success: (t) => shown.push(['success', t]) },
@@ -421,15 +495,17 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
  * setSettings saved this device's over them before _lmImportProfilesLive and the slots block read
  * them. The real setSettings, _lmImportLive, setProfile, _lmMbSlotsLoad, ensureMbSlots,
  * _lmFitProfiles and setProfileCount run here; _lmImportProfilesLive records what it would load. */
+const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar profiles ='));
 {
     const J = JSON.stringify;
-    const blk = (start) => { const i = og.indexOf(start); if (i < 0) return ''; for (let k = og.indexOf('{', i), d = 0; k < og.length; k++) { if (og[k] === '{') d++; else if (og[k] === '}' && !--d) return og.slice(i, k + 1); } return ''; };
-    const mcut = (a, b) => { const t = cut(og, a, b); return t.slice(0, t.lastIndexOf('},') + 1); };
-    const evA = og.indexOf('/* LMEvents: hooks'), ev = og.slice(evA, og.indexOf('window.OgVer', evA));
-    const rls = cut(og, 'function readLocalStorageJSON(key, fallbackValue) {', '/* ─── Persistent Skin & Audio Storage');
-    const meth = [mcut('        setSettings(id, checked) {', "        /* A setting's switch (and its Switchery"), mcut('        _lmImportLive(v, sel, backup, touched, failed) {', '        _lmImportCommandsLive() {')]
-        .concat(['        setProfile() {', '        _lmMbSlotsLoad(adopt) {', '        ensureMbSlots() {', '        syncFromMbSlots() {', '        eraseProfileboxShadow() {',
-            '        setProfileboxShadow() {', '        _lmFitProfiles(n) {', '        setProfileCount() {'].map(blk)).join(',\n');
+    const evMark = libGuardSrc.indexOf('if (window.LMEvents && window.LMEvents._lm === 1)');
+    const evA = libGuardSrc.lastIndexOf('(function () {', evMark);
+    const ev = libGuardSrc.slice(evA, scanBalancedEnd(libGuardSrc, libGuardSrc.indexOf('{', evA))) + ')();';
+    const rls = extractFn(agarIdentitySrc, 'readLocalStorageJSON');
+    const defSettings = extractVar(themePresetsSrc, 'defaultSettings', '{', '}');
+    const meth = ['setSettings', '_lmImportLive', 'setProfile', '_lmMbSlotsLoad', 'ensureMbSlots',
+        'syncFromMbSlots', 'eraseProfileboxShadow', 'setProfileboxShadow', '_lmFitProfiles', 'setProfileCount']
+        .map(m => extractMethod(appMenuSrc, m)).join(',\n');
     const mem = () => { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
     /* this device: 15 profiles "device<i>" (one hidden), 2 players max, P1 0 / P2 1; the import
      * writes its keys (as importSettings does), then _lmImportLive applies them */
@@ -437,9 +513,8 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         const ls = mem();
         const c = { console: { log() { }, warn() { }, error: console.error }, Math, Date, JSON, Object, Array, Number, Map, Set, parseInt, isFinite, localStorage: ls, setTimeout() { }, clearTimeout() { } };
         c.window = c; vm.createContext(c);
-        vm.runInContext(cut(og, 'var themePresets = {', 'var defaultSettings = {'), c);
-        vm.runInContext(cut(og, 'var defaultSettings = {', 'cimg2 = new Image;'), c);
-        vm.runInContext(cut(og, 'var defaultmapsettings = {', '/* ─── §3.3 profiles'), c);
+        vm.runInContext(defSettings, c);
+        vm.runInContext(mapSettingsBase, c);
         vm.runInContext(ev, c);
         vm.runInContext(rls + '\nvar ogario = {}; var LM = {}; window.legendmod = LM; defaultmapsettings.profileNumber = 15; defaultmapsettings.multiboxAmount = 2;\n' +
             'var profiles = []; for (var i = 0; i < 15; i++) profiles.push({ nick: "device" + i, clanTag: "", skinURL: "", color: "#111" });\n' +
@@ -478,11 +553,10 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
 /* M9: an import with other sound URLs (messageSound, commandSound, virusSoundurl) loads them and
  * shows them in their boxes. The real setSettings and _lmOptionUi run here. */
 {
-    const mcut = (a, b) => { const t = cut(og, a, b); return t.slice(0, t.lastIndexOf('},') + 1); };
-    const meth = [mcut('        setSettings(id, checked) {', "        /* A setting's switch (and its Switchery"), mcut("        _lmOptionUi(key) {", '        profiling() {')].join(',\n');
+    const meth = ['setSettings', '_lmOptionUi'].map(m => extractMethod(appMenuSrc, m)).join(',\n');
     const c = { console: { log() { }, warn() { }, error: console.error }, Math, Date, JSON, Object, Array, Number, parseInt, isFinite, setTimeout() { }, clearTimeout() { } };
     c.window = c; vm.createContext(c);
-    vm.runInContext(cut(og, 'var defaultmapsettings = {', '/* ─── §3.3 profiles'), c);
+    vm.runInContext(mapSettingsBase, c);
     const box = (id) => ({ id, tagName: 'INPUT', type: 'text', value: '' });
     const els = { messageSound: box('messageSound'), commandSound: box('commandSound'), virusSoundurl: box('virusSoundurl') };
     c.document = { getElementById: (id) => els[id] || null };
@@ -507,7 +581,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
  * Rounded / Square HUD button (MAINBTBtn) becomes the theme's Rounded corners when the theme has none.
  * The real importSettings runs here. */
 {
-    const impM = cut(og, '        importSettings() {', '        /* Import without a reload');
+    const impM = imp;
     const run = (text, checked) => {
         const order = [], st = {};
         const c = { order, JSON, Object, Array, clearTimeout() { }, toastr: { error() { } }, _lmG1tag: (t, k) => k,
@@ -516,7 +590,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         c.$ = (sel) => ({ blur() { }, val: () => text, prop: () => checked.indexOf(sel.replace('#import-', '')) !== -1 });
         c.window = { localStorage: { getItem: k => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: k => { delete st[k]; } } };
         vm.createContext(c);
-        vm.runInContext(g1e + '\nthis.app = { ' + impM.slice(0, impM.lastIndexOf('},') + 1) + ',\n' +
+        vm.runInContext(g1e + '\nthis.app = { ' + impM + ',\n' +
             ' _lmImportLive(v) { order.push("live " + JSON.stringify(v.ogarioThemeSettings || null)); return []; }, _lmImportDone() { } };', c);
         c.app.importSettings();
         return { order, st };
@@ -534,8 +608,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
 /* Modules that keep their stored data in memory read what the import wrote again (the real
  * _lmImportLive): their next save wrote the old values back (S1 notification prefs, S2 HUD layouts) */
 {
-    const liveCut = cut(og, '        _lmImportLive(v, sel, backup, touched, failed) {', '        _lmImportCommandsLive() {');
-    const liveSrc = liveCut.slice(0, liveCut.lastIndexOf('return need;')) + 'return need; }';
+    const liveSrc = liveMethod;
     const calls = [];
     const store = { lmNotificationPrefs: '{"muted":{"chat":true}}' };
     const c = { clearTimeout: () => { }, defaultmapsettings: {}, JSON, Object, Array };

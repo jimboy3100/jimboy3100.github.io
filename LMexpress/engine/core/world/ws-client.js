@@ -21,20 +21,20 @@
              * domain itself or a subdomain), never by URL text: wss://agar.io.example.tld or
              * wss://example.tld/?agario.miniclippt counted as agar.io and got the login token. */
             var _lmHost = '';
-            try { _lmHost = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : 'wss://' + t).hostname.toLowerCase().replace(/\.$/, ''); } catch (e) { _lmHost = ''; }
-            var _lmHostIs = /** @param {string} d */ function (d) { return _lmHost === d || _lmHost.slice(-(d.length + 1)) === '.' + d; };
+            try { var _lmT = typeof t === 'string' ? t.trim() : ''; if (_lmT) _lmHost = new URL(/^[a-z][a-z0-9+.-]*:\/[/]/i.test(_lmT) ? _lmT : (_lmT.indexOf('//') === 0 ? 'wss:' + _lmT : 'wss://' + _lmT)).hostname.toLowerCase().replace(/\.$/, ''); } catch (e) { _lmHost = ''; }
+            var _lmHostIs = /** @param {string} d */ function (d) { return !!_lmHost && (_lmHost === d || _lmHost.slice(-(d.length + 1)) === '.' + d); };
             var _lmOfficialHost = _lmHostIs('agar.io') || _lmHostIs('miniclippt.com');
             /* the only hosts that may get a login token after an Expanding Land beacon */
             var _lmElHost = _lmHostIs('expanding.land') || _lmHostIs('legendmod.ml');
             /** @type {LmServerType} */
             var _earlyType = _lmHostIs('miniclippt.com') ? 'agario'
-                : t.includes('imsolo.pro') ? 'imsolo'
-                    : t.includes('agar2.com') ? 'agar2'
+                : (_lmHostIs('imsolo.pro') || _lmHost === 'imsolo.pro.replay') ? 'imsolo'
+                    : _lmHostIs('agar2.com') ? 'agar2'
                         : t.includes('garix.io') ? 'garix'
-                            : t.includes('sigmally.com') ? 'sigmally'
+                            : _lmHostIs('sigmally.com') ? 'sigmally'
                                 : (t.includes('senpa.io') || t.includes('mi.com')) ? 'senpa'
                                 /* delt.io game servers (Delta's server, its agar.io-compatible legacy protocol) */
-                                : t.includes('delt.io') ? 'deltio'
+                                : _lmHostIs('delt.io') ? 'deltio'
                                     : _lmElHost ? 'expandingland'
                                         /* older/proxied official URLs: integrity is already true for these,
                                          * and as 'private' the split hotkeys sent Imsolo opcodes 26-28/32 to agar.io */
@@ -115,7 +115,7 @@
             var _joiningUnsupportedServer =
                 _earlyType !== 'agario' &&
                 _earlyType !== 'expandingland' &&
-                t.indexOf('imsolo.pro.replay') === -1;
+                _lmHost !== 'imsolo.pro.replay';
 
             if (_crossingAccountDomain || _joiningUnsupportedServer) {
                 var _isLoggedIn = Boolean(
@@ -869,22 +869,31 @@
             /* _lwIntegrity: play.html's P2P WebSocket proxy marks its hash:// sockets false (no keys) */
             this.connectionIntegrity = typeof this.socket._lwIntegrity === "boolean" ? this.socket._lwIntegrity : (Boolean(this.integrity) || this.serverType === 'deltio');
             this.socket.binaryType = 'arraybuffer';
+            var _lmOpenHost = '', _lmOpenPath = '';
+            try {
+                var _lmUrlT = typeof url === 'string' ? url.trim() : '';
+                if (_lmUrlT && typeof URL === 'function') {
+                    var _lmOpenU = new URL(/^[a-z][a-z0-9+.-]*:\/[/]/i.test(_lmUrlT) ? _lmUrlT : (_lmUrlT.indexOf('//') === 0 ? 'wss:' + _lmUrlT : 'wss://' + _lmUrlT));
+                    if (typeof _lmOpenU.hostname === 'string') _lmOpenHost = _lmOpenU.hostname.toLowerCase().replace(/\.$/, '');
+                    if (typeof _lmOpenU.pathname === 'string') _lmOpenPath = _lmOpenU.pathname;
+                }
+            } catch (e) { }
+            /* the replay URL reaches no server: its late error/close must not wipe a replay
+             * that is already playing (connection-level flush of border, own cells, cells) */
+            var _lmReplaySock = _lmOpenHost === 'imsolo.pro.replay';
             /* a socket that never opens is closed after 10 s (delt.io 8 s), every server type (_lmConnWatch) */
-            if (url.indexOf('imsolo.pro.replay') === -1) this._lmConnWatch(this.socket, 'open');
+            if (!_lmReplaySock) this._lmConnWatch(this.socket, 'open');
             this.socket.onopen = function () {
                 if (!_lmLive()) return;
                 app.onOpen();
                 if (window.master && window.master.onConnect) {
                     window.master.onConnect();
                 }
-                if (url.indexOf('/el-room/') !== -1 && typeof window._lmRoomOnOpen === 'function') {
+                if (_lmOpenPath.indexOf('/el-room/') !== -1 && typeof window._lmRoomOnOpen === 'function') {
                     try { window._lmRoomOnOpen(url); } catch (e) { }
                 }
                 try { window._lmLastServerSet && window._lmLastServerSet(url); } catch (e) { }
             };
-            /* the replay URL reaches no server: its late error/close must not wipe a replay
-             * that is already playing (connection-level flush of border, own cells, cells) */
-            var _lmReplaySock = url.indexOf('imsolo.pro.replay') !== -1;
             if (_lmReplaySock) this._lmConnTo('replay', 'replay url');
             this.socket.onmessage = function (t) {
                 /* a message still queued from a replaced socket (map border, cells) is not this server's */
@@ -2014,23 +2023,25 @@
              * neither reconnect runs for the closed one.
              */
             var _lmSuperseded = (this._connectSeq || 0) !== (closeSeq || 0);
+            var _lastHost = '', _lastPath = '';
+            try {
+                var _lastT = typeof lastWs === 'string' ? lastWs.trim() : '';
+                if (_lastT && typeof URL === 'function') {
+                    var _lastU = new URL(/^[a-z][a-z0-9+.-]*:\/[/]/i.test(_lastT) ? _lastT : (_lastT.indexOf('//') === 0 ? 'wss:' + _lastT : 'wss://' + _lastT));
+                    if (typeof _lastU.hostname === 'string') _lastHost = _lastU.hostname.toLowerCase().replace(/\.$/, '');
+                    if (typeof _lastU.pathname === 'string') _lastPath = _lastU.pathname;
+                }
+            } catch (e) { }
+            var _lmRoomWs = _lastPath.indexOf('/el-room/') !== -1;
+            /* Garix (no integrity: master never retried it either; a drop or the watchdog's close left it idle) */
+            var _lastPrivateHosts = ['legendmod.ml', 'expanding.land', 'ffa.legendmod', 'agar2.com', 'imsolo.pro', 'sigmally.com', 'senpa.io', 'mi.com', 'garix.io', 'delt.io'];
             /* serverType: an Expanding Land server reached through another host name (the beacon) */
-            var _isPrivateServer = lastWs && (this.serverType === 'expandingland' || lastWs.indexOf('legendmod.ml') !== -1 ||
-                lastWs.indexOf('expanding.land') !== -1 ||
-                lastWs.indexOf('ffa.legendmod') !== -1 ||
-                lastWs.indexOf('agar2.com') !== -1 ||
-                lastWs.indexOf('imsolo.pro') !== -1 ||
-                lastWs.indexOf('sigmally.com') !== -1 ||
-                lastWs.indexOf('senpa.io') !== -1 ||
-                lastWs.indexOf('mi.com') !== -1 ||
-                /* Garix (no integrity: master never retried it either; a drop or the watchdog's close left it idle) */
-                lastWs.indexOf('garix.io') !== -1 ||
-                lastWs.indexOf('delt.io') !== -1) &&
+            var _isPrivateServer = Boolean(lastWs && (this.serverType === 'expandingland' ||
+                (_lastHost && _lastPrivateHosts.some(/** @param {string} d */ function (d) { return _lastHost === d || _lastHost.slice(-(d.length + 1)) === '.' + d; }))) &&
                 /* the replay URL never connects: reconnecting to it only wiped the replayed cells */
-                lastWs.indexOf('imsolo.pro.replay') === -1 &&
+                _lastHost !== 'imsolo.pro.replay' &&
                 /* a private room URL holds a used single-use ticket: the room window offers Rejoin (new ticket) */
-                lastWs.indexOf('/el-room/') === -1;
-            var _lmRoomWs = !!(lastWs && lastWs.indexOf('/el-room/') !== -1);
+                !_lmRoomWs);
             /* AP-18: the server rejected this client version on this connection (opcode 128,
              * _lmClientOutdated = its _connectSeq): no automatic reconnect or server hop, and no
              * generic connection-lost message (the "Incompatible client" toast told why). A new
@@ -2839,10 +2850,23 @@
             /* ── Build <skin>nick prefix for ExpandingLand servers ──
              * The server's ProtocolLegacy parses <skin>nick format on spawn.
              * Only applied to ExpandingLand — other servers are unaffected. */
+            var _isElTokenHost = function () {
+                if (self.isLegendWorld || self.serverType === 'expandingland') return true;
+                var el = /** @type {HTMLInputElement | null} */ (document.getElementById('server-token'));
+                var raw = el && typeof el.value === 'string' ? el.value.trim() : '';
+                if (!raw) return false;
+                var h = '', parsed = false;
+                if (typeof URL === 'function') {
+                    try {
+                        var u = new URL(/^[a-z][a-z0-9+.-]*:\/[/]/i.test(raw) ? raw : (raw.indexOf('//') === 0 ? 'wss:' + raw : 'wss://' + raw));
+                        if (typeof u.hostname === 'string') { parsed = true; h = u.hostname.toLowerCase().replace(/\.$/, ''); }
+                    } catch (e) { parsed = true; }
+                }
+                if (!parsed) h = raw.replace(/^(?:[a-z][a-z0-9+.-]*:)?\/[/]/i, '').split(/[\\\/?#]/)[0].replace(/^.*@/, '').replace(/:\d+$/, '').toLowerCase().replace(/\.$/, '');
+                return h === 'expanding.land' || h.slice(-15) === '.expanding.land';
+            };
             var _getSkinPrefix = function () {
-                var isEL = self.isLegendWorld || self.serverType === 'expandingland' ||
-                    (document.getElementById('server-token') && /** @type {HTMLInputElement} */ (document.getElementById('server-token')).value.includes('expanding.land'));
-                if (!isEL) return '';
+                if (!_isElTokenHost()) return '';
                 var skinForJoin = ogarcopythelb.skinURL || '';
                 if (!skinForJoin && window.UserVanillaSkin) {
                     var vs = window.UserVanillaSkin;
@@ -2939,30 +2963,8 @@
                  *
                  * But DO NOT start the join visual effect here.
                  */
-                var serverTokenElement =
-                    /** @type {HTMLInputElement | null} */ (document.getElementById(
-                        'server-token'
-                    ));
-
-
-                var isExpandingLandSpawnRequest =
-                    self.isLegendWorld ===
-                        true ||
-                    self.serverType ===
-                        'expandingland' ||
-                    (
-                        serverTokenElement &&
-                        String(
-                            serverTokenElement.value ||
-                            ''
-                        ).includes(
-                            'expanding.land'
-                        )
-                    );
-
-
                 if (
-                    isExpandingLandSpawnRequest
+                    _isElTokenHost()
                 ) {
                     self.flushCellsData(
                         true
@@ -3051,30 +3053,8 @@
                     }
 
 
-                    var serverTokenElement =
-                        /** @type {HTMLInputElement | null} */ (document.getElementById(
-                            'server-token'
-                        ));
-
-
-                    var isExpandingLandSpawnRequest =
-                        self.isLegendWorld ===
-                            true ||
-                        self.serverType ===
-                            'expandingland' ||
-                        (
-                            serverTokenElement &&
-                            String(
-                                serverTokenElement.value ||
-                                ''
-                            ).includes(
-                                'expanding.land'
-                            )
-                        );
-
-
                     if (
-                        isExpandingLandSpawnRequest
+                        _isElTokenHost()
                     ) {
                         self.flushCellsData(
                             true
@@ -3180,7 +3160,18 @@
             }
             // Default (agar.io / Expanding Land / other): <skin>nick format
             var _lmSrvBox = /** @type {HTMLInputElement | null} */ (document.getElementById('server-token')); /* play.html's server box (none on a page without it) */
-            if (this.isLegendWorld || this.serverType === 'expandingland' || (_lmSrvBox && _lmSrvBox.value.includes('expanding.land'))) {
+            var _lmTokRaw = _lmSrvBox && typeof _lmSrvBox.value === 'string' ? _lmSrvBox.value.trim() : '';
+            var _lmTokHost = '', _lmTokParsed = false;
+            if (_lmTokRaw) {
+                if (typeof URL === 'function') {
+                    try {
+                        var _lmTokU = new URL(/^[a-z][a-z0-9+.-]*:\/[/]/i.test(_lmTokRaw) ? _lmTokRaw : (_lmTokRaw.indexOf('//') === 0 ? 'wss:' + _lmTokRaw : 'wss://' + _lmTokRaw));
+                        if (typeof _lmTokU.hostname === 'string') { _lmTokParsed = true; _lmTokHost = _lmTokU.hostname.toLowerCase().replace(/\.$/, ''); }
+                    } catch (e) { _lmTokParsed = true; }
+                }
+                if (!_lmTokParsed) _lmTokHost = _lmTokRaw.replace(/^(?:[a-z][a-z0-9+.-]*:)?\/[/]/i, '').split(/[\\\/?#]/)[0].replace(/^.*@/, '').replace(/:\d+$/, '').toLowerCase().replace(/\.$/, '');
+            }
+            if (this.isLegendWorld || this.serverType === 'expandingland' || (_lmTokHost === 'expanding.land' || _lmTokHost.slice(-15) === '.expanding.land')) {
                 this.flushCellsData(true);
             }
             /* Include skin in the join packet as <skin>nick format.

@@ -42,7 +42,7 @@
     function _lmPurchaseAllowedForShownConfig(purchaseId) {
         if (LM.shop && typeof LM.shop._lmPurchaseAllowedForShownConfig === 'function') return LM.shop._lmPurchaseAllowedForShownConfig(purchaseId);
         if (typeof window._lmPurchaseAllowedForShownConfig === 'function') return window._lmPurchaseAllowedForShownConfig(purchaseId);
-        return true;
+        return false;
     }
 
     /* ── Extracted functions ─────────────────────────────────────────── */

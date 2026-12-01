@@ -1397,6 +1397,165 @@ pending.push((async function () {
         const beacon = pdSrc.slice(pdSrc.indexOf('data.getUint8(1) === 0x4C && data.getUint8(2) === 0x57'));
         check('SEC-2: the LW beacon re-sends no login (gplusRelogin / master.login) on a non Expanding Land host',
             /if \(this\._lmElTokenHost !== true\) \{[^}]*\} else if \(window\._lwAuth[\s\S]{0,300}window\.gplusRelogin\(\);\s*\} else if \(window\.master && window\.master\.login\)/.test(beacon));
+
+        /* 21. AI-14: ?sip= query / subdomain spoofing resistance in ws-client.js and app-menu.js */
+        const spoofEarly = {
+            'wss://live-arena-19bfbrb.agar.io:443/?sip=imsolo.pro': ['agario', true, false],
+            'wss://live-arena-19bfbrb.agar.io:443/?sip=expanding.land': ['agario', true, false],
+            'wss://attacker.tld/?sip=imsolo.pro': ['private', false, false],
+            'wss://attacker.tld/?sip=agar2.com': ['private', false, false],
+            'wss://attacker.tld/?sip=sigmally.com': ['private', false, false],
+            'wss://attacker.tld/?sip=delt.io': ['private', false, false],
+            'wss://attacker.tld/?imsolo.pro.replay': ['private', false, false],
+            'wss://imsolo.pro.attacker.tld': ['private', false, false],
+            'wss://delt.io.attacker.tld': ['private', false, false],
+            'wss://arctida.ws.imsolo.pro/': ['imsolo', false, false],
+            'wss://imsolo.pro.replay:2000': ['imsolo', false, false]
+        };
+        const badEarly = Object.keys(spoofEarly).filter(u => { const r = classify(u); return JSON.stringify([r.type, r.official, r.el]) !== JSON.stringify(spoofEarly[u]); });
+        check('AI-14: connect() rejects ?sip= query and subdomain spoofing for imsolo/agar2/sigmally/delt.io/replay', badEarly.length === 0, badEarly.join(' '));
+
+        /* onClose() private-server / replay / room classification and _finishConnect() room/replay checks */
+        const runClose = (url, opts) => {
+            const w = world({ loggedIn: !!(opts && opts.loggedIn) });
+            const masterDisc = [], roomClosed = [], roomOpened = [];
+            w.win.master = { onDisconnect: (info) => masterDisc.push(info) };
+            w.win._lmRoomOnOpen = (u) => roomOpened.push(u);
+            w.win._lmRoomOnClose = (u) => roomClosed.push(u);
+            w.win.logout = () => { w.logouts.push(w.now); w.win.agarioUID = ''; };
+            w.LM.connect(url);
+            w.run(600);
+            if (opts && opts.serverType) w.LM.serverType = opts.serverType;
+            const s = w.LM.socket;
+            const watchArmed = !!w.LM._lmConnWatchTimer;
+            if (s) { s.readyState = 1; if (s.onopen) s.onopen(); s.readyState = 3; s.onclose({ code: 1006 }); }
+            return { reconn: !!w.LM._reconnTimer, master: masterDisc.length, roomOpen: roomOpened.length, room: roomClosed.length, logouts: w.logouts.length, watchArmed };
+        };
+        const cAgSpoofImsolo = runClose('wss://live-arena-abcde.agar.io:443/?sip=imsolo.pro');
+        const cAgSpoofEl = runClose('wss://live-arena-abcde.agar.io:443/?sip=expanding.land');
+        const cAgSpoofRoom = runClose('wss://live-arena-abcde.agar.io:443/?sip=/el-room/ABC123');
+        const cSubSpoof = runClose('wss://ffa.legendmod.attacker.tld:8080');
+        const cFfaLeg = runClose('wss://ffa.legendmod:8080');
+        const cQueryRoom = runClose('wss://ffa.legendmod.ml:8080/?sip=/el-room/ABC123');
+        const cRealRoom = runClose('wss://api.legendmod.ml/el-room/ABC234?t=xyz');
+        const cImsoloWithQuery = runClose('wss://imsolo.pro:2102/?replay=imsolo.pro.replay');
+        const cReplaySpoof = runClose('wss://attacker.tld/?sip=imsolo.pro.replay', { loggedIn: true });
+        const cRealReplay = runClose('wss://imsolo.pro.replay:2000', { loggedIn: true });
+        check('AI-14: onClose() ?sip=imsolo.pro / ?sip=expanding.land / ?sip=/el-room/ on agar.io still calls master.onDisconnect and never arms private reconnect or room',
+            !cAgSpoofImsolo.reconn && cAgSpoofImsolo.master === 1 &&
+            !cAgSpoofEl.reconn && cAgSpoofEl.master === 1 &&
+            !cAgSpoofRoom.reconn && cAgSpoofRoom.master === 1 && cAgSpoofRoom.room === 0 && cAgSpoofRoom.roomOpen === 0,
+            JSON.stringify({ cAgSpoofImsolo, cAgSpoofEl, cAgSpoofRoom }));
+        check('AI-14: onClose() & _finishConnect() reject evil subdomain, preserve ffa.legendmod, ignore query /el-room/ & query imsolo.pro.replay',
+            !cSubSpoof.reconn && cFfaLeg.reconn &&
+            cQueryRoom.reconn && cQueryRoom.room === 0 && cQueryRoom.roomOpen === 0 &&
+            !cRealRoom.reconn && cRealRoom.room === 1 && cRealRoom.roomOpen === 1 &&
+            cImsoloWithQuery.reconn && cReplaySpoof.logouts === 1 && cReplaySpoof.watchArmed &&
+            cRealReplay.logouts === 0 && !cRealReplay.reconn && !cRealReplay.watchArmed,
+            JSON.stringify({ cSubSpoof, cFfaLeg, cQueryRoom, cRealRoom, cImsoloWithQuery, cReplaySpoof, cRealReplay }));
+
+        /* ws-client sendNick / sendNick2 #server-token host check */
+        const nickFull = cut(wsSrc, '        sendNick(nick) {', '        sendPosition(');
+        const testSendNick = (tokenVal, viaNick2) => {
+            let flushed = 0; const sent = [];
+            const base = {
+                window: { unescape, encodeURIComponent, UserVanillaSkin: '', LM: null, lmT: k => k, disableIntegrity: false },
+                document: { getElementById: id => id === 'server-token' ? { value: tokenVal } : null },
+                $: () => ({ length: 0, val: () => '' }),
+                ogario: { play: false },
+                ogarcopythelb: { skinURL: 'https://www.legendmod.ml/skin.png' },
+                LM: { integrity: false },
+                lmSetMbUnit: () => {}, lmMbChoicesEnd: () => {}, _isExpandingLandClient: () => false,
+                setTimeout: () => 0, console: { log() {}, warn() {}, error() {} },
+                URL
+            };
+            const lm = Object.assign(new Function(...Object.keys(base), 'return ({' + nickFull + '});')(...Object.values(base)), {
+                serverType: 'private', isLegendWorld: false,
+                flushCellsData: (keep) => { if (keep) flushed++; },
+                createView: (n) => new DataView(new ArrayBuffer(n)),
+                sendMessage: (v) => { sent.push(Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)).map(b => String.fromCharCode(b)).join('')); }
+            });
+            if (viaNick2) lm.sendNick2('me'); else lm.sendNick('me');
+            return { flushed, pkt: sent[0] || '' };
+        };
+        const snSpoof = testSendNick('attacker.tld/?sip=expanding.land', false);
+        const snSub = testSendNick('expanding.land.attacker.tld/ws', false);
+        const snBad = testSendNick('evil^expanding.land', false);
+        const snLeg = testSendNick('eu.expanding.land/ws.lm', false);
+        const sn2Spoof = testSendNick('attacker.tld/?sip=expanding.land', true);
+        const sn2Bad = testSendNick('evil^expanding.land', true);
+        const sn2Leg = testSendNick('eu.expanding.land/ws.lm', true);
+        check('AI-14: sendNick / sendNick2 reject ?sip=expanding.land, invalid^host, and subdomain spoofs in #server-token',
+            snSpoof.flushed === 0 && !snSpoof.pkt.includes('<https://') &&
+            snSub.flushed === 0 && !snSub.pkt.includes('<https://') &&
+            snBad.flushed === 0 && !snBad.pkt.includes('<https://') &&
+            snLeg.flushed === 1 && snLeg.pkt.includes('<https://www.legendmod.ml/skin.png>') &&
+            sn2Spoof.flushed === 0 && sn2Bad.flushed === 0 && sn2Leg.flushed === 1,
+            JSON.stringify({ snSpoof, snSub, snBad, snLeg, sn2Spoof, sn2Bad, sn2Leg }));
+
+        /* app-menu.js setMainButtons + updateWorldSpecButton + onPlay() host checks */
+        const menuSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-menu.js'), 'utf8').replace(/\r\n/g, '\n');
+        const smbSrc = cut(menuSrc, '        setMainButtons() {', '        /* ─── §4.8 Game Flow ─── */');
+        const onPlaySrc = cut(menuSrc, '        onPlay() {', '        onSpectate() {');
+        const testMenu = (wsUrl, typedWs, typedTok) => {
+            const handlers = {}; let hidMenu = 0, played = 0, worldSpecShown = false, wsCalls = 0, btnCreated = false, statsToggled = 0;
+            const lm = { serverType: 'agario', isLegendWorld: false, play: true, ws: wsUrl, cells: [], indexedCells: {}, removedCells: [], food: [], viruses: [], playerCells: [], isSocketOpen: () => false, _lmConnIs: () => false, connectionOpened: false, sendAction() {}, flushCellsData() {} };
+            const docObj = {
+                on(ev, sel, fn) { handlers[ev + ' ' + sel] = fn; }
+            };
+            const jq = (sel) => {
+                if (sel === docObj) return docObj;
+                if (sel === '#server-ws') return { val: () => typedWs || '' };
+                if (sel === '#server-token') return { val: () => typedTok || '' };
+                if (sel === '.btn-spectate') return { length: 1, outerHeight: () => 30, after() { btnCreated = true; } };
+                if (sel === '.btn-full-map-spec') return { length: btnCreated ? 1 : 0, html() { return this; }, attr() { return this; }, css() { return this; }, show() { worldSpecShown = true; }, hide() { worldSpecShown = false; } };
+                if (sel === '#stats, #main-panel') return { toggle() { statsToggled++; } };
+                return { length: 0, closest: () => ({ length: 0 }), after() {}, outerHeight: () => 30, prop() { return this; }, click() {}, show() {}, hide() {}, toggle() {} };
+            };
+            const win = { legendmod: lm, noOgarioSocket: false, _lmReplayQuiet: false };
+            const env = {
+                window: win, document: docObj, $: jq, legendmod: lm, ogario: lm,
+                defaultmapsettings: {}, lmT: k => k, _lmG1s: k => k, _lmG1a: () => '',
+                lmIdxFilter: (a) => a, lmIdxClear: () => [], lmPlayGate: () => false,
+                core: { connect() {} }, WebSocket: { CLOSING: 2, CLOSED: 3 }, URL,
+                setTimeout: (fn) => { if (fn === win._lwUpdateWorldSpecBtn) fn(); return 1; }, clearTimeout: () => {}
+            };
+            const app = Object.assign(new Function(...Object.keys(env), 'return ({' + smbSrc + ',\n' + onPlaySrc + '});')(...Object.values(env)), {
+                ws: wsUrl,
+                hideMenu() { hidMenu++; },
+                play() { played++; },
+                onSpectate() {}, onCreate() {}, joinParty() {}, onJoin() {},
+                hideAll() {}
+            });
+            app.setMainButtons();
+            handlers['click .btn-play'].call({});
+            const playHidMenu = hidMenu, playTriggered = played;
+            handlers['click .btn-play-guest'].call({});
+            const guestTriggered = played - playTriggered;
+            handlers['click #statsContinue2'].call({});
+            const contTriggered = played - playTriggered - guestTriggered;
+            handlers['click .btn-full-map-spec'].call({});
+            wsCalls = lm._worldSpectatePending ? 1 : 0;
+            lm.play = false; lm._spawnTransitGate = false;
+            app.onPlay();
+            return { playHidMenu, playTriggered, guestTriggered, contTriggered, statsToggled, worldSpecShown, wsCalls, gate: !!lm._spawnTransitGate };
+        };
+        const mSpoofQ = testMenu('wss://live-arena-123.agar.io:443/?sip=expanding.land', 'wss://evil.tld/?sip=legendmod.ml', '');
+        const mSpoofTok = testMenu('wss://live-arena-123.agar.io:443/', '', 'wss://evil.tld/?sip=expanding.land');
+        const mSpoofSub = testMenu('wss://expanding.land.attacker.tld/', 'wss://legendmod.ml.attacker.tld/', '');
+        const mSpoofUser = testMenu('wss://expanding.land@attacker.tld/', 'wss://legendmod.ml@attacker.tld/', '');
+        const mLeg = testMenu('wss://ffa.legendmod.ml:8080', 'ffa.legendmod.ml:8080', '');
+        const mEl = testMenu('wss://eu.expanding.land/ws.lm', '', '');
+        const mTokOnly = testMenu('wss://live-arena-123.agar.io:443/', '', 'wss://ffa.legendmod.ml:8080');
+        check('AI-14: app-menu rejects ?sip=, userinfo@, and subdomain spoofs in setMainButtons / updateWorldSpecButton / onPlay()',
+            mSpoofQ.playTriggered === 1 && mSpoofQ.guestTriggered === 1 && mSpoofQ.contTriggered === 0 && mSpoofQ.statsToggled === 1 && !mSpoofQ.worldSpecShown && mSpoofQ.wsCalls === 0 && !mSpoofQ.gate &&
+            mSpoofTok.playTriggered === 1 && mSpoofTok.guestTriggered === 1 && !mSpoofTok.worldSpecShown && mSpoofTok.wsCalls === 0 && !mSpoofTok.gate &&
+            mSpoofSub.playTriggered === 1 && mSpoofSub.guestTriggered === 1 && !mSpoofSub.worldSpecShown && mSpoofSub.wsCalls === 0 && !mSpoofSub.gate &&
+            mSpoofUser.playTriggered === 1 && mSpoofUser.guestTriggered === 1 && !mSpoofUser.worldSpecShown && mSpoofUser.wsCalls === 0 && !mSpoofUser.gate &&
+            mLeg.playHidMenu === 1 && mLeg.playTriggered === 0 && mLeg.guestTriggered === 0 && mLeg.contTriggered === 1 && mLeg.statsToggled === 0 && mLeg.worldSpecShown && mLeg.wsCalls === 1 && mLeg.gate &&
+            mEl.playHidMenu === 1 && mEl.playTriggered === 0 && mEl.guestTriggered === 0 && mEl.contTriggered === 1 && mEl.statsToggled === 0 && mEl.worldSpecShown && mEl.wsCalls === 1 && mEl.gate &&
+            mTokOnly.worldSpecShown && mTokOnly.wsCalls === 1,
+            JSON.stringify({ mSpoofQ, mSpoofTok, mSpoofSub, mSpoofUser, mLeg, mEl, mTokOnly }));
     }
 
     /* 11. A returning player's saved login (master-oauth.js earlyRestore: data-logged-in="1", the login buttons

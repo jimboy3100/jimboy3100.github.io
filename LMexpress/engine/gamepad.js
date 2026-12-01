@@ -1,3 +1,4 @@
+// @ts-check
 /* Legend Mod gamepad / controller support (standard browser Gamepad API).
  * Always on: it reads the pads only while one is connected (gamepadconnected starts the frame
  * loop, which ends when none is left), so without a controller it costs nothing. The old option
@@ -22,9 +23,11 @@
      * the fixed map from before the buttons could be changed. */
     /* the texts come from the language packs (developers/i18n/src/game2.json); the key itself when the
      * translations are not loaded (unit tests) */
+    /** @param {string} key @returns {string} */
     function T(key) { return window.lmT ? window.lmT(key) : key; }
     /* button names: letters and LB/RB/LT/RT/LS/RS are printed on the pads (i18n-ok); the rest is translated,
      * read anew each time (LMGamepad.BUTTON_NAMES is a getter) so a language change shows at once */
+    /** @returns {string[]} */
     function buttonNames() {
         return ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', T('game2.gpBack'), T('game2.gpStart'), 'LS', 'RS', // i18n-ok: pad labels
             T('game2.gpUp'), T('game2.gpDown'), T('game2.gpLeft'), T('game2.gpRight')];
@@ -34,6 +37,7 @@
     /* the key names of the buttons in the hotkeys fields, like 'MOUSE RIGHT' (i18n-ok: key names) */
     var KEY_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'BACK', 'START', 'LS', 'RS', 'UP', 'DOWN', 'LEFT', 'RIGHT'];
     var START = 9;
+    /** @type {Record<number, string>} */
     var DEFAULT_MAP = {
         0: 'hk-split',        // A
         1: 'hk-macroFeed',    // B (held: macro feed)
@@ -45,18 +49,22 @@
     };
     /* The gamepad's own actions of older versions are the hotkey commands that do the same: a
      * stored or imported map is read with these (saved again only when it changes). */
+    /** @type {Record<string, string>} */
     var OLD_ACTIONS = { split: 'hk-split', feed: 'hk-macroFeed', doubleSplit: 'hk-doubleSplit', split16: 'hk-split16', multiboxSwap: 'hk-multiboxswap', respawn: 'hk-quickResp' };
+    /** @type {Record<number, number>} */
     var TRIGGERS = { 6: 1, 7: 1 };  // LT, RT: analog, pressed from the trigger threshold
     var AXIS_MOVE_X = 0, AXIS_MOVE_Y = 1, AXIS_ZOOM = 3;
     var DEAD_ZONE = 0.2;
     var ZOOM_INTERVAL = 50;  // ms between zoom wheel steps
     var ZOOM_STRENGTH = 24;  // wheel deltaY at full tilt per step (120 = one mouse wheel notch)
     /* actions that still work while the menu is open */
+    /** @type {Record<string, number>} */
     var MENU_ACTIONS = { menu: 1, 'hk-quickResp': 1 };
     var STORE_KEY = 'lmGamepad';
     /* the tuning settings: [min, max, default] for numbers, the default for toggles. The
      * defaults give the behaviour from before they existed (stick range 0.45 of the screen,
      * linear, zoom 24 per step, triggers at half way, no vibration). */
+    /** @type {LmGamepadOptsDef} */
     var OPTS = {
         gamepadDeadzone: [0.05, 0.5, 0.2],
         gamepadMoveRange: [0.15, 1, 0.45],
@@ -70,21 +78,28 @@
     };
 
     var running = false;
+    /** @type {Record<string, boolean>} */
     var prevPressed = {};    // "padIndex:button" -> bool
+    /** @type {Record<string, boolean>} */
     var holdActive = {};     // hotkey id -> keyDown sent, keyUp not yet
+    /** @type {[number, number] | null} */
     var lastMove = null;
     var aimPt = { x: 0, y: 0, mass: 0 }; // the controlled player on screen, filled each frame (lmPlayerPoint)
     var lastZoomAt = 0;
+    /** @type {Record<string, boolean>} */
     var announced = {};
     var lastPadIndex = -1;   // pad that pressed a button last (vibration on death)
     var suspended = false;   // the Gamepad window is open: buttons are tested there, not used
+    /** @type {Record<number, string> | null} */
     var map = null;          // current button map (from storage, else the defaults)
 
+    /** @param {object} o @param {string | number} k @returns {boolean} */
     function hasOwn(o, k) {
         return Object.prototype.hasOwnProperty.call(o, k);
     }
 
     /* an action name that can be stored, else null (an old own action is its hotkey command) */
+    /** @param {unknown} a @returns {string | null} */
     function cleanAction(a) {
         if (typeof a !== 'string') return null;
         if (a === 'none' || a === 'menu') return a;
@@ -93,20 +108,25 @@
     }
 
     /* what a button without a command does: Start opens the menu, the others nothing */
+    /** @param {number} i @returns {string} */
     function freed(i) { return i === START ? 'menu' : 'none'; }
 
     /* a full map (one entry per button) from anything: unusable entries keep their default. A
      * command merged into another or removed (the core's lmRenameOldHotkeys, the same rule as for
      * the keys) is renamed, or its button is free. */
+    /** @param {unknown} m @returns {Record<number, string>} */
     function cleanMap(m) {
+        /** @type {Record<number, string>} */
         var out = {};
         var ok = m && typeof m === 'object' && !Array.isArray(m);
+        var rec = /** @type {Record<string, unknown>} */ (m);
         for (var i = 0; i < BUTTON_COUNT; i++) {
-            var v = ok && hasOwn(m, String(i)) ? cleanAction(m[i]) : null;
+            var v = ok && hasOwn(rec, String(i)) ? cleanAction(rec[i]) : null;
             out[i] = v || (hasOwn(DEFAULT_MAP, i) ? DEFAULT_MAP[i] : 'none');
         }
         if (typeof window.lmRenameOldHotkeys === 'function') {
             try {
+                /** @type {Record<string, string>} */
                 var hk = {};
                 for (var j = 0; j < BUTTON_COUNT; j++) if (/^hk-/.test(out[j])) hk['PAD ' + j] = out[j];
                 if (window.lmRenameOldHotkeys(hk)) {
@@ -118,9 +138,10 @@
     }
 
     /* one tuning value made to fit, or undefined when it cannot be used */
+    /** @param {string} k @param {unknown} v @returns {number | boolean | undefined} */
     function cleanOpt(k, v) {
         if (!hasOwn(OPTS, k)) return undefined;
-        var d = OPTS[k];
+        var d = OPTS[/** @type {keyof LmGamepadOpts} */ (k)];
         if (typeof d === 'boolean') return typeof v === 'boolean' ? v : undefined;
         if (typeof v !== 'number' || !isFinite(v)) return undefined;
         /* the settings schema of the core (range and slider step), so a value set here is the
@@ -132,30 +153,36 @@
         return Math.min(d[1], Math.max(d[0], v));
     }
 
+    /** @param {unknown} o @returns {Partial<LmGamepadOpts>} */
     function cleanOpts(o) {
+        /** @type {Record<string, number | boolean>} */
         var out = {};
         if (!o || typeof o !== 'object' || Array.isArray(o)) return out;
+        var rec = /** @type {Record<string, unknown>} */ (o);
         for (var k in OPTS) {
-            if (!hasOwn(o, k)) continue;
-            var v = cleanOpt(k, o[k]);
+            if (!hasOwn(rec, k)) continue;
+            var v = cleanOpt(k, rec[k]);
             if (v !== undefined) out[k] = v;
         }
         return out;
     }
 
     /* the stored config ({ v, map }) checked: anything else gives the defaults */
+    /** @param {unknown} c @returns {{ v: number, map: Record<number, string> }} */
     function cleanConfig(c) {
         var out = { v: 1, map: cleanMap(null) };
         if (!c || typeof c !== 'object' || Array.isArray(c)) return out;
-        out.map = cleanMap(c.map);
+        out.map = cleanMap(/** @type {{ map?: unknown }} */ (c).map);
         return out;
     }
 
+    /** @returns {Storage | null} */
     function storage() {
         try { return window.localStorage || null; } catch (e) { return null; }
     }
 
     function load() {
+        /** @type {unknown} */
         var c = null;
         try {
             var ls = storage();
@@ -169,6 +196,7 @@
     }
 
     /* false when the storage is full or blocked (the change still applies until a reload) */
+    /** @returns {boolean} */
     function save() {
         try {
             var ls = storage();
@@ -178,11 +206,13 @@
         } catch (e) { return false; }
     }
 
+    /** @returns {Record<string, unknown> | null} */
     function settings() {
         return window.legendmod5 || null;
     }
 
     /* stick dead zone from the settings slider (0.05-0.5), else the default */
+    /** @returns {number} */
     function deadZone() {
         var s = window.legendmod5;
         var v = s ? Number(s.gamepadDeadzone) : NaN;
@@ -190,25 +220,34 @@
     }
 
     /* a tuning value from the settings, else its default */
+    /**
+     * @template {keyof LmGamepadOpts} K
+     * @param {K} k
+     * @returns {LmGamepadOpts[K]}
+     */
     function opt(k) {
-        if (k === 'gamepadDeadzone') return deadZone();
+        if (k === 'gamepadDeadzone') return /** @type {LmGamepadOpts[K]} */ (deadZone());
         var s = settings();
         var v = s ? cleanOpt(k, s[k]) : undefined;
-        if (v !== undefined) return v;
-        return typeof OPTS[k] === 'boolean' ? OPTS[k] : OPTS[k][2];
+        if (v !== undefined) return /** @type {LmGamepadOpts[K]} */ (v);
+        var d = OPTS[k];
+        return /** @type {LmGamepadOpts[K]} */ (typeof d === 'boolean' ? d : d[2]);
     }
 
+    /** @returns {LmGamepadOpts} */
     function currentOpts() {
+        /** @type {Record<string, number | boolean>} */
         var o = {};
-        for (var k in OPTS) o[k] = opt(k);
-        return o;
+        for (var k in OPTS) o[k] = opt(/** @type {keyof LmGamepadOpts} */ (k));
+        return /** @type {LmGamepadOpts} */ (/** @type {unknown} */ (o));
     }
 
     /* writes tuning values into the gameplay settings and saves them like the menu does */
+    /** @param {unknown} o */
     function applyOpts(o) {
         var s = settings();
         if (!s) return;
-        var c = cleanOpts(o);
+        var c = /** @type {Record<string, number | boolean>} */ (cleanOpts(o));
         for (var k in c) s[k] = c[k];
         try {
             var a = window.application;
@@ -218,44 +257,57 @@
         watchDeath();
     }
 
+    /** @returns {Gamepad[]} */
     function pads() {
+        /** @type {Gamepad[]} */
         var list = [];
         try {
             var g = navigator.getGamepads ? navigator.getGamepads() : [];
-            for (var i = 0; g && i < g.length; i++) if (g[i] && g[i].connected !== false) list.push(g[i]);
+            for (var i = 0; g && i < g.length; i++) {
+                var gp = g[i];
+                if (gp && gp.connected !== false) list.push(gp);
+            }
         } catch (e) { }
         return list;
     }
 
+    /** @param {unknown} s @returns {string} */
     function esc(s) {
+        /** @type {Record<string, string>} */
+        var m = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '/': '&#x2F;' };
         return String(s).replace(/[&<>"'\/]/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '/': '&#x2F;' }[c];
+            return m[c];
         });
     }
 
+    /** @param {Gamepad | null | undefined} pad */
     function announce(pad) {
         if (!pad || announced[pad.index + ':' + pad.id]) return;
         announced[pad.index + ':' + pad.id] = true;
         try { if (window.toastr) window.toastr.info(T('game2.gpConnected') + ' ' + esc(pad.id)); } catch (e) { }
     }
 
+    /** @returns {HTMLElement | null} */
     function canvasEl() {
         return document.getElementById('canvas');
     }
 
+    /** @returns {boolean} */
     function menuOpen() {
         var ov = document.getElementById('overlays');
         if (!ov || ov.style.display === 'none') return false;
         return ov.offsetParent !== null || ov.offsetHeight > 0;
     }
 
+    /** @returns {boolean} */
     function typing() {
-        var a = document.activeElement;
+        var a = /** @type {HTMLElement | null} */ (document.activeElement);
         if (!a) return false;
         var t = a.tagName;
         return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || a.isContentEditable === true;
     }
 
+    /** @param {number} x @param {number} y */
     function mouseAt(x, y) {
         var c = canvasEl();
         if (!c) return;
@@ -263,26 +315,30 @@
     }
 
     /* same events as the mobile pinch zoom (LMmobile.js wheel()) */
+    /** @param {number} dy */
     function wheel(dy) {
         var c = canvasEl();
         if (!c) return;
         var cx = window.innerWidth / 2, cy = window.innerHeight / 2;
+        /** @type {WheelEventInit & { detail?: number }} */
         var o = { deltaY: dy, deltaMode: 0, clientX: cx, clientY: cy, bubbles: true, cancelable: true };
         c.dispatchEvent(new WheelEvent('wheel', o));
         o.detail = dy > 0 ? 1 : -1;
         c.dispatchEvent(new WheelEvent('mousewheel', o));
         try {
-            var ff = new Event('DOMMouseScroll', { bubbles: true, cancelable: true });
+            var ff = /** @type {Event & { detail?: number, axis?: number }} */ (new Event('DOMMouseScroll', { bubbles: true, cancelable: true }));
             ff.detail = dy / 120;
             ff.axis = 2;
             document.dispatchEvent(ff);
         } catch (e) { }
     }
 
+    /** @returns {Record<string, LmHotkeyCommand> | null} */
     function hotkeys() {
         return window.hotkeysCommand || (typeof hotkeysCommand !== 'undefined' ? hotkeysCommand : null);
     }
 
+    /** @param {string} id @returns {LmHotkeyCommand | null} */
     function hotkey(id) {
         try {
             var h = hotkeys();
@@ -290,6 +346,7 @@
         } catch (e) { return null; }
     }
 
+    /** @param {string} id @param {boolean} [up] @returns {boolean} */
     function hk(id, up) {
         try {
             var c = hotkey(id);
@@ -300,16 +357,19 @@
     }
 
     /* a hotkey with a keyUp is held (macro feed, scan trick...): down while the button is */
+    /** @param {string} id @returns {boolean} */
     function isHold(id) {
         if (id === 'hk-macroFeed') return true;
         var c = hotkey(id);
         return !!(c && typeof c.keyUp === 'function');
     }
 
+    /** @returns {LmApplication | null} */
     function app() {
         return window.application || null;
     }
 
+    /** @param {Gamepad | null | undefined} pad @returns {boolean} */
     function canVibrate(pad) {
         return !!(pad && ((pad.vibrationActuator && typeof pad.vibrationActuator.playEffect === 'function') ||
             (pad.hapticActuators && pad.hapticActuators[0] && typeof pad.hapticActuators[0].pulse === 'function')));
@@ -317,10 +377,12 @@
 
     /* short rumble where the browser and the pad have one; only with the option on, except
      * the window's test button (force) */
+    /** @param {Gamepad | null | undefined} pad @param {number} ms @param {number} strength @param {boolean} [force] @returns {boolean} */
     function rumble(pad, ms, strength, force) {
         if (!pad || (!force && !opt('gamepadVibrate'))) return false;
         try {
             var a = pad.vibrationActuator;
+            /** @type {Promise<unknown> | null} */
             var r = null;
             if (a && typeof a.playEffect === 'function') {
                 r = a.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: strength, weakMagnitude: strength });
@@ -333,17 +395,20 @@
         return false;
     }
 
+    /** @param {number} i @returns {Gamepad | null} */
     function padByIndex(i) {
         var list = pads();
         for (var p = 0; p < list.length; p++) if (list[p].index === i) return list[p];
         return list[0] || null;
     }
 
+    /** @param {string} action @returns {boolean} */
     function isSplit(action) {
         return /^hk-/.test(action) && /split/i.test(action) && !/^hk-show/.test(action);
     }
 
     /* held hotkeys: keyUp for the ones let go, keyDown for the newly wanted */
+    /** @param {Record<string, boolean>} wanted */
     function setHolds(wanted) {
         var id;
         for (id in holdActive) {
@@ -363,6 +428,7 @@
 
     /* a button press runs the same command as its key; the pad's own limits: the swap only between
      * existing units, and Start toggles the menu */
+    /** @param {string} action */
     function run(action) {
         var a = app();
         switch (action) {
@@ -385,12 +451,14 @@
         lastMove = null;
     }
 
+    /** @param {GamepadButton | null | undefined} b @returns {boolean} */
     function pressed(b) {
         return !!(b && (b.pressed || (typeof b.value === 'number' && b.value > 0.5)));
     }
 
     /* button i down. LT and RT go by the trigger threshold when the pad reports how far they
      * are pulled (a digital trigger reports 1, or 0 with 'pressed'). */
+    /** @param {GamepadButton | null | undefined} b @param {number} i @param {number} thr @returns {boolean} */
     function buttonDown(b, i, thr) {
         if (!b) return false;
         if (TRIGGERS[i] && typeof b.value === 'number' && b.value > 0) return b.value >= thr;
@@ -399,19 +467,21 @@
 
     /* stick (x, y) -> offset from the screen centre as a part of the stick range (-1..1 each),
      * or null inside the dead zone. Curve 1 is linear; above 1 small tilts move less. */
+    /** @param {unknown} x @param {unknown} y @param {number} dz @param {number} curve @param {boolean} [invX] @param {boolean} [invY] @returns {[number, number] | null} */
     function stickOffset(x, y, dz, curve, invX, invY) {
-        x = Number(x) || 0;
-        y = Number(y) || 0;
-        var m = Math.sqrt(x * x + y * y);
+        var nx = Number(x) || 0;
+        var ny = Number(y) || 0;
+        var m = Math.sqrt(nx * nx + ny * ny);
         if (!(m > dz)) return null;
         var t = Math.min(1, (m - dz) / (1 - dz));
         if (curve !== 1) t = Math.pow(t, curve);
         var k = t / m;
-        return [(invX ? -x : x) * k, (invY ? -y : y) * k];
+        return [(invX ? -nx : nx) * k, (invY ? -ny : ny) * k];
     }
 
     /* dead zone for a stick that drifts this far at rest: the drift plus a margin, rounded up to
      * the slider step and kept in the slider range */
+    /** @param {unknown} drift @returns {number} */
     function suggestDeadzone(drift) {
         var d = Number(drift);
         if (!isFinite(d) || d < 0) d = 0;
@@ -430,15 +500,18 @@
         var list = pads();
         if (!list.length) { running = false; release(); watchDeath(); return; }
         if (!map) load();
+        var m = /** @type {Record<number, string>} */ (map);
         var off = away() || suspended;
         /* a key field of the Hotkeys window has the focus: a pressed button is bound to its command */
         var field = off ? null : bindField();
         var blockAll = off || !!field || (typing() && !menuOpen());
         var blockGame = off || typing() || menuOpen();
         var thr = opt('gamepadTrigger');
+        /** @type {Record<string, boolean>} */
         var holdWanted = {};
         var moved = false;
         var zoomed = false;
+        /** @type {Record<string, boolean>} */
         var present = {};
         for (var p = 0; p < list.length; p++) {
             var pad = list[p];
@@ -446,7 +519,7 @@
             announce(pad);
             var buttons = pad.buttons || [];
             for (var bi = 0; bi < BUTTON_COUNT; bi++) {
-                var action = map[bi];
+                var action = m[bi];
                 var isDown = buttonDown(buttons[bi], bi, thr);
                 var id = pad.index + ':' + bi;
                 var was = !!prevPressed[id];
@@ -534,11 +607,11 @@
         requestAnimationFrame(frame);
     }
 
-    window.addEventListener('gamepadconnected', function (e) {
+    window.addEventListener('gamepadconnected', /** @param {GamepadEvent} e */ function (e) {
         if (e && e.gamepad) announce(e.gamepad);
         start();
     });
-    window.addEventListener('gamepaddisconnected', function (e) {
+    window.addEventListener('gamepaddisconnected', /** @param {GamepadEvent} e */ function (e) {
         if (!e || !e.gamepad) return;
         delete announced[e.gamepad.index + ':' + e.gamepad.id];
         var pre = e.gamepad.index + ':';
@@ -549,6 +622,7 @@
      * the player you control ('playerDied' active: the main player or a unit), or the last of your
      * players (scope 'all'); a background player's death while you steer another one does not. */
     var deathOn = false;
+    /** @param {LmEventMap['playerDied']} [e] */
     function onDeath(e) {
         if (e && !e.active && e.scope !== 'all') return;
         if (!suspended && pads().length) rumble(padByIndex(lastPadIndex), 300, 0.8);
@@ -569,13 +643,16 @@
     start();
 
     /* ── The Hotkeys window binds the buttons (ogario.v4.js hotkeysSetup) ── */
+    /** @returns {LmHotkeysSetup | null} */
     function hkSetup() { return window.legendmod6 || null; }
     /* the key field of the Hotkeys window that has the focus, else null */
+    /** @returns {Element | null} */
     function bindField() {
         var a = document.activeElement;
         if (!a || a.tagName !== 'INPUT' || !a.id || !/^hk-/.test(a.id) || !a.classList || !a.classList.contains('custom-key-in')) return null;
         return a.closest && a.closest('#hotkeys') ? a : null;
     }
+    /** @param {Element} field @param {number} i */
     function bindPress(field, i) {
         var h = hkSetup();
         try { if (h && typeof h.setHotkey === 'function') h.setHotkey('PAD ' + KEY_NAMES[i], field.id); } catch (e) { }
@@ -586,22 +663,28 @@
         try { if (h && typeof h.showAllKeys === 'function') h.showAllKeys(); } catch (e) { }
     }
     /* 'PAD A' -> 0, else -1 */
+    /** @param {string} key @returns {number} */
     function padIndex(key) {
         var m = /^PAD ([A-Z]+)$/.exec(String(key || ''));
         return m ? KEY_NAMES.indexOf(m[1]) : -1;
     }
     /* the buttons of a command, as key names */
+    /** @param {string} cmd @returns {string[]} */
     function keysOf(cmd) {
         if (!map) load();
+        var m = /** @type {Record<number, string>} */ (map);
+        /** @type {string[]} */
         var out = [];
-        for (var i = 0; i < BUTTON_COUNT; i++) if (map[i] === cmd) out.push('PAD ' + KEY_NAMES[i]);
+        for (var i = 0; i < BUTTON_COUNT; i++) if (m[i] === cmd) out.push('PAD ' + KEY_NAMES[i]);
         return out;
     }
     /* a command's buttons are free (Start: the menu again); in memory until commit (the Hotkeys window saves it right after) */
+    /** @param {string} cmd */
     function freeCommand(cmd) {
         if (!map) load();
+        var m = /** @type {Record<number, string>} */ (map);
         setHolds({});
-        for (var i = 0; i < BUTTON_COUNT; i++) if (map[i] === cmd) map[i] = freed(i);
+        for (var i = 0; i < BUTTON_COUNT; i++) if (m[i] === cmd) m[i] = freed(i);
     }
 
     /* the Gamepad window: LMexpress/modules/gamepad-ui.js, loaded the first time it opens by the one
@@ -642,10 +725,11 @@
             var a = cleanAction(action);
             if (!(i >= 0 && i < BUTTON_COUNT) || i !== Math.floor(i) || !a) return false;
             if (!map) load();
-            if (map[i] === a) return true;
+            var m = /** @type {Record<number, string>} */ (map);
+            if (m[i] === a) return true;
             /* a hotkey held on the button being changed goes up first */
             setHolds({});
-            map[i] = a;
+            m[i] = a;
             save();
             fieldsChanged();
             return true;
@@ -666,9 +750,10 @@
         bind: function (i, cmd) {
             if (!(i >= 0 && i < BUTTON_COUNT) || i !== Math.floor(i) || typeof cmd !== 'string' || !/^hk-[A-Za-z0-9_-]{1,40}$/.test(cmd)) return null;
             if (!map) load();
-            var was = map[i];
+            var m = /** @type {Record<number, string>} */ (map);
+            var was = m[i];
             freeCommand(cmd);
-            map[i] = cmd;
+            m[i] = cmd;
             return was;
         },
         free: freeCommand,
@@ -684,8 +769,12 @@
         getOpts: currentOpts,
         setOpts: applyOpts,
         resetOpts: function () {
+            /** @type {Record<string, number | boolean>} */
             var o = {};
-            for (var k in OPTS) o[k] = typeof OPTS[k] === 'boolean' ? OPTS[k] : OPTS[k][2];
+            for (var k in OPTS) {
+                var d = OPTS[/** @type {keyof LmGamepadOpts} */ (k)];
+                o[k] = typeof d === 'boolean' ? d : d[2];
+            }
             applyOpts(o);
         },
         /* Gamepad window open: the buttons are only shown there, not used in the game */

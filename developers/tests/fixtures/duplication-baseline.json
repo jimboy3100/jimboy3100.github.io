@@ -59,7 +59,6 @@
    "LMexpress/modules/shop/skin-shop-core.js"
   ],
   "_lmPurchaseAllowedForShownConfig": [
-   "LMexpress/modules/shop/shop-buy-skin.js",
    "LMexpress/modules/shop/shop-config-validation.js",
    "LMexpress/modules/shop/shop-payment.js"
   ],

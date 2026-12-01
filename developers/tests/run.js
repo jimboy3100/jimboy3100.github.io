@@ -11,11 +11,14 @@
 // LM_TEST_ONLINE=1 turns the guard off for a deliberate live run.
 //
 // Usage: node developers/tests/run.js [--secs N] [--only desktop|mobile] [--probes a,b] [--limit N] [--keep]
-//                                     [--full] [--jobs N] [--prune DAYS] [--node]
+//                                     [--full] [--jobs N] [--prune DAYS] [--node] [--tests a,b] [--node-only]
 // Default: the fast set, without the slow probes (the SLOW list in run.js), desktop and mobile side by side.
 // --full: every probe (the coordinator's check before a version bump). --quick is the default and still accepted.
 // --node: run the node tests (every developers/tests/*.js but the tools run.js, smoke.js, crlf.js)
 //   instead of the browser runs, --jobs at once (default 4), each at most 300 s.
+// --tests a,b: (with --node) only run these node tests (names without .js), e.g. --tests hotkeysrestore,importlive.
+// --node-only: (with --node) exclude the node tests that spawn headless Chrome
+//   (agarloader, cellcolors, dlphones, glbatch, menuhudtaps, skinbanks, skinqueue).
 // --jobs N: up to N headless Chromes at once (default 2: desktop and mobile side by side; 1 is the old
 //   sequential run); more splits each mode's probes into parts (probes sharing a name prefix,
 //   e.g. plugins-*, stay together and in order), each part in its own page with its own page-error check.
@@ -34,7 +37,12 @@ const here = __dirname;
 const repo = path.resolve(here, '..', '..');
 const outRoot = path.join(here, 'out');
 const args = process.argv.slice(2);
-const argVal = (name, def) => { const i = args.indexOf(name); return i >= 0 && args[i + 1] ? args[i + 1] : def; };
+const argVal = (name, def) => {
+  const i = args.indexOf(name);
+  if (i >= 0 && args[i + 1]) return args[i + 1];
+  const eq = args.find(a => a.startsWith(name + '='));
+  return eq ? eq.slice(name.length + 1) : def;
+};
 if (args.includes('--help') || args.includes('-h')) {
   console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter(l => l.startsWith('//')).map(l => l.slice(3)).join('\n'));
   process.exit(0);
@@ -46,6 +54,10 @@ const pick = String(argVal('--probes', process.env.SMOKE_PROBES || '')).split(',
 /* the fast set is the default (owner: the updates waited on the tests); --full runs every probe */
 const quick = !(args.includes('--full') || process.env.SMOKE_FULL === '1');
 const nodeTests = args.includes('--node');
+/* only these node tests (names without .js), e.g. --tests hotkeysrestore,importlive */
+const testPick = String(argVal('--tests', '')).split(',').map(s => s.trim().replace(/\.js$/, '')).filter(Boolean);
+const testArgPresent = args.includes('--tests') || args.some(a => a.startsWith('--tests='));
+const nodeOnly = args.includes('--node-only');
 const jobs = Math.max(1, Math.floor(Number(argVal('--jobs', process.env.SMOKE_JOBS || (nodeTests ? 4 : 2)))) || 1);
 const keep = args.includes('--keep');
 const pruneDays = argVal('--prune', '');
@@ -112,7 +124,19 @@ async function pool(items, n, fn) {
 /* the node tests, n at once: one line each with its time, the output of the failed ones */
 async function runNodeTests(n) {
   const TOOLS = new Set(['run.js', 'smoke.js', 'crlf.js']);
-  const list = fs.readdirSync(here).filter(f => f.endsWith('.js') && !TOOLS.has(f)).sort();
+  const CHROME_TESTS = new Set([
+    'agarloader.js', 'cellcolors.js', 'dlphones.js', 'glbatch.js',
+    'menuhudtaps.js', 'skinbanks.js', 'skinqueue.js'
+  ]);
+  const all = fs.readdirSync(here).filter(f => f.endsWith('.js') && !TOOLS.has(f)).sort();
+  if (testArgPresent && !testPick.length) { console.log('--tests needs test names'); process.exit(1); }
+  if (testPick.length) {
+    const unknown = testPick.filter(name => !all.includes(name + '.js'));
+    if (unknown.length) { console.log('no such node test: ' + unknown.join(', ')); process.exit(1); }
+  }
+  let list = testPick.length ? all.filter(f => testPick.includes(f.replace(/\.js$/, ''))) : all;
+  if (nodeOnly) list = list.filter(f => !CHROME_TESTS.has(f));
+  if (!list.length) { console.log('no node tests selected'); process.exit(1); }
   const t0 = Date.now();
   let bad = 0;
   await pool(list, n, async f => {

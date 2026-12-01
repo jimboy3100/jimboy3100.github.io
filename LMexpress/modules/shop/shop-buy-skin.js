@@ -76,14 +76,6 @@
         return false;
     }
 
-    /* passes no purchase id although the owner needs one (then false unless the live config is shown);
-     * nothing in this file calls this bridge */
-    function _lmPurchaseAllowedForShownConfig() {
-        if (LM.shop && typeof LM.shop._lmPurchaseAllowedForShownConfig === 'function') return /** @type {(purchaseId?: string) => boolean} */ (LM.shop._lmPurchaseAllowedForShownConfig)();
-        if (typeof window._lmPurchaseAllowedForShownConfig === 'function') return window._lmPurchaseAllowedForShownConfig();
-        return true;
-    }
-
     function renderDealSkinMiniIcons() {
         if (LM.shop && typeof LM.shop.renderDealSkinMiniIcons === 'function') return LM.shop.renderDealSkinMiniIcons.apply(null, /** @type {any} */ (arguments));
         if (typeof window.renderDealSkinMiniIcons === 'function') return window.renderDealSkinMiniIcons.apply(null, arguments);

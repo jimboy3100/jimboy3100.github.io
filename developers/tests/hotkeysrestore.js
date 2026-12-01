@@ -1,19 +1,35 @@
 /* Hotkeys brought back as they were: Multibox middle view (hk-middleMultiView) without a default key.
- * hk-bigMinimap and hk-precisionZoom were removed (the functions stay in ogario.v4.js).
+ * hk-bigMinimap and hk-precisionZoom were removed (the functions stay in LMexpress/engine/core/).
  * The next / previous / Undo settings profile hotkeys stay gone with the settings profiles, the
- * conflict list of the Hotkeys window stays removed (owner 2026-11-28). The real ogario/hotkeysCommand.js and the
- * real Settings.lmToggleBigMinimap / saveThemeSettings / setMiniMapWidth of ogario/ogario.v4.js
- * run in a vm.
+ * conflict list of the Hotkeys window stays removed (owner 2026-11-28). The real
+ * LMexpress/engine/hotkeysCommand.js, Settings (LMexpress/engine/core/settings/settings-theme.js)
+ * and lmRenameOldHotkeys (LMexpress/engine/core/settings/map-settings.js) run in a vm.
  * node developers/tests/hotkeysrestore.js */
-const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
+const { readSource: _lmReadSource } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
 const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 
-const hkSrc = _lmReadSource('ogario/hotkeysCommand.js');
-const v4 = _lmReadSource('ogario/ogario.v4.js');
+function extractFn(src, name) {
+    const i = src.indexOf('\nfunction ' + name + '(');
+    if (i < 0) throw new Error('function not found: ' + name);
+    let d = 0, k = src.indexOf('{', i);
+    for (; k < src.length; k++) {
+        const ch = src[k], nx = src[k + 1];
+        if (ch === '/' && nx === '/') { k = src.indexOf('\n', k); if (k < 0) break; continue; }
+        if (ch === '/' && nx === '*') { k = src.indexOf('*/', k + 2) + 1; continue; }
+        if (ch === "'" || ch === '"' || ch === '`') { for (k++; k < src.length && src[k] !== ch; k++) if (src[k] === '\\') k++; continue; }
+        if (ch === '{') d++;
+        else if (ch === '}' && !--d) return src.slice(i + 1, k + 1);
+    }
+    throw new Error('unbalanced function: ' + name);
+}
+
+const hkSrc = _lmReadSource('LMexpress/engine/hotkeysCommand.js');
+const themeSrc = _lmReadSource('LMexpress/engine/core/settings/settings-theme.js');
+const mapSettingsSrc = _lmReadSource('LMexpress/engine/core/settings/map-settings.js');
 
 /* the commands, run in a vm */
 {
@@ -38,18 +54,24 @@ const v4 = _lmReadSource('ogario/ogario.v4.js');
 
 /* the enlarged minimap: ~1.8x, press again to restore; the save keeps the normal width; the slider ends it */
 {
-    const cut = (a, b) => { const i = v4.indexOf(a), j = v4.indexOf(b, i); return i > 0 && j > i ? v4.slice(i, j) : ''; };
-    const src = cut('        saveThemeSettings() {', '        restoreThemeSettings() {') + cut('        setMiniMapWidth() {', '            /* Until the first minimap frame');
-    check('lmToggleBigMinimap, saveThemeSettings and setMiniMapWidth found', src.indexOf('lmToggleBigMinimap()') > 0 && src.indexOf('setMiniMapWidth()') > 0);
     const store = {};
     const css = [];
     const ctx = {
         JSON, Math, defaultSettings: { miniMapWidth: 200, miniMapTop: 20 }, ogario: { miniMapWidth: 200 },
-        window: { innerWidth: 1920, innerHeight: 1080, localStorage: { setItem(k, v) { store[k] = v; } } },
+        defaultmapsettings: {},
+        application: { miniMap: true, resetMiniMapSectors() { } },
+        document: { getElementById: () => null },
+        innerWidth: 1920, innerHeight: 1080,
+        localStorage: { setItem(k, v) { store[k] = v; } },
         $: Object.assign(() => ({ css(o) { css.push(o.width); } }), { extend: (a, b) => Object.assign(a, b) })
     };
+    ctx.window = ctx;
+    ctx._lmMergeDescriptors = (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s));
     vm.createContext(ctx);
-    const St = vm.runInContext('({\n' + src + '\n}})', ctx);
+    vm.runInContext(themeSrc, ctx);
+    const St = ctx.Settings;
+    check('lmToggleBigMinimap, saveThemeSettings and setMiniMapWidth found',
+        typeof St.lmToggleBigMinimap === 'function' && typeof St.saveThemeSettings === 'function' && typeof St.setMiniMapWidth === 'function');
     St.lmToggleBigMinimap();
     check('enlarge: 200 -> 360 px, the game and the HUD follow', ctx.defaultSettings.miniMapWidth === 360 && ctx.ogario.miniMapWidth === 360 && css[css.length - 1] === 360 && St._lmMiniBigOrig === 200);
     St.saveThemeSettings();
@@ -68,9 +90,9 @@ const v4 = _lmReadSource('ogario/ogario.v4.js');
 /* a key saved on the restored hotkey stays; one on the settings profile hotkeys or on the removed
  * enlarge minimap / precision zoom is free */
 {
-    const a = v4.indexOf('function lmRenameOldHotkeys(map) {'), b = v4.indexOf('\n}', a);
+    const renameSrc = extractFn(mapSettingsSrc, 'lmRenameOldHotkeys');
     const hk = { M: 'hk-middleMultiView', N: 'hk-bigMinimap', Z: 'hk-precisionZoom', F7: 'hk-lmProfileNext', F8: 'hk-lmProfilePrev', F9: 'hk-lmProfileUndo', W: 'hk-feed' };
-    vm.runInNewContext(v4.slice(a, b + 2) + '\nlmRenameOldHotkeys(hk);', { hk });
+    vm.runInNewContext(renameSrc + '\nlmRenameOldHotkeys(hk);', { hk });
     check('stored keys: restored hotkey kept, settings profile, enlarge minimap and precision zoom ones dropped', JSON.stringify(hk) === JSON.stringify({ M: 'hk-middleMultiView', W: 'hk-feed' }));
 }
 

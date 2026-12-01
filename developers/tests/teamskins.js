@@ -1,46 +1,111 @@
 /* Teammates' custom skins on their cells: a name skin (the "bait" flag) never replaces a skin
  * already set for the name, and a teammate's cell draws the skin its team list row shows even
  * when the nick entry of customSkinsMap is gone or holds a name skin. vanillaskins,
- * getCustomSkin and the team skin helpers are taken from ogario/ogario.v4.js.
+ * getCustomSkin and the team skin helpers are taken directly from the canonical modular files under
+ * LMexpress/engine/core/.
  * node developers/tests/teamskins.js */
-const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
-const fs = require('fs'), path = require('path'), vm = require('vm');
-const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
-function body(i) {
-    let d = 0;
-    for (let k = src.indexOf('{', i); k < src.length; k++) {
-        if (src[k] === '{') d++;
-        else if (src[k] === '}' && !--d) return k + 1;
+const { readSource: _lmReadSource } = require('./lib/source-paths');
+const vm = require('vm');
+const runtimeGlobalsSrc = _lmReadSource('LMexpress/engine/core/boot/runtime-globals.js');
+const teamPanelsSrc = _lmReadSource('LMexpress/engine/core/ui/team-panels.js');
+const themePresetsSrc = _lmReadSource('LMexpress/engine/core/settings/theme-presets.js');
+const appCoreSrc = _lmReadSource('LMexpress/engine/core/app/app-core.js');
+const appSkinsSrc = _lmReadSource('LMexpress/engine/core/app/app-skins.js');
+const worldCellUpdatesSrc = _lmReadSource('LMexpress/engine/core/world/world-cell-updates.js');
+const renderWebglCellsSrc = _lmReadSource('LMexpress/engine/core/render/render-webgl-cells.js');
+const economyHandlersSrc = _lmReadSource('LMexpress/engine/core/world/economy-handlers.js');
+const appChatUploadSrc = _lmReadSource('LMexpress/engine/core/app/app-chat-upload.js');
+const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-menu.js');
+
+function bodyEnd(src, openIdx, openCh = '{', closeCh = '}') {
+    let d = 0, prevTok = '';
+    const tplDepths = [];
+    for (let k = openIdx; k < src.length; k++) {
+        const ch = src[k], nx = src[k + 1];
+        if (ch === '/' && nx === '/') { const nl = src.indexOf('\n', k + 2); k = nl < 0 ? src.length : nl; continue; }
+        if (ch === '/' && nx === '*') { k = src.indexOf('*/', k + 2) + 1; continue; }
+        if (ch === "'" || ch === '"') { for (k++; k < src.length && src[k] !== ch; k++) if (src[k] === '\\') k++; prevTok = ch; continue; }
+        if (openCh === '{' && ch === '`') {
+            for (k++; k < src.length; k++) {
+                if (src[k] === '\\') { k++; continue; }
+                if (src[k] === '$' && src[k + 1] === '{') { tplDepths.push(d); d++; prevTok = '{'; k++; break; }
+                if (src[k] === '`') { prevTok = '`'; break; }
+            }
+            continue;
+        }
+        if (ch === '/' && '(=[:,!&|?{};~^+-*%<>'.includes(prevTok)) {
+            let inClass = false;
+            for (k++; k < src.length; k++) {
+                if (src[k] === '\\') { k++; continue; }
+                if (src[k] === '[') inClass = true;
+                else if (src[k] === ']') inClass = false;
+                else if (src[k] === '/' && !inClass) break;
+            }
+            prevTok = '/';
+            continue;
+        }
+        if (ch === openCh) d++;
+        else if (ch === closeCh) {
+            d--;
+            if (openCh === '{' && tplDepths.length && d === tplDepths[tplDepths.length - 1]) {
+                tplDepths.pop();
+                for (k++; k < src.length; k++) {
+                    if (src[k] === '\\') { k++; continue; }
+                    if (src[k] === '$' && src[k + 1] === '{') { tplDepths.push(d); d++; prevTok = '{'; k++; break; }
+                    if (src[k] === '`') { prevTok = '`'; break; }
+                }
+                continue;
+            }
+            if (d === 0) return k + 1;
+        }
+        if (!/\s/.test(ch)) {
+            if (/[A-Za-z0-9_$]/.test(ch)) {
+                let j = k;
+                while (j + 1 < src.length && /[A-Za-z0-9_$]/.test(src[j + 1])) j++;
+                const w = src.slice(k, j + 1);
+                prevTok = /^(?:return|throw|case|else|typeof|void|delete|in|instanceof|new|do)$/.test(w) ? '=' : 'w';
+                k = j;
+            } else prevTok = ch;
+        }
     }
-    throw Error('unbalanced at ' + i);
+    throw Error('unbalanced at ' + openIdx);
 }
-function fn(name) {
+function fn(src, name) {
     const i = src.indexOf('\nfunction ' + name + '(');
     if (i < 0) throw Error(name + ' not found');
-    return src.slice(i + 1, body(i));
+    return src.slice(i + 1, bodyEnd(src, src.indexOf('{', i)));
 }
-function method(name, prop) {
-    const i = src.indexOf('\n        ' + name + (prop ? ': function (' : '('));
+function method(src, name) {
+    let i = src.indexOf('\n        ' + name + '(');
+    if (i < 0) i = src.indexOf('\n        ' + name + ': function (');
     if (i < 0) throw Error(name + ' not found');
-    return name + ': function ' + src.slice(src.indexOf('(', i + 9), body(i));
+    const pStart = src.indexOf('(', i + 9);
+    const pEnd = bodyEnd(src, pStart, '(', ')');
+    const bStart = src.indexOf('{', pEnd);
+    return name + ': function ' + src.slice(pStart, bodyEnd(src, bStart));
 }
 const ctx = { console };
 ctx.window = ctx;
 vm.createContext(ctx);
 /* the real skin resolver (vanillaskins asks it for flag URLs) */
-const skinRes = require('./lib/skinres-env')(ctx, src);
-const cacheKey = src.indexOf('\n        _lmSkinCacheKey(') >= 0 ? [method('_lmSkinCacheKey')] : [];
-vm.runInContext(skinRes.accessor + [fn('lmLooseNick'), fn('lmTeamSkinMap'), fn('lmTeamSkinFor'), fn('LowerCase'), fn('makeUpperCaseAfterUnderline')].join('\n') +
+const skinRes = require('./lib/skinres-env')(ctx, runtimeGlobalsSrc);
+vm.runInContext(skinRes.accessor + [
+    fn(teamPanelsSrc, 'lmLooseNick'), fn(teamPanelsSrc, 'lmTeamSkinMap'), fn(teamPanelsSrc, 'lmTeamSkinFor'),
+    fn(themePresetsSrc, 'LowerCase'), fn(runtimeGlobalsSrc, 'makeUpperCaseAfterUnderline')
+].join('\n') +
     '\nvar _RE_CLAN_TAG = /^\\[.*?\\]\\s*|^\\u2104[^\\s]*\\s*/g;' +
     '\nvar drawRender = {};' +
     '\nvar legendflags = ["bait", "2ch"];' +
     '\nvar LM = { gameMode: ":ffa" };' +
     '\nvar core = { registerSkin: function () { } };' +
-    '\nvar application = {' + [method('_lmSkinKeys'), method('checkSkinURL', true), method('teamSkinUrl'), method('cacheCustomSkin'), method('_lmSkinSet'), method('_lmSkinAt'),
-        method('getCustomSkin'), method('customSkinKey')].concat(cacheKey).join(',\n') +
+    '\nvar application = {' + [
+        method(appSkinsSrc, '_lmSkinKeys'), method(appCoreSrc, 'checkSkinURL'), method(appSkinsSrc, 'teamSkinUrl'),
+        method(appSkinsSrc, 'cacheCustomSkin'), method(appSkinsSrc, '_lmSkinSet'), method(appSkinsSrc, '_lmSkinAt'),
+        method(appSkinsSrc, 'getCustomSkin'), method(appSkinsSrc, 'customSkinKey'), method(appSkinsSrc, '_lmSkinCacheKey')
+    ].join(',\n') +
     ', customSkinsMap: {}, customSkinsCache: {}, loadSkin: function () { }, _lmTouchSkin: function () { },' +
     ' getCachedSkin: function (cache, url) { return url; } };' +
-    '\nvar legendmod = {' + method('vanillaskins') + '};', ctx);
+    '\nvar legendmod = {' + method(worldCellUpdatesSrc, 'vanillaskins') + '};', ctx);
 let failed = 0;
 const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) failed++; };
 const A = ctx.application, V = ctx.legendmod;
@@ -101,11 +166,11 @@ check('no team list: nothing changes', ctx.lmTeamSkinFor(null, 'bait', false, nu
  * application.customSkinKey (behind getCustomSkin, i.e. Canvas2D and the teamboard), which asks
  * the team list exactly and loosely; no renderer keeps its own copy that can drift */
 /* (_lk: the cell, or the own cell a main copy is drawn for, cell._lmOwnProxy) */
-const shared = src.split(/application\.customSkinKey\(_lk\.targetNick, _lk\.color, _lk\.skin/).length - 1;
-const keyFn = method('customSkinKey');
-check('both WebGL skin lookups use the shared lookup', shared === 2 && src.indexOf('teamSkinUrl(cell.targetNick') < 0);
+const shared = renderWebglCellsSrc.split(/application\.customSkinKey\(_lk\.targetNick, _lk\.color, _lk\.skin/).length - 1;
+const keyFn = method(appSkinsSrc, 'customSkinKey');
+check('both WebGL skin lookups use the shared lookup', shared === 2 && renderWebglCellsSrc.indexOf('teamSkinUrl(cell.targetNick') < 0);
 check('the shared lookup uses the team list skins (exact and loose)', /this\.teamSkinUrl\(nick\)/.test(keyFn) && /this\.teamSkinUrl\(nick, true\)/.test(keyFn));
-check('the team skins are rebuilt with the teammate nick set', /_lmTeammateNickSet = new Set\(window\.teammatenicks\);\n\s*\/\*[^\n]*\*\/\n\s*window\._lmTeamSkins = lmTeamSkinMap\(application\.top5/.test(src));
+check('the team skins are rebuilt with the teammate nick set', /_lmTeammateNickSet = new Set\(window\.teammatenicks\);\n\s*\/\*[^\n]*\*\/\n\s*window\._lmTeamSkins = lmTeamSkinMap\(application\.top5/.test(economyHandlersSrc));
 
 
 /* ── the teammate target HUD (setTargetStatus, updateTarget and the team list click, real code): with
@@ -114,12 +179,6 @@ check('the team skins are rebuilt with the teammate nick set', /_lmTeammateNickS
  * blank picture on every update ── */
 {
   const chk = (n, c, info) => check(n + (c || info === undefined ? '' : '  [' + info + ']'), c);
-  const close = i => { let d = 0, k = src.indexOf('{', i); for (; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && !--d) return k + 1; } throw Error('unbalanced'); };
-  function tmethod(name) {
-      const i = src.indexOf('\n        ' + name + '(');
-      if (i < 0) throw Error(name + ' not found');
-      return name + ': function ' + src.slice(src.indexOf('(', i + 9), close(i));
-  }
 
   /* jQuery stand-in: remembers the last show/hide and attr per selector */
   const shown = {}, attrs = {};
@@ -132,7 +191,7 @@ check('the team skins are rebuilt with the teammate nick set', /_lmTeammateNickS
       textLanguage: { targetNotSet: 'not set' }, Languageletter369: 'dead' };
   ctx.window = ctx;
   vm.createContext(ctx);
-  const app = vm.runInContext('({' + ['setTargetStatus', 'setTargetingInfo', 'updateTarget', '_lmSkinCacheKey'].map(tmethod).join(',') +
+  const app = vm.runInContext('({' + ['setTargetStatus', 'setTargetingInfo', 'updateTarget'].map(m => method(appChatUploadSrc, m)).concat([method(appSkinsSrc, '_lmSkinCacheKey')]).join(',') +
       ', escapeHTML: function (s) { return s; }, shortMassFormat: function (m) { return String(m); }, calculateMapSector: function () { return "A1"; },' +
       ' customSkinsCache: {}, loadSkin: function () { }, targeting: false })', ctx);
 
@@ -152,13 +211,13 @@ check('the team skins are rebuilt with the teammate nick set', /_lmTeammateNickS
   /* 2. the team list row click (the real handler) */
   {
       const key = '$(document).on("click", "#top5-pos .set-target", ';
-      const i = src.indexOf(key);
+      const i = appMenuSrc.indexOf(key);
       chk('team list target click handler found', i >= 0);
       /* the handler may start with its JSDoc (@this): skip it, the cut begins at `function` */
       let at = i + key.length;
-      const doc = /^\/\*\*[\s\S]*?\*\/\s*/.exec(src.slice(at, at + 200));
+      const doc = /^\/\*\*[\s\S]*?\*\/\s*/.exec(appMenuSrc.slice(at, at + 200));
       if (doc) at += doc[0].length;
-      const fsrc = src.slice(at, close(at));
+      const fsrc = appMenuSrc.slice(at, bodyEnd(appMenuSrc, appMenuSrc.indexOf('{', at)));
       const targets = [];
       const c2 = { app: { setTarget: id => targets.push(id) }, defaultmapsettings: { showTargeting: false }, parseInt,
           $: () => ({ attr: () => '777001' }) };
@@ -178,7 +237,7 @@ check('the team skins are rebuilt with the teammate nick set', /_lmTeammateNickS
   delete attrs['#target-skin img src'];
   app.updateTarget('Mate', 'https://www.legendmod.ml/skins/notloaded.png', 100, 100, 500, '#ff0000');
   chk('a target whose skin is still loading shows the same blank picture', attrs['#target-skin img src'] === blank, attrs['#target-skin img src']);
-  chk('the HUD markup uses that same picture', src.indexOf('<span id="target-skin"><img src="' + blank + '"') >= 0);
+  chk('the HUD markup uses that same picture', appMenuSrc.indexOf('<span id="target-skin"><img src="' + blank + '"') >= 0);
 }
 
 console.log(failed ? 'FAILED ' + failed : 'all ok');

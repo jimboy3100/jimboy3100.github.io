@@ -2252,6 +2252,15 @@
 
                         if (
                             typeof window
+                                .BeforeSpecialDeals ===
+                                "function"
+                        ) {
+                            window
+                                .BeforeSpecialDeals(
+                                    "upload"
+                                );
+                        } else if (
+                            typeof window
                                 .SpecialDeals ===
                                 "function"
                         ) {
