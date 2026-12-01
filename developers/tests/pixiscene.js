@@ -784,7 +784,12 @@ check('labels, no renderer: no context, no labels', T._lmTextGl() === null && T.
 const segs = [];
 T._lmPixi = { text: true, lost: false, gl: { id: 'pixi' } };
 T._lmPixiTextSeg = (n, al) => segs.push([n, al]);
+T._lmPixi.rawGl = false;
+check('labels, PixiJS: asking for the context only (peek: queries, the frame begin, a quad) marks no state reset', T._lmTextGl(true) === T._lmPixi.gl && T._lmPixi.rawGl === false);
 check('labels, PixiJS: the atlas on its context (marked for a state reset before PixiJS draws)', T._lmTextGl() === T._lmPixi.gl && T._lmPixi.rawGl === true && T._lmTextOk() === true);
+check('labels / skins, PixiJS: the per-frame callers only peek (atlas lookup, frame begin, atlas check, quads, skin layer lookup, decoded skin check)',
+    /_lmTextAtlasGet\(\) \{\n\s+var gl = this\._lmTextGl\(true\);/.test(text) && /_lmTextQuadAt\([^)]*\) \{\n\s+var gl = this\._lmTextGl\(true\);/.test(text) &&
+    (text.match(/this\._lmTextGl\(true\)/g) || []).length === 4 && /if \(!this\._lmSkinGl\(true\) \|\| !this\.glSkinArray \|\| !sourceNode\) return -1;/.test(R('LMexpress/engine/core/render/render-webgl-shaders.js')));
 T._lmTextBatchN = 3;
 T._lmTextFlush(0.5);
 check('labels, PixiJS: a flushed batch becomes a label mesh of the frame (nothing drawn on a raw program)', JSON.stringify(segs) === '[[3,0.5]]' && T._lmTextBatchN === 0);

@@ -1933,18 +1933,19 @@
         },
 
         /* own: asked for by the player's own (or a multibox unit's) cell, uploaded before other skins */
-        /* The context the skin texture arrays live in: gl, or the PixiJS
-         * renderer's (its state cache is reset before PixiJS draws again: rawGl) */
-        _lmSkinGl() {
+        /* The context the skin texture arrays live in: gl, or the PixiJS renderer's (its state
+         * cache is reset before PixiJS draws again: rawGl). peek: a caller that only asks whether
+         * there is one: no reset for it */
+        _lmSkinGl(peek) {
             if (this.gl) return this.gl;
             var P = this._lmPixi;
             if (!P || !P.skins || P.lost) return null;
-            P.rawGl = true;
+            if (!peek) P.rawGl = true;
             return /** @type {WebGL2RenderingContext} */ (P.gl);
         },
         uploadSkinTexture(sourceNode, keyNode, own) {
             /* no skin array while WebGL is off for a while (_lmGlSkinRelease) */
-            if (!this._lmSkinGl() || !this.glSkinArray || !sourceNode) return -1;
+            if (!this._lmSkinGl(true) || !this.glSkinArray || !sourceNode) return -1;
 
             /* a string sourceNode: node becomes keyNode (the canvas) below, or it returns */
             var node = /** @type {LmSkinNode} */ (keyNode || sourceNode);
@@ -2129,7 +2130,7 @@
                 self._lmSkinBmpN--;
                 /* no context, the context was lost (or lost and restored) while it decoded, or no
                  * draw asked for it lately: closed now, not kept in the queue (the next draw asks again) */
-                if (!self._lmSkinGl() || job.gen !== self._lmGlGen || self._lmSkinStale(job)) {
+                if (!self._lmSkinGl(true) || job.gen !== self._lmGlGen || self._lmSkinStale(job)) {
                     self._lmDropSkinJob(job);
                     try { bmp.close(); } catch (e) { }
                     return;

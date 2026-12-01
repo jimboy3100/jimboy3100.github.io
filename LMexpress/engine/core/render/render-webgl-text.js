@@ -120,13 +120,14 @@
         },
         /* the atlas of this context (made when first needed), or null: labels then keep their own
          * textures, as before */
-        /* The context the label atlas and text textures live in: gl, or the PixiJS
-         * renderer's (its state cache is reset before PixiJS draws again: rawGl) */
-        _lmTextGl() {
+        /* The context the label atlas and text textures live in: gl, or the PixiJS renderer's
+         * (its state cache is reset before PixiJS draws again: rawGl). peek: a caller that only
+         * asks (queries, no binding or upload): no reset for it */
+        _lmTextGl(peek) {
             if (this.gl) return this.gl;
             var P = this._lmPixi;
             if (!P || !P.text || P.lost) return null;
-            P.rawGl = true;
+            if (!peek) P.rawGl = true;
             return /** @type {WebGL2RenderingContext} */ (P.gl);
         },
         /* labels can be made and drawn: the WebGL text program, or the PixiJS label meshes */
@@ -134,7 +135,7 @@
             return this.gl ? !!this.glTextProgram : !!(this._lmPixi && this._lmPixi.text && !this._lmPixi.lost);
         },
         _lmTextAtlasGet() {
-            var gl = this._lmTextGl();
+            var gl = this._lmTextGl(true);
             if (!gl || !(this.gl ? this.glTextAtlasProgram : true) || this._lmTextAtlasOff) return null;
             var a = this._lmTextAtlas;
             if (a && a.gl === gl) return a;
@@ -189,7 +190,7 @@
          */
         _lmTextAtlasCheck(a) {
             /* its one caller (_lmTextFrameBegin) checked gl and a.gl === gl */
-            var gl = /** @type {WebGL2RenderingContext} */ (this._lmTextGl()), frame = this._lmTextFrame || 0, bad = -1;
+            var gl = /** @type {WebGL2RenderingContext} */ (this._lmTextGl(true)), frame = this._lmTextFrame || 0, bad = -1;
             if (gl.isContextLost && gl.isContextLost()) return;
             a.unsure = false;
             for (var b = 0; b < a.banks.length; b++) {
@@ -826,7 +827,7 @@
             var textDrawn = this._lmTextTouched || 0, massDrawn = this._lmMassTouched || 0;
             this._lmTextTouched = 0;
             this._lmMassTouched = 0;
-            var gl = this._lmTextGl();
+            var gl = this._lmTextGl(true);
             if (!gl) return;
             var atl = this._lmTextAtlas;
             /* a new bank's memory, once the GPU has made it (_lmTextAtlasBank) */
@@ -1276,7 +1277,7 @@
          * offsetY with half sizes halfW x halfH, at depth z, in the order of the calls. alpha
          * below 0: the label alpha (textAlpha); otherwise the quad is drawn with that alpha. */
         _lmTextQuadAt(texEntry, worldX, worldY, halfW, halfH, offsetY, z, alpha) {
-            var gl = this._lmTextGl();
+            var gl = this._lmTextGl(true);
             /* no context: nothing can be drawn (the callers' own gl checks) */
             if (!gl) return;
             if (texEntry.slot) {

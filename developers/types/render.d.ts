@@ -611,7 +611,7 @@ interface DrawRender {
     _lmGlslTextAtlas(banks: number): LmGlslPair;
     initWebGLTextAtlas(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram, quadVBO: WebGLBuffer | null): void;
     /* the context of the label atlas and text textures: gl, or the PixiJS renderer's */
-    _lmTextGl(): WebGL2RenderingContext | null;
+    _lmTextGl(peek?: boolean): WebGL2RenderingContext | null;
     /* labels can be made and drawn (the WebGL text program or the PixiJS label meshes) */
     _lmTextOk(): boolean;
     _lmTextBankFree(gl: WebGL2RenderingContext, bank: LmTextAtlasBank): void;
@@ -794,7 +794,7 @@ interface DrawRender {
     _lmPixiTextReady(): boolean;
     _lmPixiTexArray(w: number, h: number, n: number): { src: LmPixiSource, tex: WebGLTexture | null };
     /* the context of the skin texture arrays: gl, or the PixiJS renderer's */
-    _lmSkinGl(): WebGL2RenderingContext | null;
+    _lmSkinGl(peek?: boolean): WebGL2RenderingContext | null;
     /* the PixiJS sources of glSkinArray / glSkinArray2 (PixiJS) */
     _lmSkinSrc: (LmPixiSource | null)[] | null | undefined;
     _lmPixiTextSeg(n: number, alpha?: number): void;
