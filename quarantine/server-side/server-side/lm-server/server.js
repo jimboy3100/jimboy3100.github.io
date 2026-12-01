@@ -791,57 +791,61 @@ wss.on('connection', (ws, req) => {
     }
   });
 
-  ws.on('close', () => {
-    const info = clients.get(ws);
-    if (info) {
-      try { stmtDeletePlayer.run(info.sessionId); } catch (e) {}
-
-      // --- History: close session ---
-      try {
-        // If still playing, accumulate remaining play time
-        if (info.playStartTime) {
-          info.accumulatedPlaySecs += Math.floor((Date.now() - info.playStartTime) / 1000);
-          info.playStartTime = null;
-        }
-
-        // Close the history session
-        if (info.historySessionId) {
-          stmtCloseSession.run({
-            id: info.historySessionId,
-            last_nickname: info.lastNickname || '',
-            last_server: info.lastServer || '',
-            play_seconds: info.accumulatedPlaySecs
-          });
-
-          // Log disconnect event
-          const { region, mode } = parseServerString(info.lastServer || '');
-          stmtInsertEvent.run({
-            player_id: info.playerId,
-            session_id: info.historySessionId,
-            event_type: 'disconnect',
-            nickname: info.lastNickname || '',
-            tag: '', tag_plain: '', server: info.lastServer || '', region, mode,
-            is_playing: 0,
-            agario_level: '',
-            country: info.country
-          });
-
-          // Add accumulated play time to profile
-          if (info.accumulatedPlaySecs > 0 && info.playerId) {
-            stmtAddPlayTime.run(info.accumulatedPlaySecs, info.playerId);
-          }
-        }
-      } catch (e) {
-        console.error('[History] close error:', e.message);
-      }
-    }
-    clients.delete(ws);
-  });
+  ws.on('close', () => finalizeConnection(ws));
 
   ws.on('error', () => {
-    clients.delete(ws);
+    finalizeConnection(ws);
+    ws.terminate();
   });
 });
+
+function finalizeConnection(ws) {
+  const info = clients.get(ws);
+  // Relinquish ownership before synchronous finalization; close/error may both fire.
+  clients.delete(ws);
+  if (info) {
+    try { stmtDeletePlayer.run(info.sessionId); } catch (e) {}
+
+    // --- History: close session ---
+    try {
+      // If still playing, accumulate remaining play time
+      if (info.playStartTime) {
+        info.accumulatedPlaySecs += Math.floor((Date.now() - info.playStartTime) / 1000);
+        info.playStartTime = null;
+      }
+
+      // Close the history session
+      if (info.historySessionId) {
+        stmtCloseSession.run({
+          id: info.historySessionId,
+          last_nickname: info.lastNickname || '',
+          last_server: info.lastServer || '',
+          play_seconds: info.accumulatedPlaySecs
+        });
+
+        // Log disconnect event
+        const { region, mode } = parseServerString(info.lastServer || '');
+        stmtInsertEvent.run({
+          player_id: info.playerId,
+          session_id: info.historySessionId,
+          event_type: 'disconnect',
+          nickname: info.lastNickname || '',
+          tag: '', tag_plain: '', server: info.lastServer || '', region, mode,
+          is_playing: 0,
+          agario_level: '',
+          country: info.country
+        });
+
+        // Add accumulated play time to profile
+        if (info.accumulatedPlaySecs > 0 && info.playerId) {
+          stmtAddPlayTime.run(info.accumulatedPlaySecs, info.playerId);
+        }
+      }
+    } catch (e) {
+      console.error('[History] close error:', e.message);
+    }
+  }
+}
 
 function handleUpdateDetails(ws, msg, clientIP, country) {
   const info = clients.get(ws);
@@ -1006,7 +1010,7 @@ function handleSearch(ws, msg) {
       hidecountry: row.hidecountry === 1,
       extra: {
         ip_info: {
-          country: row.country || 'un'
+          country: (row.hidecountry ? 'un' : row.country) || 'un'
         }
       }
     }));
@@ -1031,8 +1035,7 @@ const pingInterval = setInterval(() => {
 
     if (!info.alive) {
       // Didn't respond to last ping — terminate
-      try { stmtDeletePlayer.run(info.sessionId); } catch (e) {}
-      clients.delete(ws);
+      finalizeConnection(ws);
       ws.terminate();
       return;
     }

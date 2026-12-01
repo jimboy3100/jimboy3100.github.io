@@ -460,6 +460,39 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     lifecycle.pagehide({persisted:false});
     check('presence: navigating away closes even a not-yet-open connection', sockets[3].closeCalls===1 && timers.size===0 && retries.size===0);
 }
+/* Archived presence backend: synthetic statements and sockets, no database or network. */
+{
+    const source = _lmReadSource(path.join(root,'quarantine','server-side','server-side','lm-server','server.js')).replace(/\r\n/g,'\n');
+    const extract=(start,end)=>{const i=source.indexOf(start),j=source.indexOf(end,i+start.length);if(i<0||j<0)throw Error('backend test source boundary missing');return source.slice(i,j);};
+    const operations=[], clients=new Map(), sockets=new Set(), sent=[];
+    let connect, heartbeat, rows=[];
+    const b={clients, JSON, Date, console:{error(){}}, PING_INTERVAL_MS:30000,
+        wss:{clients:sockets,on(name,fn){if(name==='connection')connect=fn;}},
+        getClientIP:()=> 'synthetic-ip', geolocateCountry:()=> 'xx', crypto:{randomUUID:()=> 'synthetic-id'},
+        parseServerString:()=>({region:'',mode:''}), tagHash:v=>v,
+        stmtDeletePlayer:{run:id=>operations.push(['delete',id])},
+        stmtCloseSession:{run:data=>operations.push(['close',data.id])},
+        stmtInsertEvent:{run:data=>operations.push(['event',data.event_type])},
+        stmtAddPlayTime:{run:(seconds,id)=>operations.push(['play',seconds,id])},
+        stmtSearchPlayers:{all:()=>rows},
+        setInterval(fn){heartbeat=fn;}
+    };
+    vm.createContext(b);
+    vm.runInContext(extract("wss.on('connection', (ws, req) => {","\nfunction handleUpdateDetails")+ '\n'+extract('function handleSearch(ws, msg) {','\n// ---------------------------------------------------------------------------')+'\n'+extract('const pingInterval = setInterval','\n// ---------------------------------------------------------------------------'),b);
+    const socket=()=>{const handlers={};const ws={on(name,fn){handlers[name]=fn;},terminate(){this.terminated=(this.terminated||0)+1;handlers.close();},send(msg){sent.push(JSON.parse(msg));},handlers};sockets.add(ws);connect(ws,{});return ws;};
+    const seed=ws=>Object.assign(clients.get(ws),{historySessionId:11,playerId:'synthetic-player',accumulatedPlaySecs:20,lastNickname:'synthetic-nick'});
+    rows=[{nickname:'hidden',country:'gr',hidecountry:1},{nickname:'visible',country:'de',hidecountry:0}];
+    b.handleSearch({send(msg){sent.push(JSON.parse(msg));}},{});
+    const result=sent.at(-1).data;
+    check('backend presence: hidden country suppressed in both public fields',result[0].country==='un' && result[0].extra.ip_info.country==='un' && result[0].hidecountry===true);
+    check('backend presence: visible country and response shape preserved',result[1].country==='de' && result[1].extra.ip_info.country==='de' && result[1].hidecountry===false);
+    let ws=socket();seed(ws);ws.handlers.close();ws.handlers.close();
+    check('backend presence: ordinary close finalizes history exactly once',!clients.has(ws)&&operations.map(o=>o[0]).join(',')==='delete,close,event,play');
+    operations.length=0;ws=socket();seed(ws);ws.handlers.error();ws.handlers.close();
+    check('backend presence: socket error finalizes history before termination',!clients.has(ws)&&ws.terminated===1&&operations.map(o=>o[0]).join(',')==='delete,close,event,play');
+    operations.length=0;ws=socket();seed(ws);clients.get(ws).alive=false;heartbeat();ws.handlers.close();
+    check('backend presence: heartbeat expiry finalizes history exactly once',!clients.has(ws)&&ws.terminated===1&&operations.map(o=>o[0]).join(',')==='delete,close,event,play');
+}
 /* one owner for the row toggles and their show/hide helpers: ui/panel-toggles.js (chat-panel-toggles.js
  * had a second copy of all 12, never used as panel-toggles.js loads first) */
 {
