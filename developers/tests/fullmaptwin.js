@@ -11,6 +11,7 @@ const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./li
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { globalContext } = require('./lib/vm-global'); /* a global without the sandbox interceptor (lib/vm-global.js) */
 
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/ogario.v4.js')).replace(/\r\n/g, '\n');
 const start = src.indexOf('var LM_UNIT_ID_STEP');
@@ -37,7 +38,7 @@ const NF = fix.fields, S = fix.strs, T0 = 100000;
 function replayLive(lagOf) {
 const spects = [];
 for (let k = 1; k <= 15; k++) spects.push({ number: k, staticX: 0 });
-const ctx = vm.createContext({ window: { legendmod: { cells: [], indexedCells: {}, time: 0 }, spects },
+const ctx = globalContext({ window: { legendmod: { cells: [], indexedCells: {}, time: 0 }, spects },
     Number, Math, Map, Float64Array, Int32Array, Array });
 vm.runInContext(code + '\n' + loop, ctx);
 const LM = ctx.window.legendmod;
@@ -403,7 +404,7 @@ check('the drawn colour changes only when the player\'s looks meet: 2 on this ca
 function fresh(n) {
     const sp = [];
     for (let k = 1; k <= (n || 15); k++) sp.push({ number: k, staticX: 0 });
-    const c = vm.createContext({ window: { legendmod: { cells: [], indexedCells: {}, time: 0 }, spects: sp }, Number, Math, Map, Float64Array, Int32Array, Array });
+    const c = globalContext({ window: { legendmod: { cells: [], indexedCells: {}, time: 0 }, spects: sp }, Number, Math, Map, Float64Array, Int32Array, Array });
     vm.runInContext(code + '\n' + loop, c);
     return c;
 }

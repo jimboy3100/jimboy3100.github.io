@@ -162,7 +162,7 @@
   },
   "vmglobal": {
    "paths": ["developers/tests/lib/vm-global.js"],
-   "tests": ["weightcamera", "fullmapfood", "fullmaplifecycle", "practice", "mbtwin"]
+   "tests": ["weightcamera", "fullmapfood", "fullmaplifecycle", "fullmaptwin", "practice", "mbtwin"]
   }
  }
 }
