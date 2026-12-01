@@ -54,12 +54,12 @@
   "lmWorldToScreen": "mb-camera-hud.js: lmPlayerPoint's world-to-screen step, shared with lmMbOffscreen so the off-screen arrows use the frame's one transform; cut out with lmPlayerPoint by developers/tests/gamepad.js, phonejoystick.js, weightcamera.js",
   "_lmAddrParts": "history-badges.js, beside _lmHostOnly: the one server address parser (host in lower case without the trailing dot, path) of ws-client.js connect / _finishConnect / onClose and app-menu.js; another classic script than its users, so global; developers/tests/lib/host-helpers.js",
   "_lmAddrHostIs": "history-badges.js: the address's host is a domain or its subdomain (_lmAddrParts), for the server type, auto-reconnect, Expanding Land token box and menu checks of ws-client.js and app-menu.js; not chat-embeds.js's _lmHostIs (a URL host against a RegExp)",
-  "PIXI": "branch pixi-renderer only: the global of the vendored PixiJS 8.23.0 bundle (LMexpress/vendor/pixi-8.23.0.min.js: var PIXI = an IIFE, and the 6 esbuild helpers mL, L2, gL, _L, $2, k2 at its top level, names no Legend Mod script uses: developers/tests/pixiscene.js), loaded lazily by L.load('pixi') only when the PixiJS renderer is chosen (render-pixi-init.js); the renderer reads it inside its methods only",
-  "_lmCore_render_pixi_init": "branch pixi-renderer: the loaded flag of engine/core/render/render-pixi-init.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
-  "_lmCore_render_pixi_cells": "branch pixi-renderer: the loaded flag of engine/core/render/render-pixi-cells.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
-  "_lmCore_render_pixi_world": "branch pixi-renderer: the loaded flag of engine/core/render/render-pixi-world.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
-  "_lmCore_render_pixi_fx": "branch pixi-renderer: the loaded flag of engine/core/render/render-pixi-fx.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
-  "_lmCore_render_pixi_text": "branch pixi-renderer: the loaded flag of engine/core/render/render-pixi-text.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline"
+  "PIXI": "the global of the vendored PixiJS 8.23.0 bundle (LMexpress/vendor/pixi-8.23.0.min.js: var PIXI = an IIFE, and the 6 esbuild helpers mL, L2, gL, _L, $2, k2 at its top level, names no Legend Mod script uses: developers/tests/pixiscene.js), the default renderer, loaded lazily by L.load('pixi') on the first frame unless WebGL is chosen (render-pixi-init.js); the renderer reads it inside its methods only",
+  "_lmCore_render_pixi_init": "the loaded flag of engine/core/render/render-pixi-init.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
+  "_lmCore_render_pixi_cells": "the loaded flag of engine/core/render/render-pixi-cells.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
+  "_lmCore_render_pixi_world": "the loaded flag of engine/core/render/render-pixi-world.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
+  "_lmCore_render_pixi_fx": "the loaded flag of engine/core/render/render-pixi-fx.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
+  "_lmCore_render_pixi_text": "the loaded flag of engine/core/render/render-pixi-text.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline"
  },
  "baseline": [
   "AddAgarBannedUIDs",
