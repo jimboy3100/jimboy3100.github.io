@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Spectator director (Legend Mod): tools for watching a game while spectating.
  *
@@ -34,6 +35,157 @@
     window._lmDirectorLoaded = true;
     var W = window;
 
+    /**
+     * @typedef {'linear' | 'smooth' | 'cubic' | 'sine' | 'expo'} DirectorEasing
+     * @typedef {string | number | null | undefined} DirectorColor
+     * @typedef {{
+     *   nick?: string | null,
+     *   color?: DirectorColor,
+     *   x: number,
+     *   y: number,
+     *   size: number,
+     *   removed?: boolean,
+     *   isFood?: boolean,
+     *   isVirus?: boolean,
+     *   isEjected?: boolean
+     * }} DirectorCell
+     * @typedef {{ key: string, nick: string, color: DirectorColor, mass: number, count: number, x: number, y: number, r: number }} DirectorGroup
+     * @typedef {DirectorGroup & { _w: number, _c: DirectorCell[] }} DirectorGroupWork
+     * @typedef {DirectorGroup & { _w?: number, _c?: DirectorCell[] }} DirectorGroupAcc
+     * @typedef {{ mass: number, count: number, act: number, splitAt: number, seen: number, t: number }} DirectorTrack
+     * @typedef {Record<string, DirectorTrack>} DirectorTrackMap
+     * @typedef {{
+     *   key: string,
+     *   nick: string,
+     *   color: DirectorColor,
+     *   mass: number,
+     *   x: number,
+     *   y: number,
+     *   base: number,
+     *   fight: number,
+     *   partner: string | null,
+     *   change: number,
+     *   split: number,
+     *   top: number,
+     *   watch: number,
+     *   score: number
+     * }} DirectorCandidate
+     * @typedef {{ key: string | null, partner: string | null, since: number, lostAt: number | null, changed: boolean }} DirectorSel
+     * @typedef {{ x: number, y: number }} DirectorPoint
+     * @typedef {{ id: string, x: number, y: number }} DirectorTarget
+     * @typedef {{ fx: number, fy: number, start: number, dur: number }} DirectorTransition
+     * @typedef {{ from: number, to: number, start: number, dur: number }} DirectorZoomTr
+     * @typedef {{ name: string, x: number, y: number, zoom: number }} DirectorBookmark
+     * @typedef {{ hudButtons: boolean, bell: boolean, follow: boolean, netGraph: boolean }} DirectorHideCfg
+     * @typedef {'transitionMs' | 'followMs' | 'dwellSec' | 'hystPct' | 'overrideSec'} DirectorNumKey
+     * @typedef {'bcName' | 'bcMass' | 'bcRank' | 'bcTicker'} DirectorBoolKey
+     * @typedef {'hudButtons' | 'bell' | 'follow' | 'netGraph'} DirectorHideKey
+     * @typedef {{
+     *   transitionMs: number,
+     *   followMs: number,
+     *   dwellSec: number,
+     *   hystPct: number,
+     *   overrideSec: number,
+     *   easing: DirectorEasing,
+     *   bcName: boolean,
+     *   bcMass: boolean,
+     *   bcRank: boolean,
+     *   bcTicker: boolean,
+     *   hide: DirectorHideCfg
+     * }} DirectorConfig
+     * @typedef {{ t: number, r: string[] }} DirectorHistEntry
+     * @typedef {{ t: number, nick: string, passed: string, rank: number }} DirectorTickerEntry
+     * @typedef {{ nick: string, passed: string, rank: number, passedRank: number }} DirectorPassEvent
+     * @typedef {{ left: number, top: number, right: number, bottom: number }} DirectorRect
+     * @typedef {{ type: 'player', nick: string, color?: DirectorColor } | { type: 'point', x: number, y: number, zoom: number, name: string }} DirectorManual
+     * @typedef {{ at: number, gi: number, mass: number | null, x: number | null, y: number | null, status: number }} DirectorObs
+     * @typedef {{ x: number, y: number, mass: number, color: DirectorColor }} DirectorPos
+     * @typedef {{
+     *   enabled: boolean,
+     *   auto: boolean,
+     *   broadcast: boolean,
+     *   sel: DirectorSel,
+     *   ranked: DirectorCandidate[],
+     *   tracks: DirectorTrackMap,
+     *   lastScore: number,
+     *   manual: DirectorManual | null,
+     *   manualUntil: number,
+     *   releasedUntil: number,
+     *   lastId: string,
+     *   tr: DirectorTransition | null,
+     *   out: DirectorPoint,
+     *   follow: DirectorPoint,
+     *   has: boolean,
+     *   lastT: number,
+     *   lastHeld: number,
+     *   hold: DirectorPoint | null,
+     *   holdAt: number,
+     *   zoomTr: DirectorZoomTr | null,
+     *   hist: DirectorHistEntry[],
+     *   ticker: DirectorTickerEntry[],
+     *   lastSnap: string[] | null,
+     *   lbSeq: number,
+     *   watchIdx: number,
+     *   picking: boolean,
+     *   raf: number
+     * }} DirectorState
+     * @typedef {'camera' | 'watch' | 'marks' | 'broadcast' | 'history'} DirectorTab
+     * @typedef {HTMLDivElement & { _lmEsc?: boolean }} DirectorRoot
+     * @typedef {{
+     *   [key: string]: HTMLElement | undefined,
+     *   body: HTMLDivElement,
+     *   tabs: HTMLDivElement,
+     *   status: HTMLDivElement,
+     *   autoBtn: HTMLButtonElement,
+     *   freeBtn: HTMLButtonElement,
+     *   cands: HTMLUListElement,
+     *   nick: HTMLInputElement,
+     *   pickBtn: HTMLButtonElement,
+     *   watch: HTMLUListElement,
+     *   lb: HTMLUListElement,
+     *   markName: HTMLInputElement,
+     *   marks: HTMLUListElement,
+     *   bcBtn: HTMLButtonElement,
+     *   chart: HTMLCanvasElement,
+     *   legend: HTMLDivElement,
+     *   histNote: HTMLSpanElement,
+     *   ticker: HTMLUListElement
+     * }} DirectorEls
+     * @typedef {{
+     *   _pure: typeof pure,
+     *   enabled: boolean,
+     *   camPoint: (LM?: LmConnection | null) => DirectorPoint | null,
+     *   toggle?: () => void,
+     *   open?: () => void,
+     *   close?: () => void,
+     *   isOpen?: () => boolean,
+     *   disable?: () => void,
+     *   setAuto?: (on: unknown) => boolean,
+     *   toggleAuto?: () => boolean,
+     *   isAuto?: () => boolean,
+     *   setBroadcast?: (on: unknown) => boolean,
+     *   toggleBroadcast?: () => boolean,
+     *   isBroadcast?: () => boolean,
+     *   status?: () => string,
+     *   addBookmark?: (b: unknown) => number,
+     *   saveView?: (name?: unknown) => number,
+     *   recallBookmark?: (i: number) => boolean | undefined,
+     *   removeBookmark?: (i: number) => boolean,
+     *   bookmarks?: () => DirectorBookmark[],
+     *   addWatch?: (nick: unknown) => boolean,
+     *   removeWatch?: (nick: string) => boolean,
+     *   watchlist?: () => string[],
+     *   watchNext?: () => void,
+     *   watchPrev?: () => void,
+     *   watchAddUnderCursor?: () => boolean,
+     *   config?: () => DirectorConfig,
+     *   history?: () => DirectorHistEntry[],
+     *   ticker?: () => DirectorTickerEntry[],
+     *   followed?: () => string | null,
+     *   _onLeaderboard?: (ev?: { readonly entries?: ReadonlyArray<string | { readonly nick?: string } | null | undefined> } | null) => void
+     * }} DirectorApi
+     */
+
     /* ═══ Pure parts (developers/tests/director.js) ═══ */
 
     var MAX_BOOKMARKS = 20, MAX_WATCH = 20, MAX_HISTORY = 600, MAX_TICKER = 50, LB_DEPTH = 10;
@@ -44,11 +196,16 @@
     var SPLIT_MS = 3000;         /* how long a split counts */
     var PAIR_LIMIT = 40;         /* only the 40 biggest groups are paired (fights) */
 
+    /** @param {object} o @param {string} k @returns {boolean} */
     function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+    /** @param {number} v @param {number} a @param {number} b @returns {number} */
     function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+    /** @param {unknown} v @returns {v is number} */
     function fin(v) { return typeof v === 'number' && isFinite(v); }
+    /** @param {string} a @param {string} b @returns {number} */
     function cmpStr(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
 
+    /** @type {Record<DirectorEasing, (t: number) => number>} */
     var EASE = {
         linear: function (t) { return t; },
         smooth: function (t) { return t * t * (3 - 2 * t); },
@@ -56,17 +213,21 @@
         sine: function (t) { return -(Math.cos(Math.PI * t) - 1) / 2; },
         expo: function (t) { return t < 0.5 ? Math.pow(2, 20 * t - 10) / 2 : (2 - Math.pow(2, -20 * t + 10)) / 2; }
     };
+    /** @type {DirectorEasing[]} */
     var EASINGS = ['linear', 'smooth', 'cubic', 'sine', 'expo'];
     /* 0 at t <= 0, 1 at t >= 1, monotonic in between; unknown names ease like 'smooth' */
+    /** @param {string} name @param {number} t @returns {number} */
     function ease(name, t) {
         if (!(t > 0)) return 0;
         if (t >= 1) return 1;
-        return (own(EASE, name) ? EASE[name] : EASE.smooth)(t);
+        return (own(EASE, name) ? EASE[/** @type {DirectorEasing} */ (name)] : EASE.smooth)(t);
     }
 
+    /** @param {DirectorCell | null | undefined} c @returns {c is DirectorCell} */
     function isPlayerCell(c) {
         return !!(c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && c.size > 0 && fin(c.x) && fin(c.y));
     }
+    /** @param {string} nick @param {DirectorColor} color @returns {string} */
     function groupKey(nick, color) { return nick + '\u0001' + (color == null ? '' : String(color)); }
 
     /*
@@ -74,8 +235,13 @@
      * Each group: key, nick, color, mass, count, x/y (mass-weighted centre), r (from the centre to the
      * farthest cell edge). Sorted by mass, then key: the same cells always give the same order.
      */
+    /** @param {ReadonlyArray<DirectorCell | null | undefined> | null | undefined} cells @param {number | null} [minMass] @returns {DirectorGroup[]} */
     function groupCells(cells, minMass) {
-        var map = Object.create(null), list = [], i, c, g;
+        /** @type {Record<string, DirectorGroupWork | undefined>} */
+        var map = Object.create(null);
+        /** @type {DirectorGroupWork[]} */
+        var list = [];
+        var i, c, g;
         if (minMass == null) minMass = MIN_GROUP_MASS;
         cells = cells || [];
         for (i = 0; i < cells.length; i++) {
@@ -92,6 +258,7 @@
             g._w += w; g.x += c.x * w; g.y += c.y * w; g.count++;
             g._c.push(c);
         }
+        /** @type {DirectorGroup[]} */
         var out = [];
         for (i = 0; i < list.length; i++) {
             g = list[i];
@@ -101,7 +268,7 @@
                 var d = Math.sqrt((c.x - g.x) * (c.x - g.x) + (c.y - g.y) * (c.y - g.y)) + c.size;
                 if (d > g.r) g.r = d;
             }
-            delete g._w; delete g._c;
+            delete (/** @type {DirectorGroupAcc} */ (g))._w; delete (/** @type {DirectorGroupAcc} */ (g))._c;
             if (g.mass >= minMass) out.push(g);
         }
         out.sort(function (a, b) { return b.mass - a.mass || cmpStr(a.key, b.key); });
@@ -113,6 +280,7 @@
      * halving every ACT_HALF_MS) and the time of the last split (cell count went up). A player that
      * comes back into view does not count as a mass change. Players unseen for 10 s are dropped.
      */
+    /** @param {DirectorTrackMap} tracks @param {DirectorGroup[]} groups @param {number} now @returns {DirectorTrackMap} */
     function updateTracks(tracks, groups, now) {
         for (var i = 0; i < groups.length; i++) {
             var g = groups[i], t = tracks[g.key];
@@ -146,15 +314,21 @@
      *            by its cleaned text, as the watchlist stores it): 0.3 * base + 5
      * Sorted by score, then key (deterministic).
      */
+    /** @param {DirectorGroup[]} groups @param {DirectorTrackMap | null | undefined} tracks @param {{ now?: number, lbTop?: string, watch?: Record<string, boolean> }} [ctx] @returns {DirectorCandidate[]} */
     function scoreGroups(groups, tracks, ctx) {
         ctx = ctx || {};
         tracks = tracks || {};
         var now = ctx.now || 0, watch = ctx.watch || {}, lbTop = ctx.lbTop || '';
-        var n = Math.min(groups.length, PAIR_LIMIT), out = [], i, j;
+        var n = Math.min(groups.length, PAIR_LIMIT);
+        /** @type {DirectorCandidate[]} */
+        var out = [];
+        var i, j;
         for (i = 0; i < groups.length; i++) {
             var g = groups[i], base = Math.sqrt(g.mass);
-            out.push({ key: g.key, nick: g.nick, color: g.color, mass: g.mass, x: g.x, y: g.y, base: base,
-                fight: 0, partner: null, change: 0, split: 0, top: 0, watch: 0, score: 0 });
+            out.push({
+                key: g.key, nick: g.nick, color: g.color, mass: g.mass, x: g.x, y: g.y, base: base,
+                fight: 0, partner: null, change: 0, split: 0, top: 0, watch: 0, score: 0
+            });
         }
         for (i = 0; i < n; i++) {
             var a = groups[i];
@@ -195,11 +369,15 @@
      * replaces it. A choice that left the view is kept for o.graceMs (camera holds still), then the best
      * candidate takes over at once.
      */
+    /** @param {DirectorSel} sel @param {DirectorCandidate[] | null | undefined} ranked @param {number} now @param {{ dwellMs?: number, hyst?: number, minGap?: number, graceMs?: number }} [o] @returns {DirectorSel} */
     function pickFocus(sel, ranked, now, o) {
         o = o || {};
-        var dwell = o.dwellMs >= 0 ? o.dwellMs : 6000, hyst = o.hyst >= 0 ? o.hyst : 0.25;
-        var minGap = o.minGap >= 0 ? o.minGap : 3, grace = o.graceMs >= 0 ? o.graceMs : 1500;
+        var dwell = (/** @type {number} */ (o.dwellMs)) >= 0 ? /** @type {number} */ (o.dwellMs) : 6000;
+        var hyst = (/** @type {number} */ (o.hyst)) >= 0 ? /** @type {number} */ (o.hyst) : 0.25;
+        var minGap = (/** @type {number} */ (o.minGap)) >= 0 ? /** @type {number} */ (o.minGap) : 3;
+        var grace = (/** @type {number} */ (o.graceMs)) >= 0 ? /** @type {number} */ (o.graceMs) : 1500;
         var best = ranked && ranked.length ? ranked[0] : null, cur = null, i;
+        /** @param {DirectorCandidate | null} b @returns {DirectorSel} */
         function set(b) {
             var k = b ? b.key : null;
             sel.changed = k !== sel.key;
@@ -225,6 +403,7 @@
     }
 
     /* exponential follow: tauMs 0 = no smoothing; frame-rate independent */
+    /** @param {DirectorPoint} cur @param {DirectorPoint} target @param {number} dtMs @param {number} tauMs @returns {DirectorPoint} */
     function followStep(cur, target, dtMs, tauMs) {
         if (!(tauMs > 0) || !(dtMs > 0)) { cur.x = target.x; cur.y = target.y; return cur; }
         var k = 1 - Math.exp(-Math.min(dtMs, 250) / tauMs);
@@ -233,6 +412,7 @@
         return cur;
     }
     /* point on the way from tr.fx/fy to target (which may move); returns true once arrived */
+    /** @param {DirectorTransition} tr @param {DirectorPoint} target @param {number} now @param {string} easing @param {DirectorPoint} out @returns {boolean} */
     function transitionPoint(tr, target, now, easing, out) {
         var t = tr.dur > 0 ? (now - tr.start) / tr.dur : 1;
         var e = ease(easing, t);
@@ -241,25 +421,32 @@
         return t >= 1;
     }
 
+    /** @param {unknown} s @param {number} max @returns {string} */
     function cleanText(s, max) {
         if (typeof s !== 'string') return '';
         return s.replace(/[\u0000-\u001f\u007f-\u009f\u2066-\u2069\u202a-\u202e\u2028\u2029]/g, '').slice(0, max);
     }
     /* { name, x, y, zoom } with numbers only (no strings), coordinates within COORD_MAX, zoom 0 (keep
      * the zoom) or 0.01..40 like the game zoom; null when invalid */
+    /** @param {unknown} b @returns {DirectorBookmark | null} */
     function validBookmark(b) {
         if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
-        if (!fin(b.x) || !fin(b.y) || Math.abs(b.x) > COORD_MAX || Math.abs(b.y) > COORD_MAX) return null;
-        var z = b.zoom == null ? 0 : b.zoom;
+        var o = /** @type {Record<string, unknown>} */ (b);
+        if (!fin(o.x) || !fin(o.y) || Math.abs(o.x) > COORD_MAX || Math.abs(o.y) > COORD_MAX) return null;
+        var z = o.zoom == null ? 0 : o.zoom;
         if (!fin(z) || (z !== 0 && (z < 0.01 || z > 40))) return null;
-        return { name: cleanText(b.name, NAME_MAX).trim(), x: Math.round(b.x), y: Math.round(b.y), zoom: z ? Math.round(z * 1000) / 1000 : 0 };
+        return { name: cleanText(o.name, NAME_MAX).trim(), x: Math.round(o.x), y: Math.round(o.y), zoom: z ? Math.round(z * 1000) / 1000 : 0 };
     }
+    /** @param {unknown} raw @returns {unknown} */
     function parseJSON(raw) {
         if (typeof raw !== 'string' || !raw) return null;
         try { return JSON.parse(raw); } catch (e) { return null; }
     }
+    /** @param {unknown} raw @returns {DirectorBookmark[]} */
     function parseBookmarks(raw) {
-        var v = typeof raw === 'string' ? parseJSON(raw) : raw, out = [];
+        var v = typeof raw === 'string' ? parseJSON(raw) : raw;
+        /** @type {DirectorBookmark[]} */
+        var out = [];
         if (!Array.isArray(v)) return out;
         for (var i = 0; i < v.length && out.length < MAX_BOOKMARKS; i++) {
             var b = validBookmark(v[i]);
@@ -268,6 +455,7 @@
         return out;
     }
     /* nicks are kept as received (spaces too); only control characters go, empty ones are refused */
+    /** @param {unknown} n @returns {string} */
     function validNick(n) {
         var s = cleanText(n, NICK_MAX);
         return s.trim() ? s : '';
@@ -279,7 +467,11 @@
      * that differ only in such characters have one key: one watched name, as the watchlist (which
      * keeps only the cleaned text) cannot tell them apart either. Cached by the raw string (the
      * per-frame loops allocate nothing for a nick seen before); the cache is emptied when full. */
-    var NICK_KEY_MAX = 512, _nickKeys = Object.create(null), _nickKeyN = 0;
+    var NICK_KEY_MAX = 512;
+    /** @type {Record<string, string | undefined>} */
+    var _nickKeys = Object.create(null);
+    var _nickKeyN = 0;
+    /** @param {unknown} n @returns {string} */
     function nickKey(n) {
         if (typeof n !== 'string' || !n) return '';
         var k = _nickKeys[n];
@@ -288,8 +480,13 @@
         _nickKeyN++;
         return (_nickKeys[n] = cleanText(n, NICK_MAX));
     }
+    /** @param {unknown} raw @returns {string[]} */
     function parseWatch(raw) {
-        var v = typeof raw === 'string' ? parseJSON(raw) : raw, out = [], seen = Object.create(null);
+        var v = typeof raw === 'string' ? parseJSON(raw) : raw;
+        /** @type {string[]} */
+        var out = [];
+        /** @type {Record<string, number | undefined>} */
+        var seen = Object.create(null);
         if (!Array.isArray(v)) return out;
         for (var i = 0; i < v.length && out.length < MAX_WATCH; i++) {
             var n = validNick(v[i]);
@@ -298,7 +495,9 @@
         return out;
     }
 
+    /** @type {DirectorHideKey[]} */
     var HIDE_KEYS = ['hudButtons', 'bell', 'follow', 'netGraph'];
+    /** @type {Record<DirectorNumKey, [number, number, number]>} */
     var NUM_CFG = {
         transitionMs: [1200, 0, 5000],
         followMs: [250, 0, 1500],
@@ -306,21 +505,33 @@
         hystPct: [25, 0, 200],
         overrideSec: [8, 2, 60]
     };
+    /** @type {Record<DirectorBoolKey, boolean>} */
     var BOOL_CFG = { bcName: true, bcMass: true, bcRank: true, bcTicker: true };
+    /** @param {unknown} raw @returns {DirectorConfig} */
     function parseConfig(raw) {
-        var v = typeof raw === 'string' ? parseJSON(raw) : raw, c = {}, k;
-        if (!v || typeof v !== 'object' || Array.isArray(v)) v = {};
-        for (k in NUM_CFG) c[k] = fin(v[k]) ? clamp(Math.round(v[k]), NUM_CFG[k][1], NUM_CFG[k][2]) : NUM_CFG[k][0];
-        c.easing = typeof v.easing === 'string' && EASINGS.indexOf(v.easing) >= 0 ? v.easing : 'smooth';
-        for (k in BOOL_CFG) c[k] = typeof v[k] === 'boolean' ? v[k] : BOOL_CFG[k];
-        c.hide = {};
-        var h = v.hide && typeof v.hide === 'object' ? v.hide : {};
+        var v0 = typeof raw === 'string' ? parseJSON(raw) : raw;
+        if (!v0 || typeof v0 !== 'object' || Array.isArray(v0)) v0 = {};
+        var v = /** @type {Record<string, unknown>} */ (v0);
+        var c = /** @type {DirectorConfig} */ (/** @type {unknown} */ ({})), k;
+        for (k in NUM_CFG) {
+            var nk = /** @type {DirectorNumKey} */ (k), vk = v[nk];
+            c[nk] = fin(vk) ? clamp(Math.round(vk), NUM_CFG[nk][1], NUM_CFG[nk][2]) : NUM_CFG[nk][0];
+        }
+        c.easing = typeof v.easing === 'string' && EASINGS.indexOf(/** @type {DirectorEasing} */ (v.easing)) >= 0 ? /** @type {DirectorEasing} */ (v.easing) : 'smooth';
+        for (k in BOOL_CFG) {
+            var bk = /** @type {DirectorBoolKey} */ (k);
+            c[bk] = typeof v[bk] === 'boolean' ? /** @type {boolean} */ (v[bk]) : BOOL_CFG[bk];
+        }
+        c.hide = /** @type {DirectorHideCfg} */ ({});
+        var h = /** @type {Record<string, unknown>} */ (v.hide && typeof v.hide === 'object' ? v.hide : {});
         for (var i = 0; i < HIDE_KEYS.length; i++) c.hide[HIDE_KEYS[i]] = h[HIDE_KEYS[i]] === true;
         return c;
     }
 
     /* top LB_DEPTH nicks of a leaderboard ({ nick } entries or strings) */
+    /** @param {ReadonlyArray<string | { nick?: string } | null | undefined> | null | undefined} entries @param {number} [depth] @returns {string[]} */
     function lbSnapshot(entries, depth) {
+        /** @type {string[]} */
         var out = [];
         depth = depth || LB_DEPTH;
         entries = entries || [];
@@ -331,8 +542,12 @@
         return out;
     }
     /* nick -> index; empty and repeated nicks are left out (which one moved is unknown) */
+    /** @param {string[]} list @returns {Record<string, number>} */
     function rankMap(list) {
-        var m = Object.create(null), dup = Object.create(null);
+        /** @type {Record<string, number>} */
+        var m = Object.create(null);
+        /** @type {Record<string, number>} */
+        var dup = Object.create(null);
         for (var i = 0; i < list.length; i++) {
             var n = list[i];
             if (!n || !n.trim()) continue;
@@ -343,8 +558,11 @@
     }
     /* "X passed Y" events between two snapshots: X moved up and Y, ahead of X before, is behind X now.
      * Sorted by X's new rank, then Y's; at most max (5). */
+    /** @param {string[] | null | undefined} prev @param {string[] | null | undefined} next @param {number} [max] @returns {DirectorPassEvent[]} */
     function diffLeaderboard(prev, next, max) {
-        var a = rankMap(prev || []), b = rankMap(next || []), ev = [];
+        var a = rankMap(prev || []), b = rankMap(next || []);
+        /** @type {DirectorPassEvent[]} */
+        var ev = [];
         for (var n in b) {
             if (a[n] === undefined || b[n] >= a[n]) continue;
             for (var m in a) {
@@ -355,12 +573,14 @@
         ev.sort(function (x, y) { return x.rank - y.rank || x.passedRank - y.passedRank || cmpStr(x.nick, y.nick) || cmpStr(x.passed, y.passed); });
         return ev.slice(0, max || 5);
     }
+    /** @param {string[] | null | undefined} a @param {string[] | null | undefined} b @returns {boolean} */
     function sameList(a, b) {
         if (!a || !b || a.length !== b.length) return false;
         for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
         return true;
     }
     /* adds { t, r } when the order changed; keeps the newest cap entries. Returns true when added. */
+    /** @param {DirectorHistEntry[]} hist @param {string[]} snap @param {number} now @param {number} [cap] @returns {boolean} */
     function pushHistory(hist, snap, now, cap) {
         cap = cap || MAX_HISTORY;
         var last = hist.length ? hist[hist.length - 1] : null;
@@ -370,7 +590,9 @@
         return true;
     }
     /* rank (1-based, 0 = not listed) of nick over time: [[t, rank], ...] */
+    /** @param {DirectorHistEntry[]} hist @param {string} nick @param {number} [since] @returns {Array<[number, number]>} */
     function rankSeries(hist, nick, since) {
+        /** @type {Array<[number, number]>} */
         var out = [];
         for (var i = 0; i < hist.length; i++) {
             if (since && hist[i].t < since && i + 1 < hist.length && hist[i + 1].t <= since) continue;
@@ -380,14 +602,17 @@
         return out;
     }
 
+    /** @param {DirectorRect} a @param {DirectorRect} b @returns {number} */
     function overlapArea(a, b) {
         var w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
         return w > 0 && h > 0 ? w * h : 0;
     }
     /* first candidate spot (x, y) of a w x h box that covers none of the avoid rectangles, else the one
      * covering the least; spots off screen are skipped */
+    /** @param {{ w: number, h: number }} view @param {number} w @param {number} h @param {DirectorPoint[]} cands @param {DirectorRect[]} avoid @param {number | null} [margin] @returns {{ x: number, y: number, overlap: number }} */
     function pickSpot(view, w, h, cands, avoid, margin) {
         margin = margin == null ? 4 : margin;
+        /** @type {{ x: number, y: number, overlap: number } | null} */
         var best = null;
         for (var i = 0; i < cands.length; i++) {
             var c = cands[i], r = { left: c.x, top: c.y, right: c.x + w, bottom: c.y + h };
@@ -409,6 +634,7 @@
         LIMITS: { MAX_BOOKMARKS: MAX_BOOKMARKS, MAX_WATCH: MAX_WATCH, MAX_HISTORY: MAX_HISTORY, COORD_MAX: COORD_MAX }
     };
 
+    /** @type {DirectorApi} */
     var api = W.LMDirector = { _pure: pure, enabled: false, camPoint: function () { return null; } };
 
     var D = W.document;
@@ -419,13 +645,16 @@
     /* texts: the language packs (developers/i18n/src, keys modules.director.*); {0} {1} are filled
      * with a and b */
     var P = 'modules.director.';
+    /** @param {string} k @param {string | number} [a] @param {string | number} [b] @returns {string} */
     function t(k, a, b) {
         var v = a === undefined ? null : b === undefined ? [a] : [a, b];
         return typeof W.lmT === 'function' ? W.lmT(P + k, v) : k;
     }
 
     /* 'rtl' for Arabic */
+    /** @returns {string} */
     function textDir() { return W.LMi18n && typeof W.LMi18n.dir === 'function' ? W.LMi18n.dir() : 'ltr'; }
+    /** @param {unknown} msg */
     function toast(msg) {
         /* plain text in, escaped for toastr's HTML */
         try {
@@ -433,17 +662,21 @@
         } catch (e) { }
     }
     /* the HUD's own mass text (Settings > Mass > Mass format, as the leaderboard and team list) */
+    /** @param {number | null | undefined} m @returns {string} */
     function shortMass(m) {
         m = Math.round(m || 0);
         var a = W.application;
         return String(a && typeof a.shortMassFormat === 'function' ? a.shortMassFormat(m) : m);
     }
+    /** @param {string | null | undefined} n @returns {string} */
     function nickText(n) { return n && n.trim() ? n : t('noName'); }
 
     /* ═══ Stored data ═══ */
 
     var KEY_CFG = 'lm-director', KEY_MARKS = 'lm-director-bookmarks', KEY_WATCH = 'lm-director-watch';
+    /** @param {string} k @returns {string | null} */
     function read(k) { try { return W.localStorage.getItem(k); } catch (e) { return null; } }
+    /** @param {string} k @param {unknown} v */
     function write(k, v) { try { W.localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
     var cfg = parseConfig(read(KEY_CFG));
     var marks = parseBookmarks(read(KEY_MARKS));
@@ -454,32 +687,41 @@
 
     /* ═══ Game state ═══ */
 
+    /** @returns {LmConnection | null} */
     function LMo() { return W.legendmod || null; }
+    /** @param {LmConnection | null} LM @returns {LM is LmConnection} */
     function spectating(LM) {
         return !!(LM && !LM.play && !(LM.playerCellsMulti && LM.playerCellsMulti.length));
     }
+    /** @param {LmConnection | null} LM @returns {boolean} */
     function worldSpec(LM) { return !!(LM && LM._isWorldSpectating && LM.isLegendWorld); }
     /* really watching a game (not only out of it, e.g. in the menu after a death) */
+    /** @param {LmConnection | null} LM @returns {boolean} */
     function watching(LM) { return spectating(LM) && !!(LM.isSpectateEnabled || LM.isFreeSpectate || worldSpec(LM)); }
     /* 'cam' = the director can steer; otherwise why not */
+    /** @param {LmConnection | null} LM @returns {'playing' | 'fixed' | 'nospec' | 'locked' | 'follow' | 'cam'} */
     function camMode(LM) {
         if (!spectating(LM)) return 'playing';
-        if (!(LM.isFreeSpectate || worldSpec(LM))) return LM.isSpectateEnabled ? 'fixed' : 'nospec';
+        var lm = LM;
+        if (!(lm.isFreeSpectate || worldSpec(lm))) return lm.isSpectateEnabled ? 'fixed' : 'nospec';
         if (W.LMHudHelpers && W.LMHudHelpers.camLocked) return 'locked';
-        if (LM._lmSpecLb != null || LM._lmSpecCell) return 'follow';
+        if (lm._lmSpecLb != null || lm._lmSpecCell) return 'follow';
         return 'cam';
     }
+    /** @param {LmConnection | null} LM @returns {DirectorPoint | null} */
     function camera(LM) {
         var R = W.drawRender;
         if (R && fin(R.camX) && fin(R.camY)) return { x: R.camX, y: R.camY };
         if (LM && fin(LM.viewX) && fin(LM.viewY)) return { x: LM.viewX, y: LM.viewY };
         return null;
     }
+    /** @param {LmConnection | null} LM @param {number} i @returns {string} */
     function lbNick(LM, i) {
         var e = LM && LM.leaderboard && LM.leaderboard[i];
         return e && typeof e.nick === 'string' ? e.nick : '';
     }
     /* rank of the row with this nick's key (nickKey), 0 none */
+    /** @param {LmConnection | null} LM @param {string} nick @returns {number} */
     function lbRank(LM, nick) {
         var key = nickKey(nick);
         if (!key || !LM || !LM.leaderboard) return 0;
@@ -495,25 +737,33 @@
      * unless finite), the same the leaderboard's mass and sector column shows. Exact only (no
      * approximate LM_OBS_NEAR value in the director). Fills the one module-level _obs (no
      * allocation per call); read it before the next call. */
+    /** @type {DirectorObs} */
     var _obs = { at: -1, gi: -1, mass: null, x: null, y: null, status: 0 };
     /* LB-R02: an expired ghost list (lmGhostListExpired: older than LM_GHOST_LIST_MAX_AGE; a list
      * without a time never expires) is not known, as on the leaderboard and the teamboard: every
      * director read of a ghost (rowObs, rowPlaced, ghostOf) sees none */
+    /** @param {LmConnection | null} LM @returns {boolean} */
     function ghostsOld(LM) { return !!LM && typeof W.lmGhostListExpired === 'function' && W.lmGhostListExpired(LM, Date.now()); }
+    /** @param {LmConnection | null} LM @param {number} i @returns {DirectorObs} */
     function rowObs(LM, i) {
-        if (typeof W.lmGhostObsAtRow === 'function' && !ghostsOld(LM)) return W.lmGhostObsAtRow(LM, i, _obs, false);
+        if (LM && typeof W.lmGhostObsAtRow === 'function' && !ghostsOld(LM)) return W.lmGhostObsAtRow(LM, i, _obs, false);
         _obs.at = _obs.gi = -1; _obs.mass = _obs.x = _obs.y = null; _obs.status = 0;
         return _obs;
     }
     /* row i's player's own ghost, with a place (LM_OBS_RESOLVED): its x / y / mass are in _obs */
+    /** @param {LmConnection | null} LM @param {number} i @returns {boolean} */
     function rowPlaced(LM, i) { return rowObs(LM, i).status === W.LM_OBS_RESOLVED; }
-    function placed(g) { return g && fin(g.x) && fin(g.y) ? g : null; }
+    /** @param {{ x?: number, y?: number, mass?: number } | null | undefined} g @returns {{ x: number, y: number, mass?: number } | null} */
+    function placed(g) { return g && fin(g.x) && fin(g.y) ? /** @type {{ x: number, y: number, mass?: number }} */ (g) : null; }
     /* the placed ghost of the player with this nick: only while exactly one ghost is known as him
      * (lmGhostOfName; two players of one nick are not told apart by it). lmGhostOfName matches the
      * name exactly, so it is asked for the one spelling (lmGhostName) of the ghosts whose name has
      * this nick's key (nickKey); two spellings of one key are two players: none is taken */
+    /** @param {LmConnection} LM @param {string} nick @returns {string} */
     function ghostSpelling(LM, nick) {
-        var key = nickKey(nick), gc = LM.ghostCells, n = gc ? gc.length : 0, sp = null;
+        var key = nickKey(nick), gc = LM.ghostCells, n = gc ? gc.length : 0;
+        /** @type {string | null} */
+        var sp = null;
         for (var i = 0; i < n; i++) {
             var gn = gc[i] ? W.lmGhostName(LM, i) : null;
             if (!gn || nickKey(gn) !== key) continue;
@@ -522,16 +772,24 @@
         }
         return sp === null ? nick : sp;
     }
+    /** @param {LmConnection | null} LM @param {string} nick @returns {{ x: number, y: number, mass?: number } | null} */
     function ghostOf(LM, nick) {
         var k = nick && LM && !ghostsOld(LM) ? W.lmGhostOfName(LM, ghostSpelling(LM, nick)) : -1;
-        return k >= 0 ? placed(LM.ghostCells[k]) : null;
+        return k >= 0 ? placed(/** @type {LmConnection} */ (LM).ghostCells[k]) : null;
     }
     /* centre and mass of one group (nick + colour: the raw nick of groupCells' key) or, with
      * color === undefined, of the biggest group with that nick's key (nickKey: a watched or followed
      * nick; prefer: the colour followed last). Fresh every frame: no stale positions. */
+    /** @type {DirectorPos} */
     var _pos = { x: 0, y: 0, mass: 0, color: null };
+    /** @param {LmConnection} LM @param {string} nick @param {DirectorColor} [color] @param {DirectorColor} [preferColor] @returns {DirectorPos | null} */
     function playerPos(LM, nick, color, preferColor) {
-        var cs = LM.cells || [], best = null, map = null, i, c;
+        var cs = LM.cells || [];
+        /** @type {{ w: number, x: number, y: number, color: DirectorColor } | null} */
+        var best = null;
+        /** @type {Record<string, { w: number, x: number, y: number, color: DirectorColor } | undefined> | null} */
+        var map = null;
+        var i, c;
         if (color !== undefined) {
             var ws = 0, wx = 0, wy = 0;
             for (i = 0; i < cs.length; i++) {
@@ -548,14 +806,15 @@
         for (i = 0; i < cs.length; i++) {
             c = cs[i];
             if (!isPlayerCell(c) || nickKey(c.nick) !== key) continue;
-            var k = String(c.color), g = map[k];
-            if (!g) g = map[k] = { w: 0, x: 0, y: 0, color: c.color };
+            var k = String(c.color), g = /** @type {Record<string, { w: number, x: number, y: number, color: DirectorColor } | undefined>} */ (map)[k];
+            if (!g) g = /** @type {Record<string, { w: number, x: number, y: number, color: DirectorColor } | undefined>} */ (map)[k] = { w: 0, x: 0, y: 0, color: c.color };
             var w2 = c.size * c.size; g.w += w2; g.x += c.x * w2; g.y += c.y * w2;
         }
-        for (var key in map) {
-            var m = map[key];
+        for (var mapKey in map) {
+            var m = map[mapKey];
+            if (!m) continue;
             if (!best || (m.color === preferColor && best.color !== preferColor) ||
-                ((m.color === preferColor) === (best.color === preferColor) && (m.w > best.w || (m.w === best.w && key < String(best.color))))) best = m;
+                ((m.color === preferColor) === (best.color === preferColor) && (m.w > best.w || (m.w === best.w && mapKey < String(best.color))))) best = m;
         }
         if (!best) return null;
         _pos.x = best.x / best.w; _pos.y = best.y / best.w; _pos.mass = best.w / 100; _pos.color = best.color;
@@ -564,6 +823,7 @@
 
     /* ═══ Director state ═══ */
 
+    /** @type {DirectorState} */
     var st = {
         enabled: false, auto: false, broadcast: false,
         sel: { key: null, partner: null, since: 0, lostAt: null, changed: false },
@@ -577,11 +837,14 @@
         watchIdx: -1, picking: false, raf: 0
     };
 
+    /** @returns {number} */
     function now() { return (W.performance && W.performance.now) ? W.performance.now() : Date.now(); }
 
+    /** @param {LmConnection} LM @param {number} tm */
     function scoreTick(LM, tm) {
         var groups = groupCells(LM.cells);
         updateTracks(st.tracks, groups, tm);
+        /** @type {Record<string, boolean>} */
         var wl = {};
         for (var i = 0; i < watch.length; i++) wl[watch[i]] = true;
         st.ranked = scoreGroups(groups, st.tracks, { now: tm, lbTop: lbNick(LM, 0), watch: wl });
@@ -589,7 +852,9 @@
     }
 
     /* what the camera should look at right now: { id, x, y } or null (camera left alone) */
+    /** @type {DirectorTarget} */
     var _tgt = { id: '', x: 0, y: 0 };
+    /** @param {LmConnection} LM @param {number} tm @returns {DirectorTarget | null} */
     function target(LM, tm) {
         var m = st.manual, p;
         if (m && st.auto && tm >= st.manualUntil) m = st.manual = null;
@@ -608,7 +873,8 @@
             var top = lbNick(LM, 0);
             if (!top || !rowPlaced(LM, 0)) return null;
             _tgt.id = 'g:' + top;
-            return hold(_obs.x, _obs.y, tm);
+            /* rowPlaced checks LM_OBS_RESOLVED, guaranteeing finite _obs.x / _obs.y */
+            return hold(/** @type {number} */ (_obs.x), /** @type {number} */ (_obs.y), tm);
         }
         var sk = st.sel.key, cut = sk.indexOf('\u0001');
         var nick = sk.slice(0, cut), col = sk.slice(cut + 1), cur = null;
@@ -628,6 +894,7 @@
         }
         return hold(x, y, tm);
     }
+    /** @param {number} x @param {number} y @param {number} tm @returns {DirectorTarget} */
     function hold(x, y, tm) {
         if (!st.hold) st.hold = { x: 0, y: 0 };
         st.hold.x = x; st.hold.y = y; st.holdAt = tm;
@@ -635,6 +902,7 @@
         return _tgt;
     }
     /* out of view: keep looking at the last spot (the auto camera switches after its grace time) */
+    /** @param {number} tm @returns {DirectorTarget | null} */
     function held(tm) {
         if (!st.hold || tm - st.holdAt > 4000) return null;
         _tgt.x = st.hold.x; _tgt.y = st.hold.y;
@@ -646,6 +914,7 @@
      * every frame). Returns the point to look at in the game's local coordinates, or null when the
      * director leaves the camera alone.
      */
+    /** @param {LmConnection | null} [LM] @returns {DirectorPoint | null} */
     function camPoint(LM) {
         LM = LM || LMo();
         if (!st.enabled || !LM) return null;
@@ -682,6 +951,7 @@
     api.camPoint = camPoint;
 
     /* manual override: the camera is the player's for overrideSec seconds */
+    /** @param {number} [tm] */
     function release(tm) {
         tm = tm || now();
         st.releasedUntil = tm + cfg.overrideSec * 1000;
@@ -692,11 +962,13 @@
         st.zoomTr = null;
     }
 
+    /** @param {number} z */
     function startZoom(z) {
         var LM = LMo();
         if (!LM || !(z > 0) || !(LM.zoomValue > 0)) return;
         st.zoomTr = { from: LM.zoomValue, to: z, start: now(), dur: Math.max(1, cfg.transitionMs) };
     }
+    /** @param {LmConnection} LM @param {number} tm */
     function zoomStep(LM, tm) {
         var z = st.zoomTr;
         if (!z) return;
@@ -706,6 +978,7 @@
     }
 
     /* a choice made by hand (watchlist, bookmark, candidate): the auto camera waits overrideSec */
+    /** @param {DirectorManual | null} m */
     function setManual(m) {
         var tm = now();
         st.manual = m;
@@ -717,8 +990,9 @@
         if (mode !== 'cam' && mode !== 'follow') toast(statusText(LM));
         else if (mode === 'follow') {
             /* the director's choice replaces a running free spectate follow */
-            if (LM._lmSpecLb != null) { LM._lmSpecLb = null; if (typeof LM._lmSpecLbHud === 'function') LM._lmSpecLbHud(); }
-            if (LM._lmSpecCell && typeof LM._lmSpecCellStop === 'function') LM._lmSpecCellStop();
+            var lm = /** @type {LmConnection} */ (LM);
+            if (lm._lmSpecLb != null) { lm._lmSpecLb = null; if (typeof lm._lmSpecLbHud === 'function') lm._lmSpecLbHud(); }
+            if (lm._lmSpecCell && typeof lm._lmSpecCellStop === 'function') lm._lmSpecCellStop();
             st.releasedUntil = 0;
         }
         refresh();
@@ -726,12 +1000,18 @@
 
     /* ═══ Manual override from the mouse / touch ═══ */
 
-    var moved = 0, movedAt = 0, lastPX = null, lastPY = null;
+    var moved = 0, movedAt = 0;
+    /** @type {number | null} */
+    var lastPX = null;
+    /** @type {number | null} */
+    var lastPY = null;
+    /** @returns {boolean} */
     function directorHasCamera() { return st.enabled && st.has && now() - st.lastHeld < 500; }
+    /** @param {PointerEvent} e */
     function onPointerMove(e) {
         if (!st.enabled || st.picking) return;
         var tm = now();
-        if (lastPX !== null && e.target && e.target.tagName === 'CANVAS' && directorHasCamera()) {
+        if (lastPX !== null && lastPY !== null && e.target && (/** @type {Element} */ (e.target)).tagName === 'CANVAS' && directorHasCamera()) {
             if (tm - movedAt > 1000) moved = 0;
             moved += Math.abs(e.clientX - lastPX) + Math.abs(e.clientY - lastPY);
             movedAt = tm;
@@ -739,14 +1019,16 @@
         }
         lastPX = e.clientX; lastPY = e.clientY;
     }
+    /** @param {PointerEvent} e */
     function onPointerDown(e) {
         if (!st.enabled) return;
         if (st.picking) { pickAt(e); return; }
-        if (e.target && e.target.tagName === 'CANVAS' && directorHasCamera()) { release(); refresh(); }
+        if (e.target && (/** @type {Element} */ (e.target)).tagName === 'CANVAS' && directorHasCamera()) { release(); refresh(); }
     }
 
     /* ═══ Watchlist ═══ */
 
+    /** @param {unknown} nick @returns {boolean} */
     function addWatch(nick) {
         var n = validNick(nick);
         if (!n) return false;
@@ -757,6 +1039,7 @@
         refresh();
         return true;
     }
+    /** @param {string} nick @returns {boolean} */
     function removeWatch(nick) {
         var i = watch.indexOf(nick);
         if (i < 0) return false;
@@ -766,10 +1049,12 @@
         refresh();
         return true;
     }
+    /** @param {string} nick */
     function watchPlayer(nick) {
         if (!nick) return;
         setManual({ type: 'player', nick: nick, color: undefined });
     }
+    /** @param {number} dir */
     function cycleWatch(dir) {
         ensureEnabled();
         if (!watch.length) { toast(t('watchEmpty')); return; }
@@ -778,8 +1063,11 @@
         toast(t('stFollowing', nickText(watch[st.watchIdx])));
     }
     /* biggest named player cell under the point (local game coordinates) */
+    /** @param {LmConnection | null} LM @param {number} x @param {number} y @returns {DirectorCell | null} */
     function cellAt(LM, x, y) {
-        var cs = (LM && LM.cells) || [], best = null;
+        var cs = (LM && LM.cells) || [];
+        /** @type {DirectorCell | null} */
+        var best = null;
         for (var i = 0; i < cs.length; i++) {
             var c = cs[i];
             if (!isPlayerCell(c)) continue;
@@ -788,24 +1076,28 @@
         }
         return best;
     }
+    /** @param {DirectorCell | null} c @returns {boolean} */
     function addCellNick(c) {
         var n = c && validNick(c.nick || '');
         if (!n) { toast(t('noCell')); return false; }
         if (addWatch(n)) toast(t('watchAdded', n));
         return true;
     }
+    /** @returns {boolean} */
     function addUnderCursor() {
         ensureEnabled();
         var LM = LMo();
         if (!LM || !fin(LM.cursorX) || !fin(LM.cursorY)) return false;
         return addCellNick(cellAt(LM, LM.cursorX, LM.cursorY));
     }
+    /** @param {unknown} [on] */
     function setPicking(on) {
         st.picking = !!on;
         refresh();
     }
+    /** @param {PointerEvent} e */
     function pickAt(e) {
-        var tg = e.target;
+        var tg = /** @type {Element | null} */ (e.target);
         if (!tg || tg.tagName !== 'CANVAS') return; /* taps on the panel and the HUD work as usual */
         e.preventDefault();
         e.stopPropagation();
@@ -818,6 +1110,7 @@
 
     /* ═══ Bookmarks ═══ */
 
+    /** @param {unknown} b @returns {number} */
     function addBookmark(b) {
         var v = validBookmark(b);
         if (!v) return -1;
@@ -827,6 +1120,7 @@
         refresh();
         return marks.length - 1;
     }
+    /** @param {unknown} [name] @returns {number} */
     function saveView(name) {
         ensureEnabled();
         var LM = LMo(), cam = camera(LM);
@@ -835,6 +1129,7 @@
         if (i >= 0) toast(t('markSaved', i + 1));
         return i;
     }
+    /** @param {number} i @returns {boolean} */
     function removeBookmark(i) {
         if (!(i >= 0 && i < marks.length)) return false;
         marks.splice(i, 1);
@@ -842,6 +1137,7 @@
         refresh();
         return true;
     }
+    /** @param {number} i @returns {boolean} */
     function recallBookmark(i) {
         ensureEnabled();
         var b = marks[i];
@@ -857,8 +1153,9 @@
      * (_connectSeq: another server or a reconnect) also drops the history and ticker of the old
      * one, so the first board there never reads as "X passed Y" against the old server's board.
      * Called by onLeaderboard and the loop, which see every watching() change while enabled. */
+    /** @param {LmConnection | null} LM @param {boolean} spec */
     function lbGate(LM, spec) {
-        var seq = (LM && +LM._connectSeq) || 0;
+        var seq = (LM && +/** @type {number} */ (LM._connectSeq)) || 0;
         if (seq !== st.lbSeq) {
             st.lbSeq = seq;
             clearHistory();
@@ -875,6 +1172,7 @@
             if (ui.open && ui.tab === 'history') ui.dirty = true;
         }
     }
+    /** @param {{ readonly entries?: ReadonlyArray<string | { readonly nick?: string } | null | undefined> } | null} [ev] */
     function onLeaderboard(ev) {
         if (!st.enabled) return;
         var LM = LMo(), spec = watching(LM);
@@ -892,6 +1190,7 @@
         if (ui.open && ui.tab === 'history') ui.dirty = true;
     }
     var lbHooked = false;
+    /** @param {boolean} on */
     function hookLb(on) {
         var E = W.LMEvents;
         if (!E || typeof E.on !== 'function' || on === lbHooked) return;
@@ -922,13 +1221,14 @@
         clearHistory();        /* boards are not seen while off: on again, the history starts fresh */
         if (listening) {
             listening = false;
-            W.removeEventListener('pointermove', onPointerMove, { passive: true, capture: true });
+            W.removeEventListener('pointermove', onPointerMove, { capture: true });
             W.removeEventListener('pointerdown', onPointerDown, true);
         }
         bcSync(false);
         refresh();
     }
     var lastBc = 0, lastUi = 0;
+    /** @param {FrameRequestCallback} f @returns {number} */
     function raf(f) { return W.requestAnimationFrame ? W.requestAnimationFrame(f) : setTimeout(f, 16); }
     function loop() {
         st.raf = 0;
@@ -948,31 +1248,36 @@
             if (tm - lastBc >= 250) { lastBc = tm; bcSync(st.broadcast && spec); }
             if (ui.open && (tm - lastUi >= 500 || ui.dirty)) { lastUi = tm; ui.dirty = false; ui.update(); }
         } catch (e) {
-            if (!loop._warned) { loop._warned = true; try { console.warn('[LM director]', e); } catch (e2) { } }
+            if (!(/** @type {{ _warned?: boolean }} */ (loop))._warned) { (/** @type {{ _warned?: boolean }} */ (loop))._warned = true; try { console.warn('[LM director]', e); } catch (e2) { } }
         }
     }
 
+    /** @param {unknown} [on] @returns {boolean} */
     function setAuto(on) {
         on = !!on;
         if (on) ensureEnabled();
-        st.auto = on;
+        /* on = !!on above */
+        st.auto = /** @type {boolean} */ (on);
         st.sel = { key: null, partner: null, since: 0, lostAt: null, changed: false };
         if (on) { st.manual = null; st.releasedUntil = 0; }
         st.lastId = '';
         refresh();
         return st.auto;
     }
+    /** @param {unknown} [on] @returns {boolean} */
     function setBroadcast(on) {
         on = !!on;
         if (on) ensureEnabled();
-        st.broadcast = on;
+        /* on = !!on above */
+        st.broadcast = /** @type {boolean} */ (on);
         lastBc = 0;
-        bcSync(on && watching(LMo()));
+        bcSync(/** @type {boolean} */ (on) && watching(LMo()));
         refresh();
         return st.broadcast;
     }
 
     /* like the Game Over "Watch killer": spectate first when needed, then free spectate */
+    /** @param {LmConnection | null} LM */
     function freeSpectate(LM) {
         if (!LM || LM.play || LM.isFreeSpectate || typeof LM.sendFreeSpectate !== 'function') return;
         try {
@@ -983,6 +1288,7 @@
             if (!LM.isFreeSpectate) LM.sendFreeSpectate();
         } catch (e) { }
     }
+    /** @param {LmConnection | null} LM @returns {string} */
     function statusText(LM) {
         var mode = camMode(LM), tm = now();
         if (mode === 'playing') return t('stPlaying');
@@ -999,6 +1305,7 @@
         return t('stIdle');
     }
     /* nick of the player the viewers are looking at */
+    /** @param {LmConnection | null} LM @returns {string | null} */
     function followed(LM) {
         if (st.manual && st.manual.type === 'player') return st.manual.nick;
         if (st.auto && st.sel.key && !st.manual && camMode(LM) === 'cam') return st.sel.key.slice(0, st.sel.key.indexOf('\u0001'));
@@ -1011,26 +1318,38 @@
 
     /* ═══ UI ═══ */
 
+    /**
+     * @template {keyof HTMLElementTagNameMap} K
+     * @param {K} tag
+     * @param {string} [cls]
+     * @param {string} [text]
+     * @returns {HTMLElementTagNameMap[K]}
+     */
     function mk(tag, cls, text) {
         var e = D.createElement(tag);
         if (cls) e.className = cls;
         if (text != null) e.textContent = text;
         return e;
     }
+    /** @param {string} text @param {string} [act] @param {string} [cls] @returns {HTMLButtonElement} */
     function btn(text, act, cls) {
         var b = mk('button', cls || '', text);
         b.type = 'button';
         if (act) b.setAttribute('data-act', act);
         return b;
     }
+    /** @returns {string} */
     function mainColor() {
         var ds = W.defaultSettings;
         var c = ds && typeof ds.menuMainColor === 'string' && /^#[0-9a-f]{3,8}$|^rgba?\([\d\s.,%]+\)$/i.test(ds.menuMainColor) ? ds.menuMainColor : '#01d9cc';
         /* the theme variable first, so a theme change shows at once */
         return 'var(--lm-mc,' + c + ')';
     }
+    /** @param {string} sel @returns {DirectorRect[]} */
     function visibleRect(sel) {
-        var out = [], els = D.querySelectorAll(sel);
+        /** @type {DirectorRect[]} */
+        var out = [];
+        var els = D.querySelectorAll(sel);
         for (var i = 0; i < els.length; i++) {
             var el = els[i], r = el.getBoundingClientRect();
             if (r.width < 1 || r.height < 1) continue;
@@ -1096,11 +1415,20 @@
     }
 
     var ui = {
-        root: null, open: false, tab: 'camera', dirty: false, sigs: {}, els: {},
+        /** @type {DirectorRoot | null} */
+        root: null,
+        open: false,
+        /** @type {DirectorTab} */
+        tab: 'camera',
+        dirty: false,
+        /** @type {Record<string, string>} */
+        sigs: {},
+        /** @type {DirectorEls} */
+        els: /** @type {DirectorEls} */ (/** @type {unknown} */ ({})),
         build: function () {
             if (this.root) return;
             css();
-            var self = this, root = mk('div');
+            var self = this, root = /** @type {DirectorRoot} */ (mk('div'));
             root.id = 'lm-dir-panel';
             root.classList.add('lm-modal-container', 'lm-w');
             root._lmEsc = true;
@@ -1118,7 +1446,8 @@
             head.appendChild(x);
             root.appendChild(head);
             var tabs = mk('div', 'lmd-tabs');
-            [['camera', 'tCamera'], ['watch', 'tWatch'], ['marks', 'tMarks'], ['broadcast', 'tBroadcast'], ['history', 'tHistory']].forEach(function (p) {
+            /** @type {Array<[DirectorTab, string]>} */
+            ([['camera', 'tCamera'], ['watch', 'tWatch'], ['marks', 'tMarks'], ['broadcast', 'tBroadcast'], ['history', 'tHistory']]).forEach(function (p) {
                 var b = btn(t(p[1]), 'tab');
                 b.setAttribute('data-tab', p[0]);
                 tabs.appendChild(b);
@@ -1138,7 +1467,7 @@
             root.addEventListener('change', function (e) { self.onInput(e); });
             root.addEventListener('keydown', function (e) {
                 if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); self.close(); return; }
-                if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT' && e.target.type === 'text') {
+                if (e.key === 'Enter' && e.target && (/** @type {Element} */ (e.target)).tagName === 'INPUT' && (/** @type {HTMLInputElement} */ (e.target)).type === 'text') {
                     e.preventDefault();
                     if (e.target === self.els.nick) self.addNick();
                     else if (e.target === self.els.markName) self.saveMark();
@@ -1152,16 +1481,18 @@
             D.body.appendChild(root);
             this.root = root;
         },
+        /** @param {HTMLElement} body @param {DirectorTab} id @returns {HTMLDivElement} */
         section: function (body, id) {
             var s = mk('div', 'lmd-sec');
             s.setAttribute('data-sec', id);
             body.appendChild(s);
             return s;
         },
+        /** @param {HTMLElement} parent @param {DirectorNumKey} key @param {string} label @param {number} min @param {number} max @param {number} step */
         slider: function (parent, key, label, min, max, step) {
             var wrap = mk('div', 'lmd-set');
             var l = mk('span', '', label);
-            var r = mk('input');
+            var r = /** @type {LmRoomRangeInput} */ (mk('input'));
             r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = cfg[key];
             r.setAttribute('data-cfg', key);
             r.setAttribute('aria-label', label);
@@ -1170,16 +1501,18 @@
             parent.appendChild(wrap);
             this.els['val-' + key] = v;
         },
+        /** @param {HTMLElement} parent @param {DirectorBoolKey | DirectorHideKey} key @param {string} label @param {boolean} [hide] */
         check: function (parent, key, label, hide) {
             var l = mk('label');
             var c = mk('input');
             c.type = 'checkbox';
-            c.checked = hide ? cfg.hide[key] : cfg[key];
+            c.checked = hide ? cfg.hide[/** @type {DirectorHideKey} */ (key)] : cfg[/** @type {DirectorBoolKey} */ (key)];
             c.setAttribute(hide ? 'data-hide' : 'data-cfg', key);
             l.appendChild(c);
             l.appendChild(D.createTextNode(label));
             parent.appendChild(l);
         },
+        /** @param {HTMLElement} body */
         buildCamera: function (body) {
             var s = this.section(body, 'camera');
             this.els.status = mk('div', 'lmd-status');
@@ -1216,6 +1549,7 @@
             this.els.cands = mk('ul');
             s.appendChild(this.els.cands);
         },
+        /** @param {HTMLElement} body */
         buildWatch: function (body) {
             var s = this.section(body, 'watch');
             var row = mk('div', 'lmd-row');
@@ -1238,6 +1572,7 @@
             this.els.lb = mk('ul');
             s.appendChild(this.els.lb);
         },
+        /** @param {HTMLElement} body */
         buildMarks: function (body) {
             var s = this.section(body, 'marks');
             var row = mk('div', 'lmd-row');
@@ -1254,6 +1589,7 @@
             this.els.marks = mk('ul');
             s.appendChild(this.els.marks);
         },
+        /** @param {HTMLElement} body */
         buildBroadcast: function (body) {
             var s = this.section(body, 'broadcast');
             var row = mk('div', 'lmd-row');
@@ -1275,6 +1611,7 @@
             this.check(r3, 'netGraph', t('hNetGraph'), true);
             s.appendChild(r3);
         },
+        /** @param {HTMLElement} body */
         buildHistory: function (body) {
             var s = this.section(body, 'history');
             var cv = mk('canvas');
@@ -1292,9 +1629,10 @@
             this.els.ticker = mk('ul');
             s.appendChild(this.els.ticker);
         },
+        /** @param {DirectorTab} id */
         showTab: function (id) {
             this.tab = id;
-            var secs = this.els.body.querySelectorAll('.lmd-sec'), i;
+            var secs = /** @type {NodeListOf<HTMLElement>} */ (this.els.body.querySelectorAll('.lmd-sec')), i;
             for (i = 0; i < secs.length; i++) secs[i].style.display = secs[i].getAttribute('data-sec') === id ? '' : 'none';
             var tb = this.els.tabs.querySelectorAll('button');
             for (i = 0; i < tb.length; i++) tb[i].classList.toggle('lmd-on', tb[i].getAttribute('data-tab') === id);
@@ -1305,9 +1643,10 @@
         openPanel: function () {
             ensureEnabled();
             this.build();
-            this.root.style.display = '';
+            /* build() creates this.root */
+            (/** @type {DirectorRoot} */ (this.root)).style.display = '';
             this.open = true;
-            this.root.style.setProperty('--lmd-mc', mainColor());
+            (/** @type {DirectorRoot} */ (this.root)).style.setProperty('--lmd-mc', mainColor());
             this.showTab(this.tab);
         },
         close: function () {
@@ -1325,7 +1664,10 @@
             if (!r || !this.open) return;
             var vw = W.innerWidth || 915, vh = W.innerHeight || 412;
             var avoid = visibleRect('#lm-notif-bell');
-            var w = Math.min(460, vw - 16), tops = [8], best = null, i;
+            var w = Math.min(460, vw - 16), tops = [8];
+            /** @type {{ x: number, y: number, ov: number, mh: number } | null} */
+            var best = null;
+            var i;
             for (i = 0; i < avoid.length; i++) tops.push(Math.ceil(avoid[i].bottom) + 6);
             for (i = 0; i < tops.length; i++) {
                 var mh = vh - tops[i] - 8;
@@ -1337,19 +1679,24 @@
                 if (!best || ov < best.ov) best = { x: sp.x, y: sp.y, ov: ov, mh: mh };
                 if (!ov) break;
             }
-            r.style.left = best.x + 'px';
-            r.style.top = best.y + 'px';
-            r.style.maxHeight = best.mh + 'px';
+            /* i === 0 always populates best because tops[0] === 8 */
+            var picked = /** @type {{ x: number, y: number, ov: number, mh: number }} */ (best);
+            r.style.left = picked.x + 'px';
+            r.style.top = picked.y + 'px';
+            r.style.maxHeight = picked.mh + 'px';
         },
+        /** @param {MouseEvent} e */
         onClick: function (e) {
-            var b = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
-            if (!b || !this.root.contains(b)) return;
+            var tg = /** @type {Element | null} */ (e.target);
+            var b = tg && tg.closest ? tg.closest('[data-act]') : null;
+            /* panel click handler is registered on this.root */
+            if (!b || !(/** @type {DirectorRoot} */ (this.root)).contains(b)) return;
             e.preventDefault();
-            var act = b.getAttribute('data-act'), i = +b.getAttribute('data-i'), LM = LMo();
+            var act = b.getAttribute('data-act'), i = +(b.getAttribute('data-i') || 0), LM = LMo();
             switch (act) {
                 case 'close': this.close(); break;
                 case 'off': disable(); this.close(); break;
-                case 'tab': this.showTab(b.getAttribute('data-tab')); break;
+                case 'tab': this.showTab(/** @type {DirectorTab} */ (b.getAttribute('data-tab'))); break;
                 case 'auto': setAuto(!st.auto); break;
                 case 'release': st.manual = null; st.has = false; st.lastId = ''; setAuto(false); break;
                 case 'freespec': freeSpectate(LM); break;
@@ -1369,16 +1716,18 @@
             }
             this.update();
         },
+        /** @param {Event} e */
         onInput: function (e) {
-            var el = e.target, k = el.getAttribute('data-cfg'), h = el.getAttribute('data-hide');
-            if (h) { cfg.hide[h] = !!el.checked; saveCfg(); lastBc = 0; return; }
+            var el = /** @type {HTMLInputElement | HTMLSelectElement} */ (e.target), k = el.getAttribute('data-cfg'), h = el.getAttribute('data-hide');
+            if (h) { cfg.hide[/** @type {DirectorHideKey} */ (h)] = !!(/** @type {HTMLInputElement} */ (el)).checked; saveCfg(); lastBc = 0; return; }
             if (!k) return;
-            if (el.type === 'checkbox') cfg[k] = !!el.checked;
-            else if (k === 'easing') cfg.easing = EASINGS.indexOf(el.value) >= 0 ? el.value : 'smooth';
+            if (el.type === 'checkbox') (/** @type {Record<DirectorBoolKey, boolean>} */ (cfg))[/** @type {DirectorBoolKey} */ (k)] = !!(/** @type {HTMLInputElement} */ (el)).checked;
+            else if (k === 'easing') cfg.easing = EASINGS.indexOf(/** @type {DirectorEasing} */ (el.value)) >= 0 ? /** @type {DirectorEasing} */ (el.value) : 'smooth';
             else if (own(NUM_CFG, k)) {
-                var v = Number(el.value);
-                cfg[k] = fin(v) ? clamp(Math.round(v), NUM_CFG[k][1], NUM_CFG[k][2]) : NUM_CFG[k][0];
-                if (this.els['val-' + k]) this.els['val-' + k].textContent = String(cfg[k]);
+                var nk = /** @type {DirectorNumKey} */ (k), v = Number(el.value);
+                cfg[nk] = fin(v) ? clamp(Math.round(v), NUM_CFG[nk][1], NUM_CFG[nk][2]) : NUM_CFG[nk][0];
+                var valEl = this.els['val-' + k];
+                if (valEl) valEl.textContent = String(cfg[nk]);
             }
             if (e.type === 'change' || el.type !== 'range') saveCfg();
             lastBc = 0;
@@ -1391,6 +1740,7 @@
             if (saveView(this.els.markName.value) >= 0) this.els.markName.value = '';
         },
         /* rebuilds a list only when its content changed (no flicker, focus kept) */
+        /** @param {'cands' | 'watch' | 'lb' | 'marks' | 'ticker'} name @param {HTMLElement[]} rows @param {string} sig */
         list: function (name, rows, sig) {
             if (this.sigs[name] === sig) return;
             this.sigs[name] = sig;
@@ -1399,6 +1749,7 @@
             if (!rows.length) { ul.appendChild(mk('li', 'lmd-note', t('none'))); return; }
             for (var i = 0; i < rows.length; i++) ul.appendChild(rows[i]);
         },
+        /** @param {string} name @param {string} meta @param {HTMLElement[]} buttons @param {boolean} [cur] @param {string | null} [color] @returns {HTMLLIElement} */
         row: function (name, meta, buttons, cur, color) {
             var li = mk('li', cur ? 'lmd-cur' : '');
             var n = mk('span', 'lmd-n');
@@ -1409,16 +1760,20 @@
             for (var i = 0; i < buttons.length; i++) li.appendChild(buttons[i]);
             return li;
         },
+        /** @param {string} text @param {string} act @param {number} i @param {string | null} [nick] @param {string} [tip] @returns {HTMLButtonElement} */
         ibtn: function (text, act, i, nick, tip) {
             var b = btn(text, act);
-            b.setAttribute('data-i', i);
+            b.setAttribute('data-i', String(i));
             if (nick != null) b.setAttribute('data-n', nick);
             if (tip) { b.title = tip; b.setAttribute('aria-label', tip); }
             return b;
         },
         update: function () {
             if (!this.open || !this.root) return;
-            var LM = LMo(), self = this, rows = [], sig, i;
+            var LM = LMo(), self = this;
+            /** @type {HTMLLIElement[]} */
+            var rows = [];
+            var sig, i;
             this.els.autoBtn.textContent = t('auto') + ': ' + (st.auto ? t('on') : t('offShort'));
             this.els.autoBtn.classList.toggle('lmd-on', st.auto);
             this.els.bcBtn.textContent = t('bc') + ': ' + (st.broadcast ? t('on') : t('offShort'));
@@ -1432,7 +1787,9 @@
                 var top = st.ranked.slice(0, 6), fk = st.manual ? null : st.sel.key;
                 sig = fk + '|' + top.map(function (c) { return c.key + Math.round(c.score) + Math.round(c.mass / 50) + (c.fight > 1) + (c.split > 1) + (c.change > 1); }).join(';');
                 for (i = 0; i < top.length; i++) {
-                    var c = top[i], tags = [];
+                    var c = top[i];
+                    /** @type {string[]} */
+                    var tags = [];
                     if (c.fight > 1) tags.push(t('fight'));
                     if (c.split > 1) tags.push(t('split'));
                     if (c.change > 1) tags.push(t('change'));
@@ -1443,19 +1800,25 @@
                 this.list('cands', rows, sig);
             } else if (this.tab === 'watch') {
                 /* watched nicks are keys (nickKey); the server's nicks are matched by theirs */
-                var cur = st.manual && st.manual.type === 'player' ? nickKey(st.manual.nick) : null, vis = Object.create(null);
+                var cur = st.manual && st.manual.type === 'player' ? nickKey(st.manual.nick) : null;
+                /** @type {Record<string, boolean | undefined>} */
+                var vis = Object.create(null);
                 for (i = 0; i < st.ranked.length; i++) vis[nickKey(st.ranked[i].nick)] = true;
                 var cs = (LM && LM.cells) || [];
                 if (watch.length) for (i = 0; i < cs.length; i++) if (isPlayerCell(cs[i]) && cs[i].nick) vis[nickKey(cs[i].nick)] = true;
                 sig = cur + '|' + watch.map(function (n) { return n + (vis[n] ? 1 : 0) + lbRank(LM, n); }).join('\u0002');
                 for (i = 0; i < watch.length; i++) {
-                    var n = watch[i], r = lbRank(LM, n), meta = [];
+                    var n = watch[i], r = lbRank(LM, n);
+                    /** @type {string[]} */
+                    var meta = [];
                     meta.push(vis[n] ? '\u25cf ' + t('inView') : '\u25cb ' + t('notSeen'));
                     if (r) meta.push('#' + r);
                     rows.push(this.row(n, meta.join(' \u00b7 '), [this.ibtn(t('go'), 'wgo', i), this.ibtn('\u00d7', 'wdel', i, null, t('del'))], n === cur));
                 }
                 this.list('watch', rows, sig);
-                var lb = [], lbSig = '';
+                /** @type {HTMLLIElement[]} */
+                var lb = [];
+                var lbSig = '';
                 var L = (LM && LM.leaderboard) || [];
                 for (i = 0; i < L.length && i < LB_DEPTH; i++) {
                     var ln = lbNick(LM, i), lw = watch.indexOf(nickKey(ln)) >= 0, la = !lw && !!validNick(ln);
@@ -1513,13 +1876,17 @@
             if (!h.length) return;
             var end = Date.now(), start = Math.max(h[0].t, end - 600000);
             if (end - start < 30000) start = end - 30000;
-            var last = h[h.length - 1].r, names = [];
+            var last = h[h.length - 1].r;
+            /** @type {string[]} */
+            var names = [];
             for (i = 0; i < last.length && names.length < 5; i++) if (last[i] && last[i].trim() && names.indexOf(last[i]) < 0) names.push(last[i]);
             /* the history keeps cleaned nicks (lbSnapshot): the followed player by his key */
             var f = nickKey(followed(LMo()));
             if (f && names.indexOf(f) < 0 && f.trim()) names.push(f);
             var colors = ['#4fc3f7', '#ffb74d', '#81c784', '#e57373', '#ba68c8', '#fff176'];
+            /** @param {number} tm @returns {number} */
             var xOf = function (tm) { return padL + (W2 - padL - padR) * (Math.max(tm, start) - start) / (end - start); };
+            /** @param {number} r @returns {number} */
             var yOf = function (r) { return padT + (r - 1) * rowH; };
             for (j = 0; j < names.length; j++) {
                 var s = rankSeries(h, names[j], start);
@@ -1556,7 +1923,7 @@
         if (!r) return;
         var wasOpen = ui.open, nick = ui.els.nick ? ui.els.nick.value : '', mark = ui.els.markName ? ui.els.markName.value : '';
         if (r.parentNode) r.parentNode.removeChild(r);
-        ui.root = null; ui.els = {}; ui.sigs = {}; ui.open = false;
+        ui.root = null; ui.els = /** @type {DirectorEls} */ (/** @type {unknown} */ ({})); ui.sigs = {}; ui.open = false;
         if (!wasOpen) return;
         ui.openPanel();
         if (ui.els.nick) ui.els.nick.value = nick;
@@ -1566,10 +1933,12 @@
 
     /* ═══ Broadcast HUD ═══ */
 
+    /** @type {{ el: HTMLDivElement | null, main: HTMLDivElement | null, tick: HTMLDivElement | null, mc: string | null, sig: string, placedSig: string, placedAt: number, hidden: string }} */
     var bc = { el: null, main: null, tick: null, mc: null, sig: '', placedSig: '', placedAt: 0, hidden: '' };
     var BC_AVOID = '#overlays-hud > *, #leaderboard-hud, #minimap-hud, #chat-box, #messages, #message-box, #top5-hud, #stats-hud, #time-hud, ' +
         '#target-hud, #target-panel-hud, #pause-hud, #quest-hud, #lm-event-banner, #lm-net-graph, #lm-stats, #lm-mc-l, #lm-mc-r, #lm-mc-sm, ' +
         '#lm-drawer, #lm-sp, #lm-replay-bar, #lm-spec-follow, #lm-notif-bell';
+    /** @param {boolean} on */
     function setHidden(on) {
         var want = '';
         if (on) for (var i = 0; i < HIDE_KEYS.length; i++) if (cfg.hide[HIDE_KEYS[i]]) want += HIDE_KEYS[i] + ' ';
@@ -1577,6 +1946,7 @@
         for (var j = 0; j < HIDE_KEYS.length; j++) D.body.classList.toggle('lm-dir-hide-' + HIDE_KEYS[j], want.indexOf(HIDE_KEYS[j] + ' ') >= 0);
         bc.hidden = want;
     }
+    /** @param {boolean} on */
     function bcSync(on) {
         setHidden(on);
         if (!on) {
@@ -1598,11 +1968,14 @@
         /* written only when the colour changes (bcSync runs every 250 ms) */
         var mc = mainColor();
         if (mc !== bc.mc) { bc.mc = mc; bc.el.style.setProperty('--lmd-mc', mc); }
-        var LM = LMo(), f = followed(LM), parts = [], sig;
+        var LM = LMo(), f = followed(LM);
+        /** @type {string[]} */
+        var parts = [];
+        var sig;
         if (f != null) {
             /* the mass: of his cells in view, else of the #1's ghost the camera goes to (rowPlaced),
              * else of the one ghost known by his nick (ghostOf); null not known (a mass of 0 is one) */
-            var p = f ? playerPos(LM, f, undefined, st.manual && st.manual.color) : null, mass = p ? p.mass : null, g;
+            var p = f && LM ? playerPos(LM, f, undefined, st.manual && st.manual.type === 'player' ? st.manual.color : undefined) : null, mass = p ? p.mass : null, g;
             if (!p) {
                 if (!st.manual && nickKey(f) === nickKey(lbNick(LM, 0)) && rowPlaced(LM, 0)) mass = _obs.mass;
                 else if ((g = ghostOf(LM, f)) && fin(g.mass) && g.mass >= 0) mass = g.mass;
@@ -1614,6 +1987,7 @@
         }
         var tick = '', tm = Date.now();
         if (cfg.bcTicker) {
+            /** @type {string[]} */
             var recent = [];
             for (var i = st.ticker.length - 1; i >= 0 && recent.length < 2; i--) {
                 if (tm - st.ticker[i].t > 8000) break;
@@ -1622,18 +1996,20 @@
             tick = recent.join(' \u00b7 ');
         }
         sig = parts.join('\u0002') + '|' + tick;
+        /* bc.main and bc.tick are always created alongside bc.el */
+        var bcMain = /** @type {HTMLDivElement} */ (bc.main), bcTick = /** @type {HTMLDivElement} */ (bc.tick);
         if (sig !== bc.sig) {
             bc.sig = sig;
-            while (bc.main.firstChild) bc.main.removeChild(bc.main.firstChild);
+            while (bcMain.firstChild) bcMain.removeChild(bcMain.firstChild);
             if (parts.length) {
                 var first = cfg.bcName ? 1 : 0;
-                if (first) { var nb = mk('b', '', parts[0]); bc.main.appendChild(nb); }
+                if (first) { var nb = mk('b', '', parts[0]); bcMain.appendChild(nb); }
                 var rest = parts.slice(first).join(' \u00b7 ');
-                if (rest) bc.main.appendChild(D.createTextNode((first ? ' \u00b7 ' : '') + rest));
+                if (rest) bcMain.appendChild(D.createTextNode((first ? ' \u00b7 ' : '') + rest));
             }
-            bc.main.style.display = parts.length ? '' : 'none';
-            bc.tick.textContent = tick;
-            bc.tick.style.display = tick ? '' : 'none';
+            bcMain.style.display = parts.length ? '' : 'none';
+            bcTick.textContent = tick;
+            bcTick.style.display = tick ? '' : 'none';
         }
         var show = !!(parts.length || tick);
         bc.el.style.display = show ? '' : 'none';
@@ -1642,13 +2018,17 @@
     /* top middle first (below the event banner / follow label when they are there), then the bottom
      * middle, then the sides: never over the HUD boxes, the bell or the phone buttons */
     function bcPlace() {
-        var el = bc.el, tm = now();
+        /* called only from bcSync after bc.el is created */
+        var el = /** @type {HTMLDivElement} */ (bc.el), tm = now();
         var vw = W.innerWidth || 915, vh = W.innerHeight || 412;
         var w = Math.ceil(el.offsetWidth), h = Math.ceil(el.offsetHeight);
         var ps = w + 'x' + h + '@' + vw + 'x' + vh;
         if (ps === bc.placedSig && tm - bc.placedAt < 2000) return;
         bc.placedSig = ps; bc.placedAt = tm;
-        var avoid = visibleRect(BC_AVOID), cands = [], y, x = Math.round((vw - w) / 2);
+        var avoid = visibleRect(BC_AVOID);
+        /** @type {DirectorPoint[]} */
+        var cands = [];
+        var y, x = Math.round((vw - w) / 2);
         for (y = 6; y <= vh * 0.35; y += 10) cands.push({ x: x, y: y });
         for (y = vh - h - 6; y >= vh * 0.6; y -= 10) cands.push({ x: x, y: y });
         cands.push({ x: 8, y: Math.round((vh - h) / 2) }, { x: vw - w - 8, y: Math.round((vh - h) / 2) });
@@ -1660,11 +2040,16 @@
     /* ═══ API ═══ */
 
     function toggle() { if (ui.open) ui.close(); else ui.openPanel(); }
+    /**
+     * @template {(...args: never[]) => unknown} F
+     * @param {F} fn
+     * @returns {(...args: Parameters<F>) => ReturnType<F> | undefined}
+     */
     function needSpec(fn) {
         return function () {
             ensureEnabled();
             if (!spectating(LMo())) { toast(t('specOnly')); return; }
-            return fn.apply(null, arguments);
+            return (/** @type {{ apply: (thisArg: null, args: IArguments) => ReturnType<F> }} */ (/** @type {unknown} */ (fn))).apply(null, arguments);
         };
     }
     api.toggle = toggle;

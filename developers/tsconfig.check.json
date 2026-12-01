@@ -109,6 +109,7 @@
     "../LMexpress/modules/chat/chat-media.js",
     "../LMexpress/modules/chat/chat-panel-toggles.js",
     "../LMexpress/modules/deathrecap.js",
+    "../LMexpress/modules/director.js",
     "../LMexpress/modules/discovery.js",
     "../LMexpress/modules/dyinglight/dyinglight.js",
     "../LMexpress/modules/economy/challenges.js",

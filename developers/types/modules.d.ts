@@ -1,4 +1,4 @@
-/* Feature modules (LMexpress/modules/**, not director.js): the page globals they use by bare name
+/* Feature modules (LMexpress/modules/**): the page globals they use by bare name
  * or on window, and the shared surfaces they talk through. Referenced from lm-globals.d.ts.
  *   LMEvents  engine/core/boot/lib-guard.js (developers/LMEvents.md): typed once here
  *   window.LM utils/_namespace.js (LmModules in lm-globals.d.ts) */
