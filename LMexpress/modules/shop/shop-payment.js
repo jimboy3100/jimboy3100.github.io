@@ -1342,6 +1342,10 @@
         if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('purchase deal bundle')) {
             return;
         }
+        if (LM.shop && typeof LM.shop._lmIsConfigLoadPendingOrFailed === 'function' && LM.shop._lmIsConfigLoadPendingOrFailed()) {
+            if (window.toastr) toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
+            return false;
+        }
 
         var gameConfig = window.GameConfiguration && window.GameConfiguration.gameConfig;
         var configuredIaps = gameConfig ? (gameConfig['Wallet - In-App Purchases'] || []) : [];

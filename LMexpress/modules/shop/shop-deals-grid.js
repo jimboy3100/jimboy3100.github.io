@@ -133,7 +133,10 @@
         }
 
         if (!window.GameConfiguration || !window.GameConfiguration.gameConfig) {
-            if (window.master && window.master.GameConfiguration && window.master.GameConfiguration.gameConfig) {
+            var destUrl = String(window.MiniclipConfigDestination || (typeof window.LM_CONFIG_URL === 'function' ? window.LM_CONFIG_URL() : '') || '');
+            if (window.master && window.master.GameConfiguration && window.master.GameConfiguration.gameConfig &&
+                LM.shop && typeof LM.shop._lmIsConfigVerifiedForUrl === 'function' &&
+                LM.shop._lmIsConfigVerifiedForUrl(window.master.GameConfiguration, destUrl)) {
                 window.GameConfiguration = window.master.GameConfiguration;
             } else {
                 grid.innerHTML = '<div style="text-align: center; color: ' + getShopTheme().tc2 + '; padding: 20px;"><i class="fa fa-spinner fa-spin fa-2x"></i><br><br>' + _lmsdE('lmx.sd.loadingDeals') + '</div>';

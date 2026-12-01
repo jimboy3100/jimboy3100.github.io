@@ -725,6 +725,404 @@ async function runRest() {
         }
     }
 
+    /* ═══ 7. #69 Part A: real LoadGameConfiguration, _fetchConfigFallback, shop-config-validation & provenance ═══ */
+    {
+        const valSrc = rd('LMexpress/modules/shop/shop-config-validation.js');
+        const gridSrc = rd('LMexpress/modules/shop/skin-grid-helpers.js');
+        const loaderSrc = rd('LMexpress/modules/shop/shop-config-loader.js');
+        const resSrc = rd('LMexpress/modules/shop/skin-config-resolver.js');
+        const buySrc = rd('LMexpress/modules/shop/shop-buy-skin.js');
+        const paySrc = rd('LMexpress/modules/shop/shop-payment.js');
+        const dealsSrc = rd('LMexpress/modules/shop/shop-deals-grid.js');
+
+        const mkCfg = (tag, bundleId, price, extraIap) => ({
+            _tag: tag,
+            gameConfig: {
+                'Gameplay - Equippable Skins': [{ productId: 'skin_test', image: 'skin_test.png', cellColor: '#f00' }],
+                'Shop - Skins': [{ productId: 'skin_test', referenceValue: 'com.miniclip.agar.io.skin_test' }],
+                'Wallet - Soft Purchases': [
+                    { id: 'com.miniclip.agar.io.skin_test', currencyProductId: 'coins', currencyAmount: price },
+                    { id: 'com.miniclip.agar.io.deal_test', currencyProductId: 'dna', currencyAmount: price }
+                ],
+                'Wallet - In-App Purchases': [
+                    { id: 'com.miniclip.agar.io.iap_shared', bundleId: bundleId }
+                ].concat(extraIap || []),
+                'Visual - Bundles': [{ bundleId: bundleId, description: tag }],
+                'Wallet - Product Bundles': [],
+                'Wallet - Offerable Bundles': [{ bundleId: 'offer_only_bundle' }]
+            }
+        });
+
+        const mkPartAEnv = (opts) => {
+            opts = opts || {};
+            const ajaxCalls = [], warns = [], toasts = [], softRegs = [], softSends = [], iapSends = [];
+            const renders = { sd: 0, deals: 0, skins: 0, dealsCfg: null };
+            const els = {};
+            let dealConfirmCb = null, modalEl = null;
+            const mkEl = (id) => ({
+                id, options: [], style: {}, innerHTML: '', value: '', disabled: false,
+                on: {}, setAttribute() {}, remove() { if (this === modalEl) modalEl = null; delete els[id]; },
+                appendChild() {}, contains: () => true, querySelectorAll() { return []; }, querySelector() { return null; },
+                addEventListener(ev, fn) { (this.on[ev] = this.on[ev] || []).push(fn); }
+            });
+            let urlInputVal = opts.initialUrl || 'https://configs.test/v15/12000/GameConfiguration.json';
+            const $ = (sel) => {
+                const api = {
+                    length: 0,
+                    off() { return api; }, on() { return api; }, css() { return api; }, text() { return api; },
+                    html() { return api; }, show() { return api; }, hide() { return api; }, append() { return api; },
+                    remove() { return api; }, trigger() { return api; },
+                    attr(k) { return (sel === '#specialShopModal .shop-tab.active' && k === 'data-tab') ? (opts.activeTab || 'deals') : ''; },
+                    val(v) { if (v === undefined) return sel === '#GameConfigurationUrl' ? urlInputVal : ''; if (sel === '#GameConfigurationUrl') urlInputVal = String(v); return api; }
+                };
+                return api;
+            };
+            $.ajax = (req) => { ajaxCalls.push(req); };
+            const ctx = {
+                console: { log() {}, warn: (...a) => warns.push(a.join(' ')), error() {} },
+                Array, Object, String, Number, Math, RegExp, URL, Promise, WeakMap, WeakSet, JSON,
+                isFinite, setTimeout: () => 0, clearTimeout() {},
+                $: $, jQuery: $,
+                LM: {
+                    auth: { isLoggedIn: () => true, hasValidUID: () => true },
+                    shop: {
+                        _lmsdT: (k) => k, _lmsdE: (k) => k, lmShopMsg: (c, k) => c + ':' + k,
+                        getShopTheme: () => ({ mc: '#fff', pc: '#111', pc2: '#222', tc: '#fff', tc2: '#aaa', b1: '#0af', b3: '#85e' }),
+                        escHtml: (s) => String(s),
+                        setSkinBuyButtonPending() {}, setDealButtonsEnabled() {},
+                        updateDealsBalance() {}, updateUploadBalance() {},
+                        _showDealBuyConfirmationModal: (t, p, cb) => { dealConfirmCb = cb; },
+                        populateSD() { renders.sd++; },
+                        populateSkins() { renders.skins++; },
+                        populateDealsGrid() { renders.deals++; renders.dealsCfg = ctx.GameConfiguration; }
+                    }
+                },
+                toastr: { error: (m) => toasts.push('err:' + m), warning: (m) => toasts.push('warn:' + m), info: (m) => toasts.push('info:' + m), success() {} },
+                document: {
+                    getElementById: (id) => id === 'skin-confirm-modal' ? modalEl : (els[id] = els[id] || mkEl(id)),
+                    querySelectorAll: () => [],
+                    createElement: (tag) => mkEl(tag),
+                    body: { appendChild(e) { modalEl = e; } }
+                },
+                loggedIn: true,
+                agarioUID: 'uid_shop_a_12345',
+                agarioEncodedUID: 'enc_shop_a_12345',
+                agarversion: opts.agarversion || 'v15/12000/',
+                LM_CONFIG_CDN: opts.cdn || 'https://configs.test',
+                LM_CDN_BASE: () => ctx.LM_CONFIG_CDN + '/' + ctx.agarversion,
+                LM_CONFIG_URL: () => ctx.LM_CDN_BASE() + 'GameConfiguration.json',
+                MiniclipConfigDestination: opts.initialUrl || 'https://configs.test/v15/12000/GameConfiguration.json',
+                _lmShopConfigUrlChosen: !!opts.chosen,
+                _lmRoomShopOff: () => false,
+                master: opts.master || { authGeneration: 1 },
+                legendmod: { _connectSeq: 1, connectionOpened: true, isSocketOpen: () => true },
+                agarApp: {
+                    API: {
+                        makePurchase: (id) => { iapSends.push(id); return true; }
+                    }
+                },
+                Core: {
+                    user: { xsollaToken: 'xsolla_tok_valid_12345' },
+                    services: {
+                        shop: {
+                            _payModel: { getCurrencyCode: () => 'USD' }
+                        }
+                    }
+                },
+                core: { proxyMobileData: () => true },
+                application: { user: { coins: 9999, dna: 9999 }, softPurchase: (id) => { softSends.push(id); return true; } },
+                _lmRegisterSoftPurchase: (id) => { softRegs.push(id); return true; },
+                softPurchase: (id, c) => {
+                    if (!ctx._lmRegisterSoftPurchase(id, c)) return false;
+                    return ctx.application.softPurchase(id) !== false;
+                }
+            };
+            ctx.window = ctx; ctx.self = ctx;
+            ctx.LM.shop.populateSD = ctx.LM.shop.populateSD;
+            vm.createContext(ctx);
+            vm.runInContext(valSrc, ctx, { filename: 'shop-config-validation.js' });
+            vm.runInContext(resSrc, ctx, { filename: 'skin-config-resolver.js' });
+            vm.runInContext(buySrc, ctx, { filename: 'shop-buy-skin.js' });
+            vm.runInContext(paySrc, ctx, { filename: 'shop-payment.js' });
+            vm.runInContext(gridSrc, ctx, { filename: 'skin-grid-helpers.js' });
+            vm.runInContext(loaderSrc, ctx, { filename: 'shop-config-loader.js' });
+            /* Re-attach test render spies on LM.shop + window (after skin-grid-helpers defined its own populateSD) */
+            const origDeals = ctx.LM.shop.populateDealsGrid;
+            const origSD = ctx.LM.shop.populateSD;
+            const origSkins = ctx.LM.shop.populateSkins;
+            ctx.LM.shop.populateSD = ctx.populateSD = () => { renders.sd++; };
+            ctx.LM.shop.populateDealsGrid = ctx.populateDealsGrid = () => { renders.deals++; renders.dealsCfg = ctx.GameConfiguration; };
+            ctx.LM.shop.populateSkins = ctx.populateSkins = () => { renders.skins++; };
+            ctx._runRealDealsGrid = dealsSrc;
+            return {
+                ctx, ajaxCalls, warns, toasts, softRegs, softSends, iapSends, renders, els, urlInputVal: () => urlInputVal,
+                confirmDeal: () => dealConfirmCb && dealConfirmCb(),
+                switchDest: (url, chosen) => {
+                    ctx._lmShopConfigUrlChosen = !!chosen;
+                    ctx.GameConfiguration = null;
+                    ctx.LM.shop._lmInvalidateConfigLoads(url);
+                    ctx.MiniclipConfigDestination = url;
+                    ctx.LoadGameConfiguration();
+                },
+                trySoftDeal: (price) => ctx.LM.shop.buyDealSoft('com.miniclip.agar.io.deal_test', price, 'dna'),
+                trySkin: () => ctx.LM.shop.buySkin('skin_test'),
+                tryIAP: (id) => ctx.LM.shop.openOfficialAgarIAP(id || 'com.miniclip.agar.io.iap_shared', { riskAccepted: true })
+            };
+        };
+
+        const urlHistA = 'https://configs.test/v15/9000/GameConfiguration.json';
+        const urlLiveB = 'https://configs.test/v15/12000/GameConfiguration.json';
+        const urlLiveV2 = 'https://configs.test/v15/13000/GameConfiguration.json';
+
+        /* 1 & 2: Historical A started, switched to live B, B completes before A; late A error/success ignored; same-dest coalesces */
+        {
+            const env = mkPartAEnv({ initialUrl: urlHistA, chosen: true });
+            const cfgA = mkCfg('A-hist', 'bundle_shared', 100, [{ id: 'com.miniclip.agar.io.old_only', bundleId: 'old_b' }]);
+            const cfgB = mkCfg('B-live', 'bundle_shared', 500, [{ id: 'com.miniclip.agar.io.live_only', bundleId: 'live_b' }]);
+            env.ctx.LoadGameConfiguration();
+            /* Coalesce repeat same-dest call while A is in flight */
+            env.ctx.LoadGameConfiguration();
+            const ajaxAfterCoalesce = env.ajaxCalls.length;
+            /* Switch to live B while A is pending */
+            env.switchDest(urlLiveB, false);
+            const ajaxOnB = env.ajaxCalls.length;
+            /* Pending catalogue must reject both soft & IAP purchases */
+            const pendSkin = env.trySkin();
+            const pendIAP = env.tryIAP();
+            /* B completes first */
+            env.ajaxCalls[1].success(cfgB);
+            const cfgAfterB = env.ctx.GameConfiguration;
+            const liveMapAfterB = Object.assign({}, env.ctx._lmLiveIAPMap || {});
+            const rendersAfterB = env.renders.deals;
+            /* Old A arrives late (first error then invalid/success check via separate second stale test below) */
+            env.ajaxCalls[0].success(cfgA);
+            check(
+                '#69 Part A: B completes before old A -> coalesces same dest, rejects while pending, stale A ignored (cfg/liveMap/renders preserved)',
+                ajaxAfterCoalesce === 1 && ajaxOnB === 2 && !pendSkin && !pendIAP && env.iapSends.length === 0 && env.softRegs.length === 0 &&
+                cfgAfterB === cfgB && env.ctx.GameConfiguration === cfgB && env.renders.dealsCfg === cfgB &&
+                liveMapAfterB['com.miniclip.agar.io.live_only'] === 'live_b' &&
+                env.ctx._lmLiveIAPMap['com.miniclip.agar.io.live_only'] === 'live_b' &&
+                !(env.ctx._lmLiveIAPMap['com.miniclip.agar.io.old_only']) &&
+                env.renders.deals === rendersAfterB && !env.ctx._isLoadingGameConfig,
+                { ajaxAfterCoalesce, ajaxOnB, pendSkin, pendIAP, tag: env.ctx.GameConfiguration && env.ctx.GameConfiguration._tag, deals: env.renders.deals, liveMap: env.ctx._lmLiveIAPMap }
+            );
+        }
+
+        /* 2b: Old A error while B is pending must NOT clear B loading or log stale warning */
+        {
+            const env = mkPartAEnv({ initialUrl: urlLiveB, chosen: false });
+            const cfgB = mkCfg('B-hist', 'bundle_hist', 250);
+            env.ctx.LoadGameConfiguration(); /* req 0: live B (pending) */
+            env.switchDest(urlHistA, true); /* req 1: hist A (pending) */
+            const warnsBefore = env.warns.length;
+            const toastsBefore = env.toasts.length;
+            env.ajaxCalls[0].error(new Error('old timeout'));
+            const warnsAfterOldError = env.warns.length;
+            const toastsAfterOldError = env.toasts.length;
+            const stillLoading = env.ctx._isLoadingGameConfig;
+            const pendWhileB = env.tryIAP();
+            const pendBundle = env.ctx.LM.shop.buyDealBundle('offer_only_bundle', 'Offer');
+            env.ajaxCalls[1].success(cfgB);
+            check(
+                '#69 Part A: old failure while B pending leaves B loading, emits no stale warn/toast, pending rejects IAP & bundle, B completes cleanly',
+                stillLoading === true && !pendWhileB && pendBundle === false &&
+                warnsAfterOldError === warnsBefore && toastsAfterOldError === toastsBefore &&
+                env.ctx.GameConfiguration === cfgB && !env.ctx._isLoadingGameConfig,
+                { stillLoading, pendWhileB, pendBundle, warnsBefore, warnsAfterOldError, toastsBefore, toastsAfterOldError, cfg: env.ctx.GameConfiguration && env.ctx.GameConfiguration._tag }
+            );
+        }
+
+        /* 3: A -> B -> A invalidates earlier A and B */
+        {
+            const env = mkPartAEnv({ initialUrl: urlHistA, chosen: true });
+            const cfgA1 = mkCfg('A1', 'b', 100);
+            const cfgB = mkCfg('B', 'b', 200);
+            const cfgA2 = mkCfg('A2', 'b', 300);
+            env.ctx.LoadGameConfiguration(); /* req 0 -> A1 */
+            env.switchDest(urlLiveB, false); /* req 1 -> B */
+            env.switchDest(urlHistA, true); /* req 2 -> A2 */
+            env.ajaxCalls[0].success(cfgA1);
+            env.ajaxCalls[1].success(cfgB);
+            const cfgBeforeA2 = env.ctx.GameConfiguration;
+            const loadingBeforeA2 = env.ctx._isLoadingGameConfig;
+            env.ajaxCalls[2].success(cfgA2);
+            check(
+                '#69 Part A: A->B->A invalidates superseded A1 and B; only second A2 commits',
+                env.ajaxCalls.length === 3 && cfgBeforeA2 === null && loadingBeforeA2 === true &&
+                env.ctx.GameConfiguration === cfgA2 && !env.ctx._isLoadingGameConfig,
+                { ajaxLen: env.ajaxCalls.length, cfgBeforeA2, loadingBeforeA2, tag: env.ctx.GameConfiguration && env.ctx.GameConfiguration._tag }
+            );
+        }
+
+        /* 4: Old async result after new synchronous cache hit (verified LMGameConfiguration) */
+        {
+            const env = mkPartAEnv({ initialUrl: urlHistA, chosen: true });
+            const cfgA = mkCfg('A-async', 'b_old', 100);
+            const cfgLiveCached = mkCfg('B-sync-master', 'b_live', 500, [{ id: 'com.miniclip.agar.io.master_iap', bundleId: 'b_live' }]);
+            Object.defineProperty(cfgLiveCached, '_lmConfigMeta', { value: { url: urlLiveB, verified: true }, configurable: true, enumerable: false });
+            env.ctx.LMGameConfiguration = cfgLiveCached;
+            env.ctx.LoadGameConfiguration(); /* req 0 -> A async */
+            env.switchDest(urlLiveB, false); /* req 1 -> B sync hit! */
+            const syncHitOk = env.ctx.GameConfiguration === cfgLiveCached && env.ajaxCalls.length === 1 && !env.ctx._isLoadingGameConfig;
+            env.ajaxCalls[0].success(cfgA);
+            const iapAccepted = env.tryIAP('com.miniclip.agar.io.master_iap');
+            check(
+                '#69 Part A: old async result after new synchronous verified cache hit does not overwrite or block live IAP',
+                syncHitOk && env.ctx.GameConfiguration === cfgLiveCached && env.renders.dealsCfg === cfgLiveCached &&
+                env.ctx._lmLiveIAPMap['com.miniclip.agar.io.master_iap'] === 'b_live' && iapAccepted === true && env.iapSends.length === 1,
+                { syncHitOk, tag: env.ctx.GameConfiguration && env.ctx.GameConfiguration._tag, iapAccepted, iapSends: env.iapSends }
+            );
+        }
+
+        /* 5: Shared promise (LMGameConfigurationReady) stale resolve & stale reject */
+        {
+            const resolves = [], rejects = [];
+            let resProm = new Promise((r, j) => { resolves.push(r); rejects.push(j); });
+            const env = mkPartAEnv({ initialUrl: urlLiveB, chosen: false });
+            env.ctx.LMGameConfigurationReady = resProm;
+            const cfgLive = mkCfg('shared-live', 'b_live', 500);
+            const cfgHist = mkCfg('hist-win', 'b_hist', 100);
+            env.ctx.LoadGameConfiguration(); /* req 0 awaits shared promise */
+            env.switchDest(urlHistA, true); /* req 1 -> hist fallback ajax */
+            env.ajaxCalls[0].success(cfgHist);
+            resolves[0](cfgLive);
+            await Promise.resolve(); await Promise.resolve();
+            const staleResolveIgnored = env.ctx.GameConfiguration === cfgHist && !env.ctx._lmLiveIAPMap;
+
+            /* Now test stale reject on shared promise while req 1 fallback is pending */
+            let rejProm = new Promise((r, j) => { resolves.push(r); rejects.push(j); });
+            const env2 = mkPartAEnv({ initialUrl: urlLiveB, chosen: false });
+            env2.ctx.LMGameConfigurationReady = rejProm;
+            env2.ctx.LoadGameConfiguration(); /* req 0 awaits shared promise */
+            env2.switchDest(urlHistA, true); /* req 1 -> ajaxCalls[0] for histA */
+            const warnsBefore = env2.warns.length;
+            rejects[0](new Error('shared err'));
+            await Promise.resolve(); await Promise.resolve();
+            const staleRejectIgnored = env2.ajaxCalls.length === 1 && env2.warns.length === warnsBefore && env2.ctx._isLoadingGameConfig === true;
+            env2.ajaxCalls[0].success(cfgHist);
+            check(
+                '#69 Part A: shared LMGameConfigurationReady stale resolve and stale reject are both ignored',
+                staleResolveIgnored && staleRejectIgnored && env2.ctx.GameConfiguration === cfgHist,
+                { staleResolveIgnored, staleRejectIgnored, tag: env2.ctx.GameConfiguration && env2.ctx.GameConfiguration._tag }
+            );
+        }
+
+        /* 6: Current failure clears loading without falsely making an old catalogue live; retry succeeds */
+        {
+            const env = mkPartAEnv({ initialUrl: urlHistA, chosen: true });
+            const cfgHist = mkCfg('hist-stale', 'bundle_shared', 100);
+            const cfgLive = mkCfg('live-fresh', 'bundle_shared', 500);
+            env.ctx.LoadGameConfiguration();
+            env.ajaxCalls[0].success(cfgHist);
+            /* Move to live destination without clearing GameConfiguration manually (simulates follow-latest failure) */
+            env.ctx._lmShopConfigUrlChosen = false;
+            env.ctx.MiniclipConfigDestination = urlLiveB;
+            env.ctx.LoadGameConfiguration(); /* req 1 -> ajaxCalls[1] */
+            env.ajaxCalls[1].error(new Error('network down'));
+            const afterFailLoading = env.ctx._isLoadingGameConfig;
+            const failLiveCheck = env.ctx._lmShopShowsLiveConfig();
+            const failSoft = env.trySoftDeal(100);
+            const failIAP = env.tryIAP();
+            /* Retry succeeds cleanly */
+            env.ctx.LoadGameConfiguration(); /* req 2 -> ajaxCalls[2] */
+            env.ajaxCalls[2].success(cfgLive);
+            const retryLiveCheck = env.ctx._lmShopShowsLiveConfig();
+            const retryIAP = env.tryIAP();
+            check(
+                '#69 Part A: current failure clears loading without making old catalogue live; retry loads live & enables purchase',
+                afterFailLoading === false && !failLiveCheck && !failSoft && !failIAP &&
+                env.ctx.GameConfiguration === cfgLive && retryLiveCheck === true && retryIAP === true,
+                { afterFailLoading, failLiveCheck, failSoft, failIAP, retryLiveCheck, retryIAP }
+            );
+        }
+
+        /* 7 & 8: Historical vs live browsing (IAP matched policy vs mismatched IAP, soft refused on historical, unverified cache on follow-latest rejected) */
+        {
+            const env = mkPartAEnv({ initialUrl: urlLiveB, chosen: false, agarversion: 'v15/12000/' });
+            const cfgLive = mkCfg('live-v12k', 'b_match', 500, [
+                { id: 'com.miniclip.agar.io.changed_iap', bundleId: 'b_v12k' },
+                { id: 'com.miniclip.agar.io.live_iap', bundleId: 'b_live_only' }
+            ]);
+            const cfgHistMatched = mkCfg('hist-v9k', 'b_match', 100, [
+                { id: 'com.miniclip.agar.io.changed_iap', bundleId: 'b_v9k_diff' },
+                { id: 'com.miniclip.agar.io.hist_only', bundleId: 'b_hist_only' }
+            ]);
+            env.ctx.LoadGameConfiguration();
+            env.ajaxCalls[0].success(cfgLive);
+            const liveSkinOk = env.trySkin();
+            env.switchDest(urlHistA, true);
+            env.ajaxCalls[1].success(cfgHistMatched);
+            /* Verified displayed historical: browsing ok, soft blocked, matched IAP allowed, changed/removed IAP refused */
+            const histSoftSkin = env.trySkin();
+            const histSoftDeal = env.trySoftDeal(100);
+            const histMatchedIAP = env.tryIAP('com.miniclip.agar.io.iap_shared');
+            const histChangedIAP = env.tryIAP('com.miniclip.agar.io.changed_iap');
+            const histOnlyIAP = env.tryIAP('com.miniclip.agar.io.hist_only');
+
+            /* Follow-latest version change: older/unverified master/LMGameConfiguration MUST NOT be reused as live v13k */
+            env.ctx._lmShopConfigUrlChosen = false;
+            env.ctx.agarversion = 'v15/13000/';
+            env.ctx.master.GameConfiguration = mkCfg('untagged-master', 'b_old', 99);
+            env.ctx.LMGameConfiguration = cfgLive; /* tagged for v12k, NOT v13k! */
+            env.ctx.LoadGameConfiguration(); /* must fetch urlLiveV2 */
+            const followDestUpdated = env.ctx.MiniclipConfigDestination === urlLiveV2 && env.urlInputVal() === urlLiveV2;
+            const followFetchStarted = env.ajaxCalls.length === 3 && env.ajaxCalls[2].url === urlLiveV2 && !env.ctx._lmShopShowsLiveConfig();
+            const followPendSoft = env.trySkin();
+            const cfgV13 = mkCfg('live-v13k', 'b_v13k', 700, [{ id: 'com.miniclip.agar.io.iap_13k', bundleId: 'b_v13k' }]);
+            env.ajaxCalls[2].success(cfgV13);
+            const v13LiveOk = env.ctx._lmShopShowsLiveConfig() && env.tryIAP('com.miniclip.agar.io.iap_13k');
+            check(
+                '#69 Part A: historical matched IAP policy, soft refusal, and follow-latest provenance rejection of stale cache',
+                liveSkinOk === true && !histSoftSkin && !histSoftDeal && histMatchedIAP === true &&
+                !histChangedIAP && !histOnlyIAP && followDestUpdated && followFetchStarted && !followPendSoft && v13LiveOk === true,
+                { liveSkinOk, histSoftSkin, histSoftDeal, histMatchedIAP, histChangedIAP, histOnlyIAP, followDestUpdated, followFetchStarted, followPendSoft, v13LiveOk }
+            );
+        }
+
+        /* master-config.js provenance stamping verification (primary CDN vs legendmod mirror fallback) */
+        {
+            const mcSrc = rd('LMexpress/engine/master/master-config.js');
+            const mAjax = [];
+            const jqM = () => ({ removeAttr: () => jqM(), attr: () => jqM(), text: () => jqM(), val: () => '', show: () => jqM(), hide: () => jqM() });
+            jqM.ajax = (opts) => {
+                const req = { url: opts.url, doneCb: null, failCb: null };
+                const p = { done(fn) { req.doneCb = fn; return p; }, fail(fn) { req.failCb = fn; return p; } };
+                mAjax.push(req);
+                return p;
+            };
+            const mcCtx = {
+                console: { log() {}, warn() {}, error() {}, debug() {} },
+                Promise, CustomEvent: function(n, o) { this.type = n; this.detail = o && o.detail; },
+                document: { URL: 'https://www.legendmod.ml/' },
+                localStorage: { getItem: () => null },
+                dispatchEvent() {}, $: jqM, agarversion: 'v15/10935/'
+            };
+            mcCtx.window = mcCtx; mcCtx.self = mcCtx;
+            vm.createContext(mcCtx);
+            vm.runInContext(mcSrc, mcCtx, { filename: 'master-config.js' });
+            const cdnUrl = 'https://configs-web.agario.miniclippt.com/live/v15/10935/GameConfiguration.json';
+            const cfgFromPrimary = { gameConfig: {} };
+            mAjax[0].doneCb(cfgFromPrimary);
+            const resolved = await mcCtx.LMGameConfigurationReady;
+            const envMeta = mkPartAEnv({ initialUrl: cdnUrl, chosen: false, agarversion: 'v15/10935/', cdn: 'https://configs-web.agario.miniclippt.com/live' });
+            envMeta.ctx.LMGameConfigurationReady = mcCtx.LMGameConfigurationReady;
+            envMeta.ctx.LMGameConfiguration = resolved;
+            envMeta.ctx.LoadGameConfiguration();
+            /* Switching to newer agarversion v15/14000 must NOT reuse v10935 LMGameConfiguration/LMGameConfigurationReady */
+            envMeta.ctx.agarversion = 'v15/14000/';
+            envMeta.ctx.LoadGameConfiguration();
+            check(
+                '#69 Part A: master-config.js stamps requested/resolved provenance so matching LMGameConfiguration hits fast path and newer version rejects it',
+                mcCtx.LMGameConfigurationReady._lmRequestedUrl === cdnUrl &&
+                mcCtx.LMGameConfigurationReady._lmResolvedUrl === cdnUrl &&
+                resolved === cfgFromPrimary && resolved._lmConfigMeta && resolved._lmConfigMeta.url === cdnUrl &&
+                envMeta.ajaxCalls.length === 1 &&
+                envMeta.ajaxCalls[0].url === 'https://configs-web.agario.miniclippt.com/live/v15/14000/GameConfiguration.json',
+                { req: mcCtx.LMGameConfigurationReady._lmRequestedUrl, res: mcCtx.LMGameConfigurationReady._lmResolvedUrl, ajax: envMeta.ajaxCalls.map((r) => r.url) }
+            );
+        }
+    }
+
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }

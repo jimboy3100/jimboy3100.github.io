@@ -59,9 +59,71 @@
 
     /* ── LoadGameConfiguration ── */
 
+    var _activeSeq = 0;
+    /** @type {LmConfigLoadOwner | null} */
+    var _inFlightOwner = null;
+    var _sharedPromiseUrls = typeof WeakMap === 'function' ? new WeakMap() : null;
+    var _rejectedPromises = typeof WeakSet === 'function' ? new WeakSet() : null;
+
+    /** @param {LmConfigLoadOwner | null | undefined} owner @returns {boolean} */
+    function _lmIsConfigLoadOwner(owner) {
+        return !!(owner && owner.seq === _activeSeq);
+    }
+
+    /** @param {LmConfigLoadOwner | null | undefined} owner @returns {boolean} */
+    function _lmFailConfigLoad(owner) {
+        if (!_lmIsConfigLoadOwner(owner)) return false;
+        _inFlightOwner = null;
+        window._isLoadingGameConfig = false;
+        if (LM.shop && typeof LM.shop._lmSetConfigLoadState === 'function') {
+            LM.shop._lmSetConfigLoadState('failed', owner ? owner.url : '');
+        }
+        return true;
+    }
+
+    /** @param {string} [nextUrl] */
+    function _lmInvalidateConfigLoads(nextUrl) {
+        _activeSeq++;
+        _inFlightOwner = null;
+        window._isLoadingGameConfig = false;
+    }
+
+    /** @param {unknown} cfg @param {string} targetUrl @returns {boolean} */
+    function _canReuseConfig(cfg, targetUrl) {
+        var gc = /** @type {LmGameConfiguration | null | undefined} */ (cfg);
+        if (!gc || !gc.gameConfig || !targetUrl) return false;
+        if (LM.shop && typeof LM.shop._lmIsConfigVerifiedForUrl === 'function') {
+            return LM.shop._lmIsConfigVerifiedForUrl(gc, targetUrl);
+        }
+        var meta = /** @type {{ _lmConfigMeta?: { url?: unknown, verified?: unknown } }} */ (gc)._lmConfigMeta;
+        return !!(meta && meta.verified !== false && meta.url === targetUrl);
+    }
+
+    /** @param {unknown} cfg @param {string} targetUrl */
+    function _tagConfig(cfg, targetUrl) {
+        if (LM.shop && typeof LM.shop._lmTagConfigProvenance === 'function') {
+            LM.shop._lmTagConfigProvenance(cfg, targetUrl, true);
+        } else if (cfg && typeof cfg === 'object') {
+            try {
+                Object.defineProperty(cfg, '_lmConfigMeta', {
+                    value: { url: String(targetUrl), verified: true },
+                    configurable: true,
+                    enumerable: false,
+                    writable: true
+                });
+            } catch (e) { }
+        }
+    }
+
     function LoadGameConfiguration() {
-        function _onConfigReady() {
+        /** @param {LmConfigLoadOwner} [owner] */
+        function _onConfigReady(owner) {
+            if (owner && !_lmIsConfigLoadOwner(owner)) return;
+            _inFlightOwner = null;
             window._isLoadingGameConfig = false;
+            if (LM.shop && typeof LM.shop._lmSetConfigLoadState === 'function') {
+                LM.shop._lmSetConfigLoadState('loaded', owner ? owner.url : '');
+            }
 
             /* Remember agar.io's live catalogue (purchase ID -> bundle) so purchases made
              * while an older library version is shown can be checked against it. */
@@ -102,82 +164,73 @@
         }
 
         /*
-         * MiniclipConfigDestination is set at load, so it is never empty. The
-         * already-loaded config is valid while it still points at the default
-         * URL (URL/version changes clear these caches before calling here).
+         * Follow agar.io's latest live version unless the user picked a library
+         * version or URL; update destination even if an older fetch is in flight.
          */
-        /*
-         * The login response can move window.agarversion to a newer config after
-         * this file (and master's config fetch) used the stored one. Unless the
-         * user picked a library version or URL, follow agar.io's current config
-         * and fetch it once: the cached config is the older version, and the
-         * stale load-time URL used to be refetched instead.
-         */
+        var liveUrl = typeof window.LM_CONFIG_URL === 'function' ? window.LM_CONFIG_URL() : '';
         var _lmFollowLatestConfig = false;
         if (
             !window._lmShopConfigUrlChosen &&
-            !window._isLoadingGameConfig &&
-            typeof window.LM_CONFIG_URL === 'function' &&
+            liveUrl &&
             window.MiniclipConfigDestination &&
-            window.MiniclipConfigDestination !== window.LM_CONFIG_URL()
+            window.MiniclipConfigDestination !== liveUrl
         ) {
-            window.MiniclipConfigDestination = window.LM_CONFIG_URL();
+            window.MiniclipConfigDestination = liveUrl;
             $('#GameConfigurationUrl').val(window.MiniclipConfigDestination);
             _lmFollowLatestConfig = true;
         }
 
+        var targetUrl = String(window.MiniclipConfigDestination || liveUrl || '');
         var _lmConfigIsDefault =
             !_lmFollowLatestConfig && (
             !window.MiniclipConfigDestination ||
-            (typeof window.LM_CONFIG_URL === 'function' &&
-                window.MiniclipConfigDestination === window.LM_CONFIG_URL()));
+            (!!liveUrl && window.MiniclipConfigDestination === liveUrl));
 
+        /*
+         * Coalesce only when the in-flight request already targets the same effective URL.
+         */
         if (
-            _lmConfigIsDefault &&
-            window.GameConfiguration &&
-            window.GameConfiguration.gameConfig
+            window._isLoadingGameConfig &&
+            _inFlightOwner &&
+            _inFlightOwner.seq === _activeSeq &&
+            _inFlightOwner.url === targetUrl
         ) {
-            _onConfigReady();
+            return;
+        }
+
+        /** @type {LmConfigLoadOwner} */
+        var reqOwner = { seq: ++_activeSeq, url: targetUrl };
+
+        if (_canReuseConfig(window.GameConfiguration, targetUrl)) {
+            _onConfigReady(reqOwner);
             return;
         }
 
         if (
-            _lmConfigIsDefault &&
             window.master &&
-            window.master.GameConfiguration &&
-            window.master.GameConfiguration
-                .gameConfig
+            _canReuseConfig(window.master.GameConfiguration, targetUrl)
         ) {
             window.GameConfiguration =
                 window.master
                     .GameConfiguration;
 
-            _onConfigReady();
+            _onConfigReady(reqOwner);
             return;
         }
 
-        if (
-            _lmConfigIsDefault &&
-            window.LMGameConfiguration &&
-            window.LMGameConfiguration
-                .gameConfig
-        ) {
+        if (_canReuseConfig(window.LMGameConfiguration, targetUrl)) {
             window.GameConfiguration =
                 window.LMGameConfiguration;
 
-            _onConfigReady();
+            _onConfigReady(reqOwner);
             return;
         }
 
-        /*
-         * Multiple callers may request configuration while the modal initializes.
-         * Maintain one in-flight Promise or fallback request.
-         */
-        if (window._isLoadingGameConfig) {
-            return;
-        }
-
+        _inFlightOwner = reqOwner;
         window._isLoadingGameConfig = true;
+        if (LM.shop && typeof LM.shop._lmSetConfigLoadState === 'function') {
+            LM.shop._lmSetConfigLoadState('loading', targetUrl);
+        }
 
         var selectEl = /** @type {HTMLSelectElement | null} */ (
             document.getElementById(
@@ -206,51 +259,71 @@
             ''
         );
 
+        var sharedReady = window.LMGameConfigurationReady;
         if (
             _lmConfigIsDefault &&
-            window.LMGameConfigurationReady &&
-            typeof window
-                .LMGameConfigurationReady
-                .then === 'function'
+            sharedReady &&
+            typeof sharedReady.then === 'function' &&
+            !(_rejectedPromises && _rejectedPromises.has(sharedReady))
         ) {
-            window.LMGameConfigurationReady
-                .then(/** @param {LmGameConfiguration | null | undefined} config */ function(config) {
-                    if (
-                        config &&
-                        config.gameConfig
-                    ) {
-                        window.GameConfiguration =
-                            config;
-
-                        _onConfigReady();
-                    } else {
-                        _fetchConfigFallback(
-                            _onConfigReady
+            var promiseMeta = /** @type {Promise<LmGameConfiguration | null> & { _lmRequestedUrl?: string, _lmResolvedUrl?: string }} */ (sharedReady);
+            var boundUrl = String(promiseMeta._lmResolvedUrl || promiseMeta._lmRequestedUrl || (_sharedPromiseUrls && _sharedPromiseUrls.get(sharedReady)) || '');
+            if (!boundUrl || boundUrl === targetUrl) {
+                if (!boundUrl && _sharedPromiseUrls && targetUrl) {
+                    _sharedPromiseUrls.set(sharedReady, targetUrl);
+                }
+                sharedReady
+                    .then(/** @param {LmGameConfiguration | null | undefined} config */ function(config) {
+                        if (!_lmIsConfigLoadOwner(reqOwner)) return;
+                        var cfgProv = (LM.shop && typeof LM.shop._lmGetConfigProvenance === 'function'
+                            ? LM.shop._lmGetConfigProvenance(config)
+                            : (config && /** @type {{ _lmConfigMeta?: { url?: unknown, verified?: unknown } }} */ (config)._lmConfigMeta)) || null;
+                        if (
+                            config &&
+                            config.gameConfig &&
+                            (!cfgProv || (cfgProv.verified !== false && cfgProv.url === reqOwner.url))
+                        ) {
+                            _tagConfig(config, reqOwner.url);
+                            window.GameConfiguration = config;
+                            _onConfigReady(reqOwner);
+                        } else {
+                            if (_rejectedPromises) _rejectedPromises.add(promiseMeta);
+                            _fetchConfigFallback(
+                                _onConfigReady,
+                                reqOwner
+                            );
+                        }
+                    })
+                    .catch(/** @param {unknown} error */ function(error) {
+                        if (!_lmIsConfigLoadOwner(reqOwner)) return;
+                        if (_rejectedPromises) _rejectedPromises.add(promiseMeta);
+                        console.warn(
+                            '[Shop] Shared config promise failed:',
+                            error
                         );
-                    }
-                })
-                .catch(/** @param {unknown} error */ function(error) {
-                    console.warn(
-                        '[Shop] Shared config promise failed:',
-                        error
-                    );
 
-                    _fetchConfigFallback(
-                        _onConfigReady
-                    );
-                });
+                        _fetchConfigFallback(
+                            _onConfigReady,
+                            reqOwner
+                        );
+                    });
 
-            return;
+                return;
+            }
         }
 
         _fetchConfigFallback(
-            _onConfigReady
+            _onConfigReady,
+            reqOwner
         );
     }
 
     /* ── registration ── */
 
-    LM.shop.LoadGameConfiguration = LoadGameConfiguration;
+    LM.shop.LoadGameConfiguration    = LoadGameConfiguration;
+    LM.shop._lmIsConfigLoadOwner     = _lmIsConfigLoadOwner;
+    LM.shop._lmFailConfigLoad        = _lmFailConfigLoad;
+    LM.shop._lmInvalidateConfigLoads = _lmInvalidateConfigLoads;
 
     if (typeof window.LoadGameConfiguration === 'undefined') {
         window.LoadGameConfiguration = LoadGameConfiguration;

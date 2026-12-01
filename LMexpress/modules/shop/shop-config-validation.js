@@ -18,11 +18,78 @@
     var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
+    /** @type {WeakMap<object, LmConfigProvenance> | null} */
+    var _configProv = typeof WeakMap === 'function' ? new WeakMap() : null;
+    /** @type {'idle' | 'loading' | 'loaded' | 'failed'} */
+    var _loadStatus = 'idle';
+
+    /** @param {unknown} config @param {string} url @param {boolean} [verified] */
+    function _lmTagConfigProvenance(config, url, verified) {
+        if (!config || typeof config !== 'object') return;
+        var entry = { url: String(url || ''), verified: verified !== false };
+        if (_configProv) _configProv.set(config, entry);
+        try {
+            Object.defineProperty(config, '_lmConfigMeta', {
+                value: entry,
+                configurable: true,
+                enumerable: false,
+                writable: true
+            });
+        } catch (e) { }
+    }
+
+    /** @param {unknown} config @returns {LmConfigProvenance | null} */
+    function _lmGetConfigProvenance(config) {
+        if (!config || typeof config !== 'object') return null;
+        if (_configProv) {
+            var stored = _configProv.get(config);
+            if (stored) return stored;
+        }
+        var meta = /** @type {{ _lmConfigMeta?: { url?: unknown, verified?: unknown } }} */ (config)._lmConfigMeta;
+        if (meta && typeof meta.url === 'string') {
+            return { url: meta.url, verified: meta.verified !== false };
+        }
+        return null;
+    }
+
+    /** @param {unknown} config @param {string} targetUrl @returns {boolean} */
+    function _lmIsConfigVerifiedForUrl(config, targetUrl) {
+        var gc = /** @type {LmGameConfiguration | null | undefined} */ (config);
+        if (!gc || !gc.gameConfig || !targetUrl) return false;
+        var prov = _lmGetConfigProvenance(gc);
+        return !!(prov && prov.verified && prov.url === String(targetUrl));
+    }
+
+    /** @param {'idle' | 'loading' | 'loaded' | 'failed'} status @param {string} [url] */
+    function _lmSetConfigLoadState(status, url) {
+        _loadStatus = status;
+    }
+
+    /** @returns {boolean} */
+    function _lmIsConfigLoadPendingOrFailed() {
+        return !!(window._isLoadingGameConfig ||
+            _loadStatus === 'loading' ||
+            _loadStatus === 'failed' ||
+            (_loadStatus === 'loaded' && window.GameConfiguration === null));
+    }
+
     /* ---- _lmShopShowsLiveConfig ---- */
     function _lmShopShowsLiveConfig() {
-        return !window.MiniclipConfigDestination ||
-            (typeof window.LM_CONFIG_URL === 'function' &&
-                window.MiniclipConfigDestination === window.LM_CONFIG_URL());
+        if (_lmIsConfigLoadPendingOrFailed()) return false;
+        var liveUrl = typeof window.LM_CONFIG_URL === 'function' ? window.LM_CONFIG_URL() : '';
+        var dest = window.MiniclipConfigDestination;
+        if (dest && (!liveUrl || dest !== liveUrl)) return false;
+        var shown = window.GameConfiguration;
+        if (shown) {
+            var prov = _lmGetConfigProvenance(shown);
+            if (prov) {
+                if (!prov.verified || !liveUrl || prov.url !== liveUrl) return false;
+                if (dest && prov.url !== dest) return false;
+            } else if (_loadStatus === 'loaded') {
+                return false;
+            }
+        }
+        return !dest || (!!liveUrl && dest === liveUrl);
     }
 
     /* ---- _lmIAPBundleMap ---- */
@@ -45,6 +112,10 @@
     /* ---- _lmRememberLiveIAPs ---- */
     /** @param {LmGameConfiguration | null | undefined} config */
     function _lmRememberLiveIAPs(config) {
+        if (!config || !_lmShopShowsLiveConfig()) return;
+        var liveUrl = typeof window.LM_CONFIG_URL === 'function' ? window.LM_CONFIG_URL() : '';
+        var prov = _lmGetConfigProvenance(config);
+        if (prov && (!prov.verified || !liveUrl || prov.url !== liveUrl)) return;
         var map = _lmIAPBundleMap(config);
         if (map) window._lmLiveIAPMap = map;
     }
@@ -52,19 +123,32 @@
     /* ---- _lmPurchaseAllowedForShownConfig ---- */
     /** @param {string} purchaseId @returns {boolean} */
     function _lmPurchaseAllowedForShownConfig(purchaseId) {
+        if (_lmIsConfigLoadPendingOrFailed()) return false;
+        var dest = window.MiniclipConfigDestination || (typeof window.LM_CONFIG_URL === 'function' ? window.LM_CONFIG_URL() : '');
+        var shown = window.GameConfiguration;
+        if (shown) {
+            var prov = _lmGetConfigProvenance(shown);
+            if (prov && (!prov.verified || (dest && prov.url !== dest))) return false;
+            if (!prov && _loadStatus === 'loaded') return false;
+        }
         if (_lmShopShowsLiveConfig()) return true;
         var live = window._lmLiveIAPMap;
         if (!live || !Object.prototype.hasOwnProperty.call(live, purchaseId)) return false;
-        var shown = _lmIAPBundleMap(window.GameConfiguration);
-        if (shown && Object.prototype.hasOwnProperty.call(shown, purchaseId) &&
-            shown[purchaseId] !== live[purchaseId]) return false;
+        var shownMap = _lmIAPBundleMap(shown);
+        if (shownMap && Object.prototype.hasOwnProperty.call(shownMap, purchaseId) &&
+            shownMap[purchaseId] !== live[purchaseId]) return false;
         return true;
     }
 
     /* ---- Register on namespace ---- */
-    LM.shop._lmShopShowsLiveConfig          = _lmShopShowsLiveConfig;
-    LM.shop._lmIAPBundleMap                  = _lmIAPBundleMap;
-    LM.shop._lmRememberLiveIAPs             = _lmRememberLiveIAPs;
+    LM.shop._lmTagConfigProvenance         = _lmTagConfigProvenance;
+    LM.shop._lmGetConfigProvenance         = _lmGetConfigProvenance;
+    LM.shop._lmIsConfigVerifiedForUrl      = _lmIsConfigVerifiedForUrl;
+    LM.shop._lmSetConfigLoadState          = _lmSetConfigLoadState;
+    LM.shop._lmIsConfigLoadPendingOrFailed = _lmIsConfigLoadPendingOrFailed;
+    LM.shop._lmShopShowsLiveConfig         = _lmShopShowsLiveConfig;
+    LM.shop._lmIAPBundleMap                = _lmIAPBundleMap;
+    LM.shop._lmRememberLiveIAPs            = _lmRememberLiveIAPs;
     LM.shop._lmPurchaseAllowedForShownConfig = _lmPurchaseAllowedForShownConfig;
 
     /* Backward-compat window globals */

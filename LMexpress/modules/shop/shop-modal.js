@@ -482,9 +482,11 @@
             $('#GameConfigurationUrl').val(newUrl);
             _lmShopMarkConfigChoice(newUrl);
             window.GameConfiguration = null;
-            window.LMGameConfiguration = null;
-            window.LMGameConfigurationReady = null;
-            window._isLoadingGameConfig = false;
+            if (window.LM && window.LM.shop && typeof window.LM.shop._lmInvalidateConfigLoads === 'function') {
+                window.LM.shop._lmInvalidateConfigLoads(newUrl);
+            } else {
+                window._isLoadingGameConfig = false;
+            }
             window._dealsShopBuilt = false;
             window._skinShopBuilt = false;
             window.MiniclipConfigDestination = newUrl;
@@ -502,9 +504,11 @@
             window.MiniclipConfigDestination = newUrl;
             _lmShopMarkConfigChoice(String(newUrl));
             window.GameConfiguration = null;
-            window.LMGameConfiguration = null;
-            window.LMGameConfigurationReady = null;
-            window._isLoadingGameConfig = false;
+            if (window.LM && window.LM.shop && typeof window.LM.shop._lmInvalidateConfigLoads === 'function') {
+                window.LM.shop._lmInvalidateConfigLoads(String(newUrl));
+            } else {
+                window._isLoadingGameConfig = false;
+            }
             window._dealsShopBuilt = false;
             window._skinShopBuilt = false;
 

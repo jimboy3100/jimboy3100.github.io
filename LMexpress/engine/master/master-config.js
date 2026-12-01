@@ -302,41 +302,70 @@ var Lmagarversion = "";
 
 /** @type {LmGameConfiguration | null} */
 window.LMGameConfiguration = null;
-/** @type {Promise<LmGameConfiguration | null> | null} null: the shop picked another library version or URL (shop-modal.js) */
-window.LMGameConfigurationReady = new Promise(function(resolve) {
+/** @type {Promise<LmGameConfiguration | null> | null} null: legacy direct overrides */
+window.LMGameConfigurationReady = (function() {
     var version = window.agarversion || (typeof Lmagarversion !== 'undefined' && Lmagarversion) || window.LM_STORED_AGARVERSION() || "v15/10935/";
     if (!version.endsWith('/')) version += '/';
     var primaryUrl = window.LM_CONFIG_CDN + "/" + version + "GameConfiguration.json";
     var fallbackUrl = window.LM_CONFIG_URL();
     var settled = false;
+    var ready = new Promise(function(resolve) {
+        /** @param {LmGameConfiguration | null} [configuration] @param {string} [sourceUrl] */
+        function finish(configuration, sourceUrl) {
+            if (settled) return;
+            settled = true;
+            var cfg = configuration || null;
+            if (cfg && typeof cfg === 'object' && sourceUrl) {
+                try {
+                    Object.defineProperty(cfg, '_lmConfigMeta', {
+                        value: { url: String(sourceUrl), verified: true },
+                        configurable: true,
+                        enumerable: false,
+                        writable: true
+                    });
+                } catch (e) { }
+            }
+            try {
+                Object.defineProperty(ready, '_lmResolvedUrl', {
+                    value: String(sourceUrl || ''),
+                    configurable: true,
+                    enumerable: false,
+                    writable: true
+                });
+            } catch (e) { }
+            window.LMGameConfiguration = cfg;
+            window.dispatchEvent(new CustomEvent("lm-game-configuration-ready", {
+                detail: window.LMGameConfiguration
+            }));
+            resolve(window.LMGameConfiguration);
+        }
 
-    /** @param {LmGameConfiguration | null} [configuration] */
-    function finish(configuration) {
-        if (settled) return;
-        settled = true;
-        window.LMGameConfiguration = configuration || null;
-        window.dispatchEvent(new CustomEvent("lm-game-configuration-ready", {
-            detail: window.LMGameConfiguration
-        }));
-        resolve(window.LMGameConfiguration);
-    }
-
-    /*
-     * fallbackUrl used to be the same file as primaryUrl, and without timeouts
-     * a stalled CDN request left LMGameConfigurationReady pending forever.
-     * Fall back to the mirrored copy in this repository instead.
-     */
-    if (fallbackUrl === primaryUrl) {
-        fallbackUrl = "https://www.legendmod.ml/agario/live/GameConfiguration.json";
-    }
-    $.ajax({ type: "GET", url: primaryUrl, dataType: "json", timeout: 20000 })
-        .done(finish)
-        .fail(function() {
-            $.ajax({ type: "GET", url: fallbackUrl, dataType: "json", timeout: 20000 })
-                .done(finish)
-                .fail(function() { finish(null); });
+        /*
+         * fallbackUrl used to be the same file as primaryUrl, and without timeouts
+         * a stalled CDN request left LMGameConfigurationReady pending forever.
+         * Fall back to the mirrored copy in this repository instead.
+         */
+        if (fallbackUrl === primaryUrl) {
+            fallbackUrl = "https://www.legendmod.ml/agario/live/GameConfiguration.json";
+        }
+        $.ajax({ type: "GET", url: primaryUrl, dataType: "json", timeout: 20000 })
+            .done(function(/** @type {LmGameConfiguration} */ cfg) { finish(cfg, primaryUrl); })
+            .fail(function() {
+                $.ajax({ type: "GET", url: fallbackUrl, dataType: "json", timeout: 20000 })
+                    .done(function(/** @type {LmGameConfiguration} */ cfg) { finish(cfg, fallbackUrl); })
+                    .fail(function() { finish(null, ''); });
+            });
+    });
+    try {
+        Object.defineProperty(ready, '_lmRequestedUrl', {
+            value: primaryUrl,
+            configurable: true,
+            enumerable: false,
+            writable: true
         });
-});
+    } catch (e) { }
+    return ready;
+})();
 
 function getInfo() {
     $.ajax({

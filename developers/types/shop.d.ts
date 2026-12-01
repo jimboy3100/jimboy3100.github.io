@@ -138,6 +138,9 @@ interface LmAgarPaymentService {
     buyProduct(token: string | null | undefined, productId: string | null | undefined, currencyCode: string | null | undefined): boolean;
 }
 /* createModal / confirmModal options (shop-modal-factory.js); the ...Html fields are HTML already */
+/* catalogue provenance & accepted-load ownership (shop-config-validation.js, shop-config-loader.js) */
+interface LmConfigProvenance { url: string; verified: boolean; }
+interface LmConfigLoadOwner { seq: number; url: string; }
 interface LmShopModalButton {
     id?: string; label?: string; style?: string; css?: string;
     /* 'close' closes; a function runs after the modal is removed */
@@ -191,11 +194,16 @@ interface LmShop {
     validateShopIntegrity?: (actionName?: string) => boolean;
     updateShopLoginState?: () => void;
     startShopLoginSync?: () => void;
-    /* shop-config-validation.js: purchases only for the live config's IAP bundles */
+    /* shop-config-validation.js: purchases only for the verified live/matched config's IAP bundles */
     _lmShopShowsLiveConfig?: () => boolean;
     _lmIAPBundleMap?: (config: LmGameConfiguration | null | undefined) => Record<string, string> | null;
     _lmRememberLiveIAPs?: (config: LmGameConfiguration | null | undefined) => void;
     _lmPurchaseAllowedForShownConfig?: (purchaseId: string) => boolean;
+    _lmTagConfigProvenance?: (config: unknown, url: string, verified?: boolean) => void;
+    _lmGetConfigProvenance?: (config: unknown) => LmConfigProvenance | null;
+    _lmIsConfigVerifiedForUrl?: (config: unknown, targetUrl: string) => boolean;
+    _lmSetConfigLoadState?: (status: 'idle' | 'loading' | 'loaded' | 'failed', url?: string) => void;
+    _lmIsConfigLoadPendingOrFailed?: () => boolean;
     /* shop-image-loader.js: lazy skin images (img[data-src]) */
     loadSkinShopImage?: (image: HTMLImageElement | null) => void;
     observeSkinShopImages?: (grid: HTMLElement | null) => void;
@@ -239,6 +247,9 @@ interface LmShop {
     _lmCheckForOffersManual?: () => void;
     /* shop-config-loader.js: loads window.GameConfiguration, then fills the open tab */
     LoadGameConfiguration?: () => void;
+    _lmIsConfigLoadOwner?: (owner: LmConfigLoadOwner | null | undefined) => boolean;
+    _lmFailConfigLoad?: (owner: LmConfigLoadOwner | null | undefined) => boolean;
+    _lmInvalidateConfigLoads?: (nextUrl?: string) => void;
     /* shop-deals-grid.js */
     populateDealsGrid?: () => void;
     refreshDealsTab?: () => void;
@@ -278,7 +289,7 @@ interface LmShop {
     findSDescription?: () => void;
     getSkinPurchaseId?: (productId: unknown) => string | null;
     _lmsdLangChanged?: () => void;
-    _fetchConfigFallback?: (callback: () => void) => void;
+    _fetchConfigFallback?: (callback: (owner?: LmConfigLoadOwner) => void, owner?: LmConfigLoadOwner) => void;
     /* shop-buy-skin.js: the soft purchase of a skin card */
     buySkin?: (productId: string | null | undefined) => boolean;
     _executeSkinPurchase?: (productId: string, purchaseInfo: LmSkinPurchaseInfo | null | undefined) => boolean;
