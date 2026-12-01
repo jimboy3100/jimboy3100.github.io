@@ -618,8 +618,9 @@
             if (P.bigTex) this._lmPixiBigTexSweep(P);
             P.ringPx = 0;
         },
-        /* after renderFrame (render()): the stage drawn once; #canvas is seen through the bridge. A frame
-         * that throws hands over to the WebGL renderer (_lmPixiFail): never routed to PixiJS again */
+        /* after renderFrame (render()): the stage drawn once; #canvas is seen through the bridge. Three
+         * frames in a row that throw hand over to the WebGL renderer (_lmPixiFail): never routed to
+         * PixiJS again; one that throws alone only shows #canvas for that frame */
         _lmPixiPresent() {
             var P = this._lmPixi;
             if (!P) return;
@@ -645,11 +646,13 @@
                     P.renderer.render({ container: P.stage, clear: true });
                     if (P.linkFail) throw new Error(P.linkFail);
                     P.frames = (P.frames || 0) + 1;
+                    P.presentErr = 0;
                 } catch (e) {
-                    /* PixiJS cannot draw here: the WebGL renderer from the next frame on (one note);
-                     * #canvas is shown for this one */
+                    /* #canvas is shown for this frame; three frames in a row that fail: PixiJS cannot
+                     * draw here, the WebGL renderer from the next frame on (one note) */
                     on = false;
-                    this._lmPixiFail(e);
+                    P.presentErr = (P.presentErr || 0) + 1;
+                    if (P.presentErr >= 3) this._lmPixiFail(e);
                 }
             }
             var f = on ? 'opacity(0)' : '';

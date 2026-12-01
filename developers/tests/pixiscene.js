@@ -393,8 +393,8 @@ b = adopted();
     P5.bridge = { sprite: { visible: false } };
     P5.renderer.render = () => { gl.linkProgram({ ok: true }); gl.linkProgram({ ok: false }); };
     if (typeof b.D._lmPixiLinkWatch === 'function') b.D._lmPixiLinkWatch(P5);
-    b.D._lmPixiPresent();
-    check('PX-5: a PixiJS shader that does not link: the WebGL renderer from the next frame, one console note naming it',
+    for (let i = 0; i < 3 && b.D._lmPixi; i++) b.D._lmPixiPresent();
+    check('PX-5: a PixiJS shader that does not link: the WebGL renderer within three frames, one console note naming it',
         !b.D._lmPixi && b.calls.indexOf('initWebGL') >= 0 && b.notes.length === 1 && /shader link failed: ERROR: 0:12/.test(b.notes[0]), b.notes.join(' | '));
 }
 
@@ -530,13 +530,26 @@ b = adopted();
         PW.gridSprite.texture === T2 && targets[1] === T2);
 }
 
-/* PX-1: a frame PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): not PixiJS again */
+/* PX-1: frames PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): one alone shows #canvas
+ * for that frame; three in a row: not PixiJS again */
 b = adopted();
-b.D._lmPixi.bridge = { sprite: { visible: false } };
-b.D._lmPixi.renderer.render = () => { throw new Error('draw failed'); };
-b.D._lmPixiPresent();
-check('a frame PixiJS fails to draw: the WebGL renderer from the next frame (PixiJS is not routed to again), #canvas shown, one console note',
-    !b.D._lmPixi && b.calls.indexOf('initWebGL') >= 0 && b.D.canvas.style.filter === '' && b.notes.length === 1 && /draw failed/.test(b.notes[0]) && b.D._lmPixiOff === true, b.notes.join(' | '));
+{
+    let bad = 1;
+    b.D._lmPixi.bridge = { sprite: { visible: false } };
+    b.D._lmPixi.renderer.render = () => { if (bad) throw new Error('draw failed'); };
+    b.D._lmPixiPresent();
+    const f1 = b.D.canvas.style.filter;
+    bad = 0;
+    b.D._lmPixiPresent();
+    bad = 1;
+    b.D._lmPixiPresent();
+    b.D._lmPixiPresent();
+    check('one frame PixiJS fails to draw (then it draws again): #canvas shown for that frame only, PixiJS kept, no note',
+        f1 === '' && !!b.D._lmPixi && b.notes.length === 0, b.notes.join(' | '));
+    b.D._lmPixiPresent();
+    check('three frames in a row PixiJS fails to draw: the WebGL renderer from the next frame (PixiJS is not routed to again), #canvas shown, one console note',
+        !b.D._lmPixi && b.calls.indexOf('initWebGL') >= 0 && b.D.canvas.style.filter === '' && b.notes.length === 1 && /draw failed/.test(b.notes[0]) && b.D._lmPixiOff === true, b.notes.join(' | '));
+}
 
 /* the library does not load (blocked, offline) or its init throws: WebGL keeps drawing, nothing to set up again */
 b = webglPage('');
