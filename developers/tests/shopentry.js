@@ -1424,6 +1424,150 @@ async function runRest() {
         }
     }
 
+    /* ═══ 10. #78 C24: skin-discovery getNewestSkins pre-sort filter, 97% cutoff & tie-break ═══ */
+    {
+        const discSrc = rd('LMexpress/modules/shop/skin-discovery.js');
+        const store = {};
+        const dCtx = {
+            LM: { shop: {} },
+            localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+            Number, Math, isFinite, String, Array, Object
+        };
+        dCtx.window = dCtx;
+        vm.createContext(dCtx);
+        vm.runInContext(discSrc, dCtx);
+        const getNew = dCtx.LM.shop.getNewestSkins;
+        const sample = [
+            null,
+            { productId: 'skin_empty', gameplayId: 9999 },
+            { productId: 'skin_nan', gameplayId: 'abc' },
+            { productId: 'skin_neg', gameplayId: -5 },
+            { productId: 'skin_a', gameplayId: 500 },
+            { productId: 'skin_b1', gameplayId: 1000 },
+            { productId: 'skin_b2', gameplayId: 1000 }
+        ];
+        const firstVisit = getNew(sample, 10);
+        const cutoffOk = store.lm_lastSeenMaxGameplayId === '970' && firstVisit.map((s) => s.productId).join(',') === 'skin_b2,skin_b1';
+        store.lm_lastSeenMaxGameplayId = '970';
+        const seenRun = getNew(sample.concat([{ productId: 'skin_new', gameplayId: 1001 }]), 2);
+        const capAndTieOk = seenRun.map((s) => s.productId).join(',') === 'skin_new,skin_b2';
+        store.lm_lastSeenMaxGameplayId = '0';
+        const zeroMaxOk = getNew([{ productId: 'skin_zero', gameplayId: 0 }, { productId: 'skin_nan2', gameplayId: 'x' }]).length === 0;
+        const refObj = { productId: 'skin_dup', gameplayId: 2000 };
+        store.lm_lastSeenMaxGameplayId = '1500';
+        const dupOk = getNew([refObj, refObj], 5).length === 2;
+        check('#78 C24: getNewestSkins pre-filters, computes 97% cutoff, breaks ties desc idx & caps cleanly',
+            cutoffOk && capAndTieOk && zeroMaxOk && dupOk,
+            { cutoffOk, capAndTieOk, zeroMaxOk, dupOk, store, first: firstVisit.map((s) => s.productId), seenRun: seenRun.map((s) => s.productId) });
+    }
+
+    /* ═══ 11. #78 C25: skin-shop-core stale search timer clear & Load More prefix mismatch rebuild ═══ */
+    {
+        const coreSrc = rd('LMexpress/modules/shop/skin-shop-core.js');
+        const timers = {};
+        let nextTid = 1;
+        const cleared = [];
+        let cardNodes = [];
+        const listeners = {};
+        let customEntries = [];
+        let searchVal = '';
+        const makeJqCore = (sel) => {
+            const o = {
+                length: sel === '#skinSearchBar' ? 1 : 0,
+                off() { return o; },
+                on(ev, fn) { listeners[sel + '::' + ev] = fn; return o; },
+                val(v) { if (v !== undefined) { searchVal = v; return o; } return searchVal; },
+                attr() { return 'all'; },
+                data() { return 'all'; },
+                css() { return o; },
+                addClass() { return o; },
+                removeClass() { return o; },
+                text() { return o; },
+                html() { return o; },
+                show() { return o; },
+                hide() { return o; },
+                is() { return true; },
+                trigger() { return o; }
+            };
+            return o;
+        };
+        const gridEl = {
+            _html: '',
+            get innerHTML() { return this._html; },
+            set innerHTML(v) { this._html = v; if (!v) cardNodes = []; },
+            get firstChild() { return cardNodes[0] || null; },
+            removeChild(c) { const idx = cardNodes.indexOf(c); if (idx >= 0) cardNodes.splice(idx, 1); },
+            querySelectorAll(s) { return s === '.skin-card' ? cardNodes : []; },
+            appendChild(el) { cardNodes.push(el); return el; },
+            addEventListener() {}
+        };
+        const loadBtnEl = { disabled: false, attributes: {}, removeAttribute() {}, setAttribute() {} };
+        const doc = {
+            getElementById: (id) => id === 'skinGrid' ? gridEl : id === 'skinLoadMore' ? loadBtnEl : null,
+            createElement: () => ({ className: '', style: {}, setAttribute() {}, addEventListener() {}, appendChild(c) { return c; }, innerHTML: '' })
+        };
+        const sSkins = [];
+        for (let i = 1; i <= 70; i++) sSkins.push({ productId: 'skin_' + i, gameplayId: i });
+        const sCtx = {
+            Math, String, Array, Object, Number,
+            localStorage: { getItem: () => null, setItem() {} },
+            document: doc,
+            $: makeJqCore,
+            setTimeout: (fn) => { const id = nextTid++; timers[id] = fn; return id; },
+            clearTimeout: (id) => { cleared.push(id); delete timers[id]; },
+            LM: {
+                shop: {
+                    getShopTheme: () => ({ mc: '#fff', pc: '#111', pc2: '#222', tc: '#fff', tc2: '#aaa' }),
+                    _lmsdT: (k) => k,
+                    _lmsdE: (k) => k,
+                    getOwnedSkinsMap: () => ({}),
+                    getNewestSkins: () => [],
+                    getOwnedCustomSkinEntries: () => customEntries,
+                    createOwnedSkinLookup: () => () => false,
+                    getSkinPurchaseInfo: (id) => ({ productId: id, purchasable: false, purchaseId: null, amount: null, currency: 'unknown', type: 'UNAVAILABLE', reason: '', shopEntry: null, purchaseEntry: null }),
+                    resolveSkinAssetUrl: () => '',
+                    updatePaginationUI: () => {},
+                    updateEquippedSkinUI: () => {}
+                }
+            },
+            GameConfiguration: { gameConfig: { 'Gameplay - Equippable Skins': sSkins } },
+            defaultSettings: {},
+            _skinSearchTimer: 999
+        };
+        sCtx.window = sCtx;
+        sCtx.self = sCtx;
+        vm.createContext(sCtx);
+        vm.runInContext(coreSrc, sCtx, { filename: 'skin-shop-core.js' });
+        sCtx.LM.shop.populateSkins();
+        const timerCleared = cleared.includes(999) && sCtx._skinSearchTimer === null;
+        /* Trim to 2 cards per page so prefix mismatch & append checks stay small */
+        sCtx.LM.shop._skinShopPerPage = 2;
+        sCtx._skinShopRefresh();
+        const initialTwo = cardNodes.length === 2;
+        /* Track rebuilds (getOwnedCustomSkinEntries) and resets (grid.innerHTML = '') */
+        let rebuilds = 0;
+        let resets = 0;
+        const origInnerDesc = Object.getOwnPropertyDescriptor(gridEl, 'innerHTML');
+        Object.defineProperty(gridEl, 'innerHTML', {
+            get() { return origInnerDesc.get.call(this); },
+            set(v) { if (v === '') resets++; origInnerDesc.set.call(this, v); }
+        });
+        sCtx.LM.shop.getOwnedCustomSkinEntries = () => { rebuilds++; return customEntries; };
+        /* Higher-index push puts 'skin_inserted' at index 0 -> breaks previous prefix [skin_70, skin_69] */
+        sSkins.push({ productId: 'skin_inserted', gameplayId: 999 });
+        const clickHandler = listeners['#skinLoadMore::click.skinShop'];
+        const ev = { preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} };
+        clickHandler.call(loadBtnEl, ev);
+        const mismatchOk = resets === 1 && rebuilds === 1 && sCtx.LM.shop._skinShopLoadedPages === 2 && cardNodes.length === 4;
+        /* Unchanged prefix on next click appends page 3 (6 cards) without clearing grid */
+        rebuilds = 0; resets = 0;
+        clickHandler.call(loadBtnEl, ev);
+        const matchAppendOk = resets === 0 && rebuilds === 1 && sCtx.LM.shop._skinShopLoadedPages === 3 && cardNodes.length === 6;
+        check('#78 C25: populateSkins clears _skinSearchTimer and #skinLoadMore rebuilds once on prefix shift without card duplication',
+            timerCleared && initialTwo && mismatchOk && matchAppendOk,
+            { timerCleared, initialTwo, mismatchOk, matchAppendOk, cleared, pages: sCtx.LM.shop._skinShopLoadedPages, cards: cardNodes.length, resets, rebuilds });
+    }
+
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }

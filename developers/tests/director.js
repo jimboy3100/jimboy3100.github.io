@@ -25,6 +25,8 @@ function bootPure() {
   const ctx = { Date, Math, Number, JSON, String, Array, Object, localStorage: makeStorage() };
   ctx.window = ctx;
   vm.createContext(ctx);
+  vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), ctx);
+  vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/html-escape.js')), ctx);
   vm.runInContext(src, ctx);
   return ctx.LMDirector;
 }
@@ -309,6 +311,8 @@ const sizeOf = m => Math.sqrt(m * 100);
     check('ghost row helpers found in ogario.v4.js', a > 0 && b > a);
     vm.runInContext(main.slice(a, b), ctx);
   }
+  vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), ctx);
+  vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/html-escape.js')), ctx);
   vm.runInContext(src, ctx);
   const D = ctx.LMDirector;
   const LM = {
@@ -561,6 +565,8 @@ const sizeOf = m => Math.sqrt(m * 100);
   ctx.window = ctx;
   vm.createContext(ctx);
   i18n(ctx);
+  vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), ctx);
+  vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/html-escape.js')), ctx);
   vm.runInContext(src, ctx);
   const D = ctx.LMDirector;
   D.open();

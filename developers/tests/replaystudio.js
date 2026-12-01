@@ -396,6 +396,8 @@ function driverEnv(packets, opts) {
     g.RecordedProtocolArenas.push(key);
     return key;
   };
+  vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), g);
+  vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/html-escape.js')), g);
   vm.runInContext(_lmReadSource(opts.module || process.argv[2] || _lmResolvePath('ogario/modules/' + ('replaystudio.js'))), g);
   env.RS = g.LMReplayStudio;
   env.advance = (ms, each) => {

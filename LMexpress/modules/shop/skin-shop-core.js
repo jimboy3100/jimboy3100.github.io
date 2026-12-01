@@ -72,6 +72,10 @@
             }
             return;
         }
+        if (window._skinSearchTimer) {
+            clearTimeout(window._skinSearchTimer);
+            window._skinSearchTimer = null;
+        }
         _populateSkinsRetries = 0; // reset for next open
         window._skinPriceCache = null; // force price cache rebuild from fresh config
 
@@ -113,10 +117,10 @@
             }
 
             var searchEl = $('#skinSearchBar');
-            var query =
-                searchEl.length && searchEl.val()
-                    ? _lmSkinFold(String(searchEl.val()).trim())
-                    : '';
+            var searchValue = searchEl.length ? searchEl.val() : '';
+            var query = searchValue
+                ? _lmSkinFold(String(searchValue).trim())
+                : '';
 
             var ownedSkinsObj = typeof LM.shop.getOwnedSkinsMap === 'function' ? LM.shop.getOwnedSkinsMap() : {};
             var checkOwned = ownedLookupFor(ownedSkinsObj);
@@ -184,13 +188,13 @@
             return skinShopFiltered;
         }
 
-        /** @param {boolean} [resetPagination] false: keep the loaded pages */
-        function applySkinFilters(resetPagination) {
+        /** @param {boolean} [resetPagination] false: keep the loaded pages @param {boolean} [alreadyRebuilt] */
+        function applySkinFilters(resetPagination, alreadyRebuilt) {
             if (resetPagination !== false) {
                 skinShopLoadedPages = 1;
             }
 
-            rebuildSkinShopFiltered();
+            if (!alreadyRebuilt) rebuildSkinShopFiltered();
 
             var grid = document.getElementById('skinGrid');
             if (!grid) return;
@@ -305,26 +309,39 @@
                 button.removeAttribute('disabled');
                 button.setAttribute('aria-disabled', 'false');
 
-                /*
-                 * Critical: reconstruct the filtered list from GameConfiguration
-                 * before pagination. Without this, the stale/empty cache causes
-                 * updatePaginationUI to hide the button.
-                 */
-                rebuildSkinShopFiltered();
-
                 var grid = document.getElementById('skinGrid');
                 if (!grid) return false;
 
                 var renderedCount = grid.querySelectorAll('.skin-card').length;
+                var previous = skinShopFiltered;
+
+                /*
+                 * Reconstruct the filtered list from GameConfiguration before
+                 * pagination; if the rendered prefix changed underneath us,
+                 * rebuild cleanly at the expanded page count so no card duplicates.
+                 */
+                rebuildSkinShopFiltered();
 
                 if (skinShopFiltered.length === 0) {
                     if (typeof LM.shop.updatePaginationUI === 'function') LM.shop.updatePaginationUI();
                     return false;
                 }
 
+                var samePrefix = renderedCount <= previous.length && renderedCount <= skinShopFiltered.length;
+                if (samePrefix) {
+                    for (var pi = 0; pi < renderedCount; pi++) {
+                        if (previous[pi] !== skinShopFiltered[pi]) { samePrefix = false; break; }
+                    }
+                }
+
                 if (renderedCount === 0) {
                     skinShopLoadedPages = 1;
                     renderSkinPage(false);
+                } else if (!samePrefix) {
+                    var wanted = Math.min(skinShopFiltered.length, renderedCount + skinShopPerPage);
+                    skinShopLoadedPages = Math.max(1, Math.ceil(wanted / skinShopPerPage));
+                    applySkinFilters(false, true);
+                    return false;
                 } else {
                     renderSkinPage(true);
                 }

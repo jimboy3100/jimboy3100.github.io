@@ -840,7 +840,7 @@
         var u = /** @type {LmUi | undefined} */ (window.LM && window.LM.ui);
         if (u && typeof u.toast === 'function') { u.toast(kind, text); return; }
         var esc = window.LM && window.LM.utils && typeof window.LM.utils.escapeBasic === 'function' ? window.LM.utils.escapeBasic : null;
-        if (window.toastr) toastr[kind](esc ? esc(String(text)) : String(text));
+        if (window.toastr && esc) toastr[kind](esc(String(text)));
     }
 
     /* ------------------------------------------------------------------ */

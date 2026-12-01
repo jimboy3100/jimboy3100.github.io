@@ -186,7 +186,8 @@
     function showPlainToast(kind, text, opts) {
         if (!window.toastr || typeof window.toastr[kind] !== 'function') return;
         var esc = LM.utils && typeof LM.utils.escapeBasic === 'function' ? LM.utils.escapeBasic : null;
-        var msg = esc ? esc(String(text)) : String(text);
+        if (!esc) return;
+        var msg = esc(String(text));
         try {
             if (opts) window.toastr[kind](msg, '', opts);
             else window.toastr[kind](msg);

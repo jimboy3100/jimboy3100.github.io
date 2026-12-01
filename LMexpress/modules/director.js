@@ -661,7 +661,7 @@
         if (u && typeof u.toast === 'function') { u.toast('info', msg, { timeOut: 1800 }); return; }
         try {
             var esc = W.LM && W.LM.utils && typeof W.LM.utils.escapeBasic === 'function' ? W.LM.utils.escapeBasic : null;
-            if (W.toastr) W.toastr.info(esc ? esc(String(msg)) : String(msg), '', { timeOut: 1800 });
+            if (W.toastr && esc) W.toastr.info(esc(String(msg)), '', { timeOut: 1800 });
         } catch (e) { }
     }
     /* the HUD's own mass text (Settings > Mass > Mass format, as the leaderboard and team list) */

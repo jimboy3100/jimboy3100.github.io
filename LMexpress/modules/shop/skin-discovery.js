@@ -51,44 +51,46 @@
     function getNewestSkins(skins, limit) {
         var threshold = 0;
         try { threshold = Number(localStorage.getItem(_LM_SEEN_KEY)) || 0; } catch (e) {}
+        var seen = threshold > 0;
 
         var list = [];
-        for (var i = 0; i < (skins || []).length; i++) {
-            var skin = skins[i];
+        var maxId = 0;
+        var srcSkins = skins || [];
+        for (var i = 0; i < srcSkins.length; i++) {
+            var skin = srcSkins[i];
             if (!skin || !skin.productId || skin.productId === 'skin_empty') continue;
             var id = Number(skin.gameplayId);
             if (!isFinite(id)) id = -1;
+            if (seen) {
+                if (id <= threshold) continue;
+            } else if (id > maxId) {
+                maxId = id;
+            }
             list.push({ skin: skin, id: id, idx: i });
         }
 
-        /* Sort newest first by gameplayId. */
+        if (!seen) {
+            if (maxId <= 0) return [];
+            var cutoff = Math.floor(maxId * 0.97);
+            var keep = 0;
+            for (var k = 0; k < list.length; k++) {
+                if (list[k].id > cutoff) list[keep++] = list[k];
+            }
+            list.length = keep;
+            try { localStorage.setItem(_LM_SEEN_KEY, String(cutoff)); } catch (e) {}
+        }
+
+        if (list.length === 0) return [];
+
+        /* Sort newest first by gameplayId, breaking ties by reverse config order. */
         list.sort(function (a, b) {
             if (a.id !== b.id) return b.id - a.id;
             return b.idx - a.idx;
         });
 
-        /* Only return skins above the "last seen" threshold. */
-        if (threshold > 0) {
-            var newOnly = [];
-            for (var j = 0; j < list.length; j++) {
-                if (list[j].id > threshold) newOnly.push(list[j]);
-            }
-            if (newOnly.length > 0) {
-                return newOnly.slice(0, limit || NEW_SKINS_CAP).map(function (k) { return k.skin; });
-            }
-            return [];
-        }
-
-        /* First visit: heuristic — top ~3% of gameplayIds. */
-        var maxId = list.length > 0 ? list[0].id : 0;
-        if (maxId <= 0) return [];
-        var cutoff = Math.floor(maxId * 0.97);
-        var firstBatch = [];
-        for (var k = 0; k < list.length; k++) {
-            if (list[k].id > cutoff) firstBatch.push(list[k]);
-        }
-        try { localStorage.setItem(_LM_SEEN_KEY, String(cutoff)); } catch (e) {}
-        return firstBatch.slice(0, limit || NEW_SKINS_CAP).map(function (k) { return k.skin; });
+        var cap = limit || NEW_SKINS_CAP;
+        if (list.length > cap) list.length = cap;
+        return list.map(function (item) { return item.skin; });
     }
 
     /* ---- _sdDealPriceLabel ---- */
