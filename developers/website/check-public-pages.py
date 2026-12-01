@@ -25,6 +25,8 @@ class Page(HTMLParser):
         self.ids = Counter()
         self.anchors = set()
         self.issues = []
+        self.controls = []
+        self.labels = set()
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -34,6 +36,14 @@ class Page(HTMLParser):
             self.anchors.add(attrs["id"])
         if tag == "a" and attrs.get("name"):
             self.anchors.add(attrs["name"])
+        if tag == "label" and attrs.get("for"):
+            self.labels.add(attrs["for"])
+        if tag in {"input", "select", "textarea"} and attrs.get("type") not in {"hidden", "button", "submit", "reset", "image"} and not re.search(r"display\s*:\s*none", attrs.get("style", "")):
+            self.controls.append((line, tag, attrs))
+        if tag == "iframe" and not attrs.get("title"):
+            self.issues.append((line, "iframe missing title"))
+        if tag == "a" and attrs.get("target") == "_blank" and not {"noopener", "noreferrer"}.intersection(attrs.get("rel", "").split()):
+            self.issues.append((line, "new-window link missing explicit opener protection"))
         if tag == "img":
             if "alt" not in attrs:
                 self.issues.append((line, "image missing alt"))
@@ -68,6 +78,10 @@ def main():
         page.feed((ROOT / name).read_text(encoding="utf-8"))
         page.close()
         failures.extend((name, line, msg) for line, msg in page.issues)
+        for line, tag, attrs in page.controls:
+            counts["controls"] += 1
+            if attrs.get("id") not in page.labels and not any(attrs.get(key) for key in ("aria-label", "aria-labelledby", "title")):
+                failures.append((name, line, f"{tag} missing explicit accessible name"))
         for ident, count in page.ids.items():
             if count > 1:
                 failures.append((name, 0, f"duplicate id {ident!r}"))
@@ -97,7 +111,7 @@ def main():
     for name, line, msg in failures:
         print(f"{name}:{line}: {msg}")
     print(f"{len(pages)} managed pages; {counts['local']} local references; "
-          f"{counts['anchors']} same-page anchors; {counts['external']} external references (not fetched); "
+          f"{counts['anchors']} same-page anchors; {counts['controls']} form controls; {counts['external']} external references (not fetched); "
           f"{len(failures)} issues")
     return bool(failures)
 
