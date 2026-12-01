@@ -507,9 +507,9 @@ function runUs(pathname, scripts, opts) {
         history: { state: null, replaceState: (st, t, u) => { gets.push('address ' + u); loc.href = 'https://agar.io' + u; loc.pathname = u.split('?')[0]; } },
         localStorage: storage, sessionStorage: session, navigator: { language: 'en' },
         performance: { timeOrigin: 1, now: () => 0, getEntriesByType: () => [{ type: opts.nav || 'navigate' }] },
-        console: { log() { }, warn() { }, error() { } }, setTimeout: () => 0, clearTimeout() { }, JSON, Date, Math, String, Object, RegExp, parseInt,
+        console: { log() { }, warn() { }, error() { } }, setTimeout: (fn, ms) => { if (ms === 1500 && opts.runRetry) fn(); return 0; }, clearTimeout() { }, JSON, Date, Math, String, Object, RegExp, parseInt,
         GM_info: { script: { version: '1.9' } }, GM_getValue: (k) => (k === 'release-2' && opts.saved) || null, GM_setValue() { }, GM_deleteValue() { gets.push('drop'); },
-        GM_xmlhttpRequest: (o) => { gets.push(o.url); o.onload({ status: 200, finalUrl: o.url, responseText: o.url === 'https://agar.io/' ? agarPage : '' }); } });
+        GM_xmlhttpRequest: (o) => { gets.push(o.url); o.onload({ status: 200, finalUrl: o.url, responseText: o.url === 'https://agar.io/' ? agarPage : (opts.data === undefined ? FRESH : opts.data) }); } });
     return { gets, writes, ss, boot: JSON.parse(ss['lmx-boot'] || '{}') };
 }
 /* agar.io serves its game only at "/" (/normal is its 404 page): /normal sends the tab there with a note,
@@ -575,10 +575,16 @@ check('userscript at agar.io/legendmod/ (the extension\'s redirect): the address
     both.gets[0] === 'address /?sip=1.2.3.4:1500' && JSON.parse(both.ss['lm-launch-url']).url === 'https://agar.io/?sip=1.2.3.4:1500' && both.gets.indexOf(PAGE) > 0);
 check('userscript at agar.io/legendmod (typed, no slash) and agar.io/: the address is left as it is', ['/legendmod', '/'].every((p) => !runUs(p).gets.some((g) => /^address /.test(g))));
 /* the userscript's release cache with the shared record (its download here is not a Legend page) */
-const usCached = runUs('/', null, { saved: savedRelease('CACHEDPAGE') });
+const usCached = runUs('/', null, { saved: savedRelease('CACHEDPAGE'), data: '<html>portal login</html>' });
 check('userscript: the saved release (shared record) is used when the download is not a Legend page', /CACHEDPAGE/.test(usCached.writes[usCached.writes.length - 1] || '') && usCached.boot.source === 'cache' && usCached.boot.release === '3.700');
 const usDamaged = runUs('/', null, { saved: savedRelease('CACHEDPAGE', { sum: 1 }) });
 check('userscript: a damaged saved release is dropped, never run', usDamaged.gets.indexOf('drop') >= 0 && !/CACHEDPAGE/.test(usDamaged.writes.join('')) && usDamaged.boot.conflict === 'cache-damaged');
+const invalidUs = runUs('/', null, { data: '<html>portal login</html>', runRetry: true });
+check('userscript: invalid fresh HTML is never injected or initialized', !/portal login|data-lmx-init/.test(invalidUs.writes.join('')) && invalidUs.boot.source !== 'network' && invalidUs.gets.filter(u => u === PAGE).length === 2 && invalidUs.boot.states.map(x => x[0]).pop() === 'FAILED' && /invalid-legend-page/.test(invalidUs.writes.join('')));
+const retryUs = runUs('/', null, { saved: savedRelease('CACHEDPAGE'), session: { 'lmx-boot-retry': '1' } });
+check('userscript: explicit Reload bypasses cached release', /FRESHPAGE/.test(retryUs.writes.join('')) && !/CACHEDPAGE/.test(retryUs.writes.join('')) && !('lmx-boot-retry' in retryUs.ss));
+r = run('/', {}, true, { release: savedRelease('CACHEDPAGE'), session: { 'lmx-boot-retry': '1' }, data: FRESH, slow: true });
+check('extension: explicit Reload bypasses cached release', /FRESHPAGE/.test(r.written) && !/CACHEDPAGE/.test(r.written) && !('lmx-boot-retry' in r.ss));
 /* the userscript's version: managers update an install by @version; the fallbacks name the same version */
 const usVersion = (/\/\/ @version\s+(\S+)/.exec(us) || [])[1];
 check('userscript @version 1.9.2 (1.9.2: AdinPlay interstitial off on a late start), the same in its GM_info fallbacks', usVersion === '1.9.2' &&

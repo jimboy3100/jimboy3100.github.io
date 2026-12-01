@@ -78,5 +78,7 @@
         'modules/profile/profile-sync.js'
     ];
 
-    L.add(me.dir, MODULES, me.ver);
+    /* Extended UI is loaded after the engine; its optional failures must not block gameplay boot. */
+    var added = L.add(me.dir, MODULES, me.ver);
+    Object.keys(added).forEach(function (path) { added[path].setAttribute('data-optional', ''); });
 })();

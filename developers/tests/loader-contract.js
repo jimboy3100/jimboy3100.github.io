@@ -211,8 +211,9 @@ function verifyBootBarrier() {
     assert(bootCode, 'play.html boot screen script found');
     function runPlayBoot(opts) {
         opts = opts || {};
-        let gone = false, mainMenu = !!opts.mainMenu, intervals = [], timeouts = [], appended = 0;
-        const listeners = {}, textEl = { textContent: '' }, barEl = { style: {} }, fileEl = { textContent: '', parentNode: opts.detached ? null : { appendChild() { appended++; } } };
+        let gone = false, mainMenu = !!opts.mainMenu, intervals = [], timeouts = [], appended = 0, button, reloads = 0;
+        const session = {};
+        const listeners = {}, textEl = { textContent: '' }, barEl = { style: {} }, fileEl = { textContent: '', parentNode: opts.detached ? null : { appendChild(el) { appended++; button = el; } } };
         const bootEl = {
             id: 'lm-boot', style: {}, isConnected: !opts.disconnected, parentNode: { removeChild() { gone = true; } },
             contains: (n) => !opts.notContained && n === fileEl,
@@ -220,7 +221,8 @@ function verifyBootBarrier() {
         };
         const pctx = {
             URL, Math, JSON, String, Number, localStorage: { getItem: () => null, setItem() { } },
-            navigator: { language: 'en-US' }, location: { href: 'https://www.legendmod.ml/play.html', reload() { } },
+            navigator: { language: 'en-US' }, location: { href: 'https://www.legendmod.ml/play.html', reload() { reloads++; } },
+            sessionStorage: { setItem(k,v) { session[k] = v; } },
             setInterval(fn) { const h = { fn }; intervals.push(h); return h; }, clearInterval(h) { if (h) h.fn = null; },
             setTimeout(fn) { const h = { fn }; timeouts.push(h); return h; }, clearTimeout(h) { if (h) h.fn = null; },
             lmT: (k, v) => k + (v !== undefined ? ':' + v : ''),
@@ -235,21 +237,35 @@ function verifyBootBarrier() {
         pctx.window = pctx;
         vm.runInNewContext(bootCode[1], pctx);
         return {
-            pctx, bootEl, textEl,
+            pctx, bootEl, textEl, fileEl, session, button: () => button, reloads: () => reloads,
             appended: () => appended, gone: () => gone,
-            fire(type, src, isAsync) { (listeners[type] || []).slice().forEach((fn) => fn({ type, target: { tagName: 'SCRIPT', src, async: !!isAsync } })); },
+            fire(type, src, isAsync, optional) { (listeners[type] || []).slice().forEach((fn) => fn({ type, target: { tagName: 'SCRIPT', src, async: !!isAsync, hasAttribute: k => k === 'data-optional' && !!optional } })); },
             tickTimeout() { timeouts.slice().forEach((t) => { if (t.fn) { const f = t.fn; t.fn = null; f(); } }); }
         };
     }
     const optErr = runPlayBoot({ mainMenu: true });
     optErr.fire('error', 'https://delt.io/v7/js/P2PWebSocket.js', false);
     optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/notifications.js?v=3.709', true);
+    optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/profile/profile-sync.js?v=3.709', false, true);
     optErr.tickTimeout();
     assert.equal(optErr.bootEl.style.opacity, '0', 'optional outage does not block boot hide when main-menu exists');
     const noMenu = runPlayBoot({ mainMenu: false });
     noMenu.tickTimeout();
     assert.equal(noMenu.textEl.textContent, 'boot.stalled', 'missing menu with 0 resource failures stays visible with stalled notice');
     assert.equal(noMenu.appended(), 1);
+    assert.equal(noMenu.button().type, 'button');
+    let prevented = 0, stopped = 0;
+    const ev = { preventDefault() { prevented++; }, stopPropagation() { stopped++; } };
+    noMenu.button().onclick(ev); noMenu.button().onclick(ev);
+    assert.equal(noMenu.reloads(), 1, 'Reload cannot run twice');
+    assert.equal(prevented, 2); assert.equal(stopped, 2);
+    assert.equal(noMenu.session['lmx-boot-retry'], '1');
+    const errors = runPlayBoot();
+    errors.fire('error', 'https://www.legendmod.ml/LMexpress/modules/boot/init.js?v=3.709', false);
+    errors.fire('error', 'https://www.legendmod.ml/LMexpress/modules/boot/dom-setup.js?v=3.709', false);
+    errors.fire('load', 'https://www.legendmod.ml/LMexpress/modules/profile/profile-sync.js?v=3.709', false);
+    errors.tickTimeout();
+    assert.equal(errors.fileEl.textContent, 'init.js, dom-setup.js');
     const detached = runPlayBoot({ mainMenu: false, detached: true });
     detached.tickTimeout();
     assert.equal(detached.appended(), 0, 'detached host guard avoids null appendChild throw');
