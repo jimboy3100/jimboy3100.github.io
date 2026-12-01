@@ -837,6 +837,8 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
 </head>
 
 <body>
+    <script src="/lib/lm-public-site.js?v=theme-20261201" data-lm-theme-only></script>
+    <script>window.LMPublicTheme?.subscribe(function(dark){document.body.classList.toggle('dark-theme',dark);});</script>
 
 
     <script>
@@ -1799,28 +1801,16 @@ GM_xmlhttpRequest({
             }
         }, 0); });
 
-        // THEME LOGIC
-        function toggleTheme() {
-            const isDark = document.body.classList.toggle('dark-theme');
-            try { localStorage.setItem('theme', isDark ? 'dark' : 'light'); } catch (_) {}
-            document.getElementById('theme-toggle')?.setAttribute('aria-pressed',String(isDark));
-        }
-
-        function initTheme() {
-            let savedTheme; try { savedTheme = localStorage.getItem('theme'); } catch (_) {}
-            if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-                document.body.classList.add('dark-theme');
-            }
-        }
-
-        // Initialize theme immediately to prevent flash
-        initTheme();
-
+        // Theme preferences are shared with Clan and public documentation.
         $(document).ready(function() {
-            $('#theme-toggle').on('click', toggleTheme);
-            $('#theme-toggle').attr('aria-pressed',String(document.body.classList.contains('dark-theme')));
+            const preference = window.LMPublicTheme;
+            const button = document.getElementById('theme-toggle');
+            if (!preference || !button) return;
+            preference.subscribe(function(dark) {
+                button.setAttribute('aria-pressed', String(dark));
+            });
+            button.addEventListener('click', preference.toggle);
         });
-        window.addEventListener('storage',function(e){if(e.key==='theme'){const dark=e.newValue==='dark'||(!e.newValue&&matchMedia('(prefers-color-scheme: dark)').matches);document.body.classList.toggle('dark-theme',dark);document.getElementById('theme-toggle')?.setAttribute('aria-pressed',String(dark));}});
 
         function getParameterByName(name, url) {
             if (!url) url = window.location.href;

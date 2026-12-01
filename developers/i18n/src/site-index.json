@@ -7180,11 +7180,39 @@
   },
   "site.index.elChecking": {
     "en": "Checking",
-    "el": "Έλεγχος"
+    "el": "Έλεγχος",
+    "es": "Comprobando",
+    "bg": "Проверка",
+    "fr": "Vérification",
+    "ar": "جارٍ التحقق",
+    "zh": "檢查中",
+    "ru": "Проверка",
+    "de": "Wird geprüft",
+    "tr": "Kontrol ediliyor",
+    "pl": "Sprawdzanie",
+    "nl": "Controleren",
+    "pt": "A verificar",
+    "id": "Memeriksa",
+    "ja": "確認中",
+    "it": "Verifica in corso"
   },
   "site.index.elUnavailable": {
     "en": "Status unavailable",
-    "el": "Μη διαθέσιμη κατάσταση"
+    "el": "Μη διαθέσιμη κατάσταση",
+    "es": "Estado no disponible",
+    "bg": "Състоянието е недостъпно",
+    "fr": "État indisponible",
+    "ar": "الحالة غير متاحة",
+    "zh": "狀態無法取得",
+    "ru": "Статус недоступен",
+    "de": "Status nicht verfügbar",
+    "tr": "Durum bilgisi alınamıyor",
+    "pl": "Status niedostępny",
+    "nl": "Status niet beschikbaar",
+    "pt": "Estado indisponível",
+    "id": "Status tidak tersedia",
+    "ja": "ステータスを取得できません",
+    "it": "Stato non disponibile"
   },
   "site.index.mobileCurrent": {
     "en": "Open the standalone client on a phone or tablet for supported private servers. Touch controls load automatically. Official Agar.io requires a compatible installation on the Agar.io site."
