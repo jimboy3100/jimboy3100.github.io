@@ -288,8 +288,10 @@ function harness(opts) {
             }, get() { return ''; }
         });
     };
-    c.fetch = (u) => {
+    h.fetchOpts = [];
+    c.fetch = (u, o) => {
         h.requests.push(['fetch', u]);
+        h.fetchOpts.push([u, o || {}]);
         const st = net(u);
         return Promise.resolve({ ok: st === 200, status: st, blob: () => Promise.resolve({ size: 5000 }) });
     };
@@ -568,6 +570,44 @@ const report = {};
         const Q = h.ctx._skinLoadQueue, key = J + 'vanillaskins/doge.png';
         check('loadSkin: two stalled places: each ends at its 8 s timers (fetch, Image tag) and frees its download slot (' + fired.join() + ' ms, ' + h.requests.length + ' requests, ' + Q.activeCount + ' active)',
             fired.join() === '8000,8000,8000,8000' && h.requests.length === 4 && Q.activeCount === 0 && !h.A._pendingSkinLoads.has(key) && !h.A._pendingSkinLoads.has(u) && !!h.A._failedSkinURLs[key], JSON.stringify(h.requests));
+    }
+    /* 11. #32: version-like substrings (4.0..4.3, 14.2, ?v=4.1) in custom skin URLs load once,
+     * deduplicate and cache; Imgur keeps no-referrer, and invalid/video/blank/404 guards stay */
+    {
+        const versionUrls = [
+            'https://example.test/skin-4.0.png',
+            'https://example.test/skin.png?v=4.1',
+            'https://cdn.example.test/14.2/skin.png',
+            'https://192.168.4.3/skins/hero.png',
+            'https://i.imgur.com/ab4.2cd.png'
+        ];
+        const h = harness({ net: (u) => /fail-4\.3/.test(u) ? 404 : 200 });
+        versionUrls.forEach((u) => { h.load(u); h.load(u); });
+        await h.settle();
+        const reqAfterFirst = h.requests.length;
+        versionUrls.forEach(h.load);
+        await h.settle();
+        const imgurOpt = h.fetchOpts.find((e) => e[0] === 'https://i.imgur.com/ab4.2cd.png');
+        check('loadSkin #32: URLs with 4.0-4.3 / 14.2 / query version load and decode once with dedup and cache intact (' + reqAfterFirst + ' reqs, ' + h.jobs.length + ' jobs)',
+            reqAfterFirst === versionUrls.length && h.requests.length === reqAfterFirst && h.jobs.length === versionUrls.length &&
+            versionUrls.every((u) => h.jobs.indexOf(u) >= 0 && !!h.A.customSkinsCache[u]), JSON.stringify(h.requests));
+        check('loadSkin #32: imgur URL with 4.2 preserves no-referrer', !!(imgurOpt && imgurOpt[1] && imgurOpt[1].referrerPolicy === 'no-referrer'));
+
+        const guardUrls = ['not-a-url', 'http://localhost/skin-4.0.png', 'https://example.test/skin-4.0.mp4', 'https://example.test/skin.webm?v=4.1'];
+        h.ctx._lmBlankSkins['https://example.test/blank-4.2.png'] = 1;
+        guardUrls.push('https://example.test/blank-4.2.png');
+        guardUrls.forEach(h.load);
+        await h.settle();
+        check('loadSkin #32: invalid, video (.mp4/.webm) and blank URLs still rejected', h.requests.length === reqAfterFirst && h.jobs.length === versionUrls.length, JSON.stringify(h.requests.slice(reqAfterFirst)));
+
+        const failUrl = 'https://example.test/fail-4.3.png';
+        h.load(failUrl);
+        await h.settle();
+        const reqAfterFail = h.requests.length;
+        h.load(failUrl);
+        await h.settle();
+        check('loadSkin #32: failed 4.3 URL still enters negative cache and suppresses immediate retry',
+            reqAfterFail === reqAfterFirst + 1 && h.requests.length === reqAfterFail && !!h.A._failedSkinURLs[failUrl] && h.jobs.length === versionUrls.length);
     }
     /* ---- nothing per call ---- */
     {

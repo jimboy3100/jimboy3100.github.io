@@ -140,8 +140,6 @@
             }
 
             var isVideo = url.includes(".mp4") || url.includes(".webm") || url.includes(".ogv");
-            var isVersioned = url.includes("4.0") || url.includes("4.1") || url.includes("4.2") || url.includes("4.3");
-            if (isVersioned) return;
 
             app._pendingSkinLoads.add(url);
 
