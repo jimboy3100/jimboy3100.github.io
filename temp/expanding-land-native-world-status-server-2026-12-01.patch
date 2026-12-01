@@ -1,0 +1,202 @@
+diff --git a/src/client.c b/src/client.c
+index a2919f2..70997c2 100644
+--- a/src/client.c
++++ b/src/client.c
+@@ -25,6 +25,7 @@
+ #endif
+ 
+ #include "net.h"
++#include "world_spectate_status.h"
+ 
+ /* potion_open is defined in server.c (non-static) */
+ struct GameServer;
+@@ -1043,8 +1044,10 @@ static void on_full_map_spectate(
+       &ch->server->players[
+           ch->player_id];
+ 
+-  if (player->cell_count > 0)
++  if (player->cell_count > 0) {
++    lw_world_status(player, LW_WS_DENIED);
+     return;
++  }
+ 
+   if (player->full_map_spectate)
+     return;
+@@ -1057,6 +1060,7 @@ static void on_full_map_spectate(
+         player->id,
+         WORLD_SPECTATE_MAX_NODES);
+ 
++    lw_world_status(player, LW_WS_DENIED);
+     return;
+   }
+ 
+@@ -1073,6 +1077,7 @@ static void on_full_map_spectate(
+   player->spectate = true;
+   player->free_roam = true;
+   player->full_map_spectate = true;
++  player->lm_world_status_sent = LW_WS_NONE;
+ 
+   /*
+    * Clear stale per-connection view tracking before entering world spectate.
+@@ -1103,6 +1108,7 @@ static void on_full_map_spectate(
+   player->center = map_center;
+   player->mouse = map_center;
+   player->mouse_target = map_center;
++  lw_world_status(player, LW_WS_ADMITTED);
+ 
+   INFO_LOG(
+       "[Player %d] Full map spectate: ON capacity=%d tracked=%d\n",
+@@ -4571,7 +4577,12 @@ void client_handle_message(ClientHandler *ch, const uint8_t *data, size_t len) {
+         uint8_t old_caps = ch->lm_caps;
+         ch->lm_caps = len >= 4 ? data[3] : 0;
+         if (ch->player_id >= 0) {
+-          ch->server->players[ch->player_id].lm_caps = ch->lm_caps;
++          Player *cap_player = &ch->server->players[ch->player_id];
++          cap_player->lm_caps = ch->lm_caps;
++          if (!(ch->lm_caps & LM_CAP_WORLD_STATUS))
++            cap_player->lm_world_status_sent = LW_WS_NONE;
++          else if (!cap_player->full_map_spectate)
++            lw_world_status(cap_player, LW_WS_READY);
+           /* Event schedule (only when events.tsv has events), once: when
+            * LM_CAP_EVENTS is newly set on this connection. */
+           if ((ch->lm_caps & LM_CAP_EVENTS) && !(old_caps & LM_CAP_EVENTS))
+diff --git a/src/player.h b/src/player.h
+index 402b1fa..e6cd022 100644
+--- a/src/player.h
++++ b/src/player.h
+@@ -13,6 +13,7 @@
+ #include <stdint.h>
+ 
+ /* Legend Mod capability bits: optional 4th byte of opcode 240 [0xF0,'L','M',caps] */
++#define LM_CAP_WORLD_STATUS 0x10 /* opt-in native World Spectate status, not absence authority */
+ #define LM_CAP_KILLER_INFO 0x01 /* understands lmKiller (field 40) in the game over */
+ #define LM_CAP_MATCH_HISTORY 0x08 /* may request its server match history (102 type 1080) */
+ #define LM_CAP_EVENTS 0x04      /* understands 102 type 196 (scheduled events, events.tsv) */
+@@ -193,6 +194,7 @@ typedef struct Player {
+   /* Spectate */
+   bool spectate;
+   bool free_roam;
++  uint8_t lm_world_status_sent; /* last successfully queued WS v1 status */
+   bool full_map_spectate; /* reveal prioritized cells across the map */
+   bool full_map_resync_pending; /* rebuild view after socket backpressure */
+ 
+diff --git a/src/server.c b/src/server.c
+index 1b289c6..85e1f14 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -10,6 +10,7 @@
+ #include "view_diff.h"
+ #include "total_skip.h"
+ #include "spectator_sync.h"
++#include "world_spectate_status.h"
+ #include "fast_math.h"
+ #include "teams.h"
+ 
+@@ -5984,6 +5985,11 @@ static void server_send_player_updates(GameServer *srv) {
+       player->force_full_diff_next_tick =
+           total_world_adds >
+           accepted_world_adds;
++      if (player->lm_caps & LM_CAP_WORLD_STATUS) {
++        lw_world_status(player, lw_world_status_after_commit(
++            total_world_adds, accepted_world_adds,
++            world_visible_count, world_commit_count));
++      }
+ 
+       player->full_map_resync_pending = false;
+ 
+diff --git a/src/world_spectate_status.h b/src/world_spectate_status.h
+new file mode 100644
+index 0000000..de1056a
+--- /dev/null
++++ b/src/world_spectate_status.h
+@@ -0,0 +1,38 @@
++#ifndef WORLD_SPECTATE_STATUS_H
++#define WORLD_SPECTATE_STATUS_H
++
++#include "net.h"
++
++/* Optional server -> client control packet [240,'W','S',version,status].
++ * BASELINE means the prioritized interest set was committed, NOT all entities.
++ * No global negative evidence or gameplay authority is conveyed by this packet. */
++typedef enum {
++  LW_WS_NONE = 0,
++  LW_WS_READY = 1,
++  LW_WS_ADMITTED = 2,
++  LW_WS_DENIED = 3,
++  LW_WS_PARTIAL = 4,
++  LW_WS_BASELINE = 5
++} LwWorldStatus;
++
++static inline bool lw_world_status(Player *p, LwWorldStatus status) {
++  if (!p || p->conn_id < 0 || !(p->lm_caps & LM_CAP_WORLD_STATUS) ||
++      status <= LW_WS_NONE || status > LW_WS_BASELINE)
++    return false;
++  if (p->lm_world_status_sent == (uint8_t)status)
++    return true;
++  const uint8_t bytes[5] = {240, 'W', 'S', 1, (uint8_t)status};
++  if (!net_try_queue_to_player(p->conn_id, bytes, sizeof(bytes)))
++    return false;
++  p->lm_world_status_sent = (uint8_t)status;
++  return true;
++}
++
++/* Called only after the actual world packet was queued and tracking committed. */
++static inline LwWorldStatus lw_world_status_after_commit(
++    int total_adds, int accepted_adds, int visible, int committed) {
++  return total_adds >= 0 && total_adds == accepted_adds &&
++         visible >= 0 && visible == committed
++      ? LW_WS_BASELINE : LW_WS_PARTIAL;
++}
++#endif
+diff --git a/tests/test_world_spectate_status.c b/tests/test_world_spectate_status.c
+new file mode 100644
+index 0000000..8d57c61
+--- /dev/null
++++ b/tests/test_world_spectate_status.c
+@@ -0,0 +1,46 @@
++/* gcc -std=gnu17 -Isrc -Ibots/c_bots tests/test_world_spectate_status.c -o ws-status-test */
++#include "world_spectate_status.h"
++#include <assert.h>
++#include <stdio.h>
++#include <string.h>
++static int attempts;
++static bool queue_ok;
++static uint8_t last[5];
++bool net_try_queue_to_player(int conn_id, const uint8_t *data, size_t len) {
++  assert(conn_id == 7 && len == sizeof(last));
++  ++attempts;
++  memcpy(last, data, len);
++  return queue_ok;
++}
++int main(void) {
++  static Player p;
++  p.conn_id = 7;
++  assert(!lw_world_status(&p, LW_WS_READY) && attempts == 0);
++  p.lm_caps = LM_CAP_WORLD_STATUS;
++  assert(!lw_world_status(&p, LW_WS_READY) && p.lm_world_status_sent == 0);
++  queue_ok = true;
++  assert(lw_world_status(&p, LW_WS_READY) && attempts == 2);
++  assert(last[0] == 240 && last[1] == 'W' && last[2] == 'S' &&
++         last[3] == 1 && last[4] == LW_WS_READY);
++  assert(lw_world_status(&p, LW_WS_READY) && attempts == 2);
++  assert(lw_world_status(&p, LW_WS_ADMITTED) && attempts == 3);
++  assert(lw_world_status_after_commit(2049, 2048, 2049, 2048) == LW_WS_PARTIAL);
++  assert(lw_world_status_after_commit(1, 1, 2049, 2048) == LW_WS_PARTIAL);
++  assert(lw_world_status_after_commit(1, 1, 2049, 2049) == LW_WS_BASELINE);
++  assert(lw_world_status_after_commit(0, 0, 0, 0) == LW_WS_BASELINE);
++  assert(lw_world_status_after_commit(-1, -1, 0, 0) == LW_WS_PARTIAL);
++  assert(lw_world_status(&p, LW_WS_PARTIAL) && attempts == 4);
++  queue_ok = false;
++  assert(!lw_world_status(&p, LW_WS_BASELINE) && p.lm_world_status_sent == LW_WS_PARTIAL);
++  queue_ok = true;
++  assert(lw_world_status(&p, LW_WS_BASELINE) && attempts == 6);
++  assert(lw_world_status(&p, LW_WS_PARTIAL) && attempts == 7);
++  assert(lw_world_status(&p, LW_WS_DENIED) && attempts == 8);
++  p.lm_caps = 0;
++  assert(!lw_world_status(&p, LW_WS_READY) && attempts == 8);
++  p.lm_caps = LM_CAP_WORLD_STATUS; p.conn_id = -1;
++  assert(!lw_world_status(&p, LW_WS_READY) && attempts == 8);
++  assert(!lw_world_status(NULL, LW_WS_READY) && attempts == 8);
++  puts("world spectate status: all assertions passed");
++  return 0;
++}
