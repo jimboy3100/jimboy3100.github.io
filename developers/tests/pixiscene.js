@@ -488,7 +488,7 @@ b = adopted();
         res === ',reload,reload,refused,,reload' && /P\.aa = aa;/.test(pinit) && /P\.aaGot = ca\.antialias/.test(pinit), res);
 }
 
-/* PX-10: PixiJS that does not load (a request that stalls) or init in 12 s: let go, WebGL keeps drawing */
+/* PX-10: the PixiJS library not loaded in 15 s (a request that stalls): let go, WebGL keeps drawing */
 {
     const p10 = page('', makeStorage()), D10 = p10.dr, timers = [];
     p10.ctx.setTimeout = (f, ms) => { timers.push([f, ms]); return timers.length; };
@@ -498,9 +498,12 @@ b = adopted();
     D10._lmPixiSetCanvas();
     const W10 = D10._lmPixiWait;
     D10._lmPixiStart();
-    timers.filter((t) => t[1] >= 10000 && t[1] <= 15000).forEach((t) => t[0]());
-    check('PX-10: PixiJS not ready within 12 s (load stalled): its canvas let go, not tried again on the page, one console note; WebGL untouched',
-        W10.state === 'failed' && !D10._lmPixiWait && !W10.canvas.parentNode && D10._lmPixiOff === true && p10.notes.length === 1 && /12 s/.test(p10.notes[0]), p10.notes.join(' | '));
+    timers.filter((t) => t[1] < 15000).forEach((t) => t[0]());
+    const early = W10.state;
+    timers.filter((t) => t[1] === 15000).forEach((t) => t[0]());
+    check('PX-10: the PixiJS library not loaded within 15 s (request stalled): its canvas let go, not tried again on the page, one console note; WebGL untouched',
+        early === 'loading' && W10.state === 'failed' && !D10._lmPixiWait && !W10.canvas.parentNode && D10._lmPixiOff === true && p10.notes.length === 1 &&
+        /not loaded within 15 s/.test(p10.notes[0]), p10.notes.join(' | '));
 }
 
 /* W-1 (phones): the gridGl layers' render texture after the canvas changed size (a phone turned 915x412 ->
