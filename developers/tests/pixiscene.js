@@ -530,6 +530,22 @@ b = adopted();
         PW.gridSprite.texture === T2 && targets[1] === T2);
 }
 
+/* W-4: a restored PixiJS context: the PixiJS sources of the lost one (label atlas banks, skin arrays) are
+ * destroyed, not only dropped (PixiJS's texture list grew by 6 at each restore) */
+b = adopted();
+{
+    const P9 = b.D._lmPixi, c9 = P9.canvas, dead = [];
+    b.D._lmPixiLossWatch(P9);
+    P9.text = true; P9.skins = true;
+    b.D._lmTextAtlas = { banks: [{ src: { destroy: () => dead.push('bank0') } }, { src: { destroy: () => dead.push('bank1') } }] };
+    b.D._lmSkinSrc = [{ destroy: () => dead.push('skin0') }, { destroy: () => dead.push('skin1') }];
+    const fire = (k) => (c9.listeners[k] || []).forEach((f) => f({ preventDefault() { } }));
+    fire('webglcontextlost');
+    fire('webglcontextrestored');
+    check('W-4: PixiJS context restored: the label atlas banks and skin arrays of the lost context destroyed (not left in PixiJS\'s texture list), caches empty',
+        dead.sort().join() === 'bank0,bank1,skin0,skin1' && b.D._lmTextAtlas === null && b.D._lmSkinSrc === null, dead.join());
+}
+
 /* PX-1: frames PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): one alone shows #canvas
  * for that frame; three in a row: not PixiJS again */
 b = adopted();

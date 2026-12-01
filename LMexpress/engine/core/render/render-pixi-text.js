@@ -44,6 +44,10 @@
         },
         /* the text caches of a new context (initWebGL does the same for gl) */
         _lmPixiTextReset() {
+            /* the PixiJS sources of the atlas banks are destroyed (else they stay in PixiJS's texture
+             * list); raw GL textures of a lost or dropped context go with it */
+            var a = this._lmTextAtlas, bk = a && a.banks;
+            if (bk) for (var i = 0; i < bk.length; i++) { try { if (bk[i] && bk[i].src) bk[i].src.destroy(); } catch (e) { } }
             this.glTextCache = new Map();
             this.glTextCacheMaxSize = 500;
             this._lmTextBytes = 0;

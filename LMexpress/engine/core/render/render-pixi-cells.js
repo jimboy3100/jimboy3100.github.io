@@ -232,6 +232,9 @@
         },
         /* a restored context: the arrays and the upload program are made again (next frame) */
         _lmPixiSkinsReset() {
+            /* the PixiJS sources of the arrays are destroyed (else they stay in PixiJS's texture list) */
+            var ss = this._lmSkinSrc;
+            if (ss) for (var i = 0; i < ss.length; i++) { try { if (ss[i]) ss[i].destroy(); } catch (e) { } }
             this.glSkinArray = null;
             this.glSkinArray2 = null;
             this._lmSkinSrc = null;
