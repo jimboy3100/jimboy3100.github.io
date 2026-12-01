@@ -828,7 +828,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
       "name": "How do I fix lag in agar.io?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Try the Battery saver preset next to the settings search. Reduce animated and video skins, choose a sustainable FPS limit, and reduce food rendering. Compare Canvas and WebGL where supported. Close unnecessary tabs and use a stable connection, preferably Ethernet. Higher FPS cannot fix high network ping."
+        "text": "Try the Battery saver preset next to the settings search, cap FPS at a sustainable rate, and reduce video skins, jelly physics, names, food detail and unnecessary effects. Compare PixiJS and WebGL using the same game settings. Check browser graphics acceleration, close unnecessary tabs, and use a nearby server and stable connection, preferably Ethernet. Higher FPS cannot fix high network ping."
       }
     },
     {
@@ -1429,6 +1429,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
     <div id="Changelog" class="skins-wrapper" style="display: none;">
         <section style="text-align: center;">
             <h2 class="lm-page-title project-tagline"><i class="fas fa-newspaper lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.updates">Updates</span></h2><p class="lm-section-subtitle" data-i18n="site.index.stayUpToDate">Stay up-to-date</p><div class="lm-actions" style="justify-content:center"><a class="lm-action" href="/changelog.html"><i class="fas fa-history lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.newsAllVersions">Complete release history</span></a></div>
+            <iframe data-i18n-title="site.index.animatedShowcaseTitle" title="Legend Mod animated showcase" id="animatedpromosIframe4" loading="lazy" data-src="/quarantine/extras-old/banneranimated3.html" width="100%" height="320" allowfullscreen></iframe>
             <div class="lm-release-list" id="lm-news-releases" aria-busy="false">
                 <div id="lm-news-release-items"></div>
                 <p id="lm-news-release-status" role="status" hidden></p>
@@ -1504,10 +1505,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                 </ul>
             </div>
             <br></details>
-            <details class="lm-legacy lm-deferred-frame"><summary><i class="fas fa-images lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.archiveanimatedpromosIframe4">Historical animated promotion</span></summary><iframe data-i18n-title="site.index.legacyPromoTitle" title="Historical animated promotion" loading="lazy" id="animatedpromosIframe4" style="border: none;"
-                data-src="/quarantine/extras-old/banneranimated3.html" width="100%" height="320"
-                frameborder="0"
-                allowfullscreen></iframe></details>
+
             <h3 class="project-tagline"><i class="fas fa-film lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.makingReplayIframes">Making replay iframes</span></h3>
             <span data-i18n="site.index.saveYourReplayAnd">Save your replay and upload it as file or as raw .lm on the web</span>
             <br><span data-i18n="site.index.ifYouWantTo">(If you want to use github see this repo:</span> <a href="https://github.com/dkyriak/dkyriak.github.io"
@@ -1521,9 +1519,9 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
             <br><b data-i18n="site.index.iframeExample">Iframe example:</b>
             <!-- i18n-ok: literal HTML embed code example -->
             <br><textarea rows="2" cols="80">&lt;iframe title="Legend Mod replay" width="800" height="450" src="https://www.legendmod.ml/play?replay=https%3A%2F%2Fwww.legendmod.ml%2Fquarantine%2Fextras-old%2Fjim.lm" loading="lazy" allowfullscreen&gt;&lt;/iframe&gt;</textarea>
-            <div class="lm-replay-controls"><button type="button" aria-controls="lm-replay-host" aria-expanded="false" data-i18n="site.index.startIframe" data-i18n-data-original-title="site.index.clickToStartIframe" id="LMiframeBtn" class="btn-link" data-toggle="tooltip"
-                data-original-title="Click to start iframe">Start iframe</button>
-                <button type="button" id="LMCloseiframeBtn" class="btn-link" data-i18n="site.close" hidden>Close</button>
+            <div class="lm-replay-controls"><button type="button" aria-controls="lm-replay-host" aria-expanded="false" data-i18n-data-original-title="site.index.clickToStartIframe" id="LMiframeBtn" class="lm-action" data-toggle="tooltip"
+                data-original-title="Click to start iframe"><i class="fas fa-play lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.startIframe">Start iframe</span></button>
+                <button type="button" id="LMCloseiframeBtn" class="lm-action" hidden><i class="fas fa-times lm-glyph" aria-hidden="true"></i><span data-i18n="site.close">Close</span></button>
                 <a class="lm-action" href="/play?replay=https%3A%2F%2Fwww.legendmod.ml%2Fquarantine%2Fextras-old%2Fjim.lm" target="_blank" rel="noopener"><i class="fas fa-external-link-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.replayOpen">Open replay in a new tab</span></a></div><div id="lm-replay-host"></div>
             <br>
             <h3 class="project-tagline"><i class="fas fa-gamepad lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.megaFfaPromo">Mega FFA promo</span></h3>
@@ -1543,82 +1541,9 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
     </div>
     <div id="FPS" class="skins-wrapper" style="display: none;">
         <section style="background-image: url();background-size: 100%; text-align: center;">
-            <div class="lm-dev-current"><h2><i class="fas fa-tachometer-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsCurrentTitle">Performance and connection troubleshooting</span></h2><p><span data-i18n="site.index.fpsIntro">Start with the built-in settings. Rendering performance, network latency and server conditions are different problems.</span></p><div class="lm-fps-grid"><article class="lm-fps-tip"><h3><i class="fas fa-desktop lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsRendering">Rendering and FPS</span></h3><p><span data-i18n="site.index.fpsRenderingDesc">Try the Battery saver preset, check hardware acceleration, and choose a sustainable FPS limit. Compare Canvas and WebGL where available; some modes or visual effects require a fallback renderer.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-sliders-h lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsCost">Reduce expensive features</span></h3><p><span data-i18n="site.index.fpsCostDesc">On slower devices, reduce animated or video skins, jelly physics, effects, names, food detail and other overlays. Test Full Map and Multibox separately before combining them.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-wifi lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsNetwork">Network and connection</span></h3><p><span data-i18n="site.index.fpsNetworkDesc">Use a nearby server and stable connection, preferably Ethernet. High FPS cannot fix a high network ping or a stalled server connection.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-puzzle-piece lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsConflicts">Installation conflicts</span></h3><p><span data-i18n="site.index.fpsConflictsDesc">Run one main mod loader at a time. Test suspected conflicting extensions individually. Do not disable browser security, privacy settings or all extensions as a general performance fix.</span></p></article></div><div class="lm-faq-block" id="lm-faq-performance"><h2><i class="fas fa-question-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.faq.troubleshooting">Troubleshooting</span></h2>
-<details class="lm-faq-item" id="lm-faq-howDoIFix"><summary><span data-i18n="site.faq.howDoIFix">How do I fix lag in agar.io?</span><i class="fas fa-chevron-down lm-faq-chevron" aria-hidden="true"></i></summary><div class="lm-faq-answer"><p data-i18n-html="site.index.faqLagAnswer">Try the <strong>Battery saver</strong> preset next to the settings search. Reduce animated and video skins, choose a sustainable FPS limit, and reduce food rendering. Compare Canvas and WebGL where supported. Close unnecessary tabs and use a stable connection, preferably Ethernet. Higher FPS cannot fix high network ping.</p></div></details>
-</div></div><details class="lm-legacy"><summary><i class="fas fa-archive lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsHistorical">Historical performance notes (not current recommendations)</span></summary>
-            <h2 data-i18n="site.index.bestPerformanceValues" class="project-tagline">Best Performance values</h2>
-            <strong data-i18n="site.index.settingsFramesPerSeconds">Settings -> Animation -> FPS limit -> 0 (no limit, suggested)</strong>
-            <br><span data-i18n="site.index.moreFpsDoNot">More FPS do not always mean better rendering.</span>
-            <br><span data-i18n="site.index.limitedFpsDelayIs">Limited FPS delay is suggestred from the Video "</span><i>window.requestAnimationFrame(drawRender.render)</i>"
-            <br><span data-i18n="site.index.unlimitedFpsDelayIs">Unlimited FPS delay is 1-15ms (average 4.5ms on Chromium) "</span><i>setTimeout(function()
-                {drawRender.render()}, 0)</i>" - <a data-i18n="site.index.readMore" href="https://johnresig.com/blog/analyzing-timer-performance"
-                target="_blank" rel="noopener">read more</a>
-            <br><span data-i18n="site.index.slowPcNeedLimited">Slow PC need "Limited Rate + 8ms delay" (Reason: Javascript runs some functions asynchronously)</span>
-
-            <h3 data-i18n="site.index.thePreliminary" class="project-tagline">The Preliminary:</h3>
-            <b><span data-i18n="site.index.reducingGraphics">Reducing Graphics.</span></br> <span data-i18n="site.index.themesGraphicsCursorsGraphics">Theme -> Graphics / cursors -> Graphics significantly change the performance</span>
-                <br>
-                <span data-i18n="site.index.superImportant" style="display:inline-block;background:#ff4444;color:#fff;padding:2px 10px;border-radius:6px;font-weight:900;font-size:0.8rem;margin-right:6px;">SUPER IMPORTANT:</span><b data-i18n="site.index.ethernet">Ethernet</b> <span data-i18n="site.index.cableInternetHasThe">cable internet has the most important
-                role on connection Ping, prefer Ethernet than WIFI</span>
-                <br>
-                <span data-i18n="site.index.superImportant" style="display:inline-block;background:#ff4444;color:#fff;padding:2px 10px;border-radius:6px;font-weight:900;font-size:0.8rem;margin-right:6px;">SUPER IMPORTANT:</span><span data-i18n="site.index.callToProviderAnd">Call to provider and refer to enable “fast pack”,
-                mention that you play internet game, it is a free service. Gamers need quick response (</span><i>PING</i>)
-                <br>
-                <span data-i18n="site.index.superImportant" style="display:inline-block;background:#ff4444;color:#fff;padding:2px 10px;border-radius:6px;font-weight:900;font-size:0.8rem;margin-right:6px;">SUPER IMPORTANT:</span><span data-i18n="site.index.goToChromeSettings">Go to chrome://settings/system , ensure the</span> <b data-i18n="site.index.useHardwareAcceleration">Use
-                    hardware acceleration</b> <span data-i18n="site.index.whenAvailableCheckboxIs">when available checkbox is checked (</span><i data-i18n="site.index.youLlNeedTo">you'll need to relaunch Chrome for
-                    any changes to take effect</i>)
-                <br><span data-i18n="site.index.goToChromeFlags">Go to chrome://flags/ , ensure that</span> <b data-i18n="site.index.overrideSoftwareRenderingList">Override software rendering list</b> <span data-i18n="site.index.isEnabled">is "Enabled" (</span><i data-i18n="site.index.youLlNeedTo">you'll
-                    need
-                    to relaunch Chrome for any changes to take effect</i>)
-                <br><span data-i18n="site.index.updateChromeToLatest">Update Chrome to latest version: chrome://settings/help</span>
-                <br><span data-i18n="site.index.prefer">Prefer</span> <a data-i18n="site.index.operaGx" href="https://www.opera.com/gx">Opera GX</a>
-                <br><span data-i18n="site.index.goToChromeFlags2">Go to chrome://flags, Ensure that Disable WebGL is not activated (</span><i data-i18n="site.index.youLlNeedTo">you'll need to relaunch Chrome
-                    for
-                    any changes to take effect</i><span data-i18n="site.index.thisFeatureMightNot">). This feature might not be shown, as already been enabled on new
-                Chrome Updates</span>
-                <br><span data-i18n="site.index.updateLegendModTo">Update Legend Mod to latest version from</span> <a
-                    href="https://jimboy3100.github.io">jimboy3100.github.io</a>
-                <h3 data-i18n="site.index.conflicts" class="project-tagline">Conflicts:</h3>
-                <span data-i18n="site.index.somePlayersExperienceConflicts">Some players experience conflicts that cause great FPS drop, bugs or even crash.Top reasons:</span>
-                <br><span data-i18n="site.index.adBlockers">Ad blockers, (</span><i data-i18n="site.index.mustBeDisabled">Must be disabled</i>)
-                <br><span data-i18n="site.index.sometimesChromeEnablesIts">Sometimes Chrome enables its own Ad blocker that disables cookies. You must even disable all blocks
-                to other cookies (</span><i data-i18n="site.index.youtubeMiniclipXsollaEtc">youtube, miniclip, xsolla, etc</i><span data-i18n="site.index.becauseTheyAffectAgario">) because they affect agario</span>
-                <br><span data-i18n="site.index.cookieBlockers">Cookie blockers, (</span><i data-i18n="site.index.mustBeDisabled">Must be disabled</i>)
-                <br><span data-i18n="site.index.chromeExtensionsChromeExtensions">Chrome Extensions, chrome://extensions/ , Other extensions rather than Tampermonkey, AgarioScripts
-                must be disabled. Not both Tampermonkey and AgarioScripts Userscript managers used</span>
-                <br><span data-i18n="site.index.otherTampermonkey">Other Tampermonkey (</span><i data-i18n="site.index.topRightButtonDashboard">top right button->dashboard</i><span data-i18n="site.index.orAgarioscriptUserscriptsUse">) or AgarioScript Userscripts. Use 1
-                Userscript at a time</span>
-                <h3 data-i18n="site.index.performanceNotes" class="project-tagline">Performance notes:</h3>
-                <span data-i18n="site.index.topPerformanceKillersWhich">Top performance killers which should be OFF on a low-end PC:</span>
-                <br><span data-i18n="site.index.ghostCells">Ghost Cells</span>
-                <br><span data-i18n="site.skins">Skins</span>
-                <br><span data-i18n="site.index.jellyPhysics">Jelly Physics</span>
-                <br><span data-i18n="site.index.skinsOnTeamboard">Skins on teamboard</span>
-                <br><span data-i18n="site.index.backgroundSectors">Background sectors</span>
-                <br><span data-i18n="site.index.backgroundGrid">Background grid</span>
-                <br><span data-i18n="site.index.rainbowFood">Rainbow food</span>
-                <br><span data-i18n="site.index.names">Names (</span><i data-i18n="site.index.disableNamesOrUse">disable names or use “Auto hide name” option</i>)
-                <h3 data-i18n="site.index.someTipsToGet" class="project-tagline">Some tips to get more stable FPS:</h3>
-                <span data-i18n="site.index.useOptimizedNamesAnd">Use the “Optimized names” option</span>
-                <br><span data-i18n="site.index.useAutoHideMass">Use “Auto hide mass” option</span>
-                <br><span data-i18n="site.index.useShortMassOption">Set “Mass format” to “Short (12.3k)”</span>
-                <br><span data-i18n="site.index.disableAutoZoom">Disable auto zoom</span>
-                <br><span data-i18n="site.index.chooseAgarIoServers">Choose agar.io servers that are close to you</span>
-                <br><span data-i18n="site.index.doNotUseAny">Do not use any kind of helpers if you don’t need them. Less to draw means better performance</span>
-                <br><b data-i18n="site.index.tryDifferentBrowsersChrome">Try different browsers (Chrome, Opera, Vivaldi)</b>
-                <h3 data-i18n="site.index.alsoPreferUsing" class="project-tagline">Also prefer using:</h3>
-                <span data-i18n="site.index.talkyIoVoiceChat">talky.io/ voice chat tools, from the game itself (“Voice and Camera Chat” button).</span>
-                <br><span data-i18n="site.index.itMakesChatRooms">It makes chat rooms per IP/token, per password tag. This way we get rid of the extra information
-                that Discord/raidcall/teamspeak voice rooms send</span>
-                <br><span data-i18n="site.index.usersOfOtherMods">Users of other mods or Vanilla, can use the utility and be compatible, if they use this script:</span>
-                <br><a data-i18n-title="site.index.agarioVoiceChatRooms" title="Agario Voice Chat Rooms" href="https://www.legendmod.ml/LMexpress/addons/Voicechat.user.js"
-                    target="_blank" rel="noopener noreferrer">https://www.legendmod.ml/LMexpress/addons/Voicechat.user.js</a> or <a data-i18n="site.index.agarioVoiceChatRooms3" data-i18n-title="site.index.agarioVoiceChatRooms2"
-                    title="Agario Voice Chat rooms"
-                    href="https://greasyfork.org/el/scripts/31353-agario-voice-chat-rooms" target="_blank"
-                    rel="noopener noreferrer">Agario Voice Chat rooms - GreaseFork</a>
-                <br>
-                <br><span data-i18n="site.index.pleaseAvoidAskingMe">*Please avoid asking me questions about the mod, there are so many requests</span>
-            </details>
+            <div class="lm-dev-current"><h2><i class="fas fa-tachometer-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsCurrentTitle">Performance and connection troubleshooting</span></h2><p><span data-i18n="site.index.fpsIntro">Start with the built-in settings. Rendering performance, network latency and server conditions are different problems.</span></p><div class="lm-fps-grid"><article class="lm-fps-tip"><h3><i class="fas fa-desktop lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsRendering">Rendering and FPS</span></h3><p><span data-i18n="site.index.fpsRenderingDesc">Start with the Battery saver preset near the Settings search (60 FPS, less animation and lower rendering detail). Keep PixiJS as the starting point; turn off Renderer: PixiJS to compare WebGL, or use Canvas2D if GPU rendering is unavailable. Test a stable 60 FPS cap, or 30 FPS on weaker devices. A limit of 0 removes the game cap but still follows browser frame scheduling. More FPS is not always smoother.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-sliders-h lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsCost">Reduce expensive features</span></h3><p><span data-i18n="site.index.fpsCostDesc">Turn off jelly physics, video skins and unnecessary animated effects first. On slower devices also try disabling High DPI rendering, Anti-aliasing (after reload), ghost cells, skins on teamboard, background sectors, grid and rainbow food. Use Auto hide food or Auto hide food on zoom, simpler themes and fewer helpers. Test Full Map and Multibox separately before combining them. Change one setting at a time; effects and renderer costs differ.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-wifi lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsNetwork">Network and connection</span></h3><p><span data-i18n="site.index.fpsNetworkDesc">Choose a nearby server and use a stable connection, preferably Ethernet. Stop heavy downloads or streams while playing. If lag persists even at stable FPS, check ping, jitter and packet loss; ask your provider to investigate persistent latency or loss. High FPS cannot fix a slow connection or a stalled server.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-puzzle-piece lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsConflicts">Installation conflicts</span></h3><p><span data-i18n="site.index.fpsConflictsDesc">Run one main mod loader at a time: the userscript or the extension, not both. Disable only a suspected competing game script or extension temporarily to isolate the conflict, then restore it if unrelated. Do not disable browser security, privacy settings or cookie protection as a general performance fix.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-font lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsLabels">Names, mass and zoom</span></h3><p><span data-i18n="site.index.fpsLabelsDesc">Keep Optimized names enabled, use Auto hide names and Auto hide mass, and choose Short in Mass format for compact labels. Hide names or mass entirely if you can play comfortably without them. If automatic zoom shows too much of the world on a slow device, try turning Auto zoom off. Compare at the same zoom level.</span></p></article><article class="lm-fps-tip"><h3><i class="fas fa-cog lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.fpsBrowser">Browser and device</span></h3><p><span data-i18n="site.index.fpsBrowserDesc">Check that browser graphics acceleration is enabled where available, then restart the browser. Keep the browser and Legend Mod updated. Close unnecessary tabs, video playback and background apps. Try another current supported browser if performance remains poor. Leave experimental browser flags at their defaults; do not force GPU compatibility overrides.</span></p></article></div><div class="lm-faq-block" id="lm-faq-performance"><h2><i class="fas fa-question-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.faq.troubleshooting">Troubleshooting</span></h2>
+<details class="lm-faq-item" id="lm-faq-howDoIFix"><summary><span data-i18n="site.faq.howDoIFix">How do I fix lag in agar.io?</span><i class="fas fa-chevron-down lm-faq-chevron" aria-hidden="true"></i></summary><div class="lm-faq-answer"><p data-i18n-html="site.index.faqLagAnswer">Try the <strong>Battery saver</strong> preset next to the settings search, cap FPS at a sustainable rate, and reduce video skins, jelly physics, names, food detail and unnecessary effects. Compare PixiJS and WebGL using the same game settings. Check browser graphics acceleration, close unnecessary tabs, and use a nearby server and stable connection, preferably Ethernet. Higher FPS cannot fix high network ping.</p></div></details>
+</div></div>
         </section>
     </div>
     <div id="Developers" class="skins-wrapper" style="display: none;">
@@ -1838,6 +1763,15 @@ GM_xmlhttpRequest({
                 close.focus();
             });
             close.addEventListener('click', function () { stop(true); });
+            var news = document.getElementById("Changelog"), promo = document.getElementById("animatedpromosIframe4");
+            function syncPromo() {
+                if (news.style.display !== "none") {
+                    if (!promo.hasAttribute("src")) promo.src = promo.dataset.src;
+                } else if (promo.hasAttribute("src")) promo.removeAttribute("src");
+            }
+            /* Start the showcase when its tab becomes visible, stop its animation when hidden. */
+            new MutationObserver(syncPromo).observe(news, { attributes: true, attributeFilter: ["style"] });
+            syncPromo();
             document.querySelectorAll('.lm-deferred-frame').forEach(function (details) {
                 var frame = details.querySelector('iframe');
                 details.addEventListener('toggle', function () {

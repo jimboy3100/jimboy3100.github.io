@@ -210,6 +210,8 @@ html.lm-themed-root #nav a[name].active { color:var(--lm-btn-tc)!important; }
 }
 #animatedpromosIframe4,#customskinsIframe2 {min-height:0!important;width:100%!important;height:auto!important;aspect-ratio:16/9;}
 .lm-replay-controls {display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:9px;margin:12px 0;}
+#animatedpromosIframe4 {display:block;margin:16px auto;border:0;background:#101522;}
+.lm-replay-controls button.lm-action {appearance:none;font-family:inherit;cursor:pointer;}
 .lm-replay-controls [hidden] {display:none!important;}
 .lm-replay-frame {aspect-ratio:16/10;min-height:260px!important;}
 

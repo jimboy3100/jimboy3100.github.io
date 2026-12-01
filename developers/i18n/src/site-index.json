@@ -6854,9 +6854,6 @@
   "site.index.replayOpen": {
     "en": "Open replay in a new tab"
   },
-  "site.index.archiveanimatedpromosIframe4": {
-    "en": "Historical animated promotion"
-  },
   "site.index.archivecustomskinsIframe2": {
     "en": "Historical Mega FFA promotion"
   },
@@ -6874,9 +6871,6 @@
   },
   "site.index.videoMobileTitle": {
     "en": "Mobile gameplay"
-  },
-  "site.index.legacyPromoTitle": {
-    "en": "Historical animated promotion"
   },
   "site.index.legacyMegaTitle": {
     "en": "Historical Mega FFA promotion"
@@ -7158,31 +7152,28 @@
     "en": "Rendering and FPS"
   },
   "site.index.fpsRenderingDesc": {
-    "en": "Try the Battery saver preset, check hardware acceleration, and choose a sustainable FPS limit. Compare Canvas and WebGL where available; some modes or visual effects require a fallback renderer."
+    "en": "Start with the Battery saver preset near the Settings search (60 FPS, less animation and lower rendering detail). Keep PixiJS as the starting point; turn off Renderer: PixiJS to compare WebGL, or use Canvas2D if GPU rendering is unavailable. Test a stable 60 FPS cap, or 30 FPS on weaker devices. A limit of 0 removes the game cap but still follows browser frame scheduling. More FPS is not always smoother."
   },
   "site.index.fpsCost": {
     "en": "Reduce expensive features"
   },
   "site.index.fpsCostDesc": {
-    "en": "On slower devices, reduce animated or video skins, jelly physics, effects, names, food detail and other overlays. Test Full Map and Multibox separately before combining them."
+    "en": "Turn off jelly physics, video skins and unnecessary animated effects first. On slower devices also try disabling High DPI rendering, Anti-aliasing (after reload), ghost cells, skins on teamboard, background sectors, grid and rainbow food. Use Auto hide food or Auto hide food on zoom, simpler themes and fewer helpers. Test Full Map and Multibox separately before combining them. Change one setting at a time; effects and renderer costs differ."
   },
   "site.index.fpsNetwork": {
     "en": "Network and connection"
   },
   "site.index.fpsNetworkDesc": {
-    "en": "Use a nearby server and stable connection, preferably Ethernet. High FPS cannot fix a high network ping or a stalled server connection."
+    "en": "Choose a nearby server and use a stable connection, preferably Ethernet. Stop heavy downloads or streams while playing. If lag persists even at stable FPS, check ping, jitter and packet loss; ask your provider to investigate persistent latency or loss. High FPS cannot fix a slow connection or a stalled server."
   },
   "site.index.fpsConflicts": {
     "en": "Installation conflicts"
   },
   "site.index.fpsConflictsDesc": {
-    "en": "Run one main mod loader at a time. Test suspected conflicting extensions individually. Do not disable browser security, privacy settings or all extensions as a general performance fix."
+    "en": "Run one main mod loader at a time: the userscript or the extension, not both. Disable only a suspected competing game script or extension temporarily to isolate the conflict, then restore it if unrelated. Do not disable browser security, privacy settings or cookie protection as a general performance fix."
   },
   "site.index.fpsFAQ": {
     "en": "Troubleshooting FAQ"
-  },
-  "site.index.fpsHistorical": {
-    "en": "Historical performance notes (not current recommendations)"
   },
   "site.index.newsAllVersions": {
     "en": "Complete release history"
@@ -7301,8 +7292,7 @@
     "el": "Όταν αλλάζει ο client του Agar.io, το Legend Mod μπορεί να χρειαστεί ενημέρωση συμβατότητας. Ελέγξτε πρώτα ότι το Tampermonkey και το Legend Express είναι ενεργά, ότι έχουν τις απαιτούμενες άδειες και ότι δεν εκτελείται άλλο κύριο mod. Ενημερώστε το userscript από τον επίσημο σύνδεσμο εγκατάστασης. Αν χρησιμοποιείτε την επέκταση, ελέγξτε για ενημερώσεις στη σελίδα επεκτάσεων. Ανανεώστε τη σελίδα και, αν χρειάζεται, καθαρίστε μόνο την προσωρινή μνήμη του browser. Αν το πρόβλημα παραμένει, αναφέρετε τον browser, την έκδοση και τα βήματα αναπαραγωγής."
   },
   "site.index.faqLagAnswer": {
-    "en": "Try the <strong>Battery saver</strong> preset next to the settings search. Reduce animated and video skins, choose a sustainable FPS limit, and reduce food rendering. Compare Canvas and WebGL where supported. Close unnecessary tabs and use a stable connection, preferably Ethernet. Higher FPS cannot fix high network ping.",
-    "el": "Δοκιμάστε την προεπιλογή <strong>Battery saver</strong> δίπλα στην αναζήτηση ρυθμίσεων. Μειώστε τα κινούμενα και video skins, επιλέξτε σταθερό όριο FPS και περιορίστε την εμφάνιση τροφής. Συγκρίνετε Canvas και WebGL όπου υποστηρίζονται. Κλείστε περιττές καρτέλες και χρησιμοποιήστε σταθερή σύνδεση, κατά προτίμηση Ethernet. Το υψηλό ping δεν διορθώνεται με περισσότερα FPS."
+    "en": "Try the <strong>Battery saver</strong> preset next to the settings search, cap FPS at a sustainable rate, and reduce video skins, jelly physics, names, food detail and unnecessary effects. Compare PixiJS and WebGL using the same game settings. Check browser graphics acceleration, close unnecessary tabs, and use a nearby server and stable connection, preferably Ethernet. Higher FPS cannot fix high network ping."
   },
   "site.index.faqFreeAnswer": {
     "en": "Legend Mod is available free of charge as a userscript and extension. The source code is available on <a href=\"https://github.com/jimboy3100/jimboy3100.github.io/\" target=\"_blank\" rel=\"noopener\">GitHub</a>.",
@@ -7310,5 +7300,20 @@
   },
   "site.index.featureAgar2": {
     "en": "Agar2"
+  },
+  "site.index.animatedShowcaseTitle": {
+    "en": "Legend Mod animated showcase"
+  },
+  "site.index.fpsLabels": {
+    "en": "Names, mass and zoom"
+  },
+  "site.index.fpsLabelsDesc": {
+    "en": "Keep Optimized names enabled, use Auto hide names and Auto hide mass, and choose Short in Mass format for compact labels. Hide names or mass entirely if you can play comfortably without them. If automatic zoom shows too much of the world on a slow device, try turning Auto zoom off. Compare at the same zoom level."
+  },
+  "site.index.fpsBrowser": {
+    "en": "Browser and device"
+  },
+  "site.index.fpsBrowserDesc": {
+    "en": "Check that browser graphics acceleration is enabled where available, then restart the browser. Keep the browser and Legend Mod updated. Close unnecessary tabs, video playback and background apps. Try another current supported browser if performance remains poor. Leave experimental browser flags at their defaults; do not force GPU compatibility overrides."
   }
 }
