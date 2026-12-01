@@ -329,6 +329,7 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
 {
     const nodes = {}, timers = new Map(), retries = new Map(), packets = [], sockets = [];
     let failSend = false, denyRead = false, denyWrite = false, dropWrite = false;
+    const lifecycle = {};
     let nextTimer = 0;
     function el(value = '') {
         return { value, style: {}, children: [], parentElement: null, checked: false, disabled: false, handlers: {},
@@ -349,13 +350,19 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
         $: sel => ({ val: () => nodes[sel.slice(1)]?.value || '' }),
         setInterval(fn, ms) { timers.set(++nextTimer,{fn,ms}); return nextTimer; }, clearInterval(id) { timers.delete(id); },
         setTimeout(fn,ms) { retries.set(++nextTimer,{fn,ms}); return nextTimer; }, clearTimeout(id) { retries.delete(id); },
-        WebSocket: function () { this.OPEN = 1; this.readyState = 1; this.send = s => { if (failSend) throw Error('synthetic send failure'); packets.push(JSON.parse(s)); }; sockets.push(this); }
+        addEventListener(name,fn) { lifecycle[name] = fn; },
+        WebSocket: function () { this.OPEN = 1; this.readyState = 1; this.send = s => { if (failSend) throw Error('synthetic send failure'); packets.push(JSON.parse(s)); }; this.close = () => { this.readyState=3; this.closeCalls=(this.closeCalls||0)+1; }; sockets.push(this); }
     };
     sc.window = sc;
     vm.createContext(sc);
     vm.runInContext(_lmReadSource(path.join(root,'LMexpress','modules','server','snez-relay.js')),sc);
     sc.SNEZServers(); sc.SNEZServers();
     check('presence: repeated startup creates only one UI wait', timers.size === 1);
+    const obsoleteWait = [...timers.values()].find(t => t.ms === 100).fn;
+    lifecycle.pagehide({persisted:true}); obsoleteWait();
+    check('presence: pagehide before UI ready cancels initial wait', timers.size === 0 && sockets.length === 0);
+    lifecycle.pageshow({persisted:true}); obsoleteWait();
+    check('presence: cached page restores exactly one UI wait and ignores stale wait', timers.size === 1 && sockets.length === 0);
     [...timers.values()].find(t => t.ms === 100).fn(); sockets[0].onopen();
     sc.SNEZServers();
     check('presence: repeated startup creates only one socket and periodic update', sockets.length === 1 && timers.size === 1);
@@ -427,6 +434,31 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     check('presence: recovery replaces invalid placeholder and sends latest snapshot once', packets.length === count+1 && /^lm-/.test(packets.at(-1).id) && packets.at(-1).id === storage.get('lm_session_id') && packets.at(-1).data.nickname === nodes.nick.value);
     count=packets.length; update();
     check('presence: recovery does not repeat unchanged snapshot', packets.length === count);
+    const oldUpdate = [...timers.values()].find(t=>t.ms===5000).fn;
+    const staleOpen=second.onopen, staleClose=second.onclose, staleMessage=second.onmessage;
+    nodes['server-reconnect'].handlers.click();
+    const staleButton=[...retries.values()][0].fn;
+    lifecycle.pagehide({persisted:true}); lifecycle.pagehide({persisted:true});
+    check('presence: pagehide closes current socket once and clears periodic and delayed work', second.closeCalls===1 && timers.size===0 && retries.size===0);
+    nodes.nick.value='restored nickname'; oldUpdate(); staleButton(); staleOpen(); staleClose(); staleMessage({data:'{"type":"ping"}'});
+    check('presence: stale lifecycle callbacks cannot send or reconnect during suspension', packets.length===count && retries.size===0 && sockets.length===2);
+    lifecycle.pageshow({persisted:false});
+    check('presence: ordinary pageshow does not restart a suspended relay', sockets.length===2 && timers.size===0);
+    lifecycle.pageshow({persisted:true}); lifecycle.pageshow({persisted:true});
+    check('presence: cached-page restoration creates one connection and one update interval', sockets.length===3 && timers.size===1);
+    const third=sockets[2]; third.onopen();
+    check('presence: restored connection sends latest snapshot once with existing identifier', packets.length===count+1 && packets.at(-1).data.nickname===nodes.nick.value && packets.at(-1).id===storage.get('lm_session_id'));
+    count=packets.length; nodes.nick.value='next nickname'; oldUpdate(); staleButton(); staleClose();
+    check('presence: obsolete timers cannot affect a restored connection', packets.length===count && retries.size===0);
+    update();
+    check('presence: current update interval still sends changed state', packets.length===count+1 && packets.at(-1).data.nickname===nodes.nick.value);
+    third.readyState=3; third.onclose(); const staleRetry=[...retries.values()][0].fn;
+    lifecycle.pagehide({persisted:true}); staleRetry();
+    check('presence: pagehide cancels pending network reconnect', retries.size===0 && timers.size===0 && sockets.length===3);
+    lifecycle.pageshow({persisted:true}); staleRetry();
+    check('presence: obsolete reconnect cannot create a duplicate after restoration', sockets.length===4 && timers.size===1 && retries.size===0);
+    lifecycle.pagehide({persisted:false});
+    check('presence: navigating away closes even a not-yet-open connection', sockets[3].closeCalls===1 && timers.size===0 && retries.size===0);
 }
 /* one owner for the row toggles and their show/hide helpers: ui/panel-toggles.js (chat-panel-toggles.js
  * had a second copy of all 12, never used as panel-toggles.js loads first) */

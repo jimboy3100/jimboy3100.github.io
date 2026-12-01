@@ -72,8 +72,15 @@
     function SNEZServers() {
         if (presenceStarted) return;
         presenceStarted = true;
+        var suspended = false, initialized = false;
+        /** @type {ReturnType<typeof setInterval> | null} */
+        var uiWaitTimer = null;
+        /** @type {ReturnType<typeof setTimeout> | null} */
+        var reconnectTimer = null;
         var onUILoaded = /** @param {(params: unknown) => void} callback @param {unknown} params */ function (callback, params) {
+            if (suspended || initialized || uiWaitTimer !== null) return;
             var timerID = setInterval(function () {
+                if (suspended || uiWaitTimer !== timerID) return;
                 var elements = ['nick', 'server-token', 'clantag', 'server-reconnect'];
                 var loaded = true;
                 elements.forEach(function (elementId) {
@@ -81,9 +88,11 @@
                 });
                 if (loaded) {
                     clearInterval(timerID);
+                    uiWaitTimer = null;
                     callback(params);
                 }
             }, 100);
+            uiWaitTimer = timerID;
         };
 
         /** @param {string | null | undefined} tag */
@@ -152,7 +161,7 @@
             label.appendChild(document.createTextNode(' Share my Google/Facebook name with the private Player Monitor (may be retained in player history).')); // i18n-ok: privacy consent notice
             var checkbox = nameCheckbox;
             checkbox.addEventListener('change', function () {
-                if (nameCheckbox !== checkbox) return;
+                if (suspended || nameCheckbox !== checkbox) return;
                 var p = checkbox.checked ? currentNameProfile() : null;
                 nameConsent = p ? { profile: p, first: p.first || '', last: p.last || '' } : null;
                 socket.updateDetails();
@@ -172,7 +181,7 @@
             server: 'wss://api.legendmod.ml/lm-ws',
             client: null,
             connect: function () {
-                if (socket.client || retryTimer !== null) return;
+                if (suspended || socket.client || retryTimer !== null) return;
                 /** @type {WebSocket} */
                 var ws;
                 try { ws = new WebSocket(socket.server); }
@@ -196,7 +205,7 @@
                 };
             },
             reconnect: function () {
-                if (socket.client || retryTimer !== null) return;
+                if (suspended || socket.client || retryTimer !== null) return;
                 var delay = socket._retryDelay || 5000;
                 socket._retryDelay = Math.min(delay * 2, 120000);
                 console.log('Reconnecting in ' + Math.round(delay / 1000) + ' seconds...');
@@ -219,6 +228,7 @@
                 }
             },
             updateDetails: function (force) {
+                if (suspended) return;
                 var nick = /** @type {HTMLInputElement | null} */ (document.getElementById(elements.nickname));
                 var servertemp = (window.realmode != null && window.region != null)
                     ? 'live-arena-' + $('#server-token').val() + '.agar.io&r=' + $('#region').val() + '&m=' + window.realmode
@@ -275,7 +285,17 @@
             }
         };
 
+        function startUpdates() {
+            if (suspended || socket._updateIntervalId !== undefined) return;
+            var interval = setInterval(function () {
+                if (!suspended && socket._updateIntervalId === interval) socket.updateDetails();
+            }, 5000);
+            socket._updateIntervalId = interval;
+            socket.connect();
+        }
+
         var initLc = function () {
+            if (suspended || initialized) return;
             var nick = document.getElementById(elements.nickname);
             var server = document.getElementById(elements.server);
             var tag = document.getElementById(elements.tag);
@@ -284,19 +304,23 @@
                 console.log('Could not initialize Info sending');
                 return;
             }
+            initialized = true;
             nick.addEventListener('change', socket.updateDetails);
             if (server) server.addEventListener('change', socket.updateDetails);
             if (tag) tag.addEventListener('change', socket.updateDetails);
-            /** @type {ReturnType<typeof setTimeout> | null} */
-            var reconnectTimer = null;
             if (reconnectButton) {
                 reconnectButton.addEventListener('click', function () {
-                    clearTimeout(/** @type {ReturnType<typeof setTimeout>} */ (reconnectTimer));  /* null: nothing to clear */
-                    reconnectTimer = setTimeout(socket.updateDetails, 5000);
+                    if (suspended) return;
+                    if (reconnectTimer !== null) clearTimeout(reconnectTimer);
+                    var scheduled = setTimeout(function () {
+                        if (suspended || reconnectTimer !== scheduled) return;
+                        reconnectTimer = null;
+                        socket.updateDetails();
+                    }, 5000);
+                    reconnectTimer = scheduled;
                 });
             }
-            socket.connect();
-            socket._updateIntervalId = setInterval(socket.updateDetails, 5000);
+            startUpdates();
         };
 
         /** @param {string | null} value */
@@ -330,6 +354,31 @@
             return '';
         }
 
+        // A hidden tab is still a live game. Stop only when the document is leaving.
+        window.addEventListener('pagehide', function () {
+            if (suspended) return;
+            suspended = true;
+            if (uiWaitTimer !== null) { clearInterval(uiWaitTimer); uiWaitTimer = null; }
+            if (socket._updateIntervalId !== undefined) {
+                clearInterval(socket._updateIntervalId);
+                delete socket._updateIntervalId;
+            }
+            if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
+            if (reconnectTimer !== null) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+            var ws = socket.client;
+            socket.client = null;
+            presenceDirty = true;
+            if (ws) {
+                ws.onopen = ws.onclose = ws.onmessage = null;
+                try { ws.close(); } catch (e) { }
+            }
+        });
+        window.addEventListener('pageshow', function (event) {
+            if (!event.persisted || !suspended) return;
+            suspended = false;
+            if (initialized) startUpdates();
+            else onUILoaded(initLc, null);
+        });
         onUILoaded(initLc, null);
     }
 
