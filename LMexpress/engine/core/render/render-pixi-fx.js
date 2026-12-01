@@ -934,18 +934,7 @@
                 return Ly;
             });
             /* the multibox rings of the GPU cells, after the bodies with LEQUAL (as drawWebGLMultiboxRings) */
-            /* the team pie: a sprite of its canvas, uploaded again only when drawPieChart drew it (it
-             * returns at once while the shares, colours and size are the same: OVL-06) */
-            var self2 = this, pie0 = this.drawPieChart;
-            if (typeof pie0 === 'function' && !pie0._lmPx) {
-                this.drawPieChart = function () {
-                    var d = self2._lmPieDrawn, c = self2._lmPieDrawnRgb, s = self2._lmPieDrawnScale;
-                    var r = pie0.apply(self2, arguments);
-                    if (self2._lmPieDrawn !== d || self2._lmPieDrawnRgb !== c || self2._lmPieDrawnScale !== s) P.pieDirty = true;
-                    return r;
-                };
-                this.drawPieChart._lmPx = true;
-            }
+
             P.mbRing = this._lmPixiFxMesh(P, 'ring', true);
             var cl = P.layers.cells;
             /* (before the RenderContainer that sets LESS again) */
@@ -1243,9 +1232,10 @@
             P.textTo = null;
             P.mbRing.mesh.visible = false;
         },
-        /* P8: the stand-in of the layer over the cells in screen space (CSS pixels, as the overlay draws
-         * the team pie and the death cinematic): its transform maps them to the world units the layer
-         * draws in. null when PixiJS does not draw (the overlay then). The caller restores it. */
+        /* the stand-in of the layer over the cells in screen space (CSS pixels): its transform maps them
+         * to the world units the layer draws in. null when PixiJS does not draw. The caller restores it.
+         * (The team pie and the death cinematic stay on overlayCanvas, above the overlay marks, as with
+         * WebGL; glbatch.js --pixi draws the cinematic's code through it to check the stand-in.) */
         _lmPixiScreen() {
             var c = this._lmPixiCtxFor(4);
             if (!c) return null;
@@ -1254,26 +1244,7 @@
             c.setTransform(1 / s, 0, 0, 1 / s, this.camX - W / (2 * s), this.camY - H / (2 * s));
             return c;
         },
-        /* the team pie at x, y (CSS pixels) in the layer over the cells: a sprite of its canvas */
-        _lmPixiPie(c, img, x, y) {
-            var P = this._lmPixi, X = window.PIXI;
-            var L = /** @type {any} */ (c);
-            L._close();
-            var S = P.pie;
-            if (!S || S.img !== img || S.w !== img.width || S.h !== img.height) {
-                var src = new X.CanvasSource({ resource: img, width: img.width, height: img.height, resolution: 1, autoGarbageCollect: false });
-                var tex = new X.Texture({ source: src });
-                if (S) { try { S.tex.destroy(true); } catch (e) { } }
-                S = P.pie = { img: img, w: img.width, h: img.height, src: src, tex: tex, sprite: S ? S.sprite : new X.Sprite(tex) };
-                S.sprite.texture = tex;
-            } else if (P.pieDirty) S.src.update();
-            P.pieDirty = false;
-            S.sprite.x = x;
-            S.sprite.y = y;
-            S.sprite.width = img.width;
-            S.sprite.height = img.height;
-            (L.into || L.L.c).addChild(S.sprite);
-        },
+
         /* a picture cut to the circle it fills (drawImage inside a clip to that circle), cached per picture
          * (a new cut when it is drawn again: _lmDrawn, src) */
         _lmPixiDiscImg(img) {

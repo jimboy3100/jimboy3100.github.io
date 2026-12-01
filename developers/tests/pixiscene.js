@@ -859,11 +859,19 @@ check('one instance writer for both backends: cursor bubbles (_lmBubblePack), li
 check('the WebGL batches route to PixiJS only when it is chosen (bubbles, lines, the label pass ring)',
     /if \(this\._lmPixi\) return !!\(players && players\.length\) && this\.drawPixiBubbles\(/.test(shapes) && /if \(this\._lmPixi\) return !!\(players && players\.length\) && this\.drawPixiLines\(/.test(shapes) &&
     /if \(!gl && this\._lmPixi\) \{\n\s+this\._lmPixiRingOne\(cell\);/.test(text));
-check('renderFrame: the callers of #canvas under the cells and of the overlay (P8: the spawn burst, the team pie, the death cinematic) draw on the stand-in contexts when PixiJS draws (else as before)',
+check('renderFrame: the callers of #canvas under the cells and over the cells (P8: the spawn burst) draw on the stand-in contexts when PixiJS draws (else as before)',
     /this\.drawSectors\(\n\s+_pxU \|\| this\.ctx,/.test(frameSrc) && /\(!defaultmapsettings\.borderGlow && this\._lmPixi && this\._lmPixiCtxFor\(1\)\) \|\| this\.ctx,/.test(frameSrc) && /this\.drawVirusesRange\(_pxU \|\| this\.ctx, LM\.viruses\)/.test(frameSrc) &&
     /if \(!\(_pxU && this\._lmPixiWith\(2, 'drawHelpers'\)\)\) this\.drawHelpers\(\);/.test(frameSrc) && /if \(!\(_pxU && this\._lmPixiGhosts\(\)\)\) this\.drawGhostCells\(\);/.test(frameSrc) &&
-    /if \(_pxO\) _lmFxCtx = _pxO;/.test(frameSrc) && /this\.drawSpawnEffect\(_pxO \|\| _lmFxReal\);/.test(frameSrc) &&
-    /var _pxS = this\._lmPixi \? this\._lmPixiScreen\(\) : null;/.test(frameSrc) && /var dCtx = _pxS \|\| oCtx;/.test(frameSrc) && /this\._lmPixiPie\(_pxS, this\.pieChart, /.test(frameSrc));
+    /if \(_pxO\) _lmFxCtx = _pxO;/.test(frameSrc) && /this\.drawSpawnEffect\(_pxO \|\| _lmFxReal\);/.test(frameSrc));
+/* PM-7: the team pie and the Expanding Land death cinematic stay on overlayCanvas (base z + 4, over the
+ * marks Cell.draw puts there) under PixiJS as under WebGL (master's order), not in its layer (z + 3) */
+{
+    const ov = frameSrc.slice(frameSrc.indexOf('            if (this.overlayCanvas) {\n                var oCtx'));
+    check('PM-7: under PixiJS the team pie and the death cinematic are drawn on overlayCanvas as with WebGL (no PixiJS route for them)',
+        !/\b_pxS\b|_lmPixiScreen|_lmPixiPie/.test(frameSrc) && !/_lmPixiPie|P\.pieDirty|drawPieChart/.test(pfx) &&
+        /oCtx\.drawImage\(this\.pieChart, _lmPieX\(/.test(ov) && /_drawExpandingLandDeathSnapshotCell\(oCtx, pCell, curX, curY, curR, alpha\);/.test(ov) &&
+        /oCtx\.drawImage\(blob, ptX - ptR, ptY - ptR, ptR \* 2, ptR \* 2\);/.test(ov) && /this\._lmOverlayFxShown = true;/.test(ov));
+}
 /* PX-3: the background picture is never moved into the PixiJS canvas (it would cover Dying Light's side
  * figures above backgroundCanvas and the overlays at #canvas's place, Practice and Replay Studio) */
 check('PixiJS: the background picture stays on backgroundCanvas (no PixiJS background route)',

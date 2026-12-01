@@ -2652,9 +2652,6 @@
              */
             if (this.overlayCanvas) {
                 var oCtx = this.overlayCanvas.getContext('2d');
-                /* branch pixi-renderer: the pie and the death cinematic in the PixiJS layer over the
-                 * cells, in screen space (_lmPixiScreen); null: on the overlay */
-                var _pxS = this._lmPixi ? this._lmPixiScreen() : null;
                 if (oCtx) {
                     var oW = this.canvasWidth || window.innerWidth;
                     var oH = this.canvasHeight || window.innerHeight;
@@ -2676,13 +2673,7 @@
                     /* screen space (CSS pixels) for the pie and the death cinematic */
                     oCtx.setTransform(this.overlayCanvas.width / oW, 0, 0, this.overlayCanvas.height / oH, 0, 0);
                     /* naturalWidth: none on a canvas (undefined > 0 is false) */
-                    if (_lmPieOnOverlay && _pxS && this.pieChart && !this.pieChart._failed && this.pieChart.width > 0) {
-                        this._lmPixiPie(_pxS, this.pieChart, _lmPieX(oW - this.pieChart.width - 10, this.pieChart.width), 10);
-                        if (this._lmPieOverlayShown) {
-                            this._lmPieOverlayShown = false;
-                            if (!this._lmOverlayFxShown) this.overlayCanvas.style.display = 'none';
-                        }
-                    } else if (_lmPieOnOverlay && this.pieChart && !this.pieChart._failed && (this.pieChart.width > 0 || /** @type {number} */ (this.pieChart.naturalWidth) > 0)) {
+                    if (_lmPieOnOverlay && this.pieChart && !this.pieChart._failed && (this.pieChart.width > 0 || /** @type {number} */ (this.pieChart.naturalWidth) > 0)) {
                         this._lmOverlayDirty = true;
                         try {
                             oCtx.drawImage(this.pieChart, _lmPieX(oW - this.pieChart.width - 10, this.pieChart.width), 10);
@@ -2696,10 +2687,8 @@
                         if (!this._lmOverlayFxShown) this.overlayCanvas.style.display = 'none';
                     }
 
-                    /* (PixiJS: the cinematic in its layer, the overlay stays as it is) */
-                    var dCtx = _pxS || oCtx;
                     if (_elDeathVisual && _elDeathVisual.active) {
-                        if (!_pxS) this._lmOverlayDirty = true;
+                        this._lmOverlayDirty = true;
                         var dNow = Date.now();
                         var dElapsed = dNow - _elDeathVisual.startTime;
 
@@ -2709,10 +2698,8 @@
                         } else {
                             /* the overlay starts hidden and frames without overlay marks hide
                              * it: shown while the cinematic plays, hidden after it like marks */
-                            if (!_pxS) {
-                                if (this.overlayCanvas.style.display !== 'block') this.overlayCanvas.style.display = 'block';
-                                this._lmOverlayFxShown = true;
-                            }
+                            if (this.overlayCanvas.style.display !== 'block') this.overlayCanvas.style.display = 'block';
+                            this._lmOverlayFxShown = true;
                             var dProgress = Math.max(0, Math.min(1, dElapsed / _elDeathVisual.duration));
                             var easeProgress = 1 - Math.pow(1 - dProgress, 3);
                             var pieceScale = Math.max(0, 1 - easeProgress * 0.95);
@@ -2723,7 +2710,7 @@
                                 var curX = pCell.screenX + (_elDeathVisual.targetX - pCell.screenX) * easeProgress;
                                 var curY = pCell.screenY + (_elDeathVisual.targetY - pCell.screenY) * easeProgress;
                                 var curR = pCell.screenR * pieceScale;
-                                _drawExpandingLandDeathSnapshotCell(/** @type {CanvasRenderingContext2D} */ (dCtx), pCell, curX, curY, curR, alpha);
+                                _drawExpandingLandDeathSnapshotCell(oCtx, pCell, curX, curY, curR, alpha);
                             }
 
                             if (_elDeathVisual.particles && _elDeathVisual.particles.length > 0) {
@@ -2739,11 +2726,11 @@
                                     var ptAlpha = ptT < 0.3 ? 1.0 : 1.0 - (ptT - 0.3) / 0.7;
                                     var ptR = pt.r * (1.0 - ptT * 0.35);
 
-                                    dCtx.save();
-                                    dCtx.globalAlpha = Math.max(0, Math.min(1, ptAlpha * alpha));
+                                    oCtx.save();
+                                    oCtx.globalAlpha = Math.max(0, Math.min(1, ptAlpha * alpha));
                                     var blob = _getParticleBlob(pt.color);
-                                    dCtx.drawImage(blob, ptX - ptR, ptY - ptR, ptR * 2, ptR * 2);
-                                    dCtx.restore();
+                                    oCtx.drawImage(blob, ptX - ptR, ptY - ptR, ptR * 2, ptR * 2);
+                                    oCtx.restore();
 
                                     if (pAlive !== pI) _elDeathVisual.particles[pAlive] = pt;
                                     pAlive++;
@@ -2753,7 +2740,6 @@
                         }
                     }
                 }
-                if (_pxS) _pxS.restore();
             }
         }
     });
