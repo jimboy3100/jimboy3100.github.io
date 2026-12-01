@@ -1,3 +1,4 @@
+// @ts-check
 /* feature-loaders.js — Expanding Land link rewriter and modular feature script loaders.
  * Extracted from LMexpress/engine/ogario.v4.js (L93834-L94118).
  */
@@ -9,21 +10,24 @@
         { match: /(?:www\.)?legendmod\.ml\/agario\/live\/flags/g, replace: 'www.legendmod.ml/agario/live/flags' }
     ];
     var _elRewriteSelector = 'a[href*="legendmod.ml"], [src*="legendmod.ml"], [style*="legendmod.ml"]';
+    /** @param {string} value @returns {string} */
     function _rewriteValue(value) {
         _elRewriteMap.forEach(function (r) { value = value.replace(r.match, r.replace); });
         return value;
     }
     /* Assign only when the value really changes: setting iframe.src (even to the
      * same URL) reloads the frame. */
+    /** @param {Element & { href?: string, src?: string, style?: CSSStyleDeclaration }} el */
     function _rewriteElement(el) {
         var v;
         if (el.href && (v = _rewriteValue(el.href)) !== el.href) el.href = v;
         if (el.src && (v = _rewriteValue(el.src)) !== el.src) el.src = v;
         if (el.style && el.style.cssText && (v = _rewriteValue(el.style.cssText)) !== el.style.cssText) el.style.cssText = v;
     }
+    /** @param {Document | Element} [root] */
     function _rewriteExpandingLinks(root) {
         root = root || document;
-        if (root.nodeType === 1 && root.matches && root.matches(_elRewriteSelector)) _rewriteElement(root);
+        if (root.nodeType === 1 && 'matches' in root && typeof root.matches === 'function' && root.matches(_elRewriteSelector)) _rewriteElement(root);
         root.querySelectorAll(_elRewriteSelector).forEach(_rewriteElement);
     }
     /* Initial pass */
@@ -34,7 +38,7 @@
             mutations.forEach(function (m) {
                 m.addedNodes.forEach(function (n) {
                     /* Scan only the added subtree, not its parent (often document.body). */
-                    if (n.nodeType === 1) _rewriteExpandingLinks(n);
+                    if (n.nodeType === 1) _rewriteExpandingLinks(/** @type {Element} n.nodeType === 1 */ (n));
                 });
             });
         }).observe(document.documentElement, { childList: true, subtree: true });
@@ -51,7 +55,7 @@
          * its file name matches re, else the last <script> that does, else dflt */
         self: function (re, dflt) {
             var src = dflt, cs = document.currentScript, all = document.scripts || [], i = all.length, u;
-            if (cs && re.test(cs.src || '')) src = cs.src;
+            if (cs && 'src' in cs && re.test(cs.src || '')) src = cs.src;
             else while (i--) if (re.test(all[i].src || '')) { src = all[i].src; break; }
             try { u = new URL(src, location.href); } catch (e) { u = new URL(dflt); }
             return { dir: u.origin + u.pathname.replace(/[^/]*$/, ''), ver: u.search || (window.OgVer ? '?v=' + encodeURIComponent(String(window.OgVer)) : '') };
@@ -70,9 +74,11 @@
         /* ordered scripts base + path + ver for each path or [path, flag] (skipped while
          * window[flag] is set); returns the added ones by path */
         add: function (base, list, ver) {
-            for (var i = 0, out = {}, e; i < list.length; i++) {
-                e = typeof list[i] === 'string' ? [list[i]] : list[i];
-                if (!(e[1] && window[e[1]])) out[e[0]] = this.script(base + e[0] + ver, true);
+            /** @type {Record<string, HTMLScriptElement>} */
+            var out = {};
+            for (var i = 0; i < list.length; i++) {
+                var item = list[i], p = typeof item === 'string' ? item : item[0], f = typeof item === 'string' ? '' : item[1];
+                if (!(f && window[f])) out[p] = this.script(base + p + ver, true);
             }
             return out;
         }
@@ -82,22 +88,25 @@
      * returns its promise (a second call while it loads or after it loaded gets the same one; a
      * failed one is loaded again), L.isLoaded(id), L.retry(id) loads a failed one again. */
     if (!L.load) (function () {
+        /** @type {Record<string, { url: string | undefined, state: LmFeatureState, promise?: Promise<void>, el?: HTMLScriptElement } | undefined>} */
         var feats = {};
         L.load = function (id, url) {
             var f = feats[id];
-            if (f && f.state !== 'failed') { window.lmCounters && window.lmCounters.inc('duplicateLoadRequests'); return f.promise; }
+            if (f && f.state !== 'failed') { window.lmCounters && window.lmCounters.inc('duplicateLoadRequests'); return /** @type {Promise<void>} assigned below on creation */ (f.promise); }
             if (f && f.el) f.el.remove();
+            /** @type {{ url: string | undefined, state: LmFeatureState, promise?: Promise<void>, el?: HTMLScriptElement }} */
             var n = feats[id] = { url: url || (f && f.url), state: 'loading' };
-            n.promise = new Promise(function (resolve, reject) {
+            n.promise = new Promise(/** @param {(value?: void) => void} resolve */ function (resolve, reject) {
                 var fail = function () { n.state = 'failed'; reject(new Error('[LM] ' + id + ' did not load')); };
-                try { n.el = L.script(n.url, false, function () { n.state = 'loaded'; resolve(); }, fail); } catch (e) { fail(); }
+                try { n.el = L.script(n.url || '', false, function () { n.state = 'loaded'; resolve(); }, fail); } catch (e) { fail(); }
             });
             n.promise.catch(function () { });
             return n.promise;
         };
-        L.isLoaded = function (id) { return !!feats[id] && feats[id].state === 'loaded'; };
-        L.retry = function (id) { return feats[id] ? L.load(id) : Promise.reject(new Error('[LM] ' + id + ' was never loaded')); };
+        L.isLoaded = function (id) { var f = feats[id]; return !!f && f.state === 'loaded'; };
+        L.retry = function (id) { return feats[id] && L.load ? L.load(id) : Promise.reject(new Error('[LM] ' + id + ' was never loaded')); };
     })();
+    if (!L.load) return;
     var v = function () { return window.OgVer || ''; }; /* version: no stale cached copy after an update */
 
     /* Auto-load Extended UI Features Module */
@@ -129,6 +138,7 @@
      * A failed download is noted: the Replays window asks for the file again (replaystudio.js) */
     window._lmAnalyticsLoad = function () {
         window._lmAnalyticsLoadFailed = false;
+        if (!L.load) return;
         L.load('analytics', 'https://www.legendmod.ml/LMexpress/modules/analytics.js?v=' + v()).catch(function () { window._lmAnalyticsLoadFailed = true; });
     };
     window._lmAnalyticsLoad();
@@ -137,11 +147,13 @@
      * when the feature is there (ready()), else keeps it with the other calls made while load() (its
      * L.load downloads) runs and runs them in order once the feature is there. A failed download
      * drops them and says so (failKey); the next call loads it again (L.load retries a failed one). */
+    /** @param {() => Promise<unknown>} load @param {() => boolean} ready @param {(action: string, arg?: unknown) => unknown} run @param {string} failKey @returns {(action: string, arg?: unknown) => unknown} */
     function lazy(load, ready, run, failKey) {
+        /** @type {Array<[string, unknown]> | null} */
         var queue = null;
         return function (action, arg) {
             if (ready()) return run(action, arg);
-            if (queue) { queue.push([action, arg]); return; }
+            if (queue) { queue.push([action, arg]); return undefined; }
             queue = [[action, arg]];
             load().then(function () {
                 var q = queue || [];
@@ -151,11 +163,13 @@
                 queue = null;
                 if (window.toastr) toastr.error(lmT(failKey));
             });
+            return undefined;
         };
     }
     /* Replay Studio (timeline, bookmarks, replay library): loaded the first time it is opened.
      * lmReplayStudio('open') opens the window. */
     window.lmReplayStudio = lazy(function () {
+        if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
         return L.load('replayStudio', 'https://www.legendmod.ml/LMexpress/modules/replaystudio.js?v=' + v());
     }, function () { return !!window.LMReplayStudio && typeof window.LMReplayStudio.run === 'function'; },
     function (action, arg) { return window.LMReplayStudio.run(action, arg); }, 'game2.replayStudioFailed');
@@ -165,7 +179,9 @@
     /* Practice arena (offline drills against bots, personal bests and ghosts): loaded the first
      * time it is opened. lmPractice('open' | 'close' | 'toggle'); the simulation loads first. */
     window.lmPractice = lazy(function () {
+        if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
         return L.load('practiceSim', 'https://www.legendmod.ml/LMexpress/modules/practice-sim.js?v=' + v()).then(function () {
+            if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
             return L.load('practice', 'https://www.legendmod.ml/LMexpress/modules/practice.js?v=' + v());
         });
     }, function () { return !!window.LMPractice && typeof window.LMPractice.run === 'function'; },
@@ -186,6 +202,7 @@
      * open it the same way): loaded the first time it is opened. The file puts its own
      * LMDiscovery in place of this one. */
     var _lmDcRun = lazy(function () {
+        if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
         return L.load('discovery', 'https://www.legendmod.ml/LMexpress/modules/discovery.js?v=' + v());
     }, function () { return !!window._lmDiscoveryLoaded && !!window.LMDiscovery && typeof window.LMDiscovery.open === 'function'; },
     function (action) { return window.LMDiscovery[action](); }, 'game2.discoveryFailed');
@@ -194,6 +211,7 @@
      * first time it is opened. The file puts its own LMThemeWorkshop in place of this one (no theme
      * preview can run before, so callers of LMThemeWorkshop.settle have nothing to end). */
     var _lmTwRun = lazy(function () {
+        if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
         return L.load('themeWorkshop', 'https://www.legendmod.ml/LMexpress/modules/themeworkshop.js?v=' + v());
     }, function () { return !!window._lmThemeWorkshopLoaded && !!window.LMThemeWorkshop && typeof window.LMThemeWorkshop.open === 'function'; },
     function (action) { return window.LMThemeWorkshop[action](); }, 'game2.themeWorkshopFailed');
