@@ -229,16 +229,19 @@ check('size: the next game\'s budget check does not walk the previous recording'
     el.value = 'wss://imsolo.pro:2109/x';
     C.recordPacket(pkt(10));
     check('token: imsolo replay address not recorded', C.catholicCalculator === 50);
+    el.value = 'wss://live.example/replay?match=1';
+    C.recordPacket(pkt(10));
+    check('token: live server URL with /replay path still records', C.catholicCalculator === 51);
     el.value = 'wss://live-arena-y.agar.io';
     C.recordPacket(pkt(10));
-    check('token: a live address records again', C.catholicCalculator === 51);
+    check('token: a live address records again', C.catholicCalculator === 52);
     /* the player typed (input listener) with the box focused: the server written last counts */
     el._lmTyped = true; el._lmWrote = 'replay^typed'; C._lmTokChanged();
     C.recordPacket(pkt(10));
-    check('token: typing state change is seen (focus / input bump the generation)', C.catholicCalculator === 51);
+    check('token: typing state change is seen (focus / input bump the generation)', C.catholicCalculator === 52);
     el._lmTyped = false; C._lmTokChanged();
     C.recordPacket(pkt(10));
-    check('token: back to the box value', C.catholicCalculator === 52);
+    check('token: back to the box value', C.catholicCalculator === 53);
     lookups = 0;
     el.isConnected = false;
     C.recordPacket(pkt(10));

@@ -1393,6 +1393,36 @@ pending.push((async function () {
             mk({ serverType: 'expandingland', isLegendWorld: true, _lmElTokenHost: false }) === 0 &&
             mk({ serverType: 'private', isLegendWorld: true }) === 0 && mk({ serverType: 'private' }) === 0);
 
+        /* #44: sendAccessToken binds accessTokenSent to this connection generation and sets it only when sendMessage succeeds */
+        {
+            const b64u = (o) => Buffer.from(JSON.stringify(o)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            const elJwt = 'h.' + b64u({ sub: '123456789012345678901' }) + '.s';
+            const mkFail = (props, tok, opts) => {
+                let allowSend = false;
+                const sent = [];
+                const lmGlobal = { accessTokenSent: false };
+                const lm = Object.assign(new Function('LM', 'application', 'atob', 'TextDecoder', 'return {' + sendSrc + '};')(lmGlobal, { writeUint32(a, v) { a.push(v & 127); } }, (s) => Buffer.from(s, 'base64').toString('binary'), TextDecoder), {
+                    isSocketOpen: () => true, connectionIntegrity: false, clientVersionString: '3.11.29', accessTokenSent: false, _connectSeq: 10,
+                    createView: (n) => new DataView(new ArrayBuffer(n)),
+                    sendMessage: (v) => { if (!allowSend) return false; sent.push(v); return true; }
+                }, props);
+                const rEmpty = lm.sendAccessToken('', opts);
+                const rFail = lm.sendAccessToken(tok, opts);
+                const stayedFalse = rEmpty === false && rFail === false && lm.accessTokenSent === false && lmGlobal.accessTokenSent === false && sent.length === 0;
+                allowSend = true;
+                const rRetry = lm.sendAccessToken(tok, opts);
+                const sentOnce = rRetry === true && lm.accessTokenSent === true && lmGlobal.accessTokenSent === false && lm._lmAuthSentSeq === 10 && sent.length === 1;
+                const rDup = lm.sendAccessToken(tok, opts);
+                lm._connectSeq = 11; // new connection generation can send even before reset
+                const rNextGen = lm.sendAccessToken(tok, opts);
+                return stayedFalse && sentOnce && rDup === false && rNextGen === true && lm._lmAuthSentSeq === 11 && sent.length === 2;
+            };
+            const elOk = mkFail({ serverType: 'expandingland', isLegendWorld: true, _lmElTokenHost: true }, elJwt, 4);
+            const agOk = mkFail({ serverType: 'agario' }, 'fb-tok-123', 2);
+            check('#44: sendAccessToken keeps accessTokenSent false on failed sendMessage (EL JWT & protobuf), retries cleanly, isolates LM, and binds _connectSeq',
+                elOk && agOk, JSON.stringify({ elOk, agOk }));
+        }
+
         const gateSrc = cut(authSrc, '    function _lw_authServerGate() {', '    function _lw_sendLogin102(');
         const gate = (lm) => new Function('legendmod', gateSrc + '\nreturn _lw_authServerGate();')(lm);
         check('SEC-2: Discord gate: send only on an Expanding Land host, skip after a beacon from another host, wait on a plain private server',
@@ -1738,6 +1768,95 @@ pending.push((async function () {
         JSON.stringify({ v1, b1, v2, b2, lm: L.protocolVersion, m: master.protocolVersion }));
     const v3 = open(EL, false), b3 = w.win.gameBots.protocolVersion;
     check('BOT-09: a server without integrity still sends window.customProtol, and the bots get it', v3 === 6 && b3 === 6, JSON.stringify({ v3, b3 }));
+})();
+
+/* #48 & #47: delayed server-switch UI/audio timer (100 ms) and delayed private login timer (200 ms)
+ * cancel on disconnect / supersede / domain-switch wait and check socket + _connectSeq ownership */
+(() => {
+    const fxEnv = (loggedIn) => {
+        const calls = [];
+        const stub = mkStub();
+        const w = { now: 0, timers: [], tid: 0, sockets: [] };
+        const setTimeout_ = (fn, ms) => { const id = ++w.tid; w.timers.push({ id, fn, at: w.now + (ms || 0) }); return id; };
+        const clearTimeout_ = (id) => { const i = w.timers.findIndex(x => x.id === id); if (i >= 0) w.timers.splice(i, 1); };
+        class WS { constructor(u) { this.url = u; this.readyState = 1; w.sockets.push(this); } send() { } close() { this.readyState = 3; } }
+        WS.CONNECTING = 0; WS.OPEN = 1; WS.CLOSING = 2; WS.CLOSED = 3;
+        let LM;
+        const masterLogins = [];
+        const win = new Proxy({
+            agarioUID: loggedIn ? 'uid' : '', expandingLandUID: '', logout() { }, _lmReplayQuiet: false,
+            master: { login: () => masterLogins.push({ ws: LM.ws, seq: LM._connectSeq }) },
+            core: { connect: (u) => LM.connect(u) }
+        }, { get: (t, k) => k in t ? t[k] : stub, set: (t, k, v) => { t[k] = v; return true; } });
+        const base = {
+            window: win, master: win.master, WebSocket: WS, setTimeout: setTimeout_, clearTimeout: clearTimeout_,
+            setInterval: () => 0, clearInterval: () => { }, console: { log() { }, warn() { }, error() { } },
+            Date: { now: () => w.now }, Math: Object.assign(Object.create(Math), { random: () => 0.5 }),
+            Object, Array, String, Number, Boolean, JSON, parseInt, URL, URLSearchParams, Promise, DataView, ArrayBuffer, undefined, Error,
+            _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs,
+            application: new Proxy({ Socket3connect: (u) => calls.push('s3:' + u), createView: (n) => new DataView(new ArrayBuffer(n)) }, { get: (t, k) => k in t ? t[k] : () => stub }),
+            pauseVideos: () => calls.push('pv'), Universalchatfix: () => calls.push('ucf'), preEmbPassword: () => calls.push('pep')
+        };
+        const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (k in t ? t[k] : stub) });
+        const onOpenSrc = cut(src, '        onOpen() {\n', '        onError(t) {');
+        LM = Object.assign(new Function('scope', 'with (scope) { return ({' + methods + ',\n' + onOpenSrc + '}); }')(scope), {
+            flushCellsData() { }, replayfunctions() { }, flushMegaFFAscore() { }, _lmResetFreezeDetector() { }, _lmNetDiagEnd() { },
+            createView: (n) => new DataView(new ArrayBuffer(n)),
+            isSocketOpen() { return !!(this.socket && this.socket.readyState === 1); },
+            sendMessage() { return true; }, onMessage() { }, mapEvent: {}, decayInfo: {}, _lmNetDiagStart() { },
+            protocolVersion: 23, clientVersion: 31200
+        });
+        base.LM = LM;
+        const run = (t) => { for (;;) { w.timers.sort((x, y) => x.at - y.at); if (!w.timers.length || w.timers[0].at > t) break; const x = w.timers.shift(); w.now = x.at; x.fn(); } w.now = t; };
+        return { w, LM, calls, masterLogins, run };
+    };
+
+    // #48: rapid A -> B cancels A's 100ms timer; only B fires
+    const e1 = fxEnv(false);
+    e1.LM.connect('wss://one.example:8080');
+    e1.LM.connect('wss://two.example:8080');
+    e1.run(150);
+    const rapidOk = JSON.stringify(e1.calls) === JSON.stringify(['s3:wss://two.example:8080', 'pv', 'ucf', 'pep']);
+    // #48: disconnect before 100ms cancels pending timer
+    e1.calls.length = 0;
+    e1.LM.connect('wss://three.example:8080');
+    e1.LM.closeConnection();
+    e1.run(400);
+    const closeOk = e1.calls.length === 0;
+    // #48: A followed by B entering _accountDomainSwitchTimer (500ms wait) cancels A's 100ms timer immediately
+    const e2 = fxEnv(true);
+    e2.LM.connect(AG);
+    e2.LM.connect('wss://priv.example:8080'); // triggers unsupported-server logout 500ms delay before _connectSeq increments
+    e2.run(200);
+    const switchWaitOk = e2.calls.length === 0;
+    check('#48: rapid switch, closeConnection and domain-switch wait cancel stale 100ms UI/video callbacks',
+        rapidOk && closeOk && switchWaitOk, JSON.stringify({ rapidOk, closeOk, switchWaitOk, c1: e1.calls, c2: e2.calls }));
+
+    // #47: onOpen 200ms master.login fallback checks socket, _connectSeq, readiness and serverType
+    const e3 = fxEnv(false);
+    e3.LM.connect('wss://priv-a.example:8080'); e3.LM.onOpen(); // same private socket stays open -> logs in
+    e3.run(250);
+    const samePrivOk = e3.masterLogins.length === 1 && e3.masterLogins[0].ws === 'wss://priv-a.example:8080';
+    e3.masterLogins.length = 0;
+    e3.LM.connect('wss://priv-a.example:8080'); e3.LM.onOpen();
+    e3.LM.connect(EL); // switch to EL within 200ms cancels priv-a login
+    e3.run(500);
+    const switchToElOk = e3.masterLogins.length === 0;
+    e3.LM.connect(AG); e3.LM.onOpen(); // official agar.io uses opcode 241, not 200ms timer
+    e3.LM.connect(EL); e3.LM.onOpen(); // EL uses LW beacon
+    e3.run(800);
+    const noAgElOk = e3.masterLogins.length === 0;
+    e3.LM.connect('wss://priv-b.example:8080'); e3.LM.onOpen();
+    e3.LM.closeConnection(); // disconnect before 200ms
+    e3.run(1100);
+    const discOk = e3.masterLogins.length === 0;
+    e3.LM.connect('wss://priv-c.example:8080'); e3.LM.onOpen();
+    e3.LM.isLegendWorld = true; // beacon promoted connection to Expanding Land before 200ms
+    e3.run(1400);
+    const beaconOk = e3.masterLogins.length === 0;
+    check('#47: delayed login fires once on unchanged open private socket and cancels on switch, EL/agario, close or beacon',
+        samePrivOk && switchToElOk && noAgElOk && discOk && beaconOk,
+        JSON.stringify({ samePrivOk, switchToElOk, noAgElOk, discOk, beaconOk, logins: e3.masterLogins }));
 })();
 
 /* AM-2: picking a region runs changeregion once (Private ran it twice: two deleteGamemode, two

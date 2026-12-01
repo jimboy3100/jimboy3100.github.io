@@ -694,6 +694,47 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     check('paused replay -> live: the live game is live again', /massUpdate:live$/.test(e.ctxLog[e.ctxLog.length - 1]));
   }
   {
+    /* #46: replayfunctions uses authoritative connection ws/_lmConnState instead of UI #server-token or URL substring */
+    const e = driverEnv();
+    const k = e.add('wss://f.example/1', small);
+    e.start(k, 0, true);
+    e.advance(200);
+    e.RS.drive.pause();
+    e.advance(100);
+    // Live URL containing 'replay' in path/query still disposes Replay Studio and records under live identity
+    e.g.$ = () => ({ val() { return 'wss://live.example/replay?match=1'; }, trigger() { }, hide() { }, text: () => '' });
+    e.l.ws = 'wss://live.example/replay?match=1';
+    e.l._lmConnState = 'open';
+    vm.runInContext('({' + coreSrc.rf.replace(/,\s*$/, '') + '}).replayfunctions', e.g).call(e.l);
+    const sLiveReplayPath = e.st();
+    const liveWithReplayPath = !sLiveReplayPath.driving && e.l.playingReplayServer === null &&
+      e.g._lmRecLive === true && e.g.temporaryRecordedProtocol === 'wss://live.example/replay?match=1';
+
+    // Absent #server-token during replay must NEVER create RecordedProtocol[''] or _lmRecLive
+    e.g.$ = () => ({ val() { return ''; }, trigger() { }, hide() { }, text: () => '' });
+    e.l._lmConnState = 'replay';
+    e.l.ws = 'wss://imsolo.pro.replay:2000';
+    vm.runInContext('({' + coreSrc.rf.replace(/,\s*$/, '') + '}).replayfunctions', e.g).call(e.l);
+    const replayNoBoxOk = e.g._lmRecLive === false && e.g.temporaryRecordedProtocol === null && !('' in e.g.RecordedProtocol);
+
+    // Practice session & imsolo.pro:2109/ excluded cleanly; edited token field cannot hijack live recording ownership
+    e.l._lmConnState = 'practice';
+    e.l.ws = 'lm-practice://local';
+    vm.runInContext('({' + coreSrc.rf.replace(/,\s*$/, '') + '}).replayfunctions', e.g).call(e.l);
+    const practiceExcl = e.g._lmRecLive === false && e.g.temporaryRecordedProtocol === null;
+    e.l._lmConnState = 'open';
+    e.l.ws = 'wss://imsolo.pro:2109/arena';
+    vm.runInContext('({' + coreSrc.rf.replace(/,\s*$/, '') + '}).replayfunctions', e.g).call(e.l);
+    const port2109Excl = e.g._lmRecLive === false && e.g.temporaryRecordedProtocol === null;
+    e.g.$ = () => ({ val() { return 'replay^typed-in-box'; }, trigger() { }, hide() { }, text: () => '' });
+    e.l.ws = 'wss://live.example:443';
+    e.l.serverToken = 'live-tok-443';
+    vm.runInContext('({' + coreSrc.rf.replace(/,\s*$/, '') + '}).replayfunctions', e.g).call(e.l);
+    const taintedBoxFallback = e.g._lmRecLive === true && e.g.temporaryRecordedProtocol === 'live-tok-443';
+    check('#46: replayfunctions uses connection identity ' + JSON.stringify({ liveWithReplayPath, replayNoBoxOk, practiceExcl, port2109Excl, taintedBoxFallback, ws: e.l.ws, recLive: e.g._lmRecLive, tok: e.g.temporaryRecordedProtocol }),
+      liveWithReplayPath && replayNoBoxOk && practiceExcl && port2109Excl && taintedBoxFallback);
+  }
+  {
     /* a recording imported (or opened from the library) while another plays: the new one plays as its own replay */
     const e = driverEnv();
     const k1 = e.add('wss://g.example/1', small);

@@ -123,7 +123,7 @@ interface LmConnection {
     /* the mouse target (autoplay: cell / target2, world coordinates); false or nothing when none went out */
     sendPosition(cell?: { x: number; y: number } | null, target2?: LmApTarget | null, specialcommand?: unknown, periodic?: boolean): false | void;
     /* the login token (opcode oW, default 102; options: 2 Facebook, 4 Google), once per connection */
-    sendAccessToken(shapes: string, options: number, oW?: number): void;
+    sendAccessToken(shapes: string, options: number, oW?: number): boolean;
     sendFbToken(token: string): void;
     sendGplusToken(token: string): void;
     sendRecaptcha(token: string): void;
@@ -160,7 +160,11 @@ interface LmConnection {
     _connOpenTime?: number;
     /* account-domain switch (official agar.io <-> Expanding Land): the logout wait and its target */
     _accountDomainSwitchTimer?: number | null;
+    _lmConnFxTimer?: number | null;
+    _lmLoginTimer?: number | null;
+    _lmAuthSentSeq?: number;
     _resumeAccountDomainSwitchTarget?: string;
+    serverToken?: string;
     _lmLastAccountDomain?: 'official' | 'expandingland';
     /* keepalive and connect timers (cleared on close) */
     pingInterval?: number | null;

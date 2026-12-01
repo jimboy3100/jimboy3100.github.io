@@ -452,7 +452,9 @@ function _lmRecTokenOk() {
     }
     m.gen = _lmTokGen;
     m.el = el && el._lmValWatch ? el : null;
-    return (m.ok = !v.includes("replay") && !v.includes("imsolo.pro:2109/"));
+    var _tv = v.trim();
+    return (m.ok = !/^(?:replay(?:\^|$)|(?:wss?:\/\/)?imsolo\.pro\.replay(?:[:/?#]|$))/i.test(_tv) &&
+        !/^(?:wss?:\/\/)?imsolo\.pro:2109(?:\/|$)/i.test(_tv));
 }
 /* The box's value, or the current server's while the box keeps the player's typing. */
 /** @param {string} id @returns {string} */

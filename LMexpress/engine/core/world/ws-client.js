@@ -189,6 +189,8 @@
                     /* the player's choice wins over a pending auto-reconnect of the old server
                      * (it fired in the 500 ms wait and reopened the old server) */
                     if (this._reconnTimer) { clearTimeout(this._reconnTimer); this._reconnTimer = null; }
+                    if (this._lmConnFxTimer) { clearTimeout(this._lmConnFxTimer); this._lmConnFxTimer = null; }
+                    if (this._lmLoginTimer) { clearTimeout(this._lmLoginTimer); this._lmLoginTimer = null; }
                     this._lmReconnWs = null;
                     this._lmReconnGaveUpWs = null;
 
@@ -233,14 +235,10 @@
             }
 
             var app = this;
-            setTimeout(function () {
-                application.Socket3connect(t);
-                pauseVideos()
-                if (typeof Universalchatfix === 'function') {
-                    Universalchatfix()
-                    preEmbPassword()
-                }
-            }, 100);
+            if (this._lmConnFxTimer) {
+                clearTimeout(this._lmConnFxTimer);
+                this._lmConnFxTimer = null;
+            }
             /*
              * ═══════════════════════════════════════════════════════════════
              * RESET MAP ORIENTATION STATE FOR THE NEW ARENA
@@ -426,6 +424,7 @@
              * of the main socket, so it must not survive into a new connection. */
             window.mainPlayerDeadMbActive = false;
             this.accessTokenSent = false;
+            this._lmAuthSentSeq = _connectSeq;
             /* Account requests wait for this connection's login response (type 11). */
             this.loginConfirmed = false;
             this._questActivationSent = {};
@@ -437,6 +436,18 @@
             this._lmFullBorder = null;
             this.isLegendWorld = false; // reset Expanding Land state on new connection
             LM.isLegendWorld = false;    // ALSO reset on the LM object (separate from legendmod)
+            var _fxSeq = this._connectSeq;
+            var _fxTarget = t;
+            this._lmConnFxTimer = setTimeout(function () {
+                app._lmConnFxTimer = null;
+                if (app._connectSeq !== _fxSeq || app._lmConnState === 'practice' || app._lmConnState === 'idle' || app._lmConnState === 'closing') return;
+                application.Socket3connect(_fxTarget);
+                pauseVideos();
+                if (typeof Universalchatfix === 'function') {
+                    Universalchatfix();
+                    preEmbPassword();
+                }
+            }, 100);
             /* the Expanding Land beacon / border mode outlived it on a connect that bypassed the
              * menu (server search, a URL): back to the selected mode, and the beacon sets it again */
             if (this.gameMode === ':expandingland' || this.gameMode === ':teams') {
@@ -1153,12 +1164,19 @@
              * (opcode 240+'LW') arrives — see the LW beacon handler in
              * the default: case of the message switch.
              * For OTHER private servers (imsolo etc.), use a delayed fallback. */
+            if (this._lmLoginTimer) { clearTimeout(this._lmLoginTimer); this._lmLoginTimer = null; }
             if (window.master && window.master.login) {
                 /* Only use timeout fallback for NON-EL private servers.
-                 * EL triggers login from the LW beacon handler instead. */
-                if (this.serverType !== 'expandingland') {
-                    setTimeout(function () {
-                        window.master.login();
+                 * Official agar.io uses opcode 241 and EL triggers login from the LW beacon handler. */
+                if (this.serverType !== 'expandingland' && this.serverType !== 'agario' && !this.isLegendWorld) {
+                    var _loginSelf = this;
+                    var _loginSock = this.socket;
+                    var _loginSeq = this._connectSeq;
+                    this._lmLoginTimer = setTimeout(function () {
+                        _loginSelf._lmLoginTimer = null;
+                        if (_loginSelf.socket !== _loginSock || _loginSelf._connectSeq !== _loginSeq || !_loginSelf.isSocketOpen()) return;
+                        if (_loginSelf.serverType === 'expandingland' || _loginSelf.serverType === 'agario' || _loginSelf.isLegendWorld || _loginSelf._lmConnState === 'practice') return;
+                        if (window.master && window.master.login) window.master.login();
                     }, 200);
                 }
             }
@@ -2250,9 +2268,14 @@
             if ((this.clientKey || !this.connectionIntegrity) && (this.serverType !== 'sigmally' || this.sigHandshakeDone)) this._lmConnTo('open', 'server data');
         },
         replayfunctions() {
+            var _rfHost = typeof _lmAddrParts === 'function'
+                ? _lmAddrParts(this.ws || '').host
+                : String(this.ws || '').replace(/^[a-z]+:\/\//i, '').split(/[/?#:]/)[0].toLowerCase();
+            var _rfIsReplay = _rfHost === 'imsolo.pro.replay' || this._lmConnState === 'replay';
+            var _rfIsPractice = this._lmConnState === 'practice' || (typeof this.ws === 'string' && this.ws.indexOf('lm-practice:') === 0);
             /* a live server was joined: the replay is left (Replay Studio ends its session at once:
              * the recording's skins go before the live cells come, replayStop 'left') */
-            if (this.ws && !this.ws.includes("replay")) {
+            if (this.ws && !_rfIsReplay) {
                 if (window.LMReplayStudio && typeof window.LMReplayStudio.dispose === 'function') { try { window.LMReplayStudio.dispose('left'); } catch (e) { } }
                 if (window._lmEvReplayOn && typeof _lmEvReplay === 'function') _lmEvReplay(false, 'left');
                 window._lmReplayPaused = false;
@@ -2260,12 +2283,22 @@
                  * as the playing one (it was, until the next replay) */
                 this.playingReplayServer = null;
             }
-            //if (!window.RecordedProtocol[$("#server-token").val()]){
-            //console.log('a'+$("#server-token").val())		
-            //window.temporaryRecordedProtocol2 = window.temporaryRecordedProtocol
-            /* the connected server, also while the player types another address in the box */
-            var _lmTok = _lmTokenBoxValue('server-token');
-            if (!_lmTok.includes("replay") && !_lmTok.includes("imsolo.pro:2109/")) {
+            /* Use authoritative connection identity for replay/practice/excluded-port detection; fall
+             * back to the token box for live slot naming, or to connected serverToken/ws if absent/tainted. */
+            var _lmBoxTok = _lmTokenBoxValue('server-token');
+            var _rfImsolo2109 = typeof this.ws === 'string'
+                ? (_rfHost === 'imsolo.pro' && /^(?:wss?:\/\/)?imsolo\.pro:2109(?:\/|$)/i.test(this.ws))
+                : _lmBoxTok.includes('imsolo.pro:2109/');
+            var _rfExcluded = _rfIsReplay || _rfIsPractice || _rfImsolo2109 || (typeof this.ws !== 'string' && _lmBoxTok.includes('replay'));
+            if (!_rfExcluded) {
+                var _lmTok = (_lmBoxTok && !_lmBoxTok.includes('replay') && !_lmBoxTok.includes('imsolo.pro:2109/'))
+                    ? _lmBoxTok
+                    : String(this.serverToken || this.ws || '');
+                if (!_lmTok) {
+                    window.temporaryRecordedProtocol = null;
+                    window._lmRecLive = false;
+                    return;
+                }
                 /* every connect attempt opened a new slot: 5 failed reconnects pushed every real
                  * recording out of the list of 5. A slot that got almost nothing (10 packets or
                  * fewer, hidden in the replay list anyway) is dropped first. */
@@ -2332,7 +2365,8 @@
                     delete window.RecordedArenasSpecifications[_lmOldArena];
                 }
             } else {
-                /* a replay or an unrecorded connection: no Studio samples */
+                /* a replay, practice, or an unrecorded connection: clear slot and Studio samples */
+                window.temporaryRecordedProtocol = null;
                 window._lmRecLive = false;
             }
 
@@ -2382,6 +2416,14 @@
             if (this._reconnStabilityTimer) {
                 clearTimeout(this._reconnStabilityTimer);
                 this._reconnStabilityTimer = null;
+            }
+            if (this._lmConnFxTimer) {
+                clearTimeout(this._lmConnFxTimer);
+                this._lmConnFxTimer = null;
+            }
+            if (this._lmLoginTimer) {
+                clearTimeout(this._lmLoginTimer);
+                this._lmLoginTimer = null;
             }
             if (this.socket) {
                 /* no close event comes (handlers dropped below): the freeze detector starts again here */
@@ -3455,22 +3497,26 @@
              * gets the session disconnected. The flag is reset by connect()
              * and by master.logout().
              */
-            if (LM.accessTokenSent) {
-                return;
+            if (!shapes || typeof shapes !== 'string') {
+                return false;
+            }
+            var _authSeq = this._connectSeq || 0;
+            if (this.accessTokenSent && (this._lmAuthSentSeq === undefined || this._lmAuthSentSeq === _authSeq)) {
+                return false;
             }
             if (!this.isSocketOpen()) {
-                return;
+                return false;
             }
             /* The agar.io login token is only for agar.io and Expanding Land; never send it
              * (unencrypted) to Imsolo, Agar2, Garix, Sigmally, Senpa or private servers. */
             /* Expanding Land (also when only its beacon said so) only on an Expanding Land host:
              * any server can send the beacon. */
             if (!(this.serverType === 'agario' || ((this.serverType === 'expandingland' || this.isLegendWorld) && this._lmElTokenHost === true))) {
-                return;
+                return false;
             }
             /* sendMessage() silently drops packets until the 241 key exists. */
             if (this.connectionIntegrity && !this.clientKey) {
-                return;
+                return false;
             }
             if (!oW) {
                 oW = 102;
@@ -3501,9 +3547,10 @@
                     var _lmPos = 1;
                     for (var _lmH = 0; _lmH < _lmHead.length; _lmH++) _lmView.setUint8(_lmPos++, _lmHead.charCodeAt(_lmH));
                     for (var _lmT = 0; _lmT < shapes.length; _lmT++) _lmView.setUint8(_lmPos++, shapes.charCodeAt(_lmT) & 0xFF);
-                    this.sendMessage(_lmView);
-                    LM.accessTokenSent = true;
-                    return;
+                    if (this.sendMessage(_lmView) === false) return false;
+                    this.accessTokenSent = true;
+                    this._lmAuthSentSeq = _authSeq;
+                    return true;
                 }
             }
             var curr = shapes.length;
@@ -3533,8 +3580,10 @@
             //console.log(data); 
             data = new Uint8Array(data);
             var raw_basefont = new DataView(data.buffer);
-            this.sendMessage(raw_basefont);
-            LM.accessTokenSent = true;
+            if (this.sendMessage(raw_basefont) === false) return false;
+            this.accessTokenSent = true;
+            this._lmAuthSentSeq = _authSeq;
+            return true;
         },
         sendFbToken(token) {
             //                console.log("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLM, " Facebook token: " + token);
