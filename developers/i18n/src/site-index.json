@@ -6888,61 +6888,78 @@
     "en": "Recommended installation"
   },
   "site.index.installTitle": {
-    "en": "Install Legend Mod for Agar.io"
+    "en": "Install Legend Mod for Agar.io",
+    "el": "Εγκατάσταση Legend Mod για Agar.io"
   },
   "site.index.installIntro": {
     "en": "Install Tampermonkey, install the Legend Express userscript, then open Agar.io. Already using Tampermonkey? Install or update directly."
   },
   "site.index.installBegin": {
-    "en": "New user? Start here"
+    "en": "New user? Start here",
+    "el": "Νέος χρήστης; Ξεκινήστε εδώ"
   },
   "site.index.installMainButton": {
-    "en": "Install / update Legend Mod"
+    "en": "Install / update Legend Mod",
+    "el": "Εγκατάσταση / ενημέρωση Legend Mod"
   },
   "site.index.installOtherScripts": {
-    "en": "Optional scripts and tools"
+    "en": "Optional scripts and tools",
+    "el": "Προαιρετικά scripts και εργαλεία"
   },
   "site.index.installGuideTitle": {
     "en": "Install Legend Express userscript"
   },
   "site.index.installManager": {
-    "en": "Install Tampermonkey"
+    "en": "Install Tampermonkey",
+    "el": "Εγκατάσταση Tampermonkey"
   },
   "site.index.installManagerDesc": {
-    "en": "Choose your browser. If you already have Tampermonkey, continue to step 2."
+    "en": "Choose your browser. If you already have Tampermonkey, continue to step 2.",
+    "el": "Επιλέξτε τον browser σας. Αν έχετε ήδη Tampermonkey, συνεχίστε στο βήμα 2."
   },
   "site.index.installPermissions": {
-    "en": "Enable Developer Mode or Allow User Scripts"
+    "en": "Enable Developer Mode or Allow User Scripts",
+    "el": "Ενεργοποίηση Developer Mode ή Allow User Scripts"
   },
   "site.index.installPermissionsDesc": {
-    "en": "Open your browser extensions page: chrome://extensions in Chrome or edge://extensions in Edge."
+    "en": "Open your browser extensions page: chrome://extensions in Chrome or edge://extensions in Edge.",
+    "el": "Ανοίξτε τη σελίδα επεκτάσεων: chrome://extensions στο Chrome ή edge://extensions στο Edge."
   },
   "site.index.installPermissionHelp": {
-    "en": "Permission help"
+    "en": "Permission help",
+    "el": "Βοήθεια για τις άδειες"
   },
   "site.index.installMainScript": {
-    "en": "Install Legend Express"
+    "en": "Install Legend Express",
+    "el": "Εγκατάσταση Legend Express"
   },
   "site.index.installMainScriptDesc": {
-    "en": "Open the main userscript and confirm Install or Update in Tampermonkey. Disable competing main Agar.io mods or extensions to avoid conflicts."
+    "en": "Open the main userscript and confirm Install or Update in Tampermonkey. Disable competing main Agar.io mods or extensions to avoid conflicts.",
+    "el": "Ανοίξτε το κύριο userscript και επιβεβαιώστε Install ή Update στο Tampermonkey. Απενεργοποιήστε άλλα κύρια mods ή επεκτάσεις του Agar.io για αποφυγή συγκρούσεων."
   },
   "site.index.installPlay": {
-    "en": "Open Agar.io"
+    "en": "Open Agar.io",
+    "el": "Άνοιγμα Agar.io"
   },
   "site.index.installPlayDesc": {
-    "en": "Open or reload Agar.io. Make sure Legend Express is enabled in Tampermonkey. You do not need to install the optional scripts below."
+    "en": "Open or reload Agar.io. Make sure Legend Express is enabled in Tampermonkey. You do not need to install the optional scripts below.",
+    "el": "Ανοίξτε ή ανανεώστε το Agar.io. Βεβαιωθείτε ότι το Legend Express είναι ενεργό στο Tampermonkey. Τα προαιρετικά scripts παρακάτω δεν απαιτούνται."
   },
   "site.index.installOpenGame": {
-    "en": "Open Agar.io"
+    "en": "Open Agar.io",
+    "el": "Άνοιγμα Agar.io"
   },
   "site.index.installTrouble": {
-    "en": "Not loading?"
+    "en": "Not loading?",
+    "el": "Δεν φορτώνει;"
   },
   "site.index.installTroubleDesc": {
-    "en": "Check that Tampermonkey and Legend Express are enabled, check the permissions above, and reload the page."
+    "en": "Check that Tampermonkey and Legend Express are enabled, check the permissions above, and reload the page.",
+    "el": "Ελέγξτε ότι το Tampermonkey και το Legend Express είναι ενεργά, ελέγξτε τις άδειες και ανανεώστε τη σελίδα."
   },
   "site.index.alternateTitle": {
-    "en": "Other ways to play"
+    "en": "Other ways to play",
+    "el": "Άλλοι τρόποι παιχνιδιού"
   },
   "site.index.alternateIntro": {
     "en": "Choose one main installation method. You do not need the browser extension and userscript together."
@@ -6966,7 +6983,8 @@
     "en": "Play in browser"
   },
   "site.index.catalogTitle": {
-    "en": "Scripts and tools"
+    "en": "Scripts and tools",
+    "el": "Scripts και εργαλεία"
   },
   "site.index.catalogIntro": {
     "en": "These are optional products, not required steps for installing the main Legend Mod userscript. Read each description before installing."
@@ -6975,7 +6993,8 @@
     "en": "View script or tool"
   },
   "site.index.catalogDelta": {
-    "en": "For Delta users"
+    "en": "For Delta users",
+    "el": "Για χρήστες Delta"
   },
   "site.index.catalogDeltaDesc": {
     "en": "These scripts are intended for Delta-related features, not a second installation of the main mod."
@@ -6993,7 +7012,8 @@
     "en": "Skin rotation tool for Delta users."
   },
   "site.index.catalogSmall": {
-    "en": "Standalone and compatibility scripts"
+    "en": "Standalone and compatibility scripts",
+    "el": "Αυτόνομα scripts και scripts συμβατότητας"
   },
   "site.index.catalogSmallDesc": {
     "en": "Separate projects. Some features already exist in Legend Mod; install only when needed."
@@ -7035,7 +7055,8 @@
     "en": "A separate visual effects experiment, formerly called Cancer Script."
   },
   "site.index.catalogAppearance": {
-    "en": "Skins and themes"
+    "en": "Skins and themes",
+    "el": "Skins και θέματα"
   },
   "site.index.catalogAppearanceDesc": {
     "en": "Browse or prepare visual assets. No additional main script is required."
@@ -7167,10 +7188,12 @@
     "en": "Complete release history"
   },
   "site.index.elChecking": {
-    "en": "Checking"
+    "en": "Checking",
+    "el": "Έλεγχος"
   },
   "site.index.elUnavailable": {
-    "en": "Status unavailable"
+    "en": "Status unavailable",
+    "el": "Μη διαθέσιμη κατάσταση"
   },
   "site.index.mobileCurrent": {
     "en": "Open the standalone client on a phone or tablet for supported private servers. Touch controls load automatically. Official Agar.io requires a compatible installation on the Agar.io site."
@@ -7182,19 +7205,24 @@
     "en": "Legend Mod mobile controls"
   },
   "site.index.installQuickIntro": {
-    "en": "Already have Tampermonkey? Install or update directly. Otherwise, follow the four steps below."
+    "en": "Already have Tampermonkey? Install or update directly. Otherwise, follow the four steps below.",
+    "el": "Έχετε ήδη Tampermonkey; Εγκαταστήστε ή ενημερώστε απευθείας. Διαφορετικά, ακολουθήστε τα τέσσερα βήματα παρακάτω."
   },
   "site.index.projectSourceNote": {
-    "en": "Open source and developer resources"
+    "en": "Open source and developer resources",
+    "el": "Ανοικτός κώδικας και πόροι ανάπτυξης"
   },
   "site.index.installPermissionModern": {
-    "en": "Chrome 138 and newer: open Tampermonkey Details and turn on Allow User Scripts."
+    "en": "Chrome 138 and newer: open Tampermonkey Details and turn on Allow User Scripts.",
+    "el": "Chrome 138 και νεότερο: ανοίξτε τις λεπτομέρειες του Tampermonkey (Details) και ενεργοποιήστε το Allow User Scripts."
   },
   "site.index.installPermissionLegacy": {
-    "en": "Older Chrome and other Chromium browsers without that toggle: turn on Developer Mode at the top right of the extensions page."
+    "en": "Older Chrome and other Chromium browsers without that toggle: turn on Developer Mode at the top right of the extensions page.",
+    "el": "Παλαιότερο Chrome και άλλοι browsers Chromium χωρίς αυτή την επιλογή: ενεργοποιήστε το Developer Mode επάνω δεξιά στη σελίδα επεκτάσεων."
   },
   "site.index.installPermissionFinish": {
-    "en": "If Tampermonkey asks for additional permission to run userscripts, approve it. Firefox does not require the Chromium Developer Mode setting."
+    "en": "If Tampermonkey asks for additional permission to run userscripts, approve it. Firefox does not require the Chromium Developer Mode setting.",
+    "el": "Αν ζητηθεί πρόσθετη άδεια εκτέλεσης userscripts, εγκρίνετέ την. Ο Firefox δεν απαιτεί το Developer Mode του Chromium."
   },
   "site.index.catalogGreasyFork": {
     "en": "View on Greasy Fork"
