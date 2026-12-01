@@ -26,7 +26,7 @@ var defaultmapsettings = {
     eatPulse: true,               /* brief size pulse on the eater cell */
     animatedRainbowColor: false,
     autoZoom: false,
-    highDPI: false,
+    highDPI: true,                /* backing store at the screen's pixel ratio, at most 2x (resizeCanvas); off: CSS pixels, stretched (soft edges at 125-150 % scaling). The Battery saver preset turns it off; phones use the ratio either way */
     glAntialias: true,            /* WebGL anti-aliasing (MSAA); read when the GPU context is created */
     fpsLimit: 0,                  /* frames per second cap (0 = off): less heat/battery on laptops and phones */
     reducedMotion: true,          /* no death screen shake, death particles or Expanding Land entrance spin */

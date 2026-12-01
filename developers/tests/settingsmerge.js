@@ -85,6 +85,16 @@ check('mass: load of an old save with Short mass off -> exact, save rewritten', 
   check('performance mode on without a copy (storage was full): the values stay as saved', S.jellyPhisycs === false && !('performanceMode' in sv));
   sv = loadWith(Object.assign({}, D, { performanceMode: 'true', jellyPhisycs: false, videoSkins: true }), { jellyPhisycs: 'true', videoSkins: 'false' });
   check('performance mode "true" (an older save keeps a string) with a copy of strings: the effects come back too', S.jellyPhisycs === true && S.videoSkins === false && sv.jellyPhisycs === true && !('performanceMode' in sv));
+  /* High DPI on by default: a save holds every setting, so a saved off stays off (no migration);
+   * a save without the key gets the default */
+  S.highDPI = D.highDPI;
+  sv = loadWith(Object.assign({}, D, { highDPI: false }));
+  const dpiKeptOff = S.highDPI === false && sv.highDPI === false;
+  const dpiNoKey = Object.assign({}, D);
+  delete dpiNoKey.highDPI;
+  S.highDPI = D.highDPI;
+  loadWith(dpiNoKey);
+  check('High DPI: on by default; a saved off is kept, a save without it gets on', D.highDPI === true && dpiKeptOff && S.highDPI === true);
   ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, D, { shortMass: false, massFormat: 0 })));
   app.loadSettings();
 }

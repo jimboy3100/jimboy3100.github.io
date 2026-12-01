@@ -587,6 +587,22 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     app2.setSettings = realSet; ctx.toastr = oldT; ctx.textLanguage = {}; ctx.lmT = oldLmT;
     ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
   }
+  /* Battery saver turns the High DPI default off (the canvas resized), Undo turns it on again */
+  {
+    let rsz = 0;
+    const keep = {};
+    Object.keys(app2.lmPresets.battery.set).forEach(k => { keep[k] = S[k]; });
+    ctx.drawRender = { resizeCanvas() { rsz++; } };
+    S.highDPI = D.highDPI;
+    ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
+    row.handlers[0].call({ _preset: 'battery' });
+    const mid = S.highDPI, rMid = rsz;
+    undo.handlers[0].call({});
+    check('Battery saver: High DPI (on by default) off with a canvas resize; Undo puts it on with another',
+      D.highDPI === true && mid === false && rMid === 1 && S.highDPI === true && rsz === 2 && ctx.localStorage.getItem('lmPresetUndo') === null);
+    Object.assign(S, keep);
+    delete ctx.drawRender;
+  }
   S.showGrid = g0; S.macroFeeding = m0; app2.saveSettings = realSave; realSave.call(app2, S, 'ogarioSettings');
   ctx.$ = old$; ctx.document = oldDoc; delete app2.lmPresets.t;
 }
@@ -719,6 +735,21 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     ['showTop5', 'showStats', 'autoResp'].forEach(k => { S[k] = D[k]; });
     delete ctx.drawRender;
   }
+}
+
+// ── S5d High DPI on by default, through the one pixel ratio of resizeCanvas (at most 2x; phones
+// use the ratio either way; a quality scale below 1 lowers it)
+{
+  check('High DPI is on by default (sharp cells and skins at 125-150 % screen scaling)', D.highDPI === true);
+  const rc = main.indexOf('        resizeCanvas() {'), a = main.indexOf('var dpr =', rc), b = main.indexOf('var prevDpr', a);
+  const dprOf = rc < 0 || a < 0 || b < 0 ? null : new Function('defaultmapsettings', 'window', main.slice(a, b) + '\nreturn dpr;');
+  const at = (ms, w) => dprOf ? dprOf(ms, w) : NaN;
+  const off = Object.assign({}, D, { highDPI: false });
+  check('resizeCanvas: the default draws at the screen ratio, at most 2x',
+    !!dprOf && at(D, { devicePixelRatio: 1.25 }) === 1.25 && at(D, { devicePixelRatio: 1.5 }) === 1.5 && at(D, { devicePixelRatio: 3.5 }) === 2 && at(D, {}) === 1);
+  check('resizeCanvas: High DPI off draws CSS pixels on a computer; a phone keeps its ratio (at most 2x)',
+    at(off, { devicePixelRatio: 1.5 }) === 1 && at(off, { devicePixelRatio: 3, LM_IS_MOBILE: true }) === 2);
+  check('resizeCanvas: a quality scale below 1 still lowers the default ratio', at(D, { devicePixelRatio: 2, application: { canvasScale: 0.5 } }) === 1);
 }
 
 // ── S6 what a setting really does now (real setSettings, onPlay, onSpectate, setShowFood, key handler)
