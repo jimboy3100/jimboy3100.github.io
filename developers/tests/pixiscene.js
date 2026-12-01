@@ -1415,12 +1415,16 @@ b = adopted();
 
     pb.ctx.defaultmapsettings.webgl2Acceleration = true;
     Db.gl = {};
-    let candDestroyed = 0;
+    let candDestroyed = 0, initStarted;
+    const waitInit = new Promise((r) => { initStarted = r; });
     pb.win.PIXI = {
         VERSION: '8.23.0',
         WebGLRenderer: class {
             constructor() { this.name = 'webgl'; }
-            init(o) { this.context = { webGLVersion: 2 }; this.gl = o.context; return new Promise((_, r) => { rejInit = r; }); }
+            init(o) {
+                this.context = { webGLVersion: 2 }; this.gl = o.context;
+                return new Promise((_, r) => { rejInit = r; initStarted(); });
+            }
             destroy() { candDestroyed++; }
         }
     };
@@ -1430,23 +1434,16 @@ b = adopted();
     const Wc = Db._lmPixiWait;
     Wc.canvas.getContext = () => ({ getContextAttributes: () => ({ antialias: true }) });
     const pInit = Db._lmPixiStart();
-    asyncChecks.push(pInit.then(() => {
-        /* Switch off during pending init -> wait ended & candidate disposed once */
-        return null;
-    }));
-    /* Trigger tick cancel while pending */
-    setImmediate(() => {
+    asyncChecks.push(waitInit.then(() => {
         pb.ctx.defaultmapsettings.webgl2Acceleration = false;
-        pb.ctx.defaultmapsettings.pixiRenderer = false;
         Db._lmPixiTick(200);
         if (rejInit) rejInit(new Error('late reject'));
-    });
-    asyncChecks.push(new Promise((res) => setTimeout(() => {
+        return pInit;
+    }).then(() => {
         check('PX-11B: glOff cancels waiting made state and pending async candidate disposes once without permanent _lmPixiOff',
-            madeCancelOk && candDestroyed === 1 && !Db._lmPixiOff,
-            JSON.stringify({ madeCancelOk, candDestroyed, off: Db._lmPixiOff }));
-        res();
-    }, 30)));
+            madeCancelOk && candDestroyed === 1 && !Db._lmPixiOff && !Db._lmPixiWait,
+            JSON.stringify({ madeCancelOk, candDestroyed, off: Db._lmPixiOff, wait: !!Db._lmPixiWait }));
+    }));
 }
 
 /* PX-11C: P.bigTex tracks dimensions/version/URL without touching DOM img and retires swapped textures cleanly */
@@ -1581,6 +1578,36 @@ b = adopted();
     check('PX-12B/C/E: abort rolls back partial cell scene cleanly, text maintenance runs once per epoch, and OrdText shifts offsetY',
         abortOk && sameFrameOne && nextFrameTwo && noFalseHit && realHit,
         JSON.stringify({ abortOk, sameFrameOne, nextFrameTwo, noFalseHit, realHit, box: Array.from(O5.tb.subarray(0, 4)) }));
+}
+
+/* PX-13E: preculled single-color food fast path is bit-exact against slow path across sizes */
+{
+    const pf = page('?renderer=pixi', makeStorage()), Df = pf.dr;
+    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' +
+        method(land, '_lmFoodInst').replace(/,\s*$/, '') + '});', pf.ctx);
+    let bitExact = true;
+    for (const cnt of [0, 1, 16, 1500, 10000]) {
+        const Tf = {
+            n: cnt, px: new Float64Array(cnt), py: new Float64Array(cnt),
+            pr: new Float32Array(cnt), pg: new Int32Array(cnt),
+            cols: [[0.2, 0.6, 0.9]], visibleOnly: true, bx0: -500, by0: -500, bx1: 500, by1: 500
+        };
+        for (let i = 0; i < cnt; i++) {
+            Tf.px[i] = (i % 900) - 450;
+            Tf.py[i] = ((i * 7) % 900) - 450;
+            Tf.pr[i] = 10 + (i % 5);
+        }
+        const S1 = { data: null }, S2 = { data: null };
+        const n1 = Df._lmFoodInst(Tf, S1, -500, -500, 500, 500);
+        Tf.visibleOnly = false;
+        const n2 = Df._lmFoodInst(Tf, S2, -500, -500, 500, 500);
+        if (n1 !== n2 || n1 !== cnt) { bitExact = false; break; }
+        for (let i = 0; i < n1 * 7; i++) {
+            if (S1.data[i] !== S2.data[i]) { bitExact = false; break; }
+        }
+        if (!bitExact) break;
+    }
+    check('PX-13E: preculled single-color _lmFoodInst fast path matches slow path bit-for-bit across 0..10000 pellets', bitExact);
 }
 
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {

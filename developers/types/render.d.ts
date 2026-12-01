@@ -202,6 +202,8 @@ interface LmFoodFlat {
     map?: Map<string, number>;
     cols?: number[][];
     n?: number;
+    visibleOnly?: boolean;
+    bx0?: number; by0?: number; bx1?: number; by1?: number;
 }
 /* the instance buffer of one food list in the cull box x0..x1, y0..y1 (_lmFoodSlot / _lmFoodInst) */
 interface LmFoodSlot {

@@ -3385,6 +3385,8 @@
                 T.rb = rb;
                 T.fs = fs;
                 T.fc = fc;
+                T.visibleOnly = !main && T.ok;
+                if (T.visibleOnly) { T.bx0 = x0; T.by0 = y0; T.bx1 = x1; T.by1 = y1; }
             }
             var B = this._lmFoodBoxV || (this._lmFoodBoxV = [0, 0, 0, 0]);
             B[0] = x0; B[1] = y0; B[2] = x1; B[3] = y1;
@@ -3463,6 +3465,17 @@
          * order their first pellet in the box is met (one canvas fill per colour) */
         _lmFoodInst(T, S, x0, y0, x1, y1) {
             var n = T.n, px = T.px, py = T.py, pg = T.pg, G = T.cols.length, i, j, g, x, y, v = 0, k = 0;
+            /* Preculled non-main single-color list: pack instances in one pass when bounds match */
+            if (T.visibleOnly && G === 1 && T.bx0 === x0 && T.by0 === y0 && T.bx1 === x1 && T.by1 === y1) {
+                if (!S.data || S.data.length < n * 7) S.data = new Float32Array(Math.max(8192, n + (n >> 1)) * 7);
+                var out = S.data, col0 = T.cols[0], pr0 = T.pr;
+                for (i = 0; i < n; i++) {
+                    var o0 = i * 7;
+                    out[o0] = px[i]; out[o0 + 1] = py[i]; out[o0 + 2] = pr0[i];
+                    out[o0 + 3] = col0[0]; out[o0 + 4] = col0[1]; out[o0 + 5] = col0[2]; out[o0 + 6] = 1;
+                }
+                return n;
+            }
             if (!S.cnt || S.cnt.length < G) {
                 S.cnt = new Int32Array(G + 64);
                 S.at = new Int32Array(G + 64);

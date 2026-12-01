@@ -127,7 +127,7 @@
                 return;
             }
             var W = this._lmPixiWait;
-            if (!this._lmPixiWanted() || this._lmPixiOff) {
+            if (!this._lmPixiWanted() || this._lmPixiOff || this._lmGlOff()) {
                 if (W) this._lmPixiWaitEnd(W);
                 return;
             }
