@@ -7,6 +7,7 @@ from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+import json
 import posixpath
 import re
 import subprocess
@@ -75,7 +76,27 @@ def main():
     failures = []
     for name in pages:
         page = Page(name)
-        page.feed((ROOT / name).read_text(encoding="utf-8"))
+        source = (ROOT / name).read_text(encoding="utf-8")
+        page.feed(source)
+        if name == "skins/index.html":
+            match = re.search(r'<script type="application/json" id="lm-skin-catalogue-data">\s*(.*?)\s*</script>', source, re.S)
+            if not match:
+                failures.append((name, 0, "missing skin catalogue data"))
+            else:
+                data = json.loads(match[1])
+                expected = {"imgur", "hizliresim", "lowres", "vanillaskins"}
+                if not isinstance(data, dict) or set(data) != expected or not all(isinstance(v,list) and v for v in data.values()):
+                    failures.append((name, 0, "invalid skin catalogue categories"))
+                else:
+                    for category, urls in data.items():
+                        if category not in page.ids:
+                            failures.append((name, 0, f"missing skin category {category}"))
+                        for url in urls:
+                            if not isinstance(url,str) or urlsplit(url).scheme != "https" or not urlsplit(url).netloc:
+                                failures.append((name, 0, f"invalid skin URL in {category}"))
+                            else:
+                                counts["skin_entries"] += 1
+                                page.refs.append((0, "img", "data-original", url))
         page.close()
         failures.extend((name, line, msg) for line, msg in page.issues)
         for line, tag, attrs in page.controls:
@@ -111,7 +132,7 @@ def main():
     for name, line, msg in failures:
         print(f"{name}:{line}: {msg}")
     print(f"{len(pages)} managed pages; {counts['local']} local references; "
-          f"{counts['anchors']} same-page anchors; {counts['controls']} form controls; {counts['external']} external references (not fetched); "
+          f"{counts['skin_entries']} skin data entries; {counts['anchors']} same-page anchors; {counts['controls']} form controls; {counts['external']} external references (not fetched); "
           f"{len(failures)} issues")
     return bool(failures)
 
