@@ -321,12 +321,6 @@
         transition: background-color 0.4s var(--ease), color 0.4s var(--ease);
     }
     ::selection { background: var(--accent-light); color: #fff; }
-    /* the language list keeps the browser's white box: normalize.css made its text the page's,
-     * light under a dark or Legend Mod theme, so white on white; dark text like the open list.
-     * The language list's own rule (lm-i18n.js) needs relative colours (Safari 18, Chrome 125):
-     * older browsers drop it */
-    [data-lm-lang-picker] select { background-color: #fff; color: #1a1a1a; }
-
     /* LINKS — animated underline */
     a:not(.cta-primary), a:visited:not(.cta-primary), section a:not(.cta-primary), div a:not(.cta-primary), span a:not(.cta-primary),
     .skins-wrapper a:not(.btn):not(.cta-primary), section span a:not(.cta-primary) {
@@ -472,23 +466,7 @@
         display: flex; justify-content: center; align-items: center;
         gap: 0; padding: 10px; width: 100%; min-height: 100px;
     }
-    .hero-banner-wrap .icon-3d {
-        padding: 10px; color: #fff;
-        animation: icon3d 200ms 10;
-    }
-    .hero-banner-wrap .icon-3d:hover {
-        animation: icon3d 200ms infinite;
-    }
-    .hero-banner-wrap a {
-        background-image: none !important;
-    }
-    @keyframes icon3d {
-        0%   { filter: drop-shadow(5px 4px 0 #f44336) drop-shadow(-5px -6px 0 #2196f3); }
-        25%  { filter: drop-shadow(-5px -6px 0 #f44336) drop-shadow(5px 4px 0 #2196f3); }
-        50%  { filter: drop-shadow(5px -4px 0 #f44336) drop-shadow(-8px 4px 0 #2196f3); }
-        75%  { filter: drop-shadow(-8px -4px 0 #f44336) drop-shadow(-5px -4px 0 #2196f3); }
-        100% { filter: drop-shadow(-5px 0 0 #f44336) drop-shadow(5px -4px 0 #2196f3); }
-    }
+    .hero-banner-wrap a { background-image: none !important; }
     iframe.result-iframe { border-radius: var(--radius) !important;
         box-shadow: var(--shadow-lg); border: none !important; }
 
@@ -735,7 +713,7 @@ html.lm-themed-root #nav .active:hover { color: var(--lm-btn-tc) !important; }
 html.lm-themed-root #nav a:not(.active):hover, html.lm-themed-root .theme-toggle:hover, html.lm-themed-root .fallback-toggle:hover { background: color-mix(in srgb, var(--lm-mc) 8%, transparent) !important; }
 html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-btn-tc) !important; box-shadow: none; }</style>
 <link rel="alternate" type="application/ld+json" href="https://www.legendmod.ml/knowledge/graph.jsonld">
-<link rel="stylesheet" href="/css/website/home-refresh.css?v=e08fddc8e87f">
+<link rel="stylesheet" href="/css/website/home-refresh.css?v=75e0d1efb39d">
 <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
 <script src="/lib/lm-news-changelog.js?v=a1e99e1b0933" defer></script>
 <script type="application/ld+json">
@@ -1725,15 +1703,6 @@ GM_xmlhttpRequest({
             //window.open('https://jimboy3100.github.io/Lc/LcPartyMode.html', '_blank',' scrollbars=yes,menubar=no,width=800,height=550, resizable=yes,toolbar=no,location=no,status=no');	
             //}, 2000);
         }
-        setTimeout(function () {
-            (function () {
-                var link = document.querySelector("link[rel*='icon']") || document.createElement('link');
-                link.type = 'image/x-icon';
-                link.rel = 'shortcut icon';
-                link.href = '/LMexpress/assets/icons/icon32croped.ico.gif';
-                document.getElementsByTagName('head')[0].appendChild(link);
-            })();
-        }, 2000);
         // Theme preferences are shared with Clan and public documentation.
         (function () {
             const preference = window.LMPublicTheme;

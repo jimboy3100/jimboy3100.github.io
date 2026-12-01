@@ -319,7 +319,7 @@ body>section:first-of-type>section.lm-brand-header {
     padding:0!important;font-size:1.28rem!important;color:inherit!important;
     animation:none!important;text-shadow:none;
 }
-.lm-brand-header .hero-banner-wrap a:hover .icon-3d {animation:icon3d 200ms 2!important;}
+.lm-brand-header .hero-banner-wrap a:hover .icon-3d {color:var(--text)!important;}
 .lm-brand-header .hero-banner-wrap a:focus-visible {outline:3px solid var(--accent,#7c3aed);outline-offset:3px;}
 @media(max-width:700px) {
     body>section:first-of-type>section.lm-brand-header {padding:13px 8px 10px!important;}
@@ -330,8 +330,7 @@ body>section:first-of-type>section.lm-brand-header {
     .lm-brand-header .hero-banner-wrap .icon-3d {font-size:1.1rem!important;}
 }
 @media(prefers-reduced-motion:reduce) {
-    .lm-brand-header .hero-banner-wrap a:hover .icon-3d {animation:none!important;}
-    .lm-brand-header .hero-banner-wrap a {transition:none!important;}
+    .lm-brand-header .hero-banner-wrap a {transition:none!important;transform:none!important;}
 }
 
 /* Cohesive page width, visible clan link, and status contrast. */
@@ -682,4 +681,56 @@ html.lm-themed-root .lm-faq-item summary:hover {background:var(--lm-btn1)!import
     #expanding-land-promo::before,
     #expanding-land-promo .lm-el-orbit span {animation:none!important;}
     .lm-public-home .lm-brand-motion {transition:none!important;scale:1!important;}
+}
+
+
+/* Header controls: retain native language selection and all existing destinations.
+   Match the surrounding navigation in both themes, including older browsers. */
+.lm-public-home #nav ul {
+    width:100%;min-width:0;flex-wrap:wrap;white-space:normal;
+    padding:3px 8px;gap:4px;
+}
+.lm-public-home #nav li {min-width:0;max-width:100%;}
+.lm-public-home #nav a[name] {
+    min-height:42px;box-sizing:border-box;line-height:1.35;text-align:center;
+}
+.lm-public-home #nav a[name] span {overflow-wrap:anywhere;}
+.lm-public-home #nav li[data-lm-lang-picker] {display:flex;align-items:center;}
+.lm-public-home #nav select.lm-lang-select {
+    box-sizing:border-box;width:auto;min-width:108px;max-width:148px;
+    min-height:40px;padding:7px 9px;
+    border:1px solid var(--border-strong);border-radius:8px;
+    color:var(--text)!important;background:var(--bg-subtle)!important;
+    font:600 .82rem/1.35 var(--font);color-scheme:light;
+    transition:border-color .16s ease;
+}
+.lm-public-home.dark-theme #nav select.lm-lang-select {color-scheme:dark;}
+.lm-public-home #nav select.lm-lang-select option {
+    color:var(--text)!important;background:var(--bg-subtle)!important;
+}
+.lm-public-home #nav .theme-toggle {
+    box-sizing:border-box;min-width:40px;min-height:40px;
+    justify-content:center;padding:8px!important;
+    border:1px solid var(--border-strong)!important;border-radius:8px!important;
+    background:var(--bg-subtle)!important;color:var(--text-secondary)!important;
+}
+.lm-public-home #nav :is(select.lm-lang-select,.theme-toggle):hover {
+    border-color:var(--accent)!important;
+}
+.lm-public-home #nav :is(a[name],select.lm-lang-select,.theme-toggle):focus-visible {
+    outline:2px solid var(--lmweb-accent);outline-offset:-2px;
+}
+html.lm-themed-root .lm-public-home #nav :is(select.lm-lang-select,.theme-toggle),
+html.lm-themed-root .lm-public-home #nav select.lm-lang-select option {
+    color:var(--lm-btn-tc,#fff)!important;
+    background:var(--lm-btn1,#362854)!important;
+    border-color:var(--lm-tc2,#645080)!important;
+}
+@media(max-width:600px) {
+    .lm-public-home #nav ul {padding:3px 4px;gap:4px;}
+    .lm-public-home #nav a[name] {min-height:40px;padding:8px 10px!important;}
+    .lm-public-home #nav select.lm-lang-select {min-height:40px;}
+}
+@media(prefers-reduced-motion:reduce) {
+    .lm-public-home #nav :is(a[name],select.lm-lang-select,.theme-toggle) {transition:none!important;}
 }
