@@ -27,7 +27,7 @@ boot, loaders   play.html, engine/core/boot/*, engine/core/loader/feature-loader
 - **Engine core.** Four shared objects carry the engine, each spread over several files through
   `window._lmMergeDescriptors(obj, {...})`:
   `window.legendmod` (`LM`: connection, protocol, world; `core/world/*`),
-  `window.drawRender` (= `window.legendmod2`: canvas, WebGL, frame; `core/render/*`),
+  `window.drawRender` (= `window.legendmod2`: canvas, PixiJS (default) and WebGL, frame; `core/render/*`),
   `window.application` (menus, skins, profiles, minimap; `core/app/*`),
   `window.Settings` (theme; `core/settings/settings-theme.js`).
   Multibox units and Full Map tiles are `Spect` objects (`engine/spect.js`), each with its own socket,
@@ -64,7 +64,7 @@ All tags are parser-blocking classic scripts, in this order:
    `map-settings.js`, `settings-theme.js`, `app/*` (helpers, core, menu, skins, ppv7, chat-upload),
    `world/*` (cell-model, world-state, ws-client, packet-dispatcher, economy-handlers,
    world-cell-updates, profiler), `render/*` (el-map, webgl-init, shaders, land, shapes, text, cells,
-   frame, 2d-overlays), `input/*`, `boot/core-init.js`, `ui/*`, `replay/replay-runtime.js`,
+   pixi-init, pixi-cells, pixi-text, pixi-world, pixi-fx, frame, 2d-overlays; PixiJS itself lazily), `input/*`, `boot/core-init.js`, `ui/*`, `replay/replay-runtime.js`,
    `loader/feature-loaders.js` (starts the `L.load` features).
 6. `engine/ogario.v4.js` (bootloader), `hotkeysCommand.js`, `captcha.js`, `spect.js`, `autoplay.js`,
    `mergetimer.js`, `anti.js`, `ogario.v4.static.js` (runs `thelegendmodproject()`).

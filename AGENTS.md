@@ -85,7 +85,7 @@ Every changed JS file: `node --check <file>`. Then the node tests of the area (e
 | --- | --- |
 | Multibox, Full Map, spectators | [multibox README](LMexpress/engine/core/multibox/README.md#verification) |
 | Connection, protocol, world update | [world README](LMexpress/engine/core/world/README.md#verification) |
-| Rendering (WebGL2, Canvas2D) | [render README](LMexpress/engine/core/render/README.md#verification) |
+| Rendering (PixiJS, WebGL2, Canvas2D) | [render README](LMexpress/engine/core/render/README.md#verification) |
 | Settings, themes, profiles | [settings README](LMexpress/engine/core/settings/README.md#verification) |
 | Skins, application | [app README](LMexpress/engine/core/app/README.md#verification) |
 | Feature loading, loaders, public URLs | [loader README](LMexpress/engine/core/loader/README.md#verification) |

@@ -1,8 +1,9 @@
-# Render: WebGL2 and Canvas2D
+# Render: PixiJS, WebGL2 and Canvas2D
 
-The `window.drawRender` object (also `window.legendmod2`), spread over these files. Two renderers draw
-the same world: WebGL2 for the cell scene when a frame allows it, Canvas2D for everything else and as
-the fallback. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
+The `window.drawRender` object (also `window.legendmod2`), spread over these files. The GPU scene is
+drawn by PixiJS (the default renderer, below) or by WebGL2 (Settings "Renderer: PixiJS" off, or when
+PixiJS cannot run), for the cell scene when a frame allows it; Canvas2D draws everything else and is
+the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 
 ## Owner
 
@@ -58,17 +59,29 @@ the fallback. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 
 `node developers/tests/<name>.js`: `renderbatch.js`, `overlayfx.js`, `gltextstate.js`, `textskin.js`,
 `viewbounds.js`, `hotpaths.js`, `jelly.js`, `jellycadence.js`, `gridclear.js`, `spawnburst.js`,
-`frametime.js`, `weightcamera.js`, `skincache.js`, `fullmapgpu.js`, `cellcolors.js --no-chrome`. Headless Chrome checks (`glbatch.js`,
+`frametime.js`, `weightcamera.js`, `skincache.js`, `fullmapgpu.js`, `cellcolors.js --no-chrome`, `pixiscene.js`. Headless Chrome checks (`glbatch.js`, `glbatch.js --pixi`,
 `skinbanks.js`, `skinqueue.js`, `bench.js`) are for releases only.
 
-## Branch pixi-renderer (never merged into master)
+## PixiJS (the default renderer)
 
-A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen by `?renderer=pixi`
-(remembered in `localStorage.lmRenderer`; `?renderer=webgl` forgets it). Without it nothing changes.
+PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`) draws the GPU scene for every player unless the
+Settings switch "Renderer: PixiJS" (`pixiRenderer`, with Anti-aliasing) is off: then WebGL2 as before.
+`?renderer=pixi`, `=webgl` or `=canvas` chooses over the setting (remembered in
+`localStorage.lmRenderer` until the switch is changed; `canvas` is the WebGL renderer, as before).
 
-- `render-pixi-init.js`: the choice, the lazy load (`L.load('pixi')`, also started by
-  `feature-loaders.js`), the one PixiJS canvas in the place of `glCanvas` (no `gl` / `gridGl`),
-  resize, context loss, the bridge of `#canvas` (a sprite of it; `#canvas` itself gets
+- Start and fallback (`render-pixi-init.js`, `_lmPixiTick` at every frame start): `setCanvas` always
+  sets up WebGL, which draws until PixiJS is ready. PixiJS is loaded through the feature loader
+  (`L.load('pixi')`, never at boot, only with WebGL acceleration on) on a hidden canvas beside it;
+  once its async init is done, the start of the next frame hands over (`_lmPixiAdopt`: the WebGL
+  contexts lost and their canvases removed, their GL objects and skin / label caches dropped), and
+  that frame is drawn by PixiJS: no blank frame. If the library does not load, its init throws, the
+  GPU gives no WebGL2, or its context is lost and not restored within 5 s of frames (time with a
+  phone app or tab in the background is not counted), the WebGL renderer draws for the rest of the
+  page (`_lmPixiFail`, one console note, no toast). The switch changed applies at the next frame,
+  both ways, without a reload (`_lmPixiDrop` sets WebGL up as `setCanvas` does). Frames PixiJS cannot
+  draw yet are Canvas2D, as WebGL's are.
+- `render-pixi-init.js`: the choice, the lazy load, the one PixiJS canvas in the place of `glCanvas`
+  (no `gl` / `gridGl` while it draws), resize, context loss, the bridge of `#canvas` (a sprite of it; `#canvas` itself gets
   `filter: opacity(0)`, its taps stay), frame start and present (`render()` after `renderFrame`).
 - `render-pixi-cells.js`: bodies, viruses, ejected mass: the GLSL of `initWebGL` (`_lmGlslCell`) and
   the instance writer of `drawWebGLCellBatch` (`_lmCellPack`) in one instanced Mesh.
@@ -140,4 +153,4 @@ A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen b
   layers against Canvas2D, the Expanding Land land against `gridGl`, the ordered mode, Full Map rounds:
   no GL object, PixiJS texture, mesh or atlas page more from round to round; `--only TEXT` for some
   cases), `node developers/tests/fullmapgpu.js --pixi` (those Full Map rounds). Play it locally:
-  `node developers/tests/lib/bench-client.js --visible --query renderer=pixi`.
+  `node developers/tests/lib/bench-client.js --visible` (WebGL: `--query renderer=webgl`).
