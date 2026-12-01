@@ -2878,9 +2878,7 @@
              * The server's ProtocolLegacy parses <skin>nick format on spawn.
              * Only applied to ExpandingLand — other servers are unaffected. */
             var _isElTokenHost = function () {
-                if (self.isLegendWorld || self.serverType === 'expandingland') return true;
-                var el = /** @type {HTMLInputElement | null} */ (document.getElementById('server-token'));
-                return !!el && _lmAddrHostIs(el.value, 'expanding.land');
+                return Boolean(self.isLegendWorld || self.serverType === 'expandingland');
             };
             var _getSkinPrefix = function () {
                 if (!_isElTokenHost()) return '';
@@ -3176,8 +3174,7 @@
                 return;
             }
             // Default (agar.io / Expanding Land / other): <skin>nick format
-            var _lmSrvBox = /** @type {HTMLInputElement | null} */ (document.getElementById('server-token')); /* play.html's server box (none on a page without it) */
-            if (this.isLegendWorld || this.serverType === 'expandingland' || (!!_lmSrvBox && _lmAddrHostIs(_lmSrvBox.value, 'expanding.land'))) {
+            if (this.isLegendWorld || this.serverType === 'expandingland') {
                 this.flushCellsData(true);
             }
             /* Include skin in the join packet as <skin>nick format.
@@ -3389,27 +3386,6 @@
                      * before it (as the units, spect.js sendCursor). */
                     _lmKeep = !this.pause;
                 }
-                if (_lmKeep) {
-                    /* the aim that goes out now, minus the view centre; only finite values (no
-                     * view centre yet: the last offset stays) */
-                    var _lmKdx = cursorX - (window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(this.viewXTrue) : this.viewXTrue);
-                    var _lmKdy = cursorY - (window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(this.viewYTrue) : this.viewYTrue);
-                    if (Number.isFinite(_lmKdx) && Number.isFinite(_lmKdy)) {
-                        this.distX = _lmKdx;
-                        this.distY = _lmKdy;
-                    }
-                    /* Move to last target: the aim itself, in this socket's raw server space as it
-                     * goes out (Rotate Map and the camera do not change it), with the life and
-                     * connection it belongs to; only while the main player lives. Its own field:
-                     * _lmLastCursorX/Y and targetX/Y are written by other sends too. */
-                    if (this.play && typeof cursorX === 'number' && typeof cursorY === 'number' && Number.isFinite(cursorX) && Number.isFinite(cursorY)) {
-                        var _lmAp = this._lmAimPt || (this._lmAimPt = { x: 0, y: 0, life: 0, gen: 0 });
-                        _lmAp.x = cursorX;
-                        _lmAp.y = cursorY;
-                        _lmAp.life = this._lmLife || 0;
-                        _lmAp.gen = this._connectSeq || 0;
-                    }
-                }
                 /* The periodic timer now runs every 40 ms (the official client's rate). An unchanged
                  * cursor is skipped only if it went out less than 35 ms ago: with "< 40", timer
                  * jitter (a tick after 39 ms) skipped every other resend while the mouse rested.
@@ -3419,9 +3395,7 @@
                     _lmCursorNow - (this._lmLastCursorAt || 0) < 35) {
                     return;
                 }
-                this._lmLastCursorX = cursorX;
-                this._lmLastCursorY = cursorY;
-                this._lmLastCursorAt = _lmCursorNow;
+                var _lmCommitAim = false;
                 // Sigmally: cursor position via qe[16] + Int32 x,y + UInt32 0
                 if (this.serverType === 'sigmally' && this.sigOpcodeMap) {
                     var sigBuf = new ArrayBuffer(13);
@@ -3431,6 +3405,7 @@
                     sigDv.setInt32(5, cursorY, true);
                     sigDv.setUint32(9, 0, true);
                     this.isSocketOpen() && this.socket.send(sigBuf);
+                    _lmCommitAim = true;
                 } else if (this.serverType === 'senpa') {
                     // Senpa: opcode 20 + spectate(u8) + [unitId(u8) if !spectate] + x(i32) + y(i32)
                     var isSpec = this._senpaSpectate ? (this._senpaSpecMode || 1) : 0;
@@ -3444,6 +3419,7 @@
                     senpaDv.setInt32(so, cursorX, true); so += 4;
                     senpaDv.setInt32(so, cursorY, true);
                     this.isSocketOpen() && this.socket.send(senpaBuf);
+                    _lmCommitAim = true;
                 } else if (this.serverType === 'garix') {
                     // Garix: mouse packet includes tabID at bytes 1-2
                     // Server uses message.length to pick precision: 11=Int16, 15=Int32, 23=Float64
@@ -3454,13 +3430,40 @@
                     gv.setInt32(7, cursorY, true);
                     // bytes 11-14 unused padding (server only checks length)
                     this.sendBuffer(gv);
+                    _lmCommitAim = true;
                 } else {
                     var view = this.createView(13);
                     view.setUint8(0, 16);
                     view.setInt32(1, cursorX, true);
                     view.setInt32(5, cursorY, true);
                     view.setUint32(9, /** @type {number} */ (this.protocolKey), true); /* none (null): 0 */
-                    this.sendMessage(view);
+                    _lmCommitAim = this.sendMessage(view) === true;
+                }
+                if (_lmCommitAim) {
+                    this._lmLastCursorX = cursorX;
+                    this._lmLastCursorY = cursorY;
+                    this._lmLastCursorAt = _lmCursorNow;
+                    if (_lmKeep) {
+                        /* the aim that goes out now, minus the view centre; only finite values (no
+                         * view centre yet: the last offset stays) */
+                        var _lmKdx = cursorX - (window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(this.viewXTrue) : this.viewXTrue);
+                        var _lmKdy = cursorY - (window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(this.viewYTrue) : this.viewYTrue);
+                        if (Number.isFinite(_lmKdx) && Number.isFinite(_lmKdy)) {
+                            this.distX = _lmKdx;
+                            this.distY = _lmKdy;
+                        }
+                        /* Move to last target: the aim itself, in this socket's raw server space as it
+                         * goes out (Rotate Map and the camera do not change it), with the life and
+                         * connection it belongs to; only while the main player lives. Its own field:
+                         * _lmLastCursorX/Y and targetX/Y are written by other sends too. */
+                        if (this.play && typeof cursorX === 'number' && typeof cursorY === 'number' && Number.isFinite(cursorX) && Number.isFinite(cursorY)) {
+                            var _lmAp = this._lmAimPt || (this._lmAimPt = { x: 0, y: 0, life: 0, gen: 0 });
+                            _lmAp.x = cursorX;
+                            _lmAp.y = cursorY;
+                            _lmAp.life = this._lmLife || 0;
+                            _lmAp.gen = this._connectSeq || 0;
+                        }
+                    }
                 }
             }
             if (window.userBots.startedBots && window.userBots.isAlive) {

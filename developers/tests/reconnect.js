@@ -1504,9 +1504,9 @@ pending.push((async function () {
         check('R20-3/4: onClose() reconnects senpa.io / mi.com / garix.io by address text (as connect() types them), the others by host; a bare ffa.legendmod host is none',
             txt.senpa && txt.mi && txt.garix && !txt.ffaBare && txt.ffa && !txt.elQuery, JSON.stringify(txt));
 
-        /* ws-client sendNick / sendNick2 #server-token host check */
+        /* ws-client sendNick / sendNick2 accepted-connection identity (#72: never read #server-token box) */
         const nickFull = cut(wsSrc, '        sendNick(nick) {', '        sendPosition(');
-        const testSendNick = (tokenVal, viaNick2) => {
+        const testSendNick = (tokenVal, viaNick2, opts) => {
             let flushed = 0; const sent = [];
             const base = {
                 window: { unescape, encodeURIComponent, UserVanillaSkin: '', LM: null, lmT: k => k, disableIntegrity: false },
@@ -1524,24 +1524,26 @@ pending.push((async function () {
                 flushCellsData: (keep) => { if (keep) flushed++; },
                 createView: (n) => new DataView(new ArrayBuffer(n)),
                 sendMessage: (v) => { sent.push(Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)).map(b => String.fromCharCode(b)).join('')); }
-            });
+            }, opts || {});
             if (viaNick2) lm.sendNick2('me'); else lm.sendNick('me');
             return { flushed, pkt: sent[0] || '' };
         };
         const snSpoof = testSendNick('attacker.tld/?sip=expanding.land', false);
-        const snSub = testSendNick('expanding.land.attacker.tld/ws', false);
-        const snBad = testSendNick('evil^expanding.land', false);
-        const snLeg = testSendNick('eu.expanding.land/ws.lm', false);
-        const sn2Spoof = testSendNick('attacker.tld/?sip=expanding.land', true);
-        const sn2Bad = testSendNick('evil^expanding.land', true);
-        const sn2Leg = testSendNick('eu.expanding.land/ws.lm', true);
-        check('AI-14: sendNick / sendNick2 reject ?sip=expanding.land, invalid^host, and subdomain spoofs in #server-token',
+        const snOffEdited = testSendNick('eu.expanding.land/ws.lm', false, { serverType: 'agario' });
+        const snPrivEdited = testSendNick('eu.expanding.land/ws.lm', false, { serverType: 'private' });
+        const snRealEl = testSendNick('live-arena.agario.miniclippt.com', false, { serverType: 'expandingland' });
+        const snBeaconEl = testSendNick('', false, { serverType: 'private', isLegendWorld: true });
+        const sn2OffEdited = testSendNick('eu.expanding.land/ws.lm', true, { serverType: 'agario' });
+        const sn2PrivEdited = testSendNick('eu.expanding.land/ws.lm', true, { serverType: 'private' });
+        const sn2RealEl = testSendNick('', true, { serverType: 'expandingland' });
+        check('#72: sendNick / sendNick2 use accepted connection serverType/isLegendWorld, never edited #server-token',
             snSpoof.flushed === 0 && !snSpoof.pkt.includes('<https://') &&
-            snSub.flushed === 0 && !snSub.pkt.includes('<https://') &&
-            snBad.flushed === 0 && !snBad.pkt.includes('<https://') &&
-            snLeg.flushed === 1 && snLeg.pkt.includes('<https://www.legendmod.ml/skin.png>') &&
-            sn2Spoof.flushed === 0 && sn2Bad.flushed === 0 && sn2Leg.flushed === 1,
-            JSON.stringify({ snSpoof, snSub, snBad, snLeg, sn2Spoof, sn2Bad, sn2Leg }));
+            snOffEdited.flushed === 0 && !snOffEdited.pkt.includes('<https://') &&
+            snPrivEdited.flushed === 0 && !snPrivEdited.pkt.includes('<https://') &&
+            snRealEl.flushed === 1 && snRealEl.pkt.includes('<https://www.legendmod.ml/skin.png>') &&
+            snBeaconEl.flushed === 1 && snBeaconEl.pkt.includes('<https://www.legendmod.ml/skin.png>') &&
+            sn2OffEdited.flushed === 0 && sn2PrivEdited.flushed === 0 && sn2RealEl.flushed === 1,
+            JSON.stringify({ snSpoof, snOffEdited, snPrivEdited, snRealEl, snBeaconEl, sn2OffEdited, sn2PrivEdited, sn2RealEl }));
 
         /* app-menu.js setMainButtons + updateWorldSpecButton + onPlay() host checks */
         const menuSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-menu.js'), 'utf8').replace(/\r\n/g, '\n');

@@ -309,6 +309,91 @@ for (const how of ['terminate', 'beforecalculation']) {
             out(() => lm.sendPosition());
             check('    ... and P1 took its point again from its own aim', lm._lmAimPt && lm._lmAimPt.x === 9000 && lm._lmAimPt.y === 9000, JSON.stringify(lm._lmAimPt));
         }
+        /* #76: official main path (serverType "agario") commits _lmAimPt / distX / _lmLastCursor* ONLY
+         * when sendMessage(view) === true; a failed send never becomes the inactive target and never
+         * triggers 35 ms periodic suppression for that unsent point */
+        {
+            const { c, sent } = mk('target'), lm = c.legendmod;
+            const outPkt = (periodic) => { sent.length = 0; lm.sendPosition(undefined, undefined, undefined, periodic); return sent.join(); };
+            let sendResult = true;
+            lm.serverType = 'agario'; lm.integrity = true; lm.protocolKey = 0; lm.clientKey = 1;
+            lm.sendMessage = (v) => { sent.push('P1 ' + v.getInt32(1, true) + ',' + v.getInt32(5, true)); return sendResult; };
+            lm.cursorX = 4000; lm.cursorY = 1000;
+            const okA = outPkt(true);
+            sendResult = false;
+            lm.cursorX = 6500; lm.cursorY = 2200;
+            const failDirect = outPkt(false), failPeriodic = outPkt(true);
+            const ptAfterFail = lm._lmAimPt && [lm._lmAimPt.x, lm._lmAimPt.y].join(), dxAfterFail = lm.distX;
+            c.application.multiboxchange();
+            sendResult = true;
+            const inactAfterFail = outPkt(false);
+            c.application.multiboxchange();
+            const retryB = outPkt(true);
+            c.application.multiboxchange();
+            const inactAfterB = outPkt(false);
+            check('#76 official P1: failed send (false) neither retains B nor poisons distX/35ms retry; inactive sends A, then after B succeeds sends B',
+                okA === 'P1 4000,1000' && failDirect === 'P1 6500,2200' && failPeriodic === 'P1 6500,2200' &&
+                ptAfterFail === '4000,1000' && dxAfterFail === 3000 &&
+                inactAfterFail === 'P1 4000,1000' && retryB === 'P1 6500,2200' && inactAfterB === 'P1 6500,2200',
+                JSON.stringify({ okA, failDirect, failPeriodic, ptAfterFail, dxAfterFail, inactAfterFail, retryB, inactAfterB }));
+        }
+        /* #76: P6 secondary world->raw mirror + Rotate Map, conflicted transform, stale centre,
+         * Follow mouse, Crazy split lock ownership (_lmLockBy.to), and Full Map tile never taking target mode */
+        {
+            const e = env({ focus: null, mainAlive: true, units: 5, slots: true }), c = e.ctx, lm = c.legendmod, sent = [];
+            c.defaultmapsettings = { mbInactive: 'target' };
+            c.sent = sent; c.setInterval = (f) => { c.tick = f; return 1; }; c.clearInterval = () => {};
+            vm.runInContext(rule.join('\n') + '\nwindow.userBots = {};\n' +
+                'var _lmC = (class { ' + cursorM + '\n' + aimM.join('\n') + ' }).prototype;\n' +
+                'Unit.prototype.sendCursor = _lmC.sendCursor; Unit.prototype._lmAimSend = _lmC._lmAimSend;\n' +
+                'Unit.prototype._lmAimHeld = _lmC._lmAimHeld; Unit.prototype._lmKeepAim = _lmC._lmKeepAim;\n' +
+                'Unit.prototype._lmAimTarget = _lmC._lmAimTarget; Unit.prototype._lmCentreOk = _lmC._lmCentreOk;\n' +
+                'Unit.prototype._lmAimPtOk = _lmC._lmAimPtOk;\n' +
+                'Object.assign(Unit.prototype, { convertX(x) { return this.worldToRawX(x); }, convertY(y) { return this.worldToRawY(y); },\n' +
+                '  rawToWorldX(rx) { return this.fixX < 0 ? -rx : rx; }, rawToWorldY(ry) { return this.fixY < 0 ? -ry : ry; },\n' +
+                '  worldToRawX(wx) { return this.fixX < 0 ? -wx : wx; }, worldToRawY(wy) { return this.fixY < 0 ? -wy : wy; },\n' +
+                '  sendPosition(x, y) { sent.push("P" + this.slotId + " " + Math.round(x) + "," + Math.round(y)); return true; } });', c);
+            const p6 = e.unit(5); p6.slotId = 6; p6.fixX = -1; p6.fixY = 1; p6.playerX = 2000; p6.playerY = 500;
+            const tile = new c.Unit({ number: 99, player: false }); tile.slotId = 'T'; tile.player = false; tile.active = false; tile.playerX = 100; tile.playerY = 200;
+            tile._lmAimPt = { x: 888, y: 999, life: 0, gen: 0 };
+            c.spects.push(tile); tile.sendCursor(); const tileTick = c.tick;
+            p6.sendCursor(); const p6Tick = c.tick;
+            const outP6 = () => { sent.length = 0; p6Tick(); return sent.join(); };
+            c.application.mbSelectPlayer(6);
+            lm.cursorX = 3200; lm.cursorY = -1400;
+            const rawAim = outP6();
+            c.application.mbSelectPlayer(1);
+            lm.vector = [[0, 0], [1, 1]]; lm.vnr = 1;
+            const rotInactive = outP6();
+            p6.fixX = 1;
+            const unMirrored = outP6();
+            p6.fixX = -1;
+            let ready = false; p6.transformReady = () => ready;
+            const heldUnverified = outP6();
+            ready = true;
+            c.application.mbSelectPlayer(6);
+            ready = false;
+            outP6();
+            const clearedPt = p6._lmAimPt;
+            ready = true;
+            lm.cursorX = 3200; lm.cursorY = -1400; outP6();
+            c.application.mbSelectPlayer(1);
+            c.multiboxFollowMouse = true; lm.cursorX = 4100; lm.cursorY = -900;
+            const followOut = outP6();
+            c.lockPosition = true; c._lmLockBy = { to: p6 };
+            const lockP6Out = outP6();
+            c._lmLockBy = { to: e.unit(1) };
+            const lockOtherOut = outP6();
+            c.lockPosition = false; c._lmLockBy = null; c.multiboxFollowMouse = false;
+            p6._lmCentreLife = 999;
+            const staleOut = outP6();
+            sent.length = 0; tileTick(); const tileOut = sent.join();
+            check('#76 secondary P6 mirror/Rotate Map, conflicted transform, Follow mouse, _lmLockBy lock ownership, stale centre & tile guard',
+                rawAim === 'P6 -3200,-1400' && rotInactive === 'P6 -3200,-1400' && unMirrored === 'P6 3200,-1400' &&
+                heldUnverified === 'P6 -2000,500' && clearedPt === null && followOut === 'P6 -4100,-900' &&
+                lockP6Out === '' && lockOtherOut === 'P6 -4100,-900' && staleOut === '' && tileOut === 'PT 100,200',
+                JSON.stringify({ rawAim, rotInactive, unMirrored, heldUnverified, clearedPt, followOut, lockP6Out, lockOtherOut, staleOut, tileOut }));
+        }
     }
 }
 /* the event data is the documented one */
