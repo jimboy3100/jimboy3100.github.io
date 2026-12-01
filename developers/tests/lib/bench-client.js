@@ -271,7 +271,11 @@ async function main(argv) {
             runs.sort((a, b) => a.renderMs.p50 - b.renderMs.p50);
             const r = runs[(runs.length - 1) >> 1];
             if (hot) { r.profile = hot; hot.slice(0, 12).forEach((h) => console.log('    ' + h.ms + ' ms  ' + h.fn + '  ' + h.at)); }
-            if (repeat > 1) r.repeats = runs.map((x) => ({ fps: x.fps, renderP50: x.renderMs.p50, frameP50: x.frameMs.p50 }));
+            if (repeat > 1) r.repeats = runs.map((x) => ({
+                fps: x.fps, frameP50: x.frameMs.p50, frameP95: x.frameMs.p95, frameP99: x.frameMs.p99,
+                renderP50: x.renderMs.p50, renderP95: x.renderMs.p95, glShare: x.glShare,
+                samples: x.frames, longTasks: x.longTasks ? { count: x.longTasks.count, msPerSec: x.longTasks.msPerSec, max: x.longTasks.max } : undefined
+            }));
             gpu = r.gpu; canvas = r.canvas.join('x'); dpr = r.dpr;
             if (capture) {
                 const cap = JSON.parse(await evalJs('LMBenchDense.capture().then(function (c) { return JSON.stringify(c); })'));
@@ -296,7 +300,7 @@ async function main(argv) {
         console.log('bench: machine speed check CPU ' + calib[0][0] + ' / ' + calib[1][0] + ' ms, GPU ' + calib[0][1] + ' / ' + calib[1][1] + ' ms (fixed workloads before / after; lower is faster)');
         const backends = results.map((r) => r && r.backend).filter(Boolean);
         const backend = backends.length ? backends[0] : (/\brenderer=pixi\b/.test(query) ? 'pixi' : /\brenderer=canvas\b/.test(query) ? 'canvas2d' : 'webgl2');
-        const meta = { label, repo, head, version: B.VERSION, backend, query: query || null, browser, gpu, canvas, dpr, scale: B.VIEW.scale, warm, measure, repeat, vsync, compare: cmp || null, setup, errors: [...new Set(errors)], date: new Date().toISOString(), calibrationMs, calibrationGpuMs };
+        const meta = { label, repo, head, version: B.VERSION, backend, query: query || null, browser, gpu, canvas, dpr, scale: B.VIEW.scale, warm, measure, repeat, vsync, compare: cmp || null, setup, errors: [...new Set(errors)], date: new Date().toISOString(), calibrationMs, calibrationGpuMs, calibrationBeforeMs: calib[0][0], calibrationAfterMs: calib[1][0] };
         fs.writeFileSync(path.join(outRoot, 'bench-' + label + '.json'), JSON.stringify({ meta, results }, null, 1));
         fs.writeFileSync(path.join(outRoot, 'bench-' + label + '.md'), summaryMd(meta, results, prev ? prevByName : null));
         console.log('bench: wrote ' + path.join(outRoot, 'bench-' + label + '.json') + ' and .md');

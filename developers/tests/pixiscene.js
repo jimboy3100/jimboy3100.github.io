@@ -1304,6 +1304,41 @@ check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint sp
         JSON.stringify({ waveOk, waveFallbackOk, brOk, annN: annB && annB.n, danN: danB && danB.n, lineN: lineB && lineB.n, strokes: Dw.ctx.strokeCalls }));
 }
 
+/* PX-01: outer RAF render() timing covers renderFrame + top overlay + _lmPixiPresent once before _lmAfterFrame, and skips thrown frames */
+{
+    const gt = page('?renderer=pixi', makeStorage()), Dt = gt.dr;
+    gt.ctx.drawRender = Dt;
+    const frSrc = R('LMexpress/engine/core/render/render-frame.js');
+    const ovSrc = R('LMexpress/engine/core/render/render-2d-overlays.js');
+    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' +
+        ['_lmFinishRenderTiming'].map((n) => method(frSrc, n).replace(/,\s*$/, '')).join(',\n') + ',\n' +
+        method(ovSrc, 'render').replace(/,\s*$/, '') +
+        '});', gt.ctx);
+    let nowT = 1000, recorded = [];
+    const seq = [];
+    gt.ctx.performance = gt.win.performance = { now: () => nowT };
+    gt.win.requestAnimationFrame = () => {};
+    gt.ctx.requestAnimationFrame = gt.win.requestAnimationFrame;
+    gt.win.clientProfiler = gt.ctx.clientProfiler = { recordFrame: (ms) => { seq.push('rec:' + ms); recorded.push(ms); } };
+    gt.ctx.defaultmapsettings = { fpsLimit: 0 };
+    Dt.countFps = () => {};
+    Dt._lmPixi = { state: 'ready' };
+    Dt._lmPixiPresent = () => { nowT += 5; seq.push('present'); };
+    gt.win._lmAfterFrame = () => { seq.push('after'); };
+    Dt.renderStarted = 0; Dt.renderingDelay = 0; Dt.lastRenderingDelay = 0; Dt.renderTime = 0; Dt.counterTime = 0; Dt.fps = 60;
+    Dt.renderFrame = () => { Dt.renderStarted = nowT; nowT += 3; seq.push('frame'); };
+    Dt.render(0);
+    const seqOk = seq.join(',') === 'frame,present,rec:8,after' && Dt.lastRenderingDelay === 8 && Dt.counterTime === 1 && !Dt._lmOuterTiming;
+
+    /* Thrown renderFrame must NOT call _lmFinishRenderTiming with stale renderStarted */
+    seq.length = 0;
+    Dt.renderFrame = () => { Dt.renderStarted = 900; nowT += 4; throw new Error('boom'); };
+    Dt.render(0);
+    const throwOk = seq.join(',') === 'present,after' && Dt.counterTime === 1 && recorded.length === 1 && !Dt._lmOuterTiming;
+    check('PX-01: outer RAF timing includes renderFrame + _lmPixiPresent once before _lmAfterFrame and skips thrown frames',
+        seqOk && throwOk, JSON.stringify({ seqOk, throwOk, seq, last: Dt.lastRenderingDelay }));
+}
+
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
     process.exit(failed ? 1 : 0);

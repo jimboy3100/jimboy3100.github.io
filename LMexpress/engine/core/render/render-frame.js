@@ -426,6 +426,24 @@
             return w;
         },
 
+        /** Finalize frame CPU duration once per rendered frame (after outer RAF overlay + Pixi present when wrapped). @param {number} [startedAt] */
+        _lmFinishRenderTiming(startedAt) {
+            var t0 = startedAt !== undefined ? startedAt : this.renderStarted;
+            if (!(t0 >= 0)) return;
+            this.renderingDelay += (this.lastRenderingDelay = performance.now() - t0); /* one clock read for the frame's time */
+            if (window.clientProfiler) window.clientProfiler.recordFrame(this.lastRenderingDelay);
+            drawRender.renderTime += this.lastRenderingDelay;
+            drawRender.counterTime++;
+            if ((drawRender.fps > 0 && drawRender.counterTime >= drawRender.fps) || drawRender.counterTime >= 500) {
+                if (drawRender.counterTime > 8) {
+                    this.averageRenderTime = (drawRender.renderTime / drawRender.counterTime).toFixed(2);
+                }
+                /* Start a new window, otherwise the average froze after 500 frames. */
+                drawRender.renderTime = 0;
+                drawRender.counterTime = 0;
+            }
+        },
+
         renderFrame() {
             /* Frame id: lets cell.draw() tell whether jelly points were updated this frame. */
             this._jellyFrameId = (this._jellyFrameId || 0) + 1;
@@ -2623,19 +2641,7 @@
                 }
             }
 
-            this.renderingDelay += (this.lastRenderingDelay = performance.now() - this.renderStarted) /* one clock read for the frame's time */
-            if (window.clientProfiler) window.clientProfiler.recordFrame(this.lastRenderingDelay);
-            drawRender.renderTime += this.lastRenderingDelay
-            drawRender.counterTime++
-            if ((drawRender.fps > 0 && drawRender.counterTime >= drawRender.fps) || drawRender.counterTime >= 500) {
-                if (drawRender.counterTime > 8) {
-                    this.averageRenderTime = (drawRender.renderTime / drawRender.counterTime).toFixed(2)
-
-                }
-                /* Start a new window, otherwise the average froze after 500 frames. */
-                drawRender.renderTime = 0;
-                drawRender.counterTime = 0;
-            }
+            /* Top overlay pass below runs before finalizing timing on outer RAF boundary (or directly for standalone callers) */
 
             /*
              * ============================================================
@@ -2742,6 +2748,7 @@
                     }
                 }
             }
+            if (!this._lmOuterTiming) this._lmFinishRenderTiming(this.renderStarted);
         }
     });
     window._lmCore_render_frame = true;

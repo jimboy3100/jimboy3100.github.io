@@ -3576,12 +3576,20 @@
                 /* the hook of screenshot mode (LMexpress/modules/smalltools.js afterFrame) runs right
                  * after the frame, also when it throws (the error still goes to the handler below) */
                 var _lmAf = window._lmAfterFrame;
+                var _lmPrepared = false;
+                drawRender._lmOuterTiming = true;
                 try {
                     drawRender.renderFrame();
+                    _lmPrepared = true;
                 } finally {
-                    /* the PixiJS stage, once per frame (render-pixi-init.js) */
-                    if (drawRender._lmPixi) { try { drawRender._lmPixiPresent(); } catch (_lmPxE) { } }
-                    if (_lmAf) { try { _lmAf(); } catch (_lmAfE) { } }
+                    drawRender._lmOuterTiming = false;
+                    try {
+                        /* the PixiJS stage, once per frame (render-pixi-init.js) */
+                        if (drawRender._lmPixi) { try { drawRender._lmPixiPresent(); } catch (_lmPxE) { } }
+                        if (_lmPrepared) drawRender._lmFinishRenderTiming(drawRender.renderStarted);
+                    } finally {
+                        if (_lmAf) { try { _lmAf(); } catch (_lmAfE) { } }
+                    }
                 }
             } catch (renderError) {
                 if (!drawRender._lastRenderErrorLog || Date.now() - drawRender._lastRenderErrorLog > 5000) {

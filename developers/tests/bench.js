@@ -111,6 +111,107 @@ function gate(base, cur) {
     return { fail, info };
 }
 
+const COMPARE_DEFAULTS = ['b100-f2000-s1', 'b1000-f10000-s2', 'b400-f10000-s16-fullmap-ids'];
+const EXPECTED_BACKEND = { webgl: 'webgl2', pixi: 'pixi', canvas: 'canvas2d' };
+
+function sameCompareEnv(list) {
+    if (!list.length) return false;
+    const major = (v) => String(v || '').split('.')[0];
+    const ref = list[0].meta || {};
+    return list.every((run) => {
+        const m = run.meta || {};
+        return m.gpu === ref.gpu && major(m.browser) === major(ref.browser) && m.canvas === ref.canvas &&
+            m.dpr === ref.dpr && !!m.vsync === !!ref.vsync && (m.version || 1) === (ref.version || 1);
+    });
+}
+
+function pctDelta(cur, base) {
+    if (!(base > 0) || !(cur >= 0)) return null;
+    return Math.round(((cur - base) / base) * 1000) / 10;
+}
+
+function compareSummary(runsByBackend, opts) {
+    const order = (opts && opts.backends) || Object.keys(runsByBackend);
+    const label = (opts && opts.label) || 'compare';
+    const runs = order.map((k) => ({ key: k, run: runsByBackend[k] })).filter((x) => x.run && Array.isArray(x.run.results));
+    const comparable = sameCompareEnv(runs.map((x) => x.run));
+    const sceneOrder = [];
+    runs.forEach(({ run }) => run.results.forEach((r) => { if (sceneOrder.indexOf(r.name) < 0) sceneOrder.push(r.name); }));
+    const notes = [];
+    if (!comparable) notes.push('INCOMPARABLE: GPU, browser major, canvas, DPR, vsync or schema version differs across runs');
+
+    const scenes = sceneOrder.map((name) => {
+        const rows = {};
+        const validEntries = [];
+        let refCells = null;
+        runs.forEach(({ key, run }) => {
+            const r = run.results.find((x) => x.name === name);
+            if (!r) { rows[key] = { valid: false, status: 'MISSING' }; return; }
+            const want = EXPECTED_BACKEND[key] || key;
+            const metaErrs = (run.meta && Array.isArray(run.meta.errors)) ? run.meta.errors.length : 0;
+            const presentFails = (r.present && r.present.presentFailures) || 0;
+            const reasons = [];
+            if (metaErrs) reasons.push('page-errors:' + metaErrs);
+            if (r.errors) reasons.push('packet-errors:' + r.errors);
+            if (r.missingStages && r.missingStages.length) reasons.push('missing-stages');
+            if (presentFails) reasons.push('present-failures:' + presentFails);
+            if (r.backend && r.backend !== want) reasons.push('backend=' + r.backend + '!=expected:' + want);
+            if (refCells === null && r.world && typeof r.world.cells === 'number') refCells = r.world.cells;
+            else if (refCells !== null && r.world && Math.abs(r.world.cells - refCells) > refCells * LIMITS.cellsTolerance + 2) reasons.push('workload-mismatch');
+            const valid = comparable && reasons.length === 0;
+            const entry = {
+                valid, status: !comparable ? 'INCOMPARABLE' : (reasons.length ? 'INVALID(' + reasons.join(',') + ')' : 'VALID'),
+                backend: r.backend || want, fps: r.fps,
+                frameP50: r.frameMs && r.frameMs.p50, frameP95: r.frameMs && r.frameMs.p95, frameP99: r.frameMs && r.frameMs.p99,
+                renderP50: r.renderMs && r.renderMs.p50, renderP95: r.renderMs && r.renderMs.p95,
+                glShare: r.glShare, longTasksMsS: r.longTasks && r.longTasks.msPerSec,
+                draws: r.counts && r.counts.draws, uploadKB: r.counts && typeof r.counts.uploadBytes === 'number' ? Math.round(r.counts.uploadBytes / 102.4) / 10 : null,
+                heapMB: r.heapMB && r.heapMB.after
+            };
+            rows[key] = entry;
+            if (valid && typeof entry.frameP95 === 'number') validEntries.push({ key, entry });
+        });
+        const wgl = rows.webgl && rows.webgl.valid ? rows.webgl : null;
+        order.forEach((key) => {
+            const e = rows[key];
+            if (!e || !wgl || key === 'webgl') return;
+            e.deltaFrameP95Pct = pctDelta(e.frameP95, wgl.frameP95);
+            e.deltaRenderP50Pct = pctDelta(e.renderP50, wgl.renderP50);
+            e.deltaFpsPct = pctDelta(e.fps, wgl.fps);
+        });
+        validEntries.sort((a, b) => (a.entry.frameP95 - b.entry.frameP95) || ((a.entry.frameP99 || 0) - (b.entry.frameP99 || 0)) || ((a.entry.renderP50 || 0) - (b.entry.renderP50 || 0)));
+        const bestP95 = validEntries.length ? validEntries[0].entry.frameP95 : null;
+        const winners = bestP95 !== null ? validEntries.filter((x) => x.entry.frameP95 <= bestP95 * 1.05).map((x) => x.key) : [];
+        return { scene: name, rows, ranking: validEntries.map((x) => x.key), winners };
+    });
+
+    const lines = ['# Renderer comparison ' + label, ''];
+    const refMeta = runs.length ? runs[0].run.meta : {};
+    lines.push('- order: ' + order.join(' -> ') + (comparable ? '' : ' (INCOMPARABLE)'));
+    if (refMeta.gpu) lines.push('- browser/GPU: ' + refMeta.browser + ', ' + refMeta.gpu + ', ' + refMeta.canvas + ' at DPR ' + refMeta.dpr);
+    notes.forEach((n) => lines.push('- ' + n));
+    lines.push('', '| scene | backend | status | FPS | frame p50/p95/p99 ms | render p50/p95 ms | delta vs webgl p95 / render | GL share | draws / upload KB | long tasks ms/s | heap MB |',
+        '|---|---|---|---|---|---|---|---|---|---|---|');
+    scenes.forEach((sc) => {
+        order.forEach((k) => {
+            const e = sc.rows[k];
+            if (!e || e.status === 'MISSING') { lines.push('| ' + [sc.scene, k, 'MISSING', '', '', '', '', '', '', '', ''].join(' | ') + ' |'); return; }
+            const dStr = (e.deltaFrameP95Pct != null || e.deltaRenderP50Pct != null)
+                ? ((e.deltaFrameP95Pct > 0 ? '+' : '') + e.deltaFrameP95Pct + '% / ' + (e.deltaRenderP50Pct > 0 ? '+' : '') + e.deltaRenderP50Pct + '%')
+                : (k === 'webgl' ? 'baseline' : '');
+            const tag = sc.winners.indexOf(k) >= 0 ? e.status + ' *' : e.status;
+            lines.push('| ' + [sc.scene, k, tag, e.fps, e.frameP50 + '/' + e.frameP95 + '/' + e.frameP99,
+                e.renderP50 + '/' + e.renderP95, dStr, e.glShare, (e.draws != null ? e.draws : '-') + ' / ' + (e.uploadKB != null ? e.uploadKB : '-'),
+                e.longTasksMsS != null ? e.longTasksMsS : '-', e.heapMB != null ? e.heapMB : '-'].join(' | ') + ' |');
+        });
+    });
+    lines.push('', '*Raw reports:* ' + order.map((k) => '`bench-' + label + '-' + k + '.md`').join(', '));
+    return {
+        meta: { label, date: new Date().toISOString(), order, comparable, version: B.VERSION, gpu: refMeta.gpu || null, browser: refMeta.browser || null },
+        scenes, notes, md: lines.join('\n') + '\n'
+    };
+}
+
 /* ---------------- self-check (Node only) ---------------- */
 
 /* reads an update packet (16) the way the client does for the two layouts the scenes use */
@@ -282,6 +383,24 @@ function selfCheck() {
     const d1 = pSc.b('render'); scT += 3; pSc.e(d1);
     const d2 = pSc.b('pixi present'); scT += 5; pSc.e(d2);
     ok(pSc.acc[0] === 3 && pSc.acc[1] === 5 && (pSc.acc[0] + pSc.acc[1]) === 8, 'pixi present sibling timing adds to 8 ms without double count');
+    /* B2: compareSummary validity, % delta vs webgl, 5% tie tolerance, backend mismatch */
+    const mkBe = (be, q, p95, rp50, fps) => ({
+        meta: { version: B.VERSION, backend: be, gpu: 'G', browser: '150.0.1', canvas: '1600x900', dpr: 1, vsync: false, errors: [], query: q },
+        results: [{ name: 'b100-f2000-s1', errors: 0, missingStages: [], backend: be, fps, frameMs: { p50: 4, p95, p99: p95 + 2 }, renderMs: { p50: rp50, p95: rp50 + 1 }, glShare: be === 'canvas2d' ? 0 : 1, world: { cells: 100 }, counts: { draws: be === 'canvas2d' ? 0 : 12, uploadBytes: 1024 }, heapMB: { after: 50 }, longTasks: { msPerSec: 0 }, present: { presentFailures: 0 } }]
+    });
+    const cmpOk = compareSummary({
+        webgl: mkBe('webgl2', 'renderer=webgl', 20, 10, 100),
+        pixi: mkBe('pixi', 'renderer=pixi', 15, 8, 120),
+        canvas: mkBe('canvas2d', 'renderer=canvas', 40, 25, 50)
+    }, { backends: ['webgl', 'pixi', 'canvas'], label: 't' });
+    ok(cmpOk.meta.comparable && cmpOk.scenes[0].winners.join(',') === 'pixi' &&
+        cmpOk.scenes[0].rows.pixi.deltaFrameP95Pct === -25 && cmpOk.scenes[0].rows.canvas.status === 'VALID',
+    'compareSummary ranks valid backends and computes % deltas');
+    const cmpBad = compareSummary({
+        webgl: mkBe('webgl2', 'renderer=webgl', 20, 10, 100),
+        pixi: mkBe('webgl2', 'renderer=pixi', 10, 5, 140)
+    }, { backends: ['webgl', 'pixi'], label: 'bad' });
+    ok(!cmpBad.scenes[0].rows.pixi.valid && /backend=webgl2!=expected:pixi/.test(cmpBad.scenes[0].rows.pixi.status), 'compareSummary rejects fallback run claiming wrong backend');
     if (fs.existsSync(BASELINE)) {
         try {
             const bl = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
@@ -295,11 +414,45 @@ function selfCheck() {
     return 0;
 }
 
+async function runCompare(argv, client) {
+    const opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : d; };
+    const has = (n) => argv.indexOf(n) >= 0;
+    const baseLabel = opt('--label', 'compare-' + Date.now());
+    let backends = opt('--backends', 'webgl,pixi,canvas').split(',').map((s) => s.trim()).filter(Boolean);
+    const rot = Math.max(0, (+opt('--rotate', 0) | 0)) % Math.max(1, backends.length);
+    if (rot) backends = backends.slice(rot).concat(backends.slice(0, rot));
+    const pass = [];
+    for (let i = 0; i < argv.length; i++) {
+        const a = argv[i];
+        if (a === '--compare-renderers') continue;
+        if (a === '--backends' || a === '--rotate' || a === '--label' || a === '--query') { i++; continue; }
+        pass.push(a);
+    }
+    if (!has('--preset') && !has('--scenes')) pass.push('--scenes', COMPARE_DEFAULTS.join(','));
+    if (!has('--warm')) pass.push('--warm', String(QUICK.warm));
+    if (!has('--measure')) pass.push('--measure', String(QUICK.measure));
+    const runsByBackend = {};
+    for (const be of backends) {
+        const beArgs = pass.concat(['--query', 'renderer=' + be, '--label', baseLabel + '-' + be]);
+        console.log('bench compare: running ' + be + '...');
+        const rc = await client.main(beArgs);
+        if (rc) return rc;
+        runsByBackend[be] = JSON.parse(fs.readFileSync(path.join(__dirname, 'out', 'bench-' + baseLabel + '-' + be + '.json'), 'utf8'));
+    }
+    const cmp = compareSummary(runsByBackend, { backends, label: baseLabel });
+    const outRoot = path.join(__dirname, 'out');
+    fs.writeFileSync(path.join(outRoot, 'bench-' + baseLabel + '.json'), JSON.stringify({ meta: cmp.meta, scenes: cmp.scenes, notes: cmp.notes }, null, 1));
+    fs.writeFileSync(path.join(outRoot, 'bench-' + baseLabel + '.md'), cmp.md);
+    console.log('\n' + cmp.md);
+    return 0;
+}
+
 async function main(argv) {
     const has = (n) => argv.indexOf(n) >= 0;
-    if (!has('--quick') && !has('--run')) return selfCheck();
+    if (!has('--quick') && !has('--run') && !has('--compare-renderers')) return selfCheck();
     const client = require('./lib/bench-client.js');
     if (!client.findChrome()) { console.log('bench: Chrome not found (set CHROME_PATH): skipped'); return 0; }
+    if (has('--compare-renderers')) return runCompare(argv, client);
     const args = argv.filter((a) => a !== '--quick' && a !== '--run' && a !== '--update-baseline');
     const label = (() => { const i = args.indexOf('--label'); return i >= 0 ? args[i + 1] : null; })() || (has('--quick') ? 'quick-' : 'run-') + Date.now();
     if (args.indexOf('--label') < 0) args.push('--label', label);
@@ -354,5 +507,5 @@ async function main(argv) {
     return g.fail.length ? 1 : 0;
 }
 
-module.exports = { gate, slim, decodeUpdate, LIMITS };
+module.exports = { gate, slim, decodeUpdate, compareSummary, LIMITS };
 if (require.main === module) main(process.argv.slice(2)).then((c) => process.exit(c || 0), (e) => { console.error(e); process.exit(1); });

@@ -1164,6 +1164,8 @@ interface DrawRender {
     _lmCullNickReach(cell: LmCell): number;
     _lmCcSt?: LmCellCull;
     renderFrame(): void;
+    _lmOuterTiming?: boolean;
+    _lmFinishRenderTiming(startedAt?: number): void;
     /* nick -> its chat line (showChat) */
     /* nick -> its newest chat or command line of the last 15 s (application.chatHistory / commandHistory) */
     _chatLookup: Map<string, { time: number; [key: string]: unknown }>;
