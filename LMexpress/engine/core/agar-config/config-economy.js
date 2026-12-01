@@ -2887,9 +2887,12 @@ function _initGameConfigSections(gc) {
 /** @param {LmGameConfiguration} gc */
 function _initGameConfigSectionsBody(gc) {
 
-    /* Set canonical references */
+    /* Set canonical references (never overwrite shop-owned GameConfiguration while shop load/view differs) */
     window.LMAgarGameConfiguration = gc;
-    window.GameConfiguration = gc;
+    var _lmSh = window.LM && window.LM.shop;
+    if (!_lmSh || typeof _lmSh._lmCanAdoptExternalGameConfig !== 'function' || _lmSh._lmCanAdoptExternalGameConfig(gc)) {
+        window.GameConfiguration = gc;
+    }
 
     /*
      * A newly loaded GameConfiguration invalidates every derived lookup.

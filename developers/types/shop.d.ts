@@ -204,6 +204,7 @@ interface LmShop {
     _lmIsConfigVerifiedForUrl?: (config: unknown, targetUrl: string) => boolean;
     _lmSetConfigLoadState?: (status: 'idle' | 'loading' | 'loaded' | 'failed', url?: string) => void;
     _lmIsConfigLoadPendingOrFailed?: () => boolean;
+    _lmCanAdoptExternalGameConfig?: (config: unknown) => boolean;
     /* shop-image-loader.js: lazy skin images (img[data-src]) */
     loadSkinShopImage?: (image: HTMLImageElement | null) => void;
     observeSkinShopImages?: (grid: HTMLElement | null) => void;

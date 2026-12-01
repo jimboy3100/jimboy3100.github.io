@@ -1121,6 +1121,96 @@ async function runRest() {
                 { req: mcCtx.LMGameConfigurationReady._lmRequestedUrl, res: mcCtx.LMGameConfigurationReady._lmResolvedUrl, ajax: envMeta.ajaxCalls.map((r) => r.url) }
             );
         }
+
+        /* Cross-owner race: late master-config.js / config-economy.js / getAgarConfigIndex() must initialize gameplay
+         * LMAgarGameConfiguration WITHOUT overwriting shop-owned GameConfiguration when pending, failed, or historical */
+        {
+            const mcSrc = rd('LMexpress/engine/master/master-config.js');
+            const ceSrc = rd('LMexpress/engine/core/agar-config/config-economy.js');
+            const evSrc = rd('LMexpress/engine/core/agar-config/config-evaluators.js');
+            const mAjax = [];
+            const listeners = {};
+            const sAjax = [];
+            let urlInput = 'https://configs-web.agario.miniclippt.com/live/v15/9000/GameConfiguration.json';
+            const $r = (sel) => {
+                const o = { length: 0, off() { return o; }, on() { return o; }, css() { return o; }, text() { return o; }, html() { return o; }, show() { return o; }, hide() { return o; }, append() { return o; }, remove() { return o; }, trigger() { return o; }, removeAttr() { return o; }, attr() { return 'deals'; }, val(v) { if (v === undefined) return sel === '#GameConfigurationUrl' ? urlInput : ''; if (sel === '#GameConfigurationUrl') urlInput = String(v); return o; } };
+                return o;
+            };
+            $r.ajax = (req) => {
+                const entry = { url: req.url, success: req.success, error: req.error, doneCb: null, failCb: null };
+                const p = { done(fn) { entry.doneCb = fn; return p; }, fail(fn) { entry.failCb = fn; return p; } };
+                if (/10935/.test(req.url) || /mirror/i.test(req.url)) mAjax.push(entry); else sAjax.push(entry);
+                return p;
+            };
+            const rCtx = {
+                console: { log() {}, warn() {}, error() {}, debug() {} },
+                Array, Object, String, Number, Math, RegExp, URL, Promise, WeakMap, WeakSet, Map, Set, JSON, isFinite,
+                setTimeout: () => 0, clearTimeout() {},
+                $: $r, jQuery: $r,
+                document: { URL: 'https://www.legendmod.ml/', getElementById: () => null, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {} },
+                localStorage: { getItem: () => null },
+                CustomEvent: function(n, o) { this.type = n; this.detail = o && o.detail; },
+                addEventListener(n, fn) { (listeners[n] = listeners[n] || []).push(fn); },
+                dispatchEvent(ev) { (listeners[ev.type] || []).forEach((fn) => fn(ev)); },
+                LM: { shop: { _lmsdT: (k) => k, _lmsdE: (k) => k, lmShopMsg: (c, k) => c + ':' + k, populateSD() {}, populateDealsGrid() {}, updateDealsBalance() {} } },
+                toastr: { error() {}, warning() {}, info() {}, success() {} },
+                loggedIn: true, agarioUID: 'u1', agarioEncodedUID: 'e1',
+                agarversion: 'v15/10935/',
+                rebuildAgarConfigIndex: () => ({}),
+                LM_CONFIG_CDN: 'https://configs-web.agario.miniclippt.com/live',
+                LM_CDN_BASE: () => rCtx.LM_CONFIG_CDN + '/' + rCtx.agarversion,
+                LM_CONFIG_URL: () => rCtx.LM_CDN_BASE() + 'GameConfiguration.json',
+                MiniclipConfigDestination: urlInput,
+                _lmShopConfigUrlChosen: true,
+                _lmShopInit: true
+            };
+            rCtx.window = rCtx; rCtx.self = rCtx;
+            vm.createContext(rCtx);
+            vm.runInContext(mcSrc, rCtx, { filename: 'master-config.js' });
+            vm.runInContext(valSrc, rCtx, { filename: 'shop-config-validation.js' });
+            vm.runInContext(gridSrc, rCtx, { filename: 'skin-grid-helpers.js' });
+            vm.runInContext(loaderSrc, rCtx, { filename: 'shop-config-loader.js' });
+            vm.runInContext(ceSrc, rCtx, { filename: 'config-economy.js' });
+            vm.runInContext(evSrc, rCtx, { filename: 'config-evaluators.js' });
+
+            const cfgMirrorOld = mkCfg('mirror-old', 'b_mir', 10);
+            cfgMirrorOld.gameConfig['Gameplay - Free Skins'] = [{ id: 1 }];
+            const cfgHist = mkCfg('hist-9000', 'b_hist', 50);
+            cfgHist.gameConfig['Gameplay - Free Skins'] = [{ id: 2 }];
+
+            /* 1) Shop starts historical load -> clears GameConfiguration = null; late master resolves ->
+             *    LMAgarGameConfiguration & EquippableSkins initialize, while GameConfiguration stays null */
+            rCtx.GameConfiguration = null;
+            rCtx.LoadGameConfiguration();
+            mAjax[0].doneCb(cfgMirrorOld);
+            await rCtx.LMGameConfigurationReady;
+            const keptNullWhilePending = rCtx.GameConfiguration === null && rCtx.LMAgarGameConfiguration === cfgMirrorOld && !!rCtx.EquippableSkins && !rCtx.LM.shop._lmShopShowsLiveConfig();
+
+            /* 2) getAgarConfigIndex() while pending MUST NOT write GameConfiguration */
+            rCtx._lmGameConfigInitSource = null;
+            rCtx.getAgarConfigIndex();
+            const evalPreservedNull = rCtx.GameConfiguration === null && rCtx.LMAgarGameConfiguration === cfgMirrorOld;
+
+            /* 3) Shop historical AJAX completes -> GameConfiguration = cfgHist; late event MUST NOT clobber cfgHist */
+            sAjax[0].success(cfgHist);
+            rCtx.dispatchEvent(new rCtx.CustomEvent('lm-game-configuration-ready', { detail: cfgMirrorOld }));
+            const histPreservedOverEvent = rCtx.GameConfiguration === cfgHist && !rCtx.LM.shop._lmShopShowsLiveConfig();
+
+            /* 4) Failed live config MUST stay null across getAgarConfigIndex() */
+            rCtx._lmShopConfigUrlChosen = false;
+            rCtx.MiniclipConfigDestination = rCtx.LM_CONFIG_URL();
+            rCtx.GameConfiguration = null;
+            rCtx.LM.shop._lmSetConfigLoadState('failed', rCtx.MiniclipConfigDestination);
+            rCtx._lmGameConfigInitSource = null;
+            rCtx.getAgarConfigIndex();
+            const failedStaysNull = rCtx.GameConfiguration === null && !rCtx.LM.shop._lmShopShowsLiveConfig();
+
+            check(
+                '#69 Part A cross-owner: late master/config-economy/getAgarConfigIndex never overwrites pending, failed, or historical shop GameConfiguration',
+                keptNullWhilePending && evalPreservedNull && histPreservedOverEvent && failedStaysNull,
+                { keptNullWhilePending, evalPreservedNull, histPreservedOverEvent, failedStaysNull }
+            );
+        }
     }
 
     /* ═══ 8. #78 C18: createOwnedSkinLookup parity with isSkinOwned across large wallet/catalogue ═══ */

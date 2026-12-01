@@ -140,12 +140,33 @@
         return true;
     }
 
+    /**
+     * External bootstrap / evaluator guard: prevents late master bootstrap or
+     * getAgarConfigIndex() fallback from overwriting shop-displayed window.GameConfiguration
+     * while the shop is loading, failed, showing another catalogue, or choosing a different URL.
+     * Gameplay sections still initialize LMAgarGameConfiguration cleanly.
+     * @param {unknown} gc
+     * @returns {boolean}
+     */
+    function _lmCanAdoptExternalGameConfig(gc) {
+        if (!gc || typeof gc !== 'object') return false;
+        if (window.GameConfiguration === gc) return true;
+        if (_lmIsConfigLoadPendingOrFailed()) return false;
+        if (_loadStatus === 'loaded' && window.GameConfiguration && window.GameConfiguration !== gc) return false;
+        if (window._lmShopConfigUrlChosen) {
+            var chosenUrl = window.MiniclipConfigDestination || '';
+            if (!chosenUrl || !_lmIsConfigVerifiedForUrl(gc, chosenUrl)) return false;
+        }
+        return true;
+    }
+
     /* ---- Register on namespace ---- */
     LM.shop._lmTagConfigProvenance         = _lmTagConfigProvenance;
     LM.shop._lmGetConfigProvenance         = _lmGetConfigProvenance;
     LM.shop._lmIsConfigVerifiedForUrl      = _lmIsConfigVerifiedForUrl;
     LM.shop._lmSetConfigLoadState          = _lmSetConfigLoadState;
     LM.shop._lmIsConfigLoadPendingOrFailed = _lmIsConfigLoadPendingOrFailed;
+    LM.shop._lmCanAdoptExternalGameConfig  = _lmCanAdoptExternalGameConfig;
     LM.shop._lmShopShowsLiveConfig         = _lmShopShowsLiveConfig;
     LM.shop._lmIAPBundleMap                = _lmIAPBundleMap;
     LM.shop._lmRememberLiveIAPs            = _lmRememberLiveIAPs;
