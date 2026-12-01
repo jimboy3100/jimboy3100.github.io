@@ -39,3 +39,24 @@ const escaped=editorialOutputs([injection],entries,out.homepage,out.sitemap,now)
 assert(!escaped.includes('</script><img src=x>'));
 assert(escaped.includes('&lt;script&gt;&amp;&quot;'));
 console.log('Editorial checks passed: draft exclusion, publication metadata, links, sitemap, stable generation, invalid inputs and escaping');
+// The published release archive can be checked even from a shallow checkout.
+const archive=require('../tools/changelog-releases');
+const rss=read('rss.xml');
+const releaseItems=rss.match(/<item>[\s\S]*?<\/item>/g)||[];
+assert.equal(releaseItems.length,entries.length);
+assert.equal(new Set(entries.map(e=>e.id)).size,entries.length);
+assert(entries.every((e,i)=>!i||Number(entries[i-1].v)>Number(e.v)));
+const locs=[...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(m=>m[1]);
+assert.equal(new Set(locs).size,locs.length);
+assert.deepEqual(locs.filter(u=>u.includes('/releases/')),entries.filter(archive.indexableRelease).map(e=>'https://www.legendmod.ml/releases/'+e.id+'.html'));
+for (let i=0;i<entries.length;i++) {
+    const e=entries[i],p=read('releases/'+e.id+'.html');
+    const url='https://www.legendmod.ml/releases/'+e.id+'.html';
+    assert(p.includes('<link rel="canonical" href="'+url+'">'));
+    assert(p.includes('href="/changelog.html#'+e.id+'"'));
+    assert(p.includes('<meta name="robots" content="'+(archive.indexableRelease(e)?'index, follow':'noindex, follow')+'">'));
+    assert(releaseItems[i].includes('<guid isPermaLink="true">https://www.legendmod.ml/changelog.html#'+e.id+'</guid>'));
+    const meta=JSON.parse(p.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+    assert.equal(meta.url,url); assert.equal(meta.about.softwareVersion,e.v);
+}
+console.log('Release archive checks passed: '+entries.length+' entries, '+locs.length+' sitemap URLs, canonical links and index directives');

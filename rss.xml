@@ -1221,5 +1221,29 @@
       <description>Private rooms</description>
     </item>
 
+    <item>
+      <title>v3.549 — Team pings, Tests &amp; Match history (option, off by default)</title>
+      <link>https://www.legendmod.ml/changelog.html#v3549</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3549</guid>
+      <pubDate>Tue, 24 Nov 2026 01:53:40 +0000</pubDate>
+      <description>Team pings — 4 new hotkeys (no default key) mark Help, Danger, Go here or Virus here at the cursor for teammates, with a label on the map and a marker on the minimap for 4 s (Delta players see a wave) · Tests — smoke-test harness in developers/tests and a GitHub Actions workflow that runs it on every push and pull request · Match history (option, off by default) — your last 50 games with mass, time alive, who ate you, server and mode, in a window under the menu (Clear, Esc closes) · Gamepad / controller support (new option, off by default) — left stick moves, A split, B feed (hold), X double…</description>
+    </item>
+
+    <item>
+      <title>v3.548 — Scan Trick, Cloud settings &amp; Grid</title>
+      <link>https://www.legendmod.ml/changelog.html#v3548</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3548</guid>
+      <pubDate>Tue, 24 Nov 2026 00:36:16 +0000</pubDate>
+      <description>Scan Trick — hotkey named &quot;Hold Scan Trick&quot; like the help text, clearer usage note, hint when it is turned on without a key · Cloud settings — per-browser sync code in the record key (records could be read or overwritten by anyone who knew the user id) · Grid — lines thinner than a pixel no longer shimmer while the camera moves (min ~1.5 px footprint, dimmed by the same ratio; same look at normal zoom) · Multibox — the camera follows the focused unit's cells as drawn each frame (its position updated only with packets, so the camera moved in steps and shook) · Settings search box — type to…</description>
+    </item>
+
+    <item>
+      <title>v3.547 — Rendering, Gameplay &amp; Login</title>
+      <link>https://www.legendmod.ml/changelog.html#v3547</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3547</guid>
+      <pubDate>Mon, 23 Nov 2026 20:34:15 +0000</pubDate>
+      <description>Rendering — skins still loading no longer drop cells to the slow path, frame-rate independent camera/zoom, nick font buckets, leaderboard/minimap work skipped when not needed, jelly trig tables, cached circular skins drawn without clipping, unused WASM parser no longer loaded · Gameplay — 8-direction line lock, feed macro rate, merge ring uses the merge timer, faster reconnect, death/auto-respawn fixes, hotkey field and permanent feed fixes, multibox focus fixes · Login — Google Identity Services on own domains, safer stored login data, provider kept on a cancelled sign-in, logout allows…</description>
+    </item>
+
   </channel>
 </rss>

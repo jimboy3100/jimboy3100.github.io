@@ -29,6 +29,8 @@ changelog anchors, and publishes every recorded release at the existing
 `/rss.xml` address. Individual RSS summaries remain bounded; full notes are in
 `changelog.html`. Use `--check` to verify without writing. Do not generate from a
 shallow checkout: missing Git history could otherwise remove archived releases.
+Both documented commit-title conventions (Version 3.xxx and Legend Mod 3.xxx:)
+are recognized; the earliest release uses its explicit commit-body notes when available.
 The manual test workflow uses shallow history, so release generation is a
 separate full-history release step. No separate RSS archive is needed.
 

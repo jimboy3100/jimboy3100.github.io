@@ -2,7 +2,7 @@
 /* Release notes from the git history: changelog.html gets an anchor (#v3701) for every released
  * build that has none yet, including gaps in older history, newest first. rss.xml lists every
  * release of the page with a matching version commit. Run with full Git history.
- * A build is released by its "Version 3.xxx" commit; its date is that commit's date and its notes
+ * A build is released by its "Version 3.xxx" or "Legend Mod 3.xxx:" commit; its date is that commit's date and its notes
  * are the subjects of the commits since the build before it (commits that change only developer
  * files, such as tests, tools and notes, are left out). The project facts (knowledge graph in its
  * three formats, llms-full.txt, the home page's structured data) then give the newest build of the
@@ -20,6 +20,7 @@ const REPO = path.resolve(__dirname, '..', '..');
 const git = (repo, args) => cp.execFileSync('git', ['-C', repo].concat(args), { encoding: 'utf8', maxBuffer: 1 << 28 });
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+const RELEASE_SUBJECT = /^(?:Version (\d\.\d{3})\b|Legend Mod (\d\.\d{3}):)/;
 const anchorOf = (v) => 'v' + v.replace('.', '');
 const versionOf = (id) => id.slice(1, 2) + '.' + id.slice(2);
 
@@ -27,9 +28,9 @@ const versionOf = (id) => id.slice(1, 2) + '.' + id.slice(2);
  * number given twice counts from its newest commit */
 function releases(repo) {
     const seen = {};
-    git(repo, ['log', '--format=%H%x09%aI%x09%s', '--grep=^Version [0-9]\\.[0-9][0-9][0-9]']).split('\n').forEach((l) => {
-        const p = l.split('\t'), m = /^Version (\d\.\d{3})\b/.exec(p[2] || '');
-        if (m && !seen[m[1]]) seen[m[1]] = { v: m[1], hash: p[0], iso: p[1], date: p[1].slice(0, 10) };
+    git(repo, ['log', '--format=%H%x09%aI%x09%s', '--grep=^Version [0-9]\\.[0-9][0-9][0-9]', '--grep=^Legend Mod [0-9]\\.[0-9][0-9][0-9]:']).split('\n').forEach((l) => {
+        const p = l.split('\t'), m = RELEASE_SUBJECT.exec(p[2] || ''), v = m && (m[1] || m[2]);
+        if (v && !seen[v]) seen[v] = { v, hash: p[0], iso: p[1], date: p[1].slice(0, 10) };
     });
     return Object.keys(seen).map((k) => seen[k]).sort((a, b) => parseFloat(a.v) - parseFloat(b.v));
 }
@@ -37,14 +38,14 @@ function releases(repo) {
 /* what a "Version 3.xxx" commit says besides the number ("Version 3.618 - Theme/HUD fixes, ..." ->
  * "Theme/HUD fixes, ..."), '' for the number alone */
 function versionText(subject) {
-    let t = subject.replace(/^Version \d\.\d{3}\b\s*/, '');
+    let t = subject.replace(RELEASE_SUBJECT, '').trim();
     if (/^\(.*\)$/.test(t)) t = t.slice(1, -1);
     return t.replace(/^[-;:,]\s*/, '').trim();
 }
 
 /* a commit that players do not see: only developer files, a build number alone, or only line endings */
 function devOnly(subject, files) {
-    if (/^Version \d\.\d{3}\b/.test(subject)) return !versionText(subject);
+    if (RELEASE_SUBJECT.test(subject)) return !versionText(subject);
     if (/\bno line of code changes\b/i.test(subject)) return true;
     return files.length > 0 && files.every((f) => /^developers\//.test(f) || /\.md$/i.test(f));
 }
@@ -53,7 +54,7 @@ function devOnly(subject, files) {
  * sentence, and a tag from its words */
 function noteOf(subject) {
     let area = '', rest = subject.trim().replace(/^(fix|feat|seo|perf|docs|chore)(\([^)]*\))?:\s*/i, '');
-    if (/^Version \d\.\d{3}\b/.test(rest)) rest = versionText(rest);
+    if (RELEASE_SUBJECT.test(rest)) rest = versionText(rest);
     /* a file or code name (ogario.v4.js, skinsAndDeals) keeps its case */
     const cap = (s) => /^\S*\.\S|^[a-z]+[A-Z]/.test(s) ? s : s.charAt(0).toUpperCase() + s.slice(1);
     const m = /^([A-Za-z0-9][^:;]{1,58}?): (.+)$/.exec(rest);
@@ -141,7 +142,14 @@ function updateChangelog(repo, html) {
         // The earliest recorded release has no known previous release boundary.
         // Use its own commit subject rather than guessing which older commits belong to it.
         const subject = prev ? '' : git(repo, ['show', '-s', '--format=%s', rel.hash]).trim();
-        const notes = prev ? notesOf(repo, prev, rel, seen) : versionText(subject) ? [noteOf(subject)] : [];
+        // A release commit can explicitly document its changes in a bulleted body.
+        const body = prev ? '' : git(repo, ['show', '-s', '--format=%b', rel.hash]);
+        const bullets = body.split(/^[-*] /m).slice(1).map((text) => text.replace(/\s+/g, ' ').trim()).filter(Boolean);
+        const notes = prev ? notesOf(repo, prev, rel, seen) : bullets.length ? bullets.map((text) => {
+            // Preserve explicit historical release notes, including clauses that commit-subject summaries shorten.
+            const m = /^([^:]{1,60}): (.+)$/.exec(text);
+            return { area: m ? m[1] : '', text: m ? m[2] : text, tag: noteOf(text).tag };
+        }) : versionText(subject) ? [noteOf(subject)] : [];
         const block = blockOf(rel, prev, notes);
         const re = /^    <div class="version" id="(v\d+)"[^>]*>[\s\S]*?^    <\/div>\r?\n/gm;
         let m, at = -1, end = -1;
@@ -186,11 +194,16 @@ function updateRss(repo, rss, html) {
     const entries = changelogEntries(html);
     if (!entries.length) throw new Error('No releases found in changelog');
     const seen = new Set();
+    let previousVersion = Infinity;
     for (const e of entries) {
         if (!byV[e.v]) throw new Error('Missing version commit for ' + e.v + '; refusing to truncate the feed');
         if (seen.has(e.id)) throw new Error('Duplicate release anchor: ' + e.id);
+        if (parseFloat(e.v) >= previousVersion) throw new Error('Release order is invalid at ' + e.v);
+        if (!e.title || e.date !== byV[e.v].date) throw new Error('Missing title or mismatched release date: ' + e.v);
+        previousVersion = parseFloat(e.v);
         seen.add(e.id);
     }
+    if (seen.size !== Object.keys(byV).length) throw new Error('Missing release entries; refusing to truncate the feed');
     const items = entries.map((e) => {
         let d = e.items.join(' · ');
         if (d.length > 600) d = d.slice(0, 600).replace(/\s+\S*$/, '') + '…';
