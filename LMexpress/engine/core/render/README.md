@@ -74,8 +74,9 @@ Settings switch "Renderer: PixiJS" (`pixiRenderer`, with Anti-aliasing) is off: 
   (`L.load('pixi')`, never at boot, only with WebGL acceleration on) on a hidden canvas beside it;
   once its async init is done, the start of the next frame hands over (`_lmPixiAdopt`: the WebGL
   contexts lost and their canvases removed, their GL objects and skin / label caches dropped), and
-  that frame is drawn by PixiJS: no blank frame. If the library does not load, its init throws, the
-  GPU gives no WebGL2, or its context is lost and not restored within 5 s of frames (time with a
+  that frame is drawn by PixiJS: no blank frame. If the library does not load, its init throws or is
+  not done within 12 s, the GPU gives no WebGL2, a shader does not link (`_lmPixiLinkWatch`), a frame
+  throws (`_lmPixiPresent`), or its context is lost and not restored within 5 s of frames (time with a
   phone app or tab in the background is not counted), the WebGL renderer draws for the rest of the
   page (`_lmPixiFail`, one console note, no toast). The switch changed applies at the next frame,
   both ways, without a reload (`_lmPixiDrop` sets WebGL up as `setCanvas` does). Frames PixiJS cannot

@@ -129,6 +129,10 @@
             var L = window._lmLoader;
             var load = window.PIXI ? Promise.resolve() :
                 (L && typeof L.load === 'function' ? L.load('pixi', self._lmPixiUrl) : Promise.reject(new Error('no script loader')));
+            /* not loaded and made within 12 s (a request that stalls): let go, WebGL keeps drawing */
+            setTimeout(function () {
+                if (self._lmPixiWait === P && P.state === 'loading') self._lmPixiFail(new Error('PixiJS not ready within 12 s'));
+            }, 12000);
             /* Anti-aliasing asked for (lmGlAAState: a change needs a reload while it differs) */
             var aa = defaultmapsettings.glAntialias !== false;
             P.promise = load.then(function () {

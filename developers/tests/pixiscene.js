@@ -488,6 +488,21 @@ b = adopted();
         res === ',reload,reload,refused,,reload' && /P\.aa = aa;/.test(pinit) && /P\.aaGot = ca\.antialias/.test(pinit), res);
 }
 
+/* PX-10: PixiJS that does not load (a request that stalls) or init in 12 s: let go, WebGL keeps drawing */
+{
+    const p10 = page('', makeStorage()), D10 = p10.dr, timers = [];
+    p10.ctx.setTimeout = (f, ms) => { timers.push([f, ms]); return timers.length; };
+    p10.win._lmLoader = { load: () => new Promise(() => { }) };
+    D10.canvas = p10.main;
+    D10.gl = {};
+    D10._lmPixiSetCanvas();
+    const W10 = D10._lmPixiWait;
+    D10._lmPixiStart();
+    timers.filter((t) => t[1] >= 10000 && t[1] <= 15000).forEach((t) => t[0]());
+    check('PX-10: PixiJS not ready within 12 s (load stalled): its canvas let go, not tried again on the page, one console note; WebGL untouched',
+        W10.state === 'failed' && !D10._lmPixiWait && !W10.canvas.parentNode && D10._lmPixiOff === true && p10.notes.length === 1 && /12 s/.test(p10.notes[0]), p10.notes.join(' | '));
+}
+
 /* PX-1: a frame PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): not PixiJS again */
 b = adopted();
 b.D._lmPixi.bridge = { sprite: { visible: false } };
