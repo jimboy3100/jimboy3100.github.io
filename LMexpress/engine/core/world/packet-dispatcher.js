@@ -138,9 +138,9 @@
                         }
                         var _fbPrev = Array.isArray(this.fbOnline) ? this.fbOnline : [];
                         /** @type {Record<string, number>} */
-                        var _lbNickCounts = {};
+                        var _lbNickCounts = Object.create(null);
                         /** @type {Record<string, string>} */
-                        var _lbIdToNick = {};
+                        var _lbIdToNick = Object.create(null);
                         for (i = 0; i < this.leaderboard.length; i++) {
                             var _lbEntry = this.leaderboard[i];
                             if (_lbEntry && typeof _lbEntry.nick === 'string' && _lbEntry.nick !== '') {
@@ -149,7 +149,7 @@
                             }
                         }
                         /** @type {Record<string, boolean>} */
-                        var _fbKeepNicks = {};
+                        var _fbKeepNicks = Object.create(null);
                         for (i = 0; i < _fbParsed.length; i++) {
                             var _fbU = _fbParsed[i];
                             var _resolvedNick = _lbIdToNick[String(_fbU.id)];
@@ -440,7 +440,7 @@
                     }
                     if (LM.fbOnline && LM.fbOnline.length) {
                         /** @type {Record<string, number>} */
-                        var _lbNickFreq = {};
+                        var _lbNickFreq = Object.create(null);
                         for (i = 0; i < this.leaderboard.length; i++) {
                             var _lr = this.leaderboard[i];
                             if (_lr && _lr.nick) _lbNickFreq[_lr.nick] = (_lbNickFreq[_lr.nick] || 0) + 1;

@@ -453,10 +453,38 @@ check('no uncaught errors logged', () => !warns.some(w => w.startsWith('ERROR'))
     h.leaderboard = [{ id: 7, nick: 'Alex' }, { id: 8, nick: 'Alex' }];
     h.handleMessage(pkt([5, 7, 0, 0, 0, 49, 50, 51, 0]));
     const dupCleared = !('Alexfacebookskin' in ctx.application.customSkinsMap);
+    // Prototype-key nicknames (and normal): unique friend maps & loads once, duplicate suppresses, empty op5 removes
+    const expectedUrl = 'https://graph.facebook.com/123/picture?type=square&width=720&height=720';
+    let protoKeysOk = true;
+    for (const nick of ['Alex', 'constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+        const nb = Array.from(Buffer.from(nick, 'utf8'));
+        const k = nick + 'facebookskin';
+        ctx.application.customSkinsMap = {};
+        loads.length = 0;
+        h.fbOnline = [];
+        h.leaderboard = [{ id: 7, nick }];
+        h.handleMessage(pkt([5, 7, 0, 0, 0, 49, 50, 51, 0]));
+        h.handleMessage(pkt([5, 7, 0, 0, 0, 49, 50, 51, 0]));
+        if (ctx.application.customSkinsMap[k] !== expectedUrl || loads.length !== 1) protoKeysOk = false;
+        h.handleMessage(pkt([5]));
+        if ((k in ctx.application.customSkinsMap) || h.fbOnline.length !== 0) protoKeysOk = false;
+        // Deferred resolution via op53 then op53 duplicate suppression
+        loads.length = 0;
+        h.leaderboard = [];
+        h.handleMessage(pkt([5, 7, 0, 0, 0, 49, 50, 51, 0]));
+        h.handleMessage(pkt([53, 6, ...nb, 0, 7, 0, 0, 0]));
+        if (ctx.application.customSkinsMap[k] !== expectedUrl || loads.length !== 1) protoKeysOk = false;
+        h.handleMessage(pkt([53, 6, ...nb, 0, 7, 0, 0, 0, 6, ...nb, 0, 8, 0, 0, 0]));
+        if (k in ctx.application.customSkinsMap) protoKeysOk = false;
+        // Opcode 5 duplicate suppression for same nick
+        h.leaderboard = [{ id: 7, nick }, { id: 8, nick }];
+        h.handleMessage(pkt([5, 7, 0, 0, 0, 49, 50, 51, 0]));
+        if (k in ctx.application.customSkinsMap) protoKeysOk = false;
+    }
     ctx.application.customSkinsMap = oldMap; ctx.application.customSkinsCache = oldCache; ctx.application.loadSkin = oldLoad;
     h.leaderboard = oldLb; h.fbOnline = oldFb; ctx.LM = oldLm;
-    check('#51: op5/53 defer skin load, avoid undefinedfacebookskin, keep valid state on truncation, guard duplicate nicks',
-        () => unknownOk && deferredOk && cutTermOk && cutTailOk && emptyFbOk && dupCleared);
+    check('#51: op5/53 defer skin load, avoid undefinedfacebookskin, keep valid state on truncation, guard duplicate and prototype-key nicks',
+        () => unknownOk && deferredOk && cutTermOk && cutTailOk && emptyFbOk && dupCleared && protoKeysOk);
 }
 /* #50: opcode 17 validates finite x, y and positive finite scale before mutating camera fields */
 {
