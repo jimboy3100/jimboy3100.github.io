@@ -1,0 +1,220 @@
+diff --git a/LMexpress/engine/core/multibox/mb-food-dedup.js b/LMexpress/engine/core/multibox/mb-food-dedup.js
+index 0c5db6196..1940003e9 100644
+--- a/LMexpress/engine/core/multibox/mb-food-dedup.js
++++ b/LMexpress/engine/core/multibox/mb-food-dedup.js
+@@ -1451,6 +1451,71 @@ function _lmElIndexedRank(idx, cell, conn) {
+     var r = idx.rank[o._lmMbGS];
+     return r >= 0 && r < idx.n && idx.cells[r] === o && idx.conns[r] === conn ? r : -1;
+ }
++/* A short-lived completeness certificate for the existing ALL grid.
++ * No per-entity registry: validate each indexed object once per frame/revision.
++ * Dense scenes only; a sparse bucket search is already inexpensive. */
++/** @type {{frame:number, grid:number, rev:number, mutation:number, main:object|null, token:string, sources:number[], owners:(LmConnection|Spect)[], maps:(Map<number,LmCell>|null)[], ok:boolean}} */
++var _lmElGridProof = {frame:-1, grid:-1, rev:-1, mutation:-1, main:null, token:'', sources:[], owners:[], maps:[], ok:false};
++var _lmElObsMutation = 0;
++/** @type {number[]} */
++var _lmElRanks = [];
++/** @param {LmMbIndex} idx @returns {boolean} */
++function _lmElGridCertified(idx) {
++    var LM = window.legendmod;
++    if (idx !== _lmMbAll || !LM || !LM.isLegendWorld || idx.n < 128 || !idx.sh || idx.n < 2 * idx.sw * idx.sh) return false;
++    var c = _lmElGridProof;
++    if (c.frame !== _lmMbFrame || c.grid !== _lmMbGridId || c.rev !== _lmMbPktRev || c.mutation !== _lmElObsMutation || c.main !== LM.indexedCells) {
++        c.frame = _lmMbFrame; c.grid = _lmMbGridId; c.rev = _lmMbPktRev; c.mutation = _lmElObsMutation;
++        c.main = LM.indexedCells; c.token = lmElWorldToken(LM); c.ok = false;
++        c.sources.length = c.owners.length = c.maps.length = 0;
++        if (!c.token) return false;
++        for (var i = 0; i < idx.n; i++) {
++            var o = idx.cells[i], conn = idx.conns[i], k = c.sources.indexOf(conn);
++            if (k < 0) {
++                var owner = _lmElIdSource(conn);
++                if (!owner || lmElWorldToken(owner) !== c.token) return false;
++                var map = conn && typeof lmObsIds === 'function' ? lmObsIds(/** @type {ConnectionId} */ (conn)) : null;
++                if (conn && !map) return false;
++                k = c.sources.length; c.sources.push(conn); c.owners.push(owner); c.maps.push(map);
++            }
++            var gen = conn ? c.owners[k].connectionGeneration : c.owners[k]._connectSeq || 0;
++            var raw = o && o._lmRawId, ids = c.maps[k];
++            if (!o || !raw || !Number.isInteger(raw) || raw > 0xffffffff || raw < 1 || o._lmGen !== gen ||
++                (conn ? !ids || ids.get(raw) !== o : LM.indexedCells[raw] !== o)) return false;
++        }
++        c.ok = true;
++    }
++    if (!c.ok || lmElWorldToken(LM) !== c.token) return false;
++    for (var j = 0; j < c.sources.length; j++) {
++        var src = c.sources[j], u = c.owners[j];
++        if (_lmElIdSource(src) !== u || lmElWorldToken(u) !== c.token ||
++            (src && (typeof lmObsIds !== 'function' || lmObsIds(/** @type {ConnectionId} */ (src)) !== c.maps[j]))) return false;
++    }
++    return true;
++}
++/** @param {LmMbIndex} idx @param {LmCell} cell @param {number} notConn
++ * @returns {number[]|null} null: use spatial search; []: certified no candidate */
++function _lmElGeneralRanks(idx, cell, notConn) {
++    if (!_lmElGridCertified(idx)) return null;
++    var c = _lmElGridProof, LM = window.legendmod, raw = cell._lmRawId;
++    var mine = cell.spectator > 0 ? cell.spectator : 0, owner = _lmElIdSource(mine);
++    if (!LM || !raw || !Number.isInteger(raw) || raw < 1 || raw > 0xffffffff || !owner ||
++        lmElWorldToken(owner) !== c.token || cell._lmGen !== (mine ? owner.connectionGeneration : owner._connectSeq || 0)) return null;
++    var ranks = _lmElRanks;
++    ranks.length = 0;
++    for (var i = 0; i < c.sources.length; i++) {
++        var conn = c.sources[i];
++        if (conn === notConn || conn === mine) continue;
++        var ids = c.maps[i], o = conn ? ids && ids.get(raw) : LM.indexedCells[raw];
++        if (!o) continue;
++        if (lmElIdentityRelation(cell, o) !== 1 || o._lmMbGB !== _lmMbGridId) return null;
++        var r = idx.rank[o._lmMbGS];
++        if (!(r >= 0 && r < idx.n && idx.cells[r] === o && idx.conns[r] === conn)) return null;
++        ranks.push(r);
++    }
++    ranks.sort(function (a,b) { return a-b; }); // spatial traversal order for exact ties
++    return ranks;
++}
+ /* (skip, skipE: a copy and a look that are no match, _lmMbShareClear) */
+ /** @param {LmMbIndex} idx
+  * @param {LmCell} cell
+@@ -1473,6 +1538,7 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE)
+     var rb = Math.max(1, Math.ceil(wide / LM_MB_BUCKET));
+     var keys = idx.keys, list = idx.cells, conns = idx.conns, xs = idx.px, ys = idx.py, lo = 0, best = null, bestD = Infinity;
+     var direct = conn >= 0 && asOther ? _lmElIndexedRank(idx, cell, conn) : -1;
++    var ranks = conn < 0 && !asOther ? _lmElGeneralRanks(idx, cell, notConn) : null;
+     if (direct >= 0) {
+         // Preserve the original bucket window, including a retained grid's drift.
+         var slot = /** @type {LmCell} direct rank verified above */ (list[direct])._lmMbGS;
+@@ -1487,7 +1553,14 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE)
+     var st = idx.start, sh = idx.sh, sw = idx.sw, sx = idx.sx, ry = gy - rb;
+     if (!(ry >= -idx.srow && ry <= idx.srow)) sh = 0;
+     ry = ry < idx.sy ? 0 : ry - idx.sy >= sh ? sh - 1 : ry - idx.sy;
+-    for (var ox = direct >= 0 ? 0 : -rb; ox <= (direct >= 0 ? 0 : rb); ox++) {
++    for (var ox = ranks || direct >= 0 ? 0 : -rb; ox <= (ranks ? ranks.length - 1 : direct >= 0 ? 0 : rb); ox++) {
++        if (ranks) {
++            direct = ranks[ox];
++            var dslot = /** @type {LmCell} rank certified */ (list[direct])._lmMbGS;
++            var dcol = Math.floor(_lmMbTmpPX[dslot] / LM_MB_BUCKET) - gx;
++            var dcenter = (gx + dcol) * 65536 + gy;
++            if (Math.abs(dcol) > rb || keys[direct] < dcenter - rb || keys[direct] > dcenter + rb) continue;
++        }
+         /* buckets (gx + ox, gy - rb .. gy + rb): consecutive keys */
+         var base = (gx + ox) * 65536 + gy, k0 = base - rb, k1 = base + rb;
+         if (direct < 0 && k1 < idx.minKey) continue;
+@@ -1718,6 +1791,9 @@ function _lmMbDrawOnlyCover(sps, now, out, edge, inStep) {
+  * hidden one (searched in list order, the cell's sort by size decided which copy stayed). */
+ /** @returns {void} */
+ function lmMbFrameHide() {
++    // Drop old index/owner references even when the new frame does not search.
++    _lmElGridProof.main = null; _lmElGridProof.ok = false;
++    _lmElGridProof.sources.length = _lmElGridProof.owners.length = _lmElGridProof.maps.length = 0;
+     var LM = window.legendmod, cells = LM && LM.cells, sps = window.spects, i, cell;
+     /* this frame's main copies drawn for a unit's own cell (_lmOwnProxy below), one reused list
+      * on LM: the own cell is hidden, so the WebGL ring pass (it walks playerCells /
+@@ -2387,6 +2463,7 @@ var _lmSrcObs = new Map();
+  * @param {ConnectionId} src
+  * @returns {void} */
+ function lmObsTrack(cell, src) {
++    if (!cell.isFood && typeof _lmElObsMutation !== 'undefined') _lmElObsMutation++;
+     var set = _lmSrcObs.get(src);
+     if (!set) {
+         _lmSrcObs.set(src, set = /** @type {LmObsSet} its _lmIds is set next */ (new Set()));
+@@ -2402,6 +2479,7 @@ function lmObsTrack(cell, src) {
+ function lmObsUntrack(cell) {
+     var set = cell._lmObsSet;
+     if (set) {
++        if (!cell.isFood && typeof _lmElObsMutation !== 'undefined') _lmElObsMutation++;
+         set.delete(cell);
+         cell._lmObsSet = null;
+         /* only its own entry (a newer cell under the same raw id keeps its) */
+diff --git a/developers/tests/mbtwin.js b/developers/tests/mbtwin.js
+index 16af8dcb8..a7fded18d 100644
+--- a/developers/tests/mbtwin.js
++++ b/developers/tests/mbtwin.js
+@@ -1451,6 +1451,89 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
+         c._lmElIndexedRank=direct;
+     }
+ }
++/* Certified general indexed search: dense/sparse 2 and 6 playing sources. */
++{
++    function scenario(n, dense){
++        const c=env(n-1), LM=c.window.legendmod;
++        LM.isLegendWorld=true; LM.socket={readyState:1};LM._connectSeq=4;
++        const proof=new DataView(Uint8Array.from([240,73,68,1,...Array(16).fill(13)]).buffer);
++        c.lmElIdentityAccept(LM,proof);
++        for(const u of c.window.spects){u.socket={readyState:1};u.connectionGeneration=7;c.lmElIdentityAccept(u,proof);}
++        const start=src.indexOf('var _lmSrcObs = new Map();'), end=src.indexOf('\n}',src.indexOf('function lmObsOfSource(',start))+2;
++        vm.runInContext(src.slice(start,end),c);
++        const rows=[];
++        for(let i=1;i<=90;i++) for(let k=0;k<n;k++){
++            // Some cells visible only on a subset of connections.
++            if(i%11===0&&k>0)continue;
++            const x=1000+(i%10)*(dense?2:350)+k,y=1000+Math.floor(i/10)*(dense?2:350);
++            const o=cell({id:k?c.lmUnitCellId(i,k):i,spectator:k,_lmRawId:i,_lmGen:k?7:4,x,y});
++            rows.push(o);if(k)c.lmObsTrack(o,k);
++        }
++        run(rows,1,c);
++        return {c,LM,rows,fn:c._lmElGeneralRanks};
++    }
++    function search(scene,o){
++        const c=scene.c,p=c._lmMbPosOf(o,c._lmMbPosC);
++        c._lmMbQ[0]=p.x;c._lmMbQ[1]=p.y;c._lmMbQ[2]=80;
++        const hit=c._lmMbNearest(c._lmMbAll,o,-1,o.spectator||0,true,false);
++        return [hit,c._lmMbD2[1],c._lmMbAmbig];
++    }
++    function equal(a,b){return a[0]===b[0]&&Object.is(a[1],b[1])&&a[2]===b[2];}
++    for(const n of [2,6])for(const dense of [false,true]){
++        const s=scenario(n,dense), {c,rows,fn}=s, label=n+'p '+(dense?'dense':'sparse');
++        const q=rows.find(o=>o.spectator===1);
++        check('EL general '+label+': density gate',Array.isArray(fn(c._lmMbAll,q,q.spectator))===dense);
++        let same=true;
++        for(const o of rows){c._lmElGeneralRanks=fn;const a=search(s,o);c._lmElGeneralRanks=()=>null;const b=search(s,o);if(!equal(a,b))same=false;}
++        c._lmElGeneralRanks=fn;
++        check('EL general '+label+': exact output/distance/ambiguity equivalence',same);
++        if(dense){
++            const one=rows.find(o=>o.spectator===0&&o._lmRawId%11===0);
++            check('EL general '+label+': verified absent peer IDs return empty ranks',fn(c._lmMbAll,one,0)?.length===0);
++            const u=c.window.spects[0], old=u.socket;u.socket={readyState:1};
++            check('EL general '+label+': changed socket forces fallback',fn(c._lmMbAll,q,1)===null);u.socket=old;
++            c.lmObsUntrack(q);
++            check('EL general '+label+': incomplete source index forces fallback',fn(c._lmMbAll,q,1)===null);
++            c.lmObsTrack(q,1);
++            check('EL general '+label+': restored membership recertifies',Array.isArray(fn(c._lmMbAll,q,1)));
++        }
++        if(dense){
++            const fast=scenario(n,true), slow=scenario(n,true);
++            slow.c._lmElGeneralRanks=()=>null;
++            for(let k=0;k<3;k++){
++                for(const scene of [fast,slow]){scene.LM.time++;scene.c.lmMbFrameHide();}
++            }
++            const signature=scene=>scene.rows.map(o=>[o.id,!!o.invisible,o._lmMbTwin&&o._lmMbTwin.id||0]);
++            check('EL general '+label+': real hide step agrees after retained frames',JSON.stringify(signature(fast))===JSON.stringify(signature(slow)));
++            check('EL general '+label+': retained grid exercised',fast.c._lmMbStale===true&&slow.c._lmMbStale===true);
++            if(process.env.LM_BENCH_GENERAL==='1'){
++                const times={spatial:[],indexed:[]};
++                for(let rep=0;rep<6;rep++)for(const name of rep%2?['indexed','spatial']:['spatial','indexed']){
++                    const scene=name==='indexed'?fast:slow;
++                    const start=process.hrtime.bigint();
++                    for(let k=0;k<8;k++){
++                        scene.LM.time++;scene.c.lmMbWorldPacket();scene.c.lmMbFrameHide();
++                    }
++                    times[name].push(Number(process.hrtime.bigint()-start)/1e6/8);
++                }
++                const median=a=>{a.sort((x,y)=>x-y);return (a[2]+a[3])/2;};
++                console.log('EL general hide benchmark '+label+' '+JSON.stringify({spatialMs:median(times.spatial),indexedMs:median(times.indexed)}));
++            }
++        }
++        if(process.env.LM_BENCH_GENERAL==='1'){
++            const times={spatial:[],indexed:[]};
++            for(let rep=0;rep<6;rep++)for(const name of rep%2?['indexed','spatial']:['spatial','indexed']){
++                c._lmElGeneralRanks=name==='indexed'?fn:()=>null;
++                const start=process.hrtime.bigint();
++                for(let k=0;k<4;k++)for(const o of rows)search(s,o);
++                times[name].push(Number(process.hrtime.bigint()-start)/1e6);
++            }
++            const median=a=>{a.sort((x,y)=>x-y);return (a[2]+a[3])/2;};
++            console.log('EL general benchmark '+label+' '+JSON.stringify({queries:rows.length*4,spatialMs:median(times.spatial),indexedMs:median(times.indexed)}));
++            c._lmElGeneralRanks=fn;
++        }
++    }
++}
+ if (failed) {
+     console.log(failed + ' check(s) failed');
+     process.exit(1);
