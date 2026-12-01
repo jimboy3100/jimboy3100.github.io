@@ -72,7 +72,15 @@
             if (!rt) return;
             P.gridSprite.visible = true;
             var w = P.canvas.width, h = P.canvas.height, T = P.gridRT;
-            if (T.source.pixelWidth !== w || T.source.pixelHeight !== h) T.source.resize(w, h, 1);
+            /* a new size (a phone turned, a resize): a new texture, as the bridge does
+             * (_lmPixiBridgeSync); the old one resized drew the layers into its old rows */
+            if (T.source.pixelWidth !== w || T.source.pixelHeight !== h) {
+                var N = window.PIXI.RenderTexture.create({ width: w, height: h, resolution: 1 });
+                P.gridRT = N;
+                P.gridSprite.texture = N;
+                try { T.destroy(true); } catch (e) { }
+                T = N;
+            }
             P.renderer.render({ container: P.gridGroup, target: T, clear: true, clearColor: [0, 0, 0, 0] });
             P.gridRTFrames = (P.gridRTFrames || 0) + 1;
             var cw = this.canvasWidth || w, ch = this.canvasHeight || h;

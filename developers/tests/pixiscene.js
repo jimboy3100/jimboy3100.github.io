@@ -503,6 +503,30 @@ b = adopted();
         W10.state === 'failed' && !D10._lmPixiWait && !W10.canvas.parentNode && D10._lmPixiOff === true && p10.notes.length === 1 && /12 s/.test(p10.notes[0]), p10.notes.join(' | '));
 }
 
+/* W-1 (phones): the gridGl layers' render texture after the canvas changed size (a phone turned 915x412 ->
+ * 412x915): a texture of the new size, not the old one resized (it drew the grid, food and rings squashed
+ * into the old rows) */
+{
+    const pw = page('', makeStorage()), DW = pw.dr, rts = [];
+    const mkRT = (w, h) => { const T = { source: { pixelWidth: w, pixelHeight: h, resize(a, b2) { this.pixelWidth = a; this.pixelHeight = b2; this.resized = true; } }, destroy() { this.dead = true; } }; rts.push(T); return T; };
+    pw.win.PIXI = { RenderTexture: { create: (o) => mkRT(o.width, o.height) } };
+    const targets = [];
+    const PW = { msaa: true, ringPx: 1e9, parts: [], canvas: { width: 1830, height: 824 }, gridInRT: true, gridGroup: {},
+        gridSprite: { visible: false, texture: null, scale: { set(x, y) { this.x = x; this.y = y; } } },
+        renderer: { render: (o) => targets.push(o.target) } };
+    PW.gridRT = mkRT(1830, 824);
+    PW.gridSprite.texture = PW.gridRT;
+    Object.assign(DW, { canvasWidth: 915, canvasHeight: 412, _lmPixiGridPlace() { } });
+    DW._lmPixiGridDraw(PW);
+    const first = PW.gridRT;
+    PW.canvas.width = 824; PW.canvas.height = 1830; DW.canvasWidth = 412; DW.canvasHeight = 915;
+    DW._lmPixiGridDraw(PW);
+    const T2 = PW.gridRT;
+    check('W-1: phone turned: the gridGl layers go into a new render texture of the new size (the sprite shows it, the old one freed), not the old one resized',
+        T2 !== first && T2.source.pixelWidth === 824 && T2.source.pixelHeight === 1830 && !first.source.resized && first.dead === true &&
+        PW.gridSprite.texture === T2 && targets[1] === T2);
+}
+
 /* PX-1: a frame PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): not PixiJS again */
 b = adopted();
 b.D._lmPixi.bridge = { sprite: { visible: false } };
