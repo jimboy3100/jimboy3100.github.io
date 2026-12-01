@@ -7079,18 +7079,6 @@
   "site.index.catalogCheckerDesc": {
     "en": "Check skin images and URLs."
   },
-  "site.index.catalogHistory": {
-    "en": "Historical experiments and videos"
-  },
-  "site.index.catalogVideoDemo": {
-    "en": "Video skins demo"
-  },
-  "site.index.catalogBleedingDemo": {
-    "en": "Bleeding Script demo"
-  },
-  "site.index.catalogOldGame": {
-    "en": "Agar.io Gamble (archive)"
-  },
   "site.index.browserChrome": {
     "en": "Chrome / Brave / Vivaldi"
   },

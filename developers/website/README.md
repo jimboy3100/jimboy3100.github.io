@@ -47,3 +47,14 @@ Run the focused lifecycle checks with:
 ```sh
 node --test developers/tests/public-media.test.cjs developers/tests/public-theme.test.cjs developers/tests/public-server-status.test.cjs
 ```
+
+## Homepage navigation
+
+The homepage uses native JavaScript for its seven panels. Do not reload
+`jquery-3.7.1.min.js`, `jquery.lazyload.min.js` or `skins/skins.js` on this
+page: those dependencies remain available for the independent gallery and
+other legacy consumers. The active panel is selected by the native tab
+handler, a recognized URL hash (including FAQ aliases), or the `nav` query
+parameter. A valid hash takes precedence over the query parameter. Keep
+`.skins-wrapper` visibility and `aria-current` synchronized: News and the
+media lifecycle observe panel visibility. Do not add a second tab handler.
