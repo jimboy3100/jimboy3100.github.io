@@ -13,50 +13,6 @@
     var LM = /** @type {LmShopModules} */ (window.LM || (window.LM = {}));
     LM.shop = LM.shop || {};
 
-    /* ── helper bridges ── */
-    /* Each bridge passes its own arguments on to the owner as they came (any: a forwarding
-     * boundary, the owner's JSDoc types them). */
-
-    function _lmShopShowsLiveConfig() {
-        if (LM.shop && typeof LM.shop._lmShopShowsLiveConfig === 'function') return LM.shop._lmShopShowsLiveConfig.apply(null, /** @type {any} */ (arguments));
-        if (typeof window._lmShopShowsLiveConfig === 'function') return window._lmShopShowsLiveConfig.apply(null, arguments);
-    }
-
-    function _lmRememberLiveIAPs() {
-        if (LM.shop && typeof LM.shop._lmRememberLiveIAPs === 'function') return LM.shop._lmRememberLiveIAPs.apply(null, /** @type {any} */ (arguments));
-        if (typeof window._lmRememberLiveIAPs === 'function') return window._lmRememberLiveIAPs.apply(null, arguments);
-    }
-
-    function populateSD() {
-        if (LM.shop && typeof LM.shop.populateSD === 'function') return LM.shop.populateSD.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.populateSD === 'function') return window.populateSD.apply(null, arguments);
-    }
-
-    function populateDealsGrid() {
-        if (LM.shop && typeof LM.shop.populateDealsGrid === 'function') return LM.shop.populateDealsGrid.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.populateDealsGrid === 'function') return window.populateDealsGrid.apply(null, arguments);
-    }
-
-    function updateDealsBalance() {
-        if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') return LM.shop.updateDealsBalance.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.updateDealsBalance === 'function') return window.updateDealsBalance.apply(null, arguments);
-    }
-
-    function updateUploadBalance() {
-        if (LM.shop && typeof LM.shop.updateUploadBalance === 'function') return LM.shop.updateUploadBalance.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.updateUploadBalance === 'function') return window.updateUploadBalance.apply(null, arguments);
-    }
-
-    function populateSkins() {
-        if (LM.shop && typeof LM.shop.populateSkins === 'function') return LM.shop.populateSkins.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.populateSkins === 'function') return window.populateSkins.apply(null, arguments);
-    }
-
-    function _fetchConfigFallback() {
-        if (LM.shop && typeof LM.shop._fetchConfigFallback === 'function') return LM.shop._fetchConfigFallback.apply(null, /** @type {any} */ (arguments));
-        if (typeof window._fetchConfigFallback === 'function') return window._fetchConfigFallback.apply(null, arguments);
-    }
-
     /* ── LoadGameConfiguration ── */
 
     var _activeSeq = 0;
@@ -127,14 +83,16 @@
 
             /* Remember agar.io's live catalogue (purchase ID -> bundle) so purchases made
              * while an older library version is shown can be checked against it. */
-            if (_lmShopShowsLiveConfig()) {
-                _lmRememberLiveIAPs(window.GameConfiguration);
+            if (LM.shop && typeof LM.shop._lmShopShowsLiveConfig === 'function' && LM.shop._lmShopShowsLiveConfig()) {
+                if (typeof LM.shop._lmRememberLiveIAPs === 'function') {
+                    LM.shop._lmRememberLiveIAPs(window.GameConfiguration);
+                }
             }
 
             /*
              * Legacy select/config metadata remains available.
              */
-            populateSD();
+            if (LM.shop && typeof LM.shop.populateSD === 'function') LM.shop.populateSD();
 
             /* Always clear and re-populate dealsGrid and skinsGrid when new config is loaded */
             var dealsGrid = document.getElementById('dealsGrid');
@@ -142,7 +100,7 @@
                 dealsGrid.innerHTML = '';
             }
             window._dealsShopBuilt = false;
-            populateDealsGrid();
+            if (LM.shop && typeof LM.shop.populateDealsGrid === 'function') LM.shop.populateDealsGrid();
 
             var activeTab =
                 $('#specialShopModal .shop-tab.active')
@@ -150,16 +108,16 @@
                 'skins';
 
             if (activeTab === 'deals') {
-                updateDealsBalance();
+                if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') LM.shop.updateDealsBalance();
             } else if (
                 activeTab === 'skins'
             ) {
                 window._skinShopBuilt = false;
-                populateSkins();
+                if (LM.shop && typeof LM.shop.populateSkins === 'function') LM.shop.populateSkins();
             } else if (
                 activeTab === 'upload'
             ) {
-                updateUploadBalance();
+                if (LM.shop && typeof LM.shop.updateUploadBalance === 'function') LM.shop.updateUploadBalance();
             }
         }
 
@@ -288,10 +246,9 @@
                             _onConfigReady(reqOwner);
                         } else {
                             if (_rejectedPromises) _rejectedPromises.add(promiseMeta);
-                            _fetchConfigFallback(
-                                _onConfigReady,
-                                reqOwner
-                            );
+                            if (LM.shop && typeof LM.shop._fetchConfigFallback === 'function') {
+                                LM.shop._fetchConfigFallback(_onConfigReady, reqOwner);
+                            }
                         }
                     })
                     .catch(/** @param {unknown} error */ function(error) {
@@ -302,20 +259,18 @@
                             error
                         );
 
-                        _fetchConfigFallback(
-                            _onConfigReady,
-                            reqOwner
-                        );
+                        if (LM.shop && typeof LM.shop._fetchConfigFallback === 'function') {
+                            LM.shop._fetchConfigFallback(_onConfigReady, reqOwner);
+                        }
                     });
 
                 return;
             }
         }
 
-        _fetchConfigFallback(
-            _onConfigReady,
-            reqOwner
-        );
+        if (LM.shop && typeof LM.shop._fetchConfigFallback === 'function') {
+            LM.shop._fetchConfigFallback(_onConfigReady, reqOwner);
+        }
     }
 
     /* ── registration ── */

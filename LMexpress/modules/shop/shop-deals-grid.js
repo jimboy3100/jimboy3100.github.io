@@ -24,91 +24,6 @@
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
     var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */
 
-    /* Each bridge passes its own arguments on to the owner as they came (any: a forwarding
-     * boundary, the owner's JSDoc types them). */
-    function getDealSkinEntries() {
-        if (LM.shop && typeof LM.shop.getDealSkinEntries === 'function') return LM.shop.getDealSkinEntries.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.getDealSkinEntries === 'function') return window.getDealSkinEntries.apply(null, arguments);
-        return [];
-    }
-
-    function getDealSkinImages() {
-        if (LM.shop && typeof LM.shop.getDealSkinImages === 'function') return LM.shop.getDealSkinImages.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.getDealSkinImages === 'function') return window.getDealSkinImages.apply(null, arguments);
-        return [];
-    }
-
-    function renderDealSkinMiniIcons() {
-        if (LM.shop && typeof LM.shop.renderDealSkinMiniIcons === 'function') return LM.shop.renderDealSkinMiniIcons.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.renderDealSkinMiniIcons === 'function') return window.renderDealSkinMiniIcons.apply(null, arguments);
-        return '';
-    }
-
-    function getDealSkinImage() {
-        if (LM.shop && typeof LM.shop.getDealSkinImage === 'function') return LM.shop.getDealSkinImage.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.getDealSkinImage === 'function') return window.getDealSkinImage.apply(null, arguments);
-        return '';
-    }
-
-    function buyDealIAP() {
-        if (LM.shop && typeof LM.shop.buyDealIAP === 'function') return LM.shop.buyDealIAP.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.buyDealIAP === 'function') return window.buyDealIAP.apply(null, arguments);
-    }
-
-    function buyDealSoft() {
-        if (LM.shop && typeof LM.shop.buyDealSoft === 'function') return LM.shop.buyDealSoft.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.buyDealSoft === 'function') return window.buyDealSoft.apply(null, arguments);
-    }
-
-    function buyDealBundle() {
-        if (LM.shop && typeof LM.shop.buyDealBundle === 'function') return LM.shop.buyDealBundle.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.buyDealBundle === 'function') return window.buyDealBundle.apply(null, arguments);
-    }
-
-    function activateBoost() {
-        if (LM.shop && typeof LM.shop.activateBoost === 'function') return LM.shop.activateBoost.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.activateBoost === 'function') return window.activateBoost.apply(null, arguments);
-    }
-
-    function updateDealsBalance() {
-        if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') return LM.shop.updateDealsBalance.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.updateDealsBalance === 'function') return window.updateDealsBalance.apply(null, arguments);
-    }
-
-    function setNewSkinPackButton() {
-        if (LM.shop && typeof LM.shop.setNewSkinPackButton === 'function') return LM.shop.setNewSkinPackButton.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.setNewSkinPackButton === 'function') return window.setNewSkinPackButton.apply(null, arguments);
-    }
-
-    function _promoConfigHasSkin() {
-        if (LM.shop && typeof LM.shop._promoConfigHasSkin === 'function') return LM.shop._promoConfigHasSkin.apply(null, /** @type {any} */ (arguments));
-        if (typeof window._promoConfigHasSkin === 'function') return window._promoConfigHasSkin.apply(null, arguments);
-        return false;
-    }
-
-    function _sdDealPriceLabel() {
-        if (LM.shop && typeof LM.shop._sdDealPriceLabel === 'function') return LM.shop._sdDealPriceLabel.apply(null, /** @type {any} */ (arguments));
-        if (typeof window._sdDealPriceLabel === 'function') return window._sdDealPriceLabel.apply(null, arguments);
-        return '';
-    }
-
-    function dealCard() {
-        if (LM.shop && typeof LM.shop.dealCard === 'function') return LM.shop.dealCard.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.dealCard === 'function') return window.dealCard.apply(null, arguments);
-        return '';
-    }
-
-    function dealIconCircle() {
-        if (LM.shop && typeof LM.shop.dealIconCircle === 'function') return LM.shop.dealIconCircle.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.dealIconCircle === 'function') return window.dealIconCircle.apply(null, arguments);
-        return '';
-    }
-
-    function dealBuyButton() {
-        if (LM.shop && typeof LM.shop.dealBuyButton === 'function') return LM.shop.dealBuyButton.apply(null, /** @type {any} */ (arguments));
-        if (typeof window.dealBuyButton === 'function') return window.dealBuyButton.apply(null, arguments);
-        return '';
-    }
 
     // ── Main function ───────────────────────────────────────────────────
 
@@ -128,7 +43,7 @@
                 var btn = ev.target && /** @type {Element} */ (ev.target).closest ? /** @type {Element} */ (ev.target).closest('.deal-buy-btn[data-deal-id]') : null;
                 if (!btn || !/** @type {HTMLElement} */ (grid).contains(btn)) return;
                 ev.preventDefault();
-                buyDealIAP(btn.getAttribute('data-deal-id') || '', btn.getAttribute('data-deal-desc') || '');
+                if (LM.shop && typeof LM.shop.buyDealIAP === 'function') LM.shop.buyDealIAP(btn.getAttribute('data-deal-id') || '', btn.getAttribute('data-deal-desc') || '');
             });
         }
 
@@ -193,13 +108,13 @@
         for (var i = 0; i < iaps.length; i++) {
             var deal = iaps[i];
             var bundleInfo = bundleLookup[deal.bundleId] || {};
-            var price = _sdDealPriceLabel(deal.priceTier);
+            var price = (LM.shop && typeof LM.shop._sdDealPriceLabel === 'function') ? LM.shop._sdDealPriceLabel(deal.priceTier) : '';
             var desc = (bundleInfo.description && bundleInfo.description !== 'na')
                 ? bundleInfo.description.replace(/_/g, ' ').replace(' name', '')
                 : String(deal.bundleId || deal.id || '').replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
 
             // Resolve skins via Gameplay - Equippable Skins for proper names
-            var resolvedSkins = getDealSkinEntries(deal.bundleId);
+            var resolvedSkins = (LM.shop && typeof LM.shop.getDealSkinEntries === 'function') ? LM.shop.getDealSkinEntries(deal.bundleId) : [];
             /** @type {Record<string, boolean>} */
             var resolvedSkinPids = {};
             for (var rs = 0; rs < resolvedSkins.length; rs++) {
@@ -235,8 +150,8 @@
             if (!contentText) contentText = '<span style="font-size: 10px; color: ' + t.tc2 + ';">' + _lmsdE('lmx.sd.bundle') + '</span>';
 
             // Resolve all deal skin entries and render small skin icons
-            var skinImgs = getDealSkinImages(deal.bundleId).map(_sdEscHtml);
-            var skinMiniIconsHtml = renderDealSkinMiniIcons(deal.bundleId, 6);
+            var skinImgs = (LM.shop && typeof LM.shop.getDealSkinImages === 'function' ? LM.shop.getDealSkinImages(deal.bundleId) : []).map(_sdEscHtml);
+            var skinMiniIconsHtml = (LM.shop && typeof LM.shop.renderDealSkinMiniIcons === 'function') ? LM.shop.renderDealSkinMiniIcons(deal.bundleId, 6) : '';
 
             // Build the icon area — 0, 1, 2, or 3 skin previews
             var iconHtml = '';
@@ -348,7 +263,7 @@
 
             /* Check if this exact bundle is confirmed via live promo */
             var isConfirmed = promoActive && promoActive.config &&
-                _promoConfigHasSkin(promoActive.config, ob.bundleId);
+                !!(LM.shop && typeof LM.shop._promoConfigHasSkin === 'function' && LM.shop._promoConfigHasSkin(promoActive.config, ob.bundleId));
 
             var obBorder = isConfirmed ? '#ff9800' : t.b3;
             var obIcon = isConfirmed ? '🎁' : '🎲';
@@ -379,7 +294,7 @@
                     var btn = ev.target && /** @type {Element} */ (ev.target).closest ? /** @type {Element} */ (ev.target).closest('.deal-offer-btn[data-offer-bundle-id]') : null;
                     if (!btn || !/** @type {HTMLElement} */ (grid).contains(btn)) return;
                     ev.preventDefault();
-                    buyDealBundle(btn.getAttribute('data-offer-bundle-id') || '', btn.getAttribute('data-offer-desc') || '');
+                    if (LM.shop && typeof LM.shop.buyDealBundle === 'function') LM.shop.buyDealBundle(btn.getAttribute('data-offer-bundle-id') || '', btn.getAttribute('data-offer-desc') || '');
                 });
             }
         }
@@ -417,7 +332,7 @@
 
     function refreshDealsTab() {
         populateDealsGrid();
-        updateDealsBalance();
+        if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') LM.shop.updateDealsBalance();
         // Clear safety timeouts if server responded before they fired
         if (window._dealSoftTimeout) {
             clearTimeout(window._dealSoftTimeout);

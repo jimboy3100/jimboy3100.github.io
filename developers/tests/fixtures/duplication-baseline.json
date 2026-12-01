@@ -50,25 +50,9 @@
    "LMexpress/modules/shop/shop-auth-state.js",
    "LMexpress/modules/shop/shop-modal.js"
   ],
-  "_fetchConfigFallback": [
-   "LMexpress/modules/shop/shop-config-loader.js",
-   "LMexpress/modules/shop/skin-grid-helpers.js"
-  ],
   "_lmPromoHasSkin": [
    "LMexpress/modules/shop/shop-promo.js",
    "LMexpress/modules/shop/skin-shop-core.js"
-  ],
-  "_lmPurchaseAllowedForShownConfig": [
-   "LMexpress/modules/shop/shop-config-validation.js",
-   "LMexpress/modules/shop/shop-payment.js"
-  ],
-  "_lmRememberLiveIAPs": [
-   "LMexpress/modules/shop/shop-config-loader.js",
-   "LMexpress/modules/shop/shop-config-validation.js"
-  ],
-  "_lmShopShowsLiveConfig": [
-   "LMexpress/modules/shop/shop-config-loader.js",
-   "LMexpress/modules/shop/shop-config-validation.js"
   ],
   "_lmUE": [
    "LMexpress/modules/economy/economy-panel.js",
@@ -86,21 +70,12 @@
    "LMexpress/modules/shop/shop-modal.js",
    "LMexpress/modules/shop/shop-uploader.js"
   ],
-  "_promoConfigHasSkin": [
-   "LMexpress/modules/shop/shop-deals-grid.js",
-   "LMexpress/modules/shop/shop-promo.js"
-  ],
   "_sdAccountReadyFor": [
    "LMexpress/modules/shop/shop-buy-skin.js",
    "LMexpress/modules/shop/skin-equip.js"
   ],
-  "_sdDealPriceLabel": [
-   "LMexpress/modules/shop/shop-deals-grid.js",
-   "LMexpress/modules/shop/skin-discovery.js"
-  ],
   "_showDealBuyConfirmationModal": [
    "LMexpress/modules/shop/deal-utils.js",
-   "LMexpress/modules/shop/shop-payment.js",
    "LMexpress/modules/shop/skin-shop-core.js"
   ],
   "_t": [
@@ -116,10 +91,6 @@
   "accent": [
    "LMexpress/modules/practice.js",
    "LMexpress/modules/replaystudio.js"
-  ],
-  "activateBoost": [
-   "LMexpress/modules/shop/shop-deals-grid.js",
-   "LMexpress/modules/shop/shop-payment.js"
   ],
   "addStyle": [
    "LMexpress/modules/gamepad-ui.js",
@@ -157,18 +128,6 @@
    "LMexpress/modules/discovery.js",
    "LMexpress/modules/practice.js",
    "LMexpress/modules/replaystudio.js"
-  ],
-  "buyDealBundle": [
-   "LMexpress/modules/shop/shop-deals-grid.js",
-   "LMexpress/modules/shop/shop-payment.js"
-  ],
-  "buyDealIAP": [
-   "LMexpress/modules/shop/shop-deals-grid.js",
-   "LMexpress/modules/shop/shop-payment.js"
-  ],
-  "buyDealSoft": [
-   "LMexpress/modules/shop/shop-deals-grid.js",
-   "LMexpress/modules/shop/shop-payment.js"
   ],
   "buySkin": [
    "LMexpress/modules/shop/shop-buy-skin.js",
@@ -241,18 +200,6 @@
    "LMexpress/modules/plugins.js",
    "LMexpress/modules/practice.js",
    "LMexpress/modules/themeworkshop.js"
-  ],
-  "dealBuyButton": [
-   "LMexpress/modules/shop/shop-deal-card.js",
-   "LMexpress/modules/shop/shop-deals-grid.js"
-  ],
-  "dealCard": [
-   "LMexpress/modules/shop/shop-deal-card.js",
-   "LMexpress/modules/shop/shop-deals-grid.js"
-  ],
-  "dealIconCircle": [
-   "LMexpress/modules/shop/shop-deal-card.js",
-   "LMexpress/modules/shop/shop-deals-grid.js"
   ],
   "decodeMobileData": [
    "LMexpress/engine/core/agar-config/agar-actions.js",
@@ -347,18 +294,6 @@
    "LMexpress/engine/gamepad.js",
    "LMexpress/modules/hudhelpers.js",
    "LMexpress/modules/themeworkshop.js"
-  ],
-  "getDealSkinEntries": [
-   "LMexpress/modules/shop/deal-skin-helpers.js",
-   "LMexpress/modules/shop/shop-deals-grid.js"
-  ],
-  "getDealSkinImage": [
-   "LMexpress/modules/shop/deal-skin-helpers.js",
-   "LMexpress/modules/shop/shop-deals-grid.js"
-  ],
-  "getDealSkinImages": [
-   "LMexpress/modules/shop/deal-skin-helpers.js",
-   "LMexpress/modules/shop/shop-deals-grid.js"
   ],
   "getNewestSkins": [
    "LMexpress/modules/shop/skin-discovery.js",
@@ -650,21 +585,9 @@
    "LMexpress/modules/server/server-search.js",
    "LMexpress/utils/dyinglight.js"
   ],
-  "populateDealsGrid": [
-   "LMexpress/modules/shop/shop-config-loader.js",
-   "LMexpress/modules/shop/shop-deals-grid.js"
-  ],
   "populateLibConfig": [
    "LMexpress/modules/shop/deal-utils.js",
    "LMexpress/modules/shop/skin-grid-helpers.js"
-  ],
-  "populateSD": [
-   "LMexpress/modules/shop/shop-config-loader.js",
-   "LMexpress/modules/shop/skin-grid-helpers.js"
-  ],
-  "populateSkins": [
-   "LMexpress/modules/shop/shop-config-loader.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
   ],
   "present": [
    "LMexpress/modules/accessibility.js",
@@ -705,8 +628,7 @@
   ],
   "renderDealSkinMiniIcons": [
    "LMexpress/modules/shop/deal-skin-helpers.js",
-   "LMexpress/modules/shop/shop-buy-skin.js",
-   "LMexpress/modules/shop/shop-deals-grid.js"
+   "LMexpress/modules/shop/shop-buy-skin.js"
   ],
   "reset": [
    "LMexpress/engine/mergetimer.js",
@@ -770,7 +692,6 @@
    "LMexpress/modules/plugins.js"
   ],
   "setNewSkinPackButton": [
-   "LMexpress/modules/shop/shop-deals-grid.js",
    "LMexpress/modules/shop/skin-grid-helpers.js",
    "LMexpress/modules/shop/skin-shop-core.js"
   ],
@@ -890,12 +811,6 @@
    "LMexpress/modules/hudeditor-ui.js",
    "LMexpress/utils/rotating500images.js"
   ],
-  "updateDealsBalance": [
-   "LMexpress/modules/shop/shop-balance.js",
-   "LMexpress/modules/shop/shop-config-loader.js",
-   "LMexpress/modules/shop/shop-deals-grid.js",
-   "LMexpress/modules/shop/shop-payment.js"
-  ],
   "updateEquippedSkinUI": [
    "LMexpress/modules/shop/skin-equip.js",
    "LMexpress/modules/shop/skin-shop-core.js"
@@ -903,10 +818,6 @@
   "updatePaginationUI": [
    "LMexpress/modules/shop/skin-grid-helpers.js",
    "LMexpress/modules/shop/skin-shop-core.js"
-  ],
-  "updateUploadBalance": [
-   "LMexpress/modules/shop/shop-balance.js",
-   "LMexpress/modules/shop/shop-config-loader.js"
   ],
   "validateStore": [
    "LMexpress/modules/lab.js",

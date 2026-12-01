@@ -27,22 +27,12 @@
     /* owner: deal-utils.js (LM.shop._showDealBuyConfirmationModal, window alias), loaded before this
      * file; onConfirm runs only after its Confirm button, never without a confirmation. */
     /** @param {string} title @param {string | null} priceText @param {() => void} onConfirm */
-    function _showDealBuyConfirmationModal(title, priceText, onConfirm) {
-        if (LM.shop && typeof LM.shop._showDealBuyConfirmationModal === 'function') return LM.shop._showDealBuyConfirmationModal(title, priceText, onConfirm);
-        if (typeof window._showDealBuyConfirmationModal === 'function') return window._showDealBuyConfirmationModal(title, priceText, onConfirm);
+    function _confirmDealPurchase(title, priceText, onConfirm) {
+        var confirmFn = (LM.shop && typeof LM.shop._showDealBuyConfirmationModal === 'function')
+            ? LM.shop._showDealBuyConfirmationModal
+            : (typeof window._showDealBuyConfirmationModal === 'function' ? window._showDealBuyConfirmationModal : null);
+        if (confirmFn) return confirmFn(title, priceText, onConfirm);
         console.warn('[SHOP] confirmation modal missing (deal-utils.js), purchase not run');
-    }
-
-    function updateDealsBalance() {
-        if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') return LM.shop.updateDealsBalance();
-        if (typeof window.updateDealsBalance === 'function') return window.updateDealsBalance();
-    }
-
-    /** @param {string} purchaseId @returns {boolean} */
-    function _lmPurchaseAllowedForShownConfig(purchaseId) {
-        if (LM.shop && typeof LM.shop._lmPurchaseAllowedForShownConfig === 'function') return LM.shop._lmPurchaseAllowedForShownConfig(purchaseId);
-        if (typeof window._lmPurchaseAllowedForShownConfig === 'function') return window._lmPurchaseAllowedForShownConfig(purchaseId);
-        return false;
     }
 
     /* ── Extracted functions ─────────────────────────────────────────── */
@@ -872,7 +862,10 @@
             return false;
         }
 
-        if (!_lmPurchaseAllowedForShownConfig(purchaseId)) {
+        var allowedCfg = (LM.shop && typeof LM.shop._lmPurchaseAllowedForShownConfig === 'function')
+            ? LM.shop._lmPurchaseAllowedForShownConfig(purchaseId)
+            : (typeof window._lmPurchaseAllowedForShownConfig === 'function' && window._lmPurchaseAllowedForShownConfig(purchaseId));
+        if (!allowedCfg) {
             console.warn(
                 '[SHOP] Blocked purchase from a non-live config:',
                 purchaseId,
@@ -1257,7 +1250,7 @@
             ? _lmsdT('lmx.sd.dnaN', [cost.toLocaleString()]) + ' \uD83E\uDDEC'
             : _lmsdT('lmx.sd.coinsN', [cost.toLocaleString()]) + ' \uD83D\uDCB0';
 
-        _showDealBuyConfirmationModal(title, priceText, function() {
+        _confirmDealPurchase(title, priceText, function() {
             if (window._lmRoomShopOff && window._lmRoomShopOff()) return;
             if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('buy deal')) return;
             if (typeof window.softPurchase !== 'function') {
@@ -1300,7 +1293,7 @@
                 if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
                     LM.shop.setDealButtonsEnabled(true);
                 }
-                updateDealsBalance();
+                if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') LM.shop.updateDealsBalance();
             }
 
             toastr.info(lmShopMsg('shop', 'lmx.sd.sendingPurchase'));
@@ -1377,7 +1370,7 @@
             return;
         }
 
-        _showDealBuyConfirmationModal(dealDesc || bundleId, _lmsdT('lmx.sd.offerableBundle'), function() {
+        _confirmDealPurchase(dealDesc || bundleId, _lmsdT('lmx.sd.offerableBundle'), function() {
             if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
                 LM.shop.setDealButtonsEnabled(false);
             }
@@ -1406,7 +1399,7 @@
                 if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
                     LM.shop.setDealButtonsEnabled(true);
                 }
-                updateDealsBalance();
+                if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') LM.shop.updateDealsBalance();
             }, 10000);
         });
     }
@@ -1427,7 +1420,7 @@
         }
         var displayName = productId.replace(/_/g, ' ');
 
-        _showDealBuyConfirmationModal(_lmsdT('lmx.sd.activateName', [displayName]), null, function() {
+        _confirmDealPurchase(_lmsdT('lmx.sd.activateName', [displayName]), null, function() {
             // Disable all deal buttons to prevent double-clicks
             if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
                 LM.shop.setDealButtonsEnabled(false);
@@ -1447,7 +1440,7 @@
                 if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
                     LM.shop.setDealButtonsEnabled(true);
                 }
-                updateDealsBalance();
+                if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') LM.shop.updateDealsBalance();
             }, 10000);
         });
     }

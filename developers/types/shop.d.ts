@@ -276,6 +276,7 @@ interface LmShop {
     openCustomSkinUploader?: () => void;
     refreshSkinGrid?: () => void;
     /* skin-shop-core.js: the grid's paging state (accessors on its closure; updatePaginationUI reads them) */
+    populateSkins?: () => void;
     _skinShopFiltered?: LmShopSkinEntry[];
     _skinShopLoadedPages?: number;
     _skinShopPerPage?: number;
