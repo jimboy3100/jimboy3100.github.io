@@ -311,6 +311,86 @@ async function secondFrame() {
     check('  a picture that failed is not asked for every frame', loads.length === 1);
     check('Canvas2D draws the badge lmFbBadge gives (no copy of its lookup)', /var nodeFB = this\.lmFbBadge\(\);/.test(src) && !/customSkinsCache\[\s*nodeFb/.test(src));
 }
+/* SE-1: the edge of a WebGL circle cell (body and skin) is antialiased over one screen pixel
+ * centred on the radius at every size, as Canvas2D's (glbatch.js: GL contours with fill, jelly
+ * off). It faded over the outer 2.5 % of the radius inside it (smoothstep 0.95-1.0 of the squared
+ * distance): 5 px of blur at a radius of 200 px, 12 px at 500 px, and a hard edge under 40 px. The
+ * declarations and the discard of the ordinary cell part of the cell fragment shader run here
+ * along one axis (vec2 as a number, fwidth = world units per screen pixel). */
+{
+    const at = src.indexOf('var cellFsSource = `'), end = at < 0 ? -1 : src.indexOf('`', at + 20);
+    const fs = at < 0 || end < 0 ? '' : src.slice(at, end).replace(/\s+/g, ' ');
+    const u = fs.indexOf('vec2 unitPos ='), sec = u < 0 ? '' : fs.slice(u, fs.indexOf('float bodyAlpha =', u));
+    check('cell shader: the ordinary cell part found', fs.length > 0 && sec.length > 0 && sec.indexOf('float edgeAlpha =') >= 0);
+    const decl = [];
+    sec.replace(/\b(?:float|vec2) (\w+) = ([^;]+);/g, (m, k, e) => { decl.push('var ' + k + ' = ' + e + ';'); return m; });
+    const disc = sec.indexOf('discard;'), cut = /if \( ([^{]+) \) \{ discard; \}/.exec(sec);
+    check('  its derivatives are taken before the discard (fwidth in uniform control flow)', disc > 0 && sec.indexOf('fwidth(') >= 0 && sec.lastIndexOf('fwidth(') < disc);
+    let edge = null;
+    try {
+        edge = new Function('v_localWorld', 'v_radius', 'px',
+            'var length = Math.abs, max = Math.max, min = Math.min, dot = function (a, b) { return a * b; },' +
+            ' clamp = function (x, a, b) { return Math.min(Math.max(x, a), b); },' +
+            ' smoothstep = function (a, b, x) { var t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); },' +
+            ' fwidth = function () { return px; };\n' + decl.join('\n') + '\nreturn ' + (cut ? '(' + cut[1] + ') ? 0 : ' : '') + 'edgeAlpha;');
+    } catch (e) { edge = null; }
+    check('  its declarations run', typeof edge === 'function');
+    /* screen radius rPx at one screen pixel = px world units; the cell radius in world units is 100 */
+    const band = (rPx) => {
+        const px = 100 / rPx, out = { band: 0, atEdge: 1, inside: 0 };
+        let lo = -1, hi = -1;
+        for (let s = 0; s <= (rPx + 2) * 20; s++) {
+            const a = edge(s * px / 20, 100, px);
+            if (a > 0.002 && a < 0.998) { if (lo < 0) lo = s; hi = s; }
+        }
+        out.band = lo < 0 ? 0 : (hi - lo + 1) / 20;
+        out.atEdge = edge(100, 100, px);
+        out.inside = edge(100 - 0.5 * px, 100, px);
+        out.outside = edge(100 + 0.55 * px, 100, px);
+        return out;
+    };
+    if (typeof edge === 'function') {
+        let r = [];
+        try { r = [8, 40, 200, 500, 2000].map((p) => [p, band(p)]); } catch (err) { console.log('     ' + err); }
+        check('  the edge fades over 0.5-1.05 screen px at a radius of 8 to 2000 px (body and skin alike)',
+            r.length === 5 && r.every(([, b]) => b.band >= 0.5 && b.band <= 1.05));
+        console.log('     fade width in screen px at radius 8/40/200/500/2000 px: ' + r.map(([, b]) => b.band).join(' / '));
+        check('  half covered at the radius, opaque half a pixel inside it, transparent past half a pixel outside it',
+            r.length === 5 && r.every(([, b]) => Math.abs(b.atEdge - 0.5) <= 0.01 && b.inside >= 0.999 && b.outside <= 0.001));
+    }
+    /* the outer half pixel is drawn: the quad of a filled body (contours off) reaches 1.5 px past its radius */
+    const vat = src.indexOf('var cellVsSource = `'), vs = vat < 0 ? '' : src.slice(vat, src.indexOf('`', vat + 20)).replace(/\s+/g, ' ');
+    check('  the quad of an ordinary cell grows by u_contour.y, 1.5 px also with contours off',
+        /\(\s?1\.0 - isVirus\s?\) \* u_contour\.y/.test(vs) && /gl\.uniform2f\(this\.u_cell_contour, _contourHW, _contourHW \+ 1\.5 \/ viewScale\);/.test(src));
+}
+/* SE-2: the skin canvases (_lmSkinCircle: cacheSkin at 512 / graphics, cacheSkin2 at 64, cacheSkin3
+ * and the whole-picture ones) draw the picture scaled with imageSmoothingQuality 'high', as the
+ * WebGL upload's createImageBitmap resize; the default 'low' is plain bilinear (jagged past 2x) */
+{
+    const at = src.indexOf('_lmSkinCircle(depth) {');
+    let d = 0, j = src.indexOf('{', at), e = -1;
+    for (; at >= 0 && j < src.length; j++) {
+        if (src[j] === '{') d++;
+        else if (src[j] === '}' && --d === 0) { e = j + 1; break; }
+    }
+    check('_lmSkinCircle found', at >= 0 && e > at);
+    const log = [];
+    const sctx = vm.createContext({
+        document: {
+            createElement: () => ({
+                getContext: () => new Proxy({ imageSmoothingQuality: 'low' }, {
+                    get: (t, k) => k in t ? t[k] : (...a) => log.push([k, t.imageSmoothingQuality, a[2]]),
+                    set: (t, k, v) => { t[k] = v; return true; }
+                })
+            })
+        }
+    });
+    let c = null;
+    try { c = vm.runInContext('({ ' + src.slice(at, e) + ' })._lmSkinCircle(128)', sctx); } catch (err) { log.push(['error', String(err)]); }
+    const q = log.length ? log[log.length - 1][1] : '';
+    check('  a 128 px canvas cut to a circle, its context set to imageSmoothingQuality high before the picture is drawn',
+        !!c && c.width === 128 && c.height === 128 && log.some((l) => l[0] === 'arc' && l[2] === 64) && log.some((l) => l[0] === 'clip') && q === 'high', JSON.stringify(log));
+}
 secondFrame().catch((e) => { console.log('FAIL second frame: ' + (e && e.stack || e)); failed++; }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'all skin cache checks passed');
     process.exit(failed ? 1 : 0);

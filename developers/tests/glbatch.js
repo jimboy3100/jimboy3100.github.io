@@ -458,6 +458,28 @@ function pageLib() {
         for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) if (px[(yy * W + xx) * 4 + 3]) m[(H - 1 - yy) * W + xx] = 1;
         return m;
     }
+    /* The edge of a circle cell (jelly off): the reference versions faded it over the outer 2.5 %
+     * of the radius (smoothstep 0.95-1.0 of distSq, up to 9 px at this scale), the working copy over
+     * one screen pixel inside it (contoursGpu with cfg.fill and jelly off compares that with
+     * Canvas2D). The band from 2 px inside the old fade to 2 px outside the radius, of every cell
+     * but viruses, is left out of a comparison with them (readPixels rows); null with jelly. */
+    function circleEdgeMask(o, cfg) {
+        if (cfg.jelly) return null;
+        var R = o.R, cells = o.env.LM.cells, sc = cfg.scale * (cfg.dpr || 1), m = new Uint8Array(W * H);
+        for (var i = 0; i < cells.length; i++) {
+            var cl = cells[i];
+            if (cl.isVirus) continue;
+            var r = cl.size * sc, ex = W / 2 + (cl.x - R.camX) * sc, ey = H / 2 + (cl.y - R.camY) * sc;
+            var r0 = Math.max(0, Math.min(r * Math.sqrt(0.95), r - 1) - 2), r1 = r + 2;
+            var x0 = Math.max(0, Math.floor(ex - r1)), x1 = Math.min(W - 1, Math.ceil(ex + r1));
+            var y0 = Math.max(0, Math.floor(ey - r1)), y1 = Math.min(H - 1, Math.ceil(ey + r1));
+            for (var yy = y0; yy <= y1; yy++) for (var xx = x0; xx <= x1; xx++) {
+                var d = Math.sqrt((xx + 0.5 - ex) * (xx + 0.5 - ex) + (yy + 0.5 - ey) * (yy + 0.5 - ey));
+                if (d >= r0 && d <= r1) m[(H - 1 - yy) * W + xx] = 1;
+            }
+        }
+        return m;
+    }
     function maskCount(m) { var n = 0; if (m) for (var i = 0; i < m.length; i++) n += m[i]; return n; }
     /* counts draw calls, GL calls and uploaded bytes by wrapping the context's methods */
     function instrument(gl) {
@@ -1492,7 +1514,7 @@ function pageLib() {
             }
             var okA = frame(a), okB = frame(b);
             var pa = pixels(a.R), pb = pixels(b.R);
-            var mask = outerBorderMask(b, cfg);
+            var mask = outerBorderMask(b, cfg) || circleEdgeMask(b, cfg);
             var r = diff(pa, pb, mask);
             r.maskPx = maskCount(mask);
             r.okOld = okA; r.okNew = okB;
@@ -1697,7 +1719,7 @@ async function main() {
             }
             stats.push(Object.assign({ case: c.name }, r));
             const pct = (100 * r.differing / (1920 * 1080 * 4)).toFixed(3);
-            console.log('     ' + c.name + ': max diff ' + r.max + ', mean ' + r.mean.toFixed(5) + ', channels differing ' + r.differing + ' (' + pct + '%), >8: ' + r.over8 + ', lit pixels ' + r.litPixels + ', jelly skin border outside the body left out ' + (r.maskPx || 0) + ' px');
+            console.log('     ' + c.name + ': max diff ' + r.max + ', mean ' + r.mean.toFixed(5) + ', channels differing ' + r.differing + ' (' + pct + '%), >8: ' + r.over8 + ', lit pixels ' + r.litPixels + ', ' + (c.jelly ? 'jelly skin border outside the body' : 'circle cell edge band') + ' left out ' + (r.maskPx || 0) + ' px');
             check(c.name + ': both draw on WebGL, no GL error', r.okOld && r.okNew && r.glError === 0);
             /* identical geometry and textures: only rounding of the sub-texel weights may differ */
             check(c.name + ': same picture as the reference (max channel diff <= 8, < 0.05% channels over 8)', r.max <= 8 || r.over8 < 1920 * 1080 * 4 * 0.0005);
@@ -1744,7 +1766,9 @@ async function main() {
         if (NEW.factory.indexOf('u_cell_contour') >= 0) {
             for (const cc of [{ scale: 1, jelly: true }, { scale: 1, jelly: false }, { scale: 0.55, jelly: true, dpr: 2 }, { scale: 1.4, jelly: false, dpr: 2 },
                 { scale: 1, jelly: true, alpha: 0.6 }, { scale: 0.8, jelly: false, alpha: 0.5 }, { scale: 1, jelly: true, labels: true }, { scale: 1, jelly: false, labels: true },
-                { scale: 1, jelly: true, fill: true }, { scale: 0.55, jelly: true, fill: true, dpr: 2 }, { scale: 1, jelly: true, fill: true, alpha: 0.6 }]) {
+                { scale: 1, jelly: true, fill: true }, { scale: 0.55, jelly: true, fill: true, dpr: 2 }, { scale: 1, jelly: true, fill: true, alpha: 0.6 },
+                /* contours off, jelly off: the circle shader's edge (body and skin) over one pixel as Canvas2D's */
+                { scale: 1, jelly: false, fill: true }, { scale: 2.2, jelly: false, fill: true }, { scale: 0.55, jelly: false, fill: true, dpr: 2 }]) {
                 const cr = await evaluate('__glb.contoursGpu(__glbNew, __glbDefaults, ' + JSON.stringify(cc) + ')');
                 const nm = 'GL contours ' + JSON.stringify(cc);
                 if (cc.labels) {

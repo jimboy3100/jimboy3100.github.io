@@ -4284,10 +4284,11 @@
             );
 
             /* Cell contours (0: filled bodies): the quad of an ordinary cell grows by
-             * the outer half of the stroke and 1.5 px for its antialiased edge. */
+             * the outer half of the stroke and 1.5 px for its antialiased edge (filled
+             * bodies too: their edge is centred on the radius, as Canvas2D's). */
             var _contourHW = defaultmapsettings.cellContours ? 10 : 0;
             if (this.u_cell_contour) {
-                gl.uniform2f(this.u_cell_contour, _contourHW, _contourHW ? _contourHW + 1.5 / viewScale : 0);
+                gl.uniform2f(this.u_cell_contour, _contourHW, _contourHW + 1.5 / viewScale);
             }
 
             gl.bindBuffer(

@@ -942,26 +942,46 @@
                             0.0001
                         );
 
-                    float distSq =
-                        dot(
-                            unitPos,
-                            unitPos
+                    /*
+                     * The antialiased edge as Canvas2D's: one screen pixel
+                     * wide, centred on the radius (fwidth: world units per
+                     * pixel, taken before the discard below); the quad reaches 1.5 px
+                     * past the radius, u_contour.y). It faded over the outer
+                     * 2.5 % of the radius inside it (smoothstep 0.95-1.0 of
+                     * the squared distance): 5 px of blur on a cell of 200 px
+                     * radius and a hard edge under 40 px.
+                     */
+                    float edgeRadial =
+                        length(
+                            v_localWorld
+                        );
+
+                    float edgePx =
+                        max(
+                            fwidth(
+                                edgeRadial
+                            ),
+                            0.0001
+                        );
+
+                    float edgeAlpha =
+                        clamp(
+                            0.5 +
+                            (
+                                v_radius -
+                                edgeRadial
+                            ) /
+                            edgePx,
+                            0.0,
+                            1.0
                         );
 
                     if (
-                        distSq >
-                        1.0
+                        edgeAlpha <=
+                        0.0
                     ) {
                         discard;
                     }
-
-                    float edgeAlpha =
-                        1.0 -
-                        smoothstep(
-                            0.95,
-                            1.0,
-                            distSq
-                        );
 
                     float bodyAlpha =
                         clamp(

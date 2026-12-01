@@ -1313,6 +1313,10 @@
             i.width = depth;
             i.height = depth;
             var sCtx = /** @type {CanvasRenderingContext2D} */ (i.getContext("2d")); /* a new canvas */
+            /* the picture is drawn into it scaled (a 1024 px picture into 128-512, every one into 64 for
+             * cacheSkin2): the default 'low' is plain bilinear, jagged and grainy past 2x; 'high' as the
+             * WebGL upload's createImageBitmap resize (resizeQuality 'high') */
+            sCtx.imageSmoothingQuality = "high";
             sCtx.beginPath();
             sCtx.arc(depth / 2, depth / 2, depth / 2, 0, 2 * Math.PI, false);
             sCtx.clip();
