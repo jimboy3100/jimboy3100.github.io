@@ -24,20 +24,23 @@
             var _lmOfficialHost = _lmAddrHostIs(t, ['agar.io', 'miniclippt.com']);
             /* the only hosts that may get a login token after an Expanding Land beacon */
             var _lmElHost = _lmAddrHostIs(t, ['expanding.land', 'legendmod.ml']);
+            var _lmProxyTail = !_lmOfficialHost ? String(t || '').replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '') : '';
             /** @type {LmServerType} */
             var _earlyType = _lmAddrHostIs(t, 'miniclippt.com') ? 'agario'
                 : (_lmAddrHostIs(t, 'imsolo.pro') || _lmHost === 'imsolo.pro.replay') ? 'imsolo'
                     : _lmAddrHostIs(t, 'agar2.com') ? 'agar2'
-                        : t.includes('garix.io') ? 'garix'
-                            : _lmAddrHostIs(t, 'sigmally.com') ? 'sigmally'
-                                : (t.includes('senpa.io') || t.includes('mi.com')) ? 'senpa'
-                                /* delt.io game servers (Delta's server, its agar.io-compatible legacy protocol) */
-                                : _lmAddrHostIs(t, 'delt.io') ? 'deltio'
-                                    : _lmElHost ? 'expandingland'
-                                        /* older/proxied official URLs: integrity is already true for these,
-                                         * and as 'private' the split hotkeys sent Imsolo opcodes 26-28/32 to agar.io */
-                                        : _lmOfficialHost ? 'agario'
-                                        : 'private';
+                        : _lmAddrHostIs(t, 'sigmally.com') ? 'sigmally'
+                            /* delt.io game servers (Delta's server, its agar.io-compatible legacy protocol) */
+                            : _lmAddrHostIs(t, 'delt.io') ? 'deltio'
+                                : _lmElHost ? 'expandingland'
+                                    /* older/proxied official URLs: integrity is already true for these,
+                                     * and as 'private' the split hotkeys sent Imsolo opcodes 26-28/32 to agar.io */
+                                    : _lmOfficialHost ? 'agario'
+                                        : _lmAddrHostIs(t, 'garix.io') ? 'garix'
+                                            : _lmAddrHostIs(t, ['senpa.io', 'mi.com']) ? 'senpa'
+                                                : /(?:^|[^a-z0-9.-])garix\.io(?:$|[^a-z0-9.-])/i.test(_lmProxyTail) ? 'garix'
+                                                    : /(?:^|[^a-z0-9.-])(?:senpa\.io|mi\.com)(?:$|[^a-z0-9.-])/i.test(_lmProxyTail) ? 'senpa'
+                                                        : 'private';
 
             /*
              * Keep a pending World Spectate request only for the exact
@@ -2106,14 +2109,13 @@
             var _lmSuperseded = (this._connectSeq || 0) !== (closeSeq || 0);
             var _lastAddr = _lmAddrParts(lastWs), _lastHost = _lastAddr.host;
             var _lmRoomWs = _lastAddr.path.indexOf('/el-room/') !== -1;
+            var _lmCloseProxyTail = !_lmAddrHostIs(lastWs, ['agar.io', 'miniclippt.com'])
+                ? String(lastWs || '').replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '') : '';
             /* serverType: an Expanding Land server reached through another host name (the beacon) */
             var _isPrivateServer = Boolean(lastWs && (this.serverType === 'expandingland' ||
-                _lmAddrHostIs(lastWs, ['legendmod.ml', 'expanding.land', 'agar2.com', 'imsolo.pro', 'sigmally.com', 'delt.io']) ||
-                /* Senpa and Garix by the address text, as connect() tells their server type */
-                lastWs.indexOf('senpa.io') !== -1 ||
-                lastWs.indexOf('mi.com') !== -1 ||
-                /* Garix (no integrity: master never retried it either; a drop or the watchdog's close left it idle) */
-                lastWs.indexOf('garix.io') !== -1) &&
+                _lmAddrHostIs(lastWs, ['legendmod.ml', 'expanding.land', 'agar2.com', 'imsolo.pro', 'sigmally.com', 'delt.io', 'senpa.io', 'mi.com', 'garix.io']) ||
+                /* Legacy text-addressed Senpa/Garix proxies: bounded tokens in non-official tail only */
+                /(?:^|[^a-z0-9.-])(?:senpa\.io|mi\.com|garix\.io)(?:$|[^a-z0-9.-])/i.test(_lmCloseProxyTail)) &&
                 /* the replay URL never connects: reconnecting to it only wiped the replayed cells */
                 _lastHost !== 'imsolo.pro.replay' &&
                 /* a private room URL holds a used single-use ticket: the room window offers Rejoin (new ticket) */
@@ -2857,7 +2859,6 @@
                 return;
             }
             if (this.serverType === 'sigmally' && this.sigOpcodeMap) {
-                this.playerNick = nick;
                 var spawnJSON = JSON.stringify({
                     name: nick,
                     skin: '',
@@ -2872,8 +2873,9 @@
                 sjArr[0] = this.sigOpcodeMap[0]; // opcode 0 = spawn, encoded
                 sjArr.set(sjBytes, 1);
                 sjArr[1 + sjBytes.length] = 0; // null terminator
-                /* the handshake exists only with its socket (closeConnection clears both) */
-                /** @type {WebSocket} */ (this.socket).send(sjBuf);
+                /* Commit playerNick only when the raw spawn buffer was handed to an open socket (#49). */
+                if (!this.sendBuffer(new DataView(sjBuf))) return;
+                this.playerNick = nick;
                 console.log('%c[Sigmally]%c Spawn sent: ' + nick, 'color:#3af', 'color:inherit');
                 return;
             }

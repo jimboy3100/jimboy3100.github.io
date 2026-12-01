@@ -1437,6 +1437,21 @@ pending.push((async function () {
         const spoofEarly = {
             'wss://live-arena-19bfbrb.agar.io:443/?sip=imsolo.pro': ['agario', true, false],
             'wss://live-arena-19bfbrb.agar.io:443/?sip=expanding.land': ['agario', true, false],
+            'wss://live-arena-19bfbrb.agar.io:443/?sip=garix.io': ['agario', true, false],
+            'wss://live-arena-19bfbrb.agar.io:443/?sip=senpa.io': ['agario', true, false],
+            'wss://ffa.legendmod.ml:8080/?x=senpa.io': ['expandingland', false, true],
+            'wss://eu.delt.io:443/?senpa.io': ['deltio', false, false],
+            'wss://ami.com/socket': ['private', false, false],
+            'wss://evil-mi.com/socket': ['private', false, false],
+            'wss://notgarix.io/socket': ['private', false, false],
+            'wss://senpa.io.attacker.tld/socket': ['private', false, false],
+            'wss://proxy.example/?url=https://ami.com': ['private', false, false],
+            'wss://proxy.example/?s=senpa.io.attacker.tld': ['private', false, false],
+            'wss://eu.garix.io:443/': ['garix', false, false],
+            'wss://eu.senpa.io:443/': ['senpa', false, false],
+            'wss://proxy.example/?s=senpa.io': ['senpa', false, false],
+            'wss://proxy.example/mi.com': ['senpa', false, false],
+            'wss://proxy.example/?garix.io': ['garix', false, false],
             'wss://attacker.tld/?sip=imsolo.pro': ['private', false, false],
             'wss://attacker.tld/?sip=agar2.com': ['private', false, false],
             'wss://attacker.tld/?sip=sigmally.com': ['private', false, false],
@@ -1448,7 +1463,7 @@ pending.push((async function () {
             'wss://imsolo.pro.replay:2000': ['imsolo', false, false]
         };
         const badEarly = Object.keys(spoofEarly).filter(u => { const r = classify(u); return JSON.stringify([r.type, r.official, r.el]) !== JSON.stringify(spoofEarly[u]); });
-        check('AI-14: connect() rejects ?sip= query and subdomain spoofing for imsolo/agar2/sigmally/delt.io/replay', badEarly.length === 0, badEarly.join(' '));
+        check('AI-14 / #45: connect() prioritizes authoritative hosts and rejects substring lookalikes (ami.com / ?sip=garix.io) while keeping legacy proxy routes', badEarly.length === 0, badEarly.join(' '));
 
         /* onClose() private-server / replay / room classification and _finishConnect() room/replay checks */
         const runClose = (url, opts) => {
@@ -1498,11 +1513,15 @@ pending.push((async function () {
             g.now = 5000; gs.readyState = 3; gs.onclose({ code: 1006 });
             return !!g.LM._reconnTimer && g.LM._lmReconnWs === url;
         };
+        const cAgSpoofGarix = runClose('wss://live-arena-abcde.agar.io:443/?sip=garix.io');
+        check('AI-14 / #45: onClose() ?sip=garix.io on agar.io routes to master.onDisconnect and never arms private reconnect',
+            !cAgSpoofGarix.reconn && cAgSpoofGarix.master === 1, JSON.stringify(cAgSpoofGarix));
         const txt = { senpa: closeAs('wss://proxy.example/?s=senpa.io', 'senpa'), mi: closeAs('wss://proxy.example/mi.com', 'senpa'),
-            garix: closeAs('wss://proxy.example/?garix.io', 'garix'), ffaBare: closeAs('wss://ffa.legendmod:8080', 'private'),
+            garix: closeAs('wss://proxy.example/?garix.io', 'garix'), ami: closeAs('wss://ami.com/socket', 'private'),
+            ffaBare: closeAs('wss://ffa.legendmod:8080', 'private'),
             ffa: closeAs('wss://ffa.legendmod.ml:8080', 'private'), elQuery: closeAs('wss://proxy.example/?expanding.land', 'private') };
-        check('R20-3/4: onClose() reconnects senpa.io / mi.com / garix.io by address text (as connect() types them), the others by host; a bare ffa.legendmod host is none',
-            txt.senpa && txt.mi && txt.garix && !txt.ffaBare && txt.ffa && !txt.elQuery, JSON.stringify(txt));
+        check('R20-3/4: onClose() reconnects senpa.io / mi.com / garix.io by host or bounded proxy token, never ami.com; a bare ffa.legendmod host is none',
+            txt.senpa && txt.mi && txt.garix && !txt.ami && !txt.ffaBare && txt.ffa && !txt.elQuery, JSON.stringify(txt));
 
         /* ws-client sendNick / sendNick2 accepted-connection identity (#72: never read #server-token box) */
         const nickFull = cut(wsSrc, '        sendNick(nick) {', '        sendPosition(');
@@ -1688,6 +1707,38 @@ pending.push((async function () {
         const r = tries(() => lm.sendNick('me'));
         check('Sigmally: Play after a disconnect sends no spawn and throws nothing (closeConnection drops the handshake with the socket)',
             r === 'ok' && sent.length === 0 && lm.sigOpcodeMap === null && lm.sigOpcodeMapInverse === null && lm.sigHandshakeDone === false, r);
+    }
+    {
+        /* #49: Sigmally sendNick routes raw packet through sendBuffer and commits playerNick only on true */
+        const rgSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8').replace(/\r\n/g, '\n');
+        const sendBufFn = block(src, '        sendBuffer(data) {');
+        const lmSendFn = block(rgSrc, 'function lmSendViewBytes(socket, data) {');
+        const sigMap = new Uint8Array(256); sigMap[0] = 0x5A;
+        const makeRealSig = (sock) => {
+            const lm = Object.assign(new Function('lmSendViewBytes', 'Uint8Array', 'DataView', 'ArrayBuffer', 'TextEncoder', 'JSON', 'ogario', 'window', 'console', 'lmMbPlayers', 'lmSetMbUnit', 'lmMbChoicesEnd',
+                'return {' + sendBufFn + ',\n' + parts[2] + '};')(
+                new Function('Uint8Array', lmSendFn + '\nreturn lmSendViewBytes;')(Uint8Array),
+                Uint8Array, DataView, ArrayBuffer, TextEncoder, JSON, { play: false }, {}, { log() {}, warn() {}, error() {} }, undefined, () => {}, () => {}
+            ), { serverType: 'sigmally', socket: sock, sigOpcodeMap: sigMap, sigHandshakeDone: true, playerNick: 'PrevNick', createView: (n) => new DataView(new ArrayBuffer(n)) });
+            return lm;
+        };
+        const okFrames = [];
+        const sigOk = makeRealSig({ readyState: 1, send(b) { okFrames.push(new Uint8Array(b)); } });
+        const nonAscii = 'Λegend';
+        const rOk = tries(() => sigOk.sendNick(nonAscii));
+        const wantJson = new TextEncoder().encode(JSON.stringify({ name: nonAscii, skin: '', showClanmates: true, password: '' }));
+        const got = okFrames[0];
+        const bytesMatch = got && got[0] === 0x5A && got[got.length - 1] === 0 && got.length === wantJson.length + 2 &&
+            wantJson.every((v, idx) => got[1 + idx] === v);
+        const sigClosed = makeRealSig({ readyState: 3, send() { throw new Error('closed send'); } });
+        const rClosed = tries(() => sigClosed.sendNick('NextNick'));
+        const sigThrow = makeRealSig({ readyState: 1, send() { throw new Error('boom'); } });
+        const rThrow = tries(() => sigThrow.sendNick('FailNick'));
+        check('#49: Sigmally sendNick sends exact byte payload via sendBuffer and leaves playerNick unchanged on closed or throwing socket',
+            rOk === 'ok' && bytesMatch && sigOk.playerNick === nonAscii &&
+            rClosed === 'ok' && sigClosed.playerNick === 'PrevNick' &&
+            rThrow === 'ok' && sigThrow.playerNick === 'PrevNick',
+            JSON.stringify({ rOk, bytesMatch, okNick: sigOk.playerNick, rClosed, clNick: sigClosed.playerNick, rThrow, thNick: sigThrow.playerNick }));
     }
     {
         const text = (v) => String.fromCharCode(...new Uint8Array(v.buffer, 1, v.byteLength - 2));
