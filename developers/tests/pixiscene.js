@@ -82,7 +82,7 @@ function el(tag) {
         appendChild(c) { c.parentNode = e; e.children.push(c); return c; },
         removeChild(c) { e.children.splice(e.children.indexOf(c), 1); c.parentNode = null; },
         addEventListener(k, f) { (e.listeners[k] = e.listeners[k] || []).push(f); },
-        getContext() { return e._ctx || (e._ctx = Object.assign(Object.create({ fill() { }, drawImage() { } }), { canvas: e })); }, width: 0, height: 0 };
+        getContext() { return e._ctx || (e._ctx = Object.assign(Object.create({ fill() { }, drawImage() { }, setTransform() { }, clearRect() { } }), { canvas: e })); }, width: 0, height: 0 };
     return e;
 }
 /* (a WebGL class of the page, for _lmPixiGlDrop) */
@@ -396,6 +396,43 @@ b = adopted();
     b.D._lmPixiPresent();
     check('PX-5: a PixiJS shader that does not link: the WebGL renderer from the next frame, one console note naming it',
         !b.D._lmPixi && b.calls.indexOf('initWebGL') >= 0 && b.notes.length === 1 && /shader link failed: ERROR: 0:12/.test(b.notes[0]), b.notes.join(' | '));
+}
+
+/* PX-6: the canvas of an ordered-mode slot follows the box it needs: one made full screen (a chat line not
+ * laid out yet) is made small again, so the frames after it do not upload the whole screen; slots not
+ * used for a while are let go */
+{
+    const p6 = page('', makeStorage()), D6 = p6.dr, made = [];
+    p6.win.PIXI = {
+        CanvasSource: class { constructor(o) { Object.assign(this, o); made.push(this); } update() { this.up = this.width * this.height; } destroy() { this.dead = true; } },
+        Texture: class { constructor(o) { this.source = o.source; } destroy() { } },
+        Sprite: class { constructor(t) { this.texture = t; } }
+    };
+    const P6 = { canvas: { width: 2160, height: 1080 }, textPool: { addChild() { } } };
+    D6._lmPixi = P6;
+    Object.assign(D6, { canvasWidth: 1080, canvasHeight: 540, scale: 1, _glSkinFrame: 1, _lmPixiOrdFlush() { }, _lmSpFxReach: () => 1,
+        _lmLabelExt2D() { D6._lmExtW = 0; D6._lmExtH = 0; } });
+    D6._lmPxO = { t: { a: 2, b: 0, c: 0, d: 2, e: 1080, f: 540 }, slotN: 0, px: 2 };
+    const cell = { x: 0, y: 0, size: 40, targetNick: 'a', lmChatLine: () => ({ time: 5 }), _lmChatAt: 0, _lmChatW: 0 };
+    D6._lmPixiSlotAdd(cell);
+    const S = P6.slots[0], big = S.cw * S.ch;
+    cell._lmChatAt = 5; cell._lmChatW = 60; cell._lmChatDy = -60; cell._lmChatH = 20;
+    let up = 0;
+    for (let f = 2; f < 5; f++) {
+        D6._lmPxO.slotN = 0; D6._glSkinFrame = f;
+        D6._lmPixiSlotAdd(cell);
+        D6._lmPixiSlotsSync(P6);
+        up = S.src.up;
+    }
+    check('PX-6: a slot canvas made full screen is made small again for a small box (no whole-screen upload every frame)',
+        big >= 2160 * 1080 && S.cw * S.ch * 4 <= big && up === S.cw * S.ch && S.cw >= S.uw && S.ch >= S.uh, big + ' -> ' + S.cw + 'x' + S.ch + ' (box ' + S.uw + 'x' + S.uh + ')');
+    /* a second slot used once, then not for a long time: let go */
+    D6._lmPxO.slotN = 1; D6._glSkinFrame = 9;
+    D6._lmPixiSlotAdd(Object.assign({}, cell, { x: 100 }));
+    D6._lmPixiSlotsSync(P6);
+    const S2 = P6.slots[1];
+    for (let f = 10; f < 400; f++) { D6._lmPxO.slotN = 0; D6._glSkinFrame = f; D6._lmPixiSlotAdd(cell); D6._lmPixiSlotsSync(P6); }
+    check('PX-6: a slot not used for 300 frames is let go (its canvas and texture freed), the used one kept', P6.slots.length === 1 && S2.src.dead === true && P6.slots[0] === S);
 }
 
 /* PX-1: a frame PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): not PixiJS again */

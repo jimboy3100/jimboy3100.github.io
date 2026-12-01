@@ -609,9 +609,14 @@
             var S = slots[k] || (slots[k] = { canvas: document.createElement('canvas'), ctx: null, src: null, sprite: null, cw: 0, ch: 0, uw: 0, uh: 0 });
             if (!S.ctx) S.ctx = /** @type {CanvasRenderingContext2D} */ (S.canvas.getContext('2d'));
             if (!S.ctx) return;
-            if (S.cw < bw || S.ch < bh) {
-                S.cw = Math.max(S.cw, Math.ceil(bw / 64) * 64);
-                S.ch = Math.max(S.ch, Math.ceil(bh / 64) * 64);
+            /* the canvas follows the box (64 px steps): made again when the box does not fit, or
+             * fills less than half of it (a slot once full screen, as for a chat line not laid out
+             * yet, uploaded the whole screen every frame after) */
+            var nw = Math.ceil(bw / 64) * 64, nh = Math.ceil(bh / 64) * 64;
+            S.lastF = f;
+            if (S.cw < bw || S.ch < bh || nw * nh * 2 < S.cw * S.ch) {
+                S.cw = nw;
+                S.ch = nh;
                 S.canvas.width = S.cw;
                 S.canvas.height = S.ch;
                 var old = S.src;
@@ -662,14 +667,23 @@
             var t = fg.getTransform();
             fg.setTransform(t.a, t.b, t.c, t.d, t.e - fg._lmPxOx, t.f - fg._lmPxOy);
         },
-        /* before presenting: the slot canvases drawn on in this frame are uploaded */
+        /* before presenting: the slot canvases drawn on in this frame are uploaded; the last slots,
+         * not used for 300 frames (a busy frame made them), are let go */
         _lmPixiSlotsSync(P) {
-            var O = this._lmPxO, sl = P.slots;
+            var O = this._lmPxO, sl = P.slots, f = this._glSkinFrame;
             if (!sl || !O) return;
             for (var k = 0; k < sl.length; k++) {
                 if (!sl[k].used) continue;
                 sl[k].used = false;
                 if (sl[k].src) sl[k].src.update();
+            }
+            while (sl.length > O.slotN) {
+                var S = sl[sl.length - 1];
+                if (!(f - (S.lastF || 0) > 300)) break;
+                sl.pop();
+                if (S.sprite && S.sprite.parent) S.sprite.parent.removeChild(S.sprite);
+                try { if (S.src) S.src.destroy(); } catch (e) { }
+                S.canvas.width = S.canvas.height = 0;
             }
         },
         /* renderFrame's cell scene with PixiJS: the bodies of the GPU cells (_webglRendered /
