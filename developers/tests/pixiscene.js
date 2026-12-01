@@ -1485,6 +1485,104 @@ b = adopted();
         JSON.stringify({ sameReuse, deferredBeforePresent, freedAfterPresent }));
 }
 
+/* PX-12A & PX-13A: shared P.textOwner across interleaved FX layers + fillRect/strokeRect path preservation */
+{
+    const pm = page('?renderer=pixi', makeStorage()), Dm = pm.dr;
+    const flushes = [];
+    const Pm = { textTo: null, textOwner: null, fx: [] };
+    Dm._lmPixi = Pm;
+    Dm.scale = 1; Dm.dpr = 1; Dm.canvasWidth = 800; Dm.canvasHeight = 600; Dm.camX = 0; Dm.camY = 0;
+    Dm._lmPixiRgba = (c) => (c === '#ff0000' ? [1, 0, 0, 1] : [0, 0, 0, 1]);
+    Dm._lmTextFlush = () => { if (Pm.textTo) flushes.push([Pm.textTo.id, Dm._lmTextBatchN]); };
+    Dm._lmPixiFxBatch = () => ({ data: new Float32Array(128), n: 0, mesh: { visible: false } });
+    Dm._lmPixiFxSubmit = () => {};
+    Dm._lmPxAdd = () => {};
+    const Cm = Dm._lmPixiCtxClass();
+    const la = { id: 'A', c: {}, tgt: { id: 'A', segs: [], n: 0 } };
+    const lb = { id: 'B', c: {}, tgt: { id: 'B', segs: [], n: 0 } };
+    const ca = new Cm(Dm, 0); ca.L = la;
+    const cb = new Cm(Dm, 1); cb.L = lb;
+    ca._b('text', 0); Dm._lmTextBatchN = 1;
+    cb._b('text', 0); Dm._lmTextBatchN = 1;
+    ca._b('text', 0); Dm._lmTextBatchN = 1;
+    ca._close(); cb._close();
+    const textOwnerInterleaveOk = JSON.stringify(flushes) === '[["A",1],["B",1],["A",1]]' && Pm.textOwner === null && Pm.textTo === null;
+
+    flushes.length = 0;
+    ca._b('text', 0); Dm._lmTextBatchN = 2;
+    cb._b('line', 1); cb._close();
+    const crossKindCloseOk = JSON.stringify(flushes) === '[["A",2]]' && Pm.textOwner === null;
+
+    /* PX-13A: fillRect / strokeRect keep open subpath intact, even when paint throws */
+    ca.beginPath(); ca.moveTo(1, 2); ca.lineTo(3, 4);
+    ca.fillStyle = '#ff0000'; ca.strokeStyle = '#ff0000';
+    ca.fillRect(10, 20, 30, 40);
+    ca.strokeRect(10, 20, 30, 40);
+    ca.lineTo(5, 6);
+    const keepPts = ca._p.slice(0, ca._pn).join(',');
+    const singleSub = ca._subN === 1 && !ca._sub[0].closed && keepPts === '1,2,3,4,5,6';
+    const origFill = ca.fill;
+    let rectCaught = false;
+    ca.fill = () => { throw new Error('paint fail'); };
+    try { ca.fillRect(9, 9, 9, 9); } catch (e) { rectCaught = e.message === 'paint fail'; }
+    ca.fill = origFill;
+    const restoreOnThrowOk = rectCaught && ca._subN === 1 && ca._pn === 6 && ca._p.slice(0, 6).join(',') === '1,2,3,4,5,6';
+    check('PX-12A & PX-13A: interleaved FX text batches flush per-owner cleanly and fillRect/strokeRect preserve open paths',
+        textOwnerInterleaveOk && crossKindCloseOk && singleSub && restoreOnThrowOk,
+        JSON.stringify({ textOwnerInterleaveOk, crossKindCloseOk, singleSub, restoreOnThrowOk, flushes, keepPts }));
+}
+
+/* PX-12B, PX-12C & PX-12E: cell scene abort rollback, single-epoch atlas begin, and shifted _lmPixiOrdText box */
+{
+    const pb2 = page('?renderer=pixi', makeStorage()), Db2 = pb2.dr;
+    let restarted = false, gridTouched = false;
+    const Pb2 = {
+        frameN: 5, textTo: { id: 'leftover' }, textOwner: {},
+        textPool: { children: ['partial'] },
+        slots: [{ used: true }, { used: false }],
+        cells: { visible: true }, cellsGlow: { visible: true },
+        jellyFill: { mesh: { visible: true } }, jellyBand: { mesh: { visible: true } },
+        bands: { visible: true }, mbRing: { mesh: { visible: true } },
+        layers: { grid: { mark() { gridTouched = true; } }, text: { filters: ['f'] }, bands: { filters: ['f'] } }
+    };
+    Db2._lmPxRestart = (_, pool) => { if (pool === Pb2.textPool) { restarted = true; pool.children.length = 0; } };
+    Db2._lmPxOrdOn = true; Db2._lmPxOrd = true; Db2._lmPxSlots = true; Db2._lmPxFlip = true;
+    Db2._lmTextBatchOn = true; Db2._lmTextBatchN = 3; Db2._glJellyIdxCells = 9;
+    Db2._glSkinFrame = 7; Db2._lmOppBandsAt = 7;
+    Db2._lmPixiAbortCellScene(Pb2);
+    const abortOk = restarted && !gridTouched && Pb2.textPool.children.length === 0 && !Pb2.slots[0].used &&
+        !Pb2.cells.visible && !Pb2.cellsGlow.visible && !Pb2.jellyFill.mesh.visible && !Pb2.jellyBand.mesh.visible &&
+        !Pb2.bands.visible && !Pb2.mbRing.mesh.visible && !Pb2.layers.text.filters && !Pb2.layers.bands.filters &&
+        !Db2._lmPxOrdOn && !Db2._lmPxOrd && !Db2._lmPxSlots && !Db2._lmPxFlip &&
+        !Db2._lmTextBatchOn && Db2._lmTextBatchN === 0 && Pb2.textTo === null && Db2._glJellyIdxCells === 0 && Db2._lmOppBandsAt === 0;
+
+    /* PX-12C: _lmPixiTextBeginOnce invokes _lmTextFrameBegin once per (glSkinFrame, frameN) epoch */
+    let begins = 0;
+    Db2._lmPixi = Pb2;
+    Db2._lmPixiTextReady = () => true;
+    Db2._lmTextFrameBegin = () => { begins++; };
+    Db2._lmTextStageFlush = () => {};
+    Db2._lmTextPassCells = () => {};
+    Db2._lmTextFlush = () => {};
+    Db2._lmPixiTextBeginOnce();
+    Db2.drawPixiTextPass([], false);
+    const sameFrameOne = begins === 1;
+    Db2._glSkinFrame = 8;
+    Db2.drawPixiTextPass([], false);
+    const nextFrameTwo = begins === 2;
+
+    /* PX-12E: _lmPixiOrdText uses centerY + offsetY with conservative pixel pad */
+    Db2._lmTextBatchN = 1;
+    Db2.glTextAtlasData = new Float32Array([100, 100, 10, 5, 50, 0, 0, 0, 0, 0, 0]);
+    const O5 = { tb: new Float64Array(16), tn: 0, tu: [0, 0, 0, 0], px: 2 };
+    Db2._lmPixiOrdText(O5, 0);
+    const noFalseHit = !Db2._lmPxBoxHit(O5.tb, O5.tn, O5.tu, 95, 50, 105, 60);
+    const realHit = Db2._lmPxBoxHit(O5.tb, O5.tn, O5.tu, 95, 145, 105, 154);
+    check('PX-12B/C/E: abort rolls back partial cell scene cleanly, text maintenance runs once per epoch, and OrdText shifts offsetY',
+        abortOk && sameFrameOne && nextFrameTwo && noFalseHit && realHit,
+        JSON.stringify({ abortOk, sameFrameOne, nextFrameTwo, noFalseHit, realHit, box: Array.from(O5.tb.subarray(0, 4)) }));
+}
+
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
     process.exit(failed ? 1 : 0);

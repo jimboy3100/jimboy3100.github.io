@@ -331,12 +331,13 @@
             var n = this._lmTextBatchN || 0, d = this.glTextAtlasData;
             if (n <= m0) return;
             var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+            var pad = (O && O.px > 0 && isFinite(O.px)) ? 1 / O.px : 0;
             for (var q = m0; q < n; q++) {
-                var o = q * 11, hw = d[o + 2], hh = d[o + 3] + Math.abs(d[o + 4]);
+                var o = q * 11, hw = d[o + 2] + pad, hh = d[o + 3] + pad, yy = d[o + 1] + d[o + 4];
                 if (d[o] - hw < x0) x0 = d[o] - hw;
                 if (d[o] + hw > x1) x1 = d[o] + hw;
-                if (d[o + 1] - hh < y0) y0 = d[o + 1] - hh;
-                if (d[o + 1] + hh > y1) y1 = d[o + 1] + hh;
+                if (yy - hh < y0) y0 = yy - hh;
+                if (yy + hh > y1) y1 = yy + hh;
             }
             O.tb = this._lmPxBoxPut(O.tb, O.tn, O.tu, x0, y0, x1, y1);
             O.tn++;
@@ -690,6 +691,38 @@
                 S.canvas.width = S.canvas.height = 0;
             }
         },
+        /* Roll back any partially queued or exposed cell-scene work on false/throw so Canvas2D fallback draws cleanly */
+        _lmPixiAbortCellScene(P) {
+            if (!P) return;
+            try { if (P.textPool && typeof this._lmPxRestart === 'function') this._lmPxRestart(P, P.textPool); } catch (e0) { }
+            try {
+                if (P.slots) {
+                    for (var k = 0; k < P.slots.length; k++) {
+                        if (P.slots[k]) P.slots[k].used = false;
+                    }
+                }
+            } catch (e1) { }
+            if (P.cells) P.cells.visible = false;
+            if (P.cellsGlow) P.cellsGlow.visible = false;
+            if (P.jellyFill && P.jellyFill.mesh) P.jellyFill.mesh.visible = false;
+            if (P.jellyBand && P.jellyBand.mesh) P.jellyBand.mesh.visible = false;
+            if (P.bands) P.bands.visible = false;
+            if (P.mbRing && P.mbRing.mesh) P.mbRing.mesh.visible = false;
+            if (P.layers) {
+                if (P.layers.text && P.layers.text.filters) P.layers.text.filters = null;
+                if (P.layers.bands && P.layers.bands.filters) P.layers.bands.filters = null;
+            }
+            this._lmPxOrdOn = false;
+            this._lmPxOrd = false;
+            this._lmPxSlots = false;
+            this._lmPxFlip = false;
+            this._lmTextBatchOn = false;
+            this._lmTextBatchN = 0;
+            P.textTo = null;
+            P.textOwner = null;
+            this._glJellyIdxCells = 0;
+            if (this._lmOppBandsAt === this._glSkinFrame) this._lmOppBandsAt = 0;
+        },
         /* renderFrame's cell scene with PixiJS: the bodies of the GPU cells (_webglRendered /
          * _webglZ set as drawWebGLCellBatch sets them, so Cell.draw skips their bodies). false:
          * the whole frame goes to Canvas2D (flags reset; GLW.PIXI_TODO for a skin). */
@@ -709,6 +742,7 @@
                 if (jn < 0) return false;
                 if (jn === 0 && !ordJ) return true;
                 if (this._lmPixiTextReady() && !this.drawPixiTextPass(cellsArray, ordJ)) {
+                    if (typeof this._lmPixiAbortCellScene === 'function') this._lmPixiAbortCellScene(P);
                     this._lmGlWhy = this.GLW.PIXI_TODO;
                     /* the index lists this pack changed were not uploaded: all of them again next time */
                     this._glJellyIdxCells = 0;
@@ -732,6 +766,7 @@
             if (n === 0 && !ord) return true;
             /* the labels and marks of these cells (render-pixi-text.js); one it cannot draw: Canvas2D */
             if (this._lmPixiTextReady() && !this.drawPixiTextPass(cellsArray, ord)) {
+                if (typeof this._lmPixiAbortCellScene === 'function') this._lmPixiAbortCellScene(P);
                 this._lmGlWhy = this.GLW.PIXI_TODO;
                 return false;
             }

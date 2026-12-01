@@ -340,6 +340,8 @@
             /* ---- batches ---- */
             /* the current batch of kind (key: what its uniforms hold), the one before closed */
             LP._b = function (kind, key) {
+                var P0 = this.R && this.R._lmPixi;
+                if (P0 && P0.textOwner && P0.textOwner !== this) P0.textOwner._close();
                 var b = this.b;
                 if (b && b.kind === kind && b.key === key && b.into === this.into) return b;
                 this._close();
@@ -349,6 +351,7 @@
                     R._lmTextBatchOn = true;
                     R._lmTextBatchN = 0;
                     P.textTo = this.L.tgt;
+                    P.textOwner = this;
                     this.L.tgt.into = this.into || this.L.c;
                     b = this.b = this.L.textB || (this.L.textB = { kind: 'text', key: 0, into: null });
                     b.key = key;
@@ -379,10 +382,20 @@
                 this.b = null;
                 var R = this.R, P = R._lmPixi;
                 if (b.kind === 'text') {
-                    if (R._lmTextBatchN) R._lmTextFlush(this.tAlpha);
-                    R._lmTextBatchOn = false;
-                    R._lmTextBatchN = 0;
-                    P.textTo = null;
+                    try {
+                        if (P && (!P.textOwner || P.textOwner === this) && R._lmTextBatchN) {
+                            R._lmTextFlush(this.tAlpha);
+                        }
+                    } finally {
+                        if (!P || !P.textOwner || P.textOwner === this) {
+                            R._lmTextBatchOn = false;
+                            R._lmTextBatchN = 0;
+                            if (P) {
+                                P.textTo = null;
+                                P.textOwner = null;
+                            }
+                        }
+                    }
                     return;
                 }
                 if (!b.n) return;
@@ -686,31 +699,32 @@
                 }
                 b.n += (n - 2) * 3;
             };
+            LP._rectPaint = function (x, y, w, h, stroke) {
+                var p = this._p, sub = this._sub, pn = this._pn, sn = this._subN, cur = this._cur;
+                var tmp = this._rectTmp || (this._rectTmp = { p: [], sub: [] });
+                if (p === tmp.p) tmp = { p: [], sub: [] };
+                this._p = tmp.p;
+                this._sub = tmp.sub;
+                this.beginPath();
+                try {
+                    this.rect(x, y, w, h);
+                    if (stroke) this.stroke();
+                    else this.fill();
+                } finally {
+                    this._p = p;
+                    this._sub = sub;
+                    this._pn = pn;
+                    this._subN = sn;
+                    this._cur = cur;
+                }
+            };
             LP.fillRect = function (x, y, w, h) {
                 var fs = this.fillStyle;
                 if (fs && fs._lmPx === 'pat') return this._pattern(fs, x, y, w, h);
-                var keepP = this._pn, keepS = this._subN;
-                /* a rectangle of its own (the current path stays) */
-                var sv = this._sub.slice(0, keepS), pv = this._p.slice(0, keepP);
-                this.beginPath();
-                this.rect(x, y, w, h);
-                this.fill();
-                this._p = pv.concat(this._p.slice(pv.length));
-                for (var i = 0; i < keepS; i++) this._sub[i] = sv[i];
-                this._pn = keepP;
-                this._subN = keepS;
-                this._cur = keepS ? this._sub[keepS - 1] : null;
+                this._rectPaint(x, y, w, h, false);
             };
             LP.strokeRect = function (x, y, w, h) {
-                var keepP = this._pn, keepS = this._subN, sv = this._sub.slice(0, keepS), pv = this._p.slice(0, keepP);
-                this.beginPath();
-                this.rect(x, y, w, h);
-                this.stroke();
-                this._p = pv.concat(this._p.slice(pv.length));
-                for (var i = 0; i < keepS; i++) this._sub[i] = sv[i];
-                this._pn = keepP;
-                this._subN = keepS;
-                this._cur = keepS ? this._sub[keepS - 1] : null;
+                this._rectPaint(x, y, w, h, true);
             };
             LP.fillText = function (t, x, y) { this._text(t, x, y, false); };
             LP.strokeText = function (t, x, y) { this._text(t, x, y, true); };
@@ -741,6 +755,7 @@
                 /* premultiplied texels (as Canvas2D keeps them): the edges filtered towards
                  * transparent, not towards black (the straight texels of the cell labels) */
                 var fill = stroke ? 'rgba(0,0,0,0)' : style, sc = stroke ? style : null, sw = stroke ? (+this.lineWidth || 1) * k / ratio : 0;
+                if (typeof R._lmPixiTextBeginOnce === 'function') R._lmPixiTextBeginOnce();
                 var e = R._lmTextOk() ? R._lmTextCached('\u0002' + t + '|' + rfont + '|' + fill + '|' + (sc || '') + '|' + sw, null, t, rfont, fill, sc, sw, true) : null;
                 if (!e) return this._miss('text raster');
                 if (!e.slot) return this._miss('text atlas full');
@@ -792,6 +807,7 @@
                     sh = img.height;
                 }
                 if (sw > 1024 || sh > 1024) return this._big(img, x0, y0, ww, hh, ga);
+                if (typeof R._lmPixiTextBeginOnce === 'function') R._lmPixiTextBeginOnce();
                 this._b('text', 0);
                 /* the labels queued before at their alpha; this one alone at its alpha, or queued with
                  * the label alpha (_lmGlMarkQuad) */
@@ -1403,12 +1419,17 @@
         _lmPixiFxClose() {
             var P = this._lmPixi;
             if (!P || !P.fx) return;
+            if (P.textOwner && typeof P.textOwner._close === 'function') {
+                P.textOwner._close();
+            }
             for (var i = 0; i < P.fx.length; i++) {
                 if (P.fx[i].open) {
                     P.fx[i].ctx._close();
                     P.fx[i].open = false;
                 }
             }
+            P.textTo = null;
+            P.textOwner = null;
         },
         /* frame start: every layer empty */
         _lmPixiFxFrame(P) {
@@ -1430,6 +1451,7 @@
                 Ly.ctx.into = null;
             }
             P.textTo = null;
+            P.textOwner = null;
             P.mbRing.mesh.visible = false;
         },
         /* the stand-in of the layer over the cells in screen space (CSS pixels): its transform maps them

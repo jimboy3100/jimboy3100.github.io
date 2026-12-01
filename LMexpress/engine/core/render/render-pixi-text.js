@@ -131,6 +131,18 @@
                 if (res['u_atlas' + b] !== want) res['u_atlas' + b] = want;
             }
         },
+        /* Run shared atlas maintenance at most once per frame epoch before the first FX or cell atlas producer. */
+        _lmPixiTextBeginOnce() {
+            var P = this._lmPixi;
+            if (!P || !this._lmPixiTextReady()) return false;
+            var g = this._glSkinFrame || 0, f = P.frameN || 0;
+            if (P.textEpochG !== g || P.textEpochF !== f) {
+                P.textEpochG = g;
+                P.textEpochF = f;
+                this._lmTextFrameBegin();
+            }
+            return true;
+        },
         /* the text pass with PixiJS (drawPixiCellScene, after the bodies): false when a label of
          * it could not be drawn (the frame goes to Canvas2D) */
         drawPixiTextPass(cellsArray, ord) {
@@ -139,11 +151,13 @@
             P.textN = 0;
             P.ringOneN = 0;
             P.textTo = null;
+            P.textOwner = null;
             /* the label meshes (and multibox rings, _lmPixiRingOne) of this pass in their order (the
              * last frame's that are not added again leave before the stage is drawn: _lmPxSettle) */
             this._lmPxRestart(P, P.textPool);
             this._lmPixiTextMiss = false;
-            this._lmTextFrameBegin();
+            if (typeof this._lmPixiTextBeginOnce === 'function') this._lmPixiTextBeginOnce();
+            else this._lmTextFrameBegin();
             this._lmTextBatchN = 0;
             this._lmTextBatchOn = true;
             try {

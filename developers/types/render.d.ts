@@ -781,6 +781,8 @@ interface DrawRender {
     _lmPixiSettingChanged(): void;
     _lmPixiPresent(): void;
     drawPixiCellScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
+    _lmPixiAbortCellScene?(P: LmPixiState): void;
+    _lmPixiTextBeginOnce?(): boolean;
     /* ordered mode (P7, render-pixi-cells.js): canUseWebGLScene, then the ordered frame where it helps */
     _lmPixiCanScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
     /* this frame is (being checked as) an ordered one; its marks go in their cells' places (slots) */

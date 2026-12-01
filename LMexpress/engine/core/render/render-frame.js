@@ -2171,7 +2171,9 @@
                     if (
                         !unifiedWebGLWorldOK
                     ) {
-                        /* (PixiJS: its cell layer stays hidden, _lmPixiFrameStart) */
+                        if (_pixiScene && typeof this._lmPixiAbortCellScene === 'function' && this._lmPixi) {
+                            this._lmPixiAbortCellScene(this._lmPixi);
+                        }
                         if (worldGl) {
                         worldGl.clearColor(
                             0,
