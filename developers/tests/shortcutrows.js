@@ -327,7 +327,8 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
 }
 /* Presence consent must cover the exact name and the current attached control. */
 {
-    const nodes = {}, timers = new Map(), packets = [], sockets = [];
+    const nodes = {}, timers = new Map(), retries = new Map(), packets = [], sockets = [];
+    let failSend = false;
     let nextTimer = 0;
     function el(value = '') {
         return { value, style: {}, children: [], parentElement: null, checked: false, disabled: false, handlers: {},
@@ -347,13 +348,17 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
         localStorage: { getItem: k => storage.get(k) || null, setItem: (k,v) => storage.set(k,v) },
         $: sel => ({ val: () => nodes[sel.slice(1)]?.value || '' }),
         setInterval(fn, ms) { timers.set(++nextTimer,{fn,ms}); return nextTimer; }, clearInterval(id) { timers.delete(id); },
-        setTimeout() { return 0; }, clearTimeout() {},
-        WebSocket: function () { this.OPEN = 1; this.readyState = 1; this.send = s => packets.push(JSON.parse(s)); sockets.push(this); }
+        setTimeout(fn,ms) { retries.set(++nextTimer,{fn,ms}); return nextTimer; }, clearTimeout(id) { retries.delete(id); },
+        WebSocket: function () { this.OPEN = 1; this.readyState = 1; this.send = s => { if (failSend) throw Error('synthetic send failure'); packets.push(JSON.parse(s)); }; sockets.push(this); }
     };
     sc.window = sc;
     vm.createContext(sc);
     vm.runInContext(_lmReadSource(path.join(root,'LMexpress','modules','server','snez-relay.js')),sc);
-    sc.SNEZServers(); [...timers.values()].find(t => t.ms === 100).fn(); sockets[0].onopen();
+    sc.SNEZServers(); sc.SNEZServers();
+    check('presence: repeated startup creates only one UI wait', timers.size === 1);
+    [...timers.values()].find(t => t.ms === 100).fn(); sockets[0].onopen();
+    sc.SNEZServers();
+    check('presence: repeated startup creates only one socket and periodic update', sockets.length === 1 && timers.size === 1);
     const update = () => [...timers.values()].find(t => t.ms === 5000).fn();
     const checkbox = () => nodes.UserProfileName.children[0].children[0];
     const namesSent = () => { const d = packets.at(-1).data; return [d.userfirstname,d.userlastname].join('|'); };
@@ -375,6 +380,26 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     check('presence: restored UI remains opted out', namesSent() === '|' && !checkbox().checked);
     grant(); sc.master._lmMonitorProfile = null; update();
     check('presence: logout clears names and disables consent', namesSent() === '|' && checkbox().disabled);
+    let count = packets.length; update(); update(); sockets[0].onopen();
+    check('presence: unchanged state and repeated open do not resend', packets.length === count);
+    failSend = true; nodes.nick.value = 'new synthetic nickname'; update();
+    check('presence: failed send does not publish an update or throw', packets.length === count);
+    failSend = false; update();
+    check('presence: failed update is retried once without a new state change', packets.length === count+1 && packets.at(-1).data.nickname === nodes.nick.value);
+    count = packets.length; update();
+    check('presence: successful retry clears pending transmission', packets.length === count);
+    const first = sockets[0]; first.readyState = 3; first.onclose(); first.onclose();
+    check('presence: duplicate close schedules a single retry', retries.size === 1);
+    nodes.nick.value = 'offline synthetic nickname'; update();
+    check('presence: disconnected state is not transmitted', packets.length === count);
+    const [retryId,retry] = [...retries.entries()][0]; retries.delete(retryId); retry.fn(); retry.fn();
+    check('presence: consumed retry cannot create another socket', sockets.length === 2);
+    const second = sockets[1]; second.onopen();
+    check('presence: reconnect sends latest state exactly once', packets.length === count+1 && packets.at(-1).data.nickname === nodes.nick.value);
+    count = packets.length; first.onopen(); first.onclose(); first.onmessage({data:'{"type":"ping"}'});
+    check('presence: obsolete socket callbacks cannot send or reconnect', packets.length === count && retries.size === 0);
+    second.onmessage({data:'{"type":"ping"}'});
+    check('presence: current socket still answers ping', packets.length === count+1 && packets.at(-1).type === 'pong');
 }
 /* one owner for the row toggles and their show/hide helpers: ui/panel-toggles.js (chat-panel-toggles.js
  * had a second copy of all 12, never used as panel-toggles.js loads first) */

@@ -23,6 +23,7 @@
     /** @type {LmSnezClient | null} */
     var activeSnezClient = null;
     var snezClientGeneration = 0;
+    var presenceStarted = false;
 
     function _lmPresenceSkinURL() {
         var settings = window.defaultmapsettings;
@@ -69,6 +70,8 @@
     }
 
     function SNEZServers() {
+        if (presenceStarted) return;
+        presenceStarted = true;
         var onUILoaded = /** @param {(params: unknown) => void} callback @param {unknown} params */ function (callback, params) {
             var timerID = setInterval(function () {
                 var elements = ['nick', 'server-token', 'clantag', 'server-reconnect'];
@@ -159,30 +162,59 @@
         }
 
         var elements = { nickname: 'nick', server: 'server-token', tag: 'clantag', reconnectButton: 'server-reconnect' };
+        /** @type {ReturnType<typeof setTimeout> | null} */
+        var retryTimer = null;
+        var presenceDirty = true;
         /** @type {{ server: string, client: WebSocket | null, _retryDelay?: number, _updateIntervalId?: ReturnType<typeof setInterval>,
          *   connect(): void, reconnect(): void, updateServerDetails(): void, updateDetails(force?: unknown): void,
-         *   send(msg: unknown): void, onMessage(message: MessageEvent): void }} */
+         *   send(msg: unknown): boolean, onMessage(message: MessageEvent): void }} */
         var socket = {
             server: 'wss://api.legendmod.ml/lm-ws',
             client: null,
             connect: function () {
-                try { socket.client = new WebSocket(socket.server); }
+                if (socket.client || retryTimer !== null) return;
+                /** @type {WebSocket} */
+                var ws;
+                try { ws = new WebSocket(socket.server); }
                 catch (e) { return socket.reconnect(); }
-                socket.client.onopen = function () {
+                socket.client = ws;
+                var opened = false;
+                ws.onopen = function () {
+                    if (socket.client !== ws || opened) return;
+                    opened = true;
                     socket._retryDelay = 5000;
                     socket.updateDetails(true);
                 };
-                socket.client.onclose = socket.reconnect;
-                socket.client.onmessage = socket.onMessage;
+                ws.onclose = function () {
+                    if (socket.client !== ws) return;
+                    socket.client = null;
+                    presenceDirty = true;
+                    socket.reconnect();
+                };
+                ws.onmessage = function (message) {
+                    if (socket.client === ws) socket.onMessage(message);
+                };
             },
             reconnect: function () {
+                if (socket.client || retryTimer !== null) return;
                 var delay = socket._retryDelay || 5000;
                 socket._retryDelay = Math.min(delay * 2, 120000);
                 console.log('Reconnecting in ' + Math.round(delay / 1000) + ' seconds...');
-                setTimeout(function () { socket.connect(); }, delay + Math.random() * 3000);
+                var scheduled = setTimeout(function () {
+                    if (retryTimer !== scheduled) return;
+                    retryTimer = null;
+                    socket.connect();
+                }, delay + Math.random() * 3000);
+                retryTimer = scheduled;
             },
             updateServerDetails: function () {
-                socket.send({ id: getSessionID(), type: 'update_details', data: state });
+                if (!socket.client || socket.client.readyState !== socket.client.OPEN) return;
+                try {
+                    presenceDirty = !socket.send({ id: getSessionID(), type: 'update_details', data: state });
+                } catch (e) {
+                    // Restricted storage must not interrupt the update loop or publish an incomplete packet.
+                    presenceDirty = true;
+                }
             },
             updateDetails: function (force) {
                 var nick = /** @type {HTMLInputElement | null} */ (document.getElementById(elements.nickname));
@@ -224,12 +256,14 @@
                     state.userfirstname = first;
                     state.userlastname  = last;
                     state.skinURL       = skin;
-                    socket.updateServerDetails();
+                    presenceDirty = true;
                 }
+                if (presenceDirty) socket.updateServerDetails();
             },
             send: function (msg) {
-                if (!socket.client || socket.client.readyState !== socket.client.OPEN) return;
-                socket.client.send(JSON.stringify(msg));
+                if (!socket.client || socket.client.readyState !== socket.client.OPEN) return false;
+                try { socket.client.send(JSON.stringify(msg)); return true; }
+                catch (e) { return false; }
             },
             onMessage: function (message) {
                 try {
