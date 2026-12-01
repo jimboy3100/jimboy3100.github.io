@@ -9,7 +9,7 @@
 "site.legendffa.alternative": "Εναλλακτική",
 "site.legendffa.theLegendModProject": "ΤΟ PROJECT LEGEND MOD",
 "site.legendffa.expandingLandFfaServer": "EXPANDING LAND FFA SERVER",
-"site.legendffa.dynamicMultiplayerArenaC": "Δυναμική multiplayer αρένα &bull; server γραμμένος σε C",
+"site.legendffa.dynamicMultiplayerArenaC": "Δυναμική multiplayer αρένα · server γραμμένος σε C",
 "site.legendffa.whatIsThis": "<span class=\"emoji\">&#9889;</span> Τι είναι αυτό;",
 "site.legendffa.aHighPerformanceFfa": "Ένας <span class=\"accent\">FFA server υψηλών επιδόσεων</span>, γραμμένος από το μηδέν εξ ολοκλήρου σε C. Καμία παύση από garbage collector, μνήμη δεσμευμένη από πριν, βελτιστοποιημένο split quadtree &mdash; φτιαγμένος για <span class=\"strong\">αυθεντικούς μηχανισμούς Agar.io</span> με απίστευτη ταχύτητα.",
 "site.legendffa.thisIsTheOnly": "Κάθε αρένα χωράει <span class=\"strong\">έως 3840 παίκτες ταυτόχρονα</span> &mdash; πόσοι άνθρωποι και πόσα bots του server είναι online αλλάζει.",

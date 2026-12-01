@@ -582,41 +582,30 @@
     </div>
 
     <footer class="site-footer legal-bar lm-el-site-footer" aria-label="Legal and community links"><a data-i18n="site.help.privacyPolicy" href="https://expanding.land/privacy.html" target="_top">Privacy Policy</a><a data-i18n="site.help.termsOfService" href="https://expanding.land/terms.html" target="_top">Terms of Service</a><a href="https://discord.com/invite/JUfpR9k" target="_blank" rel="noopener noreferrer">Discord</a><a href="https://www.legendmod.ml/" target="_top">Legend Mod</a><a href="https://join.lc/" target="_top">Legend Clan</a><a href="https://expanding.land/" target="_top">Expanding Land</a></footer>
+<script src="/lib/lm-server-status.js"></script>
 <script>
-  (function() {
-    var dot = document.getElementById('hs-dot');
-    var txt = document.getElementById('hs-text');
-    var info = document.getElementById('hs-info');
-    if (!dot) return;
-    /* texts in the visitor's language (developers/i18n in Legend Mod); English when they did not load */
-    var _t = function (k, en) { var s = window.lmT ? window.lmT(k) : ''; return s && s !== k ? s : en; };
-    var last = null, checked = false;
-    function show() {
-      txt.textContent = !checked ? '…' : last ? _t('site.help.live', 'LIVE') : _t('site.help.offline', 'OFFLINE');
-      info.textContent = last ? _t('site.help.playersSpectators', '· {0} playing, {1} spectating').replace('{0}', last.alive || 0).replace('{1}', last.spectators || 0) : '';
+(function(){
+    const badge=document.getElementById('hs-status'),txt=document.getElementById('hs-text'),info=document.getElementById('hs-info');
+    if(!badge||!txt||!info||!window.LMServerStatus)return;
+    const labels={checking:['site.help.checking','Checking'],online:['site.help.live','LIVE'],offline:['site.help.offline','OFFLINE'],unavailable:['site.help.unavailable','Status unavailable']};
+    function t(key,fallback,vars){
+        const value=window.lmT?.(key,vars);
+        return value&&value!==key?value:fallback.replace(/\{(\w+)\}/g,(_,k)=>String(vars?.[k]??''));
     }
-    if (window.LMi18n) window.LMi18n.onChange(show);
-    show();
-    function go() {
-      fetch('https://ffa.legendmod.ml:8080/status', { mode: 'cors' })
-        .then(function(r) { return r.ok ? r.json() : Promise.reject(); })
-        .then(function(d) {
-          dot.style.background = 'var(--lmweb-green)';
-          txt.style.color = 'var(--lmweb-green)';
-          checked = true; last = d || {};
-          show();
-        })
-        .catch(function() {
-          dot.style.background = 'var(--lmweb-red)';
-          txt.style.color = 'var(--lmweb-red)';
-          checked = true; last = null;
-          show();
-        });
+    function render(s){
+        badge.dataset.state=s.state;
+        const [key,fallback]=labels[s.state];
+        const text=t(key,fallback);
+        if(txt.textContent!==text)txt.textContent=text;
+        const description=s.state==='online'?t('site.help.playersSpectators','· {0} playing, {1} spectating',{0:s.alive,1:s.spectators}):'';
+        if(info.textContent!==description)info.textContent=description;
     }
-    go();
-    setInterval(go, 60000);
-  })();
-  </script>
+    const poller=LMServerStatus.createPoller({render});
+    window.LMi18n?.ready(poller.repaint);
+    window.LMi18n?.onChange(poller.repaint);
+    poller.start();
+})();
+</script>
 </body>
 
 </html>

@@ -1737,16 +1737,34 @@
    const cs=getComputedStyle(doc.body),root=child.documentElement;
    for(const [a,b] of Object.entries({'--lc-bg':'--bg-subtle','--lc-panel':'--bg-card','--lc-ink':'--text','--lc-line':'--border','--lc-link':'--accent','--lc-button':'--lmweb-button'}))root.style.setProperty(a,cs.getPropertyValue(b));
    if(!child.getElementById('lc-embed-style')){const st=child.createElement('style');st.id='lc-embed-style';st.textContent=themeFrameCSS;child.head.appendChild(st);}
-   const resize=()=>{if(!frame.getClientRects().length)return;const h=Math.ceil(child.body.getBoundingClientRect().height);if(h>0&&Math.abs(frame.offsetHeight-h)>1)frame.style.height=(h+2)+'px';};
-   if(frame._lcDoc!==child){frame._lcObserver?.disconnect();frame._lcDoc=child;frame._lcObserver=new ResizeObserver(resize);frame._lcObserver.observe(child.body);}
-   resize();
+   if(frame._lcDoc!==child){
+    frame._lcObserver?.disconnect();
+    if(frame._lcResizeRaf)cancelAnimationFrame(frame._lcResizeRaf);
+    frame._lcResizeRaf=0;
+    frame._lcDoc=child;
+    frame._lcResize=()=>{
+     if(frame._lcResizeRaf)return;
+     frame._lcResizeRaf=requestAnimationFrame(()=>{
+      frame._lcResizeRaf=0;
+      if(frame._lcDoc!==child||!frame.isConnected||!frame.getClientRects().length)return;
+      const h=Math.ceil(child.body.getBoundingClientRect().height);
+      if(h>0&&frame.style.height!==(h+2)+'px')frame.style.height=(h+2)+'px';
+     });
+    };
+    if(typeof ResizeObserver==='function'){
+     frame._lcObserver=new ResizeObserver(frame._lcResize);
+     frame._lcObserver.observe(child.body);
+    }
+   }
+   frame._lcResize();
   }catch(e){/* Cross-origin or blocked frame: standalone link and internal scrolling remain available. */}
  }
  // The general i18n bridge intentionally skips same-origin frames.
  function syncFrameLanguage(frame,code){
   try{
    const child=frame.contentWindow?.LMi18n;
-   if(code&&child&&child.lang()!==code)child.setLang(code,{save:false});
+   // Always register the desired language, even when it matches the currently applied one.
+   if(code&&child)child.setLang(code,{save:false});
   }catch(e){/* Only the trusted same-origin Rules document is synchronized. */}
  }
  frames.forEach(frame=>frame.addEventListener('load',()=>{
@@ -1802,7 +1820,7 @@
  function bindDialog(dialog,cleanup){dialog.querySelector('.close-btn').addEventListener('click',()=>dialog.close());dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.addEventListener('close',()=>{cleanup();doc.body.style.overflow=previousOverflow;trigger?.focus();trigger=null;});}
  bindDialog(video,()=>video.querySelector('iframe').removeAttribute('src'));
  bindDialog(gallery,()=>gallery.querySelector('img').removeAttribute('src'));
- doc.addEventListener('click',e=>{const a=e.target.closest('a[data-video-id],a.lc-gallery-link');if(!a||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||!video.showModal)return;e.preventDefault();if(a.dataset.videoId){video.querySelector('iframe').src='https://www.youtube.com/embed/'+a.dataset.videoId+'?autoplay=1';openModal(video,a);}else{gallery.querySelector('img').src=a.href;openModal(gallery,a);}});
+ doc.addEventListener('click',e=>{const a=e.target.closest('a[data-video-id],a.lc-gallery-link');if(!a||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||!video.showModal)return;if(video.open||gallery.open)return;if(a.dataset.videoId&&!/^[A-Za-z0-9_-]{11}$/.test(a.dataset.videoId))return;e.preventDefault();if(a.dataset.videoId){openModal(video,a);video.querySelector('iframe').src='https://www.youtube-nocookie.com/embed/'+a.dataset.videoId+'?autoplay=1';}else{openModal(gallery,a);gallery.querySelector('img').src=a.href;}});
 })();
 </script>
 </body>

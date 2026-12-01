@@ -9,7 +9,7 @@
 "site.legendffa.alternative": "Alternatief",
 "site.legendffa.theLegendModProject": "HET LEGEND MOD-PROJECT",
 "site.legendffa.expandingLandFfaServer": "EXPANDING LAND FFA-SERVER",
-"site.legendffa.dynamicMultiplayerArenaC": "Dynamische multiplayerarena &bull; server geschreven in C",
+"site.legendffa.dynamicMultiplayerArenaC": "Dynamische multiplayerarena · server geschreven in C",
 "site.legendffa.whatIsThis": "<span class=\"emoji\">&#9889;</span> Wat is dit?",
 "site.legendffa.aHighPerformanceFfa": "Een <span class=\"accent\">supersnelle FFA-server</span>, helemaal vanaf nul in C geschreven. Geen GC-pauzes, vooraf gereserveerde geheugenpools, geoptimaliseerde gesplitste quadtree &mdash; gebouwd voor <span class=\"strong\">echte Agar.io-mechanics</span> op topsnelheid.",
 "site.legendffa.thisIsTheOnly": "Elke arena heeft plaats voor <span class=\"strong\">tot 3840 spelers tegelijk</span> &mdash; hoeveel mensen en serverbots er online zijn, wisselt.",

@@ -9,7 +9,7 @@
 "site.legendffa.alternative": "Alternative",
 "site.legendffa.theLegendModProject": "DAS LEGEND-MOD-PROJEKT",
 "site.legendffa.expandingLandFfaServer": "EXPANDING LAND FFA-SERVER",
-"site.legendffa.dynamicMultiplayerArenaC": "Dynamische Multiplayer-Arena &bull; Server in C",
+"site.legendffa.dynamicMultiplayerArenaC": "Dynamische Multiplayer-Arena · Server in C",
 "site.legendffa.whatIsThis": "<span class=\"emoji\">&#9889;</span> Was ist das?",
 "site.legendffa.aHighPerformanceFfa": "Ein <span class=\"accent\">Hochleistungs-FFA-Server</span>, komplett von Grund auf in C geschrieben. Keine GC-Pausen, vorab reservierte Speicherpools, optimierter Split-Quadtree &mdash; gebaut für <span class=\"strong\">echte Agar.io-Mechaniken</span> in rasantem Tempo.",
 "site.legendffa.thisIsTheOnly": "Jede Arena hat Platz für <span class=\"strong\">bis zu 3840 Spieler gleichzeitig</span> &mdash; wie viele Menschen und Server-Bots online sind, ist unterschiedlich.",

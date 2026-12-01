@@ -9,7 +9,7 @@
 "site.legendffa.alternative": "Alternatif",
 "site.legendffa.theLegendModProject": "LEGEND MOD PROJESİ",
 "site.legendffa.expandingLandFfaServer": "EXPANDING LAND FFA SUNUCUSU",
-"site.legendffa.dynamicMultiplayerArenaC": "Dinamik çok oyunculu arena &bull; C ile yazılmış sunucu",
+"site.legendffa.dynamicMultiplayerArenaC": "Dinamik çok oyunculu arena · C ile yazılmış sunucu",
 "site.legendffa.whatIsThis": "<span class=\"emoji\">&#9889;</span> Bu nedir?",
 "site.legendffa.aHighPerformanceFfa": "Tamamen sıfırdan C ile yazılmış <span class=\"accent\">yüksek performanslı bir FFA sunucusu</span>. Çöp toplayıcı duraklaması yok, bellek havuzları önceden ayrılmış, bölünmüş quadtree optimizasyonu &mdash; <span class=\"strong\">gerçek Agar.io mekanikleri</span> için müthiş bir hızla çalışacak şekilde tasarlandı.",
 "site.legendffa.thisIsTheOnly": "Her arena <span class=\"strong\">aynı anda 3840 oyuncuya kadar</span> yer sunar &mdash; çevrimiçi gerçek oyuncu ve sunucu botu sayısı değişir.",

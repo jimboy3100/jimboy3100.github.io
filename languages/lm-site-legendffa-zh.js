@@ -9,7 +9,7 @@
 "site.legendffa.alternative": "替代方案",
 "site.legendffa.theLegendModProject": "LEGEND MOD 專案",
 "site.legendffa.expandingLandFfaServer": "EXPANDING LAND FFA 伺服器",
-"site.legendffa.dynamicMultiplayerArenaC": "動態多人競技場 &bull; 以 C 語言打造的伺服器",
+"site.legendffa.dynamicMultiplayerArenaC": "動態多人競技場 · 以 C 語言打造的伺服器",
 "site.legendffa.whatIsThis": "<span class=\"emoji\">&#9889;</span> 這是什麼？",
 "site.legendffa.aHighPerformanceFfa": "一台完全以 C 語言從零打造的<span class=\"accent\">高效能 FFA 伺服器</span>。沒有垃圾回收造成的停頓、記憶體池預先配置、分割式四元樹最佳化 &mdash; 專為<span class=\"strong\">原汁原味的 Agar.io 機制</span>打造，速度飛快。",
 "site.legendffa.thisIsTheOnly": "每個競技場<span class=\"strong\">最多可容納 3840 名玩家同時在線</span> &mdash; 線上的真人玩家與伺服器機器人數量會變動。",

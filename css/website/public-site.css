@@ -384,3 +384,11 @@ html.lm-web-dark .lm-web-doc select,html.dark-theme .lm-web-clan select {color-s
 
 .lm-web-doc .lm-el-site-footer > p {flex:0 0 100%;margin:0;text-align:center;}
 .lm-web-doc .lm-el-site-footer > p > a {display:inline-block;margin:2px 6px;}
+
+/* Help uses the same validated server states as the homepage. */
+.lm-web-help-home #hs-status {--lm-status-color:var(--lmweb-muted);}
+.lm-web-help-home #hs-status[data-state="online"] {--lm-status-color:var(--lmweb-green);}
+.lm-web-help-home #hs-status[data-state="offline"] {--lm-status-color:var(--lmweb-red);}
+.lm-web-help-home #hs-status[data-state="unavailable"] {--lm-status-color:var(--lmweb-gold);}
+.lm-web-help-home #hs-text {color:var(--lm-status-color);}
+.lm-web-help-home #hs-status #hs-dot {background:var(--lm-status-color);}

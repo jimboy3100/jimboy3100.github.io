@@ -9,7 +9,7 @@
 "site.legendffa.alternative": "بديل",
 "site.legendffa.theLegendModProject": "مشروع LEGEND MOD",
 "site.legendffa.expandingLandFfaServer": "سيرفر FFA الخاص بـ EXPANDING LAND",
-"site.legendffa.dynamicMultiplayerArenaC": "ساحة لعب جماعي ديناميكية &bull; سيرفر مكتوب بلغة C",
+"site.legendffa.dynamicMultiplayerArenaC": "ساحة لعب جماعي ديناميكية · سيرفر مكتوب بلغة C",
 "site.legendffa.whatIsThis": "<span class=\"emoji\">&#9889;</span> ما هذا؟",
 "site.legendffa.aHighPerformanceFfa": "<span class=\"accent\">سيرفر FFA عالي الأداء</span> مكتوب بالكامل بلغة C من الصفر. بلا توقفات لجامع البيانات المهملة، وذاكرة محجوزة مسبقًا، وتحسين quadtree مقسّم &mdash; مصمم لـ<span class=\"strong\">آليات Agar.io الأصلية</span> بسرعة خاطفة.",
 "site.legendffa.thisIsTheOnly": "تتسع كل ساحة <span class=\"strong\">لما يصل إلى 3840 لاعبًا في الوقت نفسه</span> &mdash; ويتغير عدد اللاعبين البشر وبوتات السيرفر المتصلين.",

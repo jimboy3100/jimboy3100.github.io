@@ -9,7 +9,7 @@
 "site.legendffa.alternative": "Alternatif",
 "site.legendffa.theLegendModProject": "PROYEK LEGEND MOD",
 "site.legendffa.expandingLandFfaServer": "SERVER FFA EXPANDING LAND",
-"site.legendffa.dynamicMultiplayerArenaC": "Arena multiplayer dinamis &bull; server berbasis C",
+"site.legendffa.dynamicMultiplayerArenaC": "Arena multiplayer dinamis · server berbasis C",
 "site.legendffa.whatIsThis": "<span class=\"emoji\">&#9889;</span> Apa ini?",
 "site.legendffa.aHighPerformanceFfa": "<span class=\"accent\">Server FFA berperforma tinggi</span> yang ditulis sepenuhnya dengan C dari nol. Tanpa jeda garbage collector, memory pool dialokasikan sejak awal, optimasi split quadtree &mdash; dirancang untuk <span class=\"strong\">mekanik Agar.io yang asli</span> dengan kecepatan luar biasa.",
 "site.legendffa.thisIsTheOnly": "Setiap arena bisa menampung <span class=\"strong\">hingga 3840 pemain sekaligus</span> &mdash; jumlah pemain manusia dan bot server yang online bervariasi.",

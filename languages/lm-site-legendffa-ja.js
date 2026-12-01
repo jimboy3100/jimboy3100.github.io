@@ -9,7 +9,7 @@
 "site.legendffa.alternative": "代替サービス",
 "site.legendffa.theLegendModProject": "LEGEND MOD プロジェクト",
 "site.legendffa.expandingLandFfaServer": "EXPANDING LAND FFAサーバー",
-"site.legendffa.dynamicMultiplayerArenaC": "ダイナミックなマルチプレイアリーナ &bull; C言語製サーバー",
+"site.legendffa.dynamicMultiplayerArenaC": "ダイナミックなマルチプレイアリーナ · C言語製サーバー",
 "site.legendffa.whatIsThis": "<span class=\"emoji\">&#9889;</span> これは何？",
 "site.legendffa.aHighPerformanceFfa": "ゼロから完全にC言語で作られた<span class=\"accent\">高性能FFAサーバー</span>です。GCによる停止なし、メモリプールは事前確保、分割quadtreeで最適化 &mdash; <span class=\"strong\">本家Agar.ioそのままの仕様</span>を圧倒的なスピードで動かすために設計されています。",
 "site.legendffa.thisIsTheOnly": "各アリーナには<span class=\"strong\">最大3840人が同時に</span>参加できます &mdash; オンラインの人間プレイヤーとサーバーボットの数は変動します。",

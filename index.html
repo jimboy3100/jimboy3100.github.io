@@ -1869,79 +1869,33 @@ GM_xmlhttpRequest({
     </script>
     <footer class="lm-footer"><span data-i18n="site.footerProject">© 2026 Legend Mod Project</span> · <a href="/#Features" data-i18n="site.features">Features</a> · <a href="/#lm-faq-setup">FAQ</a> · <a href="/compare.html" data-i18n="site.compare">Compare</a> · <a href="/skins/" data-i18n="site.skins">Skins</a> · <a href="/themes/" data-i18n="site.themes">Themes</a> · <a href="/skinrotator.html" data-i18n="site.skinRotator">Skin Rotator</a> · <a href="/changelog.html" data-i18n="site.changelog">Changelog</a> · <a href="/#Developers" data-i18n="site.developers">Developers</a> · <a href="https://github.com/jimboy3100/jimboy3100.github.io/issues" data-i18n="site.index.hubTesting">Support and development requests</a> · <a href="/Lc/Lc.html" data-i18n="site.index.legendClanWebsite">Legend Clan Website</a> · <a href="/privacy.html" data-i18n="site.privacy">Privacy</a> · <a href="/terms.html" data-i18n="site.terms">Terms</a> · <a href="https://github.com/jimboy3100" target="_blank" rel="noopener">GitHub</a>
     </footer>
+    <script src="/lib/lm-server-status.js"></script>
     <script>
-    /* ── Expanding Land server status ─────────────────────────── */
-    (function() {
-      var badge = document.getElementById('el-status-badge');
-      var dot   = document.getElementById('el-status-dot');
-      var text  = document.getElementById('el-status-text');
-      var alive = document.getElementById('el-alive');
-      var specs = document.getElementById('el-spectators');
-      var upt   = document.getElementById('el-uptime');
-      var mapEl = document.getElementById('el-map');
-      if (!badge) return;
-
-      function fmtUptime(s) {
-        if (!s || s < 60) return s + 's';
-        var h = Math.floor(s / 3600);
-        var m = Math.floor((s % 3600) / 60);
-        if (h > 0) return h + 'h ' + m + 'm';
-        return m + 'm';
-      }
-
-      function fmtScale(rawScale) {
-        /* Server sends map_scale_x100: area ratio × 100 relative to
-         * standard agar.io (14142²). e.g. 200 = 2× area. */
-        var ratio = rawScale / 100.0;
-        if (ratio <= 0.37) return '1/4×';
-        if (ratio <= 0.75) return '1/2×';
-        return Math.round(ratio) + '×';
-      }
-
-      function setOnline(d) {
-        badge.dataset.state = 'online';
-        badge.style.background = 'rgba(34,197,94,0.10)';
-        badge.style.borderColor = 'rgba(34,197,94,0.30)';
-        badge.style.color = '#22c55e';
-        dot.style.background = '#22c55e';
-
-        text.setAttribute('data-i18n', 'site.index.live');
-        text.textContent = lmT('site.index.live');
-        alive.textContent = d.alive || '0';
-        specs.textContent = d.spectators || '0';
-        upt.textContent = fmtUptime(d.uptime || 0);
-        if (d.map_scale) mapEl.textContent = fmtScale(d.map_scale);
-      }
-
-      function setUnavailable(confirmedOffline) {
-        badge.dataset.state = confirmedOffline ? 'offline' : 'unavailable';
-        badge.style.background = 'rgba(239,68,68,0.10)';
-        badge.style.borderColor = 'rgba(239,68,68,0.30)';
-        badge.style.color = '#ef4444';
-        dot.style.background = '#ef4444';
-
-        var key = confirmedOffline ? 'site.index.offline' : 'site.index.elUnavailable';
-        text.setAttribute('data-i18n', key);
-        text.textContent = lmT(key);
-        alive.textContent = '—';
-        specs.textContent = '—';
-        upt.textContent = '—';
-        mapEl.textContent = '—';
-      }
-
-      function fetchStatus() {
-        fetch('https://ffa.legendmod.ml:8080/status', { mode: 'cors' })
-          .then(function(r) { return r.ok ? r.json() : Promise.reject(); })
-          .then(function(d) {
-            if (d && d.status === 'offline') { setUnavailable(true); return; }
-            if (!d || d.status !== 'online' || typeof d.alive !== 'number' || typeof d.spectators !== 'number') throw new Error('Invalid status');
-            setOnline(d);
-          })
-          .catch(function() { setUnavailable(); });
-      }
-
-      fetchStatus();
-      setInterval(fetchStatus, 60000);
+    /* Shared Expanding Land status; preserve existing advertisement DOM. */
+    (function(){
+        const badge=document.getElementById('el-status-badge');
+        if(!badge||!window.LMServerStatus)return;
+        const el=id=>document.getElementById(id);
+        const keys={checking:'site.index.elChecking',online:'site.index.live',offline:'site.index.offline',unavailable:'site.index.elUnavailable'};
+        const fallback={checking:'Checking',online:'LIVE',offline:'OFFLINE',unavailable:'Status unavailable'};
+        function put(id,value){
+            const node=el(id),next=String(value??'—');
+            if(node&&node.textContent!==next)node.textContent=next;
+        }
+        function render(s){
+            badge.dataset.state=s.state;
+            const key=keys[s.state],value=window.lmT?.(key);
+            el('el-status-text')?.setAttribute('data-i18n',key);
+            put('el-status-text',value&&value!==key?value:fallback[s.state]);
+            put('el-alive',s.alive);
+            put('el-spectators',s.spectators);
+            put('el-uptime',LMServerStatus.formatUptime(s.uptime));
+            put('el-map',LMServerStatus.formatScale(s.mapScale));
+        }
+        const poller=LMServerStatus.createPoller({render});
+        window.LMi18n?.ready(poller.repaint);
+        window.LMi18n?.onChange(poller.repaint);
+        poller.start();
     })();
     </script>
     <!-- ═══ Referral System ═══ -->

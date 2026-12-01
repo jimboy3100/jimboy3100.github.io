@@ -196,5 +196,13 @@
     "id": "Ganti Tema",
     "ja": "テーマ切り替え",
     "it": "Cambia tema"
+  },
+  "site.help.checking": {
+    "en": "Checking",
+    "el": "Έλεγχος"
+  },
+  "site.help.unavailable": {
+    "en": "Status unavailable",
+    "el": "Μη διαθέσιμη κατάσταση"
   }
 }
