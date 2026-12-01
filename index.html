@@ -1000,14 +1000,8 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
             </div>
             <div class="lm-launch lm-install-guide" id="lm-install">
                 <div class="lm-install-heading">
-                    <div><h2><i class="fas fa-download lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installTitle">Install Legend Mod for Agar.io</span></h2>
-                    <p><span data-i18n="site.index.installQuickIntro">Already have Tampermonkey? Install or update directly. Otherwise, follow the four steps below.</span></p></div>
+                    <div><h2><i class="fas fa-download lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installTitle">Install Legend Mod for Agar.io</span></h2></div>
                     <img src="/LMexpress/assets/icons/icon512.png" width="56" height="56" alt="Legend Mod">
-                </div>
-                <div class="lm-actions lm-install-quick">
-                    <a class="lm-action lm-install-primary" href="/LMexpress/LMexpress.user.js"><img class="lm-product-mark" src="/LMexpress/assets/icons/icon32croped.ico.gif" width="25" height="25" alt=""><span data-i18n="site.index.installMainButton">Install / update Legend Mod</span></a>
-                    <a class="lm-action lm-install-jump" href="#lm-install-steps"><i class="fas fa-list-ol lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installBegin">New user? Start here</span></a>
-                    <a class="lm-action lm-install-jump" href="#lm-script-library"><i class="fas fa-th-large lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installOtherScripts">Optional scripts and tools</span></a>
                 </div>
                 <div class="lm-install-steps" id="lm-install-steps">
 
@@ -1046,12 +1040,6 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
                 <article class="lm-resource-card"><h3><i class="fab fa-discord lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogDiscord">Send SIP to Discord</span></h3><p><span data-i18n="site.index.catalogDiscordDesc">A separate utility for sharing server information to Discord.</span></p><a class="lm-action" href="https://greasyfork.org/el/scripts/30292-send-agario-sip-to-discord" target="_blank" rel="noopener"><i class="fas fa-external-link-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogGreasyFork">View on Greasy Fork</span></a></article>
 
                 <article class="lm-resource-card"><h3><i class="fas fa-tint lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogBleeding">Bleeding Script</span></h3><p><span data-i18n="site.index.catalogBleedingDesc">A separate visual effects experiment, formerly called Cancer Script.</span></p><a class="lm-action" href="https://www.legendmod.ml/LMexpress/addons/BleedingMod.user.js" target="_blank" rel="noopener"><i class="fas fa-download lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogInstallScript">Install script</span></a></article></div></div><details class="lm-legacy"><summary><i class="fas fa-archive lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogHistory">Historical experiments and videos</span></summary><div class="lm-actions"><a class="lm-action" href="https://www.youtube.com/watch?v=-OHbflAMDiU" target="_blank" rel="noopener"><span data-i18n="site.index.catalogVideoDemo">Video skins demo</span></a><a class="lm-action" href="https://www.youtube.com/watch?v=cAGjWeDaVX8" target="_blank" rel="noopener"><span data-i18n="site.index.catalogBleedingDemo">Bleeding Script demo</span></a><a class="lm-action" href="https://jimboy3100.github.io/quarantine/extras-old/gamble.html" target="_blank" rel="noopener"><span data-i18n="site.index.catalogOldGame">Agar.io Gamble (archive)</span></a></div></details></div>
-            <details class="lm-project-note"><summary><i class="fab fa-github lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.projectSourceNote">Open source and developer resources</span></summary><p><span data-i18n-html="site.index.lmGithubIs100">LM <a href="https://github.com/jimboy3100/jimboy3100.github.io/"
-                    target="_blank" rel="noopener"><b>Github</b></a> is 100% open source. <a
-                    href="https://github.com/jimboy3100/jimboy3100.github.io/tree/master/quarantine/server-side/server-side"
-                    target="_blank" rel="noopener"><b>Server side</b></a> directory added.
-                <br>Visit Devs section. Feel free to make your <a
-                    href="https://jimboy3100.github.io/developers/index.html" target="_blank" rel="noopener"><b>own mod</b></a></span></p></details>
             <hr id="LMscriptsEnd">
 
         </div>
@@ -1562,11 +1550,15 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
         var lmTab = /^#(\w+)(&|$)/.exec(location.hash); /* "&lm=..." can follow: the theme from Legend Mod */
         /* after skins.js binds the #nav clicks in its own ready handler (as the ?nav= code above) */
         if (lmTab) $(function () { setTimeout(function () { $('#nav a[name="' + lmTab[1] + '"]').trigger('click'); }, 0); });
-        // Inject footer
-        $('body').append('<div class="lm-footer"><span data-i18n="site.footerProject">© 2026 Legend Mod Project</span> · <a href="/features.html" data-i18n="site.features">Features</a> · <a href="/faq.html">FAQ</a> · <a href="/compare.html" data-i18n="site.compare">Compare</a> · <a href="/skins/" data-i18n="site.skins">Skins</a> · <a href="/themes/" data-i18n="site.themes">Themes</a> · <a href="/skinrotator.html" data-i18n="site.skinRotator">Skin Rotator</a> · <a href="/changelog.html" data-i18n="site.changelog">Changelog</a> · <a href="/developers/" data-i18n="site.developers">Developers</a> · <a href="/Lc/Lc.html" data-i18n="site.index.legendClanWebsite">Legend Clan Website</a> · <a href="/privacy.html" data-i18n="site.privacy">Privacy</a> · <a href="/terms.html" data-i18n="site.terms">Terms</a> · <a href="https://github.com/jimboy3100" target="_blank" rel="noopener">GitHub</a></div>');
-        /* the footer is built here: its data-i18n texts get the visitor's language */
-        if (window.LMi18n) LMi18n.apply(document.querySelector('.lm-footer'));
     </script>
+    <footer class="lm-footer"><span data-i18n="site.footerProject">© 2026 Legend Mod Project</span> · <a href="/features.html" data-i18n="site.features">Features</a> · <a href="/faq.html">FAQ</a> · <a href="/compare.html" data-i18n="site.compare">Compare</a> · <a href="/skins/" data-i18n="site.skins">Skins</a> · <a href="/themes/" data-i18n="site.themes">Themes</a> · <a href="/skinrotator.html" data-i18n="site.skinRotator">Skin Rotator</a> · <a href="/changelog.html" data-i18n="site.changelog">Changelog</a> · <a href="/developers/" data-i18n="site.developers">Developers</a> · <a href="/Lc/Lc.html" data-i18n="site.index.legendClanWebsite">Legend Clan Website</a> · <a href="/privacy.html" data-i18n="site.privacy">Privacy</a> · <a href="/terms.html" data-i18n="site.terms">Terms</a> · <a href="https://github.com/jimboy3100" target="_blank" rel="noopener">GitHub</a>
+        <details class="lm-project-note"><summary><i class="fab fa-github lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.projectSourceNote">Open source and developer resources</span></summary><p><span data-i18n-html="site.index.lmGithubIs100">LM <a href="https://github.com/jimboy3100/jimboy3100.github.io/"
+                    target="_blank" rel="noopener"><b>Github</b></a> is 100% open source. <a
+                    href="https://github.com/jimboy3100/jimboy3100.github.io/tree/master/quarantine/server-side/server-side"
+                    target="_blank" rel="noopener"><b>Server side</b></a> directory added.
+                <br>Visit Devs section. Feel free to make your <a
+                    href="https://jimboy3100.github.io/developers/index.html" target="_blank" rel="noopener"><b>own mod</b></a></span></p></details>
+    </footer>
     <script>
     /* ── Expanding Land server status ─────────────────────────── */
     (function() {

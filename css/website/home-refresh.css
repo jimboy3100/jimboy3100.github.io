@@ -114,10 +114,6 @@ html.lm-themed-root :is(.lm-launch,.lm-dev-current,.lm-legacy,.lm-project-note) 
 }
 #Scripts a.lm-action.lm-install-primary:is(:hover,:focus-visible) {background:#5b21b6!important;border-color:#5b21b6!important;}
 #Scripts .lm-install-primary .lm-product-mark { width:22px!important;height:22px!important;max-width:22px!important; }
-#Scripts a.lm-action.lm-install-jump:is(:link,:visited,:hover,:focus-visible) {
-    background:transparent!important;border-color:transparent!important;
-    text-decoration:underline!important;text-underline-offset:3px;
-}
 .lm-dev-current {
     max-width:900px;margin:12px auto;padding:clamp(8px,2vw,18px);
     text-align:start;
@@ -152,7 +148,6 @@ html.lm-themed-root #nav a[name].active { color:var(--lm-btn-tc)!important; }
 .lm-install-heading>div {min-width:0;}
 .lm-install-heading>img {width:56px!important;height:56px!important;object-fit:contain;flex:none;}
 .lm-install-heading p {margin:5px 0;}
-.lm-install-quick {margin:12px 0 17px;}
 .lm-install-steps {display:grid;gap:10px;}
 .lm-install-step {
     display:grid;grid-template-columns:36px minmax(0,1fr);align-items:start;gap:12px;
@@ -240,8 +235,6 @@ body.lm-developer-site {
     .lm-resource-card {padding:14px;}
     .lm-resource-card>a,.lm-action {width:100%;}
     .lm-install-heading>img {width:40px!important;height:40px!important;}
-    .lm-install-quick {gap:4px;}
-    #Scripts .lm-install-quick .lm-install-jump {min-height:36px;width:auto;flex:1 1 125px;}
     .lm-install-step {grid-template-columns:32px minmax(0,1fr);padding:10px;gap:8px;}
     .lm-install-step .step-badge {min-width:32px;height:32px;}
     .lm-browser-links {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr));}
@@ -365,3 +358,10 @@ body>section:first-of-type>#navbar {
     .lm-brand-header .lm-clan-link img {width:21px;height:21px;}
     #About .lm-community-actions .lm-action {width:100%;}
 }
+
+/* Compact installation heading and discreet open-source footer. */
+#lm-install .lm-install-heading {align-items:center;margin-bottom:16px;}
+#lm-install .lm-install-heading h2 {margin-bottom:0!important;}
+.lm-footer .lm-project-note {margin:8px auto 0;color:var(--text-secondary,#475569);}
+.lm-footer .lm-project-note summary {font-weight:500;font-size:.8rem;padding:5px 8px;}
+.lm-footer .lm-project-note p {max-width:680px;}
