@@ -39,6 +39,35 @@ const escaped=editorialOutputs([injection],entries,out.homepage,out.sitemap,now)
 assert(!escaped.includes('</script><img src=x>'));
 assert(escaped.includes('&lt;script&gt;&amp;&quot;'));
 console.log('Editorial checks passed: draft exclusion, publication metadata, links, sitemap, stable generation, invalid inputs and escaping');
+// In-memory fixture only; historical screenshot is not published as a current feature image.
+const imageFixture={src:'/LMexpress/assets/icons/LM_Screenshot_1280x800.png',width:1280,height:800,alt:'Example <screen> & caption',caption:'Historical screenshot for tests only'};
+const second={...imageFixture,src:'/news/images/sample-square.png',width:1200,height:1200};
+const noImage=editorialOutputs([{...pub,images:undefined}],entries,out.homepage,out.sitemap,now).pages[file];
+assert(!noImage.includes('property="og:image"'));
+const imagePage=editorialOutputs([{...pub,images:[imageFixture,second]}],entries,out.homepage,out.sitemap,now).pages[file];
+const imageData=JSON.parse(imagePage.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+assert.deepEqual(imageData.image.map(x=>[x.url,x.width,x.height]),[imageFixture,second].map(x=>['https://www.legendmod.ml'+x.src,x.width,x.height]));
+assert(imagePage.includes('<img src="'+imageFixture.src+'" width="1280" height="800"'));
+assert(imagePage.includes('property="og:image:alt" content="Example &lt;screen&gt; &amp; caption"'));
+assert(imagePage.includes('name="twitter:image" content="https://www.legendmod.ml'+imageFixture.src+'"'));
+assert(imagePage.includes('<figcaption>'+imageFixture.caption+'</figcaption>'));
+assert.equal(imageData.datePublished,pub.publishedAt);
+for (const images of [[],[null],[{...imageFixture,src:'/news/images/../escape.png'}],[{...imageFixture,src:'https://example.com/img.png'}],[{...imageFixture,src:'/quarantine/example.png'}],[{...imageFixture,src:'/news/images/example.svg'}],[{...imageFixture,width:0}],[{...imageFixture,height:1.2}],[{...imageFixture,alt:''}],[{...imageFixture,caption:''}],[imageFixture,imageFixture]])
+    assert.throws(()=>publishedArticles([{...pub,images}],entries,now),/editorial image/);
+const os=require('node:os');
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'lm-editorial-images-'));
+try {
+    const source=path.join(tmp,'developers','news','articles.json');
+    fs.mkdirSync(path.dirname(source),{recursive:true});
+    fs.writeFileSync(source,JSON.stringify([{...pub,images:[imageFixture]}]));
+    const {planEditorial}=require('../tools/site/editorial-news');
+    assert.throws(()=>planEditorial(tmp,entries,out.homepage,out.sitemap),/Missing editorial image/);
+    const asset=path.join(tmp,imageFixture.src.slice(1));
+    fs.mkdirSync(path.dirname(asset),{recursive:true});
+    fs.copyFileSync(path.join(root,imageFixture.src.slice(1)),asset);
+    assert(planEditorial(tmp,entries,out.homepage,out.sitemap).pages[file].includes(imageFixture.src));
+} finally { fs.rmSync(tmp,{recursive:true,force:true}); }
+console.log('Editorial image checks passed: optional lead, multiple image objects, social metadata, escaping, missing assets and invalid paths');
 // The published release archive can be checked even from a shallow checkout.
 const archive=require('../tools/changelog-releases');
 const rss=read('rss.xml');
