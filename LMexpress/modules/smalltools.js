@@ -198,7 +198,7 @@
     function keyOf(cmd) {
         var hk = W.hotkeys;
         if (!isObj(hk)) return '';
-        for (var k in hk) if (own(hk, k) && k !== 'spec-messageKey' && hk[k] === cmd) return k;
+        for (var k in hk) if (own(hk, k) && k !== 'spec-messageKey' && k !== 'spec-freeSpectate' && hk[k] === cmd) return k;
         return '';
     }
     /* a key, mouse button or gamepad button holding the command (ogario.v4.js, gamepad.js) */

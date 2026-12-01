@@ -10099,5 +10099,41 @@
     "id": "Pergi ke target terakhir",
     "ja": "最後の目標へ移動",
     "it": "Vanno all'ultimo obiettivo"
+  },
+  "settings.hk-freeSpectate": {
+    "en": "Free spectate (while spectating)",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "settings.hk-freeSpectateKeysOnly": {
+    "en": "Free spectate takes a keyboard key without Ctrl, Alt or Cmd",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

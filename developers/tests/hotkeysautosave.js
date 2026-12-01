@@ -25,7 +25,7 @@ function page(opts) {
     let tid = 0, visible = true, bodyHtml = '', full = false, asked = 0;
     const E = {};
     const field = (id, cls) => { E[id] = { id: id, cls: cls, value: '' }; };
-    ['hk-feed', 'hk-split', 'hk-chatMessage', 'hk-comm1'].forEach(id => field(id, 'custom-key-in'));
+    ['hk-feed', 'hk-split', 'hk-chatMessage', 'hk-comm1', 'spec-freeSpectate'].forEach(id => field(id, 'custom-key-in'));
     field('comm1', 'command-in');
     const doc = { activeElement: null, hidden: false, hasFocus: () => true, getElementById: () => null, querySelector: () => null, addEventListener() { }, dispatchEvent() { } };
     const $ = function (sel) {
@@ -208,6 +208,51 @@ st = q.stored();
 check('restore confirmed: defaults in effect and stored at once', q.asked === 1 && q.w.hotkeys.W === 'hk-feed' && !q.w.hotkeys.F9 && st.W === 'hk-feed' && !st.F9 && q.timers.length === 0, st);
 gp = q.stored('lmGamepad');
 check('restore confirmed: default pad buttons stored', gp && JSON.stringify(gp.map) === JSON.stringify(q.w.LMGamepad.defaultMap()));
+
+/* the "Free spectate" row: hotkeys['spec-freeSpectate'] is a key name, no command, so its key may
+ * also run a command (Double split on Q while playing); keyboard keys only, saved like a key */
+{
+    const r = page(), fk = () => r.hs.freeSpectateKey();
+    check('free spectate: defaults on Q, the row shows Q', r.w.hotkeys['spec-freeSpectate'] === 'Q' && fk() === 'Q' && r.E['spec-freeSpectate'].value === 'Q', r.w.hotkeys);
+    r.hs.setHotkey('E', 'hk-split');
+    r.toasts.length = 0;
+    r.hs.setHotkey('Q', 'hk-feed');
+    check('a command bound to Q keeps free spectate on Q (no toast about it)', r.w.hotkeys.Q === 'hk-feed' && fk() === 'Q' && r.hs.keysText('hk-feed') === 'Q' &&
+        !r.toasts.some(t => /hkMoved|hkUnbound/.test(t)), [r.w.hotkeys, r.toasts]);
+    r.toasts.length = 0;
+    r.hs.setHotkey('E', 'spec-freeSpectate');
+    check('the row bound to E: moved, the command on E keeps E, Q stays the command\'s', fk() === 'E' && r.w.hotkeys.E === 'hk-split' && r.w.hotkeys.Q === 'hk-feed' &&
+        r.E['spec-freeSpectate'].value === 'E' && r.hs.keysOf('hk-split').join() === 'E' && !r.toasts.length, [r.w.hotkeys, r.toasts]);
+    r.hs.setHotkey('F2', 'hk-split');
+    check('the command moved off E: free spectate stays on E', fk() === 'E' && !r.w.hotkeys.E, r.w.hotkeys);
+    r.run();
+    check('the row\'s key -> stored', r.stored()['spec-freeSpectate'] === 'E', r.stored());
+    for (const k of ['MOUSE 4', 'MOUSE LEFT', 'CTRL+E', 'ALT+Q', 'CTRL']) {
+        r.toasts.length = 0;
+        r.hs.setHotkey(k, 'spec-freeSpectate');
+        check('the row refuses ' + k + ' (said so), keeps E', fk() === 'E' && !r.w.hotkeys[k] && r.E['spec-freeSpectate'].value === 'E' &&
+            r.toasts.join() === 'warn:settings.hk-freeSpectateKeysOnly', [r.w.hotkeys, r.toasts]);
+    }
+    /* export / import: the stored hotkeys go out and come back as they are, with the import's steps */
+    const exported = r.store.ogarioHotkeys;
+    const s = page({ store: { ogarioHotkeys: exported } });
+    check('a saved row loads again (also an imported save)', s.hs.freeSpectateKey() === 'E' && s.E['spec-freeSpectate'].value === 'E');
+    s.w.hotkeys = JSON.parse(exported);
+    s.hs.migrateBrowserSpecificHotkeys(); s.hs.syncMessageKey(); s.hs.migrateMouseControls(); s.hs.refreshHotkeysMenu();
+    check('    ... the import\'s steps keep it', s.hs.freeSpectateKey() === 'E' && s.E['spec-freeSpectate'].value === 'E', s.w.hotkeys);
+    r.hs.setHotkey('DEL', 'spec-freeSpectate');
+    check('DEL clears the row: no free spectate key, the commands keep theirs', fk() === '' && r.w.hotkeys['spec-freeSpectate'] === '' && r.E['spec-freeSpectate'].value === '' &&
+        r.w.hotkeys.Q === 'hk-feed', r.w.hotkeys);
+    r.run();
+    r.hs.loadHotkeys();
+    check('    ... stored and still cleared after a reload (not Q again)', r.stored()['spec-freeSpectate'] === '' && fk() === '', r.stored());
+    r.hs.setHotkey('E', 'spec-freeSpectate');
+    check('    ... a key on the cleared row', fk() === 'E');
+    r.click('#reset-hotkeys');
+    check('Restore: free spectate back on Q, stored, the row shows it', fk() === 'Q' && r.stored()['spec-freeSpectate'] === 'Q' && r.E['spec-freeSpectate'].value === 'Q', r.stored());
+    const o = page({ store: { ogarioHotkeys: JSON.stringify({ W: 'hk-feed', E: 'hk-split' }), ogarioHotkeysKnown: JSON.stringify(['hk-feed', 'hk-split', 'hk-chatMessage', 'hk-comm1']) } });
+    check('old save without the row: free spectate on Q, the row shows Q', o.hs.freeSpectateKey() === 'Q' && o.E['spec-freeSpectate'].value === 'Q' && o.hs.keysText('hk-feed') === 'W');
+}
 
 /* IN-1: Cmd (Meta) + a key is the browser's or the system's shortcut (Cmd+C, Cmd+1), never a
  * hotkey; the Meta keys keep their names, keys without Cmd are as before */

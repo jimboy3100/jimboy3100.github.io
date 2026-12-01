@@ -14,6 +14,8 @@
         _lmSaveFailed: false,
         _lmPadDirty: false,
         defaultMessageKey: 'ENTER',
+        /* the free spectate key (hotkeys['spec-freeSpectate'], its own row): Q, like agar.io */
+        defaultFreeSpectateKey: 'Q',
         inputClassName: 'custom-key-in form-control input-sm',
         loadDefaultHotkeys() {
             hotkeys = {};
@@ -24,6 +26,7 @@
                 }
             }
             hotkeys['spec-messageKey'] = this.defaultMessageKey;
+            hotkeys['spec-freeSpectate'] = this.defaultFreeSpectateKey;
             /*for (var t in hotkeys = {}, hotkeysCommand) hotkeysCommand.hasOwnProperty(t) && (hotkeys[hotkeysCommand[t].defaultKey] = t);
             hotkeys['spec-messageKey'] = this.defaultMessageKey;*/
         },
@@ -111,7 +114,7 @@
             var keys = Object.keys(hotkeys);
             for (var i = 0; i < keys.length; i++) {
                 var oldKey = keys[i];
-                if (oldKey === 'spec-messageKey') continue;
+                if (oldKey === 'spec-messageKey' || oldKey === 'spec-freeSpectate') continue;
                 var npLast = oldKey.charAt(oldKey.length - 1);
                 var npPrefix = oldKey.slice(0, -1);
                 if (numpadOld.hasOwnProperty(npLast) && (npPrefix === '' || npPrefix === 'CTRL+' || npPrefix === 'ALT+')) {
@@ -155,7 +158,7 @@
             /** @type {Record<string, boolean>} command id -> it has a key */
             var bound = {};
             for (var key in hotkeys) {
-                if (hotkeys.hasOwnProperty(key)) bound[hotkeys[key]] = true;
+                if (hotkeys.hasOwnProperty(key) && key !== 'spec-messageKey' && key !== 'spec-freeSpectate') bound[hotkeys[key]] = true;
             }
             for (var command in hotkeysCommand) {
                 if (!hotkeysCommand.hasOwnProperty(command) || bound[command]) continue;
@@ -288,7 +291,7 @@
          * it when its buttons change from outside) */
         showAllKeys() {
             var setup = this;
-            $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function () { if (hotkeysCommand[this.id]) setup.showKeys(this.id); });
+            $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function () { if (hotkeysCommand[this.id] || this.id === 'spec-freeSpectate') setup.showKeys(this.id); });
         },
         /* LMexpress/engine/gamepad.js, when it is loaded and has the Hotkeys window's binding functions */
         pad() {
@@ -311,6 +314,10 @@
                         var commandText = String(chatCommand[replaceHk] == null ? '' : chatCommand[replaceHk]).replace(/[&<>"']/g, function (c) { return escapeChar[/** @type {keyof typeof escapeChar} */ (c)]; });
                         $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\"><input id=\"' + replaceHk + '\" class=\"command-in form-control input-sm\" value=\"' + commandText + '\" maxlength=\"80\" /></div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
                     } else $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\">' + currentCommand.label + '</div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
+                    /* free spectate has its own row under Double split (Q by default for both): its
+                     * key is no command key (hotkeys['spec-freeSpectate'], setFreeSpectateKey), so it
+                     * may share a key with a command; it acts only while spectating (spectateBlind) */
+                    if (command === 'hk-doubleSplit') $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\" data-i18n=\"settings.hk-freeSpectate\">' + _lmTH('settings.hk-freeSpectate', '') + '</div><div class=\"default-key\">' + setup.defaultFreeSpectateKey + '</div><div class=\"custom-key\"><input id=\"spec-freeSpectate\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" /></div></div>');
                 }
             /* the command names follow a language change too (their labels are getters reading the packs) */
             if (window.LMi18n && !setup._lmHkI18n) setup._lmHkI18n = LMi18n.onChange(function () {
@@ -543,10 +550,14 @@
         /* every key of a command: a row holds one key and the mouse buttons of its command (the
          * old mouse settings gave a command a key and a button), the key first */
         keysOf(id) {
+            if (id === 'spec-freeSpectate') {
+                var free = this.freeSpectateKey();
+                return free ? [free] : [];
+            }
             var keys = /** @type {string[]} */ ([]), mouse = /** @type {string[]} */ ([]);
             for (var k in hotkeys) {
                 /* '' is no key (older saves have it): a mouse button showed as " / MOUSE RIGHT" */
-                if (hotkeys.hasOwnProperty(k) && k && k !== 'spec-messageKey' && hotkeys[k] === id) (this.isMouseKey(k) ? mouse : keys).push(k);
+                if (hotkeys.hasOwnProperty(k) && k && k !== 'spec-messageKey' && k !== 'spec-freeSpectate' && hotkeys[k] === id) (this.isMouseKey(k) ? mouse : keys).push(k);
             }
             return keys.concat(mouse);
         },
@@ -594,6 +605,7 @@
                     }
                     if (_lmKc && _lmKc.level === 'warn' && window.toastr) toastr.warning(lmT('game2.hkBrowserWarn', [_lmG1e(key), _lmG1e(_lmKc.what)]));
                 }
+                if (id === 'spec-freeSpectate') { this.setFreeSpectateKey(key); return; }
                 /* a gamepad button ('PAD A', pressed on the pad while the field has the focus):
                  * the button goes to this command, its other button is free (one per command,
                  * like the mouse buttons); the command that had the button loses it */
@@ -657,6 +669,32 @@
             }
         },
         /*
+         * The free spectate key: hotkeys['spec-freeSpectate'], a key name and no command, so the
+         * key may run a command too (Double split on Q while playing, free spectate on Q while
+         * spectating). Missing (saves from before the row): Q; '' (the row cleared): none.
+         */
+        freeSpectateKey() {
+            var key = hotkeys && hotkeys['spec-freeSpectate'];
+            return typeof key === 'string' ? key : this.defaultFreeSpectateKey;
+        },
+        /* the row's key: it takes nothing from the command on that key and that command keeps it.
+         * Keyboard keys only, without Ctrl, Alt or Cmd: spectateBlind gets no mouse buttons and
+         * leaves those combinations to their own hotkeys (gamepad buttons never reach this row:
+         * gamepad.js binds only hk- fields). DEL clears it. */
+        setFreeSpectateKey(key) {
+            var id = 'spec-freeSpectate';
+            if (key !== 'DEL' && (!key || this.isMouseKey(key) || /^(CTRL|ALT|META)(\+|$)/.test(key))) {
+                this.showKeys(id);
+                if (window.toastr) toastr.warning(lmT('settings.hk-freeSpectateKeysOnly'));
+                return;
+            }
+            hotkeys[id] = key === 'DEL' ? '' : key;
+            this.showKeys(id);
+            this.lastPressedKey = key === 'DEL' ? '' : key;
+            this.lastKeyId = key === 'DEL' ? '' : id;
+            this.queueSave();
+        },
+        /*
          * spec-messageKey is the key that may run its command while typing in
          * #message (send the message). It followed hk-chatMessage only when that
          * field was set directly, so after the chat key went to another command
@@ -668,7 +706,7 @@
         syncMessageKey() {
             var msgKey = '';
             for (var key in hotkeys) {
-                if (hotkeys.hasOwnProperty(key) && key !== 'spec-messageKey' && hotkeys[key] === 'hk-chatMessage' && !this.isMouseKey(key)) {
+                if (hotkeys.hasOwnProperty(key) && key !== 'spec-messageKey' && key !== 'spec-freeSpectate' && hotkeys[key] === 'hk-chatMessage' && !this.isMouseKey(key)) {
                     msgKey = key;
                     break;
                 }

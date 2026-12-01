@@ -20,13 +20,14 @@ interface LmHotkeyCommand {
 declare let hotkeysCommand: Record<string, LmHotkeyCommand>;
 /* key name ('W', 'CTRL+E', 'MOUSE WHEEL', ...) -> command id ('hk-feed'). 'spec-messageKey': the key
  * of hk-chatMessage ('' when unbound), the one key that may run while typing in #message
- * (syncMessageKey). Stored as ogarioHotkeys; window.hotkeys is the same object. */
+ * (syncMessageKey). 'spec-freeSpectate': the free spectate key of its own row (missing: Q, '': none;
+ * freeSpectateKey), shared with any command. Stored as ogarioHotkeys; window.hotkeys is the same object. */
 declare let hotkeys: Record<string, string>;
 /* key name -> the game took its keydown and its keyup has not come yet (input-handlers.js) */
 declare let keyBlind: Record<string, boolean>;
 /* window.changeHistory (input-handlers.js): history.replaceState to this URL */
 declare function changeHistory(value: string): void;
-/* window.resetonkeydown (input-handlers.js): Q free spectate back on window.onkeydown */
+/* window.resetonkeydown (input-handlers.js): the free spectate key back on window.onkeydown */
 declare function resetonkeydown(): void;
 /* window.LMi18n (languages/lm-i18n.js): only the call hotkeys-setup.js makes by the bare name (after
  * checking window.LMi18n); onChange returns the function that removes the listener (const: see above) */
@@ -58,6 +59,8 @@ interface LmHotkeysSetup {
     /* a pad button changed in this window: saveHotkeys commits the pad map */
     _lmPadDirty: boolean;
     defaultMessageKey: string;
+    /* 'Q': hotkeys['spec-freeSpectate'] of the defaults and of saves without it */
+    defaultFreeSpectateKey: string;
     /* the exact className of the key fields (found by it, never by one class) */
     inputClassName: string;
     /* input-handlers.js: the field (its id) whose bare Shift / Ctrl / Alt is bound when released
@@ -95,6 +98,10 @@ interface LmHotkeysSetup {
     /* the default key it bound, false when it is taken or there is none */
     setDefaultHotkey(id: string): string | false;
     setHotkey(key: string, id: string): void;
+    /* the free spectate key ('' when its row is cleared) and setHotkey for its row (a keyboard key
+     * without Ctrl / Alt / Cmd, or DEL) */
+    freeSpectateKey(): string;
+    setFreeSpectateKey(key: string): void;
     syncMessageKey(): void;
     refreshHotkeysMenu(): void;
     init(): void;

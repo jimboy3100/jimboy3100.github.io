@@ -331,7 +331,7 @@
                 if (Array.isArray(v.ogarioHotkeysKnown) && cmds && typeof cmds === 'object') {
                     var known = /** @type {Record<string, boolean>} */ ({}), bound = /** @type {Record<string, boolean>} */ ({});
                     v.ogarioHotkeysKnown.forEach(/** @param {unknown} c */ function (c) { if (typeof c === 'string') known[c] = true; });
-                    for (var key in h) if (own(h, key) && key !== '' && key !== 'spec-messageKey') bound[h[key]] = true;
+                    for (var key in h) if (own(h, key) && key !== '' && key !== 'spec-messageKey' && key !== 'spec-freeSpectate') bound[h[key]] = true;
                     for (var c in cmds) {
                         if (!own(cmds, c) || known[c] || bound[c]) continue;
                         var dk = cmds[c] && cmds[c].defaultKey;

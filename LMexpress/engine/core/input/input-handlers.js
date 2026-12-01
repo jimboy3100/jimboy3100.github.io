@@ -13,8 +13,8 @@
 
     function spectateBlind() {
         window.onkeydown = function (event) {
-            /* Q toggles free spectate only while spectating, never while typing (Q is also double split).
-             * A focused <select> picks options with letters. */
+            /* the free spectate key toggles free spectate only while spectating, never while typing
+             * (its key Q is also double split's). A focused <select> picks options with letters. */
             var _lmT = /** @type {HTMLElement | null} */ (event.target); /* or document / window: their fields read undefined */
             if (_lmT && (_lmT.tagName === 'INPUT' || _lmT.tagName === 'TEXTAREA' || _lmT.tagName === 'SELECT' || _lmT.isContentEditable)) return;
             if (window.legendmod && window.legendmod.play) return;
@@ -24,17 +24,14 @@
             /* a held Q toggled it on every auto-repeat (random end state); ALT+Q / CTRL+Q
              * are other hotkeys */
             if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
-            /* the key is Double split's in the Hotkeys window (Q by default): it was always Q, so
-             * Q rebound did both and Double split moved left free spectate on Q. Without the
-             * Hotkeys window (hotkeysSetup or hotkeys not there) Q, as before. Double split on no
-             * key that reaches here (only a mouse button, a CTRL+ / ALT+ key, none): Q, as before. */
-            var _lmHs = window.hotkeysSetup, _lmHk = window.hotkeys, _lmFree = 81 === event.keyCode;
-            if (_lmHs && typeof _lmHs.getPressedKey === 'function' && typeof _lmHs.keysOf === 'function' && _lmHk) {
-                var _lmDs = _lmHs.keysOf('hk-doubleSplit'), _lmPlain = false;
-                for (var _lmDi = 0; _lmDi < _lmDs.length; _lmDi++) {
-                    if (!_lmHs.isMouseKey(_lmDs[_lmDi]) && !/^(CTRL|ALT)(\+|$)/.test(_lmDs[_lmDi])) _lmPlain = true;
-                }
-                if (_lmPlain) _lmFree = _lmHk[_lmHs.getPressedKey(event)] === 'hk-doubleSplit';
+            /* the key is the "Free spectate" row's in the Hotkeys window (hotkeysSetup.freeSpectateKey:
+             * Q by default and for saves without it, none when the row is cleared), whatever command
+             * the key runs while playing. Without the Hotkeys window (hotkeysSetup or hotkeys not
+             * there) Q, agar.io's key. */
+            var _lmHs = window.hotkeysSetup, _lmFree = 81 === event.keyCode;
+            if (_lmHs && typeof _lmHs.getPressedKey === 'function' && typeof _lmHs.freeSpectateKey === 'function' && window.hotkeys) {
+                var _lmFk = _lmHs.freeSpectateKey();
+                _lmFree = !!_lmFk && _lmHs.getPressedKey(event) === _lmFk;
             }
             if (_lmFree && window.core.specialOn) {
                 window.core.specialOn();

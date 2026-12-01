@@ -452,39 +452,53 @@ for (const how of ['terminate', 'beforecalculation']) {
         ctx.multiboxPlayerEnabled = null;
         ctx.onkeydown(q);
         check('main spectating, no unit: Q still toggles free spectate', sent.length === 1, sent.join());
-        /* IN-5: the free spectate key is Double split's in the Hotkeys window (default Q), never
-         * while a <select> has the focus */
-        ctx.hotkeysSetup = {
-            getPressedKey: (ev) => ({ 81: 'Q', 69: 'E' })[ev.keyCode] || '',
-            isMouseKey: (k) => /^MOUSE /.test(k),
-            keysOf: (id) => Object.keys(ctx.hotkeys).filter((k) => k && ctx.hotkeys[k] === id)
-        };
-        ctx.hotkeys = { Q: 'hk-doubleSplit' };
-        sent.length = 0;
-        ctx.onkeydown(q);
-        check('Double split on Q (default): Q toggles free spectate', sent.length === 1, sent.join());
-        ctx.hotkeys = { E: 'hk-doubleSplit', Q: 'hk-feed' };
-        ctx.onkeydown(q);
-        const afterQ = sent.length;
-        ctx.onkeydown({ keyCode: 69, target: { tagName: 'CANVAS' } });
-        check('Double split moved to E, Q bound to feed: E toggles free spectate, Q does not', afterQ === 1 && sent.length === 2, afterQ + ' / ' + sent.length);
-        ctx.hotkeys = { Q: 'hk-doubleSplit' };
-        ctx.onkeydown({ keyCode: 81, target: { tagName: 'SELECT' } });
-        check('a focused <select>: its key picks an option, no free spectate', sent.length === 2, sent.join());
-        /* R9-1: Double split on no key that reaches the handler (a mouse button only, an ALT+ or
-         * CTRL+ key, unbound): Q toggles free spectate, as before IN-5 */
-        for (const hk of [{ 'MOUSE 4': 'hk-doubleSplit' }, { 'ALT+Q': 'hk-doubleSplit', Q: 'hk-feed' }, { 'CTRL+E': 'hk-doubleSplit' }, {}]) {
-            ctx.hotkeys = hk;
+        /* the free spectate key is the "Free spectate" row's in the Hotkeys window
+         * (hotkeys['spec-freeSpectate'], the real hotkeysSetup.freeSpectateKey and getPressedKey):
+         * Q by default and for saves without it, none when cleared, whatever command its key runs
+         * while playing (Double split no longer moves it); never while a <select> has the focus */
+        const hsDefault = /\n        defaultFreeSpectateKey: '([^']*)',/.exec(v4);
+        const hsFns = ['        getPressedKey(key) {', '        freeSpectateKey() {'].map((m) => block(v4, m));
+        if (!hsDefault || hsFns.some((f) => !f)) check('hotkeysSetup free spectate key code found', false);
+        else {
+            check('the free spectate row defaults to Q', hsDefault[1] === 'Q', hsDefault[1]);
+            vm.runInContext('window.hotkeysSetup = { defaultFreeSpectateKey: ' + JSON.stringify(hsDefault[1]) + ',\n' + hsFns.join(',\n') + ' };', ctx);
+            const press = (code, o) => ctx.onkeydown(Object.assign({ keyCode: code, target: { tagName: 'CANVAS' } }, o || {}));
+            /* each case: [hotkeys, what Q / E / SHIFT give] */
+            const cases = [
+                ['defaults (Q on Double split and free spectate)', { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'Q' }, 'Q'],
+                ['old save without the free spectate entry', { Q: 'hk-doubleSplit' }, 'Q'],
+                ['old save, Double split moved to E, Q on feed', { E: 'hk-doubleSplit', Q: 'hk-feed' }, 'Q'],
+                ['Double split rebound to E, the row left on Q', { E: 'hk-doubleSplit', 'spec-freeSpectate': 'Q' }, 'Q'],
+                ['Double split only on MOUSE 4 / ALT+Q / nothing', { 'MOUSE 4': 'hk-doubleSplit', 'ALT+Q': 'hk-doubleSplit' }, 'Q'],
+                ['the row rebound to E, Double split on Q', { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'E' }, 'E'],
+                ['the row on SHIFT', { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'SHIFT' }, 'SHIFT'],
+                ['the row cleared', { Q: 'hk-doubleSplit', 'spec-freeSpectate': '' }, '']
+            ];
+            for (const [name, hk, want] of cases) {
+                ctx.hotkeys = hk;
+                const got = [];
+                for (const [k, code] of [['Q', 81], ['E', 69], ['SHIFT', 16]]) {
+                    sent.length = 0;
+                    press(code, k === 'SHIFT' ? { shiftKey: true } : null);
+                    if (sent.length) got.push(k);
+                }
+                check(name + ': ' + (want ? 'only ' + want : 'no key') + ' toggles free spectate', got.join() === want, got.join());
+            }
+            ctx.hotkeys = { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'Q' };
             sent.length = 0;
-            ctx.onkeydown(q);
-            ctx.onkeydown({ keyCode: 69, target: { tagName: 'CANVAS' } });
-            check('Double split on ' + (Object.keys(hk).join(', ') || 'nothing') + ': Q toggles free spectate, E does not', sent.length === 1, sent.length);
+            press(81, { target: { tagName: 'SELECT' } });
+            check('a focused <select>: its key picks an option, no free spectate', sent.length === 0, sent.join());
+            press(81, { repeat: true }); press(81, { altKey: true }); press(81, { ctrlKey: true });
+            check('auto-repeat, ALT+Q, CTRL+Q: no free spectate', sent.length === 0, sent.join());
+            /* Q shared with Double split: while playing the window handler sends no free spectate
+             * (document.onkeydown runs Double split: deadhotkeys.js) */
+            ctx.legendmod.play = true;
+            press(81);
+            check('Q shared with Double split, playing: no free spectate', sent.length === 0, sent.join());
+            ctx.legendmod.play = false;
+            press(81);
+            check('    ... spectating: Q toggles free spectate', sent.length === 1, sent.join());
         }
-        ctx.hotkeys = { E: 'hk-doubleSplit', 'MOUSE 4': 'hk-doubleSplit', Q: 'hk-feed' };
-        sent.length = 0;
-        ctx.onkeydown(q);
-        ctx.onkeydown({ keyCode: 69, target: { tagName: 'CANVAS' } });
-        check('Double split on E and MOUSE 4, Q bound to feed: E toggles free spectate, Q does not', sent.length === 1, sent.length);
     }
 }
 

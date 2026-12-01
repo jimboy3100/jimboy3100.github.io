@@ -3449,6 +3449,8 @@
 "settings.hk-multiboxOff": "Multibox off (close the other players)",
 "settings.autobrewing": "Auto-brew potions (agar.io, Facebook or Google login)",
 "settings.mbInactiveTarget": "Move to last target",
+"settings.hk-freeSpectate": "Free spectate (while spectating)",
+"settings.hk-freeSpectateKeysOnly": "Free spectate takes a keyboard key without Ctrl, Alt or Cmd",
 "shop.close": "Close",
 "shop.help": "Help",
 "shop.title": "Shop",

@@ -170,7 +170,7 @@ gone.forEach(c => check(c + ': no hotkey command', hkSrc.indexOf("'" + c + "'") 
     const log = [];
     const cmd = (n, hold) => ({ keyDown() { log.push(n + ' down'); }, keyUp: hold ? () => log.push(n + ' up') : null });
     const c = { console, Object, keyBlind: {}, hotkeys: {}, log, boxHidden: 0,
-      hotkeysCommand: { 'hk-macroFeed': cmd('feed', true), 'hk-split': cmd('split'), 'hk-chatMessage': cmd('chat'), 'hk-clearChat': cmd('clear', true) },
+      hotkeysCommand: { 'hk-macroFeed': cmd('feed', true), 'hk-split': cmd('split'), 'hk-chatMessage': cmd('chat'), 'hk-clearChat': cmd('clear', true), 'hk-doubleSplit': cmd('double') },
       hotkeysSetup: { inputClassName: 'custom-key-in', getPressedKey: (e) => e.k, setHotkey(k, id) { c.hotkeys[k] = id; log.push('bind ' + k); } },
       application: { showMenu() { } }, document: {} };
     c.window = c;
@@ -229,6 +229,16 @@ gone.forEach(c => check(c + ': no hotkey command', hkSrc.indexOf("'" + c + "'") 
     check('Shift pressed alone on the field: bound on release, its keyUp does not run', c.hotkeys.SHIFT === 'hk-clearChat' && log.join() === 'bind SHIFT', log);
     down(ev('SHIFT', 16)); up(ev('SHIFT', 16));
     check('    ... on the game the bound key then works (keyDown and keyUp)', log.join() === 'bind SHIFT,clear down,clear up', log);
+
+    /* the free spectate row's key (hotkeys['spec-freeSpectate'], a key name, no command) runs no
+     * command here: Q shared with Double split double splits (free spectate is spectateBlind's,
+     * only while spectating: mbswap.js); the row on F with nothing on F runs nothing */
+    reset({ Q: 'hk-doubleSplit', 'spec-freeSpectate': 'Q' });
+    down(ev('Q', 81)); up(ev('Q', 81));
+    check('Q on Double split and the free spectate row: Q double splits (once)', log.join() === 'double down', log);
+    reset({ Q: 'hk-doubleSplit', 'spec-freeSpectate': 'F' });
+    e = down(ev('F', 70)); up(ev('F', 70));
+    check('the free spectate row on F, no command on F: F runs no command', !e.dp && log.length === 0, log);
   }
 }
 
