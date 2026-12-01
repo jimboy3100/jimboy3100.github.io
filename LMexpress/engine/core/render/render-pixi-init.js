@@ -545,7 +545,8 @@
             P.ringN = 0;
             P.ringPx = 0;
         },
-        /* after renderFrame (render()): the stage drawn once; #canvas is seen through the bridge */
+        /* after renderFrame (render()): the stage drawn once; #canvas is seen through the bridge. A frame
+         * that throws hands over to the WebGL renderer (_lmPixiFail): never routed to PixiJS again */
         _lmPixiPresent() {
             var P = this._lmPixi;
             if (!P) return;
@@ -569,11 +570,10 @@
                     P.renderer.render({ container: P.stage, clear: true });
                     P.frames = (P.frames || 0) + 1;
                 } catch (e) {
+                    /* PixiJS cannot draw here: the WebGL renderer from the next frame on (one note);
+                     * #canvas is shown for this one */
                     on = false;
-                    if (!P.errLogged) {
-                        P.errLogged = true;
-                        console.error('[LM PixiJS] frame failed:', e);
-                    }
+                    this._lmPixiFail(e);
                 }
             }
             var f = on ? 'opacity(0)' : '';

@@ -300,6 +300,14 @@ b.D._lmPixiSettingChanged();
 b.D._lmPixiTick(70600);
 check('unless the player changes the switch', !!b.D._lmPixiWait);
 
+/* PX-1: a frame PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): not PixiJS again */
+b = adopted();
+b.D._lmPixi.bridge = { sprite: { visible: false } };
+b.D._lmPixi.renderer.render = () => { throw new Error('draw failed'); };
+b.D._lmPixiPresent();
+check('a frame PixiJS fails to draw: the WebGL renderer from the next frame (PixiJS is not routed to again), #canvas shown, one console note',
+    !b.D._lmPixi && b.calls.indexOf('initWebGL') >= 0 && b.D.canvas.style.filter === '' && b.notes.length === 1 && /draw failed/.test(b.notes[0]) && b.D._lmPixiOff === true, b.notes.join(' | '));
+
 /* the library does not load (blocked, offline) or its init throws: WebGL keeps drawing, nothing to set up again */
 b = webglPage('');
 b.D._lmPixiTick(0);
