@@ -24,8 +24,10 @@ const testChrome = require('./lib/testchrome');
 /* no live server, relay or other internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
 const guard = require('./lib/offline').guard('smoke');
 
-const repo = process.argv[2];
-const out = process.argv[3];
+/* absolute at once: Chrome takes --user-data-dir=<outDir>/profile relative to its own start folder,
+ * so a relative <outDir> gave 'chrome did not start (code 21)' (run.js passes absolute paths) */
+const repo = process.argv[2] ? path.resolve(process.argv[2]) : '';
+const out = process.argv[3] ? path.resolve(process.argv[3]) : '';
 const secs = Number(process.argv[4] || 25);
 const startUrl = process.argv[5] || 'https://www.legendmod.ml/play.html';
 const mobile = process.argv[6] === 'mobile';
