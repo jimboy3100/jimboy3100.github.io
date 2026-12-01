@@ -1308,7 +1308,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
 			<h2 data-i18n="site.lc.clanPolicies">Clan Policies</h2>
 			<div style="margin-bottom: 24px;">
 				<div class="iframe-wrap iframe-wrap--policies">
-					<iframe id="LegendClanIframePolicies" class="result-iframe" title="Legend Clan policies" data-i18n-title="site.lc.clanPolicies" data-src="/Lc/rules.html?lc_rev=904de3a2" data-lm-lang-frame loading="lazy"></iframe>
+					<iframe id="LegendClanIframePolicies" class="result-iframe" title="Legend Clan policies" data-i18n-title="site.lc.clanPolicies" data-src="/Lc/rules.html?lc_rev=book-20261201" data-lm-lang-frame loading="lazy"></iframe>
 				</div>
 				<p class="lc-embed-fallback"><a href="/Lc/rules.html" target="_blank" rel="noopener" data-i18n="site.lc.clanPolicies">Clan Policies</a> <i class="fas fa-external-link-alt" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-external-link-alt"></use></svg></i></p>
 			</div>
@@ -1716,26 +1716,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
  const stored=key=>{try{return localStorage.getItem(key);}catch(e){return null;}};
  const write=(key,value)=>{try{localStorage.setItem(key,value);}catch(e){}};
  const themeFrameCSS=`
- html,body{height:auto!important;min-height:0!important;margin:0!important;background:var(--lc-bg)!important;color:var(--lc-ink)!important;font-family:Inter,system-ui,sans-serif!important;overflow-wrap:anywhere}
- *,*::before,*::after{box-sizing:border-box}
- #wrapper,#container{width:100%;max-width:none;float:none!important;margin:0!important;padding:0!important}
- .open-book{background:var(--lc-panel)!important;color:var(--lc-ink)!important;box-shadow:none!important;border-radius:10px;margin:0!important;padding:clamp(12px,3vw,24px)!important}
- .open-book>*{column-count:1!important;column-gap:0!important}
- .open-book::before,.open-book::after,.open-book header::before,.open-book header::after,.open-book footer::before,.open-book footer::after,.chapter-title::before,.chapter-title::after{display:none!important}
- .open-book header *,.open-book footer *,.open-book .chapter-title{font-family:Inter,system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important}
- .open-book .chapter-title{font-size:clamp(1.2rem,4vw,1.7rem)!important;margin:0 0 14px!important;padding:0!important;background:none!important}
- .open-book article{font:400 15px/1.65 Inter,system-ui,sans-serif!important}
- .open-book article *:not(.chapter-title):not(hr):not(dl){max-width:none!important;margin:revert!important}
- .open-book article p{text-indent:0!important}
- .open-book .chapter-title+p:first-of-type:first-letter{float:none!important;font:inherit!important;padding:0!important}
- .open-book article>ul,.open-book article>ol{padding-inline-start:1.3em!important}
- .open-book li{margin-block:8px!important}
- .open-book dl{max-width:none!important;border:1px solid var(--lc-line);border-radius:10px;padding:12px!important;margin:12px 0!important;background:var(--lc-bg)}
- .open-book dd{padding:0!important;background:none!important}
- .open-book a{background:none!important;color:var(--lc-link)!important;text-decoration:underline!important}
- .open-book mark{color:var(--lc-ink)!important;background:var(--lc-button)!important}
- .open-book footer #page-numbers{display:none!important}
- .open-book [data-lm-lang-picker]{display:none!important}
+ html,body{height:auto;min-height:0;margin:0;background:var(--lc-bg,transparent)}
  `;
  function syncFrame(frame){
   try{

@@ -50,9 +50,9 @@
 }
 
 body {
-    //background-color: #1d1f20;
+    background: transparent;
     color: #e5e5e5;
-    font: 16px/1.25 'Crimson Text', sans-serif;
+    font: 16px/1.25 'Crimson Text', Georgia, serif;
     margin: 0;
 }
 
@@ -63,7 +63,7 @@ body {
 }
 
 #container {
-    float: left;
+    display: flow-root;
     padding: 1em;
     width: 100%;
 }
@@ -98,7 +98,7 @@ body {
 
 .open-book header *,
 .open-book footer * {
-    font: 700 1em/1.25 'Playfair Display', sans-serif;
+    font: 700 1em/1.25 'Playfair Display', Georgia, serif;
     letter-spacing: 0.125em;
     margin: 0;
 }
@@ -127,7 +127,7 @@ body {
 .open-book .chapter-title {
     background: url(data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4NCjxzdmcgdmVyc2lvbj0iMS4xIiBpZD0iTGF5ZXJfMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayIgeD0iMHB4IiB5PSIwcHgiDQoJIHZpZXdCb3g9IjAgMCA2NCA2NCIgc3R5bGU9ImVuYWJsZS1iYWNrZ3JvdW5kOm5ldyAwIDAgNjQgNjQ7IiB4bWw6c3BhY2U9InByZXNlcnZlIj4NCiAgICA8Zz4NCiAgICAJPHBhdGggZD0iTTAsMzJMMzIsMGwzMiwzMkwzMiw2NEwwLDMyeiBNOCwzMmwyNCwyNGwyNC0yNEwzMiw4TDgsMzJ6IE0xNiwzMmwxNi0xNmwxNiwxNkwzMiw0OEwxNiwzMnogTTI0LDMybDgsOGw4LThsLTgtOEwyNCwzMnoiIC8+DQogICAgPC9nPg0KPC9zdmc+) bottom center no-repeat;
     background-size: 0.5em 0.5em;
-    font: 700 7vw/1.25 'Playfair Display', sans-serif;
+    font: 700 7vw/1.25 'Playfair Display', Georgia, serif;
     letter-spacing: 0.125em;
     margin: 0 0 1em 0;
     padding: 1em 0;
@@ -175,7 +175,7 @@ body {
 
 .open-book .chapter-title + p:first-of-type:first-letter {
     float: left;
-    font: 700 3em/0.65 'Playfair Display', sans-serif;
+    font: 700 3em/0.65 'Playfair Display', Georgia, serif;
     padding: 0.15em 0.05em 0 0;
     text-transform: uppercase;
 }
@@ -395,6 +395,38 @@ body {
     }
 
 }
+
+/* Restore the original printed book within the responsive clan page.
+   Only the outer surround is themed; paper and ink retain their original colors. */
+.open-book { position:relative; isolation:isolate; overflow-wrap:anywhere; }
+.open-book:before,.open-book:after { pointer-events:none; }
+/* Keep the leather cover outside the paper, not over it. */
+.open-book:before { background:transparent!important; border:1em solid #8B4513; }
+.open-book sup { position:static; display:inline; margin:0!important; font-size:.72em; line-height:1.65; }
+.open-book .chapter-title { overflow-wrap:break-word; }
+.open-book article > ul,.open-book article > ol { padding-inline-start:3em; padding-inline-end:0; }
+.open-book article > ul ul { padding-inline-start:1em; padding-inline-end:0; }
+.open-book article p { text-indent:2em; }
+.open-book article dl { break-inside:avoid; }
+.open-book a:focus-visible { outline:2px solid #8B4513; outline-offset:3px; }
+/* On a narrow page the annotation must wrap rather than cover the rules. */
+@media(max-width:799px) {
+    #container { padding:clamp(8px,2vw,16px); }
+    .open-book { padding:clamp(16px,5vw,32px); }
+    .open-book .chapter-title { font-size:clamp(24px,6vw,36px); }
+    .open-book article > ul,.open-book article > ol { padding-inline-start:1.75em; }
+    .open-book sup { position:static; display:inline; margin:0!important; font-size:.72em; line-height:1.65; }
+}
+@media(min-width:800px) {
+    .open-book article > ul,.open-book article > ol { padding-inline-start:4em; }
+    .open-book article p { text-indent:3em; }
+    /* Ensure long localized handwritten annotations do not overlay other lines. */
+    html:not([lang="en"]) .open-book sup { position:static; display:inline; margin:0!important; font-size:.72em; line-height:1.65; }
+    .open-book .chapter-title { font-size:clamp(28px,4.2vw,48px); }
+}
+html[dir="rtl"] .open-book .chapter-title+p:first-of-type:first-letter { float:right; padding:.15em 0 0 .05em; }
+html[dir="rtl"] .open-book header > *:last-child { text-align:end; }
+
     </style>
 
   <script>
