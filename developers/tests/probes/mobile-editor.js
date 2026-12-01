@@ -3,7 +3,7 @@
 // and Reset puts everything back where LMmobile.js places it. The stored layouts are restored.
 (async () => {
   var fail = [], info = {};
-  if (!window.LM_IS_MOBILE) return { fail: fail, info: { skipped: 'not the phone run' } };
+  if (!window.LM_IS_MOBILE) return { skip: 'not the phone run' };
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var H = window._lmMobileHost;
   if (!H) return { fail: ['window._lmMobileHost missing (LMmobile.js hooks)'] };

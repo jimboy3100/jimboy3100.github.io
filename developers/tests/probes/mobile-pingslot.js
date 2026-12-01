@@ -3,7 +3,7 @@
 // (the ping option was the only optional button that did not reapply the layout). Everything is put back.
 (async () => {
   var fail = [], info = {};
-  if (!window.LM_IS_MOBILE) return { fail: fail, info: { skipped: 'not the phone run' } };
+  if (!window.LM_IS_MOBILE) return { skip: 'not the phone run' };
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   for (var w0 = 0; w0 < 60 && !window._lmMobileHost; w0++) await sleep(250);
   var H = window._lmMobileHost, app = window.application;

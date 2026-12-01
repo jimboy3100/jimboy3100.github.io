@@ -5,7 +5,7 @@
   var fail = [], info = {};
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var hs = window.legendmod6;
-  if (typeof window.__lmInput !== 'function') return { fail: fail, info: { skipped: 'no real input' } };
+  if (typeof window.__lmInput !== 'function') return { skip: 'no real input' };
   var mobile = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   var send = function (q) {
     return new Promise(function (res) {
