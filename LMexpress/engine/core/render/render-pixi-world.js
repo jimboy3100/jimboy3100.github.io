@@ -60,12 +60,21 @@
         },
         /* helper rings of more device pixels than this many canvases: through the texture */
         _lmPixiRingRtAt: 2,
-        /* before presenting: straight, or (a multisampled canvas, an Expanding Land triangle or
-         * enough helper rings drawn: P.ringPx) the layers into their texture */
+        /* a multisampled canvas of more device pixels than this (a desktop at DPR 2: 3200 x 1800 =
+         * 5.8 M) draws the grid through the texture too. The grid is a full-screen quad: on every
+         * sample of such a canvas it cost about 2.5 ms of GPU a frame, the rings as much again
+         * (Full Map, 16 sockets, Intel UHD); with the GPU behind the frames, the next buffer upload
+         * waited for it (bufferSubData of the jelly, food or ring instances: stalls of 0.5-4 s in an
+         * unthrottled run). Phones (1830 x 824) and desktops at DPR 1 stay straight (cheaper there) */
+        _lmPixiGridRtPx: 4e6,
+        /* before presenting: straight, or (a multisampled canvas, an Expanding Land triangle,
+         * enough helper rings drawn: P.ringPx, or the grid on a big canvas) the layers into their
+         * texture */
         _lmPixiGridDraw(P) {
             var rt = false;
             if (P.msaa) {
-                rt = P.ringPx > this._lmPixiRingRtAt * P.canvas.width * P.canvas.height;
+                var px = P.canvas.width * P.canvas.height;
+                rt = P.ringPx > this._lmPixiRingRtAt * px || (px > this._lmPixiGridRtPx && !!P.grid && P.grid.visible);
                 for (var i = 0; i < P.parts.length && !rt; i++) rt = P.parts[i].visible && P.parts[i]._lmPxRT === true;
             }
             this._lmPixiGridPlace(P, rt);

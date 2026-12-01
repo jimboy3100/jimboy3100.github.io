@@ -673,6 +673,22 @@ b = adopted();
     check('W-1: phone turned: the gridGl layers go into a new render texture of the new size (the sprite shows it, the old one freed), not the old one resized',
         T2 !== first && T2.source.pixelWidth === 824 && T2.source.pixelHeight === 1830 && !first.source.resized && first.dead === true &&
         PW.gridSprite.texture === T2 && targets[1] === T2);
+    /* FM-1: a big multisampled canvas (a desktop at DPR 2) draws the grid through the texture: the grid
+     * and rings on every sample of 5.8 M pixels kept the GPU behind the frames (Full Map 16 sockets:
+     * bufferSubData waited 0.5-4 s). Phones, DPR 1 desktops, a canvas without the grid or without
+     * multisampling stay straight (few rings) */
+    const rtOf = (w, h, grid, msaa, ringPx) => {
+        let got = null;
+        const Q = Object.assign({}, PW, { msaa: msaa, ringPx: ringPx || 0, canvas: { width: w, height: h }, grid: { visible: grid }, gridInRT: null, parts: [] });
+        Q.gridRT = mkRT(w, h);
+        DW._lmPixiGridPlace = (P, rt) => { got = rt; };
+        DW._lmPixiGridDraw(Q);
+        return got;
+    };
+    check('FM-1: grid through the render texture on a multisampled canvas over _lmPixiGridRtPx (3200x1800, 3840x2160); straight at 1830x824, 1600x900, 2560x1440, without the grid or MSAA',
+        rtOf(3200, 1800, true, true) === true && rtOf(3840, 2160, true, true) === true && rtOf(1830, 824, true, true) === false && rtOf(1600, 900, true, true) === false &&
+        rtOf(2560, 1440, true, true) === false && rtOf(3200, 1800, false, true) === false && rtOf(3200, 1800, true, false) === false &&
+        rtOf(1830, 824, true, true, 3 * 1830 * 824) === true);
 }
 
 /* W-4: a restored PixiJS context: the PixiJS sources of the lost one (label atlas banks, skin arrays) are
