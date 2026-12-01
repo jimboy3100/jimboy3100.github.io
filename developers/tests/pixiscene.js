@@ -933,7 +933,8 @@ const pfx = R('LMexpress/engine/core/render/render-pixi-fx.js'), frameSrc = R('L
 check('one GLSL for both backends: the line (_lmGlslLine), bubble (_lmGlslBubble), multibox ring (_lmGlslMbRing) and land material (_lmGlslElMap) programs',
     /var lineGlsl = this\._lmGlslLine\(\)/.test(shaders) && /var bubbleGlsl = this\._lmGlslBubble\(\)/.test(shaders) && /var glsl = this\._lmGlslMbRing\(\)/.test(shapes) &&
     /var materialGlsl = self\._lmGlslElMap\(\)/.test(land) && ['_lmGlslLine', '_lmGlslMbRing', '_lmGlslFood', '_lmGlslElMap', '_lmGlslBubble'].every((g) => pfx.indexOf('this.' + g + '()') > 0) &&
-    (pfx.match(/#version 300 es/g) || []).length === 6 && /_lmGlslSoftDisc\(\)/.test(pfx) && /_lmGlslWaveAnnulus\(\)/.test(pfx) && /_lmGlslDangerRect\(\)/.test(pfx));
+    (pfx.match(/#version 300 es/g) || []).length === 12 && /_lmGlslSoftDisc\(\)/.test(pfx) && /_lmGlslWaveAnnulus\(\)/.test(pfx) && /_lmGlslDangerRect\(\)/.test(pfx) &&
+    /_lmGlslBorderShadow\(\)/.test(pfx) && /_lmGlslGhostBlur\(\)/.test(pfx));
 check('one instance writer for both backends: cursor bubbles (_lmBubblePack), lines (_lmLinePack), multibox rings (buildWebGLMultiboxRingData / _lmMbRingPut)',
     /var count = this\._lmBubblePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 2000\);/.test(shapes) && /this\._lmBubblePack\(players, /.test(pfx) &&
     /var count = this\._lmLinePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 200\);/.test(shapes) && /this\._lmLinePack\(players, /.test(pfx) &&
@@ -942,7 +943,7 @@ check('the WebGL batches route to PixiJS only when it is chosen (bubbles, lines,
     /if \(this\._lmPixi\) return !!\(players && players\.length\) && this\.drawPixiBubbles\(/.test(shapes) && /if \(this\._lmPixi\) return !!\(players && players\.length\) && this\.drawPixiLines\(/.test(shapes) &&
     /if \(!gl && this\._lmPixi\) \{\n\s+this\._lmPixiRingOne\(cell\);/.test(text));
 check('renderFrame: the callers of #canvas under the cells and over the cells (P8: the spawn burst) draw on the stand-in contexts when PixiJS draws (else as before)',
-    /this\.drawSectors\(\n\s+_pxU \|\| this\.ctx,/.test(frameSrc) && /\(!defaultmapsettings\.borderGlow && this\._lmPixi && this\._lmPixiCtxFor\(1\)\) \|\| this\.ctx,/.test(frameSrc) && /this\.drawVirusesRange\(_pxU \|\| this\.ctx, LM\.viruses\)/.test(frameSrc) &&
+    /this\.drawSectors\(\n\s+_pxU \|\| this\.ctx,/.test(frameSrc) && /defaultmapsettings\.borderGlow[\s\S]{0,180}this\._lmPixiBorderCtx\([\s\S]{0,220}this\.drawMapBorders\(\n\s+_bBorderCtx \|\| this\.ctx,/.test(frameSrc) && /this\.drawVirusesRange\(_pxU \|\| this\.ctx, LM\.viruses\)/.test(frameSrc) &&
     /if \(!\(_pxU && this\._lmPixiWith\(2, 'drawHelpers'\)\)\) this\.drawHelpers\(\);/.test(frameSrc) && /if \(!\(_pxU && this\._lmPixiGhosts\(\)\)\) this\.drawGhostCells\(\);/.test(frameSrc) &&
     /if \(_pxO\) _lmFxCtx = _pxO;/.test(frameSrc) && /this\.drawSpawnEffect\(_pxO \|\| _lmFxReal\);/.test(frameSrc));
 /* PM-7: the team pie and the Expanding Land death cinematic stay on overlayCanvas (base z + 4, over the
@@ -1682,6 +1683,12 @@ b = adopted();
     const foreign = mkRes('foreignTex', 'tex'), fxSp = mkRes('fxSp', 'node', { texture: foreign });
     const exCanvas = { style: { filter: 'opacity(0)' }, parentNode: null }, exTex = mkRes('extraTex', 'tex'), exSp = mkRes('extraSp', 'node');
     const extrasMap = new Map([[exCanvas, { filterOwned: true, beforeFilter: '', sprite: exSp, tex: exTex }]]);
+    const gmMaskRt = mkRes('gmMaskRT', 'tex'), gmHRt = mkRes('gmHRT', 'tex');
+    const gmHProg = mkRes('gmHProg', 'shader'), gmFProg = mkRes('gmFProg', 'shader');
+    const gmHMesh = mkRes('gmHMesh', 'mesh', { geometry: mkRes('gmHGeom', 'geometry', { buffers: [quad] }), shader: mkRes('gmHSh', 'shader') });
+    const gmFMesh = mkRes('gmFMesh', 'mesh', { geometry: mkRes('gmFGeom', 'geometry', { buffers: [quad] }), shader: mkRes('gmFSh', 'shader') });
+    const gmMaskB = { geom: mkRes('gmBGeom', 'geometry', { buffers: [quad, inst] }), buf: inst, mesh: mkRes('gmBMesh', 'mesh') };
+    const gmMC = mkRes('gmMC', 'group'), gmHC = mkRes('gmHC', 'group');
     const st = mkRes('stage', 'group'), ren = mkRes('renderer', 'ren');
     Dd._lmPixi = {
         state: 'ready', stage: st, renderer: ren, canvas: { style: {}, parentNode: null },
@@ -1694,6 +1701,7 @@ b = adopted();
         ordSegs: [{ body: { A: { geom: arena }, shader, rc: ordRc } }],
         textSegs: [{ shader: textSh, rc: textRc }],
         fx: [{ pools: { tri: [{ geom: fxGeom, buf: quad, ib: fxIb, mesh: fxMesh }] }, sprites: [fxSp], tiles: [], c: fxC }],
+        ghostMask: { readyFrame: 3, maskRT: gmMaskRt, hRT: gmHRt, hProg: gmHProg, fProg: gmFProg, hMesh: gmHMesh, fMesh: gmFMesh, maskB: gmMaskB, maskContainer: gmMC, hContainer: gmHC, fbCanvas: { width: 64, height: 64 } },
         pxSeq: [fxC], parts: [mesh], mbRing: { mesh: mkRes('mbMesh', 'mesh'), geom: mkRes('mbGeom', 'geometry', { buffers: [] }), buf: mkRes('mbBuf', 'buffer') },
         grid: mkRes('gridMesh', 'mesh'), replayF: mkRes('replayF', 'tex'),
         bandGeom: mkRes('bandGeom', 'geometry', { buffers: [quad] }), bandBuf: mkRes('bandBuf', 'buffer'), fxQuad: quad
@@ -1701,11 +1709,13 @@ b = adopted();
     Dd.initWebGL = () => {}; Dd.initGridWebGL = () => {}; Dd.initOverlayCanvas = () => {}; Dd.resizeCanvas = () => {};
     Dd._lmPixiDrop();
     const count = (n) => calls.filter((c) => c[0] === n).length;
-    check('PX-11D / PX-OWNED-DRAWS: _lmPixiDrop frees slots/extras/draws once without shared-buffer cascade or foreign texture loss',
+    check('PX-11D / PX-OWNED-DRAWS: _lmPixiDrop frees slots/extras/draws/ghostMask once without shared-buffer cascade or foreign texture loss',
         Dd._lmPixi === null && !exCanvas.style.filter && count('cellQuad') === 1 && count('cellBuf') === 1 &&
         count('bodyGeom') === 1 && count('arenaGeom') === 1 && count('bodyMesh') === 1 && count('orderedRun') === 1 &&
         count('textRun') === 1 && count('slotTex') === 1 && count('slotSrc') === 1 && count('extraTex') === 1 &&
-        count('extraSp') === 1 && count('foreignTex') === 0 && calls.find((c) => c[0] === 'bodyGeom')[1] === false,
+        count('extraSp') === 1 && count('foreignTex') === 0 && count('gmMaskRT') === 1 && count('gmHRT') === 1 &&
+        count('gmHProg') === 1 && count('gmFProg') === 1 && gmMaskRt.destroyed && gmHRt.destroyed &&
+        calls.find((c) => c[0] === 'bodyGeom')[1] === false,
         JSON.stringify({ quad: count('cellQuad'), buf: count('cellBuf'), foreign: count('foreignTex'), slotTex: count('slotTex') }));
 
     /* PX-CONTEXT-RECOVERY: silent isContextLost, duplicate loss, premature/throwing restore, obsolete renderer */
@@ -1912,6 +1922,93 @@ b = adopted();
     Db._lmGlGen = 5;
     Db._lmSkinPurge(Db._lmSkinReady);
     check('PX-43: _lmSkinPurge evicts old-generation pending video job immediately', Db._lmSkinReady.length === 0);
+
+    /* PX-15B (G1/G2 + PX-21) & PX-15B (F1) & PX-35 (ghost rect & analytic vs union mask + raster fallback) */
+    const pfx = page('?renderer=pixi', makeStorage()), Dfx = pfx.dr;
+    const fxRaw = R('LMexpress/engine/core/render/render-pixi-fx.js');
+    vm.runInContext(
+        'var defaultSettings = { bordersColor: "#ff0000", borderGlowColor: "#00ff00", borderGlowSize: 15 };' +
+        'var defaultmapsettings = { cellContours: false, showCellShadows: false, multiBoxShadow: false };' +
+        'var window = window || globalThis; window.legendmod = { isLegendWorld: false, _isReplay: false };' +
+        'function lmSkinsShown() { return false; } function lmBodyColorOverride() { return ""; } function lmColorInt() { return 1; }' +
+        'window._lmMergeDescriptors(window.drawRender, {' + [
+            method(fxRaw, '_lmPixiRgba'),
+            method(fxRaw, '_lmPixiCtxClass'),
+            method(fxRaw, '_lmBorderStrips'),
+            method(fxRaw, '_lmPixiBorderCtx'),
+            method(fxRaw, '_lmPixiRemovedCtx'),
+            method(fxRaw, '_lmGhostMaskRect'),
+            method(fxRaw, '_lmPixiGhostRaster'),
+            method(fxRaw, '_lmPixiGhostMaskQueue')
+        ].map((s) => s.replace(/,\s*$/, '')).join(',\n') + '});',
+        pfx.ctx
+    );
+    const bOut = new Float64Array(16);
+    const nBig = Dfx._lmBorderStrips(-500, -500, 500, 500, 10, bOut);
+    const nOverlap = Dfx._lmBorderStrips(0, 0, 100, 100, 50, bOut);
+    check('PX-15B G1/G2: _lmBorderStrips packs 4 non-overlapping strips or 1 collapsed rect', nBig === 4 && nOverlap === 1 && /lmRectBlurAxis/.test(fxRaw));
+
+    Dfx.scale = 1; Dfx.camX = 0; Dfx.camY = 0;
+    Dfx.canvasWidth = 1600; Dfx.canvasHeight = 900;
+    Dfx._lmPixi = { fxOk: true, fxProg: { bglow: {} }, ink: 0, canvas: { width: 1600, height: 900 }, frameN: 2, layers: {} };
+    Dfx._lmPixiActive = () => true;
+    Dfx._lmPixiIdentityCtx = (k) => k === 1 ? { _dash: [], lineCap: 'butt', shadowOffsetX: 0, shadowOffsetY: 0 } : k === 3 ? { id: 'under' } : null;
+    Dfx._lmPixiRgba = (c) => (typeof c === 'string' && c.startsWith('#')) ? [1, 0, 0, 1] : null;
+    const bCtxOk = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
+    pfx.ctx.window.legendmod.isLegendWorld = true;
+    Dfx.isLegendWorldMapDeformationVisible = () => true;
+    const bCtxDeform = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
+    pfx.ctx.window.legendmod.isLegendWorld = false;
+    const remOk = Dfx._lmPixiRemovedCtx([{ invisible: false, size: 20, targetSize: 20, nick: '', color: '#ff0000' }]);
+    const remBigTarget = Dfx._lmPixiRemovedCtx([{ invisible: false, size: 20, targetSize: 60, nick: '', color: '#ff0000' }]);
+    const remVirus = Dfx._lmPixiRemovedCtx([{ invisible: false, isVirus: true, size: 20, nick: '', color: '#ff0000' }]);
+    check('PX-15B G1/F1: borderCtx defers deformed EL and removedCtx enforces tiny-unnamed-solid gate',
+        !!bCtxOk && bCtxDeform === null && !!remOk && remBigTarget === null && remVirus === null);
+
+    /* LP helpers runtime validation: _lmBorderShadow fail-before-emit, _lmRemovedBody, _lmGhostFill disjoint vs overlap */
+    const emitted = [];
+    Dfx._lmPixiFxBatch = (ly, kind) => { const b = { kind, n: 0, data: new Float32Array(256), key: 0, mesh: { visible: false }, u: null, shadowU: kind === 'bglow' ? { uniforms: { u_border: new Float32Array(4), u_shadow: new Float32Array(4), u_len0: new Float32Array(4), u_len1: new Float32Array(4), u_seg0: new Float32Array(4), u_seg1: new Float32Array(4), u_seg2: new Float32Array(4), u_seg3: new Float32Array(4), u_seg4: new Float32Array(4), u_seg5: new Float32Array(4), u_seg6: new Float32Array(4), u_seg7: new Float32Array(4) }, update() {} } : null }; emitted.push(b); return b; };
+    Dfx._lmPixiFxSubmit = () => {};
+    Dfx._lmPxAdd = () => {};
+    let maskQueueCalls = 0;
+    Dfx._lmPixiGhostMaskQueue = () => { maskQueueCalls++; return true; };
+    const lp = new (Dfx._lmPixiCtxClass())(Dfx, 3);
+    lp.L = { name: 'under', c: {}, pools: {}, used: {}, tgt: { n: 0, segs: [] } };
+    lp.lineWidth = 20; lp.strokeStyle = '#ff0000'; lp.shadowColor = '#00ff00'; lp.shadowBlur = 15;
+    lp.lineCap = 'round';
+    const bsRound = lp._lmBorderShadow(-5000, -5000, 5000, 5000);
+    lp.lineCap = 'butt';
+    lp.beginPath(); lp.arc(0, 0, 5000, 0, Math.PI * 2, false);
+    const bsCircle = lp._lmBorderShadow(-5000, -5000, 5000, 5000);
+    const remFbFalse = lp._lmRemovedBody(10, 20, 15, '#ff0000', true);
+    lp.shadowBlur = 0;
+    const remBodyOk = lp._lmRemovedBody(10, 20, 15, '#ff0000', false);
+    lp.fillStyle = '#ffffff'; lp.shadowColor = '#ffffff'; lp.shadowBlur = 40; lp.globalAlpha = 0.3;
+    lp.beginPath();
+    lp.moveTo(-1000, 0); lp.arc(-1000, 0, 50, 0, Math.PI * 2, false);
+    lp.moveTo(1000, 0); lp.arc(1000, 0, 50, 0, Math.PI * 2, false);
+    lp._lmGhostFill();
+    lp._close();
+    const disjointMaskN = maskQueueCalls;
+    lp.beginPath();
+    lp.moveTo(0, 0); lp.arc(0, 0, 50, 0, Math.PI * 2, false);
+    lp.moveTo(20, 0); lp.arc(20, 0, 50, 0, Math.PI * 2, false);
+    lp._lmGhostFill();
+    lp._close();
+    const overlapMaskN = maskQueueCalls;
+    check('PX-15B/35 LP: _lmBorderShadow, _lmRemovedBody, and _lmGhostFill enforce gates and route analytic vs union mask',
+        bsRound === false && bsCircle === true && remFbFalse === false && remBodyOk === true &&
+        disjointMaskN === 0 && overlapMaskN === 1 && emitted.some((b) => b.kind === 'disc') && emitted.some((b) => b.kind === 'sdisc'));
+
+    const gOut = new Float64Array(4);
+    const r1 = Dfx._lmGhostMaskRect([{ circ: [0, 0, 50, 1] }], 1, 40, gOut) && JSON.stringify(Array.from(gOut)) === '[640,256,320,384]';
+    Dfx._lmPixi.canvas = { width: 3200, height: 1800 };
+    const r2 = Dfx._lmGhostMaskRect([{ circ: [0, 0, 50, 1] }], 1, 40, gOut) && JSON.stringify(Array.from(gOut)) === '[1408,704,384,384]';
+    Dfx._lmPixi.canvas = { width: 1600, height: 900 };
+    const r3 = Dfx._lmGhostMaskRect([{ circ: [-850, 0, 20, 1] }], 1, 40, gOut) && JSON.stringify(Array.from(gOut)) === '[-128,320,192,256]';
+    const r4 = Dfx._lmGhostMaskRect([{ circ: [3000, 0, 50, 1] }], 1, 40, gOut) === false;
+    check('PX-35: _lmGhostMaskRect matches DPR1/DPR2/offscreen-shadow/invisible physical bounds', r1 && r2 && r3 && r4,
+        JSON.stringify({ r1, r2, r3, r4, last: Array.from(gOut) }));
 }
 
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {

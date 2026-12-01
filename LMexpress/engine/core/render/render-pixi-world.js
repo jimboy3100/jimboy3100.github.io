@@ -102,8 +102,9 @@
             var cw = this.canvasWidth || w, ch = this.canvasHeight || h;
             /* y up (a render texture): the scale set itself, as PixiJS's height setter keeps the sign
              * the scale had (height -ch on a flipped sprite flipped it back, every other frame) */
-            P.gridSprite.scale.set(cw / w, -ch / h);
-            P.gridSprite.y = ch;
+            var flip = P.backend !== 'webgpu';
+            P.gridSprite.scale.set(cw / w, (flip ? -1 : 1) * ch / h);
+            P.gridSprite.y = flip ? ch : 0;
         },
         /* the helper ring GLSL (_lmGlslHelperRings) drawn as an annulus, not the quad gridGl draws
          * (_lmPixiRingAnn: a strip of _lmPixiRingN quads around the circle, a_unitPos the direction,

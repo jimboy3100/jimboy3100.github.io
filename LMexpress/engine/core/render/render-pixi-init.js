@@ -431,6 +431,13 @@
                 each(ly.sprites, function (n) { add(nodes, n); });
                 each(ly.tiles, function (n) { add(nodes, n); });
             });
+            var gm = P.ghostMask;
+            if (gm) {
+                gm.readyFrame = -1;
+                if (gm.maskB) pool(gm.maskB);
+                mesh(gm.hMesh);
+                mesh(gm.fMesh);
+            }
             if (P.arenas) Object.keys(P.arenas).forEach(function (k) {
                 var a = P.arenas[k];
                 if (!a) return;
@@ -453,10 +460,22 @@
                 add(groups, ly.c);
             });
             each(P.pxSeq, function (c) { add(groups, c); });
+            if (gm) {
+                add(groups, gm.maskContainer);
+                add(groups, gm.hContainer);
+            }
             add(groups, P.textPool);
             add(groups, P.gridGroup);
             groups.forEach(function (c) { kill(c, { children: true }); });
 
+            if (gm) {
+                kill(gm.maskRT, true);
+                kill(gm.hRT, true);
+                kill(gm.hProg, false);
+                kill(gm.fProg, false);
+                if (gm.fbCanvas) gm.fbCanvas.width = gm.fbCanvas.height = 0;
+                P.ghostMask = null;
+            }
             kill(P.gridSprite, false);
             kill(P.gridRT, true);
             kill(P.skinNone); kill(P.textNone);
@@ -615,6 +634,7 @@
                 P.lost = true;
                 P.lostAt = 0;
                 P.textOwnPreparing = false;
+                if (P.ghostMask) P.ghostMask.readyFrame = -1;
                 if (typeof this._lmPixiOwnRetire === 'function') this._lmPixiOwnRetire(P);
                 this._lmGlLost = true;
                 this._lmGlGen = (this._lmGlGen || 0) + 1;
@@ -1107,6 +1127,7 @@
                     /* the frame's children and parts as it drew them (before the first render) */
                     this._lmPxSettle(P);
                     if (P.gridGroup) this._lmPixiGridDraw(P);
+                    if (P.ghostMask && typeof this._lmPixiGhostMaskPresent === 'function') this._lmPixiGhostMaskPresent(P);
                     /* #canvas: only a frame that drew on it */
                     P.bridge.sprite.visible = !!P.ink;
                     if (P.ink) this._lmPixiBridgeSync(P.bridge);

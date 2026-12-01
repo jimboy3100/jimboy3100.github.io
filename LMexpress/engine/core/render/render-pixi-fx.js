@@ -34,7 +34,7 @@
          * the multibox rings of the GPU cells (drawWebGLMultiboxRings, _lmGlRingOne) as PixiJS meshes.
          */
         /* instance (or vertex) floats per kind of the batches below */
-        _lmPxStride: { line: 8, gline: 8, ring: 9, disc: 7, sdisc: 13, tri: 6, bub: 9, ann: 14, danger: 11 },
+        _lmPxStride: { line: 8, gline: 8, ring: 9, disc: 7, sdisc: 13, tri: 6, bub: 9, ann: 14, danger: 11, bglow: 4 },
         /* [r, g, b, a] 0..1 of a CSS colour (its own alpha too), null: no colour; cached */
         _lmPixiRgba(c) {
             if (typeof c !== 'string') return null;
@@ -894,6 +894,119 @@
                 ts.alpha = this.globalAlpha;
                 this.R._lmPxAdd(this.into || this.L.c, ts);
             };
+            /* PX-15B G1/G2 + PX-21: preflight & emit native circle or disjoint 8-segment rect border glow */
+            LP._lmBorderShadow = function (x0, y0, x1, y1) {
+                if (this._clip || this._dash.length || this.lineCap !== 'butt' ||
+                    this.shadowOffsetX || this.shadowOffsetY ||
+                    this.globalCompositeOperation !== 'source-over' ||
+                    (this.filter && this.filter !== 'none')) return false;
+                var sh = lmPxRgba(this.shadowColor), sc = lmPxRgba(this.strokeStyle);
+                if (!sh || !sc) return false;
+                var hw = this.lineWidth * this._k() * 0.5, blur = +this.shadowBlur;
+                if (!(hw > 0 && Number.isFinite(hw) && Number.isFinite(blur) && blur >= 0)) return false;
+                var a = sh[3] * sc[3] * this.globalAlpha;
+                if (!(a > 0)) return true;
+                if (this._subN === 1) {
+                    var s = this._sub[0], cir = s && s.circ;
+                    if (!cir || !s.only || !cir[3] || !(cir[2] > 0)) return false;
+                    var b = this._b('sdisc', 0), d = this._room(b, 1), o = b.n * 13;
+                    d[o] = cir[0]; d[o + 1] = cir[1]; d[o + 2] = cir[2] + hw;
+                    d[o + 3] = sh[0]; d[o + 4] = sh[1]; d[o + 5] = sh[2]; d[o + 6] = a;
+                    d[o + 7] = -1 - blur; d[o + 8] = Math.max(0, cir[2] - hw);
+                    d[o + 9] = d[o + 10] = 0; d[o + 11] = d[o + 12] = 1;
+                    b.n++;
+                    return true;
+                }
+                if (this._subN !== 8 || x1 - x0 <= 8 * hw || y1 - y0 <= 8 * hw) return false;
+                var R = this.R, P = R._lmPixi;
+                if (!P || !P.fxProg || !P.fxProg.bglow) return false;
+                var cw = P.canvas && P.canvas.width ? P.canvas.width : (R.canvasWidth || 1);
+                var dw = R.canvasWidth || cw || 1;
+                var px = (R.scale || 1) * (cw / dw);
+                if (!(px > 0 && Number.isFinite(px))) return false;
+                var axes = this._borderAxes || (this._borderAxes = new Float64Array(32));
+                var lens = this._borderLens || (this._borderLens = new Float64Array(8));
+                for (var i = 0; i < 8; i++) {
+                    var sub = this._sub[i], q = sub && sub.s;
+                    if (!sub || sub.e - q !== 4 || sub.closed || sub.circ) return false;
+                    var sx = this._p[q], sy = this._p[q + 1], ex = this._p[q + 2], ey = this._p[q + 3];
+                    if (!Number.isFinite(sx) || !Number.isFinite(sy) || !Number.isFinite(ex) || !Number.isFinite(ey)) return false;
+                    var dx = ex - sx, dy = ey - sy, len = Math.hypot(dx, dy);
+                    if (!(len > 0) || !Number.isFinite(len)) return false;
+                    var ao = i * 4;
+                    axes[ao] = sx; axes[ao + 1] = sy; axes[ao + 2] = dx / len; axes[ao + 3] = dy / len;
+                    lens[i] = len;
+                }
+                var sigma = blur * 0.5 / px, inv = sigma > 0 ? 1 / (sigma * Math.SQRT2) : 0;
+                var pad = 4 * hw + 4 * sigma + 2 / px;
+                var boxes = this._borderBoxes || (this._borderBoxes = new Float64Array(16));
+                var n = R._lmBorderStrips(x0, y0, x1, y1, pad, boxes);
+                if (!n) return true;
+                this._close();
+                var B = this._b('bglow', 0), U = B.shadowU.uniforms;
+                for (var j = 0; j < 8; j++) {
+                    var v = U['u_seg' + j], aoi = j * 4;
+                    v[0] = axes[aoi]; v[1] = axes[aoi + 1]; v[2] = axes[aoi + 2]; v[3] = axes[aoi + 3];
+                }
+                U.u_len0[0] = lens[0]; U.u_len0[1] = lens[1]; U.u_len0[2] = lens[2]; U.u_len0[3] = lens[3];
+                U.u_len1[0] = lens[4]; U.u_len1[1] = lens[5]; U.u_len1[2] = lens[6]; U.u_len1[3] = lens[7];
+                U.u_border[0] = hw; U.u_border[1] = sigma; U.u_border[2] = inv; U.u_border[3] = 0;
+                U.u_shadow[0] = sh[0]; U.u_shadow[1] = sh[1]; U.u_shadow[2] = sh[2]; U.u_shadow[3] = a;
+                B.shadowU.update();
+                var data = this._room(B, n);
+                for (var z = 0; z < n; z++) {
+                    var p = z * 4;
+                    data[p] = (boxes[p] + boxes[p + 2]) * 0.5;
+                    data[p + 1] = (boxes[p + 1] + boxes[p + 3]) * 0.5;
+                    data[p + 2] = (boxes[p + 2] - boxes[p]) * 0.5;
+                    data[p + 3] = (boxes[p + 3] - boxes[p + 1]) * 0.5;
+                }
+                B.n = n;
+                this._close();
+                return true;
+            };
+            /* PX-15B F1: solid body disc for qualifying tiny unnamed removed cells */
+            LP._lmRemovedBody = function (x, y, r, color, fallbackGradient) {
+                if (fallbackGradient || this._clip || this.shadowBlur ||
+                    this.globalCompositeOperation !== 'source-over' ||
+                    (this.filter && this.filter !== 'none')) return false;
+                var c = lmPxRgba(color);
+                if (!c || !(r > 0)) return false;
+                var a = c[3] * this.globalAlpha;
+                if (a > 0) this._disc(this._tx(x, y), this._ty(x, y), r * this._k(), c, a);
+                return true;
+            };
+            /* PX-35: active ghost union mask + separable Gaussian blur (keeping disjoint analytic sdisc) */
+            LP._lmGhostFill = function () {
+                if (!this._subN) return;
+                var R = this.R, P = R._lmPixi, sh = lmPxRgba(this.shadowColor), c = lmPxRgba(this.fillStyle), a = this.globalAlpha;
+                if (!P || !sh || !c || !(a > 0) || !(c[3] > 0) || !this.shadowBlur ||
+                    this.shadowOffsetX || this.shadowOffsetY || this._clip ||
+                    this.globalCompositeOperation !== 'source-over' ||
+                    (this.filter && this.filter !== 'none')) return this.fill();
+                var cw = P.canvas && P.canvas.width ? P.canvas.width : (R.canvasWidth || 1);
+                var dw = R.canvasWidth || cw || 1;
+                var px = (R.scale || 1) * (cw / dw);
+                if (!(px > 0 && Number.isFinite(px))) return this._miss('ghost view');
+                var discs = this._sub, n = this._subN, pad = 2 * this.shadowBlur / px + 2 / px;
+                var mask = sh[3] !== 1 || sh[0] !== c[0] || sh[1] !== c[1] || sh[2] !== c[2] || n > 128;
+                for (var i = 0; i < n; i++) {
+                    var d = discs[i], q = d && d.circ;
+                    if (!q || !d.only || !(q[2] > 0) || !Number.isFinite(q[0]) ||
+                        !Number.isFinite(q[1]) || !Number.isFinite(q[2])) return this._miss('ghost path');
+                    if (!mask) {
+                        for (var j = 0; j < i; j++) {
+                            var t = discs[j].circ, rr = q[2] + t[2] + 2 * pad, dx = q[0] - t[0], dy = q[1] - t[1];
+                            if (dx * dx + dy * dy <= rr * rr) { mask = true; break; }
+                        }
+                    }
+                }
+                if (!mask) return this.fill();
+                this._close();
+                if (!R._lmPixiGhostMaskQueue(this.L, discs, n, c, sh, a, this.shadowBlur, this.fillStyle, this.shadowColor)) {
+                    return this._miss('ghost mask unavailable');
+                }
+            };
             return (this._lmPxCtxC = LmPxCtx);
         },
         /* GLSL of the soft disc (PixiJS only: no WebGL program draws these, Canvas2D
@@ -1080,10 +1193,134 @@
                 }`
             };
         },
+        /* PX-15B + PX-21: disjoint border strip shadow shader with precomputed axes & lengths */
+        _lmGlslBorderShadow() {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                in vec4 a_rect;
+                uniform vec2 u_viewCenter, u_viewScale;
+                out vec2 v_world;
+                void main() {
+                    v_world = a_rect.xy + a_unitPos * a_rect.zw;
+                    vec2 p = (v_world - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_world;
+                uniform vec4 u_border;
+                uniform vec4 u_shadow;
+                uniform vec4 u_len0, u_len1;
+                uniform vec4 u_seg0, u_seg1, u_seg2, u_seg3, u_seg4, u_seg5, u_seg6, u_seg7;
+                uniform float u_px;
+                out vec4 fragColor;
+                float lmErf(float x) {
+                    float t = x * x;
+                    return sign(x) * sqrt(max(0.0, 1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t))));
+                }
+                float lmRectBlurAxis(vec4 axis, float len) {
+                    if (len <= 0.0) return 0.0;
+                    vec2 d = v_world - axis.xy, u = axis.zw, n = vec2(-u.y, u.x);
+                    float t = dot(d, u), s = dot(d, n), hw = u_border.x, sg = u_border.y;
+                    if (sg <= 0.000001) {
+                        float edge = min(min(t, len - t), hw - abs(s));
+                        return clamp(edge * u_px + 0.5, 0.0, 1.0);
+                    }
+                    float pad = 4.0 * sg;
+                    if (t < -pad || t > len + pad || abs(s) > hw + pad) return 0.0;
+                    float k = u_border.z;
+                    float along = 0.5 * (lmErf((len - t) * k) - lmErf(-t * k));
+                    float across = 0.5 * (lmErf((hw - s) * k) - lmErf((-hw - s) * k));
+                    return along * across;
+                }
+                void main() {
+                    float a = lmRectBlurAxis(u_seg0, u_len0.x) + lmRectBlurAxis(u_seg1, u_len0.y)
+                            + lmRectBlurAxis(u_seg2, u_len0.z) + lmRectBlurAxis(u_seg3, u_len0.w)
+                            + lmRectBlurAxis(u_seg4, u_len1.x) + lmRectBlurAxis(u_seg5, u_len1.y)
+                            + lmRectBlurAxis(u_seg6, u_len1.z) + lmRectBlurAxis(u_seg7, u_len1.w);
+                    float outA = u_shadow.a * clamp(a, 0.0, 1.0);
+                    if (outA < 0.001) discard;
+                    fragColor = vec4(u_shadow.rgb, outA);
+                }`
+            };
+        },
+        /* PX-35: paired bilinear separable Gaussian blur + union mask composite shaders */
+        _lmGlslGhostBlur() {
+            var common = `float lmBlur(sampler2D tex, vec2 uv, vec2 stepUV, float sigma, int radius) {
+                    if (sigma <= 0.0001 || radius <= 0) return texture(tex, uv).a;
+                    float sum = texture(tex, uv).a, ws = 1.0, den = 2.0 * sigma * sigma;
+                    for (int i = 1; i <= 79; i += 2) {
+                        if (i > radius) break;
+                        float f = float(i);
+                        float w1 = exp(-f * f / den);
+                        float w2 = i + 1 <= radius ? exp(-(f + 1.0) * (f + 1.0) / den) : 0.0;
+                        float w = w1 + w2;
+                        if (w <= 0.0000001) continue;
+                        float offset = f + w2 / w;
+                        vec2 p = stepUV * offset;
+                        sum += (texture(tex, uv + p).a + texture(tex, uv - p).a) * w;
+                        ws += 2.0 * w;
+                    }
+                    return sum / ws;
+                }`;
+            return {
+                hVs: `#version 300 es
+                in vec2 a_unitPos;
+                out vec2 v_uv;
+                void main() {
+                    gl_Position = vec4(a_unitPos, 0.0, 1.0);
+                    v_uv = a_unitPos * 0.5 + 0.5;
+                }`,
+                hFs: `#version 300 es
+                precision highp float;
+                in vec2 v_uv;
+                uniform sampler2D u_mask;
+                uniform vec2 u_inv;
+                uniform float u_sigma;
+                uniform int u_radius;
+                out vec4 fragColor;
+                ${common}
+                void main() {
+                    float a = lmBlur(u_mask, v_uv, vec2(u_inv.x, 0.0), u_sigma, u_radius);
+                    fragColor = vec4(1.0, 1.0, 1.0, a);
+                }`,
+                fVs: `#version 300 es
+                in vec2 a_unitPos;
+                uniform vec4 u_rect;
+                uniform vec2 u_viewport;
+                out vec2 v_uv;
+                void main() {
+                    vec2 p = a_unitPos * 0.5 + 0.5;
+                    vec2 c = (u_rect.xy + p * u_rect.zw) / u_viewport * 2.0 - 1.0;
+                    gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
+                    v_uv = vec2(p.x, 1.0 - p.y);
+                }`,
+                fFs: `#version 300 es
+                precision highp float;
+                in vec2 v_uv;
+                uniform sampler2D u_mask, u_hblur;
+                uniform vec2 u_inv;
+                uniform float u_sigma;
+                uniform int u_radius;
+                uniform vec4 u_body, u_shadow;
+                out vec4 fragColor;
+                ${common}
+                void main() {
+                    float m = texture(u_mask, v_uv).a;
+                    float b = lmBlur(u_hblur, v_uv, vec2(0.0, u_inv.y), u_sigma, u_radius);
+                    float fa = m * u_body.a, sa = b * u_shadow.a;
+                    float a = fa + sa * (1.0 - fa);
+                    if (a <= 0.00001) discard;
+                    vec3 pm = u_body.rgb * fa + u_shadow.rgb * sa * (1.0 - fa);
+                    fragColor = vec4(pm / a, a);
+                }`
+            };
+        },
         _lmPixiFxBuild(P) {
             var X = window.PIXI;
             P.fxQuad = new X.Buffer({ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), usage: X.BufferUsage.VERTEX });
-            var L = this._lmGlslLine(), Rg = this._lmGlslMbRing(), F = this._lmGlslFood(), Sd = this._lmGlslSoftDisc(), T = this._lmGlslElMap(), Bb = this._lmGlslBubble(), An = this._lmGlslWaveAnnulus(), Dn = this._lmGlslDangerRect();
+            var L = this._lmGlslLine(), Rg = this._lmGlslMbRing(), F = this._lmGlslFood(), Sd = this._lmGlslSoftDisc(), T = this._lmGlslElMap(), Bb = this._lmGlslBubble(), An = this._lmGlslWaveAnnulus(), Dn = this._lmGlslDangerRect(), Bg = this._lmGlslBorderShadow();
             P.fxProg = {
                 line: new X.GlProgram({ vertex: L.vs, fragment: this._lmPixiCanvasLine(L.fs), name: 'lm-fx-line' }),
                 gline: new X.GlProgram({ vertex: L.vs, fragment: L.fs, name: 'lm-fx-gline' }),
@@ -1093,7 +1330,8 @@
                 tri: new X.GlProgram({ vertex: T.vs, fragment: T.fs, name: 'lm-fx-tri' }),
                 bub: new X.GlProgram({ vertex: Bb.vs, fragment: Bb.fs, name: 'lm-fx-bubble' }),
                 ann: new X.GlProgram({ vertex: An.vs, fragment: An.fs, name: 'lm-fx-ann' }),
-                danger: new X.GlProgram({ vertex: Dn.vs, fragment: Dn.fs, name: 'lm-fx-danger' })
+                danger: new X.GlProgram({ vertex: Dn.vs, fragment: Dn.fs, name: 'lm-fx-danger' }),
+                bglow: new X.GlProgram({ vertex: Bg.vs, fragment: Bg.fs, name: 'lm-fx-bglow' })
             };
             P.fxView = new X.UniformGroup({
                 u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
@@ -1145,7 +1383,7 @@
             var X = window.PIXI, st = this._lmPxStride[kind], data = new Float32Array(st * 64);
             var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
             var at = function (offset, format) { return { buffer: buf, format: format, stride: st * 4, offset: offset, instance: kind !== 'tri' }; };
-            var q = { buffer: P.fxQuad, format: 'float32x2' }, attrs, res = { lmView: P.fxView }, u = null, ib = null;
+            var q = { buffer: P.fxQuad, format: 'float32x2' }, attrs, res = { lmView: P.fxView }, u = null, ib = null, shadowU = null;
             if (kind === 'line' || kind === 'gline') {
                 attrs = { a_unitPos: q, a_startPos: at(0, 'float32x2'), a_endPos: at(8, 'float32x2'), a_color: at(16, 'float32x4') };
                 u = new X.UniformGroup({ u_halfLineWidth: { value: 1, type: 'f32' }, u_dashed: { value: 0, type: 'i32' }, u_dashLength: { value: 1, type: 'f32' }, u_gapLength: { value: 0, type: 'f32' },
@@ -1167,6 +1405,18 @@
             } else if (kind === 'danger') {
                 attrs = { a_unitPos: q, a_rect: at(0, 'float32x4'), a_safe: at(16, 'float32x3'), a_color: at(28, 'float32x4') };
                 res = { lmDisc: P.fxDisc };
+            } else if (kind === 'bglow') {
+                attrs = { a_unitPos: q, a_rect: at(0, 'float32x4') };
+                /** @type {Record<string, { value: Float32Array, type: string }>} */
+                var bSpec = {
+                    u_border: { value: new Float32Array(4), type: 'vec4<f32>' },
+                    u_shadow: { value: new Float32Array(4), type: 'vec4<f32>' },
+                    u_len0: { value: new Float32Array(4), type: 'vec4<f32>' },
+                    u_len1: { value: new Float32Array(4), type: 'vec4<f32>' }
+                };
+                for (var bi = 0; bi < 8; bi++) bSpec['u_seg' + bi] = { value: new Float32Array(4), type: 'vec4<f32>' };
+                shadowU = new X.UniformGroup(bSpec);
+                res = { lmDisc: P.fxDisc, lmBorder: shadowU };
             } else {
                 attrs = { a_position: at(0, 'float32x2'), a_color: at(8, 'float32x4') };
                 ib = new X.Buffer({ data: new Uint32Array(64), usage: X.BufferUsage.INDEX | X.BufferUsage.COPY_DST });
@@ -1184,7 +1434,7 @@
             m.state = s;
             m.label = 'lm-fx-' + kind;
             m.visible = false;
-            return { kind: kind, key: 0, into: null, n: 0, data: data, buf: buf, geom: geom, mesh: m, u: u, ib: ib, idx: ib ? ib.data : null };
+            return { kind: kind, key: 0, into: null, n: 0, data: data, buf: buf, geom: geom, mesh: m, u: u, shadowU: shadowU, ib: ib, idx: ib ? ib.data : null };
         },
         /* the next batch of a kind in this layer's pool for this frame */
         _lmPixiFxBatch(Ly, kind) {
@@ -1225,6 +1475,7 @@
          * turns every letter) are drawn by drawTextAlongArc itself into a picture of their own,
          * shown as one quad (_lmPixiArcText) */
         _lmPixiGhosts() {
+            if (!this._lmPixiGhostCan()) return false;
             var self = this, orig = this.drawTextAlongArc;
             this.drawTextAlongArc = function (ctx, str, x, y, radius, angle, stroke) { return self._lmPixiArcText(orig, ctx, str, x, y, radius, angle, stroke); };
             try {
@@ -1473,6 +1724,288 @@
             }
             return this._lmPixiIdentityCtx(1);
         },
+        /* PX-15B G1/G2: four (or one) pairwise-disjoint strips covering border glow without double blend */
+        _lmBorderStrips(x0, y0, x1, y1, p, out) {
+            var L = x0 - p, T = y0 - p, R = x1 + p, B = y1 + p;
+            var l = x0 + p, t = y0 + p, r = x1 - p, b = y1 - p, n = 0;
+            function add(a, c, d, e) {
+                if (d > a && e > c) {
+                    var o = n++ * 4;
+                    out[o] = a; out[o + 1] = c; out[o + 2] = d; out[o + 3] = e;
+                }
+            }
+            if (r <= l || b <= t) add(L, T, R, B);
+            else { add(L, T, R, t); add(L, b, R, B); add(L, t, l, b); add(r, t, R, b); }
+            return n;
+        },
+        /* PX-15B G1/G2: preflight native border-glow eligibility before drawMapBorders runs */
+        _lmPixiBorderCtx(x0, y0, x1, y1, color, lw) {
+            var P = this._lmPixi, lm = window.legendmod;
+            if (!P || !P.fxOk || !P.fxProg || P.ink || !this._lmPixiActive()) return null;
+            var blur = +(defaultSettings.borderGlowSize || 15);
+            if (!(Number.isFinite(lw) && lw > 0 && Number.isFinite(blur) && blur >= 0) ||
+                !this._lmPixiRgba(color || defaultSettings.bordersColor || '#FF0000') ||
+                !this._lmPixiRgba(defaultSettings.borderGlowColor || color || defaultSettings.bordersColor || '#FF0000')) {
+                return null;
+            }
+            if (![x0, y0, x1, y1].every(Number.isFinite) || x1 - x0 < 1000 || y1 - y0 < 1000) return null;
+            if (lm && lm.isLegendWorld) {
+                if (this.isLegendWorldMapDeformationVisible && this.isLegendWorldMapDeformationVisible()) return null;
+            } else if (!P.fxProg.bglow || x1 - x0 <= 4 * lw || y1 - y0 <= 4 * lw) {
+                return null;
+            }
+            var c = this._lmPixiIdentityCtx(1);
+            if (!c || c._dash.length || c.lineCap !== 'butt' || c.shadowOffsetX || c.shadowOffsetY) return null;
+            return c;
+        },
+        /* PX-15B F1: native layer-3 context only when every visible removed cell is a tiny solid disc */
+        _lmPixiRemovedCtx(list) {
+            var ms = defaultmapsettings, lm = window.legendmod;
+            if (!list || !list.length || (typeof lmSkinsShown === 'function' && lmSkinsShown()) ||
+                ms.cellContours || ms.showCellShadows || ms.multiBoxShadow ||
+                !lm || lm._isReplay || lm.isLegendWorld) return null;
+            var c = this._lmPixiIdentityCtx(3);
+            if (!c) return null;
+            for (var i = 0; i < list.length; i++) {
+                var a = list[i];
+                if (!a || a.invisible === true) continue;
+                if (a.isVirus || a.isPlayerCell || a.isPlayerCellMulti || a._lmOwnProxy ||
+                    a.targetNick || a.nick !== '' || !(a.size > 0 && a.size <= 38)) return null;
+                if (Number.isFinite(a.targetSize) && (a.targetSize <= 0 || a.targetSize > 38)) return null;
+                var ov = typeof lmBodyColorOverride === 'function' ? lmBodyColorOverride(a) : '';
+                var col = ov || a.color;
+                if (typeof col !== 'string' || !this._lmPixiRgba(col)) return null;
+                if (!ov && typeof lmColorInt === 'function' && lmColorInt(col) < 0) return null;
+            }
+            return c;
+        },
+        /* PX-35: 64px-rounded physical bounds (returns false cleanly when completely offscreen) */
+        _lmGhostMaskRect(discs, n, blur, out) {
+            var P = this._lmPixi;
+            var W = P && P.canvas && P.canvas.width ? P.canvas.width : this.canvasWidth;
+            var H = P && P.canvas && P.canvas.height ? P.canvas.height : this.canvasHeight;
+            var cw = this.canvasWidth || W, ch = this.canvasHeight || H, s = this.scale || 1;
+            if (!(W > 0 && H > 0 && cw > 0 && ch > 0 && s > 0 && n > 0)) return false;
+            var dx = W / cw, dy = H / ch, px = s * dx, py = s * dy;
+            var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+            for (var i = 0; i < n; i++) {
+                var c = discs[i] && discs[i].circ;
+                if (!c) return false;
+                var x = W * 0.5 + (c[0] - this.camX) * px, y = H * 0.5 + (c[1] - this.camY) * py;
+                if (x - c[2] * px < x0) x0 = x - c[2] * px;
+                if (x + c[2] * px > x1) x1 = x + c[2] * px;
+                if (y - c[2] * py < y0) y0 = y - c[2] * py;
+                if (y + c[2] * py > y1) y1 = y + c[2] * py;
+            }
+            var pad = Math.ceil(2 * blur) + 2;
+            if (x1 + pad <= 0 || y1 + pad <= 0 || x0 - pad >= W || y0 - pad >= H) return false;
+            x0 = Math.floor(Math.max(-pad, x0 - pad) / 64) * 64;
+            y0 = Math.floor(Math.max(-pad, y0 - pad) / 64) * 64;
+            x1 = Math.ceil(Math.min(W + pad, x1 + pad) / 64) * 64;
+            y1 = Math.ceil(Math.min(H + pad, y1 + pad) / 64) * 64;
+            out[0] = x0; out[1] = y0; out[2] = x1 - x0; out[3] = y1 - y0;
+            return out[2] > 0 && out[3] > 0;
+        },
+        _lmGhostMaskEnsure(P) {
+            if (P.ghostMask) return P.ghostMask;
+            var X = window.PIXI;
+            if (!X || !P.fxQuad || !P.fxProg || !P.fxProg.disc) return null;
+            var hProg = null, fProg = null, maskB = null, hGeom = null, fGeom = null, hMesh = null, fMesh = null, maskContainer = null, hContainer = null;
+            try {
+                var Sh = this._lmGlslGhostBlur();
+                hProg = new X.GlProgram({ vertex: Sh.hVs, fragment: Sh.hFs, name: 'lm-ghost-hblur' });
+                fProg = new X.GlProgram({ vertex: Sh.fVs, fragment: Sh.fFs, name: 'lm-ghost-final' });
+                var emptySrc = X.Texture && X.Texture.EMPTY && X.Texture.EMPTY.source;
+                var maskU = new X.UniformGroup({
+                    u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                    u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' },
+                    u_pad: { value: 0, type: 'f32' },
+                    u_px: { value: 1, type: 'f32' }
+                });
+                var hU = new X.UniformGroup({
+                    u_inv: { value: new Float32Array(2), type: 'vec2<f32>' },
+                    u_sigma: { value: 0, type: 'f32' },
+                    u_radius: { value: 0, type: 'i32' }
+                });
+                var fU = new X.UniformGroup({
+                    u_rect: { value: new Float32Array(4), type: 'vec4<f32>' },
+                    u_viewport: { value: new Float32Array(2), type: 'vec2<f32>' },
+                    u_inv: { value: new Float32Array(2), type: 'vec2<f32>' },
+                    u_sigma: { value: 0, type: 'f32' },
+                    u_radius: { value: 0, type: 'i32' },
+                    u_body: { value: new Float32Array(4), type: 'vec4<f32>' },
+                    u_shadow: { value: new Float32Array(4), type: 'vec4<f32>' }
+                });
+                maskB = this._lmPixiFxMesh(P, 'disc', false);
+                maskB.mesh.visible = true;
+                maskB.mesh.shader.resources.lmDisc = maskU;
+                maskContainer = new X.Container();
+                maskContainer.label = 'lm-ghost-mask-c';
+                maskContainer.addChild(maskB.mesh);
+                hGeom = new X.Geometry({ attributes: { a_unitPos: { buffer: P.fxQuad, format: 'float32x2' } }, topology: 'triangle-strip' });
+                hMesh = new X.Mesh({ geometry: hGeom, shader: new X.Shader({ glProgram: hProg, resources: { lmGhostH: hU, u_mask: emptySrc } }) });
+                hMesh.blendMode = 'normal-npm';
+                hMesh.state = X.State.for2d();
+                hMesh.label = 'lm-ghost-hblur';
+                hContainer = new X.Container();
+                hContainer.label = 'lm-ghost-h-c';
+                hContainer.addChild(hMesh);
+                fGeom = new X.Geometry({ attributes: { a_unitPos: { buffer: P.fxQuad, format: 'float32x2' } }, topology: 'triangle-strip' });
+                fMesh = new X.Mesh({ geometry: fGeom, shader: new X.Shader({ glProgram: fProg, resources: { lmGhostF: fU, u_mask: emptySrc, u_hblur: emptySrc } }) });
+                fMesh.blendMode = 'normal-npm';
+                fMesh.state = X.State.for2d();
+                fMesh.label = 'lm-ghost-final';
+                P.ghostMask = {
+                    readyFrame: -1, maskRT: null, hRT: null, fbCanvas: null, rect: new Float64Array(4),
+                    maskB: maskB, maskU: maskU, hU: hU, fU: fU, hProg: hProg, fProg: fProg,
+                    hMesh: hMesh, fMesh: fMesh, maskContainer: maskContainer, hContainer: hContainer
+                };
+                return P.ghostMask;
+            } catch (e) {
+                try { if (maskContainer) maskContainer.destroy({ children: false }); } catch (e1) { }
+                try { if (hContainer) hContainer.destroy({ children: false }); } catch (e2) { }
+                try { if (maskB) { if (maskB.mesh) maskB.mesh.destroy(); if (maskB.geom) maskB.geom.destroy(false); if (maskB.buf) maskB.buf.destroy(); } } catch (e3) { }
+                try { if (hMesh) hMesh.destroy(); else if (hGeom) hGeom.destroy(false); } catch (e4) { }
+                try { if (fMesh) fMesh.destroy(); else if (fGeom) fGeom.destroy(false); } catch (e5) { }
+                try { if (hProg) hProg.destroy(); } catch (e6) { }
+                try { if (fProg) fProg.destroy(); } catch (e7) { }
+                return null;
+            }
+        },
+        _lmPixiGhostCan() {
+            var P = this._lmPixi;
+            if (!P || !P.fxOk || !P.fxProg || P.ink || !this._lmPixiActive()) return false;
+            if (!P.ghostMask && window.PIXI && P.fxQuad && !this._lmGhostMaskEnsure(P)) return false;
+            return true;
+        },
+        _lmPixiGhostRaster(Ly, rect, discs, n, fillStyle, shadowColor, a, blur) {
+            var P = this._lmPixi, W = P.canvas && P.canvas.width ? P.canvas.width : this.canvasWidth;
+            var H = P.canvas && P.canvas.height ? P.canvas.height : this.canvasHeight;
+            var cw = this.canvasWidth || W, ch = this.canvasHeight || H, s = this.scale || 1;
+            var w = rect[2], h = rect[3];
+            if (!(w > 0 && h > 0 && w <= 4096 && h <= 4096 && w * h <= 16777216 && W > 0 && H > 0 && cw > 0 && ch > 0 && s > 0)) return false;
+            var G = P.ghostMask || (P.ghostMask = { fbCanvas: null, readyFrame: -1 });
+            var cv = G.fbCanvas || (G.fbCanvas = document.createElement('canvas'));
+            if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+            var ctx = cv._lmCtx || (cv._lmCtx = cv.getContext('2d'));
+            if (!ctx) return false;
+            var dx = W / cw, dy = H / ch, px = s * dx, py = s * dy;
+            ctx.save();
+            try {
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.clearRect(0, 0, w, h);
+                ctx.setTransform(px, 0, 0, py, W * 0.5 - this.camX * px - rect[0], H * 0.5 - this.camY * py - rect[1]);
+                ctx.beginPath();
+                for (var i = 0; i < n; i++) {
+                    var c = discs[i].circ;
+                    ctx.moveTo(c[0] + c[2], c[1]);
+                    ctx.arc(c[0], c[1], c[2], 0, Math.PI * 2, false);
+                }
+                ctx.globalAlpha = a;
+                ctx.fillStyle = fillStyle;
+                ctx.shadowColor = shadowColor;
+                ctx.shadowBlur = blur;
+                ctx.shadowOffsetX = 0;
+                ctx.shadowOffsetY = 0;
+                ctx.fill();
+            } finally {
+                ctx.restore();
+            }
+            cv._lmDrawn = (cv._lmDrawn || 0) + 1;
+            var sp = this._lmPixiFxSprite(Ly, cv, false);
+            if (!sp) return false;
+            sp.x = rect[0] / dx;
+            sp.y = rect[1] / dy;
+            sp.width = w / dx;
+            sp.height = h / dy;
+            sp.alpha = 1;
+            this._lmPxAdd(Ly.c, sp);
+            return true;
+        },
+        _lmPixiGhostMaskQueue(Ly, discs, n, c, sh, a, blur, fillStyle, shadowColor) {
+            var P = this._lmPixi, X = window.PIXI;
+            if (!P || !P.canvas) return false;
+            var G = this._lmGhostMaskEnsure(P);
+            var rect = (G && G.rect) || (this._lmGhostRectTmp || (this._lmGhostRectTmp = new Float64Array(4)));
+            if (!this._lmGhostMaskRect(discs, n, blur, rect)) return true;
+            var x0 = rect[0], y0 = rect[1], w = rect[2], h = rect[3];
+            var maxTex = (P.gl && P.gl.getParameter && P.gl.getParameter(P.gl.MAX_TEXTURE_SIZE)) || 4096;
+            if (!G || !X || blur > 40 || w > maxTex || h > maxTex || 8 * w * h > 67108864) {
+                return this._lmPixiGhostRaster(Ly, rect, discs, n, fillStyle, shadowColor, a, blur);
+            }
+            if (!G.maskRT || !G.hRT || G.maskRT.destroyed || G.hRT.destroyed ||
+                G.maskRT.source.pixelWidth !== w || G.maskRT.source.pixelHeight !== h) {
+                var oldM = G.maskRT, oldH = G.hRT, newM = null, newH = null;
+                try {
+                    newM = X.RenderTexture.create({ width: w, height: h, resolution: 1 });
+                    newH = X.RenderTexture.create({ width: w, height: h, resolution: 1 });
+                    if (newM.source && newM.source.style) {
+                        newM.source.style.scaleMode = 'linear';
+                        newM.source.style.addressMode = 'clamp-to-edge';
+                    }
+                    if (newH.source && newH.source.style) {
+                        newH.source.style.scaleMode = 'linear';
+                        newH.source.style.addressMode = 'clamp-to-edge';
+                    }
+                    G.hMesh.shader.resources.u_mask = newM.source;
+                    G.fMesh.shader.resources.u_mask = newM.source;
+                    G.fMesh.shader.resources.u_hblur = newH.source;
+                    G.maskRT = newM;
+                    G.hRT = newH;
+                } catch (e) {
+                    try { if (newM && !newM.destroyed) newM.destroy(true); } catch (e1) { }
+                    try { if (newH && !newH.destroyed) newH.destroy(true); } catch (e2) { }
+                    return this._lmPixiGhostRaster(Ly, rect, discs, n, fillStyle, shadowColor, a, blur);
+                }
+                try { if (oldM && !oldM.destroyed) oldM.destroy(true); } catch (e3) { }
+                try { if (oldH && !oldH.destroyed) oldH.destroy(true); } catch (e4) { }
+            }
+            var W = P.canvas.width, H = P.canvas.height;
+            var cw = this.canvasWidth || W, ch = this.canvasHeight || H, dx = W / cw, dy = H / ch, s = this.scale || 1;
+            var v = G.maskU.uniforms;
+            v.u_viewCenter[0] = this.camX + ((x0 + w * 0.5) / dx - cw * 0.5) / s;
+            v.u_viewCenter[1] = this.camY + ((y0 + h * 0.5) / dy - ch * 0.5) / s;
+            v.u_viewScale[0] = 2 * s * dx / w;
+            v.u_viewScale[1] = 2 * s * dy / h;
+            v.u_px = s * dx;
+            v.u_pad = 1 / v.u_px;
+            G.maskU.update();
+            G.maskB.mesh.shader.resources.lmDisc = G.maskU;
+            var B = G.maskB, need = n * 7;
+            if (B.data.length < need) B.data = new Float32Array(Math.max(need, B.data.length * 2));
+            for (var i = 0; i < n; i++) {
+                var p = discs[i].circ, o = i * 7, d = B.data;
+                d[o] = p[0]; d[o + 1] = p[1]; d[o + 2] = p[2];
+                d[o + 3] = d[o + 4] = d[o + 5] = d[o + 6] = 1;
+            }
+            B.n = n;
+            if (B.buf.data !== B.data) B.buf.data = B.data;
+            else B.buf.update(need * 4);
+            B.geom.instanceCount = n;
+            var sigma = blur * 0.5, rad = blur > 0 ? Math.min(80, Math.ceil(4 * sigma)) : 0;
+            var hu = G.hU.uniforms;
+            hu.u_inv[0] = 1 / w; hu.u_inv[1] = 1 / h;
+            hu.u_sigma = sigma; hu.u_radius = rad;
+            G.hU.update();
+            var fu = G.fU.uniforms;
+            fu.u_rect[0] = x0; fu.u_rect[1] = y0; fu.u_rect[2] = w; fu.u_rect[3] = h;
+            fu.u_viewport[0] = W; fu.u_viewport[1] = H;
+            fu.u_inv[0] = 1 / w; fu.u_inv[1] = 1 / h;
+            fu.u_sigma = sigma; fu.u_radius = rad;
+            var ba = c[3] * a;
+            fu.u_body[0] = c[0]; fu.u_body[1] = c[1]; fu.u_body[2] = c[2]; fu.u_body[3] = ba;
+            fu.u_shadow[0] = sh[0]; fu.u_shadow[1] = sh[1]; fu.u_shadow[2] = sh[2]; fu.u_shadow[3] = sh[3] * ba;
+            G.fU.update();
+            G.readyFrame = P.frameN;
+            this._lmPxAdd(Ly.c, G.fMesh);
+            return true;
+        },
+        _lmPixiGhostMaskPresent(P) {
+            var G = P.ghostMask;
+            if (!G || G.readyFrame !== P.frameN) return;
+            P.renderer.render({ container: G.maskContainer, target: G.maskRT, clear: true, clearColor: [0, 0, 0, 0] });
+            P.renderer.render({ container: G.hContainer, target: G.hRT, clear: true, clearColor: [0, 0, 0, 0] });
+        },
         /* the batches being filled are closed (before the cell pass, before presenting) */
         _lmPixiFxClose() {
             var P = this._lmPixi;
@@ -1491,6 +2024,7 @@
         },
         /* frame start: every layer empty */
         _lmPixiFxFrame(P) {
+            if (P.ghostMask) P.ghostMask.readyFrame = -1;
             /* the zoom stands still (under 0.1 % since the last frame): text at its exact size */
             var zs = this.scale || 1;
             P.zoomStill = !(P.zoomS > 0) || Math.abs(zs - P.zoomS) <= zs * 1e-3;

@@ -2597,7 +2597,7 @@ async function main() {
                     ctx.beginPath();
                     G.forEach(function (g) { ctx.moveTo(g[0], g[1]); ctx.arc(g[0], g[1], g[2], 0, 2 * Math.PI, false); });
                     ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.3; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 40; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
-                    ctx.fill();
+                    if (typeof ctx._lmGhostFill === 'function') ctx._lmGhostFill(); else ctx.fill();
                     ctx.globalAlpha = 1; ctx.shadowBlur = 0;
                     ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#000000'; ctx.lineWidth = 4;
                     var arc = kind === 'pixi' ? function (c, s, x, y, r, a, st) { return R._lmPixiArcText(R.drawTextAlongArc, c, s, x, y, r, a, st); } : R.drawTextAlongArc.bind(R);
@@ -2642,6 +2642,18 @@ async function main() {
                     LM.battleRoyale = { state: 1, x: -300, y: 150, radius: 1800, maxRadius: 7071, targetX: -200, targetY: 100, targetRadius: 1100 };
                     var brCtx = kind === 'pixi' ? R._lmPixiBattleCtx() : ctx;
                     R.drawBattleArea(brCtx);
+                } },
+                { name: 'overlapping translucent ghosts (_lmGhostFill union mask vs Canvas2D)', scale: 0.35, layer: 3, litMin: 8, scene: function (ctx) {
+                    var G = [[-120, -40, 260], [120, 40, 260], [0, -140, 180]];
+                    ctx.beginPath();
+                    G.forEach(function (g) { ctx.moveTo(g[0], g[1]); ctx.arc(g[0], g[1], g[2], 0, 2 * Math.PI, false); });
+                    ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.3; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 40; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+                    if (typeof ctx._lmGhostFill === 'function') ctx._lmGhostFill(); else ctx.fill();
+                    ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+                } },
+                { name: 'map border corner with glow (_lmGlslBorderShadow vs Canvas2D)', scale: 0.6, camX: 6600, camY: 6700, layer: 1, litMin: 8, map: { borderGlow: true }, scene: function (ctx, R, LM, kind) {
+                    var bCtx = kind === 'pixi' ? R._lmPixiBorderCtx(-7081, -7081, 7081, 7081, '#ff3030', 20) : ctx;
+                    R.drawMapBorders(bCtx, true, -7081, -7081, 7081, 7081, '#ff3030', 20);
                 } }
             ];
             for (const fc of FXS) {

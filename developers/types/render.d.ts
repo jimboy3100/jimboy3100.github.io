@@ -26,6 +26,9 @@ interface Window {
 interface LmPixiCtx2D extends CanvasRenderingContext2D {
     _lmWaveStroke?: (x: number, y: number, r: number, width: number, g0: number, g1: number, c0: number[], c1: number[]) => void;
     _lmDangerRect?: (x: number, y: number, r: number, minX: number, minY: number, w: number, h: number, color: string, alpha: number) => void;
+    _lmBorderShadow?: (x0: number, y0: number, x1: number, y1: number) => boolean;
+    _lmGhostFill?: () => void;
+    _lmRemovedBody?: (x: number, y: number, r: number, color: string, fallbackGradient: boolean) => boolean;
 }
 /* A cell (LmCell): core.d.ts and the constructor of engine/core/world/cell-model.js */
 /* a compareCells cache record (LM.biggerCellsCache ...: { x, y, targetX, targetY, size } of its cell,
@@ -865,6 +868,11 @@ interface DrawRender {
     _lmPixiIdentityCtx(k: number): LmPixiCtx2D | null;
     _lmPixiWaveCtx(waves: ArrayLike<LmWave | null | undefined>, now: number): LmPixiCtx2D | null;
     _lmPixiBattleCtx(): LmPixiCtx2D | null;
+    _lmPixiBorderCtx(x0: number, y0: number, x1: number, y1: number, color: string, lw: number): LmPixiCtx2D | null;
+    _lmPixiRemovedCtx(list: ArrayLike<LmCell | null | undefined> | null | undefined): LmPixiCtx2D | null;
+    _lmBorderStrips(x0: number, y0: number, x1: number, y1: number, p: number, out: Float64Array): number;
+    _lmGhostMaskRect(discs: ArrayLike<{ circ?: number[] | null }>, n: number, blur: number, out: Float64Array): boolean;
+    _lmPixiGhostMaskPresent?(P: LmPixiState): void;
     _lmPixiGhosts(): boolean;
     /* the stand-in of the layer over the cells in screen space (CSS pixels; the caller restores it), null: none */
     _lmPixiScreen(): CanvasRenderingContext2D | null;

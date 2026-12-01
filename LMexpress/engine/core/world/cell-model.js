@@ -3329,93 +3329,99 @@ window.ogarbasicassembly = ogarbasicassembly;
                             style.fill();
                         }
                         else {
-                            /*
-                             * ───────────────────────────────────────────────
-                             * CIRCULAR / TEXTURE FALLBACK
-                             * ───────────────────────────────────────────────
-                             *
-                             * No valid current jelly perimeter exists.
-                             */
-                            if (
-                                _useFallbackGradient &&
-                                !this.isFood &&
-                                !this.isEjected
-                            ) {
-                                var _gradCvs =
-                                    _getFallbackGradient(
-                                        this.targetNick ||
-                                        this.id
-                                    );
-
-                                if (
-                                    _gradCvs
-                                ) {
-                                    style.drawImage(
-                                        _gradCvs,
-                                        this.x -
-                                            y,
-                                        this.y -
-                                            y,
-                                        y *
-                                            2,
-                                        y *
-                                            2
-                                    );
-                                }
-                                else {
-                                    style.fillStyle =
-                                        color2;
-
-                                    style.fill();
-                                }
-                            }
-                            else {
-                                var _bodyTexture =
-                                    window
-                                        .drawRender
-                                        .cellsColored[
-                                            color2
-                                        ];
-
+                            var _pxRemovedStyle = /** @type {LmPixiCtx2D} */ (style);
+                            if (this.removed && typeof _pxRemovedStyle._lmRemovedBody === 'function' &&
+                                _pxRemovedStyle._lmRemovedBody(this.x, this.y, y, color2, _useFallbackGradient)) {
+                                /* native removed-cell disc emitted */
+                            } else {
                                 /*
-                                 * preDrawCellsColors() is synchronous because it now
-                                 * stores the canvas directly. Retrieve and draw it
-                                 * during the same frame instead of waiting until the
-                                 * next frame.
+                                 * ───────────────────────────────────────────────
+                                 * CIRCULAR / TEXTURE FALLBACK
+                                 * ───────────────────────────────────────────────
+                                 *
+                                 * No valid current jelly perimeter exists.
                                  */
-                                if (!_bodyTexture) {
-                                    window
-                                        .drawRender
-                                        .preDrawCellsColors(
-                                            color2
+                                if (
+                                    _useFallbackGradient &&
+                                    !this.isFood &&
+                                    !this.isEjected
+                                ) {
+                                    var _gradCvs =
+                                        _getFallbackGradient(
+                                            this.targetNick ||
+                                            this.id
                                         );
 
-                                    _bodyTexture =
+                                    if (
+                                        _gradCvs
+                                    ) {
+                                        style.drawImage(
+                                            _gradCvs,
+                                            this.x -
+                                                y,
+                                            this.y -
+                                                y,
+                                            y *
+                                                2,
+                                            y *
+                                                2
+                                        );
+                                    }
+                                    else {
+                                        style.fillStyle =
+                                            color2;
+
+                                        style.fill();
+                                    }
+                                }
+                                else {
+                                    var _bodyTexture =
                                         window
                                             .drawRender
                                             .cellsColored[
                                                 color2
                                             ];
-                                }
 
-                                if (_bodyTexture) {
-                                    style.drawImage(
-                                        _bodyTexture,
-                                        this.x - y,
-                                        this.y - y,
-                                        y * 2,
-                                        y * 2
-                                    );
-                                }
-                                else {
                                     /*
-                                     * Last-resort synchronous fill. Even if cache
-                                     * creation fails, the cell remains visible.
+                                     * preDrawCellsColors() is synchronous because it now
+                                     * stores the canvas directly. Retrieve and draw it
+                                     * during the same frame instead of waiting until the
+                                     * next frame.
                                      */
-                                    style.fillStyle =
-                                        color2;
+                                    if (!_bodyTexture) {
+                                        window
+                                            .drawRender
+                                            .preDrawCellsColors(
+                                                color2
+                                            );
 
-                                    style.fill();
+                                        _bodyTexture =
+                                            window
+                                                .drawRender
+                                                .cellsColored[
+                                                    color2
+                                                ];
+                                    }
+
+                                    if (_bodyTexture) {
+                                        style.drawImage(
+                                            _bodyTexture,
+                                            this.x - y,
+                                            this.y - y,
+                                            y * 2,
+                                            y * 2
+                                        );
+                                    }
+                                    else {
+                                        /*
+                                         * Last-resort synchronous fill. Even if cache
+                                         * creation fails, the cell remains visible.
+                                         */
+                                        style.fillStyle =
+                                            color2;
+
+                                        style.fill();
+                                    }
                                 }
                             }
                         }

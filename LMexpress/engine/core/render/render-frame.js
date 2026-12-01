@@ -1512,15 +1512,18 @@
                         LM.mapMaxY +
                         tempborderwidthradius;
 
+                    var _bBorderColor = _lmBorderColorNow();
+                    var _bBorderCtx = defaultmapsettings.borderGlow
+                        ? (typeof this._lmPixiBorderCtx === 'function' ? this._lmPixiBorderCtx(_bMinX, _bMinY, _bMaxX, _bMaxY, _bBorderColor, defaultSettings.bordersWidth) : null)
+                        : (this._lmPixi && this._lmPixiCtxFor(1));
                     this.drawMapBorders(
-                        /* (the border glow is a Canvas2D shadow: on #canvas) */
-                        (!defaultmapsettings.borderGlow && this._lmPixi && this._lmPixiCtxFor(1)) || this.ctx,
+                        _bBorderCtx || this.ctx,
                         LM.mapOffsetFixed,
                         _bMinX,
                         _bMinY,
                         _bMaxX,
                         _bMaxY,
-                        _lmBorderColorNow(),
+                        _bBorderColor,
                         defaultSettings.bordersWidth
                     );
                 }
@@ -1637,6 +1640,7 @@
 
 
                 if (!(_pxU && this._lmPixiGhosts())) this.drawGhostCells();
+                var _removedCtx = (typeof this._lmPixiRemovedCtx === 'function' && this._lmPixiRemovedCtx(LM.removedCells)) || this.ctx;
                 for (var i = LM.removedCells.length - 1; i >= 0; i--) {
                     var rCell = LM.removedCells[i];
                     if (!rCell) continue;
@@ -1660,7 +1664,7 @@
                          * eaten cells; the move now happens above, so hide the text with
                          * its own flag, only for this draw. */
                         rCell._lmDrawNoText = true;
-                        this.drawLegendWorldDeformedCanvasCell(rCell, this.ctx, false);
+                        this.drawLegendWorldDeformedCanvasCell(rCell, _removedCtx, false);
                     } catch (eRCell) {
                     } finally {
                         rCell._lmDrawNoText = priorNoText;

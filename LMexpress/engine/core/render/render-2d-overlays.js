@@ -1472,6 +1472,12 @@
                 if (defaultmapsettings.borderGlow) {
                     ctx.shadowBlur = defaultSettings.borderGlowSize || 15;
                     ctx.shadowColor = defaultSettings.borderGlowColor || ctx.strokeStyle;
+                    var _pxBorder = /** @type {LmPixiCtx2D} */ (ctx);
+                    if (typeof _pxBorder._lmBorderShadow === 'function' && !_pxBorder._lmBorderShadow(text, x1, x0, y0)) {
+                        ctx.shadowBlur = 0;
+                        if (this.ctx) return this.drawMapBorders(this.ctx, macros, text, x1, x0, y0, radius, canvas);
+                        return;
+                    }
                 } else {
                     "skrrt";
                 }
@@ -3348,7 +3354,12 @@
                 this.ctx.shadowBlur = 40;
                 this.ctx.shadowOffsetX = 0;
                 this.ctx.shadowOffsetY = 0;
-                this.ctx.fill();
+                var _pxGhost = /** @type {LmPixiCtx2D} */ (this.ctx);
+                if (typeof _pxGhost._lmGhostFill === 'function') {
+                    _pxGhost._lmGhostFill();
+                } else {
+                    this.ctx.fill();
+                }
                 this.ctx.globalAlpha = 1;
                 this.ctx.shadowBlur = 0;
                 if (_gInfoN) {

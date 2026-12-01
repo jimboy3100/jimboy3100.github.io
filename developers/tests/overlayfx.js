@@ -2606,10 +2606,11 @@ if (rm) {
  * frame (it blinked out for one frame). */
 {
     reset(); setSettings({});
-    const rmA = src.indexOf('for (var i = LM.removedCells.length - 1; i >= 0; i--) {');
-    check('removed cells: renderFrame has the removedCells pass', rmA > 0);
-    if (rmA > 0) {
-        const runRemoved = new Function('LM', block(src, rmA));
+    const rmA = src.indexOf('var _removedCtx =');
+    const rmFor = src.indexOf('for (var i = LM.removedCells.length - 1; i >= 0; i--) {', rmA);
+    check('removed cells: renderFrame has the removedCells pass', rmA > 0 && rmFor > rmA);
+    if (rmA > 0 && rmFor > rmA) {
+        const runRemoved = new Function('LM', src.slice(rmA, rmFor) + block(src, rmFor));
         class BodyCtx extends RecCtx { constructor(c) { super(c); this.fills = 0; } fill() { this.fills++; } }
         const bc = new BodyCtx(recCv);
         const keepDeformed = R.drawLegendWorldDeformedCanvasCell, keepCtx = R.ctx;
