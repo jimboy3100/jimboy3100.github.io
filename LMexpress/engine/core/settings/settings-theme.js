@@ -725,7 +725,8 @@
             /* HUD parts outside #overlays-hud scale with these: each sizes its text as calc(Npx * var(--lm-hud-scale))
              * (a 20 px font on their boxes did nothing: their texts have their own sizes) */
             this.addCustomCSS('hudScaleVarCSS', ':root{--lm-hud-scale:' + _lmCssNum(hs, 0.3, 2, 1) + ';--lm-hud-fs:' + t + 'px}');
-            $('#time-hud').width(e);
+            var timeHud = $('#time-hud');
+            timeHud.width(e);
             /* phones size the leaderboard and the teamboard themselves with an inline !important
              * transform (LMmobile.js: the leaderboard fit, the tablet scale); a plain write here
              * replaced it and the phone stylesheet's size showed instead (tablet teamboard 0.9 -> 0.75,
@@ -739,13 +740,18 @@
             /* smaller when that leaderboard would reach over the minimap */
             if (window.application && typeof window.application._lmLbFit === 'function') window.application._lmLbFit();
             if (!phoneSized('top5-hud')) $('#top5-hud').css('transform', 'scale(' + hs + ')');
-            $('#time-hud').css('top', a + 'px');
+            timeHud.css('top', a + 'px');
             /* the clock's own top: it moves up from there only when the minimap would cover it (_lmClockClear) */
             window._lmClockTop = a;
             $('#pause-hud').css('top', n + 'px');
             $('#target-hud').css('padding-top', r + 'px');
             /* a HUD layout keeps the resized boxes on screen */
             if (window.LMHudEditor) window.LMHudEditor.refresh();
+            /* the Theme tab's HUD scale label and slider show the scale drawn on this screen, on every
+             * path (start, preset, import, slider, pinch): a stored 1.1 above a 0.9 top showed "1.1"
+             * next to a thumb at 0.9. The stored value stays. */
+            var hsSlider = $('#hudScale-value').text(String(Math.round(hs * 100) / 100)).closest('.slider-box').find('#hudScale-slider');
+            if (hsSlider.length && parseFloat(String(hsSlider.val())) !== hs) hsSlider.val(hs);
             /* the menu scale follows hudScale at once (it was refitted only on the next resize) */
             _lmMenuFitQueue();
         },

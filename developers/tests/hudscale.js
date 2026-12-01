@@ -16,7 +16,11 @@ const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail
 function start(screenH, storage) {
   const css = {}, styles = {};
   const el = sel => {
-    const e = { css(k, v) { (styles[sel] = styles[sel] || {})[k] = v; return e; }, width(v) { (styles[sel] = styles[sel] || {}).width = v; return e; } };
+    const o = () => (styles[sel] = styles[sel] || {});
+    const e = { length: 1, css(k, v) { o()[k] = v; return e; }, width(v) { o().width = v; return e; },
+      text(v) { if (v === undefined) return o().text; o().text = v; return e; }, val(v) { if (v === undefined) return o().val; o().val = v; return e; },
+      /* the Theme tab's slider box: the label's box holds the slider */
+      closest() { return e; }, find(s) { return el(s); } };
     return e;
   };
   const ctx = { console, JSON, Math, Date, Object, Array, Number, String, isFinite, parseFloat, setTimeout() { }, clearTimeout() { }, lmT: k => k };
@@ -72,6 +76,20 @@ check('small screen: a theme save keeps 1.21 (was 0.9)', stored(st) === 1.21);
 p.DS.hudScale = 0.7; p.Settings.setHudScale();
 check('small screen: 0.7 (under the limit) is used as it is', scaleVar(p) === '0.7' && p.ctx._lmHudScaleNow() === 0.7);
 p.DS.hudScale = 1.21; p.Settings.setHudScale();
+/* the Theme tab's label and slider show the drawn scale on every path (here the start and a later
+ * setHudScale, as a preset or an import ends): a stored 1.1 at a 0.9 top showed "1.1" by a 0.9 thumb */
+const st2 = makeStorage();
+st2.setItem('ogarioThemeSettings', JSON.stringify({ hudScale: 1.1 }));
+let q = start(768, st2);
+const lbl = () => (q.styles['#hudScale-value'] || {}).text, thumb = () => (q.styles['#hudScale-slider'] || {}).val;
+check('small screen: a stored 1.1 shows 0.9 in the Theme tab label and slider (' + lbl() + ', ' + thumb() + ')',
+  lbl() === '0.9' && thumb() === 0.9 && q.DS.hudScale === 1.1);
+q.styles['#hudScale-value'] = { text: '1.1' }; q.Settings.setHudScale();
+q.Settings.saveThemeSettings();
+check('small screen: setHudScale after a theme load writes the drawn 0.9 over the stored 1.1 in the label; 1.1 stays stored',
+  lbl() === '0.9' && stored(st2) === 1.1);
+q.DS.hudScale = 0.7345; q.Settings.setHudScale();
+check('a pinched 0.7345 shows 0.73 in the label and stays exact on the slider', lbl() === '0.73' && thumb() === 0.7345);
 /* 3. big screen again: 1.21 */
 p = start(1440, st);
 check('big screen again: 1.21 is back (HUD and settings)', p.DS.hudScale === 1.21 && scaleVar(p) === '1.21');
