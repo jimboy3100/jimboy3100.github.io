@@ -131,6 +131,40 @@ ctx.localStorage.setItem('ogarioThemeSettings', JSON.stringify(TD));
 Settings.loadThemeSettings();
 check('load: the stored defaults come back unchanged', Object.keys(TD).every(k => DS[k] === TD[k]));
 
+// ── the multibox player colours P1..P6 (Theme > Basic theming): theme colours like the others, read
+// by the one slot-colour reader lmMbSlotColor (mb-camera-hud.js) of the ring, minimap, roster and boxes
+{
+  vm.runInContext(cut('var LM_MB_RING_DEFAULT_COLORS', 'var LM_MB_RING_SIZE'), ctx);
+  const slot = n => ctx.lmMbSlotColor(n), PAL = ctx.LM_MB_RING_DEFAULT_COLORS, keys = [1, 2, 3, 4, 5, 6].map(n => 'mbRingColorP' + n);
+  check('slot colours: six theme colours, their defaults the ring palette (nothing changes for a player who keeps them)',
+    keys.every((k, i) => TD[k] === PAL[i + 1] && SCH[k] && SCH[k].color === true) && [1, 2, 3, 4, 5, 6].every(n => slot(n) === PAL[n]) && slot(0) === '' && slot(7) === '');
+  check('slot colours: a colour box each in Basic theming (the colour picker writes #rrggbb)',
+    /for \(var _lmMbC = 1; _lmMbC <= 6; _lmMbC\+\+\) this\.addColorBox\('#theme-main', 'mbRingColorP' \+ _lmMbC\);/.test(main));
+  const lab = JSON.parse(fs.readFileSync(path.join(root, 'developers/i18n/src/settings.json'), 'utf8'));
+  check('slot colours: their labels in all 16 languages', keys.every(k => own(lab, 'settings.' + k) && ['en', 'el', 'es', 'bg', 'fr', 'ar', 'zh', 'ru', 'de', 'tr', 'pl', 'nl', 'pt', 'id', 'ja', 'it'].every(l => typeof lab['settings.' + k][l] === 'string' && lab['settings.' + k][l])));
+  ctx.localStorage.setItem('ogarioThemeSettings', JSON.stringify(Object.assign({}, TD, { mbRingColorP2: '#123456', mbRingColorP3: 'red;}x', mbRingColorP4: 7 })));
+  Settings.loadThemeSettings();
+  check('slot colours load: a chosen colour kept and used, an unusable one keeps the default',
+    DS.mbRingColorP2 === '#123456' && slot(2) === '#123456' && DS.mbRingColorP3 === TD.mbRingColorP3 && slot(3) === PAL[3] && DS.mbRingColorP4 === TD.mbRingColorP4 && slot(4) === PAL[4]);
+  DS.mbRingColorP5 = 'blue';
+  DS.mbRingColorP6 = '#abc';
+  check('slot colours: a theme colour the ring cannot use (a name) gives the default; #rgb is read as #rrggbb', slot(5) === PAL[5] && slot(6) === '#aabbcc');
+  const imp = { ogarioThemeSettings: { mbRingColorP1: '#00ff00', mbRingColorP2: 'url(x)', mbRingColorP9: '#000000' } };
+  vm.runInContext('(function (importValue) {\n' + cut("                    var _impT = importValue.ogarioThemeSettings;", "                /* Transaction:").replace(/\}\s*$/, '') + '\n})', ctx)(imp);
+  check('slot colours import: a colour kept, an unusable one and an unknown slot dropped', J(imp.ogarioThemeSettings) === J({ mbRingColorP1: '#00ff00' }));
+  /* an older saved theme or export without them: the defaults */
+  ctx.localStorage.setItem('ogarioThemeSettings', JSON.stringify(TD));
+  Settings.loadThemeSettings();
+  const old = Object.assign({}, TD);
+  keys.forEach(k => { delete old[k]; });
+  keys.forEach(k => { DS[k] = TD[k]; });
+  ctx.localStorage.setItem('ogarioThemeSettings', JSON.stringify(old));
+  Settings.loadThemeSettings();
+  check('slot colours: a theme saved without them keeps the defaults', keys.every((k, i) => DS[k] === TD[k] && slot(i + 1) === PAL[i + 1]));
+  ctx.localStorage.setItem('ogarioThemeSettings', JSON.stringify(TD));
+  Settings.loadThemeSettings();
+}
+
 // ── the settings import (the real loop of importSettings)
 const impLoop = cut("                    var _impT = importValue.ogarioThemeSettings;", "                /* Transaction:");
 const imported = { ogarioThemeSettings: { bordersWidth: 13, chatScale: 7, bgColor: 'url(x)', mVirusColor: '#ce6363', graphics: 'ultra', indicators: 'smile', hudFont: 'roboto', nope: 1, menuOpacity: 'NaN' } };

@@ -31,12 +31,15 @@ check('it depends on Show minimap', /showMiniMap: \[[^\]]*'showMiniMapTrail'/.te
 
 /* the drawing block of the minimap draw (r, l: map offset, n: scale) */
 const drawSrc = cut('/* optional own trail: a point every 500 ms', '/* multibox: a dot for each of our players');
-const drawRaw = new Function('defaultmapsettings', 'defaultSettings', 'ogario', 'LM', 'Date', 'r', 'l', 'n', 'LM_MB_RING_DEFAULT_COLORS', 'lmMiniMapTrail', 'LM_MINIMAP_TRAIL_MS', drawSrc);
+const drawRaw = new Function('defaultmapsettings', 'defaultSettings', 'ogario', 'LM', 'Date', 'r', 'l', 'n', 'lmMbSlotColor', 'lmMiniMapTrail', 'LM_MINIMAP_TRAIL_MS', drawSrc);
 /* the one trail rule (lmMiniMapTrail) the minimap draw shares with the units' trails */
 const H = vm.runInNewContext(cut('var LM_MINIMAP_TRAIL_MS', "/* The units' minimap trails") + '; ({ lmMiniMapTrail, LM_MINIMAP_TRAIL_MS, LM_MINIMAP_TRAIL_MAX })', { Math });
 function draw(s, t, o, lm, d, r, l, n, c) { return drawRaw.call(this, s, t, o, lm, d, r, l, n, c, H.lmMiniMapTrail, H.LM_MINIMAP_TRAIL_MS); }
 check('the trail rule: a point every 500 ms, at most 120', H.LM_MINIMAP_TRAIL_MS === 500 && H.LM_MINIMAP_TRAIL_MAX === 120);
-const COLORS = vm.runInNewContext(cut('var LM_MB_RING_DEFAULT_COLORS', 'var LM_MB_RING_SIZE') + '; LM_MB_RING_DEFAULT_COLORS');
+/* the slot colours and their one reader (lmMbSlotColor), reading the theme the draw gets (theme below) */
+const slotCtx = { defaultSettings: null };
+vm.runInNewContext(cut('var LM_MB_RING_DEFAULT_COLORS', 'var LM_MB_RING_SIZE') + '; this.C = LM_MB_RING_DEFAULT_COLORS; this.f = lmMbSlotColor;', slotCtx);
+const COLORS = slotCtx.C;
 function makeCtx() {
   const ops = [];
   return {
@@ -49,6 +52,7 @@ const clock = { now: () => now };
 const app = { miniMapCtx: makeCtx() };
 const set = { showMiniMapTrail: true };
 const theme = { miniMapMyCellColor: '#abcdef' };
+slotCtx.defaultSettings = theme;
 const og = { play: true, playerX: 0, playerY: 0 };
 const LM = { mapSize: 14142 };
 const frame = () => draw.call(app, set, theme, og, LM, clock, 7071, 7071, 0.01);
@@ -92,7 +96,7 @@ check('switched off: the stored path is emptied (kept while on)', keptOn && app2
     const lmM = { mapSize: 14142, multiBoxPlayerExists: true };
     const o = { play: true, playerX: 3000, playerY: 3000, playerCells: [{ x: 100, y: 0, size: 50 }], viewXTrue: 100, viewYTrue: 0 };
     const app3 = { miniMapCtx: makeCtx() };
-    const f3 = () => draw.call(app3, set, theme, o, lmM, clock, 7071, 7071, 0.01, COLORS);
+    const f3 = () => draw.call(app3, set, theme, o, lmM, clock, 7071, 7071, 0.01, slotCtx.f);
     f3();
     for (let i = 1; i <= 4; i++) { now += 500; o.viewXTrue = 100 + i * 50; f3(); }
     check('multibox: the trail follows P1 (not the camera centre)', app3._lmTrail.length === 4 && app3._lmTrail.every((p, i) => p.x === 150 + i * 50 && p.y === 0));
@@ -100,6 +104,10 @@ check('switched off: the stored path is emptied (kept while on)', keptOn && app2
     const st3 = app3.miniMapCtx.ops.find((x) => x[0] === 'stroke'), ln3 = app3.miniMapCtx.ops.filter((x) => x[0] === 'L');
     check('multibox: the camera jumping to a unit far away keeps the trail', app3._lmTrail.length === 5);
     check('multibox: the trail is drawn in P1\'s colour and ends at P1', st3 && st3[1] === COLORS[1] && Math.abs(ln3[ln3.length - 1][1] - (400 + 7071) * 0.01) < 1e-9);
+    theme.mbRingColorP1 = '#0a0b0c'; now += 500; o.viewXTrue = 450; app3.miniMapCtx = makeCtx(); f3();
+    const st4 = app3.miniMapCtx.ops.find((x) => x[0] === 'stroke');
+    delete theme.mbRingColorP1;
+    check('multibox: the trail takes P1\'s colour chosen in the theme (lmMbSlotColor)', st4 && st4[1] === '#0a0b0c', st4 && st4[1]);
     o.play = false; o.playerCells = []; f3();
     check('multibox: P1 dead: its trail is cleared as before', app3._lmTrail.length === 0);
 }
@@ -137,6 +145,10 @@ check('switched off: the stored path is emptied (kept while on)', keptOn && app2
     check('multibox: each dot in its slot colour (P1 #FF2FD6, unit 2 = P2 #00E5FF, unit 5 = P3 #A855F7)', byX(10)[0].fill === '#FF2FD6' && byX(200)[0].fill === '#00E5FF' && byX(500)[0].fill === '#A855F7');
     check('multibox: the player you control drawn last, full size with the own dot\'s stroke; the others smaller', d.ops[2] === byX(500)[0] && d.ops[2].r === 5 && d.ops[2].stroke === '#ffffff' && byX(10)[0].r === 3.75 && !byX(10)[0].stroke && !byX(200)[0].stroke);
     check('multibox: the palette has six slot colours', ['#FF2FD6', '#00E5FF', '#A855F7', '#10B981', '#FFB020', '#FF5A36'].every((c, i) => mctx.LM_MB_RING_DEFAULT_COLORS[i + 1] === c));
+    mctx.defaultSettings = { mbRingColorP3: '#010203', mbRingColorP2: 'nope' };
+    d = dots();
+    check('multibox: the dots take the slot colours chosen in the theme (P3), the default for an invalid one (P2)', byX(500)[0].fill === '#010203' && byX(200)[0].fill === '#00E5FF' && byX(10)[0].fill === '#FF2FD6');
+    delete mctx.defaultSettings;
     mctx.multiboxPlayerEnabled = null;
     d = dots();
     check('multibox, P1 controlled: P1 is the full-size dot', d.ops.length === 3 && d.ops[2].fill === '#FF2FD6' && d.ops[2].r === 5);

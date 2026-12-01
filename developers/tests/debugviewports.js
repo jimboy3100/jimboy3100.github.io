@@ -67,8 +67,10 @@ const head0 = spectSrc.indexOf('var LM_VIEW_BASE_W'), head1 = spectSrc.indexOf('
 const dv = block('        drawViewport: function (ctx, text');
 /* the per-connection observation index (lmObsTrack, lmObsOfSource) the test pellets are tracked in */
 const obs0 = src.indexOf('var _lmSrcObs = new Map();'), obs1 = src.indexOf('/* Speed of a cell', obs0);
-/* a player's slot (lmMbSlotOf) and the slot colours (LM_MB_RING_DEFAULT_COLORS) the unit boxes are labelled and drawn in */
-const slotOf = block('function lmMbSlotOf(p) {'), slotCol = (src.match(/\nvar LM_MB_RING_DEFAULT_COLORS = \{[^}]*\};/) || [null])[0];
+/* a player's slot (lmMbSlotOf) and the slot colours the unit boxes are labelled and drawn in
+ * (LM_MB_RING_DEFAULT_COLORS and their one reader lmMbSlotColor, up to LM_MB_RING_SIZE) */
+const slotCol0 = src.indexOf('\nvar LM_MB_RING_DEFAULT_COLORS = {'), slotCol1 = src.indexOf('\nvar LM_MB_RING_SIZE', slotCol0);
+const slotOf = block('function lmMbSlotOf(p) {'), slotCol = slotCol0 >= 0 && slotCol1 > slotCol0 ? src.slice(slotCol0, slotCol1) + '\n' : null;
 /* the frame's hide step test (lmSrcContributes and what it calls): a settled box whose cells the frame leaves out says so */
 const contribSrc = [/var LM_MB_STALL_MS = \d+;/, /var LM_SRC_STALE_MS = \d+;/].map((re) => (src.match(re) || [''])[0])
     .concat(['function lmSrcMainFresh(', 'function lmSrcStale(', 'function lmSrcFeeds(', 'function _lmMbStalled(', 'function lmSrcContributes('].map((m) => block(m) || '')).join('\n');
@@ -731,6 +733,12 @@ const covers = (plan, vw, vh, half) => {
     food(e2.LM.foodMulti, 2000, 1000, 1500, 1);
     const o2 = byLabel(e2.frame(), 'P2');
     check('slots: a unit without a slot (not made by addBox) is P2 in P2\'s colour', !!o2 && o2.color === C[2]);
+    /* the colours chosen in the theme (Theme > Basic theming, read through lmMbSlotColor as the ring) */
+    e.win.multiboxPlayerEnabled = null;
+    Object.assign(e.c.defaultSettings, { mbRingColorP1: '#abcdef', mbRingColorP4: '#123456', mbRingColorP6: 'bad' });
+    const th = e.frame(), t1 = byLabel(th, 'P1'), t4 = byLabel(th, 'P4'), t6 = byLabel(th, 'P6 est.');
+    check('slots: the theme\'s slot colours (P1, P4), the default for an invalid one (P6)',
+        !!t1 && t1.color === '#abcdef' && !!t4 && t4.color === '#123456' && !!t6 && t6.color === C[6], JSON.stringify(th.map((b) => b.label + ' ' + b.color)));
     /* single player: the main box as before, in the border colour */
     const e3 = env({ spects: [], mb: false });
     food(e3.LM.food, 0, 0, 2500, 0);

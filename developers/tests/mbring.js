@@ -34,8 +34,8 @@ if (regAt < 0) throw new Error('missing lmMbPlayers');
 const regEnd = regAt + main.slice(regAt).search(/\n\}\)+;\n/);
 vm.runInContext(v('LM_MB_MAX_PLAYERS') + '\n' + main.slice(regAt + 1, main.indexOf(';\n', regEnd) + 1) + '\n' +
     ['lmMbUnitValid', 'lmMbAlive', '_lmMbOwnLive'].map(fnOpt).join('\n') + '\n' + fnOpt('lmMbMainHeld'), ctx);
-vm.runInContext(['LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_DEFAULT_COLORS', 'LM_MB_RING_SIZE', '_lmMbRingOut'].map(v).join('\n') + '\n' +
-    ['getActiveSpect', 'lmMbSlotOf', 'lmMultiboxRingPlayer', 'lmMultiboxControlledPlayer', 'lmMultiboxRing'].map(fn).join('\n'), ctx);
+vm.runInContext(['LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_SIZE', '_lmMbRingOut'].map(v).join('\n') + '\n' +
+    ['getActiveSpect', 'lmMbSlotOf', 'lmMultiboxRingPlayer', 'lmMultiboxControlledPlayer', 'lmMbSlotColor', 'lmMultiboxRing'].map(fn).join('\n'), ctx);
 const ring = c => ctx.lmMultiboxRing(c, c.size, 1);
 const reg = ctx.lmMbPlayers;
 /* units in their player slots, as addBox / lmMbPlayers.attach leave them */
@@ -90,6 +90,17 @@ ctx.window.legendmod.multiBoxPlayerExists = true;
     ctx.window.multiboxPlayerEnabled = 1;
     check('P2 controlled: the ring only on P2, cyan as before', on() === '1' && ring(c2).color === '#00E5FF');
     check('one palette for six players', ['#FF2FD6', '#00E5FF', '#A855F7', '#10B981', '#FFB020', '#FF5A36'].every((c, i) => vm.runInContext('LM_MB_RING_DEFAULT_COLORS', ctx)[i + 1] === c));
+    /* the colours chosen in the theme (Theme > Basic theming, lmMbSlotColor): the ring of the
+     * controlled player only, in its own colour; the others keep theirs */
+    ctx.defaultSettings = { mbRingColorP2: '#112233', mbRingColorP3: '#445566', mbRingColorP4: 'nope' };
+    check('theme colours: P2 controlled, its chosen colour, still only on P2', on() === '1' && ring(c2).color === '#112233');
+    ctx.window.multiboxPlayerEnabled = 18;
+    check('theme colours: P3 controlled, its chosen colour', on() === '2' && ring(c3).color === '#445566');
+    ctx.window.multiboxPlayerEnabled = 5;
+    check('theme colours: an invalid P4 colour gives its default', on() === '3' && ring(c4).color === '#10B981');
+    ctx.window.multiboxPlayerEnabled = null;
+    check('theme colours: P1 without a chosen colour keeps its default', on() === '0' && ring(main1).color === '#FF2FD6');
+    delete ctx.defaultSettings;
     ctx.window.multiboxPlayerEnabled = null;
     ctx.spects.length = 0; ctx.spects.push(U1); reg.releaseAll();
 }
@@ -371,6 +382,38 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
     check('camera: an unfocused dead unit is left out (main player controlled)', frame() === 0);
     ctx.window.multiboxPlayerEnabled = null;
     ctx.spects.length = 0; ctx.spects.push(U1); reg.releaseAll();
+}
+
+/* one slot palette, one reader: every place that colours a multibox player (minimap dot and trail,
+ * roster chip and [MB n/m], viewport boxes, profile glow and badges, the off-screen arrows, the phone
+ * button) takes lmMbSlotColor, so a colour chosen in the theme shows everywhere; the defaults
+ * (LM_MB_RING_DEFAULT_COLORS) are read by the reader itself and as the WebGL ring's parse fallback only */
+{
+    const files = [];
+    const walk = (d) => fs.readdirSync(path.join(root, d), { withFileTypes: true }).forEach((e) => {
+        const r = d + '/' + e.name;
+        if (e.isDirectory()) walk(r);
+        else if (/\.js$/.test(e.name)) files.push(r);
+    });
+    walk('LMexpress/engine/core'); walk('LMexpress/modules'); files.push('LMmobile/LMmobile.js');
+    const readers = [], hex = [];
+    files.forEach((f) => {
+        const s = fs.readFileSync(path.join(root, f), 'utf8');
+        if (/LM_MB_RING_DEFAULT_COLORS\s*\[|window\.LM_MB_RING_DEFAULT_COLORS|= LM_MB_RING_DEFAULT_COLORS\b/.test(s)) readers.push(f);
+        if (/#(?:FF2FD6|00E5FF|A855F7|10B981|FF5A36)\b/i.test(s.replace(/var LM_MB_RING_DEFAULT_COLORS = [^\n]*/, '').replace(/mbRingColorP\d: '#[0-9A-F]{6}'/gi, '')
+            /* not a player's colour: the line split guide and its help, the profiler's console title */
+            .replace(/border-left:3px solid #ff2fd6|var color = '#ff2fd6';|color: #00e5ff; font-weight: bold/gi, ''))) hex.push(f);
+    });
+    const want = ['LMexpress/engine/core/multibox/mb-camera-hud.js', 'LMexpress/engine/core/render/render-webgl-shapes.js'];
+    check('slot colours: the palette read only by lmMbSlotColor (and the WebGL ring parse fallback)', JSON.stringify(readers.sort()) === JSON.stringify(want), readers.join(', '));
+    check('slot colours: no copy of the palette in another file (the defaults: mb-camera-hud.js, theme-presets.js)', hex.length === 0, hex.join(', '));
+    const users = ['LMexpress/engine/core/app/app-core.js', 'LMexpress/engine/core/app/app-menu.js', 'LMexpress/engine/core/app/app-skins.js',
+        'LMexpress/engine/core/render/render-2d-overlays.js', 'LMmobile/LMmobile.js'];
+    check('slot colours: roster, profile badges, minimap trail, viewport boxes and phone button call lmMbSlotColor',
+        users.every((f) => /lmMbSlotColor/.test(fs.readFileSync(path.join(root, f), 'utf8'))), users.filter((f) => !/lmMbSlotColor/.test(fs.readFileSync(path.join(root, f), 'utf8'))).join(', '));
+    check('slot colours: the minimap dot / trail, the ring and the off-screen markers (lmMbOffscreen, drawn by hudhelpers.js) take lmMbSlotColor',
+        /ctx\.fillStyle = lmMbSlotColor\(slot\)/.test(main) && /m\.n, lmMbSlotColor\(slot\) \|\| m\.th\.miniMapMyCellColor\)/.test(main) && /_lmMbRingOut\.color = lmMbSlotColor\(player\);/.test(main) &&
+        /m\.color = lmMbSlotColor\(slot\) \|\| '#FFFFFF';/.test(main));
 }
 
 console.log(fail ? fail + ' multibox ring check(s) FAILED' : 'all multibox ring checks passed');

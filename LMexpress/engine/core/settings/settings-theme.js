@@ -354,6 +354,8 @@
             this.addColorBox('#theme-main', 'virusGlowColor');
             this.addColorBox('#theme-main', 'foodColor', 'setFoodColor');
             this.addColorBox('#theme-main', 'teammatesIndColor', 'setIndicatorColor');
+            /* the multibox player colours P1..P6 (lmMbSlotColor) */
+            for (var _lmMbC = 1; _lmMbC <= 6; _lmMbC++) this.addColorBox('#theme-main', 'mbRingColorP' + _lmMbC);
             this.addColorBox('#theme-main', 'cursorTrackingColor');
             this.addColorBox('#theme-main', 'splitRangeColor');
             this.addColorBox('#theme-main', 'enemyBSTEDColor'); //Sonia2

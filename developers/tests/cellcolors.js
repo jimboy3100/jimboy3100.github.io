@@ -518,11 +518,11 @@ const protoSrc = '(function (env) {\n' +
     'function _getFallbackGradient() { return null; }\n' +
     /* the multibox ring of the cell you control (unit 1 while multiboxPlayerEnabled is set) */
     'function checkVideos() { }\nfunction lmMultiboxControlledPlayer() { return window.multiboxPlayerEnabled ? 2 : 1; }\n' +
-    ['LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_DEFAULT_COLORS', 'LM_MB_RING_SIZE', '_lmMbRingOut'].map((n) => {
+    ['LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_SIZE', '_lmMbRingOut'].map((n) => {
         const m = new RegExp('\\nvar ' + n + ' = [^\\n]*').exec(src);
         return m ? m[0].slice(1) : '';
     }).join('\n') + '\n' +
-    ['lmMultiboxRingPlayer', 'lmMultiboxRing'].map((n) => (block('\nfunction ' + n + '(') || '').slice(1)).join('\n') + '\n' +
+    ['lmMultiboxRingPlayer', 'lmMbSlotColor', 'lmMultiboxRing'].map((n) => (block('\nfunction ' + n + '(') || '').slice(1)).join('\n') + '\n' +
     (wholeProto ? src.slice(txtA, cellStart) + '\nvar proto = {};\n' + src.slice(protoA, cellEnd) + '}).call(proto);\nreturn proto;\n})'
         : 'return { draw: ' + cellMethod('draw') + ' };\n})');
 /* the skin lookup of the game (getCachedSkin over the URL's cache keys) */

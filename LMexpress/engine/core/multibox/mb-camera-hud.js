@@ -3,10 +3,31 @@
  * Extracted from LMexpress/engine/ogario.v4.js (L5096-L5569).
  */
 var LM_MB_RING_MIN_SCREEN_PX = 2; /* never thinner than this on screen */
-/* the colour of each player slot (P1 = the main client, P2..P6 = the units in their slots, see
- * lmMbEachPlayer): ring, minimap marker, roster chip and the phone indicator (another number: none) */
+/* the default colour of each player slot (P1 = the main client, P2..P6 = the units in their slots,
+ * see lmMbEachPlayer), the defaults of the theme's mbRingColorP1..P6 (theme-presets.js); read
+ * through lmMbSlotColor (another number: none) */
 /** @type {Record<PlayerSlotId, string> & { readonly [slot: number]: string | undefined }} */
 var LM_MB_RING_DEFAULT_COLORS = { 1: '#FF2FD6', 2: '#00E5FF', 3: '#A855F7', 4: '#10B981', 5: '#FFB020', 6: '#FF5A36' };
+/* The one reader of a player slot's colour (ring, minimap marker and trail, roster chip, camera and
+ * viewport boxes, profile badges, phone and off-screen indicators): the theme's colour of that slot
+ * (Theme > Basic theming, defaultSettings.mbRingColorP1..P6) when it is a #rgb / #rrggbb value, as
+ * #rrggbb (callers may add two alpha digits), else the slot's default; '' for a number that is no
+ * slot. A stored value is checked once per change (compared by identity), not per call. A slot
+ * colour is never a cell's colour (the look registry, lmMbLookPut / lmMbApplyLook, keeps those). */
+/** its theme keys by slot, and the last stored value read per slot with the colour it gave
+ * @type {{ keys: readonly string[], raw: unknown[], out: string[] }} */
+var _lmMbSlotCol = { keys: ['', 'mbRingColorP1', 'mbRingColorP2', 'mbRingColorP3', 'mbRingColorP4', 'mbRingColorP5', 'mbRingColorP6'], raw: [], out: [] };
+/** @param {number} slot @returns {string} */
+function lmMbSlotColor(slot) {
+    var def = LM_MB_RING_DEFAULT_COLORS[slot];
+    if (!def) return '';
+    var c = _lmMbSlotCol, t = typeof defaultSettings !== 'undefined' && defaultSettings ? defaultSettings : null;
+    var v = t ? t[/** @type {string} a slot 1..6 (def above) */ (c.keys[slot])] : undefined;
+    if (c.out[slot] && c.raw[slot] === v) return /** @type {string} */ (c.out[slot]);
+    c.raw[slot] = v;
+    var ok = typeof v === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) ? v : def;
+    return (c.out[slot] = ok.length === 4 ? '#' + ok[1] + ok[1] + ok[2] + ok[2] + ok[3] + ok[3] : ok);
+}
 var LM_MB_RING_SIZE = 6; /* the ring's width in % of the cell's radius */
 /** The slot of the player that owns the cell: 1 = the main player's own cell, 2..6 = the own
  * cell of the unit in that slot (its owner, cell._lmOwner; 2 for a unit without a slot), 0 =
@@ -305,7 +326,7 @@ function lmMultiboxRing(cell, radius, scale) {
     var width = radius * LM_MB_RING_SIZE / 100;
     if (scale > 0) width = Math.max(width, LM_MB_RING_MIN_SCREEN_PX / scale);
     _lmMbRingOut.player = player;
-    _lmMbRingOut.color = LM_MB_RING_DEFAULT_COLORS[player];
+    _lmMbRingOut.color = lmMbSlotColor(player);
     _lmMbRingOut.width = Math.min(width, radius);
     return /** @type {LmMbRing} player set to a slot just above (0 returned null) */ (_lmMbRingOut);
 }
@@ -550,7 +571,7 @@ function lmMbMiniMapTrailStep(p, slot, b, m) {
     var tick = m.now - e.t >= LM_MINIMAP_TRAIL_MS;
     if (tick) e.t = m.now;
     /* (live: b is set) */
-    lmMiniMapTrail(m.ctx, e.pts, /** @type {LmMbBox} */ (b).x, /** @type {LmMbBox} */ (b).y, tick, m.map, m.r, m.l, m.n, LM_MB_RING_DEFAULT_COLORS[slot] || m.th.miniMapMyCellColor);
+    lmMiniMapTrail(m.ctx, e.pts, /** @type {LmMbBox} */ (b).x, /** @type {LmMbBox} */ (b).y, tick, m.map, m.r, m.l, m.n, lmMbSlotColor(slot) || m.th.miniMapMyCellColor);
 }
 /** one dot at b.x / b.y (b: a box, so no coordinate is passed as a number)
  * @param {LmMbMiniMapWalk} m
@@ -568,7 +589,7 @@ function lmMbMiniMapDot(m, b, slot, active) {
         ctx.strokeStyle = th.miniMapMyCellStrokeColor;
         ctx.stroke();
     }
-    ctx.fillStyle = LM_MB_RING_DEFAULT_COLORS[slot] || th.miniMapMyCellColor;
+    ctx.fillStyle = lmMbSlotColor(slot) || th.miniMapMyCellColor;
     ctx.fill();
 }
 /** @param {LmConnection | LmMbUnit} p
@@ -646,7 +667,7 @@ function lmMbOffscreenStep(p, slot, o) {
     if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y) || (pt.x >= 0 && pt.x <= o.w && pt.y >= 0 && pt.y <= o.h)) return;
     var m = o.list[o.n] || (o.list[o.n] = { x: 0, y: 0, slot: 0, color: '', label: '' });
     m.x = pt.x; m.y = pt.y; m.slot = slot;
-    m.color = LM_MB_RING_DEFAULT_COLORS[slot] || '#FFFFFF';
+    m.color = lmMbSlotColor(slot) || '#FFFFFF';
     if (o.dist) {
         if (!o.meOk) { o.meOk = true; lmPlayerPoint(false, false, o.me); }
         key = Math.round(Math.sqrt((b.x - o.me.x) * (b.x - o.me.x) + (b.y - o.me.y) * (b.y - o.me.y)) / 100);

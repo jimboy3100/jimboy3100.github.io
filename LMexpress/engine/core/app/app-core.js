@@ -1081,7 +1081,7 @@
                  * (lmMbPlayers.unitTo), no longer its flags (ingamespect.js 36 keeps both equal) */
                 st = lmMbStatus(p, true);
                 mass = st === 'alive' ? Math.round(+p.playerMass || 0) : 0;
-                var col = LM_MB_RING_DEFAULT_COLORS[slot] || '#fff', tip = 'P' + slot + ': ' + lmT(st === 'alive' ? 'game1.hud.mbAlive' : st === 'dead' ? 'game1.hud.mbDead' : st === 'connecting' ? 'game1.hud.mbConnecting' : 'game1.hud.mbOffline');
+                var col = lmMbSlotColor(slot) || '#fff', tip = 'P' + slot + ': ' + lmT(st === 'alive' ? 'game1.hud.mbAlive' : st === 'dead' ? 'game1.hud.mbDead' : st === 'connecting' ? 'game1.hud.mbConnecting' : 'game1.hud.mbOffline');
                 h += '<span class="lm-mb-chip lm-mb-' + st + (slot === cur ? ' lm-mb-sel' : slot === pendSlot ? ' lm-mb-pend' : '') + '" data-lm-mb-slot="' + slot + '" role="button" title="' + _lmG1e(tip) + '" aria-label="' + _lmG1e(tip) +
                     '" style="border-color:' + col + '"><i class="lm-mb-dot"></i><b style="color:' + col + '">P' + slot + '</b>' + (mass ? ' ' + mass : '') +
                     (p.slotId >= 3 ? '<span class="lm-mb-x" data-lm-mb-rm="' + slot + '" role="button" title="' + _lmG1e(lmT('game1.hud.mbRemove')) + '">×</span>' :
@@ -1621,7 +1621,7 @@
                      * many players are open, in that player's colour */
                     if (window.multiboxPlayerEnabled || legendmod.multiBoxPlayerExists) {
                         var _lmMbSl = window.multiboxPlayerEnabled ? lmMultiboxControlledPlayer() : 1;
-                        t += ' | <span style="color:' + (LM_MB_RING_DEFAULT_COLORS[_lmMbSl] || '#00E5FF') + ';font-weight:bold">[MB ' + _lmMbSl + '/' + (lmMbUnits(_lmMbList).length + 1) + ']</span>';
+                        t += ' | <span style="color:' + (lmMbSlotColor(_lmMbSl) || '#fff') + ';font-weight:bold">[MB ' + _lmMbSl + '/' + (lmMbUnits(_lmMbList).length + 1) + ']</span>';
                     }
                 }
                 if (defaultmapsettings.showStatsPPS && LM.pps > 0) {

@@ -98,6 +98,14 @@ check('core: P2 (right) and P4 (above) are off the screen, P3 on it, P1 controll
 const m2 = o.list.find(m => m.slot === 2), m4 = o.list.find(m => m.slot === 4);
 check('core: screen places through the frame transform ((x - camX) * zoom + w / 2)', near(m2.x, 3500) && near(m2.y, 400) && near(m4.x, 500) && near(m4.y, -3600));
 check('core: the slot colour the ring and the minimap dot use, label P<n>', m2.color === COLORS[2] && m4.color === COLORS[4] && m2.label === 'P2' && m4.label === 'P4');
+/* the colours chosen in the theme (Theme > Basic theming), read through lmMbSlotColor as the ring */
+{
+    ctx.defaultSettings = { mbRingColorP4: '#0a0b0c', mbRingColorP2: 'bad' };
+    const ot = core(), t2 = ot.list.find(m => m.slot === 2), t4 = ot.list.find(m => m.slot === 4);
+    check('core: the slot colour chosen in the theme (P4), the default for an invalid one (P2)', !!t2 && !!t4 && t4.color === '#0a0b0c' && t2.color === COLORS[2]);
+    delete ctx.defaultSettings;
+}
+o = core();
 run();
 check('drawn: one arrow each, P2 on the right edge pointing right, P4 on the top edge pointing up',
     arrows.length === 2 && near(byColor(COLORS[2])[0].a, 0) && near(byColor(COLORS[2])[0].x, 1000 - 26) &&

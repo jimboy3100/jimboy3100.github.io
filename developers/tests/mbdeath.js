@@ -1328,7 +1328,7 @@ function death(o) {
         ctx.window = ctx;
         ctx.document = { head: { appendChild: (el) => { ctx.css = el.textContent; } }, createElement: () => ({}), addEventListener: (type, fn, o) => lst.push({ type, fn, capture: o === true || !!(o && o.capture) }) };
         vm.createContext(ctx);
-        vm.runInContext(v4.slice(a, b) + '\n' + g1e + '\nfunction lmT(k) { return k; }\n' + v4.slice(v4.indexOf('var LM_MB_RING_DEFAULT_COLORS'), v4.indexOf('\n', v4.indexOf('var LM_MB_RING_DEFAULT_COLORS'))) + '\n' +
+        vm.runInContext(v4.slice(a, b) + '\n' + g1e + '\nfunction lmT(k) { return k; }\n' + v4.slice(v4.indexOf('var LM_MB_RING_DEFAULT_COLORS'), v4.indexOf('var LM_MB_RING_SIZE', v4.indexOf('var LM_MB_RING_DEFAULT_COLORS'))) + '\n' +
             ['function lmMultiboxControlledPlayer('].map((m) => block(v4, m)).join('\n') + '\n' +
             'var defaultmapsettings = window.defaultmapsettings = { multiboxAmount: 4 };\n' +
             'var legendmod = window.legendmod = { play: true, playerMass: 1234.4, multiBoxPlayerExists: true };\n' +
@@ -1342,6 +1342,12 @@ function death(o) {
             /lm-mb-dead" data-lm-mb-slot="3"/.test(h) && /P1<\/b> 1234/.test(h), chips);
         check('    ... the slot colours (one palette), x only on P3, + below the capacity (4)', /border-color:#00E5FF/.test(h) && /border-color:#A855F7/.test(h) &&
             (h.match(/data-lm-mb-rm/g) || []).length === 1 && /data-lm-mb-rm="3"/.test(h) && /data-lm-mb-add/.test(h));
+        /* the colours chosen in the theme (Theme > Basic theming), read through lmMbSlotColor as the ring */
+        const keepTheme = ctx.defaultSettings;
+        ctx.defaultSettings = { mbRingColorP2: '#0a1b2c', mbRingColorP3: 'rgb(1,2,3)' };
+        const hTheme = ctx.application._lmMbRosterHtml();
+        ctx.defaultSettings = keepTheme;
+        check('    ... the slot colour chosen in the theme (P2), the default for an invalid one (P3)', /border-color:#0a1b2c/.test(hTheme) && /color:#0a1b2c">P2/.test(hTheme) && /border-color:#A855F7/.test(hTheme), hTheme);
         mk(9, null);
         const h2 = ctx.application._lmMbRosterHtml();
         check('    ... a unit still connecting; at the capacity no +', /lm-mb-connecting" data-lm-mb-slot="4"/.test(h2) && !/data-lm-mb-add/.test(h2));
@@ -1435,7 +1441,7 @@ function death(o) {
         ctx.window = ctx;
         vm.createContext(ctx);
         vm.runInContext(heSrc, ctx);
-        vm.runInContext(v4.slice(a, b) + '\n' + g1e + '\nfunction lmT(k) { return k; }\n' + v4.slice(v4.indexOf('var LM_MB_RING_DEFAULT_COLORS'), v4.indexOf('\n', v4.indexOf('var LM_MB_RING_DEFAULT_COLORS'))) + '\n' +
+        vm.runInContext(v4.slice(a, b) + '\n' + g1e + '\nfunction lmT(k) { return k; }\n' + v4.slice(v4.indexOf('var LM_MB_RING_DEFAULT_COLORS'), v4.indexOf('var LM_MB_RING_SIZE', v4.indexOf('var LM_MB_RING_DEFAULT_COLORS'))) + '\n' +
             block(v4, 'function lmMultiboxControlledPlayer(') + '\n' +
             'var defaultmapsettings = window.defaultmapsettings = { multiboxAmount: 4 };\n' +
             'var legendmod = window.legendmod = { play: true, playerMass: 1234.4, multiBoxPlayerExists: true };\n' +

@@ -157,7 +157,7 @@ interface LmTextAtlas {
 }
 
 /* ---- page globals the render files use by their bare name ---- */
-/* multibox/mb-camera-hud.js (checked): LM_MB_RING_DEFAULT_COLORS, lmMultiboxRing and
+/* multibox/mb-camera-hud.js (checked): LM_MB_RING_DEFAULT_COLORS, lmMbSlotColor, lmMultiboxRing and
  * lmMultiboxRingPlayer are typed by its JSDoc */
 /* boot/runtime-globals.js: the split reach of the indicators (a ring of radius r * mult + offset);
  * the ring batches take its (offset, mult) pairs */

@@ -1197,7 +1197,7 @@
         },
         /* "Players glow": the profile of each Multibox player that plays now (_lmMbSlotState) glows
          * in the profile list. P1 and P2 in their profile's colour, as always; P3 on in their slot's
-         * colour, the one of their ring and roster chip (LM_MB_RING_DEFAULT_COLORS). A slot that does
+         * colour, the one of their ring and roster chip (lmMbSlotColor). A slot that does
          * not play (not opened, removed) does not glow, whatever the maximum. A profile two players
          * have glows for the first of them. */
         setProfileboxShadow() {
@@ -1210,13 +1210,13 @@
                 idx = slot === 1 ? this.selectedProfile : slot === 2 ? this.selectedOldProfile : s[slot - 1];
                 if (idx == null || done[idx] || !profiles[idx] || !this._lmMbSlotState(slot)) continue;
                 done[idx] = true;
-                col = slot <= 2 ? profiles[idx].color : (typeof LM_MB_RING_DEFAULT_COLORS !== 'undefined' && LM_MB_RING_DEFAULT_COLORS[slot]) || profiles[idx].color;
+                col = slot <= 2 ? profiles[idx].color : (typeof lmMbSlotColor === 'function' && lmMbSlotColor(slot)) || profiles[idx].color;
                 $("#profile-" + idx).css('box-shadow', slot <= 2 ? '0px 0px 20px' + col : '0px 0px 20px ' + col);
             }
         },
         /* The corner badges P1..P6 of the profile circles (#skins): one on the circle of each slot
          * that has a profile (lmMbProfileIdx, -1 none: an unassigned slot has no badge on any
-         * circle), in its slot's colour (LM_MB_RING_DEFAULT_COLORS, as the roster, the ring and the
+         * circle), in its slot's colour (lmMbSlotColor, as the roster, the ring and the
          * minimap), in the slot's state (_lmMbSlotState): controlled lm-mb-slot-ctl (a stronger
          * outline), plays (as it is), does not play lm-mb-slot-off (dimmed, dashed). Owner (MB-UI):
          * the separate P1..P6 panel above the circles (GP-13) is gone; the circles and their
@@ -1240,7 +1240,7 @@
             list.find('.lm-mb-slot-tag').remove();
             var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
             var s = Array.isArray(this.mbSlots) ? this.mbSlots : [], app = this;
-            var cols = typeof LM_MB_RING_DEFAULT_COLORS !== 'undefined' ? LM_MB_RING_DEFAULT_COLORS : null;
+            var slotCol = typeof lmMbSlotColor === 'function' ? lmMbSlotColor : null;
             /** @type {Record<string, number[]>} */
             var byProf = {}, slot, idx;
             /* each slot's profile is the one its player plays (lmMbProfileIdx, -1 none): P2 without
@@ -1255,7 +1255,7 @@
             Object.keys(byProf).forEach(function (k) {
                 var slots = byProf[k], primary = slots[0], st = 0, i;
                 for (i = 0; i < slots.length; i++) st = Math.max(st, app._lmMbSlotState(slots[i]));
-                var col = (cols && cols[primary]) || '#fff';
+                var col = (slotCol && slotCol(primary)) || '#fff';
                 var label = slots.map(function (n) { return 'P' + n; }).join('/');
                 var $a = $('#profile-' + k);
                 if (!$a.length) return;
@@ -2679,11 +2679,11 @@
                  * controlled outlined, a slot that does not play dimmed and dashed,
                  * still assignable. */
                 var maxSlot = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
-                var cols = typeof LM_MB_RING_DEFAULT_COLORS !== 'undefined' ? LM_MB_RING_DEFAULT_COLORS : null;
+                var slotCol = typeof lmMbSlotColor === 'function' ? lmMbSlotColor : null;
                 var $menu = $('<div class="lm-mb-slot-menu"></div>');
                 for (var sl = 1; sl <= maxSlot; sl++) {
                     var curIdx = sl === 1 ? app.selectedProfile : (app.mbSlots && app.mbSlots[sl - 1] != null ? app.mbSlots[sl - 1] : null);
-                    var col = (cols && cols[sl]) || '#fff', st = app._lmMbSlotState(sl);
+                    var col = (slotCol && slotCol(sl)) || '#fff', st = app._lmMbSlotState(sl);
                     var $btn = $('<button type="button" class="lm-mb-slot-btn"></button>')
                         .toggleClass('active', curIdx === profIdx)
                         .toggleClass('lm-mb-slot-off', !st)

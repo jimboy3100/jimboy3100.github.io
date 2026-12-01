@@ -1987,7 +1987,7 @@
                             var _lmTrNow = Date.now(), _lmTrTick = _lmTrNow - (this._lmTrailT || 0) >= LM_MINIMAP_TRAIL_MS;
                             if (_lmTrTick) this._lmTrailT = _lmTrNow;
                             lmMiniMapTrail(this.miniMapCtx, _lmTr, _lmTrX, _lmTrY, _lmTrTick, LM.mapSize, r, l, n,
-                                _lmTrMb ? LM_MB_RING_DEFAULT_COLORS[1] : defaultSettings.miniMapMyCellColor);
+                                _lmTrMb ? lmMbSlotColor(1) : defaultSettings.miniMapMyCellColor);
                         }
                     }
                     /* multibox: a dot for each of our players in its slot colour, with the setting each

@@ -848,7 +848,8 @@ tplIds.forEach(id => {
       J(read({ v: 1, slots: [0, 20, 4, 'x', 9] }, 10)) === '[0,null,4,null,9]');
     const rls = cut('function readLocalStorageJSON(key, fallbackValue) {', '/* ─── Persistent Skin & Audio Storage');
     const helpers = blk('function lmMbSlotsPack(slots) {') + '\n' + blk('function lmMbSlotsRead(raw, n) {') + '\n' +
-      src.slice(src.indexOf('var LM_MB_RING_DEFAULT_COLORS'), src.indexOf('\n', src.indexOf('var LM_MB_RING_DEFAULT_COLORS')));
+      /* the slot colours and their one reader (lmMbSlotColor), up to LM_MB_RING_SIZE */
+      src.slice(src.indexOf('var LM_MB_RING_DEFAULT_COLORS'), src.indexOf('var LM_MB_RING_SIZE', src.indexOf('var LM_MB_RING_DEFAULT_COLORS')));
     const all = ['        setProfile() {', '        _lmMbSlotsLoad(adopt) {', '        ensureMbSlots() {', '        syncFromMbSlots() {', '        eraseProfileboxShadow() {',
       '        setProfileboxShadow() {', '        _lmMbSlotState(sl) {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmMbNavSlot() {', '        selectProfile(value) {', '        setProfileCount() {']
       .filter((s) => (s !== '        _lmMbNavSlot() {' && s !== '        _lmRefreshP1ProfileSkin() {') || src.indexOf(s) >= 0).map(blk).join(',\n');
@@ -995,6 +996,13 @@ tplIds.forEach(id => {
       a.setProfileboxShadow();
       check('    ... P2 / P3 open (P3 above the maximum 2): P1 / P2 in their profile colour, P3 in its slot colour, P4 / P5 none (' + J(c.css) + ')',
         c.css['0'] === '0px 0px 20px#110010' && c.css['1'] === '0px 0px 20px#110011' && c.css['2'] === '0px 0px 20px ' + col[3] && c.css['3'] === '' && c.css['4'] === '');
+      /* P3's colour chosen in the theme (lmMbSlotColor, as its ring); P1 / P2 keep their profile colour */
+      const keepTheme = c.defaultSettings;
+      c.defaultSettings = { mbRingColorP1: '#999999', mbRingColorP3: '#334455' };
+      a.setProfileboxShadow();
+      c.defaultSettings = keepTheme;
+      check('    ... P3 in the slot colour chosen in the theme, P1 / P2 still in their profile colour (' + J(c.css) + ')',
+        c.css['0'] === '0px 0px 20px#110010' && c.css['1'] === '0px 0px 20px#110011' && c.css['2'] === '0px 0px 20px #334455');
       a.selectedOldProfile = 0; a.mbSlots = [0, 0, 0];
       a.setProfileboxShadow();
       check('    ... a profile of several players glows once, for the first of them', c.css['0'] === '0px 0px 20px#110010' && c.css['1'] === '' && c.css['2'] === '');

@@ -906,9 +906,9 @@
             if (want === _mbShown && bMb.textContent === want) return;
             _mbShown = want;
             bMb.textContent = want;
-            /* the player's colour, the one of its ring and roster chip (LM_MB_RING_DEFAULT_COLORS; p: a player slot, 1-6) */
-            var pal = window.LM_MB_RING_DEFAULT_COLORS;
-            bMb.style.borderColor = want === '\u21C4' ? '' : pal && pal[/** @type {PlayerSlotId} */ (p)] ? pal[/** @type {PlayerSlotId} */ (p)] + '99' : p === 1 ? 'rgba(1,217,204,.6)' : 'rgba(255,165,0,.6)';
+            /* the player's colour, the one of its ring and roster chip (lmMbSlotColor; p: a player slot, 1-6) */
+            var col = typeof window.lmMbSlotColor === 'function' ? window.lmMbSlotColor(p) : '';
+            bMb.style.borderColor = want === '\u21C4' ? '' : col ? col + '99' : p === 1 ? 'rgba(1,217,204,.6)' : 'rgba(255,165,0,.6)';
         }
         function buildMbButton() {
             if (bMb && bMb.parentNode) bMb.parentNode.removeChild(bMb);

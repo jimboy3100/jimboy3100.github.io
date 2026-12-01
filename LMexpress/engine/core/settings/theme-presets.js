@@ -775,6 +775,15 @@ var defaultSettings = {
     mVirusStrokeColor: '#b95959',
     foodColor: '#47517a',
     teammatesIndColor: '#ffffff',
+    /* the colour of each multibox player slot P1..P6 (Theme > Basic theming): its ring, minimap
+     * marker, roster chip and boxes, read through lmMbSlotColor (mb-camera-hud.js); the defaults
+     * are LM_MB_RING_DEFAULT_COLORS (developers/tests/overlayfx.js keeps them equal) */
+    mbRingColorP1: '#FF2FD6',
+    mbRingColorP2: '#00E5FF',
+    mbRingColorP3: '#A855F7',
+    mbRingColorP4: '#10B981',
+    mbRingColorP5: '#FFB020',
+    mbRingColorP6: '#FF5A36',
     cursorTrackingColor: '#ffffff',
     splitRangeColor: '#ffffff',
     enemyBSTEDColor: '#8000ff', //Sonia2

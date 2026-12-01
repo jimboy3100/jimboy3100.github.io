@@ -222,10 +222,15 @@ check('three players: the second unit (number 5) is P3, not P2', ind(5, [spec(1)
 {
   const u4 = { number: 9, player: true, slotId: 4 };
   ctx.lmMbPlayers = { bySource: new Map([[9, u4]]) };
-  ctx.LM_MB_RING_DEFAULT_COLORS = { 1: '#FF2FD6', 2: '#00E5FF', 3: '#A855F7', 4: '#10B981' };
+  /* the real slot colours' one reader (lmMbSlotColor), reading mbc.defaultSettings (the theme) */
+  const mbc = { defaultSettings: null };
+  vm.runInNewContext(main.slice(main.indexOf('var LM_MB_RING_DEFAULT_COLORS'), main.indexOf('var LM_MB_RING_SIZE')) + '; this.f = lmMbSlotColor;', mbc);
+  ctx.lmMbSlotColor = mbc.f;
   check('slots: P4 stays P4 when P3 is gone, its border in the P4 colour', ind(9, [unit(2), u4]) === 'P4' && vm.runInContext('bMb.style.borderColor', ctx) === '#10B98199');
   check('slots: the main player P1 in its colour', ind(null, [unit(2), u4]) === 'P1' && vm.runInContext('bMb.style.borderColor', ctx) === '#FF2FD699');
-  delete ctx.lmMbPlayers; delete ctx.LM_MB_RING_DEFAULT_COLORS;
+  mbc.defaultSettings = { mbRingColorP4: '#abc' };
+  check('slots: P4 in the colour chosen in the theme (#abc as #aabbcc)', ind(9, [unit(2), u4]) === 'P4' && vm.runInContext('bMb.style.borderColor', ctx) === '#aabbcc99', vm.runInContext('bMb.style.borderColor', ctx));
+  delete ctx.lmMbPlayers; delete ctx.lmMbSlotColor;
 }
 
 // ── decision 8: the phone buttons while the main player (P1) is dead or spectating. The real Split,

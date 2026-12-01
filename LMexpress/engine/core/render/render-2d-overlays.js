@@ -875,7 +875,7 @@
          *                       its connection number (16 and more with Full Map tiles open)
          *   Pn est.             a unit without food yet: its estimated server view (from its size)
          *                       P1 and the units are drawn in their slot's colour while multibox
-         *                       runs (LM_MB_RING_DEFAULT_COLORS, as their ring, minimap dot and
+         *                       runs (lmMbSlotColor, as their ring, minimap dot and
          *                       roster chip; the player you control is shown apart, not here)
          *   Viewport# n         a spectator connection's server view: its server camera (opcode 17)
          *                       and the measured view for its scale (spect.js lmServerViewSize; live,
@@ -914,7 +914,7 @@
             /* MB-R21: skip drawing the main viewport rectangle when the main player is dead
              * and multibox is active (its world updates are suppressed, so the rectangle
              * would show a stale position and clutter the viewport display) */
-            if (Number.isFinite(LM.srvViewMinX) && !(mbOn && window.mainPlayerDeadMbActive && lmMbMainHeld())) this.drawViewport(ctx, 'P1', LM.srvViewMinX, LM.srvViewMinY, LM.srvViewMaxX, LM.srvViewMaxY, mbOn ? LM_MB_RING_DEFAULT_COLORS[1] : seenColor, 15);
+            if (Number.isFinite(LM.srvViewMinX) && !(mbOn && window.mainPlayerDeadMbActive && lmMbMainHeld())) this.drawViewport(ctx, 'P1', LM.srvViewMinX, LM.srvViewMinY, LM.srvViewMaxX, LM.srvViewMaxY, mbOn ? lmMbSlotColor(1) : seenColor, 15);
             var list = window.spects || (typeof spects !== "undefined" ? spects : null);
             if (!list || !list.length) return;
             var sizeOf = typeof window.lmServerViewSize === 'function' ? window.lmServerViewSize : null;
@@ -936,7 +936,7 @@
                     /* 0 is a valid coordinate (the map centre): only a missing centre skips the unit */
                     if (!legendmod.multiBoxPlayerExists || !sp.playerCellIDs || !sp.playerCellIDs.length ||
                         !Number.isFinite(sp.playerX) || !Number.isFinite(sp.playerY)) continue;
-                    var slot = lmMbSlotOf(sp), label = 'P' + slot, slotColor = LM_MB_RING_DEFAULT_COLORS[slot] || seenColor;
+                    var slot = lmMbSlotOf(sp), label = 'P' + slot, slotColor = lmMbSlotColor(slot) || seenColor;
                     if (seen) {
                         this.drawViewport(ctx, label, seen.minX, seen.minY, seen.maxX, seen.maxY, slotColor, 15);
                     } else if (sizeOf) {

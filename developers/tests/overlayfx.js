@@ -209,10 +209,10 @@ const textClassSrc = block(src, src.indexOf('function irenderfromagario()')) +
     (labelFamilyAt < 0 ? '' : '\n' + block(src, labelFamilyAt + 1));
 const autoHideSrc = block(src, src.indexOf('setAutoHideCellInfo(t) {'));
 /* the multibox ring rule and the skin gate cell.draw uses (absent in older versions) */
-const ringSrc = ['lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMultiboxRing', 'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey'].map((n) => {
+const ringSrc = ['lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMbSlotColor', 'lmMultiboxRing','lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey'].map((n) => {
     const i = src.indexOf('\nfunction ' + n + '(');
     return i < 0 ? '' : block(src, i + 1);
-}).join('\n') + '\n' + ['LM_MB_RING_DEFAULT_COLORS', 'LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_SIZE', '_lmMbRingOut', '_lmColorIntCache', '_lmDl', '_lmDlVirus'].map((n) => {
+}).join('\n') + '\n' + ['LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_SIZE', '_lmMbRingOut', '_lmColorIntCache', '_lmDl', '_lmDlVirus'].map((n) => {
     const m = new RegExp('\\nvar ' + n + ' = [^\\n]*').exec(src);
     return m ? m[0].slice(1) : '';
 }).join('\n');
@@ -347,8 +347,10 @@ function paintSkin(ctx, c) {
     return node;
 }
 const nullCtx = { drawImage() { } };
-const lmRing = new Function('window', 'defaultmapsettings', 'function lmMultiboxControlledPlayer() { return 1; }\n' + ringSrc +
-    '\nreturn typeof lmMultiboxRing === "function" ? lmMultiboxRing : function () { return null; };')(window, ms);
+/* the player you control: 1, or the slot a check puts in window._lmTestCtl; the theme (ds) holds the
+ * slot colours (lmMbSlotColor) */
+const lmRing = new Function('window', 'defaultmapsettings', 'defaultSettings', 'function lmMultiboxControlledPlayer() { return window._lmTestCtl || 1; }\n' + ringSrc +
+    '\nreturn typeof lmMultiboxRing === "function" ? lmMultiboxRing : function () { return null; };')(window, ms, ds);
 /* realText: the cell's real nick / mass rasters (drawNick, drawMass), as the overlay has them
  * for a WebGL cell with an FB badge or effect; otherwise the label model of the GL layer */
 function paintCellCanvas(c, ctx, realText) {
@@ -685,18 +687,48 @@ check('FB badge on an own cell with a multibox ring: WebGL, badge > ring in the 
     R._glSkinFrame++;
     check('  a frame where the cell has no GL badge: in the ring pass again', R.buildWebGLMultiboxRingData([LM.cells], d9, 4) === 1);
 }
-/* the ring is fixed: only on the player you control (player 1 here), its colour, 6% of the radius; old ring settings do nothing */
+/* the ring: only on the player you control (player 1 here), 6% of the radius, in that player's
+ * colour (Theme > Basic theming mbRingColorP1..P6 through lmMbSlotColor, the default when unset or
+ * invalid); old gameplay ring settings do nothing */
 (function () {
-    const keep = Object.assign({}, ms);
+    const keep = Object.assign({}, ms), keepC = ds.mbRingColorP1;
+    const defs = new Function(ringSrc + '\nreturn LM_MB_RING_DEFAULT_COLORS;')();
+    check('slot colours: the theme defaults are the ring defaults (P1-P6)',
+        [1, 2, 3, 4, 5, 6].every((n) => typeof ds['mbRingColorP' + n] === 'string' && ds['mbRingColorP' + n] === defs[n]), JSON.stringify(defs));
     Object.assign(ms, { mbRingsP1: false, mbRingsP2: true, mbRingSizeP1: 50, mbRingColorP1: '#000000' });
-    const own = lmRing({ isPlayerCell: true }, 100, 1), unit = lmRing({ spectator: 1, isPlayerCellMulti: true }, 100, 1);
+    const own = Object.assign({}, lmRing({ isPlayerCell: true }, 100, 1)), unit = lmRing({ spectator: 1, isPlayerCellMulti: true }, 100, 1);
     LM.multiBoxPlayerExists = false;
     const solo = lmRing({ isPlayerCell: true }, 100, 1);
     LM.multiBoxPlayerExists = true;
+    /* another player controlled: player 1's cells have no ring */
+    window._lmTestCtl = 2;
+    const other = lmRing({ isPlayerCell: true }, 100, 1);
+    window._lmTestCtl = 0;
+    /* a colour of the player's choice, then a #rgb one, then invalid stored values */
+    ds.mbRingColorP1 = '#123abc';
+    const custom = lmRing({ isPlayerCell: true }, 100, 1).color;
+    ds.mbRingColorP1 = '#a0b';
+    const short = lmRing({ isPlayerCell: true }, 100, 1).color;
+    const bad = ['red', 'rgba(1,2,3,1)', '#12345', '#fff" x="', 5, null, undefined].map((v) => { ds.mbRingColorP1 = v; return lmRing({ isPlayerCell: true }, 100, 1).color; });
+    ds.mbRingColorP1 = keepC;
     Object.keys(ms).forEach((k) => { if (!(k in keep)) delete ms[k]; });
     Object.assign(ms, keep);
-    check('multibox ring: on the player you control only, its fixed colour and width; none without multibox',
-        own && own.player === 1 && own.color === '#FF2FD6' && Math.abs(own.width - 6) < 1e-9 && unit === null && solo === null, JSON.stringify([own, unit, solo]));
+    check('multibox ring: on the player you control only, its default colour and fixed width; none without multibox',
+        own.player === 1 && own.color === '#FF2FD6' && Math.abs(own.width - 6) < 1e-9 && unit === null && solo === null && other === null, JSON.stringify([own, unit, solo, other]));
+    check('multibox ring: the colour chosen in the theme (#rgb as #rrggbb), the default for an invalid stored value',
+        custom === '#123abc' && short === '#aa00bb' && bad.every((c) => c === '#FF2FD6'), JSON.stringify([custom, short, bad]));
+    /* the WebGL ring instance takes the chosen colour, parsed once per colour, and follows a change */
+    friend.isPlayerCell = true;
+    const d9 = new Float32Array(9), rgb = () => Array.from(d9.subarray(4, 7)).map((v) => Math.round(v * 255)).join(',');
+    R._glSkinFrame++;
+    ds.mbRingColorP1 = '#102030';
+    const put1 = R._lmMbRingPut(friend, d9, 0), c1 = rgb();
+    ds.mbRingColorP1 = '#405060';
+    const put2 = R._lmMbRingPut(friend, d9, 0), c2 = rgb();
+    ds.mbRingColorP1 = keepC;
+    const put3 = R._lmMbRingPut(friend, d9, 0), c3 = rgb();
+    check('multibox ring (WebGL instance): the chosen colour, a change shown at once, back to the default',
+        put1 && put2 && put3 && c1 === '16,32,48' && c2 === '64,80,96' && c3 === '255,47,214', [c1, c2, c3].join(' | '));
 })();
 friend._webglRendered = false; friend.isPlayerCell = false; strokes.on = false; LM.multiBoxPlayerExists = false;
 /* high DPI, resize */
