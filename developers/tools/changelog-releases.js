@@ -1,24 +1,26 @@
 #!/usr/bin/env node
 /* Release notes from the git history: changelog.html gets an anchor (#v3701) for every released
- * build that has none yet, newest first, and rss.xml lists the newest releases of the page.
- * A build is released by its "Version 3.xxx" commit; its date is that commit's date and its notes
+ * build that has none yet, including gaps in older history, newest first. rss.xml lists every
+ * release of the page with a matching version commit. Run with full Git history.
+ * A build is released by its "Version 3.xxx" or "Legend Mod 3.xxx:" commit; its date is that commit's date and its notes
  * are the subjects of the commits since the build before it (commits that change only developer
  * files, such as tests, tools and notes, are left out). The project facts (knowledge graph in its
  * three formats, llms-full.txt, the home page's structured data) then give the newest build of the
  * page as Legend Mod's softwareVersion. Run it after a "Version 3.xxx" commit:
- *   node developers/tools/changelog-releases.js          (writes changelog.html and rss.xml)
+ *   node developers/tools/changelog-releases.js          (writes changelog, RSS, pages and sitemap)
  *   node developers/tools/changelog-releases.js --check  (exit 1 when they are not up to date)
- * The functions are exported for developers/tests/releasefacts.js. */
+ * The functions are exported for focused release verification. */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const cp = require('child_process');
+const { planEditorial } = require('./site/editorial-news');
 
 const REPO = path.resolve(__dirname, '..', '..');
-const RSS_ITEMS = 20;
 const git = (repo, args) => cp.execFileSync('git', ['-C', repo].concat(args), { encoding: 'utf8', maxBuffer: 1 << 28 });
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+const RELEASE_SUBJECT = /^(?:Version (\d\.\d{3})\b|Legend Mod (\d\.\d{3}):)/;
 const anchorOf = (v) => 'v' + v.replace('.', '');
 const versionOf = (id) => id.slice(1, 2) + '.' + id.slice(2);
 
@@ -26,9 +28,9 @@ const versionOf = (id) => id.slice(1, 2) + '.' + id.slice(2);
  * number given twice counts from its newest commit */
 function releases(repo) {
     const seen = {};
-    git(repo, ['log', '--format=%H%x09%aI%x09%s', '--grep=^Version [0-9]\\.[0-9][0-9][0-9]']).split('\n').forEach((l) => {
-        const p = l.split('\t'), m = /^Version (\d\.\d{3})\b/.exec(p[2] || '');
-        if (m && !seen[m[1]]) seen[m[1]] = { v: m[1], hash: p[0], iso: p[1], date: p[1].slice(0, 10) };
+    git(repo, ['log', '--format=%H%x09%aI%x09%s', '--grep=^Version [0-9]\\.[0-9][0-9][0-9]', '--grep=^Legend Mod [0-9]\\.[0-9][0-9][0-9]:']).split('\n').forEach((l) => {
+        const p = l.split('\t'), m = RELEASE_SUBJECT.exec(p[2] || ''), v = m && (m[1] || m[2]);
+        if (v && !seen[v]) seen[v] = { v, hash: p[0], iso: p[1], date: p[1].slice(0, 10) };
     });
     return Object.keys(seen).map((k) => seen[k]).sort((a, b) => parseFloat(a.v) - parseFloat(b.v));
 }
@@ -36,14 +38,14 @@ function releases(repo) {
 /* what a "Version 3.xxx" commit says besides the number ("Version 3.618 - Theme/HUD fixes, ..." ->
  * "Theme/HUD fixes, ..."), '' for the number alone */
 function versionText(subject) {
-    let t = subject.replace(/^Version \d\.\d{3}\b\s*/, '');
+    let t = subject.replace(RELEASE_SUBJECT, '').trim();
     if (/^\(.*\)$/.test(t)) t = t.slice(1, -1);
     return t.replace(/^[-;:,]\s*/, '').trim();
 }
 
 /* a commit that players do not see: only developer files, a build number alone, or only line endings */
 function devOnly(subject, files) {
-    if (/^Version \d\.\d{3}\b/.test(subject)) return !versionText(subject);
+    if (RELEASE_SUBJECT.test(subject)) return !versionText(subject);
     if (/\bno line of code changes\b/i.test(subject)) return true;
     return files.length > 0 && files.every((f) => /^developers\//.test(f) || /\.md$/i.test(f));
 }
@@ -52,7 +54,7 @@ function devOnly(subject, files) {
  * sentence, and a tag from its words */
 function noteOf(subject) {
     let area = '', rest = subject.trim().replace(/^(fix|feat|seo|perf|docs|chore)(\([^)]*\))?:\s*/i, '');
-    if (/^Version \d\.\d{3}\b/.test(rest)) rest = versionText(rest);
+    if (RELEASE_SUBJECT.test(rest)) rest = versionText(rest);
     /* a file or code name (ogario.v4.js, skinsAndDeals) keeps its case */
     const cap = (s) => /^\S*\.\S|^[a-z]+[A-Z]/.test(s) ? s : s.charAt(0).toUpperCase() + s.slice(1);
     const m = /^([A-Za-z0-9][^:;]{1,58}?): (.+)$/.exec(rest);
@@ -110,8 +112,8 @@ function titleOf(notes) {
 function blockOf(rel, prev, notes) {
     const li = notes.length ? notes.map((n) => '            <li><span class="tag tag-' + n.tag + '">' + TAGS[n.tag] + '</span> ' +
         (n.area ? '<strong>' + esc(n.area) + '</strong> — ' : '') + esc(n.text) + '</li>') :
-        ['            <li><span class="tag tag-change">Change</span> New build number; the code changes are on <a href="https://github.com/jimboy3100/jimboy3100.github.io/compare/' +
-            prev.hash.slice(0, 8) + '...' + rel.hash.slice(0, 8) + '" target="_blank" rel="noopener">GitHub</a></li>'];
+        ['            <li><span class="tag tag-change">Change</span> New build number; the code changes are on <a href="https://github.com/jimboy3100/jimboy3100.github.io/' +
+            (prev ? 'compare/' + prev.hash.slice(0, 8) + '...' + rel.hash.slice(0, 8) : 'commit/' + rel.hash) + '" target="_blank" rel="noopener">GitHub</a></li>'];
     /* English only: the notes are commit subjects (lang, and no language pack keys: data-i18n-off) */
     return ['    <div class="version" id="' + anchorOf(rel.v) + '" lang="en" data-i18n-off="release notes from the git history">',
         '        <div class="version-header">',
@@ -125,20 +127,41 @@ function blockOf(rel, prev, notes) {
 const ANCHOR = /<div class="version" id="(v\d+)"[^>]*>/g;
 const anchors = (html) => { const a = []; let m; ANCHOR.lastIndex = 0; while ((m = ANCHOR.exec(html))) a.push(m[1]); return a; };
 
-/* changelog.html with every released build that has no anchor yet (above the newest one), and
+/* changelog.html with every released build that has no anchor yet, in version order, and
  * with each release's date element giving the date of its "Version" commit */
 function updateChangelog(repo, html) {
     const rels = releases(repo), byV = {};
     rels.forEach((r) => { byV[r.v] = r; });
-    const have = anchors(html).map(versionOf);
-    const newest = have.length ? Math.max.apply(null, have.map(parseFloat)) : 0;
+    const have = new Set(anchors(html).map(versionOf));
+    if (!have.size) throw new Error('No release blocks in changelog template');
     const seen = new Set(changelogEntries(html).reduce((a, e) => a.concat(e.items), []));
-    let add = '';
-    for (let i = 1; i < rels.length; i++) {
-        if (parseFloat(rels[i].v) > newest) add = blockOf(rels[i], rels[i - 1], notesOf(repo, rels[i - 1], rels[i], seen)) + add;
+    for (let i = 0; i < rels.length; i++) {
+        const rel = rels[i];
+        if (have.has(rel.v)) continue;
+        const prev = rels[i - 1];
+        // The earliest recorded release has no known previous release boundary.
+        // Use its own commit subject rather than guessing which older commits belong to it.
+        const subject = prev ? '' : git(repo, ['show', '-s', '--format=%s', rel.hash]).trim();
+        // A release commit can explicitly document its changes in a bulleted body.
+        const body = prev ? '' : git(repo, ['show', '-s', '--format=%b', rel.hash]);
+        const bullets = body.split(/^[-*] /m).slice(1).map((text) => text.replace(/\s+/g, ' ').trim()).filter(Boolean);
+        const notes = prev ? notesOf(repo, prev, rel, seen) : bullets.length ? bullets.map((text) => {
+            // Preserve explicit historical release notes, including clauses that commit-subject summaries shorten.
+            const m = /^([^:]{1,60}): (.+)$/.exec(text);
+            return { area: m ? m[1] : '', text: m ? m[2] : text, tag: noteOf(text).tag };
+        }) : versionText(subject) ? [noteOf(subject)] : [];
+        const block = blockOf(rel, prev, notes);
+        const re = /^    <div class="version" id="(v\d+)"[^>]*>[\s\S]*?^    <\/div>\r?\n/gm;
+        let m, at = -1, end = -1;
+        while ((m = re.exec(html))) {
+            end = re.lastIndex;
+            if (parseFloat(versionOf(m[1])) < parseFloat(rel.v)) { at = m.index; break; }
+        }
+        if (at < 0 && end < 0) throw new Error('Cannot locate release block boundaries');
+        if (at < 0) { at = end; html = html.slice(0, at) + '\n' + block + html.slice(at); }
+        else html = html.slice(0, at) + block + html.slice(at);
+        have.add(rel.v);
     }
-    const first = html.indexOf('    <div class="version" id="');
-    if (add) html = first >= 0 ? html.slice(0, first) + add + html.slice(first) : html;
     return html.replace(/(<div class="version" id="(v\d+)"[^>]*>(?:(?!<div class="version" )[\s\S])*?)<span\b[^>]*class="version-date"[^>]*>[^<]*<\/span>/g, (all, head, id) => {
         const r = byV[versionOf(id)];
         return r ? head + '<time class="version-date" datetime="' + r.date + '">' + r.date + '</time>' : all;
@@ -163,12 +186,24 @@ function changelogEntries(html) {
 }
 
 const rfc822 = (iso) => new Date(iso).toUTCString().replace(/GMT$/, '+0000');
-/* rss.xml with the newest releases of changelog.html, each dated by its "Version" commit */
+/* Complete RSS archive of changelog.html, newest first, dated by matching "Version" commits.
+ * Keep the original links/GUIDs and bounded per-item summaries for existing feed readers. */
 function updateRss(repo, rss, html) {
     const byV = {};
     releases(repo).forEach((r) => { byV[r.v] = r; });
-    const entries = changelogEntries(html).filter((e) => byV[e.v]).slice(0, RSS_ITEMS);
-    if (!entries.length) return rss;
+    const entries = changelogEntries(html);
+    if (!entries.length) throw new Error('No releases found in changelog');
+    const seen = new Set();
+    let previousVersion = Infinity;
+    for (const e of entries) {
+        if (!byV[e.v]) throw new Error('Missing version commit for ' + e.v + '; refusing to truncate the feed');
+        if (seen.has(e.id)) throw new Error('Duplicate release anchor: ' + e.id);
+        if (parseFloat(e.v) >= previousVersion) throw new Error('Release order is invalid at ' + e.v);
+        if (!e.title || e.date !== byV[e.v].date) throw new Error('Missing title or mismatched release date: ' + e.v);
+        previousVersion = parseFloat(e.v);
+        seen.add(e.id);
+    }
+    if (seen.size !== Object.keys(byV).length) throw new Error('Missing release entries; refusing to truncate the feed');
     const items = entries.map((e) => {
         let d = e.items.join(' · ');
         if (d.length > 600) d = d.slice(0, 600).replace(/\s+\S*$/, '') + '…';
@@ -182,9 +217,87 @@ function updateRss(repo, rss, html) {
             '    </item>'].join('\n');
     }).join('\n\n');
     const a = rss.indexOf('    <item>'), b = rss.lastIndexOf('</item>');
-    if (a < 0 || b < 0) return rss;
+    if (a < 0 || b < a) throw new Error('Cannot locate existing RSS items');
     rss = rss.slice(0, a) + items + rss.slice(b + '</item>'.length);
     return rss.replace(/<lastBuildDate>[^<]*<\/lastBuildDate>/, '<lastBuildDate>' + rfc822(byV[entries[0].v].iso) + '</lastBuildDate>');
+}
+
+// Static release pages are derived from the same changelog, never from a second notes database.
+const SITE = 'https://www.legendmod.ml';
+const releasePath = (e) => 'releases/' + e.id + '.html';
+const releaseUrl = (e) => SITE + '/' + releasePath(e);
+// Editorial heuristic, not a Google ranking rule: thin build notices remain accessible
+// but are excluded from indexing and the sitemap until they have meaningful release notes.
+function indexableRelease(e) {
+    return new Set(e.items).size >= 3 && e.items.join(' ').length >= 250;
+}
+function linkReleasePages(html) {
+    return html.replace(/(<div class="version" id="(v\d+)"[^>]*>)([\s\S]*?\n    <\/div>)/g,
+        (all, head, id, body) => {
+            const label = '<span class="version-number">v' + versionOf(id) + '</span>';
+            const link = '<a href="/releases/' + id + '.html">' + label + '</a>';
+            if (body.includes(link)) return all;
+            if (!body.includes(label)) throw new Error('Missing version label: ' + id);
+            return head + body.replace(label, link);
+        });
+}
+function releasePage(e, r) {
+    if (!/^v\d{4}$/.test(e.id) || !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) throw new Error('Invalid release: ' + e.id);
+    const url = releaseUrl(e), title = 'Legend Mod v' + e.v + ': ' + (e.title || 'Build update');
+    const summary = ('Release notes for Legend Mod v' + e.v + '. ' + e.items.join(' ')).slice(0, 155).trim();
+    const indexable = indexableRelease(e);
+    const data = { '@context': 'https://schema.org', '@type': 'TechArticle',
+        '@id': url + '#release-notes', url, headline: title, description: summary,
+        mainEntityOfPage: url, inLanguage: 'en', genre: 'Software release notes',
+        isPartOf: { '@type': 'WebPage', '@id': SITE + '/changelog.html' },
+        about: { '@type': 'SoftwareApplication', '@id': url + '#software-release', name: 'Legend Mod', softwareVersion: e.v,
+            isPartOf: { '@id': SITE + '/#app' } } };
+    // The commit date identifies the software release, not the creation date of this generated page.
+    // Do not claim a publication/modification date or author that we cannot verify.
+    const json = JSON.stringify(data, null, 2).replace(/</g, '\\u003c');
+    const notes = e.items.map((n) => '      <li>' + esc(n) + '</li>').join('\n');
+    return ['<!DOCTYPE html>', '<html lang="en">', '<head>', '  <meta charset="UTF-8">',
+        '  <meta name="viewport" content="width=device-width, initial-scale=1">',
+        '  <title>' + esc(title) + '</title>', '  <meta name="description" content="' + esc(summary) + '">',
+        '  <meta name="robots" content="' + (indexable ? 'index, follow' : 'noindex, follow') + '">',
+        '  <link rel="canonical" href="' + url + '">',
+        '  <link rel="alternate" type="application/rss+xml" title="Legend Mod Changelog" href="' + SITE + '/rss.xml">',
+        '  <link rel="stylesheet" href="/css/website/public-site.css">',
+        '  <link rel="icon" href="/favicon.ico">',
+        '  <meta property="og:site_name" content="Legend Mod">',
+        '  <meta property="og:type" content="website">',
+        '  <meta property="og:title" content="' + esc(title) + '">',
+        '  <meta property="og:description" content="' + esc(summary) + '">',
+        '  <meta property="og:url" content="' + url + '">',
+        '  <script type="application/ld+json">', json, '  </script>', '</head>',
+        '<body class="lm-web-doc">', '  <main lang="en" data-i18n-off="English release notes from the git history">',
+        '    <p><a href="/">Legend Mod</a> / <a href="/changelog.html#' + e.id + '">Changelog</a></p>',
+        '    <h1>' + esc(title) + '</h1>',
+        '    <p>Release date: <time datetime="' + r.date + '">' + r.date + '</time></p>',
+        '    <h2>Release notes</h2>', '    <ul>', notes, '    </ul>',
+        '    <p><a href="https://github.com/jimboy3100/jimboy3100.github.io/commit/' + r.hash + '">Version commit on GitHub</a></p>',
+        '    <p><a href="/changelog.html">All releases</a> | <a href="/rss.xml">RSS</a> | <a href="/play.html">Play Legend Mod</a></p>',
+        '  </main>', '</body>', '</html>', ''].join('\n');
+}
+function releasePages(entries, rels) {
+    const byV = new Map(rels.map((r) => [r.v, r]));
+    return Object.fromEntries(entries.map((e) => [releasePath(e), releasePage(e, byV.get(e.v))]));
+}
+function updateSitemap(xml, entries) {
+    const start = '  <!-- BEGIN GENERATED RELEASE URLS -->', end = '  <!-- END GENERATED RELEASE URLS -->';
+    const a = xml.indexOf(start), b = xml.indexOf(end);
+    if ((a < 0) !== (b < 0) || (a >= 0 && b < a)) throw new Error('Invalid sitemap release markers');
+    const block = [start, ...entries.filter(indexableRelease).map((e) =>
+        '  <url><loc>' + releaseUrl(e) + '</loc></url>'), end].join('\n');
+    if (a >= 0) xml = xml.slice(0, a) + block + xml.slice(b + end.length);
+    else {
+        const at = xml.lastIndexOf('</urlset>');
+        if (at < 0) throw new Error('Invalid sitemap');
+        xml = xml.slice(0, at) + block + '\n' + xml.slice(at);
+    }
+    const day = entries[0].date;
+    return xml.replace(/(<loc>https:\/\/www\.legendmod\.ml\/changelog\.html<\/loc><lastmod>)([\d-]+)(<\/lastmod>)/,
+        (all, p, d, suffix) => p + (day && day > d ? day : d) + suffix);
 }
 
 /* Where the project facts give Legend Mod's build (the #app entity's softwareVersion): file -> the
@@ -220,30 +333,51 @@ function updateBuildFacts(repo, v, day) {
     return out;
 }
 
-module.exports = { releases, devOnly, noteOf, notesOf, titleOf,anchors, versionOf, anchorOf, changelogEntries, updateChangelog, updateRss, rfc822, BUILD_FACTS, buildFacts, updateBuildFacts };
+module.exports = { releases, devOnly, noteOf, notesOf, titleOf,anchors, versionOf, anchorOf, changelogEntries, updateChangelog, updateRss, rfc822, linkReleasePages, releasePages, indexableRelease, updateSitemap, BUILD_FACTS, buildFacts, updateBuildFacts };
 
 if (require.main === module) {
     const check = process.argv.indexOf('--check') >= 0;
+    if (git(REPO, ['rev-parse', '--is-shallow-repository']).trim() === 'true') {
+        console.error('Release generation requires full Git history (unshallow the checkout first).');
+        process.exit(1);
+    }
     const lf = (s) => s.replace(/\r\n/g, '\n');
     const cl = path.join(REPO, 'changelog.html'), rs = path.join(REPO, 'rss.xml');
     const html = lf(fs.readFileSync(cl, 'utf8')), rss = lf(fs.readFileSync(rs, 'utf8'));
-    const html2 = updateChangelog(REPO, html), rss2 = updateRss(REPO, rss, html2);
-    const newest = changelogEntries(html2)[0] || {};
+    const html2 = linkReleasePages(updateChangelog(REPO, html)), rss2 = updateRss(REPO, rss, html2);
+    const entries = changelogEntries(html2), newest = entries[0] || {};
+    const pages = releasePages(entries, releases(REPO));
+    const sitemap = lf(fs.readFileSync(path.join(REPO, 'sitemap.xml'), 'utf8'));
     const facts = newest.v ? updateBuildFacts(REPO, newest.v, newest.date) : {};
-    const stale = [html2 !== html && 'changelog.html', rss2 !== rss && 'rss.xml'].concat(Object.keys(facts)).filter(Boolean);
+    const homepageOriginal = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8');
+    const homepage = facts['index.html'] || homepageOriginal;
+    const editorial = planEditorial(REPO, entries, lf(homepage), updateSitemap(sitemap, entries));
+    const sitemap2 = editorial.sitemap;
+    if (editorial.homepage !== lf(homepage)) facts['index.html'] = homepage.includes('\r\n') ? editorial.homepage.replace(/\n/g, '\r\n') : editorial.homepage;
+    Object.assign(pages, editorial.pages);
+    const dir = path.join(REPO, 'releases');
+    if (fs.existsSync(dir)) for (const name of fs.readdirSync(dir)) {
+        if (/^v\d{4}\.html$/.test(name) && !Object.hasOwn(pages, 'releases/' + name))
+            throw new Error('Orphaned public release URL: ' + name + '; refusing to delete');
+    }
+    const newsDir = path.join(REPO, 'news');
+    if (fs.existsSync(newsDir)) for (const name of fs.readdirSync(newsDir)) {
+        if (/^[a-z0-9]+(?:-[a-z0-9]+)*\.html$/.test(name) && !Object.hasOwn(pages, 'news/' + name))
+            throw new Error('Orphaned public editorial URL: ' + name + '; refusing to delete');
+    }
+    const changedPages = Object.keys(pages).filter((f) => !fs.existsSync(path.join(REPO, f)) || lf(fs.readFileSync(path.join(REPO, f), 'utf8')) !== pages[f]);
+    const stale = [html2 !== html && 'changelog.html', rss2 !== rss && 'rss.xml', sitemap2 !== sitemap && 'sitemap.xml', changedPages.length && changedPages.length + ' release/editorial pages'].concat(Object.keys(facts)).filter(Boolean);
     if (check) {
-        console.log(stale.length ? 'not up to date: ' + stale.join(', ') : 'changelog.html, rss.xml and the build in the project facts are up to date');
+        console.log(stale.length ? 'not up to date: ' + stale.join(', ') : 'changelog.html, rss.xml, release/editorial pages, sitemap and project facts are up to date');
         process.exit(stale.length ? 1 : 0);
     }
     Object.keys(facts).forEach((f) => fs.writeFileSync(path.join(REPO, f), facts[f]));
-    if (html2 !== html) {
-        fs.writeFileSync(cl, html2);
-        /* the sitemap gives the day of the newest release as the page's last change */
-        const sm = path.join(REPO, 'sitemap.xml'), day = (changelogEntries(html2)[0] || {}).date;
-        const xml = fs.readFileSync(sm, 'utf8');
-        const xml2 = xml.replace(/(<loc>https:\/\/www\.legendmod\.ml\/changelog\.html<\/loc><lastmod>)([\d-]+)(<\/lastmod>)/, (a, p, d, s) => p + (day && day > d ? day : d) + s);
-        if (xml2 !== xml) fs.writeFileSync(sm, xml2);
-    }
+    if (html2 !== html) fs.writeFileSync(cl, html2);
+    if (sitemap2 !== sitemap) fs.writeFileSync(path.join(REPO, 'sitemap.xml'), sitemap2);
+    changedPages.forEach((f) => {
+        fs.mkdirSync(path.dirname(path.join(REPO, f)), { recursive: true });
+        fs.writeFileSync(path.join(REPO, f), pages[f]);
+    });
     if (rss2 !== rss) fs.writeFileSync(rs, rss2);
     console.log(stale.length ? 'updated: ' + stale.join(', ') + ' (' + (anchors(html2).length - anchors(html).length) + ' new releases)' : 'nothing to update');
 }

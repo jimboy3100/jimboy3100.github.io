@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Legend Mod v3.699: Performance diagnostics, Phones &amp; Bot servers</title>
+  <meta name="description" content="Release notes for Legend Mod v3.699. Performance diagnostics — a packet gap (no world update) still going on when the connection closes or the server chang">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://www.legendmod.ml/releases/v3699.html">
+  <link rel="alternate" type="application/rss+xml" title="Legend Mod Changelog" href="https://www.legendmod.ml/rss.xml">
+  <link rel="stylesheet" href="/css/website/public-site.css">
+  <link rel="icon" href="/favicon.ico">
+  <meta property="og:site_name" content="Legend Mod">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Legend Mod v3.699: Performance diagnostics, Phones &amp; Bot servers">
+  <meta property="og:description" content="Release notes for Legend Mod v3.699. Performance diagnostics — a packet gap (no world update) still going on when the connection closes or the server chang">
+  <meta property="og:url" content="https://www.legendmod.ml/releases/v3699.html">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://www.legendmod.ml/releases/v3699.html#release-notes",
+  "url": "https://www.legendmod.ml/releases/v3699.html",
+  "headline": "Legend Mod v3.699: Performance diagnostics, Phones & Bot servers",
+  "description": "Release notes for Legend Mod v3.699. Performance diagnostics — a packet gap (no world update) still going on when the connection closes or the server chang",
+  "mainEntityOfPage": "https://www.legendmod.ml/releases/v3699.html",
+  "inLanguage": "en",
+  "genre": "Software release notes",
+  "isPartOf": {
+    "@type": "WebPage",
+    "@id": "https://www.legendmod.ml/changelog.html"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "@id": "https://www.legendmod.ml/releases/v3699.html#software-release",
+    "name": "Legend Mod",
+    "softwareVersion": "3.699",
+    "isPartOf": {
+      "@id": "https://www.legendmod.ml/#app"
+    }
+  }
+}
+  </script>
+</head>
+<body class="lm-web-doc">
+  <main lang="en" data-i18n-off="English release notes from the git history">
+    <p><a href="/">Legend Mod</a> / <a href="/changelog.html#v3699">Changelog</a></p>
+    <h1>Legend Mod v3.699: Performance diagnostics, Phones &amp; Bot servers</h1>
+    <p>Release date: <time datetime="2026-11-27">2026-11-27</time></p>
+    <h2>Release notes</h2>
+    <ul>
+      <li>Performance diagnostics — a packet gap (no world update) still going on when the connection closes or the server changes is listed in the events with its time up to then</li>
+      <li>Phones — the multibox button (gear panel option) shows the swap sign again once no multibox unit is left</li>
+      <li>Bot servers — fix buffer.length crash, remove unrequested orbit logic and position reporting</li>
+      <li>User Scripts — a plugin loaded again in its slot (Load once more, or an edited version) runs one copy, and its Runs at start switch stops it</li>
+      <li>User Scripts — Erase script on a slot whose plugin runs stops the plugin, as turning the slot off does, with the same message</li>
+      <li>Multibox ring colours — a script that sets a ring colour the old way (as a gameplay setting, application.setSettings) sets the theme colour again, with its colour box in Theme &gt; Basic theming and the saved theme</li>
+      <li>Performance diagnostics — a freeze's breakdown also times the trimming of the waiting skin jobs (skin job trim), and its skin jobs count includes the skins waiting for an image decode, which the waiting-job cap counts too</li>
+      <li>Show viewports with Full Map (full spectator) open — the spectators' boxes (Viewport# 1, 2 ...) never appeared when Show viewports was already on, because the first frame drew them before their connections had a view and kept that empty place for good</li>
+      <li>Phones — the clock (Settings &gt; Stats &gt; Show current time) is on the screen again, at the top centre</li>
+      <li>Reusable bot-server lifecycle — reset state on stop instead of process.exit</li>
+    </ul>
+    <p><a href="https://github.com/jimboy3100/jimboy3100.github.io/commit/c0eb539077a78c4fc854b50295405234a291421b">Version commit on GitHub</a></p>
+    <p><a href="/changelog.html">All releases</a> | <a href="/rss.xml">RSS</a> | <a href="/play.html">Play Legend Mod</a></p>
+  </main>
+</body>
+</html>

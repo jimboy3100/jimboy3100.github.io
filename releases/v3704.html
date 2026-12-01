@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Legend Mod v3.704: Profile badges removed, Replay recording &amp; HUD</title>
+  <meta name="description" content="Release notes for Legend Mod v3.704. Profile badges removed — the Badges line in the profile stats (18 badges in tiers from the account stats: games, highe">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://www.legendmod.ml/releases/v3704.html">
+  <link rel="alternate" type="application/rss+xml" title="Legend Mod Changelog" href="https://www.legendmod.ml/rss.xml">
+  <link rel="stylesheet" href="/css/website/public-site.css">
+  <link rel="icon" href="/favicon.ico">
+  <meta property="og:site_name" content="Legend Mod">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Legend Mod v3.704: Profile badges removed, Replay recording &amp; HUD">
+  <meta property="og:description" content="Release notes for Legend Mod v3.704. Profile badges removed — the Badges line in the profile stats (18 badges in tiers from the account stats: games, highe">
+  <meta property="og:url" content="https://www.legendmod.ml/releases/v3704.html">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://www.legendmod.ml/releases/v3704.html#release-notes",
+  "url": "https://www.legendmod.ml/releases/v3704.html",
+  "headline": "Legend Mod v3.704: Profile badges removed, Replay recording & HUD",
+  "description": "Release notes for Legend Mod v3.704. Profile badges removed — the Badges line in the profile stats (18 badges in tiers from the account stats: games, highe",
+  "mainEntityOfPage": "https://www.legendmod.ml/releases/v3704.html",
+  "inLanguage": "en",
+  "genre": "Software release notes",
+  "isPartOf": {
+    "@type": "WebPage",
+    "@id": "https://www.legendmod.ml/changelog.html"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "@id": "https://www.legendmod.ml/releases/v3704.html#software-release",
+    "name": "Legend Mod",
+    "softwareVersion": "3.704",
+    "isPartOf": {
+      "@id": "https://www.legendmod.ml/#app"
+    }
+  }
+}
+  </script>
+</head>
+<body class="lm-web-doc">
+  <main lang="en" data-i18n-off="English release notes from the git history">
+    <p><a href="/">Legend Mod</a> / <a href="/changelog.html#v3704">Changelog</a></p>
+    <h1>Legend Mod v3.704: Profile badges removed, Replay recording &amp; HUD</h1>
+    <p>Release date: <time datetime="2026-11-28">2026-11-28</time></p>
+    <h2>Release notes</h2>
+    <ul>
+      <li>Profile badges removed — the Badges line in the profile stats (18 badges in tiers from the account stats: games, highest mass, mass consumed, time alive, level, and on Expanding Land #1 and players eaten), its badge window, the &quot;Badge unlocked&quot; toast and…</li>
+      <li>Replay recording — the fix for a replay token typed into the Join box only worked when a connect happened while the player was typing (the held value)</li>
+      <li>HUD — the &quot;Show NO FOCUS when the game window is not active&quot; switch (noFocusHud) is removed with its functionality</li>
+      <li>Settings &gt; Zoom — &quot;Zoom glide speed&quot; (zoomSmooth) is removed</li>
+      <li>Bots button (the trophy in the row of round buttons) shows again on agar.io arenas (FFA, Experimental, Teams, Party...): since 935223d87 it was hidden on every server, and the bots panel it opens is the only place to start the…</li>
+      <li>Theme presets — My themes is part of them and the Theme workshop window is gone</li>
+      <li>Home page — the New options line no longer lists the desktop notification when someone mentions you (that option is removed), 16 languages</li>
+      <li>Adaptive performance, Performance mode and presets — a choice by hand wins, the same value changes nothing, Undo preset keeps what it could not put back</li>
+      <li>Multibox ring — the FAQ (all 16 languages, the page and its search snippet), the feature list and the settings overview still named ring options (rings around the units, P1/P2 colour, size, active-only) that went with the Multibox rings category</li>
+      <li>HUD and performance options cut down to one place each</li>
+      <li>Full Map ghost cells — the verified coverage no longer makes new arrays every frame. drawGhostCells reads the server view of every verified open spectator (Spect._lmServerViewDisplay) each frame a ghost on screen has no cell of its player, and every…</li>
+      <li>Multibox and Full Map — the units' viruses stay listed when the main socket's world is dropped</li>
+      <li>Expanding Land — a server switch or a lost connection ends the spawn gate</li>
+      <li>World updates — an own last cell eaten in an update whose cell records or remove list are cut short still ends the life</li>
+      <li>Instant replay removed — the &quot;Instant replay length&quot; setting (instantReplaySecs, its Settings &gt; Replays slider, its NEW badge, its &quot;needs Record replays&quot; mark and its server note), the Instant replay hotkey (hk-instantReplay), and in Replay Studio its…</li>
+      <li>Phones and tablets — the HUD scale (Theme &gt; HUD scale and, since the HUD pinch on the open menu goes the same way, every pinch) no longer changes the size of the leaderboard and the teamboard that the phone sets itself. setHudScale wrote a plain…</li>
+      <li>Home page — the update note no longer lists the NO FOCUS warning among the new options (that option is removed), English text</li>
+      <li>Custom macros removed — the Custom macros window (3 slots of split / feed / wait / move steps, Settings &gt; Macros button), its module ogario/modules/macroeditor.js, the Custom macro 1-3 hotkeys and the phone M1-M3 buttons…</li>
+      <li>Settings — one path for a value</li>
+      <li>Home page Updates — the two notes that still named the removed &quot;Zoom glide speed&quot; slider (the build 3.547 fix list and the New sliders line) no longer list it, English text only (the other languages follow at the next translation pass)</li>
+      <li>Optimized mass switch removed (&quot;Optimized mass (+/-2%) OR Merge timer (BETA)&quot;, Settings &gt; Mass): the cell mass text is always drawn again only after a 2% change…</li>
+      <li>Settings &gt; Expanding Land — the four other options that work only on Expanding Land moved there from Settings &gt; Stats, next to Reduced motion: World Size, Decay Info and Server Hz (parts of the stats line, still dimmed while the stats line is off) and Hide…</li>
+      <li>WebGL multibox rings left the wrong blend on the premultiplied game canvas: drawWebGLMultiboxRings set blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA), so the alpha channel blended as SRC_ALPHA too and that state stayed for the…</li>
+      <li>WebGL nicknames were drawn at CSS-pixel resolution and stretched by the device pixel ratio, so they were blurry on phones and with High DPI while Canvas2D nicks were sharp: drawWebGLCellText chose the nick raster size from the…</li>
+      <li>WebGL label pass and frame start no longer allocate on every frame: about 22 KB per frame with 200 labelled cells (~1.4 MB/s of garbage at 60 FPS, so steady young-generation GCs during play) came from strings rebuilt for every…</li>
+      <li>WebGL acceleration turned off no longer keeps the WebGL layer working: renderFrame still cleared the full-screen WebGL2 canvas (colour and depth) every frame, the empty canvas stayed in the page above the Canvas2D world and was…</li>
+      <li>Size symbols on opponents — an old saved value no longer turns Relative mass on</li>
+      <li>Quests — no more &quot;Activating quest...&quot; / &quot;Quest activated! Type: ...&quot; toasts on every server change</li>
+      <li>Bots — Bots AI is a switch in the bots panel (click, or Enter / Space, on the &quot;Bots AI&quot; line): on, the bots play by themselves (eat food, flee bigger cells and viruses, split on smaller ones), off, they follow the mouse</li>
+      <li>Enlarge-minimap and gamepad leftovers — My themes (ogario/modules/mythemes.js) still read and cleared the enlarged minimap width (Settings._lmMiniBigOrig), which nothing sets since that hotkey was removed (6f1c45f21)</li>
+      <li>Stream mode and Streamer preset tips no longer describe the removed stream overlay: the Stream mode button tip said the stream overlay leaves out your nick, skin, server, player names and chat text, and the Streamer preset tip…</li>
+      <li>Settings — the 25 FPS menu cap is removed completely</li>
+      <li>HUD positions are set in the HUD editor only (Theme &gt; HUD &gt; Edit HUD)</li>
+    </ul>
+    <p><a href="https://github.com/jimboy3100/jimboy3100.github.io/commit/d801d191a96999f84ece90de4b764edadbf46111">Version commit on GitHub</a></p>
+    <p><a href="/changelog.html">All releases</a> | <a href="/rss.xml">RSS</a> | <a href="/play.html">Play Legend Mod</a></p>
+  </main>
+</body>
+</html>

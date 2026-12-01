@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Legend Mod v3.703: Settings, Choose Language &amp; Game Over card</title>
+  <meta name="description" content="Release notes for Legend Mod v3.703. Garix cell updates (opcode 16) with a malformed packet — every section and record is checked against the bytes left be">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://www.legendmod.ml/releases/v3703.html">
+  <link rel="alternate" type="application/rss+xml" title="Legend Mod Changelog" href="https://www.legendmod.ml/rss.xml">
+  <link rel="stylesheet" href="/css/website/public-site.css">
+  <link rel="icon" href="/favicon.ico">
+  <meta property="og:site_name" content="Legend Mod">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Legend Mod v3.703: Settings, Choose Language &amp; Game Over card">
+  <meta property="og:description" content="Release notes for Legend Mod v3.703. Garix cell updates (opcode 16) with a malformed packet — every section and record is checked against the bytes left be">
+  <meta property="og:url" content="https://www.legendmod.ml/releases/v3703.html">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://www.legendmod.ml/releases/v3703.html#release-notes",
+  "url": "https://www.legendmod.ml/releases/v3703.html",
+  "headline": "Legend Mod v3.703: Settings, Choose Language & Game Over card",
+  "description": "Release notes for Legend Mod v3.703. Garix cell updates (opcode 16) with a malformed packet — every section and record is checked against the bytes left be",
+  "mainEntityOfPage": "https://www.legendmod.ml/releases/v3703.html",
+  "inLanguage": "en",
+  "genre": "Software release notes",
+  "isPartOf": {
+    "@type": "WebPage",
+    "@id": "https://www.legendmod.ml/changelog.html"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "@id": "https://www.legendmod.ml/releases/v3703.html#software-release",
+    "name": "Legend Mod",
+    "softwareVersion": "3.703",
+    "isPartOf": {
+      "@id": "https://www.legendmod.ml/#app"
+    }
+  }
+}
+  </script>
+</head>
+<body class="lm-web-doc">
+  <main lang="en" data-i18n-off="English release notes from the git history">
+    <p><a href="/">Legend Mod</a> / <a href="/changelog.html#v3703">Changelog</a></p>
+    <h1>Legend Mod v3.703: Settings, Choose Language &amp; Game Over card</h1>
+    <p>Release date: <time datetime="2026-11-28">2026-11-28</time></p>
+    <h2>Release notes</h2>
+    <ul>
+      <li>Garix cell updates (opcode 16) with a malformed packet — every section and record is checked against the bytes left before it is read or applied</li>
+      <li>Sigmally cell updates (opcode 16) with a malformed packet — every record is checked against the bytes left before it is read or applied</li>
+      <li>Settings — the note under a setting that does not work on the connected server names that server (&quot;Not available on this server (Senpa)&quot;)</li>
+      <li>Choose Language — the rest of the Settings tab takes the new language at once, as after a reload: the named fields (Hide chat messages containing, Snapped directions), the presets row…</li>
+      <li>Choose Language — Theme &gt; HUD text size keeps the &quot;: &quot; between its name and its value (it read &quot;...HUD scale)1.00&quot; after a change), and the Teamboard logo text field takes the new language (it stayed in the language the page was loaded in)</li>
+      <li>Game Over card — a language change while it is open (Choose Language, or the language of the site the game is shown in) puts its title, the stat names, the Watch killer button, the icons' tooltips and the invite link's Copy into the new language…</li>
+      <li>Command Centre — a name too long for its row (cut with &quot;...&quot; in German, Russian, Bulgarian and Greek, such as Edit HUD with its explanation) shows the whole name as its tooltip</li>
+      <li>Cells whose colour is a string that is no colour (for example '#f80ff' or '#NaNNaNNaN') are drawn by Canvas2D with the same neutral fallback as by WebGL, the grey / gradient of a cell without colour</li>
+      <li>My custom colour — turning it off gives your cells their own colour again (the colour of your nick, else the server's)</li>
+      <li>Team colours (Legend Mod chat relay) colour a teammate's cells only when the teammate sent a colour</li>
+      <li>The colour Legend Mod remembers per nick (so all cells of a player have one colour) is kept for one server connection: it was kept for the whole page session, so a nick seen once in a wrong colour (for example black) on one…</li>
+      <li>WebGL — a black colour setting for the filled circles (ghost cells) and the bubbles (split direction, cursor) is drawn black</li>
+      <li>Performance diagnostics name the cause of black or colourless cells</li>
+      <li>My custom colour turned off — also when a Full Map spectator or multibox connection had remembered your nick with the profile colour, your cells and your next pieces take the server colour (that remembered colour made them keep the profile colour)</li>
+      <li>Performance diagnostics — world updates of the main connection are counted per connection…</li>
+      <li>Performance diagnostics — an opcode 16 world update whose parser throws an error other than a buffer overread is counted once, as a rejected world update</li>
+      <li>Replay Studio clips cut from after a &quot;clear all&quot; play like the full replay from that moment: the clip took the packets from that checkpoint on only, so the map border, the leaderboard, the camera and the Expanding Land beacon…</li>
+      <li>Command Centre — no more 1 s timer re-adding the Tools tab button</li>
+      <li>Accessibility — no more 2 s poll of the settings</li>
+      <li>Notification centre — no 2 s timer while its option is off</li>
+      <li>Analytics — no more 1 s timer</li>
+      <li>HUD editor — with the keyboard focus left on the page under it (a clicked minimap icon), the arrow keys move the selected box again and Esc closes the editor</li>
+      <li>HUD editor opened over a window that closes on Esc (Settings profiles, Theme workshop, Custom macros): Esc closes the editor only, the next Esc that window</li>
+      <li>Settings switches — one click runs the setting once</li>
+      <li>Mass format from 12.3k to exact (Settings &gt; Mass) — the mass on the cells drawn by the Canvas renderer (WebGL off, cell shadows, the Canvas fallback) changes at once</li>
+      <li>Settings &gt; Respawn — the &quot;Spawn special effects&quot; switch is gone</li>
+      <li>Settings &gt; Line split help — it says to set Line split on a key or a mouse button in the Hotkeys window</li>
+      <li>Home page, tips for a steadier FPS — &quot;Set Mass format to Short (12.3k)&quot; instead of the &quot;Short mass&quot; option, which is that choice of Settings &gt; Mass now (all 16 languages)</li>
+      <li>Settings profiles saved before hotkeys were merged keep those keys: a key on Open the Lab opens User Scripts, on a zoom bookmark goes to its zoom level and on Screenshot mode is Show/hide HUD…</li>
+      <li>Settings profiles — the list of what a profile changes names Mass format and Stats position once</li>
+      <li>Choose Language — the Theme tab's Leaderboard logo text field keeps its own name after a change (the language pack handler gave it the Teamboard logo text name, twice, and left the Teamboard field alone)</li>
+      <li>Full Map — one player cell is drawn once and keeps one colour. agar.io gives every connection its own colour for one player…</li>
+      <li>Spectating, then playing — the spawn ends free spectate and World Spectate on every server (only Sigmally did)</li>
+      <li>Camera lock (spectate) — joining another server or a reconnect releases it, as it already did when you play</li>
+      <li>Spectate modes keep the free spectate flag the way the server has it</li>
+      <li>Settings &gt; Voice &gt; Voice language — choosing All takes the language chosen before off the speech recognition at once (the page's language is used, as at start)</li>
+      <li>Export / Import Settings also carry Settings &gt; Voice (the voice prefix and the voice language)</li>
+      <li>Settings profiles — a profile (also Undo and a backup) with another Scan Trick 'Snapped directions' shows it in Settings &gt; Scan Trick</li>
+      <li>Bots download — agario-bots.zip is built from the current bot server files</li>
+      <li>Theme &gt; HUD images (leaderboard, team list, minimap) are on the HUD on every load: they came only from the last step of LMexpress.js's start, so the HUD showed seconds without them on a slow load and none at all for the whole…</li>
+      <li>Feed and page descriptions without &quot;the best agar.io extension&quot;: rss.xml, the changelog's og:description and the FAQ's description and dcterms.description now describe Legend Mod as the browser client and extension for…</li>
+      <li>Changelog — the releases v3.570 to v3.701 have their anchors (#v3570 ... #v3701), newest first, in the page's format</li>
+      <li>Project facts give today's versions — Legend Mod build 3.701 (the knowledge graph in JSON-LD, Turtle and RDF/XML and llms-full.txt said 3.629; the home page's structured data gave the same #app entity the userscript's 1.9), Legend Express extension 1.8.5 as released…</li>
+      <li>Changelog and project facts for build 3.702 — its release (#v3702, 2026-11-27) on the changelog and first in rss.xml, and 3.702 as Legend Mod's softwareVersion in the knowledge graph (JSON-LD, Turtle, RDF/XML), llms-full.txt and the home page's structured data, written by…</li>
+      <li>Senpa, Imsolo / Agar2 and leaderboard packets cut short or malformed: no half-applied records</li>
+      <li>Legend Express — two agar.io tabs loading at the same time (a restored session, two party or server links opened together) no longer take each other's launch link</li>
+      <li>Video skins — a video skin sent with the cell (Expanding Land sends each player's skin address with the cell) plays on it</li>
+      <li>Skin collections — a skin link typed without https:// into &quot;Skin URL to keep&quot; (as players paste i.imgur.com/... links, or an imgur page link) is kept as the address the skin field plays it with, so its card shows the picture</li>
+      <li>Hide skin URL (turned on by the Streamer preset or a settings profile): the eye button next to the skin field is shown while the address is hidden, and a click or tap shows it again</li>
+      <li>Profile colour — a colour picked with the colour square of the skin field is saved in the selected profile at once, like the nick, tag and skin</li>
+      <li>Legend Express userscript 1.9 — a start while agar.io's page was still being read, after its first scripts had run, now gets the same recovery as a late start (one guarded reload, or where reloading does not help, agar.io's timers and frames cancelled).…</li>
+      <li>Legend Express userscript 1.9 — a script that another extension put in agar.io's page (from an extension, blob: or data: address, set to run in order) no longer makes an on-time start count as one after agar.io's scripts had run</li>
+      <li>Theme &gt; HUD images stay after a chat command's image also when LMexpress.js's start threw: the troll and Team5 commands put the player's image back from the variables leadbimg, teambimg and minimapbckimg, which stay &quot;&quot; for the…</li>
+      <li>Knowledge base (knowledge/resources.json) — the Skin Checker, Skin Rotator and Nicknames entries link to the real pages (skins/skinchecker.html, skinrotator.html, nicks/)</li>
+      <li>Performance diagnostics — a packet gap is called one of rejected world updates only when compressed frames were rejected in it</li>
+      <li>Legend Express userscript 1.9 on Firefox with Greasemonkey 4 (and other managers that run a script in their content mode): agar.io stayed on screen and its game ran instead of Legend Mod</li>
+      <li>Website in the Legend Mod theme — fields, hints and the closed lists readable on every page</li>
+      <li>Chat box Active users / Muted users lists and the mute / unmute answers show also when the Notification centre mutes its Other category: they are the answer to the player's own click, but were held back like any toast of that…</li>
+      <li>Chat with a right-to-left nick (Arabic, Hebrew) in the chat box and the chat popups: the nick stays before the message</li>
+      <li>Teammates and team waves on the same spot across agar.io connections: every connection has its own map scale (full borders 14073..14211 wide), and positions (opcode 30) and waves (opcode 45) were sent in the connection's own…</li>
+      <li>Old copies removed from ExampleScripts/, agarscripts/ and extras/loader/: snapshots of other clients (the Dead Mod site mirror, the Agarvaii client, HSLO v6, the AgarTool and agar.io decoded bundles, imsolo, Pion), scratch code…</li>
+      <li>Renderer — no allocation per cell per frame in drawLegendWorldDeformedCanvasCell, _lmGlMarks and _lmMarkCtx. drawLegendWorldDeformedCanvasCell (every Canvas2D-drawn cell, every frame) read arguments, which made every call allocate the…</li>
+      <li>Bots panel redesign and quick HUDs as tabs</li>
+      <li>Bots and Battle Royale HUDs — no timers, no address tip, theme colours</li>
+      <li>Bots download — agario-bots.zip rebuilt with the current botcore.js (no fake message 5) and README</li>
+      <li>Quick HUD buttons — the bots and Battle Royale buttons get their state on every sync (no cache of the last state; the sync runs on events only now), so a button made after an earlier sync is shown or hidden too</li>
+      <li>Team colours — a nameless piece (ejected mass, a piece without a name) of a server colour two nicks have keeps that server colour also when one of them is a teammate whose colour came over the relay after both were seen</li>
+      <li>World updates on agar.io, Expanding Land and private servers (opcode 16, plain and compressed in 255): a packet cut short no longer applies half of a section</li>
+      <li>Expanding Land and private-server leaderboards (opcode 49) from a packet cut short keep the previous board</li>
+      <li>Performance diagnostics — an agar.io, Expanding Land or private-server world update (opcode 16, plain or compressed in 255) whose eat list is longer than the packet is counted as a rejected world update, like any other cut-short one</li>
+      <li>Skins load through one resolver — ogario/skinresolver.js turns every skin id or skin URL into the URL to load, the one key it is cached under and a short list of genuinely different places to try, and loadSkin, getImg, getLink, vanillaskins, the own vanilla /…</li>
+      <li>Skin gallery (skins/index.html) — its 701 pictures are asked on www.legendmod.ml directly, the copy-to-field URL included</li>
+      <li>Skin download scripts (scripts/download_vanilla_skins.ps1, download_missing_skins.ps1) never bring back a copy: a name the skin registry resolves to another file counts as present, a name that differs only in case from a file is…</li>
+      <li>Skin resolver stand-in (used while ogario/skinresolver.js is not loaded): an uploaded skin id gives the same custom-skin URL as the resolver and loadSkin: custom_ab and %custom_ab both ask skin_custom_ab.png</li>
+      <li>Show/hide HUD (Alt+H) — dying while the HUD is hidden opens the menu where you can see and use it, on every server (also the Expanding Land death screen)</li>
+      <li>Settings search — HUD text size is found again since it moved to Theme &gt; HUD (typing its name listed nothing)</li>
+      <li>Changelog release titles end where a phrase ends — a release whose notes have no short area took the first six words of its first note, so 15 titles stopped mid-phrase (&quot;The Lab is part of the&quot;, &quot;Replay Studio plays every replay and&quot;, &quot;Resolve 6 P1 bugs - edge&quot;).…</li>
+      <li>Settings &gt; Helpers — Bubble indicators, Split prediction and Ghost cells info are dimmed and say what they need while Opponents rings, Cursor tracking or Ghost cells is off</li>
+      <li>Settings and Theme sliders on a shrunk menu (phones, and windows too short for the menu): a click on the track puts the knob under the pointer and a dragged knob stays under the finger</li>
+      <li>Settings &gt; Stats — Ping jitter is dimmed and says it needs FPS while FPS is off (the ping and its jitter are written after the FPS, so switched on alone it did nothing and nothing said why), and a dimmed option names the outermost switch that is…</li>
+      <li>Settings &gt; Chat &gt; Disable chat also stops the chat of Expanding Land and other private servers (their chat packet): its lines still went over the cells as chat bubbles, gave mention notifications and reached the companion page…</li>
+      <li>Settings &gt; Food &gt; Auto hide food - mass turned off brings back at once the food it hid (over 1000 mass, or when spectating)</li>
+      <li>Settings &gt; Minimap — the &quot;Rotate Map&quot; switch is gone</li>
+      <li>Discover window — it no longer opens by itself after an update, and its &quot;Show after updates&quot; switch is gone</li>
+      <li>Ghost cells — one switch</li>
+      <li>Developer console — switched in the Performance diagnostics window (Developer console: on / off) instead of a switch among the player settings in Settings &gt; Performance, right next to the button that opens that window</li>
+      <li>Chat translation — a reader at the bottom of the chat box stays at the bottom when the translation of the last message comes…</li>
+      <li>Settings catalog (knowledge/settings.json) — every setting is listed once, in the section of the Settings tab that has it…</li>
+      <li>Phones — a held Feed button stops when the chat box opens (it kept feeding under the keyboard), when you die (with auto respawn it fed the new life; a multibox unit still playing keeps it) and on a server change</li>
+      <li>Phones — the ping choice (hold the ping button) stays on the screen with longer translations</li>
+      <li>Phones — the buttons of the left row (AutoPlay, pause, chat, wave, gear and the optional ones) take a tap in a 44 px circle around their 40 px look, which stays as it was</li>
+      <li>Phones — the death and server change events are listened to only while the Feed button is held (to stop it)</li>
+      <li>Phone control editor on a phone held upright (412 px wide) — the control choice and its opacity slider are narrower, so the bar keeps two rows</li>
+      <li>Bots panel and Battle Royale HUD — a settings profile that has the bots panel open no longer shows it while its button is hidden</li>
+      <li>Bots README — the browser bots paragraph no longer says to click &quot;Connect&quot; (the Bots panel has no Connect button: Start and Fill Lobby connect by themselves)</li>
+      <li>Score and time alive after a server change or a lost connection: the next life starts at 0</li>
+      <li>Kill feed and death recap — the eats of one player's cells keep adding up when a split, a virus or another eat came between them</li>
+      <li>Stopwatch (Settings &gt; Stats &gt; Show stopwatch) — a pause keeps the time up to the moment it is pressed</li>
+      <li>Mass format (Settings &gt; Mass) — Exact and Auto also apply to the team list and its total, the leaderboard mass, the target, the followed cell, the ghost cells, the mass in the browser tab title and (Exact) the Game Over card and its image</li>
+      <li>Replay Studio opened with no recording yet — the instant replay length list shows the length set in Settings</li>
+      <li>Join box — a reconnect while an address is typed leaves the typing alone</li>
+      <li>Replays — a reconnect while an address is being typed in the Join box records into the connected server's slot</li>
+      <li>Replays — the recording name falls back to the Join box's own value (as before) whenever the box does not keep the player's typing, also without a box element</li>
+      <li>Skin resolver — level skins show their picture again, and the teammate target HUD and the top-5 skins list find skins kept under the resolver's key</li>
+      <li>Level skins on cells and in the owned skins list use the configuration's picture: a level skin id (%choco_golem_level_1, skin_deranged_level_2) is looked up in VanillaSkinUrlMap first and only then guessed from the base name</li>
+      <li>Performance diagnostics (recording) — a freeze also says how long the skins still queued have waited (for their canvases, for their GPU upload) and how many bitmap decodes are going on with their bytes, and how busy the jelly collision index was: its fullest bucket…</li>
+      <li>Home page language list — the closed box keeps its own white box with dark text again (taken out in dae3e751 as a copy of the language list's own rule)</li>
+      <li>Settings &gt; Helpers — Cursor tracking and Split prediction are now dimmed and say &quot;No effect while on: Bubble cursor tracker&quot; while that switch is on</li>
+      <li>Legend Clan announcement articles (29.12.2025) — the logo animation is a lossless animated WebP (18.7 MB) instead of the 24.6 MB GIF</li>
+      <li>Media cleanup — removed six unused files (26 MB) after a search of every file, of the whole history and of the expandingland, legendworld-help, LegendWorld and deltav4 repositories: banners/FAYiz/fayizbackground.jpg…</li>
+      <li>Legend Clan pictures with two copies of the same bytes — the clan slideshow loads banners/Lcclan6.png (the clan page's gallery shows it too, so the page downloads it once) instead of its copy iconLcclanpic1.png, and the old clan page copy in Lc/PROJETOX.HTML/original loads…</li>
+      <li>Fayiz promo pictures — banners/FAYiz/Donate-Box_goodwill.png (used only by the deleted extras/banneranimatedFayiz3.html) and banners/FAYiz/FayizBig.jpg (never named by any file in the history or by another repository) are removed and recorded in…</li>
+      <li>Project X clan page and the websites-updated article — eight big PNG pictures (mido, junk, junk1, prod, weare, dragon, logo, Lc2026) are re-encoded losslessly at the same addresses, 2.6 MB smaller (4.0 to 3.1 MB for mido.png): same size, every decoded pixel identical, metadata chunks…</li>
+      <li>Kill feed and death recap — who ate you is again the player who took the most mass in the last 2 s of the life when a split, a virus or a merge came in between</li>
+      <li>Full Map — the renderers cull by the screen again</li>
+      <li>Full Map / multibox food after an orientation flip (Rotate Map, a teammate's orientation): every pellet is drawn once where it now is</li>
+      <li>Player Monitor shows the real clan tag — Legend Mod (LMexpress) and the Delta addon send the tag itself in tagPlain next to the hash in tag, which still groups teams</li>
+      <li>Main panel dropdown lists (game mode, region, server list on the Home tab) look as before 3.699 again: the open list takes the solid colours of its closed box (the panel colour and the theme text) instead of dark text on white</li>
+      <li>Battle Royale — the HUD open before comes back on leaving also when the player closed the Battle Royale HUD himself</li>
+      <li>Hotkeys window — the red x clear button next to every key field is gone (added in acdaf5eff, Legend Mod 3.547, moved left of the field in b76037486)</li>
+      <li>Play, Play as guest, Login and play and Spectate are disabled (still shown, with the reason as their title, 16 languages) while the server does not work: the main socket is connecting or closed, or an agar.io server sent no world…</li>
+      <li>AgarTool team chat and minimap work again in Legend Mod (the Universal chat button): AgarTool's server (minimap.agartool.io) writes strings as UTF-8 ending in a 0 byte, Legend Mod wrote and read them with a 16-bit length first…</li>
+      <li>Zoom bookmarks removed — the five &quot;Save the current zoom as zoom level 1-5&quot; hotkeys, the saved zooms (lm-zoom-bookmarks) and their part in settings profiles, backups, Undo and the settings export are gone</li>
+      <li>Skin collections are part of the player profiles — the Skin collections window (folders, tags and favourites of skin links), its Collections button under the skins, its hotkey and its Command Centre command are gone</li>
+      <li>Game Over card &quot;Eaten by&quot; and the match history name the same killer as the death recap and the kill feed</li>
+      <li>The unused LZ4 library ogario/lz4.js (a browserify bundle of node-lz4 0.5.1) is no longer loaded and is deleted</li>
+      <li>play.html and LMexpress/LMexpress.html no longer load ogario/wasm_cells.js (the WasmCellParser glue, added in a584f8c34)</li>
+      <li>Command Centre deleted completely — ogario/modules/commandcentre.js (the Ctrl+K search window with its stars, recent list and in-game quick bar), its loader, its button under User Scripts in the Tools tab, its hotkey, the quick bar option (Settings &gt; HUD), its…</li>
+      <li>Removed drawCursorTracking, the old solid cursor lines in the cursor tracking colour: nothing called it since 6871e0913 (2026-07-26) put drawSplitVectorGuide in its place. git grep finds only its definition…</li>
+      <li>Removed drawWebGLBubbleBatch (opponent bubbles on WebGL) and the WebGL branch of drawBubbleCircles: never reached. drawBubbleCircles took that branch only without forceCanvas2D, and its only caller drawBOppRings passed true in…</li>
+      <li>The player's own free skin and flag are registered once at Play, by the core (findOwnedVanillaSkin in play() / join / login), on the skin mirror</li>
+      <li>Death recap — an eat of my cell by my own multibox unit is no longer recorded as an eat by another player</li>
+      <li>Settings changes — when a listener of 'settingsChange' changes a setting the same save had changed too, the last event of that setting is now its current value…</li>
+      <li>Expanding Land reward reminder bell and the leaderboard &quot;pass&quot; toast removed</li>
+      <li>Settings — four more options are dimmed and say which switch they need while they have no effect, in the existing dependency list of the Settings tab (nothing changes a setting, no new control or text)</li>
+      <li>Opponent bubbles and the cursor bubble share one Canvas2D drawing helper (_lmDrawGradBubble): drawBubbleCircles and drawBCursorTracking repeated the same steps…</li>
+      <li>Removed the leftovers of the old SLG map orientation server (its Rotate Map switch went in 031620e33): SLGHandler, SLGSimpleHandler, packSLG, unpackSLG, getSLGID, getSLGVal, getreal, sendSLGQinfo, getSLGQinfo…</li>
+      <li>Server token and party token boxes — the recent-values suggestion list is removed (the dropdown arrow at the right of both boxes, and wrong entries such as 'ffa' in the party list). 99b8dfb03 gave both boxes a datalist of the last 5 values joined</li>
+      <li>Lab removed — ogario/modules/lab.js (no module registered an experiment, so players saw an empty group), its Experiments group with &quot;Turn all experiments off&quot; in the User Scripts window, LMLab and its API docs are gone</li>
+      <li>Reverse trick is gone — it had no switch since 2020 (an unfinished reverse-split aid), yet a saved or imported 'on' still made the left and right button on the game pick cells for it instead of running the commands set on them in the Hotkeys window…</li>
+      <li>Phones — macro feed held on the Feed button and on a key (E) at once keeps feeding until the last one is let go, as with a key and a pad button</li>
+      <li>AgarTool team (Settings &gt; Chat, off by default) — players of the AgarTool extension with your clan tag on the same agar.io server become teammates: in the team list, on the minimap and in the team chat both ways</li>
+      <li>Player Monitor and History — the flag (and the country code next to it) opens a panel with the player's IP, the country by name and code, the region, city and timezone of the IP (the server's own geoip-lite lookup, no outside service), how many sessions and…</li>
+      <li>Settings that did not do what they said — a hold hotkey (Scan Trick, macro feed) whose key was unbound or bound to another command while held stayed on until the window lost focus, because the keyup ran the command the key had at that moment</li>
+      <li>Cursor tracking is one indicator with two looks — the line (the dashed split guide) or the bubble</li>
+      <li>Skins panel — the favourite star above every player profile, the gold ring of a favourite and the profile search box (more than 15 profiles, * = favourites), added in 09567e61, are removed…</li>
+      <li>Spectate — the spectator director is removed…</li>
+      <li>Sounds — the volumes are part of Settings &gt; Sounds and the virus sounds are one switch</li>
+      <li>Full Map — a closed spectator connection leaves nothing behind for the next one with its number</li>
+      <li>Size symbols on opponents removed (Settings &gt; Accessibility, a11yIndicators): the up/down triangles drawn on opponent cells, the full-screen canvas above the game that only they used (lm-a11y-ind) with its stand-in animation loop…</li>
+      <li>Skin collections move notice — the toast shown once when old Skin collections links become profiles no longer says the star marks the favourites (the profile stars are removed), in all 16 languages (generated files rebuilt)</li>
+      <li>Hotkeys — the hotkey conflict list, the precision zoom hotkey, the enlarge-minimap hotkey and the next / previous / Undo profile hotkeys are removed</li>
+      <li>Clock format option removed — the clock HUD always shows the browser's date and time, as it did before the option existed (its default)</li>
+      <li>Full Map food — a main ClearAll keeps the other connections' world, the food list takes no unverified pellets on a rebuild, a pellet's entry follows its drawn copy, and an orientation flip places each pellet once</li>
+      <li>Performance diagnostics — its Developer console switch now says on or off as the setting really is when a preset, profile or import changes it while the window is open (it kept the text of the last click, so it could say on while the console was off)</li>
+      <li>Leftovers of two removed switches — the 'Avoiding reverse split...' text of the removed reverse trick (no code shows it any more) is gone from the language packs, and the knowledge controls list names the K key 'Toggle ghost cells'…</li>
+      <li>Merge timers — the table of own cells (window.playerCellsId) keeps only cells that are still in the world</li>
+      <li>Second screen / stream companion removed — the &quot;Stream overlay / second screen&quot; and &quot;include chat lines&quot; options (companionLive, companionChat) in Settings &gt; Spectate, the Open companion button with its privacy switches under them, ogario/modules/companion.js…</li>
+      <li>Discover features window and &quot;What works on this server&quot; removed: ogario/modules/discovery.js (the feature cards with their switches, Open and Show in settings, the server support table window), the &quot;Discover features&quot; link in…</li>
+      <li>Show viewports (Full Map debug) — only real, current views, and overlapping settled views drawn so their borders meet</li>
+      <li>Language packs rebuilt — the text counts in the headers of languages/lm-*.js were one too high after the companion and Discover removals were rebased (node developers/i18n/build.js)</li>
+      <li>Bots — Fill lobby (or Start) pressed again within the 2 s the bots take to stop (after Stop fill, the battle beginning or a server switch) was dropped by the bot core while the BR HUD said &quot;Filling BR lobby with N bots&quot;…</li>
+      <li>Battle Royale leaderboard footer — &quot;Shrink time&quot; compared the zone's end in milliseconds with the time in seconds, so once a zone packet had come it stayed on (at 0, or frozen between packets) after the zone stopped shrinking and carried over into the next lobby</li>
+      <li>All-time personal bests are always on — the best mass, the longest life and the games are kept at every death of a live life (not in the practice arena or a replay) and shown on the Game Over card with its New best! badge, and Analytics reads them as before</li>
+      <li>Spectator director leftovers — its saved camera settings, bookmarks and watchlist (localStorage lm-director, lm-director-bookmarks, lm-director-watch) stayed in every player's browser after the director was removed</li>
+      <li>Settings &gt; Mass — Mass format is no longer dimmed with 'Needs: Show mass' while Show mass is off</li>
+      <li>Settings profiles — a profile, its Undo and Backups &gt; Restore show or hide the skins panel and the chat box at once</li>
+      <li>Settings presets — Undo preset after a settings profile no longer puts the values from before the preset back over the profile's</li>
+      <li>Phones — Button size (gear panel) scales the left button group too</li>
+      <li>Phones — a ping (ping button, tap or the 4-way choice) and a wave sent while steering with the joystick are marked on the screen, in the direction the joystick aims</li>
+      <li>Phones — with the main menu open the minimap, the compact leaderboard and the left-row buttons that do nothing there (wave, ping, zoom, macros) take no taps, and take them again once the menu is hidden</li>
+      <li>Legend Express userscript — agar.io/normal (&quot;Play without mods&quot; on the notice page, &quot;Play agar.io without the mod&quot; on the load-error page) plays agar.io again</li>
+      <li>Legend Express userscript — a start after agar.io's inline head scripts had run counts as partial and gets the recovery (one guarded reload, or where reloading does not help, agar.io's timers and frames cancelled and late-start noted in lmx-boot)</li>
+      <li>Phones — play.html loads LMmobile.js with the page's own ?v= (taken from the ogario.v4.js tag, as the language fallback above takes it from lm-en.js)</li>
+      <li>Hotkeys — a combo whose modifier is let go before its key (Alt+Q, Ctrl+E) no longer leaves the combo held</li>
+      <li>Multibox with the main player dead — Q double splits the unit you control and no longer also toggles free spectate on the main connection</li>
+      <li>Copy tools panel (the scissors button under the scripting tools): its own raw X key listener is removed</li>
+      <li>Multibox rings — the Settings category is gone (Player 1 / Player 2 ring switches and sizes, &quot;Only on the player you control&quot;), with the two ring colours in Theme &gt; Basic theming and the hotkey &quot;Show/hide multibox rings&quot;</li>
+      <li>Settings profiles — Undo of a profile or of a backup restore brings back Undo preset as it was before them</li>
+      <li>Analytics — the Coach and the daily / own objectives are removed</li>
+      <li>Private servers — reconnect after a drop</li>
+      <li>Replays — joining a replay opens a socket to the replay address (imsolo.pro.replay), which reaches no server</li>
+      <li>Replay recording — typing a replay token into the Join box while playing stopped the recording of the live game (no packet recorded as long as the box held text with &quot;replay&quot;), leaving a hole in it</li>
+      <li>agar.io — after 8 failed reconnects in a row the toast says &quot;Press Play or change the server&quot;, but the play buttons were disabled (closed connection) and Play would not have reconnected</li>
+      <li>Bots (agar.io) — they follow you to a new game server instead of stopping for good</li>
+      <li>Settings — Reduced motion (reducedMotion) moves from Accessibility to its own Expanding Land section, since everything it turns off is Expanding Land only: the death screen shake and death particles of the Expanding Land eat effects and the…</li>
+      <li>Network quality history removed (Settings &gt; Performance, netHistory): the switch, the summary of each session it saved in the background…</li>
+      <li>Mobile userscript removed — LMmobile/LMmobile.user.js (&quot;Join Agario PC from mobile or Tablet&quot;, 2018) matched only http://agar.io/*, which agar.io no longer serves, and waited for an old agar.io page element before loading LMmobile.js from an old address, so…</li>
+      <li>Phones — the compact stats line shows the ping again</li>
+      <li>Phones — the Joystick slider and the Response curve choice (Linear / Ease / Aggressive) in the phone settings are removed</li>
+      <li>Phones — dead code of controls that do not exist removed from LMmobile.js</li>
+      <li>Full Map ghost cells and cell lifecycle</li>
+      <li>Analytics shows the all-time personal bests — next to Highest mass (which already took the all-time best mass), the dashboard has a Longest time alive tile, the longer of the stored games and the all-time personal best (lmPersonalBests)</li>
+      <li>Radial command menu and Screenshot window removed — the radial menu (hold, point, release), its editor, both of their hotkeys, the screenshot window (leaderboard / minimap options) and its Capture screenshot hotkey are gone</li>
+      <li>Minimap button rows — on Expanding Land the round minimap no longer hides the stopwatch, the shortcut bar and the other button rows above it (images, YouTube, commands, scripts, administration)</li>
+      <li>Private room window — one Esc closes only the window in front</li>
+      <li>Target HUD — Settings &quot;Show targeting&quot; off keeps it hidden, and a target without a ready skin no longer asks the offline cdn.ogario.ovh</li>
+      <li>Multibox ring — one reused result object instead of a new one for every own cell in every frame (both renderers read it at once)</li>
+      <li>Multibox — the main player dying while a unit plays no longer leaves ghost pellets and grey players</li>
+      <li>Multibox — when the main player dies and the unit is dead too, the death menu is shown again</li>
+      <li>Multibox — Pause holds the main player while the unit has the focus</li>
+      <li>Multibox — the camera follows the server again while no unit has cells</li>
+      <li>Phones — a tap on the minimap moves Split, Feed, 4x and 16x off the enlarged minimap at once (0.3 s, when its scale change is done) and back when a second tap shrinks it</li>
+      <li>Phones, compact leaderboard — a tap on a player's mass / sector entry only targets that player</li>
+      <li>Phones — the two-finger HUD zoom on the open menu changes the in-game HUD too and is saved</li>
+      <li>Phones — a ping button placed in the control editor stays in its place when the Ping button option is turned off and on again</li>
+      <li>Performance mode and the sliders — turning the mode on when it was already on (a script, setSettings) saved the already lowered effects as the ones to give back, so on, on, off left jelly physics and the other effects off</li>
+      <li>Scan Trick is only its key now — the Settings &gt; Scan Trick section and every setting of it are removed, with what they did</li>
+      <li>Gamepad buttons are bound in the Hotkeys window, like keys and mouse buttons: a key field shows its pad buttons next to its key (SPACE / PAD A), and a pad button pressed while a field has the focus goes to that command…</li>
+      <li>Home page and knowledge — the HUD helpers line no longer names the precision zoom hotkey (removed), 16 languages</li>
+      <li>Settings search — a click on a Hotkeys hint opens the menu at the setting or the Hotkeys window at the command's row again, highlighted</li>
+      <li>Hotkeys — a key saved on the removed command &quot;Show/hide multibox rings&quot; (hk-mbRings) is free again</li>
+      <li>Desktop notification on a nick mention removed (Settings &gt; Chat, mentionNotify): the switch, its default, its NEW badge, the browser permission request with its &quot;notifications are blocked&quot; warning when it was switched on, and the…</li>
+      <li>Network quality history leftovers removed — llms-full.txt still listed Network history in three places (Performance features, Analytics features, the Performance and Network settings line) and knowledge/features.json ended the performance entry with Network history</li>
+    </ul>
+    <p><a href="https://github.com/jimboy3100/jimboy3100.github.io/commit/4f0f9bb84a9fbda31c563b68e9f910d2c3317574">Version commit on GitHub</a></p>
+    <p><a href="/changelog.html">All releases</a> | <a href="/rss.xml">RSS</a> | <a href="/play.html">Play Legend Mod</a></p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Legend Mod v3.616: Translation tools, Web pages follow the language too &amp; WebGL jelly bodies</title>
+  <meta name="description" content="Release notes for Legend Mod v3.616. Translations come from one source (developers/i18n/src, built into languages/lm-&lt;code&gt;.js): lmT, the settings labels,">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://www.legendmod.ml/releases/v3616.html">
+  <link rel="alternate" type="application/rss+xml" title="Legend Mod Changelog" href="https://www.legendmod.ml/rss.xml">
+  <link rel="stylesheet" href="/css/website/public-site.css">
+  <link rel="icon" href="/favicon.ico">
+  <meta property="og:site_name" content="Legend Mod">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Legend Mod v3.616: Translation tools, Web pages follow the language too &amp; WebGL jelly bodies">
+  <meta property="og:description" content="Release notes for Legend Mod v3.616. Translations come from one source (developers/i18n/src, built into languages/lm-&lt;code&gt;.js): lmT, the settings labels,">
+  <meta property="og:url" content="https://www.legendmod.ml/releases/v3616.html">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://www.legendmod.ml/releases/v3616.html#release-notes",
+  "url": "https://www.legendmod.ml/releases/v3616.html",
+  "headline": "Legend Mod v3.616: Translation tools, Web pages follow the language too & WebGL jelly bodies",
+  "description": "Release notes for Legend Mod v3.616. Translations come from one source (developers/i18n/src, built into languages/lm-\u003ccode>.js): lmT, the settings labels,",
+  "mainEntityOfPage": "https://www.legendmod.ml/releases/v3616.html",
+  "inLanguage": "en",
+  "genre": "Software release notes",
+  "isPartOf": {
+    "@type": "WebPage",
+    "@id": "https://www.legendmod.ml/changelog.html"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "@id": "https://www.legendmod.ml/releases/v3616.html#software-release",
+    "name": "Legend Mod",
+    "softwareVersion": "3.616",
+    "isPartOf": {
+      "@id": "https://www.legendmod.ml/#app"
+    }
+  }
+}
+  </script>
+</head>
+<body class="lm-web-doc">
+  <main lang="en" data-i18n-off="English release notes from the git history">
+    <p><a href="/">Legend Mod</a> / <a href="/changelog.html#v3616">Changelog</a></p>
+    <h1>Legend Mod v3.616: Translation tools, Web pages follow the language too &amp; WebGL jelly bodies</h1>
+    <p>Release date: <time datetime="2026-11-25">2026-11-25</time></p>
+    <h2>Release notes</h2>
+    <ul>
+      <li>Translations come from one source (developers/i18n/src, built into languages/lm-&lt;code&gt;.js): lmT, the settings labels, the old language-pack texts and agar.io's page texts all follow Choose Language, the missing translations were…</li>
+      <li>Translation tools — hard-coded text scanner (developers/i18n/scan.js, per-file strict list), page extractor (html-extract.js), README with the steps for adding texts</li>
+      <li>Web pages follow the language too — index, features and FAQ show their texts in the visitor's language (the one passed from the mod with the Theme Bridge, the site's Choose Language, else the browser's) with a language list, Arabic right to left</li>
+      <li>WebGL jelly bodies — all bodies in one indexed draw and all outlines in another instead of one triangle fan per cell, about half the bytes uploaded per frame and indices reused while point counts stay the same</li>
+      <li>Login, bots, boost, VIP, party, potion, chat and settings messages, theme option names and the scan trick help follow Choose Language (first part of the game texts)</li>
+      <li>Phone controls, the control editor, the login and account toasts, play.html's profile/boost/potion/region texts and the Mod Info, templates, nickname characters and Dying Light windows come from the language packs in all 12…</li>
+      <li>Game texts from the second half of the mod come from the language packs in all 12 languages: server and purchase toasts, disconnect reasons, game over card and match card, stats and profile panels, leaderboard footer, profiler…</li>
+      <li>Command Centre, Discover features, the streaming companion (also companion.html) and the notification centre show every text in the chosen language (all 12, from the language packs) and follow a language change at once</li>
+      <li>Settings profiles, Theme Workshop and the HUD layout editor show every text in the chosen language (all 12, from the language packs) and follow a language change at once</li>
+      <li>Performance diagnostics and the spectator director show every text in the chosen language (all 12, from the language packs) and follow a language change at once</li>
+      <li>Replay Studio, the practice arena and the death recap show every text in the chosen language (all 12, from the language packs) and follow a language change at once</li>
+      <li>Menu, bots panel, skin upload, purchase, server connection and team ping texts, time units and product names follow Choose Language (second part of the game texts)</li>
+      <li>Analytics, the small tools (skin collections, hotkey check, radial menu, screenshot mode) and the HUD helpers show every text in the chosen language (all 12, from the language packs) and follow a language change at once</li>
+      <li>Plugins, Lab, the macro editor and the gamepad window show every text in the chosen language (all 12, from the language packs) and follow a language change at once</li>
+      <li>First visit — a small window asks for the language once on the main menu (the browser's one picked; OK saves it like Choose Language, the cross or Esc keeps the browser's language unsaved)</li>
+      <li>Legend Express extension and userscript texts follow Choose Language: popup, loading and error pages in all 12 languages (texts.js and the userscript's texts generated from the language packs by developers/i18n/extension.js), the…</li>
+      <li>LMexpress texts come from the language packs in all 12 languages (LMexpress.js, extended UI, shop, replay, user scripts, voice chat, leagues info): menus, tooltips and toasts follow Choose Language and the persistent panels…</li>
+      <li>WebGL nick and mass labels — kept in one texture-array atlas and drawn with one instanced draw per frame instead of a texture bind, four uniforms and a draw each, in the same order and depth</li>
+      <li>Translation scanner — ogario.v4.js on the strict list (no hard-coded English text left in either half)</li>
+      <li>Phone control editor — its bar uses the screen width before it wraps (with longer texts, e.g. Greek, it wrapped at half the screen)</li>
+    </ul>
+    <p><a href="https://github.com/jimboy3100/jimboy3100.github.io/commit/6bfd833738d68fc124a4a1ff024059a32e199a83">Version commit on GitHub</a></p>
+    <p><a href="/changelog.html">All releases</a> | <a href="/rss.xml">RSS</a> | <a href="/play.html">Play Legend Mod</a></p>
+  </main>
+</body>
+</html>

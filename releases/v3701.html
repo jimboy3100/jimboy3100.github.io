@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Legend Mod v3.701: Opponent colours and split range rings, Multibox &amp; Bots</title>
+  <meta name="description" content="Release notes for Legend Mod v3.701. Opponent colours and split range rings — after a camera jump (respawn, spectating another player, switching the camera">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://www.legendmod.ml/releases/v3701.html">
+  <link rel="alternate" type="application/rss+xml" title="Legend Mod Changelog" href="https://www.legendmod.ml/rss.xml">
+  <link rel="stylesheet" href="/css/website/public-site.css">
+  <link rel="icon" href="/favicon.ico">
+  <meta property="og:site_name" content="Legend Mod">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Legend Mod v3.701: Opponent colours and split range rings, Multibox &amp; Bots">
+  <meta property="og:description" content="Release notes for Legend Mod v3.701. Opponent colours and split range rings — after a camera jump (respawn, spectating another player, switching the camera">
+  <meta property="og:url" content="https://www.legendmod.ml/releases/v3701.html">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://www.legendmod.ml/releases/v3701.html#release-notes",
+  "url": "https://www.legendmod.ml/releases/v3701.html",
+  "headline": "Legend Mod v3.701: Opponent colours and split range rings, Multibox & Bots",
+  "description": "Release notes for Legend Mod v3.701. Opponent colours and split range rings — after a camera jump (respawn, spectating another player, switching the camera",
+  "mainEntityOfPage": "https://www.legendmod.ml/releases/v3701.html",
+  "inLanguage": "en",
+  "genre": "Software release notes",
+  "isPartOf": {
+    "@type": "WebPage",
+    "@id": "https://www.legendmod.ml/changelog.html"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "@id": "https://www.legendmod.ml/releases/v3701.html#software-release",
+    "name": "Legend Mod",
+    "softwareVersion": "3.701",
+    "isPartOf": {
+      "@id": "https://www.legendmod.ml/#app"
+    }
+  }
+}
+  </script>
+</head>
+<body class="lm-web-doc">
+  <main lang="en" data-i18n-off="English release notes from the git history">
+    <p><a href="/">Legend Mod</a> / <a href="/changelog.html#v3701">Changelog</a></p>
+    <h1>Legend Mod v3.701: Opponent colours and split range rings, Multibox &amp; Bots</h1>
+    <p>Release date: <time datetime="2026-11-27">2026-11-27</time></p>
+    <h2>Release notes</h2>
+    <ul>
+      <li>Opponent colours and split range rings — after a camera jump (respawn, spectating another player, switching the camera to another place) the cells at the new place get their colour and rings in the first frame</li>
+      <li>Multibox — the per-frame search for the other connection's copy of each cell (so a cell seen by two connections is drawn once) costs less: it reads the cells near it as sorted bucket columns instead of probing every bucket in a big or…</li>
+      <li>Bots — work with or without a captcha, follow the player on FFA/EXP in each bot's own map orientation, and a working Battle Royale Fill lobby</li>
+      <li>Bots — accept the agar.io game servers the matchmaker sends today (web-arenas-live-*.agario.miniclippt.com/&lt;region&gt;/&lt;ip&gt;)</li>
+      <li>Jelly on 120/144 Hz screens — the jelly wobbles and dents at the speed it has on a 60 Hz screen, and costs about half as much</li>
+      <li>Full Map — the spectators tile the map from the server view of a free spectator (1024 x 600 x 4.95 = 5069 x 2970): 3 x 5 equal cells centred on the map, so neighbouring views overlap by 354 / 142 and reach 177 / 71 past the edge…</li>
+      <li>Settings profiles, automatic switching — watching a replay or playing in the practice arena no longer switches the profile</li>
+      <li>Export / Import Settings also carry the radial menu's commands, the skin collections (folders, tags and favourites) and the screenshot options (leaderboard / minimap in captures)</li>
+      <li>Settings &gt; Accessibility &gt; Menu text size also makes the text of the Legend Mod windows larger (Settings profiles, Command Centre, Analytics, Custom macros, Theme Workshop, Replay Studio and the other windows): it scaled only the…</li>
+      <li>Export / Import Settings also carry the Command Centre's starred commands (also its quick bar)</li>
+      <li>Export / Import Settings also carry the muted notification categories (Notifications window)</li>
+      <li>Multibox units, in-game and Full Map spectators — one coordinate transform per connection, world = s * k * (raw - C) + d and its exact inverse raw = C + s * (world - d) / k, for every cell, food pellet, top player and view coming in and every mouse, unit movement and Full Map…</li>
+      <li>agar.io map border — the map is the real full border of the connection, not 14142 counted back from its right and bottom edges. agar.io gives every connection its own size (full borders 14073 to 14211 wide and 14072 to 14199 high), so the left and…</li>
+      <li>Bots — browser bots (the bot server's code in a Web Worker, no Node.js, start.bat or local network permission) and bots that follow the player on agar.io's scaled maps</li>
+      <li>Bots button — the trophy button in the main menu that opens the bots panel is shown on every server</li>
+      <li>Install guide, step 3 — on Chrome 138 and newer Tampermonkey runs user scripts only with &quot;Allow User Scripts&quot; switched on in its Details page</li>
+      <li>Full Map and multibox — each pellet is drawn once, cells are never matched by raw id</li>
+      <li>Language list on the website — the chosen language could not be seen on the home page (and the Legend Clan page) in the dark theme, white text in a white box. normalize.css gives every field the page's text colour but leaves the browser's white field background</li>
+      <li>Settings profiles and backups — the parts line under each one names every part it brings: a phone control layout alone shows Phone controls, gamepad buttons and saved zoom levels are named too, and a backup that only records that a part did not exist yet no…</li>
+      <li>Companion page opened from the game with an accent colour in its link (accent=...): the boxes use that accent again</li>
+      <li>Companion page opened from the game — its boxes (card, mass, leaderboard, events, chat...) take the game HUD's colours, accent and font, as the overlay shows the HUD</li>
+      <li>Mod Info / Templates and Nick characters windows — closing them shows again only the menu panels that were shown before</li>
+      <li>Skin changer window (the fake skin report button) — closing it shows again only the menu panels that were shown before</li>
+      <li>Home page opened from the game with its theme — the Play Expanding Land and Add Legend Express buttons, the active tab and the step numbers take the theme's first button colour (and its hover colour) and button text colour</li>
+      <li>Legend pages opened from the game with its theme — a phone's browser bar takes the theme's panel colour (meta theme-color), and Restore website theme gives the page its own bar colour back</li>
+      <li>Menu — the Youtube &amp; Sounds tab and its YouTube player are removed (tab button, player, address box, the play/pause button above the minimap and the &quot;Open Youtube Music&quot; team command)</li>
+      <li>Tools tab — the Main Banner icon and link fields are gone</li>
+      <li>Connection lost while in the game — the menu comes back with Play, as after a death (the life is over, the server forgets the player)</li>
+      <li>Performance diagnostics — a packet gap going on when you leave the server (Disconnect, a server change) is listed then, with its time up to that moment</li>
+      <li>Dropdown lists — the open list of every dropdown in the game (Settings, Theme, Hotkeys, Discover &gt; This server, Notifications, Director, HUD editor, Settings profiles and the other windows) shows dark text on white whatever the theme, with the…</li>
+      <li>Website facts — the FAQ, Features, Compare, Legend Clan and Expanding Land FFA pages (the one help.expanding.land shows), the project facts and llms-full.txt give one arena capacity, up to 3840 players per arena, in every language…</li>
+      <li>Settings catalog (knowledge/settings.json) — the Notification centre switch is listed again (a clean-up of retired entries had dropped it, though it is a live option in Settings &gt; HUD), and the HUD movement arrow and the Command Centre quick bar are listed too</li>
+      <li>Windows — accent-coloured text on window panels stays readable with light menu colours</li>
+      <li>Performance diagnostics (recording) — every connection gets a timeline</li>
+      <li>Skin loading — the skin canvases and the GPU skin uploads share one 4 ms budget per frame</li>
+      <li>Lc Senpai article in Greek — says, like the original English text and the other languages, that the room's players also do not want to kill everyone and avoid the Lc-EA servers</li>
+      <li>Phones — the fainter grid and smaller food of the phone view no longer change the theme</li>
+      <li>Search engines — the Old Deals shop page the mod opens, the old Skin Rotator copies (extras/skinrotator2 and 3, now pointing to skinrotator.html) and the third-party agarvaii example client are marked noindex…</li>
+      <li>Phones — a held Feed button, the joystick, a pinch, a flick and the ping choice are let go when the window loses focus or is left (a call, the app switcher), on a rotation, when a settings profile changes the phone controls and when a…</li>
+      <li>Compare page — says under the table, in every language, that it is made by the Legend Mod project and is not a neutral review, and that the other mods change too (it compared Legend Mod with other mods without saying who made it)</li>
+      <li>Discover window — Esc closes it first wherever the focus is, also when a window was opened under it (a hotkey or a script while it is open)</li>
+      <li>Label atlas (nick and mass texts on WebGL) — it grows by adding a texture array (a bank) for the new pages and never copies the pages in use, and gives an empty bank back only after it has held no label for 10 s</li>
+      <li>Phones, compact leaderboard (gear panel option) — your own place lower down and the player / bot count stay shown</li>
+      <li>Match history Clear (Analytics &gt; History) — the question no longer says the Analytics Dashboard and statistics are kept</li>
+      <li>Phone control editor — a control moved out of its group takes no taps while the main menu is open…</li>
+      <li>Performance diagnostics — timer callbacks are timed by a wrapper only where the browser has no long animation frames</li>
+      <li>Sitemap — the dates of last change of the home, skins, privacy, terms, FAQ, Features, Compare and Legend Clan pages are the days their texts last changed (all pages still said 2026-11-25)</li>
+      <li>Phone control editor, Layouts &gt; Built-in presets — Classic, Left-handed, Competitive and Multibox no longer overlap</li>
+      <li>Language packs rebuilt from their sources (the generated files were behind the merged language sources)</li>
+      <li>Record replays — turning the option off a second time in one game (or after joining with it off, or after the replay memory filled up) says again that this connection is not recorded any more</li>
+      <li>Home page language list — the closed box shows dark text on its white box under every theme</li>
+      <li>More than 128 skins on screen with WebGL — every one is drawn with its skin</li>
+      <li>Settings profiles — the comparison names the later phone preferences (Fixed joystick, Dead zone, Compact leaderboard, Response curve, Zoom +/- buttons, Free spectate button) in the player's language</li>
+      <li>Legend Express userscript 1.9 — agar.io's page is replaced at the userscript's first step by a loading screen in the player's menu colours (the tab stayed blank until play.html had downloaded), and the page is never stopped with window.stop() nor agar.io's…</li>
+      <li>Legend Express extension 1.9.0 — agar.io/ is sent to agar.io/legendmod/ (a small agar.io page) by a declarativeNetRequest rule while the switch is on, so agar.io's front page with its game scripts and ads is no longer downloaded next to Legend Mod</li>
+      <li>Full Map viewports and placement from live agar.io numbers — the spectators did not leave gaps, the debug boxes did not show their views</li>
+      <li>WebGL renderer — a selected cell (sticky cells) or the reverse-trick targets no longer switch the whole frame to Canvas2D</li>
+      <li>WebGL renderer — teammate indicators and chat bubbles over cells no longer switch the whole frame to Canvas2D whenever a later cell or its labels come near them (every frame in a crowded view with a teammate or a chatting player on screen)</li>
+      <li>Archived pages — the 39 old promo banners, loaders, skin rotator copies and old site copies listed as archived in developers/i18n/scan-config.json are removed together with what only they used…</li>
+      <li>Settings &gt; Accessibility — with Menu text size and HUD text size both above 1, the notification panel's text is no longer enlarged twice (1.5 and 1.5 made it 2.25 times larger, 27 px instead of 18 px)</li>
+      <li>Export / Import Settings — the imported muted notification categories are kept when a toast came less than a second before the import</li>
+      <li>Big worlds (full map, world spectate, more than 2500 cells) — a frame after a world update no longer goes over every cell looking for a second copy of an id</li>
+      <li>Legend Express update notice — &quot;Legend Express 1.9 is available! Your installed version: x&quot; (with an &quot;Update Legend Express&quot; link) for userscripts and extensions older than 1.9, at most once per tab session</li>
+      <li>Menu footer and home page show the right Legend Express version: the footer read v1.8.730 · 3.7 (the userscript's version glued to an old &quot;30&quot; suffix, and the mod build 3.700 printed as 3.7)</li>
+    </ul>
+    <p><a href="https://github.com/jimboy3100/jimboy3100.github.io/commit/46dd9dbf8f6e8f3ce928f686211e9314d018f542">Version commit on GitHub</a></p>
+    <p><a href="/changelog.html">All releases</a> | <a href="/rss.xml">RSS</a> | <a href="/play.html">Play Legend Mod</a></p>
+  </main>
+</body>
+</html>

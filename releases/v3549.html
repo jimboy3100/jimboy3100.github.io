@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Legend Mod v3.549: Team pings, Tests &amp; Match history (option, off by default)</title>
+  <meta name="description" content="Release notes for Legend Mod v3.549. Team pings — 4 new hotkeys (no default key) mark Help, Danger, Go here or Virus here at the cursor for teammates, with">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://www.legendmod.ml/releases/v3549.html">
+  <link rel="alternate" type="application/rss+xml" title="Legend Mod Changelog" href="https://www.legendmod.ml/rss.xml">
+  <link rel="stylesheet" href="/css/website/public-site.css">
+  <link rel="icon" href="/favicon.ico">
+  <meta property="og:site_name" content="Legend Mod">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Legend Mod v3.549: Team pings, Tests &amp; Match history (option, off by default)">
+  <meta property="og:description" content="Release notes for Legend Mod v3.549. Team pings — 4 new hotkeys (no default key) mark Help, Danger, Go here or Virus here at the cursor for teammates, with">
+  <meta property="og:url" content="https://www.legendmod.ml/releases/v3549.html">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://www.legendmod.ml/releases/v3549.html#release-notes",
+  "url": "https://www.legendmod.ml/releases/v3549.html",
+  "headline": "Legend Mod v3.549: Team pings, Tests & Match history (option, off by default)",
+  "description": "Release notes for Legend Mod v3.549. Team pings — 4 new hotkeys (no default key) mark Help, Danger, Go here or Virus here at the cursor for teammates, with",
+  "mainEntityOfPage": "https://www.legendmod.ml/releases/v3549.html",
+  "inLanguage": "en",
+  "genre": "Software release notes",
+  "isPartOf": {
+    "@type": "WebPage",
+    "@id": "https://www.legendmod.ml/changelog.html"
+  },
+  "about": {
+    "@type": "SoftwareApplication",
+    "@id": "https://www.legendmod.ml/releases/v3549.html#software-release",
+    "name": "Legend Mod",
+    "softwareVersion": "3.549",
+    "isPartOf": {
+      "@id": "https://www.legendmod.ml/#app"
+    }
+  }
+}
+  </script>
+</head>
+<body class="lm-web-doc">
+  <main lang="en" data-i18n-off="English release notes from the git history">
+    <p><a href="/">Legend Mod</a> / <a href="/changelog.html#v3549">Changelog</a></p>
+    <h1>Legend Mod v3.549: Team pings, Tests &amp; Match history (option, off by default)</h1>
+    <p>Release date: <time datetime="2026-11-24">2026-11-24</time></p>
+    <h2>Release notes</h2>
+    <ul>
+      <li>Team pings — 4 new hotkeys (no default key) mark Help, Danger, Go here or Virus here at the cursor for teammates, with a label on the map and a marker on the minimap for 4 s (Delta players see a wave)</li>
+      <li>Tests — smoke-test harness in developers/tests and a GitHub Actions workflow that runs it on every push and pull request</li>
+      <li>Match history (option, off by default) — your last 50 games with mass, time alive, who ate you, server and mode, in a window under the menu (Clear, Esc closes)</li>
+      <li>Gamepad / controller support (new option, off by default) — left stick moves, A split, B feed (hold), X double split, Y respawn, RB 16 split, LB multibox swap, Start menu, right stick zoom</li>
+      <li>Settings — presets (Competitive, Battery saver, Streamer, Clean HUD) next to the search box, ask first and can be undone</li>
+      <li>Settings defaults — restore the personal bests comment after the merge</li>
+      <li>Expanding Land — Game Over &quot;Eaten by&quot; uses the server's killer (nick and mass) when it sends one</li>
+      <li>play.html — 3.548 cache busters, so browsers load the new scripts and protobuf decoder</li>
+      <li>User scripts — window.LMEvents event API (spawn, death, chat, serverChange, massUpdate, leaderboard) with read-only helpers (getMass, getPosition, isPlaying, getServerType, sendChat, toast)</li>
+      <li>Settings, theme and hotkey labels in Greek, Spanish, Bulgarian, French, Arabic, Chinese, Russian, German, Turkish and Dutch</li>
+      <li>Settings languages — only for a language picked in the language menu (no mixed languages without a pick)</li>
+      <li>Changelog — settings languages follow the language menu</li>
+      <li>Match history on Expanding Land — when logged in, the window has a This device | Account (server) switch that shows the last 50 games the server keeps for your account, so the history follows you to every device</li>
+      <li>Expanding Land events — when the server runs a scheduled event (Double XP, potion rain, golden food, virus storm) a small countdown shows at the top of the screen (&quot;Double XP: 05:10 left&quot; / &quot;Double XP in 12:34&quot;)</li>
+      <li>Expanding Land daily challenges — two new challenges each day (eat player cells, survive, reach the top, eat viruses), each met in one life, shown with progress and a Claim button at the top of the Challenges window and claimed by Claim All too</li>
+      <li>Claim All no longer lists a daily challenge as claimed before the server confirms it (the server's reply shows the reward toast)</li>
+      <li>Event banner — event names containing $&amp; or $' are shown exactly as sent (no replacement patterns)</li>
+      <li>Expanding Land daily challenges, event countdown and account match history</li>
+    </ul>
+    <p><a href="https://github.com/jimboy3100/jimboy3100.github.io/commit/5778b70993697095a42a7b9340b6bc25a9b79202">Version commit on GitHub</a></p>
+    <p><a href="/changelog.html">All releases</a> | <a href="/rss.xml">RSS</a> | <a href="/play.html">Play Legend Mod</a></p>
+  </main>
+</body>
+</html>
