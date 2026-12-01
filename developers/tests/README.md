@@ -68,7 +68,7 @@ A phone probe that skips with 'not the phone run' in the mobile run is a failure
 
 Use `node developers/tools/verify.js --changed --dry` to plan; `--changed` alone also plans without running anything.
 Reserve `--changed --integration` for one broad integration check. `run.js --node --dry` lists the actual deduplicated Node selection.
-Retired standalone runners (Command Centre removal, update notice, notification/analytics polling) are consolidated in existing canonical tests. Their old CLI paths are aliases, excluded from automatic discovery; explicit selection resolves and deduplicates them. Historical optional source-comparison modes are retained in Git history, not active tests.
+Retired standalone runners (Command Centre removal, update notice, notification/analytics/accessibility polling) are consolidated in existing canonical tests. Their old CLI paths are aliases, excluded from automatic discovery; explicit selection resolves and deduplicates them. Historical optional source-comparison modes are retained in Git history, not active tests.
 
 Every canonical `developers/tests/*.js` except tools and legacy aliases runs in
 Node (`node developers/tests/<name>.js`, or all of them with `run.js --node`). For a patch, choose 1–3 relevant existing checks, plus `i18n.js` when you changed texts (new or changed texts are written in

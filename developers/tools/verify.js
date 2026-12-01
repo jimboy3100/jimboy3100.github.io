@@ -29,7 +29,7 @@ const { globMatcher, changedFiles } = require('../audit/inventory');
 const ROOT = path.join(__dirname, '..', '..');
 const TESTS = path.join(ROOT, 'developers', 'tests');
 const { features, legacyTestAliases = {} } = JSON.parse(fs.readFileSync(path.join(TESTS, 'fixtures', 'features.json'), 'utf8'));
-const ALWAYS = 'architecture'; /* --changed runs its checks whatever changed */
+const ALWAYS = 'architecture'; /* broad integration plan includes its checks */
 const HUB = 15; /* a file of a feature that more quick tests name is a hub: --changed runs its feature's tests, not every one naming it */
 const testFile = (t) => t.indexOf('/') !== -1 ? path.join(ROOT, 'developers', t + '.js') : path.join(TESTS, t + '.js');
 /* the repository paths a tsconfig checks (its "files", relative to the tsconfig) */
@@ -55,6 +55,7 @@ if (unknown.length) { console.log('unknown feature: ' + unknown.join(', ') + ' (
 const loose = [];
 /* quick tests picked by --changed outside the features: the ones naming a changed file, a changed test, repo-integrity */
 const extra = [];
+const direct = new Set();
 if (flag('--changed')) {
     const changed = changedFiles(ROOT, base);
     const hit = new Set(pick);
@@ -86,9 +87,9 @@ if (flag('--changed')) {
             else if (m.checks(p)) hit.add(m.n); /* selected, but a type check alone is no coverage */
         }
         const self = /^developers\/tests\/([^/]+)\.js$/.exec(p);
-        if (self && quick.indexOf(self[1]) !== -1) { addExtra(self[1]); any = true; }
+        if (self && quick.indexOf(self[1]) !== -1) { addExtra(self[1]); direct.add(self[1]); any = true; }
         if (self && Object.hasOwn(legacyTestAliases, self[1])) {
-            for (const t of legacyTestAliases[self[1]]) addExtra(t);
+            for (const t of legacyTestAliases[self[1]]) { addExtra(t); direct.add(t); }
             any = true;
         }
         const named = naming(p);
@@ -105,7 +106,7 @@ if (flag('--changed')) {
     const since = changed.fallback ? 'HEAD (no merge base with ' + base + ': commits of this branch not counted)' : base + ' (merge base ' + String(changed.from).slice(0, 9) + ')';
     console.log(changed.length + ' changed file(s) since ' + since + ' -> ' + (found.length ? found.join(', ') : 'no feature') +
         (found.indexOf(ALWAYS) === -1 ? ' (+ ' + ALWAYS + ' checks, always)' : '') +
-        (extra.length ? '; tests naming a changed file, changed tests: ' + extra.join(', ') : ''));
+        (extra.length ? '; ' + extra.length + ' tests naming a changed file or changed tests' + (flag('--integration') ? ': ' + extra.join(', ') : '') : ''));
     if (loose.length) {
         console.log('no feature tests selected for ' + loose.length + ' changed file(s), only the ' + ALWAYS + ' checks cover them' +
             ' (no quick test names them; add their paths to developers/tests/fixtures/features.json if they have tests):');
@@ -122,7 +123,15 @@ const missing = list.filter((t) => !fs.existsSync(testFile(t)));
 if (missing.length) { console.log('missing test file(s) in developers/tests: ' + missing.join(', ') + ' (fix developers/tests/fixtures/features.json)'); process.exit(1); }
 if (!list.length) { console.log('nothing to run'); process.exit(0); }
 if (flag('--dry') || (flag('--changed') && !flag('--integration'))) {
-    console.log('NOT RUN (plan only): ' + list.length + ' candidate tests: ' + list.join(', ') + looseNote);
+    if (flag('--changed') && !flag('--integration')) {
+        const changedTests = [...direct];
+        const named = extra.filter(t => t !== 'repo-integrity');
+        const area = pick.filter(n => n !== ALWAYS).flatMap(n => features[n].tests);
+        const preferred = [...new Set(changedTests.length ? changedTests : named.length ? named : area)];
+        if (preferred.length) console.log((changedTests.length ? 'Direct changed test owners: ' : named.length ? 'Filename-reference candidates (inspect relevance): ' : 'Area candidates (inspect relevance): ') + preferred.slice(0, 3).join(', ') + (preferred.length > 3 ? ' (+' + (preferred.length - 3) + ' more)' : ''));
+        if (extra.includes('repo-integrity')) console.log('If removing/moving a file, run the required public-URL and deletion safety gate (developers/REPOSITORY.md).');
+        console.log('NOT RUN (plan only): ' + list.length + ' total candidates' + looseNote + '; use --changed --integration --dry for the complete list.');
+    } else console.log('NOT RUN (plan only): ' + list.length + ' candidate tests: ' + list.join(', ') + looseNote);
     if (flag('--changed')) console.log('Choose 1–3 relevant existing tests directly; --changed --integration executes the complete plan at the integration gate.');
     process.exit(0);
 }

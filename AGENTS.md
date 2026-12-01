@@ -95,7 +95,7 @@ Every changed JS file: `node --check <file>`. Then the node tests of the area (e
 | Feature loading, loaders, public URLs | [loader README](LMexpress/engine/core/loader/README.md#verification) |
 | Leaderboard, director | `director.js`, `lbbots.js`, `serverlist.js` |
 | Hotkeys, input, gamepad | `hotkeysautosave.js`, `hotkeysrestore.js`, `zoomlevels.js`, `deadhotkeys.js`, `gamepad.js`, `splitmacros.js`, `scantrick.js` |
-| Feature modules (`LMexpress/modules/*.js`) | the test of the same name: `replaystudio.js`, `practice.js`, `hudeditor.js`, `notifications.js`, `plugins.js`, `winstack.js`, `discovery.js`, `analytics.js`, `deathrecap.js`, `smalltools.js`, `themeworkshop.js`, `agartool.js`, `a11ypoll.js`; `leagues/`: `leagues.js`; `economy/`: `economypanel.js` |
+| Feature modules (`LMexpress/modules/*.js`) | the test of the same name: `replaystudio.js`, `practice.js`, `hudeditor.js`, `notifications.js`, `plugins.js`, `winstack.js`, `discovery.js`, `analytics.js`, `deathrecap.js`, `smalltools.js`, `themeworkshop.js`, `agartool.js`; `leagues/`: `leagues.js`; `economy/`: `economypanel.js` |
 | HUD | `hudhelpers.js`, `hudscale.js`, `hudhide.js`, `massformat.js`, `menufit.js` |
 | Phones (`LMmobile/`) | `phonejoystick.js`, `phoneextras.js`, `mobileeditor.js`, `minimaprows.js`, `mobilestatsping.js`, `shortcutrows.js`, `clickfollow.js`; emulated mouse events (`window.lmIsEmulatedMouse`): `scantrick.js` |
 | Translations | `i18n.js` and `node developers/i18n/scan.js --strict` |
