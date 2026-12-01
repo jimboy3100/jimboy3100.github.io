@@ -116,29 +116,70 @@
 
                 case 5: //Yahnych
                     window.testobjectsOpcode5 = data;
-                    this.fbOnline = [];
-
-                    /* {u32 id, fbId\0} records: stop at a record cut short (no id left) */
-                    for (; s + 4 <= data.byteLength;) {
-                        let user = /** @type {LmFbOnlineUser} */ ({});
-
-                        user.id = data.getUint32(s, true);
-                        s += 4;
-                        user.fbId = encode();
-
-                        for (i = 0; i <= this.leaderboard.length - 1; i++) {
-                            if (this.leaderboard[i].id === user.id) {
-                                user.nick = this.leaderboard[i].nick
+                    {
+                        /** @type {LmFbOnlineUser[]} */
+                        var _fbParsed = [];
+                        var _fbBad = false;
+                        /* {u32 id, fbId\0} records: stage into _fbParsed so truncated packets keep prior fbOnline */
+                        while (s + 4 <= data.byteLength) {
+                            var _fbRecId = data.getUint32(s, true);
+                            s += 4;
+                            var _fbRecStr = encode();
+                            if (_lmStrCut || !_fbRecStr) {
+                                _fbBad = true;
+                                break;
+                            }
+                            let user = /** @type {LmFbOnlineUser} */ ({ id: _fbRecId, fbId: _fbRecStr });
+                            _fbParsed.push(user);
+                        }
+                        if (_fbBad || s !== data.byteLength) {
+                            console.warn('[Protocol] Ignoring truncated opcode 5 packet:', data.byteLength);
+                            break;
+                        }
+                        var _fbPrev = Array.isArray(this.fbOnline) ? this.fbOnline : [];
+                        /** @type {Record<string, number>} */
+                        var _lbNickCounts = {};
+                        /** @type {Record<string, string>} */
+                        var _lbIdToNick = {};
+                        for (i = 0; i < this.leaderboard.length; i++) {
+                            var _lbEntry = this.leaderboard[i];
+                            if (_lbEntry && typeof _lbEntry.nick === 'string' && _lbEntry.nick !== '') {
+                                _lbNickCounts[_lbEntry.nick] = (_lbNickCounts[_lbEntry.nick] || 0) + 1;
+                                if (_lbEntry.id !== undefined) _lbIdToNick[String(_lbEntry.id)] = _lbEntry.nick;
                             }
                         }
-                        if (!application.customSkinsMap[user.nick + "facebookskin"]) {
-                            application.customSkinsMap[user.nick + "facebookskin"] = `https://graph.facebook.com/${user.fbId}/picture?type=square&width=720&height=720`;
-                            application.loadSkin(application.customSkinsCache, `https://graph.facebook.com/${user.fbId}/picture?type=square&width=720&height=720`, "fbSkin");
-                            //console.log("fb id found", user.id, user.nick, `https://graph.facebook.com/${user.fbId}/picture?type=square&width=720&height=720`);
+                        /** @type {Record<string, boolean>} */
+                        var _fbKeepNicks = {};
+                        for (i = 0; i < _fbParsed.length; i++) {
+                            var _fbU = _fbParsed[i];
+                            var _resolvedNick = _lbIdToNick[String(_fbU.id)];
+                            if (typeof _resolvedNick === 'string' && _resolvedNick !== '') {
+                                _fbU.nick = _resolvedNick;
+                                _fbKeepNicks[_resolvedNick] = true;
+                            }
                         }
-                        //application.cacheCustomSkin(user.fbId, '#000000', `https://graph.facebook.com/${user.fbId}/picture?type=square&width=720&height=720`);
-
-                        this.fbOnline.push(user);
+                        for (i = 0; i < _fbPrev.length; i++) {
+                            var _oldU = _fbPrev[i];
+                            if (_oldU && typeof _oldU.nick === 'string' && _oldU.nick !== '' && !_fbKeepNicks[_oldU.nick]) {
+                                delete application.customSkinsMap[_oldU.nick + "facebookskin"];
+                            }
+                        }
+                        for (i = 0; i < _fbParsed.length; i++) {
+                            var _fbDone = _fbParsed[i];
+                            if (typeof _fbDone.nick === 'string' && _fbDone.nick !== '') {
+                                var _fbSkinKey = _fbDone.nick + "facebookskin";
+                                if (_lbNickCounts[_fbDone.nick] === 1) {
+                                    var _fbPicUrl = `https://graph.facebook.com/${_fbDone.fbId}/picture?type=square&width=720&height=720`;
+                                    if (application.customSkinsMap[_fbSkinKey] !== _fbPicUrl) {
+                                        application.customSkinsMap[_fbSkinKey] = _fbPicUrl;
+                                        application.loadSkin(application.customSkinsCache, _fbPicUrl, "fbSkin");
+                                    }
+                                } else {
+                                    delete application.customSkinsMap[_fbSkinKey];
+                                }
+                            }
+                        }
+                        this.fbOnline = _fbParsed;
                     }
                     //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' opcode: ', data.getUint8(0));
                     break;
@@ -147,8 +188,14 @@
                         console.warn('[Protocol] Ignoring truncated opcode 17 packet:', data.byteLength);
                         break;
                     }
-                    window.testobjectsOpcode17 = data;
                     var x = data.getFloat32(s, true);
+                    var y = data.getFloat32(s + 4, true);
+                    var _camScale = data.getFloat32(s + 8, true);
+                    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(_camScale) || _camScale <= 0) {
+                        console.warn('[Protocol] Ignoring invalid opcode 17 camera values:', x, y, _camScale);
+                        break;
+                    }
+                    window.testobjectsOpcode17 = data;
                     /* The view centre is left to the multibox camera only while it has a frame
                      * (drawRender.setView, _lmMbFramed). With no unit cells (dead, connecting,
                      * respawning) it has none, and skipping on the multibox settings or a focused
@@ -161,7 +208,6 @@
                     this.viewXTrue = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(x) : x;
 
                     s += 4;
-                    var y = data.getFloat32(s, true);
 
                     if (!_lmMbCam) {
                         this.viewY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(y) : y;
@@ -392,6 +438,29 @@
                         lmGhostRowsBoardCut(this);
                         break;
                     }
+                    if (LM.fbOnline && LM.fbOnline.length) {
+                        /** @type {Record<string, number>} */
+                        var _lbNickFreq = {};
+                        for (i = 0; i < this.leaderboard.length; i++) {
+                            var _lr = this.leaderboard[i];
+                            if (_lr && _lr.nick) _lbNickFreq[_lr.nick] = (_lbNickFreq[_lr.nick] || 0) + 1;
+                        }
+                        for (i = 0; i < this.leaderboard.length; i++) {
+                            var _row = this.leaderboard[i];
+                            if (_row && _row.nick) {
+                                var _fk = _row.nick + "facebookskin";
+                                if (_lbNickFreq[_row.nick] !== 1) {
+                                    delete application.customSkinsMap[_fk];
+                                } else if (_row.isFBFriend) {
+                                    var _fUrl = `https://graph.facebook.com/${String(_row.isFBFriend)}/picture?type=square&width=720&height=720`;
+                                    if (application.customSkinsMap[_fk] !== _fUrl) {
+                                        application.customSkinsMap[_fk] = _fUrl;
+                                        application.loadSkin(application.customSkinsCache, _fUrl, "fbSkin");
+                                    }
+                                }
+                            }
+                        }
+                    }
                     /* a whole 54: its header beside the board's length, own row and friends (counts only) */
                     if (_lb54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board) window.lmProtocolAudit.lb54Board(this, _lb54H, this.leaderboard.length, this.playerPosition, this.friends - _lbFb0);
                     /* when the whole list last arrived: the server list counts players from it */
@@ -462,19 +531,15 @@
                                 isMe = 'isPlayer';
                                 this.playerPosition = i + 1;
                             }
-                            var rawNick = _lb49Rows[2 * i + 1];
-                            let nick = "";
-                            try {
-                                nick = window.decodeURIComponent(window.escape(rawNick));
-                            } catch (e) {
-                                nick = rawNick;
-                            }
+                            /* encode() already decoded UTF-8 via TextDecoder; do not double-decode. */
+                            var nick = _lb49Rows[2 * i + 1];
                             /** @type {string | null} */
                             var temp = null;
 
-                            if (nick.includes('}')) {
-                                temp = nick.split('}')[0].split('{')[1]
-                                nick = nick.split('}')[1]
+                            if (nick.charAt(0) === '{' && nick.includes('}')) {
+                                var _skinEnd = nick.indexOf('}');
+                                temp = nick.slice(1, _skinEnd);
+                                nick = nick.slice(_skinEnd + 1);
                             }
                             if (!application.customSkinsMap[nick] && temp) {
                                 core.registerSkin(nick, null, "https://dkyriak.github.io/imsolo/" + temp + ".png", null);
@@ -831,24 +896,37 @@
                         }
 
                         /* Section 2: Per-player decay info (old 0xCA) */
-                        if (s + 31 <= data.byteLength) {
+                        var _decayRem = data.byteLength - s;
+                        if (_decayRem >= 31) {
                             var di = LM.decayInfo;
-                            di.totalScore = data.getUint16(s, true); s += 2;
-                            di.threshold = data.getUint16(s, true); s += 2;
-                            di.multiplier = data.getUint16(s, true); s += 2;
-                            di.virusCount = data.getUint8(s++); di.virusScore = data.getUint16(s, true); s += 2; di.virusMaxSecs = data.getUint16(s, true); s += 2;
-                            di.splitCount = data.getUint8(s++); di.splitScore = data.getUint16(s, true); s += 2; di.splitMaxSecs = data.getUint16(s, true); s += 2;
-                            di.ejectCount = data.getUint8(s++); di.ejectScore = data.getUint16(s, true); s += 2; di.ejectMaxSecs = data.getUint16(s, true); s += 2;
-                            di.dangerCount = data.getUint8(s++); di.dangerScore = data.getUint16(s, true); s += 2; di.dangerMaxSecs = data.getUint16(s, true); s += 2;
-                            di.decayCount = data.getUint8(s++); di.decayScore = data.getUint16(s, true); s += 2; di.decayMaxSecs = data.getUint16(s, true); s += 2;
-                            /* the last 4 of the 35 bytes LegendWorld writes: a shorter tail threw here
-                             * with decayInfo half overwritten */
-                            if (s + 4 <= data.byteLength) {
-                                di.inDangerZone = data.getUint8(s++) === 1;
-                                di.dangerPhaseSecs = data.getUint16(s, true); s += 2;
-                                di.decayIntervalSecs = data.getUint8(s++);
+                            var _decayTail = _decayRem - 31;
+                            if (_decayTail > 0 && _decayTail < 4) {
+                                /* Incomplete 4-byte danger tail (32-34 byte Section 2): reject partial tail and clear stale danger fields */
+                                console.warn('[EL Stats] Ignoring truncated opcode 203 danger tail:', _decayRem);
+                                delete di.inDangerZone;
+                                delete di.dangerPhaseSecs;
+                                delete di.decayIntervalSecs;
+                            } else {
+                                di.totalScore = data.getUint16(s, true); s += 2;
+                                di.threshold = data.getUint16(s, true); s += 2;
+                                di.multiplier = data.getUint16(s, true); s += 2;
+                                di.virusCount = data.getUint8(s++); di.virusScore = data.getUint16(s, true); s += 2; di.virusMaxSecs = data.getUint16(s, true); s += 2;
+                                di.splitCount = data.getUint8(s++); di.splitScore = data.getUint16(s, true); s += 2; di.splitMaxSecs = data.getUint16(s, true); s += 2;
+                                di.ejectCount = data.getUint8(s++); di.ejectScore = data.getUint16(s, true); s += 2; di.ejectMaxSecs = data.getUint16(s, true); s += 2;
+                                di.dangerCount = data.getUint8(s++); di.dangerScore = data.getUint16(s, true); s += 2; di.dangerMaxSecs = data.getUint16(s, true); s += 2;
+                                di.decayCount = data.getUint8(s++); di.decayScore = data.getUint16(s, true); s += 2; di.decayMaxSecs = data.getUint16(s, true); s += 2;
+                                if (_decayTail >= 4) {
+                                    di.inDangerZone = data.getUint8(s++) === 1;
+                                    di.dangerPhaseSecs = data.getUint16(s, true); s += 2;
+                                    di.decayIntervalSecs = data.getUint8(s++);
+                                } else {
+                                    /* Legacy 31-byte Section 2 without 4-byte tail: clear any prior danger/interval fields */
+                                    delete di.inDangerZone;
+                                    delete di.dangerPhaseSecs;
+                                    delete di.decayIntervalSecs;
+                                }
+                                di.active = true;
                             }
-                            di.active = true;
                         }
                     } catch (e203) {
                         console.error('[EL Stats] opcode 203 parse error:', e203);
@@ -1082,9 +1160,13 @@
                         // color2 = prefix color, nickColor = name color
                     }
 
-                    window.testobjectsOpcode99 = data;
                     var name = encode();
-                    var message = encode();
+                    var message = _lmStrCut ? '' : encode();
+                    if (_lmStrCut) {
+                        console.warn('[Protocol] Ignoring truncated opcode 99 chat packet:', data.byteLength);
+                        break;
+                    }
+                    window.testobjectsOpcode99 = data;
                     var server = !!(flag & 128),
                         admin = !!(flag & 64),
                         // Imsolo/Agar2 uses bit 2 (0x04) for moderator, Garix uses its own flags
@@ -1169,6 +1251,9 @@
                     break;
 
                 case 102:
+                    if (data.byteLength < 2) {
+                        break;
+                    }
                     //console.log('[LW 102 DBG] case 102 ENTERED, byteLength:', data.byteLength, 'buffer.byteLength:', data.buffer.byteLength);
                     var msg = new Uint8Array(data.buffer, data.byteOffset + 1, data.byteLength - 1);
                     try {
@@ -1184,24 +1269,82 @@
                     }
                     /*
                      * The raw-text UID/level/picture parse below is only valid for the
-                     * login response (protobuf type 11). Other large packets (leagues,
-                     * friends) contain other players' UIDs and overwrote agarioUID.
-                     * Layout: [102][8,1][18,len varint][8,type varint]...
+                     * login response (protobuf type 11) inside an uncompressed Data envelope.
+                     * Parse envelope bounds strictly (max 5-byte uint32 varint, 5th <= 15,
+                     * nested uncompressedData slice bounded within payload).
                      */
                     var _lm102Type = -1;
                     try {
                         var _b = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
                         var _p = 1;
-                        var _readVarint = function () {
-                            var v = 0, shift = 0, byte;
-                            do { byte = _b[_p++]; v += (byte & 127) * Math.pow(2, shift); shift += 7; } while (byte & 128 && shift < 35);
-                            return v;
+                        /** @param {number} end @returns {number} */
+                        var _readU32Varint = function (end) {
+                            var v = 0, shift = 0, n = 0;
+                            while (_p < end) {
+                                var byte = _b[_p++];
+                                if (n === 4) {
+                                    if ((byte & 128) || byte > 15) return -1;
+                                }
+                                v += (byte & 127) * Math.pow(2, shift);
+                                if (!(byte & 128)) return v;
+                                shift += 7;
+                                n++;
+                            }
+                            return -1;
                         };
-                        if (_b[_p] === 8) { _p++; _readVarint(); }
-                        if (_b[_p] === 18) { _p++; _readVarint(); if (_b[_p] === 8) { _p++; _lm102Type = _readVarint(); } }
+                        /** @param {number} wire @param {number} end @returns {boolean} */
+                        var _skipPbField = function (wire, end) {
+                            if (wire === 0) return _readU32Varint(end) >= 0;
+                            if (wire === 1) { _p += 8; return _p <= end; }
+                            if (wire === 2) {
+                                var _fl = _readU32Varint(end);
+                                if (_fl < 0 || _p + _fl > end) return false;
+                                _p += _fl;
+                                return true;
+                            }
+                            if (wire === 5) { _p += 4; return _p <= end; }
+                            return false;
+                        };
+                        var _envCt = 1, _envType = -1;
+                        while (_p < _b.length) {
+                            var _oTag = _readU32Varint(_b.length);
+                            if (_oTag <= 0) { _envType = -1; break; }
+                            var _oField = _oTag >>> 3, _oWire = _oTag & 7;
+                            if (_oField === 0) { _envType = -1; break; }
+                            if (_oField === 1 && _oWire === 0) {
+                                var _ctVal = _readU32Varint(_b.length);
+                                if (_ctVal < 0) { _envType = -1; break; }
+                                _envCt = _ctVal;
+                            } else if (_oField === 2 && _oWire === 2) {
+                                var _nLen = _readU32Varint(_b.length);
+                                var _nEnd = _p + _nLen;
+                                if (_nLen < 0 || _nEnd > _b.length) { _envType = -1; break; }
+                                var _nFound = -1, _nBad = false;
+                                while (_p < _nEnd) {
+                                    var _iTag = _readU32Varint(_nEnd);
+                                    if (_iTag <= 0) { _nBad = true; break; }
+                                    var _iField = _iTag >>> 3, _iWire = _iTag & 7;
+                                    if (_iField === 0) { _nBad = true; break; }
+                                    if (_iField === 1 && _iWire === 0) {
+                                        var _iVal = _readU32Varint(_nEnd);
+                                        if (_iVal < 0) { _nBad = true; break; }
+                                        _nFound = _iVal;
+                                    } else if (!_skipPbField(_iWire, _nEnd)) {
+                                        _nBad = true;
+                                        break;
+                                    }
+                                }
+                                if (_nBad) { _envType = -1; break; }
+                                _envType = _nFound;
+                            } else if (!_skipPbField(_oWire, _b.length)) {
+                                _envType = -1;
+                                break;
+                            }
+                        }
+                        if (_envCt === 1) _lm102Type = _envType;
                     } catch (e102) { _lm102Type = -1; }
 
-                    if (data.buffer.byteLength > 1000 && _lm102Type === 11) {
+                    if (data.byteLength > 1000 && _lm102Type === 11) {
                         //
                         /* Expanding Land: the decoded login (unpackageMessage case 11) already set level,
                          * UID, social ID and skin. This agar.io byte-pattern parse read them from the
@@ -1209,7 +1352,7 @@
                          * bytes, skin name glued to the next strings) and ran after the decoded path. */
                         var _lmRawAgario = !(LM.isLegendWorld || this.serverType === 'expandingland');
                         window.testobjects = data;
-                        var sampleBytes = new Uint8Array(window.testobjects.buffer);
+                        var sampleBytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
                         var enc = new TextDecoder();
                         window.testobjects2 = enc.decode(sampleBytes);
                         try {
@@ -1250,7 +1393,7 @@
                          * Server sends userId="provider$UID" in userInfo field.
                          * Only runs on our domains — doesn't affect agar.io parsing. */
                         if (window.expandingLand || window.legendModFromWebsite) {
-                            console.log('[LW 102 DBG] Response size:', data.buffer.byteLength,
+                            console.log('[LW 102 DBG] Response size:', data.byteLength,
                                 'agarioUID:', window.agarioUID, 'agarioID:', window.agarioID);
                             var rawText = window.testobjects2;
                             if (
@@ -1315,6 +1458,7 @@
 
 
 
+                    try {
                     const node = new window._lmPbNode(data, s);
 
                     var key_or_value = node.readFlag();
@@ -1807,6 +1951,8 @@
                                 //console.log("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLM, " 102 Unknown", option, response);
                                 break;
                         }
+                    }
+                    } catch (e102Node) {
                     }
 
                     break;
@@ -2350,38 +2496,6 @@
                                 eventType, currentSize, targetSize,
                                 centerX, centerY
                             );
-                        }
-                    } else if (LM.isLegendWorld && _lwOp === 203 && data.byteLength >= 8) {
-                        /* Unified Expanding Land Stats (opcode 0xCB) */
-                        var _off = 1;
-                        var elHumans2 = data.getUint16(_off, true); _off += 2;
-                        var elBots2 = data.getUint16(_off, true); _off += 2;
-                        ogario.elPlayerCount = elHumans2;
-                        ogario.elBotCount = elBots2;
-                        LM.elPlayerCount = elHumans2;
-                        LM.elBotCount = elBots2;
-                        var _hz2 = data.getUint8(_off++);
-                        ogario.serverHz = _hz2;
-                        LM.serverHz = _hz2;
-                        var aliveTotal2 = data.getUint16(_off, true); _off += 2;
-                        if (this.top5totalPlayers) {
-                            this.top5totalPlayers.textContent = aliveTotal2;
-                        }
-                        /* Per-player decay info */
-                        if (_off + 31 <= data.byteLength) {
-                            var di = LM.decayInfo;
-                            di.totalScore = data.getUint16(_off, true); _off += 2;
-                            di.threshold = data.getUint16(_off, true); _off += 2;
-                            di.multiplier = data.getUint16(_off, true); _off += 2;
-                            di.virusCount = data.getUint8(_off++); di.virusScore = data.getUint16(_off, true); _off += 2; di.virusMaxSecs = data.getUint16(_off, true); _off += 2;
-                            di.splitCount = data.getUint8(_off++); di.splitScore = data.getUint16(_off, true); _off += 2; di.splitMaxSecs = data.getUint16(_off, true); _off += 2;
-                            di.ejectCount = data.getUint8(_off++); di.ejectScore = data.getUint16(_off, true); _off += 2; di.ejectMaxSecs = data.getUint16(_off, true); _off += 2;
-                            di.dangerCount = data.getUint8(_off++); di.dangerScore = data.getUint16(_off, true); _off += 2; di.dangerMaxSecs = data.getUint16(_off, true); _off += 2;
-                            di.decayCount = data.getUint8(_off++); di.decayScore = data.getUint16(_off, true); _off += 2; di.decayMaxSecs = data.getUint16(_off, true); _off += 2;
-                            di.inDangerZone = data.getUint8(_off++) === 1;
-                            di.dangerPhaseSecs = data.getUint16(_off, true); _off += 2;
-                            di.decayIntervalSecs = data.getUint8(_off++);
-                            di.active = true;
                         }
                     } else {
 

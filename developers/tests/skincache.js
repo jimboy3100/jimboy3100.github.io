@@ -310,6 +310,16 @@ async function secondFrame() {
     badge();
     check('  a picture that failed is not asked for every frame', loads.length === 1);
     check('Canvas2D draws the badge lmFbBadge gives (no copy of its lookup)', /var nodeFB = this\.lmFbBadge\(\);/.test(src) && !/customSkinsCache\[\s*nodeFb/.test(src));
+    /* #51 duplicate-nick safety: a cell whose accID proved it is not a friend must not borrow nick badge;
+     * a cell with fbID resolves directly by its own fbID even on duplicate nicknames */
+    const nonFriendCell = Object.assign({ targetNick: 'p', color: '#fff', skin: '', accID: 99, lmFbBadge: fctx.cell.lmFbBadge });
+    fctx.nfCell = nonFriendCell;
+    const friendCell = Object.assign({ targetNick: 'p', color: '#fff', skin: '', accID: 7, fbID: '42', lmFbBadge: fctx.cell.lmFbBadge });
+    fctx.fCell = friendCell;
+    const fb42Key = 'https://graph.facebook.com/42/picture?type=square&width=720&height=720';
+    cache[fb42Key] = pic; cache[fb42Key + '_cached4'] = pic;
+    check('FB badge ID check: non-friend with accID gets null; friend fbID resolves its own picture',
+        vm.runInContext('nfCell.lmFbBadge()', fctx) === null && vm.runInContext('fCell.lmFbBadge()', fctx) === pic);
 }
 /* SE-1: the edge of a WebGL circle cell (body and skin) is antialiased over one screen pixel
  * centred on the radius at every size, as Canvas2D's (glbatch.js: GL contours with fill, jelly

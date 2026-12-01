@@ -1577,13 +1577,14 @@
                     var basePct = (di.decayScore / 100).toFixed(2);
                     var mult = di.multiplier / 100;   // e.g. 1.00, 1.50
 
+                    var _decayInt = di.decayIntervalSecs > 0 ? '/' + di.decayIntervalSecs + 's' : '';
                     if (mult > 1.005) {
                         /* Anti is active — show effective (amplified) decay rate */
                         var effectivePct = (parseFloat(basePct) * mult).toFixed(2);
-                        atStr += '<span style="color:#ff4c4c">\u2697 ' + _lmG1e(lmT('game1.hud.anti')) + ' \u2212' + effectivePct + '%/' + di.decayIntervalSecs + 's (' + mult.toFixed(2) + '\u00d7)</span>';
+                        atStr += '<span style="color:#ff4c4c">\u2697 ' + _lmG1e(lmT('game1.hud.anti')) + ' \u2212' + effectivePct + '%' + _decayInt + ' (' + mult.toFixed(2) + '\u00d7)</span>';
                     } else {
                         /* Normal decay — just baseline */
-                        atStr += '\u221e \u2212' + basePct + '%/' + di.decayIntervalSecs + 's';
+                        atStr += '\u221e \u2212' + basePct + '%' + _decayInt;
                     }
 
                     if (di.inDangerZone) {

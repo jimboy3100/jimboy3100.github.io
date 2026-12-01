@@ -149,6 +149,33 @@ check('the label is in the language packs (English and Greek differ)', label() &
   const last = b.box[b.box.length - 1] || '';
   check('Greek label (longer than the 15-character nick limit) still shown', label('el').length > 15 && last.indexOf(label('el') + ': </span>') !== -1, last);
 }
+
+{
+  /* #58: truncated opcode 99 chat (missing NUL terminator on name or message) must abort before any
+   * side effect: chatableServer, echo queue consumption, chatHistory/#chat-box, restart reconnect timer */
+  const b = boot();
+  const c99 = Object.assign({}, b.client, { chatableServer: false, _reconnAttempts: 2 });
+  const timers = [];
+  b.ctx.setTimeout = (fn, ms) => { timers.push(ms); return 123; };
+  b.ctx.clearTimeout = () => { };
+  b.ctx.window._lmIsRoomUrl = () => false;
+  b.ctx.window._lmReplayQuiet = false;
+  b.app._lmElSentChat = [{ text: 'hello', at: Date.now(), socket: c99.socket, team: true }];
+  const onChatFn = vm.runInContext('(function (data) {\n var textDecoder = new TextDecoder();\n' + reader + ' var s = 1;\n switch (99) {\n' + case99 + ' }\n})', b.ctx);
+  const feed99 = (bytes) => onChatFn.call(c99, new DataView(new Uint8Array(bytes).buffer));
+  feed99([99, 128, 10, 200, 30, 83, 69, 82]); // unterminated name
+  feed99([99, 0, 10, 200, 30, 65, 0]); // terminated name, missing message
+  feed99([99, 128, 10, 200, 30, 83, 69, 82, 86, 69, 82, 0, 114, 101, 115, 116, 97, 114, 116, 105, 110, 103]); // unterminated "restarting" message
+  feed99([99, 0, 10, 200, 30, 66, 111, 98, 0, 104, 101, 108, 108, 111]); // unterminated normal message (must not consume echo)
+  const noSideFx = !c99.chatableServer && b.app.chatHistory.length === 0 && b.box.length === 0 &&
+    b.app._lmElSentChat.length === 1 && timers.length === 0 && !c99._restartReconnTimer;
+  feed99([99, 0, 10, 200, 30, 65, 0, 0]); // valid empty message accepts cleanly (chatableServer set, no crash)
+  const emptyAccepted = c99.chatableServer === true;
+  feed99([99, 0, 10, 200, 30, 65, 0, 104, 105, 0]); // valid terminated chat appends history
+  check('#58: truncated opcode 99 chat leaves chatableServer, echo queue, history and restart timer untouched; valid messages work',
+    noSideFx && emptyAccepted && b.app.chatHistory.length === 1,
+    JSON.stringify({ noSideFx, emptyAccepted, hist: b.app.chatHistory.length, box: b.box.length, echo: b.app._lmElSentChat.length, timers: timers.length }));
+}
 {
   const b = boot();
   b.send('An unnamed cell', 'restart soon', 128);

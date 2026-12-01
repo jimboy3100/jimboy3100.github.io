@@ -427,6 +427,138 @@ check('no uncaught errors logged', () => !warns.some(w => w.startsWith('ERROR'))
     check('69 with the inventory on: last byte, rank and ghost per record of a whole list only', () => gb.join(' ') === 'true,165,0,true true,60,1,true');
     delete ctx._lmProtocolAuditEnabled; delete ctx.lmProtocolAudit;
 }
+/* #51: opcode 5 parses into temp records before committing, rejects truncated/empty fbId, skips
+ * undefinedfacebookskin, defers skin load until resolved, and guards duplicate nicknames */
+{
+    const loads = [];
+    const oldMap = ctx.application.customSkinsMap, oldCache = ctx.application.customSkinsCache, oldLoad = ctx.application.loadSkin;
+    const oldLb = h.leaderboard, oldFb = h.fbOnline, oldLm = ctx.LM;
+    ctx.LM = h;
+    ctx.application.customSkinsMap = {}; ctx.application.customSkinsCache = {};
+    ctx.application.loadSkin = (c, u, t) => loads.push([u, t]);
+    h.leaderboard = [];
+    h.handleMessage(pkt([5, 7, 0, 0, 0, 49, 50, 51, 0])); // unknown id 7, fbId "123"
+    const unknownOk = h.fbOnline.length === 1 && !('undefinedfacebookskin' in ctx.application.customSkinsMap) && loads.length === 0;
+    // Deferred resolution via opcode 53 maps nick once unambiguous
+    h.handleMessage(pkt([53, 6, 65, 108, 101, 120, 0, 7, 0, 0, 0])); // "Alex", id 7
+    const deferredOk = ctx.application.customSkinsMap['Alexfacebookskin'] === 'https://graph.facebook.com/123/picture?type=square&width=720&height=720' && loads.length === 1;
+    // Truncated packets keep previous valid fbOnline and skin mapping
+    h.handleMessage(pkt([5, 9, 0, 0, 0, 52, 53])); // unterminated fbId
+    const cutTermOk = h.fbOnline.length === 1 && h.fbOnline[0].id === 7 && ctx.application.customSkinsMap['Alexfacebookskin'];
+    h.handleMessage(pkt([5, 9, 0, 0, 0, 52, 0, 1, 2])); // trailing <4 id bytes
+    const cutTailOk = h.fbOnline.length === 1 && h.fbOnline[0].id === 7;
+    h.handleMessage(pkt([5, 9, 0, 0, 0, 0])); // empty fbId
+    const emptyFbOk = h.fbOnline.length === 1 && h.fbOnline[0].id === 7;
+    // Duplicate leaderboard nicks avoid colliding customSkinsMap[nick + "facebookskin"]
+    h.leaderboard = [{ id: 7, nick: 'Alex' }, { id: 8, nick: 'Alex' }];
+    h.handleMessage(pkt([5, 7, 0, 0, 0, 49, 50, 51, 0]));
+    const dupCleared = !('Alexfacebookskin' in ctx.application.customSkinsMap);
+    ctx.application.customSkinsMap = oldMap; ctx.application.customSkinsCache = oldCache; ctx.application.loadSkin = oldLoad;
+    h.leaderboard = oldLb; h.fbOnline = oldFb; ctx.LM = oldLm;
+    check('#51: op5/53 defer skin load, avoid undefinedfacebookskin, keep valid state on truncation, guard duplicate nicks',
+        () => unknownOk && deferredOk && cutTermOk && cutTailOk && emptyFbOk && dupCleared);
+}
+/* #50: opcode 17 validates finite x, y and positive finite scale before mutating camera fields */
+{
+    const camPkt = (x, y, sc) => {
+        const b = new ArrayBuffer(13), d = new DataView(b);
+        d.setUint8(0, 17); d.setFloat32(1, x, true); d.setFloat32(5, y, true); d.setFloat32(9, sc, true);
+        return d;
+    };
+    const oldLm = ctx.legendmod, oldTx = h.translateX, oldTy = h.translateY, oldFr = h._lmMbFramed;
+    const snap = () => [h.viewX, h.viewXTrue, h.viewY, h.viewYTrue, h.scale];
+    ctx.legendmod = { vector: [[0, 0]], vnr: 0 };
+    h.translateX = (v) => v; h.translateY = (v) => v; h._lmMbFramed = false;
+    h.handleMessage(camPkt(100, -200, 0.5));
+    const baseOk = snap().join(',') === '100,100,-200,-200,0.5';
+    let unframedClean = true;
+    for (const bad of [[NaN, 1, 1], [1, Infinity, 1], [1, 2, 0], [1, 2, -0.5], [1, 2, NaN], [1, 2, Infinity]]) {
+        h.handleMessage(camPkt(bad[0], bad[1], bad[2]));
+        if (snap().join(',') !== '100,100,-200,-200,0.5') unframedClean = false;
+    }
+    h._lmMbFramed = true;
+    h.handleMessage(camPkt(999, NaN, 0.25));
+    const framedClean = snap().join(',') === '100,100,-200,-200,0.5';
+    h.handleMessage(camPkt(300, 400, 0.25));
+    const framedValid = snap().join(',') === '100,300,-200,400,0.25';
+    ctx.legendmod = oldLm; h.translateX = oldTx; h.translateY = oldTy; h._lmMbFramed = oldFr;
+    check('#50: op17 rejects NaN/Infinity/non-positive scale atomically on unframed and framed paths', () => baseOk && unframedClean && framedClean && framedValid);
+}
+/* #54: private leaderboard opcode 49 preserves already-decoded UTF-8 strings and leading {skin} prefix */
+{
+    const reg = [];
+    const oldCore = ctx.core, oldMap = ctx.application.customSkinsMap, oldSt = h.serverType;
+    ctx.core = { registerSkin: (n, b, u) => reg.push([n, u]) };
+    ctx.application.customSkinsMap = {}; h.serverType = 'private';
+    const utf8 = (s) => [...Buffer.from(s, 'utf8'), 0];
+    const row = (me, n) => [me ? 1 : 0, 0, 0, 0, ...utf8(n)];
+    const u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+    h.handleMessage(pkt([49, ...u32(5), ...row(0, 'Ã©'), ...row(0, 'Δημήτρης'), ...row(0, '😀'), ...row(0, 'a}b'), ...row(1, '{hero}Alice}2')]));
+    const nicks = h.leaderboard.map((r) => r.nick);
+    const botKey = ctx.application.customSkinsMap["Alice}2's imsolo.pro bot"];
+    ctx.core = oldCore; ctx.application.customSkinsMap = oldMap; h.serverType = oldSt;
+    check('#54: op49 keeps UTF-8 nicknames intact (no double-decode) and strips only leading {skin}',
+        () => JSON.stringify(nicks) === JSON.stringify(['Ã©', 'Δημήτρης', '😀', 'a}b', 'Alice}2']) &&
+            reg.length === 1 && reg[0][0] === 'Alice}2' && botKey === 'https://dkyriak.github.io/imsolo/hero.png');
+}
+/* #56 & #57: opcode 102 bounds envelope varint/nested length and slices within DataView byteLength/byteOffset */
+{
+    const oldOm = h.onMobileData, oldLm = ctx.LM, oldUid = ctx.agarioUID, oldTo = ctx.testobjects, oldTo2 = ctx.testobjects2;
+    const oldFind = ctx.application.findOwnedVanillaSkin;
+    const hadCallCoin = Object.prototype.hasOwnProperty.call(ctx, 'callEveryFullHourCoinDig');
+    const oldCallCoin = ctx.callEveryFullHourCoinDig;
+    const oldSync = ctx.syncProfileTabUI;
+    const hadUidCtrl = Object.prototype.hasOwnProperty.call(ctx, 'UIDcontroller');
+    const oldUidCtrl = ctx.UIDcontroller;
+    const oldLvlBar = ctx.setLevelProgressBar;
+    h.onMobileData = () => { };
+    ctx.LM = h; ctx.application.findOwnedVanillaSkin = () => { };
+    ctx.callEveryFullHourCoinDig = true; ctx.syncProfileTabUI = () => { };
+    ctx.UIDcontroller = false; ctx.setLevelProgressBar = () => { };
+    // Huge backing buffer (>1000B) with short inner view: must never run raw fallback or leak outer poison
+    const big = new Uint8Array(1200).fill(0x20);
+    const poison = Buffer.from('google$BADOUTERUID_12345678\u0012ABC\u0018(', 'utf8');
+    big.set(poison, 0); big.set(poison, 900);
+    const shortType11 = [102, 8, 1, 18, 2, 8, 11];
+    big.set(shortType11, 128);
+    ctx.agarioUID = undefined; ctx.testobjects = undefined; ctx.testobjects2 = undefined;
+    h.handleMessage(new DataView(big.buffer, 128, shortType11.length));
+    const shortOk = ctx.agarioUID === undefined && ctx.testobjects === undefined;
+    // Malformed envelopes: 0-len nested + trailing [8,11], truncated varint, overflow 5-byte varint, nested len > view
+    const badEnvs = [
+        [102, 8, 1, 18, 0, 8, 11],
+        [102, 8, 0x80],
+        [102, 8, 1, 18, 6, 8, 0x80, 0x80, 0x80, 0x80, 0x10],
+        [102, 8, 1, 18, 250, 2, 8, 11]
+    ];
+    let envOk = true;
+    for (const seq of badEnvs) {
+        const b = new Uint8Array(1200).fill(0x20);
+        b.set(poison, 0); b.set(seq, 128);
+        b.set(poison, 160);
+        h.handleMessage(new DataView(b.buffer, 128, 1050));
+        if (ctx.agarioUID !== undefined || ctx.testobjects !== undefined) envOk = false;
+    }
+    // Valid >1000B offset subview must read ONLY its own bytes (inner UID), never outer poison before byteOffset
+    const largeBuf = new Uint8Array(1300).fill(0x20);
+    largeBuf.set(poison, 0);
+    const off = 100;
+    const innerStr = Buffer.from('google$INNERUID_123456789\u0012999\u0018(', 'utf8');
+    // Valid protobuf envelope: Data { contentType=1, uncompressedData (field 2) { type=11, field 3 length-delimited payload } }
+    const innerLen = 2 + 2 + innerStr.length; // [8,11] + [26, innerStr.length] + innerStr
+    const hdr = [102, 8, 1, 18, innerLen, 8, 11, 26, innerStr.length];
+    largeBuf.set(hdr, off);
+    largeBuf.set(innerStr, off + hdr.length);
+    ctx.agarioUID = undefined;
+    h.handleMessage(new DataView(largeBuf.buffer, off, 1050));
+    const sliceOk = typeof ctx.agarioUID === 'string' && ctx.agarioUID.indexOf('INNERUID') === 0 && String(ctx.testobjects2 || '').indexOf('BADOUTERUID') === -1;
+    h.onMobileData = oldOm; ctx.LM = oldLm; ctx.agarioUID = oldUid; ctx.testobjects = oldTo; ctx.testobjects2 = oldTo2;
+    ctx.application.findOwnedVanillaSkin = oldFind; ctx.syncProfileTabUI = oldSync;
+    if (hadUidCtrl) ctx.UIDcontroller = oldUidCtrl; else delete ctx.UIDcontroller;
+    ctx.setLevelProgressBar = oldLvlBar;
+    if (hadCallCoin) ctx.callEveryFullHourCoinDig = oldCallCoin; else delete ctx.callEveryFullHourCoinDig;
+    check('#56/#57: op102 bounds envelope varint/nested length and slices raw extraction to DataView bounds', () => shortOk && envOk && sliceOk);
+}
 console.log(failed ? failed + ' check(s) failed' : 'all packet checks passed');
 process.exit(failed ? 1 : 0);
 }

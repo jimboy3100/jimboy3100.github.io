@@ -1969,12 +1969,18 @@ window.ogarbasicassembly = ogarbasicassembly;
             var app = application;
             if (!defaultmapsettings.FBTracking || !defaultmapsettings.customSkins || !LM.showCustomSkins ||
                 this.isEjected || LM.gameMode == ":teams" || !app.customSkinsMap) return null;
-            /* map key kept per nick: no new string per cell and frame */
-            if (this._lmFbNick !== this.targetNick) {
-                this._lmFbNick = this.targetNick;
-                this._lmFbKey = this.targetNick + "facebookskin";
+            /* ID-resolved Facebook friend badge when fbID is known; skip nick fallback when accID proved non-friend. */
+            var key = null;
+            if (typeof this.fbID === 'string' && this.fbID !== '') {
+                key = "https://graph.facebook.com/" + this.fbID + "/picture?type=square&width=720&height=720";
+            } else if (!this.accID) {
+                /* map key kept per nick: no new string per cell and frame */
+                if (this._lmFbNick !== this.targetNick) {
+                    this._lmFbNick = this.targetNick;
+                    this._lmFbKey = this.targetNick + "facebookskin";
+                }
+                key = app.customSkinsMap[this._lmFbKey];
             }
-            var key = app.customSkinsMap[this._lmFbKey];
             if (!key) return null;
             /* MB-R02: a profile skin set by the owner prevents nick-based
              * resolution from overwriting it (matches the Canvas2D main guard). */

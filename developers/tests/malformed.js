@@ -413,6 +413,24 @@ function same(kind, pre, bad) {
     check('opcode 203 decay info without its last 4 bytes: no error, the rest taken', L.g.errors.length === 0 && di203.active === true && di203.decayMaxSecs > 0 && di203.inDangerZone === undefined);
     reset(L, 'expandingland'); feed(st203(true));
     check('opcode 203 whole: the danger zone fields too', L.g.errors.length === 0 && L.decayInfo.inDangerZone === true && L.decayInfo.dangerPhaseSecs === 40 && L.decayInfo.decayIntervalSecs === 2);
+    /* #59: 35-byte frame followed by 31-byte legacy frame or 32..34-byte truncated tail leaves no stale danger fields; shared-only preserves valid decayInfo */
+    feed(st203(false));
+    check('opcode 203 35->31 legacy frame clears stale danger fields while updating base decay',
+        L.decayInfo.active === true && L.decayInfo.decayMaxSecs > 0 && L.decayInfo.inDangerZone === undefined && L.decayInfo.dangerPhaseSecs === undefined && L.decayInfo.decayIntervalSecs === undefined);
+    let tailClean = true;
+    for (const extra of [1, 2, 3]) {
+        feed(st203(true));
+        const b35 = st203(true);
+        const bCut = b35.slice(0, b35.length - (4 - extra));
+        const beforeScore = L.decayInfo.decayMaxSecs;
+        bCut[8] = 99;
+        feed(bCut);
+        if (L.decayInfo.inDangerZone !== undefined || L.decayInfo.dangerPhaseSecs !== undefined || L.decayInfo.decayIntervalSecs !== undefined || L.decayInfo.decayMaxSecs !== beforeScore) tailClean = false;
+    }
+    check('opcode 203 32..34-byte truncated tails reject half-tail and clear stale danger fields', tailClean);
+    const sharedOnly = writer().u8(203).u16(9).u16(4).u8(30).u16(12).b;
+    feed(sharedOnly);
+    check('opcode 203 shared-only frame updates shared counts cleanly', L.elPlayerCount === 9 && L.elBotCount === 4 && L.serverHz === 30);
     /* protocol 6-10: owner id / party code cut short */
     const own = world([], [{ id: 41, x: 1, y: 1, size: 50, color: [1, 1, 1], name: '', owner: 5 }], [], true);
     reset(L, 'private'); feed(own.slice(0, own.length - 6 - 1));
