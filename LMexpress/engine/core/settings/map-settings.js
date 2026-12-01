@@ -29,6 +29,7 @@ var defaultmapsettings = {
     highDPI: true,                /* backing store at the screen's pixel ratio, at most 2x (resizeCanvas); off: CSS pixels, stretched (soft edges at 125-150 % scaling). The Battery saver preset turns it off; phones use the ratio either way */
     _hiDpiOn: true,               /* no switch: the save had the one-time High DPI step (lmFoldHiDpiOn); a save or export without it is from before */
     glAntialias: true,            /* WebGL anti-aliasing (MSAA); read when the GPU context is created */
+    pixiRenderer: true,           /* the PixiJS renderer (off: the WebGL renderer); render-pixi-init.js _lmPixiWanted */
     fpsLimit: 0,                  /* frames per second cap (0 = off): less heat/battery on laptops and phones */
     reducedMotion: true,          /* no death screen shake, death particles or Expanding Land entrance spin */
     autoHideNames: true,
@@ -302,7 +303,7 @@ var LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));
  * setting has a range or choices. */
 /** @type {Readonly<Record<LmSettingKey, LmSettingRule>>} */
 var LM_SETTINGS_SCHEMA = Object.freeze({
-    webgl2Acceleration: { owner: 'graphics', consumers: ['render-2d-overlays', 'render-frame', 'render-webgl-init', 'render-webgl-land', 'render-webgl-shaders', 'render-pixi-init', 'feature-loaders'] },
+    webgl2Acceleration: { owner: 'graphics', consumers: ['render-2d-overlays', 'render-frame', 'render-webgl-init', 'render-webgl-land', 'render-webgl-shaders', 'render-pixi-init'] },
     jellyPhisycs: { owner: 'graphics', consumers: ['app-menu', 'render-el-map', 'render-frame', 'render-webgl-cells', 'render-pixi-cells', 'render-webgl-init', 'render-webgl-shapes', 'render-webgl-text', 'map-settings', 'cell-model', 'auto-join'] },
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu', 'render-webgl-cells', 'map-settings', 'cell-model', 'world-cell-updates'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'settings-theme'] },
@@ -317,6 +318,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     highDPI: { owner: 'graphics', consumers: ['app-menu', 'render-webgl-init', 'map-settings'] },
     _hiDpiOn: { owner: 'graphics', consumers: ['map-settings'] },
     glAntialias: { owner: 'graphics', consumers: ['app-menu', 'render-webgl-shaders', 'render-pixi-init', 'map-settings'] },
+    pixiRenderer: { owner: 'graphics', consumers: ['app-menu', 'render-pixi-init'] },
     fpsLimit: { owner: 'graphics', range: [0, 240, 10], consumers: ['map-settings', 'render-2d-overlays'] },
     reducedMotion: { owner: 'expanding land', consumers: ['app-menu', 'render-frame', 'theme-presets', 'discovery', 'smalltools', 'standby-server', 'utils/dyinglight'] },
     autoHideNames: { owner: 'names', consumers: ['autoplay', 'render-frame', 'render-webgl-init', 'render-webgl-text', 'cell-model'] },

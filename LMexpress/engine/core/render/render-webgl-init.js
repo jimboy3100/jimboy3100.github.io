@@ -148,24 +148,21 @@
                     '2d'
                 );
 
-            /* branch pixi-renderer: with PixiJS chosen (?renderer=pixi) its canvas takes the place
-             * of glCanvas and no gl / gridGl context is made (render-pixi-init.js) */
-            if (!(typeof this._lmPixiWanted === 'function' && this._lmPixiWanted() && this._lmPixiSetCanvas())) {
-                /*
-                 * Main WebGL:
-                 * cells / skins / GPU world primitives.
-                 */
-                this.initWebGL();
+            /*
+             * Main WebGL:
+             * cells / skins / GPU world primitives. With PixiJS (the default renderer) it draws
+             * until PixiJS is ready, then PixiJS takes its place (_lmPixiTick, render-pixi-init.js).
+             */
+            this.initWebGL();
 
-                /*
-                 * Dedicated WebGL background-grid renderer.
-                 *
-                 * The grid MUST NOT share the main WebGL DOM canvas because
-                 * the main GL canvas must remain above legacy Canvas2D world
-                 * objects.
-                 */
-                this.initGridWebGL();
-            }
+            /*
+             * Dedicated WebGL background-grid renderer.
+             *
+             * The grid MUST NOT share the main WebGL DOM canvas because
+             * the main GL canvas must remain above legacy Canvas2D world
+             * objects.
+             */
+            this.initGridWebGL();
 
             /*
              * Creates:
@@ -258,6 +255,8 @@
                     gridCanvas.addEventListener(
                         'webglcontextlost',
                         function (event) {
+                            /* a canvas let go for PixiJS (_lmPixiAdopt): nothing to do */
+                            if (gridCanvas !== self.gridCanvas) return;
                             event.preventDefault();
 
                             console.warn(
@@ -293,6 +292,7 @@
                     gridCanvas.addEventListener(
                         'webglcontextrestored',
                         function () {
+                            if (gridCanvas !== self.gridCanvas) return;
                             console.log(
                                 '[LegendMod Grid WebGL] Context restored'
                             );

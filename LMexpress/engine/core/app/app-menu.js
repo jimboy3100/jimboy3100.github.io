@@ -637,6 +637,11 @@
                             else if (_lmAA === 'refused') toastr.warning(lmT('pkg.hor9w.aaRefused'));
                         }
                         break;
+                    /* the renderer: PixiJS or WebGL from the next frame on (a remembered ?renderer= is
+                     * forgotten; render-pixi-init.js _lmPixiTick switches, no reload) */
+                    case 'pixiRenderer':
+                        if (!_lmSame && window.drawRender && typeof window.drawRender._lmPixiSettingChanged === 'function') window.drawRender._lmPixiSettingChanged();
+                        break;
                     case 'multiBoxShadow':
                         if (checked) this.setProfileboxShadow();
                         else this.eraseProfileboxShadow();
@@ -2163,7 +2168,7 @@
              * options moved (reducedMotion to Expanding Land, the gameplay
              * sounds to Sounds, merge options to Merging, click spectate and the stream overlay to
              * Spectating, jelly physics and the eat animation from Skins to Animation). */
-            this.addOptions(["highDPI", "glAntialias", "jellyPhisycs", "suckAnimation"], "animationGroup");
+            this.addOptions(["highDPI", "glAntialias", "pixiRenderer", "jellyPhisycs", "suckAnimation"], "animationGroup");
 
             this.addOptions(["autoZoom", "centerWeightCamera"], "zoomGroup");
             this.addOptions([], "boardGroup");

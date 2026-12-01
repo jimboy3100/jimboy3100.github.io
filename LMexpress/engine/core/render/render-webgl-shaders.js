@@ -1168,8 +1168,10 @@
                     /* WebGL context loss recovery: GPU driver reset, tab backgrounding, etc.
                      * On loss: null out gl so batch functions return false → Canvas2D fallback.
                      * On restore: re-initialize all shaders, buffers, textures from scratch. */
-                    var _self = this;
+                    var _self = this, _cv = this.glCanvas;
                     this.glCanvas.addEventListener('webglcontextlost', function (e) {
+                        /* a canvas let go for PixiJS (_lmPixiAdopt): nothing to do */
+                        if (_cv !== _self.glCanvas) return;
                         e.preventDefault();
                         console.warn('[LegendMod WebGL] Context lost — falling back to Canvas2D');
                         _self.gl = null;
@@ -1178,6 +1180,7 @@
                         _self._lmGlGen = (_self._lmGlGen || 0) + 1;
                     }, false);
                     this.glCanvas.addEventListener('webglcontextrestored', function () {
+                        if (_cv !== _self.glCanvas) return;
                         console.log('[LegendMod WebGL] Context restored — re-initializing');
                         _self._lmGlGen = (_self._lmGlGen || 0) + 1;
                         _self.gl = null;
@@ -2347,9 +2350,9 @@
          * every frame), and after 10 s off the skin texture arrays (128-256 MB) are freed; turned
          * on again, it shows and the skin array is made again. */
         _lmGlFrameStart(now) {
+            /* PixiJS: loaded beside WebGL, adopted, dropped, or its layers start empty (render-pixi-init.js) */
+            if (this._lmPixiTick) this._lmPixiTick(now);
             var gl = this.gl;
-            /* branch pixi-renderer: its layers start empty (and PixiJS loads on the first frame) */
-            if (this._lmPixi) this._lmPixiFrameStart();
             if (defaultmapsettings.webgl2Acceleration === false) {
                 if (!this._lmGlHidden && this.glCanvas) {
                     if (gl) {

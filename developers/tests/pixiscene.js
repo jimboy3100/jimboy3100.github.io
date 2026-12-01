@@ -1,17 +1,18 @@
-/* Branch pixi-renderer: the PixiJS renderer switch, its lazy load and the default path (quick, no
- * Chrome, no PixiJS run). Checks
+/* The PixiJS renderer (the default): its choice, its lazy load beside WebGL, the hand-over and the
+ * fallback to WebGL (quick, no Chrome, no PixiJS run). Checks
  * - the vendored bundle (LMexpress/vendor/pixi-8.23.0.min.js: pinned bytes, no source map line,
- *   its MIT notice) is loaded by no <script> tag, only by L.load('pixi') when the PixiJS renderer
- *   is chosen (feature-loaders.js and _lmPixiStart), and the render-pixi-*.js files are in every
- *   load list in the same place (between render-webgl-cells.js and render-frame.js);
- * - the choice: ?renderer=pixi (remembered in localStorage.lmRenderer), ?renderer=<other> forgets
- *   it, the default is the current renderer;
- * - the default path is untouched: setCanvas without PixiJS calls initWebGL and initGridWebGL and
- *   makes no PixiJS canvas; with PixiJS it makes neither context and puts its canvas (taps pass:
- *   pointer-events none) in the place of glCanvas;
- * - the gate reasons (_lmPixiCan, GLW ids), the frame start (layers hidden, the lazy start), the
- *   present (#canvas seen through the bridge only while PixiJS draws) and the fallback to the
- *   default renderer when PixiJS cannot run;
+ *   its MIT notice) is loaded by no <script> tag, only by L.load('pixi') in _lmPixiStart, and the
+ *   render-pixi-*.js files are in every load list in the same place (between render-webgl-cells.js
+ *   and render-frame.js);
+ * - the choice: PixiJS by default, the Settings switch (pixiRenderer) read live, ?renderer=pixi /
+ *   webgl / canvas over it (remembered in localStorage.lmRenderer) until the switch is changed;
+ * - setCanvas always sets up WebGL; PixiJS waits on a hidden canvas (taps pass: pointer-events none),
+ *   loads with WebGL acceleration on, and is adopted at a frame start (WebGL contexts lost, canvases
+ *   removed, their GL objects and caches dropped, that frame drawn by PixiJS);
+ * - the gate reasons (_lmPixiCan, GLW ids), the frame start (layers hidden), the present (#canvas seen
+ *   through the bridge only while PixiJS draws), the #canvas ink counter;
+ * - back to WebGL: the switch (no reload), a lost context not restored within 5 s of frames (time in
+ *   the background not counted), a failed load or init (one console note, not tried again on the page);
  * - one instance writer and one shader for both backends (_lmCellPack, _lmGlslCell / Grid / Food).
  * node developers/tests/pixiscene.js */
 'use strict';
@@ -65,23 +66,11 @@ for (const page of ['play.html', 'LMexpress/LMexpress.html', 'LMexpress/engine/o
     check(page + ': no <script> tag for the PixiJS bundle (lazy only)', s.indexOf('pixi-8.23.0') < 0);
 }
 
-/* ---- the lazy load in feature-loaders.js ---- */
+/* ---- the lazy load: only _lmPixiStart, through the feature loader, on the first frame ---- */
 const fl = R('LMexpress/engine/core/loader/feature-loaders.js');
-const flA = fl.indexOf('var _lmPxDr = window.drawRender;'), flB = fl.indexOf('L.load(\'pixi\', _lmPxDr._lmPixiUrl);\n    }', flA);
-check('feature-loaders.js: one L.load(\'pixi\'), outside the shared lm-loader bootstrap block',
-    flA > 0 && flB > flA && fl.split("L.load('pixi'").length === 2 && fl.indexOf('/* lm-loader bootstrap (end) */') < flA);
-const lazySrc = fl.slice(flA, flB + 'L.load(\'pixi\', _lmPxDr._lmPixiUrl);\n    }'.length);
-function lazyRun(want, accel, havePixi) {
-    const calls = [];
-    const win = { drawRender: { _lmPixiWanted: () => want, _lmPixiUrl: 'U' }, defaultmapsettings: { webgl2Acceleration: accel } };
-    if (havePixi) win.PIXI = {};
-    vm.runInNewContext(lazySrc, { window: win, L: { load: (id, url) => calls.push(id + ' ' + url) } });
-    return calls;
-}
-check('lazy load: not chosen -> PixiJS not loaded', lazyRun(false, true).length === 0);
-check('lazy load: chosen -> L.load(\'pixi\', drawRender._lmPixiUrl) once', JSON.stringify(lazyRun(true, true)) === '["pixi U"]');
-check('lazy load: chosen but WebGL acceleration off -> not loaded', lazyRun(true, false).length === 0);
-check('lazy load: already there -> not loaded again', lazyRun(true, true, true).length === 0);
+const pinit = R('LMexpress/engine/core/render/render-pixi-init.js');
+check('PixiJS is loaded only by _lmPixiStart through the feature loader (L.load(\'pixi\')), not at boot by feature-loaders.js',
+    fl.indexOf("'pixi'") < 0 && pinit.split("L.load('pixi', self._lmPixiUrl)").length === 2);
 
 /* ---- the render-pixi-*.js methods in a stand-in drawRender ---- */
 function makeStorage(init) {
@@ -89,42 +78,53 @@ function makeStorage(init) {
     return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), _m: m };
 }
 function el(tag) {
-    const e = { tagName: tag.toUpperCase(), style: { cssText: '', filter: '' }, children: [], parentNode: null, listeners: {},
+    const e = { tagName: tag.toUpperCase(), style: { cssText: '', filter: '', display: '' }, children: [], parentNode: null, listeners: {},
         appendChild(c) { c.parentNode = e; e.children.push(c); return c; },
         removeChild(c) { e.children.splice(e.children.indexOf(c), 1); c.parentNode = null; },
         addEventListener(k, f) { (e.listeners[k] = e.listeners[k] || []).push(f); },
         getContext() { return { canvas: e }; }, width: 0, height: 0 };
     return e;
 }
+/* (a WebGL class of the page, for _lmPixiGlDrop) */
+class FakeProgram { }
 /* a fresh page: window, document with #canvas in a parent, and the render-pixi files merged */
-function page(query, storage) {
+function page(query, storage, settings) {
     const parent = el('div'), main = el('canvas');
     main.id = 'canvas';
     parent.appendChild(main);
     const ls = storage || makeStorage();
-    const win = { localStorage: ls, getParameterByName2: (n) => { const m = new RegExp('[?&]' + n + '=([^&#]*)').exec(query || ''); return m ? m[1] : ''; } };
+    const win = { localStorage: ls, WebGLProgram: FakeProgram, getParameterByName2: (n) => { const m = new RegExp('[?&]' + n + '=([^&#]*)').exec(query || ''); return m ? m[1] : ''; } };
     win.drawRender = {};
     win._lmMergeDescriptors = (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s));
+    const notes = [];
     const ctx = vm.createContext({ window: win, document: { createElement: el, getElementById: (id) => (id === 'canvas' ? main : null) }, localStorage: ls,
-        defaultmapsettings: { webgl2Acceleration: true, glAntialias: true }, console: { warn() { }, error() { }, log() { } }, Promise, performance: { now: () => 0 }, LM: {} });
+        defaultmapsettings: Object.assign({ webgl2Acceleration: true, glAntialias: true, pixiRenderer: true }, settings || {}),
+        console: { warn: (...a) => notes.push(a.join(' ')), error: (...a) => notes.push(a.join(' ')), log() { } }, Promise, performance: { now: () => 0 }, LM: {}, WeakMap, Map });
     for (const f of ['render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
-    return { win, ctx, dr: win.drawRender, main, parent, ls };
+    return { win, ctx, dr: win.drawRender, main, parent, ls, notes };
 }
 
 /* the choice */
 let p = page('');
-check('no query, nothing remembered: the default renderer', p.dr._lmPixiWanted() === false);
+check('no query, nothing remembered: PixiJS (the default renderer)', p.dr._lmPixiWanted() === true);
+p = page('', null, { pixiRenderer: false });
+check('the Settings switch off: WebGL', p.dr._lmPixiWanted() === false);
+p.ctx.defaultmapsettings.pixiRenderer = true;
+check('the switch is read live (no reload)', p.dr._lmPixiWanted() === true);
 const ls = makeStorage();
-p = page('?renderer=pixi', ls);
-check('?renderer=pixi: PixiJS, remembered', p.dr._lmPixiWanted() === true && ls.getItem('lmRenderer') === 'pixi');
-p = page('', ls);
-check('next page without a query: PixiJS again (localStorage.lmRenderer)', p.dr._lmPixiWanted() === true);
 p = page('?renderer=webgl', ls);
-check('?renderer=webgl: the default renderer, the choice forgotten', p.dr._lmPixiWanted() === false && ls.getItem('lmRenderer') === null);
+check('?renderer=webgl: WebGL over the setting, remembered', p.dr._lmPixiWanted() === false && ls.getItem('lmRenderer') === 'webgl');
 p = page('', ls);
-check('and stays forgotten', p.dr._lmPixiWanted() === false);
+check('next page without a query: WebGL again (localStorage.lmRenderer)', p.dr._lmPixiWanted() === false);
+p.dr._lmPixiSettingChanged();
+check('the Settings switch changed: the remembered choice forgotten, the setting decides', p.dr._lmPixiWanted() === true && ls.getItem('lmRenderer') === null);
+p = page('?renderer=canvas', ls);
+check('?renderer=canvas: not PixiJS, remembered', p.dr._lmPixiWanted() === false && ls.getItem('lmRenderer') === 'canvas');
+p = page('?renderer=pixi', ls, { pixiRenderer: false });
+check('?renderer=pixi: PixiJS over the setting, remembered', p.dr._lmPixiWanted() === true && ls.getItem('lmRenderer') === 'pixi');
 const badLs = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
-check('storage blocked: the query alone decides', page('?renderer=pixi', badLs).dr._lmPixiWanted() === true && page('', badLs).dr._lmPixiWanted() === false);
+check('storage blocked: the query decides, else the setting', page('?renderer=webgl', badLs).dr._lmPixiWanted() === false && page('', badLs).dr._lmPixiWanted() === true &&
+    page('', badLs, { pixiRenderer: false }).dr._lmPixiWanted() === false);
 
 /* setCanvas: the real method of render-webgl-init.js with stand-ins for what it calls */
 const init = R('LMexpress/engine/core/render/render-webgl-init.js');
@@ -139,22 +139,59 @@ function runSetCanvas(query) {
     return { pg, calls };
 }
 let r = runSetCanvas('');
-check('default: setCanvas makes the gl and gridGl contexts as before, no PixiJS canvas',
-    r.calls.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resetDeathScreen' && !r.pg.dr._lmPixi && !r.pg.dr.pixiCanvas && r.pg.parent.children.length === 1);
-r = runSetCanvas('?renderer=pixi');
-const pc = r.pg.dr.pixiCanvas;
-check('PixiJS: no gl / gridGl context, its canvas in the place of glCanvas',
-    r.calls.join() === 'initOverlayCanvas,resetDeathScreen' && pc && r.pg.dr.glCanvas === pc && r.pg.parent.children[1] === pc && r.pg.dr._lmPixi.state === 'idle');
-check('PixiJS canvas: taps pass to #canvas (pointer-events none), nothing hidden', /pointer-events:none/.test(pc.style.cssText) && !/display:none|visibility:hidden/.test(pc.style.cssText));
+check('setCanvas: the WebGL renderer always (it draws until PixiJS is ready), no PixiJS canvas yet',
+    r.calls.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resetDeathScreen' && !r.pg.dr._lmPixi && !r.pg.dr._lmPixiWait && !r.pg.dr.pixiCanvas && r.pg.parent.children.length === 1);
+
+/* a page with the WebGL renderer running: glCanvas and gridCanvas with their contexts */
+function webglPage(query, settings) {
+    const pg = page(query, makeStorage(), settings);
+    const D = pg.dr, calls = [], lost = [];
+    const ctxOf = (n) => ({ getExtension: (x) => (x === 'WEBGL_lose_context' ? { loseContext: () => lost.push(n) } : null) });
+    D.canvas = pg.main;
+    D.glCanvas = pg.parent.appendChild(el('canvas'));
+    D.gridCanvas = pg.parent.appendChild(el('canvas'));
+    D.gl = ctxOf('gl');
+    D.gridGl = ctxOf('gridGl');
+    D.glSkinArray = { id: 'webgl skins' };
+    D.glCellProgram = new FakeProgram();
+    D._lmGlSets = { grid: ['gridGl', 'gridGlProgram'], retry: [], rings: [], elMap: [], elMapLoc: [], elMapBytes: [] };
+    D._lmGlDispose = function (gl, names) { names.forEach((n) => { this[n] = null; }); };
+    D._lmGlSkinRelease = function () { calls.push('skinRelease'); this.glSkinArray = null; };
+    D._lmPixiBuild = (P) => { calls.push('build'); P.parts = [{ visible: true }]; };
+    ['initWebGL', 'initGridWebGL', 'initOverlayCanvas', 'resizeCanvas', '_lmPixiResize'].forEach((k) => { D[k] = () => calls.push(k); });
+    const starts = [];
+    D._lmPixiStart = function () { starts.push(1); this._lmPixiWait.state = 'loading'; };
+    return { pg, D, calls, lost, starts, notes: pg.notes };
+}
+let w = webglPage('', { webgl2Acceleration: false });
+w.D._lmPixiTick(1000);
+let W = w.D._lmPixiWait;
+check('first frame, WebGL acceleration off: the PixiJS canvas waits hidden, not loaded; WebGL untouched',
+    W && W.state === 'idle' && w.starts.length === 0 && /display:none/.test(W.canvas.style.cssText) && /pointer-events:none/.test(W.canvas.style.cssText) &&
+    w.D.glCanvas !== W.canvas && !w.D._lmPixi);
+w.pg.ctx.defaultmapsettings.webgl2Acceleration = true;
+w.D._lmPixiTick(1016);
+w.D._lmPixiTick(1032);
+check('acceleration on: loaded once (the WebGL renderer still draws meanwhile)', w.starts.length === 1 && W.state === 'loading' && !w.D._lmPixi && !!w.D.gl);
+/* its init done: the next frame start adopts it */
+const oldGl = w.D.glCanvas, oldGrid = w.D.gridCanvas;
+W.renderer = { render() { }, resize() { }, destroy() { } };
+W.state = 'made';
+w.D._lmPixiTick(1048);
+const D = w.D, P = D._lmPixi;
+check('adopted at a frame start: PixiJS is glCanvas (shown), both WebGL contexts lost and their canvases removed, gl / gridGl gone, the stage built, this frame drawn by it',
+    P === W && P.state === 'ready' && D.glCanvas === W.canvas && D.pixiCanvas === W.canvas && W.canvas.style.display === '' && !D._lmPixiWait &&
+    !D.gl && !D.gridGl && !D.gridCanvas && w.lost.join() === 'gl,gridGl' && !oldGl.parentNode && !oldGrid.parentNode && w.pg.parent.children.length === 2 &&
+    w.calls.slice(0, 2).join() === 'skinRelease,build' && w.calls.indexOf('initOverlayCanvas') > 0 && w.calls.indexOf('initWebGL') < 0 && P.parts.every((m) => !m.visible));
+check('adopted: every GL object of the WebGL contexts dropped (WebGL classes), the caches of their skins and labels empty',
+    D.glCellProgram === null && D.glSkinArray === null && D._lmSkinPut === null && D._lmTextAtlas === null && D.glTextCache instanceof w.pg.ctx.Map);
 
 /* the gate reasons and the GLW ids */
 const glw = vm.runInNewContext('({' + init.slice(init.indexOf('        GLW: {'), init.indexOf('        _lmNoGL(why) {')) + '})');
 check('GLW: PIXI_LOADING, PIXI, PIXI_TODO named (pixiLoading, pixi, pixiTodo), every id one name',
     glw.GLW_IDS[glw.GLW.PIXI_LOADING] === 'pixiLoading' && glw.GLW_IDS[glw.GLW.PIXI] === 'pixi' && glw.GLW_IDS[glw.GLW.PIXI_TODO] === 'pixiTodo' &&
     Object.keys(glw.GLW).every((k) => typeof glw.GLW_IDS[glw.GLW[k]] === 'string') && new Set(glw.GLW_IDS).size === glw.GLW_IDS.length && glw.GLW_IDS.length <= 31);
-const D = r.pg.dr, P = D._lmPixi;
 D.GLW = glw.GLW;
-check('gate: PixiJS chosen, not started -> pixiLoading', D._lmPixiCan() === glw.GLW.PIXI_LOADING);
 P.state = 'loading';
 check('gate: loading -> pixiLoading', D._lmPixiCan() === glw.GLW.PIXI_LOADING);
 P.state = 'ready';
@@ -164,25 +201,16 @@ check('gate: ready -> 0 (the rules of canUseWebGLScene decide)', D._lmPixiCan() 
 P.lost = true;
 check('gate: context lost -> contextLost', D._lmPixiCan() === glw.GLW.LOST);
 P.lost = false;
-
-/* frame start: the lazy start and the layers hidden */
-const starts = [];
-D._lmPixiStart = () => starts.push(1);
-P.state = 'idle';
-r.pg.ctx.defaultmapsettings.webgl2Acceleration = false;
-D._lmPixiFrameStart();
-check('frame start with WebGL acceleration off: PixiJS not started', starts.length === 0);
-r.pg.ctx.defaultmapsettings.webgl2Acceleration = true;
 P.parts = [{ visible: true }, { visible: true }];
-D._lmPixiFrameStart();
-check('frame start with WebGL acceleration on: started once, every layer hidden until drawn', starts.length === 1 && P.parts.every((m) => !m.visible));
+D._lmPixiTick(1064);
+check('frame start: every layer hidden until drawn', P.parts.every((m) => !m.visible));
 
 /* present: #canvas through the bridge only while PixiJS draws */
 const renders = [];
 P.renderer = { render: (o) => renders.push(o), resize() { } };
 P.bridge = { sprite: { visible: true } };
 D._lmPixiBridgeSync = () => renders.push('sync');
-D.canvas = r.pg.main;
+D.canvas = w.pg.main;
 P.state = 'loading';
 D._lmPixiPresent();
 check('present while loading: nothing drawn, #canvas shown as it is', renders.length === 0 && D.canvas.style.filter === '');
@@ -192,10 +220,10 @@ P.ink = 3;
 D._lmPixiPresent();
 check('present when ready: bridge then one stage render; #canvas seen through the bridge (filter opacity(0), taps kept)',
     renders.length === 2 && renders[0] === 'sync' && renders[1].container === P.stage && renders[1].clear === true && D.canvas.style.filter === 'opacity(0)');
-r.pg.ctx.defaultmapsettings.webgl2Acceleration = false;
+w.pg.ctx.defaultmapsettings.webgl2Acceleration = false;
 D._lmPixiPresent();
 check('present with WebGL acceleration off: #canvas shown again', renders.length === 2 && D.canvas.style.filter === '');
-r.pg.ctx.defaultmapsettings.webgl2Acceleration = true;
+w.pg.ctx.defaultmapsettings.webgl2Acceleration = true;
 P.ink = 0;
 D._lmPixiPresent();
 check('present of a frame that drew nothing on #canvas (it is cleared at the frame start): no upload, the bridge hidden, one stage render',
@@ -229,13 +257,68 @@ check('present of a frame that drew nothing on #canvas (it is cleared at the fra
         res === '0/1 1/0 1/0 0/1 0/1 0/1 1/0 0/1 1/0 1/0 1/0 1/0', res);
 }
 
-/* PixiJS cannot run: the default renderer is set up */
-r = runSetCanvas('?renderer=pixi');
-const fcalls = [];
-['initWebGL', 'initGridWebGL', 'initOverlayCanvas', 'resizeCanvas'].forEach((k) => { r.pg.dr[k] = () => fcalls.push(k); });
-r.pg.dr._lmPixiFail(new Error('PixiJS gave no WebGL2 renderer'));
-check('PixiJS fails: its canvas removed, glCanvas free, the default WebGL renderer set up',
-    !r.pg.dr._lmPixi && !r.pg.dr.glCanvas && r.pg.parent.children.length === 1 && fcalls.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resizeCanvas');
+/* back to WebGL: the switch, a lost context not restored, a failed load */
+function adopted(settings) {
+    const a = webglPage('', settings);
+    a.D._lmPixiTick(0);
+    a.D._lmPixiWait.renderer = { render() { }, resize() { }, destroy: () => a.calls.push('destroy') };
+    a.D._lmPixiWait.state = 'made';
+    a.D._lmPixiTick(16);
+    a.calls.length = 0;
+    return a;
+}
+let b = adopted();
+let bc = b.D.pixiCanvas;
+b.pg.ctx.defaultmapsettings.pixiRenderer = false;
+b.D._lmPixiTick(32);
+check('the switch set to WebGL: at the next frame PixiJS goes (skins freed, renderer destroyed, canvas removed) and WebGL is set up as setCanvas does, no reload',
+    !b.D._lmPixi && !b.D.pixiCanvas && !bc.parentNode && b.calls.join() === 'skinRelease,destroy,initWebGL,initGridWebGL,initOverlayCanvas,resizeCanvas' && b.notes.length === 0);
+b.calls.length = 0;
+b.D._lmPixiTick(48);
+check('and stays WebGL while the switch says so (no new PixiJS canvas)', !b.D._lmPixiWait && !b.D._lmPixi && b.calls.length === 0);
+b.pg.ctx.defaultmapsettings.pixiRenderer = true;
+b.D._lmPixiTick(64);
+check('switched back to PixiJS: it loads again beside WebGL', !!b.D._lmPixiWait && b.starts.length === 2);
+
+b = adopted();
+b.D._lmPixi.lost = true;
+for (let t = 1000; t <= 5900; t += 100) b.D._lmPixiTick(t);
+check('context lost: frames wait for its restore (Canvas2D meanwhile)', b.D._lmPixi && b.calls.indexOf('initWebGL') < 0);
+/* a phone app in the background: no frames for a minute, then back */
+b.D._lmPixiTick(65000);
+b.D._lmPixiTick(65100);
+check('time without frames (app or tab in the background) is not counted', b.D._lmPixi && b.calls.indexOf('initWebGL') < 0);
+b.D._lmPixi.lost = false;
+b.D._lmPixiTick(65200);
+b.D._lmPixi.lost = true;
+for (let t = 65300; t <= 70400; t += 100) b.D._lmPixiTick(t);
+check('lost and not restored within 5 s of frames: the WebGL renderer for the rest of the page, one console note',
+    !b.D._lmPixi && b.calls.indexOf('initWebGL') >= 0 && b.notes.length === 1 && /not available, the WebGL renderer draws: WebGL context lost/.test(b.notes[0]));
+b.D._lmPixiTick(70500);
+check('not tried again on this page', !b.D._lmPixiWait && !b.D._lmPixi);
+b.D._lmPixiSettingChanged();
+b.D._lmPixiTick(70600);
+check('unless the player changes the switch', !!b.D._lmPixiWait);
+
+/* the library does not load (blocked, offline) or its init throws: WebGL keeps drawing, nothing to set up again */
+b = webglPage('');
+b.D._lmPixiTick(0);
+const wc = b.D._lmPixiWait.canvas;
+b.D._lmPixiFail(new Error('script load failed'));
+check('PixiJS fails while WebGL draws: its waiting canvas removed, WebGL untouched (no setup again), one console note',
+    !b.D._lmPixiWait && !b.D._lmPixi && !wc.parentNode && !!b.D.gl && b.calls.length === 0 && b.notes.length === 1);
+
+/* no WebGL running (a test page, or none could be made): PixiJS adopted at once; failing, WebGL is set up */
+{
+    const pg = page('', makeStorage());
+    const D2 = pg.dr, calls = [];
+    D2.canvas = pg.main;
+    ['initWebGL', 'initGridWebGL', 'initOverlayCanvas', 'resizeCanvas'].forEach((k) => { D2[k] = () => calls.push(k); });
+    D2._lmPixiSetCanvas();
+    D2._lmPixiFail(new Error('PixiJS gave no WebGL2 renderer'));
+    check('PixiJS fails with no WebGL renderer running: its canvas removed, glCanvas free, the WebGL renderer set up',
+        !D2._lmPixi && !D2._lmPixiWait && !D2.glCanvas && pg.parent.children.length === 1 && calls.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resizeCanvas');
+}
 
 /* ---- one implementation: shaders and instance writers shared ---- */
 const cells = R('LMexpress/engine/core/render/render-webgl-cells.js'), pcells = R('LMexpress/engine/core/render/render-pixi-cells.js');

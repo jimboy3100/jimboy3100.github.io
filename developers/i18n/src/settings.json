@@ -7002,6 +7002,7 @@
     "it": "Indicatore compagno"
   },
   "settings.mbRingColorP1": {
+    "note": "Theme > Basic theming: the colour of multibox player 1 (P1): its ring, minimap marker and roster chip.",
     "en": "Player 1 ring color",
     "el": "Χρώμα κύκλου παίκτη 1",
     "es": "Color del anillo del jugador 1",
@@ -7017,10 +7018,10 @@
     "pt": "Cor do anel do jogador 1",
     "id": "Warna cincin pemain 1",
     "ja": "プレイヤー1のリングの色",
-    "it": "Colore dell'anello del giocatore 1",
-    "note": "Theme > Basic theming: the colour of multibox player 1 (P1): its ring, minimap marker and roster chip."
+    "it": "Colore dell'anello del giocatore 1"
   },
   "settings.mbRingColorP2": {
+    "note": "Theme > Basic theming: the colour of multibox player 2 (P2): its ring, minimap marker and roster chip.",
     "en": "Player 2 ring color",
     "el": "Χρώμα κύκλου παίκτη 2",
     "es": "Color del anillo del jugador 2",
@@ -7036,10 +7037,10 @@
     "pt": "Cor do anel do jogador 2",
     "id": "Warna cincin pemain 2",
     "ja": "プレイヤー2のリングの色",
-    "it": "Colore dell'anello del giocatore 2",
-    "note": "Theme > Basic theming: the colour of multibox player 2 (P2): its ring, minimap marker and roster chip."
+    "it": "Colore dell'anello del giocatore 2"
   },
   "settings.mbRingColorP3": {
+    "note": "Theme > Basic theming: the colour of multibox player 3 (P3): its ring, minimap marker and roster chip.",
     "en": "Player 3 ring color",
     "el": "Χρώμα κύκλου παίκτη 3",
     "es": "Color del anillo del jugador 3",
@@ -7055,10 +7056,10 @@
     "pt": "Cor do anel do jogador 3",
     "id": "Warna cincin pemain 3",
     "ja": "プレイヤー3のリングの色",
-    "it": "Colore dell'anello del giocatore 3",
-    "note": "Theme > Basic theming: the colour of multibox player 3 (P3): its ring, minimap marker and roster chip."
+    "it": "Colore dell'anello del giocatore 3"
   },
   "settings.mbRingColorP4": {
+    "note": "Theme > Basic theming: the colour of multibox player 4 (P4): its ring, minimap marker and roster chip.",
     "en": "Player 4 ring color",
     "el": "Χρώμα κύκλου παίκτη 4",
     "es": "Color del anillo del jugador 4",
@@ -7074,10 +7075,10 @@
     "pt": "Cor do anel do jogador 4",
     "id": "Warna cincin pemain 4",
     "ja": "プレイヤー4のリングの色",
-    "it": "Colore dell'anello del giocatore 4",
-    "note": "Theme > Basic theming: the colour of multibox player 4 (P4): its ring, minimap marker and roster chip."
+    "it": "Colore dell'anello del giocatore 4"
   },
   "settings.mbRingColorP5": {
+    "note": "Theme > Basic theming: the colour of multibox player 5 (P5): its ring, minimap marker and roster chip.",
     "en": "Player 5 ring color",
     "el": "Χρώμα κύκλου παίκτη 5",
     "es": "Color del anillo del jugador 5",
@@ -7093,10 +7094,10 @@
     "pt": "Cor do anel do jogador 5",
     "id": "Warna cincin pemain 5",
     "ja": "プレイヤー5のリングの色",
-    "it": "Colore dell'anello del giocatore 5",
-    "note": "Theme > Basic theming: the colour of multibox player 5 (P5): its ring, minimap marker and roster chip."
+    "it": "Colore dell'anello del giocatore 5"
   },
   "settings.mbRingColorP6": {
+    "note": "Theme > Basic theming: the colour of multibox player 6 (P6): its ring, minimap marker and roster chip.",
     "en": "Player 6 ring color",
     "el": "Χρώμα κύκλου παίκτη 6",
     "es": "Color del anillo del jugador 6",
@@ -7112,8 +7113,7 @@
     "pt": "Cor do anel do jogador 6",
     "id": "Warna cincin pemain 6",
     "ja": "プレイヤー6のリングの色",
-    "it": "Colore dell'anello del giocatore 6",
-    "note": "Theme > Basic theming: the colour of multibox player 6 (P6): its ring, minimap marker and roster chip."
+    "it": "Colore dell'anello del giocatore 6"
   },
   "settings.cursorTrackingColor": {
     "en": "Cursor tracking",
@@ -10249,5 +10249,23 @@
     "id": "Spectate bebas memakai tombol keyboard tanpa Ctrl, Alt, atau Cmd",
     "ja": "自由観戦には Ctrl、Alt、Cmd なしのキーボードのキーを使います",
     "it": "Lo spettatore libero accetta un tasto senza Ctrl, Alt o Cmd"
+  },
+  "settings.pixiRenderer": {
+    "en": "Renderer: PixiJS (off: WebGL)",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

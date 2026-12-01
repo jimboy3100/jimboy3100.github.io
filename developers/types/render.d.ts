@@ -746,7 +746,11 @@ interface DrawRender {
     /* ---- branch pixi-renderer: render-pixi-init.js, render-pixi-cells.js, render-pixi-world.js
      * (unchecked files; the PixiJS objects are unknown here: the vendored bundle has no types) ---- */
     _lmPixi: LmPixiState | null | undefined;
-    _lmPixiWant: boolean | undefined;
+    /* PixiJS loading beside the WebGL renderer, until it is adopted (_lmPixiAdopt) */
+    _lmPixiWait: LmPixiState | null | undefined;
+    /* ?renderer= of the page or remembered (null: the Settings switch decides); PixiJS failed on this page */
+    _lmPixiPick: boolean | null | undefined;
+    _lmPixiOff: boolean | undefined;
     pixiCanvas: HTMLCanvasElement | null;
     _lmPixiWanted(): boolean;
     _lmPixiSetCanvas(): boolean;
@@ -755,6 +759,9 @@ interface DrawRender {
     _lmPixiCan(): number;
     _lmPixiResize(): void;
     _lmPixiFrameStart(): void;
+    /* every frame (_lmGlFrameStart): load, adopt, drop PixiJS, or its frame start */
+    _lmPixiTick(now: number): void;
+    _lmPixiSettingChanged(): void;
     _lmPixiPresent(): void;
     drawPixiCellScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
     /* ordered mode (P7, render-pixi-cells.js): canUseWebGLScene, then the ordered frame where it helps */
