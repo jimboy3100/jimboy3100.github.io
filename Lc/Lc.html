@@ -45,14 +45,8 @@
 		media="screen">
 	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Mono:wght@400&display=swap">
 
-	<script>
-		(function () {
-			let savedTheme;try{savedTheme=localStorage.getItem('theme');}catch(e){}
-			if(savedTheme==='dark'||(!savedTheme&&window.matchMedia('(prefers-color-scheme: dark)').matches)){
-				document.documentElement.classList.add('dark-theme');
-			}
-		})();
-	</script>
+	<script src="/lib/lm-public-site.js?v=theme-20261201" data-lm-theme-only></script>
+	<script>window.LMPublicTheme?.subscribe(function(dark){document.documentElement.classList.toggle('dark-theme',dark);});</script>
 
 	<style>
 		:root {
@@ -1714,7 +1708,6 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
  const theme=doc.getElementById('theme-toggle');
  const frames=Array.from(doc.querySelectorAll('iframe[data-src]'));
  const stored=key=>{try{return localStorage.getItem(key);}catch(e){return null;}};
- const write=(key,value)=>{try{localStorage.setItem(key,value);}catch(e){}};
  const themeFrameCSS=`
  html,body{height:auto;min-height:0;margin:0;background:var(--lc-bg,transparent)}
  `;
@@ -1759,10 +1752,10 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
   syncFrameLanguage(frame,window.LMi18n?.lang());
  }));
  window.LMi18n?.onChange(code=>frames.forEach(frame=>syncFrameLanguage(frame,code)));
- window.addEventListener('storage',e=>{if(e.key==='theme'){html.classList.toggle('dark-theme',e.newValue==='dark'||(!e.newValue&&matchMedia('(prefers-color-scheme: dark)').matches));syncTheme();}});
+ const preference=window.LMPublicTheme;
  function syncTheme(){theme.setAttribute('aria-pressed',String(html.classList.contains('dark-theme')));frames.forEach(syncFrame);}
- theme.addEventListener('click',()=>{write('theme',html.classList.toggle('dark-theme')?'dark':'light');syncTheme();});
- syncTheme();
+ if(preference){preference.subscribe(syncTheme);theme.addEventListener('click',preference.toggle);}
+ else syncTheme();
  function validPanel(id){return panels.some(p=>p.id===id);}
  function currentHash(){try{return decodeURIComponent(location.hash.slice(1));}catch(e){return '';}}
  function loadPortraits(panel){
