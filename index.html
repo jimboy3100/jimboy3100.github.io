@@ -128,7 +128,7 @@
       },
       "installUrl": "https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja",
       "downloadUrl": "https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja",
-      "softwareVersion": "3.706",
+      "softwareVersion": "3.709",
       "datePublished": "2016-11-01",
       "screenshot": "https://www.legendmod.ml/LMexpress/assets/icons/agario1200x630.png",
       "author": {
@@ -730,7 +730,7 @@
     }
     </style>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js" data-areas="site-index site-features site-developers" charset="utf-8"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js" data-areas="site-index site-features site-developers site-changelog" charset="utf-8"></script>
 <!-- opened from Legend Mod: the page follows the player's menu theme (#lm=...); direct visitors keep this design -->
 <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8" data-lm-css="site"></script>
 <style>/* opened from Legend Mod: the purple glow in the theme accent, and the older inline black text readable (like the dark mode) */ html.lm-themed-root body { background-image: radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--lm-mc) 8%, transparent) 0%, transparent 50%) !important; } html.lm-themed-root [style*="color: black"], html.lm-themed-root [style*="color:black"] { color: var(--lm-tc) !important; }
@@ -744,6 +744,8 @@ html.lm-themed-root #nav a:not(.active):hover, html.lm-themed-root .theme-toggle
 html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-btn-tc) !important; box-shadow: none; }</style>
 <link rel="alternate" type="application/ld+json" href="https://www.legendmod.ml/knowledge/graph.jsonld">
 <link rel="stylesheet" href="/css/website/home-refresh.css">
+<link rel="stylesheet" href="/css/website/public-site.css">
+<script src="/lib/lm-news-changelog.js" defer></script>
 </head>
 
 <body>
@@ -1308,6 +1310,14 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
     <div id="Changelog" class="skins-wrapper" style="display: none;">
         <section style="text-align: center;">
             <h2 class="lm-page-title project-tagline"><i class="fas fa-newspaper lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.updates">Updates</span></h2><p class="lm-section-subtitle" data-i18n="site.index.stayUpToDate">Stay up-to-date</p><div class="lm-actions" style="justify-content:center"><a class="lm-action" href="/changelog.html"><i class="fas fa-history lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.newsAllVersions">Complete release history</span></a></div>
+            <div class="lm-release-list" id="lm-news-releases" aria-busy="false">
+                <div id="lm-news-release-items"></div>
+                <p id="lm-news-release-status" role="status" hidden></p>
+                <div class="lm-release-more">
+                    <button id="lm-news-release-more" type="button" hidden data-i18n="site.index.newsLoadMore">Load more releases</button>
+                    <a class="lm-action" href="/rss.xml"><i class="fas fa-rss lm-glyph" aria-hidden="true"></i> RSS</a>
+                </div>
+            </div>
             <details class="lm-legacy lm-release-archive"><summary><i class="fas fa-calendar-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.newsArchiveLabel">Earlier November 2026 release notes</span></summary><h3 data-i18n="site.index.november2026Build3" class="project-tagline">November 2026 (build 3.547)</h3>
             <div style="text-align: left; display: inline-block; max-width: 760px;">
                 <ul>

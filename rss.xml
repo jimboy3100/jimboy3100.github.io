@@ -5,13 +5,37 @@
     <link>https://www.legendmod.ml/changelog.html</link>
     <description>Release notes of Legend Mod, the browser client and extension for agar.io-style cell games: new features and fixes of every build.</description>
     <language>en</language>
-    <lastBuildDate>Sat, 28 Nov 2026 02:51:55 +0000</lastBuildDate>
+    <lastBuildDate>Sat, 28 Nov 2026 18:50:54 +0000</lastBuildDate>
     <atom:link href="https://www.legendmod.ml/rss.xml" rel="self" type="application/rss+xml"/>
     <image>
       <url>https://jimboy3100.github.io/LMexpress/assets/icons/icon128.png</url>
       <title>Legend Mod</title>
       <link>https://www.legendmod.ml/</link>
     </image>
+
+    <item>
+      <title>v3.709 — Texts, Show viewports &amp; Full Map health</title>
+      <link>https://www.legendmod.ml/changelog.html#v3709</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3709</guid>
+      <pubDate>Sat, 28 Nov 2026 18:50:54 +0000</pubDate>
+      <description>Rotate Map keeps the World Spectate pan on its place · Texts — Maximum Multibox players (default 2), unused rotation keys removed, translation pass for the 15 languages · Show viewports — a Multibox player's box says its slot (P1 ... P6) in its slot colour · Full Map health — connected, calibrated, covering and contributing counted apart · Multibox — one &quot;Inactive players&quot; choice (Keep moving / Stay still) replaces the keep-moving and freeze switches · Language packs — Multibox &quot;Inactive players&quot; choice (Keep moving / Stay still) in all 15 languages · Multibox — profile without a colour keeps…</description>
+    </item>
+
+    <item>
+      <title>v3.708 — Discover features, Multibox &amp; Ghost cells (drawGhostCells)</title>
+      <link>https://www.legendmod.ml/changelog.html#v3708</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3708</guid>
+      <pubDate>Sat, 28 Nov 2026 11:55:37 +0000</pubDate>
+      <description>Create a.txt · Discover features — one entry in the Mod Info window, card texts without removed features · Multibox — save the profiles of P1-P6, ship a maximum of 2 Multibox players · Multibox — manual controls of a living selected unit while P1 is dead or spectating · Ghost cells (drawGhostCells) — identity of the player under a ghost made conservative · Rotate Map and teammate orientation with Multibox units and Full Map tiles open · Simplified cell colors — drawn by the renderers, observations keep their colours · Multibox focus — verified spawn before control moves, extra players do not…</description>
+    </item>
+
+    <item>
+      <title>v3.707 — Full Map cells, Full Map &amp; Legend Express</title>
+      <link>https://www.legendmod.ml/changelog.html#v3707</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3707</guid>
+      <pubDate>Sat, 28 Nov 2026 11:10:03 +0000</pubDate>
+      <description>Full Map cells — an eat that reaches the connections at different times is shown once, no fade on a live cell when the drawn copy and the copy it showed leave in one task, and a stalled connection's cells are no longer drawn · Full Map cells — a split that reaches the connections one packet apart is drawn once · Full Map — play with it on (owner) · Multibox works with Full Map on or off · Legend Express — agar.io/normal plays agar.io without the mod in agar.io's own page instead of a copy downloaded and written over its 404 page · knowledge/settings.json no longer lists two removed options,…</description>
+    </item>
 
     <item>
       <title>v3.706 — Mod Info window, Theme options removal leftovers &amp; Website</title>
@@ -147,30 +171,6 @@
       <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3690</guid>
       <pubDate>Thu, 26 Nov 2026 17:06:22 +0000</pubDate>
       <description>Mobile UX — multibox indicator, joystick response curve, zoom and free-spectate buttons</description>
-    </item>
-
-    <item>
-      <title>v3.689 — Smooth bot rotation &amp; Hotkeys window</title>
-      <link>https://www.legendmod.ml/changelog.html#v3689</link>
-      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3689</guid>
-      <pubDate>Thu, 26 Nov 2026 16:55:06 +0000</pubDate>
-      <description>Smooth bot rotation — persistent direction and movement lerp · Hotkeys window — the key list ends where the instructions start again</description>
-    </item>
-
-    <item>
-      <title>v3.688 — Skin field &amp; Chat mentions</title>
-      <link>https://www.legendmod.ml/changelog.html#v3688</link>
-      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3688</guid>
-      <pubDate>Thu, 26 Nov 2026 16:36:27 +0000</pubDate>
-      <description>Skin field — a skin link typed without https:// (i.imgur.com/..., an imgur page link) is saved and played as https://, but the skin preview and the profile box loaded it as a path on this site and stayed empty · Chat mentions — a chat line with your nick was marked only in the chat box · Copy leaderboard (hotkey and the leaderboard menu's copy button) and TK &amp; ALL: the rows were copied run together (&quot;1. Alice2. Bob3. Carl&quot;)</description>
-    </item>
-
-    <item>
-      <title>v3.687 — Every language but English</title>
-      <link>https://www.legendmod.ml/changelog.html#v3687</link>
-      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3687</guid>
-      <pubDate>Thu, 26 Nov 2026 16:16:26 +0000</pubDate>
-      <description>Theme &gt; HUD leaderboard, team list and minimap image URL — emptying the URL gives the box its normal look back (it kept an empty image at 0.8 opacity for the rest of the session, also after the Team5 and troll chat commands put the image back) · Every language but English — the Settings tab's Copy debug info link keeps its own name (the language pack handler counted the restore links by position, so it was called Restore theme default settings while the Theme tab's restore link stayed in English) · A long leaderboard (20 rows on a 1366 x 768 window, e.g. on Expanding Land) no longer reaches…</description>
     </item>
 
   </channel>

@@ -7279,5 +7279,21 @@
   "site.index.featureOfficialInstall": {
     "en": "Official Agar.io through a compatible userscript or extension on Agar.io.",
     "el": "Επίσημο Agar.io μέσω συμβατού userscript ή επέκτασης στον ιστότοπο του Agar.io."
+  },
+  "site.index.newsLoadMore": {
+    "en": "Load more releases",
+    "el": "Φόρτωση περισσότερων εκδόσεων"
+  },
+  "site.index.newsReleaseLoading": {
+    "en": "Loading release history...",
+    "el": "Φόρτωση ιστορικού εκδόσεων..."
+  },
+  "site.index.newsReleaseUnavailable": {
+    "en": "Release history unavailable. Use the complete release history link above.",
+    "el": "Το ιστορικό δεν είναι διαθέσιμο. Ανοίξτε τον πλήρη κατάλογο παραπάνω."
+  },
+  "site.index.newsReleaseRetry": {
+    "en": "Retry",
+    "el": "Επανάληψη"
   }
 }
