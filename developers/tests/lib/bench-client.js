@@ -153,22 +153,26 @@ async function main(argv) {
         '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
     if (!vsync) flags.push('--disable-gpu-vsync', '--disable-frame-rate-limit');
     if (process.platform === 'linux') flags.push('--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader');
-    flags.push('about:blank');
+    /* no live server, relay or other internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
+    const guard = require('./offline.js').guard('bench');
+    flags.push(...guard.args, 'about:blank');
     const proc = spawn(chrome, flags, { stdio: 'ignore' });
+    let ws = null;
     let id = 0;
     const pending = new Map(), errors = [];
-    const cleanup = () => { try { proc.kill(); } catch (e) { } setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch (e) { } }, 500); };
+    const cleanup = () => { if (ws) console.log('bench: ' + guard.summary()); try { proc.kill(); } catch (e) { } setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch (e) { } }, 500); };
     try {
         let ver;
         for (let i = 0; i < 60; i++) { try { ver = await (await fetch('http://127.0.0.1:' + port + '/json/version')).json(); break; } catch (e) { await sleep(200); } }
         if (!ver) { console.log('bench: Chrome did not start'); return 2; }
         const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
         const page = targets.find((t) => t.type === 'page');
-        const ws = new WebSocket(page.webSocketDebuggerUrl);
+        ws = new WebSocket(page.webSocketDebuggerUrl);
         const send = (method, params) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params: params || {} })); });
         ws.onmessage = (ev) => {
             const m = JSON.parse(ev.data);
             if (m.id && pending.has(m.id)) { pending.get(m.id)(m.result || m.error); pending.delete(m.id); return; }
+            guard.event(m);
             if (m.method === 'Fetch.requestPaused') {
                 const u = new URL(m.params.request.url);
                 let rel = decodeURIComponent(u.pathname.replace(/^\//, ''));
@@ -193,6 +197,7 @@ async function main(argv) {
         await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!localStorage.getItem('lmLangAsked')) localStorage.setItem('lmLangAsked', '1'); } catch (e) { }" });
         /* no Player Monitor entry for this test browser (lib/nopresence.js) */
         await send('Page.addScriptToEvaluateOnNewDocument', { source: require('./nopresence').source });
+        await guard.install(send);
         await send('Fetch.enable', { patterns: [{ urlPattern: '*://jimboy3100.github.io/*' }, { urlPattern: '*://www.legendmod.ml/*' }, { urlPattern: '*://legendmod.ml/*' }] });
         await send('Page.navigate', { url: 'https://www.legendmod.ml/play.html' });
         const evalJs = async (expr) => {

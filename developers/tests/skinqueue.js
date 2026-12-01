@@ -411,12 +411,14 @@ async function browser() {
     const NEW = glb.rendererFactory(NEW_SRC), OLD = glb.rendererFactory(OLD_SRC);
     const port = 9800 + Math.floor(Math.random() * 400);
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-skinqueue-'));
+    /* no live server, relay or other internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
+    const guard = require('./lib/offline.js').guard('skinqueue');
     const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=' + profile, '--no-first-run',
         '--no-default-browser-check', '--ignore-gpu-blocklist', '--window-size=800,600',
-        ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'] : []), 'about:blank'], { stdio: 'ignore' });
+        ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'] : []), ...guard.args, 'about:blank'], { stdio: 'ignore' });
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     let ws;
-    const close = () => { try { ws && ws.close(); } catch (e) { } proc.kill(); setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { } }, 300); };
+    const close = () => { if (ws) console.log('     ' + guard.summary()); try { ws && ws.close(); } catch (e) { } proc.kill(); setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { } }, 300); };
     try {
         let ver;
         for (let i = 0; i < 50 && !ver; i++) { try { ver = await (await fetch('http://127.0.0.1:' + port + '/json/version')).json(); } catch (e) { await sleep(200); } }
@@ -427,8 +429,9 @@ async function browser() {
         const pending = new Map(), errors = [];
         ws.onmessage = (ev) => {
             const m = JSON.parse(ev.data);
-            if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
-            else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception ? m.params.exceptionDetails.exception.description : m.params.exceptionDetails.text);
+            if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
+            guard.event(m);
+            if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception ? m.params.exceptionDetails.exception.description : m.params.exceptionDetails.text);
         };
         await new Promise((r) => (ws.onopen = r));
         const send = (method, params) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params: params || {} })); });
@@ -439,6 +442,7 @@ async function browser() {
             return m.result.result.value;
         };
         await send('Runtime.enable');
+        await guard.install(send);
         await evaluate('window.__sq = (' + pageLib.toString() + ')(); window.__sqOld = ' + JSON.stringify(OLD.factory) + '; window.__sqNew = ' + JSON.stringify(NEW.factory) +
             '; window.__sqDefaults = ' + NEW.defaults + '; true');
 

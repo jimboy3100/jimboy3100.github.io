@@ -36,6 +36,17 @@ not changed for DAYS days (0.25 = 6 hours; or alone: `node developers/tests/lib/
 A folder changed in the last hour or used by a running test is never removed (also with `--prune 0`), and Chromes
 left in an old folder by killed runs are ended first.
 
+No Chrome test reaches a live server: every harness that starts a Chrome (smoke.js and run.js, bench, glbatch,
+skinbanks, skinqueue, cellcolors, agarloader, menuhudtaps, dlphones) takes `lib/offline.js`. Its flags send every
+request and WebSocket to a dead proxy and resolve no host name, except localhost / 127.0.0.1 and the CDNs and fonts
+of play.html (cdnjs, jsdelivr, Google Fonts); its page script opens a non-local WebSocket (the game server
+wss://ffa.legendmod.ml:8080, lm-ws, the chat.delt.io relay, agar.io) as a dead local one, so the page sees an
+unreachable server. The www.legendmod.ml files still come from the checkout (the harnesses answer them), and the
+bench scenes' stand-in sockets are unchanged. Each run prints one `offline guard (...)` line: the sockets it refused,
+the requests it blocked and `non-local sockets opened: 0` (from CDP `Network.webSocketCreated`). The probes that
+need a game connection (`conn-drop-menu`, `server-token-typing`) skip offline. `LM_TEST_ONLINE=1` turns the guard
+off for a deliberate live check only.
+
 ## What it checks
 
 1. `node --check` on the main scripts (`LMexpress/engine/`, `LMexpress/`, `LMmobile/`).

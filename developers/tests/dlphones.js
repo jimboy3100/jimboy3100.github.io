@@ -161,11 +161,14 @@ function phones() {
         fs.writeFileSync(page, '<!doctype html><html><body style="margin:0"><iframe width="' + w + '" height="' + h + '" style="border:0;display:block" srcdoc="' +
             html.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"></iframe></body></html>');
         let dom = '';
+        /* no internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
+        const guard = require('./lib/offline.js').guard('dlphones ' + w + 'x' + h);
         try {
-            dom = execFileSync(chrome, ['--headless=new', '--disable-gpu', '--no-first-run', '--host-resolver-rules=MAP * ~NOTFOUND', '--user-data-dir=' + path.join(dir, 'prof'),
+            dom = execFileSync(chrome, ['--headless=new', '--disable-gpu', '--no-first-run', ...guard.args, '--user-data-dir=' + path.join(dir, 'prof'),
                 '--window-size=1000,1200', '--dump-dom', require('url').pathToFileURL(page).href], { encoding: 'utf8', timeout: 40000, stdio: ['ignore', 'pipe', 'ignore'] });
         } catch (e) { dom = String(e.stdout || ''); }
         try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { }
+        console.log(guard.summary());
         const m = /data-r="([^"]*)"/.exec(dom);
         let r = null;
         try { r = m ? JSON.parse(decodeURIComponent(m[1])) : null; } catch (e) { r = null; }

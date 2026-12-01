@@ -212,9 +212,11 @@ async function browser() {
      * debugging server can't start and the browser part was skipped; the other Chrome tests use 9300-10199 */
     const port = 10400 + Math.floor(Math.random() * 400);
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-skinbanks-'));
+    /* no live server, relay or other internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
+    const guard = require('./lib/offline.js').guard('skinbanks');
     const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=' + profile, '--no-first-run',
         '--no-default-browser-check', '--ignore-gpu-blocklist', '--window-size=1920,1080',
-        ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'] : []), 'about:blank'], { stdio: 'ignore' });
+        ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'] : []), ...guard.args, 'about:blank'], { stdio: 'ignore' });
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     let ws;
     try {
@@ -227,8 +229,9 @@ async function browser() {
         const pending = new Map(), errors = [];
         ws.onmessage = (ev) => {
             const m = JSON.parse(ev.data);
-            if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
-            else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception ? m.params.exceptionDetails.exception.description : m.params.exceptionDetails.text);
+            if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
+            guard.event(m);
+            if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception ? m.params.exceptionDetails.exception.description : m.params.exceptionDetails.text);
         };
         await new Promise((r) => (ws.onopen = r));
         const send = (method, params) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params: params || {} })); });
@@ -239,6 +242,7 @@ async function browser() {
             return m.result.result.value;
         };
         await send('Runtime.enable');
+        await guard.install(send);
         await evaluate('window.__glbSkinned = {}; window.__glb = (' + glb.pageLib.toString() + ')(); window.__sb = (' + pageLib.toString() + ')(); window.__sbNew = ' + JSON.stringify(NEW.factory) +
             '; window.__sbOld = ' + JSON.stringify(OLD ? OLD.factory : null) + '; window.__sbDefaults = ' + NEW.defaults + '; true');
 
@@ -267,6 +271,7 @@ async function browser() {
         check('context lost while it had a second array: the next context makes none (it may have been the memory too many)', l.made && !l.secondAfter && !l.addAfter && l.layers === 128);
         if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); failed++; }
     } finally {
+        if (ws) console.log('     ' + guard.summary());
         try { ws && ws.close(); } catch (e) { }
         proc.kill();
         setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { } }, 300);

@@ -132,8 +132,9 @@ async function chromeCells(rels, read) {
     const { spawn } = require('child_process');
     const testChrome = require('../tests/lib/testchrome');
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-audit-'));
+    /* no internet host from the decoding page (tests/lib/offline.js; LM_TEST_ONLINE=1: off) */
     const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check',
-        ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []), 'about:blank'], { stdio: 'ignore' });
+        ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []), ...require('../tests/lib/offline').chromeArgs(), 'about:blank'], { stdio: 'ignore' });
     let exited = false;
     proc.on('exit', () => { exited = true; });
     proc.on('error', () => { exited = true; });

@@ -45,19 +45,23 @@ const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail
 async function runLoader(name, url) {
   const port = 9800 + Math.floor(Math.random() * 150);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-agarloader-'));
+  /* no live server, relay or other internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
+  const guard = require('./lib/offline.js').guard('agarloader ' + name + (url ? ' ' + url : ''));
   const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=' + profile,
-    '--no-first-run', '--no-default-browser-check', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
+    '--no-first-run', '--no-default-browser-check', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), ...guard.args, 'about:blank'], { stdio: 'ignore' });
+  let ws = null;
   try {
     let ok = false;
     for (let i = 0; i < 300 && !ok; i++) { try { await (await fetch('http://127.0.0.1:' + port + '/json/version')).json(); ok = true; } catch (e) { await sleep(200); } }
     if (!ok) throw new Error('chrome did not start');
     const page = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(t => t.type === 'page');
-    const ws = new WebSocket(page.webSocketDebuggerUrl);
+    ws = new WebSocket(page.webSocketDebuggerUrl);
     let id = 0; const pending = new Map();
     const send = (method, params = {}) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
     ws.onmessage = ev => {
       const m = JSON.parse(ev.data);
       if (m.id && pending.has(m.id)) { pending.get(m.id)(m.result || m.error); pending.delete(m.id); return; }
+      guard.event(m);
       if (m.method !== 'Fetch.requestPaused') return;
       const u = new URL(m.params.request.url);
       const body = u.hostname === 'agar.io' && m.params.resourceType === 'Document' ? agarPage
@@ -71,6 +75,7 @@ async function runLoader(name, url) {
     await send('Fetch.enable', { patterns: [{ urlPattern: '*://agar.io/*' }, { urlPattern: '*://www.legendmod.ml/*' }] });
     /* no Player Monitor entry for this test browser (lib/nopresence.js) */
     await send('Page.addScriptToEvaluateOnNewDocument', { source: require('./lib/nopresence').source });
+    await guard.install(send);
     /* like a document-start userscript / content script: run as soon as agar.io's <html> exists, while its page is parsed */
     await send('Page.addScriptToEvaluateOnNewDocument', { source: 'if (location.hostname === "agar.io") { var __o = new MutationObserver(function () {' +
       ' if (!document.documentElement) return; __o.disconnect();' +
@@ -85,6 +90,7 @@ async function runLoader(name, url) {
     ws.close();
     return r;
   } finally {
+    if (ws) console.log(guard.summary());
     proc.kill();
     await sleep(300);
     try { fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { }

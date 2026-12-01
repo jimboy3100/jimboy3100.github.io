@@ -39,11 +39,14 @@ fs.writeFileSync(page, '<!doctype html><html><head><style>' + cssText.replace(/<
     'document.body.setAttribute("data-r", out.join("|"));' +
     '</script></body></html>');
 let dom = '';
+/* no internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
+const guard = require('./lib/offline.js').guard('menuhudtaps');
 try {
-    dom = execFileSync(chrome, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + path.join(dir, 'prof'),
+    dom = execFileSync(chrome, ['--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + path.join(dir, 'prof'), ...guard.args,
         '--window-size=800,400', '--dump-dom', require('url').pathToFileURL(page).href], { encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] });
 } catch (e) { dom = String(e.stdout || ''); }
 try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { }
+console.log(guard.summary());
 const m = /data-r="([^"]*)"/.exec(dom);
 const r = m ? m[1].split('|') : [];
 check('menu open: a tap on a button row above the minimap reaches the menu, the row stays shown', r[0] === 'menu/menu/block', r[0]);

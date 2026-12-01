@@ -21,6 +21,8 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const testChrome = require('./lib/testchrome');
+/* no live server, relay or other internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
+const guard = require('./lib/offline').guard('smoke');
 
 const repo = process.argv[2];
 const out = process.argv[3];
@@ -66,7 +68,7 @@ const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', '--us
   /* the browser language: English unless SMOKE_LANG says otherwise (the mod follows it when no language is chosen) */
   '--lang=' + (process.env.SMOKE_LANG || 'en-US'),
   ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'] : []),
-  'about:blank'], { stdio: 'ignore' });
+  ...guard.args, 'about:blank'], { stdio: 'ignore' });
 proc.on('error', e => { console.log('chrome failed to start:', e.message); finish(2); });
 let procExit = null;
 proc.on('exit', c => { procExit = c; });
@@ -121,6 +123,7 @@ function probeMark(name) {
   ws.onmessage = async ev => {
     const m = JSON.parse(ev.data);
     if (m.id && pending.has(m.id)) { pending.get(m.id)(m.result || m.error); pending.delete(m.id); return; }
+    guard.event(m);
     if (m.method === 'Fetch.requestPaused') {
       const u = new URL(m.params.request.url);
       if (blocked.includes(u.hostname.toLowerCase())) { send('Fetch.failRequest', { requestId: m.params.requestId, errorReason: 'ConnectionRefused' }); return; }
@@ -203,6 +206,7 @@ function probeMark(name) {
   if (!process.env.SMOKE_FIRSTRUN) await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!localStorage.getItem('lmLangAsked')) localStorage.setItem('lmLangAsked', '1'); } catch (e) { }" });
   /* no Player Monitor entry for this test browser (lib/nopresence.js) */
   await send('Page.addScriptToEvaluateOnNewDocument', { source: require('./lib/nopresence').source });
+  await guard.install(send);
   /* window.__lmScriptsDone[src]: every script element that has loaded or failed (a probe or run.js
    * waits for the module scripts the game adds after it started, a readiness signal of their own);
    * window.__lmScriptsAtDcl: the same at DOMContentLoaded, the scripts play.html's loading screen counted */
@@ -248,9 +252,10 @@ function probeMark(name) {
   console.log('served from repo:', served, ' missing on disk:', [...new Set(missing)].slice(0, 15).join(', '));
   console.log('errors:', errors.length);
   [...new Set(errors)].forEach(e => console.log('  ' + e));
+  console.log(guard.summary());
   console.log('log errors:', logs.length);
   [...new Set(logs)].slice(0, 25).forEach(e => console.log('  ' + e));
   fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify({ served, servedPaths: [...servedPaths].sort(), missing: [...new Set(missing)], errors: [...new Set(errors)], errorCount: errors.length,
-    logErrors: [...new Set(logs)], logErrorCount: logs.length, probe: probeValue === undefined ? null : probeValue, probeTimes, timedOut }, null, 2));
+    logErrors: [...new Set(logs)], logErrorCount: logs.length, offline: { on: !guard.online, nonLocalSockets: guard.nonLocalSockets() }, probe: probeValue === undefined ? null : probeValue, probeTimes, timedOut }, null, 2));
   finish(timedOut ? 4 : 0);
 })().catch(e => { console.log('harness error', e); finish(3); });

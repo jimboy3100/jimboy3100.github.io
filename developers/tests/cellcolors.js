@@ -24,6 +24,8 @@ const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./li
 const { spawn } = require('child_process');
 const fs = require('fs'), vm = require('vm'), path = require('path'), os = require('os');
 const { rendererFactory, findChrome } = require('./glbatch.js');
+/* no live server, relay or other internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
+const offline = require('./lib/offline.js');
 
 const root = path.join(__dirname, '..', '..');
 /* [ogario.v4.js] [--no-chrome] */
@@ -723,12 +725,13 @@ async function chromePart() {
     if (!chrome) { console.log('cellcolors: Chrome part skipped (Chrome not found; set CHROME_PATH)'); return; }
     const port = 9400 + Math.floor(Math.random() * 400);
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-cellcolors-'));
+    const guard = offline.guard('cellcolors');
     const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=' + profile, '--no-first-run',
         '--no-default-browser-check', '--ignore-gpu-blocklist', '--window-size=400,300',
-        ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'] : []), 'about:blank'], { stdio: 'ignore' });
+        ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'] : []), ...guard.args, 'about:blank'], { stdio: 'ignore' });
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     let ws;
-    const stop = () => { try { ws && ws.close(); } catch (e) { } proc.kill(); return sleep(300).then(() => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { } }); };
+    const stop = () => { if (ws) console.log(guard.summary()); try { ws && ws.close(); } catch (e) { } proc.kill(); return sleep(300).then(() => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { } }); };
     try {
         let ver;
         for (let i = 0; i < 50 && !ver; i++) { try { ver = await (await fetch('http://127.0.0.1:' + port + '/json/version')).json(); } catch (e) { await sleep(200); } }
@@ -737,9 +740,10 @@ async function chromePart() {
         ws = new WebSocket(page.webSocketDebuggerUrl);
         let id = 0;
         const pending = new Map();
-        ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
+        ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } else guard.event(m); };
         await new Promise((r) => (ws.onopen = r));
         const send = (method, params) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params: params || {} })); });
+        await guard.install(send);
         const evaluate = async (expr) => {
             const m = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
             if (m.error) throw new Error(m.error.message);
