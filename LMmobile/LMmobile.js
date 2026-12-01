@@ -209,8 +209,22 @@
         /* the target HUD (shown with Targeting on) at the top centre below the clock and at the
          * phones' HUD scale, away from the touch buttons (it was hidden here for that overlap; a
          * HUD layout that places it wins, its rule is more specific) */
-        '#target-panel-hud,#target-hud{position:fixed!important;top:24px!important;bottom:auto!important;left:50%!important;right:auto!important;' +
+        /* the top centre column, one row below the other: the clock (or the Practice bar, above
+         * everything, which covered the target buttons), the target HUD, the event banner. A row
+         * that is not shown takes no space (without :has every row keeps its space). */
+        'body{--lm-ph-t0:24px;--lm-ph-tg:72px}' +
+        'body:has(#lm-pr-hud:not([style*="display: none"])){--lm-ph-t0:46px}' +
+        'body:not(:has(#target-panel-hud:not([style*="display: none"]))){--lm-ph-tg:4px}' +
+        '#target-panel-hud,#target-hud{position:fixed!important;top:var(--lm-ph-t0,24px)!important;bottom:auto!important;left:50%!important;right:auto!important;' +
         'transform:translate(-50%,0) scale(0.75)!important;transform-origin:top center!important}' +
+        /* its buttons a thumb's size: 37 px drawn at 0.75 (they were 16 x 11 px on the screen); the
+         * hidden ones keep their inline display:none; one row (it wrapped onto the target's name on a narrow screen) */
+        '#target-panel-hud{width:max-content!important;white-space:nowrap}' +
+        '#target-panel-hud a{display:inline-block;min-width:37px;height:37px;line-height:37px;padding:0 4px!important;text-align:center;vertical-align:top;box-sizing:border-box}' +
+        /* the target's name below those buttons (its desktop 20 px top space was the old row) */
+        '#target-hud{padding-top:40px!important;padding-bottom:0!important}' +
+        /* the Expanding Land event banner below the target HUD (it lay over the buttons) */
+        '#lm-event-banner{top:calc(var(--lm-ph-t0,24px) + var(--lm-ph-tg,72px))!important}' +
 
         /* GPU acceleration for smooth rendering on mobile */
         'canvas,#minimap-hud,#leaderboard-hud,#top5-hud,#stats-hud{will-change:transform}' +
