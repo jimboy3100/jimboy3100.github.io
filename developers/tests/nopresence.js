@@ -60,11 +60,67 @@ check('offline guard: Chrome flags send everything but local hosts and the CDNs 
 const { execFileSync } = require('child_process');
 const onlineArgs = execFileSync(process.execPath, ['-e', "process.stdout.write(JSON.stringify(require('./lib/offline').chromeArgs()))"], { cwd: here, env: Object.assign({}, process.env, { LM_TEST_ONLINE: '1' }), encoding: 'utf8' });
 check('offline guard: LM_TEST_ONLINE=1 turns it off', onlineArgs === '[]', onlineArgs);
-/* every file that starts a Chrome passes the guard's flags */
-const launchers = ['smoke.js', 'lib/bench-client.js', 'agarloader.js', 'glbatch.js', 'skinbanks.js', 'skinqueue.js', 'cellcolors.js', 'menuhudtaps.js', 'dlphones.js', '../audit/perceptual.js'];
-for (const f of launchers) {
-    const src = fs.readFileSync(path.join(here, f), 'utf8');
-    check(f + ' starts its Chrome with the offline guard', /\.\.\.guard\.args|offline'\)\.chromeArgs\(\)/.test(src) && /--headless/.test(src));
+/* every file of developers/ that starts a Chrome (it names a DevTools port or --dump-dom) passes the guard's
+ * flags in the argument list of each Chrome it starts, and one that navigates installs the guard first */
+const devDir = path.resolve(here, '..');
+const LAUNCH = /--remote-debugging-port|--dump-dom/;
+const SELF = new Set([__filename, path.join(here, 'lib', 'offline.js')].map((p) => path.resolve(p)));
+const launchers = [];
+(function walk(dir) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) { if (e.name !== 'node_modules' && !(dir === here && e.name === 'out')) walk(p); }
+        else if (/\.(c|m)?js$/.test(e.name) && !SELF.has(path.resolve(p)) && LAUNCH.test(fs.readFileSync(p, 'utf8'))) launchers.push(p);
+    }
+})(devDir);
+/* the text from an opening bracket at i to its match (strings, template strings and comments skipped) */
+function bracketed(src, i) {
+    const open = src[i], close = { '[': ']', '(': ')', '{': '}' }[open];
+    let depth = 0;
+    for (let j = i; j < src.length; j++) {
+        const c = src[j];
+        if (c === '"' || c === "'" || c === '`') { for (j++; j < src.length && src[j] !== c; j++) if (src[j] === '\\') j++; continue; }
+        if (c === '/' && src[j + 1] === '/') { j = src.indexOf('\n', j); if (j < 0) break; continue; }
+        if (c === '/' && src[j + 1] === '*') { j = src.indexOf('*/', j + 2) + 1; if (j <= 0) break; continue; }
+        if (c === open) depth++;
+        else if (c === close && --depth === 0) return src.slice(i, j + 1);
+    }
+    return '';
+}
+const GUARD_ARGS = /\.\.\.(guard\.args|require\('[^']*offline(\.js)?'\)\.chromeArgs\(\)|offline\.chromeArgs\(\))/;
+check('the Chrome launchers of developers/ are found', launchers.length >= 10, launchers.length + ' files');
+for (const p of launchers) {
+    const f = path.relative(here, p).replace(/\\/g, '/');
+    const src = fs.readFileSync(p, 'utf8');
+    /* each Chrome start: spawn / execFile(Sync)(<binary>, <args>) whose args name --headless or a launch flag */
+    const starts = [];
+    const call = /\b(spawn|spawnSync|execFile|execFileSync)\(\s*([^,()[\]]+?|[\w.]+\(\))\s*,\s*/g;
+    let m;
+    while ((m = call.exec(src))) {
+        const at = m.index + m[0].length;
+        let argText = '';
+        if (src[at] === '[') argText = bracketed(src, at);
+        else {
+            /* a variable: its array literal and what is pushed onto it */
+            const id = (/^[A-Za-z_$][\w$]*/.exec(src.slice(at)) || [''])[0];
+            if (!id) continue;
+            const decl = new RegExp('\\b' + id + '\\s*=\\s*\\[').exec(src);
+            if (decl) argText += bracketed(src, decl.index + decl[0].length - 1);
+            const push = new RegExp('\\b' + id + '\\.push\\(', 'g');
+            let q;
+            while ((q = push.exec(src))) argText += bracketed(src, q.index + q[0].length - 1);
+        }
+        if (/--headless|--remote-debugging-port|--dump-dom/.test(argText)) starts.push(argText);
+    }
+    check(f + ' starts its Chrome with the offline guard (in the argument list of each start)',
+        starts.length > 0 && starts.every((a) => GUARD_ARGS.test(a)), starts.length ? 'a start without the guard flags' : 'no Chrome start found');
+    const usesGuard = /\.\.\.guard\.args/.test(starts.join(' '));
+    if (usesGuard) check(f + ': its guard is lib/offline.js', /\bguard\s*=\s*(require\('[^']*offline(\.js)?'\)|offline)\.guard\(/.test(src));
+    const nav = src.indexOf("'Page.navigate'");
+    if (nav >= 0) {
+        const inst = src.search(/\bguard\.install\(/);
+        check(f + ' installs the offline guard before it navigates', inst >= 0 && inst < nav, inst < 0 ? 'no guard.install' : 'guard.install after the first Page.navigate');
+    }
 }
 
 console.log(failed ? failed + ' FAILED' : 'all passed');
