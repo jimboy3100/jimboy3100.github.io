@@ -139,13 +139,19 @@
             P.promise = load.then(function () {
                 if (self._lmPixiWait !== P) throw new Error('not wanted any more');
                 var X = window.PIXI;
-                if (!X || typeof X.autoDetectRenderer !== 'function') throw new Error('PIXI did not define autoDetectRenderer');
-                return X.autoDetectRenderer({
-                    preference: 'webgl', preferWebGLVersion: 2, canvas: P.canvas,
+                if (!X || typeof X.WebGLRenderer !== 'function') throw new Error('PIXI has no WebGLRenderer');
+                /* the LM shaders use sampler2DArray: WebGL2 only. The context is made here with the
+                 * attributes PixiJS asks for, so without WebGL2 no WebGL1, WebGPU or canvas renderer
+                 * is built first only to be destroyed (autoDetectRenderer did) */
+                var ctx = P.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: aa, stencil: true, preserveDrawingBuffer: false, powerPreference: 'default' });
+                if (!ctx) throw new Error('no WebGL2 context');
+                var R = new X.WebGLRenderer();
+                return R.init({
+                    context: ctx, canvas: P.canvas,
                     width: Math.max(1, self.canvasWidth || window.innerWidth), height: Math.max(1, self.canvasHeight || window.innerHeight),
                     resolution: self.dpr || 1, autoDensity: false, antialias: aa,
                     backgroundAlpha: 0, premultipliedAlpha: true, preserveDrawingBuffer: false
-                });
+                }).then(function () { return R; });
             }).then(function (R) {
                 /* the LM shaders use sampler2DArray: WebGL2 only (no WebGL1, WebGPU or canvas renderer) */
                 if (!R || R.name !== 'webgl' || !R.context || R.context.webGLVersion !== 2) {

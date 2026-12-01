@@ -546,6 +546,37 @@ b = adopted();
         dead.sort().join() === 'bank0,bank1,skin0,skin1' && b.D._lmTextAtlas === null && b.D._lmSkinSrc === null, dead.join());
 }
 
+/* W-6: no WebGL2: PixiJS builds no renderer at all (autoDetectRenderer made a WebGL1 / WebGPU / canvas one
+ * and it was destroyed); with WebGL2 the WebGLRenderer gets that context (async: checked at the end) */
+const asyncChecks = [];
+{
+    const p11 = page('', makeStorage()), D11 = p11.dr;
+    let built = 0, inits = [];
+    p11.win.PIXI = {
+        WebGLRenderer: class { constructor() { built++; this.name = 'webgl'; } init(o) { inits.push(o); this.context = { webGLVersion: 2 }; this.gl = o.context; return Promise.resolve(); } destroy() { } },
+        autoDetectRenderer: () => { built++; return Promise.resolve({ name: 'webgl', context: { webGLVersion: 1 }, destroy() { } }); }
+    };
+    p11.ctx.setTimeout = () => 0;
+    D11.canvas = p11.main; D11.gl = {};
+    D11._lmPixiSetCanvas();
+    const W11 = D11._lmPixiWait;
+    W11.canvas.getContext = () => null;
+    asyncChecks.push(D11._lmPixiStart().then(() => {
+        check('W-6: no WebGL2: no PixiJS renderer built at all, let go with one note naming it', built === 0 && W11.state === 'failed' && p11.notes.length === 1 && /no WebGL2/.test(p11.notes[0]), built + ' ' + p11.notes.join(' | '));
+        /* with WebGL2: the WebGLRenderer on that context, with the attributes PixiJS asks for */
+        D11._lmPixiOff = false;
+        const ctx2 = { getContextAttributes: () => ({ antialias: true }) };
+        let attrs = null;
+        D11._lmPixiSetCanvas();
+        const W12 = D11._lmPixiWait;
+        W12.canvas.getContext = (k, a) => { attrs = [k, a]; return ctx2; };
+        return D11._lmPixiStart().then(() => {
+            check('W-6: WebGL2: the PixiJS WebGLRenderer made on a webgl2 context (alpha, premultiplied, stencil, antialias as set)',
+                built === 1 && W12.state === 'made' && inits[0].context === ctx2 && attrs[0] === 'webgl2' && attrs[1].stencil === true && attrs[1].antialias === true && attrs[1].premultipliedAlpha === true);
+        });
+    }));
+}
+
 /* PX-1: frames PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): one alone shows #canvas
  * for that frame; three in a row: not PixiJS again */
 b = adopted();
@@ -827,5 +858,7 @@ check('ordered mode: the replay colour filter only in a replay, the CSS grayscal
 check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint split, draw calls both',
     /this\.tick\(cellMoved\);\n\s+this\.paint\(style, cellMoved\);/.test(cm) &&
     /this\.tick = [^\n]*function \(cellMoved\) \{\n\s+this\.redrawed\+\+;\n\s+if \(cellMoved\) \{\n\s+this\.moveCell\(\);/.test(cm));
-console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
-process.exit(failed ? 1 : 0);
+Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {
+    console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
+    process.exit(failed ? 1 : 0);
+});
