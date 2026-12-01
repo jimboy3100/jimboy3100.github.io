@@ -142,16 +142,27 @@ let r = runSetCanvas('');
 check('setCanvas: the WebGL renderer always (it draws until PixiJS is ready), no PixiJS canvas yet',
     r.calls.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resetDeathScreen' && !r.pg.dr._lmPixi && !r.pg.dr._lmPixiWait && !r.pg.dr.pixiCanvas && r.pg.parent.children.length === 1);
 
-/* a page with the WebGL renderer running: glCanvas and gridCanvas with their contexts */
+/* the context-loss cooldown listener of initWebGL (render-webgl-shaders.js), run alone on a page:
+ * (cooldown(pg)).call(D) registers it as initWebGL does for D.glCanvas */
+const shadersSrc = R('LMexpress/engine/core/render/render-webgl-shaders.js');
+const cdAt = shadersSrc.indexOf('this._glCooldownListenerAdded = true;');
+const cdEnd = '}, false);\n                }';
+const cooldownSrc = '(function () { var self = this;\n' + shadersSrc.slice(shadersSrc.lastIndexOf('                if (', cdAt), shadersSrc.indexOf(cdEnd, cdAt) + cdEnd.length) + '\n})';
+const cooldown = (pg) => vm.runInContext(cooldownSrc, pg.ctx);
+/* a canvas's listeners of kind k called, as the browser does */
+const fire = (c, k) => (c.listeners[k] || []).forEach((f) => f({ preventDefault() { } }));
+/* a page with the WebGL renderer running: glCanvas and gridCanvas with their contexts (initWebGL's
+ * cooldown listener on glCanvas); loseContext fires webglcontextlost on its canvas, as the browser does */
 function webglPage(query, settings) {
     const pg = page(query, makeStorage(), settings);
     const D = pg.dr, calls = [], lost = [];
-    const ctxOf = (n) => ({ getExtension: (x) => (x === 'WEBGL_lose_context' ? { loseContext: () => lost.push(n) } : null) });
+    const ctxOf = (n, c) => ({ getExtension: (x) => (x === 'WEBGL_lose_context' ? { loseContext: () => { lost.push(n); fire(c, 'webglcontextlost'); } } : null) });
     D.canvas = pg.main;
     D.glCanvas = pg.parent.appendChild(el('canvas'));
     D.gridCanvas = pg.parent.appendChild(el('canvas'));
-    D.gl = ctxOf('gl');
-    D.gridGl = ctxOf('gridGl');
+    D.gl = ctxOf('gl', D.glCanvas);
+    D.gridGl = ctxOf('gridGl', D.gridCanvas);
+    cooldown(pg).call(D);
     D.glSkinArray = { id: 'webgl skins' };
     D.glCellProgram = new FakeProgram();
     D._lmGlSets = { grid: ['gridGl', 'gridGlProgram'], retry: [], rings: [], elMap: [], elMapLoc: [], elMapBytes: [] };
@@ -185,6 +196,10 @@ check('adopted at a frame start: PixiJS is glCanvas (shown), both WebGL contexts
     w.calls.slice(0, 2).join() === 'skinRelease,build' && w.calls.indexOf('initOverlayCanvas') > 0 && w.calls.indexOf('initWebGL') < 0 && P.parts.every((m) => !m.visible));
 check('adopted: every GL object of the WebGL contexts dropped (WebGL classes), the caches of their skins and labels empty',
     D.glCellProgram === null && D.glSkinArray === null && D._lmSkinPut === null && D._lmTextAtlas === null && D.glTextCache instanceof w.pg.ctx.Map);
+/* PM-1: loseContext fired webglcontextlost on the old glCanvas; its cooldown listener (5 s of Canvas2D
+ * frames, for a GPU reset) sees a canvas that is no longer glCanvas */
+check('PM-1: adopting PixiJS: the loss of the old glCanvas (loseContext) starts no WebGL cooldown (_webglDisabledUntil), no Canvas2D frames',
+    (oldGl.listeners.webglcontextlost || []).length === 1 && !D._webglDisabledUntil && D._gpuSceneActive === undefined, String(D._webglDisabledUntil));
 
 /* the gate reasons and the GLW ids */
 const glw = vm.runInNewContext('({' + init.slice(init.indexOf('        GLW: {'), init.indexOf('        _lmNoGL(why) {')) + '})');
@@ -279,6 +294,20 @@ check('and stays WebGL while the switch says so (no new PixiJS canvas)', !b.D._l
 b.pg.ctx.defaultmapsettings.pixiRenderer = true;
 b.D._lmPixiTick(64);
 check('switched back to PixiJS: it loads again beside WebGL', !!b.D._lmPixiWait && b.starts.length === 2);
+
+/* PM-1: the WebGL canvas made after a PixiJS drop (initWebGL makes a new glCanvas) gets its own cooldown
+ * listener: a GPU reset on it gives the 5 s of Canvas2D frames, as on master */
+b = adopted();
+{
+    let made = null;
+    b.D.initWebGL = function () { made = this.glCanvas = b.pg.parent.appendChild(el('canvas')); cooldown(b.pg).call(this); };
+    b.pg.ctx.defaultmapsettings.pixiRenderer = false;
+    b.D._lmPixiTick(32);
+    const n = made ? (made.listeners.webglcontextlost || []).length : -1;
+    if (made) fire(made, 'webglcontextlost');
+    check('PM-1: the WebGL canvas made after _lmPixiDrop has its own cooldown listener; its loss starts the 5 s cooldown',
+        n === 1 && b.D._webglDisabledUntil > 0 && b.D._gpuSceneActive === false, 'listeners ' + n);
+}
 
 b = adopted();
 b.D._lmPixi.lost = true;
