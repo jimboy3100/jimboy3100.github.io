@@ -75,7 +75,7 @@ check('extras: an older export without the Multibox players\' profiles leaves th
 /* an old export with the two inactive-player switches ("Inactive unit keeps moving", "Freeze inactive
  * multibox unit"): the real import loop folds them into "Inactive players" (mbInactive), the real
  * _lmImportLive puts it into the running game, and the inactive players follow it at once
- * (lmMbInactiveMoves); the old keys never reach the game */
+ * (lmMbInactiveMoves, lmMbInactiveMode); the old keys never reach the game */
 {
     const fn = (name, next) => cut(og, 'function ' + name, next);
     const helpers = [fn('lmSchemaDecimals(x) {', '/* A number put on its range'), fn('lmSchemaFit(r, n) {', '/* A stored/imported value'),
@@ -92,7 +92,7 @@ check('extras: an older export without the Multibox players\' profiles leaves th
         vm.createContext(c);
         vm.runInContext('var defaultmapsettings = { mbInactive: "move", showMass: true, massFormat: 2, shortMass: true };\n' +
             'var LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));\n' +
-            'var LM_SETTINGS_SCHEMA = { massFormat: { range: [1, 3, 1] }, mbInactive: { choices: ["move", "stay"] } };\n' + helpers.join('\n') + '\n' +
+            'var LM_SETTINGS_SCHEMA = { massFormat: { range: [1, 3, 1] }, mbInactive: { choices: ["target", "move", "stay"] } };\n' + helpers.join('\n') + '\n' +
             'this.imp = function (importValue) {\n' + impLoop.replace(/\}\s*$/, '') + '\n};\n' +
             'this.app = { ' + liveSrc + ', saveSettings() { },\n' +
             ' setSettings(id, checked) { checked = lmSettingValue(id, checked); if (checked === undefined || !defaultmapsettings.hasOwnProperty(id)) return; defaultmapsettings[id] = checked; } };', c);
@@ -100,12 +100,14 @@ check('extras: an older export without the Multibox players\' profiles leaves th
         c.imp(v);
         c.app._lmImportLive(v, (k) => k === 'ogarioSettings', {}, []);
         const d = c.defaultmapsettings;
-        return [d.mbInactive, c.lmMbInactiveMoves(), 'multiKeepMoving' in d || 'mbFreeze' in d, d.showMass].join();
+        return [d.mbInactive, c.lmMbInactiveMoves(), 'multiKeepMoving' in d || 'mbFreeze' in d, d.showMass, c.lmMbInactiveMode()].join();
     };
-    check('live import of an old export, both switches on: Stay still at once, the old keys not in the game', run({ multiKeepMoving: true, mbFreeze: true }) === 'stay,false,false,false', run({ multiKeepMoving: true, mbFreeze: true }));
-    check('live import of an old export, Keep moving off: Stay still at once', run({ multiKeepMoving: false, mbFreeze: false }) === 'stay,false,false,false', run({ multiKeepMoving: false }));
-    check('live import of an old export, the shipped pair: Keep moving', run({ multiKeepMoving: true, mbFreeze: false }) === 'move,true,false,false', run({ multiKeepMoving: true, mbFreeze: false }));
-    check('live import of a new export (Stay still): applied at once', run({ mbInactive: 'stay' }) === 'stay,false,false,false', run({ mbInactive: 'stay' }));
+    check('live import of an old export, both switches on: Stay still at once, the old keys not in the game', run({ multiKeepMoving: true, mbFreeze: true }) === 'stay,false,false,false,stay', run({ multiKeepMoving: true, mbFreeze: true }));
+    check('live import of an old export, Keep moving off: Stay still at once', run({ multiKeepMoving: false, mbFreeze: false }) === 'stay,false,false,false,stay', run({ multiKeepMoving: false }));
+    check('live import of an old export, the shipped pair: Keep moving', run({ multiKeepMoving: true, mbFreeze: false }) === 'move,true,false,false,move', run({ multiKeepMoving: true, mbFreeze: false }));
+    check('live import of a new export (Stay still): applied at once', run({ mbInactive: 'stay' }) === 'stay,false,false,false,stay', run({ mbInactive: 'stay' }));
+    check('live import of a new export (Move to last target): applied at once', run({ mbInactive: 'target' }) === 'target,true,false,false,target', run({ mbInactive: 'target' }));
+    check('live import of an old export with stray old keys and Move to last target: the valid choice wins', run({ mbInactive: 'target', mbFreeze: true }) === 'target,true,false,false,target', run({ mbInactive: 'target', mbFreeze: true }));
 }
 
 /* Legend Mod settings */

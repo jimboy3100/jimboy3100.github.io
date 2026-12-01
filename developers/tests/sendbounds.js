@@ -332,7 +332,7 @@ function lmEnv() {
     const win = { master: { clientVersion: 31200, protocolVersion: 22 }, disableIntegrity: false, lockPosition: false, multiboxPlayerEnabled: 1, multiboxFollowMouse: false };
     let tick = null;
     const ctx = { window: win, console: { log() { }, warn() { }, error() { } }, DataView, ArrayBuffer, Uint8Array, Math, Number, Date: { now: () => clock.t },
-        legendmod: { pause: false }, lmMbInactiveMoves: () => false, setInterval: (f) => { tick = f; return 1; }, clearInterval() { } };
+        legendmod: { pause: false }, lmMbInactiveMoves: () => false, lmMbInactiveMode: () => 'stay', setInterval: (f) => { tick = f; return 1; }, clearInterval() { } };
     vm.createContext(ctx);
     vm.runInContext(cipherSrc, ctx);
     const sp = vm.runInContext('({' + spectParts.concat(cursorParts).join(',\n') + '})', ctx);
@@ -455,6 +455,7 @@ function lmEnv() {
     const rec = [];
     win._lmRecLive = true; win._lmRecCur = (x, y) => rec.push(x + ',' + y);
     ctx.lmMbInactiveMoves = () => false;
+    ctx.lmMbInactiveMode = () => 'stay';
     ctx.lmMbFocused = () => ({});
     lm.viewXTrue = 300; lm.viewYTrue = 400; lm.cursorX = 1000; lm.cursorY = -2000;
     win.multiboxPlayerEnabled = 2;

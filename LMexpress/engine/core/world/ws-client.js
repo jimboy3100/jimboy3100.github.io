@@ -3221,10 +3221,18 @@
                     /* no view centre yet (no view or own cell since the connection): nothing to
                      * hold or run from; NaN went out as (0, 0) and the cells ran to the corner */
                     if (!Number.isFinite(_viewServerX) || !Number.isFinite(_viewServerY)) return false;
-                    /* "Inactive players" (lmMbInactiveMoves, as the inactive units in spect.js
-                     * sendCursor): Keep moving runs on toward the last aim, Stay still holds; Pause
-                     * holds too (the unit holds on Pause as well): it kept running. */
-                    if (!this.pause && lmMbInactiveMoves() && Number.isFinite(this.distX) && Number.isFinite(this.distY)) {
+                    /* "Inactive players" (lmMbInactiveMode, as the inactive units in spect.js
+                     * sendCursor): Keep moving runs on by the offset of the last aim, Move to last
+                     * target goes to that aim's point (_lmAimPt, server space: Rotate Map and the
+                     * camera do not move it) only while it is of this life and connection, else it
+                     * holds; Stay still holds; Pause holds too (the unit holds on Pause as well):
+                     * it kept running. */
+                    var _lmMode = lmMbInactiveMode(), _lmPt = this._lmAimPt;
+                    if (!this.pause && _lmMode === 'target' && _lmPt && this.play && _lmPt.life === (this._lmLife || 0) && _lmPt.gen === (this._connectSeq || 0)) {
+                        /* the same point every tick (no new send beyond what a hold sends) */
+                        cursorX = _lmPt.x;
+                        cursorY = _lmPt.y;
+                    } else if (!this.pause && _lmMode === 'move' && Number.isFinite(this.distX) && Number.isFinite(this.distY)) {
                         //cursorX = this.playerX + this.distX;
                         //cursorY = this.playerY + this.distY;
                         cursorX = _viewServerX + this.distX;
@@ -3392,6 +3400,17 @@
                     if (Number.isFinite(_lmKdx) && Number.isFinite(_lmKdy)) {
                         this.distX = _lmKdx;
                         this.distY = _lmKdy;
+                    }
+                    /* Move to last target: the aim itself, in this socket's raw server space as it
+                     * goes out (Rotate Map and the camera do not change it), with the life and
+                     * connection it belongs to; only while the main player lives. Its own field:
+                     * _lmLastCursorX/Y and targetX/Y are written by other sends too. */
+                    if (this.play && typeof cursorX === 'number' && typeof cursorY === 'number' && Number.isFinite(cursorX) && Number.isFinite(cursorY)) {
+                        var _lmAp = this._lmAimPt || (this._lmAimPt = { x: 0, y: 0, life: 0, gen: 0 });
+                        _lmAp.x = cursorX;
+                        _lmAp.y = cursorY;
+                        _lmAp.life = this._lmLife || 0;
+                        _lmAp.gen = this._connectSeq || 0;
                     }
                 }
                 /* The periodic timer now runs every 40 ms (the official client's rate). An unchanged

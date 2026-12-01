@@ -10045,5 +10045,23 @@
     "id": "Racik ramuan otomatis (agar.io, login Facebook atau Google)",
     "ja": "ポーションを自動で調合（agar.io、Facebook または Google ログイン）",
     "it": "Prepara pozioni automaticamente (agar.io, accesso Facebook o Google)"
+  },
+  "settings.mbInactiveTarget": {
+    "en": "Move to last target",
+    "el": "Πηγαίνουν στον τελευταίο στόχο",
+    "es": "Van al último objetivo",
+    "bg": "Отиват до последната цел",
+    "fr": "Vont à la dernière cible",
+    "ar": "يتجهون إلى آخر هدف",
+    "zh": "移動到最後的目標",
+    "ru": "Идут к последней цели",
+    "de": "Zum letzten Ziel bewegen",
+    "tr": "Son hedefe gitsin",
+    "pl": "Idą do ostatniego celu",
+    "nl": "Naar laatste doel bewegen",
+    "pt": "Vão até o último alvo",
+    "id": "Pergi ke target terakhir",
+    "ja": "最後の目標へ移動",
+    "it": "Vanno all'ultimo obiettivo"
   }
 }

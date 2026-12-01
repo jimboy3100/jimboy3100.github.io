@@ -22,6 +22,11 @@
  * bound before spect.js's assignments to the same members (TypeScript 5.4 otherwise takes such an
  * assignment as the member's declaration and stops on an internal assertion). */
 type LmMbUnit = Spect;
+/* "Move to last target" (lmMbInactiveMode): the point an inactive player goes to, in its owner's
+ * space (a unit: world units; the main player: its socket's raw server space), valid only for the
+ * life (_lmLife) and connection (a unit's connectionGeneration, the main player's _connectSeq) it
+ * was taken in */
+interface LmAimPoint { x: number; y: number; life: number; gen: number; }
 interface Spect {
     /* true: a multibox player (false: a Full Map tile or the in-game spectator) */
     player: boolean;
@@ -62,6 +67,10 @@ interface Spect {
     /* its lives (spawns), never reset; _lmLifeEnded: the life lmMbUnitLifeEnd recorded */
     _lmLife: number;
     _lmLifeEnded?: number;
+    /* "Move to last target" (lmMbInactiveMode): the map point of its last aim while controlled, in
+     * world units (spect.js _lmKeepAim); null or undefined: none. lmSetMbUnit drops it when the
+     * focus comes to the unit, so a turn in control takes it again from its own aims */
+    _lmAimPt?: LmAimPoint | null;
     /* lmTimeAlive (history-badges.js): the life's start and end (Date.now(), 0: none) */
     _lmAliveAt?: number;
     _lmAliveEnd?: number;

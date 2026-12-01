@@ -161,6 +161,10 @@ function lmSetMbUnit(unit, sp) {
     if (reg) reg._activeSlot = slot;
     if (unit === prev) return;
     if (reg) reg.focusSeq = (+reg.focusSeq || 0) + 1;
+    /* "Move to last target" (lmMbInactiveMode): the player switched to drops its point; this turn
+     * in control takes it again from its own aims, one of an earlier turn is never reused */
+    var to = unit ? getActiveSpect(unit) : window.legendmod;
+    if (to) to._lmAimPt = null;
     /* held input (a held feed, Pause, dance, Limit position, Scan Trick, a line split, the phone's
      * held Feed) ends on the player switched away from and does not go on with the one switched
      * to: it starts there at its next press (application._lmFocusInputEnd) */

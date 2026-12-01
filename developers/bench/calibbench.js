@@ -47,7 +47,7 @@ function load(src, LM, clock) {
         lmUnitCellId: (id, n) => id + n * STEP,
         lmObsTrack(c, s) { if (!obs.has(s)) obs.set(s, new Set()); obs.get(s).add(c); c._lmObsSet = obs.get(s); },
         lmObsUntrack(c) { if (c._lmObsSet) c._lmObsSet.delete(c); c._lmObsSet = null; }, lmObsOfSource: (s) => obs.get(s) || null, lmObsVelocity() { },
-        lmFoodAdd() { }, lmFoodTouch() { }, _lmFoodFeeds: (sp) => sp._lmFeedOk(), toastr: {}, $: () => ({ val: () => '' }), lmMbInactiveMoves: () => false
+        lmFoodAdd() { }, lmFoodTouch() { }, _lmFoodFeeds: (sp) => sp._lmFeedOk(), toastr: {}, $: () => ({ val: () => '' }), lmMbInactiveMoves: () => false, lmMbInactiveMode: () => 'stay'
     };
     const names = Object.keys(env);
     const f = new Function(...names, src + '\nreturn { Spect: Spect, ref: function () { return _lmFoodRef; } };');

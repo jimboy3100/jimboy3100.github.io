@@ -171,12 +171,23 @@ const reSaved2 = JSON.parse(ctx.localStorage.getItem('ogarioSettings'));
 check('load: an old save with the pop sound on has the virus sound on, the old keys are not loaded, the pass toast is read', S.virusSound === true && !('virusPopSound' in reSaved2) && !('virusPopSound' in S) && S.lbPassToast === true);
 S.lbPassToast = D.lbPassToast;
 // ── "Inactive players" (mbInactive) is the one choice of the old switches multiKeepMoving + mbFreeze
-check('Inactive players: Keep moving by default (as the shipped switches: keep moving on, freeze off), choices move / stay only',
-  D.mbInactive === 'move' && J(SCH.mbInactive.choices) === J(['move', 'stay']) && V('mbInactive', 'stay') === 'stay' && V('mbInactive', 'freeze') === undefined && V('mbInactive', true) === undefined);
+check('Inactive players: Keep moving by default (as the shipped switches: keep moving on, freeze off), choices target / move / stay only',
+  D.mbInactive === 'move' && J(SCH.mbInactive.choices) === J(['target', 'move', 'stay']) && V('mbInactive', 'stay') === 'stay' && V('mbInactive', 'target') === 'target' &&
+  V('mbInactive', 'freeze') === undefined && V('mbInactive', true) === undefined && V('mbInactive', 'Target') === undefined);
 check('Inactive players: the old switches are no settings any more (readable only by the fold)', ['multiKeepMoving', 'mbFreeze'].every(k => !(k in D) && !(k in SCH) && V(k, true) === undefined));
-check('Inactive players: one dropdown in Settings > MultiBox, the old switches gone from it',
-  main.includes('this.addChoiceBox(".multiBox", "mbInactive", "settings.mbInactive", [[\'move\', \'settings.mbInactiveMove\'], [\'stay\', \'settings.mbInactiveStay\']]);') &&
+check('Inactive players: one dropdown in Settings > MultiBox (Move to last target, Keep moving, Stay still), the old switches gone from it',
+  main.includes('this.addChoiceBox(".multiBox", "mbInactive", "settings.mbInactive", [[\'target\', \'settings.mbInactiveTarget\'], [\'move\', \'settings.mbInactiveMove\'], [\'stay\', \'settings.mbInactiveStay\']]);') &&
   !/addOptions\(\[[^\]]*"(multiKeepMoving|mbFreeze)"/.test(main));
+{
+  /* lmMbInactiveMode: the one reader of the choice; an unknown or missing value is Keep moving,
+   * lmMbInactiveMoves keeps its meaning (anything but Stay still) */
+  const keep = S.mbInactive;
+  const mode = (v) => { if (v === undefined) delete S.mbInactive; else S.mbInactive = v; return vm.runInContext('lmMbInactiveMode() + "/" + lmMbInactiveMoves()', ctx); };
+  const got = ['target', 'move', 'stay', 'freeze', undefined, true].map(mode);
+  S.mbInactive = keep;
+  check('Inactive players: lmMbInactiveMode reads target / move / stay, anything else is move; lmMbInactiveMoves is false only for stay',
+    J(got) === J(['target/true', 'move/true', 'stay/false', 'move/true', 'move/true', 'move/true']), J(got));
+}
 {
   const mi = (o) => lfold(o).mbInactive;
   const rows = [

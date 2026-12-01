@@ -170,37 +170,44 @@ for (const how of ['terminate', 'beforecalculation']) {
     e.ctx.application.multiboxback();
     check('back hotkey: one event', e.got.join() === '2<0', e.got.join());
 }
-/* "Inactive players" (mbInactive, lmMbInactiveMoves) around the swap hotkey: the player the key
- * leaves runs on toward where its cursor was (Keep moving, the shipped choice) or holds where it is
- * (Stay still), for the main player (LM.sendPosition) and a unit (spect.js sendCursor) alike */
+/* "Inactive players" (mbInactive, lmMbInactiveMode) around the swap hotkey: the player the key
+ * leaves runs on toward where its cursor was (Keep moving, the shipped choice), goes to the point it
+ * last aimed at and stays there (Move to last target) or holds where it is (Stay still), for the
+ * main player (LM.sendPosition) and a unit (spect.js sendCursor) alike */
 {
     const head = '        sendPosition(cell, target2, specialcommand, periodic) {';
     const st = v4.indexOf(head);
     const mm = st < 0 ? null : /\n        [A-Za-z_$][\w$]*\([^)]*\) \{\n/.exec(v4.slice(st + head.length));
     const sendPos = mm ? v4.slice(st, st + head.length + mm.index).trim().replace(/,\s*$/, '') : null;
-    const cursorM = block(sp, '    sendCursor() {'), rule = block(v4, 'function lmMbInactiveMoves() {');
+    const cursorM = block(sp, '    sendCursor() {'), rule = [block(v4, 'function lmMbInactiveMoves() {'), block(v4, 'function lmMbInactiveMode() {')];
     /* the unit's real aim (_lmAimSend, _lmKeepAim, _lmAimTarget): Keep moving runs on by the aim it sent */
-    const aimM = ['    _lmAimSend() {', '    _lmAimHeld() {', '    _lmKeepAim(rx, ry) {', '    _lmCentreOk() {', '    _lmAimTarget() {'].map((m) => block(sp, m));
-    if (!sendPos || !cursorM || !rule || aimM.some((m) => !m)) check('sendPosition / sendCursor / _lmAimSend / lmMbInactiveMoves found', false);
+    const aimM = ['    _lmAimSend() {', '    _lmAimHeld() {', '    _lmKeepAim(rx, ry) {', '    _lmCentreOk() {', '    _lmAimTarget() {', '    _lmAimPtOk() {'].map((m) => block(sp, m));
+    if (!sendPos || !cursorM || rule.some((m) => !m) || aimM.some((m) => !m)) check('sendPosition / sendCursor / _lmAimSend / lmMbInactiveMoves / lmMbInactiveMode found', false);
     else {
-        const run = (choice, straight) => {
+        /* P1 (legendmod) and one unit (P2) with the real send code; the tick of P2's cursor loop is
+         * c.tick() after u.sendCursor() */
+        const mk = (choice) => {
             const e = env({ focus: null, mainAlive: true, units: 1 }), c = e.ctx, sent = [];
             c.defaultmapsettings = choice === undefined ? {} : { mbInactive: choice };
             c.sent = sent;
-            let tick = null;
-            c.setInterval = (f) => { tick = f; return 1; };
+            c.setInterval = (f) => { c.tick = f; return 1; };
             c.clearInterval = () => { };
-            vm.runInContext(rule + '\nObject.assign(legendmod, { ' + sendPos + ',\n' +
+            vm.runInContext(rule.join('\n') + '\nObject.assign(legendmod, { ' + sendPos + ',\n' +
                 ' isSocketOpen() { return true; }, connectionOpened: true, _lmConnIs() { return true; }, clientKey: 1, integrity: false, vector: [[0, 0]], vnr: 0, serverType: "garix", pause: false,\n' +
                 ' createView(n) { return new DataView(new ArrayBuffer(n)); }, sendBuffer(v) { sent.push("P1 " + v.getInt32(3, true) + "," + v.getInt32(7, true)); },\n' +
                 ' playerX: 1000, playerY: 1000, viewXTrue: 1000, viewYTrue: 1000, cursorX: 4000, cursorY: 1000, distX: 0, distY: 0 });\n' +
                 'window.userBots = {};\n' +
                 'var _lmC = (class { ' + cursorM + '\n' + aimM.join('\n') + ' }).prototype; Unit.prototype.sendCursor = _lmC.sendCursor;\n' +
-                'Unit.prototype._lmAimSend = _lmC._lmAimSend; Unit.prototype._lmAimHeld = _lmC._lmAimHeld; Unit.prototype._lmKeepAim = _lmC._lmKeepAim; Unit.prototype._lmAimTarget = _lmC._lmAimTarget; Unit.prototype._lmCentreOk = _lmC._lmCentreOk;\n' +
+                'Unit.prototype._lmAimSend = _lmC._lmAimSend; Unit.prototype._lmAimHeld = _lmC._lmAimHeld; Unit.prototype._lmKeepAim = _lmC._lmKeepAim; Unit.prototype._lmAimTarget = _lmC._lmAimTarget; Unit.prototype._lmCentreOk = _lmC._lmCentreOk; Unit.prototype._lmAimPtOk = _lmC._lmAimPtOk;\n' +
+                ' legendmod.translateX = function (x) { return 10000 - x; }; legendmod.translateY = function (y) { return 10000 - y; };\n' +
                 'Object.assign(Unit.prototype, { convertX(x) { return x; }, convertY(y) { return y; }, rawToWorldX(x) { return x; }, rawToWorldY(y) { return y; },\n' +
                 ' worldToRawX(x) { return x; }, worldToRawY(y) { return y; }, sendPosition(x, y) { sent.push("P2 " + Math.round(x) + "," + Math.round(y)); return true; } });', c);
             const u = e.unit(1);
             u.playerX = 2000; u.playerY = 2000;
+            return { e, c, sent, u };
+        };
+        const run = (choice, straight) => {
+            const { e, c, sent, u } = mk(choice), tick = () => c.tick();
             /* P1 controlled: its offset to the cursor (+3000, 0); P2 controlled: its own (+500, +300) */
             c.legendmod.distX = 3000; c.legendmod.distY = 0;
             u.sendCursor();
@@ -227,6 +234,78 @@ for (const how of ['terminate', 'beforecalculation']) {
         check('no saved choice: Keep moving (the shipped behaviour)', def[0] === mv[0] && def[1] === mv[1], def.join(' | '));
         check('Keep moving: P2 steered with Limit position runs on along the line it sent after the swap back (52000,52000), not toward the cursor (2500,2300)',
             ls[3] === 'P2 52000,52000' && ls[1] === 'P2 52000,52000' && ls[0] === mv[0], ls.join(' | '));
+        /* Move to last target: each player goes to the point of its own last aim while it was
+         * controlled and stays there (the same point while its centre, the camera, Rotate Map or the
+         * other player's mouse move); none yet, Pause or a new life: it holds on its centre */
+        {
+            const { c, sent, u } = mk('target'), out = (f) => { sent.length = 0; f(); return sent.join(); };
+            const lm = c.legendmod, tick = () => c.tick();
+            u.sendCursor();
+            check('Move to last target: a unit never controlled (no point yet) holds on its centre', out(tick) === 'P2 2000,2000', sent.join());
+            /* P1 controlled: its aim (4000, 1000) goes out and is its point */
+            check('Move to last target: P1 controlled follows the cursor', out(() => lm.sendPosition()) === 'P1 4000,1000', sent.join());
+            c.application.multiboxchange();
+            lm.cursorX = 2500; lm.cursorY = 2300;
+            check('Move to last target: P2 controlled follows the cursor', out(tick) === 'P2 2500,2300', sent.join());
+            lm.cursorX = 3100; lm.cursorY = 2800;
+            check('    ... its last aim (3100, 2800) goes out', out(tick) === 'P2 3100,2800', sent.join());
+            check('Move to last target: P1 inactive goes to its own point (4000, 1000), not the cursor of P2', out(() => lm.sendPosition()) === 'P1 4000,1000', sent.join());
+            lm.viewXTrue = 1700; lm.viewYTrue = 1400;
+            check('    ... the same point when its centre / the camera moves (Keep moving would follow the centre: 4700,1400)', out(() => lm.sendPosition()) === 'P1 4000,1000', sent.join());
+            lm.vector = [[0, 0], [1, 1]]; lm.vnr = 1;
+            check('    ... the same point with Rotate Map on (raw server space)', out(() => lm.sendPosition()) === 'P1 4000,1000', sent.join());
+            lm.vector = [[0, 0]]; lm.vnr = 0;
+            lm.pause = true;
+            check('    ... Pause: it holds at its view centre', out(() => lm.sendPosition()) === 'P1 1700,1400', sent.join());
+            lm.pause = false;
+            c.defaultmapsettings.mbInactive = 'move'; lm.distX = 3000; lm.distY = 0;
+            const mvP1 = out(() => lm.sendPosition());
+            c.defaultmapsettings.mbInactive = 'stay';
+            const stP1 = out(() => lm.sendPosition());
+            c.defaultmapsettings.mbInactive = 'target';
+            check('    ... Keep moving and Stay still unchanged next to it (4700,1400 / 1700,1400)', mvP1 === 'P1 4700,1400' && stP1 === 'P1 1700,1400', mvP1 + ' ' + stP1);
+            /* back to P1: P2 goes to its last point */
+            c.application.multiboxchange();
+            check('Move to last target: P2 inactive goes to its last aim (3100, 2800)', out(tick) === 'P2 3100,2800', sent.join());
+            u.playerX = 2900; u.playerY = 2600;
+            check('    ... the same point while its centre moves (Keep moving would run on by the offset)', out(tick) === 'P2 3100,2800', sent.join());
+            lm.cursorX = 9000; lm.cursorY = 9000;
+            out(() => lm.sendPosition());
+            check('    ... the mouse moving P1 does not move it', out(tick) === 'P2 3100,2800', sent.join());
+            lm.pause = true;
+            check('    ... Pause: it holds on its centre', out(tick) === 'P2 2900,2600', sent.join());
+            lm.pause = false;
+            c.defaultmapsettings.mbInactive = 'move';
+            const mvP2 = out(tick);
+            c.defaultmapsettings.mbInactive = 'stay';
+            const stP2 = out(tick);
+            c.defaultmapsettings.mbInactive = 'target';
+            check('    ... Keep moving (its offset 1100,800 from the moved centre) and Stay still unchanged next to it', mvP2 === 'P2 4000,3400' && stP2 === 'P2 2900,2600', mvP2 + ' ' + stP2);
+            /* a new life (respawn) of P2: the point of the last one is never sent */
+            u._lmLife = 5; u._lmCentreLife = 5;
+            check('Move to last target: after a respawn (new life) P2 holds on its centre, not the old point', out(tick) === 'P2 2900,2600', sent.join());
+            u._lmLife = undefined; u._lmCentreLife = undefined;
+            check('    ... (the same life again: the point; only the life tag decides)', out(tick) === 'P2 3100,2800', sent.join());
+            u.connectionGeneration = 7;
+            check('    ... another socket (connectionGeneration): it holds', out(tick) === 'P2 2900,2600', sent.join());
+            u.connectionGeneration = undefined;
+            /* P1 inactive again (focus on P2): a new life or connection drops its point too */
+            c.application.multiboxchange();
+            lm._lmLife = 3;
+            check('Move to last target: P1 after a respawn (new life) holds at its view centre', out(() => lm.sendPosition()) === 'P1 1700,1400', sent.join());
+            lm._lmLife = undefined; lm._connectSeq = 4;
+            check('    ... P1 after a reconnect / server change (_connectSeq) holds too', out(() => lm.sendPosition()) === 'P1 1700,1400', sent.join());
+            lm._connectSeq = undefined;
+            check('    ... (the same life and connection: its point, the aim of its last turn)', out(() => lm.sendPosition()) === 'P1 9000,9000', sent.join());
+            /* focus on P2 (above) and away again with no aim of its own (Pause all the time): its old point is dropped */
+            check('Move to last target: the focus coming to P2 drops its point (lmSetMbUnit)', u._lmAimPt === null, String(u._lmAimPt));
+            lm.pause = true; tick(); lm.pause = false;
+            c.application.multiboxchange();
+            check('    ... away again without an aim of that turn: P2 holds on its centre', out(tick) === 'P2 2900,2600', sent.join());
+            check('    ... P1, back in control, has no point until its first aim', lm._lmAimPt === null, JSON.stringify(lm._lmAimPt));
+            out(() => lm.sendPosition());
+            check('    ... and P1 took its point again from its own aim', lm._lmAimPt && lm._lmAimPt.x === 9000 && lm._lmAimPt.y === 9000, JSON.stringify(lm._lmAimPt));
+        }
     }
 }
 /* the event data is the documented one */

@@ -1963,14 +1963,23 @@ class Spect {
                 const went = this._lmAimSend();
                 if (net && me) net.sent(went === true);
             } else {
-                /* "Inactive players" (lmMbInactiveMoves, the rule of the inactive main player in
+                /* "Inactive players" (lmMbInactiveMode, the rule of the inactive main player in
                  * LM.sendPosition): Stay still holds it at its own centre, Keep moving runs on by
-                 * the offset of the last aim it sent while controlled (distX/Y, world units). No
-                 * centre yet: nothing is sent; Keep moving with no offset yet (never controlled):
-                 * it holds (the offset was NaN: nothing went out). */
-                var moves = lmMbInactiveMoves() && !held && Number.isFinite(this.distX) && Number.isFinite(this.distY);
+                 * the offset of the last aim it sent while controlled (distX/Y, world units), Move
+                 * to last target goes to the point of that aim (_lmAimPt, world units, made raw
+                 * here through the current transform) and the server stops it there. No centre
+                 * yet: nothing is sent; no offset or point yet (never controlled, another life or
+                 * socket, the orientation not verified): it holds (the offset was NaN: nothing
+                 * went out). */
+                var mode = lmMbInactiveMode();
+                var moves = mode === 'move' && !held && Number.isFinite(this.distX) && Number.isFinite(this.distY);
+                var pt = mode === 'target' && !held ? this._lmAimPtOk() : null;
                 if (!Number.isFinite(this.playerX) || !Number.isFinite(this.playerY)) {
                     /* no centre of this life yet: no target to hold or run from */
+                } else if (pt) {
+                    /* a fixed point gives the same int32 target every tick: it goes again only as
+                     * the 1 s keepalive (sendPosition) */
+                    this.sendPosition(Math.round(this.worldToRawX(pt.x)), Math.round(this.worldToRawY(pt.y)), true);
                 } else if (!moves) {
                     this.sendPosition(this.convertX(this.playerX), this.convertY(this.playerY), true);
                 } else {
@@ -2004,8 +2013,11 @@ class Spect {
         if (this.player === true && typeof this.transformReady === 'function' && !this.transformReady()) {
             if (!this._lmCentreOk()) return false;
             var h = this.sendPosition(this.convertX(this.playerX), this.convertY(this.playerY));
-            /* what it did is hold: no offset through the guessed transform */
-            if (h === true && this.active) this.distX = this.distY = 0;
+            /* what it did is hold: no offset or point through the guessed transform */
+            if (h === true && this.active) {
+                this.distX = this.distY = 0;
+                this._lmAimPt = null;
+            }
             return h;
         }
         var aim = this._lmAimTarget(), rx = this.convertX(aim[0]), ry = this.convertY(aim[1]);
@@ -2025,19 +2037,39 @@ class Spect {
     }
 
     /** @param {number} rx @param {number} ry */
-    /* "Keep moving" (lmMbInactiveMoves): the offset of the aim this unit just sent (raw rx, ry of
+    /* "Keep moving" (lmMbInactiveMode): the offset of the aim this unit just sent (raw rx, ry of
      * this socket) to its centre, in world units (the same for every socket of the unit, so a
      * background reconnect on a mirrored socket keeps the direction; Rotate Map does not touch it).
      * The effective aim, not the raw cursor: with Limit position, dance or a line split the unit
      * runs on where it was going. Only a send that went out as this unit's own target counts (a
-     * not living unit sends its last target instead, sendPosition), and only finite values. */
+     * not living unit sends its last target instead, sendPosition), and only finite values.
+     * "Move to last target" keeps the aim itself (_lmAimPt), also in world units and never raw (a
+     * recalibration or a reconnect on a mirrored socket does not move the point), with the life
+     * and socket it belongs to (_lmAimPtOk). */
     _lmKeepAim(rx, ry) {
         if (!this.active || !this._lmCentreOk()) return;
-        var dx = this.rawToWorldX(rx) - this.rawToWorldX(this.convertX(this.playerX));
-        var dy = this.rawToWorldY(ry) - this.rawToWorldY(this.convertY(this.playerY));
+        var wx = this.rawToWorldX(rx), wy = this.rawToWorldY(ry);
+        var dx = wx - this.rawToWorldX(this.convertX(this.playerX));
+        var dy = wy - this.rawToWorldY(this.convertY(this.playerY));
         if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
         this.distX = dx;
         this.distY = dy;
+        var pt = this._lmAimPt || (this._lmAimPt = { x: 0, y: 0, life: 0, gen: 0 });
+        pt.x = wx;
+        pt.y = wy;
+        pt.life = this._lmLife;
+        pt.gen = this.connectionGeneration;
+    }
+
+    /** @returns {LmAimPoint | null} */
+    /* "Move to last target": the point of its last aim (_lmKeepAim) while it is of the unit's
+     * current life and socket and the unit lives with a centre of this life; null otherwise (it
+     * holds): a respawn (a new _lmLife), a reconnect or another server (a new connectionGeneration,
+     * and the next own cell is a new life too) never sends a point of the last one */
+    _lmAimPtOk() {
+        var pt = this._lmAimPt;
+        if (!pt || this.player !== true || this.active !== true || !this._lmCentreOk()) return null;
+        return pt.life === this._lmLife && pt.gen === this.connectionGeneration ? pt : null;
     }
 
     /** @returns {boolean} */

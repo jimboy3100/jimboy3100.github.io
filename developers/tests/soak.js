@@ -386,6 +386,8 @@ const E = (() => {
     const evSrc = cut(src, '/* LMEvents: hooks for user scripts', 'window.spects = window.spects || [];');
     if (evSrc.indexOf('var L = Object.create(null)') < 0) throw new Error('LMEvents listener table not found');
     vm.runInContext(evSrc.replace('var L = Object.create(null)', 'var L = window._lmSoakL = Object.create(null)'), ctx);
+    /* the core's "a player of ours alive" test, which deathrecap.js asks (D-1) */
+    vm.runInContext(cut(src, 'function lmMbAlive(p) {', 'window.lmMbAlive = lmMbAlive;'), ctx);
     vm.runInContext(drSrc, ctx);
     ctx.LMDeathRecap.sync();
     const ev = ctx.LMEvents, lm = ctx.legendmod;

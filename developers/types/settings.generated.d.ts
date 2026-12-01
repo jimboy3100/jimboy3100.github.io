@@ -30,7 +30,7 @@ interface LmSettingsValues {
     showChatMyOwn: boolean; /* owner chat */
     oneColoredSpectator: boolean; /* owner multibox */
     multiBoxShadow: boolean; /* owner multibox */
-    mbInactive: 'move' | 'stay'; /* owner multibox */
+    mbInactive: 'target' | 'move' | 'stay'; /* owner multibox */
     middleMultiView: boolean; /* owner multibox */
     middleMultiViewWhenClose: boolean; /* owner multibox */
     multiboxAmount: number; /* owner multibox, range [2,6,1] */

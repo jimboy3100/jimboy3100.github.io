@@ -2206,7 +2206,7 @@
             this.addOptions(["oneColoredSpectator", "multiBoxShadow", "middleMultiViewWhenClose", "middleMultiView", "mbSwitchAfterDeath", "mbAutoRespawn", "cameraSmoothLerp"], "multiBox");
             /* what the players you do not control do (the old switches "Inactive unit keeps moving"
              * and "Freeze inactive multibox unit", lmFoldMbInactive) */
-            this.addChoiceBox(".multiBox", "mbInactive", "settings.mbInactive", [['move', 'settings.mbInactiveMove'], ['stay', 'settings.mbInactiveStay']]);
+            this.addChoiceBox(".multiBox", "mbInactive", "settings.mbInactive", [['target', 'settings.mbInactiveTarget'], ['move', 'settings.mbInactiveMove'], ['stay', 'settings.mbInactiveStay']]);
             /* Line split section; its key is set in Hotkeys ("Line split"). */
             this.addOptions([], "lineSplitGroup");
             this.addSliderBox(".lineSplitGroup", "lineSplitCount", 2, 4, 1);

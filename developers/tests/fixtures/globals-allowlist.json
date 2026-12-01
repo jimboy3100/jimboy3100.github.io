@@ -42,7 +42,8 @@
   "lmConnState": "connection state readout for diagnostics (profiler.js, lmCounters.report)",
   "lmPlayerPoint": "the controlled player's / P1's own place (world or screen px) for input with the camera between the players: read by engine/gamepad.js and LMmobile/LMmobile.js (separate files), and by lmMyPosition",
   "lmPhysicsRules": "the split reach rules of the indicators (runtime-globals.js), read by separate classic scripts: the split range rings (render-2d-overlays.js), the Dying Light threat level and the special-skin waves (cell-model.js)",
-  "LMDiscovery": "the Discover features guide (modules/discovery.js, which defines it): until its first open the feature loader's stand-in (feature-loaders.js), whose open() downloads the file; opened by the Mod Info window (utils/legendhelper.js) and scripts"
+  "LMDiscovery": "the Discover features guide (modules/discovery.js, which defines it): until its first open the feature loader's stand-in (feature-loaders.js), whose open() downloads the file; opened by the Mod Info window (utils/legendhelper.js) and scripts",
+  "lmMbInactiveMode": "map-settings.js: the one reader of the \"Inactive players\" choice (Move to last target / Keep moving / Stay still), called at run time by the inactive main player (ws-client.js LM.sendPosition) and the inactive units (spect.js sendCursor), separate classic scripts, like the baseline lmMbInactiveMoves next to it; cut out by the mbdeath.js / mbswap.js / spectcoords.js tests"
  },
  "baseline": [
   "AddAgarBannedUIDs",

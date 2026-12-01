@@ -43,9 +43,11 @@ var defaultmapsettings = {
     showChatMyOwn: false,
     oneColoredSpectator: false,
     multiBoxShadow: false,
-    /* "Inactive players": what a multibox player you do not control does (lmMbInactiveMoves):
-     * 'move' keeps running toward the point it aimed at when you left it, 'stay' holds where it
-     * is. It replaces the switches multiKeepMoving and mbFreeze (lmFoldMbInactive). */
+    /* "Inactive players": what a multibox player you do not control does (lmMbInactiveMode):
+     * 'move' keeps running in the direction of its last aim (the offset from its moving centre,
+     * so it never stops), 'target' goes to the map point it last aimed at while you controlled it
+     * and stays there, 'stay' holds where it is. It replaces the switches multiKeepMoving and
+     * mbFreeze (lmFoldMbInactive). */
     mbInactive: 'move',
     middleMultiView: false,
     middleMultiViewWhenClose: true,
@@ -324,7 +326,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     showChatMyOwn: { owner: 'chat', consumers: ['render-frame'] },
     oneColoredSpectator: { owner: 'multibox', consumers: ['runtime-globals'] },
     multiBoxShadow: { owner: 'multibox', consumers: ['app-chat-upload', 'app-menu', 'runtime-globals', 'cell-model'] },
-    mbInactive: { owner: 'multibox', choices: ['move', 'stay'], from: ['multiKeepMoving', 'mbFreeze'], consumers: ['app-menu', 'map-settings'] },
+    mbInactive: { owner: 'multibox', choices: ['target', 'move', 'stay'], from: ['multiKeepMoving', 'mbFreeze'], consumers: ['app-menu', 'map-settings'] },
     middleMultiView: { owner: 'multibox', consumers: ['render-frame', 'hotkeysCommand'] },
     middleMultiViewWhenClose: { owner: 'multibox', consumers: ['app-menu', 'render-frame'] },
     /* how many players Add Player may open, the main one included (lmMbCapacity); it opens no
@@ -680,12 +682,20 @@ function lmFoldMbInactive(s) {
     delete s.mbFreeze;
     return true;
 }
-/* Whether a multibox player you do not control keeps moving ("Inactive players" = Keep moving,
- * the shipped choice) or holds where it is (Stay still). The one rule for the inactive main player
- * (LM.sendPosition) and the inactive units (spect.js sendCursor); read on every send, so a change
- * applies at once. */
+/* Whether a multibox player you do not control moves at all (Keep moving or Move to last target)
+ * or holds where it is (Stay still); lmMbInactiveMode below says which. */
 function lmMbInactiveMoves() {
-    return !(typeof defaultmapsettings !== 'undefined' && defaultmapsettings && defaultmapsettings.mbInactive === 'stay');
+    return lmMbInactiveMode() !== 'stay';
+}
+/* "Inactive players", the one rule for the inactive main player (LM.sendPosition) and the inactive
+ * units (spect.js sendCursor); read on every send, so a change applies at once. 'move' (Keep moving,
+ * the shipped choice, also for any other value): runs on by the offset of its last aim from its
+ * centre; 'target' (Move to last target): goes to the map point of its last aim while you controlled
+ * it and stays there; 'stay' (Stay still): holds on its centre.
+ * @returns {'target' | 'move' | 'stay'} */
+function lmMbInactiveMode() {
+    var v = typeof defaultmapsettings !== 'undefined' && defaultmapsettings ? defaultmapsettings.mbInactive : undefined;
+    return v === 'target' || v === 'stay' ? v : 'move';
 }
 /* The HUD editor (Theme > HUD > Edit HUD, LMexpress/modules/hudeditor.js) is the one place for HUD
  * positions: Settings > HUD "Game stats position" (statsPosition; before it the switches fpsAtTop

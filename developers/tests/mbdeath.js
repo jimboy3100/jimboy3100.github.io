@@ -54,8 +54,9 @@ function block(src, start, from) {
 }
 const noop = () => { };
 /* "Inactive players" (mbInactive): the one rule of the inactive main player and units */
-const inactiveRule = block(v4, 'function lmMbInactiveMoves() {');
-if (!inactiveRule) { console.log('FAIL lmMbInactiveMoves not found'); process.exit(1); }
+const inactiveRules = [block(v4, 'function lmMbInactiveMoves() {'), block(v4, 'function lmMbInactiveMode() {')];
+if (inactiveRules.some((r) => !r)) { console.log('FAIL lmMbInactiveMoves / lmMbInactiveMode not found'); process.exit(1); }
+const inactiveRule = inactiveRules.join('\n');
 
 /* 1. death of the main player: updateCells (all other servers) after onPlayerDeath's switch */
 const a = v4.indexOf('/* LMEvents: hooks'), b = v4.indexOf('window.OgVer', a);
@@ -208,7 +209,7 @@ function death(o) {
     };
     const mainM = ['        sendPosition(cell, target2, specialcommand, periodic) {', '        sendEject() {', '        sendSplit() {', '        sendDoubleSplit() {',
         '        sendTripleSplit() {', '        sendQuadSplit() {'].map(lmMethod);
-    const unitM = ['    sendCursor() {', '    _lmAimSend() {', '    _lmAimHeld() {', '    _lmKeepAim(rx, ry) {', '    _lmCentreOk() {', '    _lmEmitSplit(count) {', '    _lmAimTarget() {', '    sendEject() {', '    sendSplit() {', '    _usesMultiSplitOpcodes() {',
+    const unitM = ['    sendCursor() {', '    _lmAimSend() {', '    _lmAimHeld() {', '    _lmKeepAim(rx, ry) {', '    _lmCentreOk() {', '    _lmAimPtOk() {', '    _lmEmitSplit(count) {', '    _lmAimTarget() {', '    sendEject() {', '    sendSplit() {', '    _usesMultiSplitOpcodes() {',
         '    sendDoubleSplit() {', '    sendTripleSplit() {', '    sendQuadSplit() {'].map((m) => block(sp, m));
     if (mainM.concat(unitM).some((m) => !m)) check('feed / split aim code found', false);
     else {
@@ -216,7 +217,7 @@ function death(o) {
             const ctx = { console: { log: noop }, Date: { now: () => 1000 }, Math, Number };
             ctx.window = ctx;
             vm.createContext(ctx);
-            vm.runInContext('var defaultmapsettings = { mbInactive: ' + JSON.stringify(o.keep === false ? 'stay' : 'move') + ' };\n' + inactiveRule + '\n' +
+            vm.runInContext('var defaultmapsettings = { mbInactive: ' + JSON.stringify(o.inactive || (o.keep === false ? 'stay' : 'move')) + ' };\n' + inactiveRule + '\n' +
                 'var sent = window.sent = []; window.userBots = {}; window.LMEvents = { _has() { return false; } };\n' +
                 'var LM = window.legendmod = { ' + mainM.join(',\n') + ',\n' +
                 ' isSocketOpen() { return true; }, connectionOpened: true, _lmConnIs() { return true; }, clientKey: 1, integrity: false, vector: [[0, 0]], vnr: 0, serverType: "' + o.server + '", play: true, pause: false,\n' +
@@ -327,6 +328,67 @@ function death(o) {
             ctx.defaultmapsettings.mbInactive = 'move';
             ctx.sent.length = 0; tick();
             check('    ... Keep moving before the unit has a centre: nothing is sent either (no NaN / (0, 0) target)', ctx.sent.length === 0, ctx.sent.join());
+        }
+        /* Move to last target: controlled, the unit aims at the cursor (4000,1300); left alone it goes
+         * to that point and stays there while its centre moves (Keep moving would run on by the
+         * offset), Pause holds on its centre, a death and the next life never send the old point,
+         * the orientation not verified holds; the inactive main player goes to its own point */
+        {
+            const ctx = env({ server: 'garix', inactive: 'target' });
+            let tick = null;
+            ctx.setInterval = (f) => { tick = f; return 1; };
+            ctx.clearInterval = noop;
+            const u = new ctx.Unit(), out = () => { ctx.sent.length = 0; tick(); return ctx.sent.join(); };
+            ctx.multiboxPlayerEnabled = null;
+            u.sendCursor();
+            check('inactive unit never controlled, Move to last target: holds at its centre (no point yet)', out() === '1000,1000', ctx.sent.join());
+            ctx.multiboxPlayerEnabled = 2;
+            check('    ... controlled: follows the cursor', out() === '4000,1300', ctx.sent.join());
+            ctx.multiboxPlayerEnabled = null;
+            check('inactive unit, Move to last target: goes to the point it aimed at (4000,1300)', out() === '4000,1300', ctx.sent.join());
+            u.playerX = 3000; u.playerY = 1200;
+            check('    ... its centre moved: the same point (Keep moving would run on to 6000,1500)', out() === '4000,1300', ctx.sent.join());
+            ctx.defaultmapsettings.mbInactive = 'move';
+            const mv = out();
+            ctx.defaultmapsettings.mbInactive = 'target';
+            check('    ... (Keep moving, unchanged: 6000,1500)', mv === '6000,1500', mv);
+            ctx.legendmod.pause = true;
+            check('    ... Pause: holds on its centre', out() === '3000,1200', ctx.sent.join());
+            ctx.legendmod.pause = false;
+            u.transformReady = () => false;
+            check('    ... orientation not verified (transformReady false): holds on its centre, no point through a guessed transform', out() === '3000,1200', ctx.sent.join());
+            delete u.transformReady;
+            check('    ... verified again: the point', out() === '4000,1300', ctx.sent.join());
+            u.active = false;
+            check('    ... dead: no point (the hold; the real sendPosition sends its last target)', out() === '3000,1200', ctx.sent.join());
+            u.active = true; u._lmLife = 1; u._lmCentreLife = 1; u.playerX = 1500; u.playerY = 1500;
+            check('    ... the next life: holds on its new centre, never the point of the last life', out() === '1500,1500', ctx.sent.join());
+            u.playerX = NaN;
+            check('    ... before the unit has a centre: nothing is sent', out() === '', ctx.sent.join());
+            u.playerX = 1500;
+            /* a controlled send while the orientation is not verified is a hold: the point goes too */
+            ctx.multiboxPlayerEnabled = 2; out();
+            ctx.multiboxPlayerEnabled = null;
+            check('    ... controlled again in this life: the new aim is its point', out() === '4000,1300', ctx.sent.join());
+            ctx.multiboxPlayerEnabled = 2; u.transformReady = () => false; out(); delete u.transformReady;
+            ctx.multiboxPlayerEnabled = null;
+            check('    ... a controlled hold (orientation not verified) clears the point: it holds', out() === '1500,1500' && u._lmAimPt === null, ctx.sent.join());
+
+            const m = env({ server: 'garix', inactive: 'target' }), lm = m.legendmod, send = () => { m.sent.length = 0; lm.sendPosition(); return m.sent.join(); };
+            m.multiboxPlayerEnabled = 2;
+            check('inactive main player never controlled, Move to last target: holds at the view centre', send() === '1000,1000', m.sent.join());
+            m.multiboxPlayerEnabled = null;
+            check('    ... controlled: follows the cursor', send() === '4000,1300', m.sent.join());
+            m.multiboxPlayerEnabled = 2;
+            lm.viewXTrue = 2000; lm.viewYTrue = 900;
+            check('inactive main player, Move to last target: goes to its point (4000,1300) while its view centre moves', send() === '4000,1300', m.sent.join());
+            lm.pause = true;
+            check('    ... Pause: holds at the view centre', send() === '2000,900', m.sent.join());
+            lm.pause = false;
+            lm.play = false;
+            check('    ... dead: holds, no point', send() === '2000,900', m.sent.join());
+            lm.play = true; lm._lmLife = 1;
+            check('    ... the next life: holds, never the point of the last life', send() === '2000,900', m.sent.join());
         }
         /* Keep moving runs on where the player was going: the aim that went out while controlled
          * (Limit position: right, +50000; dance at Date.now 1000: up-right), not the raw cursor
