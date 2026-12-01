@@ -53,8 +53,8 @@ const pages = {
     'monitor/history.html': ['css/website/monitor-fonts.css'],
     'extras/legendffa.html': ['css/website/help-normalize.css', 'css/website/public-help-fonts.css', 'css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js', 'lib/lm-server-status.js'],
     'changelog.html': ['css/website/public-site.css', 'lib/lm-public-site.js'],
-    'skins/index.html': ['css/website/public-site.css'],
-    'themes/index.html': ['css/website/public-site.css']
+    'skins/index.html': ['css/website/public-site.css','css/website/public-fonts.css','css/website/public-galleries.css','lib/lm-public-site.js','lib/lm-public-galleries.js'],
+    'themes/index.html': ['css/website/public-site.css','css/website/public-fonts.css','css/website/public-galleries.css','lib/lm-public-site.js','lib/lm-public-galleries.js']
 };
 const escaped = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 let count = 0;

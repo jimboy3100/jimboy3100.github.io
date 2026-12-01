@@ -286,5 +286,23 @@
     "id": "Tidak ada tema tersimpan untuk Social ID ini di sini. Legend Mod sekarang menyimpan pengaturan cloud dengan login Facebook atau Google-mu: buka Legend Mod, masuk, lalu gunakan Unduh di jendela Ekspor / impor pengaturan.",
     "ja": "このソーシャル ID のテーマはここに保存されていません。Legend Modは現在、クラウド設定をFacebookまたはGoogleのログインで保存しています：Legend Modを開いてログインし、「設定のエクスポート / インポート」ウィンドウで「ダウンロード」を使ってください。",
     "it": "Qui non c'è nessun tema salvato per questo Social ID. Legend Mod ora conserva le impostazioni nel cloud con il tuo accesso Facebook o Google: apri Legend Mod, accedi e usa Scarica nella finestra Esporta / importa impostazioni."
+  },
+  "site.themes.copied": {
+    "en": "Copied",
+    "el": "\u0391\u03bd\u03c4\u03b9\u03b3\u03c1\u03ac\u03c6\u03b7\u03ba\u03b5",
+    "es": "Copiado",
+    "bg": "\u041a\u043e\u043f\u0438\u0440\u0430\u043d\u043e",
+    "fr": "Copi\u00e9",
+    "ar": "\u062a\u0645 \u0627\u0644\u0646\u0633\u062e",
+    "zh": "\u5df2\u8907\u88fd",
+    "ru": "\u0421\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u043e",
+    "de": "Kopiert",
+    "tr": "Kopyaland\u0131",
+    "pl": "Skopiowano",
+    "nl": "Gekopieerd",
+    "pt": "Copiado",
+    "id": "Disalin",
+    "ja": "\u30b3\u30d4\u30fc\u6e08\u307f",
+    "it": "Copiato"
   }
 }
