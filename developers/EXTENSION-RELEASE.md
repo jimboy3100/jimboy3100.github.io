@@ -88,3 +88,14 @@ Developer-dashboard procedure:
 5. Verify the newly published CRX manifest through the public extension update service; only then advance LMX_LATEST.extension and publishedChromeVersion in knowledge/extension.json, with the verified date.
 
 The current session has no authenticated developer-dashboard access or configured publishing credentials. Do not claim submission or approval. No user passwords, session cookies or two-factor codes should be placed in repository files or chat.
+
+
+### Concurrent boot/reconnect revision recheck
+
+After the preceding live tests, master advanced to 5d470190a (including c7679a12f and 68661f052). Both candidate archives changed while retaining version 1.9.1. The revised shared loader requires LM.boot.initState === "ready" rather than merely the presence of the initializer. The new reconnect diagnostics and boot changes are retained without modification.
+
+- Revised extension tests: 162/162; loader-contract checks passed. Both archives contain 28 files and match the current source, with the expected Firefox manifest transformation. The three original extension icons are unchanged. Public play.html, LMexpress/LMexpress.js and modules/boot/init.js returned HTTP 200 and matched the local source after line-ending normalization.
+- Revised Chromium ZIP SHA-256: FF8C5454259A79C9F51E502F62DD0C69EC23673953C03F5BA592034FEC11ACB3.
+- Revised Firefox ZIP SHA-256: 2847BBC6C6066898D1E15AF6F3B90FA6A6BE3026F764B4CB208604C3F09E0EDF.
+- A fresh Firefox guest session with the revised ZIP spawned one cell and remained alive after normal mouse movement. The new readiness diagnostic reported failed/missing in that particular session despite gameplay. A separate fresh Firefox startup on the same revised package reached ready/ok in 8.393 s with no initError or requiredFailed. The failure was not reproduced in that second startup. Treat the intermittent initialization discrepancy as open; do not conclude the new readiness state machine is fully validated from separate successful startup and gameplay samples.
+- Revised Chromium startup reached ready/ok in 7.829 s, no initError/requiredFailed and no captured page-script exceptions. Full Chrome guest spawning on the revised ZIP remains unverified. Store submission and publication still require authorized dashboard access and policy review.
