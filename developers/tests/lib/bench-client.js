@@ -168,7 +168,7 @@ async function main(argv) {
         const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
         const page = targets.find((t) => t.type === 'page');
         ws = new WebSocket(page.webSocketDebuggerUrl);
-        const send = (method, params) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params: params || {} })); });
+        const send = (method, params, sessionId) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify(sessionId ? { id: i, method, params: params || {}, sessionId } : { id: i, method, params: params || {} })); });
         ws.onmessage = (ev) => {
             const m = JSON.parse(ev.data);
             if (m.id && pending.has(m.id)) { pending.get(m.id)(m.result || m.error); pending.delete(m.id); return; }
@@ -197,7 +197,7 @@ async function main(argv) {
         await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!localStorage.getItem('lmLangAsked')) localStorage.setItem('lmLangAsked', '1'); } catch (e) { }" });
         /* no Player Monitor entry for this test browser (lib/nopresence.js) */
         await send('Page.addScriptToEvaluateOnNewDocument', { source: require('./nopresence').source });
-        await guard.install(send);
+        await guard.install(send, { sessions: true });
         await send('Fetch.enable', { patterns: [{ urlPattern: '*://jimboy3100.github.io/*' }, { urlPattern: '*://www.legendmod.ml/*' }, { urlPattern: '*://legendmod.ml/*' }] });
         await send('Page.navigate', { url: 'https://www.legendmod.ml/play.html' });
         const evalJs = async (expr) => {

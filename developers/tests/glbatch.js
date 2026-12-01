@@ -1578,8 +1578,8 @@ async function main() {
             if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception ? m.params.exceptionDetails.exception.description : m.params.exceptionDetails.text);
         };
         await new Promise((r) => (ws.onopen = r));
-        const send = (method, params) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params: params || {} })); });
-        await guard.install(send);
+        const send = (method, params, sessionId) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify(sessionId ? { id: i, method, params: params || {}, sessionId } : { id: i, method, params: params || {} })); });
+        await guard.install(send, { sessions: true });
         const evaluate = async (expr) => {
             const m = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
             if (m.error) throw new Error(m.error.message);

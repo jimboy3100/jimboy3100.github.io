@@ -57,7 +57,7 @@ async function runLoader(name, url) {
     const page = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(t => t.type === 'page');
     ws = new WebSocket(page.webSocketDebuggerUrl);
     let id = 0; const pending = new Map();
-    const send = (method, params = {}) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+    const send = (method, params = {}, sessionId) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify(sessionId ? { id: i, method, params, sessionId } : { id: i, method, params })); });
     ws.onmessage = ev => {
       const m = JSON.parse(ev.data);
       if (m.id && pending.has(m.id)) { pending.get(m.id)(m.result || m.error); pending.delete(m.id); return; }
@@ -75,7 +75,7 @@ async function runLoader(name, url) {
     await send('Fetch.enable', { patterns: [{ urlPattern: '*://agar.io/*' }, { urlPattern: '*://www.legendmod.ml/*' }] });
     /* no Player Monitor entry for this test browser (lib/nopresence.js) */
     await send('Page.addScriptToEvaluateOnNewDocument', { source: require('./lib/nopresence').source });
-    await guard.install(send);
+    await guard.install(send, { sessions: true });
     /* like a document-start userscript / content script: run as soon as agar.io's <html> exists, while its page is parsed */
     await send('Page.addScriptToEvaluateOnNewDocument', { source: 'if (location.hostname === "agar.io") { var __o = new MutationObserver(function () {' +
       ' if (!document.documentElement) return; __o.disconnect();' +

@@ -119,7 +119,7 @@ function probeMark(name) {
   const page = targets.find(t => t.type === 'page');
   if (!page) { console.log('chrome did not start: no page target on DevTools port ' + port); finish(2); }
   ws = new WebSocket(page.webSocketDebuggerUrl);
-  const send = (method, params = {}) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+  const send = (method, params = {}, sessionId) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify(sessionId ? { id: i, method, params, sessionId } : { id: i, method, params })); });
   ws.onmessage = async ev => {
     const m = JSON.parse(ev.data);
     if (m.id && pending.has(m.id)) { pending.get(m.id)(m.result || m.error); pending.delete(m.id); return; }
@@ -206,7 +206,7 @@ function probeMark(name) {
   if (!process.env.SMOKE_FIRSTRUN) await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!localStorage.getItem('lmLangAsked')) localStorage.setItem('lmLangAsked', '1'); } catch (e) { }" });
   /* no Player Monitor entry for this test browser (lib/nopresence.js) */
   await send('Page.addScriptToEvaluateOnNewDocument', { source: require('./lib/nopresence').source });
-  await guard.install(send);
+  await guard.install(send, { sessions: true });
   /* window.__lmScriptsDone[src]: every script element that has loaded or failed (a probe or run.js
    * waits for the module scripts the game adds after it started, a readiness signal of their own);
    * window.__lmScriptsAtDcl: the same at DOMContentLoaded, the scripts play.html's loading screen counted */

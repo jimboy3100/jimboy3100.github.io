@@ -43,7 +43,9 @@ of play.html (cdnjs, jsdelivr, Google Fonts); its page script opens a non-local 
 wss://ffa.legendmod.ml:8080, lm-ws, the chat.delt.io relay, agar.io) as a dead local one, so the page sees an
 unreachable server. The www.legendmod.ml files still come from the checkout (the harnesses answer them), and the
 bench scenes' stand-in sockets are unchanged. Each run prints one `offline guard (...)` line: the sockets it refused,
-the requests it blocked and `non-local sockets opened: 0` (from CDP `Network.webSocketCreated`). The probes that
+the requests it blocked and `non-local sockets opened (page and workers): N` (from CDP `Network.webSocketCreated`
+of the page and of its workers and frames, which the guard attaches with `Target.setAutoAttach`; the page's are 0, a
+worker's socket is counted and fails at the dead proxy). The probes that
 need a game connection (`conn-drop-menu`, `server-token-typing`) skip offline. `LM_TEST_ONLINE=1` turns the guard
 off for a deliberate live check only.
 

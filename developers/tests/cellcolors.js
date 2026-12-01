@@ -742,8 +742,8 @@ async function chromePart() {
         const pending = new Map();
         ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } else guard.event(m); };
         await new Promise((r) => (ws.onopen = r));
-        const send = (method, params) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params: params || {} })); });
-        await guard.install(send);
+        const send = (method, params, sessionId) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify(sessionId ? { id: i, method, params: params || {}, sessionId } : { id: i, method, params: params || {} })); });
+        await guard.install(send, { sessions: true });
         const evaluate = async (expr) => {
             const m = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
             if (m.error) throw new Error(m.error.message);
