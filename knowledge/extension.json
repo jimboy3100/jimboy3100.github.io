@@ -5,6 +5,8 @@
   "manifestVersion": 3,
   "version": "1.9.1",
   "versionScope": "Repository package; Chrome Web Store publication is separate",
+  "publishedChromeVersion": "1.8.1",
+  "publishedChromeVersionVerified": "2026-12-01",
   "author": "Jimboy3100",
   "description": "Legend Express is the Chrome extension component of Legend Mod. It injects Legend Mod features into supported game websites.",
   "installUrl": "https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja",

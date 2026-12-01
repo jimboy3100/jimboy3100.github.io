@@ -12,12 +12,14 @@
     LM.boot = LM.boot || {};
 
     /** @type {Record<string, string>} */
-    var LMX_LATEST = { userscript: '1.9', extension: '1.8.5' };
+    // Extension notices track the published Chrome Web Store release, not the repository ZIP.
+    // 1.8.1 verified in the official public CRX manifest on 2026-12-01.
+    var LMX_LATEST = { userscript: '1.9', extension: '1.8.1' };
     var LMX_OWNER_SINCE = '1.9';
     /** @type {Record<string, string>} */
     var LMX_UPDATE_URL = {
         userscript: 'https://www.legendmod.ml/LMexpress/LMexpress.user.js',
-        extension: 'https://www.legendmod.ml/LMexpress/LegendExpressExtension.zip' // i18n-ok: static URL
+        extension: 'https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja' // i18n-ok: static URL
     };
 
     /** @param {unknown} a @param {unknown} b @returns {number} */
@@ -72,7 +74,6 @@
         var html = _lmEscHtml(_lmxT('lmx.ex.updateAvailable', ['\u0001', '\u0002']))
             .replace('\u0001', '<font color="yellow"><b>' + _lmEscHtml(latest) + '</b></font>')
             .replace('\u0002', '<font color="yellow"><b>v' + _lmEscHtml(modVersion) + '</b></font>');
-        if (kind === 'extension') html += '<br>' + _lmxE('lmx.ex.updateExtension');
         html += '<br><a target="_blank" rel="noopener" href="' + LMX_UPDATE_URL[kind] + '"><font color="yellow"><b><u>' + _lmxE('lmx.ex.updateLink') + '</u></b></font></a>';
         try {
             toastr.info(html, '', { timeOut: 20000, extendedTimeOut: 20000 }).css('width', '350px');

@@ -27,7 +27,7 @@
     },
     {
       "question": "How do I install Legend Mod?",
-      "answer": "Install the Legend Express Chrome extension from the Chrome Web Store, or visit legendmod.ml/play.html to use the web client directly."
+      "answer": "For compatible Chromium browsers, install Legend Express from the Chrome Web Store. Firefox and Opera can use the Legend Mod userscript with a compatible script manager. Repository extension ZIPs are separate development packages, not store updates. The web client at legendmod.ml/play.html supports Expanding Land and compatible private servers; official Agar.io is accessed through the installed client."
     },
     {
       "question": "What languages does Legend Mod support?",
@@ -39,7 +39,7 @@
     },
     {
       "question": "Does Legend Mod collect personal data?",
-      "answer": "The Chrome extension does NOT collect, store or transmit personal data externally. See the privacy policy at legendmod.ml/privacy.html."
+      "answer": "The extension adapter stores its settings locally. The loaded Legend Mod game communicates with its services and can process presence information, approximate location derived from IP, session history and optional account-name sharing. See legendmod.ml/privacy.html for the applicable details."
     },
     {
       "question": "What mods are compatible with Expanding Land?",

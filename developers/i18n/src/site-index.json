@@ -738,22 +738,22 @@
     "it": "<br>Disattiva gli altri userscript \"principali\" di Tampermonkey o le estensioni di Chrome"
   },
   "site.index.legendExpressV18": {
-    "en": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9",
-    "el": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9",
-    "es": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9",
-    "bg": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9",
-    "fr": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9",
-    "ar": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9",
-    "zh": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9",
-    "ru": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9",
-    "de": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9",
-    "tr": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9",
-    "pl": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9",
-    "nl": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9",
-    "pt": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9",
-    "id": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9",
-    "ja": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9",
-    "it": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express v1.9"
+    "en": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express",
+    "el": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express",
+    "es": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express",
+    "bg": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express",
+    "fr": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express",
+    "ar": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express",
+    "zh": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express",
+    "ru": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express",
+    "de": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express",
+    "tr": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express",
+    "pl": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express",
+    "nl": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express",
+    "pt": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express",
+    "id": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express",
+    "ja": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express",
+    "it": "<img title=\"Chrome\" src=\"/LMexpress/assets/icons/icon32croped.ico.gif\" alt=\"LM\" style=\"float: left; position: relative\"> Legend Express"
   },
   "site.index.step3OpenExtensions": {
     "en": "Open extensions menu",
@@ -6962,7 +6962,7 @@
     "en": "Legend Express extension"
   },
   "site.index.alternateExtensionDesc": {
-    "en": "An alternative to Tampermonkey for compatible Chromium browsers. Install the extension, then open Agar.io."
+    "en": "An alternative to Tampermonkey for compatible Chromium browsers. Install from the Chrome Web Store, then open Agar.io. The repository test packages are documented separately."
   },
   "site.index.alternateExtensionButton": {
     "en": "Get the extension"

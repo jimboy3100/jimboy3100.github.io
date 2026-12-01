@@ -77,11 +77,16 @@
             height: 22px;
         }
 
-        /* Hide default HTML checkbox */
+        /* Keep a real, focusable and clickable checkbox across the entire switch. */
         .switch input {
+            position: absolute;
+            inset: 0;
             opacity: 0;
-            width: 0;
-            height: 0;
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            z-index: 1;
+            cursor: pointer;
         }
 
         /* The slider */
@@ -114,8 +119,18 @@
             box-shadow: 0 0 10px rgba(0, 255, 204, 0.4);
         }
 
-        input:focus+.slider {
-            box-shadow: 0 0 1px #00ffcc;
+        input:focus-visible+.slider {
+            outline: 2px solid #00ffcc;
+            outline-offset: 3px;
+        }
+
+        input:disabled+.slider {
+            opacity: .55;
+            cursor: wait;
+        }
+
+        input:disabled {
+            cursor: wait;
         }
 
         input:checked+.slider:before {
