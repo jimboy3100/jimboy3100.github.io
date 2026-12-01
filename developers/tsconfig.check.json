@@ -70,6 +70,7 @@
     "../LMexpress/engine/core/world/world-state.js",
     "../LMexpress/engine/core/world/ws-client.js",
     "../LMexpress/engine/gamepad.js",
+    "../LMexpress/engine/hotkeysCommand.js",
     "../LMexpress/engine/master/master-client.js",
     "../LMexpress/engine/master/master-config.js",
     "../LMexpress/engine/master/master-oauth.js",
