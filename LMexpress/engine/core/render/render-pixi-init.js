@@ -13,8 +13,8 @@
          *
          * setCanvas always sets up the WebGL renderer: it draws until PixiJS is ready. PixiJS
          * (LMexpress/vendor/pixi-8.23.0.min.js) is loaded by the feature loader (L.load('pixi')) on the
-         * first frame with WebGL acceleration on, beside it, on a hidden canvas of its own
-         * (_lmPixiTick). Once its async init is done, the start of the next frame hands over
+         * first frame with WebGL acceleration on and WebGL2 (_lmGl2Ok), beside it, on a hidden canvas of
+         * its own (_lmPixiTick); without them nothing is downloaded and no canvas added. Once its async init is done, the start of the next frame hands over
          * (_lmPixiAdopt): the WebGL contexts are let go, and that frame is already drawn and shown by
          * PixiJS, so no frame is blank. The PixiJS canvas takes the place of glCanvas (base z + 3,
          * pointer-events none, so taps still reach #canvas; it is also this.glCanvas, so the shake, join
@@ -74,6 +74,22 @@
             this._lmPixiPick = null;
             this._lmPixiOff = false;
         },
+        /* WebGL2 here (the LM shaders need it): the WebGL renderer made a context (this.gl, or one
+         * lost since: _lmGlLost), else a scratch canvas is asked once per page and let go at once */
+        _lmGl2Ok() {
+            if (this.gl || this._lmGlLost) return true;
+            if (this._lmGl2Has === undefined) {
+                var ok = false;
+                try {
+                    var g = document.createElement('canvas').getContext('webgl2');
+                    ok = !!g;
+                    var x = g && g.getExtension('WEBGL_lose_context');
+                    if (x) x.loseContext();
+                } catch (e) { }
+                this._lmGl2Has = ok;
+            }
+            return this._lmGl2Has;
+        },
         /* PixiJS's canvas, hidden beside the running renderer until it is adopted (nothing loaded yet):
          * the PixiJS state waits in this._lmPixiWait */
         _lmPixiSetCanvas() {
@@ -115,6 +131,9 @@
                 return;
             }
             if (!W) {
+                /* WebGL acceleration off (or a Canvas2D page), or no WebGL2 (old iOS / Android): the
+                 * bundle is not downloaded and no PixiJS canvas is added */
+                if (this._lmGlOff() || !this._lmGl2Ok()) return;
                 if (!this._lmPixiSetCanvas()) return;
                 W = this._lmPixiWait;
             }

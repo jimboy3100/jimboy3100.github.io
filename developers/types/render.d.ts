@@ -762,6 +762,9 @@ interface DrawRender {
     pixiCanvas: HTMLCanvasElement | null;
     _lmPixiWanted(): boolean;
     _lmPixiSetCanvas(): boolean;
+    /* WebGL2 here (this.gl or a lost one, else one test of a scratch canvas: _lmGl2Has) */
+    _lmGl2Ok(): boolean;
+    _lmGl2Has: boolean | undefined;
     _lmPixiActive(): boolean;
     /* 0, or the GLW reason the PixiJS scene cannot be tried */
     _lmPixiCan(): number;

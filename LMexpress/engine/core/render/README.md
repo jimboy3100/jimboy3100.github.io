@@ -75,7 +75,8 @@ and is removed.
 
 - Start and fallback (`render-pixi-init.js`, `_lmPixiTick` at every frame start): `setCanvas` always
   sets up WebGL, which draws until PixiJS is ready. PixiJS is loaded through the feature loader
-  (`L.load('pixi')`, never at boot, only with WebGL acceleration on) on a hidden canvas beside it;
+  (`L.load('pixi')`, never at boot, only with WebGL acceleration on and WebGL2, `_lmGl2Ok`: else the
+  bundle is not downloaded and no PixiJS canvas added) on a hidden canvas beside it;
   once its async init is done, the start of the next frame hands over (`_lmPixiAdopt`: the WebGL
   contexts lost and their canvases removed, their GL objects and skin / label caches dropped), and
   that frame is drawn by PixiJS: no blank frame. If the library does not load (or not within 15 s),

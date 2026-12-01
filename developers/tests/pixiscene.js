@@ -226,14 +226,30 @@ function webglPage(query, settings) {
 }
 let w = webglPage('', { webgl2Acceleration: false });
 w.D._lmPixiTick(1000);
-let W = w.D._lmPixiWait;
-check('first frame, WebGL acceleration off: the PixiJS canvas waits hidden, not loaded; WebGL untouched',
-    W && W.state === 'idle' && w.starts.length === 0 && /display:none/.test(W.canvas.style.cssText) && /pointer-events:none/.test(W.canvas.style.cssText) &&
-    w.D.glCanvas !== W.canvas && !w.D._lmPixi);
-w.pg.ctx.defaultmapsettings.webgl2Acceleration = true;
 w.D._lmPixiTick(1016);
+check('PM-5: frames with WebGL acceleration off: PixiJS not loaded and no PixiJS canvas added; WebGL untouched',
+    !w.D._lmPixiWait && w.starts.length === 0 && w.pg.parent.children.length === 3 && !w.D._lmPixi && !!w.D.gl);
+w.pg.ctx.defaultmapsettings.webgl2Acceleration = true;
 w.D._lmPixiTick(1032);
-check('acceleration on: loaded once (the WebGL renderer still draws meanwhile)', w.starts.length === 1 && W.state === 'loading' && !w.D._lmPixi && !!w.D.gl);
+let W = w.D._lmPixiWait;
+w.D._lmPixiTick(1040);
+check('acceleration on: the PixiJS canvas added hidden (taps pass) and loaded once (the WebGL renderer still draws meanwhile)',
+    W && w.starts.length === 1 && W.state === 'loading' && /display:none/.test(W.canvas.style.cssText) && /pointer-events:none/.test(W.canvas.style.cssText) &&
+    w.D.glCanvas !== W.canvas && !w.D._lmPixi && !!w.D.gl);
+/* PM-5: no WebGL2 (old iOS / Android): the WebGL renderer made no context; a scratch canvas asked once */
+{
+    const pn = page('', makeStorage()), Dn = pn.dr, probes = [];
+    let starts = 0;
+    pn.ctx.document.createElement = (tag) => { const e = el(tag); e.getContext = (k) => { probes.push(k); return null; }; return e; };
+    Dn.canvas = pn.main;
+    Dn._lmPixiStart = () => { starts++; };
+    for (let t = 0; t < 5; t++) Dn._lmPixiTick(t * 16);
+    check('PM-5: no WebGL2: PixiJS not loaded, no PixiJS canvas added; WebGL2 asked of a scratch canvas once per page',
+        starts === 0 && !Dn._lmPixiWait && pn.parent.children.length === 1 && probes.join() === 'webgl2', probes.join());
+    Dn.gl = {};
+    Dn._lmPixiTick(100);
+    check('PM-5: a WebGL2 context made by the WebGL renderer: PixiJS loads (no scratch canvas asked)', starts === 1 && !!Dn._lmPixiWait && probes.length === 1);
+}
 /* its init done: the next frame start adopts it */
 const oldGl = w.D.glCanvas, oldGrid = w.D.gridCanvas;
 W.renderer = { render() { }, resize() { }, destroy() { } };
