@@ -187,20 +187,21 @@
             P.bands.visible = true;
         },
         /* the jelly frame _lmJellyPack wrote: vertices, the index lists that changed (all of them in a
-         * new array), the draw sizes */
+         * new array), the draw sizes. The indices go up as master's bufferSubData: only from..to
+         * (Buffer.update(size, offset); on an uploaded index buffer PixiJS 8.23 uploads at once) */
         _lmPixiJellySubmit(P, ord) {
             var J = this._lmJellyU, r = J.idx, s = J.viewScale;
-            var put = function (buf, data, bytes) {
+            var put = function (buf, data, from, to) {
                 if (buf.data !== data) buf.data = data;
-                else if (bytes > 0) buf.update(bytes);
+                else if (to > from) buf.update((to - from) * 4, from * 4);
             };
-            put(P.jellyFill.vb, this.glJellyVertexData, this._glJellyVertexCount * this.glJellyStride * 4);
-            put(P.jellyFill.ib, this.glJellyIndexData, r.fillTo > r.fillFrom ? r.fillTo * 4 : 0);
+            put(P.jellyFill.vb, this.glJellyVertexData, 0, this._glJellyVertexCount * this.glJellyStride);
+            put(P.jellyFill.ib, this.glJellyIndexData, r.fillFrom, r.fillTo);
             P.jellyFill.geom.indexCount = r.fillTotal;
             P.jellyFill.mesh.visible = r.fillTotal > 0;
             if (this._glJellyStrokeVertexCount > 0) {
-                put(P.jellyBand.vb, this.glJellyStrokeVertexData, this._glJellyStrokeVertexCount * this.glJellyStrokeStride * 4);
-                put(P.jellyBand.ib, this.glJellyStrokeIndexData, r.strokeTo > r.strokeFrom ? r.strokeTo * 4 : 0);
+                put(P.jellyBand.vb, this.glJellyStrokeVertexData, 0, this._glJellyStrokeVertexCount * this.glJellyStrokeStride);
+                put(P.jellyBand.ib, this.glJellyStrokeIndexData, r.strokeFrom, r.strokeTo);
                 P.jellyBand.geom.indexCount = r.strokeTotal;
                 P.jellyBand.mesh.visible = r.strokeTotal > 0;
             }
@@ -709,6 +710,8 @@
                 if (jn === 0 && !ordJ) return true;
                 if (this._lmPixiTextReady() && !this.drawPixiTextPass(cellsArray, ordJ)) {
                     this._lmGlWhy = this.GLW.PIXI_TODO;
+                    /* the index lists this pack changed were not uploaded: all of them again next time */
+                    this._glJellyIdxCells = 0;
                     return false;
                 }
                 if (jn > 0) this._lmPixiJellySubmit(P, ordJ);

@@ -1048,6 +1048,34 @@ check('land: a flush of the material / debris triangles copies them into the nex
 check('land: ensureLegendWorldMapMaterialWebGL / _flushLegendWorldMapTriangleBatch / _drawLegendWorldMapFoodInstances go to PixiJS when it is chosen',
     /ensureLegendWorldMapMaterialWebGL\(\) \{\n\s+\/\*[^*]*\*\/\n\s+if \(this\._lmPixi\) return this\._lmPixiLandReady\(\);/.test(land) && /if \(this\._lmPixi\) return this\._lmPixiLandFlush\(\);/.test(land) &&
     /if \(this\._lmPixi\) return this\._lmPixiElFood\(instanceCount\);/.test(land));
+/* JI-1: the jelly index lists go up from where they changed (master's bufferSubData from fillFrom /
+ * strokeFrom), the vertices whole; a pack whose frame went to Canvas2D builds all lists again */
+const JD = page('?renderer=pixi', makeStorage()).dr, jup = [];
+const jbuf = (name, data) => ({ data, update(n, o) { jup.push(name + ':' + n + '@' + o); } });
+const jpart = (vb, ib) => ({ vb, ib, geom: { indexCount: 0 }, mesh: { visible: false, shader: { resources: {} } } });
+const jfv = new Float32Array(64), jfi = new Uint32Array(64), jsv = new Float32Array(64), jsi = new Uint32Array(64);
+const JP = { jellyFill: jpart(jbuf('fv', jfv), jbuf('fi', jfi)), jellyBand: jpart(jbuf('sv', jsv), jbuf('si', jsi)), skinNone: {},
+    jellyU: { uniforms: { u_viewCenter: [0, 0], u_viewScale: [0, 0] }, update() { } } };
+Object.assign(JD, { scale: 1, camX: 0, camY: 0, canvasWidth: 800, canvasHeight: 600, _lmSkinSrc: null,
+    glJellyVertexData: jfv, glJellyIndexData: jfi, glJellyStrokeVertexData: jsv, glJellyStrokeIndexData: jsi,
+    glJellyStride: 11, glJellyStrokeStride: 7, _glJellyVertexCount: 2, _glJellyStrokeVertexCount: 3,
+    _lmJellyU: { idx: { fillFrom: 12, fillTo: 30, strokeFrom: 6, strokeTo: 18, fillTotal: 30, strokeTotal: 18 }, viewScale: 1, draws: 4 } });
+JD._lmPixiJellySubmit(JP, false);
+const ji1 = jup.join(' ');
+jup.length = 0;
+JD._lmJellyU.idx = { fillFrom: 30, fillTo: 30, strokeFrom: 18, strokeTo: 18, fillTotal: 30, strokeTotal: 18 };
+JD._lmPixiJellySubmit(JP, false);
+const ji2 = jup.join(' ');
+jup.length = 0;
+JD.glJellyIndexData = new Uint32Array(128);
+JD._lmJellyU.idx = { fillFrom: 0, fillTo: 40, strokeFrom: 18, strokeTo: 18, fillTotal: 40, strokeTotal: 18 };
+JD._lmPixiJellySubmit(JP, false);
+check('JI-1: jelly index lists uploaded from fillFrom / strokeFrom to fillTo / strokeTo only (Buffer.update(size, offset)), none when unchanged, a new array whole; vertices from 0',
+    ji1 === 'fv:88@0 fi:72@48 sv:84@0 si:48@24' && ji2 === 'fv:88@0 sv:84@0' && jup.join(' ') === 'fv:88@0 sv:84@0' && JP.jellyFill.ib.data === JD.glJellyIndexData &&
+    JP.jellyFill.geom.indexCount === 40 && JD._glJellyIdxCells === 4,
+    ji1 + ' | ' + ji2 + ' | ' + jup.join(' '));
+check('JI-1: a jelly pack whose labels send the frame to Canvas2D (PIXI_TODO) is not submitted: every index list is built and uploaded again next frame',
+    /var jn = this\._lmJellyPack\(cellsArray\);[\s\S]{0,500}?this\._lmGlWhy = this\.GLW\.PIXI_TODO;\s+(?:\/\*[^*]*\*\/\s+)?this\._glJellyIdxCells = 0;\s+return false;\s+\}\s+if \(jn > 0\) this\._lmPixiJellySubmit\(P, ordJ\);/.test(pcells));
 /* the ordered mode (P7, render-pixi-cells.js): tried only for the reasons of the cell order */
 const OD = page('?renderer=pixi', makeStorage()).dr;
 OD.GLW = { ALPHA: 8, CONTOURS: 6, REPLAY: 9, SHADOWS: 27, COVERED: 14, COVER_TEAM: 22, COVER_LABELS: 26, MB_SHADOW: 11, MERGE: 13, CHAT_NEW: 15, OWN_LABEL: 16, CINEMATIC: 18 };
