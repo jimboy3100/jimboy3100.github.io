@@ -1129,11 +1129,31 @@
                     return null;
                 }
             }
+            /* the frame it was last drawn in (_lmPixiBigTexSweep lets old ones go) */
+            var P = this._lmPixi, B = P && (P.bigTex || (P.bigTex = new Map()));
+            if (B) B.set(img, this._glSkinFrame || 0);
             var list = tile ? Ly.tiles : Ly.sprites, k = tile ? Ly.tileN++ : Ly.spriteN++;
             var sp = list[k];
             if (!sp) sp = list[k] = tile ? new X.TilingSprite({ texture: tex, width: 1, height: 1 }) : new X.Sprite(tex);
             if (sp.texture !== tex) sp.texture = tex;
             return sp;
+        },
+        /* The textures of the pictures _lmPixiFxSprite drew (big pictures, patterns: one each, about
+         * 8 MB for 1920 x 1080) not drawn for 120 frames are destroyed, checked every 60 frames: a
+         * picture shown once (a Theme or Dying Light scene change) no longer keeps its texture for
+         * the rest of the page. Drawn again, it is uploaded again. */
+        _lmPixiBigTexSweep(P) {
+            var B = P.bigTex, f = this._glSkinFrame || 0;
+            if (!B || !B.size || f - (P.bigTexAt || 0) < 60) return;
+            P.bigTexAt = f;
+            B.forEach(function (at, img) {
+                if (f - at <= 120) return;
+                B.delete(img);
+                var tex = img._lmPxTex;
+                img._lmPxTex = null;
+                img._lmPxTexW = 0;
+                try { if (tex && !tex.destroyed) tex.destroy(true); } catch (e) { }
+            });
         },
         /* where Canvas2D puts text of this align and baseline, from the centred text on the
          * alphabetic baseline the label rasterizer draws: the offset in raster pixels (text metrics

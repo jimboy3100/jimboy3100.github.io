@@ -435,6 +435,34 @@ b = adopted();
     check('PX-6: a slot not used for 300 frames is let go (its canvas and texture freed), the used one kept', P6.slots.length === 1 && S2.src.dead === true && P6.slots[0] === S);
 }
 
+/* PX-7: the textures of big pictures (a background or Dying Light scene, a fog pattern) shown once are let go */
+{
+    const p7 = page('', makeStorage()), D7 = p7.dr, made = [];
+    p7.win.PIXI = {
+        ImageSource: class { constructor(o) { Object.assign(this, o); this.style = {}; made.push(this); } destroy() { this.dead = true; } },
+        Texture: class { constructor(o) { this.source = o.source; } destroy(all) { this.destroyed = true; if (all) this.source.destroy(); } },
+        Sprite: class { constructor(t) { this.texture = t; } },
+        TilingSprite: class { constructor(o) { this.texture = o.texture; } }
+    };
+    const P7 = {};
+    D7._lmPixi = P7;
+    const Ly = { sprites: [], tiles: [], spriteN: 0, tileN: 0 }, pics = [];
+    for (let i = 0; i < 12; i++) {
+        pics.push({ naturalWidth: 1920, naturalHeight: 1080, width: 1920, height: 1080 });
+        D7._glSkinFrame = 10 * (i + 1);
+        Ly.spriteN = 0;
+        D7._lmPixiFxSprite(Ly, pics[i], false);
+        if (typeof D7._lmPixiBigTexSweep === 'function') D7._lmPixiBigTexSweep(P7);
+    }
+    D7._glSkinFrame = 300;
+    if (typeof D7._lmPixiBigTexSweep === 'function') D7._lmPixiBigTexSweep(P7);
+    const kept = made.filter((s) => !s.dead).length;
+    Ly.spriteN = 0;
+    const again = D7._lmPixiFxSprite(Ly, pics[11], false);
+    check('PX-7: 12 big pictures shown one after the other: the textures not drawn for 120 frames are destroyed (GPU memory freed); one drawn again is uploaded again',
+        kept === 0 && made.length === 13 && again && again.texture.source === made[12], 'kept ' + kept + ' of ' + made.length);
+}
+
 /* PX-1: a frame PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): not PixiJS again */
 b = adopted();
 b.D._lmPixi.bridge = { sprite: { visible: false } };

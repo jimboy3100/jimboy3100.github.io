@@ -595,6 +595,8 @@
             P.ringN = 0;
             /* the food lists of the frame other than LM.food take meshes 1, 2, ... (drawPixiFood) */
             P.foodK = 0;
+            /* big pictures not drawn for a while (render-pixi-fx.js) */
+            if (P.bigTex) this._lmPixiBigTexSweep(P);
             P.ringPx = 0;
         },
         /* after renderFrame (render()): the stage drawn once; #canvas is seen through the bridge. A frame
