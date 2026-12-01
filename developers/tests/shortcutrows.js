@@ -464,23 +464,28 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
 {
     const source = _lmReadSource(path.join(root,'quarantine','server-side','server-side','lm-server','server.js')).replace(/\r\n/g,'\n');
     const extract=(start,end)=>{const i=source.indexOf(start),j=source.indexOf(end,i+start.length);if(i<0||j<0)throw Error('backend test source boundary missing');return source.slice(i,j);};
-    const operations=[], clients=new Map(), sockets=new Set(), sent=[];
-    let connect, heartbeat, rows=[];
-    const b={clients, JSON, Date, console:{error(){}}, PING_INTERVAL_MS:30000,
+    const operations=[], clients=new Map(), liveOwners=new Map(), sockets=new Set(), sent=[];
+    let connect, heartbeat, rows=[], nextSession=10, failEvent=false, failUpsert=false, nextSocket=0;
+    const b={clients, liveOwners, JSON, Date, console:{error(){}}, PING_INTERVAL_MS:30000,
+        db:{transaction:fn=>(...args)=>{const checkpoint=operations.length;try{return fn(...args);}catch(e){operations.length=checkpoint;throw e;}},prepare:()=>({run:id=>operations.push(['heartbeat',id])})},
         wss:{clients:sockets,on(name,fn){if(name==='connection')connect=fn;}},
-        getClientIP:()=> 'synthetic-ip', geolocateCountry:()=> 'xx', crypto:{randomUUID:()=> 'synthetic-id'},
-        parseServerString:()=>({region:'',mode:''}), tagHash:v=>v,
+        getClientIP:()=> 'synthetic-ip', geolocateCountry:()=> 'xx', crypto:{randomUUID:()=> 'synthetic-socket-'+ ++nextSocket},
+        parseServerString:()=>({region:'',mode:''}), tagHash:v=>v||'', tagPlainFor:()=>'',
+        sanitize:v=>String(v||''), resolvePlayerId:(d,sid)=>d.agarioUID||d.AID||'ws:'+sid,
+        stmtUpsertPlayer:{run:data=>{if(failUpsert)throw Error('synthetic write failure');operations.push(['upsert',data.session_id]);}},
+        stmtUpsertProfile:{run:data=>operations.push(['profile',data.player_id])},
+        stmtCreateSession:{run:data=>{operations.push(['create',data.player_id]);return {lastInsertRowid:++nextSession};}},
         stmtDeletePlayer:{run:id=>operations.push(['delete',id])},
         stmtCloseSession:{run:data=>operations.push(['close',data.id])},
-        stmtInsertEvent:{run:data=>operations.push(['event',data.event_type])},
+        stmtInsertEvent:{run:data=>{if(failEvent)throw Error('synthetic event failure');operations.push(['event',data.event_type,data.player_id,data.session_id]);}},
         stmtAddPlayTime:{run:(seconds,id)=>operations.push(['play',seconds,id])},
         stmtSearchPlayers:{all:()=>rows},
         setInterval(fn){heartbeat=fn;}
     };
     vm.createContext(b);
-    vm.runInContext(extract("wss.on('connection', (ws, req) => {","\nfunction handleUpdateDetails")+ '\n'+extract('function handleSearch(ws, msg) {','\n// ---------------------------------------------------------------------------')+'\n'+extract('const pingInterval = setInterval','\n// ---------------------------------------------------------------------------'),b);
+    vm.runInContext(extract("wss.on('connection', (ws, req) => {","\nfunction handleSearch")+ '\n'+extract('function handleSearch(ws, msg) {','\n// ---------------------------------------------------------------------------')+'\n'+extract('const pingInterval = setInterval','\n// ---------------------------------------------------------------------------'),b);
     const socket=()=>{const handlers={};const ws={on(name,fn){handlers[name]=fn;},terminate(){this.terminated=(this.terminated||0)+1;handlers.close();},send(msg){sent.push(JSON.parse(msg));},handlers};sockets.add(ws);connect(ws,{});return ws;};
-    const seed=ws=>Object.assign(clients.get(ws),{historySessionId:11,playerId:'synthetic-player',accumulatedPlaySecs:20,lastNickname:'synthetic-nick'});
+    const seed=ws=>{const info=clients.get(ws);liveOwners.set(info.sessionId,ws);Object.assign(info,{historySessionId:11,playerId:'synthetic-player',accumulatedPlaySecs:20,lastNickname:'synthetic-nick'});};
     rows=[{nickname:'hidden',country:'gr',hidecountry:1},{nickname:'visible',country:'de',hidecountry:0}];
     b.handleSearch({send(msg){sent.push(JSON.parse(msg));}},{});
     const result=sent.at(-1).data;
@@ -492,6 +497,29 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     check('backend presence: socket error finalizes history before termination',!clients.has(ws)&&ws.terminated===1&&operations.map(o=>o[0]).join(',')==='delete,close,event,play');
     operations.length=0;ws=socket();seed(ws);clients.get(ws).alive=false;heartbeat();ws.handlers.close();
     check('backend presence: heartbeat expiry finalizes history exactly once',!clients.has(ws)&&ws.terminated===1&&operations.map(o=>o[0]).join(',')==='delete,close,event,play');
+    const update=(ws,id,uid,nick='synthetic-nick')=>b.handleUpdateDetails(ws,{id,data:{agarioUID:uid,nickname:nick,server:'synthetic-server'}},'synthetic-ip','xx');
+    operations.length=0; const oldSocket=socket(), newSocket=socket();
+    update(oldSocket,'shared-id','account-a');update(newSocket,'shared-id','account-b');
+    check('backend presence: last successful update owns shared live row',liveOwners.get('shared-id')===newSocket);
+    operations.length=0;oldSocket.handlers.message(JSON.stringify({type:'pong'}));oldSocket.handlers.close();
+    check('backend presence: superseded socket cannot refresh or delete newer live row',liveOwners.get('shared-id')===newSocket&&!operations.some(o=>o[0]==='delete'||o[0]==='heartbeat'));
+    newSocket.handlers.message(JSON.stringify({type:'pong'}));
+    check('backend presence: current owner can refresh live row',operations.some(o=>o[0]==='heartbeat'&&o[1]==='shared-id'));
+    operations.length=0;const prior=clients.get(newSocket).historySessionId;
+    update(newSocket,'shared-id','account-c');
+    const next=clients.get(newSocket).historySessionId;
+    check('backend presence: reported account transition closes old session and creates new one',next!==prior&&operations.some(o=>o[0]==='close'&&o[1]===prior)&&operations.some(o=>o[0]==='create'&&o[1]==='account-c'));
+    check('backend presence: transition events reference matching player and session',operations.some(o=>o[0]==='event'&&o[1]==='disconnect'&&o[2]==='account-b'&&o[3]===prior)&&operations.some(o=>o[0]==='event'&&o[1]==='connect'&&o[2]==='account-c'&&o[3]===next));
+    operations.length=0;failEvent=true;update(newSocket,'shared-id','account-d');failEvent=false;
+    check('backend presence: failed history transaction retains previous in-memory identity',clients.get(newSocket).playerId==='account-c'&&clients.get(newSocket).historySessionId===next&&operations.map(o=>o[0]).join(',')==='upsert');
+    update(newSocket,'shared-id','account-d');
+    check('backend presence: later update retries failed identity transition',clients.get(newSocket).playerId==='account-d');
+    operations.length=0;failUpsert=true;update(newSocket,'changed-id','account-d');failUpsert=false;
+    check('backend presence: failed live upsert cannot transfer ownership',liveOwners.get('shared-id')===newSocket&&!liveOwners.has('changed-id')&&clients.get(newSocket).sessionId==='shared-id');
+    update(newSocket,'changed-id','account-d');
+    check('backend presence: changed live identifier releases only previous owned row',!liveOwners.has('shared-id')&&liveOwners.get('changed-id')===newSocket&&operations.some(o=>o[0]==='delete'&&o[1]==='shared-id'));
+    newSocket.handlers.close();
+    check('backend presence: closing owner releases current row',!liveOwners.has('changed-id')&&operations.some(o=>o[0]==='delete'&&o[1]==='changed-id'));
 }
 /* one owner for the row toggles and their show/hide helpers: ui/panel-toggles.js (chat-panel-toggles.js
  * had a second copy of all 12, never used as panel-toggles.js loads first) */

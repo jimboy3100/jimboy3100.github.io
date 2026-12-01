@@ -736,6 +736,8 @@ const wss = new WebSocketServer({ port: WS_PORT });
 
 // Map of ws → session info
 const clients = new Map();
+// One current writer per live row; a shared client ID is not authentication.
+const liveOwners = new Map();
 
 wss.on('connection', (ws, req) => {
   const clientIP = getClientIP(req);
@@ -774,7 +776,7 @@ wss.on('connection', (ws, req) => {
             info.alive = true;
             // Keep the player alive in the DB
             try {
-              db.prepare('UPDATE players SET updated = unixepoch() WHERE session_id = ?').run(info.sessionId);
+              if (liveOwners.get(info.sessionId) === ws) db.prepare('UPDATE players SET updated = unixepoch() WHERE session_id = ?').run(info.sessionId);
             } catch (e) {}
           }
           break;
@@ -799,65 +801,72 @@ wss.on('connection', (ws, req) => {
   });
 });
 
+function releaseLiveRow(ws, sid) {
+  if (liveOwners.get(sid) !== ws) return;
+  liveOwners.delete(sid);
+  try { stmtDeletePlayer.run(sid); } catch (e) {}
+}
+
 function finalizeConnection(ws) {
   const info = clients.get(ws);
   // Relinquish ownership before synchronous finalization; close/error may both fire.
   clients.delete(ws);
   if (info) {
-    try { stmtDeletePlayer.run(info.sessionId); } catch (e) {}
+    releaseLiveRow(ws, info.sessionId);
 
-    // --- History: close session ---
-    try {
-      // If still playing, accumulate remaining play time
-      if (info.playStartTime) {
-        info.accumulatedPlaySecs += Math.floor((Date.now() - info.playStartTime) / 1000);
-        info.playStartTime = null;
-      }
+    try { closeHistoryTransaction(info); }
+    catch (e) { console.error('[History] close error:', e.message); }
+  }
+}
 
-      // Close the history session
-      if (info.historySessionId) {
-        stmtCloseSession.run({
-          id: info.historySessionId,
-          last_nickname: info.lastNickname || '',
-          last_server: info.lastServer || '',
-          play_seconds: info.accumulatedPlaySecs
-        });
+function closeHistory(info) {
+  // If still playing, accumulate remaining play time
+  if (info.playStartTime) {
+    info.accumulatedPlaySecs += Math.floor((Date.now() - info.playStartTime) / 1000);
+    info.playStartTime = null;
+  }
 
-        // Log disconnect event
-        const { region, mode } = parseServerString(info.lastServer || '');
-        stmtInsertEvent.run({
-          player_id: info.playerId,
-          session_id: info.historySessionId,
-          event_type: 'disconnect',
-          nickname: info.lastNickname || '',
-          tag: '', tag_plain: '', server: info.lastServer || '', region, mode,
-          is_playing: 0,
-          agario_level: '',
-          country: info.country
-        });
+  // Close the history session
+  if (info.historySessionId) {
+    stmtCloseSession.run({
+      id: info.historySessionId,
+      last_nickname: info.lastNickname || '',
+      last_server: info.lastServer || '',
+      play_seconds: info.accumulatedPlaySecs
+    });
 
-        // Add accumulated play time to profile
-        if (info.accumulatedPlaySecs > 0 && info.playerId) {
-          stmtAddPlayTime.run(info.accumulatedPlaySecs, info.playerId);
-        }
-      }
-    } catch (e) {
-      console.error('[History] close error:', e.message);
+    // Log disconnect event
+    const { region, mode } = parseServerString(info.lastServer || '');
+    stmtInsertEvent.run({
+      player_id: info.playerId,
+      session_id: info.historySessionId,
+      event_type: 'disconnect',
+      nickname: info.lastNickname || '',
+      tag: '', tag_plain: '', server: info.lastServer || '', region, mode,
+      is_playing: 0,
+      agario_level: '',
+      country: info.country
+    });
+
+    // Add accumulated play time to profile
+    if (info.accumulatedPlaySecs > 0 && info.playerId) {
+      stmtAddPlayTime.run(info.accumulatedPlaySecs, info.playerId);
     }
   }
 }
+
+const closeHistoryTransaction = db.transaction(info => closeHistory({ ...info }));
 
 function handleUpdateDetails(ws, msg, clientIP, country) {
   const info = clients.get(ws);
   if (!info) return;
 
   const data = msg.data;
-  if (!data || typeof data !== 'object') return;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return;
 
   // Use the client-provided session ID if available, else our generated one
   const sid = sanitize(msg.id, 100) || info.sessionId;
-  info.sessionId = sid;
-  info.lastUpdate = Date.now();
+  const previousSid = info.sessionId;
 
   try {
     stmtUpsertPlayer.run({
@@ -877,12 +886,21 @@ function handleUpdateDetails(ws, msg, clientIP, country) {
       is_playing: data.isPlaying ? 1 : 0,
       skin_url: sanitize(data.skinURL, 500)
     });
+    if (previousSid !== sid) releaseLiveRow(ws, previousSid);
+    info.sessionId = sid;
+    liveOwners.set(sid, ws);
+    info.lastUpdate = Date.now();
   } catch (err) {
     console.error('[WS] upsert error:', err.message);
+    return;
   }
 
-  // --- History tracking ---
-  try {
+  // Commit database history before publishing the next in-memory session state.
+  try { Object.assign(info, updateHistoryTransaction({ ...info }, data, sid, clientIP, country)); }
+  catch (err) { console.error('[History] event log error:', err.message); }
+}
+
+const updateHistoryTransaction = db.transaction((info, data, sid, clientIP, country) => {
     const nickname = sanitize(data.nickname, 100);
     const server = sanitize(data.server, 500);
     const tag = tagHash(data.tag);
@@ -895,7 +913,15 @@ function handleUpdateDetails(ws, msg, clientIP, country) {
       AID: sanitize(data.AID, 200)
     }, sid);
 
-    // First time we see this player on this connection?
+    // Reported identity transitions split history, without asserting authentication.
+    if (info.playerId && info.playerId !== playerId) {
+      closeHistory(info);
+      info.playerId = null;
+      info.historySessionId = null;
+      info.playStartTime = null;
+      info.accumulatedPlaySecs = 0;
+    }
+    // First time we see this reported player on this connection?
     if (!info.playerId) {
       info.playerId = playerId;
       info.lastNickname = nickname;
@@ -988,10 +1014,8 @@ function handleUpdateDetails(ws, msg, clientIP, country) {
       info.lastServer = server;
       info.lastIsPlaying = isPlaying;
     }
-  } catch (err) {
-    console.error('[History] event log error:', err.message);
-  }
-}
+    return info;
+});
 
 function handleSearch(ws, msg) {
   try {
