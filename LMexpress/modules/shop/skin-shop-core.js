@@ -57,14 +57,10 @@
     function getOwnedSkinsMap()           { return _resolve('getOwnedSkinsMap')(); }
     /** @param {LmShopSkinEntry | null | undefined} skin @param {LmOwnedSkinsMap | null} [map] @returns {boolean} */
     function isSkinOwned(skin, map)        { return _resolve('isSkinOwned')(skin, map); }
-    /** @param {unknown} id @returns {LmShopSkinEntry | null} */
-    function findSkinInConfig(id)          { return _resolve('findSkinInConfig')(id); }
     /** @param {unknown} id @param {unknown} img @returns {string} */
     function resolveSkinAssetUrl(id, img)  { return _resolve('resolveSkinAssetUrl')(id, img); }
     /** @param {unknown} id @param {LmShopSkinEntry | null | undefined} skin @returns {LmSkinPurchaseInfo} */
     function getSkinPurchaseInfo(id, skin) { return _resolve('getSkinPurchaseInfo')(id, skin); }
-    /** @param {unknown} id @returns {LmSkinPrice | null} */
-    function getSkinPrice(id)              { return _resolve('getSkinPrice')(id); }
     /* the fallback has 5 of the 12 slots, so a slot may be missing */
     /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
@@ -89,7 +85,6 @@
 
     var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
     var _lmsdE = (LM.shop && LM.shop._lmsdE) || function (k) { return k; }; /* owner: shop-i18n.js */
-    var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */
     /** @param {LmOfficialPromotion | null | undefined} promo @param {string} productId @returns {boolean} */
     function _lmPromoHasSkin(promo, productId) {
         var fn = (typeof window._lmPromoHasSkin === 'function') ? window._lmPromoHasSkin
@@ -175,43 +170,24 @@
                 ? newestSkins
                 : skins.concat(getOwnedCustomSkinEntries(ownedSkinsObj));
 
+            var unequippedTag =
+                typeof window.getAgarUserSetting === 'function'
+                    ? String(window.getAgarUserSetting('skinUnequippedTag', 'skin_empty') || 'skin_empty')
+                    : 'skin_empty';
+
             skinShopFiltered =
                 sourceSkins.filter(
                     /** @param {LmShopSkinEntry} skin */
-                    function (
-                        skin
-                    ) {
-                        var unequippedTag =
-                            typeof window
-                                .getAgarUserSetting ===
-                                'function'
-                                    ? String(
-                                        window
-                                            .getAgarUserSetting(
-                                                'skinUnequippedTag',
-                                                'skin_empty'
-                                            ) ||
-                                        'skin_empty'
-                                    )
-                                    : 'skin_empty';
-
-
-                        if (
-                            !skin ||
-                            !skin.productId ||
-                            skin.productId ===
-                                unequippedTag
-                        ) {
-                            return false;
+                    function (skin) {
+                        if (!skin || !skin.productId || skin.productId === unequippedTag) return false;
+                        if (currentFilter === 'owned' && !isSkinOwned(skin, ownedSkinsObj)) return false;
+                        if (query !== '') {
+                            var name = _lmSkinFold(skin.displayName || skin.productId.replace('skin_', '').replace(/_/g, ' '));
+                            var productId = _lmSkinFold(skin.productId);
+                            if (name.indexOf(query) === -1 && productId.indexOf(query) === -1) return false;
                         }
-                if (currentFilter === 'owned' && !isSkinOwned(skin, ownedSkinsObj)) return false;
-                if (query !== '') {
-                    var name = _lmSkinFold(skin.displayName || skin.productId.replace('skin_', '').replace(/_/g, ' '));
-                    var productId = _lmSkinFold(skin.productId);
-                    if (name.indexOf(query) === -1 && productId.indexOf(query) === -1) return false;
-                }
-                return true;
-            });
+                        return true;
+                    });
 
             /* New Skins keeps the newest-first order. */
             if (newMode) return skinShopFiltered;
@@ -224,7 +200,7 @@
             var configIndex = new Map();
             for (var ci = 0; ci < sourceSkins.length; ci++) configIndex.set(sourceSkins[ci], ci);
             var keyedSkins = skinShopFiltered.map(function (skin) {
-                var owned = isSkinOwned(skin, ownedSkinsObj);
+                var owned = currentFilter === 'owned' || isSkinOwned(skin, ownedSkinsObj);
                 var info = getSkinPurchaseInfo(skin.productId, skin);
                 return {
                     skin: skin,

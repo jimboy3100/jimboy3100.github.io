@@ -6,8 +6,7 @@
  * skin-pack modals, deal population, config fetching, and language hooks.
  *
  * Source: skinsAndDeals.js (lines referenced in comments below).
- * Does NOT modify the original file — the original copies remain authoritative
- * until callers are migrated.
+ * Canonical image loading: shop-image-loader.js; version selector: deal-utils.js.
  */
 (function () {
     'use strict';
@@ -30,133 +29,6 @@
     /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
     var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */
-
-    /* ------------------------------------------------------------------ */
-    /*  1. loadSkinShopImage  (L6951-6966)                                */
-    /* ------------------------------------------------------------------ */
-
-    /** @param {HTMLImageElement | null} image */
-    function loadSkinShopImage(image) {
-        if (!image) return;
-
-        var source =
-            image.getAttribute(
-                'data-src'
-            );
-
-        if (!source) return;
-
-        image.removeAttribute(
-            'data-src'
-        );
-
-        image.src = source;
-    }
-
-    /* ------------------------------------------------------------------ */
-    /*  2. observeSkinShopImages  (L6968-7054)                            */
-    /*     + window.resumeSkinGridImages wrapper (L7056-7063)             */
-    /* ------------------------------------------------------------------ */
-
-    /** @param {HTMLElement | null} grid */
-    function observeSkinShopImages(grid) {
-        if (!grid) return;
-
-        if (
-            window._skinShopImageObserver &&
-            typeof window._skinShopImageObserver
-                .disconnect === 'function'
-        ) {
-            window._skinShopImageObserver
-                .disconnect();
-        }
-
-        /* the selector finds <img> only */
-        var pendingImages = /** @type {NodeListOf<HTMLImageElement>} */ (
-            grid.querySelectorAll(
-                'img[data-src]'
-            ));
-
-        if (
-            !('IntersectionObserver' in window)
-        ) {
-            for (
-                var fallbackIndex = 0;
-                fallbackIndex <
-                    pendingImages.length;
-                fallbackIndex++
-            ) {
-                loadSkinShopImage(
-                    pendingImages[
-                        fallbackIndex
-                    ]
-                );
-            }
-
-            /* the `in` test above narrows window to never here (the DOM types always have IntersectionObserver) */
-            /** @type {Window} */ (window)._skinShopImageObserver =
-                null;
-
-            return;
-        }
-
-        window._skinShopImageObserver =
-            new IntersectionObserver(
-                function(entries, observer) {
-                    for (
-                        var entryIndex = 0;
-                        entryIndex <
-                            entries.length;
-                        entryIndex++
-                    ) {
-                        var entry =
-                            entries[entryIndex];
-
-                        if (
-                            entry.isIntersecting ||
-                            entry.intersectionRatio > 0
-                        ) {
-                            observer.unobserve(
-                                entry.target
-                            );
-
-                            loadSkinShopImage(/** @type {HTMLImageElement} */ (
-                                entry.target
-                            )); /* observed below: pendingImages */
-                        }
-                    }
-                },
-                {
-                    root: grid,
-                    rootMargin:
-                        '180px 0px',
-                    threshold: 0.01
-                }
-            );
-
-        for (
-            var imageIndex = 0;
-            imageIndex <
-                pendingImages.length;
-            imageIndex++
-        ) {
-            window._skinShopImageObserver
-                .observe(
-                    pendingImages[
-                        imageIndex
-                    ]
-                );
-        }
-    }
-
-    window.resumeSkinGridImages =
-        function resumeSkinGridImages() {
-            observeSkinShopImages(
-                document.getElementById(
-                    'skinGrid'
-                )
-            );
-        };
 
     /* ------------------------------------------------------------------ */
     /*  3. updatePaginationUI  (L7065-7091)                               */
@@ -520,33 +392,10 @@
         });
     }
 
-    /* ------------------------------------------------------------------ */
-    /*  12. populateLibConfig  (L9096-9111)                               */
-    /* ------------------------------------------------------------------ */
-
-    function populateLibConfig() {
-        var x = /** @type {HTMLSelectElement | null} */ (document.getElementById("ss-select-agarVersionDestinations"));
-        if (!window.agarversionDestinations || !x) return;
-        /* Rebuild (this runs again when the server history arrives). Newest first. */
-        x.innerHTML = '';
-        var keys = Object.keys(window.agarversionDestinations);
-        for (var i = keys.length - 1; i >= 0; i--) {
-            var value = window.agarversionDestinations[keys[i]];
-            if (!value) continue;
-            var opt = document.createElement("option");
-            opt.text = value;
-            opt.value = value;
-            if (value === window.agarversion) opt.selected = true;
-            x.add(opt);
-        }
-    }
-
     /* ================================================================== */
     /*  Register on LM.shop namespace                                     */
     /* ================================================================== */
 
-    LM.shop.loadSkinShopImage      = loadSkinShopImage;
-    LM.shop.observeSkinShopImages  = observeSkinShopImages;
     LM.shop.updatePaginationUI     = updatePaginationUI;
     LM.shop._showSkinPacksModal    = _showSkinPacksModal;
     LM.shop.setNewSkinPackButton   = setNewSkinPackButton;
@@ -556,14 +405,11 @@
     LM.shop.getSkinPurchaseId      = getSkinPurchaseId;
     LM.shop._lmsdLangChanged       = _lmsdLangChanged;
     LM.shop._fetchConfigFallback   = _fetchConfigFallback;
-    LM.shop.populateLibConfig      = populateLibConfig;
 
     /* ================================================================== */
     /*  Backward-compatible window globals                                */
     /* ================================================================== */
 
-    if (typeof window.loadSkinShopImage      === 'undefined') window.loadSkinShopImage      = loadSkinShopImage;
-    if (typeof window.observeSkinShopImages  === 'undefined') window.observeSkinShopImages  = observeSkinShopImages;
     if (typeof window.updatePaginationUI     === 'undefined') window.updatePaginationUI     = updatePaginationUI;
     if (typeof window._showSkinPacksModal    === 'undefined') window._showSkinPacksModal    = _showSkinPacksModal;
     if (typeof window.setNewSkinPackButton   === 'undefined') window.setNewSkinPackButton   = setNewSkinPackButton;
@@ -573,6 +419,5 @@
     if (typeof window.getSkinPurchaseId      === 'undefined') window.getSkinPurchaseId      = getSkinPurchaseId;
     if (typeof window._lmsdLangChanged       === 'undefined') window._lmsdLangChanged       = _lmsdLangChanged;
     if (typeof window._fetchConfigFallback   === 'undefined') window._fetchConfigFallback   = _fetchConfigFallback;
-    if (typeof window.populateLibConfig      === 'undefined') window.populateLibConfig      = populateLibConfig;
 
 })();

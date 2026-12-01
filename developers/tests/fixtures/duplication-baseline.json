@@ -262,10 +262,6 @@
    "LMexpress/LMexpress.user.js",
    "LMexpress/modules/plugins.js"
   ],
-  "findSkinInConfig": [
-   "LMexpress/modules/shop/skin-config-resolver.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
-  ],
   "finish": [
    "LMexpress/engine/master/master-config.js",
    "LMexpress/modules/practice-sim.js"
@@ -298,10 +294,6 @@
   ],
   "getOwnedSkinsMap": [
    "LMexpress/modules/shop/skin-ownership.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
-  ],
-  "getSkinPrice": [
-   "LMexpress/modules/shop/skin-config-resolver.js",
    "LMexpress/modules/shop/skin-shop-core.js"
   ],
   "getSkinPurchaseInfo": [
@@ -393,10 +385,6 @@
    "LMexpress/utils/dyinglight.js",
    "LMmobile/LMmobile-editor.js"
   ],
-  "loadSkinShopImage": [
-   "LMexpress/modules/shop/shop-image-loader.js",
-   "LMexpress/modules/shop/skin-grid-helpers.js"
-  ],
   "loadStore": [
    "LMexpress/modules/practice.js",
    "LMexpress/modules/themeworkshop.js"
@@ -468,7 +456,6 @@
   ],
   "observeSkinShopImages": [
    "LMexpress/modules/shop/shop-image-loader.js",
-   "LMexpress/modules/shop/skin-grid-helpers.js",
    "LMexpress/modules/shop/skin-shop-core.js"
   ],
   "onDeath": [
@@ -572,10 +559,6 @@
    "LMexpress/modules/server/server-search.js",
    "LMexpress/utils/dyinglight.js"
   ],
-  "populateLibConfig": [
-   "LMexpress/modules/shop/deal-utils.js",
-   "LMexpress/modules/shop/skin-grid-helpers.js"
-  ],
   "present": [
    "LMexpress/modules/accessibility.js",
    "LMmobile/LMmobile-editor.js"
@@ -627,10 +610,6 @@
    "LMexpress/modules/shop/skin-equip.js",
    "LMexpress/modules/shop/skin-shop-core.js",
    "LMexpress/modules/skins/skin-utils.js"
-  ],
-  "resumeSkinGridImages": [
-   "LMexpress/modules/shop/shop-image-loader.js",
-   "LMexpress/modules/shop/skin-grid-helpers.js"
   ],
   "run": [
    "LMexpress/engine/gamepad.js",

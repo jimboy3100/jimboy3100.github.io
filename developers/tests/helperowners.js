@@ -63,6 +63,9 @@ function load(ldr) {
     return c;
 }
 const shop = load('skinsAndDeals.js');
+for (const name of ['loadSkinShopImage', 'observeSkinShopImages', 'resumeSkinGridImages', 'populateLibConfig']) {
+    check('shop: one owner for ' + name, typeof shop.LM.shop[name] === 'function' && shop.LM.shop[name] === shop[name]);
+}
 check('shop: one translate owner (LM.shop._lmsdT === window._lmsdT)', typeof shop.LM.shop._lmsdT === 'function' && shop.LM.shop._lmsdT === shop._lmsdT);
 check('shop: lmShopMsg / getShopTheme / _sdEscHtml are the owners on window too', shop.LM.shop.lmShopMsg === shop.lmShopMsg &&
     shop.LM.shop.getShopTheme === shop.getShopTheme && shop.LM.shop.escHtml === shop._sdEscHtml);
