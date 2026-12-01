@@ -455,9 +455,13 @@ function loadPage(pageUrl, isLegendPage, saved) {
     /* the tab stayed white while the page was fetched; play.html shows its own loading screen next */
     if (isLegendPage && !wasStopped) showLoading();
 
-    const cached = isLegendPage && lmxUsableRelease(saved, pageUrl) ? saved : null;
+    let bypass = false;
+    if (isLegendPage) {
+        try { bypass = sessionStorage.getItem('lmx-boot-retry') === '1'; sessionStorage.removeItem('lmx-boot-retry'); } catch (e) { }
+    }
+    const cached = isLegendPage && !bypass && lmxUsableRelease(saved, pageUrl) ? saved : null;
     if (isLegendPage && saved && !cached) {
-        diag.conflict = diag.conflict || 'cache-damaged';
+        diag.conflict = diag.conflict || (bypass ? 'manual-retry' : 'cache-damaged');
         dropRelease();
     }
     const recent = !!cached && Date.now() - cached.time < LMX_CACHE_MAX_MS;

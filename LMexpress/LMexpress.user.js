@@ -549,9 +549,11 @@ if (mode.notice) {
 /* the release record (lmxMakeRelease, lmxUsableRelease) is the shared part's */
 function loadLegendPage() {
     store.get(CACHE_KEY, function (saved) {
-        var cached = lmxUsableRelease(saved, legendPage) ? saved : null;
+        var bypass = false;
+        try { bypass = sessionStorage.getItem('lmx-boot-retry') === '1'; sessionStorage.removeItem('lmx-boot-retry'); } catch (e) { }
+        var cached = !bypass && lmxUsableRelease(saved, legendPage) ? saved : null;
         if (saved && !cached) {
-            diag.conflict = diag.conflict || 'cache-damaged';
+            diag.conflict = diag.conflict || (bypass ? 'manual-retry' : 'cache-damaged');
             store.remove(CACHE_KEY);
         }
         var recent = cached && Date.now() - cached.time < LMX_CACHE_MAX_MS;
@@ -572,7 +574,13 @@ function loadLegendPage() {
                 var fresh = lmxMakeRelease(html, legendPage);
                 if (fresh && (!cached || fresh.sum !== cached.sum || Date.now() - cached.time > 3600000)) store.set(CACHE_KEY, fresh);
                 /* not a Legend page (a portal or error page): the saved release, when there is one */
-                if (!fresh && cached) { write(cached.html, 'cache', cached); return; }
+                if (!fresh) {
+                    if (written) return;
+                    if (cached) { write(cached.html, recent ? 'cache' : 'stale', cached); return; }
+                    if (tries < 2) { setTimeout(fetchFresh, 1500); return; }
+                    showLoadError(legendPage, 'invalid-legend-page');
+                    return;
+                }
                 write(html, 'network', fresh);
             }, function (problem, err, retry) {
                 if (written) return;

@@ -48,7 +48,7 @@
         })();
     </script>
     <!-- Loading screen: the page was white until every script below had loaded. It names the file
-         being loaded, shows the progress and goes away when the menu is there. Clicks pass through.
+         being loaded, shows the progress and goes away when the menu is ready. It blocks clicks until then.
          It is made by the script below, not written as markup: a <div> here ends <head> for the
          parser, and the stylesheets after it then came after the theme's style tags (appended to
          <head>), so their default colours beat the player's menu theme. -->
@@ -57,7 +57,7 @@
             /* added to <html> itself, next to <head>: the parser stays in <head> for the stylesheets */
             var boot = document.createElement('div');
             boot.id = 'lm-boot';
-            boot.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;pointer-events:none;background:#00243e;color:#fff;font:15px/1.5 Ubuntu,Arial,sans-serif;display:flex;align-items:center;justify-content:center;transition:opacity .4s;';
+            boot.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;pointer-events:auto;background:#00243e;color:#fff;font:15px/1.5 Ubuntu,Arial,sans-serif;display:flex;align-items:center;justify-content:center;transition:opacity .4s;';
             boot.innerHTML = '<div style="width:min(360px,80vw);text-align:center;">' +
                 '<div style="font-size:26px;font-weight:700;letter-spacing:1px;">Legend Mod</div>' +
                 '<div id="lm-boot-text" style="margin:10px 0 12px;opacity:.85;"></div>' +
@@ -86,7 +86,9 @@
                 if (/^#[0-9a-f]{3,8}$/i.test(th.menuMainColor || '')) bar.style.background = th.menuMainColor;
             } catch (e) { }
             /* the number of scripts the last load had (the first load guesses) */
-            var total = 40, done = 0, failed = 0, gone = false;
+            var total = 40, done = 0, failed = 0, gone = false, failures = [];
+            var launchHref = location.href;
+            var retrying = false, inertBody = null;
             try { total = +localStorage.getItem('lmBootScripts') || 40; } catch (e) { }
             var name = function (src) { return String(src || '').split(/[?#]/)[0].split('/').pop(); };
             var isRequiredBootScript = function (t) {
@@ -112,7 +114,10 @@
                 var t = e.target;
                 if (gone || !t || t.tagName !== 'SCRIPT' || !t.src) return;
                 done++;
-                if (e.type === 'error' && isRequiredBootScript(t)) failed++;
+                if (e.type === 'error' && isRequiredBootScript(t)) {
+                    failed++;
+                    if (failures.length < 12) failures.push(name(t.src));
+                }
                 bar.style.width = Math.min(95, 3 + 92 * done / total) + '%';
                 file.textContent = (e.type === 'error' ? '! ' : '') + name(t.src) + ' (' + done + ')';
             };
@@ -137,6 +142,8 @@
                 clearTimersAndListeners();
                 bar.style.width = '100%';
                 boot.style.opacity = '0';
+                boot.style.pointerEvents = 'none';
+                if (inertBody) inertBody.inert = false;
                 setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 450);
             };
             window._lmBootHide = hide;
@@ -160,11 +167,29 @@
                 }
                 var host = file && file.parentNode;
                 if (!host || (boot.isConnected === false) || (boot.contains && !boot.contains(file))) return;
+                if (failures.length) file.textContent = failures.join(', ');
+                else if (bootInitFailed() && window.LM && window.LM.boot && window.LM.boot.requiredFailed) file.textContent = name(window.LM.boot.requiredFailed);
+                else file.textContent = '';
+                if (document.body && !document.body.inert && !document.body.contains(boot)) {
+                    inertBody = document.body;
+                    inertBody.inert = true;
+                }
                 var btn = document.createElement('button');
+                btn.type = 'button';
                 btn.textContent = tr ? window.lmT('boot.reload') : 'Reload'; // i18n-ok: as above
                 btn.style.cssText = 'pointer-events:auto;cursor:pointer;margin-top:14px;padding:6px 22px;border:0;border-radius:4px;color:#fff;font:inherit;background:' + (bar.style.background || '#01d9cc') + ';';
-                btn.onclick = function () { location.reload(); };
+                btn.onclick = function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (retrying) return;
+                    retrying = true;
+                    btn.disabled = true;
+                    try { sessionStorage.setItem('lmx-boot-retry', '1'); } catch (err) { }
+                    if (location.href !== launchHref) location.replace(launchHref);
+                    else location.reload();
+                };
                 host.appendChild(btn);
+                if (btn.focus) btn.focus();
             };
             /* every script of the page has run: the menu has at most 15 s more */
             document.addEventListener('DOMContentLoaded', onDcl);
