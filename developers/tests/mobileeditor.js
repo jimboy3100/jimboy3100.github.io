@@ -127,6 +127,14 @@ check('key', E.KEY === 'lm-mobile-layouts');
     const ze = P.rectEntry('joystick', { x: 0, y: 0, w: 457.5, h: 412 }, 915, 412);
     check('rectEntry: zone', near(ze.w, 0.5) && near(ze.h, 1) && near(ze.cx, 0.25) && !('s' in ze));
     check('orientation', P.orientOf(915, 412) === 'landscape' && P.orientOf(412, 915) === 'portrait' && P.orientOf(500, 500) === 'landscape');
+    /* multibox compact hitbox & preset scale */
+    const mbRect = P.entryRect({ cx: 0.52, cy: 0.86, s: 1 }, { w: 48, h: 48 }, 915, 412);
+    check('multibox default 48x48 entryRect keeps >= 44px hitbox', near(mbRect.w, 48) && near(mbRect.h, 48));
+    check('PRESETS absent without host, or compact s=1 when present', !E.PRESETS || E.PRESETS.some(p => p.id === 'multibox' && p.landscape.controls.multibox.s === 1 && p.portrait.controls.multibox.s === 1));
+    check('custom tiny multibox hitbox still triggers overlap warning against adjacent target', P.findOverlaps([
+        { id: 'multibox', x: 100, y: 100, w: 20, h: 20, round: true },
+        { id: 'split', x: 112, y: 70, w: 80, h: 80, round: true }
+    ], 2).length === 1);
 }
 
 console.log(fail ? fail + ' FAILED' : 'all ok');

@@ -891,6 +891,7 @@
             return this._lmMbStart();
         },
         mbDisable() {
+            this._lmMbMobileRoster = false;
             return LM._lmMbStop();
         },
         mbAddPlayer() {
@@ -1168,8 +1169,9 @@
          * layout or its handle placed it. */
         _lmMbRosterPaint(h) {
             var el = h ? this._lmMbRosterBox() : this._lmMbRosterEl, st = this.statsHUD;
+            var mobileOn = !!(this._lmMbMobileRoster && h);
             if (!el) return;
-            if (!h || !st || !st.getClientRects || !st.getClientRects().length) {
+            if (!h || (!mobileOn && (!st || !st.getClientRects || !st.getClientRects().length))) {
                 /* GP-13: a drag of the box ends with it (put back, nothing saved) */
                 if (this._lmMbRosterHeld && this._lmMbRosterHeld.end) this._lmMbRosterHeld.end(false);
                 if (el.style.display !== 'none') el.style.display = 'none';
@@ -1207,11 +1209,16 @@
                 if (el.style.getPropertyValue('top') !== at2) el.style.setProperty('top', at2, 'important');
                 return;
             }
-            var r = st.getBoundingClientRect();
+            var r = !mobileOn || (st && st.getClientRects && st.getClientRects().length) ? st.getBoundingClientRect() : null;
             /** @type {number | string} the px value, then its CSS text */
-            var top = r.bottom + 2;
-            if (top + eh > vh && r.top - eh - 2 >= 0) top = r.top - eh - 2;
-            var left = Math.round(Math.max(0, Math.min(r.left, vw - w))) + 'px';
+            var top = r ? r.bottom + 2 : 40;
+            if (r && top + eh > vh && r.top - eh - 2 >= 0) top = r.top - eh - 2;
+            var baseLeft = r ? r.left : 4;
+            if (!r) {
+                var t5 = document.getElementById('top5-hud');
+                if (t5 && t5.getClientRects && t5.getClientRects().length) top = t5.getBoundingClientRect().bottom + 4;
+            }
+            var left = Math.round(Math.max(0, Math.min(baseLeft, vw - w))) + 'px';
             top = Math.round(Math.max(0, Math.min(top, vh - eh))) + 'px';
             if (el.style.left !== left) el.style.left = left;
             if (el.style.top !== top) el.style.top = top;
@@ -1650,7 +1657,8 @@
 
             } else {
                 $('#stats-hud').hide();
-                if (this._lmMbRosterEl) this._lmMbRosterPaint('');
+                if (this._lmMbMobileRoster && legendmod.multiBoxPlayerExists) this._lmMbRosterPaint(this._lmMbRosterHtml());
+                else if (this._lmMbRosterEl) this._lmMbRosterPaint('');
                 if (this._displayStatsInterval) {
                     clearInterval(this._displayStatsInterval);
                     this._displayStatsInterval = null;

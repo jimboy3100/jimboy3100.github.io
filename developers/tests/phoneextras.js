@@ -40,15 +40,19 @@ vm.createContext(ctx);
 vm.runInContext(cutIn(mob, "var PREF_KEY = 'lm-mobile-prefs';", '        function savePrefs', 'LMmobile.js'), ctx);
 const P = () => vm.runInContext('prefs', ctx);
 check('defaults: tap vibration off, Free spectate button off, joystick opacity 100 %, no dead zone pref',
-  P().tapHaptic === false && P().freeSpecBtn === false && P().jsOpacity === 1 && !('joystickDeadZone' in P()), JSON.stringify(P()));
-store.set('lm-mobile-prefs', JSON.stringify({ tapHaptic: true, freeSpecBtn: 1, jsOpacity: '0.45', joystickDeadZone: 30 }));
+  P().tapHaptic === false && P().freeSpecBtn === false && P().jsOpacity === 1 && !('joystickDeadZone' in P()) && P().mbVisibility === 'auto' && P().mbMode === 'auto', JSON.stringify(P()));
+store.set('lm-mobile-prefs', JSON.stringify({ tapHaptic: true, freeSpecBtn: 1, jsOpacity: '0.45', joystickDeadZone: 30, mbButton: true }));
 vm.runInContext('readPrefs()', ctx);
-check('saved values are read again (tapHaptic, freeSpecBtn, jsOpacity 0.45); a saved dead zone is skipped',
-  P().tapHaptic === true && P().freeSpecBtn === true && P().jsOpacity === 0.45 && !('joystickDeadZone' in P()), JSON.stringify(P()));
-store.set('lm-mobile-prefs', JSON.stringify({ jsOpacity: 0.05 }));
+check('saved values are read again (tapHaptic, freeSpecBtn, jsOpacity 0.45); legacy mbButton:true migrates to always; a saved dead zone is skipped',
+  P().tapHaptic === true && P().freeSpecBtn === true && P().jsOpacity === 0.45 && P().mbVisibility === 'always' && !('joystickDeadZone' in P()), JSON.stringify(P()));
+store.set('lm-mobile-prefs', JSON.stringify({ jsOpacity: 0.05, mbButton: false, mbMode: 'hold' }));
 vm.runInContext('readPrefs()', ctx);
-check('joystick opacity is kept within its slider (20 %)', P().jsOpacity === 0.2 && P().tapHaptic === false, P().jsOpacity);
-check('the joystick always ignores the first 8 px (no slider)', /if \(rawD < 8\) return;/.test(mob) && mob.indexOf("id=\"lm-dz\"") < 0);
+check('joystick opacity kept within slider (20 %); legacy mbButton:false migrates to hidden; mbMode preserved',
+  P().jsOpacity === 0.2 && P().tapHaptic === false && P().mbVisibility === 'hidden' && P().mbMode === 'hold', JSON.stringify(P()));
+store.set('lm-mobile-prefs', JSON.stringify({ mbButton: false, mbVisibility: 'always', mbMode: 'instant' }));
+vm.runInContext('readPrefs()', ctx);
+check('explicit mbVisibility overrides legacy mbButton', P().mbVisibility === 'always' && P().mbMode === 'instant', JSON.stringify(P()));
+check('the joystick always ignores the first 8 px (no slider)', /if \(rawD < 8\) return/.test(mob) && mob.indexOf("id=\"lm-dz\"") < 0);
 check('Split and Feed vibrate 10 ms with the option on', (mob.match(/if \(prefs\.tapHaptic\) vibrate\(10\);/g) || []).length === 2);
 
 // ── joystick opacity
@@ -210,27 +214,390 @@ check('no multibox: a death stops it as before', stops === 4, stops);
   }
 }
 
-// ── multibox indicator: the number of the player you control, not "P2" for every unit
-const mbNo = body(mob, 'function mbPlayerNo() {');
-vm.runInContext((mbNo || '') + '\n' + body(mob, 'function syncMbIndicator() {') + '\nvar bMb = { textContent: "", style: {} }, _mbShown = null;', ctx);
-const ind = (enabled, list) => { ctx.multiboxPlayerEnabled = enabled; ctx.spects = list; ctx.legendmod = { multiBoxPlayerExists: true }; vm.runInContext('syncMbIndicator()', ctx); return vm.runInContext('bMb.textContent', ctx); };
-const spec = (n) => ({ number: n, player: false }), unit = (n) => ({ number: n, player: true });
-check('two players, main controlled: P1', ind(null, [unit(1)]) === 'P1');
-check('two players, the unit controlled: P2 (also when a Full Map spectator took number 1)', ind(1, [unit(1)]) === 'P2' && ind(2, [spec(1), unit(2)]) === 'P2');
-check('three players: the second unit (number 5) is P3, not P2', ind(5, [spec(1), unit(2), spec(3), unit(5)]) === 'P3', ind(5, [spec(1), unit(2), spec(3), unit(5)]));
-/* units in player slots (lmMbPlayers): the slot, also after P3 was removed (P4 stays P4), and the slot's colour */
+// ── multibox switcher & selector (#79): slot label/color, adaptive 2P/3P gestures, validation, placement
 {
-  const u4 = { number: 9, player: true, slotId: 4 };
-  ctx.lmMbPlayers = { bySource: new Map([[9, u4]]) };
-  /* the real slot colours' one reader (lmMbSlotColor), reading mbc.defaultSettings (the theme) */
+  const mbSrc = cutIn(mob, '        /* ═══════════════════════════════════════════════════════\n         *  MULTIBOX — compact adaptive switcher & direct selector', '        /* optional team ping', 'LMmobile.js');
+  const mctx = {
+    Math, Number, String, Boolean, Array, Object, Set, Map, RegExp, parseFloat, parseInt, isNaN,
+    console,
+    navigator: { vibrate() { } },
+    lmMbSlotColor: null,
+    lmMbStatus: null,
+    lmMbPendingUnit: null,
+    lmMbUnitValid: null,
+    LMEvents: { on() { }, off() { } },
+    LMPractice: { on: false },
+    application: {
+      multiboxSwapped: [],
+      mbSelectAdjacent(dir) { this.multiboxSwapped.push('adj:' + dir); },
+      mbSelectPlayer(slot) { this.multiboxSwapped.push('slot:' + slot); },
+      multiboxswap() { this.multiboxSwapped.push('swap'); },
+      displayStats() { },
+      mbEnable() { this.multiboxSwapped.push('enable'); }
+    },
+    prefs: { mbVisibility: 'auto', mbMode: 'auto', btnOpacity: 0.72, btnScale: 1, tapHaptic: false },
+    T(k) { return k; },
+    tById(list, id) {
+      for (let i = 0; i < (list ? list.length : 0); i++) if (list[i].identifier === id) return list[i];
+      return null;
+    },
+    isMenuVisible() { return !!mctx._menu; },
+    replayBarShown() { return !!mctx._replay; },
+    chatOn: false,
+    leftOpacity: 0.55,
+    rootL: { style: { opacity: '1' } },
+    swStart: null,
+    swFiredAt: 0,
+    JR: 48,
+    joyZone: null,
+    bSplit: null,
+    bDbl: null,
+    b16: null,
+    bFeed: null,
+    bEd: null,
+    sp: { querySelector() { return mctx._manageBtn || null; } },
+    _now: 1000,
+    _nextT: 1,
+    _timers: new Map(),
+    _rafs: [],
+    mbStopClear() { },
+    mbClearAim() { },
+    mbRebaseHeldAim() { },
+    ctlHome() { },
+    _lmMobileHost: {
+      onChanged: { emit() { } },
+      controls() { return {}; },
+      openEditor() { },
+      isOpen() { return false; }
+    },
+    vibrate() { },
+    innerWidth: 844,
+    innerHeight: 390,
+    visualViewport: null
+  };
+  mctx.window = mctx;
+  mctx.Date = { now: () => mctx._now };
+  mctx.performance = { now: () => mctx._now };
+  mctx.setTimeout = (fn, ms) => {
+    const id = mctx._nextT++;
+    mctx._timers.set(id, { fn, at: mctx._now + (ms || 0) });
+    return id;
+  };
+  mctx.clearTimeout = (id) => { mctx._timers.delete(id); };
+  mctx.requestAnimationFrame = (fn) => { mctx._rafs.push(fn); return mctx._rafs.length; };
+  const tick = (ms) => {
+    mctx._now += ms;
+    let fired = true;
+    while (fired) {
+      fired = false;
+      for (const [id, t] of [...mctx._timers.entries()]) {
+        if (t.at <= mctx._now) { mctx._timers.delete(id); t.fn(); fired = true; }
+      }
+    }
+    while (mctx._rafs.length) mctx._rafs.shift()();
+  };
+  const makeStyle = (el) => ({
+    _props: Object.create(null),
+    setProperty(k, v) { this._props[k] = String(v); },
+    getPropertyValue(k) { return this._props[k] || ''; },
+    removeProperty(k) { delete this._props[k]; },
+    _left: '', _top: '', _right: '', _bottom: '', _width: '', _height: '',
+    get left() { return this._left; },
+    set left(v) { this._left = String(v); el._rect.left = parseFloat(v) || 0; el._rect.right = el._rect.left + el._rect.width; },
+    get top() { return this._top; },
+    set top(v) { this._top = String(v); el._rect.top = parseFloat(v) || 0; el._rect.bottom = el._rect.top + el._rect.height; },
+    get width() { return this._width; },
+    set width(v) { this._width = String(v); el._rect.width = parseFloat(v) || 0; el._rect.right = el._rect.left + el._rect.width; },
+    get height() { return this._height; },
+    set height(v) { this._height = String(v); el._rect.height = parseFloat(v) || 0; el._rect.bottom = el._rect.top + el._rect.height; }
+  });
+  const makeClassList = () => {
+    const s = new Set();
+    return {
+      add(...cs) { cs.forEach((c) => c && s.add(c)); },
+      remove(...cs) { cs.forEach((c) => s.delete(c)); },
+      toggle(c, force) { if (force === undefined ? !s.has(c) : !!force) s.add(c); else s.delete(c); },
+      contains(c) { return s.has(c); }
+    };
+  };
+  const makeEl = (tag, rect) => {
+    const el = {
+      tagName: String(tag || 'div').toUpperCase(),
+      id: '',
+      className: '',
+      textContent: '',
+      hidden: false,
+      disabled: false,
+      children: [],
+      parentNode: null,
+      dataset: {},
+      attributes: Object.create(null),
+      classList: makeClassList(),
+      _listeners: Object.create(null),
+      _rect: Object.assign({ left: 0, top: 0, right: 48, bottom: 48, width: 48, height: 48 }, rect || {}),
+      setAttribute(k, v) { this.attributes[k] = String(v); },
+      getAttribute(k) { return this.attributes[k]; },
+      removeAttribute(k) { delete this.attributes[k]; },
+      appendChild(c) { c.parentNode = el; el.children.push(c); return c; },
+      contains(target) { return el === target || el.children.some((c) => c.contains(target)); },
+      addEventListener(type, fn) { (el._listeners[type] = el._listeners[type] || []).push(fn); },
+      removeEventListener(type, fn) {
+        if (!el._listeners[type]) return;
+        el._listeners[type] = el._listeners[type].filter((f) => f !== fn);
+      },
+      get offsetWidth() { return el._rect.width; },
+      get offsetHeight() { return el._rect.height; },
+      getBoundingClientRect() {
+        if (el.parentNode && el.parentNode.id === 'lm-mb-mobile-picker') {
+          const idx = el.parentNode.children.indexOf(el);
+          const x = (parseFloat(el.parentNode.style.left) || 0) + 7 + (idx % 3) * 52;
+          const y = (parseFloat(el.parentNode.style.top) || 0) + 6 + Math.floor(idx / 3) * 50;
+          return { left: x, top: y, right: x + 44, bottom: y + 44, width: 44, height: 44 };
+        }
+        return Object.assign({}, el._rect);
+      },
+      getClientRects() { return (el.hidden || el.style.visibility === 'hidden' || el.style.display === 'none') ? [] : [el.getBoundingClientRect()]; },
+      focus() { }
+    };
+    el.style = makeStyle(el);
+    return el;
+  };
+  const fire = (el, type, ev) => {
+    const e = Object.assign({ type, target: el, detail: 1, preventDefault() { }, stopPropagation() { } }, ev || {});
+    const list = el._listeners[type] || [];
+    for (const fn of list) fn.call(el, e);
+    return e;
+  };
+  const docListeners = Object.create(null);
+  mctx.document = {
+    body: makeEl('body'),
+    documentElement: makeEl('html'),
+    getElementById() { return null; },
+    addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
+    removeEventListener(type, fn) {
+      if (docListeners[type]) docListeners[type] = docListeners[type].filter((f) => f !== fn);
+    },
+    _fire(type, ev) {
+      const e = Object.assign({ type, preventDefault() { }, stopPropagation() { } }, ev || {});
+      for (const fn of (docListeners[type] || [])) fn(e);
+    }
+  };
+  mctx.mk = (tag) => makeEl(tag);
+  mctx.getComputedStyle = () => ({ getPropertyValue() { return '0px'; } });
+  mctx.bEd = makeEl('button', { left: 780, top: 8, width: 32, height: 32, right: 812, bottom: 40 });
+  mctx.joyZone = makeEl('div', { left: 20, top: 200, width: 140, height: 140, right: 160, bottom: 340 });
+  mctx.bFeed = makeEl('button', { left: 740, top: 260, width: 64, height: 64, right: 804, bottom: 324 });
+  mctx.bSplit = makeEl('button', { left: 660, top: 260, width: 64, height: 64, right: 724, bottom: 324 });
+  mctx.bDbl = makeEl('button', { left: 660, top: 200, width: 44, height: 44, right: 704, bottom: 244 });
+  mctx.b16 = makeEl('button', { left: 716, top: 200, width: 44, height: 44, right: 760, bottom: 244 });
+  mctx._manageBtn = makeEl('button');
+
   const mbc = { defaultSettings: null };
   vm.runInNewContext(main.slice(main.indexOf('var LM_MB_RING_DEFAULT_COLORS'), main.indexOf('var LM_MB_RING_SIZE')) + '; this.f = lmMbSlotColor;', mbc);
-  ctx.lmMbSlotColor = mbc.f;
-  check('slots: P4 stays P4 when P3 is gone, its border in the P4 colour', ind(9, [unit(2), u4]) === 'P4' && vm.runInContext('bMb.style.borderColor', ctx) === '#10B98199');
-  check('slots: the main player P1 in its colour', ind(null, [unit(2), u4]) === 'P1' && vm.runInContext('bMb.style.borderColor', ctx) === '#FF2FD699');
+  mctx.lmMbSlotColor = mbc.f;
+  mctx.lmMbUnitValid = (p) => !!(p && p.alive !== false && (!p.socket || p.socket.readyState === 1));
+  mctx.lmMbPendingUnit = () => {
+    const r = mctx.lmMbPlayers;
+    if (!r || typeof r.pending !== 'function') return null;
+    return r.pending();
+  };
+  mctx.lmMbStatus = (p) => {
+    if (!p) return 'disconnected';
+    if (p.pending) return 'connecting';
+    return p.alive === false ? 'dead' : 'alive';
+  };
+
+  vm.createContext(mctx);
+  vm.runInContext(mbSrc + '\nbuildMbButton(); this._mb = { bMb: () => bMb, mbFace: () => mbFace, mbPanel: () => mbPanel, syncMbIndicator, syncMbManageBtn, mbPlaceTrigger, mbPlayerNo, mbAttachedCount, mbCancel };', mctx);
+
+  const bMb = mctx._mb.bMb();
+  const face = mctx._mb.mbFace();
+  const isClosed = () => { const p = mctx._mb.mbPanel(); return !p || p.hidden === true; };
+  const makeSlot = (slot, opts) => Object.assign({
+    number: slot === 1 ? undefined : slot + 10,
+    player: true,
+    alive: true,
+    socket: { readyState: 1 },
+    _connectSeq: 1,
+    slotEpoch: 1,
+    _lmLife: 1,
+    slotId: slot,
+    pending: false
+  }, opts || {});
+  const setReg = (slots, activeSlot, pending) => {
+    const bySlot = new Map();
+    const bySource = new Map();
+    const hasUnit = slots.some(([s, p]) => s > 1 && p && p.player === true && !p._lmRemoved);
+    for (const [s, p] of slots) {
+      bySlot.set(s, p);
+      if (s === 1 && p) p.multiBoxPlayerExists = hasUnit;
+      if (s > 1 && p && p.number) bySource.set(p.number, p);
+    }
+    const p1 = bySlot.get(1);
+    mctx.connection = p1 || null;
+    mctx.spects = [...bySlot.entries()].filter(([s]) => s > 1).map(([, p]) => p);
+    mctx.multiboxPlayerEnabled = activeSlot > 1 && bySlot.get(activeSlot) ? bySlot.get(activeSlot).number : null;
+    mctx.legendmod = p1 || { multiBoxPlayerExists: hasUnit };
+    mctx.lmMbPlayers = {
+      activeSlot,
+      bySource,
+      get(s) { return bySlot.get(s) || null; },
+      entries() { return [...bySlot.entries()]; },
+      pending() { return pending || null; }
+    };
+    mctx._mb.syncMbIndicator();
+    mctx._mb.syncMbManageBtn();
+  };
+
+  // Authoritative slot label, color & attached-only count
+  const u1 = makeSlot(1), u2 = makeSlot(2), u4 = makeSlot(4);
+  setReg([[1, u1], [2, u2], [4, u4]], 4);
+  check('slots: P4 stays P4 when P3 is gone, face shows P4 in P4 colour',
+    face.textContent === 'P4' && bMb.style.getPropertyValue('--lm-mb-slot') === '#10B981',
+    face.textContent + '/' + bMb.style.getPropertyValue('--lm-mb-slot'));
+  setReg([[1, u1], [2, u2], [4, u4]], 1);
+  check('slots: P1 in P1 colour when activeSlot === 1',
+    face.textContent === 'P1' && bMb.style.getPropertyValue('--lm-mb-slot') === '#FF2FD6');
   mbc.defaultSettings = { mbRingColorP4: '#abc' };
-  check('slots: P4 in the colour chosen in the theme (#abc as #aabbcc)', ind(9, [unit(2), u4]) === 'P4' && vm.runInContext('bMb.style.borderColor', ctx) === '#aabbcc99', vm.runInContext('bMb.style.borderColor', ctx));
-  delete ctx.lmMbPlayers; delete ctx.lmMbSlotColor;
+  setReg([[1, u1], [2, u2], [4, u4]], 4);
+  check('slots: P4 picks up updated theme colour (#abc -> #aabbcc)',
+    face.textContent === 'P4' && bMb.style.getPropertyValue('--lm-mb-slot') === '#aabbcc');
+
+  // Reserved-only connecting slot does not count as attached player in auto visibility
+  const uRes = makeSlot(2, { player: false, pending: true });
+  setReg([[1, u1], [2, uRes]], 1);
+  check('reserved-only slot: hidden in auto visibility and gear action offers enable',
+    bMb.hidden === true && bMb.dataset.pending === '' && mctx._mb.mbAttachedCount() === 1 && mctx._manageBtn.textContent === 'misc.mobile.mbManageEnable',
+    bMb.hidden + '/' + bMb.dataset.pending + '/' + mctx._mb.mbAttachedCount());
+  setReg([[1, u1], [2, u2]], 1, u2);
+  check('attached pending slot marks trigger data-pending=2',
+    bMb.hidden === false && bMb.dataset.pending === '2' && mctx._manageBtn.textContent === 'misc.mobile.mbManageRoster');
+
+  // Legacy fallback when lmMbPlayers absent
+  mctx.lmMbPlayers = null;
+  mctx.spects = [{ number: 1, player: false }, { number: 2, player: true }, { number: 3, player: false }, { number: 5, player: true }];
+  mctx.multiboxPlayerEnabled = 5;
+  mctx.legendmod = { multiBoxPlayerExists: true };
+  mctx._mb.syncMbIndicator();
+  check('legacy fallback: second living unit with Full Map spectator is P3', mctx._mb.mbPlayerNo() === 3 && face.textContent === 'P3');
+
+  // Visibility modes, Practice & Replay gating
+  mctx.prefs.mbVisibility = 'always';
+  setReg([[1, u1]], 1);
+  check('mbVisibility=always shows trigger in single-player', bMb.hidden === false && mctx._manageBtn.textContent === 'misc.mobile.mbManageEnable');
+  mctx.prefs.mbVisibility = 'hidden';
+  setReg([[1, u1], [2, u2]], 1);
+  check('mbVisibility=hidden hides trigger in multibox', bMb.hidden === true && mctx._manageBtn.textContent === 'misc.mobile.mbManageRoster');
+  mctx.prefs.mbVisibility = 'auto';
+  mctx.LMPractice.on = true;
+  mctx.application.multiboxSwapped = [];
+  setReg([[1, u1], [2, u2]], 1);
+  fire(bMb, 'touchstart', { changedTouches: [{ identifier: 31, clientX: 20, clientY: 20 }] });
+  fire(bMb, 'touchend', { changedTouches: [{ identifier: 31, clientX: 20, clientY: 20 }] });
+  check('Practice gates out multibox switcher interaction', mctx.application.multiboxSwapped.length === 0 && isClosed());
+  mctx.LMPractice.on = false;
+  mctx._replay = true;
+  setReg([[1, u1], [2, u2]], 1);
+  fire(bMb, 'touchstart', { changedTouches: [{ identifier: 32, clientX: 20, clientY: 20 }] });
+  fire(bMb, 'touchend', { changedTouches: [{ identifier: 32, clientX: 20, clientY: 20 }] });
+  check('Replay gates out multibox switcher interaction', mctx.application.multiboxSwapped.length === 0 && isClosed());
+  mctx._replay = false;
+
+  // 2P instant touchstart switch without 250ms throttle
+  mctx.application.multiboxSwapped = [];
+  mctx.prefs.mbMode = 'auto';
+  setReg([[1, u1], [2, u2]], 1);
+  fire(bMb, 'touchstart', { changedTouches: [{ identifier: 10, clientX: 20, clientY: 20 }] });
+  setReg([[1, u1], [2, u2]], 2);
+  tick(80);
+  fire(bMb, 'touchend', { changedTouches: [{ identifier: 10, clientX: 20, clientY: 20 }] });
+  fire(bMb, 'touchstart', { changedTouches: [{ identifier: 11, clientX: 20, clientY: 20 }] });
+  fire(bMb, 'touchend', { changedTouches: [{ identifier: 11, clientX: 20, clientY: 20 }] });
+  check('2P instant mode switches immediately on touchstart and accepts rapid 80ms follow-up',
+    mctx.application.multiboxSwapped.length === 2 && mctx.application.multiboxSwapped[0] === 'adj:1' && mctx.application.multiboxSwapped[1] === 'adj:1',
+    mctx.application.multiboxSwapped.join(','));
+
+  // 3P adaptive: short tap swaps on release; >10px move cancels; 300ms hold opens picker; hold+release leaves open for second tap
+  const bPt = (dx, dy) => { const r = bMb.getBoundingClientRect(); return { clientX: r.left + 20 + (dx || 0), clientY: r.top + 20 + (dy || 0) }; };
+  mctx.application.multiboxSwapped = [];
+  const u3 = makeSlot(3);
+  setReg([[1, u1], [2, u2], [3, u3]], 1);
+  fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 20 }, bPt())] });
+  check('3P tap does not swap on touchstart', mctx.application.multiboxSwapped.length === 0 && isClosed());
+  tick(100);
+  fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 20 }, bPt(2, 1))] });
+  check('3P short tap (<300ms) swaps on release without opening picker',
+    mctx.application.multiboxSwapped.length === 1 && mctx.application.multiboxSwapped[0] === 'adj:1' && isClosed());
+
+  mctx.application.multiboxSwapped = [];
+  fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 21 }, bPt())] });
+  fire(bMb, 'touchmove', { changedTouches: [Object.assign({ identifier: 21 }, bPt(15, 0))] });
+  tick(350);
+  fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 21 }, bPt(15, 0))] });
+  check('3P >10px move cancels hold and release without swapping',
+    mctx.application.multiboxSwapped.length === 0 && isClosed());
+
+  mctx.application.multiboxSwapped = [];
+  fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 26 }, bPt())] });
+  fire(bMb, 'touchcancel', { changedTouches: [Object.assign({ identifier: 26 }, bPt())] });
+  tick(350);
+  check('touchcancel aborts pending hold without opening or swapping',
+    mctx.application.multiboxSwapped.length === 0 && isClosed());
+
+  // 3P hold opens picker, hold+release stays open, chip tap touchstart->touchend selects P3 directly
+  mctx.application.multiboxSwapped = [];
+  fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 22 }, bPt())] });
+  // Change mbMode mid-press: mode-freeze must finish current press under started rules
+  mctx.prefs.mbMode = 'instant';
+  // Unrelated finger must be ignored
+  fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 99 }, bPt())] });
+  tick(305);
+  const panel = mctx._mb.mbPanel();
+  check('3P 300ms hold opens picker (ignoring unrelated finger & mid-press mode edit)', !isClosed() && mctx.application.multiboxSwapped.length === 0);
+  fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 22 }, bPt())] });
+  check('hold-release keeps picker open for second tap', !isClosed());
+  const p3Chip = panel.children[2];
+  const r3bad = p3Chip.getBoundingClientRect();
+  u3.slotEpoch = 2;
+  fire(p3Chip, 'touchstart', { changedTouches: [{ identifier: 23, clientX: r3bad.left + 4, clientY: r3bad.top + 4 }] });
+  fire(p3Chip, 'touchend', { changedTouches: [{ identifier: 23, clientX: r3bad.left + 4, clientY: r3bad.top + 4 }] });
+  check('stale slotEpoch invalidation rejects swap cleanly and closes picker',
+    mctx.application.multiboxSwapped.length === 0 && isClosed());
+
+  // Reopen & pick valid P3 chip via second tap
+  mctx.prefs.mbMode = 'auto';
+  fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 24 }, bPt())] });
+  tick(305);
+  fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 24 }, bPt())] });
+  const r3 = p3Chip.getBoundingClientRect();
+  fire(p3Chip, 'touchstart', { changedTouches: [{ identifier: 25, clientX: r3.left + 4, clientY: r3.top + 4 }] });
+  fire(p3Chip, 'touchend', { changedTouches: [{ identifier: 25, clientX: r3.left + 4, clientY: r3.top + 4 }] });
+  check('chip second-tap touchstart->touchend selects P3 directly and closes picker',
+    mctx.application.multiboxSwapped.length === 1 && mctx.application.multiboxSwapped[0] === 'slot:3' && isClosed(),
+    mctx.application.multiboxSwapped.join(','));
+
+  // One-gesture hold -> drag onto chip -> release selects P2 directly
+  mctx.application.multiboxSwapped = [];
+  fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 27 }, bPt())] });
+  tick(305);
+  const r2 = panel.children[1].getBoundingClientRect();
+  fire(bMb, 'touchmove', { changedTouches: [{ identifier: 27, clientX: r2.left + 4, clientY: r2.top + 4 }] });
+  fire(bMb, 'touchend', { changedTouches: [{ identifier: 27, clientX: r2.left + 4, clientY: r2.top + 4 }] });
+  check('hold-drag-release selects P2 chip directly and closes picker',
+    mctx.application.multiboxSwapped.length === 1 && mctx.application.multiboxSwapped[0] === 'slot:2' && isClosed());
+
+  // Hold -> drag >10px off button onto empty space -> release closes picker without swapping
+  mctx.application.multiboxSwapped = [];
+  fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 28 }, bPt())] });
+  tick(305);
+  fire(bMb, 'touchend', { changedTouches: [{ identifier: 28, clientX: 5, clientY: 5 }] });
+  check('hold-drag-off-to-empty-space closes picker without swapping',
+    mctx.application.multiboxSwapped.length === 0 && isClosed());
+
+  // Keyboard accessibility (click with detail === 0)
+  mctx.application.multiboxSwapped = [];
+  fire(bMb, 'click', { detail: 0 });
+  check('keyboard click (detail=0) cycles multibox slot', mctx.application.multiboxSwapped.length === 1 && mctx.application.multiboxSwapped[0] === 'adj:1');
 }
 
 // ── decision 8: the phone buttons while the main player (P1) is dead or spectating. The real Split,

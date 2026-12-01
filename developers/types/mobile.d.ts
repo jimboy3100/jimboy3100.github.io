@@ -81,6 +81,8 @@ interface LmMobileEditorHost {
     setHook(fn: (() => void) | null): void;
     reposition(): void;
     pauseInput(): void;
+    syncMultibox?: () => void;
+    openEditor?: () => void;
 }
 
 /* a handle of the editor; the joystick zone's also has its move tab (_tab) and resize corner (_h) */
@@ -133,7 +135,7 @@ interface LmMobilePrefs {
     [key: string]: number | boolean | string;
     jsSensitivity: number; btnOpacity: number; btnScale: number; hudFade: number;
     targetMode: boolean; swipeSplit: boolean; muteVibration: boolean; tapHaptic: boolean; quickCmds: boolean;
-    mbButton: boolean; stopOnRelease: boolean; pingBtn: boolean; fixedJoystick: boolean; lbCompact: boolean;
+    mbVisibility: string; mbMode: string; stopOnRelease: boolean; pingBtn: boolean; fixedJoystick: boolean; lbCompact: boolean;
     /* 'linear' | 'ease' | 'aggressive' (readPrefs checks a stored one) */
     jsResponseCurve: string;
     zoomBtns: boolean; freeSpecBtn: boolean; jsSize: number; jsOpacity: number; respawnBtn: boolean;

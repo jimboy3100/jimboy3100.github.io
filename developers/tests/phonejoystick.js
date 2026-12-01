@@ -27,9 +27,10 @@ vm.runInContext('readPrefs()', ctx);
 check('sensitivity kept within its slider (600), an unknown curve keeps the default', P().jsSensitivity === 600 && P().jsResponseCurve === 'linear', JSON.stringify(P()));
 check('phone settings panel has the slider and the curve choice', /id="lm-js" min="100" max="600" step="25"/.test(mob) && /id="lm-jrc"/.test(mob) && /value="aggressive"/.test(mob));
 
-// ── the virtual cursor of the joystick (touchmove), the real lines
-const move = cutIn('            var rx0 = t.clientX - org.x', '            mouseAt(cx, cy);');
-vm.runInContext('function place(t) {\n' + move + '            return [cx, cy];\n}', ctx);
+// ── the virtual cursor of the joystick (mbAimAt / mbAimFromTouch), the real lines
+const aimSrc = cutIn('        function mbAimAt(dx, dy) {', '        canvas.addEventListener(\'touchstart\'');
+vm.runInContext('var mbAim = null, jId = 1, cellPt = { x: 0, y: 0 }, _lastAim = null; function mouseAt(x, y) { _lastAim = [x, y]; }\n' + aimSrc +
+  '\nfunction place(t) { _lastAim = null; if (!mbAimFromTouch(t)) return undefined; return _lastAim; }', ctx);
 Object.assign(ctx, { innerWidth: 1000, innerHeight: 800, JR: 55, org: { x: 100, y: 600 } });
 const at = (sens, curve, dx, dy) => { const p = P(); p.jsSensitivity = sens; p.jsResponseCurve = curve; return ctx.place({ clientX: 100 + dx, clientY: 600 + dy }); };
 let c = at(300, 'linear', 20, 0);
@@ -58,13 +59,15 @@ check('beyond the knob travel every curve is at full distance', Math.abs(c[0] - 
     legendmod: { play: true, playerCells: [{}], viewXTrue: 0, viewYTrue: 0, playerX: 600, playerY: 0, viewScale: 0.5, canvasWidth: 1000, canvasHeight: 800 } });
   const ma = mob.indexOf('        /* the cell you control on screen (the core'), mb = mob.indexOf('\n        }\n', ma);
   if (ma >= 0) vm.runInContext(mob.slice(ma, mb + 11), ctx);
-  const moves = []; ctx.mouseAt = (x, y) => moves.push([x, y]);
+  const moves = [];
+  const prevMouseAt = ctx.mouseAt;
+  ctx.mouseAt = (x, y) => { prevMouseAt(x, y); moves.push([x, y]); };
   const p = at(300, 'linear', 20, 0);
   check('joystick 20 px right with P2 controlled: around P2 on screen (800 + 6000), not the screen centre', p[0] === 800 + 6000 && p[1] === 400, p.join());
   /* the real Stop on release (the joystick's touchend) */
   const te = cutIn("        canvas.addEventListener('touchend', function (e) {\n            for (var di = 0; di < e.changedTouches.length; di++) { delete downAt[e.changedTouches[di].identifier]; delete restIds[e.changedTouches[di].identifier]; }\n            for (var i = 0; i < e.changedTouches.length; i++) {\n                if (e.changedTouches[i].identifier === jId) {", '        canvas.addEventListener(\'touchcancel\'');
   let h = null; ctx.canvas = { addEventListener: (t, f) => { h = f; } };
-  vm.runInContext('var jId = 1, swFiredAt = 0, downAt = {}, restIds = {}; function jHide() {}\n' + te, ctx);
+  vm.runInContext('var jId = 1, swFiredAt = 0, downAt = {}, restIds = {}, mbJoySeq = 0, mbStopT = null; function jHide() {} function mbStopClear() {} function mbClearAim() { mbJoySeq++; } function mbFocusSeq() { return 0; } function mbInputStamp() { return { seq: 0, joy: mbJoySeq, slot: null, life: 0, legacyUnit: 0, session: null }; } function mbInputValid() { return true; }\n' + te, ctx);
   P().stopOnRelease = true; moves.length = 0;
   h({ changedTouches: [{ identifier: 1 }] });
   check('Stop on release with P2 controlled: the cursor goes on P2 (800, 400), it stops', moves.length === 1 && moves[0][0] === 800 && moves[0][1] === 400, moves.join(' / '));
@@ -178,6 +181,100 @@ check('beyond the knob travel every curve is at full distance', Math.abs(c[0] - 
     h.at(2450); D = h.T(4, 720, 200); h.log.length = 0; h.fire('touchmove', [D], [C, D]);
     check('joystick zone: after the resting finger lifts, a slow pinch outside it zooms', h.st().pOn && h.log.join() === 'zoom', JSON.stringify(h.st()) + ' ' + h.log.join());
   }
+}
+
+// ── #79 stationary thumb rebase, pending non-active, focusSeq race, flick split & delayed stop guards
+{
+  const src = cutIn('        var chatDismissId =', '        /* ═══════════════════════════════════════════════════════\n         *  HAPTIC FEEDBACK');
+  const hud = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'multibox', 'mb-camera-hud.js'), 'utf8').replace(/\r\n/g, '\n');
+  const a = hud.indexOf('function lmPlayerPoint(');
+  const ptCode = hud.slice(a, hud.indexOf('window.lmPlayerPoint = lmPlayerPoint;', a)) + 'window.lmPlayerPoint = lmPlayerPoint;';
+  const mbHelpers = mob.slice(mob.indexOf('        function mbRegistry() {'), mob.indexOf('        function mbCanInteract() {'));
+  const L = {}, timers = new Map(); let nextTid = 1, clock = 1000, now = 1000;
+  const splits = [], dblSplits = [], aimLog = [], stopLog = [];
+  let canSteer = true;
+  const p1 = { play: true, _connectSeq: 1, _lmLife: 1, playerCells: [{}], viewXTrue: 200, viewYTrue: 0, playerX: 200, playerY: 0, viewScale: 0.5, canvasWidth: 1000, canvasHeight: 800 };
+  const p2 = { slotId: 2, slotEpoch: 5, number: 1, player: true, connectionGeneration: 3, _lmLife: 2, playerCellIDs: [7], playerX: 1200, playerY: 0, playerMass: 100 };
+  const slots = { 1: p1, 2: p2 };
+  const reg = { activeSlot: 1, focusSeq: 1, get: s => slots[s] || null, isCurrent: sp => slots[sp.slotId] === sp };
+  const canvas = { addEventListener(t, f) { (L[t] = L[t] || []).push(f); } };
+  const c = {
+    console, Math, Object, JSON, isFinite, Date: { now: () => now },
+    setTimeout(fn, ms) { const id = nextTid++; timers.set(id, { fn, at: clock + (ms || 0) }); return id; },
+    clearTimeout(id) { timers.delete(id); },
+    innerWidth: 1000, innerHeight: 800, canvas, addEventListener() {},
+    document: { hidden: false, getElementById: () => null },
+    prefs: { jsSensitivity: 300, swipeSplit: true, targetMode: false, fixedJoystick: false, stopOnRelease: true, jsResponseCurve: 'linear', jsSize: 1 },
+    chatOn: false, joyZone: null, jShow() {}, jHide() {}, cellPt: { x: 0, y: 0 },
+    legendmod: p1, spects: [p2], multiboxPlayerEnabled: null, drawRender: { camX: 600, camY: 0 },
+    getActiveSpect: n => (n === 1 ? p2 : null),
+    lmMbPlayers: reg, lmMbUnitValid: sp => !!sp && slots[sp.slotId] === sp, lmMbCanSteer: () => canSteer,
+    isMenuVisible: () => false, replayBarShown: () => false, mbEditorOpen: () => false, _lmEvReplayOn: false,
+    application: { split() { splits.push(reg.activeSlot); }, doubleSplit() { dblSplits.push(reg.activeSlot); } },
+    mouseAt: (x, y) => aimLog.push([x, y]), mouseAtCell: () => stopLog.push(reg.activeSlot), wheel() {},
+    tById: (list, id) => { for (const t of list) if (t.identifier === id) return t; return null; },
+    dist: (x, y) => Math.hypot(x.clientX - y.clientX, x.clientY - y.clientY),
+    zP: { classList: { add() {}, remove() {} }, textContent: '' }, zT: null, T: k => k
+  };
+  c.window = c;
+  vm.createContext(c);
+  vm.runInContext(ptCode, c);
+  vm.runInContext(mbHelpers, c);
+  vm.runInContext(cutIn('        function inJoyZone(x, y) {', '        function layoutRefresh() {'), c);
+  vm.runInContext(src + '\nthis._swSwap = function () { swStart = null; swFiredAt = 0; mbStopClear(); mbRebaseHeldAim(); };', c);
+  const fire = (type, changed, target) => {
+    const e = { type, changedTouches: changed, targetTouches: target, touches: target, cancelable: true, target: canvas,
+      preventDefault() {}, stopImmediatePropagation() {} };
+    for (const f of L[type] || []) f(e);
+  };
+  const tick = (ms) => { clock += ms; for (const [id, t] of [...timers.entries()]) if (t.at <= clock) { timers.delete(id); t.fn(); } };
+  const swapTo = (slot, rebase) => {
+    reg.activeSlot = slot;
+    c.multiboxPlayerEnabled = slot === 2 ? 1 : null;
+    reg.focusSeq++;
+    if (rebase) c._swSwap();
+  };
+
+  /* Stationary thumb P1 -> confirmed swap P2: screen center of P1 = 300, P2 = 800; displacement = 20*300 = 6000 */
+  const jA = { identifier: 10, clientX: 100, clientY: 600 };
+  const jM = { identifier: 10, clientX: 120, clientY: 600 };
+  fire('touchstart', [jA], [jA]);
+  fire('touchmove', [jM], [jM]);
+  check('P1 stationary steer starts at P1 point (300+6000, 400)', aimLog.length === 1 && aimLog[0][0] === 6300 && aimLog[0][1] === 400, JSON.stringify(aimLog));
+  aimLog.length = 0;
+  canSteer = false; swapTo(2, true);
+  check('pending / unsteerable target does not rebase aim prematurely', aimLog.length === 0);
+  canSteer = true; c.mbRebaseHeldAim();
+  check('confirmed swap rebases stationary thumb around P2 point (800+6000, 400)', aimLog.length === 1 && aimLog[0][0] === 6800 && aimLog[0][1] === 400, JSON.stringify(aimLog));
+  /* Release clears delayed stop? Test stale delayed stop across swap & P1->P2->P1 & respawn & reconnect */
+  c.prefs.stopOnRelease = true;
+  /* Arm flick + lift thumb within 50ms -> schedules 120ms stopOnRelease timer on P2 */
+  swapTo(1, true); now = 2000;
+  const f1 = { identifier: 20, clientX: 100, clientY: 500 }, f2 = { identifier: 20, clientX: 180, clientY: 500 };
+  fire('touchstart', [f1], [f1]); now += 30; fire('touchend', [f2], []);
+  check('normal P1 flick still splits on same focus', splits.length === 1 && splits[0] === 1);
+  /* Now test P1 flick aborted when swap to P2 occurs mid-flick */
+  now += 200; fire('touchstart', [f1], [f1]); now += 20; swapTo(2, true); fire('touchend', [f2], []);
+  check('P1 flick aborted after swap to P2 (zero stale P2 split)', splits.length === 1);
+  /* Rapid P1->P2->P1 mid-flick also rejected (focusSeq changed) */
+  swapTo(1, true); now += 200; fire('touchstart', [f1], [f1]); swapTo(2, false); swapTo(1, false); now += 20; fire('touchend', [f2], []);
+  check('rapid P1->P2->P1 during flick still invalidates stale flick via focusSeq', splits.length === 1);
+  /* Delayed stop timer: swaps P1->P2, P1->P2->P1, respawn (_lmLife++), and reconnect (_connectSeq++) all invalidate it */
+  const armDelayedStop = () => {
+    stopLog.length = 0; swapTo(1, true);
+    now += 200; const d1 = { identifier: 30, clientX: 100, clientY: 500 }, d2 = { identifier: 30, clientX: 170, clientY: 500 };
+    fire('touchstart', [d1], [d1]); now += 20; fire('touchend', [d2], []);
+  };
+  armDelayedStop(); tick(120);
+  check('delayed stop fires normally on unchanged focus/life/session', stopLog.length === 1);
+  armDelayedStop(); swapTo(2, true); tick(120);
+  check('delayed stop armed on P1 does not stop P2 after swap', stopLog.length === 0);
+  armDelayedStop(); swapTo(2, false); swapTo(1, false); tick(120);
+  check('rapid P1->P2->P1 invalidates delayed stop via focusSeq', stopLog.length === 0);
+  armDelayedStop(); p1._lmLife++; tick(120);
+  check('same slot respawn (_lmLife++) invalidates stale delayed stop', stopLog.length === 0);
+  armDelayedStop(); p1._connectSeq++; tick(120);
+  check('same server URL reconnect (_connectSeq++) invalidates stale delayed stop', stopLog.length === 0);
 }
 
 console.log(fail ? fail + ' FAILED' : 'all phone joystick checks passed');

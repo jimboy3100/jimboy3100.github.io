@@ -154,6 +154,7 @@ interface LmApplication {
     _lmMbRosterReset(): void;
     _lmMbRosterFree(): void;
     _lmMbRosterOn?: boolean;
+    _lmMbMobileRoster?: boolean;
     _lmMbRosterEl?: HTMLElement;
     _lmMbRosterLast?: string | null;
     _lmMbRosterSize?: string | null;

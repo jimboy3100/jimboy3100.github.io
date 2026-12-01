@@ -10,10 +10,14 @@
   for (var w0 = 0; w0 < 60 && !window._lmMobileHost; w0++) await sleep(250);
   var H = window._lmMobileHost, app = window.application, drawer = document.getElementById('lm-drawer');
   if (!H || !app || !drawer) return { fail: ['phone controls missing'] };
-  var IDS = ['lm-qcmd', 'lm-mbbtn', 'lm-pingbtn', 'lm-zoombtn', 'lm-freespec', 'lm-respbtn'];
+  var IDS = ['lm-qcmd', 'lm-pingbtn', 'lm-zoombtn', 'lm-freespec', 'lm-respbtn'];
   var keepPrefs = null; try { keepPrefs = localStorage.getItem('lm-mobile-prefs'); } catch (e) { }
   var ov = document.getElementById('overlays'), menuWas = !!(ov && ov.getClientRects().length);
-  var set = function (on) { IDS.forEach(function (id) { var cb = document.getElementById(id); if (cb && cb.checked !== on) { cb.checked = on; cb.dispatchEvent(new Event('change', { bubbles: true })); } }); };
+  var set = function (on) {
+    IDS.forEach(function (id) { var cb = document.getElementById(id); if (cb && cb.checked !== on) { cb.checked = on; cb.dispatchEvent(new Event('change', { bubbles: true })); } });
+    var mv = document.getElementById('lm-mbvis');
+    if (mv) { var want = on ? 'always' : 'auto'; if (mv.value !== want) { mv.value = want; mv.dispatchEvent(new Event('change', { bubbles: true })); } }
+  };
   var R = function (el) { var r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
   var hit = function (a, b) { return a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1; };
   info.screen = [innerWidth, innerHeight];

@@ -370,6 +370,16 @@
     }
     /** @param {HTMLElement} el @param {LmMobileSlotStyle} prop @param {string} val */
     function setStyle(el, prop, val) { if (el.style[prop] !== val) el.style[prop] = val; }
+    /** @param {HTMLElement} el clear inline placement/scale/opacity from default or slot state */
+    function clearCtlInline(el) {
+        el.style.position = '';
+        el.style.left = '';
+        el.style.top = '';
+        el.style.visibility = '';
+        el.style.pointerEvents = '';
+        el.style.opacity = '';
+        el.style.transform = '';
+    }
 
     function apply() {
         var v = vwh(), lay = layoutNow(), els = H.controls();
@@ -378,7 +388,7 @@
             var el = els[c.id], e = lay && lay.controls[c.id], slot = slots[c.id];
             if (!el || !e) {
                 if (slot) {
-                    if (el && el.parentNode === slot) H.home(c.id, el);
+                    if (el && el.parentNode === slot) { clearCtlInline(el); H.home(c.id, el); }
                     if (slot.parentNode) slot.parentNode.removeChild(slot);
                     delete slots[c.id];
                 }
@@ -390,6 +400,7 @@
                 slot.setAttribute('data-lm-ctl', c.id);
                 D.body.appendChild(slot);
             }
+            clearCtlInline(el);
             if (el.parentNode !== slot) {
                 /* measured where it was (a hidden slot has no size) */
                 natSize(c.id, el);
@@ -567,6 +578,8 @@
         try { H.pauseInput(); } catch (e) { }
         editing = true;
         try {
+            D.body.classList.add('lm-ed-on');
+            try { if (H.syncMultibox) H.syncMultibox(); } catch (e) { }
             apply();             /* everything back home, so the usual places can be measured */
             try { H.reposition(); } catch (e) { }
             var v = vwh();
@@ -577,7 +590,6 @@
             var els = H.controls();
             /* (the casts: checked just before) */
             for (var k in els) if (els[k]) /** @type {HTMLElement} */ (els[k]).style.visibility = 'hidden';
-            D.body.classList.add('lm-ed-on');
             buildUI();
             render();
             W.addEventListener('resize', onResize);
@@ -616,6 +628,7 @@
         var els = H.controls();
         for (var k in els) if (els[k]) /** @type {HTMLElement} */ (els[k]).style.visibility = '';
         syncHook();
+        try { if (H.syncMultibox) H.syncMultibox(); } catch (e) { }
         try { H.reposition(); } catch (e) { }
     }
     var resizeT = 0;
@@ -1101,11 +1114,11 @@
                 multibox: { cx: 0.86, cy: 0.6, s: 1 }, joystick: JOY_P } } },
         { id: 'multibox', lk: 'pkg.agm.presetMultibox',
             landscape: { controls: {
-                split: { cx: 0.68, cy: 0.82, s: 1.25 }, multibox: { cx: 0.52, cy: 0.86, s: 1.3 },
+                split: { cx: 0.68, cy: 0.82, s: 1.25 }, multibox: { cx: 0.52, cy: 0.86, s: 1 },
                 feed: { cx: 0.55, cy: 0.58, s: 1 }, x4: { cx: 0.66, cy: 0.56, s: 0.9 },
                 x16: { cx: 0.76, cy: 0.62, s: 0.9 }, joystick: JOY_L } },
             portrait: { controls: {
-                split: { cx: 0.8, cy: 0.74, s: 1.15 }, multibox: { cx: 0.55, cy: 0.84, s: 1.3 },
+                split: { cx: 0.8, cy: 0.74, s: 1.15 }, multibox: { cx: 0.55, cy: 0.84, s: 1 },
                 feed: { cx: 0.55, cy: 0.7, s: 1 }, x4: { cx: 0.68, cy: 0.62, s: 0.9 },
                 x16: { cx: 0.84, cy: 0.58, s: 0.9 }, joystick: JOY_P } } }
     ];
@@ -1125,7 +1138,10 @@
     /* read the saved layouts again (an import, a probe) and place the controls */
     api.reload = function () {
         store = load();
-        if (!editing) syncHook();
+        if (!editing) {
+            syncHook();
+            try { if (H.syncMultibox) H.syncMultibox(); } catch (e) { }
+        }
         return store;
     };
     api.store = function () { return copy(store); };

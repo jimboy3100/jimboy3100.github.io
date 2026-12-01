@@ -74,7 +74,9 @@
         'canvas{touch-action:none}' +
 
         /* ── Safe area insets for notched phones / iPads ── */
+        ':root{--lm-sa-l:0px;--lm-sa-t:0px;--lm-sa-r:0px;--lm-sa-b:0px}' +
         '@supports(padding:env(safe-area-inset-top)){' +
+        ':root{--lm-sa-l:env(safe-area-inset-left,0px);--lm-sa-t:env(safe-area-inset-top,0px);--lm-sa-r:env(safe-area-inset-right,0px);--lm-sa-b:env(safe-area-inset-bottom,0px)}' +
         '#lm-mc-l{padding:0!important}' +
         '#lm-mc-r{padding-right:env(safe-area-inset-right);padding-bottom:env(safe-area-inset-bottom)}' +
         '#minimap-hud{margin-right:env(safe-area-inset-right)!important;' +
@@ -182,8 +184,9 @@
         '#lm-sp label span.lm-t{color:inherit;font-weight:inherit}' +
         '#lm-sp input[type=range]{-webkit-appearance:none;width:100%;height:4px;' +
         'background:rgba(1,217,204,.25);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 25%,transparent);border-radius:2px;outline:none;margin-top:4px}' +
-        '#lm-sp #lm-ed-open{min-height:40px;border-radius:var(--lm-radius,6px);border:1.5px solid rgba(1,217,204,.55);border:1.5px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 55%,transparent);' +
+        '#lm-sp #lm-ed-open,#lm-sp #lm-mb-manage{min-height:40px;border-radius:var(--lm-radius,6px);border:1.5px solid rgba(1,217,204,.55);border:1.5px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 55%,transparent);' +
         'background:rgba(1,217,204,.16);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 16%,transparent);color:#fff;font:700 12px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);cursor:pointer}' +
+        '#lm-sp select{background:rgba(0,24,44,.9);color:#fff;border:1px solid rgba(1,217,204,.4);border-radius:4px;font:600 11px/1.2 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);max-width:110px;padding:2px 4px}' +
         '#lm-sp input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;' +
         'width:18px;height:18px;border-radius:50%;background:var(--lm-mc,#01d9cc);cursor:pointer;' +
         'box-shadow:0 0 6px rgba(1,217,204,.4);box-shadow:0 0 6px color-mix(in srgb,var(--lm-mc,#01d9cc) 40%,transparent)}' +
@@ -332,7 +335,31 @@
         'top:calc(max(140px,calc(var(--lm-ph-t0,24px) + var(--lm-ph-tg,72px) + var(--lm-ph-tb,26px) + 2px)) + var(--lm-ph-ny,0px))!important}}' +
         /* User Scripts window switches ("Runs at start"): the menu is drawn at about 0.6
          * on a phone, which made them 11 px; larger here, so they stay a thumb's size on the screen */
-        'label.lm-us-tg{min-height:52px!important}label.lm-us-tg input{width:32px!important;height:32px!important}';
+        'label.lm-us-tg{min-height:52px!important}label.lm-us-tg input{width:32px!important;height:32px!important}' +
+        /* Compact adaptive Multibox switcher & direct selector */
+        '#lm-mb-mobile{position:fixed;z-index:100000;width:48px;height:48px;padding:0;display:grid;place-items:center;box-sizing:border-box;border:0;background:none;cursor:pointer;pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;transform-origin:center center;font-family:var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif)}' +
+        '#lm-mb-mobile[hidden],#lm-mb-mobile-picker[hidden],#lm-mb-mobile-picker>button[hidden]{display:none!important}' +
+        '#lm-mb-mobile .lm-mb-mobile-face{display:grid;place-items:center;width:32px;height:32px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--lm-mb-slot,#01d9cc);background:rgba(0,36,62,.62);background:color-mix(in srgb,var(--lm-pc,#00243e) 62%,transparent);color:var(--lm-mb-slot,#01d9cc);font-size:13px;font-weight:700;line-height:1;pointer-events:none;position:relative;transition:transform .1s,background .15s}' +
+        '#lm-mb-mobile.p .lm-mb-mobile-face{transform:scale(.9);background:var(--lm-pc,#00243e)}' +
+        '#lm-mb-mobile[data-pending]:not([data-pending=""]) .lm-mb-mobile-face{border-style:dashed}' +
+        '#lm-mb-mobile[data-pending]:not([data-pending=""]) .lm-mb-mobile-face::after{content:"";position:absolute;width:7px;height:7px;right:-1px;top:-1px;border-radius:50%;background:#efc65a;border:1px solid var(--lm-pc,#00243e)}' +
+        '.lm-ed-slot #lm-mb-mobile{position:relative!important;left:auto!important;top:auto!important}' +
+        '#lm-mb-mobile-picker{position:fixed;z-index:100001;display:grid;gap:8px;padding:6px;box-sizing:border-box;background:rgba(0,36,62,.95);background:color-mix(in srgb,var(--lm-pc,#00243e) 95%,transparent);border:1px solid var(--lm-mc,#01d9cc);border-radius:9px;pointer-events:auto;touch-action:none}' +
+        '.lm-mb-mobile-chip{position:relative;width:44px;height:44px;padding:0;display:grid;place-items:center;border:1.5px solid var(--lm-mb-slot,#01d9cc);border-radius:7px;background:rgba(255,255,255,.06);color:var(--lm-mb-slot,#01d9cc);font:700 13px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);touch-action:none;-webkit-user-select:none;user-select:none}' +
+        '.lm-mb-mobile-chip.sel{box-shadow:inset 0 0 0 2px var(--lm-mb-slot,#01d9cc);background:rgba(255,255,255,.14)}' +
+        '.lm-mb-mobile-chip.pend{border-style:dashed}' +
+        '.lm-mb-mobile-chip.pick{background:rgba(255,255,255,.24)}' +
+        '.lm-mb-mobile-chip[data-state=dead],.lm-mb-mobile-chip[data-state=offline]{opacity:.68}' +
+        '.lm-mb-mobile-chip[data-state=offline]:not(.pend){border-style:dotted}' +
+        '.lm-mb-mobile-chip::after{content:"";position:absolute;width:5px;height:5px;right:4px;top:4px;border-radius:50%;background:#59d56b}' +
+        '.lm-mb-mobile-chip[data-state=dead]::after{background:#f44}' +
+        '.lm-mb-mobile-chip[data-state=connecting]::after{background:#fc3}' +
+        '.lm-mb-mobile-chip[data-state=offline]::after{background:#888}' +
+        '.lm-menu #lm-mb-mobile,.lm-menu #lm-mb-mobile *,.lm-menu #lm-mb-mobile-picker,.lm-menu #lm-mb-mobile-picker *{pointer-events:none!important}' +
+        /* Enlarge mobile management roster targets and keep remove/off separated from slot select */
+        '#lm-mb-roster .lm-mb-chip{padding:4px 10px;min-height:32px;line-height:24px;margin:2px 6px 2px 0}' +
+        '#lm-mb-roster .lm-mb-x{display:inline-block;padding:4px 8px;margin-left:8px;min-width:24px;text-align:center}' +
+        '#lm-mb-roster .lm-mb-grip{padding:4px 8px 4px 2px;font-size:16px}';
 
     document.head.appendChild(css);
 
@@ -593,7 +620,7 @@
          * ═══════════════════════════════════════════════════════ */
         var PREF_KEY = 'lm-mobile-prefs';
         /** @type {LmMobilePrefs} */
-        var prefs = { jsSensitivity: 300, btnOpacity: 0.65, btnScale: 1.0, hudFade: 0.35, targetMode: false, swipeSplit: false, muteVibration: false, tapHaptic: false, quickCmds: false, mbButton: false, stopOnRelease: false, pingBtn: false, fixedJoystick: false, lbCompact: false, jsResponseCurve: 'linear', zoomBtns: false, freeSpecBtn: false, jsSize: 1, jsOpacity: 1, respawnBtn: false };
+        var prefs = { jsSensitivity: 300, btnOpacity: 0.65, btnScale: 1.0, hudFade: 0.35, targetMode: false, swipeSplit: false, muteVibration: false, tapHaptic: false, quickCmds: false, mbVisibility: 'auto', mbMode: 'auto', stopOnRelease: false, pingBtn: false, fixedJoystick: false, lbCompact: false, jsResponseCurve: 'linear', zoomBtns: false, freeSpecBtn: false, jsSize: 1, jsOpacity: 1, respawnBtn: false };
         /* removed option (a saved value is skipped): the joystick dead zone (always 8 px) */
         /* the built-in values; readPrefs() starts from them, so a key missing in storage (a
          * removed or older store) falls back to its default */
@@ -620,7 +647,9 @@
                     if (saved.muteVibration !== undefined) prefs.muteVibration = !!saved.muteVibration;
                     if (saved.tapHaptic !== undefined) prefs.tapHaptic = !!saved.tapHaptic;
                     if (saved.quickCmds !== undefined) prefs.quickCmds = !!saved.quickCmds;
-                    if (saved.mbButton !== undefined) prefs.mbButton = !!saved.mbButton;
+                    if (typeof saved.mbVisibility === 'string' && /^(auto|always|hidden)$/.test(saved.mbVisibility)) prefs.mbVisibility = saved.mbVisibility;
+                    else if (typeof saved.mbButton === 'boolean') prefs.mbVisibility = saved.mbButton ? 'always' : 'hidden';
+                    if (typeof saved.mbMode === 'string' && /^(auto|instant|hold)$/.test(saved.mbMode)) prefs.mbMode = saved.mbMode;
                     if (saved.stopOnRelease !== undefined) prefs.stopOnRelease = !!saved.stopOnRelease;
                     if (saved.pingBtn !== undefined) prefs.pingBtn = !!saved.pingBtn;
                     if (saved.fixedJoystick !== undefined) prefs.fixedJoystick = !!saved.fixedJoystick;
@@ -690,7 +719,17 @@
             '<label><input type="checkbox" id="lm-stoprel"' + (prefs.stopOnRelease ? ' checked' : '') + '> ' + tx('misc.mobile.stopRelease', 'lm-t') + '</label>' +
             '<label><input type="checkbox" id="lm-taphap"' + (prefs.tapHaptic ? ' checked' : '') + '> ' + tx('misc.mobile.tapHaptic', 'lm-t') + '</label>' +
             '<label><input type="checkbox" id="lm-qcmd"' + (prefs.quickCmds ? ' checked' : '') + '> ' + tx('misc.mobile.quickChat', 'lm-t') + '</label>' +
-            '<label><input type="checkbox" id="lm-mbbtn"' + (prefs.mbButton ? ' checked' : '') + '> ' + tx('misc.mobile.mbButton', 'lm-t') + '</label>' +
+            '<label>' + tx('misc.mobile.mbVisibility', 'lm-t') + ' <select id="lm-mbvis">' +
+                '<option value="auto"' + (prefs.mbVisibility === 'auto' ? ' selected' : '') + '>' + T('misc.mobile.mbVisAuto') + '</option>' +
+                '<option value="always"' + (prefs.mbVisibility === 'always' ? ' selected' : '') + '>' + T('misc.mobile.mbVisAlways') + '</option>' +
+                '<option value="hidden"' + (prefs.mbVisibility === 'hidden' ? ' selected' : '') + '>' + T('misc.mobile.mbVisHidden') + '</option>' +
+            '</select></label>' +
+            '<label>' + tx('misc.mobile.mbMode', 'lm-t') + ' <select id="lm-mbmode">' +
+                '<option value="auto"' + (prefs.mbMode === 'auto' ? ' selected' : '') + '>' + T('misc.mobile.mbModeAuto') + '</option>' +
+                '<option value="instant"' + (prefs.mbMode === 'instant' ? ' selected' : '') + '>' + T('misc.mobile.mbModeInstant') + '</option>' +
+                '<option value="hold"' + (prefs.mbMode === 'hold' ? ' selected' : '') + '>' + T('misc.mobile.mbModeHold') + '</option>' +
+            '</select></label>' +
+            '<button type="button" id="lm-mb-manage">' + tx('misc.mobile.mbManageEnable') + '</button>' +
             '<label><input type="checkbox" id="lm-pingbtn"' + (prefs.pingBtn ? ' checked' : '') + '> ' + tx('misc.mobile.pingButton', 'lm-t') + '</label>' +
             '<label><input type="checkbox" id="lm-tdir"' + (prefs.targetMode ? ' checked' : '') + '> ' + tx('misc.mobile.touchDir', 'lm-t') + '</label>' +
             '<label><input type="checkbox" id="lm-fixjs"' + (prefs.fixedJoystick ? ' checked' : '') + '> ' + tx('misc.mobile.fixedJoystick', 'lm-t') + '</label>' +
@@ -725,6 +764,7 @@
         }
         bCfg.addEventListener('touchstart', function (e) {
             e.preventDefault(); e.stopPropagation();
+            if (typeof syncMbManageBtn === 'function') syncMbManageBtn();
             sp.classList.toggle('on');
             rootL.style.opacity = leftOpacity();
         }, { passive: false });
@@ -752,6 +792,7 @@
             smallR.style.transformOrigin = 'bottom right';
             joystickLook();
             layoutRefresh();
+            if (typeof syncMbIndicator === 'function') { mbSig = ''; syncMbIndicator(); }
         }
         /* joystick size and opacity (gear panel); at 100 % the stylesheet's own 120 / 50 px and full
          * opacity, as before */
@@ -831,7 +872,25 @@
         }
         buildQuickCmds();
         /** @type {HTMLInputElement} */ (sp.querySelector('#lm-qcmd')).addEventListener('change', function () { prefs.quickCmds = this.checked; savePrefs(); buildQuickCmds(); layoutRefresh(); });
-        /** @type {HTMLInputElement} */ (sp.querySelector('#lm-mbbtn')).addEventListener('change', function () { prefs.mbButton = this.checked; savePrefs(); buildMbButton(); if (typeof repositionButtons === 'function') repositionButtons(); layoutRefresh(); });
+        /** @type {HTMLSelectElement} */ (sp.querySelector('#lm-mbvis')).addEventListener('change', function () {
+            prefs.mbVisibility = this.value;
+            mbCancel();
+            savePrefs();
+            buildMbButton();
+            layoutRefresh();
+            if (typeof repositionButtons === 'function') repositionButtons();
+        });
+        /** @type {HTMLSelectElement} */ (sp.querySelector('#lm-mbmode')).addEventListener('change', function () {
+            prefs.mbMode = this.value;
+            mbCancel();
+            savePrefs();
+            buildMbButton();
+            layoutRefresh();
+            if (typeof repositionButtons === 'function') repositionButtons();
+        });
+        /** @type {HTMLButtonElement} */ (sp.querySelector('#lm-mb-manage')).addEventListener('click', function () {
+            mbManageAction();
+        });
         /** @type {HTMLInputElement} */ (sp.querySelector('#lm-pingbtn')).addEventListener('change', function () { prefs.pingBtn = this.checked; savePrefs(); buildPingButton(); layoutRefresh(); });
         /** @type {HTMLInputElement} */ (sp.querySelector('#lm-fixjs')).addEventListener('change', function () { prefs.fixedJoystick = this.checked; savePrefs(); });
         /** @type {HTMLInputElement} */ (sp.querySelector('#lm-jss')).addEventListener('input', function () {
@@ -876,19 +935,42 @@
         var b16 = mks('16×');
         smallR.appendChild(bDbl);
         smallR.appendChild(b16);
-        /* optional multibox swap (Tab on desktop): adds the second player, then swaps focus */
-        var bMb = /** @type {HTMLElement | null} */ (null), _mbShown = /** @type {string | null} */ (null), _mbListen = false;
-        /* Active player indicator: P1 / P2 while a multibox unit exists, else the swap sign. The swap
-         * event comes for every change of the unit you control; the last unit closing while the main
-         * player has control sends none, so the 500 ms button timer (syncAiPause) checks it too. */
-        /* the number of the player you control: 1 = the main player, else the unit's player slot
-         * (window.lmMbPlayers; a slot keeps its number while another player goes), for a unit
-         * without one 1 + its place among the multibox units in window.spects (Full Map / in-game
-         * spectators skipped). Not the unit number: that is shared with the spectators and grows
-         * with each new connection, so every unit showed P2. Two players: P1 / P2 as before. */
+        /* ═══════════════════════════════════════════════════════
+         *  MULTIBOX — compact adaptive switcher & direct selector
+         * ═══════════════════════════════════════════════════════ */
+        /** @typedef {{ main: LmConnection | undefined, gen: number }} LmMbSession */
+        /** @typedef {{ slot: number, p: LmConnection | LmMbUnit, epoch: number, gen: number }} LmMbSlotSnap */
+        /** @typedef {{ id: number, x: number, y: number, token: number, session: LmMbSession, instant: boolean, expanded: boolean, cancelled: boolean, committed: boolean }} LmMbGesture */
+        /** @typedef {{ id: number, x: number, y: number, session: LmMbSession }} LmMbChipTap */
+        /** @typedef {{ session: LmMbSession, seq: number, slot: LmMbSlotSnap | null, life: number, joy: number, legacyUnit: number }} LmMbInputStamp */
+        /** @typedef {{ id: number | null, target: boolean, x: number, y: number }} LmMbAim */
+        var bMb = /** @type {HTMLButtonElement | null} */ (null);
+        var mbFace = /** @type {HTMLSpanElement | null} */ (null);
+        var mbPanel = /** @type {HTMLDivElement | null} */ (null);
+        var mbGesture = /** @type {LmMbGesture | null} */ (null);
+        var mbChipTap = /** @type {LmMbChipTap | null} */ (null);
+        var mbPanelSession = /** @type {LmMbSession | null} */ (null);
+        var mbOpen = false;
+        var mbHoldT = /** @type {number | null} */ (null);
+        var mbToken = 0;
+        var mbHits = /** @type {DOMRect[]} */ ([]);
+        var mbChoices = /** @type {LmMbSlotSnap[]} */ ([]);
+        var mbPick = -1;
+        var mbSig = '';
+        var mbListen = false;
+        var mbOutsideOn = false;
+        var MB_HOLD = 300;
+        var MB_SLOP2 = 100; /* 10 CSS px radius */
+
+        function mbRegistry() {
+            var r = window.lmMbPlayers;
+            return r && typeof r.get === 'function' ? r : null;
+        }
         /** @returns {number} */
         function mbPlayerNo() {
-            var n = window.multiboxPlayerEnabled, list = window.spects, k = 1, reg = window.lmMbPlayers;
+            var reg = window.lmMbPlayers;
+            if (reg && typeof reg.activeSlot === 'number' && reg.activeSlot >= 1 && reg.activeSlot <= 6) return reg.activeSlot;
+            var n = window.multiboxPlayerEnabled, list = window.spects, k = 1;
             if (!n) return 1;
             var sp = reg && reg.bySource ? reg.bySource.get(n) : null;
             if (sp && sp.slotId >= 2) return sp.slotId;
@@ -899,40 +981,623 @@
             }
             return 2;
         }
-        function syncMbIndicator() {
-            if (!bMb) return;
-            var lm = window.legendmod, p = mbPlayerNo();
-            var want = lm && lm.multiBoxPlayerExists ? 'P' + p : '\u21C4';
-            if (want === _mbShown && bMb.textContent === want) return;
-            _mbShown = want;
-            bMb.textContent = want;
-            /* the player's colour, the one of its ring and roster chip (lmMbSlotColor; p: a player slot, 1-6) */
-            var col = typeof window.lmMbSlotColor === 'function' ? window.lmMbSlotColor(p) : '';
-            bMb.style.borderColor = want === '\u21C4' ? '' : col ? col + '99' : p === 1 ? 'rgba(1,217,204,.6)' : 'rgba(255,165,0,.6)';
+        /** @param {number} slot @returns {LmConnection | LmMbUnit | null} */
+        function mbPlayer(slot) {
+            var r = mbRegistry();
+            if (!r || slot < 1 || slot > 6 || slot % 1) return null;
+            var p = r.get(slot);
+            if (!p) return null;
+            if (slot === 1) return p === window.legendmod ? p : null;
+            var u = /** @type {LmMbUnit} */ (p);
+            return u.player === true && !u._lmRemoved &&
+                (typeof window.lmMbUnitValid !== 'function' || window.lmMbUnitValid(u)) ? u : null;
         }
-        function buildMbButton() {
-            if (bMb && bMb.parentNode) bMb.parentNode.removeChild(bMb);
-            bMb = null; _mbShown = null;
-            if (!prefs.mbButton) return;
-            bMb = mkd('\u21C4');
-            /* one listener for every rebuild (each settings change or profile added another one) */
-            if (!_mbListen && window.LMEvents && typeof window.LMEvents.on === 'function') {
-                _mbListen = true;
-                window.LMEvents.on('multiboxSwap', syncMbIndicator);
+        /** @returns {number} attached players only (excludes unattached registry reservations) */
+        function mbAttachedCount() {
+            var r = mbRegistry();
+            if (r) {
+                var n = 0;
+                for (var s = 1; s <= 6; s++) if (mbPlayer(s)) n++;
+                return n;
             }
-            bMb.addEventListener('touchstart', function (e) {
-                e.preventDefault(); e.stopPropagation();
-                debounced(function () {
-                    if (typeof application !== 'undefined' && application && typeof application.multiboxswap === 'function') application.multiboxswap();
-                    /* update indicator after the swap */
-                    setTimeout(syncMbIndicator, 50);
-                }, 'mbswap', 250);
-            }, { passive: false });
-            /* in the left row (the 4x/16x row above the minimap could reach over SPLIT) */
-            drawerInsert(bMb);
+            var lm = window.legendmod;
+            if (!lm || !lm.multiBoxPlayerExists) return lm ? 1 : 0;
+            var list = window.spects, c = 1;
+            for (var i = 0; list && i < list.length; i++) if (list[i] && list[i].player === true && !list[i]._lmRemoved) c++;
+            return c;
+        }
+        /** @returns {number} */
+        function mbPendingSlot() {
+            var p = typeof window.lmMbPendingUnit === 'function' ? window.lmMbPendingUnit() : null;
+            return p && p.slotId >= 2 && mbPlayer(p.slotId) === p ? p.slotId : 0;
+        }
+        /** @param {number} s @returns {string} */
+        function mbColour(s) {
+            var c = typeof window.lmMbSlotColor === 'function' ? window.lmMbSlotColor(s) : '';
+            return c || (s === 1 ? '#01d9cc' : '#ffa500');
+        }
+        /** @param {LmConnection | LmMbUnit} p @returns {'alive' | 'dead' | 'connecting' | 'offline'} */
+        function mbStatus(p) {
+            return typeof window.lmMbStatus === 'function' ? window.lmMbStatus(p, true) : 'offline';
+        }
+        /** @param {number} slot @param {LmConnection | LmMbUnit} p @returns {number} */
+        function mbGen(slot, p) {
+            return slot === 1 ? (+(/** @type {LmConnection} */ (p)._connectSeq || 0)) : (+(/** @type {LmMbUnit} */ (p).connectionGeneration || 0));
+        }
+        /** @param {LmConnection | LmMbUnit | null | undefined} p @returns {number} */
+        function mbLife(p) {
+            return p ? (+(/** @type {LmMbUnit} */ (p)._lmLife || 0)) : 0;
+        }
+        /** @returns {LmMbSession} */
+        function mbSession() {
+            var m = window.legendmod;
+            return { main: m, gen: m && m._connectSeq ? +m._connectSeq : 0 };
+        }
+        /** @param {LmMbSession | null} k @returns {boolean} */
+        function mbSameSession(k) {
+            var m = window.legendmod;
+            return !!k && m === k.main && (m && m._connectSeq ? +m._connectSeq : 0) === k.gen;
+        }
+        /** @param {number} slot @returns {LmMbSlotSnap | null} */
+        function mbSnapshot(slot) {
+            var p = mbPlayer(slot);
+            if (!p) return null;
+            return {
+                slot: slot,
+                p: p,
+                epoch: slot === 1 ? 0 : (+/** @type {LmMbUnit} */ (p).slotEpoch || 0),
+                gen: mbGen(slot, p)
+            };
+        }
+        /** @param {LmMbSlotSnap | null | undefined} k @returns {boolean} */
+        function mbSnapshotValid(k) {
+            if (!k || mbPlayer(k.slot) !== k.p) return false;
+            var ep = k.slot === 1 ? 0 : (+/** @type {LmMbUnit} */ (k.p).slotEpoch || 0);
+            return ep === k.epoch && mbGen(k.slot, k.p) === k.gen;
+        }
+        function mbEditorOpen() {
+            return !!(typeof document !== 'undefined' && document.body && document.body.classList.contains('lm-ed-on'));
+        }
+        function mbPractising() {
+            return !!(window.LMPractice && window.LMPractice.on);
+        }
+        function mbCanInteract() {
+            return !!window.application &&
+                !document.hidden && !isMenuVisible() && !chatOn && !mbEditorOpen() &&
+                !replayBarShown() && !window._lmEvReplayOn && !mbPractising() &&
+                !!bMb && !bMb.hidden && bMb.style.visibility !== 'hidden' &&
+                (bMb.getClientRects ? bMb.getClientRects().length > 0 : true);
+        }
+        function mbInstant() {
+            return prefs.mbMode === 'instant' || (prefs.mbMode === 'auto' && mbAttachedCount() <= 2);
+        }
+        function mbNextPlayer() {
+            if (!mbCanInteract()) return;
+            var app = window.application;
+            if (!app) return;
+            if (mbAttachedCount() < 2) {
+                if (typeof app.mbEnable === 'function') app.mbEnable();
+                else if (typeof app.multiboxswap === 'function') app.multiboxswap();
+            } else {
+                if (typeof app.mbSelectAdjacent === 'function') app.mbSelectAdjacent(1);
+                else if (typeof app.multiboxswap === 'function') app.multiboxswap();
+            }
             syncMbIndicator();
         }
-        buildMbButton();
+        /** @param {LmMbSlotSnap | null} k @param {LmMbSession | null} session */
+        function mbSelect(k, session) {
+            if (!k || !(k.slot >= 1 && k.slot <= 6) || !mbCanInteract() || !mbSameSession(session) ||
+                !mbSnapshotValid(k) || mbStatus(k.p) === 'offline') return;
+            var app = window.application;
+            if (app && typeof app.mbSelectPlayer === 'function') app.mbSelectPlayer(k.slot);
+            syncMbIndicator();
+        }
+        function mbStopTimer() {
+            if (mbHoldT !== null) { clearTimeout(mbHoldT); mbHoldT = null; }
+        }
+        function mbCloseSelector() {
+            mbOpen = false;
+            mbToken++;
+            mbChipTap = null;
+            mbPanelSession = null;
+            mbHits.length = 0;
+            mbChoices.length = 0;
+            mbPick = -1;
+            if (mbPanel) {
+                mbPanel.hidden = true;
+                for (var i = 0; i < mbPanel.children.length; i++) mbPanel.children[i].classList.remove('pick');
+            }
+            if (bMb) bMb.setAttribute('aria-expanded', 'false');
+            if (mbOutsideOn) {
+                document.removeEventListener('touchstart', mbOutside, true);
+                mbOutsideOn = false;
+            }
+        }
+        function mbCancel() {
+            mbStopTimer();
+            mbGesture = null;
+            if (bMb) bMb.classList.remove('p');
+            mbCloseSelector();
+        }
+        /** @param {Event} e */
+        function mbConsume(e) {
+            if (e.cancelable) e.preventDefault();
+            e.stopPropagation();
+        }
+        /** @param {TouchEvent} e */
+        function mbOutside(e) {
+            if (!mbOpen || !mbPanel || !bMb) return;
+            var target = /** @type {Node | null} */ (e.target);
+            if (!mbPanel.contains(target) && !bMb.contains(target)) mbCancel();
+        }
+        /** @param {TouchEvent} e */
+        function mbOnStart(e) {
+            mbConsume(e);
+            if (!mbCanInteract() || mbGesture || !bMb || e.changedTouches.length !== 1) return;
+            if (mbOpen) { mbCancel(); return; }
+            var t = e.changedTouches[0];
+            var tok = ++mbToken;
+            /** @type {LmMbGesture} */
+            var g = {
+                id: t.identifier,
+                x: t.clientX,
+                y: t.clientY,
+                token: tok,
+                session: mbSession(),
+                instant: mbInstant(),
+                expanded: false,
+                cancelled: false,
+                committed: false
+            };
+            mbGesture = g;
+            bMb.classList.add('p');
+            if (g.instant) {
+                g.committed = true;
+                mbNextPlayer();
+                return;
+            }
+            mbHoldT = setTimeout(function () {
+                mbHoldT = null;
+                if (mbGesture !== g || g.token !== mbToken || g.cancelled ||
+                    !mbSameSession(g.session) || !mbCanInteract()) return;
+                g.expanded = mbOpenSelector(g.session);
+                if (!g.expanded) g.cancelled = true;
+            }, MB_HOLD);
+        }
+        /** @param {TouchEvent} e */
+        function mbOnMove(e) {
+            var g = mbGesture, t = g ? tById(e.changedTouches, g.id) : null;
+            if (!g || !t) return;
+            mbConsume(e);
+            if (g.instant || g.cancelled) return;
+            if (g.expanded) { mbSetPick(t.clientX, t.clientY); return; }
+            var dx = t.clientX - g.x, dy = t.clientY - g.y;
+            if (dx * dx + dy * dy > MB_SLOP2) {
+                g.cancelled = true;
+                mbStopTimer();
+                if (bMb) bMb.classList.remove('p');
+            }
+        }
+        /** @param {TouchEvent} e */
+        function mbOnEnd(e) {
+            var g = mbGesture, t = g ? tById(e.changedTouches, g.id) : null;
+            if (!g || !t) return;
+            mbConsume(e);
+            mbStopTimer();
+            mbGesture = null;
+            if (bMb) bMb.classList.remove('p');
+            if (g.cancelled || !mbSameSession(g.session) || !mbCanInteract()) { mbCloseSelector(); return; }
+            if (g.committed) return;
+            if (g.expanded) {
+                var index = mbHit(t.clientX, t.clientY);
+                var k = index >= 0 ? mbChoices[index] : null;
+                if (k) {
+                    mbCloseSelector();
+                    mbSelect(k, g.session);
+                } else if (!bMb || (!mbInside(bMb.getBoundingClientRect(), t.clientX, t.clientY) &&
+                    (t.clientX - g.x) * (t.clientX - g.x) + (t.clientY - g.y) * (t.clientY - g.y) > MB_SLOP2)) {
+                    mbCloseSelector();
+                } else {
+                    mbSetPick(-1e6, -1e6);
+                }
+                return;
+            }
+            var dx = t.clientX - g.x, dy = t.clientY - g.y;
+            if (dx * dx + dy * dy <= MB_SLOP2) mbNextPlayer();
+        }
+        /** @param {TouchEvent} e */
+        function mbOnCancel(e) {
+            if (mbGesture && tById(e.changedTouches, mbGesture.id)) mbCancel();
+        }
+        /** @param {{ left: number, right: number, top: number, bottom: number }} r @param {number} x @param {number} y */
+        function mbInside(r, x, y) {
+            return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+        }
+        /** @param {number} x @param {number} y @returns {number} */
+        function mbHit(x, y) {
+            for (var i = 0; i < mbHits.length; i++) if (mbInside(mbHits[i], x, y)) return i;
+            return -1;
+        }
+        /** @param {number} x @param {number} y */
+        function mbSetPick(x, y) {
+            var n = mbHit(x, y);
+            if (n === mbPick || !mbPanel) return;
+            var kids = mbPanel.children;
+            if (mbPick >= 0 && kids[mbPick]) kids[mbPick].classList.remove('pick');
+            mbPick = n;
+            if (n >= 0 && kids[n]) kids[n].classList.add('pick');
+        }
+        /** @param {HTMLElement | null} el @returns {boolean} */
+        function mbVisibleRectEl(el) {
+            return !!(el && !el.hidden && el.style.visibility !== 'hidden' && el.getClientRects().length);
+        }
+        /** @param {HTMLElement | null} el @returns {DOMRect | null} */
+        function mbVisibleRect(el) {
+            if (!mbVisibleRectEl(el)) return null;
+            var r = /** @type {HTMLElement} */ (el).getBoundingClientRect();
+            return r.width > 0 && r.height > 0 ? r : null;
+        }
+        function mbSafeInsets() {
+            var sa = { l: 0, t: 0, r: 0, b: 0 };
+            try {
+                var cs = getComputedStyle(document.documentElement);
+                sa.l = parseFloat(cs.getPropertyValue('--lm-sa-l')) || 0;
+                sa.t = parseFloat(cs.getPropertyValue('--lm-sa-t')) || 0;
+                sa.r = parseFloat(cs.getPropertyValue('--lm-sa-r')) || 0;
+                sa.b = parseFloat(cs.getPropertyValue('--lm-sa-b')) || 0;
+            } catch (e) { }
+            return sa;
+        }
+        function mbViewport() {
+            var v = window.visualViewport;
+            var sa = mbSafeInsets();
+            var l = v ? v.offsetLeft : 0, t = v ? v.offsetTop : 0;
+            var w = v ? v.width : window.innerWidth, h = v ? v.height : window.innerHeight;
+            return {
+                left: l + Math.max(6, sa.l + 4),
+                top: t + Math.max(6, sa.t + 4),
+                right: l + w - Math.max(6, sa.r + 4),
+                bottom: t + h - Math.max(6, sa.b + 4)
+            };
+        }
+        /** @param {number} x @param {number} y @param {number} w @param {number} h */
+        function mbRectAt(x, y, w, h) {
+            return { left: x, top: y, right: x + w, bottom: y + h };
+        }
+        /** @param {{ left: number, top: number, right: number, bottom: number }} a @param {{ left: number, top: number, right: number, bottom: number }} v */
+        function mbFits(a, v) {
+            return a.left >= v.left && a.top >= v.top && a.right <= v.right && a.bottom <= v.bottom;
+        }
+        /** @param {{ left: number, top: number, right: number, bottom: number }} a @param {{ left: number, top: number, right: number, bottom: number }} b @param {number} gap */
+        function mbOverlaps(a, b, gap) {
+            return a.left < b.right + gap && a.right + gap > b.left && a.top < b.bottom + gap && a.bottom + gap > b.top;
+        }
+        /** @returns {string} */
+        function mbOpacity() {
+            return String(prefs.btnOpacity);
+        }
+        /** @returns {number} visible circle diameter inside fixed >=48px hitbox */
+        function mbFaceSize() {
+            return Math.max(24, Math.min(48, Math.round(32 * (prefs.btnScale || 1))));
+        }
+        function mbMakePanel() {
+            if (mbPanel) return;
+            var p = mk('div');
+            p.id = 'lm-mb-mobile-picker';
+            p.hidden = true;
+            p.setAttribute('role', 'group');
+            p.setAttribute('aria-label', T('misc.mobile.mbSelectTitle'));
+            p.setAttribute('data-i18n-aria-label', 'misc.mobile.mbSelectTitle');
+            document.body.appendChild(p);
+            mbPanel = p;
+            for (var i = 0; i < 6; i++) {
+                var el = /** @type {HTMLButtonElement & { _mbSig?: string }} */ (mk('button'));
+                el.type = 'button';
+                el.className = 'lm-mb-mobile-chip';
+                el.hidden = true;
+                el.addEventListener('touchstart', function (e) {
+                    mbConsume(e);
+                    if (!mbOpen || mbGesture || mbChipTap || e.changedTouches.length !== 1) return;
+                    var t = e.changedTouches[0];
+                    mbChipTap = { id: t.identifier, x: t.clientX, y: t.clientY, session: mbPanelSession || mbSession() };
+                    mbSetPick(t.clientX, t.clientY);
+                }, { passive: false });
+                el.addEventListener('touchmove', function (e) {
+                    var t = mbChipTap ? tById(e.changedTouches, mbChipTap.id) : null;
+                    if (!t) return;
+                    mbConsume(e);
+                    mbSetPick(t.clientX, t.clientY);
+                }, { passive: false });
+                el.addEventListener('touchend', function (e) {
+                    var ct = mbChipTap, t = ct ? tById(e.changedTouches, ct.id) : null;
+                    if (!ct || !t) return;
+                    mbConsume(e);
+                    mbChipTap = null;
+                    mbSetPick(-1e6, -1e6);
+                    if (!mbOpen || e.changedTouches.length !== 1 || !mbSameSession(ct.session) || !mbCanInteract()) {
+                        mbCloseSelector();
+                        return;
+                    }
+                    var n = mbHit(t.clientX, t.clientY);
+                    var choice = n >= 0 ? mbChoices[n] : null;
+                    mbCloseSelector();
+                    if (choice) mbSelect(choice, ct.session);
+                }, { passive: false });
+                el.addEventListener('touchcancel', function (e) {
+                    if (mbChipTap && tById(e.changedTouches, mbChipTap.id)) mbCancel();
+                }, { passive: true });
+                el.addEventListener('click', function (e) {
+                    mbConsume(e);
+                    if (e.detail !== 0 || !mbOpen || !mbPanel) return;
+                    var n = Array.prototype.indexOf.call(mbPanel.children, this);
+                    var k = mbChoices[n], session = mbPanelSession;
+                    mbCloseSelector();
+                    mbSelect(k, session);
+                });
+                p.appendChild(el);
+            }
+        }
+        function mbPaintChips() {
+            if (!mbOpen || !mbPanel) return;
+            var active = mbPlayerNo(), pending = mbPendingSlot();
+            for (var i = 0; i < 6; i++) {
+                var el = /** @type {HTMLButtonElement & { _mbSig?: string }} */ (mbPanel.children[i]);
+                var k = mbChoices[i];
+                if (!k) {
+                    if (!el.hidden) { el.hidden = true; el._mbSig = ''; }
+                    continue;
+                }
+                var state = mbStatus(k.p);
+                var col = mbColour(k.slot);
+                var sel = active === k.slot, pend = pending === k.slot;
+                var sig = [k.slot, state, col, sel ? 1 : 0, pend ? 1 : 0].join('|');
+                if (el.hidden) el.hidden = false;
+                if (el._mbSig === sig) continue;
+                el._mbSig = sig;
+                var label = 'P' + k.slot;
+                if (el.textContent !== label) el.textContent = label;
+                el.style.setProperty('--lm-mb-slot', col);
+                el.dataset.state = state;
+                el.classList.toggle('sel', sel);
+                el.classList.toggle('pend', pend);
+                el.setAttribute('aria-pressed', String(sel));
+                var stText = T('game1.hud.mb' + state.charAt(0).toUpperCase() + state.slice(1));
+                el.setAttribute('aria-label', label + ' ' + stText + (pend ? ', ' + T('misc.mobile.mbPending', [k.slot]) : ''));
+            }
+        }
+        function mbPositionPanel() {
+            if (!mbPanel || !bMb) return;
+            var v = mbViewport(), a = bMb.getBoundingClientRect();
+            var w = mbPanel.offsetWidth || 100, h = mbPanel.offsetHeight || 56, g = 6;
+            var x = Math.max(v.left, Math.min(v.right - w, (a.left + a.right - w) / 2));
+            var y = a.top - g - h;
+            if (y < v.top) y = a.bottom + g;
+            y = Math.max(v.top, Math.min(v.bottom - h, y));
+            mbPanel.style.left = Math.round(x) + 'px';
+            mbPanel.style.top = Math.round(y) + 'px';
+        }
+        /** @param {LmMbSession} session @returns {boolean} */
+        function mbOpenSelector(session) {
+            if (!bMb || !mbCanInteract() || !mbSameSession(session)) return false;
+            mbMakePanel();
+            if (!mbPanel) return false;
+            mbChoices.length = 0;
+            for (var s = 1; s <= 6; s++) {
+                var k = mbSnapshot(s);
+                if (k) mbChoices.push(k);
+            }
+            if (mbChoices.length < 2) return false;
+            mbPanelSession = session;
+            mbOpen = true;
+            mbPanel.hidden = false;
+            mbPaintChips();
+            var v = mbViewport(), availW = Math.max(58, v.right - v.left);
+            var cols = Math.min(3, mbChoices.length);
+            if (cols * 44 + (cols - 1) * 8 + 14 > availW) {
+                cols = Math.min(cols, Math.max(1, Math.floor((availW - 14 + 8) / 52)));
+            }
+            mbPanel.style.gridTemplateColumns = 'repeat(' + cols + ',44px)';
+            mbPositionPanel();
+            mbHits.length = 0;
+            for (var i = 0; i < mbChoices.length; i++) mbHits.push(mbPanel.children[i].getBoundingClientRect());
+            bMb.setAttribute('aria-expanded', 'true');
+            if (!mbOutsideOn) {
+                document.addEventListener('touchstart', mbOutside, { capture: true, passive: true });
+                mbOutsideOn = true;
+            }
+            return true;
+        }
+        function mbPlaceTrigger() {
+            if (!bMb || bMb.hidden || mbGesture || mbOpen) return;
+            if (bMb.parentNode !== document.body) {
+                bMb.style.position = 'relative';
+                bMb.style.left = '';
+                bMb.style.top = '';
+                bMb.style.opacity = '';
+                if (!mbEditorOpen()) { bMb.style.visibility = ''; bMb.style.pointerEvents = ''; }
+                return;
+            }
+            if (mbEditorOpen()) bMb.style.pointerEvents = '';
+            bMb.style.position = 'fixed';
+            var v = mbViewport(), w = 48, h = 48, g = 8;
+            /** @type {{ left: number, top: number, right: number, bottom: number }[]} */
+            var obstacles = [];
+            var H = window._lmMobileHost, c = H ? H.controls() : null;
+            if (c) Object.keys(c).forEach(function (id) {
+                if (id === 'multibox') return;
+                var r = mbVisibleRect(c[id]);
+                if (r) obstacles.push(r);
+            });
+            ['minimap-hud', 'leaderboard-hud', 'leaderboard-data', 'top5-hud', 'lm-stats', 'lm-mb-roster', 'lm-replay-bar'].forEach(function (id) {
+                var el = document.getElementById(id), r = mbVisibleRect(el);
+                if (r) obstacles.push(r);
+                if (el && id === 'minimap-hud') {
+                    for (var ci = 0; ci < el.children.length; ci++) {
+                        var kd = /** @type {HTMLElement} */ (el.children[ci]);
+                        if (!kd.classList.contains('hud')) continue;
+                        var kr = mbVisibleRect(kd);
+                        if (kr) obstacles.push(kr);
+                    }
+                }
+            });
+            if (joyZone) obstacles.push({ left: joyZone.l, top: joyZone.t, right: joyZone.r, bottom: joyZone.b });
+            else if (prefs.fixedJoystick) {
+                var fx = window.innerWidth * 0.2, fy = window.innerHeight * 0.7, fr = (JR || 55) + 10;
+                obstacles.push({ left: fx - fr, top: fy - fr, right: fx + fr, bottom: fy + fr });
+            }
+            var f = mbVisibleRect(c && c.feed), s = mbVisibleRect(c && c.split);
+            var a = f || s, cand = [];
+            if (a) {
+                cand.push(mbRectAt(a.left - g - w, a.top + (a.height - h) / 2, w, h));
+                cand.push(mbRectAt(a.right + g, a.top + (a.height - h) / 2, w, h));
+            }
+            if (s) {
+                cand.push(mbRectAt(s.left - g - w, s.top + (s.height - h) / 2, w, h));
+                cand.push(mbRectAt(s.right + g, s.top + (s.height - h) / 2, w, h));
+            }
+            for (var row = 0; row < 3; row++) {
+                for (var col = 0; col < 4; col++) cand.push(mbRectAt(v.right - w - col * (w + g), v.bottom - h - row * (h + g), w, h));
+            }
+            for (var ui = 0; ui < 4; ui++) cand.push(mbRectAt(v.left + ui * (w + g), v.bottom - h, w, h));
+            var chosen = null;
+            for (var j = 0; j < cand.length; j++) {
+                var q = cand[j];
+                if (mbFits(q, v) && !obstacles.some(function (r) { return mbOverlaps(q, r, 6); })) { chosen = q; break; }
+            }
+            bMb.style.visibility = chosen ? 'visible' : 'hidden';
+            bMb.style.pointerEvents = chosen ? '' : 'none';
+            if (chosen) {
+                bMb.style.left = Math.round(chosen.left) + 'px';
+                bMb.style.top = Math.round(chosen.top) + 'px';
+            }
+            bMb.style.opacity = mbOpacity();
+        }
+        function syncMbManageBtn() {
+            var btn = /** @type {HTMLButtonElement | null} */ (sp.querySelector('#lm-mb-manage'));
+            if (!btn) return;
+            var key = mbAttachedCount() >= 2 ? 'misc.mobile.mbManageRoster' : 'misc.mobile.mbManageEnable';
+            btn.setAttribute('data-i18n', key);
+            btn.textContent = T(key);
+        }
+        function mbManageAction() {
+            sp.classList.remove('on');
+            rootL.style.opacity = leftOpacity();
+            var app = window.application;
+            if (!app) return;
+            if (mbAttachedCount() < 2) {
+                if (typeof app.mbEnable === 'function') app.mbEnable();
+                else if (typeof app.multiboxswap === 'function') app.multiboxswap();
+                syncMbIndicator();
+                return;
+            }
+            var statsOff = typeof defaultmapsettings !== 'undefined' && defaultmapsettings.showStats === false;
+            var orig = document.getElementById('stats-hud');
+            if (!statsOff && orig) {
+                var next = orig.style.getPropertyValue('display') !== 'block';
+                orig.style.setProperty('display', next ? 'block' : 'none', 'important');
+                if (next) orig.style.setProperty('z-index', '100', 'important');
+                else orig.style.removeProperty('z-index');
+                if (typeof app.displayStats === 'function') app.displayStats();
+                return;
+            }
+            app._lmMbMobileRoster = !app._lmMbMobileRoster;
+            if (typeof app._lmMbRosterPaint === 'function') {
+                var lm = window.legendmod;
+                app._lmMbRosterPaint(app._lmMbMobileRoster && lm && lm.multiBoxPlayerExists && typeof app._lmMbRosterHtml === 'function' ? app._lmMbRosterHtml() : '');
+            }
+        }
+        function syncMbIndicator() {
+            if (!bMb || !mbFace) { syncMbManageBtn(); return; }
+            var n = mbAttachedCount(), s = mbPlayerNo(), p = mbPendingSlot();
+            var col = mbColour(s), label = n > 1 ? 'P' + s : '\u21C4';
+            var enabled = prefs.mbVisibility !== 'hidden' && (prefs.mbVisibility === 'always' || n > 1);
+            var ed = mbEditorOpen();
+            var show = enabled || ed;
+            if (!show && (mbGesture || mbOpen)) mbCancel();
+            var fs = bMb.parentNode === document.body ? mbFaceSize() : 32;
+            var op = bMb.parentNode === document.body ? mbOpacity() : '';
+            var sig = [label, col, p, show ? 1 : 0, ed ? 1 : 0, fs, op, bMb.parentNode === document.body ? 1 : 0].join('|');
+            if (sig !== mbSig) {
+                mbSig = sig;
+                if (mbFace.textContent !== label) mbFace.textContent = label;
+                mbFace.style.width = fs === 32 ? '' : fs + 'px';
+                mbFace.style.height = fs === 32 ? '' : fs + 'px';
+                bMb.style.setProperty('--lm-mb-slot', col);
+                bMb.dataset.pending = p ? String(p) : '';
+                bMb.hidden = !show;
+                bMb.setAttribute('aria-label', n > 1
+                    ? T('misc.mobile.mbControlled', [label]) + (p ? ', ' + T('misc.mobile.mbPending', [p]) : '')
+                    : T('misc.mobile.mbEnableAction'));
+                mbPlaceTrigger();
+            }
+            if (mbOpen) mbPaintChips();
+            var app = window.application;
+            if (app && app._lmMbMobileRoster) {
+                if (n < 2) {
+                    app._lmMbMobileRoster = false;
+                    if (typeof app._lmMbRosterPaint === 'function') app._lmMbRosterPaint('');
+                } else if (typeof defaultmapsettings !== 'undefined' && defaultmapsettings.showStats === false &&
+                    typeof app._lmMbRosterPaint === 'function' && typeof app._lmMbRosterHtml === 'function') {
+                    app._lmMbRosterPaint(app._lmMbRosterHtml());
+                }
+            }
+            syncMbManageBtn();
+        }
+        function mbOnSwap() {
+            swStart = null;
+            swFiredAt = 0;
+            mbStopClear();
+            mbRebaseHeldAim();
+            syncMbIndicator();
+        }
+        /** @param {{ active?: boolean }} [e] */
+        function mbOnLifecycle(e) {
+            if (mbStopT !== null && e && e.active) mbStopClear();
+            if (mbOpen) {
+                var liveN = 0;
+                for (var s = 1; s <= 6; s++) if (mbPlayer(s)) liveN++;
+                if (!mbSameSession(mbPanelSession) || mbChoices.some(function (k) { return !mbSnapshotValid(k); }) || liveN !== mbChoices.length) {
+                    mbCancel();
+                }
+            }
+            syncMbIndicator();
+        }
+        function buildMbButton() {
+            if (!bMb) {
+                bMb = mk('button');
+                bMb.type = 'button';
+                bMb.id = 'lm-mb-mobile';
+                bMb.className = 'lm-mb-mobile-target lm-nomenu';
+                bMb.setAttribute('aria-expanded', 'false');
+                mbFace = mk('span');
+                mbFace.className = 'lm-mb-mobile-face';
+                bMb.appendChild(mbFace);
+                document.body.appendChild(bMb);
+                bMb.addEventListener('touchstart', mbOnStart, { passive: false });
+                bMb.addEventListener('touchmove', mbOnMove, { passive: false });
+                bMb.addEventListener('touchend', mbOnEnd, { passive: false });
+                bMb.addEventListener('touchcancel', mbOnCancel, { passive: true });
+                bMb.addEventListener('click', function (e) {
+                    mbConsume(e);
+                    if (e.detail === 0 && mbCanInteract()) mbNextPlayer();
+                });
+            } else {
+                mbCancel();
+            }
+            if (!mbListen && window.LMEvents && typeof window.LMEvents.on === 'function') {
+                mbListen = true;
+                var E = window.LMEvents;
+                E.on('multiboxSwap', mbOnSwap);
+                E.on('playerAdded', function () { mbOnLifecycle(); });
+                E.on('playerRemoved', function () { mbOnLifecycle(); });
+                E.on('playerSpawned', function () { mbOnLifecycle(); });
+                E.on('playerDied', function () { mbOnLifecycle(); });
+                E.on('playerDisconnected', function () { mbOnLifecycle(); });
+                E.on('serverChange', function () { mbCancel(); mbClearAim(); syncMbIndicator(); });
+            }
+            mbSig = '';
+            syncMbIndicator();
+        }
         /* optional team ping (the desktop ping hotkeys): tap = "Go here"; hold (or slide) opens a
          * 4-way choice, slide the thumb towards one and lift to send it (lifting without sliding
          * sends nothing). The ping goes where the joystick aims. */
@@ -1160,6 +1825,7 @@
          * again and apply all of it at once, including the switches of this panel */
         function reloadPrefs() {
             releaseHeld();
+            mbCancel();
             readPrefs();
             /* the panel's inputs and its curve select (sp.innerHTML) */
             var q = /** @param {string} id */ function (id) { return /** @type {HTMLInputElement | null} */ (sp.querySelector('#' + id)); };
@@ -1172,10 +1838,14 @@
             setRange('lm-jso', Math.round(prefs.jsOpacity * 100), Math.round(prefs.jsOpacity * 100) + '%');
             setRange('lm-hf', Math.round(prefs.hudFade * 100), Math.round(prefs.hudFade * 100) + '%');
             [['lm-sw', 'swipeSplit'], ['lm-novib', 'muteVibration'], ['lm-stoprel', 'stopOnRelease'], ['lm-taphap', 'tapHaptic'],
-                ['lm-qcmd', 'quickCmds'], ['lm-mbbtn', 'mbButton'], ['lm-pingbtn', 'pingBtn'], ['lm-tdir', 'targetMode'],
+                ['lm-qcmd', 'quickCmds'], ['lm-pingbtn', 'pingBtn'], ['lm-tdir', 'targetMode'],
                 ['lm-fixjs', 'fixedJoystick'], ['lm-lbc', 'lbCompact'], ['lm-zoombtn', 'zoomBtns'], ['lm-freespec', 'freeSpecBtn'],
                 ['lm-respbtn', 'respawnBtn']
             ].forEach(function (c) { var el = q(c[0]); if (el) el.checked = !!prefs[c[1]]; });
+            var mbVisEl = /** @type {HTMLSelectElement | null} */ (sp.querySelector('#lm-mbvis'));
+            if (mbVisEl) mbVisEl.value = prefs.mbVisibility;
+            var mbModeEl = /** @type {HTMLSelectElement | null} */ (sp.querySelector('#lm-mbmode'));
+            if (mbModeEl) mbModeEl.value = prefs.mbMode;
             /* sync response curve dropdown */
             var jrcEl = q('lm-jrc'); if (jrcEl) jrcEl.value = prefs.jsResponseCurve;
             if (prefs.targetMode) jHide();
@@ -1430,6 +2100,8 @@
          * through a 2 s check when its change was missed), so a Feed held there kept feeding. Keys and
          * gamepad buttons are not touched (feedStop only ends the feed the Feed button started). */
         function releaseHeld() {
+            mbCancel();
+            mbClearAim();
             feedStop();
             if (jId !== null) { jId = null; jHide(); }
             pOn = false; pDist = 0; swStart = null; chatDismissId = null; downAt = {}; restIds = {};
@@ -1443,6 +2115,7 @@
          * opening does not take the screen away, but a Feed held through it kept feeding under the
          * keyboard */
         function releaseActions() {
+            mbCancel();
             feedStop();
             if (_cancelPing) _cancelPing();
         }
@@ -1577,15 +2250,112 @@
         /* Every single-finger canvas touch is also the joystick, so a swipe only counts when the
          *  "Flick split" setting is on (off by default) and the finger is lifted quickly: a normal
          *  steering drag is held longer than SW_MAX_MS and never splits. */
-        var swStart = /** @type {{ x: number, y: number, id: number, t: number } | null} */ (null);
+        /** @typedef {{ x: number, y: number, id: number, t: number, focus: number, session: LmMbSession | null, snap: LmMbSlotSnap | null, life: number, legacyUnit: number }} LmMbSwipe */
+        var swStart = /** @type {LmMbSwipe | null} */ (null);
         var swFiredAt = 0; /* last flick split (Stop on release waits for its second split) */
         var SW_THRESH = 50; // min px to count as swipe
         var SW_MAX_MS = 250; // a flick: lifted within this time
+        var mbAim = /** @type {LmMbAim | null} */ (null);
+        var mbJoySeq = 0;
+        var mbStopT = /** @type {number | null} */ (null);
+        function mbStopClear() {
+            if (mbStopT !== null) { clearTimeout(mbStopT); mbStopT = null; }
+        }
+        function mbClearAim() {
+            mbAim = null;
+            mbJoySeq++;
+            mbStopClear();
+        }
+        function mbFocusSeq() {
+            var r = typeof mbRegistry === 'function' ? mbRegistry() : window.lmMbPlayers;
+            return r ? (+r.focusSeq || 0) : 0;
+        }
+        /** @returns {LmMbInputStamp} */
+        function mbInputStamp() {
+            var hasReg = typeof mbRegistry === 'function' && !!mbRegistry();
+            var slot = typeof mbPlayerNo === 'function' ? mbPlayerNo() : 1;
+            var snap = typeof mbSnapshot === 'function' ? mbSnapshot(slot) : null;
+            var p = snap ? snap.p : (typeof mbPlayer === 'function' ? mbPlayer(slot) : null);
+            var lm = window.legendmod;
+            return {
+                session: typeof mbSession === 'function' ? mbSession() : { main: lm, gen: lm && lm._connectSeq ? +lm._connectSeq : 0 },
+                seq: mbFocusSeq(),
+                slot: snap,
+                life: typeof mbLife === 'function' ? mbLife(p) : (p ? (+(/** @type {LmMbUnit} */ (p)._lmLife || 0)) : 0),
+                joy: mbJoySeq,
+                legacyUnit: hasReg ? 0 : (+(window.multiboxPlayerEnabled || 0))
+            };
+        }
+        /** @param {LmMbInputStamp | null | undefined} k @returns {boolean} */
+        function mbInputValid(k) {
+            if (!k || k.joy !== mbJoySeq || k.seq !== mbFocusSeq()) return false;
+            if (typeof mbSameSession === 'function' && !mbSameSession(k.session)) return false;
+            if (typeof mbRegistry === 'function' && mbRegistry()) {
+                return !!k.slot && typeof mbSnapshotValid === 'function' && mbSnapshotValid(k.slot) &&
+                    (typeof mbLife === 'function' ? mbLife(k.slot.p) : 0) === k.life;
+            }
+            return (+(window.multiboxPlayerEnabled || 0)) === k.legacyUnit;
+        }
+        /** @param {LmMbSwipe | null} s @returns {boolean} */
+        function mbSwipeFocusValid(s) {
+            if (!s || s.focus !== mbFocusSeq()) return false;
+            if (typeof mbSameSession === 'function' && !mbSameSession(s.session)) return false;
+            if (typeof mbRegistry === 'function' && mbRegistry()) {
+                return !!s.snap && typeof mbSnapshotValid === 'function' && mbSnapshotValid(s.snap) &&
+                    (typeof mbLife === 'function' ? mbLife(s.snap.p) : 0) === s.life;
+            }
+            return (+(window.multiboxPlayerEnabled || 0)) === s.legacyUnit;
+        }
+        /** @param {number} dx @param {number} dy */
+        function mbAimAt(dx, dy) {
+            var cp = typeof window.lmPlayerPoint === 'function' ? window.lmPlayerPoint(false, true, cellPt) : null;
+            mouseAt((cp ? cp.x : window.innerWidth / 2) + dx, (cp ? cp.y : window.innerHeight / 2) + dy);
+        }
+        /** @param {Touch} t @returns {boolean} */
+        function mbAimFromTouch(t) {
+            if (prefs.targetMode) {
+                mbAim = { id: jId, target: true, x: t.clientX, y: t.clientY };
+                mouseAt(t.clientX, t.clientY);
+                return true;
+            }
+            var rx0 = t.clientX - org.x, ry0 = t.clientY - org.y;
+            var rawD = Math.sqrt(rx0 * rx0 + ry0 * ry0);
+            /* M4: Dead zone — movements inside the threshold are ignored */
+            if (rawD < 8) return false;
+            var dx = rx0 * prefs.jsSensitivity;
+            var dy = ry0 * prefs.jsSensitivity;
+            /* Response curve: modify distance scaling while preserving direction. */
+            if (prefs.jsResponseCurve !== 'linear' && rawD > 0) {
+                var maxR = JR > 0 ? JR : 55;
+                var t0 = Math.min(rawD / maxR, 1);
+                var curved = prefs.jsResponseCurve === 'ease' ? t0 * t0 * (3 - 2 * t0) : (t0 * t0);
+                var factor = curved / t0;
+                dx *= factor; dy *= factor;
+            }
+            mbAim = { id: jId, target: false, x: dx, y: dy };
+            mbAimAt(dx, dy);
+            return true;
+        }
+        function mbRebaseHeldAim() {
+            var a = mbAim;
+            if (!a || jId === null || a.id !== jId || pOn || chatOn || document.hidden ||
+                (typeof isMenuVisible === 'function' && isMenuVisible()) ||
+                (typeof mbEditorOpen === 'function' && mbEditorOpen()) ||
+                (typeof replayBarShown === 'function' && replayBarShown()) ||
+                window._lmEvReplayOn || (window.LMPractice && window.LMPractice.on)) return;
+            if (typeof mbRegistry === 'function' && mbRegistry() && typeof window.lmMbCanSteer === 'function') {
+                var p = typeof mbPlayer === 'function' && typeof mbPlayerNo === 'function' ? mbPlayer(mbPlayerNo()) : null;
+                if (!p || !window.lmMbCanSteer(p)) return;
+            }
+            if (a.target) mouseAt(a.x, a.y);
+            else mbAimAt(a.x, a.y);
+        }
         canvas.addEventListener('touchstart', function (e) {
             if (chatOn || e.targetTouches.length !== 1 || !prefs.swipeSplit) { swStart = null; return; }
             var t = e.changedTouches[0];
             if (t.clientX < window.innerWidth * 0.5) {
-                swStart = { x: t.clientX, y: t.clientY, id: t.identifier, t: Date.now() };
+                var st = mbInputStamp();
+                swStart = { x: t.clientX, y: t.clientY, id: t.identifier, t: Date.now(), focus: st.seq, session: st.session, snap: st.slot, life: st.life, legacyUnit: st.legacyUnit };
             } else {
                 swStart = null;
             }
@@ -1598,7 +2368,7 @@
                 if (t.identifier !== swStart.id) continue;
                 var dx = t.clientX - swStart.x;
                 var dy = t.clientY - swStart.y;
-                if (!prefs.swipeSplit || Date.now() - swStart.t > SW_MAX_MS) { swStart = null; break; }
+                if (!prefs.swipeSplit || Date.now() - swStart.t > SW_MAX_MS || !mbSwipeFocusValid(swStart)) { swStart = null; break; }
                 // swipe right → split
                 if (dx > SW_THRESH && Math.abs(dy) < dx) {
                     swFiredAt = Date.now();
@@ -1638,6 +2408,7 @@
             /* rotated with the thumb down: the old centre is in the other orientation's
              * coordinates (the cell jumped to a wrong direction) - start again on the next touch */
             if (jId !== null) { jId = null; jHide(); }
+            mbClearAim();
             pOn = false;
         });
 
@@ -1656,6 +2427,7 @@
             var t = e.changedTouches[0];
             /* a joystick zone from the control editor: the joystick starts only inside it */
             if (!inJoyZone(t.clientX, t.clientY)) return;
+            mbClearAim();
             jId = t.identifier;
             /* M4: Fixed joystick uses a constant origin at bottom-left quarter;
              * floating joystick appears where the thumb lands */
@@ -1667,7 +2439,11 @@
                 org.x = t.clientX; org.y = t.clientY;
             }
             /* Direction on touch: the cell goes toward the touch point, no joystick shown */
-            if (prefs.targetMode) { mouseAt(t.clientX, t.clientY); return; }
+            if (prefs.targetMode) {
+                mbAim = { id: jId, target: true, x: t.clientX, y: t.clientY };
+                mouseAt(t.clientX, t.clientY);
+                return;
+            }
             /* no mouseAt(thumb position) here: it turned the cell toward wherever the thumb
              * landed (usually bottom-left) on every re-grip; keep the last direction until the
              * thumb moves */
@@ -1682,12 +2458,21 @@
                 if (e.changedTouches[i].identifier === jId) {
                     jId = null;
                     jHide();
+                    mbClearAim();
                     /* optional (like agar.io "Stop on Release"): point at the cell you control (mouseAtCell) */
                     if (prefs.stopOnRelease) {
                         if (Date.now() - swFiredAt < 50) {
                             /* a flick split just fired: its second (double) split is sent ~40 ms later
                              * toward the current pointer, so centre after it; skip if the thumb is back */
-                            setTimeout(function () { if (jId === null) mouseAtCell(); }, 120);
+                            var stopStamp = mbInputStamp();
+                            mbStopT = setTimeout(function () {
+                                mbStopT = null;
+                                if (jId === null && mbInputValid(stopStamp) &&
+                                    !(typeof isMenuVisible === 'function' && isMenuVisible()) &&
+                                    !document.hidden && !(typeof mbEditorOpen === 'function' && mbEditorOpen())) {
+                                    mouseAtCell();
+                                }
+                            }, 120);
                         } else mouseAtCell();
                     }
                     break;
@@ -1698,6 +2483,7 @@
         canvas.addEventListener('touchcancel', function () {
             jId = null;
             jHide();
+            mbClearAim();
             /* system gesture / call during a pinch left it on (stale zoom jump, frozen steering) */
             pOn = false; pDist = 0; swStart = null; downAt = {}; restIds = {};
         }, { passive: true });
@@ -1708,35 +2494,8 @@
             if (pOn) return;
             var t = tById(e.changedTouches, jId);
             if (!t) return;
-            /* Direction on touch: the finger is the cursor (released = last direction kept) */
-            if (prefs.targetMode) { mouseAt(t.clientX, t.clientY); return; }
-
-            // Both modes use virtual joystick scaling
-            var rx0 = t.clientX - org.x, ry0 = t.clientY - org.y;
-            var rawD = Math.sqrt(rx0 * rx0 + ry0 * ry0);
-            /* M4: Dead zone — movements inside the threshold are ignored */
-            if (rawD < 8) return;
-
-            var dx = rx0 * prefs.jsSensitivity;
-            var dy = ry0 * prefs.jsSensitivity;
-            /* Response curve: modify distance scaling while preserving direction.
-             * 'linear' = no change; 'ease' = gentle start, faster mid; 'aggressive' = fast near edge */
-            if (prefs.jsResponseCurve !== 'linear' && rawD > 0) {
-                var maxR = JR > 0 ? JR : 55;
-                var t0 = Math.min(rawD / maxR, 1);
-                var curved = prefs.jsResponseCurve === 'ease' ? t0 * t0 * (3 - 2 * t0) : (t0 * t0);
-                var factor = curved / t0; /* preserves direction, scales magnitude */
-                dx *= factor; dy *= factor;
-            }
-            /* no "/ asp": the game maps both cursor axes with the same scale
-             * (screenDX / viewScale, screenDY / viewScale), so dividing x by the screen aspect
-             * bent every diagonal toward vertical (45 deg became about 65 deg on a 20:9 phone) */
-            /* around the cell you control on screen, not the screen centre: with "View on middle
-             * of the players" the camera is between the players (lmPlayerPoint) */
-            var cp = typeof window.lmPlayerPoint === 'function' ? window.lmPlayerPoint(false, true, cellPt) : null;
-            var cx = (cp ? cp.x : window.innerWidth / 2) + dx;
-            var cy = (cp ? cp.y : window.innerHeight / 2) + dy;
-            mouseAt(cx, cy);
+            if (!mbAimFromTouch(t)) return;
+            if (prefs.targetMode) return;
 
             var rx = t.clientX - org.x, ry = t.clientY - org.y;
             var d = Math.sqrt(rx * rx + ry * ry);
@@ -1827,7 +2586,7 @@
                 if (chatDismissId !== null && tById(e.targetTouches, chatDismissId)) return;
                 pOn = true;
                 pDist = dist(e.targetTouches[0], e.targetTouches[1]);
-                jHide(); jId = null;
+                jHide(); jId = null; mbClearAim();
             }
         }, { passive: true });
 
@@ -1922,6 +2681,7 @@
                 /* pinch over with one finger still down: that finger steers again */
                 if (pOn && e.targetTouches.length === 1 && jId === null && !chatOn && inJoyZone(e.targetTouches[0].clientX, e.targetTouches[0].clientY)) {
                     var t = e.targetTouches[0];
+                    mbClearAim();
                     jId = t.identifier;
                     /* B2: use the same origin logic as the initial touchstart so a
                      * fixed joystick stays fixed after a pinch gesture ends */
@@ -1932,7 +2692,8 @@
                     } else {
                         org.x = t.clientX; org.y = t.clientY;
                     }
-                    if (!prefs.targetMode) jShow(org.x, org.y, prefs.fixedJoystick ? t.clientX : org.x, prefs.fixedJoystick ? t.clientY : org.y);
+                    if (prefs.targetMode) mbAim = { id: jId, target: true, x: t.clientX, y: t.clientY };
+                    else jShow(org.x, org.y, prefs.fixedJoystick ? t.clientX : org.x, prefs.fixedJoystick ? t.clientY : org.y);
                 }
                 pOn = false; pDist = 0;
             }
@@ -2181,6 +2942,8 @@
                      * (#top5-hud), which sits over their top rows */
                     if (expanded) orig.style.setProperty('z-index', '100', 'important');
                     else orig.style.removeProperty('z-index');
+                    var app = window.application;
+                    if (app && typeof app.displayStats === 'function') app.displayStats();
                 }
             }, { passive: false });
 
@@ -2317,6 +3080,7 @@
             /* controls placed in the control editor are not in these groups: they only get
              * clamped to the (maybe rotated or resized) screen */
             layoutRefresh();
+            if (typeof mbPlaceTrigger === 'function') mbPlaceTrigger();
             fitLeaderboard();
         }
 
@@ -2445,6 +3209,17 @@
             else if (id === 'x16') smallR.appendChild(el);
             else if (id === 'menu') rootL.insertBefore(el, rootL.firstChild);
             else if (id === 'gear') drawer.insertBefore(el, sp);
+            else if (id === 'multibox') {
+                if (el.parentNode !== document.body) document.body.appendChild(el);
+                el.style.position = 'fixed';
+                el.style.left = '';
+                el.style.top = '';
+                el.style.visibility = '';
+                el.style.pointerEvents = '';
+                el.style.opacity = '';
+                el.style.transform = '';
+                mbPlaceTrigger();
+            }
             else drawerInsert(el);
         }
         var edLoading = false, edQueue = /** @type {(() => void)[]} */ ([]);
@@ -2493,10 +3268,15 @@
                 releaseHeld();
                 mouseAtCell();
             },
+            syncMultibox: function () {
+                mbSig = '';
+                syncMbIndicator();
+            },
             openEditor: openEditor
         };
         try { if (localStorage.getItem('lm-mobile-layouts')) loadEditor(); } catch (e) { }
 
+        buildMbButton();
         repositionButtons();
         /* M6: Use ResizeObserver on the minimap and canvas for immediate layout updates,
          * with a 5s fallback poll for edge cases (HUD editor, game state changes). */
@@ -2656,6 +3436,7 @@
                  * keyboard where the keyboard only shrinks the visual viewport (iOS, new Chrome) */
                 var mb = document.getElementById('message-box');
                 if (kbHeight > 100) {
+                    if (mbOpen || mbGesture) mbCancel();
                     // Keyboard is open — shift the chat input above it
                     if (mb) { mb.style.setProperty('bottom', (kbHeight + 8) + 'px', 'important'); mb.style.setProperty('top', 'auto', 'important'); }
                 } else {
