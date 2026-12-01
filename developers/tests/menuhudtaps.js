@@ -44,6 +44,12 @@ const topHtml = '<canvas id="canvas" style="position:fixed;left:0;top:0;width:80
 /* the real marker of the plain notices (LMmobile.js boot, phoneNotices); none in an older file */
 const ni = mob.indexOf('        (function phoneNotices() {'), nj = mob.indexOf('\n        })();', ni);
 const notesJs = ni >= 0 && nj >= 0 ? mob.slice(ni, nj + 14) : '';
+/* a ResizeObserver stand-in (a --dump-dom page draws no frame after load, so a real one never
+ * reports): the elements it watches, and its callback for the probe to call */
+const roStub = 'window.ResizeObserver = function (cb) { this.els = []; this.cb = cb; window.__lmRo = this; };' +
+    'ResizeObserver.prototype.observe = function (e) { if (this.els.indexOf(e) < 0) this.els.push(e); };' +
+    'ResizeObserver.prototype.unobserve = function (e) { var i = this.els.indexOf(e); if (i >= 0) this.els.splice(i, 1); };' +
+    'ResizeObserver.prototype.disconnect = function () { this.els = []; };';
 function topProbe() {
     document.getElementById('menu').style.display = 'none';
     var R = function (id) { return document.getElementById(id).getBoundingClientRect(); };
@@ -58,6 +64,16 @@ function topProbe() {
     };
     var ids = ['target-panel-hud', 'target-player', 'lm-event-banner', 't1', 't2'], res = {};
     res.play = snap(ids);
+    /* a notice that grows without a child change (a late image): the size observer on the marked
+     * notices (the page's stand-in, its callback called as the browser would) moves the next one down */
+    var ro = window.__lmRo, t1 = document.getElementById('t1'), gap = function () { return Math.round(R('t2').top - R('t1').bottom); };
+    res.watched = ro ? ro.els.map(function (e) { return e.id; }).join() : '-';
+    t1.style.height = '90px';
+    res.grow = [gap()];
+    if (ro) ro.cb([]);
+    res.grow.push(gap());
+    t1.style.height = '';
+    if (ro) ro.cb([]);
     document.getElementById('lm-pr-hud').style.display = 'flex';
     res.practice = snap(ids.concat('lm-pr-hud'));
     /* a HUD layout that places the popups (its rule as hudeditor.js writes it): the notices stay in it */
@@ -88,7 +104,7 @@ fs.writeFileSync(page, '<!doctype html><html><head><style>' + topBase + '</style
     'mm.style.setProperty("pointer-events", "none", "important"); out.push(hit());' +
     'document.body.classList.remove("lm-menu"); mm.style.setProperty("pointer-events", "auto", "important"); out.push(hit());' +
     'document.body.setAttribute("data-r", out.join("|"));' +
-    '</script>' + topHtml + '<script>' + notesJs + '</script><script>(' + topProbe.toString() + ')();</script></body></html>');
+    '</script>' + topHtml + '<script>' + roStub + '</script><script>' + notesJs + '</script><script>(' + topProbe.toString() + ')();</script></body></html>');
 let dom = '';
 /* no internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
 const guard = require('./lib/offline.js').guard('menuhudtaps');
@@ -110,6 +126,7 @@ check('playing: a plain notice sits at the top centre, the next one below it', !
 check('playing: a chat popup stays bottom left', !!t && t.play.chat[0] === 10 && t.play.chat[1] === 86 + 6, T);
 check('playing, popups shown: a thumb in the lower left (the joystick) reaches the game, a notice keeps its own tap', !!t && t.play.joy === 'canvas' && t.play.toast === 't1', T);
 check('top centre column: target buttons, target name, event banner, plain notices (and the Practice bar) do not overlap', !!t && !t.play.overlaps.length && !t.practice.overlaps.length, T);
+check('playing: the plain notices (not the chat popup) are watched for size; one that grows moves the next one below it', !!t && t.watched === 't1,t2' && t.grow[0] < 0 && t.grow[1] === 6, T);
 check('target buttons are at least 27 px on the screen', !!t && t.play.link >= 27, T);
 check('a HUD layout that places the popups keeps the notices where it puts them', !!t && t.laid.join() === '300,20,300,20', T);
 check('menu open: all popups stay bottom left', !!t && t.menu[0] === 10 && t.menu[1] === 86, T);

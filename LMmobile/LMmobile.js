@@ -369,18 +369,27 @@
          * (#lm-hud-layout) keeps them all where it puts them: no popup is marked then. ── */
         (function phoneNotices() {
             var box = /** @type {HTMLElement | null} */ (null), obs = /** @type {MutationObserver | null} */ (null);
+            /* a marked notice that grows or shrinks without a child change (a late image or font, a
+             * style) moves the ones below it: a ResizeObserver on each marked notice (its callback
+             * comes once per frame, with every notice that changed); a notice that is no longer
+             * marked or no longer in the container is let go */
+            var ro = typeof ResizeObserver === 'function' ? new ResizeObserver(function () { lmPhNotesPlace(); }) : null;
+            var sized = /** @type {HTMLElement[]} */ ([]);
             function lmPhNotesPlace() {
                 var c = document.getElementById('toast-container');
-                if (!c) return;
                 var hl = document.getElementById('lm-hud-layout');
                 var laid = !!hl && /#toast-container\{[^}]*position:fixed/.test(hl.textContent || '');
-                var y = 0;
-                for (var i = 0; i < c.children.length; i++) {
+                var y = 0, marked = /** @type {HTMLElement[]} */ ([]);
+                for (var i = 0; c && i < c.children.length; i++) {
                     var t = /** @type {HTMLElement} */ (c.children[i]);
                     var note = !laid && !t.querySelector('.message-nick,.command-nick');
                     t.classList.toggle('lm-ph-note', note);
-                    if (note) { t.style.setProperty('--lm-ph-ny', y + 'px'); y += t.offsetHeight + 6; }
+                    if (note) { t.style.setProperty('--lm-ph-ny', y + 'px'); y += t.offsetHeight + 6; marked.push(t); }
                 }
+                if (!ro) return;
+                for (var j = 0; j < sized.length; j++) if (marked.indexOf(sized[j]) < 0) ro.unobserve(sized[j]);
+                for (var k = 0; k < marked.length; k++) if (sized.indexOf(marked[k]) < 0) ro.observe(marked[k]);
+                sized = marked;
             }
             /* toastr makes the container with the first popup and removes it with the last */
             function lmPhNotesWatch() {
@@ -389,7 +398,8 @@
                 box = c;
                 if (obs) obs.disconnect();
                 obs = null;
-                if (c) { obs = new MutationObserver(lmPhNotesPlace); obs.observe(c, { childList: true, subtree: true }); lmPhNotesPlace(); }
+                if (c) { obs = new MutationObserver(lmPhNotesPlace); obs.observe(c, { childList: true, subtree: true }); }
+                lmPhNotesPlace(); /* without a container: lets the notices of the old one go */
             }
             new MutationObserver(lmPhNotesWatch).observe(document.body, { childList: true });
             window.addEventListener('resize', lmPhNotesPlace);
