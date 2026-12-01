@@ -134,31 +134,57 @@ if (!window.recovery) {
         var socketsEach = function (fn) {
             for (var i = 0; this.sockets.length > i; i++) fn(this.sockets[i], i);
         }.bind(this);
-        this.close = function () {};
+        var _lmClosed = false;
+        this._lmClosed = false;
+        function packetForSocket(buffer, socket) {
+            if (Object.prototype.toString.call(buffer) !== '[object ArrayBuffer]' || !buffer.byteLength) return null;
+            var view = new DataView(buffer);
+            var op = view.getUint8(0);
+            var idOffset = op === 100 ? 2 : (op === 20 || op === 30 ? 1 : -1);
+            if (idOffset < 0) return buffer;
+            if (view.byteLength < idOffset + 4) return null;
+            var copy = buffer.slice(0);
+            new DataView(copy).setUint32(idOffset, (socket && socket.playerID) || 0, true);
+            return copy;
+        }
+        this.close = function () {
+            if (_lmClosed) return;
+            _lmClosed = true;
+            self._lmClosed = true;
+            self.readyState = 3;
+            self.cached = {};
+            socketsEach(function (s) {
+                clearTimeout(s._lmRetryTimer);
+                s._lmRetryTimer = null;
+                clearTimeout(s.imAliveTimer);
+                s.imAliveTimer = null;
+                s.onopen = s.onmessage = s.onclose = s.onerror = null;
+                s.queue.length = 0;
+                if (s.readyState < 2) {
+                    try { s.close(); } catch (e) { }
+                }
+            });
+            if (window.ogarioWS === self) window.ogarioWS = null;
+        };
         this.newOnmsg = function (event) {
+            if (_lmClosed || !this || self.sockets.indexOf(this) < 0) return;
             var t = 11808;
             var p = 40;
-            //console.log('newOnmsg',this)
-            var ev = {
-                data: event.data
-            };
+            if (!event || Object.prototype.toString.call(event.data) !== '[object ArrayBuffer]' || event.data.byteLength < 1) return;
             var message = new DataView(event.data);
             var opcode = message.getUint8(0);
             try {
                 switch (opcode) {
                     case 0:
+                        if (message.byteLength < 5) return;
                         this.playerID = message.getUint32(1, true);
-                        //console.log(this.master,'ID',message.getUint32(1, true),ev.data)
-                        if (this.master && self.sockets[0].isOpened()) {
+                        if (typeof self.settedOnmsg === 'function' && (this.master || !(self.sockets[0] && self.sockets[0].isOpened()))) {
                             self.settedOnmsg(event);
-                        } else {
-                            !self.sockets[0].isOpened() && self.settedOnmsg(event);
                         }
-
-                        break;
+                        return;
                     //todo: hello server toast
                     case 100:
-                        if (!this.master && self.sockets[0].isOpened() && message.getInt16(p) == t)
+                        if (!this.master && self.sockets[0] && self.sockets[0].isOpened() && message.byteLength >= p + 2 && message.getInt16(p) == t)
                             try {
                                 display(p + 6, message);
                             } catch (e) {
@@ -167,10 +193,10 @@ if (!window.recovery) {
                     case 20:
                     case 30:
                     case 100:
-                        if (!this.master && self.sockets[0].isOpened()) return;
+                        if (!this.master && self.sockets[0] && self.sockets[0].isOpened()) return;
                         break;
                 }
-                self.settedOnmsg(event);
+                if (typeof self.settedOnmsg === 'function') self.settedOnmsg(event);
             } catch (e) {
                 //console.error('Opcode',opcode,message)
             }
@@ -187,6 +213,7 @@ if (!window.recovery) {
 
         this.send = function (data) {
             var message = new DataView(data);
+            if (self._lmClosed || !message.byteLength) return;
             var opcode = message.getUint8(0);
             switch (opcode) {
                 case 3:
@@ -198,42 +225,43 @@ if (!window.recovery) {
                 case 17:
                 case 18:
                 case 20:
-                    self.cached[opcode] = message;
+                    self.cached[opcode] = new DataView(message.buffer.slice(0));
                     break;
             }
 
             socketsEach(function (s, i) {
-                //set original playerid
+                if (s.readyState !== undefined && s.readyState !== 1) {
+                    /* Drop transient positions and ephemeral chat while disconnected; only bound
+                     * connecting-time handshake writes so outage loops cannot grow queues unbounded. */
+                    if (s.readyState === 0 && (opcode === 0 || opcode === 5) && s.queue.length < 32) {
+                        s.queue.push(message.buffer.slice(0));
+                    }
+                    return;
+                }
+                if (s.readyState !== undefined && s.queue.length >= 512) return;
                 s.queue.push(message.buffer);
             });
 
             this.sendAll();
         }.bind(this);
 
-        /*setInterval(function(){
-            var pid = 0
-            if(self.sockets[0] && self.sockets[0].playerID) {pid = self.sockets[0].playerID} else
-            if(self.sockets[1] && self.sockets[1].playerID) {pid = self.sockets[1].playerID} else {pid = 1122}
-                
-            var pid = 1024
-            var vv = new DataView(new ArrayBuffer(5))
-            vv.setUint32(1,pid,true)
-            self.settedOnmsg && self.settedOnmsg({data:vv.buffer})
-        },2000)*/
-
         this.sendAll = function () {
+            if (_lmClosed) return;
             socketsEach(
                 function (s) {
                     if (s.readyState != 1) return;
                     for (; s.queue.length > 0; ) {
                         var data = s.queue.shift();
-
-                        var message = new DataView(data);
-                        var opcode = message.getUint8(0);
-                        if (opcode == 20 || opcode == 30 || opcode == 100)
-                            message.setUint32(opcode == 100 ? 2 : 1, s.playerID, true);
-
-                        s.send(message.buffer);
+                        var out = packetForSocket(data, s);
+                        if (!out) continue;
+                        try {
+                            s.send(out);
+                        } catch (e) {
+                            if (s.readyState < 2) {
+                                try { s.close(); } catch (eClose) { }
+                            }
+                            break;
+                        }
                     }
                 }.bind(this)
             );
@@ -251,6 +279,7 @@ if (!window.recovery) {
         var socketInit = function (s, i) {
             var _lmRetryDelay = 0; /* per relay socket, survives reconnects */
             var socketCloseListener = function () {
+                if (_lmClosed) return;
                 var so = (self.sockets[i] = new self.WebSocket(s, weirdoitem ? weirdoitem : undefined));
                 so.master = (self.sockets.length === 1) || (masterid == i); //(s.indexOf('ogario.eu') > -1)
                 so.playerID = 0;
@@ -261,30 +290,54 @@ if (!window.recovery) {
                     return so.readyState == so.OPEN;
                 };
                 so.imAliveTimer = null;
+                so._lmRetryTimer = null;
                 so.imAlive = function () {
+                    clearTimeout(so.imAliveTimer);
                     so.imAliveTimer = setTimeout(function () {
-                        so.imAlive();
-                        so.send(1);
+                        so.imAliveTimer = null;
+                        if (_lmClosed || self.sockets[i] !== so || so.readyState !== 1) return;
+                        try {
+                            so.send(1);
+                            so.imAlive();
+                        } catch (e) {
+                            if (so.readyState < 2) {
+                                try { so.close(); } catch (eClose) { }
+                            }
+                        }
                     }, 25 * 1000);
                 };
 
                 so.onopen = function () {
+                    if (_lmClosed || self.sockets[i] !== so) return;
                     _lmRetryDelay = 0;
+                    if (so.master && typeof self.onopen === 'function') self.onopen();
                     for (var opcode in self.cached) {
-                        so.send(self.cached[opcode].buffer);
+                        var op = Number(opcode);
+                        if (op === 20) continue; /* metadata waits for opcode 0 ID assignment */
+                        var out = packetForSocket(self.cached[opcode].buffer, so);
+                        if (out && !_lmClosed && self.sockets[i] === so && so.readyState === 1) {
+                            try { so.send(out); } catch (e) { break; }
+                        }
                     }
-                    so.master && self.onopen();
-                    so.imAlive();
+                    self.sendAll();
+                    if (!_lmClosed && self.sockets[i] === so && so.readyState === 1) so.imAlive();
                 };
                 so.onclose = function () {
+                    if (_lmClosed || self.sockets[i] !== so) return;
                     //console.log('[Router]: disconnected', s);
                     so.playerID = 0;
                     clearTimeout(so.imAliveTimer);
+                    so.imAliveTimer = null;
                     /* back off while the relay is down (5 s, 10 s, 20 s ... 60 s) instead of
                      * a failed connection every 5 s forever; reset after a successful open */
                     var _lmDelay = Math.min(60000, (_lmRetryDelay || 2500) * 2);
                     _lmRetryDelay = _lmDelay;
-                    setTimeout(socketCloseListener, _lmDelay);
+                    clearTimeout(so._lmRetryTimer);
+                    so._lmRetryTimer = setTimeout(function () {
+                        so._lmRetryTimer = null;
+                        if (_lmClosed || self.sockets[i] !== so) return;
+                        socketCloseListener();
+                    }, _lmDelay);
                 };
             };
             socketCloseListener();
@@ -313,7 +366,9 @@ if (!window.recovery) {
         //this.sockets.push("wss://map-srv.fly.dev/ws"+query);
 
         window.ogarioWS = this;
-        window.WebSocket = this.WebSocket;
+        /* Restore the native constructor only if this wrapper still owns the global.
+         * application remembers this constructor for later team relay replacements. */
+        if (window.WebSocket === ws) window.WebSocket = this.WebSocket;
         masterid--;
         socketsEach(socketInit);
 

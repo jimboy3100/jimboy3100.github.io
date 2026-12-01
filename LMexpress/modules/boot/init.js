@@ -11,9 +11,49 @@
 
     /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
-    LM.boot = LM.boot || {};
-    /* what this file calls on LM.boot (set by dom-setup.js / event-bindings.js; LM.boot is seeded above) */
-    /** @typedef {{ buildDom?: (modVersion: string) => void, bindEvents?: () => void, snapshotThemeInputs?: () => void }} LmBootReads */
+    var boot = LM.boot = LM.boot || {};
+
+    /** @type {LmBootInitState} */
+    var initState = 'idle';
+    /** @type {MutationObserver | null} */
+    var initObserver = null;
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    var initTimer = null;
+    /** @type {HTMLElement | null} */
+    var initRoot = null;
+    var INIT_DOM_WAIT_MS = 15000;
+
+    /** @param {LmBootInitState} state */
+    function publishInitState(state) {
+        initState = state;
+        boot.initState = state;
+    }
+
+    function stopInitWait() {
+        if (initObserver) {
+            try { initObserver.disconnect(); } catch (e) { }
+            initObserver = null;
+        }
+        if (initTimer !== null) {
+            clearTimeout(initTimer);
+            initTimer = null;
+        }
+        initRoot = null;
+    }
+
+    /** @param {unknown} error */
+    function failInitState(error) {
+        stopInitWait();
+        publishInitState('failed');
+        boot.initError = String(error && typeof error === 'object' && 'message' in error && error.message ? error.message : error);
+        console.error('[LM boot] initialization failed', error);
+    }
+
+    if (boot.requiredFailed) {
+        failInitState(new Error('Required module failed to load: ' + boot.requiredFailed));
+    } else {
+        publishInitState('idle');
+    }
 
     var xT = window._lmxT || String;
 
@@ -80,8 +120,10 @@
             localStorage.setItem('proLicenceUID', window.proLicenceUID);
         }
         /* by their agar.io text key too */
-        if (/** @type {LmBootReads} */ (LM.boot).buildDom) /** @type {LmBootReads} */ (LM.boot).buildDom(modVersion);
-        if (/** @type {LmBootReads} */ (LM.boot).bindEvents) /** @type {LmBootReads} */ (LM.boot).bindEvents();
+        if (typeof boot.buildDom !== 'function') throw new Error('Mandatory boot module missing: boot/dom-setup.js');
+        if (typeof boot.bindEvents !== 'function') throw new Error('Mandatory boot module missing: boot/event-bindings.js');
+        boot.buildDom(modVersion);
+        boot.bindEvents();
         if (typeof window.LMserverbox === 'function') window.LMserverbox();
         if (typeof window.bluebtns === 'function') window.bluebtns();
         if (typeof window.SNEZServers === 'function') window.SNEZServers();
@@ -95,28 +137,74 @@
 
     /** @param {string} modVersion @param {string} [loaderName] */
     function startLM(modVersion, loaderName) {
-        if (!window.LMstarted) {
+        if (initState === 'running' || initState === 'ready' || initState === 'failed') return;
+        if (boot.requiredFailed) {
+            failInitState(new Error('Required module failed to load: ' + boot.requiredFailed));
+            return;
+        }
+        /* Preserve direct/legacy callers that claimed window.LMstarted before initState transitioned. */
+        if (window.LMstarted && initState === 'idle') return;
+        stopInitWait();
+        publishInitState('running');
+        try {
             window.LMstarted = true;
             window.LMVersion = modVersion;
             if (typeof window._lmxUpdateNotice === 'function') window._lmxUpdateNotice(modVersion, loaderName);
             if (typeof window.adminstuff === 'function') window.adminstuff();
-            return initializeLM(modVersion);
+            var result = initializeLM(modVersion);
+            publishInitState('ready');
+            return result;
+        } catch (e) {
+            failInitState(e);
+            return;
         }
     }
 
     /** @param {string} modVersion @param {string} [loaderName] */
     function init(modVersion, loaderName) {
-        if (!document.getElementById('message-box')) {
-            var obs = new MutationObserver(function (m, observer) {
-                if (document.getElementById('message-box')) {
-                    observer.disconnect();
-                    startLM(modVersion, loaderName);
-                }
-            });
-            obs.observe(document.body, { childList: true, subtree: true });
+        if (boot.requiredFailed) {
+            failInitState(new Error('Required module failed to load: ' + boot.requiredFailed));
             return;
         }
-        return startLM(modVersion, loaderName);
+        if (initState !== 'idle') return;
+        if (document.getElementById('message-box')) {
+            return startLM(modVersion, loaderName);
+        }
+        var root = document.documentElement;
+        if (!root) {
+            failInitState(new Error('missing document root'));
+            return;
+        }
+        initRoot = root;
+        publishInitState('waiting');
+        var tryStart = function () {
+            if (initState !== 'waiting') return;
+            if (document.documentElement !== initRoot) {
+                stopInitWait();
+                return;
+            }
+            if (document.getElementById('message-box')) {
+                startLM(modVersion, loaderName);
+            }
+        };
+        if (typeof MutationObserver === 'function') {
+            initObserver = new MutationObserver(tryStart);
+            initObserver.observe(root, { childList: true, subtree: true });
+        }
+        initTimer = setTimeout(function () {
+            if (initState !== 'waiting') return;
+            if (document.documentElement !== initRoot) {
+                stopInitWait();
+                return;
+            }
+            failInitState(new Error('required message-box did not appear'));
+        }, INIT_DOM_WAIT_MS);
+        if (typeof window.addEventListener === 'function') {
+            window.addEventListener('pagehide', function () {
+                if (initState === 'waiting') stopInitWait();
+            }, { once: true });
+        }
+        tryStart();
     }
 
     function runImmediateStartup() {
@@ -126,7 +214,7 @@
         if (typeof window.loadericon === 'function') window.loadericon();
         if (typeof window.findUserLang === 'function') window.findUserLang();
         if (window.userLanguage && typeof window.startTranslating === 'function') window.startTranslating();
-        if (/** @type {LmBootReads} */ (LM.boot).snapshotThemeInputs) /** @type {LmBootReads} */ (LM.boot).snapshotThemeInputs();
+        if (boot.snapshotThemeInputs) boot.snapshotThemeInputs();
 
         if (typeof window._lmOnLegendWebsite === 'function' && window._lmOnLegendWebsite()) {
             window.legendModFromWebsite = true;

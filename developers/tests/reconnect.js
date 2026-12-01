@@ -2160,6 +2160,81 @@ pending.push((async function () {
         JSON.stringify({ clearedIntervals, clearedTimeouts, ping: lm.pingInterval, stab: lm._reconnStabilityTimer, lw: lm.isLegendWorld, reconn: lm._lmReconnWs, ev: disconnectEvents }));
 })();
 
+/* #81 CE-11: handshake phase tracking, bounded close log, and stability timer identity/readiness gate */
+(() => {
+    const { block } = require('./lib/differential');
+    const nowRef = { ms: 10000 };
+    const timers = new Map(); let tid = 0;
+    const logs = [];
+    const stub = mkStub();
+    const win = new Proxy({ master: null, loggedIn: false, LMEvents: { _has: () => false }, consoleMsgLM: '[LM]' },
+        { get: (t, k) => (k in t ? t[k] : stub), set: (t, k, v) => { t[k] = v; return true; } });
+    const base = {
+        window: win, document: { hidden: false, addEventListener() { } },
+        Date: { now: () => nowRef.ms }, performance: { now: () => nowRef.ms },
+        setTimeout(fn, ms) { const id = ++tid; timers.set(id, { fn, ms }); return id; },
+        clearTimeout(id) { timers.delete(id); },
+        setInterval: () => 0, clearInterval() { },
+        DataView, ArrayBuffer, Object, Array, String, Number, Boolean, Math, undefined,
+        ogario: { serverHz: 0 }, application: {}, LM: { isLegendWorld: false, loginConfirmed: false },
+        console: { log: (...a) => logs.push(a.join(' ')), warn() { }, error() { } }, consoleMsgLM: '[LM]',
+        ReqPing() { }, celltimerstop() { }, _lmHostOnly: () => '', _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs
+    };
+    const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (k in t ? t[k] : stub) });
+    const parts = [
+        cut(src, '        onOpen() {\n', '        onError(t) {'),
+        block(src, '        _lmNetDiagStart() {'),
+        block(src, '        _lmNetDiagEnd() {'),
+        block(src, '        _lmWuRx() {'),
+        block(src, '        _lmConnPhase() {'),
+        cut(src, '        onClose(t) {\n', '        replayfunctions() {')
+    ];
+    const lm = Object.assign(new Function('scope', 'with (scope) { return ({' + parts.join(',\n') + '}); }')(scope), {
+        _connectSeq: 1, serverType: 'agario', integrity: true, connectionIntegrity: true, protocolVersion: 23, clientVersion: 31200,
+        _lmConnTo() { }, _lmConnWatch() { }, _lmConnCloseStart() { }, _lmResetFreezeDetector() { }, flushCellsData() { }, _clearKeepalives() { },
+        createView: (n) => new DataView(new ArrayBuffer(n)), isSocketOpen() { return !!(this.socket && this.socket.readyState === 1); }
+    });
+    win.legendmod = lm; base.LM = Object.assign(lm, { loginConfirmed: false });
+    lm._connOpenTime = 0;
+    const phConnecting = lm._lmConnPhase();
+    lm.socket = { readyState: 1 };
+    let sendRet = false;
+    lm.sendMessage = () => sendRet;
+    lm.onOpen();
+    const phHandshakeFail = lm._lmConnPhase();
+    sendRet = true; lm._connectSeq = 2; lm.onOpen();
+    const phPre241 = lm._lmConnPhase();
+    lm._lmND.rx241 = true; lm._lmND.keyFailed = true;
+    const phKeyFail = lm._lmConnPhase();
+    lm._lmND.keyFailed = false; lm._lmND.keyReady = true;
+    const phPreWorld = lm._lmConnPhase();
+    lm._lmWuRx();
+    const phActive = lm._lmConnPhase();
+
+    /* Silent 5s open without world/login must NOT reset _reconnAttempts; stale timer from seq 2 must not run on seq 3 */
+    nowRef.ms = 20000; lm._connectSeq = 3; lm.serverType = 'agario'; lm.integrity = true; lm.connectionIntegrity = true;
+    lm._reconnAttempts = 4; lm._reconnStartTime = 15000; lm._lmLastWorldUpdate = 0; lm.loginConfirmed = false;
+    lm.socket = { readyState: 1 };
+    lm.onOpen();
+    const stabId3 = lm._reconnStabilityTimer;
+    const stabEntry3 = timers.get(stabId3);
+    timers.delete(stabId3);
+    stabEntry3.fn();
+    const silentNotReset = lm._reconnAttempts === 4 && lm._reconnStartTime === 15000;
+    /* Deferred reset once world traffic arrives after 5s elapsed */
+    nowRef.ms = 26000; lm._lmLastWorldUpdate = 26000; lm._lmWuRx();
+    const wuDeferredReset = lm._reconnAttempts === 0 && lm._reconnStartTime === 0;
+    /* Close logs non-secret phase & flags before clearing _lmND */
+    lm._connectSeq = 4; lm.onOpen(); lm._lmND.rx241 = false;
+    lm.onClose({ code: 1006, wasClean: false });
+    const closeLogOk = logs.some((l) => /phase=pre-241/.test(l) && /seq=4/.test(l) && /tx254=true/.test(l) && /rx241=false/.test(l) && !/token/i.test(l));
+    check('#81 CE-11: phase classification, non-secret close log, stability readiness gate and deferred world reset',
+        phConnecting === 'connecting' && phHandshakeFail === 'handshake-sends-failed' && phPre241 === 'pre-241' &&
+        phKeyFail === 'key-generation-failed' && phPreWorld === 'pre-world' && phActive === 'active' &&
+        silentNotReset && wuDeferredReset && closeLogOk,
+        JSON.stringify({ phConnecting, phHandshakeFail, phPre241, phKeyFail, phPreWorld, phActive, silentNotReset, wuDeferredReset, closeLogOk }));
+})();
+
 Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && e.stack)).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);

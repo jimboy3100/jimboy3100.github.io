@@ -2187,13 +2187,19 @@
                         console.warn('[Protocol] Ignoring truncated opcode 241 packet:', data.byteLength);
                         break;
                     }
+                    var _d241 = this._lmND;
+                    var _seq241 = this._connectSeq || 0;
+                    if (_d241 && _d241.live && (!_d241.seq || _d241.seq === _seq241)) {
+                        _d241.rx241 = true;
+                    }
                     window.testobjectsOpcode241 = data;
                     this.protocolKey = data.getUint32(s, true);
 
                     //window.testobjectsOpcode241.getUint32(1, true);
                     //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Received protocol key:', this.protocolKey);
                     window.generatedProtocolKey = this.protocolKey;
-                    var key = new Uint8Array(data.buffer, s += 4);
+                    s += 4;
+                    var key = new Uint8Array(data.buffer, data.byteOffset + s, data.byteLength - s);
                     /* delt.io (Delta ProtocolLegacy.writeCipherKey): the server version is
                      * zero-terminated and the server hashes host + version without the 0. */
                     if (this.serverType === 'deltio') {
@@ -2212,6 +2218,10 @@
                         _lmKeyFailed = true;
                         this.clientKey = null;
                         console.error('[Protocol] Client key generation failed, closing the connection:', eKey);
+                    }
+                    if (_d241 && _d241.live && (!_d241.seq || _d241.seq === _seq241)) {
+                        _d241.keyFailed = _lmKeyFailed;
+                        _d241.keyReady = !_lmKeyFailed && this.clientKey != null;
                     }
                     //legendmod.generateClientKey("wss://live-arena-19y1u3v.agar.io:443",new Uint8Array(window.testobjectsOpcode241['buffer'], 5))
                     if (_lmKeyFailed && this.connectionIntegrity && this.socket) {

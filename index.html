@@ -268,7 +268,7 @@
             window.parent.postMessage("resize", "*");
         }
     </script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+    <link rel="stylesheet" href="/css/website/public-icons.css?v=f0bcf0adfc67">
 
     <!-- MODERN DESIGN SYSTEM v2 -->
     <style>
@@ -492,11 +492,11 @@
         background-image: none !important;
     }
     @keyframes icon3d {
-        0%   { text-shadow: 5px 4px #f44336, -5px -6px #2196f3; }
-        25%  { text-shadow: -5px -6px #f44336, 5px 4px #2196f3; }
-        50%  { text-shadow: 5px -4px #f44336, -8px 4px #2196f3; }
-        75%  { text-shadow: -8px -4px #f44336, -5px -4px #2196f3; }
-        100% { text-shadow: -5px 0 #f44336, 5px -4px #2196f3; }
+        0%   { filter: drop-shadow(5px 4px 0 #f44336) drop-shadow(-5px -6px 0 #2196f3); }
+        25%  { filter: drop-shadow(-5px -6px 0 #f44336) drop-shadow(5px 4px 0 #2196f3); }
+        50%  { filter: drop-shadow(5px -4px 0 #f44336) drop-shadow(-8px 4px 0 #2196f3); }
+        75%  { filter: drop-shadow(-8px -4px 0 #f44336) drop-shadow(-5px -4px 0 #2196f3); }
+        100% { filter: drop-shadow(-5px 0 0 #f44336) drop-shadow(5px -4px 0 #2196f3); }
     }
     iframe.result-iframe { border-radius: var(--radius) !important;
         box-shadow: var(--shadow-lg); border: none !important; }
@@ -836,7 +836,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
 </script>
 </head>
 
-<body>
+<body class="lm-public-home">
     <script src="/lib/lm-public-site.js?v=theme-20261201" data-lm-theme-only></script>
     <script>window.LMPublicTheme?.subscribe(function(dark){document.body.classList.toggle('dark-theme',dark);});</script>
 

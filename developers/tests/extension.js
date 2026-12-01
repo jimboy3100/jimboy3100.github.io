@@ -164,26 +164,118 @@ check('two failed downloads: the error page (with Try again), no endless retries
 const stages = (x) => (x.boot().states || []).map((s) => s[0]).join(' ');
 r = run('/', {}, true);
 check('stages: ROUTING TAKEOVER LOADING INITIALIZING, the extension named, an early start', stages(r) === 'ROUTING TAKEOVER LOADING INITIALIZING' && r.boot().loader === 'extension' && r.boot().timing === 'early' && r.boot().source === 'network');
-check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the userscript\'s)', /finally \{ lmxStarted\(0\); \}/.test(r.written) && /lmxInit\("ok"\)/.test(r.written) && /lmxInit\("missing"\)/.test(r.written));
-/* the call run: ok at once for the real init; for LMexpress.js's stand-in (init._lmStub) only once modules/boot/init.js
- * replaced it, missing when that file failed (_lmStubFailed) or after 2 minutes (it said ok while init never came) */
+check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the userscript\'s)', /lmxStarted\(0\)/.test(r.written) && /lmxInit\("ok"\)/.test(r.written) && /lmxInit\("missing"\)/.test(r.written) && /boot\.initState/.test(r.written));
+/* CE-07: ok only when LM.boot.initState === "ready"; waiting stays pending; thrown init, failed state,
+ * missing/replaced-stub without ready state, or timeout emit missing once; replaced root stops polling. */
 {
-  const code = (/<script>(var lmxInit[\s\S]*?)<\/script>/.exec(r.written) || [])[1] || '';
-  const call = (init) => {
-    const timers = [], sig = [], ctx = { console: { error() { } }, Event: function (t) { this.type = t; }, setTimeout: (fn) => timers.push(fn), init };
+  const code = (/<script>(\(function \(\) \{ var root = document\.documentElement[\s\S]*?\}\)\(\);)<\/script>/.exec(r.written) || [])[1] || '';
+  const call = (initFn, opts) => {
+    const timers = [], sig = [];
+    const root = { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+    const ctx = {
+      console: { error() { } }, Event: function (t) { this.type = t; },
+      setTimeout: (fn) => { const h = { fn }; timers.push(h); return h; },
+      clearTimeout: (h) => { if (h) h.fn = null; },
+      init: initFn,
+      LM: { boot: Object.assign({}, opts && opts.boot) }
+    };
     ctx.window = ctx;
-    ctx.document = { documentElement: { setAttribute() { } }, dispatchEvent: (e) => sig.push(e.type) };
+    ctx.document = { documentElement: root, dispatchEvent: (e) => sig.push(e.type) };
     vm.runInNewContext(code, ctx);
-    return { ctx, sig, tick: (n) => { while (n-- > 0 && timers.length) timers.shift()(); } };
+    return {
+      ctx, root, sig,
+      tick(n) { while (n-- > 0 && timers.length) { const t = timers.shift(); if (t && t.fn) t.fn(); } },
+      pendingTimers() { return timers.filter((t) => !!t.fn).length; }
+    };
   };
   const stub = () => { const f = function () { }; f._lmStub = true; return f; };
-  const real = call(function () { });
-  const late = call(stub()); late.tick(5); const before = late.sig.join(); late.ctx.init = function () { }; late.tick(1);
-  const failed = call(stub()); failed.tick(3); failed.ctx.init._lmStubFailed = true; failed.tick(1);
-  const never = call(stub()); never.tick(1200); const waiting = never.sig.length; never.tick(5);
-  check('...run: the real init ok at once; the stand-in ok only once the real init replaced it; missing when init.js failed or after 2 min',
-    !!code && real.sig.join() === 'lmx-init-ok' && before === '' && late.sig.join() === 'lmx-init-ok' && failed.sig.join() === 'lmx-init-missing' && waiting === 0 && never.sig.join() === 'lmx-init-missing',
-    [real.sig, before, late.sig, failed.sig, waiting, never.sig].join('|'));
+  const throwing = call(function () { throw new Error('init failed'); });
+  const waiting = call(function () { this.LM.boot.initState = 'waiting'; });
+  const becomesReady = call(function () { this.LM.boot.initState = 'waiting'; });
+  becomesReady.tick(3); const waitSig = becomesReady.sig.join();
+  becomesReady.ctx.LM.boot.initState = 'ready'; becomesReady.tick(1);
+  becomesReady.ctx.LM.boot.initState = 'failed'; becomesReady.tick(2);
+  const becomesFailed = call(function () { this.LM.boot.initState = 'waiting'; });
+  becomesFailed.tick(2); becomesFailed.ctx.LM.boot.initState = 'failed'; becomesFailed.tick(1);
+  becomesFailed.ctx.LM.boot.initState = 'ready'; becomesFailed.tick(2);
+  const stubNoState = call(stub());
+  stubNoState.tick(2); stubNoState.ctx.init = function () { }; stubNoState.tick(3);
+  const noStateWaitSig = stubNoState.sig.join();
+  stubNoState.ctx.LM.boot.initState = 'ready'; stubNoState.tick(1);
+  const staleRoot = call(stub());
+  staleRoot.tick(2); staleRoot.ctx.document.documentElement = { setAttribute() { } }; staleRoot.tick(1);
+  const stubFailed = call(stub());
+  stubFailed.tick(3); stubFailed.ctx.init._lmStubFailed = true; stubFailed.tick(1);
+  const never = call(stub()); never.tick(1199); const beforeCap = never.sig.length; never.tick(1);
+  check('...CE-07 state machine: ready ok, thrown/failed/stubFailed/timeout missing once, waiting/unready stub pending, replaced root stops',
+    !!code &&
+    throwing.sig.join() === 'lmx-init-missing' && throwing.pendingTimers() === 0 &&
+    waiting.sig.join() === '' &&
+    waitSig === '' && becomesReady.sig.join() === 'lmx-init-ok' && becomesReady.pendingTimers() === 0 &&
+    becomesFailed.sig.join() === 'lmx-init-missing' && becomesFailed.pendingTimers() === 0 &&
+    noStateWaitSig === '' && stubNoState.sig.join() === 'lmx-init-ok' &&
+    staleRoot.sig.join() === '' && staleRoot.pendingTimers() === 0 &&
+    stubFailed.sig.join() === 'lmx-init-missing' &&
+    beforeCap === 0 && never.sig.join() === 'lmx-init-missing',
+    JSON.stringify([throwing.sig, waiting.sig, becomesReady.sig, becomesFailed.sig, noStateWaitSig, stubNoState.sig, staleRoot.sig, stubFailed.sig, beforeCap, never.sig]));
+}
+/* Real modules/boot/init.js state transitions (ready, missing/throwing mandatory step, bounded wait, single observer, stale root, requiredFailed) */
+{
+  const initMod = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'boot', 'init.js'), 'utf8');
+  function runBoot(opts) {
+    opts = opts || {};
+    let msgBox = !!opts.msgBox;
+    const observers = [], timers = [];
+    const rootA = { id: 'rootA' }, rootB = { id: 'rootB' };
+    const ctx = {
+      console: { log() { }, error() { } },
+      localStorage: { getItem: () => null, setItem() { } },
+      MutationObserver: function (cb) {
+        const obs = { cb, disconnected: false, observed: null, observe(target) { this.observed = target; }, disconnect() { this.disconnected = true; } };
+        observers.push(obs);
+        return obs;
+      },
+      setTimeout: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; },
+      clearTimeout: (t) => { if (t) t.fn = null; },
+      $: () => ({ val: () => '', text() { return this; }, html() { return this; }, css() { return this; }, blur() { }, tooltip() { }, children: () => ({ show() { } }), show() { }, hide() { }, change() { } }),
+      LM: {
+        boot: Object.assign({
+          buildDom: opts.noBuildDom ? undefined : (opts.throwDom ? () => { throw new Error('dom boom'); } : () => { ctx._built = true; }),
+          bindEvents: opts.noBindEvents ? undefined : () => { ctx._bound = true; }
+        }, opts.requiredFailed ? { requiredFailed: opts.requiredFailed } : {})
+      }
+    };
+    ctx.window = ctx;
+    ctx.document = {
+      documentElement: opts.noRoot ? null : rootA,
+      getElementById: (id) => (id === 'message-box' && msgBox ? {} : null)
+    };
+    vm.createContext(ctx);
+    vm.runInContext(initMod, ctx);
+    return {
+      ctx, observers, timers, rootA, rootB,
+      setMsgBox(v) { msgBox = v; },
+      fireObserver() { observers.forEach((o) => { if (!o.disconnected) o.cb(); }); },
+      fireTimers() { while (timers.length) { const t = timers.shift(); if (t && t.fn) t.fn(); } }
+    };
+  }
+  const syncOk = runBoot({ msgBox: true }); syncOk.ctx.init('1.9.2', 'extension');
+  const failDom = runBoot({ msgBox: true, throwDom: true }); failDom.ctx.init('1.9.2', 'extension'); failDom.ctx.startLM('1.9.2', 'extension');
+  const noDomMod = runBoot({ msgBox: true, noBuildDom: true }); noDomMod.ctx.init('1.9.2', 'extension');
+  const waited = runBoot({ msgBox: false }); waited.ctx.init('1.9.2', 'extension'); waited.ctx.init('1.9.2', 'extension');
+  const waitState = waited.ctx.LM.boot.initState;
+  waited.setMsgBox(true); waited.fireObserver();
+  const timedOut = runBoot({ msgBox: false }); timedOut.ctx.init('1.9.2', 'extension'); timedOut.fireTimers();
+  const stale = runBoot({ msgBox: false }); stale.ctx.init('1.9.2', 'extension'); stale.ctx.document.documentElement = stale.rootB; stale.setMsgBox(true); stale.fireObserver();
+  const reqFail = runBoot({ msgBox: true, requiredFailed: 'boot/dom-setup.js' }); reqFail.ctx.init('1.9.2', 'extension');
+  check('modules/boot/init.js: real init tracks ready, failed on error/missing owner/timeout/requiredFailed, single observer on documentElement',
+    syncOk.ctx.LM.boot.initState === 'ready' && syncOk.ctx._built && syncOk.ctx._bound &&
+    failDom.ctx.LM.boot.initState === 'failed' && /dom boom/.test(failDom.ctx.LM.boot.initError) &&
+    noDomMod.ctx.LM.boot.initState === 'failed' &&
+    waitState === 'waiting' && waited.observers.length === 1 && waited.observers[0].observed === waited.rootA && waited.ctx.LM.boot.initState === 'ready' && waited.observers[0].disconnected &&
+    timedOut.ctx.LM.boot.initState === 'failed' && timedOut.observers[0].disconnected &&
+    stale.ctx.LM.boot.initState === 'waiting' && stale.observers[0].disconnected &&
+    reqFail.ctx.LM.boot.initState === 'failed' && !reqFail.ctx.LMstarted);
 }
 r.fire('lmx-init-ok');
 check('...READY when init ran', stages(r) === 'ROUTING TAKEOVER LOADING INITIALIZING READY');
@@ -298,7 +390,9 @@ r.fire('lmx-init-ok');
 check('successful init re-arms future cache recovery', !r.ss.lmExpressCacheRecoveryPending && / READY$/.test(stages(r)));
 r = run('/', {}, true, { data: FRESH });
 r.fire('lmx-init-missing');
-check('...a downloaded page that does not start: no reload, nothing dropped', r.log.indexOf('reload') < 0 && r.log.indexOf('drop') < 0 && / FAILED$/.test(stages(r)));
+check('release cache: a downloaded page that does not start: no reload, nothing dropped', r.log.indexOf('reload') < 0 && r.log.indexOf('drop') < 0 && / FAILED$/.test(stages(r)));
+const v1Old = savedRelease('OLD', { format: 1 }); v1Old.sum = sharedCtx.lmxChecksum(v1Old.html);
+check('release cache: prior format v1 without initState contract is rejected', !sharedCtx.lmxUsableRelease(v1Old, PAGE));
 
 /* the single-owner record: "<extension|userscript>:<performance.timeOrigin>" */
 r = run('/', {}, true, { session: { 'lm-loader-owner': 'userscript:' + ORIGIN } });
@@ -384,16 +478,21 @@ if (usLang) {
 /* opts: session (sessionStorage at the start), nav (the navigation type), noSession (sessionStorage throws) */
 function runUs(pathname, scripts, opts) {
     opts = opts || {};
-    const ss = Object.assign({}, opts.session || {}), gets = [], writes = [];
+    const ss = Object.assign({}, opts.session || {}), gets = [], writes = [], listeners = {};
     const loc = { pathname, href: 'https://agar.io' + pathname + (opts.search || ''), origin: 'https://agar.io', search: opts.search || '', hash: '',
         reload() { gets.push('reload'); }, replace(u) { gets.push('replace ' + u); } };
     const storage = { getItem: (k) => (k in ss ? ss[k] : null), setItem: (k, v) => { ss[k] = String(v); }, removeItem: (k) => { delete ss[k]; } };
     const blocked = () => { throw new Error('SecurityError'); };
     const session = opts.noSession ? { getItem: blocked, setItem: blocked, removeItem: blocked } : storage;
-    const html = { getAttribute: () => null, setAttribute: () => { }, nextSibling: null };
+    let initAttr = null;
+    const html = { getAttribute: (k) => (k === 'data-lmx-init' ? initAttr : null), setAttribute: (k, v) => { if (k === 'data-lmx-init') initAttr = v; }, nextSibling: null };
     const doc = { readyState: 'loading', documentElement: html, currentScript: null, getElementById: () => null,
-        getElementsByTagName: () => (scripts || []).map((f) => f(html)), addEventListener() { },
-        open() { }, write(h) { writes.push(h); }, close() { } };
+        getElementsByTagName: () => (scripts || []).map((f) => f(html)),
+        addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
+        removeEventListener(t, fn) { if (listeners[t]) listeners[t] = listeners[t].filter((x) => x !== fn); },
+        open() { Object.keys(listeners).forEach((k) => { delete listeners[k]; }); },
+        write(h) { writes.push(h); if (opts.syncInit) initAttr = opts.syncInit; },
+        close() { } };
     html.parentNode = doc;
     const agarPage = '<!doctype html><html><head><script>window.aiptag = {};</script><base href=""><script src="bundle_commons.js"></script></head><body></body></html>';
     vm.runInNewContext(us, { document: doc, location: loc,
@@ -457,7 +556,10 @@ const earlier = runUs('/', null, { session: { 'lm-loader-owner': 'extension:0.5'
 check('userscript: a record of an earlier page load: taken over, record replaced', earlier.writes.length > 0 && earlier.ss['lm-loader-owner'] === 'userscript:1');
 /* the shared init call: the same readiness signal as the extension's, without a loader name */
 const legendWrite = back.writes[back.writes.length - 1] || '';
-check('userscript: the init call signals readiness like the extension\'s', /try \{ init\("1\.9"\); \} finally \{ lmxStarted\(0\); \}/.test(legendWrite) && /lmxInit\("ok"\)/.test(legendWrite) && /lmxInit\("missing"\)/.test(legendWrite) && /data-lmx-init/.test(legendWrite));
+check('userscript: the init call signals readiness like the extension\'s', /window\.init\("1\.9"\); lmxStarted\(0\)/.test(legendWrite) && /lmxInit\("ok"\)/.test(legendWrite) && /lmxInit\("missing"\)/.test(legendWrite) && /data-lmx-init/.test(legendWrite));
+/* CE-01a: synchronous data-lmx-init attribute before listener fires reaches READY */
+const syncReadyUs = runUs('/', null, { syncInit: 'ok' });
+check('userscript CE-01a: synchronous data-lmx-init=ok settles READY', syncReadyUs.boot.states.map((x) => x[0]).pop() === 'READY');
 
 /* both loaders, the userscript first, at the extension's redirect target agar.io/legendmod/: the address is agar.io/ again */
 const both = runUs('/legendmod/', null, { search: '?sip=1.2.3.4:1500' });

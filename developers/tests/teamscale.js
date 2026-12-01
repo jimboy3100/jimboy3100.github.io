@@ -355,5 +355,107 @@ safe('relay slow poll', () => {
     check('relay connect: a join while the relay still connects flushes as before', flushed === 1 && ogario.play === false, 'flushData ' + flushed);
 });
 
+/* Real standby wrapper plus app connect/close: an intentional replacement must
+ * stop the old relay, keep the same relay adapter and never retry the old socket,
+ * keep caches/queues safe and preserve protocol order (CE-04 + CE-10). */
+safe('standby relay lifecycle and packet ownership', () => {
+    const standby = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'standby-server.js'), 'utf8');
+    const start = standby.indexOf('if (!window.recovery) {');
+    const conn = method('connect() {'), close = method('closeConnection() {');
+    if (start < 0 || !conn || !close) throw new Error('missing relay source');
+    const sockets = [], timers = new Map();
+    let timerId = 0;
+    class FakeWS {
+        constructor(url, protocol) {
+            this.url = url; this.protocol = protocol; this.readyState = 0; this.OPEN = 1;
+            this.sent = []; sockets.push(this);
+        }
+        send(data) { if (this.readyState !== 1) throw new Error('send on closed socket'); this.sent.push(data instanceof ArrayBuffer ? data.slice(0) : data); }
+        close() { this.readyState = 3; if (this.onclose) this.onclose({}); }
+    }
+    FakeWS.CONNECTING = 0; FakeWS.OPEN = 1; FakeWS.CLOSING = 2; FakeWS.CLOSED = 3;
+    const ctx = {
+        WebSocket: FakeWS, document: { body: { innerText: 'legendmod.ml', innerHTML: '' } },
+        weirdoitem: 'test-fingerprint', ogario: { play: false }, console, DataView, ArrayBuffer,
+        setTimeout(fn, ms) { timers.set(++timerId, { fn, ms }); return timerId; },
+        clearTimeout(id) { timers.delete(id); }
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(standby.slice(start), ctx);
+    const app = vm.runInContext('({' + conn + ',' + close + '})', ctx);
+    Object.assign(app, {
+        publicIP: 'wss://wss.ogario.eu:3443',
+        flushData() {}, flushPartyData() {}, setParty() {}, _lmResetSentPartyData() {}, sendPartyData() {},
+        createView(n) { return new DataView(new ArrayBuffer(n)); },
+        sendBuffer(v) { app.socket && app.socket.send(v.buffer); }
+    });
+    app.connect();
+    const first = app.socket, a = sockets[0];
+    check('standby initial: expected Delta relay and native constructor restored', first.isFake && /chat\.delt\.io/.test(a.url) && ctx.WebSocket === FakeWS);
+    /* Disconnected burst: 10,000 position (op 30) and chat (op 100) calls stay bounded */
+    const posBuf = new ArrayBuffer(17); new DataView(posBuf).setUint8(0, 30);
+    for (let i = 0; i < 10000; i++) first.send(posBuf);
+    const chatBuf = new ArrayBuffer(10); new DataView(chatBuf).setUint8(0, 100);
+    first.send(chatBuf);
+    check('standby CE-10: disconnected position burst & ephemeral chat do not bloat queue', a.queue.length === 0, 'queue ' + a.queue.length);
+
+    /* Immutable opcode 20 cache and single opcode 0 dispatch */
+    const recvOps = [];
+    first.onmessage = (ev) => recvOps.push(new DataView(ev.data).getUint8(0));
+    a.readyState = 1; a.onopen();
+    check('standby initial: one heartbeat and handshake 0/5 sent on open', timers.size === 1 && [...timers.values()][0].ms === 25000 &&
+        a.sent.slice(0, 2).map((b) => new DataView(b).getUint8(0)).join(',') === '0,5');
+    a.onmessage({ data: new ArrayBuffer(2) }); /* truncated op 0 ignored */
+    const idPkt = new DataView(new ArrayBuffer(5)); idPkt.setUint8(0, 0); idPkt.setUint32(1, 0x11223344, true);
+    a.onmessage({ data: idPkt.buffer });
+    check('standby CE-10: truncated op 0 ignored, valid op 0 dispatches once', a.playerID === 0x11223344 && recvOps.join(',') === '0', recvOps.join(','));
+    const metaBuf = new ArrayBuffer(9);
+    const metaView = new DataView(metaBuf); metaView.setUint8(0, 20); metaView.setUint32(1, 0xdeadbeef, true);
+    first.send(metaBuf);
+    const sentMeta = a.sent[a.sent.length - 1];
+    check('standby CE-10: opcode 20 rewrites socket ID on copy without mutating caller/cached buffer',
+        new DataView(metaBuf).getUint32(1, true) === 0xdeadbeef &&
+        first.cached[20].getUint32(1, true) === 0xdeadbeef &&
+        new DataView(sentMeta).getUint32(1, true) === 0x11223344);
+
+    a.readyState = 3; a.onclose();
+    const pending = [...timers.values()][0];
+    check('standby unexpected drop: one retry after 5s', timers.size === 1 && pending.ms === 5000);
+    const aOnmsg = a.onmessage;
+    app.connect();
+    const second = app.socket, b = sockets[1];
+    check('standby replace: same adapter, new Delta socket, old retry cancelled, cached cleared',
+        second !== first && second.isFake && /chat\.delt\.io/.test(b.url) && ctx.ogarioWS === second &&
+        first.readyState === 3 && Object.keys(first.cached).length === 0 && timers.size === 0);
+    pending.fn();
+    first.close();
+    const oldRecv = recvOps.length;
+    aOnmsg.call(a, { data: idPkt.buffer });
+    check('standby stale timer, repeat close, and stale onmessage ignored', sockets.length === 2 && ctx.ogarioWS === second && a.onmessage === null && recvOps.length === oldRecv);
+    b.readyState = 1; b.onopen();
+    /* Cached op 10 sent only AFTER handshake 0/5 on inner socket reconnect */
+    const stateBuf = new ArrayBuffer(6); new DataView(stateBuf).setUint8(0, 10);
+    second.send(stateBuf);
+    b.readyState = 3; b.onclose();
+    const [key, retry] = [...timers.entries()][0]; timers.delete(key); retry.fn();
+    const c = sockets[2];
+    c.readyState = 1; c.onopen();
+    const openOps = c.sent.filter((x) => x instanceof ArrayBuffer).map((x) => new DataView(x).getUint8(0));
+    check('standby reconnect: handshake 0/5 sent before cached op 10 and heartbeat armed',
+        second.sockets[0] === c && openOps.slice(0, 3).join(',') === '0,5,10' && timers.size === 1, openOps.join(','));
+    app.closeConnection();
+    check('standby explicit close ends native socket, heartbeat, cached state and global reference',
+        c.readyState === 3 && timers.size === 0 && ctx.ogarioWS === null && app.socket === null && Object.keys(second.cached).length === 0);
+    app.publicIP = 'wss://other.example/'; app.connect();
+    check('standby different relay remains native', app.socket instanceof FakeWS && app.socket.url === app.publicIP);
+    app.closeConnection();
+    app.publicIP = 'wss://wss.ogario.eu:3443'; app.connect();
+    check('standby original relay selected again uses retained adapter', app.socket.isFake && /chat\.delt\.io/.test(sockets[sockets.length - 1].url));
+    app.closeConnection();
+    const direct = new ctx.WebSocket('wss://live-arena-test.agar.io/');
+    check('standby official game connection unaffected', direct instanceof FakeWS && direct.protocol === undefined);
+});
+
 console.log(failed ? 'RESULT: FAIL (' + failed + ')' : 'RESULT: PASS');
 process.exit(failed ? 1 : 0);

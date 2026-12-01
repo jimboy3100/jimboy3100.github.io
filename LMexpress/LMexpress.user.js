@@ -144,19 +144,39 @@ var LMX_AD_GUARD = '<script>try { if (window.aiptag) window.aiptag.disableInters
 /* ---- lifecycle: the mod's init(<version>[, <loader>]) call at the end of the Legend page's body, after its
  * own scripts, with its readiness signal: the DOM events lmx-init-ok / lmx-init-missing (the loaders do not
  * run in the page's world) and html[data-lmx-init] for a page whose call ran while it was being written ---- */
-/* LMexpress.js's init is a stand-in (init._lmStub) that keeps the call until modules/boot/init.js puts the real
- * one in its place: the mod has started only then. The signal waits for it (up to 2 minutes) and says "missing"
- * when that file did not load (the stand-in's _lmStubFailed, set by LMexpress.js) or never arrived. */
+/* LMexpress.js's init is a stand-in (init._lmStub) that keeps the call until modules/boot/init.js puts the
+ * real one in its place, and modules/boot/init.js reports completion through LM.boot.initState ("ready" |
+ * "failed"). The signal emits "ok" only once LM.boot.initState === "ready", and emits "missing" on
+ * "failed", _lmStubFailed, a thrown init(), or after the bounded wait. */
 function lmxAddInitCall(html, version, loaderName) {
     /* JSON quoting, with "<" escaped so the version text can never close the script tag */
     var args = JSON.stringify(version).replace(/</g, '\\u003c') + (loaderName ? ', ' + JSON.stringify(loaderName) : '');
     var call = '<script>' +
-        'var lmxInit = function (s) { document.documentElement.setAttribute("data-lmx-init", s); document.dispatchEvent(new Event("lmx-init-" + s)); };' +
-        'var lmxStarted = function (n) { var f = window.init; if (typeof f === "function" && !f._lmStub) lmxInit("ok");' +
-        ' else if ((f && f._lmStubFailed) || n > 1200) { console.error("[LMexpress] init() did not arrive: modules/boot/init.js did not load"); lmxInit("missing"); }' +
-        ' else setTimeout(function () { lmxStarted(n + 1); }, 100); };' +
-        'if (typeof init === "function") { try { init(' + args + '); } finally { lmxStarted(0); } }' +
+        '(function () {' +
+        ' var root = document.documentElement, timer = null, settled = false;' +
+        ' var lmxInit = function (s) {' +
+        ' clearTimeout(timer); timer = null;' +
+        ' if (settled || !root || document.documentElement !== root) { settled = true; return; }' +
+        ' settled = true;' +
+        ' root.setAttribute("data-lmx-init", s);' +
+        ' document.dispatchEvent(new Event("lmx-init-" + s));' +
+        ' };' +
+        ' var lmxStarted = function (n) {' +
+        ' if (settled || !root || document.documentElement !== root) { clearTimeout(timer); timer = null; settled = true; return; }' +
+        ' var f = window.init, boot = window.LM && window.LM.boot, state = boot && boot.initState;' +
+        ' if (state === "ready") { lmxInit("ok"); return; }' +
+        ' if (state === "failed" || (f && f._lmStubFailed) || n >= 1200) {' +
+        ' console.error("[LMexpress] init() did not complete: " + (state === "failed" ? (boot && boot.initError) || "initialization failed" : "modules/boot/init.js did not load"));' +
+        ' lmxInit("missing"); return;' +
+        ' }' +
+        ' timer = setTimeout(function () { lmxStarted(n + 1); }, 100);' +
+        ' };' +
+        ' if (typeof window.init === "function") {' +
+        ' try { window.init(' + args + '); lmxStarted(0); }' +
+        ' catch (e) { console.error("[LMexpress] init() failed", e); lmxInit("missing"); }' +
+        ' }' +
         ' else { console.error("[LMexpress] init() is missing: LMexpress.js did not load"); lmxInit("missing"); }' +
+        '})();' +
         '</script>';
     var bodyEnd = html.toLowerCase().lastIndexOf('</body>');
     if (bodyEnd === -1) return html + call;
@@ -173,7 +193,7 @@ function lmxEscapeHtml(text) {
  * storage). A saved copy is used only when it is whole (length and FNV-1a checksum), is a Legend page and is
  * of this page address; LMX_FRESH_WAIT_MS is how long a fresh download may take before the saved copy runs,
  * LMX_CACHE_MAX_MS how old a saved copy may be to run before the download (older: only when it fails). ---- */
-var LMX_CACHE_FORMAT = 1, LMX_FRESH_WAIT_MS = 400, LMX_CACHE_MAX_MS = 3 * 24 * 3600 * 1000;
+var LMX_CACHE_FORMAT = 2, LMX_FRESH_WAIT_MS = 400, LMX_CACHE_MAX_MS = 3 * 24 * 3600 * 1000;
 function lmxChecksum(text) {
     var h = 0x811c9dc5;
     for (var i = 0; i < text.length; i++) {
@@ -579,15 +599,37 @@ function writeLegendPage(html, source) {
     }
 }
 
-/* Write a page over agar.io. onStart (Legend page only) hears the init call's signal: true when init ran,
- * false when it was missing. document.open() drops every listener of the document, so they are added after it. */
+/* Write a page over agar.io. onStart (Legend page only) hears the init call's signal: true when init
+ * finished ready, false when it failed or was missing. Check data-lmx-init after write too so a synchronous
+ * signal during page-world writes cannot be missed. */
 function writePage(html, onStart) {
+    var finished = false;
+    var ok = function () { finish(true); };
+    var missing = function () { finish(false); };
+    function finish(started) {
+        if (finished || !onStart) return;
+        finished = true;
+        try {
+            if (typeof document.removeEventListener === 'function') {
+                document.removeEventListener('lmx-init-ok', ok);
+                document.removeEventListener('lmx-init-missing', missing);
+            }
+        } catch (e) { }
+        onStart(started);
+    }
     writeDocument(html, function () {
         if (!onStart) return;
-        document.addEventListener('lmx-init-ok', function () { onStart(true); });
-        document.addEventListener('lmx-init-missing', function () { onStart(false); });
+        document.addEventListener('lmx-init-ok', ok);
+        document.addEventListener('lmx-init-missing', missing);
     });
     claimOwner();
+    if (onStart && !finished) {
+        try {
+            var root = document.documentElement;
+            var seen = root && typeof root.getAttribute === 'function' ? root.getAttribute('data-lmx-init') : null;
+            if (seen === 'ok' || seen === 'missing') finish(seen === 'ok');
+        } catch (e) { }
+    }
 }
 
 /* document.open() + write() of a whole page. Firefox refuses document.open() from a manager's sandbox

@@ -74,6 +74,16 @@ interface LmUi {
     toast?: (kind: 'success' | 'info' | 'warning' | 'error', text: unknown, opts?: Record<string, unknown>) => void;
     LocalizedControls?: new (buttonClass: string) => LmUiLocalizedControls;
 }
+type LmBootInitState = 'idle' | 'waiting' | 'running' | 'ready' | 'failed';
+interface LmBoot {
+    [key: string]: unknown;
+    initState?: LmBootInitState;
+    initError?: string;
+    requiredFailed?: string;
+    buildDom?: (modVersion: string) => void;
+    bindEvents?: () => void;
+    snapshotThemeInputs?: () => void;
+}
 interface LmModules {
     utils?: LmUtils; auth?: Record<string, unknown>; chat?: Record<string, unknown>;
     skins?: Record<string, unknown>; theme?: Record<string, unknown>; ui?: LmUi;
@@ -81,7 +91,7 @@ interface LmModules {
     admin?: Record<string, unknown>; settings?: Record<string, unknown>; shop?: Record<string, unknown>;
     leagues?: Record<string, unknown>; social?: Record<string, unknown>; economy?: Record<string, unknown>;
     store?: Record<string, unknown>; profile?: Record<string, unknown>; userscripts?: Record<string, unknown>;
-    voice?: Record<string, unknown>; boot?: Record<string, unknown>;
+    voice?: Record<string, unknown>; boot?: LmBoot;
     VERSION?: string;
     isLegendWorld?: boolean;
     /* a stand-in account (the real one: application.user / legendmod.user); product id -> count */

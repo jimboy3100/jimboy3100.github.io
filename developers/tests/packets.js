@@ -587,6 +587,32 @@ check('no uncaught errors logged', () => !warns.some(w => w.startsWith('ERROR'))
     if (hadCallCoin) ctx.callEveryFullHourCoinDig = oldCallCoin; else delete ctx.callEveryFullHourCoinDig;
     check('#56/#57: op102 bounds envelope varint/nested length and slices raw extraction to DataView bounds', () => shortOk && envOk && sliceOk);
 }
+/* #81 CE-11: opcode 241 slices key bytes to DataView bounds and distinguishes rx241 vs keyFailed/keyReady */
+{
+    const prevNd = h._lmND, prevSeq = h._connectSeq, prevWs = h.ws, prevGen = h.generateClientKey, prevMaster = ctx.master;
+    const prevInt = h.connectionIntegrity, prevSock = h.socket;
+    const calls = [];
+    h.ws = 'wss://live-arena-test.agar.io:443';
+    h.connectionIntegrity = true;
+    h.socket = { close() { calls.push('closed'); } };
+    ctx.master = { login() { calls.push('login'); } };
+    h._connectSeq = 91;
+    h._lmND = { live: true, t0: 1, hidden: false, visAt: 0, msgAt: 0, wMsgAt: 0, seq: 91, openAt: 1, sent254: true, sent255: true, rx241: false, keyFailed: false, keyReady: false, worldApplied: false };
+    const seenKeys = [];
+    h.generateClientKey = (ws, keyBytes) => { seenKeys.push(Array.from(keyBytes)); return 0x12345678; };
+    /* 16-byte backing buffer: view starts at byteOffset 4 with length 8 -> header(5 bytes: [241, pk32]) + key([65, 66, 67]); trailing poison 0x99 must NOT be included */
+    const raw241 = new Uint8Array([0x88, 0x88, 0x88, 0x88, 241, 1, 2, 3, 4, 65, 66, 67, 0x99, 0x99, 0x99, 0x99]);
+    h.handleMessage(new DataView(raw241.buffer, 4, 8));
+    const subviewOk = seenKeys.length === 1 && seenKeys[0].join(',') === '65,66,67' &&
+        h._lmND.rx241 === true && h._lmND.keyFailed === false && h._lmND.keyReady === true && calls.join(',') === 'login';
+    /* Key generation failure still sets rx241=true alongside keyFailed=true, keyReady=false */
+    h.generateClientKey = () => { throw new Error('bad key'); };
+    h.handleMessage(pkt([241, 1, 2, 3, 4, 65]));
+    const failOk = h._lmND.rx241 === true && h._lmND.keyFailed === true && h._lmND.keyReady === false && calls.includes('closed');
+    h._lmND = prevNd; h._connectSeq = prevSeq; h.ws = prevWs; h.generateClientKey = prevGen; ctx.master = prevMaster;
+    h.connectionIntegrity = prevInt; h.socket = prevSock;
+    check('#81 CE-11: op241 respects DataView byteOffset/byteLength and separates rx241 vs keyFailed/keyReady', () => subviewOk && failOk);
+}
 console.log(failed ? failed + ' check(s) failed' : 'all packet checks passed');
 process.exit(failed ? 1 : 0);
 }

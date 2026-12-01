@@ -122,8 +122,36 @@
     });
     /* lm-loader bootstrap (end) */
     var me = L.self(/\/LMexpress\.js(?:[?#]|$)/i, 'https://www.legendmod.ml/LMexpress/LMexpress.js');
+    var OPTIONAL_MODULES = {
+        'dyinglight/dyinglight.js': true,
+        'ui/promo.js': true,
+        'ui/effects.js': true
+    };
     var added = L.add(me.dir + 'modules/', MODULES, me.ver);
-    if (added['boot/init.js']) added['boot/init.js'].addEventListener('error', function () {
+    function markRequiredFailure(path) {
+        var LM = window.LM = window.LM || {};
+        var boot = LM.boot = LM.boot || {};
+        if (!boot.requiredFailed) boot.requiredFailed = path;
+        if (!boot.initState || boot.initState === 'idle' || boot.initState === 'waiting' || boot.initState === 'running') {
+            boot.initState = 'failed';
+            if (!boot.initError) boot.initError = 'Required module failed to load: ' + path;
+        }
         if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
+    }
+    MODULES.forEach(function (entry) {
+        var path = typeof entry === 'string' ? entry : entry[0];
+        if (OPTIONAL_MODULES[path]) return;
+        var tag = added[path];
+        if (!tag || typeof tag.addEventListener !== 'function') return;
+        var cleanup = function () {
+            if (typeof tag.removeEventListener === 'function') {
+                tag.removeEventListener('load', onLoad);
+                tag.removeEventListener('error', onError);
+            }
+        };
+        var onLoad = function () { cleanup(); };
+        var onError = function () { cleanup(); markRequiredFailure(path); };
+        tag.addEventListener('load', onLoad);
+        tag.addEventListener('error', onError);
     });
 })();
