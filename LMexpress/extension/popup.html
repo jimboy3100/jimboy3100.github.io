@@ -121,6 +121,9 @@
 
         #reloadHint { display: none; margin: 8px 0 0; padding: 8px 10px; border-inline-start: 2px solid var(--accent); border-radius: 4px; background: var(--hint); color: var(--ink); font-size: .8125rem; overflow-wrap: anywhere; }
         #reloadHint[data-tone="error"] { border-color: var(--warning); color: var(--warning); }
+        #retryPreference { margin-block-start: 8px; border-color: var(--line); background: var(--neutral-button); }
+        #retryPreference:hover { background: var(--neutral-hover); }
+        #retryPreference[hidden] { display: none; }
         .link-button {
             display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px;
             padding: 7px 10px; border: 1px solid transparent; border-radius: 8px;
@@ -218,7 +221,11 @@
                 </label>
             </div>
             <p id="reloadHint" role="status" aria-live="polite" data-i18n="lmx.ext.reloadHint"></p>
-            <a id="play" class="link-button" href="https://agar.io/" target="_blank" rel="noopener noreferrer" data-mode="neutral">
+            <button type="button" class="link-button" id="retryPreference" hidden>
+                <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>
+                <span class="label" data-i18n="lmx.ext.tryAgain"></span>
+            </button>
+            <a id="play" class="link-button" data-href="https://agar.io/" target="_blank" rel="noopener noreferrer" role="link" aria-disabled="true" data-mode="pending">
                 <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/></svg>
                 <span class="label" id="playLabel" data-i18n="lmx.ext.openAgario"></span>
                 <svg class="glyph external" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>

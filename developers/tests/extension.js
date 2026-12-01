@@ -598,13 +598,13 @@ check('.gitattributes: *.zip binary', /^\*\.zip\s+binary\s*$/m.test(attrs));
     const popupSource = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'extension', 'popup.js'), 'utf8');
     const popupHtml = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'extension', 'popup.html'), 'utf8');
     const nodes = {}, reads = {}, writes = [], callbacks = {}, timers = new Map(), messages = [];
-    let start, nextTimer = 0;
+    let start, nextTimer = 0, storageChanged;
     const runtime = { getManifest: () => ({ version: manifest.version }), lastError: undefined, sendMessage(message, cb) { messages.push({ message, cb }); } };
     const node = id => nodes[id] || (nodes[id] = { disabled: id === 'extensionToggle', checked: false, style: {}, dataset: {}, attrs: id === 'play' ? { href: 'https://agar.io/' } : {}, getAttribute(k) { return this.attrs[k] ?? null; }, setAttribute(k,v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, addEventListener(type, cb) { callbacks[id + ':' + type] = cb; } });
     const ctx = { document: { documentElement: {}, querySelectorAll: () => [], getElementById: node, addEventListener(type, cb) { start = cb; } },
         lmxExtLang: v => v || 1, lmxExtText: (key, lang) => key + ':' + lang, LMX_EXT_CODES: ['en', 'el'],
         window: { setTimeout(fn, ms) { timers.set(++nextTimer, { fn, ms }); return nextTimer; } }, clearTimeout(id) { timers.delete(id); },
-        chrome: { runtime, storage: { local: { get(keys, cb) { reads[keys[0]] = cb; }, set(value, cb) { writes.push({ value, cb }); } } } }
+        chrome: { runtime, storage: { onChanged: { addListener(fn) { storageChanged = fn; } }, local: { get(keys, cb) { reads[keys[0]] = cb; }, set(value, cb) { writes.push({ value, cb }); } } } }
     };
     vm.runInNewContext(popupSource, ctx); start();
     const toggle = node('extensionToggle'), hint = node('reloadHint');
@@ -614,7 +614,7 @@ check('.gitattributes: *.zip binary', /^\*\.zip\s+binary\s*$/m.test(attrs));
     const popupKeys = [...popupHtml.matchAll(/data-i18n(?:-alt)?="([^"]+)"/g)].map(x => x[1]).concat(['lmx.ext.stateEnabled','lmx.ext.stateDisabled','lmx.ext.stateSaving','lmx.ext.stateError','lmx.ext.playNow','lmx.ext.noAnswer']);
     check('popup: all visible strings have translations in all 16 supported languages', popupKeys.every(k => localeCodes.every(c => typeof popupTranslations[k]?.[c] === 'string' && popupTranslations[k][c].trim())));
     check('popup: starts in loading state, not falsely enabled', node('extensionState').dataset.state === 'loading' && /openAgario:1/.test(node('playLabel').textContent) && node('play').dataset.mode === 'pending' && !node('play').getAttribute('href') && node('play').getAttribute('aria-disabled') === 'true');
-    check('popup: all four native links retain their destinations and safe new-tab semantics', [['play','https://agar.io/'],['website','https://www.legendmod.ml'],['library','https://github.com/jimboy3100/jimboy3100.github.io/'],['donate','https://www.buymeacoffee.com/legendmod']].every(([id,url]) => popupHtml.includes('<a id="'+id+'" class="link-button" href="'+url+'" target="_blank" rel="noopener noreferrer"')));
+    check('popup: all four native links retain their destinations and safe new-tab semantics', [['website','https://www.legendmod.ml'],['library','https://github.com/jimboy3100/jimboy3100.github.io/'],['donate','https://www.buymeacoffee.com/legendmod']].every(([id,url]) => popupHtml.includes('<a id="'+id+'" class="link-button" href="'+url+'" target="_blank" rel="noopener noreferrer"')) && popupHtml.includes('<a id="play" class="link-button" data-href="https://agar.io/" target="_blank" rel="noopener noreferrer" role="link" aria-disabled="true"'));
     check('popup: opening requests the canonical ruleset synchronization', messages.length === 1 && messages[0].message.type === 'syncRules');
     messages.shift().cb({ on: true });
     check('popup: shows confirmed enabled preference', node('extensionState').dataset.state === 'enabled' && /playNow:1/.test(node('playLabel').textContent) && node('play').dataset.mode === 'legend' && node('play').getAttribute('href') === 'https://agar.io/' && !node('play').getAttribute('aria-disabled') && timers.size === 0);
@@ -644,6 +644,23 @@ check('.gitattributes: *.zip binary', /^\*\.zip\s+binary\s*$/m.test(attrs));
     start(); messages.shift().cb({ on: false });
     toggle.checked = true; callbacks['extensionToggle:change'](); writes[4].cb(); messages.shift().cb({ on: false });
     check('popup: competing preference changes display the actual applied state', !toggle.checked && !toggle.disabled && node('extensionState').dataset.state === 'disabled' && hint.dataset.tone === 'error');
+    storageChanged({ enabled: { oldValue: false, newValue: false } }, 'local');
+    storageChanged({ enabled: { oldValue: false, newValue: true } }, 'sync');
+    check('popup: unrelated or unchanged storage notifications do not trigger sync', messages.length === 0);
+    storageChanged({ enabled: { oldValue: false, newValue: true } }, 'local');
+    check('popup: external preference change immediately suspends launch', messages.length === 1 && toggle.disabled && !node('play').getAttribute('href'));
+    storageChanged({ enabled: { oldValue: true, newValue: false } }, 'local');
+    messages.shift().cb({ on: true });
+    check('popup: a change during confirmation requires fresh worker evidence', messages.length === 1 && toggle.disabled && !node('play').getAttribute('href'));
+    messages.shift().cb({ on: false });
+    check('popup: external changes settle to the confirmed current preference', !toggle.disabled && !toggle.checked && node('extensionState').dataset.state === 'disabled' && node('retryPreference').hidden);
+    storageChanged({ enabled: { oldValue: false, newValue: true } }, 'local');
+    messages.shift().cb({ error: 'unavailable' });
+    check('popup: recovery action appears only when the preference is unavailable', !node('retryPreference').hidden && toggle.disabled);
+    callbacks['retryPreference:click'](); callbacks['retryPreference:click']();
+    check('popup: retry only starts one read-only synchronization', messages.length === 1 && node('retryPreference').hidden && writes.length === 5 && !node('play').getAttribute('href'));
+    messages.shift().cb({ on: true });
+    check('popup: successful retry restores confirmed controls and clears obsolete error', toggle.checked && !toggle.disabled && node('retryPreference').hidden && hint.style.display === 'none');
 }
 
 /* Exercise the real service worker with deferred rule writes and a stub network. */

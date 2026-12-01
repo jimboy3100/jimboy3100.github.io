@@ -18,15 +18,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const stateText = /** @type {HTMLElement} */ (document.getElementById('extensionStateText'));
     const play = /** @type {HTMLElement} */ (document.getElementById('play'));
     const playLabel = /** @type {HTMLElement} */ (document.getElementById('playLabel'));
+    const retry = /** @type {HTMLButtonElement} */ (document.getElementById('retryPreference'));
     let stateKey = 'lmx.ext.stateLoading';
     let playKey = 'lmx.ext.openAgario';
     let hintKey = '';
-    const launchHref = play.getAttribute('href') || 'https://agar.io/';
+    const launchHref = play.dataset.href || 'https://agar.io/';
     let preferenceOperation = 0;
     let preferenceTimer = 0;
+    let preferenceRevision = 0;
+    let preferencePending = false;
     /** @param {'loading'|'enabled'|'disabled'|'saving'|'error'} value */
     function showState(value) {
         state.dataset.state = value;
+        retry.hidden = value !== 'error';
         stateKey = 'lmx.ext.state' + value[0].toUpperCase() + value.slice(1);
         stateText.textContent = lmxExtText(stateKey, language);
         const pending = value === 'loading' || value === 'saving';
@@ -68,6 +72,7 @@ document.addEventListener('DOMContentLoaded', () => {
     /** @param {'loading'|'saving'} value */
     function beginPreference(value) {
         const id = ++preferenceOperation;
+        preferencePending = true;
         toggle.disabled = true;
         showState(value);
         clearTimeout(preferenceTimer);
@@ -80,6 +85,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function finishPreference(id) {
         if (id !== preferenceOperation) return false;
         preferenceOperation++;
+        preferencePending = false;
         clearTimeout(preferenceTimer);
         return true;
     }
@@ -89,9 +95,16 @@ document.addEventListener('DOMContentLoaded', () => {
     /** @param {number} id @param {boolean|undefined} requested @param {boolean} writeFailed */
     function confirmPreference(id, requested, writeFailed) {
         if (id !== preferenceOperation) return;
+        const revision = preferenceRevision;
         try {
             chrome.runtime.sendMessage({ type: 'syncRules' }, (result) => {
                 const error = chrome.runtime.lastError;
+                if (id !== preferenceOperation) return;
+                // A preference changed while the worker was applying rules. Reconfirm under the original deadline.
+                if (!error && result && !result.error && typeof result.on === 'boolean' && revision !== preferenceRevision) {
+                    confirmPreference(id, requested, writeFailed);
+                    return;
+                }
                 if (!finishPreference(id)) return;
                 if (error || !result || result.error || typeof result.on !== 'boolean') {
                     preferenceUnavailable();
@@ -106,8 +119,22 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (e) { if (finishPreference(id)) preferenceUnavailable(); }
     }
 
-    const readId = beginPreference('loading');
-    confirmPreference(readId, undefined, false);
+    function refreshPreference() {
+        hintKey = '';
+        hint.style.display = 'none';
+        confirmPreference(beginPreference('loading'), undefined, false);
+    }
+    retry.addEventListener('click', () => {
+        if (!preferencePending) refreshPreference();
+    });
+    // Observe external changes without polling or keeping the worker alive.
+    chrome.storage.onChanged.addListener((changes, area) => {
+        const change = changes.enabled;
+        if (area !== 'local' || !change || change.oldValue === change.newValue) return;
+        preferenceRevision++;
+        if (!preferencePending) refreshPreference();
+    });
+    refreshPreference();
 
     // Handle toggle changes
     toggle.addEventListener('change', () => {
