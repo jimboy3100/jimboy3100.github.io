@@ -563,6 +563,11 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     const near=socket();near.bufferedAmount=2*1024*1024-1;q0=sent.length;
     near.handlers.message(JSON.stringify({type:'search'}));
     check('backend presence: projected response cannot exceed outbound queue limit',sent.length===q0&&!clients.has(near));
+    const unicode=socket(),text=JSON.stringify({type:'players_list',data:['\u0800'.repeat(100)]});
+    let encoded,frameOptions;unicode.send=(packet,options)=>{encoded=packet;frameOptions=options;};
+    b.sendRelayPacket(unicode,text);
+    check('backend presence: Unicode sends UTF-8 bytes as a text frame',Buffer.isBuffer(encoded)&&encoded.length===Buffer.byteLength(text)&&encoded.length>text.length&&encoded.toString('utf8')===text&&frameOptions.binary===false);
+    unicode.handlers.close();
     operations.length=0;const pong=socket();update(pong,'pong-id','account-pong');operations.length=0;
     pong.handlers.message(JSON.stringify({type:'pong'}));clients.get(pong).alive=false;pong.handlers.message(JSON.stringify({type:'pong'}));pong.handlers.message(JSON.stringify({type:'pong'}));
     check('backend presence: unsolicited or repeated pong cannot trigger extra database refresh',operations.filter(o=>o[0]==='heartbeat').length===1);

@@ -868,7 +868,9 @@ function relayCanSend(ws, bytes = 0) {
 
 function sendRelayPacket(ws, payload) {
   if (!relayCanSend(ws, Buffer.byteLength(payload))) return;
-  try { ws.send(payload); } catch (e) { stopRelaySocket(ws); }
+  // Explicit UTF-8 bytes keep native writable-queue accounting in bytes, not string units.
+  // Preserve the text-frame protocol for browser JSON consumers.
+  try { ws.send(Buffer.from(payload, 'utf8'), { binary: false }); } catch (e) { stopRelaySocket(ws); }
 }
 
 function releaseLiveRow(ws, sid) {
