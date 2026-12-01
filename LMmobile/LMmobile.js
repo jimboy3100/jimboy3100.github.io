@@ -1775,6 +1775,10 @@
                  * the default 1.1, so spreading the fingers shrank the HUD and saved that */
                 var hi = typeof window._lmHudScaleLimit === 'function' ? window._lmHudScaleLimit() : 1.5;
                 var ns = Math.min(hi, Math.max(0.3, cur + step));
+                /* a spread never lowers the stored value: on a phone the top is 1 or 0.9, so a spread
+                 * over a stored 1.1 (shown at the top) wrote and saved the top */
+                var st = Number(defaultSettings.hudScale);
+                if (step > 0 && isFinite(st) && st > ns) ns = st;
                 defaultSettings.hudScale = ns;
                 if (typeof ogario !== 'undefined') ogario.hudScale = ns;
                 /* the Theme > HUD scale path: the in-game HUD follows (only the menu did) and the value
@@ -1786,8 +1790,11 @@
                 var sl = /** @type {HTMLInputElement | null} */ (document.getElementById('hudScale-slider')), sv = document.getElementById('hudScale-value');
                 if (sl) sl.value = /** @type {string} */ (/** @type {unknown} */ (ns));
                 if (sv) sv.textContent = String(Math.round(ns * 100) / 100);
-                clearTimeout(hudSaveT);
-                hudSaveT = setTimeout(function () { if (S && typeof S.saveThemeSettings === 'function') S.saveThemeSettings(); }, 600);
+                /* nothing changed: no save (a save queued by an earlier step stays) */
+                if (ns !== st) {
+                    clearTimeout(hudSaveT);
+                    hudSaveT = setTimeout(function () { if (S && typeof S.saveThemeSettings === 'function') S.saveThemeSettings(); }, 600);
+                }
                 zP.textContent = '🔍 ' + T('misc.mobile.hudZoom', [Math.round(ns * 100)]);
             }
         }

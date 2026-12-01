@@ -172,6 +172,15 @@ check('slider: a call cannot widen the hudScale range', /min="0.3"/.test(el('#t5
   pc.hudPinch(100);
   check('phone pinch: spreading keeps the default 1.1 at a 1.1 screen top (' + kept + ') and grows up to a 1.5 top (' + pc.defaultSettings.hudScale + ')',
     kept === 1.1 && Math.abs(pc.defaultSettings.hudScale - 1.4) < 1e-9);
+  /* a phone (top 0.9): a spread over a stored 1.1 (shown at 0.9) keeps 1.1 and saves nothing; a pinch still lowers it */
+  let saves = 0;
+  pc.Settings.saveThemeSettings = () => { saves++; }; pc.setTimeout = f => { f(); };
+  pc._lmHudScaleLimit = () => 0.9; pc.defaultSettings.hudScale = 1.1;
+  pc.hudPinch(30);
+  const spread = pc.defaultSettings.hudScale, spreadSaves = saves;
+  pc.hudPinch(-30);
+  check('phone pinch: a spread at a 0.9 screen top keeps the stored 1.1 (' + spread + ', saves ' + spreadSaves + '); a pinch lowers it (' + pc.defaultSettings.hudScale + ')',
+    spread === 1.1 && spreadSaves === 0 && Math.abs(pc.defaultSettings.hudScale - 0.81) < 1e-9 && saves === 1);
 }
 Settings.addSliderBox('#t3', 'chatScale', 1, 9, 0.01, 'cbTest');
 check('slider: a call above the schema top gets the schema top', /max="2"/.test(el('#t3').html));
