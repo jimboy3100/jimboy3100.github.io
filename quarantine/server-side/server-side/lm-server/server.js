@@ -555,6 +555,12 @@ const stmtPlayerCount = db.prepare(`
   SELECT COUNT(*) as count FROM players WHERE updated > unixepoch() - 120
 `);
 
+function historyInteger(value, fallback, min, max) {
+  if (value == null || value === '') return fallback;
+  const n = Number(value);
+  return Number.isSafeInteger(n) ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
 const httpServer = http.createServer((req, res) => {
   // CORS headers for cross-origin requests from agar.io
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -568,8 +574,11 @@ const httpServer = http.createServer((req, res) => {
   }
 
   const clientIP = getClientIP(req);
-  const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  let parsedUrl;
+  try { parsedUrl = new URL(req.url, 'http://localhost'); }
+  catch (err) { res.writeHead(400); res.end('Invalid request'); return; }
   const pathname = parsedUrl.pathname;
+  if (pathname === '/stats' || pathname.startsWith('/history')) res.setHeader('Cache-Control', 'no-store');
 
   if ((pathname === '/stats' || pathname.startsWith('/history')) && !monitorAuthorized(req)) {
     res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -625,15 +634,15 @@ const httpServer = http.createServer((req, res) => {
       } else if (histPath === '/player' || histPath === '/player/') {
         // Player profile + events: GET /history/player?id=PLAYER_ID&limit=100&offset=0
         const id = params.get('id') || '';
-        const limit = Math.min(parseInt(params.get('limit')) || 100, 500);
-        const offset = parseInt(params.get('offset')) || 0;
+        const limit = historyInteger(params.get('limit'), 100, 1, 500);
+        const offset = historyInteger(params.get('offset'), 0, 0, 100000);
         if (!id) { result = { error: 'Missing ?id= parameter' }; }
         else {
           const profile = db.prepare('SELECT * FROM player_profiles WHERE player_id = ? OR agario_uid = ?').get(id, id);
           const events = stmtPlayerEvents.all({ pid: id, limit, offset });
           const sessions = stmtPlayerSessions.all({ pid: id });
           const nicknames = db.prepare(
-            "SELECT DISTINCT nickname FROM player_events WHERE player_id = @pid AND nickname != '' ORDER BY timestamp DESC"
+            "SELECT DISTINCT nickname FROM player_events WHERE player_id = @pid AND nickname != '' ORDER BY timestamp DESC LIMIT 500"
           ).all({ pid: id }).map(r => r.nickname);
           result = { profile, nicknames, sessions, events };
         }
@@ -726,7 +735,7 @@ const httpServer = http.createServer((req, res) => {
     } catch (err) {
       console.error('[History API] error:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: err.message }));
+      res.end(JSON.stringify({ error: 'Internal error' }));
     }
     return;
   }
@@ -746,6 +755,10 @@ const WS_MAX_QUEUED_BYTES = 2 * 1024 * 1024;
 const WS_MESSAGE_BURST = 40;
 const WS_MESSAGE_REFILL_PER_SECOND = 10;
 const WS_SEARCH_COST = 8;
+// Optional process-wide limits: configure from measured capacity before deployment.
+const WS_MAX_CONNECTIONS = relayLimit(process.env.LM_RELAY_MAX_CONNECTIONS);
+const WS_GLOBAL_SEARCH_RATE = relayLimit(process.env.LM_RELAY_GLOBAL_SEARCH_RATE);
+const globalSearchBudget = { messageBudget: WS_GLOBAL_SEARCH_RATE, budgetUpdated: Date.now() };
 const wss = new WebSocketServer({ port: WS_PORT, maxPayload: WS_MAX_MESSAGE_BYTES });
 
 // Map of ws → session info
@@ -754,6 +767,11 @@ const clients = new Map();
 const liveOwners = new Map();
 
 wss.on('connection', (ws, req) => {
+  if (WS_MAX_CONNECTIONS && clients.size >= WS_MAX_CONNECTIONS) {
+    ws.on('error', () => {});
+    try { ws.terminate(); } catch (e) {}
+    return;
+  }
   const clientIP = getClientIP(req);
   const country = geolocateCountry(clientIP);
   const sessionId = crypto.randomUUID();
@@ -802,6 +820,7 @@ wss.on('connection', (ws, req) => {
 
         case 'search':
           if (!consumeMessageBudget(info, WS_SEARCH_COST - 1)) return stopRelaySocket(ws);
+          if (WS_GLOBAL_SEARCH_RATE && !consumeMessageBudget(globalSearchBudget, 1, WS_GLOBAL_SEARCH_RATE, WS_GLOBAL_SEARCH_RATE)) return stopRelaySocket(ws);
           handleSearch(ws, msg);
           break;
 
@@ -818,11 +837,18 @@ wss.on('connection', (ws, req) => {
   ws.on('error', () => stopRelaySocket(ws));
 });
 
-function consumeMessageBudget(info, cost) {
+function relayLimit(value) {
+  if (value == null || value === '') return 0;
+  const n = Number(value);
+  if (!Number.isSafeInteger(n) || n < 0 || n > 1000000) throw new Error('Invalid relay capacity setting');
+  return n;
+}
+
+function consumeMessageBudget(info, cost, capacity = WS_MESSAGE_BURST, refill = WS_MESSAGE_REFILL_PER_SECOND) {
   const now = Date.now();
   const elapsed = Math.max(0, now - info.budgetUpdated);
   info.budgetUpdated = Math.max(now, info.budgetUpdated);
-  info.messageBudget = Math.min(WS_MESSAGE_BURST, info.messageBudget + elapsed * WS_MESSAGE_REFILL_PER_SECOND / 1000);
+  info.messageBudget = Math.min(capacity, info.messageBudget + elapsed * refill / 1000);
   if (info.messageBudget < cost) return false;
   info.messageBudget -= cost;
   return true;

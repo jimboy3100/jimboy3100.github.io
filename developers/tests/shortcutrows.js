@@ -472,7 +472,7 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     const Clock={now:()=>baseClock+clockOffset};
     const b={clients, liveOwners, JSON, Date:Clock, Buffer, WebSocket:{OPEN:1}, console:{error(){},log(){}}, PING_INTERVAL_MS:30000,
         db:{transaction:fn=>(...args)=>{const checkpoint=operations.length,oldClosed=new Set(closedIds);try{return fn(...args);}catch(e){operations.length=checkpoint;closedIds.clear();for(const id of oldClosed)closedIds.add(id);throw e;}},prepare:()=>({run:id=>operations.push(['heartbeat',id]),all:()=>historyRows}),close:()=>shutdownOps.push('db-close')},
-        clearInterval:()=>shutdownOps.push('clear'), pingInterval:1, httpServer:{close:()=>shutdownOps.push('http-close')}, process:{exit:()=>shutdownOps.push('exit')},
+        clearInterval:()=>shutdownOps.push('clear'), pingInterval:1, httpServer:{close:()=>shutdownOps.push('http-close')}, process:{env:{LM_RELAY_MAX_CONNECTIONS:'32',LM_RELAY_GLOBAL_SEARCH_RATE:'20'},exit:()=>shutdownOps.push('exit')},
         wss:{clients:sockets,on(name,fn){if(name==='connection')connect=fn;},close:()=>shutdownOps.push('ws-close')},
         getClientIP:()=> 'synthetic-ip', geolocateCountry:()=> 'xx', crypto:{randomUUID:()=> 'synthetic-socket-'+ ++nextSocket},
         parseServerString:()=>({region:'',mode:''}), tagHash:v=>v||'', tagPlainFor:()=>'',
@@ -489,7 +489,7 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
         setInterval(fn){heartbeat=fn;}
     };
     vm.createContext(b);
-    vm.runInContext(extract('const WS_MAX_MESSAGE_BYTES =','const wss = new WebSocketServer')+'\n'+extract("wss.on('connection', (ws, req) => {","\nfunction handleSearch")+ '\n'+extract('function handleSearch(ws, msg) {','\n// ---------------------------------------------------------------------------')+'\n'+extract('const pingInterval = setInterval','\n// ---------------------------------------------------------------------------').replace('const pingInterval =','var pingInterval =')+'\n'+extract('function getPlaySessions(','// Helper: determine a stable player_id')+'\n'+source.slice(source.indexOf('let shuttingDown = false;')),b);
+    vm.runInContext(extract('const WS_MAX_MESSAGE_BYTES =','const wss = new WebSocketServer')+'\n'+extract("wss.on('connection', (ws, req) => {","\nfunction handleSearch")+ '\n'+extract('function handleSearch(ws, msg) {','\n// ---------------------------------------------------------------------------')+'\n'+extract('const pingInterval = setInterval','\n// ---------------------------------------------------------------------------').replace('const pingInterval =','var pingInterval =')+'\n'+extract('function getPlaySessions(','// Helper: determine a stable player_id')+'\n'+extract('function historyInteger(', 'const httpServer = http.createServer')+'\n'+source.slice(source.indexOf('let shuttingDown = false;')),b);
     const socket=()=>{const handlers={};const ws={readyState:1,bufferedAmount:0,on(name,fn){handlers[name]=fn;},terminate(){this.terminated=(this.terminated||0)+1;handlers.close();},send(msg){sent.push(JSON.parse(msg));},close(){shutdownOps.push('socket-close');handlers.close();},handlers};sockets.add(ws);connect(ws,{});return ws;};
     const seed=ws=>{const info=clients.get(ws);liveOwners.set(info.sessionId,ws);Object.assign(info,{historySessionId:++nextSession,playerId:'synthetic-player',accumulatedPlaySecs:20,lastNickname:'synthetic-nick'});};
     rows=[{nickname:'hidden',country:'gr',hidecountry:1},{nickname:'visible',country:'de',hidecountry:0}];
@@ -567,6 +567,21 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     pong.handlers.message(JSON.stringify({type:'pong'}));clients.get(pong).alive=false;pong.handlers.message(JSON.stringify({type:'pong'}));pong.handlers.message(JSON.stringify({type:'pong'}));
     check('backend presence: unsolicited or repeated pong cannot trigger extra database refresh',operations.filter(o=>o[0]==='heartbeat').length===1);
     check('backend presence: transport payload cap is configured',source.includes('maxPayload: WS_MAX_MESSAGE_BYTES')&&source.includes('WS_MAX_MESSAGE_BYTES = 64 * 1024'));
+    check('backend presence: invalid pagination is bounded',b.historyInteger('-1',100,1,500)===1&&b.historyInteger('99999',100,1,500)===500&&b.historyInteger('-9',0,0,100000)===0&&b.historyInteger('999999999',0,0,100000)===100000&&b.historyInteger('1e100',100,1,500)===100);
+    check('backend presence: optional capacity defaults preserve existing clients',b.relayLimit(undefined)===0&&b.relayLimit('0')===0&&b.relayLimit('32')===32);
+    let rejectedConfig=false;try{b.relayLimit('-1')}catch(e){rejectedConfig=true;}
+    check('backend presence: invalid capacity configuration fails explicitly',rejectedConfig);
+    clockOffset+=1000;const globalBefore=searchQueries;
+    for(let i=0;i<20;i++){const s=socket();s.handlers.message(JSON.stringify({type:'search'}));s.handlers.close();}
+    const over=socket();over.handlers.message(JSON.stringify({type:'search'}));
+    check('backend presence: aggregate search budget spans separate connections',searchQueries===globalBefore+20&&!clients.has(over)&&over.terminated===1);
+    clockOffset+=1000;const recovery=socket();recovery.handlers.message(JSON.stringify({type:'search'}));
+    check('backend presence: aggregate budget replenishes without reconnect state leakage',clients.has(recovery)&&searchQueries===globalBefore+21);recovery.handlers.close();
+    const held=[];while(clients.size<32){held.push(socket());}
+    const refused=socket();
+    check('backend presence: configured connection limit rejects before state allocation',clients.size===32&&!clients.has(refused)&&refused.terminated===1);
+    held.pop().handlers.close();const replacement=socket();
+    check('backend presence: released capacity permits replacement connection',clients.size===32&&clients.has(replacement));
     operations.length=0;b.shutdown();b.shutdown();
     check('backend presence: shutdown finalizes active history once before closing database',clients.size===0&&operations.some(o=>o[0]==='close'&&o[1]===histId)&&shutdownOps.filter(x=>x==='db-close').length===1&&shutdownOps.indexOf('db-close')<shutdownOps.indexOf('exit'));
 }
