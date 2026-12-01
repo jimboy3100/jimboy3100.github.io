@@ -70,3 +70,21 @@ only with a reliable refresh process; no new Actions workflow is introduced.
 Google News inclusion is not guaranteed. Editorial announcements disclose
 that they concern the publisher's own software, identify their sources and link
 to the public issue tracker for corrections.
+
+### Optional article images
+
+Add an images array to the article in developers/news/articles.json only when
+an authentic, relevant image is available. Each item contains src (root-relative
+PNG, JPEG or WebP under /news/images/ or /LMexpress/assets/), width, height, alt
+and caption. Verify the actual pixel dimensions and use descriptive text.
+The first image is the visible figure and social preview; all provided variants
+are included in Article image structured data. Prefer large 16:9, 4:3 and 1:1
+variants when the content remains visible in each crop. Do not upscale solely
+to meet a target size or label an old screenshot as a current feature.
+
+Generation refuses missing image files and unsafe or duplicate paths. Images
+are optional, so an article without a representative asset remains unchanged.
+The generator checks metadata shape and file presence, not the actual pixels
+or whether an image accurately depicts the feature; review those before publishing.
+Adding an image does not change publishedAt. Do not use a generic logo merely
+to fill the field. The article page reuses the shared responsive site stylesheet.
