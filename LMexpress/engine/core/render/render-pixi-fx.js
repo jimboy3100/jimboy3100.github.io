@@ -241,11 +241,12 @@
                 this._cur = null;
             };
             LP._newSub = function () {
-                var s = this._sub[this._subN] || (this._sub[this._subN] = { s: 0, e: 0, closed: false, circ: null, only: true, pre: 0 });
+                var s = this._sub[this._subN] || (this._sub[this._subN] = { s: 0, e: 0, closed: false, circ: null, lazyN: 0, only: true, pre: 0 });
                 this._subN++;
                 s.s = s.e = this._pn;
                 s.closed = false;
                 s.circ = null;
+                s.lazyN = 0;
                 s.only = true;
                 s.pre = 0;
                 this._cur = s;
@@ -258,18 +259,32 @@
                 this._pn = n + 2;
                 this._cur.e = this._pn;
             };
+            LP._lmArcPoints = function (s) {
+                if (!s || !s.lazyN) return;
+                var n = s.lazyN, p = this._p, o = s.lazyAt;
+                for (var i = 0; i <= n; i++) {
+                    var a = s.lazyStart + s.lazySweep * i / n;
+                    p[o++] = s.circ[0] + Math.cos(a) * s.circ[2];
+                    p[o++] = s.circ[1] + Math.sin(a) * s.circ[2];
+                }
+                s.lazyN = 0;
+            };
+            LP._lmResumeClosed = function (c) {
+                this._lmArcPoints(c);
+                var first = c.s;
+                var next = this._newSub();
+                this._pt(this._p[first], this._p[first + 1]);
+                next.pre = 1;
+                return next;
+            };
             LP.moveTo = function (x, y) {
                 this._newSub();
                 this._pt(this._tx(x, y), this._ty(x, y));
                 this._cur.pre = 1;
             };
             LP.lineTo = function (x, y) {
-                if (!this._cur || this._cur.closed) {
-                    var c = this._cur;
-                    this._newSub();
-                    /* after closePath a new subpath starts at the closed one's first point */
-                    if (c && c.closed) this._pt(this._p[c.s], this._p[c.s + 1]);
-                }
+                if (!this._cur) this._newSub();
+                else if (this._cur.closed) this._lmResumeClosed(this._cur);
                 this._pt(this._tx(x, y), this._ty(x, y));
                 if (this._cur.circ) this._cur.only = false;
                 else this._cur.pre++;
@@ -286,6 +301,8 @@
             };
             LP.quadraticCurveTo = function (cx, cy, x, y) {
                 if (!this._cur) this.moveTo(cx, cy);
+                else if (this._cur.closed) this._lmResumeClosed(this._cur);
+                this._lmArcPoints(this._cur);
                 var p = this._p, n = this._pn, m = this.m;
                 var x0 = p[n - 2], y0 = p[n - 1], qx = this._tx(cx, cy), qy = this._ty(cx, cy), ex = this._tx(x, y), ey = this._ty(x, y);
                 for (var i = 1; i <= 12; i++) {
@@ -297,6 +314,8 @@
             };
             LP.bezierCurveTo = function (c1x, c1y, c2x, c2y, x, y) {
                 if (!this._cur) this.moveTo(c1x, c1y);
+                else if (this._cur.closed) this._lmResumeClosed(this._cur);
+                this._lmArcPoints(this._cur);
                 var p = this._p, n = this._pn;
                 var x0 = p[n - 2], y0 = p[n - 1], ax = this._tx(c1x, c1y), ay = this._ty(c1x, c1y), bx = this._tx(c2x, c2y), by = this._ty(c2x, c2y), ex = this._tx(x, y), ey = this._ty(x, y);
                 for (var i = 1; i <= 16; i++) {
@@ -329,14 +348,26 @@
                 var start = a0 + rot;
                 var sx = cx + Math.cos(start) * rw, sy = cy + Math.sin(start) * rw;
                 var c = this._cur;
-                var fresh = !c || c.closed || c.e === c.s;
-                if (!c || c.closed) c = this._newSub();
+                if (c && !c.closed) this._lmArcPoints(c);
+                var fresh = !c || c.e === c.s;
+                if (c && c.closed) {
+                    c = this._lmResumeClosed(c);
+                    fresh = false;
+                } else if (!c) c = this._newSub();
                 /* a point before the arc: inside the circle (a fill) or its start (a stroke) */
                 var pre = c.e - c.s;
                 var onStart = pre === 2 && Math.abs(this._p[c.s] - sx) < 1e-3 * Math.max(1, rw) && Math.abs(this._p[c.s + 1] - sy) < 1e-3 * Math.max(1, rw);
                 var inside = pre === 2 && Math.hypot(this._p[c.s] - cx, this._p[c.s + 1] - cy) <= rw * 1.0001;
                 if (full && (fresh || onStart || inside) && !c.circ) {
                     c.circ = [cx, cy, rw, onStart || fresh ? 1 : 0];
+                    if (c.only) {
+                        c.lazyAt = this._pn;
+                        c.lazyStart = start;
+                        c.lazySweep = sw;
+                        c.lazyN = n;
+                        c.e = this._pn += 2 * (n + 1);
+                        return;
+                    }
                 } else c.only = false;
                 for (var i = 0; i <= n; i++) {
                     var a = start + sw * i / n;
@@ -484,6 +515,7 @@
             /* a polyline stroke: butt segments; a joint is closed by lengthening both segments by
              * hw * tan(turn / 2) (miter, up to miterLimit), dashes walked along the whole path */
             LP._poly = function (s, hw, c, a, dash) {
+                this._lmArcPoints(s);
                 var p = this._p, n = (s.e - s.s) >> 1;
                 if (n < 2) return;
                 if (!(Number.isFinite(hw) && hw >= 0 && hw < 1e6)) return this._miss('polyline width');
@@ -696,6 +728,7 @@
             };
             /* a polygon fill: a fan (the shapes these callers fill are convex) */
             LP._fan = function (s, c, a) {
+                this._lmArcPoints(s);
                 var p = this._p, n = (s.e - s.s) >> 1;
                 var b = this._b('tri', 0), d = this._room(b, (n - 2) * 3), o = b.n * 6;
                 var x0 = p[s.s], y0 = p[s.s + 1];
@@ -764,10 +797,10 @@
                 /* premultiplied texels (as Canvas2D keeps them): the edges filtered towards
                  * transparent, not towards black (the straight texels of the cell labels) */
                 var fill = stroke ? 'rgba(0,0,0,0)' : style, sc = stroke ? style : null, sw = stroke ? (+this.lineWidth || 1) * k / ratio : 0;
-                if (typeof R._lmPixiTextBeginOnce === 'function') R._lmPixiTextBeginOnce();
+                if (typeof R._lmPixiTextBeginOnce === 'function' && !R._lmPixiTextBeginOnce()) return this._miss('text unavailable');
                 var e = R._lmTextOk() ? R._lmTextCached('\u0002' + t + '|' + rfont + '|' + fill + '|' + (sc || '') + '|' + sw, null, t, rfont, fill, sc, sw, true) : null;
                 if (!e) return this._miss('text raster');
-                if (!e.slot) return this._miss('text atlas full');
+                if (!e.slot && !e.pxSrc) return this._miss('text atlas full');
                 /* the raster's alphabetic baseline is lb below its middle (_lmRasterText draws the
                  * labels where Cell.draw's Canvas2D has them) */
                 var off = R._lmPixiTextOff(t, rfont, this.textAlign, this.textBaseline), lb = R._lmLabelBase(rp);
@@ -787,7 +820,7 @@
                 if (this.b && this.b.kind === 'text' && this.tAlpha !== ga) this._close();
                 this._b('text', 0);
                 this.tAlpha = ga;
-                R._lmTextQuadAt(e, wx, wy, e.w * 0.5 * ratio, e.h * 0.5 * ratio, 0, 0, -1);
+                if (!R._lmTextQuadAt(e, wx, wy, e.w * 0.5 * ratio, e.h * 0.5 * ratio, 0, 0, -1)) return this._miss('text own');
             };
             /* drawImage(img, x, y[, w, h]): a mark quad of the label atlas; a big picture a sprite */
             LP.drawImage = function (img, x, y, w, h) {
@@ -816,13 +849,13 @@
                     sh = img.height;
                 }
                 if (sw > 1024 || sh > 1024) return this._big(img, x0, y0, ww, hh, ga);
-                if (typeof R._lmPixiTextBeginOnce === 'function') R._lmPixiTextBeginOnce();
+                if (typeof R._lmPixiTextBeginOnce === 'function' && !R._lmPixiTextBeginOnce()) return this._big(img, x0, y0, ww, hh, ga);
                 this._b('text', 0);
                 /* the labels queued before at their alpha; this one alone at its alpha, or queued with
                  * the label alpha (_lmGlMarkQuad) */
                 if (R._lmTextBatchN) R._lmTextFlush(this.tAlpha);
                 this.tAlpha = ga;
-                R._lmGlMarkQuad(img, x0, y0, ww, hh, 0, ga);
+                if (!R._lmGlMarkQuad(img, x0, y0, ww, hh, 0, ga)) return this._big(img, x0, y0, ww, hh, ga);
             };
             /* a picture too big for the atlas (a background): a sprite of its own texture */
             LP._big = function (img, x, y, w, h, a) {
@@ -1458,7 +1491,6 @@
         },
         /* frame start: every layer empty */
         _lmPixiFxFrame(P) {
-            P.frameN = (P.frameN || 0) + 1;
             /* the zoom stands still (under 0.1 % since the last frame): text at its exact size */
             var zs = this.scale || 1;
             P.zoomStill = !(P.zoomS > 0) || Math.abs(zs - P.zoomS) <= zs * 1e-3;
@@ -1471,6 +1503,7 @@
                 Ly.spriteN = 0;
                 Ly.tileN = 0;
                 Ly.tgt.n = 0;
+                Ly.tgt.ownN = 0;
                 Ly.open = false;
                 Ly.ctx.b = null;
                 Ly.ctx.into = null;

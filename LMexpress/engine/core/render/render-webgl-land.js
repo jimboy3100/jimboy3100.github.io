@@ -3483,6 +3483,24 @@
                 }
                 return n;
             }
+            /* Single colour: stable order needs no counting/scatter pass. */
+            if (G === 1) {
+                var out1 = S.data || (S.data = new Float32Array(8192 * 7));
+                var c0 = T.cols[0], pr1 = T.pr, used = 0;
+                for (i = 0; i < n; i++) {
+                    x = px[i]; y = py[i];
+                    if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+                    if (used + 7 > out1.length) {
+                        var big = new Float32Array(Math.max(used + 7, out1.length * 2));
+                        big.set(out1.subarray(0, used));
+                        S.data = out1 = big;
+                    }
+                    out1[used] = x; out1[used + 1] = y; out1[used + 2] = pr1[i];
+                    out1[used + 3] = c0[0]; out1[used + 4] = c0[1]; out1[used + 5] = c0[2]; out1[used + 6] = 1;
+                    used += 7;
+                }
+                return used / 7;
+            }
             if (!S.cnt || S.cnt.length < G) {
                 S.cnt = new Int32Array(G + 64);
                 S.at = new Int32Array(G + 64);
@@ -3576,7 +3594,15 @@
                 /* its layers keep the Canvas2D order (sectors, borders and virus ranges under the
                  * food: render-pixi-fx.js); only what stays on #canvas is checked */
                 if (this._lmPixi.fxOk && this._lmPixiTextReady()) {
-                    if (this._lmGlOff() || LM.gameMode === ':battleroyale' || (LM.Waves && LM.Waves.length)) return false;
+                    if (this._lmGlOff()) return false;
+                    if (LM.gameMode === ':battleroyale' || (LM.Waves && LM.Waves.length)) {
+                        /* Waves and BR can now be entirely native. Only bypass the old veto
+                         * when the current bridge's own instrumented context proves it is empty. */
+                        var P = this._lmPixi;
+                        var ink = /** @type {{ _lmPxInk?: boolean; _lmPxInkOwner?: unknown } | null | undefined} */ (P.inkCtx);
+                        if (defaultmapsettings.borderGlow || !ink || ink !== this.ctx ||
+                            !ink._lmPxInk || ink._lmPxInkOwner !== P || P.ink !== 0) return false;
+                    }
                     if (!defaultmapsettings.borderGlow) return true;
                 }
             } else if (!gl || (gl.isContextLost && gl.isContextLost()) || !(s > 0)) return false;

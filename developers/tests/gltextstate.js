@@ -31,7 +31,7 @@ function make(win, LM) {
 const GL = { SRC_ALPHA: 0x302, ONE_MINUS_SRC_ALPHA: 0x303, ONE: 1, BLEND: 0xbe2, DEPTH_TEST: 0xb71, LEQUAL: 0x203, ARRAY_BUFFER: 0x8892, TRIANGLE_STRIP: 5, COLOR_BUFFER_BIT: 0x4000, DEPTH_BUFFER_BIT: 0x100, TEXTURE_2D_ARRAY: 0x8c1a };
 function recGL(log, extra) {
     return new Proxy(Object.assign({}, GL, extra || {}), {
-        get(t, k) { if (k in t) return t[k]; return (...a) => { log.push([k, a]); return k === 'createTexture' ? { tex: log.length } : undefined; }; }
+        get(t, k) { if (k in t) return t[k]; return (...a) => { log.push([k, a]); return k === 'createTexture' ? { tex: log.length } : k === 'createFramebuffer' ? { fb: log.length } : undefined; }; }
     });
 }
 const FRAME_BLEND = [GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA, GL.ONE, GL.ONE_MINUS_SRC_ALPHA].join();

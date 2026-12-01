@@ -881,8 +881,8 @@ check('labels, PixiJS: a flushed batch becomes a label mesh of the frame (nothin
 }
 T._lmPixi.lost = true;
 check('labels, PixiJS with its context lost: none', T._lmTextGl() === null && T._lmTextOk() === false);
-check('labels, PixiJS: a label without an atlas slot keeps the frame on Canvas2D; the pass resets PixiJS state after its raw uploads',
-    /if \(!this\.gl\) \{\n\s+if \(this\._lmPixi\) this\._lmPixiTextMiss = true;/.test(text) && /P\.renderer\.resetState\(\)/.test(ptext) && /if \(this\._lmPixiTextReady\(\) && !this\.drawPixiTextPass\(cellsArray(, ordJ)?\)\)/.test(pcells));
+check('labels, PixiJS: own textures render cleanly or mark miss when unavailable; the pass resets PixiJS state after its raw uploads',
+    /this\._lmPixiTextOwnQuad\(/.test(text) && /if \(this\._lmPixi\) this\._lmPixiTextMiss = true;/.test(text) && /P\.renderer\.resetState\(\)/.test(ptext) && /if \(this\._lmPixiTextReady\(\) && !this\.drawPixiTextPass\(cellsArray(, ordJ)?\)\)/.test(pcells));
 
 /* ---- P5: the helper rings ---- */
 const shapes = R('LMexpress/engine/core/render/render-webgl-shapes.js');
@@ -973,9 +973,10 @@ FD._textCtx = { font: '', textAlign: 'center', textBaseline: 'middle', measureTe
 } };
 FD.getOrCreateTextTexture = (t, font, fill, stroke, sw) => ({ w: t.length * 10 + 2, h: 14, slot: { x: 0, y: 0, page: 0 }, font, fill, stroke, sw });
 /* the stand-in's own text entries (premultiplied texels); h as _lmRasterText makes it (1.4 x the font size) */
+FD._lmPixiTextBeginOnce = () => true;
 FD._lmTextOk = () => true;
 FD._lmTextCached = (key, src, t, font, fill, stroke, sw, premul) => ({ w: t.length * 10 + 2, h: Math.ceil(1.4 * +/(\d+)px/.exec(font)[1]), slot: { x: 0, y: 0, page: 0 }, font, fill, stroke, sw, premul });
-FD._lmTextQuadAt = (e, x, y, hw, hh) => quads.push([x, y, hw, hh, e.fill, e]);
+FD._lmTextQuadAt = (e, x, y, hw, hh) => { quads.push([x, y, hw, hh, e.fill, e]); return true; };
 /* where the label rasterizer puts the alphabetic baseline: its own method (render-webgl-text.js) */
 const lbSrc = /\n {8}_lmLabelBase\(px\) \{[\s\S]*?\n {8}\},/.exec(R('LMexpress/engine/core/render/render-webgl-text.js'));
 FD._lmLabelBase = lbSrc ? vm.runInNewContext('({' + lbSrc[0].slice(0, -1) + '})')._lmLabelBase : null;
@@ -1592,18 +1593,22 @@ b = adopted();
         !Db2._lmPxOrdOn && !Db2._lmPxOrd && !Db2._lmPxSlots && !Db2._lmPxFlip &&
         !Db2._lmTextBatchOn && Db2._lmTextBatchN === 0 && Pb2.textTo === null && Db2._glJellyIdxCells === 0 && Db2._lmOppBandsAt === 0;
 
-    /* PX-12C: _lmPixiTextBeginOnce invokes _lmTextFrameBegin once per (glSkinFrame, frameN) epoch */
+    /* PX-45 (supersedes PX-12C): _lmPixiTextBeginOnce invokes maintenance once per P.frameN even if _glSkinFrame changes */
     let begins = 0;
     Db2._lmPixi = Pb2;
+    Pb2.frameN = 1;
+    Pb2.textEpochF = -1;
+    Pb2.textEpochError = null;
     Db2._lmPixiTextReady = () => true;
     Db2._lmTextFrameBegin = () => { begins++; };
     Db2._lmTextStageFlush = () => {};
     Db2._lmTextPassCells = () => {};
     Db2._lmTextFlush = () => {};
     Db2._lmPixiTextBeginOnce();
+    Db2._glSkinFrame = 8;
     Db2.drawPixiTextPass([], false);
     const sameFrameOne = begins === 1;
-    Db2._glSkinFrame = 8;
+    Pb2.frameN = 2;
     Db2.drawPixiTextPass([], false);
     const nextFrameTwo = begins === 2;
 
@@ -1736,6 +1741,123 @@ b = adopted();
     check('PX-CONTEXT-RECOVERY: poll loss, deduped lost events, premature/failing restore safety, and stale-renderer guard pass',
         silentLost && dupLostOk && prematureOk && throwRestoreOk && healthyRestoreOk && staleIgnored,
         JSON.stringify({ silentLost, dupLostOk, prematureOk, throwRestoreOk, healthyRestoreOk, staleIgnored }));
+}
+
+/* PX-45..49 + PX-18B + PX-34/38/40/15A/15B regression checks */
+{
+    const pb = page('?renderer=pixi', makeStorage()), Db = pb.dr;
+    vm.runInContext(
+        'var lmClockMs = function(){ return 0; }, lmTextAtlasFree = function(al, sl){ if (sl) sl.freed = true; };' +
+        'window._lmMergeDescriptors(window.drawRender, {' + [
+            method(shapes, '_lmTextCached'),
+            method(text, '_lmTextGl'),
+            method(text, '_lmTextAtlasBank'),
+            method(text, '_lmTextAtlasBankOf'),
+            method(text, '_lmTextStageFlush'),
+            method(text, '_lmTextStageQuarantine'),
+            method(text, '_lmTextRecoverStage'),
+            method(land, '_lmFoodInst')
+        ].map((s) => s.replace(/,\s*$/, '')).join(',\n') + '});',
+        pb.ctx
+    );
+
+    /* PX-46 + PX-47: premul text skips straight stage; failed store never caches zombie entry */
+    const stageArgs = [];
+    Db.glTextCache = new Map();
+    Db._lmTextAtlasGet = () => ({ stage: true });
+    Db._lmTextBatchOn = true;
+    Db._lmRasterText = (t, f, fill, sc, sw, st) => { stageArgs.push(!!st); return [16, 16]; };
+    Db._lmTextStore = () => false;
+    const missPremul = Db._lmTextCached('pm', null, 'Hi', '10px sans-serif', '#fff', null, 0, true);
+    const missStraight = Db._lmTextCached('st', null, 'Hi', '10px sans-serif', '#fff', null, 0, false);
+    check('PX-46/47: premul bypasses straight stage and failed _lmTextStore publishes nothing',
+        missPremul === null && missStraight === null && stageArgs[0] === false && stageArgs[1] === true && Db.glTextCache.size === 0,
+        JSON.stringify({ stageArgs, size: Db.glTextCache.size }));
+
+    /* PX-48 + PX-49: transactional atlas bank + quarantine & recovery */
+    let delTex = 0;
+    const mockGl = {
+        TEXTURE1: 1, TEXTURE0: 0, TEXTURE_2D: 2, TEXTURE_2D_ARRAY: 3, READ_FRAMEBUFFER: 4, COLOR_ATTACHMENT0: 5,
+        RGBA: 6, UNSIGNED_BYTE: 7, RGBA8: 8, NEAREST: 9, LINEAR: 10, CLAMP_TO_EDGE: 11,
+        TEXTURE_MIN_FILTER: 12, TEXTURE_MAG_FILTER: 13, TEXTURE_WRAP_S: 14, TEXTURE_WRAP_T: 15,
+        UNPACK_PREMULTIPLY_ALPHA_WEBGL: 16,
+        activeTexture() {}, bindTexture() {}, texStorage3D() { throw new Error('oom'); },
+        texParameteri() {}, createTexture: () => ({ id: 't' }), deleteTexture: () => { delTex++; },
+        isContextLost: () => false
+    };
+    Db.gl = mockGl;
+    Db.glTextAtlasBanks = 4;
+    const atl = { gl: mockGl, layers: 1, w: 2048, h: 1024, banks: [{ start: 0, n: 1, tex: {} }], code: [0], alloc: { maxPages: 4, pages: [{}], freed: 0 } };
+    const bankOk = Db._lmTextAtlasBank(atl, 2);
+    check('PX-48/49: failed bank allocation cleans candidate without mutating atlas; invalid page returns null',
+        bankOk === false && atl.layers === 1 && delTex === 1 && Db._lmTextAtlasBankOf(atl, 5) === null && Db._lmTextAtlasBankOf(atl, 0) === atl.banks[0]);
+
+    /* PX-49 stage quarantine & recover */
+    let freedSlots = 0;
+    const fakeSlot = { page: 0, x: 0, y: 0, freed: false };
+    Db._lmTextAtlas = atl;
+    Db._textCanvas = null;
+    Db._lmTextStageBad = null;
+    Db._lmPixi = { frameN: 7, textBadFrame: -1 };
+    Db.gl = null;
+    Db._lmPixi.text = true; Db._lmPixi.lost = false; Db._lmPixi.gl = mockGl;
+    atl.gl = mockGl;
+    atl.stage = { canvas: { width: 64, height: 64 }, tex: null, fb: null, x: 0, y: 0, rowH: 10, w: 10, n: 1, list: [{ slot: fakeSlot, x: 0, y: 0, w: 10, h: 10 }] };
+    mockGl.createFramebuffer = () => null;
+    mockGl.texImage2D = () => {};
+    let threw = false;
+    try { Db._lmTextStageFlush(); } catch (e) { threw = true; }
+    const quarantined = threw && Db._lmTextStageBad && Db._lmTextStageBad.slots.has(fakeSlot) && Db._lmPixi.textBadFrame === 7;
+    Db._lmTextRelease = (e) => { if (e.slot) freedSlots++; e.slot = null; };
+    Db.glTextCache = new Map([['q', { atlas: atl, slot: fakeSlot, bytes: 64, w: 4, h: 4, frame: 1, tex: null }]]);
+    Db._lmTextBytes = 64;
+    Db._lmTextRecoverStage();
+    check('PX-49: stage flush failure quarantines slots and recovers cleanly on next frame',
+        quarantined && !Db._lmTextStageBad && Db.glTextCache.size === 0 && Db._lmTextBytes === 0 && freedSlots === 1);
+
+    /* PX-18B: deferred retire during prepare, immediate outside prepare */
+    let destroyed = 0;
+    const src1 = { destroyed: false, destroy() { destroyed++; this.destroyed = true; } };
+    const src2 = { destroyed: false, destroy() { destroyed++; this.destroyed = true; } };
+    Db._lmGlGen = 3;
+    Db._lmPixi = { frameN: 5, textOwnPreparing: true, textOwnRetire: [] };
+    Db._lmTextOwnFree({ pxSrc: src1, pxGen: 3, pxPinned: 5, tex: {} });
+    const deferOk = destroyed === 0 && Db._lmPixi.textOwnRetire.length === 1;
+    Db._lmPixiOwnRetire(Db._lmPixi);
+    Db._lmPixi.textOwnPreparing = false;
+    Db._lmTextOwnFree({ pxSrc: src2, pxGen: 3, pxPinned: 5, tex: {} });
+    check('PX-18B: standalone Pixi sources defer retire during active prepare and destroy immediately when idle or retired',
+        deferOk && destroyed === 2 && Db._lmPixi.textOwnRetire.length === 0);
+
+    /* PX-34 non-preculled G===1 food fast path */
+    const Tfood = {
+        n: 4, visibleOnly: false,
+        px: new Float64Array([0, 500, 10, 20]), py: new Float64Array([0, 0, 10, -20]),
+        pr: new Float32Array([5, 5, 6, 7]), pg: new Int32Array([0, 0, 0, 0]),
+        cols: [[0.25, 0.5, 0.75]]
+    };
+    const Sf = { ver: 1, n: 0, data: null };
+    const fn = Db._lmFoodInst(Tfood, Sf, -100, -100, 100, 100);
+    check('PX-34: single-colour non-preculled food packs visible instances cleanly',
+        fn === 3 && Sf.data[0] === 0 && Sf.data[7] === 10 && Sf.data[14] === 20 && Sf.data[3] === 0.25);
+
+    /* PX-38 / PX-40: lazy circle materialization and closed continuation */
+    const ctx = new (Db._lmPixiCtxClass())(Db, 0);
+    ctx.beginPath(); ctx.arc(100, 200, 50, 0, Math.PI * 2, false);
+    const lazySet = ctx._cur && ctx._cur.lazyN > 0 && ctx._cur.circ && ctx._pn === ctx._cur.e;
+    ctx.quadraticCurveTo(120, 210, 140, 220);
+    const materializedOk = ctx._cur.lazyN === 0 && Number.isFinite(ctx._p[ctx._cur.s]);
+    ctx.beginPath(); ctx.moveTo(10, 20); ctx.lineTo(30, 20); ctx.lineTo(20, 40); ctx.closePath();
+    ctx.quadraticCurveTo(50, 60, 70, 80);
+    const resumedClosedOk = ctx._subN === 2 && !ctx._cur.closed && ctx._p[ctx._cur.s] === 10 && ctx._p[ctx._cur.s + 1] === 20;
+    check('PX-38/PX-40: lazy circles reserve indices until polygon consumers and closed curve resumes at subpath start',
+        lazySet && materializedOk && resumedClosedOk);
+
+    /* PX-15A / PX-15B source guards + runtime ink-owner gate */
+    const landSrc = R('LMexpress/engine/core/render/render-webgl-land.js');
+    const cellSrc = R('LMexpress/engine/core/render/render-webgl-cells.js');
+    check('PX-15A/15B: _lmFoodGpuOk checks ink owner for waves/BR and early raw-map video veto removed',
+        /!ink\._lmPxInk \|\| ink\._lmPxInkOwner !== P/.test(landSrc) && !/_vsUrl/.test(cellSrc));
 }
 
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {

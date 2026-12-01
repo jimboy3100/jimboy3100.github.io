@@ -74,6 +74,27 @@
             }`;
             return { vs: vs, fs: fs };
         },
+        _lmGlslTextOwn(vs) {
+            return {
+                vs: vs,
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_uv;
+                flat in vec4 v_rect;
+                flat in float v_premul;
+                uniform sampler2D u_own;
+                uniform vec2 u_atlasInv;
+                uniform float u_alpha;
+                out vec4 fragColor;
+                void main() {
+                    vec2 t = v_rect.xy + clamp(v_uv * v_rect.zw, vec2(0.5), v_rect.zw - vec2(0.5));
+                    fragColor = texture(u_own, t * u_atlasInv);
+                    if (fragColor.a < 0.01) discard;
+                    if (v_premul > 0.5) fragColor.rgb /= fragColor.a;
+                    fragColor.a *= u_alpha;
+                }`
+            };
+        },
         initWebGLTextAtlas(gl, createAndLinkProgram, quadVBO) {
             this.glTextAtlasProgram = null;
             try {
@@ -161,21 +182,38 @@
             /* a: the atlas of this.gl (_lmTextAtlasGet checked it), via _lmTextStore / _lmTextAdopt */
             var gl = /** @type {WebGL2RenderingContext} */ (this._lmTextGl()), n = layers - a.layers;
             if (n <= 0) return true;
-            if (a.banks.length >= (this.glTextAtlasBanks || 1)) return false;
-            /* PixiJS: a texture array source of its own, made by it (_lmPixiTexArray) */
-            var px = this.gl ? null : this._lmPixiTexArray(a.w, a.h, n);
-            var tex = px ? px.tex : gl.createTexture();
-            gl.activeTexture(gl.TEXTURE1);
-            gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-            if (!px) gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, a.w, a.h, n);
-            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-            gl.activeTexture(gl.TEXTURE0);
+            if (!gl || a.gl !== gl || a.banks.length >= (this.glTextAtlasBanks || 1)) return false;
+            var px = null, tex = null, sync = null, ok = false;
+            try {
+                /* PixiJS: a texture array source of its own, made by it (_lmPixiTexArray) */
+                px = this.gl ? null : this._lmPixiTexArray(a.w, a.h, n);
+                tex = px ? px.tex : gl.createTexture();
+                if (!tex) throw new Error('atlas texture unavailable');
+                gl.activeTexture(gl.TEXTURE1);
+                gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+                if (!px) gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, a.w, a.h, n);
+                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                /* sync: signalled once the GPU has made it; without fences, checked 3 frames on */
+                sync = typeof gl.fenceSync === 'function' ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
+                if (gl.isContextLost && gl.isContextLost()) throw new Error('atlas context lost');
+                ok = true;
+            } catch (e) {
+                return false;
+            } finally {
+                if (!ok) {
+                    try { if (sync) gl.deleteSync(sync); } catch (e) { }
+                    try {
+                        if (px && px.src) px.src.destroy();
+                        else if (tex && !(gl.isContextLost && gl.isContextLost())) gl.deleteTexture(tex);
+                    } catch (e) { }
+                }
+                try { gl.activeTexture(gl.TEXTURE0); } catch (e) { }
+                if (typeof this._lmGlStReset === 'function') this._lmGlStReset(gl);
+            }
             var b = a.banks.length;
-            /* sync: signalled once the GPU has made it; without fences, checked 3 frames on */
-            var sync = typeof gl.fenceSync === 'function' ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
             a.banks.push({ tex: tex, start: a.layers, n: n, idle: 0, sync: sync, due: (this._lmTextFrame || 0) + 3, src: px ? px.src : null });
             a.unsure = true;
             for (var l = 0; l < n; l++) a.code[a.layers + l] = b * 4096 + l;
@@ -247,7 +285,12 @@
         },
         /* the bank that holds page p */
         _lmTextAtlasBankOf(a, p) {
-            return a.banks[a.code[p] >> 12];
+            if (!a || p < 0 || (typeof a.layers === 'number' && p >= a.layers)) return null;
+            var c = a.code[p];
+            if (typeof c !== 'number') return null;
+            var bk = a.banks[c >> 12];
+            if (!bk || p < bk.start || (typeof bk.n === 'number' && p >= bk.start + bk.n)) return null;
+            return bk;
         },
         /*
          * Puts the text just drawn on _textCanvas (w x h) into entry: in its atlas slot when it still
@@ -270,43 +313,66 @@
             }
             if (a && !slot) slot = this._lmTextAtlasSlot(a, w, h, true);
             if (slot) {
-                if (entry.tex) {
-                    gl.deleteTexture(entry.tex);
+                if (!stage && !this._lmTextAtlasPut(/** @type {LmTextAtlas} */ (a), slot, w, h)) return false;
+                if (typeof this._lmTextOwnFree === 'function') this._lmTextOwnFree(entry);
+                else if (entry.tex) {
+                    if (gl && !(gl.isContextLost && gl.isContextLost())) gl.deleteTexture(entry.tex);
                     entry.tex = null;
                 }
                 /* a slot here is one of a (a kept entry.slot only with a, a new one comes from a) */
                 if (stage) stage.list.push({ slot: slot, x: /** @type {number[]} */ (at)[2], y: /** @type {number[]} */ (at)[3], w: w, h: h });
-                else this._lmTextAtlasPut(/** @type {LmTextAtlas} */ (a), slot, w, h);
                 entry.slot = slot;
                 entry.atlas = /** @type {LmTextAtlas} */ (a);
-                return;
+                return true;
             }
             /* the stage uploaded now (this text with it): its own texture copies it on the GPU */
             if (stage) this._lmTextStageFlush();
-            var fresh = !entry.tex;
-            if (fresh) entry.tex = gl.createTexture();
-            gl.bindTexture(gl.TEXTURE_2D, entry.tex);
-            if (stage) {
-                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, stage.fb);
-                gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, /** @type {number[]} */ (at)[2], /** @type {number[]} */ (at)[3], w, h, 0);
-                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-            } else {
-                if (this._lmUpPremul) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-                if (!fresh && entry.w === w && entry.h === h) {
-                    /* same size (digits are usually equally wide): rewrite the pixels only */
-                    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
+            if (!this.gl && this._lmPixi) {
+                return typeof this._lmPixiTextOwnPut === 'function' ? this._lmPixiTextOwnPut(entry, w, h, at, stage) : false;
+            }
+            if (!gl || (gl.isContextLost && gl.isContextLost())) return false;
+            var fresh = !entry.tex, tex = fresh ? gl.createTexture() : entry.tex, ok = false, preSet = false;
+            if (!tex) return false;
+            try {
+                gl.bindTexture(gl.TEXTURE_2D, tex);
+                if (stage) {
+                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, stage.fb);
+                    gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, /** @type {number[]} */ (at)[2], /** @type {number[]} */ (at)[3], w, h, 0);
                 } else {
-                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
+                    if (this._lmUpPremul) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); preSet = true; }
+                    if (!fresh && entry.w === w && entry.h === h) {
+                        /* same size (digits are usually equally wide): rewrite the pixels only */
+                        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
+                    } else {
+                        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
+                    }
                 }
-                if (this._lmUpPremul) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+                if (fresh) {
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                }
+                if (gl.isContextLost && gl.isContextLost()) throw new Error('own text context lost');
+                entry.tex = tex;
+                ok = true;
+                return true;
+            } catch (err) {
+                return false;
+            } finally {
+                if (preSet) { try { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); } catch (e) { } }
+                if (stage) { try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); } catch (e) { } }
+                try { gl.bindTexture(gl.TEXTURE_2D, null); } catch (e) { }
+                if (!ok) {
+                    try {
+                        if (fresh && !(gl.isContextLost && gl.isContextLost())) gl.deleteTexture(tex);
+                        else if (!fresh && entry.tex) {
+                            if (!(gl.isContextLost && gl.isContextLost())) gl.deleteTexture(entry.tex);
+                            entry.tex = null;
+                        }
+                    } catch (e) { }
+                }
             }
-            if (fresh) {
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-            }
-            gl.bindTexture(gl.TEXTURE_2D, null);
         },
         /* a slot for a w x h label (a new bank when it opens a page past the banks), or
          * null; with reclaim, a full atlas first gives up the slots of labels not drawn lately */
@@ -409,20 +475,40 @@
                 a.adoptFreed = a.alloc.freed;
                 return;
             }
-            if (!a.upFb) a.upFb = gl.createFramebuffer();
-            /* back to no read framebuffer after: nothing else in the renderer binds one (the skin
-             * put binds DRAW_FRAMEBUFFER only), and asking for the binding waited for the GPU */
-            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.upFb);
-            gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, e.tex, 0);
-            gl.activeTexture(gl.TEXTURE1);
             var bank = this._lmTextAtlasBankOf(a, slot.page);
-            gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
-            gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot.x, slot.y, slot.page - bank.start, 0, 0, e.w, e.h);
-            gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
-            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-            gl.activeTexture(gl.TEXTURE0);
-            gl.deleteTexture(e.tex);
-            e.tex = null;
+            if (!bank) {
+                lmTextAtlasFree(a.alloc, slot);
+                return;
+            }
+            var ok = false;
+            try {
+                if (!a.upFb) a.upFb = gl.createFramebuffer();
+                if (!a.upFb) throw new Error('adopt framebuffer unavailable');
+                /* back to no read framebuffer after: nothing else in the renderer binds one (the skin
+                 * put binds DRAW_FRAMEBUFFER only), and asking for the binding waited for the GPU */
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.upFb);
+                gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, e.tex, 0);
+                gl.activeTexture(gl.TEXTURE1);
+                gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
+                gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot.x, slot.y, slot.page - bank.start, 0, 0, e.w, e.h);
+                if (gl.isContextLost && gl.isContextLost()) throw new Error('adopt context lost');
+                ok = true;
+            } catch (err) {
+                lmTextAtlasFree(a.alloc, slot);
+            } finally {
+                if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
+                    try { gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0); } catch (e2) { }
+                    try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); } catch (e2) { }
+                    try { gl.activeTexture(gl.TEXTURE0); } catch (e2) { }
+                    if (typeof this._lmGlStReset === 'function') this._lmGlStReset(gl);
+                }
+            }
+            if (!ok) return;
+            if (typeof this._lmTextOwnFree === 'function') this._lmTextOwnFree(e);
+            else {
+                gl.deleteTexture(e.tex);
+                e.tex = null;
+            }
             e.slot = slot;
             e.atlas = a;
         },
@@ -438,29 +524,62 @@
             var gl = /** @type {WebGL2RenderingContext} */ (this._lmTextGl());
             /* the staged labels first: the atlas gets every label in the order it was drawn */
             this._lmTextStageFlush();
-            if (!a.upTex) {
-                a.upTex = gl.createTexture();
-                a.upFb = gl.createFramebuffer();
-                gl.activeTexture(gl.TEXTURE1);
-                gl.bindTexture(gl.TEXTURE_2D, a.upTex);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+            if (!gl || a.gl !== gl || (gl.isContextLost && gl.isContextLost())) {
+                if (typeof this._lmTextStageQuarantine === 'function') this._lmTextStageQuarantine(a, [{ slot: slot }]);
+                return false;
             }
-            gl.activeTexture(gl.TEXTURE1);
-            gl.bindTexture(gl.TEXTURE_2D, a.upTex);
-            if (this._lmUpPremul) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
-            if (this._lmUpPremul) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-            gl.bindTexture(gl.TEXTURE_2D, null);
-            /* (no read framebuffer after, as in _lmTextAdopt) */
-            /* upFb is made with upTex above */
-            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, /** @type {WebGLFramebuffer | null} */ (a.upFb));
-            gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, /** @type {WebGLTexture | null} */ (a.upTex), 0);
-            var bank = this._lmTextAtlasBankOf(a, slot.page);
-            gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
-            gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot.x, slot.y, slot.page - bank.start, 0, 0, w, h);
-            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-            gl.activeTexture(gl.TEXTURE0);
+            var preSet = false, prevPre = false;
+            try {
+                var bank = this._lmTextAtlasBankOf(a, slot.page);
+                if (!bank) throw new Error('text atlas bank missing');
+                gl.activeTexture(gl.TEXTURE1);
+                if (!a.upTex || !a.upFb) {
+                    if (a.upTex && typeof gl.deleteTexture === 'function') gl.deleteTexture(a.upTex);
+                    if (a.upFb && typeof gl.deleteFramebuffer === 'function') gl.deleteFramebuffer(a.upFb);
+                    a.upTex = a.upFb = null;
+                    a.upTex = gl.createTexture();
+                    if (!a.upTex) throw new Error('atlas upload texture unavailable');
+                    a.upFb = gl.createFramebuffer();
+                    if (!a.upFb) throw new Error('atlas upload framebuffer unavailable');
+                    gl.bindTexture(gl.TEXTURE_2D, a.upTex);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+                } else {
+                    gl.bindTexture(gl.TEXTURE_2D, a.upTex);
+                }
+                if (typeof gl.pixelStorei === 'function') {
+                    prevPre = typeof gl.getParameter === 'function' ? !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) : false;
+                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!this._lmUpPremul);
+                    preSet = true;
+                }
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
+                if (preSet) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre); preSet = false; }
+                gl.bindTexture(gl.TEXTURE_2D, null);
+                /* (no read framebuffer after, as in _lmTextAdopt) */
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.upFb);
+                gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, a.upTex, 0);
+                gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
+                gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot.x, slot.y, slot.page - bank.start, 0, 0, w, h);
+                if (gl.isContextLost && gl.isContextLost()) throw new Error('atlas put context lost');
+                return true;
+            } catch (err) {
+                if (typeof this._lmTextStageQuarantine === 'function') this._lmTextStageQuarantine(a, [{ slot: slot }]);
+                if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
+                    try { if (a.upTex && typeof gl.deleteTexture === 'function') gl.deleteTexture(a.upTex); } catch (e) { }
+                    try { if (a.upFb && typeof gl.deleteFramebuffer === 'function') gl.deleteFramebuffer(a.upFb); } catch (e) { }
+                }
+                a.upTex = a.upFb = null;
+                if (!this.gl && this._lmPixi) this._lmPixiTextMiss = true;
+                return false;
+            } finally {
+                if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
+                    if (preSet && typeof gl.pixelStorei === 'function') { try { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre); } catch (e) { } }
+                    try { gl.bindTexture(gl.TEXTURE_2D, null); } catch (e) { }
+                    try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); } catch (e) { }
+                    try { gl.activeTexture(gl.TEXTURE0); } catch (e) { }
+                    if (typeof this._lmGlStReset === 'function') this._lmGlStReset(gl);
+                }
+            }
         },
         /*
          * Staged labels: in the text pass, _lmRasterText draws each new nick / mass text on the
@@ -510,42 +629,104 @@
             /* the context the atlas lives in (gl, or PixiJS's: _lmTextGl) */
             var gl = this._lmTextGl();
             var list = st.list;
-            /* st is set only with a */
-            if (gl && /** @type {LmTextAtlas} */ (a).gl === gl && !(gl.isContextLost && gl.isContextLost())) {
+            var preSet = false, prevPre = false;
+            try {
+                /* st is set only with a */
+                if (!gl || /** @type {LmTextAtlas} */ (a).gl !== gl || (gl.isContextLost && gl.isContextLost())) {
+                    throw new Error('text stage context unavailable');
+                }
                 var t0 = lmClockMs();
                 gl.activeTexture(gl.TEXTURE1);
-                if (!st.tex) {
+                if (!st.tex || !st.fb) {
+                    if (st.tex && typeof gl.deleteTexture === 'function') gl.deleteTexture(st.tex);
+                    if (st.fb && typeof gl.deleteFramebuffer === 'function') gl.deleteFramebuffer(st.fb);
+                    st.tex = st.fb = null;
                     st.tex = gl.createTexture();
+                    if (!st.tex) throw new Error('text stage texture unavailable');
                     gl.bindTexture(gl.TEXTURE_2D, st.tex);
                     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, st.canvas.width, st.canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
                     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
                     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
                     st.fb = gl.createFramebuffer();
+                    if (!st.fb) throw new Error('text stage framebuffer unavailable');
                     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, st.fb);
                     gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, st.tex, 0);
                 } else {
                     gl.bindTexture(gl.TEXTURE_2D, st.tex);
                     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, st.fb);
                 }
+                if (typeof gl.pixelStorei === 'function') {
+                    prevPre = typeof gl.getParameter === 'function' ? !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) : false;
+                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+                    preSet = true;
+                }
                 /* (no read framebuffer after, as in _lmTextAdopt) */
                 gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, st.w, st.y + st.rowH, gl.RGBA, gl.UNSIGNED_BYTE, st.canvas);
+                if (preSet) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre); preSet = false; }
                 gl.bindTexture(gl.TEXTURE_2D, null);
                 for (var i = 0; i < list.length; i++) {
                     var p = list[i], sl = p.slot;
                     if (sl.freed) continue;
                     var bank = this._lmTextAtlasBankOf(/** @type {LmTextAtlas} */ (a), sl.page);
-                    if (!bank) continue;
+                    if (!bank) throw new Error('text atlas bank missing');
                     gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
                     gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, sl.x, sl.y, sl.page - bank.start, p.x, p.y, p.w, p.h);
                 }
-                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-                gl.activeTexture(gl.TEXTURE0);
                 /* per label: what _lmMassTexture counts for each staged mass text */
                 var per = (lmClockMs() - t0) / st.n;
                 st.cost = st.cost ? st.cost * 0.8 + per * 0.2 : per;
+            } catch (err) {
+                if (typeof this._lmTextStageQuarantine === 'function' && a) this._lmTextStageQuarantine(a, list);
+                if (gl && a && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
+                    try { if (st.tex && typeof gl.deleteTexture === 'function') gl.deleteTexture(st.tex); } catch (e) { }
+                    try { if (st.fb && typeof gl.deleteFramebuffer === 'function') gl.deleteFramebuffer(st.fb); } catch (e) { }
+                }
+                st.tex = st.fb = null;
+                if (!this.gl && this._lmPixi) this._lmPixiTextMiss = true;
+                throw err;
+            } finally {
+                if (gl && a && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
+                    if (preSet && typeof gl.pixelStorei === 'function') { try { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre); } catch (e) { } }
+                    try { gl.bindTexture(gl.TEXTURE_2D, null); } catch (e) { }
+                    try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); } catch (e) { }
+                    try { gl.activeTexture(gl.TEXTURE0); } catch (e) { }
+                    if (typeof this._lmGlStReset === 'function') this._lmGlStReset(gl);
+                }
+                list.length = 0;
+                st.x = st.y = st.rowH = st.w = st.n = 0;
             }
-            list.length = 0;
-            st.x = st.y = st.rowH = st.w = st.n = 0;
+        },
+        _lmTextStageQuarantine(a, list) {
+            var q = this._lmTextStageBad;
+            if (!q || q.atlas !== a) q = this._lmTextStageBad = { atlas: a, slots: new Set() };
+            for (var i = 0; i < list.length; i++) {
+                var sl = list[i] && list[i].slot;
+                if (sl && !sl.freed) q.slots.add(sl);
+            }
+            var P = this._lmPixi;
+            if (!this.gl && P) P.textBadFrame = P.frameN || 0;
+        },
+        _lmTextRecoverStage() {
+            var q = this._lmTextStageBad;
+            if (!q) return;
+            this._lmTextStageBad = null;
+            var atlas = q.atlas, slots = q.slots;
+            if (atlas !== this._lmTextAtlas) return;
+            var maps = /** @type {(Map<unknown, LmTextEntry> | null)[]} */ ([this.glTextCache, this._lmMassTex]);
+            var bytesKeys = /** @type {('_lmTextBytes' | '_lmMassBytes')[]} */ (['_lmTextBytes', '_lmMassBytes']);
+            for (var m = 0; m < 2; m++) {
+                var map = maps[m];
+                if (!map) continue;
+                map.forEach(/** @this {DrawRender} @param {LmTextEntry} e @param {unknown} k */ function (e, k) {
+                    if (e.atlas !== atlas || !e.slot || !slots.has(e.slot)) return;
+                    this._lmTextRelease(e);
+                    this[bytesKeys[m]] = Math.max(0, (this[bytesKeys[m]] || 0) - (e.bytes || 0));
+                    /** @type {Map<unknown, LmTextEntry>} */ (map).delete(k);
+                }, this);
+            }
+            slots.forEach(function (sl) {
+                if (!sl.freed) lmTextAtlasFree(atlas.alloc, sl);
+            });
         },
         /* frees what holds a text entry's pixels (atlas slot or own texture) */
         _lmTextRelease(e) {
@@ -553,7 +734,8 @@
                 if (this._lmTextAtlas && e.atlas === this._lmTextAtlas) lmTextAtlasFree(this._lmTextAtlas.alloc, e.slot);
                 e.slot = null;
             }
-            if (e.tex) {
+            if (typeof this._lmTextOwnFree === 'function') this._lmTextOwnFree(e);
+            else if (e.tex) {
                 var gl = this._lmTextGl();
                 if (gl && !(gl.isContextLost && gl.isContextLost())) gl.deleteTexture(e.tex);
                 e.tex = null;
@@ -614,10 +796,13 @@
                 this._lmTextPassCells(cells);
                 this._lmTextFlush();
             } finally {
-                /* (after a throw: what was staged still goes into its slots) */
-                this._lmTextStageFlush();
-                this._lmTextBatchOn = false;
-                this._lmTextBatchN = 0;
+                /* (after a throw: what was staged still goes into its slots; batch flags always clear) */
+                try {
+                    this._lmTextStageFlush();
+                } finally {
+                    this._lmTextBatchOn = false;
+                    this._lmTextBatchN = 0;
+                }
             }
         },
         /* the labels and marks of the GPU-drawn cells in cell order (drawWebGLTextPass, and the
@@ -764,6 +949,12 @@
             }
             var style = sm.style;
             var entry = pool.get(cell);
+            if (entry && !entry.tex && (!entry.slot || entry.slot.freed)) {
+                this._lmTextRelease(entry);
+                this._lmMassBytes = Math.max(0, (this._lmMassBytes || 0) - (entry.bytes || 0));
+                pool.delete(cell);
+                entry = undefined;
+            }
             var frame = this._lmTextFrame || 0;
             if (entry) {
                 if (entry.frame !== frame) this._lmMassTouched = (this._lmMassTouched || 0) + 1;
@@ -789,7 +980,15 @@
                 this._lmMassTouched = (this._lmMassTouched || 0) + 1;
             }
             /* atlas slot (drawn again in place while it fits) or its own texture */
-            this._lmTextStore(entry, size[0], size[1], size);
+            var stored = this._lmTextStore(entry, size[0], size[1], size);
+            if (!entry.slot && !entry.tex) {
+                this._lmMassBytes = Math.max(0, (this._lmMassBytes || 0) - (entry.bytes || 0));
+                if (pool.get(cell) === entry) pool.delete(cell);
+                entry.bytes = 0;
+                if (!this.gl && this._lmPixi) this._lmPixiTextMiss = true;
+                return null;
+            }
+            if (!stored) return entry.tex || (entry.slot && !entry.slot.freed) ? entry : null;
             var bytes = size[0] * size[1] * 4;
             this._lmMassBytes = (this._lmMassBytes || 0) + bytes - entry.bytes;
             entry.bytes = bytes;
@@ -816,6 +1015,7 @@
          */
         _lmTextFrameBegin() {
             var frame = this._lmTextFrame = (this._lmTextFrame || 0) + 1;
+            if (typeof this._lmTextRecoverStage === 'function') this._lmTextRecoverStage();
             this._lmMassSpent = 0;
             this._lmMassForced = 0;
             this._lmMassBusy = (this._lmMassDeferred || 0) > 0;
@@ -1057,15 +1257,15 @@
          * from the text cache: one entry per image, a new one when a canvas was drawn again
          * (irenderfromagario counts that in _lmDrawn) or an image got another address. */
         _lmGlMarkQuad(src, x, y, w, h, z, alpha) {
-            if (!src || !(alpha > 0)) return;
+            if (!src || !(alpha > 0)) return false;
             var sw = src.videoWidth || src.naturalWidth || src.width || 0, sh = src.videoHeight || src.naturalHeight || src.height || 0;
-            if (!(sw > 0 && sh > 0)) return;
+            if (!(sw > 0 && sh > 0)) return false;
             if (w === undefined) {
                 w = sw;
                 h = sh;
             }
             /* h is given with w (undefined > 0 is false) */
-            if (!(/** @type {number} */ (w) > 0 && /** @type {number} */ (h) > 0)) return;
+            if (!(/** @type {number} */ (w) > 0 && /** @type {number} */ (h) > 0)) return false;
             var v = src._lmDrawn || 0, u = src.currentSrc || src.src || '';
             if (!src._lmMkKey || src._lmMkV !== v || src._lmMkU !== u || src._lmMkW !== sw || src._lmMkH !== sh) {
                 if (!src._lmMkId) src._lmMkId = this._lmMkIds = (this._lmMkIds || 0) + 1;
@@ -1077,10 +1277,10 @@
                 src._lmMkH = sh;
             }
             var e = this._lmTextCached(src._lmMkKey, src);
-            if (!e) return;
+            if (!e) return false;
             var ta = defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0;
             /* h > 0 above */
-            this._lmTextQuadAt(e, x + w * 0.5, y + /** @type {number} */ (h) * 0.5, w * 0.5, /** @type {number} */ (h) * 0.5, 0, z, alpha === ta ? -1 : alpha);
+            return this._lmTextQuadAt(e, x + w * 0.5, y + /** @type {number} */ (h) * 0.5, w * 0.5, /** @type {number} */ (h) * 0.5, 0, z, alpha === ta ? -1 : alpha);
         },
         /* The teammate indicator (which 1: before the cell's nick and mass, as in Canvas2D) or
          * the chat bubble (2: after them) of a WebGL cell canUseWebGLScene gave to the GL
@@ -1286,7 +1486,7 @@
         _lmTextQuadAt(texEntry, worldX, worldY, halfW, halfH, offsetY, z, alpha) {
             var gl = this._lmTextGl(true);
             /* no context: nothing can be drawn (the callers' own gl checks) */
-            if (!gl) return;
+            if (!gl) return false;
             if (texEntry.slot) {
                 /* another alpha than the queued labels: they are drawn first */
                 if (alpha >= 0 && this._lmTextBatchN) this._lmTextFlush();
@@ -1320,13 +1520,18 @@
                 this._lmTextBatchN = n + 1;
                 /* outside the text pass nothing would draw the queue */
                 if (alpha >= 0 || !this._lmTextBatchOn) this._lmTextFlush(alpha);
-                return;
+                return true;
             }
-            if (!texEntry.tex) return;
-            /* PixiJS: no own-texture labels in its pass (the frame goes to Canvas2D) */
+            if (!texEntry.tex) {
+                if (!this.gl && this._lmPixi) this._lmPixiTextMiss = true;
+                return false;
+            }
+            /* PixiJS: standalone own texture rendered via shared quad arena */
             if (!this.gl) {
+                if (this._lmPixi && typeof this._lmPixiTextOwnQuad === 'function' &&
+                    this._lmPixiTextOwnQuad(texEntry, worldX, worldY, halfW, halfH, offsetY, z, alpha)) return true;
                 if (this._lmPixi) this._lmPixiTextMiss = true;
-                return;
+                return false;
             }
             /* its own texture: what is queued goes first, then this label with the per-label program */
             if (this._lmTextBatchN) this._lmTextFlush();
@@ -1360,6 +1565,7 @@
             if (texEntry.premul) gl.uniform1f(this.u_text_premul, 0);
             /* back to the label alpha drawWebGLTextPass set */
             if (alpha >= 0) gl.uniform1f(this.u_text_alpha, defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0);
+            return true;
         },
         drawWebGLCellText(cell) {
             if (

@@ -3641,7 +3641,6 @@
 
             /* Teams cells show no skins (same as Cell.draw) */
             var _showSkins = lmSkinsShown() && LM.gameMode !== ':teams';
-            var _isParty = ':party' === application.gameMode;
 
             /*
              * ============================================================
@@ -3816,23 +3815,7 @@
                 }
 
 
-                /* Video skins require Canvas2D. Abort the complete cell batch instead
-                 * of allowing one video-skinned cell to fall behind the WebGL canvas.
-                 * MB-R04 fix: resolve proxy ownership first so each player's own video
-                 * skin is checked, not a shared-nickname lookup that leaks between players. */
-                if (defaultmapsettings.videoSkins && cell.targetNick) {
-                    var _vsCell = cell._lmOwnProxy || cell;
-                    var _vsUrl = _vsCell._lmProfileSkin
-                        ? (_vsCell.skin || _vsCell.skinURL || '')
-                        : _isParty
-                            ? application.customSkinsMap[cell.targetNick + cell.color]
-                            : application.customSkinsMap[cell.targetNick];
-
-                    if (typeof _vsUrl === 'string' &&
-                        /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(_vsUrl)) {
-                        return abortCellBatch();
-                    }
-                }
+                /* Resolve video only through the canonical skin lookup below. */
 
                 /* Never silently truncate the sorted array at 2000 instances. */
                 if (count >= max) {

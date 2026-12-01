@@ -129,6 +129,11 @@ interface LmTextEntry {
     frame: number;
     lastUsed?: number;
     premul?: boolean;
+    pxSrc?: LmPixiSource | null;
+    pxGen?: number;
+    pxW?: number;
+    pxH?: number;
+    pxPinned?: number;
 }
 /* a mass label texture (_lmMassTex, by cell) */
 interface LmMassEntry extends LmTextEntry {
@@ -258,6 +263,13 @@ interface LmPixiState {
     food: unknown;
     prepareErr?: number;
     initContext?: WebGL2RenderingContext | null;
+    frameN?: number;
+    textBadFrame?: number;
+    textOwnPreparing?: boolean;
+    textOwnN?: number;
+    textOwnRetire?: LmPixiSource[] | null;
+    textEpochF?: number;
+    textEpochError?: Error | null;
     initPending?: boolean;
     /* 2D calls on #canvas this frame (the bridge is uploaded only with some); drawImage calls outside the canvas of cells with the centre off screen (render-frame.js: inkClip, inkOff) */
     ink?: number;
@@ -619,6 +631,7 @@ interface DrawRender {
      * chat bubble, FB badge, special effects, merge timer) drawn with the cell labels ---- */
     /* the atlas GLSL for that many banks (texture arrays) */
     _lmGlslTextAtlas(banks: number): LmGlslPair;
+    _lmGlslTextOwn(vs: string): LmGlslPair;
     initWebGLTextAtlas(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram, quadVBO: WebGLBuffer | null): void;
     /* the context of the label atlas and text textures: gl, or the PixiJS renderer's */
     _lmTextGl(peek?: boolean): WebGL2RenderingContext | null;
@@ -630,17 +643,20 @@ interface DrawRender {
     _lmTextAtlasBank(a: LmTextAtlas, layers: number): boolean;
     _lmTextAtlasCheck(a: LmTextAtlas): void;
     _lmTextAtlasDrop(a: LmTextAtlas): void;
-    _lmTextAtlasBankOf(a: LmTextAtlas, p: number): LmTextAtlasBank;
+    _lmTextAtlasBankOf(a: LmTextAtlas, p: number): LmTextAtlasBank | null;
     /* uploads _textCanvas (w x h) into the entry's atlas slot or its own texture; at: the
      * _lmRasterText result ([w, h, x, y]: the text is on the staging canvas) */
-    _lmTextStore(entry: LmTextEntry, w: number, h: number, at?: number[] | null): void;
+    _lmTextStore(entry: LmTextEntry, w: number, h: number, at?: number[] | null): boolean;
     _lmTextAtlasSlot(a: LmTextAtlas, w: number, h: number, reclaim: boolean): LmAtlasSlot | null;
     _lmTextAtlasReclaim(a: LmTextAtlas, w: number, h: number): LmAtlasSlot | null;
     _lmTextAdopt(e: LmTextEntry): void;
-    _lmTextAtlasPut(a: LmTextAtlas, slot: LmAtlasSlot, w: number, h: number): void;
+    _lmTextAtlasPut(a: LmTextAtlas, slot: LmAtlasSlot, w: number, h: number): boolean;
     /* [x, y] of a w x h place on the staging canvas of a, null: none */
     _lmTextStageAt(a: LmTextAtlas, w: number, h: number): number[] | null;
     _lmTextStageFlush(): void;
+    _lmTextStageQuarantine(a: LmTextAtlas, list: { slot?: LmAtlasSlot | null }[]): void;
+    _lmTextRecoverStage(): void;
+    _lmTextStageBad?: { atlas: LmTextAtlas; slots: Set<LmAtlasSlot> } | null;
     _lmTextRelease(e: LmTextEntry): void;
     /* alpha < 0 or none: the text alpha setting */
     _lmTextFlush(alpha?: number): void;
@@ -663,7 +679,7 @@ interface DrawRender {
     /* the image or canvas may be drawn into the text canvas (not cross-origin tainted) */
     _lmMkClean(src: LmMarkSource | null | undefined): boolean;
     /* w, h: none = the source's own size */
-    _lmGlMarkQuad(src: LmMarkSource | null | undefined, x: number, y: number, w: number | undefined, h: number | undefined, z: number, alpha: number): void;
+    _lmGlMarkQuad(src: LmMarkSource | null | undefined, x: number, y: number, w: number | undefined, h: number | undefined, z: number, alpha: number): boolean;
     /* which: 0 FB badge / special effect (+ multibox ring), 1 teammate indicator, 2 chat bubble */
     _lmGlMarks(cell: LmCell, which: 0 | 1 | 2): void;
     _lmGlChatMoved(cell: LmCell, c: LmMarkCtx, ce: unknown): void;
@@ -679,7 +695,7 @@ interface DrawRender {
     _lmGlMarked(cell: LmCell): boolean;
     _lmGlMerged(cell: LmCell): boolean;
     /* alpha < 0: the text alpha setting (batched in the atlas) */
-    _lmTextQuadAt(texEntry: LmTextEntry, worldX: number, worldY: number, halfW: number, halfH: number, offsetY: number, z: number, alpha: number): void;
+    _lmTextQuadAt(texEntry: LmTextEntry, worldX: number, worldY: number, halfW: number, halfH: number, offsetY: number, z: number, alpha: number): boolean;
     drawWebGLCellText(cell: LmCell): void;
     /* assigned only */
     _lmClProbe: HTMLCanvasElement | null;
@@ -799,6 +815,10 @@ interface DrawRender {
     drawPixiCellScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
     _lmPixiAbortCellScene?(P: LmPixiState): void;
     _lmPixiTextBeginOnce?(): boolean;
+    _lmTextOwnFree?(e: LmTextEntry): void;
+    _lmPixiOwnRetire?(P: LmPixiState): void;
+    _lmPixiTextOwnPut?(e: LmTextEntry, w: number, h: number, at: number[] | null | undefined, stage: LmTextStage | null | undefined): boolean;
+    _lmPixiTextOwnQuad?(e: LmTextEntry, x: number, y: number, hw: number, hh: number, oy: number, z: number, alpha: number): boolean;
     /* ordered mode (P7, render-pixi-cells.js): canUseWebGLScene, then the ordered frame where it helps */
     _lmPixiCanScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
     /* this frame is (being checked as) an ordered one; its marks go in their cells' places (slots) */

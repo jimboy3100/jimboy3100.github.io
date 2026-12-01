@@ -510,6 +510,8 @@
                 P.slots = null;
             }
             this._lmPixiFreeOwnedDraws(P);
+            P.textOwnPreparing = false;
+            if (typeof this._lmPixiOwnRetire === 'function') this._lmPixiOwnRetire(P);
             if (P.bigTexRetire) {
                 while (P.bigTexRetire.length) {
                     var rtx = P.bigTexRetire.pop();
@@ -612,6 +614,8 @@
             if (!P.lost) {
                 P.lost = true;
                 P.lostAt = 0;
+                P.textOwnPreparing = false;
+                if (typeof this._lmPixiOwnRetire === 'function') this._lmPixiOwnRetire(P);
                 this._lmGlLost = true;
                 this._lmGlGen = (this._lmGlGen || 0) + 1;
             }
@@ -1039,6 +1043,10 @@
         _lmPixiFrameStart() {
             var P = this._lmPixi;
             if (!P) return;
+            P.frameN = (P.frameN || 0) + 1;
+            P.textOwnPreparing = true;
+            P.textOwnN = 0;
+            P.textBadFrame = -1;
             /* (hidden as the frame draws them: _lmPxVisDefer) */
             for (var i = 0; i < P.parts.length; i++) {
                 var pt = P.parts[i];
@@ -1105,6 +1113,7 @@
                     else P.bridgeSkip = (P.bridgeSkip || 0) + 1;
                     /* the overlays modules put at #canvas's place (Practice, Replay Studio) */
                     this._lmPixiExtras(P, true);
+                    if (P.textBadFrame === P.frameN) throw new Error('Pixi staged text upload failed');
                     P.renderer.render({ container: P.stage, clear: true });
                     if (this._lmPixiPollLost(P)) throw new Error('Pixi context lost during presentation');
                     if (P.linkFail) throw new Error(P.linkFail);
@@ -1133,6 +1142,8 @@
                     }
                 }
             }
+            P.textOwnPreparing = false;
+            if (typeof this._lmPixiOwnRetire === 'function') this._lmPixiOwnRetire(P);
             var f = on ? 'opacity(0)' : '';
             if (this.canvas && this.canvas.style.filter !== f) this.canvas.style.filter = f;
             if (P.canvas && P.canvas.style) {

@@ -1380,6 +1380,12 @@
          * filtered as Canvas2D filters it) */
         _lmTextCached(cacheKey, src, text, font, fillStyle, strokeStyle, strokeWidth, premul) {
             var cached = this.glTextCache.get(cacheKey);
+            if (cached && !cached.tex && (!cached.slot || cached.slot.freed)) {
+                this._lmTextRelease(cached);
+                this.glTextCache.delete(cacheKey);
+                this._lmTextBytes = Math.max(0, (this._lmTextBytes || 0) - (cached.bytes || 0));
+                cached = undefined;
+            }
             var now = Date.now();
             var frame = this._lmTextFrame || 0;
             if (cached) {
@@ -1396,21 +1402,26 @@
             }
 
             /* without src the caller passes the text form: text, font and fillStyle are given */
-            /* text in the text pass: on the atlas's staging canvas (_lmTextStageAt) */
+            /* text in the text pass: on the atlas's staging canvas (_lmTextStageAt); premul FX text
+             * bypasses the straight-alpha stage so representation is never mixed */
             var size = src ? this._lmRasterImage(src) : this._lmRasterText(/** @type {string} */ (text), /** @type {string} */ (font), /** @type {string} */ (fillStyle), strokeStyle, strokeWidth,
-                this._lmTextBatchOn ? this._lmTextAtlasGet() : null);
+                this._lmTextBatchOn && !premul ? this._lmTextAtlasGet() : null);
             if (!size) return null;
             var w = size[0], h = size[1];
 
-            var gl = this.gl;
             /* in the label atlas, or its own texture (_lmTextStore); an image of a mark with
              * premultiplied texels (filtered as Canvas2D draws it scaled) */
             var entry = { tex: null, slot: null, w: 0, h: 0, lastUsed: now, bytes: w * h * 4, frame: frame, premul: !!(src || premul) };
             this._lmUpPremul = entry.premul;
+            var stored = false;
             try {
-                this._lmTextStore(entry, w, h, size);
+                stored = this._lmTextStore(entry, w, h, size);
             } finally {
                 this._lmUpPremul = false;
+            }
+            if (!stored || (!entry.slot && !entry.tex)) {
+                if (!this.gl && this._lmPixi) this._lmPixiTextMiss = true;
+                return null;
             }
             entry.w = w;
             entry.h = h;

@@ -28,11 +28,15 @@
             }
             var G = this._lmGlslTextAtlas(banks);
             P.textProg = new X.GlProgram({ vertex: G.vs, fragment: G.fs, name: 'lm-text' });
+            var OG = this._lmGlslTextOwn(G.vs);
+            P.textOwnProg = new X.GlProgram({ vertex: OG.vs, fragment: OG.fs, name: 'lm-text-own' });
             P.textQuad = new X.Buffer({ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), usage: X.BufferUsage.VERTEX });
             /* samplers of banks not made yet (an incomplete array texture would draw nothing) */
             P.textNone = new X.TextureSource({ width: 1, height: 1, arrayLayerCount: 1, format: 'rgba8unorm', viewDimension: '2d-array', dimensions: '2d', autoGarbageCollect: false });
             P.textSegs = [];
             P.textN = 0;
+            P.textOwnSegs = [];
+            P.textOwnN = 0;
             /* the depth test of the WebGL text pass: LEQUAL (a label on its own body's depth);
              * PixiJS keeps the GL default LESS and never sets the function itself */
             var layer = P.layers.text;
@@ -44,6 +48,23 @@
         },
         /* the text caches of a new context (initWebGL does the same for gl) */
         _lmPixiTextReset() {
+            var P = this._lmPixi;
+            var freeMap = function (map, self) {
+                if (!map) return;
+                map.forEach(function (e) {
+                    if (e && (e.pxSrc || e.tex)) self._lmTextOwnFree(e);
+                });
+            };
+            freeMap(this.glTextCache, this);
+            freeMap(this._lmMassTex, this);
+            if (P) {
+                P.textOwnPreparing = false;
+                this._lmPixiOwnRetire(P);
+                P.textEpochF = -1;
+                P.textEpochError = null;
+                P.textBadFrame = -1;
+            }
+            this._lmTextStageBad = null;
             /* the PixiJS sources of the atlas banks are destroyed (else they stay in PixiJS's texture
              * list); raw GL textures of a lost or dropped context go with it */
             var a = this._lmTextAtlas, bk = a && a.banks;
@@ -54,6 +75,130 @@
             this._lmMassTex = null;
             this._lmMassBytes = 0;
             this._lmTextAtlas = null;
+        },
+        _lmTextOwnFree(e) {
+            if (!e) return;
+            if (e.pxSrc) {
+                var P = this._lmPixi, src = e.pxSrc;
+                e.pxSrc = null;
+                if (P && e.pxGen === (this._lmGlGen || 0) && P.textOwnPreparing && e.pxPinned === P.frameN) {
+                    (P.textOwnRetire || (P.textOwnRetire = [])).push(src);
+                } else {
+                    try { src.destroy(); } catch (err) { }
+                }
+                e.pxPinned = -1;
+            } else if (e.tex) {
+                var gl = this._lmTextGl();
+                if (gl && !(gl.isContextLost && gl.isContextLost())) gl.deleteTexture(e.tex);
+            }
+            e.tex = null;
+        },
+        _lmPixiOwnRetire(P) {
+            if (!P || !P.textOwnRetire || !P.textOwnRetire.length) return;
+            while (P.textOwnRetire.length) {
+                var src = P.textOwnRetire.pop();
+                try { if (src && !src.destroyed) src.destroy(); } catch (err) { }
+            }
+        },
+        _lmPixiTextOwnPut(e, w, h, at, stage) {
+            var P = this._lmPixi, X = window.PIXI, gl = this._lmTextGl();
+            if (!P || !gl || P.lost || !(w > 0 && h > 0)) return false;
+            var gen = this._lmGlGen || 0;
+            var reuse = !!(e.pxSrc && e.tex && e.pxGen === gen && e.pxW === w && e.pxH === h && e.pxPinned !== P.frameN);
+            var src = reuse ? e.pxSrc : null, tex = reuse ? e.tex : null;
+            var pre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
+            var unit = gl.getParameter(gl.ACTIVE_TEXTURE);
+            var fb = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+            var binding = null, changedUnit = false;
+            try {
+                gl.activeTexture(gl.TEXTURE0);
+                changedUnit = true;
+                binding = gl.getParameter(gl.TEXTURE_BINDING_2D);
+                if (!reuse) {
+                    src = new X.TextureSource({
+                        width: w, height: h, format: 'rgba8unorm',
+                        viewDimension: '2d', dimensions: '2d', autoGarbageCollect: false
+                    });
+                    tex = P.renderer.texture.getGlSource(src).texture;
+                    if (!tex) throw new Error('own text allocation failed');
+                }
+                gl.bindTexture(gl.TEXTURE_2D, tex);
+                if (!reuse) {
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                }
+                if (stage) {
+                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, stage.fb);
+                    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, at[2], at[3], w, h);
+                } else {
+                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!this._lmUpPremul);
+                    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
+                }
+                if (gl.isContextLost && gl.isContextLost()) throw new Error('own text context lost');
+                if (!reuse) {
+                    this._lmTextOwnFree(e);
+                    e.pxSrc = src; e.tex = tex; e.pxGen = gen;
+                    e.pxW = w; e.pxH = h; e.pxPinned = -1;
+                }
+                return true;
+            } catch (err) {
+                if (!reuse && src) try { src.destroy(); } catch (e2) { }
+                if (reuse || e.tex || e.pxSrc) this._lmTextOwnFree(e);
+                return false;
+            } finally {
+                try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); } catch (e2) { }
+                try { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre); } catch (e2) { }
+                if (changedUnit) { try { gl.bindTexture(gl.TEXTURE_2D, binding); } catch (e2) { } }
+                try { gl.activeTexture(unit); } catch (e2) { }
+                P.rawGl = true;
+            }
+        },
+        _lmPixiTextOwnQuad(e, x, y, hw, hh, oy, z, alpha) {
+            var P = this._lmPixi;
+            if (!P || !P.textOwnProg || !e.pxSrc || !e.tex || e.pxGen !== (this._lmGlGen || 0) ||
+                !(e.w > 0 && e.h > 0 && hw > 0 && hh > 0)) return false;
+            var T = P.textTo, owner = P.textOwner;
+            var a = alpha >= 0 ? alpha :
+                owner ? owner.tAlpha :
+                    defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1;
+            if (this._lmTextBatchN) this._lmTextFlush(owner ? owner.tAlpha : undefined);
+            if (!T) this._lmPixiOrdBefore();
+            var pool, at;
+            if (T) {
+                pool = T.ownSegs || (T.ownSegs = []);
+                at = T.ownN || 0;
+                T.ownN = at + 1;
+            } else {
+                pool = P.textOwnSegs || (P.textOwnSegs = []);
+                at = P.textOwnN || 0;
+                P.textOwnN = at + 1;
+            }
+            var S = pool[at] || (pool[at] = this._lmPixiTextMesh(P, !T, e.pxSrc));
+            var D = P.textOwnData || (P.textOwnData = new Float32Array(11));
+            D[0] = x; D[1] = y; D[2] = hw; D[3] = hh; D[4] = oy; D[5] = z;
+            D[6] = 0; D[7] = 0; D[8] = e.w; D[9] = e.h;
+            D[10] = e.premul ? -1 : 0;
+            S.base = this._lmPxArenaPut(S.A, D, 0, 1);
+            S.n = 1;
+            var u = S.u.uniforms, s = this.scale || 1;
+            u.u_viewCenter[0] = this.camX; u.u_viewCenter[1] = this.camY;
+            u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
+            u.u_viewScale[1] = (!T && this._lmPxFlip ? -2.0 : 2.0) * s / this.canvasHeight;
+            u.u_res[0] = P.canvas.width; u.u_res[1] = P.canvas.height;
+            u.u_atlasInv[0] = 1 / e.w; u.u_atlasInv[1] = 1 / e.h;
+            u.u_alpha = a;
+            S.u.update();
+            if (S.shader.resources.u_own !== e.pxSrc) S.shader.resources.u_own = e.pxSrc;
+            e.pxPinned = P.frameN;
+            this._lmPxAdd(T ? T.into : P.textPool, S.rc);
+            if (!T && this._lmPxOrdOn && this._lmPxO) {
+                var O = this._lmPxO, pad = 2 / (O.px || 1);
+                O.tb = this._lmPxBoxPut(O.tb, O.tn, O.tu, x - hw - pad, y + oy - hh - pad, x + hw + pad, y + oy + hh + pad);
+                O.tn++;
+            }
+            return true;
         },
         _lmPixiTextReady() {
             var P = this._lmPixi;
@@ -71,7 +216,7 @@
         /* one label draw (instances: the 11 floats of glTextAtlasData, in the frame's label arena:
          * _lmPxArena); depth: tested LEQUAL without writes (the cell pass), else not tested (the
          * layers of render-pixi-fx.js) */
-        _lmPixiTextMesh(P, depth) {
+        _lmPixiTextMesh(P, depth, ownSrc) {
             var X = window.PIXI;
             var A = this._lmPxArena(P, 'text', 11, { a_quad: [0, 'float32x4'], a_offZ: [16, 'float32x2'], a_rect: [24, 'float32x4'], a_layer: [40, 'float32'] }, ['a_pos', P.textQuad]);
             var u = new X.UniformGroup({
@@ -81,13 +226,13 @@
                 u_atlasInv: { value: new Float32Array(2), type: 'vec2<f32>' },
                 u_alpha: { value: 1, type: 'f32' }
             });
-            var res = { lmText: u };
-            for (var b = 0; b < (this.glTextAtlasBanks || 8); b++) res['u_atlas' + b] = P.textNone;
+            var res = ownSrc ? { lmText: u, u_own: ownSrc } : { lmText: u };
+            if (!ownSrc) for (var b = 0; b < (this.glTextAtlasBanks || 8); b++) res['u_atlas' + b] = P.textNone;
             /* the frame blend of the WebGL pass (_lmGlBlend 1: normal-npm), depth tested, no depth writes */
             var st = X.State.for2d();
             st.depthTest = depth !== false;
             st.depthMask = false;
-            var D = this._lmPxRun(A, new X.Shader({ glProgram: P.textProg, resources: res }), st);
+            var D = this._lmPxRun(A, new X.Shader({ glProgram: ownSrc ? P.textOwnProg : P.textProg, resources: res }), st);
             D.u = u;
             return D;
         },
@@ -135,12 +280,20 @@
         _lmPixiTextBeginOnce() {
             var P = this._lmPixi;
             if (!P || !this._lmPixiTextReady()) return false;
-            var g = this._glSkinFrame || 0, f = P.frameN || 0;
-            if (P.textEpochG !== g || P.textEpochF !== f) {
-                P.textEpochG = g;
+            var f = P.frameN || 0;
+            if (P.textEpochF !== f) {
                 P.textEpochF = f;
-                this._lmTextFrameBegin();
+                P.textEpochError = null;
+                try {
+                    if (typeof this._lmTextRecoverStage === 'function') this._lmTextRecoverStage();
+                    this._lmTextFrameBegin();
+                } catch (err) {
+                    P.textEpochError = err || new Error('text maintenance failed');
+                    this._lmPixiTextMiss = true;
+                    throw P.textEpochError;
+                }
             }
+            if (P.textEpochError) throw P.textEpochError;
             return true;
         },
         /* the text pass with PixiJS (drawPixiCellScene, after the bodies): false when a label of
@@ -149,6 +302,7 @@
             var P = this._lmPixi;
             if (!this._lmPixiTextReady()) return false;
             P.textN = 0;
+            P.textOwnN = 0;
             P.ringOneN = 0;
             P.textTo = null;
             P.textOwner = null;
@@ -156,8 +310,9 @@
              * last frame's that are not added again leave before the stage is drawn: _lmPxSettle) */
             this._lmPxRestart(P, P.textPool);
             this._lmPixiTextMiss = false;
-            if (typeof this._lmPixiTextBeginOnce === 'function') this._lmPixiTextBeginOnce();
-            else this._lmTextFrameBegin();
+            if (typeof this._lmPixiTextBeginOnce === 'function') {
+                if (!this._lmPixiTextBeginOnce()) return false;
+            } else this._lmTextFrameBegin();
             this._lmTextBatchN = 0;
             this._lmTextBatchOn = true;
             try {
@@ -183,7 +338,7 @@
                     P.rawGl = false;
                 }
             }
-            if (this._lmPixiTextMiss) {
+            if (this._lmPixiTextMiss || P.textBadFrame === P.frameN) {
                 this._lmPxRestart(P, P.textPool);
                 return false;
             }
