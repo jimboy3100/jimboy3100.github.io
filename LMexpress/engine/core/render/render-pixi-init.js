@@ -250,14 +250,18 @@
             P.renderer = null;
             if (P.canvas && P.canvas.parentNode) P.canvas.parentNode.removeChild(P.canvas);
         },
-        /* back to the WebGL renderer (the switch, or _lmPixiFail): the PixiJS skin arrays, label
-         * caches, renderer and canvas go; WebGL is set up as setCanvas does, its next frame draws */
+        /* back to the WebGL renderer (the switch, or _lmPixiFail, also after PixiJS drew): the PixiJS
+         * skin arrays and layers, skin upload program, label atlas and caches, the #canvas counters,
+         * stage, renderer and canvas go; WebGL is set up as setCanvas does, its next frame draws */
         _lmPixiDrop() {
             var P = this._lmPixi;
             if (!P) return;
             P.state = 'off';
             try { this._lmGlSkinRelease(); } catch (e) { }
             this._lmPixiCachesReset();
+            this._lmPixiInkOff();
+            try { if (P.stage) P.stage.destroy({ children: true }); } catch (e1) { }
+            P.stage = null;
             try { if (P.renderer) P.renderer.destroy(); } catch (e2) { }
             P.renderer = null;
             if (P.canvas && P.canvas.parentNode) P.canvas.parentNode.removeChild(P.canvas);
@@ -435,10 +439,12 @@
             var ctx = this.canvas && this.canvas.getContext('2d'), self = this;
             if (!ctx || ctx._lmPxInk) return;
             ctx._lmPxInk = true;
+            var orig = ctx._lmPxInkOrig = /** @type {Record<string, Function>} */ ({});
             ['fill', 'stroke', 'fillRect', 'strokeRect', 'fillText', 'strokeText', 'drawImage', 'putImageData'].forEach(function (k) {
                 var f = ctx[k];
                 if (typeof f !== 'function') return;
-                ctx[k] = k === 'drawImage' ? function () {
+                orig[k] = f;
+                var w = k === 'drawImage' ? function () {
                     if (P.inkClip && self._lmPixiInkOut(ctx, arguments)) P.inkOff = (P.inkOff || 0) + 1;
                     else P.ink = (P.ink || 0) + 1;
                     return f.apply(ctx, arguments);
@@ -446,7 +452,24 @@
                     P.ink = (P.ink || 0) + 1;
                     return f.apply(ctx, arguments);
                 };
+                w._lmPxInkW = true;
+                ctx[k] = w;
             });
+        },
+        /* the counters of _lmPixiInk taken off #canvas's context (PixiJS let go): the methods it
+         * wrapped are the context's own again (one a page script wrapped since is left as it is) */
+        _lmPixiInkOff() {
+            var ctx = this.canvas && this.canvas.getContext('2d');
+            if (!ctx || !ctx._lmPxInk) return;
+            var orig = ctx._lmPxInkOrig || {}, proto = Object.getPrototypeOf(ctx);
+            for (var k in orig) {
+                var cur = ctx[k];
+                if (!cur || !cur._lmPxInkW) continue;
+                if (proto && proto[k] === orig[k]) delete ctx[k];
+                else ctx[k] = orig[k];
+            }
+            ctx._lmPxInk = false;
+            ctx._lmPxInkOrig = null;
         },
         /* a drawImage (its arguments a) that covers no pixel of ctx's canvas: its destination
          * rectangle through the current transform, and its shadow (moved by the shadow offset and

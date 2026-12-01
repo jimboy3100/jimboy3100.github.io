@@ -82,7 +82,7 @@ function el(tag) {
         appendChild(c) { c.parentNode = e; e.children.push(c); return c; },
         removeChild(c) { e.children.splice(e.children.indexOf(c), 1); c.parentNode = null; },
         addEventListener(k, f) { (e.listeners[k] = e.listeners[k] || []).push(f); },
-        getContext() { return { canvas: e }; }, width: 0, height: 0 };
+        getContext() { return e._ctx || (e._ctx = Object.assign(Object.create({ fill() { }, drawImage() { } }), { canvas: e })); }, width: 0, height: 0 };
     return e;
 }
 /* (a WebGL class of the page, for _lmPixiGlDrop) */
@@ -299,6 +299,23 @@ check('not tried again on this page', !b.D._lmPixiWait && !b.D._lmPixi);
 b.D._lmPixiSettingChanged();
 b.D._lmPixiTick(70600);
 check('unless the player changes the switch', !!b.D._lmPixiWait);
+
+/* PX-2: back to WebGL after PixiJS drew: nothing of it is left for the WebGL renderer (the #canvas
+ * counter wrappers, the stage, skin layers and upload program of its context, label atlas state) */
+b = adopted();
+{
+    const ctx2d = b.D.canvas.getContext('2d'), protoFill = ctx2d.fill, P2 = b.D._lmPixi;
+    b.D._lmPixiInk(P2);
+    const wrapped = ctx2d.fill !== protoFill && ctx2d._lmPxInk === true;
+    P2.stage = { destroy: (o) => b.calls.push('stage ' + JSON.stringify(o)) };
+    b.D.glSkinMap = { k: 3 }; b.D._lmSkinPut = {}; b.D._lmSkinPutGl = {}; b.D._lmTextAtlasOff = true; b.D._lmTextAtlas = {};
+    b.pg.ctx.defaultmapsettings.pixiRenderer = false;
+    b.D._lmPixiTick(32);
+    check('back to WebGL: #canvas 2D methods unwrapped, the stage destroyed, skin layers / upload program / label atlas of the PixiJS context gone',
+        wrapped && ctx2d.fill === protoFill && !Object.prototype.hasOwnProperty.call(ctx2d, 'fill') && !ctx2d._lmPxInk &&
+        b.calls.indexOf('stage {"children":true}') >= 0 && JSON.stringify(b.D.glSkinMap) === '{}' && b.D._lmSkinPut === null && b.D._lmSkinPutGl === null &&
+        b.D._lmTextAtlasOff === false && b.D._lmTextAtlas === null && b.calls.indexOf('initWebGL') > b.calls.indexOf('stage {"children":true}'), b.calls.join());
+}
 
 /* PX-1: a frame PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): not PixiJS again */
 b = adopted();
