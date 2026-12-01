@@ -462,7 +462,7 @@
                 /* (the y flipped view in the replay filter) */
                 b.shader = P.ordShSh[this._lmPxFlip ? 1 : 0];
                 this._lmPixiFxView(P);
-                pool.addChild(b.rc);
+                this._lmPxAdd(pool, b.rc);
                 O.shN = 0;
             }
             if (O.jelly) {
@@ -473,16 +473,16 @@
                 J.fill.n = fa[l] + cn[l] * (3 + 6 * this.glJellyDrawRings[l]) - J.fill.base;
                 J.band.base = sa[O.from];
                 J.band.n = sa[l] + cn[l] * this.glJellyDrawBands[l] * 6 - J.band.base;
-                if (J.fill.n > 0) pool.addChild(J.fill.rc);
-                if (J.band.n > 0 && this._glJellyStrokeVertexCount > 0) pool.addChild(J.band.rc);
+                if (J.fill.n > 0) this._lmPxAdd(pool, J.fill.rc);
+                if (J.band.n > 0 && this._glJellyStrokeVertexCount > 0) this._lmPxAdd(pool, J.band.rc);
             } else {
                 /* the run's bodies: instances from .. to of the frame's instance buffer (P.cellBuf) */
                 var S = this._lmPixiOrdSeg(P, O.segN++), n = O.to - O.from;
                 S.body.base = S.glow.base = O.from;
                 S.body.n = S.glow.n = n;
-                pool.addChild(S.body.rc);
+                this._lmPxAdd(pool, S.body.rc);
                 var U = this._lmCellU;
-                if (U && U.virusGlowOn && U.virusGlowSize > 0) pool.addChild(S.glow.rc);
+                if (U && U.virusGlowOn && U.virusGlowSize > 0) this._lmPxAdd(pool, S.glow.rc);
             }
             O.from = O.to;
             O.bn = 0;
@@ -647,7 +647,7 @@
             S.sprite.height = S.ch / dp;
             /* everything of the cells before it is drawn first */
             this._lmPixiOrdFlush();
-            P.textPool.addChild(S.sprite);
+            this._lmPxAdd(P.textPool, S.sprite);
             S.sprite.visible = true;
             S.used = true;
             c._lmPxSlotF = f;

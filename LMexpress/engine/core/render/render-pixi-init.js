@@ -508,6 +508,73 @@
             }
             r.geometry.draw('triangle-strip', 4, 0, D.n);
         },
+        /* The stage without needless changes. A child added to or removed from a container, or a
+         * part shown or hidden, makes PixiJS build the stage's instructions again at its next
+         * render (structureDidChange: every container walked). The containers whose children each
+         * frame makes again (the cell pass's pool, the stand-in layers and their alpha groups) keep
+         * them: a frame adding the same children in the same order changes nothing (_lmPxAdd), the
+         * ones it did not add again leave before the stage is drawn (_lmPxSettle); the parts hidden
+         * at the frame start (_lmPixiFrameStart) are only hidden or shown in PixiJS then, as the
+         * frame left them (_lmPxVisDefer). What is drawn is the same. */
+        /* container c starts its frame: its children are the last frame's until _lmPxSettle */
+        _lmPxRestart(P, c) {
+            c._lmPxN = 0;
+            if (!c._lmPxReg) {
+                c._lmPxReg = true;
+                (P.pxSeq || (P.pxSeq = [])).push(c);
+            }
+        },
+        /* ch is the next child of c in this frame (c restarted by _lmPxRestart): left in place when it
+         * is already there, else the children from there on go and ch is added */
+        _lmPxAdd(c, ch) {
+            /* (a container that never restarted: added as before) */
+            if (!c._lmPxReg) return c.addChild(ch);
+            var i = c._lmPxN || 0, k = c.children;
+            if (k[i] !== ch) {
+                if (k.length > i) c.removeChildren(i);
+                c.addChild(ch);
+            }
+            c._lmPxN = i + 1;
+            return ch;
+        },
+        /* before the stage is drawn: the children not added again this frame go, the parts are shown
+         * or hidden as the frame set them */
+        _lmPxSettle(P) {
+            var S = P.pxSeq, i;
+            if (S) for (i = 0; i < S.length; i++) {
+                var c = S[i], n = c._lmPxN || 0;
+                if (c.children.length > n) c.removeChildren(n);
+            }
+            var pts = P.parts;
+            for (i = 0; i < pts.length; i++) {
+                var m = pts[i], V = m._lmPxVis;
+                if (V && V.set) {
+                    var want = !!m._lmPxWant;
+                    if (V.get.call(m) !== want) V.set.call(m, want);
+                }
+            }
+        },
+        /* part m's visible: what the frame sets (m._lmPxWant), given to PixiJS by _lmPxSettle; a part
+         * without PixiJS's accessor (no Container) keeps its own property (m._lmPxVis null) */
+        _lmPxVisDefer(m) {
+            var d = null;
+            for (var o = Object.getPrototypeOf(m); o && !d; o = Object.getPrototypeOf(o)) {
+                var dd = Object.getOwnPropertyDescriptor(o, 'visible');
+                if (dd) d = dd;
+            }
+            if (!d || !d.get || !d.set || Object.prototype.hasOwnProperty.call(m, 'visible')) {
+                m._lmPxVis = null;
+                return;
+            }
+            m._lmPxVis = d;
+            m._lmPxWant = !!d.get.call(m);
+            Object.defineProperty(m, 'visible', {
+                configurable: true,
+                enumerable: true,
+                get: function () { return this._lmPxWant; },
+                set: function (v) { this._lmPxWant = !!v; }
+            });
+        },
         /* a 2D canvas shown in the stage: a sprite of a CanvasSource at the canvas's pixel size
          * (resolution 1, so the source never resizes the canvas), drawn at CSS size */
         _lmPixiBridge(canvas) {
@@ -686,14 +753,20 @@
         _lmPixiFrameStart() {
             var P = this._lmPixi;
             if (!P) return;
-            for (var i = 0; i < P.parts.length; i++) P.parts[i].visible = false;
+            /* (hidden as the frame draws them: _lmPxVisDefer) */
+            for (var i = 0; i < P.parts.length; i++) {
+                var pt = P.parts[i];
+                if (pt._lmPxVis === undefined) this._lmPxVisDefer(pt);
+                pt.visible = false;
+            }
             if (P.fx) this._lmPixiFxFrame(P);
             if (P.land) {
                 P.landN[0] = P.landN[1] = 0;
                 P.landTo = 0;
             }
-            /* the cell pass's meshes, rings and slot canvases of the last frame (render-pixi-text.js) */
-            if (P.textPool) P.textPool.removeChildren();
+            /* the cell pass's meshes, rings and slot canvases of the last frame (render-pixi-text.js):
+             * the ones this frame does not add again go before it is drawn (_lmPxAdd, _lmPxSettle) */
+            if (P.textPool) this._lmPxRestart(P, P.textPool);
             this._lmPxFlip = false;
             if (P.replayF && P.layers.text.filters) {
                 P.layers.text.filters = null;
@@ -737,6 +810,8 @@
                     if (P.fx) this._lmPixiFxClose();
                     /* the canvases of the ordered mode's cells (render-pixi-cells.js) */
                     if (P.slots) this._lmPixiSlotsSync(P);
+                    /* the frame's children and parts as it drew them (before the first render) */
+                    this._lmPxSettle(P);
                     if (P.gridGroup) this._lmPixiGridDraw(P);
                     /* #canvas: only a frame that drew on it */
                     P.bridge.sprite.visible = !!P.ink;

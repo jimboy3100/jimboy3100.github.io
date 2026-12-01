@@ -374,7 +374,7 @@
                 }
                 if (!b.n) return;
                 R._lmPixiFxSubmit(b);
-                (b.into || this.L.c).addChild(b.mesh);
+                R._lmPxAdd(b.into || this.L.c, b.mesh);
                 b.mesh.visible = true;
             };
 
@@ -744,7 +744,7 @@
                 sp.width = w * s;
                 sp.height = h * s;
                 sp.alpha = a;
-                (this.into || this.L.c).addChild(sp);
+                this.R._lmPxAdd(this.into || this.L.c, sp);
             };
             /* fillRect with a repeating pattern (Dying Light fog): a tiling sprite, the pattern laid
              * from the user space origin as Canvas2D lays it */
@@ -763,7 +763,7 @@
                 ts.tileScale.set(m[0] * s, m[3] * s);
                 ts.tilePosition.set((m[4] - x0) * s, (m[5] - y0) * s);
                 ts.alpha = this.globalAlpha;
-                (this.into || this.L.c).addChild(ts);
+                this.R._lmPxAdd(this.into || this.L.c, ts);
             };
             return (this._lmPxCtxC = LmPxCtx);
         },
@@ -1098,11 +1098,11 @@
                 g.filterArea = new X.Rectangle(0, 0, 1, 1);
             }
             Ly.groupN++;
-            g.removeChildren();
+            this._lmPxRestart(this._lmPixi, g);
             g._lmAf.alpha = a;
             g.filterArea.width = this.canvasWidth || 1;
             g.filterArea.height = this.canvasHeight || 1;
-            Ly.c.addChild(g);
+            this._lmPxAdd(Ly.c, g);
             return g;
         },
         /* a sprite (or tiling sprite) of a picture for this frame; its texture made once per picture */
@@ -1219,7 +1219,7 @@
             P.zoomS = zs;
             for (var i = 0; i < P.fx.length; i++) {
                 var Ly = P.fx[i];
-                Ly.c.removeChildren();
+                this._lmPxRestart(P, Ly.c);
                 for (var k in Ly.used) Ly.used[k] = 0;
                 Ly.groupN = 0;
                 Ly.spriteN = 0;
@@ -1315,7 +1315,7 @@
             B.base = this._lmPxArenaPut(B.A, one, 0, 1);
             B.n = 1;
             this._lmPixiFxView(P);
-            P.textPool.addChild(B.rc);
+            this._lmPxAdd(P.textPool, B.rc);
         },
         /* drawWebGLBubbleBatchCursor with PixiJS: the same instances (_lmBubblePack) in a bubble
          * mesh over the cells */

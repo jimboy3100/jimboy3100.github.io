@@ -101,13 +101,13 @@
             if (T) {
                 S = T.segs[T.n] || (T.segs[T.n] = this._lmPixiTextMesh(P, false));
                 T.n++;
-                T.into.addChild(S.rc);
+                this._lmPxAdd(T.into, S.rc);
             } else {
                 var k = P.textN++;
                 S = P.textSegs[k] || (P.textSegs[k] = this._lmPixiTextMesh(P, true));
                 /* ordered mode (P7): the bodies of the run before these labels */
                 this._lmPixiOrdBefore();
-                P.textPool.addChild(S.rc);
+                this._lmPxAdd(P.textPool, S.rc);
             }
             S.base = this._lmPxArenaPut(S.A, this.glTextAtlasData, 0, n);
             S.n = n;
@@ -139,8 +139,9 @@
             P.textN = 0;
             P.ringOneN = 0;
             P.textTo = null;
-            /* the label meshes (and multibox rings, _lmPixiRingOne) of this pass in their order */
-            P.textPool.removeChildren();
+            /* the label meshes (and multibox rings, _lmPixiRingOne) of this pass in their order (the
+             * last frame's that are not added again leave before the stage is drawn: _lmPxSettle) */
+            this._lmPxRestart(P, P.textPool);
             this._lmPixiTextMiss = false;
             this._lmTextFrameBegin();
             this._lmTextBatchN = 0;
@@ -166,7 +167,7 @@
                 }
             }
             if (this._lmPixiTextMiss) {
-                P.textPool.removeChildren();
+                this._lmPxRestart(P, P.textPool);
                 return false;
             }
             return true;
