@@ -6831,13 +6831,13 @@
     "en": "Video skin guide"
   },
   "site.index.hubTesting": {
-    "en": "Testing and releases"
+    "en": "Support and development requests"
   },
   "site.index.hubTestingDesc": {
-    "en": "Report reproducible defects with browser, mode, version and steps. Avoid posting account credentials or session tokens."
+    "en": "Use GitHub Issues for all Legend Mod bug reports, feature requests and technical questions. Check existing issues first, include reproduction details and avoid posting private information."
   },
   "site.index.hubTestingLink": {
-    "en": "Report an issue"
+    "en": "Open a GitHub issue"
   },
   "site.index.hubTools": {
     "en": "Development tools"
@@ -7288,8 +7288,7 @@
     "el": "Επανάληψη"
   },
   "site.index.faqUpdateAnswer": {
-    "en": "When Agar.io changes its client, Legend Mod may need a compatibility update. First check that Tampermonkey and Legend Express are enabled, that the required permissions are granted, and that no other main mod is running. Update the userscript using the official installation link above. If you use the extension instead, check for updates on the browser extensions page. Reload the page and, if necessary, clear only the browser cache. If the problem persists, report your browser, version and reproduction steps.",
-    "el": "Όταν αλλάζει ο client του Agar.io, το Legend Mod μπορεί να χρειαστεί ενημέρωση συμβατότητας. Ελέγξτε πρώτα ότι το Tampermonkey και το Legend Express είναι ενεργά, ότι έχουν τις απαιτούμενες άδειες και ότι δεν εκτελείται άλλο κύριο mod. Ενημερώστε το userscript από τον επίσημο σύνδεσμο εγκατάστασης. Αν χρησιμοποιείτε την επέκταση, ελέγξτε για ενημερώσεις στη σελίδα επεκτάσεων. Ανανεώστε τη σελίδα και, αν χρειάζεται, καθαρίστε μόνο την προσωρινή μνήμη του browser. Αν το πρόβλημα παραμένει, αναφέρετε τον browser, την έκδοση και τα βήματα αναπαραγωγής."
+    "en": "When Agar.io changes its client, Legend Mod may need a compatibility update. First check that Tampermonkey and Legend Express are enabled, that the required permissions are granted, and that no other main mod is running. Update the userscript using the official installation link above. If you use the extension instead, check for updates on the browser extensions page. Reload the page and, if necessary, clear only the browser cache. If the problem persists, <a href=\"https://github.com/jimboy3100/jimboy3100.github.io/issues/new/choose\" target=\"_blank\" rel=\"noopener\">open a GitHub issue</a> with your browser, version and reproduction steps."
   },
   "site.index.faqLagAnswer": {
     "en": "Try the <strong>Battery saver</strong> preset next to the settings search, cap FPS at a sustainable rate, and reduce video skins, jelly physics, names, food detail and unnecessary effects. Compare PixiJS and WebGL using the same game settings. Check browser graphics acceleration, close unnecessary tabs, and use a nearby server and stable connection, preferably Ethernet. Higher FPS cannot fix high network ping."
@@ -7315,5 +7314,20 @@
   },
   "site.index.fpsBrowserDesc": {
     "en": "Check that browser graphics acceleration is enabled where available, then restart the browser. Keep the browser and Legend Mod updated. Close unnecessary tabs, video playback and background apps. Try another current supported browser if performance remains poor. Leave experimental browser flags at their defaults; do not force GPU compatibility overrides."
+  },
+  "site.index.supportRequestTitle": {
+    "en": "Need help or have a suggestion?"
+  },
+  "site.index.supportRequestDesc": {
+    "en": "Report bugs, request new features or ask for improvements through GitHub Issues. We review requests and track accepted improvements until completion."
+  },
+  "site.index.supportRequestOpen": {
+    "en": "Open a GitHub issue"
+  },
+  "site.index.supportRequestExisting": {
+    "en": "Check existing issues"
+  },
+  "site.index.supportRequestPrivacy": {
+    "en": "Include your browser, Legend Mod version and steps to reproduce the problem. Never post passwords, session tokens or other private information."
   }
 }

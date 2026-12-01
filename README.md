@@ -124,13 +124,15 @@ An optional night-of-the-infected look for the game. It changes only how the gam
 |---|---|
 | 🌐 **Website** | [www.legendmod.ml](https://www.legendmod.ml/) |
 | 🛒 **Chrome Extension** | [Chrome Web Store](https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja) |
-| 💬 **Discord** | [discord.com/invite/JUfpR9k](https://discord.com/invite/JUfpR9k) |
+| 💬 **Community Discord** | [discord.com/invite/JUfpR9k](https://discord.com/invite/JUfpR9k) |
 | 📺 **YouTube** | [Legend Mod Playlist](https://www.youtube.com/watch?v=CN5-RFGsqcY&list=PL5ieCNyP97uduCS_zVmr9BWiwm48zxg0Y) |
-| 🐛 **Bug Reports** | [GitHub Issues](https://github.com/jimboy3100/jimboy3100.github.io/issues) |
+| 🐛 **Support, bug reports and feature requests** | [GitHub Issues](https://github.com/jimboy3100/jimboy3100.github.io/issues) |
 | 👨‍💻 **Developer API** | [LMEvents Documentation](developers/LMEvents.md) |
 | 📄 **Changelog** | [changelog.html](https://www.legendmod.ml/changelog.html) |
 
 ---
+
+Use [GitHub Issues](https://github.com/jimboy3100/jimboy3100.github.io/issues) as the official channel for Legend Mod support and development requests. Check existing issues before [opening a new one](https://github.com/jimboy3100/jimboy3100.github.io/issues/new/choose). Accepted fixes and improvements are tracked there until completion. Discord is for community communication. Do not post passwords or session tokens in public issues.
 
 ## 🛠️ For Developers
 
