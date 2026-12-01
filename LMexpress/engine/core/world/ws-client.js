@@ -436,6 +436,18 @@
             this.loginConfirmed = false;
             this._questActivationSent = {};
             this.connectionOpened = false;
+            this._connOpenTime = 0;
+            if (this === window.legendmod && this._lmND) {
+                this._lmND.live = false;
+                this._lmND.seq = _connectSeq;
+                this._lmND.openAt = 0;
+                this._lmND.sent254 = false;
+                this._lmND.sent255 = false;
+                this._lmND.rx241 = false;
+                this._lmND.keyFailed = false;
+                this._lmND.keyReady = false;
+                this._lmND.worldApplied = false;
+            }
             this.mapOffsetFixed = false;
             /* a new connection has no border yet: never re-apply the previous server's one */
             this._lmServerBorder = null;
@@ -1007,33 +1019,46 @@
             /* delt.io needs 30s stability before resetting reconnect counter;
              * other servers use 5s (they tend to be more stable). */
             var _stabilityDelay = this.serverType === 'deltio' ? 30000 : 5000;
-            this._reconnStabilityTimer = setTimeout(function () {
-                self._reconnAttempts = 0;
-                self._reconnStartTime = 0;
+            var _stableSocket = this.socket;
+            var _stableSeq = this._connectSeq;
+            var _stableTimer = setTimeout(function () {
+                if (self._reconnStabilityTimer !== _stableTimer) return;
                 self._reconnStabilityTimer = null;
+                if (self.socket !== _stableSocket || self._connectSeq !== _stableSeq) return;
+                if (typeof self.isSocketOpen === 'function' && !self.isSocketOpen()) return;
+                var _hasRealmAuth = !!(
+                    self.accessTokenSent ||
+                    (window.master && (window.master.accessToken || window.master.context)) ||
+                    window.loggedIn
+                );
+                var _freshWorldUpdate =
+                    typeof self._lmLastWorldUpdate === 'number' &&
+                    self._lmLastWorldUpdate > 0 &&
+                    (!self._connOpenTime || self._lmLastWorldUpdate >= self._connOpenTime);
+                var _diagWorld = !!(self._lmND && (!self._lmND.seq || self._lmND.seq === (_stableSeq || 0)) && self._lmND.worldApplied);
+                var _hasWorld = _freshWorldUpdate || _diagWorld;
+                var _hasValidTraffic = typeof self.lastValidPacket === 'number' && self.lastValidPacket > 0 && (!self._connOpenTime || self.lastValidPacket >= self._connOpenTime);
+                var _realmReady = _hasRealmAuth ? (self.loginConfirmed === true) : _freshWorldUpdate;
+                var _stableReady = self.integrity && self.serverType !== 'deltio' && self.serverType !== 'expandingland'
+                    ? (_hasWorld || self.loginConfirmed === true)
+                    : (_hasWorld || _hasValidTraffic);
+                if (_stableReady) {
+                    self._reconnAttempts = 0;
+                    self._reconnStartTime = 0;
+                }
                 if (self === window.legendmod && window.master && typeof window.master._lmResetRealmRecovery === 'function') {
                     /* AUTH-R01: opening a socket for 5 s without world data or server login
                      * is not recovery; require loginConfirmed for accounts or a fresh world
                      * update on this socket for guests before rearming the reason-11 budget. */
-                    var _hasRealmAuth = !!(
-                        self.accessTokenSent ||
-                        window.master.accessToken ||
-                        window.master.context ||
-                        window.loggedIn
-                    );
-                    var _freshWorldUpdate =
-                        typeof self._lmLastWorldUpdate === 'number' &&
-                        self._lmLastWorldUpdate > 0 &&
-                        (!self._connOpenTime || self._lmLastWorldUpdate >= self._connOpenTime);
-                    var _realmReady = _hasRealmAuth ? (self.loginConfirmed === true) : _freshWorldUpdate;
                     if (_realmReady) {
                         window.master._lmResetRealmRecovery();
                     }
                 }
-                if (self.serverType === 'deltio') {
+                if (_stableReady && self.serverType === 'deltio') {
                     console.log('%c[delt.io]%c Connection stable for 30s — reconnect counter reset', 'color:#0a0', 'color:inherit');
                 }
             }, _stabilityDelay);
+            this._reconnStabilityTimer = _stableTimer;
             this.time = Date.now();
             this._lmConnTo('handshaking', 'socket open');
             this._lmConnWatch(this.socket, 'data');
@@ -1115,15 +1140,19 @@
                 //else if (window.protocol5){ view.setUint32(1, 5, true); } // Protocol 5
 
 
-                this.sendMessage(view);
+                var _ok254 = this.sendMessage(view);
+                if (this._lmND && (!this._lmND.seq || this._lmND.seq === (this._connectSeq || 0))) {
+                    this._lmND.sent254 = _ok254 === true;
+                }
                 view = this.createView(5);
                 view.setUint8(0, 255);
+                var _sent255Before80 = false;
                 if (!this.connectionIntegrity) {
                     view.setUint32(1, window.customClient, true);
                     window.gameBots.clientVersion = window.customClient
 
                     if (/** @type {string} */ (LM.ws).includes("cellz.io")) { /* set by connect() */
-                        this.sendMessage(view);
+                        _sent255Before80 = this.sendMessage(view) === true;
                         view.setUint8(0, 80);
                     }
                 } //protocol 6 and 5
@@ -1143,9 +1172,11 @@
                 //if (LM.ws.includes("imsolo.pro") || window.protocol6){ view.setUint32(1, 1, true); } //protocol 6 and 5
                 //else if (window.protocol5){ view.setUint32(1, 1332175218, true); } // Protocol 5
 
-                this.sendMessage(view);
-
+                var _okTail = this.sendMessage(view) === true;
                 this.connectionOpened = true;
+                if (this._lmND && (!this._lmND.seq || this._lmND.seq === (this._connectSeq || 0))) {
+                    this._lmND.sent255 = _sent255Before80 || (!(!this.connectionIntegrity && /** @type {string} */ (LM.ws).includes("cellz.io")) && _okTail);
+                }
             } // end of non-garix handshake
 
             /* Private server login: trigger Google/Facebook OAuth.
@@ -1932,7 +1963,10 @@
         _lmNetDiagStart() {
             var d = this._lmND;
             if (!d) {
-                d = this._lmND = { live: false, t0: 0, hidden: false, visAt: 0, msgAt: 0, wMsgAt: 0 };
+                d = this._lmND = {
+                    live: false, t0: 0, hidden: false, visAt: 0, msgAt: 0, wMsgAt: 0,
+                    seq: 0, openAt: 0, sent254: false, sent255: false, rx241: false, keyFailed: false, keyReady: false, worldApplied: false
+                };
                 try {
                     d.hidden = !!document.hidden;
                     /* d: the record made above */
@@ -1941,8 +1975,15 @@
             }
             d.msgAt = 0;
             d.wMsgAt = 0;
+            d.seq = this._connectSeq || 0;
+            d.sent254 = false;
+            d.sent255 = false;
+            d.rx241 = false;
+            d.keyFailed = false;
+            d.keyReady = false;
+            d.worldApplied = false;
             d.live = true;
-            d.t0 = performance.now();
+            d.openAt = d.t0 = performance.now();
         },
         /* the connection ended (once: a second end before the next start does nothing) */
         _lmNetDiagEnd() {
@@ -1957,12 +1998,53 @@
         _lmWuRx() {
             var d = /** @type {LmNetDiag} */ (this._lmND); /* the callers check it */
             d.wMsgAt = d.msgAt;
+            if (d.live && (!d.seq || d.seq === (this._connectSeq || 0))) {
+                d.worldApplied = true;
+            }
+            /* Complete deferred stability retry reset if world traffic arrives after delay elapsed. */
+            if ((this._reconnAttempts || 0) > 0 && !this._reconnStabilityTimer && this._connOpenTime) {
+                var _wuDelay = this.serverType === 'deltio' ? 30000 : 5000;
+                if (Date.now() - this._connOpenTime >= _wuDelay && (typeof this.isSocketOpen !== 'function' || this.isSocketOpen())) {
+                    this._reconnAttempts = 0;
+                    this._reconnStartTime = 0;
+                }
+            }
+        },
+        /* Non-secret phase classification for diagnostics (never inspect tokens, keys, or URLs). */
+        _lmConnPhase() {
+            var d = this._lmND;
+            var seq = this._connectSeq || 0;
+            if (!this._connOpenTime && (!d || d.seq !== seq || !d.openAt)) return 'connecting';
+            if (d && d.seq === seq) {
+                if (d.worldApplied) return 'active';
+                if (this.connectionIntegrity && this.serverType !== 'deltio') {
+                    if (!d.sent254 && !d.sent255) return 'handshake-sends-failed';
+                    if (d.keyFailed) return 'key-generation-failed';
+                    if (!d.rx241) return 'pre-241';
+                } else if (this.serverType === 'deltio') {
+                    if (d.keyFailed) return 'key-generation-failed';
+                    if (!d.rx241 && !this.clientKey) return 'pre-241';
+                }
+                return 'pre-world';
+            }
+            if (this._lmLastWorldUpdate && (!this._connOpenTime || this._lmLastWorldUpdate >= this._connOpenTime)) return 'active';
+            if (this.connectionIntegrity && !this.clientKey) return 'pre-241';
+            return 'pre-world';
         },
         onClose(t) {
+            var _closeSeqNow = this._connectSeq || 0;
+            var _closePhase = typeof this._lmConnPhase === 'function'
+                ? this._lmConnPhase()
+                : (!this._connOpenTime ? 'connecting' : (this.connectionIntegrity && !this.clientKey ? 'pre-241' : 'pre-world'));
+            var _closeD = this._lmND;
+            var _closeDiag = (_closeD && _closeD.seq === _closeSeqNow)
+                ? ('phase=' + _closePhase + ' seq=' + _closeSeqNow + ' tx254=' + !!_closeD.sent254 + ' tx255=' + !!_closeD.sent255 + ' rx241=' + !!_closeD.rx241 + ' key=' + !!_closeD.keyReady + ' world=' + !!_closeD.worldApplied)
+                : ('phase=' + _closePhase + ' seq=' + _closeSeqNow);
             console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Game server socket close',
                 /* why: close code/reason, how long it was open, handshake/login state */
                 t ? ('code ' + t.code + (t.reason ? ' reason "' + t.reason + '"' : '') + (t.wasClean === false ? ' (not clean)' : '')) : '',
                 this._connOpenTime ? ('after ' + (Date.now() - this._connOpenTime) + ' ms open') : 'before open',
+                _closeDiag,
                 this.clientKey ? '(241 key ok)' : '(no 241 key)', LM.loginConfirmed ? '(logged in)' : '(not logged in)');
             /* the closed connection, read before the LMEvents 'disconnect' below: a script's handler
              * may connect elsewhere inside it (a new ws and _connectSeq) */

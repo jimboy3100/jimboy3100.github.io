@@ -39,8 +39,25 @@ interface LmConnMasterSnap { g: number; f: number; rt: number | null | undefined
 
 /* _lmND, what the play gate (lmPlayBlockReason) knows of the main connection: a socket is open (live)
  * and since when (t0), when the page handled its last message (msgAt) and its last world update
- * (wMsgAt), the tab hidden or shown again (visAt); performance.now() times, 0: none */
-interface LmNetDiag { live: boolean; t0: number; hidden: boolean; visAt: number; msgAt: number; wMsgAt: number }
+ * (wMsgAt), the tab hidden or shown again (visAt), plus non-secret handshake/phase readiness flags;
+ * performance.now() times, 0: none */
+type LmConnPhase = 'connecting' | 'handshake-sends-failed' | 'pre-241' | 'key-generation-failed' | 'pre-world' | 'active';
+interface LmNetDiag {
+    live: boolean;
+    t0: number;
+    hidden: boolean;
+    visAt: number;
+    msgAt: number;
+    wMsgAt: number;
+    seq?: number;
+    openAt?: number;
+    sent254?: boolean;
+    sent255?: boolean;
+    rx241?: boolean;
+    keyFailed?: boolean;
+    keyReady?: boolean;
+    worldApplied?: boolean;
+}
 
 /* Senpa (senpa.io): a client of opcode 10 (_senpaClients[clientID]; name / team null when an update
  * said they changed but gave none) and a player of opcode 11 (_senpaPlayers[playerID]) */

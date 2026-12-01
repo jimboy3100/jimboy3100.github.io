@@ -70,6 +70,7 @@ interface LmConnection {
     _lmNetDiagEnd(): void;
     /* a world update was received (callers check _lmND first) */
     _lmWuRx(): void;
+    _lmConnPhase(): LmConnPhase;
     /* the connection state machine (ws-client.js above _lmConnTable): the one writer of _lmConnState;
      * onlyFrom: apply only from that state; whether it was applied */
     _lmConnTable: LmConnRow[];
