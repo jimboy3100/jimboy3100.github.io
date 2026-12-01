@@ -648,6 +648,7 @@ const asyncChecks = [];
     const p11 = page('', makeStorage()), D11 = p11.dr;
     let built = 0, inits = [];
     p11.win.PIXI = {
+        VERSION: '8.23.0',
         WebGLRenderer: class { constructor() { built++; this.name = 'webgl'; } init(o) { inits.push(o); this.context = { webGLVersion: 2 }; this.gl = o.context; return Promise.resolve(); } destroy() { } },
         autoDetectRenderer: () => { built++; return Promise.resolve({ name: 'webgl', context: { webGLVersion: 1 }, destroy() { } }); }
     };
@@ -670,6 +671,35 @@ const asyncChecks = [];
                 built === 1 && W12.state === 'made' && inits[0].context === ctx2 && attrs[0] === 'webgl2' && attrs[1].stencil === true && attrs[1].antialias === true && attrs[1].premultipliedAlpha === true);
         });
     }));
+}
+
+/* PM-6: a window.PIXI already on the page (a userscript's) is used only when it is our version; another
+ * version is left as it is (ours is not loaded over it) and the WebGL renderer draws */
+{
+    const pinitSrc = R('LMexpress/engine/core/render/render-pixi-init.js');
+    const pmPage = (theirs, onLoad) => {
+        const pg = page('', makeStorage()), D6 = pg.dr, loads = [];
+        let built = 0;
+        const mk = (v) => ({ VERSION: v, WebGLRenderer: class { constructor() { built++; this.name = 'webgl'; } init(o) { this.context = { webGLVersion: 2 }; this.gl = o.context; return Promise.resolve(); } destroy() { } } });
+        if (theirs) pg.win.PIXI = mk(theirs);
+        pg.win._lmLoader = { load: (k) => { loads.push(k); if (onLoad) pg.win.PIXI = mk(onLoad); return Promise.resolve(); } };
+        pg.ctx.setTimeout = () => 0;
+        D6.canvas = pg.main; D6.gl = {};
+        D6._lmPixiSetCanvas();
+        const W6 = D6._lmPixiWait, before = pg.win.PIXI;
+        W6.canvas.getContext = () => ({ getContextAttributes: () => ({ antialias: true }) });
+        return D6._lmPixiStart().then(() => ({ pg, W6, loads, built: () => built, before }));
+    };
+    asyncChecks.push(Promise.all([pmPage('7.4.2'), pmPage('8.23.0'), pmPage(null, '8.23.0'), pmPage(null, '8.1.0')]).then(([o, s, n, x]) => {
+        check('PM-6: another PixiJS version on the page: not used, ours not loaded over it (window.PIXI still theirs), the WebGL renderer draws, one note',
+            o.W6.state === 'failed' && o.loads.length === 0 && o.built() === 0 && o.pg.win.PIXI === o.before && o.pg.win.PIXI.VERSION === '7.4.2' &&
+            o.pg.notes.length === 1 && /another PixiJS on the page \(7\.4\.2\)/.test(o.pg.notes[0]), o.W6.state + ' ' + o.loads.length + ' ' + o.pg.notes.join(' | '));
+        check('PM-6: PixiJS 8.23.0 already on the page: used as it is (nothing loaded)', s.W6.state === 'made' && s.loads.length === 0 && s.built() === 1 && s.pg.win.PIXI === s.before);
+        check('PM-6: no PIXI on the page: ours loaded and used', n.W6.state === 'made' && n.loads.join() === 'pixi' && n.built() === 1);
+        check('PM-6: a PIXI of another version after our load: not used, the WebGL renderer draws', x.W6.state === 'failed' && x.built() === 0 && /8\.1\.0/.test(x.pg.notes.join()));
+    }));
+    check('PM-6: the version accepted is the one of the vendored bundle (_lmPixiVer in _lmPixiUrl and the file name)',
+        /_lmPixiVer: '8\.23\.0'/.test(pinitSrc) && /_lmPixiUrl: '[^']*\/pixi-8\.23\.0\.min\.js'/.test(pinitSrc) && VENDOR === 'LMexpress/vendor/pixi-8.23.0.min.js');
 }
 
 /* PX-1: frames PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): one alone shows #canvas

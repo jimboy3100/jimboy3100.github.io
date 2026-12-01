@@ -761,6 +761,8 @@ interface DrawRender {
     _lmPixiOff: boolean | undefined;
     pixiCanvas: HTMLCanvasElement | null;
     _lmPixiWanted(): boolean;
+    /* PIXI.VERSION of the vendored bundle: a window.PIXI of another version is not used */
+    _lmPixiVer: string;
     _lmPixiSetCanvas(): boolean;
     /* WebGL2 here (this.gl or a lost one, else one test of a scratch canvas: _lmGl2Has) */
     _lmGl2Ok(): boolean;

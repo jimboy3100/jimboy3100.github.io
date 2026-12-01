@@ -86,6 +86,11 @@ and is removed.
   page (`_lmPixiFail`, one console note, no toast). The switch changed applies at the next frame,
   both ways, without a reload (`_lmPixiDrop` sets WebGL up as `setCanvas` does). Frames PixiJS cannot
   draw yet are Canvas2D, as WebGL's are.
+- A `window.PIXI` already on the page (a userscript's): used as it is only when its `VERSION` is ours
+  (`_lmPixiVer`, 8.23.0). Any other version is left alone and the WebGL renderer draws (one console
+  note): loading ours would replace `window.PIXI` under that script, and keeping ours privately while
+  giving `window.PIXI` back would mean every `render-pixi-*.js` file reading PIXI from `drawRender`
+  instead of `window.PIXI`. A script that sets another `window.PIXI` after ours loaded is not guarded.
 - `render-pixi-init.js`: the choice, the lazy load, the one PixiJS canvas in the place of `glCanvas`
   (no `gl` / `gridGl` while it draws), resize, context loss, the bridge of `#canvas` (a sprite of it; `#canvas` itself gets
   `filter: opacity(0)`, its taps stay), frame start and present (`render()` after `renderFrame`).

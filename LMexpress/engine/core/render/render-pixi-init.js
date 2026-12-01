@@ -39,7 +39,8 @@
          *
          * PIXI is only read inside methods, never at load time.
          */
-        /* the vendored PixiJS bundle (public forever: the version in its name) */
+        /* the vendored PixiJS bundle (public forever: the version in its name) and its PIXI.VERSION */
+        _lmPixiVer: '8.23.0',
         _lmPixiUrl: 'https://www.legendmod.ml/LMexpress/vendor/pixi-8.23.0.min.js',
         /* ?renderer= of this page: 'pixi', 'webgl', 'canvas', else '' (read once per page, never stored) */
         _lmRendererQuery() {
@@ -150,8 +151,12 @@
             var P = this._lmPixiWait, self = this;
             if (!P || P.state !== 'idle') return P ? P.promise : this._lmPixi ? this._lmPixi.promise : null;
             P.state = 'loading';
-            var L = window._lmLoader;
-            var load = window.PIXI ? Promise.resolve() :
+            var L = window._lmLoader, ver = self._lmPixiVer, theirs = window.PIXI;
+            /* a PIXI already on the page (a userscript's) is used only when it is our version; another
+             * one is left as it is: loading ours would replace window.PIXI under it, and the render-pixi
+             * files read window.PIXI. The WebGL renderer draws then (render README, PixiJS) */
+            var load = theirs ? (theirs.VERSION === ver ? Promise.resolve() :
+                Promise.reject(new Error('another PixiJS on the page (' + String(theirs.VERSION).slice(0, 24) + '), not ' + ver))) :
                 (L && typeof L.load === 'function' ? L.load('pixi', self._lmPixiUrl) : Promise.reject(new Error('no script loader')));
             /* the library not loaded within 15 s (a request that stalls): let go, WebGL keeps drawing
              * (a slow init after it loaded is waited for: it ends or throws) */
@@ -163,6 +168,7 @@
             P.promise = load.then(function () {
                 if (self._lmPixiWait !== P) throw new Error('not wanted any more');
                 var X = window.PIXI;
+                if (X && X.VERSION !== ver) throw new Error('PIXI ' + String(X.VERSION).slice(0, 24) + ' on the page, not ' + ver);
                 if (!X || typeof X.WebGLRenderer !== 'function') throw new Error('PIXI has no WebGLRenderer');
                 /* the LM shaders use sampler2DArray: WebGL2 only. The context is made here with the
                  * attributes PixiJS asks for, so without WebGL2 no WebGL1, WebGPU or canvas renderer
