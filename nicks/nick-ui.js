@@ -25,10 +25,8 @@
         input.dispatchEvent(new Event('input',{bubbles:true}));
         input.focus();
     }
-    const nav=document.createElement('div');
-    nav.className='lm-nick-categories';
-    const grid=document.createElement('div');
-    grid.className='lm-nick-symbol-grid';
+    const nav=picker.querySelector('.lm-nick-categories');
+    const grid=picker.querySelector('.lm-nick-symbol-grid');
     function show(index) {
         nav.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
         const fragment=document.createDocumentFragment();
@@ -53,7 +51,6 @@
     });
     // Preserve the text selection when using a pointer to choose a symbol.
     picker.addEventListener('mousedown',e=>{if(e.target.closest('button[data-symbol]'))e.preventDefault();});
-    picker.append(nav,grid);
     show(0);
     function count() {
         document.getElementById('lm-nick-count').textContent=Array.from(input.value).length+' / '+nickGenerator.maxLength;

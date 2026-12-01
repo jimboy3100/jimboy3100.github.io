@@ -70,10 +70,10 @@
 <link rel="stylesheet" href="/css/website/public-fonts.css?v=efddb7909847">
 <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
 <link rel="stylesheet" href="/css/website/public-utilities.css?v=15c1c09629f8">
-<link rel="stylesheet" href="/css/website/public-nicks.css?v=03b737957fd1">
+<link rel="stylesheet" href="/css/website/public-nicks.css?v=7ca82310055f">
 <script src="/lib/lm-public-site.js?v=a502f4d7fa57" defer></script>
 <script src="/nicks/symbols.js?v=82db7c4e8067" defer></script>
-<script src="/nicks/nick-ui.js?v=17aadc752caf" defer></script>
+<script src="/nicks/nick-ui.js?v=ae1432148e80" defer></script>
 </head>
 <body class="lm-public-utility lm-nicks">
 <main id="myModal">
@@ -91,7 +91,10 @@
             <button type="button" class="btn primary" data-i18n="site.nicks.comboName" onclick="generateWordComboName()">Combo Name</button>
             <button type="button" class="btn" data-i18n="site.nicks.urbanName" onclick="generateNameWithUrbanWord()">Urban Name</button>
         </div>
-        <div id="emojis"></div>
+        <div id="emojis">
+            <div class="lm-nick-categories"></div>
+            <div class="lm-nick-symbol-grid"></div>
+        </div>
         <div id="lm-nick-status" role="status" aria-live="polite"></div>
         <div id="nick_generator_result"></div>
     </div>
