@@ -686,8 +686,8 @@
      * (counting wraps every method: not timed) */
     var DRAW = { drawArrays: 1, drawElements: 1, drawArraysInstanced: 1, drawElementsInstanced: 1, drawRangeElements: 1 };
     var UPLOAD = { bufferData: 1, bufferSubData: 1, texImage2D: 1, texSubImage2D: 1, texImage3D: 1, texSubImage3D: 1, copyTexSubImage2D: 1, copyTexSubImage3D: 1 };
-    /* the methods back as they were: a method the page itself set on the object (branch
-     * pixi-renderer: the 2D call counter of #canvas, _lmPixiInk) is kept, not deleted */
+    /* the methods back as they were: a method the page itself set on the object (the PixiJS
+     * renderer: the 2D call counter of #canvas, _lmPixiInk) is kept, not deleted */
     function unwrap(o, names, own) {
         return function () { names.forEach(function (k) { if (own[k]) o[k] = own[k]; else delete o[k]; }); };
     }
@@ -756,7 +756,7 @@
             }
             if (dr.gl) un.push(instrumentGL(dr.gl, st));
             if (dr.gridGl && dr.gridGl !== dr.gl) un.push(instrumentGL(dr.gridGl, st));
-            /* branch pixi-renderer: the PixiJS renderer's context */
+            /* the PixiJS renderer's context */
             var pg = dr._lmPixi && dr._lmPixi.gl;
             if (pg && pg !== dr.gl && pg !== dr.gridGl) un.push(instrumentGL(pg, st));
             if (dr.ctx) un.push(instrumentCtx(dr.ctx, st));
@@ -917,7 +917,7 @@
         var out;
         try {
             l.cells.forEach(function (c) { if (c && c.points) { c.points.length = 0; if (c.pointsVel) c.pointsVel.length = 0; } });
-            /* (branch pixi-renderer: the PixiJS stage drawn after each frame, as render() does, so the
+            /* (PixiJS: its stage drawn after each frame, as render() does, so the
              * composite below reads this frame from its canvas) */
             for (var f = 0; f < frames; f++) { dr.renderFrame(); if (dr._lmPixi) dr._lmPixiPresent(); }
             out = composite();

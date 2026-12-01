@@ -22,7 +22,7 @@
  *   node developers/tests/glbatch.js --labels     only the nick and mass of the GPU text pass against Cell.draw's Canvas2D ones
  *                                                 (where their ink is; a few seconds)
  *   node developers/tests/glbatch.js --dlvirus    only the Dying Light virus picture, WebGL against Canvas2D (a few seconds)
- *   node developers/tests/glbatch.js --pixi [FILE] branch pixi-renderer: only the PixiJS cell bodies against the WebGL batch
+ *   node developers/tests/glbatch.js --pixi [FILE] PixiJS: only the PixiJS cell bodies against the WebGL batch
  *                                                 (no skins, labels or rings; FILE: the PixiJS bundle, default the vendored one)
  *   node developers/tests/glbatch.js --pixi --labels  only the nick and mass of the PixiJS scene against Cell.draw's Canvas2D ones
  *     --ref REF      git revision of the reference version (default c677d1ba = 3.608)
@@ -1463,8 +1463,8 @@ function pageLib() {
      * working copy's irenderfromagario and cell methods, cellLabels() of the node part), one cell per frame:
      * nick red and mass blue (strokes darker), the ink centre (weighted by that channel) of each
      * in both pictures. A frame that falls back to Canvas2D must not move the labels.
-     * cfg: scale, dpr, sizes (cell radii), map, settings, nick, virus; pixi (--pixi, branch
-     * pixi-renderer): the labels of the PixiJS scene (drawPixiCellScene, window.PIXI injected) over
+     * cfg: scale, dpr, sizes (cell radii), map, settings, nick, virus; pixi (--pixi, the
+     * PixiJS renderer): the labels of the PixiJS scene (drawPixiCellScene, window.PIXI injected) over
      * black bodies (no red or blue ink of their own) instead of the WebGL text pass. */
     async function labelAlign(src, defaults, cfg, c2d) {
         var dpr = cfg.dpr || 1, sc = cfg.scale * dpr;
@@ -1578,7 +1578,7 @@ function pageLib() {
         cellPixel: cellPixel,
         dlVirus: dlVirus,
         skinUploads: skinUploads,
-        /* --pixi (branch pixi-renderer): the cell bodies of the working copy drawn by its WebGL batch
+        /* --pixi (PixiJS): the cell bodies of the working copy drawn by its WebGL batch
          * and by its PixiJS scene (render-pixi-*.js, window.PIXI injected), no skins, no labels,
          * no rings: the same _lmCellPack instances and the same shader, so the pictures must match */
         pixiCompare: async function (newSrc, defaults, cfg, scene) {
@@ -2343,7 +2343,7 @@ async function main() {
             }
             return nf;
         };
-        /* ---- --pixi [FILE] (branch pixi-renderer): the PixiJS cell bodies against the WebGL batch ---- */
+        /* ---- --pixi [FILE] (PixiJS): the PixiJS cell bodies against the WebGL batch ---- */
         if (PIXI) {
             const pf = (args[args.indexOf('--pixi') + 1] && !args[args.indexOf('--pixi') + 1].startsWith('--')) ? args[args.indexOf('--pixi') + 1] :
                 path.join(root, 'LMexpress', 'vendor', 'pixi-8.23.0.min.js');

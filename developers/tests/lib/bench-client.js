@@ -19,12 +19,11 @@
  *   --profile                     also a CPU profile of each scene: the 25 functions with the most
  *                                 self time (sampling slows the scene down; numbers are for finding
  *                                 the hot spots, not for comparing runs)
- *   --query Q                     a query for play.html (for example renderer=pixi: the PixiJS renderer of
- *                                 branch pixi-renderer)
+ *   --query Q                     a query for play.html (for example renderer=pixi: the PixiJS renderer)
  *   --visible                     no scenes: a visible Chrome window plays the checkout (every www.legendmod.ml
  *                                 file served from --repo, real game servers) until the window is closed;
  *                                 its profile is kept between runs (os.tmpdir()/lm-visible-profile).
- *                                 Branch pixi-renderer: node developers/tests/lib/bench-client.js --visible --query renderer=pixi
+ *                                 PixiJS: node developers/tests/lib/bench-client.js --visible --query renderer=pixi
  *   --eval FILE                   an expression evaluated in the page after each scene's measurement
  *                                 (it may return a promise); its value is stored as the scene's extra
  *   --setup FILE                  an expression evaluated in the page once before the first scene

@@ -52,6 +52,15 @@ const lmJs = [];
 })('LMexpress');
 const clash = lmJs.filter((p) => /(^|[^\w$.'"])(mL|L2|gL|_L|\$2|k2)\s*(=[^=]|\()/.test(R(p)));
 check('no Legend Mod script defines or calls those helper names', clash.length === 0, clash.join(' '));
+/* PM-8: PixiJS is the default renderer, not a branch: no comment still names the old branch */
+{
+    const BR = /branch\s+(\*\s+)?pixi-renderer/i, docs = lmJs.slice();
+    for (const d of ['developers/types', 'developers/tests', 'developers/tests/lib']) {
+        for (const f of fs.readdirSync(path.join(root, d))) if (/\.(js|ts)$/.test(f)) docs.push(d + '/' + f);
+    }
+    const stale = docs.filter((p) => BR.test(R(p)));
+    check('PM-8: no comment in the scripts, tests and types names the old PixiJS branch', stale.length === 0, stale.join(' '));
+}
 
 const lic = R('LMexpress/vendor/pixi-8.23.0.LICENSE.txt');
 check('its MIT notice is shipped', /The MIT License/.test(lic) && /Copyright \(c\) 2013-2023 Mathew Groves, Chad Engler/.test(lic));

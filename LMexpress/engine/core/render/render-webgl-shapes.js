@@ -11,7 +11,7 @@
 
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the helper ring programs (one instanced quad per ring; solid and dashed): shared by
-         * ensureGridHelperRings and the PixiJS ring meshes of branch pixi-renderer (render-pixi-world.js) */
+         * ensureGridHelperRings and the PixiJS ring meshes (render-pixi-world.js) */
         _lmGlslHelperRings() {
         var vertexSource = [
             '#version 300 es',
@@ -531,7 +531,7 @@
         },
 
         /* GLSL of the multibox ring program (glMbRingProgram: multibox rings and the selected ring):
-         * shared by initWebGLMultiboxRings and the PixiJS ring meshes of branch pixi-renderer
+         * shared by initWebGLMultiboxRings and the PixiJS ring meshes
          * (render-pixi-fx.js) */
         _lmGlslMbRing() {
             return {
@@ -786,7 +786,7 @@
             canvasLineWidth,
             urgent
         ) {
-            /* branch pixi-renderer: the PixiJS ring meshes (render-pixi-world.js) */
+            /* the PixiJS ring meshes (render-pixi-world.js) */
             if (this._lmPixi && this._lmPixi.rings && this._lmPixiActive()) {
                 return this.drawPixiRings(dashed, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent);
             }
@@ -867,7 +867,7 @@
         },
         /* The instance writer of the helper ring batch (8 floats per ring: centre, outer radius,
          * colour and alpha, thickness / outer radius) into data, at most max: the count, -1 without a
-         * usable view. Shared by _lmGridRingsBatch (gridGl) and drawPixiRings (branch pixi-renderer). */
+         * usable view. Shared by _lmGridRingsBatch (gridGl) and drawPixiRings (PixiJS). */
         _lmRingsPack(data, max, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent, dashed) {
             var count =
                 0;
@@ -1067,7 +1067,7 @@
         },
         /* The bubble instances of drawWebGLBubbleBatchCursor (9 floats: centre, radius, gradient
          * direction, colour) into data, at most max: the count. Shared by the WebGL batch and the
-         * PixiJS bubble mesh of branch pixi-renderer. */
+         * PixiJS bubble mesh. */
         _lmBubblePack(players, cursorX, cursorY, colorHex, alphaVal, data, max) {
             var count = 0;
             var viewScale = this.scale || 1;
@@ -1120,7 +1120,7 @@
         },
         /* WebGL2 gradient bubble batch for cursor tracking — direction is toward cursor, not stored targetX/Y */
         drawWebGLBubbleBatchCursor(players, cursorX, cursorY, colorHex, alphaVal) {
-            /* branch pixi-renderer: the PixiJS bubble mesh (render-pixi-fx.js) */
+            /* the PixiJS bubble mesh (render-pixi-fx.js) */
             if (this._lmPixi) return !!(players && players.length) && this.drawPixiBubbles(players, cursorX, cursorY, colorHex, alphaVal);
             if (!this.gl || !this.glBubbleProgram || !players || !players.length) return false;
             var gl = this.gl;
@@ -1140,7 +1140,7 @@
         },
         /* The line instances of drawWebGLLineBatch (8 floats: start, end, colour) into data, at most
          * max: the count, -1 when there are more lines than that (the batch is not drawn). Shared by
-         * the WebGL batch and the PixiJS line mesh of branch pixi-renderer. */
+         * the WebGL batch and the PixiJS line mesh. */
         _lmLinePack(players, cursorX, cursorY, colorHex, alphaVal, data, max) {
             var count = 0;
 
@@ -1235,7 +1235,7 @@
             alphaVal,
             lineWidth
         ) {
-            /* branch pixi-renderer: the PixiJS line mesh (render-pixi-fx.js) */
+            /* the PixiJS line mesh (render-pixi-fx.js) */
             if (this._lmPixi) return !!(players && players.length) && this.drawPixiLines(players, cursorX, cursorY, colorHex, alphaVal, lineWidth);
             if (
                 !this.gl ||
@@ -1376,7 +1376,7 @@
         },
         /* The text cache entry of cacheKey; on a miss made from src (an image or canvas of a
          * mark, _lmRasterImage) or else from the text (_lmRasterText). premul: a text raster kept
-         * with premultiplied texels as a mark's (branch pixi-renderer: the stand-in context's text,
+         * with premultiplied texels as a mark's (PixiJS: the stand-in context's text,
          * filtered as Canvas2D filters it) */
         _lmTextCached(cacheKey, src, text, font, fillStyle, strokeStyle, strokeWidth, premul) {
             var cached = this.glTextCache.get(cacheKey);

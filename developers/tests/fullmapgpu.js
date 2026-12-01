@@ -12,7 +12,7 @@
  *     there, as spect.js does, with a multibox unit staying), then none: the boxes drawn per round
  *     and the per-connection boxes and grid entries kept stay the same.
  * node developers/tests/fullmapgpu.js
- * Branch pixi-renderer: node developers/tests/fullmapgpu.js --pixi runs the same rounds on the PixiJS
+ * PixiJS: node developers/tests/fullmapgpu.js --pixi runs the same rounds on the PixiJS
  * scene in headless Chrome (its Chrome counterpart: glbatch.js --pixi --only "Full Map rounds"): live
  * GL objects of PixiJS's context, PixiJS textures, the LM meshes and canvases, atlas pages, skin arrays. */
 'use strict';

@@ -1,4 +1,4 @@
-/* render-pixi-fx.js — branch pixi-renderer: what the Canvas2D code draws under and over the cells
+/* render-pixi-fx.js — the PixiJS renderer: what the Canvas2D code draws under and over the cells
  * (#canvas and overlayCanvas in a GPU frame) and the background, drawn by PixiJS (_lmPixiFxBuild).
  */
 (function () {
@@ -767,7 +767,7 @@
             };
             return (this._lmPxCtxC = LmPxCtx);
         },
-        /* GLSL of the soft disc (branch pixi-renderer only: no WebGL program draws these, Canvas2D
+        /* GLSL of the soft disc (PixiJS only: no WebGL program draws these, Canvas2D
          * does): a disc with the canvas edge of the food program, a Canvas2D shadow of the same
          * colour under it (shadowBlur in device pixels: a Gaussian of sigma blur / 2) and a linear
          * gradient of its alpha (factor mix(a0, a1, clamp(dot(offset, g.xy) + g.z))). A blur of

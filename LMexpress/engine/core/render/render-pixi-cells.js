@@ -1,4 +1,4 @@
-/* render-pixi-cells.js — branch pixi-renderer: the cell bodies, viruses and ejected mass drawn by
+/* render-pixi-cells.js — the PixiJS renderer: the cell bodies, viruses and ejected mass drawn by
  * PixiJS. One Mesh with the instanced geometry of the WebGL batch (10 floats per cell, the layout
  * of initWebGL's glCellVAO), the same GLSL (_lmGlslCell) and the same instance writer
  * (_lmCellPack), so both backends draw one shader from one packer. The virus glow is a second

@@ -1427,7 +1427,7 @@
                  *
                  * All other cases retain existing drawSectors().
                  */
-                /* branch pixi-renderer: what is drawn on #canvas under the cells goes to the PixiJS
+                /* PixiJS: what is drawn on #canvas under the cells goes to the PixiJS
                  * layer under the cells (a stand-in 2D context, render-pixi-fx.js); null: #canvas */
                 var _pxU = this._lmPixi ? this._lmPixiCtxFor(1) : null;
                 if (
@@ -2072,7 +2072,7 @@
                 if (this.gl) this._lmGlLost = false;
                 /* set by the GL scene when it drew the selected-cell ring (drawRings is then left out) */
                 this._lmRingGlDone = false;
-                /* branch pixi-renderer: PixiJS chosen, its cell scene instead of the WebGL batch
+                /* PixiJS chosen: its cell scene instead of the WebGL batch
                  * (drawPixiCellScene, render-pixi-cells.js; canUseWebGLScene asks _lmPixiCan) */
                 var _pixiScene = !!this._lmPixi;
                 var unifiedWebGLAllowed =
@@ -2322,7 +2322,7 @@
                  * on this.ctx as before; the death cinematic is drawn over them later.
                  */
                 var _lmFxCtx = this.ctx;
-                /* branch pixi-renderer: what goes over the cells is drawn in the PixiJS layer over them
+                /* PixiJS: what goes over the cells is drawn in the PixiJS layer over them
                  * (a stand-in 2D context, render-pixi-fx.js): the overlay only for the rest (the
                  * marks Cell.draw puts there, the spawn burst) */
                 var _pxO = unifiedWebGLWorldOK && this._lmPixi ? this._lmPixiCtxFor(4) : null;
@@ -2393,10 +2393,10 @@
                  * every cell it sends off screen was drawn in Canvas2D every frame, hundreds of arcs,
                  * skins and texts nobody sees. The GL batch culls by the screen too (the jelly bodies
                  * by this same test). */
-                /* branch pixi-renderer, ordered mode: the cells with a canvas of their own (_lmPixiSlotOf) */
+                /* PixiJS ordered mode: the cells with a canvas of their own (_lmPixiSlotOf) */
                 var _pxSlots = !!(unifiedWebGLWorldOK && this._lmPixi && this._lmPxSlots), _pxFg0 = this._foregroundCtx;
                 var _dcSt = this._lmCellCullFrame(), _dcCull = _dcSt.on;
-                /* branch pixi-renderer: a cell the cull above keeps with its centre off the screen (_dcSt's
+                /* PixiJS: a cell the cull above keeps with its centre off the screen (_dcSt's
                  * box) is drawn because its margins (rings, hats, nick, teammate indicator) may reach the
                  * screen. Each drawImage of it that covers no pixel of #canvas is not counted as ink
                  * (P.inkClip, _lmPixiInkOut: transform, shadow, composite; P.inkOff instead), so a frame
@@ -2428,7 +2428,7 @@
 
 
                     /* EXPANDING LAND — deform Canvas2D cell position (jelly ON = no-op) */
-                    /* branch pixi-renderer, ordered mode: what this cell draws over the cells goes on
+                    /* PixiJS ordered mode: what this cell draws over the cells goes on
                      * the canvas of its place in the PixiJS cell order (_lmPixiSlotOf; null: none) */
                     var _pxSl = _pxSlots ? this._lmPixiSlotOf(drawCell) : null;
                     if (_pxSlots) this._foregroundCtx = _pxSl;
@@ -2463,7 +2463,7 @@
                 }
                 if (_pxSlots) this._foregroundCtx = _pxFg0;
 
-                /* branch pixi-renderer: from here on what goes over the cells is drawn in the PixiJS
+                /* PixiJS: from here on what goes over the cells is drawn in the PixiJS
                  * layer over them (_pxO), the spawn burst too (its flash: a radial gradient of the soft disc) */
                 var _lmFxReal = _lmFxCtx;
                 if (_pxO) _lmFxCtx = _pxO;

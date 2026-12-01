@@ -64,7 +64,7 @@
             return null;
         },
         /* GLSL of the cursor bubble program (glBubbleProgram, drawWebGLBubbleBatchCursor): shared by
-         * initWebGL and the PixiJS bubble mesh of branch pixi-renderer (render-pixi-fx.js) */
+         * initWebGL and the PixiJS bubble mesh (render-pixi-fx.js) */
         _lmGlslBubble() {
             return {
                 vs: `#version 300 es
@@ -104,7 +104,7 @@
             };
         },
         /* GLSL of the line program (glLineProgram, drawWebGLLineBatch): shared by initWebGL and the
-         * PixiJS line meshes of branch pixi-renderer (render-pixi-fx.js) */
+         * PixiJS line meshes (render-pixi-fx.js) */
         _lmGlslLine() {
             return {
                 vs: `#version 300 es
@@ -241,7 +241,7 @@
             };
         },
         /* GLSL of the cell / virus program (glCellProgram): shared by initWebGL and the PixiJS body
-         * mesh of branch pixi-renderer (render-pixi-cells.js), so both draw with one shader */
+         * mesh (render-pixi-cells.js), so both draw with one shader */
         _lmGlslCell() {
             return {
                 vs: `#version 300 es
@@ -1933,7 +1933,7 @@
         },
 
         /* own: asked for by the player's own (or a multibox unit's) cell, uploaded before other skins */
-        /* The context the skin texture arrays live in: gl, or on branch pixi-renderer the PixiJS
+        /* The context the skin texture arrays live in: gl, or the PixiJS
          * renderer's (its state cache is reset before PixiJS draws again: rawGl) */
         _lmSkinGl() {
             if (this.gl) return this.gl;
@@ -2649,7 +2649,7 @@
              * world object.
              */
 
-            /* branch pixi-renderer: the PixiJS grid quad (render-pixi-world.js) */
+            /* the PixiJS grid quad (render-pixi-world.js) */
             if (this._lmPixi) return this.drawPixiGrid();
             if (
                 !this.gridGl ||
@@ -2706,7 +2706,7 @@
         },
 
         /* The grid uniforms of this frame (LOD spacing, phase, map clip, colour): drawWebGLGridShader
-         * and the PixiJS grid quad of branch pixi-renderer (drawPixiGrid) draw with them. null without
+         * and the PixiJS grid quad (drawPixiGrid) draw with them. null without
          * a positive finite camera scale and canvas size. */
         _lmGridUniforms() {
             var viewScale = Number(this.scale), width = Number(this.canvasWidth), height = Number(this.canvasHeight);
@@ -2895,7 +2895,7 @@
              * would leave the previous frame visible.
              */
 
-            /* branch pixi-renderer: its grid and food layers are hidden at every frame start
+            /* PixiJS: its grid and food layers are hidden at every frame start
              * (_lmPixiFrameStart), so this frame's food may go there */
             if (this._lmPixi) {
                 this._lmGridGlClear = this._lmPixiActive();

@@ -798,7 +798,7 @@ function lmDebugReport() {
     try {
         var gpu = '';
         try {
-            /* branch pixi-renderer: with PixiJS drawRender.gl stays null, its renderer has the context */
+            /* with PixiJS drawRender.gl stays null, its renderer has the context */
             var _px = window.drawRender && drawRender._lmPixi ? /** @type {{ gl?: WebGL2RenderingContext } | null} */ (drawRender._lmPixi.renderer) : null;
             var _gl = window.drawRender && (drawRender.gl || (_px && _px.gl) || null);
             var _dbg = _gl && _gl.getExtension('WEBGL_debug_renderer_info');

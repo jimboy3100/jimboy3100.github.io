@@ -11,7 +11,7 @@
 
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the label atlas program (glTextAtlasProgram) for banks texture arrays: shared by
-         * initWebGLTextAtlas and the PixiJS label meshes of branch pixi-renderer (render-pixi-text.js) */
+         * initWebGLTextAtlas and the PixiJS label meshes (render-pixi-text.js) */
         _lmGlslTextAtlas(banks) {
             var pick = '';
             for (var b = 0; b < banks; b++) {
@@ -120,8 +120,8 @@
         },
         /* the atlas of this context (made when first needed), or null: labels then keep their own
          * textures, as before */
-        /* The context the label atlas and text textures live in: gl, or on branch pixi-renderer
-         * the PixiJS renderer's (its state cache is reset before PixiJS draws again: rawGl) */
+        /* The context the label atlas and text textures live in: gl, or the PixiJS
+         * renderer's (its state cache is reset before PixiJS draws again: rawGl) */
         _lmTextGl() {
             if (this.gl) return this.gl;
             var P = this._lmPixi;
@@ -564,7 +564,7 @@
             this._lmTextStageFlush();
             var n = this._lmTextBatchN || 0;
             this._lmTextBatchN = 0;
-            /* branch pixi-renderer: the batch becomes one PixiJS label mesh of this frame */
+            /* PixiJS: the batch becomes one PixiJS label mesh of this frame */
             if (!this.gl && this._lmPixi) {
                 if (n) this._lmPixiTextSeg(n, alpha);
                 return;
@@ -620,7 +620,7 @@
             }
         },
         /* the labels and marks of the GPU-drawn cells in cell order (drawWebGLTextPass, and the
-         * PixiJS pass of branch pixi-renderer: drawPixiTextPass) */
+         * PixiJS pass: drawPixiTextPass) */
         _lmTextPassCells(cells) {
                 for (var i = 0; i < cells.length; i++) {
                     var cell = cells[i];
@@ -1252,7 +1252,7 @@
          * one instance with the ring pass's program and state, in the text pass order */
         _lmGlRingOne(cell) {
             var gl = this.gl;
-            /* branch pixi-renderer: a ring mesh of its label pass (render-pixi-fx.js) */
+            /* PixiJS: a ring mesh of its label pass (render-pixi-fx.js) */
             if (!gl && this._lmPixi) {
                 this._lmPixiRingOne(cell);
                 return;
@@ -1315,7 +1315,7 @@
                 return;
             }
             if (!texEntry.tex) return;
-            /* branch pixi-renderer: no own-texture labels in its pass (the frame goes to Canvas2D) */
+            /* PixiJS: no own-texture labels in its pass (the frame goes to Canvas2D) */
             if (!this.gl) {
                 if (this._lmPixi) this._lmPixiTextMiss = true;
                 return;

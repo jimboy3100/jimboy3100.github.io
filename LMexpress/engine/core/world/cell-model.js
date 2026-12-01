@@ -2667,7 +2667,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                 if ((LM.hideSmallBots && this.size <= 36) || this.invisible === true) {
                     return;
                 }
-                /* the state of a drawn frame, then the Canvas2D paint (split for branch pixi-renderer) */
+                /* the state of a drawn frame, then the Canvas2D paint (split for PixiJS) */
                 this.tick(cellMoved);
                 this.paint(style, cellMoved);
             },
@@ -2704,7 +2704,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                          * Opponent colours: the GPU body keeps the player's own colour (a split
                          * player showed two colours, one per cell size), the class is a ring as on
                          * Canvas2D; the body is already drawn, so the ring is a band just outside it. */
-                        /* (the rule: drawRender._lmOppBand; branch pixi-renderer: PixiJS draws it, _lmOppBandsAt) */
+                        /* (the rule: drawRender._lmOppBand; PixiJS draws it itself, _lmOppBandsAt) */
                         var _lmBand = drawRender._lmOppBand(this);
                         if (_lmBand && drawRender._lmOppBandsAt !== drawRender._glSkinFrame) {
                             style.save();

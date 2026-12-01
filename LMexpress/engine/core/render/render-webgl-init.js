@@ -926,7 +926,7 @@
         },
 
         /* GLSL of the grid program (gridGlProgram): shared by initGridWebGL and the PixiJS grid
-         * quad of branch pixi-renderer (render-pixi-world.js) */
+         * quad (render-pixi-world.js) */
         _lmGlslGrid() {
             return {
                 vs: `#version 300 es
@@ -1544,7 +1544,7 @@
              *
              *      glCellProgram
              */
-            /* branch pixi-renderer: the same rules for the PixiJS scene; what differs is only what
+            /* the same rules for the PixiJS scene; what differs is only what
              * its ported parts can draw (_lmPixiCan: loading, lost, no jelly yet; no text pass
              * yet, so no labels: below) */
             var _pixi = !!this._lmPixi;
@@ -1929,7 +1929,7 @@
                     return this._lmNoGL(this.GLW.SHADOWS);
                 }
 
-                /* branch pixi-renderer: without its label meshes (render-pixi-text.js), a cell of the
+                /* PixiJS: without its label meshes (render-pixi-text.js), a cell of the
                  * GPU view with a nick or mass (as drawWebGLCellText shows them: _lmLabelExt) whose
                  * labels are not on the overlay keeps the frame on Canvas2D. */
                 if (_pixi && !_pixiText && !_glOut && cell._lmFgLab !== this._glSkinFrame) {
@@ -1995,7 +1995,7 @@
              * GL scene strokes it last, over every GL cell and label (drawWebGLSelectedRing):
              * no overlay mark can be above it then (CINEMATIC / NOT_READY below). */
             var _glHeld = this._lmFgHeld();
-            /* branch pixi-renderer: drawRings strokes it in the PixiJS layer over the cells
+            /* PixiJS: drawRings strokes it in the PixiJS layer over the cells
              * (render-pixi-fx.js): neither the overlay nor a GL pass is needed */
             if (_glRing && _pixi && this._lmPixi && this._lmPixi.fxOk) _glRing = false;
             if (_glRing && (_glHeld ||
@@ -2046,7 +2046,7 @@
          * MB_SHADOW: a later cell may cover a glowing own cell on the overlay (_lmCellGlow);
          * CINEMATIC: overlay marks while the join entrance holds the overlay (_lmFgHeld);
          * BODY_FX is no longer given (the Dying Light gate is gone), its number stays.
-         * Branch pixi-renderer: PIXI a frame drawn by the PixiJS scene, PIXI_LOADING PixiJS is
+         * PixiJS: PIXI a frame drawn by the PixiJS scene, PIXI_LOADING PixiJS is
          * chosen but its script or init is not done, PIXI_TODO the frame needs a part not ported
          * to PixiJS yet (labels, skins, jelly).
          * GLW_IDS[n] names reason n. */
@@ -2234,7 +2234,7 @@
         /* The opponent colour of a GPU-drawn cell as Cell.draw strokes it (a band of 10 just outside
          * the body, alpha 0.45), or null: with opponent colours as colours (not rings), no contours,
          * not in Teams, for another player's cell while playing. Read by Cell.draw and the PixiJS band
-         * mesh of branch pixi-renderer (render-pixi-cells.js). */
+         * mesh (render-pixi-cells.js). */
         _lmOppBand(cell) {
             var ms = defaultmapsettings;
             return (LM.play || LM.playerCellsMulti.length) && !cell.isPlayerCell && !cell.isPlayerCellMulti && !cell._lmOwnProxy &&
@@ -2677,7 +2677,7 @@
             if (!fg || fg === style) return null;
             fg.save();
             if (typeof style.getTransform === 'function') fg.setTransform(style.getTransform());
-            /* branch pixi-renderer: a canvas of the PixiJS ordered mode starts at its box (_lmPixiSlotOf) */
+            /* a canvas of the PixiJS ordered mode starts at its box (_lmPixiSlotOf) */
             var _pxFg = /** @type {CanvasRenderingContext2D & { _lmPxSlot?: boolean, _lmPxOx: number, _lmPxOy: number }} */ (fg);
             if (_pxFg._lmPxSlot) this._lmPixiSlotShift(_pxFg);
             fg.globalAlpha = style.globalAlpha;
@@ -2900,7 +2900,7 @@
                     'px';
             }
 
-            /* branch pixi-renderer: the PixiJS screen (render-pixi-init.js) */
+            /* the PixiJS screen (render-pixi-init.js) */
             if (this._lmPixi) this._lmPixiResize();
         }
     });

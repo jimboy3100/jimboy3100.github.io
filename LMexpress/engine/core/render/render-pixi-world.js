@@ -1,4 +1,4 @@
-/* render-pixi-world.js — branch pixi-renderer: the world under the cells drawn by PixiJS. P1: the
+/* render-pixi-world.js — the PixiJS renderer: the world under the cells drawn by PixiJS. P1: the
  * grid (one full-screen quad with the grid GLSL of initGridWebGL, _lmGlslGrid, and the uniform
  * values of drawWebGLGridShader, _lmGridUniforms) and the food (the instanced SDF pellets of
  * drawFoodWebGL: the food GLSL _lmGlslFood and the same instances, _lmFoodPrep / _lmFoodFill /

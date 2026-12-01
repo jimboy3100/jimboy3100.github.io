@@ -1,4 +1,4 @@
-/* render-pixi-text.js — branch pixi-renderer: nicks, mass, merge timer and the per-cell marks
+/* render-pixi-text.js — the PixiJS renderer: nicks, mass, merge timer and the per-cell marks
  * (teammate indicator, chat bubble, FB badge, special effects) drawn by PixiJS. The text pass
  * itself is the WebGL one (_lmTextPassCells, drawWebGLCellText, _lmGlMarks, _lmGlMerge): the
  * mod's own rasterizer (_lmRasterText, _lmRasterImage) and label atlas (_lmTextAtlas*), its pages

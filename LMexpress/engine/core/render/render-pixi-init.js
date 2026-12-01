@@ -1,4 +1,4 @@
-/* render-pixi-init.js — branch pixi-renderer: the PixiJS renderer choice, its lazy load, the one
+/* render-pixi-init.js — the PixiJS renderer: the renderer choice, its lazy load, the one
  * PixiJS canvas, resize, context loss, the 2D bridge of #canvas, and the frame start / present.
  */
 (function () {

@@ -11,7 +11,7 @@
 
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the instanced food program (gridGlMapFoodProgram): shared by
-         * ensureLegendWorldMapMaterialWebGL and the PixiJS food mesh of branch pixi-renderer
+         * ensureLegendWorldMapMaterialWebGL and the PixiJS food mesh
          * (render-pixi-world.js) */
         _lmGlslFood() {
             return {
@@ -144,7 +144,7 @@
         },
         /* GLSL of the Expanding Land map material program (gridGlMapMaterialProgram: triangles of
          * deformed positions and colours, _flushLegendWorldMapTriangleBatch): shared by
-         * ensureLegendWorldMapMaterialWebGL and the PixiJS land meshes of branch pixi-renderer
+         * ensureLegendWorldMapMaterialWebGL and the PixiJS land meshes
          * (render-pixi-world.js) */
         _lmGlslElMap() {
             return {
@@ -204,7 +204,7 @@
             };
         },
         ensureLegendWorldMapMaterialWebGL() {
-            /* branch pixi-renderer: the PixiJS land meshes (render-pixi-world.js) */
+            /* the PixiJS land meshes (render-pixi-world.js) */
             if (this._lmPixi) return this._lmPixiLandReady();
             var gl =
                 this.gridGl;
@@ -3332,7 +3332,7 @@
          * copy or the cull box changes. false: nothing drawn, Canvas draws the list.
          */
         drawFoodWebGL(list) {
-            /* branch pixi-renderer: the PixiJS food mesh (render-pixi-world.js) */
+            /* the PixiJS food mesh (render-pixi-world.js) */
             if (this._lmPixi) return this.drawPixiFood(list);
             var gl = this.gridGl, s = this.scale, cx = this.camX, cy = this.camY;
             if (!gl || !this.gridGlMapFoodProgram || !(s > 0) || !Number.isFinite(cx) || !Number.isFinite(cy)) return false;
@@ -3550,7 +3550,7 @@
          * this frame before the food can lie under a pellet, and the map border is off screen */
         _lmFoodGpuOk() {
             var gl = this.gridGl, s = this.scale;
-            /* branch pixi-renderer: the PixiJS food layer lies under the bridge of #canvas */
+            /* the PixiJS food layer lies under the bridge of #canvas */
             if (this._lmPixi) {
                 if (!this._lmPixiActive() || !this._lmPixi.food || !(s > 0)) return false;
                 /* its layers keep the Canvas2D order (sectors, borders and virus ranges under the

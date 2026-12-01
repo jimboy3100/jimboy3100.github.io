@@ -138,7 +138,7 @@ interface LmAtlasSlot { page: number; x: number; y: number; cw: number; h: numbe
 interface LmTextAtlasBank {
     tex: WebGLTexture | null; start: number; n: number; idle: number;
     sync: WebGLSync | null; due: number;
-    /* branch pixi-renderer: the PixiJS texture array source that holds tex (render-pixi-text.js) */
+    /* the PixiJS texture array source that holds tex (render-pixi-text.js) */
     src?: { destroy(): void } | null;
 }
 /* the label atlas of one context (render-webgl-text.js _lmTextAtlasGet) */
@@ -208,7 +208,7 @@ interface LmFoodSlot {
     cnt?: Int32Array; at?: Int32Array; ord?: Int32Array;
 }
 /* what _lmFoodInst / _lmFoodFill use of a slot: the WebGL slot (LmFoodSlot) or a PixiJS food mesh slot
- * (render-pixi-world.js, branch pixi-renderer) */
+ * (render-pixi-world.js, PixiJS) */
 type LmFoodInstSlot = Pick<LmFoodSlot, 'ver' | 'n' | 'data' | 'x0' | 'y0' | 'x1' | 'y1' | 'cnt' | 'at' | 'ord'>;
 /* multibox/mb-food-dedup.js (checked): the pellets of every connection drawn once (_lmFood, its
  * entries LmFoodEntry: food.d.ts), LM_FOOD_TOL and LM.food's pellet box _lmFoodBox are typed by its JSDoc */
@@ -239,9 +239,9 @@ declare var _EAT_PULSE_MAGNITUDE: number;
 /* agar-config/agar-actions.js: special effect source by nick */
 declare var SpecialEffectPlayers: Record<string, string | null>;
 /* render-webgl-init.js GLW: why WebGL did not draw a frame */
-/* the PixiJS renderer of branch pixi-renderer (render-pixi-init.js): its objects come from the untyped
+/* the PixiJS renderer (render-pixi-init.js): its objects come from the untyped
  * vendored bundle and are only used in the unchecked render-pixi-*.js files (unknown here) */
-/* a PixiJS texture source as LM code holds it (branch pixi-renderer) */
+/* a PixiJS texture source as LM code holds it */
 type LmPixiSource = { destroy(): void };
 interface LmPixiState {
     state: 'idle' | 'loading' | 'ready' | 'failed';
@@ -263,7 +263,7 @@ type LmGlWhyCodes = {
     TEAMS: number; ALPHA: number; REPLAY: number; BODY_FX: number; MB_SHADOW: number; MB_RING_PROG: number; MERGE: number;
     COVERED: number; CHAT_NEW: number; OWN_LABEL: number; NO_BODIES: number; CINEMATIC: number; BATCH: number; NO_GL: number;
     LOST: number; COVER_TEAM: number; COVER_CHAT: number; COVER_FB: number; COVER_FX: number; COVER_LABELS: number; SHADOWS: number;
-    /* branch pixi-renderer */
+    /* PixiJS */
     PIXI_LOADING: number; PIXI: number; PIXI_TODO: number;
 };
 /* the spatial hash of the mark boxes (render-webgl-init.js _lmFxGridSync) */
@@ -318,7 +318,7 @@ interface LmJellyIndexRange {
     fillTotal: number; strokeTotal: number;
 }
 /* the GLSL of one program (_lmGlslCell, _lmGlslGrid, _lmGlslFood): shared by the WebGL builders and
- * the PixiJS meshes of branch pixi-renderer */
+ * the PixiJS meshes */
 interface LmGlslPair {
     vs: string;
     fs: string;
@@ -490,7 +490,7 @@ interface DrawRender {
     _lmGridRingsBatch(dashed: boolean, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
     /* the instance writer of the helper ring batch: the count, -1 without a usable view */
     _lmRingsPack(data: Float32Array, max: number, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean, dashed?: boolean): number;
-    /* branch pixi-renderer (render-pixi-world.js) */
+    /* PixiJS (render-pixi-world.js) */
     drawPixiRings(dashed: boolean, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
     drawWebGLBubbleBatchCursor(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number): boolean;
     /* the instance writers of the bubble and line batches (shared with the PixiJS meshes): the
@@ -610,7 +610,7 @@ interface DrawRender {
     /* the atlas GLSL for that many banks (texture arrays) */
     _lmGlslTextAtlas(banks: number): LmGlslPair;
     initWebGLTextAtlas(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram, quadVBO: WebGLBuffer | null): void;
-    /* the context of the label atlas and text textures: gl, or the PixiJS renderer's (branch pixi-renderer) */
+    /* the context of the label atlas and text textures: gl, or the PixiJS renderer's */
     _lmTextGl(): WebGL2RenderingContext | null;
     /* labels can be made and drawn (the WebGL text program or the PixiJS label meshes) */
     _lmTextOk(): boolean;
@@ -748,7 +748,7 @@ interface DrawRender {
     canUseWebGLScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
     /* why WebGL did not draw a frame (diagnostics); GLW_IDS: their names */
     GLW: LmGlWhyCodes;
-    /* ---- branch pixi-renderer: render-pixi-init.js, render-pixi-cells.js, render-pixi-world.js
+    /* ---- the PixiJS renderer: render-pixi-init.js, render-pixi-cells.js, render-pixi-world.js
      * (unchecked files; the PixiJS objects are unknown here: the vendored bundle has no types) ---- */
     _lmPixi: LmPixiState | null | undefined;
     /* PixiJS loading beside the WebGL renderer, until it is adopted (_lmPixiAdopt) */
@@ -793,9 +793,9 @@ interface DrawRender {
     _lmOppBandsAt: number | undefined;
     _lmPixiTextReady(): boolean;
     _lmPixiTexArray(w: number, h: number, n: number): { src: LmPixiSource, tex: WebGLTexture | null };
-    /* the context of the skin texture arrays: gl, or the PixiJS renderer's (branch pixi-renderer) */
+    /* the context of the skin texture arrays: gl, or the PixiJS renderer's */
     _lmSkinGl(): WebGL2RenderingContext | null;
-    /* the PixiJS sources of glSkinArray / glSkinArray2 (branch pixi-renderer) */
+    /* the PixiJS sources of glSkinArray / glSkinArray2 (PixiJS) */
     _lmSkinSrc: (LmPixiSource | null)[] | null | undefined;
     _lmPixiTextSeg(n: number, alpha?: number): void;
     _lmPixiTextMiss: boolean;

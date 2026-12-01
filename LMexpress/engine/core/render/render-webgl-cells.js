@@ -30,7 +30,7 @@
         },
 
         /* GLSL of the jelly fill and perimeter band programs: shared by initWebGLJellyRenderer and the
-         * PixiJS jelly meshes of branch pixi-renderer (render-pixi-cells.js) */
+         * PixiJS jelly meshes (render-pixi-cells.js) */
         _lmGlslJelly() {
             return {
                 fillVs: `#version 300 es
@@ -904,7 +904,7 @@
             needFillIdx,
             needStrokeIdx
         ) {
-            /* branch pixi-renderer: the arrays only (its jelly meshes take them per frame) */
+            /* PixiJS: the arrays only (its jelly meshes take them per frame) */
             var gl =
                 this.gl;
             if (
@@ -2484,7 +2484,7 @@
          * every jelly body (glJellyVertexData, glJellyStrokeVertexData), the index lists that changed
          * (_lmJellyBuildIndices), _webglRendered / _webglZ; this._lmJellyU: the index range, view scale and
          * draw count of the frame. 1, 0 when no body is drawn, -1 when the frame goes to Canvas2D (every
-         * flag reset). Shared by the WebGL submit and the PixiJS jelly meshes of branch pixi-renderer. */
+         * flag reset). Shared by the WebGL submit and the PixiJS jelly meshes. */
         _lmJellyPack(cellsArray) {
                 var abortCellBatch =
                     function () {
@@ -3541,7 +3541,7 @@
                     this.glJellyDrawStrokeStarts[jellyDrawCount] =
                         strokeStart;
 
-                    /* (branch pixi-renderer: its index ranges for the ordered mode) */
+                    /* (PixiJS: its index ranges for the ordered mode) */
                     cell._lmJellyI =
                         jellyDrawCount;
 
@@ -3600,7 +3600,7 @@
          * and the uniform values of the frame in this._lmCellU. The count, or -1 when the whole
          * frame must go to Canvas2D (every cell flag reset). noSkins: the backend has no skin
          * layers (PixiJS before P2): a skinned cell aborts (_lmPackNoSkin). Shared by the raw
-         * WebGL submit below and the PixiJS body mesh of branch pixi-renderer (drawPixiCellScene). */
+         * WebGL submit below and the PixiJS body mesh (drawPixiCellScene). */
         _lmCellPack(cellsArray, data, max, noSkins) {
             this._lmPackNoSkin = false;
             var count =
@@ -4069,7 +4069,7 @@
                         (_lk._lmProfileSkin && !_lk.skin) ? null :
                         application.customSkinKey(_lk.targetNick, _lk.color, _lk.skin, false, !!(_lk.isPlayerCell || _lk.isPlayerCellMulti)));
                     if (skinUrl && noSkins) {
-                        /* the backend has no skin layers yet (branch pixi-renderer, before P2) */
+                        /* the backend has no skin layers yet (PixiJS, before P2) */
                         this._lmPackNoSkin = true;
                         return abortCellBatch();
                     }
@@ -4262,7 +4262,7 @@
                 cell._webglCellIdx =
                     count;
                 /* the drawn radius (eat pulse included): the PixiJS opponent band; the instance: its
-                 * ordered mode (branch pixi-renderer) */
+                 * ordered mode (PixiJS) */
                 cell._lmGpuR = r;
                 cell._lmGpuI = count;
 
