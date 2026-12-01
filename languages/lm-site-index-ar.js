@@ -23,7 +23,7 @@
 "site.index.advertisement": "إعلان",
 "site.index.offline": "غير متصل",
 "site.index.newGameByLegend": "لعبة جديدة من Legend Clan",
-"site.index.expandingLand": "🌍 Expanding Land",
+"site.index.expandingLand": "Expanding Land",
 "site.index.theUltimateAgarIo": "تجربة خادم agar.io الخاص المثلى — خرائط ضخمة تكبر معك.",
 "site.index.playing": "يلعبون",
 "site.index.spectators": "المشاهدون",

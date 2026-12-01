@@ -23,7 +23,7 @@
 "site.index.advertisement": "Iklan",
 "site.index.offline": "OFFLINE",
 "site.index.newGameByLegend": "Game Baru dari Legend Clan",
-"site.index.expandingLand": "🌍 Expanding Land",
+"site.index.expandingLand": "Expanding Land",
 "site.index.theUltimateAgarIo": "Pengalaman server privat agar.io terbaik — peta raksasa yang ikut membesar bersamamu.",
 "site.index.playing": "Bermain",
 "site.index.spectators": "Penonton",

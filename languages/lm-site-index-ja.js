@@ -23,7 +23,7 @@
 "site.index.advertisement": "広告",
 "site.index.offline": "オフライン",
 "site.index.newGameByLegend": "Legend Clan の新作ゲーム",
-"site.index.expandingLand": "🌍 Expanding Land",
+"site.index.expandingLand": "Expanding Land",
 "site.index.theUltimateAgarIo": "究極の agar.io プライベートサーバー体験 — あなたと一緒に広がる巨大マップ。",
 "site.index.playing": "プレイ中",
 "site.index.spectators": "観戦者",

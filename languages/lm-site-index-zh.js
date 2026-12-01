@@ -23,7 +23,7 @@
 "site.index.advertisement": "廣告",
 "site.index.offline": "離線",
 "site.index.newGameByLegend": "Legend Clan 推出的新遊戲",
-"site.index.expandingLand": "🌍 Expanding Land",
+"site.index.expandingLand": "Expanding Land",
 "site.index.theUltimateAgarIo": "終極的 agar.io 私人伺服器體驗：與你一同成長的超大地圖。",
 "site.index.playing": "遊玩中",
 "site.index.spectators": "觀戰者",

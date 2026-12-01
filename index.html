@@ -815,7 +815,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
         <section class="lm-brand-header" data-i18n-aria-label="site.index.legendModHero"
             role="banner" aria-label="Legend Mod Hero">
             <div class="hero-banner-wrap">
-                <div class="lm-brand-identity"><img class="lm-brand-wordmark" src="/LMexpress/assets/icons/iconmod3.png" width="649" height="133" alt=""></div>
+                <div class="lm-brand-identity"><img class="lm-brand-wordmark" src="/LMexpress/assets/icons/iconmod3.png" width="649" height="133" alt="Legend Mod"></div>
                 <div class="flex-center">
                     <a data-i18n-aria-label="site.index.legendModYoutubeChannel" target="_blank" href="https://www.youtube.com/watch?v=CN5-RFGsqcY&list=PL5ieCNyP97uduCS_zVmr9BWiwm48zxg0Y" aria-label="Legend Mod YouTube Channel" rel="noopener"><i id="legendyoutube" class="fab fa-youtube fa-3x icon-3d"></i></a>
                     <a data-i18n-aria-label="site.index.legendModGithubRepository" target="_blank" href="https://github.com/jimboy3100/jimboy3100.github.io/" rel="noopener" aria-label="Legend Mod GitHub Repository"><i id="legendgithub" class="fab fa-github fa-3x icon-3d"></i></a>
@@ -849,152 +849,62 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
         </div>
         <div id="Scripts" class="skins-wrapper" style="display: block;">
             <!-- ═══ Expanding Land Promo Banner ═══ -->
-            <div id="expanding-land-promo" style="
-                background: var(--bg-card) !important;
-                border-radius: var(--radius); padding: 24px 28px; margin: 16px auto 24px !important;
-                position: relative; overflow: hidden;
-                box-shadow: var(--shadow-sm);
-                border: 1px solid var(--border);
-            ">
-                <!-- Ad label -->
-                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-                    <span data-i18n="site.index.advertisement" style="font-size:0.65rem;font-weight:700;color:var(--text-muted);letter-spacing:0.12em;text-transform:uppercase;background:var(--bg-subtle);border:1px solid var(--border);border-radius:4px;padding:2px 8px;opacity:0.7;">Advertisement</span>
-                </div>
-                <!-- Animated background particles -->
-                <div style="position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:0.6;">
-                    <div style="position:absolute;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,rgba(124,58,237,0.12),transparent 70%);top:-60px;right:-40px;animation:elFloat 6s ease-in-out infinite;"></div>
-                    <div style="position:absolute;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(20,184,166,0.08),transparent 70%);bottom:-30px;left:-20px;animation:elFloat 8s ease-in-out infinite reverse;"></div>
-                    <div style="position:absolute;width:100px;height:100px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,0.06),transparent 70%);top:40%;left:60%;animation:elFloat 5s ease-in-out infinite 1s;"></div>
-                </div>
-                <style>
-                    @keyframes elFloat { 0%,100%{transform:translateY(0) scale(1)} 50%{transform:translateY(-20px) scale(1.1)} }
-                    @keyframes elPulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
-                    @keyframes elSlideUp { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
-                    @keyframes elCount { from{opacity:0;transform:scale(0.5)} to{opacity:1;transform:scale(1)} }
-                    #expanding-land-promo * { position: relative; z-index: 1; }
-                </style>
-
-                <!-- Live indicator + Title (dynamic) -->
-                <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;animation:elSlideUp 0.6s ease both;">
-                    <span id="el-status-badge" data-state="checking" style="display:inline-flex;align-items:center;gap:6px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.25);border-radius:20px;padding:4px 12px;font-size:0.72rem;font-weight:700;color:#ef4444;letter-spacing:0.05em;text-transform:uppercase;transition:all .4s ease;">
-                        <span id="el-status-dot" style="width:7px;height:7px;border-radius:50%;background:#ef4444;transition:all .4s ease;"></span>
-                        <span data-i18n="site.index.elChecking" id="el-status-text" role="status" aria-live="polite">Checking</span>
-                    </span>
-                    <span data-i18n="site.index.newGameByLegend" style="font-size:0.78rem;color:var(--text-secondary);font-weight:600;">New Game by Legend Clan</span>
-                </div>
-
-                <!-- Game title -->
-                <h2 data-i18n="site.index.expandingLand" style="font-family:var(--font) !important;font-size:1.6rem !important;font-weight:800 !important;color:var(--text) !important;margin:8px 0 4px !important;padding:0 !important;border:none !important;letter-spacing:-0.03em;line-height:1.2;animation:elSlideUp 0.6s ease 0.1s both;">
-                    🌍 Expanding Land
-                </h2>
-                <p data-i18n="site.index.theUltimateAgarIo" style="color:var(--text-secondary);font-size:0.9rem;margin:0 auto 16px;line-height:1.5;max-width:560px;animation:elSlideUp 0.6s ease 0.2s both;">
-                    The ultimate agar.io private server experience — massive maps that grow with you.
-                </p>
-
-                <!-- Stats row (dynamic) -->
-                <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px;animation:elSlideUp 0.6s ease 0.3s both;">
-                    <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:12px;padding:12px 18px;flex:1;min-width:100px;text-align:center;box-shadow:var(--shadow-xs);">
-                        <div id="el-alive" style="font-size:1.35rem;font-weight:800;color:var(--accent);line-height:1;animation:elCount 0.8s ease 0.5s both;">—</div>
-                        <div data-i18n="site.index.playing" style="font-size:0.7rem;color:var(--text-muted);font-weight:700;margin-top:4px;text-transform:uppercase;letter-spacing:0.05em;">Playing</div>
+            <div id="expanding-land-promo" class="lm-el-promo">
+                <div class="lm-el-intro">
+                    <div class="lm-el-copy">
+                        <div class="lm-el-meta">
+                            <span data-i18n="site.index.advertisement" class="lm-el-ad-label">Advertisement</span>
+                            <span id="el-status-badge" data-state="checking">
+                                <span id="el-status-dot" aria-hidden="true"></span>
+                                <span data-i18n="site.index.elChecking" id="el-status-text" role="status" aria-live="polite">Checking</span>
+                            </span>
+                        </div>
+                        <h2 data-i18n="site.index.expandingLand" class="lm-el-title">Expanding Land</h2>
+                        <p data-i18n="site.index.newGameByLegend" class="lm-el-byline">New Game by Legend Clan</p>
+                        <p data-i18n="site.index.theUltimateAgarIo" class="lm-el-description">The ultimate agar.io private server experience — massive maps that grow with you.</p>
                     </div>
-                    <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:12px;padding:12px 18px;flex:1;min-width:100px;text-align:center;box-shadow:var(--shadow-xs);">
-                        <div id="el-spectators" style="font-size:1.35rem;font-weight:800;color:var(--teal);line-height:1;animation:elCount 0.8s ease 0.6s both;">—</div>
-                        <div data-i18n="site.index.spectators" style="font-size:0.7rem;color:var(--text-muted);font-weight:700;margin-top:4px;text-transform:uppercase;letter-spacing:0.05em;">Spectators</div>
-                    </div>
-                    <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:12px;padding:12px 18px;flex:1;min-width:100px;text-align:center;box-shadow:var(--shadow-xs);">
-                        <div id="el-uptime" style="font-size:1.35rem;font-weight:800;color:#eab308;line-height:1;animation:elCount 0.8s ease 0.7s both;">—</div>
-                        <div data-i18n="site.index.uptime" style="font-size:0.7rem;color:var(--text-muted);font-weight:700;margin-top:4px;text-transform:uppercase;letter-spacing:0.05em;">Uptime</div>
-                    </div>
-                    <div style="background:var(--bg-subtle);border:1px solid var(--border);border-radius:12px;padding:12px 18px;flex:1;min-width:110px;text-align:center;box-shadow:var(--shadow-xs);">
-                        <div id="el-map" style="font-size:1.35rem;font-weight:800;color:#f472b6;line-height:1;animation:elCount 0.8s ease 0.8s both;">—</div>
-                        <div data-i18n="site.index.mapUpTo1024" style="font-size:0.7rem;color:var(--text-muted);font-weight:700;margin-top:4px;text-transform:uppercase;letter-spacing:0.05em;">Map (up to 1024×)</div>
-                    </div>
+                    <div class="lm-el-art" aria-hidden="true"><img src="/LMexpress/assets/icons/iconexpanding-land275x157.png" width="275" height="157" alt="" decoding="async"></div>
                 </div>
-
-                <!-- Feature pills -->
-                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px;animation:elSlideUp 0.6s ease 0.35s both;">
-                    <span data-i18n-html="site.index.dynamicMap" style="display:inline-flex;align-items:center;gap:6px;background:rgba(124,58,237,0.08);border:1px solid rgba(124,58,237,0.2);border-radius:20px;padding:5px 14px;font-size:0.78rem;font-weight:600;color:var(--accent);">
-                        <i class="fas fa-expand-arrows-alt" style="font-size:0.65rem;"></i> Dynamic Map
+                <div class="lm-el-stats">
+                    <div class="lm-el-stat"><div class="lm-el-stat-value"><i class="fas fa-users" aria-hidden="true"></i><span id="el-alive">&ndash;</span></div><span data-i18n="site.index.playing" class="lm-el-stat-label">Playing</span></div>
+                    <div class="lm-el-stat"><div class="lm-el-stat-value"><i class="fas fa-eye" aria-hidden="true"></i><span id="el-spectators">&ndash;</span></div><span data-i18n="site.index.spectators" class="lm-el-stat-label">Spectators</span></div>
+                    <div class="lm-el-stat"><div class="lm-el-stat-value"><i class="fas fa-bolt" aria-hidden="true"></i><span id="el-uptime">&ndash;</span></div><span data-i18n="site.index.uptime" class="lm-el-stat-label">Uptime</span></div>
+                    <div class="lm-el-stat"><div class="lm-el-stat-value"><i class="fas fa-layer-group" aria-hidden="true"></i><span id="el-map">&ndash;</span></div><span data-i18n="site.index.mapUpTo1024" class="lm-el-stat-label">Map (up to 1024×)</span></div>
+                </div>
+                <div class="lm-el-pills">
+                    <span class="lm-el-pill lm-el-dynamicMap" data-i18n-html="site.index.dynamicMap">
+                        <i class="fas fa-expand-arrows-alt"></i> Dynamic Map
                     </span>
-                    <span data-i18n-html="site.index.potions" style="display:inline-flex;align-items:center;gap:6px;background:rgba(20,184,166,0.08);border:1px solid rgba(20,184,166,0.2);border-radius:20px;padding:5px 14px;font-size:0.78rem;font-weight:600;color:var(--teal);">
-                        <i class="fas fa-flask" style="font-size:0.65rem;"></i> Potions
+                    <span class="lm-el-pill lm-el-potions" data-i18n-html="site.index.potions">
+                        <i class="fas fa-flask"></i> Potions
                     </span>
-                    <span data-i18n-html="site.index.realPlayers" style="display:inline-flex;align-items:center;gap:6px;background:rgba(234,179,8,0.08);border:1px solid rgba(234,179,8,0.2);border-radius:20px;padding:5px 14px;font-size:0.78rem;font-weight:600;color:#ca8a04;">
-                        <i class="fas fa-users" style="font-size:0.65rem;"></i> Multiplayer arena
+                    <span class="lm-el-pill lm-el-realPlayers" data-i18n-html="site.index.realPlayers">
+                        <i class="fas fa-users"></i> Multiplayer arena
                     </span>
-                    <span data-i18n-html="site.index.antiTeam" style="display:inline-flex;align-items:center;gap:6px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.2);border-radius:20px;padding:5px 14px;font-size:0.78rem;font-weight:600;color:#dc2626;">
-                        <i class="fas fa-shield-alt" style="font-size:0.65rem;"></i> Anti-Team
+                    <span class="lm-el-pill lm-el-antiTeam" data-i18n-html="site.index.antiTeam">
+                        <i class="fas fa-shield-alt"></i> Anti-Team
                     </span>
                 </div>
-
-                <!-- CTA Buttons -->
-                <div style="display:flex;flex-wrap:wrap;gap:12px;animation:elSlideUp 0.6s ease 0.4s both;">
-                    <a class="lm-el-primary" href="https://expanding.land/" target="_blank" style="
-                        display:inline-flex;align-items:center;gap:10px;
-                        padding:12px 28px;
-                        background:linear-gradient(135deg,var(--lm-cta1,#7c3aed),var(--lm-cta2,#9333ea),var(--lm-cta3,#a855f7)) !important;
-                        color:var(--lm-cta-tc,#fff) !important;font-weight:700;font-size:0.9rem;
-                        border-radius:12px;border:none !important;
-                        box-shadow:0 4px 15px rgba(124,58,237,0.3);
-                        transition:all 0.3s cubic-bezier(0.4,0,0.2,1);
-                        text-decoration:none !important;letter-spacing:-0.01em;
-                    " onmouseover="this.style.transform='translateY(-3px) scale(1.02)';this.style.boxShadow='0 6px 20px rgba(124,58,237,0.4)';"
-                       onmouseout="this.style.transform='';this.style.boxShadow='0 4px 15px rgba(124,58,237,0.3)';" rel="noopener">
-                        <i class="fas fa-play" style="font-size:0.85rem;"></i>
-                        <span data-i18n="site.index.playNow" style="color:#fff !important;">Play Now</span>
+                <div class="lm-el-actions">
+                    <a class="lm-el-button lm-el-primary" href="https://expanding.land/" target="_blank" rel="noopener">
+                        <i class="fas fa-play" aria-hidden="true"></i>
+                        <span data-i18n="site.index.playNow">Play Now</span>
                     </a>
-                    <a class="lm-el-android" href="https://github.com/jimboy3100/jimboy3100.github.io/raw/refs/heads/master/LMexpress/mobileApp/ExpandingLand-v2.apk" target="_blank" style="
-                        display:inline-flex;align-items:center;gap:10px;
-                        padding:12px 22px;
-                        background:linear-gradient(135deg,#34d399,#10b981,#059669) !important;
-                        color:#fff !important;font-weight:700;font-size:0.88rem;
-                        border-radius:12px;border:none !important;
-                        box-shadow:0 4px 15px rgba(16,185,129,0.3);
-                        transition:all 0.3s cubic-bezier(0.4,0,0.2,1);
-                        text-decoration:none !important;letter-spacing:-0.01em;
-                    " onmouseover="this.style.transform='translateY(-3px) scale(1.02)';this.style.boxShadow='0 6px 20px rgba(16,185,129,0.4)';"
-                       onmouseout="this.style.transform='';this.style.boxShadow='0 4px 15px rgba(16,185,129,0.3)';" rel="noopener">
-                        <i class="fab fa-android" style="font-size:0.95rem;"></i>
-                        <span data-i18n="site.index.androidApp" style="color:#fff !important;">Android App</span>
+                    <a class="lm-el-button lm-el-android" href="https://github.com/jimboy3100/jimboy3100.github.io/raw/refs/heads/master/LMexpress/mobileApp/ExpandingLand-v2.apk" target="_blank" rel="noopener">
+                        <i class="fab fa-android" aria-hidden="true"></i>
+                        <span data-i18n="site.index.androidApp">Android App</span>
                     </a>
-                    <a href="https://help.expanding.land/" target="_blank" style="
-                        display:inline-flex;align-items:center;gap:10px;
-                        padding:12px 22px;
-                        background:var(--btn-bg) !important;
-                        color:var(--text) !important;font-weight:600;font-size:0.88rem;
-                        border-radius:12px;border:1px solid var(--btn-border) !important;
-                        transition:all 0.3s cubic-bezier(0.4,0,0.2,1);
-                        text-decoration:none !important;
-                    " onmouseover="this.style.transform='translateY(-2px)';this.style.background='var(--bg-subtle)';this.style.borderColor='var(--accent-light)';"
-                       onmouseout="this.style.transform='';this.style.background='var(--btn-bg)';this.style.borderColor='var(--btn-border)';" rel="noopener">
-                        <i class="fas fa-book-open" style="font-size:0.8rem;color:var(--text-muted);"></i>
-                        <span data-i18n="site.index.gameInfoHelp" style="color:var(--text) !important;">Game Info & Help</span>
+                    <a class="lm-el-button lm-el-secondary" href="https://help.expanding.land/" target="_blank" rel="noopener">
+                        <i class="fas fa-book-open" aria-hidden="true"></i>
+                        <span data-i18n="site.index.gameInfoHelp">Game Info & Help</span>
                     </a>
-                    <a href="https://www.youtube.com/watch?v=fWlrAHVtZHc" target="_blank" style="
-                        display:inline-flex;align-items:center;gap:10px;
-                        padding:12px 22px;
-                        background:var(--btn-bg) !important;
-                        color:var(--text) !important;font-weight:600;font-size:0.88rem;
-                        border-radius:12px;border:1px solid var(--btn-border) !important;
-                        transition:all 0.3s cubic-bezier(0.4,0,0.2,1);
-                        text-decoration:none !important;
-                    " onmouseover="this.style.transform='translateY(-2px)';this.style.background='var(--bg-subtle)';this.style.borderColor='var(--accent-light)';"
-                       onmouseout="this.style.transform='';this.style.background='var(--btn-bg)';this.style.borderColor='var(--btn-border)';" rel="noopener">
-                        <i class="fab fa-youtube" style="font-size:0.9rem;color:#ef4444;"></i>
-                        <span data-i18n="site.index.promoVideo" style="color:var(--text) !important;">Promo Video</span>
+                    <a class="lm-el-button lm-el-secondary" href="https://www.youtube.com/watch?v=fWlrAHVtZHc" target="_blank" rel="noopener">
+                        <i class="fab fa-youtube" aria-hidden="true"></i>
+                        <span data-i18n="site.index.promoVideo">Promo Video</span>
                     </a>
-                    <a href="https://www.mediafire.com/file/gc6nuy6j6z1o8ou/ExpandingLand-Bots.exe/file" target="_blank" style="
-                        display:inline-flex;align-items:center;gap:10px;
-                        padding:12px 22px;
-                        background:var(--btn-bg) !important;
-                        color:var(--text) !important;font-weight:600;font-size:0.88rem;
-                        border-radius:12px;border:1px solid var(--btn-border) !important;
-                        transition:all 0.3s cubic-bezier(0.4,0,0.2,1);
-                        text-decoration:none !important;
-                    " onmouseover="this.style.transform='translateY(-2px)';this.style.background='var(--bg-subtle)';this.style.borderColor='var(--accent-light)';"
-                       onmouseout="this.style.transform='';this.style.background='var(--btn-bg)';this.style.borderColor='var(--btn-border)';" rel="noopener">
-                        <i class="fas fa-robot" style="font-size:0.85rem;color:var(--text-muted);"></i>
-                        <span data-i18n="site.index.tempElBots" style="color:var(--text) !important;">50 temp EL Bots</span>
+                    <a class="lm-el-button lm-el-secondary" href="https://www.mediafire.com/file/gc6nuy6j6z1o8ou/ExpandingLand-Bots.exe/file" target="_blank" rel="noopener">
+                        <i class="fas fa-robot" aria-hidden="true"></i>
+                        <span data-i18n="site.index.tempElBots">50 temp EL Bots</span>
                     </a>
                 </div>
             </div>
@@ -1934,7 +1844,7 @@ GM_xmlhttpRequest({
         badge.style.borderColor = 'rgba(34,197,94,0.30)';
         badge.style.color = '#22c55e';
         dot.style.background = '#22c55e';
-        dot.style.animation = 'elPulse 1.5s ease-in-out infinite';
+
         text.setAttribute('data-i18n', 'site.index.live');
         text.textContent = lmT('site.index.live');
         alive.textContent = d.alive || '0';
@@ -1949,7 +1859,7 @@ GM_xmlhttpRequest({
         badge.style.borderColor = 'rgba(239,68,68,0.30)';
         badge.style.color = '#ef4444';
         dot.style.background = '#ef4444';
-        dot.style.animation = 'none';
+
         var key = confirmedOffline ? 'site.index.offline' : 'site.index.elUnavailable';
         text.setAttribute('data-i18n', key);
         text.textContent = lmT(key);

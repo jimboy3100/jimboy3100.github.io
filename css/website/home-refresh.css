@@ -311,18 +311,6 @@ body>section:first-of-type>section.lm-brand-header {
     flex:0 1 270px;width:min(100%,270px);max-height:58px;
     background:#000;border-radius:8px;
 }
-.lm-brand-header a.lm-clan-link,.lm-brand-header a.lm-clan-link:visited {
-    display:inline-flex;align-items:center;gap:7px;min-width:0;
-    padding:7px 10px!important;min-height:44px;
-    border:1px solid var(--border,rgba(15,23,42,.12));border-radius:10px;
-    background:var(--bg-card,#fff)!important;background-image:none!important;
-    color:var(--text,#0f172a)!important;font-size:.81rem;font-weight:650!important;
-    line-height:1.3;text-decoration:none!important;
-}
-.lm-brand-header a.lm-clan-link:hover {border-color:var(--accent,#7c3aed);background:var(--btn-bg,#f3efff)!important;}
-.lm-brand-header .lm-clan-link img {width:24px;height:24px;flex:none;border-radius:5px;}
-.lm-brand-header .lm-clan-link span {color:inherit!important;overflow-wrap:normal;}
-.lm-brand-header .lm-clan-link .lm-glyph {font-size:.72em;color:inherit!important;}
 body>section:first-of-type>#navbar {
     box-sizing:border-box;width:calc(100% - 24px);max-width:1100px!important;
     border:1px solid var(--border);border-radius:12px;
@@ -354,8 +342,6 @@ body>section:first-of-type>#navbar {
     #Scripts,body>section:first-of-type>#navbar {width:calc(100% - 16px);}
     .lm-brand-header .lm-brand-identity {gap:8px;}
     .lm-brand-header .lm-brand-wordmark {flex:0 1 190px;}
-    .lm-brand-header a.lm-clan-link {font-size:.75rem;padding:5px 7px!important;min-height:38px;}
-    .lm-brand-header .lm-clan-link img {width:21px;height:21px;}
     #About .lm-community-actions .lm-action {width:100%;}
 }
 
@@ -387,3 +373,193 @@ body>section:first-of-type>#navbar {
 
 .lm-source-panel .lm-project-note {border:1px solid var(--lm-ui-line);border-radius:11px;padding:12px;}
 .lm-source-panel .lm-project-note ul {padding-inline-start:1.2rem;line-height:1.55;}
+
+/* Expanding Land: a distinct promotional hero, retaining the actual game artwork. */
+#expanding-land-promo.lm-el-promo {
+    --el-ink:#211344;
+    --el-sub:#51436c;
+    --el-panel:rgba(255,255,255,.82);
+    --el-border:rgba(104,63,181,.18);
+    --el-purple:#6224c9;
+    --el-teal:#087d72;
+    --el-gold:#946008;
+    --el-pink:#b42478;
+    position:relative;
+    isolation:isolate;
+    overflow:hidden;
+    box-sizing:border-box;
+    margin:16px auto 22px!important;
+    padding:clamp(16px,3vw,26px);
+    border:1px solid #c9b3f4;
+    border-radius:16px;
+    background:radial-gradient(ellipse at 92% 6%,rgba(139,92,246,.23),transparent 47%),
+        linear-gradient(125deg,#faf7ff 4%,#ede4ff 100%)!important;
+    box-shadow:0 6px 20px rgba(89,49,160,.12);
+    color:var(--el-ink)!important;
+    text-align:start;
+}
+#expanding-land-promo::before {
+    content:"";
+    position:absolute;
+    inset:0;
+    z-index:-1;
+    pointer-events:none;
+    background:radial-gradient(circle at 93% 16%,transparent 0 96px,rgba(255,255,255,.3) 97px 98px,transparent 99px 145px,rgba(255,255,255,.18) 146px 147px,transparent 148px);
+}
+#expanding-land-promo .lm-el-intro {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,250px);
+    align-items:center;
+    gap:20px;
+    margin-bottom:18px;
+}
+#expanding-land-promo .lm-el-copy {min-width:0;}
+#expanding-land-promo .lm-el-meta {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
+#expanding-land-promo .lm-el-ad-label {
+    color:var(--el-sub)!important;
+    font-size:.65rem;
+    font-weight:700;
+    letter-spacing:.09em;
+    text-transform:uppercase;
+}
+#expanding-land-promo #el-status-badge {
+    display:inline-flex;align-items:center;gap:6px;padding:4px 10px;
+    border:1px solid var(--el-border);border-radius:999px;
+    font-size:.71rem;font-weight:750;line-height:1.35;
+    text-transform:uppercase;letter-spacing:.04em;
+}
+#expanding-land-promo #el-status-dot {width:7px;height:7px;border-radius:50%;background:currentColor;flex:none;}
+#expanding-land-promo #el-status-badge[data-state=online] {color:#11643d!important;background:#e1f8eb!important;border-color:#a9dfbf!important;}
+#expanding-land-promo #el-status-badge[data-state=online] #el-status-dot {background:#199c54!important;}
+#expanding-land-promo #el-status-badge[data-state=checking] {color:#51436c!important;background:#f5efff!important;border-color:var(--el-border)!important;}
+#expanding-land-promo #el-status-badge[data-state=unavailable] {color:#854d0e!important;background:#fff2d6!important;border-color:#ecd2a2!important;}
+#expanding-land-promo #el-status-badge[data-state=offline] {color:#a62339!important;background:#ffe8ec!important;border-color:#efb9c3!important;}
+#expanding-land-promo h2.lm-el-title {
+    margin:0 0 5px!important;padding:0!important;border:0!important;
+    background:none!important;color:var(--el-ink)!important;
+    font-family:var(--font,system-ui)!important;
+    font-size:clamp(1.9rem,4vw,2.85rem)!important;font-weight:850!important;
+    letter-spacing:-.045em;line-height:1.08;text-align:start!important;
+}
+#expanding-land-promo .lm-el-byline {font-size:.77rem;font-weight:700;color:var(--el-purple)!important;margin:0 0 7px!important;text-align:start;}
+#expanding-land-promo .lm-el-description {font-size:.91rem;line-height:1.5;color:var(--el-sub)!important;margin:0!important;max-width:530px;text-align:start;}
+#expanding-land-promo .lm-el-art {
+    overflow:hidden;
+    border:1px solid rgba(255,255,255,.8);border-radius:12px;
+    background:#272442;
+    box-shadow:0 7px 20px rgba(57,32,104,.2);
+    aspect-ratio:3/2;
+}
+#expanding-land-promo .lm-el-art img {display:block;width:100%;height:100%;object-fit:cover;margin:0!important;}
+#expanding-land-promo .lm-el-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px;}
+#expanding-land-promo .lm-el-stat {
+    min-width:0;
+    background:var(--el-panel)!important;border:1px solid var(--el-border);border-radius:11px;
+    padding:12px 8px;text-align:center;box-shadow:0 2px 6px rgba(57,32,104,.045);
+}
+#expanding-land-promo .lm-el-stat-value {
+    display:flex;align-items:center;justify-content:center;gap:7px;
+    color:var(--el-purple)!important;font-size:clamp(1.02rem,2.2vw,1.48rem);
+    font-weight:800;font-variant-numeric:tabular-nums;line-height:1.25;
+}
+#expanding-land-promo .lm-el-stat-value i {font-size:.77em;color:inherit!important;}
+#expanding-land-promo .lm-el-stat-value span {color:inherit!important;}
+#expanding-land-promo .lm-el-stat:nth-child(2) .lm-el-stat-value {color:var(--el-teal)!important;}
+#expanding-land-promo .lm-el-stat:nth-child(3) .lm-el-stat-value {color:var(--el-gold)!important;}
+#expanding-land-promo .lm-el-stat:nth-child(4) .lm-el-stat-value {color:var(--el-pink)!important;}
+#expanding-land-promo .lm-el-stat-label {
+    display:block;color:var(--el-sub)!important;font-size:.67rem;font-weight:700;
+    line-height:1.35;margin-top:5px;text-transform:uppercase;letter-spacing:.035em;
+}
+#expanding-land-promo .lm-el-pills {display:flex;flex-wrap:wrap;gap:7px;margin:0 0 16px;}
+#expanding-land-promo .lm-el-pill {
+    display:inline-flex;align-items:center;gap:6px;border:1px solid var(--el-border);border-radius:999px;
+    padding:5px 11px;font-size:.76rem;font-weight:650;line-height:1.3;
+    background:var(--el-panel)!important;color:var(--el-purple)!important;
+}
+#expanding-land-promo .lm-el-pill i {font-size:.86em;color:inherit!important;}
+#expanding-land-promo .lm-el-potions {color:var(--el-teal)!important;}
+#expanding-land-promo .lm-el-realPlayers {color:var(--el-gold)!important;}
+#expanding-land-promo .lm-el-antiTeam {color:var(--el-pink)!important;}
+#expanding-land-promo .lm-el-actions {display:flex;flex-wrap:wrap;align-items:stretch;gap:9px;}
+#expanding-land-promo a.lm-el-button:is(:link,:visited,:hover,:focus-visible) {
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    min-height:46px;min-width:0;padding:10px 15px;box-sizing:border-box;
+    border:1px solid var(--el-border)!important;border-radius:10px;
+    background:var(--el-panel)!important;
+    color:var(--el-ink)!important;text-decoration:none!important;
+    font-size:.82rem;font-weight:700!important;line-height:1.3;text-align:center;
+    transition:background .16s,box-shadow .16s,transform .16s!important;
+}
+#expanding-land-promo a.lm-el-button :is(span,i) {color:inherit!important;-webkit-text-fill-color:currentColor!important;}
+#expanding-land-promo a.lm-el-button.lm-el-primary:is(:link,:visited,:hover,:focus-visible) {
+    background:linear-gradient(135deg,#6823d7,#8735e7)!important;color:#fff!important;
+    border-color:#6925c6!important;box-shadow:0 4px 10px rgba(97,38,195,.25);
+    font-size:.91rem;padding-inline:20px;
+}
+#expanding-land-promo a.lm-el-button.lm-el-android:is(:link,:visited,:hover,:focus-visible) {
+    background:linear-gradient(135deg,#087e72,#087653)!important;color:#fff!important;
+    border-color:#087653!important;box-shadow:0 4px 10px rgba(8,118,83,.2);
+    font-size:.91rem;padding-inline:20px;
+}
+#expanding-land-promo a.lm-el-button:hover {transform:translateY(-2px);box-shadow:0 5px 12px rgba(57,32,104,.16);}
+#expanding-land-promo a.lm-el-button:focus-visible {outline:3px solid #8151d8;outline-offset:3px;}
+#expanding-land-promo a.lm-el-secondary i.fa-youtube {color:#c62836!important;}
+/* Keep the ad readable in dark and game-selected themes. */
+:is(.dark-theme,html.lm-themed-root) #expanding-land-promo.lm-el-promo {
+    --el-ink:#f7f3ff;--el-sub:#d8cce9;--el-panel:rgba(26,18,47,.65);
+    --el-border:rgba(210,186,255,.2);--el-purple:#d4b8ff;--el-teal:#79e3cd;
+    --el-gold:#ffd68b;--el-pink:#ffa5d4;
+    border-color:#594481;
+    background:radial-gradient(ellipse at 92% 6%,rgba(136,82,220,.25),transparent 52%),linear-gradient(125deg,#24183e,#3b285b)!important;
+}
+:is(.dark-theme,html.lm-themed-root) #expanding-land-promo #el-status-badge[data-state=online] {color:#b4f5c9!important;background:#194932!important;border-color:#407d55!important;}
+:is(.dark-theme,html.lm-themed-root) #expanding-land-promo #el-status-badge[data-state=checking] {color:#e5d7fa!important;background:#362854!important;border-color:#645080!important;}
+:is(.dark-theme,html.lm-themed-root) #expanding-land-promo #el-status-badge[data-state=unavailable] {color:#ffe0a2!important;background:#594018!important;border-color:#886329!important;}
+:is(.dark-theme,html.lm-themed-root) #expanding-land-promo #el-status-badge[data-state=offline] {color:#ffc0ce!important;background:#5a2635!important;border-color:#995267!important;}
+/* Centre the original wordmark above the aligned navigation; no new branding. */
+body>section:first-of-type>section.lm-brand-header {
+    padding:14px 0 11px!important;
+}
+.lm-brand-header .hero-banner-wrap {
+    display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+    gap:12px;align-items:center;
+}
+.lm-brand-header .lm-brand-identity {
+    grid-column:2;display:flex;justify-content:center;align-items:center;flex:none;
+    width:auto;min-width:0;
+}
+.lm-brand-header .lm-brand-wordmark {
+    flex:none;width:clamp(220px,25vw,320px);max-width:100%;
+    max-height:none;height:auto;object-fit:contain;
+}
+.lm-brand-header .hero-banner-wrap .flex-center {grid-column:3;justify-self:end;justify-content:flex-end;min-width:0;}
+@media(max-width:980px) {
+    .lm-brand-header .hero-banner-wrap {display:flex;flex-direction:column;gap:9px;}
+    .lm-brand-header .lm-brand-identity {width:100%;}
+    .lm-brand-header .lm-brand-wordmark {width:min(100%,290px);}
+    .lm-brand-header .hero-banner-wrap .flex-center {justify-content:center;}
+}
+@media(max-width:600px) {
+    #expanding-land-promo .lm-el-intro {grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:14px;}
+    #expanding-land-promo .lm-el-art {max-width:220px;width:100%;justify-self:center;}
+    #expanding-land-promo .lm-el-stats {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+    #expanding-land-promo .lm-el-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+    #expanding-land-promo .lm-el-actions>a:last-child {grid-column:1/-1;}
+    #expanding-land-promo a.lm-el-button {padding-inline:9px;}
+    #expanding-land-promo a.lm-el-button.lm-el-primary,#expanding-land-promo a.lm-el-button.lm-el-android {padding-inline:9px;}
+    .lm-brand-header .lm-brand-wordmark {width:min(100%,260px);}
+}
+@media(prefers-reduced-motion:reduce) {
+    #expanding-land-promo a.lm-el-button {transition:none!important;}
+    #expanding-land-promo a.lm-el-button:hover {transform:none;}
+}
+/* Small screens keep the complete tab bar and language/theme controls visible. */
+@media(max-width:768px) {
+    body>section:first-of-type>#navbar {align-self:center;margin-inline:auto!important;}
+    #navbar #nav ul {width:100%;min-width:0;justify-content:center;flex-wrap:wrap!important;gap:4px;padding:0 6px;}
+    #navbar #nav li:has(>a[name=LMmobile]) {display:none!important;}
+    #navbar #nav li {max-width:100%;}
+    #navbar #nav a[name] {min-height:38px;box-sizing:border-box;}
+    #navbar #nav select {max-width:100%;}
+}

@@ -23,7 +23,7 @@
 "site.index.advertisement": "Publicidad",
 "site.index.offline": "DESCONECTADO",
 "site.index.newGameByLegend": "Nuevo juego de Legend Clan",
-"site.index.expandingLand": "🌍 Expanding Land",
+"site.index.expandingLand": "Expanding Land",
 "site.index.theUltimateAgarIo": "La experiencia definitiva de servidor privado de agar.io: mapas enormes que crecen contigo.",
 "site.index.playing": "Jugando",
 "site.index.spectators": "Espectadores",

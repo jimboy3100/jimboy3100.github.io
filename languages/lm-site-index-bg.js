@@ -23,7 +23,7 @@
 "site.index.advertisement": "Реклама",
 "site.index.offline": "ОФЛАЙН",
 "site.index.newGameByLegend": "Нова игра от Legend Clan",
-"site.index.expandingLand": "🌍 Expanding Land",
+"site.index.expandingLand": "Expanding Land",
 "site.index.theUltimateAgarIo": "Върховното изживяване с частен сървър за agar.io — огромни карти, които растат заедно с вас.",
 "site.index.playing": "Играят",
 "site.index.spectators": "Зрители",

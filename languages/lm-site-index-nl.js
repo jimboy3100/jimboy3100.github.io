@@ -23,7 +23,7 @@
 "site.index.advertisement": "Advertentie",
 "site.index.offline": "OFFLINE",
 "site.index.newGameByLegend": "Nieuwe game van Legend Clan",
-"site.index.expandingLand": "🌍 Expanding Land",
+"site.index.expandingLand": "Expanding Land",
 "site.index.theUltimateAgarIo": "De ultieme agar.io-privéserverervaring — enorme maps die met je meegroeien.",
 "site.index.playing": "Spelers",
 "site.index.spectators": "Toeschouwers",

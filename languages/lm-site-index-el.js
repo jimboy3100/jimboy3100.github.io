@@ -23,7 +23,7 @@
 "site.index.advertisement": "Διαφήμιση",
 "site.index.offline": "ΕΚΤΟΣ ΣΥΝΔΕΣΗΣ",
 "site.index.newGameByLegend": "Νέο παιχνίδι από το Legend Clan",
-"site.index.expandingLand": "🌍 Expanding Land",
+"site.index.expandingLand": "Expanding Land",
 "site.index.theUltimateAgarIo": "Η απόλυτη εμπειρία ιδιωτικού server agar.io — τεράστιοι χάρτες που μεγαλώνουν μαζί σας.",
 "site.index.playing": "Παίζουν",
 "site.index.spectators": "Θεατές",

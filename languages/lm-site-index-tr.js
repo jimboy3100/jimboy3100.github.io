@@ -23,7 +23,7 @@
 "site.index.advertisement": "Reklam",
 "site.index.offline": "ÇEVRİMDIŞI",
 "site.index.newGameByLegend": "Legend Clan'dan Yeni Oyun",
-"site.index.expandingLand": "🌍 Expanding Land",
+"site.index.expandingLand": "Expanding Land",
 "site.index.theUltimateAgarIo": "En üst düzey agar.io özel sunucu deneyimi: sizinle birlikte büyüyen devasa haritalar.",
 "site.index.playing": "Oynayan",
 "site.index.spectators": "İzleyici",
