@@ -301,7 +301,7 @@
 
         /** @param {string | null} value */
         function usableSessionID(value) {
-            return typeof value === 'string' && value.trim() !== '' && value !== 'null' && value !== 'undefined' && !/[\u0000-\u001f\;]/.test(value);
+            return typeof value === 'string' && value.trim() !== '' && value !== 'null' && value !== 'undefined' && !/[\u0000-\u001f\u007f;]/.test(value);
         }
         function getSessionID() {
             var cookie = getCookie('__cfduid');

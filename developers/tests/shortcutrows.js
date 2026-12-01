@@ -413,6 +413,8 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     check('presence: malformed target cookie falls back to existing storage', packets.at(-1).id === savedId);
     sc.document.cookie = '__cfduid=bad%3Bvalue'; changed();
     check('presence: decoded separator in identifier is rejected', packets.at(-1).id === savedId);
+    sc.document.cookie = '__cfduid=bad%7Fvalue'; changed();
+    check('presence: decoded control character is rejected', packets.at(-1).id === savedId);
     sc.document.cookie = ''; denyWrite = true; changed();
     check('presence: existing readable identifier works with writes denied', packets.at(-1).id === savedId && packets.at(-1).data.nickname === nodes.nick.value);
     storage.delete('lm_session_id'); count=packets.length; changed();
