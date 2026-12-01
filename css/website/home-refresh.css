@@ -672,9 +672,14 @@ html.lm-themed-root .lm-faq-item summary:hover {background:var(--lm-btn1)!import
     #expanding-land-promo::before {width:210px;height:210px;inset-block-start:-95px;inset-inline-end:-65px;}
     #expanding-land-promo .lm-el-orbit span:nth-child(n+2) {display:none;}
 }
-.lm-public-home.lm-ambient-paused :is(.lm-brand-motion,.lm-el-orbit span),
+.lm-public-home.lm-ambient-paused .lm-brand-motion,
+.lm-public-home.lm-ambient-paused #expanding-land-promo .lm-el-orbit span,
 .lm-public-home.lm-ambient-paused .lm-brand-motion::after,
 .lm-public-home.lm-ambient-paused #expanding-land-promo::before {animation-play-state:paused;}
+.lm-public-home .lm-brand-motion.lm-motion-offscreen,
+.lm-public-home .lm-brand-motion.lm-motion-offscreen::after,
+.lm-public-home #expanding-land-promo.lm-motion-offscreen::before,
+.lm-public-home #expanding-land-promo.lm-motion-offscreen .lm-el-orbit span {animation-play-state:paused;}
 @media(prefers-reduced-motion:reduce) {
     .lm-public-home .lm-brand-motion,
     .lm-public-home .lm-brand-motion::after,
