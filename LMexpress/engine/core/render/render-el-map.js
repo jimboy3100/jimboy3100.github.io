@@ -2230,7 +2230,7 @@
          * Does NOT alter movement, network, collision, quadtree, or
          * server truth. Jelly bypasses this completely.
          */
-        withLegendWorldDeformedCellRenderState(cell, callback) {
+        withLegendWorldDeformedCellRenderState(cell, callback, ctx, cellMoved) {
             if (!cell || typeof callback !== 'function') return;
 
             var jellyActive = !!(
@@ -2243,7 +2243,7 @@
                 jellyActive ||
                 !this.isLegendWorldMapDeformationVisible()
             ) {
-                return callback();
+                return ctx ? /** @type {Function} */ (callback).call(cell, ctx, cellMoved) : /** @type {() => unknown} */ (callback)();
             }
 
             var oldX = cell.x;
@@ -2254,23 +2254,38 @@
             var centerPoint = this.getLegendWorldMapRenderPoint(
                 oldX, oldY, this._elMapPointA
             );
-            cell.x = centerPoint.x;
-            cell.y = centerPoint.y;
+            var nx = centerPoint ? centerPoint.x : NaN;
+            var ny = centerPoint ? centerPoint.y : NaN;
+            if (!Number.isFinite(nx) || !Number.isFinite(ny)) {
+                return ctx ? /** @type {Function} */ (callback).call(cell, ctx, cellMoved) : /** @type {() => unknown} */ (callback)();
+            }
 
             var hasTarget =
                 Number.isFinite(Number(oldTargetX)) &&
                 Number.isFinite(Number(oldTargetY));
+            var tx = oldTargetX;
+            var ty = oldTargetY;
 
             if (hasTarget) {
                 var targetPoint = this.getLegendWorldMapRenderPoint(
                     oldTargetX, oldTargetY, this._elMapPointB
                 );
-                cell.targetX = targetPoint.x;
-                cell.targetY = targetPoint.y;
+                if (targetPoint && Number.isFinite(targetPoint.x) && Number.isFinite(targetPoint.y)) {
+                    tx = targetPoint.x;
+                    ty = targetPoint.y;
+                } else {
+                    hasTarget = false;
+                }
             }
 
             try {
-                return callback();
+                cell.x = nx;
+                cell.y = ny;
+                if (hasTarget) {
+                    cell.targetX = tx;
+                    cell.targetY = ty;
+                }
+                return ctx ? /** @type {Function} */ (callback).call(cell, ctx, cellMoved) : /** @type {() => unknown} */ (callback)();
             } finally {
                 cell.x = oldX;
                 cell.y = oldY;
@@ -2329,12 +2344,7 @@
          * the paths above allocate nothing per cell per frame (a closure there made the slower
          * tiers allocate its variables' context on every call) */
         _elDeformedCellDraw(cell, ctx, cellMoved) {
-            return this.withLegendWorldDeformedCellRenderState(
-                cell,
-                function () {
-                    return cell.draw(ctx, cellMoved);
-                }
-            );
+            return this.withLegendWorldDeformedCellRenderState(cell, cell.draw, ctx, cellMoved);
         },
 
 

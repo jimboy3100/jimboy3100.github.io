@@ -115,7 +115,7 @@
                     this._lmPixiDrop();
                     return;
                 }
-                if (P.lost) {
+                if (this._lmPixiPollLost(P)) {
                     if (!P.lostAt || !(now - P.tickAt < 1000)) P.lostAt = now;
                     else if (now - P.lostAt > 5000) {
                         this._lmPixiFail(new Error('WebGL context lost and not restored'));
@@ -135,6 +135,7 @@
                 /* WebGL acceleration off (or a Canvas2D page), or no WebGL2 (old iOS / Android): the
                  * bundle is not downloaded and no PixiJS canvas is added */
                 if (this._lmGlOff() || !this._lmGl2Ok()) return;
+                if (this._lmPixiInitFlight) return;
                 if (!this._lmPixiSetCanvas()) return;
                 W = this._lmPixiWait;
             }
@@ -154,17 +155,17 @@
         _lmPixiStart() {
             var P = this._lmPixiWait, self = this;
             if (!P || P.state !== 'idle') return P ? P.promise : this._lmPixi ? this._lmPixi.promise : null;
+            if (self._lmPixiInitFlight && self._lmPixiInitFlight !== P) return null;
             P.state = 'loading';
             var L = window._lmLoader, ver = self._lmPixiVer, theirs = window.PIXI;
             var clearT = function (k) {
                 if (P[k] && typeof clearTimeout === 'function') clearTimeout(P[k]);
                 P[k] = 0;
             };
-            var disposeCand = function () {
-                var cand = P.initCandidate;
-                if (!cand) return;
-                P.initCandidate = null;
-                try { if (typeof cand.destroy === 'function') cand.destroy(); } catch (e) { }
+            var disposeCand = function () { self._lmPixiDisposeInit(P); };
+            var settle = function () {
+                P.initPending = false;
+                if (self._lmPixiInitFlight === P) self._lmPixiInitFlight = null;
             };
             /* a PIXI already on the page (a userscript's) is used only when it is our version; another
              * one is left as it is: loading ours would replace window.PIXI under it, and the render-pixi
@@ -174,7 +175,7 @@
                 (L && typeof L.load === 'function' ? L.load('pixi', self._lmPixiUrl) : Promise.reject(new Error('no script loader')));
             /* the library not loaded within 15 s (a request that stalls): let go, WebGL keeps drawing */
             P.loadTimer = setTimeout(function () {
-                if (self._lmPixiWait === P && P.state === 'loading' && !window.PIXI) self._lmPixiFail(new Error('PixiJS not loaded within 15 s'));
+                if (self._lmPixiWait === P && P.state === 'loading') self._lmPixiFail(new Error('PixiJS not loaded within 15 s'));
             }, 15000);
             /* Anti-aliasing asked for (lmGlAAState: a change needs a reload while it differs) */
             var aa = defaultmapsettings.glAntialias !== false;
@@ -189,8 +190,11 @@
                  * is built first only to be destroyed (autoDetectRenderer did) */
                 var ctx = P.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: aa, stencil: true, preserveDrawingBuffer: false, powerPreference: 'default' });
                 if (!ctx) throw new Error('no WebGL2 context');
+                P.initContext = ctx;
                 var R = new X.WebGLRenderer();
                 P.initCandidate = R;
+                P.initPending = true;
+                self._lmPixiInitFlight = P;
                 P.initTimer = setTimeout(function () {
                     if (self._lmPixiWait === P && P.state === 'loading') self._lmPixiFail(new Error('PixiJS init timed out within 15 s'));
                 }, 15000);
@@ -202,7 +206,13 @@
                 }).then(function () { return R; });
             }).then(function (R) {
                 clearT('initTimer');
+                settle();
                 if (!R) {
+                    disposeCand();
+                    if (self._lmPixiWait === P) self._lmPixiWaitEnd(P);
+                    return null;
+                }
+                if (self._lmPixiWait !== P || !self._lmPixiWanted() || self._lmGlOff()) {
                     disposeCand();
                     if (self._lmPixiWait === P) self._lmPixiWaitEnd(P);
                     return null;
@@ -212,12 +222,8 @@
                     disposeCand();
                     throw new Error('PixiJS gave no WebGL2 renderer');
                 }
-                if (self._lmPixiWait !== P || !self._lmPixiWanted() || self._lmGlOff()) {
-                    disposeCand();
-                    if (self._lmPixiWait === P) self._lmPixiWaitEnd(P);
-                    return null;
-                }
                 P.initCandidate = null;
+                P.initContext = null;
                 P.renderer = R;
                 P.aa = aa;
                 try { var ca = R.gl.getContextAttributes(); if (ca && typeof ca.antialias === 'boolean') P.aaGot = ca.antialias; } catch (e) { }
@@ -227,6 +233,7 @@
             }).catch(function (e) {
                 clearT('loadTimer');
                 clearT('initTimer');
+                settle();
                 disposeCand();
                 if (self._lmPixiWait !== P && self._lmPixi !== P) return;
                 if (!self._lmPixiWanted() || self._lmGlOff()) {
@@ -327,20 +334,147 @@
                 }
             });
         },
+        /* Dispose pending candidate & never-adopted waiting context only after async settlement */
+        _lmPixiDisposeInit(P) {
+            if (!P || P.initPending) return;
+            var R = P.initCandidate, gl = P.initContext;
+            P.initCandidate = null;
+            P.initContext = null;
+            try { if (R && typeof R.destroy === 'function') R.destroy(); } catch (e) { }
+            try {
+                if (gl && (!gl.isContextLost || !gl.isContextLost())) {
+                    var ext = gl.getExtension('WEBGL_lose_context');
+                    if (ext) ext.loseContext();
+                }
+            } catch (e) { }
+        },
         /* the waiting PixiJS state is not wanted any more (switch, failure): its renderer and canvas go */
         _lmPixiWaitEnd(P) {
             if (this._lmPixiWait === P) this._lmPixiWait = null;
             if (P.loadTimer && typeof clearTimeout === 'function') clearTimeout(P.loadTimer);
             if (P.initTimer && typeof clearTimeout === 'function') clearTimeout(P.initTimer);
             P.loadTimer = P.initTimer = 0;
-            if (P.initCandidate) {
-                try { if (typeof P.initCandidate.destroy === 'function') P.initCandidate.destroy(); } catch (ec) { }
-                P.initCandidate = null;
-            }
+            this._lmPixiDisposeInit(P);
             P.state = 'off';
             try { if (P.renderer) P.renderer.destroy(); } catch (e) { }
             P.renderer = null;
             if (P.canvas && P.canvas.parentNode) P.canvas.parentNode.removeChild(P.canvas);
+        },
+        /* Explicit identity-deduplicated GPU draw-pool & detached container disposal without double-destroying
+         * shared buffers via Geometry.destroy(true) or touching external textures/programs */
+        _lmPixiFreeOwnedDraws(P) {
+            var nodes = new Set(), shaders = new Set(), geoms = new Set(), bufs = new Set();
+            /** @param {Set<any>} set @param {any} o */
+            function add(set, o) { if (o) set.add(o); }
+            /** @param {any} xs @param {(o: any) => void} fn */
+            function each(xs, fn) {
+                if (xs) for (var i = 0; i < xs.length; i++) if (xs[i]) fn(xs[i]);
+            }
+            /** @param {any} g */
+            function geom(g) {
+                if (!g || geoms.has(g)) return;
+                geoms.add(g);
+                each(g.buffers, function (b) { add(bufs, b); });
+            }
+            /** @param {any} m */
+            function mesh(m) {
+                if (!m || nodes.has(m)) return;
+                nodes.add(m);
+                add(shaders, m.shader);
+                geom(m.geometry);
+            }
+            /** @param {any} d */
+            function run(d) {
+                if (!d) return;
+                add(nodes, d.rc);
+                add(shaders, d.shader);
+                if (d.A) geom(d.A.geom);
+            }
+            /** @param {any} e */
+            function pool(e) {
+                mesh(e.mesh);
+                each(e.meshes, mesh);
+                geom(e.geom);
+                add(bufs, e.buf); add(bufs, e.vb); add(bufs, e.ib);
+            }
+            /** @param {any} o @param {any} [arg] */
+            function kill(o, arg) {
+                if (!o || o.destroyed || typeof o.destroy !== 'function') return;
+                try {
+                    arg === undefined ? o.destroy() : o.destroy(arg);
+                } catch (e) { }
+            }
+
+            each(P.parts, mesh);
+            mesh(P.grid); mesh(P.cells); mesh(P.cellsGlow); mesh(P.bands);
+            if (P.jellyFill) pool(P.jellyFill);
+            if (P.jellyBand) pool(P.jellyBand);
+            if (P.elFood) pool(P.elFood);
+            if (P.mbRing) pool(P.mbRing);
+            each(P.food, pool);
+            each(P.ringSegs, pool);
+            each(P.landSegs, function (list) { each(list, pool); });
+
+            each(P.ordSegs, function (s) { run(s.body); run(s.glow); });
+            each(P.ordJSegs, function (s) { run(s.fill); run(s.band); });
+            each(P.ordSh, run);
+            each(P.ringOne, run);
+            each(P.textSegs, run);
+            each(P.ordShSh, function (s) { add(shaders, s); });
+            each(P.ring1Sh, function (s) { add(shaders, s); });
+
+            each(P.fx, function (ly) {
+                if (ly.pools) Object.keys(ly.pools).forEach(function (k) {
+                    each(ly.pools[k], pool);
+                });
+                if (ly.tgt) each(ly.tgt.segs, run);
+                each(ly.sprites, function (n) { add(nodes, n); });
+                each(ly.tiles, function (n) { add(nodes, n); });
+            });
+            if (P.arenas) Object.keys(P.arenas).forEach(function (k) {
+                var a = P.arenas[k];
+                if (!a) return;
+                geom(a.geom);
+                if (a.own) add(bufs, a.buf);
+            });
+            geom(P.cellGeom); geom(P.bandGeom);
+            each([P.cellBuf, P.cellQuad, P.bandBuf, P.fxQuad, P.textQuad,
+                P.foodQuad, P.ringQuad, P.ringAnn],
+                function (b) { add(bufs, b); });
+
+            nodes.forEach(function (n) { kill(n, false); });
+            shaders.forEach(function (s) { kill(s, false); });
+            geoms.forEach(function (g) { kill(g, false); });
+            bufs.forEach(function (b) { kill(b); });
+
+            var groups = new Set();
+            each(P.fx, function (ly) {
+                each(ly.groups, function (g) { add(groups, g); });
+                add(groups, ly.c);
+            });
+            each(P.pxSeq, function (c) { add(groups, c); });
+            add(groups, P.textPool);
+            add(groups, P.gridGroup);
+            groups.forEach(function (c) { kill(c, { children: true }); });
+
+            kill(P.gridSprite, false);
+            kill(P.gridRT, true);
+            kill(P.skinNone); kill(P.textNone);
+            kill(P.replayF);
+
+            P.parts = [];
+            P.pxSeq = null;
+            P.fx = P.arenas = null;
+            P.food = P.ringSegs = P.landSegs = null;
+            P.ordSegs = P.ordJSegs = P.ordSh = P.ringOne = P.textSegs = null;
+            P.ordShSh = P.ring1Sh = null;
+            P.gridGroup = P.gridSprite = P.gridRT = P.grid = null;
+            P.cells = P.cellsGlow = P.bands = P.jellyFill =
+                P.jellyBand = P.mbRing = P.elFood = null;
+            P.cellGeom = P.bandGeom = P.cellBuf = P.cellQuad =
+                P.bandBuf = P.fxQuad = P.textQuad = P.foodQuad =
+                P.ringQuad = P.ringAnn = null;
+            P.skinNone = P.textNone = P.replayF = P.textPool = null;
         },
         /* back to the WebGL renderer (the switch, or _lmPixiFail, also after PixiJS drew): the PixiJS
          * skin arrays and layers, skin upload program, label atlas and caches, the #canvas counters,
@@ -362,9 +496,20 @@
                     if (E.filterOwned && c.style.filter === 'opacity(0)') c.style.filter = E.beforeFilter || '';
                     E.filterOwned = false;
                     E.beforeFilter = '';
-                });
+                    this._lmPixiBridgeFree(E);
+                }, this);
+                P.extras.clear();
                 P.extras = null;
             }
+            if (P.bridge) {
+                this._lmPixiBridgeFree(P.bridge);
+                P.bridge = null;
+            }
+            if (P.slots) {
+                for (var si = 0; si < P.slots.length; si++) this._lmPixiSlotFree(P.slots[si]);
+                P.slots = null;
+            }
+            this._lmPixiFreeOwnedDraws(P);
             if (P.bigTexRetire) {
                 while (P.bigTexRetire.length) {
                     var rtx = P.bigTexRetire.pop();
@@ -380,70 +525,6 @@
                 P.bigTex.clear();
                 P.bigTex = null;
             }
-            var killObj = function (o, arg) {
-                if (!o || o.destroyed) return;
-                try { if (typeof o.destroy === 'function') arg !== undefined ? o.destroy(arg) : o.destroy(); } catch (ed) { }
-            };
-            if (P.gridGroup) { killObj(P.gridGroup, { children: true }); P.gridGroup = null; }
-            if (P.gridRT) { killObj(P.gridRT, true); P.gridRT = null; }
-            P.gridSprite = null;
-            if (P.bridge) { killObj(P.bridge.tex, true); P.bridge = null; }
-            if (P.slots) {
-                for (var si = 0; si < P.slots.length; si++) {
-                    var sl = P.slots[si];
-                    if (!sl) continue;
-                    killObj(sl.tex, true);
-                    sl.canvas = null;
-                }
-                P.slots = null;
-            }
-            if (P.skinNone) { killObj(P.skinNone); P.skinNone = null; }
-            if (P.arenas) {
-                for (var ak in P.arenas) {
-                    var ar = P.arenas[ak];
-                    if (!ar) continue;
-                    killObj(ar.geom, true);
-                    if (ar.own) killObj(ar.buf);
-                }
-                P.arenas = null;
-            }
-            if (P.fx) {
-                for (var fi = 0; fi < P.fx.length; fi++) {
-                    var ly = P.fx[fi];
-                    if (!ly) continue;
-                    if (ly.pools) {
-                        for (var pk in ly.pools) {
-                            var pool = ly.pools[pk] || [];
-                            for (var pi = 0; pi < pool.length; pi++) {
-                                var pb = pool[pi];
-                                if (!pb) continue;
-                                killObj(pb.geom, true);
-                                killObj(pb.buf);
-                                killObj(pb.ib);
-                                killObj(pb.mesh);
-                            }
-                        }
-                    }
-                    if (ly.sprites) for (var sp = 0; sp < ly.sprites.length; sp++) killObj(ly.sprites[sp]);
-                    if (ly.tiles) for (var tp = 0; tp < ly.tiles.length; tp++) killObj(ly.tiles[tp]);
-                    killObj(ly.c, { children: true });
-                }
-                P.fx = null;
-            }
-            killObj(P.mbRing && P.mbRing.mesh);
-            killObj(P.mbRing && P.mbRing.geom, true);
-            killObj(P.mbRing && P.mbRing.buf);
-            P.mbRing = null;
-            killObj(P.grid); P.grid = null;
-            killObj(P.replayF); P.replayF = null;
-            killObj(P.cellGeom, true); P.cellGeom = null;
-            killObj(P.cellBuf); P.cellBuf = null;
-            killObj(P.cellQuad); P.cellQuad = null;
-            killObj(P.bandGeom, true); P.bandGeom = null;
-            killObj(P.bandBuf); P.bandBuf = null;
-            killObj(P.fxQuad); P.fxQuad = null;
-            P.pxSeq = null;
-            P.parts = [];
             try { if (P.stage) P.stage.destroy({ children: true }); } catch (e1) { }
             P.stage = null;
             try { if (P.renderer) P.renderer.destroy(); } catch (e2) { }
@@ -526,17 +607,46 @@
          * context are dropped (_lmGlGen, as on gl); a PixiJS let go: nothing. Restored: the label
          * atlas and text textures of the lost context are gone, and the atlas may be made again (a
          * bank out of memory in the lost context turned it off: as initWebGL's restore on gl) */
+        _lmPixiMarkLost(P) {
+            if (this._lmPixi !== P) return false;
+            if (!P.lost) {
+                P.lost = true;
+                P.lostAt = 0;
+                this._lmGlLost = true;
+                this._lmGlGen = (this._lmGlGen || 0) + 1;
+            }
+            return true;
+        },
+        _lmPixiPollLost(P) {
+            if (P.lost) return true;
+            if (P.gl && P.gl.isContextLost && P.gl.isContextLost()) return this._lmPixiMarkLost(P);
+            return false;
+        },
         _lmPixiLossWatch(P) {
             var self = this;
-            P.canvas.addEventListener('webglcontextlost', function () { if (self._lmPixi !== P) return; P.lost = true; self._lmGlLost = true; self._lmGlGen = (self._lmGlGen || 0) + 1; }, false);
-            P.canvas.addEventListener('webglcontextrestored', function () {
+            P.canvas.addEventListener('webglcontextlost', function (e) {
                 if (self._lmPixi !== P) return;
-                P.lost = false;
-                self._lmGlLost = false;
+                if (e && e.preventDefault) e.preventDefault();
+                self._lmPixiMarkLost(P);
+            }, false);
+            P.canvas.addEventListener('webglcontextrestored', function () {
+                if (self._lmPixi !== P || !P.lost) return;
+                if (P.gl && P.gl.isContextLost && P.gl.isContextLost()) return;
                 self._lmGlGen = (self._lmGlGen || 0) + 1;
-                if (P.text) self._lmPixiTextReset();
-                if (P.skins) self._lmPixiSkinsReset();
-                self._lmTextAtlasOff = false;
+                try {
+                    if (P.text) self._lmPixiTextReset();
+                    if (P.skins) self._lmPixiSkinsReset();
+                    if (P.food) for (var fi = 0; fi < P.food.length; fi++) if (P.food[fi] && P.food[fi].S) P.food[fi].S.ver = -1;
+                    self._glJellyIdxCells = 0;
+                    self._lmTextAtlasOff = false;
+                    P.rawGl = true;
+                    P.presentErr = 0;
+                    P.lostAt = 0;
+                    P.lost = false;
+                    self._lmGlLost = false;
+                } catch (e) {
+                    if (self._lmPixi === P) self._lmPixiFail(e);
+                }
             }, false);
         },
         /* A shader PixiJS cannot link (a GPU or driver that rejects one of the LM programs) only logs
@@ -707,13 +817,42 @@
                 set: function (v) { this._lmPxWant = !!v; }
             });
         },
+        _lmPixiCanvasTexture(canvas, w, h) {
+            var X = window.PIXI, src = null, tex = null;
+            try {
+                src = new X.CanvasSource({ resource: canvas, width: w, height: h, resolution: 1, autoGarbageCollect: false });
+                tex = new X.Texture({ source: src });
+                return { src: src, tex: tex };
+            } catch (err) {
+                try {
+                    if (tex && !tex.destroyed) tex.destroy(true);
+                    else if (src && !src.destroyed) src.destroy();
+                } catch (cleanup) { }
+                throw err;
+            }
+        },
+        _lmPixiBridgeFree(B) {
+            if (!B) return;
+            var sp = B.sprite, tx = B.tex;
+            try { if (sp && sp.parent) sp.parent.removeChild(sp); } catch (e) { }
+            try {
+                if (tx && !tx.destroyed) tx.destroy(true);
+                else if (B.src && !B.src.destroyed) B.src.destroy();
+            } catch (e) { }
+            try { if (sp && !sp.destroyed) sp.destroy(); } catch (e) { }
+            B.sprite = B.tex = B.src = null;
+        },
         /* a 2D canvas shown in the stage: a sprite of a CanvasSource at the canvas's pixel size
          * (resolution 1, so the source never resizes the canvas), drawn at CSS size */
         _lmPixiBridge(canvas) {
-            var X = window.PIXI;
-            var src = new X.CanvasSource({ resource: canvas, width: canvas.width, height: canvas.height, resolution: 1, autoGarbageCollect: false });
-            var tex = new X.Texture({ source: src });
-            return { canvas: canvas, src: src, tex: tex, sprite: new X.Sprite(tex), w: canvas.width, h: canvas.height };
+            var X = window.PIXI, w = canvas.width, h = canvas.height;
+            var C = this._lmPixiCanvasTexture(canvas, w, h);
+            try {
+                return { canvas: canvas, src: C.src, tex: C.tex, sprite: new X.Sprite(C.tex), w: w, h: h };
+            } catch (err) {
+                try { C.tex.destroy(true); } catch (cleanup) { }
+                throw err;
+            }
         },
         /* The 2D draw calls on #canvas are counted (P.ink: this frame, P.inkN: all): renderFrame
          * clears it at the start of every frame, so in a frame without one it is empty and the
@@ -849,14 +988,21 @@
         },
         /* before presenting: the bridge takes this frame's pixels (a new source after a resize) */
         _lmPixiBridgeSync(B) {
-            if (B.canvas.width !== B.w || B.canvas.height !== B.h) {
-                var X = window.PIXI, old = B.tex;
-                B.src = new X.CanvasSource({ resource: B.canvas, width: B.canvas.width, height: B.canvas.height, resolution: 1, autoGarbageCollect: false });
-                B.tex = new X.Texture({ source: B.src });
-                B.sprite.texture = B.tex;
-                B.w = B.canvas.width;
-                B.h = B.canvas.height;
-                try { old.destroy(true); } catch (e) { }
+            var w = B.canvas.width, h = B.canvas.height;
+            if (w !== B.w || h !== B.h) {
+                var old = B.tex, C = this._lmPixiCanvasTexture(B.canvas, w, h);
+                try {
+                    B.sprite.texture = C.tex;
+                } catch (err) {
+                    try { if (B.sprite.texture === C.tex) B.sprite.texture = old; } catch (cleanup) { }
+                    try { C.tex.destroy(true); } catch (cleanup) { }
+                    throw err;
+                }
+                B.src = C.src;
+                B.tex = C.tex;
+                B.w = w;
+                B.h = h;
+                try { if (old && !old.destroyed) old.destroy(true); } catch (cleanup) { }
             } else {
                 B.src.update();
             }
@@ -932,13 +1078,13 @@
             if (P.bigTex) this._lmPixiBigTexSweep(P);
             P.ringPx = 0;
         },
-        /* after renderFrame (render()): the stage drawn once; #canvas is seen through the bridge. Three
-         * frames in a row that throw hand over to the WebGL renderer (_lmPixiFail): never routed to
-         * PixiJS again; one that throws alone only shows #canvas for that frame */
+        /* after renderFrame (render()): the stage drawn once; #canvas is seen through the bridge. Non-loss
+         * submission failures fall back immediately to the WebGL/Canvas renderer (_lmPixiFail); context
+         * loss preserves the 5 s active-frame restore timeout in _lmPixiTick */
         _lmPixiPresent() {
             var P = this._lmPixi;
             if (!P) return;
-            var on = this._lmPixiActive();
+            var on = !this._lmPixiPollLost(P) && this._lmPixiActive();
             if (on) {
                 try {
                     /* the stand-in contexts' last batches (render-pixi-fx.js, may trigger _lmTextStageFlush) */
@@ -960,15 +1106,23 @@
                     /* the overlays modules put at #canvas's place (Practice, Replay Studio) */
                     this._lmPixiExtras(P, true);
                     P.renderer.render({ container: P.stage, clear: true });
+                    if (this._lmPixiPollLost(P)) throw new Error('Pixi context lost during presentation');
                     if (P.linkFail) throw new Error(P.linkFail);
                     P.frames = (P.frames || 0) + 1;
                     P.presentErr = 0;
                 } catch (e) {
-                    /* #canvas is shown for this frame; three frames in a row that fail: PixiJS cannot
-                     * draw here, the WebGL renderer from the next frame on (one note) */
+                    /* #canvas is shown for this frame; non-loss submission failure hands over immediately to
+                     * the WebGL renderer from the next frame on */
                     on = false;
                     P.presentErr = (P.presentErr || 0) + 1;
-                    if (P.presentErr >= 3) this._lmPixiFail(e);
+                    if (P.food) {
+                        for (var fdi = 0; fdi < P.food.length; fdi++) {
+                            var Fd = P.food[fdi];
+                            if (Fd && Fd.S) Fd.S.ver = -1;
+                        }
+                    }
+                    this._glJellyIdxCells = 0;
+                    if (!this._lmPixiPollLost(P) && this._lmPixi === P) this._lmPixiFail(e);
                 } finally {
                     /* textures retired mid-frame (resize/src swap) are destroyed once the frame's sprites finished using them */
                     if (P.bigTexRetire) {
@@ -1011,7 +1165,7 @@
                         E.beforeFilter = '';
                         continue;
                     }
-                    if (!E && c.style.filter) continue;
+                    if ((!E || !E.filterOwned) && c.style.filter) continue;
                     if (at < 0) at = layer.getChildIndex(P.bridge.sprite) + 1;
                     if (!seen) seen = new Set();
                     if (!E) {
@@ -1041,11 +1195,10 @@
                 E.filterOwned = false;
                 E.beforeFilter = '';
                 if (on || !c.parentNode) {
-                    if (E.sprite.parent) E.sprite.parent.removeChild(E.sprite);
-                    try { E.tex.destroy(true); } catch (e) { }
+                    this._lmPixiBridgeFree(E);
                     X.delete(c);
                 } else E.sprite.visible = false;
-            });
+            }, this);
         },
         /* the canvases after main among its parent's children, in their order: listed again only when
          * those children changed (a MutationObserver on the parent: its records taken at once, so a

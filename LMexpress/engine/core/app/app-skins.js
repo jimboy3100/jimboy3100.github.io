@@ -1777,7 +1777,7 @@
                     this.miniMap.width = t;
                     this.miniMap.height = s;
                 }
-                if (this.miniMap.width !== t) {
+                if (this.miniMap.width !== t || this.miniMap.height !== s) {
                     this.miniMap.width = t;
                     this.miniMap.height = s;
                 }

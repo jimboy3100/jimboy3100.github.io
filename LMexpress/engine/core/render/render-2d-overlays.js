@@ -2733,12 +2733,18 @@
             if (this.pieChart && this.pieChart.width > 0 && this._lmPieDrawn === LM.pieChart && this._lmPieDrawnRgb === rgb && this._lmPieDrawnScale === mincanvasWidth) return;
             this.pieChart || (this.pieChart = document.createElement('canvas'));
             var ctx = /** @type {CanvasRenderingContext2D} */ (this.pieChart.getContext('2d')); /* a 2d canvas (made here) */
+            if (!ctx) {
+                this._lmPieDrawn = null;
+                this._lmPieDrawnRgb = null;
+                this._lmPieDrawnScale = 0;
+                return;
+            }
+            this._lmPieDrawn = null;
+            this._lmPieDrawnRgb = null;
+            this._lmPieDrawnScale = 0;
             this.pieChart.width = 200 * mincanvasWidth;
             this.pieChart.height = 240 * mincanvasWidth;
             ctx.scale(mincanvasWidth, mincanvasWidth);
-            this._lmPieDrawn = LM.pieChart;
-            this._lmPieDrawnRgb = rgb;
-            this._lmPieDrawnScale = mincanvasWidth;
             for (var colors = ['#333333', '#FF3333', '#33FF33', '#3333FF'], time = 0, length = 0; length < LM.pieChart.length; length++) {
                 var currentPie = time + LM.pieChart[length] * this.pi2;
                 ctx.fillStyle = rgb ? rgb[length] : colors[(length % 3) + 1]; /* legacy: red, green, blue (repeated past 3 teams) */
@@ -2748,6 +2754,10 @@
                 ctx.fill();
                 time = currentPie;
             }
+            this._lmPieDrawn = LM.pieChart;
+            this._lmPieDrawnRgb = rgb;
+            this._lmPieDrawnScale = mincanvasWidth;
+            this.pieChart._lmDrawn = (this.pieChart._lmDrawn || 0) + 1;
         },
         drawBattleArea(ctx) {
             if (LM.battleRoyale.state) {
@@ -3585,7 +3595,24 @@
                     drawRender._lmOuterTiming = false;
                     try {
                         /* the PixiJS stage, once per frame (render-pixi-init.js) */
-                        if (drawRender._lmPixi) { try { drawRender._lmPixiPresent(); } catch (_lmPxE) { } }
+                        var _lmP = drawRender._lmPixi;
+                        if (_lmP) {
+                            if (_lmPrepared) {
+                                _lmP.prepareErr = 0;
+                                try {
+                                    drawRender._lmPixiPresent();
+                                } catch (_lmPxE) {
+                                    if (drawRender._lmPixi === _lmP && typeof drawRender._lmPixiFail === 'function') {
+                                        drawRender._lmPixiFail(_lmPxE);
+                                    }
+                                }
+                            } else {
+                                _lmP.prepareErr = (_lmP.prepareErr || 0) + 1;
+                                if (_lmP.prepareErr >= 3 && !_lmP.lost && typeof drawRender._lmPixiFail === 'function') {
+                                    drawRender._lmPixiFail(new Error('three incomplete frame preparations'));
+                                }
+                            }
+                        }
                         if (_lmPrepared) drawRender._lmFinishRenderTiming(drawRender.renderStarted);
                     } finally {
                         if (_lmAf) { try { _lmAf(); } catch (_lmAfE) { } }
@@ -3656,9 +3683,14 @@
                     }
                 } catch (_freezeCheckError) { }
                 /* the play buttons follow whether the server works (changes only) */
-                if (typeof lmPlayGate === 'function') lmPlayGate(false);
-                if (typeof application !== 'undefined' && application) application._lmTouchNow = 0;
-                window.requestAnimationFrame(drawRender.render);
+                try {
+                    if (typeof lmPlayGate === 'function') lmPlayGate(false);
+                } catch (_lmGateError) { }
+                try {
+                    if (typeof application !== 'undefined' && application) application._lmTouchNow = 0;
+                } finally {
+                    window.requestAnimationFrame(drawRender.render);
+                }
             }
         },
         init() {

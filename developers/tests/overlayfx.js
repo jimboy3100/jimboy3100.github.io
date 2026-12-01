@@ -941,6 +941,14 @@ reset();
     R.pieChart.width = 0;
     R.drawPieChart();
     check('  an empty canvas: drawn again', sized === 5 && R.pieChart.width > 0, sized); /* (5: the test's own width = 0 counts) */
+    const okList = [0.6, 0.4];
+    let fail = true;
+    LM.pieChart = { length: 1, get 0() { if (fail) throw new Error('pie boom'); return okList[0]; } };
+    try { R.drawPieChart(); } catch (e) { }
+    const afterBoomSized = sized;
+    fail = false;
+    R.drawPieChart();
+    check('  PX-51 failed pie draw does not poison cache and retries on next call', R._lmPieDrawn === LM.pieChart && sized > afterBoomSized && R.pieChart._lmDrawn >= 1, [R._lmPieDrawn === LM.pieChart, sized, afterBoomSized, R.pieChart._lmDrawn]);
     [R.canvasWidth, R.canvasHeight, LM.pieChart] = keep;
     R.pieChart = null;
     delete globalThis.document;

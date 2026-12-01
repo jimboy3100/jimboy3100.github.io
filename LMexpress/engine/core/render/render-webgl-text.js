@@ -1021,8 +1021,13 @@
          * images loaded with crossOrigin; others are tried once per version on a 1x1 canvas. */
         _lmMkClean(src) {
             if (!src) return false;
-            var v = src._lmDrawn || 0, u = src.src || '';
-            if (src._lmClV === v && src._lmClU === u && src._lmCl !== undefined) return src._lmCl;
+            if (src.readyState !== undefined && src.readyState < 2) return false;
+            if (src.complete === false) return false;
+            var sw = src.videoWidth || src.naturalWidth || src.width || 0;
+            var sh = src.videoHeight || src.naturalHeight || src.height || 0;
+            if (!(sw > 0 && sh > 0)) return false;
+            var v = src._lmDrawn || 0, u = src.currentSrc || src.src || '';
+            if (src._lmClV === v && src._lmClU === u && src._lmClW === sw && src._lmClH === sh && src._lmCl !== undefined) return src._lmCl;
             var ok = false;
             if (u && (u.indexOf('data:') === 0 || u.indexOf('blob:') === 0 || src.crossOrigin === 'anonymous')) ok = true;
             else {
@@ -1044,6 +1049,8 @@
             src._lmCl = ok;
             src._lmClV = v;
             src._lmClU = u;
+            src._lmClW = sw;
+            src._lmClH = sh;
             return ok;
         },
         /* An image or canvas drawn at world x, y (w x h, or its own size) as a quad at depth z,
@@ -1051,15 +1058,15 @@
          * (irenderfromagario counts that in _lmDrawn) or an image got another address. */
         _lmGlMarkQuad(src, x, y, w, h, z, alpha) {
             if (!src || !(alpha > 0)) return;
-            var sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
+            var sw = src.videoWidth || src.naturalWidth || src.width || 0, sh = src.videoHeight || src.naturalHeight || src.height || 0;
             if (!(sw > 0 && sh > 0)) return;
             if (w === undefined) {
                 w = sw;
                 h = sh;
             }
             /* h is given with w (undefined > 0 is false) */
-            if (!(w > 0 && /** @type {number} */ (h) > 0)) return;
-            var v = src._lmDrawn || 0, u = src.src || '';
+            if (!(/** @type {number} */ (w) > 0 && /** @type {number} */ (h) > 0)) return;
+            var v = src._lmDrawn || 0, u = src.currentSrc || src.src || '';
             if (!src._lmMkKey || src._lmMkV !== v || src._lmMkU !== u || src._lmMkW !== sw || src._lmMkH !== sh) {
                 if (!src._lmMkId) src._lmMkId = this._lmMkIds = (this._lmMkIds || 0) + 1;
                 /* (never a label key: the second part of those is a font) */

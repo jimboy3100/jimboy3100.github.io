@@ -114,8 +114,9 @@ interface LmTextMemo {
 }
 /* an image or canvas drawn as a mark (_lmGlMarkQuad): the mod keeps its cache keys on it */
 type LmMarkSource = (HTMLImageElement | (HTMLCanvasElement & { naturalWidth?: undefined; naturalHeight?: undefined; src?: undefined; crossOrigin?: undefined })) & {
+    currentSrc?: string | undefined; readyState?: number | undefined; videoWidth?: number | undefined; videoHeight?: number | undefined; complete?: boolean | undefined;
     _lmDrawn?: number; _lmMkKey?: string; _lmMkId?: number; _lmMkV?: number; _lmMkU?: string; _lmMkW?: number; _lmMkH?: number;
-    _lmCl?: boolean; _lmClV?: number; _lmClU?: string; _failed?: boolean;
+    _lmCl?: boolean; _lmClV?: number; _lmClU?: string; _lmClW?: number; _lmClH?: number; _failed?: boolean;
 };
 /* one label / mark texture: its own texture (tex) or a slot of the label atlas */
 interface LmTextEntry {
@@ -255,6 +256,9 @@ interface LmPixiState {
     lost: boolean;
     renderer: unknown;
     food: unknown;
+    prepareErr?: number;
+    initContext?: WebGL2RenderingContext | null;
+    initPending?: boolean;
     /* 2D calls on #canvas this frame (the bridge is uploaded only with some); drawImage calls outside the canvas of cells with the centre off screen (render-frame.js: inkClip, inkOff) */
     ink?: number;
     inkOff?: number;
@@ -422,7 +426,7 @@ interface DrawRender {
     battleAreaMap: HTMLCanvasElement | null;
     battleAreaMapCtx: CanvasRenderingContext2D | null;
     /* _failed: drawing it threw (not drawn again); naturalWidth: read defensively (a canvas has none) */
-    pieChart: (HTMLCanvasElement & { _failed?: boolean; naturalWidth?: number }) | null;
+    pieChart: (HTMLCanvasElement & { _failed?: boolean; _lmDrawn?: number; naturalWidth?: number }) | null;
     /* what the pie canvas shows (drawPieChart draws again only when one changed): the shares list, its colours, the scale */
     _lmPieDrawn?: number[] | null;
     _lmPieDrawnRgb?: string[] | null;
@@ -459,7 +463,7 @@ interface DrawRender {
     getLegendWorldLandMaterialAlpha(worldX: number, worldY: number, materialKind?: string): number;
     getLegendWorldAttachedRenderPoint(worldX: number, worldY: number, out?: LmElMapPoint): LmElMapPoint;
     /* runs callback with the cell moved to its deformed position; its result (undefined without a cell) */
-    withLegendWorldDeformedCellRenderState(cell: LmCell, callback: () => unknown): unknown;
+    withLegendWorldDeformedCellRenderState(cell: LmCell, callback: (() => unknown) | ((ctx: CanvasRenderingContext2D, cellMoved?: boolean) => unknown), ctx?: CanvasRenderingContext2D, cellMoved?: boolean): unknown;
     /* cellMoved: cell.draw's second argument (none: false) */
     drawLegendWorldDeformedCanvasCell(cell: LmCell, ctx: CanvasRenderingContext2D, cellMoved?: boolean): unknown;
     _elDeformedCellDraw(cell: LmCell, ctx: CanvasRenderingContext2D, cellMoved?: boolean): unknown;
@@ -759,6 +763,16 @@ interface DrawRender {
     _lmPixi: LmPixiState | null | undefined;
     /* PixiJS loading beside the WebGL renderer, until it is adopted (_lmPixiAdopt) */
     _lmPixiWait: LmPixiState | null | undefined;
+    _lmPixiInitFlight?: LmPixiState | null;
+    _lmPixiFail?(e: unknown): void;
+    _lmPixiDisposeInit?(P: LmPixiState): void;
+    _lmPixiMarkLost?(P: LmPixiState): boolean;
+    _lmPixiPollLost?(P: LmPixiState): boolean;
+    _lmPixiFreeOwnedDraws?(P: LmPixiState): void;
+    _lmPixiCanvasTexture?(canvas: HTMLCanvasElement, w: number, h: number): { src: LmPixiSource, tex: unknown };
+    _lmPixiBridgeFree?(B: unknown): void;
+    _lmPixiSlotFree?(S: unknown): void;
+    _lmPixiRasterResize?(S: unknown, X: unknown, nw: number, nh: number): void;
     /* ?renderer= of the page (or an old stored choice, once; null: the Settings switch decides); PixiJS failed on this page */
     _lmPixiPick: boolean | null | undefined;
     /* ?renderer= of this page: 'pixi', 'webgl', 'canvas' or '' (read once, never stored) */

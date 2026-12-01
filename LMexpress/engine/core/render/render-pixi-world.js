@@ -85,11 +85,18 @@
              * (_lmPixiBridgeSync); the old one resized drew the layers into its old rows */
             if (T.source.pixelWidth !== w || T.source.pixelHeight !== h) {
                 var N = window.PIXI.RenderTexture.create({ width: w, height: h, resolution: 1 });
+                try {
+                    P.gridSprite.texture = N;
+                } catch (err) {
+                    try { if (P.gridSprite.texture === N) P.gridSprite.texture = T; } catch (restore) { }
+                    try { N.destroy(true); } catch (cleanup) { }
+                    throw err;
+                }
                 P.gridRT = N;
-                P.gridSprite.texture = N;
                 try { T.destroy(true); } catch (e) { }
                 T = N;
             }
+            if (P.gridSprite.texture !== T) P.gridSprite.texture = T;
             P.renderer.render({ container: P.gridGroup, target: T, clear: true, clearColor: [0, 0, 0, 0] });
             P.gridRTFrames = (P.gridRTFrames || 0) + 1;
             var cw = this.canvasWidth || w, ch = this.canvasHeight || h;
@@ -459,8 +466,14 @@
             var Fd = P.food[fk] || (P.food[fk] = this._lmPixiFoodMesh(P, fk)), S = Fd.S;
             if (this._lmFoodFill(T, S) && S.n > 0) {
                 /* S.data grows in _lmFoodInst: a new array is uploaded whole, else only the pellets */
-                if (Fd.buf.data !== S.data) Fd.buf.data = S.data;
-                else Fd.buf.update(S.n * 28);
+                try {
+                    if (Fd.buf.data !== S.data) Fd.buf.data = S.data;
+                    else Fd.buf.update(S.n * 28);
+                } catch (err) {
+                    S.ver = -1;
+                    Fd.mesh.visible = false;
+                    throw err;
+                }
             }
             if (!S.n) return true;
             /* device pixels per world unit (gridGl: its canvas width; here the PixiJS canvas) */

@@ -320,6 +320,62 @@ LM.time = 1700;
 g.removedLoop.call(frame);
 check('slow-motion deaths dropped after their 600 ms', LM.removedCells.length === 0);
 
+reset();
+{
+    const c = body({ size: 80 });
+    c.redrawed = 1;
+    c.invisible = true;
+    c._lmDrawNoText = true;
+    LM.time = 2000;
+    c.time = c.updateTime = LM.time;
+    c.startX = c.x; c.startY = c.y; c.startSize = c.size;
+    c.targetX = c.x; c.targetY = c.y; c.targetSize = c.size;
+    c.removeCell();
+
+    LM.time = 2130;
+    let draws = 0;
+    const broken = {
+        ctx: {},
+        drawLegendWorldDeformedCanvasCell(cell) {
+            draws++;
+            if (cell !== c || cell._lmDrawNoText !== true) throw Error('unexpected draw');
+            throw Error('injected paint failure');
+        }
+    };
+    const f = scans('expired hidden fade with paint failure', () => g.removedLoop.call(broken));
+    check('PX-55: faulting expired cell still removed O(1)',
+        draws === 1 && LM.removedCells.length === 0 && c._removedIdx === -1 && f.lists === 0 && consistent() === '');
+    check('PX-55: prior no-text state restored', c._lmDrawNoText === true);
+}
+reset();
+{
+    const old = body({ size: 80 }), keep = body({ size: 80 });
+    for (const c of [old, keep]) {
+        c.redrawed = 1;
+        c.invisible = true;
+        LM.time = 3000;
+        c.time = c.updateTime = LM.time;
+        c.startX = c.x; c.startY = c.y; c.startSize = c.size;
+        c.targetX = c.x; c.targetY = c.y; c.targetSize = c.size;
+        c.removeCell();
+    }
+    keep._deathSlowMo = true;
+    LM.time = 3130;
+    const seen = [];
+    const f = scans('faulting fade with live swap survivor', () => g.removedLoop.call({
+        ctx: {},
+        drawLegendWorldDeformedCanvasCell(c) {
+            seen.push(c);
+            if (c === old) throw Error('injected paint failure');
+        }
+    }));
+    check('PX-55: swap survivor drawn once and index repaired',
+        seen.length === 2 && seen[0] === keep && seen[1] === old &&
+        LM.removedCells.length === 1 && LM.removedCells[0] === keep &&
+        keep._removedIdx === 0 && old._removedIdx === -1 &&
+        f.lists === 0 && consistent() === '');
+}
+
 /* ---- a unit's own cells (spect.js _lmAdoptOwn / _lmOwnDrop): its own index, playerCellIDs and
  * the aggregate playerCellsMulti, whichever of the opcode 32 and the record comes first ---- */
 reset();

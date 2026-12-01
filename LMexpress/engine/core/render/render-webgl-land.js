@@ -3343,14 +3343,21 @@
             if (!S) return false;
             if (this._lmFoodFill(T, S)) {
                 if (S.n > 0) {
-                    gl.bindBuffer(gl.ARRAY_BUFFER, S.vbo);
-                    if (S.bytes < S.n * 28) {
-                        /* S.data: made by _lmFoodInst just above */
-                        gl.bufferData(gl.ARRAY_BUFFER, /** @type {Float32Array} */ (S.data).byteLength, gl.DYNAMIC_DRAW);
-                        S.bytes = /** @type {Float32Array} */ (S.data).byteLength;
+                    try {
+                        gl.bindBuffer(gl.ARRAY_BUFFER, S.vbo);
+                        if (S.bytes < S.n * 28) {
+                            /* S.data: made by _lmFoodInst just above */
+                            gl.bufferData(gl.ARRAY_BUFFER, /** @type {Float32Array} */ (S.data).byteLength, gl.DYNAMIC_DRAW);
+                            S.bytes = /** @type {Float32Array} */ (S.data).byteLength;
+                        }
+                        gl.bufferSubData(gl.ARRAY_BUFFER, 0, /** @type {Float32Array} */ (S.data), 0, S.n * 7);
+                    } catch (err) {
+                        S.ver = -1;
+                        S.bytes = 0;
+                        throw err;
+                    } finally {
+                        gl.bindBuffer(gl.ARRAY_BUFFER, null);
                     }
-                    gl.bufferSubData(gl.ARRAY_BUFFER, 0, /** @type {Float32Array} */ (S.data), 0, S.n * 7);
-                    gl.bindBuffer(gl.ARRAY_BUFFER, null);
                 }
             }
             if (!S.n) return true;

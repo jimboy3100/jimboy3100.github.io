@@ -470,8 +470,8 @@ b = adopted();
     const P3 = b.D._lmPixi, ups = [];
     b.pg.win.PIXI = {
         CanvasSource: class { constructor(o) { Object.assign(this, o); } update() { ups.push(this.resource.id); } },
-        Texture: class { constructor(o) { this.source = o.source; } destroy() { this.dead = true; } },
-        Sprite: class { constructor(t) { this.texture = t; this.parent = null; this.visible = true; } }
+        Texture: class { constructor(o) { this.source = o.source; } destroy() { this.dead = this.destroyed = true; } },
+        Sprite: class { constructor(t) { this.texture = t; this.parent = null; this.visible = true; } destroy() { this.destroyed = true; } }
     };
     const layer = { children: [], getChildIndex(c) { return this.children.indexOf(c); },
         addChildAt(c, i) { c.parent = this; this.children.splice(i, 0, c); return c; }, removeChild(c) { this.children.splice(this.children.indexOf(c), 1); c.parent = null; } };
@@ -490,13 +490,14 @@ b = adopted();
     parent.children.forEach((c, i) => { c.nextElementSibling = parent.children[i + 1] || null; });
     b.D._lmPixiPresent();
     const E = P3.extras && P3.extras.get(ov);
+    const exTex = E && E.tex, exSp = E && E.sprite;
     check('PX-3: the Practice / Replay Studio overlay canvas shown in the stage right above the #canvas bridge (under the cells), uploaded, its element opacity(0); a canvas at another z left alone',
         !!E && layer.children[1] === E.sprite && E.sprite.visible && ups.join() === 'lm-pr-overlay' && ov.style.filter === 'opacity(0)' && P3.extras.size === 1 && other.style.filter === '');
     /* the module removes its overlay (Practice ends) */
     parent.children.splice(parent.children.indexOf(ov), 1); ov.parentNode = null;
     parent.children.forEach((c, i) => { c.nextElementSibling = parent.children[i + 1] || null; });
     b.D._lmPixiPresent();
-    check('PX-3: an overlay that left the page leaves the stage (its texture freed, its element as it was)', P3.extras.size === 0 && layer.children.length === 1 && E.tex.dead === true && ov.style.filter === '');
+    check('PX-3: an overlay that left the page leaves the stage (its texture freed, its element as it was)', P3.extras.size === 0 && layer.children.length === 1 && exTex.dead === true && exSp.destroyed === true && ov.style.filter === '');
     parent.children.splice(parent.children.indexOf(b.D.canvas) + 1, 0, ov); ov.parentNode = parent;
     parent.children.forEach((c, i) => { c.nextElementSibling = parent.children[i + 1] || null; });
     b.D._lmPixiPresent();
@@ -530,7 +531,7 @@ b = adopted();
         f1 === 912 && shown() === 912 && P4.food.length === 3, f1 + ' / ' + shown() + ' / ' + P4.food.length);
 }
 
-/* PX-5: a shader PixiJS cannot link (it only logs and draws nothing): WebGL from the next frame */
+/* PX-5: a shader PixiJS cannot link (it only logs and draws nothing): WebGL immediately from the next frame */
 b = adopted();
 {
     const P5 = b.D._lmPixi, gl = { LINK_STATUS: 0x8B82, isContextLost: () => false, linkProgram() { }, getProgramParameter: (p) => p.ok, getProgramInfoLog: () => 'ERROR: 0:12: syntax error' };
@@ -538,8 +539,8 @@ b = adopted();
     P5.bridge = { sprite: { visible: false } };
     P5.renderer.render = () => { gl.linkProgram({ ok: true }); gl.linkProgram({ ok: false }); };
     if (typeof b.D._lmPixiLinkWatch === 'function') b.D._lmPixiLinkWatch(P5);
-    for (let i = 0; i < 3 && b.D._lmPixi; i++) b.D._lmPixiPresent();
-    check('PX-5: a PixiJS shader that does not link: the WebGL renderer within three frames, one console note naming it',
+    b.D._lmPixiPresent();
+    check('PX-5: a PixiJS shader that does not link: fails fast to the WebGL renderer on the first error, one console note naming it',
         !b.D._lmPixi && b.calls.indexOf('initWebGL') >= 0 && b.notes.length === 1 && /shader link failed: ERROR: 0:12/.test(b.notes[0]), b.notes.join(' | '));
 }
 
@@ -549,11 +550,11 @@ b = adopted();
 {
     const p6 = page('', makeStorage()), D6 = p6.dr, made = [];
     p6.win.PIXI = {
-        CanvasSource: class { constructor(o) { Object.assign(this, o); made.push(this); } update() { this.up = this.width * this.height; } destroy() { this.dead = true; } },
-        Texture: class { constructor(o) { this.source = o.source; } destroy() { } },
-        Sprite: class { constructor(t) { this.texture = t; } }
+        CanvasSource: class { constructor(o) { Object.assign(this, o); made.push(this); } update() { this.up = this.width * this.height; } destroy() { this.dead = this.destroyed = true; } },
+        Texture: class { constructor(o) { this.source = o.source; } destroy(all) { this.destroyed = true; if (all && this.source) this.source.destroy(); } },
+        Sprite: class { constructor(t) { this.texture = t; } destroy() { this.destroyed = true; } }
     };
-    const P6 = { canvas: { width: 2160, height: 1080 }, textPool: { addChild() { } } };
+    const P6 = { canvas: { width: 2160, height: 1080 }, textPool: { addChild() { }, removeChild() { } } };
     D6._lmPixi = P6;
     Object.assign(D6, { canvasWidth: 1080, canvasHeight: 540, scale: 1, _glSkinFrame: 1, _lmPixiOrdFlush() { }, _lmSpFxReach: () => 1,
         _lmLabelExt2D() { D6._lmExtW = 0; D6._lmExtH = 0; } });
@@ -571,13 +572,18 @@ b = adopted();
     }
     check('PX-6: a slot canvas made full screen is made small again for a small box (no whole-screen upload every frame)',
         big >= 2160 * 1080 && S.cw * S.ch * 4 <= big && up === S.cw * S.ch && S.cw >= S.uw && S.ch >= S.uh, big + ' -> ' + S.cw + 'x' + S.ch + ' (box ' + S.uw + 'x' + S.uh + ')');
-    /* a second slot used once, then not for a long time: let go */
+    /* a second slot used once, then not for a long time: let go while S stays */
     D6._lmPxO.slotN = 1; D6._glSkinFrame = 9;
     D6._lmPixiSlotAdd(Object.assign({}, cell, { x: 100 }));
     D6._lmPixiSlotsSync(P6);
-    const S2 = P6.slots[1];
+    const S2 = P6.slots[1], s2Src = S2.src, s2Tex = S2.sprite.texture, s2Sp = S2.sprite;
     for (let f = 10; f < 400; f++) { D6._lmPxO.slotN = 0; D6._glSkinFrame = f; D6._lmPixiSlotAdd(cell); D6._lmPixiSlotsSync(P6); }
-    check('PX-6: a slot not used for 300 frames is let go (its canvas and texture freed), the used one kept', P6.slots.length === 1 && S2.src.dead === true && P6.slots[0] === S);
+    const keptActive = P6.slots.length === 1 && s2Src.dead === true && s2Tex.destroyed === true && s2Sp.destroyed === true && P6.slots[0] === S;
+    /* even with _lmPxO = null (no ordered pass for >300 frames), remaining stale trailing slots are still freed */
+    D6._lmPxO = null;
+    for (let f = 401; f < 750; f++) { D6._glSkinFrame = f; D6._lmPixiSlotsSync(P6); }
+    check('PX-6: stale trailing slot is released after >300 idle frames (with and without _lmPxO)',
+        keptActive && P6.slots.length === 0 && S.src === null, keptActive + ' / len=' + P6.slots.length);
 }
 
 /* PX-7: the textures of big pictures (a background or Dying Light scene, a fog pattern) shown once are let go */
@@ -768,25 +774,30 @@ const asyncChecks = [];
         /_lmPixiVer: '8\.23\.0'/.test(pinitSrc) && /_lmPixiUrl: '[^']*\/pixi-8\.23\.0\.min\.js'/.test(pinitSrc) && VENDOR === 'LMexpress/vendor/pixi-8.23.0.min.js');
 }
 
-/* PX-1: frames PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): one alone shows #canvas
- * for that frame; three in a row: not PixiJS again */
+/* PX-1 / PX-FRAME-RECOVERY / PX-CONTEXT-RECOVERY:
+ * Non-loss submission failure falls back immediately from the next frame; lost context keeps Canvas fallback without destructive drop until 5s timeout */
 b = adopted();
 {
-    let bad = 1;
     b.D._lmPixi.bridge = { sprite: { visible: false } };
-    b.D._lmPixi.renderer.render = () => { if (bad) throw new Error('draw failed'); };
+    b.D._lmPixi.food = [{ S: { ver: 9 } }];
+    b.D._glJellyIdxCells = 4;
+    let isLost = true, renders = 0;
+    b.D._lmPixi.gl = { isContextLost: () => isLost };
+    b.D._lmPixi.renderer.render = () => { renders++; isLost = true; };
     b.D._lmPixiPresent();
-    const f1 = b.D.canvas.style.filter;
-    bad = 0;
+    const skippedLost = renders === 0 && b.D._lmPixi.lost === true && b.D.canvas.style.filter === '' && b.notes.length === 0;
+    isLost = false; b.D._lmPixi.lost = false;
+    b.D._lmPixi.renderer.render = () => { renders++; isLost = true; };
     b.D._lmPixiPresent();
-    bad = 1;
+    const midLossOk = renders === 1 && !!b.D._lmPixi && b.D._lmPixi.lost === true && b.D._lmPixi.food[0].S.ver === -1 &&
+        b.D._glJellyIdxCells === 0 && b.notes.length === 0;
+    isLost = false; b.D._lmPixi.lost = false;
+    b.D._lmPixi.renderer.render = () => { throw new Error('draw failed'); };
     b.D._lmPixiPresent();
-    b.D._lmPixiPresent();
-    check('one frame PixiJS fails to draw (then it draws again): #canvas shown for that frame only, PixiJS kept, no note',
-        f1 === '' && !!b.D._lmPixi && b.notes.length === 0, b.notes.join(' | '));
-    b.D._lmPixiPresent();
-    check('three frames in a row PixiJS fails to draw: the WebGL renderer from the next frame (PixiJS is not routed to again), #canvas shown, one console note',
-        !b.D._lmPixi && b.calls.indexOf('initWebGL') >= 0 && b.D.canvas.style.filter === '' && b.notes.length === 1 && /draw failed/.test(b.notes[0]) && b.D._lmPixiOff === true, b.notes.join(' | '));
+    check('PX-1 / PX-FRAME-RECOVERY: context loss avoids destructive drop & resets upload caches; non-loss GPU throw fails fast once',
+        skippedLost && midLossOk && !b.D._lmPixi && b.calls.indexOf('initWebGL') >= 0 && b.D.canvas.style.filter === '' &&
+        b.notes.length === 1 && /draw failed/.test(b.notes[0]) && b.D._lmPixiOff === true,
+        b.notes.join(' | '));
 }
 
 /* the library does not load (blocked, offline) or its init throws: WebGL keeps drawing, nothing to set up again */
@@ -1304,7 +1315,7 @@ check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint sp
         JSON.stringify({ waveOk, waveFallbackOk, brOk, annN: annB && annB.n, danN: danB && danB.n, lineN: lineB && lineB.n, strokes: Dw.ctx.strokeCalls }));
 }
 
-/* PX-01: outer RAF render() timing covers renderFrame + top overlay + _lmPixiPresent once before _lmAfterFrame, and skips thrown frames */
+/* PX-01 / PX-FRAME-RECOVERY: outer RAF render() timing + transactional presentation + RAF liveness */
 {
     const gt = page('?renderer=pixi', makeStorage()), Dt = gt.dr;
     gt.ctx.drawRender = Dt;
@@ -1314,15 +1325,16 @@ check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint sp
         ['_lmFinishRenderTiming'].map((n) => method(frSrc, n).replace(/,\s*$/, '')).join(',\n') + ',\n' +
         method(ovSrc, 'render').replace(/,\s*$/, '') +
         '});', gt.ctx);
-    let nowT = 1000, recorded = [];
+    let nowT = 1000, recorded = [], rafs = 0, fails = 0;
     const seq = [];
     gt.ctx.performance = gt.win.performance = { now: () => nowT };
-    gt.win.requestAnimationFrame = () => {};
+    gt.win.requestAnimationFrame = () => { rafs++; };
     gt.ctx.requestAnimationFrame = gt.win.requestAnimationFrame;
     gt.win.clientProfiler = gt.ctx.clientProfiler = { recordFrame: (ms) => { seq.push('rec:' + ms); recorded.push(ms); } };
     gt.ctx.defaultmapsettings = { fpsLimit: 0 };
     Dt.countFps = () => {};
-    Dt._lmPixi = { state: 'ready' };
+    Dt._lmPixiFail = () => { fails++; };
+    Dt._lmPixi = { state: 'ready', lost: false };
     Dt._lmPixiPresent = () => { nowT += 5; seq.push('present'); };
     gt.win._lmAfterFrame = () => { seq.push('after'); };
     Dt.renderStarted = 0; Dt.renderingDelay = 0; Dt.lastRenderingDelay = 0; Dt.renderTime = 0; Dt.counterTime = 0; Dt.fps = 60;
@@ -1330,13 +1342,26 @@ check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint sp
     Dt.render(0);
     const seqOk = seq.join(',') === 'frame,present,rec:8,after' && Dt.lastRenderingDelay === 8 && Dt.counterTime === 1 && !Dt._lmOuterTiming;
 
-    /* Thrown renderFrame must NOT call _lmFinishRenderTiming with stale renderStarted */
+    /* Thrown renderFrame skips _lmPixiPresent() and _lmFinishRenderTiming, increments prepareErr; 3 failures invoke _lmPixiFail */
     seq.length = 0;
     Dt.renderFrame = () => { Dt.renderStarted = 900; nowT += 4; throw new Error('boom'); };
     Dt.render(0);
-    const throwOk = seq.join(',') === 'present,after' && Dt.counterTime === 1 && recorded.length === 1 && !Dt._lmOuterTiming;
-    check('PX-01: outer RAF timing includes renderFrame + _lmPixiPresent once before _lmAfterFrame and skips thrown frames',
-        seqOk && throwOk, JSON.stringify({ seqOk, throwOk, seq, last: Dt.lastRenderingDelay }));
+    const throwOk = seq.join(',') === 'after' && Dt.counterTime === 1 && recorded.length === 1 && !Dt._lmOuterTiming && Dt._lmPixi.prepareErr === 1 && fails === 0;
+    Dt.render(0); Dt.render(0);
+    const threePrepFails = Dt._lmPixi.prepareErr === 3 && fails === 1;
+
+    /* Throwing lmPlayGate & unexpected _lmPixiPresent throw must still schedule RAF & trigger _lmPixiFail */
+    let appObj = { _lmTouchNow: 123 };
+    gt.win.application = gt.ctx.application = appObj;
+    gt.win.lmPlayGate = gt.ctx.lmPlayGate = () => { throw new Error('gate boom'); };
+    Dt.renderFrame = () => { Dt.renderStarted = nowT; seq.push('frame'); };
+    Dt._lmPixiPresent = () => { throw new Error('present boom'); };
+    const r0 = rafs;
+    Dt.render(0);
+    const livenessOk = rafs === r0 + 1 && appObj._lmTouchNow === 0 && fails === 2;
+    check('PX-01 / PX-FRAME-RECOVERY: timing preserves prepare-skip, 3-prep fallback, present fail-fast & RAF liveness',
+        seqOk && throwOk && threePrepFails && livenessOk,
+        JSON.stringify({ seqOk, throwOk, threePrepFails, livenessOk, seq, err: Dt._lmPixi.prepareErr, fails }));
 }
 
 /* PX-11A: bridge extras reorder existing siblings, preserve/guard CSS filters, and present failure hides stale P.canvas */
@@ -1345,8 +1370,8 @@ b = adopted();
     const P11a = b.D._lmPixi;
     b.pg.win.PIXI = {
         CanvasSource: class { constructor(o) { Object.assign(this, o); } update() {} },
-        Texture: class { constructor(o) { this.source = o.source; } destroy() { this.dead = true; } },
-        Sprite: class { constructor(t) { this.texture = t; this.parent = null; this.visible = true; } }
+        Texture: class { constructor(o) { this.source = o.source; } destroy() { this.dead = this.destroyed = true; } },
+        Sprite: class { constructor(t) { this.texture = t; this.parent = null; this.visible = true; } destroy() { this.destroyed = true; } }
     };
     const reorders = [];
     const layer = {
@@ -1387,19 +1412,23 @@ b = adopted();
     cA.style.filter = 'blur(4px)';
     b.D._lmPixiPresent();
     const extFilterOk = !P11a.extras.has(cA) && cA.style.filter === 'blur(4px)';
-    /* Present failure hides stale P.canvas so fallback #canvas is never covered, then recovers */
-    failRender = true;
+    /* Temporary context loss hides stale P.canvas & restores extras CSS, then recovers cleanly */
+    P11a.lost = true;
     b.D._lmPixiPresent();
-    const hidOnErr = P11a.canvas.style.display === 'none' && b.D.canvas.style.filter === '' && cB.style.filter === '';
-    failRender = false;
+    const hidOnLoss = P11a.canvas.style.display === 'none' && b.D.canvas.style.filter === '' && cB.style.filter === '';
+    P11a.lost = false;
     b.D._lmPixiPresent();
     const recOnOk = P11a.canvas.style.display === '' && b.D.canvas.style.filter === 'opacity(0)' && cB.style.filter === 'opacity(0)';
-    check('PX-11A: bridge extras reorder siblings, protect external CSS filters, and hide/restore stale P.canvas around present errors',
-        firstOrder && swapOrder && extFilterOk && hidOnErr && recOnOk,
-        JSON.stringify({ firstOrder, swapOrder, extFilterOk, hidOnErr, recOnOk }));
+    /* Non-loss present error fails fast and cleans up bridge */
+    failRender = true;
+    b.D._lmPixiPresent();
+    const failDropped = !b.D._lmPixi && P11a.canvas.style.display === 'none' && cB.style.filter === '';
+    check('PX-11A: bridge extras reorder siblings, protect external CSS filters, hide/restore around loss, and restore on fail-fast',
+        firstOrder && swapOrder && extFilterOk && hidOnLoss && recOnOk && failDropped,
+        JSON.stringify({ firstOrder, swapOrder, extFilterOk, hidOnLoss, recOnOk, failDropped }));
 }
 
-/* PX-11B: glOff cancels W.state==='made' without adoption, and cancelled async init disposes initCandidate cleanly */
+/* PX-11B / PX-INIT-OWNERSHIP: glOff cancels W.state==='made', pending async init settles before disposal & releases owned context */
 {
     const pb = page('?renderer=pixi', makeStorage()), Db = pb.dr;
     let destroyed = 0, adoptedCalled = 0, rejInit = null;
@@ -1415,7 +1444,7 @@ b = adopted();
 
     pb.ctx.defaultmapsettings.webgl2Acceleration = true;
     Db.gl = {};
-    let candDestroyed = 0, initStarted;
+    let candDestroyed = 0, ctxLost = 0, initStarted;
     const waitInit = new Promise((r) => { initStarted = r; });
     pb.win.PIXI = {
         VERSION: '8.23.0',
@@ -1432,17 +1461,27 @@ b = adopted();
     pb.ctx.clearTimeout = () => {};
     Db._lmPixiSetCanvas();
     const Wc = Db._lmPixiWait;
-    Wc.canvas.getContext = () => ({ getContextAttributes: () => ({ antialias: true }) });
+    Wc.canvas.getContext = () => ({
+        isContextLost: () => false,
+        getExtension: (n) => (n === 'WEBGL_lose_context' ? { loseContext() { ctxLost++; } } : null),
+        getContextAttributes: () => ({ antialias: true })
+    });
     const pInit = Db._lmPixiStart();
     asyncChecks.push(waitInit.then(() => {
         pb.ctx.defaultmapsettings.webgl2Acceleration = false;
         Db._lmPixiTick(200);
+        const beforeSettle = candDestroyed === 0 && ctxLost === 0 && Db._lmPixiInitFlight === Wc;
+        /* Re-enable immediately while old flight still unsettled: single-flight guard blocks second canvas/init */
+        pb.ctx.defaultmapsettings.webgl2Acceleration = true;
+        Db._lmPixiTick(210);
+        const gatedFlight = !Db._lmPixiWait;
+        pb.ctx.defaultmapsettings.webgl2Acceleration = false;
         if (rejInit) rejInit(new Error('late reject'));
-        return pInit;
-    }).then(() => {
-        check('PX-11B: glOff cancels waiting made state and pending async candidate disposes once without permanent _lmPixiOff',
-            madeCancelOk && candDestroyed === 1 && !Db._lmPixiOff && !Db._lmPixiWait,
-            JSON.stringify({ madeCancelOk, candDestroyed, off: Db._lmPixiOff, wait: !!Db._lmPixiWait }));
+        return pInit.then(() => ({ beforeSettle, gatedFlight }));
+    }).then(({ beforeSettle, gatedFlight }) => {
+        check('PX-11B / PX-INIT-OWNERSHIP: single-flight init serializes retry, defers destroy until settlement, and loses owned waiting ctx',
+            madeCancelOk && beforeSettle && gatedFlight && candDestroyed === 1 && ctxLost === 1 && !Db._lmPixiInitFlight && !Db._lmPixiOff && !Db._lmPixiWait,
+            JSON.stringify({ madeCancelOk, beforeSettle, gatedFlight, candDestroyed, ctxLost, flight: !!Db._lmPixiInitFlight, off: Db._lmPixiOff, wait: !!Db._lmPixiWait }));
     }));
 }
 
@@ -1610,32 +1649,93 @@ b = adopted();
     check('PX-13E: preculled single-color _lmFoodInst fast path matches slow path bit-for-bit across 0..10000 pellets', bitExact);
 }
 
-/* PX-11D: _lmPixiDrop destroys detached gridGroup/gridRT/bridge/slots/arenas/fx/pxSeq/skinNone cleanly */
+/* PX-11D / PX-31 / PX-OWNED-DRAWS: _lmPixiDrop disposes owned draws once without shared-buffer cascade or external texture release, plus context recovery */
 {
     const pd = page('?renderer=pixi', makeStorage()), Dd = pd.dr;
-    let kills = 0;
-    const mkRes = () => ({ destroyed: false, destroy() { if (this.destroyed) throw new Error('double destroy'); this.destroyed = true; kills++; } });
-    const gGroup = mkRes(), gRt = mkRes(), brTex = mkRes(), slTex = mkRes(), sNone = mkRes();
-    const aGeom = mkRes(), aBuf = mkRes(), fxGeom = mkRes(), fxBuf = mkRes(), fxIb = mkRes(), fxMesh = mkRes(), fxC = mkRes();
-    const st = mkRes(), ren = mkRes();
+    const calls = [];
+    function mkRes(name, kind, extra) {
+        return Object.assign({
+            destroyed: false,
+            destroy(arg) {
+                if (this.destroyed && kind !== 'geometry') throw new Error('double destroy ' + name);
+                calls.push([name, arg]);
+                if (kind === 'geometry' && arg) this.buffers.forEach((b) => b.destroy());
+                if (kind !== 'geometry') this.destroyed = true;
+            }
+        }, extra || {});
+    }
+    const gGroup = mkRes('gridGroup', 'group'), gRt = mkRes('gridRT', 'tex'), brTex = mkRes('bridgeTex', 'tex'), brSp = mkRes('bridgeSp', 'node');
+    const slSrc = mkRes('slotSrc', 'tex'), slTex = { destroyed: false, destroy(a) { calls.push(['slotTex', a]); this.destroyed = true; if (a) slSrc.destroy(); } };
+    const slSp = mkRes('slotSp', 'node', { texture: slTex }), sNone = mkRes('skinNone', 'tex');
+    const quad = mkRes('cellQuad', 'buffer'), inst = mkRes('cellBuf', 'buffer');
+    const geom = mkRes('bodyGeom', 'geometry', { buffers: [quad, inst] });
+    const arena = mkRes('arenaGeom', 'geometry', { buffers: [quad, inst] });
+    const shader = mkRes('bodyShader', 'shader'), mesh = mkRes('bodyMesh', 'mesh', { geometry: geom, shader });
+    const ordRc = mkRes('orderedRun', 'node'), textRc = mkRes('textRun', 'node'), textSh = mkRes('textSh', 'shader');
+    const fxGeom = mkRes('fxGeom', 'geometry', { buffers: [quad] }), fxIb = mkRes('fxIb', 'buffer'), fxSh = mkRes('fxShader', 'shader');
+    const fxMesh = mkRes('fxMesh', 'mesh', { geometry: fxGeom, shader: fxSh }), fxC = mkRes('fxC', 'group');
+    const foreign = mkRes('foreignTex', 'tex'), fxSp = mkRes('fxSp', 'node', { texture: foreign });
+    const exCanvas = { style: { filter: 'opacity(0)' }, parentNode: null }, exTex = mkRes('extraTex', 'tex'), exSp = mkRes('extraSp', 'node');
+    const extrasMap = new Map([[exCanvas, { filterOwned: true, beforeFilter: '', sprite: exSp, tex: exTex }]]);
+    const st = mkRes('stage', 'group'), ren = mkRes('renderer', 'ren');
     Dd._lmPixi = {
         state: 'ready', stage: st, renderer: ren, canvas: { style: {}, parentNode: null },
-        extras: null, bigTexRetire: null, bigTex: null,
-        gridGroup: gGroup, gridRT: gRt, gridSprite: {}, bridge: { tex: brTex },
-        slots: [{ tex: slTex, canvas: {} }], skinNone: sNone,
-        arenas: { a: { geom: aGeom, buf: aBuf, own: true } },
-        fx: [{ pools: { tri: [{ geom: fxGeom, buf: fxBuf, ib: fxIb, mesh: fxMesh }] }, sprites: [], tiles: [], c: fxC }],
-        pxSeq: [fxC], parts: [fxC], mbRing: { mesh: mkRes(), geom: mkRes(), buf: mkRes() },
-        grid: mkRes(), replayF: mkRes(), cellGeom: mkRes(), cellBuf: mkRes(), cellQuad: mkRes(),
-        bandGeom: mkRes(), bandBuf: mkRes(), fxQuad: mkRes()
+        extras: extrasMap, bigTexRetire: null, bigTex: null,
+        gridGroup: gGroup, gridRT: gRt, gridSprite: mkRes('gridSprite', 'node'),
+        bridge: { tex: brTex, sprite: brSp },
+        slots: [{ canvas: { width: 64, height: 64 }, src: slSrc, sprite: slSp }], skinNone: sNone,
+        cells: mesh, cellGeom: geom, cellQuad: quad, cellBuf: inst,
+        arenas: { a: { geom: arena, buf: inst, own: false } },
+        ordSegs: [{ body: { A: { geom: arena }, shader, rc: ordRc } }],
+        textSegs: [{ shader: textSh, rc: textRc }],
+        fx: [{ pools: { tri: [{ geom: fxGeom, buf: quad, ib: fxIb, mesh: fxMesh }] }, sprites: [fxSp], tiles: [], c: fxC }],
+        pxSeq: [fxC], parts: [mesh], mbRing: { mesh: mkRes('mbMesh', 'mesh'), geom: mkRes('mbGeom', 'geometry', { buffers: [] }), buf: mkRes('mbBuf', 'buffer') },
+        grid: mkRes('gridMesh', 'mesh'), replayF: mkRes('replayF', 'tex'),
+        bandGeom: mkRes('bandGeom', 'geometry', { buffers: [quad] }), bandBuf: mkRes('bandBuf', 'buffer'), fxQuad: quad
     };
     Dd.initWebGL = () => {}; Dd.initGridWebGL = () => {}; Dd.initOverlayCanvas = () => {}; Dd.resizeCanvas = () => {};
     Dd._lmPixiDrop();
-    check('PX-11D: _lmPixiDrop destroys all detached Pixi containers/textures/arenas/pools without leaks or double destroy',
-        Dd._lmPixi === null && gGroup.destroyed && gRt.destroyed && brTex.destroyed && slTex.destroyed && sNone.destroyed &&
-        aGeom.destroyed && aBuf.destroyed && fxGeom.destroyed && fxBuf.destroyed && fxIb.destroyed && fxMesh.destroyed && fxC.destroyed &&
-        st.destroyed && ren.destroyed && kills === 25,
-        JSON.stringify({ kills, gGroup: gGroup.destroyed, gRt: gRt.destroyed, brTex: brTex.destroyed, aBuf: aBuf.destroyed, fxMesh: fxMesh.destroyed }));
+    const count = (n) => calls.filter((c) => c[0] === n).length;
+    check('PX-11D / PX-OWNED-DRAWS: _lmPixiDrop frees slots/extras/draws once without shared-buffer cascade or foreign texture loss',
+        Dd._lmPixi === null && !exCanvas.style.filter && count('cellQuad') === 1 && count('cellBuf') === 1 &&
+        count('bodyGeom') === 1 && count('arenaGeom') === 1 && count('bodyMesh') === 1 && count('orderedRun') === 1 &&
+        count('textRun') === 1 && count('slotTex') === 1 && count('slotSrc') === 1 && count('extraTex') === 1 &&
+        count('extraSp') === 1 && count('foreignTex') === 0 && calls.find((c) => c[0] === 'bodyGeom')[1] === false,
+        JSON.stringify({ quad: count('cellQuad'), buf: count('cellBuf'), foreign: count('foreignTex'), slotTex: count('slotTex') }));
+
+    /* PX-CONTEXT-RECOVERY: silent isContextLost, duplicate loss, premature/throwing restore, obsolete renderer */
+    const pr = page('?renderer=pixi', makeStorage()), Dr = pr.dr;
+    let lostFlag = false, tResets = 0, sResets = 0, throwText = false, rFails = 0;
+    const evL = {}, cvR = { style: {}, addEventListener(t, f) { evL[t] = f; } };
+    const Pr = { state: 'ready', lost: false, text: true, skins: true, canvas: cvR, gl: { isContextLost: () => lostFlag }, food: [{ S: { ver: 5 } }] };
+    Dr._lmPixi = Pr;
+    Dr._lmGlGen = 10;
+    Dr._lmPixiTextReset = () => { tResets++; if (throwText) throw new Error('text reset boom'); };
+    Dr._lmPixiSkinsReset = () => { sResets++; };
+    Dr._lmPixiFail = () => { rFails++; };
+    Dr._lmPixiFrameStart = () => {};
+    Dr._lmPixiLossWatch(Pr);
+    lostFlag = true;
+    Dr._lmPixiTick(100);
+    const silentLost = Pr.lost === true && Dr._lmGlLost === true && Dr._lmGlGen === 11;
+    let prevDef = 0;
+    evL.webglcontextlost({ preventDefault() { prevDef++; } });
+    const dupLostOk = prevDef === 1 && Dr._lmGlGen === 11;
+    evL.webglcontextrestored();
+    const prematureOk = Pr.lost === true && tResets === 0 && Dr._lmGlGen === 11;
+    lostFlag = false; throwText = true;
+    evL.webglcontextrestored();
+    const throwRestoreOk = Pr.lost === true && sResets === 0 && rFails === 1;
+    throwText = false; Pr._lmTestGen = Dr._lmGlGen;
+    evL.webglcontextrestored();
+    evL.webglcontextrestored();
+    const healthyRestoreOk = Pr.lost === false && Dr._lmGlLost === false && tResets === 2 && sResets === 1 && Pr.rawGl === true && Pr.food[0].S.ver === -1;
+    Dr._lmPixi = { state: 'ready' };
+    evL.webglcontextlost({ preventDefault() { prevDef++; } });
+    const staleIgnored = prevDef === 1 && Dr._lmPixi.lost !== true;
+    check('PX-CONTEXT-RECOVERY: poll loss, deduped lost events, premature/failing restore safety, and stale-renderer guard pass',
+        silentLost && dupLostOk && prematureOk && throwRestoreOk && healthyRestoreOk && staleIgnored,
+        JSON.stringify({ silentLost, dupLostOk, prematureOk, throwRestoreOk, healthyRestoreOk, staleIgnored }));
 }
 
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {

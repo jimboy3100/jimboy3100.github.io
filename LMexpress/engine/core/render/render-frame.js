@@ -1378,58 +1378,39 @@
                     /* the same background drawCustomBackgrounds draws (Dying Light's scene) */
                     (defaultSettings.customBackground || (_lmDl && lmDlBackground()))
                 ) {
-                    this.backgroundCtx.clearRect(
-                        0,
-                        0,
-                        this.canvasWidth * (this.dpr || 1),
-                        this.canvasHeight * (this.dpr || 1)
-                    );
-
-                    this.backgroundCtx.save();
-
-                    this.backgroundCtx.scale(
-                        this.dpr || 1,
-                        this.dpr || 1
-                    );
-
-                    this.backgroundCtx.translate(
-                        (this.canvasWidth / 2) -
-                            (this.camX * this.scale),
-
-                        (this.canvasHeight / 2) -
-                            (this.camY * this.scale)
-                    );
-
-                    this.backgroundCtx.scale(
-                        this.scale,
-                        this.scale
-                    );
-
-                    this.drawCustomBackgrounds(
-                        this.backgroundCtx
-                    );
-
-                    this.backgroundCtx.restore();
+                    var bg = this.backgroundCtx;
                     this._lmBgDirty = true;
+                    bg.setTransform(1, 0, 0, 1, 0, 0);
+                    bg.clearRect(0, 0, bg.canvas.width, bg.canvas.height);
+                    bg.save();
+                    try {
+                        var d = this.dpr || 1;
+                        bg.scale(d, d);
+                        bg.translate(
+                            (this.canvasWidth / 2) - (this.camX * this.scale),
+                            (this.canvasHeight / 2) - (this.camY * this.scale)
+                        );
+                        bg.scale(this.scale, this.scale);
+                        this.drawCustomBackgrounds(bg);
+                    } finally {
+                        bg.restore();
+                    }
                 }
                 else if (
                     this.backgroundCtx &&
                     /* nothing else draws here: clear once after the last background, then skip */
                     this._lmBgDirty !== false
                 ) {
-                    this._lmBgDirty = false;
                     /* a Dying Light scene that was shown is let go with it */
                     if (legendmod._lmMidDl || legendmod._lmMidPicNext || legendmod._lmMidPicTheme || legendmod._lmDlFog) {
                         legendmod.customMidPic = legendmod._lmMidPicNext = legendmod._lmMidPicTheme = null;
                         legendmod._lmMidDl = false;
                         legendmod._lmDlFog = legendmod._lmDlFogPat = legendmod._lmDlFogCtx = null;
                     }
-                    this.backgroundCtx.clearRect(
-                        0,
-                        0,
-                        this.canvasWidth * (this.dpr || 1),
-                        this.canvasHeight * (this.dpr || 1)
-                    );
+                    var bgClr = this.backgroundCtx;
+                    bgClr.setTransform(1, 0, 0, 1, 0, 0);
+                    bgClr.clearRect(0, 0, bgClr.canvas.width, bgClr.canvas.height);
+                    this._lmBgDirty = false;
                 }
 
 
@@ -1658,37 +1639,39 @@
                 if (!(_pxU && this._lmPixiGhosts())) this.drawGhostCells();
                 for (var i = LM.removedCells.length - 1; i >= 0; i--) {
                     var rCell = LM.removedCells[i];
-                    if (rCell) {
+                    if (!rCell) continue;
+                    var priorNoText = rCell._lmDrawNoText;
+                    try {
                         /* Drawn here by Canvas2D only: the GL ownership the last GL frame left
                          * on it (reset below only for LM.cells) made cell.draw skip its body in
                          * the first, most opaque, frame of its fade. */
                         rCell._webglRendered = false;
                         if (rCell._webglCellIdx !== undefined) rCell._webglCellIdx = undefined;
                         if (rCell._webglZ !== undefined) rCell._webglZ = undefined;
+                        /* Move before the deform wrapper (as live cells do):
+                         * moving inside it mixed the raw start with the
+                         * deformed target and the result was then discarded.
+                         * Same skip condition as cell.draw(). */
+                        if (!((LM.hideSmallBots && rCell.size <= 36) || rCell.invisible === true)) {
+                            rCell.moveCell();
+                        }
+                        /* EXPANDING LAND — deform removed-cell render (jelly ON = no-op).
+                         * cellMoved used to be true here, which also hid the nick/mass of
+                         * eaten cells; the move now happens above, so hide the text with
+                         * its own flag, only for this draw. */
+                        rCell._lmDrawNoText = true;
+                        this.drawLegendWorldDeformedCanvasCell(rCell, this.ctx, false);
+                    } catch (eRCell) {
+                    } finally {
+                        rCell._lmDrawNoText = priorNoText;
+                        /* A cell not moved above (hidden) never reached the end of its fade
+                         * in moveCell() and stayed in this list for good: drop it once its fade time is over,
+                         * which is when moveCell() drops the others. */
                         try {
-                            /* Move before the deform wrapper (as live cells do):
-                             * moving inside it mixed the raw start with the
-                             * deformed target and the result was then discarded.
-                             * Same skip condition as cell.draw(). */
-                            if (!((LM.hideSmallBots && rCell.size <= 36) || rCell.invisible === true)) {
-                                rCell.moveCell();
+                            if (rCell.removed && rCell._removedIdx === i && LM.removedCells[i] === rCell && rCell._lmFadeDone()) {
+                                rCell._lmDropRemoved();
                             }
-                            /* EXPANDING LAND — deform removed-cell render (jelly ON = no-op).
-                             * cellMoved used to be true here, which also hid the nick/mass of
-                             * eaten cells; the move now happens above, so hide the text with
-                             * its own flag, only for this draw. */
-                            rCell._lmDrawNoText = true;
-                            try {
-                                this.drawLegendWorldDeformedCanvasCell(rCell, this.ctx, false);
-                            } finally {
-                                rCell._lmDrawNoText = false;
-                            }
-                            /* A cell not moved above (hidden) never reached the end of its fade
-                             * in moveCell() and
-                             * stayed in this list for good: drop it once its fade time is over,
-                             * which is when moveCell() drops the others. */
-                            if (rCell.removed && rCell._removedIdx === i && rCell._lmFadeDone()) rCell._lmDropRemoved();
-                        } catch (eRCell) { }
+                        } catch (eCleanup) { }
                     }
                 }
 

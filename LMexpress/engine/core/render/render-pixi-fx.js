@@ -141,12 +141,21 @@
                 this.globalAlpha = 1;
                 this.strokeStyle = this.fillStyle = '#000000';
                 this.lineWidth = 1;
+                this.font = '10px sans-serif';
+                this.textAlign = 'start';
+                this.textBaseline = 'alphabetic';
+                this.direction = 'ltr';
                 this.lineCap = 'butt';
                 this.lineJoin = 'miter';
+                this.miterLimit = 10;
+                this.lineDashOffset = 0;
                 this.shadowBlur = 0;
+                this.shadowColor = 'rgba(0, 0, 0, 0)';
                 this.shadowOffsetX = this.shadowOffsetY = 0;
                 this.globalCompositeOperation = 'source-over';
                 this.filter = 'none';
+                this.imageSmoothingEnabled = true;
+                this.imageSmoothingQuality = 'low';
                 this.m[0] = 1; this.m[1] = 0; this.m[2] = 0; this.m[3] = 1; this.m[4] = 0; this.m[5] = 0;
                 this._dash = [];
                 this._clip = null;
@@ -832,6 +841,11 @@
              * from the user space origin as Canvas2D lays it */
             LP._pattern = function (pat, x, y, w, h) {
                 if (!this._axis() || this.m[0] <= 0 || this.m[3] <= 0) return this._miss('pattern transform');
+                if (this.globalCompositeOperation !== 'source-over' || (this.filter && this.filter !== 'none')) return this._miss('composite');
+                if (this._clip) return this._miss('clipped pattern');
+                if (!pat || !pat.img) return this._miss('pattern');
+                if (!(this.globalAlpha > 0) || !(w > 0 && h > 0)) return;
+                if (!this.R._lmMkClean(pat.img)) return this._miss('tainted pattern');
                 this._close();
                 var ts = this.R._lmPixiFxSprite(this.L, pat.img, true);
                 if (!ts) return this._miss('pattern');
@@ -1148,11 +1162,13 @@
         },
         /* this frame's camera in the shared view uniforms (once per frame) */
         _lmPixiFxView(P) {
-            var f = this._glSkinFrame || 0;
-            if (P.fxViewAt === f && P.fxViewCam === this.camX + ',' + this.camY + ',' + this.scale) return;
+            var f = this._glSkinFrame || 0, W = this.canvasWidth || 1, H = this.canvasHeight || 1;
+            var cw = (P.canvas && P.canvas.width) || W;
+            var key = this.camX + ',' + this.camY + ',' + this.scale + ',' + W + 'x' + H + ',' + cw;
+            if (P.fxViewAt === f && P.fxViewCam === key) return;
             P.fxViewAt = f;
-            P.fxViewCam = this.camX + ',' + this.camY + ',' + this.scale;
-            var s = this.scale || 1, sx = 2 * s / this.canvasWidth, sy = 2 * s / this.canvasHeight, px = s * (P.canvas.width / this.canvasWidth);
+            P.fxViewCam = key;
+            var s = this.scale || 1, sx = 2 * s / W, sy = 2 * s / H, px = s * (cw / W);
             var u = P.fxView.uniforms, v = P.fxDisc.uniforms;
             u.u_viewCenter[0] = v.u_viewCenter[0] = this.camX;
             u.u_viewCenter[1] = v.u_viewCenter[1] = this.camY;
@@ -1186,10 +1202,12 @@
         },
         _lmPixiArcText(orig, ctx, str, x, y, radius, angle, stroke) {
             if (!ctx || !(ctx instanceof this._lmPixiCtxClass())) return orig.call(this, ctx, str, x, y, radius, angle, stroke);
-            if (!str || !str.length) return;
+            if (!str || !str.length || !(radius >= 0) || !Number.isFinite(angle)) return;
             var fm = /(\d+(?:\.\d+)?)px/.exec(ctx.font), fpx = fm ? +fm[1] : 10;
             var hw = radius + fpx * 1.5, q = Math.pow(2, Math.round(Math.log2(Math.max(0.01, (this.scale || 1) * (this.dpr || 1))) * 4) / 4);
+            if (!(hw > 0 && Number.isFinite(hw))) return;
             if (2 * hw * q > 1024) q = 1024 / (2 * hw);
+            if (!(q > 0)) return;
             var key = str + '\u0001' + ctx.font + '|' + radius.toFixed(1) + '|' + angle + '|' + (stroke ? 1 : 0) + '|' + ctx.fillStyle + '|' + ctx.strokeStyle + '|' + ctx.lineWidth + '|' + q.toFixed(3);
             var cache = this._lmPxArcs || (this._lmPxArcs = new Map()), cv = cache.get(key);
             if (!cv) {
@@ -1273,23 +1291,30 @@
             var e = B ? B.get(img) : null;
             var tex = e && e.tex;
             if (!e || !tex || tex.destroyed || e.w !== w || e.h !== h || e.u !== u || e.tile !== needTile) {
-                if (tex && !tex.destroyed && P) {
-                    (P.bigTexRetire || (P.bigTexRetire = [])).push(tex);
-                }
+                var oldTex = tex && !tex.destroyed && P ? tex : null;
+                var src = null, next = null;
                 try {
-                    var src = new X.ImageSource({ resource: img, autoGarbageCollect: false });
+                    src = new X.ImageSource({ resource: img, autoGarbageCollect: false });
                     if (needTile && src.style) src.style.addressMode = 'repeat';
-                    tex = new X.Texture({ source: src });
-                    e = { tex: tex, src: src, w: w, h: h, v: v, u: u, tile: needTile, at: f };
+                    next = new X.Texture({ source: src });
+                    e = { tex: next, src: src, w: w, h: h, v: v, u: u, tile: needTile, at: f };
                     if (B) B.set(img, e);
+                    tex = next;
                 } catch (err) {
+                    try {
+                        if (next && !next.destroyed) next.destroy(true);
+                        else if (src && !src.destroyed) src.destroy();
+                    } catch (cleanup) { }
                     return null;
                 }
+                if (oldTex) (P.bigTexRetire || (P.bigTexRetire = [])).push(oldTex);
             } else {
                 if (e.v !== v) {
                     try {
                         if (tex.source && typeof tex.source.update === 'function') tex.source.update();
-                    } catch (eu) { }
+                    } catch (eu) {
+                        return null;
+                    }
                     e.v = v;
                 }
                 e.at = f;

@@ -306,24 +306,27 @@
         _lmPixiOrdPass(cellsArray) {
             var P = this._lmPixi, f = this._glSkinFrame, O = this._lmPixiOrdBegin(P);
             var one = this._lmPxOne || (this._lmPxOne = [null]), ring = !!(window.legendmod && window.legendmod.multiBoxPlayerExists);
-            for (var i = 0; i < cellsArray.length; i++) {
-                var c = cellsArray[i];
-                if (!c || c.removed) continue;
-                var gpu = c._webglRendered, onFg = c._lmFgLab === f;
-                if (!gpu && !onFg) continue;
-                if (gpu) this._lmPixiOrdAdd(c);
-                if (onFg) {
-                    this._lmPixiSlotAdd(c);
-                    continue;
+            try {
+                for (var i = 0; i < cellsArray.length; i++) {
+                    var c = cellsArray[i];
+                    if (!c || c.removed) continue;
+                    var gpu = c._webglRendered, onFg = c._lmFgLab === f;
+                    if (!gpu && !onFg) continue;
+                    if (gpu) this._lmPixiOrdAdd(c);
+                    if (onFg) {
+                        this._lmPixiSlotAdd(c);
+                        continue;
+                    }
+                    /* its multibox ring over the body, under the labels (a cell of _lmGlMarks 0 gets it there) */
+                    if (ring && c._lmFgOk !== f) this._lmPixiRingOne(c);
+                    var m0 = this._lmTextBatchN || 0, fl = O.fl;
+                    one[0] = c;
+                    this._lmTextPassCells(one);
+                    this._lmPixiOrdText(O, O.fl === fl ? m0 : 0);
                 }
-                /* its multibox ring over the body, under the labels (a cell of _lmGlMarks 0 gets it there) */
-                if (ring && c._lmFgOk !== f) this._lmPixiRingOne(c);
-                var m0 = this._lmTextBatchN || 0, fl = O.fl;
-                one[0] = c;
-                this._lmTextPassCells(one);
-                this._lmPixiOrdText(O, O.fl === fl ? m0 : 0);
+            } finally {
+                one[0] = null;
             }
-            one[0] = null;
             this._lmPixiOrdFlush();
         },
         /* the union of the labels this cell queued from index m0 on, as a box of the run */
@@ -576,11 +579,51 @@
                 ls[i].filterArea = on ? P.replayArea : null;
             }
         },
+        _lmPixiRasterResize(S, X, nw, nh) {
+            var cv = document.createElement('canvas'), ctx = null, src = null, tex = null, sp = S.sprite, created = null;
+            var oldTex = sp && sp.texture, oldSrc = S.src, oldCv = S.canvas;
+            try {
+                cv.width = nw;
+                cv.height = nh;
+                ctx = cv.getContext('2d');
+                if (!ctx) throw new Error('Pixi ordered slot: no 2D context');
+                if (typeof this._lmPixiCanvasTexture === 'function') {
+                    var C = this._lmPixiCanvasTexture(cv, nw, nh);
+                    src = C.src;
+                    tex = C.tex;
+                } else {
+                    src = new X.CanvasSource({ resource: cv, width: nw, height: nh, resolution: 1, autoGarbageCollect: false });
+                    tex = new X.Texture({ source: src });
+                }
+                if (!sp) created = new X.Sprite(tex);
+                else sp.texture = tex;
+            } catch (e) {
+                try { if (sp && sp.texture === tex) sp.texture = oldTex; } catch (cleanup) { }
+                try { if (created && typeof created.destroy === 'function') created.destroy(); } catch (cleanup) { }
+                try {
+                    if (tex && !tex.destroyed) tex.destroy(true);
+                    else if (src && !src.destroyed) src.destroy();
+                } catch (cleanup) { }
+                cv.width = cv.height = 0;
+                throw e;
+            }
+            S.canvas = cv;
+            S.ctx = ctx;
+            S.src = src;
+            S.sprite = sp || created;
+            S.cw = nw;
+            S.ch = nh;
+            try {
+                if (oldTex && !oldTex.destroyed) oldTex.destroy(true);
+                else if (oldSrc && !oldSrc.destroyed) oldSrc.destroy();
+            } catch (cleanup) { }
+            if (oldCv && oldCv !== cv) oldCv.width = oldCv.height = 0;
+        },
         /* a cell Cell.draw draws over the cells this frame (its labels on the overlay: _lmLabelsOnFg):
          * a 2D canvas over its box on screen, drawn in this place of the cell order */
         _lmPixiSlotAdd(c) {
             var P = this._lmPixi, O = this._lmPxO, X = window.PIXI;
-            if (!O || !O.t) return;
+            if (!P || !O || !O.t) throw new Error('Pixi ordered slot: missing ordered state');
             var t = O.t, W = P.canvas.width, H = P.canvas.height, f = this._glSkinFrame;
             var s = this.scale || 1, g = c._lmGlowFg === f ? 60 / O.px : 0;
             var r = c.size * (1 + (typeof _EAT_PULSE_MAGNITUDE === 'number' ? _EAT_PULSE_MAGNITUDE : 0)), nick = c.targetNick;
@@ -609,31 +652,21 @@
                 y0 = Math.max(0, Math.floor(t.d * (c.y - hh) + t.f));
                 y1 = Math.min(H, Math.ceil(t.d * (c.y + hh) + t.f));
             }
+            if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) throw new Error('Pixi ordered slot: non-finite bounds');
             if (x1 <= x0 || y1 <= y0) return;
             var bw = x1 - x0, bh = y1 - y0, slots = P.slots || (P.slots = []), k = O.slotN++;
-            var S = slots[k] || (slots[k] = { canvas: document.createElement('canvas'), ctx: null, src: null, sprite: null, cw: 0, ch: 0, uw: 0, uh: 0 });
-            if (!S.ctx) S.ctx = /** @type {CanvasRenderingContext2D} */ (S.canvas.getContext('2d'));
-            if (!S.ctx) return;
+            var S = slots[k] || (slots[k] = { canvas: null, ctx: null, src: null, sprite: null, cw: 0, ch: 0, uw: 0, uh: 0 });
             /* the canvas follows the box (64 px steps): made again when the box does not fit, or
              * fills less than half of it (a slot once full screen, as for a chat line not laid out
              * yet, uploaded the whole screen every frame after) */
             var nw = Math.ceil(bw / 64) * 64, nh = Math.ceil(bh / 64) * 64;
-            S.lastF = f;
-            if (S.cw < bw || S.ch < bh || nw * nh * 2 < S.cw * S.ch) {
-                S.cw = nw;
-                S.ch = nh;
-                S.canvas.width = S.cw;
-                S.canvas.height = S.ch;
-                var old = S.src;
-                S.src = new X.CanvasSource({ resource: S.canvas, width: S.cw, height: S.ch, resolution: 1, autoGarbageCollect: false });
-                var tex = new X.Texture({ source: S.src });
-                if (!S.sprite) S.sprite = new X.Sprite(tex);
-                else S.sprite.texture = tex;
-                if (old) { try { old.destroy(); } catch (e) { } }
+            if (!S.ctx || !S.src || !S.sprite || S.cw < bw || S.ch < bh || nw * nh * 2 < S.cw * S.ch) {
+                this._lmPixiRasterResize(S, X, nw, nh);
             } else {
                 S.ctx.setTransform(1, 0, 0, 1, 0, 0);
                 S.ctx.clearRect(0, 0, Math.max(S.uw, bw), Math.max(S.uh, bh));
             }
+            S.lastF = f;
             S.uw = bw;
             S.uh = bh;
             var ctx = /** @type {any} */ (S.ctx);
@@ -658,10 +691,10 @@
         /* renderFrame's cell loop: the canvas of this cell's place (the frame's transform, moved to
          * the box), or null */
         _lmPixiSlotOf(c) {
-            var P = this._lmPixi, O = this._lmPxO;
-            if (!P || !O || !O.t || c._lmPxSlotF !== this._glSkinFrame || !P.slots) return null;
+            var P = this._lmPixi, O = this._lmPxO, f = this._glSkinFrame;
+            if (!P || !O || !O.t || c._lmPxSlotF !== f || !P.slots) return null;
             var S = P.slots[c._lmPxSlotK];
-            if (!S || !S.ctx) return null;
+            if (!S || !S.ctx || !S.src || !S.sprite || !S.used || S.lastF !== f) return null;
             var t = O.t, x = S.ctx;
             x.setTransform(t.a, t.b, t.c, t.d, t.e - S.ox, t.f - S.oy);
             x.globalAlpha = 1;
@@ -672,23 +705,35 @@
             var t = fg.getTransform();
             fg.setTransform(t.a, t.b, t.c, t.d, t.e - fg._lmPxOx, t.f - fg._lmPxOy);
         },
+        _lmPixiSlotFree(S) {
+            if (!S) return;
+            var sp = S.sprite, tx = sp && sp.texture;
+            try { if (sp && sp.parent) sp.parent.removeChild(sp); } catch (e) { }
+            try {
+                if (tx && !tx.destroyed) tx.destroy(true);
+                else if (S.src && !S.src.destroyed) S.src.destroy();
+            } catch (e) { }
+            try { if (sp && !sp.destroyed && typeof sp.destroy === 'function') sp.destroy(); } catch (e) { }
+            if (S.canvas) S.canvas.width = S.canvas.height = 0;
+            S.src = S.sprite = S.ctx = null;
+            S.used = false;
+        },
         /* before presenting: the slot canvases drawn on in this frame are uploaded; the last slots,
          * not used for 300 frames (a busy frame made them), are let go */
         _lmPixiSlotsSync(P) {
-            var O = this._lmPxO, sl = P.slots, f = this._glSkinFrame;
-            if (!sl || !O) return;
+            var sl = P.slots, f = this._glSkinFrame;
+            if (!sl) return;
             for (var k = 0; k < sl.length; k++) {
-                if (!sl[k].used) continue;
-                sl[k].used = false;
-                if (sl[k].src) sl[k].src.update();
+                var S = sl[k];
+                if (!S.used) continue;
+                S.used = false;
+                if (S.lastF === f && S.src) S.src.update();
             }
-            while (sl.length > O.slotN) {
-                var S = sl[sl.length - 1];
-                if (!(f - (S.lastF || 0) > 300)) break;
+            while (sl.length) {
+                var last = sl[sl.length - 1];
+                if (!(f - (last.lastF || 0) > 300)) break;
                 sl.pop();
-                if (S.sprite && S.sprite.parent) S.sprite.parent.removeChild(S.sprite);
-                try { if (S.src) S.src.destroy(); } catch (e) { }
-                S.canvas.width = S.canvas.height = 0;
+                this._lmPixiSlotFree(last);
             }
         },
         /* Roll back any partially queued or exposed cell-scene work on false/throw so Canvas2D fallback draws cleanly */
