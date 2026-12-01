@@ -1409,7 +1409,8 @@
         }
         function mbPlaceTrigger() {
             if (!bMb || bMb.hidden || mbGesture || mbOpen) return;
-            if (bMb.parentNode !== document.body) {
+            var inDrawer = typeof drawer !== 'undefined' && drawer && bMb.parentNode === drawer;
+            if (bMb.parentNode !== document.body && !inDrawer) {
                 bMb.style.position = 'relative';
                 bMb.style.left = '';
                 bMb.style.top = '';
@@ -1417,8 +1418,6 @@
                 if (!mbEditorOpen()) { bMb.style.visibility = ''; bMb.style.pointerEvents = ''; }
                 return;
             }
-            if (mbEditorOpen()) bMb.style.pointerEvents = '';
-            bMb.style.position = 'fixed';
             var v = mbViewport(), w = 48, h = 48, g = 8;
             /** @type {{ left: number, top: number, right: number, bottom: number }[]} */
             var obstacles = [];
@@ -1464,13 +1463,31 @@
                 var q = cand[j];
                 if (mbFits(q, v) && !obstacles.some(function (r) { return mbOverlaps(q, r, 6); })) { chosen = q; break; }
             }
-            bMb.style.visibility = chosen ? 'visible' : 'hidden';
-            bMb.style.pointerEvents = chosen ? '' : 'none';
             if (chosen) {
+                if (inDrawer) {
+                    document.body.appendChild(bMb);
+                    if (typeof layoutRefresh === 'function') layoutRefresh();
+                }
+                if (mbEditorOpen()) bMb.style.pointerEvents = '';
+                bMb.style.position = 'fixed';
+                bMb.style.visibility = 'visible';
+                bMb.style.pointerEvents = '';
                 bMb.style.left = Math.round(chosen.left) + 'px';
                 bMb.style.top = Math.round(chosen.top) + 'px';
+                bMb.style.opacity = mbOpacity();
+            } else if (typeof drawerInsert === 'function' && typeof drawer !== 'undefined' && drawer) {
+                if (!inDrawer) drawerInsert(bMb);
+                bMb.style.position = 'relative';
+                bMb.style.left = '';
+                bMb.style.top = '';
+                bMb.style.opacity = '';
+                if (!mbEditorOpen()) { bMb.style.visibility = ''; bMb.style.pointerEvents = ''; }
+                if (typeof layoutRefresh === 'function') layoutRefresh();
+            } else {
+                bMb.style.visibility = 'hidden';
+                bMb.style.pointerEvents = 'none';
+                bMb.style.opacity = mbOpacity();
             }
-            bMb.style.opacity = mbOpacity();
         }
         function syncMbManageBtn() {
             var btn = /** @type {HTMLButtonElement | null} */ (sp.querySelector('#lm-mb-manage'));
@@ -1588,11 +1605,11 @@
                 mbListen = true;
                 var E = window.LMEvents;
                 E.on('multiboxSwap', mbOnSwap);
-                E.on('playerAdded', function () { mbOnLifecycle(); });
-                E.on('playerRemoved', function () { mbOnLifecycle(); });
-                E.on('playerSpawned', function () { mbOnLifecycle(); });
-                E.on('playerDied', function () { mbOnLifecycle(); });
-                E.on('playerDisconnected', function () { mbOnLifecycle(); });
+                E.on('playerAdded', function (e) { mbOnLifecycle(e); });
+                E.on('playerRemoved', function (e) { mbOnLifecycle(e); });
+                E.on('playerSpawned', function (e) { mbOnLifecycle(e); });
+                E.on('playerDied', function (e) { mbOnLifecycle(e); });
+                E.on('playerDisconnected', function (e) { mbOnLifecycle(e); });
                 E.on('serverChange', function () { mbCancel(); mbClearAim(); syncMbIndicator(); });
             }
             mbSig = '';
@@ -2931,12 +2948,11 @@
             mStats.appendChild(massSpan);
             mStats.appendChild(dot);
 
-            var expanded = false;
             mStats.addEventListener('touchstart', function (e) {
                 e.preventDefault();
                 var orig = document.getElementById('stats-hud');
                 if (orig) {
-                    expanded = !expanded;
+                    var expanded = orig.style.getPropertyValue('display') !== 'block';
                     orig.style.setProperty('display', expanded ? 'block' : 'none', 'important');
                     /* the expanded stats (and the multibox roster in it) above the teamboard
                      * (#top5-hud), which sits over their top rows */

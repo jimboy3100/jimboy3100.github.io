@@ -394,6 +394,78 @@ for (const how of ['terminate', 'beforecalculation']) {
                 lockP6Out === '' && lockOtherOut === 'P6 -4100,-900' && staleOut === '' && tileOut === 'PT 100,200',
                 JSON.stringify({ rawAim, rotInactive, unMirrored, heldUnverified, clearedPt, followOut, lockP6Out, lockOtherOut, staleOut, tileOut }));
         }
+        /* #76 follow-up: real Spect.prototype.sendPosition DataView bytes, Full Map on/off/stall/recovery
+         * with mbInactive:'target', and removed-unit cleanup */
+        {
+            const e = env({ focus: null, mainAlive: true, units: 5, slots: true }), c = e.ctx, lm = c.legendmod, views = [];
+            c.defaultmapsettings = { mbInactive: 'target' };
+            c._now = 10000;
+            c.Date = class extends Date { static now() { return c._now; } };
+            c.setInterval = (f) => { c.tick = f; return 1; }; c.clearInterval = () => {};
+            const realSendPos = block(sp, '    sendPosition(x, y, hold) {');
+            const createV = block(sp, '    createView(value) {');
+            vm.runInContext(rule.join('\n') + '\nwindow.userBots = {};\nwindow.__views = [];\n' +
+                'var _lmC = (class { ' + cursorM + '\n' + aimM.join('\n') + '\n' + createV + '\n' + realSendPos + ' }).prototype;\n' +
+                'Unit.prototype.sendCursor = _lmC.sendCursor; Unit.prototype._lmAimSend = _lmC._lmAimSend;\n' +
+                'Unit.prototype._lmAimHeld = _lmC._lmAimHeld; Unit.prototype._lmKeepAim = _lmC._lmKeepAim;\n' +
+                'Unit.prototype._lmAimTarget = _lmC._lmAimTarget; Unit.prototype._lmCentreOk = _lmC._lmCentreOk;\n' +
+                'Unit.prototype._lmAimPtOk = _lmC._lmAimPtOk;\n' +
+                'Unit.prototype.createView = _lmC.createView; Unit.prototype.sendPosition = _lmC.sendPosition;\n' +
+                'Object.assign(Unit.prototype, { isSocketOpen() { return !!this.socket && this.socket.readyState === 1; },\n' +
+                '  convertX(x) { return this.worldToRawX(x); }, convertY(y) { return this.worldToRawY(y); },\n' +
+                '  rawToWorldX(rx) { return this.fixX < 0 ? -rx : rx; }, rawToWorldY(ry) { return this.fixY < 0 ? -ry : ry; },\n' +
+                '  worldToRawX(wx) { return this.fixX < 0 ? -wx : wx; }, worldToRawY(wy) { return this.fixY < 0 ? -wy : wy; },\n' +
+                '  sendMessage(dv) { window.__views.push({ slot: this.slotId, player: this.player, dv: dv }); return true; } });', c);
+            const p6 = e.unit(5);
+            Object.assign(p6, { slotId: 6, fixX: -1, fixY: 1, playerX: 2000, playerY: 500, connectionOpened: true, integrity: false, protocolKey: 0x01020304,
+                socket: { readyState: 1, OPEN: 1 }, _lmPosX: NaN, _lmPosY: NaN, _lmPosK: NaN, _lmPosAt: 0 });
+            const tile = new c.Unit({ number: 99, player: false });
+            Object.assign(tile, { slotId: 'T', player: false, active: false, playerX: 100, playerY: 200, connectionOpened: true, integrity: false, protocolKey: 0,
+                socket: { readyState: 1, OPEN: 1 }, _lmPosX: NaN, _lmPosY: NaN, _lmPosK: NaN, _lmPosAt: 0 });
+            c.spects.push(tile);
+            tile.sendCursor(); const tileTick = c.tick;
+            p6.sendCursor(); const p6Tick = c.tick;
+            const stepDv = (fn) => { c.__views.length = 0; c._now += 1100; fn(); return c.__views.map((v) => ({ slot: v.slot, player: v.player, op: v.dv.getUint8(0), x: v.dv.getInt32(1, true), y: v.dv.getInt32(5, true), k: v.dv.getUint32(9, true), len: v.dv.byteLength })); };
+
+            c.application.mbSelectPlayer(6);
+            lm.cursorX = 3200; lm.cursorY = -1400;
+            const actDv = stepDv(p6Tick);
+            c.application.mbSelectPlayer(1);
+            c.fullSpectator = true;
+            const fmOnDv = stepDv(p6Tick);
+            tile.playerX = -900; tile.playerY = 700;
+            const tileOnDv = stepDv(tileTick);
+            tile.socket.readyState = 3; // tile stalls
+            const tileStallDv = stepDv(tileTick);
+            tile.socket.readyState = 1; // tile recovers
+            tile.playerX = -450; tile.playerY = 350;
+            const tileRecDv = stepDv(tileTick);
+            c.fullSpectator = false;
+            p6.playerX = 4000; p6.playerY = 1200;
+            const fmOffDv = stepDv(p6Tick);
+
+            // Hold deduplication on unchanged inactive target within < 1000ms
+            c.__views.length = 0;
+            c._now += 40;
+            p6Tick();
+            const holdSkipCount = c.__views.length;
+
+            // Removed unit cleanup: clears active target / closes socket / stops emitting packets
+            p6.terminate('remove');
+            p6._lmRemoved = true;
+            p6.socket.readyState = 3;
+            const afterRemoveDv = stepDv(p6Tick);
+
+            check('#76 real Spect.sendPosition DataView bytes across Full Map on/off/stall/recovery & removed-unit cleanup',
+                actDv.length === 1 && actDv[0].op === 16 && actDv[0].len === 13 && actDv[0].x === -3200 && actDv[0].y === -1400 && actDv[0].k === 0x01020304 &&
+                fmOnDv.length === 1 && fmOnDv[0].x === -3200 && fmOnDv[0].y === -1400 &&
+                tileOnDv.length === 1 && tileOnDv[0].slot === 'T' && tileOnDv[0].x === -900 && tileOnDv[0].y === 700 &&
+                tileStallDv.length === 0 &&
+                tileRecDv.length === 1 && tileRecDv[0].x === -450 && tileRecDv[0].y === 350 &&
+                fmOffDv.length === 1 && fmOffDv[0].x === -3200 && fmOffDv[0].y === -1400 &&
+                holdSkipCount === 0 && afterRemoveDv.length === 0,
+                JSON.stringify({ actDv, fmOnDv, tileOnDv, tileStallDv, tileRecDv, fmOffDv, holdSkipCount, afterRemoveDv }));
+        }
     }
 }
 /* the event data is the documented one */

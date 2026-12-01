@@ -217,6 +217,7 @@ check('no multibox: a death stops it as before', stops === 4, stops);
 // ── multibox switcher & selector (#79): slot label/color, adaptive 2P/3P gestures, validation, placement
 {
   const mbSrc = cutIn(mob, '        /* ═══════════════════════════════════════════════════════\n         *  MULTIBOX — compact adaptive switcher & direct selector', '        /* optional team ping', 'LMmobile.js');
+  const evHandlers = Object.create(null);
   const mctx = {
     Math, Number, String, Boolean, Array, Object, Set, Map, RegExp, parseFloat, parseInt, isNaN,
     console,
@@ -225,7 +226,11 @@ check('no multibox: a death stops it as before', stops === 4, stops);
     lmMbStatus: null,
     lmMbPendingUnit: null,
     lmMbUnitValid: null,
-    LMEvents: { on() { }, off() { } },
+    LMEvents: {
+      on(t, fn) { (evHandlers[t] = evHandlers[t] || []).push(fn); },
+      off(t, fn) { if (evHandlers[t]) evHandlers[t] = evHandlers[t].filter((f) => f !== fn); },
+      emit(t, d) { (evHandlers[t] || []).forEach((fn) => fn(d)); }
+    },
     LMPractice: { on: false },
     application: {
       multiboxSwapped: [],
@@ -260,7 +265,9 @@ check('no multibox: a death stops it as before', stops === 4, stops);
     _nextT: 1,
     _timers: new Map(),
     _rafs: [],
-    mbStopClear() { },
+    mbStopT: null,
+    _mbStopClearCalls: 0,
+    mbStopClear() { mctx.mbStopT = null; mctx._mbStopClearCalls++; },
     mbClearAim() { },
     mbRebaseHeldAim() { },
     ctlHome() { },
@@ -338,7 +345,13 @@ check('no multibox: a death stops it as before', stops === 4, stops);
       setAttribute(k, v) { this.attributes[k] = String(v); },
       getAttribute(k) { return this.attributes[k]; },
       removeAttribute(k) { delete this.attributes[k]; },
-      appendChild(c) { c.parentNode = el; el.children.push(c); return c; },
+      appendChild(c) {
+        if (c.parentNode && Array.isArray(c.parentNode.children)) {
+          const idx = c.parentNode.children.indexOf(c);
+          if (idx >= 0) c.parentNode.children.splice(idx, 1);
+        }
+        c.parentNode = el; el.children.push(c); return c;
+      },
       contains(target) { return el === target || el.children.some((c) => c.contains(target)); },
       addEventListener(type, fn) { (el._listeners[type] = el._listeners[type] || []).push(fn); },
       removeEventListener(type, fn) {
@@ -598,6 +611,70 @@ check('no multibox: a death stops it as before', stops === 4, stops);
   mctx.application.multiboxSwapped = [];
   fire(bMb, 'click', { detail: 0 });
   check('keyboard click (detail=0) cycles multibox slot', mctx.application.multiboxSwapped.length === 1 && mctx.application.multiboxSwapped[0] === 'adj:1');
+
+  // #79 lifecycle event forwarding: e.active reaches mbOnLifecycle(e)
+  mctx.mbStopT = 77;
+  mctx._mbStopClearCalls = 0;
+  mctx.LMEvents.emit('playerSpawned', { active: false });
+  const inactiveKept = mctx.mbStopT === 77 && mctx._mbStopClearCalls === 0;
+  mctx.LMEvents.emit('playerSpawned', { active: true });
+  check('#79 lifecycle forwarding: active playerSpawned cancels mbStopT while inactive does not',
+    inactiveKept && mctx.mbStopT === null && mctx._mbStopClearCalls === 1,
+    inactiveKept + '/' + mctx.mbStopT + '/' + mctx._mbStopClearCalls);
+
+  // #79 utility-row drawer fallback when floating space is blocked, and return when space opens
+  setReg([[1, u1], [2, u2]], 1);
+  mctx.drawer = makeEl('div');
+  mctx.drawerInsert = (el2) => mctx.drawer.appendChild(el2);
+  let layoutRefreshes = 0;
+  mctx.layoutRefresh = () => { layoutRefreshes++; };
+  const prevJoyZone = mctx.joyZone;
+  mctx.joyZone = { l: -20, t: -20, r: 980, b: 580 };
+  mctx._mb.mbPlaceTrigger();
+  const inDrawerFallback = bMb.parentNode === mctx.drawer && bMb.style.position === 'relative' && bMb.style.visibility === '';
+  mctx.joyZone = prevJoyZone;
+  mctx._mb.mbPlaceTrigger();
+  const backFloating = bMb.parentNode === mctx.document.body && bMb.style.position === 'fixed' && bMb.style.visibility === 'visible';
+  mctx.drawer = undefined; mctx.drawerInsert = undefined; mctx.layoutRefresh = undefined;
+  check('#79 mbPlaceTrigger falls back into utility drawer when space is blocked and restores floating placement when free',
+    inDrawerFallback && backFloating && layoutRefreshes >= 2,
+    JSON.stringify({ inDrawerFallback, backFloating, layoutRefreshes }));
+
+  // #79 #lm-stats + mbManageAction stay synchronized on DOM display state
+  {
+    const mStatsEl = makeEl('div');
+    const origStats = makeEl('div');
+    const spEl = { classList: makeClassList() };
+    const stH = cutIn(mob, "            mStats.addEventListener('touchstart', function (e) {", '            /* position #lm-stats', 'LMmobile.js');
+    const mgH = body(mob, '        function mbManageAction() {');
+    const sctx = {
+      mStats: mStatsEl,
+      sp: spEl,
+      rootL: { style: { opacity: '' } },
+      leftOpacity: () => '0.55',
+      prefs: { mbVisibility: 'auto' },
+      mbAttachedCount: () => 2,
+      syncMbIndicator() { },
+      defaultmapsettings: { showStats: true },
+      application: { displayStats() { } },
+      document: { getElementById: (id) => (id === 'stats-hud' ? origStats : null) }
+    };
+    sctx.window = sctx;
+    vm.createContext(sctx);
+    vm.runInContext(stH + '\n' + mgH, sctx);
+    const touchStats = () => sctx.mStats._listeners.touchstart.forEach((fn) => fn({ preventDefault() { } }));
+    sctx.mbManageAction();
+    const afterManageOpen = origStats.style.getPropertyValue('display');
+    touchStats();
+    const afterBadgeTap = origStats.style.getPropertyValue('display');
+    touchStats();
+    const afterBadgeReopen = origStats.style.getPropertyValue('display');
+    sctx.mbManageAction();
+    const afterManageClose = origStats.style.getPropertyValue('display');
+    check('#79 #lm-stats badge and mbManageAction toggle #stats-hud cleanly without one-tap desync',
+      afterManageOpen === 'block' && afterBadgeTap === 'none' && afterBadgeReopen === 'block' && afterManageClose === 'none',
+      JSON.stringify({ afterManageOpen, afterBadgeTap, afterBadgeReopen, afterManageClose }));
+  }
 }
 
 // ── decision 8: the phone buttons while the main player (P1) is dead or spectating. The real Split,
