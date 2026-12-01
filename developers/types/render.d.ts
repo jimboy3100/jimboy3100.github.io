@@ -249,6 +249,10 @@ interface LmPixiState {
     lost: boolean;
     renderer: unknown;
     food: unknown;
+    /* 2D calls on #canvas this frame (the bridge is uploaded only with some); drawImage calls outside the canvas of cells with the centre off screen (render-frame.js: inkClip, inkOff) */
+    ink?: number;
+    inkOff?: number;
+    inkClip?: boolean;
     [k: string]: unknown;
 }
 type LmGlWhyCodes = {

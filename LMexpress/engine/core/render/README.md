@@ -107,7 +107,9 @@ A third backend, PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`), chosen b
   clips) is counted (`P.fxMiss`): those callers stay on `#canvas` (waves, battle royale, the border
   glow) or the overlay (the marks `Cell.draw` puts there outside the ordered mode). The fading removed
   cells stay on `#canvas` as on WebGL. The bridge is uploaded only in a frame that drew on `#canvas`
-  (`P.ink` counts its 2D calls).
+  where it can be seen (`P.ink` counts its 2D calls; cells wholly off screen are not drawn,
+  `_lmCellOffScreen`; a `drawImage` of a kept cell with its centre off screen that lands outside the
+  canvas is not counted: `P.inkOff`, `_lmPixiInkOut`).
 - Ordered mode (P7, `render-pixi-cells.js`): a frame WebGL hands to Canvas2D for the order of what is
   drawn (`alpha`, `cellShadows`, `replay`, the `covered*` marks, `mbShadow`, `merge`, `chatNew`,
   `ownLabel`, `cinematic`) is checked again as an ordered one (`_lmPixiCanScene`, `_lmPxOrd`) and drawn

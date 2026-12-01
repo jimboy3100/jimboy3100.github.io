@@ -238,19 +238,52 @@
         },
         /* The 2D draw calls on #canvas are counted (P.ink: this frame, P.inkN: all): renderFrame
          * clears it at the start of every frame, so in a frame without one it is empty and the
-         * bridge is neither uploaded nor drawn. */
+         * bridge is neither uploaded nor drawn. While P.inkClip is set (renderFrame: a cell whose
+         * centre is off screen) a drawImage wholly outside the canvas is not counted (P.inkOff). */
         _lmPixiInk(P) {
-            var ctx = this.canvas && this.canvas.getContext('2d');
+            var ctx = this.canvas && this.canvas.getContext('2d'), self = this;
             if (!ctx || ctx._lmPxInk) return;
             ctx._lmPxInk = true;
             ['fill', 'stroke', 'fillRect', 'strokeRect', 'fillText', 'strokeText', 'drawImage', 'putImageData'].forEach(function (k) {
                 var f = ctx[k];
                 if (typeof f !== 'function') return;
-                ctx[k] = function () {
+                ctx[k] = k === 'drawImage' ? function () {
+                    if (P.inkClip && self._lmPixiInkOut(ctx, arguments)) P.inkOff = (P.inkOff || 0) + 1;
+                    else P.ink = (P.ink || 0) + 1;
+                    return f.apply(ctx, arguments);
+                } : function () {
                     P.ink = (P.ink || 0) + 1;
                     return f.apply(ctx, arguments);
                 };
             });
+        },
+        /* a drawImage (its arguments a) that covers no pixel of ctx's canvas: its destination
+         * rectangle through the current transform, and its shadow (moved by the shadow offset and
+         * grown by twice the blur: canvas pixels, the transform does not apply), lie a pixel or more
+         * outside it; a filter or composite operation that reaches past the rectangle: not tested */
+        _lmPixiInkOut(ctx, a) {
+            var n = a.length, img = a[0], x, y, w, h;
+            if (n === 5) { x = a[1]; y = a[2]; w = a[3]; h = a[4]; }
+            else if (n === 9) { x = a[5]; y = a[6]; w = a[7]; h = a[8]; }
+            else if (n === 3 && img) {
+                x = a[1]; y = a[2];
+                w = img.naturalWidth || img.videoWidth || img.displayWidth || img.width;
+                h = img.naturalHeight || img.videoHeight || img.displayHeight || img.height;
+            } else return false;
+            if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(w) && Number.isFinite(h))) return false;
+            if (ctx.globalCompositeOperation !== 'source-over' || ctx.filter !== 'none') return false;
+            var m = ctx.getTransform(), W = ctx.canvas.width, H = ctx.canvas.height;
+            var x0 = m.a * x + m.c * y + m.e, y0 = m.b * x + m.d * y + m.f, ax = m.a * w, ay = m.b * w, cx = m.c * h, cy = m.d * h;
+            var lx = x0 + Math.min(0, ax) + Math.min(0, cx), hx = x0 + Math.max(0, ax) + Math.max(0, cx);
+            var ly = y0 + Math.min(0, ay) + Math.min(0, cy), hy = y0 + Math.max(0, ay) + Math.max(0, cy);
+            var sb = ctx.shadowBlur, ox = ctx.shadowOffsetX, oy = ctx.shadowOffsetY;
+            if (sb || ox || oy) {
+                var g = 2 * (sb > 0 ? sb : 0) + 2;
+                lx = Math.min(lx, lx + ox) - g; hx = Math.max(hx, hx + ox) + g;
+                ly = Math.min(ly, ly + oy) - g; hy = Math.max(hy, hy + oy) + g;
+                if (!(Number.isFinite(lx) && Number.isFinite(hx) && Number.isFinite(ly) && Number.isFinite(hy))) return false;
+            }
+            return hx < -1 || lx > W + 1 || hy < -1 || ly > H + 1;
         },
         /* before presenting: the bridge takes this frame's pixels (a new source after a resize) */
         _lmPixiBridgeSync(B) {
@@ -314,6 +347,7 @@
             }
             P.inkN = (P.inkN || 0) + (P.ink || 0);
             P.ink = 0;
+            P.inkClip = false;
             /* the arenas start empty (_lmPxArena) */
             if (P.arenas) for (var an in P.arenas) P.arenas[an].n = 0;
             /* the skin arrays: made again after WebGL was off for a while (_lmGlSkinRelease) */

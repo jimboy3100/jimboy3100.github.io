@@ -2402,6 +2402,13 @@
                 /* branch pixi-renderer, ordered mode: the cells with a canvas of their own (_lmPixiSlotOf) */
                 var _pxSlots = !!(unifiedWebGLWorldOK && this._lmPixi && this._lmPxSlots), _pxFg0 = this._foregroundCtx;
                 var _dcSt = this._lmCellCullFrame(), _dcCull = _dcSt.on;
+                /* branch pixi-renderer: a cell the cull above keeps with its centre off the screen (_dcSt's
+                 * box) is drawn because its margins (rings, hats, nick, teammate indicator) may reach the
+                 * screen. Each drawImage of it that covers no pixel of #canvas is not counted as ink
+                 * (P.inkClip, _lmPixiInkOut: transform, shadow, composite; P.inkOff instead), so a frame
+                 * whose only #canvas draws land outside it does not upload the bridge (_lmPixiPresent). Only
+                 * these cells are tested: the test reads the 2D transform, ~1 us a call. */
+                var _pxInk = _dcCull && this._lmPixi && this._lmPixi.bridge ? this._lmPixi : null;
                 for (
                     var cellDrawIndex = 0;
                     cellDrawIndex <
@@ -2431,6 +2438,8 @@
                      * the canvas of its place in the PixiJS cell order (_lmPixiSlotOf; null: none) */
                     var _pxSl = _pxSlots ? this._lmPixiSlotOf(drawCell) : null;
                     if (_pxSlots) this._foregroundCtx = _pxSl;
+                    if (_pxInk) _pxInk.inkClip = !drawCell._webglRendered &&
+                        (drawCell.x < _dcSt.minX || drawCell.x > _dcSt.maxX || drawCell.y < _dcSt.minY || drawCell.y > _dcSt.maxY);
                     this.drawLegendWorldDeformedCanvasCell(
                         drawCell,
                         _pxSl && !drawCell._webglRendered ? _pxSl :
@@ -2441,6 +2450,7 @@
                          * this.ctx it was under them). */
                         _lmFgOn && !drawCell._webglRendered && this._lmLabelsOnFg(drawCell) ? _lmFxCtx : this.ctx
                     );
+                    if (_pxInk) _pxInk.inkClip = false;
 
 
                     if (

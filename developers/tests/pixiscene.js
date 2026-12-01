@@ -201,6 +201,34 @@ D._lmPixiPresent();
 check('present of a frame that drew nothing on #canvas (it is cleared at the frame start): no upload, the bridge hidden, one stage render',
     renders.length === 3 && renders[2].container === P.stage && P.bridge.sprite.visible === false && D.canvas.style.filter === 'opacity(0)');
 
+/* the #canvas counter: a drawImage of an off-screen cell (P.inkClip) that covers no canvas pixel is
+ * not ink; anything that may reach the canvas still is (part inside, shadow, rotation, other calls) */
+{
+    const IP = {}, M = { a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 }, cv = { width: 200, height: 100 };
+    const ic = { canvas: cv, shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, globalCompositeOperation: 'source-over', filter: 'none',
+        getTransform: () => M, drawImage() { }, fill() { } };
+    cv.getContext = () => ic;
+    D._lmPixiInk.call(Object.assign(Object.create(D), { canvas: cv }), IP);
+    const img = { width: 10, height: 10 };
+    const ink = (fn) => { IP.ink = 0; IP.inkOff = 0; fn(); return IP.ink + '/' + IP.inkOff; };
+    const res = [
+        ink(() => { IP.inkClip = true; ic.drawImage(img, -20, 5, 10, 10); }),
+        ink(() => { IP.inkClip = false; ic.drawImage(img, -20, 5, 10, 10); }),
+        ink(() => { IP.inkClip = true; ic.drawImage(img, -8, 5, 10, 10); }),
+        ink(() => { IP.inkClip = true; ic.drawImage(img, 101, 5); }),
+        ink(() => { IP.inkClip = true; ic.drawImage(img, 0, 0, 10, 10, 50, 51, 10, 10); }),
+        ink(() => { IP.inkClip = true; ic.drawImage(img, -12, 5, 10, 10); }),
+        ink(() => { IP.inkClip = true; ic.shadowBlur = 4; ic.drawImage(img, -12, 5, 10, 10); ic.shadowBlur = 0; }),
+        ink(() => { IP.inkClip = true; ic.shadowBlur = 4; ic.drawImage(img, -20, 5, 10, 10); ic.shadowBlur = 0; }),
+        ink(() => { IP.inkClip = true; ic.shadowOffsetX = 30; ic.drawImage(img, -20, 5, 10, 10); ic.shadowOffsetX = 0; }),
+        ink(() => { IP.inkClip = true; ic.globalCompositeOperation = 'copy'; ic.drawImage(img, -20, 5, 10, 10); ic.globalCompositeOperation = 'source-over'; }),
+        ink(() => { IP.inkClip = true; M.c = 4; ic.drawImage(img, -20, 5, 10, 10); M.c = 0; }),
+        ink(() => { IP.inkClip = true; ic.fill(); })
+    ].join(' ');
+    check('#canvas ink: a drawImage off the canvas while P.inkClip is not counted; partly inside, without the flag, a shadow or composite reaching it, a rotation onto it, a fill are',
+        res === '0/1 1/0 1/0 0/1 0/1 0/1 1/0 0/1 1/0 1/0 1/0 1/0', res);
+}
+
 /* PixiJS cannot run: the default renderer is set up */
 r = runSetCanvas('?renderer=pixi');
 const fcalls = [];
