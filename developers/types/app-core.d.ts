@@ -65,6 +65,15 @@ interface LmMbRosterHeld {
     id: number; mouse: boolean; x: number; y: number; dx: number; dy: number; w: number; h: number; s: number;
     left: number; top: number; moved: boolean; was: string[][] | null; end: ((ok: boolean) => void) | null;
 }
+/* a mobile roster touch transaction captured on touchstart before delayed redraw */
+interface LmMbRosterTap {
+    id: number; x: number; y: number;
+    kind: 'select' | 'remove' | 'off' | 'add';
+    slot: number; node: Element;
+    main: LmConnection; session: number;
+    p: LmConnection | LmMbUnit | null;
+    epoch: number; gen: number; revision: number; count: number;
+}
 /* a leaderboard column element with the HTML last written to it */
 type LmLbHud = HTMLElement & { _lmHtml?: string };
 /* engine/core/app/app-skins.js: a teamboard picture is an image or a cached canvas; a canvas has no
@@ -150,6 +159,10 @@ interface LmApplication {
     _lmMbRosterBind(): void;
     _lmMbRosterBox(): HTMLElement | null;
     _lmMbRosterPaint(h: string): void;
+    _lmMbRosterAction(target: Element | null): { kind: 'select' | 'remove' | 'off' | 'add'; slot: number; node: Element } | null;
+    _lmMbRosterTapValid(k: LmMbRosterTap | null | undefined): boolean;
+    _lmMbRosterTapCancel(): void;
+    _lmMbRosterTapCommit(k: LmMbRosterTap): boolean;
     _lmMbRosterDrag(e: PointerEvent): void;
     _lmMbRosterReset(): void;
     _lmMbRosterFree(): void;
@@ -160,6 +173,7 @@ interface LmApplication {
     _lmMbRosterSize?: string | null;
     _lmMbRosterAt?: { left: number; top: number } | null;
     _lmMbRosterHeld?: LmMbRosterHeld | null;
+    _lmMbRosterTap?: LmMbRosterTap | null;
     _lmMbRosterTapAt?: number;
     _lmRainbowApplied?: boolean;
     blockPopups(): void;

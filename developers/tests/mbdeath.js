@@ -1413,6 +1413,7 @@ function death(o) {
  * LMHudEditor.place), a double click on the handle puts it back (_lmMbRosterReset), a locked box stays */
 {
     const names = ['        _lmMbRosterHtml() {', '        _lmMbRosterBind() {', '        _lmMbRosterBox() {', '        _lmMbRosterPaint(h) {', '        _lmMbRosterDrag(e) {',
+        '        _lmMbRosterAction(target) {', '        _lmMbRosterTapValid(k) {', '        _lmMbRosterTapCancel() {', '        _lmMbRosterTapCommit(k) {',
         '        _lmMbRosterReset() {', '        _lmMbRosterFree() {'];
     const ms = names.map((n) => block(v4, n)), g1e = block(v4, 'function _lmG1e(s) {');
     const heSrc = read(_lmResolvePath('ogario/modules/' + ('hudeditor.js')));
@@ -1607,6 +1608,160 @@ function death(o) {
         check('    ... six chips wider than the screen wrap inside it (the box at most the screen wide, the chips one by one)',
             /#lm-mb-roster\{[^}]*width:max-content[^}]*max-width:100vw/.test(rcss) && /#lm-mb-roster \.lm-mb-roster\{[^}]*white-space:normal/.test(rcss) && /\.lm-mb-chip\{[^}]*white-space:nowrap/.test(rcss), rcss.slice(0, 80));
         app._lmMbRosterReset();
+        /* MB-M18: mobile roster touch transaction with real parent/contains/closest/elementFromPoint DOM nodes */
+        {
+            const mDocL = [], mWinL = [], mCalls = [];
+            const mkNode = (tag, attrs) => {
+                const style = {}, children = [];
+                const node = {
+                    tagName: tag, style, attrs: Object.assign({}, attrs || {}), children, parentNode: null, _vis: true,
+                    setAttribute(k, v) { node.attrs[k] = String(v); },
+                    getAttribute(k) { return k in node.attrs ? node.attrs[k] : null; },
+                    hasAttribute(k) { return k in node.attrs; },
+                    appendChild(c) { c.parentNode = node; children.push(c); return c; },
+                    removeChild(c) { const idx = children.indexOf(c); if (idx >= 0) children.splice(idx, 1); c.parentNode = null; },
+                    contains(other) { for (let cur = other; cur; cur = cur.parentNode) if (cur === node) return true; return false; },
+                    closest(sel) {
+                        const cls = sel.startsWith('.') ? sel.slice(1) : null;
+                        const att = !cls && /^\[([^\]]+)\]$/.exec(sel);
+                        for (let cur = node; cur; cur = cur.parentNode) {
+                            if (cls && String(cur.className || '').split(/\s+/).includes(cls)) return cur;
+                            if (att && cur.attrs && att[1] in cur.attrs) return cur;
+                        }
+                        return null;
+                    },
+                    getClientRects() { return node._vis && style.display !== 'none' ? [{ left: 0, top: 0, width: 100, height: 44 }] : []; },
+                    getBoundingClientRect() { return { left: 10, top: 10, width: 200, height: 44, right: 210, bottom: 54 }; }
+                };
+                return node;
+            };
+            const mHead = mkNode('HEAD'), mHost = mkNode('DIV');
+            const mBox = mkNode('DIV'); mBox.id = 'lm-mb-roster';
+            const mGrip = mkNode('SPAN'); mGrip.className = 'lm-mb-grip';
+            const mWrap = mkNode('DIV'); mWrap.className = 'lm-mb-chips';
+            let innerWrites = 0;
+            let _rawH = '';
+            Object.defineProperty(mWrap, 'innerHTML', {
+                get() { return _rawH; },
+                set(v) { _rawH = String(v); innerWrites++; }
+            });
+            mBox.appendChild(mGrip); mBox.appendChild(mWrap); mBox.firstChild = mGrip; mBox.lastChild = mWrap; mHost.appendChild(mBox);
+            let hitTarget = null;
+            const mDoc = {
+                head: mHead, documentElement: { clientWidth: 1280, clientHeight: 720 }, hidden: false,
+                createElement: (t) => mkNode(t),
+                getElementById: (id) => (id === 'overlays-hud' ? mHost : null),
+                elementFromPoint: () => hitTarget,
+                addEventListener: (type, fn) => mDocL.push({ type, fn })
+            };
+            const mCtx = {
+                console: { log: noop, warn: noop }, Date, Math, Object, Array, Number, String, isFinite, toastr: {},
+                document: mDoc, innerWidth: 1280, innerHeight: 720, LM_IS_MOBILE: true, lmIsEmulatedMouse: () => false,
+                addEventListener: (t, fn) => mWinL.push({ type: t, fn }),
+                setTimeout: (f) => { f(); return 1; }, clearTimeout: noop, setInterval: () => 1, clearInterval: noop
+            };
+            mCtx.window = mCtx;
+            vm.createContext(mCtx);
+            vm.runInContext(v4.slice(a, b) + '\n' + g1e + '\nfunction lmT(k) { return k; }\n' +
+                v4.slice(v4.indexOf('var LM_MB_RING_DEFAULT_COLORS'), v4.indexOf('var LM_MB_RING_SIZE', v4.indexOf('var LM_MB_RING_DEFAULT_COLORS'))) + '\n' +
+                block(v4, 'function lmMultiboxControlledPlayer(') + '\n' +
+                'var defaultmapsettings = window.defaultmapsettings = { multiboxAmount: 4 };\n' +
+                'var legendmod = window.legendmod = { play: true, _connectSeq: 1, playerMass: 1000, multiBoxPlayerExists: true };\n' +
+                'var application = window.application = {' + ms.join(',\n') + ',\n' +
+                ' mbSelectPlayer(s) { mCalls.push("sel" + s); }, mbAddPlayer() { mCalls.push("add"); }, mbRemovePlayer(s) { mCalls.push("rm" + s); }, mbDisable() { mCalls.push("off"); } };',
+                Object.assign(mCtx, { mCalls }));
+            const mApp = mCtx.application, mReg = mCtx.lmMbPlayers;
+            mApp._lmMbMobileRoster = true; mApp._lmMbRosterEl = mBox; mApp._lmMbRosterBind();
+            const mkUnit = (slot, mass) => {
+                const r = mReg.reserve();
+                const u = { number: slot + 10, player: true, slotId: r.slotId, slotEpoch: r.slotEpoch, active: true, playerMass: mass, socket: {}, connectionGeneration: 1, connectionOpened: true, _lmSpawnedOnce: true };
+                mReg.attach(u); mCtx.spects.push(u); return u;
+            };
+            mkUnit(2, 200); mkUnit(3, 300); const mp4 = mkUnit(4, 400);
+            const makeNodes = () => {
+                mWrap.children.length = 0;
+                const chip2 = mkNode('SPAN', { 'data-lm-mb-slot': '2' }); chip2.className = 'lm-mb-chip';
+                const off2 = mkNode('SPAN', { 'data-lm-mb-off': '1' }); off2.className = 'lm-mb-x';
+                const chip4 = mkNode('SPAN', { 'data-lm-mb-slot': '4' }); chip4.className = 'lm-mb-chip';
+                const rm4 = mkNode('SPAN', { 'data-lm-mb-rm': '4' }); rm4.className = 'lm-mb-x';
+                const addN = mkNode('SPAN', { 'data-lm-mb-add': '1' }); addN.className = 'lm-mb-chip lm-mb-add';
+                chip2.appendChild(off2); chip4.appendChild(rm4);
+                mWrap.appendChild(chip2); mWrap.appendChild(chip4); mWrap.appendChild(addN);
+                return { chip2, off2, chip4, rm4, addN };
+            };
+            let nodes = makeNodes();
+            const paintM = () => mApp._lmMbRosterPaint(mApp._lmMbRosterHtml());
+            paintM();
+            const onMDoc = (e) => { mDocL.filter((l) => l.type === e.type).forEach((l) => l.fn(e)); return e; };
+            const touchEv = (type, target, t) => ({ type, target, changedTouches: [t], cancelable: true, prevented: false, stopped: false,
+                preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } });
+            const pt = (id, x, y) => ({ identifier: id, clientX: x, clientY: y });
+            /* 1. P4 remove holds DOM through 250ms mass refresh, commits once, suppresses compat click */
+            const w0 = innerWrites, hBefore = mApp._lmMbRosterLast;
+            hitTarget = nodes.rm4;
+            onMDoc(touchEv('touchstart', nodes.rm4, pt(41, 50, 20)));
+            mp4.playerMass += 123; paintM();
+            const frozePaint = mApp._lmMbRosterLast === hBefore && innerWrites === w0 && !!mApp._lmMbRosterTap;
+            onMDoc(touchEv('touchend', nodes.rm4, pt(41, 51, 21)));
+            mCtx.lmIsEmulatedMouse = () => true;
+            onMDoc({ type: 'click', target: nodes.rm4, detail: 1, cancelable: true, preventDefault() { }, stopPropagation() { } });
+            mCtx.lmIsEmulatedMouse = () => false;
+            check('MB-M18 mobile roster: freeze holds DOM through mass refresh, commits rm4 once, suppresses compatibility click',
+                frozePaint && mCalls.join() === 'rm4', frozePaint + ' ' + mCalls.join());
+            /* 2. Slot epoch replaced mid-touch rejects remove */
+            mCalls.length = 0; paintM();
+            onMDoc(touchEv('touchstart', nodes.rm4, pt(42, 50, 20)));
+            mp4.slotEpoch++;
+            onMDoc(touchEv('touchend', nodes.rm4, pt(42, 50, 20)));
+            check('    ... slotEpoch change mid-touch cancels stale remove', mCalls.length === 0 && !mApp._lmMbRosterTap, mCalls.join());
+            mp4.slotEpoch = 1;
+            /* 3. Other finger lifting leaves roster touch alive; releasing over chip4 instead of rm4 or moving >10px aborts */
+            onMDoc(touchEv('touchstart', nodes.rm4, pt(43, 50, 20)));
+            onMDoc(touchEv('touchend', nodes.rm4, pt(99, 10, 10)));
+            const aliveAfterOther = !!mApp._lmMbRosterTap;
+            hitTarget = nodes.chip4;
+            onMDoc(touchEv('touchend', nodes.rm4, pt(43, 50, 20)));
+            const abortedActionSwap = mCalls.length === 0 && !mApp._lmMbRosterTap;
+            hitTarget = nodes.rm4;
+            onMDoc(touchEv('touchstart', nodes.rm4, pt(44, 50, 20)));
+            onMDoc(touchEv('touchmove', nodes.rm4, pt(44, 70, 20)));
+            onMDoc(touchEv('touchend', nodes.rm4, pt(44, 50, 20)));
+            check('    ... unrelated finger ignored; nested action switch (rm4->chip4) and >10px move cancel without committing',
+                aliveAfterOther && abortedActionSwap && mCalls.length === 0);
+            /* 4. Add invalidates when capacity drops; sole secondary off commits at count===2 and rejects when count grows to 3 */
+            onMDoc(touchEv('touchstart', nodes.addN, pt(45, 80, 20)));
+            mCtx.defaultmapsettings.multiboxAmount = 1;
+            hitTarget = nodes.addN;
+            onMDoc(touchEv('touchend', nodes.addN, pt(45, 80, 20)));
+            const addAborted = mCalls.length === 0;
+            mCtx.defaultmapsettings.multiboxAmount = 4;
+            [...mReg.ordered].filter((u) => u.slotId >= 3).forEach((u) => { mReg.release(u.slotId, u.slotEpoch); mCtx.spects.splice(mCtx.spects.indexOf(u), 1); });
+            paintM();
+            hitTarget = nodes.off2;
+            onMDoc(touchEv('touchstart', nodes.off2, pt(46, 30, 20)));
+            mkUnit(3, 300);
+            onMDoc(touchEv('touchend', nodes.off2, pt(46, 30, 20)));
+            const offAbortedOnAdd = mCalls.length === 0;
+            [...mReg.ordered].filter((u) => u.slotId >= 3).forEach((u) => { mReg.release(u.slotId, u.slotEpoch); mCtx.spects.splice(mCtx.spects.indexOf(u), 1); });
+            onMDoc(touchEv('touchstart', nodes.off2, pt(47, 30, 20)));
+            onMDoc(touchEv('touchend', nodes.off2, pt(47, 30, 20)));
+            check('    ... add aborted on lowered capacity; off rejected when 3rd player arrives, commits when sole secondary',
+                addAborted && offAbortedOnAdd && mCalls.join() === 'off', mCalls.join());
+            /* 5. Hide clears pending tap and leaves paint unfrozen on reshow; desktop click still commits when LM_IS_MOBILE=false */
+            mCalls.length = 0; paintM();
+            onMDoc(touchEv('touchstart', nodes.chip2, pt(48, 20, 20)));
+            mApp._lmMbRosterPaint('');
+            const clearedOnHide = !mApp._lmMbRosterTap && mBox.style.display === 'none';
+            mApp._lmMbMobileRoster = true;
+            mCtx.legendmod.playerMass = 2222;
+            paintM();
+            const refreshedOnShow = mBox.style.display === 'block' && /2222/.test(mWrap.innerHTML);
+            onMDoc(touchEv('touchend', nodes.chip2, pt(48, 20, 20)));
+            mCtx.LM_IS_MOBILE = false;
+            onMDoc({ type: 'click', target: nodes.chip2, detail: 1, cancelable: true, preventDefault() { }, stopPropagation() { } });
+            check('    ... hide cancels tap and allows reshow repaint; desktop click still selects when LM_IS_MOBILE=false',
+                clearedOnHide && refreshedOnShow && mCalls.join() === 'sel2', mCalls.join());
+        }
     }
 }
 /* 5d. multibox off from the hotkey command (hk-multiboxOff, no default key) on the real scene: the

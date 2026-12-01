@@ -186,6 +186,7 @@
         'background:rgba(1,217,204,.25);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 25%,transparent);border-radius:2px;outline:none;margin-top:4px}' +
         '#lm-sp #lm-ed-open,#lm-sp #lm-mb-manage{min-height:40px;border-radius:var(--lm-radius,6px);border:1.5px solid rgba(1,217,204,.55);border:1.5px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 55%,transparent);' +
         'background:rgba(1,217,204,.16);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 16%,transparent);color:#fff;font:700 12px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);cursor:pointer}' +
+        '#lm-sp #lm-mb-manage{min-height:44px}' +
         '#lm-sp select{background:rgba(0,24,44,.9);color:#fff;border:1px solid rgba(1,217,204,.4);border-radius:4px;font:600 11px/1.2 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);max-width:110px;padding:2px 4px}' +
         '#lm-sp input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;' +
         'width:18px;height:18px;border-radius:50%;background:var(--lm-mc,#01d9cc);cursor:pointer;' +
@@ -357,8 +358,9 @@
         '.lm-mb-mobile-chip[data-state=offline]::after{background:#888}' +
         '.lm-menu #lm-mb-mobile,.lm-menu #lm-mb-mobile *,.lm-menu #lm-mb-mobile-picker,.lm-menu #lm-mb-mobile-picker *{pointer-events:none!important}' +
         /* Enlarge mobile management roster targets and keep remove/off separated from slot select */
-        '#lm-mb-roster .lm-mb-chip{padding:4px 10px;min-height:32px;line-height:24px;margin:2px 6px 2px 0}' +
-        '#lm-mb-roster .lm-mb-x{display:inline-block;padding:4px 8px;margin-left:8px;min-width:24px;text-align:center}' +
+        '#lm-mb-roster .lm-mb-chip{box-sizing:border-box;display:inline-flex;align-items:center;padding:0 6px;gap:4px;min-height:44px;line-height:24px;margin:2px 6px 2px 0}' +
+        '#lm-mb-roster .lm-mb-x{box-sizing:border-box;display:inline-grid;place-items:center;padding:0;margin-left:4px;min-width:44px;min-height:44px;text-align:center}' +
+        '#lm-mb-roster .lm-mb-add{min-width:44px;justify-content:center}' +
         '#lm-mb-roster .lm-mb-grip{padding:4px 8px 4px 2px;font-size:16px}';
 
     document.head.appendChild(css);
@@ -764,6 +766,7 @@
         }
         bCfg.addEventListener('touchstart', function (e) {
             e.preventDefault(); e.stopPropagation();
+            if (!sp.classList.contains('on')) mbCancel();
             if (typeof syncMbManageBtn === 'function') syncMbManageBtn();
             sp.classList.toggle('on');
             rootL.style.opacity = leftOpacity();
@@ -940,7 +943,7 @@
          * ═══════════════════════════════════════════════════════ */
         /** @typedef {{ main: LmConnection | undefined, gen: number }} LmMbSession */
         /** @typedef {{ slot: number, p: LmConnection | LmMbUnit, epoch: number, gen: number }} LmMbSlotSnap */
-        /** @typedef {{ id: number, x: number, y: number, token: number, session: LmMbSession, instant: boolean, expanded: boolean, cancelled: boolean, committed: boolean }} LmMbGesture */
+        /** @typedef {{ id: number, x: number, y: number, token: number, session: LmMbSession, instant: boolean, expanded: boolean, cancelled: boolean, committed: boolean, started: number, roster: LmMbSlotSnap[] | null }} LmMbGesture */
         /** @typedef {{ id: number, x: number, y: number, session: LmMbSession }} LmMbChipTap */
         /** @typedef {{ session: LmMbSession, seq: number, slot: LmMbSlotSnap | null, life: number, joy: number, legacyUnit: number }} LmMbInputStamp */
         /** @typedef {{ id: number | null, target: boolean, x: number, y: number }} LmMbAim */
@@ -957,6 +960,9 @@
         var mbChoices = /** @type {LmMbSlotSnap[]} */ ([]);
         var mbPick = -1;
         var mbSig = '';
+        var mbLayoutSig = '';
+        var mbAnchorRect = /** @type {{ left: number, top: number, right: number, bottom: number } | null} */ (null);
+        var mbPanelRect = /** @type {{ left: number, top: number, right: number, bottom: number } | null} */ (null);
         var mbListen = false;
         var mbOutsideOn = false;
         var MB_HOLD = 300;
@@ -1061,12 +1067,69 @@
         function mbPractising() {
             return !!(window.LMPractice && window.LMPractice.on);
         }
+        /** @param {HTMLElement | null} el @returns {boolean} */
+        function mbElVisible(el) {
+            if (!el || el.hidden || (el.style && (el.style.visibility === 'hidden' || el.style.display === 'none'))) return false;
+            if (el.getClientRects && el.getClientRects().length === 0) return false;
+            if (typeof getComputedStyle === 'function') {
+                try {
+                    var cs = getComputedStyle(/** @type {Element} */ (el));
+                    if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+                } catch (e) { }
+            }
+            return true;
+        }
+        function mbTriggerVisible() {
+            if (!mbElVisible(bMb)) return false;
+            var p = bMb ? bMb.parentNode : null;
+            while (p && p !== document.body && p !== document.documentElement) {
+                var pel = /** @type {HTMLElement} */ (p);
+                if (pel.hidden || (pel.style && (pel.style.display === 'none' || pel.style.visibility === 'hidden'))) return false;
+                if (pel.classList && pel.classList.contains('lm-ed-slot') && !mbElVisible(pel)) return false;
+                p = p.parentNode;
+            }
+            return true;
+        }
+        /** @returns {LmMbSlotSnap[]} */
+        function mbCaptureRoster() {
+            var out = /** @type {LmMbSlotSnap[]} */ ([]);
+            for (var s = 1; s <= 6; s++) {
+                var k = mbSnapshot(s);
+                if (k) out.push(k);
+            }
+            return out;
+        }
+        /** @param {LmMbSlotSnap[] | null | undefined} snap @returns {boolean} */
+        function mbRosterMatches(snap) {
+            if (!snap) return true;
+            var cur = mbCaptureRoster();
+            if (cur.length !== snap.length) return false;
+            for (var i = 0; i < snap.length; i++) {
+                var a = snap[i], b = cur[i];
+                if (!b || a.slot !== b.slot || a.p !== b.p || a.epoch !== b.epoch || a.gen !== b.gen) return false;
+            }
+            return true;
+        }
+        /** @param {{ left: number, top: number, right: number, bottom: number } | null | undefined} a @param {{ left: number, top: number, right: number, bottom: number } | null | undefined} b @param {number} [tol] @returns {boolean} */
+        function mbSameRect(a, b, tol) {
+            if (!a || !b) return false;
+            var e = tol || 2;
+            return Math.abs(a.left - b.left) <= e && Math.abs(a.top - b.top) <= e &&
+                Math.abs(a.right - b.right) <= e && Math.abs(a.bottom - b.bottom) <= e;
+        }
+        function mbPickerGeometryValid() {
+            if (!mbOpen || !bMb || !mbPanel || mbPanel.hidden || !mbCanInteract()) return false;
+            if (!mbAnchorRect || !mbPanelRect) return false;
+            if (!mbSameRect(bMb.getBoundingClientRect(), mbAnchorRect, 2)) return false;
+            if (mbPanel.getBoundingClientRect && !mbSameRect(mbPanel.getBoundingClientRect(), mbPanelRect, 2)) return false;
+            return true;
+        }
         function mbCanInteract() {
             return !!window.application &&
                 !document.hidden && !isMenuVisible() && !chatOn && !mbEditorOpen() &&
+                !(typeof sp !== 'undefined' && sp && sp.classList && sp.classList.contains('on')) &&
                 !replayBarShown() && !window._lmEvReplayOn && !mbPractising() &&
-                !!bMb && !bMb.hidden && bMb.style.visibility !== 'hidden' &&
-                (bMb.getClientRects ? bMb.getClientRects().length > 0 : true);
+                mbTriggerVisible();
         }
         function mbInstant() {
             return prefs.mbMode === 'instant' || (prefs.mbMode === 'auto' && mbAttachedCount() <= 2);
@@ -1100,6 +1163,8 @@
             mbToken++;
             mbChipTap = null;
             mbPanelSession = null;
+            mbAnchorRect = null;
+            mbPanelRect = null;
             mbHits.length = 0;
             mbChoices.length = 0;
             mbPick = -1;
@@ -1134,9 +1199,14 @@
         function mbOnStart(e) {
             mbConsume(e);
             if (!mbCanInteract() || mbGesture || !bMb || e.changedTouches.length !== 1) return;
+            if (typeof drawer !== 'undefined' && drawer && bMb.parentNode === drawer && typeof rootL !== 'undefined' && rootL) {
+                if (typeof _fadeTimer !== 'undefined' && _fadeTimer) { clearTimeout(_fadeTimer); _fadeTimer = null; }
+                if (typeof leftOpacity === 'function') rootL.style.opacity = leftOpacity();
+            }
             if (mbOpen) { mbCancel(); return; }
             var t = e.changedTouches[0];
             var tok = ++mbToken;
+            var instant = mbInstant();
             /** @type {LmMbGesture} */
             var g = {
                 id: t.identifier,
@@ -1144,10 +1214,12 @@
                 y: t.clientY,
                 token: tok,
                 session: mbSession(),
-                instant: mbInstant(),
+                instant: instant,
                 expanded: false,
                 cancelled: false,
-                committed: false
+                committed: false,
+                started: typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now(),
+                roster: instant ? null : mbCaptureRoster()
             };
             mbGesture = g;
             bMb.classList.add('p');
@@ -1158,8 +1230,8 @@
             }
             mbHoldT = setTimeout(function () {
                 mbHoldT = null;
-                if (mbGesture !== g || g.token !== mbToken || g.cancelled ||
-                    !mbSameSession(g.session) || !mbCanInteract()) return;
+                if (mbGesture !== g || g.token !== mbToken || g.cancelled || g.committed ||
+                    !mbSameSession(g.session) || !mbCanInteract() || !mbRosterMatches(g.roster)) return;
                 g.expanded = mbOpenSelector(g.session);
                 if (!g.expanded) g.cancelled = true;
             }, MB_HOLD);
@@ -1189,11 +1261,15 @@
             if (g.cancelled || !mbSameSession(g.session) || !mbCanInteract()) { mbCloseSelector(); return; }
             if (g.committed) return;
             if (g.expanded) {
+                if (!mbPickerGeometryValid()) { mbCloseSelector(); return; }
+                if (!mbRosterMatches(g.roster)) { mbCloseSelector(); return; }
                 var index = mbHit(t.clientX, t.clientY);
                 var k = index >= 0 ? mbChoices[index] : null;
-                if (k) {
+                if (k && mbStatus(k.p) !== 'offline') {
                     mbCloseSelector();
                     mbSelect(k, g.session);
+                } else if (k) {
+                    mbCloseSelector();
                 } else if (!bMb || (!mbInside(bMb.getBoundingClientRect(), t.clientX, t.clientY) &&
                     (t.clientX - g.x) * (t.clientX - g.x) + (t.clientY - g.y) * (t.clientY - g.y) > MB_SLOP2)) {
                     mbCloseSelector();
@@ -1202,8 +1278,15 @@
                 }
                 return;
             }
+            if (!mbRosterMatches(g.roster)) { mbCloseSelector(); return; }
             var dx = t.clientX - g.x, dy = t.clientY - g.y;
-            if (dx * dx + dy * dy <= MB_SLOP2) mbNextPlayer();
+            if (dx * dx + dy * dy > MB_SLOP2) return;
+            var heldFor = (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now()) - g.started;
+            if (heldFor >= MB_HOLD) {
+                mbOpenSelector(g.session);
+                return;
+            }
+            mbNextPlayer();
         }
         /** @param {TouchEvent} e */
         function mbOnCancel(e) {
@@ -1221,6 +1304,7 @@
         /** @param {number} x @param {number} y */
         function mbSetPick(x, y) {
             var n = mbHit(x, y);
+            if (n >= 0 && (!mbChoices[n] || mbStatus(mbChoices[n].p) === 'offline')) n = -1;
             if (n === mbPick || !mbPanel) return;
             var kids = mbPanel.children;
             if (mbPick >= 0 && kids[mbPick]) kids[mbPick].classList.remove('pick');
@@ -1314,21 +1398,24 @@
                     mbConsume(e);
                     mbChipTap = null;
                     mbSetPick(-1e6, -1e6);
-                    if (!mbOpen || e.changedTouches.length !== 1 || !mbSameSession(ct.session) || !mbCanInteract()) {
+                    if (!mbOpen || e.changedTouches.length !== 1 || !mbSameSession(ct.session) || !mbPickerGeometryValid()) {
                         mbCloseSelector();
                         return;
                     }
                     var n = mbHit(t.clientX, t.clientY);
                     var choice = n >= 0 ? mbChoices[n] : null;
                     mbCloseSelector();
-                    if (choice) mbSelect(choice, ct.session);
+                    if (choice && mbStatus(choice.p) !== 'offline') mbSelect(choice, ct.session);
                 }, { passive: false });
                 el.addEventListener('touchcancel', function (e) {
                     if (mbChipTap && tById(e.changedTouches, mbChipTap.id)) mbCancel();
                 }, { passive: true });
                 el.addEventListener('click', function (e) {
                     mbConsume(e);
-                    if (e.detail !== 0 || !mbOpen || !mbPanel) return;
+                    if (e.detail !== 0 || !mbOpen || !mbPanel || !mbPickerGeometryValid()) {
+                        if (e.detail === 0 && mbOpen) mbCloseSelector();
+                        return;
+                    }
                     var n = Array.prototype.indexOf.call(mbPanel.children, this);
                     var k = mbChoices[n], session = mbPanelSession;
                     mbCloseSelector();
@@ -1336,6 +1423,13 @@
                 });
                 p.appendChild(el);
             }
+            p.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && mbOpen) {
+                    mbConsume(e);
+                    mbCancel();
+                    if (bMb && typeof bMb.focus === 'function') bMb.focus();
+                }
+            });
         }
         function mbPaintChips() {
             if (!mbOpen || !mbPanel) return;
@@ -1361,67 +1455,16 @@
                 el.classList.toggle('sel', sel);
                 el.classList.toggle('pend', pend);
                 el.setAttribute('aria-pressed', String(sel));
+                if (state === 'offline') el.setAttribute('aria-disabled', 'true');
+                else el.removeAttribute('aria-disabled');
                 var stText = T('game1.hud.mb' + state.charAt(0).toUpperCase() + state.slice(1));
                 el.setAttribute('aria-label', label + ' ' + stText + (pend ? ', ' + T('misc.mobile.mbPending', [k.slot]) : ''));
             }
         }
-        function mbPositionPanel() {
-            if (!mbPanel || !bMb) return;
-            var v = mbViewport(), a = bMb.getBoundingClientRect();
-            var w = mbPanel.offsetWidth || 100, h = mbPanel.offsetHeight || 56, g = 6;
-            var x = Math.max(v.left, Math.min(v.right - w, (a.left + a.right - w) / 2));
-            var y = a.top - g - h;
-            if (y < v.top) y = a.bottom + g;
-            y = Math.max(v.top, Math.min(v.bottom - h, y));
-            mbPanel.style.left = Math.round(x) + 'px';
-            mbPanel.style.top = Math.round(y) + 'px';
-        }
-        /** @param {LmMbSession} session @returns {boolean} */
-        function mbOpenSelector(session) {
-            if (!bMb || !mbCanInteract() || !mbSameSession(session)) return false;
-            mbMakePanel();
-            if (!mbPanel) return false;
-            mbChoices.length = 0;
-            for (var s = 1; s <= 6; s++) {
-                var k = mbSnapshot(s);
-                if (k) mbChoices.push(k);
-            }
-            if (mbChoices.length < 2) return false;
-            mbPanelSession = session;
-            mbOpen = true;
-            mbPanel.hidden = false;
-            mbPaintChips();
-            var v = mbViewport(), availW = Math.max(58, v.right - v.left);
-            var cols = Math.min(3, mbChoices.length);
-            if (cols * 44 + (cols - 1) * 8 + 14 > availW) {
-                cols = Math.min(cols, Math.max(1, Math.floor((availW - 14 + 8) / 52)));
-            }
-            mbPanel.style.gridTemplateColumns = 'repeat(' + cols + ',44px)';
-            mbPositionPanel();
-            mbHits.length = 0;
-            for (var i = 0; i < mbChoices.length; i++) mbHits.push(mbPanel.children[i].getBoundingClientRect());
-            bMb.setAttribute('aria-expanded', 'true');
-            if (!mbOutsideOn) {
-                document.addEventListener('touchstart', mbOutside, { capture: true, passive: true });
-                mbOutsideOn = true;
-            }
-            return true;
-        }
-        function mbPlaceTrigger() {
-            if (!bMb || bMb.hidden || mbGesture || mbOpen) return;
-            var inDrawer = typeof drawer !== 'undefined' && drawer && bMb.parentNode === drawer;
-            if (bMb.parentNode !== document.body && !inDrawer) {
-                bMb.style.position = 'relative';
-                bMb.style.left = '';
-                bMb.style.top = '';
-                bMb.style.opacity = '';
-                if (!mbEditorOpen()) { bMb.style.visibility = ''; bMb.style.pointerEvents = ''; }
-                return;
-            }
-            var v = mbViewport(), w = 48, h = 48, g = 8;
+        /** @param {{ [k: string]: HTMLElement | null } | null} c @param {boolean} includeHeldJoystick @returns {{ left: number, top: number, right: number, bottom: number }[]} */
+        function mbCollectObstacles(c, includeHeldJoystick) {
             /** @type {{ left: number, top: number, right: number, bottom: number }[]} */
             var obstacles = [];
-            var H = window._lmMobileHost, c = H ? H.controls() : null;
             if (c) Object.keys(c).forEach(function (id) {
                 if (id === 'multibox') return;
                 var r = mbVisibleRect(c[id]);
@@ -1443,7 +1486,110 @@
             else if (prefs.fixedJoystick) {
                 var fx = window.innerWidth * 0.2, fy = window.innerHeight * 0.7, fr = (JR || 55) + 10;
                 obstacles.push({ left: fx - fr, top: fy - fr, right: fx + fr, bottom: fy + fr });
+            } else if (includeHeldJoystick && typeof jId !== 'undefined' && jId !== null && typeof org !== 'undefined' && org) {
+                var jr = (JR || 55) + 10;
+                obstacles.push({ left: org.x - jr, top: org.y - jr, right: org.x + jr, bottom: org.y + jr });
             }
+            return obstacles;
+        }
+        /** @param {number} cols @param {number} count @param {{ left: number, top: number, right: number, bottom: number }} v @param {{ left: number, top: number, right: number, bottom: number }} a @param {{ left: number, top: number, right: number, bottom: number }[]} obstacles @param {boolean} allowSoftOverlap */
+        function mbFindPickerRect(cols, count, v, a, obstacles, allowSoftOverlap) {
+            var rows = Math.max(1, Math.ceil(count / cols));
+            var pw = cols * 44 + (cols - 1) * 8 + 14;
+            var ph = rows * 44 + (rows - 1) * 8 + 12;
+            var g = 8;
+            if (pw > v.right - v.left || ph > v.bottom - v.top) return null;
+            /** @param {number} x */
+            var clampX = function (x) { return Math.max(v.left, Math.min(v.right - pw, x)); };
+            /** @param {number} y */
+            var clampY = function (y) { return Math.max(v.top, Math.min(v.bottom - ph, y)); };
+            var cx = clampX((a.left + a.right - pw) / 2);
+            var cy = clampY((a.top + a.bottom - ph) / 2);
+            var cand = [
+                mbRectAt(cx, a.top - g - ph, pw, ph),
+                mbRectAt(cx, a.bottom + g, pw, ph),
+                mbRectAt(clampX(a.right - pw), a.top - g - ph, pw, ph),
+                mbRectAt(clampX(a.left), a.top - g - ph, pw, ph),
+                mbRectAt(clampX(a.right - pw), a.bottom + g, pw, ph),
+                mbRectAt(clampX(a.left), a.bottom + g, pw, ph),
+                mbRectAt(a.left - g - pw, cy, pw, ph),
+                mbRectAt(a.right + g, cy, pw, ph),
+                mbRectAt(clampX(a.left), clampY(a.top - g - ph), pw, ph),
+                mbRectAt(clampX(a.left), clampY(a.bottom + g), pw, ph)
+            ];
+            for (var i = 0; i < cand.length; i++) {
+                var q = cand[i];
+                if (!mbFits(q, v) || mbOverlaps(q, a, 2)) continue;
+                if (!allowSoftOverlap && obstacles.some(function (r) { return mbOverlaps(q, r, 4); })) continue;
+                return q;
+            }
+            return null;
+        }
+        /** @returns {boolean} */
+        function mbPositionPanel() {
+            if (!mbPanel || !bMb) return false;
+            var v = mbViewport(), a = bMb.getBoundingClientRect();
+            if (!a || !(a.right > a.left) || !(a.bottom > a.top)) return false;
+            var n = mbChoices.length, maxCols = Math.min(3, n);
+            var H = window._lmMobileHost, c = H ? H.controls() : null;
+            var obstacles = mbCollectObstacles(c, true);
+            var chosen = null, chosenCols = maxCols;
+            for (var pass = 0; pass < 2 && !chosen; pass++) {
+                for (var cols = maxCols; cols >= 1; cols--) {
+                    var q = mbFindPickerRect(cols, n, v, a, obstacles, pass === 1);
+                    if (q) { chosen = q; chosenCols = cols; break; }
+                }
+            }
+            if (!chosen) return false;
+            mbPanel.style.gridTemplateColumns = 'repeat(' + chosenCols + ',44px)';
+            mbPanel.style.left = Math.round(chosen.left) + 'px';
+            mbPanel.style.top = Math.round(chosen.top) + 'px';
+            return true;
+        }
+        /** @param {LmMbSession} session @returns {boolean} */
+        function mbOpenSelector(session) {
+            if (!bMb || !mbCanInteract() || !mbSameSession(session)) return false;
+            mbMakePanel();
+            if (!mbPanel) return false;
+            mbChoices.length = 0;
+            for (var s = 1; s <= 6; s++) {
+                var k = mbSnapshot(s);
+                if (k) mbChoices.push(k);
+            }
+            if (mbChoices.length < 2) return false;
+            mbPanelSession = session;
+            mbOpen = true;
+            mbPanel.hidden = false;
+            mbPaintChips();
+            if (!mbPositionPanel()) {
+                mbCloseSelector();
+                return false;
+            }
+            mbAnchorRect = bMb.getBoundingClientRect();
+            mbPanelRect = mbPanel.getBoundingClientRect ? mbPanel.getBoundingClientRect() : null;
+            mbHits.length = 0;
+            for (var i = 0; i < mbChoices.length; i++) mbHits.push(mbPanel.children[i].getBoundingClientRect());
+            bMb.setAttribute('aria-expanded', 'true');
+            if (!mbOutsideOn) {
+                document.addEventListener('touchstart', mbOutside, { capture: true, passive: true });
+                mbOutsideOn = true;
+            }
+            return true;
+        }
+        function mbPlaceTrigger() {
+            if (!bMb || bMb.hidden || mbGesture || mbOpen) return;
+            var inDrawer = typeof drawer !== 'undefined' && drawer && bMb.parentNode === drawer;
+            if (bMb.parentNode !== document.body && !inDrawer) {
+                bMb.style.position = 'relative';
+                bMb.style.left = '';
+                bMb.style.top = '';
+                bMb.style.opacity = '';
+                if (!mbEditorOpen()) { bMb.style.visibility = ''; bMb.style.pointerEvents = ''; }
+                return;
+            }
+            var v = mbViewport(), w = 48, h = 48, g = 8;
+            var H = window._lmMobileHost, c = H ? H.controls() : null;
+            var obstacles = mbCollectObstacles(c, false);
             var f = mbVisibleRect(c && c.feed), s = mbVisibleRect(c && c.split);
             var a = f || s, cand = [];
             if (a) {
@@ -1468,10 +1614,8 @@
                     document.body.appendChild(bMb);
                     if (typeof layoutRefresh === 'function') layoutRefresh();
                 }
-                if (mbEditorOpen()) bMb.style.pointerEvents = '';
+                if (!mbEditorOpen()) { bMb.style.visibility = 'visible'; bMb.style.pointerEvents = ''; }
                 bMb.style.position = 'fixed';
-                bMb.style.visibility = 'visible';
-                bMb.style.pointerEvents = '';
                 bMb.style.left = Math.round(chosen.left) + 'px';
                 bMb.style.top = Math.round(chosen.top) + 'px';
                 bMb.style.opacity = mbOpacity();
@@ -1493,12 +1637,21 @@
             var btn = /** @type {HTMLButtonElement | null} */ (sp.querySelector('#lm-mb-manage'));
             if (!btn) return;
             var key = mbAttachedCount() >= 2 ? 'misc.mobile.mbManageRoster' : 'misc.mobile.mbManageEnable';
-            btn.setAttribute('data-i18n', key);
-            btn.textContent = T(key);
+            var txt = T(key);
+            if (btn.getAttribute('data-i18n') !== key) btn.setAttribute('data-i18n', key);
+            if (btn.textContent !== txt) btn.textContent = txt;
         }
         function mbManageAction() {
+            if (typeof mbCancel === 'function') mbCancel();
             sp.classList.remove('on');
             rootL.style.opacity = leftOpacity();
+            if (document.hidden ||
+                (typeof isMenuVisible === 'function' && isMenuVisible()) ||
+                (typeof chatOn !== 'undefined' && chatOn) ||
+                (typeof mbEditorOpen === 'function' && mbEditorOpen()) ||
+                (typeof replayBarShown === 'function' && replayBarShown()) ||
+                window._lmEvReplayOn ||
+                (typeof mbPractising === 'function' && mbPractising())) return;
             var app = window.application;
             if (!app) return;
             if (mbAttachedCount() < 2) {
@@ -1530,10 +1683,13 @@
             var enabled = prefs.mbVisibility !== 'hidden' && (prefs.mbVisibility === 'always' || n > 1);
             var ed = mbEditorOpen();
             var show = enabled || ed;
-            if (!show && (mbGesture || mbOpen)) mbCancel();
+            if ((!show || !mbCanInteract()) && (mbGesture || mbOpen)) mbCancel();
             var fs = bMb.parentNode === document.body ? mbFaceSize() : 32;
             var op = bMb.parentNode === document.body ? mbOpacity() : '';
-            var sig = [label, col, p, show ? 1 : 0, ed ? 1 : 0, fs, op, bMb.parentNode === document.body ? 1 : 0].join('|');
+            var inBody = bMb.parentNode === document.body ? 1 : 0;
+            var inDrawer = typeof drawer !== 'undefined' && drawer && bMb.parentNode === drawer ? 1 : 0;
+            var sig = [label, col, p, show ? 1 : 0, ed ? 1 : 0, fs, op, inBody].join('|');
+            var layoutSig = [show ? 1 : 0, ed ? 1 : 0, fs, op, inBody, inDrawer].join('|');
             if (sig !== mbSig) {
                 mbSig = sig;
                 if (mbFace.textContent !== label) mbFace.textContent = label;
@@ -1545,6 +1701,9 @@
                 bMb.setAttribute('aria-label', n > 1
                     ? T('misc.mobile.mbControlled', [label]) + (p ? ', ' + T('misc.mobile.mbPending', [p]) : '')
                     : T('misc.mobile.mbEnableAction'));
+            }
+            if (layoutSig !== mbLayoutSig) {
+                mbLayoutSig = layoutSig;
                 mbPlaceTrigger();
             }
             if (mbOpen) mbPaintChips();
@@ -1570,6 +1729,10 @@
         /** @param {{ active?: boolean }} [e] */
         function mbOnLifecycle(e) {
             if (mbStopT !== null && e && e.active) mbStopClear();
+            if (mbGesture && !mbGesture.committed && !mbGesture.instant &&
+                (!mbSameSession(mbGesture.session) || !mbRosterMatches(mbGesture.roster))) {
+                mbCancel();
+            }
             if (mbOpen) {
                 var liveN = 0;
                 for (var s = 1; s <= 6; s++) if (mbPlayer(s)) liveN++;
@@ -1598,6 +1761,16 @@
                     mbConsume(e);
                     if (e.detail === 0 && mbCanInteract()) mbNextPlayer();
                 });
+                bMb.addEventListener('keydown', function (e) {
+                    if (!mbCanInteract()) return;
+                    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !mbOpen) {
+                        mbConsume(e);
+                        mbOpenSelector(mbSession());
+                    } else if (e.key === 'Escape' && mbOpen) {
+                        mbConsume(e);
+                        mbCancel();
+                    }
+                });
             } else {
                 mbCancel();
             }
@@ -1610,9 +1783,13 @@
                 E.on('playerSpawned', function (e) { mbOnLifecycle(e); });
                 E.on('playerDied', function (e) { mbOnLifecycle(e); });
                 E.on('playerDisconnected', function (e) { mbOnLifecycle(e); });
-                E.on('serverChange', function () { mbCancel(); mbClearAim(); syncMbIndicator(); });
+                E.on('serverChange', function () {
+                    mbCancel(); mbClearAim(); syncMbIndicator();
+                    if (window.application && typeof window.application._lmMbRosterTapCancel === 'function') window.application._lmMbRosterTapCancel();
+                });
             }
             mbSig = '';
+            mbLayoutSig = '';
             syncMbIndicator();
         }
         /* optional team ping (the desktop ping hotkeys): tap = "Go here"; hold (or slide) opens a
@@ -2119,10 +2296,12 @@
         function releaseHeld() {
             mbCancel();
             mbClearAim();
+            mbStopClear();
             feedStop();
             if (jId !== null) { jId = null; jHide(); }
-            pOn = false; pDist = 0; swStart = null; chatDismissId = null; downAt = {}; restIds = {};
+            pOn = false; pDist = 0; swStart = null; swFiredAt = 0; chatDismissId = null; downAt = {}; restIds = {};
             if (_cancelPing) _cancelPing();
+            if (window.application && typeof window.application._lmMbRosterTapCancel === 'function') window.application._lmMbRosterTapCancel();
         }
         document.addEventListener('visibilitychange', function () { if (document.hidden) releaseHeld(); });
         window.addEventListener('blur', releaseHeld);
@@ -2133,8 +2312,11 @@
          * keyboard */
         function releaseActions() {
             mbCancel();
+            mbStopClear();
+            swStart = null; swFiredAt = 0;
             feedStop();
             if (_cancelPing) _cancelPing();
+            if (window.application && typeof window.application._lmMbRosterTapCancel === 'function') window.application._lmMbRosterTapCancel();
         }
         if (window.LMEvents && typeof window.LMEvents.on === 'function') {
             window.LMEvents.on('replayStart', releaseHeld);
@@ -2367,6 +2549,16 @@
             if (a.target) mouseAt(a.x, a.y);
             else mbAimAt(a.x, a.y);
         }
+        function mbDeferredBlocked() {
+            return !!(typeof document !== 'undefined' && document.hidden) ||
+                (typeof isMenuVisible === 'function' && isMenuVisible()) ||
+                (typeof chatOn !== 'undefined' && chatOn) ||
+                (typeof mbEditorOpen === 'function' && mbEditorOpen()) ||
+                (typeof replayBarShown === 'function' && replayBarShown()) ||
+                !!window._lmEvReplayOn ||
+                !!(window.LMPractice && window.LMPractice.on) ||
+                (typeof sp !== 'undefined' && sp && sp.classList && sp.classList.contains('on'));
+        }
         canvas.addEventListener('touchstart', function (e) {
             if (chatOn || e.targetTouches.length !== 1 || !prefs.swipeSplit) { swStart = null; return; }
             var t = e.changedTouches[0];
@@ -2385,7 +2577,7 @@
                 if (t.identifier !== swStart.id) continue;
                 var dx = t.clientX - swStart.x;
                 var dy = t.clientY - swStart.y;
-                if (!prefs.swipeSplit || Date.now() - swStart.t > SW_MAX_MS || !mbSwipeFocusValid(swStart)) { swStart = null; break; }
+                if (!prefs.swipeSplit || (typeof mbDeferredBlocked === 'function' && mbDeferredBlocked()) || Date.now() - swStart.t > SW_MAX_MS || !mbSwipeFocusValid(swStart)) { swStart = null; break; }
                 // swipe right → split
                 if (dx > SW_THRESH && Math.abs(dy) < dx) {
                     swFiredAt = Date.now();
@@ -2477,16 +2669,17 @@
                     jHide();
                     mbClearAim();
                     /* optional (like agar.io "Stop on Release"): point at the cell you control (mouseAtCell) */
-                    if (prefs.stopOnRelease) {
+                    if (prefs.stopOnRelease && !(typeof mbDeferredBlocked === 'function' && mbDeferredBlocked())) {
                         if (Date.now() - swFiredAt < 50) {
                             /* a flick split just fired: its second (double) split is sent ~40 ms later
                              * toward the current pointer, so centre after it; skip if the thumb is back */
                             var stopStamp = mbInputStamp();
                             mbStopT = setTimeout(function () {
                                 mbStopT = null;
-                                if (jId === null && mbInputValid(stopStamp) &&
-                                    !(typeof isMenuVisible === 'function' && isMenuVisible()) &&
-                                    !document.hidden && !(typeof mbEditorOpen === 'function' && mbEditorOpen())) {
+                                var blocked = typeof mbDeferredBlocked === 'function'
+                                    ? mbDeferredBlocked()
+                                    : (typeof isMenuVisible === 'function' && isMenuVisible()) || document.hidden || (typeof mbEditorOpen === 'function' && mbEditorOpen());
+                                if (jId === null && mbInputValid(stopStamp) && !blocked) {
                                     mouseAtCell();
                                 }
                             }, 120);
@@ -3096,8 +3289,8 @@
             /* controls placed in the control editor are not in these groups: they only get
              * clamped to the (maybe rotated or resized) screen */
             layoutRefresh();
-            if (typeof mbPlaceTrigger === 'function') mbPlaceTrigger();
             fitLeaderboard();
+            if (typeof mbPlaceTrigger === 'function') mbPlaceTrigger();
         }
 
         /* The leaderboard (top right) and its mass/sector column end above the touch controls
@@ -3145,7 +3338,10 @@
                 var els = [];
                 var mm = document.getElementById('minimap-hud');
                 if (mm) els.push(mm);
-                for (var k in c) if (c[k]) els.push(c[k]);
+                for (var k in c) {
+                    if (!c[k] || (k === 'multibox' && (c[k].parentNode === document.body || (typeof drawer !== 'undefined' && c[k].parentNode === drawer)))) continue;
+                    els.push(c[k]);
+                }
                 els.forEach(function (el) {
                     var q = el.getBoundingClientRect();
                     if (q.width >= 1 && q.height >= 1 && q.right > left && q.left < r.right && q.top > r.top + 8 && q.top < top) top = q.top;
@@ -3286,6 +3482,7 @@
             },
             syncMultibox: function () {
                 mbSig = '';
+                mbLayoutSig = '';
                 syncMbIndicator();
             },
             openEditor: openEditor
@@ -3296,12 +3493,12 @@
         repositionButtons();
         /* M6: Use ResizeObserver on the minimap and canvas for immediate layout updates,
          * with a 5s fallback poll for edge cases (HUD editor, game state changes). */
+        var rpTimer = /** @type {number | null} */ (null);
+        function debouncedReposition() {
+            if (rpTimer) return;
+            rpTimer = requestAnimationFrame(function () { rpTimer = null; repositionButtons(); });
+        }
         (function () {
-            var rpTimer = /** @type {number | null} */ (null);
-            function debouncedReposition() {
-                if (rpTimer) return;
-                rpTimer = requestAnimationFrame(function () { rpTimer = null; repositionButtons(); });
-            }
             if (typeof ResizeObserver !== 'undefined') {
                 var ro = new ResizeObserver(debouncedReposition);
                 ro.observe(canvas);
@@ -3443,22 +3640,27 @@
         /* ═══════════════════════════════════════════════════════
          *  KEYBOARD HANDLING (virtual keyboard shifts layout)
          * ═══════════════════════════════════════════════════════ */
-        if ('visualViewport' in window) {
+        if ('visualViewport' in window && window.visualViewport) {
             /* (the check above: this browser has one) */
-            /** @type {VisualViewport} */ (window.visualViewport).addEventListener('resize', function () {
-                var vv = /** @type {VisualViewport} */ (window.visualViewport);
+            var vv = /** @type {VisualViewport} */ (window.visualViewport);
+            vv.addEventListener('resize', function () {
                 var kbHeight = window.innerHeight - vv.height;
                 /* the chat input is #message-box: keep it above the
                  * keyboard where the keyboard only shrinks the visual viewport (iOS, new Chrome) */
                 var mb = document.getElementById('message-box');
+                if (mbOpen || mbGesture) mbCancel();
                 if (kbHeight > 100) {
-                    if (mbOpen || mbGesture) mbCancel();
                     // Keyboard is open — shift the chat input above it
                     if (mb) { mb.style.setProperty('bottom', (kbHeight + 8) + 'px', 'important'); mb.style.setProperty('top', 'auto', 'important'); }
                 } else {
                     /* top: a HUD layout may place the chat input from the top */
                     if (mb) { mb.style.removeProperty('bottom'); mb.style.removeProperty('top'); }
                 }
+                debouncedReposition();
+            });
+            vv.addEventListener('scroll', function () {
+                if (mbOpen || mbGesture) mbCancel();
+                debouncedReposition();
             });
         }
 

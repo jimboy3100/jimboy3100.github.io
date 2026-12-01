@@ -205,7 +205,7 @@ check('beyond the knob travel every curve is at full distance', Math.abs(c[0] - 
     innerWidth: 1000, innerHeight: 800, canvas, addEventListener() {},
     document: { hidden: false, getElementById: () => null },
     prefs: { jsSensitivity: 300, swipeSplit: true, targetMode: false, fixedJoystick: false, stopOnRelease: true, jsResponseCurve: 'linear', jsSize: 1 },
-    chatOn: false, joyZone: null, jShow() {}, jHide() {}, cellPt: { x: 0, y: 0 },
+    chatOn: false, chatClose() {}, joyZone: null, jShow() {}, jHide() {}, cellPt: { x: 0, y: 0 },
     legendmod: p1, spects: [p2], multiboxPlayerEnabled: null, drawRender: { camX: 600, camY: 0 },
     getActiveSpect: n => (n === 1 ? p2 : null),
     lmMbPlayers: reg, lmMbUnitValid: sp => !!sp && slots[sp.slotId] === sp, lmMbCanSteer: () => canSteer,
@@ -221,6 +221,7 @@ check('beyond the knob travel every curve is at full distance', Math.abs(c[0] - 
   vm.runInContext(ptCode, c);
   vm.runInContext(mbHelpers, c);
   vm.runInContext(cutIn('        function inJoyZone(x, y) {', '        function layoutRefresh() {'), c);
+  vm.runInContext(cutIn('        function mbDeferredBlocked() {', '        canvas.addEventListener(\'touchstart\''), c);
   vm.runInContext(src + '\nthis._swSwap = function () { swStart = null; swFiredAt = 0; mbStopClear(); mbRebaseHeldAim(); };', c);
   const fire = (type, changed, target) => {
     const e = { type, changedTouches: changed, targetTouches: target, touches: target, cancelable: true, target: canvas,
@@ -275,6 +276,20 @@ check('beyond the knob travel every curve is at full distance', Math.abs(c[0] - 
   check('same slot respawn (_lmLife++) invalidates stale delayed stop', stopLog.length === 0);
   armDelayedStop(); p1._connectSeq++; tick(120);
   check('same server URL reconnect (_connectSeq++) invalidates stale delayed stop', stopLog.length === 0);
+
+  /* MB-M16: deferred flick and stopOnRelease stay suppressed when menu/chat/editor/replay/practice opens mid-flick */
+  swapTo(1, true); splits.length = 0; stopLog.length = 0;
+  now += 200; fire('touchstart', [f1], [f1]); now += 20;
+  c.chatOn = true;
+  fire('touchend', [f2], []);
+  c.chatOn = false;
+  check('MB-M16: chat open before flick release suppresses deferred flick split & stopOnRelease', splits.length === 0 && stopLog.length === 0);
+
+  armDelayedStop();
+  c.LMPractice = { on: true };
+  tick(120);
+  c.LMPractice = null;
+  check('MB-M16: Practice open before delayed stop fires suppresses mouseAtCell', stopLog.length === 0);
 }
 
 console.log(fail ? fail + ' FAILED' : 'all phone joystick checks passed');

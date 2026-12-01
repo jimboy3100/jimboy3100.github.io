@@ -358,11 +358,15 @@
         }
         return w > 0 && h > 0 ? { w: w, h: h } : { w: el.offsetWidth, h: el.offsetHeight };
     }
+    /** @param {string} id @returns {LmMobileSize} */
+    function defNatSize(id) { return id === 'multibox' ? { w: 48, h: 48 } : { w: 52, h: 52 }; }
+    /** @param {string} id @param {LmMobileRect} r */
+    function mbTargetTooSmall(id, r) { return id === 'multibox' && (r.w < 44 || r.h < 44); }
     /** @param {string} id @param {HTMLElement} el */
     function natSize(id, el) {
         var b = boxSize(el), w = b.w, h = b.h;
         if (w > 0 && h > 0) natCache[id] = { w: w, h: h };
-        return natCache[id] || { w: 52, h: 52 };
+        return natCache[id] || defNatSize(id);
     }
     function layoutNow() {
         var v = vwh();
@@ -409,7 +413,7 @@
             }
             /* shown first: a hidden slot has no size to measure */
             setStyle(slot, 'display', e.hide ? 'none' : 'flex');
-            var nat = e.hide ? (natCache[c.id] || { w: 52, h: 52 }) : natSize(c.id, el);
+            var nat = e.hide ? (natCache[c.id] || defNatSize(c.id)) : natSize(c.id, el);
             var r = entryRect(e, nat, v.w, v.h), s = r.w / nat.w;
             setStyle(slot, 'width', nat.w + 'px');
             setStyle(slot, 'height', nat.h + 'px');
@@ -523,7 +527,7 @@
     function rectFor(id) {
         var v = vwh(), e = entryOf(id);
         if (!e) return defs[id];
-        return entryRect(e, CTL[id].zone ? null : natCache[id] || { w: 52, h: 52 }, v.w, v.h);
+        return entryRect(e, CTL[id].zone ? null : natCache[id] || defNatSize(id), v.w, v.h);
     }
     /* a control the player has not touched yet gets an entry where it is now, at its current size */
     /* (the casts: a known control on a finite rectangle, which cleanEntry keeps) */
@@ -746,6 +750,7 @@
             /** @type {HTMLElement} */ (ov).insertBefore(d, /** @type {HTMLElement} */ (ov).firstChild);
         });
         var items = /** @type {LmMobileOverlapItem[]} */ ([]);
+        var mbSmall = false;
         list.forEach(function (c) {
             var r = rectFor(c.id), e = entryOf(c.id), p = px[c.id];
             if (!r) return;
@@ -784,17 +789,23 @@
             var o = e && e.o !== undefined ? e.o : H.prefs.btnOpacity;
             p.style.opacity = String(Math.max(0.45, o));
             p.classList.toggle('hid', !!(e && e.hide));
-            if (!(e && e.hide) && !(ctxOff[c.id] && !e)) items.push({ id: c.id, lk: c.lk, lv: c.lv, x: r.x, y: r.y, w: r.w, h: r.h, round: true });
+            /* fixed: not hidden or shown by user; overlap checks stay as before */
+            if (!(e && e.hide) && !(ctxOff[c.id] && !e)) {
+                if (mbTargetTooSmall(c.id, r)) mbSmall = true;
+                items.push({ id: c.id, lk: c.lk, lv: c.lv, x: r.x, y: r.y, w: r.w, h: r.h, round: c.id !== 'multibox' });
+            }
         });
         var pairs = findOverlaps(items.concat(fixedRects), 2);
         /** @type {{ [id: string]: number }} */
         var bad = {};
         pairs.forEach(function (pr) { bad[pr[0]] = 1; bad[pr[1]] = 1; });
-        list.forEach(function (c) { if (px[c.id] && !c.zone) px[c.id].classList.toggle('bad', !!bad[c.id]); });
+        list.forEach(function (c) { if (px[c.id] && !c.zone) px[c.id].classList.toggle('bad', !!bad[c.id] || (c.id === 'multibox' && mbSmall)); });
         var names = /** @param {string} id */ function (id) { return CTL[id] ? lab(CTL[id]) : lab(fixedRects.filter(function (f) { return f.id === id; })[0] || { id: id }); };
-        ui.warn.textContent = pairs.length ? '⚠ ' + pairs.slice(0, 2).map(function (pr) { return T('misc.editor.overlaps', [names(pr[0]), names(pr[1])]); }).join(', ') +
+        var warning = pairs.length ? '⚠ ' + pairs.slice(0, 2).map(function (pr) { return T('misc.editor.overlaps', [names(pr[0]), names(pr[1])]); }).join(', ') +
             (pairs.length > 2 ? ' (+' + (pairs.length - 2) + ')' : '') : '';
-        ui.warn.title = ui.warn.textContent;
+        if (mbSmall) warning += (warning ? ' | ' : '⚠ ') + T('misc.editor.mbSmallTarget', [44]);
+        ui.warn.textContent = warning;
+        ui.warn.title = warning;
         api._overlaps = pairs;
         ui.snap.textContent = T(store.snap ? 'misc.editor.snapOn' : 'misc.editor.snapOff');
         ui.orient.textContent = T(orient === 'landscape' ? 'misc.editor.landscape' : 'misc.editor.portrait');

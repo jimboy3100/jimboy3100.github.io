@@ -1091,6 +1091,60 @@
             if (lmMbPlayers.count() < lmMbCapacity()) h += '<span class="lm-mb-chip lm-mb-add" data-lm-mb-add="1" role="button" title="' + _lmG1e(lmT('game1.hud.mbAdd')) + '">+</span>';
             return h + '</div>';
         },
+        /** @param {Element | null} target @returns {{ kind: 'select' | 'remove' | 'off' | 'add', slot: number, node: Element } | null} */
+        _lmMbRosterAction(target) {
+            var box = this._lmMbRosterEl;
+            if (!box || !target || !target.closest || !box.contains(target)) return null;
+            var chip = target.closest('.lm-mb-chip');
+            if (!chip || !box.contains(chip)) return null;
+            var off = target.closest('[data-lm-mb-off]');
+            if (off && !box.contains(off)) off = null;
+            var rm = target.closest('[data-lm-mb-rm]');
+            if (rm && !box.contains(rm)) rm = null;
+            var kind = /** @type {'select' | 'remove' | 'off' | 'add'} */ (off ? 'off' : rm ? 'remove' : chip.hasAttribute('data-lm-mb-add') ? 'add' : 'select');
+            var slot = kind === 'add' ? 0 : Number((rm || chip).getAttribute(rm ? 'data-lm-mb-rm' : 'data-lm-mb-slot'));
+            if (kind !== 'add' && (!Number.isInteger(slot) || slot < 1 || slot > 6)) return null;
+            if (kind === 'remove' && slot < 3) return null;
+            if (kind === 'off' && (slot < 2 || lmMbUnits(_lmMbList).length !== 1)) return null;
+            return { kind: kind, slot: slot, node: /** @type {Element} */ (off || rm || chip) };
+        },
+        /** @param {LmMbRosterTap | null | undefined} k @returns {boolean} */
+        _lmMbRosterTapValid(k) {
+            if (!k || (typeof document !== 'undefined' && document.hidden) || !this._lmMbRosterEl ||
+                this._lmMbRosterEl.style.display === 'none' ||
+                (this._lmMbRosterEl.getClientRects && !this._lmMbRosterEl.getClientRects().length) ||
+                !this._lmMbRosterEl.contains(k.node)) return false;
+            var lm = /** @type {LmConnection | undefined} */ (typeof legendmod !== 'undefined' ? legendmod : window.legendmod);
+            var reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : window.lmMbPlayers;
+            if (!lm || !reg || lm !== k.main || +(lm._connectSeq || 0) !== k.session) return false;
+            if (k.kind === 'add') return reg.revision === k.revision && reg.count() === k.count && reg.count() < lmMbCapacity();
+            if (k.kind === 'off' && (reg.revision !== k.revision || reg.count() !== 2 || k.count !== 2 || k.slot < 2)) return false;
+            var p = /** @type {LmConnection | LmMbUnit | null} */ (k.slot ? reg.get(k.slot) : null);
+            if (!p || p !== k.p) return false;
+            var epoch = k.slot === 1 ? 0 : (+/** @type {LmMbUnit} */ (p).slotEpoch || 0);
+            var gen = k.slot === 1 ? +(lm._connectSeq || 0) : (+/** @type {LmMbUnit} */ (p).connectionGeneration || 0);
+            if (epoch !== k.epoch || gen !== k.gen) return false;
+            if (k.kind === 'select' && lmMbStatus(p, true) === 'offline') return false;
+            return true;
+        },
+        _lmMbRosterTapCancel() {
+            this._lmMbRosterTap = null;
+            var off = /** @type {{ _lmMbRosterBlurOff?: (() => void) | null }} */ (/** @type {unknown} */ (this))._lmMbRosterBlurOff;
+            if (typeof off === 'function') {
+                /** @type {{ _lmMbRosterBlurOff?: (() => void) | null }} */ (/** @type {unknown} */ (this))._lmMbRosterBlurOff = null;
+                off();
+            }
+        },
+        /** @param {LmMbRosterTap} k @returns {boolean} */
+        _lmMbRosterTapCommit(k) {
+            if (!this._lmMbRosterTapValid(k)) return false;
+            if (k.kind === 'off') this.mbDisable();
+            else if (k.kind === 'remove') this.mbRemovePlayer(k.slot);
+            else if (k.kind === 'add') this.mbAddPlayer();
+            else this.mbSelectPlayer(k.slot);
+            this._statsHUDLastHTML = this._lmMbRosterLast = null;
+            return true;
+        },
         /* once: the roster's style (the HUD's font and scale, the theme's text colour) and one
          * listener for every chip (the HUD is written again every 250 ms) */
         _lmMbRosterBind() {
@@ -1117,9 +1171,86 @@
             /* the target: an element, or the document / window (no closest) */
             var app = this, chip = /** @param {Event} e */ function (e) { var t = /** @type {Element | null} */ (e.target); return t && t.closest ? t.closest('.lm-mb-chip') : null; };
             var grip = /** @param {Event} e */ function (e) { var t = /** @type {Element | null} */ (e.target); return t && t.closest ? t.closest('.lm-mb-grip') : null; };
+            var rosterTouchMode = function () { return !!window.LM_IS_MOBILE && !!(typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : window.lmMbPlayers); };
+            /** @param {TouchList} list @param {number} id @returns {Touch | null} */
+            var rosterFinger = function (list, id) {
+                for (var fi = 0; fi < list.length; fi++) if (list[fi].identifier === id) return list[fi];
+                return null;
+            };
+            /** @param {Event} e */
+            var rosterConsume = function (e) {
+                if (e.cancelable) e.preventDefault();
+                e.stopPropagation();
+            };
+            /** @param {TouchEvent} e */
+            var rosterDown = function (e) {
+                if (!rosterTouchMode()) return;
+                var a = app._lmMbRosterAction(/** @type {Element | null} */ (e.target));
+                if (!a) return;
+                rosterConsume(e);
+                if (app._lmMbRosterTap || e.changedTouches.length !== 1) return;
+                var lm = /** @type {LmConnection | undefined} */ (typeof legendmod !== 'undefined' ? legendmod : window.legendmod);
+                var reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : window.lmMbPlayers;
+                if (!lm || !reg) return;
+                var t = e.changedTouches[0];
+                var p = /** @type {LmConnection | LmMbUnit | null} */ (a.slot ? reg.get(a.slot) : null);
+                /** @type {LmMbRosterTap} */
+                var k = {
+                    id: t.identifier,
+                    x: t.clientX,
+                    y: t.clientY,
+                    kind: a.kind,
+                    slot: a.slot,
+                    node: a.node,
+                    main: lm,
+                    session: +(lm._connectSeq || 0),
+                    p: p,
+                    epoch: p && a.slot > 1 ? (+/** @type {LmMbUnit} */ (p).slotEpoch || 0) : 0,
+                    gen: a.slot === 1 ? +(lm._connectSeq || 0) : p ? (+/** @type {LmMbUnit} */ (p).connectionGeneration || 0) : 0,
+                    revision: reg.revision,
+                    count: reg.count()
+                };
+                if (app._lmMbRosterTapValid(k)) {
+                    app._lmMbRosterTap = k;
+                    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' &&
+                        typeof window.removeEventListener === 'function') {
+                        var onWinBlur = function () { if (typeof app._lmMbRosterTapCancel === 'function') app._lmMbRosterTapCancel(); };
+                        window.addEventListener('blur', onWinBlur);
+                        /** @type {{ _lmMbRosterBlurOff?: (() => void) | null }} */ (/** @type {unknown} */ (app))._lmMbRosterBlurOff = function () {
+                            window.removeEventListener('blur', onWinBlur);
+                        };
+                    }
+                }
+            };
+            /** @param {TouchEvent} e */
+            var rosterMove = function (e) {
+                var k = app._lmMbRosterTap, t = k ? rosterFinger(e.changedTouches, k.id) : null;
+                if (!k || !t) return;
+                rosterConsume(e);
+                var dx = t.clientX - k.x, dy = t.clientY - k.y;
+                if (dx * dx + dy * dy > 100) app._lmMbRosterTapCancel();
+            };
+            /** @param {TouchEvent} e */
+            var rosterUp = function (e) {
+                var k = app._lmMbRosterTap, t = k ? rosterFinger(e.changedTouches, k.id) : null;
+                if (!k || !t) return;
+                rosterConsume(e);
+                app._lmMbRosterTapCancel();
+                var dx = t.clientX - k.x, dy = t.clientY - k.y;
+                if (dx * dx + dy * dy > 100 || !app._lmMbRosterTapValid(k)) return;
+                var pt = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(t.clientX, t.clientY) : /** @type {Element | null} */ (e.target);
+                var a = app._lmMbRosterAction(pt);
+                if (!a || a.node !== k.node || a.kind !== k.kind || a.slot !== k.slot) return;
+                app._lmMbRosterTapCommit(k);
+            };
+            /** @param {TouchEvent} e */
+            var rosterCancel = function (e) {
+                var k = app._lmMbRosterTap;
+                if (k && rosterFinger(e.changedTouches, k.id)) app._lmMbRosterTapCancel();
+            };
             /* the game below never sees the press (no split, no feed, no aim); a press on the handle
              * starts moving the box */
-            ['mousedown', 'pointerdown', 'touchstart'].forEach(function (type) {
+            ['mousedown', 'pointerdown'].forEach(function (type) {
                 document.addEventListener(type, function (e) {
                     if (chip(e)) e.stopPropagation();
                     else if (grip(e)) {
@@ -1128,6 +1259,18 @@
                     }
                 }, { capture: true, passive: true });
             });
+            document.addEventListener('touchstart', function (e) {
+                if (chip(e)) {
+                    if (rosterTouchMode()) rosterDown(/** @type {TouchEvent} */ (e));
+                    else e.stopPropagation();
+                } else if (grip(e)) e.stopPropagation();
+            }, { capture: true, passive: false });
+            document.addEventListener('touchmove', /** @type {EventListener} */ (rosterMove), { capture: true, passive: false });
+            document.addEventListener('touchend', /** @type {EventListener} */ (rosterUp), { capture: true, passive: false });
+            document.addEventListener('touchcancel', /** @type {EventListener} */ (rosterCancel), { capture: true, passive: true });
+            document.addEventListener('visibilitychange', function () {
+                if (document.hidden && typeof app._lmMbRosterTapCancel === 'function') app._lmMbRosterTapCancel();
+            }, true);
             document.addEventListener('click', function (e) {
                 var c = chip(e);
                 if (!c) {
@@ -1135,6 +1278,10 @@
                     return;
                 }
                 e.stopPropagation();
+                if (rosterTouchMode() && e.detail !== 0 && typeof window.lmIsEmulatedMouse === 'function' && window.lmIsEmulatedMouse(e)) {
+                    if (e.cancelable) e.preventDefault();
+                    return;
+                }
                 /* on a chip (c): an element */
                 var rm = /** @type {Element} */ (e.target).closest('[data-lm-mb-rm]');
                 if (/** @type {Element} */ (e.target).closest('[data-lm-mb-off]')) app.mbDisable();
@@ -1174,8 +1321,13 @@
             if (!h || (!mobileOn && (!st || !st.getClientRects || !st.getClientRects().length))) {
                 /* GP-13: a drag of the box ends with it (put back, nothing saved) */
                 if (this._lmMbRosterHeld && this._lmMbRosterHeld.end) this._lmMbRosterHeld.end(false);
+                if (typeof this._lmMbRosterTapCancel === 'function') this._lmMbRosterTapCancel();
                 if (el.style.display !== 'none') el.style.display = 'none';
                 return;
+            }
+            if (this._lmMbRosterTap) {
+                if (typeof this._lmMbRosterTapValid === 'function' && this._lmMbRosterTapValid(this._lmMbRosterTap)) return;
+                if (typeof this._lmMbRosterTapCancel === 'function') this._lmMbRosterTapCancel();
             }
             if (this._lmMbRosterLast !== h) {
                 /* the box's handle and chips (_lmMbRosterBox) */
@@ -1244,6 +1396,7 @@
             if (!el || this._lmMbRosterHeld || e.button > 0 || typeof window.addEventListener !== 'function') return;
             var en = ed && typeof ed.entry === 'function' ? ed.entry('mbRoster') : null;
             if ((en && en.lock) || (ed && typeof ed.isEditing === 'function' && ed.isEditing())) return;
+            if (typeof this._lmMbRosterTapCancel === 'function') this._lmMbRosterTapCancel();
             /* cap: the element pressed, when it can capture the pointer */
             var r = el.getBoundingClientRect(), grip = el.firstChild, cap = e.target && typeof /** @type {Element} */ (e.target).setPointerCapture === 'function' ? /** @type {Element} */ (e.target) : null;
             /** @type {LmMbRosterHeld} */

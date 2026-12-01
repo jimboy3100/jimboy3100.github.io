@@ -11,7 +11,7 @@
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = process.env.LM_ROOT || path.join(__dirname, '..', '..');
-const mob = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile.js'), 'utf8');
+const mob = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile.js'), 'utf8').replace(/\r\n/g, '\n');
 const main = _lmReadSource('ogario/ogario.v4.js');
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + info + ']')); if (!c) fail++; };
@@ -674,6 +674,84 @@ check('no multibox: a death stops it as before', stops === 4, stops);
     check('#79 #lm-stats badge and mbManageAction toggle #stats-hud cleanly without one-tap desync',
       afterManageOpen === 'block' && afterBadgeTap === 'none' && afterBadgeReopen === 'block' && afterManageClose === 'none',
       JSON.stringify({ afterManageOpen, afterBadgeTap, afterBadgeReopen, afterManageClose }));
+  }
+
+  // MB-M16 / MB-M17: settings/editor visibility gating, mid-hold roster invalidation, throttled hold,
+  // 3->2->1 obstacle avoidance & abort, geometry invalidation, and mbLayoutSig swap stability
+  {
+    mctx.sp.classList = makeClassList();
+    mctx.prefs.mbMode = 'auto';
+    setReg([[1, u1], [2, u2], [3, u3]], 1);
+    mctx.application.multiboxSwapped = [];
+    mctx.sp.classList.add('on');
+    fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 41 }, bPt())] });
+    fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 41 }, bPt())] });
+    check('MB-M16: gear settings panel open blocks multibox switcher tap', mctx.application.multiboxSwapped.length === 0 && isClosed());
+    mctx.sp.classList.remove('on');
+
+    const slotWrap = makeEl('div'); slotWrap.className = 'lm-ed-slot'; slotWrap.style.display = 'none';
+    const prevParent = bMb.parentNode;
+    slotWrap.appendChild(bMb);
+    fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 42 }, bPt())] });
+    fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 42 }, bPt())] });
+    check('MB-M16: hidden .lm-ed-slot parent blocks switcher interaction', mctx.application.multiboxSwapped.length === 0 && isClosed());
+    prevParent.appendChild(bMb);
+
+    // Mid-hold slotEpoch bump invalidates hold timer before opening selector
+    fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 43 }, bPt())] });
+    u2.slotEpoch = 9;
+    tick(310);
+    fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 43 }, bPt())] });
+    check('MB-M16: roster change mid-hold aborts hold timer cleanly without swapping or opening',
+      mctx.application.multiboxSwapped.length === 0 && isClosed());
+    u2.slotEpoch = 1;
+
+    // Throttled timer on release >= 300ms opens picker instead of unintended swap
+    fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 44 }, bPt())] });
+    mctx._timers.clear();
+    mctx._now += 320;
+    fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 44 }, bPt())] });
+    check('MB-M16: throttled hold release (>=300ms) opens selector instead of cycling', !isClosed() && mctx.application.multiboxSwapped.length === 0);
+    fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 45 }, bPt())] });
+    fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 45 }, bPt())] });
+
+    // 3->2->1 obstacle fallback & tiny viewport abort
+    const panel = mctx._mb.mbPanel();
+    const mmEl = makeEl('div', { left: 600, top: 0, right: 844, bottom: 295, width: 244, height: 295 });
+    const origGetById = mctx.document.getElementById;
+    mctx.document.getElementById = (id) => (id === 'minimap-hud' ? mmEl : origGetById(id));
+    mctx._mb.mbPlaceTrigger();
+    fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 46 }, bPt())] });
+    tick(310);
+    fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 46 }, bPt())] });
+    const colsUsed = panel.style.gridTemplateColumns;
+    const p2Chip = panel.children[1];
+    // Shifting trigger geometry while panel is open rejects chip tap
+    bMb._rect.left += 30; bMb._rect.right += 30;
+    const r2Bad = p2Chip.getBoundingClientRect();
+    fire(p2Chip, 'touchstart', { changedTouches: [{ identifier: 47, clientX: r2Bad.left + 4, clientY: r2Bad.top + 4 }] });
+    fire(p2Chip, 'touchend', { changedTouches: [{ identifier: 47, clientX: r2Bad.left + 4, clientY: r2Bad.top + 4 }] });
+    check('MB-M17: geometry shift invalidates open selector tap cleanly', mctx.application.multiboxSwapped.length === 0 && isClosed());
+    bMb._rect.left -= 30; bMb._rect.right -= 30;
+
+    // Tiny viewport aborts opening instead of clipping offscreen
+    const savedW = mctx.innerWidth, savedH = mctx.innerHeight;
+    mctx.innerWidth = 40; mctx.innerHeight = 40;
+    fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 48 }, bPt())] });
+    tick(310);
+    const abortedTiny = isClosed();
+    mctx.innerWidth = savedW; mctx.innerHeight = savedH;
+    mctx.document.getElementById = origGetById;
+    check('MB-M17: panel lays out dynamically (' + colsUsed + ') and aborts on tiny viewport', /^repeat\([1-3],44px\)$/.test(colsUsed) && abortedTiny, colsUsed);
+
+    // Editor visibility lock: mbPlaceTrigger does not force bMb visible during active editor session
+    mctx.document.body.classList.add('lm-ed-on');
+    bMb.style.visibility = 'hidden';
+    mctx._mb.mbPlaceTrigger();
+    const keptHiddenInEditor = bMb.style.visibility === 'hidden';
+    mctx.document.body.classList.remove('lm-ed-on');
+    mctx._mb.mbPlaceTrigger();
+    check('0e5b88252/MB-M17: mbPlaceTrigger leaves bMb visibility untouched while editor is open', keptHiddenInEditor);
   }
 }
 
