@@ -1339,6 +1339,152 @@ check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint sp
         seqOk && throwOk, JSON.stringify({ seqOk, throwOk, seq, last: Dt.lastRenderingDelay }));
 }
 
+/* PX-11A: bridge extras reorder existing siblings, preserve/guard CSS filters, and present failure hides stale P.canvas */
+b = adopted();
+{
+    const P11a = b.D._lmPixi;
+    b.pg.win.PIXI = {
+        CanvasSource: class { constructor(o) { Object.assign(this, o); } update() {} },
+        Texture: class { constructor(o) { this.source = o.source; } destroy() { this.dead = true; } },
+        Sprite: class { constructor(t) { this.texture = t; this.parent = null; this.visible = true; } }
+    };
+    const reorders = [];
+    const layer = {
+        children: [],
+        getChildIndex(c) { return this.children.indexOf(c); },
+        addChildAt(c, i) { c.parent = this; this.children.splice(i, 0, c); return c; },
+        setChildIndex(c, i) {
+            const cur = this.children.indexOf(c);
+            if (cur >= 0) this.children.splice(cur, 1);
+            this.children.splice(i, 0, c);
+            reorders.push(i);
+        },
+        removeChild(c) { const idx = this.children.indexOf(c); if (idx >= 0) this.children.splice(idx, 1); c.parent = null; }
+    };
+    P11a.layers = { bridge: layer };
+    P11a.bridge = { sprite: { parent: layer, visible: false } };
+    layer.children.push(P11a.bridge.sprite);
+    let failRender = false;
+    P11a.renderer.render = () => { if (failRender) throw new Error('boom'); };
+    b.D.canvas.style.zIndex = '12';
+    const parent = b.pg.parent;
+    const cA = el('canvas'), cB = el('canvas'), cFilt = el('canvas');
+    cA.id = 'ovA'; cB.id = 'ovB'; cFilt.id = 'ovF';
+    [cA, cB, cFilt].forEach((c) => { c.width = 400; c.height = 300; c.style.zIndex = '12'; c.parentNode = parent; });
+    cFilt.style.filter = 'brightness(0.7)';
+    const setOrder = (arr) => {
+        parent.children = [b.D.canvas].concat(arr);
+        parent.children.forEach((c, i) => { c.nextElementSibling = parent.children[i + 1] || null; });
+    };
+    setOrder([cA, cB, cFilt]);
+    b.D._lmPixiPresent();
+    const sA = P11a.extras.get(cA).sprite, sB = P11a.extras.get(cB).sprite;
+    const firstOrder = layer.children[1] === sA && layer.children[2] === sB && !P11a.extras.has(cFilt) && cFilt.style.filter === 'brightness(0.7)';
+    setOrder([cB, cA, cFilt]);
+    b.D._lmPixiPresent();
+    const swapOrder = layer.children[1] === sB && layer.children[2] === sA && reorders.length > 0;
+    /* External filter mutation while hidden detaches sibling instead of overwriting */
+    cA.style.filter = 'blur(4px)';
+    b.D._lmPixiPresent();
+    const extFilterOk = !P11a.extras.has(cA) && cA.style.filter === 'blur(4px)';
+    /* Present failure hides stale P.canvas so fallback #canvas is never covered, then recovers */
+    failRender = true;
+    b.D._lmPixiPresent();
+    const hidOnErr = P11a.canvas.style.display === 'none' && b.D.canvas.style.filter === '' && cB.style.filter === '';
+    failRender = false;
+    b.D._lmPixiPresent();
+    const recOnOk = P11a.canvas.style.display === '' && b.D.canvas.style.filter === 'opacity(0)' && cB.style.filter === 'opacity(0)';
+    check('PX-11A: bridge extras reorder siblings, protect external CSS filters, and hide/restore stale P.canvas around present errors',
+        firstOrder && swapOrder && extFilterOk && hidOnErr && recOnOk,
+        JSON.stringify({ firstOrder, swapOrder, extFilterOk, hidOnErr, recOnOk }));
+}
+
+/* PX-11B: glOff cancels W.state==='made' without adoption, and cancelled async init disposes initCandidate cleanly */
+{
+    const pb = page('?renderer=pixi', makeStorage()), Db = pb.dr;
+    let destroyed = 0, adoptedCalled = 0, rejInit = null;
+    Db.canvas = pb.main;
+    Db._lmPixiAdopt = () => { adoptedCalled++; };
+    Db._lmPixiSetCanvas();
+    const Wb = Db._lmPixiWait;
+    Wb.renderer = { destroy() { destroyed++; } };
+    Wb.state = 'made';
+    pb.ctx.defaultmapsettings.webgl2Acceleration = false;
+    Db._lmPixiTick(100);
+    const madeCancelOk = !Db._lmPixiWait && Wb.state === 'off' && destroyed === 1 && adoptedCalled === 0 && !Db._lmPixiOff;
+
+    pb.ctx.defaultmapsettings.webgl2Acceleration = true;
+    Db.gl = {};
+    let candDestroyed = 0;
+    pb.win.PIXI = {
+        VERSION: '8.23.0',
+        WebGLRenderer: class {
+            constructor() { this.name = 'webgl'; }
+            init(o) { this.context = { webGLVersion: 2 }; this.gl = o.context; return new Promise((_, r) => { rejInit = r; }); }
+            destroy() { candDestroyed++; }
+        }
+    };
+    pb.ctx.setTimeout = () => 99;
+    pb.ctx.clearTimeout = () => {};
+    Db._lmPixiSetCanvas();
+    const Wc = Db._lmPixiWait;
+    Wc.canvas.getContext = () => ({ getContextAttributes: () => ({ antialias: true }) });
+    const pInit = Db._lmPixiStart();
+    asyncChecks.push(pInit.then(() => {
+        /* Switch off during pending init -> wait ended & candidate disposed once */
+        return null;
+    }));
+    /* Trigger tick cancel while pending */
+    setImmediate(() => {
+        pb.ctx.defaultmapsettings.webgl2Acceleration = false;
+        pb.ctx.defaultmapsettings.pixiRenderer = false;
+        Db._lmPixiTick(200);
+        if (rejInit) rejInit(new Error('late reject'));
+    });
+    asyncChecks.push(new Promise((res) => setTimeout(() => {
+        check('PX-11B: glOff cancels waiting made state and pending async candidate disposes once without permanent _lmPixiOff',
+            madeCancelOk && candDestroyed === 1 && !Db._lmPixiOff,
+            JSON.stringify({ madeCancelOk, candDestroyed, off: Db._lmPixiOff }));
+        res();
+    }, 30)));
+}
+
+/* PX-11C: P.bigTex tracks dimensions/version/URL without touching DOM img and retires swapped textures cleanly */
+{
+    const pc = page('?renderer=pixi', makeStorage()), Dc = pc.dr;
+    const updates = [];
+    pc.win.PIXI = {
+        ImageSource: class { constructor(o) { Object.assign(this, o); this.style = {}; } update() { updates.push(this.resource); } destroy() { this.dead = true; } },
+        Texture: class { constructor(o) { this.source = o.source; } destroy(all) { this.destroyed = true; if (all && this.source) this.source.destroy(); } },
+        Sprite: class { constructor(t) { this.texture = t; } },
+        TilingSprite: class { constructor(o) { this.texture = o.texture; } }
+    };
+    const Pc = { canvas: { width: 800, height: 600 }, bridge: { sprite: { visible: false } }, renderer: { render() {}, resize() {} }, state: 'ready', parts: [], layers: {}, textTo: null };
+    Dc._lmPixi = Pc;
+    Dc.canvas = pc.main;
+    Dc._lmPixiActive = () => true;
+    Dc._lmPxSettle = () => {};
+    Dc._lmPixiExtras = () => {};
+    const Lyc = { sprites: [], tiles: [], spriteN: 0, tileN: 0 };
+    const im = { naturalWidth: 200, naturalHeight: 100, src: 'a.png', _lmDrawn: 0 };
+    const sp1 = Dc._lmPixiFxSprite(Lyc, im, false);
+    const t1 = sp1.texture;
+    im._lmDrawn = 1;
+    Lyc.spriteN = 0;
+    const sp2 = Dc._lmPixiFxSprite(Lyc, im, false);
+    const sameReuse = sp2.texture === t1 && updates.length === 1 && !('_lmPxTex' in im);
+    im.src = 'b.png';
+    im.naturalHeight = 200;
+    Lyc.spriteN = 0;
+    const sp3 = Dc._lmPixiFxSprite(Lyc, im, false);
+    const deferredBeforePresent = t1.destroyed !== true && sp3.texture !== t1;
+    Dc._lmPixiPresent();
+    const freedAfterPresent = t1.destroyed === true && t1.source.dead === true;
+    check('PX-11C: _lmPixiFxSprite tracks size/src/_lmDrawn on P.bigTex, calls source.update(), and retires swapped texture after present',
+        sameReuse && deferredBeforePresent && freedAfterPresent,
+        JSON.stringify({ sameReuse, deferredBeforePresent, freedAfterPresent }));
+}
+
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
     process.exit(failed ? 1 : 0);

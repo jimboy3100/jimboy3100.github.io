@@ -1246,22 +1246,38 @@
             this._lmPxAdd(Ly.c, g);
             return g;
         },
-        /* a sprite (or tiling sprite) of a picture for this frame; its texture made once per picture */
+        /* a sprite (or tiling sprite) of a picture for this frame; its texture is owned per renderer P.bigTex */
         _lmPixiFxSprite(Ly, img, tile) {
-            var X = window.PIXI, tex = img._lmPxTex;
-            if (!tex || tex.destroyed || img._lmPxTexW !== (img.naturalWidth || img.width)) {
+            var X = window.PIXI, P = this._lmPixi;
+            var B = P && (P.bigTex || (P.bigTex = new Map()));
+            var w = img.naturalWidth || img.videoWidth || img.width || 0;
+            var h = img.naturalHeight || img.videoHeight || img.height || 0;
+            var v = img._lmDrawn || 0, u = img.currentSrc || img.src || '', needTile = !!tile;
+            var f = this._glSkinFrame || 0;
+            var e = B ? B.get(img) : null;
+            var tex = e && e.tex;
+            if (!e || !tex || tex.destroyed || e.w !== w || e.h !== h || e.u !== u || e.tile !== needTile) {
+                if (tex && !tex.destroyed && P) {
+                    (P.bigTexRetire || (P.bigTexRetire = [])).push(tex);
+                }
                 try {
                     var src = new X.ImageSource({ resource: img, autoGarbageCollect: false });
-                    if (tile) src.style.addressMode = 'repeat';
-                    tex = img._lmPxTex = new X.Texture({ source: src });
-                    img._lmPxTexW = img.naturalWidth || img.width;
-                } catch (e) {
+                    if (needTile && src.style) src.style.addressMode = 'repeat';
+                    tex = new X.Texture({ source: src });
+                    e = { tex: tex, src: src, w: w, h: h, v: v, u: u, tile: needTile, at: f };
+                    if (B) B.set(img, e);
+                } catch (err) {
                     return null;
                 }
+            } else {
+                if (e.v !== v) {
+                    try {
+                        if (tex.source && typeof tex.source.update === 'function') tex.source.update();
+                    } catch (eu) { }
+                    e.v = v;
+                }
+                e.at = f;
             }
-            /* the frame it was last drawn in (_lmPixiBigTexSweep lets old ones go) */
-            var P = this._lmPixi, B = P && (P.bigTex || (P.bigTex = new Map()));
-            if (B) B.set(img, this._glSkinFrame || 0);
             var list = tile ? Ly.tiles : Ly.sprites, k = tile ? Ly.tileN++ : Ly.spriteN++;
             var sp = list[k];
             if (!sp) sp = list[k] = tile ? new X.TilingSprite({ texture: tex, width: 1, height: 1 }) : new X.Sprite(tex);
@@ -1276,13 +1292,12 @@
             var B = P.bigTex, f = this._glSkinFrame || 0;
             if (!B || !B.size || f - (P.bigTexAt || 0) < 60) return;
             P.bigTexAt = f;
-            B.forEach(function (at, img) {
+            B.forEach(function (e, img) {
+                var at = typeof e === 'number' ? e : (e && e.at) || 0;
                 if (f - at <= 120) return;
                 B.delete(img);
-                var tex = img._lmPxTex;
-                img._lmPxTex = null;
-                img._lmPxTexW = 0;
-                try { if (tex && !tex.destroyed) tex.destroy(true); } catch (e) { }
+                var tex = e && e.tex;
+                try { if (tex && !tex.destroyed) tex.destroy(true); } catch (err) { }
             });
         },
         /* where Canvas2D puts text of this align and baseline, from the centred text on the
