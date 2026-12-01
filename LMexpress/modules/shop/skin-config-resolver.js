@@ -251,8 +251,7 @@
     /* ---- getSkinPrice ---- */
     /** @param {unknown} productId @returns {LmSkinPrice | null} null: neither buyable nor a reward */
     function getSkinPrice(productId) {
-        var skinData = typeof window.findSkinInConfig === 'function'
-            ? window.findSkinInConfig(productId) : null;
+        var skinData = findSkinInConfig(productId);
         var info = getSkinPurchaseInfo(productId, skinData);
 
         if (info.purchasable) {

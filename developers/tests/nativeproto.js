@@ -142,8 +142,12 @@ const rqWsc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'wo
 const pma = rqCini.indexOf('        proxyMobileData(arr = []) {'), pmb = rqCini.indexOf('        registerSkin(', pma);
 const sba = rqWsc.indexOf('        sendBuffer(data) {'), sbb = rqWsc.indexOf('        sendAction(action) {', sba);
 ok(rqa > 0 && pma > 0 && pmb > pma && sba > 0 && sbb > sba, 'ReqPing, proxyMobileData and sendBuffer / sendMessage found');
+const rqRg = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8');
+const rqSvbIdx = rqRg.indexOf('function lmSendViewBytes(');
+const rqSvbSrc = rqSvbIdx >= 0 ? rqRg.slice(rqSvbIdx, rqRg.indexOf('\n}', rqSvbIdx) + 2) : '';
 const rctx = { Object, Number, Math, Date, Uint8Array, DataView, performance: { now: () => 1000 }, console: { log() { }, warn() { }, error() { } }, consoleMsgLM: '' };
 rctx.window = rctx; vm.createContext(rctx);
+if (rqSvbSrc) vm.runInContext(rqSvbSrc, rctx);
 vm.runInContext(act.slice(rqa, pb) + '\nthis.req = ReqPing;', rctx);
 rctx.core = vm.runInContext('({' + rqCini.slice(pma, pmb).replace(/,\s*$/, '') + '})', rctx);
 const rsock = { readyState: 1, sent: 0, mode: 'ok', send() { if (this.mode === 'throw') throw new Error('send failed'); this.sent++; } };

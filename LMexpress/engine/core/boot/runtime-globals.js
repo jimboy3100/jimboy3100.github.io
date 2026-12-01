@@ -175,6 +175,25 @@ function lmShiftMessage(view, key, write, plain) {
     for (; i < d.byteLength; i++) d.setUint8(i, d.getUint8(i) ^ key >>> i % 4 * 8 & 255);
     return view;
 }
+/* JS-C04: shared whole-buffer / sliced-subview socket send used by LM.sendBuffer (ws-client.js)
+ * and Spect.sendBuffer (spect.js); callers enforce their own socket-open gate. */
+/**
+ * @param {{ send(data: ArrayBufferLike): void } | null | undefined} socket
+ * @param {ArrayBufferView | null | undefined} data
+ * @returns {boolean}
+ */
+function lmSendViewBytes(socket, data) {
+    var buf = data && data.buffer;
+    if (!socket || !data || !buf) return false;
+    try {
+        socket.send(data.byteOffset === 0 && data.byteLength === buf.byteLength
+            ? buf
+            : buf.slice(data.byteOffset, data.byteOffset + data.byteLength));
+    } catch (e) {
+        return false;
+    }
+    return true;
+}
 /**
  * @param {number} deviceMemory GB (navigator.deviceMemory; not a number > 0: unknown)
  * @param {boolean} mobile

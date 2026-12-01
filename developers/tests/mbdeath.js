@@ -2602,7 +2602,8 @@ function death(o) {
         'var application = window.application = { showMenu() { }, hideMenu() { }, mbSlots: [0, 1], selectedOldProfile: 0 };\n' +
         'function lmMbPlayerEvent(type) { window.events.push(type); }\n' +
         'window.createLegendWebSocket = function () { return { readyState: 0, OPEN: 1, close() { }, send() { } }; };\n' +
-        'var profiles = [];\nfunction lmUnitCellId(id, n) { return id + n * 4294967296; }\n' + sp + '\nwindow.Spect = Spect;', ctx);
+        'var profiles = [];\nfunction lmUnitCellId(id, n) { return id + n * 4294967296; }\n' +
+        (block(v4, 'function lmSendViewBytes(') || '') + '\n' + sp + '\nwindow.Spect = Spect;', ctx);
     /* the core's world update walk: Spect.updateCells walks with it */
     Object.assign(ctx.legendmod, vm.runInContext(require('./lib/differential').worldWalk(v4), ctx));
     const R = ctx.lmMbPlayers;

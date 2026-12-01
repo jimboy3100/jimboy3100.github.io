@@ -371,8 +371,8 @@ for (const how of ['null', 'throw']) {
  * lmFullMapHealth counts "contributing" with it (an older file without it: contributing null) */
 const contribSrc = [/var LM_MB_STALL_MS = \d+;/, /var LM_SRC_STALE_MS = \d+;/].map((re) => (src.match(re) || [''])[0])
     .concat(['function lmSrcMainFresh(', 'function lmSrcStale(', 'function lmSrcFeeds(', 'function _lmMbStalled(', 'function lmSrcContributes('].map((m) => block(m) || '')).join('\n');
-/* the packet cipher Spect.shiftKey / shiftMessage call (runtime-globals.js, DUP-03) */
-const cipherSrc = ['function lmShiftKey(', 'function lmShiftMessage('].map((m) => block(m) || '').join('\n');
+/* the packet cipher and send helper Spect calls (runtime-globals.js, DUP-03 / JS-C04) */
+const cipherSrc = ['function lmShiftKey(', 'function lmShiftMessage(', 'function lmSendViewBytes('].map((m) => block(m) || '').join('\n');
 /* the real ogario/spect.js under the core toggles: sockets and timers are counted */
 function realEnv() {
     const spectSrc = _lmReadSource(_lmResolvePath('ogario/' + ('spect.js')));

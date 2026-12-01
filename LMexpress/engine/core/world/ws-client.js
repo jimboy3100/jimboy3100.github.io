@@ -2457,14 +2457,7 @@
          * of a bigger buffer is sliced (same as Spect.sendBuffer). */
         sendBuffer(data) {
             if (!this.socket || this.socket.readyState !== 1) return false;
-            var buf = data && data.buffer;
-            if (!buf) return false;
-            try {
-                this.socket.send(data.byteOffset === 0 && data.byteLength === buf.byteLength ? buf : buf.slice(data.byteOffset, data.byteOffset + data.byteLength));
-            } catch (e) {
-                return false;
-            }
-            return true;
+            return lmSendViewBytes(this.socket, data);
         },
         sendMessage(message) {
             /* delt.io (Delta's legacy protocol): send only the opcodes it reads

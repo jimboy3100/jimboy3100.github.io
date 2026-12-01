@@ -1409,14 +1409,7 @@ class Spect {
      * that threw (WebSocket.send throws when it takes nothing). */
     sendBuffer(data) {
         if (!this.isSocketOpen()) return false;
-        const buf = data && data.buffer;
-        if (!buf) return false;
-        try {
-            this.socket.send(data.byteOffset === 0 && data.byteLength === buf.byteLength ? buf : buf.slice(data.byteOffset, data.byteOffset + data.byteLength));
-        } catch (e) {
-            return false;
-        }
-        return true;
+        return lmSendViewBytes(this.socket, data);
     }
 
     /** @param {DataView} message @returns {boolean} */

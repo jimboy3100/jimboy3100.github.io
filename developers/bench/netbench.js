@@ -110,9 +110,9 @@ function loadSource(root) {
     const b = between(core, 'var LM_UNIT_ID_STEP', '\n(function installOfficialAgarIdentityCapture');
     const c = between(core, '    function quickSwapDelete(', '    }).call(ogarbasicassembly.prototype);\n', true);
     if (!b || !c) throw new Error('the multibox block or the cell class was not found in ogario.v4.js');
-    /* DUP-03: the shared cipher (runtime-globals.js lmShiftKey / lmShiftMessage) that Spect.shiftKey / shiftMessage call */
+    /* DUP-03 / JS-C04: shared cipher & send helpers (runtime-globals.js) that Spect calls */
     const topFn = (start) => { const i = core.indexOf(start); if (i < 0) throw new Error(start + ' not found'); return core.slice(i, core.indexOf('\n}', i) + 2); };
-    const shift = topFn('function lmShiftKey(') + '\n' + topFn('function lmShiftMessage(');
+    const shift = topFn('function lmShiftKey(') + '\n' + topFn('function lmShiftMessage(') + '\n' + topFn('function lmSendViewBytes(');
     /* DUP-03: Spect.decompressMessage calls the main client's decompressMessage (its own JS LZ4 copy is gone) */
     const dmA = core.indexOf('        decompressMessage(message) {\n'), dmB = core.indexOf('        /* ── Expanding Land: Handle map resize', dmA);
     if (dmA < 0 || dmB < 0) throw new Error('decompressMessage not found in ogario.v4.js');

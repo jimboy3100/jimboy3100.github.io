@@ -50,18 +50,10 @@
    "LMexpress/modules/shop/shop-auth-state.js",
    "LMexpress/modules/shop/shop-modal.js"
   ],
-  "_lmPromoHasSkin": [
-   "LMexpress/modules/shop/shop-promo.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
-  ],
   "_msg": [
    "LMexpress/modules/shop/shop-auth-state.js",
    "LMexpress/modules/shop/shop-modal.js",
    "LMexpress/modules/shop/shop-uploader.js"
-  ],
-  "_showDealBuyConfirmationModal": [
-   "LMexpress/modules/shop/deal-utils.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
   ],
   "_t": [
    "LMexpress/modules/auth/auth.js",
@@ -113,10 +105,6 @@
    "LMexpress/modules/discovery.js",
    "LMexpress/modules/practice.js",
    "LMexpress/modules/replaystudio.js"
-  ],
-  "buySkin": [
-   "LMexpress/modules/shop/shop-buy-skin.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
   ],
   "calcTarget": [
    "LMexpress/engine/autoplay.js",
@@ -190,10 +178,6 @@
    "LMexpress/engine/core/agar-config/agar-actions.js",
    "LMexpress/proto.decoder.js"
   ],
-  "deleteCustomSkin": [
-   "LMexpress/modules/shop/skin-equip.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
-  ],
   "dir": [
    "LMexpress/modules/deathrecap.js",
    "LMexpress/modules/hudeditor-ui.js",
@@ -238,10 +222,6 @@
    "LMexpress/engine/skinresolver.js",
    "LMexpress/modules/hudeditor-ui.js"
   ],
-  "equipSkin": [
-   "LMexpress/modules/shop/skin-equip.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
-  ],
   "esc": [
    "LMexpress/engine/gamepad.js",
    "LMexpress/modules/hudeditor.js",
@@ -272,22 +252,6 @@
    "LMexpress/engine/gamepad.js",
    "LMexpress/modules/hudhelpers.js",
    "LMexpress/modules/themeworkshop.js"
-  ],
-  "getNewestSkins": [
-   "LMexpress/modules/shop/skin-discovery.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
-  ],
-  "getOwnedCustomSkinEntries": [
-   "LMexpress/modules/shop/skin-ownership.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
-  ],
-  "getOwnedSkinsMap": [
-   "LMexpress/modules/shop/skin-ownership.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
-  ],
-  "getSkinPurchaseInfo": [
-   "LMexpress/modules/shop/skin-config-resolver.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
   ],
   "hasOwn": [
    "LMexpress/engine/gamepad.js",
@@ -337,10 +301,6 @@
    "LMexpress/modules/smalltools.js",
    "LMexpress/modules/themeworkshop.js"
   ],
-  "isSkinOwned": [
-   "LMexpress/modules/shop/skin-ownership.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
-  ],
   "jq": [
    "LMexpress/modules/plugins.js",
    "LMexpress/modules/themeworkshop.js"
@@ -385,10 +345,6 @@
    "LMexpress/modules/director.js",
    "LMexpress/modules/discovery.js"
   ],
-  "markSkinsAsSeen": [
-   "LMexpress/modules/shop/skin-discovery.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
-  ],
   "measure": [
    "LMexpress/modules/accessibility.js",
    "LMexpress/modules/hudeditor-ui.js",
@@ -432,10 +388,6 @@
    "LMexpress/modules/analytics.js",
    "LMexpress/modules/hudeditor.js",
    "LMmobile/LMmobile-editor.js"
-  ],
-  "observeSkinShopImages": [
-   "LMexpress/modules/shop/shop-image-loader.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
   ],
   "onDeath": [
    "LMexpress/engine/gamepad.js",
@@ -587,7 +539,6 @@
   "resolveSkinAssetUrl": [
    "LMexpress/modules/shop/skin-config-resolver.js",
    "LMexpress/modules/shop/skin-equip.js",
-   "LMexpress/modules/shop/skin-shop-core.js",
    "LMexpress/modules/skins/skin-utils.js"
   ],
   "run": [
@@ -630,10 +581,6 @@
   "setDir": [
    "LMexpress/modules/gamepad-ui.js",
    "LMexpress/modules/plugins.js"
-  ],
-  "setNewSkinPackButton": [
-   "LMexpress/modules/shop/skin-grid-helpers.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
   ],
   "settings": [
    "LMexpress/engine/gamepad.js",
@@ -746,14 +693,6 @@
   "update": [
    "LMexpress/modules/hudeditor-ui.js",
    "LMexpress/utils/rotating500images.js"
-  ],
-  "updateEquippedSkinUI": [
-   "LMexpress/modules/shop/skin-equip.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
-  ],
-  "updatePaginationUI": [
-   "LMexpress/modules/shop/skin-grid-helpers.js",
-   "LMexpress/modules/shop/skin-shop-core.js"
   ],
   "validateStore": [
    "LMexpress/modules/lab.js",
