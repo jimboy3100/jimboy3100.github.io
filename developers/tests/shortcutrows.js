@@ -328,7 +328,7 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
 /* Presence consent must cover the exact name and the current attached control. */
 {
     const nodes = {}, timers = new Map(), retries = new Map(), packets = [], sockets = [];
-    let failSend = false;
+    let failSend = false, denyRead = false, denyWrite = false, dropWrite = false;
     let nextTimer = 0;
     function el(value = '') {
         return { value, style: {}, children: [], parentElement: null, checked: false, disabled: false, handlers: {},
@@ -345,7 +345,7 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
         console: { log() {}, warn() {} }, master: { context: p.provider, accessToken: p.token, _lmMonitorProfile: p },
         defaultmapsettings: { hideSkinUrl: true },
         document: { cookie: '', getElementById: id => nodes[id] || null, createElement: () => el(), createTextNode: () => el() },
-        localStorage: { getItem: k => storage.get(k) || null, setItem: (k,v) => storage.set(k,v) },
+        localStorage: { getItem: k => { if (denyRead) throw Error('Storage denied'); return storage.get(k) || null; }, setItem: (k,v) => { if (denyWrite) throw Error('Storage denied'); if (!dropWrite) storage.set(k,v); } },
         $: sel => ({ val: () => nodes[sel.slice(1)]?.value || '' }),
         setInterval(fn, ms) { timers.set(++nextTimer,{fn,ms}); return nextTimer; }, clearInterval(id) { timers.delete(id); },
         setTimeout(fn,ms) { retries.set(++nextTimer,{fn,ms}); return nextTimer; }, clearTimeout(id) { retries.delete(id); },
@@ -400,6 +400,31 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     check('presence: obsolete socket callbacks cannot send or reconnect', packets.length === count && retries.size === 0);
     second.onmessage({data:'{"type":"ping"}'});
     check('presence: current socket still answers ping', packets.length === count+1 && packets.at(-1).type === 'pong');
+    const savedId = storage.get('lm_session_id');
+    const changed = () => { nodes.nick.value += 'x'; update(); };
+    check('presence: initial generated identifier is persisted and reused', /^lm-/.test(savedId) && packets.filter(x=>x.type==='update_details').every(x=>x.id===savedId));
+    sc.document.cookie = 'unrelated=%E0%A4%A'; changed();
+    check('presence: malformed unrelated cookie cannot suppress presence', packets.at(-1).id === savedId && packets.at(-1).data.nickname === nodes.nick.value);
+    sc.document.cookie = 'unrelated=abc%3B%20__cfduid%3Dsynthetic-forged'; changed();
+    check('presence: encoded unrelated cookie cannot supply a session identifier', packets.at(-1).id === savedId);
+    sc.document.cookie = 'unrelated=%ZZ; __cfduid=synthetic%2Dlegacy'; changed();
+    check('presence: valid legacy cookie retains precedence', packets.at(-1).id === 'synthetic-legacy');
+    sc.document.cookie = '__cfduid=%ZZ'; changed();
+    check('presence: malformed target cookie falls back to existing storage', packets.at(-1).id === savedId);
+    sc.document.cookie = '__cfduid=bad%3Bvalue'; changed();
+    check('presence: decoded separator in identifier is rejected', packets.at(-1).id === savedId);
+    sc.document.cookie = ''; denyWrite = true; changed();
+    check('presence: existing readable identifier works with writes denied', packets.at(-1).id === savedId && packets.at(-1).data.nickname === nodes.nick.value);
+    storage.delete('lm_session_id'); count=packets.length; changed();
+    check('presence: denied write cannot publish unpersisted identity', packets.length === count);
+    denyWrite=false; dropWrite=true; update();
+    check('presence: silently dropped write cannot publish unpersisted identity', packets.length === count);
+    dropWrite=false; denyRead=true; update();
+    check('presence: denied read keeps update pending without new identity', packets.length === count);
+    denyRead=false; storage.set('lm_session_id','null'); update();
+    check('presence: recovery replaces invalid placeholder and sends latest snapshot once', packets.length === count+1 && /^lm-/.test(packets.at(-1).id) && packets.at(-1).id === storage.get('lm_session_id') && packets.at(-1).data.nickname === nodes.nick.value);
+    count=packets.length; update();
+    check('presence: recovery does not repeat unchanged snapshot', packets.length === count);
 }
 /* one owner for the row toggles and their show/hide helpers: ui/panel-toggles.js (chat-panel-toggles.js
  * had a second copy of all 12, never used as panel-toggles.js loads first) */

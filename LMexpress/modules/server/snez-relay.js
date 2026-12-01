@@ -210,7 +210,9 @@
             updateServerDetails: function () {
                 if (!socket.client || socket.client.readyState !== socket.client.OPEN) return;
                 try {
-                    presenceDirty = !socket.send({ id: getSessionID(), type: 'update_details', data: state });
+                    var id = getSessionID();
+                    // Do not publish a new, unpersisted identity when the browser denies storage.
+                    presenceDirty = !id || !socket.send({ id: id, type: 'update_details', data: state });
                 } catch (e) {
                     // Restricted storage must not interrupt the update loop or publish an incomplete packet.
                     presenceDirty = true;
@@ -297,27 +299,34 @@
             socket._updateIntervalId = setInterval(socket.updateDetails, 5000);
         };
 
+        /** @param {string | null} value */
+        function usableSessionID(value) {
+            return typeof value === 'string' && value.trim() !== '' && value !== 'null' && value !== 'undefined' && !/[\u0000-\u001f\;]/.test(value);
+        }
         function getSessionID() {
-            /** @type {string | null} */
-            var id = getCookie('__cfduid');
-            if (!id) {
-                id = localStorage.getItem('lm_session_id');
-                if (!id) {
-                    id = 'lm-' + Math.random().toString(36).substr(2) + Date.now().toString(36);
-                    localStorage.setItem('lm_session_id', id);
-                }
-            }
-            return id;
+            var cookie = getCookie('__cfduid');
+            if (usableSessionID(cookie)) return cookie;
+            try {
+                var id = localStorage.getItem('lm_session_id');
+                if (usableSessionID(id)) return id;
+                id = 'lm-' + Math.random().toString(36).substr(2) + Date.now().toString(36);
+                localStorage.setItem('lm_session_id', id);
+                return localStorage.getItem('lm_session_id') === id ? id : null;
+            } catch (e) { return null; }
         }
         /** @param {string} cname */
         function getCookie(cname) {
             var name = cname + '=';
-            var ca = decodeURIComponent(document.cookie).split(';');
-            for (var i = 0; i < ca.length; i++) {
-                var c = ca[i];
-                while (c.charAt(0) === ' ') c = c.substring(1);
-                if (c.indexOf(name) === 0) return c.substring(name.length, c.length);
-            }
+            // Split the raw header first. Encoded semicolons in another cookie are not separators.
+            try {
+                var ca = document.cookie.split(';');
+                for (var i = 0; i < ca.length; i++) {
+                    var c = ca[i].replace(/^\s+/, '');
+                    if (c.indexOf(name) !== 0) continue;
+                    try { return decodeURIComponent(c.substring(name.length)); }
+                    catch (e) { return ''; }
+                }
+            } catch (e) { }
             return '';
         }
 
