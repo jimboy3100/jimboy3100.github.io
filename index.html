@@ -735,7 +735,7 @@ html.lm-themed-root #nav .active:hover { color: var(--lm-btn-tc) !important; }
 html.lm-themed-root #nav a:not(.active):hover, html.lm-themed-root .theme-toggle:hover, html.lm-themed-root .fallback-toggle:hover { background: color-mix(in srgb, var(--lm-mc) 8%, transparent) !important; }
 html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-btn-tc) !important; box-shadow: none; }</style>
 <link rel="alternate" type="application/ld+json" href="https://www.legendmod.ml/knowledge/graph.jsonld">
-<link rel="stylesheet" href="/css/website/home-refresh.css?v=d72acf0d8a31">
+<link rel="stylesheet" href="/css/website/home-refresh.css?v=3d8c1a7240a0">
 <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
 <script src="/lib/lm-news-changelog.js?v=a1e99e1b0933" defer></script>
 <script type="application/ld+json">
@@ -837,6 +837,24 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
         try { sessionStorage.setItem('presentationLoaded', 'true'); } catch (e) {}
         document.body.style.overflow = 'auto';
     </script>
+    <!-- Decorative only: keep the ambient graphics outside the navigation and page content. -->
+    <div class="lm-cell-field" aria-hidden="true">
+        <span class="lm-ambient-cell"></span>
+        <span class="lm-ambient-cell"></span>
+        <span class="lm-ambient-cell"></span>
+        <span class="lm-ambient-cell"></span>
+        <span class="lm-ambient-cell"></span>
+        <span class="lm-ambient-cell"></span>
+    </div>
+    <script>
+        (function () {
+            function syncMotion() {
+                document.body.classList.toggle('lm-ambient-paused', document.hidden);
+            }
+            document.addEventListener('visibilitychange', syncMotion);
+            syncMotion();
+        })();
+    </script>
     <section style="text-align: center;color: black;" itemscope itemtype="https://schema.org/WebPage">
         <h1 data-i18n="site.index.legendModTheBest" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">Legend Mod – The Best Agar.io Extension with 60+ Macros, Custom Skins, and Anti-Lag</h1>
         <section class="lm-brand-header" data-i18n-aria-label="site.index.legendModHero"
@@ -877,6 +895,9 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
         <div id="Scripts" class="skins-wrapper" style="display: block;">
             <!-- ═══ Expanding Land Promo Banner ═══ -->
             <div id="expanding-land-promo" class="lm-el-promo">
+                <div class="lm-el-orbit" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                </div>
                 <div class="lm-el-intro">
                     <div class="lm-el-copy">
                         <div class="lm-el-meta">

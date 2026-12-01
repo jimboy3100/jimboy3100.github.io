@@ -68,7 +68,7 @@
     }
     </script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=c9a5da8f8ee5" data-areas="site-privacy" charset="utf-8"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=01d68f21a3ef" data-areas="site-privacy" charset="utf-8"></script>
     <!-- the full Theme Bridge stylesheet (no data-lm-css="site"): this page has no colour variables of its own, so the theme sets its text and background -->
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
     <link rel="stylesheet" href="/css/website/public-fonts.css?v=efddb7909847">
@@ -80,7 +80,7 @@
 <nav class="nav lm-doc-nav" aria-label="Legend Mod"><a class="lm-doc-brand" href="/">Legend Mod</a><a href="/#Features" data-i18n="site.features">Features</a><a href="/skins/" data-i18n="site.skins">Skins</a><a href="/privacy.html" data-i18n="site.privacy">Privacy</a><a href="/terms.html" data-i18n="site.terms">Terms</a><span data-lm-lang-picker></span></nav>
 <main class="lm-legal-paper">
     <h1 data-i18n="site.privacy.privacyPolicy">Privacy Policy</h1>
-    <p data-i18n="site.privacy.lastUpdatedMarch18">Last updated: March 18, 2026</p>
+    <p data-i18n="site.privacy.lastUpdatedMarch18">Last updated: December 1, 2026</p>
     <p class="lm-binding" data-i18n="site.privacy.bindingNote">This is a translation for your convenience. The English version of this policy is the binding one.</p>
 
     <h2 data-i18n="site.privacy.introduction">1. Introduction</h2>
@@ -88,7 +88,7 @@
     <ul>
         <li data-i18n-html="site.privacy.expandingLandExpandingLand"><strong>Expanding Land</strong> (<a href="https://expanding.land">expanding.land</a>) — an online multiplayer game.</li>
         <li data-i18n-html="site.privacy.legendModLegendmodMl"><strong>Legend Mod</strong> (<a href="https://legendmod.ml">legendmod.ml</a>) — an online multiplayer game.</li>
-        <li data-i18n-html="site.privacy.legendExpressAChrome"><strong>Legend Express</strong> — a Chrome extension for Agar.io.</li>
+        <li data-i18n-html="site.privacy.legendExpressAChrome"><strong>Legend Express</strong>: a browser extension for Agar.io.</li>
     </ul>
     <p data-i18n="site.privacy.weAreCommittedTo">We are committed to protecting your privacy.</p>
 
@@ -108,25 +108,21 @@
     <p data-i18n="site.privacy.yourLoginSessionAnd">Your login session and game preferences are stored locally in your browser using cookies and localStorage.
     Game data (scores, leaderboard entries) is stored on our game server for the duration of your session.</p>
 
-    <h2 id="extension" data-i18n="site.privacy.chromeExtensionLegendExpress">4. Chrome Extension (Legend Express)</h2>
-    <p data-i18n-html="site.privacy.legendExpressDoesNot">Legend Express <strong>does not collect, store, or transmit any personal user data</strong> to external servers.
-        All extension settings and game preferences are stored locally in your browser using the Chrome Storage API.</p>
-    <p data-i18n="site.privacy.theStatementAboveConcerns">The statement above concerns the extension's own local storage. When it loads Legend Mod, the game communicates with its services as described in the Player Monitor notice above.</p>
+    <h2 id="extension" data-i18n="site.privacy.chromeExtensionLegendExpress">4. Browser Extension (Legend Express)</h2>
+    <p data-i18n-html="site.privacy.legendExpressDoesNot">The packaged Legend Express adapter uses <strong>local browser storage</strong> for its activation preference, selected language and cached public game page. It requests public game HTML from Legend Mod servers without sending cookies or authentication credentials in those background requests. The receiving server can still observe ordinary network information, such as the IP address.</p>
+    <p data-i18n="site.privacy.theStatementAboveConcerns">The loaded game runs separately from the adapter's local preference storage. It communicates with game and supporting services, including the Player Monitor and authentication services described above. The adapter's local storage behaviour does not mean that the complete game transmits no personal data.</p>
     <ul>
-        <li data-i18n-html="site.privacy.storageUsedSolelyTo"><strong>Storage:</strong> Used solely to save your mod configurations and hotkeys locally.</li>
-        <li data-i18n-html="site.privacy.hostPermissionsUsedTo"><strong>Host Permissions:</strong> Used to fetch mod components and assets from jimboy3100.github.io to
-            enable the modded gameplay experience.</li>
+        <li data-i18n-html="site.privacy.storageUsedSolelyTo"><strong>Storage:</strong> Saves the extension's activation preference, selected language and last valid public HTML release on the device. Game preferences and hotkeys are managed by the loaded game.</li>
+        <li data-i18n-html="site.privacy.hostPermissionsUsedTo"><strong>Host and network-rule permissions:</strong> Allow the extension to load Legend Mod on Agar.io, retrieve approved public HTML from www.legendmod.ml and jimboy3100.github.io, and apply the existing page-routing and compatible-server WebSocket header rules. The latter rules target Sigmally, Senpa and mi.com.</li>
     </ul>
 
     <h2 data-i18n="site.privacy.thirdPartyServices">5. Third-Party Services</h2>
     <p data-i18n-html="site.privacy.weUseGoogleSign">We use Google Sign-In for authentication. Google's privacy policy applies to the data they collect:
     <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>.</p>
-    <p data-i18n="site.privacy.theExtensionMayLoad">The extension may load modded scripts (Legend Mod, Ogario) from the official jimboy3100.github.io repository.
-        These scripts are community-maintained and used to modify the gameplay interface.</p>
+    <p data-i18n="site.privacy.theExtensionMayLoad">The packaged adapter retrieves public Legend Mod HTML and writes it into the Agar.io page. That page loads remotely maintained executable game scripts and other resources, including third-party dependencies. The loaded game and its services have the network and data flows described in this policy.</p>
 
     <h2 data-i18n="site.privacy.dataDeletion">6. Data Deletion</h2>
-    <p data-i18n="site.privacy.youCanDeleteYour">You can delete your local data by clearing your browser's cookies and localStorage.
-    To request deletion of server-side data, contact us at the email below.</p>
+    <p data-i18n="site.privacy.youCanDeleteYour">You can clear site cookies and localStorage to remove local site data. Extension preferences and cached HTML are stored separately in browser extension storage; removing the extension normally clears that storage. To request deletion of server-side data, contact us at the email below.</p>
 
     <h2 data-i18n="site.privacy.changesToThePolicy">7. Changes to the Policy</h2>
     <p data-i18n="site.privacy.weMayUpdateThis">We may update this policy if technical changes require it. Updates will be posted on this page.</p>

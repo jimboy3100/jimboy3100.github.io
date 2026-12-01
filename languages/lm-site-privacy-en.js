@@ -3,12 +3,12 @@
 /* English (en, languagemod 1): 34 texts */
 (window._lmI18nQueue = window._lmI18nQueue || []).push(["en", "site-privacy", {
 "site.privacy.privacyPolicy": "Privacy Policy",
-"site.privacy.lastUpdatedMarch18": "Last updated: March 18, 2026",
+"site.privacy.lastUpdatedMarch18": "Last updated: December 1, 2026",
 "site.privacy.introduction": "1. Introduction",
 "site.privacy.thisPrivacyPolicyCovers": "This privacy policy covers the following services operated by the Legend Mod project:",
 "site.privacy.expandingLandExpandingLand": "<strong>Expanding Land</strong> (<a href=\"https://expanding.land\">expanding.land</a>) — an online multiplayer game.",
 "site.privacy.legendModLegendmodMl": "<strong>Legend Mod</strong> (<a href=\"https://legendmod.ml\">legendmod.ml</a>) — an online multiplayer game.",
-"site.privacy.legendExpressAChrome": "<strong>Legend Express</strong> — a Chrome extension for Agar.io.",
+"site.privacy.legendExpressAChrome": "<strong>Legend Express</strong>: a browser extension for Agar.io.",
 "site.privacy.weAreCommittedTo": "We are committed to protecting your privacy.",
 "site.privacy.googleSignIn": "2. Google Sign-In",
 "site.privacy.whenYouSignIn": "When you sign in with Google on Expanding Land or Legend Mod, we receive:",
@@ -18,15 +18,15 @@
 "site.privacy.weDoNotSell": "We do <strong>not</strong> sell, trade, or transfer your personal information to third parties.",
 "site.privacy.dataStorage": "3. Data Storage",
 "site.privacy.yourLoginSessionAnd": "Your login session and game preferences are stored locally in your browser using cookies and localStorage. Game data (scores, leaderboard entries) is stored on our game server for the duration of your session.",
-"site.privacy.chromeExtensionLegendExpress": "4. Chrome Extension (Legend Express)",
-"site.privacy.legendExpressDoesNot": "Legend Express <strong>does not collect, store, or transmit any personal user data</strong> to external servers. All extension settings and game preferences are stored locally in your browser using the Chrome Storage API.",
-"site.privacy.storageUsedSolelyTo": "<strong>Storage:</strong> Used solely to save your mod configurations and hotkeys locally.",
-"site.privacy.hostPermissionsUsedTo": "<strong>Host Permissions:</strong> Used to fetch mod components and assets from jimboy3100.github.io to enable the modded gameplay experience.",
+"site.privacy.chromeExtensionLegendExpress": "4. Browser Extension (Legend Express)",
+"site.privacy.legendExpressDoesNot": "The packaged Legend Express adapter uses <strong>local browser storage</strong> for its activation preference, selected language and cached public game page. It requests public game HTML from Legend Mod servers without sending cookies or authentication credentials in those background requests. The receiving server can still observe ordinary network information, such as the IP address.",
+"site.privacy.storageUsedSolelyTo": "<strong>Storage:</strong> Saves the extension's activation preference, selected language and last valid public HTML release on the device. Game preferences and hotkeys are managed by the loaded game.",
+"site.privacy.hostPermissionsUsedTo": "<strong>Host and network-rule permissions:</strong> Allow the extension to load Legend Mod on Agar.io, retrieve approved public HTML from www.legendmod.ml and jimboy3100.github.io, and apply the existing page-routing and compatible-server WebSocket header rules. The latter rules target Sigmally, Senpa and mi.com.",
 "site.privacy.thirdPartyServices": "5. Third-Party Services",
 "site.privacy.weUseGoogleSign": "We use Google Sign-In for authentication. Google's privacy policy applies to the data they collect: <a href=\"https://policies.google.com/privacy\" target=\"_blank\" rel=\"noopener\">Google Privacy Policy</a>.",
-"site.privacy.theExtensionMayLoad": "The extension may load modded scripts (Legend Mod, Ogario) from the official jimboy3100.github.io repository. These scripts are community-maintained and used to modify the gameplay interface.",
+"site.privacy.theExtensionMayLoad": "The packaged adapter retrieves public Legend Mod HTML and writes it into the Agar.io page. That page loads remotely maintained executable game scripts and other resources, including third-party dependencies. The loaded game and its services have the network and data flows described in this policy.",
 "site.privacy.dataDeletion": "6. Data Deletion",
-"site.privacy.youCanDeleteYour": "You can delete your local data by clearing your browser's cookies and localStorage. To request deletion of server-side data, contact us at the email below.",
+"site.privacy.youCanDeleteYour": "You can clear site cookies and localStorage to remove local site data. Extension preferences and cached HTML are stored separately in browser extension storage; removing the extension normally clears that storage. To request deletion of server-side data, contact us at the email below.",
 "site.privacy.changesToThePolicy": "7. Changes to the Policy",
 "site.privacy.weMayUpdateThis": "We may update this policy if technical changes require it. Updates will be posted on this page.",
 "site.privacy.contact": "8. Contact",
@@ -35,6 +35,6 @@
 "site.privacy.bindingNote": "This is a translation for your convenience. The English version of this policy is the binding one.",
 "site.privacy.legendModPlayerMonitor": "Legend Mod Player Monitor",
 "site.privacy.legendModSendsPresence": "Legend Mod sends presence information to api.legendmod.ml for player and server discovery and the restricted Player Monitor. This includes the nickname, game server, clan tag, account identifiers, level, playing status and the skin URL unless hidden by the skin or stream privacy settings. The server also receives the network IP address, derives approximate location and records session history. If you explicitly select the name-sharing checkbox, your current Google or Facebook first and last names are sent to the restricted monitor and may be retained in player history. Name sharing is off by default, applies only to your current authenticated profile and page session, and can be turned off at any time. Turning it off clears the live name on the next update; it does not delete previous history. Use the data deletion contact below to request removal of stored information.",
-"site.privacy.theStatementAboveConcerns": "The statement above concerns the extension's own local storage. When it loads Legend Mod, the game communicates with its services as described in the Player Monitor notice above."
+"site.privacy.theStatementAboveConcerns": "The loaded game runs separately from the adapter's local preference storage. It communicates with game and supporting services, including the Player Monitor and authentication services described above. The adapter's local storage behaviour does not mean that the complete game transmits no personal data."
 }]);
 if (window.LMi18n && window.LMi18n._drain) window.LMi18n._drain();
