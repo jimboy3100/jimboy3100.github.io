@@ -577,46 +577,28 @@ window.getAgarVisualLeague =
     };
 
 
+(function () {
 /*
  * ═════════════════════════════════════════════════════════════════════════════
  * VISUAL - MINIMAP
  * ═════════════════════════════════════════════════════════════════════════════
  */
-window.getAgarMinimapSetting =
-    function (
-        /** @type {string} */ key,
-        /** @type {unknown} */ fallback
-    ) {
-        var index =
-            window
-                .getAgarConfigIndex();
+/* Shared lookup of scalar settings; gameplay and party have different contracts. */
+/** @param {'visualMinimapSettingByKey' | 'helpSettingByKey' | 'userSettingByKey' | 'controlSettingByKey' | 'battleRoyaleSettingByKey' | 'leagueSettingByKey' | 'commSettingByKey'} section
+ * @param {string} key @param {unknown} fallback */
+function lmAgarScalarSetting(section, key, fallback) {
+    var index = window.getAgarConfigIndex();
+    var map = index && index[section];
+    if (!map) return fallback;
+    var row = map[key];
+    if (!row || window.isAgarUnavailableConfigValue(row.value)) return fallback;
+    return row.value;
+}
 
-        if (
-            !index ||
-            !index
-                .visualMinimapSettingByKey
-        ) {
-            return fallback;
-        }
-
-        var row =
-            index
-                .visualMinimapSettingByKey[
-                    key
-                ];
-
-        if (
-            !row ||
-            window
-                .isAgarUnavailableConfigValue(
-                    row.value
-                )
-        ) {
-            return fallback;
-        }
-
-        return row.value;
-    };
+/** @param {string} key @param {unknown} fallback */
+window.getAgarMinimapSetting = function (key, fallback) {
+    return lmAgarScalarSetting('visualMinimapSettingByKey', key, fallback);
+};
 
 
 /*
@@ -991,41 +973,10 @@ window.getAgarPopupPriority =
  * VISUAL - HELP SETTINGS
  * ═════════════════════════════════════════════════════════════════════════════
  */
-window.getAgarHelpSetting =
-    function (
-        /** @type {string} */ key,
-        /** @type {unknown} */ fallback
-    ) {
-        var index =
-            window
-                .getAgarConfigIndex();
-
-        if (
-            !index ||
-            !index
-                .helpSettingByKey
-        ) {
-            return fallback;
-        }
-
-        var row =
-            index
-                .helpSettingByKey[
-                    key
-                ];
-
-        if (
-            !row ||
-            window
-                .isAgarUnavailableConfigValue(
-                    row.value
-                )
-        ) {
-            return fallback;
-        }
-
-        return row.value;
-    };
+/** @param {string} key @param {unknown} fallback */
+window.getAgarHelpSetting = function (key, fallback) {
+    return lmAgarScalarSetting('helpSettingByKey', key, fallback);
+};
 
 
 /*
@@ -1461,41 +1412,10 @@ window.canAgarConfigSplitMass =
  * DEFAULT SETTINGS - USER
  * ═════════════════════════════════════════════════════════════════════════════
  */
-window.getAgarUserSetting =
-    function (
-        /** @type {string} */ key,
-        /** @type {unknown} */ fallback
-    ) {
-        var index =
-            window
-                .getAgarConfigIndex();
-
-        if (
-            !index ||
-            !index
-                .userSettingByKey
-        ) {
-            return fallback;
-        }
-
-        var row =
-            index
-                .userSettingByKey[
-                    key
-                ];
-
-        if (
-            !row ||
-            window
-                .isAgarUnavailableConfigValue(
-                    row.value
-                )
-        ) {
-            return fallback;
-        }
-
-        return row.value;
-    };
+/** @param {string} key @param {unknown} fallback */
+window.getAgarUserSetting = function (key, fallback) {
+    return lmAgarScalarSetting('userSettingByKey', key, fallback);
+};
 
 
 /*
@@ -1506,41 +1426,10 @@ window.getAgarUserSetting =
  * IMPORTANT: these must NOT blindly replace desktop LM control settings.
  * They are advisory / initial defaults from the server configuration.
  */
-window.getAgarControlSetting =
-    function (
-        /** @type {string} */ key,
-        /** @type {unknown} */ fallback
-    ) {
-        var index =
-            window
-                .getAgarConfigIndex();
-
-        if (
-            !index ||
-            !index
-                .controlSettingByKey
-        ) {
-            return fallback;
-        }
-
-        var row =
-            index
-                .controlSettingByKey[
-                    key
-                ];
-
-        if (
-            !row ||
-            window
-                .isAgarUnavailableConfigValue(
-                    row.value
-                )
-        ) {
-            return fallback;
-        }
-
-        return row.value;
-    };
+/** @param {string} key @param {unknown} fallback */
+window.getAgarControlSetting = function (key, fallback) {
+    return lmAgarScalarSetting('controlSettingByKey', key, fallback);
+};
 
 
 /*
@@ -1548,41 +1437,10 @@ window.getAgarControlSetting =
  * DEFAULT SETTINGS - BATTLE R.
  * ═════════════════════════════════════════════════════════════════════════════
  */
-window.getAgarBattleRoyaleSetting =
-    function (
-        /** @type {string} */ key,
-        /** @type {unknown} */ fallback
-    ) {
-        var index =
-            window
-                .getAgarConfigIndex();
-
-        if (
-            !index ||
-            !index
-                .battleRoyaleSettingByKey
-        ) {
-            return fallback;
-        }
-
-        var row =
-            index
-                .battleRoyaleSettingByKey[
-                    key
-                ];
-
-        if (
-            !row ||
-            window
-                .isAgarUnavailableConfigValue(
-                    row.value
-                )
-        ) {
-            return fallback;
-        }
-
-        return row.value;
-    };
+/** @param {string} key @param {unknown} fallback */
+window.getAgarBattleRoyaleSetting = function (key, fallback) {
+    return lmAgarScalarSetting('battleRoyaleSettingByKey', key, fallback);
+};
 
 
 /*
@@ -1590,41 +1448,10 @@ window.getAgarBattleRoyaleSetting =
  * DEFAULT SETTINGS - LEAGUES
  * ═════════════════════════════════════════════════════════════════════════════
  */
-window.getAgarLeagueDefaultSetting =
-    function (
-        /** @type {string} */ key,
-        /** @type {unknown} */ fallback
-    ) {
-        var index =
-            window
-                .getAgarConfigIndex();
-
-        if (
-            !index ||
-            !index
-                .leagueSettingByKey
-        ) {
-            return fallback;
-        }
-
-        var row =
-            index
-                .leagueSettingByKey[
-                    key
-                ];
-
-        if (
-            !row ||
-            window
-                .isAgarUnavailableConfigValue(
-                    row.value
-                )
-        ) {
-            return fallback;
-        }
-
-        return row.value;
-    };
+/** @param {string} key @param {unknown} fallback */
+window.getAgarLeagueDefaultSetting = function (key, fallback) {
+    return lmAgarScalarSetting('leagueSettingByKey', key, fallback);
+};
 
 
 /*
@@ -1634,41 +1461,11 @@ window.getAgarLeagueDefaultSetting =
  *
  * Metadata only. LM does NOT turn WebSocket into fake UDP.
  */
-window.getAgarCommSetting =
-    function (
-        /** @type {string} */ key,
-        /** @type {unknown} */ fallback
-    ) {
-        var index =
-            window
-                .getAgarConfigIndex();
-
-        if (
-            !index ||
-            !index
-                .commSettingByKey
-        ) {
-            return fallback;
-        }
-
-        var row =
-            index
-                .commSettingByKey[
-                    key
-                ];
-
-        if (
-            !row ||
-            window
-                .isAgarUnavailableConfigValue(
-                    row.value
-                )
-        ) {
-            return fallback;
-        }
-
-        return row.value;
-    };
+/** @param {string} key @param {unknown} fallback */
+window.getAgarCommSetting = function (key, fallback) {
+    return lmAgarScalarSetting('commSettingByKey', key, fallback);
+};
+})();
 
 
 /*
