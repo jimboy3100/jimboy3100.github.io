@@ -195,9 +195,15 @@
                     this._lmReconnGaveUpWs = null;
 
                     var self = this;
-                    this._accountDomainSwitchTimer =
+                    var resumeSeq = this._connectSeq;
+                    var masterGen = (_wasDirectMasterTarget && window.master && typeof window.master.connectionGeneration === 'number')
+                        ? window.master.connectionGeneration : null;
+                    var resumeTimer =
                         setTimeout(function () {
+                            if (self._accountDomainSwitchTimer !== resumeTimer) return;
                             self._accountDomainSwitchTimer = null;
+                            if (self._connectSeq !== resumeSeq) return;
+                            if (masterGen !== null && window.master && window.master.connectionGeneration !== masterGen) return;
 
                             if (_crossingAccountDomain) {
                                 self._resumeAccountDomainSwitchTarget = t;
@@ -221,6 +227,7 @@
                             );
                             self.connect(t);
                         }, 500);
+                    this._accountDomainSwitchTimer = resumeTimer;
 
                     return;
                 }

@@ -1785,10 +1785,17 @@ pending.push((async function () {
         WS.CONNECTING = 0; WS.OPEN = 1; WS.CLOSING = 2; WS.CLOSED = 3;
         let LM;
         const masterLogins = [];
+        const masterState = {
+            connectionGeneration: 4, curValidFindServer: 0, findServerTimer: null, context: null,
+            _lmResetRealmRecovery() { },
+            login: () => masterLogins.push({ ws: LM.ws, seq: LM._connectSeq })
+        };
+        const discSrc = cut(src, '        disconnect() {\n', '        sendNick(nick) {');
         const win = new Proxy({
-            agarioUID: loggedIn ? 'uid' : '', expandingLandUID: '', logout() { }, _lmReplayQuiet: false,
-            master: { login: () => masterLogins.push({ ws: LM.ws, seq: LM._connectSeq }) },
-            core: { connect: (u) => LM.connect(u) }
+            agarioUID: loggedIn ? 'uid' : '', expandingLandUID: '', _lmReplayQuiet: false,
+            logout() { this.agarioUID = ''; this.expandingLandUID = ''; masterState.context = null; },
+            master: masterState,
+            core: null
         }, { get: (t, k) => k in t ? t[k] : stub, set: (t, k, v) => { t[k] = v; return true; } });
         const base = {
             window: win, master: win.master, WebSocket: WS, setTimeout: setTimeout_, clearTimeout: clearTimeout_,
@@ -1809,8 +1816,12 @@ pending.push((async function () {
             protocolVersion: 23, clientVersion: 31200
         });
         base.LM = LM;
+        win.legendmod = LM;
+        const coreObj = new Function('scope', 'with (scope) { return ({' + discSrc + '}); }')(scope);
+        coreObj.connect = (u) => LM.connect(u);
+        win.core = coreObj;
         const run = (t) => { for (;;) { w.timers.sort((x, y) => x.at - y.at); if (!w.timers.length || w.timers[0].at > t) break; const x = w.timers.shift(); w.now = x.at; x.fn(); } w.now = t; };
-        return { w, LM, calls, masterLogins, run };
+        return { w, LM, win, calls, masterLogins, run };
     };
 
     // #48: rapid A -> B cancels A's 100ms timer; only B fires
@@ -1859,6 +1870,66 @@ pending.push((async function () {
     check('#47: delayed login fires once on unchanged open private socket and cancels on switch, EL/agario, close or beacon',
         samePrivOk && switchToElOk && noAgElOk && discOk && beaconOk,
         JSON.stringify({ samePrivOk, switchToElOk, noAgElOk, discOk, beaconOk, logins: e3.masterLogins }));
+
+    // #48 (500ms _accountDomainSwitchTimer): explicit core.disconnect() cancels and invalidates resume;
+    // supersede A -> deferred B -> C runs only C (even if stale B callback is invoked); master generation change aborts;
+    // uninterrupted deferred B resumes once and keeps _connectSeq generation binding.
+    const d1 = fxEnv(true);
+    d1.LM.connect(AG);
+    const sockBeforeDisc = d1.w.sockets.length;
+    d1.LM.connect('wss://priv-b.example:8080');
+    d1.win.core.disconnect();
+    d1.run(600);
+    const discCancelOk = d1.w.sockets.length === sockBeforeDisc && !d1.LM._accountDomainSwitchTimer &&
+        d1.win.master.connectionGeneration === 4 && !d1.LM._resumeAccountDomainSwitchTarget;
+
+    // Cross-domain EL -> AG interrupted by explicit disconnect (even if a stale timer callback is manually run)
+    const d2 = fxEnv(true);
+    d2.LM.connect(EL);
+    d2.LM.connect(AG);
+    const staleEntry = d2.w.timers.slice(-1)[0];
+    d2.win.core.disconnect();
+    if (staleEntry) staleEntry.fn();
+    d2.run(600);
+    const crossDiscOk = d2.w.sockets.length === 1 && d2.win.master.connectionGeneration === 4 && !d2.LM._resumeAccountDomainSwitchTarget;
+
+    // Supersede deferred B with C, and invoke B's stale callback after cancellation (must not clear C's handle)
+    const d3 = fxEnv(true);
+    d3.LM.connect(AG);
+    d3.LM.connect('wss://priv-b.example:8080');
+    const staleB = d3.w.timers.slice(-1)[0];
+    d3.LM.connect('wss://priv-c.example:8080');
+    const cHandle = d3.LM._accountDomainSwitchTimer;
+    if (staleB) staleB.fn();
+    const staleKeptHandle = d3.LM._accountDomainSwitchTimer === cHandle;
+    d3.run(600);
+    const supersedeOk = staleKeptHandle && d3.w.sockets.length === 2 && d3.w.sockets[1].url === 'wss://priv-c.example:8080';
+
+    // Master connectionGeneration supersede without _connectSeq change aborts stale AG resume
+    const d4 = fxEnv(false);
+    d4.LM.connect(EL);
+    d4.win.expandingLandUID = 'el-uid';
+    d4.LM.connect(AG);
+    const armedD4 = d4.w.sockets.length === 1 && !!d4.LM._accountDomainSwitchTimer;
+    d4.win.master.connectionGeneration++;
+    d4.run(600);
+    const masterSupOk = armedD4 && d4.w.sockets.length === 1 && d4.win.master.connectionGeneration === 5;
+
+    // Uninterrupted deferred cross-domain resume connects B once, bumps master gen, and clears resume target
+    const d5 = fxEnv(false);
+    d5.LM.connect(EL);
+    d5.win.expandingLandUID = 'el-uid';
+    d5.LM.connect(AG);
+    const seqPre = d5.LM._connectSeq || 0;
+    d5.run(600);
+    const normalResumeOk = d5.w.sockets.length === 2 && d5.w.sockets[1].url === AG &&
+        d5.win.master.connectionGeneration === 5 && !d5.LM._resumeAccountDomainSwitchTarget && (d5.LM._connectSeq || 0) > seqPre;
+    const seqPost = d5.LM._connectSeq;
+    d5.LM.connect(AG);
+    const sameUrlSeqOk = d5.w.sockets.length === 3 && (d5.LM._connectSeq || 0) > seqPost;
+    check('#48: 500ms _accountDomainSwitchTimer cancels on core.disconnect(), resists stale callbacks on supersede or master gen bump, and resumes cleanly once',
+        discCancelOk && crossDiscOk && supersedeOk && masterSupOk && normalResumeOk && sameUrlSeqOk,
+        JSON.stringify({ discCancelOk, crossDiscOk, supersedeOk, masterSupOk, normalResumeOk, sameUrlSeqOk, gen5: d5.win.master.connectionGeneration }));
 })();
 
 /* AM-2: picking a region runs changeregion once (Private ran it twice: two deleteGamemode, two

@@ -35,6 +35,7 @@
                 /* a new connection generation: an async connect still starting (Garix fingerprint,
                  * Senpa WASM) sees it is stale and does not open after this disconnect */
                 LM._connectSeq = /** @type {ConnectionGeneration} */ ((LM._connectSeq || 0) + 1);
+                if (LM._accountDomainSwitchTimer) { clearTimeout(LM._accountDomainSwitchTimer); LM._accountDomainSwitchTimer = null; }
                 LM.closeConnection();
                 if (typeof LM._lmConnTo === "function") LM._lmConnTo('idle', 'disconnect');
                 return;
