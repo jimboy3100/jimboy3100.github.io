@@ -558,7 +558,7 @@ pending.push((async function () {
     const box = { value: '', _lmHeld: null, _lmTyped: false };
     const document = { getElementById: () => box, activeElement: null, addEventListener() { } };
     const $ = () => ({ val: (v) => { if (v === undefined) return box.value; box.value = v; }, each: (fn) => fn.call(box) });
-    const window = { RecordedProtocol: { 'ffa.legendmod.ml:8080': [] }, temporaryRecordedProtocol: 'ffa.legendmod.ml:8080', catholicCalculator: 0, _lmRecSlotBytes: 0, _lmRecFull: false, _lmRecChkAt: 1e9, _lmRecBudgetCheck() { }, _lmRecKeepLatest() { } };
+    const window = { _lmRecLive: true, RecordedProtocol: { 'ffa.legendmod.ml:8080': [] }, temporaryRecordedProtocol: 'ffa.legendmod.ml:8080', catholicCalculator: 0, _lmRecSlotBytes: 0, _lmRecFull: false, _lmRecChkAt: 1e9, _lmRecBudgetCheck() { }, _lmRecKeepLatest() { } };
     const f = new Function('window', '$', 'document', 'defaultmapsettings', 'lmRecPacketBytes', 'data', 'write',
         'var LM_REC_PKT_OVERHEAD = 64;\n' + rf + '\n' + tb + '\nif (write !== undefined) { _lmSetTokenBox("#server-token", write); return; }\n' + step);
     const rec = () => f(window, $, document, {}, () => 10, { byteLength: 10 });
@@ -577,12 +577,12 @@ pending.push((async function () {
     document.activeElement = box; write('ffa.legendmod.ml:8080');
     rec();
     check('a connect while the player types: still recorded, the typing kept', n() === 16 && box.value === 'replay^ffa.legendmod.ml:8080(1)', n() + ' ' + box.value);
-    /* joined: the box is written with the replay server */
-    box._lmTyped = false; document.activeElement = null; write('imsolo.pro.replay:2000');
+    /* joined replay lifecycle: _lmRecLive is cleared and box written with replay server; DOM writes alone do not resume */
+    window._lmRecLive = false; box._lmTyped = false; document.activeElement = null; write('imsolo.pro.replay:2000');
     rec();
     check('a replay joined is not recorded', n() === 16, n());
-    box.value = 'replay^ffa.legendmod.ml:8080(1)'; rec();
-    check('a replay token that is the box value (joined) is not recorded', n() === 16, n());
+    box.value = 'wss://live-arena-x.agar.io'; rec();
+    check('a live box write while _lmRecLive=false does not resume recording', n() === 16, n());
 })();
 
 /* 6-10. Realm rejection (reason 11), direct-join logout, party rejoin, scoped disconnect, and stale OAuth callbacks */

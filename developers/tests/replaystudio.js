@@ -694,8 +694,9 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     check('paused replay -> live: the live game is live again', /massUpdate:live$/.test(e.ctxLog[e.ctxLog.length - 1]));
   }
   {
-    /* #46: replayfunctions uses authoritative connection ws/_lmConnState instead of UI #server-token or URL substring */
+    /* #46: replayfunctions uses authoritative application.ws/application.serverToken and strips room tickets, never DOM #server-token */
     const e = driverEnv();
+    const callRf = () => vm.runInContext('({' + coreSrc.rf.replace(/,\s*$/, '') + '}).replayfunctions', e.g).call(e.l);
     const k = e.add('wss://f.example/1', small);
     e.start(k, 0, true);
     e.advance(200);
@@ -703,9 +704,10 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     e.advance(100);
     // Live URL containing 'replay' in path/query still disposes Replay Studio and records under live identity
     e.g.$ = () => ({ val() { return 'wss://live.example/replay?match=1'; }, trigger() { }, hide() { }, text: () => '' });
+    e.g.application.ws = 'other'; e.g.application.serverToken = 'stale-tok';
     e.l.ws = 'wss://live.example/replay?match=1';
     e.l._lmConnState = 'open';
-    vm.runInContext('({' + coreSrc.rf.replace(/,\s*$/, '') + '}).replayfunctions', e.g).call(e.l);
+    callRf();
     const sLiveReplayPath = e.st();
     const liveWithReplayPath = !sLiveReplayPath.driving && e.l.playingReplayServer === null &&
       e.g._lmRecLive === true && e.g.temporaryRecordedProtocol === 'wss://live.example/replay?match=1';
@@ -714,25 +716,152 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     e.g.$ = () => ({ val() { return ''; }, trigger() { }, hide() { }, text: () => '' });
     e.l._lmConnState = 'replay';
     e.l.ws = 'wss://imsolo.pro.replay:2000';
-    vm.runInContext('({' + coreSrc.rf.replace(/,\s*$/, '') + '}).replayfunctions', e.g).call(e.l);
+    callRf();
     const replayNoBoxOk = e.g._lmRecLive === false && e.g.temporaryRecordedProtocol === null && !('' in e.g.RecordedProtocol);
 
-    // Practice session & imsolo.pro:2109/ excluded cleanly; edited token field cannot hijack live recording ownership
+    // Practice session & imsolo.pro:2109/ excluded cleanly
     e.l._lmConnState = 'practice';
     e.l.ws = 'lm-practice://local';
-    vm.runInContext('({' + coreSrc.rf.replace(/,\s*$/, '') + '}).replayfunctions', e.g).call(e.l);
+    callRf();
     const practiceExcl = e.g._lmRecLive === false && e.g.temporaryRecordedProtocol === null;
     e.l._lmConnState = 'open';
     e.l.ws = 'wss://imsolo.pro:2109/arena';
-    vm.runInContext('({' + coreSrc.rf.replace(/,\s*$/, '') + '}).replayfunctions', e.g).call(e.l);
+    callRf();
     const port2109Excl = e.g._lmRecLive === false && e.g.temporaryRecordedProtocol === null;
+
+    // Tainted *non-replay* and replay UI boxes must NEVER hijack slot identity when application.ws === ws && application.serverToken
+    e.g.$ = () => ({ val() { return 'wrong-but-live.example'; }, trigger() { }, hide() { }, text: () => '' });
+    e.l.ws = 'wss://live-arena-xyz.agar.io:443';
+    e.g.application.ws = 'wss://live-arena-xyz.agar.io:443';
+    e.g.application.serverToken = 'righttoken';
+    callRf();
+    const nonReplayTaintOk = e.g._lmRecLive === true && e.g.temporaryRecordedProtocol === 'righttoken';
+
+    // Official packed arena token + legacy numbered suffix (righttoken(1) / 00abc12)
     e.g.$ = () => ({ val() { return 'replay^typed-in-box'; }, trigger() { }, hide() { }, text: () => '' });
-    e.l.ws = 'wss://live.example:443';
-    e.l.serverToken = 'live-tok-443';
-    vm.runInContext('({' + coreSrc.rf.replace(/,\s*$/, '') + '}).replayfunctions', e.g).call(e.l);
-    const taintedBoxFallback = e.g._lmRecLive === true && e.g.temporaryRecordedProtocol === 'live-tok-443';
-    check('#46: replayfunctions uses connection identity ' + JSON.stringify({ liveWithReplayPath, replayNoBoxOk, practiceExcl, port2109Excl, taintedBoxFallback, ws: e.l.ws, recLive: e.g._lmRecLive, tok: e.g.temporaryRecordedProtocol }),
-      liveWithReplayPath && replayNoBoxOk && practiceExcl && port2109Excl && taintedBoxFallback);
+    callRf(); // repeated same application.serverToken allocates suffix (1) cleanly (11-pkt guard on previous? force length>10 so kept)
+    e.g.RecordedProtocol.righttoken.push(...new Array(12).fill(0));
+    e.g.application.serverToken = '00abc12';
+    e.l.ws = 'wss://web-arenas-live-v25-0.agario.miniclippt.com/EU-London/1-2-3-4';
+    e.g.application.ws = e.l.ws;
+    callRf();
+    const officialTokOk = e.g._lmRecLive === true && e.g.temporaryRecordedProtocol === '00abc12';
+    e.g.application.serverToken = 'righttoken';
+    e.l.ws = 'wss://live-arena-xyz.agar.io:443';
+    e.g.application.ws = e.l.ws;
+    callRf();
+    const suffixOk = e.g._lmRecLive === true && e.g.temporaryRecordedProtocol === 'righttoken(1)';
+
+    // Private room URL strips ?t= secret ticket even on fallback (no application.serverToken match)
+    e.g._lmIsRoomUrl = u => typeof u === 'string' && u.indexOf('/el-room/') !== -1;
+    e.l.ws = 'wss://api.legendmod.ml/el-room/ABCDEF?t=secret-mock-ticket';
+    e.g.application.ws = e.l.ws;
+    e.g.application.serverToken = '';
+    callRf();
+    const roomStrippedOk = e.g._lmRecLive === true && e.g.temporaryRecordedProtocol === 'wss://api.legendmod.ml/el-room/ABCDEF';
+
+    check('#46: replayfunctions slot/redaction authority ' + JSON.stringify({ liveWithReplayPath, replayNoBoxOk, practiceExcl, port2109Excl, nonReplayTaintOk, officialTokOk, suffixOk, roomStrippedOk, tok: e.g.temporaryRecordedProtocol }),
+      liveWithReplayPath && replayNoBoxOk && practiceExcl && port2109Excl && nonReplayTaintOk && officialTokOk && suffixOk && roomStrippedOk);
+  }
+  {
+    /* #46: real extracted app-skins.js recreateWS / getWS / createServerToken / gameServerJoin:
+     * createServerToken no-match clears stale serverToken; A->B, A->/replay?x=1, disconnect, same-key repeat, deferred join & plain replay */
+    const skins = _lmReadSource('LMexpress/engine/core/app/app-skins.js').replace(/\r\n/g, '\n');
+    const aRanges = skins.indexOf('const ranges') >= 0 ? skins.indexOf('const ranges') : v4.indexOf('const ranges');
+    const bRegions = (skins.indexOf('const ranges') >= 0 ? skins : v4).indexOf('];', (skins.indexOf('const ranges') >= 0 ? skins : v4).indexOf('const awsRegions')) + 2;
+    const rangeTables = (skins.indexOf('const ranges') >= 0 ? skins : v4).slice(aRanges, bRegions);
+    const sliceStart = skins.indexOf('        getWS(ws) {');
+    const sliceEnd = skins.indexOf('    });\n\n    window._lmCore_app_skins');
+    if (sliceStart < 0 || sliceEnd <= sliceStart) throw Error('app-skins ws block missing');
+    const wsMethods = skins.slice(sliceStart, sliceEnd);
+    const mkSkinsEnv = () => {
+      let now = 0, tid = 0, timers = [], tokenBox = '', lastPlayed = [], coreConnects = [];
+      const lm = { ws: '', _connectSeq: 0, _lmConnState: 'idle' };
+      const g = {
+        window: null, document: {}, legendmod: lm, console: { log() { }, warn() { } }, master: { setRegion() { }, connectionGeneration: 0, curValidFindServer: 0, findServerTimer: null },
+        _lmAddrParts: HOST._lmAddrParts,
+        _lmIsRoomUrl: u => typeof u === 'string' && u.indexOf('/el-room/') !== -1,
+        _lmSetTokenBox: (_s, v) => { if (_s === '#server-token') tokenBox = String(v == null ? '' : v); },
+        _lmTokenBoxDone() { }, _lmHostOnly: u => HOST._lmAddrParts(u).host,
+        deleteGamemode() { }, changeUrl() { }, clearTimeout: id => { timers = timers.filter(t => t.id !== id); },
+        setTimeout: (fn, ms) => { const id = ++tid; timers.push({ id, at: now + (ms || 0), fn }); return id; },
+        playReplayLM: key => { lastPlayed.push({ key, tokAtPlay: tokenBox, replayTokAtPlay: g.replayToken }); },
+        LMEvents: { _has: () => false, emit() { } },
+        $: sel => ({ val: v => v === undefined ? tokenBox : (sel === '#server-token' ? (tokenBox = v) : v), trigger() { } }),
+        core: {
+          connect: url => {
+            coreConnects.push(url);
+            lm.ws = url;
+            lm._connectSeq++;
+            lm._lmConnState = HOST._lmAddrParts(url).host === 'imsolo.pro.replay' ? 'replay' : 'open';
+            app.getWS(url);
+          },
+          disconnect: () => { lm._connectSeq++; lm._lmConnState = 'idle'; }
+        },
+        JSON, Math, String, Number, Array, Object, RegExp, Date
+      };
+      g.window = g;
+      vm.createContext(g);
+      vm.runInContext(rangeTables + '\nvar replayJoinSeq = 0, _lmPendingReplay = null;\nvar application = { serverToken: "", tokenNeedToBtoa: false,\n' +
+        wsMethods + ',\nflushData() { }, flushCells() { } };\nwindow.application = application;', g);
+      const app = vm.runInContext('application', g);
+      const advance = ms => { const end = now + ms; while (timers.length && timers[0].at <= end) { const t = timers.shift(); now = t.at; t.fn(); } now = end; };
+      return { g, lm, app, advance, lastPlayed, coreConnects, getTokenBox: () => tokenBox };
+    };
+
+    // 1. createServerToken no-match clears stale serverToken instead of leaking old token
+    const eTok = mkSkinsEnv();
+    eTok.app.ws = 'wss://old.example:443'; eTok.app.createServerToken();
+    const hadOld = eTok.app.serverToken === 'old.example:443';
+    eTok.app.ws = 'wss://weird.agario.unknown/path'; eTok.app.createServerToken();
+    const clearedOnNoMatch = eTok.app.serverToken === '';
+
+    // 2. Rapid A -> B within 500ms: plays [B] once, writes replay^B once, clears replayToken
+    const eAB = mkSkinsEnv();
+    eAB.app.gameServerJoin('replay^A');
+    eAB.advance(200);
+    eAB.app.gameServerJoin('replay^B');
+    eAB.advance(600);
+    const abOk = eAB.lastPlayed.length === 1 && eAB.lastPlayed[0].key === 'B' && eAB.getTokenBox() === 'replay^B' && eAB.g.replayToken === null;
+
+    // 3. A -> live URL with /replay?x=1: recreateWS returns live URL cleanly, zero replay playback on live world
+    const eLive = mkSkinsEnv();
+    eLive.app.gameServerJoin('replay^A');
+    const liveUrlRet = eLive.app.recreateWS('wss://live.example/replay?x=1');
+    eLive.app.gameServerConnect(liveUrlRet);
+    eLive.advance(600);
+    const liveOk = liveUrlRet === 'wss://live.example/replay?x=1' && eLive.lastPlayed.length === 0 && eLive.g.replayToken === null;
+
+    // 4. Explicit core.disconnect() after accepted replay aborts playback
+    const eDisc = mkSkinsEnv();
+    eDisc.app.gameServerJoin('replay^A');
+    eDisc.g.core.disconnect();
+    eDisc.advance(600);
+    const discAbortOk = eDisc.lastPlayed.length === 0 && eDisc.g.replayToken === null;
+
+    // 5. Deferred getWS/acceptance + same-key repeat + direct connect bump after getWS + plain 'replay'
+    const eDef = mkSkinsEnv();
+    eDef.app.recreateWS('replay^K1');
+    eDef.advance(150);
+    eDef.lm.ws = 'wss://imsolo.pro.replay:2000'; eDef.lm._connectSeq = 12; eDef.lm._lmConnState = 'replay';
+    eDef.app.getWS('wss://imsolo.pro.replay:2000');
+    eDef.advance(400);
+    const deferredOk = eDef.lastPlayed.length === 1 && eDef.lastPlayed[0].key === 'K1';
+    eDef.app.gameServerJoin('replay^K1');
+    eDef.advance(600);
+    const repeatOk = eDef.lastPlayed.length === 2 && eDef.lastPlayed[1].key === 'K1';
+    // Direct core.connect(live) bypasses recreateWS and bumps _connectSeq -> aborts pending replay
+    eDef.app.gameServerJoin('replay^K2');
+    eDef.g.core.connect('wss://live2.example:443');
+    eDef.advance(600);
+    const bypassAbortOk = eDef.lastPlayed.length === 2;
+    // Plain 'replay' (no ^key)
+    eDef.app.gameServerJoin('replay');
+    eDef.advance(600);
+    const plainOk = eDef.lastPlayed.length === 3 && eDef.lastPlayed[2].key === undefined && eDef.getTokenBox() === 'replay';
+
+    check('#46: app-skins recreateWS/getWS/createServerToken race & ownership ' + JSON.stringify({ hadOld, clearedOnNoMatch, abOk, liveOk, discAbortOk, deferredOk, repeatOk, bypassAbortOk, plainOk }),
+      hadOld && clearedOnNoMatch && abOk && liveOk && discAbortOk && deferredOk && repeatOk && bypassAbortOk && plainOk);
   }
   {
     /* a recording imported (or opened from the library) while another plays: the new one plays as its own replay */

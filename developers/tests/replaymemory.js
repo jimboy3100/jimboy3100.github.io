@@ -28,9 +28,11 @@ if (!tokVars) throw Error('_lmTokGen not found');
 vm.runInContext([overhead[0], tokVars[0], fn('_lmTokChanged'), fn('_lmRecTokenOk'), fn('lmRecRoom'), fn('lmRecByteBudget'), fn('lmRecPacketBytes'), fn('lmRecArrBytes'), fn('lmRecBudgetPlan'), fn('_lmTokenBoxValue'),
     block('window._lmRecM = function') + ';', block('window._lmRecEv = function') + ';', block('window._lmRecBudgetCheck = function') + ';',
     block('window._lmRecKeepLatest = function') + ';'].join('\n'), ctx);
-/* the packet recording branch, run as a function of one packet */
+/* the packet recording branch and nick metadata writer, run on the same lifecycle flag */
 vm.runInContext('function recordPacket(data) { var _recServerToken;\n' +
-    block('if (lmRecRoom(') + '\n}', ctx);
+    block('if (window._lmRecLive && lmRecRoom(') + '\n}\n' +
+    'function recordNickMeta() {\n' +
+    block('if (window._lmRecLive && window.RecordedArenasSpecifications') + '\n}', ctx);
 let failed = 0;
 const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) failed++; };
 const C = ctx, MiB = 1048576, O = ctx.LM_REC_PKT_OVERHEAD;
@@ -207,7 +209,7 @@ C.recordPacket(pkt(10)); /* first packet: budget check over the previous game */
 C.lmRecPacketBytes = realBytes;
 check('size: the next game\'s budget check does not walk the previous recording', walked === 1 && C.lmRecArrBytes(sized) === want);
 
-/* ---- the server-token answer is kept until the box can change ---- */
+/* ---- #46 recording authority (_lmRecLive) and _lmRecTokenOk box-memoization helper ---- */
 {
     const store = new WeakMap();
     class Box { get value() { return store.get(this) || ''; } set value(v) { store.set(this, String(v)); } }
@@ -220,32 +222,49 @@ check('size: the next game\'s budget check does not walk the previous recording'
     session(4096 * MiB);
     C.$ = () => ({ val: () => el.value });
     start('tok');
+    C.application = { lastSentNick: 'LiveNick' };
     lookups = 0;
-    for (let i = 0; i < 50; i++) C.recordPacket(pkt(10));
-    check('token: the box is read once for 50 packets', lookups === 2 && C.catholicCalculator === 50);
+    for (let i = 0; i < 50; i++) { C._lmRecTokenOk(); C.recordPacket(pkt(10)); }
+    C.recordNickMeta();
+    check('token helper: the box is read once across 50 checks; live session records packet + nick',
+        lookups === 2 && C.catholicCalculator === 50 && C.RecordedArenasSpecifications.tok[3] === 'LiveNick');
     el.value = 'replay^abc';
+    const tokFalseOnReplay = !C._lmRecTokenOk();
     C.recordPacket(pkt(10));
-    check('token: a write to the box is seen at the next packet', C.catholicCalculator === 50);
+    C.application.lastSentNick = 'EditedBoxNick';
+    C.recordNickMeta();
+    check('#46: live flag still records packet, time and nick even when box value is replay^abc',
+        tokFalseOnReplay && C.catholicCalculator === 51 && C.RecordedProtocol.tok._lm.t.length === 51 &&
+        C.RecordedArenasSpecifications.tok[3] === 'EditedBoxNick');
     el.value = 'wss://imsolo.pro:2109/x';
-    C.recordPacket(pkt(10));
-    check('token: imsolo replay address not recorded', C.catholicCalculator === 50);
+    const tokFalseOn2109 = !C._lmRecTokenOk();
     el.value = 'wss://live.example/replay?match=1';
-    C.recordPacket(pkt(10));
-    check('token: live server URL with /replay path still records', C.catholicCalculator === 51);
+    const tokTrueOnPath = C._lmRecTokenOk();
     el.value = 'wss://live-arena-y.agar.io';
+    const tokTrueOnLive = C._lmRecTokenOk();
+    /* with _lmRecLive=false and a retained slot + live-looking box, no packet/time/counter/timeline/nick mutates */
+    C._lmRecLive = false;
+    const preLen = C.RecordedProtocol.tok.length, preCnt = C.catholicCalculator, preBytes = C._lmRecSlotBytes;
+    const preTLen = C.RecordedProtocol.tok._lm.t.length;
+    C.application.lastSentNick = 'ShouldNotOverwrite';
     C.recordPacket(pkt(10));
-    check('token: a live address records again', C.catholicCalculator === 52);
-    /* the player typed (input listener) with the box focused: the server written last counts */
+    C._lmRecEv('d', 99);
+    C.recordNickMeta();
+    check('#46: _lmRecLive=false blocks packet, counter, bytes, timeline, event and nick mutation despite retained slot + live box',
+        tokFalseOn2109 && tokTrueOnPath && tokTrueOnLive &&
+        C.catholicCalculator === preCnt && C._lmRecSlotBytes === preBytes &&
+        C.RecordedProtocol.tok.length === preLen && C.RecordedProtocol.tok._lm.t.length === preTLen &&
+        C.RecordedProtocol.tok._lm.e.length === 0 && C._lmRecM() === null &&
+        C.RecordedArenasSpecifications.tok[3] === 'EditedBoxNick');
     el._lmTyped = true; el._lmWrote = 'replay^typed'; C._lmTokChanged();
-    C.recordPacket(pkt(10));
-    check('token: typing state change is seen (focus / input bump the generation)', C.catholicCalculator === 52);
+    const typedSeen = !C._lmRecTokenOk();
     el._lmTyped = false; C._lmTokChanged();
-    C.recordPacket(pkt(10));
-    check('token: back to the box value', C.catholicCalculator === 53);
+    const backSeen = C._lmRecTokenOk();
+    check('token helper: typing state change is reflected when box value changes', typedSeen && backSeen);
     lookups = 0;
     el.isConnected = false;
-    C.recordPacket(pkt(10));
-    check('token: a box taken out of the page is read again', lookups === 2);
+    C._lmRecTokenOk();
+    check('token helper: a box taken out of the page is read again', lookups === 2);
     C.document = { getElementById: () => null, activeElement: null };
 }
 

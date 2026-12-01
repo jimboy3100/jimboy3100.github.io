@@ -1378,7 +1378,7 @@
             this.sendPlayerNick();
             this.sendDeltaRoom();
             //
-            if (!$("#server-token").val().includes("replay") && window.RecordedArenasSpecifications[window.temporaryRecordedProtocol]) {
+            if (window._lmRecLive && window.RecordedArenasSpecifications[window.temporaryRecordedProtocol]) {
                 window.RecordedArenasSpecifications[window.temporaryRecordedProtocol][3] = application.lastSentNick
             }
             //

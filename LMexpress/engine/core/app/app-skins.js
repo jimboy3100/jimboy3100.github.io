@@ -10,6 +10,9 @@
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
     var ogario = window.ogario;
+    var replayJoinSeq = 0;
+    /** @type {{ seq: number, token: string, acceptedGen: number | null } | null} */
+    var _lmPendingReplay = null;
 
     window._lmMergeDescriptors(application, {
         loadSkin(img, url, animated, isPriority) {
@@ -2247,6 +2250,22 @@
         getWS(ws) {
             if (ws) {
                 this.ws = ws;
+                var _wsHost = typeof _lmAddrParts === 'function'
+                    ? _lmAddrParts(ws).host
+                    : (/^[a-z]+:\/\/([^/:?#]+)/i.exec(String(ws)) || ['', ''])[1].toLowerCase();
+                if (_wsHost === 'imsolo.pro.replay') {
+                    var _curSeq = window.legendmod ? (window.legendmod._connectSeq || 0) : 0;
+                    if (_lmPendingReplay && _lmPendingReplay.seq === replayJoinSeq && _lmPendingReplay.acceptedGen === null) {
+                        _lmPendingReplay.acceptedGen = _curSeq;
+                    } else if (_lmPendingReplay && _lmPendingReplay.acceptedGen !== _curSeq) {
+                        replayJoinSeq++;
+                        _lmPendingReplay = null;
+                    }
+                } else {
+                    replayJoinSeq++;
+                    _lmPendingReplay = null;
+                    window.replayToken = null;
+                }
                 this.createServerToken();
                 this.updateServerInfo();
                 //if (-1 === this.ws.indexOf('agar.io')) {
@@ -2257,11 +2276,18 @@
             }
         },
         recreateWS(token) {
+            var joinSeq = ++replayJoinSeq;
+            _lmPendingReplay = null;
+            window.replayToken = null;
             if (!token) return null;
             //const serverFormat30072024 = /web-arenas-live-v25-0-(.+)\.agario\.miniclippt\.com\/(\d+-\d+-\d+-\d+)/            // 30/8/2024 
             this.tokenNeedToBtoa = false
             var text = null;
-            if (token.includes("replay")) {
+            var isReplayReq = /^replay(?:\^|$)/i.test(token) ||
+                (typeof _lmAddrParts === 'function'
+                    ? _lmAddrParts(token).host === 'imsolo.pro.replay'
+                    : /^(?:wss?:\/\/)?imsolo\.pro\.replay(?:[:/?#]|$)/i.test(token));
+            if (isReplayReq) {
                 $('#region').val("Private")
                 master.setRegion("Private");
                 deleteGamemode(true);
@@ -2270,18 +2296,29 @@
                 window.replayToken = token
                 /** @type {string | undefined} */
                 var specialReplay
-                if (token.includes("replay^")) {
-                    specialReplay = token.split('^')[1]
+                if (/^replay\^/i.test(token)) {
+                    specialReplay = token.slice(token.indexOf('^') + 1)
                 }
+                var replayReq = { seq: joinSeq, token: token, acceptedGen: /** @type {number | null} */ (null) };
+                _lmPendingReplay = replayReq;
 
                 setTimeout(function () {
-                    /* the player joined a real server within these 500 ms: keep its token, no playback */
-                    if (!(window.legendmod && String(window.legendmod.ws || '').indexOf('replay') !== -1)) {
-                        window.replayToken = null;
+                    if (joinSeq !== replayJoinSeq) return;
+                    /* the player joined a real server or disconnected within these 500 ms: keep its token, no playback */
+                    var lm = window.legendmod;
+                    var isReplayWs = !!(lm && lm.ws && (typeof _lmAddrParts === 'function'
+                        ? _lmAddrParts(lm.ws).host === 'imsolo.pro.replay'
+                        : /^(?:wss?:\/\/)?imsolo\.pro\.replay(?:[:/?#]|$)/i.test(String(lm.ws))));
+                    var connLost = !!(lm && (lm._lmConnState === 'idle' || lm._lmConnState === 'closing'));
+                    var genMismatch = !!(replayReq.acceptedGen !== null && lm && (lm._connectSeq || 0) !== replayReq.acceptedGen);
+                    if (!isReplayWs || connLost || genMismatch) {
+                        if (window.replayToken === token) window.replayToken = null;
+                        if (_lmPendingReplay === replayReq) _lmPendingReplay = null;
                         return;
                     }
-                    $('#server-token').val(window.replayToken)
-                    window.replayToken = null
+                    if (_lmPendingReplay === replayReq) _lmPendingReplay = null;
+                    $('#server-token').val(token)
+                    if (window.replayToken === token) window.replayToken = null
                     //console.log("replay")
                     /* undefined (a plain replay token) is handled by playReplayLM's own check (temp && ...) */
                     playReplayLM(/** @type {string} */ (specialReplay))
@@ -2408,6 +2445,9 @@
                     this.partyToken = matchPartyId[1];
                     changeUrl();
                 }
+            } else {
+                this.serverToken = '';
+                this.partyToken = '';
             }
         },
         updateServerInfo() {

@@ -140,7 +140,7 @@ check('fewer than 5 names: not judged', !ctx.sbSameArena(['a', 'b', 'c'], 1, ['a
     const a = src.indexOf('const ranges'), b = src.indexOf('];', src.indexOf('const awsRegions')) + 2;
     const tctx = { window: {}, $: () => ({ val() { } }) };
     vm.createContext(tctx);
-    vm.runInContext(src.slice(a, b) + '\nvar app = { serverToken: "", ' + method('recreateWS') + ',\n' + method('createServerToken') + '\n};', tctx);
+    vm.runInContext(src.slice(a, b) + '\nvar replayJoinSeq = 0, _lmPendingReplay = null;\nvar app = { serverToken: "", ' + method('recreateWS') + ',\n' + method('createServerToken') + '\n};', tctx);
     const app = vm.runInContext('app', tctx);
     const arena = 'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-west-2/18-200-7-41';
     app.ws = arena; app.serverToken = 'same'; app.serverArena = '';

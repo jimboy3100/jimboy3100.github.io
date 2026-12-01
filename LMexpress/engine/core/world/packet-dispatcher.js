@@ -65,7 +65,7 @@
             /* every game is recorded; it stops at 100 MB (busy servers send big packets) and when
              * the memory budget is used up (lmRecRoom, _lmRecFull); the connected server, not text
              * still typed into the Join box, says what is recorded */
-            if (lmRecRoom(window.catholicCalculator, window._lmRecSlotBytes, window._lmRecFull) && _lmRecTokenOk() && window.RecordedProtocol[window.temporaryRecordedProtocol]) {
+            if (window._lmRecLive && lmRecRoom(window.catholicCalculator, window._lmRecSlotBytes, window._lmRecFull) && window.RecordedProtocol[window.temporaryRecordedProtocol]) {
                 var _lmRecArr = window.RecordedProtocol[window.temporaryRecordedProtocol];
                 _lmRecArr[window.catholicCalculator] = data
                 /* its time for Replay Studio (accurate playback speed and seeking) */

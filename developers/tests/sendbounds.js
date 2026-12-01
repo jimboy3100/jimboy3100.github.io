@@ -405,7 +405,7 @@ function lmEnv() {
         console: { log() { }, warn: (...a) => warns.push(a.join(' ')), error: (...a) => warns.push('ERROR ' + a.join(' ')) },
         defaultmapsettings: {}, TextDecoder, Uint8Array, DataView, Date, Math, RangeError,
         $: () => ({ val: () => 'wss://example.test' }), document: { getElementById: () => null, activeElement: null }, drawRender: {}, _lmElTeamsActive: () => false,
-        application: {}, LM: {}, catholicCalculator: 0, temporaryRecordedProtocol: 'x', RecordedProtocol: { x: [] }, _lmRecChkAt: 1048576, _lmRecBudgetCheck() { },
+        application: {}, LM: {}, _lmRecLive: true, catholicCalculator: 0, temporaryRecordedProtocol: 'x', RecordedProtocol: { x: [] }, _lmRecChkAt: 1048576, _lmRecBudgetCheck() { },
         buffer: { Buffer: function (ab) { return Buffer.from(ab); } },
     };
     ctx.window = ctx;

@@ -2290,17 +2290,16 @@
                  * as the playing one (it was, until the next replay) */
                 this.playingReplayServer = null;
             }
-            /* Use authoritative connection identity for replay/practice/excluded-port detection; fall
-             * back to the token box for live slot naming, or to connected serverToken/ws if absent/tainted. */
-            var _lmBoxTok = _lmTokenBoxValue('server-token');
-            var _rfImsolo2109 = typeof this.ws === 'string'
-                ? (_rfHost === 'imsolo.pro' && /^(?:wss?:\/\/)?imsolo\.pro:2109(?:\/|$)/i.test(this.ws))
-                : _lmBoxTok.includes('imsolo.pro:2109/');
-            var _rfExcluded = _rfIsReplay || _rfIsPractice || _rfImsolo2109 || (typeof this.ws !== 'string' && _lmBoxTok.includes('replay'));
+            /* Use authoritative connection identity for replay/practice/excluded-port detection and live
+             * slot naming (application.serverToken for this.ws, else this.ws), redacting room tickets. */
+            var _rfImsolo2109 = typeof this.ws === 'string' && _rfHost === 'imsolo.pro' &&
+                /^(?:wss?:\/\/)?imsolo\.pro:2109(?:\/|$)/i.test(this.ws);
+            var _rfExcluded = _rfIsReplay || _rfIsPractice || _rfImsolo2109;
             if (!_rfExcluded) {
-                var _lmTok = (_lmBoxTok && !_lmBoxTok.includes('replay') && !_lmBoxTok.includes('imsolo.pro:2109/'))
-                    ? _lmBoxTok
-                    : String(this.serverToken || this.ws || '');
+                var _lmTok = (window.application && window.application.ws === this.ws && window.application.serverToken)
+                    ? String(window.application.serverToken)
+                    : String(this.ws || '');
+                if (window._lmIsRoomUrl && window._lmIsRoomUrl(this.ws)) _lmTok = _lmTok.split('?')[0];
                 if (!_lmTok) {
                     window.temporaryRecordedProtocol = null;
                     window._lmRecLive = false;
