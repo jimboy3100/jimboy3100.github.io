@@ -463,6 +463,19 @@ b = adopted();
         kept === 0 && made.length === 13 && again && again.texture.source === made[12], 'kept ' + kept + ' of ' + made.length);
 }
 
+/* PX-8: a restored PixiJS context may make the label atlas again (an atlas bank out of memory in the lost
+ * context turned it off: labels then took their own textures, which send the frame to Canvas2D) */
+b = adopted();
+{
+    const P8 = b.D._lmPixi, c8 = P8.canvas;
+    if (typeof b.D._lmPixiLossWatch === 'function') b.D._lmPixiLossWatch(P8);
+    const fire = (k) => (c8.listeners[k] || []).forEach((f) => f({ preventDefault() { } }));
+    fire('webglcontextlost');
+    b.D._lmTextAtlasOff = true;
+    fire('webglcontextrestored');
+    check('PX-8: PixiJS context restored: the label atlas may be made again (_lmTextAtlasOff reset), not lost any more', P8.lost === false && b.D._lmTextAtlasOff === false && b.D._lmGlLost === false);
+}
+
 /* PX-1: a frame PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): not PixiJS again */
 b = adopted();
 b.D._lmPixi.bridge = { sprite: { visible: false } };

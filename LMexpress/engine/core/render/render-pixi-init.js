@@ -336,17 +336,24 @@
             if (typeof this._lmPixiFxBuild === 'function') this._lmPixiFxBuild(P);
             /* the layers of gridGl through one render texture where gridGl lies (render-pixi-world.js) */
             if (P.land && typeof this._lmPixiGridGroup === 'function') this._lmPixiGridGroup(P);
-            /* PixiJS restores its own objects (runners.contextChange); frames are Canvas2D meanwhile (not
-             * restored within 5 s of frames: _lmPixiTick, the WebGL renderer) */
-            /* skin jobs of the lost context are dropped (_lmGlGen, as on gl); a PixiJS let go: nothing */
+            this._lmPixiLossWatch(P);
+        },
+        /* PixiJS restores its own objects (runners.contextChange); frames are Canvas2D meanwhile (not
+         * restored within 5 s of frames: _lmPixiTick, the WebGL renderer). Skin jobs of the lost
+         * context are dropped (_lmGlGen, as on gl); a PixiJS let go: nothing. Restored: the label
+         * atlas and text textures of the lost context are gone, and the atlas may be made again (a
+         * bank out of memory in the lost context turned it off: as initWebGL's restore on gl) */
+        _lmPixiLossWatch(P) {
+            var self = this;
             P.canvas.addEventListener('webglcontextlost', function () { if (self._lmPixi !== P) return; P.lost = true; self._lmGlLost = true; self._lmGlGen = (self._lmGlGen || 0) + 1; }, false);
-            /* the label atlas and text textures of the lost context are gone (as initWebGL on gl) */
             P.canvas.addEventListener('webglcontextrestored', function () {
                 if (self._lmPixi !== P) return;
                 P.lost = false;
+                self._lmGlLost = false;
                 self._lmGlGen = (self._lmGlGen || 0) + 1;
                 if (P.text) self._lmPixiTextReset();
                 if (P.skins) self._lmPixiSkinsReset();
+                self._lmTextAtlasOff = false;
             }, false);
         },
         /* A shader PixiJS cannot link (a GPU or driver that rejects one of the LM programs) only logs
