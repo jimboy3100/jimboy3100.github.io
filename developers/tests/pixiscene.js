@@ -640,7 +640,8 @@ check('labels: one atlas GLSL (_lmGlslTextAtlas) and one cell pass (_lmTextPassC
     (text.match(/this\._lmTextPassCells\(cells\)/g) || []).length === 1 && /this\._lmTextPassCells\(cellsArray\)/.test(ptext) && !/#version 300 es/.test(ptext));
 /* _lmTextGl / _lmTextOk / _lmTextFlush of render-webgl-text.js on stand-ins */
 const method = (src, name) => { const a = src.indexOf('        ' + name + '('), b = src.indexOf('\n        },\n', a); return src.slice(a + 8, b + 10); };
-const T = vm.runInNewContext('({' + [method(text, '_lmTextGl'), method(text, '_lmTextOk'), method(text, '_lmTextFlush')].join(',') + '})', { defaultSettings: {}, lmTextAtlasUnit: (b) => b });
+const T = vm.runInNewContext('({' + [method(text, '_lmTextGl'), method(text, '_lmTextOk'), method(text, '_lmTextFlush'), method(text, '_lmTextStageFlush'), method(text, '_lmTextAtlasBankOf')].join(',') + '})',
+    { defaultSettings: {}, lmTextAtlasUnit: (b) => b, lmClockMs: () => 0 });
 const fakeGl = { id: 'gl' };
 T.gl = fakeGl; T.glTextProgram = {};
 check('labels, default renderer: the atlas lives on gl, the text program decides (unchanged)', T._lmTextGl() === fakeGl && T._lmTextOk() === true && (T.glTextProgram = null, T._lmTextOk() === false));
@@ -653,6 +654,24 @@ check('labels, PixiJS: the atlas on its context (marked for a state reset before
 T._lmTextBatchN = 3;
 T._lmTextFlush(0.5);
 check('labels, PixiJS: a flushed batch becomes a label mesh of the frame (nothing drawn on a raw program)', JSON.stringify(segs) === '[[3,0.5]]' && T._lmTextBatchN === 0);
+/* the staged labels (the text pass draws new ones on the atlas's staging canvas) go into the atlas on
+ * PixiJS's context before its batch is drawn: one upload, one GPU copy per label */
+{
+    const calls = [], pg = Object.assign({}, T._lmPixi.gl, {
+        TEXTURE1: 1, TEXTURE0: 0, TEXTURE_2D: 2, TEXTURE_2D_ARRAY: 3, READ_FRAMEBUFFER: 4, RGBA: 5, UNSIGNED_BYTE: 6, NEAREST: 7, TEXTURE_MIN_FILTER: 8, TEXTURE_MAG_FILTER: 9, COLOR_ATTACHMENT0: 10,
+        activeTexture() { }, createTexture: () => ({}), bindTexture() { }, texImage2D() { }, texParameteri() { }, createFramebuffer: () => ({}), bindFramebuffer() { }, framebufferTexture2D() { },
+        texSubImage2D: () => calls.push('upload'), copyTexSubImage3D: () => calls.push('copy'), isContextLost: () => false });
+    T._lmPixi.gl = pg;
+    const bank = { tex: {}, start: 0 };
+    T._lmTextAtlas = { gl: pg, banks: [bank], code: [0], stage: { canvas: { width: 1024, height: 512 }, tex: null, fb: null, x: 30, y: 0, rowH: 12, w: 30, n: 2, cost: 0,
+        list: [{ slot: { page: 0, x: 0, y: 0 }, x: 0, y: 0, w: 15, h: 12 }, { slot: { page: 0, x: 20, y: 0 }, x: 15, y: 0, w: 15, h: 12 }] } };
+    T._lmTextBatchN = 1;
+    segs.length = 0;
+    T._lmTextFlush(0.5);
+    check('labels, PixiJS: the staged labels go into the atlas on PixiJS\'s context before the batch (one upload, a copy each)',
+        calls.join() === 'upload,copy,copy' && T._lmTextAtlas.stage.n === 0 && T._lmPixi.rawGl === true && JSON.stringify(segs) === '[[1,0.5]]', calls.join());
+    T._lmTextAtlas = null;
+}
 T._lmPixi.lost = true;
 check('labels, PixiJS with its context lost: none', T._lmTextGl() === null && T._lmTextOk() === false);
 check('labels, PixiJS: a label without an atlas slot keeps the frame on Canvas2D; the pass resets PixiJS state after its raw uploads',
