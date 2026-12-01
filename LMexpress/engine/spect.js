@@ -1144,10 +1144,22 @@ class Spect {
     static _lmTQShed(now, force) {
         var Q = Spect._lmTQ, q = Q.q, i, sp, best = null;
         if (!force && Q.shedAt > 0 && now - Q.shedAt < Spect.LM_TILE_RENEW_GAP_MS) return false;
-        for (i = Q.head; i < q.length; i += 5) /** @type {Spect} slot 0: the unit */ (q[i])._lmTQN = 0;
+        var out = Q.head;
         for (i = Q.head; i < q.length; i += 5) {
             sp = /** @type {Spect} slot 0: the unit */ (q[i]);
-            if (sp.socket !== q[i + 1] || sp.connectionGeneration !== q[i + 2]) continue;
+            if (sp.socket !== q[i + 1] || sp.connectionGeneration !== q[i + 2] || (sp.socket && sp._lmTQShut === sp.socket)) {
+                Q.dropped++;
+                continue;
+            }
+            sp._lmTQN = 0;
+            if (out !== i) { q[out] = q[i]; q[out + 1] = q[i + 1]; q[out + 2] = q[i + 2]; q[out + 3] = q[i + 3]; q[out + 4] = q[i + 4]; }
+            out += 5;
+        }
+        q.length = out;
+        if (q.length === Q.head) return false;
+        if (force ? q.length - Q.head < 5 * Spect.LM_TILE_Q_MAX : now - /** @type {number} slot 4: the time queued */ (q[Q.head + 4]) < Spect.LM_TILE_Q_SHED_MS) return false;
+        for (i = Q.head; i < q.length; i += 5) {
+            sp = /** @type {Spect} slot 0: the unit */ (q[i]);
             if (++sp._lmTQN > (best ? best._lmTQN : 0)) best = sp;
         }
         if (!best) return false;

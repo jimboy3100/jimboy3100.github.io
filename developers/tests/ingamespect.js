@@ -1568,20 +1568,71 @@ for (const withUnit of [false, true]) {
         const camAge = Date.now() - r._lmCamAt;
         check('    ... a real camera (17): not applied while queued, applied when handled, stamped with its receive time (GQ-R02: 50 ms in the queue)' + tag,
             before === 0 && r._lmCamAt > 0 && camAge >= 50 && camAge < 80 && r.viewX === 1200 && r.viewY === -800, [before, camAge, r.viewX].join());
-        /* #75: all-stale queue records (no live best): _lmTQShed returns false cleanly, keeps queue order,
-         * and does not discard a live delta arriving afterward */
+        /* #75: all-stale queue records (no live best): _lmTQShed returns false cleanly, drops stale
+         * during shed itself (not later drain), and does not discard a live delta arriving afterward */
         log.length = 0;
         const staleSock = U[0].socket, stSh0 = Q.shed, stRn0 = Q.renewed, stDrop0 = Q.dropped;
         U[0].socket = { readyState: 1, send() {}, close() {} }; U[0].connectionGeneration = (U[0].connectionGeneration || 0) + 1;
         Q.q.push(U[0], staleSock, (U[0].connectionGeneration - 1), { data: new ArrayBuffer(1), tag: 'stale1' }, clock);
         Q.q.push(U[0], staleSock, (U[0].connectionGeneration - 1), { data: new ArrayBuffer(1), tag: 'stale2' }, clock);
         const shedNone = K._lmTQShed(clock, true);
+        const dropAtShed = Q.dropped - stDrop0, emptyAtShed = Q.q.length === Q.head;
         send(U[1], 'liveAfterStale');
         pump();
-        check('    ... #75 all-stale queue records: _lmTQShed finds no live best (false), stale dropped, live delta preserved in order' + tag,
-            shedNone === false && Q.shed === stSh0 && Q.renewed === stRn0 && Q.dropped - stDrop0 === 2 &&
+        check('    ... #75 all-stale queue records: _lmTQShed drops stale at shed (false), live delta preserved in order' + tag,
+            shedNone === false && dropAtShed === 2 && emptyAtShed && Q.shed === stSh0 && Q.renewed === stRn0 && Q.dropped - stDrop0 === 2 &&
             U[0]._lmTQShut === null && log.join() === U[1].number + ':liveAfterStale',
-            [shedNone, Q.shed - stSh0, Q.renewed - stRn0, Q.dropped - stDrop0, U[0]._lmTQShut, log.join()].join(' / '));
+            [shedNone, dropAtShed, emptyAtShed, Q.shed - stSh0, Q.renewed - stRn0, Q.dropped - stDrop0, U[0]._lmTQShut, log.join()].join(' / '));
+        /* #75: obsolete backlog must be compacted BEFORE cap/age thresholds and renewal, with nonzero
+         * Q.head too: mixed old+live below cap or with only young live fails to false-renew healthy
+         * tiles, while obsolete + live at exact LM_TILE_Q_MAX renews genuine overload cleanly */
+        log.length = 0; posted.length = 0;
+        clock += K.LM_TILE_RENEW_GAP_MS + 1;
+        K.LM_TILE_Q_MAX = 100;
+        const mixSh0 = Q.shed, mixRn0 = Q.renewed;
+        U[5].onmessage = rec;
+        send(U[5], 'h1'); send(U[5], 'h2');
+        for (let k = 0; k < 5; k++) Q.q.push(U[0], staleSock, (U[0].connectionGeneration - 1), { data: new ArrayBuffer(1), tag: 'mixSt' + k }, clock);
+        send(U[1], 'healthyCap');
+        pump(1); /* consumes h1 + h2 (4 ms > 3 ms budget), leaving nonzero Q.head pointing at mixSt0 */
+        K.LM_TILE_Q_MAX = 5;
+        const nzHead = Q.head > 0;
+        const forceDrop0 = Q.dropped;
+        const falseForce = K._lmTQShed(clock, true); /* 5 obsolete dropped at shed, 1 live < cap 5 */
+        const forceDrop = Q.dropped - forceDrop0;
+        for (let k = 0; k < 2; k++) Q.q.push(U[0], staleSock, (U[0].connectionGeneration - 1), { data: new ArrayBuffer(1), tag: 'ageSt' + k }, clock - 1500);
+        Q.q.splice(Q.head, 0, U[0], staleSock, (U[0].connectionGeneration - 1), { data: new ArrayBuffer(1), tag: 'ageHead' }, clock - 1500);
+        const ageDrop0 = Q.dropped;
+        const falseAge = K._lmTQShed(clock, false); /* 3 obsolete dropped at shed, oldest remaining is live healthyCap (age 4 ms < 1000) */
+        const ageDrop = Q.dropped - ageDrop0;
+        const mixShDelta = Q.shed - mixSh0, mixRnDelta = Q.renewed - mixRn0;
+        const healthyAlive = U[1].socket.closed !== true && !U[1]._lmTQShut;
+        pump();
+        const mixOrderOk = log.join() === [U[5].number + ':h1', U[5].number + ':h2', U[1].number + ':healthyCap'].join();
+        log.length = 0;
+        /* Equality at cap with nonzero Q.head: pref1/2 handled -> Q.head = 10 -> 2 obsolete + 5 live (3 on U[5], 2 on U[6]) */
+        K.LM_TILE_Q_MAX = 100;
+        U[0].onmessage = rec;
+        send(U[1], 'pref1'); send(U[1], 'pref2');
+        const ovSh0 = Q.shed, ovRn0 = Q.renewed, ovDrop0 = Q.dropped;
+        Q.q.push(U[0], staleSock, (U[0].connectionGeneration - 1), { data: new ArrayBuffer(1), tag: 'eqSt0' }, clock);
+        send(U[5], 'ov0'); send(U[6], 'b0');
+        Q.q.push(U[0], staleSock, (U[0].connectionGeneration - 1), { data: new ArrayBuffer(1), tag: 'eqSt1' }, clock);
+        send(U[5], 'ov1'); send(U[6], 'b1'); send(U[5], 'ov2');
+        pump(1); /* consumes pref1 + pref2 -> Q.head === 10; remaining at Q.head: 2 obsolete + 5 live === cap */
+        K.LM_TILE_Q_MAX = 5;
+        const ovNzHead = Q.head > 0;
+        const eqCapRenew = K._lmTQShed(clock, true);
+        K.LM_TILE_Q_MAX = 1500;
+        const s5 = U[5].socket;
+        pump();
+        check('    ... #75 mixed obsolete+live backlog (force, overdue age, nonzero Q.head, equality at cap): healthy tiles unrenewed; exact cap overload renews most-queued' + tag,
+            nzHead && falseForce === false && forceDrop === 5 && falseAge === false && ageDrop === 3 && healthyAlive && mixOrderOk && mixShDelta === 0 && mixRnDelta === 0 &&
+            ovNzHead && eqCapRenew === true && s5.closed === true && U[6].socket.closed !== true && Q.renewed - ovRn0 === 1 && Q.shed - ovSh0 === 3 && Q.dropped - ovDrop0 === 2 &&
+            log.join() === [U[1].number + ':pref1', U[1].number + ':pref2', U[6].number + ':b0', U[6].number + ':b1'].join(),
+            JSON.stringify({ nzHead, falseForce, forceDrop, falseAge, ageDrop, healthyAlive, mixOrderOk, mixShDelta, mixRnDelta, ovNzHead, eqCapRenew, s5Closed: s5.closed, u6Closed: U[6].socket.closed, ovRn: Q.renewed - ovRn0, ovSh: Q.shed - ovSh0, ovDrop: Q.dropped - ovDrop0, log: log.join() }));
+        e.drop(U[5]);
+        Q.shedAt = 0;
         /* #75: verified fresh passive tile shed before onclose (even if sock.close throws) must cease
          * _lmFeedOk / _lmCoverageOk / lmSrcContributes / lmFullMapHealth calibrated/covers/contributes immediately;
          * new socket via resetConnectionState clears _lmTQShut and waits for _lmWorldAt > 0 */
