@@ -38,8 +38,9 @@ https://www.legendmod.ml (also jimboy3100.github.io). There is no build step on 
   `LM.utils.escapeHtml`, `modules/utils/html-escape.js`), shop helpers, script loaders (feature and
   on-demand scripts: `window._lmLoader.load`), ghost identity, skin resolution, ring or shader setup). Merge shared
   behaviour, not independent state: P1-P6, Full Map sources, Practice and Replay, protocol families,
-  Canvas2D and WebGL, and public userscript URLs stay separate. One place per purpose: every input
-  binding lives in the Hotkeys window only.
+  PixiJS, Canvas2D and WebGL, and public userscript URLs stay separate. Keep independent WebGL2 and
+  full Canvas2D fallbacks until #74 parity, verification and explicit owner retirement approval.
+  One place per purpose: every input binding lives in the Hotkeys window only.
 - **No new features** unless the owner asked for them.
 - **Minimal active context.** Read relevant open issues and canonical source only. Mark implemented
   work Done with commit/source and existing test evidence; archive finished handoffs. Reuse existing

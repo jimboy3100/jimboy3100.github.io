@@ -24,8 +24,8 @@
    "tests": ["packets", "nativeproto", "malformed", "cellparsers", "privatepackets", "sendbounds", "mapborder", "reconnect", "elidentity", "cellindex", "chatunnamed", "teamscale", "waves", "potionquest", "debugreport"]
   },
   "render": {
-   "paths": ["LMexpress/engine/core/render/**", "LMexpress/engine/quadtree.js", "LMexpress/engine/wasm_*.js"],
-   "tests": ["renderbatch", "gltextstate", "viewbounds", "overlayfx", "spawnburst", "hotpaths", "textskin", "skincache", "jelly", "jellycadence", "gridclear", "weightcamera", "frametime"],
+   "paths": ["LMexpress/engine/core/render/**", "LMexpress/vendor/pixi-*.js", "LMexpress/engine/quadtree.js", "LMexpress/engine/wasm_*.js"],
+   "tests": ["pixiscene", "renderbatch", "gltextstate", "viewbounds", "overlayfx", "spawnburst", "hotpaths", "textskin", "skincache", "jelly", "jellycadence", "gridclear", "weightcamera", "frametime"],
    "chrome": ["glbatch", "skinbanks", "cellcolors"]
   },
   "skins": {
