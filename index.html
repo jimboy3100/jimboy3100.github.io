@@ -240,9 +240,7 @@
     <!-- ═══ Preconnect & DNS Prefetch — Faster Loading ═══ -->
     <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="dns-prefetch" href="https://fonts.googleapis.com">
-    <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
     <link rel="dns-prefetch" href="https://chromewebstore.google.com">
     <link rel="dns-prefetch" href="https://expanding.land">
 
@@ -250,13 +248,11 @@
     <link rel="stylesheet" type="text/css" href="/css/website/normalize.css"
         media="screen">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Barlow+Condensed:500,800">
     <link rel="stylesheet" type="text/css" href="/css/website/stylesheet.css"
         media="screen">
     <link rel="stylesheet" type="text/css" href="/css/website/github-light.css"
         media="screen">
     <link rel="stylesheet" type="text/css" href="/css/styles.css" media="all">
-    <script src="https://www.legendmod.ml/lib/jquery-3.7.1.min.js"></script>
     <!-- Fav Icon -->
     <link type="image/x-icon" rel="shortcut icon" href="/LMexpress/assets/icons/icon32croped.ico.gif">
     <link rel="icon" type="image/gif" href="/LMexpress/assets/icons/icon32croped.ico.gif">
@@ -842,65 +838,8 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
 
 
     <script>
-        sessionStorage.setItem('presentationLoaded', 'true')
-        document.getElementsByTagName('body')[0].style.overflow = "auto"
-
-        /*
-            <div id="jim">
-                <div class="wrapper run-animation" id="animate">
-                    <div class="logo">
-                        <span class="marvel">Legend Mod</span>
-                        <span class="studios">Project</span>
-                        <div class="restart">By ℄ Legend clan1</div>
-                    </div>
-                </div>
-                <div class="images"></div>
-                    var a = 0;
-                    element = document.getElementById("animate");
-                    //.addEventListener("transitionend", myFunction);
-                    document.getElementById("animate").addEventListener("animationend", myFunction);
-        
-                    function myFunction() {
-                        //var element = document.getElementById("animate");
-                        //element.parentNode.removeChild(element);
-        
-        
-        
-                        console.log("a=" + a);
-        
-                        if (sessionStorage.getItem('presentationLoaded') == 'true') {
-                            $("#jim").remove();
-                            document.getElementsByTagName('body')[0].style.overflow = "auto"
-                        }
-        
-                        if (a == 6) {
-                            //var element = document.getElementById("animate");
-                            //element.parentNode.removeChild(element);
-                            $("#jim").remove();
-                            sessionStorage.setItem('presentationLoaded', 'true')
-                            document.getElementsByTagName('body')[0].style.overflow = "auto"
-                        }
-                        return a++;
-                    }
-        
-                    if (element) {
-                        // reset the transition by...
-                        element.addEventListener("click", function(e) {
-                            e.preventDefault;
-        
-                            console.log('element', element.classList);
-                            // removing the class
-                            element.classList.remove("run-animation");
-        
-                            // triggering reflow
-                            void element.offsetWidth;
-        
-                            // and re-adding the class
-                            element.classList.add("run-animation");
-                        }, false);
-                    }
-                    */
-        //# sourceURL=pen.js
+        try { sessionStorage.setItem('presentationLoaded', 'true'); } catch (e) {}
+        document.body.style.overflow = 'auto';
     </script>
     <section style="text-align: center;color: black;" itemscope itemtype="https://schema.org/WebPage">
         <h1 data-i18n="site.index.legendModTheBest" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">Legend Mod – The Best Agar.io Extension with 60+ Macros, Custom Skins, and Anti-Lag</h1>
@@ -1044,7 +983,7 @@ html.lm-themed-root .step-badge { background: var(--lm-btn1); color: var(--lm-bt
 
                 <article class="lm-resource-card"><h3><i class="fab fa-discord lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogDiscord">Send SIP to Discord</span></h3><p><span data-i18n="site.index.catalogDiscordDesc">A separate utility for sharing server information to Discord.</span></p><a class="lm-action" href="https://greasyfork.org/el/scripts/30292-send-agario-sip-to-discord" target="_blank" rel="noopener"><i class="fas fa-external-link-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogGreasyFork">View on Greasy Fork</span></a></article>
 
-                <article class="lm-resource-card"><h3><i class="fas fa-tint lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogBleeding">Bleeding Script</span></h3><p><span data-i18n="site.index.catalogBleedingDesc">A separate visual effects experiment, formerly called Cancer Script.</span></p><a class="lm-action" href="https://www.legendmod.ml/LMexpress/addons/BleedingMod.user.js" target="_blank" rel="noopener"><i class="fas fa-download lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogInstallScript">Install script</span></a></article></div></div><details class="lm-legacy"><summary><i class="fas fa-archive lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogHistory">Historical experiments and videos</span></summary><div class="lm-actions"><a class="lm-action" href="https://www.youtube.com/watch?v=-OHbflAMDiU" target="_blank" rel="noopener"><span data-i18n="site.index.catalogVideoDemo">Video skins demo</span></a><a class="lm-action" href="https://www.youtube.com/watch?v=cAGjWeDaVX8" target="_blank" rel="noopener"><span data-i18n="site.index.catalogBleedingDemo">Bleeding Script demo</span></a><a class="lm-action" href="https://jimboy3100.github.io/quarantine/extras-old/gamble.html" target="_blank" rel="noopener"><span data-i18n="site.index.catalogOldGame">Agar.io Gamble (archive)</span></a></div></details></div>
+                <article class="lm-resource-card"><h3><i class="fas fa-tint lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogBleeding">Bleeding Script</span></h3><p><span data-i18n="site.index.catalogBleedingDesc">A separate visual effects experiment, formerly called Cancer Script.</span></p><a class="lm-action" href="https://www.legendmod.ml/LMexpress/addons/BleedingMod.user.js" target="_blank" rel="noopener"><i class="fas fa-download lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.catalogInstallScript">Install script</span></a></article></div></div></div>
             <hr id="LMscriptsEnd">
 
         </div>
@@ -1780,19 +1719,8 @@ GM_xmlhttpRequest({
                 document.getElementsByTagName('head')[0].appendChild(link);
             })();
         }, 2000);
-        /* Auto-navigate to tab from ?nav= URL parameter (e.g. ?nav=FPS from the mod's "More FPS"
-         * link). It waited 2 s; now it runs right after the page is ready (skins.js, loaded below,
-         * binds the tab clicks in its own ready handler, so wait for the handlers to finish). */
-        $(function () { setTimeout(function () {
-            var nav = getParameterByName("nav") || window.location.hash.slice(1);
-            if (nav) {
-                var tabLink = document.getElementsByName(nav)[0];
-                if (tabLink) tabLink.click();
-            }
-        }, 0); });
-
         // Theme preferences are shared with Clan and public documentation.
-        $(document).ready(function() {
+        (function () {
             const preference = window.LMPublicTheme;
             const button = document.getElementById('theme-toggle');
             if (!preference || !button) return;
@@ -1800,52 +1728,72 @@ GM_xmlhttpRequest({
                 button.setAttribute('aria-pressed', String(dark));
             });
             button.addEventListener('click', preference.toggle);
-        });
-
-        function getParameterByName(name, url) {
-            if (!url) url = window.location.href;
-            name = name.replace(/[\[\]]/g, "\\$&");
-            var regex = new RegExp("[?&]" + name + "(=([^&#]*)|&|#|$)"),
-                results = regex.exec(url);
-            if (!results) return null;
-            if (!results[2]) return '';
-            /* a malformed %-sequence threw and stopped this script */
-            try { return decodeURIComponent(results[2].replace(/\+/g, " ")); } catch (e) { return results[2]; }
-        }
+        })();
     </script>
     <!-- Universal Analytics (UA-92655864-2) removed: Google shut UA down on 2023-07-01.
          No-op stubs: old links may still call ga() / gtag(). -->
     <script>window.ga = window.ga || function () { }; window.gtag = window.gtag || function () { };</script>
 
-    <script src="https://www.legendmod.ml/skins/jquery.lazyload.min.js"></script>
-    <script src="https://www.legendmod.ml/skins/skins.js"></script>
     <script>
-        // Open the tab named in the URL hash (/#Changelog, /#Features from the FAQ/Features pages)
-        function lmOpenHashTab() {
-            var id = location.hash.slice(1).split('&')[0];
-            if (id === 'lm-faq-whyIsLegendMod') id = 'lm-faq-setup';
-            if (id === 'lm-faq-howDoIFix') id = 'lm-faq-performance';
-            if (!/^(Scripts|About|Features|Changelog|FPS|Developers|LMmobile|lm-install|lm-faq-[A-Za-z0-9-]+)$/.test(id)) return;
-            var target = document.getElementById(id);
-            if (!target) return;
-            var tab = target.closest('.skins-wrapper');
-            if (!tab) return;
-            var link = document.querySelector('#nav a[name="' + tab.id + '"]');
-            if (link) link.click();
-            if (target !== tab) {
-                if (target.tagName === 'DETAILS') target.open = true;
-                requestAnimationFrame(function () { target.scrollIntoView({block:'start'}); });
+        // Homepage-only navigation. The separate skin gallery keeps its own scripts.
+        (function () {
+            const nav = document.getElementById('nav');
+            const links = Array.from(nav.querySelectorAll('a[name]'));
+            const panels = Array.from(document.querySelectorAll('.skins-wrapper[id]'));
+            const tabs = new Map(links.map(a => [a.name, a]));
+            function show(id, scroll) {
+                if (!tabs.has(id) || !panels.some(p => p.id === id)) return false;
+                panels.forEach(p => {
+                    const display = p.id === id ? 'block' : 'none';
+                    if (p.style.display !== display) p.style.display = display;
+                });
+                links.forEach(a => {
+                    const active = a.name === id;
+                    a.classList.toggle('active', active);
+                    if (active) a.setAttribute('aria-current', 'page');
+                    else a.removeAttribute('aria-current');
+                });
+                if (scroll) window.scrollTo(0, 0);
+                return true;
             }
-        }
-        $(function () { setTimeout(lmOpenHashTab, 0); });
-        window.addEventListener('hashchange', lmOpenHashTab);
-        document.addEventListener('click', function (event) {
-            var a = event.target.closest('a[href]');
-            if (!a || a.closest('#nav') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0 || a.target === '_blank') return;
-            var url = new URL(a.href, location.href);
-            if (url.origin === location.origin && url.pathname === location.pathname &&
-                url.search === location.search && url.hash === location.hash) lmOpenHashTab();
-        });
+            nav.addEventListener('click', function (event) {
+                const a = event.target.closest('a[name]');
+                if (!a || !tabs.has(a.name) || event.defaultPrevented || event.button !== 0 ||
+                    event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                if (show(a.name, true)) event.preventDefault();
+            });
+            function openHash() {
+                let id = location.hash.slice(1).split('&')[0];
+                if (id === 'lm-faq-whyIsLegendMod') id = 'lm-faq-setup';
+                if (id === 'lm-faq-howDoIFix') id = 'lm-faq-performance';
+                if (!/^(Scripts|About|Features|Changelog|FPS|Developers|LMmobile|lm-install|lm-faq-[A-Za-z0-9-]+)$/.test(id)) return false;
+                const target = document.getElementById(id);
+                const tab = target && target.closest('.skins-wrapper');
+                if (!tab || !show(tab.id, true)) return false;
+                if (target !== tab) {
+                    if (target.tagName === 'DETAILS') target.open = true;
+                    requestAnimationFrame(function () { target.scrollIntoView({block:'start'}); });
+                }
+                return true;
+            }
+            window.lmOpenHashTab = openHash;
+            function initialize() {
+                if (!openHash()) {
+                    const requested = new URLSearchParams(location.search).get('nav');
+                    if (!show(requested, Boolean(requested))) show('Scripts', false);
+                }
+            }
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize, {once:true});
+            else initialize();
+            window.addEventListener('hashchange', openHash);
+            document.addEventListener('click', function (event) {
+                const a = event.target.closest('a[href]');
+                if (!a || a.closest('#nav') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0 || a.target === '_blank') return;
+                const url = new URL(a.href, location.href);
+                if (url.origin === location.origin && url.pathname === location.pathname &&
+                    url.search === location.search && url.hash === location.hash) openHash();
+            });
+        })();
     </script>
     <footer class="lm-footer"><span data-i18n="site.footerProject">© 2026 Legend Mod Project</span> · <a href="/#Features" data-i18n="site.features">Features</a> · <a href="/#lm-faq-setup">FAQ</a> · <a href="/compare.html" data-i18n="site.compare">Compare</a> · <a href="/skins/" data-i18n="site.skins">Skins</a> · <a href="/themes/" data-i18n="site.themes">Themes</a> · <a href="/skinrotator.html" data-i18n="site.skinRotator">Skin Rotator</a> · <a href="/changelog.html" data-i18n="site.changelog">Changelog</a> · <a href="/#Developers" data-i18n="site.developers">Developers</a> · <a href="https://github.com/jimboy3100/jimboy3100.github.io/issues" data-i18n="site.index.hubTesting">Support and development requests</a> · <a href="/Lc/Lc.html" data-i18n="site.index.legendClanWebsite">Legend Clan Website</a> · <a href="/privacy.html" data-i18n="site.privacy">Privacy</a> · <a href="/terms.html" data-i18n="site.terms">Terms</a> · <a href="https://github.com/jimboy3100" target="_blank" rel="noopener">GitHub</a>
     </footer>
