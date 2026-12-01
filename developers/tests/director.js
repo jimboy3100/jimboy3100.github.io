@@ -816,6 +816,19 @@ const sizeOf = m => Math.sqrt(m * 100);
     check('director mass: below 1000 a whole number', at(2, 512.6) === '513');
   }
 }
+{
+  const escSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + 'html-escape.js'));
+  const toasts = [];
+  const fn = src.slice(src.indexOf('    /** @param {unknown} msg */\n    function toast('), src.indexOf('    /* the HUD\'s own mass text'));
+  const c = { Math, String, toastr: { info(m, _t, o) { toasts.push([m, o && o.timeOut]); } } };
+  c.W = c; c.window = c;
+  vm.createContext(c);
+  vm.runInContext(escSrc + '\n' + fn + '\nW._runToast = toast;', c);
+  c._runToast('<a>&"');
+  c._runToast(null);
+  check('director toast: delegates to canonical escapeBasic (& < > only, null keeps "null")',
+    toasts.length === 2 && toasts[0][0] === '&lt;a&gt;&amp;"' && toasts[0][1] === 1800 && toasts[1][0] === 'null');
+}
 
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);

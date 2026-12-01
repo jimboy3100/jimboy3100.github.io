@@ -58,9 +58,24 @@ interface LmUtils {
     escapeHtml?: (value: unknown) => string;
     escapeBasic?: (value: unknown) => string;
 }
+/* LM.ui shared panel/control helpers (modules/theme/ui-kit.js; modal chrome in theme/modal-chrome.js) */
+interface LmUiLocalizedControls {
+    buttonClass: string;
+    labels: Array<() => void>;
+    register(fn: () => void): void;
+    refresh(): void;
+    button(label: string | (() => string), title: string | (() => string), onClick: (e: MouseEvent) => void, css?: string): HTMLButtonElement;
+}
+interface LmUi {
+    [key: string]: unknown;
+    el?: <K extends keyof HTMLElementTagNameMap>(tag: K, css?: string | null, text?: string | null, attrs?: Record<string, string>) => HTMLElementTagNameMap[K];
+    shield?: (node: HTMLElement) => void;
+    toast?: (kind: 'success' | 'info' | 'warning' | 'error', text: unknown, opts?: Record<string, unknown>) => void;
+    LocalizedControls?: new (buttonClass: string) => LmUiLocalizedControls;
+}
 interface LmModules {
     utils?: LmUtils; auth?: Record<string, unknown>; chat?: Record<string, unknown>;
-    skins?: Record<string, unknown>; theme?: Record<string, unknown>; ui?: Record<string, unknown>;
+    skins?: Record<string, unknown>; theme?: Record<string, unknown>; ui?: LmUi;
     i18n?: Record<string, unknown>; dl?: Record<string, unknown>; server?: Record<string, unknown>;
     admin?: Record<string, unknown>; settings?: Record<string, unknown>; shop?: Record<string, unknown>;
     leagues?: Record<string, unknown>; social?: Record<string, unknown>; economy?: Record<string, unknown>;

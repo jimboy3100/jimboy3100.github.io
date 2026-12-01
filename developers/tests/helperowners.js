@@ -394,6 +394,33 @@ const core = load('LMexpress.js');
 check('core: _lmxE escapes & < > " \' with the one escaper', core._lmxE('k') === core.LM.utils.escapeHtml(core._lmxT('k')) &&
     core._lmxE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && core._lmxT('k') === 'T[k]<&>"\'');
 check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === core.LM.utils.escapeBasic && core._lmEscLang('<a>"&') === '&lt;a&gt;"&amp;');
+{
+    const shown = [];
+    core.toastr = { info(m) { shown.push(m); } };
+    core.LM.ui.toast('info', '<b>&"');
+    core.LM.ui.toast('info', null);
+    const ce = core.document.createElement;
+    core.document.createElement = function () {
+        const el = ce.apply(this, arguments);
+        el.attrs = {};
+        el.setAttribute = (k, v) => { el.attrs[k] = String(v); };
+        return el;
+    };
+    const a = new core.LM.ui.LocalizedControls('cls-a');
+    const b = new core.LM.ui.LocalizedControls('cls-b');
+    let label = 'A1', bad = false;
+    const btnA = a.button(() => label, () => label + '!', () => {});
+    const btnStatic = b.button('Static', '', () => {});
+    a.register(() => { if (bad) throw new Error('isolated'); });
+    bad = true;
+    label = 'A2';
+    a.refresh();
+    core.document.createElement = ce;
+    check('core: LM.ui.toast escapes & < > and preserves "null" text', shown[0] === '&lt;b&gt;&amp;"' && shown[1] === 'null');
+    check('core: LM.ui.LocalizedControls isolates instances, static buttons and failing updaters',
+        btnA.attrs.class === 'cls-a' && btnA.attrs.type === 'button' && btnA.attrs.title === 'A2!' && btnA.textContent === 'A2' &&
+        btnStatic.attrs.class === 'cls-b' && b.labels.length === 0 && a.labels.length === 2);
+}
 
 /* No new local HTML escaper: a line with an '&amp;' literal is an escaper, and so is one that escapes
  * through the DOM ($('<div>').text(s).html(), or el.textContent = s then el.innerHTML read within two
@@ -410,10 +437,10 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
     const KNOWN = {
         'LMexpress.user.js': 1, 'utils/dyinglight.js': 1, 'utils/LcHistory/LcHistoryBanner.js': 1,
         'utils/legendformIframe.js': 1, 'utils/legendhelper.js': 1,
-        'modules/auth/auth.js': 1, 'modules/director.js': 1, 'modules/economy/economy-helpers.js': 1,
+        'modules/auth/auth.js': 1, 'modules/economy/economy-helpers.js': 1,
         'modules/economy/economy-panel.js': 1, 'modules/hudeditor.js': 1, 'modules/leagues/leagues-core.js': 1,
-        'modules/leagues/leagues-modal.js': 1, 'modules/leagues/leagues-views.js': 1, 'modules/practice.js': 1,
-        'modules/replaystudio.js': 1, 'modules/shop/shop-modal.js': 2, 'modules/ui/copy-tools.js': 1,
+        'modules/leagues/leagues-modal.js': 1, 'modules/leagues/leagues-views.js': 1,
+        'modules/shop/shop-modal.js': 2, 'modules/ui/copy-tools.js': 1,
         'modules/userscripts/userscripts.js': 1, 'modules/voice/voice-chat.js': 1, 'engine/autoplay.js': 1,
         'engine/core/agar-config/agar-actions.js': 1, 'engine/core/app/app-chat-upload.js': 1,
         'engine/core/boot/lib-guard.js': 1, 'engine/core/settings/map-settings.js': 1,

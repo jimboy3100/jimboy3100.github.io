@@ -440,11 +440,14 @@ S.SPLIT_MODES.forEach(mode => {
 /* ---------- leaving a live game asks first, also when only a multibox unit plays (audit A16) ---------- */
 {
     const uiSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice.js'));
+    const nsSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + '_namespace.js'));
+    const escSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + 'html-escape.js'));
+    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js'));
     const toasts = [];
     const w = {
         Math, JSON, Date, ArrayBuffer, Uint8Array, DataView, Map, Set, Object, Array, Number, String, isFinite, escape, unescape, encodeURIComponent, decodeURIComponent, console,
         localStorage: { getItem: () => null, setItem() {} },
-        document: { getElementById: () => null, createElement: () => ({ style: {}, appendChild() {}, addEventListener() {}, setAttribute() {} }), addEventListener() {}, body: { appendChild() {} } },
+        document: { getElementById: () => null, createElement: () => ({ style: {}, appendChild() {}, addEventListener() {}, setAttribute() {} }), addEventListener() {}, head: { appendChild() {} }, body: { appendChild() {} }, documentElement: { style: { getPropertyValue: () => '', setProperty() {} }, appendChild() {} } },
         toastr: { info(t) { toasts.push(t); }, success() {}, warning() {}, error() {} },
         performance: { now: () => 0 }, setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
         addEventListener() {}
@@ -452,8 +455,13 @@ S.SPLIT_MODES.forEach(mode => {
     w.window = w;
     vm.createContext(w);
     i18n(w);
+    vm.runInContext(nsSrc + '\n' + escSrc + '\n' + kitSrc, w);
     vm.runInContext(simSrc, w);
     vm.runInContext(uiSrc, w);
+    w.LM.ui.toast('info', '<script>&"');
+    w.LM.ui.toast('info', null);
+    check('practice toast: uses canonical escapeBasic (& < > only, null keeps "null")', toasts[0] === '&lt;script&gt;&amp;"' && toasts[1] === 'null');
+    toasts.length = 0;
     /* who of ours lives: the real rule of mb-players.js (lmMbLiving) */
     require('./lib/mbplayers').living(w);
     const P = w.LMPractice;
@@ -528,13 +536,16 @@ S.SPLIT_MODES.forEach(mode => {
 /* ---------- the window open pauses the arena: split and feed keys pressed meanwhile are dropped (they all fired on resume) ---------- */
 {
     const uiSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice.js'));
-    const elStub = () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, dataset: {}, appendChild(c) { return c; }, removeChild() {}, addEventListener() {}, setAttribute() {}, getAttribute: () => null, querySelector: () => null, querySelectorAll: () => [], insertBefore() {}, focus() {}, offsetWidth: 0, parentNode: { style: {} } });
+    const nsSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + '_namespace.js'));
+    const escSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + 'html-escape.js'));
+    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js'));
+    const elStub = () => ({ style: { setProperty() {}, getPropertyValue: () => '' }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, dataset: {}, attrs: {}, appendChild(c) { return c; }, removeChild() {}, addEventListener() {}, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] || null; }, querySelector: () => null, querySelectorAll: () => [], insertBefore() {}, focus() {}, offsetWidth: 0, parentNode: { style: {} } });
     /** the body classes practice.js toggles (lm-pr-on while its bar shows) */
     const bodyCls = {};
     const w = {
         Math, JSON, Date, ArrayBuffer, Uint8Array, DataView, Map, Set, Object, Array, Number, String, isFinite, console,
         localStorage: { getItem: () => null, setItem() {} },
-        document: { getElementById: () => null, createElement: elStub, createTextNode: () => elStub(), addEventListener() {}, head: elStub(), body: Object.assign(elStub(), { classList: { add() {}, remove() {}, contains: () => false, toggle(c, on) { bodyCls[c] = on; } } }), activeElement: null, querySelector: () => null },
+        document: { getElementById: () => null, createElement: elStub, createTextNode: () => elStub(), addEventListener() {}, head: elStub(), body: Object.assign(elStub(), { classList: { add() {}, remove() {}, contains: () => false, toggle(c, on) { bodyCls[c] = on; } } }), documentElement: elStub(), activeElement: null, querySelector: () => null },
         toastr: { info() {}, success() {}, warning() {}, error() {} },
         performance: { now: () => 0 }, setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
         requestAnimationFrame: () => 1, cancelAnimationFrame() {}, addEventListener() {}, removeEventListener() {}, getComputedStyle: () => ({ getPropertyValue: () => '' })
@@ -542,9 +553,13 @@ S.SPLIT_MODES.forEach(mode => {
     w.window = w;
     vm.createContext(w);
     i18n(w);
+    vm.runInContext(nsSrc + '\n' + escSrc + '\n' + kitSrc, w);
     vm.runInContext(simSrc, w);
     vm.runInContext(uiSrc, w);
     const P = w.LMPractice, PS = w.LMPracticeSim;
+    const built = [];
+    const origCe = w.document.createElement;
+    w.document.createElement = function (t) { const e = origCe(t); built.push(e); return e; };
     w.legendmod = { handleMessage() {}, play: false, socket: null, ws: '', closeConnection() {}, flushCellsData() {} };
     let err = '';
     try { P.start({}); } catch (e) { err = e.message; }
@@ -562,6 +577,24 @@ S.SPLIT_MODES.forEach(mode => {
     try { P.stop(); } catch (e) { }
     check('practice: the body class lm-pr-on while the Practice bar shows (the phone top centre column keys on it), gone after the end (' + barOn + ' -> ' + bodyCls['lm-pr-on'] + ')',
         barOn === true && bodyCls['lm-pr-on'] === false);
+    /* shared LocalizedControls: live language switch relabels header/buttons and toggles RTL dir; labels kept across close */
+    P.open();
+    const dlg = built.find((e) => e.attrs && e.attrs.id === 'lm-pr');
+    const closeB = built.filter((e) => e.attrs && e.attrs.class === 'lm-pr-b' && e.textContent === '\u2715').pop();
+    w.LMi18n.setLang('el', { save: false });
+    const elTitle = dlg && dlg.attrs['aria-label'], elClose = closeB && closeB.attrs.title;
+    w.LMi18n.setLang('ar', { save: false });
+    const arDir = dlg && dlg.dir;
+    P.close();
+    w.LMi18n.setLang('en', { save: false });
+    P.open();
+    const enTitle = dlg && dlg.attrs['aria-label'], enDir = dlg && dlg.dir;
+    P.close();
+    w.document.createElement = origCe;
+    check('practice UI: shared LocalizedControls relabels on language change, toggles RTL dir and keeps labels across close',
+        elTitle === i18n.t('modules.practice.title', null, 'el') && elClose === i18n.t('modules.practice.close', null, 'el') &&
+        arDir === 'rtl' && enTitle === i18n.t('modules.practice.title', null, 'en') && enDir === 'ltr',
+        JSON.stringify({ elTitle, wantElTitle: i18n.t('modules.practice.title', null, 'el'), elClose, wantElClose: i18n.t('modules.practice.close', null, 'el'), arDir, enTitle, enDir }));
 }
 
 console.log(fail ? fail + ' check(s) failed' : 'all practice checks passed');

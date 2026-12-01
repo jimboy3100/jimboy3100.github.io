@@ -784,10 +784,6 @@
    "LMexpress/modules/notifications.js",
    "LMexpress/modules/smalltools.js"
   ],
-  "shield": [
-   "LMexpress/modules/practice.js",
-   "LMexpress/modules/themeworkshop.js"
-  ],
   "showMenu": [
    "LMexpress/modules/practice.js",
    "LMexpress/modules/smalltools.js",
@@ -911,10 +907,6 @@
   "updateUploadBalance": [
    "LMexpress/modules/shop/shop-balance.js",
    "LMexpress/modules/shop/shop-config-loader.js"
-  ],
-  "val": [
-   "LMexpress/modules/practice.js",
-   "LMexpress/modules/replaystudio.js"
   ],
   "validateStore": [
    "LMexpress/modules/lab.js",

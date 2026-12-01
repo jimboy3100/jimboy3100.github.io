@@ -19,6 +19,7 @@
     /** @type {LmModules} */
     var LM = window.LM || (window.LM = {});
     LM.theme = LM.theme || {};
+    LM.ui = LM.ui || {};
 
     /* ---- luminance helper ---------------------------------------------- */
 
@@ -57,7 +58,8 @@
      * Falls back to --lm-tc when the accent doesn't contrast enough.
      */
     function uiAccent() {
-        var r = document.documentElement, cs = r.style;
+        var r = document.documentElement, cs = r && r.style;
+        if (!cs || typeof cs.getPropertyValue !== 'function') return;
         var mc  = cs.getPropertyValue('--lm-mc').trim(),
             pc  = cs.getPropertyValue('--lm-pc').trim(),
             pc2 = cs.getPropertyValue('--lm-pc2').trim(),
@@ -113,10 +115,91 @@
         } catch (e) { }
     }
 
+    /* ---- shared UI element, control, shield & toast helpers ----------- */
+
+    /** Create an element with optional inline CSS, textContent, and attributes.
+     * @template {keyof HTMLElementTagNameMap} K
+     * @param {K} tag @param {string | null} [css] @param {string | null} [text] @param {Record<string, string>} [attrs]
+     * @returns {HTMLElementTagNameMap[K]} */
+    function createUiEl(tag, css, text, attrs) {
+        var e = document.createElement(tag);
+        if (css) e.style.cssText = css;
+        if (text != null) e.textContent = text;
+        if (attrs) Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+        return e;
+    }
+
+    /** Per-window / per-HUD localised label registry and button factory. */
+    class LocalizedControls {
+        /** @param {string} buttonClass */
+        constructor(buttonClass) {
+            this.buttonClass = buttonClass;
+            /** @type {Array<() => void>} */
+            this.labels = [];
+        }
+        /** Register a label updater function and run it immediately. @param {() => void} fn */
+        register(fn) {
+            this.labels.push(fn);
+            fn();
+        }
+        /** Re-run registered label updaters on language change, isolating single failures. */
+        refresh() {
+            for (var i = 0; i < this.labels.length; i++) {
+                try { this.labels[i](); } catch (e) { }
+            }
+        }
+        /** Build an isolated button with static or reactive label/title text.
+         * @param {string | (() => string)} label @param {string | (() => string)} title @param {(e: MouseEvent) => void} onClick @param {string} [css]
+         * @returns {HTMLButtonElement} */
+        button(label, title, onClick, css) {
+            var b = createUiEl('button', css || '', null, { type: 'button', 'class': this.buttonClass });
+            var setLabel = function () {
+                var l = typeof label === 'function' ? label() : label;
+                var t = typeof title === 'function' ? title() : title;
+                b.textContent = l;
+                b.setAttribute('title', t || l);
+            };
+            if (typeof label === 'function' || typeof title === 'function') this.register(setLabel);
+            else setLabel();
+            b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); onClick(e); });
+            return b;
+        }
+    }
+
+    /** Stop pointer/wheel events and editable-control key events from reaching the game canvas.
+     * @param {HTMLElement} node */
+    function shieldInput(node) {
+        ['mousedown', 'mouseup', 'pointerdown', 'touchstart', 'touchend', 'wheel', 'contextmenu', 'dblclick'].forEach(function (t) {
+            node.addEventListener(t, function (e) { e.stopPropagation(); }, { passive: true });
+        });
+        ['keydown', 'keyup', 'keypress'].forEach(function (t) {
+            node.addEventListener(t, function (e) {
+                var target = /** @type {HTMLElement | null} */ (e.target);
+                if (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) e.stopPropagation();
+            });
+        });
+    }
+
+    /** Show a plain-text toastr notification safely escaped for toastr's HTML sink.
+     * @param {'success' | 'info' | 'warning' | 'error'} kind @param {unknown} text @param {Record<string, unknown>} [opts] */
+    function showPlainToast(kind, text, opts) {
+        if (!window.toastr || typeof window.toastr[kind] !== 'function') return;
+        var esc = LM.utils && typeof LM.utils.escapeBasic === 'function' ? LM.utils.escapeBasic : null;
+        var msg = esc ? esc(String(text)) : String(text);
+        try {
+            if (opts) window.toastr[kind](msg, '', opts);
+            else window.toastr[kind](msg);
+        } catch (e) { }
+    }
+
     /* ---- namespace registration ---------------------------------------- */
 
     LM.theme.uiKit    = uiKit;
     LM.theme.uiAccent = uiAccent;
+    LM.ui.el = createUiEl;
+    LM.ui.LocalizedControls = LocalizedControls;
+    LM.ui.shield = shieldInput;
+    LM.ui.toast = showPlainToast;
 
     /* ---- backward-compat window globals -------------------------------- */
 

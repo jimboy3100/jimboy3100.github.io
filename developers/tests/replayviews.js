@@ -24,6 +24,7 @@ const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail
 
 const e = makeEnv({}, { toastr: { info() {}, success() {}, warning() {}, error() {} }, navigator: {}, performance: { now: () => Date.now() } });
 i18n(e.ctx);
+for (const p of ['ogario/modules/utils/_namespace.js', 'ogario/modules/utils/html-escape.js', 'ogario/modules/theme/ui-kit.js']) e.run(_lmReadSource(_lmResolvePath(p)));
 const calls = [];
 e.ctx._lmMatchHistoryPaint = host => { calls.push(['games', host && host.id]); host.appendChild(e.doc.createElement('div')); };
 e.run(src);
@@ -144,6 +145,7 @@ function realEnv(an) {
   const a = core.indexOf('function _lmMatchHistory(add)'), b = core.indexOf('window._lmMatchHistoryPaint = _lmMatchHistoryPaint;');
   r.run('function _lmMhServerAvailable() { return false; }\nfunction _lmMatchHistoryServerRequest() {}\n' + core.slice(a, b) + 'window._lmMatchHistoryPaint = _lmMatchHistoryPaint;');
   r.mhFound = a > 0 && b > a;
+  for (const p of ['ogario/modules/utils/_namespace.js', 'ogario/modules/utils/html-escape.js', 'ogario/modules/theme/ui-kit.js']) r.run(_lmReadSource(_lmResolvePath(p)));
   r.run(an);
   return r;
 }

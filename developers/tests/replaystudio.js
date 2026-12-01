@@ -1347,6 +1347,7 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     i18n(e.ctx);
     const ce = e.doc.createElement;
     e.doc.createElement = t => { const n = ce(t); n.click = n.click || (() => { }); n.remove = n.remove || (() => { }); return n; };
+    for (const p of ['ogario/modules/utils/_namespace.js', 'ogario/modules/utils/html-escape.js', 'ogario/modules/theme/ui-kit.js']) e.run(_lmReadSource(_lmResolvePath(p)));
     e.run(_lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + ('replaystudio.js'))));
     const RS = e.ctx.LMReplayStudio;
     const press = label => {

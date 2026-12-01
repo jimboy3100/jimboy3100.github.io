@@ -656,9 +656,12 @@
     function textDir() { return W.LMi18n && typeof W.LMi18n.dir === 'function' ? W.LMi18n.dir() : 'ltr'; }
     /** @param {unknown} msg */
     function toast(msg) {
-        /* plain text in, escaped for toastr's HTML */
+        /* plain text in, escaped for toastr's HTML via canonical html-escape / ui-kit owner */
+        var u = W.LM && W.LM.ui;
+        if (u && typeof u.toast === 'function') { u.toast('info', msg, { timeOut: 1800 }); return; }
         try {
-            if (W.toastr) W.toastr.info(String(msg).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), '', { timeOut: 1800 });
+            var esc = W.LM && W.LM.utils && typeof W.LM.utils.escapeBasic === 'function' ? W.LM.utils.escapeBasic : null;
+            if (W.toastr) W.toastr.info(esc ? esc(String(msg)) : String(msg), '', { timeOut: 1800 });
         } catch (e) { }
     }
     /* the HUD's own mass text (Settings > Mass > Mass format, as the leaderboard and team list) */

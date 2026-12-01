@@ -810,11 +810,14 @@
     /** @param {string} k @returns {string} */
     function TF(k) { return typeof window.lmT === 'function' ? window.lmT(k) : k; }
     function dirNow() { return window.LMi18n && window.LMi18n.dir ? window.LMi18n.dir() : 'ltr'; }
-    /* setters of the window's fixed labels, run again when the language changes */
-    /** @type {Array<() => void>} */
-    var relabels = [];
+    /** @type {LmUiLocalizedControls | null} */
+    var ctl = null;
+    /* register a label updater for window elements built once, run again on language change */
     /** @param {() => void} fn */
-    function L(fn) { relabels.push(fn); fn(); }
+    function L(fn) {
+        if (!ctl) ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ (/** @type {LmUi} */ (window.LM && window.LM.ui).LocalizedControls)('lm-rs-b');
+        ctl.register(fn);
+    }
     /** @type {Record<string, { c: string, s: string }>} */
     var KIND = {
         death: { c: '#ff4d4d', s: '\u2716' }, kill: { c: '#ffb020', s: '\u25cf' }, virus: { c: '#3ddc84', s: '\u2739' },
@@ -832,8 +835,13 @@
         else if (m.k === 'gain') l += ' +' + fmtMass(m.v);
         return l;
     }
-    /** @param {string} kind @param {unknown} text */
-    function toast(kind, text) { if (window.toastr) toastr[kind](String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')); }
+    /** @param {'success' | 'info' | 'warning' | 'error'} kind @param {unknown} text */
+    function toast(kind, text) {
+        var u = /** @type {LmUi | undefined} */ (window.LM && window.LM.ui);
+        if (u && typeof u.toast === 'function') { u.toast(kind, text); return; }
+        var esc = window.LM && window.LM.utils && typeof window.LM.utils.escapeBasic === 'function' ? window.LM.utils.escapeBasic : null;
+        if (window.toastr) toastr[kind](esc ? esc(String(text)) : String(text));
+    }
 
     /* ------------------------------------------------------------------ */
     /* Recordings in memory                                                */
@@ -2036,24 +2044,12 @@
     var W = /** @type {RsWin | null} */ (null), tab = 'player', uiTimer = 0, libCache = /** @type {RsRecord[]} */ ([]), libState = 'idle', delArm = /** @type {string | null} */ (null);
     /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [css] @param {string | null} [text] @param {Record<string, string>} [attrs] @returns {HTMLElementTagNameMap[K]} */
     function el(tag, css, text, attrs) {
-        var e = document.createElement(tag);
-        if (css) e.style.cssText = css;
-        if (text != null) e.textContent = text;
-        if (attrs) Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
-        return e;
+        return /** @type {NonNullable<LmUi['el']>} */ (/** @type {LmUi} */ (window.LM && window.LM.ui).el)(tag, css, text, attrs);
     }
-    /* label and title: text, or a function (K) for labels that follow the language; only the
-     * window built once uses functions (list rows are rebuilt and use plain text) */
-    /** @param {string | (() => string)} v @returns {string} */
-    function val(v) { return typeof v === 'function' ? v() : v; }
     /** @param {string | (() => string)} label @param {string | (() => string)} title @param {(e: MouseEvent) => void} fn @param {string} [css] */
     function btn(label, title, fn, css) {
-        var b = el('button', css || '', null, { type: 'button', 'class': 'lm-rs-b' });
-        var setL = function () { var l = val(label); b.textContent = l; b.setAttribute('title', val(title) || l); };
-        if (typeof label === 'function' || typeof title === 'function') relabels.push(setL);
-        setL();
-        b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); fn(e); });
-        return b;
+        if (!ctl) ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ (/** @type {LmUi} */ (window.LM && window.LM.ui).LocalizedControls)('lm-rs-b');
+        return ctl.button(label, title, fn, css);
     }
     /* the theme as shown (an expansion's colours while it is on), not only the saved one */
     function accent() { return ((typeof window.lmThemeEffective === 'function' && window.lmThemeEffective()) || window.defaultSettings || {}).menuMainColor || '#01d9cc'; }
@@ -2160,14 +2156,8 @@
         W = /** @type {RsWin} */ (el('div', '', null, { id: 'lm-rs', role: 'dialog' }));
         W.classList.add('lm-modal-container', 'lm-w');
         L(function () { /** @type {RsWin} */ (W).setAttribute('aria-label', T('title')); /** @type {RsWin} */ (W).dir = dirNow(); });
-        /* clicks and taps on the window are not game input */
-        ['mousedown', 'mouseup', 'pointerdown', 'touchstart', 'touchend', 'wheel', 'contextmenu', 'dblclick'].forEach(function (t) {
-            /** @type {RsWin} */ (W).addEventListener(t, function (e) { e.stopPropagation(); }, { passive: true });
-        });
-        /* typing in the search or rename boxes is not a hotkey */
-        ['keydown', 'keyup', 'keypress'].forEach(function (t) {
-            /** @type {RsWin} */ (W).addEventListener(t, function (e) { if (/^(INPUT|SELECT|TEXTAREA)$/.test(/** @type {HTMLElement} */ (e.target).tagName)) e.stopPropagation(); });
-        });
+        /* clicks, wheel and typing inside fields on the window stay out of game input */
+        /** @type {NonNullable<LmUi['shield']>} */ (/** @type {LmUi} */ (window.LM && window.LM.ui).shield)(/** @type {RsWin} */ (W));
         /* P0 fix: block game-action keys (split, feed, spawn, spectate) from reaching
          * the game engine while Replay Studio is driving playback. This prevents macros
          * from firing, the player from accidentally spawning, and camera desyncs.
@@ -2625,7 +2615,7 @@
     /* a language change: the fixed labels, then everything ui() and the library draw */
     if (window.LMi18n && window.LMi18n.onChange) window.LMi18n.onChange(function () {
         if (!W) return;
-        relabels.forEach(function (f) { try { f(); } catch (e) { } });
+        if (ctl) ctl.refresh();
         W.marksSig = '';
         if (isOpen()) { ui(); if (tab === 'library') refreshLibrary(); else if (VIEWS[tab]) drawView(); }
     });

@@ -67,13 +67,21 @@
     /** @param {string} k */
     function K(k) { return function () { return T(k); }; }
     function dirNow() { return window.LMi18n && window.LMi18n.dir ? window.LMi18n.dir() : 'ltr'; }
-    /* setters of the fixed labels of the window and the HUD (both built once), run again on a change */
-    /** @type {Array<() => void>} */
-    var relabels = [];
+    /** @type {LmUiLocalizedControls | null} */
+    var ctl = null;
+    /* register a label updater (see ctl) and apply it immediately */
     /** @param {() => void} fn */
-    function L(fn) { relabels.push(fn); fn(); }
+    function L(fn) {
+        if (!ctl) ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ (/** @type {LmUi} */ (window.LM && window.LM.ui).LocalizedControls)('lm-pr-b');
+        ctl.register(fn);
+    }
     /** @param {'success' | 'info' | 'warning' | 'error'} kind @param {unknown} text */
-    function toast(kind, text) { if (window.toastr) toastr[kind](String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')); }
+    function toast(kind, text) {
+        var u = /** @type {LmUi | undefined} */ (window.LM && window.LM.ui);
+        if (u && typeof u.toast === 'function') { u.toast(kind, text); return; }
+        var esc = window.LM && window.LM.utils && typeof window.LM.utils.escapeBasic === 'function' ? window.LM.utils.escapeBasic : null;
+        if (window.toastr) toastr[kind](esc ? esc(String(text)) : String(text));
+    }
     function LM() { return window.legendmod || null; }
     /* the theme as shown (an expansion's colours while it is on), not only the saved one */
     function accent() { var c = ((typeof window.lmThemeEffective === 'function' && window.lmThemeEffective()) || window.defaultSettings || {}).menuMainColor; return typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c) ? c : '#01d9cc'; }
@@ -461,33 +469,12 @@
     var H = /** @type {PrHud | null} */ (null), hudTimer = 0;
     /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [css] @param {string | null} [text] @param {Record<string, string>} [attrs] @returns {HTMLElementTagNameMap[K]} */
     function el(tag, css, text, attrs) {
-        var e = document.createElement(tag);
-        if (css) e.style.cssText = css;
-        if (text != null) e.textContent = text;
-        if (attrs) Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
-        return e;
+        return /** @type {NonNullable<LmUi['el']>} */ (/** @type {LmUi} */ (window.LM && window.LM.ui).el)(tag, css, text, attrs);
     }
-    /* label and title: text, or a function (K) for labels that follow the language */
-    /** @param {PrLabel} v @returns {string} */
-    function val(v) { return typeof v === 'function' ? v() : v; }
     /** @param {PrLabel} label @param {PrLabel} title @param {(e: MouseEvent) => void} fn @param {string} [css] */
     function btn(label, title, fn, css) {
-        var b = el('button', css || '', null, { type: 'button', 'class': 'lm-pr-b' });
-        var setL = function () { var l = val(label); b.textContent = l; b.setAttribute('title', val(title) || l); };
-        if (typeof label === 'function' || typeof title === 'function') relabels.push(setL);
-        setL();
-        b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); fn(e); });
-        return b;
-    }
-    /** @param {HTMLElement} node */
-    function shield(node) {
-        /* clicks and taps on practice windows are not game input */
-        ['mousedown', 'mouseup', 'pointerdown', 'touchstart', 'touchend', 'wheel', 'contextmenu', 'dblclick'].forEach(function (t) {
-            node.addEventListener(t, /** @param {Event} e */ function (e) { e.stopPropagation(); }, { passive: true });
-        });
-        ['keydown', 'keyup', 'keypress'].forEach(function (t) {
-            node.addEventListener(t, /** @param {Event} e */ function (e) { if (/^(INPUT|SELECT|TEXTAREA)$/.test(/** @type {HTMLElement} */ (e.target).tagName)) e.stopPropagation(); });
-        });
+        if (!ctl) ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ (/** @type {LmUi} */ (window.LM && window.LM.ui).LocalizedControls)('lm-pr-b');
+        return ctl.button(label, title, fn, css);
     }
     var styled = false;
     function css() {
@@ -542,7 +529,7 @@
             H = /** @type {PrHud} */ (el('div', '', null, { id: 'lm-pr-hud' }));
             L(function () { /** @type {PrHud} */ (H).dir = dirNow(); });
             H.style.setProperty('--lm-pr-a', 'var(--lm-hud-mc,' + accent() + ')');
-            shield(H);
+            /** @type {NonNullable<LmUi['shield']>} */ (/** @type {LmUi} */ (window.LM && window.LM.ui).shield)(H);
             var t = H.txt = el('div', '', null, { 'class': 'lm-pr-t' });
             H.l1 = el('b', 'color:var(--lm-pr-a);overflow:hidden;text-overflow:ellipsis;');
             H.l2 = el('span', 'font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;');
@@ -665,7 +652,7 @@
         Wn.classList.add('lm-modal-container', 'lm-w');
         L(function () { /** @type {PrWin} */ (Wn).setAttribute('aria-label', T('title')); /** @type {PrWin} */ (Wn).dir = dirNow(); });
         Wn.style.setProperty('--lm-pr-a', 'var(--lm-mc,' + accent() + ')');
-        shield(Wn);
+        /** @type {NonNullable<LmUi['shield']>} */ (/** @type {LmUi} */ (window.LM && window.LM.ui).shield)(Wn);
         /* the header stays left-to-right in Arabic too (close button on the right) */
         var head = el('div', 'display:flex;align-items:center;padding:var(--lm-w-hpad,4px 4px 4px 10px);gap:6px;flex:0 0 auto;', null, { 'class': 'lm-pr-head', dir: 'ltr' });
         var hb = el('b', 'color:var(--lm-pr-a);white-space:nowrap;flex:1 1 auto;text-transform:uppercase;letter-spacing:1px;');
@@ -802,7 +789,7 @@
 
     /* a language change: the fixed labels, then what ui() and the HUD draw */
     if (window.LMi18n && window.LMi18n.onChange) window.LMi18n.onChange(function () {
-        relabels.forEach(function (f) { try { f(); } catch (e) { } });
+        if (ctl) ctl.refresh();
         ui();
         hudTick();
     });

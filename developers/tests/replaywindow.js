@@ -16,6 +16,7 @@ const env = () => {
     const e = makeEnv({}, { toastr: { info() {}, success() {}, warning() {}, error() {} }, navigator: {}, performance: { now: () => Date.now() },
         addEventListener(t, f) { if (t === 'resize') resize.push(f); } });
     i18n(e.ctx);
+    for (const p of ['ogario/modules/utils/_namespace.js', 'ogario/modules/utils/html-escape.js', 'ogario/modules/theme/ui-kit.js']) e.run(_lmReadSource(_lmResolvePath(p)));
     return e;
 };
 const e = env();
