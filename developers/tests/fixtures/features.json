@@ -1,5 +1,6 @@
 {
- "about": "Feature -> its focused quick node tests (developers/tools/verify.js). paths: globs of the files that belong to the feature (verify.js --changed picks the features whose paths match the changed files, and always runs architecture; architecture's own paths are only the check scripts, so a source file without a feature of its own is listed as having no feature tests). tsconfig: the feature is also selected for the files that tsconfig checks, but that alone does not cover them (no feature tests selected is still printed). --changed also runs every quick test whose source names a changed file (basename) and a changed quick test itself. tests: quick node tests in developers/tests (seconds each); a name with a slash is a script of developers/ (tools/typecheck). chrome: the headless Chrome tests of the feature, run only with --chrome. A helper of developers/tests/lib belongs to the feature(s) whose tests use it; one shared by many features (source-paths, differential, i18n-env) has a feature of its own with a quick representative set of its users (keep a feature under about 30 s); the libraries of the Chrome harnesses (testchrome, bench-*) belong to none. Keep the lists to existing tests; add a test of a feature here when you add it.",
+ "about": "Feature -> its focused quick node tests (developers/tools/verify.js). paths: globs of the files that belong to the feature (verify.js --changed plans the features whose paths match the changed files, including architecture; --integration explicitly executes the plan; architecture's own paths are only the check scripts, so a source file without a feature of its own is listed as having no feature tests). tsconfig: the feature is also selected for the files that tsconfig checks, but that alone does not cover them (no feature tests selected is still printed). --changed also lists every quick test whose source names a changed file (basename) and a changed quick test itself. tests: quick node tests in developers/tests (seconds each); a name with a slash is a script of developers/ (tools/typecheck). chrome: the headless Chrome tests of the feature, run only with --chrome. A helper of developers/tests/lib belongs to the feature(s) whose tests use it; one shared by many features (source-paths, differential, i18n-env) has a feature of its own with a quick representative set of its users (keep a feature under about 30 s); the libraries of the Chrome harnesses (testchrome, bench-*) belong to none. Keep the lists to existing tests; add a test of a feature here when you add it.",
+ "legacyTestAliases": {"ccremoved":["hotkeysrestore","repo-integrity"],"loadernotice":["loader-contract"],"notifpoll":["notifications"],"anpoll":["analytics"]},
  "features": {
   "architecture": {
    "paths": ["developers/tests/lib/jsscan.js", "developers/tests/fixtures/*.json", "developers/tests/duplication.js", "developers/tests/loadorder.js", "developers/tests/globals.js", "developers/tests/boundaries.js", "developers/tests/publicapi.js", "developers/tests/generated.js", "developers/tests/helperowners.js", "developers/tests/unsafetypes.js", "developers/audit/inventory.js", "developers/tools/verify.js", "developers/tests/settings.js"],
@@ -46,7 +47,7 @@
   },
   "loaders": {
    "paths": ["LMexpress/LMexpress.js", "LMexpress/LMexpress.user.js", "LMexpress/engine/ogario.v4.js", "LMexpress/LMexpress.sniff*.js", "LMexpress/legend.sniff2.js", "LMexpress/lm_extended_ui.js", "LMexpress/LMexpress.html", "play.html", "LMexpress/engine/core/loader/**", "LMexpress/engine/core/boot/**", "LMexpress/extension/**", "LMexpress/addons/**", "developers/audit/public-urls.json", "developers/audit/manifest.json", "LMexpress/utils/legendhelper.js", "developers/loader/**", "developers/loader-build.js", "developers/extension-zip.js", "developers/tools/packaging/extension-zip.js", "developers/audit/audit.js", "developers/audit/references.js", "developers/audit/reachability.js", "developers/audit/network.js", "developers/audit/duplicates.js", "developers/audit/exceptions.json"],
-   "tests": ["loader-contract", "loadorder", "public-url-contract", "loadernotice", "extension", "libguard", "publicapi", "repo-integrity", "voicechat", "legacyextras", "auditmedia"],
+   "tests": ["loader-contract", "loadorder", "public-url-contract", "extension", "libguard", "publicapi", "repo-integrity", "voicechat", "legacyextras", "auditmedia"],
    "chrome": ["agarloader"]
   },
   "bots": {
@@ -55,7 +56,7 @@
   },
   "hotkeys": {
    "paths": ["LMexpress/engine/hotkeysCommand.js", "LMexpress/engine/core/input/**", "LMexpress/engine/gamepad.js", "LMexpress/modules/gamepad-ui.js", "developers/tests/lib/mbaction.js"],
-   "tests": ["hotkeysautosave", "hotkeysrestore", "deadhotkeys", "zoomlevels", "gamepad", "splitmacros", "scantrick", "ccremoved"]
+   "tests": ["hotkeysautosave", "hotkeysrestore", "deadhotkeys", "zoomlevels", "gamepad", "splitmacros", "scantrick"]
   },
   "replay": {
    "paths": ["LMexpress/modules/replaystudio.js", "LMexpress/engine/core/replay/**", "developers/tests/lib/fakedom.js"],
@@ -101,7 +102,7 @@
   },
   "notifications": {
    "paths": ["LMexpress/modules/notifications.js", "developers/tests/lib/fakedom.js"],
-   "tests": ["notifications", "notifpoll"]
+   "tests": ["notifications"]
   },
   "winstack": {
    "paths": ["LMexpress/modules/winstack.js"],
@@ -113,7 +114,7 @@
   },
   "analytics": {
    "paths": ["LMexpress/modules/analytics.js", "developers/tests/lib/fakedom.js"],
-   "tests": ["analytics", "anpoll"]
+   "tests": ["analytics"]
   },
   "deathrecap": {
    "paths": ["LMexpress/modules/deathrecap.js"],

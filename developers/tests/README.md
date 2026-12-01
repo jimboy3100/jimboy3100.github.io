@@ -14,7 +14,8 @@ Needs Node 22 or newer (global `fetch` and `WebSocket`) and Google Chrome or Chr
 ```
 node developers/tests/run.js            # browser runs, fast set (default), desktop and mobile side by side
 node developers/tests/run.js --full     # every probe (before a version bump)
-node developers/tests/run.js --node     # the node tests, 4 at once
+node developers/tests/run.js --node     # full node suite, integration/release only
+node developers/tests/run.js --node --tests hotkeysrestore,settingsmerge --node-only # focused
 ```
 
 Options: `--secs N` (wait before probing, default 14, or env `SMOKE_SECS`),
@@ -65,9 +66,12 @@ A phone probe that skips with 'not the phone run' in the mobile run is a failure
 
 ## Node tests
 
-Every `developers/tests/*.js` except the tools `run.js`, `smoke.js` and `crlf.js` runs in
-Node (`node developers/tests/<name>.js`, or all of them with `run.js --node`). Before a push run the ones
-that load the files you changed, plus `i18n.js` when you changed texts (new or changed texts are written in
+Use `node developers/tools/verify.js --changed --dry` to plan; `--changed` alone also plans without running anything.
+Reserve `--changed --integration` for one broad integration check. `run.js --node --dry` lists the actual deduplicated Node selection.
+Retired standalone runners (Command Centre removal, update notice, notification/analytics polling) are consolidated in existing canonical tests. Their old CLI paths are aliases, excluded from automatic discovery; explicit selection resolves and deduplicates them. Historical optional source-comparison modes are retained in Git history, not active tests.
+
+Every canonical `developers/tests/*.js` except tools and legacy aliases runs in
+Node (`node developers/tests/<name>.js`, or all of them with `run.js --node`). For a patch, choose 1–3 relevant existing checks, plus `i18n.js` when you changed texts (new or changed texts are written in
 English only: `i18n.js` passes and counts the languages that lack them; see developers/i18n/README.md). Among them:
 
 - `repo-integrity.js`: no reference to a file that is not on the site. It reads every text file
@@ -95,12 +99,12 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   whose inputs did not change), `unsafetypes.js` (no `@ts-ignore` / `@ts-expect-error` / `@ts-nocheck`,
   and no checked file or `developers/types/*.d.ts` with more `any` in its types than
   `fixtures/unsafetypes-baseline.json`; `--update` only lowers it, `--list` prints the counts).
-- `node developers/tools/verify.js <feature>` (or `--changed`) runs a feature's quick tests from
+- `node developers/tools/verify.js <feature>` runs a feature's quick tests from
   `fixtures/features.json`; `--list` shows them, `--chrome` adds the feature's headless Chrome tests,
   `--dry` only prints them. `--changed` (since the merge base with `origin/master`, or `--base REF`)
   picks the features whose `paths` (or `tsconfig` files) match the changed files and always adds
   `architecture` (the architecture checks of the bullet above plus `helperowners.js`, `settings.js` and
-  `tools/typecheck`); it also runs every quick test (a feature's `tests`) whose source names a changed
+  `tools/typecheck`); it also lists every quick test (a feature's `tests`) whose source names a changed
   file by its basename, and a changed quick test itself (a file more than 15 tests name, like
   `lib/source-paths.js`, keeps to its feature's set). Being checked by a `tsconfig` alone does not cover a
   file: changed files no feature path and no test name covers are listed. Features: one per area and per feature module, plus `types`, `app`,

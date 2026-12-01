@@ -48,7 +48,7 @@ const mapSettingsSrc = _lmReadSource('LMexpress/engine/core/settings/map-setting
     check('middle view: the key turns Multibox middle view on and syncs its switch', ctx.defaultmapsettings.middleMultiView === true && JSON.stringify(calls) === JSON.stringify([['sync', 'middleMultiView']]));
     hc['hk-middleMultiView'].keyDown();
     check('middle view: again turns it off', ctx.defaultmapsettings.middleMultiView === false);
-    check('deleted hotkeys are gone', !hc['hk-bigMinimap'] && !hc['hk-precisionZoom'] && !hc['hk-screenshotCapture'] && !hc['hk-screenshotTool'] && !hc['hk-pingHelp'] && !hc['hk-director'] && !hc['hk-comm31'] && !hc['hk-comm50']);
+    check('deleted hotkeys are gone', !hc['hk-bigMinimap'] && !hc['hk-precisionZoom'] && !hc['hk-screenshotCapture'] && !hc['hk-screenshotTool'] && !hc['hk-pingHelp'] && !hc['hk-director'] && !hc['hk-comm31'] && !hc['hk-comm50'] && !hc['hk-commandCentre']);
     check('the settings profile next / previous / Undo hotkeys stay gone', !hc['hk-lmProfileNext'] && !hc['hk-lmProfilePrev'] && !hc['hk-lmProfileUndo']);
 }
 
@@ -91,9 +91,9 @@ const mapSettingsSrc = _lmReadSource('LMexpress/engine/core/settings/map-setting
  * enlarge minimap / precision zoom is free */
 {
     const renameSrc = extractFn(mapSettingsSrc, 'lmRenameOldHotkeys');
-    const hk = { M: 'hk-middleMultiView', N: 'hk-bigMinimap', Z: 'hk-precisionZoom', F7: 'hk-lmProfileNext', F8: 'hk-lmProfilePrev', F9: 'hk-lmProfileUndo', W: 'hk-feed' };
+    const hk = { M: 'hk-middleMultiView', N: 'hk-bigMinimap', Z: 'hk-precisionZoom', F7: 'hk-lmProfileNext', F8: 'hk-lmProfilePrev', F9: 'hk-lmProfileUndo', W: 'hk-feed', K: 'hk-commandCentre', 'CTRL+K': 'hk-commandCentre' };
     vm.runInNewContext(renameSrc + '\nlmRenameOldHotkeys(hk);', { hk });
-    check('stored keys: restored hotkey kept, settings profile, enlarge minimap and precision zoom ones dropped', JSON.stringify(hk) === JSON.stringify({ M: 'hk-middleMultiView', W: 'hk-feed' }));
+    check('stored keys: restored hotkey kept, removed profile, minimap, precision zoom and Command Centre keys dropped', JSON.stringify(hk) === JSON.stringify({ M: 'hk-middleMultiView', W: 'hk-feed' }));
 }
 
 /* the texts of the restored hotkeys are shipped (English; other languages keep their old
@@ -104,6 +104,28 @@ const mapSettingsSrc = _lmReadSource('LMexpress/engine/core/settings/map-setting
         .forEach(k => check(k + ': text shipped', en.indexOf('"' + k + '"') >= 0 && el.indexOf('"' + k + '"') >= 0));
     ['settings.hk-lmProfileNext', 'settings.hk-hotkeyConflicts', 'pkg.pt.hkCheck', 'pkg.pt.hkLoading', 'modules.smalltools.noConflicts', 'modules.smalltools.cDup', 'pkg.mb.cMoved', 'pkg.mb.migratedNotes']
         .forEach(k => check(k + ': no text', en.indexOf('"' + k + '"') < 0 && el.indexOf('"' + k + '"') < 0));
+}
+
+/* Retired Command Centre: preserve saved-data migration without a separate repository-wide suite. */
+{
+    const a = mapSettingsSrc.indexOf('var LM_EXPORT_KEYS = ['), b = mapSettingsSrc.indexOf('\n];', a);
+    check('retired Command Centre data not exported', a >= 0 && b > a &&
+        vm.runInNewContext(mapSettingsSrc.slice(a, b + 3) + '\nLM_EXPORT_KEYS.length > 5 && LM_EXPORT_KEYS.every(e => e.key !== "lmCommandCentre");'));
+    const loader = read('LMexpress/engine/core/loader/feature-loaders.js');
+    const m = /try \{ localStorage\.removeItem\('lmCommandCentre'\); \} catch \(e\) \{ \}/.exec(loader);
+    check('startup removes retired Command Centre data', !!m);
+    if (m) {
+        const store = { lmCommandCentre: '{}', ogarioSettings: '{}' };
+        vm.runInNewContext(m[0], { localStorage: { removeItem(k) { delete store[k]; } } });
+        check('old stars removed, other saved settings kept', !('lmCommandCentre' in store) && store.ogarioSettings === '{}');
+        let err;
+        try { vm.runInNewContext(m[0], { get localStorage() { throw Error('blocked'); } }); } catch (e) { err = e; }
+        check('blocked storage: old cleanup is safe', !err);
+    }
+    const translations = read('developers/i18n/src/modules.json') + read('developers/i18n/src/settings.json') + read('languages/lm-en.js');
+    check('retired Command Centre option and translations absent', !/\n\s+commandCentreBar:/.test(mapSettingsSrc) && !/modules\.commandcentre\.|settings\.(hk-)?commandCentre/.test(translations));
+    check('Radial editor retains hotkey; removed screenshot window hotkey stays absent',
+        /'hk-radialEditor': \{[\s\S]{0,300}LMSmallTools\.toggle\('radial'\)/.test(hkSrc) && !/LMSmallTools\.toggle\('screenshot'\)/.test(hkSrc));
 }
 
 console.log(fail ? fail + ' FAILED' : 'all hotkey restore checks passed');

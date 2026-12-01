@@ -3,7 +3,7 @@
  * focused quick node tests of one or more features, from developers/tests/fixtures/features.json.
  *
  *   node developers/tools/verify.js <feature> [<feature> ...]   e.g. multibox, world, render
- *   node developers/tools/verify.js --changed [--base <ref>]     the features whose files changed since
+ *   node developers/tools/verify.js --changed [--base <ref>]     plan only: the features whose files changed since
  *                                                                the branch left origin/master (committed,
  *                                                                in the working tree or new), always with the
  *                                                                architecture checks, plus every quick test
@@ -14,7 +14,8 @@
  *                                                                ("no feature tests selected")
  *   node developers/tools/verify.js --list                       the features and their tests
  *   --chrome   also the feature's headless Chrome tests (never without it)
- *   --dry      only print what would run
+ *   --dry      only print what would run (default for --changed)
+ *   --integration  explicitly execute the broad --changed plan at the integration gate
  *
  * Each test runs once (one after another, each at most 120 s) and prints its time. No test runner,
  * smoke run or benchmark is started here (developers/tests/run.js is for full runs).
@@ -27,7 +28,7 @@ const fs = require('fs'), path = require('path'), cp = require('child_process');
 const { globMatcher, changedFiles } = require('../audit/inventory');
 const ROOT = path.join(__dirname, '..', '..');
 const TESTS = path.join(ROOT, 'developers', 'tests');
-const { features } = JSON.parse(fs.readFileSync(path.join(TESTS, 'fixtures', 'features.json'), 'utf8'));
+const { features, legacyTestAliases = {} } = JSON.parse(fs.readFileSync(path.join(TESTS, 'fixtures', 'features.json'), 'utf8'));
 const ALWAYS = 'architecture'; /* --changed runs its checks whatever changed */
 const HUB = 15; /* a file of a feature that more quick tests name is a hub: --changed runs its feature's tests, not every one naming it */
 const testFile = (t) => t.indexOf('/') !== -1 ? path.join(ROOT, 'developers', t + '.js') : path.join(TESTS, t + '.js');
@@ -45,7 +46,7 @@ const names = argv.filter((a, i) => a[0] !== '-' && !(baseAt !== -1 && i === bas
 
 if (flag('--list') || (!names.length && !flag('--changed'))) {
     for (const [n, f] of Object.entries(features)) console.log(n + ': ' + f.tests.join(', ') + (f.chrome ? '  [--chrome: ' + f.chrome.join(', ') + ']' : ''));
-    if (!flag('--list')) { console.log('\nusage: node developers/tools/verify.js <feature> ... | --changed [--base <ref>] [--chrome] [--dry]'); process.exit(1); }
+    if (!flag('--list')) { console.log('\nusage: node developers/tools/verify.js <feature> ... | --changed [--base <ref>] [--chrome] [--dry] [--integration]'); process.exit(1); }
     process.exit(0);
 }
 let pick = names;
@@ -86,6 +87,10 @@ if (flag('--changed')) {
         }
         const self = /^developers\/tests\/([^/]+)\.js$/.exec(p);
         if (self && quick.indexOf(self[1]) !== -1) { addExtra(self[1]); any = true; }
+        if (self && Object.hasOwn(legacyTestAliases, self[1])) {
+            for (const t of legacyTestAliases[self[1]]) addExtra(t);
+            any = true;
+        }
         const named = naming(p);
         /* a hub most tests name (source-paths, ogario.v4.js: a name, not a read of that file) keeps to its feature's set */
         if (any && named.length > HUB) console.log(named.length + ' quick tests name ' + p + ': its feature tests stand for them (node developers/tools/verify.js <feature>)');
@@ -116,7 +121,11 @@ for (const t of extra) if (list.indexOf(t) === -1) list.push(t);
 const missing = list.filter((t) => !fs.existsSync(testFile(t)));
 if (missing.length) { console.log('missing test file(s) in developers/tests: ' + missing.join(', ') + ' (fix developers/tests/fixtures/features.json)'); process.exit(1); }
 if (!list.length) { console.log('nothing to run'); process.exit(0); }
-if (flag('--dry')) { console.log('would run: ' + list.join(', ') + looseNote); process.exit(0); }
+if (flag('--dry') || (flag('--changed') && !flag('--integration'))) {
+    console.log('NOT RUN (plan only): ' + list.length + ' candidate tests: ' + list.join(', ') + looseNote);
+    if (flag('--changed')) console.log('Choose 1–3 relevant existing tests directly; --changed --integration executes the complete plan at the integration gate.');
+    process.exit(0);
+}
 
 const t0 = Date.now();
 const bad = [];

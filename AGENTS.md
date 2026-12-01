@@ -41,10 +41,14 @@ https://www.legendmod.ml (also jimboy3100.github.io). There is no build step on 
   Canvas2D and WebGL, and public userscript URLs stay separate. One place per purpose: every input
   binding lives in the Hotkeys window only.
 - **No new features** unless the owner asked for them.
+- **Minimal active context.** Read relevant open issues and canonical source only. Mark implemented
+  work Done with commit/source and existing test evidence; archive finished handoffs. Reuse existing
+  results and one writer per shared owner. No Senpa/Garix-specific work; preserve compatibility. #68.
 - **Work in a separate checkout**: a git worktree under `C:\Github_repos\lm-folders-to-be-merged\<branch>`
   (or any other separate clone), never in a checkout another session edits.
-- **Quick, focused tests only**: `node --check` on each changed file and the 1-3 node tests that cover
-  it (see [Verification](#verification)). No full suites (`run.js`, `run.js --node`), no `smoke.js`,
+- **Quick, focused tests only**: `node --check` on changed JavaScript and at most 1–3 relevant existing
+  Node tests (fewer when sufficient; no runtime tests for documentation-only edits). Do not repeat
+  passed tests on the same relevant source. See [Verification](#verification). No full suites (`run.js`, `run.js --node`), no `smoke.js`,
   `bench.js` or other headless Chrome runs per change. A new test must take seconds; prefer adding
   checks to an existing one.
 - **Never edit generated files**; edit the source and run its generator:
@@ -117,8 +121,7 @@ Run the ones your change touches (all are node scripts, a few seconds each):
 | `node developers/tests/publicapi.js` | no removal of a `window` API, member or LMEvents event that addons and userscripts use |
 | `node developers/tests/generated.js` | generated files equal what their generator writes (language packs, skin registry, settings types, loader bootstrap) |
 
-Shortcut: `node developers/tools/verify.js --changed` runs the quick tests of the features your changed
-files belong to plus, always, all of these checks (the `architecture` feature); changed files that belong
-to no feature are listed, only these checks cover them. `node developers/tools/verify.js <feature>` runs
-one feature, `--list` shows them (`developers/tests/fixtures/features.json`: one per area and per feature
-module, plus `types`, `app`, `hud`, `director`, `differential`, `sourcepaths`, `i18nenv`).
+Planning: `node developers/tools/verify.js --changed --dry` lists candidates, including architecture;
+choose only the relevant existing tests, not the whole list. `--changed --integration` explicitly runs
+that broad plan once at the integration/release gate. `verify.js <feature> --dry` plans one area;
+`--list` shows the feature map. Never report a plan as a passing test run.

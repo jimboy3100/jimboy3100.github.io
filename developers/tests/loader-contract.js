@@ -132,7 +132,43 @@ function verifyLazy() {
         console.log('ok lazy features: not loaded at boot, calls queued until loaded, failure and retry');
     });
 }
+/* Update notice: version.js, formerly a separate test process. */
+function verifyUpdateNotice() {
+    const vm = require('node:vm');
+    const src = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/version.js'), 'utf8').replace(/\r\n/g, '\n');
+    const check = (name, ok, info) => assert(ok, name + (info === undefined ? '' : ': ' + info));
+    const a = src.indexOf('var LMX_LATEST = '), b = src.indexOf('LM.boot.LMX_LATEST');
+    assert(a >= 0 && b > a, 'update notice owner found');
+
+    /* one page load: owner is the single-owner record, ls agar.io's localStorage */
+    function notice(version, loaderName, owner, ls) {
+        const shown = [], ss = {}, store = Object.assign({}, ls || {});
+        const ctx = {
+            performance: { timeOrigin: 1700000000123.5 },
+            sessionStorage: { getItem: (k) => (k === 'lm-loader-owner' ? owner || null : k in ss ? ss[k] : null), setItem: (k, v) => { ss[k] = String(v); } },
+            localStorage: { getItem: (k) => (k in store ? store[k] : null) },
+            document: { documentElement: { getAttribute: () => null } },
+            _lmOnLegendWebsite: () => false, _lmEscHtml: (s) => String(s), _lmxT: (k) => k, _lmxE: (k) => k,
+            toastr: { info: (html) => { shown.push(html); return { css() { } }; } }
+        };
+        vm.createContext(ctx);
+        vm.runInContext(src.slice(a, b) + '\nvar __kind = _lmxUpdateNotice(' + JSON.stringify(version) + ', ' + JSON.stringify(loaderName) + ');', ctx);
+        return { kind: ctx.__kind, html: shown.join('') };
+    }
+
+    const us = notice('1.8.7', undefined, null);
+    check('an old userscript (1.8.7) is told about 1.9', us.kind === 'userscript' && /LMexpress\.user\.js/.test(us.html), JSON.stringify(us));
+    check('userscript 1.9 gets no notice', notice('1.9', 'userscript', 'userscript:1700000000123.5').kind === '');
+    check('newer userscript gets no downgrade notice', notice('1.9.1', 'userscript', 'userscript:1700000000123.5').kind === '');
+    const ext = notice('1.8.5', undefined, null, { lmExpressEnabled: '1' });
+    check('the store extension (1.8.5) is not told to unzip a new package', ext.kind === '' && ext.html === '', JSON.stringify(ext));
+    check('extension 1.9.0 (the zip) gets no notice', notice('1.9.0', 'extension', 'extension:1700000000123.5').kind === '');
+    check('an older extension (1.8.3) is still told about the store version', notice('1.8.3', undefined, null).kind === 'extension');
+    check('website visitors get no notice', notice('1.8', 'website', null).kind === '');
+    console.log('ok loader update notices');
+}
 if (require.main === module) {
+    verifyUpdateNotice();
     verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html','LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root,name),'utf8'),name);
 }
