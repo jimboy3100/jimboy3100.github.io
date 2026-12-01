@@ -29,3 +29,21 @@ The SVG masks use currentColor and require standard CSS mask support
 (or -webkit-mask). The Clan keeps its original inline SVG renderer.
 
 This is public website code only. Do not load it in the gameplay client.
+
+## Deferred media
+
+`lib/lm-public-media.js` is shared by the homepage and Clan page only.
+Homepage frames opt in with `data-lm-media` and `data-src`; assign no initial
+`src`. The controller observes their existing panel and disclosure ancestors,
+retains native lazy loading where applicable, and unloads inactive frames.
+Reopening a media panel starts its player again, rather than retaining playback.
+The explicit replay is stopped on panel departure or pagehide; it is never
+automatically restarted. Clan Policies retains its loaded book document; the
+Clan video dialog releases its iframe on close or pagehide. Do not opt static
+reading documents or gameplay iframes into the automatic unloading policy.
+
+Run the focused lifecycle checks with:
+
+```sh
+node --test developers/tests/public-media.test.cjs developers/tests/public-theme.test.cjs developers/tests/public-server-status.test.cjs
+```
