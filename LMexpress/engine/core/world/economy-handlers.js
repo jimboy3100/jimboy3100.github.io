@@ -1,8 +1,11 @@
+// @ts-check
 /* economy-handlers.js — Wallet, session stats, potions, boosts, quests, leaderboard, map flush/offset.
  * Extracted from LMexpress/engine/ogario.v4.js legendmod (updateWalletInfo..isInView).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || {};
+    /** @typedef {HTMLElement & { _lmCardReady?: boolean, _lmBusy?: boolean }} LmShareBtn */
+    /** @typedef {{ playersEaten?: number, topPosition?: number, finalPosition?: number, highestMass?: number, finalMass?: number, timeTotal?: number, longestTimeAlive?: number, timeInLeaderboard?: number, massConsumed?: number, foodEaten?: number, normalCellsEaten?: number, virusesEaten?: number }} LmSessionStats */
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
     var application = window.application;
     var Settings = window.Settings;
     var drawRender = window.drawRender;
@@ -11,6 +14,7 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(LM, {
+        /** @param {Array<{ type?: number, productId: string, amount: number }>} items */
         updateWalletInfo(items) {
             for (var i = 0; i < items.length; i++) {
                 var type = items[i].type;
@@ -303,13 +307,14 @@
                 }
             }
         },
+        /** @param {LmSessionStats | null | undefined} u */
         showSessionStats(u) {
             /* no Game Over card for a death Replay Studio handles again to rebuild (lmReplayChatCut) */
             if (!u || window._lmReplayQuiet) return;
             if (window.LMEvents._has('gameStats')) {
                 window.LMEvents.emit('gameStats', {
-                    time: Date.now(), playersEaten: ~~u.playersEaten, topPosition: ~~u.topPosition, highestMass: ~~u.highestMass,
-                    finalMass: ~~u.finalMass, secondsAlive: ~~(u.timeTotal || u.longestTimeAlive)
+                    time: Date.now(), playersEaten: ~~/** @type {number} */ (u.playersEaten), topPosition: ~~/** @type {number} */ (u.topPosition), highestMass: ~~/** @type {number} */ (u.highestMass),
+                    finalMass: ~~/** @type {number} */ (u.finalMass), secondsAlive: ~~/** @type {number} */ (u.timeTotal || u.longestTimeAlive)
                 });
             }
 
@@ -336,9 +341,10 @@
             var tc2 = _ts.menuTextColor2 || '#8096a7';
 
             /* Format time helper */
+            /** @param {number | string | null | undefined} secs */
             function fmtTime(secs) {
                 if (!secs && secs !== 0) return '—';
-                var s = parseInt(secs, 10);
+                var s = parseInt(/** @type {string} */ (secs), 10);
                 if (s < 60) return s + 's';
                 var m = Math.floor(s / 60);
                 var r = s % 60;
@@ -346,9 +352,10 @@
             }
 
             /* Format mass helper */
+            /** @param {number | string | null | undefined} m */
             function fmtMass(m) {
                 if (!m && m !== 0) return '0';
-                m = parseInt(m, 10);
+                m = parseInt(/** @type {string} */ (m), 10);
                 /* Settings > Mass > Mass format Exact: the whole number on the card and its image too */
                 if (defaultmapsettings.massFormat === 1) return m.toLocaleString();
                 if (m >= 1000000) return (m / 1000000).toFixed(1) + 'M';
@@ -498,14 +505,14 @@
             /* Inject into DOM */
             var container = document.createElement('div');
             container.innerHTML = html;
-            var modal = container.firstChild;
+            var modal = /** @type {HTMLElement} */ (container.firstChild);
             document.body.appendChild(modal);
             /* Death recap (LMexpress/modules/deathrecap.js): the last 20 s beside the card */
             try { if (window.LMDeathRecap) LMDeathRecap.card(modal, { mc: mc, pc: pc, pc2: pc2, tc: tc, tc2: tc2 }); } catch (e) { }
 
             if (_lmGraph) {
                 try {
-                    var gc = document.getElementById('lm-go-graph'), gx = gc.getContext('2d');
+                    var gc = /** @type {HTMLCanvasElement} */ (document.getElementById('lm-go-graph')), gx = /** @type {CanvasRenderingContext2D} */ (gc.getContext('2d'));
                     var gw = gc.width, gh = gc.height, gmax = 1;
                     for (var gi = 0; gi < _lmGraph.length; gi++) if (_lmGraph[gi] > gmax) gmax = _lmGraph[gi];
                     gx.beginPath();
@@ -526,7 +533,7 @@
                 if (!card) return;
                 var nb = window.application && application._lmNewBest;
                 var fresh = nb && Date.now() - (nb.at || 0) < 8000;
-                var b = (fresh && nb.best) || _lmPersonalBests().best;
+                var b = (fresh && (/** @type {LmNewBest} */ (nb)).best) || _lmPersonalBests().best;
                 if (!b || !b.g) return;
                 var row = document.getElementById('lm-go-best');
                 if (!row) {
@@ -535,8 +542,8 @@
                     row.style.cssText = 'padding:0 12px 10px;font-size:11px;text-align:center;color:' + tc2 + ';';
                     card.appendChild(row);
                 }
-                var rec = fresh && (nb.mass || nb.time);
-                row.textContent = (rec ? '\ud83c\udfc5 ' + (nb.mass && nb.time ? lmT('game2.newBestBoth') : (nb.mass ? lmT('game2.newBestMass') : lmT('game2.newBestTime'))) + ' \u00b7 ' : '') +
+                var rec = fresh && ((/** @type {LmNewBest} */ (nb)).mass || (/** @type {LmNewBest} */ (nb)).time);
+                row.textContent = (rec ? '\ud83c\udfc5 ' + ((/** @type {LmNewBest} */ (nb)).mass && (/** @type {LmNewBest} */ (nb)).time ? lmT('game2.newBestBoth') : ((/** @type {LmNewBest} */ (nb)).mass ? lmT('game2.newBestMass') : lmT('game2.newBestTime'))) + ' \u00b7 ' : '') +
                     lmT('game2.allTime', [fmtMass(b.m), fmtTime(Math.round(b.t / 1000)), b.g]);
                 row.style.color = rec ? mc : tc2;
             };
@@ -556,6 +563,7 @@
                     if (lb && vl) lines.push(lb.textContent + ': ' + vl.textContent);
                 }
                 var text = 'Legend Mod - ' + window.lmT('gameOver') + '\n' + lines.join('\n');
+                /** @param {boolean} ok */
                 var done = function (ok) { if (window.toastr) ok ? toastr.success(_lmTH('copyStats', '') + ' ✓') : toastr.warning(_lmTH('game2.copyFailed', '')); };
                 try {
                     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
@@ -566,6 +574,7 @@
              * image with the text and your link through the phone/browser share sheet, the text and
              * link alone where files cannot be shared, else a tweet in a new tab. Cancelling the sheet
              * is no error. Saving the image is the camera icon. */
+            /** @type {LmShareBtn | null} */
             var shareBtn = document.getElementById('lm-go-share');
             /* The share sheet needs the tap itself (a browser refuses it a moment later, Safari at
              * once), so the card is drawn before: while the Game Over card is shown, just after it
@@ -574,8 +583,9 @@
              * nothing else opens by itself (a second sheet or a tweet without a tap is blocked):
              * the next tap tries the text and the link, then a tweet. The card then stays until it
              * is closed (no auto-dismiss after a tap on Share). */
-            var shareCard = null, shareStep = 0, cardState = 0, cardWait = [];
-            var canShareFile = !!(navigator.share && navigator.canShare && typeof File === 'function');
+            var shareCard = /** @type {File | null} */ (null), shareStep = 0, cardState = 0, cardWait = /** @type {Array<() => void>} */ ([]);
+            var canShareFile = !!((/** @type {Partial<Navigator>} */ (navigator)).share && (/** @type {Partial<Navigator>} */ (navigator)).canShare && typeof File === 'function');
+            /** @param {() => void} cb */
             var drawCard = function (cb) {
                 if (cardState === 2) { cb(); return; }
                 cardWait.push(cb);
@@ -591,10 +601,10 @@
                     w.forEach(function (f) { f(); });
                 });
             };
-            if (shareBtn && canShareFile) setTimeout(function () { if (shareBtn.isConnected) drawCard(function () { }); }, 300);
+            if (shareBtn && canShareFile) setTimeout(function () { if ((/** @type {LmShareBtn} */ (shareBtn)).isConnected) drawCard(function () { }); }, 300);
             if (shareBtn) shareBtn.addEventListener('click', function (e) {
                 e.stopPropagation();
-                if (shareBtn._lmBusy) return;
+                if ((/** @type {LmShareBtn} */ (shareBtn))._lmBusy) return;
                 /* no auto-dismiss while the card is drawn and the sheet is open */
                 if (goSelf && goSelf._gameOverDismissTimer) { clearTimeout(goSelf._gameOverDismissTimer); goSelf._gameOverDismissTimer = null; }
                 var where = '';
@@ -608,28 +618,29 @@
                 /* tapped before the card is ready: it is finished first (the browser still counts
                  * the tap for a moment; a refusal goes to the text and link on the next tap) */
                 if (shareStep === 0 && canShareFile && cardState !== 2) {
-                    shareBtn._lmBusy = true;
-                    shareBtn.style.opacity = '0.5';
-                    drawCard(function () { shareBtn._lmBusy = false; openSheet(); });
+                    (/** @type {LmShareBtn} */ (shareBtn))._lmBusy = true;
+                    (/** @type {LmShareBtn} */ (shareBtn)).style.opacity = '0.5';
+                    drawCard(function () { (/** @type {LmShareBtn} */ (shareBtn))._lmBusy = false; openSheet(); });
                     return;
                 }
                 openSheet();
                 function openSheet() {
-                var withFile = null;
+                var withFile = /** @type {ShareData | null} */ (null);
                 if (shareStep === 0 && shareCard) {
                     try { if (navigator.canShare({ files: [shareCard] })) withFile = { title: data.title, text: data.text, url: data.url, files: [shareCard] }; } catch (err) { withFile = null; }
                 }
-                var sheet = withFile || (shareStep <= 1 && navigator.share ? data : null);
+                var sheet = withFile || (shareStep <= 1 && (/** @type {Partial<Navigator>} */ (navigator)).share ? data : null);
                 if (!sheet) { tweet(); return; }
-                var done = function () { shareBtn._lmBusy = false; shareBtn.style.opacity = ''; };
+                var done = function () { (/** @type {LmShareBtn} */ (shareBtn))._lmBusy = false; (/** @type {LmShareBtn} */ (shareBtn)).style.opacity = ''; };
+                /** @param {unknown} err */
                 var refused = function (err) {
                     done();
-                    /* i18n-ok: AbortError is an error name */ if (err && err.name === 'AbortError') return;
+                    /* i18n-ok: AbortError is an error name */ if (err && (/** @type {{ name?: unknown }} */ (err)).name === 'AbortError') return;
                     shareStep = withFile ? 1 : 2;
                     if (window.toastr) toastr.info(lmT('pkg.hf.shareAgain'));
                 };
-                shareBtn._lmBusy = true;
-                shareBtn.style.opacity = '0.5';
+                (/** @type {LmShareBtn} */ (shareBtn))._lmBusy = true;
+                (/** @type {LmShareBtn} */ (shareBtn)).style.opacity = '0.5';
                 try {
                     var pr = navigator.share(sheet);
                     if (pr && typeof pr.then === 'function') pr.then(done, refused);
@@ -640,11 +651,12 @@
 
             /* ═══ MATCH CARD RENDERER ═══ */
             /* Generates a branded 1200×630 canvas image with player stats */
+            /** @param {(blob: Blob | null, canvas?: HTMLCanvasElement) => void} callback */
             function _lmRenderMatchCard(callback) {
                 var W = 1200, H = 630;
                 var c = document.createElement('canvas');
                 c.width = W; c.height = H;
-                var ctx = c.getContext('2d');
+                var ctx = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
 
                 /* Background gradient */
                 var bg = ctx.createLinearGradient(0, 0, W, H);
@@ -690,10 +702,10 @@
 
                 /* Stat cards — 2×2 grid */
                 var cardStats = [
-                    { label: window.lmT('highestMass'), value: fmtMass(u.highestMass || u.finalMass), icon: '👑' },
-                    { label: lmT('game2.bestRank'), value: u.topPosition ? '#' + u.topPosition : '—', icon: '🏆' },
-                    { label: lmT('game2.survival'), value: fmtTime(u.timeTotal || u.longestTimeAlive || 0), icon: '⏱️' },
-                    { label: lmT('game2.eliminations'), value: String(u.playersEaten || 0), icon: '⚔️' }
+                    { label: window.lmT('highestMass'), value: fmtMass((/** @type {LmSessionStats} */ (u)).highestMass || (/** @type {LmSessionStats} */ (u)).finalMass), icon: '👑' },
+                    { label: lmT('game2.bestRank'), value: (/** @type {LmSessionStats} */ (u)).topPosition ? '#' + (/** @type {LmSessionStats} */ (u)).topPosition : '—', icon: '🏆' },
+                    { label: lmT('game2.survival'), value: fmtTime((/** @type {LmSessionStats} */ (u)).timeTotal || (/** @type {LmSessionStats} */ (u)).longestTimeAlive || 0), icon: '⏱️' },
+                    { label: lmT('game2.eliminations'), value: String((/** @type {LmSessionStats} */ (u)).playersEaten || 0), icon: '⚔️' }
                 ];
 
                 var cardW = 240, cardH = 150, gapX = 40, gapY = 30;
@@ -734,9 +746,9 @@
 
                 /* Additional stats row */
                 var extraStats = [
-                    { label: window.lmT('foodEaten'), value: String(u.foodEaten || 0) },
-                    { label: window.lmT('massConsumed'), value: fmtMass(u.massConsumed || 0) },
-                    { label: window.lmT('virusesEaten'), value: String(u.virusesEaten || 0) }
+                    { label: window.lmT('foodEaten'), value: String((/** @type {LmSessionStats} */ (u)).foodEaten || 0) },
+                    { label: window.lmT('massConsumed'), value: fmtMass((/** @type {LmSessionStats} */ (u)).massConsumed || 0) },
+                    { label: window.lmT('virusesEaten'), value: String((/** @type {LmSessionStats} */ (u)).virusesEaten || 0) }
                 ];
                 var extraY = startY + 2 * (cardH + gapY) + 10;
                 var extraW = (cardW * 2 + gapX) / 3 - 10;
@@ -785,6 +797,14 @@
             }
 
             /* Rounded rect helper (no built-in roundRect in older Chrome) */
+            /**
+             * @param {CanvasRenderingContext2D} ctx
+             * @param {number} x
+             * @param {number} y
+             * @param {number} w
+             * @param {number} h
+             * @param {number} r
+             */
             function _lmRoundRect(ctx, x, y, w, h, r) {
                 ctx.beginPath();
                 ctx.moveTo(x + r, y);
@@ -800,17 +820,18 @@
             }
 
             /* Download card button (📸 icon in header) */
+            /** @type {LmShareBtn | null} */
             var dlCardBtn = document.getElementById('lm-go-dlcard');
             if (dlCardBtn) dlCardBtn.addEventListener('click', function (e) {
                 e.stopPropagation();
                 /* one save at a time, as Share: a quick second tap while the image is encoded saved it twice */
-                if (dlCardBtn._lmBusy) return;
+                if ((/** @type {LmShareBtn} */ (dlCardBtn))._lmBusy) return;
                 if (goSelf && goSelf._gameOverDismissTimer) { clearTimeout(goSelf._gameOverDismissTimer); goSelf._gameOverDismissTimer = null; }
-                dlCardBtn._lmBusy = true;
-                dlCardBtn.style.opacity = '0.5';
+                (/** @type {LmShareBtn} */ (dlCardBtn))._lmBusy = true;
+                (/** @type {LmShareBtn} */ (dlCardBtn)).style.opacity = '0.5';
                 _lmRenderMatchCard(function (blob) {
-                    dlCardBtn._lmBusy = false;
-                    dlCardBtn.style.opacity = '';
+                    (/** @type {LmShareBtn} */ (dlCardBtn))._lmBusy = false;
+                    (/** @type {LmShareBtn} */ (dlCardBtn)).style.opacity = '';
                     if (!blob) { if (window.toastr) toastr.warning(_lmTH('game2.cardFailed', '')); return; }
                     var url = URL.createObjectURL(blob);
                     var a = document.createElement('a');
@@ -826,7 +847,7 @@
 
             /* Referral / invite link: populate and wire up */
             var refLinkEl = document.getElementById('lm-go-reflink');
-            var refUrlEl = document.getElementById('lm-go-refurl');
+            var refUrlEl = /** @type {HTMLInputElement | null} */ (document.getElementById('lm-go-refurl'));
             if (refLinkEl && refUrlEl) {
                 /* Build referral URL using player nick or a generated ID */
                 var _refNick = '';
@@ -841,17 +862,17 @@
                             navigator.clipboard.writeText(_refUrl).then(function() {
                                 if (window.toastr) toastr.success(_lmTH('game2.inviteCopiedShare', ''));
                             }, function() {
-                                refUrlEl.select();
+                                (/** @type {HTMLInputElement} */ (refUrlEl)).select();
                                 document.execCommand('copy');
                                 if (window.toastr) toastr.success(_lmTH('game2.inviteCopied', '') + ' 🔗');
                             });
                         } else {
-                            refUrlEl.select();
+                            (/** @type {HTMLInputElement} */ (refUrlEl)).select();
                             document.execCommand('copy');
                             if (window.toastr) toastr.success(_lmTH('game2.inviteCopied', '') + ' 🔗');
                         }
                     } catch(err) {
-                        refUrlEl.select();
+                        (/** @type {HTMLInputElement} */ (refUrlEl)).select();
                         try { document.execCommand('copy'); } catch(e2) {}
                     }
                 });
@@ -876,6 +897,7 @@
                 dismissGameOver();
             }, goUnits ? 3000 : 12000);
         },
+        /** @param {Array<{ eventId?: string, nextAvailableInSeconds?: number | string } | null | undefined> | null | undefined} event */
         updateEvents(event) {
             /*
              * Preserve server-authoritative timed-event state.
@@ -1138,6 +1160,7 @@
         },
 
 
+        /** @param {{ productId?: string, slot?: number | string, status?: number | string, secondsRemaining?: number | string } | null | undefined} s */
         newPotion(s) {
             if (
                 !s ||
@@ -1164,7 +1187,7 @@
 
             var slot =
                 parseInt(
-                    s.slot,
+                    /** @type {string} */ (s.slot),
                     10
                 );
 
@@ -1664,6 +1687,7 @@
         },
 
 
+        /** @param {Array<{ productId?: string, slot?: number | string, status?: number | string, secondsRemaining?: number | string } | null | undefined> | null | undefined} slots */
         updatePotions(slots) {
             if (
                 !Array.isArray(
@@ -1721,7 +1745,7 @@
 
                 var slot =
                     parseInt(
-                        s.slot,
+                        /** @type {string} */ (s.slot),
                         10
                     );
 
@@ -2248,6 +2272,7 @@
             }
         },
 
+        /** @param {Array<{ key?: number, valueString?: string, valueInt32?: number }>} s */
         updateUserSettings(s) {
             for (var i = 0; i < s.length; i++) {
                 var key = s[i].key;
@@ -2349,6 +2374,12 @@
             }
         },
         urlReplaces: {},
+        /**
+         * @param {string} url
+         * @param {string} name
+         * @param {(img: HTMLImageElement) => void} callback
+         * @param {number=} tryIndex
+         */
         getImg(url, name, callback, tryIndex) {
             const app = this;
             /* the places to try come from LMexpress/engine/skinresolver.js, the same list loadSkin uses (it
@@ -2369,7 +2400,7 @@
             }
             img.setAttribute("alt", name);
             img.onload = function () {
-                if (this.complete && this.width && this.height) {
+                if ((/** @type {HTMLImageElement} */ (this)).complete && (/** @type {HTMLImageElement} */ (this)).width && (/** @type {HTMLImageElement} */ (this)).height) {
                     callback(img);
                 }
             };
@@ -2392,14 +2423,18 @@
                 ? 'https://www.legendmod.ml/' + src.slice('https://jimboy3100.github.io/'.length)
                 : src;
         },
+        /**
+         * @param {string | null | undefined} link
+         * @returns {[string, string] | void}
+         */
         getLink(link) {
             var type = "premium";
             if (link != null) {
 
-                if (link.includes && link.includes("custom_")) {
+                if ((/** @type {{ includes?: unknown }} */ (/** @type {unknown} */ (link))).includes && link.includes("custom_")) {
                     type = "custom";
                     return [window.LM_CUSTOM_SKINS_CDN + "/" + link + ".png", type];
-                } else if (link.includes && link.includes("_level_")) {
+                } else if ((/** @type {{ includes?: unknown }} */ (/** @type {unknown} */ (link))).includes && link.includes("_level_")) {
                     type = "potion";
                     /* the configuration's picture (VanillaSkinUrlMap), else the base skin's name (LMexpress/engine/skinresolver.js) */
                     return [_lmSkinRes().idUrl(link) || _lmSkinRes().level(link), type];
@@ -2419,13 +2454,14 @@
             /* Image callbacks of an earlier call must not append after this clear. */
             var app = this;
             var gen = this._skinsHtmlGen = (this._skinsHtmlGen || 0) + 1;
+            /** @param {HTMLImageElement} img */
             var callback = function (img) {
                 if (gen !== app._skinsHtmlGen) return;
-                img.style = "display:inline-block;width:100px;height:100px;border-radius: 50px;";
+                (/** @type {{ style: unknown }} */ (/** @type {unknown} */ (img))).style = "display:inline-block;width:100px;height:100px;border-radius: 50px;";
                 $("#player-skins").append(img);
             };
-            var seen = {};
-            var seenUrl = {};
+            var seen = /** @type {Record<string, boolean>} */ ({});
+            var seenUrl = /** @type {Record<string, boolean>} */ ({});
             for (var [key, value] of Object.entries(s)) {
                 if (!value || !value.productId) continue;
                 /* Skip duplicates (skins are dual-keyed by URL and productId; a replaced
@@ -2457,6 +2493,7 @@
          *
          * Do not derive XP/Mass type from the first character anymore.
          */
+        /** @param {Array<{ productId?: string | number, expiresInSeconds?: number | string, _lmExpiresAt?: number | string } | null | undefined> | null | undefined} items */
         displayActiveBoosts(items) {
             $('#xp-active')
                 .empty();
@@ -2791,6 +2828,7 @@
          * No manual /60 conversion.
          * No quest-specific numeric conversion in LM.
          */
+        /** @param {Array<{ type?: string, goal?: number | string, progress?: number | string, expiresInSeconds?: number | string, _lmExpiresAt?: number | string } | null | undefined> | null | undefined} items */
         displayActiveQuests(items) {
             var questContainer =
                 $('#quest-active');
@@ -3155,6 +3193,9 @@
             }
         },
 
+        /**
+         * @param {{ allTimeScore?: number | { toNumber?: () => number }, massConsumed?: number | { toNumber?: () => number }, gamesPlayed?: number | string, highestMass?: number | string, longestTimeAlive?: number | string, mostCellsEaten?: number | string } | null | undefined} s
+         */
         displayStats(s) {
             if (!s) s = {}; /* guard: protobuf may not decode userStats */
             /* allTimeScore and massConsumed are uint64 → protobuf.js returns Long objects.
@@ -3162,8 +3203,8 @@
             var rawAllTimeScore = null;
             if (s.allTimeScore !== undefined && s.allTimeScore !== null) {
                 rawAllTimeScore = (typeof s.allTimeScore === 'object' && s.allTimeScore.toNumber) ? s.allTimeScore.toNumber() : Number(s.allTimeScore);
-            } else if (window.application && window.application.user && window.application.user.stats && window.application.user.stats.allTimeScore !== undefined) {
-                rawAllTimeScore = Number(window.application.user.stats.allTimeScore);
+            } else if (window.application && window.application.user && window.application.user.stats && (/** @type {{ allTimeScore?: unknown }} */ (window.application.user.stats)).allTimeScore !== undefined) {
+                rawAllTimeScore = Number((/** @type {{ allTimeScore?: unknown }} */ (window.application.user.stats)).allTimeScore);
             }
 
             /* Only update LMscore when we have a real positive allTimeScore.
@@ -3207,6 +3248,7 @@
             /* badges grid in the profile and at most one "Badge unlocked" toast (computed after this update) */
             try { if (typeof window._lmBadgesSchedule === 'function') window._lmBadgesSchedule(s, this.user); } catch (e) { }
         },
+        /** @param {{ level?: number | string, xp?: number | string, userId?: string, realmInfo?: { realmId?: string, avatarUrl?: string } | null, displayName?: string, actionCounters?: { potionsObtained?: number, questsCompleted?: number, skinsCreated?: number } | null, accountAge?: number | string, isNewUser?: boolean, latestCountryCode?: string } | null | undefined} i */
         updateUserInfo(i) {
             if (!i) i = {}; /* guard: protobuf may not decode userInfo */
             var level = Number(i.level) || (this.user && this.user.level) || window.agarioLEVEL || 1;
@@ -3345,7 +3387,7 @@
                 /* Profile picture from realmInfo.avatarUrl */
                 if (i.realmInfo && i.realmInfo.avatarUrl) {
                     window.googlePic = i.realmInfo.avatarUrl;
-                    var pics = document.querySelectorAll('.agario-profile-picture');
+                    var pics = /** @type {NodeListOf<HTMLImageElement>} */ (document.querySelectorAll('.agario-profile-picture'));
                     for (var pi = 0; pi < pics.length; pi++) pics[pi].src = i.realmInfo.avatarUrl;
                 }
                 /*
@@ -3373,6 +3415,7 @@
             this.renderUserInfoPanel(i);
         },
         /* #user-info text; also repainted when opcode 170 pushes new action counters. */
+        /** @param {{ displayName?: string, actionCounters?: { potionsObtained?: number, questsCompleted?: number, skinsCreated?: number } | null, accountAge?: number | string, isNewUser?: boolean, latestCountryCode?: string } | null | undefined} i */
         renderUserInfoPanel(i) {
             if (!i) i = {};
             /* Null-safe access to actionCounters (protobuf may not decode nested submessage) */
@@ -3413,6 +3456,7 @@
          * GameConfiguration when available. This method is
          * retained only for offline/config-unavailable scenarios.
          */
+        /** @param {number} q */
         agarExp(q) {
             var s = {};
             var i = 0,
@@ -3426,12 +3470,13 @@
             }
             return exp
         },
+        /** @param {DataView | LmPacketBuffer} message */
         handleSubmessage(message) {
             var e = 0;
 
             try {
                 message =
-                    this.decompressMessage(message);
+                    this.decompressMessage(/** @type {DataView} */ (message));
             } catch (error) {
                 console.warn(
                     "[LM] Rejected invalid compressed packet:",
@@ -3715,6 +3760,10 @@
          * (clickable), or an approximate one ("~", not clickable) only where the list's own
          * evidence narrows that ghost to two players and this row is one of them
          * (LM_OBS_NEAR); never the list's ghost of the row's rank by the rank alone. */
+        /**
+         * @param {Record<number, boolean> | boolean[] | null | undefined} _lmLbHidden
+         * @param {number[] | null | undefined} _lmLbExtra
+         */
         _lmBuildLbGhostData(_lmLbHidden, _lmLbExtra) {
             var text = '';
             if (!this.leaderboard) return text;
@@ -3730,7 +3779,7 @@
             /* LB-R17: one observation, reused for every row (no allocation per row) */
             var _lmOb = this._lmLbObs || (this._lmLbObs = { at: -1, gi: -1, mass: null, x: null, y: null, status: 0 });
             for (var _lmLi = 0; _lmLi < _lmLbVis + _lmLbEn; _lmLi++) {
-                var l2ngth = _lmLi < _lmLbVis ? _lmLi : _lmLbExtra[_lmLi - _lmLbVis];
+                var l2ngth = _lmLi < _lmLbVis ? _lmLi : (/** @type {number[]} */ (_lmLbExtra))[_lmLi - _lmLbVis];
                 if (_lmLi < _lmLbVis && _lmLbHidden && _lmLbHidden[l2ngth]) continue; /* row collapsed (lbHideBots) */
                 var _lmSt = LM_OBS_UNAVAILABLE;
                 if (!_lmNoG) _lmSt = lmGhostObsAtRow(this, l2ngth, _lmOb, true).status; /* LB-R13 */
@@ -3843,6 +3892,7 @@
             /* Drop entries beyond the current ghost count (or from the previous server). */
             window.predictedGhostCells.length = legendmod.ghostCells.length;
         },
+        /** @param {number} o */
         targetingLead(o) {
             /* the click is on row o's mass and sector: the ghost of that row's player (lmGhostAtRow,
              * checked again now: a list may have come since the line was written), never the list's
@@ -3916,8 +3966,12 @@
         },
         /* Free spectate following a clicked player: _lmSpecCell = {nick, color} plus the last centre,
          * mass and time it was seen. Clicking empty space stops. */
+        /**
+         * @param {number} x
+         * @param {number} y
+         */
         _lmSpecCellPick(x, y) {
-            var cs = this.cells || [], best = null;
+            var cs = this.cells || [], best = /** @type {LmCell | null} */ (null);
             for (var i = 0; i < cs.length; i++) {
                 var c = cs[i];
                 if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0)) continue;
@@ -3941,6 +3995,12 @@
          * no mouse cursor). True when the click or tap was taken. With onlyCheck nothing is picked: true
          * when a click there would be taken (LMmobile blocks the browser's emulated click of a touch that
          * was not a tap). */
+        /**
+         * @param {Element | null | undefined} target
+         * @param {number=} clientX
+         * @param {number=} clientY
+         * @param {boolean=} onlyCheck
+         */
         _lmSpecClickAt(target, clientX, clientY, onlyCheck) {
             if (this.play || !(this.isFreeSpectate || this.isSpectateEnabled || this._isWorldSpectating)) return false;
             /* the main player spectates while you steer a living multibox unit: the click or tap is
@@ -4007,6 +4067,7 @@
         _lmWatchKiller() {
             var k = this._lmKiller;
             if (!k || !k.cellId || k.virus || this.play) return false;
+            /** @param {LmCell | null | undefined} c */
             var live = function (c) { return !!(c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && c.size > 0); };
             var cs = this.cells || [], ic = this.indexedCells && this.indexedCells[k.cellId], best = live(ic) ? ic : null;
             if (!best && k.nick) {
@@ -4025,6 +4086,7 @@
                 { id: k.cellId, nick: k.nick || '', anyColor: true, x: vx, y: vy, mass: ~~k.mass, at: Date.now(), wait: 4000, seq: this._connectSeq || 0 };
             return true;
         },
+        /** @param {boolean=} preserveMapGeometry */
         flushCellsData(preserveMapGeometry) {
             /*
              * Called without an argument only for connection changes (connect,
@@ -4088,9 +4150,10 @@
              * pellet, a virus, a name once), so their cells stay, as the spawn gate keeps them.
              * Dropped here, a static Full Map tile showed no food, viruses or names again. */
             var _lmKeepSp = !_connectionLevelFlush && this === window.legendmod;
+            /** @param {LmCell | null | undefined} c */
             var _lmIsSp = function (c) { return c && c.spectator > 0; };
             if (_lmKeepSp) {
-                var _lmKeptIdx = {};
+                var _lmKeptIdx = /** @type {Record<string, LmCell>} */ ({});
                 for (var _lmKi in this.indexedCells) {
                     if (_lmIsSp(this.indexedCells[_lmKi])) _lmKeptIdx[_lmKi] = this.indexedCells[_lmKi];
                 }
@@ -4218,6 +4281,7 @@
          * Without the spectator licence (_lmSpecEligible) no mode goes on, quietly: the hotkey set
          * the mode with its buttons hidden and nothing opened, and the grid opened at the next
          * border packet once the licence or clan tag was there, without a key press. */
+        /** @param {string} mode */
         _lmSpecSetMode(mode) {
             if (mode !== 'ingame' && mode !== 'full') mode = 'off';
             if (mode !== 'off' && !this._lmSpecEligible()) return;
@@ -4423,7 +4487,7 @@
          * change or a lost main connection). With the main player not in a game the menu opens,
          * as after the death of the last player. Their slots are freed (application.mbDisable). */
         _lmMbStop() {
-            var sp = window.spects || [], keep = [], closed = 0, gone = [];
+            var sp = window.spects || [], keep = /** @type {LmMbUnit[]} */ ([]), closed = 0, gone = /** @type {LmMbUnit[]} */ ([]);
             /* the units' lives end here without terminate: lifeEnd when one was the player you
              * steer, or a unit lived and the main player does not (nothing of ours lives after) */
             var lifeEnd = typeof lmMbSteersLiving === 'function' && lmMbSteersLiving();
@@ -4457,7 +4521,7 @@
             this._isWorldSpectating = false;
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;
-            var gone = [];
+            var gone = /** @type {LmMbUnit[]} */ ([]);
             if (window.spects) {
                 /* every connection runs its closing path (socket, timers, generation): one that
                  * throws left the ones after it open on the old server, still in spects */
@@ -4488,6 +4552,12 @@
             for (var g = 0; g < gone.length; g++) if (typeof lmMbPlayerEvent === 'function') lmMbPlayerEvent('playerRemoved', gone[g], 'closed');
         },
         /* A map border is four finite numbers with max above min on both axes. */
+        /**
+         * @param {number} minX
+         * @param {number} minY
+         * @param {number} maxX
+         * @param {number} maxY
+         */
         _lmBorderValid(minX, minY, maxX, maxY) {
             return Number.isFinite(minX) && Number.isFinite(minY) && Number.isFinite(maxX) && Number.isFinite(maxY) &&
                 maxX - minX >= 1 && maxY - minY >= 1;
@@ -4496,6 +4566,13 @@
          * snapshot of this connection (_lmServerBorder, epoch = connect sequence); the beacon and the
          * tab-return restore re-apply only that, never a box derived from food, camera or viewport.
          * A NaN, infinite, reversed or empty border is dropped before mapSize or the tier change. */
+        /**
+         * @param {number} minX
+         * @param {number} minY
+         * @param {number} maxX
+         * @param {number} maxY
+         * @param {string=} src
+         */
         _lmOnServerBorder(minX, minY, maxX, maxY, src) {
             if (!this._lmBorderValid(minX, minY, maxX, maxY)) {
                 if (!(this._lmBorderWarnAt > Date.now() - 5000)) {
@@ -4533,6 +4610,10 @@
         },
         /* Re-derive the map from the snapshot. always=false: only when the map no longer matches it
          * (offset, size or bounds), so a normal tab return leaves the camera and map alone. */
+        /**
+         * @param {string=} why
+         * @param {boolean=} always
+         */
         _lmReapplyServerBorder(why, always) {
             var b = this._lmServerBorderNow();
             if (!b) return false;
@@ -4555,6 +4636,12 @@
          * transform: world = k * (raw - C), the full map 14142.1356 wide edge to edge.
          * Kept for the connection (_lmFullBorder): a ClearAll restores it (flushCellsData).
          */
+        /**
+         * @param {number} left
+         * @param {number} top
+         * @param {number} right
+         * @param {number} bottom
+         */
         _lmApplyFullBorder(left, top, right, bottom) {
             this.mapOffsetX = -(left + right) / 2;
             this.mapOffsetY = -(top + bottom) / 2;
@@ -4575,6 +4662,12 @@
             var b = this._lmFullBorder;
             return b && b.epoch === (this._connectSeq || 0) ? b : null;
         },
+        /**
+         * @param {number} left
+         * @param {number} top
+         * @param {number} right
+         * @param {number} bottom
+         */
         setMapOffset(left, top, right, bottom) {
             /* a NaN, infinite, reversed or empty border changes nothing (see _lmOnServerBorder) */
             if (!this._lmBorderValid(left, top, right, bottom)) return;
@@ -4797,6 +4890,11 @@
             var nick = $("#nick").val();
             return !!((typeof nick === 'string' && nick.includes('?') && $("#clantag").val() === window.clanTagLc) || window.proLicenceUID);
         },
+        /**
+         * @param {number} x
+         * @param {number} y
+         * @param {number} size
+         */
         isInView(x, y, size) {
             var x2s = this.canvasWidth / 2 / this.scale;
             var y2s = this.canvasHeight / 2 / this.scale;

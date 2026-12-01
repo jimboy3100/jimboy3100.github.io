@@ -66,6 +66,7 @@
     "../LMexpress/engine/core/ui/server-browser.js",
     "../LMexpress/engine/core/ui/team-panels.js",
     "../LMexpress/engine/core/world/cell-model.js",
+    "../LMexpress/engine/core/world/economy-handlers.js",
     "../LMexpress/engine/core/world/packet-dispatcher.js",
     "../LMexpress/engine/core/world/profiler.js",
     "../LMexpress/engine/core/world/world-cell-updates.js",

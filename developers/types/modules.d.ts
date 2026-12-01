@@ -92,6 +92,7 @@ declare function _lmEscHtml(value: unknown): string; /* modules/utils/html-escap
 declare function _lmOnLegendWebsite(): boolean;      /* modules/boot/boot-state.js */
 declare function populateLibConfig(): void;          /* modules/shop/deal-utils.js */
 declare function PremiumUsers(): void;               /* modules/boot/premium.js */
+declare function PremiumUsersLMscore(): void;        /* modules/boot/premium.js */
 declare function lmPromoChrome(sel: string): void;   /* modules/ui/promo.js (promoChrome) */
 declare function postSNEZ(server: string, username: string, password: string, data: string): void;  /* modules/server/snez-api.js */
 declare function getSNEZ(server: string, username: string, password: string, callback?: (xhr: XMLHttpRequest) => void): void; /* modules/server/snez-api.js */

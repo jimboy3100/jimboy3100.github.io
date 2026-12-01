@@ -260,4 +260,4 @@ interface LmApplicationMultibox {
 /* _lmMbStalled, _lmMbFeeds: mb-food-dedup.js (checked), typed by its JSDoc (its structures: food.d.ts) */
 /* a leaderboard row (opcode 53 / 49): the nick shown and its id ('isPlayer': this connection's player) */
 /* (opcode 49: false or 'isPlayer') */
-interface LmLbRow { nick: string; id: number | string | boolean; }
+interface LmLbRow { nick: string; id: number | string | boolean; isFriend?: boolean; }
