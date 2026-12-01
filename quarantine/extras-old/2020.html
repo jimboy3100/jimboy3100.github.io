@@ -1863,15 +1863,15 @@ body *, body *:before, body *:after {
     
     &amp;#9654;">
     <meta name="robots" content="noindex, nofollow">
-    <link rel="canonical" href="https://www.legendmod.ml/extras/2020.html">
+    <link rel="canonical" href="https://www.legendmod.ml/quarantine/extras-old/2020.html">
     <meta property="og:site_name" content="Legend Mod">
     <meta property="og:title" content="Agar.io mod developing Promo">
     <meta property="og:description" content="The following video is promoting unoffical updates of agar.io by mod developers.
     Let the game live forever!
     
     &amp;#9654;">
-    <meta property="og:url" content="https://www.legendmod.ml/extras/2020.html">
-    <meta property="og:image" content="https://jimboy3100.github.io/banners/agario1200x630.png">
+    <meta property="og:url" content="https://www.legendmod.ml/quarantine/extras-old/2020.html">
+    <meta property="og:image" content="https://www.legendmod.ml/LMexpress/assets/icons/agario1200x630.png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:type" content="website">
@@ -1882,7 +1882,7 @@ body *, body *:before, body *:after {
     Let the game live forever!
     
     &amp;#9654;">
-    <meta name="twitter:image" content="https://jimboy3100.github.io/banners/agario1200x630.png">
+    <meta name="twitter:image" content="https://www.legendmod.ml/LMexpress/assets/icons/agario1200x630.png">
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
     <script src="https://www.legendmod.ml/lib/lm-i18n.js" data-areas="site-extras" charset="utf-8"></script>
 </head>
@@ -2158,30 +2158,25 @@ body *, body *:before, body *:after {
   <div class="letterbox-cover letterbox-cover--right"></div>
   <div class="letterbox-cover letterbox-cover--bottom"></div>
 </div>
-<script src="https://static.codepen.io/assets/common/stopExecutionOnTimeout-157cd5b220a5c80d4ff8e0e70ac069bffd87a61252088146915e8726e5d9f147.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/modernizr/2.8.3/modernizr.min.js"></script>
 <script id="rendered-js">
-// Real quick add another modernizr check foooor...
-Modernizr.addTest('textstroke', function () {
-  var h1 = document.createElement('h1');
-  if (!('webkitTextStroke' in h1.style) && !('textStroke' in h1.style)) {
-    return false;
-  } else
-  {
-    return true;
-  }
-});
-
+// Detect only the capabilities this historical animation actually uses.
+const animationStyle = document.createElement('div').style;
+const promoFeatures = {
+  audio: typeof Audio === 'function',
+  cssanimations: 'animationName' in animationStyle || 'webkitAnimationName' in animationStyle,
+  textshadow: 'textShadow' in animationStyle,
+  textstroke: 'webkitTextStroke' in animationStyle || 'textStroke' in animationStyle
+};
 document.addEventListener("DOMContentLoaded", () => {
   let bind = false;
   let text = null;
 
   // Must-haves
-  if (!Modernizr.audio || !Modernizr.cssanimations || !Modernizr.textshadow) {
+  if (!promoFeatures.cssanimations || !promoFeatures.textshadow) {
     text = document.getElementsByClassName("intro-text--cant")[0];
   }
   // Should-haves
-  else if (!Modernizr.textstroke) {
+  else if (!promoFeatures.textstroke) {
       bind = true;
       text = document.getElementsByClassName("intro-text--shouldnt")[0];
     }
@@ -2195,11 +2190,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
   if (bind) {
     const btns = document.querySelectorAll("[data-play]");
-    for (let i = 0; i < btns.length; i++) {if (window.CP.shouldStopExecution(0)) break;if (window.CP.shouldStopExecution(0)) break;
+    for (let i = 0; i < btns.length; i++) {
       btns[i].addEventListener("click", () => {
         start();
       });
-    }window.CP.exitedLoop(0);window.CP.exitedLoop(0);
+    }
   }
 });
 
@@ -2213,18 +2208,20 @@ function start() {
 
   const intro = document.getElementsByClassName("intro")[0];
 
-  const music = new Audio("https://s3-us-west-2.amazonaws.com/s.cdpn.io/161676/music.mp3");
+  const music = promoFeatures.audio ? new Audio("https://s3-us-west-2.amazonaws.com/s.cdpn.io/161676/music.mp3") : null;
 
   intro.className += " intro--hide";
 
-  music.addEventListener("canplay", () => {
-    setTimeout(() => {
-      startAnimation();
-      setTimeout(() => {
-        music.play();
-      }, 200);
-    }, 1500);
-  });
+  let animationStarted = false;
+  function playVisuals() {
+    if (animationStarted) return;
+    animationStarted = true;
+    startAnimation();
+  }
+  playVisuals();
+  // Audio is optional; the animation must not depend on a network or autoplay decision.
+  try { const playback = music && music.play(); if (playback && playback.catch) playback.catch(() => {}); } catch (e) {}
+
 }
 
 // Kick off the animation
@@ -2255,7 +2252,7 @@ function startAnimation() {
 
   // Set up credits to show every interval
   let activeCredits = null;
-  for (let i = 0; i < credits.length; i++) {if (window.CP.shouldStopExecution(1)) break;if (window.CP.shouldStopExecution(1)) break;
+  for (let i = 0; i < credits.length; i++) {
     setTimeout(() => {
       if (credits[i - 1]) {
         credits[i - 1].className = "credits-group";
@@ -2271,8 +2268,8 @@ function startAnimation() {
   }
 
   // Set up scenes to show after each interval
-  window.CP.exitedLoop(1);window.CP.exitedLoop(1);let offset = 0;
-  for (let i = 0; i < scenes.length; i++) {if (window.CP.shouldStopExecution(2)) break;if (window.CP.shouldStopExecution(2)) break;
+  let offset = 0;
+  for (let i = 0; i < scenes.length; i++) {
     setTimeout(() => {
       if (scenes[i - 1]) {
         scenes[i - 1].className = scenes[i - 1].
@@ -2295,7 +2292,7 @@ function startAnimation() {
         finalCredit.className += " credits-group--show";
       }, offset + scenesMs[i + 1] + 1500);
     }
-  }window.CP.exitedLoop(2);window.CP.exitedLoop(2);
+  }
 }
 //# sourceURL=pen.js
     </script>
