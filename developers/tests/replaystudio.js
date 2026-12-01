@@ -205,21 +205,22 @@ const drSrc = _lmReadSource(process.argv[4] || _lmResolvePath('ogario/modules/' 
 check('game chat, sound, spawn, death, respawn, menu and render handlers found in ogario.v4.js', Object.keys(sideSrc).every(k => sideSrc[k]));
 const pk = (...b) => new DataView(new Uint8Array(b).buffer);
 /* the stand-in protocol: 1 add id x size, 2 remove id, 3 eat eater eaten, 4 move id x, 32 own id,
- * 20 clear own, 18 clear all (Expanding Land keeps the border), 64 border half-size/10, 17 camera x,
+ * 20 clear own, 18 clear all (Expanding Land keeps the border, and a living player's own ids: its
+ * resync, R14-1), 64 border half-size/10, 17 camera x,
  * 49 leaderboard n (also your place), 200 Expanding Land map event type (the game's handleMapEvent
  * where the world has it, else its phase and active only) */
 function applyPk(w, d, env) {
   const op = d.getUint8(0), a = d.byteLength > 1 ? d.getUint8(1) : 0, b = d.byteLength > 2 ? d.getUint8(2) : 0, c = d.byteLength > 3 ? d.getUint8(3) : 0;
   const del = id => { const x = w.indexedCells[id]; if (!x) return; delete w.indexedCells[id]; w.cells = w.cells.filter(e => e !== x); const o = w.playerCellIDs.indexOf(id); if (o !== -1) { w.playerCellIDs.splice(o, 1); w.playerCells = w.playerCells.filter(e => e !== x); if (!w.playerCellIDs.length && w.play) { w.play = false; env && env.died(); } } };
-  if (op === 1) { del(a); const x = { id: a, x: b, size: c }; w.indexedCells[a] = x; w.cells.push(x); w.cellcolors['n' + a] = w.cellcolors['n' + a] || '#' + a; }
+  if (op === 1) { del(a); const x = { id: a, x: b, size: c }; w.indexedCells[a] = x; w.cells.push(x); w.cellcolors['n' + a] = w.cellcolors['n' + a] || '#' + a; if (w.playerCellIDs.indexOf(a) !== -1) { x.isPlayerCell = true; w.playerCells.push(x); } }
   else if (op === 2) del(a);
   else if (op === 3) { const e = w.indexedCells[a], v = w.indexedCells[b]; if (e && v) { const own = w.playerCellIDs.indexOf(a) !== -1; e.size += v.size; del(b); if (own && env && env.ate) env.ate(e, v); } }
   else if (op === 99) { if (env && env.chat) env.chat(a); }     // chat line a
   else if (op === 250) { if (env && env.toast) env.toast(a); }  // a server notice (toast)
   else if (op === 4) { if (w.indexedCells[a]) w.indexedCells[a].x = b; }
-  else if (op === 32) { if (w.playerCellIDs.indexOf(a) === -1) w.playerCellIDs.push(a); const x = w.indexedCells[a]; if (x && w.playerCells.indexOf(x) === -1) w.playerCells.push(x); if (!w.play) { w.play = true; env && env.spawned(); } }
+  else if (op === 32) { if (w.playerCellIDs.indexOf(a) === -1) w.playerCellIDs.push(a); const x = w.indexedCells[a]; if (x && w.playerCells.indexOf(x) === -1) { x.isPlayerCell = true; w.playerCells.push(x); } if (!w.play) { w.play = true; env && env.spawned(); } }
   else if (op === 20) { w.playerCellIDs = []; w.playerCells = []; }
-  else if (op === 18) { w.indexedCells = {}; w.cells = []; w.playerCells = []; w.playerCellIDs = []; if (!w.isLegendWorld) { w.mapMinX = -70; w.mapMaxX = 70; w.mapSize = 140; } }
+  else if (op === 18) { w.indexedCells = {}; w.cells = []; w.playerCells = []; if (!(w.isLegendWorld && w.play)) w.playerCellIDs = []; if (!w.isLegendWorld) { w.mapMinX = -70; w.mapMaxX = 70; w.mapSize = 140; } }
   else if (op === 64 && d.byteLength >= 33) { const x0 = d.getFloat64(1, true), x1 = d.getFloat64(17, true); w.mapMinX = x0; w.mapMaxX = x1; w.mapSize = x1 - x0; w._lmServerBorder = Object.freeze({ minX: x0, maxX: x1 }); } // the real layout (bd)
   else if (op === 64) { w.mapMinX = -a * 10; w.mapMaxX = a * 10; w.mapSize = a * 20; w._lmServerBorder = Object.freeze({ minX: -a * 10, maxX: a * 10 }); }
   else if (op === 17) { w.viewX = a; w.scale = b / 10; }
@@ -711,7 +712,8 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     const bd = (x0, x1, gt) => { const v = new DataView(new ArrayBuffer(gt == null ? 33 : 37)); v.setUint8(0, 64); [x0, x0, x1, x1].forEach((x, i) => v.setFloat64(1 + i * 8, x, true)); if (gt != null) v.setUint32(33, gt, true); return v; };
     const rec = [bd(-700, 700, 0), pk(240, 0x4C, 0x57, 1), pk(49, 3, 1), pk(17, 5, 10)];
     for (let i = 1; i <= 8; i++) rec.push(pk(1, i, i * 3, 4 + i));
-    rec.push(pk(32, 1), pk(18));
+    const o32 = rec.length;
+    rec.push(pk(32, 1, 0, 0, 0), pk(18));                                                 // opcode 32 as servers send it (u32 id)
     for (let i = 10; i <= 15; i++) rec.push(pk(1, i, i, 3));
     rec.push(bd(-900, 900), pk(49, 4, 2), pk(17, 9, 12), pk(4, 10, 50), pk(18));          // the map grows, then clear all
     const cp = rec.length - 1;
@@ -731,8 +733,10 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     const w = JSON.parse(want);
     check(name + ': a clip from after a clear all ends with the world of the full replay (border ' + JSON.parse(got).border + ' / ' + w.border + ', leaderboard ' + JSON.parse(got).lb.length + ' / ' + w.lb.length + ')',
       !!c && noColors(got) === noColors(want) && w.border[0] === (el ? -900 : -70) && w.lb.length === 4 && w.cam[0] === 9);
-    check(name + ': the clip starts at that clear all, with the newest border, beacon, leaderboard and camera from before it at time 0',
-      !!c && c.packets.length === 5 + (out + 1 - cp) && c.packets[5] === rec[cp] && [0, 1, 20, 21, 22].every((j, i) => c.packets[i] === rec[j]) && c.packets[c.side.start] === rec[a]);
+    /* Expanding Land: the opcode 32 of the own cell living at that clear all (its resync keeps the id, R15-1) */
+    const pre = el ? [0, 1, o32, 20, 21, 22] : [0, 1, 20, 21, 22];
+    check(name + ': the clip starts at that clear all, with the newest border, beacon, leaderboard and camera from before it at time 0' + (el ? ' and the opcode 32 of the own cell' : ''),
+      !!c && c.packets.length === pre.length + (out + 1 - cp) && c.packets[pre.length] === rec[cp] && pre.every((j, i) => c.packets[i] === rec[j]) && c.packets[c.side.start] === rec[a]);
   });
   /* RP-2: the Expanding Land map event (opcode 200, its zone) follows the replay: a seek back to
    * before it ends it and the map deformation (lmReplayResetWorld, as connect does), its progress runs
@@ -809,6 +813,47 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
       check('RP-2: a seek back to after a passed clear all keeps the map event from before it (zone ' + e.l.mapEvent.active + ', phase ' + e.l.mapEvent.phase + ', ' + (e.handled - h0) + ' packets)',
         e.l.mapEvent.active === true && e.l.mapEvent.phase === 2 && e.handled - h0 === 100 - 53 && sig(e.l) === e.ref(100));
     }
+  }
+  /* R15-1: an Expanding Land resync's "clear all" while alive keeps the own cell ids and the cells come
+   * again with the same ids (R14-1): a seek back to after it rebuilds from that checkpoint with the ids
+   * taken there (CARRY), so the own cell is own again and its eat ends the life, as playing forwards;
+   * a clip that starts at it plays the opcode 32 of that own cell first */
+  {
+    const e = driverEnv(null, { el: true });
+    /* opcode 32 as servers send it (u32 id): the Studio reads the own id from it */
+    const list = [pk(64, 50), pk(240, 0x4C, 0x57, 1), pk(1, 1, 5, 5), pk(32, 1, 0, 0, 0), pk(1, 2, 9, 3)];
+    for (let i = 0; i < 40; i++) list.push(pk(4, 1, i));
+    const cp = list.length; list.push(pk(18), pk(1, 1, 7, 5), pk(1, 2, 9, 3));
+    for (let i = 0; i < 40; i++) list.push(pk(4, 1, 100 + i));
+    const eat = list.length; list.push(pk(1, 3, 20, 30), pk(3, 3, 1));
+    for (let i = 0; i < 20; i++) list.push(pk(4, 2, i));
+    const k = e.add('wss://r15.legendmod.ml:8080', list);
+    /* the deaths the packets bring (the eat loop's end of a life) */
+    let died = 0;
+    const die0 = e.died;
+    e.died = () => { died++; die0(); };
+    const deaths = () => died;
+    const own1 = () => e.l.playerCellIDs.join() === '1' && !!e.l.indexedCells[1] && e.l.indexedCells[1].isPlayerCell === true && e.l.playerCells.length === 1;
+    e.start(k, 0, false);
+    e.RS.drive.seek(eat, false); e.advance(2000); /* forwards past the "clear all": its starting state is taken */
+    const fwd = own1() && e.l.play === true;
+    const h0 = e.handled;
+    e.RS.drive.seek(cp + 10, false); e.advance(2000);
+    check('R15-1: a seek back to after an Expanding Land resync while alive rebuilds from it (' + (e.handled - h0) + ' packets) and keeps the own cell (ids ' + e.l.playerCellIDs.join() + ')',
+      fwd && e.handled - h0 === 10 && own1() && e.l.play === true && sig(e.l) === e.ref(cp + 10));
+    const d0 = deaths();
+    e.RS.drive.seek(eat + 2, false); e.advance(2000);
+    check('R15-1: after that seek back the own cell eaten ends the life', e.l.play === false && !e.l.playerCellIDs.length && deaths() === d0 + 1 && sig(e.l) === e.ref(eat + 2));
+    /* a clip from after the resync (its state was taken: the playback passed it) */
+    const c = e.RS.drive.clip((cp + 5) * 40, (list.length - 1) * 40);
+    const at = c ? c.packets.indexOf(list[cp]) : -1;
+    check('R15-1: a clip that starts at the resync takes the opcode 32 of the own cell along, before it', !!c && c.packets.indexOf(list[3]) !== -1 && c.packets.indexOf(list[3]) < at);
+    const k2 = e.add('clip-r15.lm', c ? c.packets : [pk(16)]);
+    e.start(k2, at + 4, false);
+    const clipOwn = own1() && e.l.play === true;
+    const d1 = deaths();
+    e.RS.drive.seek(c ? c.packets.indexOf(list[eat + 1]) + 1 : 1, false); e.advance(2000);
+    check('R15-1: playing that clip the own cell is own and its eat ends the life', clipOwn && e.l.play === false && deaths() === d1 + 1);
   }
   /* RP-3: Play pressed in the menu while an Expanding Land replay shows the recorded player dead: the
    * spawn gate of onPlay (app-menu.js) leaves the replayed world and its cell updates (opcode 16) alone */

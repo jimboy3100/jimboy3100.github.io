@@ -40,7 +40,7 @@
     /** @typedef {{ lmrs: number, t?: number[] | null, s?: number[], e?: RsFlat, c?: number[], start?: number, p?: string, dl?: RsDlLook[] }} RsStored */
     /** @typedef {{ s?: number[] | null, e?: RsFlat | null }} RsMarkSrc */
     /** @typedef {{ t: number, k: string, v: number, n: number }} RsMark */
-    /** @typedef {{ checkpoints?: number[], carry?: RsFlat, compact?: boolean, isCell?: (i: number) => boolean, warmMs?: number }} RsCutOpts */
+    /** @typedef {{ checkpoints?: number[], carry?: RsFlat, own?: number[], compact?: boolean, isCell?: (i: number) => boolean, warmMs?: number }} RsCutOpts */
     /** @typedef {{ id: string, v: number, name: string, tags: string[], date: number, server: string, key: string, nick: string, duration: number, peakMass: number, packets: number, bytes: number, marks: number, est: boolean, clip: boolean }} RsRecord */
     /** @typedef {{ id?: string, buf: ArrayBufferLike, lens: ArrayBufferLike, spec: RsSpec, side: RsStored }} RsData */
     /** @typedef {{ packets: DataView[], spec: RsSpec, side: RsStored, key: string, name: string, tags?: string[], clip?: boolean }} RsEntryIn */
@@ -48,7 +48,7 @@
     /** @typedef {{ fetch: (url: string, opts: RequestInit) => Promise<Response>, done: (text: string, job: RsUrlJob, current: () => boolean) => void, fail: (e: any, job: RsUrlJob) => void, limit: () => number }} RsUrlOpts */
     /* window.RecordedProtocol[key]: the packets, with the Studio's fields */
     /** @typedef {DataView[] & { _lm?: RsLive, _lmSide?: RsSide, _lmLib?: string, _lmSaving?: boolean }} RsRecording */
-    /** @typedef {{ key: string, arr: RsRecording, spec: RsSpec, side: RsSide, n: number, t: number[], marks: RsMark[], cps: number[], cpSet: Record<number, number>, carry: RsFlat, cpsScan: number, marksAt: number, refAt: number, endT: number }} RsRec */
+    /** @typedef {{ key: string, arr: RsRecording, spec: RsSpec, side: RsSide, n: number, t: number[], marks: RsMark[], cps: number[], cpSet: Record<number, number>, carry: RsFlat, own: number[], cpsScan: number, marksAt: number, refAt: number, endT: number }} RsRec */
     /* the starting state of a world reset (grab): the CARRY fields of window.legendmod */
     /** @typedef {Record<string, unknown>} RsCarry */
     /** @typedef {Record<number, RsCarry | null>} RsCps */
@@ -427,7 +427,9 @@
      * the warm-up packets; names sent only once long before may be missing in such a clip.
      * carry: [index, kind, ...] of the recording in packet order (carryKind); the newest packet
      * of each kind before that checkpoint comes first, at time 0, so the clip has the border,
-     * leaderboard and camera the recording had there.
+     * leaderboard and camera the recording had there. own: packet indices before that checkpoint
+     * that come first too (the opcode 32 of each own cell living there, which an Expanding Land
+     * resync's "clear all" keeps: makeClip).
      * Returns { idx: kept original indices, times (rebased), start: playback position, base }. */
     /** @param {number[]} times @param {number} a @param {number} b @param {RsCutOpts} [opts] */
     function cutInterval(times, a, b, opts) {
@@ -447,7 +449,11 @@
             seen[cy[i + 1]] = 1;
             idx.push(cy[i]);
         }
-        idx.reverse();
+        if (p > 0 && Array.isArray(opts.own)) {
+            for (i = 0; i < opts.own.length; i++) if (opts.own[i] < p && idx.indexOf(opts.own[i]) === -1) idx.push(opts.own[i]);
+        }
+        /* in packet order */
+        idx.sort(function (x, y) { return x - y; });
         for (i = p; i < w; i++) if (!opts.compact || !opts.isCell || !opts.isCell(i)) idx.push(i);
         for (i = w; i < b; i++) idx.push(i);
         var base = opts.compact ? times[w] : times[p];
@@ -882,7 +888,7 @@
             arr._lmSide = side;
         }
         /* t, refAt and endT are filled in by refreshRec() just below, before anything reads them */
-        REC = /** @type {RsRec} */ (/** @type {unknown} */ ({ key: key, arr: arr, spec: Array.isArray(spec) ? spec : [], side: side, n: 0, t: null, marks: [], cps: [0], cpSet: {}, carry: [], cpsScan: 0, marksAt: -1 }));
+        REC = /** @type {RsRec} */ (/** @type {unknown} */ ({ key: key, arr: arr, spec: Array.isArray(spec) ? spec : [], side: side, n: 0, t: null, marks: [], cps: [0], cpSet: {}, carry: [], own: [], cpsScan: 0, marksAt: -1 }));
         refreshRec();
         return REC;
     }
@@ -931,6 +937,9 @@
             var ck = (op === 64 || op === 240 || op === 49 || op === 50 || op === 53 || op === 54 || op === 17 || op === 200) ? carryKind(dv, el) : '';
             if (ck) r.carry.push(i, ck);
             if (ck === 'el') el = true;
+            /* an Expanding Land own cell id (opcode 32: u32 id): what a clip that starts at a resync
+             * "clear all" takes along for the own cells living there (makeClip, cutInterval own) */
+            if (op === 32 && el && dv.byteLength >= 5) r.own.push(i, dv.getUint32(1, true));
         }
         r.cpsScan = n;
         r.endT = n ? r.t[n - 1] : 0;
@@ -1082,10 +1091,16 @@
      * Land grows and shrinks it) and its map event (zone), the camera, the leaderboard, the colours by name. A rebuild puts back
      * the copy taken at its starting packet, so it ends where playing forwards got: P.base is taken at
      * the take-over (before packet 0), P.cpRec[i] before "clear all" packet i when the playback passes
-     * it (only those checkpoints are used). Own cells and every other cell go with the reset. */
+     * it (only those checkpoints are used). Every cell goes with the reset; the own cell ids
+     * (playerCellIDs) come back with the copy: an Expanding Land "clear all" while alive (its
+     * resync) keeps them, the cells come again with the same ids and no opcode 32 (the
+     * dispatcher's case 18; any other "clear all" drops them again when it is handled), and the
+     * next world update builds its lookup (_playerCellIDSet) from the list. P.base has none (the
+     * world was just emptied). */
     var CARRY = ['mapMinX', 'mapMinY', 'mapMaxX', 'mapMaxY', 'mapMidX', 'mapMidY', 'mapOffsetX', 'mapOffsetY', 'mapOffset', 'mapOffsetFixed',
         'mapSize', 'mapTier', 'viewMinX', 'viewMinY', 'viewMaxX', 'viewMaxY', '_lmServerBorder', 'isLegendWorld', 'gameMode',
-        'viewX', 'viewY', 'viewXTrue', 'viewYTrue', 'scale', 'play', 'playerColor', 'leaderboard', 'playerPosition', 'pieChart', 'ghostCells', 'cellcolors', 'mapEvent'];
+        'viewX', 'viewY', 'viewXTrue', 'viewYTrue', 'scale', 'play', 'playerColor', 'leaderboard', 'playerPosition', 'pieChart', 'ghostCells', 'cellcolors', 'mapEvent',
+        'playerCellIDs'];
     var CP_MAX = 64;
     /* a copy one level deep (leaderboard rows, colours by name); frozen values are shared */
     /** @param {unknown} v @returns {unknown} */
@@ -1967,6 +1982,21 @@
         }
         ui();
     }
+    /* the opcode 32 packets (indices) of the own cells living at "clear all" checkpoint p, from the
+     * starting state taken there (P.cpRec: a checkpoint the playback passed, else none): an Expanding
+     * Land resync keeps their ids and sends no opcode 32 again, so a clip that starts there plays
+     * them first (cutInterval own), as the recording had them */
+    /** @param {number} p */
+    function ownBefore(p) {
+        var st = p > 0 && P.cpRec ? P.cpRec[p] : null, ids = st && st.play && st.isLegendWorld === true ? st.playerCellIDs : null, out = /** @type {number[]} */ ([]);
+        if (!REC || !Array.isArray(ids)) return out;
+        for (var k = 0; k < ids.length; k++) {
+            for (var j = REC.own.length - 2; j >= 0; j -= 2) {
+                if (REC.own[j] < p && REC.own[j + 1] === ids[k]) { out.push(REC.own[j]); break; }
+            }
+        }
+        return out;
+    }
     /* clip [In, Out] of the shown recording */
     function makeClip() {
         if (!REC || P.inMs == null || P.outMs == null || P.outMs <= P.inMs) { toast('info', T('needIO')); return null; }
@@ -1985,7 +2015,7 @@
             }
             return false;
         };
-        var cut = cutInterval(REC.t, a, b, { checkpoints: REC.cps, carry: REC.carry, compact: OPT.compact, isCell: isCell, warmMs: 10000 });
+        var cut = cutInterval(REC.t, a, b, { checkpoints: REC.cps, carry: REC.carry, own: ownBefore(checkpointBefore(REC.cps, a)), compact: OPT.compact, isCell: isCell, warmMs: 10000 });
         var cs = cutSide(REC.side, cut.base, cut.base, cut.endT);
         /** @type {RsStored} */
         var side = { lmrs: 1, t: encodeTimes(cut.times), s: cs.s, e: cs.e, c: cs.c };
