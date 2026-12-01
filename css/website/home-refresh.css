@@ -378,12 +378,12 @@ body>section:first-of-type>#navbar {
 /* Canonical Features and Devs content, migrated from the retired pages. */
 #Features .lm-dev-current {max-width:none;}
 .lm-full-features {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0;}
-.lm-full-feature {min-width:0;padding:17px;border:1px solid var(--lm-ui-line);border-radius:12px;background:var(--lm-ui-panel);text-align:start;}
-.lm-feature-symbol {display:inline-flex;align-items:center;justify-content:center;width:39px;height:39px;border-radius:10px;background:var(--btn-bg,rgba(124,58,237,.08));color:var(--lm-ui-icon);font-size:1.15rem;margin-bottom:10px;}
-.lm-full-feature h3 {font-size:1.05rem!important;line-height:1.4;margin:0 0 7px!important;color:var(--lm-ui-ink)!important;font-weight:700!important;}
-.lm-full-feature p {margin:0 0 9px;}
+.lm-full-feature {min-width:0;padding:20px;border:1px solid var(--lm-ui-line);border-radius:14px;background:var(--lm-ui-panel);text-align:start;overflow-wrap:anywhere;}
+.lm-feature-symbol {display:inline-flex;align-items:center;justify-content:center;width:39px;height:39px;border-radius:10px;background:var(--btn-bg,rgba(124,58,237,.08));color:var(--lm-ui-icon);font-size:1.15rem;flex:none;}
+.lm-full-feature h3 {font-size:1.08rem!important;line-height:1.4;margin:0!important;color:var(--lm-ui-ink)!important;font-weight:700!important;}
+.lm-full-feature p {margin:0 0 12px;line-height:1.6;}
 .lm-full-feature ul {padding-inline-start:1.2rem;margin:8px 0 0;color:var(--lm-ui-secondary);font-size:.87rem;line-height:1.55;}
-.lm-full-feature li {margin:5px 0;}
+.lm-full-feature li {margin:7px 0;}
 .lm-full-feature .badge-new {display:inline-block;font-size:.64rem;vertical-align:middle;padding:2px 6px;border-radius:5px;background:rgba(22,163,74,.12);color:var(--text,#166534);}
 .lm-full-feature a {color:var(--accent,#7c3aed)!important;text-decoration:underline!important;overflow-wrap:anywhere;}
 .lm-dev-quick {margin-top:24px;padding-top:18px;border-top:1px solid var(--lm-ui-line);}
@@ -734,3 +734,51 @@ html.lm-themed-root .lm-public-home #nav select.lm-lang-select option {
 @media(prefers-reduced-motion:reduce) {
     .lm-public-home #nav :is(a[name],select.lm-lang-select,.theme-toggle) {transition:none!important;}
 }
+
+
+/* Content hierarchy: existing translated content, small schematic illustrations,
+   and real navigation links. No animation or external graphic dependencies. */
+.lm-public-home .lm-feature-heading {display:flex;align-items:center;gap:12px;margin:0 0 14px;}
+.lm-public-home .lm-feature-heading h3 {min-width:0;}
+.lm-public-home .lm-feature-art {
+    display:flex;align-items:center;justify-content:center;min-height:84px;
+    margin:0 0 14px;border:1px solid var(--lm-ui-line);border-radius:9px;
+    color:var(--lm-ui-icon);background:var(--bg-subtle);
+}
+.lm-public-home .lm-feature-art svg {display:block;width:160px;max-width:100%;height:auto;}
+.lm-public-home .lm-full-feature ul {border-top:1px solid var(--lm-ui-line);padding-block-start:10px;}
+.lm-public-home .lm-full-feature li::marker {color:var(--lm-ui-icon);}
+.lm-public-home #Features .lm-dev-current {padding:0;}
+.lm-public-home #Features .lm-dev-current>p {max-width:78ch;margin-inline:auto;text-align:center;}
+.lm-public-home .lm-about-intro {
+    display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);
+    gap:clamp(16px,3vw,30px);align-items:center;margin:24px 0 30px;text-align:start;
+}
+.lm-public-home .lm-about-copy {min-width:0;}
+.lm-public-home .lm-about-links {display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+.lm-public-home .lm-about-links a {font-weight:650;}
+.lm-public-home .lm-about-author {font-size:.86rem;color:var(--text-secondary);}
+.lm-public-home .lm-about-description {padding:0;margin:0;max-width:none;}
+.lm-public-home .lm-about-intro .lm-about-video {min-width:0;width:100%;margin:0;}
+.lm-public-home .lm-about-community {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;
+    text-align:start;margin:28px 0 0;
+}
+.lm-public-home .lm-about-card {
+    min-width:0;border:1px solid var(--border);border-radius:12px;
+    background:var(--bg-card);padding:20px;overflow-wrap:anywhere;
+}
+.lm-public-home .lm-about-card .project-tagline {margin:0 0 14px!important;font-size:1.2rem!important;border:0!important;padding:0!important;}
+.lm-public-home .lm-about-clan {grid-column:1/-1;}
+.lm-public-home .lm-about-clan-mark {float:inline-end;max-width:72px;height:auto;margin:0 0 8px 12px;}
+.lm-public-home #About .lm-about-clan .lm-community-actions {clear:both;justify-content:flex-start;margin:15px 0 0;}
+.lm-public-home .lm-about-support .lm-action {margin-top:14px;}
+html.lm-themed-root .lm-public-home :is(.lm-feature-art,.lm-about-card) {background:var(--lm-pc2)!important;color:var(--lm-tc)!important;border-color:var(--lm-tc2)!important;}
+@media(max-width:760px) {
+    .lm-public-home .lm-about-intro,.lm-public-home .lm-about-community {grid-template-columns:1fr;}
+    .lm-public-home .lm-about-card {padding:16px;}
+    .lm-public-home .lm-full-feature {padding:16px;}
+}
+
+.lm-public-home.dark-theme #About .lm-about-copy a {color:var(--lmweb-link)!important;}
+html.lm-themed-root .lm-public-home #About .lm-about-copy a {color:var(--lm-tc)!important;}
