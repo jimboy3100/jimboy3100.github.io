@@ -113,8 +113,8 @@
             userlastname: '',
             skinURL: ''
         };
-        /* nameConsent: the monitor profile the player agreed to share (master._lmMonitorProfile, untyped) */
-        var /** @type {unknown} */ nameConsent = null, /** @type {HTMLInputElement | null} */ nameCheckbox = null;
+        /* Consent covers the exact displayed name, not future mutations of the profile object. */
+        var /** @type {{ profile: unknown, first: string, last: string } | null} */ nameConsent = null, /** @type {HTMLInputElement | null} */ nameCheckbox = null;
 
         function currentNameProfile() {
             var m = window.master, p = m && m._lmMonitorProfile;
@@ -122,16 +122,22 @@
         }
         function syncNamePermission() {
             var p = currentNameProfile();
-            if (nameConsent !== p) nameConsent = null;
+            if (!p || !nameConsent || nameConsent.profile !== p ||
+                nameConsent.first !== (p.first || '') || nameConsent.last !== (p.last || '')) nameConsent = null;
             if (nameCheckbox) {
                 nameCheckbox.disabled = !p;
-                nameCheckbox.checked = !!p && nameConsent === p;
+                nameCheckbox.checked = !!nameConsent;
             }
-            return p && nameConsent === p ? p : null;
+            return nameConsent ? p : null;
         }
         function installNamePermission() {
             var anchor = document.getElementById('UserProfileName');
-            if (!anchor || nameCheckbox) return;
+            if (anchor && nameCheckbox && anchor.contains(nameCheckbox)) return;
+            // A removed or replaced control cannot continue to authorize sharing invisibly.
+            nameConsent = null;
+            if (nameCheckbox && nameCheckbox.parentElement) nameCheckbox.parentElement.remove();
+            nameCheckbox = null;
+            if (!anchor) return;
             var label = document.createElement('label');
             label.style.display = 'block';
             label.style.fontSize = '11px';
@@ -141,8 +147,11 @@
             nameCheckbox.id = 'lmMonitorShareName';
             label.appendChild(nameCheckbox);
             label.appendChild(document.createTextNode(' Share my Google/Facebook name with the private Player Monitor (may be retained in player history).')); // i18n-ok: privacy consent notice
-            nameCheckbox.addEventListener('change', function () {
-                nameConsent = /** @type {HTMLInputElement} */ (nameCheckbox).checked ? currentNameProfile() : null;  /* set just before */
+            var checkbox = nameCheckbox;
+            checkbox.addEventListener('change', function () {
+                if (nameCheckbox !== checkbox) return;
+                var p = checkbox.checked ? currentNameProfile() : null;
+                nameConsent = p ? { profile: p, first: p.first || '', last: p.last || '' } : null;
                 socket.updateDetails();
             });
             anchor.appendChild(label);
