@@ -174,7 +174,9 @@ function labelsAsNow(ref, now) {
     if (i < 0) return ref;
     const base = block(f, i);
     const nickPx = stmt('var nickPx = '), nickDy = stmt('var nickDy = '), massPx = stmt('var massPx = '), massOff = stmt('var massOffsetY =');
-    const baseY = stmt("tctx.textBaseline = 'alphabetic';") + ' ' + stmt('var baseY = ');
+    /* the working copy's alphabetic baseline, written with the reference's context name (tctx) */
+    if (f.indexOf(".textBaseline = 'alphabetic';") < 0) throw new Error("textBaseline = 'alphabetic'");
+    const baseY = "tctx.textBaseline = 'alphabetic'; " + stmt('var baseY = ');
     let s = ref.factory;
     const swap = (from, to, all) => {
         if (s.indexOf(from) < 0) throw new Error(from);
@@ -533,22 +535,53 @@ function pageLib() {
             gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
             return b;
         }
+        /* the texels of the label l as its own texture gets them from _textCanvas */
+        function ownTexels(l, w, h) {
+            R._lmRasterText(l[0], l[1], l[2], l[3], l[4]);
+            gl.bindTexture(gl.TEXTURE_2D, own);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, R._textCanvas);
+            gl.bindTexture(gl.TEXTURE_2D, null);
+            return read(function () { gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, own, 0); }, w, h);
+        }
+        function compare(got, gw, x0, y0, want, w, h) {
+            for (var y = 0; y < h; y++) for (var x = 0; x < w * 4; x++) {
+                var d = Math.abs(got[((y0 + y) * gw + x0) * 4 + x] - want[y * w * 4 + x]);
+                if (d) { res.differing++; if (d > res.max) res.max = d; }
+            }
+        }
+        function inAtlas(e, l) {
+            res.inAtlas++;
+            var a = R._lmTextAtlas, sl = e.slot;
+            var got = read(function () { var at = atlasLayer(a, sl.page); gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, at[0], 0, at[1]); }, 2048, 1024);
+            compare(got, 2048, sl.x, sl.y, ownTexels(l, e.w, e.h), e.w, e.h);
+        }
         try {
             for (var i = 0; i < labels.length; i++) {
                 var l = labels[i], e = R.getOrCreateTextTexture(l[0], l[1], l[2], l[3], l[4]);
                 if (!e || !e.slot) continue;
-                res.inAtlas++;
-                var a = R._lmTextAtlas, sl = e.slot;
-                var got = read(function () { var at = atlasLayer(a, sl.page); gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, at[0], 0, at[1]); }, 2048, 1024);
-                R._lmRasterText(l[0], l[1], l[2], l[3], l[4]);
-                gl.bindTexture(gl.TEXTURE_2D, own);
-                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, R._textCanvas);
-                gl.bindTexture(gl.TEXTURE_2D, null);
-                var want = read(function () { gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, own, 0); }, e.w, e.h);
-                for (var y = 0; y < e.h; y++) for (var x = 0; x < e.w * 4; x++) {
-                    var d = Math.abs(got[((sl.y + y) * 2048 + sl.x) * 4 + x] - want[y * e.w * 4 + x]);
-                    if (d) { res.differing++; if (d > res.max) res.max = d; }
-                }
+                inAtlas(e, l);
+            }
+            /* the same labels made in the text pass: drawn on the staging canvas, uploaded together
+             * (_lmTextStageFlush); one without a slot copied from there into its own texture */
+            if (typeof R._lmTextStageFlush === 'function') {
+                res.labels += labels.length;
+                R.glTextCache.forEach(function (c) { R._lmTextRelease(c); });
+                R.glTextCache.clear();
+                R._lmTextBytes = 0;
+                R._lmTextBatchOn = true;
+                var staged = labels.map(function (sl) { return R.getOrCreateTextTexture(sl[0], sl[1], sl[2], sl[3], sl[4]); });
+                var slotFn = R._lmTextAtlasSlot;
+                R._lmTextAtlasSlot = function () { return null; };
+                var lo = labels[0], ownE = R.getOrCreateTextTexture(lo[0], '700 35px Ubuntu', lo[2], lo[3], lo[4]);
+                R._lmTextAtlasSlot = slotFn;
+                R._lmTextFlush();
+                R._lmTextBatchOn = false;
+                for (i = 0; i < labels.length; i++) if (staged[i] && staged[i].slot) inAtlas(staged[i], labels[i]);
+                res.stagedOwn = !!(ownE && ownE.tex && !ownE.slot);
+                if (res.stagedOwn) {
+                    var gotOwn = read(function () { gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, ownE.tex, 0); }, ownE.w, ownE.h);
+                    compare(gotOwn, ownE.w, 0, 0, ownTexels([lo[0], '700 35px Ubuntu', lo[2], lo[3], lo[4]], ownE.w, ownE.h), ownE.w, ownE.h);
+                } else res.differing++;
             }
             /* the atlas full (no more pages): a new label keeps its own texture; once slots are
              * freed it is copied into the atlas (_lmTextAdopt) and must hold the same texels */
@@ -1797,7 +1830,7 @@ async function main() {
         /* the labels are really drawn: labels on and off give different pictures */
         check('labels are drawn (labels on and off differ)', stats[0].hashNew !== stats[2].hashNew && stats[1].hashNew !== stats[3].hashNew);
         const au = await evaluate('__glb.atlasUploads(__glbNew, __glbDefaults)');
-        console.log('     label atlas: ' + au.inAtlas + '/' + au.labels + ' labels in the atlas, texels differing from their own texture ' + au.differing + ' (max ' + au.max + '), canvas reads by texSubImage3D ' + au.canvasReads);
+        console.log('     label atlas: ' + au.inAtlas + '/' + au.labels + ' labels in the atlas, texels differing from their own texture ' + au.differing + ' (max ' + au.max + '), canvas reads by texSubImage3D ' + au.canvasReads + (au.stagedOwn != null ? '; half of them made in the text pass (staged), a staged label without a slot in its own texture: ' + au.stagedOwn : ''));
         check('label atlas: every label in the atlas, the same texels as its own texture, no GL error', au.inAtlas === au.labels && au.differing === 0 && au.glError === 0);
         const capOld = await evaluate('__glb.atlasCapacity(__glbNew, __glbDefaults, 16)');
         const cap = await evaluate('__glb.atlasCapacity(__glbNew, __glbDefaults, 0)');

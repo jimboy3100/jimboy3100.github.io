@@ -230,12 +230,16 @@
          * Puts the text just drawn on _textCanvas (w x h) into entry: in its atlas slot when it still
          * fits there (a mass value of about the same width), else a new slot; without the atlas, or
          * with no room left, in the entry's own texture (redrawn in place when the size is the same).
-         * The caller sets entry.w / entry.h afterwards.
+         * The caller sets entry.w / entry.h afterwards. at: what _lmRasterText returned; with four
+         * numbers the text is on the atlas's staging canvas at (at[2], at[3]) (_lmTextStageAt):
+         * a slot gets it with the next _lmTextStageFlush, an own texture at once from there.
          */
-        _lmTextStore(entry, w, h) {
+        _lmTextStore(entry, w, h, at) {
             /* both callers (_lmTextCached via getOrCreateTextTexture, _lmMassTexture) return early without gl */
             var gl = /** @type {WebGL2RenderingContext} */ (this.gl);
             var a = this._lmTextAtlasGet();
+            /* staged only with a stage of this atlas (_lmTextStageAt made it) */
+            var stage = at && at.length > 3 && a ? a.stage : null;
             var slot = entry.slot;
             if (slot && !(a && entry.atlas === a && w <= slot.cw && h <= slot.h && slot.h <= h + (h >> 3) + 2)) {
                 if (a && entry.atlas === a) lmTextAtlasFree(a.alloc, slot);
@@ -248,22 +252,31 @@
                     entry.tex = null;
                 }
                 /* a slot here is one of a (a kept entry.slot only with a, a new one comes from a) */
-                this._lmTextAtlasPut(/** @type {LmTextAtlas} */ (a), slot, w, h);
+                if (stage) stage.list.push({ slot: slot, x: /** @type {number[]} */ (at)[2], y: /** @type {number[]} */ (at)[3], w: w, h: h });
+                else this._lmTextAtlasPut(/** @type {LmTextAtlas} */ (a), slot, w, h);
                 entry.slot = slot;
                 entry.atlas = /** @type {LmTextAtlas} */ (a);
                 return;
             }
+            /* the stage uploaded now (this text with it): its own texture copies it on the GPU */
+            if (stage) this._lmTextStageFlush();
             var fresh = !entry.tex;
             if (fresh) entry.tex = gl.createTexture();
             gl.bindTexture(gl.TEXTURE_2D, entry.tex);
-            if (this._lmUpPremul) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-            if (!fresh && entry.w === w && entry.h === h) {
-                /* same size (digits are usually equally wide): rewrite the pixels only */
-                gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
+            if (stage) {
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, stage.fb);
+                gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, /** @type {number[]} */ (at)[2], /** @type {number[]} */ (at)[3], w, h, 0);
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
             } else {
-                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
+                if (this._lmUpPremul) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+                if (!fresh && entry.w === w && entry.h === h) {
+                    /* same size (digits are usually equally wide): rewrite the pixels only */
+                    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
+                } else {
+                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
+                }
+                if (this._lmUpPremul) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
             }
-            if (this._lmUpPremul) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
             if (fresh) {
                 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
                 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -400,6 +413,8 @@
         _lmTextAtlasPut(a, slot, w, h) {
             /* its one caller (_lmTextStore) has the atlas of this.gl */
             var gl = /** @type {WebGL2RenderingContext} */ (this.gl);
+            /* the staged labels first: the atlas gets every label in the order it was drawn */
+            this._lmTextStageFlush();
             if (!a.upTex) {
                 a.upTex = gl.createTexture();
                 a.upFb = gl.createFramebuffer();
@@ -424,6 +439,89 @@
             gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
             gl.activeTexture(gl.TEXTURE0);
         },
+        /*
+         * Staged labels: in the text pass, _lmRasterText draws each new nick / mass text on the
+         * atlas's staging canvas (1024 x 512, shelves left to right) instead of resizing
+         * _textCanvas for it, and _lmTextStore queues its slot. _lmTextStageFlush then uploads the
+         * part of the stage in use once (a sub-rectangle texSubImage2D into a scratch texture of
+         * the stage's size) and copies each label into its slot on the GPU, in the order they
+         * were drawn: one canvas upload for all of them instead of one per label (each one
+         * flushed the canvas and synchronised with the GPU), the same texels (glbatch.js label
+         * atlas check). Flushed before anything draws from the atlas (_lmTextFlush), before a
+         * label is put there directly (_lmTextAtlasPut) and when the stage is full; a label
+         * whose slot was given back meanwhile is not copied.
+         */
+        /* a place for a w x h label on the stage of atlas a (made when first needed): [x, y], or
+         * null (bigger than the stage, or no 2D context: a.stage null) */
+        _lmTextStageAt(a, w, h) {
+            var SW = 1024, SH = 512, st = a.stage;
+            if (w > SW || h > SH || st === null) return null;
+            if (!st) {
+                var cv = document.createElement('canvas');
+                cv.width = SW;
+                cv.height = SH;
+                var ctx = cv.getContext('2d');
+                if (!ctx) {
+                    a.stage = null;
+                    return null;
+                }
+                st = a.stage = { canvas: cv, ctx: ctx, tex: null, fb: null, x: 0, y: 0, rowH: 0, w: 0, n: 0, list: [], cost: 0 };
+            }
+            if (st.x + w > SW) {
+                st.y += st.rowH;
+                st.x = st.rowH = 0;
+            }
+            /* full: what is on it goes up first, and it starts again at the top */
+            if (st.y + h > SH) this._lmTextStageFlush();
+            var x = st.x, y = st.y;
+            st.x += w;
+            if (st.x > st.w) st.w = st.x;
+            if (h > st.rowH) st.rowH = h;
+            st.n++;
+            return [x, y];
+        },
+        /* uploads the stage and copies the staged labels into their slots (see above) */
+        _lmTextStageFlush() {
+            var a = this._lmTextAtlas, st = a && a.stage, gl = this.gl;
+            if (!st || !st.n) return;
+            var list = st.list;
+            /* st is set only with a */
+            if (gl && /** @type {LmTextAtlas} */ (a).gl === gl && !(gl.isContextLost && gl.isContextLost())) {
+                var t0 = lmClockMs();
+                gl.activeTexture(gl.TEXTURE1);
+                if (!st.tex) {
+                    st.tex = gl.createTexture();
+                    gl.bindTexture(gl.TEXTURE_2D, st.tex);
+                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, st.canvas.width, st.canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+                    st.fb = gl.createFramebuffer();
+                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, st.fb);
+                    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, st.tex, 0);
+                } else {
+                    gl.bindTexture(gl.TEXTURE_2D, st.tex);
+                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, st.fb);
+                }
+                /* (no read framebuffer after, as in _lmTextAdopt) */
+                gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, st.w, st.y + st.rowH, gl.RGBA, gl.UNSIGNED_BYTE, st.canvas);
+                gl.bindTexture(gl.TEXTURE_2D, null);
+                for (var i = 0; i < list.length; i++) {
+                    var p = list[i], sl = p.slot;
+                    if (sl.freed) continue;
+                    var bank = this._lmTextAtlasBankOf(/** @type {LmTextAtlas} */ (a), sl.page);
+                    if (!bank) continue;
+                    gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
+                    gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, sl.x, sl.y, sl.page - bank.start, p.x, p.y, p.w, p.h);
+                }
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+                gl.activeTexture(gl.TEXTURE0);
+                /* per label: what _lmMassTexture counts for each staged mass text */
+                var per = (lmClockMs() - t0) / st.n;
+                st.cost = st.cost ? st.cost * 0.8 + per * 0.2 : per;
+            }
+            list.length = 0;
+            st.x = st.y = st.rowH = st.w = st.n = 0;
+        },
         /* frees what holds a text entry's pixels (atlas slot or own texture) */
         _lmTextRelease(e) {
             if (e.slot) {
@@ -438,6 +536,8 @@
         },
         /* draws the labels queued by drawWebGLTextQuad (one instanced draw, in their order) */
         _lmTextFlush(alpha) {
+            /* the staged labels into their slots before anything is drawn from them */
+            this._lmTextStageFlush();
             var n = this._lmTextBatchN || 0;
             this._lmTextBatchN = 0;
             var gl = this.gl, a = this._lmTextAtlas;
@@ -502,6 +602,8 @@
                 }
                 this._lmTextFlush();
             } finally {
+                /* (after a throw: what was staged still goes into its slots) */
+                this._lmTextStageFlush();
                 this._lmTextBatchOn = false;
                 this._lmTextBatchN = 0;
             }
@@ -514,8 +616,10 @@
             return ~~(px + m * 0.5) - (px + 2 * m) / 2;
         },
         /* Draws text on this._textCanvas (resized to fit) the way every WebGL text texture is
-         * made; returns [w, h] or null */
-        _lmRasterText(text, font, fillStyle, strokeStyle, strokeWidth) {
+         * made; returns [w, h] or null. stage (an atlas, in the text pass): drawn on its staging
+         * canvas instead when there is room (_lmTextStageAt), clipped to its box there as on a
+         * canvas of its own; returns [w, h, x, y], (x, y) its place on the stage */
+        _lmRasterText(text, font, fillStyle, strokeStyle, strokeWidth, stage) {
             var tc = this._textCanvas;
             var tctx = this._textCtx;
             /* no 2D context: nothing to draw (the null every caller handles) */
@@ -541,29 +645,45 @@
                 w = Math.max(1, Math.ceil(w * texScale));
                 h = Math.max(1, Math.ceil(h * texScale));
             }
-            tc.width = w;
-            tc.height = h;
-            tctx.setTransform(1, 0, 0, 1, 0, 0);
-            tctx.clearRect(0, 0, w, h);
-            if (texScale < 1) tctx.scale(w / fullW, h / fullH);
-            tctx.font = font;
-            tctx.textAlign = 'center';
+            var at = stage ? this._lmTextStageAt(stage, w, h) : null;
+            /* at is set only with the stage it is on */
+            var c = at ? /** @type {LmTextStage} */ (/** @type {LmTextAtlas} */ (stage).stage).ctx : tctx;
+            if (at) {
+                /* moved by whole pixels: the glyphs are rasterised as at (0, 0) */
+                c.save();
+                c.setTransform(1, 0, 0, 1, at[0], at[1]);
+                c.beginPath();
+                c.rect(0, 0, w, h);
+                c.clip();
+            } else {
+                tc.width = w;
+                tc.height = h;
+                c.setTransform(1, 0, 0, 1, 0, 0);
+            }
+            c.clearRect(0, 0, w, h);
+            if (texScale < 1) c.scale(w / fullW, h / fullH);
+            c.font = font;
+            c.textAlign = 'center';
             /* The baseline where Cell.draw's Canvas2D label has it (_lmLabelBase), below the middle.
              * 'middle' put the text about a tenth of the font size higher than Canvas2D: labels
              * jumped on every frame that changed renderer (glbatch.js --labels). */
-            tctx.textBaseline = 'alphabetic';
+            c.textBaseline = 'alphabetic';
             var baseY = fullH / 2 + this._lmLabelBase(fontPx);
             /* none: undefined > 0 is false */
             if (strokeStyle && /** @type {number} */ (strokeWidth) > 0) {
-                tctx.strokeStyle = strokeStyle;
-                tctx.lineWidth = /** @type {number} */ (strokeWidth);
-                tctx.lineJoin = 'round';
-                tctx.miterLimit = 2;
-                tctx.strokeText(text, fullW / 2, baseY);
+                c.strokeStyle = strokeStyle;
+                c.lineWidth = /** @type {number} */ (strokeWidth);
+                c.lineJoin = 'round';
+                c.miterLimit = 2;
+                c.strokeText(text, fullW / 2, baseY);
             }
-            tctx.fillStyle = fillStyle;
-            tctx.fillText(text, fullW / 2, baseY);
-            tctx.setTransform(1, 0, 0, 1, 0, 0);
+            c.fillStyle = fillStyle;
+            c.fillText(text, fullW / 2, baseY);
+            if (at) {
+                c.restore();
+                return [w, h, at[0], at[1]];
+            }
+            c.setTransform(1, 0, 0, 1, 0, 0);
             return [w, h];
         },
         /* Draws an image or canvas (a mark of _lmGlMarkQuad) on this._textCanvas at its own size
@@ -624,7 +744,9 @@
                 return entry || null;
             }
             if (due === 2) this._lmMassForced = (this._lmMassForced || 0) + 1;
-            var size = this._lmRasterText(text, font, fillStyle, strokeStyle, strokeWidth);
+            /* in the text pass on the atlas's staging canvas (_lmTextStageAt) */
+            var stage = this._lmTextBatchOn ? this._lmTextAtlasGet() : null;
+            var size = this._lmRasterText(text, font, fillStyle, strokeStyle, strokeWidth, stage);
             if (!size) return entry || null;
             if (!entry) {
                 entry = { tex: null, slot: null, w: 0, h: 0, bytes: 0, txt: '', style: '', at: 0, due: 0, frame: frame };
@@ -632,7 +754,7 @@
                 this._lmMassTouched = (this._lmMassTouched || 0) + 1;
             }
             /* atlas slot (drawn again in place while it fits) or its own texture */
-            this._lmTextStore(entry, size[0], size[1]);
+            this._lmTextStore(entry, size[0], size[1], size);
             var bytes = size[0] * size[1] * 4;
             this._lmMassBytes = (this._lmMassBytes || 0) + bytes - entry.bytes;
             entry.bytes = bytes;
@@ -645,7 +767,9 @@
             entry.at = t1;
             entry.due = lmMassDue(t1, this._lmMassLag || 100, Math.random());
             this._lmMassDrawn = (this._lmMassDrawn || 0) + 1;
-            this._lmMassSpent = (this._lmMassSpent || 0) + (t1 - t0);
+            /* a staged text goes up later (_lmTextStageFlush): its share of that counts too */
+            var up = size.length > 3 && stage && stage.stage ? stage.stage.cost : 0;
+            this._lmMassSpent = (this._lmMassSpent || 0) + (t1 - t0) + up;
             return entry;
         },
         /*
@@ -780,6 +904,8 @@
                     }
                     if (atl.upTex) gl.deleteTexture(atl.upTex);
                     if (atl.upFb) gl.deleteFramebuffer(atl.upFb);
+                    if (atl.stage && atl.stage.tex) gl.deleteTexture(atl.stage.tex);
+                    if (atl.stage && atl.stage.fb) gl.deleteFramebuffer(atl.stage.fb);
                 }
                 this._lmTextAtlas = null;
             }

@@ -25,6 +25,8 @@
  *                                 (for example a setting changed through application.setSettings); its value
  *                                 is printed and stored in meta.setup
  *   --boot MS                     wait after the game started, before the first scene (default 5000)
+ *   --size WxH / --dpr N          window size in CSS pixels and device pixel ratio (default 1600x900 at 1;
+ *                                 a phone in landscape: --size 915x412 --dpr 2)
  * Needs Node 22+ and Chrome (CHROME_PATH, or the usual install locations). */
 'use strict';
 const { spawn } = require('child_process');
@@ -147,9 +149,9 @@ async function main(argv) {
     fs.mkdirSync(outDir, { recursive: true });
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-bench-'));
     const port = 9800 + Math.floor(Math.random() * 400);
-    const W = 1600, H = 900;
+    const size = String(opt('--size', '1600x900')).split('x'), W = +size[0] || 1600, H = +size[1] || 900, DPR = +opt('--dpr', 1) || 1;
     const flags = ['--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check',
-        '--window-size=' + W + ',' + H, '--force-device-scale-factor=1', '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required', '--lang=en-US',
+        '--window-size=' + W + ',' + H, '--force-device-scale-factor=' + DPR, '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required', '--lang=en-US',
         '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
     if (!vsync) flags.push('--disable-gpu-vsync', '--disable-frame-rate-limit');
     if (process.platform === 'linux') flags.push('--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader');
@@ -193,7 +195,7 @@ async function main(argv) {
         await new Promise((r) => (ws.onopen = r));
         await send('Runtime.enable'); await send('Page.enable');
         await send('Emulation.setUserAgentOverride', { userAgent: (ver['User-Agent'] || '').replace('HeadlessChrome', 'Chrome'), acceptLanguage: 'en-US' });
-        await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+        await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
         await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!localStorage.getItem('lmLangAsked')) localStorage.setItem('lmLangAsked', '1'); } catch (e) { }" });
         /* no Player Monitor entry for this test browser (lib/nopresence.js) */
         await send('Page.addScriptToEvaluateOnNewDocument', { source: require('./nopresence').source });

@@ -45,6 +45,9 @@ the fallback. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 - Parity: a frame drawn by WebGL plus the overlay must equal the same scene drawn in Canvas2D order
   (`overlayfx.js` checks it pixel by pixel). A visual change goes into both paths.
 - A skin layer drawn in this or the previous frame is never reused (see `skincache.js`).
+- Labels made in the text pass are drawn on the atlas's staging canvas and reach their slots together
+  (`_lmTextStageFlush`: one canvas upload, one GPU copy each); every path that draws from the atlas or
+  puts a label there directly flushes the stage first.
 
 ## Entry points
 

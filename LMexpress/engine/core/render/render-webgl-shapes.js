@@ -1397,7 +1397,9 @@
             }
 
             /* without src the caller passes the text form: text, font and fillStyle are given */
-            var size = src ? this._lmRasterImage(src) : this._lmRasterText(/** @type {string} */ (text), /** @type {string} */ (font), /** @type {string} */ (fillStyle), strokeStyle, strokeWidth);
+            /* text in the text pass: on the atlas's staging canvas (_lmTextStageAt) */
+            var size = src ? this._lmRasterImage(src) : this._lmRasterText(/** @type {string} */ (text), /** @type {string} */ (font), /** @type {string} */ (fillStyle), strokeStyle, strokeWidth,
+                this._lmTextBatchOn ? this._lmTextAtlasGet() : null);
             if (!size) return null;
             var w = size[0], h = size[1];
 
@@ -1407,7 +1409,7 @@
             var entry = { tex: null, slot: null, w: 0, h: 0, lastUsed: now, bytes: w * h * 4, frame: frame, premul: !!src };
             this._lmUpPremul = !!src;
             try {
-                this._lmTextStore(entry, w, h);
+                this._lmTextStore(entry, w, h, size);
             } finally {
                 this._lmUpPremul = false;
             }

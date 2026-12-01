@@ -154,6 +154,18 @@ interface LmTextAtlas {
     walkCache?: Iterator<[unknown, LmTextEntry]> | null; walkCacheMap?: Map<unknown, LmTextEntry>;
     walkMass?: Iterator<[unknown, LmTextEntry]> | null; walkMassMap?: Map<unknown, LmTextEntry>;
     upTex?: WebGLTexture | null; upFb?: WebGLFramebuffer | null;
+    /* the staging canvas of the text pass (_lmTextStageAt); null: no 2D context for it */
+    stage?: LmTextStage | null;
+}
+/* labels drawn on the staging canvas, uploaded together by _lmTextStageFlush: the shelf cursor
+ * (x, y, rowH), the width in use (w), labels drawn since the last flush (n), the slots they go
+ * to (list) and the flush time per label so far (cost, ms) */
+interface LmTextStage {
+    canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D;
+    tex: WebGLTexture | null; fb: WebGLFramebuffer | null;
+    x: number; y: number; rowH: number; w: number; n: number;
+    list: { slot: LmAtlasSlot; x: number; y: number; w: number; h: number }[];
+    cost: number;
 }
 
 /* ---- page globals the render files use by their bare name ---- */
@@ -518,20 +530,25 @@ interface DrawRender {
     _lmTextAtlasCheck(a: LmTextAtlas): void;
     _lmTextAtlasDrop(a: LmTextAtlas): void;
     _lmTextAtlasBankOf(a: LmTextAtlas, p: number): LmTextAtlasBank;
-    /* uploads _textCanvas (w x h) into the entry's atlas slot or its own texture */
-    _lmTextStore(entry: LmTextEntry, w: number, h: number): void;
+    /* uploads _textCanvas (w x h) into the entry's atlas slot or its own texture; at: the
+     * _lmRasterText result ([w, h, x, y]: the text is on the staging canvas) */
+    _lmTextStore(entry: LmTextEntry, w: number, h: number, at?: number[] | null): void;
     _lmTextAtlasSlot(a: LmTextAtlas, w: number, h: number, reclaim: boolean): LmAtlasSlot | null;
     _lmTextAtlasReclaim(a: LmTextAtlas, w: number, h: number): LmAtlasSlot | null;
     _lmTextAdopt(e: LmTextEntry): void;
     _lmTextAtlasPut(a: LmTextAtlas, slot: LmAtlasSlot, w: number, h: number): void;
+    /* [x, y] of a w x h place on the staging canvas of a, null: none */
+    _lmTextStageAt(a: LmTextAtlas, w: number, h: number): number[] | null;
+    _lmTextStageFlush(): void;
     _lmTextRelease(e: LmTextEntry): void;
     /* alpha < 0 or none: the text alpha setting */
     _lmTextFlush(alpha?: number): void;
     drawWebGLTextPass(worldGl: WebGL2RenderingContext, cells: ArrayLike<LmCell | null | undefined>): void;
     /* how far below its box middle Canvas2D's label of a font of px pixels has its baseline */
     _lmLabelBase(px: number): number;
-    /* [w, h] of the text drawn on _textCanvas, null: nothing to draw */
-    _lmRasterText(text: string, font: string, fillStyle: string, strokeStyle: string | null | undefined, strokeWidth: number | undefined): number[] | null;
+    /* [w, h] of the text drawn on _textCanvas, null: nothing to draw; with stage, when it was
+     * drawn on that atlas's staging canvas: [w, h, x, y] */
+    _lmRasterText(text: string, font: string, fillStyle: string, strokeStyle: string | null | undefined, strokeWidth: number | undefined, stage?: LmTextAtlas | null): number[] | null;
     _lmRasterImage(src: LmMarkSource): number[] | null;
     _lmMassTexture(cell: LmCell, text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number): LmMassEntry | null;
     _lmTextFrameBegin(): void;
