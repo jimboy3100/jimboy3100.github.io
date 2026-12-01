@@ -1,0 +1,69 @@
+/* Public gallery chrome only; preserve original art, settings and embedded game theme. */
+.lm-skin-catalogue,.lm-theme-catalogue {font:400 15px/1.5 var(--lmweb-font)!important;letter-spacing:0!important;color:var(--lmweb-ink)!important;background:var(--lmweb-bg)!important;}
+.lm-gallery-heading {font:750 clamp(1.25rem,3vw,1.8rem)/1.3 var(--lmweb-font);margin:0;color:var(--lmweb-ink);}
+.lm-gallery-top {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px 0;}
+.lm-gallery-top a {color:var(--lmweb-link)!important;font-weight:650;}
+.lm-gallery-tools {display:flex;align-items:center;flex-wrap:wrap;gap:8px;}
+:is(.lm-skin-catalogue,.lm-theme-catalogue) :is(button,input:not([type=hidden]),select):focus-visible,
+:is(.lm-skin-catalogue,.lm-theme-catalogue) a:focus-visible {outline:3px solid var(--lmweb-accent);outline-offset:2px;}
+:is(.lm-skin-catalogue,.lm-theme-catalogue) #lm-gallery-theme {font:600 1.15rem/1 var(--lmweb-font);width:40px;height:40px;border-radius:8px;border:1px solid var(--lmweb-line);background:var(--lmweb-button);color:var(--lmweb-ink);cursor:pointer;}
+:is(.lm-skin-catalogue,.lm-theme-catalogue) select.lm-lang-select {font:600 .85rem/1.3 var(--lmweb-font);min-height:40px;max-width:160px;background:var(--lmweb-panel);color:var(--lmweb-ink);border:1px solid var(--lmweb-line);border-radius:8px;padding:6px 8px;}
+html.lm-web-dark :is(.lm-skin-catalogue,.lm-theme-catalogue) select {color-scheme:dark;}
+.lm-skin-catalogue #customskins {max-width:1400px;margin:0 auto;padding:0 12px 24px;}
+.lm-skin-catalogue #navbar {position:sticky;top:0;left:auto;right:auto;height:auto;z-index:10;padding:8px 12px;border:1px solid var(--lmweb-line);border-radius:0 0 12px 12px;}
+.lm-skin-catalogue #nav {width:100%;overflow:visible;}
+.lm-skin-catalogue #nav ul {width:100%;display:flex;flex-wrap:wrap;gap:6px;overflow:visible;float:none;align-items:center;}
+.lm-skin-catalogue #nav li {float:none;margin:0;min-width:0;}
+.lm-skin-catalogue #nav a {margin:0;font:650 .85rem/1.4 var(--lmweb-font);padding:9px 12px;min-height:40px;}
+.lm-skin-catalogue .lm-skin-selection {display:flex;align-items:center;gap:8px;margin:10px 0 2px;flex-wrap:wrap;}
+.lm-skin-catalogue #skin-url {flex:1 1 180px;width:100%;min-width:0;max-width:none;margin:0;background:var(--lmweb-bg);color:var(--lmweb-ink);border:1px solid var(--lmweb-line);font:500 .85rem var(--lmweb-font);border-radius:8px;}
+.lm-skin-catalogue :is(#PosttoNonIframe,.lm-video-copy) {padding:9px 14px;min-height:40px;border:1px solid var(--lmweb-line);border-radius:8px;background:var(--lmweb-button);color:var(--lmweb-link);font:650 .85rem var(--lmweb-font);cursor:pointer;}
+.lm-skin-catalogue #PosttoNonIframe:disabled {opacity:.55;cursor:default;}
+.lm-skin-catalogue #lm-skin-status {font-size:.8rem;color:var(--lmweb-muted);min-height:1.3em;flex-basis:100%;}
+.lm-skin-catalogue .skins-wrapper {display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;overflow:visible;margin:16px 0;padding:0;}
+.lm-skin-catalogue .skins-wrapper[hidden] {display:none!important;}
+.lm-skin-catalogue .skin-box {float:none;width:100%;height:auto;aspect-ratio:1;display:grid;place-items:center;min-width:0;border:1px solid var(--lmweb-line);border-radius:12px;background:var(--lmweb-panel);transition:border-color .15s,background .15s;overflow:hidden;}
+.lm-skin-catalogue .skin-box img,.lm-skin-catalogue .skin-box:hover img {width:78%;height:78%;margin:0;object-fit:contain;transition:transform .15s;}
+.lm-skin-catalogue .skin-box:hover img {transform:scale(1.07);}
+.lm-skin-catalogue .skin-box:focus-visible,.lm-skin-catalogue .skin-box.lm-selected {outline:2px solid var(--lmweb-accent);outline-offset:-2px;border-color:var(--lmweb-accent);background:var(--lmweb-button);}
+.lm-skin-catalogue .skin-box.lm-skin-unavailable img {opacity:.25;}
+.lm-skin-catalogue #videoSkins {grid-template-columns:repeat(auto-fill,minmax(160px,1fr));}
+.lm-skin-catalogue #videoSkins > :not(.lm-video-tile) {grid-column:1/-1;}
+.lm-skin-catalogue .lm-video-tile {min-width:0;border:1px solid var(--lmweb-line);border-radius:12px;background:var(--lmweb-panel);padding:10px;display:grid;justify-items:center;gap:8px;}
+.lm-skin-catalogue .lm-video-tile video {width:100%;height:auto;aspect-ratio:1;max-width:200px;padding:0;background:#111827;}
+.lm-skin-catalogue .lm-video-copy.lm-selected {border-color:var(--lmweb-accent);}
+.lm-theme-catalogue #page,.lm-theme-catalogue .fh5co-nav {background:var(--lmweb-bg)!important;color:var(--lmweb-ink)!important;}
+.lm-theme-catalogue #fh5co-header {display:none;}
+.lm-theme-catalogue #themesPg {max-width:1200px;margin:0 auto;padding:18px 0;}
+.lm-theme-catalogue #themes {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;}
+.lm-theme-catalogue #themes[style*="display: none"],.lm-theme-catalogue #themes[style*="display:none"] {display:none!important;}
+.lm-theme-catalogue #themes .my-img {float:none;width:auto!important;min-width:0;padding:14px;border:1px solid var(--lmweb-line);border-radius:12px;background:var(--lmweb-panel);margin:0;display:flex;flex-direction:column;}
+.lm-theme-catalogue .theme-title {font:700 1rem var(--lmweb-font);color:var(--lmweb-ink);margin:0 0 10px;}
+.lm-theme-catalogue #themes .my-img a {display:block;margin:0 auto;width:100%;overflow:hidden;border:1px solid var(--lmweb-line);border-radius:8px;}
+.lm-theme-catalogue #themes .my-img img {width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#111827;}
+.lm-theme-catalogue #themes .my-img>div {margin-top:auto!important;padding-top:12px;}
+.lm-theme-catalogue :is(.btn-copy,.btn-theme,.btn-themesub,.btn-default) {font:650 .9rem/1.4 var(--lmweb-font);letter-spacing:0!important;min-height:40px;border:1px solid var(--lmweb-line);border-radius:8px;background:var(--lmweb-button)!important;color:var(--lmweb-link)!important;margin:0!important;width:auto;white-space:normal;}
+.lm-theme-catalogue :is(.btn-theme,.btn-themesub).lm-selected {background:#7c3aed!important;color:white!important;border-color:#7c3aed;}
+.lm-theme-catalogue .btn-copy {width:100%;}
+.lm-theme-catalogue #themesubmission .container {width:100%;max-width:700px;}
+.lm-theme-catalogue #themesubmission textarea {width:100%;min-width:0!important;border:1px solid var(--lmweb-line);background:var(--lmweb-panel);color:var(--lmweb-ink);}
+.lm-theme-catalogue #import-settings {cursor:text;}
+.lm-theme-catalogue .modal-content {background:var(--lmweb-panel);color:var(--lmweb-ink);margin-top:0;}
+.lm-theme-catalogue .modal-lg {width:min(94%,1100px);margin:24px auto;}
+.lm-theme-catalogue #showImg img {width:100%;max-height:78vh;object-fit:contain;}
+.lm-theme-catalogue #myModal2 .close {color:var(--lmweb-ink);}
+@media(max-width:850px) {.lm-theme-catalogue #themes {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:480px) {.lm-theme-catalogue #themes {grid-template-columns:1fr;}.lm-skin-catalogue #navbar {position:relative;}.lm-skin-catalogue .skins-wrapper {grid-template-columns:repeat(auto-fill,minmax(88px,1fr));}.lm-skin-catalogue #videoSkins {grid-template-columns:repeat(auto-fill,minmax(130px,1fr));}}
+@media(prefers-reduced-motion:reduce) {.lm-skin-catalogue .skin-box,.lm-skin-catalogue .skin-box img,.lm-theme-catalogue * {transition:none!important;animation:none!important;}}
+
+.lm-theme-catalogue .btn-copy.lm-copy-success {color:var(--lmweb-green)!important;background:var(--lmweb-green-bg)!important;border-color:var(--lmweb-green)!important;}
+
+/* Bootstrap sets a 10px root font on the legacy theme page. Use explicit
+   control typography here instead of changing the root and its modals. */
+.lm-theme-catalogue .lm-gallery-heading {font-size:clamp(22px,3vw,28px);}
+.lm-theme-catalogue .theme-title {font-size:16px;}
+.lm-theme-catalogue :is(.btn-copy,.btn-theme,.btn-themesub,.btn-default,select.lm-lang-select) {font-size:14px;}
+.lm-theme-catalogue #lm-gallery-theme {font-size:20px;}
+.lm-theme-catalogue .fh5co-nav {padding-block:0;}
+.lm-theme-catalogue #themesPg {padding-block-start:12px;}
+.lm-theme-catalogue :is(.my-img,.my-img a,.my-img img,.btn,select) {transition:none!important;}
