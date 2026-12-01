@@ -6,8 +6,11 @@
 const { readSource: _lmReadSource } = require('./lib/source-paths');
 const vm = require('vm'), path = require('path');
 const { makeDoc } = require('./lib/fakedom');
-const dir = path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'economy');
+const modDir = path.join(__dirname, '..', '..', 'LMexpress', 'modules');
+const dir = path.join(modDir, 'economy');
 const read = f => _lmReadSource(path.join(dir, f));
+const ns = _lmReadSource(path.join(modDir, 'utils', '_namespace.js'));
+const esc = _lmReadSource(path.join(modDir, 'utils', 'html-escape.js'));
 const helpers = read('economy-helpers.js'), panel = read('economy-panel.js'), rewards = read('rewards.js'), challenges = read('challenges.js');
 let fail = 0;
 const check = (n, c, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || !extra ? '' : '  -> ' + extra)); if (!c) fail++; };
@@ -40,6 +43,7 @@ function makeCtx() {
     };
     ctx.window = ctx;
     vm.createContext(ctx);
+    vm.runInContext(ns + '\n' + esc, ctx);
     vm.runInContext(helpers, ctx);
     vm.runInContext(panel, ctx);
     /* a click on a clicked element with these attributes (jQuery $(this)) */

@@ -14,6 +14,7 @@ const rd = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const OWNERS = {
     'window._lmxT': 'i18n/i18n-bridge.js', 'window._lmxE': 'i18n/i18n-bridge.js',
     'window._lmUR': 'theme/modal-chrome.js', 'window._lmUE': 'theme/modal-chrome.js',
+    'LM.theme.getModalTheme': 'theme/modal-chrome.js', 'LM.ui.ensureModalCSS': 'theme/modal-chrome.js',
     'LM.utils.escapeHtml': 'utils/html-escape.js', 'LM.utils.escapeBasic': 'utils/html-escape.js',
     'LM.shop._lmsdT': 'shop/shop-i18n.js', 'LM.shop._lmsdE': 'shop/shop-i18n.js', 'LM.shop.lmShopMsg': 'shop/shop-i18n.js',
     'LM.shop.getShopTheme': 'shop/shop-theme.js', 'LM.shop.escHtml': 'shop/deal-utils.js'
@@ -393,7 +394,11 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
 }
 const ext = load('lm_extended_ui.js');
 check('extended UI: _lmUE escapes & < > " \'', ext._lmUE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && ext._lmUR('k', [2]) === 'T[k:[2]]<&>"\'');
+check('extended UI: economy.escape is LM.utils.escapeHtml and leagues guards non-string',
+    ext.LM.economy.escape === ext.LM.utils.escapeHtml && ext.LM.leagues._escapeLeagueHtmlText(123) === '123' && ext.LM.leagues._escapeLeagueHtmlText({}) === '');
 const core = load('LMexpress.js');
+check('core: utils.rgbLuminance matches utils.luminance on pure primaries',
+    typeof core.LM.utils.rgbLuminance === 'function' && Math.abs(core.LM.utils.rgbLuminance(255, 0, 0) - core.LM.utils.luminance('#ff0000')) < 1e-12);
 check('core: _lmxE escapes & < > " \' with the one escaper', core._lmxE('k') === core.LM.utils.escapeHtml(core._lmxT('k')) &&
     core._lmxE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && core._lmxT('k') === 'T[k]<&>"\'');
 check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === core.LM.utils.escapeBasic && core._lmEscLang('<a>"&') === '&lt;a&gt;"&amp;');
@@ -440,10 +445,8 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
     const KNOWN = {
         'LMexpress.user.js': 1, 'utils/dyinglight.js': 1, 'utils/LcHistory/LcHistoryBanner.js': 1,
         'utils/legendformIframe.js': 1, 'utils/legendhelper.js': 1,
-        'modules/auth/auth.js': 1, 'modules/economy/economy-helpers.js': 1,
-        'modules/economy/economy-panel.js': 1, 'modules/hudeditor.js': 1, 'modules/leagues/leagues-core.js': 1,
-        'modules/leagues/leagues-modal.js': 1, 'modules/leagues/leagues-views.js': 1,
-        'modules/shop/shop-modal.js': 2, 'modules/ui/copy-tools.js': 1,
+        'modules/auth/auth.js': 1, 'modules/hudeditor.js': 1,
+        'modules/ui/copy-tools.js': 1,
         'modules/userscripts/userscripts.js': 1, 'modules/voice/voice-chat.js': 1, 'engine/autoplay.js': 1,
         'engine/core/agar-config/agar-actions.js': 1, 'engine/core/app/app-chat-upload.js': 1,
         'engine/core/boot/lib-guard.js': 1, 'engine/core/settings/map-settings.js': 1,

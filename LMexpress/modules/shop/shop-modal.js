@@ -38,13 +38,8 @@
         return typeof window.lmShopAttr === 'function' ? window.lmShopAttr(attr, key) : ' ' + attr + '="' + _e(key) + '"';
     }
 
-    /* plain text for HTML (text or a quoted attribute value) */
-    /** @param {unknown} v @returns {string} */
-    function _h(v) {
-        return String(v).replace(/[&<>"']/g, /** @param {string} c */ function (c) {
-            return /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
-        });
-    }
+    /* plain text for HTML (text or a quoted attribute value; html-escape.js loads before shop-modal.js) */
+    var _h = LM.utils.escapeHtml;
 
     /** @param {string} tag @param {string} key @param {LmShopI18nVars} [vars] @param {boolean} [html] @returns {string} */
     function _msg(tag, key, vars, html) {
@@ -317,7 +312,7 @@
                 '<input type="text" id="legendSkinUrlInput" class="form-control"' + _attr('placeholder', 'lmx.sd.urlPh') + ' style="flex: 1; height: 32px; font-size: 11px; border: 1px solid ' + t.pc2 + '; background: rgba(0,0,0,0.3); color: ' + t.tc + ';">' +
                 '<button id="legendLoadUrlBtn" class="btn" style="background: ' + t.b2 + '; color: ' + t.btc + '; font-weight: 800; font-size: 11px; border: none; border-radius:var(--lm-radius,6px); padding: 6px 14px; white-space: nowrap; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: all 0.2s;">' + _span('lmx.sd.load') + '</button>' +
                 '</div>' +
-                '<button id="legendSaveBtnModal" class="btn" disabled style="background: ' + t.b2 + '; color: ' + t.btc + '; width: 220px; font-weight: 800; font-size: 12px; border: none; border-radius:var(--lm-radius,6px); padding: 8px 16px; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: all 0.2s;">' + (typeof window.getSkinUploadButtonLabel === 'function' ? window.getSkinUploadButtonLabel().replace(/&/g, '&amp;') : _e('lmx.sd.uploadBuy')) + '</button>' +
+                '<button id="legendSaveBtnModal" class="btn" disabled style="background: ' + t.b2 + '; color: ' + t.btc + '; width: 220px; font-weight: 800; font-size: 12px; border: none; border-radius:var(--lm-radius,6px); padding: 8px 16px; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: all 0.2s;">' + (typeof window.getSkinUploadButtonLabel === 'function' ? _h(window.getSkinUploadButtonLabel()) : _e('lmx.sd.uploadBuy')) + '</button>' +
                 '<br><button id="legendClearBtn" class="upload-clear-btn" style="display:none;">&#x2716; ' + _span('lmx.sd.clearImage') + '</button>' +
                 '<div id="legendStatusModal" style="font-size: 11px; margin-top: 6px; color: ' + t.tc2 + ';">' + _e('lmx.sd.uploadHint') + '</div>' +
                 '</div>' +

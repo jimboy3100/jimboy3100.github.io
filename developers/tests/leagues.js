@@ -8,7 +8,8 @@
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const i18n = require('./lib/i18n-env');
 const root = path.join(__dirname, '..', '..');
-const dir = path.join(root, 'LMexpress', 'modules', 'leagues');
+const modDir = path.join(root, 'LMexpress', 'modules');
+const dir = path.join(modDir, 'leagues');
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : ' (' + info + ')')); if (!c) fail++; };
 
@@ -17,10 +18,11 @@ const tiers = [['country', 1, 150], ['Fly', 1, 9], ['Wasp', 10, 19], ['Bat', 20,
     .map(([leagueName, levelFrom, levelTo]) => ({ leagueName, levelFrom, levelTo }));
 const colours = { fly: [1, 2, 3], wasp: [202, 143, 1], bat: [4, 5, 6], fox: [230, 90, 20] };
 const area = { innerHTML: '' };
+const el = () => ({ style: {}, setAttribute() {}, appendChild() {}, addEventListener() {}, remove() {} });
 const ctx = {
     console: { log() { }, warn() { }, error() { } },
     location: { hostname: 'jimboy3100.github.io' },
-    document: { getElementById: (id) => (id === 'lm-leagues-content-area' ? area : null), querySelector: () => null, addEventListener() { } },
+    document: { head: el(), body: el(), documentElement: el(), createElement: el, getElementById: (id) => (id === 'lm-leagues-content-area' ? area : null), querySelector: () => null, querySelectorAll: () => [], addEventListener() { } },
     getAgarConfigIndex: () => ({ leagueTiers: tiers }),
     getAgarLeagueTierFromLevel(level) {
         const row = tiers.find((r) => r.leagueName !== 'country' && level >= r.levelFrom && level <= r.levelTo);
@@ -34,6 +36,9 @@ const ctx = {
 ctx.window = ctx;
 vm.createContext(ctx);
 i18n(ctx);
+for (const f of ['utils/_namespace.js', 'utils/html-escape.js', 'theme/modal-chrome.js']) {
+    vm.runInContext(fs.readFileSync(path.join(modDir, f), 'utf8'), ctx, { filename: f });
+}
 for (const f of ['leagues-core.js', 'leagues-modal.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
 
 /** the banner of My League for a response whose own row has this leagueName (level 15: Wasp by level) */

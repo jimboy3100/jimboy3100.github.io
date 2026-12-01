@@ -76,27 +76,38 @@
     }
 
     /**
+     * Relative luminance of sRGB 0..255 channel values (for WCAG contrast).
+     * @param {number} r
+     * @param {number} g
+     * @param {number} b
+     * @returns {number} 0..1
+     */
+    function rgbLuminance(r, g, b) {
+        var vals = [r, g, b];
+        for (var i = 0; i < 3; i++) {
+            var c = vals[i] / 255;
+            vals[i] = c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * vals[0] + 0.7152 * vals[1] + 0.0722 * vals[2];
+    }
+
+    /**
      * Relative luminance of a hex colour string (for WCAG contrast).
      * @param {string} hex — "#RRGGBB" or "#RGB"
      * @returns {number} 0..1
      */
     function luminance(hex) {
         var rgb = parseHex3or6(hex);
-        if (!rgb) return 0;
-        var vals = [];
-        for (var i = 0; i < 3; i++) {
-            var c = rgb[i] / 255;
-            vals.push(c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
-        }
-        return 0.2126 * vals[0] + 0.7152 * vals[1] + 0.0722 * vals[2];
+        return rgb ? rgbLuminance(rgb[0], rgb[1], rgb[2]) : 0;
     }
 
-    LM.utils.cssColor    = cssColor;
-    LM.utils.cssUrl      = cssUrl;
-    LM.utils.hexToRgb    = hexToRgb;
-    LM.utils.hexToRgba   = hexToRgba;
+    LM.utils.cssColor     = cssColor;
+    LM.utils.cssUrl       = cssUrl;
+    LM.utils.hexToRgb     = hexToRgb;
+    LM.utils.hexToRgba    = hexToRgba;
     LM.utils.parseHex3or6 = parseHex3or6;
-    LM.utils.luminance   = luminance;
+    LM.utils.rgbLuminance = rgbLuminance;
+    LM.utils.luminance    = luminance;
 
     /* Global aliases expected by theme/CSS builders (_lmxCssUrl: avoids overriding ogario's _lmCssUrl). */
     if (typeof window._lmxCssUrl !== 'function')  window._lmxCssUrl  = cssUrl;

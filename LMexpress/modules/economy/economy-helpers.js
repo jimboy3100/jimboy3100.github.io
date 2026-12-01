@@ -21,7 +21,7 @@
     var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.economy = LM.economy || {};
 
-    var _ur = window._lmUR || String;
+    var _ur = window._lmUR;
 
     function getHourlyBonusTimeLeftString() {
         /* the economy handlers put freeCoinTimeLeft on legendmod (economy-handlers.js); application never
@@ -112,14 +112,7 @@
         return parts.join(' ');
     }
 
-    /** @param {unknown} value @returns {string} */
-    function economyEscape(value) {
-        return LM.utils && typeof LM.utils.escapeHtml === 'function'
-            ? LM.utils.escapeHtml(value)
-            : String(value == null ? '' : value)
-                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    }
+    var economyEscape = LM.utils.escapeHtml;
 
     /** @param {unknown} currencyId 'coin' or 'dna' @returns {number} */
     function getCurrencyBalance(currencyId) {

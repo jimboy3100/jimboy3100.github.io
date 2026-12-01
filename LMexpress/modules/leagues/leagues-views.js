@@ -21,13 +21,11 @@
     var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.leagues = LM.leagues || {};
 
-    /* ---- tiny 1-line bridges ------------------------------------------- */
-    function getTheme() { return (LM.theme && typeof LM.theme.getModalTheme === 'function') ? LM.theme.getModalTheme() : (typeof window.getShopTheme === 'function' ? window.getShopTheme() : (function (ds) { return { mc: ds.menuMainColor || '#01d9cc', pc: ds.menuPanelColor || '#00243e', pc2: ds.menuPanelColor2 || '#002f52', tc: ds.menuTextColor || '#ffffff', tc2: ds.menuTextColor2 || '#8096a7', b1: ds.btn1Color || '#018cf6', b2: ds.btn2Color || '#00b9e8', btc: ds.menuBtnTextColor || '#ffffff' }; })(window.defaultSettings || {})); }
-    function injectStyles() { return (LM.ui && typeof LM.ui.ensureModalCSS === 'function') ? LM.ui.ensureModalCSS() : (typeof window._lmEnsureModalCSS === 'function' ? window._lmEnsureModalCSS() : undefined); }
-    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
-    function _lmUR(k, v) { return typeof window._lmUR === 'function' ? window._lmUR(k, v) : (typeof window.lmT === 'function' ? window.lmT(k, v) : String(k)); }
-    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
-    function _lmUE(k, v) { return typeof window._lmUE === 'function' ? window._lmUE(k, v) : String(_lmUR(k, v)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    /* Canonical owners (modal-chrome.js loads before leagues-views.js in lm_extended_ui.js) */
+    var getTheme = LM.theme.getModalTheme;
+    var injectStyles = LM.ui.ensureModalCSS;
+    var _lmUR = window._lmUR;
+    var _lmUE = window._lmUE;
 
     /** @param {unknown} [tabType] 1..4 (default: the open tab) @returns {boolean} */
     function showMorePrizesModal(tabType) {

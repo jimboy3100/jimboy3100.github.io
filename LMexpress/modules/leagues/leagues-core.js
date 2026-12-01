@@ -24,10 +24,9 @@
     var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.leagues = LM.leagues || {};
 
-    /* ---- tiny 1-line bridges ------------------------------------------- */
-    function getTheme() { return (LM.theme && typeof LM.theme.getModalTheme === 'function') ? LM.theme.getModalTheme() : (typeof window.getShopTheme === 'function' ? window.getShopTheme() : (function (ds) { return { mc: ds.menuMainColor || '#01d9cc', pc: ds.menuPanelColor || '#00243e', pc2: ds.menuPanelColor2 || '#002f52', tc: ds.menuTextColor || '#ffffff', tc2: ds.menuTextColor2 || '#8096a7', b1: ds.btn1Color || '#018cf6', b2: ds.btn2Color || '#00b9e8', btc: ds.menuBtnTextColor || '#ffffff' }; })(window.defaultSettings || {})); }
-    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
-    function _lmUR(k, v) { return typeof window._lmUR === 'function' ? window._lmUR(k, v) : (typeof window.lmT === 'function' ? window.lmT(k, v) : String(k)); }
+    /* Canonical owners (modal-chrome.js loads before leagues-core.js in lm_extended_ui.js) */
+    var getTheme = LM.theme.getModalTheme;
+    var _lmUR = window._lmUR;
 
     // ─── Component 1: 🏆 Leaderboards & Weekly Leagues Modal ───
     if (window.currentLeagueTab === undefined) {
@@ -289,23 +288,8 @@
 
     /** @param {unknown} value @returns {string} '' unless a string or number */
     function _escapeLeagueHtmlText(value) {
-        if (
-            typeof value !== 'string' &&
-            typeof value !== 'number'
-        ) {
-            return '';
-        }
-
-        if (LM.utils && typeof LM.utils.escapeHtml === 'function') {
-            return LM.utils.escapeHtml(value);
-        }
-
-        return String(value)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
+        if (typeof value !== 'string' && typeof value !== 'number') return '';
+        return LM.utils.escapeHtml(value);
     }
 
     /** @param {unknown} value @returns {string} */

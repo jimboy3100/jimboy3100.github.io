@@ -66,10 +66,13 @@ check('its saved on / off is no longer deleted at load', !/localStorage\.removeI
 /* the hourly bonus countdown text (economy-helpers.js) asks legendmod.freeCoinTimeLeft (economy-handlers.js),
  * the one owner of it: application has no such method, which left the timed-event bonus uncounted */
 {
-    const helpers = _lmReadSource(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'economy', 'economy-helpers.js'));
+    const mod = path.join(__dirname, '..', '..', 'LMexpress', 'modules');
+    const ns = _lmReadSource(path.join(mod, 'utils', '_namespace.js'));
+    const esc = _lmReadSource(path.join(mod, 'utils', 'html-escape.js'));
+    const helpers = _lmReadSource(path.join(mod, 'economy', 'economy-helpers.js'));
     const w = { legendmod: { freeCoinTimeLeft: () => 83000 }, application: {}, _lmUR: (k) => k };
     w.window = w;
-    vm.runInNewContext(helpers, w);
+    vm.runInNewContext(ns + '\n' + esc + '\n' + helpers, w);
     check('hourly bonus text: legendmod.freeCoinTimeLeft (83 s: 01:23)', typeof w.getHourlyBonusTimeLeftString === 'function' && w.getHourlyBonusTimeLeftString() === '01:23');
     w.legendmod.freeCoinTimeLeft = () => 0;
     check('hourly bonus text: ready at 0', w.getHourlyBonusTimeLeftString() === 'lmx.ui.readyBang');

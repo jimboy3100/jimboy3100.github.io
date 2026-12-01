@@ -54,17 +54,6 @@
    "LMexpress/modules/shop/shop-promo.js",
    "LMexpress/modules/shop/skin-shop-core.js"
   ],
-  "_lmUE": [
-   "LMexpress/modules/economy/economy-panel.js",
-   "LMexpress/modules/leagues/leagues-modal.js",
-   "LMexpress/modules/leagues/leagues-views.js"
-  ],
-  "_lmUR": [
-   "LMexpress/modules/economy/economy-panel.js",
-   "LMexpress/modules/leagues/leagues-core.js",
-   "LMexpress/modules/leagues/leagues-modal.js",
-   "LMexpress/modules/leagues/leagues-views.js"
-  ],
   "_msg": [
    "LMexpress/modules/shop/shop-auth-state.js",
    "LMexpress/modules/shop/shop-modal.js",
@@ -300,12 +289,6 @@
    "LMexpress/modules/shop/skin-config-resolver.js",
    "LMexpress/modules/shop/skin-shop-core.js"
   ],
-  "getTheme": [
-   "LMexpress/modules/economy/economy-panel.js",
-   "LMexpress/modules/leagues/leagues-core.js",
-   "LMexpress/modules/leagues/leagues-modal.js",
-   "LMexpress/modules/leagues/leagues-views.js"
-  ],
   "hasOwn": [
    "LMexpress/engine/gamepad.js",
    "LMexpress/modules/lab.js",
@@ -335,10 +318,6 @@
   "injectStyle": [
    "LMexpress/modules/discovery.js",
    "LMexpress/modules/hudeditor-ui.js"
-  ],
-  "injectStyles": [
-   "LMexpress/modules/leagues/leagues-modal.js",
-   "LMexpress/modules/leagues/leagues-views.js"
   ],
   "isNum": [
    "LMexpress/modules/practice-sim.js",

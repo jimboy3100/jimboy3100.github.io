@@ -23,23 +23,10 @@
     var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.economy = LM.economy || {};
 
-    /** @returns {Partial<LmModalTheme>} the modal theme ({} without one) */
-    function getTheme() {
-        return (LM.theme && typeof LM.theme.getModalTheme === 'function')
-            ? LM.theme.getModalTheme() : (typeof window.getShopTheme === 'function' ? window.getShopTheme() : {});
-    }
-
-    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
-    function _lmUR(k, v) {
-        if (typeof window._lmUR === 'function') return window._lmUR(k, v);
-        return typeof window.lmT === 'function' ? window.lmT(k, v) : String(k);
-    }
-
-    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
-    function _lmUE(k, v) {
-        if (typeof window._lmUE === 'function') return window._lmUE(k, v);
-        return String(_lmUR(k, v)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    }
+    /* Canonical owners (modal-chrome.js loads before economy-panel.js in lm_extended_ui.js) */
+    var getTheme = LM.theme.getModalTheme;
+    var _lmUR = window._lmUR;
+    var _lmUE = window._lmUE;
 
     /** @param {unknown} [currentLevel] the player's level (else agarioLEVEL / application.user.level) @returns {boolean | void} false: no config index yet */
     function renderAgarEconomyPanel(
