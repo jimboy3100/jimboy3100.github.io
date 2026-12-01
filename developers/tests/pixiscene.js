@@ -87,7 +87,11 @@ function el(tag) {
 }
 /* (a WebGL class of the page, for _lmPixiGlDrop) */
 class FakeProgram { }
-/* a fresh page: window, document with #canvas in a parent, and the render-pixi files merged */
+const init = R('LMexpress/engine/core/render/render-webgl-init.js');
+/* _lmGlOff of render-webgl-init.js (WebGL acceleration off on the page: the setting or ?renderer=canvas) */
+const glOffAt = init.indexOf('        _lmGlOff() {');
+const glOffSrc = glOffAt < 0 ? '' : init.slice(glOffAt, init.indexOf('\n        },\n', glOffAt) + 10);
+/* a fresh page: window, document with #canvas in a parent, the render-pixi files merged and _lmGlOff */
 function page(query, storage, settings) {
     const parent = el('div'), main = el('canvas');
     main.id = 'canvas';
@@ -101,6 +105,7 @@ function page(query, storage, settings) {
         defaultmapsettings: Object.assign({ webgl2Acceleration: true, glAntialias: true, pixiRenderer: true }, settings || {}),
         console: { warn: (...a) => notes.push(a.join(' ')), error: (...a) => notes.push(a.join(' ')), log() { } }, Promise, performance: { now: () => 0 }, LM: {}, WeakMap, Map });
     for (const f of ['render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
+    if (glOffSrc) vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + glOffSrc + '});', ctx);
     return { win, ctx, dr: win.drawRender, main, parent, ls, notes };
 }
 
@@ -140,7 +145,6 @@ check('storage blocked: the query decides, else the setting', page('?renderer=we
     page('', badLs, { pixiRenderer: false }).dr._lmPixiWanted() === false);
 
 /* setCanvas: the real method of render-webgl-init.js with stand-ins for what it calls */
-const init = R('LMexpress/engine/core/render/render-webgl-init.js');
 const scA = init.indexOf('        setCanvas() {'), scB = init.indexOf('\n        },\n', scA);
 const setCanvasSrc = init.slice(scA + 8, scB + 10);
 function runSetCanvas(query) {
@@ -154,6 +158,39 @@ function runSetCanvas(query) {
 let r = runSetCanvas('');
 check('setCanvas: the WebGL renderer always (it draws until PixiJS is ready), no PixiJS canvas yet',
     r.calls.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resetDeathScreen' && !r.pg.dr._lmPixi && !r.pg.dr._lmPixiWait && !r.pg.dr.pixiCanvas && r.pg.parent.children.length === 1);
+
+/* PM-3: ?renderer=canvas is a Canvas2D page: canUseWebGLScene (render-webgl-init.js) gives OFF as with
+ * WebGL acceleration off, the saved webgl2Acceleration is not changed, PixiJS is not loaded */
+{
+    const cuA = init.indexOf('        canUseWebGLScene(\n'), cuB = init.indexOf('\n        },\n', cuA);
+    const glwIds = vm.runInNewContext('({' + init.slice(init.indexOf('        GLW: {'), init.indexOf('        _lmNoGL(why) {')) + '})');
+    const canvasPage = (query) => {
+        const pg = page(query, makeStorage()), D3 = pg.dr, loads = [];
+        const M = vm.runInContext('({' + init.slice(cuA, cuB + 10) + '})', pg.ctx);
+        Object.defineProperties(D3, Object.getOwnPropertyDescriptors(M));
+        D3.GLW = glwIds.GLW;
+        D3._lmNoGL = function (why) { this._lmGlWhy = why; return false; };
+        D3.canvas = pg.main;
+        pg.win._lmLoader = { load: (k) => { loads.push(k); return new Promise(() => { }); } };
+        pg.ctx.setTimeout = () => 0;
+        let gate;
+        try { gate = D3.canUseWebGLScene([]) + ' ' + D3._lmGlWhy; } catch (e) { gate = 'threw'; }
+        D3._lmPixiTick(0);
+        D3._lmPixiTick(16);
+        return { pg, D3, gate, loads, off: typeof D3._lmGlOff === 'function' ? D3._lmGlOff() : 'none' };
+    };
+    const cv = canvasPage('?renderer=canvas');
+    check('PM-3: ?renderer=canvas: canUseWebGLScene gives OFF (Canvas2D frames), the saved webgl2Acceleration still on, PixiJS neither loaded nor given a canvas',
+        cv.gate === 'false ' + glwIds.GLW.OFF && cv.off === true && cv.pg.ctx.defaultmapsettings.webgl2Acceleration === true &&
+        cv.loads.length === 0 && !cv.D3._lmPixiWait && cv.pg.parent.children.length === 1, cv.gate + ' / ' + cv.off);
+    check('PM-3: no query, ?renderer=webgl or =pixi: WebGL acceleration as the setting says',
+        canvasPage('').off === false && canvasPage('?renderer=webgl').off === false && canvasPage('?renderer=pixi').off === false);
+    check('PM-3: every "acceleration off" test of the renderer files asks _lmGlOff (the setting itself read only there)',
+        ['render-frame.js', 'render-webgl-shaders.js', 'render-webgl-land.js', 'render-2d-overlays.js', 'render-pixi-init.js'].every((f) => {
+            const s = R('LMexpress/engine/core/render/' + f);
+            return /this\._lmGlOff\(\)/.test(s) && !/webgl2Acceleration/.test(s);
+        }));
+}
 
 /* the context-loss cooldown listener of initWebGL (render-webgl-shaders.js), run alone on a page:
  * (cooldown(pg)).call(D) registers it as initWebGL does for D.glCanvas */

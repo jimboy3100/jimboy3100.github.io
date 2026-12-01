@@ -3556,11 +3556,11 @@
                 /* its layers keep the Canvas2D order (sectors, borders and virus ranges under the
                  * food: render-pixi-fx.js); only what stays on #canvas is checked */
                 if (this._lmPixi.fxOk && this._lmPixiTextReady()) {
-                    if (defaultmapsettings.webgl2Acceleration === false || LM.gameMode === ':battleroyale' || (LM.Waves && LM.Waves.length)) return false;
+                    if (this._lmGlOff() || LM.gameMode === ':battleroyale' || (LM.Waves && LM.Waves.length)) return false;
                     if (!defaultmapsettings.borderGlow) return true;
                 }
             } else if (!gl || (gl.isContextLost && gl.isContextLost()) || !(s > 0)) return false;
-            if (defaultmapsettings.webgl2Acceleration === false || defaultmapsettings.showBgSectors || defaultmapsettings.virusesRange ||
+            if (this._lmGlOff() || defaultmapsettings.showBgSectors || defaultmapsettings.virusesRange ||
                 LM.gameMode === ':battleroyale' || (LM.Waves && LM.Waves.length)) return false;
             if (defaultmapsettings.showMapBorders && LM.mapOffsetFixed) {
                 var w = defaultSettings.bordersWidth || 20, lw = Math.max(w, 3 / Math.max(s, 0.001));

@@ -1428,6 +1428,15 @@
             );
         },
 
+        /* WebGL acceleration off on this page: Settings (webgl2Acceleration) off, or ?renderer=canvas,
+         * a Canvas2D page (_lmRendererQuery, render-pixi-init.js) that leaves the saved setting as it
+         * is. Every "acceleration off" test asks this: no GPU frame, glCanvas hidden (_lmGlFrameStart),
+         * no GPU food, lines or bubbles, PixiJS not loaded. */
+        _lmGlOff() {
+            return defaultmapsettings.webgl2Acceleration === false ||
+                (typeof this._lmRendererQuery === 'function' && this._lmRendererQuery() === 'canvas');
+        },
+
         canUseWebGLScene(
             cellsArray
         ) {
@@ -1479,12 +1488,10 @@
 
 
             /*
-             * User explicitly disabled raw WebGL2 acceleration.
+             * User explicitly disabled raw WebGL2 acceleration (or ?renderer=canvas: _lmGlOff).
              */
             if (
-                defaultmapsettings
-                    .webgl2Acceleration ===
-                false
+                this._lmGlOff()
             ) {
                 return this._lmNoGL(this.GLW.OFF);
             }

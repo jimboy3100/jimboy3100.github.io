@@ -303,7 +303,7 @@ var LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));
  * setting has a range or choices. */
 /** @type {Readonly<Record<LmSettingKey, LmSettingRule>>} */
 var LM_SETTINGS_SCHEMA = Object.freeze({
-    webgl2Acceleration: { owner: 'graphics', consumers: ['render-2d-overlays', 'render-frame', 'render-webgl-init', 'render-webgl-land', 'render-webgl-shaders', 'render-pixi-init'] },
+    webgl2Acceleration: { owner: 'graphics', consumers: ['render-webgl-init'] },
     jellyPhisycs: { owner: 'graphics', consumers: ['app-menu', 'render-el-map', 'render-frame', 'render-webgl-cells', 'render-pixi-cells', 'render-webgl-init', 'render-webgl-shapes', 'render-webgl-text', 'map-settings', 'cell-model', 'auto-join'] },
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu', 'render-webgl-cells', 'map-settings', 'cell-model', 'world-cell-updates'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'settings-theme'] },

@@ -742,6 +742,8 @@ interface DrawRender {
     initOverlayCanvas(): void;
     /* padding: world units around the view (none: 250) */
     _isCellInsideFrame(cell: LmCell | null | undefined, padding?: number): boolean;
+    /* WebGL acceleration off on this page: the setting, or ?renderer=canvas (the saved setting unchanged) */
+    _lmGlOff(): boolean;
     /* the cells of this frame can be drawn by WebGL (else why: _lmGlWhy, a GLW value) */
     canUseWebGLScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
     /* why WebGL did not draw a frame (diagnostics); GLW_IDS: their names */

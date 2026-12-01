@@ -67,7 +67,9 @@ the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md
 PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`) draws the GPU scene for every player unless the
 Settings switch "Renderer: PixiJS" (`pixiRenderer`, with Anti-aliasing) is off: then WebGL2 as before.
 `?renderer=pixi`, `=webgl` or `=canvas` chooses over the setting for that page only (not stored; the
-Settings switch changed on the page decides again; `canvas` is the WebGL renderer, as before). A choice
+Settings switch changed on the page decides again). `canvas` is a Canvas2D page: WebGL acceleration off
+for it (`_lmGlOff`, which every "acceleration off" test asks; the saved `webgl2Acceleration` is not
+changed), so neither WebGL frames nor PixiJS. A choice
 an older version stored in `localStorage.lmRenderer` counts once, for the next page without a query,
 and is removed.
 

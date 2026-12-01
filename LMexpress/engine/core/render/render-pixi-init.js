@@ -7,8 +7,9 @@
     window._lmMergeDescriptors(drawRender, {
         /* The default renderer is PixiJS. Settings "Renderer: PixiJS" (pixiRenderer) off: WebGL.
          * ?renderer=pixi, =webgl or =canvas chooses for this page only, over the setting (not stored:
-         * the next page without it follows the setting again; =canvas is the WebGL renderer with its
-         * Canvas2D frames, as before).
+         * the next page without it follows the setting again). =canvas is a Canvas2D page: WebGL
+         * acceleration off for it (_lmGlOff, render-webgl-init.js; the saved setting is not changed), so
+         * PixiJS is not loaded either.
          *
          * setCanvas always sets up the WebGL renderer: it draws until PixiJS is ready. PixiJS
          * (LMexpress/vendor/pixi-8.23.0.min.js) is loaded by the feature loader (L.load('pixi')) on the
@@ -117,7 +118,7 @@
                 if (!this._lmPixiSetCanvas()) return;
                 W = this._lmPixiWait;
             }
-            if (W.state === 'idle' && defaultmapsettings.webgl2Acceleration !== false) this._lmPixiStart();
+            if (W.state === 'idle' && !this._lmGlOff()) this._lmPixiStart();
             if (W.state === 'made') {
                 this._lmPixiAdopt(W);
                 if (this._lmPixi === W) this._lmPixiFrameStart();
@@ -577,7 +578,7 @@
         /* the PixiJS scene can be drawn this frame */
         _lmPixiActive() {
             var P = this._lmPixi;
-            return !!(P && P.state === 'ready' && !P.lost && defaultmapsettings.webgl2Acceleration !== false);
+            return !!(P && P.state === 'ready' && !P.lost && !this._lmGlOff());
         },
         /* canUseWebGLScene with PixiJS chosen: 0 when its cell scene may be tried, else the reason */
         _lmPixiCan() {

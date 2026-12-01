@@ -2358,7 +2358,7 @@
             /* PixiJS: loaded beside WebGL, adopted, dropped, or its layers start empty (render-pixi-init.js) */
             if (this._lmPixiTick) this._lmPixiTick(now);
             var gl = this.gl;
-            if (defaultmapsettings.webgl2Acceleration === false) {
+            if (this._lmGlOff()) {
                 if (!this._lmGlHidden && this.glCanvas) {
                     if (gl) {
                         gl.clearColor(0, 0, 0, 0.0);
