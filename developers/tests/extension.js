@@ -23,7 +23,14 @@ function run(pathname, stored, enabled, opts) {
     const pages = [];
     let asked = [], saved = null;
     const timers = [];
-    const runTimers = () => { while (timers.length) { const t = timers.shift(); if (t.f) t.f(); } };
+    // Normal simulated traffic runs the short cache/retry timers; long watchdogs are advanced explicitly.
+    const runTimers = (max = 2000) => {
+        for (let i = 0; i < 50; i++) {
+            const index = timers.findIndex(t => t.f && t.ms <= max);
+            if (index < 0) break;
+            const t = timers.splice(index, 1)[0]; t.f();
+        }
+    };
     const docEl = {
         set innerHTML(v) { log.push('clear'); },
         appendChild() { log.push('loading'); },
@@ -34,7 +41,7 @@ function run(pathname, stored, enabled, opts) {
     const ctx = {
         console: { log() { }, error() { } }, JSON, Object, String, Number, Date, parseInt, navigator: { language: 'en-US' },
         performance: { timeOrigin: 1700000000123.5 },
-        setTimeout: (f) => { const t = { f }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.f = null; },
+        setTimeout: (f, ms) => { const t = { f, ms }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.f = null; },
         location: { pathname, search, hash, href: 'https://agar.io' + pathname + search + hash, reload() { log.push('reload'); } },
         history: { state: null, replaceState: (s, t, u) => { log.push('replace ' + u); ctx.location.href = 'https://agar.io' + u; } },
         localStorage: { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); } },
@@ -50,9 +57,14 @@ function run(pathname, stored, enabled, opts) {
         chrome: {
             runtime: {
                 getManifest: () => ({ version: '1.8.4' }), lastError: null,
-                sendMessage: (m, cb) => { log.push(m.type); if (m.type === 'syncRules') cb(opts.ruleResponse || { on: false }); else msgCb = cb; }
+                sendMessage: (m, cb) => {
+                    log.push(m.type);
+                    if (opts.messageThrows) throw Error('Extension context invalidated');
+                    if (m.type === 'syncRules') { if (!opts.ruleSilent) cb(opts.ruleResponse || { on: false }); }
+                    else msgCb = cb;
+                }
             },
-            storage: { local: { get: (d, cb) => { storageCb = cb; asked = Object.keys(d); }, set: (o) => { if ('release-2' in o) { log.push('save'); saved = o; } }, remove: (k, cb) => { log.push('drop'); if (cb) cb(); } } }
+            storage: { local: { get: (d, cb) => { if (opts.storageThrows) throw Error('Extension context invalidated'); storageCb = cb; asked = Object.keys(d); }, set: (o) => { if ('release-2' in o) { log.push('save'); saved = o; } }, remove: (k, cb) => { log.push('drop'); if (opts.removeThrows) throw Error('Storage unavailable'); if (cb && !opts.removeSilent) cb(); } } }
         }
     };
     ctx.window = ctx;
@@ -67,19 +79,21 @@ function run(pathname, stored, enabled, opts) {
     vm.runInContext(texts, ctx);
     vm.runInContext(src, ctx);
     const sync = log.slice();
-    if (storageCb) {
+    if (storageCb && !opts.storageSilent) {
         if (opts.storageError) ctx.chrome.runtime.lastError = { message: 'storage unavailable' };
         storageCb(opts.storageError ? undefined : { enabled: enabled, 'release-2': opts.release === undefined ? null : opts.release });
         ctx.chrome.runtime.lastError = null;
     }
     if (opts.slow) runTimers();
+    if (opts.storageSilent || opts.ruleSilent || opts.messageSilent) runTimers(35000);
+    if (opts.messageThrows) runTimers();
     /* the downloads: the failed ones, each followed by the timer of the next try */
     for (let i = 0; i < 4 && msgCb; i++) {
         const cb = msgCb; msgCb = null;
         cb(fails-- > 0 ? { error: 'status 503' } : { data: opts.data === undefined ? '<html><head><script src="https://www.legendmod.ml/LMexpress/LMexpress.js?v=3.700"></script></head><body>LEGEND' + 'x'.repeat(1200) + '</body></html>' : opts.data });
         runTimers();
     }
-    return { log, sync, ls, ss, written, pages, ctx, asked, saved: () => saved, attr: () => attr, fire: (t) => docListeners[t] && docListeners[t](), boot: () => JSON.parse(ss['lmx-boot'] || '{}') };
+    return { log, sync, ls, ss, written, pages, ctx, asked, tick: runTimers, saved: () => saved, attr: () => attr, fire: (t) => docListeners[t] && docListeners[t](), boot: () => JSON.parse(ss['lmx-boot'] || '{}') };
 }
 const ORIGIN = 1700000000123.5;
 
@@ -119,6 +133,16 @@ r = run('/legendmod', { lmExpressEnabled: '0' }, false, { ruleResponse: { on: tr
 check('switch changed during disable: reload with the current enabled mirror', r.ls.lmExpressEnabled === '1' && r.log.includes('reload'));
 r = run('/', {}, true, { storageError: true });
 check('storage failure after takeover: visible failure rather than a blank page', /extension-storage-unavailable/.test(r.written) && r.boot().states.some(s => s[0] === 'FAILED') && !r.log.includes('fetch'));
+r = run('/', {}, true, { storageThrows: true });
+check('synchronous storage failure also produces visible recovery', /extension-storage-unavailable/.test(r.written) && !r.log.includes('fetch'));
+r = run('/', {}, true, { storageSilent: true });
+check('missing storage callback has a bounded failure', /extension-storage-unavailable/.test(r.written) && !r.log.includes('fetch'));
+r = run('/legendmod', { lmExpressEnabled: '0' }, false, { ruleSilent: true });
+check('missing rules callback has a bounded failure and never navigates', /extension-rules-unavailable/.test(r.written) && r.ctx.location.href === 'https://agar.io/legendmod');
+r = run('/', {}, true, { messageThrows: true });
+check('invalidated messaging context retries once and fails visibly', r.log.filter(x => x === 'fetch').length === 2 && /extension-context-unavailable/.test(r.written));
+r = run('/', {}, true, { messageSilent: true });
+check('missing fetch callbacks retry once and ignore late success', r.log.filter(x => x === 'fetch').length === 2 && /extension-response-timeout/.test(r.written) && !/LEGEND/.test(r.written));
 r = run('/legendmod/', { lmExpressEnabled: '0' }, false, { search: '?sip=x', hash: '#h', session: { lmExpressLeft: String(Date.now()) } });
 check('...at most once in 10 s (a rule that could not be switched off makes no loop)', r.log.length === 0);
 r = run('/legendmod/', { lmExpressEnabled: '1' }, true, { session: { 'lmx-vanilla': 'go:' + Date.now() } });
@@ -163,6 +187,13 @@ check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the u
 }
 r.fire('lmx-init-ok');
 check('...READY when init ran', stages(r) === 'ROUTING TAKEOVER LOADING INITIALIZING READY');
+r.tick(135000);
+check('readiness watchdog is cancelled after a valid signal', / READY$/.test(stages(r)));
+r = run('/', {}, true);
+r.tick(135000);
+check('missing readiness signal is diagnosed without rewriting or reloading', / FAILED$/.test(stages(r)) && r.boot().info === 'init signal timeout' && r.pages.length === 2 && !r.log.includes('reload'));
+r.fire('lmx-init-ok');
+check('late readiness signal can recover the diagnostic', / READY$/.test(stages(r)));
 r = run('/', {}, true);
 r.fire('lmx-init-missing');
 check('...FAILED (init missing) when LMexpress.js did not load', / FAILED$/.test(stages(r)) && r.boot().info === 'init missing');
@@ -250,9 +281,21 @@ check('empty successful download: same bounded failure, no invalid init', r.log.
 r = run('/', {}, true, { release: savedRelease('CACHEDPAGE'), fails: 5 });
 r.fire('lmx-init-missing');
 check('release cache: a saved release that does not start the mod is dropped and the page loaded once more', r.log.slice(-2).join() === 'drop,reload' && / RECOVERY$/.test(stages(r)) && r.boot().info === 'cache');
+r = run('/', {}, true, { release: savedRelease('CACHEDPAGE'), fails: 5, removeThrows: true });
+r.fire('lmx-init-missing');
+check('cache removal exception does not trigger a futile reload', !r.log.includes('reload') && r.boot().info === 'cache removal unavailable');
+r = run('/', {}, true, { release: savedRelease('CACHEDPAGE'), fails: 5, removeSilent: true });
+r.fire('lmx-init-missing'); r.tick(10000);
+check('cache removal timeout is bounded without a futile reload', !r.log.includes('reload') && r.boot().info === 'cache removal unavailable');
 r = run('/', {}, true, { release: savedRelease('CACHEDPAGE'), fails: 5, session: { lmExpressCacheReload: String(Date.now()) } });
 r.fire('lmx-init-missing');
 check('...at most once in 10 s (no reload loop): dropped, FAILED', r.log.indexOf('reload') < 0 && r.log.indexOf('drop') >= 0 && / FAILED$/.test(stages(r)));
+r = run('/', {}, true, { release: savedRelease('CACHEDPAGE'), fails: 5, session: { lmExpressCacheReload: String(Date.now() - 130000), lmExpressCacheRecoveryPending: '1' } });
+r.fire('lmx-init-missing');
+check('cache recovery remains bounded even after a two-minute init failure', !r.log.includes('reload') && / FAILED$/.test(stages(r)));
+r = run('/', {}, true, { session: { lmExpressCacheRecoveryPending: '1' } });
+r.fire('lmx-init-ok');
+check('successful init re-arms future cache recovery', !r.ss.lmExpressCacheRecoveryPending && / READY$/.test(stages(r)));
 r = run('/', {}, true, { data: FRESH });
 r.fire('lmx-init-missing');
 check('...a downloaded page that does not start: no reload, nothing dropped', r.log.indexOf('reload') < 0 && r.log.indexOf('drop') < 0 && / FAILED$/.test(stages(r)));

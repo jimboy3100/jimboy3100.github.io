@@ -232,9 +232,36 @@ if (!alreadyMine && !otherLoaderOwned && !vanilla && (isLegendPath || isCaptchaP
     if (isLegendPath) showLoading();
 }
 
+/* Browser callbacks can fail synchronously (an invalidated extension context), return lastError,
+ * or disappear when a worker is stopped. Settle once and ignore a response arriving after the deadline. */
+function extensionCall(invoke, timeoutMs, callback) {
+    let settled = false;
+    const finish = (result, problem) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        callback(result, problem);
+    };
+    const timer = setTimeout(() => finish(null, 'extension-response-timeout'), timeoutMs);
+    try {
+        invoke((result) => {
+            let problem = '';
+            try { const error = chrome.runtime.lastError; if (error) problem = error.message || 'extension-api-error'; }
+            catch (e) { problem = 'extension-context-unavailable'; }
+            finish(result, problem);
+        });
+    } catch (e) {
+        if (settled) throw e;
+        finish(null, 'extension-context-unavailable');
+    }
+}
+function extensionMessage(message, timeoutMs, callback) {
+    extensionCall((done) => chrome.runtime.sendMessage(message, done), timeoutMs, callback);
+}
+
 /* the saved release comes with the switch (one answer), on the Legend page only */
-chrome.storage.local.get(isLegendPath ? { enabled: true, [CACHE_KEY]: null } : { enabled: true }, (result) => {
-    if (chrome.runtime.lastError || !result) {
+extensionCall((done) => chrome.storage.local.get(isLegendPath ? { enabled: true, [CACHE_KEY]: null } : { enabled: true }, done), 10000, (result, storageProblem) => {
+    if (storageProblem || !result) {
         const problem = 'extension-storage-unavailable';
         if (stopped) { go('FAILED', problem); showLoadError(location.href, problem); }
         return;
@@ -254,20 +281,20 @@ chrome.storage.local.get(isLegendPath ? { enabled: true, [CACHE_KEY]: null } : {
              * in 10 s, so a rule that could not be switched off never makes a reload loop */
             const target = 'https://agar.io/' + (path === '/legendmod/' ? location.search : '') + location.hash;
             if (stopped) go('RECOVERY', 'switched off');
-            if (!recentlyDone('lmExpressLeft')) chrome.runtime.sendMessage({ type: 'syncRules' }, (response) => {
-                if (!chrome.runtime.lastError && response && response.on === false) {
+            if (!recentlyDone('lmExpressLeft')) extensionMessage({ type: 'syncRules' }, 10000, (response, problem) => {
+                if (!problem && response && response.on === false) {
                     location.href = target;
                     return;
                 }
                 try { sessionStorage.removeItem('lmExpressLeft'); } catch (e) { }
-                if (response && response.on === true && !chrome.runtime.lastError) {
+                if (response && response.on === true && !problem) {
                     try { localStorage.setItem(ENABLED_KEY, '1'); } catch (e) { }
                     location.reload();
                     return;
                 }
-                const problem = 'extension-rules-unavailable';
-                go('FAILED', problem);
-                showLoadError(location.href, problem);
+                const reason = 'extension-rules-unavailable';
+                go('FAILED', reason);
+                showLoadError(location.href, reason);
             });
         } else if (stopped) {
             /* stopped on an out-of-date "on": agar.io's page again, now left alone */
@@ -376,8 +403,10 @@ function saveRelease(release) {
     try { chrome.storage.local.set({ [CACHE_KEY]: release }, () => { void chrome.runtime.lastError; }); } catch (e) { }
 }
 function dropRelease(then) {
-    try { chrome.storage.local.remove(CACHE_KEY, () => { void chrome.runtime.lastError; if (then) then(); }); return; } catch (e) { }
-    if (then) then();
+    extensionCall((done) => chrome.storage.local.remove(CACHE_KEY, done), 10000, (_, problem) => {
+        if (problem) console.error('[LMexpress] Could not remove cached release: ' + problem);
+        if (then) then(problem);
+    });
 }
 
 /*
@@ -418,14 +447,13 @@ function loadPage(pageUrl, isLegendPage, saved) {
     if (recent) wait = setTimeout(() => write(cached.html, 'cache', cached), LMX_FRESH_WAIT_MS);
     const attempt = () => {
         go('LOADING', tries++ ? 'retry' : '');
-        chrome.runtime.sendMessage({ type: 'fetch', url: pageUrl }, (response) => {
+        extensionMessage({ type: 'fetch', url: pageUrl }, 35000, (response, transportProblem) => {
             /* lastError: the background worker could not answer (e.g. the extension was just reloaded) */
             const fresh = isLegendPage && response && !response.error ? lmxMakeRelease(response.data, pageUrl) : null;
-            const problem = chrome.runtime.lastError ? chrome.runtime.lastError.message
-                : !response ? text('lmx.ext.noAnswer')
+            const problem = transportProblem || (!response ? text('lmx.ext.noAnswer')
                 : response.error ? response.error
                 : isLegendPage && !fresh ? 'invalid-legend-page'
-                : '';
+                : '');
             if (problem) {
                 if (written) return;
                 console.error('[LMexpress] Could not load page ' + pageUrl + ' (' + problem + ')');
@@ -462,19 +490,42 @@ function writeLegendPage(html, source) {
     /* document.open() dropped every listener, so they are added after the write (the call comes after the
      * page's script files: it has not run yet) */
     let settled = false;
+    // The page's signal normally arrives within two minutes. If the injected init call never
+    // executes, report a diagnostic without rewriting or reloading a potentially active page.
+    const readinessTimer = setTimeout(() => {
+        if (settled) return;
+        const reason = 'init signal timeout';
+        go('FAILED', reason);
+        console.error('[LMexpress] ' + reason);
+        // If a valid signal comes later, it can still update the diagnostic to READY.
+    }, 135000);
     const started = (ok) => {
         if (settled) return;
         settled = true;
+        clearTimeout(readinessTimer);
         if (ok) {
+            try { sessionStorage.removeItem('lmExpressCacheRecoveryPending'); } catch (e) { }
             go('READY');
             return;
         }
         /* a saved page that does not start the mod: dropped, and the page loaded once more from the server
          * (at most once in 10 s) */
         if (source !== 'network') {
-            if (!recentlyDone('lmExpressCacheReload')) {
+            // A failed init can take two minutes, so a ten-second guard alone permits a reload loop.
+            // Permit one automatic cache recovery until a successful init clears the pending marker.
+            let recoveryAllowed = false;
+            try {
+                if (!sessionStorage.getItem('lmExpressCacheRecoveryPending') && !recentlyDone('lmExpressCacheReload')) {
+                    sessionStorage.setItem('lmExpressCacheRecoveryPending', '1');
+                    recoveryAllowed = true;
+                }
+            } catch (e) { }
+            if (recoveryAllowed) {
                 go('RECOVERY', 'cache');
-                dropRelease(() => location.reload());
+                dropRelease((problem) => {
+                    if (problem) { go('FAILED', 'cache removal unavailable'); return; }
+                    location.reload();
+                });
                 return;
             }
             dropRelease();
