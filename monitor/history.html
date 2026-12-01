@@ -366,9 +366,13 @@
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
     <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=9023130d1533" data-areas="site-monitor-history" charset="utf-8"></script>
+    <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
+    <link rel="stylesheet" href="/css/website/public-monitor.css?v=e148b0db09f4">
+    <script src="/lib/lm-public-site.js?v=a502f4d7fa57"></script>
+    <script src="/lib/lm-public-monitor.js?v=2b0c54b5fe8c"></script>
 </head>
-<body>
-    <div id="main-content" style="display:none;">
+<body class="lm-monitor lm-monitor-history">
+    <main id="main-content" style="display:none;">
 
     <div class="header">
         <div class="header-left">
@@ -376,48 +380,52 @@
             <h1 data-i18n-html="site.monitor.history.legendModPlayerHistory">Legend <span>Mod</span> — Player History</h1>
         </div>
         <div class="nav-links">
-            <span data-lm-lang-picker></span>
+            <span data-lm-lang-picker></span><button type="button" class="lm-monitor-theme" id="lm-monitor-theme" aria-label="Toggle theme"></button>
             <a data-i18n="site.monitor.history.live" href="index.html">Live</a>
-            <a data-i18n="site.monitor.history.history" href="history.html" class="active">History</a>
+            <a data-i18n="site.monitor.history.history" href="history.html" class="active" aria-current="page">History</a>
         </div>
     </div>
 
     <!-- Stats -->
     <div class="stats-row" style="padding-top:16px;">
-        <div class="stat-card">
+        <div class="stat-card"><svg class="lm-monitor-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.9"/><circle cx="9" cy="7" r="4"/></svg>
             <div data-i18n="site.monitor.history.totalPlayers" class="label">Total Players</div>
             <div class="value green" id="stat-players">—</div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card"><svg class="lm-monitor-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.1M7 17.5h.1M11 6.5h6M11 17.5h6"/></svg>
             <div data-i18n="site.monitor.history.totalSessions" class="label">Total Sessions</div>
             <div class="value blue" id="stat-sessions">—</div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card"><svg class="lm-monitor-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
             <div data-i18n="site.monitor.history.totalEvents" class="label">Total Events</div>
             <div class="value purple" id="stat-events">—</div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card"><svg class="lm-monitor-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
             <div data-i18n="site.monitor.history.avgSession" class="label">Avg Session</div>
             <div class="value orange" id="stat-avgsession">—</div>
+        </div>
+        <div class="stat-card lm-total-time"><svg class="lm-monitor-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <div data-i18n="site.monitor.history.totalPlayTime" class="label">Total Play Time:</div>
+            <div class="value green" id="stat-playtime">&mdash;</div>
         </div>
     </div>
 
     <!-- Search Panel -->
     <div class="search-panel">
         <div class="search-group">
-            <label data-i18n="site.monitor.history.searchNickNameAgar">Search (nick, name, Agar ID)</label>
+            <label for="search-q" data-i18n="site.monitor.history.searchNickNameAgar">Search (nick, name, Agar ID)</label>
             <input data-i18n-placeholder="site.monitor.history.eGDziebryYauhen" type="search" id="search-q" name="lm-history-search" placeholder="e.g. DZIEBRY, Yauhen, agar_38289..." autocomplete="off" role="searchbox">
         </div>
         <div class="search-group">
-            <label data-i18n="site.monitor.history.from">From</label>
+            <label for="search-from" data-i18n="site.monitor.history.from">From</label>
             <input type="datetime-local" id="search-from">
         </div>
         <div class="search-group">
-            <label data-i18n="site.monitor.history.to">To</label>
+            <label for="search-to" data-i18n="site.monitor.history.to">To</label>
             <input type="datetime-local" id="search-to">
         </div>
         <div class="search-group">
-            <label data-i18n="site.monitor.history.region">Region</label>
+            <label for="search-region" data-i18n="site.monitor.history.region">Region</label>
             <select id="search-region">
                 <option value="" data-i18n="site.monitor.history.all">All</option>
                 <option value="EU-London">EU-London</option>
@@ -439,6 +447,15 @@
 
     <!-- Results: Player List (shown on text search) -->
     <div class="table-wrap" id="results-section">
+        <section class="lm-duration-chart" id="lm-history-durations" hidden>
+            <div class="lm-duration-header"><h2 data-i18n="site.monitor.history.duration">Duration</h2><span><span data-i18n="site.monitor.history.sessions">Sessions</span>: <strong class="lm-duration-total"></strong></span></div>
+            <div class="lm-duration-grid">
+                <div class="lm-duration-row"><span>&lt;5 min</span><strong>0</strong><span class="lm-duration-percent"></span><div class="lm-duration-track" aria-hidden="true"><div class="lm-duration-bar"></div></div></div>
+                <div class="lm-duration-row"><span>5&ndash;&lt;15 min</span><strong>0</strong><span class="lm-duration-percent"></span><div class="lm-duration-track" aria-hidden="true"><div class="lm-duration-bar"></div></div></div>
+                <div class="lm-duration-row"><span>15&ndash;&lt;60 min</span><strong>0</strong><span class="lm-duration-percent"></span><div class="lm-duration-track" aria-hidden="true"><div class="lm-duration-bar"></div></div></div>
+                <div class="lm-duration-row"><span>60+ min</span><strong>0</strong><span class="lm-duration-percent"></span><div class="lm-duration-track" aria-hidden="true"><div class="lm-duration-bar"></div></div></div>
+            </div>
+        </section>
         <div class="table-container">
             <table>
                 <thead>
@@ -496,7 +513,7 @@
         <a href="https://www.legendmod.ml">legendmod.ml</a>
     </div>
 
-    </div><!-- end main-content -->
+    </main><!-- end main-content -->
 
     <!-- Login overlay -->
     <div id="login-overlay">
@@ -803,6 +820,7 @@ async function loadStats() {
         document.getElementById('stat-events').textContent = data.total_events || 0;
         const avgSecs = (data.total_sessions > 0) ? Math.round((data.total_play_secs || 0) / data.total_sessions) : 0;
         document.getElementById('stat-avgsession').textContent = formatDuration(avgSecs);
+        document.getElementById('stat-playtime').textContent = formatDuration(data.total_play_secs || 0);
     } catch (e) {
         console.error('Stats load failed:', e);
     }
@@ -812,6 +830,7 @@ async function loadStats() {
 document.getElementById('btn-search').addEventListener('click', doSearch);
 document.getElementById('search-q').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
 document.getElementById('btn-clear').addEventListener('click', () => {
+    LMMonitorView.durations(null);
     document.getElementById('search-q').value = '';
     document.getElementById('search-from').value = '';
     document.getElementById('search-to').value = '';
@@ -834,6 +853,7 @@ function showSection(section) {
 }
 
 async function doSearch() {
+    LMMonitorView.durations(null);
     const q = document.getElementById('search-q').value.trim();
     const fromEl = document.getElementById('search-from').value;
     const toEl = document.getElementById('search-to').value;
@@ -887,6 +907,7 @@ async function doSearch() {
 function renderResultsPage() {
     if (!lastSearchResults) return;
     const { type, data } = lastSearchResults;
+    LMMonitorView.durations(type === 'sessions' ? data : null);
     lmMonLearnTags(data);
     const tbody = document.getElementById('results-body');
     const start = resultsPage * PAGE_SIZE;
