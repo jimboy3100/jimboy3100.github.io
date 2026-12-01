@@ -360,6 +360,31 @@ b = adopted();
     check('PX-3: back to WebGL: the overlay element shown again', ov.style.filter === '' && !b.D._lmPixi);
 }
 
+/* PX-4: every food list of a frame shows: with multibox food the units' pellets, then a not yet verified
+ * unit's draw-only list (two lists that are not LM.food); gridGl drew each at once */
+b = adopted();
+{
+    const P4 = b.D._lmPixi, mk = () => ({ S: { n: 0, data: null }, buf: { data: null, update() { } }, geom: { instanceCount: 0 }, mesh: { visible: false } });
+    P4.food = [mk(), mk()];
+    P4.canvas.width = 1000;
+    P4.foodU = { uniforms: { u_viewCenter: [0, 0], u_viewScale: [0, 0] }, update() { } };
+    Object.assign(b.D, { canvasWidth: 1000, canvasHeight: 500, scale: 1, camX: 0, camY: 0 });
+    b.D._lmPixiFoodMesh = () => mk();
+    const LMfood = [];
+    b.D._lmFoodPrep = (list) => { b.D._lmFoodMain = list === LMfood; return { list }; };
+    b.D._lmFoodFill = (T, S) => { S.n = T.list.length; S.data = new Float32Array(S.n * 7); return true; };
+    const shown = () => P4.food.reduce((n, F) => n + (F.mesh.visible ? F.geom.instanceCount : 0), 0);
+    b.D.drawPixiFood(new Array(900).fill(0));
+    b.D.drawPixiFood(new Array(12).fill(0));
+    const f1 = shown();
+    P4.parts = P4.food.map((F) => F.mesh);
+    b.D._lmPixiTick(40);
+    b.D.drawPixiFood(new Array(900).fill(0));
+    b.D.drawPixiFood(new Array(12).fill(0));
+    check('PX-4: two food lists that are not LM.food in a frame: both drawn (900 + 12 pellets), again in the next frame (no mesh more)',
+        f1 === 912 && shown() === 912 && P4.food.length === 3, f1 + ' / ' + shown() + ' / ' + P4.food.length);
+}
+
 /* PX-1: a frame PixiJS fails to draw (renderer.render, the bridge or slot uploads throw): not PixiJS again */
 b = adopted();
 b.D._lmPixi.bridge = { sprite: { visible: false } };

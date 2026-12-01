@@ -573,6 +573,8 @@
             /* the skin arrays: made again after WebGL was off for a while (_lmGlSkinRelease) */
             if (P.skins && !this.glSkinArray && this._lmPixiActive()) this._lmPixiSkinsMake();
             P.ringN = 0;
+            /* the food lists of the frame other than LM.food take meshes 1, 2, ... (drawPixiFood) */
+            P.foodK = 0;
             P.ringPx = 0;
         },
         /* after renderFrame (render()): the stage drawn once; #canvas is seen through the bridge. A frame

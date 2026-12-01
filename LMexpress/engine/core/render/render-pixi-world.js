@@ -143,30 +143,11 @@
                 u_pad: { value: 0, type: 'f32' },
                 u_px: { value: 0, type: 'f32' }
             });
-            /* slot 0: LM.food, kept between frames; 1: any other list (as _lmFoodSlot) */
-            P.food = [0, 1].map(function (k) {
-                var S = { ver: -1, n: 0, data: null, x0: 0, y0: 0, x1: 0, y1: 0 };
-                var buf = new X.Buffer({ data: new Float32Array(8192 * 7), usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
-                var inst = function (offset, format) { return { buffer: buf, format: format, stride: 28, offset: offset, instance: true }; };
-                var geom = new X.Geometry({
-                    attributes: {
-                        a_unitPosition: { buffer: quad, format: 'float32x2' },
-                        i_center: inst(0, 'float32x2'),
-                        i_radius: inst(8, 'float32'),
-                        i_color: inst(12, 'float32x4')
-                    },
-                    topology: 'triangle-strip'
-                });
-                geom.instanceCount = 0;
-                var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: fprog, resources: { lmFood: P.foodU } }) });
-                m.blendMode = 'normal-npm';
-                m.state = X.State.for2d();
-                m.label = 'lm-food-' + k;
-                m.visible = false;
-                P.layers.food.addChild(m);
-                P.parts.push(m);
-                return { S: S, buf: buf, geom: geom, mesh: m };
-            });
+            /* slot 0: LM.food, kept between frames; 1, 2, ...: the other lists of a frame in call
+             * order (as _lmFoodSlot; made when a frame first needs one: _lmPixiFoodMesh) */
+            P.foodProg = fprog;
+            P.foodQuad = quad;
+            P.food = [this._lmPixiFoodMesh(P, 0), this._lmPixiFoodMesh(P, 1)];
             /* helper rings (_lmGridRingsBatch): the GLSL of ensureGridHelperRings, one pool entry per
              * batch call of a frame (its solid and dashed mesh share the geometry), in call order */
             var R = this._lmGlslHelperRings(), Rp = this._lmPixiRingPad(R);
@@ -421,14 +402,44 @@
             this._lmGridGlClear = true;
             return true;
         },
-        /* drawFoodWebGL with PixiJS: the pellets of list (false: Canvas draws the list) */
+        /* a food mesh (k 0: LM.food; else one more list of the frame), in the food layer */
+        _lmPixiFoodMesh(P, k) {
+            var X = window.PIXI, quad = P.foodQuad;
+            var S = { ver: -1, n: 0, data: null, x0: 0, y0: 0, x1: 0, y1: 0 };
+            var buf = new X.Buffer({ data: new Float32Array(8192 * 7), usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+            var inst = function (offset, format) { return { buffer: buf, format: format, stride: 28, offset: offset, instance: true }; };
+            var geom = new X.Geometry({
+                attributes: {
+                    a_unitPosition: { buffer: quad, format: 'float32x2' },
+                    i_center: inst(0, 'float32x2'),
+                    i_radius: inst(8, 'float32'),
+                    i_color: inst(12, 'float32x4')
+                },
+                topology: 'triangle-strip'
+            });
+            geom.instanceCount = 0;
+            var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: P.foodProg, resources: { lmFood: P.foodU } }) });
+            m.blendMode = 'normal-npm';
+            m.state = X.State.for2d();
+            m.label = 'lm-food-' + k;
+            m.visible = false;
+            P.layers.food.addChild(m);
+            P.parts.push(m);
+            return { S: S, buf: buf, geom: geom, mesh: m };
+        },
+        /* One food list (drawFoodWebGL with PixiJS). LM.food has mesh 0; every other list of the frame
+         * (with multibox food: every unit's pellets, then the not yet verified unit's draw-only list)
+         * a mesh of its own in call order (P.foodK, reset at the frame start), so all of them show,
+         * as each gridGl draw did. false: Canvas draws the list. */
         drawPixiFood(list) {
             var P = this._lmPixi, s = this.scale, cx = this.camX, cy = this.camY;
             if (!P || !P.food || !this._lmPixiActive() || !(s > 0) || !Number.isFinite(cx) || !Number.isFinite(cy)) return false;
             if (!list || !list.length) return true;
             var T = this._lmFoodPrep(list);
             if (!T) return false;
-            var Fd = P.food[this._lmFoodMain ? 0 : 1], S = Fd.S;
+            var fk = 0;
+            if (!this._lmFoodMain) fk = P.foodK = (P.foodK || 0) + 1;
+            var Fd = P.food[fk] || (P.food[fk] = this._lmPixiFoodMesh(P, fk)), S = Fd.S;
             if (this._lmFoodFill(T, S) && S.n > 0) {
                 /* S.data grows in _lmFoodInst: a new array is uploaded whole, else only the pellets */
                 if (Fd.buf.data !== S.data) Fd.buf.data = S.data;
