@@ -954,6 +954,8 @@ interface DrawRender {
      * whether nothing of the cell reaches that screen */
     _lmCellCullFrame(): LmCellCull;
     _lmCellOffScreen(cell: LmCell, st: LmCellCull): boolean;
+    /* the reach of the labels of a cell whose nick was never laid out (world units), -1 without the text canvas */
+    _lmCullNickReach(cell: LmCell): number;
     _lmCcSt?: LmCellCull;
     renderFrame(): void;
     /* nick -> its chat line (showChat) */

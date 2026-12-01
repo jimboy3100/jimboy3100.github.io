@@ -364,11 +364,11 @@
         /* Whether nothing of the cell reaches the screen of st (_lmCellCullFrame, st.on): body,
          * skin, rings, hats, teammate indicator and labels. Its margin: 4 radii (hats, rings),
          * its radius + 160 (the teammate indicator above it), half its nick width as last laid
-         * out (grown with the cell, the zoom out and the names scale since), 600 screen pixels
-         * only for a nick not laid out yet. A blanket 600 screen pixels for every cell kept
-         * ~120 off-screen cells of the map in the Canvas2D pass each frame. A cell with a chat
-         * bubble is never left out (the bubble can be wide), nor a top-5 teammate with video
-         * skin music while he is in the grown box. */
+         * out (grown with the cell, the zoom out and the names scale since), for a nick not laid
+         * out yet the reach of its labels (_lmCullNickReach). A blanket 600 screen pixels for
+         * every cell kept ~120 off-screen cells of the map in the Canvas2D pass each frame. A
+         * cell with a chat bubble is never left out (the bubble can be wide), nor a top-5
+         * teammate with video skin music while he is in the grown box. */
         _lmCellOffScreen(cell, st) {
             var s = cell.size, r = s + 160, nw = cell._lmNickW, nk = cell.targetNick;
             if (4 * s > r) r = 4 * s;
@@ -380,7 +380,12 @@
                     /* names scale raised since */
                     if (st.ns > cell._lmNickQ) nw *= st.ns / cell._lmNickQ;
                     if (nw > r) r = nw;
-                } else r += st.noNick;
+                } else if (cell.x + r < st.minX || cell.x - r > st.maxX || cell.y + r < st.minY || cell.y - r > st.maxY) {
+                    /* (measured only for a cell whose body and rings are off screen) */
+                    nw = this._lmCullNickReach(cell);
+                    if (nw < 0) r += st.noNick;
+                    else if (nw > r) r = nw;
+                }
             }
             if (!(cell.x + r < st.minX || cell.x - r > st.maxX || cell.y + r < st.minY || cell.y - r > st.maxY)) return false;
             if (cell.lmChatLine()) return false;
@@ -388,6 +393,23 @@
             return !(st.vid && nk && st.vid.has(String(nk).replace(/\s{2,}/g, ' ')) && (!st.wide ||
                 !(cell.x + r < LM.camMinX - pad || cell.x - r > LM.camMaxX + pad ||
                     cell.y + r < LM.camMinY - pad || cell.y - r > LM.camMaxY + pad)));
+        },
+
+        /* The reach (world units from the cell centre) of the labels of a cell whose nick was
+         * never laid out: the WebGL cells (and the jelly bodies) lay it out only for a chat
+         * bubble or merge timer, so most of them never have one. The larger of the extents
+         * the WebGL label (_lmLabelExt) and the Canvas2D raster (_lmLabelExt2D) can take, both
+         * from the nick measured once with the label font (_lmNickEm) and room for the raster
+         * rounding and stroke. -1 without the text canvas of the WebGL renderer (nothing
+         * measured: the cull keeps its 600 screen pixels). */
+        _lmCullNickReach(cell) {
+            if (!this._textCtx || typeof this._lmLabelExt !== 'function') return -1;
+            this._lmLabelExt(cell);
+            var w = this._lmExtW > this._lmExtH ? this._lmExtW : this._lmExtH;
+            this._lmLabelExt2D(cell);
+            if (this._lmExtW > w) w = this._lmExtW;
+            if (this._lmExtH > w) w = this._lmExtH;
+            return w;
         },
 
         renderFrame() {

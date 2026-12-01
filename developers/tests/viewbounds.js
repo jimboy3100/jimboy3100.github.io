@@ -148,7 +148,7 @@ g.fullSpectator = false; g.multiboxPlayerEnabled = false;
     const pass = vm.runInContext('(function (LM) { var out = []; ' + src.slice(a, b) + ' out.push(drawCell); } return out; })', g);
     /* the cull itself: drawRender._lmCellCullFrame / _lmCellOffScreen (the GL jelly batch uses them too) */
     const cull = vm.runInContext('({' + block('        _lmDeformCullPad() {') + ',' + block('        _lmCellCullFrame() {') + ',' +
-        block('        _lmCellOffScreen(cell, st) {') + '})', g);
+        block('        _lmCellOffScreen(cell, st) {') + ',' + block('        _lmCullNickReach(cell) {') + '})', g);
     /* zoom 0.4, screen 1600x900: the view is -2000..2000 x -1125..1125 */
     const cam = { cells: [], camMinX: -2000, camMaxX: 2000, camMinY: -1125, camMaxY: 1125, hideSmallBots: false };
     const cell = (o) => Object.assign({ x: 0, y: 0, size: 100, nick: '', targetNick: '', redrawed: 0, lmChatLine() { return null; } }, o);
@@ -161,7 +161,7 @@ g.fullSpectator = false; g.multiboxPlayerEnabled = false;
     check('a cell without nick 500 past the screen (4 radii 400) is left out', !drawn(cell({ x: 2500 })));
     check('a cell without nick 350 past the screen is drawn', drawn(cell({ x: 2350 })));
     /* as a cell arrives: its packets set targetNick, nick stays '' until the text pass ran */
-    check('a nick never laid out: 600 screen px kept (1500 at zoom 0.4)', drawn(cell({ x: 3000, targetNick: 'abc' })) && !drawn(cell({ x: 4000, targetNick: 'abc' })));
+    check('a nick never laid out, no text canvas to measure it (no WebGL): 600 screen px kept (1500 at zoom 0.4)', drawn(cell({ x: 3000, targetNick: 'abc' })) && !drawn(cell({ x: 4000, targetNick: 'abc' })));
     const laid = { nick: 'a long nick', targetNick: 'a long nick', size: 30, _lmNickW: 1200, _lmNickT: 'a long nick', _lmNickR: 30, _lmNickS: 0.4, _lmNickQ: 1 };
     check('a laid out nick: its half width (600)', drawn(cell(Object.assign({}, laid, { x: 2550 }))) && !drawn(cell(Object.assign({}, laid, { x: 2650 }))));
     check('the cell grew since its nick was laid out: the width grows with it', drawn(cell(Object.assign({}, laid, { x: 3150, size: 60 }))));
@@ -198,6 +198,76 @@ g.fullSpectator = false; g.multiboxPlayerEnabled = false;
     dms.videoSkins = false; dms.noNames = false; g.application.top5 = [];
     check('zoomed in: a teammate of the top 5 with video skin music is drawn in the server view, not past it, others and without music not',
         mateOn && !mateFar && !other && !mateOff, [mateOn, mateFar, other, mateOff].join(' '));
+    /* A nick never laid out (the WebGL cells and jelly bodies lay it out only for a chat bubble
+     * or merge timer, so most of them never have one): with the text canvas of the WebGL
+     * renderer the reach of its labels (_lmCullNickReach: the larger of _lmLabelExt and
+     * _lmLabelExt2D, from the nick measured with the label font), not 600 screen pixels. The
+     * reach is never shorter than the nick raster cell.layoutNick makes (the real code, here
+     * with a text canvas whose glyph widths are those of a bold font: ASCII, wide letters,
+     * CJK, emoji, a ligature wider than 3 em, 5 % wider at small sizes as hinted text can be). */
+    {
+        const glyph = (ch) => { const c = ch.codePointAt(0); return c > 0xffff ? 1.3 : c === 0xfdfd ? 3.6 : c >= 0x2e80 ? 1.0 : /[WMmw@]/.test(ch) ? 0.95 : /[il.,'|!]/.test(ch) ? 0.3 : 0.62; };
+        const textW = (t, font) => { const px = +/([\d.]+)px/.exec(font)[1]; let w = 0; for (const ch of String(t)) w += glyph(ch); return w * px * (px < 20 ? 1.05 : 1); };
+        const ctx2d = () => ({ font: '', measureText(t) { return { width: textW(t, this.font) }; }, scale() { }, strokeText() { }, fillText() { } });
+        g.document = { createElement: () => ({ width: 0, height: 0, getContext: ctx2d }) };
+        vm.runInContext(block('function lmLabelFamily(') + '\n' + block('    function irenderfromagario() {') + '\nthis.irenderfromagario = irenderfromagario;\n' +
+            'var drawRender = {}; var _EAT_PULSE_MAGNITUDE = 0.08;\n' +
+            'this.lmCellText = function () {\n' + ['this.setScale = function (', 'this.setFontSize = function () {', 'this.setStrokeSize = function () {',
+                'this.setDrawing = function () {', 'this.setDrawingScale = function () {', 'this.layoutNick = function () {', 'this.setNick = function (nick) {']
+                .map((m) => block(m) + ';').join('\n') + '\n};', g);
+        Object.assign(ds, { namesColor: '#fff', namesFontFamily: 'Ubuntu', namesFontWeight: 700, namesStrokeColor: '#000', massScale: 3, strokeScale: 1, virMassScale: 3 });
+        Object.assign(dms, { optimizedNames: true, namesStroke: true, showMass: false });
+        g.LM_DPR = 1;
+        const text = vm.runInContext('({' + ['        _lmLabelExt(cell) {', '        _lmLabelExt2D(cell) {', '        _lmNickEm(cell) {', '        _lmMassEm() {',
+            '        _lmEmCheck() {', '        _lmSpFxReach(raw) {', '        _lmCullNickReach(cell) {'].map(block).join(',') + '})', g);
+        const R = (scale) => Object.assign(Object.create(cull), text, { scale, canvasWidth: 1600, canvasHeight: 900, camX: 0, camY: 0, _textCtx: ctx2d(), _glSkinFrame: 1 });
+        /* the nick raster of a cell as the text pass makes it, at zoom z: its reach from the centre
+         * (the raster is drawn at ~~x - ~~(w / 2): one unit more on either side) */
+        const laidOut = (c, z) => { g.ogario.viewScale = z; c.setDrawing(); c.setDrawingScale(); c.setNick(c.targetNick); c.layoutNick(); return c._lmNickW / 2 + 1; };
+        const textCell = (nick, size) => { const c = cell({ size, targetNick: nick }); g.lmCellText.call(c); return c; };
+        const nicks = ['abc', 'i', 'WWWWWWWWWWWWWWW', 'Legend Mod Player', '中文名字玩家', '\u{1F600}\u{1F525}\u{1F451}', '\u{1F600}x\u{1F600}y\u{1F600}',
+            '﷽﷽', 'a'.repeat(60), 'W'.repeat(40) + '\u{1F600}'.repeat(10)];
+        const bad = [];
+        let n = 0;
+        for (const nick of nicks) for (const z of [0.05, 0.15, 0.4, 1, 2.5]) for (const ns of [0.5, 1, 2.5]) for (const size of [12, 40, 150, 900]) for (const stroke of [true, false]) {
+            ds.namesScale = ns; dms.namesStroke = stroke;
+            const c = textCell(nick, size), real = laidOut(c, z);
+            c._lmNickT = undefined;
+            const est = R(z)._lmCullNickReach(c);
+            n++;
+            if (!(est >= real)) bad.push(JSON.stringify(nick) + ' z' + z + ' ns' + ns + ' size' + size + ' stroke ' + stroke + ': ' + est.toFixed(1) + ' < ' + real.toFixed(1));
+            /* renamed with the zoom 4 % out: optimizedNames keeps the old font size (the raster up to 5 % wider) */
+            const c2 = textCell('x', size);
+            laidOut(c2, z * 1.04);
+            c2.targetNick = nick;
+            const real2 = laidOut(c2, z);
+            c2._lmNickT = undefined;
+            const est2 = R(z)._lmCullNickReach(c2);
+            n++;
+            if (!(est2 >= real2)) bad.push('renamed ' + JSON.stringify(nick) + ' z' + z + ' ns' + ns + ' size' + size + ' stroke ' + stroke + ': ' + est2.toFixed(1) + ' < ' + real2.toFixed(1));
+        }
+        ds.namesScale = 1; dms.namesStroke = true;
+        check('a nick never laid out: its measured reach is never shorter than the raster layoutNick makes (ASCII, CJK, emoji, long, zoom 0.05-2.5, names scale 0.5-2.5, ' + n + ' cases)',
+            bad.length === 0, bad.slice(0, 4).join('; '));
+        /* in the Canvas2D pass, zoom 0.4 (the screen -2000..2000): a cell off screen whose real nick reaches it is drawn */
+        const passT = (c, z) => {
+            cam.cells = [c];
+            Object.assign(LM, { camMinX: -1e5, camMaxX: 1e5, camMinY: -1e5, camMaxY: 1e5 });
+            g.ogario.viewScale = z;
+            return pass.call(R(z), cam).length === 1;
+        };
+        const longNick = 'W'.repeat(40);
+        const reach = laidOut(textCell(longNick, 30), 0.4);
+        const near = textCell(longNick, 30), far = textCell(longNick, 30);
+        near.x = 2000 + reach - 20; far.x = 2000 + reach * 1.2 + 40;
+        check('a cell off screen whose nick (never laid out) reaches the screen is drawn; one whose nick ends well before it not', passT(near, 0.4) && !passT(far, 0.4),
+            'reach ' + reach.toFixed(0) + ' est ' + R(0.4)._lmCullNickReach(textCell(longNick, 30)).toFixed(0));
+        const short = textCell('abc', 30);
+        short.x = 2000 + 400;
+        check('a short nick never laid out 400 past the screen at zoom 0.4: left out (the 600 screen px margin, 1500 units, drew it)', !passT(short, 0.4));
+        g.document = undefined;
+        g.ogario.viewScale = 0.4;
+    }
 }
 
 /* Triple split range (Helpers, off by default): enemies 8x your mass or more are listed for their
