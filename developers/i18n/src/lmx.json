@@ -11594,5 +11594,23 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "lmx.ex.cloudLoginChanged": {
+    "en": "Your account or login changed during the cloud operation. Check your current account and try again. A request already sent may have been saved.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

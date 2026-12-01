@@ -42,7 +42,7 @@ function setup(opts) {
     userid: opts.userid === undefined ? '1122334455' : opts.userid,
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
     toastr: { warning: m => toasts.push(['w', m]), info: m => toasts.push(['i', m]), error: m => toasts.push(['e', m]) },
-    confirm: message => { confirmations.push(message); return opts.confirm !== false; },
+    confirm: message => { confirmations.push(message); if (opts.onConfirm) opts.onConfirm(ctx); return opts.confirm !== false; },
     prompt: () => { prompted++; return ''; },
     postSNEZ: (url, u, p, body) => posts.push([u, p, body]),
     _lmOnLegendWebsite: () => false,
@@ -140,6 +140,34 @@ const tick = () => new Promise(r => setTimeout(r, 20));
   t.ctx.SNEZOgarDownload({});
   await tick();
   check('download 401: expired hint only', t.reqs.length === 1 && t.toasts.some(x => /expired/.test(x[1])) && t.imported === null);
+
+  // A response from a previous login must never initiate import or additional writes.
+  const changedLogin = ctx => { ctx.master = { context: 'facebook', accessToken: 'synthetic-new-login' }; ctx.userid = 'another-account'; };
+  const changedWarning = t => t.toasts.some(x => /login changed/i.test(x[1]));
+  t = setup({ server: () => [200, '{"acct":1}'] });
+  t.ctx.SNEZOgarDownload(); changedLogin(t.ctx); await tick();
+  check('download after account change: no import and no fallback', t.reqs.length === 1 && t.imported === null && t.clicked === 0 && changedWarning(t));
+  t = setup({ server: () => [404, ''] });
+  t.ctx.SNEZOgarDownload(); t.ctx.master = null; await tick();
+  check('logout before missing-account response: no legacy request', t.reqs.length === 1 && t.imported === null && changedWarning(t));
+  t = setup({ server: r => r.headers['lm-auth'] ? [404, ''] : (changedLogin(t.ctx), [200, '{"old":1}']) });
+  t.ctx.SNEZOgarDownload(); await tick(); await tick();
+  check('legacy response after account change: no import or further lookup', t.reqs.length === 2 && t.imported === null && changedWarning(t));
+  t = setup({ server: () => [200, encodeURIComponent(sensitive)], onConfirm: changedLogin });
+  t.ctx.SNEZOgarDownload(); await tick();
+  check('account changes during download confirmation: no import or retained approval', t.imported === null && t.clicked === 0 && changedWarning(t) && Object.keys(t.ctx._lmCloudConfirmedScripts || {}).length === 0);
+  t = setup({ server: () => [200, 'OK'], onConfirm: changedLogin });
+  t.ctx.SNEZOgarUpload(); await tick();
+  check('account changes during upload confirmation: no transmission', t.reqs.length === 0 && t.posts.length === 0 && changedWarning(t));
+  t = setup({ server: () => [200, 'OK'], store: { lmCloudSyncCode: 'old-code' } });
+  t.ctx.SNEZOgarUpload(); changedLogin(t.ctx); await tick();
+  check('account changes after upload: no additional legacy writes or misleading success', t.reqs.length === 1 && t.posts.length === 0 && changedWarning(t) && !t.toasts.some(x => x[0] === 'i'));
+  t = setup({ server: () => [200, 'OK'], store: { lmCloudSyncCode: 'old-code' } });
+  t.ctx.SNEZOgarUpload(); t.ctx.localStorage.setItem('lmCloudSyncCode','new-code'); await tick();
+  check('legacy cleanup uses original sync code, not a newer setting', t.posts.length === 2 && t.posts[1][1] === 'LMSettings:old-code');
+  t = setup({ server: () => [200, '{"acct":1}'] });
+  t.ctx.SNEZOgarDownload(); t.ctx.master.accessToken = jwt + '-refreshed'; await tick();
+  check('token refresh conservatively requires a fresh download', t.imported === null && changedWarning(t));
 
   // 8. Facebook login: provider in lm-auth, username = userid
   t = setup({ master: { context: 'facebook', accessToken: 'EAAB' }, userid: '987', server: () => [200, 'OK'] });

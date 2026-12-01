@@ -50,6 +50,14 @@
         return { user: user, auth: m.context + ':' + m.accessToken };
     }
 
+    /** @param {LmCloudLogin} original */
+    function cloudLoginStillCurrent(original) {
+        var current = _lmCloudLogin();
+        if (current && current.user === original.user && current.auth === original.auth) return true;
+        toastr.warning(_lmxT('lmx.ex.cloudLoginChanged'));
+        return false;
+    }
+
     /** @param {string} method @param {Record<string, string>} headers @param {string | null} body
      * @param {(x: XMLHttpRequest | null) => void} cb */
     function _lmCloudRequest(method, headers, body, cb) {
@@ -81,17 +89,20 @@
             toastr.warning(_lmxT('lmx.ex.cloudUploadInvalid'));
             return;
         }
-        if (!confirm(_lmxT('lmx.ex.cloudUploadConfirm'))) return;
+        if (!confirm(_lmxT('lmx.ex.cloudUploadConfirm')) || !cloudLoginStillCurrent(login)) return;
+        var code = _lmCloudCode();
         _lmCloudRequest('POST',
             { username: login.user, 'lm-auth': login.auth },
             encodeURIComponent(snapshot),
             function (x) {
+                // The original upload may already have reached the server. Do not start new writes
+                // or report success for a different login after the response arrives.
+                if (!cloudLoginStillCurrent(/** @type {LmCloudLogin} */ (login))) return;
                 if (!x) { toastr.error(_lmxT('lmx.ex.cloudUploadNetwork')); return; }
                 if (x.status === 401) { _lmCloudNeedLogin(true); return; }
                 if (x.status !== 200) { toastr.error(_lmxT('lmx.ex.cloudUploadFailed', [x.status])); return; }
                 /* login: checked before the request (the closure loses the narrowing) */
                 postSNEZ("https://api.legendmod.ml/lm-settings", /** @type {LmCloudLogin} */ (login).user, _lmCloudPass(''), '{}');
-                var code = _lmCloudCode();
                 if (code) postSNEZ("https://api.legendmod.ml/lm-settings", /** @type {LmCloudLogin} */ (login).user, _lmCloudPass(code), '{}');
                 toastr.info(_lmxT('lmx.ex.cloudSaved', [/** @type {LmCloudLogin} */ (login).auth.indexOf('google:') === 0 ? 'Google' : 'Facebook']));
             }
@@ -135,7 +146,12 @@
         var apply = /** @param {XMLHttpRequest} x */ function (x) {
             var _decoded;
             try { _decoded = decodeURIComponent(x.response); } catch (_e) { _decoded = unescape(x.response); }
-            $('#import-settings').val(_lmCloudSettingsFilter(_decoded));
+            var filtered = _lmCloudSettingsFilter(_decoded);
+            if (!cloudLoginStillCurrent(/** @type {LmCloudLogin} */ (login))) {
+                window._lmCloudConfirmedScripts = {};
+                return;
+            }
+            $('#import-settings').val(filtered);
             $("#import-settings-btn2").click();
         };
         /** @type {string[]} */
@@ -144,14 +160,17 @@
         if (code) legacy.push(_lmCloudPass(code));
         legacy.push(_lmCloudPass(''));
         var nextLegacy = function () {
+            if (!cloudLoginStillCurrent(/** @type {LmCloudLogin} */ (login))) return;
             if (!legacy.length) { toastr.warning(_lmxT('lmx.ex.cloudNone')); return; }
             /* login: checked above; legacy: not empty (checked just before) */
             _lmCloudRequest('GET', { username: /** @type {LmCloudLogin} */ (login).user, password: /** @type {string} */ (legacy.shift()) }, null, function (x) {
+                if (!cloudLoginStillCurrent(/** @type {LmCloudLogin} */ (login))) return;
                 if (!x || x.status !== 200 || empty(x)) return nextLegacy();
                 apply(x);
             });
         };
         _lmCloudRequest('GET', { username: login.user, 'lm-auth': login.auth }, null, function (x) {
+            if (!cloudLoginStillCurrent(/** @type {LmCloudLogin} */ (login))) return;
             if (!x) { toastr.error(_lmxT('lmx.ex.cloudLoadNetwork')); return; }
             if (x.status === 401) { _lmCloudNeedLogin(true); return; }
             if (empty(x)) return nextLegacy();
