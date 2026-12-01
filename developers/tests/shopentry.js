@@ -217,7 +217,7 @@ function makeJq(handlers) {
     });
 }
 
-function runRest() {
+async function runRest() {
     /* ═══ 2. app-chat-upload.js .quick-custom-skin click handler ═══ */
     {
         const uploadSrc = rd('LMexpress/engine/core/app/app-chat-upload.js');
@@ -434,6 +434,295 @@ function runRest() {
             fBad.len === fBad.payloadLen && fBad.xml.includes('<string>test</string>') && fBad.xml.includes('<integer>14703104</integer>'),
             { fOrd, fBlk, fEsc, fBad }
         );
+    }
+
+    /* ═══ 5. #69 real shop-loader + shop-modal bootstrap cold-load gates (rapid clicks, reject/retry, room/auth change) ═══ */
+    {
+        const loaderSrc = rd('LMexpress/modules/shop/shop-loader.js');
+        const modalSrc = rd('LMexpress/modules/shop/shop-modal.js');
+        const authSrc = rd('LMexpress/modules/auth/auth.js');
+        const mkColdEnv = () => {
+            let roomOff = false, loggedIn = true, uid = '1234567890';
+            let reqs = 0, defers = [], modalsBuilt = 0, tabsClicked = [];
+            const errors = [];
+            const modalEls = {};
+            const mkEl = (id) => ({ id, style: {}, className: '', innerHTML: '', appendChild() {}, addEventListener() {}, remove() { delete modalEls[id]; }, querySelectorAll() { return []; }, querySelector() { return null; }, focus() {}, classList: { remove() {}, add() {} } });
+            const $ = (sel) => {
+                const raw = {
+                    length: typeof sel === 'string' && modalEls[sel.replace(/^#/, '')] ? 1 : 0,
+                    val: () => '',
+                    after(html) {
+                        if (typeof html === 'string' && html.indexOf('id="specialShopModal"') !== -1) {
+                            modalsBuilt++;
+                            modalEls['specialShopModal'] = mkEl('specialShopModal');
+                            const m = /class="shop-tab active"\s+data-tab="([^"]+)"/.exec(html);
+                            if (m) tabsClicked.push(m[1]);
+                        }
+                        return api;
+                    },
+                    remove() { if (typeof sel === 'string') delete modalEls[sel.replace(/^#/, '')]; return api; },
+                    trigger(ev) {
+                        if (ev === 'click' && typeof sel === 'string') {
+                            const m = /data-tab="([^"]+)"/.exec(sel);
+                            if (m) tabsClicked.push(m[1]);
+                        }
+                        return api;
+                    }
+                };
+                const api = new Proxy(raw, { get(t, k) { return k in t ? t[k] : () => api; } });
+                return api;
+            };
+            $.fn = {};
+            const ctx = {
+                console: { log() {}, warn() {}, error() {} },
+                Promise, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+                $: $, jQuery: $, addEventListener() {},
+                Premadeletter114: '', Premadeletter116: '', Premadeletter117: '',
+                localStorage: { getItem: () => null, setItem() {} },
+                toastr: { error: (m) => errors.push(m), warning() {}, info() {} },
+                _lmxT: (k) => k,
+                _lmRoomShopOff: () => roomOff,
+                agarioEncodedUID: 'enc_cold_12345',
+                get agarioUID() { return uid; },
+                set agarioUID(v) { uid = v; },
+                get loggedIn() { return loggedIn; },
+                set loggedIn(v) { loggedIn = v; },
+                document: {
+                    getElementById: (id) => modalEls[id] || null,
+                    createElement: (tag) => mkEl(tag),
+                    querySelector: () => null,
+                    querySelectorAll: () => [],
+                    head: { appendChild() {} },
+                    body: { appendChild(el) { modalsBuilt++; if (el && el.id) modalEls[el.id] = el; } }
+                },
+                LM: {
+                    utils: { escapeHtml: (s) => String(s) },
+                    theme: { getModalTheme: () => ({ mc: '#fff', pc: '#111', pc2: '#222', tc: '#fff', tc2: '#aaa', b1: '#0af', b2: '#0cf', b3: '#85e', b4: '#b0a', btc: '#fff' }) }
+                },
+                _lmLoader: {
+                    isLoaded: () => false,
+                    load: () => {
+                        reqs++;
+                        return new Promise((resolve, reject) => defers.push({ resolve, reject }));
+                    }
+                }
+            };
+            ctx.window = ctx; ctx.self = ctx;
+            vm.createContext(ctx);
+            vm.runInContext(authSrc, ctx, { filename: 'auth.js' });
+            vm.runInContext(loaderSrc, ctx, { filename: 'shop-loader.js' });
+            const finishLoad = () => {
+                ctx._lmShopAutoOpenOnLoad = true;
+                vm.runInContext(modalSrc, ctx, { filename: 'shop-modal.js' });
+            };
+            return {
+                ctx, errors, tabsClicked, getReqs: () => reqs, defers, finishLoad,
+                setRoomOff: (v) => { roomOff = v; }, setAuth: (l, u) => { loggedIn = l; uid = u; },
+                hasModal: () => !!modalEls['specialShopModal'], clearModal: () => { delete modalEls['specialShopModal']; }
+            };
+        };
+
+        /* Rapid clicks + rejected load -> retry succeeds -> last clicked tab wins via real bootstrap */
+        const e1 = mkColdEnv();
+        e1.ctx.BeforeSpecialDeals('deals');
+        e1.ctx.BeforeSpecialDeals('skins');
+        e1.ctx.BeforeSpecialDeals('upload');
+        const rapidReqs = e1.getReqs();
+        e1.defers[0].reject(new Error('net err'));
+        await Promise.resolve();
+        await Promise.resolve();
+        const afterRejectLoading = e1.ctx._specialDealsScriptLoading;
+        e1.ctx.BeforeSpecialDeals('skins');
+        e1.ctx.BeforeSpecialDeals('upload');
+        e1.finishLoad();
+        e1.defers[1].resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+        check(
+            '#69 cold load rapid clicks + reject/retry + real shop-modal bootstrap opens last clicked tab ("upload") once',
+            rapidReqs === 1 && e1.getReqs() === 2 && afterRejectLoading === false &&
+            e1.errors.join() === 'lmx.ex.shopLoadFailed' && e1.hasModal() && e1.tabsClicked.includes('upload'),
+            { rapidReqs, reqs: e1.getReqs(), afterRejectLoading, errors: e1.errors, hasModal: e1.hasModal(), tabsClicked: e1.tabsClicked }
+        );
+
+        /* Room changes to shop-off during async load: real bootstrap + .then must NOT open and must clear _pendingShopTab */
+        const e2 = mkColdEnv();
+        e2.ctx.BeforeSpecialDeals('upload');
+        e2.setRoomOff(true);
+        e2.finishLoad();
+        e2.defers[0].resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+        e2.setRoomOff(false);
+        e2.ctx.SpecialDeals(); /* no explicit tab: must NOT resurrect stale 'upload' */
+        check(
+            '#69 room off during async cold load blocks real bootstrap & clears stale _pendingShopTab',
+            !e2.tabsClicked.includes('upload') && e2.ctx._pendingShopTab === null,
+            { tabsClicked: e2.tabsClicked, pending: e2.ctx._pendingShopTab }
+        );
+
+        /* Auth drops during async load: real bootstrap + .then must NOT open and clears _pendingShopTab */
+        const e3 = mkColdEnv();
+        e3.ctx.BeforeSpecialDeals('skins');
+        e3.setAuth(false, '');
+        e3.finishLoad();
+        e3.defers[0].resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+        check(
+            '#69 auth lost during async cold load blocks real bootstrap, clears _pendingShopTab, reports needLogin',
+            !e3.hasModal() && e3.ctx._pendingShopTab === null && e3.errors.includes('lmx.ex.shopNeedLogin'),
+            { hasModal: e3.hasModal(), pending: e3.ctx._pendingShopTab, errors: e3.errors }
+        );
+    }
+
+    /* ═══ 6. #69 soft purchase confirmation revalidation (skin & deal): fail closed, changed price/config/UID/gen ═══ */
+    {
+        const valSrc = rd('LMexpress/modules/shop/shop-config-validation.js');
+        const resSrc = rd('LMexpress/modules/shop/skin-config-resolver.js');
+        const buySrc = rd('LMexpress/modules/shop/shop-buy-skin.js');
+        const paySrc = rd('LMexpress/modules/shop/shop-payment.js');
+
+        const mkSoftEnv = (o) => {
+            o = o || {};
+            const els = {}, toasts = [], transports = [], regs = [];
+            let modal = null, dealConfirmCb = null;
+            const mkEl = (id) => ({
+                id, style: {}, className: '', innerHTML: '', textContent: '', src: '', disabled: false,
+                on: {}, setAttribute() {}, remove() { if (this === modal) modal = null; delete els[id]; },
+                appendChild() {}, querySelectorAll() { return []; }, querySelector() { return null; },
+                addEventListener(ev, fn) { (this.on[ev] = this.on[ev] || []).push(fn); }
+            });
+            const cfgA = {
+                gameConfig: {
+                    'Gameplay - Equippable Skins': [{ productId: 'skin_test', image: 'skin_test.png', cellColor: '#f00' }],
+                    'Shop - Skins': [{ productId: 'skin_test', referenceValue: 'com.miniclip.agar.io.skin_test' }],
+                    'Wallet - Soft Purchases': [
+                        { id: 'com.miniclip.agar.io.skin_test', currencyProductId: 'coins', currencyAmount: 500 },
+                        { id: 'com.miniclip.agar.io.deal_test', currencyProductId: 'dna', currencyAmount: 200 }
+                    ]
+                }
+            };
+            const ctx = {
+                console: { log() {}, warn() {}, error() {} },
+                Array, Object, String, Number, Math, RegExp, URL,
+                setTimeout: () => 0, clearTimeout() {},
+                $: makeJq({}),
+                LM: {
+                    auth: { isLoggedIn: () => !!ctx.loggedIn, hasValidUID: () => !!ctx.loggedIn && String(ctx.agarioUID || '').length >= 8 },
+                    shop: {
+                        _lmsdT: (k) => k, _lmsdE: (k) => k, lmShopMsg: (c, k) => c + ':' + k,
+                        getShopTheme: () => ({ mc: '#fff', pc: '#111', pc2: '#222', tc: '#fff', tc2: '#aaa', b1: '#0af', b3: '#85e' }),
+                        escHtml: (s) => String(s),
+                        setSkinBuyButtonPending() {}, setDealButtonsEnabled() {}, updateDealsBalance() {},
+                        _showDealBuyConfirmationModal: (t, p, cb) => { dealConfirmCb = cb; }
+                    }
+                },
+                toastr: { error: (m) => toasts.push('err:' + m), warning: (m) => toasts.push('warn:' + m), info: (m) => toasts.push('info:' + m), success() {} },
+                document: {
+                    getElementById: (id) => id === 'skin-confirm-modal' ? modal : (els[id] = els[id] || mkEl(id)),
+                    querySelectorAll: () => [],
+                    createElement: (tag) => { const e = mkEl(tag); return e; },
+                    body: { appendChild(e) { modal = e; } }
+                },
+                loggedIn: true,
+                agarioUID: 'uid_initial_12345',
+                agarioEncodedUID: 'enc_initial_12345',
+                master: { authGeneration: 1 },
+                legendmod: { _connectSeq: 1, connectionOpened: true, isSocketOpen: () => true },
+                core: { proxyMobileData: (buf) => transports.push(buf) },
+                application: { user: { coins: 9999, dna: 9999 }, softPurchase: (id) => { transports.push('app:' + id); return true; } },
+                _lmRegisterSoftPurchase: (id) => { regs.push(id); return true; },
+                softPurchase: (id, c) => {
+                    if (ctx.lmAccountReady && !ctx.lmAccountReady()) return false;
+                    if (!ctx._lmRegisterSoftPurchase(id, c)) return false;
+                    return ctx.application.softPurchase(id) !== false;
+                },
+                GameConfiguration: cfgA,
+                agarversion: 'v15/12000/',
+                LM_CDN_BASE: () => 'https://cdn.test/' + ctx.agarversion,
+                LM_CONFIG_URL: () => 'https://configs.test/' + ctx.agarversion + 'GameConfiguration.json',
+                MiniclipConfigDestination: o.oldCfg ? 'https://configs.test/v15/9000/GameConfiguration.json' : 'https://configs.test/v15/12000/GameConfiguration.json',
+                _lmRoomShopOff: () => false
+            };
+            ctx.window = ctx; ctx.self = ctx;
+            vm.createContext(ctx);
+            if (o.withValidator !== false) vm.runInContext(valSrc, ctx, { filename: 'shop-config-validation.js' });
+            vm.runInContext(resSrc, ctx, { filename: 'skin-config-resolver.js' });
+            vm.runInContext(buySrc, ctx, { filename: 'shop-buy-skin.js' });
+            vm.runInContext(paySrc, ctx, { filename: 'shop-payment.js' });
+            return {
+                ctx, toasts, transports, regs, cfgA,
+                confirmSkin: () => els['skin-confirm-buy'].on.click[0]({ preventDefault() {}, stopPropagation() {} }),
+                confirmDeal: () => dealConfirmCb && dealConfirmCb()
+            };
+        };
+
+        /* 1. Missing validator fails closed on soft skin & deal purchases */
+        const m0 = mkSoftEnv({ withValidator: false });
+        const b0 = m0.ctx.LM.shop.buySkin('skin_test');
+        m0.ctx.LM.shop.buyDealSoft('com.miniclip.agar.io.deal_test', 200, 'dna');
+        check(
+            '#69 soft skin & deal purchases fail closed when _lmShopShowsLiveConfig validator is missing',
+            b0 === false && m0.regs.length === 0 && m0.transports.length === 0 &&
+            m0.toasts.filter((t) => t === 'err:shop:lmx.sd.liveConfigOnly').length === 2,
+            { b0, regs: m0.regs, transports: m0.transports, toasts: m0.toasts }
+        );
+
+        /* 2. Historical config rejected upfront */
+        const mHist = mkSoftEnv({ oldCfg: true });
+        const bHist = mHist.ctx.LM.shop.buySkin('skin_test');
+        mHist.ctx.LM.shop.buyDealSoft('com.miniclip.agar.io.deal_test', 200, 'dna');
+        check(
+            '#69 historical config rejected upfront for soft skin & deal purchases',
+            bHist === false && mHist.regs.length === 0 && mHist.transports.length === 0 &&
+            mHist.toasts.filter((t) => t === 'err:shop:lmx.sd.liveConfigOnly').length === 2,
+            { bHist, toasts: mHist.toasts }
+        );
+
+        /* 3. Valid live offer sends correlated purchase */
+        const mOk = mkSoftEnv();
+        const bOk = mOk.ctx.LM.shop.buySkin('skin_test');
+        mOk.confirmSkin();
+        mOk.ctx.LM.shop.buyDealSoft('com.miniclip.agar.io.deal_test', 200, 'dna');
+        mOk.confirmDeal();
+        check(
+            '#69 valid live skin & deal confirmation executes and sends correlated softPurchase once each',
+            bOk === true && mOk.regs.join() === 'com.miniclip.agar.io.skin_test,com.miniclip.agar.io.deal_test' &&
+            mOk.transports.join() === 'app:com.miniclip.agar.io.skin_test,app:com.miniclip.agar.io.deal_test',
+            { bOk, regs: mOk.regs, transports: mOk.transports, toasts: mOk.toasts }
+        );
+
+        /* 4. Changed price, GameConfiguration object, UID, authGeneration, or _connectSeq between confirm and send:
+         * rejected before _lmRegisterSoftPurchase or transport */
+        for (const [label, mutate] of [
+            ['changed price in live config', (c) => {
+                c.GameConfiguration.gameConfig['Wallet - Soft Purchases'][0].currencyAmount = 9999;
+                c.GameConfiguration.gameConfig['Wallet - Soft Purchases'][1].currencyAmount = 9999;
+            }],
+            ['replaced GameConfiguration', (c) => {
+                c.GameConfiguration = JSON.parse(JSON.stringify(c.GameConfiguration));
+            }],
+            ['switched to historical config', (c) => {
+                c.MiniclipConfigDestination = 'https://configs.test/v15/9000/GameConfiguration.json';
+            }],
+            ['UID changed', (c) => { c.agarioUID = 'uid_other_account'; }],
+            ['authGeneration changed', (c) => { c.master.authGeneration = 2; }],
+            ['connectionGeneration changed', (c) => { c.legendmod._connectSeq = 2; }],
+            ['room shop disabled', (c) => { c._lmRoomShopOff = () => true; }]
+        ]) {
+            const mCh = mkSoftEnv();
+            mCh.ctx.LM.shop.buySkin('skin_test');
+            mCh.ctx.LM.shop.buyDealSoft('com.miniclip.agar.io.deal_test', 200, 'dna');
+            mutate(mCh.ctx);
+            mCh.confirmSkin();
+            mCh.confirmDeal();
+            check(
+                '#69 ' + label + ' between confirm and send rejects both skin & deal (no pending reg, no transport)',
+                mCh.regs.length === 0 && mCh.transports.length === 0,
+                { regs: mCh.regs, transports: mCh.transports, toasts: mCh.toasts }
+            );
+        }
     }
 
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');

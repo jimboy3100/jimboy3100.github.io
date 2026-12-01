@@ -185,7 +185,10 @@
 
     /** @param {string} [defaultTab] skins (default), upload or deals @returns {false | void} false: the room has the shop off */
     function SpecialDeals(defaultTab) {
-        if (window._lmRoomShopOff && window._lmRoomShopOff()) return false;
+        if (window._lmRoomShopOff && window._lmRoomShopOff()) {
+            window._pendingShopTab = null;
+            return false;
+        }
         if (!defaultTab && window._pendingShopTab) {
             defaultTab = window._pendingShopTab;
         }
@@ -635,6 +638,16 @@
     }
 
     function bootstrap() {
+        if (window._lmRoomShopOff && window._lmRoomShopOff()) {
+            window._pendingShopTab = null;
+            return;
+        }
+        if (window._specialDealsScriptLoading &&
+            ((LM.auth && typeof LM.auth.hasValidUID === 'function' && !LM.auth.hasValidUID()) ||
+             (typeof window.checkUserUID === 'function' && !window.checkUserUID()))) {
+            window._pendingShopTab = null;
+            return;
+        }
         if (typeof LM.shop.initShopEnvironment === 'function') {
             LM.shop.initShopEnvironment();
         }

@@ -17,22 +17,10 @@
     var LM = /** @type {LmShopModules} */ (window.LM = window.LM || {});
     LM.shop = LM.shop || {};
 
-    /**
-     * Gate-check login/UID then lazy-load skinsAndDeals.js and open the shop.
-     * @param {string=} tab  Which tab to open: 'skins', 'upload', 'deals'
-     * @returns {false | void}  false: the shop is off or the account is not ready (an onclick handler, the value is not used)
-     */
-    function BeforeSpecialDeals(tab) {
-        if (window._lmRoomShopOff && window._lmRoomShopOff()) return false;
-        if (typeof window.checkUserUID === 'function' && !window.checkUserUID()) {
-            if (window.toastr) toastr.error(_lmxT('lmx.ex.shopNeedLogin'));
-            return false;
-        }
-        var targetTab = tab || 'skins';
-
+    /** @returns {boolean} */
+    function _isLoaderAuthReady() {
         var appUser = (window.application && window.application.user) ||
                       (window.legendmod && window.legendmod.user) || {};
-
         var isLoggedIn;
         if (LM.auth && typeof LM.auth.isLoggedIn === 'function') {
             isLoggedIn = LM.auth.isLoggedIn();
@@ -44,8 +32,6 @@
             isLoggedIn = !!(window.loggedIn === true || appUser.authenticated === true ||
                 (fuid && fuid !== '0' && nfuid !== 'null' && nfuid !== 'undefined'));
         }
-
-        /* --- UID check --- */
         var hasUID;
         if (LM.auth && typeof LM.auth.hasValidUID === 'function') {
             hasUID = LM.auth.hasValidUID();
@@ -58,11 +44,24 @@
                 fUID.indexOf('$') === -1 && fUID !== '0' &&
                 nUID !== 'null' && nUID !== 'undefined');
         }
+        return !!(isLoggedIn && hasUID);
+    }
 
-        if (!isLoggedIn || !hasUID) {
+    /**
+     * Gate-check login/UID then lazy-load skinsAndDeals.js and open the shop.
+     * @param {string=} tab  Which tab to open: 'skins', 'upload', 'deals'
+     * @returns {false | void}  false: the shop is off or the account is not ready (an onclick handler, the value is not used)
+     */
+    function BeforeSpecialDeals(tab) {
+        if (window._lmRoomShopOff && window._lmRoomShopOff()) {
+            window._pendingShopTab = null;
+            return false;
+        }
+        if (!_isLoaderAuthReady()) {
             if (window.toastr) toastr.error(_lmxT('lmx.ex.shopNeedLogin'));
             return false;
         }
+        var targetTab = tab || 'skins';
 
         /* --- Reuse existing shop if already loaded (or preloaded via LMexpress.html) --- */
         if ($('#specialShopModal').length || (LM.shop._modalReady && typeof window.SpecialDeals === 'function')) {
@@ -105,6 +104,15 @@
             Promise.reject(new Error('[SHOP] no feature loader'))).then(function () {
             window._specialDealsScriptLoading = false;
             var pendingTab = window._pendingShopTab || targetTab;
+            if (window._lmRoomShopOff && window._lmRoomShopOff()) {
+                window._pendingShopTab = null;
+                return;
+            }
+            if (!_isLoaderAuthReady()) {
+                window._pendingShopTab = null;
+                if (window.toastr) toastr.error(_lmxT('lmx.ex.shopNeedLogin'));
+                return;
+            }
             if (typeof window.SpecialDeals === 'function' && !$('#specialShopModal').length) {
                 window.SpecialDeals(pendingTab);
             }

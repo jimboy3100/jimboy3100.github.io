@@ -1184,8 +1184,35 @@
         );
     }
 
+    /** @returns {boolean} */
+    function _dealLiveCfgOk() {
+        var fn = (LM.shop && typeof LM.shop._lmShopShowsLiveConfig === 'function' && LM.shop._lmShopShowsLiveConfig) ||
+            (typeof window._lmShopShowsLiveConfig === 'function' && window._lmShopShowsLiveConfig);
+        return typeof fn === 'function' && !!fn();
+    }
+
+    /** @param {string} purchaseId @returns {{ hasTable: boolean, row: { cost: number, currencyKind: string } | null }} */
+    function _resolveSoftDealInConfig(purchaseId) {
+        var rows = window.GameConfiguration && window.GameConfiguration.gameConfig &&
+            window.GameConfiguration.gameConfig['Wallet - Soft Purchases'];
+        if (!Array.isArray(rows)) return { hasTable: false, row: null };
+        for (var i = 0; i < rows.length; i++) {
+            var sp = rows[i];
+            if (!sp || (sp.purchaseId || sp.id) !== purchaseId) continue;
+            var amt = Number(sp.currencyAmount);
+            if (!isFinite(amt) || amt < 0) amt = 0;
+            var rawCur = String(sp.currencyType || sp.currencyProductId || '').toLowerCase();
+            var kind = rawCur.indexOf('dna') !== -1 ? 'dna' : rawCur.indexOf('coin') !== -1 ? 'coin' : rawCur.replace(/[^\w ]/g, '');
+            return { hasTable: true, row: { cost: amt, currencyKind: kind } };
+        }
+        return { hasTable: true, row: null };
+    }
+
     /** @param {string} purchaseId @param {number} cost @param {string} [currencyType] */
     function buyDealSoft(purchaseId, cost, currencyType) {
+        if (window._lmRoomShopOff && window._lmRoomShopOff()) {
+            return;
+        }
         if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('buy deal')) {
             return;
         }
@@ -1194,8 +1221,8 @@
             return;
         }
         /* the price shown comes from the shown config, the server charges today's price: an older
-         * library version or a custom config does not buy (shop-config-validation.js) */
-        if (typeof LM.shop._lmShopShowsLiveConfig === 'function' && !LM.shop._lmShopShowsLiveConfig()) {
+         * library version or a custom config does not buy (shop-config-validation.js; fail closed) */
+        if (!_dealLiveCfgOk()) {
             toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
             return;
         }
@@ -1205,12 +1232,65 @@
             return;
         }
 
+        var expectedCost = Number(cost);
+        if (!isFinite(expectedCost) || expectedCost < 0) expectedCost = 0;
+        var reqCurRaw = String(currencyType || '').toLowerCase();
+        var expectedKind = reqCurRaw.indexOf('dna') !== -1 ? 'dna' : reqCurRaw.indexOf('coin') !== -1 ? 'coin' : reqCurRaw.replace(/[^\w ]/g, '');
+        var initDeal = _resolveSoftDealInConfig(purchaseId);
+        if (initDeal.hasTable && (!initDeal.row || initDeal.row.cost !== expectedCost || initDeal.row.currencyKind !== expectedKind)) {
+            toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
+            return;
+        }
+        var dealSnap = {
+            uid: typeof window.agarioUID === 'string' ? window.agarioUID.trim() : '',
+            encodedUid: String(window.agarioEncodedUID || ''),
+            authGen: window.master && typeof window.master.authGeneration === 'number' ? window.master.authGeneration : 0,
+            connSeq: window.legendmod && typeof window.legendmod._connectSeq === 'number' ? window.legendmod._connectSeq : 0,
+            cfg: window.GameConfiguration,
+            dest: String(window.MiniclipConfigDestination || ''),
+            ver: String(window.agarversion || ''),
+            hasTable: initDeal.hasTable
+        };
+
         var title = purchaseId.replace(/com\.miniclip\.agar\.io\./g, '').replace(/_/g, ' ');
         var priceText = (currencyType || '').indexOf('dna') !== -1
             ? _lmsdT('lmx.sd.dnaN', [cost.toLocaleString()]) + ' \uD83E\uDDEC'
             : _lmsdT('lmx.sd.coinsN', [cost.toLocaleString()]) + ' \uD83D\uDCB0';
 
         _showDealBuyConfirmationModal(title, priceText, function() {
+            if (window._lmRoomShopOff && window._lmRoomShopOff()) return;
+            if (typeof window.validateShopIntegrity === 'function' && !window.validateShopIntegrity('buy deal')) return;
+            if (typeof window.softPurchase !== 'function') {
+                toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.protocolJoin'));
+                return;
+            }
+            if (!_dealLiveCfgOk()) {
+                toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
+                return;
+            }
+            if (typeof window._lmHasPendingSoftPurchase === 'function' && window._lmHasPendingSoftPurchase(purchaseId)) {
+                toastr && toastr.info(lmShopMsg('shop', 'lmx.ui.purchasePending'));
+                return;
+            }
+            var nowUid = typeof window.agarioUID === 'string' ? window.agarioUID.trim() : '';
+            var nowEnc = String(window.agarioEncodedUID || '');
+            var nowAuth = window.master && typeof window.master.authGeneration === 'number' ? window.master.authGeneration : 0;
+            var nowConn = window.legendmod && typeof window.legendmod._connectSeq === 'number' ? window.legendmod._connectSeq : 0;
+            var nowDest = String(window.MiniclipConfigDestination || '');
+            var nowVer = String(window.agarversion || '');
+            if (nowUid !== dealSnap.uid || nowEnc !== dealSnap.encodedUid || nowAuth !== dealSnap.authGen ||
+                nowConn !== dealSnap.connSeq || window.GameConfiguration !== dealSnap.cfg ||
+                nowDest !== dealSnap.dest || nowVer !== dealSnap.ver) {
+                toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
+                return;
+            }
+            var curDeal = _resolveSoftDealInConfig(purchaseId);
+            if ((dealSnap.hasTable || curDeal.hasTable) &&
+                (!curDeal.row || curDeal.row.cost !== expectedCost || curDeal.row.currencyKind !== expectedKind)) {
+                toastr && toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
+                return;
+            }
+
             // Disable all deal Buy buttons to prevent double-clicks
             if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
                 LM.shop.setDealButtonsEnabled(false);

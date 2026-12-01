@@ -87,6 +87,26 @@
         return [];
     }
 
+    /** @returns {boolean} */
+    function _skinLiveCfgOk() {
+        var fn = (LM.shop && typeof LM.shop._lmShopShowsLiveConfig === 'function' && LM.shop._lmShopShowsLiveConfig) ||
+            (typeof window._lmShopShowsLiveConfig === 'function' && window._lmShopShowsLiveConfig);
+        return typeof fn === 'function' && !!fn();
+    }
+
+    /** @returns {{ uid: string, encodedUid: string, authGen: number, connSeq: number, cfg: unknown, dest: string, ver: string }} */
+    function _captureSkinConfirmSnap() {
+        return {
+            uid: typeof window.agarioUID === 'string' ? window.agarioUID.trim() : '',
+            encodedUid: String(window.agarioEncodedUID || ''),
+            authGen: window.master && typeof window.master.authGeneration === 'number' ? window.master.authGeneration : 0,
+            connSeq: window.legendmod && typeof window.legendmod._connectSeq === 'number' ? window.legendmod._connectSeq : 0,
+            cfg: window.GameConfiguration,
+            dest: String(window.MiniclipConfigDestination || ''),
+            ver: String(window.agarversion || '')
+        };
+    }
+
     /* ───── buySkin ───── */
 
     /** @param {string | null | undefined} productId @returns {boolean} true: the confirmation is open */
@@ -100,6 +120,10 @@
                 lmShopMsg('shop', 'lmx.sd.badSkinId')
             );
 
+            return false;
+        }
+
+        if (window._lmRoomShopOff && window._lmRoomShopOff()) {
             return false;
         }
 
@@ -135,14 +159,16 @@
         }
 
         /* the price and purchase id below come from the shown config, the server charges today's price:
-         * an older library version or a custom config does not buy (shop-config-validation.js) */
-        if (typeof LM.shop._lmShopShowsLiveConfig === 'function' && !LM.shop._lmShopShowsLiveConfig()) {
+         * an older library version or a custom config does not buy (shop-config-validation.js; fail closed) */
+        if (!_skinLiveCfgOk()) {
             toastr.error(
                 lmShopMsg('shop', 'lmx.sd.liveConfigOnly')
             );
 
             return false;
         }
+
+        var confirmSnap = _captureSkinConfirmSnap();
 
         var skinData =
             findSkinInConfig(
@@ -679,7 +705,8 @@
 
             _executeSkinPurchase(
                 /** @type {string} */ (productId), /* a string from the first lines on (a hoisted function does not see that) */
-                purchaseInfo
+                purchaseInfo,
+                confirmSnap
             );
         }
 
@@ -715,10 +742,11 @@
      *
      * It uses the correlated soft-purchase handler added in Part 1.
      */
-    /** @param {string} productId @param {LmSkinPurchaseInfo | null | undefined} purchaseInfo @returns {boolean} true: the purchase was sent */
+    /** @param {string} productId @param {LmSkinPurchaseInfo | null | undefined} purchaseInfo @param {{ uid: string, encodedUid: string, authGen: number, connSeq: number, cfg: unknown, dest: string, ver: string }=} [confirmSnap] @returns {boolean} true: the purchase was sent */
     function _executeSkinPurchase(
         productId,
-        purchaseInfo
+        purchaseInfo,
+        confirmSnap
     ) {
         if (
             !purchaseInfo ||
@@ -729,6 +757,62 @@
                 lmShopMsg('shop', 'lmx.sd.notDirectAvail')
             );
 
+            return false;
+        }
+
+        if (window._lmRoomShopOff && window._lmRoomShopOff()) {
+            return false;
+        }
+
+        if (
+            !window.loggedIn ||
+            !window.agarioEncodedUID ||
+            !(window.core && typeof window.core.proxyMobileData === 'function') ||
+            (typeof window.checkUserUID === 'function' && !window.checkUserUID()) ||
+            (LM.auth && typeof LM.auth.hasValidUID === 'function' && !LM.auth.hasValidUID()) ||
+            (typeof window.lmAccountReady === 'function' && !window.lmAccountReady())
+        ) {
+            toastr.error(
+                lmShopMsg('shop', !window.loggedIn ? 'lmx.sd.needLoginSkins' : !window.agarioEncodedUID ? 'lmx.sd.noPaymentUid' : 'lmx.sd.noConnJoin')
+            );
+
+            return false;
+        }
+
+        if (!_skinLiveCfgOk()) {
+            toastr.error(
+                lmShopMsg('shop', 'lmx.sd.liveConfigOnly')
+            );
+
+            return false;
+        }
+
+        if (confirmSnap) {
+            var nowSnap = _captureSkinConfirmSnap();
+            if (
+                nowSnap.uid !== confirmSnap.uid ||
+                nowSnap.encodedUid !== confirmSnap.encodedUid ||
+                nowSnap.authGen !== confirmSnap.authGen ||
+                nowSnap.connSeq !== confirmSnap.connSeq ||
+                nowSnap.cfg !== confirmSnap.cfg ||
+                nowSnap.dest !== confirmSnap.dest ||
+                nowSnap.ver !== confirmSnap.ver
+            ) {
+                toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
+                return false;
+            }
+        }
+
+        var liveInfo = getSkinPurchaseInfo(productId, findSkinInConfig(productId));
+        if (
+            !liveInfo ||
+            !liveInfo.purchasable ||
+            !liveInfo.purchaseId ||
+            liveInfo.purchaseId !== purchaseInfo.purchaseId ||
+            liveInfo.currency !== purchaseInfo.currency ||
+            liveInfo.amount !== purchaseInfo.amount
+        ) {
+            toastr.error(lmShopMsg('shop', 'lmx.sd.liveConfigOnly'));
             return false;
         }
 
