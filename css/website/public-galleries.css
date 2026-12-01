@@ -32,38 +32,37 @@ html.lm-web-dark :is(.lm-skin-catalogue,.lm-theme-catalogue) select {color-schem
 .lm-skin-catalogue .lm-video-tile {min-width:0;border:1px solid var(--lmweb-line);border-radius:12px;background:var(--lmweb-panel);padding:10px;display:grid;justify-items:center;gap:8px;}
 .lm-skin-catalogue .lm-video-tile video {width:100%;height:auto;aspect-ratio:1;max-width:200px;padding:0;background:#111827;}
 .lm-skin-catalogue .lm-video-copy.lm-selected {border-color:var(--lmweb-accent);}
-.lm-theme-catalogue #page,.lm-theme-catalogue .fh5co-nav {background:var(--lmweb-bg)!important;color:var(--lmweb-ink)!important;}
-.lm-theme-catalogue #fh5co-header {display:none;}
-.lm-theme-catalogue #themesPg {max-width:1200px;margin:0 auto;padding:18px 0;}
-.lm-theme-catalogue #themes {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;}
-.lm-theme-catalogue #themes[style*="display: none"],.lm-theme-catalogue #themes[style*="display:none"] {display:none!important;}
-.lm-theme-catalogue #themes .my-img {float:none;width:auto!important;min-width:0;padding:14px;border:1px solid var(--lmweb-line);border-radius:12px;background:var(--lmweb-panel);margin:0;display:flex;flex-direction:column;}
-.lm-theme-catalogue .theme-title {font:700 1rem var(--lmweb-font);color:var(--lmweb-ink);margin:0 0 10px;}
+/* Native theme catalogue; no Bootstrap grid, legacy animation or popup styles. */
+body.lm-theme-catalogue {margin:0;min-height:100vh;}
+.lm-theme-catalogue * {box-sizing:border-box;}
+.lm-theme-catalogue #themesPg {max-width:1200px;margin:0 auto;padding:12px 16px 24px;text-align:center;}
+.lm-theme-catalogue .lm-theme-controls {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin-bottom:25px;}
+.lm-theme-catalogue #themes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;}
+.lm-theme-catalogue :is(#themes,#themesubmission)[hidden] {display:none!important;}
+.lm-theme-catalogue #themes .my-img {width:auto!important;min-width:0;padding:14px;border:1px solid var(--lmweb-line);border-radius:12px;background:var(--lmweb-panel);display:flex;flex-direction:column;}
+.lm-theme-catalogue .theme-title {font:700 16px var(--lmweb-font);color:var(--lmweb-ink);margin:0 0 10px;}
 .lm-theme-catalogue #themes .my-img a {display:block;margin:0 auto;width:100%;overflow:hidden;border:1px solid var(--lmweb-line);border-radius:8px;}
-.lm-theme-catalogue #themes .my-img img {width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#111827;}
+.lm-theme-catalogue #themes .my-img img {display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#111827;}
 .lm-theme-catalogue #themes .my-img>div {margin-top:auto!important;padding-top:12px;}
-.lm-theme-catalogue :is(.btn-copy,.btn-theme,.btn-themesub,.btn-default) {font:650 .9rem/1.4 var(--lmweb-font);letter-spacing:0!important;min-height:40px;border:1px solid var(--lmweb-line);border-radius:8px;background:var(--lmweb-button)!important;color:var(--lmweb-link)!important;margin:0!important;width:auto;white-space:normal;}
+.lm-theme-catalogue :is(.btn-copy,.btn-theme,.btn-themesub,.btn-default) {font:650 14px/1.4 var(--lmweb-font);min-height:40px;padding:8px 14px;border:1px solid var(--lmweb-line);border-radius:8px;background:var(--lmweb-button)!important;color:var(--lmweb-link)!important;cursor:pointer;white-space:normal;}
 .lm-theme-catalogue :is(.btn-theme,.btn-themesub).lm-selected {background:#7c3aed!important;color:white!important;border-color:#7c3aed;}
 .lm-theme-catalogue .btn-copy {width:100%;}
-.lm-theme-catalogue #themesubmission .container {width:100%;max-width:700px;}
-.lm-theme-catalogue #themesubmission textarea {width:100%;min-width:0!important;border:1px solid var(--lmweb-line);background:var(--lmweb-panel);color:var(--lmweb-ink);}
-.lm-theme-catalogue #import-settings {cursor:text;}
-.lm-theme-catalogue .modal-content {background:var(--lmweb-panel);color:var(--lmweb-ink);margin-top:0;}
-.lm-theme-catalogue .modal-lg {width:min(94%,1100px);margin:24px auto;}
-.lm-theme-catalogue #showImg img {width:100%;max-height:78vh;object-fit:contain;}
-.lm-theme-catalogue #myModal2 .close {color:var(--lmweb-ink);}
-@media(max-width:850px) {.lm-theme-catalogue #themes {grid-template-columns:repeat(2,minmax(0,1fr));}}
-@media(max-width:480px) {.lm-theme-catalogue #themes {grid-template-columns:1fr;}.lm-skin-catalogue #navbar {position:relative;}.lm-skin-catalogue .skins-wrapper {grid-template-columns:repeat(auto-fill,minmax(88px,1fr));}.lm-skin-catalogue #videoSkins {grid-template-columns:repeat(auto-fill,minmax(130px,1fr));}}
-@media(prefers-reduced-motion:reduce) {.lm-skin-catalogue .skin-box,.lm-skin-catalogue .skin-box img,.lm-theme-catalogue * {transition:none!important;animation:none!important;}}
-
+.lm-theme-catalogue .btn-copy:disabled {opacity:.65;cursor:default;}
 .lm-theme-catalogue .btn-copy.lm-copy-success {color:var(--lmweb-green)!important;background:var(--lmweb-green-bg)!important;border-color:var(--lmweb-green)!important;}
-
-/* Bootstrap sets a 10px root font on the legacy theme page. Use explicit
-   control typography here instead of changing the root and its modals. */
+.lm-theme-catalogue #themesubmission {display:grid;gap:12px;width:100%;max-width:700px;margin:0 auto;padding:16px;border:1px solid var(--lmweb-line);border-radius:12px;background:var(--lmweb-panel);}
+.lm-theme-catalogue #themesubmission textarea {display:block;width:100%;min-width:0!important;padding:10px;resize:vertical;border:1px solid var(--lmweb-line);border-radius:8px;background:var(--lmweb-bg);color:var(--lmweb-ink);font:14px/1.5 var(--lmweb-font);}
+.lm-theme-catalogue #import-settings {min-height:42px;}
+.lm-theme-catalogue #myModal2 {width:min(calc(100% - 24px),1100px);max-width:100%;max-height:calc(100% - 24px);margin:auto;padding:16px;overflow:auto;background:var(--lmweb-panel);color:var(--lmweb-ink);border:1px solid var(--lmweb-line);border-radius:14px;box-shadow:0 15px 50px #0005;}
+.lm-theme-catalogue #myModal2:not([open]) {display:none;}
+.lm-theme-catalogue #myModal2::backdrop {background:rgba(0,0,0,.72);}
+.lm-theme-catalogue:has(#myModal2[open]) {overflow:hidden;}
+.lm-theme-catalogue .lm-preview-header {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;}
+.lm-theme-catalogue .lm-preview-header h2 {font:700 16px/1.4 var(--lmweb-font);margin:0;overflow-wrap:anywhere;}
+.lm-theme-catalogue #myModal2 .close {flex:none;order:1;width:40px;height:40px;border:1px solid var(--lmweb-line);border-radius:8px;background:var(--lmweb-button);color:var(--lmweb-ink);font:24px/1 var(--lmweb-font);cursor:pointer;}
+.lm-theme-catalogue #showImg img {display:block;width:100%;max-height:78vh;object-fit:contain;}
 .lm-theme-catalogue .lm-gallery-heading {font-size:clamp(22px,3vw,28px);}
-.lm-theme-catalogue .theme-title {font-size:16px;}
-.lm-theme-catalogue :is(.btn-copy,.btn-theme,.btn-themesub,.btn-default,select.lm-lang-select) {font-size:14px;}
+.lm-theme-catalogue select.lm-lang-select {font-size:14px;}
 .lm-theme-catalogue #lm-gallery-theme {font-size:20px;}
-.lm-theme-catalogue .fh5co-nav {padding-block:0;}
-.lm-theme-catalogue #themesPg {padding-block-start:12px;}
-.lm-theme-catalogue :is(.my-img,.my-img a,.my-img img,.btn,select) {transition:none!important;}
+@media(max-width:850px) {.lm-theme-catalogue #themes {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:480px) {.lm-theme-catalogue #themes {grid-template-columns:1fr;}.lm-theme-catalogue #themesPg {padding-inline:10px;}.lm-skin-catalogue #navbar {position:relative;}.lm-skin-catalogue .skins-wrapper {grid-template-columns:repeat(auto-fill,minmax(88px,1fr));}.lm-skin-catalogue #videoSkins {grid-template-columns:repeat(auto-fill,minmax(130px,1fr));}}
+@media(prefers-reduced-motion:reduce) {.lm-skin-catalogue .skin-box,.lm-skin-catalogue .skin-box img,.lm-theme-catalogue * {transition:none!important;animation:none!important;}}

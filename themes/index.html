@@ -158,16 +158,12 @@
     <link rel="apple-touch-icon" href="https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif">
 
     <!-- ═══ Stylesheets ═══ -->
-    <link rel="stylesheet" type="text/css" href="https://www.legendmod.ml/skins/skins.css">
-
-<script src="https://www.legendmod.ml/lib/jquery-3.7.1.min.js"></script>
-
-
-<link rel="stylesheet" href="https://www.legendmod.ml/themes/bootstrap2.css">
 
 
 
-<link rel="stylesheet" type="text/css" href="https://www.legendmod.ml/themes/themes.css?v=3">
+
+
+
 
 
 <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js"></script>
@@ -179,94 +175,25 @@
     <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=ac7078f9a0ee" data-areas="site-themes" charset="utf-8"></script>
 <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
 <link rel="stylesheet" href="/css/website/public-fonts.css?v=efddb7909847">
-<link rel="stylesheet" href="/css/website/public-galleries.css?v=e5b87a21d13c">
+<link rel="stylesheet" href="/css/website/public-galleries.css?v=a35ceb213ea3">
 <script src="/lib/lm-public-site.js?v=a502f4d7fa57" defer></script>
 </head>
 <body class="body lm-web-themes lm-theme-catalogue" id="body">
 <!-- SEO: H1 (visually hidden) -->
 <h1 data-i18n="site.themes.freeAgarIoThemes" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">Free Agar.io Themes & Templates for Legend Mod, Delta, Expanding Land & OGario Mods</h1>
 
-<div id="page" class="white">
-<nav class="fh5co-nav" role="navigation">
-
-<header id="fh5co-header" class="fh5co-cover fh5co-cover-sm fh5co-small" role="banner" style="background-image:url();">
-<div class="overlay"></div>
-</header>
-<style type="text/css">
-input[type="checkbox"]{
-    display: none;
-}
-* {
-  margin: 0;
-  padding: 0;
-
-}
-/*.main {
-  padding: 20px;
-  width: 100%;
-  height: 100%;
-}*/
-label {
- font-size: 15px;
-    position: fixed;
-    top: 48%;
-    left: 0;
-    width: 50px;
-    text-align: center;
-    z-index: 9999;
-/*    cursor: pointer;
-    background: rgba(0,0,0,0.9);*/
-    border-radius: 0 3px 3px 0;
-    padding-right: 6px;
-    padding-left: 4px;
-    padding-top: 2px;
-    padding-bottom: 2px;
-    letter-spacing: 0px;
-}
-/*label:hover {
-  background: #AE80BB;
-  color: #fff;
-}*/
-
-
-.col-xs-2, .col-xs-10 {
-	margin-top: 5px;
-}
-.fh5co-nav ul li.active>a {
-    border-bottom: 0px!important;
-}
-.fh5co-nav #fh5co-logo {
-	margin-top: 5px;
-}
-</style>
-
-
-
-<style type="text/css">
-.white{background-color:#fff}
-.gray{background-color:#222}
-.hrlight{border-top: 1px solid #eeeeee;}
-.hrdark{border-top: 1px solid #484848;}
-.btn-theme, .btn-themesub{/* width:210px; */letter-spacing: 2px!important;/* margin-left:25px; */margin-bottom:25px!important;border:1px solid #828282;}
-.btn-copy{width:210px;letter-spacing: 2px!important;margin-left:25px;margin-bottom:25px!important;}
-.btn-copy{    background: rgba(130, 130, 130, 0.02);border: 1px solid #828282;}
-.btn-copy:hover{background: rgb(123, 35, 91); color: white;}
-.btn-copy:focus{color:#828282}
-</style>
-
-<div class="container">
-<div class="row">
-<div id="themesPg" style="text-align: center;">
-<div class="lm-gallery-top"><h2 class="lm-gallery-heading" data-i18n="site.themes">Themes</h2><div class="lm-gallery-tools"><a href="/" data-i18n="site.home">Home</a><button type="button" id="lm-gallery-theme" aria-label="Toggle theme"></button></div></div>
-<div style="padding-bottom:25px;font-size:20px">
-<button data-i18n="site.themes.lmThemes" id="ogario-theme" class="btn btn-theme white" style="background: rgb(102, 79, 141); color: white;">LM THEMES</button>
-<button data-i18n="site.themes.yourTheme" id="themesub" class="btn btn-themesub white" style="color: rgb(130, 130, 130);">YOUR THEME</button>
-<span data-lm-lang-picker style="margin-inline-start:8px;font-size:14px"></span>
-</div>
-<div id="themes" style="display: block;">
+<main id="page">
+    <div id="themesPg">
+        <div class="lm-gallery-top"><h2 class="lm-gallery-heading" data-i18n="site.themes">Themes</h2><div class="lm-gallery-tools"><a href="/" data-i18n="site.home">Home</a><button type="button" id="lm-gallery-theme" aria-label="Toggle theme"></button></div></div>
+        <div class="lm-theme-controls">
+            <button type="button" data-i18n="site.themes.lmThemes" id="ogario-theme" class="btn btn-theme">LM THEMES</button>
+            <button type="button" data-i18n="site.themes.yourTheme" id="themesub" class="btn btn-themesub">YOUR THEME</button>
+            <span data-lm-lang-picker></span>
+        </div>
+<div id="themes">
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"1"}' class="theme-title">Theme #1</p>
-<a href="#" id="link1" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/1.png" id="link1" data-lm-preview aria-haspopup="dialog">
  <img src="https://www.legendmod.ml/themes/backgrounds/1.png" id="img1" class="img-responsive" loading="lazy" decoding="async" alt="Theme 1">
 </a>
 
@@ -277,7 +204,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"2"}' class="theme-title">Theme #2</p>
-<a href="#" id="link2" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/2.png" id="link2" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/2.png" id="img2" class="img-responsive" loading="lazy" decoding="async" alt="Theme 2">
 </a>
 <div id="details2" style="margin-top:20px">
@@ -286,7 +213,7 @@ label {
 </div></div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"3"}' class="theme-title">Theme #3</p>
-<a href="#" id="link3" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/3.png" id="link3" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/3.png" id="img3" class="img-responsive" loading="lazy" decoding="async" alt="Theme 3">
 </a>
 <div id="details3" style="margin-top:20px">
@@ -298,7 +225,7 @@ label {
 
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"4"}' class="theme-title">Theme #4</p>
-<a href="#" id="link4" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/4.png" id="link4" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/4.png" id="img4" class="img-responsive" loading="lazy" decoding="async" alt="Theme 4">
 </a>
 <div id="details4" style="margin-top:20px">
@@ -308,7 +235,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"5"}' class="theme-title">Theme #5</p>
-<a href="#" id="link5" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/5.png" id="link5" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/5.png" id="img5" class="img-responsive" loading="lazy" decoding="async" alt="Theme 5">
 </a>
 <div id="details5" style="margin-top:20px">
@@ -318,7 +245,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"6"}' class="theme-title">Theme #6</p>
-<a href="#" id="link6" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/6.png" id="link6" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/6.png" id="img6" class="img-responsive" loading="lazy" decoding="async" alt="Theme 6">
 </a>
 <div id="details6" style="margin-top:20px">
@@ -330,7 +257,7 @@ label {
 
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"7"}' class="theme-title">Theme #7</p>
-<a href="#" id="link7" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/7.png" id="link7" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/7.png" id="img7" class="img-responsive" loading="lazy" decoding="async" alt="Theme 7">
 </a>
 <div id="details7" style="margin-top:20px">
@@ -340,7 +267,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"8"}' class="theme-title">Theme #8</p>
-<a href="#" id="link8" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/8.png" id="link8" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/8.png" id="img8" class="img-responsive" loading="lazy" decoding="async" alt="Theme 8">
 </a>
 <div id="details8" style="margin-top:20px">
@@ -350,7 +277,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"9"}' class="theme-title">Theme #9</p>
-<a href="#" id="link9" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/9.png" id="link9" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/9.png" id="img9" class="img-responsive" loading="lazy" decoding="async" alt="Theme 9">
 </a>
 <div id="details9" style="margin-top:20px">
@@ -362,7 +289,7 @@ label {
 
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"10"}' class="theme-title">Theme #10</p>
-<a href="#" id="link10" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/10.png" id="link10" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/10.png" id="img10" class="img-responsive" loading="lazy" decoding="async" alt="Theme 10">
 </a>
 <div id="details10" style="margin-top:20px">
@@ -372,7 +299,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"11"}' class="theme-title">Theme #11</p>
-<a href="#" id="link11" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/11.png" id="link11" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/11.png" id="img11" class="img-responsive" loading="lazy" decoding="async" alt="Theme 11">
 </a>
 <div id="details11" style="margin-top:20px">
@@ -382,7 +309,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"12"}' class="theme-title">Theme #12</p>
-<a href="#" id="link12" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/12.png" id="link12" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/12.png" id="img12" class="img-responsive" loading="lazy" decoding="async" alt="Theme 12">
 </a>
 <div id="details12" style="margin-top:20px">
@@ -394,7 +321,7 @@ label {
 
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"13"}' class="theme-title">Theme #13</p>
-<a href="#" id="link13" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/13.png" id="link13" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/13.png" id="img13" class="img-responsive" loading="lazy" decoding="async" alt="Theme 13">
 </a>
 <div id="details13" style="margin-top:20px">
@@ -404,7 +331,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"14"}' class="theme-title">Theme #14</p>
-<a href="#" id="link14" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/14.png" id="link14" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/14.png" id="img14" class="img-responsive" loading="lazy" decoding="async" alt="Theme 14">
 </a>
 <div id="details14" style="margin-top:20px">
@@ -414,7 +341,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"15"}' class="theme-title">Theme #15</p>
-<a href="#" id="link15" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/15.png" id="link15" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/15.png" id="img15" class="img-responsive" loading="lazy" decoding="async" alt="Theme 15">
 </a>
 <div id="details15" style="margin-top:20px">
@@ -426,7 +353,7 @@ label {
 
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"16"}' class="theme-title">Theme #16</p>
-<a href="#" id="link16" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/16.png" id="link16" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/16.png" id="img16" class="img-responsive" loading="lazy" decoding="async" alt="Theme 16">
 </a>
 <div id="details16" style="margin-top:20px">
@@ -436,7 +363,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"17"}' class="theme-title">Theme #17</p>
-<a href="#" id="link17" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/17.png" id="link17" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/17.png" id="img17" class="img-responsive" loading="lazy" decoding="async" alt="Theme 17">
 </a>
 <div id="details17" style="margin-top:20px">
@@ -446,7 +373,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"18"}' class="theme-title">Theme #18</p>
-<a href="#" id="link18" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/18.png" id="link18" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/18.png" id="img18" class="img-responsive" loading="lazy" decoding="async" alt="Theme 18">
 </a>
 <div id="details18" style="margin-top:20px">
@@ -458,7 +385,7 @@ label {
 
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"19"}' class="theme-title">Theme #19</p>
-<a href="#" id="link19" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/19.png" id="link19" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/19.png" id="img19" class="img-responsive" loading="lazy" decoding="async" alt="Theme 19">
 </a>
 <div id="details19" style="margin-top:20px">
@@ -468,7 +395,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"20"}' class="theme-title">Theme #20</p>
-<a href="#" id="link20" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/20.png" id="link20" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/20.png" id="img20" class="img-responsive" loading="lazy" decoding="async" alt="Theme 20">
 </a>
 <div id="details20" style="margin-top:20px">
@@ -478,7 +405,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"21"}' class="theme-title">Theme #21</p>
-<a href="#" id="link21" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/21.png" id="link21" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/21.png" id="img21" class="img-responsive" loading="lazy" decoding="async" alt="Theme 21">
 </a>
 <div id="details21" style="margin-top:20px">
@@ -490,7 +417,7 @@ label {
 
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"22"}' class="theme-title">Theme #22</p>
-<a href="#" id="link22" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/22.png" id="link22" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/22.png" id="img22" class="img-responsive" loading="lazy" decoding="async" alt="Theme 22">
 </a>
 <div id="details22" style="margin-top:20px">
@@ -500,7 +427,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"23"}' class="theme-title">Theme #23</p>
-<a href="#" id="link23" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/23.png" id="link23" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/23.png" id="img23" class="img-responsive" loading="lazy" decoding="async" alt="Theme 23">
 </a>
 <div id="details23" style="margin-top:20px">
@@ -510,7 +437,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"24"}' class="theme-title">Theme #24</p>
-<a href="#" id="link24" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/24.png" id="link24" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/24.png" id="img24" class="img-responsive" loading="lazy" decoding="async" alt="Theme 24">
 </a>
 <div id="details24" style="margin-top:20px">
@@ -522,7 +449,7 @@ label {
 
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"25"}' class="theme-title">Theme #25</p>
-<a href="#" id="link25" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/25.png" id="link25" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/25.png" id="img25" class="img-responsive" loading="lazy" decoding="async" alt="Theme 25">
 </a>
 <div id="details25" style="margin-top:20px">
@@ -532,7 +459,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"26"}' class="theme-title">Theme #26</p>
-<a href="#" id="link26" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/26.png" id="link26" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/26.png" id="img26" class="img-responsive" loading="lazy" decoding="async" alt="Theme 26">
 </a>
 <div id="details26" style="margin-top:20px">
@@ -542,7 +469,7 @@ label {
 </div>
 <div class="col-xs-12 my-img" style="width:initial">
 <p data-i18n="site.themes.themeNumber" data-i18n-vars='{"0":"27"}' class="theme-title">Theme #27</p>
-<a href="#" id="link27" data-toggle="modal" data-target="#myModal2">
+<a href="https://www.legendmod.ml/themes/backgrounds/27.png" id="link27" data-lm-preview aria-haspopup="dialog">
 <img src="https://www.legendmod.ml/themes/backgrounds/27.png" id="img27" class="img-responsive" loading="lazy" decoding="async" alt="Theme 27">
 </a>
 <div id="details27" style="margin-top:20px">
@@ -550,59 +477,46 @@ label {
 <button data-i18n="site.themes.copy" class="btn btn-copy copybtn27 .copylight" id="copyButton27" aria-live="polite">COPY</button>
 </div>
 </div>
-<div class="border-small"></div><br>
-
-</div>
-<div id="themesubmission" style="display: none;">
-<div class="overlay"></div><div class="container"><div class="row"><div class="col-md-8 col-md-offset-2 text-center"><div class="display-t"><div class="display-tc"><br>
-<center><textarea id="import-settings" aria-label="Social ID" data-i18n-aria-label="site.themes.socialId" class="form-control ps-container ps-theme-default" rows="1" cols="100" spellcheck="false" data-ps-id="66a90a52-dad2-ac91-9a80-777c0af6bc73" data-i18n-placeholder="site.themes.socialId" placeholder="Social ID" style="text-align: center;"></textarea></center>
-<center><textarea id="export-settings" aria-label="JSON code" data-i18n-aria-label="site.themes.jsonCode" class="form-control ps-container ps-theme-default" rows="8" cols="100" spellcheck="false" data-ps-id="66a90a52-dad2-ac91-9a80-777c0af6bc73" data-i18n-placeholder="site.themes.jsonCode" placeholder="JSON code" style="text-align: center;" readonly=""></textarea></center>
-<br><a data-i18n="site.themes.downloadTheme" onclick="SNEZOgarDownload()" class="btn btn-default btn-block">Download Theme</a></div><span data-i18n="site.themes.deltaModUsersCan">*Delta mod users can download, and save as .json file and then import the file from Restore tab</span></div></div></div></div>
-</div>
-</div></div>
-</div>
-</nav></div>
 
 
-
-
-
-<div class="modal fade" id="myModal2" role="dialog">
-<div class="modal-dialog modal-lg">
-
-<div class="modal-content">
-<div class="modal-header">
-<button type="button" class="close" data-dismiss="modal" aria-label="Close">×</button>
-<h4 data-i18n="site.themes.themePreview" class="modal-title">THEME PREVIEW</h4>
 </div>
-<div class="modal-body" id="showImg">
-
-</div>
-</div>
-</div>
-</div>
+        <section id="themesubmission" hidden>
+            <textarea id="import-settings" aria-label="Social ID" data-i18n-aria-label="site.themes.socialId" class="form-control ps-container ps-theme-default" rows="1" cols="100" spellcheck="false" data-ps-id="66a90a52-dad2-ac91-9a80-777c0af6bc73" data-i18n-placeholder="site.themes.socialId" placeholder="Social ID" style="text-align: center;"></textarea>
+            <textarea id="export-settings" aria-label="JSON code" data-i18n-aria-label="site.themes.jsonCode" class="form-control ps-container ps-theme-default" rows="8" cols="100" spellcheck="false" data-ps-id="66a90a52-dad2-ac91-9a80-777c0af6bc73" data-i18n-placeholder="site.themes.jsonCode" placeholder="JSON code" style="text-align: center;" readonly=""></textarea>
+            <button type="button" data-i18n="site.themes.downloadTheme" onclick="SNEZOgarDownload()" class="btn btn-default btn-block">Download Theme</button>
+            <span data-i18n="site.themes.deltaModUsersCan">*Delta mod users can download, and save as .json file and then import the file from Restore tab</span>
+        </section>
+    </div>
+</main>
+<dialog id="myModal2" aria-labelledby="lm-theme-preview-title" class="modal-content">
+    <div class="lm-preview-header">
+        <h2 id="lm-theme-preview-title" data-i18n="site.themes.themePreview">THEME PREVIEW</h2>
+        <button type="button" class="close" aria-label="Close" autofocus>&times;</button>
+    </div>
+    <div id="showImg"></div>
+</dialog>
 <script>
 /* The old cloud record of a Social ID (saved with the "LMSettings" password). The mod now keeps cloud
  * settings behind the player's Facebook / Google login (cloud-settings.js) and leaves "{}" here, which
  * this page cannot read: it says so instead of showing an empty theme. */
 function SNEZOgarDownload() {
-	var userid = $.trim($('#import-settings').val() || '');
+	var userid = document.getElementById('import-settings').value.trim();
     if (!userid) {
         alert(lmT('site.themes.pleaseUseAValidSocialId'));
         return;
     }
     getSNEZ("https://api.legendmod.ml/lm-settings", userid, "LMSettings", function (status, text) {
         if (status === 0) { alert(lmT('site.themes.cloudDownloadNetwork')); return; }
-        if (status === 404) { $('#export-settings').val(''); alert(lmT('site.themes.cloudDownloadMoved')); return; }
+        if (status === 404) { document.getElementById('export-settings').value = ''; alert(lmT('site.themes.cloudDownloadMoved')); return; }
         if (status !== 200) { alert(lmT('site.themes.cloudDownloadFailed', [status])); return; }
         var body = text || '';
         try { body = decodeURIComponent(body); } catch (e) { try { body = unescape(body); } catch (e2) { } }
-        if (!$.trim(body) || $.trim(body) === '{}' || $.trim(body) === 'null') {
-            $('#export-settings').val('');
+        if (!body.trim() || body.trim() === '{}' || body.trim() === 'null') {
+            document.getElementById('export-settings').value = '';
             alert(lmT('site.themes.cloudDownloadMoved'));
             return;
         }
-        $('#export-settings').val(body);
+        document.getElementById('export-settings').value = body;
     });
 }
 function getSNEZ(server, username, password, done) {
@@ -620,13 +534,12 @@ function getSNEZ(server, username, password, done) {
 </script>
 
 
-<script src="https://www.legendmod.ml/LMexpress/vendor/bootstrap-3.4.1.min.js"></script>
 
 
 
 
 
-<script src="/lib/lm-public-galleries.js?v=ea8d6c6fb942" defer></script>
+<script src="/lib/lm-public-galleries.js?v=bc11731c7edb" defer></script>
 
 
 
