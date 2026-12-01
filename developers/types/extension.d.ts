@@ -14,8 +14,9 @@ declare namespace chrome {
         const onChanged: LmChromeEvent<(changes: Record<string, StorageChange>, areaName: string) => void>;
     }
     namespace runtime {
-        interface MessageSender { id?: string; }
+        interface MessageSender { id?: string; url?: string; }
         const id: string;
+        function getManifest(): { version: string };
         const lastError: { message?: string } | undefined;
         const onInstalled: LmChromeEvent<() => void>;
         const onStartup: LmChromeEvent<() => void>;

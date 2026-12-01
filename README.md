@@ -29,6 +29,8 @@
 
 [![Install from Chrome Web Store](https://img.shields.io/badge/Install_Legend_Express-Chrome_Web_Store-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja)
 
+For manual development testing, the repository also provides the [Chromium ZIP](LMexpress/LegendExpressExtension.zip) and [Firefox ZIP](LMexpress/LegendExpressExtension-firefox.zip). These packages and the Chrome Web Store release have separate publication schedules. Prefer the store for normal Chrome installations; an unpacked ZIP does not receive store updates.
+
 **Option 2 — Userscript:**
 1. Install [Tampermonkey](https://www.tampermonkey.net/) for your browser
 2. Click **[Install Legend Express Script](https://jimboy3100.github.io/LMexpress/LMexpress.user.js)**

@@ -166,14 +166,14 @@
 <body>
     <div class="header">
         <img src="icon48.png" alt="" data-i18n-alt="lmx.ext.logoAlt">
-        <h1>Legend Express</h1>
+        <h1>Legend Express <small id="extensionVersion"></small></h1>
     </div>
     <div class="description" data-i18n="lmx.ext.description"></div>
     <div class="links">
         <div class="toggle-container">
-            <span data-i18n="lmx.ext.enable"></span>
+            <span id="extensionToggleLabel" data-i18n="lmx.ext.enable"></span>
             <label class="switch">
-                <input type="checkbox" id="extensionToggle">
+                <input type="checkbox" id="extensionToggle" aria-labelledby="extensionToggleLabel" disabled>
                 <span class="slider"></span>
             </label>
         </div>

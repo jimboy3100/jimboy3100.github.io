@@ -3,15 +3,18 @@
 // Fetches the Legend Mod pages for content.js (cross-origin requests are blocked in content scripts)
 /*MIT License*/
 
-/* Only these hosts are fetched, and only over https. Anything else is refused. */
-const allowedHosts = ['www.legendmod.ml', 'jimboy3100.github.io'];
+/* The worker fetches only the two public pages requested by the content adapter. */
+const allowedOrigins = ['https://www.legendmod.ml', 'https://jimboy3100.github.io'];
 const requestTimeoutMs = 30000;
 
-/** @param {string} url */
+/** @param {unknown} url */
 function isAllowedUrl(url) {
+    if (typeof url !== 'string') return false;
     try {
         const u = new URL(url);
-        return u.protocol === 'https:' && allowedHosts.includes(u.hostname);
+        return allowedOrigins.includes(u.origin) && !u.username && !u.password && !u.hash &&
+            (u.pathname === '/play.html' ? /^\?\d+$/.test(u.search) || !u.search
+                : u.pathname === '/LMexpress/engine/captcha.html' && !u.search);
     } catch (e) {
         return false;
     }
@@ -24,49 +27,70 @@ function isAllowedUrl(url) {
  * The rule follows the on/off switch, so with the switch off agar.io/ is agar.io's page again.
  */
 const legendRuleset = 'legend_page';
-/** @returns {Promise<boolean>} the switch is on */
+/** @typedef {{on: boolean}|{error: string}} RuleResult */
+/** @type {Promise<unknown>} */
+let ruleQueue = Promise.resolve();
+/** @returns {Promise<RuleResult>} */
 function syncLegendRules() {
-    return new Promise((resolve) => {
+    // Serialize writes and read the current preference when each operation starts.
+    /** @type {Promise<RuleResult>} */
+    const next = ruleQueue.then(() => new Promise((resolve) => {
         chrome.storage.local.get({ enabled: true }, (result) => {
+            if (chrome.runtime.lastError || !result) {
+                resolve({ error: 'Could not read the extension switch' });
+                return;
+            }
             const on = result.enabled !== false;
             const change = on ? { enableRulesetIds: [legendRuleset] } : { disableRulesetIds: [legendRuleset] };
             chrome.declarativeNetRequest.updateEnabledRulesets(change, () => {
-                if (chrome.runtime.lastError) console.error('[LMexpress] Could not switch the agar.io rule: ' + chrome.runtime.lastError.message);
-                resolve(on);
+                const error = chrome.runtime.lastError;
+                resolve(error ? { error: error.message || 'Could not switch the agar.io rule' } : { on });
             });
         });
+    })).catch(() => ({ error: 'Could not synchronize the agar.io rule' }));
+    ruleQueue = next;
+    return next;
+}
+function syncAndLog() {
+    syncLegendRules().then(result => {
+        if ('error' in result) console.error('[LMexpress] ' + result.error);
     });
 }
+/** @param {chrome.runtime.MessageSender} sender */
+function isContentSender(sender) {
+    try { return sender.id === chrome.runtime.id && typeof sender.url === 'string' && new URL(sender.url).origin === 'https://agar.io'; }
+    catch (e) { return false; }
+}
 /* an update or a browser start can bring back the manifest's default (on) */
-chrome.runtime.onInstalled.addListener(() => { syncLegendRules(); });
-chrome.runtime.onStartup.addListener(() => { syncLegendRules(); });
+chrome.runtime.onInstalled.addListener(syncAndLog);
+chrome.runtime.onStartup.addListener(syncAndLog);
 chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.enabled) syncLegendRules();
+    if (area === 'local' && changes.enabled) syncAndLog();
 });
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     /* content.js, before it leaves agar.io/legendmod with the switch off: the rule must be off first */
-    if (request && request.type === 'syncRules' && sender.id === chrome.runtime.id) {
-        syncLegendRules().then((on) => sendResponse({ on }));
-        return true;
-    }
-    if (!request || request.type !== 'fetch') {
+    if (!request || (request.type !== 'fetch' && request.type !== 'syncRules')) {
         return false;
     }
     /* Only this extension's own content script may ask */
-    if (sender.id !== chrome.runtime.id) {
-        sendResponse({ error: 'request not from this extension' });
+    if (!isContentSender(sender)) {
+        sendResponse({ error: 'request not from an agar.io content script' });
         return false;
     }
+    if (request.type === 'syncRules') {
+        syncLegendRules().then(sendResponse);
+        return true;
+    }
     if (!isAllowedUrl(request.url)) {
-        sendResponse({ error: 'refusing to fetch ' + request.url + ' (not https or not an allowed host)' });
+        sendResponse({ error: 'refusing to fetch an unapproved page' });
         return false;
     }
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
 
-    fetch(request.url, { method: 'GET', signal: controller.signal })
+    fetch(request.url, { method: 'GET', signal: controller.signal, credentials: 'omit', redirect: 'error' })
         .then((response) => {
             /* An error page (404/5xx) or a redirect away from the allowed https hosts is not the page we asked for */
             if (!response.ok) {

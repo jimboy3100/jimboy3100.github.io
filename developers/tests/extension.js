@@ -38,7 +38,7 @@ function run(pathname, stored, enabled, opts) {
         location: { pathname, search, hash, href: 'https://agar.io' + pathname + search + hash, reload() { log.push('reload'); } },
         history: { state: null, replaceState: (s, t, u) => { log.push('replace ' + u); ctx.location.href = 'https://agar.io' + u; } },
         localStorage: { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); } },
-        sessionStorage: { getItem: (k) => (k in ss ? ss[k] : null), setItem: (k, v) => { ss[k] = String(v); } },
+        sessionStorage: { getItem: (k) => (k in ss ? ss[k] : null), setItem: (k, v) => { ss[k] = String(v); }, removeItem: (k) => { delete ss[k]; } },
         CustomEvent: function (type, init) { this.type = type; this.detail = init.detail; this.cancelable = init.cancelable; },
         document: {
             documentElement: docEl, readyState: opts.ready || 'loading', currentScript: null,
@@ -50,7 +50,7 @@ function run(pathname, stored, enabled, opts) {
         chrome: {
             runtime: {
                 getManifest: () => ({ version: '1.8.4' }), lastError: null,
-                sendMessage: (m, cb) => { log.push(m.type === 'fetch' ? 'fetch' : m.type); msgCb = cb; }
+                sendMessage: (m, cb) => { log.push(m.type); if (m.type === 'syncRules') cb(opts.ruleResponse || { on: false }); else msgCb = cb; }
             },
             storage: { local: { get: (d, cb) => { storageCb = cb; asked = Object.keys(d); }, set: (o) => { if ('release-2' in o) { log.push('save'); saved = o; } }, remove: (k, cb) => { log.push('drop'); if (cb) cb(); } } }
         }
@@ -67,7 +67,11 @@ function run(pathname, stored, enabled, opts) {
     vm.runInContext(texts, ctx);
     vm.runInContext(src, ctx);
     const sync = log.slice();
-    if (storageCb) storageCb({ enabled: enabled, 'release-2': opts.release === undefined ? null : opts.release });
+    if (storageCb) {
+        if (opts.storageError) ctx.chrome.runtime.lastError = { message: 'storage unavailable' };
+        storageCb(opts.storageError ? undefined : { enabled: enabled, 'release-2': opts.release === undefined ? null : opts.release });
+        ctx.chrome.runtime.lastError = null;
+    }
     if (opts.slow) runTimers();
     /* the downloads: the failed ones, each followed by the timer of the next try */
     for (let i = 0; i < 4 && msgCb; i++) {
@@ -109,6 +113,12 @@ r = run('/legendmod/', { lmExpressEnabled: '0' }, true, { search: '?pass=x', ses
 check('...and then the address is agar.io/?query again too', r.log.indexOf('replace /?pass=x') >= 0 && r.ls.url === 'https://agar.io/?pass=x');
 r = run('/legendmod', { lmExpressEnabled: '0' }, false);
 check('agar.io/legendmod with the switch off: the agar.io/ rule is switched off first, then back to agar.io', r.log.join() === 'syncRules' && r.ctx.location.href === 'https://agar.io/');
+r = run('/legendmod', { lmExpressEnabled: '0' }, false, { ruleResponse: { error: 'denied' } });
+check('failed rule disable never navigates into a redirect loop', r.ctx.location.href === 'https://agar.io/legendmod' && /extension-rules-unavailable/.test(r.written) && !r.ss.lmExpressLeft);
+r = run('/legendmod', { lmExpressEnabled: '0' }, false, { ruleResponse: { on: true } });
+check('switch changed during disable: reload with the current enabled mirror', r.ls.lmExpressEnabled === '1' && r.log.includes('reload'));
+r = run('/', {}, true, { storageError: true });
+check('storage failure after takeover: visible failure rather than a blank page', /extension-storage-unavailable/.test(r.written) && r.boot().states.some(s => s[0] === 'FAILED') && !r.log.includes('fetch'));
 r = run('/legendmod/', { lmExpressEnabled: '0' }, false, { search: '?sip=x', hash: '#h', session: { lmExpressLeft: String(Date.now()) } });
 check('...at most once in 10 s (a rule that could not be switched off makes no loop)', r.log.length === 0);
 r = run('/legendmod/', { lmExpressEnabled: '1' }, true, { session: { 'lmx-vanilla': 'go:' + Date.now() } });
@@ -424,5 +434,78 @@ check('userscript @version 1.9.2 (1.9.2: AdinPlay interstitial off on a late sta
 const attrs = fs.readFileSync(path.join(__dirname, '..', '..', '.gitattributes'), 'utf8');
 check('.gitattributes: *.zip binary', /^\*\.zip\s+binary\s*$/m.test(attrs));
 
-console.log(fail ? fail + ' FAILED' : 'all extension checks passed');
-process.exit(fail ? 1 : 0);
+/* Exercise the actual popup with asynchronous storage responses. */
+{
+    const popupSource = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'extension', 'popup.js'), 'utf8');
+    const popupHtml = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'extension', 'popup.html'), 'utf8');
+    const nodes = {}, reads = {}, writes = [], callbacks = {};
+    let start;
+    const runtime = { getManifest: () => ({ version: manifest.version }), lastError: undefined };
+    const node = id => nodes[id] || (nodes[id] = { disabled: id === 'extensionToggle', checked: false, style: {}, addEventListener(type, cb) { callbacks[id + ':' + type] = cb; } });
+    const ctx = { document: { documentElement: {}, querySelectorAll: () => [], getElementById: node, addEventListener(type, cb) { start = cb; } },
+        lmxExtLang: v => v || 1, lmxExtText: (key, lang) => key + ':' + lang, LMX_EXT_CODES: ['en', 'el'],
+        chrome: { runtime, storage: { local: { get(keys, cb) { reads[keys[0]] = cb; }, set(value, cb) { writes.push({ value, cb }); } } } }
+    };
+    vm.runInNewContext(popupSource, ctx); start();
+    const toggle = node('extensionToggle'), hint = node('reloadHint');
+    check('popup: actual installed version displayed and switch disabled until storage loads', node('extensionVersion').textContent === manifest.version && toggle.disabled && /aria-labelledby="extensionToggleLabel" disabled/.test(popupHtml));
+    reads.enabled({ enabled: true }); toggle.checked = false; callbacks['extensionToggle:change']();
+    check('popup: disables switch while write is pending', toggle.disabled && writes[0].value.enabled === false);
+    runtime.lastError = { message: 'denied' }; writes[0].cb(); runtime.lastError = undefined;
+    check('popup: failed storage write restores the last saved value', toggle.checked && !toggle.disabled && /noAnswer:1/.test(hint.textContent));
+    reads.languagemod({ languagemod: 2 });
+    check('popup: delayed language response preserves the error message', /noAnswer:2/.test(hint.textContent));
+    toggle.checked = false; callbacks['extensionToggle:change'](); writes[1].cb();
+    check('popup: successful write shows reload hint in chosen language', !toggle.checked && !toggle.disabled && /reloadHint:2/.test(hint.textContent));
+}
+
+/* Exercise the real service worker with deferred rule writes and a stub network. */
+async function verifyWorker() {
+    const source = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'extension', 'background.js'), 'utf8');
+    let handler, enabled = true, storageError = false, calls = [], pending = [], requests = [];
+    const event = { addListener() {} };
+    const runtime = { id: 'test-extension', lastError: undefined, onInstalled: event, onStartup: event,
+        onMessage: { addListener(fn) { handler = fn; } } };
+    const ctx = { URL, AbortController, setTimeout, clearTimeout, console: { error() {} },
+        chrome: { runtime, storage: { local: { get(keys, cb) {
+            runtime.lastError = storageError ? { message: 'storage denied' } : undefined;
+            cb(storageError ? undefined : { enabled }); runtime.lastError = undefined;
+        } }, onChanged: event }, declarativeNetRequest: { updateEnabledRulesets(change, cb) {
+            calls.push(change); pending.push(error => { runtime.lastError = error; cb(); runtime.lastError = undefined; });
+        } } },
+        fetch: async (url, opts) => { requests.push({ url, opts }); return { ok: true, url, text: async () => 'page' }; }
+    };
+    vm.runInNewContext(source, ctx);
+    const sender = { id: runtime.id, url: 'https://agar.io/legendmod/' };
+    const send = (message, from = sender) => new Promise(resolve => handler(message, from, resolve));
+    const tick = () => new Promise(resolve => setImmediate(resolve));
+    const a = send({ type: 'syncRules' });
+    await tick();
+    enabled = false;
+    const b = send({ type: 'syncRules' });
+    await tick();
+    check('worker: rule changes cannot overlap', calls.length === 1 && calls[0].enableRulesetIds[0] === 'legend_page');
+    pending.shift()();
+    const first = await a;
+    await tick();
+    check('worker: queued rule change reads current storage', first.on === true && calls.length === 2 && calls[1].disableRulesetIds[0] === 'legend_page');
+    pending.shift()({ message: 'rules denied' });
+    check('worker: failed rule write does not acknowledge success', (await b).error === 'rules denied');
+    const c = send({ type: 'syncRules' });
+    await tick(); pending.shift()();
+    check('worker: rule queue recovers after failure', (await c).on === false);
+    storageError = true;
+    check('worker: storage failure does not alter rules', !!(await send({ type: 'syncRules' })).error && calls.length === 3);
+    const play = 'https://www.legendmod.ml/play.html?2';
+    check('worker: permitted public page fetched without credentials or redirects', (await send({ type: 'fetch', url: play })).data === 'page' &&
+        requests.length === 1 && requests[0].opts.credentials === 'omit' && requests[0].opts.redirect === 'error');
+    const rejected = ['http://www.legendmod.ml/play.html', 'https://www.legendmod.ml:444/play.html', 'https://www.legendmod.ml/other.html', 'https://evil.example/play.html', 'https://www.legendmod.ml/play.html?other=x', 'https://a@www.legendmod.ml/play.html'];
+    const results = await Promise.all(rejected.map(url => send({ type: 'fetch', url })));
+    check('worker: rejects unrelated pages, origins, credentials and ports', results.every(r => r.error) && requests.length === 1);
+    check('worker: rejects messages outside the intended page context', !!(await send({ type: 'fetch', url: play }, { id: runtime.id, url: 'https://evil.example/' })).error &&
+        !!(await send({ type: 'syncRules' }, { id: 'other', url: sender.url })).error && requests.length === 1);
+}
+verifyWorker().then(() => {
+    console.log(fail ? fail + ' FAILED' : 'all extension checks passed');
+    process.exitCode = fail ? 1 : 0;
+}).catch(e => { console.error(e); process.exitCode = 1; });

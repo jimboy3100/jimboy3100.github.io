@@ -234,6 +234,11 @@ if (!alreadyMine && !otherLoaderOwned && !vanilla && (isLegendPath || isCaptchaP
 
 /* the saved release comes with the switch (one answer), on the Legend page only */
 chrome.storage.local.get(isLegendPath ? { enabled: true, [CACHE_KEY]: null } : { enabled: true }, (result) => {
+    if (chrome.runtime.lastError || !result) {
+        const problem = 'extension-storage-unavailable';
+        if (stopped) { go('FAILED', problem); showLoadError(location.href, problem); }
+        return;
+    }
     const isEnabled = result.enabled !== false;
     console.log('[Legend Express] Extension status:', isEnabled ? 'Enabled' : 'Disabled');
     try { localStorage.setItem(ENABLED_KEY, isEnabled ? '1' : '0'); } catch (e) { }
@@ -249,7 +254,21 @@ chrome.storage.local.get(isLegendPath ? { enabled: true, [CACHE_KEY]: null } : {
              * in 10 s, so a rule that could not be switched off never makes a reload loop */
             const target = 'https://agar.io/' + (path === '/legendmod/' ? location.search : '') + location.hash;
             if (stopped) go('RECOVERY', 'switched off');
-            if (!recentlyDone('lmExpressLeft')) chrome.runtime.sendMessage({ type: 'syncRules' }, () => { void chrome.runtime.lastError; location.href = target; });
+            if (!recentlyDone('lmExpressLeft')) chrome.runtime.sendMessage({ type: 'syncRules' }, (response) => {
+                if (!chrome.runtime.lastError && response && response.on === false) {
+                    location.href = target;
+                    return;
+                }
+                try { sessionStorage.removeItem('lmExpressLeft'); } catch (e) { }
+                if (response && response.on === true && !chrome.runtime.lastError) {
+                    try { localStorage.setItem(ENABLED_KEY, '1'); } catch (e) { }
+                    location.reload();
+                    return;
+                }
+                const problem = 'extension-rules-unavailable';
+                go('FAILED', problem);
+                showLoadError(location.href, problem);
+            });
         } else if (stopped) {
             /* stopped on an out-of-date "on": agar.io's page again, now left alone */
             go('RECOVERY', 'switched off');

@@ -4,6 +4,7 @@
   "name": "Legend Express Agar.io Extension",
   "manifestVersion": 3,
   "version": "1.9.1",
+  "versionScope": "Repository package; Chrome Web Store publication is separate",
   "author": "Jimboy3100",
   "description": "Legend Express is the Chrome extension component of Legend Mod. It injects Legend Mod features into supported game websites.",
   "installUrl": "https://chromewebstore.google.com/detail/legend-express-agario-ext/nmkhchnpjlcnicfchpkhckidmmmondja",
@@ -22,6 +23,7 @@
   },
   "background": "service_worker",
   "privacy": {
+    "scope": "Extension adapter only; the loaded Legend Mod game communicates with its services as described in the privacy policy",
     "collectsPersonalData": false,
     "transmitsDataExternally": false,
     "storesDataExternally": false,
@@ -41,12 +43,12 @@
     {
       "name": "Sigmally",
       "domain": "sigmally.com",
-      "injectionMethod": "content_script"
+      "injectionMethod": "game_client"
     },
     {
       "name": "Senpa.io",
       "domain": "senpa.io",
-      "injectionMethod": "content_script"
+      "injectionMethod": "game_client"
     }
   ],
   "features": [
