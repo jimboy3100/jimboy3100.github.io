@@ -1468,8 +1468,9 @@
                     LM.gameMode ===
                     ':battleroyale'
                 ) {
+                    var _pxBr = typeof this._lmPixiBattleCtx === 'function' ? this._lmPixiBattleCtx() : null;
                     this.drawBattleArea(
-                        this.ctx
+                        _pxBr || this.ctx
                     );
                 }
 

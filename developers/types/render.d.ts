@@ -23,6 +23,10 @@ interface Window {
     _lmMergeDescriptors<T>(target: T, source: NoInfer<LmMergeSource<T>>): T;
 }
 
+interface LmPixiCtx2D extends CanvasRenderingContext2D {
+    _lmWaveStroke?: (x: number, y: number, r: number, width: number, g0: number, g1: number, c0: number[], c1: number[]) => void;
+    _lmDangerRect?: (x: number, y: number, r: number, minX: number, minY: number, w: number, h: number, color: string, alpha: number) => void;
+}
 /* A cell (LmCell): core.d.ts and the constructor of engine/core/world/cell-model.js */
 /* a compareCells cache record (LM.biggerCellsCache ...: { x, y, targetX, targetY, size } of its cell,
  * pooled): the threat level lmDlThreatLevel judged with the observed speeds followed LM_THR_HORIZON ms
@@ -804,9 +808,13 @@ interface DrawRender {
     /* render-pixi-fx.js: the stand-in 2D context of layer k (0 background, 1 map, 2 helpers, 3 under
      * the cells, 4 over them) for this frame, null when PixiJS does not draw (the caller draws in
      * Canvas2D); it takes the Canvas2D calls the routed callers make */
-    _lmPixiCtxFor(k: number): CanvasRenderingContext2D | null;
+    _lmPixiCtxFor(k: number): LmPixiCtx2D | null;
     /* this[name](a, b) with this.ctx the stand-in of layer k; false: not drawn (no stand-in) */
     _lmPixiWith(k: number, name: string, a?: unknown, b?: unknown): boolean;
+    _lmPixiRgba(c: string): number[] | null;
+    _lmPixiIdentityCtx(k: number): LmPixiCtx2D | null;
+    _lmPixiWaveCtx(waves: ArrayLike<LmWave | null | undefined>, now: number): LmPixiCtx2D | null;
+    _lmPixiBattleCtx(): LmPixiCtx2D | null;
     _lmPixiGhosts(): boolean;
     /* the stand-in of the layer over the cells in screen space (CSS pixels; the caller restores it), null: none */
     _lmPixiScreen(): CanvasRenderingContext2D | null;

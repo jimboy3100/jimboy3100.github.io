@@ -306,7 +306,7 @@
             P.state = 'off';
             try { this._lmGlSkinRelease(); } catch (e) { }
             this._lmPixiCachesReset();
-            this._lmPixiInkOff();
+            this._lmPixiInkOff(P);
             if (P.extras) {
                 this._lmPixiExtras(P, false);
                 P.extras.forEach(function (E, c) { if (c.style.filter === 'opacity(0)') c.style.filter = ''; });
@@ -595,6 +595,7 @@
             var ctx = this.canvas && this.canvas.getContext('2d'), self = this;
             if (!ctx || ctx._lmPxInk) return;
             ctx._lmPxInk = true;
+            ctx._lmPxInkOwner = P;
             P.inkCtx = ctx;
             var orig = ctx._lmPxInkOrig = /** @type {Record<string, Function>} */ ({});
             ['fill', 'stroke', 'fillRect', 'strokeRect', 'fillText', 'strokeText', 'drawImage', 'putImageData'].forEach(function (k) {
@@ -602,12 +603,14 @@
                 if (typeof f !== 'function') return;
                 orig[k] = f;
                 var w = k === 'drawImage' ? function () {
+                    if (ctx._lmPxInkOwner !== P) return f.apply(ctx, arguments);
                     if (P.inkClip && self._lmPixiInkOut(ctx, arguments)) {
                         P.inkOff = (P.inkOff || 0) + 1;
                         if (self._lmPixiInkSkip(arguments[0])) return;
                     } else P.ink = (P.ink || 0) + 1;
                     return f.apply(ctx, arguments);
                 } : function () {
+                    if (ctx._lmPxInkOwner !== P) return f.apply(ctx, arguments);
                     P.ink = (P.ink || 0) + 1;
                     return f.apply(ctx, arguments);
                 };
@@ -625,13 +628,16 @@
                 if (typeof f !== 'function') return;
                 orig[k] = f;
                 var w = k === 'save' ? function () {
+                    if (ctx._lmPxInkOwner !== P) return f.apply(ctx, arguments);
                     ts.push(ctx._lmPxTv);
                     return f.apply(ctx, arguments);
                 } : k === 'restore' ? function () {
+                    if (ctx._lmPxInkOwner !== P) return f.apply(ctx, arguments);
                     var v = ts.length ? ts.pop() : -1;
                     if (v !== ctx._lmPxTv) ctx._lmPxTv = (ctx._lmPxTn = (ctx._lmPxTn || 1) + 1);
                     return f.apply(ctx, arguments);
                 } : function () {
+                    if (ctx._lmPxInkOwner !== P) return f.apply(ctx, arguments);
                     /* (reset also empties the save stack) */
                     if (k === 'reset') ts.length = 0;
                     ctx._lmPxTv = (ctx._lmPxTn = (ctx._lmPxTn || 1) + 1);
@@ -652,11 +658,12 @@
             if (W.HTMLImageElement && img instanceof W.HTMLImageElement) return img.complete && img.naturalWidth > 0 && img.naturalHeight > 0;
             return false;
         },
-        /* the counters of _lmPixiInk taken off #canvas's context (PixiJS let go): the methods it
+        /* the counters of _lmPixiInk taken off P.inkCtx (or current #canvas context): the methods it
          * wrapped are the context's own again (one a page script wrapped since is left as it is) */
-        _lmPixiInkOff() {
-            var ctx = this.canvas && this.canvas.getContext('2d');
-            if (!ctx || !ctx._lmPxInk) return;
+        _lmPixiInkOff(P) {
+            var ctx = (P && P.inkCtx) || (this.canvas && this.canvas.getContext('2d'));
+            if (P && P.inkCtx === ctx) P.inkCtx = null;
+            if (!ctx || !ctx._lmPxInk || (P && ctx._lmPxInkOwner && ctx._lmPxInkOwner !== P)) return;
             var orig = ctx._lmPxInkOrig || {}, proto = Object.getPrototypeOf(ctx);
             for (var k in orig) {
                 var cur = ctx[k];
@@ -665,6 +672,7 @@
                 else ctx[k] = orig[k];
             }
             ctx._lmPxInk = false;
+            ctx._lmPxInkOwner = null;
             ctx._lmPxInkOrig = null;
             ctx._lmPxTv = 0;
             ctx._lmPxTs = null;
@@ -801,15 +809,15 @@
             var on = this._lmPixiActive();
             if (on) {
                 try {
-                    /* raw GL calls on PixiJS's context since its last frame (label atlas, _lmTextGl) */
+                    /* the stand-in contexts' last batches (render-pixi-fx.js, may trigger _lmTextStageFlush) */
+                    if (P.fx) this._lmPixiFxClose();
+                    /* the canvases of the ordered mode's cells (render-pixi-cells.js) */
+                    if (P.slots) this._lmPixiSlotsSync(P);
+                    /* all raw GL calls (label atlas, _lmTextGl, FX/slot flushes) must reset before Pixi renders */
                     if (P.rawGl) {
                         P.renderer.resetState();
                         P.rawGl = false;
                     }
-                    /* the stand-in contexts' last batches (render-pixi-fx.js) */
-                    if (P.fx) this._lmPixiFxClose();
-                    /* the canvases of the ordered mode's cells (render-pixi-cells.js) */
-                    if (P.slots) this._lmPixiSlotsSync(P);
                     /* the frame's children and parts as it drew them (before the first render) */
                     this._lmPxSettle(P);
                     if (P.gridGroup) this._lmPixiGridDraw(P);

@@ -156,10 +156,13 @@
                 }
             } finally {
                 this._lmPxOrdOn = false;
-                /* (after a throw: what was staged still goes into its slots) */
-                this._lmTextStageFlush();
-                this._lmTextBatchOn = false;
-                this._lmTextBatchN = 0;
+                /* (after a throw: what was staged still goes into its slots; batch flags always clear even if flush throws) */
+                try {
+                    this._lmTextStageFlush();
+                } finally {
+                    this._lmTextBatchOn = false;
+                    this._lmTextBatchN = 0;
+                }
                 /* the atlas uploads were raw GL calls on PixiJS's context */
                 if (P.rawGl) {
                     P.renderer.resetState();

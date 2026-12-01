@@ -1029,65 +1029,72 @@
         },
         /** @this {DrawRender2D} (renderFrame, after its 2D context test) */
         drawWaves() {
-            let waves = LM.Waves;
+            var waves = LM.Waves;
             if (!waves || !waves.length) return;
 
-            this.ctx.globalAlpha = defaultSettings.darkTheme ? 0.75 : 0.35;
-            var _ww = 0; /* compact-in-place write cursor */
             var _dnow = Date.now();
-            for (var _wi = 0; _wi < waves.length; _wi++) {
-                var wave = waves[_wi];
-                if (!wave || !wave.time) continue; /* skip invalid — don't keep */
-                let r = Math.max(1, (_dnow - wave.time) / 2);
-                if (r > (wave.wavelength || 1000)) { /* expired — don't keep */
-                    if (wave._lmTeam && window.application && window.application._lmWaveStats) window.application._lmWaveStats.expired++;
-                    continue;
-                }
-                /* a received team wave: counted the first frame it is drawn */
-                if (wave._lmTeam === 1) {
-                    wave._lmTeam = 2;
-                    if (window.application && window.application._lmWaveStats) window.application._lmWaveStats.rendered++;
-                }
+            var px = typeof this._lmPixiWaveCtx === 'function' ? this._lmPixiWaveCtx(waves, _dnow) : null;
+            var c = px || this.ctx;
+            var _ww = 0; /* compact-in-place write cursor */
+            c.globalAlpha = defaultSettings.darkTheme ? 0.75 : 0.35;
+            try {
+                for (var _wi = 0; _wi < waves.length; _wi++) {
+                    var wave = waves[_wi];
+                    if (!wave || !wave.time) continue; /* skip invalid — don't keep */
+                    var r = Math.max(1, (_dnow - wave.time) / 2);
+                    if (r > (wave.wavelength || 1000)) { /* expired — don't keep */
+                        if (wave._lmTeam && window.application && window.application._lmWaveStats) window.application._lmWaveStats.expired++;
+                        continue;
+                    }
+                    /* a received team wave: counted the first frame it is drawn */
+                    if (wave._lmTeam === 1) {
+                        wave._lmTeam = 2;
+                        if (window.application && window.application._lmWaveStats) window.application._lmWaveStats.rendered++;
+                    }
 
-                let innerR = Math.max(0.1, r - r / 4);
+                    var innerR = Math.max(0.1, r - r / 4);
+                    var cr = Math.max(0.1, r - r / 8);
+                    var lw = Math.max(1, r / 4);
+                    var split = defaultSettings.splitRangeColor || "#00e6ff";
+                    var color = (wave.moreAnimation && r > 1160 && r > (wave.wavelength + 760) / 2) ? split : (wave.color || "#00e6ff");
+                    var transparent = (typeof color === "string" && color.charAt(0) === "#" && color.length === 7) ? (color + "00") : "rgba(0,0,0,0)";
 
-                let wColor = wave.color || "#00e6ff";
-                let transparentColor = (typeof wColor === "string" && wColor.startsWith("#") && wColor.length === 7) ? (wColor + "00") : "rgba(0,0,0,0)";
+                    /* EXPANDING LAND — deform wave center (terrain-level) */
+                    var _waveDefPt = this.deformWorldPoint(wave.x, wave.y, this._elMapScratch);
+                    var _waveDX = _waveDefPt.x;
+                    var _waveDY = _waveDefPt.y;
 
-                /* EXPANDING LAND — deform wave center (terrain-level) */
-                var _waveDefPt = this.deformWorldPoint(wave.x, wave.y, this._elMapScratch);
-                var _waveDX = _waveDefPt.x;
-                var _waveDY = _waveDefPt.y;
-
-                let gradient = this.ctx.createRadialGradient(_waveDX, _waveDY, innerR, _waveDX, _waveDY, r);
-                if (wave.moreAnimation && r > 1160 && r > (wave.wavelength + 760) / 2) {
-                    let sColor = defaultSettings.splitRangeColor || "#00e6ff";
-                    let sTransparent = (typeof sColor === "string" && sColor.startsWith("#") && sColor.length === 7) ? (sColor + "00") : "rgba(0,0,0,0)";
-                    gradient.addColorStop(0, sTransparent);
-                    gradient.addColorStop(1, sColor);
+                    if (px && typeof px._lmWaveStroke === 'function') {
+                        var c0 = /** @type {number[]} */ (this._lmPixiRgba(transparent));
+                        var c1 = /** @type {number[]} */ (this._lmPixiRgba(color));
+                        var sc = /** @type {number[]} */ (this._lmPixiRgba(split));
+                        px._lmWaveStroke(_waveDX, _waveDY, cr, lw, innerR, r, c0, c1);
+                        px._lmWaveStroke(_waveDX, _waveDY, r, 5, 0, 1, sc, sc);
+                    } else {
+                        var gradient = c.createRadialGradient(_waveDX, _waveDY, innerR, _waveDX, _waveDY, r);
+                        gradient.addColorStop(0, transparent);
+                        gradient.addColorStop(1, color);
+                        c.strokeStyle = gradient;
+                        c.lineWidth = lw;
+                        c.beginPath();
+                        c.arc(_waveDX, _waveDY, cr, 0, this.pi2, false);
+                        c.closePath();
+                        c.stroke();
+                        c.strokeStyle = split;
+                        c.lineWidth = 5;
+                        c.beginPath();
+                        c.arc(_waveDX, _waveDY, r, 0, this.pi2, false);
+                        c.closePath();
+                        c.stroke();
+                    }
+                    /* Keep this wave */
+                    if (_ww !== _wi) waves[_ww] = wave;
+                    _ww++;
                 }
-                else {
-                    gradient.addColorStop(0, transparentColor);
-                    gradient.addColorStop(1, wColor);
-                }
-                this.ctx.strokeStyle = gradient;
-                this.ctx.lineWidth = Math.max(1, r / 4);
-                this.ctx.beginPath();
-                this.ctx.arc(_waveDX, _waveDY, Math.max(0.1, r - r / 8), 0, this.pi2, false);
-                this.ctx.closePath();
-                this.ctx.stroke();
-                this.ctx.strokeStyle = defaultSettings.splitRangeColor || "#00e6ff";
-                this.ctx.lineWidth = 5;
-                this.ctx.beginPath();
-                this.ctx.arc(_waveDX, _waveDY, r, 0, this.pi2, false);
-                this.ctx.closePath();
-                this.ctx.stroke();
-                /* Keep this wave */
-                if (_ww !== _wi) waves[_ww] = wave;
-                _ww++;
+                if (_ww < waves.length) waves.length = _ww;
+            } finally {
+                c.globalAlpha = 1;
             }
-            if (_ww < waves.length) waves.length = _ww;
-            this.ctx.globalAlpha = 1;
             /*
             var wave = {
               x: LM.cursorX,//window.user.mouseX,
@@ -3032,6 +3039,11 @@
         },
         drawDangerArea(ctx, x, y, radius, minX, minY, maxX, maxY, color, aplha) {
             if (!(LM.battleRoyale.radius === LM.battleRoyale.maxRadius || radius <= 0)) {
+                var pxCtx = /** @type {LmPixiCtx2D} */ (ctx);
+                if (pxCtx && typeof pxCtx._lmDangerRect === 'function') {
+                    pxCtx._lmDangerRect(x, y, radius, minX, minY, maxX, maxY, color, aplha);
+                    return;
+                }
                 /* Fill the map rect minus the safe circle as one even-odd
                  * path (clipped to the rect). destination-out erased whatever
                  * was already on the canvas inside the circle, e.g. the

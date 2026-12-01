@@ -34,7 +34,7 @@
          * the multibox rings of the GPU cells (drawWebGLMultiboxRings, _lmGlRingOne) as PixiJS meshes.
          */
         /* instance (or vertex) floats per kind of the batches below */
-        _lmPxStride: { line: 8, gline: 8, ring: 9, disc: 7, sdisc: 13, tri: 6, bub: 9 },
+        _lmPxStride: { line: 8, gline: 8, ring: 9, disc: 7, sdisc: 13, tri: 6, bub: 9, ann: 14, danger: 11 },
         /* [r, g, b, a] 0..1 of a CSS colour (its own alpha too), null: no colour; cached */
         _lmPixiRgba(c) {
             if (typeof c !== 'string') return null;
@@ -179,7 +179,20 @@
             };
             LP.resetTransform = function () { this.setTransform(1, 0, 0, 1, 0, 0); };
             LP.getTransform = function () { var m = this.m; return { a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5] }; };
-            LP.setLineDash = function (d) { this._dash = d && d.length ? (d.length % 2 ? d.concat(d) : d.slice()) : []; };
+            LP.setLineDash = function (d) {
+                if (!d || typeof d.length !== 'number') return;
+                var n = d.length >>> 0;
+                if (!n) { this._dash = []; return; }
+                var a = new Array(n), sum = 0;
+                for (var i = 0; i < n; i++) {
+                    var v = +d[i];
+                    if (!Number.isFinite(v) || v < 0) return;
+                    a[i] = v;
+                    sum += v;
+                }
+                if (!Number.isFinite(sum)) return;
+                this._dash = sum > 0 ? (n % 2 ? a.concat(a) : a) : [];
+            };
             LP.getLineDash = function () { return this._dash.slice(); };
             LP.measureText = function (t) {
                 var c = this.R._textCtx;
@@ -416,6 +429,30 @@
                 d[o + 4] = c[0]; d[o + 5] = c[1]; d[o + 6] = c[2]; d[o + 7] = a; d[o + 8] = 0;
                 b.n++;
             };
+            /* Wave radial-gradient annulus and solid split ring (identity transform). */
+            LP._lmWaveStroke = function (x, y, r, width, g0, g1, c0, c1) {
+                var b = this._b('ann', 0), d = this._room(b, 1), o = b.n * 14, k = this._k();
+                d[o] = this._tx(x, y); d[o + 1] = this._ty(x, y);
+                d[o + 2] = Math.max(0, r - width * 0.5) * k;
+                d[o + 3] = (r + width * 0.5) * k;
+                d[o + 4] = g0 * k; d[o + 5] = g1 * k;
+                for (var i = 0; i < 4; i++) { d[o + 6 + i] = c0[i]; d[o + 10 + i] = c1[i]; }
+                d[o + 9] *= this.globalAlpha;
+                d[o + 13] *= this.globalAlpha;
+                b.n++;
+            };
+            /* Battle Royale danger rectangle outside safe circle (maxX/maxY are width/height). */
+            LP._lmDangerRect = function (x, y, r, minX, minY, w, h, color, alpha) {
+                var c = lmPxRgba(color);
+                if (!c) return this._miss('danger color');
+                var b = this._b('danger', 0), d = this._room(b, 1), o = b.n * 11, k = this._k();
+                d[o] = this._tx(minX + w * 0.5, minY + h * 0.5);
+                d[o + 1] = this._ty(minX + w * 0.5, minY + h * 0.5);
+                d[o + 2] = w * k * 0.5; d[o + 3] = h * k * 0.5;
+                d[o + 4] = this._tx(x, y); d[o + 5] = this._ty(x, y); d[o + 6] = r * k;
+                d[o + 7] = c[0]; d[o + 8] = c[1]; d[o + 9] = c[2]; d[o + 10] = c[3] * alpha;
+                b.n++;
+            };
             LP._seg = function (b, x0, y0, x1, y1, c, a) {
                 var d = this._room(b, 1), o = b.n * 8;
                 d[o] = x0; d[o + 1] = y0; d[o + 2] = x1; d[o + 3] = y1;
@@ -427,24 +464,43 @@
             LP._poly = function (s, hw, c, a, dash) {
                 var p = this._p, n = (s.e - s.s) >> 1;
                 if (n < 2) return;
-                var closed = s.closed, b = this._b('line', hw);
-                var segs = closed ? n : n - 1;
-                var dpos = 0, di = 0, don = true, drem = 0, dsum = 0;
+                if (!(Number.isFinite(hw) && hw >= 0 && hw < 1e6)) return this._miss('polyline width');
+                var closed = s.closed, segs = closed ? n : n - 1;
+                var k = 1, di = 0, don = true, drem = 0, dsum = 0, totalLen = 0;
+                for (var pi = 0; pi < segs; pi++) {
+                    var p0 = s.s + pi * 2, p1 = pi + 1 < n ? p0 + 2 : s.s;
+                    if (!(Number.isFinite(p[p0]) && Number.isFinite(p[p0 + 1]) && Number.isFinite(p[p1]) && Number.isFinite(p[p1 + 1]))) {
+                        return this._miss('polyline coords');
+                    }
+                    if (dash) totalLen += Math.hypot(p[p1] - p[p0], p[p1 + 1] - p[p0 + 1]);
+                }
                 if (dash) {
+                    k = this._k();
+                    if (!(Number.isFinite(k) && k > 1e-6)) return this._miss('singular dash');
                     for (var q = 0; q < dash.length; q++) dsum += Math.max(0, +dash[q] || 0);
-                    if (!(dsum > 0)) dash = null;
+                    if (!(dsum > 0 && Number.isFinite(dsum))) dash = null;
                     else {
-                        var k = this._k(), off = ((+this.lineDashOffset || 0) % dsum + dsum) % dsum;
+                        if (!Number.isFinite(totalLen) || totalLen / (dsum * k) * dash.length > 200000) return this._miss('dash steps');
+                        var off = ((+this.lineDashOffset || 0) % dsum + dsum) % dsum;
+                        if (!Number.isFinite(off)) return this._miss('singular dash');
                         drem = dash[0] * k;
-                        while (off > 0) {
+                        var guard = dash.length * 4 + 16;
+                        while (off > 0 && guard-- > 0) {
+                            if (drem <= 1e-9) {
+                                di = (di + 1) % dash.length;
+                                don = !don;
+                                drem = dash[di] * k;
+                                continue;
+                            }
                             var take = Math.min(off * k, drem);
                             drem -= take;
                             off -= take / k;
                             if (drem <= 1e-9) { di = (di + 1) % dash.length; don = !don; drem = dash[di] * k; }
                         }
-                        void dpos;
+                        if (off > 1e-6) return this._miss('singular dash');
                     }
                 }
+                var b = this._b('line', hw);
                 var miter = this.lineJoin !== 'bevel', ml = Math.max(1, +this.miterLimit || 10);
                 for (var i = 0; i < segs; i++) {
                     var i0 = s.s + i * 2, i1 = i + 1 < n ? i0 + 2 : s.s;
@@ -462,13 +518,23 @@
                         this._seg(b, x0 - ux * e0, y0 - uy * e0, x1 + ux * e1, y1 + uy * e1, c, a);
                         continue;
                     }
-                    var t = 0;
+                    var t = 0, zeros = 0;
                     while (t < len) {
+                        if (drem <= 1e-9) {
+                            if (++zeros > dash.length) { this._miss('singular dash'); return; }
+                            di = (di + 1) % dash.length;
+                            don = !don;
+                            drem = dash[di] * k;
+                            continue;
+                        }
+                        zeros = 0;
                         var st = Math.min(drem, len - t);
-                        if (don && st > 0) this._seg(b, x0 + ux * t, y0 + uy * t, x0 + ux * (t + st), y0 + uy * (t + st), c, a);
-                        t += st;
+                        var nextT = t + st;
+                        if (!(nextT > t)) { this._miss('singular dash'); return; }
+                        if (don && st > 0) this._seg(b, x0 + ux * t, y0 + uy * t, x0 + ux * nextT, y0 + uy * nextT, c, a);
+                        t = nextT;
                         drem -= st;
-                        if (drem <= 1e-9) { di = (di + 1) % dash.length; don = !don; drem = dash[di] * this._k(); }
+                        if (drem <= 1e-9) { di = (di + 1) % dash.length; don = !don; drem = dash[di] * k; }
                     }
                 }
             };
@@ -884,10 +950,77 @@
          * (_lmPixiBuild): 0 bg the background, 1 map (sectors, borders, virus ranges: under the helper
          * rings and the food), 2 help (the Canvas2D parts of drawHelpers: over the helper rings, under
          * the food), 3 under (ghosts, viewports: over the food, under the cells), 4 over (over the cells) */
+        _lmGlslWaveAnnulus() {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos, a_center, a_radii, a_gradR;
+                in vec4 a_c0, a_c1;
+                uniform vec2 u_viewCenter, u_viewScale;
+                uniform float u_px;
+                out vec2 v_off;
+                flat out vec2 v_r, v_g;
+                flat out vec4 v_c0, v_c1;
+                void main() {
+                    v_off = a_unitPos * (a_radii.y + 2.0 / max(u_px, 0.0001));
+                    v_r = a_radii; v_g = a_gradR; v_c0 = a_c0; v_c1 = a_c1;
+                    vec2 p = (a_center + v_off - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_off;
+                flat in vec2 v_r, v_g;
+                flat in vec4 v_c0, v_c1;
+                uniform float u_px;
+                out vec4 fragColor;
+                void main() {
+                    float d = length(v_off), p = max(u_px, 0.0001);
+                    float a = clamp((v_r.y - d) * p + 0.5, 0.0, 1.0);
+                    if (v_r.x > 0.0) a -= clamp((v_r.x - d) * p + 0.5, 0.0, 1.0);
+                    float t = clamp((d - v_g.x) / max(v_g.y - v_g.x, 0.0001), 0.0, 1.0);
+                    vec4 c = mix(v_c0, v_c1, t);
+                    float outA = c.a * max(0.0, a);
+                    if (outA < 0.002) discard;
+                    fragColor = vec4(c.rgb, outA);
+                }`
+            };
+        },
+        _lmGlslDangerRect() {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                in vec4 a_rect, a_color;
+                in vec3 a_safe;
+                uniform vec2 u_viewCenter, u_viewScale;
+                out vec2 v_world;
+                flat out vec3 v_safe;
+                flat out vec4 v_color;
+                void main() {
+                    v_world = a_rect.xy + a_unitPos * a_rect.zw;
+                    v_safe = a_safe; v_color = a_color;
+                    vec2 p = (v_world - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_world;
+                flat in vec3 v_safe;
+                flat in vec4 v_color;
+                uniform float u_px;
+                out vec4 fragColor;
+                void main() {
+                    float d = length(v_world - v_safe.xy) - v_safe.z;
+                    float a = clamp(d * u_px + 0.5, 0.0, 1.0);
+                    float outA = v_color.a * a;
+                    if (outA < 0.002) discard;
+                    fragColor = vec4(v_color.rgb, outA);
+                }`
+            };
+        },
         _lmPixiFxBuild(P) {
             var X = window.PIXI;
             P.fxQuad = new X.Buffer({ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), usage: X.BufferUsage.VERTEX });
-            var L = this._lmGlslLine(), Rg = this._lmGlslMbRing(), F = this._lmGlslFood(), Sd = this._lmGlslSoftDisc(), T = this._lmGlslElMap(), Bb = this._lmGlslBubble();
+            var L = this._lmGlslLine(), Rg = this._lmGlslMbRing(), F = this._lmGlslFood(), Sd = this._lmGlslSoftDisc(), T = this._lmGlslElMap(), Bb = this._lmGlslBubble(), An = this._lmGlslWaveAnnulus(), Dn = this._lmGlslDangerRect();
             P.fxProg = {
                 line: new X.GlProgram({ vertex: L.vs, fragment: this._lmPixiCanvasLine(L.fs), name: 'lm-fx-line' }),
                 gline: new X.GlProgram({ vertex: L.vs, fragment: L.fs, name: 'lm-fx-gline' }),
@@ -895,7 +1028,9 @@
                 disc: new X.GlProgram({ vertex: F.vs, fragment: F.fs, name: 'lm-fx-disc' }),
                 sdisc: new X.GlProgram({ vertex: Sd.vs, fragment: Sd.fs, name: 'lm-fx-sdisc' }),
                 tri: new X.GlProgram({ vertex: T.vs, fragment: T.fs, name: 'lm-fx-tri' }),
-                bub: new X.GlProgram({ vertex: Bb.vs, fragment: Bb.fs, name: 'lm-fx-bubble' })
+                bub: new X.GlProgram({ vertex: Bb.vs, fragment: Bb.fs, name: 'lm-fx-bubble' }),
+                ann: new X.GlProgram({ vertex: An.vs, fragment: An.fs, name: 'lm-fx-ann' }),
+                danger: new X.GlProgram({ vertex: Dn.vs, fragment: Dn.fs, name: 'lm-fx-danger' })
             };
             P.fxView = new X.UniformGroup({
                 u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
@@ -963,6 +1098,12 @@
                 res = { lmDisc: P.fxDisc };
             } else if (kind === 'bub') {
                 attrs = { a_unitPos: q, a_bubbleCenter: at(0, 'float32x2'), a_radius: at(8, 'float32'), a_gradDir: at(12, 'float32x2'), a_color: at(20, 'float32x4') };
+            } else if (kind === 'ann') {
+                attrs = { a_unitPos: q, a_center: at(0, 'float32x2'), a_radii: at(8, 'float32x2'), a_gradR: at(16, 'float32x2'), a_c0: at(24, 'float32x4'), a_c1: at(40, 'float32x4') };
+                res = { lmDisc: P.fxDisc };
+            } else if (kind === 'danger') {
+                attrs = { a_unitPos: q, a_rect: at(0, 'float32x4'), a_safe: at(16, 'float32x3'), a_color: at(28, 'float32x4') };
+                res = { lmDisc: P.fxDisc };
             } else {
                 attrs = { a_position: at(0, 'float32x2'), a_color: at(8, 'float32x4') };
                 ib = new X.Buffer({ data: new Uint32Array(64), usage: X.BufferUsage.INDEX | X.BufferUsage.COPY_DST });
@@ -1199,6 +1340,50 @@
             }
             return true;
         },
+        /* Layer k stand-in 2D context only when Pixi FX is active, #canvas has no prior ink, and
+         * the layer has an unclipped identity source-over state (waves, Battle Royale). */
+        _lmPixiIdentityCtx(k) {
+            var P = this._lmPixi;
+            if (!P || !P.fxOk || P.ink || !this._lmPixiActive()) return null;
+            var c = this._lmPixiCtxFor(k);
+            if (!c) return null;
+            var m = c.m;
+            if (!m || m[0] !== 1 || m[1] !== 0 || m[2] !== 0 || m[3] !== 1 || m[4] !== 0 || m[5] !== 0 ||
+                c._clip || c.globalCompositeOperation !== 'source-over' || (c.filter && c.filter !== 'none')) return null;
+            return c;
+        },
+        _lmPixiWaveCtx(waves, now) {
+            var P = this._lmPixi;
+            if (!P || !P.fxProg || !P.fxProg.ann) return null;
+            var split = defaultSettings.splitRangeColor || '#00e6ff';
+            if (!this._lmPixiRgba(split)) return null;
+            for (var i = 0; i < waves.length; i++) {
+                var w = waves[i];
+                if (!w || !w.time) continue;
+                var r = Math.max(1, (now - w.time) / 2);
+                if (r > (w.wavelength || 1000)) continue;
+                var color = w.moreAnimation && r > 1160 && r > (w.wavelength + 760) / 2 ? split : (w.color || '#00e6ff');
+                var tr = typeof color === 'string' && color.charAt(0) === '#' && color.length === 7 ? color + '00' : 'rgba(0,0,0,0)';
+                if (!Number.isFinite(r) || !Number.isFinite(w.x) || !Number.isFinite(w.y) || !this._lmPixiRgba(color) || !this._lmPixiRgba(tr)) return null;
+            }
+            return this._lmPixiIdentityCtx(1);
+        },
+        _lmPixiBattleCtx() {
+            var P = this._lmPixi, br = window.legendmod && window.legendmod.battleRoyale;
+            if (!P || !P.fxProg || !P.fxProg.danger || !br || !br.state) return null;
+            var lm = window.legendmod;
+            if (!(br.radius === br.maxRadius || br.radius <= 0)) {
+                var w = lm.mapMaxX - lm.mapMinX, h = lm.mapMaxY - lm.mapMinY;
+                if (!(Number.isFinite(br.x) && Number.isFinite(br.y) && Number.isFinite(br.radius) &&
+                    Number.isFinite(lm.mapMinX) && Number.isFinite(lm.mapMinY) && Number.isFinite(w) && w > 0 && Number.isFinite(h) && h > 0 &&
+                    this._lmPixiRgba(defaultSettings.dangerAreaColor))) return null;
+            }
+            if (!(br.state > 2 || br.targetRadius <= 0)) {
+                if (!(Number.isFinite(br.targetX) && Number.isFinite(br.targetY) && br.targetRadius >= 20 &&
+                    this._lmPixiRgba(defaultSettings.safeAreaColor))) return null;
+            }
+            return this._lmPixiIdentityCtx(1);
+        },
         /* the batches being filled are closed (before the cell pass, before presenting) */
         _lmPixiFxClose() {
             var P = this._lmPixi;
@@ -1251,24 +1436,31 @@
             var sw = img.naturalWidth || img.videoWidth || img.width, sh = img.naturalHeight || img.videoHeight || img.height;
             if (!(sw > 0 && sh > 0)) return null;
             var m = this._lmPxDiscs || (this._lmPxDiscs = new WeakMap()), e = m.get(img), v = img._lmDrawn || 0, u = img.src || '';
-            if (e && e.v === v && e.u === u && e.w === sw && e.h === sh) return e.c;
+            if (e && e.valid && e.v === v && e.u === u && e.w === sw && e.h === sh) return e.c;
             var n = Math.max(1, Math.min(512, Math.max(sw, sh)));
             if (!e) {
-                e = { c: document.createElement('canvas'), v: v, u: u, w: sw, h: sh };
+                e = { c: document.createElement('canvas'), v: 0, u: '', w: 0, h: 0, valid: false };
                 m.set(img, e);
             }
-            e.v = v; e.u = u; e.w = sw; e.h = sh;
+            e.valid = false;
             e.c.width = e.c.height = n;
             var x = e.c.getContext('2d');
             if (!x) return null;
             x.save();
-            x.beginPath();
-            x.arc(n / 2, n / 2, n / 2, 0, Math.PI * 2);
-            x.clip();
-            try { x.drawImage(img, 0, 0, n, n); } catch (er) { x.restore(); return null; }
-            x.restore();
-            /* (the label atlas takes it again) */
+            try {
+                x.beginPath();
+                x.arc(n / 2, n / 2, n / 2, 0, Math.PI * 2);
+                x.clip();
+                x.drawImage(img, 0, 0, n, n);
+            } catch (er) {
+                return null;
+            } finally {
+                x.restore();
+            }
+            /* mark cached metadata & atlas version only after drawImage succeeds */
+            e.v = v; e.u = u; e.w = sw; e.h = sh;
             e.c._lmDrawn = (e.c._lmDrawn || 0) + 1;
+            e.valid = true;
             return e.c;
         },
         /* drawWebGLMultiboxRings with PixiJS: the rings of the GPU cells after the bodies */

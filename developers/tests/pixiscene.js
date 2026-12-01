@@ -922,7 +922,7 @@ const pfx = R('LMexpress/engine/core/render/render-pixi-fx.js'), frameSrc = R('L
 check('one GLSL for both backends: the line (_lmGlslLine), bubble (_lmGlslBubble), multibox ring (_lmGlslMbRing) and land material (_lmGlslElMap) programs',
     /var lineGlsl = this\._lmGlslLine\(\)/.test(shaders) && /var bubbleGlsl = this\._lmGlslBubble\(\)/.test(shaders) && /var glsl = this\._lmGlslMbRing\(\)/.test(shapes) &&
     /var materialGlsl = self\._lmGlslElMap\(\)/.test(land) && ['_lmGlslLine', '_lmGlslMbRing', '_lmGlslFood', '_lmGlslElMap', '_lmGlslBubble'].every((g) => pfx.indexOf('this.' + g + '()') > 0) &&
-    (pfx.match(/#version 300 es/g) || []).length === 2 && /_lmGlslSoftDisc\(\)/.test(pfx));
+    (pfx.match(/#version 300 es/g) || []).length === 6 && /_lmGlslSoftDisc\(\)/.test(pfx) && /_lmGlslWaveAnnulus\(\)/.test(pfx) && /_lmGlslDangerRect\(\)/.test(pfx));
 check('one instance writer for both backends: cursor bubbles (_lmBubblePack), lines (_lmLinePack), multibox rings (buildWebGLMultiboxRingData / _lmMbRingPut)',
     /var count = this\._lmBubblePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 2000\);/.test(shapes) && /this\._lmBubblePack\(players, /.test(pfx) &&
     /var count = this\._lmLinePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 200\);/.test(shapes) && /this\._lmLinePack\(players, /.test(pfx) &&
@@ -1109,6 +1109,201 @@ check('ordered mode: the replay colour filter only in a replay, the CSS grayscal
 check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint split, draw calls both',
     /this\.tick\(cellMoved\);\n\s+this\.paint\(style, cellMoved\);/.test(cm) &&
     /this\.tick = [^\n]*function \(cellMoved\) \{\n\s+this\.redrawed\+\+;\n\s+if \(cellMoved\) \{\n\s+this\.moveCell\(\);/.test(cm));
+
+/* PX-14A: _lmPixiPresent runs resetState AFTER fxClose/slotsSync and BEFORE gridDraw/render */
+{
+    const bp = adopted(), Dp = bp.D, P = Dp._lmPixi, seq = [];
+    P.rawGl = false;
+    P.fx = true;
+    P.slots = true;
+    P.gridGroup = true;
+    P.bridge = { sprite: { visible: false } };
+    P.renderer.resetState = () => { seq.push('reset'); };
+    Dp._lmPixiFxClose = () => { seq.push('close'); P.rawGl = true; };
+    Dp._lmPixiSlotsSync = () => { seq.push('slots'); };
+    Dp._lmPxSettle = () => { seq.push('settle:' + P.rawGl); };
+    Dp._lmPixiGridDraw = () => { seq.push('grid:' + P.rawGl); };
+    Dp._lmPixiExtras = () => { };
+    P.renderer.render = () => { seq.push('render:' + P.rawGl); };
+    Dp._lmPixiPresent();
+    check('PX-14A: _lmPixiPresent runs resetState after fxClose/slotsSync and before settle/grid/render',
+        JSON.stringify(seq) === JSON.stringify(['close', 'slots', 'reset', 'settle:false', 'grid:false', 'render:false']),
+        JSON.stringify(seq));
+}
+
+/* PX-14B: drawPixiTextPass finally clears batch flags even when _lmTextStageFlush throws */
+{
+    const tp = page('?renderer=pixi', makeStorage()), Dt = tp.dr;
+    Dt._lmPixi = { textPool: { n: 0 }, fxView: { uniforms: {} }, textSegs: [] };
+    Dt._lmPixiTextReady = () => true;
+    Dt._lmPxRestart = () => { };
+    Dt._lmTextFrameBegin = () => { };
+    Dt._lmTextPassCells = () => { Dt._lmTextBatchN = 4; };
+    Dt._lmTextFlush = () => { };
+    Dt._lmTextStageFlush = () => { throw new Error('upload failed'); };
+    let caught = '';
+    try { Dt.drawPixiTextPass([], false); } catch (e) { caught = e.message; }
+    check('PX-14B: drawPixiTextPass clears _lmTextBatchOn/_lmTextBatchN/_lmPxOrdOn even if _lmTextStageFlush throws',
+        caught === 'upload failed' && Dt._lmTextBatchOn === false && Dt._lmTextBatchN === 0 && Dt._lmPxOrdOn === false,
+        JSON.stringify({ caught, on: Dt._lmTextBatchOn, n: Dt._lmTextBatchN, ord: Dt._lmPxOrdOn }));
+}
+
+/* PX-13B: _lmPixiDiscImg fail-then-retry same size, cache hit, resize invalidation */
+{
+    const dp = page('?renderer=pixi', makeStorage()), Dd = dp.dr;
+    let shouldFail = true, restores = 0, draws = 0;
+    const realCreate = dp.ctx.document.createElement;
+    dp.ctx.document.createElement = (tag) => {
+        const el = realCreate(tag);
+        if (tag === 'canvas') {
+            el.getContext = () => ({
+                save() { },
+                restore() { restores++; },
+                beginPath() { },
+                arc() { },
+                clip() { },
+                drawImage() { if (shouldFail) throw new Error('decode err'); draws++; }
+            });
+        }
+        return el;
+    };
+    const img = { naturalWidth: 64, naturalHeight: 64, src: 'https://legendmod.ml/skin.png', _lmDrawn: 1 };
+    const rFail = Dd._lmPixiDiscImg(img);
+    shouldFail = false;
+    const rRetry = Dd._lmPixiDiscImg(img);
+    const drawn1 = rRetry && rRetry._lmDrawn;
+    const rHit = Dd._lmPixiDiscImg(img);
+    img.naturalWidth = 128;
+    const rResize = Dd._lmPixiDiscImg(img);
+    check('PX-13B: _lmPixiDiscImg recovers on retry after failed drawImage, hits cache cleanly, and redraws on size change',
+        rFail === null && !!rRetry && rHit === rRetry && draws === 2 && drawn1 === 1 && rResize._lmDrawn === 2 && restores === 3,
+        JSON.stringify({ rFail, draws, drawn1, r2: rResize && rResize._lmDrawn, restores }));
+}
+
+/* PX-13C: _lmPixiInk / _lmPixiInkOff detaches P.inkCtx cleanly after canvas swap */
+{
+    const ip = page('?renderer=pixi', makeStorage()), Di = ip.dr;
+    const mkCtx = () => {
+        let origCount = 0;
+        const c = {
+            canvas: null,
+            globalCompositeOperation: 'source-over', filter: 'none', shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0,
+            fillRect() { origCount++; }, stroke() {}, fill() {}, strokeRect() {}, fillText() {}, strokeText() {}, drawImage() {}, putImageData() {},
+            setTransform() {}, resetTransform() {}, transform() {}, translate() {}, scale() {}, rotate() {}, save() {}, restore() {},
+            getTransform() { return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }; },
+            origCount: () => origCount
+        };
+        return c;
+    };
+    const ctxA = mkCtx(), ctxB = mkCtx();
+    const cvA = { getContext: () => ctxA, style: {}, parentNode: null };
+    const cvB = { getContext: () => ctxB, style: {}, parentNode: null };
+    ctxA.canvas = cvA; ctxB.canvas = cvB;
+    const P = { ink: 0, parts: [], extras: null, stage: null, renderer: null, canvas: { style: {}, parentNode: null } };
+    Di.canvas = cvA;
+    Di._lmPixi = P;
+    Di._lmPixiInk(P);
+    ctxA.fillRect(0, 0, 10, 10);
+    Di.canvas = cvB; /* canvas swapped before drop */
+    Di.initWebGL = () => {}; Di.initGridWebGL = () => {}; Di.initOverlayCanvas = () => {}; Di.resizeCanvas = () => {};
+    Di._lmPixiDrop();
+    Di.canvas = cvA;
+    const Q = { ink: 0 };
+    Di._lmPixi = Q;
+    Di._lmPixiInk(Q);
+    ctxA.fillRect(0, 0, 10, 10);
+    check('PX-13C: _lmPixiInkOff(P) detaches old P.inkCtx after canvas swap so canvas A reuse attaches cleanly to Q',
+        P.ink === 1 && Q.ink === 1 && ctxA.origCount() === 2 && P.inkCtx === null,
+        JSON.stringify({ pInk: P.ink, qInk: Q.ink, orig: ctxA.origCount(), inkCtx: P.inkCtx }));
+}
+
+/* PX-13D: setLineDash rejects invalid lists & _poly terminates cleanly under singular transform and zero dashes */
+{
+    cx.setLineDash([8, 6]);
+    cx.setLineDash([-2, 4]);
+    const keepNeg = JSON.stringify(cx.getLineDash());
+    cx.setLineDash([NaN]);
+    const keepNan = JSON.stringify(cx.getLineDash());
+    cx.setLineDash([0, 0]);
+    const allZero = JSON.stringify(cx.getLineDash());
+    const batchBefore = batches.length, missBefore = FD._lmPixi.fxMiss;
+    cx.save();
+    cx.scale(1, 0);
+    cx.setLineDash([8, 6]);
+    cx.lineWidth = 2;
+    cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(30, 0); cx.stroke();
+    cx.restore();
+    const afterSing = batches.length, missAfter = FD._lmPixi.fxMiss;
+    const b0Zero = batches.length;
+    cx.setLineDash([0, 6]);
+    cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(18, 0); cx.stroke(); cx._close();
+    const zeroEntryN = batches.length === b0Zero ? 0 : batches[batches.length - 1].n;
+    cx.setLineDash([]);
+    check('PX-13D: setLineDash rejects negative/NaN, singular scale(1,0) avoids hang and emits no partial batch, [0,6] progresses cleanly',
+        keepNeg === '[8,6]' && keepNan === '[8,6]' && allZero === '[]' && afterSing === batchBefore && missAfter === missBefore + 1 && zeroEntryN === 0,
+        JSON.stringify({ keepNeg, keepNan, allZero, batchBefore, afterSing, missBefore, missAfter, zeroEntryN }));
+}
+
+/* PX-14D & PX-14E: drawWaves (ann) and drawBattleArea (danger + dashed safe circle) native routing + Canvas fallback */
+{
+    const wg = page('?renderer=pixi', makeStorage()), Dw = wg.dr;
+    const ovSrc = R('LMexpress/engine/core/render/render-2d-overlays.js');
+    wg.ctx.defaultSettings = { splitRangeColor: '#00e6ff', dangerAreaColor: '#ff0000', safeAreaColor: '#00ff00', darkTheme: false };
+    wg.ctx.application = wg.win.application = {};
+    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' +
+        ['drawWaves', 'drawDangerArea', 'drawSafeArea', 'drawDashedCircle', 'drawBattleArea'].map((n) => method(ovSrc, n).replace(/,\s*$/, '')).join(',\n') +
+        '});', wg.ctx);
+    const fxBatches = [];
+    Object.assign(Dw, {
+        scale: 1, dpr: 1, camX: 0, camY: 0, canvasWidth: 800, canvasHeight: 600, pi2: Math.PI * 2,
+        ctx: { globalAlpha: 1, strokeCalls: 0, save() {}, restore() {}, beginPath() {}, closePath() {}, rect() {}, moveTo() {}, arc() {}, clip() {}, fill() {}, stroke() { this.strokeCalls++; }, setLineDash() {}, createRadialGradient() { return { addColorStop() {} }; } },
+        deformWorldPoint: (x, y, out) => { out.x = x; out.y = y; return out; },
+        _elMapScratch: { x: 0, y: 0 },
+        _lmPixi: { state: 'on', gl: { isContextLost: () => false }, ready: true, text: true, fxOk: true, ink: 0, frameN: 1, fxProg: { ann: {}, danger: {} }, canvas: { width: 800, height: 600 } }
+    });
+    Dw._lmPixiActive = () => true;
+    Dw._lmPixiFxBatch = (L, kind) => { const b = { kind, data: new Float32Array(128), n: 0, mesh: { kind, visible: true } }; fxBatches.push(b); return b; };
+    Dw._lmPixiFxSubmit = () => {};
+    Dw._lmPxAdd = () => {};
+    Dw._lmPixiRgba = (c) => (typeof c === 'string' && c.charAt(0) === '#' ? [1, 0.5, 0, 1] : c === 'rgba(0,0,0,0)' ? [0, 0, 0, 0] : null);
+    const C2 = Dw._lmPixiCtxClass();
+    const ly1 = { c: {}, tgt: { segs: [], n: 0 }, ctx: new C2(Dw, 1), frame: 0, open: false };
+    ly1.ctx.L = ly1;
+    Dw._lmPixi.fx = [null, ly1];
+    const tNow = Date.now();
+    wg.ctx.LM.Waves = [
+        { x: 100, y: 200, time: tNow - 1000, wavelength: 1000, color: '#ff00aa', _lmTeam: 1 },
+        { x: 50, y: 60, time: tNow - 4000, wavelength: 1000, color: '#00ff00', _lmTeam: 1 } /* expired */
+    ];
+    wg.ctx.application._lmWaveStats = { rendered: 0, expired: 0 };
+    Dw.drawWaves();
+    ly1.ctx._close();
+    const annB = fxBatches.find((b) => b.kind === 'ann');
+    const waveOk = !!(annB && annB.n === 2 && Dw.ctx.strokeCalls === 0 && wg.ctx.LM.Waves.length === 1 &&
+        wg.ctx.application._lmWaveStats.rendered === 1 && wg.ctx.application._lmWaveStats.expired === 1 && ly1.ctx.globalAlpha === 1);
+
+    /* Invalid wave color falls back cleanly to Canvas2D once and resets globalAlpha */
+    wg.ctx.LM.Waves = [{ x: 10, y: 20, time: tNow - 400, wavelength: 1000, color: 'not-a-color' }];
+    Dw.drawWaves();
+    const waveFallbackOk = Dw.ctx.strokeCalls === 2 && Dw.ctx.globalAlpha === 1;
+
+    /* Battle Royale: active danger + safe circle via _lmPixiBattleCtx */
+    wg.win.legendmod = wg.ctx.LM;
+    wg.ctx.LM.battleRoyale = { state: 1, x: 100, y: 200, radius: 3000, maxRadius: 7071, targetX: 120, targetY: 220, targetRadius: 1500 };
+    wg.ctx.LM.mapMinX = -7071; wg.ctx.LM.mapMinY = -7071; wg.ctx.LM.mapMaxX = 7071; wg.ctx.LM.mapMaxY = 7071;
+    const brCtx = Dw._lmPixiBattleCtx();
+    Dw.drawBattleArea(brCtx);
+    brCtx._close();
+    const danB = fxBatches.find((b) => b.kind === 'danger');
+    const lineB = fxBatches.find((b) => b.kind === 'line');
+    const brOk = !!(danB && danB.n === 1 && danB.data[0] === 0 && danB.data[1] === 0 &&
+        danB.data[2] === 7071 && danB.data[3] === 7071 && danB.data[4] === 100 && danB.data[5] === 200 && danB.data[6] === 3000 &&
+        Math.abs(danB.data[10] - 0.25) < 1e-6 && lineB && lineB.n > 10);
+    check('PX-14D/E: native waves (ann) and Battle Royale (danger + dashed safe line) emit exact batches and preserve Canvas fallback',
+        waveOk && waveFallbackOk && brOk,
+        JSON.stringify({ waveOk, waveFallbackOk, brOk, annN: annB && annB.n, danN: danB && danB.n, lineN: lineB && lineB.n, strokes: Dw.ctx.strokeCalls }));
+}
+
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
     process.exit(failed ? 1 : 0);
