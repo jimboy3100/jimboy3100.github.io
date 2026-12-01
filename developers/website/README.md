@@ -84,8 +84,7 @@ node developers/website/build-public-icons.cjs --check
 The direct asset version generator owns the allowlisted homepage and Clan
 CSS/JS links. Icon CSS and WebP URLs remain owned by their generators.
 Translation versions now include the generated website runtime, the shared
-site bundle and every declared area in all 16 languages. The homepage, Clan,
-Clan Rules and Expanding Land Help are versioned independently. The existing
+site bundle and every declared area in all 16 languages. The allowlisted public information pages are versioned independently. The existing
 runtime propagates that version to its requested language files. This is a
 page-level invalidation policy; shared translation bundles may be cached
 under different versions across pages. After updating translations, run:
@@ -96,7 +95,7 @@ node developers/website/build-public-versions.cjs
 node developers/website/build-public-versions.cjs --check
 ```
 
-The game translation loader and other public pages are unchanged. No new CI
+The game translation loader and non-allowlisted pages are unchanged. No new CI
 workflow is required for these local verification commands.
 
 ## Local public fonts
@@ -112,3 +111,24 @@ licenses and CSS together, then regenerate public asset versions. Do not
 add an external font request to either page. The browser only requests the
 subsets needed for rendered text. Expanding Land Help uses a separate font
 configuration and is intentionally unchanged in this pass.
+
+## Public document polish and companion Help repository
+
+Use `lm-web-doc lm-web-polished` plus a page-specific class for standalone
+information pages. Keep the existing document adapter, translated theme control,
+keyboard skip link, and shared design tokens. Comparison data, legal content,
+tutorial destinations and game settings must not be changed by visual edits.
+The comparison table has a dedicated scroll region; avoid page-wide overflow
+and preserve its row and column semantics.
+
+The companion Help repository shares this stylesheet and document adapter.
+After changing main-site resources or translations, explicitly update and
+verify the Help checkout against the same source revision:
+
+```sh
+node developers/website/build-public-versions.cjs --help-root /path/to/legendworld-help
+node developers/website/build-public-versions.cjs --check --help-root /path/to/legendworld-help
+```
+
+Publish the main repository before the companion Help changes. The optional
+argument is the only way this tool writes into a separate checkout.

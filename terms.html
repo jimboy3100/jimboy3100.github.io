@@ -93,13 +93,17 @@
     }
     </script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js" data-areas="site-terms" charset="utf-8"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=38c784a34f0c" data-areas="site-terms" charset="utf-8"></script>
     <!-- the full Theme Bridge stylesheet (no data-lm-css="site"): this page has no colour variables of its own, so the theme sets its text and background -->
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
+    <link rel="stylesheet" href="/css/website/public-fonts.css?v=efddb7909847">
+    <link rel="stylesheet" href="/css/website/public-site.css?v=41cd540c99ea">
+    <script src="/lib/lm-public-site.js?v=a502f4d7fa57" defer></script>
 </head>
 
-<body>
-    <div class="lm-lang-row" style="text-align:end;margin:0 0 .6rem"><span data-lm-lang-picker></span></div>
+<body class="lm-web-doc lm-web-polished lm-web-legal lm-web-legal-paper">
+<nav class="nav lm-doc-nav" aria-label="Legend Mod"><a class="lm-doc-brand" href="/">Legend Mod</a><a href="/#Features" data-i18n="site.features">Features</a><a href="/skins/" data-i18n="site.skins">Skins</a><a href="/privacy.html" data-i18n="site.privacy">Privacy</a><a href="/terms.html" data-i18n="site.terms">Terms</a><span data-lm-lang-picker></span></nav>
+<main class="lm-legal-paper">
     <h1 data-i18n="site.terms.termsOfService">Terms of Service</h1>
     <p data-i18n="site.terms.lastUpdatedMarch18">Last updated: March 18, 2026</p>
     <p class="lm-binding" data-i18n="site.terms.bindingNote">This is a translation for your convenience. The English version of these Terms is the binding one.</p>
@@ -159,6 +163,7 @@
     or via GitHub: <a href="https://github.com/jimboy3100">github.com/jimboy3100</a></p>
 
     <p><a data-i18n="site.terms.backToExpandingLand" href="https://expanding.land/">← Back to Expanding Land</a> | <a data-i18n="site.terms.privacyPolicy" href="/privacy.html">Privacy Policy</a></p>
+</main>
 </body>
 
 </html>

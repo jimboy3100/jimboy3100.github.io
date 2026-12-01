@@ -36,10 +36,10 @@
         <meta name="dcterms.type" content="Text">
         <meta name="dcterms.format" content="text/html">
         <meta name="dcterms.language" content="en">
-        <link rel="stylesheet" type="text/css" href="https://www.legendmod.ml/css/website/normalize.css" media="screen">
-        <link href="https://fonts.googleapis.com/css?family=Open+Sans:400,700" rel="stylesheet" type="text/css">
-        <link rel="stylesheet" type="text/css" href="https://www.legendmod.ml/css/website/stylesheet.css" media="screen">
-        <link rel="stylesheet" type="text/css" href="https://www.legendmod.ml/css/website/github-light.css" media="screen">
+
+<link href="https://fonts.googleapis.com/css?family=Open+Sans:400,700" rel="stylesheet" type="text/css">
+
+<link rel="stylesheet" type="text/css" href="https://www.legendmod.ml/css/website/github-light.css" media="screen">
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
@@ -87,57 +87,34 @@
     @media (max-width:600px) { body > section { padding-inline:12px !important; } }
     </style>
         <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js" data-areas="site-developers-videoskins" charset="utf-8"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=f4d355337e8a" data-areas="site-developers-videoskins" charset="utf-8"></script>
+    <link rel="stylesheet" href="/css/website/public-fonts.css?v=efddb7909847">
+    <link rel="stylesheet" href="/css/website/public-site.css?v=41cd540c99ea">
+    <script src="/lib/lm-public-site.js?v=a502f4d7fa57" defer></script>
 </head>
-    <body>
-        <div class="lm-lang-row" style="text-align:end;margin:0 0 .6rem"><span data-lm-lang-picker></span></div>
-        <section height="100px" style="padding-top: 0px;padding-bottom: 0px;background-image: url();background-size: 100%; background-position-x: -240px;background-position-y: -100px;color: black;text-align: center;">
-            <section height="200px" style="padding-top: 0px;padding-bottom: 0px; background-image: url(https://www.legendmod.ml/LMexpress/assets/icons/iconmod3.png);background-repeat: no-repeat; background-position: center; background-size: 100%;  color: black;text-align: center;">
-			<iframe loading="lazy" data-i18n-title="site.developers.videoskins.socialFrameTitle" title="Legend Mod social links" id="animatedpromosIframe4" class="result-iframe" style="border: none;" src="/quarantine/extras-old/banneranimated4.html" name="CodePen" width="700" height="80" frameborder="0" scrolling="no" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" allowfullscreen="allowfullscreen"></iframe>
-</section>
-<b>	
-<h2 data-i18n="site.developers.videoskins.quickExplanationOnHow">Quick explanation on how to make video skins</h2>
-<br>
-<a href="https://jimboy3100.github.io/developers/videoskins.html" target="_blank" rel="noopener">https://jimboy3100.github.io/developers/videoskins.html</a>
-<br>
-<iframe loading="lazy" data-i18n-title="site.developers.videoskins.videoFrameTitle" title="Video skin tutorial" class="lm-video-tutorial" width="720" height="405" src="https://www.youtube-nocookie.com/embed/AukW0hvcSjc" frameborder="0" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
-<br>
-<br>
-<br><span data-i18n="site.developers.videoskins.makeAGithubAccount">1. Make a github account</span>
+    <body class="lm-web-doc lm-web-polished lm-web-tutorial">
+<nav class="nav lm-doc-nav" aria-label="Legend Mod"><a class="lm-doc-brand" href="/">Legend Mod</a><a href="/#Features" data-i18n="site.features">Features</a><a href="/skins/" data-i18n="site.skins">Skins</a><a href="/#Developers" data-i18n="site.developers">Developers</a><span data-lm-lang-picker></span></nav>
+<main>
+<h1 data-i18n="site.developers.videoskins.quickExplanationOnHow">Quick explanation on how to make video skins</h1>
+<div class="lm-doc-video"><iframe loading="lazy" data-i18n-title="site.developers.videoskins.videoFrameTitle" title="Video skin tutorial" class="lm-video-tutorial" width="720" height="405" src="https://www.youtube-nocookie.com/embed/AukW0hvcSjc" frameborder="0" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>
+<div class="lm-tutorial-steps"><div class="lm-tutorial-step"><span data-i18n="site.developers.videoskins.makeAGithubAccount">1. Make a github account</span>
 <br><span data-i18n="site.developers.videoskins.makeARepositoryWith">2. Make a repository with exactly same + .github.io</span>
-<br><span data-i18n="site.developers.videoskins.exampleJimboy3100Jimboy3100Github">example jimboy3100 -> jimboy3100.github.io</span>
-<br>
-<br><span data-i18n="site.developers.videoskins.uploadAVideoMp4">3. Upload a video (.mp4 .webm .ogv) on github</span>
+<br><span data-i18n="site.developers.videoskins.exampleJimboy3100Jimboy3100Github">example jimboy3100 -> jimboy3100.github.io</span></div><div class="lm-tutorial-step"><span data-i18n="site.developers.videoskins.uploadAVideoMp4">3. Upload a video (.mp4 .webm .ogv) on github</span>
 <br><span data-i18n="site.developers.videoskins.theDestinationIs">The destination is:</span> 
 <br><span data-i18n="site.developers.videoskins.example">example:</span>
 <br><span data-i18n="site.developers.videoskins.jimboy3100Jimboy3100GithubIo">jimboy3100/jimboy3100.github.io (account: full repo address: jimboy3100/jimboy3100.github.io)</span>
 <br><span data-i18n="site.developers.videoskins.jimboy3100GithubIoBanners">jimboy3100.github.io/LMexpress/assets/icons/testvideodyinglight.mp4 (the video i have)</span>
 <br>https:// + jimboy3100.github.io/LMexpress/assets/icons/testvideodyinglight.mp4
-<br>https://jimboy3100.github.io/LMexpress/assets/icons/testvideodyinglight.mp4
-<br>
-<br><span data-i18n="site.developers.videoskins.bannerIsAFolder">"banner" is a folder for me, so you it will be https://user.github.io/LMexpress/assets/icons/testvideodyinglight.mp4</span>
-<br><span data-i18n="site.developers.videoskins.ifYourAccountIs">if your account is: user and your repository was name user.github.io</span>
-<br>
-<br><span data-i18n="site.developers.videoskins.useItAsSkin">Use it as SKIN URL the same way you do for imgur icons</span>	
-<br>
-<br><span data-i18n="site.developers.videoskins.toMakeAFolder">*To make a folder on github "create a new file", leave it blank and name it /yourfoldername/yourblackfilename.html</span>
+<br>https://jimboy3100.github.io/LMexpress/assets/icons/testvideodyinglight.mp4</div><div class="lm-tutorial-step"><span data-i18n="site.developers.videoskins.bannerIsAFolder">"banner" is a folder for me, so you it will be https://user.github.io/LMexpress/assets/icons/testvideodyinglight.mp4</span>
+<br><span data-i18n="site.developers.videoskins.ifYourAccountIs">if your account is: user and your repository was name user.github.io</span></div><div class="lm-tutorial-step"><span data-i18n="site.developers.videoskins.useItAsSkin">Use it as SKIN URL the same way you do for imgur icons</span></div><div class="lm-tutorial-step"><span data-i18n="site.developers.videoskins.toMakeAFolder">*To make a folder on github "create a new file", leave it blank and name it /yourfoldername/yourblackfilename.html</span>
 <br><span data-i18n="site.developers.videoskins.needs510Minutes">**Needs 5-10 minutes to load as "Ready to use URL"</span>
 <br><span data-i18n="site.developers.videoskins.inRareOccasionsThat">***In rare occasions that one video does not work properly, use another video</span>
-<br><span data-i18n="site.developers.videoskins.onMyOwnGithub">**** On my own github i changed the destination "https://jimboy3100.github.io/" to "https://jimboy3100.github.io/", example https://jimboy3100.github.io/LMexpress/assets/icons/testvideodyinglight.mp4</span>
-<br>
-<br><span data-i18n="site.developers.videoskins.moreExamplesOnFolder">More examples on folder "banners" of the repository "jimboy3100.github.io" of the user "jimboy3100": (</span><a href="https://github.com/jimboy3100/jimboy3100.github.io/blob/master/LMexpress/assets/icons/" target="_blank" rel="noopener">https://github.com/jimboy3100/jimboy3100.github.io/blob/master/LMexpress/assets/icons/</a>)
-
-<br>
-<br><span data-i18n="site.developers.videoskins.githubUrl">Github URL:</span> <a href="https://github.com/jimboy3100/jimboy3100.github.io/blob/master/LMexpress/assets/icons/testvideodyinglight.mp4" target="_blank" rel="noopener">https://github.com/jimboy3100/jimboy3100.github.io/blob/master/LMexpress/assets/icons/testvideodyinglight.mp4</a>
-<br><span data-i18n="site.developers.videoskins.readyToUseUrl">Ready to use URL:</span> <a href="https://jimboy3100.github.io/LMexpress/assets/icons/testvideodyinglight.mp4" target="_blank" rel="noopener">https://jimboy3100.github.io/LMexpress/assets/icons/testvideodyinglight.mp4</a>
-<br>
-<br>
-
-</b>	
-<br>
-<br>
-<br><img id="legendAdImg" src="https://www.legendmod.ml/LMexpress/assets/icons/iconExampleGitHubVideoSkins.png">
-<br><br><a href="https://github.com/jimboy3100/jimboy3100.github.io" target="_blank" rel="noopener"><img id="legendAdImgBanner" height="70px" src="https://www.legendmod.ml/LMexpress/assets/icons/iconLMbannerwhite.png" align="middle"></a>
-</section>
-	</body>
+<br><span data-i18n="site.developers.videoskins.onMyOwnGithub">**** On my own github i changed the destination "https://jimboy3100.github.io/" to "https://jimboy3100.github.io/", example https://jimboy3100.github.io/LMexpress/assets/icons/testvideodyinglight.mp4</span></div><div class="lm-tutorial-step"><span data-i18n="site.developers.videoskins.moreExamplesOnFolder">More examples on folder "banners" of the repository "jimboy3100.github.io" of the user "jimboy3100": (</span><a href="https://github.com/jimboy3100/jimboy3100.github.io/blob/master/LMexpress/assets/icons/" target="_blank" rel="noopener">https://github.com/jimboy3100/jimboy3100.github.io/blob/master/LMexpress/assets/icons/</a>)</div><div class="lm-tutorial-step"><span data-i18n="site.developers.videoskins.githubUrl">Github URL:</span> <a href="https://github.com/jimboy3100/jimboy3100.github.io/blob/master/LMexpress/assets/icons/testvideodyinglight.mp4" target="_blank" rel="noopener">https://github.com/jimboy3100/jimboy3100.github.io/blob/master/LMexpress/assets/icons/testvideodyinglight.mp4</a>
+<br><span data-i18n="site.developers.videoskins.readyToUseUrl">Ready to use URL:</span> <a href="https://jimboy3100.github.io/LMexpress/assets/icons/testvideodyinglight.mp4" target="_blank" rel="noopener">https://jimboy3100.github.io/LMexpress/assets/icons/testvideodyinglight.mp4</a></div></div>
+<figure class="lm-doc-example"><img id="legendAdImg" src="https://www.legendmod.ml/LMexpress/assets/icons/iconExampleGitHubVideoSkins.png" alt="GitHub video skin example"></figure>
+<div class="lm-doc-end"><a href="https://github.com/jimboy3100/jimboy3100.github.io" target="_blank" rel="noopener"><img id="legendAdImgBanner" height="70px" src="https://www.legendmod.ml/LMexpress/assets/icons/iconLMbannerwhite.png" alt="Legend Mod GitHub"></a></div>
+<details class="lm-doc-note"><summary data-i18n="site.developers.videoskins.socialFrameTitle">Legend Mod social links</summary><iframe loading="lazy" data-i18n-title="site.developers.videoskins.socialFrameTitle" title="Legend Mod social links" id="animatedpromosIframe4" class="result-iframe" style="border: none;" src="/quarantine/extras-old/banneranimated4.html" name="CodePen" width="700" height="80" frameborder="0" scrolling="no" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" allowfullscreen="allowfullscreen"></iframe></details>
+<p class="lm-doc-end"><a href="https://jimboy3100.github.io/developers/videoskins.html" target="_blank" rel="noopener">https://jimboy3100.github.io/developers/videoskins.html</a></p>
+</main>
+</body>
 </html>

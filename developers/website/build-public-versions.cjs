@@ -38,7 +38,18 @@ const pages = {
     'index.html': [...shared, 'css/website/stylesheet.css', 'css/website/github-light.css',
         'css/styles.css', 'css/website/home-refresh.css', 'lib/lm-news-changelog.js',
         'lib/lm-server-status.js'],
-    'Lc/Lc.html': [...shared, 'lib/lm-clan-quote.js']
+    'Lc/Lc.html': [...shared, 'lib/lm-clan-quote.js'],
+    'compare.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js'],
+    'privacy.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js'],
+    'terms.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js'],
+    'knowledge/index.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js'],
+    '404.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js'],
+    'LMmobile/index.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js'],
+    'developers/videoskins.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js'],
+    'extras/legendffa.html': ['css/website/public-site.css', 'lib/lm-public-site.js', 'lib/lm-server-status.js'],
+    'changelog.html': ['css/website/public-site.css', 'lib/lm-public-site.js'],
+    'skins/index.html': ['css/website/public-site.css'],
+    'themes/index.html': ['css/website/public-site.css']
 };
 const escaped = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 let count = 0;
@@ -61,9 +72,8 @@ for (const [page, files] of Object.entries(pages)) {
 }
 // The existing runtime propagates its URL version to dependent language files.
 const {CODES} = require('../i18n/lib');
-const translationPages = ['index.html', 'Lc/Lc.html', 'Lc/rules.html', 'extras/legendffa.html'];
-for (const page of translationPages) {
-    const original = read(page);
+const translationPages = ['index.html', 'Lc/Lc.html', 'Lc/rules.html', 'extras/legendffa.html', 'compare.html', 'privacy.html', 'terms.html', 'knowledge/index.html', '404.html', 'LMmobile/index.html', 'developers/videoskins.html', 'changelog.html'];
+function updateTranslations(page, original) {
     const re = /<script\b[^>]*\bsrc="(?:https:\/\/www\.legendmod\.ml)?\/lib\/lm-i18n\.js(?:\?v=[a-zA-Z0-9-]+)?"[^>]*>/g;
     const matches = [...original.matchAll(re)];
     if (matches.length !== 1) throw Error(page + ': expected one i18n loader');
@@ -79,11 +89,42 @@ for (const page of translationPages) {
     const hash = createHash('sha256');
     for (const file of files) hash.update(file + '\0' + read(file) + '\0');
     const version = hash.digest('hex').slice(0, 12);
-    const next = original.replace(tag, tag.replace(/(\/lib\/lm-i18n\.js)(?:\?v=[a-zA-Z0-9-]+)?"/, '$1?v=' + version + '"'));
+    count++;
+    return original.replace(tag, tag.replace(/(\/lib\/lm-i18n\.js)(?:\?v=[a-zA-Z0-9-]+)?"/, '$1?v=' + version + '"'));
+}
+for (const page of translationPages) {
+    const original = read(page);
+    const next = updateTranslations(page, original);
     if (next !== original) {
         if (check) throw Error(page + ': stale translation bundle version');
         fs.writeFileSync(path.join(root, page), next);
     }
-    count++;
+}
+// Optional companion repository. Never write into another checkout implicitly.
+const helpArg = process.argv.indexOf('--help-root');
+if (helpArg >= 0) {
+    const arg = process.argv[helpArg + 1];
+    if (!arg || arg.startsWith('--')) throw Error('--help-root requires a checkout path');
+    const helpRoot = path.resolve(arg);
+    const helpPages = ['index.html','404.html','alternative.html','best-io-games.html','changelog.html',
+        'dynamic-map.html','embed.html','glossary.html','guide.html','knowledge/index.html','no-bots.html','privacy.html','unblocked.html'];
+    for (const page of helpPages) {
+        const file = path.join(helpRoot, page);
+        const original = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+        let next = original;
+        for (const rel of ['css/website/public-fonts.css','css/website/public-site.css','lib/lm-public-site.js']) {
+            const prefix = 'https://www.legendmod.ml/';
+            const version = createHash('sha256').update(read(rel)).digest('hex').slice(0,12);
+            const re = new RegExp(escaped(prefix + rel) + '(?:\\?v=[a-zA-Z0-9-]+)?(?=")', 'g');
+            if ([...next.matchAll(re)].length !== 1) throw Error(page + ': missing or duplicate shared resource ' + rel);
+            next = next.replace(re, prefix + rel + '?v=' + version);
+            count++;
+        }
+        next = updateTranslations('Help/' + page, next);
+        if (next !== original) {
+            if (check) throw Error('Help/' + page + ': stale shared resource versions');
+            fs.writeFileSync(file, next);
+        }
+    }
 }
 console.log('Public asset versions: ' + count + ' references' + (check ? ' verified' : ' updated'));
