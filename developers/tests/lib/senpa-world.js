@@ -13,7 +13,18 @@ function method(src, head, next) {
 }
 
 /* ---------- a world for the handlers ---------- */
-function makeWorld(src) {
+/* The handlers cut from a source and compiled, once per source text (privatepackets.js builds a world
+ * for every cut of every packet): each world still gets its own new context and runs them there. */
+const compiled = new Map();
+function handlers(src) {
+    let c = compiled.get(src);
+    if (!c) {
+        c = cutHandlers(src);
+        compiled.set(src, c);
+    }
+    return c;
+}
+function cutHandlers(src) {
     let body = method(src, 'onMessage(message) {', 'onError(t) {') + ',\n' + method(src, 'handleMessage(data) {', 'countPps() {');
     /* the spawn's spectate reset, called by the handlers (older sources have none) */
     if (src.indexOf('\n        _lmSpawnEndsSpectate() {') >= 0) body += ',\n' + method(src, '_lmSpawnEndsSpectate() {', 'sendFreeSpectate() {');
@@ -25,22 +36,12 @@ function makeWorld(src) {
     }
     /* ClearOwned (packet-dispatcher.js), which Sigmally's opcode 20 takes */
     if (src.indexOf('\n        _lmClearOwned() {') >= 0) body += ',\n' + require('./differential').block(src, '\n        _lmClearOwned() {');
-    const ctx = {
-        console: { log() { }, warn: (...a) => ctx.warns.push(a.join(' ')), error: (...a) => ctx.warns.push('ERROR ' + a.join(' ')) },
-        warns: [], Math, JSON, Uint8Array, DataView, ArrayBuffer, TextDecoder, RangeError, TypeError, Error, String, Number, Object, Array, Map, Set,
-        Date: { now: () => ctx.clock }, clock: 1000, queueMicrotask() { },
-        lmRecRoom: () => false /* no replay recording in this test */, defaultmapsettings: { shortMass: false, virMassShots: false, virusesRange: false },
-        $: () => ({ val: () => '' }), lmT: (k) => k, toastr: { warning() { ctx.toasts++; } }, toasts: 0,
-        application: { hideMenu() { }, showMenu() { ctx.menus++; }, onPlayerSpawn() { ctx.spawns++; }, onPlayerDeath() { ctx.deaths++; }, customSkinsMap: {}, loadSkin() { } },
-        menus: 0, spawns: 0, deaths: 0, allocs: [], counts: {},
-        lmCounters: { inc(n) { ctx.counts[n] = (ctx.counts[n] || 0) + 1; } },
-        userBots: { isAlive: false, startedBots: false }, connectionBots: { send() { } },
-        _SenpaModule: { _alloc(k, a) { ctx.allocs.push([k, Array.from(a)]); } },
-        ogario: {}, drawRender: { drawPieChart() { } }, _lmElTeamsActive: () => false,
-    };
-    ctx.window = ctx;
-    vm.createContext(ctx);
-    vm.runInContext(`
+    /* the ghost list's board rows (lmGhostRowLevel), called by the leaderboard and ghost-list handlers */
+    const a = src.indexOf('/* Which leaderboard row is an opcode-69 ghost'), b = a < 0 ? -1 : src.indexOf('\n}', src.indexOf('function lmGhostRowsList(', a));
+    return { ghost: a >= 0 && b > a ? new vm.Script(src.slice(a, b + 2)) : null, app: new vm.Script('({' + body + '})') };
+}
+/* the page around the handlers (compiled once, run in each world's context) */
+const PAGE = new vm.Script(`
         function indexedPush(arr, c, k) { c[k] = arr.length; arr.push(c); }
         function lmIdxOf(arr, c, k) { return arr.indexOf(c); }
         function lmTimeAlive() { return 0; } /* the time alive (timealive.js tests it) */
@@ -59,13 +60,27 @@ function makeWorld(src) {
             delete app.indexedCells[this.id];
         };
         var LM = { fbOnline: [] };
-    `, ctx);
-    /* the ghost list's board rows (lmGhostRowLevel), called by the leaderboard and ghost-list handlers */
-    {
-        const a = src.indexOf('/* Which leaderboard row is an opcode-69 ghost'), b = a < 0 ? -1 : src.indexOf('\n}', src.indexOf('function lmGhostRowsList(', a));
-        if (a >= 0 && b > a) vm.runInContext(src.slice(a, b + 2), ctx);
-    }
-    const app = vm.runInContext('({' + body + '})', ctx);
+    `);
+function makeWorld(src) {
+    const h = handlers(src);
+    const ctx = {
+        console: { log() { }, warn: (...a) => ctx.warns.push(a.join(' ')), error: (...a) => ctx.warns.push('ERROR ' + a.join(' ')) },
+        warns: [], Math, JSON, Uint8Array, DataView, ArrayBuffer, TextDecoder, RangeError, TypeError, Error, String, Number, Object, Array, Map, Set,
+        Date: { now: () => ctx.clock }, clock: 1000, queueMicrotask() { },
+        lmRecRoom: () => false /* no replay recording in this test */, defaultmapsettings: { shortMass: false, virMassShots: false, virusesRange: false },
+        $: () => ({ val: () => '' }), lmT: (k) => k, toastr: { warning() { ctx.toasts++; } }, toasts: 0,
+        application: { hideMenu() { }, showMenu() { ctx.menus++; }, onPlayerSpawn() { ctx.spawns++; }, onPlayerDeath() { ctx.deaths++; }, customSkinsMap: {}, loadSkin() { } },
+        menus: 0, spawns: 0, deaths: 0, allocs: [], counts: {},
+        lmCounters: { inc(n) { ctx.counts[n] = (ctx.counts[n] || 0) + 1; } },
+        userBots: { isAlive: false, startedBots: false }, connectionBots: { send() { } },
+        _SenpaModule: { _alloc(k, a) { ctx.allocs.push([k, Array.from(a)]); } },
+        ogario: {}, drawRender: { drawPieChart() { } }, _lmElTeamsActive: () => false,
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    PAGE.runInContext(ctx);
+    if (h.ghost) h.ghost.runInContext(ctx);
+    const app = h.app.runInContext(ctx);
     Object.assign(app, {
         serverType: 'senpa', indexedCells: {}, cells: [], food: [], viruses: [], playerCells: [], playerCellIDs: [], _playerCellIDSet: new Set(),
         _senpaClients: {}, _senpaPlayers: {}, _senpaMyClientID: -1, _senpaAuthSent: false, play: false, playerNick: 'me', pps: 0,

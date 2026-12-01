@@ -80,7 +80,10 @@ function stubGL() {
 /* ---- the real renderer with stubs ---- */
 const LM = { cells: [], playerCells: [], playerCellsMulti: [], play: false, showCustomSkins: true, gameMode: ':ffa', hideSmallBots: false };
 const application = { gameMode: ':ffa', customSkinsMap: { skinned: 'https://skins.test/a.png' }, customSkinsCache: { 'https://skins.test/a.png': { width: 512 } },
-    loadSkin() { }, _lmTouchSkin() { }, customSkinKey(nick) { return (nick && this.customSkinsMap[nick]) || null; }, setVirusColor() { return '#33ff33'; }, setVirusStrokeColor() { return '#33ff33'; }, playSound() { } };
+    loadSkin() { }, _lmTouchSkin() { }, customSkinKey(nick) { return (nick && this.customSkinsMap[nick]) || null; }, setVirusColor() { return '#33ff33'; }, setVirusStrokeColor() { return '#33ff33'; }, playSound() { },
+    /* names never auto-hidden: without it the screen cull of every named cell threw (caught by the batch,
+     * which then keeps the cell: ~480 000 TypeErrors, 7 s); every cell here is drawn either way (verifyFrame) */
+    setAutoHideCellInfo() { return false; } };
 const env = { window: { legendmod: LM }, LM, application, defaultSettings: Object.assign({}, defaults.defaultSettings),
     defaultmapsettings: Object.assign({}, defaults.defaultmapsettings, { jellyPhisycs: true, customSkins: true, virusGlow: true }),
     ogarcopythelb: { color: '#01d9cc' }, ogario: { viewScale: 0.35 } };

@@ -517,6 +517,44 @@ const covers = (plan, vw, vh, half) => {
          * missing (live: a 4000 x 44..87 strip drawn as a hole next to it, where the map was seen);
          * and with a fixed 2-unit test for edge neighbours, cameras 3 units apart drew the whole
          * seam (175 / 529 units) twice. */
+        /* every grid point (x, y) every 8 units: seen when a real view has it, inside a box when a drawn
+         * box has it, near when a box grown by tol has it (inside is near too). Per column the views and
+         * boxes are y ranges of the grid's sorted y values: each range is marked in a difference array
+         * by binary search with the same comparisons (y >= min, y <= max), so every point gets the
+         * verdicts the test of each view and box at it gave (2-3 M points per case, 8 cases). A function of
+         * its own: the module's top level is too big for the optimizing compiler, its loops run interpreted */
+        const coverage = (mapB, r2, d2, tol) => {
+            let holes = 0, strict = 0, pts = 0;
+            const ys = [];
+            for (let y = mapB.minY + 4; y < mapB.maxY; y += 8) ys.push(y);
+            const ny = ys.length, dSeen = new Int32Array(ny + 1), dIn = new Int32Array(ny + 1), dNear = new Int32Array(ny + 1);
+            const mark = (d, lo, hi) => {
+                if (lo !== lo || hi !== hi) return; /* NaN: no y is >= it or <= it */
+                let a = 0, b = ny;
+                while (a < b) { const m = (a + b) >> 1; if (ys[m] >= lo) b = m; else a = m + 1; }
+                const i = a;
+                b = ny;
+                while (a < b) { const m = (a + b) >> 1; if (ys[m] > hi) b = m; else a = m + 1; }
+                if (i < a) { d[i]++; d[a]--; }
+            };
+            for (let x = mapB.minX + 4; x < mapB.maxX; x += 8) {
+                dSeen.fill(0); dIn.fill(0); dNear.fill(0);
+                for (const r of r2) if (x >= r.minX && x <= r.maxX) mark(dSeen, r.minY, r.maxY);
+                for (const b of d2) {
+                    if (x >= b.minX && x <= b.maxX) mark(dIn, b.minY, b.maxY);
+                    if (x >= b.minX - tol && x <= b.maxX + tol) mark(dNear, b.minY - tol, b.maxY + tol);
+                }
+                let seen = 0, inBox = 0, near = 0;
+                for (let k = 0; k < ny; k++) {
+                    seen += dSeen[k]; inBox += dIn[k]; near += dNear[k];
+                    if (!seen) continue;
+                    pts++;
+                    if (!inBox) strict++;
+                    if (!inBox && !near) holes++;
+                }
+            }
+            return { holes, strict, pts };
+        };
         const settled = vm.runInContext('LM_TILE_SETTLED', e.c);
         /* (a camera farther off than LM_TILE_SETTLED is not arrived: its whole box is drawn as moving) */
         for (const [gone, jit] of [[[4], 0], [[7], 0], [[1], 0], [[3, 5], 0], [[], 3], [[], 8], [[], settled], [[4], settled]].filter((c) => c[1] <= settled)) {
@@ -526,22 +564,8 @@ const covers = (plan, vw, vh, half) => {
             if (jit) s2.forEach((sp, i) => { const t = sp._lmTileRaw(); sp.viewX = t[0] + (i % 2 ? jit : -jit); sp.viewY = t[1] + ((i >> 1) % 2 ? jit : -jit); });
             const d2 = e2.frame().filter((b) => b.label !== 'map'), r2 = s2.map(real);
             const tol = 1 + 2 * jit;
-            let holes = 0, strict = 0, pts = 0, over = 0;
-            for (let x = mapB.minX + 4; x < mapB.maxX; x += 8) {
-                for (let y = mapB.minY + 4; y < mapB.maxY; y += 8) {
-                    let seen = false;
-                    for (const r of r2) if (x >= r.minX && x <= r.maxX && y >= r.minY && y <= r.maxY) { seen = true; break; }
-                    if (!seen) continue;
-                    pts++;
-                    let inBox = false, near = false;
-                    for (const b of d2) {
-                        if (x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY) { inBox = near = true; break; }
-                        if (x >= b.minX - tol && x <= b.maxX + tol && y >= b.minY - tol && y <= b.maxY + tol) near = true;
-                    }
-                    if (!inBox) strict++;
-                    if (!near) holes++;
-                }
-            }
+            let over = 0;
+            const { holes, strict, pts } = coverage(mapB, r2, d2, tol);
             for (let i = 0; i < d2.length; i++) for (let j = i + 1; j < d2.length; j++) {
                 const o = Math.min(ov(d2[i], d2[j], 0), ov(d2[i], d2[j], 1));
                 if (o > 1e-9) over = Math.max(over, o);

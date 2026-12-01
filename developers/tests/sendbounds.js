@@ -556,6 +556,23 @@ function lmEnv() {
     const who = { helper: { shiftKey: (k) => ctx.lmShiftKey(k), shiftMessage: (v, k, w) => ctx.lmShiftMessage(v, k, w) }, LM: L, Spect: S };
     const bad = [];
     let cases = 0;
+    /* one case: the bytes around the view untouched, the view's bytes the reference's (a function of its
+     * own: the module's top level is too big for the optimizing compiler, its loops run interpreted) */
+    const runCase = (impl, plain, key, n, off, kind) => {
+        const before = new Uint8Array(off + n + 3);
+        for (let i = 0; i < before.length; i++) before[i] = rnd() & 255;
+        const want = new Array(before.length); /* Array.from(before), by a loop (Array.from of a typed array is slow) */
+        for (let i = 0; i < before.length; i++) want[i] = before[i];
+        if (!plain) { const x = refXor(want.slice(off, off + n), key); for (let i = 0; i < n; i++) want[off + i] = x[i]; }
+        let ab, view;
+        if (kind === 'realm') { ab = new other.ArrayBuffer(before.length); new Uint8Array(ab).set(before); view = new other.DataView(ab, off, n); }
+        else { ab = before.slice().buffer; view = kind === 'buffer' ? Buffer.from(ab, off, n) : new DataView(ab, off, n); }
+        const back = impl.shiftMessage(view, key, kind === 'buffer');
+        const got = new Uint8Array(ab);
+        if (back !== view || got.length !== want.length) return false;
+        for (let i = 0; i < got.length; i++) if (got[i] !== want[i]) return false;
+        return true;
+    };
     for (const dis of [false, true]) {
         win.disableIntegrity = dis;
         for (const name of Object.keys(who)) {
@@ -566,16 +583,7 @@ function lmEnv() {
                 for (const n of lens) for (const off of [0, 1, 2, 3, 5]) for (const kind of ['view', 'realm', 'buffer']) {
                     if (n > 1025 && (off > 1 || kind !== 'view' || key !== keys[7])) continue;
                     cases++;
-                    const before = new Uint8Array(off + n + 3);
-                    for (let i = 0; i < before.length; i++) before[i] = rnd() & 255;
-                    const want = Array.from(before);
-                    if (!plain) refXor(Array.from(before.subarray(off, off + n)), key).forEach((b, i) => { want[off + i] = b; });
-                    let ab, view;
-                    if (kind === 'realm') { ab = new other.ArrayBuffer(before.length); new Uint8Array(ab).set(before); view = new other.DataView(ab, off, n); }
-                    else { ab = before.slice().buffer; view = kind === 'buffer' ? Buffer.from(ab, off, n) : new DataView(ab, off, n); }
-                    const back = impl.shiftMessage(view, key, kind === 'buffer');
-                    const got = Array.from(new Uint8Array(ab));
-                    if (back !== view || got.join() !== want.join()) bad.push(name + ' ' + kind + ' key ' + key + ' len ' + n + ' off ' + off + ' disableIntegrity ' + dis);
+                    if (!runCase(impl, plain, key, n, off, kind)) bad.push(name + ' ' + kind + ' key ' + key + ' len ' + n + ' off ' + off + ' disableIntegrity ' + dis);
                 }
             }
         }

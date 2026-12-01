@@ -14,6 +14,7 @@ const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./li
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { globalContext } = require('./lib/vm-global'); /* a global without the sandbox interceptor (lib/vm-global.js) */
 
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/ogario.v4.js')).replace(/\r\n/g, '\n');
 const start = src.indexOf('var LM_UNIT_ID_STEP');
@@ -49,7 +50,7 @@ const unitValidSrc = (() => { const a = src.indexOf('\nfunction lmMbUnitValid(')
 function env(units) {
     const spects = [];
     for (let k = 1; k <= (units || 1); k++) spects.push(unitOf(k));
-    const ctx = vm.createContext({ window: { legendmod: { cells: [], indexedCells: {}, time: 0, multiBoxPlayerExists: true, playerCellsMulti: [] }, spects },
+    const ctx = globalContext({ window: { legendmod: { cells: [], indexedCells: {}, time: 0, multiBoxPlayerExists: true, playerCellsMulti: [] }, spects },
         Number, Math, Map, Float64Array, Int32Array, Array });
     vm.runInContext(code + '\n' + unitValidSrc + '\n' + loop, ctx);
     return ctx;

@@ -4,6 +4,7 @@
  * node developers/tests/practice.js */
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
+const { globalContext } = require('./lib/vm-global'); /* a global without the sandbox interceptor (lib/vm-global.js) */
 const i18n = require('./lib/i18n-env');
 const root = path.join(__dirname, '..', '..');
 const simSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice-sim.js'));
@@ -12,9 +13,8 @@ const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || 
 const near = (a, b, e) => Math.abs(a - b) <= (e || 1e-6);
 
 /* load like a page: only window.LMPracticeSim may appear */
-const ctx = { Math, JSON, Date, ArrayBuffer, Uint8Array, DataView, Map, Set, Object, Array, Number, String, isFinite, escape, unescape, encodeURIComponent, decodeURIComponent };
+const ctx = globalContext({ Math, JSON, Date, ArrayBuffer, Uint8Array, DataView, Map, Set, Object, Array, Number, String, isFinite, escape, unescape, encodeURIComponent, decodeURIComponent });
 ctx.window = ctx;
-vm.createContext(ctx);
 /* the page's translation runtime (cell names come from the language packs) */
 i18n(ctx);
 const before = new Set(Object.keys(ctx));

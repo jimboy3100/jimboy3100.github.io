@@ -600,19 +600,22 @@ function same(kind, pre, bad) {
     check('fuzz: nothing logged as an error, the world bounded (' + maxCells + ' cells at most)', errs === 0 && maxCells < 5000);
 }
 
-/* ---- 7. cost on valid packets: the 979 world updates of jim.lm ---- */
+/* ---- 7. cost on valid packets: the 979 world updates of jim.lm ----
+ * An info line, no check: alone a median of 5 runs of 1 x 979 (a second); the comparison with --old
+ * the median of 15 runs of 4 x 979 after 5 warm-up runs, as before (~6 s in the stub world) */
+const RUNS = oldFile ? 15 : 5, PER = oldFile ? 4 : 1, WARM = oldFile ? 5 : 1;
 function timeIt(LL) {
     const pk = JIM.filter(p => p[0] === 16).map(view);
     const once = () => { reset(LL, 'private'); for (const d of pk) LL.handleMessage(d); };
-    for (let i = 0; i < 5; i++) once();
+    for (let i = 0; i < WARM; i++) once();
     const t = [];
-    for (let r = 0; r < 15; r++) { const t0 = process.hrtime.bigint(); for (let i = 0; i < 4; i++) once(); t.push(Number(process.hrtime.bigint() - t0) / 1e6 / (4 * pk.length)); }
+    for (let r = 0; r < RUNS; r++) { const t0 = process.hrtime.bigint(); for (let i = 0; i < PER; i++) once(); t.push(Number(process.hrtime.bigint() - t0) / 1e6 / (PER * pk.length)); }
     t.sort((a, b) => a - b);
-    return t[7];
+    return t[RUNS >> 1];
 }
 {
     const us = timeIt(L) * 1000;
-    console.log('info valid packets: ' + us.toFixed(2) + ' us per world update (median of 15 runs of 4 x ' + JIM.filter(p => p[0] === 16).length + ')');
+    console.log('info valid packets: ' + us.toFixed(2) + ' us per world update (median of ' + RUNS + ' runs of ' + PER + ' x ' + JIM.filter(p => p[0] === 16).length + ')');
     if (oldFile) {
         const O = client(_lmReadSource(oldFile));
         const usOld = timeIt(O) * 1000, usNew = timeIt(L) * 1000;

@@ -33,6 +33,7 @@
 'use strict';
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), vm = require('vm'), path = require('path');
+const { globalContext } = require('./lib/vm-global'); /* a global without the sandbox interceptor (lib/vm-global.js) */
 const root = path.join(__dirname, '..', '..');
 const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
 const src = read(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
@@ -45,9 +46,8 @@ function slice(from, to) {
     return src.slice(a, b);
 }
 
-const g = { console: { log() { }, warn() { }, error: console.error }, Date, Math, JSON, Buffer, Map, Set, Array, Float64Array, Int32Array };
+const g = globalContext({ console: { log() { }, warn() { }, error: console.error }, Date, Math, JSON, Buffer, Map, Set, Array, Float64Array, Int32Array });
 g.window = g;
-vm.createContext(g);
 vm.runInContext([
     slice('var LM_UNIT_ID_STEP = ', 'var _lmMbGridTime = -1;'),
     /* the shared "does this connection contribute now" (the food's stale evidence, section 14c) */

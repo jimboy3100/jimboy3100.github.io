@@ -37,6 +37,15 @@ try {
     if (opt('--old')) { oldSrc = read(opt('--old')); oldName = opt('--old'); }
     else {
         let ref = opt('--ref');
+        /* the commit that added _lmWuIncomplete, the oldest one `git log -S_lmWuIncomplete` lists (that
+         * search walks the whole history, ~17 s): taken when it is there and adds the counter (its parent
+         * having none is checked below for any ref); else (a shallow clone) the search */
+        const INTRO = '5acbcfc805675e380faa384b945a98d4e6357c34';
+        if (!ref) {
+            try {
+                if (git(['show', INTRO + ':ogario/ogario.v4.js']).indexOf('_lmWuIncomplete') >= 0) ref = INTRO + '^';
+            } catch (e) { ref = null; }
+        }
         if (!ref) {
             const intro = git(['log', '--format=%H', '-S_lmWuIncomplete', '--', 'ogario/ogario.v4.js']).trim().split('\n').filter(Boolean).pop();
             ref = intro ? intro + '^' : 'HEAD';

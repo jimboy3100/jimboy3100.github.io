@@ -2384,7 +2384,25 @@ async function sec26() {
     c.legendmod.clientVersionString = '3.708';
     c.FB = { login() { } };
     Object.assign(c.master, { context: 'google', accessTokenFB: null, accessTokenFBAt: 0, facebookLogin() { c.popups = (c.popups || 0) + 1; } });
-    c.decodeMobileData = pc.decodeMobileData; c.decodeCompressedMobileData = pc.decodeCompressedMobileData;
+    c.decodeMobileData = pc.decodeMobileData;
+    /* the inflates under way (DecompressionStream promises): idle() waits until every one has settled and
+     * its reactions ran, instead of polling the clock. The caller gets a promise that settles as the real
+     * one (a rejection it leaves unhandled is still an unhandled rejection) */
+    const inflight = new Set();
+    c.decodeCompressedMobileData = function (b) {
+        const tok = {};
+        inflight.add(tok);
+        return pc.decodeCompressedMobileData(b).then((v) => { inflight.delete(tok); return v; }, (err) => { inflight.delete(tok); throw err; });
+    };
+    const turn = () => new Promise((r) => setImmediate(r));
+    const idle = async () => {
+        const t0 = Date.now();
+        do {
+            while (inflight.size && Date.now() - t0 < 10000) await turn();
+            for (let i = 0; i < 3; i++) await turn(); /* the reactions, and any inflate they start */
+        } while (inflight.size && Date.now() - t0 < 10000);
+        if (inflight.size) throw new Error('26. ' + inflight.size + ' inflate(s) still under way after 10 s');
+    };
     let clock = 1e6;
     class FakeDate extends Date { }
     FakeDate.now = () => clock;
@@ -2458,8 +2476,7 @@ async function sec26() {
         !!clk && clk.generation === p3.connectionGeneration && clk.serverMs === 0 && clk.receivedMono === 4242, JSON.stringify(clk));
     relive(p3); later(3000);
     p3.handleMessage(z102(62));
-    for (let i = 0; i < 100 && p3.nicks < n3 + 7; i++) await new Promise((r) => setTimeout(r, 20));
-    await new Promise((r) => setTimeout(r, 100));
+    await idle();
     check('    ... a compressed game over (contentType 2) auto-respawns once; the one of a socket replaced before it was inflated: nothing', p3.nicks === n3 + 7, p3.nicks - n3);
     check('    ... AP-01: the stale inflate is counted once (obsoleteAsyncProto), the current one not', c.lmCounters.n.obsoleteAsyncProto === 1, JSON.stringify(c.lmCounters.n));
     delete c.lmCounters;
@@ -2587,7 +2604,7 @@ async function sec26() {
         const feed = async () => {
             for (const u of [p3, sp]) { u.handleMessage(raw(5, 1, 2)); u.handleMessage(p102(33)); }
             p3.handleMessage(z102(34));
-            for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 20));
+            await idle();
         };
         await feed();
         check('    ... AP-23 off: raw, decoded and inflated 102 packets on a unit and a spectator never touch the audit object', touched === 0, touched);
@@ -2642,7 +2659,7 @@ async function sec26() {
         let infl = 0, hold = false;
         c.decodeCompressedMobileData = function (b) { infl++; if (!hold) return real(b); return new Promise((res, rej) => { held.push(() => real(b).then(res, rej)); }); };
         const release = () => { hold = false; held.splice(0).forEach((f) => f()); };
-        const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 20)); };
+        const settle = idle;
         const zmsg = (m) => {
             const z = require('zlib').deflateSync(Buffer.from(pc.__inner.encode(m).finish()));
             const enc = pc.mesega.encode({ contentType: 2, compressedData: new Uint8Array(z) }).finish(); const b = new Uint8Array(enc.length + 1); b[0] = 102; b.set(enc, 1); return new DataView(b.buffer);
@@ -2993,7 +3010,7 @@ async function sec26() {
     /* the last request at t0 (returned), the life it brought from t0 + 100, its death at t0 + 200 */
     const rapidU = (u) => { later(3000); u.respawn(); const t0 = clock; later(100); live(u); later(100); killU(u); return t0; };
     /* a compressed 102 is inflated by a promise (DecompressionStream) */
-    const settle = async (until) => { for (let i = 0; i < 50 && !(until && until()); i++) await new Promise((res) => setTimeout(res, 10)); };
+    const settle = idle;
     {
         /* MB-01, the handoff's reproduction (its section 2) */
         const u = mk();

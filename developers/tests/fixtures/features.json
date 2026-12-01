@@ -159,6 +159,10 @@
    "paths": ["developers/tests/lib/nopresence.js"],
    "tests": ["nopresence"],
    "chrome": ["agarloader"]
+  },
+  "vmglobal": {
+   "paths": ["developers/tests/lib/vm-global.js"],
+   "tests": ["weightcamera", "fullmapfood", "fullmaplifecycle", "practice", "mbtwin"]
   }
  }
 }

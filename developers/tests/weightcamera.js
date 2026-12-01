@@ -16,6 +16,7 @@
  * node developers/tests/weightcamera.js */
 const { readSource: _lmReadSource } = require('./lib/source-paths');
 const vm = require('vm');
+const { globalContext } = require('./lib/vm-global');
 const mapSettingsSrc = _lmReadSource('LMexpress/engine/core/settings/map-settings.js');
 const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-menu.js');
 const mbCameraHudSrc = _lmReadSource('LMexpress/engine/core/multibox/mb-camera-hud.js');
@@ -123,10 +124,10 @@ check('a saved value is read (true / "true" kept, other types refused)', V('cent
 check('its switch is in Settings > Zoom', /this\.addOptions\(\[[^\]]*"centerWeightCamera"[^\]]*\], "zoomGroup"\)/.test(appMenuSrc));
 
 /* the camera and the cursor: the real methods, with the multibox helpers */
-const ctx = { console, Math, Number, Infinity, NaN, isFinite, performance: { now: () => t } };
+/* a global without the sandbox interceptor: the camera runs ~500 000 frames below (lib/vm-global.js) */
+const ctx = globalContext({ console, Math, Number, Infinity, NaN, isFinite, performance: { now: () => t } });
 let t = 1000;
 ctx.window = ctx;
-vm.createContext(ctx);
 vm.runInContext(mbCameraHudSrc, ctx);
 /* the stall rule of the frame's hide step, which the camera reuses (a unit without _lmWorldStamp never stalls) */
 vm.runInContext(extractVar(mbGhostsSrc, 'LM_MB_STALL_MS') + '\n' + extractFn(mbFoodDedupSrc, '_lmMbStalled'), ctx);

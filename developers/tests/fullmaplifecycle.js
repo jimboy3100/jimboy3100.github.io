@@ -27,6 +27,7 @@ const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./li
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { globalContext } = require('./lib/vm-global'); /* a global without the sandbox interceptor (lib/vm-global.js) */
 
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/ogario.v4.js')).replace(/\r\n/g, '\n');
 let failed = 0;
@@ -53,8 +54,7 @@ const helpers = cut('    function quickSwapDelete(', '    var ogarCellPool = [];
 const rmBody = (() => { const s = cut('this.removeCell = function (', '        this.moveCell = function', 'removeCell'); return s.slice('this.removeCell = '.length).trim().replace(/;$/, ''); })();
 const ghostBody = cut('        drawGhostCells() {', '        preDrawPellet() {', 'drawGhostCells').trim().replace(/,$/, '');
 
-const g = { window: { legendmod: null, spects: [] }, Number, Math, Map, Set, Float64Array, Int32Array, Array, Object, Date, console, _lmDlThr: false };
-vm.createContext(g);
+const g = globalContext({ window: { legendmod: null, spects: [] }, Number, Math, Map, Set, Float64Array, Int32Array, Array, Object, Date, console, _lmDlThr: false });
 vm.runInContext('var LM = { cells: [], indexedCells: {}, time: 0, removedCells: [], viruses: [], food: [], foodMulti: [], playerCells: [], playerCellsMulti: [], playerCellIDs: [], leaderboard: [] };\n' +
     'window.legendmod = LM;\nfunction lmFoodRemove() {}\n' +
     'var defaultmapsettings = { showGhostCells: true }, defaultSettings = {};\n' +

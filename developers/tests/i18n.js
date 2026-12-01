@@ -106,6 +106,14 @@ function makeEl(tag, attrs, text) {
     };
     return el;
 }
+/* the repository scripts the pages run, read and compiled once (the language packs are run hundreds of
+ * times); each page still runs them in its own context */
+const scripts = new Map();
+const script = (file, filename) => {
+    let s = scripts.get(file);
+    if (!s) scripts.set(file, s = new vm.Script(fs.readFileSync(file, 'utf8'), { filename }));
+    return s;
+};
 function page(opts) {
     const store = Object.assign({}, opts.storage || {});
     const written = [];
@@ -131,7 +139,7 @@ function page(opts) {
         const file = m && path.join(repo, m[2]);
         if (!file || !fs.existsSync(file) || (opts.failUrl && opts.failUrl(src))) return false;
         if (opts.emptyUrl && opts.emptyUrl(src)) return true;
-        vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: m[2] });
+        script(file, m[2]).runInContext(ctx);
         return true;
     };
     ctx.document = {
@@ -151,7 +159,7 @@ function page(opts) {
     vm.createContext(ctx);
     ctx.run = (rel, attrs) => {
         ctx.document.currentScript = { src: 'https://www.legendmod.ml/' + rel + '?v=1', async: false, defer: false, getAttribute: (n) => (attrs || {})[n] || null };
-        vm.runInContext(fs.readFileSync(path.join(repo, rel), 'utf8'), ctx, { filename: rel });
+        script(path.join(repo, rel), rel).runInContext(ctx);
         ctx.document.currentScript = null;
     };
     ctx.ready = () => { ctx.document.readyState = 'complete'; if (ctx._onReady) ctx._onReady(); };

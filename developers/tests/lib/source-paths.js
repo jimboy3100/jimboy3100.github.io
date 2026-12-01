@@ -99,8 +99,24 @@ function need(at, rel, what) {
     return at;
 }
 
+/* The rebuild below is read once per process and root (a test and the libraries it loads read
+ * ogario.v4.js several times, ~0.2 s each) and built again when one of its files changed (size or
+ * modification time), so a test that edits one still reads the new text. */
+const coreCache = new Map();
 /** Reassemble all 47 modular core files into contiguous logical sections for test source-slicers. */
 function readEngineCore(root = ROOT) {
+    let stamp = null;
+    try {
+        const loader = path.join(root, 'LMexpress', 'engine', 'ogario.v4.js');
+        stamp = [loader].concat(parseBootModules(loader, 'core')).map((p) => { const s = fs.statSync(p); return p + ':' + s.size + ':' + s.mtimeMs; }).join('|');
+    } catch (e) { stamp = null; /* a missing file: the rebuild names it */ }
+    const hit = coreCache.get(root);
+    if (stamp !== null && hit && hit.stamp === stamp) return hit.text;
+    const text = buildEngineCore(root);
+    if (stamp !== null) coreCache.set(root, { stamp, text });
+    return text;
+}
+function buildEngineCore(root) {
     const loader = path.join(root, 'LMexpress', 'engine', 'ogario.v4.js');
     const paths = parseBootModules(loader, 'core');
     const parts = [];

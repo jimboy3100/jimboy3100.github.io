@@ -76,6 +76,22 @@ function namesIn(src) {
     return out;
 }
 const SIMPLE = /^[A-Za-z0-9_%+~-][A-Za-z0-9_%+~.-]*$/;
+/* src.indexOf(s) >= 0 for a text s of the characters PATH that ends in a media extension, at most PATH_MAX
+   long: an occurrence of s lies in one run of PATH characters and ends where an extension ends, so it is
+   a suffix of that run cut there; the set holds every such suffix up to PATH_MAX characters */
+const PATH = /^[A-Za-z0-9_%+~.\/-]+\.(?:png|jpe?g|gif|webp|bmp|ico|svg|mp4|webm|mp3|ogg|wav)$/i, PATH_MAX = 400;
+function pathsIn(src) {
+    const set = new Set(), RUN = /[A-Za-z0-9_%+~.\/-]+/g, X = new RegExp(EXT.source, 'gi');
+    let m, x;
+    while ((m = RUN.exec(src))) {
+        X.lastIndex = 0;
+        while ((x = X.exec(m[0]))) {
+            const q = m[0].slice(0, x.index + x[0].length);
+            for (let i = Math.max(0, q.length - PATH_MAX); i < q.length; i++) set.add(q.slice(i));
+        }
+    }
+    return set;
+}
 {
     const n = namesIn('url(banners/a.png2.png) src="./b%20c.GIF" x=d.png?v=1 "e.f.jpg"');
     check('the name pre-filter cuts out every media name', ['a.png', 'a.png2.png', 'b%20c.GIF', 'd.png', 'e.f.jpg'].every((s) => n.has(s)));
@@ -97,11 +113,18 @@ if (migrated.length) {
         const src = fs.readFileSync(path.join(repo, f), 'latin1');
         /* every media file name the text holds; only records named there need the full search */
         const names = namesIn(src);
+        /* in a big text (agario/live/GameConfiguration.json: 3 MB, ~2400 picture names) the records named
+           there are looked up in the set of its paths (pathsIn) instead of searching the text twice each */
+        let idx = null;
+        const has = (s) => {
+            if (st.size < 5e5 || s.length > PATH_MAX || !PATH.test(s)) return src.indexOf(s) >= 0;
+            return (idx || (idx = pathsIn(src))).has(s);
+        };
         migrated.forEach((r) => {
             if (r.simple && !names.has(r.base) && !names.has(r.encBase)) return;
             const p = r.oldPath, base = path.basename(p), dir = path.dirname(p);
             const enc = p.split('/').map(encodeURIComponent).join('/');
-            let found = NOTES.has(f) ? loads(src, p) || loads(src, enc) : src.indexOf(p) >= 0 || src.indexOf(enc) >= 0;
+            let found = NOTES.has(f) ? loads(src, p) || loads(src, enc) : has(p) || has(enc);
             /* a page in the same folder can name it relatively (src="name.png") */
             if (!found && path.dirname(f) === dir) found = new RegExp('(^|["\'(\\s=]|\\./)' + esc(base) + '(["\')?#\\s]|$)', 'm').test(src);
             /* the skin resolver keeps old skin paths as aliases on purpose (that is the legacy support) */
