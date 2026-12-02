@@ -2701,7 +2701,7 @@ if (rm) {
                 native._lmRemovedSkinDraw=function(c,node,x,y,r){
                     const look=this._lmRemovedSkinLook(c);
                     if(!look||look.node!==node||!look.skinSprite)return false;
-                    order.push({kind:'skin',node,r,x,y,a:this.globalAlpha,shadow:this.shadowBlur});return true;
+                    order.push({kind:'skin',node,r,x,y,a:this.globalAlpha,shadow:this.shadowBlur,glow:!!look.skinGlow});return true;
                 };
                 try {
                     window.application=application;
@@ -2939,26 +2939,28 @@ if (rm) {
                     Object.assign(vid,{tagName:'VIDEO',videoWidth:320,videoHeight:180,readyState:2,currentTime:1,seeking:false});
                     const oldGraphic7=R._lmPixiRemovedGraphic,oldKey7=application.customSkinKey,oldGet7=application.getCachedSkin;
                     const oldSkinDraw7=native._lmRemovedSkinDraw,oldVideoMap=window.videoSkinPlayer;
+                    const oldGlow7=R._lmPixiRemovedGlowFilters,oldPr7=globalThis.profiles,oldSel7=application.selectedProfile,oldMulti7=LM.playerCellsMulti;
+                    R._lmPixiRemovedGlowFilters=()=>[{},{}];
                     let registrations=[];
                     window._testCheckVideos=(url,nick,slot)=>registrations.push([url,nick,slot]);
                     R._lmPixiRemovedGraphic=ly=>({slot:ly.virusGraphicN=(ly.virusGraphicN||0)+1});
                     native._lmRemovedSkinDraw=function(c,node,x,y,r){
                         const look=this._lmRemovedSkinLook(c);
                         if(!look||look.node!==node||!look.skinSprite||!look.skinMask)return false;
-                        order.push({kind:'raw',node,x,y,r,a:this.globalAlpha});return true;
+                        order.push({kind:'raw',node,x,y,r,a:this.globalAlpha,glow:!!look.skinGlow,shadow:this.shadowBlur});return true;
                     };
                     native._lmRemovedVideoDraw=function(c,node,x,y,r,sx,sy){
                         const look=this._lmRemovedSkinLook(c);
                         if(!look||look.video!==node||!look.videoSprite||!look.videoMask)return false;
-                        order.push({kind:'video',node,x,y,r,a:this.globalAlpha,sx,sy});
+                        order.push({kind:'video',node,x,y,r,a:this.globalAlpha,sx,sy,glow:!!look.videoGlow,shadow:this.shadowBlur});
                         return true;
                     };
                     try {
                         const run7=mode=>{
-                            const isVideo=mode!=='raw',pending=mode==='pending',cover=mode==='cover';
+                            const isVideo=mode!=='raw'&&mode!=='glow-raw',pending=mode==='pending',cover=mode==='cover'||mode==='glow-cover',glow=mode.startsWith('glow');
                             setSettings({map:{customSkins:true,vanillaSkins:false,ownVanillaSkin:false,
                                 videoSkins:isVideo,videoDestorted:cover,FBTracking:false,showMass:false,cellContours:false,
-                                showCellShadows:false,multiBoxShadow:false,transparentCells:true,transparentSkins:true,
+                                showCellShadows:false,multiBoxShadow:glow,transparentCells:true,transparentSkins:true,myTransparentSkin:glow,
                                 teammatesInd:false,oppColors:false,animation:120,suckAnimation:false},
                                 set:{cellsAlpha:.6,skinsAlpha:.7}});
                             application.customSkinKey=()=>isVideo?'local.webm':'raw';
@@ -2969,7 +2971,8 @@ if (rm) {
                             native.globalAlpha=bc.globalAlpha=1;
                             native.shadowBlur=bc.shadowBlur=0;native.shadowOffsetX=bc.shadowOffsetX=0;native.shadowOffsetY=bc.shadowOffsetY=0;
                             const list=makeF3(false,false);
-                            list.forEach(c=>{c._lmFadeLook=null;});
+                            list.forEach((c,i)=>{c._lmFadeLook=null;if(glow)c.isPlayerCell=i===0;});
+                            if(glow){globalThis.profiles=[{color:'#00ffcc'}];application.selectedProfile=0;LM.playerCellsMulti=[{}];}
                             LM.removedCells=list;
                             runRemoved.call(R,LM);
                             const state=list.every(c=>c._moves===1&&c.redrawed===1&&c.alpha===.5&&!c._webglRendered&&!c._lmDrawNoText);
@@ -2978,7 +2981,8 @@ if (rm) {
                                 [1,3].every((i,j)=>{
                                     const c=list[1-j],e=order[i];
                                     return e.node===(isVideo?vid:raw)&&e.r===c.size&&e.x===c.x&&e.y===c.y&&
-                                        Math.abs(e.a-(isVideo?.5:.35))<1e-9&&(!isVideo||e.sx===(cover?320/180:1)&&e.sy===1);
+                                        Math.abs(e.a-(isVideo?.5:.35))<1e-9&&(!isVideo||e.sx===(cover?320/180:1)&&e.sy===1)&&
+                                        e.glow===(glow&&j===1)&&(!e.glow||e.shadow===40);
                                 });
                             const regOk=isVideo?registrations.length===2&&registrations.every((e,i)=>e[0]==='local.webm'&&e[1]===list[1-i].targetNick&&e[2]===0):registrations.length===0;
                             const fallbackOk=order.length===0&&bc.calls.length===2&&bc.calls[0].im===bodyB&&bc.calls[1].im===bodyA;
@@ -2987,15 +2991,17 @@ if (rm) {
                                 (!native._removedLooks||native._removedLooks.size===0),
                                 JSON.stringify({state,regOk,orderOk,fallbackOk,gets,registrations,order:order.map(e=>[e.kind,e.a,e.r]),legacy:bc.calls.length}));
                         };
-                        for(const mode of ['raw','stretch','cover','pending'])run7(mode);
+                        for(const mode of ['raw','stretch','cover','pending','glow-raw','glow-cover'])run7(mode);
                     } finally {
                         R._lmPixiRemovedGraphic=oldGraphic7;application.customSkinKey=oldKey7;application.getCachedSkin=oldGet7;
                         native._lmRemovedSkinDraw=oldSkinDraw7;delete native._lmRemovedVideoDraw;delete window._testCheckVideos;
                         window.videoSkinPlayer=oldVideoMap;
+                        R._lmPixiRemovedGlowFilters=oldGlow7;globalThis.profiles=oldPr7;application.selectedProfile=oldSel7;LM.playerCellsMulti=oldMulti7;
                     }
                     /* F8: original dispatcher + original frame loop. Only the GPU
                      * placement and shader allocation are mocked, not selection/state. */
                     const oldHue8=R._lmPixiRemovedHue,oldClean8=R._lmMkClean,oldSec8=R._frameSeconds;
+                    const oldGlow9=R._lmPixiRemovedGlowFilters,oldProfile9=application.selectedProfile,oldProfiles9=globalThis.profiles,oldMulti9=LM.playerCellsMulti;
                     const oldFilters8=[native.save,native.restore,bc.save,bc.restore];
                     for(const ctx of [native,bc]){
                         const save=ctx.save,restore=ctx.restore,filters=[];
@@ -3011,30 +3017,31 @@ if (rm) {
                     const badge8=img('specialBadge',128,128);
                     let loads=[],dancerCalls=0;
                     window._testLoadSpecial=n=>loads.push(n);
-                    R._lmPixiRemovedHue=()=>[{}];R._lmMkClean=source=>!source.tainted;
+                    R._lmPixiRemovedHue=()=>[{}];R._lmPixiRemovedGlowFilters=()=>[{},{}];R._lmMkClean=source=>!source.tainted;
                     native._lmRemovedSpecialDraw=function(c,name,source,x,y,w,h){
                         const look=this._removedLooks&&this._removedLooks.get(c);
                         const e=look&&look.special&&look.special.get(name);
                         if(!e||e.img!==source||e.filter!==this.filter)return false;
-                        order.push({kind:name,node:source,x,y,w,h,a:this.globalAlpha,filter:this.filter});return true;
+                        order.push({kind:name,node:source,x,y,w,h,a:this.globalAlpha,filter:this.filter,glow:!!e.glow,shadow:this.shadowBlur});return true;
                     };
                     native._lmRemovedPictureDraw=function(c,source,x,y,w,h,kind){
                         const look=this._removedLooks&&this._removedLooks.get(c);
                         if(!look||look[kind]!==source||!look[kind+'Sprite'])return false;
-                        order.push({kind,node:source,x,y,w,h,a:this.globalAlpha,filter:this.filter});return true;
+                        order.push({kind,node:source,x,y,w,h,a:this.globalAlpha,filter:this.filter,glow:!!look[kind+'Glow'],shadow:this.shadowBlur});return true;
                     };
                     try {
                         application.skins={Enemy:pic,Enemy2:pic};
                         application.customSkinsCache={};
                         for(const id of ['12345','67890'])application.customSkinsCache['https://graph.facebook.com/'+id+'/picture?type=square&width=720&height=720_cached4']=badge8;
                         const run8=(mode)=>{
-                            const pending=mode==='missing',dancer=mode==='dancer',dirty=mode==='tainted',hue=mode==='hue';
+                            const pending=mode==='missing',dancer=mode==='dancer',dirty=mode==='tainted',glow=mode.startsWith('glow'),hue=mode==='hue'||mode==='glow-hue';
                             setSettings({map:{customSkins:true,vanillaSkins:false,ownVanillaSkin:false,
-                                FBTracking:true,videoSkins:false,cellContours:false,showCellShadows:false,multiBoxShadow:false,
-                                transparentCells:true,transparentSkins:true,teammatesInd:true,oppColors:false,animation:120,suckAnimation:false},
+                                FBTracking:true,videoSkins:false,cellContours:false,showCellShadows:false,multiBoxShadow:glow,
+                                transparentCells:true,transparentSkins:true,myTransparentSkin:glow,teammatesInd:true,oppColors:false,animation:120,suckAnimation:false},
                                 set:{cellsAlpha:.6,skinsAlpha:.7,indicators:'normal'}});
                             team(['Enemy','Enemy2']);
                             R._frameSeconds=12;
+                            if(glow){globalThis.profiles=[{color:'#ff00ff'}];application.selectedProfile=0;LM.playerCellsMulti=[{}];}
                             SEP.Enemy=pending?'Coffee':dancer?'PanicAtDisco':hue?'Hat;Gladiator':'Hat;Hero1';
                             SEP.Enemy2='King;Mask';
                             const oldCoffee=window.iconSpecialSkinEffectsCoffee;
@@ -3047,6 +3054,7 @@ if (rm) {
                             const list=makeF3(false,false);
                             list.forEach((c,i)=>{
                                 c._lmFadeLook=null;c.fbID=i?'67890':'12345';
+                                if(glow){c.isPlayerCell=i===0;c.isPlayerCellMulti=i===1;c.spectator=i===1?1:0;}
                                 c.SpecialEffect='old';c.SpecialEffect2='old2';c._specialEffectRaw='old';c._specialEffectNick=c.targetNick;
                                 c.drawSpecialSkinDancer=function(){dancerCalls++;};
                             });
@@ -3060,10 +3068,12 @@ if (rm) {
                             const e0=order[9],e1=order[10],heroName=hue?'iconSpecialSkinEffectsGladiator':'iconSpecialSkinEffectsHero1';
                             const expected=['body','skin','badge','iconSpecialSkinEffectsCrown','iconSpecialSkinEffectsMask','mark',
                                 'body','skin','badge','iconSpecialSkinEffectsHat3',heroName,'mark'];
-                            const ordered=order.map(e=>e.kind).join()===expected.join()&&
+                            if(glow)expected.pop();
+                            const glowOrder=!glow||order.slice(0,6).every(e=>!e.glow)&&[7,8,9,10].every(i=>order[i]&&order[i].glow&&order[i].shadow===40)&&order[6].shadow===0;
+                            const ordered=glowOrder&&order.map(e=>e.kind).join()===expected.join()&&
                                 Math.abs(e0.a-.5)<1e-9&&Math.abs(e1.a-(hue?.5:.2))<1e-9&&
                                 e0.x===list[0].x-.5*list[0].size&&e0.y===list[0].y-1.5*list[0].size&&
-                                e1.filter===(hue?'hue-rotate(-0.2turn)':'none')&&order[11].filter==='none';
+                                e1.filter===(hue?'hue-rotate(-0.2turn)':'none')&&(glow||order[11].filter==='none');
                             const fallback=pending||dirty||dancer;
                             check('removed F8 actual pass: '+mode+' preview is read-only and paint keeps effect priority/alpha/order',
                                 readOnly&&state&&(fallback?route===null&&order.length===0&&bc.calls.length>0&&loads.length===(pending?1:0)&&dancerCalls===(dancer?1:0):
@@ -3072,7 +3082,7 @@ if (rm) {
                                 JSON.stringify({readOnly,state,ordered,fallback,route:!!route,loads,dancerCalls,order:order.map(e=>[e.kind,e.a,e.filter]),legacy:bc.calls.length}));
                             window.iconSpecialSkinEffectsCoffee=oldCoffee;delete window.iconSpecialSkinEffectsHat3.tainted;
                         };
-                        for(const mode of ['static','hue','missing','tainted','dancer'])run8(mode);
+                        for(const mode of ['static','hue','missing','tainted','dancer','glow','glow-hue'])run8(mode);
                         // A GPU failure is not a failed image decode.
                         const bad=makeCell({removed:true});
                         const shared=window.iconSpecialSkinEffectsHat3;
@@ -3100,6 +3110,7 @@ if (rm) {
                         delete SEP.SpecialAll;
                     } finally {
                         R._lmPixiRemovedHue=oldHue8;R._lmMkClean=oldClean8;R._frameSeconds=oldSec8;
+                        R._lmPixiRemovedGlowFilters=oldGlow9;application.selectedProfile=oldProfile9;globalThis.profiles=oldProfiles9;LM.playerCellsMulti=oldMulti9;
                         [native.save,native.restore,bc.save,bc.restore]=oldFilters8;
                         delete native._lmRemovedSpecialDraw;delete native._lmRemovedPictureDraw;delete window._testLoadSpecial;
                         savedIcons.forEach((v,n)=>{if(v===undefined)delete window[n];else window[n]=v;});

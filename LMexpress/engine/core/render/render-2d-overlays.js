@@ -1392,10 +1392,10 @@
                     ctx.moveTo(text, x1);
                     ctx.lineTo(text - ctx.lineWidth, x1 - ctx.lineWidth);
                 }
+                var _pxBorder = /** @type {LmPixiCtx2D} */ (ctx);
                 if (defaultmapsettings.borderGlow) {
                     ctx.shadowBlur = defaultSettings.borderGlowSize || 15;
                     ctx.shadowColor = defaultSettings.borderGlowColor || ctx.strokeStyle;
-                    var _pxBorder = /** @type {LmPixiCtx2D} */ (ctx);
                     if (typeof _pxBorder._lmBorderShadow === 'function' && !_pxBorder._lmBorderShadow(text, x1, x0, y0)) {
                         ctx.shadowBlur = 0;
                         if (this.ctx)
@@ -1406,7 +1406,8 @@
                 else {
                     "skrrt";
                 }
-                ctx.stroke();
+                if (!_pxBorder._lmBorderStroke || !_pxBorder._lmBorderStroke())
+                    ctx.stroke();
             }
             if (defaultmapsettings.borderGlow) {
                 ctx.shadowBlur = 0;

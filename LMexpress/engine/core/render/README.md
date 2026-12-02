@@ -130,7 +130,7 @@ and is removed.
   above the overlay marks and the PixiJS canvas (z + 3): master's order (the move into the PixiJS layer
   fixed nothing; it put them under those marks). What it cannot draw (rotated text, other gradients and
   clips) is counted (`P.fxMiss`). Waves and Battle Royale have native routes when their preflight
-  succeeds. Standard rectangular and undeformed circular border glow (blur up to 15) is native;
+  succeeds. Standard rectangular and undeformed circular border glow (blur up to 40, the theme slider maximum) is native;
   wider or deformed glow retains the original Canvas2D path. Overlapping ghost discs use one GPU
   union mask and separable blur; an allocation/size rejection finishes the already reconciled ghost
   pass on Canvas2D, preserving skin and label order. Removed fades share the original
@@ -146,8 +146,7 @@ and is removed.
   without changing network colour or ownership. Food/ejects do not get cell shadows.
   Friend badges and normal/heart/smile teammate indicators use their original cached images,
   positions, opacity and order; missing/pending badges do not hide the rest of the cell. All visible
-  members must pass preflight before native ink: active own-player
-  skin glows, live proxy references, replay/EL and unsupported shadows remain on the old
+  members must pass preflight before native ink: live proxy references, replay/EL and unsupported shadows remain on the old
   whole-list path. Contours require at least one physical pixel of stroke width and at most 512
   physical pixels of outer radius; shadowed outlines and bands retain the 128px outer bound.
   Raw non-circular skins and ready video frames use the exact source texture with a pooled
@@ -170,6 +169,21 @@ and is removed.
   pictures, 2048 physical pixels per drawn side, 4 Mi physical filter pixels shared with virus strokes, existing
   1024px source dimensions / 32 MiB extra shared texture budget. Missing/tainted assets,
   PanicAtDisco gameplay actions and WhiteArrow startup retain whole-list fallback.
+  Multibox glow on removed cells uses the original lmMbShadowColor ownership rule, only
+  after the body shadow has been cleared. It renders actual image alpha with the same
+  separable Gaussian function as the ghost mask, at half physical resolution (sigma 10
+  in that intermediate, equivalent to Canvas shadowBlur 40 at full resolution). One
+  private program, one horizontal filter and up to six per-frame colour slots serve
+  circular/raw/video skins, badges, effects and marks; the shadow sprite shares the
+  original texture and precedes its image. Raw/video shadow and image share the original
+  circular mask; hue rotation affects the picture, not the shadow colour. Both filters
+  and masks detach before reuse; all owned filters/programs are explicitly destroyed.
+  Maximum 8 shadow pictures, 1 Mi estimated padded physical pixels (two half-res
+  passes), shared 4 Mi filter budget including hue/polygon coverage. No new texture
+  residency beyond the shared source owner. Over-budget lists fall back before ink.
+  Circular map borders use the same centred hard-annulus primitive as removed contours,
+  avoiding the selected-player ring's intentional half-device-pixel offset. Imported
+  border blur above 40 and deformed Expanding Land paths retain Canvas2D.
   Removed viruses retain the original independent body/stroke alpha, colour and mass state.
   Circular paths reuse analytical discs/annuli and validated glow/shadow parameters. The original
   static spike coordinate generator feeds Path2D and the native polygon path, including integer

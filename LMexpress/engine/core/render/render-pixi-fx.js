@@ -908,7 +908,7 @@
                 var sh = lmPxRgba(this.shadowColor), sc = lmPxRgba(this.strokeStyle);
                 if (!sh || !sc) return false;
                 var hw = this.lineWidth * this._k() * 0.5, blur = +this.shadowBlur;
-                if (!(hw > 0 && Number.isFinite(hw) && Number.isFinite(blur) && blur >= 0 && blur <= 15)) return false;
+                if (!(hw > 0 && Number.isFinite(hw) && Number.isFinite(blur) && blur >= 0 && blur <= 40)) return false;
                 var a = sh[3] * sc[3] * this.globalAlpha;
                 if (!(a > 0)) return true;
                 if (this._subN === 1) {
@@ -980,8 +980,28 @@
                 var look = this._removedLooks && this._removedLooks.get(cell);
                 return look && look.skinPrepared ? look : null;
             };
-            /* Use the same reserved-sprite path for skin overlays, friend badges and
-             * teammate indicators. Geometry/alpha are supplied by the existing painter. */
+            /* A circular map border uses Canvas-centred stroke coverage, not
+             * the selected-player ring's intentional half-device-pixel offset. */
+            LP._lmBorderStroke = function () {
+                var s = this._subN === 1 && this._sub[0], cir = s && s.circ;
+                if (!cir || !s.only || !cir[3] || !(cir[2] > 0) || this._clip ||
+                    this._dash.length || this.globalCompositeOperation !== 'source-over' ||
+                    (this.filter && this.filter !== 'none')) return false;
+                var c = lmPxRgba(this.strokeStyle), hw = this.lineWidth * this._k() * 0.5;
+                if (!c || !(hw > 0 && Number.isFinite(hw))) return false;
+                var a = c[3] * this.globalAlpha;
+                if (!(a > 0)) return true;
+                return this._lmSolidAnnulus(cir[0], cir[1], cir[2] + hw, Math.max(0, cir[2] - hw), c, a);
+            };
+            /* Actual image-alpha shadow, submitted immediately before the image. */
+            LP._lmRemovedPictureGlow = function (entry, x, y, w, h) {
+                if (!entry || !entry.sp || !(this.globalAlpha > 0 && w > 0 && h > 0)) return;
+                this._close();
+                this._placeSprite(entry.sp, x, y, w, h, this.globalAlpha);
+                entry.sp.filters = entry.filters;
+                (this.L.removedFiltered || (this.L.removedFiltered = [])).push(entry.sp);
+            };
+            /* Shared reserved sprite path for skins, friend badges and indicators. */
             LP._lmRemovedPictureDraw = function (cell, img, x, y, w, h, kind) {
                 var look = this._removedLooks && this._removedLooks.get(cell);
                 if (!look || !img) return false;
@@ -989,6 +1009,7 @@
                 var sp = kind === 'skin' ? look.skinSprite : kind === 'badge' ? look.badgeSprite : look.markSprite;
                 if (source !== img || !sp) return false;
                 if (w > 0 && h > 0 && this.globalAlpha > 0) {
+                    this._lmRemovedPictureGlow(look[kind + 'Glow'], x, y, w, h);
                     this._close();
                     this._placeSprite(sp, x, y, w, h, this.globalAlpha);
                 }
@@ -1001,7 +1022,7 @@
                 var look = this._removedLooks && this._removedLooks.get(cell);
                 if (!look || look.node !== node || !look.skinSprite) return false;
                 if (!look.skinMask) return this._lmRemovedPictureDraw(cell, node, x - r, y - r, r * 2, r * 2, 'skin');
-                return this._lmRemovedClippedSprite(look.skinSprite, look.skinMask, x, y, r, 1, 1);
+                return this._lmRemovedClippedSprite(look.skinSprite, look.skinMask, x, y, r, 1, 1, look.skinGlow);
             };
             /* Consume the exact named picture reserved by the shared effect dispatcher.
              * Effect alpha (e.g. Hero1) remains owned by Cell.drawSpecialSkin. */
@@ -1010,6 +1031,7 @@
                 var e = look && look.special && look.special.get(name);
                 if (!e || e.img !== img || e.filter !== this.filter) return false;
                 if (w > 0 && h > 0 && this.globalAlpha > 0) {
+                    this._lmRemovedPictureGlow(e.glow, x, y, w, h);
                     this._close();
                     this._placeSprite(e.sp, x, y, w, h, this.globalAlpha);
                     if (e.hue) {
@@ -1022,9 +1044,9 @@
             LP._lmRemovedVideoDraw = function (cell, video, x, y, r, sx, sy) {
                 var look = this._removedLooks && this._removedLooks.get(cell);
                 if (!look || !video || look.video !== video || !look.videoSprite || !look.videoMask) return false;
-                return this._lmRemovedClippedSprite(look.videoSprite, look.videoMask, x, y, r, sx, sy);
+                return this._lmRemovedClippedSprite(look.videoSprite, look.videoMask, x, y, r, sx, sy, look.videoGlow);
             };
-            LP._lmRemovedClippedSprite = function (sp, mask, x, y, r, sx, sy) {
+            LP._lmRemovedClippedSprite = function (sp, mask, x, y, r, sx, sy, glow) {
                 if (!(r > 0 && this.globalAlpha > 0)) return true;
                 this._close();
                 var R = this.R, scale = R.scale;
@@ -1033,9 +1055,16 @@
                 mask.filters = null;
                 mask.clear().circle(cx, cy, r * scale).fill(0xffffff);
                 R._lmPxAdd(this.L.c, mask);
-                this._placeSprite(sp, x - r * sx, y - r * sy, 2 * r * sx, 2 * r * sy, this.globalAlpha);
+                var masked = this.L.removedMasked || (this.L.removedMasked = []);
+                var bx = x - r * sx, by = y - r * sy, w = 2 * r * sx, h = 2 * r * sy;
+                if (glow) {
+                    this._lmRemovedPictureGlow(glow, bx, by, w, h);
+                    glow.sp.mask = mask;
+                    masked.push(glow.sp);
+                }
+                this._placeSprite(sp, bx, by, w, h, this.globalAlpha);
                 sp.mask = mask;
-                (this.L.removedMasked || (this.L.removedMasked = [])).push(sp);
+                masked.push(sp);
                 return true;
             };
             /* Draw the shadow immediately BEFORE its body. The same soft-disc program
@@ -1065,6 +1094,11 @@
                 var k = this._k(), wx = this._tx(x, y), wy = this._ty(x, y);
                 var outer = (r + width * 0.5) * k, inner = Math.max(0, r - width * 0.5) * k;
                 this._lmRemovedShadow(wx, wy, outer, a, inner);
+                return this._lmSolidAnnulus(wx, wy, outer, inner, c, a);
+            };
+            /* Canvas-centred annulus; the selected-player ring has a deliberately
+             * different half-pixel placement and must retain that primitive. */
+            LP._lmSolidAnnulus = function (wx, wy, outer, inner, c, a) {
                 var b = this._b('sdisc', 0), d = this._room(b, 1), o = b.n * 13;
                 d[o] = wx; d[o + 1] = wy; d[o + 2] = outer;
                 d[o + 3] = c[0]; d[o + 4] = c[1]; d[o + 5] = c[2]; d[o + 6] = a;
@@ -1437,10 +1471,12 @@
             };
         },
         /* PX-35: paired bilinear separable Gaussian blur + union mask composite shaders */
-        _lmGlslGhostBlur() {
-            var common = `float lmBlur(sampler2D tex, vec2 uv, vec2 stepUV, float sigma, int radius) {
-                    if (sigma <= 0.0001 || radius <= 0) return texture(tex, uv).a;
-                    float sum = texture(tex, uv).a, ws = 1.0, den = 2.0 * sigma * sigma;
+        _lmGlslAlphaBlur(clamped) {
+            var tap = clamped ? 'texture(tex, clamp(uv, uInputClamp.xy, uInputClamp.zw)).a' : 'texture(tex, uv).a';
+            return `float lmBlurTap(sampler2D tex, vec2 uv) { return ${tap}; }
+                float lmBlur(sampler2D tex, vec2 uv, vec2 stepUV, float sigma, int radius) {
+                    if (sigma <= 0.0001 || radius <= 0) return lmBlurTap(tex, uv);
+                    float sum = lmBlurTap(tex, uv), ws = 1.0, den = 2.0 * sigma * sigma;
                     for (int i = 1; i <= 79; i += 2) {
                         if (i > radius) break;
                         float f = float(i);
@@ -1450,11 +1486,14 @@
                         if (w <= 0.0000001) continue;
                         float offset = f + w2 / w;
                         vec2 p = stepUV * offset;
-                        sum += (texture(tex, uv + p).a + texture(tex, uv - p).a) * w;
+                        sum += (lmBlurTap(tex, uv + p) + lmBlurTap(tex, uv - p)) * w;
                         ws += 2.0 * w;
                     }
                     return sum / ws;
                 }`;
+        },
+        _lmGlslGhostBlur() {
+            var common = this._lmGlslAlphaBlur(false);
             return {
                 hVs: `#version 300 es
                 in vec2 a_unitPos;
@@ -2032,9 +2071,9 @@
             var P = this._lmPixi, lm = window.legendmod;
             if (!P || !P.fxOk || !P.fxProg || P.ink || !this._lmPixiActive()) return null;
             var blur = +(defaultSettings.borderGlowSize || 15);
-            /* Wide blur failed the pixel-coverage oracle (50px: 1.106x ink).
-             * Keep the original draw until native parity is established. */
-            if (blur > 15) return null;
+            /* The theme slider's 0..40 range has a bounded analytical path.
+             * Imported values above the tested range retain Canvas2D. */
+            if (blur > 40) return null;
             if (!(Number.isFinite(lw) && lw > 0 && Number.isFinite(blur) && blur >= 0) ||
                 !this._lmPixiRgba(color || defaultSettings.bordersColor || '#FF0000') ||
                 !this._lmPixiRgba(defaultSettings.borderGlowColor || color || defaultSettings.bordersColor || '#FF0000')) {
@@ -2144,10 +2183,100 @@
             h.frame = P.frameN;
             return h.filters;
         },
+        /* Shared alpha convolution, two passes on the reserved sprite. Half physical
+         * resolution is sufficient for the fixed 40px Canvas shadow (sigma 20).
+         * Keep one horizontal filter and up to six per-frame colour slots; no per-cell
+         * programs, new texture cache, extra raster canvas or playback source. */
+        _lmPixiRemovedGlowFilters(color, dpr) {
+            var P = this._lmPixi, X = window.PIXI;
+            if (!X || !X.Filter || !X.GlProgram || !X.defaultFilterVert ||
+                !(dpr > 0 && Number.isFinite(dpr))) return null;
+            var g = P.removedGlow;
+            var res = dpr * 0.5, pad = Math.ceil(64 / dpr);
+            function pass(program, axis, rgba, padding) {
+                var u = new X.UniformGroup({
+                    uAxis: { value: new Float32Array(axis), type: 'vec2<f32>' },
+                    uGlowColor: { value: new Float32Array(rgba), type: 'vec4<f32>' }
+                });
+                var filter = new X.Filter({
+                    glProgram: program, resources: { lmGlow: u }, resolution: res,
+                    padding: padding, antialias: 'off', clipToViewport: false
+                });
+                return { filter: filter, uniforms: u };
+            }
+            if (!g) {
+                var prog = null, h = null;
+                try {
+                    prog = new X.GlProgram({
+                        name: 'lm-removed-alpha-glow', vertex: X.defaultFilterVert,
+                        fragment: [
+                            'in vec2 vTextureCoord;',
+                            'out vec4 finalColor;',
+                            'uniform sampler2D uTexture;',
+                            'uniform vec4 uInputPixel, uInputClamp;',
+                            'uniform vec2 uAxis;',
+                            'uniform vec4 uGlowColor;',
+                            this._lmGlslAlphaBlur(true),
+                            'void main(){',
+                            ' float a = lmBlur(uTexture,vTextureCoord,uAxis*uInputPixel.zw,10.0,30)*uGlowColor.a;',
+                            ' finalColor=vec4(uGlowColor.rgb*a,a);',
+                            '}'
+                        ].join('\n')
+                    });
+                    h = pass(prog, [1,0], [0,0,0,1], pad);
+                    g = P.removedGlow = { program: prog, h: h, slots: [], frame: -1, n: 0 };
+                } catch (e) {
+                    try { if (h && h.filter && !h.filter.destroyed) h.filter.destroy(false); } catch (eh) { }
+                    try { if (prog && !prog.destroyed) prog.destroy(); } catch (ep) { }
+                    return null;
+                }
+            }
+            if (g.frame !== P.frameN) {
+                g.frame = P.frameN; g.n = 0;
+                g.h.filter.padding = pad;
+                g.h.filter.resolution = res;
+            } else if (g.h.filter.resolution !== res) return null;
+            var key = color.join(',');
+            for (var i = 0; i < g.n; i++) if (g.slots[i].key === key) return g.slots[i].filters;
+            if (g.n >= 6) return null;
+            var slot = g.slots[g.n];
+            if (!slot) {
+                try {
+                    slot = pass(g.program, [0,1], color, 0);
+                    slot.filters = [g.h.filter, slot.filter];
+                    g.slots[g.n] = slot;
+                } catch (e) { return null; }
+            }
+            slot.key = key;
+            slot.filter.resolution = res;
+            slot.uniforms.uniforms.uGlowColor.set(color);
+            slot.uniforms.update();
+            g.n++;
+            return slot.filters;
+        },
+        /* Reserve one extra sprite, reusing the original texture. Total coverage
+         * and the number of filtered pictures are bounded before native ink. */
+        _lmPixiRemovedGlowReserve(Ly, img, w, h, glow, budget, px, revision) {
+            if (!glow || !glow[3]) return null;
+            var dpr = this._lmPixi.canvas.width / this.canvasWidth;
+            var pw = Math.ceil(w * px) + 128, ph = Math.ceil(h * px) + 128;
+            var cost = pw * ph;
+            if (!(cost > 0 && Number.isFinite(cost)) || pw > 1152 || ph > 1152 ||
+                (budget.glows || 0) >= 8 || (budget.glowPixels || 0) + cost > 1024 * 1024 ||
+                budget.pixels + cost > 4 * 1024 * 1024) return null;
+            var filters = this._lmPixiRemovedGlowFilters(glow, dpr);
+            if (!filters) return null;
+            var sp = this._lmPixiRemovedReserve(Ly, img, revision);
+            if (!sp) return null;
+            budget.glows = (budget.glows || 0) + 1;
+            budget.glowPixels = (budget.glowPixels || 0) + cost;
+            budget.pixels += cost;
+            return { sp: sp, filters: filters };
+        },
         /* Preview the original dispatcher with a read-only style recorder. It visits
          * only selected pictures, does not load them or change cell/global state.
          * Any unsupported selected branch or allocation rejects the entire list. */
-        _lmPixiRemovedSpecial(Ly, cell, radius, px, budget) {
+        _lmPixiRemovedSpecial(Ly, cell, radius, px, budget, glow) {
             var R = this, images = new Map(), valid = true, stack = [];
             var style = {
                 globalAlpha: 1, filter: 'none',
@@ -2168,9 +2297,12 @@
                         valid = false; return;
                     }
                 }
-                var sp = R._lmPixiRemovedReserve(Ly, img, R._lmPixiRemovedRawRevision(img));
+                var revision = R._lmPixiRemovedRawRevision(img);
+                var sp = R._lmPixiRemovedReserve(Ly, img, revision);
                 if (!sp) { valid = false; return; }
-                images.set(name, { img: img, sp: sp, filter: filter, hue: hue });
+                var shadow = glow && R._lmPixiRemovedGlowReserve(Ly, img, w, h, glow, budget, px, revision);
+                if (glow && !shadow) { valid = false; return; }
+                images.set(name, { img: img, sp: sp, filter: filter, hue: hue, glow: shadow });
             });
             return valid && !stack.length ? images : null;
         },
@@ -2311,9 +2443,18 @@
                     continue;
                 }
                 var tiny = maxR <= 38 && !a.targetNick && a.nick === '' && !a.isPlayerCell;
-                /* The own-player glow is not a body shadow: it affects subsequent marks
-                 * and skin alpha, so an active glow still uses its original route. */
-                if (!tiny && ms.multiBoxShadow && (typeof lmMbShadowColor !== 'function' || lmMbShadowColor(a))) return null;
+                /* The own-player glow is applied after the body. Preserve the authoritative
+                 * ownership check (removed unit copies are not live owners). */
+                var mbGlow = null;
+                if (!tiny && ms.multiBoxShadow) {
+                    if (typeof lmMbShadowColor !== 'function') return null;
+                    var glowColor = lmMbShadowColor(a);
+                    if (glowColor) {
+                        mbGlow = this._lmPixiRgba(glowColor);
+                        if (!mbGlow) return null;
+                        if (!mbGlow[3]) mbGlow = null;
+                    }
+                }
                 var mark = false;
                 if (!tiny && ms.teammatesInd && !a.isPlayerCell && a.targetNick && window.teammatenicks &&
                     (window._lmTeammateNickSet ? window._lmTeammateNickSet.has(a.targetNick) :
@@ -2359,7 +2500,7 @@
                      * frame remains on the existing path rather than allocating unbounded resources. */
                     if (n >= 64) return null;
                     var r = req[n] || (req[n] = {});
-                    r.index = i; r.virus = false; r.physical = physical; r.color = ov ? col : col.trim(); r.skin = wantsSkin; r.special = special; r.radius = maxR + foodExtra; r.mark = mark; r.large = !ms.cellContours && physical > 128; n++;
+                    r.index = i; r.virus = false; r.physical = physical; r.color = ov ? col : col.trim(); r.skin = wantsSkin; r.special = special; r.pictureGlow = mbGlow; r.radius = maxR + foodExtra; r.mark = mark; r.large = !ms.cellContours && physical > 128; n++;
                 }
             }
             if (!n) {
@@ -2389,6 +2530,8 @@
                         looks.set(cell, look);
                         continue;
                     }
+                    var pictureGlow = q.pictureGlow;
+                    if (pictureGlow && !specialBudget) specialBudget = { n: 0, pixels: polygonPixels };
                     if (q.skin) {
                         if (!app || typeof lmWorldSkinKey !== 'function') return null;
                         var normal = cell.lmPaintNormalSkinKey();
@@ -2404,6 +2547,14 @@
                             if (!look.videoSprite) return null;
                             look.videoMask = this._lmPixiRemovedGraphic(Ly, false);
                             if (!look.videoMask) return null;
+                            if (pictureGlow) {
+                                var aspect = video.videoWidth / video.videoHeight;
+                                var sx = ms.videoDestorted ? Math.max(1, aspect) : 1;
+                                var sy = ms.videoDestorted ? Math.max(1, 1 / aspect) : 1;
+                                look.videoGlow = this._lmPixiRemovedGlowReserve(Ly, video, q.radius * 2 * sx, q.radius * 2 * sy,
+                                    pictureGlow, specialBudget, px, frame);
+                                if (!look.videoGlow) return null;
+                            }
                         }
                         if (look.node) {
                             /* Cached circular images keep their existing sprite. Raw sources
@@ -2418,6 +2569,10 @@
                             var revision = img._lmCircle ? undefined : this._lmPixiRemovedRawRevision(img);
                             look.skinSprite = this._lmPixiRemovedReserve(Ly, img, revision);
                             if (!look.skinSprite) return null;
+                            if (pictureGlow) {
+                                look.skinGlow = this._lmPixiRemovedGlowReserve(Ly, img, q.radius * 2, q.radius * 2, pictureGlow, specialBudget, px, revision);
+                                if (!look.skinGlow) return null;
+                            }
                             if (!img._lmCircle) {
                                 look.skinMask = this._lmPixiRemovedGraphic(Ly, false);
                                 if (!look.skinMask) return null;
@@ -2431,13 +2586,17 @@
                                     if (!this._lmMkClean(look.badge)) return null;
                                     look.badgeSprite = this._lmPixiRemovedReserve(Ly, look.badge);
                                     if (!look.badgeSprite) return null;
+                                    if (pictureGlow) {
+                                        look.badgeGlow = this._lmPixiRemovedGlowReserve(Ly, look.badge, q.radius, q.radius, pictureGlow, specialBudget, px);
+                                        if (!look.badgeGlow) return null;
+                                    }
                                 }
                             }
                         }
                     }
                     if (q.special) {
                         if (!specialBudget) specialBudget = { n: 0, pixels: polygonPixels };
-                        look.special = this._lmPixiRemovedSpecial(Ly, cell, q.radius, px, specialBudget);
+                        look.special = this._lmPixiRemovedSpecial(Ly, cell, q.radius, px, specialBudget, pictureGlow);
                         if (!look.special) return null;
                     }
                     if (q.mark) {
@@ -2445,6 +2604,11 @@
                         if (!marker || !this._lmMkClean(marker)) return null;
                         look.markSprite = this._lmPixiRemovedReserve(Ly, marker);
                         if (!look.markSprite) return null;
+                        if (pictureGlow) {
+                            look.markGlow = this._lmPixiRemovedGlowReserve(Ly, marker, marker.naturalWidth || marker.width,
+                                marker.naturalHeight || marker.height, pictureGlow, specialBudget, px);
+                            if (!look.markGlow) return null;
+                        }
                     }
                     if (q.large) {
                         /* Reuse the actual 256px Canvas2D disc for magnification, including its

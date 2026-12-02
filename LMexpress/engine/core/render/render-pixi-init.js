@@ -504,6 +504,13 @@
                 kill(P.removedHue.program);
             }
             P.removedHue = null;
+            if (P.removedGlow) {
+                var rg = P.removedGlow;
+                kill(rg.h && rg.h.filter, false);
+                each(rg.slots, function (slot) { kill(slot.filter, false); });
+                kill(rg.program);
+            }
+            P.removedGlow = null;
 
             P.parts = [];
             P.pxSeq = null;

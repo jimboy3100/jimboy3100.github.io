@@ -27,6 +27,7 @@ type LmSpecialSkinPreview = (name: string | null, source: LmSkinPic | null | und
 interface LmPixiCtx2D extends CanvasRenderingContext2D {
     _lmWaveStroke?: (x: number, y: number, r: number, width: number, g0: number, g1: number, c0: number[], c1: number[]) => void;
     _lmDangerRect?: (x: number, y: number, r: number, minX: number, minY: number, w: number, h: number, color: string, alpha: number) => void;
+    _lmBorderStroke?: () => boolean;
     _lmBorderShadow?: (x0: number, y0: number, x1: number, y1: number) => boolean;
     _lmGhostFill?: () => boolean;
     _lmRemovedBody?: (x: number, y: number, r: number, color: string, fallbackGradient: boolean, cell?: LmCell) => boolean;

@@ -1709,6 +1709,7 @@ b = adopted();
     const virusAlpha = mkRes('virusAlpha', 'filter'), virusFill = mkRes('virusFill', 'node'), virusOutline = mkRes('virusOutline', 'node', { _lmVirusAlpha: virusAlpha, filters: [virusAlpha] });
     fxSp.mask=virusFill;
     const hueFilter=mkRes('removedHueFilter','filter'),hueProgram=mkRes('removedHueProgram','shader');fxSp.filters=[hueFilter];
+    const glowH=mkRes('removedGlowH','filter'),glowV1=mkRes('removedGlowV1','filter'),glowV2=mkRes('removedGlowV2','filter'),glowProgram=mkRes('removedGlowProgram','shader');
     const exCanvas = { style: { filter: 'opacity(0)' }, parentNode: null }, exTex = mkRes('extraTex', 'tex'), exSp = mkRes('extraSp', 'node');
     const extrasMap = new Map([[exCanvas, { filterOwned: true, beforeFilter: '', sprite: exSp, tex: exTex }]]);
     const gmMaskRt = mkRes('gmMaskRT', 'tex'), gmHRt = mkRes('gmHRT', 'tex');
@@ -1720,7 +1721,7 @@ b = adopted();
     const st = mkRes('stage', 'group'), ren = mkRes('renderer', 'ren');
     Dd._lmPixi = {
         state: 'ready', stage: st, renderer: ren, canvas: { style: {}, parentNode: null },
-        extras: extrasMap, bigTexRetire: null, bigTex: null, removedHue:{filter:hueFilter,program:hueProgram},
+        extras: extrasMap, bigTexRetire: null, bigTex: null, removedHue:{filter:hueFilter,program:hueProgram}, removedGlow:{h:{filter:glowH},slots:[{filter:glowV1},{filter:glowV2}],program:glowProgram},
         gridGroup: gGroup, gridRT: gRt, gridSprite: mkRes('gridSprite', 'node'),
         bridge: { tex: brTex, sprite: brSp },
         slots: [{ canvas: { width: 64, height: 64 }, src: slSrc, sprite: slSp }], skinNone: sNone,
@@ -1751,6 +1752,7 @@ b = adopted();
     check('retirement: both private text draw pools release their shaders and containers without double-freeing geometry',
         count('ownTextRun')===1 && count('ownTextShader')===1 && count('fxOwnTextRun')===1 && count('fxOwnTextShader')===1 &&
         count('arenaGeom')===1 && retired.textOwnSegs===null);
+    check('retirement: all shared alpha-glow filter passes and private program destroyed once',count('removedGlowH')===1&&count('removedGlowV1')===1&&count('removedGlowV2')===1&&count('removedGlowProgram')===1&&retired.removedGlow===null);
     check('retirement: shared hue program/filter destroyed once and sprite detached',count('removedHueFilter')===1&&count('removedHueProgram')===1&&fxSp.filters===null);
     check('retirement: detached virus polygon contexts and alpha filter destroyed once', count('virusAlpha') === 1 && count('virusFill') === 1 && count('virusOutline') === 1 && virusOutline.filters === null && virusOutline._lmVirusAlpha === null && fxSp.mask === null);
     check('retirement: private video scratch backing store and context references released',
@@ -2048,6 +2050,9 @@ b = adopted();
             method(fxRaw, '_lmPixiRemovedVideoFrame'),
             method(fxRaw, '_lmPixiRemovedRawRevision'),
             method(fxRaw, '_lmPixiRemovedHue'),
+            method(fxRaw, '_lmGlslAlphaBlur'),
+            method(fxRaw, '_lmPixiRemovedGlowFilters'),
+            method(fxRaw, '_lmPixiRemovedGlowReserve'),
             method(fxRaw, '_lmPixiRemovedSpecial'),
             method(fxRaw, '_lmPixiRemovedShadowSpec'),
             method(fxRaw, '_lmPixiBigTexSweep'),
@@ -2074,8 +2079,10 @@ b = adopted();
     const bCtxOk = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
     vm.runInContext('defaultSettings.borderGlowSize = 50;', pfx.ctx);
     const bCtxWide = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
+    vm.runInContext('defaultSettings.borderGlowSize = 40;', pfx.ctx);
+    const bCtxMax = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
     vm.runInContext('defaultSettings.borderGlowSize = 15;', pfx.ctx);
-    check('PX-15B: wide border retains the validated Canvas2D fallback', bCtxWide === null);
+    check('PX-15B: theme maximum 40px border is native, imported wide border retains fallback', bCtxWide === null && !!bCtxMax);
     pfx.ctx.window.legendmod.isLegendWorld = true;
     Dfx.isLegendWorldMapDeformationVisible = () => true;
     const bCtxDeform = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
@@ -2187,9 +2194,19 @@ b = adopted();
     check('PX-15B F4: subpixel contour width remains legacy',!route(named()));
     Dfx.scale=1;
     vm.runInContext('defaultmapsettings.cellContours=false; defaultmapsettings.multiBoxShadow=true;',pfx.ctx);
-    check('PX-15B F4: eligible own and unit death fades route, actual skin glow remains legacy',
+    check('PX-15B F4/F9: own and unit death fades route; glow without any image needs no filter',
         route(named({isPlayerCell:true,_deathSlowMo:true}),named({isPlayerCellMulti:true,spectator:2}))&&
-        !route(named({isPlayerCell:true,glow:'#ffffff'}))&&!route(named({_lmOwnProxy:{}})));
+        route(named({isPlayerCell:true,glow:'#ffffff'}))&&!route(named({_lmOwnProxy:{}})));
+    cached=skinA;
+    vm.runInContext('lmSkinsShown=function(){return true;};',pfx.ctx);
+    const noFilter9=Dfx._lmPixiRemovedGlowFilters;
+    Dfx._lmPixiRemovedGlowFilters=()=>null;
+    const beforeFilter9=removedLayerCtx.L.spriteN;
+    check('PX-15B F9: real glowing skin without filter capability rejects before ink and rolls back',
+        !route(named({isPlayerCell:true,glow:'#ffffff'}))&&removedLayerCtx.L.spriteN===beforeFilter9);
+    Dfx._lmPixiRemovedGlowFilters=noFilter9;
+    cached=null;
+    vm.runInContext('lmSkinsShown=function(){return false;};',pfx.ctx);
     vm.runInContext('defaultmapsettings.multiBoxShadow=false; defaultmapsettings.showCellShadows=true; defaultSettings.cellShadowBlur=20;',pfx.ctx);
     check('PX-15B F4: opponent band shadow bound includes the extra radius',
         route(named({size:118,oppColor:'#ff0000'}))&&!route(named({size:119,oppColor:'#ff0000'}))&&
@@ -2291,7 +2308,47 @@ b = adopted();
     check('PX-15B F8: new frame changes hue on same program/filter',Dfx._lmPixiRemovedHue('hue-rotate(-0.5turn)')===h8&&
         JSON.stringify(oldR8)!==JSON.stringify(Array.from(Dfx._lmPixi.removedHue.uniforms.uniforms.uHueR))&&made8===2);
     pfx.ctx.window.PIXI=X8;
-    vm.runInContext('SpecialEffectPlayers={}; lmSkinsShown=function(){return false;};',pfx.ctx);
+    vm.runInContext('SpecialEffectPlayers={}; defaultmapsettings.multiBoxShadow=true; lmSkinsShown=function(){return true;};',pfx.ctx);
+    cached=skinA;
+    let glowProgramN=0,glowDestroyed=0,glowFilterN=0,glowFail=true;
+    pfx.ctx.window.PIXI={defaultFilterVert:'fixture',
+        GlProgram:class {constructor(){glowProgramN++;}destroy(){glowDestroyed++;}},
+        UniformGroup:class {constructor(spec){this.uniforms=Object.fromEntries(Object.entries(spec).map(([k,v])=>[k,v.value]));}update(){}},
+        Filter:class {constructor(o){if(glowFail)throw Error('allocation failure');Object.assign(this,o);glowFilterN++;}}};
+    const rgba=[.1,.3,1,.7];
+    check('PX-15B F9: failed alpha-glow construction releases private program',
+        !Dfx._lmPixiRemovedGlowFilters(rgba,1)&&glowProgramN===1&&glowDestroyed===1);
+    glowFail=false;
+    const glow1=Dfx._lmPixiRemovedGlowFilters(rgba,1);
+    const glow2=Dfx._lmPixiRemovedGlowFilters([1,.2,0,1],1);
+    check('PX-15B F9: one horizontal filter, independent vertical colours, half physical resolution',
+        glow1&&glow2&&glow1[0]===glow2[0]&&glow1[1]!==glow2[1]&&glow1[0].resolution===.5&&
+        glow1[0].padding===64&&glow1[1].padding===0&&glow1[0].clipToViewport===false&&
+        Dfx._lmPixiRemovedGlowFilters(rgba,1)===glow1&&glowProgramN===2&&glowFilterN===3);
+    check('PX-15B F9: same-frame DPR changes reject; six colour slots bounded',
+        !Dfx._lmPixiRemovedGlowFilters(rgba,2)&&[1,2,3,4].every(n=>Dfx._lmPixiRemovedGlowFilters([n/10,0,0,1],1))&&
+        !Dfx._lmPixiRemovedGlowFilters([.9,.9,.9,1],1));
+    Dfx._lmPixi.frameN++;
+    const reusedGlow=Dfx._lmPixiRemovedGlowFilters([0,1,0,1],2);
+    check('PX-15B F9: new frame safely reuses colour slots and rescales padding',
+        reusedGlow===glow1&&reusedGlow[0].resolution===1&&reusedGlow[0].padding===32&&
+        reusedGlow[1].resolution===1&&glowProgramN===2&&glowFilterN===7);
+    Dfx._lmPixi.frameN++;
+    const own9=named({isPlayerCell:true,glow:'#ffffff'});
+    const before9=removedLayerCtx.L.spriteN;
+    const eligible9=route(own9),plan9=removedLayerCtx._removedLooks.get(own9);
+    check('PX-15B F9: glow reserves one extra sprite with the same original texture source',
+        eligible9&&plan9.skinGlow&&plan9.skinGlow.sp.src===plan9.skinSprite.src&&plan9.skinGlow.sp!==plan9.skinSprite&&
+        removedLayerCtx.L.spriteN===before9+2);
+    const after9=removedLayerCtx.L.spriteN;
+    check('PX-15B F9: excess filtered coverage rolls back the whole removed list',
+        !route(...Array.from({length:9},()=>named({isPlayerCell:true,glow:'#ffffff'})))&&
+        removedLayerCtx.L.spriteN===after9&&removedLayerCtx._removedLooks.size===0);
+    const bu9={pixels:4*1024*1024-1};
+    check('PX-15B F9: image glow and prior hue/polygon coverage share the same budget',
+        !Dfx._lmPixiRemovedGlowReserve(removedLayerCtx.L,skinA,40,40,rgba,bu9,1)&&bu9.pixels===4*1024*1024-1);
+    pfx.ctx.window.PIXI=X8;
+    vm.runInContext('defaultmapsettings.multiBoxShadow=false; SpecialEffectPlayers={}; lmSkinsShown=function(){return false;};',pfx.ctx);
     const budgetP=Dfx._lmPixi;
     budgetP.bigTex=new Map();budgetP.removedTex=new Map();budgetP.removedTexBytes=0;
     const fourMB=()=>({width:1024,height:1024});
