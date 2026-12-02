@@ -113,6 +113,69 @@
             gl.depthMask(write);
             st.depthWrite = write;
         },
+        /* Only canonical raw-renderer uniform locations use this cache.
+         * Locations are unique to a linked program. Weak keys do not retain
+         * retired programs; the context reset discards the entire cache.
+         * No PixiJS or external GL uniform writes are cached here. */
+        _lmGlUniformSlot(gl, loc) {
+            var st = this._lmGlSt(gl);
+            if (!st.prog || !loc || typeof loc !== 'object')
+                return undefined;
+            var cache = st.uniforms || (st.uniforms = new WeakMap());
+            var slot = cache.get(loc);
+            if (!slot) {
+                slot = { program: st.prog, kind: 0, x: 0, y: 0, z: 0 };
+                cache.set(loc, slot);
+            }
+            else if (slot.program !== st.prog) {
+                slot.program = st.prog;
+                slot.kind = 0;
+            }
+            return slot;
+        },
+        _lmGlUniform1i(gl, loc, x) {
+            var slot = this._lmGlUniformSlot(gl, loc);
+            if (slot && slot.kind === 1 && Object.is(slot.x, x))
+                return;
+            gl.uniform1i(loc, x);
+            if (slot) {
+                slot.kind = 1;
+                slot.x = x;
+            }
+        },
+        _lmGlUniform1f(gl, loc, x) {
+            var slot = this._lmGlUniformSlot(gl, loc);
+            if (slot && slot.kind === 2 && Object.is(slot.x, x))
+                return;
+            gl.uniform1f(loc, x);
+            if (slot) {
+                slot.kind = 2;
+                slot.x = x;
+            }
+        },
+        _lmGlUniform2f(gl, loc, x, y) {
+            var slot = this._lmGlUniformSlot(gl, loc);
+            if (slot && slot.kind === 3 && Object.is(slot.x, x) && Object.is(slot.y, y))
+                return;
+            gl.uniform2f(loc, x, y);
+            if (slot) {
+                slot.kind = 3;
+                slot.x = x;
+                slot.y = y;
+            }
+        },
+        _lmGlUniform3f(gl, loc, x, y, z) {
+            var slot = this._lmGlUniformSlot(gl, loc);
+            if (slot && slot.kind === 4 && Object.is(slot.x, x) && Object.is(slot.y, y) && Object.is(slot.z, z))
+                return;
+            gl.uniform3f(loc, x, y, z);
+            if (slot) {
+                slot.kind = 4;
+                slot.x = x;
+                slot.y = y;
+                slot.z = z;
+            }
+        },
         _lmGlViewport(gl, w, h) {
             var st = this._lmGlSt(gl);
             if (st.vw === w && st.vh === h)

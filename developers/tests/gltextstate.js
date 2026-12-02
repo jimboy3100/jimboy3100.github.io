@@ -354,6 +354,46 @@ function labelFontsCheck() {
         'depth cache: mask transitions before a depth clear remain ordered');
 }
 
+// Raw uniform cache: linked-location identity, context and program ownership,
+// successful-call publication, and independent mutable scalar/vector values.
+{
+    const {R}=make(), log=[], other=[];
+    const gl=recGL(log), grid=recGL(other);
+    R.gl=gl; R.gridGl=grid;
+    const a={}, b={}, scalar={}, pair={}, triple={}, sampler={};
+    R._lmGlProgram(gl,a);
+    const set=()=>{
+        R._lmGlUniform1i(gl,sampler,11);
+        R._lmGlUniform1f(gl,scalar,.5);
+        R._lmGlUniform2f(gl,pair,1.25,2.5);
+        R._lmGlUniform3f(gl,triple,.1,.2,.3);
+    };
+    const calls=ls=>ls.filter(e=>/^uniform/.test(e[0]));
+    for(let i=0;i<101;i++)set();
+    check(calls(log).length===4,'uniform cache: 101 identical four-uniform passes use 4 calls instead of 404');
+    R._lmGlUniform2f(gl,pair,1.25,3.5);
+    R._lmGlUniform1f(gl,scalar,0);
+    R._lmGlUniform1f(gl,scalar,-0);
+    check(calls(log).length===7&&Object.is(calls(log).at(-1)[1][1],-0),'uniform cache: changed components and signed zero are forwarded');
+    R._lmGlProgram(gl,b);R._lmGlUniform2f(gl,{},9,8);
+    R._lmGlProgram(gl,a);R._lmGlUniform2f(gl,pair,1.25,3.5);
+    check(calls(log).length===8,'uniform cache: separate linked locations preserve values across program switches');
+    R._lmGlProgram(grid,a);R._lmGlUniform1i(grid,sampler,11);
+    check(calls(other).length===1,'uniform cache: grid context does not inherit main context state');
+    R._lmGlStReset(gl);R._lmGlProgram(gl,a);
+    R._lmGlUniform1i(gl,sampler,11);
+    check(calls(log).length===9,'uniform cache: reset forces first write after restoration or raw upload');
+    R._lmGlUniform1i(gl,null,0);R._lmGlUniform1i(gl,null,0);
+    check(calls(log).length===11,'uniform cache: inactive/null locations retain existing no-op call semantics');
+    let attempts=0;
+    const failing=recGL([],{uniform1f(){if(++attempts===1)throw Error('fixture');}});
+    R.gl=failing;R._lmGlProgram(failing,{});
+    const loc={};
+    try{R._lmGlUniform1f(failing,loc,5)}catch(e){}
+    R._lmGlUniform1f(failing,loc,5);R._lmGlUniform1f(failing,loc,5);
+    check(attempts===2,'uniform cache: a throwing call is not recorded as applied');
+}
+
 // -- 6. staged labels: new labels of the text pass are drawn on one staging canvas and go to the GPU
 //    together (one canvas upload, one GPU copy per label, in their order); outside the pass each
 //    one is uploaded at once as before; a label put into the atlas directly, or one left without a

@@ -95,6 +95,13 @@ interface LmElMapEvent {
 /* render-webgl-shaders.js _lmGlLinkProgram, handed to the init functions as createAndLinkProgram */
 type LmGlLinkProgram = (gl: WebGL2RenderingContext, vsSource: string, fsSource: string, label?: string, throws?: boolean) => WebGLProgram | null;
 /* the GL state cache of one context (render-webgl-init.js _lmGlSt); undefined: not known yet */
+interface LmGlUniformSlot {
+    program: WebGLProgram;
+    kind: number;
+    x: number;
+    y: number;
+    z: number;
+}
 interface LmGlState {
     gl: WebGL2RenderingContext;
     prog: WebGLProgram | null | undefined;
@@ -103,6 +110,7 @@ interface LmGlState {
     blend: number;
     depthFunc: GLenum | undefined;
     depthWrite: boolean | undefined;
+    uniforms?: WeakMap<WebGLUniformLocation, LmGlUniformSlot>;
     vw: number;
     vh: number;
 }
@@ -768,6 +776,11 @@ interface DrawRender {
      * initOverlayCanvas, resizeCanvas) and canUseWebGLScene with its overlay mark boxes ---- */
     _lmGlSt(gl: WebGL2RenderingContext): LmGlState;
     _lmGlDepthMask(gl: WebGL2RenderingContext, write: boolean): void;
+    _lmGlUniformSlot(gl: WebGL2RenderingContext, loc: WebGLUniformLocation | null): LmGlUniformSlot | undefined;
+    _lmGlUniform1i(gl: WebGL2RenderingContext, loc: WebGLUniformLocation | null, x: number): void;
+    _lmGlUniform1f(gl: WebGL2RenderingContext, loc: WebGLUniformLocation | null, x: number): void;
+    _lmGlUniform2f(gl: WebGL2RenderingContext, loc: WebGLUniformLocation | null, x: number, y: number): void;
+    _lmGlUniform3f(gl: WebGL2RenderingContext, loc: WebGLUniformLocation | null, x: number, y: number, z: number): void;
     _lmGlStReset(gl: WebGL2RenderingContext): void;
     _lmGlSets: LmGlSets;
     /* names to null (programs, vertex arrays, buffers of gl deleted first when gl is given), zero to 0 */

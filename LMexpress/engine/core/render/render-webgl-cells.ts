@@ -1659,13 +1659,13 @@
                  * Shared custom-skin texture arrays (unit 0, the second one on unit 11).
                  */
                 this._lmSkinBind(gl);
-                gl.uniform2f(
+                this._lmGlUniform2f(gl,
                     this
                         .u_jelly_viewCenter,
                     this.camX,
                     this.camY
                 );
-                gl.uniform2f(
+                this._lmGlUniform2f(gl,
                     this
                         .u_jelly_viewScale,
                     2.0 *
@@ -1675,12 +1675,12 @@
                     jellyViewScale /
                     this.canvasHeight
                 );
-                gl.uniform1i(
+                this._lmGlUniform1i(gl,
                     this
                         .u_jelly_skinArray,
                     0
                 );
-                gl.uniform1i(this.u_jelly_skinArray2, 11);
+                this._lmGlUniform1i(gl, this.u_jelly_skinArray2, 11);
                 gl.bindBuffer(
                     gl.ARRAY_BUFFER,
                     this.glJellyVBO
@@ -1716,13 +1716,13 @@
                      */
                     this._lmGlDepthMask(gl, false);
                     this._lmGlProgram(gl, this.glJellyStrokeProgram);
-                    gl.uniform2f(
+                    this._lmGlUniform2f(gl,
                         this
                             .u_jellyStroke_viewCenter,
                         this.camX,
                         this.camY
                     );
-                    gl.uniform2f(
+                    this._lmGlUniform2f(gl,
                         this
                             .u_jellyStroke_viewScale,
                         2.0 *
@@ -1799,12 +1799,12 @@
             this._lmGlPass(gl, this.glCellProgram, this.glCellVAO, 1, gl.LESS, true);
             // Bind skin texture arrays (unit 0, the second one on unit 11)
             this._lmSkinBind(gl);
-            gl.uniform2f(
+            this._lmGlUniform2f(gl,
                 this.u_cell_viewCenter,
                 this.camX,
                 this.camY
             );
-            gl.uniform2f(
+            this._lmGlUniform2f(gl,
                 this.u_cell_viewScale,
                 2.0 *
                     viewScale /
@@ -1813,51 +1813,51 @@
                     viewScale /
                     this.canvasHeight
             );
-            gl.uniform1i(
+            this._lmGlUniform1i(gl,
                 this.u_skinArray,
                 0
             );
-            gl.uniform1i(this.u_skinArray2, 11);
+            this._lmGlUniform1i(gl, this.u_skinArray2, 11);
             /*
              * ============================================================
              * VIRUS SHADER SETTINGS
              * ============================================================
              */
-            gl.uniform1f(
+            this._lmGlUniform1f(gl,
                 this.u_cell_virusExtraRadius,
                 _virusExtraRadius
             );
-            gl.uniform1f(
+            this._lmGlUniform1f(gl,
                 this.u_cell_virusStrokeWidth,
                 _virusStrokeWidth
             );
-            gl.uniform1f(
+            this._lmGlUniform1f(gl,
                 this.u_cell_virusSpikesEnabled,
                 defaultmapsettings
                     .virusSpikes
                     ? 1.0
                     : 0.0
             );
-            gl.uniform1f(
+            this._lmGlUniform1f(gl,
                 this.u_cell_virusSpikesRatio,
                 _virusSpikesRatio
             );
-            gl.uniform1f(
+            this._lmGlUniform1f(gl,
                 this.u_cell_virusSpikesSize,
                 _virusSpikesSize
             );
-            gl.uniform1f(
+            this._lmGlUniform1f(gl,
                 this.u_cell_virusGlowEnabled,
                 defaultmapsettings
                     .virusGlow
                     ? 1.0
                     : 0.0
             );
-            gl.uniform1f(
+            this._lmGlUniform1f(gl,
                 this.u_cell_virusGlowSize,
                 _virusGlowSize
             );
-            gl.uniform3f(
+            this._lmGlUniform3f(gl,
                 this.u_cell_virusGlowColor,
                 _virusGlowRGB[0],
                 _virusGlowRGB[1],
@@ -1866,7 +1866,7 @@
             /* Cell contours (0: filled bodies): the quad of an ordinary cell grows by
              * the outer half of the stroke and 1.5 px for its antialiased edge. */
             if (this.u_cell_contour) {
-                gl.uniform2f(this.u_cell_contour, U.contour[0], U.contour[1]);
+                this._lmGlUniform2f(gl, this.u_cell_contour, U.contour[0], U.contour[1]);
             }
             gl.bindBuffer(
                 gl.ARRAY_BUFFER,

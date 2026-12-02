@@ -760,12 +760,12 @@
             if (!n || !gl || !a || !a.layers || a.gl !== gl) return;
             var s = this.scale || 1;
             this._lmGlProgram(gl, this.glTextAtlasProgram);
-            gl.uniform2f(this.u_textAtlas_viewCenter, this.camX, this.camY);
-            gl.uniform2f(this.u_textAtlas_viewScale, 2.0 * s / this.canvasWidth, 2.0 * s / this.canvasHeight);
-            gl.uniform2f(this.u_textAtlas_atlasInv, 1 / a.w, 1 / a.h);
+            this._lmGlUniform2f(gl, this.u_textAtlas_viewCenter, this.camX, this.camY);
+            this._lmGlUniform2f(gl, this.u_textAtlas_viewScale, 2.0 * s / this.canvasWidth, 2.0 * s / this.canvasHeight);
+            this._lmGlUniform2f(gl, this.u_textAtlas_atlasInv, 1 / a.w, 1 / a.h);
             /* none: undefined >= 0 is false */
-            gl.uniform1f(this.u_textAtlas_alpha, ((alpha) as number) >= 0 ?  ((alpha) as number) : defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0);
-            gl.uniform2f(this.u_textAtlas_res, this.glCanvas ? this.glCanvas.width : this.canvasWidth, this.glCanvas ? this.glCanvas.height : this.canvasHeight);
+            this._lmGlUniform1f(gl, this.u_textAtlas_alpha, ((alpha) as number) >= 0 ?  ((alpha) as number) : defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0);
+            this._lmGlUniform2f(gl, this.u_textAtlas_res, this.glCanvas ? this.glCanvas.width : this.canvasWidth, this.glCanvas ? this.glCanvas.height : this.canvasHeight);
             /* every bank on its unit; units of banks not made get bank 0 (a sampler without a
              * texture array of its kind would be an incomplete texture) */
             for (var b = 0, nb = this.glTextAtlasBanks || 1; b < nb; b++) {
@@ -790,9 +790,9 @@
             /* the frame blend, the depth test without depth writes */
             this._lmGlPass(worldGl, this.glTextProgram, this.glTextVAO, 1, worldGl.LEQUAL, false);
             var s = this.scale || 1;
-            worldGl.uniform2f(this.u_text_viewCenter, this.camX, this.camY);
-            worldGl.uniform2f(this.u_text_viewScale, 2.0 * s / this.canvasWidth, 2.0 * s / this.canvasHeight);
-            worldGl.uniform1i(this.u_text_tex, 0);
+            this._lmGlUniform2f(worldGl, this.u_text_viewCenter, this.camX, this.camY);
+            this._lmGlUniform2f(worldGl, this.u_text_viewScale, 2.0 * s / this.canvasWidth, 2.0 * s / this.canvasHeight);
+            this._lmGlUniform1i(worldGl, this.u_text_tex, 0);
             worldGl.uniform1f(this.u_text_alpha, defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0);
             this._lmTextBatchN = 0;
             this._lmTextBatchOn = !!this.glTextAtlasProgram;
