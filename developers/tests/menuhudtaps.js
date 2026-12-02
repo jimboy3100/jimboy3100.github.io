@@ -112,15 +112,19 @@ function topProbe() {
 fs.writeFileSync(page, '<!doctype html><html><head><style>' + topBase + '</style><style>' + cssText.replace(/<\/style/gi, '') + '</style></head>' +
     '<body class="lm-menu" style="margin:0">' +
     '<div id="menu" style="position:fixed;left:0;top:0;width:800px;height:400px;z-index:1"></div>' +
+    '<div id="helloContainer" style="position:fixed;top:0;left:0;width:920px"><div class="left-container" style="display:inline-block;width:280px"></div><div class="center-container" style="display:inline-block;width:350px"></div><div class="right-container" style="display:inline-block;width:280px"><div id="skins-panel" style="display:block;width:460px;height:40px"></div></div></div>' +
+    '<div id="lm-mc-l"><div id="lm-drawer"><div id="chat-d" class="lm-d lm-b">c</div><div id="gear-d" class="lm-d lm-b lm-keepmenu">g</div></div></div>' +
     '<div id="minimap-hud" style="position:fixed;right:10px;bottom:10px;width:150px;height:150px;z-index:2">' +
     '<div id="shortcuts-hud" class="hud" style="width: 70%; height: 30px; padding: 0px; pointer-events: auto; position: absolute; right: 0px; top: -30px; display: block;">' +
     '<button id="row-btn" style="width:100%;height:30px">x</button></div></div>' +
     '<script>' +
-    'var mm = document.getElementById("minimap-hud"), out = [];' +
+    'var mm = document.getElementById("minimap-hud"), hc = document.getElementById("helloContainer"), cd = document.getElementById("chat-d"), gd = document.getElementById("gear-d"), out = [];' +
     'function hit() { var r = document.getElementById("row-btn").getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);' +
     ' var m = mm.getBoundingClientRect(), f = document.elementFromPoint(m.left + 5, m.top + m.height / 2); return (e ? e.id : "-") + "/" + (f ? f.id : "-") + "/" + getComputedStyle(document.getElementById("shortcuts-hud")).display; }' +
     'mm.style.setProperty("pointer-events", "none", "important"); out.push(hit());' +
+    'out.push((hc.scrollWidth === hc.clientWidth && hc.clientWidth >= 1090) + "/" + getComputedStyle(cd).pointerEvents + "/" + getComputedStyle(gd).pointerEvents);' +
     'document.body.classList.remove("lm-menu"); mm.style.setProperty("pointer-events", "auto", "important"); out.push(hit());' +
+    'out.push(getComputedStyle(cd).pointerEvents + "/" + getComputedStyle(gd).pointerEvents);' +
     'document.body.setAttribute("data-r", out.join("|"));' +
     '</script>' + topHtml + '<script>' + roStub + '</script><script>' + notesJs + '</script><script>(' + topProbe.toString() + ')();</script></body></html>');
 let dom = '';
@@ -135,7 +139,8 @@ console.log(guard.summary());
 const m = /data-r="([^"]*)"/.exec(dom);
 const r = m ? m[1].split('|') : [];
 check('menu open: a tap on a button row above the minimap reaches the menu, the row stays shown', r[0] === 'menu/menu/block', r[0]);
-check('menu closed: the row\'s button takes the tap again, the minimap too', r[1] === 'row-btn/minimap-hud/block', r[1]);
+check('menu open: wide skins panel does not overflow #helloContainer and only gear keeps drawer taps', r[1] === 'true/none/auto', r[1]);
+check('menu closed: the row\'s button takes the tap again, the minimap too', r[2] === 'row-btn/minimap-hud/block' && r[3] === 'auto/auto', r[2] + ' ' + r[3]);
 const tm = /data-t="([^"]*)"/.exec(dom);
 let t = null;
 try { t = JSON.parse(decodeURIComponent(tm ? tm[1] : '')); } catch (e) { }

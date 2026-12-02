@@ -18,7 +18,7 @@
     ['lm-lbc', 'lm-pingbtn', 'lm-zoombtn'].forEach(function (id) { set(id, true); });
     await sleep(100);
     var c = H.controls();
-    var act = ['wave', 'ping', 'zoomIn', 'zoomOut'];
+    var act = ['wave', 'ping', 'zoomIn', 'zoomOut', 'chat', 'autoplay', 'pause'];
     app.showMenu();
     for (var w1 = 0; w1 < 20 && !document.body.classList.contains('lm-menu'); w1++) await sleep(100);
     await sleep(100);

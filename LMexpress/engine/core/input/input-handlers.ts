@@ -685,7 +685,7 @@
             changeUrl();
         }
         var _lmResizeRaf = 0, _lmLastResizeKey = '';
-        window.onresize = function () {
+        var _lmScheduleViewportResize = function () {
             if (_lmResizeRaf) return;
             _lmResizeRaf = requestAnimationFrame(function () {
                 _lmResizeRaf = 0;
@@ -696,6 +696,9 @@
                 ogarhusettings();
             });
         };
+        window.onresize = _lmScheduleViewportResize;
+        window.addEventListener('orientationchange', _lmScheduleViewportResize);
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', _lmScheduleViewportResize);
         spectateBlind();
         window._lmInputHandlersBound = true;
         inputInit = 'idle';

@@ -107,5 +107,11 @@ tiny.forEach((o) => {
 const atFloor = plan({ vw: 1366, vh: 200, margin: 8, minRegion: 160, menuW: 920, desired: 1, hasRegion: true, othersH: 0, designMax: 640, regionContent: 12000, fixedH: 850 });
 check('short window: at the lowest usual scale the list is shorter, the scale stays 0.2 (' + atFloor.scale + ', list ' + atFloor.region + ')', atFloor.scale === 0.2 && atFloor.region < 160 && atFloor.region >= 0 && atFloor.top + 0.2 * (850 + atFloor.region) <= 192.5);
 
+/* #105: orientationchange and visualViewport.resize also invoke drawRender.resizeCanvas() on viewport change */
+const ihSrc = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+check('input-handlers binds resizeCanvas to window resize, orientationchange, and visualViewport resize',
+  /addEventListener\('orientationchange',\s*_lmScheduleViewportResize\)/.test(ihSrc) &&
+  /visualViewport\.addEventListener\('resize',\s*_lmScheduleViewportResize\)/.test(ihSrc));
+
 console.log(fail ? 'FAILED ' + fail : 'all menu layout checks passed');
 process.exit(fail ? 1 : 0);

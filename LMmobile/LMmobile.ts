@@ -126,8 +126,8 @@
          * the menu's taps: none while the menu is open (still shown) */
         '.lm-menu #minimap-hud>.hud,.lm-menu #minimap-hud>.hud *{pointer-events:none!important}' +
         /* left-row buttons that do nothing while the menu is open (wave, ping, zoom): on a
-         * 640x360 phone the menu reaches under the row and they took its taps */
-        '.lm-menu .lm-nomenu,.lm-menu .lm-nomenu *{pointer-events:none!important}' +
+         * 640x360 phone the menu reaches under the row and they took its taps; keep only ☰ and ⚙ interactive */
+        '.lm-menu .lm-nomenu,.lm-menu .lm-nomenu *,.lm-menu #lm-drawer>.lm-d:not(.lm-keepmenu),.lm-menu #lm-drawer>.lm-d:not(.lm-keepmenu) *{pointer-events:none!important}' +
         /* keep target controls from overlaying or clipping the top of #main-menu when menu is open */
         '.lm-menu #target-panel-hud,.lm-menu #target-hud{visibility:hidden!important;pointer-events:none!important}' +
         '#lm-mc-sm{position:fixed;z-index:100000;' +
@@ -268,8 +268,9 @@
         '#lm-portrait-ov .icon{font-size:60px;animation:lm-rotate 2s ease-in-out infinite}' +
         '@keyframes lm-rotate{0%,100%{transform:rotate(0deg)}50%{transform:rotate(90deg)}}' +
 
-        /* ── helloContainer: only overflow guard, JS handles scaling ── */
-        '#helloContainer{overflow-y:auto!important;-webkit-overflow-scrolling:touch!important}' +
+        /* ── helloContainer: fit wider #skins-panel (370-550 px) without clipping or horizontal scrollbar ── */
+        '#helloContainer{width:max-content!important;min-width:920px!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch!important}' +
+        '.right-container{width:auto!important;min-width:280px!important}' +
         '#overlays{overflow-y:auto!important;-webkit-overflow-scrolling:touch!important}' +
 
         /* ── Lock HUD elements into fixed positions (prevent displacement) ── */
@@ -759,6 +760,7 @@
         /* The panel only shows with class "on", and nothing ever added it, so joystick
          * sensitivity, opacity, button size and flick split could not be changed. */
         var bCfg = mkd('⚙');
+        bCfg.classList.add('lm-keepmenu');
         drawer.insertBefore(bCfg, sp);
         /* stable insertion point for drawer controls: sp (the settings panel) is never moved
          * by the editor, so inserting before it always works. When the editor moves bCfg to a
