@@ -7513,5 +7513,17 @@
   },
   "site.index.assistantUnavailable": {
     "en": "The knowledge base could not be loaded. Please try again."
+  },
+  "site.index.assistantNewChat": {
+    "en": "New chat"
+  },
+  "site.index.assistantThanks": {
+    "en": "You are welcome. Ask another question whenever you need help."
+  },
+  "site.index.assistantVersionClarify": {
+    "en": "Which version do you mean: Legend Mod, the Legend Express browser extension, or Expanding Land?"
+  },
+  "site.index.assistantUpdated": {
+    "en": "Updated"
   }
 }

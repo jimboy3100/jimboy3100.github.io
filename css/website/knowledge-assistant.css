@@ -33,3 +33,6 @@ body:has(#lm-bridge-reset) .lm-help-assistant{bottom:max(66px,calc(env(safe-area
 .lm-help-assistant button:disabled{opacity:.65;cursor:wait}
 
 .lm-help-assistant .lm-help-browse{color:var(--ha-accent);padding:0 14px 5px;text-decoration:underline;font-size:12px}
+
+.lm-help-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.lm-help-assistant .lm-help-reset{font-size:12px;padding:6px 8px}
