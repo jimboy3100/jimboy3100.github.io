@@ -97,7 +97,95 @@ assert.equal(planAnswer(ix,'What is Full Map? What is Multibox?').kind,'parts');
 assert(read('lib/lm-knowledge-assistant.js').includes("'fa fa-robot'"));
 assert(read('css/website/public-icons.css').includes('.lm-public-home .fa-robot{'));
 
+const versionPrompt=planAnswer(ix,'What is the latest version?');
+assert.equal(versionPrompt.kind,'diagnostic');
+assert.deepEqual(versionPrompt.choices.map(c=>c.label),['VersionMod','VersionExtension','VersionGame']);
+const extensionVersion=planAnswer(ix,'What is the current Legend Express version?');
+assert.equal(extensionVersion.intro,'DocumentedVersion');
+const ext=JSON.parse(read('knowledge/extension.json'));
+assert(extensionVersion.docs[0].body.includes(ext.version));
+assert(extensionVersion.docs[0].body.includes(ext.publishedChromeVersion));
+assert(extensionVersion.docs[0].body.includes('Published Chrome Web Store version'));
+assert.equal(planAnswer(ix,'Legend Mod documented version').docs[0].source,'/llms-full.txt');
+assert.equal(planAnswer(ix,'Expanding Land documented version').docs[0].source,'/knowledge/game.json');
+assert.equal(planAnswer(ix,'Can I use Full Map on Teams?').intro,'ModeRestriction');
+assert.equal(planAnswer(ix,'ping is high').intro,'PingGuide');
+assert.equal(planAnswer(ix,'network lag').intro,'PingGuide');
+const versionParts=planAnswer(ix,'How do I install Legend Mod? What is the current version?');
+assert.equal(versionParts.groups[1].intro,'VersionClarify');
+assert.equal(versionParts.groups[1].docs.length,0);
+assert.equal(versionParts.groups[1].choices.length,3);
+
 const html=read('index.html');
 assert.equal((html.match(/src="\/lib\/lm-knowledge-assistant\.js(?:\?v=[^"]+)?" /g)||[]).length,1);
 assert(html.includes('/css/website/knowledge-assistant.css'));
-console.log('Knowledge assistant: '+paths.length+' JSON resources, '+ix.docs.length+' records, '+scenarios.length+' basic retrieval cases plus 22 targeted checks plus 25 composition, diagnostics and launcher assertions, settings coverage and unknown-query checks passed.');
+
+// Execute the actual classic-script UI against a small deterministic DOM contract.
+// This exercises event wiring and local data fetches without a browser dependency.
+async function uiContract() {
+    const vm=require('node:vm');
+    class Node {
+        constructor(tag='div',text=''){this.tagName=tag.toUpperCase();this.nodes=[];this.attrs={};this.handlers={};this._text=text;this.className='';this.hidden=false;this.scrollTop=0;this.scrollHeight=100;this.classList={toggle:()=>{}};}
+        get children(){return this.nodes.filter(n=>n instanceof Node);}
+        get firstElementChild(){return this.children[0]||null;}
+        get textContent(){return this._text+this.nodes.map(n=>n.textContent).join('');}
+        set textContent(value){this._text=String(value);this.nodes=[];}
+        append(...nodes){for(const n of nodes){n.parent=this;this.nodes.push(n);}}
+        replaceChildren(...nodes){for(const n of this.nodes)n.parent=null;this.nodes=[];this._text='';this.append(...nodes);}
+        remove(){if(this.parent)this.parent.nodes=this.parent.nodes.filter(n=>n!==this);this.parent=null;}
+        setAttribute(k,v){this.attrs[k]=String(v);}
+        removeAttribute(k){delete this.attrs[k];}
+        getAttribute(k){return this.attrs[k]??null;}
+        addEventListener(type,fn){this.handlers[type]=fn;}
+        focus(){doc.activeElement=this;}
+        getBoundingClientRect(){return {top:20};}
+        querySelectorAll(){return [];}
+        querySelector(){return null;}
+        async fire(type,event={}){return this.handlers[type]?.({preventDefault(){},stopPropagation(){},...event});}
+    }
+    const body=new Node('body');
+    const all=(root,match)=>[...(match(root)?[root]:[]),...root.children.flatMap(n=>all(n,match))];
+    const byClass=(c,root=body)=>all(root,n=>n.className.split(' ').includes(c));
+    const one=c=>byClass(c)[0];
+    const doc={body,activeElement:null,createElement:t=>new Node(t),createTextNode:t=>new Node('#text',t),getElementById:id=>all(body,n=>n.id===id)[0]||null,querySelectorAll:()=>[]};
+    const labels=JSON.parse(read('developers/i18n/src/site-index.json'));
+    let copied='',languageChange,fetches=0;
+    const window={matchMedia:()=>({matches:false}),lmT:key=>labels[key]?.en||key,LMi18n:{ready:f=>f(),onChange:f=>{languageChange=f;}},LMPublicTheme:{subscribe:f=>f(false)}};
+    window.top=window.self=window;
+    vm.runInNewContext(read('lib/lm-knowledge-assistant.js'),{window,document:doc,navigator:{clipboard:{writeText:async text=>{copied=text;}}},location:{origin:'https://www.legendmod.ml'},URL,AbortSignal,fetch:async p=>{fetches++;const data=read(p.slice(1));return {ok:true,json:async()=>JSON.parse(data),text:async()=>data};}});
+    const launch=one('lm-help-launch'), panel=one('lm-help-panel'), form=one('lm-help-form'), input=all(form,n=>n.tagName==='INPUT')[0], log=one('lm-help-log');
+    assert(panel.hidden);
+    assert.equal(launch.getAttribute('aria-expanded'),'false');
+    assert.equal(launch.children[0].className,'fa fa-robot');
+    await launch.fire('click');assert(!panel.hidden);assert.equal(fetches,0,'Opening must not fetch knowledge');
+    const submit=async q=>{input.value=q;await form.fire('submit');};
+    await submit('Why is my game lagging?');
+    assert.equal(byClass('lm-help-diagnostic').length,1);
+    const stale=byClass('lm-help-diagnostic')[0].children[0];
+    await submit('high ping');
+    assert.equal(byClass('lm-help-diagnostic').length,0);
+    assert(log.textContent.includes(labels['site.index.assistantPingGuide'].en));
+    const messages=log.children.length;await stale.fire('click');assert.equal(log.children.length,messages);
+    const fetched=fetches;
+    await submit('What is the latest version?');
+    const options=byClass('lm-help-diagnostic')[0];
+    await options.children[1].fire('click');
+    assert(log.textContent.includes(ext.publishedChromeVersion));
+    assert.equal(fetches,fetched,'Successful knowledge resources should be cached');
+    assert.equal(byClass('lm-help-diagnostic').length,0);
+    const copies=byClass('lm-help-copy');
+    await copies[copies.length-1].fire('click');
+    assert(copied.includes(ext.publishedChromeVersion));
+    await submit('How to enable Full Map?');
+    assert(byClass('lm-help-more').length>0,'Long documents should expand');
+    assert(byClass('lm-help-sources').length>0);
+    await submit('What is the latest version?');
+    languageChange();
+    assert.equal(byClass('lm-help-diagnostic').length,0,'Language changes invalidate old choice controls');
+    await one('lm-help-reset').fire('click');
+    assert.equal(log.children.length,1);
+    await one('lm-help-close').fire('click');
+    assert(panel.hidden);assert.equal(launch.getAttribute('aria-expanded'),'false');
+    assert.equal(doc.activeElement,launch);
+}
+uiContract().then(()=>console.log('Knowledge assistant: '+paths.length+' JSON resources, '+ix.docs.length+' records; retrieval, reasoning, version, diagnostic and DOM interaction checks passed.')).catch(error=>{console.error(error);process.exitCode=1;});
