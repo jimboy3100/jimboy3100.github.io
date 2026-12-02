@@ -320,6 +320,17 @@ body>section:first-of-type>section.lm-brand-header {
     animation:none!important;text-shadow:none;
 }
 .lm-brand-header .hero-banner-wrap a:hover .icon-3d {color:var(--text)!important;}
+/* Restore the legacy RGB glitch on the current SVG-mask icons, on hover only. */
+@keyframes icon3d {
+    0%   { filter: drop-shadow(5px 4px 0 #f44336) drop-shadow(-5px -6px 0 #2196f3); }
+    25%  { filter: drop-shadow(-5px -6px 0 #f44336) drop-shadow(5px 4px 0 #2196f3); }
+    50%  { filter: drop-shadow(5px -4px 0 #f44336) drop-shadow(-8px 4px 0 #2196f3); }
+    75%  { filter: drop-shadow(-8px -4px 0 #f44336) drop-shadow(-5px -4px 0 #2196f3); }
+    100% { filter: drop-shadow(-5px 0 0 #f44336) drop-shadow(5px -4px 0 #2196f3); }
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+    .lm-brand-header .hero-banner-wrap .flex-center>a:hover .icon-3d {animation:icon3d 200ms 2!important;}
+}
 .lm-brand-header .hero-banner-wrap a:focus-visible {outline:3px solid var(--accent,#7c3aed);outline-offset:3px;}
 @media(max-width:700px) {
     body>section:first-of-type>section.lm-brand-header {padding:13px 8px 10px!important;}
