@@ -734,6 +734,58 @@ check('no multibox: a death stops it as before', stops === 4, stops);
     check('MB-M17: geometry shift invalidates open selector tap cleanly', mctx.application.multiboxSwapped.length === 0 && isClosed());
     bMb._rect.left -= 30; bMb._rect.right -= 30;
 
+    // C11: Individual chip layout shift cancels hold-drag commit even when trigger rect did not move
+    mctx.application.multiboxSwapped = [];
+    fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 471 }, bPt())] });
+    tick(310);
+    const oldChipRect = panel.children[1].getBoundingClientRect();
+    const prevPanelLeft = panel.style.left;
+    panel.style.left = (parseFloat(panel.style.left || '0') + 60) + 'px';
+    fire(bMb, 'touchend', { changedTouches: [{ identifier: 471, clientX: oldChipRect.left + 4, clientY: oldChipRect.top + 4 }] });
+    check('C11: chip layout shift after opening cancels hold-drag selection', mctx.application.multiboxSwapped.length === 0 && isClosed());
+    panel.style.left = prevPanelLeft;
+
+    // C11: Short physical input tap (90ms via e.timeStamp) dispatched late (350ms wall clock) still cycles
+    mctx.application.multiboxSwapped = [];
+    fire(bMb, 'touchstart', { timeStamp: mctx._now, changedTouches: [Object.assign({ identifier: 472 }, bPt())] });
+    const tapEventEnd = mctx._now + 90;
+    mctx._now += 350;
+    fire(bMb, 'touchend', { timeStamp: tapEventEnd, changedTouches: [Object.assign({ identifier: 472 }, bPt())] });
+    check('C11: short physical tap (e.timeStamp delta <300ms) remains a tap despite dispatch delay',
+      mctx.application.multiboxSwapped.join() === 'adj:1' && isClosed());
+
+    // C11: Long physical hold (e.timeStamp delta >=300ms) never short-tap cycles
+    mctx.application.multiboxSwapped = [];
+    fire(bMb, 'touchstart', { timeStamp: mctx._now, changedTouches: [Object.assign({ identifier: 473 }, bPt())] });
+    mctx._now += 350;
+    fire(bMb, 'touchend', { timeStamp: mctx._now, changedTouches: [Object.assign({ identifier: 473 }, bPt())] });
+    check('C11: delayed hold (>300ms e.timeStamp) never triggers unintended short-tap swap',
+      mctx.application.multiboxSwapped.length === 0);
+    mctx._mb.mbCancel();
+
+    // C11: Roster replacement emitted via playerRemoved cancels adaptive pending tap
+    mctx.application.multiboxSwapped = [];
+    fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 474 }, bPt())] });
+    const prevU3Epoch = u3.slotEpoch;
+    u3.slotEpoch++;
+    mctx.LMEvents.emit('playerRemoved', { active: false });
+    fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 474 }, bPt())] });
+    check('C11: adaptive gesture cancelled on roster replacement via playerRemoved', mctx.application.multiboxSwapped.length === 0 && isClosed());
+    u3.slotEpoch = prevU3Epoch;
+
+    // C11: Legacy registry-less short tap still cycles via fallback
+    mctx.application.multiboxSwapped = [];
+    mctx.lmMbPlayers = null;
+    mctx.legendmod = u1;
+    mctx.spects = [u2, u3];
+    mctx.multiboxPlayerEnabled = 0;
+    mctx._mb.syncMbIndicator();
+    fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 475 }, bPt())] });
+    tick(90);
+    fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 475 }, bPt())] });
+    check('C11: legacy adaptive short tap stays functional without lmMbPlayers', mctx.application.multiboxSwapped.join() === 'adj:1');
+    setReg([[1, u1], [2, u2], [3, u3]], 1);
+
     // Tiny viewport aborts opening instead of clipping offscreen
     const savedW = mctx.innerWidth, savedH = mctx.innerHeight;
     mctx.innerWidth = 40; mctx.innerHeight = 40;

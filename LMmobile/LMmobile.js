@@ -943,7 +943,7 @@
          * ═══════════════════════════════════════════════════════ */
         /** @typedef {{ main: LmConnection | undefined, gen: number }} LmMbSession */
         /** @typedef {{ slot: number, p: LmConnection | LmMbUnit, epoch: number, gen: number }} LmMbSlotSnap */
-        /** @typedef {{ id: number, x: number, y: number, token: number, session: LmMbSession, instant: boolean, expanded: boolean, cancelled: boolean, committed: boolean, started: number, roster: LmMbSlotSnap[] | null }} LmMbGesture */
+        /** @typedef {{ id: number, x: number, y: number, token: number, session: LmMbSession, instant: boolean, expanded: boolean, cancelled: boolean, committed: boolean, started: number, eventAt: number, roster: LmMbSlotSnap[] | null }} LmMbGesture */
         /** @typedef {{ id: number, x: number, y: number, session: LmMbSession }} LmMbChipTap */
         /** @typedef {{ session: LmMbSession, seq: number, slot: LmMbSlotSnap | null, life: number, joy: number, legacyUnit: number }} LmMbInputStamp */
         /** @typedef {{ id: number | null, target: boolean, x: number, y: number }} LmMbAim */
@@ -1219,7 +1219,8 @@
                 cancelled: false,
                 committed: false,
                 started: typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now(),
-                roster: instant ? null : mbCaptureRoster()
+                eventAt: typeof e.timeStamp === 'number' && isFinite(e.timeStamp) && e.timeStamp > 0 ? e.timeStamp : -1,
+                roster: instant || !mbRegistry() ? null : mbCaptureRoster()
             };
             mbGesture = g;
             bMb.classList.add('p');
@@ -1261,9 +1262,9 @@
             if (g.cancelled || !mbSameSession(g.session) || !mbCanInteract()) { mbCloseSelector(); return; }
             if (g.committed) return;
             if (g.expanded) {
-                if (!mbPickerGeometryValid()) { mbCloseSelector(); return; }
-                if (!mbRosterMatches(g.roster)) { mbCloseSelector(); return; }
-                var index = mbHit(t.clientX, t.clientY);
+                if (!mbPickerGeometryValid() || !mbRosterMatches(g.roster)) { mbCloseSelector(); return; }
+                var index = mbHitForCommit(t.clientX, t.clientY);
+                if (index === -2) { mbCloseSelector(); return; }
                 var k = index >= 0 ? mbChoices[index] : null;
                 if (k && mbStatus(k.p) !== 'offline') {
                     mbCloseSelector();
@@ -1281,7 +1282,10 @@
             if (!mbRosterMatches(g.roster)) { mbCloseSelector(); return; }
             var dx = t.clientX - g.x, dy = t.clientY - g.y;
             if (dx * dx + dy * dy > MB_SLOP2) return;
-            var heldFor = (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now()) - g.started;
+            var dt = e && typeof e.timeStamp === 'number' ? e.timeStamp - g.eventAt : NaN;
+            var heldFor = g.eventAt >= 0 && isFinite(dt) && dt >= 0
+                ? dt
+                : ((typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now()) - g.started);
             if (heldFor >= MB_HOLD) {
                 mbOpenSelector(g.session);
                 return;
@@ -1300,6 +1304,19 @@
         function mbHit(x, y) {
             for (var i = 0; i < mbHits.length; i++) if (mbInside(mbHits[i], x, y)) return i;
             return -1;
+        }
+        /** @param {number} x @param {number} y @returns {number}
+         * -2 means chip layout changed since opening: cancel rather than reinterpreting stale coordinates. */
+        function mbHitForCommit(x, y) {
+            if (!mbOpen || !mbPanel || mbChoices.length !== mbHits.length) return -2;
+            for (var i = 0; i < mbHits.length; i++) {
+                var old = mbHits[i], el = /** @type {HTMLElement | undefined} */ (mbPanel.children[i]);
+                if (!el || el.hidden || typeof el.getBoundingClientRect !== 'function') return -2;
+                var r = el.getBoundingClientRect();
+                if (Math.abs(r.left - old.left) > 0.5 || Math.abs(r.right - old.right) > 0.5 ||
+                    Math.abs(r.top - old.top) > 0.5 || Math.abs(r.bottom - old.bottom) > 0.5) return -2;
+            }
+            return mbHit(x, y);
         }
         /** @param {number} x @param {number} y */
         function mbSetPick(x, y) {
@@ -1402,7 +1419,7 @@
                         mbCloseSelector();
                         return;
                     }
-                    var n = mbHit(t.clientX, t.clientY);
+                    var n = mbHitForCommit(t.clientX, t.clientY);
                     var choice = n >= 0 ? mbChoices[n] : null;
                     mbCloseSelector();
                     if (choice && mbStatus(choice.p) !== 'offline') mbSelect(choice, ct.session);
