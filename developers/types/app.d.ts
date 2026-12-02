@@ -300,7 +300,7 @@ interface LmApplication {
     Socket3connect(srv: unknown): void;
     SLGconnect(srv: unknown): void;
     SLGconnect2(srv: unknown): void;
-    closeConnection(): void;
+    closeConnection(keepRecovery?: boolean): void;
     closeSLGConnection(): void;
     reconnect(): void;
     isSocketOpen(): boolean;

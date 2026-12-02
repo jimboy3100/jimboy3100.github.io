@@ -361,7 +361,7 @@ safe('relay slow poll', () => {
 safe('standby relay lifecycle and packet ownership', () => {
     const standby = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'standby-server.js'), 'utf8');
     const start = standby.indexOf('if (!window.recovery) {');
-    const conn = method('connect() {'), close = method('closeConnection() {');
+    const conn = method('connect() {'), close = method('closeConnection(keepRecovery) {') || method('closeConnection() {');
     if (start < 0 || !conn || !close) throw new Error('missing relay source');
     const sockets = [], timers = new Map();
     let timerId = 0;
@@ -457,5 +457,62 @@ safe('standby relay lifecycle and packet ownership', () => {
     check('standby official game connection unaffected', direct instanceof FakeWS && direct.protocol === undefined);
 });
 
+/* Retained relay callbacks must never mutate or reopen a replacement socket. */
+safe('relay callback ownership', () => {
+    const conn = method('connect() {');
+    const close = method('closeConnection(keepRecovery) {');
+    const reconnect = method('reconnect() {');
+    const sockets = [], timers = new Map(), callbacks = new Map();
+    let next = 0, sends = 0, received = 0, flushes = 0;
+    class FakeWS {
+        constructor(url) { this.url = url; this.readyState = 0; sockets.push(this); }
+        close() { this.readyState = 3; }
+    }
+    FakeWS.CONNECTING = 0; FakeWS.OPEN = 1;
+    const arm = (fn, ms) => { const id = ++next; timers.set(id, ms); callbacks.set(id, fn); return id; };
+    const clear = id => timers.delete(id);
+    const ctx = { WebSocket: FakeWS, console: { log() {} }, consoleMsgLM: '', ogario: { play: false },
+        setTimeout: arm, setInterval: arm, clearTimeout: clear, clearInterval: clear };
+    ctx.window = ctx; vm.createContext(ctx);
+    const app = vm.runInContext('({' + [conn, close, reconnect].join(',') + '})', ctx);
+    Object.assign(app, {
+        publicIP: 'wss://relay-a.example/', flushData() { flushes++; }, flushPartyData() {}, setParty() {},
+        _lmResetSentPartyData() {}, sendPartyData() {}, createView: n => new DataView(new ArrayBuffer(n)),
+        sendBuffer() { sends++; }, handleMessage() { received++; }
+    });
+    app.connect(); const first = app.socket;
+    const oldOpen = first.onopen, oldMessage = first.onmessage, oldError = first.onerror, oldClose = first.onclose;
+    first.readyState = 3; oldClose({});
+    const firstRetry = app._lmRelayRetryTimer;
+    app.publicIP = 'wss://relay-b.example/'; app.connect();
+    const second = app.socket;
+    second.readyState = 3; second.onclose({});
+    const secondRetry = app._lmRelayRetryTimer;
+    oldOpen(); oldMessage({}); oldError({}); oldClose({}); callbacks.get(firstRetry)();
+    check('relay: old open/message/error/close/retry callbacks cannot affect replacement',
+        sends === 0 && received === 0 && !ctx.noOgarioSocket && app._lmRelayRetryTimer === secondRetry &&
+        timers.has(secondRetry) && sockets.length === 2);
+    app.closeConnection(); callbacks.get(secondRetry)();
+    check('relay: explicit close cancels retry and prevents retained callback reconnect',
+        app.socket === null && timers.size === 0 && sockets.length === 2);
+    app.connect(); const third = app.socket;
+    app._lmRelayRetries = 20; third.readyState = 3; third.onclose({});
+    const poll = app._lmRelaySlowPoll;
+    check('relay: existing slow-poll delay unchanged', timers.get(poll) === 60000);
+    app.closeConnection(); callbacks.get(poll)();
+    check('relay: explicit close cancels slow poll and prevents reopening',
+        app.socket === null && timers.size === 0 && sockets.length === 3);
+    app.connect(); app.reconnect(); const manual = app._lmRelayRetryTimer;
+    app.closeConnection(); callbacks.get(manual)();
+    check('relay: delayed manual reconnect is cancelled by explicit close',
+        app.socket === null && timers.size === 0 && sockets.length === 4);
+    app.connect(); const live = app.socket; live.readyState = 1; live.onopen(); live.onmessage({});
+    check('relay: current socket still runs handshake and message handler', sends === 2 && received === 1);
+    live.readyState = 3; live.onclose({});
+    const retry = app._lmRelayRetryTimer; timers.delete(retry); callbacks.get(retry)();
+    check('relay: same-relay retry preserves existing no-flush behavior',
+        app.socket !== live && flushes === 5 && sockets.length === 6 && !app._lmRelayReconnecting);
+    app.closeConnection();
+});
 console.log(failed ? 'RESULT: FAIL (' + failed + ')' : 'RESULT: PASS');
 process.exit(failed ? 1 : 0);

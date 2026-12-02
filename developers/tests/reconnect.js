@@ -1923,6 +1923,54 @@ pending.push((async function () {
         samePrivOk && switchToElOk && noAgElOk && discOk && beaconOk,
         JSON.stringify({ samePrivOk, switchToElOk, noAgElOk, discOk, beaconOk, logins: e3.masterLogins }));
 
+    // Callback identity matters even when the generation and socket did not change.
+    const owned = fxEnv(false), L = owned.LM;
+    const entry = name => owned.w.timers.find(t => t.id === L[name]);
+    L.connect('wss://one.example:8080');
+    const oldFx = entry('_lmConnFxTimer'), oldWatch = entry('_lmConnWatchTimer');
+    L.connect('wss://two.example:8080');
+    const currentFx = L._lmConnFxTimer, currentWatch = L._lmConnWatchTimer;
+    oldFx.fn(); oldWatch.fn();
+    check('timer ownership: old UI and watchdog callbacks cannot release replacement handles',
+        L._lmConnFxTimer === currentFx && L._lmConnWatchTimer === currentWatch && owned.calls.length === 0);
+    L.onOpen();
+    const oldLogin = entry('_lmLoginTimer');
+    L.onOpen();
+    const currentLogin = L._lmLoginTimer;
+    oldLogin.fn();
+    check('timer ownership: rearmed login on the same socket ignores obsolete callback',
+        L._lmLoginTimer === currentLogin && owned.masterLogins.length === 0);
+    owned.run(250);
+    check('timer ownership: replacement UI and login callbacks each run once',
+        owned.calls.length === 4 && owned.masterLogins.length === 1);
+    // Closing a still-opening socket must cancel its UI and watchdog, not just stability.
+    L.connect(EL);
+    const closingFx = entry('_lmConnFxTimer'), closingWatch = entry('_lmConnWatchTimer');
+    L.socket.readyState = 3; L.socket.onclose({ code: 1006 });
+    const firstRetry = entry('_reconnTimer');
+    closingFx.fn(); closingWatch.fn();
+    check('timer ownership: unexpected close cancels socket UI and watchdog',
+        L._lmConnFxTimer === null && L._lmConnWatchTimer === null && owned.calls.length === 4 && !!firstRetry);
+    L.connect(EL); L.socket.readyState = 3; L.socket.onclose({ code: 1006 });
+    const secondRetry = L._reconnTimer, opened = owned.w.sockets.length;
+    firstRetry.fn();
+    check('timer ownership: stale retry cannot remove newer retry or reopen old socket',
+        L._reconnTimer === secondRetry && owned.w.sockets.length === opened);
+    const finalRetry = entry('_reconnTimer');
+    owned.win.core.disconnect();
+    finalRetry.fn();
+    check('intentional close: retry and recovery targets cleared, retained callback inert',
+        L._reconnTimer === null && L._lmReconnWs === null && L._lmReconnGaveUpWs === null &&
+        L._lmReopenLost() === false && owned.w.sockets.length === opened);
+    // A thrown connection callback must not leave the private retry classification active.
+    L._lmReconnGaveUpWs = L.ws = EL;
+    const connect = owned.win.core.connect;
+    owned.win.core.connect = () => { throw new Error('test failure'); };
+    let threw = false;
+    try { L._lmReopenLost(); } catch (_) { threw = true; }
+    owned.win.core.connect = connect;
+    check('retry ownership: thrown connect clears auto-reconnect flag', threw && L._lmAutoReconnect === false);
+
     // #48 (500ms _accountDomainSwitchTimer): explicit core.disconnect() cancels and invalidates resume;
     // supersede A -> deferred B -> C runs only C (even if stale B callback is invoked); master generation change aborts;
     // uninterrupted deferred B resumes once and keeps _connectSeq generation binding.

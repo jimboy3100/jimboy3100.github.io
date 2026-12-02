@@ -460,7 +460,8 @@
             LM.isLegendWorld = false;    // ALSO reset on the LM object (separate from legendmod)
             var _fxSeq = this._connectSeq;
             var _fxTarget = t;
-            this._lmConnFxTimer = setTimeout(function () {
+            var fxTimer = setTimeout(function () {
+                if (app._lmConnFxTimer !== fxTimer) return;
                 app._lmConnFxTimer = null;
                 if (app._connectSeq !== _fxSeq || app._lmConnState === 'practice' || app._lmConnState === 'idle' || app._lmConnState === 'closing') return;
                 application.Socket3connect(_fxTarget);
@@ -470,6 +471,7 @@
                     preEmbPassword();
                 }
             }, 100);
+            this._lmConnFxTimer = fxTimer;
             /* the Expanding Land beacon / border mode outlived it on a connect that bypassed the
              * menu (server search, a URL): back to the selected mode, and the beacon sets it again */
             if (this.gameMode === ':expandingland' || this.gameMode === ':teams') {
@@ -989,7 +991,8 @@
             if (!sock || !phase || /** @type {WebSocket & { _lmPractice?: boolean }} */ (sock)._lmPractice) return;
             var app = this, seq = this._connectSeq;
             var ms = phase === 'open' ? (this.serverType === 'deltio' ? 8000 : 10000) : 15000;
-            this._lmConnWatchTimer = setTimeout(function () {
+            var watchTimer = setTimeout(function () {
+                if (app._lmConnWatchTimer !== watchTimer) return;
                 app._lmConnWatchTimer = null;
                 if (app.socket !== sock || app._connectSeq !== seq) return;
                 if (phase === 'open' ? !(app._lmConnState === 'connecting' && (typeof sock.readyState !== 'number' || sock.readyState === WebSocket.CONNECTING)) : app._lmConnState !== 'handshaking') return;
@@ -1005,6 +1008,7 @@
                 try { sock.close(); } catch (e) { }
                 app.onClose({ code: 4408, reason: why, target: sock });
             }, ms);
+            this._lmConnWatchTimer = watchTimer;
         },
         onOpen() {
             //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Game server socket open');
@@ -1196,12 +1200,14 @@
                     var _loginSelf = this;
                     var _loginSock = this.socket;
                     var _loginSeq = this._connectSeq;
-                    this._lmLoginTimer = setTimeout(function () {
+                    var loginTimer = setTimeout(function () {
+                        if (_loginSelf._lmLoginTimer !== loginTimer) return;
                         _loginSelf._lmLoginTimer = null;
                         if (_loginSelf.socket !== _loginSock || _loginSelf._connectSeq !== _loginSeq || !_loginSelf.isSocketOpen()) return;
                         if (_loginSelf.serverType === 'expandingland' || _loginSelf.serverType === 'agario' || _loginSelf.isLegendWorld || _loginSelf._lmConnState === 'practice') return;
                         if (window.master && window.master.login) window.master.login();
                     }, 200);
+                    this._lmLoginTimer = loginTimer;
                 }
             }
             /*
@@ -2081,6 +2087,11 @@
             ogario.elBotCount = null;
             ogario.serverHz = 0;
             this._clearKeepalives();
+            /* Stop the closing socket's delayed UI and login work before subscribers
+             * can replace it; a queued callback also checks its own timer identity. */
+            if (this._lmConnWatchTimer) { clearTimeout(this._lmConnWatchTimer); this._lmConnWatchTimer = null; }
+            if (this._lmConnFxTimer) { clearTimeout(this._lmConnFxTimer); this._lmConnFxTimer = null; }
+            if (this._lmLoginTimer) { clearTimeout(this._lmLoginTimer); this._lmLoginTimer = null; }
             /* Cancel the stability timer — connection wasn't stable */
             if (this._reconnStabilityTimer) { clearTimeout(this._reconnStabilityTimer); this._reconnStabilityTimer = null; }
             /* LMEvents 'disconnect': the game server closed the main connection (or it failed to
@@ -2187,17 +2198,19 @@
                     /* the connection this retry is for: a connect made meanwhile owns the connection
                      * now, and the retry must not take it back to the old server */
                     var retrySeq = closeSeq;
-                    this._reconnTimer = setTimeout(function () {
-                        /* fired: no retry is pending any more (the id was never cleared) */
+                    var retryTimer = setTimeout(function () {
+                        /* Only the current timer may release its handle. */
+                        if (self._reconnTimer !== retryTimer) return;
                         self._reconnTimer = null;
                         if (self._connectSeq !== retrySeq) return;
                         console.log(consoleMsgLM + ' Reconnecting to ' + lastWs);
                         if (window.core && window.core.connect) {
                             self._lmAutoReconnect = true;
-                            window.core.connect(lastWs);
-                            self._lmAutoReconnect = false;
+                            try { window.core.connect(lastWs); }
+                            finally { self._lmAutoReconnect = false; }
                         }
                     }, delay);
+                    this._reconnTimer = retryTimer;
                     this._lmConnTo('reconnect-wait', 'retry timer');
                 } else {
                     console.log(consoleMsgLM + ' Auto-reconnect exhausted (' + maxAttempts + ' attempts)');
@@ -2326,8 +2339,8 @@
             this._lmReconnGaveUpWs = null;
             if (!window.core || !window.core.connect) return false;
             this._lmAutoReconnect = true;
-            window.core.connect(ws);
-            this._lmAutoReconnect = false;
+            try { window.core.connect(ws); }
+            finally { this._lmAutoReconnect = false; }
             return true;
         },
         /* the one reader of the state for decisions (no flag re-derived): 'live' = handshaking, open
@@ -2452,6 +2465,12 @@
              * indicator goes away. Without this, _lmRecLive stays true after a
              * disconnect and liveKey() returns a stale key. */
             window._lmRecLive = false;
+            /* A deliberate close must not be undone by the retry timer, an online
+             * event or Play's lost-connection recovery. Do not reset the attempt
+             * counters here: connect() owns those when reusing the backoff. */
+            if (this._reconnTimer) { clearTimeout(this._reconnTimer); this._reconnTimer = null; }
+            this._lmReconnWs = null;
+            this._lmReconnGaveUpWs = null;
             /* no connection watchdog for a connection that is closed on purpose (Practice, disconnect) */
             if (this._lmConnWatchTimer) { clearTimeout(this._lmConnWatchTimer); this._lmConnWatchTimer = null; }
             // Clear all socket-owned keepalive intervals (imsolo, Garix, agar.io, Senpa, delt.io, Sigmally)

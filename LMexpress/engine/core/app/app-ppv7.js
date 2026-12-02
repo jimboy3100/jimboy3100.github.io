@@ -23,17 +23,18 @@
                     this._lmRelayReconnecting = false;
                     this.flushPartyData();
                 } else {
+                    if (this._lmRelayRetryTimer) clearTimeout(this._lmRelayRetryTimer);
+                    if (this._lmRelaySlowPoll) clearInterval(this._lmRelaySlowPoll);
+                    this._lmRelayRetryTimer = this._lmRelaySlowPoll = null;
+                    this._lmRelayRetries = 0;
                     this.flushData();
                 }
                 this.setParty();
                 return;
             }
+            var keepRecovery = !!this._lmRelayReconnecting && this._lmRelayTarget === _lmTarget;
+            this.closeConnection(keepRecovery);
             this._lmRelayTarget = _lmTarget;
-            if (this._lmRelayRetryTimer) {
-                clearTimeout(this._lmRelayRetryTimer);
-                this._lmRelayRetryTimer = null;
-            }
-            this.closeConnection();
             if (this._lmRelayReconnecting) {
                 /* Reconnect after a drop: keep game/chat state, only force party data resend. */
                 this._lmRelayReconnecting = false;
@@ -54,8 +55,13 @@
             this.socket.ogarioWS = true;
             this.socket.binaryType = 'arraybuffer';
             var app = this;
+            var _lmSock = this.socket;
             /* send the ogario handshake and wire handleMessage */
             this.socket.onopen = () => {
+                if (app.socket !== _lmSock) return;
+                if (app._lmRelayRetryTimer) clearTimeout(app._lmRelayRetryTimer);
+                if (app._lmRelaySlowPoll) clearInterval(app._lmRelaySlowPoll);
+                app._lmRelayRetryTimer = app._lmRelaySlowPoll = null;
                 var buf = app.createView(3);
                 buf.setUint8(0, 0);
                 buf.setUint16(1, 401, true);
@@ -76,9 +82,9 @@
                 if (ogario.play) app.sendPlayerSpawn();
             }
             this.socket.onmessage = function (buf) {
+                if (app.socket !== _lmSock) return;
                 app.handleMessage(buf);
             }
-            var _lmSock = this.socket;
             this.socket.onclose = function (buf) {
                 //app.flushData();
                 /* closeConnection() detaches this handler first, so this is an unexpected
@@ -88,31 +94,37 @@
                 if (tries > 20) {
                     /* After 20 failed reconnects, switch to slow polling (every 60s) */
                     if (!app._lmRelaySlowPoll) {
-                        app._lmRelaySlowPoll = setInterval(function () {
+                        var pollTimer = setInterval(function () {
+                            if (app._lmRelaySlowPoll !== pollTimer) return;
                             /* a working relay (retries reset by its onopen) ends the slow poll */
                             /* retries are past 20 while the slow poll runs (onopen resets them), and this is that poll */
-                            if (/** @type {number} */ (app._lmRelayRetries) <= 20) {
-                                clearInterval(/** @type {number} */ (app._lmRelaySlowPoll));
+                            if (app._lmRelayTarget !== _lmTarget || app.publicIP !== _lmTarget ||
+                                /** @type {number} */ (app._lmRelayRetries) <= 20) {
+                                clearInterval(pollTimer);
                                 app._lmRelaySlowPoll = null;
                                 return;
                             }
                             app._lmRelayReconnecting = true;
                             app.connect();
                         }, 60000);
+                        app._lmRelaySlowPoll = pollTimer;
                         console.log(consoleMsgLM + ' Relay reconnect exhausted (20 tries), switching to 60s slow polling');
                     }
                     return;
                 }
                 var delay = Math.min(30000, 2000 * Math.pow(2, tries - 1));
                 if (app._lmRelayRetryTimer) clearTimeout(app._lmRelayRetryTimer);
-                app._lmRelayRetryTimer = setTimeout(function () {
+                var retryTimer = setTimeout(function () {
+                    if (app._lmRelayRetryTimer !== retryTimer) return;
                     app._lmRelayRetryTimer = null;
-                    if (app.socket !== _lmSock) return;
+                    if (app.socket !== _lmSock || app.publicIP !== _lmTarget) return;
                     app._lmRelayReconnecting = true;
                     app.connect();
                 }, delay);
+                app._lmRelayRetryTimer = retryTimer;
             }
             this.socket.onerror = function (buf) {
+                if (app.socket !== _lmSock) return;
                 console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Socket error', buf);
                 window.noOgarioSocket = true;
             };
@@ -123,7 +135,16 @@
         //Sonia6			
         SLGconnect(srv) { },
         SLGconnect2(srv) { },
-        closeConnection() {
+        /** @param {boolean} [keepRecovery] internal retry on the same relay */
+        closeConnection(keepRecovery) {
+            if (this._lmRelayRetryTimer) clearTimeout(this._lmRelayRetryTimer);
+            this._lmRelayRetryTimer = null;
+            if (!keepRecovery) {
+                if (this._lmRelaySlowPoll) clearInterval(this._lmRelaySlowPoll);
+                this._lmRelaySlowPoll = null;
+                this._lmRelayRetries = 0;
+                this._lmRelayReconnecting = false;
+            }
             if (this.socket) {
                 this.socket.onmessage = null;
                 this.socket.onerror = null;
@@ -145,10 +166,15 @@
         closeSLGConnection() { },
         reconnect() {
             this.setParty();
-            var app = this;
-            setTimeout(function () {
+            var app = this, sock = this.socket, target = this.publicIP;
+            if (this._lmRelayRetryTimer) clearTimeout(this._lmRelayRetryTimer);
+            var timer = setTimeout(function () {
+                if (app._lmRelayRetryTimer !== timer) return;
+                app._lmRelayRetryTimer = null;
+                if (app.socket !== sock || app.publicIP !== target) return;
                 app.connect();
             }, 1000);
+            this._lmRelayRetryTimer = timer;
         },
         isSocketOpen() {
             return null !== this.socket && this.socket.readyState === this.socket.OPEN;
