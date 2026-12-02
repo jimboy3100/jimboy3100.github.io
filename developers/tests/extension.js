@@ -404,6 +404,77 @@ check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the u
   reqTimeout.timers[0].fn();
   check('CE-02/CE-09: stalled required batch times out boundedly and signals required module failed',
     reqTimeout.executed.length === 0 && reqTimeout.root.attrs['data-lmx-init-reason'] === 'required module failed' && reqTimeout.sig.join() === 'lmx-init-missing');
+
+  /* #81 Comment 6 & 7: language script policy alignment, missing/duplicate markers, stale root & barrier stop */
+  const langHtml = '<html><head>' +
+    '<script src="https://www.legendmod.ml/languages/lm-i18n.js?v=3.7091"></script>' +
+    '<script src="https://www.legendmod.ml/languages/lm-en.js?v=3.7091"></script>' +
+    '<script src="https://www.legendmod.ml/languages/lm-el.js?v=3.7091"></script>' +
+    '<script src="https://evil.example/LMexpress/evil.js"></script>' +
+    '</head><body></body></html>';
+  const langFail = simulateOrdered(langHtml);
+  check('CE-09/Comment 7: lm-i18n.js and lm-en.js are required; other languages and untrusted hosts are optional',
+    langFail.created.length === 4 && !sctx.lmxIsOptionalScriptUrl('https://www.legendmod.ml/languages/lm-i18n.js?v=1', false) &&
+    !sctx.lmxIsOptionalScriptUrl('https://jimboy3100.github.io/languages/lm-en.js?v=1', false) &&
+    sctx.lmxIsOptionalScriptUrl('https://www.legendmod.ml/languages/lm-el.js?v=1', false) &&
+    sctx.lmxIsOptionalScriptUrl('https://evil.example/LMexpress/LMexpress.js', false));
+  langFail.created[0].fire('error');
+  check('CE-09/Comment 7: failing lm-i18n.js aborts ordered loader as required module failed',
+    langFail.rctx.LM.boot.requiredFailed === 'https://www.legendmod.ml/languages/lm-i18n.js?v=3.7091' && langFail.sig.join() === 'lmx-init-missing');
+
+  const missMarkerOut = sctx.lmxPrepareOrderedWrite(sample).replace(/data-lmx-script="0"/, 'data-removed="0"');
+  const missRunner = /<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(missMarkerOut)[1];
+  const missBoot = {};
+  const missRoot = { attrs: {}, getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; } };
+  const missSig = [];
+  const missCtx = {
+    Event: function (t) { this.type = t; },
+    LM: missBoot,
+    setTimeout: (fn, ms) => ({ fn, ms }), clearTimeout() { },
+    document: { documentElement: missRoot, querySelectorAll: () => [], createElement: () => ({}), dispatchEvent: (e) => missSig.push(e.type) }
+  };
+  missCtx.window = missCtx;
+  vm.runInNewContext(missRunner, missCtx);
+  check('CE-09/Comment 6: missing required marker aborts instead of skipping required script',
+    missCtx.LM.boot.requiredFailed === 'https://www.legendmod.ml/lib/jquery-3.7.1.min.js?v=1' && missSig.join() === 'lmx-init-missing');
+
+  const dupHtml = '<html><head><script src="https://www.legendmod.ml/lib/jquery-3.7.1.min.js?v=1"></script></head><body></body></html>';
+  const dupOut = sctx.lmxPrepareOrderedWrite(dupHtml).replace('</body>', '<script type="application/x-lmx-pending" data-lmx-script="0"></script></body>');
+  const dupSim = {
+    sigs: [], root: { attrs: {}, getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; } }
+  };
+  const dupMarkers = [
+    { getAttribute: () => '0', parentNode: { replaceChild() { }, removeChild() { } } },
+    { getAttribute: () => '0', parentNode: { replaceChild() { }, removeChild() { } } }
+  ];
+  const dupCtx = {
+    Event: function (t) { this.type = t; }, setTimeout: () => ({}), clearTimeout() { },
+    document: { documentElement: dupSim.root, querySelectorAll: () => dupMarkers, createElement: () => ({}), dispatchEvent: (e) => dupSim.sigs.push(e.type) }
+  };
+  dupCtx.window = dupCtx;
+  vm.runInNewContext(/<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(dupOut)[1], dupCtx);
+  check('CE-09/Comment 6: duplicate marker for required script aborts cleanly',
+    dupCtx.LM.boot.requiredFailed === 'https://www.legendmod.ml/lib/jquery-3.7.1.min.js?v=1' && dupSim.sigs.join() === 'lmx-init-missing');
+
+  const staleSim = simulateOrdered(sample);
+  const newRoot = { attrs: {}, getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; } };
+  staleSim.rctx.document.documentElement = newRoot;
+  staleSim.created[0].fire('load');
+  check('CE-09/Comment 6: stale root on load cancels batch timer cleanly without mutating new root or dispatching init-missing',
+    staleSim.timers[0].fn === null && staleSim.executed.length === 0 && staleSim.sig.length === 0 && Object.keys(newRoot.attrs).length === 0);
+
+  const staleTimerSim = simulateOrdered(sample);
+  const newRoot2 = { attrs: {}, getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; } };
+  staleTimerSim.rctx.document.documentElement = newRoot2;
+  staleTimerSim.timers[0].fn();
+  check('CE-09/Comment 6: stale root on batch timer aborts silently without dispatching init-missing',
+    staleTimerSim.executed.length === 0 && staleTimerSim.sig.length === 0 && Object.keys(newRoot2.attrs).length === 0);
+
+  const failedBarrier = simulateOrdered(sample);
+  failedBarrier.rctx._lmBootStatus = { stage: 'failed' };
+  failedBarrier.created[0].fire('error');
+  check('CE-09/Comment 6: active play.html failed barrier stops runner silently without overwriting failure category',
+    failedBarrier.sig.length === 0 && !failedBarrier.root.attrs['data-lmx-init-reason']);
 }
 /* Real modules/boot/init.js state transitions (ready, missing/throwing mandatory step, bounded wait, single observer, stale root, requiredFailed) */
 {
@@ -670,31 +741,54 @@ if (usLang) {
 /* opts: session (sessionStorage at the start), nav (the navigation type), noSession (sessionStorage throws) */
 function runUs(pathname, scripts, opts) {
     opts = opts || {};
-    const ss = Object.assign({}, opts.session || {}), gets = [], writes = [], listeners = {};
+    const ss = Object.assign({}, opts.session || {}), gets = [], writes = [], listeners = {}, winListeners = {}, timers = [];
     const loc = { pathname, href: 'https://agar.io' + pathname + (opts.search || ''), origin: 'https://agar.io', search: opts.search || '', hash: '',
         reload() { gets.push('reload'); }, replace(u) { gets.push('replace ' + u); } };
-    const storage = { getItem: (k) => (k in ss ? ss[k] : null), setItem: (k, v) => { ss[k] = String(v); }, removeItem: (k) => { delete ss[k]; } };
+    const storage = { getItem: (k) => (k in ss ? ss[k] : null), setItem: (k, v) => { if (opts.guardDenied && k.startsWith('lmxUser')) throw new Error('denied'); if (opts.guardSilent && k.startsWith('lmxUser')) return; ss[k] = String(v); }, removeItem: (k) => { delete ss[k]; } };
     const blocked = () => { throw new Error('SecurityError'); };
     const session = opts.noSession ? { getItem: blocked, setItem: blocked, removeItem: blocked } : storage;
-    let initAttr = null;
-    const html = { getAttribute: (k) => (k === 'data-lmx-init' ? initAttr : null), setAttribute: (k, v) => { if (k === 'data-lmx-init') initAttr = v; }, nextSibling: null };
+    let initAttr = null, initReason = opts.initReason || null;
+    const makeRoot = () => ({ getAttribute: (k) => (k === 'data-lmx-init' ? initAttr : k === 'data-lmx-init-reason' ? initReason : null), setAttribute: (k, v) => { if (k === 'data-lmx-init') initAttr = v; if (k === 'data-lmx-init-reason') initReason = v; }, nextSibling: null });
+    const html = makeRoot();
     const doc = { readyState: 'loading', documentElement: html, currentScript: null, getElementById: () => null,
         getElementsByTagName: () => (scripts || []).map((f) => f(html)),
         addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
         removeEventListener(t, fn) { if (listeners[t]) listeners[t] = listeners[t].filter((x) => x !== fn); },
-        open() { Object.keys(listeners).forEach((k) => { delete listeners[k]; }); },
+        open() { Object.keys(listeners).forEach((k) => { delete listeners[k]; }); Object.keys(winListeners).forEach((k) => { delete winListeners[k]; }); },
         write(h) { writes.push(h); if (opts.syncInit) initAttr = opts.syncInit; },
         close() { } };
     html.parentNode = doc;
     const agarPage = '<!doctype html><html><head><script>window.aiptag = {};</script><base href=""><script src="bundle_commons.js"></script></head><body></body></html>';
-    vm.runInNewContext(us, { document: doc, location: loc,
+    const ctx = { document: doc, location: loc,
         history: { state: null, replaceState: (st, t, u) => { gets.push('address ' + u); loc.href = 'https://agar.io' + u; loc.pathname = u.split('?')[0]; } },
         localStorage: storage, sessionStorage: session, navigator: { language: 'en' },
         performance: { timeOrigin: 1, now: () => 0, getEntriesByType: () => [{ type: opts.nav || 'navigate' }] },
-        console: { log() { }, warn() { }, error() { } }, setTimeout: (fn, ms) => { if (ms === 1500 && opts.runRetry) fn(); return 0; }, clearTimeout() { }, JSON, Date, Math, String, Object, RegExp, parseInt,
-        GM_info: { script: { version: '1.9' } }, GM_getValue: (k) => (k === 'release-2' && opts.saved) || null, GM_setValue() { }, GM_deleteValue() { gets.push('drop'); },
-        GM_xmlhttpRequest: (o) => { gets.push(o.url); o.onload({ status: 200, finalUrl: o.url, responseText: o.url === 'https://agar.io/' ? agarPage : (opts.data === undefined ? FRESH : opts.data) }); } });
-    return { gets, writes, ss, boot: JSON.parse(ss['lmx-boot'] || '{}') };
+        console: { log() { }, warn() { }, error() { } },
+        setTimeout: (fn, ms) => { const t = { fn, ms }; if (ms === 1500 && opts.runRetry) fn(); else timers.push(t); return t; },
+        clearTimeout: (t) => { if (t) t.fn = null; },
+        addEventListener(t, fn) { (winListeners[t] = winListeners[t] || []).push(fn); },
+        removeEventListener(t, fn) { if (winListeners[t]) winListeners[t] = winListeners[t].filter((x) => x !== fn); },
+        JSON, Date, Math, String, Object, RegExp, parseInt,
+        GM_info: { script: { version: '1.9' } }, GM_getValue: (k) => (k === 'release-2' && opts.saved) || null, GM_setValue() { },
+        GM_xmlhttpRequest: (o) => {
+            gets.push(o.url);
+            if (opts.deferUrl && o.url === opts.deferUrl) { opts._deferredReq = o; return; }
+            if (opts.failUrl && o.url === opts.failUrl) { o.onload({ status: 500, finalUrl: o.url, responseText: 'err' }); return; }
+            if (opts.scriptsMap && o.url in opts.scriptsMap) { o.onload({ status: 200, finalUrl: o.url, responseText: opts.scriptsMap[o.url] }); return; }
+            o.onload({ status: 200, finalUrl: o.url, responseText: o.url === 'https://agar.io/' ? agarPage : (opts.data === undefined ? FRESH : opts.data) });
+        } };
+    if (!opts.noDeleteSync) ctx.GM_deleteValue = () => { if (opts.deleteThrows) throw new Error('delete denied'); gets.push('drop'); };
+    if (opts.gmAsyncDelete) ctx.GM = { info: ctx.GM_info, getValue: () => Promise.resolve(opts.saved || null), setValue() { return Promise.resolve(); }, deleteValue: () => opts.gmDeleteSilent ? new Promise(() => { }) : opts.gmDeleteReject ? Promise.reject(new Error('denied')) : (gets.push('drop'), Promise.resolve()) };
+    if (opts.withWindow) ctx.window = ctx;
+    vm.runInNewContext(us, ctx);
+    const boot = () => JSON.parse(ss['lmx-boot'] || '{}');
+    return {
+        gets, writes, ss, ctx, makeRoot, bootObj: boot,
+        get boot() { return boot(); },
+        fire(t) { (listeners[t] || []).slice().forEach((fn) => fn()); },
+        fireWin(t) { (winListeners[t] || []).slice().forEach((fn) => fn()); },
+        tick(ms) { timers.slice().forEach((t) => { if (t.fn && t.ms === ms) { const fn = t.fn; t.fn = null; fn(); } }); }
+    };
 }
 /* agar.io serves its game only at "/" (/normal is its 404 page): /normal sends the tab there with a note,
  * and that load leaves agar.io's own page alone (nothing downloaded or written) */
@@ -767,6 +861,58 @@ const invalidUs = runUs('/', null, { data: '<html>portal login</html>', runRetry
 check('userscript: invalid fresh HTML is never injected or initialized', !/portal login|data-lmx-init/.test(invalidUs.writes.join('')) && invalidUs.boot.source !== 'network' && invalidUs.gets.filter(u => u === PAGE).length === 2 && invalidUs.boot.states.map(x => x[0]).pop() === 'FAILED' && /invalid-legend-page/.test(invalidUs.writes.join('')));
 const retryUs = runUs('/', null, { saved: savedRelease('CACHEDPAGE'), session: { 'lmx-boot-retry': '1' } });
 check('userscript: explicit Reload bypasses cached release', /FRESHPAGE/.test(retryUs.writes.join('')) && !/CACHEDPAGE/.test(retryUs.writes.join('')) && !('lmx-boot-retry' in retryUs.ss));
+/* #81 Comments 4 & 5: userscript ordered DOM write, bounded cache recovery, drop error/timeout, readiness watchdog, mode.extra gating & userscript throw -> FAILED */
+check('userscript CE-09: writeLegendPage rewrites parser-blocking scripts via lmxPrepareOrderedWrite',
+    /<script id="lmx-script-runner">/.test(legendWrite) && !/<script\b[^>]*\bsrc\s*=/.test(legendWrite));
+const usCacheFail = runUs('/', null, { saved: savedRelease('CACHEDPAGE'), data: '<html>bad</html>' });
+usCacheFail.fire('lmx-init-missing');
+check('userscript: failed cached page drops cache, marks lmxUserCacheRecoveryPending and reloads once',
+    usCacheFail.gets.includes('drop') && usCacheFail.gets.includes('reload') && usCacheFail.ss.lmxUserCacheRecoveryPending === '1' && usCacheFail.boot.states.map(x => x[0]).pop() === 'RECOVERY');
+const usCacheLoop = runUs('/', null, { saved: savedRelease('CACHEDPAGE'), data: '<html>bad</html>', session: { lmxUserCacheReload: String(Date.now() - 130000), lmxUserCacheRecoveryPending: '1' } });
+usCacheLoop.fire('lmx-init-missing');
+check('userscript: cache recovery stays bounded past 60 s and does not loop on second init failure',
+    usCacheLoop.gets.includes('drop') && !usCacheLoop.gets.includes('reload') && usCacheLoop.boot.states.map(x => x[0]).pop() === 'FAILED');
+const usCacheClear = runUs('/', null, { session: { lmxUserCacheRecoveryPending: '1' } });
+usCacheClear.fire('lmx-init-ok');
+check('userscript: READY clears lmxUserCacheRecoveryPending for future sessions',
+    !usCacheClear.ss.lmxUserCacheRecoveryPending && usCacheClear.boot.states.map(x => x[0]).pop() === 'READY');
+const usDropErr = runUs('/', null, { saved: savedRelease('CACHEDPAGE'), data: '<html>bad</html>', deleteThrows: true });
+usDropErr.fire('lmx-init-missing');
+check('userscript: cache deletion throw diagnoses FAILED without futile reload',
+    !usDropErr.gets.includes('reload') && usDropErr.boot.states.map(x => x[0]).pop() === 'FAILED' && usDropErr.boot.info === 'cache removal unavailable');
+const usDropTimeout = runUs('/', null, { saved: savedRelease('CACHEDPAGE'), data: '<html>bad</html>', noDeleteSync: true, gmAsyncDelete: true, gmDeleteSilent: true });
+usDropTimeout.fire('lmx-init-missing');
+usDropTimeout.tick(10000);
+check('userscript: stalled GM.deleteValue times out boundedly at 10 s without reload',
+    !usDropTimeout.gets.includes('reload') && usDropTimeout.boot.info === 'cache removal unavailable');
+const usTimeout = runUs('/', null, {});
+usTimeout.tick(135000);
+check('userscript: 135000 ms readiness timeout diagnoses FAILED without reload and still accepts late READY',
+    usTimeout.boot.states.map(x => x[0]).pop() === 'FAILED' && usTimeout.boot.info === 'init signal timeout' && !usTimeout.gets.includes('reload'));
+usTimeout.fire('lmx-init-ok');
+check('userscript: late lmx-init-ok recovers READY after timeout',
+    usTimeout.boot.states.map(x => x[0]).pop() === 'READY');
+const usExtraFail = runUs('/neo', null, { scriptsMap: { 'https://jimboy3100.github.io/LMexpress/addons/compatibility/Neoprivate.js': 'this.extraRan = true;' } });
+usExtraFail.fire('lmx-init-missing');
+usExtraFail.tick(5000);
+check('userscript: mode.extra never runs after init failure',
+    !usExtraFail.ctx.extraRan && !usExtraFail.gets.some(u => /Neoprivate\.js/.test(u)));
+const usExtraHide = runUs('/mobile', null, { withWindow: true, scriptsMap: { 'https://www.legendmod.ml/LMexpress/addons/gamepad.user.js': 'extraRan = true;' } });
+usExtraHide.fire('lmx-init-ok');
+usExtraHide.fireWin('pagehide');
+usExtraHide.tick(5000);
+check('userscript: mode.extra cancels on pagehide after READY',
+    !usExtraHide.ctx.extraRan && !usExtraHide.gets.some(u => /gamepad\.user\.js/.test(u)));
+const usExtraOk = runUs('/neo', null, { withWindow: true, scriptsMap: { 'https://jimboy3100.github.io/LMexpress/addons/compatibility/Neoprivate.js': '/*ran*/' } });
+usExtraOk.tick(5000);
+const prematureExtra = usExtraOk.gets.some(u => /Neoprivate\.js/.test(u));
+usExtraOk.fire('lmx-init-ok');
+usExtraOk.tick(5000);
+check('userscript: mode.extra waits for READY before 5000 ms timer and runs once live',
+    !prematureExtra && usExtraOk.gets.some(u => /Neoprivate\.js/.test(u)));
+const usScriptThrow = runUs('/hslo', null, { scriptsMap: { 'https://hslo.io/install.user.js': 'throw new Error("boom");' } });
+check('userscript: thrown /hslo evaluation marks FAILED instead of READY',
+    usScriptThrow.boot.states.map(x => x[0]).pop() === 'FAILED' && usScriptThrow.boot.info === 'script-error' && /script-error/.test(usScriptThrow.writes.join('')));
 r = run('/', {}, true, { release: savedRelease('CACHEDPAGE'), session: { 'lmx-boot-retry': '1' }, data: FRESH, slow: true });
 check('extension: explicit Reload bypasses cached release', /FRESHPAGE/.test(r.written) && !/CACHEDPAGE/.test(r.written) && !('lmx-boot-retry' in r.ss));
 /* the userscript's version: managers update an install by @version; the fallbacks name the same version */
