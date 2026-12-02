@@ -122,7 +122,7 @@
                     var npOccupant = hotkeys[npTarget];
                     var npOccupantIsDefault = !!(npOccupant && hotkeysCommand[npOccupant] &&
                         hotkeysCommand[npOccupant].defaultKey === npTarget);
-                    if (!hotkeys.hasOwnProperty(npTarget) || npOccupantIsDefault) {
+                    if (!Object.prototype.hasOwnProperty.call(hotkeys, npTarget) || npOccupantIsDefault) {
                         hotkeys[npTarget] = hotkeys[oldKey];
                     }
                     delete hotkeys[oldKey];
@@ -130,7 +130,7 @@
                 }
                 var newKey = rename(oldKey);
                 if (newKey === null) continue;
-                if (!hotkeys.hasOwnProperty(newKey)) hotkeys[newKey] = hotkeys[oldKey];
+                if (!Object.prototype.hasOwnProperty.call(hotkeys, newKey)) hotkeys[newKey] = hotkeys[oldKey];
                 delete hotkeys[oldKey];
             }
             var msgKey = hotkeys['spec-messageKey'];
@@ -156,15 +156,15 @@
                 return;
             }
             /** @type {Record<string, boolean>} command id -> it has a key */
-            var bound = {};
+            var bound = Object.create(null);
             for (var key in hotkeys) {
-                if (hotkeys.hasOwnProperty(key) && key !== 'spec-messageKey' && key !== 'spec-freeSpectate') bound[hotkeys[key]] = true;
+                if (Object.prototype.hasOwnProperty.call(hotkeys, key) && key !== 'spec-messageKey' && key !== 'spec-freeSpectate') bound[hotkeys[key]] = true;
             }
             for (var command in hotkeysCommand) {
-                if (!hotkeysCommand.hasOwnProperty(command) || bound[command]) continue;
+                if (!Object.prototype.hasOwnProperty.call(hotkeysCommand, command) || bound[command]) continue;
                 if (known.indexOf(command) !== -1) continue;
                 var defaultKey = hotkeysCommand[command] && hotkeysCommand[command].defaultKey;
-                if (defaultKey && !hotkeys.hasOwnProperty(defaultKey)) {
+                if (defaultKey && !Object.prototype.hasOwnProperty.call(hotkeys, defaultKey)) {
                     hotkeys[defaultKey] = command;
                 }
             }
@@ -557,7 +557,7 @@
             var keys = /** @type {string[]} */ ([]), mouse = /** @type {string[]} */ ([]);
             for (var k in hotkeys) {
                 /* '' is no key (older saves have it): a mouse button showed as " / MOUSE RIGHT" */
-                if (hotkeys.hasOwnProperty(k) && k && k !== 'spec-messageKey' && k !== 'spec-freeSpectate' && hotkeys[k] === id) (this.isMouseKey(k) ? mouse : keys).push(k);
+                if (Object.prototype.hasOwnProperty.call(hotkeys, k) && k && k !== 'spec-messageKey' && k !== 'spec-freeSpectate' && hotkeys[k] === id) (this.isMouseKey(k) ? mouse : keys).push(k);
             }
             return keys.concat(mouse);
         },
@@ -583,7 +583,7 @@
         setDefaultHotkey(id) {
             /** @type {string | false} */
             var key = false;
-            if (hotkeysCommand[id] && hotkeysCommand[id].defaultKey && !hotkeys.hasOwnProperty(hotkeysCommand[id].defaultKey)) {
+            if (hotkeysCommand[id] && hotkeysCommand[id].defaultKey && !Object.prototype.hasOwnProperty.call(hotkeys, hotkeysCommand[id].defaultKey)) {
                 key = hotkeysCommand[id].defaultKey;
                 hotkeys[key] = id;
             }
@@ -706,7 +706,7 @@
         syncMessageKey() {
             var msgKey = '';
             for (var key in hotkeys) {
-                if (hotkeys.hasOwnProperty(key) && key !== 'spec-messageKey' && key !== 'spec-freeSpectate' && hotkeys[key] === 'hk-chatMessage' && !this.isMouseKey(key)) {
+                if (Object.prototype.hasOwnProperty.call(hotkeys, key) && key !== 'spec-messageKey' && key !== 'spec-freeSpectate' && hotkeys[key] === 'hk-chatMessage' && !this.isMouseKey(key)) {
                     msgKey = key;
                     break;
                 }
@@ -720,13 +720,18 @@
             });
             $('#hotkeys-cfg .command-in').each(/** @this {HTMLInputElement} */ function () {
                 var id = this.id;
-                if (chatCommand.hasOwnProperty(id)) {
+                if (Object.prototype.hasOwnProperty.call(chatCommand, id)) {
                     $(this).val(chatCommand[id] == null ? '' : String(chatCommand[id]));
                 }
             });
         },
         init() {
-            this.loadHotkeys();
+            if (this._lmHotkeysInitState === 'starting' || this._lmHotkeysInitState === 'loaded') return;
+            if (this._lmHotkeysInitState === 'failed') throw new Error('[LM HOTKEYS] Startup already failed; reload required');
+            this._lmHotkeysInitState = 'starting';
+            try { this.loadHotkeys(); }
+            catch (e) { this._lmHotkeysInitState = 'failed'; throw e; }
+            this._lmHotkeysInitState = 'loaded';
             this.setHotkeysMenu();
         }
     });

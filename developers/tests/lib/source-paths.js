@@ -162,6 +162,9 @@ function buildEngineCore(root) {
                 if (mL5) extraTail = '\n    ' + mL5[0];
             } else if (defPropAt >= 0) {
                 extraTail = between;
+            } else if (between.indexOf('/* lm-server-codec:begin */') >= 0) {
+                var codecA = between.indexOf('/* lm-server-codec:begin */'), codecB = between.indexOf('/* lm-server-codec:end */', codecA);
+                if (codecB > codecA) extraTail = '\n' + between.slice(codecA, codecB + '/* lm-server-codec:end */'.length);
             }
             body = headTail.slice(0, closeBrace);
             if (openObj !== obj) {

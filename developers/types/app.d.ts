@@ -145,6 +145,7 @@ interface LmApplication {
     _lmSrvChatNext?: number;
     _lmMentionNotifAt?: number;
     _lmIntervalsSet?: boolean;
+    _lmAppInitState?: 'starting' | 'complete' | 'failed';
     _lmSecPt?: { x?: number; y?: number };
     _targetRequestedSkin?: string;
     targetLbgpi?: number | undefined;

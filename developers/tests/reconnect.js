@@ -2099,7 +2099,7 @@ pending.push((async function () {
             if (sel === '#region') return { val: (v) => v === undefined ? dom.region : (dom.region = String(v)) };
             if (sel === '#server-token') return { val: (v) => v === undefined ? dom.token : (dom.token = String(v)) };
             if (sel === '#server-join') return { click: () => ctx.core.connect(dom.token) };
-            if (sel === 'DOC') return { one() { }, off() { } };
+            if (sel === ctx.document || sel === 'DOC') return { one() { }, off() { } };
             if (sel === '#gamemode') {
                 const o = {
                     html: () => '<agar options>', empty: () => { dom.opts = []; return o; }, append: (opt) => { dom.opts.push(opt); return o; },
@@ -2121,18 +2121,19 @@ pending.push((async function () {
         $.each = (arr, f) => arr.forEach((x, i) => f(i, x));
         const q = new URL(link).searchParams;
         Object.assign(ctx, {
-            $, document: 'DOC', window: ctx, legendmod: LMo, lmT: (k) => k, xT: (k) => k, toastr: { error() { } },
+            $, document: { documentElement: {} }, window: ctx, legendmod: LMo, lmT: (k) => k, xT: (k) => k, _lmxT: (k) => k, _lmxE: (k) => k, toastr: { error() { } },
+            LM: { server: {} },
             localStorage: { getItem: () => null, setItem() { } },
             core: { connect: (u) => { connects.push(u); LMo.ws = u; LMo._connectSeq++; } },
             Option: function (t, v) { this.text = t; this.value = String(v); },
-            setTimeout: (f, ms) => { timers.push(f); return timers.length; }, parseInt, String, Object, fetch: () => new Promise(() => { }), console: { log() { } },
+            setTimeout: (f, ms) => { timers.push(f); return timers.length; }, clearTimeout() { }, parseInt, String, Object, RegExp, Math, Number, Array, JSON, fetch: () => new Promise(() => { }), console: { log() { } },
             url: link, getParameterByName: (n) => q.get(n), searchSip: q.get('sip'), region: q.get('r'), realmode: q.get('m'), realmodePS: q.get('m')
         });
         vm.createContext(ctx);
         /* the mode of a Private list entry (one helper for the list and ?sip= links) */
         const gmHelper = rg.indexOf('function _lmPrivateGameMode(val) {') >= 0 ? block(rg, 'function _lmPrivateGameMode(val) {') + '\n' : '';
         vm.runInContext(gmHelper + block(rg, 'var _lmPrivateListUrls = {') + ';\n' + block(rg, 'function deleteGamemode(temp, restoreLast) {') + '\n'
-            + block(aj, 'function joinSIPonstart1() {') + '\n' + block(aj, 'function joinSIPonstart() {') + '\nwindow.deleteGamemode = deleteGamemode;', ctx);
+            + aj + '\nwindow.deleteGamemode = deleteGamemode;', ctx);
         return { ctx, dom, connects, timers, LMo };
     };
     const a = run('https://www.legendmod.ml/play.html?sip=wss://party.delt.io&r=Private&m=10020');

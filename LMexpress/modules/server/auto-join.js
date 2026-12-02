@@ -18,6 +18,45 @@
     /** @type {typeof _lmxE} */ var xE = window._lmxE || String;
     var esc = /** @type {(s: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) || function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }); /* owner: utils/html-escape.js */
 
+    /** @type {(() => void) | null} */ var sipCancel = null;
+    /** @type {ReturnType<typeof setTimeout> | null} */ var roomTimer = null;
+    /** @type {ReturnType<typeof setTimeout> | null} */ var replayTimer = null;
+    /** @type {(() => void) | null} */ var playerCancel = null;
+    /** @type {(() => void) | null} */ var infoCancel = null;
+    /** @type {string | null} */ var roomPendingCode = null;
+    var launchAbandoned = false;
+
+    function launchFailed() {
+        return launchAbandoned || !!(LM.boot && (LM.boot.requiredFailed || LM.boot.initState === 'failed'));
+    }
+
+    function cancelLaunchWork() {
+        launchAbandoned = true;
+        if (sipCancel) sipCancel();
+        if (roomTimer !== null) { clearTimeout(roomTimer); roomTimer = null; roomPendingCode = null; }
+        if (replayTimer !== null) { clearTimeout(replayTimer); replayTimer = null; }
+        if (playerCancel) playerCancel();
+        if (infoCancel) infoCancel();
+    }
+    if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', function (event) {
+        if (!event.persisted) cancelLaunchWork();
+    });
+
+    /** @param {string} code */
+    function scheduleRoomJoin(code) {
+        if (launchFailed() || roomPendingCode === code) return;
+        if (roomTimer !== null) clearTimeout(roomTimer);
+        var root = document.documentElement;
+        roomPendingCode = code;
+        var timer = setTimeout(function () {
+            if (roomTimer !== timer) return;
+            roomTimer = null; roomPendingCode = null;
+            if (launchFailed() || document.documentElement !== root) return;
+            if (typeof window._lmRoomOpen === 'function') window._lmRoomOpen('join', code);
+        }, 1500);
+        roomTimer = timer;
+    }
+
     function _lmRoomShareFor() {
         var m = /\/el-room\/([A-HJ-NP-Z2-9]{6})(?:[?&#]|$)/.exec(String(window.legendmod && window.legendmod.ws || ''));
         return m && typeof window._lmRoomShareLink === 'function' ? window._lmRoomShareLink(m[1]) : '';
@@ -42,16 +81,16 @@
     }
 
     function joinSIPonstart() {
+        if (launchFailed() || sipCancel) return;
         if (window.searchSip != null) {
             var _lmRoomSip = /\/el-room\/([A-HJ-NP-Z2-9]{6})(?:[?&#]|$)/.exec(String(window.getParameterByName('sip', window.url) || ''));
             if (_lmRoomSip) {
-                setTimeout(function () {
-                    if (typeof window._lmRoomOpen === 'function') window._lmRoomOpen('join', /** @type {RegExpExecArray} */ (_lmRoomSip)[1]);  /* checked just before */
-                }, 1500);
+                scheduleRoomJoin(_lmRoomSip[1]);
                 return;
             }
-            /* searchSip (checked above) is this parameter of the same url (boot/boot-state.js) */
-            var sipTarget = /** @type {string} */ (window.getParameterByName('sip', window.url)).replace('live-arena-', '').replace('.agar.io', '');
+            var rawSip = window.getParameterByName('sip', window.url);
+            if (!rawSip) return;
+            var sipTarget = rawSip.replace('live-arena-', '').replace('.agar.io', '');
 
             if (window.realmodePS != null && window.region != null && window.region === 'Private') {
                 $('#region').val(window.region);
@@ -66,23 +105,40 @@
             }
 
             if (sipTarget === $('#server-token').val()) return;
-            joinSIPonstart1();
-
-            var _sipRetries = 0;
-            var _sipHandler = function () {
-                if (sipTarget === $('#server-token').val()) return;
+            var root = document.documentElement;
+            var main = window.legendmod;
+            var _sipRetries = 0, active = true;
+            /** @type {ReturnType<typeof setTimeout> | null} */ var deadline = null;
+            function cancel() {
+                if (!active) return;
+                active = false;
+                $(document).off('lm:serverTokenReady', _sipHandler);
+                if (deadline !== null) clearTimeout(deadline);
+                deadline = null;
+                if (sipCancel === cancel) sipCancel = null;
+            }
+            function _sipHandler() {
+                if (!active) return;
+                if (launchFailed() || document.documentElement !== root || window.legendmod !== main) { cancel(); return; }
+                if (sipTarget === $('#server-token').val()) { cancel(); return; }
                 _sipRetries++;
                 if (_sipRetries >= 2) {
+                    cancel();
                     toastr.error(xT('lmx.ex.serverNotFound'));
                     return;
                 }
+                try {
+                    joinSIPonstart1();
+                    if (active) $(document).one('lm:serverTokenReady', _sipHandler);
+                } catch (e) { cancel(); throw e; }
+            }
+            sipCancel = cancel;
+            try {
                 joinSIPonstart1();
-                $(document).one('lm:serverTokenReady', _sipHandler);
-            };
-            if ($('#server-token').val()) _sipHandler();
-            else $(document).one('lm:serverTokenReady', _sipHandler);
-
-            setTimeout(function () { $(document).off('lm:serverTokenReady', _sipHandler); }, 5000);
+                if ($('#server-token').val()) _sipHandler();
+                else if (active) $(document).one('lm:serverTokenReady', _sipHandler);
+                if (active) deadline = setTimeout(cancel, 5000);
+            } catch (e) { cancel(); throw e; }
         } else if (window.url && window.url.includes('https://agar.io/#') === true) {
             $('#gamemode').val(':party');
             if (typeof window.realmodereturnfromStart === 'function') window.realmodereturnfromStart();
@@ -123,10 +179,24 @@
     }
 
     function joinPLAYERonstart() {
+        if (launchFailed()) return;
+        if (playerCancel) playerCancel();
         if (window.searchedplayer != null && typeof window.getSNEZServers === 'function') {
             $('#searchInput').val(window.searchedplayer);
+            var player = window.searchedplayer;
+            var root = document.documentElement;
             var client = window.getSNEZServers('NoText');
+            function cancelPlayer() {
+                if (playerCancel !== cancelPlayer) return;
+                playerCancel = null;
+                client.onDataReady = null;
+                client.disconnect();
+            }
+            playerCancel = cancelPlayer;
             client.onDataReady = /** @param {number} count @param {any[]} results the search records (server data) */ function (count, results) {
+                if (playerCancel !== cancelPlayer) return;
+                playerCancel = null;
+                if (launchFailed() || document.documentElement !== root || window.searchedplayer !== player || $('#searchInput').val() !== player) return;
                 if (!results || results.length === 0) return;
                 var record = results[0];
                 toastr.info(xT('lmx.ex.playerFoundConnected', [
@@ -137,7 +207,7 @@
                 if (record.region && typeof window.connectto2 === 'function') window.connectto2(record.region);
                 if (record.mode && typeof window.connectto3 === 'function') window.connectto3(record.mode);
             };
-            client.connect();
+            try { client.connect(); } catch (e) { cancelPlayer(); throw e; }
         }
         if (window.autoplayplayer === 'yes') {
             autoplayplaying();
@@ -148,17 +218,22 @@
     function joinROOMonstart() {
         var code = String(window.getParameterByName('room', location.href) || '').toUpperCase().replace(/\s+/g, '');
         if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) return;
-        setTimeout(function () {
-            if (typeof window._lmRoomOpen === 'function') window._lmRoomOpen('join', code);
-        }, 1500);
+        scheduleRoomJoin(code);
     }
 
     function joinreplayURLonstart() {
-        setTimeout(function () {
-            if (window.replayURL && typeof window.lmReplayStudio === 'function') {
-                window.lmReplayStudio('url', [window.replayURL, window.replayStart, window.replayEnd]);
+        if (launchFailed() || !window.replayURL || replayTimer !== null) return;
+        var root = document.documentElement;
+        var url = window.replayURL, start = window.replayStart, end = window.replayEnd;
+        var timer = setTimeout(function () {
+            if (replayTimer !== timer) return;
+            replayTimer = null;
+            if (launchFailed() || document.documentElement !== root || window.replayURL !== url) return;
+            if (typeof window.lmReplayStudio === 'function') {
+                window.lmReplayStudio('url', [url, start, end]);
             }
         }, 3000);
+        replayTimer = timer;
     }
 
     function ModeRegionregion() {
@@ -168,13 +243,26 @@
     }
 
     function joinSERVERfindinfo() {
+        if (launchFailed()) return;
+        if (infoCancel) infoCancel();
         var searchedtoken = $('#server-token').val();
         if (searchedtoken && String(searchedtoken).trim().length >= 4 && typeof window.getSNEZServers === 'function') {
             /* the token is looked up on its own: the player's search box and search results stay */
+            var root = document.documentElement;
             var client = window.getSNEZServers('NoText', String(searchedtoken).trim());
+            function cancelInfo() {
+                if (infoCancel !== cancelInfo) return;
+                infoCancel = null;
+                client.onDataReady = null;
+                client.disconnect();
+            }
+            infoCancel = cancelInfo;
             client.onDataReady = /** @param {number} count @param {any[]} results the search records (server data) */ function (count, results) {
+                if (infoCancel !== cancelInfo) return;
+                infoCancel = null;
+                if (launchFailed() || document.documentElement !== root) return;
                 if (!results || results.length === 0) return;
-                var /** @type {Record<string, number>} */ regionCounts = {}, /** @type {Record<string, number>} */ modeCounts = {};
+                var /** @type {Record<string, number>} */ regionCounts = Object.create(null), /** @type {Record<string, number>} */ modeCounts = Object.create(null);
                 var nicknameToIgnore = $('#nick').val() || '';
                 for (var i = 0; i < results.length; i++) {
                     var record = results[i];
@@ -218,19 +306,20 @@
                     if (window.legendmod) window.legendmod.gameMode = maxMode;
                 }
             };
-            client.connect();
+            try { client.connect(); } catch (e) { cancelInfo(); throw e; }
         }
     }
 
-    LM.server.roomShareFor        = _lmRoomShareFor;
-    LM.server.roomCopyLink        = _lmRoomCopyLink;
-    LM.server.joinSIPonstart      = joinSIPonstart;
-    LM.server.joinPLAYERonstart   = joinPLAYERonstart;
-    LM.server.joinROOMonstart     = joinROOMonstart;
+    LM.server.roomShareFor         = _lmRoomShareFor;
+    LM.server.roomCopyLink         = _lmRoomCopyLink;
+    LM.server.joinSIPonstart       = joinSIPonstart;
+    LM.server.joinPLAYERonstart    = joinPLAYERonstart;
+    LM.server.joinROOMonstart      = joinROOMonstart;
     LM.server.joinreplayURLonstart = joinreplayURLonstart;
-    LM.server.autoplayplaying     = autoplayplaying;
-    LM.server.joinSERVERfindinfo  = joinSERVERfindinfo;
-    LM.server.ModeRegionregion    = ModeRegionregion;
+    LM.server.autoplayplaying      = autoplayplaying;
+    LM.server.joinSERVERfindinfo   = joinSERVERfindinfo;
+    LM.server.ModeRegionregion     = ModeRegionregion;
+    LM.server.cancelLaunchWork     = cancelLaunchWork;
 
     /** @type {Record<string, Function>} */
     var globals = {

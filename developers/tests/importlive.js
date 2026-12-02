@@ -687,5 +687,30 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
     check('live import: changed Practice settings are read again by the arena, no Reload', calls.join() === 'pr' && need.length === 0, { calls, need });
 }
 
+/* #80 AN4: invalid ogarioHotkeys in importSettings rolls back transaction and reports badFormat; _lmImportLive rejects array */
+{
+    const impSrc = extractMethod(appMenuSrc, 'importSettings');
+    const st = { ogarioHotkeys: '{"W":"hk-feed"}', ogarioHotkeysKnown: '["hk-feed"]', ogarioCommands: '{"comm1":"old"}' };
+    const toasts = [];
+    let liveCalled = 0;
+    const impEl = { value: JSON.stringify({ ogarioCommands: { comm1: 'new' }, ogarioHotkeys: [] }) };
+    const ls = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
+    const c = {
+        Object, Array, JSON, Error, String, clearTimeout() { }, setTimeout() { }, localStorage: ls,
+        toastr: { error: (m) => toasts.push(m) },
+        _lmG1tag: (_t, k) => k, _lmG1e: (s) => s, _lmHudAdoptOld() { }, lmImportExtras() { }, lmFoldLegacySettings() { },
+        $: (sel) => sel === '#import-settings'
+            ? Object.assign([impEl], { blur() { }, val(v) { if (v !== undefined) impEl.value = v; return impEl.value; }, prop: () => false })
+            : { blur() { }, val() { return ''; }, prop: () => sel === '#import-ogarioCommands' || sel === '#import-ogarioHotkeys' },
+        window: { _lmImportReload: null, LM: { settings: { importTx: () => null } }, localStorage: ls }
+    };
+    vm.createContext(c);
+    vm.runInContext('var _lmIo = window.LM && window.LM.settings; this.app = { ' + impSrc + ', _lmImportLive() { liveCalled++; return []; }, _lmImportDone() {} };', c);
+    c.app.importSettings();
+    check('#80 AN4: array ogarioHotkeys rejected in importSettings, rolls back transaction with badFormat',
+        liveCalled === 0 && toasts.join() === 'game1.import.badFormat' && st.ogarioHotkeys === '{"W":"hk-feed"}' && st.ogarioCommands === '{"comm1":"old"}',
+        { liveCalled, toasts, st });
+}
+
 console.log(fail ? fail + ' failed' : 'all import checks passed');
 process.exit(fail ? 1 : 0);

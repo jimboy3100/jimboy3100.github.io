@@ -129,6 +129,8 @@ interface LmHotkeysSetup {
     _lmModPending?: string;
     /* setHotkeysMenu's language listener (its remover) */
     _lmHkI18n?: () => void;
+    /* hotkeys-setup.js init(): data-loading vs menu construction state (AM4) */
+    _lmHotkeysInitState?: 'starting' | 'loaded' | 'failed';
     loadDefaultHotkeys(): void;
     loadHotkeys(): void;
     migrateBrowserSpecificHotkeys(): void;

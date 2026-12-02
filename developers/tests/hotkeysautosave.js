@@ -324,4 +324,33 @@ check('restore confirmed: default pad buttons stored', gp && JSON.stringify(gp.m
     }
 }
 
+/* #80 AM5 / AN2..AN3: malformed persisted hotkey maps (shadowed hasOwnProperty, prototype keys, non-strings, collision order) */
+{
+    const msSrc = require('fs').readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'settings', 'map-settings.js'), 'utf8').replace(/\r\n/g, '\n');
+    const rStart = msSrc.indexOf('function lmRenameOldHotkeys(map) {');
+    const rEnd = msSrc.indexOf('\n/* The killer shown by', rStart);
+    const renameFnSrc = msSrc.slice(rStart, rEnd);
+    const r = page({
+        store: {
+            ogarioHotkeys: '{"hasOwnProperty":"hk-zoom1","__proto__":"hk-zoom1","constructor":"hk-feed","W":"hk-zoomRecall1","Q":"hk-feed","R":123,"spec-messageKey":"ENTER","spec-freeSpectate":""}',
+            ogarioCommands: '{"hasOwnProperty":"bad","comm1":"Safe comm"}',
+            ogarioHotkeysKnown: '["hk-zoom1","hk-feed"]'
+        }
+    });
+    vm.runInContext(renameFnSrc, r.w);
+    r.hs.loadHotkeys();
+    const badObjMap = { W: 'hk-zoomRecall1' };
+    Object.defineProperty(badObjMap, 'constructor', { value: { toString() { throw new Error('bad toString'); } }, enumerable: true, configurable: true });
+    r.w.lmRenameOldHotkeys(badObjMap);
+    check('#80 AN2/3: malformed hotkey save with shadowed hasOwnProperty/non-strings loads safely, preserves W -> hk-zoom1 and commands',
+        r.w.hotkeys.W === 'hk-zoom1' && r.w.hotkeys.Q === 'hk-feed' && r.w.hotkeys.R === undefined &&
+        !Object.prototype.hasOwnProperty.call(r.w.hotkeys, 'hasOwnProperty') &&
+        !Object.prototype.hasOwnProperty.call(r.w.hotkeys, 'constructor') &&
+        r.w.hotkeys['spec-freeSpectate'] === '' &&
+        r.w.chatCommand.comm1 === 'Safe comm' &&
+        r.hs.keysOf('hk-feed').join() === 'Q' &&
+        badObjMap.W === 'hk-zoom1' && !Object.prototype.hasOwnProperty.call(badObjMap, 'constructor') &&
+        (r.hs.syncMessageKey(), r.w.hotkeys['spec-messageKey'] !== undefined), r.w.hotkeys);
+}
+
 process.exit(fail ? 1 : 0);

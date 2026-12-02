@@ -137,11 +137,16 @@
                     return Object.prototype.hasOwnProperty.call(importValue, key) && $('#import-' + key).prop('checked');
                 };
                 var _impStep = '';
+                var _impBadHotkeys = false;
                 try {
                     for (var _impI = 0; _impI < importKeys.length; _impI++) {
                         var value = importKeys[_impI];
                         if (!_impSelected(value)) continue;
                         _impStep = value;
+                        if (value === 'ogarioHotkeys' && (!importValue[value] || typeof importValue[value] !== 'object' || Array.isArray(importValue[value]))) {
+                            _impBadHotkeys = true;
+                            throw new Error('Invalid imported hotkey map');
+                        }
                         _impSet(value, JSON.stringify(importValue[value]));
                         /* the import holds the hidden profiles too: keeping the old ones duplicated them */
                         if (value === 'ogarioPlayerProfiles') _impRemove('ogarioPlayerProfilesExtra');
@@ -177,6 +182,10 @@
                     });
                     if (_rbFailed.length) {
                         toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.fullNoRestore', [_lmG1e(_rbFailed.join(', '))]));
+                        return;
+                    }
+                    if (_impBadHotkeys) {
+                        toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.badFormat'));
                         return;
                     }
                     toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.fullRolledBack', [_lmG1e(_impStep)]));
@@ -352,12 +361,13 @@
                 }
                 try { if (Settings) { Settings.setTheme(); Settings.saveThemeSettings(); } } catch (e) { need.push('theme'); }
             }
-            if (sel('ogarioHotkeys') && v.ogarioHotkeys && typeof v.ogarioHotkeys === 'object') {
+            if (sel('ogarioHotkeys') && v.ogarioHotkeys && typeof v.ogarioHotkeys === 'object' && !Array.isArray(v.ogarioHotkeys)) {
                 var h = JSON.parse(JSON.stringify(v.ogarioHotkeys));
+                lmRenameOldHotkeys(h);
                 var cmds = window.hotkeysCommand;
                 /* commands newer than the export: their default key, where it is free */
                 if (Array.isArray(v.ogarioHotkeysKnown) && cmds && typeof cmds === 'object') {
-                    var known = /** @type {Record<string, boolean>} */ ({}), bound = /** @type {Record<string, boolean>} */ ({});
+                    var known = /** @type {Record<string, boolean>} */ (Object.create(null)), bound = /** @type {Record<string, boolean>} */ (Object.create(null));
                     v.ogarioHotkeysKnown.forEach(/** @param {unknown} c */ function (c) { if (typeof c === 'string') known[c] = true; });
                     for (var key in h) if (own(h, key) && key !== '' && key !== 'spec-messageKey' && key !== 'spec-freeSpectate') bound[h[key]] = true;
                     for (var c in cmds) {

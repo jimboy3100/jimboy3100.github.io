@@ -2341,108 +2341,20 @@
                 }, 500);
                 //return null
             }
-            else if (/^[a-zA-Z0-9=+\/]{12,}$/.test(token)) {
-                //var atobToken = atob(token);
-                var atobToken = token;
-
-                //ccse
-                if (!text && atobToken.search(/agar\.io/) === -1) {
-                    text = 'wss://' + atobToken;
-                    //console.log("recreateWS case 1:" + text);
-                    return text;
-                }
-
-                if (/[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}:[0-9]{1,4}/.test(atobToken)) {
-                    text = 'wss://ip-' + atobToken.replace(/\./g, '-').replace(':', '.agar.io:');
-                    //console.log("recreateWS case 2:" + text);
-                }
-            }
-            /* an arena token is base36 of the packed region + IP, at most 7 characters (below 36^7,
-             * createServerToken pads it to 7): a longer bare name ('localhost') is a host below */
-            else if (!text && /^[a-z0-9]{5,7}$/.test(token)) {
-                // text = 'wss://live-arena-' + token + '.agar.io:443'
-                const parts = fromLong(parseInt(token, 36));
-                const server = parts.slice(1, 5).join('-');
-                const region = awsRegions[parts[0]];
-                //text = `wss://web-arenas-live-v25-0-${region}.agario.miniclippt.com/${server}`;
-                text = `wss://web-arenas-live-v25-0.agario.miniclippt.com/${region}/${server}`; // 30/8/2024
-            } else if (!token.includes("s://")) {
-                this.tokenNeedToBtoa = true
-                if (token === 'localhost') {
-                    text = 'ws://localhost:8080'; //localhost without port defaults to 8080
-                } else if (token.indexOf('localhost') === 0 || token.indexOf('127.0.0.1') === 0) {
-                    text = 'ws://' + token; //localhost with port or 127.0.0.1
-                } else {
-                    text = 'wss://' + token; //private servers
-                }
-            } else {
-                this.tokenNeedToBtoa = true
-                text = token; //private servers
+            else {
+                var decoded = decodeLiveAddress(token);
+                this.tokenNeedToBtoa = decoded.needBtoa;
+                return decoded.ws;
             }
             return text;
         },
         createServerToken() {
-            this.tokenNeedToBtoa = false
-            var matchOld = this.ws.match(/ip-\d+/);
-            //var matchNew = this.ws.match(/live-arena-([\w\d]+)/);
-            var matchNew = this.ws.match(/live-arena-([\w\d]+(\.tech)?)\.agar\.io/);
-            var matchNew2 = this.ws.match(/livec-arena-([\w\d]+(\.tech)?)\.agar\.io\:[\w\d]+/); //original private servers
-            var matchNew3 = this.ws.includes('agario.miniclippt.com'); //original agario servers 2024
-            //const serverFormat30072024 = this.ws.match(/web-arenas-live-v25-0-(.+)\.agario\.miniclippt\.com\/(\d+-\d+-\d+-\d+)/)
-            const serverFormat30072024 = this.ws.match(/web-arenas-live-v25-0\.agario\.miniclippt\.com\/(.+)\/(\d+-\d+-\d+-\d+)/); // 30/8/2024 
-            var text = null;
-            if (matchOld) {
-                matchOld = this.ws.replace('.agar.io', '').replace(/-/g, '.').match(/[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}:[0-9]{1,4}/);
-                //matchOld = this.ws.replace('.tech.agar.io', '').replace(/-/g, '.').match(/[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}:[0-9]{1,4}/);
-                if (matchOld) {
-                    this.serverIP = matchOld[0];
-                    text = this.serverIP;
-                    //text = btoa(this.serverIP);
-                }
-            }
-            if (this.ws.search(/wss?:\/\//) > -1 && this.ws.search(/agar\.io/) === -1 && this.ws.search(/agario/) === -1) {
-                /* the search above found wss?:// */
-                text = /** @type {RegExpMatchArray} */ (this.ws.match(/wss?:\/\/(.+)/))[1]
-                /* private room: the ticket (?t=) differs per player and join; the room is the same for all */
-                if (window._lmIsRoomUrl && window._lmIsRoomUrl(this.ws)) text = text.split('?')[0];
-                this.tokenNeedToBtoa = true
-                this.serverIP = text;
-                //text = btoa(text);
-                //console.log("createServerToken case 1:" + text);
-            }
-            if (!text && serverFormat30072024) {
-                const [, region, ip] = serverFormat30072024;
-                const regionIndex = awsRegions.indexOf(region);
-                if (regionIndex >= 0 && regionIndex <= ranges[0]) {
-                    const arr = [regionIndex].concat(ip.split('-').map((n) => parseInt(n, 10)));
-                    this.serverArena = toLong(arr).toString(36).padStart(7, '0');
-                } else {
-                    /* The packed token has room for region indices 0-10 only: a later or
-                     * unknown region decoded to another region/IP. Share the arena URL
-                     * itself, which recreateWS (also in older versions) opens as is. */
-                    this.serverArena = 'wss://web-arenas-live-v25-0.agario.miniclippt.com/' + region + '/' + ip;
-                }
-                //HERE I THINK
-                text = this.serverArena;
-                //console.log("createServerToken case 2:" + text);
-            }
-            if (!text && matchNew3) {
-                this.serverArena = this.ws.split('/')[3];
-                //HERE I THINK
-                text = this.serverArena;
-                //console.log("createServerToken case 2:" + text);
-            }
-            if (!text && matchNew) {
-                this.serverArena = matchNew[1];
-                text = this.serverArena;
-                //console.log("createServerToken case 2:" + text);
-            }
-            if (!text && matchNew2) {
-                this.serverArena = matchNew2[0];
-                text = this.serverArena;
-                //console.log("createServerToken case 2:" + text);
-            }
-
+            this.tokenNeedToBtoa = false;
+            var identity = deriveServerIdentity(this.ws, window._lmIsRoomUrl);
+            this.tokenNeedToBtoa = identity.needBtoa;
+            if ('serverIP' in identity) this.serverIP = /** @type {string} */ (identity.serverIP);
+            if ('serverArena' in identity) this.serverArena = /** @type {string} */ (identity.serverArena);
+            var text = identity.text;
             if (text) {
                 if (this.serverToken !== text) {
                     this.serverToken = text;
@@ -2548,6 +2460,102 @@
             }
         }
     });
+
+    /* lm-server-codec:begin */
+    /** Convert a non-replay server token without changing application or connection state.
+     * @param {string} token @returns {{ ws: string | null, needBtoa: boolean }} */
+    function decodeLiveAddress(token) {
+        var text = null, needBtoa = false;
+        if (/^[a-zA-Z0-9=+\/]{12,}$/.test(token)) {
+            var atobToken = token;
+            if (!text && atobToken.search(/agar\.io/) === -1) {
+                text = 'wss://' + atobToken;
+                return { ws: text, needBtoa: needBtoa };
+            }
+            if (/[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}:[0-9]{1,4}/.test(atobToken)) {
+                text = 'wss://ip-' + atobToken.replace(/\./g, '-').replace(':', '.agar.io:');
+            }
+        }
+        /* an arena token is base36 of the packed region + IP, at most 7 characters (below 36^7,
+         * createServerToken pads it to 7): a longer bare name ('localhost') is a host below */
+        else if (!text && /^[a-z0-9]{5,7}$/.test(token)) {
+            const parts = fromLong(parseInt(token, 36));
+            const server = parts.slice(1, 5).join('-');
+            const region = awsRegions[parts[0]];
+            text = `wss://web-arenas-live-v25-0.agario.miniclippt.com/${region}/${server}`; // 30/8/2024
+        } else if (!token.includes("s://")) {
+            needBtoa = true;
+            if (token === 'localhost') {
+                text = 'ws://localhost:8080'; //localhost without port defaults to 8080
+            } else if (token.indexOf('localhost') === 0 || token.indexOf('127.0.0.1') === 0) {
+                text = 'ws://' + token; //localhost with port or 127.0.0.1
+            } else {
+                text = 'wss://' + token; //private servers
+            }
+        } else {
+            needBtoa = true;
+            text = token; //private servers
+        }
+        return { ws: text, needBtoa: needBtoa };
+    }
+
+    /** Derive the existing token representation without flushing any world or replay state.
+     * @param {string} ws @param {((url: string) => boolean) | undefined} isRoomUrl
+     * @returns {{ text: string | null | undefined, needBtoa: boolean, serverIP?: string, serverArena?: string }} */
+    function deriveServerIdentity(ws, isRoomUrl) {
+        /** @type {{ text: string | null | undefined, needBtoa: boolean, serverIP?: string, serverArena?: string }} */
+        var result = { text: null, needBtoa: false };
+        var matchOld = ws.match(/ip-\d+/);
+        var matchNew = ws.match(/live-arena-([\w\d]+(\.tech)?)\.agar\.io/);
+        var matchNew2 = ws.match(/livec-arena-([\w\d]+(\.tech)?)\.agar\.io\:[\w\d]+/); //original private servers
+        var matchNew3 = ws.includes('agario.miniclippt.com'); //original agario servers 2024
+        const serverFormat30072024 = ws.match(/web-arenas-live-v25-0\.agario\.miniclippt\.com\/(.+)\/(\d+-\d+-\d+-\d+)/); // 30/8/2024
+        var text = null;
+        if (matchOld) {
+            matchOld = ws.replace('.agar.io', '').replace(/-/g, '.').match(/[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}:[0-9]{1,4}/);
+            if (matchOld) {
+                result.serverIP = matchOld[0];
+                text = result.serverIP;
+            }
+        }
+        if (ws.search(/wss?:\/\//) > -1 && ws.search(/agar\.io/) === -1 && ws.search(/agario/) === -1) {
+            /* the search above found wss?:// */
+            text = /** @type {RegExpMatchArray} */ (ws.match(/wss?:\/\/(.+)/))[1];
+            /* private room: the ticket (?t=) differs per player and join; the room is the same for all */
+            if (isRoomUrl && isRoomUrl(ws)) text = text.split('?')[0];
+            result.needBtoa = true;
+            result.serverIP = text;
+        }
+        if (!text && serverFormat30072024) {
+            const [, region, ip] = serverFormat30072024;
+            const regionIndex = awsRegions.indexOf(region);
+            if (regionIndex >= 0 && regionIndex <= ranges[0]) {
+                const arr = [regionIndex].concat(ip.split('-').map((n) => parseInt(n, 10)));
+                result.serverArena = toLong(arr).toString(36).padStart(7, '0');
+            } else {
+                /* The packed token has room for region indices 0-10 only: a later or
+                 * unknown region decoded to another region/IP. Share the arena URL
+                 * itself, which recreateWS (also in older versions) opens as is. */
+                result.serverArena = 'wss://web-arenas-live-v25-0.agario.miniclippt.com/' + region + '/' + ip;
+            }
+            text = result.serverArena;
+        }
+        if (!text && matchNew3) {
+            result.serverArena = ws.split('/')[3];
+            text = result.serverArena;
+        }
+        if (!text && matchNew) {
+            result.serverArena = matchNew[1];
+            text = result.serverArena;
+        }
+        if (!text && matchNew2) {
+            result.serverArena = matchNew2[0];
+            text = result.serverArena;
+        }
+        result.text = text;
+        return result;
+    }
+    /* lm-server-codec:end */
 
     window._lmCore_app_skins = true;
 })();

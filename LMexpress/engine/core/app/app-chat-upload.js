@@ -524,10 +524,10 @@
         },
         /* ─── §4.19 Sound System ─── */
         preloadChatSounds() {
-            this.setMessageSound();
-            this.setCommandSound();
-            this.setvirusSound();
-            this._lmLoadOptSounds();
+            try { this.setMessageSound(); } catch (e) { console.warn('[LM AUDIO] Chat sound preparation failed:', e); }
+            try { this.setCommandSound(); } catch (e) { console.warn('[LM AUDIO] Command sound preparation failed:', e); }
+            try { this.setvirusSound(); } catch (e) { console.warn('[LM AUDIO] Virus sound preparation failed:', e); }
+            try { this._lmLoadOptSounds(); } catch (e) { console.warn('[LM AUDIO] Optional sound preparation failed:', e); }
         },
         /* optional sounds (16 pieces, merge ready): loaded only when their option is on */
         _lmOptSoundUrls: {
@@ -2262,68 +2262,84 @@
         },
         /* ─── §4.22 Init ─── */
         init() {
-            this.loadSettings();
-            this.loadProfiles();
-            this.setLang();
-            this.setMenu();
-            this.setUI();
-            this.setupSkinUploadInterface();
-            if (Settings) {
-                Settings.setTheme();
-            }
-            this.setShowQuickMenu();
-            /* the bots and Battle Royale buttons follow the game server (hidden until an agar.io connection) */
-            this.syncQuickPanels();
-            this.setShowSkinsPanel();
-            this.setProfile();
-            this.setMainButtons();
-            this.setStreamMode();
-            this.setHideSkinUrl();
-            this.setMiniMap();
-            this.setAutoResp();
-            this.setDisableChat();
-            this.setShowChatBox();
-            this.setTop5();
-            this.setTargetingHUD();
-            /* a clock switched on before is shown again (nothing showed it on load) */
-            if (defaultmapsettings.showTime) $('#time-hud').show();
-            this.displayTime();
-            this.setCenteredLb();
-            //this.setNormalLb();
-            this.setVanillaSkins();
-            this.setTweenMaxEffect();
-            this.displayStats();
-            this.setBlockPopups();
-            this.preloadChatSounds();
-            this.setChatSoundsBtn();
-            this.setFBIDs();
-            if (defaultmapsettings.multiBoxShadow) {
-                this.setProfileboxShadow()
-            }
-            var app = this;
-            /* Guard against interval stacking if init() is called multiple times */
-            if (!app._lmIntervalsSet) {
-                app._lmIntervalsSet = true;
-                setInterval(function () {
-                    /* hidden tab: nothing to see; the next visible tick recomputes sector/position */
-                    if (document.hidden) return;
-                    /* minimap switched off: it was still drawn 30x/s; only keep the sector
-                     * (team chat %currentSector%, quadrant replies) up to date */
-                    if (!defaultmapsettings.showMiniMap) {
-                        if (ogario.mapOffsetFixed) { var _lmSecP = typeof window.lmPlayerPoint === 'function' ? window.lmPlayerPoint(false, false, app._lmSecPt || (app._lmSecPt = {})) : null; /* the controlled player, not the camera (a centred multibox frame) */ app.currentSector = app.calculateMapSector(_lmSecP ? _lmSecP.x : ogario.playerX, _lmSecP ? _lmSecP.y : ogario.playerY, true); }
-                        return;
+            if (this._lmAppInitState === 'starting' || this._lmAppInitState === 'complete') return;
+            if (this._lmAppInitState === 'failed') throw new Error('[LM APP] Startup already failed; reload required');
+            this._lmAppInitState = 'starting';
+            try {
+                this.loadSettings();
+                this.loadProfiles();
+                this.setLang();
+                this.setMenu();
+                this.setUI();
+                try { this.setupSkinUploadInterface(); } catch (eUp) { console.warn('[LM APP] Skin uploader setup failed:', eUp); }
+                if (Settings) {
+                    Settings.setTheme();
+                }
+                this.setShowQuickMenu();
+                /* the bots and Battle Royale buttons follow the game server (hidden until an agar.io connection) */
+                this.syncQuickPanels();
+                this.setShowSkinsPanel();
+                this.setProfile();
+                this.setMainButtons();
+                this.setStreamMode();
+                this.setHideSkinUrl();
+                this.setMiniMap();
+                this.setAutoResp();
+                this.setDisableChat();
+                this.setShowChatBox();
+                this.setTop5();
+                this.setTargetingHUD();
+                /* a clock switched on before is shown again (nothing showed it on load) */
+                if (defaultmapsettings.showTime) $('#time-hud').show();
+                this.displayTime();
+                this.setCenteredLb();
+                //this.setNormalLb();
+                this.setVanillaSkins();
+                this.setTweenMaxEffect();
+                this.displayStats();
+                this.setBlockPopups();
+                try { this.preloadChatSounds(); } catch (eSnd) { console.warn('[LM APP] Sound preparation failed:', eSnd); }
+                try { this.setChatSoundsBtn(); } catch (eBtn) { console.warn('[LM APP] Sound button setup failed:', eBtn); }
+                this.setFBIDs();
+                if (defaultmapsettings.multiBoxShadow) {
+                    this.setProfileboxShadow()
+                }
+                var app = this;
+                /* Guard against interval stacking and roll back incomplete groups if timer registration throws */
+                if (!app._lmIntervalsSet) {
+                    /** @type {ReturnType<typeof setInterval>[]} */
+                    var acquired = [];
+                    try {
+                        acquired.push(setInterval(function () {
+                            /* hidden tab: nothing to see; the next visible tick recomputes sector/position */
+                            if (document.hidden) return;
+                            /* minimap switched off: it was still drawn 30x/s; only keep the sector
+                             * (team chat %currentSector%, quadrant replies) up to date */
+                            if (!defaultmapsettings.showMiniMap) {
+                                if (ogario.mapOffsetFixed) { var _lmSecP = typeof window.lmPlayerPoint === 'function' ? window.lmPlayerPoint(false, false, app._lmSecPt || (app._lmSecPt = {})) : null; /* the controlled player, not the camera (a centred multibox frame) */ app.currentSector = app.calculateMapSector(_lmSecP ? _lmSecP.x : ogario.playerX, _lmSecP ? _lmSecP.y : ogario.playerY, true); }
+                                return;
+                            }
+                            app.drawMiniMap();
+                        }, 33));
+                        acquired.push(setInterval(function () {
+                            if (typeof repeatSendingSpecialSkins === "function") {
+                                repeatSendingSpecialSkins();
+                            }
+                        }, 10000));
+                        acquired.push(setInterval(function () {
+                            app.updateTeamPlayers();
+                            //application.sendSocket3Position(); // DO NOT SEND SECONDARY SOCKET POSITION
+                        }, this.updateInterval));
+                        app._lmIntervalsSet = true;
+                    } catch (eTimers) {
+                        acquired.forEach(function (id) { clearInterval(id); });
+                        throw eTimers;
                     }
-                    app.drawMiniMap();
-                }, 33);
-                setInterval(function () {
-                    if (typeof repeatSendingSpecialSkins === "function") {
-                        repeatSendingSpecialSkins();
-                    }
-                }, 10000);
-                setInterval(function () {
-                    app.updateTeamPlayers();
-                    //application.sendSocket3Position(); // DO NOT SEND SECONDARY SOCKET POSITION
-                }, this.updateInterval);
+                }
+                this._lmAppInitState = 'complete';
+            } catch (eInit) {
+                this._lmAppInitState = 'failed';
+                throw eInit;
             }
         }
     });

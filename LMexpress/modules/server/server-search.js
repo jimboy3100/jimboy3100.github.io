@@ -15,6 +15,20 @@
     var serverTokenWaitId = 0;
     /** @type {(() => void) | null} */
     var _lmAdresCancelWait = null;
+    /** @type {(() => void) | null} */
+    var openingCancelWait = null;
+
+    function addressFailed() {
+        return !!(LM.boot && (LM.boot.requiredFailed || LM.boot.initState === 'failed'));
+    }
+
+    function cancelAddressWaits() {
+        if (_lmAdresCancelWait) { _lmAdresCancelWait(); _lmAdresCancelWait = null; }
+        if (openingCancelWait) { openingCancelWait(); openingCancelWait = null; }
+    }
+    if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', function (event) {
+        if (!event.persisted) cancelAddressWaits();
+    });
 
     /** @type {typeof _lmxT} */ var xT = window._lmxT || String;
     var esc = /** @type {(s: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) || function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }); /* owner: utils/html-escape.js */
@@ -50,7 +64,9 @@
         /** @param {unknown} event @param {unknown} emittedToken */
         function handler(event, emittedToken) {
             if (!active) return;
-            var readyToken = String(emittedToken || $('#server-token').val() || '').trim();
+            /* Preserve explicit empty emitted payload rather than reading unconfirmed typed DOM input;
+             * missing/nullish argument keeps legacy DOM fallback. */
+            var readyToken = String((emittedToken == null ? $('#server-token').val() : emittedToken) || '').trim();
             if (!readyToken) return;
             if (expectedPreviousToken !== null && readyToken === expectedPreviousToken) return;
             active = false;
@@ -65,8 +81,19 @@
         };
     }
 
+    /** @param {(token: string) => void} callback
+     * @param {{ previousToken?: unknown, allowCurrentToken?: boolean }} [options] */
+    function whenAddressTokenReady(callback, options) {
+        var root = document.documentElement;
+        return whenServerTokenReady(function (token) {
+            if (addressFailed() || document.documentElement !== root) return;
+            callback(token);
+        }, options);
+    }
+
     /** @param {unknown} info @param {string | null} [thismode] @param {string | null} [thisregion] */
     function adres(info, thismode, thisregion) {
+        if (addressFailed()) { cancelAddressWaits(); return; }
         if (thismode == null || thisregion == null) {
             if (typeof window.joinSERVERfindinfo === 'function') window.joinSERVERfindinfo();
         }
@@ -76,7 +103,8 @@
         }
         if ($('#gamemode').val() !== ':party') {
             var previousServerToken = String($('#server-token').val() || '').trim();
-            _lmAdresCancelWait = whenServerTokenReady(function (readyToken) {
+            _lmAdresCancelWait = whenAddressTokenReady(function (readyToken) {
+                _lmAdresCancelWait = null;
                 var _lmRoomM = /\/el-room\/([A-HJ-NP-Z2-9]{6})(?:\?|$)/.exec(String(readyToken || ''));
                 if (_lmRoomM) {
                     history.replaceState(window.stateObj, 'page 2', (_lmOnLegendWebsite() ? '/play' : '') + '?room=' + _lmRoomM[1]);
@@ -110,7 +138,8 @@
             }, { previousToken: previousServerToken, allowCurrentToken: true });
         } else {
             if (window.legendModFromWebsite) return;
-            _lmAdresCancelWait = whenServerTokenReady(function () {
+            _lmAdresCancelWait = whenAddressTokenReady(function () {
+                _lmAdresCancelWait = null;
                 window.history.pushState(null, /** @type {string} */ (/** @type {unknown} */ (null)), window.location.pathname);  /* the unused title */
                 window.location.href = 'https://agar.io/#' + $('#party-token').val();
             });
@@ -131,7 +160,10 @@
     }
 
     function urlIpWhenOpened() {
-        whenServerTokenReady(function (readyToken) {
+        if (addressFailed()) { cancelAddressWaits(); return; }
+        if (openingCancelWait) openingCancelWait();
+        openingCancelWait = whenAddressTokenReady(function (readyToken) {
+            openingCancelWait = null;
             var _lmRoomM = /\/el-room\/([A-HJ-NP-Z2-9]{6})(?:\?|$)/.exec(String(readyToken || ''));
             if (_lmRoomM) {
                 history.replaceState(window.stateObj, 'page 2', (_lmOnLegendWebsite() ? '/play' : '') + '?room=' + _lmRoomM[1]);
@@ -464,6 +496,7 @@
     LM.server.enableshortcuts     = enableshortcuts;
     LM.server.selectHasValue      = _lmSelectHasValue;
     LM.server.whenServerTokenReady = whenServerTokenReady;
+    LM.server.cancelAddressWaits  = cancelAddressWaits;
     LM.server.adres               = adres;
     LM.server.serverBox           = LMserverbox;
     LM.server.urlIpWhenOpened     = urlIpWhenOpened;

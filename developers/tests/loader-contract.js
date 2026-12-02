@@ -590,7 +590,98 @@ function verifyStartupCoordination() {
     pipeCtx.runImmediateStartup();
     assert(!pipeLogs.includes('immed'), 'AL3: runImmediateStartup aborts when engineFailed()');
 
-    console.log('ok boot: core readiness inventory, degraded skinresolver, master/engine coordination, and AI-AL invariants');
+    /* 4) AM2/AO3: application.init one-shot guard, atomic timer rollback, uploader/sound isolation */
+    const chatUploadSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-chat-upload.js'), 'utf8');
+    let nextAppTid = 10;
+    const clearedAppTids = [];
+    const appCtx = {
+        window: null, console: { warn() { } }, document: { hidden: false }, ogario: {}, defaultmapsettings: {}, Settings: { setTheme() { } },
+        $: () => ({ show() { } }),
+        setInterval(fn, ms) {
+            if (ms === 1000) throw new Error('timer 3 boom');
+            return nextAppTid++;
+        },
+        clearInterval(id) { clearedAppTids.push(id); }
+    };
+    appCtx.window = appCtx;
+    const initSliceStart = chatUploadSrc.indexOf('        preloadChatSounds() {');
+    const preEnd = chatUploadSrc.indexOf('        _lmOptSoundUrls:', initSliceStart);
+    const initFnAt = chatUploadSrc.indexOf('        init() {', preEnd);
+    const initFnEnd = chatUploadSrc.indexOf('\n    });\n    Object.defineProperty(application', initFnAt);
+    const appObj = vm.runInNewContext('({' + chatUploadSrc.slice(initSliceStart, preEnd) + '\n' + chatUploadSrc.slice(initFnAt, initFnEnd) +
+        ', updateInterval: 1000, setupSkinUploadInterface() { throw new Error("up"); }, setMessageSound() { throw new Error("m"); }, setCommandSound() { this.cs = 1; }, setvirusSound() {}, _lmLoadOptSounds() {}, setChatSoundsBtn() { throw new Error("btn"); }' +
+        ', loadSettings() {}, loadProfiles() {}, setLang() {}, setMenu() {}, setUI() {}, setShowQuickMenu() {}, syncQuickPanels() {}, setShowSkinsPanel() {}, setProfile() {}, setMainButtons() {}, setStreamMode() {}, setHideSkinUrl() {}, setMiniMap() {}, setAutoResp() {}, setDisableChat() {}, setShowChatBox() {}, setTop5() {}, setTargetingHUD() {}, displayTime() {}, setCenteredLb() {}, setVanillaSkins() {}, setTweenMaxEffect() {}, displayStats() {}, setBlockPopups() {}, setFBIDs() {}, updateTeamPlayers() {} })', appCtx);
+    assert.throws(() => appObj.init(), /timer 3 boom/);
+    assert.equal(appObj._lmAppInitState, 'failed');
+    assert.equal(appObj.cs, 1, 'AO3: preloadChatSounds continues after setMessageSound error');
+    assert.equal(!appObj._lmIntervalsSet, true, 'AM2: _lmIntervalsSet remains unset after timer failure');
+    assert.equal(clearedAppTids.join(','), '10,11', 'AM2: partial interval allocation cleaned up');
+    assert.throws(() => appObj.init(), /already failed/);
+
+    /* 5) AM4 + AP + AQ + AR5: hotkeysSetup.init load/menu split, server-search explicit empty token, auto-join & init cancel */
+    const hkSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/hotkeys-setup.js'), 'utf8');
+    const hkInitAt = hkSrc.indexOf('        init() {'), hkInitEnd = hkSrc.indexOf('\n    });\n    window._lmCore_hotkeys_setup', hkInitAt);
+    const hkObj = vm.runInNewContext('({' + hkSrc.slice(hkInitAt, hkInitEnd) + ', loadHotkeys() { this.loads = (this.loads || 0) + 1; }, setHotkeysMenu() { this.menus = (this.menus || 0) + 1; throw new Error("menu err"); } })');
+    assert.throws(() => hkObj.init(), /menu err/);
+    assert.equal(hkObj._lmHotkeysInitState, 'loaded');
+    hkObj.init();
+    assert.equal(hkObj.loads, 1);
+    assert.equal(hkObj.menus, 1, 'AM4: hotkeysSetup.init skips replay once loaded');
+
+    const srvHandlers = {};
+    let curDomTok = 'USER_TYPING';
+    const histWrites = [];
+    const srvClients = [];
+    const srvCtx = {
+        window: null, console: { warn() { } },
+        document: { documentElement: {}, URL: 'https://www.legendmod.ml/play.html' },
+        history: { replaceState: (_a, _b, u) => histWrites.push(u), pushState: (_a, _b, u) => histWrites.push(u) },
+        location: { pathname: '/', href: 'https://legendmod.ml/' },
+        LM: {},
+        toastr: { info: () => ({ css() { } }) }, _lmxE: (k) => k, xE: (k) => k,
+        _lmOnLegendWebsite: () => false,
+        setTimeout: () => 1, clearTimeout() { },
+        $: (sel) => ({
+            val: (v) => v === undefined ? (sel === '#server-token' ? curDomTok : (sel === '#gamemode' ? ':ffa' : (sel === '#region' ? 'EU-London' : ''))) : undefined,
+            on(ev, fn) { srvHandlers[ev] = fn; },
+            off(ev) { delete srvHandlers[ev]; },
+            option() { }
+        }),
+        getSNEZServers: (m, t) => {
+            const cl = { connect() { }, disconnect() { this.disc = true; }, onDataReady: null };
+            srvClients.push(cl);
+            return cl;
+        }
+    };
+    srvCtx.window = srvCtx;
+    Object.assign(srvCtx, { getParameterByName: () => null, deleteGamemode() { }, legendmod: { _connectSeq: 1, integrity: true } });
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'LMexpress/modules/server/server-search.js'), 'utf8'), srvCtx);
+    curDomTok = '';
+    const waitTokens = [];
+    const cancelManualWait = srvCtx.LM.server.whenServerTokenReady((tok) => waitTokens.push(tok));
+    curDomTok = 'TYPED_TEXT';
+    const readyEv = Object.keys(srvHandlers).find((k) => k.startsWith('lm:serverTokenReady'));
+    assert(readyEv, 'AP: token waiter subscribed');
+    srvHandlers[readyEv]({}, ''); /* explicit empty emitted token must NOT consume wait with typed DOM text */
+    assert.equal(waitTokens.length, 0, 'AP: explicit empty token preserves wait instead of reading typed DOM');
+    curDomTok = '';
+    srvCtx.LM.server.urlIpWhenOpened();
+    assert.equal(Object.keys(srvHandlers).filter((k) => k.startsWith('lm:serverTokenReady')).length, 2, 'AP: opening wait subscribed independently');
+    srvCtx.LM.server.cancelAddressWaits();
+    assert.equal(Object.keys(srvHandlers).filter((k) => k.startsWith('lm:serverTokenReady')).length, 1, 'AP: cancelAddressWaits unsubscribes opening wait without touching unrelated subscribers');
+    cancelManualWait();
+    assert(!Object.keys(srvHandlers).some((k) => k.startsWith('lm:serverTokenReady')), 'AP: manual wait cancel leaves zero listeners');
+
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'LMexpress/modules/server/auto-join.js'), 'utf8'), srvCtx);
+    curDomTok = 'wss://host.test:8080';
+    srvCtx.LM.server.joinSERVERfindinfo();
+    curDomTok = 'host.test:8080'; /* codec canonicalization must NOT abort valid lookup (AR5) */
+    srvCtx._lmSelectHasValue = () => true;
+    srvCtx.$ = (sel) => ({ val: () => sel === '#server-token' ? curDomTok : (sel === '#nick' ? '' : (sel === '#region' ? 'US-Atlanta' : ':ffa')), length: 0 });
+    srvClients[0].onDataReady(1, [{ nickname: 'other', region: 'EU-London', mode: ':ffa' }]);
+    assert(histWrites.some((u) => /r=EU-London&m=:ffa/.test(u)), 'AR5: canonicalized token retains valid SNEZ info write');
+
+    console.log('ok boot: core readiness inventory, degraded skinresolver, master/engine coordination, and AI-AR invariants');
 }
 if (require.main === module) {
     verifyUpdateNotice();

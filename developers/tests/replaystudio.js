@@ -773,8 +773,11 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     const bRegions = (skins.indexOf('const ranges') >= 0 ? skins : v4).indexOf('];', (skins.indexOf('const ranges') >= 0 ? skins : v4).indexOf('const awsRegions')) + 2;
     const rangeTables = (skins.indexOf('const ranges') >= 0 ? skins : v4).slice(aRanges, bRegions);
     const sliceStart = skins.indexOf('        getWS(ws) {');
-    const sliceEnd = skins.indexOf('    });\n\n    window._lmCore_app_skins');
+    const endMarker = skins.indexOf('/* lm-server-codec:begin */') >= 0 ? '    });\n\n    /* lm-server-codec:begin */' : '    });\n\n    window._lmCore_app_skins';
+    const sliceEnd = skins.indexOf(endMarker);
     if (sliceStart < 0 || sliceEnd <= sliceStart) throw Error('app-skins ws block missing');
+    const ca = skins.indexOf('/* lm-server-codec:begin */'), cb = skins.indexOf('/* lm-server-codec:end */', ca);
+    const codecSrc = ca >= 0 && cb > ca ? '\n' + skins.slice(ca, cb + '/* lm-server-codec:end */'.length) : '';
     const wsMethods = skins.slice(sliceStart, sliceEnd);
     const mkSkinsEnv = () => {
       let now = 0, tid = 0, timers = [], tokenBox = '', lastPlayed = [], coreConnects = [];
@@ -804,7 +807,7 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
       };
       g.window = g;
       vm.createContext(g);
-      vm.runInContext(rangeTables + '\nvar replayJoinSeq = 0, _lmPendingReplay = null;\nvar application = { serverToken: "", tokenNeedToBtoa: false,\n' +
+      vm.runInContext(rangeTables + codecSrc + '\nvar replayJoinSeq = 0, _lmPendingReplay = null;\nvar application = { serverToken: "", tokenNeedToBtoa: false,\n' +
         wsMethods + ',\nflushData() { }, flushCells() { } };\nwindow.application = application;', g);
       const app = vm.runInContext('application', g);
       const advance = ms => { const end = now + ms; while (timers.length && timers[0].at <= end) { const t = timers.shift(); now = t.at; t.fn(); } now = end; };

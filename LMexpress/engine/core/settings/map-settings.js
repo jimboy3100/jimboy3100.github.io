@@ -863,19 +863,28 @@ function lmEndPerfMode(s) {
  * For the stored hotkeys (loadHotkeys). Returns true when map changed. */
 /** @param {Record<string, unknown> | null | undefined} map the stored hotkeys (key -> command) @returns {boolean} */
 function lmRenameOldHotkeys(map) {
-    if (!map || typeof map !== 'object') return false;
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return false;
     var gone = /^hk-(?:lmLab|analytics|performanceMode|perfDiag|netGraph|mergeRings|el(?:Leagues|Shop|Challenges|Potions|ClaimAll)|replay(?:Pause|Faster|Slower|Fwd|Back|Studio)|gamepadWindow|lmProfilesWindow|copyServerLink|chatSounds|lmPlugins|hudEditor|prevServer|notifCentre|bigMinimap|ping(?:Help|Danger|GoHere|Virus)|director|dir(?:Auto|Broadcast|WatchNext|WatchPrev|WatchAdd|MarkSave|Mark[1-5])|screenshot(?:Capture|Tool)|precisionZoom|practice|comm(?:3[1-9]|4[0-9]|50)|show(?:Spectator|IngameSpectator|Targeting)|privateMiniMap|(?:set|cancel)Targeting|changeTarget|quitGame|hideTeammatesNames|transparentSkins)$/;
     /** @param {string} k */
     var own = function (k) { return Object.prototype.hasOwnProperty.call(map, k); };
     /** @param {string} cmd */
     var bound = function (cmd) {
-        for (var x in map) if (own(x) && map[x] === cmd) return true;
+        for (var x in map) if (own(x) && x !== 'spec-messageKey' && x !== 'spec-freeSpectate' && map[x] === cmd) return true;
         return false;
     };
     var changed = false;
+    /* Clean non-string values and Object.prototype keys before scanning for command collisions. */
+    for (var ck in map) {
+        if (!own(ck)) continue;
+        if (typeof map[ck] !== 'string' || Object.prototype.hasOwnProperty.call(Object.prototype, ck)) {
+            delete map[ck];
+            changed = true;
+        }
+    }
     for (var k in map) {
-        if (!own(k)) continue;
-        var v = String(map[k]), to = '', z;
+        if (!own(k) || k === 'spec-messageKey' || k === 'spec-freeSpectate') continue;
+        var v = map[k], to = '', z;
+        if (typeof v !== 'string') continue;
         if (v === 'hk-hotkeyConflicts' || v === 'hk-skinCollections' || v === 'hk-commandCentre' || v === 'hk-mbRings' || /^hk-zoomSave[1-5]$/.test(v) || /^hk-(lmProfile(Next|Prev|Undo)|instantReplay|switchServerMode|showQuest|multiboxback)$/.test(v) || gone.test(v)) { delete map[k]; changed = true; continue; }
         /* camera lock (removed) */
         if (v === 'hk-cameraLock') { delete map[k]; changed = true; continue; }

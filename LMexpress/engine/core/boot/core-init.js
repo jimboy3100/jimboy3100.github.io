@@ -312,7 +312,14 @@
     if (!_lmBootStep('application.init', function () { application.init(); })) return;
     if (!_lmBootStep('application.getDefaultSettings', function () { application.getDefaultSettings(); })) return;
     if (!_lmBootStep('application.connect', function () { application.connect(); })) return;
-    if (!_lmBootStep('hotkeysSetup.init', function () { hotkeysSetup.init(); })) return;
+    if (!_lmBootStep('hotkeysSetup.init', function () {
+        try { hotkeysSetup.init(); }
+        catch (e) {
+            if (hotkeysSetup._lmHotkeysInitState !== 'loaded') throw e;
+            console.error('[Boot] Hotkeys menu failed:', e);
+        }
+        if ('_lmHotkeysInitState' in hotkeysSetup && hotkeysSetup._lmHotkeysInitState !== 'loaded') throw new Error('Hotkey loading incomplete');
+    }, true)) return;
     if (!_lmBootStep('LM.init', function () { LM.init(); if (LM._lmCursorInitState !== 'bound') throw new Error('Cursor initialization incomplete'); }, true)) return;
     if (!_lmBootStep('drawRender.init', function () { drawRender.init(); if (drawRender._lmRenderInitState !== 'scheduled') throw new Error('Renderer initialization incomplete'); }, true)) return;
     if (!_lmBootStep('master.init', function () { if (window.master && window.master.init) window.master.init(); })) return;

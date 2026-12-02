@@ -50,11 +50,33 @@
         }
         initRoot = null;
     }
+    function cancelServerStartupWork() {
+        var srv = LM.server;
+        var cancel = srv && srv.cancelAddressWaits;
+        if (typeof cancel === 'function') {
+            try {
+                cancel();
+            }
+            catch (e) {
+                console.warn('[LM boot] Address wait cleanup failed:', e);
+            }
+        }
+        var cancelLaunch = srv && srv.cancelLaunchWork;
+        if (typeof cancelLaunch === 'function') {
+            try {
+                cancelLaunch();
+            }
+            catch (e) {
+                console.warn('[LM boot] Launch work cleanup failed:', e);
+            }
+        }
+    }
     /** @param {unknown} error */
     function failInitState(error) {
         stopInitWait();
         var preserveError = !!(boot.initError && (boot.requiredFailed || engineFailed()));
         publishInitState('failed');
+        cancelServerStartupWork();
         if (!preserveError)
             boot.initError = String(error && typeof error === 'object' && 'message' in error && error.message ? error.message : error);
         console.error('[LM boot] initialization failed', error);
@@ -223,6 +245,7 @@
                 return;
             if (document.documentElement !== initRoot) {
                 stopInitWait();
+                cancelServerStartupWork();
                 return;
             }
             if (boot.requiredFailed) {
@@ -248,14 +271,17 @@
                 return;
             if (document.documentElement !== initRoot) {
                 stopInitWait();
+                cancelServerStartupWork();
                 return;
             }
             failInitState(new Error(boot.requiredFailed ? 'Required module failed to load: ' + boot.requiredFailed : engineFailed() ? (boot.initError || 'Engine initialization failed') : window._lmStaticInitPending ? 'engine startup did not complete' : 'required message-box did not appear'));
         }, INIT_DOM_WAIT_MS);
         if (typeof window.addEventListener === 'function') {
             window.addEventListener('pagehide', function () {
-                if (initState === 'waiting')
+                if (initState === 'waiting') {
                     stopInitWait();
+                    cancelServerStartupWork();
+                }
             }, { once: true });
         }
         tryStart();
@@ -308,8 +334,10 @@
             return;
         if (typeof window.urlIpWhenOpened === 'function')
             window.urlIpWhenOpened();
-        if (boot.requiredFailed || engineFailed())
+        if (boot.requiredFailed || engineFailed()) {
+            cancelServerStartupWork();
             return;
+        }
         if (window._lmPendingInitArgs) {
             var pending = window._lmPendingInitArgs;
             window._lmPendingInitArgs = null;
