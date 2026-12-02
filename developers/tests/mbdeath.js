@@ -63,7 +63,7 @@ const inactiveRule = inactiveRules.join('\n');
 
 /* 1. death of the main player: updateCells (all other servers) after onPlayerDeath's switch */
 const a = v4.indexOf('/* LMEvents: hooks'), b = v4.indexOf('window.OgVer', a);
-const respawn = ['    respawn() {', '    _lmSpawnReady() {', '    _lmSpawn(kind) {', '    _lmSpawnWait(now) {', '    _lmPendBound() {', '    _lmCancelAutoResp() {',
+const respawn = ['    respawn() {', '    _lmElInitialPending(now) {', '    _lmSpawnReady() {', '    _lmSpawn(kind) {', '    _lmSpawnWait(now) {', '    _lmPendBound() {', '    _lmCancelAutoResp() {',
     '    _lmSpawnOk(kind) {', '    _lmRecovered() {', '    _lmArmAutoResp(delay, kind) {', '    _lmManualPend() {', '    _lmFocusDrop() {',
     '    _lmUnitSync(why) {', '    _lmFocusTo(target, why) {'].map((m) => block(sp, m)).join('\n');
 /* the lifecycle write and the automatic focus change of the unit (spect.js), for the cut classes below */
@@ -3029,6 +3029,35 @@ function death(o) {
     }
 }
 
+{
+    /* #109 EL dead-pending reservation expires after 25s grace without affecting living pending waits */
+    const MB = require('./lib/mbplayers');
+    const s25 = MB.scene({ players: 3 });
+    MB.populate(s25); s25.step(2);
+    const u2 = s25.ctx.spects.find((x) => x.slotId === 2);
+    const u3 = s25.ctx.spects.find((x) => x.slotId === 3);
+    s25.kill(2); s25.step(1);
+    u2._lmServerType = 'expandingland';
+    u2.mapOffsetFixed = true;
+    u2._lmWantFocusAt = Date.now() - 24999;
+    u2._lmFocusOnSpawn = true;
+    const beforeExp = s25.ctx.lmMbPendingUnit() === u2 && s25.ctx.lmMbAutoFocusOk(u3) === false;
+    /* new explicit timestamp refresh keeps pending reservation */
+    u2._lmWantFocusAt = Date.now() - 100;
+    const refreshed = s25.ctx.lmMbPendingUnit() === u2;
+    u2._lmWantFocusAt = Date.now() - 25000;
+    const afterExp = s25.ctx.lmMbPendingUnit() === null && s25.ctx.lmMbAutoFocusOk(u3) === true;
+    /* Living pending orientation case remains unaffected even after 25s */
+    u2.active = true; u2._lmFocusOnSpawn = false; u2._lmFocusWait = 1;
+    const livingUnexpired = s25.ctx.lmMbPendingUnit() === u2;
+    /* Late background spawn with expired dead choice keeps focus on u3 */
+    u2.active = false; u2._lmFocusOnSpawn = true; u2._lmFocusWait = 0; u2._lmWantFocusAt = Date.now() - 25000;
+    s25.ctx.lmSetMbUnit(u3.number);
+    s25.step(1);
+    check('#109 EL dead-pending reservation honors 25s expiry (24999/25000ms), refresh, living wait, and leaves focus on survivor',
+        beforeExp && refreshed && afterExp && livingUnexpired && s25.ctx.multiboxPlayerEnabled === u3.number,
+        [beforeExp, refreshed, afterExp, livingUnexpired, s25.ctx.multiboxPlayerEnabled === u3.number].join());
+}
 {
     const e = LCW.end();
     check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);

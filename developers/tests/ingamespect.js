@@ -2514,20 +2514,84 @@ for (const glow of [false, true]) {
         check('    ... first-life type 62 does not authorize auto-spawn and unit is not active',
             u._lm102Kind(62) === '' && u.active !== true);
         const cap = new DataView(Uint8Array.from(Buffer.concat([Buffer.from([99, 128, 0, 0, 0]), Buffer.from('SERVER\0Room has maximum 10 players. You can spectate.\0')])).buffer);
+        /* inside 4000ms first-join window (+500ms, +1900ms) with no notice yet: repeated manual respawn does not duplicate */
+        const reqT = u._lmLastSpawnReq;
+        u._lmLastSpawnReq = Date.now() - 500;
+        u.respawn();
+        const at500 = joins() === 2 && !u._lmManualPend();
+        u._lmLastSpawnReq = Date.now() - 1900;
+        u.respawn();
+        check('    ... explicit respawn during 4s initial pending (+500/+1900ms) sends no duplicate join or manual timer',
+            at500 && joins() === 2 && !u._lmManualPend(), [at500, joins(), u._lmManualPend()].join());
         u.handleMessage(cap);
         check('    ... capacity notice recorded cleanly before deadline timer fires',
             u._lmElSpawnNotice && u._lmElSpawnNotice.kind === 'capacity');
+        u._lmElSpawnNotice = null;
+        u._lmLastSpawnReq = Date.now() - 4001;
+        u.respawn();
+        const after4s = joins() === 3 && u._lmLastSpawnReq >= reqT;
+        /* immediately repeating inside 2s cooldown does not send a 4th join synchronously */
+        u.respawn();
+        check('    ... after 4000ms window and cooldown, explicit respawn retries once and honors 2s cooldown',
+            after4s && joins() === 3, [after4s, joins(), u._lmLastSpawnReq - reqT].join());
         const tId = u._lmElStartupTimer;
         const entry = e.timers.get(tId);
         if (entry) { e.timers.delete(tId); entry.fn(); }
         check('    ... 4000ms startup deadline warns once without opcode 102 and sends no extra join',
-            entry && entry.ms === 4000 && c.warnings.length === 1 && u.annoucementTold === true && joins() === 2,
+            entry && entry.ms === 4000 && c.warnings.length === 1 && u.annoucementTold === true && joins() === 3,
             [entry && entry.ms, c.warnings.length, joins()].join());
         u.annoucementTold = false;
         u._lmArmElStartupNotice();
         u.closeConnection();
         check('    ... closeConnection clears startup timer and notice', u._lmElStartupTimer === null && e.timers.size === 0, [u._lmElStartupTimer, e.timers.size].join());
     }
+    /* EL alive-unplaced stage, 25s expired dead focus clear in _lmAdoptOwn, and normal post-first-life auto-respawn */
+    const e2 = realEnv(), c2 = e2.ctx;
+    Object.assign(e2.LM, { play: true, integrity: false, isLegendWorld: true, serverType: 'expandingland', mapOffsetFixed: true });
+    Object.assign(c2.application, { customSkinsCache: {}, loadSkin() { } });
+    const u2 = c2.addBox();
+    if (!u2) {
+        check('EL _lmAdoptOwn fixture: player created', false);
+    } else {
+        let j2 = 0; u2.sendMessage = (v) => { if (v.getUint8(0) === 0) j2++; return true; };
+        u2.socket.readyState = 1; u2.connectionOpened = true; u2.mapOffsetFixed = true;
+        u2._lmServerType = 'expandingland';
+        u2._lmFocusOnSpawn = true; u2._lmFocusWait = 1; u2._lmWantFocusAt = Date.now() - 25000;
+        const ownId = u2.newID(501);
+        const ownCell = { id: ownId, spectator: u2.number, _lmGen: u2.connectionGeneration, removed: false, isFood: false, color: '#fff', skin: '' };
+        u2._lmOwnAdd(ownId);
+        u2._lmAdoptOwn(ownCell);
+        const expiredCleared = u2.active === true && u2._lmLife === 1 &&
+            u2._lmFocusOnSpawn === false && u2._lmFocusWait === 0 && u2._lmWantFocusAt === 0 && u2._lmFocusClaimed === true;
+        u2.mapOffsetFixed = false;
+        const stageUnplaced = u2._lmElStartupStage();
+        u2.mapOffsetFixed = true;
+        const stageAlive = u2._lmElStartupStage();
+        u2.terminate('death');
+        c2.defaultmapsettings.mbAutoRespawn = true;
+        u2._lmLastSpawnReq = Date.now() - 5000;
+        u2._lmSpawn('auto');
+        check('    ... _lmAdoptOwn clears >=25s EL expired focus, reports alive-unplaced vs alive, and normal death auto-respawn works',
+            expiredCleared && stageUnplaced === 'alive-unplaced' && stageAlive === 'alive' && j2 === 1,
+            [expiredCleared, stageUnplaced, stageAlive, j2].join());
+        u2.closeConnection();
+    }
+}
+for (const refuse of [254, 255, -1]) {
+    const e = realEnv(), c = e.ctx;
+    Object.assign(e.LM, { play: true, integrity: false, isLegendWorld: true, serverType: 'expandingland', mapOffsetFixed: true });
+    const u = c.addBox();
+    if (!u) { check('EL handshake refusal fixture ' + refuse, false); continue; }
+    const sent = [];
+    u.sendMessage = (v) => { sent.push(Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength))); return v.getUint8(0) !== refuse; };
+    u.socket.readyState = 1;
+    u.socket.onopen();
+    check('EL handshake refusal ' + refuse + ': opened=' + (refuse === -1) + ', wires=' + (refuse === 254 ? 1 : 2),
+        u.connectionOpened === (refuse === -1) && sent.length === (refuse === 254 ? 1 : 2) &&
+        (refuse === -1 ? !u.socketErrorTimer : !!u.socketErrorTimer) &&
+        sent[0].join() === '254,6,0,0,0' && (sent.length < 2 || sent[1].join() === '255,1,0,0,0') &&
+        u._lm102Kind(62) === '' && u._lm102Kind(11) === '');
+    u.closeConnection();
 }
 {
     const e = realEnv(), c = e.ctx;

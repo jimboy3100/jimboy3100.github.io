@@ -119,6 +119,7 @@ type LmElStartupStage =
     | 'spawn-not-sent'
     | 'waiting-owned-id'
     | 'waiting-owned-record'
+    | 'alive-unplaced'
     | 'alive'
     | 'dead-idle';
 /* The members spect.js keeps on a connection that are set outside its constructor (most by

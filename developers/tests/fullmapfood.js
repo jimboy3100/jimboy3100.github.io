@@ -1041,6 +1041,24 @@ reset();
         sp.onmessage({ data: msg(16, body) });
         const old = LM.indexedCells[own];
         check('EL: explicit food flags, small non-food remains non-food', old && !LM.indexedCells[g.lmUnitCellId(101, 1)].isFood && LM.indexedCells[g.lmUnitCellId(102, 1)].isFood);
+        /* tiny owned cell (size 20, flags 0): adopted on both ID-first and record-first, whereas explicit food bit rejects */
+        const uTiny = spect(2), tiny1 = g.lmUnitCellId(201, 2), tiny2 = g.lmUnitCellId(202, 2);
+        Object.assign(uTiny, { player: true, active: false, integrity: false, _lmServerType: 'expandingland', _lmAnchors: [], _lmLife: 0, sendCursor: () => { }, beforecalculation: () => { } });
+        uTiny._lmOwnAdd(tiny1);
+        uTiny.onmessage({ data: msg(16, packet([], [{ id: 201, x: 500, y: 500, size: 20, food: false }], [])) });
+        const cT1 = LM.indexedCells[tiny1];
+        const tiny1Ok = !!cT1 && !cT1.isFood && cT1._lmOwner === uTiny && uTiny.active === true && uTiny._lmLife === 1;
+        const uTiny2 = spect(3), tiny3 = g.lmUnitCellId(203, 3);
+        Object.assign(uTiny2, { player: true, active: false, integrity: false, _lmServerType: 'expandingland', _lmAnchors: [], _lmLife: 0, sendCursor: () => { }, beforecalculation: () => { } });
+        uTiny2.onmessage({ data: msg(16, packet([], [{ id: 203, x: 600, y: 600, size: 20, food: false }], [])) });
+        uTiny2._lmOwnAdd(tiny3);
+        const cT3 = LM.indexedCells[tiny3];
+        const tiny3Ok = !!cT3 && !cT3.isFood && cT3._lmOwner === uTiny2 && uTiny2.active === true && uTiny2._lmLife === 1;
+        uTiny._lmOwnAdd(tiny2);
+        uTiny.onmessage({ data: msg(16, packet([], [{ id: 202, x: 550, y: 550, size: 20, food: true }], [])) });
+        const cT2 = LM.indexedCells[tiny2];
+        check('EL: size-20 non-food cell adopted (ID-first & record-first); explicit size-20 food bit refused',
+            tiny1Ok && tiny3Ok && !!cT2 && !!cT2.isFood && !cT2._lmOwner, [tiny1Ok, tiny3Ok, cT2 && cT2.isFood].join());
         sp.handleMessage(new DataView(ab(Buffer.from([18]))));
         check('EL: live ClearAll preserves own ID but removes old observation', sp.active && sp._lmOwnsId(own) && old.removed && sp.getOwnPlayerCells().length === 0 && sp._lmResetGen === 1);
         sp._lmResetAt = Date.now() - 6000;

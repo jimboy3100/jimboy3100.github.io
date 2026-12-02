@@ -786,7 +786,7 @@ for (const how of ['terminate', 'beforecalculation']) {
  * allows, takes no focus at its spawn. A respawn that fails when it runs ends its choice, so no
  * pending choice holds a later focus back; the dead unit in focus keeps its 25 s grace. */
 {
-    const names = ['respawn() {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {',
+    const names = ['respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {',
         '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {', '_lmUnitSync(why) {', '_lmFocusTo(target, why) {'];
     const real = names.map((m) => block(sp, '    ' + m));
     const consts = ['LM_MB_SPAWN_GAP_MS', 'LM_MB_AUTORESP_FALLBACK_MS'].map((n) => (sp.match(new RegExp('^var ' + n + ' = .*;$', 'm')) || [])[0]);

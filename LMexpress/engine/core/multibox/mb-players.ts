@@ -252,9 +252,10 @@ var _lmMbPendList: LmMbUnit[] = [];
  * _lmFocusOnSpawn or _lmFocusWait), null when none. At most one: a new choice ends the others.
  * @returns {LmMbUnit | null} */
 function lmMbPendingUnit(): LmMbUnit | null {
-    var u = lmMbUnits(_lmMbPendList), f = +/** @type {number} null (the main) gives 0 */ ((window.multiboxPlayerEnabled) as number) || 0;
+    var u = lmMbUnits(_lmMbPendList), f = +/** @type {number} null (the main) gives 0 */ ((window.multiboxPlayerEnabled) as number) || 0, now = Date.now();
     for (var i = 0; i < u.length; i++) {
         var s = u[i];
+        if (!lmMbAlive(s) && s._lmServerType === 'expandingland' && s._lmWantFocusAt && now - s._lmWantFocusAt >= 25000) continue;
         if (s._lmWantFocusAt && (s._lmFocusOnSpawn || s._lmFocusWait) && +s.number !== f && !s._lmRemoved) return s;
     }
     return null;

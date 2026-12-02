@@ -67,7 +67,7 @@ function load(o) {
     need(ta >= 0 && tm >= 0 && tb >= 0, 'multibox hide step');
     need(ca >= 0 && cb >= 0, 'frame compaction');
     const compact = v4.slice(ca, cb).slice(0, v4.slice(ca, cb).lastIndexOf('/*'));
-    const methods = ['getOwnPlayerCells() {', 'beforecalculation() {', 'terminate(reason) {', 'respawn() {', '_lmSpawnReady() {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmPendBound() {', '_lmCancelAutoResp() {',
+    const methods = ['getOwnPlayerCells() {', 'beforecalculation() {', 'terminate(reason) {', 'respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmPendBound() {', '_lmCancelAutoResp() {',
         '_lmSpawnOk(kind) {', '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {', '_lmManualPend() {', '_lmFocusDrop() {',
         '_lmUnitSync(why) {', '_lmTileSync(now) {', '_lmFocusTo(target, why) {', 'calculatePlayerMassAndPosition(ownCells) {', 'recalculatePlayerMass(ownCells) {'].map((m) => need(block(sp, '    ' + m), 'spect.js ' + m));
     const deathSwitch = need(block(v4, "if ((defaultmapsettings.mbSwitchAfterDeath || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving())) && typeof spects !== 'undefined' && spects && spects.length > 0) {"), 'onPlayerDeath switch');

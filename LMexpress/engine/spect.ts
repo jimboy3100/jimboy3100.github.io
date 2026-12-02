@@ -121,6 +121,7 @@ function lmMainCentre(axis: number): number {
 /* the main connection's scale k (world units per raw unit); 1 when unknown (older core, private) */
 function lmMainScale(axis: number): number {
     var lm = window.legendmod;
+    if (lm.isLegendWorld || lm.serverType === 'expandingland') return 1;
     var k = axis ? lm._lmBorderKY : lm._lmBorderKX;
     return Number.isFinite(k) && k > 0 ? k : 1;
 }
@@ -1609,14 +1610,26 @@ class Spect {
      * (no client key) and still counted for the 2 s limit, so the hello's own spawn came late. */
     /** @returns {LmElStartupStage} */
     _lmElStartupStage(): LmElStartupStage {
-        if (this.active === true) return 'alive';
+        if (this.active === true) return this.transformReady() ? 'alive' : 'alive-unplaced';
         if (!this.isSocketOpen()) return 'socket-not-open';
         if (!this.connectionOpened || (this.integrity && (!this.clientKey || this._lmHello !== true))) return 'handshake-not-ready';
         if (!this.mapOffsetFixed) return 'no-valid-border';
-        if (this._lmDeadIdle && this._lmHasSpawned) return 'dead-idle';
+        if (this._lmDeadIdle && this._lmHasSpawned &&
+            this._lmIdleReq !== this.connectionGeneration) return 'dead-idle';
         if (this._lmSpawnGen !== this.connectionGeneration) return 'spawn-not-sent';
-        if (!this.playerCellIDs.length) return 'waiting-owned-id';
-        return 'waiting-owned-record';
+        return this.playerCellIDs.length ? 'waiting-owned-record' : 'waiting-owned-id';
+    }
+    /** @param {number} now @returns {boolean} */
+    _lmElInitialPending(now: number): boolean {
+        return this._lmServerType === 'expandingland' &&
+            !this.integrity && this.player === true && !this.active &&
+            !(this._lmLife > 0) &&
+            this.connectionGeneration > 0 &&
+            this._lmSpawnGen === this.connectionGeneration &&
+            this.isSocketOpen() &&
+            now - (this._lmLastSpawnReq || 0) >= 0 &&
+            now - (this._lmLastSpawnReq || 0) < 4000 &&
+            !this._lmElSpawnNotice;
     }
     _lmClearElStartupTimer() {
         if (this._lmElStartupTimer != null) clearTimeout(this._lmElStartupTimer);
@@ -1720,6 +1733,7 @@ class Spect {
      */
     _lmSpawn(kind: 'hello' | 'login' | 'auto' | 'manual'): boolean {
         if (!this.player || this.active) return false;
+        if (kind === 'manual' && this._lmElInitialPending(Date.now())) return false;
         if (this._lmServerType === 'expandingland' && !this.integrity) {
             if ((kind === 'hello' || kind === 'login') &&
                 this._lmSpawnGen === this.connectionGeneration) return false;
@@ -4326,6 +4340,7 @@ class Spect {
         this._lmDeadIdle = false;
         /* lifecycle: asked for (its request, refusal or new socket below write their own steps) */
         this._lmUnitSync('respawn');
+        if (this._lmElInitialPending(Date.now())) return;
         if (this.isSocketOpen() && !this._lmSpawnReady()) {
             /* open, its handshake not done: its hello (242) spawns it (a spawn now was dropped
              * without a client key and held the hello's spawn back for 2 s) */
@@ -5176,6 +5191,14 @@ class Spect {
         if (!this.active) {
             this._lmElSpawnNotice = null;
             this._lmClearElStartupTimer();
+            if (this._lmServerType === 'expandingland' &&
+                this._lmWantFocusAt &&
+                Date.now() - this._lmWantFocusAt >= 25000) {
+                this._lmFocusOnSpawn = false;
+                this._lmFocusWait = 0;
+                this._lmWantFocusAt = 0;
+                if (!this._lmSpawnedOnce) this._lmFocusClaimed = true;
+            }
             console.log('[SPECT] Player cell is active (unit ' + this.number + ')')
             this.active = true
             /* a new life of this unit (lifeGeneration) */
