@@ -328,6 +328,7 @@ interface LmSkinJob {
     sync: boolean; bmp: ImageBitmap | null; own: boolean;
     /* DrawRender._lmGlGen when it was queued: a job of an earlier context is dropped */
     gen: number;
+    decoding?: boolean;
     video?: boolean; arr?: LmSkinArray | null; url?: string; e?: LmVideoLayerState; P?: LmPixiState;
     wall?: number; src?: string; w?: number; h?: number; cover?: boolean;
 }

@@ -2245,6 +2245,92 @@ b = adopted();
         JSON.stringify({ pixiOrdAbort, pixiOrderedMiss, legacyBestEffort, pixiNickNullMiss, legacyNickNullOk, massResults }));
 }
 
+/* Async decode accounting and text-bank retirement with controlled completion. */
+{
+    class ImageFixture {}
+    const requests=[];
+    const c={HTMLImageElement:ImageFixture,WeakMap,createImageBitmap(from){
+        return new Promise((resolve,reject)=>requests.push({from,resolve,reject}));
+    }};
+    const D=vm.runInNewContext('({'+['_lmQueueSkinUpload','_lmDropSkinJob','_lmSkinStale','_lmSkinPurge'].map(n=>method(shaders,n)).join(',')+'})',c);
+    Object.assign(D,{_lmGlGen:1,_glSkinFrame:1,_lmSkinBmpMax:8,_lmSkinQueueBytesMax:1048576,
+        _lmSkinGl:()=>({}),_lmScheduleSkinUploads(){}});
+    const node=Object.assign(new ImageFixture(),{complete:true,naturalWidth:512,naturalHeight:512,width:512,height:512});
+    const tick=()=>new Promise(r=>setImmediate(r));
+    asyncChecks.push((async()=>{
+        D._lmQueueSkinUpload(node,'first',false);
+        const old=D._lmSkinPend.nodes.get(node);
+        D._lmGlGen++;
+        D._lmDropSkinJob(old);
+        D._lmQueueSkinUpload(node,'second',false);
+        check('decode: abandoned in-flight job keeps byte reservation until settlement',
+            D._lmSkinQBytes===1048576&&D._lmSkinBmpN===1&&requests.length===1&&!D._lmSkinPend.nodes.get(node));
+        const obsolete={closed:0,close(){this.closed++}};
+        requests[0].resolve(obsolete);await tick();
+        check('decode: obsolete bitmap closed and reservation released exactly once',
+            obsolete.closed===1&&D._lmSkinQBytes===0&&D._lmSkinBmpN===0);
+        D._lmDropSkinJob(old);
+        check('decode: repeated drop does not double-debit reservation',D._lmSkinQBytes===0);
+
+        D._lmSkinQueueBytesMax=32*1048576;
+        node._lmBlob={fixture:true};
+        D._lmQueueSkinUpload(node,'blob',false);
+        const blobJob=D._lmSkinPend.nodes.get(node);
+        D._lmGlGen++;D._lmDropSkinJob(blobJob);
+        delete node._lmBlob;
+        D._lmQueueSkinUpload(node,'replacement',false);
+        const current=D._lmSkinPend.nodes.get(node);
+        requests[1].reject(Error('obsolete blob'));await tick();
+        check('decode: obsolete blob rejection does not retry or poison replacement image',
+            requests.length===3&&!node._lmBmpFail&&D._lmSkinPend.nodes.get(node)===current&&D._lmSkinQBytes===1048576);
+        const bitmap={closed:0,close(){this.closed++}};
+        requests[2].resolve(bitmap);await tick();
+        check('decode: current completion retains reservation while bitmap waits for upload',
+            D._lmSkinReady.length===1&&D._lmSkinReady[0]===current&&D._lmSkinQBytes===1048576);
+        D._lmGlGen++;D._lmSkinPurge(D._lmSkinReady);
+        check('decode: context retirement releases ready bitmap and mapping immediately',
+            bitmap.closed===1&&D._lmSkinReady.length===0&&D._lmSkinQBytes===0&&!D._lmSkinPend.nodes.get(node));
+
+        D._lmQueueSkinUpload(node,'current-failure',false);
+        requests[3].reject(Error('current failure'));await tick();
+        check('decode: genuine current failure retains synchronous upload fallback',
+            node._lmBmpFail===true&&D._lmSkinBmpN===0&&D._lmSkinQBytes===0&&!D._lmSkinPend.nodes.get(node));
+    })());
+}
+{
+    const callbacks=[], gl={isContextLost:()=>true};
+    const D=vm.runInNewContext('({'+['_lmTextIdle','_lmTextAtlasDrop','_lmTextBankFree'].map(n=>method(text,n)).join(',')+'})',{
+        lmClockMs:()=>1000,setTimeout(fn){callbacks.push(fn);return callbacks.length;}
+    });
+    let count=0;
+    Object.assign(D,{_lmTextGl:()=>gl,glTextCache:new Map([['label',{}]]),_lmTextPassAt:1000});
+    D._lmTextIdle();D._lmTextIdle();callbacks[0]();
+    check('text idle: superseded timer cannot replace current idle timer',D._lmTextIdleTimer===2&&callbacks.length===2);
+    D.glTextCache.clear();D._lmTextPassAt=-5000;
+    D._lmTextAtlas={gl,banks:[{start:0,src:{destroy(){count++;}}},{start:1,src:{destroy(){throw Error('fixture');}}}],
+        layers:2,code:[0,1],alloc:{pages:[{},{}]}};
+    callbacks[1]();
+    check('text idle: lost context still releases Pixi sources, one failure cannot prevent other bank cleanup',
+        count===1&&D._lmTextAtlas===null&&D._lmTextIdleTimer===0);
+}
+/* CPU decode results may outlive their URL reservation as well. */
+{
+    const appSource=R('LMexpress/engine/core/app/app-skins.js');
+    const A=vm.runInNewContext('({'+['_lmSkinJobDropOne','_lmSkinJobRun'].map(n=>method(appSource,n)).join(',')+'})');
+    const url='fixture', cache={}, old={url,img:cache,obj:{old:true}}, current={url,img:cache,obj:{current:true}};
+    const made=[];
+    Object.assign(A,{_lmSkinDecodeWait:[old],_lmSkinJobs:[current],_lmSkinJobMap:new Map([[url,current]]),
+        _pendingSkinLoads:new Set([url]),_lmSkinCanvases:(u)=>made.push(u)});
+    A._lmSkinJobDropOne(old);
+    check('CPU decode: obsolete removal cannot clear replacement URL reservation',
+        A._lmSkinDecodeWait.length===0&&A._lmSkinJobMap.get(url)===current&&A._pendingSkinLoads.has(url));
+    A._lmSkinJobRun(old);
+    check('CPU decode: obsolete ready job cannot publish an image or enqueue its canvases',
+        !cache[url]&&made.length===0&&A._pendingSkinLoads.has(url));
+    A._lmSkinJobRun(current);
+    check('CPU decode: current job publishes once and releases reservation',
+        cache[url]===current.obj&&made.join()===url&&!A._pendingSkinLoads.has(url)&&!A._lmSkinJobMap.has(url));
+}
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
     process.exit(failed ? 1 : 0);

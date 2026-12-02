@@ -1095,8 +1095,10 @@
             if (k >= 0) this._lmSkinDecodeWait.splice(k, 1);
             k = this._lmSkinJobs.indexOf(job);
             if (k >= 0) this._lmSkinJobs.splice(k, 1);
-            if (this._lmSkinJobMap.get(job.url) === job) this._lmSkinJobMap.delete(job.url);
-            if (this._pendingSkinLoads) this._pendingSkinLoads.delete(job.url);
+            if (this._lmSkinJobMap.get(job.url) === job) {
+                this._lmSkinJobMap.delete(job.url);
+                if (this._pendingSkinLoads) this._pendingSkinLoads.delete(job.url);
+            }
         },
         _lmSkinDecodeNext() {
             var wait = this._lmSkinDecodeWait;
@@ -1168,7 +1170,10 @@
         /* what processOnLoad did right away before: publish the image, then its canvases */
         _lmSkinJobRun(job) {
             var url = job.url, img = job.img;
-            if (this._lmSkinJobMap && this._lmSkinJobMap.get(url) === job) this._lmSkinJobMap.delete(url);
+            if (this._lmSkinJobMap) {
+                if (this._lmSkinJobMap.get(url) !== job) return;
+                this._lmSkinJobMap.delete(url);
+            }
             if (this._pendingSkinLoads) this._pendingSkinLoads.delete(url);
             if (img) {
                 img[url] = job.obj;

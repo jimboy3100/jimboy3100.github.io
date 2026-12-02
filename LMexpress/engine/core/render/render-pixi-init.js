@@ -301,6 +301,7 @@
          * dropped (_lmGlGen) */
         _lmPixiCachesReset() {
             this._lmGlGen = (this._lmGlGen || 0) + 1;
+            if (this._lmSkinReady && typeof this._lmSkinPurge === 'function') this._lmSkinPurge(this._lmSkinReady);
             this.glSkinArray = null;
             this.glSkinArray2 = null;
             this._lmSkinSrc = null;
@@ -648,6 +649,7 @@
                 if (typeof this._lmPixiOwnRetire === 'function') this._lmPixiOwnRetire(P);
                 this._lmGlLost = true;
                 this._lmGlGen = (this._lmGlGen || 0) + 1;
+                if (this._lmSkinReady && typeof this._lmSkinPurge === 'function') this._lmSkinPurge(this._lmSkinReady);
             }
             return true;
         },
@@ -669,6 +671,7 @@
                 if (self._lmPixi !== P || P.state === 'off' || P.unwatchLoss !== unwatch || !P.lost) return;
                 if (P.gl && P.gl.isContextLost && P.gl.isContextLost()) return;
                 self._lmGlGen = (self._lmGlGen || 0) + 1;
+                if (self._lmSkinReady && typeof self._lmSkinPurge === 'function') self._lmSkinPurge(self._lmSkinReady);
                 try {
                     if (P.text) self._lmPixiTextReset();
                     if (P.skins) self._lmPixiSkinsReset();

@@ -49,6 +49,9 @@
         /* the text caches of a new context (initWebGL does the same for gl) */
         _lmPixiTextReset() {
             var P = this._lmPixi;
+            if (this._lmTextIdleTimer) clearTimeout(this._lmTextIdleTimer);
+            this._lmTextIdleTimer = 0;
+            this._lmTextIdleDraining = false;
             var freeMap = function (map, self) {
                 if (!map) return;
                 map.forEach(function (e) {

@@ -481,8 +481,9 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
         T.getOrCreateTextTexture('last', F3, '#fff', '#000', 10);
         log.length = 0;
         T._lmTextPassAt = 0;
+        const finalBankId = a.banks[0].tex.id;
         for (let k = 0; k < 20 && T.glTextCache.size; k++) T._lmTextIdle();
-        check('atlas banks: the text pass stops: the atlas and its banks are deleted', T._lmTextAtlas === null && log.indexOf('del ' + a.banks[0].tex.id) >= 0);
+        check('atlas banks: the text pass stops: the atlas and its banks are deleted', T._lmTextAtlas === null && a.banks.length === 0 && log.indexOf('del ' + finalBankId) >= 0);
     } finally { Date.now = realNow; performance.now = realPerf; }
 }
 

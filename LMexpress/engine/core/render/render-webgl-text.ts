@@ -268,10 +268,16 @@
             var bank = a.banks.pop();
             if (!bank) return;
             var gl = this._lmTextGl();
-            if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
-                if (bank.sync) gl.deleteSync(bank.sync);
-                this._lmTextBankFree(gl, bank);
+            // Pixi sources must be destroyed even when the underlying GL
+            // context is already lost. Raw GL objects belong to that context.
+            var live = gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost());
+            if (live && gl && bank.sync) {
+                try { gl.deleteSync(bank.sync); } catch (e) { }
             }
+            try {
+                if (bank.src) bank.src.destroy();
+                else if (live && gl) this._lmTextBankFree(gl, bank);
+            } catch (e) { }
             a.layers = bank.start;
             a.code.length = bank.start;
             if (a.alloc.pages.length > bank.start) a.alloc.pages.length = bank.start;
@@ -1105,7 +1111,10 @@
             }
             if (!this._lmTextIdleTimer && ((pool && pool.size) || (cache && cache.size))) {
                 var self = this;
-                this._lmTextIdleTimer = setTimeout(function () { self._lmTextIdle(); }, 2000);
+                var timer = setTimeout(function () {
+                    if (self._lmTextIdleTimer === timer) self._lmTextIdle();
+                }, 2000);
+                this._lmTextIdleTimer = timer;
             }
         },
         /* the WebGL text pass has not run for 2 s (Canvas2D renderer, WebGL off, no game):
@@ -1118,7 +1127,10 @@
             if (lmClockMs() - (this._lmTextPassAt || 0) < 2000) {
                 this._lmTextIdleDraining = false;
                 if ((pool && pool.size) || (cache && cache.size)) {
-                    this._lmTextIdleTimer = setTimeout(function () { self._lmTextIdle(); }, 2000);
+                    var timer = setTimeout(function () {
+                        if (self._lmTextIdleTimer === timer) self._lmTextIdle();
+                    }, 2000);
+                    this._lmTextIdleTimer = timer;
                 }
                 return;
             }
@@ -1143,12 +1155,10 @@
             this._lmTextIdleDraining = !!((pool && pool.size) || (cache && cache.size));
             var atl = this._lmTextAtlas;
             if (!this._lmTextIdleDraining && atl) {
-                /* nothing left in it: the atlas texture goes too */
+                /* Nothing left in it: release all banks using the same
+                 * owner as normal bank shrink, including lost Pixi sources. */
+                while (atl.banks.length) this._lmTextAtlasDrop(atl);
                 if (live && atl.gl === gl) {
-                    for (var b = 0; b < atl.banks.length; b++) {
-                        if (atl.banks[b].sync) gl.deleteSync(atl.banks[b].sync);
-                        this._lmTextBankFree(gl, atl.banks[b]);
-                    }
                     if (atl.upTex) gl.deleteTexture(atl.upTex);
                     if (atl.upFb) gl.deleteFramebuffer(atl.upFb);
                     if (atl.stage && atl.stage.tex) gl.deleteTexture(atl.stage.tex);
@@ -1157,7 +1167,10 @@
                 this._lmTextAtlas = null;
             }
             if (this._lmTextIdleDraining) {
-                this._lmTextIdleTimer = setTimeout(function () { self._lmTextIdle(); }, 50);
+                var drainTimer = setTimeout(function () {
+                    if (self._lmTextIdleTimer === drainTimer) self._lmTextIdle();
+                }, 50);
+                this._lmTextIdleTimer = drainTimer;
             }
         },
         drawWebGLTextQuad(texEntry, worldX, worldY, offsetY, targetWorldH, z) {

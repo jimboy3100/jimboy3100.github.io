@@ -1174,12 +1174,16 @@
                         /* counted as "contextLost" until a context is back */
                         _self._lmGlLost = true;
                         _self._lmGlGen = (_self._lmGlGen || 0) + 1;
+                        if (_self._lmSkinReady)
+                            _self._lmSkinPurge(_self._lmSkinReady);
                     }, false);
                     this.glCanvas.addEventListener('webglcontextrestored', function () {
                         if (_cv !== _self.glCanvas)
                             return;
                         console.log('[LegendMod WebGL] Context restored — re-initializing');
                         _self._lmGlGen = (_self._lmGlGen || 0) + 1;
+                        if (_self._lmSkinReady)
+                            _self._lmSkinPurge(_self._lmSkinReady);
                         _self.gl = null;
                         _self.glSkinMap = {};
                         _self._glSkinLayers = null;
@@ -1753,12 +1757,22 @@
             };
             this._lmSkinBmpN = (this._lmSkinBmpN || 0) + 1;
             this._lmSkinQBytes = (this._lmSkinQBytes || 0) + bytes;
-            var p = src._lmBlob ? make(src._lmBlob).catch(function () { return make(src); }) : make(src);
+            job.decoding = true;
+            function current() {
+                return job.gen === self._lmGlGen && pend.nodes.get(node) === job &&
+                    self._lmSkinPend === pend && !self._lmSkinStale(job) && !!self._lmSkinGl(true);
+            }
+            var p = src._lmBlob ? make(src._lmBlob).catch(function (error) {
+                if (!current())
+                    throw error;
+                return make(src);
+            }) : make(src);
             p.then(function (bmp) {
                 self._lmSkinBmpN--;
+                job.decoding = false;
                 /* no context, the context was lost (or lost and restored) while it decoded, or no
                  * draw asked for it lately: closed now, not kept in the queue (the next draw asks again) */
-                if (!self._lmSkinGl(true) || job.gen !== self._lmGlGen || self._lmSkinStale(job)) {
+                if (!current()) {
                     self._lmDropSkinJob(job);
                     try {
                         bmp.close();
@@ -1771,8 +1785,11 @@
                 self._lmScheduleSkinUploads();
             }, function () {
                 self._lmSkinBmpN--;
-                /* undecodable here: the next draw queues the upload from the picture */
-                node._lmBmpFail = true;
+                job.decoding = false;
+                /* An obsolete failure must not disable bitmap decoding for
+                 * a replacement job on the current context. */
+                if (current())
+                    node._lmBmpFail = true;
                 self._lmDropSkinJob(job);
             });
             return true;
@@ -1783,7 +1800,9 @@
                     job.e.pending = null;
                 return;
             }
-            if (job.bytes) {
+            // Removing a pending-map entry cannot cancel createImageBitmap.
+            // Keep its reservation until the underlying decode settles.
+            if (job.bytes && !job.decoding) {
                 this._lmSkinQBytes -= job.bytes;
                 job.bytes = 0;
             }
@@ -1903,14 +1922,18 @@
                             return;
                         }
                         ctx.save();
-                        ctx.clearRect(0, 0, size, size);
-                        if (job.clip) {
-                            ctx.beginPath();
-                            ctx.arc(size / 2, size / 2, size / 2, 0, 2 * Math.PI, false);
-                            ctx.clip();
+                        try {
+                            ctx.clearRect(0, 0, size, size);
+                            if (job.clip) {
+                                ctx.beginPath();
+                                ctx.arc(size / 2, size / 2, size / 2, 0, 2 * Math.PI, false);
+                                ctx.clip();
+                            }
+                            ctx.drawImage(bmp, 0, 0, size, size);
                         }
-                        ctx.drawImage(bmp, 0, 0, size, size);
-                        ctx.restore();
+                        finally {
+                            ctx.restore();
+                        }
                     }
                     try {
                         /* a canvas without an image: the canvas itself, at the layer size (as the synchronous upload) */
