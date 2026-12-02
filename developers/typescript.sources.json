@@ -680,6 +680,10 @@
     {
       "source": "LMexpress/engine/core/render/render-pixi-text.ts",
       "output": "LMexpress/engine/core/render/render-pixi-text.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-pixi-cells.ts",
+      "output": "LMexpress/engine/core/render/render-pixi-cells.js"
     }
   ]
 }

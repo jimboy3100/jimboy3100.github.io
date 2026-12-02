@@ -1090,7 +1090,7 @@ check('JI-1: jelly index lists uploaded from fillFrom / strokeFrom to fillTo / s
     JP.jellyFill.geom.indexCount === 40 && JD._glJellyIdxCells === 4,
     ji1 + ' | ' + ji2 + ' | ' + jup.join(' '));
 check('JI-1: a jelly pack whose labels send the frame to Canvas2D (PIXI_TODO) is not submitted: every index list is built and uploaded again next frame',
-    /var jn = this\._lmJellyPack\(cellsArray\);[\s\S]{0,500}?this\._lmGlWhy = this\.GLW\.PIXI_TODO;\s+(?:\/\*[^*]*\*\/\s+)?this\._glJellyIdxCells = 0;\s+return false;\s+\}\s+if \(jn > 0\) this\._lmPixiJellySubmit\(P, ordJ\);/.test(pcells));
+    /var jn = this\._lmJellyPack\(cellsArray\);[\s\S]{0,500}?this\._lmGlWhy = this\.GLW\.PIXI_TODO;\s+(?:\/\*[^*]*\*\/\s+)?this\._glJellyIdxCells = 0;\s+return false;\s+\}\s+if \(jn > 0\)\s+this\._lmPixiJellySubmit\(P, ordJ\);/.test(pcells));
 /* the ordered mode (P7, render-pixi-cells.js): tried only for the reasons of the cell order */
 const OD = page('?renderer=pixi', makeStorage()).dr;
 OD.GLW = { ALPHA: 8, CONTOURS: 6, REPLAY: 9, SHADOWS: 27, COVERED: 14, COVER_TEAM: 22, COVER_LABELS: 26, MB_SHADOW: 11, MERGE: 13, CHAT_NEW: 15, OWN_LABEL: 16, CINEMATIC: 18 };

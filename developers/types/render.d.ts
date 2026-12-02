@@ -363,7 +363,7 @@ interface LmPixiState {
 /* PixiJS 8 world-renderer contract. The vendored classic-script API is
  * asserted at its existing window.PIXI boundary. These are structural
  * types for the members actually used here, not full vendor declarations. */
-type LmPixiWorldFormat = 'float32' | 'float32x2' | 'float32x4';
+type LmPixiWorldFormat = 'float32' | 'float32x2' | 'float32x3' | 'float32x4';
 type LmPixiWorldData = Float32Array | Uint32Array;
 interface LmPixiWorldBuffer<T extends LmPixiWorldData> {
     data: T;
@@ -506,6 +506,75 @@ interface LmPixiTextState extends LmPixiState {
     textOwnSegs: LmPixiTextRun[] | null; textOwnData?: Float32Array | null;
     textTo?: LmPixiTextTarget | null; textOwner?: { tAlpha: number } | null;
     ringOneN: number;
+}
+/* Shared Pixi cell geometry and resource contracts. */
+interface LmPixiCellShader extends LmPixiWorldShader {
+    resources: Record<string, LmPixiSource | LmPixiWorldUniformGroup<object>>;
+}
+interface LmPixiCellMesh extends Omit<LmPixiWorldMesh, 'state'> {
+    shader: LmPixiCellShader; state: LmPixiTextDrawState;
+}
+interface LmPixiCellUniforms extends LmPixiWorldView {
+    u_virusExtraRadius: number; u_contour: Float32Array; u_virusStrokeWidth: number;
+    u_virusSpikesEnabled: number; u_virusSpikesRatio: number; u_virusSpikesSize: number;
+    u_virusGlowEnabled: number; u_virusGlowSize: number; u_virusGlowColor: Float32Array;
+}
+interface LmPixiSlotContext extends CanvasRenderingContext2D { _lmPxSlot: boolean; _lmPxOx: number; _lmPxOy: number }
+interface LmPixiSlotSource extends LmPixiSource { update(): void }
+interface LmPixiSlotTexture { destroyed?: boolean; destroy(source?: boolean): void }
+interface LmPixiSlotSprite extends LmPixiWorldNode {
+    texture: LmPixiSlotTexture; destroyed?: boolean; destroy(): void;
+    x: number; y: number; width: number; height: number;
+}
+interface LmPixiRasterSlot {
+    canvas: HTMLCanvasElement | null; ctx: LmPixiSlotContext | null; src: LmPixiSlotSource | null;
+    sprite: LmPixiSlotSprite | null; cw: number; ch: number; uw: number; uh: number;
+    lastF?: number; used?: boolean; ox?: number; oy?: number;
+}
+interface LmPixiReplayFilter { antialias: 'inherit'; matrix: number[] }
+interface LmPixiReplayArea { width: number; height: number }
+interface LmPixiCellContainer extends LmPixiWorldContainer { filters: (LmPixiReplayFilter | undefined)[] | null; filterArea: LmPixiReplayArea | null | undefined }
+interface LmPixiCellApi extends Omit<LmPixiTextApi, 'Shader' | 'Mesh' | 'Sprite'> {
+    Shader: new (options: { glProgram: LmPixiWorldProgram; resources: LmPixiCellShader['resources'] }) => LmPixiCellShader;
+    Mesh: new (options: { geometry: LmPixiWorldGeometry; shader: LmPixiCellShader }) => LmPixiCellMesh;
+    CanvasSource: new (options: { resource: HTMLCanvasElement; width: number; height: number; resolution: number; autoGarbageCollect: boolean }) => LmPixiSlotSource;
+    Texture: new (options: { source: LmPixiSlotSource }) => LmPixiSlotTexture;
+    Sprite: new (texture: LmPixiSlotTexture) => LmPixiSlotSprite;
+    ColorMatrixFilter: new () => LmPixiReplayFilter;
+    Rectangle: new (x: number, y: number, w: number, h: number) => LmPixiReplayArea;
+}
+interface LmPixiIndexedArena { indexed: true; geom: LmPixiWorldGeometry }
+interface LmPixiCellRun<A = LmPixiTextArena> {
+    A: A; shader: LmPixiCellShader; state: LmPixiTextDrawState;
+    base: number; n: number; rc: LmPixiWorldNode;
+}
+interface LmPixiJellyBatch {
+    mesh: LmPixiCellMesh; geom: LmPixiWorldGeometry;
+    vb: LmPixiWorldBuffer<Float32Array>; ib: LmPixiWorldBuffer<Uint32Array>;
+}
+interface LmPixiBodyRuns { body: LmPixiCellRun; glow: LmPixiCellRun }
+interface LmPixiJellyRuns { fill: LmPixiCellRun<LmPixiIndexedArena>; band: LmPixiCellRun<LmPixiIndexedArena> }
+interface LmPixiOrderedState {
+    from: number; to: number; fl: number; tb: Float64Array; tn: number; bb: Float64Array; bn: number;
+    tu: number[]; bu: number[]; sh: boolean; ring: boolean; shD: Float32Array; shN: number; shC: number[] | null;
+    shBlur: number; shOx: number; shOy: number; px: number; segN: number; sdN: number; slotN: number;
+    t: DOMMatrix | null; jelly?: boolean;
+}
+interface LmPixiCellState extends LmPixiTextState {
+    layers: { text: LmPixiCellContainer; cells: LmPixiWorldContainer; bands: LmPixiCellContainer };
+    parts: LmPixiWorldNode[]; cellMax: number; cellData: Float32Array; cellQuad: LmPixiWorldBuffer<Float32Array>;
+    cellBuf: LmPixiWorldBuffer<Float32Array>; cellGeom: LmPixiWorldGeometry;
+    cells: LmPixiCellMesh; cellsGlow: LmPixiCellMesh; cellU: LmPixiWorldUniformGroup<LmPixiCellUniforms>;
+    skinNone: LmPixiSource; skins: boolean; jelly: boolean; jellyU: LmPixiWorldUniformGroup<LmPixiWorldView>;
+    jellyFill: LmPixiJellyBatch; jellyBand: LmPixiJellyBatch;
+    ringQuad: LmPixiWorldBuffer<Float32Array>; bandData: Float32Array; bandBuf: LmPixiWorldBuffer<Float32Array>;
+    bandGeom: LmPixiWorldGeometry; bandU: LmPixiWorldUniformGroup<LmPixiWorldView>; bands: LmPixiCellMesh;
+    fx?: unknown; fxOk?: boolean; fxProg: { sdisc: LmPixiWorldProgram };
+    fxQuad: LmPixiWorldBuffer<Float32Array>; fxDisc: LmPixiWorldUniformGroup<object>; fxDiscF: LmPixiWorldUniformGroup<object>;
+    ordFrames?: number; ordSh?: LmPixiCellRun[]; ordShSh: LmPixiCellShader[];
+    ordSegs?: LmPixiBodyRuns[]; ordJSegs?: LmPixiJellyRuns[];
+    replayF?: LmPixiReplayFilter; replayArea?: LmPixiReplayArea;
+    slots?: LmPixiRasterSlot[]; mbRing?: { mesh: LmPixiWorldNode };
 }
 type LmGlWhyCodes = {
     WEBGL: number; OFF: number; RESET: number; NOT_READY: number; SEL_RING: number; NO_CELLS: number; CONTOURS: number;
@@ -1038,8 +1107,8 @@ interface DrawRender {
     _lmPixiFreeOwnedDraws?(P: LmPixiState): void;
     _lmPixiCanvasTexture?(canvas: HTMLCanvasElement, w: number, h: number): { src: LmPixiSource, tex: unknown };
     _lmPixiBridgeFree?(B: unknown): void;
-    _lmPixiSlotFree?(S: unknown): void;
-    _lmPixiRasterResize?(S: unknown, X: unknown, nw: number, nh: number): void;
+    _lmPixiSlotFree?(S: LmPixiRasterSlot): void;
+    _lmPixiRasterResize?(S: LmPixiRasterSlot, X: LmPixiCellApi, nw: number, nh: number): void;
     /* ?renderer= of the page (or an old stored choice, once; null: the Settings switch decides); PixiJS failed on this page */
     _lmPixiPick: boolean | null | undefined;
     /* ?renderer= of this page: 'pixi', 'webgl', 'canvas' or '' (read once, never stored) */
@@ -1084,18 +1153,39 @@ interface DrawRender {
     _lmOppBand(cell: LmCell): string | null;
     /* the frame PixiJS drew the bands in (Cell.draw leaves them out then) */
     _lmOppBandsAt: number | undefined;
+    _lmPixiCellsBuild(P: LmPixiCellState): void;
+    _lmPixiJellyBuild(P: LmPixiCellState): void;
+    _lmPixiBandsBuild(P: LmPixiCellState): void;
+    _lmPixiBands(cells: ArrayLike<LmCell | null | undefined>, jelly: boolean): void;
+    _lmPixiJellyUpload<T extends LmPixiWorldData>(buf: LmPixiWorldBuffer<T>, data: T, from: number, to: number, geom?: LmPixiWorldGeometry): void;
+    _lmPxUnloadPrivateBuffers(geom: LmPixiWorldGeometry, vb?: LmPixiWorldBuffer<LmPixiWorldData> | null, ib?: LmPixiWorldBuffer<LmPixiWorldData> | null): void;
+    _lmPixiJellySubmit(P: LmPixiCellState, ord: boolean): void;
+    _lmPixiSkinsMake(): void; _lmPixiSkinsReset(): void;
+    _lmSkinPutGl?: WebGL2RenderingContext | null;
+    _lmPixiOrdOk(): boolean; _lmPixiOrdBegin(P: LmPixiCellState): LmPixiOrderedState;
+    _lmPxOne?: (LmCell | null)[]; _lmPxStrict?: boolean;
+    _lmPixiOrdText(O: LmPixiOrderedState, m0: number): void;
+    _lmPxBoxHit(b: Float64Array, n: number, u: number[] | Float64Array, x0: number, y0: number, x1: number, y1: number): boolean;
+    _lmPixiOrdAdd(c: LmCell): void; _lmPixiOrdEmit(): void; _lmPixiOrdFlush(): void;
+    _lmPixiOrdSeg(P: LmPixiCellState, k: number): LmPixiBodyRuns;
+    _lmPixiOrdJSeg(P: LmPixiCellState, k: number): LmPixiJellyRuns;
+    _lmPixiOrdShRun(P: LmPixiCellState): LmPixiCellRun;
+    _lmPixiReplayMatrix(): number[] | null; _lmPixiReplay(P: LmPixiCellState): void;
+    _lmPixiSlotAdd(c: LmCell): void; _lmPixiSlotsSync(P: LmPixiCellState): void;
+    _lmPixiFxView(P: LmPixiCellState): void; _lmPixiFxClose(): void; _lmPixiMbRings(): void;
     _lmPixiTextBuild(P: LmPixiTextState): void;
     _lmPixiTextReset(): void;
     _lmPixiTextMesh(P: LmPixiTextState, depth: boolean, ownSrc?: LmPixiSource): LmPixiTextRun;
     drawPixiTextPass(cellsArray: ArrayLike<LmCell | null | undefined>, ord?: boolean): boolean;
-    _lmPxArena(P: LmPixiTextState, name: string, stride: number, attrs: Record<string, [number, LmPixiWorldFormat]>, quad: [string, LmPixiWorldBuffer<Float32Array>]): LmPixiTextArena;
+    _lmPxArena(P: LmPixiTextState, name: string, stride: number, attrs: Record<string, [number, LmPixiWorldFormat]>, quad: [string, LmPixiWorldBuffer<Float32Array>], buf?: LmPixiWorldBuffer<Float32Array>, data?: Float32Array): LmPixiTextArena;
     _lmPxRun(A: LmPixiTextArena, shader: LmPixiTextShader, state: LmPixiTextDrawState): LmPixiTextBaseRun;
+    _lmPxRun<A extends LmPixiTextArena | LmPixiIndexedArena>(A: A, shader: LmPixiCellShader, state: LmPixiTextDrawState): LmPixiCellRun<A>;
     _lmPxArenaPut(A: LmPixiTextArena, data: Float32Array, from: number, n: number): number;
     _lmPxRestart(P: LmPixiState, container: LmPixiWorldContainer): void;
     _lmPxAdd(container: LmPixiWorldContainer, child: LmPixiWorldNode): void;
     _lmPxOrdOn: boolean; _lmPxFlip?: boolean;
-    _lmPxO?: { tb: Float64Array; tn: number; tu: Float64Array; px: number } | null;
-    _lmPxBoxPut(b: Float64Array, k: number, u: Float64Array, x0: number, y0: number, x1: number, y1: number): Float64Array;
+    _lmPxO?: LmPixiOrderedState | null;
+    _lmPxBoxPut(b: Float64Array, k: number, u: number[] | Float64Array, x0: number, y0: number, x1: number, y1: number): Float64Array;
     _lmPixiOrdBefore(): void;
     _lmPixiOrdPass(cells: ArrayLike<LmCell | null | undefined>): void;
     _lmPixiTextReady(): boolean;
@@ -1427,7 +1517,7 @@ interface DrawRender {
     initWebGLJellyRenderer(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram): void;
     ensureWebGLJellyCapacity(needFill: number, needStroke: number, needDraws: number, needFillIdx: number, needStrokeIdx: number, observe?: boolean): boolean;
     _lmJellyCapacityTarget(cap: number, need: number, floor: number, slot: number, observe: boolean): number;
-    _lmJellyCapacityWindows?: ({ cap: number; first: number; last: number; peak: number } | undefined)[];
+    _lmJellyCapacityWindows?: ({ cap: number; first: number; last: number; peak: number } | undefined)[] | undefined;
     /* the perimeter of a jelly body packed: cell._lmJp while it matches cell.points (Cell.jellySync),
      * else the points copied into _lmJellyScratchXY; read only, the count is cell.points.length */
     _lmJellyPacked(cell: LmCell): LmJellyPacked;
