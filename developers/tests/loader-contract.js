@@ -212,7 +212,7 @@ function verifyBootBarrier() {
     function runPlayBoot(opts) {
         opts = opts || {};
         let gone = false, mainMenu = !!opts.mainMenu, intervals = [], timeouts = [], appended = 0, button, reloads = 0;
-        const session = {};
+        const session = {}, tags = []; let clock = 0;
         const listeners = {}, textEl = { textContent: '' }, barEl = { style: {} }, fileEl = { textContent: '', parentNode: opts.detached ? null : { appendChild(el) { appended++; button = el; } } };
         const bootEl = {
             id: 'lm-boot', style: {}, isConnected: !opts.disconnected, parentNode: { removeChild() { gone = true; } },
@@ -222,11 +222,13 @@ function verifyBootBarrier() {
         const pctx = {
             URL, Math, JSON, String, Number, localStorage: { getItem: () => null, setItem() { } },
             navigator: { language: 'en-US' }, location: { href: 'https://www.legendmod.ml/play.html', reload() { reloads++; } },
-            sessionStorage: { setItem(k,v) { session[k] = v; } },
+            sessionStorage: { setItem(k,v) { session[k] = v; }, removeItem(k) { delete session[k]; } },
+            performance: { now: () => clock },
             setInterval(fn) { const h = { fn }; intervals.push(h); return h; }, clearInterval(h) { if (h) h.fn = null; },
             setTimeout(fn) { const h = { fn }; timeouts.push(h); return h; }, clearTimeout(h) { if (h) h.fn = null; },
             lmT: (k, v) => k + (v !== undefined ? ':' + v : ''),
             document: {
+                scripts: tags,
                 documentElement: { appendChild() { } },
                 createElement: (t) => (t === 'button' ? { style: {}, onclick: null, textContent: '' } : bootEl),
                 addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
@@ -234,12 +236,16 @@ function verifyBootBarrier() {
                 getElementById: (id) => (id === 'main-menu' && mainMenu ? {} : null)
             }
         };
+        pctx.LM = { boot: { initState: opts.mainMenu ? 'ready' : 'idle' } };
         pctx.window = pctx;
         vm.runInNewContext(bootCode[1], pctx);
         return {
-            pctx, bootEl, textEl, fileEl, session, button: () => button, reloads: () => reloads,
+            pctx, bootEl, textEl, barEl, fileEl, session, button: () => button, reloads: () => reloads,
             appended: () => appended, gone: () => gone,
-            fire(type, src, isAsync, optional) { (listeners[type] || []).slice().forEach((fn) => fn({ type, target: { tagName: 'SCRIPT', src, async: !!isAsync, hasAttribute: k => k === 'data-optional' && !!optional } })); },
+            add(src, isAsync, optional) { const t = { tagName: 'SCRIPT', src, async: !!isAsync, hasAttribute: k => k === 'data-optional' && !!optional }; tags.push(t); return t; },
+            fire(type, src, isAsync, optional) { const target = typeof src === 'string' ? this.add(src, isAsync, optional) : src; (listeners[type] || []).slice().forEach(fn => fn({ type, target })); },
+            tickInterval(ms) { clock += ms || 0; intervals.forEach(t => { if (t.fn) t.fn(); }); },
+            dcl() { (listeners.DOMContentLoaded || []).slice().forEach(fn => fn()); },
             tickTimeout() { timeouts.slice().forEach((t) => { if (t.fn) { const f = t.fn; t.fn = null; f(); } }); }
         };
     }
@@ -266,6 +272,32 @@ function verifyBootBarrier() {
     errors.fire('load', 'https://www.legendmod.ml/LMexpress/modules/profile/profile-sync.js?v=3.709', false);
     errors.tickTimeout();
     assert.equal(errors.fileEl.textContent, 'init.js, dom-setup.js');
+    const progress = runPlayBoot({ mainMenu: true });
+    progress.pctx.LM.boot.initState = 'running';
+    const first = progress.add('https://www.legendmod.ml/LMexpress/engine/a.js?v=1');
+    const second = progress.add('https://www.legendmod.ml/LMexpress/engine/b.js?v=1');
+    progress.fire('load', first); progress.fire('load', first);
+    assert.equal(progress.pctx._lmBootStatus.loaded, 1, 'same tag event counted once');
+    assert.equal(progress.pctx._lmBootStatus.pending, 1);
+    progress.tickInterval(); assert.notEqual(progress.bootEl.style.opacity, '0', 'menu alone is not ready');
+    progress.pctx.LM.boot.initState = 'ready'; progress.tickInterval();
+    assert.notEqual(progress.bootEl.style.opacity, '0', 'ready state cannot hide pending required script');
+    progress.fire('load', second); progress.tickInterval();
+    assert.equal(progress.pctx._lmBootStatus.stage, 'ready');
+    assert.equal(progress.barEl.style.width, '100%');
+    assert.equal(progress.pctx._lmBootStatus.loaded, 2);
+    assert.equal(JSON.parse(progress.session['lmx-boot-resources']).stage, 'ready');
+    const slow = runPlayBoot();
+    const a = slow.add('https://www.legendmod.ml/LMexpress/engine/slow.js?v=1');
+    slow.dcl(); slow.tickInterval(20000);
+    assert.equal(slow.appended(), 0, 'not stalled while inside inactivity budget');
+    slow.fire('load', a); slow.tickInterval(20000);
+    assert.equal(slow.appended(), 0, 'new required completion extends inactivity budget');
+    slow.tickInterval(10000); assert.equal(slow.appended(), 1);
+    const timed = runPlayBoot(); timed.add('https://www.legendmod.ml/LMexpress/engine/pending.js?secret=hidden'); timed.tickTimeout();
+    assert.equal(timed.pctx._lmBootStatus.stage, 'stalled');
+    assert.equal(timed.pctx._lmBootStatus.pending, 1);
+    assert(!timed.session['lmx-boot-resources'].includes('secret=hidden'));
     const detached = runPlayBoot({ mainMenu: false, detached: true });
     detached.tickTimeout();
     assert.equal(detached.appended(), 0, 'detached host guard avoids null appendChild throw');

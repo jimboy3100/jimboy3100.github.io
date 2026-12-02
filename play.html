@@ -62,7 +62,7 @@
                 '<div style="font-size:26px;font-weight:700;letter-spacing:1px;">Legend Mod</div>' +
                 '<div id="lm-boot-text" style="margin:10px 0 12px;opacity:.85;"></div>' +
                 '<div style="height:6px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden;">' +
-                '<div id="lm-boot-bar" style="height:100%;width:3%;border-radius:3px;background:#01d9cc;transition:width .25s;"></div></div>' +
+                '<div id="lm-boot-bar" style="height:100%;width:0%;border-radius:3px;background:#01d9cc;transition:width .25s;"></div></div>' +
                 '<div id="lm-boot-file" style="margin-top:8px;font-size:12px;opacity:.6;min-height:18px;word-break:break-all;"></div></div>';
             document.documentElement.appendChild(boot);
             var bar = boot.querySelector('#lm-boot-bar');
@@ -85,61 +85,114 @@
                 if (/^#[0-9a-f]{3,8}$/i.test(th.menuPanelColor || '')) boot.style.background = th.menuPanelColor;
                 if (/^#[0-9a-f]{3,8}$/i.test(th.menuMainColor || '')) bar.style.background = th.menuMainColor;
             } catch (e) { }
-            /* the number of scripts the last load had (the first load guesses) */
-            var total = 40, done = 0, failed = 0, gone = false, failures = [];
-            var launchHref = location.href;
-            var retrying = false, inertBody = null;
-            try { total = +localStorage.getItem('lmBootScripts') || 40; } catch (e) { }
+            /* Actual discovered required scripts, not a previous visit's guessed total. */
+            var scripts = new Map(), gone = false, stuck = false, parsed = false;
+            var launchHref = location.href, retrying = false, inertBody = null;
+            var now = function () { return window.performance && typeof window.performance.now === 'function' ? window.performance.now() : Date.now(); };
+            var lastProgress = now(), wait = null, maxTimer = null, activity = null;
+            try { sessionStorage.removeItem('lmx-boot-resources'); } catch (e) { }
+            var stopActivity = function () { if (activity) { activity.cancel(); activity = null; } };
+            /* No total is known while the HTML parser is still discovering scripts. */
+            if (bar.animate && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+                activity = bar.animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(400%)' }], { duration: 1200, iterations: Infinity });
+            }
             var name = function (src) { return String(src || '').split(/[?#]/)[0].split('/').pop(); };
             var isRequiredBootScript = function (t) {
                 var src = String((t && t.src) || '');
-                if (!src || t.async) return false;
-                if (t.hasAttribute && t.hasAttribute('data-optional')) return false;
+                if (!src || t.async || (t.hasAttribute && t.hasAttribute('data-optional'))) return false;
                 try {
-                    var p = new URL(src, location.href).pathname || '';
-                    if (p.indexOf('/LMexpress/') < 0 && p.indexOf('/lib/jquery-') < 0) return false;
-                    if (p.indexOf('/LMexpress/addons/') >= 0 || p.indexOf('/LMexpress/lm_extended_ui.js') >= 0) return false;
+                    var u = new URL(src, location.href), p = u.pathname;
+                    if (!/^(www\.)?legendmod\.ml$|^jimboy3100\.github\.io$/i.test(u.hostname)) return false;
+                    if (p.indexOf('/LMexpress/') !== 0 && p.indexOf('/lib/jquery-') !== 0 && !/^\/languages\/lm-(?:i18n|en)\.js$/i.test(p)) return false;
+                    if (p.indexOf('/LMexpress/addons/') === 0 || p === '/LMexpress/lm_extended_ui.js') return false;
                     if (/\/LMexpress\/modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects))\.js$/i.test(p)) return false;
                     return true;
-                } catch (e) {
-                    return false;
-                }
+                } catch (e) { return false; }
             };
+            var bootState = function () { return window.LM && window.LM.boot; };
             var bootInitFailed = function () {
-                var bootState = window.LM && window.LM.boot;
-                if (bootState && (bootState.initState === 'failed' || bootState.requiredFailed)) return true;
-                return !!(window.init && window.init._lmStubFailed);
+                var state = bootState();
+                return !!((state && (state.initState === 'failed' || state.requiredFailed)) || (window.init && window.init._lmStubFailed));
+            };
+            var observe = function (t) {
+                if (!t || !t.src || scripts.has(t)) return;
+                var path = name(t.src);
+                try {
+                    var u = new URL(t.src, location.href);
+                    if (/^https?:$/.test(u.protocol)) path = /^(?:www\.)?legendmod\.ml$|^jimboy3100\.github\.io$|^delt\.io$|^connect\.facebook\.net$/i.test(u.hostname) ? u.hostname + u.pathname : u.hostname;
+                    else path = u.protocol;
+                } catch (e) { path = 'unknown'; }
+                scripts.set(t, { required: isRequiredBootScript(t), state: 'pending', path: path });
+            };
+            var snapshot = function (stage) {
+                var all = document.scripts || [];
+                for (var i = 0; i < all.length; i++) observe(all[i]);
+                var counts = { stage: stage || 'loading', parsed: parsed, required: 0, loaded: 0, failed: 0, pending: 0, optionalFailed: 0, failures: [], waiting: [], optionalFailures: [] };
+                scripts.forEach(function (r) {
+                    if (!r.required) {
+                        if (r.state === 'error') { counts.optionalFailed++; if (counts.optionalFailures.length < 20) counts.optionalFailures.push(r.path); }
+                        return;
+                    }
+                    counts.required++;
+                    if (r.state === 'load') counts.loaded++;
+                    else if (r.state === 'error') { counts.failed++; if (counts.failures.length < 20) counts.failures.push(r.path); }
+                    else { counts.pending++; if (counts.waiting.length < 20) counts.waiting.push(r.path); }
+                });
+                if (!stage && !counts.pending && parsed) counts.stage = 'initializing';
+                var state = bootState();
+                counts.initState = state && state.initState || 'idle';
+                window._lmBootStatus = counts;
+                return counts;
+            };
+            var ready = function (counts) {
+                var state = bootState();
+                return !counts.failed && !counts.pending && !bootInitFailed() && state && state.initState === 'ready' && !!document.getElementById('main-menu');
+            };
+            var showProgress = function (counts) {
+                /* The denominator grows as dependencies are discovered. This is not a byte estimate. */
+                if (!parsed) bar.style.width = '25%'; // indeterminate: never claim a percentage before discovery
+                else {
+                    stopActivity();
+                    bar.style.width = (counts.required ? Math.min(95, 95 * counts.loaded / counts.required) : 0) + '%';
+                }
+                var ratio = counts.loaded + '/' + counts.required;
+                if (counts.failed) ratio += ' (!' + counts.failed + ')';
+                file.textContent = ratio + (counts.waiting.length ? ' · ' + name(counts.waiting[0]) + ' …' : '');
             };
             var onLoad = function (e) {
                 var t = e.target;
                 if (gone || !t || t.tagName !== 'SCRIPT' || !t.src) return;
-                done++;
-                if (e.type === 'error' && isRequiredBootScript(t)) {
-                    failed++;
-                    if (failures.length < 12) failures.push(name(t.src));
-                }
-                bar.style.width = Math.min(95, 3 + 92 * done / total) + '%';
-                file.textContent = (e.type === 'error' ? '! ' : '') + name(t.src) + ' (' + done + ')';
+                observe(t);
+                var r = scripts.get(t);
+                if (r.state !== 'pending') return;
+                r.state = e.type;
+                if (r.required) lastProgress = now();
+                showProgress(snapshot());
             };
             document.addEventListener('load', onLoad, true);
             document.addEventListener('error', onLoad, true);
-            var wait = null, dclTimer = null, maxTimer = null, stuck = false;
             var onDcl = function () {
-                try { if (done > 5 && !failed) localStorage.setItem('lmBootScripts', String(done)); } catch (e) { }
-                if (!gone && !stuck && !dclTimer) dclTimer = setTimeout(giveUp, 15000);
+                parsed = true;
+                lastProgress = now();
+                showProgress(snapshot());
             };
             var clearTimersAndListeners = function () {
+                stopActivity();
                 clearInterval(wait); wait = null;
-                clearTimeout(dclTimer); dclTimer = null;
                 clearTimeout(maxTimer); maxTimer = null;
                 document.removeEventListener('load', onLoad, true);
                 document.removeEventListener('error', onLoad, true);
                 document.removeEventListener('DOMContentLoaded', onDcl);
             };
             var hide = function () {
-                if (gone) return;
+                if (gone || stuck) return;
+                var counts = snapshot();
+                if (!ready(counts)) return;
                 gone = true;
+                var finalStatus = snapshot('ready');
+                try { sessionStorage.setItem('lmx-boot-resources', JSON.stringify(finalStatus)); } catch (e) { }
                 clearTimersAndListeners();
+                scripts.clear();
                 bar.style.width = '100%';
                 boot.style.opacity = '0';
                 boot.style.pointerEvents = 'none';
@@ -147,29 +200,34 @@
                 setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 450);
             };
             window._lmBootHide = hide;
-            /* gone as soon as the menu is there and no required boot failure occurred (the mod builds it while its
-             * scripts run); this waited for DOMContentLoaded first, which a slow third-party script could hold back */
             wait = setInterval(function () {
-                if (bootInitFailed()) { giveUp(); return; }
-                if (!failed && document.getElementById('main-menu')) { hide(); }
-            }, 100);
+                if (gone || stuck) return;
+                var counts = snapshot();
+                if (ready(counts)) { hide(); return; }
+                showProgress(counts);
+                if (parsed && ((!counts.pending && (counts.failed || bootInitFailed())) || now() - lastProgress >= 30000)) giveUp();
+            }, 200);
             /* no menu, required files that did not load, or failed init(): keep the boot screen and show Reload */
             var giveUp = function () {
                 if (gone || stuck) return;
-                if (!failed && !bootInitFailed() && document.getElementById('main-menu')) { hide(); return; }
+                var counts = snapshot();
+                if (ready(counts)) { hide(); return; }
                 stuck = true;
+                counts = snapshot(counts.failed || bootInitFailed() ? 'failed' : 'stalled');
                 clearTimersAndListeners();
+                scripts.clear();
+                try { sessionStorage.setItem('lmx-boot-resources', JSON.stringify(counts)); } catch (e) { }
                 var tr = typeof window.lmT === 'function';
-                if (failed > 0) {
-                    text.textContent = tr ? window.lmT('boot.failed', failed) : failed + ' files did not load. Check your connection, then reload the page.'; // i18n-ok: lmT is not there when its own file did not load
+                if (counts.failed > 0) {
+                    text.textContent = tr ? window.lmT('boot.failed', counts.failed) : counts.failed + ' files did not load. Check your connection, then reload the page.'; // i18n-ok: lmT is not there when its own file did not load
                 } else {
                     text.textContent = tr ? window.lmT('boot.stalled') : 'Startup did not finish. Reload the page or check browser extensions.'; // i18n-ok: lmT may not be there when startup stalls
                 }
                 var host = file && file.parentNode;
                 if (!host || (boot.isConnected === false) || (boot.contains && !boot.contains(file))) return;
-                if (failures.length) file.textContent = failures.join(', ');
+                if (counts.failures.length) file.textContent = counts.failures.map(name).join(', ');
                 else if (bootInitFailed() && window.LM && window.LM.boot && window.LM.boot.requiredFailed) file.textContent = name(window.LM.boot.requiredFailed);
-                else file.textContent = '';
+                else file.textContent = counts.waiting.length ? counts.waiting.slice(0, 5).map(name).join(', ') + ' …' : '';
                 if (document.body && !document.body.inert && !document.body.contains(boot)) {
                     inertBody = document.body;
                     inertBody.inert = true;
@@ -191,10 +249,10 @@
                 host.appendChild(btn);
                 if (btn.focus) btn.focus();
             };
-            /* every script of the page has run: the menu has at most 15 s more */
+            /* DOMContentLoaded closes parser discovery, but dynamic modules can still arrive. */
             document.addEventListener('DOMContentLoaded', onDcl);
             /* never stays for good: transition to explicit Reload UI rather than abandoning broken state */
-            maxTimer = setTimeout(giveUp, 90000);
+            maxTimer = setTimeout(giveUp, 120000);
         })();
     </script>
     <!-- No service worker any more. Browsers keep a registration after its file is gone: the one at
