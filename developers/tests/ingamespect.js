@@ -2444,6 +2444,117 @@ for (const glow of [false, true]) {
     check('    ... a living unit: no packet, nick unchanged', u.handleSendNick() === false && wire.length === 0 && u.nick === '');
 }
 
+/* 25o. Expanding Land startup, profile wire format, handshake failure, border readiness and 4s deadline notice */
+{
+    const e = realEnv(), c = e.ctx; c.legendmod.play = true; c.nick = 'Main';
+    c.profiles.push({ nick: 'P1', skinURL: 'https://example.test/one.png' }, { nick: 'P2', skinURL: 'https://example.test/two.mp4' }, { nick: '', skinURL: 'https://example.test/three.png' });
+    Object.assign(c.application, { customSkinsCache: {}, loadSkin() { } });
+    const u = c.addBox(); u._lmServerType = 'expandingland'; u.active = false;
+    let wire = '', ok = true; u.sendMessage = (v) => { wire = Buffer.from(v.buffer, v.byteOffset, v.byteLength).subarray(1).toString('utf8').split('\0')[0]; return ok; };
+    check('25o. EL profile: secondary video skin on wire and nickname separate', u.handleSendNick() === true && wire === '<https://example.test/two.mp4>P2' && u.playerNick === 'P2' && u.nick === 'P2', wire);
+    c.application.mbSlots[1] = 2;
+    check('    ... empty nickname does not inherit P1', u.handleSendNick() === true && wire === '<https://example.test/three.png>' && u.nick === '', wire);
+    c.application.mbSlots[1] = -1;
+    check('    ... unassigned slot sends no profile data', u.handleSendNick() === true && wire === '', wire);
+    c.application.mbSlots[1] = 1; c.profiles[1].skinURL = 'https://example.test/' + 'x'.repeat(150);
+    check('    ... overlong skin omitted, nickname intact', u.handleSendNick() === true && wire === 'P2', wire);
+    c.profiles[1].skinURL = 'https://example.test/a>b';
+    check('    ... delimiter-bearing skin omitted', u.handleSendNick() === true && wire === 'P2', wire);
+    c.profiles[1].skinURL = 'https://example.test/\u03b1.png';
+    check('    ... Unicode skin uses UTF-8', u.handleSendNick() === true && wire === '<https://example.test/\u03b1.png>P2', wire);
+    c.profiles[1].skinURL = 'https://example.test/\ud800';
+    check('    ... invalid Unicode skin cannot block spawn', u.handleSendNick() === true && wire === 'P2', wire);
+    ok = false; c.profiles[1].nick = 'other';
+    check('    ... refused send keeps previous nickname', u.handleSendNick() === false && u.nick === 'P2' && u.playerNick === 'P2');
+    u.closeConnection();
+}
+{
+    const e = realEnv(), c = e.ctx;
+    Object.assign(e.LM, { play: true, integrity: false, isLegendWorld: true, serverType: 'expandingland', mapOffsetFixed: true });
+    c.defaultmapsettings.mbAutoRespawn = false;
+    c.warnings = [];
+    const u = c.addBox();
+    if (!u) {
+        check('EL startup fixture: player created', false);
+    } else {
+        const wire = [];
+        let permitJoin = false;
+        u.sendMessage = (v) => {
+            const op = v.getUint8(0);
+            wire.push(op);
+            return op !== 0 || permitJoin;
+        };
+        const joins = () => wire.filter((op) => op === 0).length;
+        const border = () => {
+            const v = new DataView(new ArrayBuffer(33));
+            v.setUint8(0, 64);
+            [-7071, -7071, 7071, 7071].forEach((n, i) => v.setFloat64(1 + i * 8, n, true));
+            u.handleMessage(v);
+        };
+        u.socket.readyState = 1;
+        u.socket.onopen();
+        check('EL startup: handshake (254,255) sent, not spawn-ready before border, zero joins',
+            wire.join() === '254,255' && u.connectionOpened && !u._lmSpawnReady() && joins() === 0 &&
+            u._lmElStartupStage() === 'no-valid-border', [wire.join(), u._lmElStartupStage()].join());
+        border();
+        check('    ... local join send refusal leaves _lmSpawnGen unset at spawn-not-sent',
+            joins() === 1 && u._lmSpawnGen !== u.connectionGeneration && u._lmElStartupStage() === 'spawn-not-sent',
+            [joins(), u._lmElStartupStage()].join());
+        permitJoin = true;
+        border();
+        check('    ... repeated border retries failed initial spawn once and reaches waiting-owned-id',
+            joins() === 2 && u._lmSpawnGen === u.connectionGeneration && u._lmElStartupStage() === 'waiting-owned-id',
+            [joins(), u._lmElStartupStage()].join());
+        const beacon = new DataView(new Uint8Array([240, 0x4c, 0x57]).buffer);
+        u.handleMessage(beacon);
+        u.handleMessage(beacon);
+        border();
+        check('    ... duplicate beacon and repeated border do not duplicate join; single 240 reply',
+            joins() === 2 && wire.filter((op) => op === 240).length === 1);
+        check('    ... first-life type 62 does not authorize auto-spawn and unit is not active',
+            u._lm102Kind(62) === '' && u.active !== true);
+        const cap = new DataView(Uint8Array.from(Buffer.concat([Buffer.from([99, 128, 0, 0, 0]), Buffer.from('SERVER\0Room has maximum 10 players. You can spectate.\0')])).buffer);
+        u.handleMessage(cap);
+        check('    ... capacity notice recorded cleanly before deadline timer fires',
+            u._lmElSpawnNotice && u._lmElSpawnNotice.kind === 'capacity');
+        const tId = u._lmElStartupTimer;
+        const entry = e.timers.get(tId);
+        if (entry) { e.timers.delete(tId); entry.fn(); }
+        check('    ... 4000ms startup deadline warns once without opcode 102 and sends no extra join',
+            entry && entry.ms === 4000 && c.warnings.length === 1 && u.annoucementTold === true && joins() === 2,
+            [entry && entry.ms, c.warnings.length, joins()].join());
+        u.annoucementTold = false;
+        u._lmArmElStartupNotice();
+        u.closeConnection();
+        check('    ... closeConnection clears startup timer and notice', u._lmElStartupTimer === null && e.timers.size === 0, [u._lmElStartupTimer, e.timers.size].join());
+    }
+}
+{
+    const e = realEnv(), c = e.ctx;
+    Object.assign(e.LM, { play: true, integrity: false, isLegendWorld: true, serverType: 'expandingland', mapOffsetFixed: true });
+    const u = c.addBox();
+    if (!u) {
+        check('EL handshake failure fixture: player created', false);
+    } else {
+        const sent = [];
+        u.sendMessage = (v) => { sent.push(Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength))); return v.getUint8(0) !== 255; };
+        const s1 = u.socket; s1.readyState = 1;
+        s1.onopen();
+        const errId = u.socketErrorTimer;
+        const errEntry = errId != null ? e.timers.get(errId) : null;
+        check('EL handshake failure: opcode 255 refusal leaves connectionOpened false, spawn not ready, 1 error timer',
+            !u.connectionOpened && !u._lmSpawnReady() && errId != null && !!errEntry && sent[0].join() === '254,6,0,0,0' && sent[1].join() === '255,1,0,0,0',
+            [u.connectionOpened, errId, sent.map((a) => a.join()).join('|')].join());
+        u.sendMessage = (v) => { sent.push(Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength))); return true; };
+        u.connect();
+        const s2 = u.socket; s2.readyState = 1; s2.onopen();
+        if (errEntry) errEntry.fn();
+        check('    ... stale error callback after reconnect does not close replacement socket; clean handshake opens',
+            u.socket === s2 && !s2.closed && u.connectionOpened === true, [u.socket === s2, !!s2.closed, u.connectionOpened].join());
+        u.closeConnection();
+    }
+}
+
 /* 26. spawn requests of a unit by kind (real spect.js: opcode 242, 102, 103, respawn, the login popup)
  * with real agar.io 102 packets, encoded and decoded by the page's protobuf schema (lib/protobuf.min.js,
  * LMexpress/proto.decoder.js, ogario.v4.js decodeMobileData / decodeCompressedMobileData): the first

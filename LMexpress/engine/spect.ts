@@ -110,6 +110,10 @@ function lmWorldToRaw(world: number, c: number, s: number, d: number, k: number)
 /* the main connection's border centre (its raw frame); an older core: its mapOffsetX */
 function lmMainCentre(axis: number): number {
     var lm = window.legendmod;
+    if (lm.isLegendWorld || lm.serverType === 'expandingland') {
+        var lo = axis ? lm.mapMinY : lm.mapMinX, hi = axis ? lm.mapMaxY : lm.mapMaxX;
+        if (Number.isFinite(lo) && Number.isFinite(hi) && hi > lo) return (lo + hi) / 2;
+    }
     var c = axis ? lm._lmBorderCY : lm._lmBorderCX;
     return Number.isFinite(c) ? c : -(axis ? lm.mapOffsetY : lm.mapOffsetX);
 }
@@ -817,6 +821,7 @@ class Spect {
         if (this.pingInterval) clearInterval(this.pingInterval);
         if (this._lmRefuseTimer) clearTimeout(this._lmRefuseTimer);
         this._lmRefuseTimer = null;
+        this._lmClearElStartupTimer();
         /* a death's auto-respawn fallback belongs to its socket */
         this._lmCancelAutoResp();
         this.positionController = null;
@@ -860,6 +865,9 @@ class Spect {
         this._lmLoginAnswered = false
         /* the server's hello (242) on this socket (_lmSpawnReady) */
         this._lmHello = false
+        this._lmServerType = null
+        this._lmElBeacon = false
+        this._lmElSpawnNotice = null
         this.protocolKey = null
         this.clientKey = null
         this.clientVersion = null
@@ -868,6 +876,10 @@ class Spect {
         this.mapOffsetY = 0
         this.mapOffsetFixed = false
         this._lmPendingBorder = null
+        delete this.viewMinX;
+        delete this.viewMinY;
+        delete this.viewMaxX;
+        delete this.viewMaxY;
         this.ghostFixed = false
         this.active = null
         this.targetX = null
@@ -1008,6 +1020,7 @@ class Spect {
             typeof socket._lwIntegrity === "boolean"
                 ? socket._lwIntegrity
                 : Boolean(legendmod.integrity);
+        this._lmServerType = legendmod.isLegendWorld || legendmod.serverType === 'expandingland' ? 'expandingland' : null;
         socket.binaryType = 'arraybuffer'
         socket.onopen = () => {
             if (this.socket === socket && this.connectionGeneration === generation) this.onopen();
@@ -1025,6 +1038,7 @@ class Spect {
             if (this.socket === socket && this.connectionGeneration === generation) this.onclose(socket, generation);
         };
         this._lmUnitSync('connect');
+        this._lmArmElStartupNotice();
     }
 
     onopen() {
@@ -1034,26 +1048,35 @@ class Spect {
          * after the socket stayed open for a while. */
         this._openedAt = Date.now();
 
-
         this.clientVersion = window.master.clientVersion
         this.protocolVersion = window.master.protocolVersion
 
-        let view = this.createView(5);
-        view.setUint8(0, 254);
-        if (!this.integrity) {
-            view.setUint32(1, 6, true);
-        } else {
-            view.setUint32(1, this.protocolVersion, true);
+        const socket = this.socket;
+        const gen = this.connectionGeneration;
+        if (!socket || !this.isSocketOpen()) return;
+        const el = this._lmServerType === 'expandingland';
+        const failedHandshake = () => {
+            if (this.socket !== socket || this.connectionGeneration !== gen) return;
+            this.connectionOpened = false;
+            this._lmUnitSync('socket open');
+            this.onerror(socket, gen);
+        };
+        const sendHandshake = (op: number, val: number) => {
+            const view = this.createView(5);
+            view.setUint8(0, op);
+            view.setUint32(1, val, true);
+            return this.sendMessage(view);
+        };
+        if (!sendHandshake(254, this.integrity ? this.protocolVersion : 6) && el) {
+            failedHandshake();
+            return;
         }
-        this.sendMessage(view);
-        view = this.createView(5);
-        view.setUint8(0, 255);
-        if (!this.integrity) {
-            view.setUint32(1, 1, true);
-        } else {
-            view.setUint32(1, /** @type {number} window.master's, set above */ ((this.clientVersion) as number), true);
+        if (this.socket !== socket || this.connectionGeneration !== gen) return;
+        if (!sendHandshake(255, this.integrity ? /** @type {number} window.master's, set above */ ((this.clientVersion) as number) : 1) && el) {
+            failedHandshake();
+            return;
         }
-        this.sendMessage(view);
+        if (this.socket !== socket || this.connectionGeneration !== gen) return;
         this.connectionOpened = true;
         this._lmUnitSync('socket open');
         this._lmTileSync();
@@ -1584,8 +1607,83 @@ class Spect {
     /* The server takes a spawn on this socket: open, its handshake (254 / 255) sent, and on agar.io
      * its cipher (opcode 241) and hello (242) read. Before that a spawn was dropped by sendMessage
      * (no client key) and still counted for the 2 s limit, so the hello's own spawn came late. */
+    /** @returns {LmElStartupStage} */
+    _lmElStartupStage(): LmElStartupStage {
+        if (this.active === true) return 'alive';
+        if (!this.isSocketOpen()) return 'socket-not-open';
+        if (!this.connectionOpened || (this.integrity && (!this.clientKey || this._lmHello !== true))) return 'handshake-not-ready';
+        if (!this.mapOffsetFixed) return 'no-valid-border';
+        if (this._lmDeadIdle && this._lmHasSpawned) return 'dead-idle';
+        if (this._lmSpawnGen !== this.connectionGeneration) return 'spawn-not-sent';
+        if (!this.playerCellIDs.length) return 'waiting-owned-id';
+        return 'waiting-owned-record';
+    }
+    _lmClearElStartupTimer() {
+        if (this._lmElStartupTimer != null) clearTimeout(this._lmElStartupTimer);
+        this._lmElStartupTimer = null;
+    }
+    /** @param {boolean} [fromElapsed] */
+    _lmArmElStartupNotice(fromElapsed?: boolean) {
+        if (fromElapsed && this._lmElStartupTimer != null) return;
+        this._lmClearElStartupTimer();
+        if (this._lmServerType !== 'expandingland' ||
+            !this.player || this.closedByUser || !this.socket ||
+            (this._lmDeadIdle && this._lmHasSpawned &&
+             (typeof defaultmapsettings === 'undefined' || defaultmapsettings.mbAutoRespawn !== true) &&
+             this._lmIdleReq !== this.connectionGeneration)) return;
+        const sock = this.socket;
+        const gen = this.connectionGeneration;
+        const epoch = this.slotEpoch;
+        const life = this._lmLife;
+        const delay = fromElapsed && this.timeStarted ? Math.max(0, 4000 - (Date.now() - this.timeStarted)) : 4000;
+        const id = setTimeout(() => {
+            if (this._lmElStartupTimer !== id) return;
+            this._lmElStartupTimer = null;
+            if (this.closedByUser || this.socket !== sock ||
+                this.connectionGeneration !== gen || this.slotEpoch !== epoch ||
+                this.active || this._lmLife !== life || this.annoucementTold ||
+                (this._lmDeadIdle && this._lmHasSpawned)) return;
+            if (this.slotId && typeof lmMbPlayers !== 'undefined' &&
+                lmMbPlayers && !lmMbPlayers.isCurrent(this)) return;
+            this.annoucementTold = true;
+            if (window._lmProtocolAuditEnabled) {
+                console.warn('[MB startup]', {
+                    slot: this.slotId,
+                    generation: gen,
+                    stage: this._lmElStartupStage(),
+                    integrity: this.integrity,
+                    handshake: this.connectionOpened,
+                    border: this.mapOffsetFixed,
+                    spawnSent: this._lmSpawnGen === gen,
+                    ownIds: this.playerCellIDs.length,
+                    owned: this.getOwnPlayerCells().length,
+                    badUpdates: this._lmBadUpdates || 0,
+                    refusal: this._lmElSpawnNotice ? this._lmElSpawnNotice.kind : null
+                });
+            }
+            if (typeof toastr !== 'undefined') toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.spSlowStart'));
+        }, delay);
+        this._lmElStartupTimer = id;
+    }
     _lmSpawnReady(): boolean {
-        return this.isSocketOpen() && this.connectionOpened === true && (!this.integrity || (!!this.clientKey && this._lmHello === true));
+        if (!this.isSocketOpen() || this.connectionOpened !== true) return false;
+        if (this.integrity && (!this.clientKey || this._lmHello !== true)) return false;
+        if (this._lmServerType === 'expandingland' && !this.integrity) {
+            return this.mapOffsetFixed === true;
+        }
+        return true;
+    }
+    /** @returns {boolean} */
+    _lmTryElInitialSpawn(): boolean {
+        if (this._lmServerType !== 'expandingland' ||
+            this.integrity || this.player !== true ||
+            this.active === true || this.closedByUser ||
+            !this.mapOffsetFixed || !this._lmSpawnReady() ||
+            this._lmSpawnGen === this.connectionGeneration) return false;
+        if (this._lmDeadIdle && this._lmHasSpawned &&
+            (typeof defaultmapsettings === 'undefined' || defaultmapsettings.mbAutoRespawn !== true) &&
+            this._lmIdleReq !== this.connectionGeneration) return false;
+        return this._lmSpawn('hello');
     }
     /** @param {'hello' | 'login' | 'auto' | 'manual'} kind @returns {boolean} */
     /* The one eligibility test of every spawn kind (_lmSpawn, so also the game over _lm102, the
@@ -1622,6 +1720,11 @@ class Spect {
      */
     _lmSpawn(kind: 'hello' | 'login' | 'auto' | 'manual'): boolean {
         if (!this.player || this.active) return false;
+        if (this._lmServerType === 'expandingland' && !this.integrity) {
+            if ((kind === 'hello' || kind === 'login') &&
+                this._lmSpawnGen === this.connectionGeneration) return false;
+            if (kind === 'auto' && !(this._lmLife > 0)) return false;
+        }
         var now = Date.now(), /** @type {Partial<LmSettingsValues>} */ ms: Partial<LmSettingsValues> = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
         if (kind === 'auto' && ms.mbAutoRespawn === false) return false;
         /* the event of this request in the lifecycle table (lmMbPlayers.unitTable) */
@@ -1648,6 +1751,7 @@ class Spect {
         if (!((kind === 'hello' || kind === 'login') && this._lmSpawnGen !== this.connectionGeneration) && this._lmSpawnWait(now) > 0) return false;
         if (!this.handleSendNick()) return false;
         this._lmSpawnGen = this.connectionGeneration;
+        this._lmElSpawnNotice = null;
         this._lmLastSpawnReq = now;
         this._lmDeadIdle = false;
         this._lmIdleReq = 0;
@@ -1831,6 +1935,9 @@ class Spect {
      * Pong (31), disconnect (20), server going offline (34), unreadable or unrelated packets never. */
     _lm102Kind(type: unknown): '' | 'login' | 'auto' {
         if (!this.player || typeof type !== 'number' || !(type >= 0)) return '';
+        if (this._lmServerType === 'expandingland' && !this.integrity) {
+            if (type !== 62 || !(this._lmLife > 0)) return '';
+        }
         /* living (the game over came before the update that took its last cell): not for this
          * life, its death then has its own (the fallback); dead: this death already got a spawn
          * request on this socket (the fallback, an earlier game over, the player's respawn, the
@@ -1891,6 +1998,10 @@ class Spect {
 
     //spects[0].sendGplusToken(master.accessToken)
     getTheOppositeSocialToken() {
+        if (this._lmServerType === 'expandingland' && !this.integrity) {
+            this._lmTryElInitialSpawn();
+            return;
+        }
         /* the login popup of an earlier socket of this unit and slot is still open (its socket
          * dropped, this is the reconnect): this socket takes over that request (the popup's answer
          * is sent here, lmMbLoginDone) instead of a second popup, whose request made the answer of
@@ -2672,16 +2783,29 @@ class Spect {
         if (this._usesMultiSplitOpcodes()) this.sendAction(32);
     }
 
-    /** @param {string} nick @returns {boolean} */
+    /** @param {string} nick @param {string} [profileSkin] @returns {boolean} */
     /* true when the spawn request was queued on the socket (sendMessage); a living unit sends none */
-    sendNick(nick: string): boolean {
+    sendNick(nick: string, profileSkin?: string): boolean {
         if (!this.active) { //if cell didn't start
             //console.log(nick)
             //this.sendNickOnce=true
             const self = this;
             const sendSpawn = /** @param {string} token */ function (token: string) {
                 //var token = grecaptcha.getResponse();
-                const wire = window.unescape(window.encodeURIComponent(nick));
+                let wire: string;
+                try {
+                    wire = window.unescape(window.encodeURIComponent(nick));
+                } catch (e) {
+                    return false;
+                }
+                if (self._lmServerType === 'expandingland' && profileSkin && !/[<>\x00]/.test(profileSkin)) {
+                    try {
+                        const skinWire = window.unescape(window.encodeURIComponent(profileSkin));
+                        if (skinWire.length <= 127 && skinWire.length + 2 + wire.length <= 255) {
+                            wire = '<' + skinWire + '>' + wire;
+                        }
+                    } catch (e) { /* malformed optional skin text must not prevent spawning */ }
+                }
                 const view = self.createView(1 + wire.length + 1 + token.length + 1);
                 let pos = 1;
                 for (let length = 0; length < wire.length; length++, pos++) view.setUint8(pos, wire.charCodeAt(length))
@@ -2826,7 +2950,13 @@ class Spect {
             case 18:
                 /* No key rotation on 18 (same as the main client since PROTO-3 and Delta). */
                 if (this.player) {
+                    const ids18 = this._lmServerType === 'expandingland' && this.active === true
+                        ? this.playerCellIDs.slice() : null;
+                    const gen18 = this.connectionGeneration;
+                    const sock18 = this.socket;
                     this.flushCellsData();
+                    if (this.socket !== sock18 || this.connectionGeneration !== gen18) break;
+                    if (ids18 !== null && this.active === true) this.playerCellIDs = ids18;
                     /* a reset, not a death: the next world update without own cells waits (_lmOwnLost) */
                     this._lmWorldReset();
                 } else {
@@ -2856,6 +2986,10 @@ class Spect {
                 }
                 break;
             case 32:
+                if (view.byteLength < offset + 4) {
+                    this._lmDecodeError('opcode 32: ' + view.byteLength + ' bytes');
+                    break;
+                }
                 temp = view.getUint32(offset, true);
                 /* the cell is adopted now when its record came first, else when it comes */
                 this._lmOwnAdd(this.newID(temp));
@@ -3131,7 +3265,7 @@ class Spect {
                 }
                 lmSpectTrace('[SPECT] case 102');
                 //console.log(Date.now() - this.timeStarted, this.player, this.active, this.annoucementTold)
-                if (Date.now() - this.timeStarted > 4000 && this.player && !this.active && !this.annoucementTold) {
+                if (this._lmServerType !== 'expandingland' && Date.now() - this.timeStarted > 4000 && this.player && !this.active && !this.annoucementTold) {
                     this.annoucementTold = true
                     toastr.warning("<b>[" + Premadeletter123 + "]:</b> " + lmT('game2.spSlowStart'));
                 }
@@ -3226,6 +3360,11 @@ class Spect {
                 this._lmHello = true;
 
                 if (this.player == true) {
+                    if (this._lmServerType === 'expandingland' && !this.integrity) {
+                        this._lmUnitSync('hello');
+                        this._lmTryElInitialSpawn();
+                        break;
+                    }
                     /* AUTH-3: the hello read (_lmSpawnReady) written before its spawn or login below,
                      * whose dead wait test (_lmSpawn: _lmDeadIdle) then finds the state current */
                     this._lmUnitSync('hello')
@@ -3284,31 +3423,57 @@ class Spect {
                  * taking only the very first packet could fix a partial one. */
                 /* a cut border set some of the four sides, then threw */
                 if (view.byteLength < offset + 32) { this._lmDecodeError('opcode 64: ' + view.byteLength + ' bytes'); break; }
-                if (!this.mapOffsetFixed) {
-                    /** @type {LmWuBuffer} */
-                    const message: LmWuBuffer = new window.buffer.Buffer(view.buffer, view.byteOffset, view.byteLength);
-                    this.viewMinX = message.readDoubleLE(offset);
-                    offset += 8;
-                    this.viewMinY = message.readDoubleLE(offset);
-                    offset += 8;
-                    this.viewMaxX = message.readDoubleLE(offset);
-                    offset += 8;
-                    this.viewMaxY = message.readDoubleLE(offset);
-                    this.setMapOffset(this.viewMinX, this.viewMinY, this.viewMaxX, this.viewMaxY);
+                if (!this.mapOffsetFixed || this._lmServerType === 'expandingland') {
+                    if (!this._lmAcceptBorder(
+                        view.getFloat64(offset, true),
+                        view.getFloat64(offset + 8, true),
+                        view.getFloat64(offset + 16, true),
+                        view.getFloat64(offset + 24, true)
+                    )) this._lmDecodeError('opcode 64: invalid border');
                 }
-                /*if (~~(this.viewMaxX - this.viewMinX) === legendmod.mapSize && ~~(this.viewMaxY - this.viewMinY) === legendmod.mapSize) {
-                    window.userBots.offsetX = (this.viewMinX + this.viewMaxX) / 2
-                    window.userBots.offsetY = (this.viewMinY + this.viewMaxY) / 2
-                }*/
                 break;
-                //console.log('[SPECT] case 64');
-
+            case 99:
+                if (this.player && !this.active && this._lmServerType === 'expandingland' &&
+                    this._lmSpawnGen === this.connectionGeneration && this._lmLastSpawnReq &&
+                    Date.now() - this._lmLastSpawnReq <= 10000 && view.byteLength >= 7 && view.byteLength <= 1024 && (view.getUint8(1) & 128)) {
+                    const readZero = (at: number) => {
+                        let text = '';
+                        while (at < view.byteLength) {
+                            const c = view.getUint8(at++);
+                            if (!c) return { text, at };
+                            text += String.fromCharCode(c);
+                        }
+                        return null;
+                    };
+                    const from = readZero(5), msg = from && from.text === 'SERVER' ? readZero(from.at) : null;
+                    if (msg) {
+                        /** @type {'capacity' | 'entity-pool' | null} */
+                        const kind = /^(?:Room|Server) has maximum [0-9]+ players\. You can spectate\.$/.test(msg.text) ? 'capacity' :
+                            msg.text === 'Too many entities! Try again in a moment.' ? 'entity-pool' : null;
+                        if (kind) this._lmElSpawnNotice = { kind, at: Date.now() };
+                    }
+                }
+                break;
+            case 240:
+                if (!this.integrity && view.byteLength >= 3 && view.getUint8(1) === 0x4c && view.getUint8(2) === 0x57) {
+                    const newlyIdentified = this._lmServerType !== 'expandingland';
+                    this._lmServerType = 'expandingland';
+                    if (newlyIdentified) {
+                        this._lmArmElStartupNotice(true);
+                        if (this.viewMinX != null && this.viewMinY != null && this.viewMaxX != null && this.viewMaxY != null) {
+                            this.setMapOffset(this.viewMinX, this.viewMinY, this.viewMaxX, this.viewMaxY);
+                        }
+                    }
+                    if (!this._lmElBeacon) {
+                        this._lmElBeacon = this.sendMessage(new DataView(new Uint8Array([240, 0x4c, 0x4d]).buffer)) === true;
+                    }
+                    if (this.player) this._lmTryElInitialSpawn();
+                }
                 break;
             case 56:
             case 130:
             case 182:
             case 214:
-            case 240:
             case 243:
             case 254:
                 break;
@@ -3332,10 +3497,10 @@ class Spect {
      */
     handleSendNick(): boolean {
         var prof = profiles[lmUnitProfileIdx(this)];
-        var nick = !prof ? '' : prof.nick ? prof.nick : $("#nick").val();
+        var nick = !prof ? '' : prof.nick ? prof.nick : this._lmServerType === 'expandingland' ? '' : $("#nick").val();
         /* the request was queued (sendNick): _lmSpawn counts only such a one. MB-R31: a refused
          * one sets no nick and loads no skin (the cells keep showing the nick they spawned with) */
-        if (this.sendNick(nick) !== true) return false;
+        if (this.sendNick(nick, (prof && prof.skinURL) || undefined) !== true) return false;
         this.nick = nick;
         if (prof && prof.nick && prof.skinURL) {
             lmPreloadUnitSkin(prof.skinURL);
@@ -3668,7 +3833,7 @@ class Spect {
         if (this.mapOffsetFixed) {
             var res = this._lmSameFrame ? x : (this.fixX * (this._lmKX || 1) * (x + this.mapOffsetX) + this.fix3x) /
                 (Number.isFinite(legendmod._lmBorderKX) && legendmod._lmBorderKX > 0 ? legendmod._lmBorderKX : 1) +
-                (Number.isFinite(legendmod._lmBorderCX) ? legendmod._lmBorderCX : -legendmod.mapOffsetX);
+                (this._lmServerType === 'expandingland' ? lmMainCentre(0) : (Number.isFinite(legendmod._lmBorderCX) ? legendmod._lmBorderCX : -legendmod.mapOffsetX));
             if (window.legendmod && window.legendmod.vector && window.legendmod.vector[window.legendmod.vnr] && window.legendmod.vector[window.legendmod.vnr][0]) {
                 res = legendmod.mapMaxX - (res - legendmod.mapMinX);
             }
@@ -3682,7 +3847,7 @@ class Spect {
         if (this.mapOffsetFixed) {
             var res = this._lmSameFrame ? y : (this.fixY * (this._lmKY || 1) * (y + this.mapOffsetY) + this.fix3y) /
                 (Number.isFinite(legendmod._lmBorderKY) && legendmod._lmBorderKY > 0 ? legendmod._lmBorderKY : 1) +
-                (Number.isFinite(legendmod._lmBorderCY) ? legendmod._lmBorderCY : -legendmod.mapOffsetY);
+                (this._lmServerType === 'expandingland' ? lmMainCentre(1) : (Number.isFinite(legendmod._lmBorderCY) ? legendmod._lmBorderCY : -legendmod.mapOffsetY));
             if (window.legendmod && window.legendmod.vector && window.legendmod.vector[window.legendmod.vnr] && window.legendmod.vector[window.legendmod.vnr][1]) {
                 res = legendmod.mapMaxY - (res - legendmod.mapMinY);
             }
@@ -3894,11 +4059,80 @@ class Spect {
      * only the full map (over 14000 x 14000) is used there, and the first one
      * fixes the offset for this connection.
      */
+    /** @param {number} l @param {number} t @param {number} r @param {number} b @returns {boolean} */
+    _lmAcceptBorder(l: number, t: number, r: number, b: number): boolean {
+        if (!Number.isFinite(l) || !Number.isFinite(t) ||
+            !Number.isFinite(r) || !Number.isFinite(b) ||
+            r - l < 1 || b - t < 1) return false;
+        this.viewMinX = l;
+        this.viewMinY = t;
+        this.viewMaxX = r;
+        this.viewMaxY = b;
+        this.setMapOffset(l, t, r, b);
+        return true;
+    }
+
+    /** @param {number} left @param {number} top @param {number} right @param {number} bottom */
+    _lmSetElBorder(left: number, top: number, right: number, bottom: number) {
+        if (!legendmod.mapOffsetFixed) {
+            this._lmPendingBorder = [left, top, right, bottom];
+            return;
+        }
+        const wasFixed = this.mapOffsetFixed;
+        const old = this._lmXf();
+        const cx = (left + right) / 2;
+        const cy = (top + bottom) / 2;
+        const same = Math.abs(cx - lmMainCentre(0)) < 1e-6 &&
+                     Math.abs(cy - lmMainCentre(1)) < 1e-6;
+        const changed = !wasFixed || old.same !== same ||
+            (!same && (old.cx !== cx || old.cy !== cy));
+        this._lmPendingBorder = null;
+        this._lmSameFrame = same;
+        this.mapSize = Math.max(right - left, bottom - top);
+        this.mapOffset = 0;
+        this.mapOffsetX = -cx;
+        this.mapOffsetY = -cy;
+        this.mapMinX = left;
+        this.mapMinY = top;
+        this.mapMaxX = right;
+        this.mapMaxY = bottom;
+        this._lmKX = this._lmKY = 1;
+        if (!wasFixed && !this._lmCamAt) {
+            this.viewX = cx;
+            this.viewY = cy;
+        }
+        this.mapOffsetFixed = true;
+        if (!wasFixed) this._lmOffsetFixedAt = Date.now();
+        this._lmOriSet('VERIFIED');
+        this._lmOriVerifiedC = this._lmOriIndex();
+        if (changed) {
+            if (typeof lmFoodRefInvalidate === 'function') lmFoodRefInvalidate();
+            this._lmReproject(old);
+        }
+        if (!this.integrity) {
+            if (this.player) {
+                this._lmUnitSync('hello');
+                this._lmTryElInitialSpawn();
+            } else if (!wasFixed) {
+                this.sendSpectate();
+                if (this.staticX != null && this.staticY != null) {
+                    this.startStaticPositionController();
+                    this.sendFreeSpectate(true);
+                }
+            }
+        }
+    }
+
     setMapOffset(left: number, top: number, right: number, bottom: number) {
         /* four finite numbers with max at least 1 above min on both axes, as the main client's
          * _lmBorderValid: Math.abs took a reversed border (min > max) and fixed a frame from it */
         if (!(Number.isFinite(left) && Number.isFinite(top) && Number.isFinite(right) && Number.isFinite(bottom) &&
             right - left >= 1 && bottom - top >= 1)) return;
+        if (this._lmServerType === 'expandingland' || (this._lmServerType == null && legendmod.isLegendWorld)) {
+            this._lmServerType = 'expandingland';
+            this._lmSetElBorder(left, top, right, bottom);
+            return;
+        }
         var pWidth = right - left;
         var pHeight = bottom - top;
         if (this.mapOffsetFixed) return;
@@ -3915,48 +4149,22 @@ class Spect {
         }
         this._lmPendingBorder = null;
 
-        if (legendmod.isLegendWorld) {
-            /* Expanding Land: no per-connection offset and its own map convention:
-             * the unit's raw frame is the main one (_lmSameFrame: getX is the
-             * identity, also after the main map changes size). */
-            if (legendmod.mapOffsetFixed && legendmod.mapOffsetX != null) {
-                this._lmSameFrame = true;
-                this.mapSize = legendmod.mapSize || 14142;
-                this.mapOffset = legendmod.mapOffset || (this.mapSize / 2);
-                this.mapOffsetX = legendmod.mapOffsetX;
-                this.mapOffsetY = legendmod.mapOffsetY;
-                this.mapMinX = legendmod.mapMinX;
-                this.mapMinY = legendmod.mapMinY;
-                this.mapMaxX = legendmod.mapMaxX;
-                this.mapMaxY = legendmod.mapMaxY;
-            } else {
-                this.mapSize = (this.integrity || fullMap) ? 14142 : pWidth;
-                this.mapOffset = this.mapSize / 2;
-                this.mapOffsetX = this.mapOffset - right;
-                this.mapOffsetY = this.mapOffset - bottom;
-                this.mapMinX = -this.mapOffset - this.mapOffsetX;
-                this.mapMinY = -this.mapOffset - this.mapOffsetY;
-                this.mapMaxX = this.mapOffset - this.mapOffsetX;
-                this.mapMaxY = this.mapOffset - this.mapOffsetY;
-            }
-        } else {
-            this.mapSize = (official || fullMap) ? 14142 : pWidth;
-            this.mapOffset = this.mapSize / 2;
-            /* C = the exact centre of the full border on every server (mapOffsetX = -C).
-             * On agar.io this was mapOffset - right like the main client's mapOffsetX:
-             * 0.068 off the centre (the border is 14142.1356 wide), the same on both
-             * connections until this one is mirrored, then 0.14 off on that axis. getX
-             * adds the main client's exact centre (LM._lmBorderCX/CY). */
-            this.mapOffsetX = -(left + right) / 2;
-            this.mapOffsetY = -(top + bottom) / 2;
-            /* k: agar.io scales every connection per axis; the full border spans the whole map */
-            this._lmKX = official ? LM_WORLD_SIZE / pWidth : 1;
-            this._lmKY = official ? LM_WORLD_SIZE / pHeight : 1;
-            this.mapMinX = left;
-            this.mapMinY = top;
-            this.mapMaxX = right;
-            this.mapMaxY = bottom;
-        }
+        this.mapSize = (official || fullMap) ? 14142 : pWidth;
+        this.mapOffset = this.mapSize / 2;
+        /* C = the exact centre of the full border on every server (mapOffsetX = -C).
+         * On agar.io this was mapOffset - right like the main client's mapOffsetX:
+         * 0.068 off the centre (the border is 14142.1356 wide), the same on both
+         * connections until this one is mirrored, then 0.14 off on that axis. getX
+         * adds the main client's exact centre (LM._lmBorderCX/CY). */
+        this.mapOffsetX = -(left + right) / 2;
+        this.mapOffsetY = -(top + bottom) / 2;
+        /* k: agar.io scales every connection per axis; the full border spans the whole map */
+        this._lmKX = official ? LM_WORLD_SIZE / pWidth : 1;
+        this._lmKY = official ? LM_WORLD_SIZE / pHeight : 1;
+        this.mapMinX = left;
+        this.mapMinY = top;
+        this.mapMaxX = right;
+        this.mapMaxY = bottom;
 
         /* the map centre is only a start: a camera (opcode 17) that came before the border is
          * kept (replaced by the centre, it put the view and "arrived" thousands of units off) */
@@ -4184,16 +4392,17 @@ class Spect {
             case 64:
                 /* see the other case 64: the first usable border wins */
                 if (message.length < offset + 32) { this._lmDecodeError('opcode 64: ' + message.length + ' bytes'); return false; }
-                if (!this.mapOffsetFixed) {
-                    this.viewMinX = (message.readDoubleLE(offset));
-                    offset += 8;
-                    this.viewMinY = (message.readDoubleLE(offset));
-                    offset += 8;
-                    this.viewMaxX = (message.readDoubleLE(offset));
-                    offset += 8;
-                    this.viewMaxY = (message.readDoubleLE(offset));
-                    this.setMapOffset(this.viewMinX, this.viewMinY, this.viewMaxX, this.viewMaxY);
-                } //
+                if (!this.mapOffsetFixed || this._lmServerType === 'expandingland') {
+                    if (!this._lmAcceptBorder(
+                        message.readDoubleLE(offset),
+                        message.readDoubleLE(offset + 8),
+                        message.readDoubleLE(offset + 16),
+                        message.readDoubleLE(offset + 24)
+                    )) {
+                        this._lmDecodeError('opcode 64: invalid border');
+                        return false;
+                    }
+                }
                 //this.timer=Date.now();
                 /* a whole border: recalculated as before (it may end a calibration / focus hold) */
                 return true;
@@ -4344,6 +4553,9 @@ class Spect {
             let rawColor = color;
             if (flags & 4) {
                 skin = encode();
+                if (this._lmServerType === 'expandingland') {
+                    try { skin = window.decodeURIComponent(escape(skin)); } catch (e) { /* retain legacy wire text if invalid UTF-8 */ }
+                }
             }
             if (flags & 8) {
                 const rawName = encode();
@@ -4360,7 +4572,7 @@ class Spect {
             let isFood = extendedFlags & 1;
             const isFriend = extendedFlags & 2;
 
-            if (!this.integrity) { //fix of food for private servers
+            if (!this.integrity && this._lmServerType !== 'expandingland') { //fix of food for private servers
                 if (size < 21) isFood = 1
             }
             /*if (this.player && !this.active && !legendmod.playerCellsMulti.includes(id)){
@@ -4405,8 +4617,9 @@ class Spect {
             /* a colour sent later without the name (agar.io sends the name once): the name this
              * cell already has (or the player its look was given for), under which its nick colour
              * and shared look are kept */
+            const elNameClear = this._lmServerType === 'expandingland' && !!(flags & 8) && !name;
             let colName = name;
-            if (!colName && rawColor && knownHere) {
+            if (!elNameClear && !colName && rawColor && knownHere) {
                 /* (one resolver with the main parser and the share step, lmMbLookName) */
                 colName = typeof lmMbLookName === 'function' ? lmMbLookName(known, this.number, this.connectionGeneration, idColour) : (known._lmSrvName || '');
             }
@@ -4414,7 +4627,7 @@ class Spect {
              * there takes its named player's look once it is known); a nameless piece is the one
              * named player of its server colour on this connection, as on the main connection */
             const namelessPieces = !isVirus && !isFood && !isEjected && !!idColour && namelessSrv;
-            if (!colName && idColour && !isVirus && !isFood && !isEjected && typeof lmMbRawName === 'function') {
+            if (!elNameClear && !colName && idColour && !isVirus && !isFood && !isEjected && typeof lmMbRawName === 'function') {
                 /* (only near a live piece of that player: where its split piece can be) */
                 colName = lmMbRawName(this.number, this.connectionGeneration, idColour, x, y, size);
             }
@@ -4450,7 +4663,7 @@ class Spect {
              * first pieces' colour, or the one its copy on another connection was shown with; a
              * team colour replaces it. Not for the unit's own cells (their profile colour). */
             let look = null;
-            if (!isVirus && !isFood && !isEjected && !ownRec && idColour && color && typeof lmMbLookPut === 'function') {
+            if (!elNameClear && !isVirus && !isFood && !isEjected && !ownRec && idColour && color && typeof lmMbLookPut === 'function') {
                 /* (a nameless one: the look of its split group, by its cell or place) */
                 look = lmMbLookPut(this.number, this.connectionGeneration, idColour, colName, color, teamColour, knownHere ? known : null, x, y, size);
                 if (look) color = look.c;
@@ -4537,6 +4750,7 @@ class Spect {
                 cell.targetNick = name;
                 /* the server's name (copies on other connections are compared by it) */
                 cell._lmSrvName = name;
+                if (elNameClear) cell._lmMbLook = null;
             }
             /* only a cell this unit owns now (_lmAdoptOwn): a flag left over is no own cell */
             if (cell.isPlayerCell && cell._lmOwner === this) {
@@ -4612,7 +4826,10 @@ class Spect {
                     cell._lmSrvSkin = skin;
                     var skinProfile = typeof profiles !== 'undefined' && profiles ? profiles[lmUnitProfileIdx(this)] : null;
                     if (!skinProfile || !skinProfile.skinURL) cell.skin = skin;
-                } else if (!cell._lmProfileSkin) cell.skin = skin;
+                } else {
+                    if (this._lmServerType === 'expandingland') cell._lmSrvSkin = skin;
+                    if (!cell._lmProfileSkin) cell.skin = skin;
+                }
             }
             if (extendedFlags & 4) {
                 accountID = view.readUInt32LE(offset);
@@ -4679,7 +4896,7 @@ class Spect {
      * Garix its own; protocol 6-10 records on imsolo, agar2 and private servers and without
      * integrity outside Expanding Land; else agar.io / Expanding Land. */
     _lmWuLayout(): 'agar' | 'legacy' | 'garix' {
-        const t = window.legendmod && window.legendmod.serverType;
+        const t = this._lmServerType || (window.legendmod && window.legendmod.serverType);
         if (t === 'garix') return 'garix';
         if (t === 'imsolo' || t === 'agar2' || t === 'private') return 'legacy';
         return this.integrity || t === 'expandingland' || t === 'deltio' ? 'agar' : 'legacy';
@@ -4700,7 +4917,7 @@ class Spect {
     _lmBadWorldUpdate() {
         this._lmBadUpdates = (this._lmBadUpdates || 0) + 1;
         window.lmCounters && window.lmCounters.inc('invalidPackets');
-        if (this._lmWuLayout() !== 'agar' || !(this.integrity || window.legendmod.serverType === 'expandingland')) return;
+        if (this._lmWuLayout() !== 'agar' || !(this.integrity || (this._lmServerType || window.legendmod.serverType) === 'expandingland')) return;
         this._lmBadRun = (this._lmBadRun || 0) + 1;
         const s = this.socket;
         if (this._lmBadRun === 3 && !this.player && s && !(s.readyState > 1)) {
@@ -4957,6 +5174,8 @@ class Spect {
 
         idx.push(legendmod.playerCellsMulti, cell, '_playerMultiIdx');
         if (!this.active) {
+            this._lmElSpawnNotice = null;
+            this._lmClearElStartupTimer();
             console.log('[SPECT] Player cell is active (unit ' + this.number + ')')
             this.active = true
             /* a new life of this unit (lifeGeneration) */

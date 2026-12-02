@@ -1023,6 +1023,78 @@ reset();
         sp.onmessage({ data: msg(16, packet([], [{ id: 100, x: 1020, y: 1000, size: 60, name: 'alice', food: false }], [])) });
         check('playing unit: its next whole update goes on', mine.targetX === 1020 && sp._lmBadRun === 0 && ended === 0);
     }
+    /* Expanding Land: a socket's LW beacon fixes the layout, ClearAll keeps a living unit's
+     * ownership across a same-socket snapshot, and explicit food flags win over the legacy heuristic. */
+    {
+        reset(); LM.cellcolors = {}; LM.serverType = 'private';
+        const sp = spect(1), own = g.lmUnitCellId(100, 1);
+        Object.assign(sp, { player: true, active: true, integrity: false, playerCellIDs: [own], _lmAnchors: [], _lmServerType: 'private' });
+        let ended = 0, replies = 0;
+        sp.terminate = function () { ended++; this.active = false; };
+        sp.beforecalculation = () => { };
+        sp.sendMessage = (v) => { if (v.byteLength === 3 && v.getUint8(0) === 240 && v.getUint8(1) === 76 && v.getUint8(2) === 77) replies++; return true; };
+        sp.handleMessage(new DataView(ab(Buffer.from([240, 76]))));
+        check('EL: truncated LW beacon does not change protocol', sp._lmWuLayout() === 'legacy' && replies === 0);
+        for (let i = 0; i < 2; i++) sp.handleMessage(new DataView(ab(Buffer.from([240, 76, 87]))));
+        check('EL: LW fixes this socket layout despite private main classification; one LM reply', sp._lmWuLayout() === 'agar' && replies === 1);
+        const body = packet([], [{ id: 100, x: 1000, y: 1000, size: 60, name: 'alice', food: false }, { id: 101, x: 1100, y: 1000, size: 15, food: false }, { id: 102, x: 1200, y: 1000, size: 10 }], []);
+        sp.onmessage({ data: msg(16, body) });
+        const old = LM.indexedCells[own];
+        check('EL: explicit food flags, small non-food remains non-food', old && !LM.indexedCells[g.lmUnitCellId(101, 1)].isFood && LM.indexedCells[g.lmUnitCellId(102, 1)].isFood);
+        sp.handleMessage(new DataView(ab(Buffer.from([18]))));
+        check('EL: live ClearAll preserves own ID but removes old observation', sp.active && sp._lmOwnsId(own) && old.removed && sp.getOwnPlayerCells().length === 0 && sp._lmResetGen === 1);
+        sp._lmResetAt = Date.now() - 6000;
+        sp.onmessage({ data: msg(16, body) });
+        const fresh = LM.indexedCells[own];
+        check('EL: actual parser re-adopts cell without opcode 32 after ClearAll; no false death', fresh && fresh !== old && fresh._lmOwner === sp && sp.getOwnPlayerCells().length === 1 && sp.active && ended === 0 && !sp._lmResetGen);
+        sp.handleMessage(new DataView(ab(Buffer.from([20]))));
+        check('EL: ClearOwned still clears ownership', !sp._lmOwnsId(own) && sp.getOwnPlayerCells().length === 0);
+        sp.resetConnectionState();
+        check('EL: new connection clears protocol, beacon and ownership', sp._lmServerType === null && sp._lmElBeacon === false && sp.playerCellIDs.length === 0);
+        delete LM.serverType;
+    }
+    /* EL identity fields: omitted, populated and explicitly empty are distinct wire states. */
+    {
+        reset(); LM.cellcolors = {}; LM.serverType = 'expandingland';
+        const sp = spect(1), id = g.lmUnitCellId(400, 1);
+        Object.assign(sp, { integrity: false, _lmServerType: 'expandingland', _lmAnchors: [] });
+        const rec = (raw, skin, name) => {
+            const h = Buffer.alloc(17); h.writeUInt32LE(raw, 2); h.writeInt32LE(1000, 6); h.writeInt32LE(1500, 10); h.writeUInt16LE(60, 14);
+            h[16] = (skin === undefined ? 0 : 4) | (name === undefined ? 0 : 8);
+            return Buffer.concat([h, ...(skin === undefined ? [] : [Buffer.from(skin + '\0')]), ...(name === undefined ? [] : [Buffer.from(name + '\0')]), Buffer.alloc(6)]);
+        };
+        sp.onmessage({ data: msg(16, rec(400, 'https://example.test/a.png', 'alice')) });
+        const cell = LM.indexedCells[id];
+        check('EL identity: populated name and skin retained', cell && cell._lmSrvName === 'alice' && cell._lmSrvSkin === 'https://example.test/a.png' && cell.skin === cell._lmSrvSkin);
+        sp.onmessage({ data: msg(16, rec(400, undefined, undefined)) });
+        check('EL identity: omitted fields do not erase metadata', cell._lmSrvName === 'alice' && cell.skin === 'https://example.test/a.png');
+        sp.onmessage({ data: msg(16, rec(400, '', '')) });
+        check('EL identity: explicit empty fields clear stale server metadata', cell._lmSrvName === '' && cell.targetNick === '' && cell._lmSrvSkin === '' && cell.skin === '' && !cell._lmMbLook);
+        sp.onmessage({ data: msg(16, rec(400, 'https://example.test/\u03b1.png', 'alice')) });
+        check('EL identity: UTF-8 skin URL decoded', cell.skin === 'https://example.test/\u03b1.png' && cell._lmSrvSkin === cell.skin);
+        cell._lmProfileSkin = true; cell.skin = 'local.mp4';
+        sp.onmessage({ data: msg(16, rec(400, 'server.png', 'bob')) });
+        check('EL identity: server skin updates independently of profile skin', cell._lmSrvSkin === 'server.png' && cell.skin === 'local.mp4');
+        sp.onmessage({ data: msg(16, rec(400, '', undefined)) });
+        check('EL identity: empty server skin does not overwrite profile', cell._lmSrvSkin === '' && cell.skin === 'local.mp4' && cell._lmSrvName === 'bob');
+        delete LM.serverType;
+    }
+    /* EL server spawn notices are bounded diagnostics, never authoritative events. */
+    {
+        reset(); const u = spect(1); Object.assign(u, { player: true, active: false, integrity: false, _lmServerType: 'expandingland', _lmSpawnGen: 1, _lmLastSpawnReq: Date.now(), _lmElSpawnNotice: null });
+        const notice = (name, text, flag = 128) => new DataView(ab(Buffer.concat([Buffer.from([99, flag, 0, 0, 0]), Buffer.from(name + '\0' + text + '\0')])));
+        const cap = 'Server has maximum 10 players. You can spectate.';
+        u.handleMessage(notice('SERVER', cap));
+        check('EL spawn: server capacity warning recorded without changing lifecycle', u._lmElSpawnNotice && u._lmElSpawnNotice.kind === 'capacity' && !u.active);
+        u.handleMessage(notice('SERVER', 'Too many entities! Try again in a moment.'));
+        check('EL spawn: entity pool refusal distinguished', u._lmElSpawnNotice && u._lmElSpawnNotice.kind === 'entity-pool');
+        u.handleMessage(notice('other', cap)); u.handleMessage(notice('SERVER', cap, 0));
+        const bad = notice('SERVER', cap); u.handleMessage(new DataView(bad.buffer, 0, bad.byteLength - 1));
+        check('EL spawn: ordinary chat and truncated notices ignored', u._lmElSpawnNotice.kind === 'entity-pool');
+        u._lmLastSpawnReq = Date.now() - 10001; u.handleMessage(notice('SERVER', cap));
+        check('EL spawn: notice outside request window ignored', u._lmElSpawnNotice.kind === 'entity-pool');
+        u.resetConnectionState(); check('EL spawn: reconnect clears old notice', u._lmElSpawnNotice === null);
+    }
     /* MB-R38 (P0-A), the real parser: a living unit whose world reset (ClearAll / ClearOwned) left
      * it without own cells past the reset grace; cut updates (opcode 16, an opcode 255 block cut
      * short) are no evidence of its death (it was: terminate, the dead wait, the auto-respawn).

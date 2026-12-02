@@ -111,6 +111,16 @@ interface LmSpectIdx {
 }
 /* the orientation of a connection against the main one (Spect#_lmOriSet) */
 type LmSpectOri = 'WAITING_BORDER' | 'PROVISIONAL' | 'VERIFIED' | 'CONFLICTED';
+/* diagnostic stage of an Expanding Land secondary connection (Spect#_lmElStartupStage) */
+type LmElStartupStage =
+    | 'socket-not-open'
+    | 'handshake-not-ready'
+    | 'no-valid-border'
+    | 'spawn-not-sent'
+    | 'waiting-owned-id'
+    | 'waiting-owned-record'
+    | 'alive'
+    | 'dead-idle';
 /* The members spect.js keeps on a connection that are set outside its constructor (most by
  * resetConnectionState, which the constructor runs, the others where they are first needed) and
  * that no other file reads: declared here once, since a member a class method assigns is otherwise
@@ -124,7 +134,13 @@ interface Spect {
     /* the token went out on this socket; the server answered its login (102 type 11); its hello (242) */
     accessTokenSent: boolean;
     _lmLoginAnswered: boolean;
+    /* the server's hello (242) on this socket (_lmSpawnReady), socket-scoped EL classification,
+     * beacon reply tracking, bounded spawn refusal notice, and startup deadline timer */
     _lmHello: boolean;
+    _lmServerType: 'expandingland' | null;
+    _lmElBeacon: boolean;
+    _lmElSpawnNotice: { kind: 'capacity' | 'entity-pool'; at: number } | null;
+    _lmElStartupTimer: number | null;
     /* the cipher: the protocol key (opcode 241), the versions of the handshake (onopen) */
     protocolKey: number | null;
     clientVersion: number | null;

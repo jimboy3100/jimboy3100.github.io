@@ -851,6 +851,36 @@ for (const [d, vnr] of [[0, 0], [3, 2]]) {
     }
 }
 
+/* EL dynamic map: bounds change in raw units, not the physical origin or a saved aim. */
+{
+    const LM = mainClient(-8000, -8000, 16000, 16000), ctx = load(LM);
+    Object.assign(LM, { isLegendWorld: true, serverType: 'expandingland', integrity: false, mapOffsetFixed: false, _lmBorderCX: null, _lmBorderCY: null, _lmBorderKX: null, _lmBorderKY: null, mapOffsetX: 8000, mapOffsetY: 8000 });
+    const sp = Object.create(ctx.window.Spect.prototype);
+    Object.assign(sp, { number: 1, player: true, integrity: false, connectionGeneration: 1, staticX: null, staticY: null, socket: { readyState: 1, OPEN: 1 } });
+    sp.resetConnectionState(); sp._lmServerType = 'expandingland'; sp.connectionOpened = true;
+    let spawns = 0, moves = 0; sp._lmSpawn = () => { sp._lmSpawnGen = sp.connectionGeneration; spawns++; return true; }; sp._lmReproject = () => { moves++; };
+    const border = (r) => { const v = new DataView(new ArrayBuffer(33)); v.setUint8(0, 64); [-r, -r, r, r].forEach((n, i) => v.setFloat64(1 + 8 * i, n, true)); return v; };
+    sp.handleMessage(border(8000));
+    check('EL: border before main frame waits, no spawn', !sp.mapOffsetFixed && sp._lmPendingBorder && spawns === 0);
+    LM.mapOffsetFixed = true; sp.setMapOffset(...sp._lmPendingBorder);
+    const world = sp.rawToWorldX(2000); sp.viewX = 1234; sp.viewY = 5678; sp._lmCamAt = 1;
+    check('EL: first border uses shared physical frame, one spawn', sp._lmSameFrame && world === 2000 && spawns === 1 && moves === 1);
+    Object.assign(LM, { mapMinX: -16000, mapMaxX: 16000, mapMinY: -16000, mapMaxY: 16000, mapOffsetX: 16000, mapOffsetY: 16000 });
+    sp.handleMessage(border(16000));
+    check('EL: expansion updates bounds without respawn, reprojection or aim drift', sp.mapSize === 32000 && sp.mapMinX === -16000 && sp.rawToWorldX(2000) === world && sp.worldToRawX(world) === 2000 && spawns === 1 && moves === 1 && sp.viewX === 1234 && sp.viewY === 5678);
+    const smaller = border(6000); Object.assign(LM, { mapMinX: -6000, mapMaxX: 6000, mapMinY: -6000, mapMaxY: 6000, mapOffsetX: 6000, mapOffsetY: 6000 });
+    const inner = Buffer.concat([Buffer.from([9, 9, 9]), Buffer.from(smaller.buffer)]).subarray(3);
+    sp.decompressMessage = () => inner;
+    check('EL: decompressed border dispatch accepts a sliced buffer', sp.handleSubmessage(new DataView(new ArrayBuffer(1))) === true);
+    check('EL: contraction retains physical aim and updates bounds', sp.mapSize === 12000 && sp.getX(2000) === 2000 && sp.convertX(2000) === 2000 && spawns === 1 && moves === 1);
+    LM.vnr = 2;
+    check('EL: rotated cursor round trip after resize', sp.getX(2000) === -2000 && sp.convertX(-2000) === 2000 && sp.getY(3000) === -3000 && sp.convertY(-3000) === 3000);
+    const bad = border(1000); bad.setFloat64(1, NaN, true); sp.handleMessage(bad);
+    check('EL: invalid border does not change last valid bounds', sp.mapSize === 12000 && sp.viewMinX === -6000);
+    sp.resetConnectionState();
+    check('EL: reconnect discards cached border and protocol', !sp.mapOffsetFixed && sp.viewMinX === undefined && sp._lmServerType === null);
+}
+
 /* 13. Rotate Map flips while a connection reconnects: the socket drops, the map flips (every
  *     listed cell moved as _retranslateAllOnFlip moves it, then vnr), the new socket comes with its
  *     own border and orientation (mirrored the other way) and sends the same world point: drawn
