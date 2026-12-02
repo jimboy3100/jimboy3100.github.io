@@ -387,10 +387,14 @@ function verifyStartupCoordination() {
     if (skinTag) { skinTag.fire('error'); skinTag.fire('load'); }
     assert.equal(resCtx.LM.boot.requiredFailed, undefined, 'skinresolver failure stays non-fatal in ogario.v4.js');
 
-    /* AH2: late modular master arrival runs coordinated project startup once after both core and master succeed */
-    const prefixEnd = ciSrc.indexOf("/* One throwing step");
-    const ciGuard = ciSrc.slice(ciSrc.indexOf('window.thelegendmodproject = function'), prefixEnd) + '\nwindow._startedCalls = (window._startedCalls || 0) + 1;\n};';
+    /* AH2 + AL1: late modular master arrival runs coordinated project startup once after both core and master succeed */
+    const prefixEnd = ciSrc.indexOf('/* Optional steps log and continue');
+    assert(prefixEnd > 0, 'core-init boundary found');
+    const ciGuard = ciSrc.slice(ciSrc.indexOf('window.thelegendmodproject = function'), prefixEnd) +
+        '\ntry {\nwindow._startedCalls = (window._startedCalls || 0) + 1;\n} finally { settleRequest(); }\n};';
     const coord = baseCtx();
+    coord.Event = function Event(name) { this.type = name; };
+    coord.document.dispatchEvent = function () {};
     for (const [f] of preceding) coord[f] = true;
     let projectStarts = 0;
     vm.runInNewContext(ciGuard.replace('window._lmEngineProjectStarted = true;', 'window._lmEngineProjectStarted = true; window._realStarts = (window._realStarts || 0) + 1;'), coord);
@@ -413,13 +417,142 @@ function verifyStartupCoordination() {
 
     /* Legacy caller without modular master markers still starts on engine readiness */
     const legacy = baseCtx();
+    legacy.Event = function Event(name) { this.type = name; };
+    legacy.document.dispatchEvent = function () {};
     for (const [f] of preceding) legacy[f] = true;
     vm.runInNewContext(ciGuard.replace('window._lmEngineProjectStarted = true;', 'window._lmEngineProjectStarted = true; window._realStarts = (window._realStarts || 0) + 1;'), legacy);
     vm.runInNewContext(flSrc, legacy);
     vm.runInNewContext(stSrc, legacy);
     assert.equal(legacy._realStarts, 1, 'legacy master-less startup preserved');
 
-    console.log('ok boot: core readiness inventory, degraded skinresolver, and master/engine coordination');
+    /* #80 AI/AJ/AK/AL: functional startup invariants, essential short-circuit, and init.js settlement wait */
+    const initSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/init.js'), 'utf8').replace(/\r\n/g, '\n');
+    const ast = require('./lib/source-ast.js');
+    const ts = ast.loadCompiler();
+    const ovSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-overlays.js'), 'utf8').replace(/\r\n/g, '\n');
+    const wgSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-webgl-init.js'), 'utf8').replace(/\r\n/g, '\n');
+    const inSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/input-handlers.js'), 'utf8').replace(/\r\n/g, '\n');
+    const wcSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/world-cell-updates.js'), 'utf8').replace(/\r\n/g, '\n');
+
+    /* 1) AJ: setCanvas null 2D ctx guard + drawRender.init state machine */
+    const sfWg = ast.sourceAst(ts, wgSrc, 'render-webgl-init.js');
+    const setCanvasText = ast.slice(sfWg, ast.unique(ast.all(ts, sfWg, n => ts.isMethodDeclaration(n) && ast.ident(ts, n.name, 'setCanvas')), 'setCanvas'));
+    const sfOv = ast.sourceAst(ts, ovSrc, 'render-2d-overlays.js');
+    const drInitText = ast.slice(sfOv, ast.unique(ast.all(ts, sfOv, n => ts.isMethodDeclaration(n) && ast.ident(ts, n.name, 'init')), 'drawRender.init'));
+    let wgGlCalls = 0, rafCalls = 0, visCalls = 0, warns = 0;
+    const renderEnv = {
+        window: null, console: { warn() { warns++; } },
+        document: {
+            getElementById: () => ({ getContext: () => null }),
+            addEventListener: () => { visCalls++; }
+        },
+        drawRender: null
+    };
+    renderEnv.window = renderEnv;
+    renderEnv.requestAnimationFrame = () => { rafCalls++; };
+    const drObj = vm.runInNewContext('({' + setCanvasText + ',\n' + drInitText + ', initWebGL(){}, resizeCanvas(){}, preDrawPellet(){ this.pellet = {ok:1}; }, preDrawIndicator(){ this.indicator = {ok:1}; } })', renderEnv);
+    drObj.initWebGL = () => { wgGlCalls++; };
+    renderEnv.drawRender = drObj;
+    assert.throws(() => drObj.init(), /Missing game canvas or 2D context/);
+    assert.equal(wgGlCalls, 0, 'AJ: null 2D ctx skips initWebGL');
+    assert.equal(drObj._lmRenderInitState, 'failed');
+    assert.equal(rafCalls, 0);
+    assert.throws(() => drObj.init(), /already failed/);
+    /* Optional pellet/indicator/visibility failures still schedule RAF once */
+    drObj._lmRenderInitState = undefined;
+    drObj.setCanvas = function () { this.canvas = {}; this.ctx = {}; };
+    drObj.preDrawPellet = function () { this.pellet = { stale: true }; throw new Error('img'); };
+    drObj.preDrawIndicator = function () { this.indicator = { stale: true }; throw new Error('ind'); };
+    renderEnv.document.addEventListener = () => { throw new Error('vis'); };
+    drObj.init();
+    assert.equal(drObj._lmRenderInitState, 'scheduled');
+    assert.equal(drObj.pellet, null, 'AJ: failed preDrawPellet clears stale pellet');
+    assert.equal(drObj.indicator, null, 'AJ: failed preDrawIndicator clears stale indicator');
+    assert.equal(rafCalls, 1);
+    drObj.init();
+    assert.equal(rafCalls, 1, 'AJ: repeated init does not schedule duplicate RAF');
+
+    /* 2) AK1 + AK2: _lmInitInputHandlers & LM.init failure/reentry ownership */
+    const inCtx = {
+        window: null,
+        addEventListener() {}, location: { pathname: '/' },
+        document: { addEventListener() {} },
+        _lmReleaseHeldInputs() {}, _lmNoNav: () => false, _lmIsHkField: () => false, _lmMouseHeld: {},
+        spectateBlind() { throw new Error('blind boom'); },
+        changeUrl() {}, drawRender: { resizeCanvas() {} }, ogarhusettings() {}
+    };
+    inCtx.window = inCtx;
+    const inInitBlock = inSrc.slice(inSrc.indexOf("    /** @type {'idle'"), inSrc.indexOf('\n    window.changeHistory'));
+    vm.runInNewContext(inInitBlock, inCtx);
+    assert.throws(() => inCtx._lmInitInputHandlers(), /blind boom/);
+    assert(!inCtx._lmInputHandlersBound, 'AK1: failed _lmInitInputHandlers leaves bound flag false');
+    assert.throws(() => inCtx._lmInitInputHandlers(), /already failed/);
+
+    const sfWc = ast.sourceAst(ts, wcSrc, 'world-cell-updates.js');
+    const wcInitText = ast.slice(sfWc, ast.unique(ast.all(ts, sfWc, n => ts.isMethodDeclaration(n) && ast.ident(ts, n.name, 'init')), 'LM.init'));
+    let nextTimerId = 1;
+    const clearedTimers = [];
+    const wcEnv = {
+        window: null, addEventListener() {}, navigator: { userAgent: 'Chrome' },
+        document: { body: {}, addEventListener() {} },
+        setInterval: () => nextTimerId++,
+        clearInterval: (id) => { clearedTimers.push(id); }
+    };
+    wcEnv.window = wcEnv;
+    wcEnv.master = { clientVersion: 1 };
+    const wcObj = vm.runInNewContext('({' + wcInitText + ', setZoom(){}, setClientVersion(){ throw new Error("ver boom"); } })', wcEnv);
+    assert.throws(() => wcObj.init(), /ver boom/);
+    assert.equal(wcObj._lmCursorInitState, 'failed');
+    assert.equal(clearedTimers.join(','), '1', 'AK2: failed LM.init cleans its newly allocated 40ms timer');
+    assert.throws(() => wcObj.init(), /already failed/);
+
+    /* 3) AI + AK3 + AL1 + AL3: core-init essential short-circuit & modules/boot/init.js coordination */
+    const pipeLogs = [];
+    const pipeCtx = {
+        window: null, console: { error() {}, warn() {} },
+        Event: function Event(name) { this.type = name; },
+        LM: { boot: { initState: 'waiting' }, init() { pipeLogs.push('LM'); this._lmCursorInitState = 'bound'; } },
+        Settings: { init() { pipeLogs.push('Settings'); } },
+        application: { init() { pipeLogs.push('appInit'); }, getDefaultSettings() { pipeLogs.push('appDef'); }, connect() { pipeLogs.push('appConn'); } },
+        hotkeysSetup: { init() { pipeLogs.push('hk'); } },
+        drawRender: { init() { pipeLogs.push('draw'); } }, /* omits _lmRenderInitState -> fails postcondition */
+        ogarhusettings() { pipeLogs.push('after'); },
+        document: {
+            documentElement: {}, listeners: {},
+            getElementById: (id) => (id === 'message-box' ? {} : null),
+            addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); },
+            removeEventListener(t, fn) { if (this.listeners[t]) this.listeners[t] = this.listeners[t].filter(f => f !== fn); },
+            dispatchEvent(ev) { (this.listeners[ev.type] || []).slice().forEach(f => f(ev)); }
+        },
+        setTimeout() { return 1; }, clearTimeout() {}, setInterval() { return 1; },
+        $: () => ({ val: () => '', change() {}, hide() {}, children: () => ({ show() {} }), text() {}, blur() {}, click() {}, css() {}, tooltip() {} }),
+        jQuery: {}, localStorage: { getItem: () => null, setItem() {} }
+    };
+    pipeCtx.window = pipeCtx;
+    pipeCtx.legendmod = pipeCtx.LM;
+    pipeCtx._lmEngineBootReady = true;
+    pipeCtx._lmStaticInitPending = true;
+    pipeCtx._lmInitInputHandlers = () => { pipeLogs.push('input'); pipeCtx._lmInputHandlersBound = true; };
+    const domBuilds = [];
+    pipeCtx.LM.boot.buildDom = () => { domBuilds.push('dom'); };
+    pipeCtx.LM.boot.bindEvents = () => { domBuilds.push('bind'); };
+    vm.runInNewContext(initSrc, pipeCtx);
+    pipeCtx.init('1.9');
+    assert.equal(pipeCtx.LM.boot.initState, 'waiting', 'AI: init waits while _lmStaticInitPending is true');
+    assert.equal(domBuilds.length, 0);
+    vm.runInNewContext(ciSrc.slice(ciSrc.indexOf('window.thelegendmodproject = function'), ciSrc.lastIndexOf('window._lmCore_core_init')), pipeCtx);
+    pipeCtx.thelegendmodproject();
+    assert.equal(pipeCtx._lmStaticInitPending, false, 'AL1: finally settles _lmStaticInitPending on essential failure');
+    assert.equal(pipeCtx.LM.boot.initState, 'failed', 'AK3/AL1: essential drawRender marker failure sets boot.initState=failed');
+    assert(/drawRender\.init/.test(pipeCtx.LM.boot.initError || ''), 'diagnostic names failed essential step');
+    assert(!pipeLogs.includes('after'), 'AL1: essential failure short-circuits later pipeline steps');
+    assert.equal(domBuilds.length, 0, 'AK4: settled failed engine never runs initializeLM');
+    pipeCtx.runImmediateStartup = pipeCtx.LM.boot.runImmediateStartup;
+    pipeCtx.loadericon = () => { pipeLogs.push('immed'); };
+    pipeCtx.runImmediateStartup();
+    assert(!pipeLogs.includes('immed'), 'AL3: runImmediateStartup aborts when engineFailed()');
+
+    console.log('ok boot: core readiness inventory, degraded skinresolver, master/engine coordination, and AI-AL invariants');
 }
 if (require.main === module) {
     verifyUpdateNotice();

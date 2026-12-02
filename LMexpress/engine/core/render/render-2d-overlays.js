@@ -3706,11 +3706,24 @@
             }
         },
         init() {
-            this.setCanvas();
-            this.resizeCanvas();
-            this.preDrawPellet();
-            this.preDrawIndicator(); // also draws the heart and smile
-            window.requestAnimationFrame(drawRender.render);
+            if (this._lmRenderInitState === 'scheduled' || this._lmRenderInitState === 'starting') return;
+            if (this._lmRenderInitState === 'failed') throw new Error('[LM RENDER] Startup already failed; reload required');
+            this._lmRenderInitState = 'starting';
+            try {
+                this.setCanvas();
+                if (!this.canvas || !this.ctx) throw new Error('[LM RENDER] Missing game canvas or 2D context');
+                this.resizeCanvas();
+                try { this.preDrawPellet(); }
+                catch (e) { this.pellet = null; console.warn('[LM RENDER] Pellet preparation failed:', e); }
+                try { this.preDrawIndicator(); }
+                catch (e) { this.indicator = null; console.warn('[LM RENDER] Indicator preparation failed:', e); }
+                window.requestAnimationFrame(drawRender.render);
+                this._lmRenderInitState = 'scheduled';
+            } catch (e) {
+                this._lmRenderInitState = 'failed';
+                throw e;
+            }
+            try {
             /* Background-tab recovery: when user returns to tab, snap state immediately.
              * requestAnimationFrame stops in hidden tabs, so cells/camera go stale.
              * This ensures the first frame after return starts from correct positions. */
@@ -3817,6 +3830,7 @@
                  */
                 if (LM.isLegendWorld) LM._lmReapplyServerBorder('resume', false);
             });
+            } catch (e) { console.warn('[LM RENDER] Background recovery registration failed:', e); }
         }
 
     });

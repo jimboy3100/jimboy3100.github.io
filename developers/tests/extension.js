@@ -434,7 +434,9 @@ check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the u
     ctx.window = ctx;
     ctx.document = {
       documentElement: opts.noRoot ? null : rootA,
-      getElementById: (id) => (id === 'message-box' && msgBox ? {} : null)
+      getElementById: (id) => (id === 'message-box' && msgBox ? {} : null),
+      addEventListener() { },
+      removeEventListener() { }
     };
     vm.createContext(ctx);
     vm.runInContext(initMod, ctx);

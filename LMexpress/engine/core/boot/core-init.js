@@ -231,29 +231,60 @@
 
     window.thelegendmodproject = function thelegendmodproject() {
         if (window._lmEngineProjectStarted) return;
-        if (!window._lmEngineBootReady || (window.LM && window.LM.boot && window.LM.boot.requiredFailed)) return;
+        function terminalFailure() {
+            var boot = window.LM && window.LM.boot;
+            return !!(boot && (boot.requiredFailed || boot.initState === 'failed'));
+        }
+        function settleRequest() {
+            if (window._lmStaticInitPending) {
+                window._lmStaticInitPending = false;
+                document.dispatchEvent(new Event('lm-engine-startup-settled'));
+            }
+        }
+        if (terminalFailure()) { settleRequest(); return; }
+        if (!window._lmEngineBootReady) return;
         /* A modular master has been requested; wait for its local registrations. Legacy
          * callers without modular master markers retain their previous behavior. */
         if ((typeof window._lmMasterBootReady !== 'undefined' || window._lmMaster_config || window._lmMaster_client || window._lmMaster_oauth) &&
             !(window._lmMasterBootReady && window._lmMaster_config === true && window._lmMaster_client === true && window._lmMaster_oauth === true)) return;
-        window._lmStaticInitPending = false;
         window._lmEngineProjectStarted = true;
-        /* One throwing step (a missing #skin, a DOM part of setMenu/setUI) skipped every later
-         * step and the started flag blocked a retry: each step now logs its error and the rest run. */
-        /** @param {string} name @param {() => void} fn */
-        var _lmBootStep = function (name, fn) {
-            try { fn(); } catch (e) { console.error('[Boot] ' + name + ' failed:', e); }
+        /** @param {string} name */
+        function recordFailure(name) {
+            /** @type {LmModules} */
+            var modules = window.LM = window.LM || {};
+            /** @type {LmBoot} */
+            var boot = modules.boot = modules.boot || {};
+            if (boot.initState !== 'failed') {
+                boot.initState = 'failed';
+                if (!boot.initError) boot.initError = 'Engine startup failed: ' + name;
+            }
+        }
+        /* Optional steps log and continue; essential startup failures publish boot.initState='failed'
+         * and short-circuit remaining steps before settling pending init requests. */
+        /** @param {string} name @param {() => void} fn @param {boolean} [essential] */
+        var _lmBootStep = function (name, fn, essential) {
+            if (terminalFailure()) return false;
+            try { fn(); } catch (e) {
+                console.error('[Boot] ' + name + ' failed:', e);
+                if (essential) recordFailure(name);
+            }
+            return !terminalFailure();
         };
-        _lmBootStep('input handlers', function () { if (typeof window._lmInitInputHandlers === 'function') window._lmInitInputHandlers(); });
-    _lmBootStep('client version', function () { if (window.master && window.master.getClientVersion) window.master.getClientVersion(); });
-    _lmBootStep('Settings.init', function () { Settings.init(); });
-    _lmBootStep('application.init', function () { application.init(); });
-    _lmBootStep('application.getDefaultSettings', function () { application.getDefaultSettings(); });
-    _lmBootStep('application.connect', function () { application.connect(); });
-    _lmBootStep('hotkeysSetup.init', function () { hotkeysSetup.init(); });
-    _lmBootStep('LM.init', function () { LM.init(); });
-    _lmBootStep('drawRender.init', function () { drawRender.init(); });
-    _lmBootStep('master.init', function () { if (window.master && window.master.init) window.master.init(); });
+        try {
+        if (!_lmBootStep('input handlers', function () {
+            if (typeof window._lmInitInputHandlers !== 'function') throw new Error('Missing input initializer');
+            window._lmInitInputHandlers();
+            if (!window._lmInputHandlersBound) throw new Error('Input initialization incomplete');
+        }, true)) return;
+    if (!_lmBootStep('client version', function () { if (window.master && window.master.getClientVersion) window.master.getClientVersion(); })) return;
+    if (!_lmBootStep('Settings.init', function () { Settings.init(); })) return;
+    if (!_lmBootStep('application.init', function () { application.init(); })) return;
+    if (!_lmBootStep('application.getDefaultSettings', function () { application.getDefaultSettings(); })) return;
+    if (!_lmBootStep('application.connect', function () { application.connect(); })) return;
+    if (!_lmBootStep('hotkeysSetup.init', function () { hotkeysSetup.init(); })) return;
+    if (!_lmBootStep('LM.init', function () { LM.init(); if (LM._lmCursorInitState !== 'bound') throw new Error('Cursor initialization incomplete'); }, true)) return;
+    if (!_lmBootStep('drawRender.init', function () { drawRender.init(); if (drawRender._lmRenderInitState !== 'scheduled') throw new Error('Renderer initialization incomplete'); }, true)) return;
+    if (!_lmBootStep('master.init', function () { if (window.master && window.master.init) window.master.init(); })) return;
     (function () {
         setInterval(function () {
             /* leaving a life without a death (server change, quick respawn, token change) did not
@@ -285,20 +316,26 @@
     /* Initialize WASM acceleration modules (async, non-blocking) */
     /* WasmCellParser is not used since its updateCells path was removed: its init only downloaded and
      * compiled cell_parser.wasm from jsDelivr on every load */
-    _lmBootStep('WasmQuadTree.init', function () { if (typeof WasmQuadTree !== 'undefined') WasmQuadTree.init().catch(function(e) { console.warn('[WASM] QuadTree init failed:', e); }); });
-    _lmBootStep('ogarhusettings', function () { ogarhusettings(); });
-    _lmBootStep('ogarhusettingsImportExportMobile', function () { ogarhusettingsImportExportMobile(); });
-    _lmBootStep('setGUIEvents', function () { setGUIEvents(); });
+    if (!_lmBootStep('WasmQuadTree.init', function () { if (typeof WasmQuadTree !== 'undefined') WasmQuadTree.init().catch(function(e) { console.warn('[WASM] QuadTree init failed:', e); }); })) return;
+    if (!_lmBootStep('ogarhusettings', function () { ogarhusettings(); })) return;
+    if (!_lmBootStep('ogarhusettingsImportExportMobile', function () { ogarhusettingsImportExportMobile(); })) return;
+    if (!_lmBootStep('setGUIEvents', function () { setGUIEvents(); })) return;
 
     /* #canvas, not the first <canvas>: the background layer (pointer-events:none) is inserted before it. */
-    _lmBootStep('canvas context menu', function () {
+    if (!_lmBootStep('canvas context menu', function () {
         window.canvasElem = document.getElementById("canvas") || document.querySelector("canvas");
         window.canvasElem.addEventListener('contextmenu', openContextMenu, false);
-    });
-    _lmBootStep('skin context menu', function () { /* a page without #skin throws here, and _lmBootStep logs it */ /** @type {HTMLElement} */ (document.getElementById("skin")).addEventListener('contextmenu', openContextMenu4, false); });
-    _lmBootStep('PreLcCelebration', function () { PreLcCelebration(); });
-    _lmBootStep('consoleNotice', function () { consoleNotice(); });
-    _lmBootStep('overlays z-index', function () { $("#overlays").css("z-index", "100"); });
+    })) return;
+    if (!_lmBootStep('skin context menu', function () { /* a page without #skin throws here, and _lmBootStep logs it */ /** @type {HTMLElement} */ (document.getElementById("skin")).addEventListener('contextmenu', openContextMenu4, false); })) return;
+    if (!_lmBootStep('PreLcCelebration', function () { PreLcCelebration(); })) return;
+    if (!_lmBootStep('consoleNotice', function () { consoleNotice(); })) return;
+    if (!_lmBootStep('overlays z-index', function () { $("#overlays").css("z-index", "100"); })) return;
+        } catch (e) {
+            console.error('[Boot] Engine startup pipeline failed:', e);
+            recordFailure('engine pipeline');
+        } finally {
+            settleRequest();
+        }
     //    })(ogario);
     };
 

@@ -3755,6 +3755,12 @@
             };
         },
         init() {
+            if (this._lmCursorInitState === 'bound' || this._lmCursorInitState === 'starting') return;
+            if (this._lmCursorInitState === 'failed') throw new Error('[LM INPUT] Cursor startup already failed; reload required');
+            this._lmCursorInitState = 'starting';
+            /** @type {ReturnType<typeof setInterval> | null} */
+            var positionTimer = null;
+            try {
             var app = this;
 
             /*
@@ -3837,7 +3843,8 @@
                 app.setZoom(e);
             }, false) : /** @type {HTMLElement & { onmousewheel: unknown }} the old wheel event (not in the DOM types) */ (document.body).onmousewheel = /** @param {WheelEvent} e */ function (e) {
                 app.setZoom(e);
-            }, setInterval(function () {
+            };
+            positionTimer = setInterval(function () {
                 /* role timing (profiler.js clientProfiler.net; off: this one check): this timer's
                  * delay and, P1 in control, its input-to-send (a cursor went out: sendPosition
                  * stamped _lmLastCursorAt) */
@@ -3845,7 +3852,14 @@
                 if (net) net.tick(app, !window.multiboxPlayerEnabled);
                 app.sendPosition(undefined, undefined, undefined, true);
                 if (net && !window.multiboxPlayerEnabled) net.sent(app._lmLastCursorAt !== at);
-            }, 40), window.master && window.master.clientVersion && this.setClientVersion(window.master.clientVersion, window.master.clientVersionString);
+            }, 40);
+            window.master && window.master.clientVersion && this.setClientVersion(window.master.clientVersion, window.master.clientVersionString);
+            this._lmCursorInitState = 'bound';
+            } catch (e) {
+                if (positionTimer !== null) clearInterval(positionTimer);
+                this._lmCursorInitState = 'failed';
+                throw e;
+            }
         }
     });
     window._lmCore_world_cell_updates = true;

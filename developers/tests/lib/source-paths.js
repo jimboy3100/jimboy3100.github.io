@@ -215,11 +215,12 @@ function buildEngineCore(root) {
             const expStart = need(txt.indexOf('    window.spectateBlind = spectateBlind;\n'), rel, 'window.spectateBlind = spectateBlind;');
             const expEnd = need(txt.indexOf('    window.resetonkeydown = resetonkeydown;\n', expStart), rel, 'window.resetonkeydown = resetonkeydown; after window.spectateBlind');
             txt = txt.slice(0, expStart) + txt.slice(expEnd + '    window.resetonkeydown = resetonkeydown;\n'.length);
-            const initBlockStart = need(txt.indexOf('    window._lmInitInputHandlers = function () {\n'), rel, 'window._lmInitInputHandlers = function () {');
+            const initBlockStart = need(txt.indexOf("    /** @type {'idle' | 'starting' | 'failed'} */\n    var inputInit = 'idle';\n"), rel, 'inputInit state before _lmInitInputHandlers');
             const initBlockEnd = need(txt.indexOf('\n    window.onmousedown = function (event) {', initBlockStart), rel, 'window.onmousedown = function (event) { after _lmInitInputHandlers');
             txt = txt.slice(0, initBlockStart) + txt.slice(initBlockEnd + 1);
-            const endFnAt = need(txt.indexOf('\n    };\n\n    window.changeHistory'), rel, 'the close of _lmInitInputHandlers before window.changeHistory');
-            txt = txt.slice(0, endFnAt) + txt.slice(endFnAt + '\n    };'.length);
+            const endFnStart = need(txt.indexOf('\n        window._lmInputHandlersBound = true;\n'), rel, 'the post-spectateBlind close of _lmInitInputHandlers');
+            const endFnEnd = need(txt.indexOf('\n\n    window.changeHistory', endFnStart), rel, 'window.changeHistory after _lmInitInputHandlers');
+            txt = txt.slice(0, endFnStart) + txt.slice(endFnEnd);
             const flagAt = need(txt.lastIndexOf('\n    window._lmCore_input_handlers'), rel, 'its window._lmCore_input_handlers flag');
             txt = txt.slice(0, flagAt);
         }

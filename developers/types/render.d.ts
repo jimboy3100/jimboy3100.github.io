@@ -1381,6 +1381,7 @@ interface DrawRender {
     smileIndicator: HTMLImageElement;
     /* written through drawRender.X: render() (render-2d-overlays.js) */
     _lmRafTs: number;
+    _lmRenderInitState?: 'starting' | 'scheduled' | 'failed';
     _lmLastDrawAt: number;
     _lastRenderErrorLog: number;
     _lastRenderErrorMsg: string;

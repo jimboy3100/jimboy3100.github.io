@@ -525,9 +525,13 @@
         return w && (_lmMouseCmd(w) || _lmIsHkField(event.target));
     }
 
+    /** @type {'idle' | 'starting' | 'failed'} */
+    var inputInit = 'idle';
     window._lmInitInputHandlers = function () {
-        if (window._lmInputHandlersBound) return;
-        window._lmInputHandlersBound = true;
+        if (window._lmInputHandlersBound || inputInit === 'starting') return;
+        if (inputInit === 'failed') throw new Error('[LM INPUT] Startup already failed; reload required');
+        inputInit = 'starting';
+        try {
         window.addEventListener('blur', _lmReleaseHeldInputs);
         document.addEventListener('visibilitychange', function () { if (document.hidden) _lmReleaseHeldInputs(); });
         window.addEventListener('auxclick', function (event) {
@@ -651,6 +655,12 @@
             });
         };
         spectateBlind();
+        window._lmInputHandlersBound = true;
+        inputInit = 'idle';
+        } catch (e) {
+            inputInit = 'failed';
+            throw e;
+        }
     };
 
     window.changeHistory = /** @param {string} value */ function (value) {

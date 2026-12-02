@@ -157,6 +157,8 @@
             }
             this.ctx =
                 this.canvas.getContext('2d');
+            if (!this.ctx)
+                return;
             /*
              * Main WebGL:
              * cells / skins / GPU world primitives. With PixiJS (the default renderer) it draws

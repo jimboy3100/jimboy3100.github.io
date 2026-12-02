@@ -147,6 +147,7 @@
                 this.canvas.getContext(
                     '2d'
                 );
+            if (!this.ctx) return;
 
             /*
              * Main WebGL:
