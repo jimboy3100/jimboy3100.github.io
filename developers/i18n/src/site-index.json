@@ -7999,5 +7999,80 @@
   },
   "site.index.assistantHighDPIQuestion": {
     "en": "What does High DPI do?"
+  },
+  "site.index.assistantSetupQuestion": {
+    "en": "Help me choose my settings."
+  },
+  "site.index.assistantSetupGoal": {
+    "en": "What is your main priority?"
+  },
+  "site.index.assistantSetupSmooth": {
+    "en": "I want smoother gameplay."
+  },
+  "site.index.assistantSetupBattery": {
+    "en": "I want longer battery life."
+  },
+  "site.index.assistantSetupCompetitive": {
+    "en": "I want competitive indicators."
+  },
+  "site.index.assistantSetupMultibox": {
+    "en": "I mainly play Multibox."
+  },
+  "site.index.assistantSetupClean": {
+    "en": "I want a cleaner HUD."
+  },
+  "site.index.assistantSetupMotion": {
+    "en": "I want fewer moving effects."
+  },
+  "site.index.assistantSetupDevice": {
+    "en": "Where are you experiencing low FPS?"
+  },
+  "site.index.assistantSetupDesktop": {
+    "en": "I play on a desktop or laptop."
+  },
+  "site.index.assistantSetupPhone": {
+    "en": "I play on a phone or tablet."
+  },
+  "site.index.assistantSetupMultiLag": {
+    "en": "FPS drops with multiple players or Full Map."
+  },
+  "site.index.assistantSetupNetwork": {
+    "en": "My ping is high, not my FPS."
+  },
+  "site.index.assistantSetupDesktopAdvice": {
+    "en": "Start with Battery Saver as a reversible baseline. Compare FPS on the same server and zoom with one player. On desktop, lower resolution or High DPI off may reduce rendering load. Change one option at a time; the best settings depend on your hardware."
+  },
+  "site.index.assistantSetupPhoneAdvice": {
+    "en": "Start with Battery Saver and compare the same scene. On mobile, turning High DPI off alone does not force CSS-pixel rendering. The 60 FPS cap may reduce heat and battery use; it cannot guarantee 60 FPS."
+  },
+  "site.index.assistantSetupMultiAdvice": {
+    "en": "Compare one player with Full Map off, then add players individually and test Full Map separately. Use the Battery Saver preset as a rendering baseline if needed. This is a diagnostic comparison, not a requirement to stop using these features."
+  },
+  "site.index.assistantSetupBatteryAdvice": {
+    "en": "Try Battery Saver. It caps rendering at the configured 60 FPS and reduces selected visual effects. It does not guarantee a frame rate or battery duration."
+  },
+  "site.index.assistantSetupCompetitiveAdvice": {
+    "en": "Try Competitive for its visual gameplay indicators and stats. It is not a measured FPS optimization. Compare performance before and after applying it."
+  },
+  "site.index.assistantSetupMultiboxAdvice": {
+    "en": "Try the Multibox preset for camera and inactive-player behavior. It does not itself open players or raise the player limit. Check Maximum Multibox players separately."
+  },
+  "site.index.assistantSetupCleanAdvice": {
+    "en": "Try Clean HUD to reduce selected overlays. It does not hide every HUD element or guarantee higher FPS."
+  },
+  "site.index.assistantSetupMotionAdvice": {
+    "en": "Try Reduced Motion to disable selected animations. This changes presentation rather than network latency."
+  },
+  "site.index.assistantSetupDataMissing": {
+    "en": "The required preset data is unavailable. I cannot verify its settings right now. Try again or open the knowledge base."
+  },
+  "site.index.assistantSetupAgain": {
+    "en": "Choose another configuration goal."
+  },
+  "site.index.assistantSetupMeasure": {
+    "en": "How do I measure FPS and ping?"
+  },
+  "site.index.assistantSetupMeasureAnswer": {
+    "en": "Enable game stats and the FPS indicator, then compare the same server, zoom and approximate scene. FPS measures rendering; ping measures network response. Do not compare results while changing several settings at once."
   }
 }

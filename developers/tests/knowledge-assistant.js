@@ -35,7 +35,7 @@ assert.equal(planAnswer(ix,'What is the default of nonexistentSetting?').docs.le
 assert(!Object.hasOwn(schema,'FacebookIDs'));
 assert(!Object.hasOwn(schema,'_hiDpiOn'));
 assert.equal(guideGroups.length,9);
-assert.equal(guideGroups.reduce((n,g)=>n+g.items.length,0),66);
+assert.equal(guideGroups.reduce((n,g)=>n+g.items.length,0),67);
 for(const g of guideGroups)for(const item of g.items){
     const a=planAnswer(ix,item.query);
     assert(a.docs.length||a.choices?.length,item.query+' has no answer or choices');
@@ -107,6 +107,27 @@ assert.match(read('LMexpress/engine/core/app/app-menu.js'),/case 'pixiRenderer':
 assert.match(read('LMexpress/engine/core/render/render-webgl-init.js'),/defaultmapsettings\.highDPI \|\|\s*window\.LM_IS_MOBILE/);
 assert.match(read('LMexpress/modules/hudhelpers.js'),/if \(!s\.mbOffscreenArrows \|\| !LM\.multiBoxPlayerExists/);
 assert.match(read('LMexpress/engine/core/render/render-frame.js'),/defaultmapsettings\.middleMultiView \? 2 : defaultmapsettings\.middleMultiViewWhenClose \? 1 : 0/);
+const setup=planAnswer(ix,'Help me choose my settings');
+assert.equal(setup.intro,'SetupGoal');
+assert.equal(setup.choices.length,6);
+const device=planAnswer(ix,setup.choices[0].query);
+assert.equal(device.intro,'SetupDevice');
+assert.equal(device.choices.length,4);
+const setupExpected=[['I play on a desktop or laptop','battery'],['I play on a phone or tablet','battery'],['FPS drops with multiple players or Full Map','battery'],['I want longer battery life','battery'],['I want competitive indicators','competitive'],['I mainly play Multibox','multibox'],['I want a cleaner HUD','cleanHud'],['I want fewer moving effects','reducedMotion']];
+for(const [q,id] of setupExpected){
+    const a=planAnswer(ix,q);
+    assert.equal(a.kind,'composition',q);
+    assert.equal(a.docs[0].fact.id,id,q);
+    assert.deepEqual(a.docs[0].fact.values,productionPresets[id].values);
+    assert.equal(a.choices.length,2);
+}
+assert.equal(planAnswer(ix,device.choices[3].query).intro,'PingGuide');
+assert.equal(planAnswer(ix,'How do I measure FPS and ping?').intro,'SetupMeasureAnswer');
+assert.equal(planAnswer(ix,'How do I measure FPS and ping?').docs.length,2);
+const noPreset=createIndex(documents.filter(d=>d.fact?.kind!=='presetValues').concat(collectText(read('llms-full.txt'))));
+assert.equal(planAnswer(noPreset,'I want longer battery life').intro,'SetupDataMissing');
+assert.equal(planAnswer(noPreset,'I want longer battery life').docs.length,0);
+assert.equal(planAnswer(ix,'Choose another configuration goal').intro,'SetupGoal');
 const scenarios=[
     ['How do I install Legend Mod?',/install/i],
     ['How do I use multibox?',/multibox/i],
@@ -303,6 +324,12 @@ async function uiContract(fetchOverride, opts = {}) {
     assert(!one('lm-help-suggestion-bar').hidden,'New Chat restores starter bar');
     assert.equal(doc.activeElement,one('lm-help-guide-toggle'));
     assert.equal(one('lm-help-suggestions').children.length,9);
+    await submit('Help me choose my settings');
+    assert.equal(byClass('lm-help-diagnostic')[0].children.length,6);
+    await byClass('lm-help-diagnostic')[0].children[0].fire('click');
+    assert.equal(byClass('lm-help-diagnostic')[0].children.length,4);
+    assert.equal(fetches,0,'Configuration choices do not fetch until a recommendation is requested');
+    await one('lm-help-reset').fire('click');
     const oldChoice=one('lm-help-suggestions').children[0];
     await one('lm-help-suggestions').children[1].fire('click');
     assert.equal(one('lm-help-suggestions').children.length,11);
@@ -320,6 +347,14 @@ async function uiContract(fetchOverride, opts = {}) {
     assert.equal(panel.getAttribute('data-conversation'),'true');
     await one('lm-help-guide-toggle').fire('click');
     assert(one('lm-help-suggestion-bar').hidden,'Guide toggle cannot reopen starter bar during conversation');
+    await submit('Help me choose my settings');
+    await byClass('lm-help-diagnostic')[0].children[1].fire('click');
+    assert(log.textContent.includes(labels['site.index.assistantSetupBatteryAdvice'].en));
+    assert.equal(byClass('lm-help-diagnostic')[0].children.length,2);
+    await byClass('lm-help-diagnostic')[0].children[0].fire('click');
+    assert(log.textContent.includes(labels['site.index.assistantSetupMeasureAnswer'].en));
+    await byClass('lm-help-diagnostic')[0].children[0].fire('click');
+    assert.equal(byClass('lm-help-diagnostic')[0].children.length,6);
     await submit('Multibox not working');
     assert.equal(byClass('lm-help-diagnostic')[0].children.length,4);
     await byClass('lm-help-diagnostic')[0].children[0].fire('click');
