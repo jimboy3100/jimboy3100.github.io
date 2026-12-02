@@ -133,8 +133,14 @@ and is removed.
   succeeds. Standard rectangular and undeformed circular border glow (blur up to 15) is native;
   wider or deformed glow retains the original Canvas2D path. Overlapping ghost discs use one GPU
   union mask and separable blur; an allocation/size rejection finishes the already reconciled ghost
-  pass on Canvas2D, preserving skin and label order. Tiny unnamed solid removed cells have a
-  native route; complex removed-cell skins, viruses, shadows and other effects remain on Canvas2D. The bridge is uploaded only in a frame that drew on `#canvas`
+  pass on Canvas2D, preserving skin and label order. Ordinary solid removed-cell fades, including
+  larger unskinned named cells, have a native route
+  within the original cached-disc physical radius (128px). With skins enabled only guaranteed tiny
+  unnamed fades take it. Food and ejected mass remain eligible with cell shadows enabled because
+  the original painter never applies those shadows to them. Any unsupported visible member keeps
+  the whole removed list on Canvas2D
+  in reverse paint order; complex skins, viruses, shadows, team indicators and oversized bodies
+  remain on Canvas2D. The bridge is uploaded only in a frame that drew on `#canvas`
   where it can be seen (`P.ink` counts its 2D calls; cells wholly off screen are not drawn,
   `_lmCellOffScreen`; a `drawImage` of a kept cell with its centre off screen that lands outside the
   canvas is not counted: `P.inkOff`, `_lmPixiInkOut`).

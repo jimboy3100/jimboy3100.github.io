@@ -2672,6 +2672,28 @@ async function main() {
                         R.drawMapBorders(c,true,-7081,-7081,7081,7081,'#ff3030',20);
                     }
                 }))),
+                ...[0.35, 1, 2].map(scale => ({
+                    name: 'native removed solid fades scale ' + scale, scale, layer: 3, litMin: 8, route: true,
+                    map: {customSkins:false, vanillaSkins:false, ownVanillaSkin:false, showCellShadows:false, multiBoxShadow:false, cellContours:false, teammatesInd:false, oppColors:false},
+                    scene: function(ctx,R,LM,kind) {
+                        R.cellsColored = {};
+                        var s = R.scale, rows = [[-45,-20,110,.75,'#ff3030'],[25,10,75,.5,'#00bbff'],[55,30,30,.25,'#ff3030']];
+                        var cells = rows.map(function(d) { return {x:d[0]/s,y:d[1]/s,size:d[2]/s,targetSize:0,removed:true,nick:'',targetNick:'Enemy',color:d[4]}; });
+                        var target = kind === 'pixi' ? R._lmPixiRemovedCtx(cells) : ctx;
+                        if (!target) throw new Error('ordinary fades rejected');
+                        for (var i=cells.length-1;i>=0;i--) {
+                            var c=cells[i], alpha=rows[i][3];
+                            target.globalAlpha=alpha;
+                            if(kind==='pixi') {
+                                if(!target._lmRemovedBody(c.x,c.y,c.size,c.color,false)) throw new Error('native body veto');
+                            } else {
+                                if(!R.cellsColored[c.color]) R.preDrawCellsColors(c.color);
+                                target.drawImage(R.cellsColored[c.color],c.x-c.size,c.y-c.size,c.size*2,c.size*2);
+                            }
+                        }
+                        target.globalAlpha=1;
+                    }
+                })),
                 { name: 'map border corner with glow (_lmGlslBorderShadow vs Canvas2D)', scale: 0.6, camX: 6600, camY: 6700, layer: 1, litMin: 8, map: { borderGlow: true }, scene: function (ctx, R, LM, kind) {
                     var bCtx = kind === 'pixi' ? R._lmPixiBorderCtx(-7081, -7081, 7081, 7081, '#ff3030', 20) : ctx;
                     R.drawMapBorders(bCtx, true, -7081, -7081, 7081, 7081, '#ff3030', 20);

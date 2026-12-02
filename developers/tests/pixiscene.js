@@ -2051,13 +2051,35 @@ b = adopted();
     Dfx.isLegendWorldMapDeformationVisible = () => true;
     const bCtxDeform = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
     pfx.ctx.window.legendmod.isLegendWorld = false;
-    const remOk = Dfx._lmPixiRemovedCtx([{ invisible: false, size: 20, targetSize: 20, nick: '', color: '#ff0000' }]);
-    const remBigTarget = Dfx._lmPixiRemovedCtx([{ invisible: false, size: 20, targetSize: 60, nick: '', color: '#ff0000' }]);
-    const remVirus = Dfx._lmPixiRemovedCtx([{ invisible: false, isVirus: true, size: 20, nick: '', color: '#ff0000' }]);
-    const remBadLook = Dfx._lmPixiRemovedCtx([{ size: 20, nick: '', color: '#ff0000', _lmFadeLook: { bodyColor: 'transparent' } }]);
-    check('PX-15B: removed fade preflight uses captured body colour', remBadLook === null);
-    check('PX-15B G1/F1: borderCtx defers deformed EL and removedCtx enforces tiny-unnamed-solid gate',
-        !!bCtxOk && bCtxDeform === null && !!remOk && remBigTarget === null && remVirus === null);
+    const removed = (more) => Object.assign({ removed: true, x: 1, y: 2, size: 20, targetSize: 20, nick: '', color: '#ff0000' }, more);
+    const route = (...cells) => !!Dfx._lmPixiRemovedCtx(cells);
+    check('PX-15B G1/F2: border defers deformed EL; ordinary larger fades and shrink-to-zero are eligible',
+        !!bCtxOk && bCtxDeform === null && route(removed()) &&
+        route(removed({size: 90, targetSize: 0, targetNick: 'Enemy'})) &&
+        route(removed({targetSize: 60})) && !route(removed({isVirus: true})));
+    check('PX-15B: removed fade preflight uses captured body colour and rejects an invalid visible member',
+        !route(removed(), removed({_lmFadeLook: {bodyColor: 'transparent'}})) &&
+        route(removed(), removed({invisible: true, isVirus: true})) &&
+        !route(removed({isPlayerCellMulti: true})) && !route(removed({size: 129})) &&
+        !route(removed({startSize: 129})) && !route(removed({targetSize: NaN})) && !route(removed({targetX:Infinity})));
+    vm.runInContext('lmSkinsShown = function () { return true; };', pfx.ctx);
+    check('PX-15B F2: skins on accepts only guaranteed tiny unnamed fades, including food/ejects and zero target',
+        route(removed({isFood:true, targetSize:0}), removed({isEjected:true})) &&
+        !route(removed({size:39})) && !route(removed({startSize:60})) &&
+        !route(removed({targetSize:60})) && !route(removed({targetNick:'Enemy'})) &&
+        !route(removed({nick:'Old'})) && !route(removed({isPlayerCell:true})));
+    vm.runInContext('lmSkinsShown = function () { return false; }; defaultmapsettings.teammatesInd = true; window.teammatenicks = ["Mate"]; window._lmTeammateNickSet = new Set(window.teammatenicks);', pfx.ctx);
+    check('PX-15B F2: named enemies eligible, mixed teammate list stays on Canvas2D',
+        route(removed({size:80,targetNick:'Enemy'})) && !route(removed(),removed({size:80,targetNick:'Mate'})));
+    vm.runInContext('defaultmapsettings.teammatesInd = false; defaultmapsettings.showCellShadows = true; defaultmapsettings.multiBoxShadow = true;', pfx.ctx);
+    check('PX-15B F2: enabled shadows do not disqualify food/ejects with no shadow draw',
+        route(removed({isFood:true}),removed({isEjected:true})) &&
+        !route(removed({isFood:true}),removed()) && !route(removed({isFood:true,size:70})));
+    vm.runInContext('defaultmapsettings.showCellShadows = false; defaultmapsettings.multiBoxShadow = false;', pfx.ctx);
+    Dfx._lmPixi.canvas.width=3200;
+    check('PX-15B F2: projected radius limit includes physical DPR',
+        route(removed({size:64})) && !route(removed({size:65})));
+    Dfx._lmPixi.canvas.width=1600;
 
     /* LP helpers runtime validation: _lmBorderShadow fail-before-emit, _lmRemovedBody, _lmGhostFill disjoint vs overlap */
     const emitted = [];

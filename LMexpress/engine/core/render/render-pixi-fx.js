@@ -971,7 +971,8 @@
                     this.globalCompositeOperation !== 'source-over' ||
                     (this.filter && this.filter !== 'none')) return false;
                 var c = lmPxRgba(color);
-                if (!c || !(r > 0)) return false;
+                if (!c || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r) || r < 0) return false;
+                if (r === 0) return true;
                 var a = c[3] * this.globalAlpha;
                 if (a > 0) this._disc(this._tx(x, y), this._ty(x, y), r * this._k(), c, a);
                 return true;
@@ -1852,25 +1853,57 @@
             if (!c || c._dash.length || c.lineCap !== 'butt' || c.shadowOffsetX || c.shadowOffsetY) return null;
             return c;
         },
-        /* PX-15B F1: native layer-3 context only when every visible removed cell is a tiny solid disc */
+        /* PX-15B F2: preflight the WHOLE removed list, preserving its reverse paint order.
+         * Cell.moveCell owns interpolation; Cell.paint owns alpha and body colour. With skins on
+         * only cells guaranteed to take its tiny-unnamed early return are eligible. Without
+         * skins, ordinary named cells can use the same disc path because removed draws
+         * suppress labels/chat, and lmMultiboxRingPlayer rejects removed cells. */
         _lmPixiRemovedCtx(list) {
             var ms = defaultmapsettings, lm = window.legendmod;
-            if (!list || !list.length || (typeof lmSkinsShown === 'function' && lmSkinsShown()) ||
-                ms.cellContours || ms.showCellShadows || ms.multiBoxShadow ||
-                !lm || lm._isReplay || lm.isLegendWorld) return null;
+            if (!list || !list.length || ms.cellContours || !lm || lm._isReplay || lm.isLegendWorld) return null;
             var c = this._lmPixiIdentityCtx(3);
             if (!c) return null;
+            var P = this._lmPixi, cw = this.canvasWidth, pw = P.canvas && P.canvas.width || cw;
+            var px = this.scale * pw / cw;
+            if (!(px > 0 && Number.isFinite(px))) return null;
+            var skins = typeof lmSkinsShown === 'function' && lmSkinsShown();
             for (var i = 0; i < list.length; i++) {
                 var a = list[i];
                 if (!a || a.invisible === true) continue;
-                if (a.isVirus || a.isPlayerCell || a.isPlayerCellMulti || a._lmOwnProxy ||
-                    a.targetNick || a.nick !== '' || !(a.size > 0 && a.size <= 38)) return null;
-                if (Number.isFinite(a.targetSize) && (a.targetSize <= 0 || a.targetSize > 38)) return null;
+                if (!a.removed || a.isVirus || a.isPlayerCell || a.isPlayerCellMulti || a._lmOwnProxy ||
+                    a._deathSlowMo || a._eatPulseTime || !Number.isFinite(a.size) || a.size < 0 ||
+                    !Number.isFinite(a.x) || !Number.isFinite(a.y) ||
+                    (a.targetX != null && !Number.isFinite(a.targetX)) || (a.targetY != null && !Number.isFinite(a.targetY)) ||
+                    (a.startX != null && !Number.isFinite(a.startX)) || (a.startY != null && !Number.isFinite(a.startY))) return null;
+                var maxR = a.size;
+                /* moveCell interpolates from the captured start, not necessarily the
+                 * previously displayed size; a zero target is a legitimate shrinking fade. */
+                if (a.startSize != null) {
+                    if (!Number.isFinite(a.startSize) || a.startSize < 0) return null;
+                    maxR = Math.max(maxR, a.startSize);
+                }
+                if (a.targetSize != null) {
+                    if (!Number.isFinite(a.targetSize) || a.targetSize < 0) return null;
+                    maxR = Math.max(maxR, a.targetSize);
+                }
+                var tiny = maxR <= 38 && !a.targetNick && a.nick === '';
+                /* Cell.paint applies no cell shadow to food or ejects, and returns
+                 * from tiny unnamed bodies before any multibox glow/skin/label work. */
+                if (ms.showCellShadows && !a.isFood && !a.isEjected) return null;
+                if (!tiny && (skins || ms.multiBoxShadow)) return null;
+                if (!tiny && ms.teammatesInd && a.targetNick && window.teammatenicks &&
+                    (window._lmTeammateNickSet ? window._lmTeammateNickSet.has(a.targetNick) :
+                        window.teammatenicks.includes(a.targetNick))) return null;
+                if (ms.oppColors && !ms.oppRings && a.oppColor && !a.isFood && !a._lmFadeLook) return null;
+                /* Above the cached body raster's native radius, Canvas2D enlarges its
+                 * antialiased edge. Keep that path until large-disc parity is established. */
+                var foodExtra = a.isFood ? Math.max(0, +defaultSettings.foodSize || 0) : 0;
+                if ((maxR + foodExtra) * px > 128) return null;
                 var ov = typeof lmBodyColorOverride === 'function' ? lmBodyColorOverride(a) : '';
-                /* Cell.paint uses the captured fade look before the live colour. */
                 var col = ov || (a._lmFadeLook && a._lmFadeLook.bodyColor) || a.color;
-                if (typeof col !== 'string' || !this._lmPixiRgba(col)) return null;
-                if (!ov && typeof lmColorInt === 'function' && lmColorInt(col) < 0) return null;
+                var rgba = typeof col === 'string' && this._lmPixiRgba(col);
+                /* Transparent/invalid colours can select Cell.paint's gradient avatar. */
+                if (!rgba || !(rgba[3] > 0) || (!ov && typeof lmColorInt === 'function' && lmColorInt(col) < 0)) return null;
             }
             return c;
         },

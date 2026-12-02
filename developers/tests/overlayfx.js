@@ -2630,6 +2630,64 @@ if (rm) {
             }
             check('removed cells: the first fade frame of a cell the last frame drew by WebGL draws its body like any removed cell (' + JSON.stringify(res) + ')',
                 res[0].fills > 0 && res[1].fills === res[0].fills && res[1].gl === false && res[1].idx === undefined && res[1].z === undefined);
+            /* Actual frame loop + Cell.moveCell/draw/tick/paint; only the GPU sink is mocked. */
+            const previous = { identity:R._lmPixiIdentityCtx, pixi:R._lmPixi, scale:R.scale, width:R.canvasWidth, time:LM.time, list:LM.removedCells };
+            const oldA=R.cellsColored['#ff3030'], oldB=R.cellsColored['#00bbff'];
+            const bodyA=img('fadeA',256,256),bodyB=img('fadeB',256,256);
+            R.cellsColored['#ff3030']=bodyA; R.cellsColored['#00bbff']=bodyB;
+            const native = new BodyCtx(recCv), emitted=[];
+            native._lmRemovedBody=function(x,y,r,color,fallback){
+                emitted.push({x,y,r,color,alpha:this.globalAlpha,fallback});
+                return true;
+            };
+            const moveReal=new Function('LM','defaultmapsettings','_DEATH_SLOWMO_ANIM','return '+cellMethod('moveCell'))(LM,ms,600);
+            try {
+                setSettings({map:{customSkins:false,vanillaSkins:false,ownVanillaSkin:false,
+                    cellContours:false,showCellShadows:false,multiBoxShadow:false,transparentCells:true,
+                    teammatesInd:false,oppColors:false,animation:120,suckAnimation:false},set:{cellsAlpha:.6}});
+                R._lmPixi={canvas:{width:240}}; R.scale=1; R.canvasWidth=240;
+                R._lmPixiIdentityCtx=k=>k===3?native:null;
+                LM.time=100000;
+                const exercise=(mixed,skins)=>{
+                    ms.customSkins=skins;
+                    const rows=skins?[[32,0,'','#ff3030'],[20,16,'','#00bbff']]:[[96,0,'Enemy','#ff3030'],[32,16,'Enemy2','#00bbff']];
+                    const list=rows.map((d,i)=>{
+                        const c=makeCell({x:10*i,y:8,size:d[0],startX:10*i,startY:8,targetX:10*i+20,targetY:18,
+                            startSize:d[0],targetSize:d[1],targetNick:d[2],color:d[3],removed:true,alpha:0,
+                            updateTime:LM.time-60,_removedIdx:i,_webglRendered:true,_webglCellIdx:i,_webglZ:.5,
+                            isPlayerCell: mixed && i===1});
+                        c._moves=0; c.moveCell=function(){this._moves++;return moveReal.call(this);};
+                        c._lmFadeDone=()=>false;c._lmDropRemoved=()=>{};
+                        return c;
+                    });
+                    LM.removedCells=list;
+                    emitted.length=0;bc.calls.length=0;native.calls.length=0;
+                    bc.globalAlpha=1;native.globalAlpha=1;
+                    const route=R._lmPixiRemovedCtx(list);
+                    runRemoved.call(R,LM);
+                    const expected=list.slice().reverse();
+                    const stable=list.every((c,i)=>c._moves===1&&c.redrawed===1&&c.alpha===.5&&
+                        c.x===10*i+10&&c.y===13&&c.size===(rows[i][0]+rows[i][1])/2&&
+                        !c._webglRendered&&c._webglCellIdx===undefined&&c._webglZ===undefined&&!c._lmDrawNoText);
+                    const nativeOk=route===native&&emitted.length===2&&bc.calls.length===0&&native.calls.length===0&&
+                        emitted.every((e,i)=>e.x===expected[i].x&&e.y===expected[i].y&&e.r===expected[i].size&&
+                            e.color===expected[i].color&&!e.fallback&&Math.abs(e.alpha-.3)<1e-9);
+                    const fallbackOk=route===null&&emitted.length===0&&bc.calls.length===2&&
+                        bc.calls.every((e,i)=>e.im===(expected[i].color==='#ff3030'?bodyA:bodyB)&&
+                            e.x===expected[i].x-expected[i].size&&e.y===expected[i].y-expected[i].size&&
+                            e.w===expected[i].size*2&&Math.abs(e.a-.3)<1e-9);
+                    check('removed cells real pass: '+(mixed?'mixed fallback':skins?'skins-on tiny':'named larger native')+
+                        ' preserves reverse order, one movement/tick, alpha and GL retirement',stable&&(mixed?fallbackOk:nativeOk),
+                        JSON.stringify({stable,nativeOk,fallbackOk,emitted,draws:bc.calls.length,rows:list.map(c=>[c._moves,c.redrawed,c.alpha,c.size])}));
+                };
+                exercise(false,false); exercise(false,true); exercise(true,false);
+            } finally {
+                R._lmPixiIdentityCtx=previous.identity;R._lmPixi=previous.pixi;R.scale=previous.scale;R.canvasWidth=previous.width;
+                LM.time=previous.time;LM.removedCells=previous.list;
+                if(oldA) R.cellsColored['#ff3030']=oldA; else delete R.cellsColored['#ff3030'];
+                if(oldB) R.cellsColored['#00bbff']=oldB; else delete R.cellsColored['#00bbff'];
+                reset();
+            }
         } finally { R.drawLegendWorldDeformedCanvasCell = keepDeformed; R.ctx = keepCtx; }
     }
 }
