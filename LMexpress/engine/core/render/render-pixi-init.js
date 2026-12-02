@@ -754,6 +754,16 @@
             geom.instanceCount = 0;
             return (As[name] = { stride: stride, data: /** @type {Float32Array} */ (data), buf: buf, geom: geom, inst: inst, n: 0, own: own, dirty: false, lowFrames: 0, lowPeak: 0 });
         },
+        /* Invalidate the geometry's VAOs before retiring its private buffers.
+         * Shared quad buffers and borrowed cell buffers are not passed here. */
+        _lmPxUnloadPrivateBuffers(geom, vb, ib) {
+            if (!geom || typeof geom.unload !== 'function' ||
+                (vb && typeof vb.unload !== 'function') ||
+                (ib && typeof ib.unload !== 'function')) return;
+            geom.unload();
+            if (vb) vb.unload();
+            if (ib) ib.unload();
+        },
         /* Private arenas can grow during a burst and otherwise retain both
          * CPU and GPU capacity indefinitely. Only shrink at frame boundaries,
          * after 600 consecutive low-use frames. A borrowed buffer (cells) has
@@ -779,11 +789,7 @@
                         // The GL geometry system caches VAOs by geometry and
                         // shader, not by buffer resource ID. Invalidate those
                         // bindings before retiring the private GL buffer.
-                        if (A.geom && typeof A.geom.unload === 'function' &&
-                            typeof A.buf.unload === 'function') {
-                            A.geom.unload();
-                            A.buf.unload();
-                        }
+                        this._lmPxUnloadPrivateBuffers(A.geom, A.buf);
                     } catch (e) {
                         // A Pixi change listener may throw after assigning data.
                         // Keep the two owners coherent even in that case.

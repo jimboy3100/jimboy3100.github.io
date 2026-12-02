@@ -1441,16 +1441,26 @@
             var P = this._lmPixi, pool = Ly.pools[kind] || (Ly.pools[kind] = []), k = Ly.used[kind] || 0;
             Ly.used[kind] = k + 1;
             this._lmPixiFxView(P);
-            return pool[k] || (pool[k] = this._lmPixiFxMesh(P, kind, false));
+            var batch = pool[k];
+            if (!batch) {
+                batch = pool[k] = this._lmPixiFxMesh(P, kind, false);
+                batch.pooled = true;
+            }
+            return batch;
         },
         /* this frame's camera in the shared view uniforms (once per frame) */
         _lmPixiFxView(P) {
             var f = this._glSkinFrame || 0, W = this.canvasWidth || 1, H = this.canvasHeight || 1;
             var cw = (P.canvas && P.canvas.width) || W;
-            var key = this.camX + ',' + this.camY + ',' + this.scale + ',' + W + 'x' + H + ',' + cw;
-            if (P.fxViewAt === f && P.fxViewCam === key) return;
+            // Numeric snapshot: this check runs on every FX batch lookup.
+            // Avoid constructing a camera-key string for unchanged uniforms.
+            var cam = P.fxViewCam;
+            if (P.fxViewAt === f && cam && cam.x === this.camX && cam.y === this.camY &&
+                cam.scale === this.scale && cam.w === W && cam.h === H && cam.cw === cw) return;
+            if (!cam || typeof cam !== 'object') cam = P.fxViewCam = {};
             P.fxViewAt = f;
-            P.fxViewCam = key;
+            cam.x = this.camX; cam.y = this.camY; cam.scale = this.scale;
+            cam.w = W; cam.h = H; cam.cw = cw;
             var s = this.scale || 1, sx = 2 * s / W, sy = 2 * s / H, px = s * (cw / W);
             var u = P.fxView.uniforms, v = P.fxDisc.uniforms;
             u.u_viewCenter[0] = v.u_viewCenter[0] = this.camX;
@@ -1516,6 +1526,58 @@
             var h = cv.width / q / 2;
             ctx.drawImage(cv, x - h, y - h, 2 * h, 2 * h);
         },
+        /* Track low-use windows only for oversized, private FX batches. A
+         * sweep at frame start also covers batches not used again after a burst. */
+        _lmPixiFxUsage(b, frame, n) {
+            var st = this._lmPxStride[b.kind], capacity = b.data.length / st;
+            if (capacity < 256 && (!b.idx || b.idx.length < 256)) {
+                b.trimAt = undefined;
+                b.trimPeak = 0;
+                return;
+            }
+            var capChanged = b.trimData !== b.data.length || b.trimIndex !== (b.idx ? b.idx.length : 0);
+            if (b.trimAt === undefined || frame < b.trimAt || capChanged ||
+                n > capacity / 4 || (b.idx && n > b.idx.length / 4)) {
+                b.trimAt = frame;
+                b.trimPeak = n <= capacity / 4 && (!b.idx || n <= b.idx.length / 4) ? n : 0;
+            } else b.trimPeak = Math.max(b.trimPeak || 0, n);
+            b.trimData = b.data.length;
+            b.trimIndex = b.idx ? b.idx.length : 0;
+        },
+        _lmPixiFxTrim(b, frame) {
+            var st = this._lmPxStride[b.kind], capacity = b.data.length / st;
+            if (capacity < 256 && (!b.idx || b.idx.length < 256)) return;
+            // Do not count unsubmitted capacity growth as idle time.
+            if (b.trimAt === undefined || b.trimData !== b.data.length || b.trimIndex !== (b.idx ? b.idx.length : 0) || frame < b.trimAt) {
+                this._lmPixiFxUsage(b, frame, 0);
+                return;
+            }
+            if (frame - b.trimAt < 600) return;
+            var target = Math.max(64, (b.trimPeak || 0) * 2);
+            var data = null, idx = null;
+            var changedV = false, changedI = false;
+            try {
+                if (capacity >= 256 && target <= capacity / 2) data = new Float32Array(target * st);
+                if (b.ib && b.idx && b.idx.length >= 256 && target <= b.idx.length / 2) {
+                    idx = new Uint32Array(target);
+                    for (var i = 0; i < idx.length; i++) idx[i] = i;
+                }
+                if (data) { b.buf.data = data; b.data = data; changedV = true; }
+                if (idx) { b.ib.data = idx; b.idx = idx; changedI = true; }
+            } catch (e) {
+                // Buffer.data can assign before emitting a throwing listener.
+                if (data && b.buf.data === data) { b.data = data; changedV = true; }
+                if (idx && b.ib.data === idx) { b.idx = idx; changedI = true; }
+            }
+            if (changedV || changedI) {
+                try { this._lmPxUnloadPrivateBuffers(b.geom, changedV ? b.buf : null, changedI ? b.ib : null); }
+                catch (e) { }
+            }
+            b.trimAt = frame;
+            b.trimPeak = 0;
+            b.trimData = b.data.length;
+            b.trimIndex = b.idx ? b.idx.length : 0;
+        },
         /* a closed batch to the GPU: its instances (or triangles: an index list 0..n) and counts */
         _lmPixiFxSubmit(b) {
             /* in a group (a texture): the y flipped view */
@@ -1537,6 +1599,8 @@
                 }
                 b.geom.indexCount = n;
             } else b.geom.instanceCount = n;
+            if (b.pooled && (b.trimAt !== undefined || b.data.length >= st * 256 ||
+                (b.idx && b.idx.length >= 256))) this._lmPixiFxUsage(b, P.frameN || 0, n);
             if (b.u) {
                 /* line: the quad a device pixel wider than the stroke on each side, the stroke's half
                  * width in quad units (_lmPixiCanvasLine); gline: as the WebGL line batch */
@@ -2055,9 +2119,18 @@
             var zs = this.scale || 1;
             P.zoomStill = !(P.zoomS > 0) || Math.abs(zs - P.zoomS) <= zs * 1e-3;
             P.zoomS = zs;
+            var frame = P.frameN || 0;
+            var sweep = frame - (P.fxTrimAt || 0) >= 60;
+            if (sweep) P.fxTrimAt = frame;
             for (var i = 0; i < P.fx.length; i++) {
                 var Ly = P.fx[i];
                 this._lmPxRestart(P, Ly.c);
+                if (sweep) {
+                    for (var kind in Ly.pools) {
+                        var pool = Ly.pools[kind];
+                        for (var j = 0; j < pool.length; j++) if (pool[j]) this._lmPixiFxTrim(pool[j], frame);
+                    }
+                }
                 for (var k in Ly.used) Ly.used[k] = 0;
                 Ly.groupN = 0;
                 Ly.spriteN = 0;

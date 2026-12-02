@@ -2396,6 +2396,64 @@ b = adopted();
     check('raster retention: recently used trailing slot is protected even over soft limit',
         P.slots.length===3&&freed.length===1);
 }
+/* FX capacity and camera snapshots: private meshes retain their identity. */
+{
+    const D=page('',makeStorage()).dr;
+    const mkBuf=data=>({data,unloaded:0,updates:[],unload(){this.unloaded++;},update(...args){this.updates.push(args);}});
+    const make=(kind,cap,pooled=true)=>{
+        const data=new Float32Array(D._lmPxStride[kind]*cap);
+        const idx=kind==='tri'?Uint32Array.from({length:cap},(_,i)=>i):null;
+        const geom={unloaded:0,unload(){this.unloaded++;}};
+        return {kind,data,idx,buf:mkBuf(data),ib:idx?mkBuf(idx):null,geom,mesh:{shader:{resources:{}}},pooled,n:0};
+    };
+    const B=make('tri',4096), C=make('disc',4096);
+    const Ly={pools:{tri:[B],disc:[C]},used:{tri:1,disc:1},c:{},tgt:{},ctx:{}};
+    const P={fx:[Ly],frameN:1,mbRing:{mesh:{}},fxView:{},fxViewF:{}};
+    D._lmPixi=P;D._lmPxRestart=()=>{};
+    B.n=100;D._lmPixiFxSubmit(B);
+    C.n=2000;D._lmPixiFxSubmit(C);
+    P.frameN=600;D._lmPixiFxFrame(P);
+    check('FX retention: before elapsed window no vertex or index retirement',B.data.length===4096*D._lmPxStride.tri&&B.idx.length===4096);
+    P.frameN=660;D._lmPixiFxFrame(P);
+    check('FX retention: cold indexed batch trims both allocations with one VAO invalidation',
+        B.data.length===200*D._lmPxStride.tri&&B.idx.length===200&&B.buf.data===B.data&&B.ib.data===B.idx&&
+        B.geom.unloaded===1&&B.buf.unloaded===1&&B.ib.unloaded===1&&B.idx.every((v,i)=>v===i));
+    check('FX retention: unused busy batch returns to baseline without replacing mesh',C.data.length===64*D._lmPxStride.disc&&Ly.pools.disc[0]===C);
+    B.n=300;B.data=new Float32Array(400*D._lmPxStride.tri);D._lmPixiFxSubmit(B);
+    check('FX retention: subsequent large submission regrows index buffer and retains draw count',
+        B.geom.indexCount===300&&B.idx.length>=300&&B.idx.every((v,i)=>v===i));
+    const hot=make('tri',1024);P.frameN=1000;hot.n=700;D._lmPixiFxSubmit(hot);
+    for(let i=1100;i<=2000;i+=100){P.frameN=i;hot.n=i%300===0?400:32;D._lmPixiFxSubmit(hot);D._lmPixiFxTrim(hot,i);}
+    check('FX retention: repeated busy submissions prevent shrinking',hot.idx.length===1024&&hot.geom.unloaded===0);
+    const unsubmitted=make('tri',1024);D._lmPixiFxUsage(unsubmitted,1,1);
+    unsubmitted.data=new Float32Array(2048*D._lmPxStride.tri);
+    D._lmPixiFxTrim(unsubmitted,900);
+    check('FX retention: unsubmitted growth starts a new observation window',unsubmitted.trimAt===900&&unsubmitted.data.length===2048*D._lmPxStride.tri);
+    const foreign=make('disc',1024,false);foreign.n=10;D._lmPixiFxSubmit(foreign);
+    check('FX retention: nonpool standalone mesh does not enter tracking',foreign.trimAt===undefined);
+}
+{
+    const D=page('',makeStorage()).dr;
+    const uniform=()=>({uniforms:{u_viewCenter:new Float32Array(2),u_viewScale:new Float32Array(2)},updates:0,update(){this.updates++;}});
+    const P={canvas:{width:1600},fxView:uniform(),fxDisc:uniform(),fxViewF:uniform(),fxDiscF:uniform()};
+    Object.assign(D,{camX:1,camY:2,scale:0.5,canvasWidth:800,canvasHeight:600,_glSkinFrame:7});
+    D._lmPixiFxView(P);const snapshot=P.fxViewCam;
+    for(let i=0;i<100;i++)D._lmPixiFxView(P);
+    check('FX camera: identical batch lookup reuses snapshot and skips uniform writes',P.fxViewCam===snapshot&&P.fxView.updates===1);
+    D.camY=3;D._lmPixiFxView(P);
+    check('FX camera: same-frame camera changes update both normal and flipped view',P.fxView.updates===2&&P.fxViewF.uniforms.u_viewCenter[1]===3);
+    P.canvas.width=2000;D._lmPixiFxView(P);
+    check('FX camera: backing width change recomputes pixel scale without new snapshot',P.fxViewCam===snapshot&&P.fxDisc.uniforms.u_px===1.25);
+    D._glSkinFrame++;D._lmPixiFxView(P);
+    check('FX camera: new frame retains original uniform update cadence',P.fxView.updates===4);
+    const data=new Uint32Array(100), calls=[], buf={data,update(...args){calls.push(args);}};
+    D._lmPixiJellyUpload(buf,data,5,10);
+    D._lmPixiJellyUpload(buf,data,10,10);
+    const replacement=new Uint32Array(200);
+    D._lmPixiJellyUpload(buf,replacement,0,200);
+    check('jelly upload: unchanged index range is skipped, changed range uses exact byte offset and replacement gets full upload',
+        calls.length===1&&calls[0].join()==='20,20'&&buf.data===replacement);
+}
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
     process.exit(failed ? 1 : 0);

@@ -189,19 +189,19 @@
         /* the jelly frame _lmJellyPack wrote: vertices, the index lists that changed (all of them in a
          * new array), the draw sizes. The indices go up as master's bufferSubData: only from..to
          * (Buffer.update(size, offset); on an uploaded index buffer PixiJS 8.23 uploads at once) */
+        _lmPixiJellyUpload(buf, data, from, to) {
+            if (buf.data !== data) buf.data = data;
+            else if (to > from) buf.update((to - from) * 4, from * 4);
+        },
         _lmPixiJellySubmit(P, ord) {
             var J = this._lmJellyU, r = J.idx, s = J.viewScale;
-            var put = function (buf, data, from, to) {
-                if (buf.data !== data) buf.data = data;
-                else if (to > from) buf.update((to - from) * 4, from * 4);
-            };
-            put(P.jellyFill.vb, this.glJellyVertexData, 0, this._glJellyVertexCount * this.glJellyStride);
-            put(P.jellyFill.ib, this.glJellyIndexData, r.fillFrom, r.fillTo);
+            this._lmPixiJellyUpload(P.jellyFill.vb, this.glJellyVertexData, 0, this._glJellyVertexCount * this.glJellyStride);
+            this._lmPixiJellyUpload(P.jellyFill.ib, this.glJellyIndexData, r.fillFrom, r.fillTo);
             P.jellyFill.geom.indexCount = r.fillTotal;
             P.jellyFill.mesh.visible = r.fillTotal > 0;
             if (this._glJellyStrokeVertexCount > 0) {
-                put(P.jellyBand.vb, this.glJellyStrokeVertexData, 0, this._glJellyStrokeVertexCount * this.glJellyStrokeStride);
-                put(P.jellyBand.ib, this.glJellyStrokeIndexData, r.strokeFrom, r.strokeTo);
+                this._lmPixiJellyUpload(P.jellyBand.vb, this.glJellyStrokeVertexData, 0, this._glJellyStrokeVertexCount * this.glJellyStrokeStride);
+                this._lmPixiJellyUpload(P.jellyBand.ib, this.glJellyStrokeIndexData, r.strokeFrom, r.strokeTo);
                 P.jellyBand.geom.indexCount = r.strokeTotal;
                 P.jellyBand.mesh.visible = r.strokeTotal > 0;
             }
