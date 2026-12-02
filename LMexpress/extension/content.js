@@ -93,7 +93,7 @@ var LMX_AD_GUARD = '<script>try { if (window.aiptag) window.aiptag.disableInters
  * run in the page's world) and html[data-lmx-init] for a page whose call ran while it was being written ---- */
 /* LMexpress.js's init is a stand-in (init._lmStub) that keeps the call until modules/boot/init.js puts the
  * real one in its place, and modules/boot/init.js reports completion through LM.boot.initState ("ready" |
- * "failed"). The signal emits "ok" only once LM.boot.initState === "ready", and emits "missing" on
+ * "failed"). The signal emits "ok" only when init is ready and the page resource barrier (if present) is ready; it emits "missing" on
  * "failed", _lmStubFailed, a thrown init(), or after the bounded wait.
  * A fixed failure category crosses the DOM boundary; detailed exceptions stay in the page console. */
 function lmxAddInitCall(html, version, loaderName) {
@@ -113,7 +113,11 @@ function lmxAddInitCall(html, version, loaderName) {
         ' var lmxStarted = function (n) {' +
         ' if (settled || !root || document.documentElement !== root) { clearTimeout(timer); timer = null; settled = true; return; }' +
         ' var f = window.init, boot = window.LM && window.LM.boot, state = boot && boot.initState;' +
-        ' if (state === "ready") { lmxInit("ok"); return; }' +
+        ' var pageBoot = window._lmBootStatus;' +
+        ' if (pageBoot && (pageBoot.stage === "failed" || pageBoot.stage === "stalled")) {' +
+        ' lmxInit("missing", pageBoot.executionFailed ? "page execution failed" : pageBoot.failed ? "page resource failed" : pageBoot.stage === "stalled" ? "page startup stalled" : "page initialization failed"); return;' +
+        ' }' +
+        ' if (state === "ready" && (!pageBoot || pageBoot.stage === "ready")) { lmxInit("ok"); return; }' +
         ' if (state === "failed" || (f && f._lmStubFailed) || n >= 1200) {' +
         ' console.error("[LMexpress] init() did not complete: " + (state === "failed" ? (boot && boot.initError) || "initialization failed" : "modules/boot/init.js did not load"));' +
         ' lmxInit("missing", state === "failed" ? (boot.requiredFailed ? "required module failed" : "init state failed") : (f && f._lmStubFailed) ? "init module failed" : "init readiness timeout"); return;' +
@@ -136,7 +140,7 @@ function lmxAddInitCall(html, version, loaderName) {
 function lmxInitFailureReason() {
     try {
         var reason = document.documentElement && document.documentElement.getAttribute('data-lmx-init-reason');
-        if (/^(required module failed|init state failed|init module failed|init readiness timeout|init threw|init unavailable)$/.test(reason || '')) return reason;
+        if (/^(required module failed|init state failed|init module failed|init readiness timeout|init threw|init unavailable|page execution failed|page resource failed|page startup stalled|page initialization failed)$/.test(reason || '')) return reason;
     } catch (e) { }
     return 'init missing';
 }

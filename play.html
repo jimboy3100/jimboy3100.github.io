@@ -89,7 +89,7 @@
             var scripts = new Map(), gone = false, stuck = false, parsed = false;
             var launchHref = location.href, retrying = false, inertBody = null;
             var now = function () { return window.performance && typeof window.performance.now === 'function' ? window.performance.now() : Date.now(); };
-            var lastProgress = now(), wait = null, maxTimer = null, activity = null;
+            var startedAt = now(), lastProgress = startedAt, wait = null, maxTimer = null, activity = null;
             try { sessionStorage.removeItem('lmx-boot-resources'); } catch (e) { }
             var stopActivity = function () { if (activity) { activity.cancel(); activity = null; } };
             /* No total is known while the HTML parser is still discovering scripts. */
@@ -127,26 +127,29 @@
             var snapshot = function (stage) {
                 var all = document.scripts || [];
                 for (var i = 0; i < all.length; i++) observe(all[i]);
-                var counts = { stage: stage || 'loading', parsed: parsed, required: 0, loaded: 0, failed: 0, pending: 0, optionalFailed: 0, failures: [], waiting: [], optionalFailures: [] };
+                var counts = { stage: stage || 'loading', parsed: parsed, required: 0, loaded: 0, failed: 0, executionFailed: 0, pending: 0, optionalFailed: 0, failures: [], executionFailures: [], waiting: [], optionalFailures: [], elapsedMs: Math.max(0, Math.round(now() - startedAt)) };
                 scripts.forEach(function (r) {
                     if (!r.required) {
-                        if (r.state === 'error') { counts.optionalFailed++; if (counts.optionalFailures.length < 20) counts.optionalFailures.push(r.path); }
+                        if (r.state === 'error' || r.state === 'execution-error') { counts.optionalFailed++; if (counts.optionalFailures.length < 20) counts.optionalFailures.push(r.path); }
                         return;
                     }
                     counts.required++;
                     if (r.state === 'load') counts.loaded++;
                     else if (r.state === 'error') { counts.failed++; if (counts.failures.length < 20) counts.failures.push(r.path); }
+                    else if (r.state === 'execution-error') { counts.executionFailed++; if (counts.executionFailures.length < 20) counts.executionFailures.push(r.path); }
                     else { counts.pending++; if (counts.waiting.length < 20) counts.waiting.push(r.path); }
                 });
                 if (!stage && !counts.pending && parsed) counts.stage = 'initializing';
                 var state = bootState();
                 counts.initState = state && state.initState || 'idle';
+                counts.menuPresent = !!document.getElementById('main-menu');
+                counts.reason = counts.failed ? 'required-resource-failed' : counts.executionFailed ? 'required-script-execution-failed' : bootInitFailed() ? 'initialization-failed' : counts.pending ? 'required-resources-pending' : counts.initState !== 'ready' ? 'initialization-pending' : !counts.menuPresent ? 'menu-missing' : '';
                 window._lmBootStatus = counts;
                 return counts;
             };
             var ready = function (counts) {
                 var state = bootState();
-                return !counts.failed && !counts.pending && !bootInitFailed() && state && state.initState === 'ready' && !!document.getElementById('main-menu');
+                return !counts.failed && !counts.executionFailed && !counts.pending && !bootInitFailed() && state && state.initState === 'ready' && counts.menuPresent;
             };
             var showProgress = function (counts) {
                 /* The denominator grows as dependencies are discovered. This is not a byte estimate. */
@@ -156,7 +159,7 @@
                     bar.style.width = (counts.required ? Math.min(95, 95 * counts.loaded / counts.required) : 0) + '%';
                 }
                 var ratio = counts.loaded + '/' + counts.required;
-                if (counts.failed) ratio += ' (!' + counts.failed + ')';
+                if (counts.failed || counts.executionFailed) ratio += ' (!' + (counts.failed + counts.executionFailed) + ')';
                 file.textContent = ratio + (counts.waiting.length ? ' · ' + name(counts.waiting[0]) + ' …' : '');
             };
             var onLoad = function (e) {
@@ -169,6 +172,32 @@
                 if (r.required) lastProgress = now();
                 showProgress(snapshot());
             };
+            /* A script load event can still follow an uncaught evaluation exception. Attribute only an
+             * exception from the currently executing script (or a matching not-yet-settled tag).
+             * Do not turn unrelated callbacks, extension errors or opaque cross-origin errors into false failures. */
+            var onExecutionError = function (e) {
+                if (gone || stuck || !e.filename) return;
+                var t = document.currentScript;
+                if (!t || !t.src || t.src !== e.filename) {
+                    t = null;
+                    var all = document.scripts || [];
+                    for (var i = 0; i < all.length; i++) {
+                        if (all[i].src !== e.filename) continue;
+                        observe(all[i]);
+                        if (scripts.get(all[i]).state !== 'pending') continue;
+                        if (t) return; // ambiguous duplicate URL; do not guess attribution
+                        t = all[i];
+                    }
+                }
+                if (!t) return;
+                observe(t);
+                var r = scripts.get(t);
+                if (!r || r.state !== 'pending') return;
+                r.state = 'execution-error';
+                if (r.required) lastProgress = now();
+                showProgress(snapshot());
+            };
+            window.addEventListener('error', onExecutionError);
             document.addEventListener('load', onLoad, true);
             document.addEventListener('error', onLoad, true);
             var onDcl = function () {
@@ -180,6 +209,7 @@
                 stopActivity();
                 clearInterval(wait); wait = null;
                 clearTimeout(maxTimer); maxTimer = null;
+                window.removeEventListener('error', onExecutionError);
                 document.removeEventListener('load', onLoad, true);
                 document.removeEventListener('error', onLoad, true);
                 document.removeEventListener('DOMContentLoaded', onDcl);
@@ -200,12 +230,13 @@
                 setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 450);
             };
             window._lmBootHide = hide;
+            snapshot(); // publish the current page barrier before any loader can report readiness
             wait = setInterval(function () {
                 if (gone || stuck) return;
                 var counts = snapshot();
                 if (ready(counts)) { hide(); return; }
                 showProgress(counts);
-                if (parsed && ((!counts.pending && (counts.failed || bootInitFailed())) || now() - lastProgress >= 30000)) giveUp();
+                if (parsed && ((!counts.pending && (counts.failed || counts.executionFailed || bootInitFailed())) || now() - lastProgress >= 30000)) giveUp();
             }, 200);
             /* no menu, required files that did not load, or failed init(): keep the boot screen and show Reload */
             var giveUp = function () {
@@ -213,7 +244,7 @@
                 var counts = snapshot();
                 if (ready(counts)) { hide(); return; }
                 stuck = true;
-                counts = snapshot(counts.failed || bootInitFailed() ? 'failed' : 'stalled');
+                counts = snapshot(counts.failed || counts.executionFailed || bootInitFailed() ? 'failed' : 'stalled');
                 clearTimersAndListeners();
                 scripts.clear();
                 try { sessionStorage.setItem('lmx-boot-resources', JSON.stringify(counts)); } catch (e) { }
@@ -225,7 +256,11 @@
                 }
                 var host = file && file.parentNode;
                 if (!host || (boot.isConnected === false) || (boot.contains && !boot.contains(file))) return;
-                if (counts.failures.length) file.textContent = counts.failures.map(name).join(', ');
+                if (counts.failures.length || counts.executionFailures.length) {
+                    var details = counts.failures.length ? [counts.failures.map(name).join(', ')] : [];
+                    if (counts.executionFailures.length) details.push('JS: ' + counts.executionFailures.map(name).join(', '));
+                    file.textContent = details.join('; ');
+                }
                 else if (bootInitFailed() && window.LM && window.LM.boot && window.LM.boot.requiredFailed) file.textContent = name(window.LM.boot.requiredFailed);
                 else file.textContent = counts.waiting.length ? counts.waiting.slice(0, 5).map(name).join(', ') + ' …' : '';
                 if (document.body && !document.body.inert && !document.body.contains(boot)) {

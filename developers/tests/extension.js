@@ -256,6 +256,14 @@ check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the u
     stubFailed.sig.join() === 'lmx-init-missing' &&
     beforeCap === 0 && never.sig.join() === 'lmx-init-missing',
     JSON.stringify([throwing.sig, waiting.sig, becomesReady.sig, becomesFailed.sig, noStateWaitSig, stubNoState.sig, staleRoot.sig, stubFailed.sig, beforeCap, never.sig]));
+  const barrier = call(function () { this.LM.boot.initState = 'ready'; this._lmBootStatus = { stage: 'loading' }; });
+  barrier.tick(3); const barrierPending = barrier.sig.length;
+  barrier.ctx._lmBootStatus.stage = 'ready'; barrier.tick(1);
+  check('shared init waits for the page barrier even when init is ready', barrierPending === 0 && barrier.sig.join() === 'lmx-init-ok');
+  for (const [status, reason] of [[{ stage: 'failed', executionFailed: 1 }, 'page execution failed'], [{ stage: 'failed', failed: 1 }, 'page resource failed'], [{ stage: 'stalled' }, 'page startup stalled'], [{ stage: 'failed' }, 'page initialization failed']]) {
+    const rejected = call(function () { this.LM.boot.initState = 'ready'; this._lmBootStatus = status; });
+    check('shared page barrier failure: ' + reason, rejected.sig.join() === 'lmx-init-missing' && rejected.root.attrs['data-lmx-init-reason'] === reason && rejected.pendingTimers() === 0);
+  }
   check('shared init signal distinguishes all six fixed failure categories',
     [[throwing, 'init threw'], [unavailable, 'init unavailable'], [requiredFailed, 'required module failed'], [becomesFailed, 'init state failed'], [stubFailed, 'init module failed'], [never, 'init readiness timeout']].every(([x, reason]) => x.sig.join() === 'lmx-init-missing' && x.root.attrs['data-lmx-init-reason'] === reason) && !becomesReady.root.attrs['data-lmx-init-reason']);
 }

@@ -10,7 +10,7 @@
   if (typeof window._lmBootHide !== 'function') fail.push('_lmBootHide missing: the loading screen script did not run');
   var status = window._lmBootStatus;
   info.status = status;
-  if (!status || status.stage !== 'ready' || status.initState !== 'ready' || status.pending || status.failed || !(status.loaded > 5) || status.loaded !== status.required) fail.push('boot counters/readiness inconsistent');
+  if (!status || status.stage !== 'ready' || status.initState !== 'ready' || status.pending || status.failed || status.executionFailed || !(status.loaded > 5) || status.loaded !== status.required) fail.push('boot counters/readiness inconsistent');
   if (!document.getElementById('main-menu')) fail.push('no #main-menu (the screen waits for it)');
   /* its text is in the language chosen in Legend Mod (languagemod), when one was chosen */
   var lm = 0;

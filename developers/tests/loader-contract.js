@@ -212,7 +212,7 @@ function verifyBootBarrier() {
     function runPlayBoot(opts) {
         opts = opts || {};
         let gone = false, mainMenu = !!opts.mainMenu, intervals = [], timeouts = [], appended = 0, button, reloads = 0;
-        const session = {}, tags = []; let clock = 0;
+        const session = {}, tags = [], windowListeners = {}; let clock = 0;
         const listeners = {}, textEl = { textContent: '' }, barEl = { style: {} }, fileEl = { textContent: '', parentNode: opts.detached ? null : { appendChild(el) { appended++; button = el; } } };
         const bootEl = {
             id: 'lm-boot', style: {}, isConnected: !opts.disconnected, parentNode: { removeChild() { gone = true; } },
@@ -224,6 +224,7 @@ function verifyBootBarrier() {
             navigator: { language: 'en-US' }, location: { href: 'https://www.legendmod.ml/play.html', reload() { reloads++; } },
             sessionStorage: { setItem(k,v) { session[k] = v; }, removeItem(k) { delete session[k]; } },
             performance: { now: () => clock },
+            addEventListener(t,fn) { windowListeners[t] = fn; }, removeEventListener(t,fn) { if (windowListeners[t] === fn) delete windowListeners[t]; },
             setInterval(fn) { const h = { fn }; intervals.push(h); return h; }, clearInterval(h) { if (h) h.fn = null; },
             setTimeout(fn) { const h = { fn }; timeouts.push(h); return h; }, clearTimeout(h) { if (h) h.fn = null; },
             lmT: (k, v) => k + (v !== undefined ? ':' + v : ''),
@@ -244,6 +245,7 @@ function verifyBootBarrier() {
             appended: () => appended, gone: () => gone,
             add(src, isAsync, optional) { const t = { tagName: 'SCRIPT', src, async: !!isAsync, hasAttribute: k => k === 'data-optional' && !!optional }; tags.push(t); return t; },
             fire(type, src, isAsync, optional) { const target = typeof src === 'string' ? this.add(src, isAsync, optional) : src; (listeners[type] || []).slice().forEach(fn => fn({ type, target })); },
+            executionError(filename) { if (windowListeners.error) windowListeners.error({ filename }); },
             tickInterval(ms) { clock += ms || 0; intervals.forEach(t => { if (t.fn) t.fn(); }); },
             dcl() { (listeners.DOMContentLoaded || []).slice().forEach(fn => fn()); },
             tickTimeout() { timeouts.slice().forEach((t) => { if (t.fn) { const f = t.fn; t.fn = null; f(); } }); }
@@ -298,6 +300,18 @@ function verifyBootBarrier() {
     assert.equal(timed.pctx._lmBootStatus.stage, 'stalled');
     assert.equal(timed.pctx._lmBootStatus.pending, 1);
     assert(!timed.session['lmx-boot-resources'].includes('secret=hidden'));
+    const runtime = runPlayBoot({ mainMenu: true });
+    const broken = runtime.add('https://www.legendmod.ml/LMexpress/engine/broken.js?v=1');
+    runtime.executionError(broken.src); runtime.fire('load', broken); runtime.dcl(); runtime.tickInterval();
+    assert.equal(runtime.pctx._lmBootStatus.stage, 'failed');
+    assert.equal(runtime.pctx._lmBootStatus.executionFailed, 1);
+    assert.equal(runtime.pctx._lmBootStatus.failed, 0, 'execution failure is not a network failure');
+    assert.equal(runtime.pctx._lmBootStatus.reason, 'required-script-execution-failed');
+    assert.equal(runtime.fileEl.textContent, 'JS: broken.js');
+    const unrelated = runPlayBoot({ mainMenu: true });
+    const loaded = unrelated.add('https://www.legendmod.ml/LMexpress/engine/ok.js?v=1');
+    unrelated.fire('load', loaded); unrelated.executionError(loaded.src); unrelated.executionError(''); unrelated.executionError('https://other.example/x.js'); unrelated.tickInterval();
+    assert.equal(unrelated.pctx._lmBootStatus.stage, 'ready', 'unattributed and post-load errors do not block boot');
     const detached = runPlayBoot({ mainMenu: false, detached: true });
     detached.tickTimeout();
     assert.equal(detached.appended(), 0, 'detached host guard avoids null appendChild throw');
