@@ -1,0 +1,35 @@
+/* Public website only; leave gameplay and embedded pages untouched. */
+.lm-help-assistant{--ha-bg:#fff;--ha-fg:#17212b;--ha-muted:#526678;--ha-border:#c9d6e0;--ha-soft:#edf4fa;--ha-accent:#075b9d;--ha-on:#fff;position:fixed;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));z-index:1100;display:flex;align-items:flex-start;flex-direction:column;gap:8px;font:14px/1.5 system-ui,sans-serif;color:var(--ha-fg);text-align:start}
+.lm-help-assistant.lm-help-dark{--ha-bg:#142536;--ha-fg:#eef6ff;--ha-muted:#bccddd;--ha-border:#42596e;--ha-soft:#20394f;--ha-accent:#80c8ff;--ha-on:#102638}
+.lm-help-assistant *{box-sizing:border-box}
+.lm-help-assistant [hidden]{display:none!important}
+.lm-help-assistant button,.lm-help-assistant input{font:inherit;line-height:1.35;letter-spacing:normal;text-transform:none}
+.lm-help-assistant button{cursor:pointer;border:1px solid var(--ha-border);background:var(--ha-soft);color:var(--ha-fg);border-radius:8px;padding:8px 12px;min-height:36px;box-shadow:none}
+.lm-help-assistant button:focus-visible,.lm-help-assistant a:focus-visible,.lm-help-assistant input:focus-visible{outline:2px solid var(--ha-accent);outline-offset:3px}
+.lm-help-assistant .lm-help-launch,.lm-help-assistant .lm-help-send{background:var(--ha-accent);color:var(--ha-on);border-color:transparent;font-weight:650;min-height:44px}
+.lm-help-assistant .lm-help-launch{border-radius:24px;padding:12px 19px;box-shadow:0 4px 18px #0003}
+.lm-help-panel{width:min(400px,calc(100vw - 32px));height:min(550px,calc(100vh - 100px));height:min(550px,calc(100dvh - 100px));display:flex;flex-direction:column;overflow:hidden;background:var(--ha-bg);border:1px solid var(--ha-border);border-radius:14px;box-shadow:0 10px 38px #0004}
+.lm-help-head{display:flex;justify-content:space-between;align-items:center;padding:12px 14px 0;gap:10px}
+.lm-help-head h2{color:var(--ha-fg);font:650 17px/1.3 system-ui,sans-serif;margin:0;text-transform:none}
+.lm-help-assistant .lm-help-close{font-size:22px;min-width:40px;padding:4px}
+.lm-help-sub,.lm-help-status{margin:0;padding:4px 14px;color:var(--ha-muted);font-size:12px}
+.lm-help-status:empty{display:none}
+.lm-help-log{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px;display:flex;flex-direction:column;gap:10px}
+.lm-help-message{flex-shrink:0;align-self:stretch;background:var(--ha-soft);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere;white-space:pre-wrap}
+.lm-help-user{align-self:flex-end;background:var(--ha-accent);color:var(--ha-on);max-width:90%}
+.lm-help-result h3,.lm-help-related summary{color:var(--ha-fg);font:650 14px/1.4 system-ui,sans-serif;margin:0;text-transform:none}
+.lm-help-related{border-top:1px solid var(--ha-border);margin-top:10px;padding-top:8px}
+.lm-help-related summary{cursor:pointer}
+.lm-help-message small{display:block;color:var(--ha-muted);font-size:11px;margin:4px 0}
+.lm-help-message p{color:var(--ha-fg);margin:5px 0;font:inherit;white-space:pre-wrap}
+.lm-help-message a{display:inline-block;color:var(--ha-accent);text-decoration:underline;margin:6px 12px 0 0;font-size:12px}
+.lm-help-suggestions{display:flex;flex-wrap:wrap;gap:5px;padding:6px 12px;max-height:88px;overflow:auto;border-top:1px solid var(--ha-border)}
+.lm-help-suggestions button{font-size:12px;min-height:32px;padding:5px 8px}
+.lm-help-form{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--ha-border)}
+.lm-help-form input{flex:1;min-width:0;background:var(--ha-bg);color:var(--ha-fg);border:1px solid var(--ha-border);border-radius:8px;padding:10px;font-size:16px}
+@media(max-height:500px){.lm-help-sub,.lm-help-suggestions{display:none}}
+
+body:has(#lm-bridge-reset) .lm-help-assistant{bottom:max(66px,calc(env(safe-area-inset-bottom) + 52px))}
+.lm-help-assistant button:disabled{opacity:.65;cursor:wait}
+
+.lm-help-assistant .lm-help-browse{color:var(--ha-accent);padding:0 14px 5px;text-decoration:underline;font-size:12px}
