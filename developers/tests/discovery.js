@@ -175,13 +175,15 @@ check('no server tab or table code', !/renderServer|lm-dc-caps|lm-dc-type|openSe
   }
 
   /* the real file in a vm with a small jQuery stand-in */
-  const run = withDiscovery => {
-    const log = { html: '', removed: [], restored: 0, hidden: 0, opened: 0, order: [] };
+  const run = (withDiscovery, existingModal) => {
+    const log = { html: '', created: 0, shown: 0, removed: [], restored: 0, hidden: 0, opened: 0, order: [] };
+    let modalPresent = !!existingModal;
     const $ = sel => {
       const o = {
-        append: h => { if (sel === 'body') log.html += h; return o; },
-        remove: () => { log.removed.push(sel); log.order.push('close'); return o; },
-        stop: () => o, show: () => o, hide: () => o, html: () => o, attr: () => o, click: () => o
+        get length() { return sel === '#legendhelper' ? (modalPresent ? 1 : 0) : 1; },
+        append: h => { if (sel === 'body') { log.html += h; modalPresent = true; log.created++; } return o; },
+        remove: () => { if (sel === '#legendhelper') modalPresent = false; log.removed.push(sel); log.order.push('close'); return o; },
+        stop: () => o, show: () => { if (sel === '#legendhelper') log.shown++; return o; }, hide: () => o, html: () => o, attr: () => o, click: () => o
       };
       return o;
     };
@@ -191,23 +193,63 @@ check('no server tab or table code', !/renderServer|lm-dc-caps|lm-dc-type|openSe
     if (withDiscovery) hc.LMDiscovery = { open: () => { log.opened++; log.order.push('open'); } };
     vm.createContext(hc);
     vm.runInContext(helper, hc);
-    return { hc, log };
+    if (hc.LMLegendHelper && typeof hc.LMLegendHelper.open === 'function') hc.LMLegendHelper.open();
+    return { hc, log, hasModal: () => modalPresent };
   };
   const a = run(true);
-  check('the window shows the entry when the guide is loaded', /<button type="button" id="DiscoverFeaturesBtn"[^>]*><span data-i18n="modules\.discovery\.title">Discover features<\/span><\/button>/.test(a.log.html) && a.log.hidden === 1);
+  check('the window shows the entry when the guide is loaded', /<button type="button" id="DiscoverFeaturesBtn"[^>]*><span data-i18n="modules\.discovery\.title">Discover features<\/span><\/button>/.test(a.log.html) && a.log.hidden === 1 && a.log.created === 1);
   let prevented = 0;
   const ev = { preventDefault: () => { prevented++; }, stopPropagation: () => { }, stopImmediatePropagation: () => { } };
   const r = vm.runInContext('openDiscoverFromHelper', a.hc)(ev);
   check('the entry opens the guide once', a.log.opened === 1 && r === false && prevented === 1);
   check('the Mod Info window closes first and the menu comes back under the guide',
-    a.log.order.join() === 'close,open' && a.log.removed[0] === '#legendhelper' && a.log.restored === 1);
+    a.log.order.join() === 'close,open' && a.log.removed[0] === '#legendhelper' && a.log.restored === 1 && !a.hasModal());
+  /* #90 reopen lifecycle: repeated open/close/reopen + idempotent repeated calls + panels restore safety */
+  for (let i = 0; i < 10; i++) {
+    a.hc.LMLegendHelper.open();
+    a.hc.LMLegendHelper.open();
+    a.hc.LMLegendHelper.close();
+    a.hc.LMLegendHelper.close();
+  }
+  check('Mod Info reopens cleanly 10x without stale DOM or unmatched restore calls',
+    a.log.created === 11 && a.log.shown === 10 && a.log.restored === 11 && !a.hasModal());
   const b = run(false);
   check('no entry without the guide (no button that does nothing)', b.log.html.indexOf('DiscoverFeaturesBtn') < 0 && b.log.html.indexOf('TemplatesBtn') > 0);
 }
 
-/* no card points at a missing feature: each card's window function is defined in the mod's code,
- * each switch is a menu option (addOptions), and the English texts name no removed feature */
-{
+(async () => {
+  /* team-panels.js openhelper + lmMenuPanelsRestore never forces hidden panels back on unmatched restore */
+  {
+    const tp = fs.readFileSync(path.join(root, 'LMexpress/engine/core/ui/team-panels.js'), 'utf8').replace(/\r\n/g, '\n');
+    const ti = tp.indexOf('var LM_MENU_PANELS ='), tj = tp.indexOf('function opennamechars()', ti);
+    let shownCalls = [];
+    const vis = { '#main-menu': true, '#skins-panel': false, '#quick-menu': false, '#exp-bar': true };
+    const mkSet = keys => ({ filter: fn => mkSet(keys.filter(k => fn.call({ _k: k }))), hide: () => { keys.forEach(k => (vis[k] = false)); }, show: () => { shownCalls.push([...keys]); keys.forEach(k => (vis[k] = true)); }, css: function () { return vis[this._k] ? 'block' : 'none'; } });
+    let resolveLoad = null, loadCalls = 0, toastErr = 0, opened = 0;
+    const tc = {
+      lmT: k => k, toastr: { error: () => { toastErr++; } }, OgVer: '3.709',
+      $: sel => typeof sel === 'string'
+        ? (sel === '#legendhelper' ? { length: 0, show() { } } : mkSet(sel.split(',').map(s => s.trim())))
+        : { css: () => vis[sel._k] ? 'block' : 'none' },
+      _lmLoader: { load: () => { loadCalls++; return new Promise(res => { resolveLoad = res; }); } }
+    };
+    tc.window = tc;
+    vm.createContext(tc);
+    vm.runInContext(tp.slice(ti, tj), tc);
+    tc.openhelper(); tc.openhelper();
+    resolveLoad();
+    await new Promise(rr => setTimeout(rr, 10));
+    check('openhelper reports initialization failure when script does not expose LMLegendHelper', loadCalls === 1 && toastErr === 1);
+    tc._lmLoader.load = () => { loadCalls++; return Promise.resolve(); };
+    tc.LMLegendHelper = { open: () => { tc.lmMenuPanelsHide(); opened++; } };
+    tc.openhelper(); tc.lmMenuPanelsRestore(); tc.lmMenuPanelsRestore();
+    check('openhelper reuses loaded LMLegendHelper and unmatched restore leaves hidden skins/quick panels hidden',
+      loadCalls === 1 && opened === 1 && vis['#main-menu'] === true && vis['#exp-bar'] === true && vis['#skins-panel'] === false && vis['#quick-menu'] === false && shownCalls.length === 1);
+  }
+
+  /* no card points at a missing feature: each card's window function is defined in the mod's code,
+   * each switch is a menu option (addOptions), and the English texts name no removed feature */
+  {
   const files = [];
   const walk = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).forEach(e => {
     const p = d + '/' + e.name;
@@ -239,3 +281,4 @@ check('no server tab or table code', !/renderServer|lm-dc-caps|lm-dc-type|openSe
 
 console.log(fail ? fail + ' FAILED' : 'all ok');
 process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

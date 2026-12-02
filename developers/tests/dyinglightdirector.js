@@ -1010,17 +1010,20 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
     check('theme: a change to the player\'s theme while overridden shows when cleared', ctx.lmThemeEffective().menuPanelColor === '#222' &&
         ctx.lmThemeOverride('a', null) === true && ctx.lmThemeEffective() === ctx.defaultSettings && painted.length === 2);
     {
-        /* the repaint of the HUD colours gives the team top 5 bars the colour they are built with */
+        /* the repaint of the HUD colours gives the team top 5 bars the effective colour, never reading #hudMainColor DOM */
         const s = rd('ogario/ogario.v4.js').replace(/\r\n/g, '\n'), i = s.indexOf('        setHudColors() {'), j = s.indexOf('\n        },\n', i);
-        let bar = null;
+        let bar = null, hudCss = '';
         ctx.$ = (q) => q === '#hudMainColor' ? [{ value: '#0f0' }] : { css: (k, v) => { bar = v; } };
-        vm.runInContext('var __hud = ({' + s.slice(i, j) + '\n        }, addCustomCSS() { } }); var _lmCssVal = function (v, d) { return v || d; };', ctx);
+        vm.runInContext('var __hud = ({' + s.slice(i, j) + '\n        }, addCustomCSS(n, c) { if (n === "hudCSS") hudCss = c; } }); var hudCss = ""; var _lmCssVal = function (v, d) { return v || d; };', ctx);
+        ctx.defaultSettings.hudColor = 'rgba(255,0,0,1)';
         ctx.lmThemeOverride('a', { hudMainColor: '#a12b30' });
         ctx.__hud.setHudColors();
         const on = bar;
         ctx.lmThemeOverride('a', null);
         ctx.__hud.setHudColors();
-        check('theme: team top 5 bars use effective theme even with a stale picker', on === '#a12b30' && bar === ctx.defaultSettings.hudMainColor && bar !== '#0f0', on + ',' + bar);
+        check('theme: team top 5 bars use effective theme even with a stale picker, plus .hud-c',
+            on === '#a12b30' && bar === ctx.defaultSettings.hudMainColor && bar !== '#0f0' &&
+            /\.hud,\s*\.hud-b,\s*\.hud-c,\s*\.emoji-picker\{background-color:rgba\(255,0,0,1\)\}/.test(ctx.hudCss || ''), on + ',' + bar);
     }
 
     /* ═══ six players with Full Map: the core's own lifecycle (lmMbPlayers, lmMbPlayerEvent,

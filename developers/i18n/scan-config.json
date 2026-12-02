@@ -256,7 +256,7 @@
     "quarantine/extras-old/banneranimated4b.html",
     "quarantine/extras-old/banneranimated5.html",
     "quarantine/extras-old/banneranimated7.html",
-    "quarantine/extras-old/helper.html",
+    "LMexpress/pages/helper.html",
     "quarantine/extras-old/2020.html",
     "quarantine/extras-old/banneranimatedLegendmod2020.html",
     "quarantine/extras-old/bannermembers.html",
@@ -366,6 +366,7 @@
     ],
     "h: in-game linked informational pages": [
       "LMexpress/olddeals.html",
+      "LMexpress/pages/helper.html",
       "developers/videoskins.html"
     ]
   },

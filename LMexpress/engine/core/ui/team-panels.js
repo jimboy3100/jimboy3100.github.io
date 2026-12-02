@@ -259,25 +259,41 @@ function lmMenuPanelsHide() {
 function lmMenuPanelsRestore() {
     var shown = window._lmMenuPanelsShown;
     window._lmMenuPanelsShown = null;
-    if (shown) shown.show(); else $(LM_MENU_PANELS).show();
+    if (shown) shown.show();
 }
-function openhelper() {
-    if ($('#legendhelper').length) {
-        $('#legendhelper').show();
-        lmMenuPanelsHide();
-        return;
-    }
-    /* the one feature loader (feature-loaders.js): each address once, a failed one is loaded again on
-     * the next click; legendmod.ml may be blocked or slow: then the GitHub mirror */
-    var L = window._lmLoader, v = window.OgVer || '';
-    if (!L || !L.load) return;
-    var load = L.load;
-    load('legendHelper', 'https://www.legendmod.ml/LMexpress/utils/legendhelper.js?v=' + v).catch(function () {
-        return load('legendHelperMirror', 'https://jimboy3100.github.io/LMexpress/utils/legendhelper.js?v=' + v);
-    }).catch(function () {
-        if (window.toastr) toastr.error(lmT('game2.helperFailed'));
-    });
-}
+var openhelper = (function () {
+    var loading = false;
+    return function openhelper() {
+        var api = window.LMLegendHelper;
+        if (api && typeof api.open === 'function') {
+            api.open();
+            return;
+        }
+        if ($('#legendhelper').length) {
+            $('#legendhelper').show();
+            lmMenuPanelsHide();
+            return;
+        }
+        if (loading) return;
+        /* the one feature loader (feature-loaders.js): each address once, a failed one is loaded again on
+         * the next click; legendmod.ml may be blocked or slow: then the GitHub mirror */
+        var L = window._lmLoader, v = window.OgVer || '';
+        if (!L || !L.load) return;
+        var load = L.load;
+        loading = true;
+        load('legendHelper', 'https://www.legendmod.ml/LMexpress/utils/legendhelper.js?v=' + v).catch(function () {
+            return load('legendHelperMirror', 'https://jimboy3100.github.io/LMexpress/utils/legendhelper.js?v=' + v);
+        }).then(function () {
+            loading = false;
+            var loaded = window.LMLegendHelper;
+            if (!loaded || typeof loaded.open !== 'function') throw new Error('LMLegendHelper missing');
+            loaded.open();
+        }).catch(function () {
+            loading = false;
+            if (window.toastr) toastr.error(lmT('game2.helperFailed'));
+        });
+    };
+})();
 
 function opennamechars() {
     /* nicknamechars.js adds the #legendchars window and its Back button only hides it:

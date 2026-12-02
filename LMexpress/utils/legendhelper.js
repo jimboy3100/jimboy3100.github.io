@@ -16,42 +16,50 @@ function _lmHT(key, vars) {
 function _lmHTx(key) { return '<span data-i18n="' + key + '">' + _lmHT(key) + '</span>'; }
 /* the Information page with the menu theme in its URL (see lmThemeUrl in LMexpress.js) */
 function _lmHelperSrc() {
-    var u = 'https://www.legendmod.ml/quarantine/extras-old/helper.html';
+    var u = 'https://www.legendmod.ml/LMexpress/pages/helper.html';
     return typeof lmThemeUrl === 'function' ? lmThemeUrl(u) : u;
 }
-/* the menu panels that were shown come back on close (ogario.v4.js lmMenuPanelsHide) */
-if (typeof lmMenuPanelsHide === 'function')
-    lmMenuPanelsHide();
-else
-    $("#main-menu, #skins-panel, #quick-menu, #exp-bar").hide();
-$('body').append('<div class="modal fade in" id="legendhelper" aria-hidden="false" style="display:block;">' +
-    '<div class="modal-backdrop fade in"></div>' +
-    '<div class="modal-dialog" style="width:942px;">' +
-    '<div class="modal-content">' +
-    '<div class="modal-header">' +
-    '<button type="button" class="close" onclick="return closeLegendHelper(event);"><span aria-hidden="true">&#10005;</span></button>' +
-    '<h4 class="modal-title" style="font-family: Roboto Condensed, sans-serif">' + _lmHTx('pack.modInfoTemplates') + '</h4>' +
-    '</div>' +
-    '<div id="Userscriptshud2" style="padding:10px;">' +
-    '<div id="Userscriptshud3">' +
-    '<iframe id="customskinsIframe2" src="' + _lmHelperSrc() + '" width="920" height="490" style="border:0;max-width:100%;display:block;"></iframe>' +
-    '</div>' +
-    '</div>' +
-    '<div class="modal-footer" style="text-align:left;border-top:1px solid rgba(255,255,255,.1);">' +
-    '<button type="button" id="LegendHelperBacktomenu" onclick="return closeLegendHelper(event);" class="btn btn-danger">' + _lmHTx('misc.close') + '</button>' +
-    '<button id="TemplatesBtn" onclick="templatesIframe(); return false" class="btn btn-success" style="margin-left:10px;">' + _lmHTx('pack.templates') + '</button>' +
-    /* the Discover features guide (LMexpress/modules/discovery.js): its only entry, its own title text */
-    (window.LMDiscovery && typeof window.LMDiscovery.open === 'function' ?
-        '<button type="button" id="DiscoverFeaturesBtn" onclick="return openDiscoverFromHelper(event);" class="btn btn-primary" style="margin-left:10px;">' + _lmHTx('modules.discovery.title') + '</button>' : '') +
-    '</div>' +
-    '</div>' +
-    '</div>' +
-    '</div>');
-if (typeof lmPromoChrome === 'function') {
-    try {
-        lmPromoChrome('#legendhelper');
+function openLegendHelper() {
+    /* the menu panels that were shown come back on close (ogario.v4.js lmMenuPanelsHide) */
+    if (typeof lmMenuPanelsHide === 'function')
+        lmMenuPanelsHide();
+    else
+        $("#main-menu, #skins-panel, #quick-menu, #exp-bar").hide();
+    if (window.LMLegendHelper)
+        window.LMLegendHelper._open = true;
+    if ($('#legendhelper').length) {
+        $('#legendhelper').show();
+        return;
     }
-    catch (e) { }
+    $('body').append('<div class="modal fade in" id="legendhelper" aria-hidden="false" style="display:block;">' +
+        '<div class="modal-backdrop fade in"></div>' +
+        '<div class="modal-dialog" style="width:942px;">' +
+        '<div class="modal-content">' +
+        '<div class="modal-header">' +
+        '<button type="button" class="close" onclick="return closeLegendHelper(event);"><span aria-hidden="true">&#10005;</span></button>' +
+        '<h4 class="modal-title" style="font-family: Roboto Condensed, sans-serif">' + _lmHTx('pack.modInfoTemplates') + '</h4>' +
+        '</div>' +
+        '<div id="Userscriptshud2" style="padding:10px;">' +
+        '<div id="Userscriptshud3">' +
+        '<iframe id="customskinsIframe2" src="' + _lmHelperSrc() + '" width="920" height="490" style="border:0;max-width:100%;display:block;"></iframe>' +
+        '</div>' +
+        '</div>' +
+        '<div class="modal-footer" style="text-align:left;border-top:1px solid rgba(255,255,255,.1);">' +
+        '<button type="button" id="LegendHelperBacktomenu" onclick="return closeLegendHelper(event);" class="btn btn-danger">' + _lmHTx('misc.close') + '</button>' +
+        '<button id="TemplatesBtn" onclick="templatesIframe(); return false" class="btn btn-success" style="margin-left:10px;">' + _lmHTx('pack.templates') + '</button>' +
+        /* the Discover features guide (LMexpress/modules/discovery.js): its only entry, its own title text */
+        (window.LMDiscovery && typeof window.LMDiscovery.open === 'function' ?
+            '<button type="button" id="DiscoverFeaturesBtn" onclick="return openDiscoverFromHelper(event);" class="btn btn-primary" style="margin-left:10px;">' + _lmHTx('modules.discovery.title') + '</button>' : '') +
+        '</div>' +
+        '</div>' +
+        '</div>' +
+        '</div>');
+    if (typeof lmPromoChrome === 'function') {
+        try {
+            lmPromoChrome('#legendhelper');
+        }
+        catch (e) { }
+    }
 }
 /** @param {Event} [event] */
 function closeLegendHelper(event) {
@@ -62,14 +70,19 @@ function closeLegendHelper(event) {
             event.stopImmediatePropagation();
         }
     }
+    var existed = !!(window.LMLegendHelper && window.LMLegendHelper._open) || !!$('#legendhelper').length;
+    if (window.LMLegendHelper)
+        window.LMLegendHelper._open = false;
     $("#legendhelper")
         .stop(true, true)
         .remove();
-    $("#main-menu, #skins-panel, #quick-menu, #exp-bar").stop(true, true);
-    if (typeof lmMenuPanelsRestore === 'function')
-        lmMenuPanelsRestore();
-    else
-        $("#main-menu, #skins-panel, #quick-menu, #exp-bar").show();
+    if (existed) {
+        $("#main-menu, #skins-panel, #quick-menu, #exp-bar").stop(true, true);
+        if (typeof lmMenuPanelsRestore === 'function')
+            lmMenuPanelsRestore();
+        else
+            $("#main-menu, #skins-panel, #quick-menu, #exp-bar").show();
+    }
     return false;
 }
 /* Discover features takes the place of this window: closed first, so the menu is back under the
@@ -84,17 +97,17 @@ function openDiscoverFromHelper(event) {
 function templatesIframe() {
     $("#Userscriptshud3").html('<div id="tutorial9" style="display:block;" width="820" height="490">' +
         '<p style="color:var(--lm-mc,#fff); font-size:15px; margin:6px 0;" align="middle"><b>' + _lmHTx('pack.chooseYourTemplate') + '</b></p>' +
-        '<div id="settingbanners"><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" alt="' + _lmHT('misc.helper.agarioWhite') + '" id= "searchicon" onclick="agariowhitesettings(); return false" class="img-rounded" width=20% height="50">' +
+        '<div id="settingbanners"><img src="https://www.legendmod.ml/LMexpress/assets/icons/iconagario.png" alt="' + _lmHT('misc.helper.agarioWhite') + '" id="searchicon" onclick="agariowhitesettings(); return false" class="img-rounded" width="20%" height="50">' +
         '<u style="color:var(--lm-tc,#fff); font-size:13px; cursor:pointer;" align="left" onclick="agariowhitesettings(); return false">' + _lmHTx('misc.helper.agarioWhite') + '</u><br>' +
-        '<img src="https://www.legendmod.ml/LMexpress/assets/icons/iconnosoup.png" alt="' + _lmHT('misc.helper.noSoups') + '" id = "legendclanbanner" class="img-rounded"  width=20% height="50" onclick="nosoups(); return false" > ' +
+        '<img src="https://www.legendmod.ml/LMexpress/assets/icons/iconnosoup.png" alt="' + _lmHT('misc.helper.noSoups') + '" id="template-nosoups" class="img-rounded" width="20%" height="50" onclick="nosoups(); return false"> ' +
         '<u style="color:var(--lm-tc,#fff); font-size:13px; cursor:pointer;" align="right" onclick="nosoups(); return false">' + _lmHTx('misc.helper.noSoups') + '</u><br>' +
-        '<img src="https://www.legendmod.ml/LMexpress/assets/icons/vanillapic.jpg" alt="' + _lmHT('misc.helper.vanillaBetter') + '" id = "vanillaset" onclick="vanillabetter(); return false" class="img-rounded" width=20% height="50" >' +
+        '<img src="https://www.legendmod.ml/LMexpress/assets/icons/vanillapic.jpg" alt="' + _lmHT('misc.helper.vanillaBetter') + '" id="vanillaset" onclick="vanillabetter(); return false" class="img-rounded" width="20%" height="50">' +
         '<u style="color:var(--lm-tc,#fff); font-size:13px; cursor:pointer;" align="right" onclick="vanillabetter(); return false">' + _lmHTx('misc.helper.vanillaBetter') + '</u><br>' +
-        '<img src="https://www.legendmod.ml/LMexpress/assets/icons/galaxybanner.jpg" alt="' + _lmHT('misc.helper.galaxy') + '" id = "galaxyset" onclick="galaxysettings(); return false" class="img-rounded"  return false" width=20%" height="50"  >' +
+        '<img src="https://www.legendmod.ml/LMexpress/assets/icons/galaxybanner.jpg" alt="' + _lmHT('misc.helper.galaxy') + '" id="galaxyset" onclick="galaxysettings(); return false" class="img-rounded" width="20%" height="50">' +
         '<u style="color:var(--lm-tc,#fff); font-size:13px; cursor:pointer;" align="left" onclick="galaxysettings(); return false">' + _lmHTx('misc.helper.galaxy') + '</u><br>' +
-        '<img src="https://www.legendmod.ml/LMexpress/assets/icons/iconmod.png" alt="' + _lmHT('misc.helper.legendDefault') + '" id = "legendclanbanner" class="img-rounded" width=20% height="50" onclick="legenddefaultsettings(); return false" > ' +
+        '<img src="https://www.legendmod.ml/LMexpress/assets/icons/iconmod.png" alt="' + _lmHT('misc.helper.legendDefault') + '" id="template-legenddefault" class="img-rounded" width="20%" height="50" onclick="legenddefaultsettings(); return false"> ' +
         '<u style="color:var(--lm-tc,#fff); font-size:13px; cursor:pointer;" align="right" onclick="legenddefaultsettings(); return false">' + _lmHTx('misc.helper.legendDefault') + '</u><br>' +
-        '<img src="https://www.legendmod.ml/LMexpress/assets/icons/iconvanilla.jpg" alt="' + _lmHT('misc.helper.vanillaLike') + '" id = "legendclanbanner" class="img-rounded" width=20% height="50" onclick="vanillalike(); return false" > ' +
+        '<img src="https://www.legendmod.ml/LMexpress/assets/icons/iconvanilla.jpg" alt="' + _lmHT('misc.helper.vanillaLike') + '" id="template-vanillalike" class="img-rounded" width="20%" height="50" onclick="vanillalike(); return false"> ' +
         '<u style="color:var(--lm-tc,#fff); font-size:13px; cursor:pointer;" align="right" onclick="vanillalike(); return false">' + _lmHTx('misc.helper.vanillaLike') + '</u><br>' +
         '<p style="color:var(--lm-mc,#fff); font-size:15px; margin:6px 0;" align="middle"><b>' + _lmHTx('pack.orChooseAnExpansion') + '</b></p></div>' +
         /* the click is bound once by LMexpress.js (lmDyingLightStartup): data-lm-dl="on" turns it on */
@@ -192,3 +205,10 @@ function galaxysettings() {
 /* openbleedmod / openrotatingmod (the nick easter eggs) live in LMexpress.js only: copies here
  * replaced them once this window was opened (extras/bleedmod.js is not there, and the load-once
  * guard was lost) */
+window.LMLegendHelper = {
+    _open: false,
+    open: openLegendHelper,
+    close: closeLegendHelper,
+    openDiscover: openDiscoverFromHelper,
+    templates: templatesIframe
+};
