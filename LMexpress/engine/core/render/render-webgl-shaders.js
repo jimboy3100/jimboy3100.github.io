@@ -1980,18 +1980,38 @@
         _lmGlSkinArrayMake(gl) {
             /* PixiJS: a texture array source made by it (_lmPixiTexArray, render-pixi-text.js) */
             var px = this.gl ? null : this._lmPixiTexArray(512, 512, 128);
-            this.glSkinArray = px ? px.tex : gl.createTexture();
+            var tex = px ? px.tex : gl.createTexture();
+            try {
+                if (!tex)
+                    throw new Error('skin texture allocation failed');
+                gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+                if (!px)
+                    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 512, 512, 128);
+                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            }
+            catch (e) {
+                try {
+                    if (px)
+                        px.src.destroy();
+                    else if (tex)
+                        gl.deleteTexture(tex);
+                }
+                catch (cleanup) { }
+                throw e;
+            }
+            finally {
+                try {
+                    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+                }
+                catch (cleanup) { }
+            }
+            this.glSkinArray = tex;
             this._lmSkinSrc = [px ? px.src : null, null];
-            gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.glSkinArray);
             this.glSkinTexSize = 512;
             this.glSkinMaxLayers = 128;
-            if (!px)
-                gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 512, 512, 128);
-            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-            gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
             this.glSkinMap = {};
             this.glSkinNodeMap = new WeakMap();
             /* which skin owns each layer and when it was last drawn (lmSkinLayerPick) */
@@ -2001,22 +2021,35 @@
          * once WebGL draws them (_lmGlSkinArrayMake on turning it on) */
         _lmGlSkinRelease() {
             var gl = this._lmSkinGl(), ps = this._lmSkinSrc;
-            if (ps && (ps[0] || ps[1])) {
-                /* PixiJS sources: PixiJS deletes their textures */
-                if (ps[1])
-                    ps[1].destroy();
-                if (ps[0])
-                    ps[0].destroy();
-            }
-            else if (gl && !(gl.isContextLost && gl.isContextLost())) {
-                if (this.glSkinArray2)
-                    gl.deleteTexture(this.glSkinArray2);
-                if (this.glSkinArray)
-                    gl.deleteTexture(this.glSkinArray);
-            }
+            var first = this.glSkinArray, second = this.glSkinArray2;
             this._lmSkinSrc = null;
             this.glSkinArray = null;
             this.glSkinArray2 = null;
+            if (ps && (ps[0] || ps[1])) {
+                /* Pixi owns its GL textures. Each source is released independently. */
+                try {
+                    if (ps[1])
+                        ps[1].destroy();
+                }
+                catch (e) { }
+                try {
+                    if (ps[0] && ps[0] !== ps[1])
+                        ps[0].destroy();
+                }
+                catch (e) { }
+            }
+            else if (gl && !(gl.isContextLost && gl.isContextLost())) {
+                try {
+                    if (second)
+                        gl.deleteTexture(second);
+                }
+                catch (e) { }
+                try {
+                    if (first && first !== second)
+                        gl.deleteTexture(first);
+                }
+                catch (e) { }
+            }
             this.glSkinMap = {};
             this.glSkinNodeMap = new WeakMap();
             this._glSkinLayers = null;
@@ -2232,25 +2265,41 @@
             /* the shaders take layers from 128 on from it */
             if (n !== 128 || !gl || !this.glSkinArray || this.glSkinArray2 || this._lmSkinBankNo || (gl.isContextLost && gl.isContextLost()))
                 return false;
+            var px = null;
+            var tex = null;
             try {
-                var px = this.gl ? null : this._lmPixiTexArray(size, size, n);
-                var tex = px ? px.tex : gl.createTexture();
+                px = this.gl ? null : this._lmPixiTexArray(size, size, n);
+                tex = px ? px.tex : gl.createTexture();
+                if (!tex)
+                    throw new Error('second skin texture allocation failed');
                 gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-                if (px) /** @type {(LmPixiSource | null)[]} */
-                    (this._lmSkinSrc)[1] = px.src;
-                else
+                if (!px)
                     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, size, size, n);
                 gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
                 gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
                 gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
                 gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-                gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+                if (px)
+                    this._lmSkinSrc[1] = px.src;
                 this.glSkinArray2 = tex;
                 return true;
             }
             catch (e) {
+                try {
+                    if (px)
+                        px.src.destroy();
+                    else if (tex)
+                        gl.deleteTexture(tex);
+                }
+                catch (cleanup) { }
                 this._lmSkinBankNo = true;
                 return false;
+            }
+            finally {
+                try {
+                    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+                }
+                catch (cleanup) { }
             }
         },
         /* the texture array that holds skin layer l (layer l - 128 of the second one from 128 on) */

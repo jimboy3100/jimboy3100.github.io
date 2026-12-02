@@ -356,6 +356,7 @@
             P.loadTimer = P.initTimer = 0;
             this._lmPixiDisposeInit(P);
             P.state = 'off';
+            P.promise = null;
             try { if (P.renderer) P.renderer.destroy(); } catch (e) { }
             P.renderer = null;
             if (P.canvas && P.canvas.parentNode) P.canvas.parentNode.removeChild(P.canvas);
@@ -420,6 +421,7 @@
             each(P.ordSh, run);
             each(P.ringOne, run);
             each(P.textSegs, run);
+            each(P.textOwnSegs, run);
             each(P.ordShSh, function (s) { add(shaders, s); });
             each(P.ring1Sh, function (s) { add(shaders, s); });
 
@@ -427,7 +429,10 @@
                 if (ly.pools) Object.keys(ly.pools).forEach(function (k) {
                     each(ly.pools[k], pool);
                 });
-                if (ly.tgt) each(ly.tgt.segs, run);
+                if (ly.tgt) {
+                    each(ly.tgt.segs, run);
+                    each(ly.tgt.ownSegs, run);
+                }
                 each(ly.sprites, function (n) { add(nodes, n); });
                 each(ly.tiles, function (n) { add(nodes, n); });
             });
@@ -486,7 +491,8 @@
             P.fx = P.arenas = null;
             P.food = P.ringSegs = P.landSegs = null;
             P.ordSegs = P.ordJSegs = P.ordSh = P.ringOne = P.textSegs = null;
-            P.ordShSh = P.ring1Sh = null;
+            P.ordShSh = P.ring1Sh = P.textOwnSegs = null;
+            P.textTo = P.textOwner = P.textOwnData = null;
             P.gridGroup = P.gridSprite = P.gridRT = P.grid = null;
             P.cells = P.cellsGlow = P.bands = P.jellyFill =
                 P.jellyBand = P.mbRing = P.elFood = null;
@@ -502,15 +508,16 @@
             var P = this._lmPixi;
             if (!P) return;
             P.state = 'off';
+            if (P.unwatchLoss) P.unwatchLoss();
+            if (P.unwatchLink) P.unwatchLink();
             try { this._lmGlSkinRelease(); } catch (e) { }
-            this._lmPixiCachesReset();
-            this._lmPixiInkOff(P);
+            try { this._lmPixiCachesReset(); } catch (e) { }
+            try { this._lmPixiInkOff(P); } catch (e) { }
             if (this._lmPxExS) {
                 if (this._lmPxExS.obs) this._lmPxExS.obs.disconnect();
                 this._lmPxExS = null;
             }
             if (P.extras) {
-                this._lmPixiExtras(P, false);
                 P.extras.forEach(function (E, c) {
                     if (E.filterOwned && c.style.filter === 'opacity(0)') c.style.filter = E.beforeFilter || '';
                     E.filterOwned = false;
@@ -528,7 +535,7 @@
                 for (var si = 0; si < P.slots.length; si++) this._lmPixiSlotFree(P.slots[si]);
                 P.slots = null;
             }
-            this._lmPixiFreeOwnedDraws(P);
+            try { this._lmPixiFreeOwnedDraws(P); } catch (e) { }
             P.textOwnPreparing = false;
             if (typeof this._lmPixiOwnRetire === 'function') this._lmPixiOwnRetire(P);
             if (P.bigTexRetire) {
@@ -550,6 +557,9 @@
             P.stage = null;
             try { if (P.renderer) P.renderer.destroy(); } catch (e2) { }
             P.renderer = null;
+            P.layers = P.gl = P.promise = null;
+            if (P.videoScratch) P.videoScratch.width = P.videoScratch.height = 0;
+            P.videoScratch = P.videoLayers = P.videoCrop = null;
             if (P.canvas && P.canvas.parentNode) P.canvas.parentNode.removeChild(P.canvas);
             if (this.glCanvas === P.canvas) this.glCanvas = null;
             this.pixiCanvas = null;
@@ -647,14 +657,16 @@
             return false;
         },
         _lmPixiLossWatch(P) {
-            var self = this;
-            P.canvas.addEventListener('webglcontextlost', function (e) {
-                if (self._lmPixi !== P) return;
+            if (P.unwatchLoss) return;
+            var self = this, canvas = P.canvas;
+            /** @param {Event} e */
+            function lost(e) {
+                if (self._lmPixi !== P || P.state === 'off' || P.unwatchLoss !== unwatch) return;
                 if (e && e.preventDefault) e.preventDefault();
                 self._lmPixiMarkLost(P);
-            }, false);
-            P.canvas.addEventListener('webglcontextrestored', function () {
-                if (self._lmPixi !== P || !P.lost) return;
+            }
+            function restored() {
+                if (self._lmPixi !== P || P.state === 'off' || P.unwatchLoss !== unwatch || !P.lost) return;
                 if (P.gl && P.gl.isContextLost && P.gl.isContextLost()) return;
                 self._lmGlGen = (self._lmGlGen || 0) + 1;
                 try {
@@ -671,7 +683,18 @@
                 } catch (e) {
                     if (self._lmPixi === P) self._lmPixiFail(e);
                 }
-            }, false);
+            }
+            function unwatch() {
+                if (P.unwatchLoss !== unwatch) return;
+                P.unwatchLoss = null;
+                if (typeof canvas.removeEventListener === 'function') {
+                    canvas.removeEventListener('webglcontextlost', lost, false);
+                    canvas.removeEventListener('webglcontextrestored', restored, false);
+                }
+            }
+            P.unwatchLoss = unwatch;
+            canvas.addEventListener('webglcontextlost', lost, false);
+            canvas.addEventListener('webglcontextrestored', restored, false);
         },
         /* A shader PixiJS cannot link (a GPU or driver that rejects one of the LM programs) only logs
          * and draws nothing: every linkProgram on its context is followed by the link status (PixiJS
@@ -682,15 +705,24 @@
             if (!gl || gl._lmPxLink || typeof gl.linkProgram !== 'function') return;
             var link = gl.linkProgram;
             gl._lmPxLink = true;
-            gl.linkProgram = function (prog) {
+            /** @param {WebGLProgram} prog */
+            var wrapped = function (prog) {
                 var r = link.call(gl, prog);
                 try {
-                    if (!P.linkFail && !gl.isContextLost() && !gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+                    if (P.unwatchLink === unwatch && !P.linkFail && !gl.isContextLost() && !gl.getProgramParameter(prog, gl.LINK_STATUS)) {
                         P.linkFail = 'shader link failed: ' + String(gl.getProgramInfoLog(prog) || '').slice(0, 160);
                     }
                 } catch (e) { }
                 return r;
             };
+            function unwatch() {
+                if (P.unwatchLink !== unwatch) return;
+                P.unwatchLink = null;
+                if (gl.linkProgram === wrapped) gl.linkProgram = link;
+                gl._lmPxLink = false;
+            }
+            P.unwatchLink = unwatch;
+            gl.linkProgram = wrapped;
         },
         /* An instance arena: one buffer and one geometry of a kind for the whole frame. The draws of
          * that kind whose number grows with the scene (the runs of the ordered mode, the label batches,
@@ -857,14 +889,17 @@
         },
         _lmPixiBridgeFree(B) {
             if (!B) return;
-            var sp = B.sprite, tx = B.tex;
+            var sp = B.sprite, tx = B.tex, src = B.src;
+            B.sprite = B.tex = B.src = null;
             try { if (sp && sp.parent) sp.parent.removeChild(sp); } catch (e) { }
             try {
                 if (tx && !tx.destroyed) tx.destroy(true);
-                else if (B.src && !B.src.destroyed) B.src.destroy();
-            } catch (e) { }
+                else if (src && !src.destroyed) src.destroy();
+            } catch (e) {
+                try { if (src && !src.destroyed) src.destroy(); } catch (cleanup) { }
+            }
             try { if (sp && !sp.destroyed) sp.destroy(); } catch (e) { }
-            B.sprite = B.tex = B.src = null;
+            B.canvas = null;
         },
         /* a 2D canvas shown in the stage: a sprite of a CanvasSource at the canvas's pixel size
          * (resolution 1, so the source never resizes the canvas), drawn at CSS size */

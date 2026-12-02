@@ -209,9 +209,14 @@
         _lmPixiTexArray(w, h, n) {
             var P = this._lmPixi, X = window.PIXI;
             var src = new X.TextureSource({ width: w, height: h, arrayLayerCount: n, format: 'rgba8unorm', viewDimension: '2d-array', dimensions: '2d', autoGarbageCollect: false });
-            var glt = P.renderer.texture.getGlSource(src);
-            P.rawGl = true;
-            return { src: src, tex: glt.texture };
+            try {
+                var glt = P.renderer.texture.getGlSource(src);
+                if (!glt || !glt.texture) throw new Error('Pixi texture array allocation failed');
+                return { src: src, tex: glt.texture };
+            } catch (e) {
+                try { src.destroy(); } catch (cleanup) { }
+                throw e;
+            } finally { P.rawGl = true; }
         },
         /* one label draw (instances: the 11 floats of glTextAtlasData, in the frame's label arena:
          * _lmPxArena); depth: tested LEQUAL without writes (the cell pass), else not tested (the

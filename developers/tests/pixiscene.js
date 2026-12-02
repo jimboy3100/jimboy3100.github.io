@@ -1686,6 +1686,9 @@ b = adopted();
     const arena = mkRes('arenaGeom', 'geometry', { buffers: [quad, inst] });
     const shader = mkRes('bodyShader', 'shader'), mesh = mkRes('bodyMesh', 'mesh', { geometry: geom, shader });
     const ordRc = mkRes('orderedRun', 'node'), textRc = mkRes('textRun', 'node'), textSh = mkRes('textSh', 'shader');
+    const ownRc = mkRes('ownTextRun', 'node'), ownSh = mkRes('ownTextShader', 'shader');
+    const fxOwnRc = mkRes('fxOwnTextRun', 'node'), fxOwnSh = mkRes('fxOwnTextShader', 'shader');
+    const scratch = {width:512,height:512};
     const fxGeom = mkRes('fxGeom', 'geometry', { buffers: [quad] }), fxIb = mkRes('fxIb', 'buffer'), fxSh = mkRes('fxShader', 'shader');
     const fxMesh = mkRes('fxMesh', 'mesh', { geometry: fxGeom, shader: fxSh }), fxC = mkRes('fxC', 'group');
     const foreign = mkRes('foreignTex', 'tex'), fxSp = mkRes('fxSp', 'node', { texture: foreign });
@@ -1708,13 +1711,15 @@ b = adopted();
         arenas: { a: { geom: arena, buf: inst, own: false } },
         ordSegs: [{ body: { A: { geom: arena }, shader, rc: ordRc } }],
         textSegs: [{ shader: textSh, rc: textRc }],
-        fx: [{ pools: { tri: [{ geom: fxGeom, buf: quad, ib: fxIb, mesh: fxMesh }] }, sprites: [fxSp], tiles: [], c: fxC }],
+        textOwnSegs: [{ shader: ownSh, rc: ownRc, A: {geom: arena} }], videoScratch: scratch,
+        fx: [{ pools: { tri: [{ geom: fxGeom, buf: quad, ib: fxIb, mesh: fxMesh }] }, sprites: [fxSp], tiles: [], c: fxC, tgt:{ownSegs:[{shader:fxOwnSh,rc:fxOwnRc,A:{geom:arena}}]} }],
         ghostMask: { readyFrame: 3, maskRT: gmMaskRt, hRT: gmHRt, hProg: gmHProg, fProg: gmFProg, hMesh: gmHMesh, fMesh: gmFMesh, maskB: gmMaskB, maskContainer: gmMC, hContainer: gmHC, fbCanvas: { width: 64, height: 64 } },
         pxSeq: [fxC], parts: [mesh], mbRing: { mesh: mkRes('mbMesh', 'mesh'), geom: mkRes('mbGeom', 'geometry', { buffers: [] }), buf: mkRes('mbBuf', 'buffer') },
         grid: mkRes('gridMesh', 'mesh'), replayF: mkRes('replayF', 'tex'),
         bandGeom: mkRes('bandGeom', 'geometry', { buffers: [quad] }), bandBuf: mkRes('bandBuf', 'buffer'), fxQuad: quad
     };
     Dd.initWebGL = () => {}; Dd.initGridWebGL = () => {}; Dd.initOverlayCanvas = () => {}; Dd.resizeCanvas = () => {};
+    const retired = Dd._lmPixi;
     Dd._lmPixiDrop();
     const count = (n) => calls.filter((c) => c[0] === n).length;
     check('PX-11D / PX-OWNED-DRAWS: _lmPixiDrop frees slots/extras/draws/ghostMask once without shared-buffer cascade or foreign texture loss',
@@ -1725,6 +1730,12 @@ b = adopted();
         count('gmHProg') === 1 && count('gmFProg') === 1 && gmMaskRt.destroyed && gmHRt.destroyed &&
         calls.find((c) => c[0] === 'bodyGeom')[1] === false,
         JSON.stringify({ quad: count('cellQuad'), buf: count('cellBuf'), foreign: count('foreignTex'), slotTex: count('slotTex') }));
+
+    check('retirement: both private text draw pools release their shaders and containers without double-freeing geometry',
+        count('ownTextRun')===1 && count('ownTextShader')===1 && count('fxOwnTextRun')===1 && count('fxOwnTextShader')===1 &&
+        count('arenaGeom')===1 && retired.textOwnSegs===null);
+    check('retirement: private video scratch backing store and context references released',
+        scratch.width===0 && scratch.height===0 && retired.videoScratch===null && retired.gl===null && retired.layers===null);
 
     /* PX-CONTEXT-RECOVERY: silent isContextLost, duplicate loss, premature/throwing restore, obsolete renderer */
     const pr = page('?renderer=pixi', makeStorage()), Dr = pr.dr;
@@ -1759,6 +1770,74 @@ b = adopted();
     check('PX-CONTEXT-RECOVERY: poll loss, deduped lost events, premature/failing restore safety, and stale-renderer guard pass',
         silentLost && dupLostOk && prematureOk && throwRestoreOk && healthyRestoreOk && staleIgnored,
         JSON.stringify({ silentLost, dupLostOk, prematureOk, throwRestoreOk, healthyRestoreOk, staleIgnored }));
+}
+
+/* Resource lifecycle fault injection: no live server or GPU driver required. */
+{
+    const p = page('', makeStorage()), D = p.dr;
+    const c = el('canvas');
+    c.removeEventListener = (name, fn) => { c.listeners[name] = (c.listeners[name] || []).filter(f=>f!==fn); };
+    const link = () => {};
+    const gl = {linkProgram:link,isContextLost:()=>false,getProgramParameter:()=>false,getProgramInfoLog:()=> 'fixture'};
+    const P = {canvas:c,gl,state:'ready',lost:false};
+    D._lmPixi=P;
+    D._lmPixiLossWatch(P);D._lmPixiLossWatch(P);
+    const oldLost=c.listeners.webglcontextlost[0];
+    check('retirement: loss watcher is registered once per renderer',c.listeners.webglcontextlost.length===1&&c.listeners.webglcontextrestored.length===1);
+    D._lmPixiLinkWatch(P);const wrapper=gl.linkProgram, oldUnlink=P.unwatchLink, oldUnwatch=P.unwatchLoss;
+    P.unwatchLoss();P.unwatchLink();
+    oldLost({preventDefault(){throw Error('obsolete loss')}});wrapper({});
+    check('retirement: detach both context listeners and restore original link function, obsolete callbacks inert',
+        c.listeners.webglcontextlost.length===0&&c.listeners.webglcontextrestored.length===0&&gl.linkProgram===link&&!P.lost&&!P.linkFail);
+    D._lmPixiLossWatch(P);D._lmPixiLinkWatch(P);
+    const newUnwatch=P.unwatchLoss,newUnlink=P.unwatchLink;
+    oldUnwatch();oldUnlink();oldLost({preventDefault(){throw Error('obsolete loss')}});wrapper({});
+    check('retirement: old disposers cannot detach a reinstalled listener or link wrapper on the same state',
+        P.unwatchLoss===newUnwatch&&P.unwatchLink===newUnlink&&!P.lost&&!P.linkFail);
+    P.unwatchLoss();
+    const foreign=()=>{};gl.linkProgram=foreign;P.unwatchLink();
+    check('retirement: externally replaced link wrapper is not overwritten',gl.linkProgram===foreign);
+    let freed=0;
+    const source={destroyed:false,destroy(){this.destroyed=true;freed++;}};
+    const B={canvas:c,src:source,tex:{destroy(){throw Error('fixture')}},sprite:{destroy(){this.destroyed=true;}}};
+    D._lmPixiBridgeFree(B);D._lmPixiBridgeFree(B);
+    check('retirement: bridge cleanup releases source after texture destruction throws, once',freed===1&&B.canvas===null&&B.sprite===null&&B.src===null);
+    const canvas={width:64,height:64},slotSource={destroyed:false,destroy(){this.destroyed=true;freed++;}};
+    const S={canvas,src:slotSource,sprite:{texture:{destroy(){throw Error('fixture')}},destroy(){this.destroyed=true;}},used:true};
+    D._lmPixiSlotFree(S);D._lmPixiSlotFree(S);
+    check('retirement: slot cleanup releases source and backing store after texture failure',freed===2&&canvas.width===0&&canvas.height===0&&S.canvas===null&&!S.used);
+    const made=[];
+    p.win.PIXI={TextureSource:class {constructor(){made.push(this)} destroy(){this.destroyed=true;}}};
+    P.renderer={texture:{getGlSource(){throw Error('allocation fixture')}}};
+    let rejected=false;try{D._lmPixiTexArray(1,1,1)}catch(e){rejected=true}
+    check('allocation: failed Pixi texture source creation path releases source',rejected&&made[0].destroyed&&P.rawGl===true);
+    P.renderer.texture.getGlSource=()=>({texture:null});
+    rejected=false;try{D._lmPixiTexArray(1,1,1)}catch(e){rejected=true}
+    check('allocation: missing GPU handle releases created source',rejected&&made[1].destroyed);
+}
+{
+    const D=vm.runInNewContext('({'+['_lmSkinGl','_lmGlSkinArrayMake','_lmGlSkinRelease','_lmSkinBankAdd'].map(n=>method(shaders,n)).join(',')+'})',
+        {lmSkinLayersNew:n=>({max:n}),WeakMap});
+    let failure=true, destroyed=[], binds=[];
+    const gl={TEXTURE_2D_ARRAY:1,createTexture(){return {}},bindTexture(t,x){binds.push(x)},texStorage3D(){},texParameteri(){if(failure)throw Error('fixture')},
+        deleteTexture(x){destroyed.push(x)},isContextLost:()=>false};
+    D.gl=gl;
+    let rejected=false;try{D._lmGlSkinArrayMake(gl)}catch(e){rejected=true}
+    check('allocation: first-bank failure releases raw texture and leaves ownership unpublished',rejected&&destroyed.length===1&&!D.glSkinArray&&binds.at(-1)===null);
+    failure=false;D._lmGlSkinArrayMake(gl);const first=D.glSkinArray;
+    failure=true;
+    check('allocation: second-bank failure preserves first bank and deletes failed raw texture',!D._lmSkinBankAdd()&&D.glSkinArray===first&&!D.glSkinArray2&&destroyed.length===2&&binds.at(-1)===null);
+    D._lmGlSkinRelease();
+    D.gl=null;D._lmPixi={skins:true,lost:false,gl};D._lmSkinBankNo=false;
+    const sources=[];
+    D._lmPixiTexArray=()=>{const src={destroy(){this.destroyed=true}};sources.push(src);return {src,tex:{}};};
+    failure=false;D._lmGlSkinArrayMake(gl);
+    failure=true;
+    check('allocation: failed Pixi second bank releases only its new source',!D._lmSkinBankAdd()&&sources[1].destroyed&&!sources[0].destroyed&&D._lmSkinSrc[1]===null);
+    let firstFreed=false;
+    D._lmSkinSrc=[{destroy(){firstFreed=true}},{destroy(){throw Error('fixture')}}];
+    D._lmGlSkinRelease();
+    check('retirement: one failing source destructor cannot prevent releasing the other bank and maps',firstFreed&&D._lmSkinSrc===null&&D.glSkinArray===null&&D.glSkinArray2===null&&D._glSkinLayers===null);
 }
 
 /* PX-45..49 + PX-18B + PX-34/38/40/15A/15B regression checks */

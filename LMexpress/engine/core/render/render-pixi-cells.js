@@ -707,16 +707,18 @@
         },
         _lmPixiSlotFree(S) {
             if (!S) return;
-            var sp = S.sprite, tx = sp && sp.texture;
+            var sp = S.sprite, tx = sp && sp.texture, src = S.src, canvas = S.canvas;
+            S.src = S.sprite = S.ctx = S.canvas = null;
+            S.used = false;
             try { if (sp && sp.parent) sp.parent.removeChild(sp); } catch (e) { }
             try {
                 if (tx && !tx.destroyed) tx.destroy(true);
-                else if (S.src && !S.src.destroyed) S.src.destroy();
-            } catch (e) { }
+                else if (src && !src.destroyed) src.destroy();
+            } catch (e) {
+                try { if (src && !src.destroyed) src.destroy(); } catch (cleanup) { }
+            }
             try { if (sp && !sp.destroyed && typeof sp.destroy === 'function') sp.destroy(); } catch (e) { }
-            if (S.canvas) S.canvas.width = S.canvas.height = 0;
-            S.src = S.sprite = S.ctx = null;
-            S.used = false;
+            if (canvas) canvas.width = canvas.height = 0;
         },
         /* before presenting: the slot canvases drawn on in this frame are uploaded; the last slots,
          * not used for 300 frames (a busy frame made them), are let go */
