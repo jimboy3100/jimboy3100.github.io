@@ -19,7 +19,8 @@
 
     var xT = window._lmxT || String;
     var xE = window._lmxE || String;
-    var esc = /** @type {(v: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) || String); /* owner: utils/html-escape.js */
+    /** @param {unknown} s */
+    function esc(s) { var e = LM.utils && LM.utils.escapeHtml; return typeof e === "function" ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); } /* owner: utils/html-escape.js */
 
     /** @param {string} url */
     function _lmYoutubeId(url) {
@@ -64,11 +65,11 @@
             if ($('#nick').val().includes('url') == false) _lmRemoveCmdMsg();
             var tUrl = toastr.warning(
                 window.Premadeletter22 + ' ' + MSGNICK + ' ' + window.Premadeletter63 +
-                ': <a id="visiturl" href="' + esc(MSGCOMMANDS) + '" target="_blank"><font color="blue">' + esc(MSGCOMMANDS) + '</font></a></br>' +
+                ': <a id="visiturl" href="' + esc(MSGCOMMANDS) + '" target="_blank" rel="noopener"><font color="blue">' + esc(MSGCOMMANDS) + '</font></a></br>' +
                 ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
                 noBtn('btn-nodo-hideall'), '', toastOpts
             ).css('width', '250px');
-            tUrl.find('#acceptURL').click(function () { window.open(MSGCOMMANDS, '_blank'); });
+            tUrl.find('#acceptURL').click(function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
         } else if (MSGCOMMANDS.includes('[tag]') && MSGCOMMANDS.includes('[/tag]')) {
             if ($('#nick').val().includes('tag') == false) _lmRemoveCmdMsg();
             MSGCOMMANDS = /** @type {string} */ (MSGCOMMANDS.split('[tag]').pop()).split('[/tag]')[0];
@@ -96,11 +97,11 @@
             if ($('#nick').val().includes('yut') == false) _lmRemoveCmdMsg();
             var tYut = toastr.warning(
                 window.Premadeletter22 + ' ' + MSGNICK + ' ' + window.Premadeletter63 +
-                ': <a id="visiturl" href="' + esc(MSGCOMMANDS) + '" target="_blank"><font color="blue">' + esc(MSGCOMMANDS) + '</font></a></br>' +
+                ': <a id="visiturl" href="' + esc(MSGCOMMANDS) + '" target="_blank" rel="noopener"><font color="blue">' + esc(MSGCOMMANDS) + '</font></a></br>' +
                 ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
                 noBtn('btn-nodo-hideall'), '', toastOpts
             ).css('width', '250px');
-            tYut.find('#acceptURL').click(function () { window.open(MSGCOMMANDS, '_blank'); });
+            tYut.find('#acceptURL').click(function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
         } else if (MSGCOMMANDS.includes('[discord]')) {
             MSGCOMMANDS = /** @type {string} */ (MSGCOMMANDS.split('[discord]').pop()).split('[/discord]')[0];
             if (!/^https?:\/\//i.test(MSGCOMMANDS)) MSGCOMMANDS = 'https://' + MSGCOMMANDS;
@@ -110,11 +111,11 @@
                 var tDc = toastr.warning(
                     '<img src="https://www.legendmod.ml/LMexpress/assets/icons/icondiscord.png" style="float:left;width:100px;height:100px;">' +
                     window.Premadeletter22 + ' ' + MSGNICK + ' ' + window.Premadeletter66 +
-                    ': <a id="visiturl" href="' + esc(MSGCOMMANDS) + '" target="_blank"><font color="blue">' + esc(MSGCOMMANDS) + '</font></a></br>' +
+                    ': <a id="visiturl" href="' + esc(MSGCOMMANDS) + '" target="_blank" rel="noopener"><font color="blue">' + esc(MSGCOMMANDS) + '</font></a></br>' +
                     ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
                     noBtn('btn-nodo-hideall'), '', toastOpts
                 ).css('width', '300px');
-                tDc.find('#acceptURL').click(function () { window.open(MSGCOMMANDS, '_blank'); });
+                tDc.find('#acceptURL').click(function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
             }
         } else if (MSGCOMMANDS.includes('Legend.Mod&?player=')) {
             /* the Script commands (Team5, Hello, HideAll, NamePerm, dTroll2): team mates only, as

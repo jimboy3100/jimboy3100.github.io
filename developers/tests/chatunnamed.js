@@ -565,5 +565,24 @@ const msgText = (html) => { const m = /<span class="message-text">(.*?)<\/span>/
   }
 }
 
+/* Chat markup boundary: preserve valid colours and render invalid values as no colour. */
+{
+  const b = boot();
+  b.ctx.defaultmapsettings.coloredNicks = true;
+  b.ctx.legendmod.cellcolors.Alice = '#aBc123';
+  b.app.displayChatMessage('12:34', 101, 2, 'Alice: hello');
+  check('chat colour and timestamp: valid values preserved', b.box[0].includes('color:#aBc123') && b.box[0].includes('[12:34]'));
+  b.ctx.legendmod.cellcolors.Alice = 'red; invalid="label"';
+  b.app.displayChatMessage('<time>', 102, 2, 'Alice: command');
+  check('command chat: invalid colour dropped and timestamp escaped', b.box[1].includes('color:"') && !b.box[1].includes('invalid=') && b.box[1].includes('[&lt;time&gt;]'));
+  b.ctx.defaultmapsettings.showChatBox = false;
+  b.ctx.defaultmapsettings.hideChat = false;
+  for (const kind of [101, 102]) b.app.displayChatMessage('12:34', kind, 2, 'Alice: hello');
+  check('chat and command toasts: invalid colour dropped in both paths', b.toasts.length === 2 && b.toasts.every(t => t.includes('color:"') && !t.includes('invalid=')));
+  b.ctx.legendmod.cellcolors.Alice = 'rgb(12, 34, 56)';
+  b.app.displayChatMessage('12:34', 101, 2, 'Alice: hello');
+  check('chat toast: CSS rgb colour preserved', b.toasts[2].includes('color:rgb(12, 34, 56)'));
+}
+
 console.log(failed ? failed + ' FAILED' : 'all ok');
 process.exit(failed ? 1 : 0);

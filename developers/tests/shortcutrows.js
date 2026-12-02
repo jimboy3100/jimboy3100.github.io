@@ -603,4 +603,28 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     }
 }
 console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
+/* Chat embeds must remain escaped even if the owner did not load at startup. */
+{
+    const original = ctx.LM.utils.escapeHtml;
+    const savedOpen = ctx.open;
+    const opened = [];
+    ctx.open = (...a) => opened.push(a);
+    delete ctx.LM.utils.escapeHtml;
+    ctx._lmChatEmbedsLoaded = false;
+    vm.runInContext(_lmReadSource(path.join(root, 'LMexpress', 'modules', 'chat/chat-embeds.js')), ctx);
+    const handle = ctx.LM.chat.handleCommand;
+    const start = toasts.length;
+    handle('[url]https://example.invalid/a?x=1&y=2[/url]', '<b>test</b>', node('escape-check'));
+    const t = toasts[start];
+    check('chat link: missing escaper falls back safely, keeps the link and isolates opener',
+        !!t && t.msg.includes('&lt;b&gt;test&lt;/b&gt;') && t.msg.includes('x=1&amp;y=2') && t.msg.includes('rel="noopener"'));
+    if (t) t.el.find('#acceptURL').click();
+    check('chat link: accepted URL uses noopener', opened.length === 1 && opened[0][0] === 'https://example.invalid/a?x=1&y=2' && opened[0][2] === 'noopener');
+    let called = 0;
+    ctx.LM.utils.escapeHtml = v => { called++; return original(v); };
+    handle('[tag]<b>team</b>[/tag]', '<i>nick</i>', node('escape-late'));
+    check('chat embed: late-loaded owner used and tag remains escaped', called >= 2 && toasts[toasts.length - 1].msg.includes('&lt;b&gt;team&lt;/b&gt;'));
+    ctx.LM.utils.escapeHtml = original;
+    ctx.open = savedOpen;
+}
 process.exit(failed ? 1 : 0);
