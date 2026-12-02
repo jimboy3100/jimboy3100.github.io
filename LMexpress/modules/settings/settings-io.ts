@@ -166,7 +166,10 @@
 
     /** @param {string} key @param {unknown} value a value of an imported settings file (JSON; stored as text) */
     function importSet(key: string, value: unknown) {
-        if (value === undefined || value === null || importEmpty(key, value)) return;
+        // localStorage is a text boundary, not a generic object serializer.
+        if (typeof value !== 'string' && typeof value !== 'boolean' &&
+            !(typeof value === 'number' && Number.isFinite(value))) return;
+        if (importEmpty(key, value)) return;
         var before = localStorage.getItem(key);
         txSet(key, value);
         if (String(value) === String(before == null ? '' : before)) return;
@@ -195,7 +198,7 @@
     function importWebhooks(ls: Record<string, unknown>) {
         var changed = Object.keys(WEBHOOK_KEYS).filter(function (k) {
             var v = ls[k];
-            if (v === undefined || v === null) return false;
+            if (typeof v !== 'string') return false;
             var cur = localStorage.getItem(k);
             return String(v) !== (cur === null ? '' : String(cur));
         });
@@ -219,7 +222,7 @@
         for (var n = 1; n <= SCRIPT_COUNT; n++) {
             ['Userscript' + n, 'Userscripttexture' + n].forEach(function (k) {
                 var v = ls[k];
-                if (v === undefined || v === null) return;
+                if (typeof v !== 'string') return;
                 var cur = localStorage.getItem(k);
                 if (String(v) === (cur === null ? '' : String(cur))) return;
                 changed.push(k);
@@ -284,6 +287,7 @@
         if (tx) return true;
         var t = tx = { backup: {}, touched: [], lang: null, off: [] };
         try {
+            if (!json.legendSettings || typeof json.legendSettings !== 'object' || Array.isArray(json.legendSettings)) throw new TypeError('Invalid legendSettings section');
             writeLegend(json.legendSettings);
         } catch (err) {
             tx = null;
@@ -307,9 +311,17 @@
     /* the main import takes the backup of the part just written (once; null when none), the
      * language it switches to once it succeeded (null: unchanged) and the user script slots whose
      * plugins it stops then (importSwitchOff) */
-    function importTx() {
+    function importTx(rollback = false) {
         var t = tx;
         tx = null;
+        if (t && rollback) {
+            var failed = txRollback(t);
+            if (failed.length && window.toastr) {
+                var G = window._lmG1tag;
+                window.toastr.error(typeof G === 'function' ? G('game1.tag.settings', 'game1.import.fullNoRestore', [failed.join(', ')]) : window._lmxT('game1.import.fullNoRestore', [failed.join(', ')]));
+            }
+            return null;
+        }
         return t ? { backup: t.backup, touched: t.touched, lang: t.lang, off: t.off } : null;
     }
 

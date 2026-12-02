@@ -1194,6 +1194,13 @@ tplIds.forEach(id => {
   check('profile colour: an imported colour that is not #rrggbb becomes the default (loaded and restored hidden profile), a real one and none (empty: the server colour) are kept',
     c.ogarcopythelb.color === '#01d9cc' && P[0].color === '#01d9cc' && P[1].color === '#A1b2C3' && P[2].color === '' && P[3].nick === 'c' && P[3].color === '#01d9cc' &&
     JSON.parse(store.getItem('ogarioPlayerProfiles'))[0].color === '#01d9cc', J(P.map(p => p.color)));
+  store.setItem('ogarioPlayerProfiles', JSON.stringify([[], { nick: 'valid', clanTag: '', skinURL: '', color: '' }]));
+  store.setItem('ogarioPlayerProfilesExtra', JSON.stringify([[]]));
+  app.loadProfiles();
+  const normalized = JSON.parse(store.getItem('ogarioPlayerProfiles'));
+  check('profile arrays: malformed visible and restored hidden entries persist as complete records',
+    normalized[0].nick === 'Profile #1' && normalized[1].nick === 'valid' && normalized[2].nick === 'Profile #3' &&
+    normalized.every(p => !Array.isArray(p) && typeof p.skinURL === 'string' && typeof p.color === 'string'));
   /* the skin row as setMenu builds it (the real line), with a colour that slipped through anyway */
   const line = cut("            $(\".nick\").after('<div class=\"input-group skin\">", '\n');
   const arg = line.slice(line.indexOf('.after(') + 7, line.lastIndexOf(');'));

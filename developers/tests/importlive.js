@@ -437,11 +437,23 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     file = { legendSettings: { languagemod: '4' } };
     c._imp(sw);
     timers.splice(0).forEach(f => f());
+    check('missing main handler rolls back its partial Legend Mod write', st.languagemod === '9' && c.LM.settings.importTx() === null, st);
     handler = true;
     file = { legendSettings: { languagemod: '5' } };
     c._imp(sw);
     timers.splice(0).forEach(f => f());
     check('an import no main import took does not block the next one', st.languagemod === '5' && langs[langs.length - 1] === '5', { st, langs });
+    const beforeChanged = runs.length;
+    file = { legendSettings: { note1: 'first snapshot' } };
+    c._imp(sw);
+    file = { legendSettings: { note1: 'replacement snapshot' } };
+    timers.splice(0).forEach(f => f());
+    check('edited input during import delay: neither snapshot is written', st.note1 === 'new' && runs.length === beforeChanged && c.LM.settings.importTx() === null, st);
+    c.LegendJSON = { legendSettings: { note1: { bad: true }, Userscripttexture1: ['invalid'], discwebhook1: { bad: true } } };
+    c.LM.settings.saveLegendJSON();
+    c.LM.settings.importTx();
+    check('Legend import: malformed scalar, script and webhook values do not overwrite storage',
+        st.note1 === 'new' && st.Userscripttexture1 === undefined && st.discwebhook1 === undefined, st);
     /* R11-1: a userscript calls the public saveLegendJSONAPI() and no main import follows: the next
      * Import button import writes its file and its main import takes the new transaction */
     c.LegendJSON = { legendSettings: { note1: 'script' } };
@@ -625,6 +637,12 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         c.app.importSettings();
         return { order, st };
     };
+    for (const [key, value] of [['ogarioSettings', []], ['ogarioThemeSettings', null], ['ogarioCommands', 'bad'], ['ogarioHotkeys', []], ['ogarioPlayerProfiles', {}]]) {
+        const invalid = run(JSON.stringify({ [key]: value }), [key]);
+        check('main import rejects malformed section ' + key, Object.keys(invalid.st).length === 0 && invalid.order.length === 0, invalid);
+    }
+    const clean = run('{"ogarioCommands":{"comm1":"hello","hasOwnProperty":"bad","comm2":{},"__proto__":"bad"}}', ['ogarioCommands']);
+    check('main import drops non-string commands and object-method keys', JSON.stringify(JSON.parse(clean.st.ogarioCommands)) === '{"comm1":"hello"}', clean);
     const old = JSON.stringify({ ogarioSettings: { showMass: true, statsPosition: 'bottom' }, ogarioThemeSettings: { chatPos: 'topright', hudRadius: 4 }, legendSettings: { MAINBTBtn: 'false' } });
     let r = run(old, ['ogarioSettings', 'ogarioThemeSettings']);
     check('S5: old stats and chat places adopted into the HUD layout after the live import; the old square HUD button becomes Rounded corners off', impM.length > 0 &&

@@ -131,25 +131,42 @@
          * importPending is false) */
         if (LM.settings && typeof LM.settings.importTx === 'function') LM.settings.importTx();
         if (switcheryLegendSwitch2 && switcheryLegendSwitch2.isChecked()) {
+            var field = /** @type {HTMLTextAreaElement} */ (document.getElementById('import-settings'));
+            var snapshot = field.value;
+            /** @type {Record<string, unknown>} */
+            var parsed;
             try {
-                window.LegendJSON = JSON.parse(/** @type {HTMLTextAreaElement} */ (document.getElementById('import-settings')).value);
+                parsed = JSON.parse(snapshot);
+                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new TypeError('Invalid import root');
             } catch (e) {
+                window._lmCloudConfirmedScripts = {};
                 console.warn('Invalid import JSON:', e);
                 if (window.toastr) toastr.error(xT('lmx.ex.importInvalid'));
                 return;
             }
-            window._lmImportReload = [];
-            /* false: the browser storage is full, the Legend Mod part was rolled back and the
-             * error shown (settings-io.js); the main import does not run */
-            if (typeof window.saveLegendJSONAPI === 'function' && window.saveLegendJSONAPI() === false) { window._lmImportReload = null; return; }
             importPending = true;
             setTimeout(function () {
-                importPending = false;
-                try { $('#import-settings-btn').click(); }
-                finally {
-                    /* the main import takes the part's transaction first thing; one it did not
-                     * take (no import ran) must not keep the next import's part from being written */
-                    if (LM.settings && typeof LM.settings.importTx === 'function') LM.settings.importTx();
+                try {
+                    var current = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('import-settings'));
+                    if (!current || current.value !== snapshot) {
+                        if (window.toastr) toastr.error(xT('lmx.ex.importInvalid'));
+                        return;
+                    }
+                    // Both import phases read the same snapshot in the same event-loop turn.
+                    window.LegendJSON = parsed;
+                    window._lmImportReload = [];
+                    if (typeof window.saveLegendJSONAPI === 'function' && window.saveLegendJSONAPI() === false) { window._lmImportReload = null; return; }
+                    var afterConfirm = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('import-settings'));
+                    if (!afterConfirm || afterConfirm.value !== snapshot) {
+                        if (window.toastr) toastr.error(xT('lmx.ex.importInvalid'));
+                        return;
+                    }
+                    $('#import-settings-btn').click();
+                } finally {
+                    importPending = false;
+                    // If the main handler never took ownership, undo this partial import.
+                    if (LM.settings && typeof LM.settings.importTx === 'function') LM.settings.importTx(true);
+                    window._lmCloudConfirmedScripts = {};
                 }
             }, 100);
         } else {

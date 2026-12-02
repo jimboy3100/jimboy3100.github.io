@@ -111,6 +111,8 @@
 
     /** @param {string} text */
     function _lmCloudSettingsFilter(text) {
+        // Consent is for this download, never a previous snapshot.
+        window._lmCloudConfirmedScripts = {};
         var json;
         try { json = JSON.parse(text); } catch (e) { return text; }
         var ls = json && json.legendSettings;

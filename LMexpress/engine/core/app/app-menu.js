@@ -21,17 +21,23 @@
              * script slots it switched off are stopped then */
             var _impIo = window.LM && window.LM.settings;
             /** @type {{ backup: Record<string, string | null>, touched: string[], lang?: string | null, off?: number[] } | null} */
-            var _impLegend = _impIo && typeof _impIo.importTx === 'function' ? _impIo.importTx() : null;
+            var _impLegend = null;
+            var _impAbort = function () {
+                if (_impIo && typeof _impIo.importTx === 'function') _impIo.importTx(true);
+                window._lmImportReload = null;
+            };
             $('#import-settings').blur();
             let importValue = $('#import-settings').val();
             if (importValue) {
                 try {
                     importValue = JSON.parse(importValue);
                 } catch (parseErr) {
+                    _impAbort();
                     toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.badJson'));
                     return;
                 }
                 if (!importValue || typeof importValue !== 'object' || Array.isArray(importValue)) {
+                    _impAbort();
                     toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.badFormat'));
                     return;
                 }
@@ -40,6 +46,26 @@
                  * Issue #14: use Object.prototype.hasOwnProperty.call to avoid prototype pollution.
                  * Issue #16: clear ogarioHotkeysKnown when importing hotkeys so new commands get default keys. */
                 var importKeys = ['ogarioCommands', 'ogarioHotkeys', 'ogarioPlayerProfiles', 'ogarioSettings', 'ogarioThemeSettings'];
+                for (var section of importKeys) {
+                    if (!Object.prototype.hasOwnProperty.call(importValue, section) || !$('#import-' + section).prop('checked')) continue;
+                    var sectionValue = importValue[section];
+                    if (!sectionValue || typeof sectionValue !== 'object' ||
+                        Array.isArray(sectionValue) !== (section === 'ogarioPlayerProfiles')) {
+                        _impAbort();
+                        toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.badFormat'));
+                        return;
+                    }
+                }
+                // Command and key-binding dictionaries contain strings only. Keep legacy
+                // names for migration, but never let a file shadow object methods.
+                ['ogarioCommands', 'ogarioHotkeys'].forEach(function (key) {
+                    var dict = importValue[key];
+                    if (!dict || typeof dict !== 'object' || Array.isArray(dict)) return;
+                    Object.keys(dict).forEach(function (k) {
+                        if (typeof dict[k] !== 'string' || Object.prototype.hasOwnProperty.call(Object.prototype, k) ||
+                            k === 'prototype') delete dict[k];
+                    });
+                });
                 /* Issue #2: type-validate ogarioSettings and ogarioThemeSettings */
                 /* Values are checked against the frozen shipped defaults (the schema), not against
                  * the settings loaded now. A key the version does not know is dropped; a value
@@ -55,7 +81,7 @@
                 var _impOldT = null;
                 if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings') && importValue.ogarioSettings && typeof importValue.ogarioSettings === 'object') {
                     var _impS = importValue.ogarioSettings;
-                    _impOldS = Object.assign({}, _impS);
+                    _impOldS = Object.assign(Object.create(null), _impS);
                     /* the preset Undo copy the import brings with the settings (or none: it removes the stored one) */
                     lmFoldLegacySettings(_impS, Object.prototype.hasOwnProperty.call(importValue, 'lmPresetUndo') ? importValue.lmPresetUndo : null);
                     for (var _impK in _impS) {
@@ -67,7 +93,7 @@
                 }
                 if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioThemeSettings') && importValue.ogarioThemeSettings && typeof importValue.ogarioThemeSettings === 'object') {
                     var _impT = importValue.ogarioThemeSettings;
-                    _impOldT = Object.assign({}, _impT);
+                    _impOldT = Object.assign(Object.create(null), _impT);
                     /* the old Tools tab button Rounded / Square HUD (MAINBTBtn) of an older export,
                      * when its theme has no Rounded corners yet (settings-theme.js folds it on load) */
                     var _impMb = importValue.legendSettings && typeof importValue.legendSettings === 'object' ? importValue.legendSettings.MAINBTBtn : null;
@@ -89,6 +115,7 @@
                 var _impBackup = {};
                 /** @type {string[]} */
                 var _impTouched = [];
+                _impLegend = _impIo && typeof _impIo.importTx === 'function' ? _impIo.importTx() : null;
                 /* the Legend Mod part is in it too: "all changes rolled back" is then true */
                 if (_impLegend) _impLegend.touched.forEach(function (k) {
                     if (Object.prototype.hasOwnProperty.call(_impBackup, k)) return;
@@ -169,7 +196,7 @@
                 if (Array.isArray(window._lmImportReload)) _impNeed = _impNeed.concat(window._lmImportReload);
                 window._lmImportReload = null;
                 this._lmImportDone(_impNeed, _impFailed);
-            }
+            } else _impAbort();
         },
         /* Import without a reload: the written values into the running game. Gameplay settings
          * through setSettings (their effects, the switch / list / slider, the save), the theme like a theme preset, the hotkeys into the Hotkeys
@@ -741,7 +768,7 @@
                  * setMenu throw on every load: replace it with a default profile. */
                 for (var pi = 0; pi < profiles.length; pi++) {
                     /* a profile without skinURL/nick (e.g. {"nick":"x"}) threw in setSkinPreview */
-                    if (profiles[pi] && typeof profiles[pi] === 'object') {
+                    if (profiles[pi] && typeof profiles[pi] === 'object' && !Array.isArray(profiles[pi])) {
                         if (typeof profiles[pi].nick !== 'string') profiles[pi].nick = 'Profile #' + (pi + 1);
                         if (typeof profiles[pi].clanTag !== 'string') profiles[pi].clanTag = '';
                         if (typeof profiles[pi].skinURL !== 'string') profiles[pi].skinURL = '';
@@ -750,7 +777,7 @@
                         /* the field of the removed favourite stars goes with this load's save */
                         delete profiles[pi].fav;
                     }
-                    if (!profiles[pi] || typeof profiles[pi] !== 'object') {
+                    if (!profiles[pi] || typeof profiles[pi] !== 'object' || Array.isArray(profiles[pi])) {
                         profiles[pi] = {
                             'nick': 'Profile #' + (pi + 1),
                             'clanTag': '',
@@ -864,7 +891,7 @@
             while (profiles.length < n && extra.length) {
                 var restored = extra.shift();
                 extraChanged = true;
-                if (!restored || typeof restored !== 'object') restored = make(profiles.length);
+                if (!restored || typeof restored !== 'object' || Array.isArray(restored)) restored = make(profiles.length);
                 /* a kept entry without nick/skin threw in setSkinPreview, as in loadProfiles */
                 if (typeof restored.nick !== 'string') restored.nick = 'Profile #' + (profiles.length + 1);
                 if (typeof restored.clanTag !== 'string') restored.clanTag = '';

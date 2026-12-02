@@ -70,7 +70,7 @@
                  * (comm31-comm50) were undefined, shown as "undefined" and
                  * sendCommand threw on them */
                 for (var commId in storedCommands) {
-                    if (storedCommands.hasOwnProperty(commId) && chatCommand.hasOwnProperty(commId) && typeof storedCommands[commId] === 'string') {
+                    if (Object.prototype.hasOwnProperty.call(storedCommands, commId) && Object.prototype.hasOwnProperty.call(chatCommand, commId) && typeof storedCommands[commId] === 'string') {
                         chatCommand[commId] = storedCommands[commId];
                     }
                 }
