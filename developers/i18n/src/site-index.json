@@ -7639,5 +7639,254 @@
   },
   "site.index.assistantSourceDocument": {
     "en": "Open source"
+  },
+  "site.index.assistantMatrixListed": {
+    "en": "Listed as supported in the published compatibility matrix."
+  },
+  "site.index.assistantMatrixUnlisted": {
+    "en": "This game is not listed for that feature. That is not proof that it cannot work."
+  },
+  "site.index.assistantMatrixGames": {
+    "en": "Games listed for this feature:"
+  },
+  "site.index.assistantBrowserList": {
+    "en": "Browsers listed with extension support:"
+  },
+  "site.index.assistantExtensionListed": {
+    "en": "The extension is listed as available."
+  },
+  "site.index.assistantExtensionUnlisted": {
+    "en": "The extension is not listed as available for this browser. Check the alternative below."
+  },
+  "site.index.assistantPlatformFeatureUnknown": {
+    "en": "Browser support alone does not establish feature compatibility. Here is what is documented."
+  },
+  "site.index.assistantComparePresets": {
+    "en": "Preset comparison:"
+  },
+  "site.index.assistantSettingLocation": {
+    "en": "Documented setting location:"
+  },
+  "site.index.assistantSettingLimited": {
+    "en": "The setting is listed, but an individual explanation is not available. This is its category information."
+  },
+  "site.index.assistantPremiumRequired": {
+    "en": "Full Map is documented as a Premium feature."
+  },
+  "site.index.assistantLiveUnavailable": {
+    "en": "I cannot see your live game or server statistics. Check the in-game HUD or Player Monitor."
+  },
+  "site.index.assistantGuideBack": {
+    "en": "Choose another topic"
+  },
+  "site.index.assistantGuidePrompt": {
+    "en": "What would you like to do?"
+  },
+  "site.index.assistantGuideQuestions": {
+    "en": "What would you like to know?"
+  },
+  "site.index.assistantGuideClose": {
+    "en": "Hide choices"
+  },
+  "site.index.assistantGuideShow": {
+    "en": "Show choices"
+  },
+  "site.index.assistantGuideUnavailable": {
+    "en": "I could not find a reliable answer. Choose a related question or type another one."
+  },
+  "site.index.assistantGettingStarted": {
+    "en": "I want to get started."
+  },
+  "site.index.assistantInstallQuestion": {
+    "en": "How do I install Legend Mod?"
+  },
+  "site.index.assistantBrowserQuestion": {
+    "en": "Which browsers support the extension?"
+  },
+  "site.index.assistantFirefoxQuestion": {
+    "en": "Can I use the extension on Firefox?"
+  },
+  "site.index.assistantMobileQuestion": {
+    "en": "Can I play on mobile?"
+  },
+  "site.index.assistantFreeQuestion": {
+    "en": "Is Legend Mod free?"
+  },
+  "site.index.assistantVersionQuestion": {
+    "en": "What is the latest version?"
+  },
+  "site.index.assistantMultiboxGuide": {
+    "en": "I want to play with multiple players."
+  },
+  "site.index.assistantMultiboxQuestion": {
+    "en": "How do I multibox?"
+  },
+  "site.index.assistantLimitQuestion": {
+    "en": "How many players can I use in multibox?"
+  },
+  "site.index.assistantSwitchQuestion": {
+    "en": "What key switches players?"
+  },
+  "site.index.assistantMapTogetherQuestion": {
+    "en": "Can I use Multibox and Full Map together?"
+  },
+  "site.index.assistantControllerTogetherQuestion": {
+    "en": "Can I use Multibox and gamepad together?"
+  },
+  "site.index.assistantExpandingMultiboxQuestion": {
+    "en": "Does multibox work in Expanding Land?"
+  },
+  "site.index.assistantAmountQuestion": {
+    "en": "What does multiboxAmount do?"
+  },
+  "site.index.assistantMapGuide": {
+    "en": "I want to see more of the map."
+  },
+  "site.index.assistantFullMapQuestion": {
+    "en": "How does Full Map work?"
+  },
+  "site.index.assistantPremiumQuestion": {
+    "en": "Can I use Full Map without Premium?"
+  },
+  "site.index.assistantTeamsMapQuestion": {
+    "en": "Can I use Full Map in Teams?"
+  },
+  "site.index.assistantSpectateQuestion": {
+    "en": "What is the Spectator Director?"
+  },
+  "site.index.assistantGhostQuestion": {
+    "en": "What is ghost cells?"
+  },
+  "site.index.assistantPerformanceGuide": {
+    "en": "I want to improve performance."
+  },
+  "site.index.assistantLagQuestionChoice": {
+    "en": "Why is my game lagging?"
+  },
+  "site.index.assistantFpsQuestion": {
+    "en": "How do I improve FPS?"
+  },
+  "site.index.assistantPingQuestion": {
+    "en": "What can I do about high ping?"
+  },
+  "site.index.assistantPresetCompareQuestion": {
+    "en": "Compare Battery Saver and Competitive"
+  },
+  "site.index.assistantRenderingQuestion": {
+    "en": "Which settings are in Rendering?"
+  },
+  "site.index.assistantFpsDefaultQuestion": {
+    "en": "What is the default FPS cap?"
+  },
+  "site.index.assistantAppearanceGuide": {
+    "en": "I want to customize my game."
+  },
+  "site.index.assistantSkinQuestion": {
+    "en": "How do I add custom skins?"
+  },
+  "site.index.assistantThemeQuestion": {
+    "en": "What is the Theme Workshop?"
+  },
+  "site.index.assistantHudQuestion": {
+    "en": "What is the HUD Editor?"
+  },
+  "site.index.assistantBridgeQuestion": {
+    "en": "What is the Theme Bridge?"
+  },
+  "site.index.assistantExportQuestion": {
+    "en": "How do I export or import settings?"
+  },
+  "site.index.assistantPresetQuestion": {
+    "en": "How do presets work?"
+  },
+  "site.index.assistantControlsGuide": {
+    "en": "I want to learn the controls."
+  },
+  "site.index.assistantControlsQuestion": {
+    "en": "What are the default controls?"
+  },
+  "site.index.assistantGamepadQuestion": {
+    "en": "How do I use a gamepad?"
+  },
+  "site.index.assistantGamepadGamesQuestion": {
+    "en": "Which games support gamepad?"
+  },
+  "site.index.assistantEQuestion": {
+    "en": "What does E do?"
+  },
+  "site.index.assistantScanQuestion": {
+    "en": "What is a scan trick?"
+  },
+  "site.index.assistantLineQuestion": {
+    "en": "What is line split?"
+  },
+  "site.index.assistantRadialQuestion": {
+    "en": "What is the Radial Menu?"
+  },
+  "site.index.assistantGameplayGuide": {
+    "en": "I want to improve my gameplay."
+  },
+  "site.index.assistantPracticeQuestion": {
+    "en": "What is the Practice Arena?"
+  },
+  "site.index.assistantMergeQuestion": {
+    "en": "How does the merge timer work?"
+  },
+  "site.index.assistantVirusQuestion": {
+    "en": "How do viruses work?"
+  },
+  "site.index.assistantReplayQuestion": {
+    "en": "What is the Replay Studio?"
+  },
+  "site.index.assistantStatsQuestion": {
+    "en": "Where are my match history and game stats?"
+  },
+  "site.index.assistantRecapQuestion": {
+    "en": "What is the death recap?"
+  },
+  "site.index.assistantExpandingGuide": {
+    "en": "I want to learn about Expanding Land."
+  },
+  "site.index.assistantDifferenceQuestion": {
+    "en": "What is the difference between Legend Mod and Expanding Land?"
+  },
+  "site.index.assistantDynamicQuestion": {
+    "en": "What is the dynamic map?"
+  },
+  "site.index.assistantDangerQuestion": {
+    "en": "What is the Danger Zone?"
+  },
+  "site.index.assistantHumanQuestion": {
+    "en": "Are all opponents in Expanding Land human?"
+  },
+  "site.index.assistantModesQuestion": {
+    "en": "What game modes does Expanding Land have?"
+  },
+  "site.index.assistantRegionQuestion": {
+    "en": "What server regions are available?"
+  },
+  "site.index.assistantDecayQuestion": {
+    "en": "How does mass decay work in Expanding Land?"
+  },
+  "site.index.assistantOtherGuide": {
+    "en": "I have another question."
+  },
+  "site.index.assistantPrivacyQuestion": {
+    "en": "Does Legend Mod collect personal data?"
+  },
+  "site.index.assistantLanguageQuestion": {
+    "en": "What languages does Legend Mod support?"
+  },
+  "site.index.assistantPluginsQuestion": {
+    "en": "What are User Scripts / Plugins?"
+  },
+  "site.index.assistantMonitorQuestion": {
+    "en": "What is the Player Monitor?"
+  },
+  "site.index.assistantSoundQuestion": {
+    "en": "How do sound controls work?"
+  },
+  "site.index.assistantApiQuestion": {
+    "en": "What is the LMEvents API?"
   }
 }

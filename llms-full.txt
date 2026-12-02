@@ -185,7 +185,7 @@ Record and replay game sessions. Features:
 ### 7. Performance and Rendering
 - **WebGL2 acceleration**: Enabled by default with automatic Canvas2D fallback when unsupported or visually ambiguous
 - **High DPI rendering**: Optional crisp rendering on high-density screens
-- **FPS cap**: Limit frames per second (0-240 in steps of 10) to reduce heat/battery
+- **FPS cap**: Limit frames per second (0-240 in steps of 10) to reduce heat/battery; shipped default 0 (uncapped)
 - **Antialiasing**: WebGL MSAA toggle
 - **Unlocked FPS**: Remove frame rate limits
 

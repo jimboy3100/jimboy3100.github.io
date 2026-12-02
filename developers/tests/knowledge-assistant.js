@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'../..');
-const {collect,collectText,createIndex,search,planAnswer}=require('../../lib/lm-knowledge-assistant.js');
+const {collect,collectText,createIndex,search,planAnswer,guideGroups}=require('../../lib/lm-knowledge-assistant.js');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const paths=JSON.parse(read('knowledge/api.json')).resources.map(r=>new URL(r.url).pathname).filter(p=>/\.json(?:ld)?$/.test(p));
 const documents=paths.flatMap(p=>collect(JSON.parse(read(p.slice(1))),p));
@@ -12,6 +12,28 @@ for(const p of paths)assert(documents.some(d=>d.source===p),p+' missing');
 const settings=JSON.parse(read('knowledge/settings.json')).categories;
 for(const c of settings)for(const setting of c.settings||[])assert(documents.some(d=>d.source==='/knowledge/settings.json'&&d.title===setting),'missing setting: '+setting);
 const ix=createIndex(documents.concat(collectText(read('llms-full.txt'))));
+assert.equal(guideGroups.length,9);
+assert.equal(guideGroups.reduce((n,g)=>n+g.items.length,0),57);
+for(const g of guideGroups)for(const item of g.items){
+    const a=planAnswer(ix,item.query);
+    assert(a.docs.length||a.choices?.length,item.query+' has no answer or choices');
+}
+assert.equal(planAnswer(ix,'Does multibox work in Expanding Land?').intro,'MatrixUnlisted');
+assert.equal(planAnswer(ix,'Does multibox work in Agar.io?').intro,'MatrixListed');
+assert.equal(planAnswer(ix,'Can I use the extension on Firefox?').intro,'ExtensionUnlisted');
+assert.equal(planAnswer(ix,'Can I use replays on Firefox?').intro,'PlatformFeatureUnknown');
+assert.equal(planAnswer(ix,'Which games support gamepad?').docs[0].body,'Agar.io\nExpanding Land');
+assert.match(planAnswer(ix,'Which browsers support the extension?').docs[0].body,/Chrome, Edge, Opera, Brave/);
+assert.equal(planAnswer(ix,'What key switches players?').docs[0].input,'Tab');
+assert.equal(planAnswer(ix,'What is my FPS?').intro,'LiveUnavailable');
+assert.equal(planAnswer(ix,'What is the ping of the server now?').intro,'LiveUnavailable');
+assert.match(planAnswer(ix,'What is the default FPS cap?').docs[0].body,/default 0/);
+assert.match(read('LMexpress/engine/core/settings/map-settings.js'),/\bfpsLimit:\s*0,/);
+assert.match(read('LMexpress/engine/core/settings/map-settings.js'),/\bfpsLimit:\s*\{[^}]*range:\s*\[0,\s*240,\s*10\]/);
+assert.match(planAnswer(ix,'How do I add custom skins?').docs[0].body,/Apply custom image URLs/i);
+assert.equal(planAnswer(ix,'Compare Battery Saver and Competitive').docs.length,2);
+assert.equal(planAnswer(ix,'Where is autoZoom?').intro,'SettingLocation');
+assert.match(planAnswer(ix,'What does multiboxAmount do?').docs[0].body,/opens nothing by itself/);
 const scenarios=[
     ['How do I install Legend Mod?',/install/i],
     ['How do I use multibox?',/multibox/i],
@@ -161,11 +183,21 @@ async function uiContract() {
     assert.equal(byClass('lm-help-sub').length,0);
     assert.equal(byClass('lm-help-footer').length,0);
     assert.equal(byClass('lm-help-suggestion-title').length,0);
-    assert.equal(one('lm-help-suggestions').children.length,4);
+    assert.equal(one('lm-help-suggestions').children.length,9);
     assert.equal(one('lm-help-reset').getAttribute('aria-label'),labels['site.index.assistantNewChat'].en);
     assert.equal(one('lm-help-send').children[0].className,'fa fa-arrow-right');
     assert.equal(one('lm-help-browse').href,'/knowledge/');
     const submit=async q=>{input.value=q;await form.fire('submit');};
+    const oldChoice=one('lm-help-suggestions').children[0];
+    await one('lm-help-suggestions').children[1].fire('click');
+    assert.equal(one('lm-help-suggestions').children.length,8);
+    assert.equal(fetches,0,'Topic navigation must not download knowledge');
+    await oldChoice.fire('click');assert.equal(one('lm-help-suggestions').children.length,8,'Detached choice must not act');
+    await one('lm-help-suggestions').children[3].fire('click');
+    assert(log.textContent.includes('Multibox switch'));
+    await one('lm-help-guide-toggle').fire('click');assert(one('lm-help-suggestions').hidden);
+    await one('lm-help-guide-toggle').fire('click');assert(!one('lm-help-suggestions').hidden);
+    await one('lm-help-suggestions').children[0].fire('click');assert.equal(one('lm-help-suggestions').children.length,9);
     await submit('Why is my game lagging?');
     assert.equal(byClass('lm-help-diagnostic').length,1);
     assert(one('lm-help-suggestion-bar').hidden,'Diagnostics replace generic suggestions');
@@ -191,14 +223,15 @@ async function uiContract() {
     assert(byClass('lm-help-alternatives').length>0);
     assert(byClass('lm-help-alternatives').every(n=>!n.open),'Secondary answers collapsed by default');
     assert(byClass('lm-help-provenance').every(n=>!n.open),'Source details collapsed by default');
-    assert(one('lm-help-suggestions').children.length<=3);
+    assert(one('lm-help-suggestions').children.length>=6);
+    assert(one('lm-help-guide-toggle').getAttribute('aria-expanded')==='true');
     await submit('What is the latest version?');
     languageChange();
     assert.equal(byClass('lm-help-diagnostic').length,0,'Language changes invalidate old choice controls');
     await one('lm-help-reset').fire('click');
     assert.equal(log.children.length,1);
     assert.equal(log.textContent,labels['site.index.assistantWelcome'].en);
-    assert.equal(one('lm-help-suggestions').children.length,4);
+    assert.equal(one('lm-help-suggestions').children.length,9);
     await one('lm-help-close').fire('click');
     assert(panel.hidden);assert.equal(launch.getAttribute('aria-expanded'),'false');
     assert.equal(doc.activeElement,launch);
