@@ -2657,7 +2657,7 @@ if (rm) {
                         const c=makeCell({x:10*i,y:8,size:d[0],startX:10*i,startY:8,targetX:10*i+20,targetY:18,
                             startSize:d[0],targetSize:d[1],targetNick:d[2],color:d[3],removed:true,alpha:0,
                             updateTime:LM.time-60,_removedIdx:i,_webglRendered:true,_webglCellIdx:i,_webglZ:.5,
-                            _eatPulseTime: mixed && i===1 ? 1 : 0});
+                            _eatPulseTime: mixed && i===1 ? Infinity : 0});
                         c._moves=0; c.moveCell=function(){this._moves++;return moveReal.call(this);};
                         c._lmFadeDone=()=>false;c._lmDropRemoved=()=>{};
                         return c;
@@ -2683,6 +2683,27 @@ if (rm) {
                         JSON.stringify({stable,nativeOk,fallbackOk,emitted,draws:bc.calls.length,rows:list.map(c=>[c._moves,c.redrawed,c.alpha,c.size])}));
                 };
                 exercise(false,false); exercise(false,true); exercise(true,false);
+                /* A removed cell can still carry the previous eater's visual pulse.
+                 * Resource planning must not call the mutating expiry helper. */
+                const savedNow14=Date.now, savedPulse14=R._lmEatPulseK;
+                try {
+                    const now=1000000;Date.now=()=>now;
+                    let calls=0;R._lmEatPulseK=function(c,t){calls++;return savedPulse14.call(this,c,t);};
+                    for(const elapsed of [0,30,149,150,300]){
+                        const c=makeCell({x:10,y:20,size:90,startSize:90,targetSize:70,startX:10,startY:20,targetX:30,targetY:40,
+                            removed:true,alpha:0,updateTime:LM.time-60,_eatPulseTime:now-elapsed,_webglRendered:true});
+                        c.moveCell=function(){return moveReal.call(this);};c._lmFadeDone=()=>false;c._lmDropRemoved=()=>{};
+                        const orig=c._eatPulseTime;calls=0;emitted.length=0;bc.calls.length=0;
+                        const route=R._lmPixiRemovedCtx([c]),unchanged=c._eatPulseTime===orig&&calls===0;
+                        if(route&&route._lmRemovedDone)route._lmRemovedDone();
+                        LM.removedCells=[c];runRemoved.call(R,LM);
+                        const k=elapsed<150?1+.08*(1-elapsed/150)**2:1;
+                        check('removed F10 actual pulse '+elapsed+'ms: preflight read-only, draw once, visual radius only',
+                            route===native&&unchanged&&calls===1&&c.size===80&&c.alpha===.5&&
+                            c._eatPulseTime===(elapsed<150?orig:0)&&emitted.length===1&&
+                            Math.abs(emitted[0].r-80*k)<1e-8&&bc.calls.length===0);
+                    }
+                } finally {Date.now=savedNow14;R._lmEatPulseK=savedPulse14;}
                 /* F3: actual Cell.paint consumes the planned key/bitmap instead of looking it up
                  * again. The software Canvas2D oracle and GPU sink see the same draw order/alpha. */
                 const saved={app:window.application,key:application.customSkinKey,get:application.getCachedSkin,
@@ -2717,7 +2738,7 @@ if (rm) {
                                 startSize:d[0],targetSize:0,targetNick:d[1],color:d[2],removed:true,alpha:0,
                                 updateTime:LM.time-60,_removedIdx:i,_webglRendered:true,_webglCellIdx:i,_webglZ:.5,
                                 _lmFadeLook:i===0?{targetNick:'Captured',color:'#abcdef',skin:'profileSkin',isPlayerCell:true,bodyColor:'#ff3030'}:null,
-                                _eatPulseTime: mixed && i===1 ? 1 : 0});
+                                _eatPulseTime: mixed && i===1 ? Infinity : 0});
                             c._moves=0;c.moveCell=function(){this._moves++;return moveReal.call(this);};
                             c._lmFadeDone=()=>false;c._lmDropRemoved=()=>{};return c;
                         });

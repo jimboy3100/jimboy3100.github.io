@@ -139,8 +139,18 @@ and is removed.
   Canvas2D disc bitmap as a Pixi sprite.
   Cached circular skins reserve the same bitmap before painting; body opacity and skin opacity
   remain independent, and each cell's shadow/body/skin precedes the next cell's draw. Ordinary
-  cell shadows are supported at blur 0..20 and offset up to 32 physical pixels, within the
-  analytical body range. Circular contours preserve the stroke and its annular shadow;
+  cell shadows support the normal blur 0..100 range and offsets up to 32 physical pixels.
+  The original 0..20 / 128px radius route is unchanged. Wider blur requires all interpolation
+  radius endpoints to project to at least 30 physical pixels. Expanded shadow work is limited
+  to a 512px outer radius and 4 Mi estimated full analytical quad pixels per removed pass.
+  The circle-virus glow limit is 40, with the same radius/work gate. Tiny wide-blur cells
+  retain the original renderer because quantized low-opacity shadow coverage differs.
+  Shader generation (soft disc, wave annulus, danger, border, shared alpha/ghost blur and
+  Canvas line adaptation) now lives in the existing native TypeScript shader owner,
+  render-webgl-shaders.ts; typed admission policy lives in render-2d-overlays.ts. No new
+  script path or loader ordering. The original renderer owns all pulse animation and expiry:
+  preflight conservatively reserves the maximum visual radius, without calling the mutating
+  _lmEatPulseK helper. Nonfinite pulse timestamps and replay/Expanding Land still fall back. Circular contours preserve the stroke and its annular shadow;
   opponent colours retain the filled disc behind the body and its inherited shadow.
   Own and unit fades (including slow-motion shrink) share the renderer-owned paint colour rules,
   without changing network colour or ownership. Food/ejects do not get cell shadows.
@@ -148,7 +158,7 @@ and is removed.
   positions, opacity and order; missing/pending badges do not hide the rest of the cell. All visible
   members must pass preflight before native ink: live proxy references, replay/EL and unsupported shadows remain on the old
   whole-list path. Contours require at least one physical pixel of stroke width and at most 512
-  physical pixels of outer radius; shadowed outlines and bands retain the 128px outer bound.
+  physical pixels of outer radius; shadowed outlines and bands use the shared radius/work gate.
   Raw non-circular skins and ready video frames use the exact source texture with a pooled
   stencil circle at the moved radius, not another cropped Canvas2D raster. Cached animated
   skin halves keep the original getCachedSkin selection; versioned pictures refresh on their

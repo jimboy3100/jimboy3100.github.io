@@ -12,6 +12,40 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
+        /* Read-only resource admission; the actual painter still owns interpolation,
+         * pulse expiry, opacity and shadow state. Imported settings may be strings. */
+        _lmPixiRemovedShadowSpec(px: number): LmRemovedShadowSpec | null {
+            const ds = defaultSettings;
+            const raw: unknown = ds.cellShadowBlur;
+            const n = raw === '' || raw == null ? NaN : Number(raw);
+            const blur = n >= 0 && n < Infinity ? n : 20;
+            const ox = Number(ds.cellShadowOffsetX || 0), oy = Number(ds.cellShadowOffsetY || 0);
+            const color = this._lmPixiRgba(ds.cellShadowColor || 'rgba(0,0,0,0.35)');
+            if (!color || blur > 100 || !Number.isFinite(px) || px <= 0 ||
+                !Number.isFinite(ox) || !Number.isFinite(oy) ||
+                Math.abs(ox) > 32 || Math.abs(oy) > 32) return null;
+            return { color, blur, ox, oy, px };
+        },
+        /* Only the newly expanded range incurs this work budget. Keep the existing
+         * validated small-shadow path unchanged. Bound the full quad area even when
+         * the viewport clips most of it; no resource allocation or cell mutation. */
+        _lmRemovedShadowCost(spec: LmRemovedShadowSpec, minRadiusPx: number, outerPx: number, draws: number): number {
+            if (!(Number.isFinite(minRadiusPx) && Number.isFinite(outerPx) &&
+                minRadiusPx >= 0 && outerPx >= minRadiusPx && outerPx <= 512 &&
+                draws > 0 && Number.isFinite(draws))) return Infinity;
+            if (spec.blur <= 20 && outerPx <= 128) return 0;
+            // Small low-alpha discs lose quantized coverage at very wide blurs.
+            // Radius may shrink during the pass, so use the minimum endpoint.
+            if (spec.blur > 20 && minRadiusPx < 30) return Infinity;
+            const span = 2 * outerPx + 3 * spec.blur + 4;
+            return span * span * draws;
+        },
+        _lmRemovedPaintRadiusBound(cell: LmCell, maxRadius: number, foodExtra: number): number {
+            // Do not call _lmEatPulseK: it can clear an expired pulse. The actual
+            // painter calls it once. Bound even an expired pulse conservatively.
+            const k = !cell.isVirus && cell._eatPulseTime ? 1 + _EAT_PULSE_MAGNITUDE : 1;
+            return (maxRadius + foodExtra) * k;
+        },
         /* Shared authoritative paint rules: both Cell.paint and removed-list admission
          * read them from the renderer owner; no additional global names or network writes. */
         _lmPaintBodyColor(cell) {

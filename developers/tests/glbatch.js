@@ -2827,9 +2827,19 @@ async function main() {
                     {name:'video glow decoded frame refresh',scale:.65,blur:-1,skin:true,video:true,cover:true,refresh:true,own:true,glow:'#20eaff',f9:true},
                     {name:'raw sparse silhouette no MSAA',scale:1,blur:-1,skin:true,raw:true,own:true,glow:'#f01fff',sparse:true,aa:false,f9:true},
                     {name:'offscreen skin casts visible glow',scale:1,blur:-1,skin:true,own:true,glow:'#ffffff',offscreen:true,f9:true},
-                    {name:'masked glow sprite reused after glow disabled',scale:1,blur:-1,skin:true,raw:true,own:true,glow:'#ff2080',glowOffAfterFirst:true,f9:true}
+                    {name:'masked glow sprite reused after glow disabled',scale:1,blur:-1,skin:true,raw:true,own:true,glow:'#ff2080',glowOffAfterFirst:true,f9:true},
+                    ...[30,40,60,80,100].flatMap(blur=>[
+                        {name:'body blur '+blur,scale:1,blur,f10:true},
+                        {name:'tiny translucent body blur '+blur,scale:1,blur,small:true,alpha:true,f10:true,fallback:true},
+                        {name:'contour blur '+blur,scale:1,blur,contour:true,f10:true},
+                        {name:'large raster blur '+blur,scale:1,blur,large:true,f10:true}
+                    ]),
+                    {name:'wide shadow DPR2',scale:.5,dpr:2,blur:40,f10:true},
+                    {name:'wide shadow minimum radius and low alpha',scale:1,blur:100,f10:true,minAlpha:true},
+                    {name:'wide shadow opponent bands and skins',scale:1,blur:60,band:true,skin:true,f10:true},
+                    {name:'large body blur 20',scale:1,blur:20,large:true,f10:true}
                 ].map(q => ({
-                    name:'native removed '+(q.f9?'F9 ':q.f7?'F7 ':q.f5?'F5 ':q.f4?'F4 ':'F3 ')+q.name, scale:q.scale, dpr:q.dpr, videoFixture:q.video?(q.tall?'portrait':'landscape'):null, videoRefresh:!!q.refresh, imageFixture:!!q.image, layer:3, litMin:8, route:true,
+                    name:'native removed '+(q.f10?'F10 ':q.f9?'F9 ':q.f7?'F7 ':q.f5?'F5 ':q.f4?'F4 ':'F3 ')+q.name, scale:q.scale, dpr:q.dpr, videoFixture:q.video?(q.tall?'portrait':'landscape'):null, videoRefresh:!!q.refresh, imageFixture:!!q.image, layer:3, litMin:8, route:true,fallback:!!q.fallback,
                     map:{customSkins:!!q.skin,vanillaSkins:false,ownVanillaSkin:false,
                         glAntialias:q.aa!==false,showCellShadows:q.blur>=0,multiBoxShadow:!!q.glow,cellContours:!!q.contour,teammatesInd:!!q.mark,oppColors:!!q.band,oppRings:false,myCustomColor:!!q.own,FBTracking:!!q.badge,videoSkins:!!q.video,videoDestorted:!!q.cover},
                     settings:{indicators:q.mark||'normal',cellShadowColor:'rgba(15,35,90,0.65)',cellShadowBlur:Math.max(0,q.blur),cellShadowOffsetX:13,cellShadowOffsetY:-7},
@@ -2852,7 +2862,8 @@ async function main() {
                         k.fillStyle='#1530f0';k.fillRect(0,0,128,96);
                         k.fillStyle='#30ff90';k.fillRect(140,90,70,130);
                         if(q.animate){R._testRawRevision=(R._testRawRevision||0)+1;if(!q.unversioned)skin._lmDrawn=R._testRawRevision;k.fillStyle=kind==='pixi'&&R._testRawRevision===1?'#a500d2':'#d2ff30';k.fillRect(65,40,120,100);}
-                        var cells=rows.map(function(d,i){return {x:d[0]/s,y:d[1]/s,size:d[2]/s,targetSize:0,removed:true,nick:'',
+                        if(q.minAlpha){rows.forEach(function(d){d[2]=30;d[3]=.1;});}
+                        var cells=rows.map(function(d,i){return {x:d[0]/s,y:d[1]/s,size:d[2]/s,targetSize:q.f10?d[2]/s:0,removed:true,nick:'',
                             targetNick:q.skin||q.mark?'Enemy'+i:'',color:d[4],oppColor:q.band?'rgba(75,230,30,.8)':null,isPlayerCell:!!q.own&&(i===0||q.allOwn&&i===1),_deathSlowMo:!!q.own&&i===0,lmPaintNormalSkinKey:function(){return q.video?'fixture.webm':'static-skin';}};});
                         if(q.image)skin=win._testRawImage;
                         // The renderer factory keeps its page globals in a closure: pass a cached skin
@@ -2873,7 +2884,7 @@ async function main() {
                             win._lmTeammateNickSet=new Set(win.teammatenicks);
                         }
                         var target=kind==='pixi'?R._lmPixiRemovedCtx(cells):ctx;
-                        if(!target)throw new Error('F3 rejected');
+                        if(!target){if(!q.fallback)throw new Error('F3 rejected');target=R.ctx;kind='canvas';}
                         for(var i=cells.length-1;i>=0;i--){
                             var c=cells[i],fade=rows[i][3],col=c.isPlayerCell?'#01d9cc':c.color;
                             target.save();target.globalAlpha=fade*.6;
@@ -2963,12 +2974,17 @@ async function main() {
                     {name:'circle with mass label',scale:1,mass:true},
                     {name:'jelly and spikes with mass label',scale:.65,jelly:true,spikes:true,mass:true},
                     {name:'jelly and spikes DPR 2',scale:.5,jelly:true,spikes:true,dpr:2},
-                    {name:'circle glow DPR 2',scale:.5,glow:14,dpr:2}
+                    {name:'circle glow DPR 2',scale:.5,glow:14,dpr:2},
+                    {name:'circle wide glow 30',scale:1,glow:30,f10:true},
+                    {name:'circle wide glow 40',scale:1,glow:40,f10:true},
+                    {name:'circle wide glow 40 and body blur 100',scale:1,glow:40,shadow:true,bodyBlur:100,f10:true},
+                    {name:'circle large radius wide glow',scale:1,glow:40,r1:230,r2:180,f10:true},
+                    {name:'circle wide glow DPR2',scale:.5,glow:40,dpr:2,f10:true}
                 ].map(q=>({
-                    name:'native removed F6 '+q.name,scale:q.scale,dpr:q.dpr,camX:q.camX,camY:q.camY,layer:3,litMin:8,
+                    name:'native removed '+(q.f10?'F10 virus ':'F6 ')+q.name,scale:q.scale,dpr:q.dpr,camX:q.camX,camY:q.camY,layer:3,litMin:8,
                     map:{customSkins:false,vanillaSkins:false,ownVanillaSkin:false,jellyPhisycs:!!q.jelly,virusSpikes:!!q.spikes,
                         virusGlow:!!q.glow,showMass:!!q.mass,showCellShadows:!!q.shadow,oppColors:false,virColors:!!q.dynamic},
-                    settings:{virusStrokeSize:q.width||11,virusColor:'#33ff33',virusStrokeColor:'#2ca52c',virusGlowColor:'rgba(30,220,90,.7)',virusGlowSize:q.glow||0,virusSpikesSize:q.depth||6,virusSpikesRatio:q.ratio||.46,virMassScale:3,cellShadowColor:'rgba(15,35,90,.65)',cellShadowBlur:15,cellShadowOffsetX:13,cellShadowOffsetY:-7},
+                    settings:{virusStrokeSize:q.width||11,virusColor:'#33ff33',virusStrokeColor:'#2ca52c',virusGlowColor:'rgba(30,220,90,.7)',virusGlowSize:q.glow||0,virusSpikesSize:q.depth||6,virusSpikesRatio:q.ratio||.46,virMassScale:3,cellShadowColor:'rgba(15,35,90,.65)',cellShadowBlur:q.bodyBlur||15,cellShadowOffsetX:13,cellShadowOffsetY:-7},
                     sceneSrc:'function(ctx,R,LM,kind,app,win){return ('+function(ctx,R,LM,kind,app,win,q){
                         var cells=[{x:-45,y:-25,size:q.r1|| (q.small?12:95),alpha:q.opaque?.02:.4},{x:25,y:10,size:q.r2||(q.small?5:75),alpha:q.opaque?.05:.6}];
                         cells.forEach(function(c){
@@ -2992,7 +3008,7 @@ async function main() {
                         if(!t)throw new Error('F6 rejected');
                         cells.slice().reverse().forEach(function(c){
                             t.save();t.globalAlpha=(1-c.alpha)*.6*.7;
-                            if(q.shadow){t.shadowBlur=15;t.shadowColor='rgba(15,35,90,.65)';t.shadowOffsetX=13;t.shadowOffsetY=-7;}
+                            if(q.shadow){t.shadowBlur=q.bodyBlur||15;t.shadowColor='rgba(15,35,90,.65)';t.shadowOffsetX=13;t.shadowOffsetY=-7;}
                             t.beginPath();
                             if(q.jelly){
                                 for(var k=0;k<120;k++){

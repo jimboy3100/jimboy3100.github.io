@@ -1234,319 +1234,6 @@
             };
             return (this._lmPxCtxC = LmPxCtx);
         },
-        /* GLSL of the soft disc (PixiJS only: no WebGL program draws these, Canvas2D
-         * does): a disc with the canvas edge of the food program, a Canvas2D shadow of the same
-         * colour under it (shadowBlur in device pixels: a Gaussian of sigma blur / 2) and a linear
-         * gradient of its alpha (factor mix(a0, a1, clamp(dot(offset, g.xy) + g.z))). A blur of
-         * -1 - b: the shadow alone (blur b, 0: the hard disc), the cell shadows of the ordered mode. A
-         * gradient z of -2: radial from the centre, t = distance * y, alpha mix(a0, a1, t), rgb times
-         * mix(1, x, t) (Canvas2D's unpremultiplied colour stops, the spawn burst's flash) */
-        _lmGlslSoftDisc() {
-            return {
-                vs: `#version 300 es
-                in vec2 a_unitPos;
-                in vec2 a_center;
-                in float a_radius;
-                in vec4 a_color;
-                in float a_blur;
-                in vec3 a_grad;
-                in vec2 a_gradA;
-                uniform vec2 u_viewCenter;
-                uniform vec2 u_viewScale;
-                uniform float u_px;
-                out vec2 v_off;
-                flat out float v_r;
-                flat out float v_blur;
-                flat out vec4 v_color;
-                flat out vec3 v_grad;
-                flat out vec2 v_gradA;
-                void main() {
-                    float sig = abs(a_blur < 0.0 ? -1.0 - a_blur : a_blur) * 0.5 / u_px;
-                    float R = a_radius + 3.0 * sig + 2.0 / u_px;
-                    v_off = a_unitPos * R;
-                    v_r = a_radius;
-                    v_blur = a_blur;
-                    v_color = a_color;
-                    v_grad = a_grad;
-                    v_gradA = a_gradA;
-                    vec2 clipPos = (a_center + v_off - u_viewCenter) * u_viewScale;
-                    gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
-                }`,
-                fs: `#version 300 es
-                precision highp float;
-                in vec2 v_off;
-                flat in float v_r;
-                flat in float v_blur;
-                flat in vec4 v_color;
-                flat in vec3 v_grad;
-                flat in vec2 v_gradA;
-                uniform float u_px;
-                out vec4 fragColor;
-                float lmErf(float x) {
-                    float t = x * x;
-                    return sign(x) * sqrt(1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t)));
-                }
-                /* a disc of radius r blurred by Canvas2D's Gaussian (sigma sg, k = 1 / (sg sqrt 2)) at
-                 * the distance d from its centre (pixels). A disc of 6 sigmas or more: the erf across
-                 * its edge; a smaller one, where that is not exact: along x the chord at y in closed
-                 * form (erf), along y six samples of the Gaussian over the chords it reaches. Deep
-                 * inside (3 sigmas): 1. */
-                float lmBlurDisc(float r, float d, float sg, float k) {
-                    float e = r - d;
-                    if (r > 6.0 * sg) return e > 3.0 * sg ? 1.0 : 0.5 * (1.0 + lmErf(e * k));
-                    float lo = max(-r, -3.0 * sg), hi = min(r, 3.0 * sg), st = (hi - lo) / 6.0, sh = 0.0;
-                    for (int i = 0; i < 6; i++) {
-                        float y = lo + (float(i) + 0.5) * st, w = sqrt(max(0.0, r * r - y * y));
-                        sh += exp(-0.5 * y * y / (sg * sg)) * 0.5 * (lmErf((d + w) * k) - lmErf((d - w) * k));
-                    }
-                    return sh * st * 0.39894228 / sg;
-                }
-                void main() {
-                    bool so = v_blur < 0.0;
-                    float bl = so ? -1.0 - v_blur : v_blur;
-                    /* shadow only: x of a_grad the inner radius of a ring (the stroke of a cell
-                     * contour), 0 a disc; the shadow of the ring is the outer disc's less the inner one's */
-                    float ri = so ? v_grad.x : 0.0;
-                    /* the edge: half a pixel each side (a hard shadow, as Canvas2D's), the body
-                     * discs of the stand-in 0.4 inside (as the WebGL bodies). The hard shadow of a
-                     * fill: Chrome's GPU canvas rasters it with that ramp, or (a fill whose right half
-                     * crosses x = 1024 k, Skia's choice) with the pixel square's coverage, a ramp
-                     * |nx| + |ny| of the edge's normal wide (1.41 diagonally): the mean of the two,
-                     * within half their difference of either. A ring's (a stroke's): the ramp. */
-                    float lo = length(v_off), e = (v_r - lo) * u_px, eb = so ? 0.5 : 0.4;
-                    float cov = clamp(e + eb, 0.0, 1.0);
-                    if (ri > 0.0) cov -= clamp((ri - lo) * u_px + eb, 0.0, 1.0);
-                    else if (so && lo > 0.0) cov = 0.5 * (cov + clamp(e * lo / (abs(v_off.x) + abs(v_off.y)) + eb, 0.0, 1.0));
-                    bool rad = !so && v_grad.z < -1.5;
-                    float gt = so ? 0.0 : rad ? clamp(length(v_off) * v_grad.y, 0.0, 1.0) : clamp(dot(v_off, v_grad.xy) + v_grad.z, 0.0, 1.0);
-                    float ga = v_color.a * mix(v_gradA.x, v_gradA.y, gt);
-                    vec3 rgb = rad ? v_color.rgb * mix(1.0, v_grad.x, gt) : v_color.rgb;
-                    float a = so && bl > 0.0 ? 0.0 : ga * cov;
-                    if (bl > 0.0) {
-                        /* the disc (or ring) blurred by Canvas2D's Gaussian (sigma: half the blur) */
-                        float sg = bl * 0.5, k = 1.0 / (sg * 1.41421356), d = length(v_off) * u_px;
-                        float sh = lmBlurDisc(v_r * u_px, d, sg, k);
-                        if (ri > 0.0) sh -= lmBlurDisc(ri * u_px, d, sg, k);
-                        a = a + ga * sh * (1.0 - a);
-                    }
-                    if (a < 0.002) discard;
-                    fragColor = vec4(rgb, a);
-                }`
-            };
-        },
-        /* The line GLSL (_lmGlslLine) with the Canvas2D edge for the strokes of the stand-in context:
-         * the coverage of each pixel by the stroke (a one pixel box against the band of half width
-         * u_lmHw, in the quad's across units), so a stroke thinner than a pixel keeps its weight and
-         * its edges lie where Canvas2D has them; the quad is a pixel wider on each side for that
-         * (_lmPixiFxSubmit). The fragment shader as it is when its alpha line is not found. */
-        _lmPixiCanvasLine(fs) {
-            var m = /float alpha =[\s\S]*?edge\s*\);/.exec(fs);
-            if (!m || fs.indexOf('out vec4 fragColor;') < 0) return fs;
-            return fs.replace('out vec4 fragColor;', 'out vec4 fragColor;\n                uniform float u_lmHw;')
-                .replace(m[0], 'float lmG = max(length(vec2(dFdx(v_across), dFdy(v_across))), 1e-6);\n' +
-                    '                    float lmD = edge / lmG, lmH = u_lmHw / lmG;\n' +
-                    '                    float alpha = clamp(min(lmD + 0.5, lmH) - max(lmD - 0.5, -lmH), 0.0, 1.0);');
-        },
-        /* the programs, the view uniforms and the stand-in contexts of the layers, made once
-         * (_lmPixiBuild): 0 bg the background, 1 map (sectors, borders, virus ranges: under the helper
-         * rings and the food), 2 help (the Canvas2D parts of drawHelpers: over the helper rings, under
-         * the food), 3 under (ghosts, viewports: over the food, under the cells), 4 over (over the cells) */
-        _lmGlslWaveAnnulus() {
-            return {
-                vs: `#version 300 es
-                in vec2 a_unitPos, a_center, a_radii, a_gradR;
-                in vec4 a_c0, a_c1;
-                uniform vec2 u_viewCenter, u_viewScale;
-                uniform float u_px;
-                out vec2 v_off;
-                flat out vec2 v_r, v_g;
-                flat out vec4 v_c0, v_c1;
-                void main() {
-                    v_off = a_unitPos * (a_radii.y + 2.0 / max(u_px, 0.0001));
-                    v_r = a_radii; v_g = a_gradR; v_c0 = a_c0; v_c1 = a_c1;
-                    vec2 p = (a_center + v_off - u_viewCenter) * u_viewScale;
-                    gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
-                }`,
-                fs: `#version 300 es
-                precision highp float;
-                in vec2 v_off;
-                flat in vec2 v_r, v_g;
-                flat in vec4 v_c0, v_c1;
-                uniform float u_px;
-                out vec4 fragColor;
-                void main() {
-                    float d = length(v_off), p = max(u_px, 0.0001);
-                    float a = clamp((v_r.y - d) * p + 0.5, 0.0, 1.0);
-                    if (v_r.x > 0.0) a -= clamp((v_r.x - d) * p + 0.5, 0.0, 1.0);
-                    float t = clamp((d - v_g.x) / max(v_g.y - v_g.x, 0.0001), 0.0, 1.0);
-                    vec4 c = mix(v_c0, v_c1, t);
-                    float outA = c.a * max(0.0, a);
-                    if (outA < 0.002) discard;
-                    fragColor = vec4(c.rgb, outA);
-                }`
-            };
-        },
-        _lmGlslDangerRect() {
-            return {
-                vs: `#version 300 es
-                in vec2 a_unitPos;
-                in vec4 a_rect, a_color;
-                in vec3 a_safe;
-                uniform vec2 u_viewCenter, u_viewScale;
-                out vec2 v_world;
-                flat out vec3 v_safe;
-                flat out vec4 v_color;
-                void main() {
-                    v_world = a_rect.xy + a_unitPos * a_rect.zw;
-                    v_safe = a_safe; v_color = a_color;
-                    vec2 p = (v_world - u_viewCenter) * u_viewScale;
-                    gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
-                }`,
-                fs: `#version 300 es
-                precision highp float;
-                in vec2 v_world;
-                flat in vec3 v_safe;
-                flat in vec4 v_color;
-                uniform float u_px;
-                out vec4 fragColor;
-                void main() {
-                    float d = length(v_world - v_safe.xy) - v_safe.z;
-                    float a = clamp(d * u_px + 0.5, 0.0, 1.0);
-                    float outA = v_color.a * a;
-                    if (outA < 0.002) discard;
-                    fragColor = vec4(v_color.rgb, outA);
-                }`
-            };
-        },
-        /* PX-15B + PX-21: disjoint border strip shadow shader with precomputed axes & lengths */
-        _lmGlslBorderShadow() {
-            return {
-                vs: `#version 300 es
-                in vec2 a_unitPos;
-                in vec4 a_rect;
-                uniform vec2 u_viewCenter, u_viewScale;
-                out vec2 v_world;
-                void main() {
-                    v_world = a_rect.xy + a_unitPos * a_rect.zw;
-                    vec2 p = (v_world - u_viewCenter) * u_viewScale;
-                    gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
-                }`,
-                fs: `#version 300 es
-                precision highp float;
-                in vec2 v_world;
-                uniform vec4 u_border;
-                uniform vec4 u_shadow;
-                uniform vec4 u_len0, u_len1;
-                uniform vec4 u_seg0, u_seg1, u_seg2, u_seg3, u_seg4, u_seg5, u_seg6, u_seg7;
-                uniform float u_px;
-                out vec4 fragColor;
-                float lmErf(float x) {
-                    float t = x * x;
-                    return sign(x) * sqrt(max(0.0, 1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t))));
-                }
-                float lmRectBlurAxis(vec4 axis, float len) {
-                    if (len <= 0.0) return 0.0;
-                    vec2 d = v_world - axis.xy, u = axis.zw, n = vec2(-u.y, u.x);
-                    float t = dot(d, u), s = dot(d, n), hw = u_border.x, sg = u_border.y;
-                    if (sg <= 0.000001) {
-                        float edge = min(min(t, len - t), hw - abs(s));
-                        return clamp(edge * u_px + 0.5, 0.0, 1.0);
-                    }
-                    float pad = 4.0 * sg;
-                    if (t < -pad || t > len + pad || abs(s) > hw + pad) return 0.0;
-                    float k = u_border.z;
-                    float along = 0.5 * (lmErf((len - t) * k) - lmErf(-t * k));
-                    float across = 0.5 * (lmErf((hw - s) * k) - lmErf((-hw - s) * k));
-                    return along * across;
-                }
-                void main() {
-                    float a = lmRectBlurAxis(u_seg0, u_len0.x) + lmRectBlurAxis(u_seg1, u_len0.y)
-                            + lmRectBlurAxis(u_seg2, u_len0.z) + lmRectBlurAxis(u_seg3, u_len0.w)
-                            + lmRectBlurAxis(u_seg4, u_len1.x) + lmRectBlurAxis(u_seg5, u_len1.y)
-                            + lmRectBlurAxis(u_seg6, u_len1.z) + lmRectBlurAxis(u_seg7, u_len1.w);
-                    float outA = u_shadow.a * clamp(a, 0.0, 1.0);
-                    if (outA < 0.001) discard;
-                    fragColor = vec4(u_shadow.rgb, outA);
-                }`
-            };
-        },
-        /* PX-35: paired bilinear separable Gaussian blur + union mask composite shaders */
-        _lmGlslAlphaBlur(clamped) {
-            var tap = clamped ? 'texture(tex, clamp(uv, uInputClamp.xy, uInputClamp.zw)).a' : 'texture(tex, uv).a';
-            return `float lmBlurTap(sampler2D tex, vec2 uv) { return ${tap}; }
-                float lmBlur(sampler2D tex, vec2 uv, vec2 stepUV, float sigma, int radius) {
-                    if (sigma <= 0.0001 || radius <= 0) return lmBlurTap(tex, uv);
-                    float sum = lmBlurTap(tex, uv), ws = 1.0, den = 2.0 * sigma * sigma;
-                    for (int i = 1; i <= 79; i += 2) {
-                        if (i > radius) break;
-                        float f = float(i);
-                        float w1 = exp(-f * f / den);
-                        float w2 = i + 1 <= radius ? exp(-(f + 1.0) * (f + 1.0) / den) : 0.0;
-                        float w = w1 + w2;
-                        if (w <= 0.0000001) continue;
-                        float offset = f + w2 / w;
-                        vec2 p = stepUV * offset;
-                        sum += (lmBlurTap(tex, uv + p) + lmBlurTap(tex, uv - p)) * w;
-                        ws += 2.0 * w;
-                    }
-                    return sum / ws;
-                }`;
-        },
-        _lmGlslGhostBlur() {
-            var common = this._lmGlslAlphaBlur(false);
-            return {
-                hVs: `#version 300 es
-                in vec2 a_unitPos;
-                out vec2 v_uv;
-                void main() {
-                    gl_Position = vec4(a_unitPos, 0.0, 1.0);
-                    v_uv = a_unitPos * 0.5 + 0.5;
-                }`,
-                hFs: `#version 300 es
-                precision highp float;
-                in vec2 v_uv;
-                uniform sampler2D u_mask;
-                uniform vec2 u_inv;
-                uniform float u_sigma;
-                uniform int u_radius;
-                out vec4 fragColor;
-                ${common}
-                void main() {
-                    float a = lmBlur(u_mask, v_uv, vec2(u_inv.x, 0.0), u_sigma, u_radius);
-                    fragColor = vec4(1.0, 1.0, 1.0, a);
-                }`,
-                fVs: `#version 300 es
-                in vec2 a_unitPos;
-                uniform vec4 u_rect;
-                uniform vec2 u_viewport;
-                out vec2 v_uv;
-                void main() {
-                    vec2 p = a_unitPos * 0.5 + 0.5;
-                    vec2 c = (u_rect.xy + p * u_rect.zw) / u_viewport * 2.0 - 1.0;
-                    gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
-                    v_uv = vec2(p.x, 1.0 - p.y);
-                }`,
-                fFs: `#version 300 es
-                precision highp float;
-                in vec2 v_uv;
-                uniform sampler2D u_mask, u_hblur;
-                uniform vec2 u_inv;
-                uniform float u_sigma;
-                uniform int u_radius;
-                uniform vec4 u_body, u_shadow;
-                out vec4 fragColor;
-                ${common}
-                void main() {
-                    float m = texture(u_mask, v_uv).a;
-                    float b = lmBlur(u_hblur, v_uv, vec2(0.0, u_inv.y), u_sigma, u_radius);
-                    float fa = m * u_body.a, sa = b * u_shadow.a;
-                    float a = fa + sa * (1.0 - fa);
-                    if (a <= 0.00001) discard;
-                    vec3 pm = u_body.rgb * fa + u_shadow.rgb * sa * (1.0 - fa);
-                    fragColor = vec4(pm / a, a);
-                }`
-            };
-        },
         _lmPixiFxBuild(P) {
             var X = window.PIXI;
             P.fxQuad = new X.Buffer({ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), usage: X.BufferUsage.VERTEX });
@@ -2306,18 +1993,6 @@
             });
             return valid && !stack.length ? images : null;
         },
-        /* Shared validated shadow specification: the virus branch inherits the same
-         * Canvas2D cell shadow until virusGlow changes colour and blur, not offsets. */
-        _lmPixiRemovedShadowSpec(px) {
-            var ds = defaultSettings, blur = ds.cellShadowBlur;
-            blur = blur === '' || blur == null ? NaN : +blur;
-            blur = blur >= 0 && blur < Infinity ? blur : 20;
-            var ox = +(ds.cellShadowOffsetX || 0), oy = +(ds.cellShadowOffsetY || 0);
-            var sc = this._lmPixiRgba(ds.cellShadowColor || 'rgba(0,0,0,0.35)');
-            if (!sc || blur > 20 || !Number.isFinite(ox) || !Number.isFinite(oy) ||
-                Math.abs(ox) > 32 || Math.abs(oy) > 32) return null;
-            return { color: sc, blur: blur, ox: ox, oy: oy, px: px };
-        },
         /* Reserve bounded polygon objects before the pass emits anything. The renderer
          * owns these objects even when a rejected list leaves them detached. */
         _lmPixiRemovedGraphic(Ly, stroke) {
@@ -2356,24 +2031,24 @@
             if (c._lmRemovedDone) c._lmRemovedDone();
             var req = c._removedRequests || (c._removedRequests = []);
             var n = 0, shadow = null, needShadow = false, marker = null, polygonPixels = 0, virusLabels = 0;
-            var specialBudget = null;
+            var specialBudget = null, shadowPixels = 0;
             /* No images or colour rasters allocated in this loop. */
             for (var i = 0; i < list.length; i++) {
                 var a = list[i];
                 if (!a || a.invisible === true) continue;
                 if (!a.removed || a._lmOwnProxy ||
-                    a._eatPulseTime || !Number.isFinite(a.size) || a.size < 0 ||
+                    (a._eatPulseTime && !Number.isFinite(a._eatPulseTime)) || !Number.isFinite(a.size) || a.size < 0 ||
                     !Number.isFinite(a.x) || !Number.isFinite(a.y) ||
                     (a.targetX != null && !Number.isFinite(a.targetX)) || (a.targetY != null && !Number.isFinite(a.targetY)) ||
                     (a.startX != null && !Number.isFinite(a.startX)) || (a.startY != null && !Number.isFinite(a.startY))) return null;
-                var maxR = a.size;
+                var maxR = a.size, minR = a.size;
                 if (a.startSize != null) {
                     if (!Number.isFinite(a.startSize) || a.startSize < 0) return null;
-                    maxR = Math.max(maxR, a.startSize);
+                    maxR = Math.max(maxR, a.startSize); minR = Math.min(minR, a.startSize);
                 }
                 if (a.targetSize != null) {
                     if (!Number.isFinite(a.targetSize) || a.targetSize < 0) return null;
-                    maxR = Math.max(maxR, a.targetSize);
+                    maxR = Math.max(maxR, a.targetSize); minR = Math.min(minR, a.targetSize);
                 }
                 /* Virus admission is separate from ordinary bodies: Cell.paint does
                  * not draw skins or teammate badges on its virus return path. */
@@ -2397,9 +2072,10 @@
                         !Number.isFinite(outer) || outer > 512 || width * px < 1 ||
                         poly && (ms.virusGlow || ms.showCellShadows)) return null;
                     if (ms.showCellShadows) {
-                        if (outer > 128) return null;
                         if (!shadow) shadow = this._lmPixiRemovedShadowSpec(px);
                         if (!shadow) return null;
+                        shadowPixels += this._lmRemovedShadowCost(shadow, minR * px, outer, ms.virusGlow ? 1 : 2);
+                        if (shadowPixels > 4 * 1024 * 1024) return null;
                         needShadow = true;
                     }
                     /* Mass is still produced by Cell.setDrawing/Scale/setMass/drawMass
@@ -2433,8 +2109,10 @@
                     var glow = null;
                     if (ms.virusGlow) {
                         var gb = +ds.virusGlowSize, gc = this._lmPixiRgba(ds.virusGlowColor);
-                        if (!gc || !(gb >= 0 && gb <= 20) || outer > 128) return null;
+                        if (!gc || !(gb >= 0 && gb <= 40) || outer > 512) return null;
                         glow = { color: gc, blur: gb, ox: ms.showCellShadows ? shadow.ox : 0, oy: ms.showCellShadows ? shadow.oy : 0, px: px };
+                        shadowPixels += this._lmRemovedShadowCost(glow, minR * px, outer, 1);
+                        if (shadowPixels > 4 * 1024 * 1024) return null;
                     }
                     if (n >= 64) return null;
                     var v = req[n] || (req[n] = {});
@@ -2471,7 +2149,8 @@
                 if (band && !this._lmPixiRgba(band)) return null;
                 var foodExtra = a.isFood ? ds.foodSize : 0;
                 if (!Number.isFinite(foodExtra) || foodExtra < 0) return null;
-                var physical = (maxR + foodExtra) * px;
+                var paintRadius = this._lmRemovedPaintRadiusBound(a, maxR, foodExtra);
+                var physical = paintRadius * px;
                 var outerPhysical = physical + ((ms.cellContours || band) ? 10 * px : 0);
                 if (!Number.isFinite(outerPhysical) || outerPhysical > 8192) return null;
                 /* At a subpixel stroke width or a very small radius the analytical
@@ -2479,11 +2158,12 @@
                 if (ms.cellContours && (20 * px < 1 || outerPhysical > 512)) return null;
                 var withShadow = !!ms.showCellShadows && !a.isFood && !a.isEjected;
                 if (withShadow) {
-                    if (outerPhysical > 128) return null;
                     if (!shadow) {
                         shadow = this._lmPixiRemovedShadowSpec(px);
                         if (!shadow) return null;
                     }
+                    shadowPixels += this._lmRemovedShadowCost(shadow, minR * px, outerPhysical, band ? 2 : 1);
+                    if (shadowPixels > 4 * 1024 * 1024) return null;
                     needShadow = true;
                 }
                 var ov = typeof lmBodyColorOverride === 'function' ? lmBodyColorOverride(a) : '';
@@ -2500,7 +2180,7 @@
                      * frame remains on the existing path rather than allocating unbounded resources. */
                     if (n >= 64) return null;
                     var r = req[n] || (req[n] = {});
-                    r.index = i; r.virus = false; r.physical = physical; r.color = ov ? col : col.trim(); r.skin = wantsSkin; r.special = special; r.pictureGlow = mbGlow; r.radius = maxR + foodExtra; r.mark = mark; r.large = !ms.cellContours && physical > 128; n++;
+                    r.index = i; r.virus = false; r.physical = physical; r.color = ov ? col : col.trim(); r.skin = wantsSkin; r.special = special; r.pictureGlow = mbGlow; r.radius = paintRadius; r.mark = mark; r.large = !ms.cellContours && physical > 128; n++;
                 }
             }
             if (!n) {

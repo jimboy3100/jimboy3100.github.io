@@ -936,8 +936,7 @@ const pfx = R('LMexpress/engine/core/render/render-pixi-fx.js'), frameSrc = R('L
 check('one GLSL for both backends: the line (_lmGlslLine), bubble (_lmGlslBubble), multibox ring (_lmGlslMbRing) and land material (_lmGlslElMap) programs',
     /var lineGlsl = this\._lmGlslLine\(\)/.test(shaders) && /var bubbleGlsl = this\._lmGlslBubble\(\)/.test(shaders) && /var glsl = this\._lmGlslMbRing\(\)/.test(shapes) &&
     /var materialGlsl = self\._lmGlslElMap\(\)/.test(land) && ['_lmGlslLine', '_lmGlslMbRing', '_lmGlslFood', '_lmGlslElMap', '_lmGlslBubble'].every((g) => pfx.indexOf('this.' + g + '()') > 0) &&
-    (pfx.match(/#version 300 es/g) || []).length === 12 && /_lmGlslSoftDisc\(\)/.test(pfx) && /_lmGlslWaveAnnulus\(\)/.test(pfx) && /_lmGlslDangerRect\(\)/.test(pfx) &&
-    /_lmGlslBorderShadow\(\)/.test(pfx) && /_lmGlslGhostBlur\(\)/.test(pfx));
+    [ '_lmGlslSoftDisc', '_lmGlslWaveAnnulus', '_lmGlslDangerRect', '_lmGlslBorderShadow', '_lmGlslGhostBlur' ].every(g => shadersSrc.includes(g+'() {') && !pfx.includes(g+'() {') && pfx.includes('this.'+g+'()')));
 check('one instance writer for both backends: cursor bubbles (_lmBubblePack), lines (_lmLinePack), multibox rings (buildWebGLMultiboxRingData / _lmMbRingPut)',
     /var count = this\._lmBubblePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 2000\);/.test(shapes) && /this\._lmBubblePack\(players, /.test(pfx) &&
     /var count = this\._lmLinePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 200\);/.test(shapes) && /this\._lmLinePack\(players, /.test(pfx) &&
@@ -2035,7 +2034,7 @@ b = adopted();
     const pfx = page('?renderer=pixi', makeStorage()), Dfx = pfx.dr;
     const fxRaw = R('LMexpress/engine/core/render/render-pixi-fx.js');
     vm.runInContext(
-        'var defaultSettings = { bordersColor: "#ff0000", borderGlowColor: "#00ff00", borderGlowSize: 15, foodSize: 5, cellShadowBlur: 100 };' +
+        'var _EAT_PULSE_MAGNITUDE = .08; var defaultSettings = { bordersColor: "#ff0000", borderGlowColor: "#00ff00", borderGlowSize: 15, foodSize: 5, cellShadowBlur: 100 };' +
         'var defaultmapsettings = { cellContours: false, showCellShadows: false, multiBoxShadow: false };' +
         'var window = window || globalThis; window.legendmod = { isLegendWorld: false, _isReplay: false };' +
         'function lmSkinsShown() { return false; } function lmMbShadowColor(a) { return a.glow || null; } function lmBodyColorOverride() { return ""; } function lmColorInt() { return 1; }' +
@@ -2050,11 +2049,13 @@ b = adopted();
             method(fxRaw, '_lmPixiRemovedVideoFrame'),
             method(fxRaw, '_lmPixiRemovedRawRevision'),
             method(fxRaw, '_lmPixiRemovedHue'),
-            method(fxRaw, '_lmGlslAlphaBlur'),
+            method(shadersSrc, '_lmGlslAlphaBlur'),
             method(fxRaw, '_lmPixiRemovedGlowFilters'),
             method(fxRaw, '_lmPixiRemovedGlowReserve'),
             method(fxRaw, '_lmPixiRemovedSpecial'),
-            method(fxRaw, '_lmPixiRemovedShadowSpec'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiRemovedShadowSpec'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmRemovedPaintRadiusBound'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmRemovedShadowCost'),
             method(fxRaw, '_lmPixiBigTexSweep'),
             method(fxRaw, '_lmGhostMaskRect'),
             method(fxRaw, '_lmPixiGhostRaster'),
@@ -2065,7 +2066,7 @@ b = adopted();
     const bOut = new Float64Array(16);
     const nBig = Dfx._lmBorderStrips(-500, -500, 500, 500, 10, bOut);
     const nOverlap = Dfx._lmBorderStrips(0, 0, 100, 100, 50, bOut);
-    check('PX-15B G1/G2: _lmBorderStrips packs 4 non-overlapping strips or 1 collapsed rect', nBig === 4 && nOverlap === 1 && /lmRectBlurAxis/.test(fxRaw));
+    check('PX-15B G1/G2: _lmBorderStrips packs 4 non-overlapping strips or 1 collapsed rect', nBig === 4 && nOverlap === 1 && /lmRectBlurAxis/.test(shadersSrc));
 
     Dfx.scale = 1; Dfx.camX = 0; Dfx.camY = 0;
     Dfx.canvasWidth = 1600; Dfx.canvasHeight = 900;
@@ -2183,9 +2184,10 @@ b = adopted();
         route(big)&&removedLayerCtx._removedLooks.get(big).bodySprite.src===Dfx.cellsColored[big.color]&&!route(named({size:8193})));
     vm.runInContext('defaultmapsettings.showCellShadows=true; defaultSettings.cellShadowColor="#123456"; defaultSettings.cellShadowBlur=20; defaultSettings.cellShadowOffsetX=13; defaultSettings.cellShadowOffsetY=-7;',pfx.ctx);
     check('PX-15B F3: default cell shadows admitted and bounded',
-        route(named())&&removedLayerCtx._removedShadow.blur===20&&removedLayerCtx._removedShadow.ox===13&&!route(big));
+        route(named())&&removedLayerCtx._removedShadow.blur===20&&removedLayerCtx._removedShadow.ox===13&&route(big)&&!route(named({size:513})));
     vm.runInContext('defaultSettings.cellShadowBlur=100;',pfx.ctx);
-    check('PX-15B F3: wide shadow preserves original route',!route(named()));
+    check('PX-15B F10: wide shadows admit stable geometry and reject tiny/shrinking endpoints',route(named({size:95,startSize:95,targetSize:95}))&&!route(named({size:95,targetSize:0}))&&!route(named({size:12})));
+    check('PX-15B F10: expanded shadow coverage budget rejects a dense list',!route(...Array.from({length:20},()=>named({size:200,startSize:200,targetSize:200}))));
     vm.runInContext('defaultmapsettings.showCellShadows=false; defaultmapsettings.cellContours=true;',pfx.ctx);
     const beforeContour=removedLayerCtx.L.spriteN;
     check('PX-15B F4: large contour remains analytical and does not reserve a body bitmap',
@@ -2209,7 +2211,7 @@ b = adopted();
     vm.runInContext('lmSkinsShown=function(){return false;};',pfx.ctx);
     vm.runInContext('defaultmapsettings.multiBoxShadow=false; defaultmapsettings.showCellShadows=true; defaultSettings.cellShadowBlur=20;',pfx.ctx);
     check('PX-15B F4: opponent band shadow bound includes the extra radius',
-        route(named({size:118,oppColor:'#ff0000'}))&&!route(named({size:119,oppColor:'#ff0000'}))&&
+        route(named({size:118,oppColor:'#ff0000'}))&&!route(named({size:503,oppColor:'#ff0000'}))&&
         !route(named({oppColor:'invalid-color'})));
     vm.runInContext('defaultmapsettings.showCellShadows=false;',pfx.ctx);
     /* F5: image reservation is atomic with skins and the rest of the removed list. */

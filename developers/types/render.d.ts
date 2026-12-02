@@ -484,6 +484,12 @@ interface LmJellyIndexRange {
 }
 /* the GLSL of one program (_lmGlslCell, _lmGlslGrid, _lmGlslFood): shared by the WebGL builders and
  * the PixiJS meshes */
+interface LmGlslGhostPair {
+    hVs: string; hFs: string; fVs: string; fFs: string;
+}
+interface LmRemovedShadowSpec {
+    color: number[]; blur: number; ox: number; oy: number; px: number;
+}
 interface LmGlslPair {
     vs: string;
     fs: string;
@@ -1001,6 +1007,16 @@ interface DrawRender {
     /* this[name](a, b) with this.ctx the stand-in of layer k; false: not drawn (no stand-in) */
     _lmPixiWith(k: number, name: string, a?: unknown, b?: unknown): boolean;
     _lmPixiRgba(c: string): number[] | null;
+    _lmGlslSoftDisc(): LmGlslPair;
+    _lmPixiCanvasLine(fs: string): string;
+    _lmGlslWaveAnnulus(): LmGlslPair;
+    _lmGlslDangerRect(): LmGlslPair;
+    _lmGlslBorderShadow(): LmGlslPair;
+    _lmGlslAlphaBlur(clamped: boolean): string;
+    _lmGlslGhostBlur(): LmGlslGhostPair;
+    _lmPixiRemovedShadowSpec(px: number): LmRemovedShadowSpec | null;
+    _lmRemovedShadowCost(spec: LmRemovedShadowSpec, minRadiusPx: number, outerPx: number, draws: number): number;
+    _lmRemovedPaintRadiusBound(cell: LmCell, maxRadius: number, foodExtra: number): number;
     _lmPixiIdentityCtx(k: number): LmPixiCtx2D | null;
     _lmPixiWaveCtx(waves: ArrayLike<LmWave | null | undefined>, now: number): LmPixiCtx2D | null;
     _lmPixiBattleCtx(): LmPixiCtx2D | null;
