@@ -1,0 +1,2914 @@
+// @ts-check
+/* app-ppv7.js — Protocol v7/SLG relay reader, wave pings, VNR rotation & retranslation.
+ */
+(function () {
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ (({}) as LmConnection);
+    var drawRender = window.drawRender;
+    var application = /** @type {LmApplication} */ ((window.application = window.application || /** @type {LmApplication} */ (({}) as LmApplication)) as LmApplication);
+    var Settings = window.Settings;
+    var hotkeysSetup = window.hotkeysSetup;
+    var core = window.core;
+    var ogario = window.ogario;
+
+    window._lmMergeDescriptors(application, {
+        /* the team relay socket (application.socket); the game connection's connect, sendBuffer, handleMessage... are LM's (ws-client.js) */
+        connect() {
+            /* A socket to the same relay is still connecting: keep it (closing it lost the
+             * join state); its onopen sends the current party data. A relay reconnect (the 60 s
+             * slow poll finding its previous attempt still connecting) keeps the game state, as
+             * below: flushData() ended play, emptied the skins map and its onopen sent no spawn. */
+            var _lmTarget = this.publicIP;
+            if (this.socket && this.socket.readyState === WebSocket.CONNECTING && this._lmRelayTarget === _lmTarget) {
+                if (this._lmRelayReconnecting) {
+                    this._lmRelayReconnecting = false;
+                    this.flushPartyData();
+                } else {
+                    if (this._lmRelayRetryTimer) clearTimeout(this._lmRelayRetryTimer);
+                    if (this._lmRelaySlowPoll) clearInterval(this._lmRelaySlowPoll);
+                    this._lmRelayRetryTimer = this._lmRelaySlowPoll = null;
+                    this._lmRelayRetries = 0;
+                    this.flushData();
+                }
+                this.setParty();
+                return;
+            }
+            var keepRecovery = !!this._lmRelayReconnecting && this._lmRelayTarget === _lmTarget;
+            this.closeConnection(keepRecovery);
+            this._lmRelayTarget = _lmTarget;
+            if (this._lmRelayReconnecting) {
+                /* Reconnect after a drop: keep game/chat state, only force party data resend. */
+                this._lmRelayReconnecting = false;
+                this.flushPartyData();
+            } else {
+                this.flushData();
+            }
+            this.setParty();
+            //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Connecting to ogario socket'),
+            /* standby-server restores the original WebSocket after the first relay.
+             * Reuse the same adapter for this relay URL, not the obsolete OGARio host. */
+            var relayAdapter = this._lmRelayAdapter;
+            var Relay = relayAdapter && relayAdapter.url === _lmTarget ? relayAdapter.ctor : WebSocket;
+            this.socket = new Relay(this.publicIP);
+            if (typeof window !== 'undefined' && this.socket === window.ogarioWS) {
+                this._lmRelayAdapter = { url: _lmTarget, ctor: Relay };
+            }
+            this.socket.ogarioWS = true;
+            this.socket.binaryType = 'arraybuffer';
+            var app = this;
+            var _lmSock = this.socket;
+            /* send the ogario handshake and wire handleMessage */
+            this.socket.onopen = () => {
+                if (app.socket !== _lmSock) return;
+                if (app._lmRelayRetryTimer) clearTimeout(app._lmRelayRetryTimer);
+                if (app._lmRelaySlowPoll) clearInterval(app._lmRelaySlowPoll);
+                app._lmRelayRetryTimer = app._lmRelaySlowPoll = null;
+                var buf = app.createView(3);
+                buf.setUint8(0, 0);
+                buf.setUint16(1, 401, true);
+                app.sendBuffer(buf);
+
+                buf.setUint8(0, 5);
+                buf.setUint16(1, 20, true);
+                app.sendBuffer(buf);
+
+                /* The relay wrapper (standby-server) reopens its inner socket by itself and
+                 * replays only its cached opcodes; the lastSent* dedupe then kept 10-16 from
+                 * being sent after this handshake, and opcode 13 (custom colour) is never
+                 * cached, so it was lost after every inner reconnect. Resend all party data. */
+                app._lmResetSentPartyData();
+                app.sendPartyData();
+                app._lmRelayRetries = 0;
+                /* after a reconnect the relay must learn we are alive again */
+                if (ogario.play) app.sendPlayerSpawn();
+            }
+            this.socket.onmessage = function (buf) {
+                if (app.socket !== _lmSock) return;
+                app.handleMessage(buf);
+            }
+            this.socket.onclose = function (buf) {
+                //app.flushData();
+                /* closeConnection() detaches this handler first, so this is an unexpected
+                 * drop: reconnect the public relay with backoff instead of staying dead. */
+                if (app.socket !== _lmSock) return;
+                var tries = app._lmRelayRetries = (app._lmRelayRetries || 0) + 1;
+                if (tries > 20) {
+                    /* After 20 failed reconnects, switch to slow polling (every 60s) */
+                    if (!app._lmRelaySlowPoll) {
+                        var pollTimer = setInterval(function () {
+                            if (app._lmRelaySlowPoll !== pollTimer) return;
+                            /* a working relay (retries reset by its onopen) ends the slow poll */
+                            /* retries are past 20 while the slow poll runs (onopen resets them), and this is that poll */
+                            if (app._lmRelayTarget !== _lmTarget || app.publicIP !== _lmTarget ||
+                                /** @type {number} */ ((app._lmRelayRetries) as number) <= 20) {
+                                clearInterval(pollTimer);
+                                app._lmRelaySlowPoll = null;
+                                return;
+                            }
+                            app._lmRelayReconnecting = true;
+                            app.connect();
+                        }, 60000);
+                        app._lmRelaySlowPoll = pollTimer;
+                        console.log(consoleMsgLM + ' Relay reconnect exhausted (20 tries), switching to 60s slow polling');
+                    }
+                    return;
+                }
+                var delay = Math.min(30000, 2000 * Math.pow(2, tries - 1));
+                if (app._lmRelayRetryTimer) clearTimeout(app._lmRelayRetryTimer);
+                var retryTimer = setTimeout(function () {
+                    if (app._lmRelayRetryTimer !== retryTimer) return;
+                    app._lmRelayRetryTimer = null;
+                    if (app.socket !== _lmSock || app.publicIP !== _lmTarget) return;
+                    app._lmRelayReconnecting = true;
+                    app.connect();
+                }, delay);
+                app._lmRelayRetryTimer = retryTimer;
+            }
+            this.socket.onerror = function (buf) {
+                if (app.socket !== _lmSock) return;
+                console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Socket error', buf);
+                window.noOgarioSocket = true;
+            };
+        },
+        Socket3connect(srv) {
+            // Secondary socket replaced by zero-width chat steganography
+        },
+        //Sonia6			
+        SLGconnect(srv) { },
+        SLGconnect2(srv) { },
+        /** @param {boolean} [keepRecovery] internal retry on the same relay */
+        closeConnection(keepRecovery?: boolean) {
+            if (this._lmRelayRetryTimer) clearTimeout(this._lmRelayRetryTimer);
+            this._lmRelayRetryTimer = null;
+            if (!keepRecovery) {
+                if (this._lmRelaySlowPoll) clearInterval(this._lmRelaySlowPoll);
+                this._lmRelaySlowPoll = null;
+                this._lmRelayRetries = 0;
+                this._lmRelayReconnecting = false;
+            }
+            if (this.socket) {
+                this.socket.onmessage = null;
+                this.socket.onerror = null;
+                this.socket.onclose = null;
+                this.socket.onopen = null;
+                try {
+                    this.socket.close();
+                } catch (ogarcloseconlabel) { }
+                this.socket = null;
+            }
+            if (window.Socket3) {
+                window.Socket3.onmessage = null;
+                try {
+                    window.Socket3.close();
+                } catch (ogarcloseconlabel) { }
+                window.Socket3 = null;
+            }
+        },
+        closeSLGConnection() { },
+        reconnect() {
+            this.setParty();
+            var app = this, sock = this.socket, target = this.publicIP;
+            if (this._lmRelayRetryTimer) clearTimeout(this._lmRelayRetryTimer);
+            var timer = setTimeout(function () {
+                if (app._lmRelayRetryTimer !== timer) return;
+                app._lmRelayRetryTimer = null;
+                if (app.socket !== sock || app.publicIP !== target) return;
+                app.connect();
+            }, 1000);
+            this._lmRelayRetryTimer = timer;
+        },
+        isSocketOpen() {
+            return null !== this.socket && this.socket.readyState === this.socket.OPEN;
+        },
+        //Sonia6 Below
+        isSLGSocketOpen() {
+            return false;
+        },
+        /* ─── §4.13 Protocol I/O ─── */
+        writeUint32(data, value) {
+            for (; !![];) {
+                if ((value & -128) === 0) {
+                    data.push(value);
+                    return;
+                } else {
+                    data.push(value & 127 | 128);
+                    value = value >>> 7;
+                }
+            }
+        },
+        createView(value) {
+            return new DataView(new ArrayBuffer(value));
+        },
+        strToBuff(offset, str) {
+            var view = this.createView(1 + 2 * str.length);
+            view.setUint8(0, offset);
+            for (var length = 0; length < str.length; length++) view.setUint16(1 + 2 * length, str.charCodeAt(length), true);
+            return view;
+        },
+        sendBuffer(value) {
+            if (this.socket && this.socket.readyState === 1) {
+                this.socket.send(value.buffer);
+            }
+        },
+        //Sonia4
+        sendSLG(i, t) { },
+        /* ─── §4.14 Message Handling ─── */
+        handleMessage(message) {
+            var payload =
+                message &&
+                message.data;
+
+            var view = null;
+
+            try {
+                if (
+                    payload instanceof ArrayBuffer
+                ) {
+                    view =
+                        new DataView(payload);
+                } else if (
+                    ArrayBuffer.isView(payload)
+                ) {
+                    view =
+                        new DataView(
+                            payload.buffer,
+                            payload.byteOffset,
+                            payload.byteLength
+                        );
+                }
+            } catch (viewError) {
+                console.warn(
+                    "[Relay] Invalid message buffer:",
+                    viewError
+                );
+                return;
+            }
+
+            if (
+                !view ||
+                view.byteLength < 1
+            ) {
+                return;
+            }
+
+            try {
+                this.readMessage(view);
+            } catch (messageError) {
+                if (
+                    messageError instanceof RangeError
+                ) {
+                    console.warn(
+                        "[Relay] Rejected truncated packet:",
+                        messageError
+                    );
+                    return;
+                }
+
+                console.error(
+                    "[Relay] Message handler failed:",
+                    messageError
+                );
+            }
+        },
+        //Sonia4
+        handleSLGMessage(message) { },
+        readMessage(message) {
+            if (
+                !message ||
+                message.byteLength < 1
+            ) {
+                return;
+            }
+
+            var opcode =
+                message.getUint8(0);
+
+            switch (opcode) {
+                case 0:
+                    if (
+                        message.byteLength < 5
+                    ) {
+                        console.warn(
+                            "[Relay] Truncated player-ID packet"
+                        );
+                        return;
+                    }
+
+                    this.playerID =
+                        message.getUint32(
+                            1,
+                            true
+                        );
+                    break;
+
+                case 1:
+                    this.sendPlayerUpdate();
+                    break;
+
+                case 12:
+                    this.readPlayerRemove(
+                        message
+                    );
+                    break;
+
+                case 16:
+                    this.readPpv7(
+                        message
+                    );
+                    break;
+
+                case 20:
+                    this.updateTeamPlayer(
+                        message
+                    );
+                    break;
+
+                case 30:
+                    if (
+                        message.byteLength < 17
+                    ) {
+                        console.warn(
+                            "[Relay] Truncated player-position packet"
+                        );
+                        return;
+                    }
+
+                    this.updateTeamPlayerPosition(
+                        message
+                    );
+                    break;
+
+                case 41:
+                    this.readQuadrantRequest(
+                        message
+                    );
+                    break;
+
+                case 42:
+                    this.readQuadrantResponse(
+                        message
+                    );
+                    break;
+
+                case 45:
+                    this.readWavePing(
+                        message
+                    );
+                    break;
+
+                case 96:
+                    break;
+
+                case 100:
+                    this.readChatMessage(
+                        message
+                    );
+                    break;
+
+                default:
+                    console.debug(
+                        "[Relay] Unknown opcode:",
+                        opcode
+                    );
+                    break;
+            }
+        },
+        readPlayerRemove(view) {
+            var offset = 1;
+            while (offset + 1 < view.byteLength) {
+                var pid = view.getUint16(offset, true);
+                offset += 2;
+                if (pid === 0) break;
+                var idx = this.checkPlayerID(pid);
+                if (idx !== null) {
+                    var removedId = this.teamPlayers[idx] && this.teamPlayers[idx].id;
+                    this.teamPlayers.splice(idx, 1);
+                    /* the stale check in updateTeamPlayers never sees a removed entry */
+                    if (this.targetID && removedId === this.targetID) this.setTargetStatus(0);
+                }
+            }
+        },
+        /* Room for one more teammate under the 250 cap. Entries are only removed by opcode 12 or a
+         * flush, so departed teammates filled a long session's list and new ones were refused: at
+         * the cap the oldest entry that is dead and not seen for 60 s makes room. */
+        _lmTeamRoom() {
+            if (this.teamPlayers.length < 250) return true;
+            var now = Date.now(), old = -1, oldAt = Infinity;
+            for (var i = 0; i < this.teamPlayers.length; i++) {
+                var p = this.teamPlayers[i], at = p.updateTime || 0;
+                if (!p.alive && at < oldAt && now - at >= 60000 && !(this.targetID && p.id === this.targetID)) {
+                    old = i; oldAt = at;
+                }
+            }
+            if (old < 0) return false;
+            this.teamPlayers.splice(old, 1);
+            return true;
+        },
+        readPpv7(view) {
+            if (
+                !view ||
+                view.byteLength < 1
+            ) {
+                return;
+            }
+
+            var offset = 1;
+            var malformed = false;
+
+            /** @param {number} count */
+            function hasBytes(count: number) {
+                return (
+                    count >= 0 &&
+                    offset + count <=
+                    view.byteLength
+                );
+            }
+
+            function readUTF16() {
+                if (!hasBytes(1)) {
+                    malformed = true;
+                    return null;
+                }
+
+                var len =
+                    view.getUint8(offset++);
+
+                var byteLength =
+                    len * 2;
+
+                if (!hasBytes(byteLength)) {
+                    malformed = true;
+                    return null;
+                }
+
+                var str = "";
+
+                for (
+                    var i = 0;
+                    i < len;
+                    i++
+                ) {
+                    str +=
+                        String.fromCharCode(
+                            view.getUint16(
+                                offset,
+                                true
+                            )
+                        );
+
+                    offset += 2;
+                }
+
+                return str;
+            }
+
+            function readColor() {
+                if (!hasBytes(3)) {
+                    malformed = true;
+                    return null;
+                }
+
+                var r =
+                    view
+                        .getUint8(offset++)
+                        .toString(16)
+                        .padStart(2, "0");
+
+                var g =
+                    view
+                        .getUint8(offset++)
+                        .toString(16)
+                        .padStart(2, "0");
+
+                var b =
+                    view
+                        .getUint8(offset++)
+                        .toString(16)
+                        .padStart(2, "0");
+
+                return (
+                    "#" +
+                    r +
+                    g +
+                    b
+                );
+            }
+
+            while (!malformed) {
+                if (!hasBytes(2)) {
+                    break;
+                }
+
+                var playerID =
+                    view.getUint16(
+                        offset,
+                        true
+                    );
+
+                offset += 2;
+
+                if (playerID === 0) {
+                    break;
+                }
+
+                if (!hasBytes(1)) {
+                    malformed = true;
+                    break;
+                }
+
+                var flagsTopLevel =
+                    view.getUint8(offset++);
+
+                if (!flagsTopLevel) {
+                    continue;
+                }
+
+                var flagsDownLevel = 0;
+
+                if (flagsTopLevel & 1) {
+                    if (!hasBytes(1)) {
+                        malformed = true;
+                        break;
+                    }
+
+                    flagsDownLevel =
+                        view.getUint8(
+                            offset++
+                        );
+                }
+
+                var clientId = undefined;
+                var nick = undefined;
+                var customSkin = undefined;
+                var customColor = undefined;
+                var pSkin = undefined;
+                var pColor = undefined;
+                var accountId = undefined;
+
+                if (flagsDownLevel & 1) {
+                    if (!hasBytes(2)) {
+                        malformed = true;
+                        break;
+                    }
+
+                    clientId =
+                        view.getUint16(
+                            offset,
+                            true
+                        );
+
+                    offset += 2;
+                }
+
+                if (flagsDownLevel & 2) {
+                    nick = readUTF16();
+                }
+
+                if (flagsDownLevel & 4) {
+                    customSkin =
+                        readUTF16();
+                }
+
+                if (flagsDownLevel & 8) {
+                    customColor =
+                        readColor();
+                }
+
+                if (flagsDownLevel & 16) {
+                    pSkin =
+                        readUTF16();
+                }
+
+                if (flagsDownLevel & 32) {
+                    pColor =
+                        readColor();
+                }
+
+                if (
+                    malformed ||
+                    nick === null ||
+                    customSkin === null ||
+                    customColor === null ||
+                    pSkin === null ||
+                    pColor === null
+                ) {
+                    malformed = true;
+                    break;
+                }
+
+                if (flagsDownLevel & 64) {
+                    if (!hasBytes(4)) {
+                        malformed = true;
+                        break;
+                    }
+
+                    accountId =
+                        view.getUint32(
+                            offset,
+                            true
+                        );
+
+                    offset += 4;
+                }
+
+                var posX = undefined;
+                var posY = undefined;
+                var mass = undefined;
+
+                if (flagsTopLevel & 2) {
+                    if (!hasBytes(8)) {
+                        malformed = true;
+                        break;
+                    }
+
+                    posX =
+                        view.getInt16(
+                            offset,
+                            true
+                        );
+
+                    offset += 2;
+
+                    posY =
+                        view.getInt16(
+                            offset,
+                            true
+                        );
+
+                    offset += 2;
+
+                    mass =
+                        view.getUint32(
+                            offset,
+                            true
+                        );
+
+                    offset += 4;
+                }
+
+                var isAlive = undefined;
+                var quadrant = undefined;
+
+                if (flagsTopLevel & 4) {
+                    if (!hasBytes(1)) {
+                        malformed = true;
+                        break;
+                    }
+
+                    isAlive =
+                        Boolean(
+                            view.getUint8(
+                                offset++
+                            )
+                        );
+                }
+
+                if (flagsTopLevel & 8) {
+                    if (!hasBytes(1)) {
+                        malformed = true;
+                        break;
+                    }
+
+                    quadrant =
+                        view.getInt8(
+                            offset++
+                        );
+                }
+
+                var existingIdx =
+                    this.checkPlayerID(
+                        playerID
+                    );
+
+                /* Cap teammates: a crafted relay stream with endless new IDs and skin
+                 * URLs grew teamPlayers (O(n^2) parsing) and the skin cache without limit. */
+                if (existingIdx === null && !this._lmTeamRoom()) {
+                    continue;
+                }
+
+                var activeNick =
+                    nick ||
+                    (
+                        existingIdx !== null
+                            ? this.teamPlayers[
+                                existingIdx
+                            ].nick
+                            : ""
+                    );
+
+                var activeSkin =
+                    customSkin ||
+                    pSkin ||
+                    (
+                        existingIdx !== null
+                            ? this.teamPlayers[
+                                existingIdx
+                            ].skinURL
+                            : ""
+                    );
+
+                var activeColor =
+                    customColor ||
+                    pColor ||
+                    "#000000";
+
+                if (activeSkin) {
+                    if (activeNick) {
+                        this.cacheCustomSkin(
+                            activeNick,
+                            activeColor,
+                            activeSkin
+                        );
+                    }
+
+                    if (existingIdx !== null) {
+                        this.teamPlayers[
+                            existingIdx
+                        ].skinURL =
+                            activeSkin;
+
+                        if (
+                            !activeNick &&
+                            this.teamPlayers[
+                                existingIdx
+                            ].nick
+                        ) {
+                            this.cacheCustomSkin(
+                                this.teamPlayers[
+                                    existingIdx
+                                ].nick,
+                                activeColor,
+                                activeSkin
+                            );
+                        }
+                    }
+                }
+
+                if (existingIdx !== null) {
+                    if (nick !== undefined) {
+                        this.teamPlayers[
+                            existingIdx
+                        ].nick = nick;
+                    }
+
+                    if (activeSkin) {
+                        this.teamPlayers[
+                            existingIdx
+                        ].skinURL =
+                            activeSkin;
+                    }
+
+                    if (
+                        posX !== undefined &&
+                        posY !== undefined
+                    ) {
+                        this.teamPlayers[
+                            existingIdx
+                        ].setPosition(posX, posY);
+                    }
+
+                    if (mass !== undefined) {
+                        this.teamPlayers[
+                            existingIdx
+                        ].mass = mass;
+                    }
+
+                    if (isAlive !== undefined) {
+                        this.teamPlayers[
+                            existingIdx
+                        ].alive = isAlive;
+                    }
+
+                    /* Colours were parsed but never stored, so minimap dots used a leftover fillStyle. */
+                    if (pColor || customColor) {
+                        this.teamPlayers[
+                            existingIdx
+                        ].setColor(pColor || customColor, customColor);
+                    }
+
+                    /* updateTeamPlayers() kills entries older than 2 s; mark this one fresh. */
+                    this.teamPlayers[
+                        existingIdx
+                    ].updateTime = Date.now();
+
+                    /* Same target tracking as opcode 30: without it a target that only
+                     * arrives through PPv7 kept its first position and status. */
+                    if (this.targeting && this.targetID && playerID === this.targetID) {
+                        var _lmTp = this.teamPlayers[existingIdx];
+                        if (isAlive === false) {
+                            if (this.targetStatus !== 2) this.setTargetStatus(2);
+                        } else if (posX !== undefined && _lmTp.alive) {
+                            this.updateTarget(_lmTp.nick, _lmTp.skinURL, _lmTp.x, _lmTp.y, _lmTp.mass, _lmTp.color, _lmTp.lbgpi);
+                        }
+                    }
+
+                    /*
+                     * PPv7 flag 8 carries the sender's map-orientation
+                     * fingerprint (bgpi) for Legend Mod.
+                     *
+                     * Keep .quadrant for compatibility with anything
+                     * external that may inspect it, but lbgpi is the value
+                     * consumed by updatevnr().
+                     */
+                    if (quadrant !== undefined) {
+                        this.teamPlayers[
+                            existingIdx
+                        ].quadrant =
+                            quadrant;
+
+                        if (
+                            quadrant >= 0 &&
+                            quadrant <= 3
+                        ) {
+                            this.teamPlayers[
+                                existingIdx
+                            ].lbgpi =
+                                quadrant;
+                        }
+                    }
+                } else if (activeNick) {
+                    var skinName =
+                        ":party" ===
+                            this.gameMode
+                            ? activeNick +
+                            activeColor
+                            : activeNick;
+
+                    /** @type {LmTeamMate} */
+                    var map: LmTeamMate =
+                        new (minimapCell as unknown as new (envId: string | number, cb: string, i: string, s: string) => minimapCell)(
+                            playerID,
+                            activeNick,
+                            skinName,
+                            activeSkin || ""
+                        );
+
+                    if (
+                        posX !== undefined &&
+                        posY !== undefined
+                    ) {
+                        map.setPosition(posX, posY);
+                    }
+
+                    if (mass !== undefined) {
+                        map.mass = mass;
+                    }
+
+                    if (isAlive !== undefined) {
+                        map.alive = isAlive;
+                    }
+
+                    map.setColor(pColor || customColor, customColor);
+
+                    map.updateTime = Date.now();
+
+                    /*
+                     * New teammate: initialise orientation immediately.
+                     *
+                     * Do NOT transform map.x/map.y here.  These coordinates
+                     * are the reference coordinates sent by the teammate.
+                     * updatevnr() rotates OUR local Agar.io world into that
+                     * reference frame.
+                     */
+                    if (quadrant !== undefined) {
+                        map.quadrant =
+                            quadrant;
+
+                        if (
+                            quadrant >= 0 &&
+                            quadrant <= 3
+                        ) {
+                            map.lbgpi =
+                                quadrant;
+                        }
+                    }
+
+                    this.teamPlayers.push(
+                        map
+                    );
+                }
+            }
+
+            if (malformed) {
+                console.warn(
+                    "[Relay] Rejected malformed PPv7 packet"
+                );
+            }
+        },
+        /* ─── §4.15 Delta/SLG Protocol ─── */
+        requestQuadrant(targetPlayerID) {
+            var ws = window.ogarioWS || (this.isSocketOpen() ? this.socket : null);
+            if (ws && ws.readyState === 1 && this.playerID) {
+                var buffer = new ArrayBuffer(3);
+                var view = new DataView(buffer);
+                view.setUint8(0, 41);
+                view.setUint16(1, targetPlayerID & 0xFFFF, true);
+                ws.send(buffer);
+            }
+        },
+        readQuadrantRequest(view) {
+            if (view.byteLength < 3) return;
+            var requesterID = view.getUint16(1, true);
+            /* the minimap (which refreshes currentSector) is skipped while the tab is hidden */
+            if (document.hidden && typeof this.calculateMapSector === 'function') {
+                /* the player you control (as the team position, lmMyPosition), not playerX/Y: the
+                 * camera, between the players with "View on middle of the players" */
+                var _lmQp = (typeof lmPlayerPoint === 'function' && lmPlayerPoint(false, false, { x: 0, y: 0, mass: 0 })) || { x: ogario.playerX, y: ogario.playerY };
+                this.currentSector = this.calculateMapSector(_lmQp.x, _lmQp.y, true);
+            }
+            var myQuadrantStr = this.currentSector || '';
+            var quadChar = myQuadrantStr.charCodeAt(0) || 65;
+            var quadNum = parseInt(myQuadrantStr.slice(1)) || 1;
+            var quadrantCode = ((quadChar - 65) * 5 + (quadNum - 1)) & 0xFF;
+
+            var ws = window.ogarioWS || (this.isSocketOpen() ? this.socket : null);
+            if (ws && ws.readyState === 1 && this.playerID) {
+                var buffer = new ArrayBuffer(6);
+                var respView = new DataView(buffer);
+                respView.setUint8(0, 42);
+                respView.setUint16(1, this.playerID & 0xFFFF, true);
+                respView.setUint16(3, requesterID, true);
+                respView.setUint8(5, quadrantCode);
+                ws.send(buffer);
+            }
+        },
+        readQuadrantResponse(view) {
+            if (view.byteLength < 6) return;
+            var senderID = view.getUint16(1, true);
+            var receiverID = view.getUint16(3, true);
+            var quadrantCode = view.getUint8(5);
+            var qRow = String.fromCharCode(65 + Math.floor(quadrantCode / 5));
+            var qCol = (quadrantCode % 5) + 1;
+            var sectorStr = qRow + qCol;
+            var idx = this.checkPlayerID(senderID);
+            if (idx !== null && this.teamPlayers[idx]) {
+                this.teamPlayers[idx].quadrant = sectorStr;
+            }
+        },
+        /* Team wave counters for Copy debug info (no IDs or positions in them) */
+        lmWaveStats() {
+            return this._lmWaveStats || (this._lmWaveStats = {
+                received: 0, shown: 0, rendered: 0, expired: 0, ownEcho: 0, duplicate: 0,
+                noMap: 0, malformed: 0, sent: 0, notSent: 0, route: ''
+            });
+        },
+        /* Offset from our world coordinates to the ones a wave carries: the map centre is 0, as
+         * Delta sends them (it centres every map on its border: the stage coordinates of
+         * Stage.mouseWorldX) and as opcode 30 does on agar.io and private servers (map offset).
+         * The Expanding Land border is centred on 0, but there the map offset is half the map
+         * size (a corner origin for the minimap): waves landed half a map away from Delta's, and
+         * moved when the map grew between sending and drawing. */
+        lmWaveOffsetX() {
+            if (LM.isLegendWorld) {
+                var mx = (LM.mapMinX + LM.mapMaxX) / 2;
+                return Number.isFinite(mx) ? -mx : 0;
+            }
+            return ogario.mapOffsetX || 0;
+        },
+        lmWaveOffsetY() {
+            if (LM.isLegendWorld) {
+                var my = (LM.mapMinY + LM.mapMaxY) / 2;
+                return Number.isFinite(my) ? -my : 0;
+            }
+            return ogario.mapOffsetY || 0;
+        },
+        /* World units per unit of our centred coordinates (axis 0 = x, 1 = y). Every agar.io
+         * connection has its own map scale (full borders 14073..14211 wide), so the same spot is
+         * up to 35 units apart in two teammates' centred coordinates. Team positions (opcode 30)
+         * and waves (opcode 45) go out in world units, the full map 14142.1 wide as Delta sends
+         * them, and come back divided by our own scale. 1 on private servers, on Expanding Land
+         * and before the full border (LM._lmBorderKX/KY, see _lmApplyFullBorder). */
+        lmTeamScale(axis) {
+            var k = axis ? LM._lmBorderKY : LM._lmBorderKX;
+            return !LM.isLegendWorld && Number.isFinite(k) && k > 0 ? k : 1;
+        },
+        /* An opcode 30 position in world units, as integers whose sum is even: x is rounded to
+         * the nearer of its two neighbours that gives that (less than 1 unit off, the old code
+         * truncated up to 1). Older builds send this connection's own units with no such rule,
+         * so the receiver can tell them apart (lmTeamWorldIn) without a change of the packet.
+         * The position is where you are (lmMyPosition, the player you control), as getPlayerX()
+         * plus mapOffsetX: teammates put you there on their minimap, not at your camera.
+         * Returns that position (its mass goes into the same packet). */
+        lmTeamWorldOut(view) {
+            /* sent only while connected: window.legendmod exists (lmMyPosition is null only without it) */
+            var me = /** @type {LmPlayerPoint} */ ((lmMyPosition()) as LmPlayerPoint);
+            var wx = (me.x + ogario.mapOffsetX) * this.lmTeamScale(0);
+            var x = Math.round(wx), y = Math.round((me.y + ogario.mapOffsetY) * this.lmTeamScale(1));
+            if ((x + y) & 1) x += wx >= x ? 1 : -1;
+            view.setInt32(5, x, true);
+            view.setInt32(9, y, true);
+            return me;
+        },
+        /* Does this teammate send world units? One odd sum marks an older build for good (its
+         * positions stay as they always were); 6 even sums in a row from different positions
+         * mark a world-unit sender (an older build gets there by chance once in 64, and only
+         * until its next odd sum). Stored on the teammate: -1 older build, 1..6 even so far. */
+        lmTeamWorldIn(tm, x, y) {
+            if ((x + y) & 1) tm._lmTeamWorld = -1;
+            else if (tm._lmTeamWorld !== -1 && (x !== tm._lmTeamWX || y !== tm._lmTeamWY)) {
+                tm._lmTeamWX = x;
+                tm._lmTeamWY = y;
+                /* undefined (nothing counted yet) compares false, as meant */
+                if (!(/** @type {number} */ ((tm._lmTeamWorld) as number) >= 6)) tm._lmTeamWorld = (tm._lmTeamWorld || 0) + 1;
+            }
+            return /** @type {number} */ ((tm._lmTeamWorld) as number) >= 6;
+        },
+        /* Own echo or a second delivery of the same wave (8 recent ones of each, no allocation).
+         * Our echo is a wave we sent in the last 5 s, same type and point, with our ID in it
+         * (both fields, or the 32-bit ID of the old ogario layout). The ID alone is not enough:
+         * Delta's playerID is the ID of a tab and its userID the ID of its connection, and a
+         * remote playerID equal to ours dropped that player's waves. */
+        lmWaveSeen(userID, playerID, type, x, y, now) {
+            var st = this.lmWaveStats(), i, r;
+            var sent = this._lmWaveSent || [];
+            for (i = 0; i < sent.length; i++) {
+                r = sent[i];
+                if (now - r.t < 5000 && r.type === type && r.x === x && r.y === y && userID === r.lo && (playerID === r.lo || playerID === r.hi)) {
+                    st.ownEcho++;
+                    return true;
+                }
+            }
+            /* the same packet again within 1 s (more than one relay socket delivering it) */
+            var seen = this._lmWaveRecv || (this._lmWaveRecv = []);
+            for (i = 0; i < seen.length; i++) {
+                r = seen[i];
+                if (now - r.t < 1000 && r.u === userID && r.p === playerID && r.type === type && r.x === x && r.y === y) {
+                    st.duplicate++;
+                    return true;
+                }
+            }
+            if (seen.length < 8) seen.push({ u: 0, p: 0, type: 0, x: 0, y: 0, t: 0 });
+            r = seen[(this._lmWaveRecvN = ((this._lmWaveRecvN || 0) + 1) % seen.length)];
+            r.u = userID; r.p = playerID; r.type = type; r.x = x; r.y = y; r.t = now;
+            return false;
+        },
+        /* Colour of the sender: its teammate entry by playerID (Delta tab, or our 16-bit ID), the
+         * 32-bit ID of the old layout, or the one teammate with these low 16 bits. */
+        lmWaveSenderIndex(playerID, id32) {
+            var idx = this.checkPlayerID(playerID);
+            if (idx === null) idx = this.checkPlayerID(id32);
+            if (idx !== null || !playerID) return idx;
+            for (var i = 0, found = null; i < this.teamPlayers.length; i++) {
+                var id = this.teamPlayers[i] && this.teamPlayers[i].id;
+                if (typeof id === 'number' && (id & 0xFFFF) === playerID) {
+                    if (found !== null) return null;
+                    found = i;
+                }
+            }
+            return found;
+        },
+        readWavePing(view) {
+            /* Delta's wave (opcode 45). window.LM is only a UI stub and had no addWave, so
+             * received waves were never drawn. Our own echo is skipped: sendTeamWave already
+             * drew it. */
+            var st = this.lmWaveStats();
+            st.received++;
+            window._lmWavesReceived = (window._lmWavesReceived || 0) + 1;
+            if (!view || view.byteLength < 14) {
+                st.malformed++;
+                return;
+            }
+            var userID = view.getUint16(1, true);
+            var playerID = view.getUint16(3, true);
+            var type = view.getUint8(5);
+            var wx = view.getInt32(6, true);
+            var wy = view.getInt32(10, true);
+            var lm = window.legendmod;
+            if (!lm || !lm.sendWaves || !Array.isArray(lm.Waves)) return;
+            if (this.lmWaveSeen(userID, playerID, type, wx, wy, Date.now())) return;
+            /* no border yet on this server (connecting, or just switched): the offset is not
+             * known and the wave can still be one from the room we left */
+            if (!LM.mapOffsetFixed) {
+                st.noMap++;
+                return;
+            }
+            /** @type {string | null} */
+            var color: string | null = '#00e6ff';
+            var idx = this.lmWaveSenderIndex(playerID, view.getUint32(1, true));
+            if (idx !== null && this.teamPlayers[idx] && this.teamPlayers[idx].color) color = this.teamPlayers[idx].color;
+            /* hex only: anything else threw in the wave gradient and dropped whole frames */
+            if (typeof color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(color)) color = '#00e6ff';
+            /* world units (Delta and this build, lmTeamScale), except from a teammate whose
+             * positions show an older build (lmTeamWorldIn): its waves are in its own units */
+            var old = idx !== null && this.teamPlayers[idx] && this.teamPlayers[idx]._lmTeamWorld === -1;
+            var x = (old ? wx : wx / this.lmTeamScale(0)) - this.lmWaveOffsetX();
+            var y = (old ? wy : wy / this.lmTeamScale(1)) - this.lmWaveOffsetY();
+            if (lm.Waves.length > 30) lm.Waves.splice(0, lm.Waves.length - 30);
+            lm.sendWaves(x, y, color, 1000, 'wave:' + playerID, false);
+            /* counted once when drawn and once when it expires (drawWaves) */
+            lm.Waves[lm.Waves.length - 1]._lmTeam = 1;
+            st.shown++;
+            /* typed pings (5..8): also a short-lived label and minimap marker */
+            if (this.lmPingLabel(type)) this.addLmPing(x, y, type, color);
+        },
+        /* Typed team pings: fixed labels chosen by type (network text is never shown) */
+        lmPingLabel(type) {
+            switch (type) {
+                case 5: return lmT('game1.ping.help');
+                case 6: return lmT('game1.ping.danger');
+                case 7: return lmT('game1.ping.goHere');
+                case 8: return lmT('game1.ping.virusHere');
+            }
+            return null;
+        },
+        addLmPing(x, y, type, color) {
+            var lm = window.legendmod;
+            var label = this.lmPingLabel(type);
+            if (!lm || !label || !Number.isFinite(x) || !Number.isFinite(y)) return;
+            if (typeof color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(color)) color = '#00e6ff';
+            var list = lm._lmPings || (lm._lmPings = []);
+            list.push({ x: x, y: y, type: type, label: label, color: color, time: Date.now() });
+            if (list.length > 20) list.splice(0, list.length - 20);
+        },
+        /* The world point a ping or wave marks: the cursor, moved in along its direction from the
+         * screen centre when it lies off the screen. The phone joystick aims with a far synthetic
+         * mouse (thumb offset times its sensitivity), thousands of units off screen and often
+         * outside the map; a mouse on the screen is never moved. */
+        lmMarkerPoint() {
+            var lm = window.legendmod, x = lm.cursorX, y = lm.cursorY, dr = window.drawRender;
+            if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+            var s = lm.viewScale, hw = lm.canvasWidth * 0.5, hh = lm.canvasHeight * 0.5;
+            if (!(Math.abs(s) > 0.000001) || !(hw > 0) || !(hh > 0) || !dr || !Number.isFinite(dr.camX) || !Number.isFinite(dr.camY)) return [x, y];
+            var dx = (x - dr.camX) * s, dy = (y - dr.camY) * s, k = Math.max(Math.abs(dx) / hw, Math.abs(dy) / hh);
+            if (!(k > 1)) return [x, y];
+            k /= 0.9;
+            return [dr.camX + dx / k / s, dr.camY + dy / k / s];
+        },
+        /* hk-ping*: wave + label at the cursor, sent to teammates as opcode 45 with the type */
+        sendTeamPing(type) {
+            var lm = window.legendmod;
+            if (!lm || !lm.sendWaves || !Array.isArray(lm.Waves) || !this.lmPingLabel(type)) return;
+            var now = Date.now();
+            if (this._lmLastPing && now - this._lmLastPing < 500) return;
+            var at = this.lmMarkerPoint();
+            if (!at) return;
+            var x = at[0], y = at[1];
+            this._lmLastPing = now;
+            var color = (typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.color) || defaultSettings.splitRangeColor;
+            if (typeof color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(color)) color = '#00e6ff';
+            if (lm.Waves.length > 30) lm.Waves.splice(0, lm.Waves.length - 30);
+            lm.sendWaves(x, y, color, 1000, 'wave:self', false);
+            this.addLmPing(x, y, type, color);
+            try {
+                this.sendWavePing(x + this.lmWaveOffsetX(), y + this.lmWaveOffsetY(), type);
+            } catch (e) { }
+        },
+        drawLmPingsMiniMap(ctx, offX, offY, scale) {
+            var list = LM._lmPings, now = Date.now();
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = 'bold 10px sans-serif';
+            for (var i = 0; i < list.length; i++) {
+                var p = list[i], age = now - p.time;
+                if (age > 4000 || age < 0) continue;
+                var px = (p.x + offX) * scale, py = (p.y + offY) * scale;
+                ctx.globalAlpha = age < 3000 ? 1 : (4000 - age) / 1000;
+                ctx.strokeStyle = p.color;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(px, py, 4 + (age % 1000) / 200, 0, this.pi2, false);
+                ctx.stroke();
+                ctx.fillStyle = p.color;
+                ctx.fillText(p.label.charAt(0), px, py - 11);
+            }
+            ctx.restore();
+        },
+        /* hk-wave: show a wave at the cursor and send it to teammates (Legend Mod and Delta) */
+        sendTeamWave() {
+            var lm = window.legendmod;
+            if (!lm || !lm.sendWaves || !Array.isArray(lm.Waves)) return;
+            var now = Date.now();
+            if (this._lmLastWave && now - this._lmLastWave < 300) return;
+            var at = this.lmMarkerPoint();
+            if (!at) return;
+            this._lmLastWave = now;
+            var x = at[0], y = at[1];
+            lm.sendWaves(x, y, defaultSettings.splitRangeColor || '#00e6ff', 1000, 'wave:self', false);
+            try {
+                this.sendWavePing(x + this.lmWaveOffsetX(), y + this.lmWaveOffsetY(), 4);
+            } catch (e) { }
+        },
+        /* An open way to the team relay. The relay wrapper (standby-server) always says it is open
+         * and queues what it cannot send yet, so a wave sent while its socket reconnects arrived
+         * seconds later: it is open only when one of its sockets is. Otherwise our own socket, but
+         * not in private mode, where that socket is not the relay that gave us our ID. */
+        lmWaveRoute() {
+            var r = window.ogarioWS, st = this.lmWaveStats();
+            if (r) {
+                var open = r.readyState === 1;
+                if (open && r.isFake && Array.isArray(r.sockets)) {
+                    open = false;
+                    for (var i = 0; i < r.sockets.length; i++) {
+                        if (r.sockets[i] && typeof r.sockets[i] === 'object' && r.sockets[i].readyState === 1) open = true;
+                    }
+                }
+                if (open) {
+                    st.route = 'relay';
+                    return r;
+                }
+            }
+            if (this.socket && this.socket !== r && this.isSocketOpen()) {
+                st.route = 'socket';
+                return this.socket;
+            }
+            st.route = 'none';
+            return null;
+        },
+        sendWavePing(wx, wy, type) {
+            var st = this.lmWaveStats();
+            /* a practice arena position is not on any server: teammates must not see it */
+            var ws = window.LMPractice && window.LMPractice.on ? null : this.lmWaveRoute();
+            if (!ws || !this.playerID) {
+                st.notSent++;
+                return false;
+            }
+            var lo = this.playerID & 0xFFFF;
+            var buffer = new ArrayBuffer(14);
+            var view = new DataView(buffer);
+            view.setUint8(0, 45);
+            view.setUint16(1, lo, true);
+            view.setUint16(3, lo, true);
+            view.setUint8(5, type || 0);
+            /* wx, wy: our centred coordinates, sent in world units (lmTeamScale) */
+            view.setInt32(6, Math.round(wx * this.lmTeamScale(0)), true);
+            view.setInt32(10, Math.round(wy * this.lmTeamScale(1)), true);
+            try { ws.send(buffer); } catch (e) {
+                st.notSent++;
+                return false;
+            }
+            st.sent++;
+            /* remembered to know its echo (lmWaveSeen), with the ID it was sent with */
+            var sent = this._lmWaveSent || (this._lmWaveSent = []);
+            if (sent.length < 8) sent.push({ lo: 0, hi: 0, type: 0, x: 0, y: 0, t: 0 });
+            var rec = sent[(this._lmWaveSentN = ((this._lmWaveSentN || 0) + 1) % sent.length)];
+            rec.lo = lo; rec.hi = (this.playerID >>> 16) & 0xFFFF; rec.type = view.getUint8(5);
+            rec.x = view.getInt32(6, true); rec.y = view.getInt32(10, true); rec.t = Date.now();
+            return true;
+        },
+        /* ─── §4.16 Player State Sync ─── */
+        sendPlayerState(state) {
+            /* Practice arena (LMexpress/modules/practice.js): its spawns and deaths are not the team's business */
+            if (window.LMPractice && window.LMPractice.on) return;
+            if (this.isSocketOpen()) {
+                var view = this.createView(1);
+                view.setUint8(0, state);
+                this.sendBuffer(view);
+            }
+        },
+        sendPlayerSpawn() {
+            this.sendPlayerState(1);
+        },
+        sendPlayerDeath() {
+            this.sendPlayerState(2);
+        },
+        sendPlayerJoin() {
+            this.sendPlayerState(3);
+        },
+        sendPlayerData(offset, name, str) {
+            if (this[name] !== null && this[name] === str) {
+                return;
+            }
+            if (this.isSocketOpen()) {
+                this.sendBuffer(this.strToBuff(offset, str));
+                this[name] = str;
+            }
+        },
+        sendPlayerNick() {
+            this.sendPlayerData(10, 'lastSentNick', ogarcopythelb.nick);
+        },
+        sendPlayerClanTag() {
+            this.sendPlayerData(11, 'lastSentClanTag', ogarcopythelb.clanTag);
+        },
+        sendPlayerSkinURL() {
+            this.sendPlayerData(12, 'lastSentSkinURL', ogarcopythelb.skinURL);
+        },
+        sendPlayerCustomColorn() {
+            this.sendPlayerData(13, 'lastSentCustomColor', ogarcopythelb.color);
+        },
+        sendPlayerColor() {
+            if (this.isSocketOpen() && ogario.playerColor) {
+                this.sendBuffer(this.strToBuff(14, ogario.playerColor));
+            }
+        },
+        sendPartyToken() {
+            this.setParty();
+            this.sendPlayerData(15, 'lastSentPartyToken', this.partyToken);
+        },
+        sendServerToken() {
+            var serverToken = this.serverToken;
+            if (this.tokenNeedToBtoa) {
+                /* btoa takes Latin-1 only and threw for other characters (sendPartyData stopped here):
+                 * those go as UTF-8; a token btoa takes is sent exactly as before */
+                try { serverToken = btoa(serverToken); } catch (eB) {
+                    try { serverToken = btoa(unescape(encodeURIComponent(serverToken))); } catch (eU) { serverToken = ''; }
+                }
+            }
+            this.sendPlayerData(16, 'lastSentServerToken', serverToken);
+        },
+        /*sendServerToken() {
+            let serverToken;
+            if (this.tokenNeedToBtoa && !this.serverToken.includes('agario.miniclippt.com')) {
+                serverToken = btoa(this.serverToken);
+            } 
+            else if (this.serverToken.includes('agario.miniclippt.com')) {
+            const match = this.serverToken.match(/-([a-z]+-[a-z]+-\d)\./);
+            if (match) {
+                serverToken = match[1];
+            } 
+            else {
+                // Handle case where regex does not match
+                serverToken = this.serverToken;
+                }
+            } 
+            else {
+                serverToken = this.serverToken;
+            }
+            console.log("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLM, " Chat serverToken: ", serverToken);
+            this.sendPlayerData(16, 'lastSentServerToken', serverToken);
+        },*/
+        sendServerJoin() {
+            this.sendServerToken();
+            this.sendPlayerJoin();
+        },
+        sendServerRegion() {
+            if (this.region) {
+                var region = this.region.split('-');
+                if (this.isSocketOpen()) {
+                    this.sendBuffer(this.strToBuff(17, region[0]));
+                }
+            }
+        },
+        sendServerGameMode() {
+            var gamemode = 'FFA';
+            switch (this.gameMode) {
+                case ':battleroyale':
+                    gamemode = 'BTR';
+                    break;
+                case ':teams':
+                    gamemode = 'TMS';
+                    break;
+                case ':experimental':
+                    gamemode = 'EXP';
+                    break;
+                case ':party':
+                    gamemode = 'PTY';
+            }
+            if (this.isSocketOpen()) {
+                this.sendBuffer(this.strToBuff(18, gamemode));
+            }
+        },
+        sendServerData() {
+            if (this.skipServerData) {
+                this.skipServerData = false;
+                return;
+            }
+            this.region = $('#region').val();
+            this.gameMode = $('#gamemode').val();
+            this.sendServerRegion();
+            this.sendServerGameMode();
+        },
+        sendDeltaRoom() {
+            var ws = window.ogarioWS || (this.isSocketOpen() ? this.socket : null);
+            if (!ws || ws.readyState !== 1) return;
+            var serverToken = (this.serverToken || $("#server-token").val() || '').substring(0, 255);
+            var clanTag = (ogarcopythelb.clanTag || '').substring(0, 255);
+            var region = (this.region || $('#region').val() || '').substring(0, 255);
+            var gamemode = (this.gameMode || $('#gamemode').val() || '').substring(0, 255);
+            var partyToken = (this.partyToken || '').substring(0, 255);
+
+            /**
+             * @param {string} str
+             * @param {DataView} view
+             * @param {number} offset
+             */
+            function writeUTF16Len(str: string, view: DataView, offset: number) {
+                view.setUint8(offset++, str.length & 0xFF);
+                for (var i = 0; i < str.length; i++) {
+                    view.setUint16(offset, str.charCodeAt(i), true);
+                    offset += 2;
+                }
+                return offset;
+            }
+
+            var size = 1 + (1 + serverToken.length * 2) + (1 + clanTag.length * 2) + (1 + region.length * 2) + (1 + gamemode.length * 2) + (1 + partyToken.length * 2);
+            var buffer = new ArrayBuffer(size);
+            var view = new DataView(buffer);
+            view.setUint8(0, 9); // Opcode 9: Delta room registration
+            var off = 1;
+            off = writeUTF16Len(serverToken, view, off);
+            off = writeUTF16Len(clanTag, view, off);
+            off = writeUTF16Len(region, view, off);
+            off = writeUTF16Len(gamemode, view, off);
+            off = writeUTF16Len(partyToken, view, off);
+            ws.send(buffer);
+        },
+        sendPartyData() {
+            this.sendPlayerClanTag();
+            this.sendPlayerSkinURL();
+            this.sendPlayerCustomColorn();
+            this.sendPartyToken();
+            this.sendServerToken();
+            this.sendPlayerNick();
+            this.sendDeltaRoom();
+            //
+            if (window._lmRecLive && window.RecordedArenasSpecifications[window.temporaryRecordedProtocol]) {
+                window.RecordedArenasSpecifications[window.temporaryRecordedProtocol][3] = application.lastSentNick
+            }
+            //
+        },
+        sendPlayerUpdate() {
+            if (window.LMPractice && window.LMPractice.on) return; /* practice arena: nothing for the team relay */
+            if (
+                !(
+                    this.isSocketOpen() ||
+                    window.ogarioWS
+                ) ||
+                !ogario.play ||
+                !this.playerID ||
+                !ogario.playerColor
+            ) {
+                return;
+            }
+
+            var nick =
+                String(
+                    ogarcopythelb.nick || ""
+                );
+
+            var skinURL =
+                String(
+                    ogarcopythelb.skinURL || ""
+                );
+
+            var customColor =
+                String(
+                    ogarcopythelb.color || ""
+                );
+
+            var playerColor =
+                String(
+                    ogario.playerColor || ""
+                );
+
+            var strings = [
+                nick,
+                skinURL,
+                customColor,
+                playerColor
+            ];
+
+            var bufferSize = 5;
+
+            for (
+                var stringIndex = 0;
+                stringIndex <
+                strings.length;
+                stringIndex++
+            ) {
+                bufferSize +=
+                    strings[stringIndex]
+                        .length *
+                    2 +
+                    2;
+            }
+
+            var view =
+                this.createView(
+                    bufferSize
+                );
+
+            view.setUint8(0, 20);
+
+            view.setUint32(
+                1,
+                this.playerID,
+                true
+            );
+
+            var offset = 5;
+
+            /** @param {string} str */
+            function encode(str: string) {
+                for (
+                    var length = 0;
+                    length < str.length;
+                    length++
+                ) {
+                    view.setUint16(
+                        offset,
+                        str.charCodeAt(length),
+                        true
+                    );
+
+                    offset += 2;
+                }
+
+                view.setUint16(
+                    offset,
+                    0,
+                    true
+                );
+
+                offset += 2;
+            }
+
+            encode(nick);
+            encode(skinURL);
+            encode(customColor);
+            encode(playerColor);
+
+            this.sendBuffer(view);
+        },
+        sendPlayerPosition() {
+            /* a practice arena position is not on any server: teammates must not see it */
+            if (window.LMPractice && window.LMPractice.on) return;
+            if (this.isSocketOpen() && (ogario.play || LM.playerCellsMulti.length) && this.playerID) {
+                const view = this.createView(17);
+                view.setUint8(0, 30);
+                view.setUint32(1, this.playerID, true);
+
+                /* x, y at 5 and 9: world units (lmTeamWorldOut); the mass at 13 is the mass of
+                 * the player whose position that is (a multibox unit you control: its own) */
+                var me = this.lmTeamWorldOut(view);
+
+                if (me && typeof me.mass === 'number') {
+                    view.setUint32(13, me.mass, true);
+                } else if (typeof ogario.playerMass !== 'undefined') {
+                    view.setUint32(13, ogario.playerMass, true);
+                } else {
+                    view.setUint32(13, this.playerMass, true);
+                }
+                this.sendBuffer(view);
+            }
+        },
+        sendChatInvisibleData(dataObj) {
+            if (!window.legendmod || typeof window.legendmod.sendMessage !== 'function') return;
+            /* Opcode 99 chat is not part of the agar.io protocol (chat 99 is already skipped
+             * there), and Sigmally/Senpa would read the raw byte as another opcode. */
+            if (window.legendmod.integrity || window.legendmod.serverType === 'sigmally' || window.legendmod.serverType === 'senpa') return;
+            var encodedText = window.encodeLMInvisibleData(dataObj);
+            if (!encodedText) return;
+            try {
+                var view = application.createView(4 + 2 * encodedText.length);
+                view.setUint8(0, 99);
+                view.setUint8(1, 0);
+
+                for (var length = 0; length < encodedText.length; length++) {
+                    view.setUint16(
+                        2 + length * 2,
+                        encodedText.charCodeAt(length),
+                        true
+                    );
+                }
+
+                view.setUint16(2 + encodedText.length * 2, 0, true);
+                window.legendmod.sendMessage(view);
+            } catch (err) { }
+        },
+        sendSocket3Info(type, message) {
+            var temp = {
+                com: "info",
+                com2: type,
+                id: window.unescape(window.encodeURIComponent(application.lastSentNick)),
+                x: message,
+            };
+            if (Socket3 && Socket3.readyState === 1) {
+                try {
+                    Socket3.send(JSON.stringify({
+                        "toH": $("#server-token").val() + "3",
+                        "msg": temp
+                    }));
+                } catch (e) { }
+            }
+            this.sendChatInvisibleData(temp);
+        },
+        sendSocket3Position() {
+            if (ogario.play) {
+                /* where you are and that player's mass (lmMyPosition), not the camera; the
+                 * frame of getPlayerX/Y (mapOffsetX/Y added), as teammates set it on their minimap */
+                var me = lmMyPosition();
+                var temp = {
+                    com: "pos",
+                    id: window.unescape(window.encodeURIComponent(application.lastSentNick)),
+                    x: me ? me.x + ogario.mapOffsetX : application.getPlayerX(),
+                    y: me ? me.y + ogario.mapOffsetY : application.getPlayerY(),
+                    mass: me ? me.mass : application.getMass()
+                };
+                if (Socket3 && Socket3.readyState === 1) {
+                    try {
+                        Socket3.send(JSON.stringify({
+                            "toH": $("#server-token").val() + "3",
+                            "msg": temp
+                        }));
+                    } catch (e) { }
+                }
+                this.sendChatInvisibleData(temp);
+            }
+        },
+        /* ─── §4.17 Team Player Tracking ─── */
+        checkPlayerID(id) {
+            if (id) {
+                for (let length = 0; length < this.teamPlayers.length; length++) {
+                    if (this.teamPlayers[length] && this.teamPlayers[length].id === id) {
+                        return length;
+                    }
+                }
+            }
+            return null;
+        },
+        checkPlayerNick(nick) {
+            if (nick)
+                for (var length = 0; length < this.teamPlayers.length; length++)
+                    if (this.teamPlayers[length] && this.teamPlayers[length].nick === nick) return length;
+            return null;
+        },
+        checkPlayerChat(message) {
+            if (message)
+                for (var length = 0; length < this.teamPlayers.length; length++)
+                    if (this.teamPlayers[length].id === message) return length;
+            return null;
+        },
+        updateTeamPlayer(message) {
+            if (
+                !message ||
+                message.byteLength < 5
+            ) {
+                console.warn(
+                    "[Relay] Truncated team-player packet"
+                );
+                return;
+            }
+
+            var id =
+                message.getUint32(
+                    1,
+                    true
+                );
+
+            var offset = 5;
+
+            function readZeroTerminatedUTF16() {
+                var text = "";
+
+                while (
+                    offset + 1 <
+                    message.byteLength
+                ) {
+                    var codeUnit =
+                        message.getUint16(
+                            offset,
+                            true
+                        );
+
+                    offset += 2;
+
+                    if (codeUnit === 0) {
+                        return text;
+                    }
+
+                    text +=
+                        String.fromCharCode(
+                            codeUnit
+                        );
+                }
+
+                return null;
+            }
+
+            var nick =
+                readZeroTerminatedUTF16();
+
+            var rawSkinUrl =
+                readZeroTerminatedUTF16();
+
+            var customColor =
+                readZeroTerminatedUTF16();
+
+            var defaultColor =
+                readZeroTerminatedUTF16();
+
+            if (
+                nick === null ||
+                rawSkinUrl === null ||
+                customColor === null ||
+                defaultColor === null
+            ) {
+                console.warn(
+                    "[Relay] Rejected unterminated team-player packet"
+                );
+                return;
+            }
+
+            var skinUrl =
+                this.checkSkinURL(
+                    rawSkinUrl
+                );
+
+            var skinName =
+                ":party" === this.gameMode
+                    ? nick + defaultColor
+                    : nick;
+
+            var userId =
+                this.checkPlayerID(id);
+
+            /* same teammate cap as readPpv7 */
+            if (userId === null && !this._lmTeamRoom()) {
+                return;
+            }
+
+            if (userId !== null) {
+                this.teamPlayers[
+                    userId
+                ].nick = nick;
+
+                this.teamPlayers[
+                    userId
+                ].skinID = skinName;
+
+                this.teamPlayers[
+                    userId
+                ].skinURL = skinUrl;
+
+                this.teamPlayers[
+                    userId
+                ].setColor(
+                    defaultColor,
+                    customColor
+                );
+            } else {
+                var map =
+                    new (minimapCell as unknown as new (envId: string | number, cb: string, i: string, s: string) => minimapCell)(
+                        id,
+                        nick,
+                        skinName,
+                        skinUrl
+                    );
+
+                map.setColor(
+                    defaultColor,
+                    customColor
+                );
+                /* last seen, for _lmTeamRoom (alive stays false until a position arrives) */
+                map.updateTime = Date.now();
+
+                this.teamPlayers.push(
+                    map
+                );
+            }
+
+            if (skinUrl && nick) {
+                this.cacheCustomSkin(
+                    nick,
+                    defaultColor ||
+                    "#000000",
+                    skinUrl
+                );
+            }
+        },
+        updateTeamPlayerPosition(message) {
+            var e = message.getUint32(1, true),
+                i = this.checkPlayerID(e);
+            if (null !== i) {
+                var s = message.getInt32(5, true),
+                    o = message.getInt32(9, true),
+                    a = message.getUint32(13, true);
+                if (a > 249999) return; //to stop the spammer
+                //if (a > 360000) return;
+                var n = this.teamPlayers[i];
+                /* world units back to our centred coordinates; an older build's as they come */
+                if (this.lmTeamWorldIn(n, s, o)) {
+                    s /= this.lmTeamScale(0);
+                    o /= this.lmTeamScale(1);
+                }
+                n.setPosition(s, o);
+                    n.mass = a,
+                    n.alive = true,
+                    n.updateTime = Date.now(),
+                    this.targeting && this.targetID && e === this.targetID && this.updateTarget(n.nick, n.skinURL, s, o, n.mass, n.color, n.lbgpi);
+            }
+        },
+        /*
+         * ═══════════════════════════════════════════════════════════════
+         * MAP ORIENTATION / MINIMAP COORDINATE SYNCHRONISATION
+         * ═══════════════════════════════════════════════════════════════
+         *
+         * Agar.io can expose equivalent worlds with X and/or Y mirrored.
+         *
+         * Legend Mod represents the four transformations as:
+         *
+         *     vnr 0 = [0, 0]   normal
+         *     vnr 1 = [1, 0]   mirror X
+         *     vnr 2 = [1, 1]   mirror X + Y
+         *     vnr 3 = [0, 1]   mirror Y
+         *
+         * IMPORTANT:
+         *
+         * window.legendmod.vector is a LOOKUP TABLE.
+         *
+         * It must never be modified to represent current state.
+         * The old implementation did:
+         *
+         *     var mat = vector[vnr];
+         *     mat[0] = ...
+         *
+         * which modifies the lookup-table row itself because arrays are
+         * references in JavaScript.  After several rotations, vector[] can
+         * therefore stop meaning [normal, X, XY, Y].
+         *
+         * The code below treats vector as immutable and changes ONLY vnr.
+         */
+
+        dematrix(mat) {
+            if (
+                !mat ||
+                mat.length < 2
+            ) {
+                return 0;
+            }
+
+            var flipX =
+                !!mat[0];
+
+            var flipY =
+                !!mat[1];
+
+            if (
+                !flipX &&
+                !flipY
+            ) {
+                return 0;
+            }
+
+            if (
+                flipX &&
+                !flipY
+            ) {
+                return 1;
+            }
+
+            if (
+                flipX &&
+                flipY
+            ) {
+                return 2;
+            }
+
+            return 3;
+        },
+
+        /*
+         * Return canonical flip state without trusting a possibly modified
+         * vector[] row left by old/hot-reloaded code.
+         */
+        _getRotationMatrix(vnr) {
+            switch (
+                Number(vnr)
+            ) {
+                case 1:
+                    return [
+                        true,
+                        false
+                    ];
+
+                case 2:
+                    return [
+                        true,
+                        true
+                    ];
+
+                case 3:
+                    return [
+                        false,
+                        true
+                    ];
+
+                case 0:
+                default:
+                    return [
+                        false,
+                        false
+                    ];
+            }
+        },
+
+        /*
+         * Restore the public vector lookup table to its canonical values.
+         *
+         * This also repairs a table already corrupted by the previous
+         * setvnr()/settechvnr() implementation during a hot reload.
+         */
+        _resetRotationVectorTable() {
+            window.legendmod.vector = [
+                [
+                    0,
+                    0
+                ],
+                [
+                    1,
+                    0
+                ],
+                [
+                    1,
+                    1
+                ],
+                [
+                    0,
+                    1
+                ]
+            ];
+        },
+
+        /*
+         * Change local world orientation to an ABSOLUTE vnr.
+         *
+         * Friend/minimap coordinates are deliberately NOT transformed.
+         * They are the external reference frame that our world must match.
+         */
+        _applyAbsoluteVnr(newVnr) {
+            newVnr =
+                Number(newVnr);
+
+            if (
+                !Number.isFinite(
+                    newVnr
+                ) ||
+                newVnr < 0 ||
+                newVnr > 3
+            ) {
+                return false;
+            }
+
+            newVnr =
+                newVnr | 0;
+
+            var oldVnr =
+                Number(
+                    window.legendmod.vnr
+                );
+
+            if (
+                !Number.isFinite(
+                    oldVnr
+                ) ||
+                oldVnr < 0 ||
+                oldVnr > 3
+            ) {
+                oldVnr = 0;
+            }
+
+            oldVnr =
+                oldVnr | 0;
+
+            var oldMat =
+                this._getRotationMatrix(
+                    oldVnr
+                );
+
+            var newMat =
+                this._getRotationMatrix(
+                    newVnr
+                );
+
+            /*
+             * Always repair the canonical public table before exposing
+             * the new vnr.
+             */
+            this._resetRotationVectorTable();
+
+            if (
+                oldVnr === newVnr
+            ) {
+                window.legendmod.vnr =
+                    newVnr;
+
+                return false;
+            }
+
+            /*
+             * Convert every LOCAL world-coordinate store from the old
+             * orientation into the new one.
+             *
+             * translateX/translateY are self-inverse, so an axis changes
+             * exactly when oldFlip XOR newFlip is true.
+             */
+            this._retranslateAllOnFlip(
+                oldMat[0],
+                oldMat[1],
+                newMat
+            );
+
+            window.legendmod.vnr =
+                newVnr;
+
+            return true;
+        },
+
+        /*
+         * Automatically align our local Agar.io orientation with the
+         * orientation reported by a teammate.
+         *
+         * b = teammate bgpi/lbgpi
+         *
+         * window.legendmod.bgpi = our own RAW Agar.io quadrant fingerprint.
+         *
+         * The necessary transform is simply whether sender and receiver
+         * disagree on the horizontal and/or vertical half of the map.
+         */
+        setvnr(b) {
+            b =
+                Number(b);
+
+            var own =
+                Number(
+                    window.legendmod.bgpi
+                );
+
+            if (
+                !Number.isFinite(b) ||
+                b < 0 ||
+                b > 3 ||
+                !Number.isFinite(own) ||
+                own < 0 ||
+                own > 3
+            ) {
+                return false;
+            }
+
+            b =
+                b | 0;
+
+            own =
+                own | 0;
+
+            /*
+             * Quadrants from calculatebgpi():
+             *
+             *     0 = right / top
+             *     1 = left  / top
+             *     2 = left  / bottom
+             *     3 = right / bottom
+             */
+            var friendIsLeft =
+                (
+                    b === 1 ||
+                    b === 2
+                );
+
+            var ownIsLeft =
+                (
+                    own === 1 ||
+                    own === 2
+                );
+
+            var friendIsBottom =
+                (
+                    b === 2 ||
+                    b === 3
+                );
+
+            var ownIsBottom =
+                (
+                    own === 2 ||
+                    own === 3
+                );
+
+            var needFlipX =
+                friendIsLeft !==
+                ownIsLeft;
+
+            var needFlipY =
+                friendIsBottom !==
+                ownIsBottom;
+
+            var targetVnr;
+
+            if (
+                !needFlipX &&
+                !needFlipY
+            ) {
+                targetVnr = 0;
+            } else if (
+                needFlipX &&
+                !needFlipY
+            ) {
+                targetVnr = 1;
+            } else if (
+                needFlipX &&
+                needFlipY
+            ) {
+                targetVnr = 2;
+            } else {
+                targetVnr = 3;
+            }
+
+            window.legendmod.setrot =
+                1;
+
+            window.legendmod.rotcnt =
+                0;
+
+            this._applyAbsoluteVnr(
+                targetVnr
+            );
+
+            return true;
+        },
+
+        /*
+         * Re-translate all LOCAL world coordinate stores when one or both
+         * orientation axes change.
+         *
+         * DO NOT add application.teamPlayers here.
+         *
+         * Their coordinates came from the relay and are the reference
+         * coordinates against which our local world is being corrected.
+         */
+        _retranslateAllOnFlip(
+            oldFlipX,
+            oldFlipY,
+            newMat
+        ) {
+            var legendmod =
+                window.legendmod;
+
+            if (
+                !legendmod ||
+                !newMat
+            ) {
+                return;
+            }
+
+            var newFlipX =
+                !!newMat[0];
+
+            var newFlipY =
+                !!newMat[1];
+
+            var xFlipped =
+                !!oldFlipX !==
+                newFlipX;
+
+            var yFlipped =
+                !!oldFlipY !==
+                newFlipY;
+
+            if (
+                !xFlipped &&
+                !yFlipped
+            ) {
+                return;
+            }
+
+            /*
+             * 0. A connection whose border is not known yet (connecting,
+             * reconnecting, waiting for the main border) holds its cells as
+             * they came: spect.js getX is the identity until then, without
+             * the flip, and its border places them from that frame
+             * (_lmReproject). They are not drawn positions, so they are not
+             * flipped (flipped, the border took the flipped place as the raw
+             * one: drawn across the map, a pellet for good). Cells of its
+             * earlier socket (removal fade) were drawn: they are flipped.
+             */
+            var sps =
+                typeof window.spects !== 'undefined' && window.spects ? window.spects : null;
+            /** @type {Record<number, unknown> | null} connection number -> its connectionGeneration */
+            var unplaced: Record<number, unknown> | null = null;
+            for (var si = 0; sps && si < sps.length; si++) {
+                if (sps[si] && sps[si].number > 0 && !sps[si].mapOffsetFixed) {
+                    (unplaced || (unplaced = {}))[sps[si].number] = sps[si].connectionGeneration;
+                }
+            }
+            /** @param {LmCell} c */
+            var isUnplaced = function (c: LmCell) {
+                if (!unplaced) return false;
+                var n = c._lmSrc > 0 ? c._lmSrc : (c.spectator > 0 ? c.spectator : 0);
+                return n > 0 && Object.prototype.hasOwnProperty.call(unplaced, n) && c._lmGen === unplaced[n];
+            };
+            /* the jelly perimeter (its points and the centre of its last step) is drawn too:
+             * left, the next step laid it out and dented it at the old place */
+            /** @param {{ points?: ({ x: number, y: number } | null)[] | null, _lmJellyCX?: number, _lmJellyCY?: number }} c a cell (its jelly points) */
+            var flipJelly = function (c: { points?: ({ x: number, y: number } | null)[] | null, _lmJellyCX?: number, _lmJellyCY?: number }) {
+                var pts = c.points;
+                for (var pj = 0; pts && pj < pts.length; pj++) {
+                    var jp = pts[pj];
+                    if (!jp) continue;
+                    if (xFlipped && jp.x != null) jp.x = legendmod.translateX(jp.x);
+                    if (yFlipped && jp.y != null) jp.y = legendmod.translateY(jp.y);
+                }
+                if (xFlipped && Number.isFinite(c._lmJellyCX)) c._lmJellyCX = legendmod.translateX(c._lmJellyCX);
+                if (yFlipped && Number.isFinite(c._lmJellyCY)) c._lmJellyCY = legendmod.translateY(c._lmJellyCY);
+            };
+
+            /*
+             * 1. ALL indexed live/removed world cells.
+             *
+             * Update both interpolated and target positions.
+             */
+            if (
+                legendmod.indexedCells
+            ) {
+                for (
+                    var id in
+                    legendmod.indexedCells
+                ) {
+                    if (
+                        !Object.prototype
+                            .hasOwnProperty
+                            .call(
+                                legendmod.indexedCells,
+                                id
+                            )
+                    ) {
+                        continue;
+                    }
+
+                    var cell =
+                        legendmod.indexedCells[
+                            id
+                        ];
+
+                    if (!cell || isUnplaced(cell)) {
+                        continue;
+                    }
+
+                    flipJelly(cell);
+
+                    if (xFlipped) {
+                        if (
+                            cell.x != null
+                        ) {
+                            cell.x =
+                                legendmod.translateX(
+                                    cell.x
+                                );
+                        }
+
+                        if (
+                            cell.targetX != null
+                        ) {
+                            cell.targetX =
+                                legendmod.translateX(
+                                    cell.targetX
+                                );
+                        }
+
+                        if (
+                            cell.oldX != null
+                        ) {
+                            cell.oldX =
+                                legendmod.translateX(
+                                    cell.oldX
+                                );
+                        }
+
+                        /* extrapolation velocity changes sign with the axis */
+                        if (cell._lmVX) cell._lmVX = -cell._lmVX;
+
+                        /* interpolation runs from startX/startY (cells have no oldX/oldY) */
+                        if (
+                            cell.startX != null
+                        ) {
+                            cell.startX =
+                                legendmod.translateX(
+                                    cell.startX
+                                );
+                        }
+                    }
+
+                    if (yFlipped) {
+                        if (
+                            cell.y != null
+                        ) {
+                            cell.y =
+                                legendmod.translateY(
+                                    cell.y
+                                );
+                        }
+
+                        if (
+                            cell.targetY != null
+                        ) {
+                            cell.targetY =
+                                legendmod.translateY(
+                                    cell.targetY
+                                );
+                        }
+
+                        if (
+                            cell.oldY != null
+                        ) {
+                            cell.oldY =
+                                legendmod.translateY(
+                                    cell.oldY
+                                );
+                        }
+
+                        /* extrapolation velocity changes sign with the axis */
+                        if (cell._lmVY) cell._lmVY = -cell._lmVY;
+
+                        /* interpolation runs from startX/startY (cells have no oldX/oldY) */
+                        if (
+                            cell.startY != null
+                        ) {
+                            cell.startY =
+                                legendmod.translateY(
+                                    cell.startY
+                                );
+                        }
+                    }
+                }
+            }
+
+            /*
+             * 1b. Cells still animating their removal (not in indexedCells).
+             */
+            if (
+                legendmod.removedCells
+            ) {
+                for (var ri = 0; ri < legendmod.removedCells.length; ri++) {
+                    var rc = legendmod.removedCells[ri];
+                    if (!rc || isUnplaced(rc)) continue;
+                    flipJelly(rc);
+                    if (xFlipped) {
+                        if (rc.x != null) rc.x = legendmod.translateX(rc.x);
+                        if (rc.targetX != null) rc.targetX = legendmod.translateX(rc.targetX);
+                        if (rc.startX != null) rc.startX = legendmod.translateX(rc.startX);
+                        if (rc._lmVX) rc._lmVX = -rc._lmVX;
+                    }
+                    if (yFlipped) {
+                        if (rc.y != null) rc.y = legendmod.translateY(rc.y);
+                        if (rc.targetY != null) rc.targetY = legendmod.translateY(rc.targetY);
+                        if (rc.startY != null) rc.startY = legendmod.translateY(rc.startY);
+                        if (rc._lmVY) rc._lmVY = -rc._lmVY;
+                    }
+                }
+            }
+
+            /*
+             * 1c. Death markers: stored in the local frame plus the map offset.
+             */
+            if (this.deathLocations && this.deathLocations.length) {
+                var dOffX = LM.isLegendWorld ? 0 : (ogario.mapOffsetX || 0);
+                var dOffY = LM.isLegendWorld ? 0 : (ogario.mapOffsetY || 0);
+                for (var di = 0; di < this.deathLocations.length; di++) {
+                    var dl = this.deathLocations[di];
+                    if (!dl) continue;
+                    if (xFlipped && dl.x != null) dl.x = legendmod.translateX(dl.x - dOffX) + dOffX;
+                    if (yFlipped && dl.y != null) dl.y = legendmod.translateY(dl.y - dOffY) + dOffY;
+                }
+            }
+
+            /*
+             * 2. Ghost cells.
+             */
+            if (
+                legendmod.ghostCells
+            ) {
+                for (
+                    var gi = 0;
+                    gi <
+                    legendmod.ghostCells.length;
+                    gi++
+                ) {
+                    var ghost =
+                        legendmod.ghostCells[
+                            gi
+                        ];
+
+                    if (!ghost) {
+                        continue;
+                    }
+
+                    if (
+                        xFlipped &&
+                        ghost.x != null
+                    ) {
+                        ghost.x =
+                            legendmod.translateX(
+                                ghost.x
+                            );
+                    }
+
+                    if (
+                        yFlipped &&
+                        ghost.y != null
+                    ) {
+                        ghost.y =
+                            legendmod.translateY(
+                                ghost.y
+                            );
+                    }
+                }
+            }
+
+            /*
+             * 3. Predicted ghost cells.
+             */
+            if (
+                window.predictedGhostCells
+            ) {
+                for (
+                    var pi = 0;
+                    pi <
+                    window.predictedGhostCells.length;
+                    pi++
+                ) {
+                    var predicted =
+                        window.predictedGhostCells[
+                            pi
+                        ];
+
+                    if (!predicted) {
+                        continue;
+                    }
+
+                    if (
+                        xFlipped &&
+                        predicted.x != null
+                    ) {
+                        predicted.x =
+                            legendmod.translateX(
+                                predicted.x
+                            );
+                    }
+
+                    if (
+                        yFlipped &&
+                        predicted.y != null
+                    ) {
+                        predicted.y =
+                            legendmod.translateY(
+                                predicted.y
+                            );
+                    }
+                }
+            }
+
+            /*
+             * 4. Primary player aggregate coordinates.
+             *
+             * These are derived from world-cell coordinates but may survive
+             * until the next player-position calculation, so keep them
+             * synchronous with the flip.
+             */
+            if (xFlipped) {
+                if (
+                    legendmod.playerX != null
+                ) {
+                    legendmod.playerX =
+                        legendmod.translateX(
+                            legendmod.playerX
+                        );
+                }
+
+                if (
+                    legendmod.playerXTrue != null
+                ) {
+                    legendmod.playerXTrue =
+                        legendmod.translateX(
+                            legendmod.playerXTrue
+                        );
+                }
+            }
+
+            if (yFlipped) {
+                if (
+                    legendmod.playerY != null
+                ) {
+                    legendmod.playerY =
+                        legendmod.translateY(
+                            legendmod.playerY
+                        );
+                }
+
+                if (
+                    legendmod.playerYTrue != null
+                ) {
+                    legendmod.playerYTrue =
+                        legendmod.translateY(
+                            legendmod.playerYTrue
+                        );
+                }
+            }
+
+            /*
+             * 5. Camera position.
+             *
+             * Without this the cells are correct but one frame can jump to
+             * the opposite side of the map.
+             */
+            if (xFlipped) {
+                if (
+                    legendmod.viewX != null
+                ) {
+                    legendmod.viewX =
+                        legendmod.translateX(
+                            legendmod.viewX
+                        );
+                }
+
+                if (
+                    legendmod.viewXTrue != null
+                ) {
+                    legendmod.viewXTrue =
+                        legendmod.translateX(
+                            legendmod.viewXTrue
+                        );
+                }
+            }
+
+            if (yFlipped) {
+                if (
+                    legendmod.viewY != null
+                ) {
+                    legendmod.viewY =
+                        legendmod.translateY(
+                            legendmod.viewY
+                        );
+                }
+
+                if (
+                    legendmod.viewYTrue != null
+                ) {
+                    legendmod.viewYTrue =
+                        legendmod.translateY(
+                            legendmod.viewYTrue
+                        );
+                }
+            }
+
+            /*
+             * Keep renderer camera cache synchronous if it currently exists.
+             */
+            if (
+                typeof drawRender !==
+                    'undefined' &&
+                drawRender
+            ) {
+                if (
+                    xFlipped &&
+                    drawRender.camX != null
+                ) {
+                    drawRender.camX =
+                        legendmod.translateX(
+                            drawRender.camX
+                        );
+                }
+
+                if (
+                    yFlipped &&
+                    drawRender.camY != null
+                ) {
+                    drawRender.camY =
+                        legendmod.translateY(
+                            drawRender.camY
+                        );
+                }
+            }
+            /*
+             * 5a. World Spectate pan (Legend World / Expanding Land): an offset from
+             * viewX/viewY, so the camera point is view + pan. Flipped with the view
+             * (translate(view + pan) = translate(view) - pan): the spectate view stays
+             * on the same place.
+             */
+            if (xFlipped && Number.isFinite(legendmod._worldSpecPanX)) legendmod._worldSpecPanX = -legendmod._worldSpecPanX;
+            if (yFlipped && Number.isFinite(legendmod._worldSpecPanY)) legendmod._worldSpecPanY = -legendmod._worldSpecPanY;
+            /*
+             * 5b. What is sent between frames: the cursor (getCursorPosition, each
+             * frame), a running line split's locked target, and each placed unit's
+             * centre (spect.js calculatePlayerMassAndPosition, each frame), which its
+             * cursor loop sends every 40 ms (hold, freeze, keep moving, pause). Left,
+             * the main socket and the units aimed at the mirrored place until the
+             * next frame; a hidden tab draws none (teammate orientation still runs).
+             * Flipped, they keep aiming at the same server point.
+             */
+            if (xFlipped && Number.isFinite(legendmod.cursorX)) legendmod.cursorX = legendmod.translateX(legendmod.cursorX);
+            if (yFlipped && Number.isFinite(legendmod.cursorY)) legendmod.cursorY = legendmod.translateY(legendmod.cursorY);
+            var lst = legendmod.lineSplitTarget;
+            if (lst) {
+                if (xFlipped && Number.isFinite(lst.x)) lst.x = legendmod.translateX(lst.x);
+                if (yFlipped && Number.isFinite(lst.y)) lst.y = legendmod.translateY(lst.y);
+            }
+            /* the free spectate follows' held spots (drawn coordinates, sent each frame while the
+             * player is not seen: the leaderboard follow's last place of his ghost, _lmSpecLbPt; the
+             * clicked player's last centre, _lmSpecCell): left, the camera went to the mirrored place */
+            var fps = [legendmod._lmSpecLbPt, legendmod._lmSpecCell];
+            for (var fi = 0; fi < fps.length; fi++) {
+                if (!fps[fi]) continue;
+                if (xFlipped && Number.isFinite(fps[fi].x)) fps[fi].x = legendmod.translateX(fps[fi].x);
+                if (yFlipped && Number.isFinite(fps[fi].y)) fps[fi].y = legendmod.translateY(fps[fi].y);
+            }
+            /* the hold point (targetX/Y, drawn coordinates, set once from the player's centre by
+             * Pause or a dead target: resetTargetPosition), which sendPosition sends every 40 ms
+             * while paused: left, the paused player ran to the mirrored place. A live teammate
+             * target is the teammate's position (not flipped, as application.teamPlayers) and is
+             * set again with each of its updates. */
+            if (legendmod.pause || !legendmod.targeting || this.targetStatus === 2) {
+                if (xFlipped && Number.isFinite(legendmod.targetX)) legendmod.targetX = legendmod.translateX(legendmod.targetX);
+                if (yFlipped && Number.isFinite(legendmod.targetY)) legendmod.targetY = legendmod.translateY(legendmod.targetY);
+            }
+            for (si = 0; sps && si < sps.length; si++) {
+                var sp = sps[si];
+                if (!sp || !sp.mapOffsetFixed) continue;
+                if (xFlipped && Number.isFinite(sp.playerX)) sp.playerX = legendmod.translateX(sp.playerX);
+                if (yFlipped && Number.isFinite(sp.playerY)) sp.playerY = legendmod.translateY(sp.playerY);
+            }
+            /* the last Limit position direction (_lmLineDir: 0 up, then clockwise in eighths, drawn
+             * coordinates), kept while the cursor rests on the cell: mirrored with the map, or the
+             * cell turned to the mirrored server direction. The keep-moving offsets (distX/Y) are
+             * server / world units and stay as they are. */
+            /** @param {LmConnection | LmMbUnit | null | undefined} o the connection or a unit */
+            var flipDir = function (o: LmConnection | LmMbUnit | null | undefined) {
+                if (!o || !Number.isInteger(o._lmLineDir)) return;
+                /* Number.isInteger checked it above */
+                if (xFlipped) o._lmLineDir = (8 - /** @type {number} */ ((o._lmLineDir) as number)) % 8;
+                if (yFlipped) o._lmLineDir = (12 - /** @type {number} */ ((o._lmLineDir) as number)) % 8;
+            };
+            flipDir(legendmod);
+            for (si = 0; sps && si < sps.length; si++) flipDir(sps[si]);
+            /* 5c. the minimap trails (drawn positions of the last minute): P1's and each unit's */
+            /** @param {{ x: number, y: number }[] | null | undefined} trail */
+            var flipTrail = function (trail: { x: number, y: number }[] | null | undefined) {
+                for (var ti = 0; trail && ti < trail.length; ti++) {
+                    if (!trail[ti]) continue;
+                    if (xFlipped && Number.isFinite(trail[ti].x)) trail[ti].x = legendmod.translateX(trail[ti].x);
+                    if (yFlipped && Number.isFinite(trail[ti].y)) trail[ti].y = legendmod.translateY(trail[ti].y);
+                }
+            };
+            flipTrail(this._lmTrail);
+            var mbTrails = typeof _lmMbTrails !== 'undefined' ? _lmMbTrails : null;
+            for (var tj = 2; mbTrails && tj < mbTrails.length; tj++) if (mbTrails[tj]) flipTrail(/** @type {LmMbTrail} checked just before */ ((mbTrails[tj]) as LmMbTrail).pts);
+            /* 6. the reconciled food list: its pellets are placed again where they are now */
+            if (typeof lmFoodReplaceAll === 'function') lmFoodReplaceAll();
+            /* and LM.food's box (calMinMax: the main server view) made again from where the pellets
+             * are now, as after the tab snap: kept, it only grew from the pre-flip place, the main
+             * view spanned both sides of the map and the hide step hid the Full Map cells between
+             * them (rev: the GPU food copy is made again too) */
+            if (typeof _lmFoodBox !== 'undefined') {
+                _lmFoodBox.ok = false;
+                _lmFoodBox.rev++;
+            }
+        },
+
+        /*
+         * Manual minimap/world orientation selector.
+         *
+         * OLD BUG:
+         *
+         *     var mat = vector[vnr];
+         *     mat[0] = ...
+         *
+         * changed the vector lookup-table row itself and did NOT reliably
+         * make vnr equal to b.
+         *
+         * This version applies b as an absolute canonical orientation.
+         */
+        settechvnr(b) {
+            b =
+                Number(b);
+
+            if (
+                !Number.isFinite(b) ||
+                b < 0 ||
+                b > 3
+            ) {
+                return false;
+            }
+
+            return this._applyAbsoluteVnr(
+                b | 0
+            );
+        },
+
+        /*
+         * Automatically reconcile our world orientation against a teammate.
+         *
+         * Expanding Land / Legend World is intentionally excluded because
+         * its coordinates are authoritative and do not use official
+         * Agar.io's mirrored-coordinate behaviour.
+         *
+         * IMPORTANT:
+         * FFA and Experimental MUST NOT return here.  The screenshot bug
+         * occurs specifically because the previous code disabled this logic
+         * in FFA, leaving teammate positions and our local world in different
+         * coordinate orientations.
+         */
+        updatevnr() {
+            if (
+                window.legendmod.ws &&
+                (
+                    window.legendmod.ws.includes(
+                        "expanding.land"
+                    ) ||
+                    window.legendmod.ws.includes(
+                        "legendmod.ml"
+                    )
+                )
+            ) {
+                return;
+            }
+
+            /*
+             * Need a trustworthy local orientation.
+             *
+             * calculatebgpi() deliberately returns 4 while crossing the
+             * centre / during its stabilisation window.  Never rotate from
+             * that ambiguous state.
+             */
+            if (
+                window.legendmod.bgpi < 0 ||
+                window.legendmod.bgpi > 3
+            ) {
+                return;
+            }
+
+            var bestMass = 0;
+            var bestLbgpi = -1;
+
+            /*
+             * Use the largest alive teammate carrying a valid orientation.
+             * This preserves the intent of the original implementation while
+             * ignoring stale/invalid -1, -2 and 4 states.
+             */
+            for (
+                var i = 0;
+                i <
+                this.teamPlayers.length;
+                i++
+            ) {
+                var teammate =
+                    this.teamPlayers[i];
+
+                if (
+                    !teammate ||
+                    !teammate.alive
+                ) {
+                    continue;
+                }
+
+                var teammateBgpi =
+                    Number(
+                        teammate.lbgpi
+                    );
+
+                if (
+                    !Number.isFinite(
+                        teammateBgpi
+                    ) ||
+                    teammateBgpi < 0 ||
+                    teammateBgpi > 3
+                ) {
+                    continue;
+                }
+
+                var teammateMass =
+                    Number(
+                        teammate.mass
+                    ) || 0;
+
+                if (
+                    teammateMass >
+                    bestMass
+                ) {
+                    bestMass =
+                        teammateMass;
+
+                    bestLbgpi =
+                        teammateBgpi | 0;
+                }
+            }
+
+            if (
+                bestMass <= 0 ||
+                bestLbgpi < 0 ||
+                bestLbgpi > 3
+            ) {
+                return;
+            }
+
+            /*
+             * Do not fight a user-selected manual orientation.
+             */
+            if (
+                window.manualRotationLocked
+            ) {
+                return;
+            }
+
+            /*
+             * Preserve the old "strongest reference player" rule:
+             * while alive, only let a larger teammate become the automatic
+             * orientation authority.  While spectating, any valid teammate
+             * can establish it.
+             */
+            if (
+                window.legendmod.play &&
+                bestMass <=
+                    (
+                        Number(
+                            window.legendmod.playerMass
+                        ) || 0
+                    ) &&
+                window.legendmod.setrot
+            ) {
+                return;
+            }
+
+            /*
+             * Multibox units and Full Map tiles do not stop it: their
+             * coordinates are raw per connection and the orientation is a
+             * display flip of the main frame on top (_retranslateAllOnFlip,
+             * spect.js getX / convertX), as for Rotate Map.
+             */
+
+            /*
+             * setvnr() now computes the ABSOLUTE transform. Calling it again
+             * with the same relationship is harmless; no cumulative toggling
+             * and no vector[] corruption can occur.
+             */
+            this.setvnr(
+                bestLbgpi
+            );
+        },
+        updateTeamPlayers() {
+            /*
+             * Normal high-frequency teammate position packet.
+             */
+            this.sendPlayerPosition();
+
+            this.chatUsers = {};
+            this.top5 = [];
+
+            /*
+             * Run AFTER receiving/sending current state so any newly learned
+             * teammate lbgpi can immediately align the local world.
+             *
+             * This now also operates in :ffa and :experimental.
+             */
+            this.updatevnr();
+            if (window.legendmod.delstate >= 0) { //Sonia3
+                window.legendmod.delstate += 1; //Sonia3
+                //if (window.legendmod.delstate > 3) window.legendmod.delstate = -1; //Sonia3
+                if (window.legendmod.delstate > 3) window.legendmod.delstate = -1; //Sonia3
+            } //Sonia3
+            /* A target that left the party or disconnected stayed on "[dead]" until cancelled by
+             * hand. A dead target normally comes back alive on respawn; clear it after 60 s. */
+            if (this.targetStatus === 2 && this.targetID) {
+                this._lmTargetDeadAt = this._lmTargetDeadAt || Date.now();
+                if (Date.now() - this._lmTargetDeadAt > 60000) {
+                    this._lmTargetDeadAt = 0;
+                    this.cancelTargeting();
+                }
+            } else {
+                this._lmTargetDeadAt = 0;
+            }
+            var t = 0;
+            for (; t < this.teamPlayers.length; t++) {
+                var e = this.teamPlayers[t];
+                /* positions arrive once per second: two lost updates (2 s) hid a live teammate */
+                /* an alive teammate has its updateTime (set with alive) */
+                if (e.alive && Date.now() - /** @type {number} */ ((e.updateTime) as number) >= 3000 || 0 === e.mass) {
+                    e.alive = false;
+                    if (this.targeting && this.targetID && e.id === this.targetID) {
+                        this.setTargetStatus(2);
+                    }
+                }
+                if (e.alive) {
+                    this.top5.push({
+                        "id": e.id,
+                        "nick": e.nick,
+                        "x": e.x,
+                        "y": e.y,
+                        "mass": e.mass,
+                        "color": e.color,
+                        "skin": e.skinURL,
+                        "lbgpi": e.lbgpi
+                    });
+                    /* relay teammates have numeric ids (opcodes 16 and 20) */
+                    if (!this.isChatUserMuted(/** @type {number} */ ((e.id) as number))) {
+                        this.addChatUser(/** @type {number} */ ((e.id) as number), e.nick);
+                    }
+                }
+            }
+            this.top5.sort(function (row, conf) {
+                return conf.mass - row.mass;
+            });
+            this.displayTop5();
+
+        },
+        updateParties(t) {
+            this.parties = [];
+            for (var e = t.getUint8(1), i = 2, s = 0; s < e; s++) {
+                for (var o = ''; ;) {
+                    var a = t.getUint16(i, true);
+                    if (0 === a) break;
+                    o += String.fromCharCode(a), i += 2;
+                }
+                i += 2, this.parties.push(o);
+            }
+        },
+        /* ─── §4.18 Chat System ─── */
+    });
+    window._lmCore_app_ppv7 = true;
+})();

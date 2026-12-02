@@ -1,0 +1,882 @@
+// @ts-check
+/* gui-context-chat.js — GUI bot events, context menus, animated skin scheduler, consoleNotice, param utils.
+ * Extracted from LMexpress/engine/ogario.v4.js (L90992-L91793).
+ */
+
+/* setGUIEvents runs once the Bots panel is built: its elements are there (LmBotsPanelId) */
+function setGUIEvents() {
+    document.getElementById('botsAmount').addEventListener('keypress', e => {
+        e.preventDefault()
+    })
+    /* the bot server address is gone: forget one saved before */
+    try { localStorage.removeItem('localstoredBotsRemoteIP') } catch (e) { }
+    var storedbotsname = localStorage.getItem("localStoredBotsName");
+    if (storedbotsname == null || storedbotsname === "") {
+        storedbotsname = "Legendmod|ml";
+    }
+    window.bots.nameLM = storedbotsname;
+    $('#botsNameLM').val(storedbotsname)
+    var storedbotsamount = localStorage.getItem("localStoredBotsAmount");
+    if (storedbotsamount == null || storedbotsamount === "") {
+        storedbotsamount = window._lmBotsMax;
+
+    }
+    /* localStorage returns a string; "50" + 20 would concatenate to "5020". A value saved before
+       the 20 limit (50, 190) is brought down to 20. */
+    window.bots.amount = window._lmBotsClampAmount(storedbotsamount);
+    $('#botsAmount').val(window.bots.amount)
+    document.getElementById('botsNameLM').addEventListener('change', /** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
+        document.getElementById('botsNameLM').value = document.getElementById('botsNameLM').value.replace(/[^\x20-\x7E]/g, '');
+        window.bots.nameLM = this.value
+        localStorage.setItem('localStoredBotsName', window.bots.nameLM)
+    })
+    document.getElementById('botsAmount').addEventListener('change', /** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
+        /* Update first, then save the new value (it used to save the previous one). */
+        window.bots.amount = window._lmBotsClampAmount(this.value)
+        if (String(this.value) !== String(window.bots.amount)) this.value = window.bots.amount
+        localStorage.setItem('localStoredBotsAmount', window.bots.amount)
+    })
+    /* Start: one click. Checks first, then connects to the bots when needed (browser worker or
+       the bot server of the address field: connectionBots.ensure) and starts once connected
+       (onopen runs botsStart again). Double clicks: the Start button is hidden from the first
+       click (Stop instead) and a Start already waiting for the connection is not repeated. */
+    function botsStart() {
+        var cb = window.connectionBots
+        /** @param {string} html */
+        var refuse = function (html: string) {
+            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + html)
+            cb.buttons(false)
+        }
+        if (window.userBots.startedBots && !cb.stopping() || window.userBots.startSent) {
+            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brBotsRunning', 'Bots already running'))
+            return
+        }
+        if (cb.pending === 'start') return
+        if (!legendmod.ws || !window.EnvConfig.configVersion || !window.master.clientVersion) return refuse(_lmTH('game2.brNoGameServer', 'Not connected to game server'))
+        /* The bots join agar.io game servers only (they need its connection key); every agar.io mode. */
+        if (!legendmod.integrity) return refuse(_lmTH('game1.bots.agarOnly', 'The bots work on agar.io servers only.'))
+        if (!window.bots.amount) return refuse(lmT('game2.botsAmount'))
+        /* players + bots + 1 (the player) stay at most 180 (the whole agar.io leaderboard is every player) */
+        var _lmBotsTotal = (legendmod.leaderboard && legendmod.leaderboard.length) || 0
+        var _lmBotsRoom = window._lmBotsServerMax - _lmBotsTotal - 1
+        if (_lmBotsRoom < 1) return refuse(_lmTH('pkg.bots.serverFull', 'This server has {0} players: bots are added only while players, bots and you stay at most {1}.').replace('{0}', _lmBotsTotal).replace('{1}', window._lmBotsServerMax))
+        if (typeof window._brResetFill === 'function') window._brResetFill()
+        cb.buttons(true)
+        /* the previous bots are still stopping: start when they have (message 2) */
+        if (cb.stopping()) { cb.pending = 'start'; return }
+        if (!cb.ensure('start')) return
+        /* Clamp this session only: the saved amount stays what the user typed. */
+        var _lmBotsN = Math.max(1, Math.min(window._lmBotsClampAmount(window.bots.amount), _lmBotsRoom));
+        window.userBots.startSent = true
+        /* this session replaces bots still waiting to follow from the previous server */
+        if (typeof window._lmBotsForget === 'function') window._lmBotsForget()
+        window.userBots.sessionAmount = _lmBotsN
+        cb.send(window.buffers.startBots(legendmod.ws, window.gameBots.protocolVersion, window.gameBots.clientVersion, window.userBots.isAlive, window.unescape(window.encodeURIComponent(window.bots.nameLM)), _lmBotsN))
+        if (legendmod.gameMode != ":party") cb.send(window.buffers.sendMode(window.unescape(window.encodeURIComponent(ogarcopythelb.nick))))
+    }
+    window._lmBotsStart = botsStart
+    document.getElementById('startBots').addEventListener('click', () => botsStart())
+    document.getElementById('stopBots').addEventListener('click', () => {
+        window._lmBotsStop()
+    })
+    /* the Bots AI line switches the AI (Enter / Space too) */
+    var aiLine = document.getElementById('aiTextBots')
+    aiLine.addEventListener('click', () => { window._lmBotsAiToggle() })
+    aiLine.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); window._lmBotsAiToggle() }
+    })
+    window._lmBotsAiShow()
+
+    /* "On this server": the players of the game server. agar.io sends the whole leaderboard (every
+       player in the arena, opcode 53), so it is counted like the leaderboard footer: a name that
+       appears more than twice is a group of bots. Battle Royale: the lobby's player count (178).
+       No capacity: agar.io sends none, so none is made up. Other servers: their board is a top 10 only. */
+    function botsServerPlayersText() {
+        var lm = window.legendmod
+        if (!lm || !lm.ws) return lmT('game1.bots.waiting')
+        if (!lm.integrity) return '-'
+        /**
+         * @param {number} n
+         * @param {string} one
+         * @param {string} many
+         */
+        var count = function (n: number, one: string, many: string) { return lmT(n === 1 ? one : many, [n]) }
+        if (lm.gameMode === ':battleroyale') {
+            var brN = lm.battleRoyale && lm.battleRoyale.players
+            return brN ? count(brN, 'game2.sbPlayer', 'game2.sbPlayers') : lmT('game1.bots.waiting')
+        }
+        var lb = lm.leaderboard || []
+        if (!lb.length) return lmT('game1.bots.waiting')
+        var seen = Object.create(null), bots = 0, i
+        for (i = 0; i < lb.length; i++) { var k = '#' + (lb[i] && lb[i].nick); seen[k] = (seen[k] || 0) + 1 }
+        for (var name in seen) if (seen[name] > 2) bots += seen[name]
+        return count(lb.length - bots, 'game2.sbPlayer', 'game2.sbPlayers') + (bots > 0 ? ' · ' + count(bots, 'game2.sbBot', 'game2.sbBots') : '')
+    }
+    window._lmBotsServerPlayersText = botsServerPlayersText
+    /* No timer: written when the panel opens (applyQuickPanels), on every leaderboard and Battle
+       Royale lobby update of the main connection (handleLeaderboard) and on a server switch.
+       While the panel is closed nothing is done (its flag equals what is shown). */
+    window._lmBotsServerPlayersRefresh = function () {
+        if (!defaultmapsettings.showQuickBots) return
+        var el = document.getElementById('botsServerPlayers')
+        if (!el) return
+        var text = botsServerPlayersText()
+        if (el.textContent !== text) el.textContent = text
+    }
+
+    /* ─── Battle Royale lobby fill ─── */
+    window._brFilling = false
+
+    /* No timer: runs on every Battle Royale lobby packet of the main connection (176 countdown,
+       177 battle begun, 178 lobby players, 180 end), when our bots' count changes (bot messages
+       2 and 4, Stop, the bot connection closing) and on a server or mode switch (syncQuickPanels). */
+    function brUpdateSection() {
+        var sec = document.getElementById('brBotsSection')
+        if (!sec) return
+        var isBR = legendmod.gameMode === ':battleroyale'
+        sec.style.display = isBR ? '' : 'none'
+        if (!isBR) { brStopFilling(); return }
+        var br = legendmod.battleRoyale
+        if (window._brFilling && br.started) {
+            /* the battle has begun (177): the bots of the fill leave; during the countdown (176) they stay so it is not cancelled */
+            toastr.success('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brGameStarted', 'BR game started!'))
+            brStopFilling()
+        }
+        var status = document.getElementById('brLobbyStatus')
+        if (!status) return
+        /* 178 sends the players of the lobby before the battle too; 176 = countdown, 177 = battle begun. */
+        var text
+        if (br.players || br.started || br.countdown) {
+            var stateStr = br.started ? _lmTH('game2.brStateInGame', 'In game') : br.countdown ? _lmTH('game2.brStateStarting', 'Starting') : _lmTH('game2.brStateWaiting', 'Waiting')
+            /* our bots in the lobby: the spawned bots of this session (message 4), never more than the lobby */
+            var ours = window.userBots.startedBots || window.userBots.startSent ? Math.min(window.userBots.spawned || 0, br.players || 0) : 0
+            text = ours > 0
+                ? _lmTH('game2.brPlayersBots', 'Players: {0} ({1} real + {2} bots) | State: {3}').replace('{0}', br.players).replace('{1}', /** @type {unknown} replace() makes the count a string */ ((br.players - ours) as unknown as string)).replace('{2}', /** @type {unknown} replace() makes the count a string */ ((ours) as unknown as string)).replace('{3}', stateStr)
+                : _lmTH('game2.brPlayers', 'Players: {0} | State: {1}').replace('{0}', br.players).replace('{1}', stateStr)
+        } else {
+            text = _lmTH('game2.brNotInLobby', 'Not in lobby yet')
+        }
+        /* a live line: a language change must not put the first "Waiting for lobby data" back
+           over it (data-i18n); the language change rewrites it here instead (LMi18n.onChange) */
+        if (status.removeAttribute) status.removeAttribute('data-i18n')
+        if (status.textContent !== text) status.textContent = text
+    }
+
+    /* Forget a fill (its buttons) without touching the bots: after Stop bots, a manual
+       Start or the end of the session, so the end of a fill can never stop bots started by hand. */
+    function brResetFill() {
+        if (window.connectionBots.pending === 'fill') window.connectionBots.pending = null
+        if (!window._brFilling) return false
+        window._brFilling = false
+        var fillBtn = document.getElementById('brFillLobby')
+        var stopBtn = document.getElementById('brStopFill')
+        if (fillBtn) fillBtn.style.display = ''
+        if (stopBtn) stopBtn.style.display = 'none'
+        return true
+    }
+    function brStopFilling() {
+        // Stop the bots of this fill, also while they are still starting (no-op when no fill runs)
+        if (brResetFill()) window._lmBotsStop()
+    }
+    window._brStopFilling = brStopFilling
+    window._brResetFill = brResetFill
+
+    /* Fill lobby: one click. Like Start, it connects through connectionBots.ensure('fill') and
+       runs again once connected (onopen); every check is made again then. */
+    function brFill() {
+        var cb = window.connectionBots
+        if (cb.pending === 'fill') return
+        if (legendmod.gameMode !== ':battleroyale') {
+            toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brModeRequired', 'Battle Royale mode required'))
+            return
+        }
+        if (!legendmod.integrity) {
+            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game1.bots.agarOnly', 'The bots work on agar.io servers only.'))
+            return
+        }
+        if (!legendmod.ws || !window.EnvConfig.configVersion || !window.master.clientVersion) {
+            toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brNoGameServer', 'Not connected to game server'))
+            return
+        }
+        if (window.userBots.startedBots && !cb.stopping() || window.userBots.startSent || cb.pending === 'start') {
+            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brBotsRunning', 'Bots already running'))
+            return
+        }
+
+        var br = legendmod.battleRoyale
+        // Only while the lobby waits: not during the countdown (176) or the battle (177)
+        if (br.started || br.countdown) {
+            toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brNotWaiting', 'Lobby is not in waiting state'))
+            return
+        }
+        if (!br.players) {
+            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brWaitingData', 'Waiting for lobby data…'))
+            return
+        }
+        // Lobby size: the fewest players a countdown started with here (learned), else 15
+        var currentPlayers = br.players || 0
+        var brRequired = 15
+        try { var _lmBrL = parseInt(/** @type {string} parseInt(null) is NaN: no value */ ((localStorage.getItem('lmBrStartPlayers')) as string), 10); if (_lmBrL >= 2 && _lmBrL <= 200) brRequired = _lmBrL } catch (e) { }
+        var needed = brRequired - currentPlayers
+        if (needed <= 0) {
+            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brLobbyFull', 'Lobby already has {0} players').replace('{0}', currentPlayers))
+            return
+        }
+        /* players + bots + 1 (the player) stay at most 180 */
+        needed = Math.min(needed, window._lmBotsServerMax - currentPlayers - 1)
+        if (needed < 1) {
+            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brLobbyFull', 'Lobby already has {0} players').replace('{0}', currentPlayers))
+            return
+        }
+        /* the previous bots are still stopping (Stop fill, the battle began, a server switch):
+           the bot core would drop this start, so it fills when they have stopped (message 2) */
+        if (cb.stopping()) {
+            cb.pending = 'fill'
+            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game1.bots.stopping'))
+            return
+        }
+        if (!cb.ensure('fill')) {
+            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brConnecting', 'Connecting to bot server…'))
+            return
+        }
+        /* This session only: the user's own bot amount setting is not changed. */
+        window.userBots.startSent = true
+        if (typeof window._lmBotsForget === 'function') window._lmBotsForget()
+        window.userBots.sessionAmount = needed
+        cb.buttons(true)
+        cb.send(window.buffers.startBots(
+            legendmod.ws,
+            window.gameBots.protocolVersion,
+            window.gameBots.clientVersion,
+            window.userBots.isAlive,
+            window.unescape(window.encodeURIComponent(window.bots.nameLM)),
+            needed
+        ))
+        cb.send(window.buffers.sendMode(window.unescape(window.encodeURIComponent(ogarcopythelb.nick))))
+
+        window._brFilling = true
+        document.getElementById('brFillLobby').style.display = 'none'
+        document.getElementById('brStopFill').style.display = ''
+        toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brFilling', 'Filling BR lobby with {0} bots…').replace('{0}', /** @type {unknown} replace() makes the count a string */ ((needed) as unknown as string)))
+
+        /* No watcher timer: the fill stops when the battle begins or the mode changes (brUpdateSection,
+           run by the lobby packets and the server switch) and when the bot connection closes (onclose). */
+        brUpdateSection()
+    }
+    window._lmBrFill = brFill
+    window._brUpdateSection = brUpdateSection
+    /* no timer rewrites the lobby line: a language change does */
+    if (window.LMi18n && typeof window.LMi18n.onChange === 'function') window.LMi18n.onChange(function () { brUpdateSection() })
+    document.getElementById('brFillLobby').addEventListener('click', () => brFill())
+
+    document.getElementById('brStopFill').addEventListener('click', brStopFilling)
+    brUpdateSection()
+}
+
+
+/**
+ * A teammate on the minimap and the team list (application.teamPlayers).
+ * @constructor
+ * @param {number | string} envId
+ * @param {string} cb nick
+ * @param {string} i skin id
+ * @param {string} s skin URL
+ */
+interface minimapCell { id: string | number; nick: string; skinID: string; skinURL: string; lbgpi: number; x: number; y: number; lastX: number; lastY: number; positionInitialized: boolean; mass: number; clanTag: string; color: string | null; customColor: string; alive: boolean; updateTime: number | null; pi2: number; _nickCache: HTMLCanvasElement | null; _nickCacheKey: string | null; setColor(i: unknown, inRevIdx: unknown): void; setPosition(px: number, py: number): void; _buildNickCacheKey(): string; _renderNickCache(): void; drawPosition(options: CanvasRenderingContext2D, margin: number, mult: number, startcode: unknown, endcode: unknown, value: string): void; }
+function minimapCell(this: minimapCell, envId: number | string, cb: string, i: string, s: string) {
+    this.id = envId;
+    this.nick = cb;
+    this.skinID = i;
+    this.skinURL = s;
+    this.lbgpi = -1; //Sonia4
+
+    /*
+     * Raw target position (set by server updates).
+     * These are the "ground truth" coordinates.
+     */
+    this.x = 0;
+    this.y = 0;
+
+    /*
+     * Animated display position (what we actually render).
+     * Lerps toward x/y each frame for smooth movement.
+     */
+    this.lastX = 0;
+    this.lastY = 0;
+
+    /*
+     * Flag: false until first real position arrives.
+     * Prevents the initial lerp-from-origin jump.
+     */
+    this.positionInitialized = false;
+
+    this.mass = 0;
+    this.clanTag = "";
+    /** @type {string | null} */
+    this.color = null;
+    this.customColor = defaultSettings.miniMapTeammatesColor;
+    this.alive = false;
+    /** @type {number | null} */
+    this.updateTime = null;
+    this.pi2 = 2 * Math.PI;
+
+    /*
+     * Nick canvas cache.
+     * Stores a pre-rendered offscreen canvas of the nick text
+     * so we don't call fillText/strokeText every frame.
+     */
+    /** @type {HTMLCanvasElement | null} */
+    this._nickCache = null;     /* offscreen canvas */
+    /** @type {string | null} */
+    this._nickCacheKey = null;  /* cache invalidation key */
+
+    /**
+     * @this {minimapCell}
+     * @param {unknown} i
+     * @param {unknown} inRevIdx
+     */
+    this.setColor = function (this: minimapCell, i: unknown, inRevIdx: unknown) {
+        /*
+         * Colors come from other players over the team relay and are later
+         * inserted into HTML style attributes (teamboard, colored chat nicks).
+         * Accept only #rgb / #rrggbb so a crafted value cannot break out.
+         */
+        /**
+         * @param {unknown} value
+         * @returns {value is string}
+         */
+        var isHexColor = function (value: unknown): value is string {
+            return typeof value === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value);
+        };
+        /* the white of a teammate that sent no colour is for the minimap and team list only:
+         * _lmColorSent says the colour is the teammate's own, so only then it colours cells */
+        if (isHexColor(i)) /** @type {{ _lmColorSent?: boolean }} a field the team colour code reads */ ((this) as { _lmColorSent?: boolean })._lmColorSent = true;
+        this.color = isHexColor(i) ? i : (this.color || '#ffffff');
+        if (isHexColor(inRevIdx) && 7 === inRevIdx.length) {
+            this.customColor = inRevIdx;
+        }
+    };
+
+    /*
+     * Set raw target position.
+     * On the very first update, snap animated position
+     * to the target immediately (no lerp from 0,0).
+     */
+    /**
+     * @this {minimapCell}
+     * @param {number} px
+     * @param {number} py
+     */
+    this.setPosition = function (this: minimapCell, px: number, py: number) {
+        this.x = px;
+        this.y = py;
+        if (!this.positionInitialized) {
+            this.lastX = px;
+            this.lastY = py;
+            this.positionInitialized = true;
+        }
+    };
+
+    /*
+     * Build a cache key from all settings that affect
+     * the nick text appearance.  If anything changes
+     * the cached canvas is invalidated.
+     */
+    /** @this {minimapCell} */
+    this._buildNickCacheKey = function (this: minimapCell) {
+        return (
+            this.nick + '|' +
+            defaultSettings.miniMapNickFontWeight + '|' +
+            defaultSettings.miniMapNickSize + '|' +
+            defaultSettings.miniMapNickFontFamily + '|' +
+            defaultSettings.miniMapNickStrokeSize + '|' +
+            defaultSettings.miniMapNickStrokeColor + '|' +
+            defaultSettings.miniMapNickColor
+        );
+    };
+
+    /*
+     * Render the nick text to an offscreen canvas.
+     * Called only when the cache key changes.
+     */
+    /** @this {minimapCell} */
+    this._renderNickCache = function (this: minimapCell) {
+        var key = this._buildNickCacheKey();
+        if (this._nickCacheKey === key && this._nickCache) {
+            return;
+        }
+        this._nickCacheKey = key;
+
+        var font =
+            defaultSettings.miniMapNickFontWeight +
+            ' ' +
+            defaultSettings.miniMapNickSize +
+            'px ' +
+            defaultSettings.miniMapNickFontFamily;
+
+        /* Measure text width on a temporary context */
+        /* the measuring context is kept on the constructor (minimapCell._measureCtx); a 2d context
+         * of a new canvas is never null */
+        if (!/** @type {LmMinimapCellCtor} */ ((minimapCell) as LmMinimapCellCtor)._measureCtx) {
+            var mc = document.createElement('canvas');
+            mc.width = 1;
+            mc.height = 1;
+            /** @type {LmMinimapCellCtor} */ ((minimapCell) as LmMinimapCellCtor)._measureCtx = /** @type {CanvasRenderingContext2D} */ ((mc.getContext('2d')) as CanvasRenderingContext2D);
+        }
+        /** @type {CanvasRenderingContext2D} */ ((/** @type {LmMinimapCellCtor} */ ((minimapCell) as LmMinimapCellCtor)._measureCtx) as CanvasRenderingContext2D).font = font;
+        var metrics = /** @type {CanvasRenderingContext2D} */ ((/** @type {LmMinimapCellCtor} */ ((minimapCell) as LmMinimapCellCtor)._measureCtx) as CanvasRenderingContext2D).measureText(this.nick);
+        var textWidth = Math.ceil(metrics.width);
+        var strokePad = defaultSettings.miniMapNickStrokeSize || 0;
+        var fontSize = defaultSettings.miniMapNickSize || 10;
+
+        var cw = textWidth + strokePad * 2 + 4;
+        var ch = fontSize + strokePad * 2 + 4;
+
+        if (!this._nickCache) {
+            this._nickCache = document.createElement('canvas');
+        }
+        this._nickCache.width = cw;
+        this._nickCache.height = ch;
+        var ctx = /** @type {CanvasRenderingContext2D} a 2d context of a canvas is never null */ ((this._nickCache.getContext('2d')) as CanvasRenderingContext2D);
+
+        ctx.font = font;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        var cx = cw / 2;
+        var cy = ch / 2;
+
+        if (strokePad > 0) {
+            ctx.lineWidth = strokePad;
+            ctx.strokeStyle = defaultSettings.miniMapNickStrokeColor;
+            ctx.strokeText(this.nick, cx, cy);
+        }
+
+        ctx.fillStyle = defaultSettings.miniMapNickColor;
+        ctx.fillText(this.nick, cx, cy);
+    };
+
+    /**
+     * @this {minimapCell}
+     * @param {CanvasRenderingContext2D} options the minimap's context
+     * @param {number} margin
+     * @param {number} mult
+     * @param {unknown} startcode
+     * @param {unknown} endcode
+     * @param {string} value the dot colour
+     */
+    this.drawPosition = function (this: minimapCell, options: CanvasRenderingContext2D, margin: number, mult: number, startcode: unknown, endcode: unknown, value: string) {
+        if (!(!this.alive || startcode && endcode && this.id != endcode)) {
+
+            /*
+             * Smooth interpolation: lerp animated position
+             * toward raw target at ~97% per frame.
+             */
+            /* 1/30 per 33 ms tick trailed about a second behind (positions arrive once a
+             * second) and slid across the map after a respawn: 20% per tick, and jump when the
+             * teammate moved more than 2000 units (respawn / teleport). */
+            var _lmMdx = this.x - this.lastX, _lmMdy = this.y - this.lastY;
+            if (!isFinite(_lmMdx) || !isFinite(_lmMdy) || _lmMdx * _lmMdx + _lmMdy * _lmMdy > 4000000) {
+                this.lastX = this.x;
+                this.lastY = this.y;
+            } else {
+                this.lastX += _lmMdx * 0.2;
+                this.lastY += _lmMdy * 0.2;
+            }
+
+            var w = (this.lastX + margin) * mult;
+            var h = (this.lastY + margin) * mult;
+            /* Cull against the real minimap size (the slider allows 120-400 px). */
+            var _lmMapSize = window.legendmod && window.legendmod.mapSize;
+            var _lmLimit = _lmMapSize > 0 ? mult * _lmMapSize + 10 : 170;
+            if (w < -10 || w > _lmLimit || h < -10 || h > _lmLimit) return;
+
+            /*
+             * Draw nick from cached offscreen canvas.
+             */
+            if (this.nick.length > 0) {
+                this._renderNickCache();
+                if (this._nickCache && this._nickCache.width > 0) {
+                    var nickY = h - (2 * defaultSettings.miniMapTeammatesSize + 2);
+                    options.drawImage(
+                        this._nickCache,
+                        w - this._nickCache.width / 2,
+                        nickY - this._nickCache.height / 2
+                    );
+                }
+            }
+
+            /* Draw teammate dot */
+            options.beginPath();
+            options.arc(w, h, defaultSettings.miniMapTeammatesSize, 0, this.pi2, false);
+            options.closePath();
+            if (defaultmapsettings.oneColoredTeammates) {
+                options.fillStyle = defaultSettings.miniMapTeammatesColor;
+            } else {
+                options.fillStyle = value;
+            }
+            options.fill();
+        }
+    };
+}
+
+
+const menuLeft = new ContextMenu({
+    'theme': 'default', // or 'blue'
+    'items': [{
+        'icon': 'download',
+        get name() { return lmT('game2.ctxAttack'); },
+        action: () => {
+            leftClickAttack()
+
+        }
+    },
+    {
+        'icon': 'question',
+        get name() { return lmT('game2.ctxFight'); },
+        action: () => {
+            leftClickFight()
+        }
+    },
+    {
+        'icon': 'exclamation-triangle',
+        get name() { return lmT('game2.ctxRun'); },
+        action: () => {
+            leftClickRun()
+        }
+    },
+    ]
+});
+const menuLeft4 = new ContextMenu({
+    'theme': 'default', // or 'blue'
+    'items': [{
+        'icon': 'download',
+        get name() { return lmT('game2.ctxOpen'); },
+        action: () => {
+            leftClickOpen3()
+            menuLeft4.hide();
+        }
+    }]
+});
+
+function leftClickOpen3() {
+    var temp11 = /** @type {HTMLInputElement} */ ((document.getElementById("skin")) as HTMLInputElement).value
+    var templ3 = temp11.replace("https://", "").split(".github.io")[0]
+    var templ4 = temp11.replace("https://", "").split(".github.io")[1]
+    var temp12 = "https://github.com/" + templ3 + "/" + templ3 + ".github.io/blob/master" + templ4
+    window.open(temp12, '_blank');
+}
+
+function leftClickAttack() {
+    /* the spot that was right-clicked, not where the menu item is */
+    var temp = window._lmContextMenuX + legendmod.mapOffsetX
+    var temp2 = window._lmContextMenuY + legendmod.mapOffsetY
+    application.sendChatMessage(101, "[DosAttack]" + temp + "," + temp2 + "[/DosAttack]")
+    //console.log(application.getPlayerX() + legendmod.cursorX, application.getPlayerY() + legendmod.cursorY)
+    hideContextMenu()
+}
+
+function leftClickFight() {
+    /* the spot that was right-clicked, not where the menu item is */
+    var temp = window._lmContextMenuX + legendmod.mapOffsetX
+    var temp2 = window._lmContextMenuY + legendmod.mapOffsetY
+    application.sendChatMessage(101, "[DosFight]" + temp + "," + temp2 + "[/DosFight]")
+    //console.log(application.getPlayerX() + legendmod.cursorX, application.getPlayerY() + legendmod.cursorY)
+    hideContextMenu()
+}
+
+function leftClickRun() {
+    /* the spot that was right-clicked, not where the menu item is */
+    var temp = window._lmContextMenuX + legendmod.mapOffsetX
+    var temp2 = window._lmContextMenuY + legendmod.mapOffsetY
+    application.sendChatMessage(101, "[DosRun]" + temp + "," + temp2 + "[/DosRun]")
+    //console.log(application.getPlayerX() + legendmod.cursorX, application.getPlayerY() + legendmod.cursorY)
+    hideContextMenu()
+}
+
+/** @param {MouseEvent} evt */
+function openContextMenu(evt: MouseEvent) {
+    /* not while the left or right button runs a hotkey (they were the mouse split / feed switches) */
+    var _lmHk = window.hotkeys || {};
+    if (legendmod.play && !$("#overlays:hover").length && !_lmHk['MOUSE LEFT'] && !_lmHk['MOUSE RIGHT'] && (legendmod.gameMode === ":party" || !legendmod.integrity)) {
+        evt.preventDefault();
+        window._lmContextMenuX = legendmod.cursorX;
+        window._lmContextMenuY = legendmod.cursorY;
+        const time = menuLeft.isOpen() ? 100 : 0;
+        menuLeft.hide();
+        setTimeout(() => {
+            menuLeft.show(evt.pageX, evt.pageY)
+        }, time);
+        window.canvasElem.addEventListener('click', hideContextMenu, false);
+    }
+}
+
+/** @param {MouseEvent} evt */
+function openContextMenu4(evt: MouseEvent) {
+    if (/** @type {HTMLInputElement} */ ((document.getElementById("skin")) as HTMLInputElement).value.includes('.github.io/')) {
+        evt.preventDefault();
+        const time = menuLeft4.isOpen() ? 100 : 0;
+        menuLeft4.hide();
+        setTimeout(() => {
+            menuLeft4.show(evt.pageX, evt.pageY)
+        }, time);
+        /** @type {HTMLInputElement} */ ((document.getElementById("skin")) as HTMLInputElement).addEventListener('click', hideContextMenu4, false);
+    }
+}
+
+/** @param {Event} [evt] */
+function hideContextMenu(evt?: Event) {
+    menuLeft.hide();
+    window.canvasElem.removeEventListener('click', hideContextMenu);
+}
+
+/** @param {Event} [evt] */
+function hideContextMenu4(evt?: Event) {
+    menuLeft4.hide();
+    /** @type {HTMLInputElement} */ ((document.getElementById("skin")) as HTMLInputElement).removeEventListener('click', hideContextMenu4);
+}
+//Animated Skins
+/* Legacy animated PNG skins (animatedskins: nick -> { color, frames: [{ id, delay in s }] }, from
+ * LMexpress) for the nicks on the leaderboard. One time based scheduler with one pending timer:
+ * a cycle starts every max(longest animation of this cycle, 1 s) and reads the leaderboard again;
+ * each tick shows, for every animated nick, the frame that is due now and skips frames that are
+ * already over (a timer that comes late after a main thread stall loads one frame, not every
+ * missed one). Frame k shows after the sum of the delays of frames 0..k, as before. Every restart
+ * (setVanillaSkins: option switched, connect) and stop starts a new generation: a callback of an
+ * older one does nothing. Was: one timeout per frame per nick, never cancelled, so a restart
+ * doubled the pending frames and switching the option off left them all running. */
+/** @returns {LmAnimSkinsState} */
+function lmAnimSkinsState(): LmAnimSkinsState {
+    return window._lmAnimSkins || (window._lmAnimSkins = { gen: 0, timer: null, t0: 0, period: 0, jobs: [] });
+}
+function animateSkinsStop() {
+    var A = lmAnimSkinsState();
+    A.gen++;
+    if (A.timer != null) clearTimeout(A.timer);
+    A.timer = null;
+    A.jobs = [];
+    window.animateSkinsTimer = null;
+    window.anualTop = 0;
+}
+function animateSkincheck() {
+    var A = lmAnimSkinsState();
+    animateSkinsStop();
+    lmAnimSkinsCycle(A, A.gen, Date.now());
+}
+/* a new cycle: the animated nicks on the leaderboard now (each once) and their frame times */
+/**
+ * @param {LmAnimSkinsState} A
+ * @param {number} gen
+ * @param {number} now
+ */
+function lmAnimSkinsCycle(A: LmAnimSkinsState, gen: number, now: number) {
+    var /** @type {LmAnimSkinJob[]} */ jobs: LmAnimSkinJob[] = [], /** @type {Record<string, number>} */ seen: Record<string, number> = {}, top = 0, i, f;
+    var lb = typeof legendmod !== 'undefined' && legendmod ? legendmod.leaderboard : null;
+    var defs = typeof animatedskins !== 'undefined' && animatedskins ? animatedskins : null;
+    for (i = 0; defs && lb && i < lb.length; i++) {
+        var nick = lb[i] && lb[i].nick;
+        if (typeof nick !== 'string' || seen[nick] === 1 || !Object.prototype.hasOwnProperty.call(defs, nick)) continue;
+        var sk = defs[nick];
+        if (!sk || !sk.frames || !sk.frames.length) continue;
+        seen[nick] = 1;
+        var at = [], sum = 0, n = Math.min(sk.frames.length, 500);
+        for (f = 0; f < n; f++) {
+            var d = +(sk.frames[f] && sk.frames[f].delay);
+            sum += d > 0 && d < 60 ? d * 1000 : 0;
+            at.push(sum);
+        }
+        jobs.push({ nick: nick, skin: sk, at: at, shown: -1 });
+        if (sum > top) top = sum;
+    }
+    /* the longest animation of this cycle (was the longest ever seen, never reset) */
+    window.anualTop = top;
+    window.preSetanimateSkincheck = top;
+    A.jobs = jobs;
+    A.t0 = now;
+    A.period = Math.max(top, 1000);
+    lmAnimSkinsTick(A, gen);
+}
+/**
+ * @param {LmAnimSkinsState} A
+ * @param {number} gen
+ */
+function lmAnimSkinsTick(A: LmAnimSkinsState, gen: number) {
+    if (gen !== A.gen) return;
+    A.timer = null;
+    if (typeof defaultmapsettings !== 'undefined' && !defaultmapsettings.vanillaSkins) { animateSkinsStop(); return; }
+    var now = Date.now(), el = now - A.t0, next = A.period;
+    for (var i = 0; i < A.jobs.length; i++) {
+        var j = A.jobs[i], k = j.shown;
+        while (k + 1 < j.at.length && j.at[k + 1] <= el) k++;
+        if (k > j.shown) {
+            j.shown = k;
+            lmAnimSkinsShow(j, k);
+        }
+        if (k + 1 < j.at.length && j.at[k + 1] < next) next = j.at[k + 1];
+    }
+    if (el >= A.period) {
+        lmAnimSkinsCycle(A, gen, now);
+        return;
+    }
+    A.timer = setTimeout(function () { lmAnimSkinsTick(A, gen); }, Math.max(16, next - el));
+    window.animateSkinsTimer = A.timer;
+}
+/**
+ * @param {LmAnimSkinJob} j
+ * @param {number} k
+ */
+function lmAnimSkinsShow(j: LmAnimSkinJob, k: number) {
+    var fr = j.skin.frames[k];
+    if (!fr || !fr.id) return;
+    /* the definition was replaced (animateCustomSkin): the next cycle uses the new one */
+    if (typeof animatedskins === 'undefined' || !animatedskins || animatedskins[j.nick] !== j.skin) return;
+    /* nothing to see in a hidden tab: no image loads (the next frame after it shows again) */
+    if (typeof document !== 'undefined' && document && document.hidden) return;
+    application.cacheCustomSkin(j.nick, j.skin.color, "https://i.imgur.com/" + fr.id + ".png");
+}
+
+/**
+ * @param {string} nick
+ * @param {string} id
+ */
+function animateCustomSkin(nick: string, id: string) {
+    /* Optimised: build a by-id index on first call so we avoid scanning
+     * every key in animatedskins (O(n)) every 10 seconds.  The index is
+     * invalidated if animatedskins is reassigned. */
+    /* the index is kept on the function itself (animateCustomSkin._idx / _src) */
+    if (!/** @type {LmAnimateCustomSkinFn} */ ((animateCustomSkin) as LmAnimateCustomSkinFn)._idx || /** @type {LmAnimateCustomSkinFn} */ ((animateCustomSkin) as LmAnimateCustomSkinFn)._src !== animatedskins) {
+        /** @type {LmAnimateCustomSkinFn} */ ((animateCustomSkin) as LmAnimateCustomSkinFn)._src = animatedskins;
+        /* no prototype: the id comes from a teammate ("constructor" found Object) */
+        var idx = Object.create(null);
+        var keys = Object.keys(animatedskins);
+        for (var i = 0; i < keys.length; i++) {
+            var entry = animatedskins[keys[i]];
+            if (entry && entry.id) idx[entry.id] = entry;
+        }
+        /** @type {LmAnimateCustomSkinFn} */ ((animateCustomSkin) as LmAnimateCustomSkinFn)._idx = idx;
+    }
+    var match = /** @type {Record<string, LmAnimatedSkin>} set just above */ ((/** @type {LmAnimateCustomSkinFn} */ ((animateCustomSkin) as LmAnimateCustomSkinFn)._idx) as Record<string, LmAnimatedSkin>)[id];
+    /* a nick "__proto__" would replace the prototype of the list instead of adding a skin */
+    if (match && nick !== '__proto__') animatedskins[nick] = match;
+}
+
+function PreLcCelebration() {
+    if (defaultSettings.checkonetimeLc2 === false) {
+        var checkdate;
+        /** @type {LmDateMmDd} legacy prototype extension */ ((Date.prototype) as LmDateMmDd).yyyymmdd = function () {
+            //var yyyy = this.getFullYear().toString();
+            var mm = (this.getMonth() + 1).toString(); // getMonth() is zero-based
+            var dd = this.getDate().toString();
+            //return yyyy + "/" + (mm[1] ? mm : "0" + mm[0]) + "/" + (dd[1] ? dd : "0" + dd[0]); // padding
+            return (mm[1] ? mm : "0" + mm[0]) + "/" + (dd[1] ? dd : "0" + dd[0]); // padding
+        };
+        var date = new Date();
+        checkdate = /** @type {LmDateMmDd} */ ((date) as LmDateMmDd).yyyymmdd();
+        if (checkdate === "11/12") {
+            LcCelebration();
+            window.celebrationDay = "LcDay"
+        }
+        else if (checkdate === "12/31" || checkdate === "01/01") { // yyyymmdd() zero-pads
+            window.celebrationDay = "NewYear"
+        }
+        else if (checkdate === "11/26") {
+            window.celebrationDay = "ThanksGiving"
+        }
+        else if (checkdate === "12/25" || checkdate === "12/24") {
+            window.celebrationDay = "Christmas"
+        }
+        else if (checkdate === "07/04") {
+            window.celebrationDay = "4July"
+        }
+    }
+}
+
+function LcCelebration() {
+    var s = document.createElement("script");
+    s.type = "text/javascript";
+    s.src = "https://www.legendmod.ml/LMexpress/utils/LcHistory/LcHistoryBanner.js";
+    $("body").append(s);
+    defaultSettings.checkonetimeLc2 = true;
+}
+var stylesLegendModConsole1 = [
+    'background: linear-gradient(#D33106, #571402)', 'border: 1px solid #3E0E02', 'color: #99c2ff', 'display: block', 'text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3)', 'box-shadow: 0 1px 0 rgba(255, 255, 255, 0.4) inset, 0 5px 3px -5px rgba(0, 0, 0, 0.5), 0 -13px 5px -10px rgba(255, 255, 255, 0.4) inset', 'line-height: 40px', 'text-align: center', 'font-weight: bold'
+].join(';');
+var stylesLegendModConsole2 = [
+    'background: linear-gradient(grey, black)', 'border: 1px solid #3E0E02', 'color: #FFFFFF', 'display: block', 'text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3)', 'box-shadow: 0 1px 0 rgba(255, 255, 255, 0.4) inset, 0 5px 3px -5px rgba(0, 0, 0, 0.5), 0 -13px 5px -10px rgba(255, 255, 255, 0.4) inset', 'text-align: center'
+].join(';');
+
+function consoleNotice() {
+    console.groupCollapsed('%cLegend express%c  %chttps://jimboy3100.github.io', stylesLegendModConsole1, 'font-size: 48px; background: url(https://www.legendmod.ml/LMexpress/assets/icons/icon48.png) no-repeat', stylesLegendModConsole1);
+    console.groupCollapsed("Part of");
+    console.log('%cThe Legend mod Project™', stylesLegendModConsole2);
+    console.groupEnd();
+    console.groupCollapsed("Mod developed by");
+    console.log('%cjimboy3100.github.io', stylesLegendModConsole2);
+    console.groupEnd();
+    console.groupEnd();
+}
+
+/**
+ * @param {string} name
+ * @param {string} [url]
+ */
+function getParameterByName(name: string, url?: string) {
+    if (!url) url = window.location.href;
+    name = name.replace(/[\[\]]/g, "\\$&");
+    var regex = new RegExp("[?&]" + name + "(=([^&#]*)|&|#|$)"),
+        results = regex.exec(url);
+    if (!results) return null;
+    if (!results[2]) return '';
+    /* a stray "%" (for example in a clan tag inside a shared link) threw URIError here,
+     * which stopped the code that read the link from loading */
+    try {
+        return decodeURIComponent(results[2].replace(/\+/g, " "));
+    } catch (e) {
+        return results[2].replace(/\+/g, " ");
+    }
+}
+
+/** @param {number} num */
+function kFormatter(num: number) {
+    return num > 999 ? (num / 1000).toFixed(1) + "k" : num;
+}
+
+function timernow() {
+    var today = new Date();
+    var time = today.getHours() + ":" + today.getMinutes() + ":" + today.getSeconds() + ":" + today.getMilliseconds();
+    return time;
+}
+
+/* Chat box: Up/Down recall your last sent messages. Only when the box is empty or still
+ * shows a recalled message unchanged, so arrows keep working while you edit text. */
+$(document).on('keydown', '#message', /** @this {HTMLInputElement} @param {KeyboardEvent} e */ function (this: HTMLInputElement, e: KeyboardEvent) {
+    if (e.keyCode !== 38 && e.keyCode !== 40) return;
+    var app = window.application, h = app && app._lmSentHist;
+    if (!h || !h.length) return;
+    var v = this.value, idx = app._lmSentIdx;
+    if (v !== '' && !(idx != null && h[idx] === v)) return;
+    if (v === '' || idx == null) idx = h.length;
+    idx += e.keyCode === 38 ? -1 : 1;
+    e.preventDefault();
+    if (idx < 0) idx = 0;
+    if (idx >= h.length) { app._lmSentIdx = null; this.value = ''; return; }
+    app._lmSentIdx = idx;
+    this.value = h[idx];
+    try { this.setSelectionRange(this.value.length, this.value.length); } catch (e2) { }
+});
+/* Chat box: click a nick to put it into the message box (to answer someone). A click that
+ * selects text is left alone. */
+$(document).on('click', '#chat-box .message-nick, #chat-box .command-nick', /** @this {HTMLElement} */ function (this: HTMLElement) {
+    try {
+        var sel = window.getSelection && String(window.getSelection());
+        if (sel) return;
+        var nick = String($(this).text() || '').replace(/:\s*$/, '').trim();
+        if (!nick) return;
+        var box = $('#message-box'), msg = $('#message');
+        if (!box.length || !msg.length) return;
+        if (!box.is(':visible') && window.application && typeof application.enterChatMessage === 'function') application.enterChatMessage();
+        var v = String(msg.val() || '');
+        msg.val((v && !/\s$/.test(v) ? v + ' ' : v) + nick + ' ').focus();
+    } catch (e) { }
+});
+window._lmCore_gui_context_chat = true;

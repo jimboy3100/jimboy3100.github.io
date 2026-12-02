@@ -1,0 +1,815 @@
+// @ts-check
+/* Practice arena for Legend Mod: offline drills against bots, with personal bests and a ghost
+ * of your best run. No server is involved: LMexpress/modules/practice-sim.js (window.LMPracticeSim)
+ * runs the world in this page.
+ *
+ * How it plugs into the client: starting a session leaves the current server the way a replay
+ * does (closeConnection + flushCellsData), then puts a stand-in socket on window.legendmod. The
+ * simulation's world is encoded as MultiOgar private-server packets and fed to
+ * legendmod.handleMessage, so the normal parser, renderer and HUD show it. Everything the
+ * client sends goes to the stand-in socket's send(): mouse (16), split (17, macros 26-28),
+ * feed (21) and spawn (0) are decoded into input, so keyboard, mouse, touch controls and
+ * gamepad all work unchanged. Nothing is sent to any server; recording replays, team
+ * positions, personal bests and match history are skipped while a session runs (see the
+ * LMPractice.on checks in ogario.v4.js and analytics.js).
+ *
+ * Loaded the first time it is opened (window.lmPractice in ogario.v4.js). Settings and personal
+ * bests stay in this browser (localStorage 'lmPracticeCfg' / 'lmPracticeStore', validated). */
+(function () {
+    'use strict';
+    if (window._lmPracticeLoaded) return;
+    window._lmPracticeLoaded = true;
+    /* ------------------------------------------------------------------ */
+    /* Types (JSDoc only)                                                  */
+    /* ------------------------------------------------------------------ */
+    /* What this file reads of practice-sim.js's objects (its own Sim* typedefs are local to its
+     * function, so the parts used here are written out again). */
+    /* settings (practice-sim.js sanitizeConfig): numbers by field name, plus these */
+    /** @typedef {{ exercise: string, splitMode: string, name: string, color: number[], rounds: number, duration: number, [key: string]: unknown }} PrConfig */
+    /** @typedef {{ k: number, x: number, y: number, fed: number, shot?: boolean }} PrCell */
+    /** @typedef {{ cells: PrCell[], splits: number, ejects: number, kills: number }} PrPlayer */
+    /** @typedef {{ ok: boolean, score: number, reason: string, lines: Array<Array<string | number>> }} PrResult */
+    /* the drills' own fields of w.ex: only those of the running drill exist (the code checks
+     * cfg.exercise or the field first) */
+    /** @typedef {{ path: Array<{ x: number, y: number }>, goals: Array<{ x: number, y: number, r: number }>, next: number, pops: number, targetP: PrPlayer, phase: string, round: number, log: Array<{ ok: boolean }>, cur: { ejects: number } | null, eaten: number, total: number, got: number, shots: number, ready: number }} PrEx */
+    /** @typedef {{ cfg: PrConfig, tick: number, over: boolean, result: PrResult | null, cells: PrCell[], ex: PrEx, samples: number[] }} PrWorld */
+    /** @typedef {{ best: Record<string, { s: number, t: number, ok: boolean, g: number[] }>, hist: Array<{ k: string, s: number, t: number, ok: boolean }> }} PrStore */
+    /* the part of window.LMPracticeSim (practice-sim.js API) this file uses; a view is opaque here */
+    /** @typedef {{ TICK_MS: number, K_VIRUS: number, VIRUS_FEED: number, FIELDS: Record<string, { min: number, max: number, def: number }>, EXERCISES: Record<string, { uses: string[] }>, EX_IDS: string[], SPLIT_MODES: string[], sanitizeConfig(c: unknown): PrConfig, withDefaults(c: Record<string, unknown>, ex: string): PrConfig, bestKey(c: unknown): string, createWorld(c: unknown): PrWorld, step(w: PrWorld): void, input(w: PrWorld, cmd: { t: string } | null | undefined): void, human(w: PrWorld): PrPlayer, centre(p: PrPlayer): { x: number, y: number, m: number } | null, secs(w: PrWorld): number, radius(m: number): number, createView(): object, encodeFrame(w: PrWorld, view: object): ArrayBuffer[], decodeClient(buf: unknown): { t: string } | null, validateStore(o: unknown): PrStore, emptyStore(): PrStore, recordRun(store: PrStore | null | undefined, key: string, result: PrResult, samples: number[] | null | undefined, now: number): { store: PrStore, best: boolean, prev: number | null }, ghostAt(g: number[] | null | undefined, tick: number): { x: number, y: number, m: number } | null }} PrSim */
+    /* the server played before the session (to go back to) */
+    /** @typedef {{ ws: string | null, token: string, serverType: LmServerType | undefined, integrity: boolean, connectionIntegrity: boolean, gameMode: string, gm: string }} PrPrev */
+    /* the stand-in socket (makeSocket); as legendmod.socket it stands for a WebSocket (it has the members legendmod uses) */
+    /** @typedef {{ readyState: number, OPEN: number, CONNECTING: number, CLOSING: number, CLOSED: number, binaryType: string, bufferedAmount: number, url: string, _lmPractice: boolean, onopen: null, onmessage: null, onclose: null, onerror: null, send(data: unknown): void, close(): void }} PrSocket */
+    /* a session: built in start() in two steps (the object first, then w, view, key, best, sock, timer) */
+    /** @typedef {{ cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, sock: PrSocket & WebSocket, w: PrWorld, view: object, key: string, best: { s: number, g: number[] } | null, timer: number, rec?: { slot: unknown, live: unknown }, reloaded?: boolean, lastRun?: { r: PrResult, best: boolean, prev: number | null } }} PrSession */
+    /* the HUD bar and the window: elements with their parts as extra properties */
+    /** @typedef {HTMLDivElement & { txt: HTMLElement, l1: HTMLElement, l2: HTMLElement, graph: HTMLCanvasElement }} PrHud */
+    /** @typedef {HTMLDivElement & { _lmEsc?: boolean, status: HTMLElement, ex: HTMLSelectElement, desc: HTMLElement, grid: HTMLElement, inputs: Record<string, HTMLInputElement | HTMLSelectElement>, startB: HTMLButtonElement, stopB: HTMLButtonElement, backB: HTMLButtonElement, warn: HTMLElement, res: HTMLElement, best: HTMLElement, hist: HTMLElement }} PrWin */
+    /** @typedef {string | (() => string)} PrLabel */
+    /** @typedef {{ on: boolean, sim: PrSim, open(): void, close(): void, toggle(): void, isOpen(): boolean, start(c: unknown, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean, stop(rejoin: boolean): void, restart(): void, state(): Record<string, unknown>, config(): PrConfig, reloadCfg(): void, run(action?: string, arg?: unknown): void }} PrApi */
+
+    /* practice-sim.js (window.LMPracticeSim: any on Window); absent: the line after returns */
+    /** @type {PrSim} */
+    type PrConfig = { exercise: string, splitMode: string, name: string, color: number[], rounds: number, duration: number, [key: string]: unknown };
+    type PrCell = { k: number, x: number, y: number, fed: number, shot?: boolean };
+    type PrPlayer = { cells: PrCell[], splits: number, ejects: number, kills: number };
+    type PrResult = { ok: boolean, score: number, reason: string, lines: Array<Array<string | number>> };
+    type PrEx = { path: Array<{ x: number, y: number }>, goals: Array<{ x: number, y: number, r: number }>, next: number, pops: number, targetP: PrPlayer, phase: string, round: number, log: Array<{ ok: boolean }>, cur: { ejects: number } | null, eaten: number, total: number, got: number, shots: number, ready: number };
+    type PrWorld = { cfg: PrConfig, tick: number, over: boolean, result: PrResult | null, cells: PrCell[], ex: PrEx, samples: number[] };
+    type PrStore = { best: Record<string, { s: number, t: number, ok: boolean, g: number[] }>, hist: Array<{ k: string, s: number, t: number, ok: boolean }> };
+    type PrSim = { TICK_MS: number, K_VIRUS: number, VIRUS_FEED: number, FIELDS: Record<string, { min: number, max: number, def: number }>, EXERCISES: Record<string, { uses: string[] }>, EX_IDS: string[], SPLIT_MODES: string[], sanitizeConfig(c: unknown): PrConfig, withDefaults(c: Record<string, unknown>, ex: string): PrConfig, bestKey(c: unknown): string, createWorld(c: unknown): PrWorld, step(w: PrWorld): void, input(w: PrWorld, cmd: { t: string } | null | undefined): void, human(w: PrWorld): PrPlayer, centre(p: PrPlayer): { x: number, y: number, m: number } | null, secs(w: PrWorld): number, radius(m: number): number, createView(): object, encodeFrame(w: PrWorld, view: object): ArrayBuffer[], decodeClient(buf: unknown): { t: string } | null, validateStore(o: unknown): PrStore, emptyStore(): PrStore, recordRun(store: PrStore | null | undefined, key: string, result: PrResult, samples: number[] | null | undefined, now: number): { store: PrStore, best: boolean, prev: number | null }, ghostAt(g: number[] | null | undefined, tick: number): { x: number, y: number, m: number } | null };
+    type PrPrev = { ws: string | null, token: string, serverType: LmServerType | undefined, integrity: boolean, connectionIntegrity: boolean, gameMode: string, gm: string };
+    type PrSocket = { readyState: number, OPEN: number, CONNECTING: number, CLOSING: number, CLOSED: number, binaryType: string, bufferedAmount: number, url: string, _lmPractice: boolean, onopen: null, onmessage: null, onclose: null, onerror: null, send(data: unknown): void, close(): void };
+    type PrSession = { cfg: PrConfig, prev: PrPrev, errors: number, acc: number, last: number, idleAt: number, done: boolean, paused: boolean, sock: PrSocket & WebSocket, w: PrWorld, view: object, key: string, best: { s: number, g: number[] } | null, timer: number, rec?: { slot: unknown, live: unknown }, reloaded?: boolean, lastRun?: { r: PrResult, best: boolean, prev: number | null } };
+    type PrHud = HTMLDivElement & { txt: HTMLElement, l1: HTMLElement, l2: HTMLElement, graph: HTMLCanvasElement };
+    type PrWin = HTMLDivElement & { _lmEsc?: boolean, status: HTMLElement, ex: HTMLSelectElement, desc: HTMLElement, grid: HTMLElement, inputs: Record<string, HTMLInputElement | HTMLSelectElement>, startB: HTMLButtonElement, stopB: HTMLButtonElement, backB: HTMLButtonElement, warn: HTMLElement, res: HTMLElement, best: HTMLElement, hist: HTMLElement };
+    type PrLabel = string | (() => string);
+    type PrApi = { on: boolean, sim: PrSim, open(): void, close(): void, toggle(): void, isOpen(): boolean, start(c: unknown, opts?: { confirm?: boolean, keepOpen?: boolean }): boolean, stop(rejoin: boolean): void, restart(): void, state(): Record<string, unknown>, config(): PrConfig, reloadCfg(): void, run(action?: string, arg?: unknown): void };
+    var S: PrSim = window.LMPracticeSim;
+    if (!S) return;
+
+    var PRACTICE_WS = 'lm-practice://local';
+    var KEY_CFG = 'lmPracticeCfg', KEY_STORE = 'lmPracticeStore';
+
+    /* ------------------------------------------------------------------ */
+    /* Text                                                                */
+    /* ------------------------------------------------------------------ */
+    /* texts come from the language packs (developers/i18n/src/modules*.json) */
+    var TK = 'modules.practice.';
+    /** @param {string} k @param {unknown[]} [v] */
+    function T(k: string, v?: unknown[]) { return typeof window.lmT === 'function' ? window.lmT(TK + k, v) : k; }
+    /* K('stop'): a label read again after a language change (see relabels) */
+    /** @param {string} k */
+    function K(k: string) { return function () { return T(k); }; }
+    function dirNow() { return window.LMi18n && window.LMi18n.dir ? window.LMi18n.dir() : 'ltr'; }
+    /** @type {LmUiLocalizedControls | null} */
+    var ctl: LmUiLocalizedControls | null = null;
+    /* register a label updater (see ctl) and apply it immediately */
+    /** @param {() => void} fn */
+    function L(fn: () => void) {
+        if (!ctl) ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ ((/** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi).LocalizedControls) as NonNullable<LmUi['LocalizedControls']>)('lm-pr-b');
+        ctl.register(fn);
+    }
+    /** @param {'success' | 'info' | 'warning' | 'error'} kind @param {unknown} text */
+    function toast(kind: 'success' | 'info' | 'warning' | 'error', text: unknown) {
+        var u = /** @type {LmUi | undefined} */ ((window.LM && window.LM.ui) as LmUi | undefined);
+        if (u && typeof u.toast === 'function') { u.toast(kind, text); return; }
+        var esc = window.LM && window.LM.utils && typeof window.LM.utils.escapeBasic === 'function' ? window.LM.utils.escapeBasic : null;
+        if (window.toastr && esc) toastr[kind](esc(String(text)));
+    }
+    function LM() { return window.legendmod || null; }
+    /* the theme as shown (an expansion's colours while it is on), not only the saved one */
+    function accent() { var c = ((typeof window.lmThemeEffective === 'function' && window.lmThemeEffective()) || window.defaultSettings || {}).menuMainColor; return typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c) ? c : '#01d9cc'; }
+
+    /* ------------------------------------------------------------------ */
+    /* Storage                                                             */
+    /* ------------------------------------------------------------------ */
+    function loadCfg() {
+        try { return S.sanitizeConfig(JSON.parse(localStorage.getItem(KEY_CFG) || 'null')); } catch (e) { return S.sanitizeConfig(null); }
+    }
+    /** @param {PrConfig} c */
+    function saveCfg(c: PrConfig) {
+        /** @type {Record<string, unknown>} */
+        var o: Record<string, unknown> = {};
+        Object.keys(c).forEach(function (k) { if (k !== 'name' && k !== 'color') o[k] = c[k]; });
+        try { localStorage.setItem(KEY_CFG, JSON.stringify(o)); } catch (e) { }
+    }
+    /** @type {PrStore | null} */
+    var storeMem: PrStore | null = null;
+    function loadStore() {
+        if (storeMem) return storeMem;
+        try { storeMem = S.validateStore(JSON.parse(localStorage.getItem(KEY_STORE) || 'null')); } catch (e) { storeMem = S.emptyStore(); }
+        return storeMem;
+    }
+    /** @param {PrStore} st */
+    function saveStore(st: PrStore) {
+        storeMem = st;
+        try { localStorage.setItem(KEY_STORE, JSON.stringify(st)); } catch (e) { }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Session                                                             */
+    /* ------------------------------------------------------------------ */
+    /* the rest of the API is added at the end of the file */
+    var P = window.LMPractice = /** @type {PrApi} */ (({ on: false, sim: S }) as PrApi);
+    var cfg = loadCfg();
+    /** @type {PrSession | null} */
+    var ses: PrSession | null = null;          /* { w, view, cfg, key, best, prev, sock, timer, last, acc, done, errors, rec } */
+    var leaveArmed = 0;
+
+    function playerName() {
+        var l = LM(), n = l && l.playerNick;
+        if (!n) { try { n = /** @type {HTMLInputElement} */ ((document.getElementById('nick')) as HTMLInputElement).value; } catch (e) { } }
+        return String(n || '').slice(0, 30) || (typeof window.lmT === 'function' ? window.lmT('modules.practicesim.you') : 'You');
+    }
+    /** @param {unknown} ws @returns {ws is string} */
+    function isRealWs(ws: unknown): ws is string {
+        return typeof ws === 'string' && /^wss?:\/\//.test(ws) && ws.indexOf('replay') === -1 && ws.indexOf('/el-room/') === -1;
+    }
+    /** @param {ArrayBuffer} buf */
+    function feed(buf: ArrayBuffer) {
+        var l = LM();
+        if (!l || !ses) return;
+        try { l.handleMessage(new DataView(buf)); } catch (e) {
+            ses.errors++;
+            if (ses.errors === 1) console.warn('[Practice] packet failed:', e);
+            if (ses.errors > 20) { toast('error', T('failed')); stop(false); }
+        }
+    }
+    /* the stand-in socket: legendmod's send paths reach it as on a real connection */
+    /** @returns {PrSocket} */
+    function makeSocket(): PrSocket {
+        return {
+            readyState: 1, OPEN: 1, CONNECTING: 0, CLOSING: 2, CLOSED: 3, binaryType: 'arraybuffer', bufferedAmount: 0,
+            url: PRACTICE_WS, _lmPractice: true, onopen: null, onmessage: null, onclose: null, onerror: null,
+            /** @param {unknown} data what legendmod sends */
+            send: function (data: unknown) { if (this.readyState === 1) onClientPacket(data); },
+            /* closeConnection() of a new connection (server list, region change...) ends the session */
+            close: function () {
+                if (this.readyState === 3) return;
+                this.readyState = 3;
+                if (ses && ses.sock === this) teardown(true);
+            }
+        };
+    }
+    /** @param {unknown} data what legendmod sends */
+    function onClientPacket(data: unknown) {
+        if (!ses) return;
+        var cmd = S.decodeClient(data);
+        if (!cmd) return;
+        if (cmd.t === 'spawn') {
+            /* Play / respawn while a run is over starts it again (not while its results are open) */
+            if ((ses.w.over || !S.human(ses.w).cells.length) && !isOpen()) restart();
+            return;
+        }
+        if (cmd.t === 'spectate') return;
+        /* the window is open: moves, splits and feeds are dropped (they would all fire on resume) */
+        if (ses.paused) return;
+        S.input(ses.w, cmd);
+    }
+    function loop() {
+        if (!ses) return;
+        var now = performance.now();
+        ses.acc += now - ses.last;
+        ses.last = now;
+        if (ses.paused || ses.w.over) {
+            ses.acc = 0;
+            /* an empty update twice a second keeps the client's world "alive" */
+            if (now - ses.idleAt > 500) { ses.idleAt = now; S.encodeFrame(ses.w, ses.view).forEach(feed); }
+            return;
+        }
+        var n = 0;
+        while (ses && ses.acc >= S.TICK_MS && n < 4) { S.step(ses.w); ses.acc -= S.TICK_MS; n++; }
+        if (!ses) return;
+        if (ses.acc > 200) ses.acc = 0;
+        if (n) {
+            ses.idleAt = now;
+            var pk = S.encodeFrame(ses.w, ses.view);
+            for (var i = 0; i < pk.length && ses; i++) feed(pk[i]);
+        }
+        if (ses && ses.w.over && !ses.done) finished();
+    }
+    /** @param {boolean} off */
+    function setRecording(off: boolean) {
+        if (off) {
+            /* start() calls it with true right after making the session */
+            /** @type {PrSession} */ ((ses) as PrSession).rec = { slot: window.temporaryRecordedProtocol, live: window._lmRecLive };
+            window.temporaryRecordedProtocol = null;
+            window._lmRecLive = false;
+        } else if (ses && ses.rec) {
+            if (window.temporaryRecordedProtocol == null) window.temporaryRecordedProtocol = ses.rec.slot;
+            window._lmRecLive = ses.rec.live;
+        }
+    }
+    /* starts a session (or restarts it: the original server stays the one to go back to) */
+    /** @param {unknown} c settings in any state (sanitized below), else the window's @param {{ confirm?: boolean, keepOpen?: boolean, again?: boolean }} [opts]
+     * again: restart() runs the session's own settings again; they are not written back over the
+     * window's settings, which may be newer (changed meanwhile, or imported: reloadCfg) */
+    function start(c: unknown, opts?: { confirm?: boolean, keepOpen?: boolean, again?: boolean }) {
+        opts = opts || {};
+        var l = LM();
+        if (!l || typeof l.handleMessage !== 'function') return false;
+        c = S.sanitizeConfig(c || cfg);
+        (c as PrConfig).name = playerName();
+        /* the window shows (and keeps) the settings of the run */
+        if (!opts.again) {
+            cfg = (c as PrConfig);
+            saveCfg(cfg);
+        }
+        /* alive in the live game: the main player or a multibox unit (main dead, a unit still plays;
+         * lmMbLiving of mb-players.js, never a Full Map tile); the main player without the multibox core */
+        if (!ses && l.socket && (typeof lmMbLiving === 'function' ? lmMbLiving() > 0 : l.play) && !opts.confirm && Date.now() - leaveArmed > 6000) {
+            leaveArmed = Date.now();
+            toast('info', T('leave'));
+            ui();
+            return false;
+        }
+        leaveArmed = 0;
+        var prev = ses ? ses.prev : null;
+        if (ses) teardown(false, true);
+        if (!prev) {
+            var tok = /** @type {HTMLInputElement | null} */ ((document.getElementById('server-token')) as HTMLInputElement | null);
+            prev = {
+                ws: l.ws, token: tok ? tok.value : '', serverType: l.serverType, integrity: l.integrity,
+                connectionIntegrity: l.connectionIntegrity, gameMode: l.gameMode,
+                gm: (function () { try { return String($('#gamemode').val() || ''); } catch (e) { return ''; } })()
+            };
+            /* a pending automatic reconnect or delayed join of the old connection would replace the
+             * session mid-run: cancel them as connect() does for a new server, master's too (an agar.io
+             * reconnect, findServer or realm retry still pending: core.connect's master._lmSupersede) */
+            if (window.master && typeof window.master._lmSupersede === 'function') window.master._lmSupersede();
+            if (l._reconnTimer) { clearTimeout(l._reconnTimer); l._reconnTimer = null; }
+            l._reconnAttempts = 0; l._reconnStartTime = 0; l._lmReconnWs = null;
+            if (l._accountDomainSwitchTimer) { clearTimeout(l._accountDomainSwitchTimer); l._accountDomainSwitchTimer = null; }
+            l._connectSeq = /** @type {ConnectionGeneration} */ (((l._connectSeq || 0) + 1) as ConnectionGeneration);
+            try { l.closeConnection(); } catch (e) { }
+            if (tok) tok.value = '';
+        }
+        ses = /** @type {PrSession} */ (({ cfg: (c as PrConfig), prev: prev, errors: 0, acc: 0, last: performance.now(), idleAt: 0, done: false, paused: false }) as PrSession);
+        setRecording(true);
+        try { l.flushCellsData(); } catch (e) { }
+        /* back to P1 through the one selection operation (an automatic why: no spawn; it calls
+         * lmSetMbUnit, the one writer of the controlled unit, which sends multiboxSwap) */
+        if (window.lmMbPlayers && typeof window.lmMbPlayers.selectPlayer === 'function') window.lmMbPlayers.selectPlayer(null, 'practice');
+        else if (typeof window.lmSetMbUnit === 'function') window.lmSetMbUnit(0);
+        window.mainPlayerDeadMbActive = false;
+        l.play = false;
+        l._spawnTransitGate = false;
+                l.socket = ses.sock = /** @type {PrSocket & WebSocket} */ ((makeSocket()) as PrSocket & WebSocket);
+        l.ws = PRACTICE_WS;
+        l.serverType = 'private';
+        l.integrity = false;
+        l.connectionIntegrity = false;
+        l.connectionOpened = true;
+        if (typeof l._lmConnTo === 'function') l._lmConnTo('practice', 'practice start');
+        l.protocolKey = 0;
+        l.clientKey = null;
+        l.isLegendWorld = false;
+        l.vnr = 0;
+        /* an Expanding Land mode made Practice an Expanding Land client (_isExpandingLandClient): its eat
+         * FX, death cinematic, shake and death UI lock (showMenu dropped); teardown restores it */
+        if (l.gameMode === ':teams' || l.gameMode === ':party' || l.gameMode === ':expandingland') l.gameMode = ':ffa';
+        if (!l.playerNick) l.playerNick = (c as PrConfig).name;
+        ses.w = S.createWorld(c as PrConfig);
+        ses.view = S.createView();
+        ses.key = S.bestKey(c as PrConfig);
+        var b = loadStore().best[ses.key];
+        ses.best = b ? { s: b.s, g: b.g } : null;
+        P.on = true;
+        ses.timer = setInterval(loop, 15);
+        loop();
+        hud(true);
+        overlayOn();
+        if (isOpen() && !opts.keepOpen) close();
+        ui();
+        return true;
+    }
+    /* the same run again; after a settings import during the session (reloadCfg) the imported
+     * settings, the last ones the player chose */
+    function restart() {
+        if (ses && ses.reloaded) start(cfg, { confirm: true });
+        else if (ses) start(ses.cfg, { confirm: true, again: true });
+        else start(cfg);
+    }
+    /* ends the session; byClose: a new connection is already replacing the stand-in socket;
+     * again: a restart follows at once */
+    /** @param {boolean} byClose @param {boolean} [again] */
+    function teardown(byClose: boolean, again?: boolean) {
+        if (!ses) return;
+        var l = LM(), s = ses;
+        clearInterval(s.timer);
+        /** @type {PrSocket} */ ((s.sock) as PrSocket).readyState = 3;
+        setRecording(false);
+        ses = null;
+        P.on = false;
+        if (l) {
+            if (l.socket === s.sock) { l.socket = null; l.ws = null; l.connectionOpened = false; if (!byClose && typeof l._lmConnTo === 'function') l._lmConnTo('idle', 'practice end'); }
+            if (!byClose) {
+                try { l.flushCellsData(); } catch (e) { }
+            }
+            l.play = false;
+            if (!again) {
+                if (!byClose || l.serverType === 'private') {
+                    l.serverType = s.prev.serverType;
+                    l.integrity = s.prev.integrity;
+                    l.connectionIntegrity = s.prev.connectionIntegrity;
+                }
+                if (s.prev.gameMode && l.gameMode === ':ffa') l.gameMode = s.prev.gameMode;
+                var tok = /** @type {HTMLInputElement | null} */ ((document.getElementById('server-token')) as HTMLInputElement | null);
+                if (tok && tok.value === '') tok.value = s.prev.token || '';
+            }
+        }
+        if (!again) { hud(false); overlayRemove(); }
+        ui();
+    }
+    /* stop the session; rejoin: go back to the server played before */
+    /** @param {boolean} rejoin */
+    function stop(rejoin: boolean) {
+        if (!ses) { if (rejoin) rejoinPrev(null); return; }
+        var prev = ses.prev;
+        teardown(false);
+        if (rejoin) rejoinPrev(prev);
+        else showMenu();
+    }
+    function showMenu() { try { if (window.application && application.showMenu) application.showMenu(); } catch (e) { } }
+    /** @param {PrPrev | null} prev */
+    function rejoinPrev(prev: PrPrev | null) {
+        var app = window.application;
+        if (prev && isRealWs(prev.ws) && app && app.gameServerJoin) {
+            try { if (prev.gm && $('#gamemode option').filter(/** @this {HTMLOptionElement} */ function (this: HTMLOptionElement) { return this.value === /** @type {PrPrev} */ ((prev) as PrPrev).gm; }).length) $('#gamemode').val(prev.gm); } catch (e) { }
+            app.gameServerJoin(prev.ws);
+            return;
+        }
+        if (typeof window._lmJoinPrevServer === 'function' && window._lmJoinPrevServer()) return;
+        showMenu();
+    }
+    /* loop() calls it with a session whose world is over (w.result set) */
+    function finished() {
+        var w = /** @type {PrSession} */ ((ses) as PrSession).w, r = /** @type {PrResult} */ ((w.result) as PrResult);
+        /** @type {PrSession} */ ((ses) as PrSession).done = true;
+        var res = S.recordRun(loadStore(), /** @type {PrSession} */ ((ses) as PrSession).key, r, w.samples, Date.now());
+        saveStore(res.store);
+        /** @type {PrSession} */ ((ses) as PrSession).lastRun = { r: r, best: res.best, prev: res.prev };
+        if (res.best) toast('success', T('newBest') + ' ' + T('score') + ': ' + r.score);
+        open();
+    }
+    function state() {
+        if (!ses) return { on: false };
+        var w = ses.w, h = S.human(w);
+        return {
+            on: true, exercise: ses.cfg.exercise, tick: w.tick, over: w.over, paused: ses.paused, done: ses.done,
+            humanCells: h.cells.length, splits: h.splits, ejects: h.ejects, cells: w.cells.length, errors: ses.errors, key: ses.key, result: w.result
+        };
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Overlay: ghost, goals, path, aim line                               */
+    /* ------------------------------------------------------------------ */
+    var ov = /** @type {HTMLCanvasElement | null} */ ((null) as HTMLCanvasElement | null), ovRaf = 0;
+    function overlayOn() { if (!ovRaf) ovRaf = requestAnimationFrame(drawOverlay); }
+    function overlayClear() { if (ov) /** @type {CanvasRenderingContext2D} */ ((ov.getContext('2d')) as CanvasRenderingContext2D).clearRect(0, 0, ov.width, ov.height); }
+    /* leaving practice: the overlay canvas goes away (made again by the next session) */
+    function overlayRemove() {
+        if (ovRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(ovRaf);
+        ovRaf = 0;
+        if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+        ov = null;
+    }
+    function drawOverlay() {
+        ovRaf = 0;
+        if (!ses) { overlayClear(); return; }
+        var game = document.getElementById('canvas'), dr = window.drawRender;
+        if (!game || !dr) { ovRaf = requestAnimationFrame(drawOverlay); return; }
+        var ui = /** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi);
+        ov = /** @type {NonNullable<LmUi['ensureOverlayCanvas']>} */ ((ui.ensureOverlayCanvas) as NonNullable<LmUi['ensureOverlayCanvas']>)(game, ov, 'lm-pr-overlay');
+        var r = game.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+        var wpx = Math.round(r.width * dpr), hpx = Math.round(r.height * dpr);
+        var ctx = /** @type {NonNullable<LmUi['prepareOverlayCanvas']>} */ ((ui.prepareOverlayCanvas) as NonNullable<LmUi['prepareOverlayCanvas']>)(ov, r, dpr);
+        var k = (r.width / (dr.canvasWidth || r.width || 1)) * dpr, sc = (dr.scale || 1) * k;
+        /** @param {number} x */
+        var sx = function (x: number) { return ((x - dr.camX) * dr.scale + (dr.canvasWidth || r.width) / 2) * k; };
+        /** @param {number} y */
+        var sy = function (y: number) { return ((y - dr.camY) * dr.scale + (dr.canvasHeight || r.height) / 2) * k; };
+        var w = ses.w, ex = w.ex, A = accent();
+        ctx.lineWidth = 2 * dpr;
+        if (ex.path) {
+            ctx.strokeStyle = 'rgba(255,215,0,0.35)';
+            ctx.setLineDash([10 * dpr, 8 * dpr]);
+            ctx.beginPath();
+            ex.path.forEach(function (p, i) { if (i) ctx.lineTo(sx(p.x), sy(p.y)); else ctx.moveTo(sx(p.x), sy(p.y)); });
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+        if (ex.goals) {
+            ex.goals.forEach(function (g, i) {
+                if (i < ex.next) return;
+                var cur = i === ex.next;
+                ctx.strokeStyle = cur ? A : 'rgba(255,255,255,0.35)';
+                ctx.lineWidth = (cur ? 4 : 2) * dpr;
+                ctx.beginPath(); ctx.arc(sx(g.x), sy(g.y), Math.max(8 * dpr, g.r * sc), 0, Math.PI * 2); ctx.stroke();
+                ctx.fillStyle = ctx.strokeStyle;
+                ctx.font = 'bold ' + Math.round(16 * dpr) + 'px sans-serif';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(String(i + 1), sx(g.x), sy(g.y));
+            });
+        }
+        /* virus drill: the line the shot has to fly */
+        if (ex.targetP && w.cfg.exercise === 'virus' && ex.phase === 'play') {
+            var t = ex.targetP.cells[0], v = null;
+            for (var i = 0; i < w.cells.length; i++) if (w.cells[i].k === S.K_VIRUS && !w.cells[i].shot) { v = w.cells[i]; break; }
+            if (t && v) {
+                ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+                ctx.setLineDash([6 * dpr, 6 * dpr]);
+                ctx.beginPath(); ctx.moveTo(sx(v.x), sy(v.y)); ctx.lineTo(sx(t.x), sy(t.y)); ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = 'rgba(255,255,255,0.8)';
+                ctx.font = 'bold ' + Math.round(14 * dpr) + 'px sans-serif';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(v.fed + ' / ' + S.VIRUS_FEED, sx(v.x), sy(v.y));
+            }
+        }
+        /* the ghost: where the personal best run was at this moment, as large as it was */
+        if (ses.best && ses.best.g && ses.best.g.length) {
+            var tick = w.tick + Math.min(1, ses.acc / S.TICK_MS);
+            var g = S.ghostAt(ses.best.g, tick);
+            if (g) {
+                var gr = Math.max(6 * dpr, S.radius(g.m) * sc);
+                ctx.fillStyle = 'rgba(255,255,255,0.10)';
+                ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+                ctx.setLineDash([8 * dpr, 6 * dpr]);
+                ctx.beginPath(); ctx.arc(sx(g.x), sy(g.y), gr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = 'rgba(255,255,255,0.75)';
+                ctx.font = 'bold ' + Math.round(12 * dpr) + 'px sans-serif';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(T('pbShort', [Math.round(g.m)]), sx(g.x), sy(g.y));
+            }
+        }
+        ovRaf = requestAnimationFrame(drawOverlay);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* HUD: exercise, progress, current vs best mass graph, quick buttons  */
+    /* ------------------------------------------------------------------ */
+    var H = /** @type {PrHud | null} */ ((null) as PrHud | null), hudTimer = 0;
+    /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [css] @param {string | null} [text] @param {Record<string, string>} [attrs] @returns {HTMLElementTagNameMap[K]} */
+    function el<K extends keyof HTMLElementTagNameMap>(tag: K, css?: string, text?: string | null, attrs?: Record<string, string>): HTMLElementTagNameMap[K] {
+        return /** @type {NonNullable<LmUi['el']>} */ ((/** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi).el) as NonNullable<LmUi['el']>)(tag, css, text, attrs);
+    }
+    /** @param {PrLabel} label @param {PrLabel} title @param {(e: MouseEvent) => void} fn @param {string} [css] */
+    function btn(label: PrLabel, title: PrLabel, fn: (e: MouseEvent) => void, css?: string) {
+        if (!ctl) ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ ((/** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi).LocalizedControls) as NonNullable<LmUi['LocalizedControls']>)('lm-pr-b');
+        return ctl.button(label, title, fn, css);
+    }
+    var styled = false;
+    function css() {
+        if (styled) return;
+        styled = true;
+        /* the shared window look (LMexpress.js) */
+        if (typeof window.lmUiKit === 'function') window.lmUiKit();
+        var st = el('style');
+        st.textContent =
+            /* the HUD bar follows the HUD scale (Theme > HUD), the window the shared window size */
+            '#lm-pr{font-size:var(--lm-w-fs,12px);}#lm-pr-hud{font-size:calc(12px * var(--lm-hud-scale,1));}' +
+            '#lm-pr,#lm-pr-hud{line-height:1.35;font-family:inherit;touch-action:manipulation;user-select:none;-webkit-user-select:none;}' +
+            '#lm-pr{color:var(--lm-tc,#e8e8e8);}#lm-pr-hud{color:var(--lm-hud-tc,#e8e8e8);}' +
+            '#lm-pr *,#lm-pr-hud *{box-sizing:border-box;}' +
+            /* above the phone controls (LMmobile z-index 100000-100004) so its buttons take the taps */
+            '#lm-pr{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(660px,calc(100vw - 12px));max-height:calc(100vh - 12px);z-index:100005;display:flex;flex-direction:column;' + // i18n-ok: CSS
+            'background:var(--lm-w-bg,var(--lm-pc,rgba(14,17,23,.96)));border:1px solid var(--lm-pc2,rgba(255,255,255,.15));border-top:3px solid var(--lm-pr-a,#01d9cc);border-radius:var(--lm-radius,6px);box-shadow:0 8px 32px rgba(0,0,0,.5);overflow:hidden;}' + // i18n-ok: CSS
+            '#lm-pr .lm-pr-head{border-bottom:1px solid var(--lm-pc2,rgba(255,255,255,.15));background:var(--lm-w-head,linear-gradient(180deg,var(--lm-pc2,transparent) 0%,var(--lm-pc,transparent) 100%));}' +
+            '#lm-pr .lm-pr-head>b{font-size:var(--lm-w-title,12px);}' +
+            '#lm-pr .lm-pr-body{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:var(--lm-w-pad,4px 10px 8px);display:flex;flex-wrap:wrap;gap:8px 14px;}' +
+            '#lm-pr .lm-pr-col{flex:1 1 280px;min-width:0;}' +
+            '.lm-pr-b{min-height:30px;min-width:30px;padding:2px 9px;margin:0 4px 4px 0;border:1px solid rgba(255,255,255,.18);border-radius:var(--lm-radius-s,5px);background:rgba(255,255,255,.07);color:inherit;font:inherit;cursor:pointer;white-space:nowrap;}' +
+            '#lm-pr .lm-pr-b{border-color:var(--lm-pc2,rgba(255,255,255,.18));background:var(--lm-w-btn,rgba(255,255,255,.05));min-height:var(--lm-w-ctl,30px);}' +
+            '#lm-pr .lm-pr-b:hover{background:var(--lm-w-btn-h,rgba(255,255,255,.16));}' +
+            '.lm-pr-b:hover{background:rgba(255,255,255,.16);}' +
+            '.lm-pr-b:disabled{opacity:.4;cursor:default;}' +
+            '.lm-pr-b.main{border-color:var(--lm-pr-a);color:var(--lm-pr-a);font-weight:bold;}' +
+            '#lm-pr select,#lm-pr input{min-height:var(--lm-w-ctl,28px);width:100%;background:var(--lm-w-field,var(--lm-pc2,#1d222b));color:var(--lm-tc,#eee);border:1px solid var(--lm-pc2,rgba(255,255,255,.2));border-radius:var(--lm-radius-s,5px);font:inherit;padding:2px 6px;}' +
+            '#lm-pr .lm-pr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:4px 8px;margin:6px 0;}' +
+            '#lm-pr .lm-pr-grid label{display:flex;flex-direction:column;gap:1px;font-size:var(--lm-w-fs-s,11px);opacity:.9;}' +
+            '#lm-pr .lm-pr-dim{opacity:.7;font-size:var(--lm-w-fs-s,11px);}' +
+            '#lm-pr .lm-pr-res div{display:flex;justify-content:space-between;gap:8px;padding:1px 0;border-bottom:1px solid rgba(255,255,255,.06);}' +
+            '#lm-pr h4{margin:6px 0 3px;font-size:12px;color:var(--lm-pr-a);}' +
+            '#lm-pr-hud{position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:100003;display:flex;align-items:center;gap:6px;padding:3px 4px 3px 8px;' +
+            'background:var(--lm-hud-bg,rgba(14,17,23,.72));border:1px solid rgba(255,255,255,.12);border-radius:var(--lm-radius,6px);pointer-events:none;max-width:calc(100vw - 8px);}' +
+            '#lm-pr-hud .lm-pr-b{pointer-events:auto;margin:0;min-height:calc(28px * var(--lm-hud-scale,1));}' +
+            '#lm-pr-hud .lm-pr-t{display:flex;flex-direction:column;min-width:0;white-space:nowrap;overflow:hidden;}' +
+            '@media (max-height:460px){#lm-pr{font-size:11px;}#lm-pr .lm-pr-b{min-height:28px;}#lm-pr-hud canvas{display:none;}}';
+        document.head.appendChild(st);
+    }
+    /** @param {boolean} on */
+    function hud(on: boolean) {
+        /* while the bar shows (the phone's top centre column starts below it, LMmobile.js) */
+        document.body.classList.toggle('lm-pr-on', on);
+        if (!on) {
+            if (H) H.style.display = 'none';
+            if (hudTimer) { clearInterval(hudTimer); hudTimer = 0; }
+            return;
+        }
+        css();
+        if (!H) {
+            H = /** @type {PrHud} */ ((el('div', '', null, { id: 'lm-pr-hud' })) as PrHud);
+            L(function () { /** @type {PrHud} */ ((H) as PrHud).dir = dirNow(); });
+            H.style.setProperty('--lm-pr-a', 'var(--lm-hud-mc,' + accent() + ')');
+            /** @type {NonNullable<LmUi['shield']>} */ ((/** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi).shield) as NonNullable<LmUi['shield']>)(H);
+            var t = H.txt = el('div', '', null, { 'class': 'lm-pr-t' });
+            H.l1 = el('b', 'color:var(--lm-pr-a);overflow:hidden;text-overflow:ellipsis;');
+            H.l2 = el('span', 'font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;');
+            t.appendChild(H.l1); t.appendChild(H.l2);
+            H.appendChild(t);
+            H.graph = el('canvas', 'width:120px;height:34px;flex:0 0 auto;', null, { width: '240', height: '68' });
+            L(function () { /** @type {PrHud} */ ((H) as PrHud).graph.title = T('ghost'); });
+            H.appendChild(H.graph);
+            H.appendChild(btn('\u2699', K('settings'), function () { toggle(); }));
+            H.appendChild(btn('\u21bb', K('restart'), function () { restart(); }));
+            H.appendChild(btn('\u23cf', K('backGame'), function () { stop(true); }));
+            H.appendChild(btn('\u2715', K('stop'), function () { stop(false); }, 'min-width:34px;'));
+            document.body.appendChild(H);
+        }
+        H.style.display = 'flex';
+        if (!hudTimer) hudTimer = setInterval(hudTick, 250);
+        hudTick();
+    }
+    /** @param {number} t */
+    function fmtS(t: number) { return (Math.round(t * 10) / 10).toFixed(1) + ' s'; }
+    /** @param {PrWorld} w */
+    function hudLine(w: PrWorld) {
+        var ex = w.ex, c = w.cfg, h = S.human(w), m = S.centre(h), t = S.secs(w);
+        switch (c.exercise) {
+            case 'split': case 'virus':
+                var hits = (ex.log || []).filter(function (r) { return r.ok; }).length;
+                return T('h_round') + ' ' + (ex.round || 0) + '/' + c.rounds + ' \u00b7 ' + T('r_hits') + ' ' + hits + (c.exercise === 'virus' && ex.cur ? ' \u00b7 ' + T('r_shots') + ' ' + ex.cur.ejects : '');
+            case 'dodge': return T('h_goal') + ' ' + Math.min(ex.next + 1, ex.goals.length) + '/' + ex.goals.length + ' \u00b7 ' + T('r_pops') + ' ' + ex.pops + ' \u00b7 ' + fmtS(t);
+            case 'path': return T('r_pellets') + ' ' + ex.eaten + '/' + ex.total + ' \u00b7 ' + fmtS(t);
+            case 'escape': return T('r_survived') + ' ' + Math.floor(t) + '/' + c.duration + ' s \u00b7 ' + T('r_mass') + ' ' + (m ? Math.round(m.m) : 0);
+            case 'feed': return T('r_fed') + ' ' + Math.round(ex.got) + ' \u00b7 ' + T('r_accuracy') + ' ' + (ex.shots ? Math.round(ex.got / (ex.shots * 14) * 100) : 0) + '%';
+            case 'merge':
+                var left = (ex.ready - w.tick) * S.TICK_MS / 1000;
+                return left > 0 ? T('h_mergeIn') + ' ' + fmtS(left) : T('h_mergeNow') + ' ' + T('r_cells') + ' ' + h.cells.length;
+            default: return T('r_mass') + ' ' + (m ? Math.round(m.m) : 0) + ' \u00b7 ' + T('r_kills') + ' ' + h.kills + ' \u00b7 ' + Math.floor(t) + '/' + c.duration + ' s';
+        }
+    }
+    function hudTick() {
+        if (!ses || !H) return;
+        var w = ses.w;
+        H.l1.textContent = T('ex_' + ses.cfg.exercise) + ' \u00b7 ' + (ses.done ? T('finished') + (w.result ? ' ' + w.result.score : '') : ses.paused ? T('paused') : T('running'));
+        H.l2.textContent = hudLine(w);
+        drawGraph(H.graph, w.samples, ses.best && ses.best.g);
+    }
+    /* mass over time: this run (accent) against the personal best (white, dashed) */
+    /** @param {HTMLCanvasElement} cv @param {number[]} cur @param {number[] | null} best */
+    function drawGraph(cv: HTMLCanvasElement, cur: number[], best: number[] | null) {
+        if (!cv || !cv.offsetWidth) return;
+        var ctx = /** @type {CanvasRenderingContext2D} */ ((cv.getContext('2d')) as CanvasRenderingContext2D), W = cv.width, Hh = cv.height;
+        ctx.clearRect(0, 0, W, Hh);
+        var tMax = 1, mMax = 1, i;
+        for (i = 0; i + 3 < cur.length; i += 4) { tMax = Math.max(tMax, cur[i]); mMax = Math.max(mMax, cur[i + 3]); }
+        if (best) for (i = 0; i + 3 < best.length; i += 4) { tMax = Math.max(tMax, best[i]); mMax = Math.max(mMax, best[i + 3]); }
+        /** @param {number[] | null} a @param {string} color @param {number[]} [dash] */
+        var line = function (a: number[] | null, color: string, dash?: number[]) {
+            if (!a || a.length < 8) return;
+            ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.setLineDash(dash || []);
+            ctx.beginPath();
+            for (var j = 0; j + 3 < a.length; j += 4) {
+                var x = a[j] / tMax * (W - 2) + 1, y = Hh - 2 - a[j + 3] / mMax * (Hh - 4);
+                if (j) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+        };
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        ctx.fillRect(0, 0, W, Hh);
+        line(best, 'rgba(255,255,255,0.6)', [6, 5]);
+        line(cur, accent());
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Window                                                              */
+    /* ------------------------------------------------------------------ */
+    /** @type {PrWin | null} */
+    var Wn: PrWin | null = null;
+    function isOpen() { return !!(Wn && Wn.style.display !== 'none'); }
+    /** @param {string} key @param {HTMLElement} node */
+    function field(key: string, node: HTMLElement) {
+        var lab = el('label', '', null);
+        var sp = el('span');
+        L(function () { sp.textContent = T(key); });
+        lab.appendChild(sp);
+        lab.appendChild(node);
+        lab.dataset.k = key;
+        return lab;
+    }
+    /** @param {string} key */
+    function numInput(key: string) {
+        var f = S.FIELDS[key];
+        var inp = el('input', '', null, { type: 'number', min: String(f.min), max: String(f.max), step: '1', inputmode: 'numeric' });
+        inp.addEventListener('change', function () {
+            var o = /** @type {Record<string, unknown>} */ (({}) as Record<string, unknown>); o[key] = +inp.value;
+            setCfg(o);
+        });
+        return inp;
+    }
+    /** @param {string} key @param {Array<Array<string | number>>} opts */
+    function selInput(key: string, opts: Array<Array<string | number>>) {
+        var s = el('select');
+        /* opts: [value, text key] */
+        opts.forEach(function (o) { var op = el('option'); op.value = String(o[0]); s.appendChild(op); L(function () { op.textContent = T(/** @type {string} */ ((o[1]) as string)); }); });
+        s.addEventListener('change', function () { var o = /** @type {Record<string, unknown>} */ (({}) as Record<string, unknown>); o[key] = key === 'splitMode' ? s.value : +s.value; setCfg(o); });
+        return s;
+    }
+    /** @param {Record<string, unknown>} o */
+    function setCfg(o: Record<string, unknown>) {
+        /** @type {Record<string, unknown>} */
+        var n: Record<string, unknown> = {};
+        Object.keys(cfg).forEach(function (k) { n[k] = cfg[k]; });
+        Object.keys(o).forEach(function (k) { n[k] = o[k]; });
+        cfg = o.exercise && o.exercise !== cfg.exercise ? S.withDefaults(n, /** @type {string} */ ((o.exercise) as string)) : S.sanitizeConfig(n);
+        saveCfg(cfg);
+        ui();
+    }
+    function build() {
+        if (Wn) return Wn;
+        css();
+        Wn = /** @type {PrWin} */ ((el('div', '', null, { id: 'lm-pr', role: 'dialog' })) as PrWin);
+        Wn.classList.add('lm-modal-container', 'lm-w');
+        L(function () { /** @type {PrWin} */ ((Wn) as PrWin).setAttribute('aria-label', T('title')); /** @type {PrWin} */ ((Wn) as PrWin).dir = dirNow(); });
+        Wn.style.setProperty('--lm-pr-a', 'var(--lm-mc,' + accent() + ')');
+        /** @type {NonNullable<LmUi['shield']>} */ ((/** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi).shield) as NonNullable<LmUi['shield']>)(Wn);
+        /* the header stays left-to-right in Arabic too (close button on the right) */
+        var head = el('div', 'display:flex;align-items:center;padding:var(--lm-w-hpad,4px 4px 4px 10px);gap:6px;flex:0 0 auto;', null, { 'class': 'lm-pr-head', dir: 'ltr' });
+        var hb = el('b', 'color:var(--lm-pr-a);white-space:nowrap;flex:1 1 auto;text-transform:uppercase;letter-spacing:1px;');
+        L(function () { hb.textContent = T('title'); });
+        head.appendChild(hb);
+        Wn.status = el('span', '', '', { 'class': 'lm-pr-dim' });
+        head.appendChild(Wn.status);
+        head.appendChild(btn('\u2715', K('close'), close, 'min-width:var(--lm-w-x,38px);min-height:var(--lm-w-x,30px);font-size:18px;margin:0;color:var(--lm-tc2,#eee);'));
+        Wn.appendChild(head);
+        var body = el('div', '', null, { 'class': 'lm-pr-body' });
+        var left = el('div', '', null, { 'class': 'lm-pr-col' }), right = el('div', '', null, { 'class': 'lm-pr-col' });
+        body.appendChild(left); body.appendChild(right);
+        Wn.appendChild(body);
+        /* exercise */
+        var ex = Wn.ex = el('select');
+        S.EX_IDS.forEach(function (id) { var o = el('option'); o.value = id; ex.appendChild(o); L(function () { o.textContent = T('ex_' + id); }); });
+        var mb = el('option'); mb.value = 'multibox'; mb.disabled = true; ex.appendChild(mb);
+        L(function () { mb.textContent = T('exLater', [T('ex_multibox')]); });
+        ex.addEventListener('change', function () { if (S.EXERCISES[ex.value]) setCfg({ exercise: ex.value }); });
+        left.appendChild(field('exercise', ex));
+        Wn.desc = el('div', 'margin:4px 0;', '', { 'class': 'lm-pr-dim' });
+        left.appendChild(Wn.desc);
+        /* settings */
+        var grid = Wn.grid = el('div', '', null, { 'class': 'lm-pr-grid' });
+        Wn.inputs = {};
+        var lv = [1, 2, 3, 4].map(function (v) { return [v, 'lv' + v]; });
+        var vd = [0, 1, 2, 3, 4].map(function (v) { return [v, 'vd' + v]; });
+        /** @param {string} key @param {HTMLInputElement | HTMLSelectElement} node */
+        var add = function (key: string, node: HTMLInputElement | HTMLSelectElement) { /** @type {PrWin} */ ((Wn) as PrWin).inputs[key] = node; grid.appendChild(field(key, node)); };
+        add('splitMode', selInput('splitMode', S.SPLIT_MODES.map(function (m) { return [m, 'sm_' + m]; })));
+        add('difficulty', selInput('difficulty', lv));
+        ['startMass', 'oppMass', 'bots'].forEach(function (k) { add(k, numInput(k)); });
+        add('viruses', selInput('viruses', vd));
+        ['mapSize', 'duration', 'rounds', 'mergeSecs', 'latency', 'seed'].forEach(function (k) { add(k, numInput(k)); });
+        left.appendChild(grid);
+        var row = el('div', 'display:flex;flex-wrap:wrap;');
+        row.appendChild(btn(K('randomSeed'), '', function () { setCfg({ seed: 1 + Math.floor(Math.random() * 999998) }); }));
+        row.appendChild(btn(K('defaults'), '', function () { cfg = S.withDefaults(cfg, cfg.exercise); saveCfg(cfg); ui(); }));
+        left.appendChild(row);
+        /* actions */
+        var act = el('div', 'display:flex;flex-wrap:wrap;margin-top:4px;');
+        Wn.startB = btn(function () { return ses ? T('restart') : T('start'); }, '', function () { if (ses) start(cfg, { confirm: true }); else start(cfg); }, '');
+        Wn.startB.classList.add('main');
+        Wn.stopB = btn(K('stop'), '', function () { stop(false); });
+        Wn.backB = btn(K('backGame'), '', function () { stop(true); });
+        act.appendChild(Wn.startB); act.appendChild(Wn.stopB); act.appendChild(Wn.backB);
+        right.appendChild(act);
+        Wn.warn = el('div', 'color:#ffb020;margin:2px 0 4px;display:none;');
+        L(function () { /** @type {PrWin} */ ((Wn) as PrWin).warn.textContent = T('leave'); });
+        right.appendChild(Wn.warn);
+        /** @param {string} k */
+        var h4 = function (k: string) { var h = el('h4'); L(function () { h.textContent = T(k); }); right.appendChild(h); };
+        h4('results');
+        Wn.res = el('div', '', null, { 'class': 'lm-pr-res' });
+        right.appendChild(Wn.res);
+        h4('best');
+        Wn.best = el('div', '', null, { 'class': 'lm-pr-res' });
+        right.appendChild(Wn.best);
+        h4('recent');
+        Wn.hist = el('div', '', null, { 'class': 'lm-pr-res' });
+        right.appendChild(Wn.hist);
+        var off = el('div', 'margin-top:8px;', null, { 'class': 'lm-pr-dim' });
+        L(function () { off.textContent = T('offline'); });
+        right.appendChild(off);
+        document.body.appendChild(Wn);
+        return Wn;
+    }
+    /** @param {HTMLElement} box @param {PrResult | null | undefined} r */
+    function resLines(box: HTMLElement, r: PrResult | null | undefined) {
+        while (box.firstChild) box.removeChild(box.firstChild);
+        if (!r) return;
+        /** @param {string} a @param {unknown} b */
+        var row = function (a: string, b: unknown) { var d = el('div'); d.appendChild(el('span', '', a)); d.appendChild(el('b', '', String(b))); box.appendChild(d); };
+        row(T('score'), r.score + (ses && ses.lastRun && ses.lastRun.r === r && ses.lastRun.best ? ' \u2605' : ''));
+        row(r.ok ? T('ok') : T('notOk'), r.reason === 'eaten' ? T('eaten') : '');
+        (r.lines || []).forEach(function (l) { row(T('r_' + l[0]), l[1]); });
+    }
+    /** @param {number} t */
+    function fmtDate(t: number) { try { return new Date(t).toLocaleString(); } catch (e) { return ''; } }
+    function ui() {
+        if (!Wn) return;
+        var c = cfg;
+        Wn.ex.value = c.exercise;
+        Wn.desc.textContent = T('d_' + c.exercise);
+        /** @type {string[]} */
+        var uses: string[] = S.EXERCISES[c.exercise].uses.concat(['latency', 'seed']);
+        Object.keys(Wn.inputs).forEach(function (k) {
+            var inp = /** @type {PrWin} */ ((Wn) as PrWin).inputs[k];
+            /** @type {HTMLElement} */ ((inp.parentNode) as HTMLElement).style.display = uses.indexOf(k) !== -1 ? '' : 'none';
+            if (document.activeElement !== inp) inp.value = String(c[k]);
+        });
+        Wn.startB.textContent = ses ? T('restart') : T('start');
+        Wn.stopB.disabled = !ses;
+        Wn.warn.style.display = !ses && leaveArmed && Date.now() - leaveArmed < 6000 ? '' : 'none';
+        Wn.status.textContent = ses ? (ses.done ? T('finished') : T('paused')) + ' \u00b7 ' + T('ex_' + ses.cfg.exercise) : '';
+        var key = S.bestKey(c), st = loadStore(), b = st.best[key];
+        resLines(Wn.res, ses && ses.done ? ses.w.result : (ses && ses.lastRun ? ses.lastRun.r : null));
+        while (Wn.best.firstChild) Wn.best.removeChild(Wn.best.firstChild);
+        if (b) {
+            var d = el('div'); d.appendChild(el('span', '', fmtDate(b.t))); d.appendChild(el('b', '', b.s + (b.ok ? ' \u2713' : ''))); Wn.best.appendChild(d);
+        } else Wn.best.appendChild(el('div', '', T('noBest'), { 'class': 'lm-pr-dim' }));
+        while (Wn.hist.firstChild) Wn.hist.removeChild(Wn.hist.firstChild);
+        st.hist.filter(function (h) { return h.k === key; }).slice(-5).reverse().forEach(function (h) {
+            var d = el('div'); d.appendChild(el('span', '', fmtDate(h.t))); d.appendChild(el('b', '', h.s + (h.ok ? ' \u2713' : ''))); /** @type {PrWin} */ ((Wn) as PrWin).hist.appendChild(d);
+        });
+    }
+    /* Esc closes the window wherever the focus is (it opened the
+     * game menu over it); a window in front that closes on Esc takes it first (winstack.js) */
+    /** @param {KeyboardEvent} e */
+    function onEsc(e: KeyboardEvent) {
+        if (!(e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || !isOpen()) return;
+        if (window.LMWinStack && typeof window.LMWinStack.escFor === 'function' && !window.LMWinStack.escFor(Wn, e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+    }
+    function open() {
+        build();
+        /** @type {PrWin} */ ((Wn) as PrWin)._lmEsc = true;
+        window.addEventListener('keydown', onEsc, true);
+        /* the arena waits while its settings are open (phones: the window covers the game) */
+        if (ses) ses.paused = true;
+        /** @type {PrWin} */ ((Wn) as PrWin).style.display = 'flex';
+        ui();
+        hudTick();
+    }
+    function close() {
+        window.removeEventListener('keydown', onEsc, true);
+        if (Wn) Wn.style.display = 'none';
+        if (ses) { ses.paused = false; ses.last = performance.now(); ses.acc = 0; }
+        hudTick();
+    }
+    function toggle() { if (isOpen()) close(); else open(); }
+
+    /* a language change: the fixed labels, then what ui() and the HUD draw */
+    if (window.LMi18n && window.LMi18n.onChange) window.LMi18n.onChange(function () {
+        if (ctl) ctl.refresh();
+        ui();
+        hudTick();
+    });
+
+    P.open = open; P.close = close; P.toggle = toggle; P.isOpen = isOpen;
+    P.start = start; P.stop = stop; P.restart = restart; P.state = state;
+    P.config = function () { return S.sanitizeConfig(cfg); };
+    /* a settings import wrote lmPracticeCfg (app-menu.js _lmImportLive): read it again, or the next
+     * Start writes the old settings back over it; a running session keeps its own until restart() */
+    P.reloadCfg = function () { cfg = loadCfg(); if (ses) ses.reloaded = true; ui(); };
+    P.run = function (action, arg) {
+        if (action === 'open') open();
+        else if (action === 'close') close();
+        else if (action === 'start') start(arg || cfg, { confirm: true });
+        else if (action === 'stop') stop(!!arg);
+        else toggle();
+    };
+})();

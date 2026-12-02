@@ -243,7 +243,14 @@
     "LMexpress/modules/winstack.js",
     "LMexpress/modules/director.js",
     "LMexpress/utils/dyinglight.js",
-    "LMexpress/modules/smalltools.js"
+    "LMexpress/modules/smalltools.js",
+    "LMexpress/modules/agartool.js",
+    "LMexpress/modules/practice.js",
+    "LMexpress/engine/core/agar-config/config-economy.js",
+    "LMexpress/engine/core/ui/gui-context-chat.js",
+    "LMexpress/engine/core/app/app-ppv7.js",
+    "LMexpress/modules/themeworkshop.js",
+    "LMexpress/modules/replaystudio.js"
    ],
    "inputs": [
     "LMexpress/engine/anti.ts",
@@ -394,7 +401,14 @@
     "LMexpress/modules/winstack.ts",
     "LMexpress/modules/director.ts",
     "LMexpress/utils/dyinglight.ts",
-    "LMexpress/modules/smalltools.ts"
+    "LMexpress/modules/smalltools.ts",
+    "LMexpress/modules/agartool.ts",
+    "LMexpress/modules/practice.ts",
+    "LMexpress/engine/core/agar-config/config-economy.ts",
+    "LMexpress/engine/core/ui/gui-context-chat.ts",
+    "LMexpress/engine/core/app/app-ppv7.ts",
+    "LMexpress/modules/themeworkshop.ts",
+    "LMexpress/modules/replaystudio.ts"
    ],
    "check": [
     "developers/tools/build-typescript.js",

@@ -532,6 +532,34 @@
     {
       "source": "LMexpress/modules/smalltools.ts",
       "output": "LMexpress/modules/smalltools.js"
+    },
+    {
+      "source": "LMexpress/modules/agartool.ts",
+      "output": "LMexpress/modules/agartool.js"
+    },
+    {
+      "source": "LMexpress/modules/practice.ts",
+      "output": "LMexpress/modules/practice.js"
+    },
+    {
+      "source": "LMexpress/engine/core/agar-config/config-economy.ts",
+      "output": "LMexpress/engine/core/agar-config/config-economy.js"
+    },
+    {
+      "source": "LMexpress/engine/core/ui/gui-context-chat.ts",
+      "output": "LMexpress/engine/core/ui/gui-context-chat.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-ppv7.ts",
+      "output": "LMexpress/engine/core/app/app-ppv7.js"
+    },
+    {
+      "source": "LMexpress/modules/themeworkshop.ts",
+      "output": "LMexpress/modules/themeworkshop.js"
+    },
+    {
+      "source": "LMexpress/modules/replaystudio.ts",
+      "output": "LMexpress/modules/replaystudio.js"
     }
   ]
 }

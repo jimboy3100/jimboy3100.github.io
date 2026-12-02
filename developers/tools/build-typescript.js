@@ -33,7 +33,11 @@ const FORMAT_ONLY_APPROVED = new Set([
     'LMexpress/modules/winstack.js',
     'LMexpress/modules/director.js',
     'LMexpress/utils/dyinglight.js',
-    'LMexpress/modules/smalltools.js'
+    'LMexpress/modules/smalltools.js',
+    'LMexpress/modules/agartool.js',
+    'LMexpress/modules/practice.js',
+    'LMexpress/modules/themeworkshop.js',
+    'LMexpress/modules/replaystudio.js'
 ]);
 
 function loadCompiler() {

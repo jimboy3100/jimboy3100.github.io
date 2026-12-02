@@ -263,7 +263,7 @@ interface LmTeamMateExtra {
     /* the colour is the teammate's own (gui-context-chat.js): only then it colours cells (world-cell-updates.js, spect.js) */
     _lmColorSent?: boolean;
 }
-type LmTeamMate = InstanceType<typeof minimapCell> & LmTeamMateExtra;
+type LmTeamMate = minimapCell & LmTeamMateExtra;
 /* a row of application.top5: the teamboard players (updateTeamPlayers adds the teammate's id,
  * colour, skin URL and map fingerprint) */
 interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; lbgpi?: number }
