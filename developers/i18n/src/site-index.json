@@ -7888,5 +7888,35 @@
   },
   "site.index.assistantApiQuestion": {
     "en": "What is the LMEvents API?"
+  },
+  "site.index.assistantSocialReply": {
+    "en": "Ready to help! What would you like to know?"
+  },
+  "site.index.assistantPlayClarify": {
+    "en": "Which game would you like to play?"
+  },
+  "site.index.assistantPlayOfficialChoice": {
+    "en": "I want to play official Agar.io."
+  },
+  "site.index.assistantPlayBrowserChoice": {
+    "en": "I want to play without installing anything."
+  },
+  "site.index.assistantPlayMobileChoice": {
+    "en": "I want to play on my phone."
+  },
+  "site.index.assistantLaunchClarify": {
+    "en": "Which part are you having trouble with?"
+  },
+  "site.index.assistantPlayOfficialAnswer": {
+    "en": "Install Legend Mod using the official userscript guide or a compatible browser extension, then open Agar.io. The direct web client is not for official Agar.io."
+  },
+  "site.index.assistantPlayBrowserAnswer": {
+    "en": "You can play Expanding Land and compatible private servers directly in the browser. No installation is required. To use Legend Mod on official Agar.io, install the mod first."
+  },
+  "site.index.assistantOpenAgar": {
+    "en": "Open Agar.io"
+  },
+  "site.index.assistantOpenBrowserGame": {
+    "en": "Play in browser"
   }
 }

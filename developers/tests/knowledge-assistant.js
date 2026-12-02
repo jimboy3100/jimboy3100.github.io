@@ -34,6 +34,13 @@ assert.match(planAnswer(ix,'How do I add custom skins?').docs[0].body,/Apply cus
 assert.equal(planAnswer(ix,'Compare Battery Saver and Competitive').docs.length,2);
 assert.equal(planAnswer(ix,'Where is autoZoom?').intro,'SettingLocation');
 assert.match(planAnswer(ix,'What does multiboxAmount do?').docs[0].body,/opens nothing by itself/);
+assert.equal(planAnswer(ix,'How are you?').intro,'SocialReply');
+for(const q of ['How can I play?','I want to play','How to start'])assert.equal(planAnswer(ix,q).intro,'PlayClarify');
+for(const q of ['I cant install Legend Mod','My game is not loading','Agar.io wont load'])assert.equal(planAnswer(ix,q).intro,'LaunchClarify');
+assert.equal(planAnswer(ix,'How do I play without installation?').actions[0].url,'https://www.legendmod.ml/play.html');
+assert.equal(planAnswer(ix,'How do I play official Agar.io?').actions[1].url,'https://agar.io/');
+assert.equal(planAnswer(ix,'How do I play official Agar.io?').evidence.length,2);
+assert(!ix.docs.some(d=>d.source.endsWith('.jsonld')&&/^position:/.test(d.body)));
 const scenarios=[
     ['How do I install Legend Mod?',/install/i],
     ['How do I use multibox?',/multibox/i],
@@ -188,6 +195,20 @@ async function uiContract() {
     assert.equal(one('lm-help-send').children[0].className,'fa fa-arrow-right');
     assert.equal(one('lm-help-browse').href,'/knowledge/');
     const submit=async q=>{input.value=q;await form.fire('submit');};
+    assert.equal(panel.tagName,'DIV','Avoid the global page section padding');
+    assert.equal(panel.getAttribute('data-conversation'),'false');
+    await submit('How are you?');
+    assert(log.textContent.includes(labels['site.index.assistantSocialReply'].en));
+    assert.equal(fetches,0,'Social reply does not need knowledge');
+    assert.equal(panel.getAttribute('data-conversation'),'true');
+    await submit('How can I play?');
+    assert.equal(byClass('lm-help-diagnostic')[0].children.length,3);
+    assert.equal(fetches,0,'Play clarification does not need knowledge');
+    await submit('I cant install Legend Mod');
+    assert.equal(byClass('lm-help-diagnostic')[0].children.length,4);
+    await one('lm-help-reset').fire('click');
+    assert.equal(panel.getAttribute('data-conversation'),'false');
+    assert.equal(one('lm-help-suggestions').children.length,9);
     const oldChoice=one('lm-help-suggestions').children[0];
     await one('lm-help-suggestions').children[1].fire('click');
     assert.equal(one('lm-help-suggestions').children.length,8);
