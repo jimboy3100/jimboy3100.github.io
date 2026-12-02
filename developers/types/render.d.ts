@@ -280,7 +280,7 @@ declare var SpecialEffectPlayers: Record<string, string | null>;
 /* the PixiJS renderer (render-pixi-init.js): its objects come from the untyped
  * vendored bundle and are only used in the unchecked render-pixi-*.js files (unknown here) */
 /* a PixiJS texture source as LM code holds it */
-type LmPixiSource = { destroy(): void };
+type LmPixiSource = { destroyed?: boolean; destroy(): void };
 /* Structural contracts for the subset of the vendored PixiJS v8 API used by FX
  * resources. The bundle stays lazy; these interfaces never import or load it. */
 type LmFxVideo = HTMLVideoElement & Pick<LmMarkSource,
@@ -346,7 +346,7 @@ interface LmPixiState {
     textOwnN?: number;
     textOwnRetire?: LmPixiSource[] | null;
     textEpochF?: number;
-    textEpochError?: Error | null;
+    textEpochError?: unknown;
     videoLayers?: WeakMap<HTMLVideoElement, LmVideoLayerState>;
     videoCrop?: Float64Array;
     videoScratch?: LmSkinCanvas | null;
@@ -463,6 +463,49 @@ interface LmPixiWorldState extends LmPixiState {
     land: boolean; landProg: LmPixiWorldProgram; landU: LmPixiWorldUniformGroup<LmPixiWorldView>;
     landSegs: LmPixiWorldLandBatch[][]; landN: number[]; landTo: number;
     elFood: LmPixiWorldBatch; elFoodU: LmPixiWorldUniformGroup<LmPixiWorldFoodUniforms>;
+}
+/* Text geometry shares the existing instance arena and world-resource
+ * interfaces. Only the members consumed by the text pass are modeled. */
+interface LmPixiTextUniforms extends LmPixiWorldView {
+    u_res: Float32Array; u_atlasInv: Float32Array; u_alpha: number;
+}
+interface LmPixiTextShader extends LmPixiWorldShader {
+    resources: Record<string, LmPixiSource | LmPixiWorldUniformGroup<LmPixiTextUniforms>>;
+}
+interface LmPixiTextDrawState extends LmPixiWorldDrawState {
+    depthTest: boolean; depthMask: boolean;
+}
+interface LmPixiTextApi extends Omit<LmPixiWorldApi, 'Shader' | 'State'> {
+    TextureSource: new (options: { width: number; height: number; arrayLayerCount?: number; format: 'rgba8unorm'; viewDimension: '2d' | '2d-array'; dimensions: '2d'; autoGarbageCollect: boolean }) => LmPixiSource;
+    RenderContainer: new (options: { render(r: { gl: WebGL2RenderingContext }): void }) => LmPixiWorldNode;
+    Shader: new (options: { glProgram: LmPixiWorldProgram; resources: LmPixiTextShader['resources'] }) => LmPixiTextShader;
+    State: { for2d(): LmPixiTextDrawState };
+}
+interface LmPixiTextArena {
+    stride: number; data: Float32Array; buf: LmPixiWorldBuffer<Float32Array>;
+    geom: LmPixiWorldGeometry; n: number; own: boolean; dirty: boolean;
+}
+interface LmPixiTextBaseRun {
+    A: LmPixiTextArena; shader: LmPixiTextShader; state: LmPixiTextDrawState;
+    base: number; n: number; rc: LmPixiWorldNode;
+}
+interface LmPixiTextRun extends LmPixiTextBaseRun { u: LmPixiWorldUniformGroup<LmPixiTextUniforms>; }
+interface LmPixiTextTarget {
+    into: LmPixiWorldContainer; segs: LmPixiTextRun[]; n: number;
+    ownSegs?: LmPixiTextRun[] | null; ownN?: number;
+}
+interface LmPixiTextState extends LmPixiState {
+    renderer: {
+        texture: { getGlSource(src: LmPixiSource): { texture: WebGLTexture | null } };
+        resetState(): void;
+    };
+    layers: { text: LmPixiWorldContainer };
+    text: boolean; rawGl: boolean; textProg: LmPixiWorldProgram; textOwnProg: LmPixiWorldProgram;
+    textQuad: LmPixiWorldBuffer<Float32Array>; textNone: LmPixiSource;
+    textSegs: LmPixiTextRun[]; textN: number; textPool: LmPixiWorldContainer;
+    textOwnSegs: LmPixiTextRun[] | null; textOwnData?: Float32Array | null;
+    textTo?: LmPixiTextTarget | null; textOwner?: { tAlpha: number } | null;
+    ringOneN: number;
 }
 type LmGlWhyCodes = {
     WEBGL: number; OFF: number; RESET: number; NOT_READY: number; SEL_RING: number; NO_CELLS: number; CONTOURS: number;
@@ -1041,6 +1084,20 @@ interface DrawRender {
     _lmOppBand(cell: LmCell): string | null;
     /* the frame PixiJS drew the bands in (Cell.draw leaves them out then) */
     _lmOppBandsAt: number | undefined;
+    _lmPixiTextBuild(P: LmPixiTextState): void;
+    _lmPixiTextReset(): void;
+    _lmPixiTextMesh(P: LmPixiTextState, depth: boolean, ownSrc?: LmPixiSource): LmPixiTextRun;
+    drawPixiTextPass(cellsArray: ArrayLike<LmCell | null | undefined>, ord?: boolean): boolean;
+    _lmPxArena(P: LmPixiTextState, name: string, stride: number, attrs: Record<string, [number, LmPixiWorldFormat]>, quad: [string, LmPixiWorldBuffer<Float32Array>]): LmPixiTextArena;
+    _lmPxRun(A: LmPixiTextArena, shader: LmPixiTextShader, state: LmPixiTextDrawState): LmPixiTextBaseRun;
+    _lmPxArenaPut(A: LmPixiTextArena, data: Float32Array, from: number, n: number): number;
+    _lmPxRestart(P: LmPixiState, container: LmPixiWorldContainer): void;
+    _lmPxAdd(container: LmPixiWorldContainer, child: LmPixiWorldNode): void;
+    _lmPxOrdOn: boolean; _lmPxFlip?: boolean;
+    _lmPxO?: { tb: Float64Array; tn: number; tu: Float64Array; px: number } | null;
+    _lmPxBoxPut(b: Float64Array, k: number, u: Float64Array, x0: number, y0: number, x1: number, y1: number): Float64Array;
+    _lmPixiOrdBefore(): void;
+    _lmPixiOrdPass(cells: ArrayLike<LmCell | null | undefined>): void;
     _lmPixiTextReady(): boolean;
     _lmPixiTexArray(w: number, h: number, n: number): { src: LmPixiSource, tex: WebGLTexture | null };
     /* the context of the skin texture arrays: gl, or the PixiJS renderer's */

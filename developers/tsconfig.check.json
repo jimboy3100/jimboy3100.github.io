@@ -52,6 +52,7 @@
     "../LMexpress/engine/core/render/render-el-map.ts",
     "../LMexpress/engine/core/render/render-frame.ts",
     "../LMexpress/engine/core/render/render-pixi-world.ts",
+    "../LMexpress/engine/core/render/render-pixi-text.ts",
     "../LMexpress/engine/core/render/render-webgl-cells.ts",
     "../LMexpress/engine/core/render/render-webgl-init.ts",
     "../LMexpress/engine/core/render/render-webgl-land.ts",

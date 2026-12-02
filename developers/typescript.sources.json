@@ -676,6 +676,10 @@
     {
       "source": "LMexpress/engine/core/render/render-pixi-world.ts",
       "output": "LMexpress/engine/core/render/render-pixi-world.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-pixi-text.ts",
+      "output": "LMexpress/engine/core/render/render-pixi-text.js"
     }
   ]
 }
