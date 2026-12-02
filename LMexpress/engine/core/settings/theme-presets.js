@@ -701,8 +701,14 @@ function _lmCssNum(v, lo, hi, d) {
 }
 /** @param {unknown} u @returns {string} */
 function _lmCssUrl(u) {
-    var s = String(u == null ? '' : u).replace(/["'\\()\s<>]/g, '');
-    return s ? 'url("' + s + '")' : 'none';
+    if (typeof u !== 'string') return 'none';
+    var s = u.trim();
+    if (!s || /[\u0000-\u001f\u007f\\]/.test(s)) return 'none';
+    // Relative asset links, HTTP(S), object URLs and image data remain valid.
+    // Reject other explicit schemes rather than rewriting the destination.
+    if (/^[a-z][a-z0-9+.-]*:/i.test(s) && !/^(?:https?:|blob:|data:image\/)/i.test(s)) return 'none';
+    // Quoted CSS URLs can retain spaces and parentheses (including signed URLs).
+    return 'url("' + s.replace(/"/g, '\\"') + '")';
 }
 /* Theme colours an expansion (Dying Light) shows for a while: resolved on top of the player's
  * theme (defaultSettings) by the menu, HUD and Game Over colours and the Legend pages opened
@@ -1032,6 +1038,7 @@ function lmThemeValue(key, value) {
                 function (m, cur) { return 'https://www.legendmod.ml/LMexpress/assets/' + (cur ? 'cursors/' + cur : 'icons/static/img/pattern.png'); });
         if (rule && rule.choices) return rule.choices.indexOf(s) >= 0 ? s : undefined;
         if (rule && rule.color) return LM_THEME_COLOR.test(s) ? s : undefined;
+        if (/^(?:menuBg|customBackground|customCursor|commanderImage.*)$/.test(key) && s && _lmCssUrl(s) === 'none') return undefined;
         return s;
     }
     if (typeof def === 'boolean') return lmSchemaBoolean(value);

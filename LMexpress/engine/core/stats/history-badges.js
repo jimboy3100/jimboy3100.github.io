@@ -71,50 +71,73 @@ function _lmTH(key, en) { var s = (window.lmT && window.lmT(key)) || en; if (!s 
 window.lmHudBg = (function () {
     /** @type {[string, string][]} */
     var KEYS = [['#leaderboard-hud', 'leadbimg'], ['#top5-hud', 'teambimg'], ['#minimap-hud', 'minimapbckimg']];
-    var MAX_TRIES = 6, /** @type {Record<string, LmHudBgState>} */ state = {};
-    /**
-     * @param {string} sel
-     * @param {LmHudBgState} st
-     */
+    var MAX_TRIES = 6, /** @type {Record<string, LmHudBgState>} */ state = Object.create(null);
+
+    /** @param {string} sel @param {LmHudBgState} st */
+    function owns(sel, st) {
+        return state[sel] === st && document.querySelector(sel) === st.el &&
+            st.el.style.backgroundImage === st.css;
+    }
+    /** @param {LmHudBgState} st */
+    function cancel(st) {
+        if (st.timer) clearTimeout(st.timer);
+        st.timer = 0;
+        if (st.image) { st.image.onload = st.image.onerror = null; st.image = null; }
+        st.busy = false;
+    }
+    /** @param {string} sel @param {LmHudBgState} st */
     function load(sel, st) {
+        if (!owns(sel, st)) { st.failed = true; return; }
         var img = new Image();
+        st.image = img;
         st.busy = true;
+        /** Only the current probe may change retry state. */
+        function finish() {
+            if (state[sel] !== st || st.image !== img) return false;
+            st.image = null;
+            st.busy = false;
+            img.onload = img.onerror = null;
+            if (!owns(sel, st)) { st.failed = true; return false; }
+            return true;
+        }
         img.onload = function () {
-            if (state[sel] !== st) return;
-            st.busy = false; st.failed = false;
-            var el = /** @type {HTMLElement | null} the HUD boxes of KEYS */ (document.querySelector(sel));
-            /* after a failed fetch the box keeps the broken image until its style changes; leave it
-             * alone when something else (a chat command's image) is shown there now */
-            if (st.n && el && el.style.backgroundImage === st.css) {
-                el.style.backgroundImage = 'none';
-                void getComputedStyle(el).backgroundImage;
-                el.style.backgroundImage = st.css;
+            if (!finish()) return;
+            st.failed = false;
+            /* Force a repaint only after a retry succeeded, and only on our own element. */
+            if (st.n) {
+                st.el.style.backgroundImage = 'none';
+                void getComputedStyle(st.el).backgroundImage;
+                st.el.style.backgroundImage = st.css;
             }
         };
         img.onerror = function () {
-            if (state[sel] !== st) return;
-            st.busy = false;
+            if (!finish()) return;
             if (st.n >= MAX_TRIES) { st.failed = true; return; }
             st.n++;
-            st.timer = setTimeout(function () { st.timer = 0; if (state[sel] === st) load(sel, st); }, 1000 * Math.pow(2, st.n));
+            var timer = setTimeout(function () {
+                if (state[sel] !== st || st.timer !== timer) return;
+                st.timer = 0;
+                load(sel, st);
+            }, 1000 * Math.pow(2, st.n));
+            st.timer = timer;
         };
         img.src = st.url;
     }
-    /**
-     * @param {string} sel
-     * @param {string | null | undefined} url
-     */
+    /** @param {string} sel @param {string | null | undefined} url */
     function apply(sel, url) {
-        var el = /** @type {HTMLElement | null} the HUD boxes of KEYS */ (document.querySelector(sel)), st = state[sel];
-        if (!el) return;
-        /* the same image again (the start, a field losing focus): keep the load or the retries going */
-        if (url && st && st.url === url && !st.failed && el.style.backgroundImage === st.css) return;
-        if (st && st.timer) clearTimeout(st.timer);
+        var el = /** @type {HTMLElement | null} */ (document.querySelector(sel)), st = state[sel];
+        var css = _lmCssUrl(url);
+        var value = typeof url === 'string' ? url.trim() : '';
+        if (el && css !== 'none' && st && st.url === value && !st.failed && owns(sel, st)) return;
+        if (st) cancel(st);
         delete state[sel];
-        if (!url) { el.style.backgroundImage = ''; el.style.opacity = ''; return; }
-        el.style.backgroundImage = 'url("' + url + '")';
+        if (!el) return;
+        if (css === 'none') { el.style.backgroundImage = ''; el.style.opacity = ''; return; }
+        el.style.backgroundImage = '';
+        el.style.backgroundImage = css;
+        if (!el.style.backgroundImage) { el.style.opacity = ''; return; }
         el.style.opacity = '0.8';
-        st = state[sel] = { url: url, css: el.style.backgroundImage, n: 0, timer: 0, busy: false, failed: false };
+        st = state[sel] = { url: value, css: el.style.backgroundImage, el: el, image: null, n: 0, timer: 0, busy: false, failed: false };
         load(sel, st);
     }
     function restore() {
@@ -128,6 +151,7 @@ window.lmHudBg = (function () {
         Object.keys(state).forEach(function (sel) {
             var st = state[sel];
             if (st.busy || (!st.timer && !st.failed)) return;
+            if (!owns(sel, st)) { cancel(st); st.failed = true; return; }
             if (st.timer) clearTimeout(st.timer);
             st.timer = 0; st.failed = false; st.n = Math.max(st.n, 1);
             load(sel, st);

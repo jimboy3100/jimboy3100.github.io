@@ -291,5 +291,65 @@ check('workshop: every default it takes is kept exactly', Object.keys(TD).every(
   check('game filter: back to 100 / 100 removes the rule', !styles['lm-game-filter']);
 }
 
+/* HUD image ownership: actual owner, controlled image probes and retry timers. */
+{
+    const url = 'https://example.invalid/a (b).png?sig=a%2Bb&size=2';
+    check('CSS URL: spaces, parentheses and query parameters are preserved', ctx._lmCssUrl(url) === 'url("' + url + '")');
+    check('CSS URL: explicit unsupported scheme and embedded controls rejected',
+        ['javascript:fixture', 'file:///local.png', 'data:text/html,test', 'https://x/\nimage.png'].every(u => ctx._lmCssUrl(u) === 'none'));
+    check('CSS URL: relative, HTTPS and data image links supported',
+        ['assets/test.png', '/test.png', 'https://example.invalid/test.png', 'data:image/png;base64,AAAA'].every(u => ctx._lmCssUrl(u) !== 'none'));
+    check('theme schema: rejects unsupported image scheme, preserves valid custom URL and clear',
+        V('menuBg', 'javascript:fixture') === undefined && V('customCursor', 'file:///x') === undefined &&
+        V('customBackground', url) === url && V('menuBg', '') === '');
+    const elements = {}, probes = [], timers = new Map(), callbacks = new Map(), events = {};
+    let id = 0, repaints = 0;
+    const make = () => ({ style: { backgroundImage: '', opacity: '' } });
+    const h = {
+        document: { querySelector: sel => elements[sel] || null },
+        Image: function () { probes.push(this); },
+        setTimeout: (fn, delay) => { timers.set(++id, delay); callbacks.set(id, fn); return id; },
+        clearTimeout: n => timers.delete(n),
+        getComputedStyle: e => { repaints++; return e.style; },
+        addEventListener: (name, fn) => { events[name] = fn; },
+        localStorage: makeStorage()
+    };
+    h.window = h;
+    vm.createContext(h);
+    vm.runInContext(cut('function _lmCssUrl(u) {', '/* Theme colours an expansion'), h);
+    vm.runInContext(cut('window.lmHudBg = (function () {', '/* Time alive of a player'), h);
+    const owner = h.lmHudBg, sel = '#leaderboard-hud';
+    elements[sel] = make();
+    owner.apply(sel, url);
+    owner.apply(sel, url);
+    check('HUD background: repeated application deduplicates image probe', probes.length === 1);
+    const firstError = probes[0].onerror;
+    firstError(); const first = id;
+    check('HUD background: existing first retry delay remains two seconds', timers.get(first) === 2000);
+    events.online();
+    check('HUD background: online retry cancels previous timer', probes.length === 2 && !timers.has(first));
+    callbacks.get(first)(); firstError();
+    check('HUD background: superseded timer and probe cannot modify newer retry', probes.length === 2 && timers.size === 0);
+    probes[1].onload();
+    check('HUD background: successful retry repaints only once', repaints === 1);
+    owner.apply(sel, '/second.png'); const old = probes.at(-1), stale = old.onerror;
+    elements[sel] = make();
+    owner.apply(sel, '/second.png');
+    stale();
+    check('HUD background: replacement element owns its own probe, old callback inert',
+        probes.at(-1) !== old && old.onerror === null && timers.size === 0);
+    probes.at(-1).onerror(); const retry = id;
+    elements[sel].style.backgroundImage = 'url("temporary.png")';
+    timers.delete(retry); callbacks.get(retry)();
+    check('HUD background: temporary overlay is not overwritten or retried', elements[sel].style.backgroundImage === 'url("temporary.png")' && timers.size === 0);
+    owner.apply(sel, '/second.png'); const last = probes.at(-1), late = last.onerror;
+    owner.apply(sel, '');
+    late(); events.online();
+    check('HUD background: clearing cancels pending probe and leaves no retry or opacity',
+        elements[sel].style.backgroundImage === '' && elements[sel].style.opacity === '' && timers.size === 0 && last.onerror === null);
+    owner.apply(sel, 'javascript:fixture');
+    check('HUD background: invalid URL does not allocate an image probe', probes.at(-1) === last);
+}
+
 console.log(fail ? fail + ' theme settings check(s) FAILED' : 'all theme settings checks passed');
 process.exit(fail ? 1 : 0);

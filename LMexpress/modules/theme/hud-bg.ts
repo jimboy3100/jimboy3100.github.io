@@ -30,8 +30,9 @@
      */
     function hudBgImage(sel: string, url: string) {
         if (window.lmHudBg) return window.lmHudBg.apply(sel, url);
-        if (url) $(sel).css('background-image', 'url("' + url + '")').css({ opacity: 0.8 });
-        else     $(sel).css({ 'background-image': '', opacity: '' });
+        var css = typeof _lmCssUrl === 'function' ? _lmCssUrl(url) : 'none';
+        if (css !== 'none') $(sel).css('background-image', css).css({ opacity: 0.8 });
+        else $(sel).css({ 'background-image': '', opacity: '' });
     }
 
     /**
@@ -62,8 +63,9 @@
             window[globalVar] = val;
             localStorage.setItem(storageKey, val);
             if (opts && opts.isCanvas) {
-                $(targetSel).css('background-image', 'url("' + val + '")').css({ opacity: 1 });
-                $(targetSel).css('background-size', 'cover');
+                var css = typeof _lmCssUrl === 'function' ? _lmCssUrl(val) : 'none';
+                $(targetSel).css({ 'background-image': css === 'none' ? '' : css, opacity: css === 'none' ? '' : 1,
+                    'background-size': css === 'none' ? '' : 'cover' });
             } else {
                 hudBgImage(targetSel, val);
             }

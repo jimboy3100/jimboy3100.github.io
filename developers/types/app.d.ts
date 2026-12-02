@@ -730,7 +730,7 @@ interface LmSkinSlackFn { (): LmSkinSlack; s?: LmSkinSlack }
 
 /* stats/history-badges.js */
 /* lmHudBg: one box image being loaded (n: failed fetches so far, timer: the retry) */
-interface LmHudBgState { url: string; css: string; n: number; timer: number; busy: boolean; failed: boolean }
+interface LmHudBgState { url: string; css: string; el: HTMLElement; image: HTMLImageElement | null; n: number; timer: number; busy: boolean; failed: boolean }
 /* an Expanding Land scheduled event (type 196, server JSON; start / end in server seconds) */
 /* (server JSON: a missing start or end reads as 0 through +x || 0) */
 interface LmElEvent { start: number | string; end: number | string; name?: string }
