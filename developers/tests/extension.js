@@ -204,7 +204,7 @@ check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the u
 /* CE-07: ok only when LM.boot.initState === "ready"; waiting stays pending; thrown init, failed state,
  * missing/replaced-stub without ready state, or timeout emit missing once; replaced root stops polling. */
 {
-  const code = (/<script>(\(function \(\) \{ var root = document\.documentElement[\s\S]*?\}\)\(\);)<\/script>/.exec(r.written) || [])[1] || '';
+  const code = (/<script(?:\s+[^>]*)?>(\(function \(\) \{ var root = document\.documentElement[\s\S]*?\}\)\(\);)<\/script>/.exec(r.written) || [])[1] || '';
   const call = (initFn, opts) => {
     const timers = [], sig = [];
     const root = { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
@@ -266,6 +266,135 @@ check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the u
   }
   check('shared init signal distinguishes all six fixed failure categories',
     [[throwing, 'init threw'], [unavailable, 'init unavailable'], [requiredFailed, 'required module failed'], [becomesFailed, 'init state failed'], [stubFailed, 'init module failed'], [never, 'init readiness timeout']].every(([x, reason]) => x.sig.join() === 'lmx-init-missing' && x.root.attrs['data-lmx-init-reason'] === reason) && !becomesReady.root.attrs['data-lmx-init-reason']);
+}
+/* CE-02/CE-09: lmxPrepareOrderedWrite removes parser-blocking <script src=...> from document.write HTML
+ * while executing blocking external batches (async = false), inline stages, optional failures, and required abort in order. */
+{
+  const sharedSrc = fs.readFileSync(path.join(__dirname, '..', 'loader', 'shared.js'), 'utf8');
+  const sctx = { performance: { timeOrigin: 1 }, Date, String, JSON };
+  vm.runInNewContext(sharedSrc, sctx);
+  const realPlay = fs.readFileSync(path.join(__dirname, '..', '..', 'play.html'), 'utf8');
+  const orderedPlay = sctx.lmxPrepareOrderedWrite(realPlay);
+  const liveExtTags = orderedPlay.replace(/<!--[\s\S]*?-->/g, '').match(/<script\b(?![^>]*\bapplication\/x-lmx-pending\b)[^>]*\bsrc\s*=/gi) || [];
+  check('CE-02/CE-09: play.html transformed by lmxPrepareOrderedWrite has zero live parser-blocking <script src>',
+    liveExtTags.length === 0 && /id="lmx-script-runner"/.test(orderedPlay) && orderedPlay.indexOf('"application/ld+json"') > 0 && orderedPlay.indexOf("boot.id = 'lm-boot'") > 0);
+  check('CE-02/CE-09: inline-only HTML is returned unchanged by lmxPrepareOrderedWrite',
+    sctx.lmxPrepareOrderedWrite('<html><body><script>window.x=1;</script></body></html>') === '<html><body><script>window.x=1;</script></body></html>');
+
+  function simulateOrdered(htmlInput) {
+    const htmlOut = sctx.lmxPrepareOrderedWrite(htmlInput);
+    const markers = [];
+    const markerRe = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+    let m;
+    while ((m = markerRe.exec(htmlOut))) {
+      const attrs = {};
+      const attrRe = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+      let am;
+      while ((am = attrRe.exec(m[1]))) {
+        attrs[am[1].toLowerCase()] = am[2] !== undefined ? am[2] : (am[3] !== undefined ? am[3] : (am[4] !== undefined ? am[4] : ''));
+      }
+      if ('data-lmx-script' in attrs) {
+        const node = {
+          tagName: 'SCRIPT', attrs, textContent: m[2], parentNode: null,
+          getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+          replaceWith: null
+        };
+        node.parentNode = {
+          replaceChild(newNode, oldNode) {
+            const idx = markers.indexOf(oldNode);
+            if (idx >= 0) markers[idx] = newNode;
+            newNode.parentNode = this;
+          },
+          removeChild(n) { n.parentNode = null; }
+        };
+        markers.push(node);
+      }
+    }
+    const runnerMatch = /<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(htmlOut);
+    check('CE-02/CE-09: lmx-script-runner appended', !!runnerMatch);
+    const created = [], executed = [], timers = [], root = { attrs: {}, getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; } }, sig = [];
+    const rctx = {
+      Event: function (t) { this.type = t; },
+      setTimeout: (fn, ms) => { const h = { fn, ms }; timers.push(h); return h; },
+      clearTimeout: (h) => { if (h) h.fn = null; },
+      document: {
+        documentElement: root,
+        querySelectorAll: () => markers.filter((n) => n.attrs && 'data-lmx-script' in n.attrs),
+        createElement() {
+          const listeners = {};
+          const el = {
+            attrs: {}, async: true, defer: false, src: '', text: '', parentNode: null,
+            setAttribute(k, v) { this.attrs[k] = String(v); },
+            addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
+            removeEventListener(t, fn) { if (listeners[t]) listeners[t] = listeners[t].filter((f) => f !== fn); },
+            fire(t) { (listeners[t] || []).slice().forEach((f) => f()); }
+          };
+          Object.defineProperty(el, 'text', {
+            get() { return this._text || ''; },
+            set(v) { this._text = v; }
+          });
+          const p = {
+            replaceChild(newNode, oldNode) {
+              oldNode.parentNode.replaceChild(newNode, oldNode);
+              if (newNode._text) executed.push('inline:' + newNode._text.trim());
+            }
+          };
+          created.push(el);
+          return el;
+        },
+        dispatchEvent: (e) => sig.push(e.type)
+      }
+    };
+    rctx.window = rctx;
+    markers.forEach((mk) => { mk.parentNode = {
+      replaceChild(newNode, oldNode) {
+        newNode.parentNode = this;
+        if (newNode._text) executed.push('inline:' + newNode._text.trim());
+      },
+      removeChild(n) { n.parentNode = null; }
+    }; });
+    vm.runInNewContext(runnerMatch[1], rctx);
+    return { htmlOut, rctx, created, executed, timers, root, sig };
+  }
+
+  const sample = '<html><head><script>/*before*/</script>' +
+    '<script src="https://www.legendmod.ml/lib/jquery-3.7.1.min.js?v=1" charset="utf-8"></script>' +
+    '<script src="https://cdn.jsdelivr.net/npm/twemoji.min.js" integrity="sha384-abc" crossorigin="anonymous"></script>' +
+    '<script>inlineStep1();</script>' +
+    '<script src="https://www.legendmod.ml/LMexpress/addons/opt.js" data-optional></script>' +
+    '<script src="https://www.legendmod.ml/LMexpress/LMexpress.js?v=1" nonce="n1"></script>' +
+    '<script src="https://www.google.com/recaptcha/api.js?a=1&amp;render=explicit" async defer></script>' +
+    '<script>window.init("1.9");</script>' +
+    '</head><body></body></html>';
+  const sim = simulateOrdered(sample);
+  check('CE-02/CE-09: batch 0 spawns blocking ext scripts first (async=false, preserves attrs) without running inline1 prematurely',
+    sim.created.length === 2 && sim.created[0].async === false && sim.created[0].charset === 'utf-8' &&
+    sim.created[1].integrity === 'sha384-abc' && sim.created[1].crossOrigin === 'anonymous' && sim.executed.length === 0);
+  sim.created[0].fire('load');
+  sim.created[1].fire('error'); /* CDN optional script error must NOT abort! */
+  check('CE-02/CE-09: optional CDN failure continues to inline1 then batch 1 (preserves attrs)',
+    sim.executed.join() === 'inline:inlineStep1();' && sim.created.length === 5 &&
+    sim.created[4].attrs.nonce === 'n1');
+  sim.created[3].fire('error'); /* data-optional addon error must NOT abort! */
+  sim.created[4].fire('load');
+  check('CE-02/CE-09: batch 1 settles -> non-blocking recaptcha (& decoded) and inline2 run',
+    sim.created.length === 7 && sim.created[5].src === 'https://www.google.com/recaptcha/api.js?a=1&render=explicit' &&
+    sim.created[5].async === true && sim.created[5].defer === true &&
+    sim.executed.join(',') === 'inline:inlineStep1();,inline:window.init("1.9");' && sim.sig.length === 0);
+
+  const reqFail = simulateOrdered(sample);
+  reqFail.created[0].fire('error'); /* jquery required script error MUST abort */
+  check('CE-02/CE-09: required script error aborts later stages and signals required module failed',
+    reqFail.executed.length === 0 && reqFail.created[1].parentNode === null &&
+    reqFail.rctx.LM.boot.initState === 'failed' &&
+    reqFail.rctx.LM.boot.requiredFailed === 'https://www.legendmod.ml/lib/jquery-3.7.1.min.js?v=1' &&
+    reqFail.root.attrs['data-lmx-init-reason'] === 'required module failed' &&
+    reqFail.sig.join() === 'lmx-init-missing');
+
+  const reqTimeout = simulateOrdered(sample);
+  reqTimeout.timers[0].fn();
+  check('CE-02/CE-09: stalled required batch times out boundedly and signals required module failed',
+    reqTimeout.executed.length === 0 && reqTimeout.root.attrs['data-lmx-init-reason'] === 'required module failed' && reqTimeout.sig.join() === 'lmx-init-missing');
 }
 /* Real modules/boot/init.js state transitions (ready, missing/throwing mandatory step, bounded wait, single observer, stale root, requiredFailed) */
 {

@@ -177,6 +177,168 @@ function lmxUsableRelease(r, page) {
     return !!r && typeof r === 'object' && r.format === LMX_CACHE_FORMAT && r.page === page && lmxIsLegendHtml(r.html) &&
         r.html.length === r.length && lmxChecksum(r.html) === r.sum;
 }
+
+/* ---- ordered DOM script loader: on agar.io a loader writes play.html through document.write(), where
+ * Chrome blocks parser-inserted cross-origin <script src=...> tags. Replacing scripts from the first
+ * blocking external tag onward with inert placeholders and inserting each batch dynamically via
+ * createElement('script') with async = false keeps exact execution order with zero parser-blocking
+ * document.write intervention, while letting inline boot/guard tags before it run immediately. ---- */
+function lmxDecodeAttr(text) {
+    return String(text)
+        .replace(/&#(\d+);/g, function (_, n) { return String.fromCharCode(parseInt(n, 10)); })
+        .replace(/&#x([0-9a-f]+);/gi, function (_, h) { return String.fromCharCode(parseInt(h, 16)); })
+        .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+        .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+
+function lmxParseScriptAttrs(raw) {
+    var out = { list: [] }, seen = {};
+    var re = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g, m;
+    while ((m = re.exec(raw || ''))) {
+        var name = m[1].toLowerCase();
+        if (name === '/') continue;
+        var val = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : (m[4] !== undefined ? m[4] : ''));
+        var decoded = lmxDecodeAttr(val);
+        out[name] = decoded;
+        if (m[2] === undefined && m[3] === undefined && m[4] === undefined) out['has_' + name] = true;
+        if (!seen[name]) { seen[name] = true; out.list.push([name, decoded]); }
+    }
+    return out;
+}
+
+function lmxIsJsScriptType(type) {
+    if (!type) return true;
+    var mime = String(type).split(';')[0].replace(/^\s+|\s+$/g, '').toLowerCase();
+    return !mime || /^(?:text|application)\/(?:x-)?(?:ecma|java|live|j)?script$/i.test(mime);
+}
+
+function lmxIsOptionalScriptUrl(src, hasOpt) {
+    if (hasOpt) return true;
+    if (!src) return false;
+    var p = String(src).split(/[?#]/)[0];
+    if (p.indexOf('/LMexpress/') < 0 && p.indexOf('/lib/jquery-') < 0) return true;
+    return /\/LMexpress\/(?:addons\/|lm_extended_ui\.js$|modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects))\.js$)/.test(p);
+}
+
+function lmxPrepareOrderedWrite(html) {
+    if (typeof html !== 'string' || !/<script\b/i.test(html)) return html;
+    var tokRe = /(<!--[\s\S]*?-->|<title\b[^>]*>[\s\S]*?<\/title\s*>|<textarea\b[^>]*>[\s\S]*?<\/textarea\s*>|<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>)|(<script\b((?:[^>"']|"[^">]*"|'[^'>]*')*)>([\s\S]*?)<\/script\s*>)/gi;
+    var tokens = [], m, firstBlockingExt = -1;
+    while ((m = tokRe.exec(html))) {
+        if (!m[2]) continue;
+        var attrs = lmxParseScriptAttrs(m[3]);
+        var isClassicJs = lmxIsJsScriptType(attrs.type);
+        var hasSrc = typeof attrs.src === 'string' && attrs.src.length > 0;
+        var nonBlock = ('async' in attrs) || ('defer' in attrs) || /^module$/i.test(String(attrs.type || '').trim());
+        var isInert = !isClassicJs && !/^module$/i.test(String(attrs.type || '').trim());
+        if (!isInert && hasSrc && !nonBlock && firstBlockingExt < 0) firstBlockingExt = tokens.length;
+        tokens.push({ start: m.index, end: tokRe.lastIndex, rawAttrs: m[3], body: m[4], attrs: attrs, hasSrc: hasSrc, nonBlock: nonBlock, isInert: isInert });
+    }
+    if (firstBlockingExt < 0) return html;
+    var out = '', last = 0, steps = [], id = 0;
+    for (var i = 0; i < tokens.length; i++) {
+        var t = tokens[i];
+        if (i < firstBlockingExt || t.isInert) continue;
+        out += html.slice(last, t.start);
+        last = t.end;
+        var extra = [];
+        for (var j = 0; j < t.attrs.list.length; j++) {
+            var pair = t.attrs.list[j], k = pair[0], v = pair[1];
+            if (k === 'src' || k === 'type' || k === 'async' || k === 'defer') continue;
+            extra.push([k, v]);
+        }
+        var scriptType = /^module$/i.test(String(t.attrs.type || '').trim()) ? 'module' : '';
+        if (t.hasSrc) {
+            out += '<script type="application/x-lmx-pending" data-lmx-script="' + id + '"></script>';
+            var kind = t.nonBlock ? 2 : 0;
+            var opt = lmxIsOptionalScriptUrl(t.attrs.src, 'data-optional' in t.attrs) ? 1 : 0;
+            steps.push({ i: id, k: kind, s: t.attrs.src, t: scriptType, a: extra, o: opt, ay: ('async' in t.attrs) ? 1 : 0, df: ('defer' in t.attrs) ? 1 : 0 });
+        } else {
+            out += '<script type="application/x-lmx-pending" data-lmx-script="' + id + '">' + t.body + '</script>';
+            steps.push({ i: id, k: 1, t: scriptType, a: extra });
+        }
+        id++;
+    }
+    out += html.slice(last);
+    var payload = JSON.stringify(steps).replace(/</g, '\\u003c');
+    var runner = '<script id="lmx-script-runner">(function(){' + /* i18n-ok: code */
+        'var steps=' + payload + ',markers={},list=document.querySelectorAll("script[data-lmx-script]"),i,idx=0,aborted=false;' +
+        'for(i=0;list.length>i;i++){markers[list[i].getAttribute("data-lmx-script")]=list[i];}' +
+        'function applyAttrs(el,step){' +
+        'var a=step.a||[],j;' +
+        'for(j=0;a.length>j;j++){' +
+        'var k=a[j][0],v=a[j][1];' +
+        'if(k==="crossorigin"){el.crossOrigin=v||"anonymous";el.setAttribute(k,v);}' +
+        'else if(k==="nomodule"){el.noModule=true;}' +
+        'else if(k==="charset"){el.charset=v;}' +
+        'else if(k==="integrity"){el.integrity=v;}' +
+        'else if(k==="referrerpolicy"){el.referrerPolicy=v;}' +
+        'else if(k==="fetchpriority"){el.fetchPriority=v;}' +
+        'else{el.setAttribute(k,v);}' +
+        '}' +
+        'if(step.t)el.type=step.t;' +
+        '}' +
+        'function failRequired(src){' +
+        'if(aborted)return;aborted=true;' +
+        'var boot=(window.LM=window.LM||{}).boot=window.LM.boot||{};' +
+        'boot.requiredFailed=src;boot.initState="failed";boot.initError="Required script failed: "+src;' +
+        'if(window.init&&window.init._lmStub)window.init._lmStubFailed=true;' +
+        'var root=document.documentElement;' +
+        'if(root&&!root.getAttribute("data-lmx-init")){' +
+        'root.setAttribute("data-lmx-init-reason","required module failed");' +
+        'root.setAttribute("data-lmx-init","missing");' +
+        'try{document.dispatchEvent(new Event("lmx-init-missing"));}catch(e){}' +
+        '}' +
+        '}' +
+        'function spawnNonBlock(step){' +
+        'var m=markers[String(step.i)];if(!m||!m.parentNode)return;' +
+        'var el=document.createElement("script");applyAttrs(el,step);' +
+        'el.async=!!step.ay||!step.df;if(step.df)el.defer=true;el.src=step.s;' +
+        'm.parentNode.replaceChild(el,m);' +
+        '}' +
+        'function pump(){' +
+        'while(!aborted&&steps.length>idx){' +
+        'var step=steps[idx];' +
+        'if(step.k===2){idx++;spawnNonBlock(step);continue;}' +
+        'if(step.k===1){' +
+        'idx++;var m=markers[String(step.i)];' +
+        'if(m&&m.parentNode){var el=document.createElement("script");applyAttrs(el,step);el.text=m.textContent||"";m.parentNode.replaceChild(el,m);}' +
+        'continue;' +
+        '}' +
+        'var batch=[];' +
+        'while(steps.length>idx&&steps[idx].k===0){batch.push(steps[idx]);idx++;}' +
+        'if(!batch.length)continue;' +
+        'runBatch(batch);return;' +
+        '}' +
+        '}' +
+        'function runBatch(batch){' +
+        'var left=batch.length,settled=false,items=[],timer=setTimeout(function(){' +
+        'if(settled)return;settled=true;' +
+        'var bad=null,n;' +
+        'for(n=0;items.length>n;n++){var it=items[n];it.clean();if(!it.done&&!it.opt&&!bad)bad=it.src;if(!it.done&&it.el.parentNode)try{it.el.parentNode.removeChild(it.el);}catch(e){}}' +
+        'if(bad){failRequired(bad);return;}' +
+        'pump();' +
+        '},45000);' +
+        'function cleanAll(){clearTimeout(timer);for(var n=0;items.length>n;n++)items[n].clean();}' +
+        'for(var n=0;batch.length>n;n++){(function(step){' +
+        'var m=markers[String(step.i)];' +
+        'if(!m||!m.parentNode){left--;if(left===0&&!settled){settled=true;clearTimeout(timer);pump();}return;}' +
+        'var el=document.createElement("script");applyAttrs(el,step);el.async=false;' +
+        'var rec={el:el,src:step.s,opt:!!step.o,done:false,clean:function(){el.removeEventListener("load",onLoad);el.removeEventListener("error",onErr);}};' +
+        'function onLoad(){if(rec.done)return;rec.done=true;rec.clean();if(settled)return;left--;if(left===0){settled=true;clearTimeout(timer);pump();}}' +
+        'function onErr(){if(rec.done)return;rec.done=true;rec.clean();if(settled)return;if(!rec.opt){settled=true;cleanAll();for(var k=0;items.length>k;k++){var it=items[k];if(!it.done&&it.el.parentNode)try{it.el.parentNode.removeChild(it.el);}catch(e){}}failRequired(rec.src);return;}left--;if(left===0){settled=true;clearTimeout(timer);pump();}}' +
+        'el.addEventListener("load",onLoad);el.addEventListener("error",onErr);' +
+        'items.push(rec);' +
+        'el.src=step.s;' +
+        'm.parentNode.replaceChild(el,m);' +
+        '})(batch[n]);}' +
+        '}' +
+        'pump();' +
+        '})();</script>';
+    var bodyEnd = out.toLowerCase().lastIndexOf('</body>');
+    if (bodyEnd === -1) return out + runner;
+    return out.slice(0, bodyEnd) + runner + out.slice(bodyEnd);
+}
 /* lmx-shared:end */
 
 /*
@@ -571,6 +733,7 @@ function writeLegendPage(html, source) {
     let page = lmxAddInitCall(html, modVersion, 'extension');
     /* first in its <head>, before the Legend page's own scripts */
     if (adGuard) page = page.replace(/<head(\s[^>]*)?>/i, (tag) => tag + LMX_AD_GUARD);
+    page = lmxPrepareOrderedWrite(page);
     if (!writePage(page)) return;
     /* document.open() dropped every listener, so they are added after the write (the call comes after the
      * page's script files: it has not run yet) */
