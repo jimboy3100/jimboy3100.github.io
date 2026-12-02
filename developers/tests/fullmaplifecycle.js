@@ -1461,7 +1461,7 @@ now = load(); G = groups();
  * The retired visual must not follow the live owner's later appearance. */
 {
     const fn=n=>{const a=src.indexOf('\nfunction '+n+'(');if(a<0)throw Error(n);return src.slice(a+1,src.indexOf('\n}\n',a)+3);};
-    vm.runInContext(['lmMbUnitValid','lmOwnColorPlaying','lmOwnBodyColor'].map(fn).join('\n'),g);
+    vm.runInContext(['lmMbUnitValid','lmOwnColorPlaying','lmOwnBodyColor','lmPaintBodyColor','lmPaintOppColor'].map(fn).join('\n'),g);
     const saved=g.window.spects;
     /* Execute the shared skin identity method now called by cell.paint and native fade
      * preflight, rather than duplicating its old inline selection expression. */

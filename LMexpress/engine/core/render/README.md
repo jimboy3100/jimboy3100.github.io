@@ -140,9 +140,14 @@ and is removed.
   Cached circular skins reserve the same bitmap before painting; body opacity and skin opacity
   remain independent, and each cell's shadow/body/skin precedes the next cell's draw. Ordinary
   cell shadows are supported at blur 0..20 and offset up to 32 physical pixels, within the
-  analytical body range. Food/ejects do not get cell shadows. All visible members must pass
-  preflight before native ink: raw/video skins, effects, own/proxy cells, viruses, contours,
-  teammate marks, replay/EL and unsupported shadows remain on the old whole-list path.
+  analytical body range. Circular contours preserve the stroke and its annular shadow;
+  opponent colours retain the filled disc behind the body and its inherited shadow.
+  Own and unit fades (including slow-motion shrink) share the same paint colour rules as Canvas2D,
+  without changing network colour or ownership. Food/ejects do not get cell shadows. All visible members must pass
+  preflight before native ink: raw/video skins, special effects, active own-player skin glows,
+  live proxy references, viruses, teammate marks, replay/EL and unsupported shadows remain on the old
+  whole-list path. Contours require at least one physical pixel of stroke width and at most 512
+  physical pixels of outer radius; shadowed outlines and bands retain the 128px outer bound.
   Requests are bounded to 64 per pass; extra shared FX texture residency is bounded to 64
   sources / 32 MiB of RGBA source pixels and retired by the existing cache sweep. Sprite
   reservations are rolled back on rejection; the frame-local plan is cleared after the pass.

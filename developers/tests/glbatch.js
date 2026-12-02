@@ -98,7 +98,7 @@ const HELPERS = ['lmTextTexBudget', 'lmTextCacheEvict', 'lmMassDue', 'lmMassLag'
     'lmSkinLayersNew', 'lmSkinLayerPick', 'lmSkinLayerTake', 'lmSkinLayerTouch', 'lmSkinUnpremulLut', 'lmSkinJobPick', 'lmSkinJobsRun', 'lmSkinSlack', 'lmClockMs', 'lmSkinLayersGrow',
     'lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMultiboxRingColor', 'lmMbSlotColor', 'lmMultiboxRing', 'lmUnitCellsInto',
     'lmJellyFanIndices', 'lmJellyBandIndices', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages', 'lmTextAtlasBankCap', 'lmTextAtlasUnit',
-    'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgKeepTheme', 'lmBgAlpha',
+    'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmPaintBodyColor', 'lmPaintOppColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgKeepTheme', 'lmBgAlpha',
     'pickPlayerCellBySize', 'lmLabelFamily', '_lmBorderColorNow'];
 const VARS = ['LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_SIZE', '_lmMbRingOut', '_lmColorIntCache', '_lmDl', '_lmDlVirus', '_lmDlThr', 'LM_BG_FADE_MS', 'LM_BG_BACK_FADE_MS',
     'lmPhysicsRules'];
@@ -2705,14 +2705,30 @@ async function main() {
                     {name:'soft offset shadow 15', scale:1, blur:15},
                     {name:'skin and shadow', scale:1, skin:true, blur:15},
                     {name:'default blur 20', scale:1, blur:20},
-                    {name:'small partial-alpha disc blur 20', scale:1, blur:20, small:true, alpha:true}
+                    {name:'small partial-alpha disc blur 20', scale:1, blur:20, small:true, alpha:true},
+                    {name:'contours overlapping', scale:1, blur:-1, contour:true, f4:true},
+                    {name:'contours at zoom 0.1', scale:.1, blur:-1, contour:true, f4:true},
+                    {name:'contours at zoom 2', scale:2, blur:-1, contour:true, f4:true},
+                    {name:'small contours', scale:1, blur:-1, contour:true, small:true, alpha:true, f4:true},
+                    {name:'contour and hard offset shadow', scale:1, blur:0, contour:true, f4:true},
+                    {name:'contour and soft offset shadow', scale:1, blur:20, contour:true, f4:true},
+                    {name:'contour and cached skin', scale:1, blur:-1, contour:true, skin:true, f4:true},
+                    {name:'contour shadow and skin', scale:.5, blur:20, contour:true, skin:true, f4:true},
+                    {name:'large contours', scale:1, blur:-1, contour:true, large:true, f4:true},
+                    {name:'opponent bands', scale:1, blur:-1, band:true, f4:true},
+                    {name:'opponent band and shadow', scale:.5, blur:20, band:true, f4:true},
+                    {name:'opponent band shadow and skin', scale:1, blur:20, band:true, skin:true, f4:true},
+                    {name:'opponent band large raster body', scale:1, blur:-1, band:true, large:true, f4:true},
+                    {name:'own body color and skin', scale:1, blur:-1, own:true, skin:true, f4:true},
+                    {name:'own large raster body', scale:1, blur:-1, own:true, large:true, f4:true}
                 ].map(q => ({
-                    name:'native removed F3 '+q.name, scale:q.scale, layer:3, litMin:8, route:true,
+                    name:'native removed '+(q.f4?'F4 ':'F3 ')+q.name, scale:q.scale, layer:3, litMin:8, route:true,
                     map:{customSkins:!!q.skin,vanillaSkins:false,ownVanillaSkin:false,
-                        showCellShadows:q.blur>=0,multiBoxShadow:false,cellContours:false,teammatesInd:false,oppColors:false,FBTracking:false,videoSkins:false},
+                        showCellShadows:q.blur>=0,multiBoxShadow:false,cellContours:!!q.contour,teammatesInd:false,oppColors:!!q.band,oppRings:false,myCustomColor:!!q.own,FBTracking:false,videoSkins:false},
                     settings:{cellShadowColor:'rgba(15,35,90,0.65)',cellShadowBlur:Math.max(0,q.blur),cellShadowOffsetX:13,cellShadowOffsetY:-7},
                     sceneSrc: 'function(ctx,R,LM,kind,app){return (' + function(ctx,R,LM,kind,app,q) {
                         R.cellsColored={};
+                        if(q.band||q.own)LM.play=true;
                         var s=R.scale, rows=[[-65,-25,q.large?230:q.small?12:95,.78,q.alpha?'#ff303080':'#ff3030'],[25,10,q.small?5:75,.5,'#00bbff'],[55,30,q.small?2:30,.25,'#f53070']];
                         var skin=document.createElement('canvas');skin.width=skin.height=256;skin._lmCircle=true;
                         var k=skin.getContext('2d');k.beginPath();k.arc(128,128,128,0,Math.PI*2);k.clip();
@@ -2720,21 +2736,37 @@ async function main() {
                         k.fillStyle='#1530f0';k.fillRect(0,0,128,96);
                         k.fillStyle='#30ff90';k.fillRect(140,90,70,130);
                         var cells=rows.map(function(d,i){return {x:d[0]/s,y:d[1]/s,size:d[2]/s,targetSize:0,removed:true,nick:'',
-                            targetNick:q.skin?'Enemy'+i:'',color:d[4],lmPaintNormalSkinKey:function(){return 'static-skin';}};});
+                            targetNick:q.skin?'Enemy'+i:'',color:d[4],oppColor:q.band?'rgba(75,230,30,.8)':null,isPlayerCell:!!q.own&&i===0,_deathSlowMo:!!q.own&&i===0,lmPaintNormalSkinKey:function(){return 'static-skin';}};});
                         // The renderer factory keeps its page globals in a closure: pass a cached skin
                         // through the actual preflight's existing window.application object.
                         if(kind==='pixi'&&q.skin) app.getCachedSkin=function(){return skin;};
                         var target=kind==='pixi'?R._lmPixiRemovedCtx(cells):ctx;
                         if(!target)throw new Error('F3 rejected');
                         for(var i=cells.length-1;i>=0;i--){
-                            var c=cells[i],fade=rows[i][3];
+                            var c=cells[i],fade=rows[i][3],col=c.isPlayerCell?'#01d9cc':c.color;
                             target.save();target.globalAlpha=fade*.6;
                             if(q.blur>=0){target.shadowColor='rgba(15,35,90,0.65)';target.shadowBlur=q.blur;target.shadowOffsetX=13;target.shadowOffsetY=-7;}
-                            if(kind==='pixi'){
-                                if(!target._lmRemovedBody(c.x,c.y,c.size,c.color,false,c))throw new Error('F3 body veto');
+                            if(q.band){
+                                var alpha=target.globalAlpha;target.globalAlpha*=.45;
+                                if(kind==='pixi'){
+                                    if(!target._lmRemovedBand(c.x,c.y,c.size+10,c.oppColor))throw new Error('F4 band veto');
+                                }else {
+                                    target.beginPath();target.arc(c.x,c.y,c.size+10,0,Math.PI*2);target.fillStyle=c.oppColor;target.fill();
+                                }
+                                target.globalAlpha=alpha;
+                            }
+                            if(q.contour){
+                                if(kind==='pixi'){
+                                    if(!target._lmRemovedContour(c.x,c.y,c.size,20,col))throw new Error('F4 contour veto');
+                                }else {
+                                    target.beginPath();target.arc(c.x,c.y,c.size,0,Math.PI*2);target.closePath();
+                                    target.lineWidth=20;target.strokeStyle=col;target.stroke();
+                                }
+                            }else if(kind==='pixi'){
+                                if(!target._lmRemovedBody(c.x,c.y,c.size,col,false,c))throw new Error('F3/F4 body veto');
                             } else {
-                                if(!R.cellsColored[c.color])R.preDrawCellsColors(c.color);
-                                target.drawImage(R.cellsColored[c.color],c.x-c.size,c.y-c.size,c.size*2,c.size*2);
+                                if(!R.cellsColored[col])R.preDrawCellsColors(col);
+                                target.drawImage(R.cellsColored[col],c.x-c.size,c.y-c.size,c.size*2,c.size*2);
                             }
                             target.shadowColor='transparent';target.shadowBlur=0;target.shadowOffsetX=target.shadowOffsetY=0;
                             if(q.skin){

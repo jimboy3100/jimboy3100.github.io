@@ -2859,23 +2859,22 @@ window.ogarbasicassembly = ogarbasicassembly;
 
                         /* the own colour is drawn, not written into the cell (as WebGL does): with
                          * "my custom colour" turned off the cell shows its server colour again */
-                        var _lmBodyColor = this._lmFadeLook ? this._lmFadeLook.bodyColor || this.color : this.color;
-                        if (!this._lmFadeLook && lmOwnColorPlaying()) {
-                            if (this.isPlayerCell || this.isPlayerCellMulti || this._lmOwnProxy) {
-                                _lmBodyColor = lmOwnBodyColor(this) || _lmBodyColor;
+                        var _lmBodyColor = lmPaintBodyColor(this);
+                        var _lmOppPaint = lmPaintOppColor(this);
+                        if (_lmOppPaint) {
+                            /* The original filled disc BEHIND the body, not an outer stroke.
+                             * The inherited cell shadow also applies to this fill. */
+                            style.save();
+                            style.globalAlpha *= 0.45;
+                            var _pxBand = /** @type {LmPixiCtx2D} */ (style);
+                            if (!(this.removed && _pxBand._lmRemovedBand &&
+                                _pxBand._lmRemovedBand(this.x, this.y, y + 10, _lmOppPaint))) {
+                                style.beginPath();
+                                style.arc(this.x, this.y, y + 10, 0, this.pi2, false);
+                                style.fillStyle = _lmOppPaint;
+                                style.fill();
                             }
-                            else {
-                                if ((LM.play || LM._lmUnitPlaying) && defaultmapsettings.oppColors && !defaultmapsettings.oppRings && !this.isFood && !defaultmapsettings.cellContours && LM.gameMode != ":teams" && this.oppColor) {
-                                    /* Draw oppColor as a ring BEHIND the cell so the skin stays visible */
-                                    style.save();
-                                    style.beginPath();
-                                    style.arc(this.x, this.y, y + 10, 0, this.pi2, false);
-                                    style.fillStyle = this.oppColor;
-                                    style.globalAlpha *= 0.45; // keep the removed-cell fade / transparency
-                                    style.fill();
-                                    style.restore();
-                                }
-                            }
+                            style.restore();
                         }
                         /*
                          * Resolve the body color after all player/opponent overrides.
@@ -3338,7 +3337,11 @@ window.ogarbasicassembly = ogarbasicassembly;
                             style.strokeStyle =
                                 color2;
 
-                            style.stroke();
+                            var _pxContour = /** @type {LmPixiCtx2D} */ (style);
+                            if (!(this.removed && _pxContour._lmRemovedContour &&
+                                _pxContour._lmRemovedContour(this.x, this.y, y, style.lineWidth, color2))) {
+                                style.stroke();
+                            }
                         }
                         else if (
                             _useDynamicJellyPath

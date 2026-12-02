@@ -2018,7 +2018,7 @@ b = adopted();
         'var defaultSettings = { bordersColor: "#ff0000", borderGlowColor: "#00ff00", borderGlowSize: 15, foodSize: 5, cellShadowBlur: 100 };' +
         'var defaultmapsettings = { cellContours: false, showCellShadows: false, multiBoxShadow: false };' +
         'var window = window || globalThis; window.legendmod = { isLegendWorld: false, _isReplay: false };' +
-        'function lmSkinsShown() { return false; } function lmBodyColorOverride() { return ""; } function lmColorInt() { return 1; }' +
+        'function lmSkinsShown() { return false; } function lmPaintBodyColor(a) { return a._lmFadeLook ? a._lmFadeLook.bodyColor || a.color : a.color; } function lmPaintOppColor(a) { return a.oppColor || null; } function lmMbShadowColor(a) { return a.glow || null; } function lmBodyColorOverride() { return ""; } function lmColorInt() { return 1; }' +
         'window._lmMergeDescriptors(window.drawRender, {' + [
             method(fxRaw, '_lmPixiRgba'),
             method(fxRaw, '_lmPixiCtxClass'),
@@ -2063,7 +2063,7 @@ b = adopted();
     check('PX-15B: removed fade preflight uses captured body colour and rejects an invalid visible member',
         !route(removed(), removed({_lmFadeLook: {bodyColor: 'transparent'}})) &&
         route(removed(), removed({invisible: true, isVirus: true})) &&
-        !route(removed({isPlayerCellMulti: true})) && !route(removed({size: 129})) &&
+        route(removed({isPlayerCellMulti: true})) && !route(removed({size: 129})) &&
         !route(removed({startSize: 129})) && !route(removed({targetSize: NaN})) && !route(removed({targetX:Infinity})));
     vm.runInContext('lmSkinsShown = function () { return true; };', pfx.ctx);
     check('PX-15B F2: skins on accepts only guaranteed tiny unnamed fades, including food/ejects and zero target',
@@ -2077,7 +2077,7 @@ b = adopted();
     vm.runInContext('defaultmapsettings.teammatesInd = false; defaultmapsettings.showCellShadows = true; defaultmapsettings.multiBoxShadow = true;', pfx.ctx);
     check('PX-15B F2: enabled shadows do not disqualify food/ejects with no shadow draw',
         route(removed({isFood:true}),removed({isEjected:true})) &&
-        !route(removed({isFood:true}),removed()) && !route(removed({isFood:true,size:70})));
+        !route(removed({isFood:true}),removed()) && route(removed({isFood:true,size:70})));
     vm.runInContext('defaultmapsettings.showCellShadows = false; defaultmapsettings.multiBoxShadow = false;', pfx.ctx);
     Dfx._lmPixi.canvas.width=3200;
     check('PX-15B F2: projected radius limit includes physical DPR',
@@ -2131,6 +2131,21 @@ b = adopted();
         route(named())&&removedLayerCtx._removedShadow.blur===20&&removedLayerCtx._removedShadow.ox===13&&!route(big));
     vm.runInContext('defaultSettings.cellShadowBlur=100;',pfx.ctx);
     check('PX-15B F3: wide shadow preserves original route',!route(named()));
+    vm.runInContext('defaultmapsettings.showCellShadows=false; defaultmapsettings.cellContours=true;',pfx.ctx);
+    const beforeContour=removedLayerCtx.L.spriteN;
+    check('PX-15B F4: large contour remains analytical and does not reserve a body bitmap',
+        route(big)&&removedLayerCtx.L.spriteN===beforeContour&&!route(named({size:503})));
+    Dfx.scale=.04;
+    check('PX-15B F4: subpixel contour width remains legacy',!route(named()));
+    Dfx.scale=1;
+    vm.runInContext('defaultmapsettings.cellContours=false; defaultmapsettings.multiBoxShadow=true;',pfx.ctx);
+    check('PX-15B F4: eligible own and unit death fades route, actual skin glow remains legacy',
+        route(named({isPlayerCell:true,_deathSlowMo:true}),named({isPlayerCellMulti:true,spectator:2}))&&
+        !route(named({isPlayerCell:true,glow:'#ffffff'}))&&!route(named({_lmOwnProxy:{}})));
+    vm.runInContext('defaultmapsettings.multiBoxShadow=false; defaultmapsettings.showCellShadows=true; defaultSettings.cellShadowBlur=20;',pfx.ctx);
+    check('PX-15B F4: opponent band shadow bound includes the extra radius',
+        route(named({size:118,oppColor:'#ff0000'}))&&!route(named({size:119,oppColor:'#ff0000'}))&&
+        !route(named({oppColor:'invalid-color'})));
     vm.runInContext('defaultmapsettings.showCellShadows=false;',pfx.ctx);
     const budgetP=Dfx._lmPixi;
     budgetP.bigTex=new Map();budgetP.removedTex=new Map();budgetP.removedTexBytes=0;

@@ -209,7 +209,7 @@ const textClassSrc = block(src, src.indexOf('function irenderfromagario()')) +
     (labelFamilyAt < 0 ? '' : '\n' + block(src, labelFamilyAt + 1));
 const autoHideSrc = block(src, src.indexOf('setAutoHideCellInfo(t) {'));
 /* the multibox ring rule and the skin gate cell.draw uses (absent in older versions) */
-const ringSrc = ['lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMbSlotColor', 'lmMultiboxRing','lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey'].map((n) => {
+const ringSrc = ['lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMbSlotColor', 'lmMultiboxRing','lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmPaintBodyColor', 'lmPaintOppColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey'].map((n) => {
     const i = src.indexOf('\nfunction ' + n + '(');
     return i < 0 ? '' : block(src, i + 1);
 }).join('\n') + '\n' + ['LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_SIZE', '_lmMbRingOut', '_lmColorIntCache', '_lmDl', '_lmDlVirus'].map((n) => {
@@ -251,7 +251,7 @@ globalThis._lmElTeamsActive = () => false;
 const R = new Function('env', F.factory.replace(/^function \(env\) \{/, '').replace(/\}$/, ''))(env);
 const TextClass = new Function('document', 'window', textClassSrc + '\nreturn irenderfromagario;')(document, window);
 const proto = new Function('env', 'var window = env.window, LM = env.LM, legendmod = env.LM, application = env.application, defaultSettings = env.defaultSettings,' +
-    ' defaultmapsettings = env.defaultmapsettings, drawRender = env.drawRender, ogario = env.ogario, SpecialEffectPlayers = env.SEP,' +
+    ' defaultmapsettings = env.defaultmapsettings, drawRender = env.drawRender, ogario = env.ogario, ogarcopythelb = env.ogarcopythelb, SpecialEffectPlayers = env.SEP,' +
     ' irenderfromagario = env.TextClass, _EAT_PULSE_DURATION = 150, _EAT_PULSE_MAGNITUDE = 0.08;' +
     ' function loadIconSpecialSkins() { } function checkVideos() { } function lmMultiboxControlledPlayer() { return 1; } function CellTimerTrigger() { }\n' +
     ringSrc + '\n' +
@@ -2657,7 +2657,7 @@ if (rm) {
                         const c=makeCell({x:10*i,y:8,size:d[0],startX:10*i,startY:8,targetX:10*i+20,targetY:18,
                             startSize:d[0],targetSize:d[1],targetNick:d[2],color:d[3],removed:true,alpha:0,
                             updateTime:LM.time-60,_removedIdx:i,_webglRendered:true,_webglCellIdx:i,_webglZ:.5,
-                            isPlayerCell: mixed && i===1});
+                            _eatPulseTime: mixed && i===1 ? 1 : 0});
                         c._moves=0; c.moveCell=function(){this._moves++;return moveReal.call(this);};
                         c._lmFadeDone=()=>false;c._lmDropRemoved=()=>{};
                         return c;
@@ -2717,7 +2717,7 @@ if (rm) {
                                 startSize:d[0],targetSize:0,targetNick:d[1],color:d[2],removed:true,alpha:0,
                                 updateTime:LM.time-60,_removedIdx:i,_webglRendered:true,_webglCellIdx:i,_webglZ:.5,
                                 _lmFadeLook:i===0?{targetNick:'Captured',color:'#abcdef',skin:'profileSkin',isPlayerCell:true,bodyColor:'#ff3030'}:null,
-                                isPlayerCell: mixed && i===1});
+                                _eatPulseTime: mixed && i===1 ? 1 : 0});
                             c._moves=0;c.moveCell=function(){this._moves++;return moveReal.call(this);};
                             c._lmFadeDone=()=>false;c._lmDropRemoved=()=>{};return c;
                         });
@@ -2747,6 +2747,54 @@ if (rm) {
                             JSON.stringify({stable,lookupOk,orderOk,fallbackOk,keys,gets,order,canvas:bc.calls.length,remaining:native._removedLooks&&native._removedLooks.size}));
                     };
                     f3(false,false,false);f3(true,false,false);f3(false,true,false);f3(false,false,true);
+                    /* F4: run the actual frame, interpolation and painter. Only the GPU
+                     * sinks record commands. Validate the order and retained network identity. */
+                    native._lmRemovedContour=function(x,y,r,width,color){
+                        order.push({kind:'contour',x,y,r,width,color,a:this.globalAlpha,shadow:this.shadowBlur});return true;
+                    };
+                    native._lmRemovedBand=function(x,y,r,color){
+                        order.push({kind:'band',x,y,r,color,a:this.globalAlpha,shadow:this.shadowBlur});return true;
+                    };
+                    const oldProfileColor=env.ogarcopythelb.color,oldPlay=LM.play,oldUnit=LM._lmUnitPlaying,oldMulti=LM.playerCellsMulti;
+                    try {
+                        env.ogarcopythelb.color='#01d9cc';
+                        const runF4=(mode)=>{
+                            const contour=mode==='contour',unit=mode==='unit',death=mode==='death',own=unit||death;
+                            setSettings({map:{customSkins:true,vanillaSkins:false,ownVanillaSkin:false,
+                                FBTracking:false,videoSkins:false,cellContours:contour,showCellShadows:true,multiBoxShadow:false,
+                                transparentCells:true,transparentSkins:true,myTransparentSkin:false,myCustomColor:true,
+                                teammatesInd:false,oppColors:true,oppRings:false,animation:120,suckAnimation:false},
+                                set:{cellsAlpha:.6,skinsAlpha:.7,cellShadowColor:'#112233',cellShadowBlur:20,cellShadowOffsetX:13,cellShadowOffsetY:-7}});
+                            LM.play=!unit;LM._lmUnitPlaying=unit;LM.playerCellsMulti=unit?[{}]:[];
+                            keys.length=0;gets=0;order.length=0;bc.calls.length=0;native.calls.length=0;
+                            native.globalAlpha=bc.globalAlpha=1;
+                            native.shadowBlur=bc.shadowBlur=0;native.shadowOffsetX=bc.shadowOffsetX=0;native.shadowOffsetY=bc.shadowOffsetY=0;
+                            const list=makeF3(false,false);
+                            list[0]._lmFadeLook=null;
+                            list[0].isPlayerCell=death;list[0].isPlayerCellMulti=unit;list[0].spectator=unit?1:0;
+                            list[0]._deathSlowMo=death;
+                            list[0].updateTime=LM.time-(death?300:60);
+                            list.forEach(c=>c.oppColor='#4fd317');
+                            LM.removedCells=list;
+                            runRemoved.call(R,LM);
+                            const expected=contour?['contour','skin','contour','skin']:
+                                own?['band','body','skin','body','skin']:['band','body','skin','band','body','skin'];
+                            const ownBody=order[3],ownSkin=order[4];
+                            const shapeOk=order.map(e=>e.kind).join()===expected.join()&&
+                                (contour?order[0].width===20&&order[2].width===20&&order[0].shadow===20&&order[2].shadow===20:
+                                 order[0].color==='#4fd317'&&Math.abs(order[0].a-.135)<1e-9&&order[0].r===list[1].size+10&&order[0].shadow===20&&
+                                 (!own||ownBody.color==='#01d9cc'&&ownBody.r===48&&Math.abs(ownBody.a-.3)<1e-9&&Math.abs(ownSkin.a-(death?.5:.35))<1e-9));
+                            const stateOk=list.every(c=>c._moves===1&&c.redrawed===1&&c.alpha===.5&&!c._webglRendered&&!c._lmDrawNoText)&&
+                                list[0].size===48&&list[0].color==='#ff3030'&&list[0].isPlayerCell===death&&list[0].isPlayerCellMulti===unit;
+                            check('removed F4 actual pass: '+mode+' keeps the original geometry, alpha and ownership',
+                                shapeOk&&stateOk&&keys.length===2&&gets===2&&bc.calls.length===0&&native.calls.length===0,
+                                JSON.stringify({shapeOk,stateOk,order,keys,gets,canvas:bc.calls.length}));
+                        };
+                        for(const mode of ['contour','opponent','death','unit'])runF4(mode);
+                    } finally {
+                        env.ogarcopythelb.color=oldProfileColor;LM.play=oldPlay;LM._lmUnitPlaying=oldUnit;LM.playerCellsMulti=oldMulti;
+                        delete native._lmRemovedContour;delete native._lmRemovedBand;
+                    }
                 } finally {
                     window.application=saved.app;application.customSkinKey=saved.key;application.getCachedSkin=saved.get;
                     R._lmPixiFxSprite=saved.sprite;R._lmMkClean=saved.clean;native._lmRemovedBody=saved.body;

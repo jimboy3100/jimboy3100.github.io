@@ -992,14 +992,40 @@
             /* Draw the shadow immediately BEFORE its body. The same soft-disc program
              * as the ordered live-cell pass: offset and blur are physical canvas pixels.
              * Never batch all shadows behind all bodies, which changes overlapping fades. */
-            LP._lmRemovedShadow = function (x, y, r, a) {
+            LP._lmRemovedShadow = function (x, y, r, a, inner) {
                 var sh = this._removedShadow;
                 if (!sh || !(sh.color[3] * a > 0) || !(this.shadowBlur || this.shadowOffsetX || this.shadowOffsetY)) return;
                 var b = this._b('sdisc', 0), d = this._room(b, 1), o = b.n * 13, c = sh.color;
                 d[o] = x + sh.ox / sh.px; d[o + 1] = y + sh.oy / sh.px; d[o + 2] = r;
                 d[o + 3] = c[0]; d[o + 4] = c[1]; d[o + 5] = c[2]; d[o + 6] = a * c[3];
-                d[o + 7] = -1 - sh.blur; d[o + 8] = d[o + 9] = d[o + 10] = 0;
+                d[o + 7] = -1 - sh.blur; d[o + 8] = inner || 0; d[o + 9] = d[o + 10] = 0;
                 d[o + 11] = d[o + 12] = 1; b.n++;
+            };
+            /* F4: the original painter supplies geometry, colour and effective alpha.
+             * A contour is an annulus, including its own shadow, never a filled body.
+             * Reuse the soft-disc shader's hard-shadow annulus coverage for the stroke. */
+            LP._lmRemovedContour = function (x, y, r, width, color) {
+                if (this._clip || this.globalCompositeOperation !== 'source-over' ||
+                    (this.filter && this.filter !== 'none')) return false;
+                if ((this.shadowBlur || this.shadowOffsetX || this.shadowOffsetY) && !this._removedShadow) return false;
+                var c = lmPxRgba(color);
+                if (!c || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r) || r < 0 ||
+                    !(width > 0 && Number.isFinite(width))) return false;
+                var a = c[3] * this.globalAlpha;
+                if (!(a > 0) || r === 0) return true;
+                var k = this._k(), wx = this._tx(x, y), wy = this._ty(x, y);
+                var outer = (r + width * 0.5) * k, inner = Math.max(0, r - width * 0.5) * k;
+                this._lmRemovedShadow(wx, wy, outer, a, inner);
+                var b = this._b('sdisc', 0), d = this._room(b, 1), o = b.n * 13;
+                d[o] = wx; d[o + 1] = wy; d[o + 2] = outer;
+                d[o + 3] = c[0]; d[o + 4] = c[1]; d[o + 5] = c[2]; d[o + 6] = a;
+                d[o + 7] = -1; d[o + 8] = inner; d[o + 9] = d[o + 10] = 0;
+                d[o + 11] = d[o + 12] = 1; b.n++;
+                return true;
+            };
+            LP._lmRemovedBand = function (x, y, r, color) {
+                /* No body raster or cell lookup: the old band is a direct circle fill. */
+                return this._lmRemovedBody(x, y, r, color, false);
             };
             LP._lmRemovedBody = function (x, y, r, color, fallbackGradient, cell) {
                 if (fallbackGradient || this._clip ||
@@ -1922,7 +1948,7 @@
          * The painter consumes exactly the prepared skin lookup and reserved sprite. */
         _lmPixiRemovedCtx(list) {
             var ms = defaultmapsettings, ds = defaultSettings, lm = window.legendmod;
-            if (!list || !list.length || ms.cellContours || !lm || lm._isReplay || lm.isLegendWorld) return null;
+            if (!list || !list.length || !lm || lm._isReplay || lm.isLegendWorld) return null;
             var c = this._lmPixiIdentityCtx(3);
             if (!c) return null;
             var P = this._lmPixi, cw = this.canvasWidth, pw = P.canvas && P.canvas.width || cw;
@@ -1936,8 +1962,8 @@
             for (var i = 0; i < list.length; i++) {
                 var a = list[i];
                 if (!a || a.invisible === true) continue;
-                if (!a.removed || a.isVirus || a.isPlayerCell || a.isPlayerCellMulti || a._lmOwnProxy ||
-                    a._deathSlowMo || a._eatPulseTime || !Number.isFinite(a.size) || a.size < 0 ||
+                if (!a.removed || a.isVirus || a._lmOwnProxy ||
+                    a._eatPulseTime || !Number.isFinite(a.size) || a.size < 0 ||
                     !Number.isFinite(a.x) || !Number.isFinite(a.y) ||
                     (a.targetX != null && !Number.isFinite(a.targetX)) || (a.targetY != null && !Number.isFinite(a.targetY)) ||
                     (a.startX != null && !Number.isFinite(a.startX)) || (a.startY != null && !Number.isFinite(a.startY))) return null;
@@ -1950,19 +1976,26 @@
                     if (!Number.isFinite(a.targetSize) || a.targetSize < 0) return null;
                     maxR = Math.max(maxR, a.targetSize);
                 }
-                var tiny = maxR <= 38 && !a.targetNick && a.nick === '';
-                if (!tiny && ms.multiBoxShadow) return null;
+                var tiny = maxR <= 38 && !a.targetNick && a.nick === '' && !a.isPlayerCell;
+                /* The own-player glow is not a body shadow: it affects subsequent marks
+                 * and skin alpha, so an active glow still uses its original route. */
+                if (!tiny && ms.multiBoxShadow && (typeof lmMbShadowColor !== 'function' || lmMbShadowColor(a))) return null;
                 if (!tiny && ms.teammatesInd && a.targetNick && window.teammatenicks &&
                     (window._lmTeammateNickSet ? window._lmTeammateNickSet.has(a.targetNick) :
                         window.teammatenicks.includes(a.targetNick))) return null;
-                if (ms.oppColors && !ms.oppRings && a.oppColor && !a.isFood && !a._lmFadeLook) return null;
+                var band = typeof lmPaintOppColor === 'function' ? lmPaintOppColor(a) : null;
+                if (band && !this._lmPixiRgba(band)) return null;
                 var foodExtra = a.isFood ? ds.foodSize : 0;
                 if (!Number.isFinite(foodExtra) || foodExtra < 0) return null;
                 var physical = (maxR + foodExtra) * px;
-                if (!Number.isFinite(physical) || physical > 8192) return null;
+                var outerPhysical = physical + ((ms.cellContours || band) ? 10 * px : 0);
+                if (!Number.isFinite(outerPhysical) || outerPhysical > 8192) return null;
+                /* At a subpixel stroke width or a very small radius the analytical
+                 * annulus is not the same raster as Canvas2D. Keep the legacy route. */
+                if (ms.cellContours && (20 * px < 1 || outerPhysical > 512)) return null;
                 var withShadow = !!ms.showCellShadows && !a.isFood && !a.isEjected;
                 if (withShadow) {
-                    if (physical > 128) return null;
+                    if (outerPhysical > 128) return null;
                     if (!shadow) {
                         var blur = ds.cellShadowBlur;
                         blur = blur === '' || blur == null ? NaN : +blur;
@@ -1977,19 +2010,19 @@
                     needShadow = true;
                 }
                 var ov = typeof lmBodyColorOverride === 'function' ? lmBodyColorOverride(a) : '';
-                var col = ov || (a._lmFadeLook && a._lmFadeLook.bodyColor) || a.color;
+                var col = ov || lmPaintBodyColor(a);
                 var rgba = typeof col === 'string' && this._lmPixiRgba(col);
                 if (!rgba || !(rgba[3] > 0) || (!ov && typeof lmColorInt === 'function' && lmColorInt(col) < 0)) return null;
                 var wantsSkin = skins && !tiny && !a.isEjected;
                 if (skins && !tiny && ms.customSkins && typeof SpecialEffectPlayers !== 'undefined' &&
                     typeof SpecialEffectPlayers[a.targetNick] === 'string' && SpecialEffectPlayers[a.targetNick]) return null;
                 if (wantsSkin && (ms.FBTracking || lm.gameMode === ':teams' || typeof a.lmPaintNormalSkinKey !== 'function')) return null;
-                if (wantsSkin || physical > 128) {
+                if (wantsSkin || (!ms.cellContours && physical > 128)) {
                     /* Bound additional sprite/texture preparation per frame. A dense mass-eat
                      * frame remains on the existing path rather than allocating unbounded resources. */
                     if (n >= 64) return null;
                     var r = req[n] || (req[n] = {});
-                    r.index = i; r.color = col.trim(); r.skin = wantsSkin; r.large = physical > 128; n++;
+                    r.index = i; r.color = ov ? col : col.trim(); r.skin = wantsSkin; r.large = !ms.cellContours && physical > 128; n++;
                 }
             }
             if (!n) {
