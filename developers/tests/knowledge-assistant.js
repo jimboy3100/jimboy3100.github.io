@@ -13,7 +13,7 @@ const settings=JSON.parse(read('knowledge/settings.json')).categories;
 for(const c of settings)for(const setting of c.settings||[])assert(documents.some(d=>d.source==='/knowledge/settings.json'&&d.title===setting),'missing setting: '+setting);
 const ix=createIndex(documents.concat(collectText(read('llms-full.txt'))));
 assert.equal(guideGroups.length,9);
-assert.equal(guideGroups.reduce((n,g)=>n+g.items.length,0),57);
+assert.equal(guideGroups.reduce((n,g)=>n+g.items.length,0),60);
 for(const g of guideGroups)for(const item of g.items){
     const a=planAnswer(ix,item.query);
     assert(a.docs.length||a.choices?.length,item.query+' has no answer or choices');
@@ -41,6 +41,21 @@ assert.equal(planAnswer(ix,'How do I play without installation?').actions[0].url
 assert.equal(planAnswer(ix,'How do I play official Agar.io?').actions[1].url,'https://agar.io/');
 assert.equal(planAnswer(ix,'How do I play official Agar.io?').evidence.length,2);
 assert(!ix.docs.some(d=>d.source.endsWith('.jsonld')&&/^position:/.test(d.body)));
+for(const [q,intro] of [['Multibox not working','MultiboxTroublePrompt'],['Full Map not working','FullMapTroublePrompt'],['I cannot add another player','MultiboxTroublePrompt'],['My Full Map keeps disappearing','FullMapTroublePrompt']]){
+    const a=planAnswer(ix,q);assert.equal(a.intro,intro);assert.equal(a.choices.length,4);
+    for(const c of a.choices){const b=planAnswer(ix,c.query);assert(b.docs.length||b.actions?.length,c.query);}
+}
+assert.equal(planAnswer(ix,'Userscript permission troubleshooting').intro,'InstallPermissionAnswer');
+assert.equal(planAnswer(ix,'Installed mod not appearing').actions[0].url,'/#lm-install');
+assert.equal(planAnswer(ix,'Multibox cannot add player').intro,'MultiboxCapacityAnswer');
+assert.equal(planAnswer(ix,'Full map disappears').intro,'FullMapPopulationAnswer');
+assert.equal(planAnswer(ix,'Full map button missing').intro,'FullMapButtonAnswer');
+assert.equal(planAnswer(ix,'How many?','How do I multibox?').docs[0].title,'Maximum Multibox players (2-6)');
+assert.equal(planAnswer(ix,'How do I switch?','How do I multibox?').docs[0].input,'Tab');
+assert.equal(planAnswer(ix,'What about Expanding Land?','Multibox controls').intro,'MatrixUnlisted');
+assert.equal(planAnswer(ix,'Is it free?','Full Map (Premium)').intro,'PremiumRequired');
+assert.equal(planAnswer(ix,'What about Teams?','Full Map (Premium)').intro,'ModeRestriction');
+assert.equal(planAnswer(ix,'How do I play without installation? What does E do?').groups[0].actions[0].url,'https://www.legendmod.ml/play.html');
 const scenarios=[
     ['How do I install Legend Mod?',/install/i],
     ['How do I use multibox?',/multibox/i],
@@ -206,16 +221,24 @@ async function uiContract() {
     assert.equal(fetches,0,'Play clarification does not need knowledge');
     await submit('I cant install Legend Mod');
     assert.equal(byClass('lm-help-diagnostic')[0].children.length,4);
+    assert.equal(fetches,0);
     await one('lm-help-reset').fire('click');
     assert.equal(panel.getAttribute('data-conversation'),'false');
     assert.equal(one('lm-help-suggestions').children.length,9);
     const oldChoice=one('lm-help-suggestions').children[0];
     await one('lm-help-suggestions').children[1].fire('click');
-    assert.equal(one('lm-help-suggestions').children.length,8);
+    assert.equal(one('lm-help-suggestions').children.length,9);
     assert.equal(fetches,0,'Topic navigation must not download knowledge');
-    await oldChoice.fire('click');assert.equal(one('lm-help-suggestions').children.length,8,'Detached choice must not act');
+    await oldChoice.fire('click');assert.equal(one('lm-help-suggestions').children.length,9,'Detached choice must not act');
     await one('lm-help-suggestions').children[3].fire('click');
     assert(log.textContent.includes('Multibox switch'));
+    await submit('Multibox not working');
+    assert.equal(byClass('lm-help-diagnostic')[0].children.length,4);
+    await byClass('lm-help-diagnostic')[0].children[0].fire('click');
+    assert(log.textContent.includes(labels['site.index.assistantMultiboxCapacityAnswer'].en));
+    await submit('How many?');assert(log.textContent.includes('Maximum Multibox players (2-6)'));
+    await submit('How do I play without installation? What does E do?');
+    assert(byClass('lm-help-action-links').some(n=>n.children.some(a=>a.href==='https://www.legendmod.ml/play.html')));
     await one('lm-help-guide-toggle').fire('click');assert(one('lm-help-suggestions').hidden);
     await one('lm-help-guide-toggle').fire('click');assert(!one('lm-help-suggestions').hidden);
     await one('lm-help-suggestions').children[0].fire('click');assert.equal(one('lm-help-suggestions').children.length,9);
