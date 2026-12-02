@@ -1533,6 +1533,8 @@
     /* dir: 1 forwards, -1 backwards, none: the direction it played last */
     /** @param {number} [dir] */
     function play(dir) {
+        cancelPendingSelection();
+        urlJob.cancel();
         if (dir)
             P.dir = dir < 0 ? -1 : 1;
         if (!REC)
@@ -2264,30 +2266,36 @@
             if (libId && a0 && a0._lmLib === libId)
                 return list[i];
         }
-        /* P1 fix: cap the number of in-memory recordings to prevent unbounded growth
-         * when importing many replays. Keep at most 10; evict the oldest non-live one. */
-        while (list.length >= 10) {
-            var evictIdx = -1, lk = liveKey();
-            for (var j = 0; j < list.length; j++) {
-                if (list[j] !== lk && list[j] !== (window.legendmod || {}).playingReplayServer) {
-                    evictIdx = j;
-                    break;
-                }
-            }
-            if (evictIdx < 0)
-                break;
-            var evicted = list.splice(evictIdx, 1)[0];
-            delete rp[evicted];
-            delete specs[evicted];
+        /* Plan the eviction before mutating anything. Match the recorder's
+         * protection for playing and saving entries; never evict a pending save
+         * just to satisfy the count cap. */
+        var evict = [], lk = liveKey(), playing = (window.legendmod || {}).playingReplayServer;
+        var needed = Math.max(0, list.length - 9);
+        for (var j = 0; j < list.length && evict.length < needed; j++) {
+            var candidate = list[j], recording = rp[candidate];
+            if (candidate !== lk && candidate !== playing && !(recording && recording._lmSaving))
+                evict.push(candidate);
+        }
+        if (evict.length < needed) {
+            toast('warning', T('tooBig'));
+            return null;
         }
         baseKey = String(baseKey || 'replay').replace(/\^/g, '');
         var ext = /\.lm$/i.test(baseKey) ? '.lm' : '', root = baseKey.replace(/\.lm$/i, '').replace(/\(\d+\)$/, ''), key = root + ext;
-        for (i = 1; (rp[key] || specs[key]) && i < 100; i++)
+        // Find a genuinely unused name before deleting older recordings.
+        for (i = 1; rp[key] || specs[key]; i++)
             key = root + '(' + i + ')' + ext;
         var arr = /** @type {RsRecording} */ (packets.slice());
         arr._lmSide = readSidecar(sideObj, packets.length);
         if (libId)
             arr._lmLib = libId;
+        evict.forEach(function (old) {
+            var idx = list.indexOf(old);
+            if (idx !== -1)
+                list.splice(idx, 1);
+            delete rp[old];
+            delete specs[old];
+        });
         rp[key] = arr;
         specs[key] = spec.filter(function (v) { return !(v && typeof v === 'object'); });
         list.push(key);
@@ -2359,12 +2367,19 @@
         var key = addMemory(name, r.parsed.packets, r.parsed.spec, r.side, libId);
         if (!key || libId)
             return key;
+        var candidate = recArr(key);
+        if (!candidate)
+            return key;
+        const owner = candidate;
+        // Automatic persistence is also a save in progress. Do not allow a
+        // second manual save or attach its result to a reused recording key.
+        owner._lmSaving = true;
         libPut(r.entry.meta, r.entry.data).then(function (m) {
-            var a = recArr(key);
-            if (a)
-                a._lmLib = m.id;
+            owner._lmSaving = false;
+            if (recArr(key) === owner)
+                owner._lmLib = m.id;
             refreshLibrary();
-        }, libError);
+        }, function (e) { owner._lmSaving = false; libError(e); });
         return key;
     }
     /* a .lm file's text: into memory and the library; returns the recording's key or null */
@@ -2373,25 +2388,56 @@
         var n = String(name || 'replay.lm'), r = readLm(text, n);
         return r ? keepLm(n, r, null) : null;
     }
+    var selectionGeneration = 0;
+    var activeImportReader = null;
+    function cancelPendingSelection() {
+        selectionGeneration++;
+        if (activeImportReader) {
+            var reader = activeImportReader;
+            activeImportReader = null;
+            reader.onload = reader.onerror = reader.onabort = null;
+            if (reader.readyState === FileReader.LOADING)
+                reader.abort();
+        }
+    }
     /** @param {File | null | undefined} file */
     function importFile(file) {
         if (!file)
             return;
-        /* refused before the whole file is read into memory */
+        cancelPendingSelection();
+        urlJob.cancel();
         if (file.size > LIMITS.fileBytes) {
             importError(limitErr('file'));
             return;
         }
-        var fr = new FileReader();
+        var generation = selectionGeneration, fr = activeImportReader = new FileReader();
+        var name = file.name;
+        function finish() {
+            if (activeImportReader !== fr || generation !== selectionGeneration)
+                return false;
+            activeImportReader = null;
+            fr.onload = fr.onerror = fr.onabort = null;
+            return isOpen() && tab === 'library';
+        }
         fr.onload = function () {
-            var key = importText(fr.result, file.name);
+            if (!finish())
+                return;
+            var key = importText(fr.result, name);
             if (!key)
                 return;
             select(key);
             setTab('player');
         };
-        fr.onerror = function () { toast('error', T('badFile')); };
-        fr.readAsText(file, 'UTF-8');
+        fr.onerror = function () { if (finish())
+            toast('error', T('badFile')); };
+        fr.onabort = function () { finish(); };
+        try {
+            fr.readAsText(file, 'UTF-8');
+        }
+        catch (e) {
+            if (finish())
+                importError(e);
+        }
     }
     /* ?replay=<.lm URL>&replayStart=<packet>&replayEnd=<packet> (the links on the website):
      * downloads the file, plays it from Start and pauses at End. Only the newest link counts:
@@ -2441,6 +2487,7 @@
         }
         if (!replayTrusted(u.url, location.href) && !window.confirm(T('title') + ': ' + T('import') + '?\n\n' + u.url))
             return;
+        cancelPendingSelection();
         urlJob.load({ url: u.url, name: u.name, start: start, end: end });
     }
     /** @param {string} key @param {unknown} start @param {unknown} end packet numbers from a link or a script */
@@ -2609,7 +2656,16 @@
     /* Window                                                              */
     /* ------------------------------------------------------------------ */
     /* W: set by build(); code that runs after it (and the window's handlers) casts it to RsWin */
-    var W = /** @type {RsWin | null} */ (null), tab = 'player', uiTimer = 0, libCache = /** @type {RsRecord[]} */ ([]), libState = 'idle', delArm = /** @type {string | null} */ (null);
+    var W = /** @type {RsWin | null} */ (null), tab = 'player', uiTimer = 0, libCache = /** @type {RsRecord[]} */ ([]), libState = 'idle';
+    var delArm = null;
+    function clearDeleteArm() {
+        var arm = delArm;
+        delArm = null;
+        if (!arm)
+            return;
+        clearTimeout(arm.timer);
+        arm.button.textContent = '\u2716';
+    }
     /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [css] @param {string | null} [text] @param {Record<string, string>} [attrs] @returns {HTMLElementTagNameMap[K]} */
     function el(tag, css, text, attrs) {
         return /** @type {NonNullable<LmUi['el']>} */ ( /** @type {LmUi} */(window.LM && window.LM.ui).el)(tag, css, text, attrs);
@@ -2973,6 +3029,11 @@
     function setTab(t) {
         if (t !== 'player' && t !== 'library' && !VIEWS[t])
             t = 'player';
+        if (tab === 'library' && t !== tab) {
+            cancelPendingSelection();
+            libraryGeneration++;
+            clearDeleteArm();
+        }
         tab = t;
         if (!W)
             return;
@@ -3046,6 +3107,8 @@
     function select(key) {
         if (!recArr(key))
             return;
+        cancelPendingSelection();
+        urlJob.cancel();
         /* another recording (chosen, imported, from the library): the playing one's session ends */
         if (P.driving && REC && REC.key !== key)
             dispose('stopped');
@@ -3083,6 +3146,9 @@
         ui();
     }
     function close() {
+        cancelPendingSelection();
+        libraryGeneration++;
+        clearDeleteArm();
         if (W)
             W.style.display = 'none';
         if (uiTimer) {
@@ -3210,22 +3276,39 @@
         }
     }
     /* library list */
+    var libraryGeneration = 0;
     function refreshLibrary() {
-        if (!W)
+        if (!W || !isOpen() || tab !== 'library')
             return;
+        var owner = W, generation = ++libraryGeneration;
+        function current() {
+            return W === owner && generation === libraryGeneration && isOpen() && tab === 'library';
+        }
         libState = 'loading';
         drawLibrary();
-        libList().then(function (list) { libCache = list; libState = 'ok'; drawLibrary(); }, function () { libState = 'error'; drawLibrary(); });
+        libList().then(function (list) {
+            if (!current())
+                return;
+            libCache = list;
+            libState = 'ok';
+            drawLibrary();
+        }, function () {
+            if (!current())
+                return;
+            libState = 'error';
+            drawLibrary();
+        });
         if (navigator.storage && navigator.storage.estimate) {
             navigator.storage.estimate().then(function (q) {
-                if (W && q && q.quota)
-                    W.usage.textContent = T('storage') + ': ' + fmtBytes(q.usage || 0) + ' / ' + fmtBytes(q.quota);
+                if (current() && q && q.quota)
+                    owner.usage.textContent = T('storage') + ': ' + fmtBytes(q.usage || 0) + ' / ' + fmtBytes(q.quota);
             }, function () { });
         }
     }
     function drawLibrary() {
-        if (!W || tab !== 'library')
+        if (!W || !isOpen() || tab !== 'library')
             return;
+        clearDeleteArm();
         /* recordings in memory that are not saved yet */
         W.mem.textContent = '';
         /* recKeys() gives only keys that have a recording */
@@ -3257,7 +3340,13 @@
         var name = el('b', 'flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', m.name);
         top.appendChild(name);
         top.appendChild(btn('\u25b6', T('play'), function () {
+            cancelPendingSelection();
+            urlJob.cancel();
+            var generation = selectionGeneration;
+            function current() { return generation === selectionGeneration && isOpen() && tab === 'library'; }
             libGet(m.id).then(function (o) {
+                if (!current())
+                    return;
                 if (!o.meta || !o.data) {
                     toast('error', T('badFile'));
                     return;
@@ -3268,22 +3357,23 @@
                 select(key);
                 setTab('player');
                 play(1);
-            }, libError);
+            }, function (e) { if (current())
+                libError(e); });
         }));
         top.appendChild(btn('\u270e', T('rename'), function () { editField(it, m, 'name'); }));
         top.appendChild(btn('#', T('tags'), function () { editField(it, m, 'tags'); }));
         top.appendChild(btn('\u2b07', T('export'), function () { exportLibrary(m); }));
         var del = btn('\u2716', T('del'), function () {
-            if (delArm !== m.id) {
-                delArm = m.id;
+            if (!delArm || delArm.id !== m.id || delArm.button !== del) {
+                clearDeleteArm();
                 del.textContent = T('delSure');
-                setTimeout(function () { if (delArm === m.id) {
-                    delArm = null;
-                    del.textContent = '\u2716';
-                } }, 3000);
+                var arm = { id: m.id, button: del, timer: 0 };
+                delArm = arm;
+                arm.timer = setTimeout(function () { if (delArm === arm)
+                    clearDeleteArm(); }, 3000);
                 return;
             }
-            delArm = null;
+            clearDeleteArm();
             libDelete(m.id).then(function () {
                 (window.RecordedProtocolArenas || []).forEach(/** @param {string} k */ function (k) { var a = recArr(k); if (a && a._lmLib === m.id)
                     delete a._lmLib; });

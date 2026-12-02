@@ -1489,6 +1489,115 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     check('library: aborted delete reports failure', !(await del).ok);
   })());
 }
+/* Library UI and import ownership: manually resolve old async operations. */
+{
+  const src = _lmReadSource('LMexpress/modules/replaystudio.js').replace(/\r\n/g, '\n');
+  const cut = (a,b) => {
+    const i=src.indexOf(a), j=src.indexOf(b,i+a.length);
+    if(i<0||j<i) throw new Error('replay lifecycle fixture: '+a);
+    return src.slice(i,j);
+  };
+  const makeNode = text => ({ textContent:text||'', children:[], style:{}, classList:{toggle(){}},
+    appendChild(n){this.children.push(n);return n;} });
+  const requests=[], estimates=[], saves=[], gets=[], readers=[], selected=[], removed=[], timers=new Map(), callbacks=new Map(), notices=[];
+  let seq=0, plays=0;
+  const deferred = list => new Promise((resolve,reject)=>list.push({resolve,reject}));
+  const c={RecordedProtocol:{}, RecordedArenasSpecifications:{}, RecordedProtocolArenas:[], legendmod:{},
+    tab:'library', uiTimer:0, libCache:[], libState:'idle', delArm:null, VIEWS:{},
+    W:{style:{display:'flex'}, usage:makeNode(), mem:makeNode(), list:makeNode(), q:{value:''}, sort:{value:'new'}},
+    P:{driving:false}, REC:null, LIMITS:{fileBytes:100}, urlJob:{cancel(){}},
+    liveKey:()=>c.live||null, recArr:k=>c.RecordedProtocol[k]||null, readSidecar:()=>({}),
+    recKeys:()=>[], sortRecords:x=>x, searchRecords:x=>x, fmtBytes:String, fmtTime:String, fmtMass:String, serverLabel:String,
+    T:k=>k, toast:(...a)=>notices.push(a), importError:e=>notices.push(e), limitErr:x=>Error(x),
+    libList:()=>deferred(requests), libGet:()=>deferred(gets), libPut:()=>deferred(saves),
+    libDelete:id=>{removed.push(id);return Promise.resolve();}, libError:e=>notices.push(e),
+    navigator:{storage:{estimate:()=>deferred(estimates)}},
+    el:(tag,css,text)=>makeNode(text), btn:(label,title,fn)=>Object.assign(makeNode(label),{title,click:fn}),
+    document:{createTextNode:makeNode}, editField(){}, exportLibrary(){},
+    importText:(text,name)=>{selected.push([text,name]);return name;}, select:k=>selected.push(k),
+    materialize:(m,d)=>{selected.push('materialize:'+m.id);return m.id;}, play:()=>plays++,
+    setTab:t=>{c.tab=t;}, dispose(){}, clearInterval(){},
+    setTimeout(fn,delay){timers.set(++seq,delay);callbacks.set(seq,fn);return seq;}, clearTimeout:id=>timers.delete(id),
+    FileReader:class {
+      static LOADING=1;
+      constructor(){readers.push(this);this.readyState=0;}
+      readAsText(){this.readyState=1;}
+      abort(){this.aborted=true;this.readyState=2;}
+    }
+  };
+  c.window=c;
+  vm.createContext(c);
+  vm.runInContext([
+    cut('    function addMemory(', '    function download('),
+    cut('    function keepLm(', '    function importText('),
+    cut('    var selectionGeneration = 0;', '    var urlJob ='),
+    cut('    function clearDeleteArm(', '    function el('),
+    cut('    function close()', '    function ui()'),
+    cut('    var libraryGeneration = 0;', '    function editField(')
+  ].join('\n'),c);
+  const tick=()=>new Promise(r=>setImmediate(r));
+  const meta=id=>({id,name:id,key:id,tags:[],date:1,server:'fixture',nick:'',duration:1,bytes:1,packets:1,marks:0});
+  const playButton=row=>row.children[0].children.find(n=>n.title==='play');
+  const deleteButton=row=>row.children[0].children.find(n=>n.title==='del');
+  pending.push((async()=>{
+    c.refreshLibrary();c.refreshLibrary();
+    requests[1].resolve([meta('new')]);estimates[1].resolve({usage:2,quota:100});
+    await tick();
+    requests[0].resolve([meta('old')]);estimates[0].resolve({usage:9,quota:100});
+    await tick();
+    check('library UI: older list and quota results cannot overwrite the newest refresh',
+      c.libCache[0].id==='new'&&c.W.usage.textContent==='storage: 2 / 100'&&c.libState==='ok');
+    c.refreshLibrary();c.close();requests[2].reject(Error('obsolete'));estimates[2].resolve({usage:5,quota:100});
+    await tick();
+    check('library UI: closed window rejects stale error and quota result',c.libState==='loading'&&c.W.usage.textContent==='storage: 2 / 100');
+    c.refreshLibrary();check('library UI: hidden window does not query storage',requests.length===3);
+    c.W.style.display='flex';c.tab='library';
+
+    playButton(c.libItem(meta('one'))).click();
+    playButton(c.libItem(meta('two'))).click();
+    gets[0].resolve({meta:meta('one'),data:{}});gets[1].resolve({meta:meta('two'),data:{}});
+    await tick();
+    check('library UI: only latest Play materializes a recording',selected.join(',')==='materialize:two,two'&&plays===1);
+    c.tab='library';
+    playButton(c.libItem(meta('three'))).click();c.close();
+    gets[2].resolve({meta:meta('three'),data:{}});await tick();
+    check('library UI: closing rejects pending playback before unpacking data',plays===1&&!selected.includes('materialize:three'));
+    c.W.style.display='flex';c.tab='library';
+
+    const first=deleteButton(c.libItem(meta('same')));first.click();const old=c.delArm.timer;
+    c.clearDeleteArm();
+    const second=deleteButton(c.libItem(meta('same')));second.click();callbacks.get(old)();
+    check('library UI: replacement row requires its own delete confirmation',removed.length===0&&c.delArm.button===second&&second.textContent==='delSure'&&first.textContent==='\u2716');
+    second.click();await tick();
+    check('library UI: confirmed current button deletes exactly once',removed.join(',')==='same'&&c.delArm===null&&timers.size===0);
+
+    c.importFile({size:1,name:'first.lm'});const oldReader=readers.at(-1),late=oldReader.onload;
+    c.importFile({size:1,name:'second.lm'});const reader=readers.at(-1);
+    oldReader.result='old';late();reader.result='new';reader.onload();
+    check('replay import: newer selection cancels reader and rejects old completion',
+      oldReader.aborted&&oldReader.onload===null&&reader.onload===null&&selected.some(x=>Array.isArray(x)&&x.join(',')==='new,second.lm')&&!selected.some(x=>Array.isArray(x)&&x[0]==='old'));
+    c.tab='library';c.importFile({size:1,name:'closed.lm'});const closing=readers.at(-1),done=closing.onload;c.close();closing.result='closed';done();
+    check('replay import: close cancels active reader and rejects already delivered callback',closing.aborted&&!selected.some(x=>Array.isArray(x)&&x[0]==='closed'));
+
+    const packets=[new DataView(new ArrayBuffer(1))];
+    for(let i=0;i<10;i++) c.addMemory('r'+i,packets,[],{},null);
+    c.live='r0';c.legendmod.playingReplayServer='r1';c.RecordedProtocol.r2._lmSaving=true;
+    const k=c.addMemory('r3',packets,[],{},null);
+    check('replay eviction: live, playing and pending-save entries protected, oldest eligible removed',
+      k==='r3(1)'&&c.RecordedProtocolArenas.length===10&&!!c.RecordedProtocol.r0&&!!c.RecordedProtocol.r1&&!!c.RecordedProtocol.r2&&!c.RecordedProtocol.r3);
+    c.RecordedProtocolArenas.forEach(k=>c.RecordedProtocol[k]._lmSaving=true);
+    const before=c.RecordedProtocolArenas.join(',');
+    check('replay eviction: all protected entries refuse import without partial eviction',
+      c.addMemory('blocked',packets,[],{},null)===null&&c.RecordedProtocolArenas.join(',')===before);
+    c.RecordedProtocolArenas.forEach(k=>c.RecordedProtocol[k]._lmSaving=false);
+    const r={parsed:{packets,spec:[]},side:{},entry:{meta:{id:'saved'},data:{}}};
+    const saved=c.keepLm('new-save',r,null), owner=c.RecordedProtocol[saved];
+    check('replay import: automatic persistence flags recording as saving',owner._lmSaving===true);
+    const replacement=packets.slice();c.RecordedProtocol[saved]=replacement;
+    saves.at(-1).resolve({id:'saved'});await tick();
+    check('replay import: late save cannot label replacement recording under same key',!owner._lmSaving&&!replacement._lmLib);
+  })());
+}
 Promise.all(pending).catch(e => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }).then(() => {
   console.log(fail ? fail + ' failed' : 'all replay studio checks passed');
   process.exit(fail ? 1 : 0);
