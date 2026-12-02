@@ -527,6 +527,7 @@
                     vec2 clipPos = (a_center + v_off - u_viewCenter) * u_viewScale;
                     gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
                 }`,
+                // i18n-ok: GLSL fragment shader (not UI copy)
                 fs: `#version 300 es
                 precision highp float;
                 in vec2 v_off;
@@ -885,6 +886,7 @@
                     vec2 clipPos = (worldPos - u_viewCenter) * u_viewScale;
                     gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
                 }`,
+                // i18n-ok: GLSL fragment shader (not UI copy)
                 fs: `#version 300 es
                 precision highp float;
                 in vec4 v_color;

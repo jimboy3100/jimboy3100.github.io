@@ -304,7 +304,7 @@ var LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));
 /** @type {Readonly<Record<LmSettingKey, LmSettingRule>>} */
 var LM_SETTINGS_SCHEMA = Object.freeze({
     webgl2Acceleration: { owner: 'graphics', consumers: ['render-webgl-init'] },
-    jellyPhisycs: { owner: 'graphics', consumers: ['app-menu', 'render-el-map', 'render-frame', 'render-webgl-cells', 'render-pixi-cells', 'render-webgl-init', 'render-webgl-shaders', 'render-webgl-shapes', 'render-webgl-text', 'map-settings', 'cell-model', 'auto-join'] },
+    jellyPhisycs: { owner: 'graphics', consumers: ['app-menu', 'render-el-map', 'render-frame', 'render-webgl-cells', 'render-pixi-cells', 'render-pixi-fx', 'render-webgl-init', 'render-webgl-shaders', 'render-webgl-shapes', 'render-webgl-text', 'map-settings', 'cell-model', 'auto-join'] },
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu', 'render-webgl-cells', 'map-settings', 'cell-model', 'world-cell-updates'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'settings-theme'] },
     potionsDrinker: { owner: 'mass', consumers: ['runtime-globals'] },
@@ -329,7 +329,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     optimizedNames: { owner: 'names', consumers: ['render-frame', 'cell-model'] },
     hideMyName: { owner: 'names', consumers: ['autoplay', 'render-webgl-text', 'cell-model'] },
     hideTeammatesNames: { owner: 'names', consumers: ['autoplay', 'app-menu', 'render-webgl-text', 'cell-model'] },
-    showMass: { owner: 'mass', consumers: ['autoplay', 'app-core', 'app-menu', 'render-webgl-init', 'render-webgl-text', 'cell-model', 'hotkeysCommand'] },
+    showMass: { owner: 'mass', consumers: ['autoplay', 'app-core', 'app-menu', 'render-webgl-init', 'render-webgl-text', 'render-pixi-fx', 'cell-model', 'hotkeysCommand'] },
     showChat: { owner: 'chat', consumers: ['app-menu', 'render-frame', 'render-webgl-init', 'cell-model'] },
     showChatMyOwn: { owner: 'chat', consumers: ['render-frame'] },
     oneColoredSpectator: { owner: 'multibox', consumers: ['runtime-globals'] },
@@ -348,17 +348,17 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     centerWeightCamera: { owner: 'camera', consumers: ['render-frame'] },
     mergeTimer: { owner: 'merge timer (engine/mergetimer)', from: ['optimizedMass'], consumers: ['anti', 'app-menu', 'render-2d-overlays', 'render-frame', 'render-webgl-init', 'map-settings', 'cell-model', 'mergetimer'] },
     shortMass: { owner: 'mass', alias: 'massFormat', consumers: ['app-menu', 'render-frame', 'render-webgl-text', 'map-settings', 'cell-model', 'world-cell-updates', 'ws-client', 'spect', 'director', 'hudhelpers'] },
-    cellContours: { owner: 'cells', consumers: ['render-webgl-cells', 'render-webgl-init', 'render-pixi-cells', 'render-pixi-fx', 'cell-model'] },
+    cellContours: { owner: 'cells', consumers: ['render-2d-overlays', 'render-webgl-cells', 'render-webgl-init', 'render-pixi-cells', 'render-pixi-fx', 'cell-model'] },
     virMassShots: { owner: 'mass', consumers: ['autoplay', 'app-menu', 'render-frame', 'render-webgl-text', 'cell-model', 'world-cell-updates', 'ws-client', 'spect'] },
     hideMyMass: { owner: 'mass', consumers: ['app-menu', 'render-webgl-text', 'cell-model'] },
     hideEnemiesMass: { owner: 'mass', consumers: ['autoplay', 'app-menu', 'render-webgl-text', 'cell-model'] },
     vanillaSkins: { owner: 'skins', consumers: ['app-core', 'app-menu', 'app-skins', 'runtime-globals', 'gui-context-chat'] },
     ownVanillaSkin: { owner: 'skins', consumers: ['app-menu', 'app-skins', 'runtime-globals'] },
-    customSkins: { owner: 'skins', consumers: ['app-core', 'app-menu', 'app-skins', 'runtime-globals', 'render-webgl-init', 'render-webgl-text', 'cell-model', 'auto-join'] },
+    customSkins: { owner: 'skins', consumers: ['app-core', 'app-menu', 'app-skins', 'runtime-globals', 'render-webgl-init', 'render-webgl-text', 'render-pixi-fx', 'cell-model', 'auto-join'] },
     noSkins: { owner: 'skins', consumers: ['app-core', 'app-menu'] },
     noColors: { owner: 'cells', consumers: ['app-core', 'app-menu', 'runtime-globals'] },
-    videoSkins: { owner: 'skins', consumers: ['app-menu', 'render-webgl-cells', 'render-webgl-shaders', 'render-frame', 'map-settings', 'cell-model', 'dom-setup', 'auto-join'] },
-    videoDestorted: { owner: 'skins', consumers: ['app-menu', 'render-webgl-shaders', 'cell-model'] },
+    videoSkins: { owner: 'skins', consumers: ['app-menu', 'render-webgl-cells', 'render-webgl-shaders', 'render-frame', 'render-pixi-fx', 'map-settings', 'cell-model', 'dom-setup', 'auto-join'] },
+    videoDestorted: { owner: 'skins', consumers: ['app-menu', 'render-webgl-shaders', 'render-pixi-fx', 'cell-model'] },
     videoSkinsMusic2: { owner: 'skins', consumers: ['agar-actions', 'app-menu', 'render-frame'] },
     videoOthersSkinSoundLevelproportion: { owner: 'skins', consumers: ['agar-actions', 'app-menu'] },
     myTransparentSkin: { owner: 'cells', consumers: ['render-webgl-cells', 'render-webgl-init', 'render-webgl-text', 'cell-model'] },
@@ -392,9 +392,9 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     showMiniMapTrail: { owner: 'minimap', consumers: ['app-menu', 'app-skins'] },
     oneColoredTeammates: { owner: 'minimap', consumers: ['app-menu', 'gui-context-chat'] },
     rainbowFood: { owner: 'food', consumers: ['render-2d-overlays', 'render-webgl-land', 'spect', 'auto-join'] },
-    oppColors: { owner: 'helpers', consumers: ['app-core', 'app-menu', 'app-skins', 'render-webgl-init', 'cell-model', 'world-cell-updates', 'spect', 'auto-join'] },
-    oppRings: { owner: 'helpers', consumers: ['app-core', 'app-menu', 'app-skins', 'render-2d-overlays', 'render-webgl-init', 'cell-model', 'world-cell-updates', 'spect', 'auto-join'] },
-    virColors: { owner: 'helpers', consumers: ['app-menu', 'render-webgl-cells', 'cell-model', 'world-cell-updates', 'spect', 'auto-join'] },
+    oppColors: { owner: 'helpers', consumers: ['app-core', 'app-menu', 'app-skins', 'render-2d-overlays', 'render-webgl-init', 'render-pixi-fx', 'world-cell-updates', 'spect', 'auto-join'] },
+    oppRings: { owner: 'helpers', consumers: ['app-core', 'app-menu', 'app-skins', 'render-2d-overlays', 'render-webgl-init', 'world-cell-updates', 'spect', 'auto-join'] },
+    virColors: { owner: 'helpers', consumers: ['app-menu', 'render-webgl-cells', 'render-pixi-fx', 'cell-model', 'world-cell-updates', 'spect', 'auto-join'] },
     splitRange: { owner: 'helpers', consumers: ['app-core', 'app-menu', 'app-skins', 'render-2d-overlays', 'world-cell-updates', 'spect', 'auto-join'] },
     qdsplitRange: { owner: 'helpers', consumers: ['render-2d-overlays', 'cell-model'] },
     sdsplitRange: { owner: 'helpers', consumers: ['render-2d-overlays'] },
@@ -412,8 +412,8 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     bubbleCursorTracker: { owner: 'helpers', consumers: ['app-menu', 'render-2d-overlays', 'render-frame', 'map-settings'] },
     bubbleInd: { owner: 'helpers', consumers: ['app-menu', 'render-2d-overlays'] },
     cursorTracking: { owner: 'helpers', from: ['bubbleCursorTracker'], consumers: ['app-menu', 'render-2d-overlays', 'render-frame', 'map-settings'] },
-    FBTracking: { owner: 'helpers', consumers: ['render-2d-overlays', 'render-webgl-init', 'render-webgl-text', 'cell-model', 'leaderboard'] },
-    teammatesInd: { owner: 'helpers', consumers: ['app-core', 'app-menu', 'render-webgl-init', 'render-webgl-text', 'cell-model', 'auto-join'] },
+    FBTracking: { owner: 'helpers', consumers: ['render-2d-overlays', 'render-webgl-init', 'render-webgl-text', 'render-pixi-fx', 'cell-model', 'leaderboard'] },
+    teammatesInd: { owner: 'helpers', consumers: ['app-core', 'app-menu', 'render-webgl-init', 'render-webgl-text', 'render-pixi-fx', 'cell-model', 'auto-join'] },
     mouseSplit: { owner: 'hotkeys (old mouse switches, read once)', consumers: ['hotkeys-setup'] },
     mouseFeed: { owner: 'hotkeys (old mouse switches, read once)', consumers: ['hotkeys-setup'] },
     mouseWheelClick: { owner: 'hotkeys (old mouse switches, read once)', consumers: ['hotkeys-setup'] },
@@ -477,8 +477,8 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     dominatedRate: { owner: 'helpers', range: [0.25, 1, 0], consumers: ['world-cell-updates', 'runtime-globals'] },
     profileNumber: { owner: 'profiles', range: [10, 54, 1], consumers: ['app-menu', 'app-profiles'] },
     suckAnimation: { owner: 'graphics', consumers: ['app-menu', 'map-settings', 'cell-model'] },
-    virusSpikes: { owner: 'mass', consumers: ['render-webgl-cells', 'cell-model'] },
-    virusGlow: { owner: 'cells', consumers: ['map-settings', 'render-webgl-cells', 'render-webgl-init', 'cell-model', 'auto-join'] },
+    virusSpikes: { owner: 'mass', consumers: ['render-webgl-cells', 'render-pixi-fx', 'cell-model'] },
+    virusGlow: { owner: 'cells', consumers: ['map-settings', 'render-webgl-cells', 'render-webgl-init', 'render-pixi-fx', 'cell-model', 'auto-join'] },
     borderGlow: { owner: 'map', consumers: ['render-2d-overlays', 'render-webgl-land', 'render-frame', 'map-settings', 'auto-join'] },
     zoomSpeedValue2: { owner: 'camera', range: [-0.9, 0.9, 0.01], consumers: ['world-cell-updates'] },
     videoSkinSoundLevel: { owner: 'skins', range: [0, 1, 0.01], from: ['volVideo'], consumers: ['agar-actions', 'app-menu', 'map-settings'] },
@@ -763,8 +763,8 @@ function lmMbInactiveMode() {
  * lmHudAdopt as { box: entry as the editor stores it } and hudeditor.js takes it. The old keys are
  * removed from the stored set s (theme: the theme settings). Returns true when s had one. */
 var LM_HUD_ADOPT_KEY = 'lmHudAdopt';
-/** @param {LmStoredSettings | null | undefined} s @param {boolean} [theme] @returns {boolean} */
-function lmHudAdoptOld(s, theme) {
+/** @param {LmStoredSettings | null | undefined} s @param {boolean} [theme] @param {boolean} [strict] @param {{get: (key: string) => string | null, set: (key: string, value: string) => void}} [transaction] @returns {boolean} */
+function lmHudAdoptOld(s, theme, strict, transaction) {
     if (!s || typeof s !== 'object') return false;
     /** @param {string} k */
     var has = function (k) { return Object.prototype.hasOwnProperty.call(s, k); };
@@ -794,12 +794,13 @@ function lmHudAdoptOld(s, theme) {
     }
     if (e) {
         try {
-            var q = JSON.parse(window.localStorage.getItem(LM_HUD_ADOPT_KEY) || '{}');
+            var q = JSON.parse((transaction ? transaction.get(LM_HUD_ADOPT_KEY) : window.localStorage.getItem(LM_HUD_ADOPT_KEY)) || '{}');
             if (!q || typeof q !== 'object' || Array.isArray(q)) q = {};
             q[id] = e;
-            window.localStorage.setItem(LM_HUD_ADOPT_KEY, JSON.stringify(q));
-        } catch (eQ) { }
-        if (window.LMHudEditor && typeof window.LMHudEditor.adoptPending === 'function') { try { window.LMHudEditor.adoptPending(); } catch (eA) { } }
+            if (transaction) transaction.set(LM_HUD_ADOPT_KEY, JSON.stringify(q));
+            else window.localStorage.setItem(LM_HUD_ADOPT_KEY, JSON.stringify(q));
+        } catch (eQ) { if (strict || transaction) throw eQ; }
+        if (!transaction && window.LMHudEditor && typeof window.LMHudEditor.adoptPending === 'function') { try { window.LMHudEditor.adoptPending(); } catch (eA) { } }
     }
     keys.forEach(function (k) { delete s[k]; });
     return true;
@@ -829,7 +830,8 @@ function lmFoldClickFollow(s) {
 function lmEndPerfMode(s) {
     /* bak: the parsed lmPerfBackup (JSON boundary, checked below) */
     var bak = /** @type {any} */ (null), changed = false;
-    try { bak = JSON.parse(window.localStorage.getItem('lmPerfBackup') || 'null'); } catch (e) { bak = null; }
+    var rawBackup = window.localStorage.getItem('lmPerfBackup');
+    try { bak = JSON.parse(rawBackup || 'null'); } catch (e) { bak = null; }
     if (s && typeof s === 'object' && !Array.isArray(s)) {
         /* older saves kept "true" / "false" strings */
         if ((s.performanceMode === true || s.performanceMode === 'true') && !Object.prototype.hasOwnProperty.call(s, '_hiDpiOn')) s._hiDpiOn = true;
@@ -844,7 +846,7 @@ function lmEndPerfMode(s) {
             if (Object.prototype.hasOwnProperty.call(s, k)) { delete s[k]; changed = true; }
         });
     }
-    try { ['lmPerfBackup', 'lmPerfDiagPos', 'lmNetHistory'].forEach(function (k) { window.localStorage.removeItem(k); }); } catch (e) { }
+    // loadSettings owns cleanup, after the migrated primary record is saved.
     return changed;
 }
 /* Hotkey commands merged into others: "Go to zoom bookmark 1-3" are the zoom level hotkeys 1-3,
@@ -1039,16 +1041,18 @@ function lmExportPick(e, v) {
     return out;
 }
 /* the registered keys found in storage ls, as { key: value } */
-/** @param {Storage} ls @returns {Record<string, unknown>} */
-function lmExportExtras(ls) {
+/** @param {Storage} ls @param {boolean} [strict] @returns {Record<string, unknown>} */
+function lmExportExtras(ls, strict) {
     /** @type {Record<string, unknown>} */
     var out = {};
     LM_EXPORT_KEYS.forEach(function (e) {
         if (e.importOnly) return;
         try {
-            var v = e.type === 's' ? ls.getItem(e.key) : JSON.parse(ls.getItem(e.key) || 'null');
+            var raw = ls.getItem(e.key);
+            var v = e.type === 's' ? raw : JSON.parse(raw || 'null');
             if (lmExportFits(e, v)) out[e.key] = lmExportPick(e, v);
-        } catch (err) { }
+            else if (strict && raw !== null) throw new Error('Invalid stored export value');
+        } catch (err) { if (strict) throw err; }
     });
     return out;
 }
@@ -1070,7 +1074,9 @@ function lmImportExtras(src, set, remove, step, get) {
             /* in part: the imported fields over this device's value (its other fields stay) */
             if (e.only) {
                 var cur = null;
-                try { cur = JSON.parse((get ? get(e.key) : window.localStorage.getItem(e.key)) || 'null'); } catch (err) { }
+                // Read failures must abort the owning transaction, not erase unexported fields.
+                var raw = get ? get(e.key) : window.localStorage.getItem(e.key);
+                try { cur = JSON.parse(raw || 'null'); } catch (err) { }
                 v = Object.assign(lmExportFits(e, cur) ? cur : {}, lmExportPick(e, v));
             }
             set(e.key, e.type === 's' ? v : JSON.stringify(v));

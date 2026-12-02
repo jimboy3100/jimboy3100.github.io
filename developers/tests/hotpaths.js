@@ -302,8 +302,8 @@ check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(
     L._lmUnitPlaying = false;
     const vNone = app.setVirusStrokeColor(virus);
     check('virus colours with the main player dead: against the selected live unit (800 vs 900), none without one (' + vLive + ' / ' + vNone + ')', vLive === '#FFDC00' && vNone === 'DEF');
-    const gates = src.split('(LM.play || LM._lmUnitPlaying)').length - 1;
-    check('the opponent colour rings (2) and the virus colours (2: Canvas, and the GL helper _lmGlVirus shared by the cell and jelly batches) are drawn for the selected live unit, not only while LM.play (' + gates + ')', gates === 4);
+    const gates = (src.match(/\((LM|lm)\.play \|\| \1\._lmUnitPlaying\)/g) || []).length;
+    check('the opponent colour rings (2: 2D and WebGL) and the virus colours (3: Canvas, GL _lmGlVirus, and Pixi) are drawn for the selected live unit, not only while playing (' + gates + ')', gates === 5);
 }
 /* ---- jelly (LM.prepareJellyCells): a multibox copy hidden behind another connection's copy
  * gives its point records back to the shared pool (they were left to the garbage collector on
