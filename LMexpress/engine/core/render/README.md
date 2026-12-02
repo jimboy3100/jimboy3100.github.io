@@ -145,6 +145,13 @@ and is removed.
   to a 512px outer radius and 4 Mi estimated full analytical quad pixels per removed pass.
   The circle-virus glow limit is 40, with the same radius/work gate. Tiny wide-blur cells
   retain the original renderer because quantized low-opacity shadow coverage differs.
+  Pixi FX resource ownership now also lives in the existing strict TypeScript shader owner:
+  the shared picture/tiling texture cache, sweep, source revision tracking, native removed
+  sprite and polygon reservations, hue/glow filters, special-picture preview and filter
+  retirement. The vendored PixiJS boundary uses structural resource contracts, with no
+  runtime import or new dependency. Failed sprite construction consumes no slot; a texture
+  already created before that failure still counts against its bounded extra residency.
+  Generated classic JS retains the existing script paths and loading order.
   Shader generation (soft disc, wave annulus, danger, border, shared alpha/ghost blur and
   Canvas line adaptation) now lives in the existing native TypeScript shader owner,
   render-webgl-shaders.ts; typed admission policy lives in render-2d-overlays.ts. No new

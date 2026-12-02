@@ -10,6 +10,375 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
+        /* a sprite (or tiling sprite) of a picture for this frame; its texture is owned per renderer P.bigTex */
+        _lmPixiFxSprite(Ly: LmFxPictureLayer, img: LmFxPicture, tile: boolean, frameVersion?: LmFxFrameVersion): LmFxSprite | null {
+            var X: LmPixiResourceApi | undefined = window.PIXI, P = this._lmPixi;
+            if (!X || !P) return null;
+            var B = P.bigTex || (P.bigTex = new Map<LmFxPicture, LmFxTextureEntry>());
+            var w = img.naturalWidth || img.videoWidth || img.width || 0;
+            var h = img.naturalHeight || img.videoHeight || img.height || 0;
+            var v = frameVersion ? frameVersion.stamp : img._lmDrawn || 0, u = img.currentSrc || img.src || '', needTile = !!tile;
+            var vc = frameVersion && frameVersion.clock, vk = frameVersion && frameVersion.kind, ve = frameVersion && frameVersion.epoch;
+            var f = this._glSkinFrame || 0;
+            var stored = B.get(img);
+            var e = typeof stored === "number" ? undefined : stored;
+            var tex = e && e.tex;
+            if (!e || !tex || tex.destroyed || e.w !== w || e.h !== h || e.u !== u || e.tile !== needTile) {
+                var oldTex = tex && !tex.destroyed && P ? tex : null;
+                var src: LmFxImageSource | null = null, next: LmFxTexture | null = null;
+                try {
+                    /* Versioned mutable pictures and decoded video share this source.
+                     * The scheduler owns playback, not Pixi's VideoSource ticker. */
+                    src = new X.ImageSource(frameVersion ? { resource: img, width: w, height: h, autoGarbageCollect: false } :
+                        { resource: img, autoGarbageCollect: false });
+                    if (needTile && src.style) src.style.addressMode = 'repeat';
+                    next = new X.Texture({ source: src });
+                    e = { tex: next, src: src, w: w, h: h, v: v, u: u, tile: needTile, at: f, vc: vc, vk: vk, ve: ve };
+                    B.set(img, e);
+                    tex = next;
+                } catch (err) {
+                    try {
+                        if (next && !next.destroyed) next.destroy(true);
+                        else if (src && !src.destroyed) src.destroy();
+                    } catch (cleanup) { }
+                    return null;
+                }
+                if (oldTex) (P.bigTexRetire || (P.bigTexRetire = [])).push(oldTex);
+            } else {
+                if (e.v !== v || e.vc !== vc || e.vk !== vk || e.ve !== ve) {
+                    try {
+                        if (tex.source && typeof tex.source.update === 'function') tex.source.update();
+                    } catch (eu) {
+                        return null;
+                    }
+                    e.v = v; e.vc = vc; e.vk = vk; e.ve = ve;
+                }
+                e.at = f;
+            }
+            if (!tex) return null;
+            var list = tile ? Ly.tiles : Ly.sprites, k = tile ? Ly.tileN : Ly.spriteN;
+            var sp = list[k];
+            try {
+                if (!sp || sp.destroyed) sp = list[k] = tile ? new X.TilingSprite({ texture: tex, width: 1, height: 1 }) : new X.Sprite(tex);
+                if (sp.texture !== tex) sp.texture = tex;
+            } catch (e) { return null; }
+            if (tile) Ly.tileN++; else Ly.spriteN++;
+            return sp;
+        },
+        /* The textures of the pictures _lmPixiFxSprite drew (big pictures, patterns: one each, about
+         * 8 MB for 1920 x 1080) not drawn for 120 frames are destroyed, checked every 60 frames: a
+         * picture shown once (a Theme or Dying Light scene change) no longer keeps its texture for
+         * the rest of the page. Drawn again, it is uploaded again. */
+        _lmPixiBigTexSweep(P: LmPixiState): void {
+            var B = P.bigTex, f = this._glSkinFrame || 0;
+            if (!B || !B.size || f - (P.bigTexAt || 0) < 60) return;
+            P.bigTexAt = f;
+            // The age policy alone can retain a large burst of backgrounds.
+            // Estimate RGBA storage, not driver memory. Keep recent textures
+            // (including the working set) even if they exceed the soft budget.
+            var bytes = 0;
+            const cache = B;
+            var cold: {img: LmFxPicture; at: number; bytes: number}[] = [];
+            function drop(img: LmFxPicture) {
+                var stored = cache.get(img);
+                var e = typeof stored === "number" ? undefined : stored;
+                cache.delete(img);
+                if (P.removedTex && P.removedTex.has(img)) {
+                    P.removedTexBytes = Math.max(0, (P.removedTexBytes || 0) - (P.removedTex.get(img) || 0));
+                    P.removedTex.delete(img);
+                }
+                var tex = e && e.tex, src = e && e.src;
+                try {
+                    if (tex && !tex.destroyed) tex.destroy(true);
+                    else if (src && !src.destroyed) src.destroy();
+                } catch (err) {
+                    try { if (src && !src.destroyed) src.destroy(); } catch (cleanup) { }
+                }
+            }
+            B.forEach(function (e, img) {
+                var at = typeof e === 'number' ? e : (e && e.at) || 0;
+                if (f - at > 120) { drop(img); return; }
+                var size = !e || typeof e === "number" ? 0 : Number(e.w) * Number(e.h) * 4 || 0;
+                bytes += size;
+                if (f - at > 30 && size > 0) cold.push({ img: img, at: at, bytes: size });
+            });
+            var budget = 128 * 1048576;
+            if (bytes > budget && cold.length) {
+                cold.sort(function (a, b) { return a.at - b.at || b.bytes - a.bytes; });
+                for (var i = 0; i < cold.length && bytes > budget; i++) {
+                    drop(cold[i].img);
+                    bytes -= cold[i].bytes;
+                }
+            }
+        },
+        /* Bound the EXTRA texture residency introduced by removed fades. Already owned
+         * FX pictures are reused free of this budget. Sweeping the shared cache retires
+         * its entry and the corresponding budget record together. */
+        _lmPixiRemovedReserve(Ly: LmFxPictureLayer, img: LmFxPicture, frameVersion?: LmFxFrameVersion): LmFxSprite | null {
+            var P = this._lmPixi;
+            if (!P) return null;
+            var B = P.bigTex, own = P.removedTex || (P.removedTex = new Map<LmFxPicture, number>());
+            var prev = own.get(img) || 0;
+            var w = img.videoWidth || img.naturalWidth || img.width || 0, h = img.videoHeight || img.naturalHeight || img.height || 0;
+            var size = w * h * 4;
+            if (!(size > 0 && size <= 4 * 1024 * 1024)) return null;
+            var cached = B?.get(img);
+            var charge = prev > 0 || !cached || typeof cached === "number" || !!cached.tex.destroyed;
+            if (charge && ((!prev && own.size >= 64) || (P.removedTexBytes || 0) - prev + size > 32 * 1024 * 1024)) return null;
+            var sp = this._lmPixiFxSprite(Ly, img, false, frameVersion);
+            // The cache owns a successfully constructed texture even if the
+            // subsequent sprite constructor fails. Charge it until the shared
+            // sweep retires it. A failed replacement retains the previous charge.
+            const retained = P.bigTex?.get(img);
+            if (charge && (sp || (retained && typeof retained !== 'number' && retained !== cached))) {
+                own.set(img, size);
+                P.removedTexBytes = (P.removedTexBytes || 0) - prev + size;
+            }
+            return sp;
+        },
+        /* Mutable raw canvases without their own revision refresh once per frame.
+         * Named effects can also be supplied as such canvases by extensions. */
+        _lmPixiRemovedRawRevision(img: LmFxPicture): LmFxFrameVersion | undefined {
+            return img._lmDrawn == null && 'getContext' in img && typeof img.getContext === 'function' ?
+                { kind: 'canvas', stamp: this._glSkinFrame || 0, clock: null, epoch: 0 } : undefined;
+        },
+        /* Ready video frames share the same bounded picture owner. Never start, seek,
+         * pause or change volume during admission; Cell.paint still calls checkVideos
+         * at its original point. Pending video URLs use the legacy pass to start playback. */
+        _lmPixiRemovedVideoFrame(url: string, video: LmFxVideo): LmFxFrameVersion | null {
+            if (!video || video.tagName !== 'VIDEO' || !(video.readyState >= 2) || video.seeking ||
+                !(video.videoWidth > 0 && video.videoHeight > 0) || !this._lmMkClean(video)) return null;
+            var clock: LmFxVideoClock | null = typeof _lmVideoSkins !== 'undefined' && _lmVideoSkins &&
+                typeof _lmVideoSkins.frameClock === 'function' ? _lmVideoSkins.frameClock(url, video) : null;
+            var decoded = clock && clock.presented;
+            var stamp = clock && decoded ? clock.serial : video.currentTime;
+            if (!Number.isFinite(stamp)) return null;
+            return { clock: clock, kind: decoded ? 'decoded' : 'time', stamp: stamp, epoch: clock ? clock.epoch : 0 };
+        },
+        /* CSS hue-rotate, with straight-RGB clamping before premultiplication.
+         * The generic Pixi color matrix does not clamp before multiplying alpha;
+         * out-of-gamut translucent pixels can become brighter than their alpha.
+         * One program/filter and uniform group per renderer, not per cell. */
+        _lmPixiRemovedHue(value: string): LmFxFilter[] | null {
+            var P = this._lmPixi, X: LmPixiResourceApi | undefined = window.PIXI;
+            if (!P) return null;
+            var m = /^hue-rotate\((-?[0-9.]+)turn\)$/.exec(value);
+            if (!m || !X || !X.Filter || !X.GlProgram || !X.defaultFilterVert) return null;
+            var a = +m[1] * Math.PI * 2;
+            if (!Number.isFinite(a)) return null;
+            var h = P.removedHue;
+            if (h && h.frame === P.frameN && h.key !== value) return null;
+            if (!h) {
+                var prog: LmFxProgram | null = null, filter: LmFxFilter | null = null;
+                try {
+                    prog = new X.GlProgram({
+                        name: 'lm-removed-hue',
+                        vertex: X.defaultFilterVert,
+                        fragment: [
+                            'in vec2 vTextureCoord;',
+                            'out vec4 finalColor;',
+                            'uniform sampler2D uTexture;',
+                            'uniform vec3 uHueR;',
+                            'uniform vec3 uHueG;',
+                            'uniform vec3 uHueB;',
+                            'void main(){',
+                            ' vec4 c = texture(uTexture,vTextureCoord);',
+                            ' vec3 s = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);',
+                            ' vec3 t = vec3(dot(uHueR,s),dot(uHueG,s),dot(uHueB,s));',
+                            ' finalColor = vec4(clamp(t,0.0,1.0)*c.a,c.a);',
+                            '}'
+                        ].join('\n')
+                    });
+                    var u = new X.UniformGroup({
+                        uHueR: { value: new Float32Array([1,0,0]), type: 'vec3<f32>' },
+                        uHueG: { value: new Float32Array([0,1,0]), type: 'vec3<f32>' },
+                        uHueB: { value: new Float32Array([0,0,1]), type: 'vec3<f32>' }
+                    });
+                    filter = new X.Filter({ glProgram: prog, resources: { lmHue: u }, antialias: 'inherit', resolution: 'inherit' });
+                    h = P.removedHue = { program: prog, filter: filter, uniforms: u, filters: [filter], frame: -1, key: '' };
+                } catch (e) {
+                    try { if (filter && !filter.destroyed) filter.destroy(false); } catch (ef) { }
+                    try { if (prog && !prog.destroyed) prog.destroy(); } catch (ep) { }
+                    return null;
+                }
+            }
+            if (h.key !== value) {
+                var c = Math.cos(a), t = Math.sin(a), v = h.uniforms.uniforms;
+                v.uHueR.set([.213+.787*c-.213*t, .715-.715*c-.715*t, .072-.072*c+.928*t]);
+                v.uHueG.set([.213-.213*c+.143*t, .715+.285*c+.140*t, .072-.072*c-.283*t]);
+                v.uHueB.set([.213-.213*c-.787*t, .715-.715*c+.715*t, .072+.928*c+.072*t]);
+                h.uniforms.update();
+                h.key = value;
+            }
+            h.frame = P.frameN;
+            return h.filters;
+        },
+        /* Shared alpha convolution, two passes on the reserved sprite. Half physical
+         * resolution is sufficient for the fixed 40px Canvas shadow (sigma 20).
+         * Keep one horizontal filter and up to six per-frame colour slots; no per-cell
+         * programs, new texture cache, extra raster canvas or playback source. */
+        _lmPixiRemovedGlowFilters(color: number[], dpr: number): LmFxFilter[] | null {
+            var P = this._lmPixi, X: LmPixiResourceApi | undefined = window.PIXI;
+            if (!P || !X || !X.Filter || !X.GlProgram || !X.defaultFilterVert ||
+                !(dpr > 0 && Number.isFinite(dpr))) return null;
+            var g = P.removedGlow;
+            var res = dpr * 0.5, pad = Math.ceil(64 / dpr);
+            const api = X;
+            function pass(program: LmFxProgram, axis: number[], rgba: number[], padding: number): LmFxGlowPass {
+                var u = new api.UniformGroup({
+                    uAxis: { value: new Float32Array(axis), type: 'vec2<f32>' },
+                    uGlowColor: { value: new Float32Array(rgba), type: 'vec4<f32>' }
+                });
+                var filter = new api.Filter({
+                    glProgram: program, resources: { lmGlow: u }, resolution: res,
+                    padding: padding, antialias: 'off', clipToViewport: false
+                });
+                return { filter: filter, uniforms: u };
+            }
+            if (!g) {
+                var prog: LmFxProgram | null = null, h: LmFxGlowPass | null = null;
+                try {
+                    prog = new X.GlProgram({
+                        name: 'lm-removed-alpha-glow', vertex: X.defaultFilterVert,
+                        fragment: [
+                            'in vec2 vTextureCoord;',
+                            'out vec4 finalColor;',
+                            'uniform sampler2D uTexture;',
+                            'uniform vec4 uInputPixel, uInputClamp;',
+                            'uniform vec2 uAxis;',
+                            'uniform vec4 uGlowColor;',
+                            this._lmGlslAlphaBlur(true),
+                            'void main(){',
+                            ' float a = lmBlur(uTexture,vTextureCoord,uAxis*uInputPixel.zw,10.0,30)*uGlowColor.a;',
+                            ' finalColor=vec4(uGlowColor.rgb*a,a);',
+                            '}'
+                        ].join('\n')
+                    });
+                    h = pass(prog, [1,0], [0,0,0,1], pad);
+                    g = P.removedGlow = { program: prog, h: h, slots: [], frame: -1, n: 0 };
+                } catch (e) {
+                    try { if (h && h.filter && !h.filter.destroyed) h.filter.destroy(false); } catch (eh) { }
+                    try { if (prog && !prog.destroyed) prog.destroy(); } catch (ep) { }
+                    return null;
+                }
+            }
+            if (g.frame !== P.frameN) {
+                g.frame = P.frameN; g.n = 0;
+                g.h.filter.padding = pad;
+                g.h.filter.resolution = res;
+            } else if (g.h.filter.resolution !== res) return null;
+            var key = color.join(',');
+            for (var i = 0; i < g.n; i++) if (g.slots[i].key === key) return g.slots[i].filters;
+            if (g.n >= 6) return null;
+            var slot = g.slots[g.n];
+            if (!slot) {
+                try {
+                    const v = pass(g.program, [0,1], color, 0);
+                    slot = { ...v, key: "", filters: [g.h.filter, v.filter] };
+                    g.slots[g.n] = slot;
+                } catch (e) { return null; }
+            }
+            slot.key = key;
+            slot.filter.resolution = res;
+            slot.uniforms.uniforms.uGlowColor.set(color);
+            slot.uniforms.update();
+            g.n++;
+            return slot.filters;
+        },
+        /* Reserve one extra sprite, reusing the original texture. Total coverage
+         * and the number of filtered pictures are bounded before native ink. */
+        _lmPixiRemovedGlowReserve(Ly: LmFxPictureLayer, img: LmFxPicture, w: number, h: number, glow: number[], budget: LmFxEffectBudget, px: number, revision?: LmFxFrameVersion): LmFxPictureGlow | null {
+            if (!glow || !glow[3] || !this._lmPixi) return null;
+            var dpr = this._lmPixi.canvas.width / this.canvasWidth;
+            var pw = Math.ceil(w * px) + 128, ph = Math.ceil(h * px) + 128;
+            var cost = pw * ph;
+            if (!(cost > 0 && Number.isFinite(cost)) || pw > 1152 || ph > 1152 ||
+                (budget.glows || 0) >= 8 || (budget.glowPixels || 0) + cost > 1024 * 1024 ||
+                budget.pixels + cost > 4 * 1024 * 1024) return null;
+            var filters = this._lmPixiRemovedGlowFilters(glow, dpr);
+            if (!filters) return null;
+            var sp = this._lmPixiRemovedReserve(Ly, img, revision);
+            if (!sp) return null;
+            budget.glows = (budget.glows || 0) + 1;
+            budget.glowPixels = (budget.glowPixels || 0) + cost;
+            budget.pixels += cost;
+            return { sp: sp, filters: filters };
+        },
+        /* Preview the original dispatcher with a read-only style recorder. It visits
+         * only selected pictures, does not load them or change cell/global state.
+         * Any unsupported selected branch or allocation rejects the entire list. */
+        _lmPixiRemovedSpecial(Ly: LmFxPictureLayer, cell: LmCell, radius: number, px: number, budget: LmFxEffectBudget, glow: number[] | null): Map<string, LmFxSpecialPicture> | null {
+            var R = this, images = new Map<string, LmFxSpecialPicture>(), valid = true, stack: [number, string][] = [];
+            var style: LmFxPreviewStyle = {
+                globalAlpha: 1, filter: 'none',
+                save: function () { stack.push([this.globalAlpha, this.filter]); },
+                restore: function () { var v = stack.pop(); if (!v) { valid = false; return; } this.globalAlpha = v[0]; this.filter = v[1]; }
+            };
+            const draw: LmFxPreviewDraw | undefined = cell.drawSpecialSkin;
+            if (typeof draw !== "function") return null;
+            draw.call(cell, style, radius, function (name, img, w, h, filter) {
+                if (!valid) return;
+                if (!name || !img || img._failed || img.readyState !== undefined ||
+                    !R._lmMkClean(img) || !(w >= 0 && h >= 0) ||
+                    (img.naturalWidth || img.width) > 1024 || (img.naturalHeight || img.height) > 1024 ||
+                    !Number.isFinite(w * h) || w * px > 2048 || h * px > 2048 ||
+                    ++budget.n > 64 || images.has(name)) { valid = false; return; }
+                var hue: LmFxFilter[] | null = null;
+                if (filter !== 'none') {
+                    budget.pixels += (Math.ceil(w * px) + 2) * (Math.ceil(h * px) + 2);
+                    if (budget.pixels > 4 * 1024 * 1024 || !(hue = R._lmPixiRemovedHue(filter))) {
+                        valid = false; return;
+                    }
+                }
+                var revision = R._lmPixiRemovedRawRevision(img);
+                var sp = R._lmPixiRemovedReserve(Ly, img, revision);
+                if (!sp) { valid = false; return; }
+                var shadow = glow && R._lmPixiRemovedGlowReserve(Ly, img, w, h, glow, budget, px, revision);
+                if (glow && !shadow) { valid = false; return; }
+                images.set(name, { img: img, sp: sp, filter: filter, hue: hue, glow: shadow });
+            });
+            return valid && !stack.length ? images : null;
+        },
+        /* Reserve bounded polygon objects before the pass emits anything. The renderer
+         * owns these objects even when a rejected list leaves them detached. */
+        _lmPixiRemovedGraphic(Ly: LmFxPictureLayer, stroke?: boolean): LmFxGraphic | null {
+            var pool = Ly.virusGraphics || (Ly.virusGraphics = []), n = Ly.virusGraphicN || 0;
+            const X: LmPixiResourceApi | undefined = window.PIXI;
+            if (n >= 64 || !X || typeof X.Graphics !== "function") return null;
+            var g = pool[n];
+            try { if (!g || g.destroyed) g = pool[n] = new X.Graphics(); } catch (e) { return null; }
+            if (stroke && !g._lmVirusAlpha) {
+                if (typeof X.AlphaFilter !== 'function') return null;
+                var af: LmFxAlphaFilter | null = null;
+                try {
+                    af = new X.AlphaFilter({ alpha: 1, antialias: 'on', resolution: 'inherit' });
+                    g.filterArea = new X.Rectangle(0, 0, 1, 1);
+                    g._lmVirusFilters = [af];
+                    g._lmVirusAlpha = af;
+                } catch (filterErr) {
+                    try { if (af && !af.destroyed) af.destroy(); } catch (cleanupErr) { }
+                    return null;
+                }
+            }
+            Ly.virusGraphicN = n + 1;
+            return g;
+        },
+        /* Called only after masks/filters have been detached from owned scene objects.
+         * Clear the state before destruction so a repeated retirement is harmless. */
+        _lmPixiRemovedFiltersFree(P: LmPixiState): void {
+            const h = P.removedHue, g = P.removedGlow;
+            P.removedHue = P.removedGlow = null;
+            function free(resource: LmFxFilter | LmFxProgram | null | undefined, keepProgram?: false): void {
+                try { if (resource && !resource.destroyed) resource.destroy(keepProgram); } catch (e) { }
+            }
+            if (h) { free(h.filter, false); free(h.program); }
+            if (g) {
+                free(g.h.filter, false);
+                for (const slot of g.slots) free(slot.filter, false);
+                free(g.program);
+            }
+        },
+
         /* GLSL of the soft disc (PixiJS only: no WebGL program draws these, Canvas2D
          * does): a disc with the canvas edge of the food program, a Canvas2D shadow of the same
          * colour under it (shadowBlur in device pixels: a Gaussian of sigma blur / 2) and a linear

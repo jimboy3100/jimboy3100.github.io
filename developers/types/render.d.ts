@@ -281,6 +281,50 @@ declare var SpecialEffectPlayers: Record<string, string | null>;
  * vendored bundle and are only used in the unchecked render-pixi-*.js files (unknown here) */
 /* a PixiJS texture source as LM code holds it */
 type LmPixiSource = { destroy(): void };
+/* Structural contracts for the subset of the vendored PixiJS v8 API used by FX
+ * resources. The bundle stays lazy; these interfaces never import or load it. */
+type LmFxVideo = HTMLVideoElement & Pick<LmMarkSource,
+    '_lmDrawn' | '_lmCl' | '_lmClV' | '_lmClU' | '_lmClW' | '_lmClH' | '_failed'> &
+    { naturalWidth?: never; naturalHeight?: never; complete?: never };
+type LmFxPicture = LmMarkSource | LmFxVideo;
+interface LmFxVideoClock { presented: boolean; serial: number; epoch: number }
+interface LmFxFrameVersion { kind: 'canvas' | 'decoded' | 'time'; stamp: number; clock: LmFxVideoClock | null; epoch: number }
+interface LmFxProgram { destroyed?: boolean; destroy(keepProgram?: false): void }
+interface LmFxFilter extends LmFxProgram { resolution: number | 'inherit'; padding: number }
+interface LmFxAlphaFilter extends LmFxFilter { alpha: number }
+interface LmFxUniformSpec { value: Float32Array; type: 'vec2<f32>' | 'vec3<f32>' | 'vec4<f32>' }
+interface LmFxUniformGroup<K extends string> { uniforms: Record<K, Float32Array>; update(): void }
+interface LmFxImageSource { destroyed?: boolean; style?: {addressMode: string}; update(): void; destroy(): void }
+interface LmFxTexture { destroyed?: boolean; source: LmFxImageSource; destroy(source?: boolean): void }
+interface LmFxSprite { texture: LmFxTexture; destroyed?: boolean }
+interface LmFxGraphic { destroyed?: boolean; _lmVirusAlpha?: LmFxAlphaFilter | null; _lmVirusFilters?: LmFxFilter[] | null; filterArea?: {x: number; y: number; width: number; height: number} }
+interface LmPixiResourceApi {
+    defaultFilterVert: string;
+    GlProgram: new (options: {name: string; vertex: string; fragment: string}) => LmFxProgram;
+    UniformGroup: new <K extends string>(spec: Record<K, LmFxUniformSpec>) => LmFxUniformGroup<K>;
+    Filter: new (options: {glProgram: LmFxProgram; resources: Record<string, unknown>; resolution: number | 'inherit'; antialias: 'inherit' | 'off'; padding?: number; clipToViewport?: boolean}) => LmFxFilter;
+    AlphaFilter: new (options: {alpha: number; antialias: 'on'; resolution: 'inherit'}) => LmFxAlphaFilter;
+    Rectangle: new (x: number, y: number, w: number, h: number) => NonNullable<LmFxGraphic['filterArea']>;
+    Graphics: new () => LmFxGraphic;
+    ImageSource: new (options: {resource: LmFxPicture; width?: number; height?: number; autoGarbageCollect: boolean}) => LmFxImageSource;
+    Texture: new (options: {source: LmFxImageSource}) => LmFxTexture;
+    Sprite: new (tex: LmFxTexture) => LmFxSprite;
+    TilingSprite: new (options: {texture: LmFxTexture; width: number; height: number}) => LmFxSprite;
+}
+interface LmFxTextureEntry {
+    tex: LmFxTexture; src: LmFxImageSource; w: number; h: number; v: number; u: string; tile: boolean; at: number;
+    vc?: LmFxVideoClock | null | undefined; vk?: LmFxFrameVersion['kind'] | undefined; ve?: number | undefined;
+}
+interface LmFxPictureLayer { sprites: LmFxSprite[]; tiles: LmFxSprite[]; spriteN: number; tileN: number; virusGraphics?: LmFxGraphic[]; virusGraphicN?: number }
+interface LmFxHue { program: LmFxProgram; filter: LmFxFilter; uniforms: LmFxUniformGroup<'uHueR' | 'uHueG' | 'uHueB'>; filters: LmFxFilter[]; frame: number | undefined; key: string }
+interface LmFxGlowPass { filter: LmFxFilter; uniforms: LmFxUniformGroup<'uAxis' | 'uGlowColor'> }
+interface LmFxGlowSlot extends LmFxGlowPass { key: string; filters: LmFxFilter[] }
+interface LmFxGlow { program: LmFxProgram; h: LmFxGlowPass; slots: LmFxGlowSlot[]; frame: number | undefined; n: number }
+interface LmFxEffectBudget { n: number; pixels: number; glows?: number; glowPixels?: number }
+interface LmFxPictureGlow { sp: LmFxSprite; filters: LmFxFilter[] }
+interface LmFxSpecialPicture { img: LmFxPicture; sp: LmFxSprite; filter: string; hue: LmFxFilter[] | null; glow: LmFxPictureGlow | null }
+interface LmFxPreviewStyle { globalAlpha: number; filter: string; save(): void; restore(): void }
+type LmFxPreviewDraw = (this: LmCell, style: LmFxPreviewStyle, radius: number, preview: (name: string | null, img: LmFxPicture | null | undefined, w: number, h: number, filter: string) => void) => void;
 interface LmPixiState {
     state: 'idle' | 'loading' | 'ready' | 'failed';
     canvas: HTMLCanvasElement;
@@ -290,6 +334,13 @@ interface LmPixiState {
     prepareErr?: number;
     initContext?: WebGL2RenderingContext | null;
     frameN?: number;
+    bigTex?: Map<LmFxPicture, LmFxTextureEntry | number> | null;
+    bigTexAt?: number;
+    bigTexRetire?: LmFxTexture[] | null;
+    removedTex?: Map<LmFxPicture, number> | null;
+    removedTexBytes?: number;
+    removedHue?: LmFxHue | null;
+    removedGlow?: LmFxGlow | null;
     textBadFrame?: number;
     textOwnPreparing?: boolean;
     textOwnN?: number;
@@ -826,7 +877,7 @@ interface DrawRender {
     _lmMarkCtx(): LmMarkCtx;
     _lmMarkCtxMake(): LmMarkCtx;
     /* the image or canvas may be drawn into the text canvas (not cross-origin tainted) */
-    _lmMkClean(src: LmMarkSource | null | undefined): boolean;
+    _lmMkClean(src: LmFxPicture | null | undefined): boolean;
     /* w, h: none = the source's own size */
     _lmGlMarkQuad(src: LmMarkSource | null | undefined, x: number, y: number, w: number | undefined, h: number | undefined, z: number, alpha: number): boolean;
     /* which: 0 FB badge / special effect (+ multibox ring), 1 teammate indicator, 2 chat bubble */
@@ -1007,6 +1058,17 @@ interface DrawRender {
     /* this[name](a, b) with this.ctx the stand-in of layer k; false: not drawn (no stand-in) */
     _lmPixiWith(k: number, name: string, a?: unknown, b?: unknown): boolean;
     _lmPixiRgba(c: string): number[] | null;
+    _lmPixiFxSprite(Ly: LmFxPictureLayer, img: LmFxPicture, tile: boolean, frameVersion?: LmFxFrameVersion): LmFxSprite | null;
+    _lmPixiBigTexSweep(P: LmPixiState): void;
+    _lmPixiRemovedReserve(Ly: LmFxPictureLayer, img: LmFxPicture, frameVersion?: LmFxFrameVersion): LmFxSprite | null;
+    _lmPixiRemovedRawRevision(img: LmFxPicture): LmFxFrameVersion | undefined;
+    _lmPixiRemovedVideoFrame(url: string, video: LmFxVideo): LmFxFrameVersion | null;
+    _lmPixiRemovedHue(value: string): LmFxFilter[] | null;
+    _lmPixiRemovedGlowFilters(color: number[], dpr: number): LmFxFilter[] | null;
+    _lmPixiRemovedGlowReserve(Ly: LmFxPictureLayer, img: LmFxPicture, w: number, h: number, glow: number[], budget: LmFxEffectBudget, px: number, revision?: LmFxFrameVersion): LmFxPictureGlow | null;
+    _lmPixiRemovedSpecial(Ly: LmFxPictureLayer, cell: LmCell, radius: number, px: number, budget: LmFxEffectBudget, glow: number[] | null): Map<string, LmFxSpecialPicture> | null;
+    _lmPixiRemovedGraphic(Ly: LmFxPictureLayer, stroke?: boolean): LmFxGraphic | null;
+    _lmPixiRemovedFiltersFree(P: LmPixiState): void;
     _lmGlslSoftDisc(): LmGlslPair;
     _lmPixiCanvasLine(fs: string): string;
     _lmGlslWaveAnnulus(): LmGlslPair;

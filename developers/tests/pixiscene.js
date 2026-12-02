@@ -113,7 +113,7 @@ function page(query, storage, settings) {
     const ctx = vm.createContext({ window: win, document: { createElement: el, getElementById: (id) => (id === 'canvas' ? main : null) }, localStorage: ls,
         defaultmapsettings: Object.assign({ webgl2Acceleration: true, glAntialias: true, pixiRenderer: true }, settings || {}),
         console: { warn: (...a) => notes.push(a.join(' ')), error: (...a) => notes.push(a.join(' ')), log() { } }, Promise, performance: { now: () => 0 }, LM: {}, WeakMap, Map });
-    for (const f of ['render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
+    for (const f of ['render-webgl-shaders.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
     if (glOffSrc) vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + glOffSrc + '});', ctx);
     return { win, ctx, dr: win.drawRender, main, parent, ls, notes };
 }
@@ -1529,6 +1529,41 @@ b = adopted();
     check('PX-11C: _lmPixiFxSprite tracks size/src/_lmDrawn on P.bigTex, calls source.update(), and retires swapped texture after present',
         sameReuse && deferredBeforePresent && freedAfterPresent,
         JSON.stringify({ sameReuse, deferredBeforePresent, freedAfterPresent }));
+    /* B15: the real typed picture owner handles partial allocations without
+     * consuming a slot or bypassing the extra residency cap. */
+    const origSprite15=pc.win.PIXI.Sprite,origTex15=pc.win.PIXI.Texture,origSrc15=pc.win.PIXI.ImageSource;
+    const P15=Dc._lmPixi={bigTex:new Map()},L15={sprites:[],tiles:[],spriteN:0,tileN:0};
+    const failedPic15={width:1024,height:1024};
+    pc.win.PIXI.Sprite=class {constructor(){throw Error('sprite allocation failed');}};
+    check('B15: failed sprite allocation retains charged texture but consumes no slot',
+        !Dc._lmPixiRemovedReserve(L15,failedPic15)&&L15.spriteN===0&&
+        P15.bigTex.has(failedPic15)&&P15.removedTexBytes===4*1024*1024&&P15.removedTex.size===1);
+    const retained15=P15.bigTex.get(failedPic15).tex;
+    pc.win.PIXI.Sprite=origSprite15;
+    check('B15: successful retry reuses retained texture and charges only once',
+        Dc._lmPixiRemovedReserve(L15,failedPic15).texture===retained15&&L15.spriteN===1&&P15.removedTexBytes===4*1024*1024);
+    let freedSource15=0;
+    pc.win.PIXI.ImageSource=class extends origSrc15 {destroy(){freedSource15++;super.destroy();}};
+    pc.win.PIXI.Texture=class {constructor(){throw Error('texture allocation failed');}};
+    const nextPic15={width:32,height:32};
+    check('B15: failed texture allocation frees source, no cache entry/slot/charge',
+        !Dc._lmPixiRemovedReserve(L15,nextPic15)&&freedSource15===1&&!P15.bigTex.has(nextPic15)&&
+        !P15.removedTex.has(nextPic15)&&P15.removedTexBytes===4*1024*1024&&L15.spriteN===1);
+    pc.win.PIXI.Texture=origTex15;pc.win.PIXI.ImageSource=origSrc15;
+    const failedGraphics15={virusGraphicN:0};
+    pc.win.PIXI.Graphics=class {constructor(){throw Error('graphics allocation failed');}};
+    check('B15: failed graphics constructor does not consume reservation slot',
+        !Dc._lmPixiRemovedGraphic(failedGraphics15,false)&&failedGraphics15.virusGraphicN===0);
+    pc.win.PIXI.Graphics=class {};
+    check('B15: graphics reservation succeeds on retry',
+        !!Dc._lmPixiRemovedGraphic(failedGraphics15,false)&&failedGraphics15.virusGraphicN===1);
+    const dpr15=Dc._lmPixi;
+    let disposed15=0,program15={destroy(){disposed15++;}},filter15={destroy(){disposed15++;throw Error('test disposal');}};
+    dpr15.removedHue={program:program15,filter:filter15};
+    dpr15.removedGlow={program:{destroy(){disposed15++;}},h:{filter:{destroy(){disposed15++;}}},slots:[{filter:{destroy(){disposed15++;}}}]};
+    Dc._lmPixiRemovedFiltersFree(dpr15);Dc._lmPixiRemovedFiltersFree(dpr15);
+    check('B15: failed filter disposal cannot skip other resources, repeated teardown is harmless',
+        disposed15===5&&dpr15.removedHue===null&&dpr15.removedGlow===null);
     /* F7: the same texture is reused within a decoded epoch. A new serial,
      * seek epoch or fallback media clock updates exactly once. */
     Dc._lmPixi={bigTex:new Map()}; // independent of the preceding presentation/retirement fixture
@@ -2044,19 +2079,19 @@ b = adopted();
             method(fxRaw, '_lmBorderStrips'),
             method(fxRaw, '_lmPixiBorderCtx'),
             method(fxRaw, '_lmPixiRemovedCtx'),
-            method(fxRaw, '_lmPixiRemovedReserve'),
-            method(fxRaw, '_lmPixiRemovedGraphic'),
-            method(fxRaw, '_lmPixiRemovedVideoFrame'),
-            method(fxRaw, '_lmPixiRemovedRawRevision'),
-            method(fxRaw, '_lmPixiRemovedHue'),
+            method(shadersSrc, '_lmPixiRemovedReserve'),
+            method(shadersSrc, '_lmPixiRemovedGraphic'),
+            method(shadersSrc, '_lmPixiRemovedVideoFrame'),
+            method(shadersSrc, '_lmPixiRemovedRawRevision'),
+            method(shadersSrc, '_lmPixiRemovedHue'),
             method(shadersSrc, '_lmGlslAlphaBlur'),
-            method(fxRaw, '_lmPixiRemovedGlowFilters'),
-            method(fxRaw, '_lmPixiRemovedGlowReserve'),
-            method(fxRaw, '_lmPixiRemovedSpecial'),
+            method(shadersSrc, '_lmPixiRemovedGlowFilters'),
+            method(shadersSrc, '_lmPixiRemovedGlowReserve'),
+            method(shadersSrc, '_lmPixiRemovedSpecial'),
             method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiRemovedShadowSpec'),
             method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmRemovedPaintRadiusBound'),
             method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmRemovedShadowCost'),
-            method(fxRaw, '_lmPixiBigTexSweep'),
+            method(shadersSrc, '_lmPixiBigTexSweep'),
             method(fxRaw, '_lmGhostMaskRect'),
             method(fxRaw, '_lmPixiGhostRaster'),
             method(fxRaw, '_lmPixiGhostMaskQueue')

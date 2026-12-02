@@ -499,18 +499,7 @@
             kill(P.skinNone); kill(P.textNone);
             kill(P.textProg, false); kill(P.textOwnProg, false);
             kill(P.replayF);
-            if (P.removedHue) {
-                kill(P.removedHue.filter, false);
-                kill(P.removedHue.program);
-            }
-            P.removedHue = null;
-            if (P.removedGlow) {
-                var rg = P.removedGlow;
-                kill(rg.h && rg.h.filter, false);
-                each(rg.slots, function (slot) { kill(slot.filter, false); });
-                kill(rg.program);
-            }
-            P.removedGlow = null;
+            this._lmPixiRemovedFiltersFree(P);
 
             P.parts = [];
             P.pxSeq = null;
