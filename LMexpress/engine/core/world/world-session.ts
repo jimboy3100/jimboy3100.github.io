@@ -291,6 +291,7 @@
                 this._lmSpecReconcile();
             } else if (!this._lmSpecEligible()) {
                 this._lmSpecSetMode('off');
+                if (typeof lmWorldDom === 'function') lmWorldDom('specStatus');
             }
         },
         /* At most 15 slots; retained failed/refused/captcha objects occupy
@@ -329,6 +330,7 @@
             var mode = window.lmSpecMode, sp = window.spects || [], i, s;
             if ((mode === 'full' || mode === 'ingame') && !this._lmSpecEligible()) {
                 this._lmSpecSetMode('off');
+                if (mode === 'full' && typeof lmWorldDom === 'function') lmWorldDom('specStatus');
                 return 0;
             }
             /* MB-R26: mode 'off' — close all residual non-player spectator connections that

@@ -680,7 +680,9 @@
             return this.setShowFullSpectator();
         },
         setIngameSpectator() {
+            var wasFull = window.lmSpecMode === 'full';
             LM._lmSpecSetMode(window.lmSpecMode === 'ingame' ? 'off' : 'ingame');
+            if (wasFull && typeof lmWorldDom === 'function') lmWorldDom('specStatus');
         },
         setTargeting() {
             if (this.targetID) {

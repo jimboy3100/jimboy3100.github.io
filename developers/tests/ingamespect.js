@@ -4244,6 +4244,45 @@ function sec93() {
         check('37. #93 lmFullMapStatus/specStatus & lmSpecAccessRefresh expose aria/tooltip/dataset without touching .active',
             degradedOk && lmWorldDomCalls === 1, JSON.stringify({ stOk, attrs, ds: btn.dataset, title: btn.title, lmWorldDomCalls }));
     }
+    {
+        /* #93 Gap #93-2: #set-fullSpectator HUD status clears cleanly when switching 'full' -> 'ingame' or 'off' */
+        const e = realEnv();
+        const attrs = {};
+        const classes = new Set();
+        const btn = {
+            style: { display: '' }, title: '', dataset: {},
+            setAttribute(k, v) { attrs[k] = String(v); },
+            getAttribute(k) { return attrs[k] ?? null; },
+            classList: { toggle(c, on) { if (on) classes.add(c); else classes.delete(c); } }
+        };
+        e.ctx.document = { getElementById: (id) => (id === 'set-fullSpectator' ? btn : null) };
+        e.ctx.lmFullMapHealth = () => ({ planned: 15, covering: 0, contributing: 0, failed: 0, refused: 0, captcha: 0, stalled: 0, missing: 15 });
+        const cleared = () => e.ctx.lmSpecMode !== 'full' && attrs['aria-pressed'] === 'false' &&
+            btn.dataset.lmFullmapStatus === 'off' && btn.title === 'pkg.fmg4w.fmOff' &&
+            attrs['aria-label'] === 'pkg.fmg4w.fmOff' && !classes.has('lm-fullmap-requested');
+
+        e.app.setShowFullSpectator();
+        const setOk = e.ctx.lmSpecMode === 'full' && attrs['aria-pressed'] === 'true' &&
+            btn.dataset.lmFullmapStatus === 'connecting' && btn.title !== 'pkg.fmg4w.fmOff' &&
+            classes.has('lm-fullmap-requested');
+
+        e.app.setShowIngameSpectator();
+        const afterShowIngame = e.ctx.lmSpecMode === 'ingame' && cleared();
+
+        e.app.setFullSpectator();
+        const restoredOk = e.ctx.lmSpecMode === 'full' && attrs['aria-pressed'] === 'true' && classes.has('lm-fullmap-requested');
+
+        e.app.setIngameSpectator();
+        const afterIngameBtn = e.ctx.lmSpecMode === 'ingame' && cleared();
+
+        e.app.setFullSpectator();
+        e.app.setShowFullSpectator();
+        const afterOff = e.ctx.lmSpecMode === 'off' && cleared();
+
+        check('37. #93 Gap #93-2: #set-fullSpectator attributes/title/class clear on full -> ingame and full -> off',
+            setOk && afterShowIngame && restoredOk && afterIngameBtn && afterOff,
+            JSON.stringify({ setOk, afterShowIngame, restoredOk, afterIngameBtn, afterOff, attrs, ds: btn.dataset, title: btn.title }));
+    }
 }
 
 sec26().then(() => {

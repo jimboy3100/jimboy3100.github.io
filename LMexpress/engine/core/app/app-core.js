@@ -633,7 +633,9 @@
             if (typeof lmWorldDom === 'function') lmWorldDom('specStatus');
         },
         setShowIngameSpectator() {
+            var wasFull = window.lmSpecMode === 'full';
             LM._lmSpecSetMode(window.lmSpecMode === 'ingame' ? 'off' : 'ingame');
+            if (wasFull && typeof lmWorldDom === 'function') lmWorldDom('specStatus');
         },
         toggleAutoZoom() {
             this.setSettings('autoZoom', !defaultmapsettings.autoZoom);
