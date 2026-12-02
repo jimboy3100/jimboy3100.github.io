@@ -36,3 +36,9 @@ body:has(#lm-bridge-reset) .lm-help-assistant{bottom:max(66px,calc(env(safe-area
 
 .lm-help-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
 .lm-help-assistant .lm-help-reset{font-size:12px;padding:6px 8px}
+
+.lm-help-assistant .lm-help-launch{width:56px;height:56px;min-height:56px;padding:0;display:grid;place-items:center;border-radius:50%;font-size:26px}
+.lm-help-assistant .lm-help-launch .fa{line-height:1}
+.lm-help-assistant .lm-help-launch[aria-expanded="true"]{outline:2px solid var(--ha-accent);outline-offset:3px}
+.lm-help-diagnostic{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.lm-help-result+.lm-help-result{border-top:1px solid var(--ha-border);padding-top:10px;margin-top:10px}
