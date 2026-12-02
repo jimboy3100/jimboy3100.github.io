@@ -608,7 +608,9 @@
                 '';
         }
 
+        var consumed = false;
         function closeModal() {
+            consumed = true;
             if (
                 modal &&
                 modal.parentNode
@@ -638,6 +640,7 @@
                 event.stopPropagation();
             }
 
+            if (consumed || !modal.isConnected || document.getElementById('skin-confirm-modal') !== modal) return;
             closeModal();
 
             _executeSkinPurchase(

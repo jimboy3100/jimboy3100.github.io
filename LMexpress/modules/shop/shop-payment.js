@@ -87,7 +87,10 @@
      * Xsolla endpoint. Consent is never remembered automatically.
      */
     /** @param {string} title @param {string} purchaseId @param {() => void} onAgree runs only after the box is checked and Agree pressed */
+    var closeActiveRisk = null;
     function _showIAPBetaRiskModal(title, purchaseId, onAgree) {
+        if (closeActiveRisk)
+            closeActiveRisk();
         var old = document.getElementById('iap-beta-risk-modal');
         if (old) {
             old.remove();
@@ -223,12 +226,24 @@
         var checkbox = /** @type {HTMLInputElement} */ (document.getElementById('iap-beta-risk-checkbox'));
         var agreeBtn = /** @type {HTMLButtonElement} */ (document.getElementById('iap-beta-agree'));
         var disagreeBtn = /** @type {HTMLButtonElement} */ (document.getElementById('iap-beta-disagree'));
+        var consumed = false;
+        var removalObserver = null;
         function removeModal() {
+            consumed = true;
+            if (closeActiveRisk === removeModal)
+                closeActiveRisk = null;
+            if (removalObserver) {
+                removalObserver.disconnect();
+                removalObserver = null;
+            }
             document.removeEventListener('keydown', onKeyDown, true);
             if (modal.parentNode) {
                 modal.parentNode
                     .removeChild(modal);
             }
+        }
+        function currentRisk() {
+            return !consumed && modal.isConnected && document.getElementById('iap-beta-risk-modal') === modal;
         }
         /** @param {Event} [event] */
         function disagree(event) {
@@ -244,6 +259,10 @@
                 event.preventDefault();
                 event.stopPropagation();
             }
+            if (!currentRisk()) {
+                removeModal();
+                return;
+            }
             if (!checkbox ||
                 !checkbox.checked) {
                 return;
@@ -256,6 +275,10 @@
         }
         /** @param {KeyboardEvent} event */
         function onKeyDown(event) {
+            if (!currentRisk()) {
+                removeModal();
+                return;
+            }
             if (event.key ===
                 'Escape') {
                 disagree(event);
@@ -284,6 +307,14 @@
             }
         });
         document.addEventListener('keydown', onKeyDown, true);
+        closeActiveRisk = removeModal;
+        if (typeof MutationObserver === 'function') {
+            removalObserver = new MutationObserver(function () {
+                if (!modal.isConnected || document.getElementById('iap-beta-risk-modal') !== modal)
+                    removeModal();
+            });
+            removalObserver.observe(document.body, { childList: true });
+        }
         checkbox.focus();
     }
     /** @returns {LmAgarPaymentService} */
@@ -919,13 +950,19 @@
                 }
                 return;
             }
-            window._dealBundleTimeout = setTimeout(function () {
+            if (window._dealBundleTimeout)
+                clearTimeout(window._dealBundleTimeout);
+            var timer = setTimeout(function () {
+                if (window._dealBundleTimeout !== timer)
+                    return;
+                window._dealBundleTimeout = null;
                 if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
                     LM.shop.setDealButtonsEnabled(true);
                 }
                 if (LM.shop && typeof LM.shop.updateDealsBalance === 'function')
                     LM.shop.updateDealsBalance();
             }, 10000);
+            window._dealBundleTimeout = timer;
         });
     }
     /**
@@ -959,13 +996,19 @@
                 }
                 return;
             }
-            window._boostTimeout = setTimeout(function () {
+            if (window._boostTimeout)
+                clearTimeout(window._boostTimeout);
+            var timer = setTimeout(function () {
+                if (window._boostTimeout !== timer)
+                    return;
+                window._boostTimeout = null;
                 if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
                     LM.shop.setDealButtonsEnabled(true);
                 }
                 if (LM.shop && typeof LM.shop.updateDealsBalance === 'function')
                     LM.shop.updateDealsBalance();
             }, 10000);
+            window._boostTimeout = timer;
         });
     }
     function buydeals() {

@@ -165,9 +165,14 @@
 
         /* ---- Event wiring ---- */
         /** @param {Event} [e] */
+        var consumed = false;
         function closeModal(e?: Event) {
             if (e) { e.preventDefault(); e.stopPropagation(); }
+            consumed = true;
             modal.remove();
+        }
+        function current() {
+            return !consumed && modal.isConnected && document.getElementById(id) === modal;
         }
 
         /* Overlay click closes */
@@ -179,7 +184,7 @@
         for (var j = 0; j < buttons.length; j++) {
             (function (btn) {
                 if (!btn.id) return;
-                var el = document.getElementById(btn.id);
+                var el = Array.from(modal.querySelectorAll<HTMLButtonElement>('button[id]')).find(function (node) { return node.id === btn.id; });
                 if (!el) return;
 
                 /** @type {(e?: Event) => void} */
@@ -189,7 +194,8 @@
                 } else if (typeof btn.action === 'function') {
                     handler = function (e) {
                         if (e) { e.preventDefault(); e.stopPropagation(); }
-                        modal.remove();
+                        if (!current()) return;
+                        closeModal();
                         /** @type {() => void} */ ((btn.action) as () => void)(); /* a function: tested above */
                     };
                 } else {

@@ -592,6 +592,8 @@ async function runRest() {
             let modal = null, dealConfirmCb = null;
             const mkEl = (id) => ({
                 id, style: {}, className: '', innerHTML: '', textContent: '', src: '', disabled: false,
+                get isConnected() { return this === modal; },
+                get parentNode() { return this === modal ? ctx.document.body : null; },
                 on: {}, setAttribute() {}, remove() { if (this === modal) modal = null; delete els[id]; },
                 appendChild() {}, querySelectorAll() { return []; }, querySelector() { return null; },
                 addEventListener(ev, fn) { (this.on[ev] = this.on[ev] || []).push(fn); }
@@ -626,7 +628,10 @@ async function runRest() {
                     getElementById: (id) => id === 'skin-confirm-modal' ? modal : (els[id] = els[id] || mkEl(id)),
                     querySelectorAll: () => [],
                     createElement: (tag) => { const e = mkEl(tag); return e; },
-                    body: { appendChild(e) { modal = e; } }
+                    body: {
+                        appendChild(e) { for (const k of Object.keys(els)) if (k.startsWith('skin-confirm-')) delete els[k]; modal = e; },
+                        removeChild(e) { if (modal === e) modal = null; }
+                    }
                 },
                 loggedIn: true,
                 agarioUID: 'uid_initial_12345',
@@ -656,6 +661,7 @@ async function runRest() {
             vm.runInContext(paySrc, ctx, { filename: 'shop-payment.js' });
             return {
                 ctx, toasts, transports, regs, cfgA,
+                skinHandler: () => els['skin-confirm-buy'].on.click[0],
                 confirmSkin: () => els['skin-confirm-buy'].on.click[0]({ preventDefault() {}, stopPropagation() {} }),
                 confirmDeal: () => dealConfirmCb && dealConfirmCb()
             };
@@ -695,6 +701,22 @@ async function runRest() {
             mOk.transports.join() === 'app:com.miniclip.agar.io.skin_test,app:com.miniclip.agar.io.deal_test',
             { bOk, regs: mOk.regs, transports: mOk.transports, toasts: mOk.toasts }
         );
+
+        const mStale = mkSoftEnv();
+        const click = {preventDefault(){},stopPropagation(){}};
+        mStale.ctx.LM.shop.buySkin('skin_test');
+        const first = mStale.skinHandler();
+        mStale.ctx.LM.shop.buySkin('skin_test');
+        const second = mStale.skinHandler();
+        first(click);
+        check('shop confirmation: replacement rejects detached skin button without sending',mStale.regs.length===0&&mStale.transports.length===0);
+        second(click);second(click);
+        check('shop confirmation: current skin button can be consumed only once',mStale.regs.length===1&&mStale.transports.length===1);
+        mStale.ctx.LM.shop.buySkin('skin_test');
+        const removed = mStale.skinHandler();
+        mStale.ctx.document.getElementById('skin-confirm-modal').remove();
+        removed(click);
+        check('shop confirmation: externally removed skin confirmation cannot execute',mStale.regs.length===1&&mStale.transports.length===1);
 
         /* 4. Changed price, GameConfiguration object, UID, authGeneration, or _connectSeq between confirm and send:
          * rejected before _lmRegisterSoftPurchase or transport */
@@ -1569,6 +1591,61 @@ async function runRest() {
         check('#78 C25: populateSkins clears _skinSearchTimer and #skinLoadMore rebuilds once on prefix shift without card duplication',
             timerCleared && initialTwo && mismatchOk && matchAppendOk,
             { timerCleared, initialTwo, mismatchOk, matchAppendOk, cleared, pages: sCtx.LM.shop._skinShopLoadedPages, cards: cardNodes.length, resets, rebuilds });
+    }
+
+    /* Lifecycle guards for the real lazy-image module and login interval. */
+    {
+        const observers=[];
+        const c={LM:{},IntersectionObserver:function(fn,opts){
+            this.fn=fn;this.root=opts.root;this.targets=new Set();this.stopped=false;
+            this.observe=e=>this.targets.add(e);
+            this.unobserve=e=>this.targets.delete(e);
+            this.disconnect=()=>{this.stopped=true;this.targets.clear()};
+            observers.push(this);
+        }};
+        c.window=c;
+        const shop={style:{display:'block'},getAttribute:()=>null};
+        const pane={classList:{contains:()=>true}};
+        const make=()=>{
+            const img={src:'',source:'fixture.png',getAttribute(){return this.source},removeAttribute(){this.source=null}};
+            const grid={isConnected:true,closest:s=>s==='#specialShopModal'?shop:pane,
+                contains:e=>e===img,querySelectorAll:()=>img.source?[img]:[]};
+            return {grid,img};
+        };
+        vm.createContext(c);vm.runInContext(rd('LMexpress/modules/shop/shop-image-loader.js'),c);
+        const first=make(), second=make();
+        c.LM.shop.observeSkinShopImages(first.grid);const old=observers[0];
+        c.LM.shop.observeSkinShopImages(second.grid);const current=observers[1];
+        old.fn([{target:first.img,isIntersecting:true}]);
+        check('shop images: replaced observer cannot load old images',old.stopped&&first.img.source&&current.targets.size===1);
+        current.fn([{target:second.img,isIntersecting:true},{target:second.img,isIntersecting:true}]);
+        check('shop images: last target releases observer and duplicate delivery is harmless',
+            current.stopped&&second.img.src==='fixture.png'&&c._skinShopImageObserver===null);
+        const third=make();c.LM.shop.observeSkinShopImages(third.grid);
+        const closing=observers.at(-1);c.LM.shop.stopSkinGridImages();
+        closing.fn([{target:third.img,isIntersecting:true}]);
+        check('shop images: closed grid receives no stale image load',closing.stopped&&third.img.source&&c._skinShopImageObserver===null);
+        shop.style.display='none';c.LM.shop.observeSkinShopImages(third.grid);
+        check('shop images: hidden shop does not allocate observer',observers.length===3);
+        shop.style.display='block';c.IntersectionObserver=undefined;
+        c.LM.shop.observeSkinShopImages(third.grid);
+        check('shop images: browser without observer retains eager loading',third.img.src==='fixture.png'&&c._skinShopImageObserver===null);
+    }
+    {
+        const src=rd('LMexpress/modules/shop/shop-auth-state.js');
+        const a=src.indexOf('    function startShopLoginSync() {'),b=src.indexOf('    /* ---- Namespace exports',a);
+        const callbacks=new Map(), cleared=[];let id=0, updates=0, shop={style:{display:'block'}};
+        const c={document:{getElementById:()=>shop},updateShopLoginState:()=>updates++,
+            setInterval(fn){callbacks.set(++id,fn);return id},clearInterval(i){cleared.push(i)}};
+        c.window=c;vm.createContext(c);vm.runInContext(src.slice(a,b),c);
+        c.startShopLoginSync();const first=id;
+        c.startShopLoginSync();const next=id;
+        callbacks.get(first)();
+        check('shop login: stale interval cannot clear or update replacement',updates===2&&c._shopLoginCheckInterval===next&&cleared.join()===String(first));
+        callbacks.get(next)();
+        check('shop login: current interval updates once',updates===3);
+        shop={style:{display:'block'}};callbacks.get(next)();
+        check('shop login: replaced modal stops its interval without touching new UI',updates===3&&c._shopLoginCheckInterval===null&&cleared.at(-1)===next);
     }
 
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');

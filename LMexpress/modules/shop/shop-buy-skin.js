@@ -364,7 +364,9 @@
             balanceElement.textContent =
                 '';
         }
+        var consumed = false;
         function closeModal() {
+            consumed = true;
             if (modal &&
                 modal.parentNode) {
                 modal.parentNode.removeChild(modal);
@@ -384,6 +386,8 @@
                 event.preventDefault();
                 event.stopPropagation();
             }
+            if (consumed || !modal.isConnected || document.getElementById('skin-confirm-modal') !== modal)
+                return;
             closeModal();
             _executeSkinPurchase(
             /** @type {string} */ (productId), /* a string from the first lines on (a hoisted function does not see that) */ purchaseInfo, confirmSnap);

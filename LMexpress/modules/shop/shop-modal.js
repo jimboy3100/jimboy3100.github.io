@@ -136,7 +136,17 @@
         ].join('\n');
         document.head.appendChild(styleEl);
     }
-    function closeSpecialShopModal() {
+    var configPopulateTimer = 0;
+    function stopShopViewWork() {
+        if (configPopulateTimer)
+            clearTimeout(configPopulateTimer);
+        configPopulateTimer = 0;
+        if (typeof LM.shop.stopSkinGridImages === 'function')
+            LM.shop.stopSkinGridImages();
+        else if (window._skinShopImageObserver) {
+            window._skinShopImageObserver.disconnect();
+            window._skinShopImageObserver = null;
+        }
         if (window._shopLoginCheckInterval) {
             clearInterval(window._shopLoginCheckInterval);
             window._shopLoginCheckInterval = null;
@@ -151,6 +161,42 @@
         else if (LM.shop && typeof LM.shop._lmStopPromoRefresh === 'function') {
             LM.shop._lmStopPromoRefresh();
         }
+    }
+    function populateShopConfigChoices() {
+        if (configPopulateTimer)
+            clearTimeout(configPopulateTimer);
+        configPopulateTimer = 0;
+        if (window.GameConfiguration && window.GameConfiguration.gameConfig) {
+            try {
+                if (typeof window.populateLibConfig === 'function')
+                    window.populateLibConfig();
+            }
+            catch (e) {
+                console.warn('[Shop] populateLibConfig error:', e);
+            }
+        }
+        else {
+            var configOwner = document.getElementById('specialShopModal');
+            var configTimer = setTimeout(function () {
+                if (configPopulateTimer !== configTimer)
+                    return;
+                configPopulateTimer = 0;
+                if (!configOwner || document.getElementById('specialShopModal') !== configOwner ||
+                    configOwner.style.display === 'none')
+                    return;
+                try {
+                    if (typeof window.populateLibConfig === 'function')
+                        window.populateLibConfig();
+                }
+                catch (e) {
+                    console.warn('[Shop] populateLibConfig error:', e);
+                }
+            }, 800);
+            configPopulateTimer = configTimer;
+        }
+    }
+    function closeSpecialShopModal() {
+        stopShopViewWork();
         var modal = document.getElementById('specialShopModal');
         if (modal) {
             var activeElement = document.activeElement;
@@ -182,6 +228,9 @@
         if (existingShopModal) {
             $('#specialShopModal').show().addClass('in').attr('aria-hidden', 'false');
             $('body').addClass('modal-open');
+            var configSelect = existingShopModal.querySelector('#ss-select-agarVersionDestinations');
+            if (configSelect && !configSelect.options.length)
+                populateShopConfigChoices();
             if (typeof window.startShopLoginSync === 'function') {
                 window.startShopLoginSync();
             }
@@ -195,10 +244,7 @@
                 window._lmStartPromoRefresh();
             return;
         }
-        if (window._shopLoginCheckInterval) {
-            clearInterval(window._shopLoginCheckInterval);
-            window._shopLoginCheckInterval = null;
-        }
+        stopShopViewWork();
         window._skinShopBuilt = false;
         window._dealsShopBuilt = false;
         /* a new modal has an empty upload canvas: drop an image encoded in the old one (another account's,
@@ -350,34 +396,13 @@
                 }
             });
         }
-        if (window.GameConfiguration && window.GameConfiguration.gameConfig) {
-            try {
-                if (typeof window.populateLibConfig === 'function')
-                    window.populateLibConfig();
-            }
-            catch (e) {
-                console.warn('[Shop] populateLibConfig error:', e);
-            }
-        }
-        else {
-            setTimeout(function () {
-                try {
-                    if (typeof window.populateLibConfig === 'function')
-                        window.populateLibConfig();
-                }
-                catch (e) {
-                    console.warn('[Shop] populateLibConfig error:', e);
-                }
-            }, 800);
-        }
+        populateShopConfigChoices();
         if (typeof window.startShopLoginSync === 'function') {
             window.startShopLoginSync();
         }
         $('#specialShopModal').on('hidden.bs.modal', function () {
-            if (window._shopLoginCheckInterval) {
-                clearInterval(window._shopLoginCheckInterval);
-                window._shopLoginCheckInterval = null;
-            }
+            if (document.getElementById('specialShopModal') === this && this.style.display === 'none')
+                stopShopViewWork();
         });
         if (typeof LM.shop.bindShopUploaderEvents === 'function') {
             LM.shop.bindShopUploaderEvents();
@@ -400,6 +425,8 @@
             else {
                 headerTitle.html('<i class="fa fa-paint-brush"></i> ' + _span('lmx.sd.tabSkins'));
             }
+            if (tab !== 'skins' && typeof LM.shop.stopSkinGridImages === 'function')
+                LM.shop.stopSkinGridImages();
             if (tab === 'skins') {
                 if (!window.GameConfiguration || !window.GameConfiguration.gameConfig) {
                     if (typeof window.LoadGameConfiguration === 'function')
@@ -523,7 +550,7 @@
                 e.stopPropagation();
             window.open(typeof window.lmThemeUrl === 'function' ? window.lmThemeUrl('https://www.legendmod.ml/LMexpress/olddeals.html') : 'https://www.legendmod.ml/LMexpress/olddeals.html', '_blank');
         });
-        $('.xpmt-buy-content').click(function () {
+        $('#specialShopModal .xpmt-buy-content').off('click.lmShopBetaNotice').on('click.lmShopBetaNotice', function () {
             toastr['warning']('<div id="tutorial" style="background-image: url(https://www.legendmod.ml/LMexpress/assets/icons/v25toastricon.jpg); color:#018cf6; font-size:16px; text-align:center">' +
                 Premadeletter90 + ' v0.5<br>' + _e('lmx.sd.betaWarnShort') + '<br><font color="red">' + Premadeletter91a + '</font>' +
                 '</br> <button class="btn btn-sm btn-primary" style="width: 100%; margin-top: 10px;border-color: darkblue;">' + Premadeletter24 + '</button>' +

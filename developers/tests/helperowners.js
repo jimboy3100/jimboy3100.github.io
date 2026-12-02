@@ -75,14 +75,27 @@ check('shop: LM.shop.escHtml and _lmsdEsc are the one escaper (LM.utils.escapeHt
     shop.LM.shop.escHtml === shop.LM.utils.escapeHtml && shop.LM.shop._lmsdEsc === shop.LM.utils.escapeHtml);
 check('shop: _lmsdE escapes & < > " \'', shop._lmsdE('k', [1]) === 'T[k:[1]]&lt;&amp;&gt;&quot;&#39;');
 check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`') === '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#96;' && shop._sdEscHtml(null) === '');
+function bindShopModalFixture(shop, getEls, made = []) {
+    const mk = () => ({ style: {}, on: {}, isConnected: false, setAttribute() {},
+        remove() { this.isConnected = false; if (getEls()[this.id] === this) delete getEls()[this.id]; },
+        addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); },
+        querySelectorAll(selector) { return selector === 'button[id]' ? (this.buttons || []) : []; }
+    });
+    shop.document.getElementById = id => getEls()[id] || null;
+    shop.document.createElement = () => { const e = mk(); made.push(e); return e; };
+    shop.document.body.appendChild = e => {
+        e.isConnected = true; getEls()[e.id] = e;
+        e.buttons = [...e.innerHTML.matchAll(/<button id="([^"]+)"/g)].map(m => {
+            const b = mk(); b.id = m[1]; getEls()[b.id] = b; return b;
+        });
+    };
+}
 /* the deal buy confirmation (lost in the skinsAndDeals.js split): one owner, and buyDealSoft spends nothing
  * until the modal's Confirm button (Cancel spends nothing); the server-given texts are escaped */
 {
     let els = {};
     const made = [], bought = [], ev = { preventDefault() {}, stopPropagation() {} };
-    const mk = () => ({ style: {}, on: {}, setAttribute() {}, remove() {}, addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); } });
-    shop.document.getElementById = (id) => (els[id] = els[id] || mk());
-    shop.document.createElement = () => { const e = mk(); made.push(e); return e; };
+    bindShopModalFixture(shop, () => els, made);
     shop.toastr = { info() {}, error() {}, success() {} };
     shop.validateShopIntegrity = () => true; /* logged in and connected */
     shop.softPurchase = (id) => { bought.push(id); return true; };
@@ -99,6 +112,18 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     shop.buyDealSoft('com.miniclip.agar.io.z', 5, 'coins');
     press('deal-buy-confirm-modal-buy');
     check('shop: Confirm buys once', bought.length === 1 && bought[0] === 'com.miniclip.agar.io.z');
+    press('deal-buy-confirm-modal-buy');
+    check('shop: duplicate confirmation event is consumed',bought.length===1);
+    let actions=0;
+    shop.LM.shop.confirmModal('fixture-confirm',{title:'first',onConfirm:()=>actions++});
+    const old = els['fixture-confirm-buy'].on.click[0];
+    shop.LM.shop.confirmModal('fixture-confirm',{title:'second',onConfirm:()=>actions++});
+    const active = els['fixture-confirm-buy'];
+    old(ev);
+    check('shop: old shared confirmation cannot execute after replacement',actions===0);
+    active.on.touchstart[0](ev);active.on.click[0](ev);
+    check('shop: touch followed by click consumes shared confirmation once',actions===1);
+
 }
 /* Esc in the shop closes its open sub-window first (shop-modal.js _lmShopSubEsc): the skin packs list
  * and both Buy confirmations; the skin's was missing, so Esc closed the shop and left it open */
@@ -169,9 +194,7 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
  * refuses a second activation while the first waits for the server), not application.activateBoost */
 {
     let els = {};
-    const mk = () => ({ style: {}, on: {}, setAttribute() {}, remove() {}, addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); } });
-    shop.document.getElementById = (id) => (els[id] = els[id] || mk());
-    shop.document.createElement = mk;
+    bindShopModalFixture(shop, () => els);
     const press = (id) => { const h = els[id] && els[id].on.click; if (h) h[0]({ preventDefault() {}, stopPropagation() {} }); };
     const used = [], direct = [];
     shop.core = { proxyMobileData() {} };
@@ -204,9 +227,7 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
         shop.useConfiguredBoost = c.useConfiguredBoost; shop.core = { proxyMobileData() {} }; shop.application = c.application;
         shop.validateShopIntegrity = () => true; shop.toastr = c.toastr;
         let els = {};
-        const mk = () => ({ style: {}, on: {}, setAttribute() {}, remove() {}, addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); } });
-        shop.document.getElementById = (id) => (els[id] = els[id] || mk());
-        shop.document.createElement = mk;
+        bindShopModalFixture(shop, () => els);
         const activate = (id) => { els = {}; shop.activateBoost(id); const h = els['deal-buy-confirm-modal-buy'] && els['deal-buy-confirm-modal-buy'].on.click; if (h) h[0]({ preventDefault() {}, stopPropagation() {} }); };
         activate('old_boost');
         check('shop: an owned boost the shown config does not list is activated by its own id', sent.join() === 'old_boost' && toasts.length === 0 && !!c._lmBoostPending && c._lmBoostPending.old_boost > 0);

@@ -113,11 +113,13 @@
      * Xsolla endpoint. Consent is never remembered automatically.
      */
     /** @param {string} title @param {string} purchaseId @param {() => void} onAgree runs only after the box is checked and Agree pressed */
+    var closeActiveRisk: (() => void) | null = null;
     function _showIAPBetaRiskModal(
         title: string,
         purchaseId: string,
         onAgree: () => void
     ) {
+        if (closeActiveRisk) closeActiveRisk();
         var old =
             document.getElementById(
                 'iap-beta-risk-modal'
@@ -315,7 +317,12 @@
                 'iap-beta-disagree'
             )) as HTMLButtonElement);
 
+        var consumed = false;
+        var removalObserver: MutationObserver | null = null;
         function removeModal() {
+            consumed = true;
+            if (closeActiveRisk === removeModal) closeActiveRisk = null;
+            if (removalObserver) { removalObserver.disconnect(); removalObserver = null; }
             document.removeEventListener(
                 'keydown',
                 onKeyDown,
@@ -330,6 +337,9 @@
             }
         }
 
+        function currentRisk() {
+            return !consumed && modal.isConnected && document.getElementById('iap-beta-risk-modal') === modal;
+        }
         /** @param {Event} [event] */
         function disagree(event?: Event) {
             if (event) {
@@ -347,6 +357,10 @@
                 event.stopPropagation();
             }
 
+            if (!currentRisk()) {
+                removeModal();
+                return;
+            }
             if (
                 !checkbox ||
                 !checkbox.checked
@@ -366,6 +380,7 @@
 
         /** @param {KeyboardEvent} event */
         function onKeyDown(event: KeyboardEvent) {
+            if (!currentRisk()) { removeModal(); return; }
             if (
                 event.key ===
                 'Escape'
@@ -428,6 +443,13 @@
             true
         );
 
+        closeActiveRisk = removeModal;
+        if (typeof MutationObserver === 'function') {
+            removalObserver = new MutationObserver(function () {
+                if (!modal.isConnected || document.getElementById('iap-beta-risk-modal') !== modal) removeModal();
+            });
+            removalObserver.observe(document.body, { childList: true });
+        }
         checkbox.focus();
     }
 
@@ -1395,12 +1417,16 @@
                 return;
             }
 
-            window._dealBundleTimeout = setTimeout(function() {
+            if (window._dealBundleTimeout) clearTimeout(window._dealBundleTimeout);
+            var timer = setTimeout(function() {
+                if (window._dealBundleTimeout !== timer) return;
+                window._dealBundleTimeout = null;
                 if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
                     LM.shop.setDealButtonsEnabled(true);
                 }
                 if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') LM.shop.updateDealsBalance();
             }, 10000);
+            window._dealBundleTimeout = timer;
         });
     }
 
@@ -1436,12 +1462,16 @@
                 return;
             }
 
-            window._boostTimeout = setTimeout(function() {
+            if (window._boostTimeout) clearTimeout(window._boostTimeout);
+            var timer = setTimeout(function() {
+                if (window._boostTimeout !== timer) return;
+                window._boostTimeout = null;
                 if (window.LM && LM.shop && LM.shop.setDealButtonsEnabled) {
                     LM.shop.setDealButtonsEnabled(true);
                 }
                 if (LM.shop && typeof LM.shop.updateDealsBalance === 'function') LM.shop.updateDealsBalance();
             }, 10000);
+            window._boostTimeout = timer;
         });
     }
 

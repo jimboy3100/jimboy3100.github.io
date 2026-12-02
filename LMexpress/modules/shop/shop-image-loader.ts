@@ -26,42 +26,55 @@
         image.src = source;
     }
 
+    function stopSkinGridImages() {
+        var observer = window._skinShopImageObserver;
+        window._skinShopImageObserver = null;
+        if (observer) observer.disconnect();
+    }
+
     /** @param {HTMLElement | null} grid */
     function observeSkinShopImages(grid: HTMLElement | null) {
-        if (!grid) return;
+        stopSkinGridImages();
+        if (!grid || !grid.isConnected) return;
+        var shop = grid.closest<HTMLElement>('#specialShopModal');
+        if (shop && (shop.style.display === 'none' || shop.getAttribute('aria-hidden') === 'true')) return;
+        var pane = grid.closest('.tab-pane');
+        if (shop && pane && !pane.classList.contains('active')) return;
+        var pendingImages = grid.querySelectorAll<HTMLImageElement>('img[data-src]');
+        if (!pendingImages.length) return;
 
-        if (window._skinShopImageObserver &&
-            typeof window._skinShopImageObserver.disconnect === 'function') {
-            window._skinShopImageObserver.disconnect();
-        }
-
-        /* the selector finds <img> only */
-        var pendingImages = /** @type {NodeListOf<HTMLImageElement>} */ ((grid.querySelectorAll('img[data-src]')) as NodeListOf<HTMLImageElement>);
-
-        if (!('IntersectionObserver' in window)) {
-            for (var i = 0; i < pendingImages.length; i++) {
-                loadSkinShopImage(pendingImages[i]);
-            }
-            /* the `in` test above narrows window to never here (the DOM types always have IntersectionObserver) */
-            /** @type {Window} */ ((window) as Window)._skinShopImageObserver = null;
+        if (typeof IntersectionObserver !== 'function') {
+            for (var i = 0; i < pendingImages.length; i++) loadSkinShopImage(pendingImages[i]);
             return;
         }
 
-        window._skinShopImageObserver = new IntersectionObserver(
-            function (entries, observer) {
-                for (var j = 0; j < entries.length; j++) {
-                    var entry = entries[j];
-                    if (entry.isIntersecting || entry.intersectionRatio > 0) {
-                        observer.unobserve(entry.target);
-                        loadSkinShopImage(/** @type {HTMLImageElement} */ ((entry.target) as HTMLImageElement)); /* observed below: pendingImages */
-                    }
+        // Do not keep a second strong collection of images. Count targets and
+        // disconnect the root as soon as the last one has been processed.
+        var remaining = pendingImages.length;
+        var targets = new WeakSet<Element>();
+        var observer = new IntersectionObserver(function (entries) {
+            if (window._skinShopImageObserver !== observer) return;
+            if (!grid.isConnected || (shop && (shop.style.display === 'none' ||
+                shop.getAttribute('aria-hidden') === 'true' || (pane && !pane.classList.contains('active'))))) {
+                stopSkinGridImages();
+                return;
+            }
+            for (var j = 0; j < entries.length; j++) {
+                var entry = entries[j];
+                if (!targets.has(entry.target)) continue;
+                if (!grid.contains(entry.target) || entry.isIntersecting || entry.intersectionRatio > 0) {
+                    targets.delete(entry.target);
+                    observer.unobserve(entry.target);
+                    remaining--;
+                    if (grid.contains(entry.target)) loadSkinShopImage(entry.target as HTMLImageElement);
                 }
-            },
-            { root: grid, rootMargin: '180px 0px', threshold: 0.01 }
-        );
-
+            }
+            if (remaining === 0) stopSkinGridImages();
+        }, { root: grid, rootMargin: '180px 0px', threshold: 0.01 });
+        window._skinShopImageObserver = observer;
         for (var k = 0; k < pendingImages.length; k++) {
-            window._skinShopImageObserver.observe(pendingImages[k]);
+            targets.add(pendingImages[k]);
+            observer.observe(pendingImages[k]);
         }
     }
 
@@ -73,6 +86,7 @@
     LM.shop.loadSkinShopImage     = loadSkinShopImage;
     LM.shop.observeSkinShopImages = observeSkinShopImages;
     LM.shop.resumeSkinGridImages  = resumeSkinGridImages;
+    LM.shop.stopSkinGridImages    = stopSkinGridImages;
 
     /* Backward-compat window globals */
     if (typeof window.loadSkinShopImage === 'undefined') window.loadSkinShopImage = loadSkinShopImage;

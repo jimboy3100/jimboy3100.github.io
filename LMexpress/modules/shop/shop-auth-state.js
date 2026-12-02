@@ -343,16 +343,21 @@
             clearInterval(window._shopLoginCheckInterval);
             window._shopLoginCheckInterval = null;
         }
+        const shop = document.getElementById('specialShopModal');
         updateShopLoginState();
-        window._shopLoginCheckInterval = setInterval(function () {
-            var shop = document.getElementById('specialShopModal');
-            if (!shop || shop.style.display === 'none') {
-                clearInterval(window._shopLoginCheckInterval);
+        if (!shop || document.getElementById('specialShopModal') !== shop || shop.style.display === 'none')
+            return;
+        var timer = setInterval(function () {
+            if (window._shopLoginCheckInterval !== timer)
+                return;
+            if (document.getElementById('specialShopModal') !== shop || shop.style.display === 'none') {
+                clearInterval(timer);
                 window._shopLoginCheckInterval = null;
                 return;
             }
             updateShopLoginState();
         }, 3000);
+        window._shopLoginCheckInterval = timer;
     }
     /* ---- Namespace exports ---- */
     LM.shop.initShopEnvironment = initShopEnvironment;

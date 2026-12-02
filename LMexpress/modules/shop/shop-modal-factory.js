@@ -147,12 +147,17 @@
         document.body.appendChild(modal);
         /* ---- Event wiring ---- */
         /** @param {Event} [e] */
+        var consumed = false;
         function closeModal(e) {
             if (e) {
                 e.preventDefault();
                 e.stopPropagation();
             }
+            consumed = true;
             modal.remove();
+        }
+        function current() {
+            return !consumed && modal.isConnected && document.getElementById(id) === modal;
         }
         /* Overlay click closes */
         modal.addEventListener('click', function (e) {
@@ -164,7 +169,7 @@
             (function (btn) {
                 if (!btn.id)
                     return;
-                var el = document.getElementById(btn.id);
+                var el = Array.from(modal.querySelectorAll('button[id]')).find(function (node) { return node.id === btn.id; });
                 if (!el)
                     return;
                 /** @type {(e?: Event) => void} */
@@ -178,7 +183,9 @@
                             e.preventDefault();
                             e.stopPropagation();
                         }
-                        modal.remove();
+                        if (!current())
+                            return;
+                        closeModal();
                         /** @type {() => void} */ (btn.action)(); /* a function: tested above */
                     };
                 }

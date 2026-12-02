@@ -216,6 +216,7 @@ interface LmShop {
     loadSkinShopImage?: (image: HTMLImageElement | null) => void;
     observeSkinShopImages?: (grid: HTMLElement | null) => void;
     resumeSkinGridImages?: () => void;
+    stopSkinGridImages?: () => void;
     /* shop-button-helpers.js */
     setDealButtonsEnabled?: (enabled: boolean, selector?: string) => void;
     /* a method (bivariant opts): the function's JSDoc types opts without undefined, see there */

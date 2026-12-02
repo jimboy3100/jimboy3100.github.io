@@ -27,35 +27,62 @@
         image.removeAttribute('data-src');
         image.src = source;
     }
+    function stopSkinGridImages() {
+        var observer = window._skinShopImageObserver;
+        window._skinShopImageObserver = null;
+        if (observer)
+            observer.disconnect();
+    }
     /** @param {HTMLElement | null} grid */
     function observeSkinShopImages(grid) {
-        if (!grid)
+        stopSkinGridImages();
+        if (!grid || !grid.isConnected)
             return;
-        if (window._skinShopImageObserver &&
-            typeof window._skinShopImageObserver.disconnect === 'function') {
-            window._skinShopImageObserver.disconnect();
-        }
-        /* the selector finds <img> only */
-        var pendingImages = /** @type {NodeListOf<HTMLImageElement>} */ (grid.querySelectorAll('img[data-src]'));
-        if (!('IntersectionObserver' in window)) {
-            for (var i = 0; i < pendingImages.length; i++) {
+        var shop = grid.closest('#specialShopModal');
+        if (shop && (shop.style.display === 'none' || shop.getAttribute('aria-hidden') === 'true'))
+            return;
+        var pane = grid.closest('.tab-pane');
+        if (shop && pane && !pane.classList.contains('active'))
+            return;
+        var pendingImages = grid.querySelectorAll('img[data-src]');
+        if (!pendingImages.length)
+            return;
+        if (typeof IntersectionObserver !== 'function') {
+            for (var i = 0; i < pendingImages.length; i++)
                 loadSkinShopImage(pendingImages[i]);
-            }
-            /* the `in` test above narrows window to never here (the DOM types always have IntersectionObserver) */
-            /** @type {Window} */ (window)._skinShopImageObserver = null;
             return;
         }
-        window._skinShopImageObserver = new IntersectionObserver(function (entries, observer) {
+        // Do not keep a second strong collection of images. Count targets and
+        // disconnect the root as soon as the last one has been processed.
+        var remaining = pendingImages.length;
+        var targets = new WeakSet();
+        var observer = new IntersectionObserver(function (entries) {
+            if (window._skinShopImageObserver !== observer)
+                return;
+            if (!grid.isConnected || (shop && (shop.style.display === 'none' ||
+                shop.getAttribute('aria-hidden') === 'true' || (pane && !pane.classList.contains('active'))))) {
+                stopSkinGridImages();
+                return;
+            }
             for (var j = 0; j < entries.length; j++) {
                 var entry = entries[j];
-                if (entry.isIntersecting || entry.intersectionRatio > 0) {
+                if (!targets.has(entry.target))
+                    continue;
+                if (!grid.contains(entry.target) || entry.isIntersecting || entry.intersectionRatio > 0) {
+                    targets.delete(entry.target);
                     observer.unobserve(entry.target);
-                    loadSkinShopImage(/** @type {HTMLImageElement} */ (entry.target)); /* observed below: pendingImages */
+                    remaining--;
+                    if (grid.contains(entry.target))
+                        loadSkinShopImage(entry.target);
                 }
             }
+            if (remaining === 0)
+                stopSkinGridImages();
         }, { root: grid, rootMargin: '180px 0px', threshold: 0.01 });
+        window._skinShopImageObserver = observer;
         for (var k = 0; k < pendingImages.length; k++) {
-            window._skinShopImageObserver.observe(pendingImages[k]);
+            targets.add(pendingImages[k]);
+            observer.observe(pendingImages[k]);
         }
     }
     function resumeSkinGridImages() {
@@ -65,6 +92,7 @@
     LM.shop.loadSkinShopImage = loadSkinShopImage;
     LM.shop.observeSkinShopImages = observeSkinShopImages;
     LM.shop.resumeSkinGridImages = resumeSkinGridImages;
+    LM.shop.stopSkinGridImages = stopSkinGridImages;
     /* Backward-compat window globals */
     if (typeof window.loadSkinShopImage === 'undefined')
         window.loadSkinShopImage = loadSkinShopImage;
