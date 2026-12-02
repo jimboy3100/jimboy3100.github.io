@@ -384,6 +384,58 @@
     {
       "source": "LMexpress/modules/hudeditor.ts",
       "output": "LMexpress/modules/hudeditor.js"
+    },
+    {
+      "source": "LMexpress/modules/admin/admin.ts",
+      "output": "LMexpress/modules/admin/admin.js"
+    },
+    {
+      "source": "LMexpress/modules/dyinglight/dyinglight.ts",
+      "output": "LMexpress/modules/dyinglight/dyinglight.js"
+    },
+    {
+      "source": "LMexpress/modules/leagues/leagues-core.ts",
+      "output": "LMexpress/modules/leagues/leagues-core.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-i18n.ts",
+      "output": "LMexpress/modules/shop/shop-i18n.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/skin-config-resolver.ts",
+      "output": "LMexpress/modules/shop/skin-config-resolver.js"
+    },
+    {
+      "source": "LMexpress/modules/ui/menu.ts",
+      "output": "LMexpress/modules/ui/menu.js"
+    },
+    {
+      "source": "LMexpress/modules/ui/promo.ts",
+      "output": "LMexpress/modules/ui/promo.js"
+    },
+    {
+      "source": "LMexpress/engine/core/multibox/mb-food-dedup.ts",
+      "output": "LMexpress/engine/core/multibox/mb-food-dedup.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/profiler.ts",
+      "output": "LMexpress/engine/core/world/profiler.js"
+    },
+    {
+      "source": "LMexpress/engine/gamepad.ts",
+      "output": "LMexpress/engine/gamepad.js"
+    },
+    {
+      "source": "LMexpress/modules/hudeditor-ui.ts",
+      "output": "LMexpress/modules/hudeditor-ui.js"
+    },
+    {
+      "source": "LMexpress/modules/server/snez-api.ts",
+      "output": "LMexpress/modules/server/snez-api.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/skin-grid-helpers.ts",
+      "output": "LMexpress/modules/shop/skin-grid-helpers.js"
     }
   ]
 }

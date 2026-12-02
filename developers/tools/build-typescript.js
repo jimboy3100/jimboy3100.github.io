@@ -22,7 +22,13 @@ const FORMAT_ONLY_APPROVED = new Set([
     'LMexpress/modules/i18n/i18n-bridge.js',
     'LMexpress/modules/notifications.js',
     'LMexpress/modules/settings/settings-io.js',
-    'LMexpress/modules/hudeditor.js'
+    'LMexpress/modules/hudeditor.js',
+    'LMexpress/engine/core/multibox/mb-food-dedup.js',
+    'LMexpress/engine/core/world/profiler.js',
+    'LMexpress/engine/gamepad.js',
+    'LMexpress/modules/hudeditor-ui.js',
+    'LMexpress/modules/server/snez-api.js',
+    'LMexpress/modules/shop/skin-grid-helpers.js'
 ]);
 
 function loadCompiler() {

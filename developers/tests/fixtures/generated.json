@@ -206,7 +206,20 @@
     "LMexpress/utils/LanguagePackHandler.js",
     "LMexpress/utils/LcHistory/LcHistoryBanner.js",
     "LMexpress/utils/legendformIframe.js",
-    "LMexpress/utils/legendhelper.js"
+    "LMexpress/utils/legendhelper.js",
+    "LMexpress/modules/admin/admin.js",
+    "LMexpress/modules/dyinglight/dyinglight.js",
+    "LMexpress/modules/leagues/leagues-core.js",
+    "LMexpress/modules/shop/shop-i18n.js",
+    "LMexpress/modules/shop/skin-config-resolver.js",
+    "LMexpress/modules/ui/menu.js",
+    "LMexpress/modules/ui/promo.js",
+    "LMexpress/engine/core/multibox/mb-food-dedup.js",
+    "LMexpress/engine/core/world/profiler.js",
+    "LMexpress/engine/gamepad.js",
+    "LMexpress/modules/hudeditor-ui.js",
+    "LMexpress/modules/server/snez-api.js",
+    "LMexpress/modules/shop/skin-grid-helpers.js"
    ],
    "inputs": [
     "LMexpress/engine/anti.ts",
@@ -320,7 +333,20 @@
     "developers/typescript.sources.json",
     "LMexpress/engine/core/replay/replay-runtime.js",
     "LMexpress/engine/core/settings/map-settings.js",
-    "LMexpress/engine/core/world/profiler.js"
+    "LMexpress/engine/core/world/profiler.js",
+    "LMexpress/modules/admin/admin.ts",
+    "LMexpress/modules/dyinglight/dyinglight.ts",
+    "LMexpress/modules/leagues/leagues-core.ts",
+    "LMexpress/modules/shop/shop-i18n.ts",
+    "LMexpress/modules/shop/skin-config-resolver.ts",
+    "LMexpress/modules/ui/menu.ts",
+    "LMexpress/modules/ui/promo.ts",
+    "LMexpress/engine/core/multibox/mb-food-dedup.ts",
+    "LMexpress/engine/core/world/profiler.ts",
+    "LMexpress/engine/gamepad.ts",
+    "LMexpress/modules/hudeditor-ui.ts",
+    "LMexpress/modules/server/snez-api.ts",
+    "LMexpress/modules/shop/skin-grid-helpers.ts"
    ],
    "check": [
     "developers/tools/build-typescript.js",

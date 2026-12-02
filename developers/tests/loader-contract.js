@@ -591,7 +591,7 @@ function verifyStartupCoordination() {
     assert(!pipeLogs.includes('immed'), 'AL3: runImmediateStartup aborts when engineFailed()');
 
     /* 4) AM2/AO3: application.init one-shot guard, atomic timer rollback, uploader/sound isolation */
-    const chatUploadSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-chat-upload.js'), 'utf8');
+    const chatUploadSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-chat-upload.js'), 'utf8').replace(/\r\n/g, '\n');
     let nextAppTid = 10;
     const clearedAppTids = [];
     const appCtx = {
@@ -619,7 +619,7 @@ function verifyStartupCoordination() {
     assert.throws(() => appObj.init(), /already failed/);
 
     /* 5) AM4 + AP + AQ + AR5: hotkeysSetup.init load/menu split, server-search explicit empty token, auto-join & init cancel */
-    const hkSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/hotkeys-setup.js'), 'utf8');
+    const hkSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/hotkeys-setup.js'), 'utf8').replace(/\r\n/g, '\n');
     const hkInitAt = hkSrc.indexOf('        init() {'), hkInitEnd = hkSrc.indexOf('\n    });\n    window._lmCore_hotkeys_setup', hkInitAt);
     const hkObj = vm.runInNewContext('({' + hkSrc.slice(hkInitAt, hkInitEnd) + ', loadHotkeys() { this.loads = (this.loads || 0) + 1; }, setHotkeysMenu() { this.menus = (this.menus || 0) + 1; throw new Error("menu err"); } })');
     assert.throws(() => hkObj.init(), /menu err/);
