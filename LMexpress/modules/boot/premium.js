@@ -15,7 +15,7 @@
     var LM = window.LM = window.LM || {};
     LM.boot = LM.boot || {};
     var xT = window._lmxT || String;
-    function esc(s) { var e = LM.utils && LM.utils.escapeHtml; return typeof e === "function" ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); } /* owner: utils/html-escape.js */
+    var esc = function (s) { var e = LM.utils && LM.utils.escapeHtml; return typeof e === "function" ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); }; /* owner: utils/html-escape.js */
     /* Thanks to the players of the builds before 2026-11-28: once per browser (lmLegacyCheck = date of
      * the check), a browser with Legend Mod data of an earlier build gets a permanent Premium licence. */
     /** @param {Storage} ls */

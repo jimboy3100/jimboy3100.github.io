@@ -18,7 +18,7 @@
     LM.economy = LM.economy || {};
     var _ur = window._lmUR || String;
     var _ue = window._lmUE || String;
-    function _esc(s) { var e = LM.utils && LM.utils.escapeHtml; return typeof e === "function" ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); } /* owner: utils/html-escape.js */
+    var _esc = function (s) { var e = LM.utils && LM.utils.escapeHtml; return typeof e === "function" ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); }; /* owner: utils/html-escape.js */
     window._lmChallengePresentation = {
         normal_cells_eaten: { icon: '\uD83D\uDFE2', title: 'cellsEaten', subtitle: 'lmx.ui.chCellsEatenSub' },
         time_total: { icon: '\u23F1\uFE0F', title: 'agario.page_survival_time', subtitle: 'lmx.ui.chSurvivalSub' },
