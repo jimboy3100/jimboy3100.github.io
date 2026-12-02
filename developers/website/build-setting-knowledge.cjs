@@ -27,6 +27,21 @@ for(const [key,rule] of Object.entries(rules)){
 }
 if(!facts.fpsLimit||!facts.multiboxAmount||!facts.mbInactive||Object.keys(facts).length<100)throw Error('Incomplete settings extraction');
 data.schemaFacts=facts;
+// Reuse the production preset map, including the shared battery constant.
+const battery=src.match(/var LM_PRESET_BATTERY = Object\.freeze\(\{[^\n]+\}\);/);
+const menu=read('LMexpress/engine/core/app/app-menu.js');
+const presetStart=menu.indexOf('var presets = {',menu.indexOf('The one list of starter setups'));
+const presetEnd=menu.indexOf('application.lmPresets = presets;',presetStart);
+if(!battery||presetStart<0||presetEnd<=presetStart)throw Error('Preset declarations not found');
+vm.runInNewContext(battery[0]+'\n'+menu.slice(presetStart,presetEnd),ctx,{timeout:1000});
+data.presetFacts=Object.fromEntries(Object.entries(ctx.presets).map(([id,p])=>{
+    const values=Object.entries(p.set).map(([key,value])=>{
+        if(!Object.hasOwn(rules,key)||!Object.hasOwn(defaults,key))throw Error('Unknown preset setting: '+key);
+        return {key,label:labels['settings.'+key]?.en||key,value};
+    });
+    return [id,{label:p.en,values}];
+}));
+if(Object.keys(data.presetFacts).length!==8)throw Error('Incomplete preset extraction');
 const next=JSON.stringify(data,null,2)+'\n';
 if(process.argv.includes('--check')){
     if(raw.replace(/\r\n/g,'\n')!==next)throw Error('Public setting facts are stale; run node developers/website/build-setting-knowledge.cjs');

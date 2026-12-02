@@ -7978,5 +7978,26 @@
   },
   "site.index.assistantLiveSettingUnavailable": {
     "en": "I cannot see your saved settings. Open the in-game Settings menu to check the current value."
+  },
+  "site.index.assistantPresetExact": {
+    "en": "These are the settings the preset directly assigns."
+  },
+  "site.index.assistantDistanceGuideQuestion": {
+    "en": "Why is Multibox distance not showing?"
+  },
+  "site.index.assistantCameraGuideQuestion": {
+    "en": "How do the two Multibox camera options interact?"
+  },
+  "site.index.assistantBatteryExactQuestion": {
+    "en": "What exactly does Battery Saver change?"
+  },
+  "site.index.assistantAAReloadQuestion": {
+    "en": "Does anti-aliasing require a reload?"
+  },
+  "site.index.assistantPixiReloadQuestion": {
+    "en": "Do I need to reload when switching renderers?"
+  },
+  "site.index.assistantHighDPIQuestion": {
+    "en": "What does High DPI do?"
   }
 }

@@ -35,7 +35,7 @@ assert.equal(planAnswer(ix,'What is the default of nonexistentSetting?').docs.le
 assert(!Object.hasOwn(schema,'FacebookIDs'));
 assert(!Object.hasOwn(schema,'_hiDpiOn'));
 assert.equal(guideGroups.length,9);
-assert.equal(guideGroups.reduce((n,g)=>n+g.items.length,0),60);
+assert.equal(guideGroups.reduce((n,g)=>n+g.items.length,0),66);
 for(const g of guideGroups)for(const item of g.items){
     const a=planAnswer(ix,item.query);
     assert(a.docs.length||a.choices?.length,item.query+' has no answer or choices');
@@ -78,6 +78,35 @@ assert.equal(planAnswer(ix,'What about Expanding Land?','Multibox controls').int
 assert.equal(planAnswer(ix,'Is it free?','Full Map (Premium)').intro,'PremiumRequired');
 assert.equal(planAnswer(ix,'What about Teams?','Full Map (Premium)').intro,'ModeRestriction');
 assert.equal(planAnswer(ix,'How do I play without installation? What does E do?').groups[0].actions[0].url,'https://www.legendmod.ml/play.html');
+const productionPresets=JSON.parse(read('knowledge/settings.json')).presetFacts;
+assert.equal(ix.facts.get('presetValues').length,8);
+assert.equal(ix.facts.get('behavior').length,5);
+for(const [id,p] of Object.entries(productionPresets)){
+    const a=planAnswer(ix,'What settings does the '+p.label+' preset change?');
+    assert.equal(a.intro,'PresetExact',id);
+    assert.deepEqual(a.docs[0].fact.values,p.values);
+    for(const v of p.values)assert(a.docs[0].body.includes(v.label+': '+(typeof v.value==='boolean'?(v.value?'On':'Off'):String(v.value))));
+}
+for(const [q,key] of [
+    ['Does anti-aliasing require a reload?','glAntialias'],
+    ['Do I need to reload after switching PixiJS?','pixiRenderer'],
+    ['Does high DPI require restart?','highDPI'],
+    ['What does high DPI do?','highDPI'],
+    ['Why is multibox distance not showing?','mbOffscreenDistance'],
+    ['Does mbOffscreenDistance depend on mbOffscreenArrows?','mbOffscreenDistance'],
+    ['How do middleMultiView and middleMultiViewWhenClose interact?','middleMultiView']
+]){
+    const a=planAnswer(ix,q);
+    assert.equal(a.docs[0].fact.kind,'behavior',q);
+    assert.equal(a.docs[0].fact.key,key,q);
+}
+assert.equal(planAnswer(ix,'Does high DPI depend on multiboxAmount?').docs.length,0);
+assert.notEqual(planAnswer(ix,'What does Teams do?').intro,'PresetExact');
+assert.match(read('LMexpress/engine/core/settings/map-settings.js'),/return want && asked \? 'refused' : 'reload'/);
+assert.match(read('LMexpress/engine/core/app/app-menu.js'),/case 'pixiRenderer':[\s\S]{0,250}_lmPixiSettingChanged/);
+assert.match(read('LMexpress/engine/core/render/render-webgl-init.js'),/defaultmapsettings\.highDPI \|\|\s*window\.LM_IS_MOBILE/);
+assert.match(read('LMexpress/modules/hudhelpers.js'),/if \(!s\.mbOffscreenArrows \|\| !LM\.multiBoxPlayerExists/);
+assert.match(read('LMexpress/engine/core/render/render-frame.js'),/defaultmapsettings\.middleMultiView \? 2 : defaultmapsettings\.middleMultiViewWhenClose \? 1 : 0/);
 const scenarios=[
     ['How do I install Legend Mod?',/install/i],
     ['How do I use multibox?',/multibox/i],
@@ -249,9 +278,9 @@ async function uiContract() {
     assert.equal(one('lm-help-suggestions').children.length,9);
     const oldChoice=one('lm-help-suggestions').children[0];
     await one('lm-help-suggestions').children[1].fire('click');
-    assert.equal(one('lm-help-suggestions').children.length,9);
+    assert.equal(one('lm-help-suggestions').children.length,11);
     assert.equal(fetches,0,'Topic navigation must not download knowledge');
-    await oldChoice.fire('click');assert.equal(one('lm-help-suggestions').children.length,9,'Detached choice must not act');
+    await oldChoice.fire('click');assert.equal(one('lm-help-suggestions').children.length,11,'Detached choice must not act');
     await one('lm-help-suggestions').children[3].fire('click');
     assert(log.textContent.includes('Multibox switch'));
     await submit('Multibox not working');

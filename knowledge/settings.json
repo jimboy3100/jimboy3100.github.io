@@ -1335,5 +1335,459 @@
         0.05
       ]
     }
+  },
+  "behaviorFacts": [
+    {
+      "key": "glAntialias",
+      "aliases": [
+        "anti aliasing",
+        "antialiasing",
+        "msaa"
+      ],
+      "description": "Anti-aliasing is fixed when the active GPU context is created. A change that differs from the active context requires a reload. Switching back to its active value does not. If the browser or GPU refuses requested MSAA, reloading does not help.",
+      "reload": "conditional",
+      "source": "LMexpress/engine/core/settings/map-settings.js"
+    },
+    {
+      "key": "pixiRenderer",
+      "aliases": [
+        "pixi",
+        "pixijs",
+        "renderer",
+        "webgl renderer"
+      ],
+      "description": "On selects PixiJS; off selects WebGL. The change is applied by the render loop, without a page reload. PixiJS initialization may take longer than one frame, and the renderer can fall back if initialization or rendering fails.",
+      "reload": "no",
+      "source": "LMexpress/engine/core/app/app-menu.js"
+    },
+    {
+      "key": "highDPI",
+      "aliases": [
+        "high dpi",
+        "high dpi rendering"
+      ],
+      "description": "Changing High DPI resizes the canvas immediately. On uses the device pixel ratio capped at 2; off uses CSS-pixel resolution on desktop. Mobile uses the device ratio either way. Quality scaling can reduce the backing-store resolution further. A lower resolution may reduce GPU load but makes edges softer.",
+      "reload": "no",
+      "source": "LMexpress/engine/core/render/render-webgl-init.js"
+    },
+    {
+      "key": "mbOffscreenDistance",
+      "aliases": [
+        "multibox distance",
+        "distance arrows",
+        "offscreen distance",
+        "distance on the arrows"
+      ],
+      "related": [
+        "mbOffscreenArrows"
+      ],
+      "description": "Distance labels need off-screen Multibox arrows enabled and another Multibox player outside the screen. Turning distance on alone cannot make arrows appear.",
+      "source": "LMexpress/modules/hudhelpers.js"
+    },
+    {
+      "key": "middleMultiView",
+      "aliases": [
+        "middle camera",
+        "middle of all players",
+        "always centered camera"
+      ],
+      "related": [
+        "middleMultiViewWhenClose"
+      ],
+      "description": "Always-centered Multibox view takes precedence over the when-close switch. If always-centered is off, the when-close setting controls whether nearby players are included. Both require more than one eligible player.",
+      "source": "LMexpress/engine/core/render/render-frame.js"
+    }
+  ],
+  "presetFacts": {
+    "competitive": {
+      "label": "Competitive",
+      "values": [
+        {
+          "key": "oppColors",
+          "label": "Opponents colors",
+          "value": true
+        },
+        {
+          "key": "oppRings",
+          "label": "Opponents rings",
+          "value": true
+        },
+        {
+          "key": "virColors",
+          "label": "Viruses colors",
+          "value": true
+        },
+        {
+          "key": "splitRange",
+          "label": "Split range",
+          "value": true
+        },
+        {
+          "key": "virusesRange",
+          "label": "Viruses range",
+          "value": true
+        },
+        {
+          "key": "virMassShots",
+          "label": "Virus shots",
+          "value": true
+        },
+        {
+          "key": "showMass",
+          "label": "Show mass",
+          "value": true
+        },
+        {
+          "key": "mergeRings",
+          "label": "Merge progress rings on own cells",
+          "value": true
+        },
+        {
+          "key": "showStats",
+          "label": "Show game stats",
+          "value": true
+        },
+        {
+          "key": "showStatsFPS",
+          "label": "FPS: Frames per second",
+          "value": true
+        },
+        {
+          "key": "showStatsPPS",
+          "label": "PPS: Packets per second",
+          "value": true
+        },
+        {
+          "key": "cursorTracking",
+          "label": "Cursor tracking",
+          "value": true
+        }
+      ]
+    },
+    "battery": {
+      "label": "Battery saver",
+      "values": [
+        {
+          "key": "fpsLimit",
+          "label": "FPS limit (0 = no limit; saves battery)",
+          "value": 60
+        },
+        {
+          "key": "jellyPhisycs",
+          "label": "Jelly physics",
+          "value": false
+        },
+        {
+          "key": "videoSkins",
+          "label": "Video skins (.mp4 .webm .ogv)",
+          "value": false
+        },
+        {
+          "key": "animatedRainbowColor",
+          "label": "Animated rainbow colors",
+          "value": false
+        },
+        {
+          "key": "rainbowMapBorders",
+          "label": "Rainbow map borders",
+          "value": false
+        },
+        {
+          "key": "borderGlow",
+          "label": "Border Glow",
+          "value": false
+        },
+        {
+          "key": "virusGlow",
+          "label": "Virus Glow",
+          "value": false
+        },
+        {
+          "key": "suckAnimation",
+          "label": "Cell Eat [Sucking] Animation",
+          "value": false
+        },
+        {
+          "key": "showGhostCells",
+          "label": "Ghost cells (leaderboard players out of view, with name and skin)",
+          "value": false
+        },
+        {
+          "key": "hudBlur",
+          "label": "HUD background blur (0 = off)",
+          "value": 0
+        },
+        {
+          "key": "highDPI",
+          "label": "High DPI rendering (sharper, slower)",
+          "value": false
+        },
+        {
+          "key": "showBgSectors",
+          "label": "Show background sectors",
+          "value": false
+        }
+      ]
+    },
+    "streamer": {
+      "label": "Streamer",
+      "values": [
+        {
+          "key": "hidecountry",
+          "label": "Hide my country",
+          "value": true
+        },
+        {
+          "key": "showChat",
+          "label": "Show chat on cells",
+          "value": false
+        },
+        {
+          "key": "showChatImages",
+          "label": "Show images on chat",
+          "value": false
+        },
+        {
+          "key": "showChatVideos",
+          "label": "Show videos on chat",
+          "value": false
+        },
+        {
+          "key": "showDevConsole",
+          "label": "Show developer console",
+          "value": false
+        },
+        {
+          "key": "streamMode",
+          "label": "streamMode",
+          "value": true
+        },
+        {
+          "key": "hideSkinUrl",
+          "label": "hideSkinUrl",
+          "value": true
+        }
+      ]
+    },
+    "reducedMotion": {
+      "label": "Reduced motion",
+      "values": [
+        {
+          "key": "reducedMotion",
+          "label": "Reduced motion (no screen shake or death particles)",
+          "value": true
+        },
+        {
+          "key": "jellyPhisycs",
+          "label": "Jelly physics",
+          "value": false
+        },
+        {
+          "key": "suckAnimation",
+          "label": "Cell Eat [Sucking] Animation",
+          "value": false
+        },
+        {
+          "key": "animatedRainbowColor",
+          "label": "Animated rainbow colors",
+          "value": false
+        },
+        {
+          "key": "rainbowMapBorders",
+          "label": "Rainbow map borders",
+          "value": false
+        },
+        {
+          "key": "tweenMaxEffect",
+          "label": "3D HUD tilt (follows the mouse)",
+          "value": false
+        }
+      ]
+    },
+    "cleanHud": {
+      "label": "Clean HUD",
+      "values": [
+        {
+          "key": "showTop5",
+          "label": "Show teamboard",
+          "value": false
+        },
+        {
+          "key": "showTargeting",
+          "label": "Show targeting",
+          "value": false
+        },
+        {
+          "key": "showTime",
+          "label": "Show current time",
+          "value": false
+        },
+        {
+          "key": "showLbData",
+          "label": "Show leaderboard mass",
+          "value": false
+        },
+        {
+          "key": "top5skins",
+          "label": "Skins on teamboard",
+          "value": false
+        },
+        {
+          "key": "showStatsN16",
+          "label": "n/16: Pieces",
+          "value": false
+        },
+        {
+          "key": "showStatsWorldSize",
+          "label": "World Size",
+          "value": false
+        },
+        {
+          "key": "showStatsDecayInfo",
+          "label": "Decay Info",
+          "value": false
+        },
+        {
+          "key": "showStatsServerHz",
+          "label": "Server Hz",
+          "value": false
+        },
+        {
+          "key": "showMiniMapGuides",
+          "label": "Show minimap guides",
+          "value": false
+        },
+        {
+          "key": "showExtraMiniMapGuides",
+          "label": "Show extra minimap guides",
+          "value": false
+        }
+      ]
+    },
+    "ffa": {
+      "label": "FFA",
+      "values": [
+        {
+          "key": "oppColors",
+          "label": "Opponents colors",
+          "value": true
+        },
+        {
+          "key": "oppRings",
+          "label": "Opponents rings",
+          "value": true
+        },
+        {
+          "key": "splitRange",
+          "label": "Split range",
+          "value": true
+        },
+        {
+          "key": "virusesRange",
+          "label": "Viruses range",
+          "value": true
+        },
+        {
+          "key": "virMassShots",
+          "label": "Virus shots",
+          "value": true
+        },
+        {
+          "key": "showMass",
+          "label": "Show mass",
+          "value": true
+        },
+        {
+          "key": "mergeRings",
+          "label": "Merge progress rings on own cells",
+          "value": true
+        },
+        {
+          "key": "showTop5",
+          "label": "Show teamboard",
+          "value": false
+        },
+        {
+          "key": "showTargeting",
+          "label": "Show targeting",
+          "value": false
+        }
+      ]
+    },
+    "teams": {
+      "label": "Teams",
+      "values": [
+        {
+          "key": "showTop5",
+          "label": "Show teamboard",
+          "value": true
+        },
+        {
+          "key": "teammatesInd",
+          "label": "Teammates indicators",
+          "value": true
+        },
+        {
+          "key": "showTargeting",
+          "label": "Show targeting",
+          "value": true
+        },
+        {
+          "key": "showMiniMap",
+          "label": "Show minimap",
+          "value": true
+        },
+        {
+          "key": "showMiniMapGhostCells",
+          "label": "Show ghost cells",
+          "value": true
+        },
+        {
+          "key": "hideTeammatesNames",
+          "label": "Hide teammates names",
+          "value": false
+        },
+        {
+          "key": "oneColoredTeammates",
+          "label": "One-colored teammates",
+          "value": false
+        },
+        {
+          "key": "showChat",
+          "label": "Show chat on cells",
+          "value": true
+        }
+      ]
+    },
+    "multibox": {
+      "label": "Multibox",
+      "values": [
+        {
+          "key": "mbSwitchAfterDeath",
+          "label": "Auto-switch focus after death",
+          "value": true
+        },
+        {
+          "key": "mbAutoRespawn",
+          "label": "Background auto-respawn",
+          "value": false
+        },
+        {
+          "key": "mbInactive",
+          "label": "Inactive players",
+          "value": "move"
+        },
+        {
+          "key": "middleMultiViewWhenClose",
+          "label": "View on middle of the players (when close)",
+          "value": true
+        },
+        {
+          "key": "cameraSmoothLerp",
+          "label": "Smooth multibox camera lerp",
+          "value": true
+        }
+      ]
+    }
   }
 }
