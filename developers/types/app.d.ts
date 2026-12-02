@@ -154,6 +154,9 @@ interface LmApplication {
  * stand-in of the user getter (app-chat-upload.js); every other field unknown */
 interface LmAppUser {
     [field: string]: unknown;
+    authenticated?: unknown;
+    userId?: unknown;
+    skipBrew?: Record<string, unknown> | null;
     dna?: number;
     coins?: number;
     trophy?: number;

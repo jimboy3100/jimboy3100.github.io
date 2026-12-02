@@ -22,9 +22,9 @@ declare namespace chrome {
         const lastError: { message?: string } | undefined;
         const onInstalled: LmChromeEvent<() => void>;
         const onStartup: LmChromeEvent<() => void>;
-        /* message: whatever the sender posted (structured clone; Chrome's own typings say any too, the
-         * messaging boundary); return true to answer later with sendResponse */
-        const onMessage: LmChromeEvent<(message: any, sender: MessageSender, sendResponse: (response?: unknown) => void) => boolean>;
+        /* message: whatever the sender posted (structured clone; validated before fetch),
+         * return true to answer later with sendResponse */
+        const onMessage: LmChromeEvent<(message: unknown, sender: MessageSender, sendResponse: (response?: unknown) => void) => boolean>;
     }
     namespace declarativeNetRequest {
         function updateEnabledRulesets(options: { enableRulesetIds?: string[]; disableRulesetIds?: string[] }, callback?: () => void): void;

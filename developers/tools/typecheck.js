@@ -36,29 +36,76 @@ const DEV = path.join(__dirname, '..');
 const ROOT = path.join(DEV, '..');
 const CONFIG = path.join(DEV, 'tsconfig.check.json');
 
-/* the string literals of `type Name = 'a' | 'b';` in a .d.ts / of the first [...] after a marker in a file */
-function unionOf(file, name) {
+/* AST contract helpers: candidate-aware when `read` or pinned TypeScript is available; falls back to lexical checks only for disk-only `--contracts-only` without TS. */
+function freezeArgAst(ts, n) {
+    return n && ts.isCallExpression(n) &&
+        ts.isPropertyAccessExpression(n.expression) &&
+        ts.isIdentifier(n.expression.expression) &&
+        n.expression.expression.text === 'Object' &&
+        n.expression.name.text === 'freeze' && n.arguments.length === 1
+        ? n.arguments[0] : null;
+}
+function sortedUniqueMembers(a, label) {
+    if (!a.length || new Set(a).size !== a.length) throw new Error(label + ': empty or duplicate members');
+    return a.sort();
+}
+function unionOf(file, name, opt) {
+    const rel = 'developers/types/' + file;
+    if (opt && opt.ts) {
+        const ast = opt.ast, sf = ast.sourceAst(opt.ts, opt.read(rel), rel);
+        const d = ast.unique(ast.all(opt.ts, sf, (n) => opt.ts.isTypeAliasDeclaration(n) && n.name.text === name), name);
+        const nodes = opt.ts.isUnionTypeNode(d.type) ? d.type.types : [d.type];
+        return sortedUniqueMembers(nodes.map((n) => {
+            if (!opt.ts.isLiteralTypeNode(n) || !opt.ts.isStringLiteral(n.literal)) throw new Error(name + ': not a literal union');
+            return n.literal.text;
+        }), name);
+    }
     const m = new RegExp('type ' + name + ' = ([^;]+);').exec(fs.readFileSync(path.join(DEV, 'types', file), 'utf8'));
     return m ? (m[1].match(/'[^']*'/g) || []).map((s) => s.slice(1, -1)).sort() : [];
 }
-function arrayAfter(file, marker) {
+function arrayAfter(file, marker, opt) {
+    if (opt && opt.ts) {
+        const ast = opt.ast, sf = ast.sourceAst(opt.ts, opt.read(file), file);
+        const varName = marker.replace(/^var\s+/, '').replace(/\s*=\s*$/, '');
+        const d = ast.variableDecl(opt.ts, sf, varName);
+        const a = opt.frozen ? freezeArgAst(opt.ts, d.initializer) : d.initializer;
+        if (!a || !opt.ts.isArrayLiteralExpression(a)) throw new Error(varName + ': not expected array');
+        return sortedUniqueMembers(a.elements.map((n) => {
+            if (!opt.ts.isStringLiteral(n)) throw new Error(varName + ': not a string');
+            return n.text;
+        }), varName);
+    }
     const s = fs.readFileSync(path.join(ROOT, file), 'utf8'), i = s.indexOf(marker);
     const m = i < 0 ? null : /\[([^\]]*)\]/.exec(s.slice(i));
     return m ? (m[1].match(/'[^']*'/g) || []).map((x) => x.slice(1, -1)).sort() : [];
 }
 /* the contract checks: a list of problems (empty: ok) */
-function contracts() {
+function contracts(readFn) {
     const problems = [];
-    const stale = require('./gen-settings-types.js').check();
-    if (stale) problems.push(stale);
-    const same = (what, a, b) => { if (!a.length || a.join() !== b.join()) problems.push(what + ': ' + a.join(',') + ' (types) vs ' + b.join(',') + ' (code)'); };
-    same('LmCounterName (types/counters.d.ts) != profiler.js NAMES', unionOf('counters.d.ts', 'LmCounterName'),
-        arrayAfter('LMexpress/engine/core/world/profiler.js', 'var NAMES = '));
-    const unrecorded = unionOf('connection.d.ts', 'LmUnrecordedServerType');
-    if (!unrecorded.length) problems.push('LmUnrecordedServerType (types/connection.d.ts) not found');
-    same('LmServerType less LmUnrecordedServerType (types/connection.d.ts) != LM_REPLAY_PROTOCOLS',
-        unionOf('connection.d.ts', 'LmServerType').filter((t) => unrecorded.indexOf(t) === -1),
-        arrayAfter('LMexpress/engine/core/replay/replay-runtime.js', 'var LM_REPLAY_PROTOCOLS = '));
+    const read = typeof readFn === 'function' ? readFn : (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    let ts = null, ast = null;
+    try { ast = require('../tests/lib/source-ast.js'); ts = ast.loadCompiler(); } catch (_) { }
+    if (typeof readFn === 'function' && !ts) problems.push('contracts: pinned TypeScript compiler required for candidate reads');
+    const opt = ts ? { ts, ast, read, frozen: false } : null;
+    try {
+        const stale = require('./gen-settings-types.js').check(typeof readFn === 'function' ? { read } : undefined);
+        if (stale) problems.push(stale);
+    } catch (e) { problems.push(e.message); }
+    const same = (what, a, b) => { if (!a.length || JSON.stringify(a) !== JSON.stringify(b)) problems.push(what + ': ' + a.join(',') + ' (types) vs ' + b.join(',') + ' (code)'); };
+    try {
+        same('LmCounterName (types/counters.d.ts) != profiler.js NAMES',
+            unionOf('counters.d.ts', 'LmCounterName', opt),
+            arrayAfter('LMexpress/engine/core/world/profiler.js', 'var NAMES = ', opt));
+    } catch (e) { problems.push(e.message); }
+    try {
+        const servers = unionOf('connection.d.ts', 'LmServerType', opt);
+        const unrecorded = unionOf('connection.d.ts', 'LmUnrecordedServerType', opt);
+        if (!unrecorded.length) problems.push('LmUnrecordedServerType (types/connection.d.ts) not found');
+        if (unrecorded.some((x) => servers.indexOf(x) === -1)) problems.push('LmUnrecordedServerType (types/connection.d.ts) is not a subset of LmServerType');
+        same('LmServerType less LmUnrecordedServerType (types/connection.d.ts) != LM_REPLAY_PROTOCOLS',
+            servers.filter((t) => unrecorded.indexOf(t) === -1),
+            arrayAfter('LMexpress/engine/core/replay/replay-runtime.js', 'var LM_REPLAY_PROTOCOLS = ', opt ? { ...opt, frozen: true } : null));
+    } catch (e) { problems.push(e.message); }
     return problems;
 }
 

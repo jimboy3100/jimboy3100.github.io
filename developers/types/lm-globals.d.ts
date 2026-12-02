@@ -123,4 +123,4 @@ interface Window {
 }
 declare var defaultSettings: any;                 /* engine/core/settings/settings-theme.js */
 declare var toastr: any;                          /* vendor/toastr.min.js */
-declare function lmT(key: string, vars?: any): string;                   /* languages/lm-i18n.js */
+declare function lmT(key: string, vars?: unknown): string;                   /* languages/lm-i18n.js */

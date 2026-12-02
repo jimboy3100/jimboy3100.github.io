@@ -627,8 +627,8 @@ check('Firefox manifest: background as an event page, an add-on id, data collect
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 check('Firefox manifest: everything else unchanged', Object.keys(manifest).every(k => k === 'background' || same(manifest[k], ff[k])) && !manifest.browser_specific_settings);
 const pkg = packageFiles(path.join(__dirname, '..', '..', 'LMexpress', 'extension'), '');
-check('package: every file the manifest names, nothing Chrome writes into the folder', ['writer.js', 'texts.js', 'content.js', 'background.js', 'popup.html', 'popup.js', 'rules_legend.json', 'rules_sigmally.json', 'manifest.json', '_locales/en/messages.json'].every(f => pkg.includes(f)) &&
-    !pkg.some(f => f.startsWith('_metadata')));
+check('package: every file the manifest names, nothing Chrome writes into the folder, no .ts sources', ['writer.js', 'texts.js', 'content.js', 'background.js', 'popup.html', 'popup.js', 'rules_legend.json', 'rules_sigmally.json', 'manifest.json', '_locales/en/messages.json'].every(f => pkg.includes(f)) &&
+    !pkg.some(f => f.startsWith('_metadata') || f.endsWith('.ts')));
 const [major, minor] = manifest.version.split('.').map(Number);
 check('manifest version 1.9 or newer (the version LMexpress.js compares)', major > 1 || (major === 1 && minor >= 9));
 

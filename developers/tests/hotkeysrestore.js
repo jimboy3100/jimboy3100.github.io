@@ -6,30 +6,19 @@
  * and lmRenameOldHotkeys (LMexpress/engine/core/settings/map-settings.js) run in a vm.
  * node developers/tests/hotkeysrestore.js */
 const { readSource: _lmReadSource } = require('./lib/source-paths');
+const ast = require('./lib/source-ast');
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..', '..');
 const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+const ts = ast.loadCompiler();
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
-
-function extractFn(src, name) {
-    const i = src.indexOf('\nfunction ' + name + '(');
-    if (i < 0) throw new Error('function not found: ' + name);
-    let d = 0, k = src.indexOf('{', i);
-    for (; k < src.length; k++) {
-        const ch = src[k], nx = src[k + 1];
-        if (ch === '/' && nx === '/') { k = src.indexOf('\n', k); if (k < 0) break; continue; }
-        if (ch === '/' && nx === '*') { k = src.indexOf('*/', k + 2) + 1; continue; }
-        if (ch === "'" || ch === '"' || ch === '`') { for (k++; k < src.length && src[k] !== ch; k++) if (src[k] === '\\') k++; continue; }
-        if (ch === '{') d++;
-        else if (ch === '}' && !--d) return src.slice(i + 1, k + 1);
-    }
-    throw new Error('unbalanced function: ' + name);
-}
 
 const hkSrc = _lmReadSource('LMexpress/engine/hotkeysCommand.js');
 const themeSrc = _lmReadSource('LMexpress/engine/core/settings/settings-theme.js');
 const mapSettingsSrc = _lmReadSource('LMexpress/engine/core/settings/map-settings.js');
+const mapSettingsSf = ast.sourceAst(ts, mapSettingsSrc, 'map-settings.js');
+const hkSf = ast.sourceAst(ts, hkSrc, 'hotkeysCommand.js');
 
 /* the commands, run in a vm */
 {
@@ -90,7 +79,7 @@ const mapSettingsSrc = _lmReadSource('LMexpress/engine/core/settings/map-setting
 /* a key saved on the restored hotkey stays; one on the settings profile hotkeys or on the removed
  * enlarge minimap / precision zoom is free */
 {
-    const renameSrc = extractFn(mapSettingsSrc, 'lmRenameOldHotkeys');
+    const renameSrc = ast.functionSource(ts, mapSettingsSf, 'lmRenameOldHotkeys');
     const hk = { M: 'hk-middleMultiView', N: 'hk-bigMinimap', Z: 'hk-precisionZoom', F7: 'hk-lmProfileNext', F8: 'hk-lmProfilePrev', F9: 'hk-lmProfileUndo', W: 'hk-feed', K: 'hk-commandCentre', 'CTRL+K': 'hk-commandCentre' };
     vm.runInNewContext(renameSrc + '\nlmRenameOldHotkeys(hk);', { hk });
     check('stored keys: restored hotkey kept, removed profile, minimap, precision zoom and Command Centre keys dropped', JSON.stringify(hk) === JSON.stringify({ M: 'hk-middleMultiView', W: 'hk-feed' }));
@@ -108,24 +97,44 @@ const mapSettingsSrc = _lmReadSource('LMexpress/engine/core/settings/map-setting
 
 /* Retired Command Centre: preserve saved-data migration without a separate repository-wide suite. */
 {
-    const a = mapSettingsSrc.indexOf('var LM_EXPORT_KEYS = ['), b = mapSettingsSrc.indexOf('\n];', a);
-    check('retired Command Centre data not exported', a >= 0 && b > a &&
-        vm.runInNewContext(mapSettingsSrc.slice(a, b + 3) + '\nLM_EXPORT_KEYS.length > 5 && LM_EXPORT_KEYS.every(e => e.key !== "lmCommandCentre");'));
+    const exportKeysSrc = ast.variableSource(ts, mapSettingsSf, 'LM_EXPORT_KEYS');
+    check('retired Command Centre data not exported',
+        vm.runInNewContext(exportKeysSrc + '\nLM_EXPORT_KEYS.length > 5 && LM_EXPORT_KEYS.every(e => e.key !== "lmCommandCentre");'));
     const loader = read('LMexpress/engine/core/loader/feature-loaders.js');
-    const m = /try \{ localStorage\.removeItem\('lmCommandCentre'\); \} catch \(e\) \{ \}/.exec(loader);
-    check('startup removes retired Command Centre data', !!m);
-    if (m) {
-        const store = { lmCommandCentre: '{}', ogarioSettings: '{}' };
-        vm.runInNewContext(m[0], { localStorage: { removeItem(k) { delete store[k]; } } });
-        check('old stars removed, other saved settings kept', !('lmCommandCentre' in store) && store.ogarioSettings === '{}');
-        let err;
-        try { vm.runInNewContext(m[0], { get localStorage() { throw Error('blocked'); } }); } catch (e) { err = e; }
-        check('blocked storage: old cleanup is safe', !err);
-    }
+    const loaderSf = ast.sourceAst(ts, loader, 'feature-loaders.js');
+    const cleanup = ast.unique(ast.all(ts, loaderSf, n => ts.isTryStatement(n) &&
+        ast.all(ts, n.tryBlock, c => ts.isCallExpression(c) &&
+            ast.prop(ts, c.expression, 'localStorage', 'removeItem') &&
+            c.arguments.length === 1 && ast.str(ts, c.arguments[0], 'lmCommandCentre')).length === 1
+    ), 'retired Command Centre cleanup');
+    const cleanupCode = ast.slice(loaderSf, cleanup);
+    check('startup removes retired Command Centre data', !!cleanupCode);
+    const store = { lmCommandCentre: '{}', ogarioSettings: '{}' };
+    vm.runInNewContext(cleanupCode, { localStorage: { removeItem(k) { delete store[k]; } } });
+    check('old stars removed, other saved settings kept', !('lmCommandCentre' in store) && store.ogarioSettings === '{}');
+    let err;
+    try { vm.runInNewContext(cleanupCode, { get localStorage() { throw Error('blocked'); } }); } catch (e) { err = e; }
+    check('blocked storage: old cleanup is safe', !err);
     const translations = read('developers/i18n/src/modules.json') + read('developers/i18n/src/settings.json') + read('languages/lm-en.js');
-    check('retired Command Centre option and translations absent', !/\n\s+commandCentreBar:/.test(mapSettingsSrc) && !/modules\.commandcentre\.|settings\.(hk-)?commandCentre/.test(translations));
+    const optHit = ast.all(ts, mapSettingsSf, n => ts.isPropertyAssignment(n) &&
+        (ast.ident(ts, n.name, 'commandCentreBar') || ast.str(ts, n.name, 'commandCentreBar')));
+    check('retired Command Centre option and translations absent', !optHit.length && !/modules\.commandcentre\.|settings\.(hk-)?commandCentre/.test(translations));
+    const toggleCalls = ast.all(ts, hkSf, n => ts.isCallExpression(n) &&
+        ts.isPropertyAccessExpression(n.expression) && ast.ident(ts, n.expression.name, 'toggle') &&
+        (ast.ident(ts, n.expression.expression, 'LMSmallTools') || ast.prop(ts, n.expression.expression, 'window', 'LMSmallTools')) &&
+        n.arguments.length >= 1 && ast.str(ts, n.arguments[0], 'screenshot'));
+    const radialCalls = [];
+    const hkCtx = {
+        console, Object, String, Array, JSON, Math, lmT: k => k, textLanguage: {}, chatCommand: {}, toastr: { info() { } },
+        defaultmapsettings: {}, application: { syncHotkeyOption() { } }, $: () => ({ toggle() { }, trigger() { }, val() { return ''; } }),
+        LMSmallTools: { toggle(x) { radialCalls.push(x); } }
+    };
+    hkCtx.window = hkCtx;
+    vm.runInNewContext(hkSrc, hkCtx);
+    const radialCmd = hkCtx.hotkeysCommand['hk-radialEditor'];
+    if (radialCmd && typeof radialCmd.keyDown === 'function') radialCmd.keyDown();
     check('Radial editor retains hotkey; removed screenshot window hotkey stays absent',
-        /'hk-radialEditor': \{[\s\S]{0,300}LMSmallTools\.toggle\('radial'\)/.test(hkSrc) && !/LMSmallTools\.toggle\('screenshot'\)/.test(hkSrc));
+        radialCalls.length === 1 && radialCalls[0] === 'radial' && !toggleCalls.length);
 }
 
 console.log(fail ? fail + ' FAILED' : 'all hotkey restore checks passed');

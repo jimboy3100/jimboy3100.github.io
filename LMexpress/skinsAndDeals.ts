@@ -1,0 +1,99 @@
+// @ts-check
+/* skinsAndDeals.js — Thin bootloader for LMexpress/modules/shop/*.
+ *
+ * Preserves public URL contract (https://www.legendmod.ml/LMexpress/skinsAndDeals.js)
+ * used by extensions, userscripts, and lazy-loading from play.html via BeforeSpecialDeals().
+ *
+ * - On LMexpress.html, all shop modules are preloaded before LMexpress.js; calling or loading
+ *   this bootloader initializes the CDN environment and opens SpecialDeals() immediately.
+ * - On play.html (where only core LMexpress modules were queued by LMexpress.js), it dynamically
+ *   loads the shop modules in strict dependency order (async = false) and opens the modal once loaded.
+ */
+(function () {
+    'use strict';
+
+    /* Early fallback so inline onclick="window.closeSpecialShopModal()" never throws. */
+    window.closeSpecialShopModal = window.closeSpecialShopModal || function () {
+        var modal = document.getElementById('specialShopModal');
+        if (modal) modal.remove();
+        var backdrop = document.querySelector('.modal-backdrop');
+        if (backdrop) backdrop.remove();
+        if (document.body) document.body.classList.remove('modal-open');
+    };
+
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ ((window.LM = window.LM || {}) as LmShopModules);
+    LM.shop = LM.shop || {};
+
+    if (LM.shop._modalReady && typeof LM.shop.bootstrap === 'function') {
+        LM.shop.bootstrap();
+        return;
+    }
+
+    var SHOP_MODULES = [
+        ['utils/_namespace.js',           '_lmNamespaceLoaded'],
+        ['utils/html-escape.js',          '_lmEscapeHtmlLoaded'],
+        ['auth/auth.js',                  '_lmAuthModuleLoaded'],
+        ['shop/shop-modal-factory.js',    '_lmShopModalFactoryLoaded'],
+        ['shop/shop-button-helpers.js',   '_lmShopButtonHelpersLoaded'],
+        ['shop/shop-deal-card.js',        '_lmShopDealCardLoaded'],
+        ['shop/shop-loader.js',           '_lmShopLoaderLoaded'],
+        ['shop/skin-config-resolver.js',  '_lmSkinConfigResolverLoaded'],
+        ['shop/shop-theme.js',            '_lmShopThemeLoaded'],
+        ['shop/shop-i18n.js',             '_lmShopI18nLoaded'],
+        ['shop/deal-utils.js',            '_lmDealUtilsLoaded'],
+        ['shop/shop-image-loader.js',     '_lmShopImageLoaderLoaded'],
+        ['shop/skin-ownership.js',        '_lmSkinOwnershipLoaded'],
+        ['shop/deal-skin-helpers.js',     '_lmDealSkinHelpersLoaded'],
+        ['shop/skin-discovery.js',        '_lmSkinDiscoveryLoaded'],
+        ['shop/shop-balance.js',          '_lmShopBalanceLoaded'],
+        ['shop/shop-promo.js',            '_lmShopPromoLoaded'],
+        ['shop/skin-equip.js',            '_lmSkinEquipLoaded'],
+        ['shop/shop-config-validation.js','_lmShopConfigValidationLoaded'],
+        ['shop/shop-payment.js',          '_lmShopPaymentLoaded'],
+        ['shop/skin-grid-helpers.js',     '_lmSkinGridHelpersLoaded'],
+        ['shop/shop-buy-skin.js',         '_lmShopBuySkinLoaded'],
+        ['shop/shop-deals-grid.js',       '_lmShopDealsGridLoaded'],
+        ['shop/shop-config-loader.js',    '_lmShopConfigLoaderLoaded'],
+        ['shop/skin-shop-core.js',        '_lmSkinShopCoreLoaded'],
+        ['shop/shop-auth-state.js',       '_lmShopAuthStateLoaded'],
+        ['shop/shop-uploader.js',         '_lmShopUploaderLoaded'],
+        ['shop/shop-modal.js',            '_lmShopModalLoaded']
+    ];
+
+    window._lmShopAutoOpenOnLoad = true;
+
+    var base = 'https://www.legendmod.ml/LMexpress/modules/';
+    var ver = '';
+    try {
+        /* a classic <script> (this file), never an SVG script */
+        var cs = /** @type {HTMLScriptElement | null} */ ((document.currentScript) as HTMLScriptElement | null);
+        if (!cs || !cs.src) {
+            var scripts = document.scripts || [];
+            for (var i = scripts.length - 1; i >= 0; i--) {
+                if (/\/skinsAndDeals\.js(?:[?#]|$)/i.test(scripts[i].src || '')) {
+                    cs = scripts[i];
+                    break;
+                }
+            }
+        }
+        if (cs && cs.src) {
+            var qIdx = cs.src.indexOf('?');
+            var clean = qIdx >= 0 ? cs.src.slice(0, qIdx) : cs.src;
+            ver = qIdx >= 0 ? cs.src.slice(qIdx) : '';
+            base = clean.replace(/[^/]*$/, '') + 'modules/';
+        }
+    } catch (e) {}
+
+    var head = document.head || document.documentElement;
+    for (var m = 0; m < SHOP_MODULES.length; m++) {
+        var entry = SHOP_MODULES[m];
+        if (window[entry[1]]) continue;
+        var s = document.createElement('script');
+        s.async = false;
+        s.type = 'text/javascript';
+        s.src = base + entry[0] + ver;
+        head.appendChild(s);
+    }
+})();

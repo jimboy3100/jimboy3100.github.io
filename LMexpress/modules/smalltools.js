@@ -24,7 +24,7 @@
 
     /** @param {unknown} o @param {string} k */
     function own(o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
-    /** @param {unknown} o */
+    /** @param {unknown} o @returns {o is Record<string, unknown>} */
     function isObj(o) { return !!o && typeof o === 'object' && !Array.isArray(o); }
 
     /* Texts from the language packs (developers/i18n/src, keys modules.smalltools.*): the chosen
@@ -45,7 +45,7 @@
     var RADIAL_SKIP = { 'hk-radialMenu': 1 };
 
     /* the stored ring: up to 8 distinct hotkey ids; exists(id) drops commands that are gone */
-    /** @param {any} raw stored JSON (lmRadialMenu) or the editor's values, checked below @param {(id: string) => boolean} [exists] @returns {string[]} */
+    /** @param {unknown} raw stored JSON (lmRadialMenu) or the editor's values, checked below @param {(id: string) => boolean} [exists] @returns {string[]} */
     function cleanRadial(raw, exists) {
         var list = isObj(raw) && Array.isArray(raw.items) ? raw.items : (Array.isArray(raw) ? raw : []);
         var out = [], seen = /** @type {Record<string, number>} */ ({});
@@ -126,7 +126,7 @@
         return s;
     }
 
-    /** @param {any} raw stored JSON (lmSmallTools), checked by isObj @returns {StShotOpts} */
+    /** @param {unknown} raw stored JSON (lmSmallTools), checked by isObj @returns {StShotOpts} */
     function cleanShotOpts(raw) {
         return { lb: isObj(raw) && raw.lb === true, map: isObj(raw) && raw.map === true };
     }

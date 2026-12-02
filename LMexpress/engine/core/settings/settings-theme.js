@@ -145,7 +145,7 @@
             var app = this;
             $(id + ' .' + name + '-picker').colorpicker({
                 'format': format
-            }).on('changeColor.colorpicker', /** @param {any} evt the colorpicker event (vendor plugin) */ function (evt) {
+            }).on('changeColor.colorpicker', /** @param {{ color: { toHex(): string, toRGB(): { r: number, g: number, b: number, a: number } } }} evt the colorpicker event (vendor plugin) */ function (evt) {
                 if (format === 'rgba') {
                     var color = evt.color.toRGB();
                     defaultSettings[name] = 'rgba(' + color['r'] + ',' + color['g'] + ',' + color['b'] + ',' + color['a'] + ')';

@@ -12,12 +12,12 @@
     /** @type {LmModules} */ var LM = window.LM = window.LM || {};
     LM.voice = LM.voice || {};
 
-    /** @param {string} k @param {any} [v] lmT vars (any, as lmT) */
+    /** @param {string} k @param {LmShopI18nVars} [v] */
     function _lmvoT(k, v) {
         return window.lmT ? window.lmT(k, v) : String(k);
     }
 
-    /** @param {string} k @param {any} [v] lmT vars (any, as lmT) */
+    /** @param {string} k @param {LmShopI18nVars} [v] */
     function _lmvoE(k, v) {
         return String(_lmvoT(k, v))
             .replace(/&/g, '&amp;')
@@ -51,7 +51,7 @@
         cfg.lang = localStorage.getItem('lang');
         if (cfg.lang == null) cfg.lang = 'en-US';
 
-        $('#message-box').mousedown(/** @param {any} e a jQuery event (untyped library) */ function (e) {
+        $('#message-box').mousedown(/** @param {{ target: EventTarget | null, stopPropagation(): void, preventDefault(): void }} e */ function (e) {
             e.stopPropagation();
             if (!$(e.target).is('input, textarea, select')) e.preventDefault();
         });
@@ -63,7 +63,7 @@
 
         window.SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         /** the browser's SpeechRecognition (not in lib.dom); its events are untyped too
-         * @typedef {{ lang: string, start(): void, abort(): void, addEventListener(type: string, fn: (event: any) => void, capture: boolean): void }} LmSpeechRecognition */
+         * @typedef {{ lang: string, start(): void, abort(): void, addEventListener(type: "result", fn: (event: { results: { item(index: number): { item(index: number): { transcript: string } } } }) => void, capture: boolean): void, addEventListener(type: "end", fn: () => void, capture: boolean): void, addEventListener(type: "error", fn: (event: { error: string }) => void, capture: boolean): void }} LmSpeechRecognition */
         /** @type {LmSpeechRecognition | undefined} */
         var recognition;
         var recognitionRunning = false;

@@ -87,7 +87,7 @@ interface Window {
 
 /* ------------------------------------------------------------------ page globals used by bare name
  * ($, application, userid: config.d.ts; _lmxT: shop.d.ts; lmThemeEffective: theme-presets.js) */
-declare function _lmxE(k: string, v?: any): string;  /* modules/i18n/i18n-bridge.js (escaped _lmxT) */
+declare function _lmxE(k: string, v?: unknown): string; /* modules/i18n/i18n-bridge.js (escaped _lmxT) */
 declare function _lmEscHtml(value: unknown): string; /* modules/utils/html-escape.js */
 declare function _lmOnLegendWebsite(): boolean;      /* modules/boot/boot-state.js */
 declare function populateLibConfig(): void;          /* modules/shop/deal-utils.js */
@@ -111,7 +111,7 @@ declare var Switchery: any;                          /* vendor/switchery.min.js:
  * LmModules['auth'] (Record<string, unknown> | undefined) is allowed: `/** @type {LmAuthApi} *\/ (LM.auth)` */
 type LmAuthApi = {
     /* application.user, else legendmod.user, else {} (untyped engine objects) */
-    getAppUser(): any;
+    getAppUser(): LmAppUser;
     getNormalizedUID(): string;
     isLoggedIn(): boolean;
     hasValidUID(): boolean;
@@ -154,9 +154,9 @@ type HeCore = {
     COMPONENTS: HeComp[]; KEY: string; MAX_LAYOUTS: number; NAME_MAX: number; S_MIN: number; S_MAX: number; GRIDS: number[];
     cleanName(s: unknown): string;
     /* e, c, raw: untrusted (storage, scripts), checked field by field */
-    cleanEntry(e: any): HeEntry | null;
-    cleanComps(c: any): HeComps;
-    cleanStore(raw: any): HeStore;
+    cleanEntry(e: unknown): HeEntry | null;
+    cleanComps(c: unknown): HeComps;
+    cleanStore(raw: unknown): HeStore;
     findIndex(list: ReadonlyArray<{ name: string }>, name: unknown): number;
     visualPos(e: HePlaced, w: number, h: number, view: HeView): { left: number; top: number };
     entryFromRect(r: HeRect, view: HeView, s: unknown): HePlaced;
@@ -189,7 +189,7 @@ type HeApi = {
     get(name: unknown): HeLayout | null;
     prefs(): HePrefs;
     /* p: from the editor or a script; each field is checked before use */
-    setPrefs(p: any): boolean;
+    setPrefs(p: unknown): boolean;
     applyLayout(name: string | null | undefined, quiet?: boolean): boolean;
     saveLayout(name: unknown, c: unknown): string;
     deleteLayout(name: unknown): boolean;

@@ -275,7 +275,7 @@
         var time = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
         try { a.displayChatMessage(time, 101, plId, (name || 'Unnamed') + ': ' + text); } catch (e) { }
     }
-    /** @param {any} data a socket message (any: server data, an ArrayBuffer checked here) */
+    /** @param {ArrayBuffer} data a binary socket message (server data) */
     function onMessage(data) {
         if (Object.prototype.toString.call(data) !== '[object ArrayBuffer]' || !data.byteLength) return;
         var r = new Reader(data);

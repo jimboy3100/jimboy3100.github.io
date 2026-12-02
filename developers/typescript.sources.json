@@ -216,6 +216,174 @@
     {
       "source": "LMexpress/modules/shop/skin-ownership.ts",
       "output": "LMexpress/modules/shop/skin-ownership.js"
+    },
+    {
+      "source": "LMexpress/engine/anti.ts",
+      "output": "LMexpress/engine/anti.js"
+    },
+    {
+      "source": "LMexpress/engine/captcha.ts",
+      "output": "LMexpress/engine/captcha.js"
+    },
+    {
+      "source": "LMexpress/engine/core/agar-config/config-evaluators.ts",
+      "output": "LMexpress/engine/core/agar-config/config-evaluators.js"
+    },
+    {
+      "source": "LMexpress/engine/core/multibox/mb-camera-hud.ts",
+      "output": "LMexpress/engine/core/multibox/mb-camera-hud.js"
+    },
+    {
+      "source": "LMexpress/engine/core/multibox/mb-ghosts.ts",
+      "output": "LMexpress/engine/core/multibox/mb-ghosts.js"
+    },
+    {
+      "source": "LMexpress/engine/core/multibox/mb-players.ts",
+      "output": "LMexpress/engine/core/multibox/mb-players.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-webgl-init.ts",
+      "output": "LMexpress/engine/core/render/render-webgl-init.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/world-state.ts",
+      "output": "LMexpress/engine/core/world/world-state.js"
+    },
+    {
+      "source": "LMexpress/engine/hotkeysCommand.ts",
+      "output": "LMexpress/engine/hotkeysCommand.js"
+    },
+    {
+      "source": "LMexpress/engine/mergetimer.ts",
+      "output": "LMexpress/engine/mergetimer.js"
+    },
+    {
+      "source": "LMexpress/engine/ogario.v4.master.regionobj.ts",
+      "output": "LMexpress/engine/ogario.v4.master.regionobj.js"
+    },
+    {
+      "source": "LMexpress/engine/wasm_cells.ts",
+      "output": "LMexpress/engine/wasm_cells.js"
+    },
+    {
+      "source": "LMexpress/engine/wasm_quadtree.ts",
+      "output": "LMexpress/engine/wasm_quadtree.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-buy-skin.ts",
+      "output": "LMexpress/modules/shop/shop-buy-skin.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-payment.ts",
+      "output": "LMexpress/modules/shop/shop-payment.js"
+    },
+    {
+      "source": "LMexpress/modules/skins/animated-skins.ts",
+      "output": "LMexpress/modules/skins/animated-skins.js"
+    },
+    {
+      "source": "LMexpress/shop/shop.ts",
+      "output": "LMexpress/shop/shop.js"
+    },
+    {
+      "source": "LMexpress/skinsAndDeals.ts",
+      "output": "LMexpress/skinsAndDeals.js"
+    },
+    {
+      "source": "LMexpress/utils/DiscordSIP.user.ts",
+      "output": "LMexpress/utils/DiscordSIP.user.js"
+    },
+    {
+      "source": "LMexpress/utils/LanguagePackHandler.ts",
+      "output": "LMexpress/utils/LanguagePackHandler.js"
+    },
+    {
+      "source": "LMexpress/utils/LcHistory/LcHistoryBanner.ts",
+      "output": "LMexpress/utils/LcHistory/LcHistoryBanner.js"
+    },
+    {
+      "source": "LMexpress/utils/legendformIframe.ts",
+      "output": "LMexpress/utils/legendformIframe.js"
+    },
+    {
+      "source": "LMexpress/utils/legendhelper.ts",
+      "output": "LMexpress/utils/legendhelper.js"
+    },
+    {
+      "source": "LMexpress/modules/theme/modal-chrome.ts",
+      "output": "LMexpress/modules/theme/modal-chrome.js"
+    },
+    {
+      "source": "LMexpress/modules/userscripts/userscripts.ts",
+      "output": "LMexpress/modules/userscripts/userscripts.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-helpers.ts",
+      "output": "LMexpress/engine/core/app/app-helpers.js"
+    },
+    {
+      "source": "LMexpress/modules/chat/chat-embeds.ts",
+      "output": "LMexpress/modules/chat/chat-embeds.js"
+    },
+    {
+      "source": "LMexpress/modules/auth/auth.ts",
+      "output": "LMexpress/modules/auth/auth.js"
+    },
+    {
+      "source": "LMexpress/modules/profile/profile-stats.ts",
+      "output": "LMexpress/modules/profile/profile-stats.js"
+    },
+    {
+      "source": "LMexpress/modules/profile/profile-sync.ts",
+      "output": "LMexpress/modules/profile/profile-sync.js"
+    },
+    {
+      "source": "LMexpress/engine/core/ui/server-browser.ts",
+      "output": "LMexpress/engine/core/ui/server-browser.js"
+    },
+    {
+      "source": "LMexpress/modules/theme/theme-data.ts",
+      "output": "LMexpress/modules/theme/theme-data.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-uploader.ts",
+      "output": "LMexpress/modules/shop/shop-uploader.js"
+    },
+    {
+      "source": "LMexpress/extension/background.ts",
+      "output": "LMexpress/extension/background.js"
+    },
+    {
+      "source": "LMexpress/extension/popup.ts",
+      "output": "LMexpress/extension/popup.js"
+    },
+    {
+      "source": "LMexpress/extension/writer.ts",
+      "output": "LMexpress/extension/writer.js"
+    },
+    {
+      "source": "LMexpress/modules/ui/popup-queue.ts",
+      "output": "LMexpress/modules/ui/popup-queue.js"
+    },
+    {
+      "source": "LMexpress/engine/skinresolver.ts",
+      "output": "LMexpress/engine/skinresolver.js"
+    },
+    {
+      "source": "LMexpress/modules/i18n/i18n-bridge.ts",
+      "output": "LMexpress/modules/i18n/i18n-bridge.js"
+    },
+    {
+      "source": "LMexpress/modules/notifications.ts",
+      "output": "LMexpress/modules/notifications.js"
+    },
+    {
+      "source": "LMexpress/modules/settings/settings-io.ts",
+      "output": "LMexpress/modules/settings/settings-io.js"
+    },
+    {
+      "source": "LMexpress/modules/hudeditor.ts",
+      "output": "LMexpress/modules/hudeditor.js"
     }
   ]
 }

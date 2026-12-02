@@ -877,9 +877,9 @@
             $('<button type="button"></button>').attr('data-tab', t).text(tx(TABS[t])).appendTo(tabs);
         });
         $('<div class="lm-tw-body"></div>').appendTo(win);
-        win.on('click', '.lm-tw-x', /** @param {any} e a jQuery event (untyped library) */ function (e) { e.preventDefault(); close(); });
+        win.on('click', '.lm-tw-x', /** @param {{ preventDefault(): void }} e */ function (e) { e.preventDefault(); close(); });
         tabs.on('click', 'button', /** @this {HTMLElement} */ function () { tab = $(this).attr('data-tab'); pending = null; render(); return false; });
-        win.on('click', '[data-act]', /** @this {HTMLElement} @param {any} e a jQuery event (untyped library) */ function (e) {
+        win.on('click', '[data-act]', /** @this {HTMLElement} @param {{ preventDefault(): void }} e */ function (e) {
             e.preventDefault();
             act($(this).attr('data-act'), $(this).attr('data-id'));
         }).on('change', 'select[data-field]', /** @this {HTMLSelectElement} */ function () {
@@ -951,7 +951,7 @@
         $('<span class="lm-tw-pv-left"></span>').text(tx('revertsIn', Math.ceil(PREVIEW_MS / 1000))).appendTo(b);
         $('<button type="button" class="lm-tw-btn lm-tw-go" data-pv="keep"></button>').text(tx('keep')).appendTo(b);
         $('<button type="button" class="lm-tw-btn" data-pv="revert"></button>').text(tx('revert')).appendTo(b);
-        b.on('click', '[data-pv]', /** @this {HTMLElement} @param {any} e a jQuery event (untyped library) */ function (e) {
+        b.on('click', '[data-pv]', /** @this {HTMLElement} @param {{ preventDefault(): void }} e */ function (e) {
             e.preventDefault();
             endPreview($(this).attr('data-pv') === 'keep');
         });

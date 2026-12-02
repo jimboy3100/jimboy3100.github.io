@@ -1987,7 +1987,7 @@ window.getAgarPotionInfo =
 
 
 window.getAgarPremiumPotionInfo =
-    /** @param {unknown} potionId */
+    /** @param {unknown} potionId @returns {LmPremiumPotionInfo | null} */
     function (potionId) {
         var id = String(potionId || '').trim();
         if (!id) return null;
@@ -2057,7 +2057,7 @@ window.getAgarPremiumPotionCatalog =
         var index = window.getAgarConfigIndex();
         if (!index || !index.shopPotionByProductId) return [];
 
-        /** @type {any[]} the potion infos (built from the server config) */
+        /** @type {LmPremiumPotionInfo[]} the potion infos (built from the server config) */
         var result = [];
 
         Object.keys(index.shopPotionByProductId).forEach(function (productId) {

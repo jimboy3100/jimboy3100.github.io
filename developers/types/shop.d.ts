@@ -42,9 +42,9 @@ interface LmShopUsesUi {
     createStoreHeader(opts: LmShopStoreHeaderOptions): HTMLDivElement;
     restoreWhenPurchaseSettled(purchaseId: string | number, restore: () => void): void;
 }
-/* auth/auth.js; getAppUser: application.user / legendmod.user (page objects, any) or {} */
+/* auth/auth.js; getAppUser: application.user / legendmod.user (LmAppUser) or {} */
 interface LmShopUsesAuth {
-    getAppUser(): any;
+    getAppUser(): LmAppUser;
     isLoggedIn(): boolean;
     hasValidUID(): boolean;
 }
@@ -124,6 +124,13 @@ type LmOwnedSkinsMap = Record<string, LmOwnedSkinItem | null | undefined>;
 
 /* ---- LM.shop ---- */
 /* shop-uploader.js: the PNG8 encoder (UPNG in a worker, else on the page) */
+interface LmAgarPngEncoder {
+    encode(buffers: ArrayBufferLike[], width: number, height: number, colors: number): ArrayBuffer;
+}
+interface LmAgarWebpackRequire {
+    (id: number | string): unknown;
+    m: Record<string, unknown>;
+}
 interface LmPng8Job { resolve: (png: Uint8Array) => void; reject: (error: Error) => void; timeout: number; }
 /* _lmPNG8Fatal: the worker cannot work here (encode on the page from now on) */
 type LmPng8Error = Error & { _lmPNG8Fatal?: boolean };
@@ -315,8 +322,8 @@ interface LmShop {
      * onConfirm runs only after Confirm */
     _showDealBuyConfirmationModal?: (title: string, priceLabel: string | null, onConfirm: () => void, headerText?: string) => void;
     /* shop-uploader.js: the upload tab (a 512x512 PNG8 for agar.io's custom skins) */
-    getOfficialAgarUPNG?: () => any;
-    ensureAgarUPNG?: () => Promise<any>;
+    getOfficialAgarUPNG?: () => LmAgarPngEncoder | null;
+    ensureAgarUPNG?: () => Promise<LmAgarPngEncoder>;
     validateAgarPNG8?: (pngBytes: unknown) => LmPng8Check;
     processSkinImageToModal?: (src: string) => void;
     bindShopUploaderEvents?: () => void;

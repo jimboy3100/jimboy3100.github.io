@@ -30,7 +30,7 @@ function packageFiles(dir, prefix) {
         if (name.startsWith('.') || name === '_metadata') continue;
         const full = path.join(dir, name), rel = prefix ? prefix + '/' + name : name;
         if (fs.statSync(full).isDirectory()) out = out.concat(packageFiles(full, rel));
-        else out.push(rel);
+        else if (!name.endsWith('.ts')) out.push(rel);
     }
     return out;
 }

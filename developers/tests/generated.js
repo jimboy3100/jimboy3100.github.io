@@ -39,14 +39,21 @@ check('every file marked as generated belongs to a generator (' + marked.length 
 
 const changed = all ? null : changedFiles(ROOT, base);
 const since = changed && changed.fallback ? 'HEAD (no merge base with ' + base + ')' : base;
+const nativeId = 'native-typescript-classic';
+const manifestPath = path.join(ROOT, 'developers/typescript.sources.json');
+const hasNativeManifest = fs.existsSync(manifestPath);
+const nativeEntries = cfg.generators.filter((g) => g.id === nativeId);
+check('native TS manifest and registry agree', nativeEntries.length === (hasNativeManifest ? 1 : 0));
 for (const g of cfg.generators) {
+    const native = g.id === nativeId;
     const own = marked.filter((f) => owner(f) === g).map((f) => f.path);
-    const exists = own.length > 0 || g.outputs.some((o) => !/[*?]/.test(o) && o !== 'play.html' && fs.existsSync(path.join(ROOT, o)));
+    const missingNative = native && g.outputs.some((o) => !fs.existsSync(path.join(ROOT, o)));
+    const exists = (native && hasNativeManifest) || own.length > 0 || g.outputs.some((o) => !/[*?]/.test(o) && o !== 'play.html' && fs.existsSync(path.join(ROOT, o)));
     if (!exists) { console.log('-    ' + g.id + ': no output in this checkout'); continue; }
     if (!g.check) { check(g.id + ': has a compare-only command', false, g.fix); continue; }
     const touch = globMatcher(g.outputs.concat(g.inputs));
     const hit = changed && changed.filter((p) => touch(p) || own.indexOf(p) !== -1);
-    if (changed && !hit.length) { console.log('-    ' + g.id + ': inputs and outputs unchanged since ' + since + ' (--all runs it)'); continue; }
+    if (changed && !hit.length && !missingNative && !(native && !hasNativeManifest)) { console.log('-    ' + g.id + ': inputs and outputs unchanged since ' + since + ' (--all runs it)'); continue; }
     const script = path.join(ROOT, g.check[0]);
     if (!fs.existsSync(script) || (g.needs && !fs.existsSync(path.join(ROOT, g.needs)))) {
         check(g.id + ': generator available', false, (fs.existsSync(script) ? g.needs + ' is missing' : g.check[0] + ' is missing') + ': ' + g.fix);
