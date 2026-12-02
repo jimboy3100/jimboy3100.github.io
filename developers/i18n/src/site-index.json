@@ -7564,5 +7564,53 @@
   },
   "site.index.assistantSeparateQuestions": {
     "en": "I will answer each question separately from the available documentation."
+  },
+  "site.index.assistantHeaderSubtitle": {
+    "en": "Official knowledge • Local answers"
+  },
+  "site.index.assistantPrivacyLocal": {
+    "en": "Questions stay in this browser"
+  },
+  "site.index.assistantPopularTopics": {
+    "en": "Popular topics"
+  },
+  "site.index.assistantRelatedTopics": {
+    "en": "Related topics"
+  },
+  "site.index.assistantPlayerCount": {
+    "en": "Player limit"
+  },
+  "site.index.assistantController": {
+    "en": "Gamepad controls"
+  },
+  "site.index.assistantThemes": {
+    "en": "Theme Workshop"
+  },
+  "site.index.assistantMoreDetails": {
+    "en": "Continue reading"
+  },
+  "site.index.assistantCopy": {
+    "en": "Copy"
+  },
+  "site.index.assistantCopied": {
+    "en": "Copied"
+  },
+  "site.index.assistantCopyFailed": {
+    "en": "Could not copy"
+  },
+  "site.index.assistantRetry": {
+    "en": "Try again"
+  },
+  "site.index.assistantVersionMod": {
+    "en": "Legend Mod"
+  },
+  "site.index.assistantVersionExtension": {
+    "en": "Legend Express"
+  },
+  "site.index.assistantVersionGame": {
+    "en": "Expanding Land"
+  },
+  "site.index.assistantDocumentedVersion": {
+    "en": "This is the version recorded in the source below, not a live release check."
   }
 }
