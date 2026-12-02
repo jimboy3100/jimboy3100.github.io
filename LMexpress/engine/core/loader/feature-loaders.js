@@ -191,8 +191,20 @@
             /** @type {{ url: string | undefined, state: LmFeatureState, promise?: Promise<void>, el?: HTMLScriptElement }} */
             var n = feats[id] = { url: url || (f && f.url), state: 'loading' };
             n.promise = new Promise(/** @param {(value?: void) => void} resolve */ function (resolve, reject) {
-                var fail = function () { n.state = 'failed'; reject(new Error('[LM] ' + id + ' did not load')); };
-                try { n.el = L.script(n.url || '', false, function () { n.state = 'loaded'; resolve(); }, fail); } catch (e) { fail(); }
+                /** @param {boolean} ok */
+                function finish(ok) {
+                    if (feats[id] !== n || n.state !== 'loading') return;
+                    n.state = ok ? 'loaded' : 'failed';
+                    if (n.el) n.el.onload = n.el.onerror = null;
+                    if (ok) resolve();
+                    else reject(new Error('[LM] ' + id + ' did not load'));
+                }
+                if (typeof n.url !== 'string' || !n.url.trim()) { finish(false); return; }
+                try {
+                    n.el = L.script(n.url, false, function () { finish(true); }, function () { finish(false); });
+                    // Also cover a synchronous completion from a compatibility loader.
+                    if (/** @type {LmFeatureState} */ (n.state) !== 'loading') n.el.onload = n.el.onerror = null;
+                } catch (e) { finish(false); }
             });
             n.promise.catch(function () { });
             return n.promise;
@@ -245,18 +257,24 @@
     function lazy(load, ready, run, failKey) {
         /** @type {Array<[string, unknown]> | null} */
         var queue = null;
+        function failed() {
+            queue = null;
+            if (window.toastr) toastr.error(lmT(failKey));
+        }
         return function (action, arg) {
-            if (ready()) return run(action, arg);
             if (queue) { queue.push([action, arg]); return undefined; }
+            if (ready()) return run(action, arg);
             queue = [[action, arg]];
-            load().then(function () {
-                var q = queue || [];
-                queue = null;
-                if (ready()) q.forEach(function (a) { run(a[0], a[1]); });
-            }, function () {
-                queue = null;
-                if (window.toastr) toastr.error(lmT(failKey));
-            });
+            try {
+                Promise.resolve(load()).then(function () {
+                    var q = queue || [];
+                    queue = null;
+                    // A script load event is not proof its public API initialized.
+                    // Do not re-execute a partially initialized script automatically.
+                    if (!ready()) { failed(); return; }
+                    q.forEach(function (a) { run(a[0], a[1]); });
+                }).catch(failed);
+            } catch (e) { failed(); }
             return undefined;
         };
     }

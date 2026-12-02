@@ -119,5 +119,44 @@ function make(present) {
   check('no TweenMax: TweenMaxLM does nothing', !tilt);
 }
 
+/* Shared fallback completion is terminal and releases all waiters. */
+{
+  const t = make({ perfectScrollbar: true, toastr: true, Switchery: true });
+  const result = [], load = t.win._lmLibGuardLoad;
+  load('fixture.js', ok => {
+    result.push(['first', ok]);
+    load('fixture.js', value => result.push(['nested', value]));
+  });
+  load('fixture.js', ok => result.push(['second', ok]));
+  const tag = t.appended[0], late = tag.onload;
+  late({ type: 'load' }); late({ type: 'error' });
+  load('fixture.js', ok => result.push(['late', ok]));
+  check('fallback: shared result is terminal, reentrant and late callers receive it once',
+    JSON.stringify(result) === JSON.stringify([['first', true], ['nested', true], ['second', true], ['late', true]]) &&
+    t.appended.length === 1 && tag.onload === null && tag.onerror === null);
+  load('failed.js', ok => result.push(['failure', ok]));
+  const bad = t.appended[1], stale = bad.onerror;
+  stale({type:'error'}); stale({type:'load'});
+  load('failed.js', ok => result.push(['late failure', ok]));
+  check('fallback: failure cached, late event cannot reverse it or create another script',
+    result.at(-2)[1] === false && result.at(-1)[1] === false && t.appended.length === 2);
+}
+{
+  const t = make({});
+  const toast = t.appended.find(s => /toastr/.test(s.src || '')), finishToast = toast.onerror;
+  const switchTag = t.appended.find(s => /switchery/.test(s.src || '')), finishSwitch = switchTag.onerror;
+  t.win.toastr.info('before failure');
+  const standby = t.win.Switchery;
+  new standby({parentNode:{}});
+  finishToast({type:'error'}); finishSwitch({type:'error'});
+  for(let i=0;i<100;i++){t.win.toastr.info('after failure');new standby({parentNode:{}});}
+  let shown=0, made=0;
+  t.win.toastr={info(){shown++}};
+  t.win.Switchery=function(){made++};
+  finishToast({type:'load'}); finishSwitch({type:'load'});
+  check('fallback: failed toastr and Switchery do not replay retained callbacks on late load',
+    shown===0 && made===0 && toast.onload===null && switchTag.onload===null);
+}
+
 console.log(fail ? fail + ' FAILED' : 'all library guard checks passed');
 process.exit(fail ? 1 : 0);

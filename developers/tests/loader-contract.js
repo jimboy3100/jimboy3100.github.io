@@ -47,16 +47,31 @@ function verifyLoaders() {
     vm.runInNewContext('var L = window._lmLoader;' + api[0], win);
     const L = win._lmLoader, p1 = L.load('x', 'x.js');
     assert.equal(L.load('x', 'x.js'), p1, 'concurrent load shares one promise'); assert.equal(added.length, 1, 'one script for two loads');
-    added[0].onerror();
+    const oldLoad = added[0].onload, oldError = added[0].onerror;
+    oldError(); oldLoad();
+    assert.equal(added[0].onload, null, 'settled feature detaches handlers');
+    assert.equal(L.isLoaded('x'), false, 'late load cannot reverse failure');
     return p1.then(() => assert.fail('should fail'), () => {
         assert.equal(L.isLoaded('x'), false);
         const p3 = L.retry('x'); assert.notEqual(p3, p1); assert.equal(added.length, 1, 'retry replaces the failed script');
-        added[0].onload();
+        const currentLoad = added[0].onload, currentError = added[0].onerror;
+        oldLoad(); oldError();
+        assert.equal(L.isLoaded('x'), false, 'obsolete callbacks cannot settle retry');
+        currentLoad(); currentError();
+        assert.equal(added[0].onerror, null, 'successful feature detaches handlers');
         return p3.then(() => {
             assert.equal(L.isLoaded('x'), true); assert.equal(L.load('x'), p3, 'loaded: same promise'); assert.equal(added.length, 1);
             return L.load('x', 'other.js').then(() => assert.fail('conflicting URL must reject'), () => {
                 assert.equal(L.load('x'), p3, 'conflicting request leaves loaded record intact');
-                console.log('ok loaders: one bootstrap in ' + files.length + ' files, feature load dedupe and retry');
+                const before = added.length;
+                return L.load('no-url').then(() => assert.fail('missing URL must reject'), () => {
+                    assert.equal(added.length, before, 'missing URL never inserts script');
+                    assert.equal(L.isLoaded('no-url'), false);
+                    const recovered = L.load('no-url', 'valid.js');
+                    assert.equal(added.length, before + 1);
+                    added.at(-1).onload();
+                    return recovered;
+                }).then(() => console.log('ok loaders: one bootstrap in ' + files.length + ' files, dedupe, retry, terminal-state ownership and missing URL'));
             });
         });
     });
@@ -132,7 +147,30 @@ function verifyLazy() {
         assert.deepEqual(ran, ['open:undefined', 'view:dash'], 'queued calls run once, in order, after the load');
         stub('close');
         assert.equal(loads.length, 2, 'loaded: no new download'); assert.equal(ran[2], 'close:undefined', 'loaded: runs at once');
-        console.log('ok lazy features: not loaded at boot, calls queued until loaded, failure and retry');
+        ready = false;
+        stub('missing-api'); loads[2].res();
+        return tick();
+    }).then(() => {
+        assert.deepEqual(errors, ['x.failed', 'x.failed'], 'load without initialized API reports failure');
+        stub('retry-ready');
+        ready = true;
+        stub('after-ready');
+        assert.equal(ran.length, 3, 'new action does not overtake queued actions');
+        loads[3].res();
+        return tick();
+    }).then(() => {
+        assert.deepEqual(ran.slice(3), ['retry-ready:undefined', 'after-ready:undefined']);
+        let attempts = 0;
+        const throws = lazy(() => { attempts++; throw new Error('fixture'); }, () => false, () => {}, 'x.sync');
+        throws('open'); throws('open');
+        assert.equal(attempts, 2, 'synchronous loader failure clears queue');
+        assert.deepEqual(errors.slice(-2), ['x.sync', 'x.sync']);
+        const rejects = lazy(() => Promise.resolve(), () => attempts > 2, () => { throw new Error('fixture action'); }, 'x.action');
+        rejects('open'); attempts++;
+        return tick();
+    }).then(() => {
+        assert.equal(errors.at(-1), 'x.action', 'throwing deferred action reports error');
+        console.log('ok lazy features: ordered queue, missing API, synchronous loader failure, action failure and retry');
     });
 }
 /* Update notice: version.js, formerly a separate test process. */

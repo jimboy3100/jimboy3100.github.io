@@ -12,26 +12,38 @@
     var $ = window.jQuery;
     var base = 'https://www.legendmod.ml/LMexpress/vendor/';
     var ver = window.OgVer ? '?v=' + window.OgVer : '';
-    /** @type {Record<string, ((ok: unknown) => void)[]>} file -> the callbacks waiting for it (ok truthy: loaded) */
-    var loading = {};
+    /** @type {Record<string, ((ok: unknown) => void)[]>} callbacks awaiting a file */
+    var loading = Object.create(null);
+    /** @type {Record<string, boolean>} terminal results, no retained callback references */
+    var settled = Object.create(null);
     /**
      * @param {string} file
      * @param {(ok: unknown) => void} done
      */
     function load(file, done) {
+        if (Object.prototype.hasOwnProperty.call(settled, file)) {
+            try { done(settled[file]); } catch (er) { console.warn('[LM] ' + file + ':', er); }
+            return;
+        }
         if (loading[file]) { loading[file].push(done); return; }
-        loading[file] = [done];
+        var pending = loading[file] = [done];
         var s = document.createElement('script');
         s.src = base + file + (file === 'bootstrap-3.4.1.min.js' ? '?v=61a984c5b092' : ver);
         s.charset = 'utf-8';
         s.async = false;
-        s.onload = s.onerror = function (e) {
-            var list = loading[file] || [];
-            /* a <script> element's load and error handlers get an Event (the string form is window.onerror's) */
-            if (e && /** @type {Event} */ (e).type === 'error') console.warn('[LM] Could not load ' + file);
-            list.forEach(function (f) { try { f(e && /** @type {Event} */ (e).type === 'load'); } catch (er) { console.warn('[LM] ' + file + ':', er); } });
-        };
-        (document.head || document.documentElement).appendChild(s);
+        /** @param {boolean} ok */
+        function finish(ok) {
+            if (loading[file] !== pending) return;
+            delete loading[file];
+            settled[file] = ok;
+            s.onload = s.onerror = null;
+            if (!ok) console.warn('[LM] Could not load ' + file);
+            pending.forEach(function (f) { try { f(ok); } catch (er) { console.warn('[LM] ' + file + ':', er); } });
+            pending.length = 0;
+        }
+        s.onload = s.onerror = function (e) { finish(!!e && /** @type {Event} */ (e).type === 'load'); };
+        try { (document.head || document.documentElement).appendChild(s); }
+        catch (e) { finish(false); }
     }
     window._lmLibGuardLoad = load;
     if (!$ || !$.fn) return;
@@ -42,10 +54,10 @@
         if (typeof $.fn[name] === 'function') return;
         /** @type {[any, any[]][]} the jQuery collection (untyped library) and the arguments of each call */
         var calls = [];
-        var ps = name === 'perfectScrollbar';
+        var ps = name === 'perfectScrollbar', awaiting = true;
         /** @this {any} the jQuery collection the plugin is called on (untyped library) */
         var stand = function () {
-            calls.push([this, Array.prototype.slice.call(arguments)]);
+            if (awaiting) calls.push([this, Array.prototype.slice.call(arguments)]);
             /* until the real scrollbar is there (or when it never comes) the box scrolls natively:
              * without it the settings list had no overflow rule and ran thousands of px over the footer */
             if (ps && this && this.toggleClass) {
@@ -66,7 +78,8 @@
         console.warn('[LM] ' + name + ' was not loaded by the page: loading it again');
         load(plugins[name], function (ok) {
             var real = $.fn[name];
-            if (!ok || typeof real !== 'function' || real._lmStandIn) return;
+            awaiting = false;
+            if (!ok || typeof real !== 'function' || real._lmStandIn) { calls.length = 0; return; }
             /* the real plugin hides the native scrollbar itself (.ps-container): no second scrollbar */
             if (ps) calls.forEach(function (c) { try { c[0].removeClass('lm-ps-native lm-ps-native-y'); } catch (er) { } });
             calls.forEach(function (c) { try { real.apply(c[0], c[1]); } catch (er) { } });
@@ -77,9 +90,10 @@
     if (typeof window.toastr === 'undefined') {
         /** @type {[string, any[]][]} toastr method and its arguments (untyped library) */
         var queued = [];
+        var awaitingToast = true;
         /** @type {Record<string, unknown>} */
         var t = {};
-        ['info', 'success', 'warning', 'error'].forEach(function (m) { t[m] = function () { queued.push([m, Array.prototype.slice.call(arguments)]); return $(); }; });
+        ['info', 'success', 'warning', 'error'].forEach(function (m) { t[m] = function () { if (awaitingToast) queued.push([m, Array.prototype.slice.call(arguments)]); return $(); }; });
         t.clear = t.remove = function () { };
         t.options = {};
         t._lmStandIn = true;
@@ -87,9 +101,11 @@
         console.warn('[LM] toastr was not loaded by the page: loading it again');
         load('toastr.min.js', function (ok) {
             var real = window.toastr;
-            if (!ok || !real || real._lmStandIn) return;
+            awaitingToast = false;
+            if (!ok || !real || real._lmStandIn) { queued.length = 0; return; }
             try { real.options = Object.assign(real.options || {}, t.options); } catch (er) { }
             queued.forEach(function (q) { try { real[q[0]].apply(real, q[1]); } catch (er) { } });
+            queued.length = 0;
         });
     }
     /* A click on a switch whose box is in a <label> (every Settings switch): Switchery sent a
@@ -110,21 +126,24 @@
     if (typeof window.Switchery === 'undefined') {
         /** @type {[Element, unknown][]} */
         var made = [];
+        var awaitingSwitch = true;
         /**
          * @this {any} the stand-in instance (Switchery is an untyped vendor library)
          * @param {Element} el
          * @param {unknown} opts
          */
-        var S = function (el, opts) { made.push([el, opts]); this.element = el; };
+        var S = function (el, opts) { if (awaitingSwitch) made.push([el, opts]); this.element = el; };
         S.prototype.setPosition = S.prototype.handleOnchange = S.prototype.disable = S.prototype.enable = function () { };
         S._lmStandIn = true;
         window.Switchery = S;
         console.warn('[LM] Switchery was not loaded by the page: loading it again');
         load('switchery.min.js', function (ok) {
             var real = window.Switchery;
-            if (!ok || !real || real._lmStandIn) return;
+            awaitingSwitch = false;
+            if (!ok || !real || real._lmStandIn) { made.length = 0; return; }
             fixSwitchery(real);
             made.forEach(function (m) { try { if (m[0] && m[0].parentNode) new real(m[0], m[1]); } catch (er) { } });
+            made.length = 0;
         });
     }
 })();
