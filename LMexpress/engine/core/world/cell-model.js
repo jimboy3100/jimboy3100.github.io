@@ -2081,7 +2081,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                 mergeCanvas.setScale(this.scale);
 
                 if (window.ExternalScripts && defaultmapsettings.mergeTimer && window.playerCellsId && this.isPlayerCell && !this.isVirus) {
-                    CellTimerTrigger();
+                    if (typeof CellTimerTrigger === 'function') CellTimerTrigger();
                     if (window.playerCellsId[this.id] === undefined) {
                         window.playerCellsId[this.id] = { historyMass: [this.mass] };
                     } else {

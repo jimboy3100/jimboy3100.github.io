@@ -49,6 +49,32 @@
    "fix": "change developers/loader/shared.js (the region between the lmx-shared markers) and run: node developers/loader-build.js"
   },
   {
+   "id": "loader-core",
+   "outputs": [
+    "LMexpress/LMexpress.js",
+    "LMexpress/LMexpress.sniff.js",
+    "LMexpress/LMexpress.sniff2.js",
+    "LMexpress/LMexpress.sniff3.js",
+    "LMexpress/legend.sniff2.js",
+    "LMexpress/lm_extended_ui.js",
+    "LMexpress/engine/ogario.v4.js",
+    "LMexpress/engine/ogario.v4.master.js",
+    "LMexpress/engine/core/loader/feature-loaders.js"
+   ],
+   "inputs": [
+    "developers/loader/**",
+    "LMexpress/engine/core/**",
+    "play.html",
+    "LMexpress/LMexpress.html"
+   ],
+   "check": [
+    "developers/loader/build.js",
+    "--core",
+    "--check"
+   ],
+   "fix": "edit the canonical marked regions in feature-loaders.js, LMexpress.js and ogario.v4.js; run node developers/loader-build.js --core"
+  },
+  {
    "id": "skin-registry",
    "outputs": [
     "LMexpress/engine/skinregistry.js"

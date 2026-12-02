@@ -266,6 +266,15 @@ check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the u
   }
   check('shared init signal distinguishes all six fixed failure categories',
     [[throwing, 'init threw'], [unavailable, 'init unavailable'], [requiredFailed, 'required module failed'], [becomesFailed, 'init state failed'], [stubFailed, 'init module failed'], [never, 'init readiness timeout']].every(([x, reason]) => x.sig.join() === 'lmx-init-missing' && x.root.attrs['data-lmx-init-reason'] === reason) && !becomesReady.root.attrs['data-lmx-init-reason']);
+  /* #80 AH6: requiredFailed overrides ready=true, and _lmStaticInitPending holds ok until engine init claims it. */
+  const readyDespiteReqFail = call(function () {}, { boot: { initState: 'ready', requiredFailed: 'master/master-client.js' } });
+  const waitingPending = call(function () { this._lmStaticInitPending = true; this.LM.boot.initState = 'ready'; });
+  const pendBlockedSig = waitingPending.sig.join();
+  waitingPending.ctx._lmStaticInitPending = false;
+  waitingPending.tick(1);
+  check('AH6: requiredFailed beats ready and pending static init defers lmx-init-ok until cleared',
+    readyDespiteReqFail.sig.join() === 'lmx-init-missing' && readyDespiteReqFail.root.attrs['data-lmx-init-reason'] === 'required module failed' &&
+    pendBlockedSig === '' && waitingPending.sig.join() === 'lmx-init-ok');
 }
 /* CE-02/CE-09: lmxPrepareOrderedWrite removes parser-blocking <script src=...> from document.write HTML
  * while executing blocking external batches (async = false), inline stages, optional failures, and required abort in order. */

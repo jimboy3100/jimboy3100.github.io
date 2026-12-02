@@ -634,6 +634,7 @@ pending.push((async function () {
             reloadAuthResponse: () => new Promise((res, rej) => gapiReloads.push({ res, rej }))
         };
         const selfObj = {
+            _lmMaster_config: true,
             LMagarioheaders: { endpoint_version: 'v4', master_url: 'master.example', fb_app_id: 'fb1', gplus_client_id: 'gp1', client_version: 31200, client_version_string: '3.12.0', proto_version: 1, protocolVersion: 23 },
             localStorage: { getItem: (k) => (storage.has(k) ? storage.get(k) : null), setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
             sessionStorage: { getItem: () => null, setItem() { }, removeItem() { } },

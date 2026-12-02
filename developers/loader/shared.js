@@ -118,10 +118,10 @@ function lmxAddInitCall(html, version, loaderName) {
         ' if (pageBoot && (pageBoot.stage === "failed" || pageBoot.stage === "stalled")) {' +
         ' lmxInit("missing", pageBoot.executionFailed ? "page execution failed" : pageBoot.failed ? "page resource failed" : pageBoot.stage === "stalled" ? "page startup stalled" : "page initialization failed"); return;' +
         ' }' +
-        ' if (state === "ready" && (!pageBoot || pageBoot.stage === "ready")) { lmxInit("ok"); return; }' +
-        ' if (state === "failed" || (f && f._lmStubFailed) || n >= 1200) {' +
-        ' console.error("[LMexpress] init() did not complete: " + (state === "failed" ? (boot && boot.initError) || "initialization failed" : "modules/boot/init.js did not load"));' +
-        ' lmxInit("missing", state === "failed" ? (boot.requiredFailed ? "required module failed" : "init state failed") : (f && f._lmStubFailed) ? "init module failed" : "init readiness timeout"); return;' +
+        ' if (state === "ready" && !(boot && boot.requiredFailed) && !(f && f._lmStubFailed) && !window._lmStaticInitPending && (!pageBoot || pageBoot.stage === "ready")) { lmxInit("ok"); return; }' +
+        ' if ((boot && boot.requiredFailed) || state === "failed" || (f && f._lmStubFailed) || n >= 1200) {' +
+        ' console.error("[LMexpress] init() did not complete: " + ((boot && boot.requiredFailed) || state === "failed" ? (boot && boot.initError) || "initialization failed" : "modules/boot/init.js did not load"));' +
+        ' lmxInit("missing", (boot && boot.requiredFailed) ? "required module failed" : state === "failed" ? "init state failed" : (f && f._lmStubFailed) ? "init module failed" : "init readiness timeout"); return;' +
         ' }' +
         ' timer = setTimeout(function () { lmxStarted(n + 1); }, 100);' +
         ' };' +
@@ -218,6 +218,7 @@ function lmxIsOptionalScriptUrl(src, hasOpt) {
     if (!src) return false;
     var p = String(src).split(/[?#]/)[0];
     if (p.indexOf('/LMexpress/') < 0 && p.indexOf('/lib/jquery-') < 0) return true;
+    if (/\/LMexpress\/engine\/(?:skinregistry|skinresolver|quadtree|wasm_quadtree|mergetimer)\.js$/i.test(p)) return true;
     return /\/LMexpress\/(?:addons\/|lm_extended_ui\.js$|modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects))\.js$)/.test(p);
 }
 

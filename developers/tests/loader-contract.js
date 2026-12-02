@@ -54,7 +54,10 @@ function verifyLoaders() {
         added[0].onload();
         return p3.then(() => {
             assert.equal(L.isLoaded('x'), true); assert.equal(L.load('x'), p3, 'loaded: same promise'); assert.equal(added.length, 1);
-            console.log('ok loaders: one bootstrap in ' + files.length + ' files, feature load dedupe and retry');
+            return L.load('x', 'other.js').then(() => assert.fail('conflicting URL must reject'), () => {
+                assert.equal(L.load('x'), p3, 'conflicting request leaves loaded record intact');
+                console.log('ok loaders: one bootstrap in ' + files.length + ' files, feature load dedupe and retry');
+            });
         });
     });
 }
@@ -255,8 +258,15 @@ function verifyBootBarrier() {
     optErr.fire('error', 'https://delt.io/v7/js/P2PWebSocket.js', false);
     optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/notifications.js?v=3.709', true);
     optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/profile/profile-sync.js?v=3.709', false, true);
+    for (const optEng of ['skinregistry.js', 'skinresolver.js', 'quadtree.js', 'wasm_quadtree.js', 'mergetimer.js']) {
+        optErr.fire('error', 'https://www.legendmod.ml/LMexpress/engine/' + optEng + '?v=3.7091', false);
+    }
     optErr.tickTimeout();
     assert.equal(optErr.bootEl.style.opacity, '0', 'optional outage does not block boot hide when main-menu exists');
+    const lookalikeErr = runPlayBoot({ mainMenu: true });
+    lookalikeErr.fire('error', 'https://www.legendmod.ml/LMexpress/engine/fake/skinresolver.js?v=3.7091', false);
+    lookalikeErr.tickTimeout();
+    assert.equal(lookalikeErr.fileEl.textContent, 'skinresolver.js', 'lookalike sub-path remains blocking');
     const noMenu = runPlayBoot({ mainMenu: false });
     noMenu.tickTimeout();
     assert.equal(noMenu.textEl.textContent, 'boot.stalled', 'missing menu with 0 resource failures stays visible with stalled notice');
@@ -317,9 +327,104 @@ function verifyBootBarrier() {
     assert.equal(detached.appended(), 0, 'detached host guard avoids null appendChild throw');
     console.log('ok boot: required-module barrier and play.html giveUp/DOM guards');
 }
+/* AE / AG / AH2: core inventory readiness, degraded skinresolver preservation, and coordinated engine/master startup */
+function verifyStartupCoordination() {
+    const vm = require('node:vm');
+    const flSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/loader/feature-loaders.js'), 'utf8').replace(/\r\n/g, '\n');
+    const engSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+    const mSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/ogario.v4.master.js'), 'utf8').replace(/\r\n/g, '\n');
+    const stSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/ogario.v4.static.js'), 'utf8').replace(/\r\n/g, '\n');
+    const ciSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/boot/core-init.js'), 'utf8').replace(/\r\n/g, '\n');
+
+    /* Extract MODULES flags cleanly from ogario.v4.js */
+    const flags = [...engSrc.matchAll(/\['(_lmCore_[a-z0-9_]+)', '([a-z0-9_-]+\/[a-z0-9_-]+\.js)'\]/g)].map((m) => [m[1], m[2]]);
+    assert(flags.length >= 50, 'ogario.v4.js MODULES parsed');
+    const preceding = flags.slice(0, -1);
+
+    function baseCtx() {
+        const scripts = [], tags = [];
+        const makeTag = () => {
+            const ls = {};
+            return {
+                src: '', charset: '', async: false, attrs: {},
+                setAttribute(k, v) { this.attrs[k] = v; },
+                removeAttribute(k) { delete this.attrs[k]; },
+                hasAttribute(k) { return k in this.attrs; },
+                addEventListener(t, fn) { (ls[t] = ls[t] || []).push(fn); },
+                removeEventListener(t, fn) { if (ls[t]) ls[t] = ls[t].filter((f) => f !== fn); },
+                fire(t) { (ls[t] || []).slice().forEach((f) => f({ type: t })); }
+            };
+        };
+        const ctx = {
+            URL, location: { href: 'https://www.legendmod.ml/play.html' },
+            document: {
+                currentScript: null, scripts,
+                head: { appendChild(el) { tags.push(el); scripts.push(el); } },
+                createElement: makeTag,
+                documentElement: {}, querySelectorAll: () => []
+            },
+            localStorage: { removeItem() { } },
+            LM: { boot: { initState: 'waiting' } }
+        };
+        ctx.window = ctx;
+        ctx._tags = tags;
+        return ctx;
+    }
+
+    /* Missing core module fails closed in feature-loaders.js */
+    const failCore = baseCtx();
+    for (const [f] of preceding) if (f !== '_lmCore_map_settings') failCore[f] = true;
+    vm.runInNewContext(flSrc, failCore);
+    assert.equal(failCore._lmEngineBootReady, false);
+    assert.equal(failCore.LM.boot.requiredFailed, 'core/settings/map-settings.js');
+    assert.equal(failCore.LM.boot.initState, 'failed');
+
+    /* AE4: missing LMSkinResolver in ogario.v4.js does NOT mark requiredFailed when core flags succeed */
+    const resCtx = baseCtx();
+    for (const [f] of flags) resCtx[f] = true;
+    vm.runInNewContext(engSrc, resCtx);
+    const skinTag = resCtx._tags.find((t) => /skinresolver\.js/.test(t.src));
+    if (skinTag) { skinTag.fire('error'); skinTag.fire('load'); }
+    assert.equal(resCtx.LM.boot.requiredFailed, undefined, 'skinresolver failure stays non-fatal in ogario.v4.js');
+
+    /* AH2: late modular master arrival runs coordinated project startup once after both core and master succeed */
+    const prefixEnd = ciSrc.indexOf("/* One throwing step");
+    const ciGuard = ciSrc.slice(ciSrc.indexOf('window.thelegendmodproject = function'), prefixEnd) + '\nwindow._startedCalls = (window._startedCalls || 0) + 1;\n};';
+    const coord = baseCtx();
+    for (const [f] of preceding) coord[f] = true;
+    let projectStarts = 0;
+    vm.runInNewContext(ciGuard.replace('window._lmEngineProjectStarted = true;', 'window._lmEngineProjectStarted = true; window._realStarts = (window._realStarts || 0) + 1;'), coord);
+    /* Core completes, master modular requested but incomplete (_lmMaster_config only) */
+    coord._lmMaster_config = true;
+    vm.runInNewContext(flSrc, coord);
+    vm.runInNewContext(stSrc, coord);
+    assert.equal(coord._lmStaticInitPending, true, 'static init stays pending until master finishes');
+    assert.equal(coord._realStarts, undefined, 'engine does not start prematurely before modular master');
+    vm.runInNewContext(mSrc, coord);
+    const clientTag = coord._tags.find((t) => /master-client\.js/.test(t.src));
+    const oauthTag = coord._tags.find((t) => /master-oauth\.js/.test(t.src));
+    assert(clientTag && oauthTag, 'master bootloader queued missing suffix only');
+    coord._lmMaster_client = true; clientTag.fire('load');
+    assert.equal(coord._realStarts, undefined, 'still waits for master-oauth');
+    coord._lmMaster_oauth = true; oauthTag.fire('load');
+    assert.equal(coord._lmMasterBootReady, true);
+    assert.equal(coord._lmStaticInitPending, false);
+    assert.equal(coord._realStarts, 1, 'coordinated engine startup ran exactly once');
+
+    /* Legacy caller without modular master markers still starts on engine readiness */
+    const legacy = baseCtx();
+    for (const [f] of preceding) legacy[f] = true;
+    vm.runInNewContext(ciGuard.replace('window._lmEngineProjectStarted = true;', 'window._lmEngineProjectStarted = true; window._realStarts = (window._realStarts || 0) + 1;'), legacy);
+    vm.runInNewContext(flSrc, legacy);
+    vm.runInNewContext(stSrc, legacy);
+    assert.equal(legacy._realStarts, 1, 'legacy master-less startup preserved');
+
+    console.log('ok boot: core readiness inventory, degraded skinresolver, and master/engine coordination');
+}
 if (require.main === module) {
     verifyUpdateNotice();
     verifyBootBarrier();
+    verifyStartupCoordination();
     verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html','LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root,name),'utf8'),name);
 }

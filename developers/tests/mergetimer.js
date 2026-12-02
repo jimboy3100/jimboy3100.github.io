@@ -522,6 +522,23 @@ const ringBody = (() => {
     const cm = core.slice(core.indexOf('this.drawMerge = function (context) {'), core.indexOf('this.drawMerge = function (context) {') + 3000);
     const gl = core.slice(core.indexOf('_lmCellMerge(cell, n) {'), core.indexOf('_lmCellMerge(cell, n) {') + 1500);
     check('the seconds under the cells (Canvas2D drawMerge, GL text box) read MergeTimerController.seconds, not mergeTime', /MergeTimerController\.seconds\(this\)/.test(cm) && !/\.mergeTime\b/.test(cm.slice(0, cm.indexOf('drawTxt'))) && /MT\.seconds\(cell\)/.test(gl) && !/mergeTime\b/.test(gl));
+    /* AF4: drawMerge handles missing CellTimerTrigger without throwing when anti.js is absent */
+    const coreNorm = core.replace(/\r\n/g, '\n');
+    const dmStart = coreNorm.indexOf('this.drawMerge = function (context) {');
+    const dmEnd = coreNorm.indexOf('\n        };', coreNorm.indexOf('drawTxt', dmStart));
+    const drawMergeSrc = dmStart >= 0 && dmEnd > dmStart ? coreNorm.slice(dmStart, dmEnd + 11) : '';
+    const dmDrawn = [];
+    const dmCtx = {
+        ExternalScripts: true, defaultmapsettings: { mergeTimer: true },
+        defaultSettings: { massColor: '#fff', massFontFamily: 'Ubuntu', massFontWeight: 'bold', massStrokeColor: '#000' },
+        playerCellsId: {}, MergeTimerController: { seconds: () => 12 },
+        drawRender: { scale: 1, _glSkinFrame: 1 }
+    };
+    dmCtx.window = dmCtx;
+    vm.runInNewContext('function Cell() { this.mergeCanvas = { setDrawing() {}, setFontSize() {}, setScale() {}, setTxt(v) { this.t = v; }, drawTxt(v) { return { width: 20, height: 10, t: v }; } }; this.size = 100; this.id = 7; this.mass = 250; this.x = 0; this.y = 0; this.margin = 10; this.isPlayerCell = true; this.isVirus = false; this.redrawMerge = true; this.strokeMass = false; this.massStrokeSize = 1; this.massSize = 12; this.scale = 1; ' + drawMergeSrc + ' }\nwindow.Cell = Cell;', dmCtx);
+    const dc = new dmCtx.Cell();
+    dc.drawMerge({ drawImage(img, x, y, w, h) { dmDrawn.push([img.t, w, h]); } });
+    check('AF4: drawMerge skips missing CellTimerTrigger cleanly without ReferenceError', drawMergeSrc.length > 50 && dmDrawn.length === 1 && dmDrawn[0][0] === 12);
 }
 
 /* ── the legacy projection (window.playerCellsId) while the seconds timer is on ── */

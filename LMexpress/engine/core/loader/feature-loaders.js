@@ -3,6 +3,92 @@
  * Extracted from LMexpress/engine/ogario.v4.js (L93834-L94118).
  */
 (function () {
+    /* Required core inventory: generated from ogario.v4.js MODULES (excluding this file). */
+    if (window.LM && window.LM.boot && window.LM.boot.requiredFailed) {
+        window._lmEngineBootReady = false;
+        return;
+    }
+    /* lm-required-core:begin */
+    var requiredCore = [
+        ['_lmCore_boot_lib_guard', 'boot/lib-guard.js'],
+        ['_lmCore_mb_players', 'multibox/mb-players.js'],
+        ['_lmCore_history_badges', 'stats/history-badges.js'],
+        ['_lmCore_private_rooms', 'rooms/private-rooms.js'],
+        ['_lmCore_mb_ghosts', 'multibox/mb-ghosts.js'],
+        ['_lmCore_mb_food_dedup', 'multibox/mb-food-dedup.js'],
+        ['_lmCore_mb_camera_hud', 'multibox/mb-camera-hud.js'],
+        ['_lmCore_agar_identity', 'agar-config/agar-identity.js'],
+        ['_lmCore_agar_auth', 'agar-config/agar-auth.js'],
+        ['_lmCore_runtime_globals', 'boot/runtime-globals.js'],
+        ['_lmCore_agar_actions', 'agar-config/agar-actions.js'],
+        ['_lmCore_config_index', 'agar-config/config-index.js'],
+        ['_lmCore_config_evaluators', 'agar-config/config-evaluators.js'],
+        ['_lmCore_config_economy', 'agar-config/config-economy.js'],
+        ['_lmCore_theme_presets', 'settings/theme-presets.js'],
+        ['_lmCore_map_settings', 'settings/map-settings.js'],
+        ['_lmCore_settings_theme', 'settings/settings-theme.js'],
+        ['_lmCore_app_helpers', 'app/app-helpers.js'],
+        ['_lmCore_app_core', 'app/app-core.js'],
+        ['_lmCore_app_menu', 'app/app-menu.js'],
+        ['_lmCore_app_profiles', 'app/app-profiles.js'],
+        ['_lmCore_app_skins', 'app/app-skins.js'],
+        ['_lmCore_app_ppv7', 'app/app-ppv7.js'],
+        ['_lmCore_app_chat_upload', 'app/app-chat-upload.js'],
+        ['_lmCore_cell_model', 'world/cell-model.js'],
+        ['_lmCore_world_state', 'world/world-state.js'],
+        ['_lmCore_ws_client', 'world/ws-client.js'],
+        ['_lmCore_packet_dispatcher', 'world/packet-dispatcher.js'],
+        ['_lmCore_economy_handlers', 'world/economy-handlers.js'],
+        ['_lmCore_leaderboard', 'world/leaderboard.js'],
+        ['_lmCore_follow_target', 'spectator/follow-target.js'],
+        ['_lmCore_world_session', 'world/world-session.js'],
+        ['_lmCore_world_cell_updates', 'world/world-cell-updates.js'],
+        ['_lmCore_profiler', 'world/profiler.js'],
+        ['_lmCore_render_el_map', 'render/render-el-map.js'],
+        ['_lmCore_render_webgl_init', 'render/render-webgl-init.js'],
+        ['_lmCore_render_webgl_shaders', 'render/render-webgl-shaders.js'],
+        ['_lmCore_render_webgl_land', 'render/render-webgl-land.js'],
+        ['_lmCore_render_webgl_shapes', 'render/render-webgl-shapes.js'],
+        ['_lmCore_render_webgl_text', 'render/render-webgl-text.js'],
+        ['_lmCore_render_webgl_cells', 'render/render-webgl-cells.js'],
+        ['_lmCore_render_pixi_init', 'render/render-pixi-init.js'],
+        ['_lmCore_render_pixi_cells', 'render/render-pixi-cells.js'],
+        ['_lmCore_render_pixi_text', 'render/render-pixi-text.js'],
+        ['_lmCore_render_pixi_world', 'render/render-pixi-world.js'],
+        ['_lmCore_render_pixi_fx', 'render/render-pixi-fx.js'],
+        ['_lmCore_render_frame', 'render/render-frame.js'],
+        ['_lmCore_render_2d_overlays', 'render/render-2d-overlays.js'],
+        ['_lmCore_hotkeys_setup', 'input/hotkeys-setup.js'],
+        ['_lmCore_input_handlers', 'input/input-handlers.js'],
+        ['_lmCore_core_init', 'boot/core-init.js'],
+        ['_lmCore_gui_context_chat', 'ui/gui-context-chat.js'],
+        ['_lmCore_team_panels', 'ui/team-panels.js'],
+        ['_lmCore_server_browser', 'ui/server-browser.js'],
+        ['_lmCore_replay_runtime', 'replay/replay-runtime.js']
+    ];
+    /* lm-required-core:end */
+    /* lm-required-failure:begin */
+    /** @param {string} path */
+    function markRequiredFailure(path) {
+        /** @type {LmModules} */
+        var LM = window.LM = window.LM || {};
+        /** @type {LmBoot} */
+        var boot = LM.boot = LM.boot || {};
+        if (!boot.requiredFailed) boot.requiredFailed = path;
+        if (!boot.initState || boot.initState === 'idle' || boot.initState === 'waiting' || boot.initState === 'running') {
+            boot.initState = 'failed';
+            if (!boot.initError) boot.initError = 'Required module failed to load: ' + path;
+        }
+        if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
+    }
+    /* lm-required-failure:end */
+    for (var ri = 0; ri < requiredCore.length; ri++) {
+        if (window[requiredCore[ri][0]] === true) continue;
+        window._lmEngineBootReady = false;
+        markRequiredFailure('core/' + requiredCore[ri][1]);
+        return;
+    }
+
     var _elRewriteMap = [
         { match: /(?:www\.)?legendmod\.ml\/vanillaskins/g, replace: 'www.legendmod.ml/LMexpress/skins/vanilla' },
         { match: /(?:www\.)?legendmod\.ml\/lowresskins/g, replace: 'www.legendmod.ml/LMexpress/skins/lowres' },
@@ -89,10 +175,18 @@
      * failed one is loaded again), L.isLoaded(id), L.retry(id) loads a failed one again. */
     if (!L.load) (function () {
         /** @type {Record<string, { url: string | undefined, state: LmFeatureState, promise?: Promise<void>, el?: HTMLScriptElement } | undefined>} */
-        var feats = {};
+        var feats = Object.create(null);
         L.load = function (id, url) {
             var f = feats[id];
-            if (f && f.state !== 'failed') { window.lmCounters && window.lmCounters.inc('duplicateLoadRequests'); return /** @type {Promise<void>} assigned below on creation */ (f.promise); }
+            if (f && f.state !== 'failed') {
+                if (url && f.url && url !== f.url) {
+                    var conflict = Promise.reject(new Error('[LM] ' + id + ' requested with a different URL'));
+                    conflict.catch(function () { });
+                    return conflict;
+                }
+                window.lmCounters && window.lmCounters.inc('duplicateLoadRequests');
+                return /** @type {Promise<void>} assigned below on creation */ (f.promise);
+            }
             if (f && f.el) f.el.remove();
             /** @type {{ url: string | undefined, state: LmFeatureState, promise?: Promise<void>, el?: HTMLScriptElement }} */
             var n = feats[id] = { url: url || (f && f.url), state: 'loading' };
@@ -218,10 +312,7 @@
     if (!window._lmThemeWorkshopLoaded) window.LMThemeWorkshop = { open: function () { _lmTwRun('open'); }, toggle: function () { _lmTwRun('toggle'); } };
     /* Window stacking: the window opened or touched last comes in front of the other open ones */
     L.load('winStack', 'https://www.legendmod.ml/LMexpress/modules/winstack.js?v=' + v());
+    window._lmCore_feature_loaders = true;
+    window._lmEngineBootReady = true;
+    if (window._lmStaticInitPending && typeof window.thelegendmodproject === 'function') window.thelegendmodproject();
 })();
-window._lmCore_feature_loaders = true;
-window._lmEngineBootReady = true;
-if (window._lmStaticInitPending) {
-    window._lmStaticInitPending = false;
-    if (typeof window.thelegendmodproject === 'function') window.thelegendmodproject();
-}

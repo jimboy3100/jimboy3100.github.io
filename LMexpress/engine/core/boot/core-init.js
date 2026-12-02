@@ -231,6 +231,12 @@
 
     window.thelegendmodproject = function thelegendmodproject() {
         if (window._lmEngineProjectStarted) return;
+        if (!window._lmEngineBootReady || (window.LM && window.LM.boot && window.LM.boot.requiredFailed)) return;
+        /* A modular master has been requested; wait for its local registrations. Legacy
+         * callers without modular master markers retain their previous behavior. */
+        if ((typeof window._lmMasterBootReady !== 'undefined' || window._lmMaster_config || window._lmMaster_client || window._lmMaster_oauth) &&
+            !(window._lmMasterBootReady && window._lmMaster_config === true && window._lmMaster_client === true && window._lmMaster_oauth === true)) return;
+        window._lmStaticInitPending = false;
         window._lmEngineProjectStarted = true;
         /* One throwing step (a missing #skin, a DOM part of setMenu/setUI) skipped every later
          * step and the started flag blocked a retry: each step now logs its error and the rest run. */

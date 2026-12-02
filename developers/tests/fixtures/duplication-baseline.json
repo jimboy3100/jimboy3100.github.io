@@ -345,6 +345,12 @@
    "LMexpress/modules/director.js",
    "LMexpress/modules/discovery.js"
   ],
+  "markRequiredFailure": [
+   "LMexpress/LMexpress.js",
+   "LMexpress/engine/core/loader/feature-loaders.js",
+   "LMexpress/engine/ogario.v4.js",
+   "LMexpress/engine/ogario.v4.master.js"
+  ],
   "measure": [
    "LMexpress/modules/accessibility.js",
    "LMexpress/modules/hudeditor-ui.js",

@@ -3,6 +3,8 @@
  * Extracted from LMexpress/engine/ogario.v4.master.js (L239-L725, L2197-L2420).
  */
 (function (self) {
+    if (window._lmMaster_config !== true || window._lmMaster_client !== true ||
+        (window.LM && window.LM.boot && window.LM.boot.requiredFailed)) return;
     var headers = window.LMagarioheaders;
     var l = false;
     var f = 0;
@@ -959,6 +961,7 @@ function doGl() {
     window.doFB = doFB;
     window._lmApplyGoogleProfile = _lmApplyGoogleProfile;
     window.doGl = doGl;
+    window._lmMaster_oauth = true;
+    window._lmMasterBootReady = window._lmMaster_config === true && window._lmMaster_client === true &&
+        !(window.LM && window.LM.boot && window.LM.boot.requiredFailed);
 })(window);
-window._lmMaster_oauth = true;
-window._lmMasterBootReady = true;

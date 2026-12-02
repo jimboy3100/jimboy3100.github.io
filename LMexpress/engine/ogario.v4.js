@@ -8,8 +8,9 @@
  * dynamic loading via async = false.
  */
 (function () {
-    if (window._lmEngineBootReady) return;
+    if (window._lmEngineBootReady || (window.LM && window.LM.boot && window.LM.boot.requiredFailed)) return;
 
+    /* lm-core-modules:begin */
     var MODULES = [
         ['_lmCore_boot_lib_guard', 'boot/lib-guard.js'],
         ['_lmCore_mb_players', 'multibox/mb-players.js'],
@@ -68,6 +69,7 @@
         ['_lmCore_replay_runtime', 'replay/replay-runtime.js'],
         ['_lmCore_feature_loaders', 'loader/feature-loaders.js']
     ];
+    /* lm-core-modules:end */
 
     /* lm-loader bootstrap (begin): the same block in every public loader (LMexpress.js,
      * LMexpress.sniff*.js, legend.sniff2.js, lm_extended_ui.js, engine/ogario.v4.js) and in
@@ -110,9 +112,39 @@
     });
     /* lm-loader bootstrap (end) */
     var me = L.self(/\/ogario\.v4\.js(?:[?#]|$)/i, 'https://www.legendmod.ml/LMexpress/engine/ogario.v4.js');
-    /* the skin resolver first, as play.html and LMexpress.html load it: the engine has no second
-     * copy of its rules (core/boot/runtime-globals.js _lmSkinRes); it fetches its registry itself */
+    /* lm-required-failure:begin */
+    /** @param {string} path */
+    function markRequiredFailure(path) {
+        /** @type {LmModules} */
+        var LM = window.LM = window.LM || {};
+        /** @type {LmBoot} */
+        var boot = LM.boot = LM.boot || {};
+        if (!boot.requiredFailed) boot.requiredFailed = path;
+        if (!boot.initState || boot.initState === 'idle' || boot.initState === 'waiting' || boot.initState === 'running') {
+            boot.initState = 'failed';
+            if (!boot.initError) boot.initError = 'Required module failed to load: ' + path;
+        }
+        if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
+    }
+    /* lm-required-failure:end */
+    function watchCore(tag, flag, path) {
+        if (!tag || typeof tag.addEventListener !== 'function') return;
+        function done() {
+            if (typeof tag.removeEventListener === 'function') {
+                tag.removeEventListener('load', done);
+                tag.removeEventListener('error', done);
+            }
+            if (!window[flag]) {
+                window._lmEngineBootReady = false;
+                markRequiredFailure(path);
+            }
+        }
+        tag.addEventListener('load', done);
+        tag.addEventListener('error', done);
+    }
+    /* The existing skin resolver has a degraded-mode fallback in runtime-globals.js. */
     L.add(me.dir, window.LMSkinResolver ? [] : ['skinresolver.js'], me.ver);
     /* entries are [flag, path] */
-    L.add(me.dir + 'core/', MODULES.map(function (m) { return [m[1], m[0]]; }), me.ver);
+    var added = L.add(me.dir + 'core/', MODULES.map(function (m) { return [m[1], m[0]]; }), me.ver);
+    MODULES.forEach(function (m) { watchCore(added[m[1]], m[0], 'core/' + m[1]); });
 })();

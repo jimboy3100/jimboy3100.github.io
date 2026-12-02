@@ -3,6 +3,7 @@
  * Extracted from LMexpress/engine/ogario.v4.master.js (L773-L2196).
  */
 (function (self) {
+    if (window._lmMaster_config !== true || (window.LM && window.LM.boot && window.LM.boot.requiredFailed)) return;
     var headers = window.LMagarioheaders;
     self.master = {
         ws: null,
@@ -1738,5 +1739,5 @@
 		}		
     };
     if (window.master && !window.master.fbUsers) window.master.fbUsers = [];
+    window._lmMaster_client = true;
 })(window);
-window._lmMaster_client = true;

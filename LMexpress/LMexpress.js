@@ -128,8 +128,12 @@
         'ui/effects.js': true
     };
     var added = L.add(me.dir + 'modules/', MODULES, me.ver);
+    /* lm-required-failure:begin */
+    /** @param {string} path */
     function markRequiredFailure(path) {
+        /** @type {LmModules} */
         var LM = window.LM = window.LM || {};
+        /** @type {LmBoot} */
         var boot = LM.boot = LM.boot || {};
         if (!boot.requiredFailed) boot.requiredFailed = path;
         if (!boot.initState || boot.initState === 'idle' || boot.initState === 'waiting' || boot.initState === 'running') {
@@ -138,6 +142,7 @@
         }
         if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
     }
+    /* lm-required-failure:end */
     MODULES.forEach(function (entry) {
         var path = typeof entry === 'string' ? entry : entry[0];
         if (OPTIONAL_MODULES[path]) return;

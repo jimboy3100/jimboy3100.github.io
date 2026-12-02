@@ -1,6 +1,5 @@
 // @ts-check
-if (typeof window.thelegendmodproject === 'function') {
-    window.thelegendmodproject();
-} else {
+if (!window._lmEngineProjectStarted) {
     window._lmStaticInitPending = true;
+    if (typeof window.thelegendmodproject === 'function') window.thelegendmodproject();
 }
