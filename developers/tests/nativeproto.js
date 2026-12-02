@@ -142,9 +142,9 @@ const rqWsc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'wo
 const pma = rqCini.indexOf('        proxyMobileData(arr = []) {'), pmb = rqCini.indexOf('        registerSkin(', pma);
 const sba = rqWsc.indexOf('        sendBuffer(data) {'), sbb = rqWsc.indexOf('        sendAction(action) {', sba);
 ok(rqa > 0 && pma > 0 && pmb > pma && sba > 0 && sbb > sba, 'ReqPing, proxyMobileData and sendBuffer / sendMessage found');
-const rqRg = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8');
-const rqSvbIdx = rqRg.indexOf('function lmSendViewBytes(');
-const rqSvbSrc = rqSvbIdx >= 0 ? rqRg.slice(rqSvbIdx, rqRg.indexOf('\n}', rqSvbIdx) + 2) : '';
+const rqRg = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8').replace(/\r\n/g, '\n');
+const rqGrab = (sig) => { const i = rqRg.indexOf(sig); return i >= 0 ? rqRg.slice(i, rqRg.indexOf('\n}', i) + 2) : ''; };
+const rqSvbSrc = [rqGrab('function lmSendViewBytes('), rqGrab('function lmSendCipherSequence(')].filter(Boolean).join('\n');
 const rctx = { Object, Number, Math, Date, Uint8Array, DataView, performance: { now: () => 1000 }, console: { log() { }, warn() { }, error() { } }, consoleMsgLM: '' };
 rctx.window = rctx; vm.createContext(rctx);
 if (rqSvbSrc) vm.runInContext(rqSvbSrc, rctx);
@@ -308,7 +308,7 @@ const src = f => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 
 const wsc = src('world/ws-client.js').replace(/\r\n/g, '\n'), pd = src('world/packet-dispatcher.js');
 const n = (s, name) => s.split("window.lmCounters && window.lmCounters.inc('" + name + "')").length - 1;
 ok(n(wsc, 'obsoleteSocketCallbacks') === 3 && n(wsc, 'invalidPackets') === 1, 'ws-client: three live guards and the one RangeError drop guard (_lmBadPacket) count');
-ok(n(pd, 'obsoleteAsyncProto') === 3 && n(pd, 'invalidPackets') === 4 && n(pd, 'leaderboardUpdates') === 1, 'packet-dispatcher: 102 inflate drops and the stale captcha 87 token, 102 decode failure + cut BR 180 results + cut 160 friend record + rejected opcode 50 pie layout (AP-14, AP-16, AP-17), opcode 53/54');
+ok(n(pd, 'obsoleteAsyncProto') === 2 && (pd.split('!selfLM._lmProtoStillCurrent(').length - 1) === 2 && n(pd, 'invalidPackets') === 4 && n(pd, 'leaderboardUpdates') === 1, 'packet-dispatcher: 102 inflate drops (_lmProtoStillCurrent x2) and the stale captcha 87 token, 102 decode failure + cut BR 180 results + cut 160 friend record + rejected opcode 50 pie layout (AP-14, AP-16, AP-17), opcode 53/54');
 // multibox / Full Map work: one guarded line each (lmMbHandoff, _lmGhostMatch, Spect#_lmCalibrate)
 {
     const g = (s, name) => s.split("if (window.lmCounters) window.lmCounters.inc('" + name + "')").length - 1 + s.split("if (window.lmCounters) { window.lmCounters.inc('" + name + "'").length - 1;
@@ -343,10 +343,11 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
   // ws-client sendMessage: off is the plain send; on counts the plaintext first byte once, only when sent
   const wsc2 = W('core/world/ws-client.js'), s0 = wsc2.indexOf('        sendMessage(message) {'), s1 = wsc2.indexOf('        sendAction(action) {', s0);
   const smSrc = wsc2.slice(s0, s1);
-  ok(smSrc.split('if (window._lmProtocolAuditEnabled').length === 3 && smSrc.indexOf('window.lmProtocolAudit.sent(') > smSrc.indexOf('if (!this.sendBuffer(message)) return false;'), 'AP-23 sendMessage: two guarded lines, after the send');
   const fn = start => { const i = wsc2.indexOf(start); return wsc2.slice(i, wsc2.indexOf('\n        },', i) + 11); };
   const rgSrc = W('core/boot/runtime-globals.js'), topFn = start => { const i = rgSrc.indexOf(start); return rgSrc.slice(i, rgSrc.indexOf('\n}', i) + 2); };
-  vm.runInContext(topFn('function lmShiftKey(') + '\n' + topFn('function lmShiftMessage('), c); /* DUP-03: the cipher LM.shiftKey / shiftMessage call */
+  const sendSeqSrc = topFn('function lmSendCipherSequence(');
+  ok(sendSeqSrc.split('if (window._lmProtocolAuditEnabled').length === 3 && sendSeqSrc.indexOf('window.lmProtocolAudit.sent(') > sendSeqSrc.indexOf('if (!sender.sendBuffer(message)) return false;'), 'AP-23 sendMessage: two guarded lines, after the send');
+  vm.runInContext(topFn('function lmShiftKey(') + '\n' + topFn('function lmShiftMessage(') + '\n' + sendSeqSrc, c); /* DUP-03 / #80 A2: shared helpers */
   vm.runInContext('this.SM = {' + smSrc.replace(/,\s*$/, '') + ',\n' + fn('        "shiftKey": function (key) {') + '\n' + fn('        "shiftMessage": function (view, key, write) {') + '};', c);
   const L = Object.assign(c.SM, main, { sent: [], ok: true, connectionOpened: false, connectionIntegrity: true, clientKey: 0x5a5aa5a5 | 0,
     sendBuffer(m) { if (this.ok) this.sent.push(m.getUint8(0)); return this.ok; } });

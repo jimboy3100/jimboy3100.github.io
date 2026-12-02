@@ -13,7 +13,7 @@ const appCoreSrc = _lmReadSource('LMexpress/engine/core/app/app-core.js');
 const appSkinsSrc = _lmReadSource('LMexpress/engine/core/app/app-skins.js');
 const worldCellUpdatesSrc = _lmReadSource('LMexpress/engine/core/world/world-cell-updates.js');
 const renderWebglCellsSrc = _lmReadSource('LMexpress/engine/core/render/render-webgl-cells.js');
-const economyHandlersSrc = _lmReadSource('LMexpress/engine/core/world/economy-handlers.js');
+const leaderboardSrc = _lmReadSource('LMexpress/engine/core/world/leaderboard.js');
 const appChatUploadSrc = _lmReadSource('LMexpress/engine/core/app/app-chat-upload.js');
 const appPpv7Src = _lmReadSource('LMexpress/engine/core/app/app-ppv7.js');
 const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-menu.js');
@@ -171,7 +171,7 @@ const shared = renderWebglCellsSrc.split(/application\.customSkinKey\(_lk\.targe
 const keyFn = method(appSkinsSrc, 'customSkinKey');
 check('both WebGL skin lookups use the shared lookup', shared === 2 && renderWebglCellsSrc.indexOf('teamSkinUrl(cell.targetNick') < 0);
 check('the shared lookup uses the team list skins (exact and loose)', /this\.teamSkinUrl\(nick\)/.test(keyFn) && /this\.teamSkinUrl\(nick, true\)/.test(keyFn));
-check('the team skins are rebuilt with the teammate nick set', /_lmTeammateNickSet = new Set\(window\.teammatenicks\);\n\s*\/\*[^\n]*\*\/\n\s*window\._lmTeamSkins = lmTeamSkinMap\(application\.top5/.test(economyHandlersSrc));
+check('the team skins are rebuilt with the teammate nick set', /_lmTeammateNickSet = new Set\(window\.teammatenicks\);\n\s*\/\*[^\n]*\*\/\n\s*window\._lmTeamSkins = lmTeamSkinMap\(application\.top5/.test(leaderboardSrc));
 
 
 /* ── the teammate target HUD (setTargetStatus, updateTarget and the team list click, real code): with

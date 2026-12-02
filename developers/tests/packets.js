@@ -114,7 +114,7 @@ check('truncated viewport information', () => (h.handleMessage(pkt([17, 0, 0, 0,
 {
     const u16 = (v) => [v & 255, v >> 8], u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
     const fnA = src.indexOf('\nfunction lmNativeServerNow('), fnB = src.indexOf('\n}', fnA);
-    const ecoSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'economy-handlers.js'), 'utf8');
+    const ecoSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'leaderboard.js'), 'utf8');
     const ecA = ecoSrc.indexOf('var _lmBrNow = legendmod.battleRoyale.shrinkTime'), ecB = ecoSrc.indexOf('\n', ecoSrc.indexOf('var _lmBrLeft =', ecA));
     check('lmNativeServerNow and the leaderboard countdown found', () => fnA > 0 && fnB > fnA && ecA > 0 && ecB > ecA);
     vm.runInContext(src.slice(fnA, fnB + 2), ctx);
@@ -286,9 +286,11 @@ check('truncated viewport information', () => (h.handleMessage(pkt([17, 0, 0, 0,
  * (lmReplayResetWorld) is dropped, counted as obsoleteAsyncProto */
 {
     const mA = src.indexOf('        onMobileData: function (msg) {'), mB = src.indexOf('        unpackageMessage: function (r) {', mA);
+    const scA = src.indexOf('        _lmProtoStillCurrent('), scB = scA >= 0 ? src.indexOf('\n        },', scA) + 10 : -1;
+    const scSrc = scA >= 0 && scB > scA ? ',\n' + src.slice(scA, scB).replace(/,\s*$/, '') : '';
     const rA = src.indexOf('function lmReplayResetWorld() {'), rB = src.indexOf('window.lmReplayResetWorld = lmReplayResetWorld;', rA);
     check('onMobileData and lmReplayResetWorld found', () => mA > 0 && mB > mA && rA > 0 && rB > rA);
-    const om = vm.runInContext('({' + src.slice(mA, mB).replace(/,\s*$/, '') + '})', ctx);
+    const om = vm.runInContext('({' + src.slice(mA, mB).replace(/,\s*$/, '') + scSrc + '})', ctx);
     vm.runInContext(src.slice(rA, rB), ctx);
     const counts = {}; ctx.lmCounters = { inc: (k) => { counts[k] = (counts[k] || 0) + 1; } };
     ctx.application.flushData = () => { };

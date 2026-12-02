@@ -72,7 +72,7 @@ vm.runInContext([
     /* frame pieces of renderFrame, each run as in the frame */
     'this.compact = function () { var i, cell;', compaction(), '};',
     'this.virusRangeOn = function () {', block('if (!this._virusesRangeWasOn && LM.cells && LM.viruses) {'), '};',
-    'this.removedLoop = function () {', block('for (var i = LM.removedCells.length - 1; i >= 0; i--) {'), '};',
+    'this.removedLoop = function () {', (src.includes('var _removedCtx =') ? slice('var _removedCtx =', 'for (var i = LM.removedCells.length - 1; i >= 0; i--) {') : '') + block('for (var i = LM.removedCells.length - 1; i >= 0; i--) {'), '};',
     'this.stallSnap = function (_now) { var i;', block('if (LM.time && (_now - LM.time) > 1000) {'), '};',
     'this.LM = LM;'
 ].join('\n'), g);

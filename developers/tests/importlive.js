@@ -16,7 +16,7 @@ const fs = require('fs');
 const vm = require('vm');
 
 const historyBadgesSrc = _lmReadSource('LMexpress/engine/core/stats/history-badges.js');
-const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-menu.js');
+const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-menu.js') + '\n' + _lmReadSource('LMexpress/engine/core/app/app-profiles.js');
 const appCoreSrc = _lmReadSource('LMexpress/engine/core/app/app-core.js');
 const mapSettingsSrc = _lmReadSource('LMexpress/engine/core/settings/map-settings.js');
 const themePresetsSrc = _lmReadSource('LMexpress/engine/core/settings/theme-presets.js');

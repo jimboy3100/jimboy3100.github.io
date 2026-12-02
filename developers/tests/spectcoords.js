@@ -33,9 +33,9 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('spect.js'))).replace(/\r\n/g, '\n');
 /* the "Inactive players" rule of ogario.v4.js that sendCursor uses (lmMbInactiveMode, lmMbInactiveMoves) */
 const v4src = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
-const inactiveFn = (name) => { const i = v4src.indexOf('function ' + name + '() {'); return i < 0 ? '' : v4src.slice(i, v4src.indexOf('\n}\n', i) + 2); };
-const inactiveRule = [inactiveFn('lmMbInactiveMoves'), inactiveFn('lmMbInactiveMode')];
-if (inactiveRule.some((r) => !r)) { console.log('FAIL lmMbInactiveMoves / lmMbInactiveMode not found in ogario.v4.js'); process.exit(1); }
+const v4Fn = (name) => { const i = v4src.indexOf('function ' + name + '('); return i < 0 ? '' : v4src.slice(i, v4src.indexOf('\n}\n', i) + 2); };
+const inactiveRule = [v4Fn('lmMbInactiveMoves'), v4Fn('lmMbInactiveMode'), v4Fn('lmApplyMassThresholds')];
+if (!inactiveRule[0] || !inactiveRule[1]) { console.log('FAIL lmMbInactiveMoves / lmMbInactiveMode not found in ogario.v4.js'); process.exit(1); }
 let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok) failed++; };
 
@@ -81,7 +81,7 @@ function load(LM) {
         lmObsUntrack(c) { if (c._lmObsSet) c._lmObsSet.delete(c); c._lmObsSet = null; }, lmObsOfSource: (src) => obs.get(src) || null, lmObsVelocity() { }, lmFoodAdd() { }, lmFoodTouch() { }, _lmFoodFeeds: (sp) => sp._lmFeedOk() && !(sp.player === true && sp.active === false), toastr: {}, $: () => ({ val: () => '' })
     };
     vm.createContext(ctx);
-    vm.runInContext(inactiveRule.join('\n'), ctx);
+    vm.runInContext(inactiveRule.filter(Boolean).join('\n'), ctx);
     vm.runInContext(src + '\n;window.Spect = Spect; window.h = { lmRawToWorld, lmWorldToRaw };', ctx);
     return ctx;
 }

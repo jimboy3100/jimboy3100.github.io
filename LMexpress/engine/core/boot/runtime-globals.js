@@ -232,6 +232,28 @@ function lmApplyMassThresholds(unit, mass, settings) {
     unit.TTE = Math.ceil(mass / 6);
     unit.PTE = Math.floor(mass * 0.66);
 }
+/* #80 B1: DOM reads/toggles kept out of engine/core/world/world-session.js */
+/**
+ * @param {'token' | 'specAuth' | 'specShow' | 'specHide'} op
+ * @param {boolean=} noSp
+ * @returns {string | boolean}
+ */
+function lmWorldDom(op, noSp) {
+    if (typeof $ !== 'function') return op === 'token' ? '' : false;
+    if (op === 'token') return String($('#server-token').val() || '');
+    if (op === 'specAuth') {
+        var nick = $('#nick').val();
+        return !!(typeof nick === 'string' && nick.includes('?') && $('#clantag').val() === window.clanTagLc);
+    }
+    if (op === 'specShow') {
+        $('#set-fullSpectator')[noSp ? 'hide' : 'show']();
+        $('#set-ingameSpectator')[noSp ? 'hide' : 'show']();
+        return true;
+    }
+    $('#set-fullSpectator').hide();
+    $('#set-ingameSpectator').hide();
+    return false;
+}
 /**
  * @param {number} deviceMemory GB (navigator.deviceMemory; not a number > 0: unknown)
  * @param {boolean} mobile

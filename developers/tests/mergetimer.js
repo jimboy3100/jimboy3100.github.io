@@ -554,10 +554,10 @@ const ringBody = (() => {
     check('after 30 lives only the multibox unit cell is left', Object.keys(ctx.playerCellsId).length === 1 && !!ctx.playerCellsId[unitCell.id]);
     /* the core's lifecycle lines call reset: a dead cell's entry goes, the unit's stays. The main
      * player's death (app-menu.js), closed socket (ws-client.js), flush (ClearAll, respawn,
-     * connection change: economy-handlers.js flushCellsData), ClearOwned (packet-dispatcher.js 20)
+     * connection change: world-session.js flushCellsData), ClearOwned (packet-dispatcher.js 20)
      * and replay world reset (replay-runtime.js lmReplayResetWorld) */
     const lines = core.split(/\r?\n/).filter((l) => /MergeTimerController\.reset\b/.test(l)).map((l) => l.trim());
-    const resetFiles = ['core/app/app-menu.js', 'core/world/ws-client.js', 'core/world/economy-handlers.js', 'core/world/packet-dispatcher.js', 'core/replay/replay-runtime.js'];
+    const resetFiles = ['core/app/app-menu.js', 'core/world/ws-client.js', 'core/world/world-session.js', 'core/world/packet-dispatcher.js', 'core/replay/replay-runtime.js'];
     const resetIn = resetFiles.filter((f) => _lmReadSource('LMexpress/engine/' + f).split(/\r?\n/).some((l) => /MergeTimerController\.reset\(\)/.test(l)));
     check('death, close, flush, ClearOwned and replay reset each reset the merge timer (' + lines.length + ' lines)', lines.length === 5 && resetIn.length === 5, resetIn.join());
     for (const line of lines) {
