@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "source": "LMexpress/modules/utils/html-escape.ts",
+      "output": "LMexpress/modules/utils/html-escape.js"
+    },
+    {
+      "source": "LMexpress/modules/utils/css-color.ts",
+      "output": "LMexpress/modules/utils/css-color.js"
+    },
+    {
+      "source": "LMexpress/modules/utils/_namespace.ts",
+      "output": "LMexpress/modules/utils/_namespace.js"
+    },
+    {
+      "source": "LMexpress/modules/utils/inject.ts",
+      "output": "LMexpress/modules/utils/inject.js"
+    },
+    {
+      "source": "LMexpress/modules/utils/clipboard.ts",
+      "output": "LMexpress/modules/utils/clipboard.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/launch-params.ts",
+      "output": "LMexpress/modules/boot/launch-params.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/post-boot.ts",
+      "output": "LMexpress/modules/boot/post-boot.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/version.ts",
+      "output": "LMexpress/modules/boot/version.js"
+    },
+    {
+      "source": "LMexpress/modules/chat/chat-commands.ts",
+      "output": "LMexpress/modules/chat/chat-commands.js"
+    },
+    {
+      "source": "LMexpress/modules/chat/chat-media.ts",
+      "output": "LMexpress/modules/chat/chat-media.js"
+    },
+    {
+      "source": "LMexpress/modules/chat/chat-panel-toggles.ts",
+      "output": "LMexpress/modules/chat/chat-panel-toggles.js"
+    },
+    {
+      "source": "LMexpress/modules/skins/skin-utils.ts",
+      "output": "LMexpress/modules/skins/skin-utils.js"
+    },
+    {
+      "source": "LMexpress/modules/theme/hud-bg.ts",
+      "output": "LMexpress/modules/theme/hud-bg.js"
+    },
+    {
+      "source": "LMexpress/modules/ui/button-hover.ts",
+      "output": "LMexpress/modules/ui/button-hover.js"
+    },
+    {
+      "source": "LMexpress/modules/ui/hud-logs.ts",
+      "output": "LMexpress/modules/ui/hud-logs.js"
+    },
+    {
+      "source": "LMexpress/modules/ui/panel-toggles.ts",
+      "output": "LMexpress/modules/ui/panel-toggles.js"
+    },
+    {
+      "source": "LMexpress/modules/ui/skin-changer.ts",
+      "output": "LMexpress/modules/ui/skin-changer.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/boot-state.ts",
+      "output": "LMexpress/modules/boot/boot-state.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/dom-setup.ts",
+      "output": "LMexpress/modules/boot/dom-setup.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/premium.ts",
+      "output": "LMexpress/modules/boot/premium.js"
+    },
+    {
+      "source": "LMexpress/modules/profile/promo-banner.ts",
+      "output": "LMexpress/modules/profile/promo-banner.js"
+    },
+    {
+      "source": "LMexpress/modules/server/agar-versions.ts",
+      "output": "LMexpress/modules/server/agar-versions.js"
+    },
+    {
+      "source": "LMexpress/modules/ui/hud-fixes.ts",
+      "output": "LMexpress/modules/ui/hud-fixes.js"
+    },
+    {
+      "source": "LMexpress/modules/ui/leaderboard-skins.ts",
+      "output": "LMexpress/modules/ui/leaderboard-skins.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/init.ts",
+      "output": "LMexpress/modules/boot/init.js"
+    },
+    {
+      "source": "LMexpress/modules/chat/chat-emphasis.ts",
+      "output": "LMexpress/modules/chat/chat-emphasis.js"
+    },
+    {
+      "source": "LMexpress/modules/discovery.ts",
+      "output": "LMexpress/modules/discovery.js"
+    },
+    {
+      "source": "LMexpress/modules/profile/boost-dropdown.ts",
+      "output": "LMexpress/modules/profile/boost-dropdown.js"
+    },
+    {
+      "source": "LMexpress/modules/theme/theme-sync.ts",
+      "output": "LMexpress/modules/theme/theme-sync.js"
+    },
+    {
+      "source": "LMexpress/modules/theme/ui-kit.ts",
+      "output": "LMexpress/modules/theme/ui-kit.js"
+    },
+    {
+      "source": "LMexpress/modules/ui/visual-config.ts",
+      "output": "LMexpress/modules/ui/visual-config.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/event-bindings.ts",
+      "output": "LMexpress/modules/boot/event-bindings.js"
+    },
+    {
+      "source": "LMexpress/modules/gamepad-ui.ts",
+      "output": "LMexpress/modules/gamepad-ui.js"
+    },
+    {
+      "source": "LMexpress/modules/economy/challenges.ts",
+      "output": "LMexpress/modules/economy/challenges.js"
+    },
+    {
+      "source": "LMexpress/modules/economy/economy-helpers.ts",
+      "output": "LMexpress/modules/economy/economy-helpers.js"
+    },
+    {
+      "source": "LMexpress/modules/economy/potions-help.ts",
+      "output": "LMexpress/modules/economy/potions-help.js"
+    },
+    {
+      "source": "LMexpress/modules/economy/rewards.ts",
+      "output": "LMexpress/modules/economy/rewards.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/deal-skin-helpers.ts",
+      "output": "LMexpress/modules/shop/deal-skin-helpers.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/deal-utils.ts",
+      "output": "LMexpress/modules/shop/deal-utils.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-auth-state.ts",
+      "output": "LMexpress/modules/shop/shop-auth-state.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-balance.ts",
+      "output": "LMexpress/modules/shop/shop-balance.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-button-helpers.ts",
+      "output": "LMexpress/modules/shop/shop-button-helpers.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-config-validation.ts",
+      "output": "LMexpress/modules/shop/shop-config-validation.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-deal-card.ts",
+      "output": "LMexpress/modules/shop/shop-deal-card.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-deals-grid.ts",
+      "output": "LMexpress/modules/shop/shop-deals-grid.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-image-loader.ts",
+      "output": "LMexpress/modules/shop/shop-image-loader.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-loader.ts",
+      "output": "LMexpress/modules/shop/shop-loader.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-modal-factory.ts",
+      "output": "LMexpress/modules/shop/shop-modal-factory.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-theme.ts",
+      "output": "LMexpress/modules/shop/shop-theme.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/skin-discovery.ts",
+      "output": "LMexpress/modules/shop/skin-discovery.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/skin-equip.ts",
+      "output": "LMexpress/modules/shop/skin-equip.js"
+    },
+    {
+      "source": "LMexpress/modules/store/potions-store.ts",
+      "output": "LMexpress/modules/store/potions-store.js"
+    },
+    {
+      "source": "LMexpress/modules/store/shop-hub.ts",
+      "output": "LMexpress/modules/store/shop-hub.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/skin-ownership.ts",
+      "output": "LMexpress/modules/shop/skin-ownership.js"
+    }
+  ]
+}

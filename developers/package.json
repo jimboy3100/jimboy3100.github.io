@@ -2,9 +2,11 @@
   "name": "legend-mod-developers",
   "version": "0.0.0",
   "private": true,
-  "description": "Developer tooling of Legend Mod: the TypeScript checker for the JSDoc types of the plain JavaScript files (node tools/typecheck.js).",
+  "description": "Legend Mod developer tooling: strict JavaScript/TypeScript checking and deterministic classic-script generation.",
   "scripts": {
-    "typecheck": "node tools/typecheck.js"
+    "typecheck": "node tools/typecheck.js",
+    "build:ts": "node tools/build-typescript.js --write",
+    "check:ts-output": "node tools/build-typescript.js --check"
   },
   "devDependencies": {
     "typescript": "5.4.5"

@@ -7,7 +7,7 @@
    "tests": ["duplication", "loadorder", "globals", "boundaries", "publicapi", "generated", "helperowners", "unsafetypes", "settings", "tools/typecheck"]
   },
   "types": {
-   "paths": ["developers/types/**", "developers/tsconfig.check.json", "developers/tools/typecheck.js", "developers/tools/gen-settings-types.js", "developers/package.json", "developers/package-lock.json"],
+   "paths": ["developers/types/**", "developers/tsconfig.check.json", "developers/tools/typecheck.js", "developers/tools/build-typescript.js", "developers/typescript.sources.json", "developers/tools/gen-settings-types.js", "developers/package.json", "developers/package-lock.json"],
    "tsconfig": "developers/tsconfig.check.json",
    "tests": ["tools/typecheck", "generated", "unsafetypes"]
   },

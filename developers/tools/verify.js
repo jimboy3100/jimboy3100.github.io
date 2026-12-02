@@ -78,13 +78,18 @@ if (flag('--changed')) {
         const re = new RegExp(forms.join('|'));
         return quick.filter((t) => re.test(sources.get(t)));
     };
+    const manifestPath = path.join(ROOT, 'developers/typescript.sources.json');
+    const emittedOf = new Map(fs.existsSync(manifestPath)
+        ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')).sources.map(r => [r.source, r.output])
+        : []);
     const addExtra = (t) => { if (extra.indexOf(t) === -1) extra.push(t); };
     let gone = 0;
     for (const p of changed) {
+        const aliases = emittedOf.has(p) ? [p, emittedOf.get(p)] : [p];
         let any = false;
         for (const m of match) {
-            if (m.owns(p)) { hit.add(m.n); any = true; }
-            else if (m.checks(p)) hit.add(m.n); /* selected, but a type check alone is no coverage */
+            if (aliases.some(m.owns)) { hit.add(m.n); any = true; }
+            else if (aliases.some(m.checks)) hit.add(m.n); /* selected, but a type check alone is no coverage */
         }
         const self = /^developers\/tests\/([^/]+)\.js$/.exec(p);
         if (self && quick.indexOf(self[1]) !== -1) { addExtra(self[1]); direct.add(self[1]); any = true; }
@@ -92,7 +97,7 @@ if (flag('--changed')) {
             for (const t of legacyTestAliases[self[1]]) { addExtra(t); direct.add(t); }
             any = true;
         }
-        const named = naming(p);
+        const named = [...new Set(aliases.flatMap(naming))];
         /* a hub most tests name (source-paths, ogario.v4.js: a name, not a read of that file) keeps to its feature's set */
         if (any && named.length > HUB) console.log(named.length + ' quick tests name ' + p + ': its feature tests stand for them (node developers/tools/verify.js <feature>)');
         else for (const t of named) { addExtra(t); any = true; }

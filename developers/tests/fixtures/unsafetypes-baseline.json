@@ -10,7 +10,7 @@
   "LMexpress/engine/core/replay/replay-runtime.js": 3,
   "LMexpress/engine/core/rooms/private-rooms.js": 3,
   "LMexpress/engine/core/settings/map-settings.js": 5,
-  "LMexpress/engine/core/settings/settings-theme.js": 5,
+  "LMexpress/engine/core/settings/settings-theme.js": 2,
   "LMexpress/engine/core/settings/theme-presets.js": 1,
   "LMexpress/engine/core/stats/history-badges.js": 9,
   "LMexpress/engine/core/ui/gui-context-chat.js": 3,

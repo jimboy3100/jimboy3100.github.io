@@ -2243,7 +2243,9 @@
                 jellyActive ||
                 !this.isLegendWorldMapDeformationVisible()
             ) {
-                return ctx ? /** @type {Function} */ (callback).call(cell, ctx, cellMoved) : /** @type {() => unknown} */ (callback)();
+                return ctx
+                    ? (/** @type {(this: LmCell, renderCtx: CanvasRenderingContext2D, moved?: boolean) => unknown} */ (callback)).call(cell, ctx, cellMoved)
+                    : (/** @type {() => unknown} */ (callback))();
             }
 
             var oldX = cell.x;
@@ -2257,7 +2259,9 @@
             var nx = centerPoint ? centerPoint.x : NaN;
             var ny = centerPoint ? centerPoint.y : NaN;
             if (!Number.isFinite(nx) || !Number.isFinite(ny)) {
-                return ctx ? /** @type {Function} */ (callback).call(cell, ctx, cellMoved) : /** @type {() => unknown} */ (callback)();
+                return ctx
+                    ? (/** @type {(this: LmCell, renderCtx: CanvasRenderingContext2D, moved?: boolean) => unknown} */ (callback)).call(cell, ctx, cellMoved)
+                    : (/** @type {() => unknown} */ (callback))();
             }
 
             var hasTarget =
@@ -2285,7 +2289,9 @@
                     cell.targetX = tx;
                     cell.targetY = ty;
                 }
-                return ctx ? /** @type {Function} */ (callback).call(cell, ctx, cellMoved) : /** @type {() => unknown} */ (callback)();
+                return ctx
+                    ? (/** @type {(this: LmCell, renderCtx: CanvasRenderingContext2D, moved?: boolean) => unknown} */ (callback)).call(cell, ctx, cellMoved)
+                    : (/** @type {() => unknown} */ (callback))();
             } finally {
                 cell.x = oldX;
                 cell.y = oldY;

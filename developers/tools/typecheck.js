@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-/* Type check without a build step (owner audit "new 6", ARCH-03; typed contracts). The types are
- * comments only: JSDoc in plain .js files, nothing emitted, no TypeScript sources.
- *   developers/tsconfig.check.json  plain engine files read as JavaScript (allowJs + checkJs, strict),
+/* Type check (owner audit "new 6", ARCH-03; typed contracts + #82 Phase 1 classic TS).
+ * Checks both JSDoc + // @ts-check plain .js files and registered classic .ts sources.
+ *   developers/tsconfig.check.json  all canonical engine/module files listed in "files", plus
  *     the page's globals and domain contracts in developers/types/ (lm-globals.d.ts references one
- *     .d.ts per domain); each checked file starts with // @ts-check. GitHub Pages serves those files
- *     as they are.
+ *     .d.ts per domain). Native .ts files are built locally to sibling classic .js scripts via
+ *     developers/tools/build-typescript.js; GitHub Pages serves those .js files as committed.
  *
  * Before the checker (command line only), two quick checks that need no TypeScript:
  *   - developers/types/settings.generated.d.ts is up to date with LM_SETTINGS_SCHEMA / DEFAULTS
@@ -104,9 +104,9 @@ function findTsc() {
     return { tsc: null, want, found };
 }
 
-/* the files a project checks: the .js entries of its "files" */
+/* the files a project checks: the .js and non-declaration .ts entries of its "files" */
 function countFiles(config) {
-    return require(config).files.filter((f) => /\.js$/.test(f)).length;
+    return require(config).files.filter((f) => /\.(?:js|ts)$/.test(f) && !/\.d\.ts$/.test(f)).length;
 }
 
 /* one project: { ok, out, ms, files, errors, failed } (failed: why the checker did not run to its end) */

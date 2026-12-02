@@ -11,7 +11,8 @@ let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 
 const a = src.indexOf('    window._lmUpdateClaimLabel = function (force) {');
-const b = src.indexOf('    setInterval(function () { if (!document.hidden) window._lmUpdateClaimLabel(false); }, 30000);', a);
+const bMatch = a >= 0 ? /\n    setInterval\(function \(\) \{\s*if \(!document\.hidden\)\s*window\._lmUpdateClaimLabel\(false\);\s*\}, 30000\);/.exec(src.slice(a)) : null;
+const b = bMatch ? a + bMatch.index : -1;
 check('the claim label and the bell handler are in rewards.js', a > 0 && b > a);
 check('the bell button is next to Claim All', /<button id="lm-claim-remind"/.test(syncSrc));
 

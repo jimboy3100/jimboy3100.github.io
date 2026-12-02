@@ -57,6 +57,24 @@ function jsdocTypes(src) {
     return out;
 }
 
+/* Count native TS types with the pinned compiler; retain the JS/JSDoc baseline. */
+function nativeAny(src, file) {
+    const ts = require('../tools/build-typescript.js').loadCompiler();
+    const tree = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    if (tree.parseDiagnostics.length) throw new Error('Cannot parse native TS for unsafe-type guard: ' + file);
+    let n = 0;
+    function walk(node) {
+        if (node.kind === ts.SyntaxKind.AnyKeyword) n++;
+        if (ts.isTypeReferenceNode(node)) {
+            const name = node.typeName;
+            if ((ts.isIdentifier(name) && name.text === 'Function') ||
+                (ts.isQualifiedName(name) && name.right.text === 'Function')) n++;
+        }
+        ts.forEachChild(node, walk);
+    }
+    walk(tree);
+    return n;
+}
 const anyCounts = {}, directives = [];
 let checked = 0;
 for (const f of [...files].sort()) {
@@ -68,7 +86,7 @@ for (const f of [...files].sort()) {
     if (d) directives.push(f + ': ' + d);
     const n = /\.d\.ts$/.test(f)
         ? ((c) => count(c, ANY) + count(c, FUNCTION))(noStrings(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')))
-        : jsdocTypes(src).reduce((a, t) => a + jsdocAny(t), 0);
+        : jsdocTypes(src).reduce((a, t) => a + jsdocAny(t), 0) + (/\.ts$/.test(f) ? nativeAny(src, f) : 0);
     if (n) anyCounts[f] = n;
 }
 const total = Object.values(anyCounts).reduce((a, n) => a + n, 0);

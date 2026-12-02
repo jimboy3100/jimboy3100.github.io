@@ -1,0 +1,242 @@
+// @ts-check
+/* Legend Mod — UI Kit: shared window chrome styles (extracted from LMexpress.js L7984-8067).
+ *
+ * Injects the shared CSS custom properties and base styles for Legend Mod
+ * dialogs, modals, and panels.  Uses LM.utils.luminance from css-color.js
+ * instead of duplicating the luminance calculation.
+ *
+ * Exposes:
+ *   LM.theme.uiKit()    — inject the stylesheet (idempotent)
+ *   LM.theme.uiAccent() — recompute --lm-w-acc from current theme colours
+ *
+ * Depends on: LM namespace, LM.utils.luminance (css-color.js)
+ */
+(function () {
+    'use strict';
+    if (window._lmUiKitLoaded) return;
+    window._lmUiKitLoaded = true;
+
+    /** @type {LmModules} */
+    var LM: LmModules = window.LM || (window.LM = {});
+    LM.theme = LM.theme || {};
+    LM.ui = LM.ui || {};
+
+    /* ---- luminance helper ---------------------------------------------- */
+
+    /**
+     * Parse a hex or rgb() colour and return its relative luminance.
+     * Uses LM.utils.luminance when available, otherwise inline fallback.
+     * @param {string} c
+     * @returns {number} 0..1, or -1 when it can't be parsed
+     */
+    function lum(c: string): number {
+        /* LM.utils.luminance only parses hex (returns 0 for rgb()/rgba()), so use it for hex only. */
+        if (LM.utils && typeof LM.utils.luminance === 'function' && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) return LM.utils.luminance(c);
+        /* inline parser: hex plus rgb()/rgba() */
+        var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c), v;
+        if (m) {
+            var h = m[1].length === 3 ? m[1].replace(/(.)/g, '$1$1') : m[1];
+            v = [parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16)];
+        } else {
+            m = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(c);
+            if (!m) return -1;
+            v = [+m[1], +m[2], +m[3]];
+        }
+        if (LM.utils && typeof LM.utils.rgbLuminance === 'function') return LM.utils.rgbLuminance(v[0], v[1], v[2]);
+        v = v.map(function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+    }
+
+    /** @param {number} a @param {number} b */
+    function ratio(a: number, b: number) { return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }
+
+    /* ---- uiAccent ------------------------------------------------------ */
+
+    var accSig = '';
+
+    /**
+     * Recompute --lm-w-acc: the accent colour for text on window panels.
+     * Falls back to --lm-tc when the accent doesn't contrast enough.
+     */
+    function uiAccent() {
+        var r = document.documentElement, cs = r && r.style;
+        if (!cs || typeof cs.getPropertyValue !== 'function') return;
+        var mc  = cs.getPropertyValue('--lm-mc').trim(),
+            pc  = cs.getPropertyValue('--lm-pc').trim(),
+            pc2 = cs.getPropertyValue('--lm-pc2').trim(),
+            tc  = cs.getPropertyValue('--lm-tc').trim();
+        var sig = mc + '|' + pc + '|' + pc2 + '|' + tc;
+        if (sig === accSig) return;
+        accSig = sig;
+
+        var lm = lum(mc), lp = lum(pc), lp2 = lum(pc2), lt = lum(tc);
+        var acc = 'var(--lm-mc, #01d9cc)';
+        if (lm >= 0 && lt >= 0 && (lp >= 0 || lp2 >= 0)) {
+            var worst  = Math.min(lp >= 0 ? ratio(lm, lp) : 99, lp2 >= 0 ? ratio(lm, lp2) : 99);
+            var worstT = Math.min(lp >= 0 ? ratio(lt, lp) : 99, lp2 >= 0 ? ratio(lt, lp2) : 99);
+            if (worst < 3 && worstT > worst) acc = 'var(--lm-tc, #ffffff)';
+        }
+        if (cs.getPropertyValue('--lm-w-acc').trim() !== acc) cs.setProperty('--lm-w-acc', acc);
+    }
+
+    /* ---- uiKit --------------------------------------------------------- */
+
+    function uiKit() {
+        if (document.getElementById('lm-ui-kit')) return;
+        var mix = false;
+        try { mix = !!(window.CSS && CSS.supports && CSS.supports('color', 'color-mix(in srgb, red 50%, transparent)')); } catch (e) { }
+        var A = function (/** @type {string} */ c: string, /** @type {string} */ k: string) { return mix ? 'color-mix(in srgb, ' + c + ' ' + k + ', transparent)' : c; };
+        var op = 'calc(max(var(--lm-op, 1), 0.82) * 100%)';
+        var s1 = A('var(--lm-pc, #00243e)', op), s2 = A('var(--lm-pc2, #002f52)', op);
+        var st = document.createElement('style');
+        st.id = 'lm-ui-kit';
+        st.textContent =
+            ':root{--lm-w-fs:calc(12px * var(--lm-font-scale, 1));--lm-w-fs-s:calc(11px * var(--lm-font-scale, 1));--lm-w-title:calc(14px * var(--lm-font-scale, 1));--lm-w-gap:6px;--lm-w-pad:8px 12px;--lm-w-hpad:4px 6px 4px 12px;' +
+            '--lm-w-ctl:28px;--lm-w-x:36px;' +
+            '--lm-w-surface:' + s1 + ';' +
+            '--lm-w-bg:linear-gradient(' + s1 + ',' + s1 + '),var(--lm-menu-bg, none) center/cover no-repeat;' +
+            '--lm-w-head:linear-gradient(180deg,' + s2 + ' 0%,' + s1 + ' 100%);' +
+            '--lm-w-sep:' + (mix ? A('var(--lm-tc, #fff)', '10%') : 'rgba(255,255,255,.1)') + ';' +
+            '--lm-w-btn:' + (mix ? A('var(--lm-tc, #fff)', '6%') : 'rgba(255,255,255,.06)') + ';' +
+            '--lm-w-btn-h:' + (mix ? A('var(--lm-tc, #fff)', '14%') : 'rgba(255,255,255,.14)') + ';' +
+            '--lm-w-field:rgba(0,0,0,.22)}' +
+            '#lm-notif-panel{--lm-w-fs:12px;--lm-w-fs-s:11px;--lm-w-title:14px}' +
+            '@media (pointer:coarse){:root{--lm-w-ctl:36px;--lm-w-x:40px}}' +
+            '.lm-modal-container{border-radius:var(--lm-radius,6px);box-shadow:0 8px 32px rgba(0,0,0,.5);' +
+            'border:1px solid var(--lm-pc2,rgba(255,255,255,.12));border-top:3px solid var(--lm-mc,#01d9cc);box-sizing:border-box}' +
+            '.lm-modal-overlay .lm-modal-container{font-family:var(--lm-hud-font,\'Ubuntu\',\'Inter\',sans-serif)}' +
+            ':where(.lm-w) :focus-visible{outline:2px solid var(--lm-mc,#01d9cc);outline-offset:1px}' +
+            ':where(.lm-w) ::-webkit-scrollbar{width:8px;height:8px}' +
+            ':where(.lm-w) ::-webkit-scrollbar-thumb{background:' + (mix ? A('var(--lm-tc, #fff)', '22%') : 'rgba(255,255,255,.22)') + ';border-radius:var(--lm-radius-s,4px)}' +
+            ':where(.lm-w) ::-webkit-scrollbar-track{background:transparent}';
+        (document.head || document.documentElement).appendChild(st);
+        uiAccent();
+        try {
+            new MutationObserver(uiAccent).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+        } catch (e) { }
+    }
+
+    /* ---- shared UI element, control, shield & toast helpers ----------- */
+
+    /** Create an element with optional inline CSS, textContent, and attributes.
+     * @template {keyof HTMLElementTagNameMap} K
+     * @param {K} tag @param {string | null} [css] @param {string | null} [text] @param {Record<string, string>} [attrs]
+     * @returns {HTMLElementTagNameMap[K]} */
+    function createUiEl<K extends keyof HTMLElementTagNameMap>(tag: K, css?: string | null, text?: string | null, attrs?: Record<string, string>): HTMLElementTagNameMap[K] {
+        var e = document.createElement(tag);
+        if (css) e.style.cssText = css;
+        if (text != null) e.textContent = text;
+        if (attrs) Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+        return e;
+    }
+
+    /** Per-window / per-HUD localised label registry and button factory. */
+    class LocalizedControls {
+        declare buttonClass: string;
+        declare labels: Array<() => void>;
+        /** @param {string} buttonClass */
+        constructor(buttonClass: string) {
+            this.buttonClass = buttonClass;
+            /** @type {Array<() => void>} */
+            this.labels = [];
+        }
+        /** Register a label updater function and run it immediately. @param {() => void} fn */
+        register(fn: () => void) {
+            this.labels.push(fn);
+            fn();
+        }
+        /** Re-run registered label updaters on language change, isolating single failures. */
+        refresh() {
+            for (var i = 0; i < this.labels.length; i++) {
+                try { this.labels[i](); } catch (e) { }
+            }
+        }
+        /** Build an isolated button with static or reactive label/title text.
+         * @param {string | (() => string)} label @param {string | (() => string)} title @param {(e: MouseEvent) => void} onClick @param {string} [css]
+         * @returns {HTMLButtonElement} */
+        button(label: string | (() => string), title: string | (() => string), onClick: (e: MouseEvent) => void, css?: string): HTMLButtonElement {
+            var b = createUiEl('button', css || '', null, { type: 'button', 'class': this.buttonClass });
+            var setLabel = function () {
+                var l = typeof label === 'function' ? label() : label;
+                var t = typeof title === 'function' ? title() : title;
+                b.textContent = l;
+                b.setAttribute('title', t || l);
+            };
+            if (typeof label === 'function' || typeof title === 'function') this.register(setLabel);
+            else setLabel();
+            b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); onClick(e); });
+            return b;
+        }
+    }
+
+    /** Stop pointer/wheel events and editable-control key events from reaching the game canvas.
+     * @param {HTMLElement} node */
+    function shieldInput(node: HTMLElement) {
+        ['mousedown', 'mouseup', 'pointerdown', 'touchstart', 'touchend', 'wheel', 'contextmenu', 'dblclick'].forEach(function (t) {
+            node.addEventListener(t, function (e) { e.stopPropagation(); }, { passive: true });
+        });
+        ['keydown', 'keyup', 'keypress'].forEach(function (t) {
+            node.addEventListener(t, function (e) {
+                var target = /** @type {HTMLElement | null} */ ((e.target) as HTMLElement | null);
+                if (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) e.stopPropagation();
+            });
+        });
+    }
+
+    /** Show a plain-text toastr notification safely escaped for toastr's HTML sink.
+     * @param {'success' | 'info' | 'warning' | 'error'} kind @param {unknown} text @param {Record<string, unknown>} [opts] */
+    function showPlainToast(kind: 'success' | 'info' | 'warning' | 'error', text: unknown, opts?: Record<string, unknown>) {
+        if (!window.toastr || typeof window.toastr[kind] !== 'function') return;
+        var esc = LM.utils && typeof LM.utils.escapeBasic === 'function' ? LM.utils.escapeBasic : null;
+        if (!esc) return;
+        var msg = esc(String(text));
+        try {
+            if (opts) window.toastr[kind](msg, '', opts);
+            else window.toastr[kind](msg);
+        } catch (e) { }
+    }
+
+    /** Ensure a fixed Canvas2D overlay element exists right after the game canvas.
+     * @param {HTMLElement} game @param {HTMLCanvasElement | null} ov @param {string} id @returns {HTMLCanvasElement} */
+    function ensureOverlayCanvas(game: HTMLElement, ov: HTMLCanvasElement | null, id: string): HTMLCanvasElement {
+        if (!ov) {
+            ov = document.createElement('canvas');
+            ov.id = id;
+            ov.style.cssText = 'position:fixed;pointer-events:none;';
+            game.insertAdjacentElement('afterend', ov);
+            var z = getComputedStyle(game).zIndex;
+            ov.style.zIndex = z && z !== 'auto' ? z : '1';
+        }
+        return ov;
+    }
+
+    /** Size, position, and clear an overlay Canvas2D element for the current frame.
+     * @param {HTMLCanvasElement} ov @param {DOMRect} rect @param {number} dpr @returns {CanvasRenderingContext2D} */
+    function prepareOverlayCanvas(ov: HTMLCanvasElement, rect: DOMRect, dpr: number): CanvasRenderingContext2D {
+        var w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
+        if (ov.width !== w || ov.height !== h) { ov.width = w; ov.height = h; }
+        ov.style.left = rect.left + 'px'; ov.style.top = rect.top + 'px';
+        ov.style.width = rect.width + 'px'; ov.style.height = rect.height + 'px';
+        var ctx = /** @type {CanvasRenderingContext2D} */ ((ov.getContext('2d')) as CanvasRenderingContext2D);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return ctx;
+    }
+
+    /* ---- namespace registration ---------------------------------------- */
+
+    LM.theme.uiKit    = uiKit;
+    LM.theme.uiAccent = uiAccent;
+    LM.ui.el = createUiEl;
+    LM.ui.LocalizedControls = LocalizedControls;
+    LM.ui.shield = shieldInput;
+    LM.ui.toast = showPlainToast;
+    LM.ui.ensureOverlayCanvas = ensureOverlayCanvas;
+    LM.ui.prepareOverlayCanvas = prepareOverlayCanvas;
+
+    /* ---- backward-compat window globals -------------------------------- */
+
+    if (typeof window.lmUiKit    !== 'function') window.lmUiKit    = uiKit;
+    if (typeof window.lmUiAccent !== 'function') window.lmUiAccent = uiAccent;
+    window.lmUiKit = uiKit;
+})();

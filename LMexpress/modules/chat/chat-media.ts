@@ -1,0 +1,152 @@
+// @ts-check
+/* Chat Media Slots — canonical single source of truth for the 6 chat image/GIF
+ * shortcuts and 6 YouTube video shortcuts (sendicon1-6, setpic1data/url-6,
+ * sendyt1-6, setyt1data/url-6) + default slot URLs/labels.
+ *
+ * Replaces duplicate chat-icons.js + old chat-media.js and preserves exact
+ * localStorage keys (pic1-6urlimg, pic1-6dataimg, yt1-6urlimg, yt1-6dataimg).
+ *
+ * Load order: after _namespace.js, before boot/init.js.
+ */
+(function () {
+    'use strict';
+    if (window._lmChatMediaLoaded) return;
+    window._lmChatMediaLoaded = true;
+
+    /** @type {LmModules} */
+    var LM: LmModules = window.LM = window.LM || {};
+    LM.chat = LM.chat || {};
+
+    /* Default presets when localStorage slots are blank */
+    /** @type {Record<string, string>} */
+    var DEFAULT_MEDIA: Record<string, string> = {
+        pic1urlimg: 'https://i.imgur.com/RVBi3T1.gif',
+        pic2urlimg: 'https://i.imgur.com/p2T29QE.gif',
+        pic3urlimg: 'https://i.imgur.com/EucIfYY.gif',
+        pic4urlimg: 'https://i.imgur.com/KOoBDaK.gif',
+        pic5urlimg: 'https://i.imgur.com/CS03xWv.gif',
+        pic6urlimg: 'https://i.imgur.com/tfMUu2J.gif',
+        pic1dataimg: 'Bad Choice!',
+        pic2dataimg: 'Why?',
+        pic3dataimg: 'Yow!!',
+        pic4dataimg: 'Death!',
+        pic5dataimg: 'Relax!',
+        pic6dataimg: 'Legend Mod!',
+        yt1url: 'dQw4w9WgXcQ',
+        yt2url: 'btPJPFnesV4',
+        yt3url: 'UD-MkihnOXg',
+        yt4url: 'vpoqWs6BuIY',
+        yt5url: 'VUvfn5-BLM8',
+        yt6url: 'CnIfNSpCf70',
+        yt1data: 'Rick Astley - Never Gonna Give You Up',
+        yt2data: 'Survivor - Eye Of The Tiger',
+        yt3data: 'Lion king - The Lion Sleeps Tonight',
+        yt4data: 'Agario - Jumbo Solo vs Teams',
+        yt5data: 'Agario - Kill3r vs Teams',
+        yt6data: 'Promotional'
+    };
+
+    Object.keys(DEFAULT_MEDIA).forEach(function (k) {
+        if (typeof window[k] === 'undefined') window[k] = DEFAULT_MEDIA[k];
+    });
+
+    if (!window._lmChatDefaults) {
+        window._lmChatDefaults = {
+            pic1urlimg: DEFAULT_MEDIA.pic1urlimg, pic2urlimg: DEFAULT_MEDIA.pic2urlimg,
+            pic3urlimg: DEFAULT_MEDIA.pic3urlimg, pic4urlimg: DEFAULT_MEDIA.pic4urlimg,
+            pic5urlimg: DEFAULT_MEDIA.pic5urlimg, pic6urlimg: DEFAULT_MEDIA.pic6urlimg,
+            yt1url: DEFAULT_MEDIA.yt1url, yt2url: DEFAULT_MEDIA.yt2url,
+            yt3url: DEFAULT_MEDIA.yt3url, yt4url: DEFAULT_MEDIA.yt4url,
+            yt5url: DEFAULT_MEDIA.yt5url, yt6url: DEFAULT_MEDIA.yt6url
+        };
+    }
+
+    /** @param {number | string} n slot 1-6 */
+    function sendIcon(n: number | string) {
+        var url = window['pic' + n + 'urlimg'];
+        if (url && window.application && typeof window.application.sendChatMessage === 'function') {
+            window.application.sendChatMessage(101, '[img]' + url + '[/img]');
+        }
+    }
+
+    /** @param {number | string} n slot 1-6 */
+    function setPicData(n: number | string) {
+        var $ = window.jQuery || window.$;
+        var val = $ ? $('#pic' + n + 'data').val() : '';
+        window['pic' + n + 'dataimg'] = val;
+        try { localStorage.setItem('pic' + n + 'dataimg', val); } catch (e) { }
+        if ($ && $('#sendicon' + n).length) {
+            $('#sendicon' + n).attr('data-original-title', val);
+        }
+    }
+
+    /** @param {number | string} n slot 1-6 */
+    function setPicUrl(n: number | string) {
+        var $ = window.jQuery || window.$;
+        var defaults = window._lmChatDefaults || DEFAULT_MEDIA;
+        var raw = $ ? String($('#pic' + n + 'url').val() || '').trim() : '';
+        var val = raw || defaults['pic' + n + 'urlimg'] || '';
+        window['pic' + n + 'urlimg'] = val;
+        try { localStorage.setItem('pic' + n + 'urlimg', val); } catch (e) { }
+        return val;
+    }
+
+    /** @param {number | string} n slot 1-6 */
+    function sendYt(n: number | string) {
+        var $ = window.jQuery || window.$;
+        var clantag = $ ? $('#clantag').val() : '';
+        if (clantag !== '') {
+            var url = window['yt' + n + 'url'];
+            if (url && window.application && typeof window.application.sendChatMessage === 'function') {
+                window.application.sendChatMessage(101, '[yt]' + url + '[/yt]');
+            }
+        } else {
+            var msg = window.Premadeletter39 || 'You need a clan tag to send YouTube links.'; // i18n-ok: fallback if packs not yet loaded
+            if (window.toastr && typeof window.toastr.info === 'function') {
+                window.toastr.info(msg);
+            }
+        }
+    }
+
+    /** @param {number | string} n slot 1-6 */
+    function setYtData(n: number | string) {
+        var $ = window.jQuery || window.$;
+        var val = $ ? $('#yt' + n + 'data').val() : '';
+        window['yt' + n + 'data'] = val;
+        try { localStorage.setItem('yt' + n + 'dataimg', val); } catch (e) { }
+        if ($ && $('#sendyt' + n).length) {
+            $('#sendyt' + n).attr('data-original-title', val);
+        }
+    }
+
+    /** @param {number | string} n slot 1-6 */
+    function setYtUrl(n: number | string) {
+        var $ = window.jQuery || window.$;
+        var defaults = window._lmChatDefaults || DEFAULT_MEDIA;
+        var raw = ($ ? String($('#yt' + n + 'url').val() || '').trim() : '') || defaults['yt' + n + 'url'] || '';
+        var parsed = (typeof window.getParameterByName === 'function') ? window.getParameterByName('v', raw) : null;
+        var val = parsed || raw || defaults['yt' + n + 'url'] || '';
+        window['yt' + n + 'url'] = val;
+        try { localStorage.setItem('yt' + n + 'urlimg', val); } catch (e) { }
+        return val;
+    }
+
+    for (var i = 1; i <= 6; i++) {
+        (function (n) {
+            if (typeof window['sendicon' + n] !== 'function')    window['sendicon' + n]    = function () { sendIcon(n); };
+            if (typeof window['setpic' + n + 'data'] !== 'function') window['setpic' + n + 'data'] = function () { setPicData(n); };
+            if (typeof window['setpic' + n + 'url'] !== 'function')  window['setpic' + n + 'url']  = function () { return setPicUrl(n); };
+            if (typeof window['sendyt' + n] !== 'function')      window['sendyt' + n]      = function () { sendYt(n); };
+            if (typeof window['setyt' + n + 'data'] !== 'function')  window['setyt' + n + 'data']  = function () { setYtData(n); };
+            if (typeof window['setyt' + n + 'url'] !== 'function')   window['setyt' + n + 'url']   = function () { return setYtUrl(n); };
+        })(i);
+    }
+
+    LM.chat.DEFAULT_MEDIA = DEFAULT_MEDIA;
+    LM.chat.sendIcon      = sendIcon;
+    LM.chat.sendYt        = sendYt;
+    LM.chat.setPicData    = setPicData;
+    LM.chat.setPicUrl     = setPicUrl;
+    LM.chat.setYtData     = setYtData;
+    LM.chat.setYtUrl      = setYtUrl;
+})();

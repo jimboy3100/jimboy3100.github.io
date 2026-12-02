@@ -1,0 +1,373 @@
+#!/usr/bin/env node
+'use strict';
+/* Phase 1: emit classic browser scripts at their original public paths. */
+const fs = require('node:fs');
+const path = require('node:path');
+const cp = require('node:child_process');
+const vm = require('node:vm');
+const crypto = require('node:crypto');
+
+const DEV = path.resolve(__dirname, '..');
+const ROOT = path.resolve(DEV, '..');
+const MANIFEST = path.join(DEV, 'typescript.sources.json');
+
+const FORMAT_ONLY_APPROVED = new Set([
+    'LMexpress/modules/discovery.js',
+    'LMexpress/modules/theme/theme-sync.js',
+    'LMexpress/modules/boot/event-bindings.js',
+    'LMexpress/modules/gamepad-ui.js',
+    'LMexpress/modules/economy/challenges.js',
+    'LMexpress/modules/economy/rewards.js'
+]);
+
+function loadCompiler() {
+    const want = require(path.join(DEV, 'package.json')).devDependencies.typescript;
+    const found = [];
+    function fromPackage(packageFile) {
+        try {
+            const p = require(packageFile);
+            if (p.version !== want) {
+                found.push(p.version + ' at ' + packageFile);
+                return null;
+            }
+            const compiler = require(path.join(path.dirname(packageFile), 'lib', 'typescript.js'));
+            if (compiler.version !== want) throw new Error('compiler/package version mismatch');
+            return compiler;
+        } catch (e) {
+            found.push(packageFile + ': ' + e.message);
+            return null;
+        }
+    }
+    function localPackage(from) {
+        try { return require.resolve('typescript/package.json', { paths: [from] }); }
+        catch (_) { return null; }
+    }
+    let p = localPackage(DEV);
+    let compiler = p ? fromPackage(p) : null;
+    if (compiler) return compiler;
+
+    // Reuse existing worktree/absolute tsc resolver rather than duplicating Git discovery.
+    const resolved = require('./typecheck.js').findTsc();
+    const entry = resolved.tsc && resolved.tsc.pre[0];
+    if (entry && path.isAbsolute(entry)) {
+        p = path.join(path.dirname(entry), '..', 'package.json');
+        compiler = fromPackage(p);
+        if (compiler) return compiler;
+    }
+    // Existing checker also accepts global tsc. Resolve its standard npm package.
+    // Fixed command, no interpolation of repository paths or user arguments.
+    try {
+        const globalRoot = cp.execSync('npm root -g', {
+            cwd: DEV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+            timeout: 10000
+        }).trim();
+        if (path.isAbsolute(globalRoot)) {
+            compiler = fromPackage(path.join(globalRoot, 'typescript', 'package.json'));
+            if (compiler) return compiler;
+        }
+    } catch (e) { found.push('global npm: ' + e.message); }
+    throw new Error('TypeScript ' + want + ' JS API required; use developers/npm ci or the pinned global installation. ' + found.join('; '));
+}
+
+function manifest() {
+    const data = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
+    if (data.version !== 1 || !Array.isArray(data.sources) || !data.sources.length) {
+        throw new Error('Invalid or empty TypeScript source manifest');
+    }
+    const seen = new Set();
+    return data.sources.map((row) => {
+        if (!row || typeof row.source !== 'string' || typeof row.output !== 'string' ||
+            !/^(?:LMexpress|LMmobile)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.ts$/.test(row.source) ||
+            row.source.endsWith('.d.ts') || row.output !== row.source.replace(/\.ts$/, '.js') ||
+            seen.has(row.output.toLowerCase())) {
+            throw new Error('Invalid, duplicate or non-sibling source/output: ' + JSON.stringify(row));
+        }
+        seen.add(row.output.toLowerCase());
+        for (const rel of [row.source, row.output]) {
+            const full = path.join(ROOT, rel);
+            const parent = fs.realpathSync(path.dirname(full));
+            const within = path.relative(fs.realpathSync(ROOT), parent);
+            if (within === '..' || within.startsWith('..' + path.sep) || path.isAbsolute(within) ||
+                (fs.existsSync(full) && fs.lstatSync(full).isSymbolicLink())) {
+                throw new Error('Unsafe path: ' + rel);
+            }
+        }
+        return row;
+    });
+}
+
+function failDiagnostics(ts, diagnostics, label) {
+    const errors = diagnostics.filter(d => d.category === ts.DiagnosticCategory.Error);
+    if (errors.length) {
+        const host = { getCanonicalFileName: x => x, getCurrentDirectory: () => ROOT, getNewLine: () => '\n' };
+        throw new Error(label + '\n' + ts.formatDiagnosticsWithColorAndContext(errors, host));
+    }
+}
+
+function compileClassic(ts, source, fileName) {
+    const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.ES2020, true, ts.ScriptKind.TS);
+    failDiagnostics(ts, sf.parseDiagnostics || [], fileName);
+    if (ts.isExternalModule(sf)) throw new Error(fileName + ': phase 1 requires a classic script (no imports/exports)');
+    function visit(n) {
+        if (ts.isEnumDeclaration(n) || ts.isModuleDeclaration(n) ||
+            (ts.isParameter(n) && ts.isParameterPropertyDeclaration(n, n.parent))) {
+            throw new Error(fileName + ': phase 1 disallows new runtime-emitting TypeScript constructs');
+        }
+        ts.forEachChild(n, visit);
+    }
+    visit(sf);
+    const result = ts.transpileModule(source, {
+        fileName,
+        reportDiagnostics: true,
+        compilerOptions: {
+            target: ts.ScriptTarget.ES2020,
+            module: ts.ModuleKind.None,
+            moduleDetection: ts.ModuleDetectionKind.Legacy,
+            alwaysStrict: false, // do not add a new script-wide directive
+            useDefineForClassFields: false, // no class migration in pilot
+            removeComments: false,
+            sourceMap: false,
+            declaration: false,
+            newLine: ts.NewLineKind.LineFeed,
+            noEmit: false
+        }
+    });
+    failDiagnostics(ts, result.diagnostics || [], fileName);
+    const output = result.outputText;
+    // Classic-script parser, not a CommonJS/module wrapper.
+    new vm.Script(output, { filename: fileName.replace(/\.ts$/, '.js') });
+    return output;
+}
+
+function canonicalJs(ts, source, name) {
+    const sf = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+    failDiagnostics(ts, sf.parseDiagnostics || [], name);
+    return ts.createPrinter({ removeComments: true, newLine: ts.NewLineKind.LineFeed }).printFile(sf);
+}
+
+function jsSyntaxSignature(ts, source) {
+    const sf = ts.createSourceFile('parity.js', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+    if (sf.parseDiagnostics.length) throw new Error('JS parse error');
+    const parts = [];
+    function walk(n) {
+        if (ts.isJSDoc(n)) return;
+        const children = n.getChildren(sf).filter(c => !ts.isJSDoc(c));
+        parts.push(n.kind);
+        if (children.length) {
+            parts.push('[');
+            for (const child of children) walk(child);
+            parts.push(']');
+        } else {
+            parts.push(n.getText(sf));
+        }
+    }
+    walk(sf);
+    return JSON.stringify(parts);
+}
+
+function verifyExecutableParity(ts, old, emitted, output) {
+    if (canonicalJs(ts, old, output) === canonicalJs(ts, emitted, output)) {
+        return 'printer';
+    }
+    if (FORMAT_ONLY_APPROVED.has(output) &&
+        jsSyntaxSignature(ts, old) === jsSyntaxSignature(ts, emitted)) {
+        return 'syntax';
+    }
+    throw new Error('Executable parity differs: ' + output);
+}
+
+function checkSourceConfig(rows) {
+    const config = JSON.parse(fs.readFileSync(path.join(DEV, 'tsconfig.check.json'), 'utf8'));
+    const files = config.files;
+    if (!Array.isArray(files) || new Set(files).size !== files.length ||
+        !config.compilerOptions.strict || !config.compilerOptions.noEmit ||
+        !config.compilerOptions.allowJs || !config.compilerOptions.checkJs) {
+        throw new Error('Unexpected or weakened canonical typecheck config');
+    }
+    const sourceSet = new Set(rows.map(r => '../' + r.source));
+    const outputSet = new Set(rows.map(r => '../' + r.output));
+    for (const source of sourceSet) if (!files.includes(source)) throw new Error('unchecked native source: ' + source);
+    for (const out of outputSet) if (files.includes(out)) throw new Error('double-checking generated output: ' + out);
+    for (const f of files) {
+        if (/^\.\.\/(?:LMexpress|LMmobile)\/.*\.ts$/.test(f) && !f.endsWith('.d.ts') && !sourceSet.has(f)) {
+            throw new Error('native classic source missing from manifest: ' + f);
+        }
+    }
+    const fixture = JSON.parse(fs.readFileSync(path.join(DEV, 'tests/fixtures/generated.json'), 'utf8'));
+    const generators = fixture.generators.filter(g => g.id === 'native-typescript-classic');
+    if (generators.length !== 1) throw new Error('one native TS generator entry required');
+    const g = generators[0];
+    const expected = rows.map(r => r.output).sort();
+    if (JSON.stringify([...g.outputs].sort()) !== JSON.stringify(expected)) {
+        throw new Error('generated.json outputs do not match TS manifest');
+    }
+    for (const row of rows) {
+        if (!g.inputs.includes(row.source)) throw new Error('generator input missing: ' + row.source);
+        for (const other of fixture.generators) {
+            if (other === g) continue;
+            const matches = require('../audit/inventory').globMatcher(other.outputs);
+            if (matches(row.output)) throw new Error('output belongs to existing generator: ' + row.output + ' / ' + other.id);
+        }
+    }
+}
+
+function gitCommit(ref) {
+    // No shell; reject option-like or newline-containing refs.
+    if (!/^[A-Za-z0-9._/~-]+$/.test(ref) || ref.startsWith('-')) throw new Error('Unsafe baseline ref');
+    const sha = cp.execFileSync('git', ['-C', ROOT, 'rev-parse', '--verify', ref + '^{commit}'], { encoding: 'utf8' }).trim();
+    if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new Error('Invalid baseline commit');
+    return sha;
+}
+
+function fingerprint(file) {
+    // Missing is distinguished from empty content. Do not silently skip inaccessible files.
+    try {
+        return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+    } catch (e) {
+        if (e.code === 'ENOENT') return null;
+        throw e;
+    }
+}
+
+function walkDeclarations(dir, out) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, ent.name);
+        if (ent.isSymbolicLink()) continue;
+        if (ent.isDirectory()) walkDeclarations(p, out);
+        else if (ent.isFile() && /\.d\.ts$/.test(ent.name)) out.add(p);
+    }
+}
+
+function buildSnapshot(rows) {
+    const configFile = path.join(DEV, 'tsconfig.check.json');
+    const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    const files = new Set([
+        MANIFEST, configFile,
+        path.join(DEV, 'package.json'),
+        path.join(DEV, 'package-lock.json'),
+        path.join(DEV, 'tools/typecheck.js'),
+        path.join(DEV, 'tools/build-typescript.js'),
+        path.join(DEV, 'tests/fixtures/generated.json'),
+        path.join(ROOT, '.gitattributes')
+    ]);
+    for (const file of config.files) files.add(path.resolve(DEV, file));
+    walkDeclarations(path.join(DEV, 'types'), files);
+    for (const row of rows) {
+        files.add(path.join(ROOT, row.source));
+        files.add(path.join(ROOT, row.output)); // protect against concurrent output edits as well
+    }
+    return new Map([...files].sort().map(p => [p, fingerprint(p)]));
+}
+
+function assertSameSnapshot(before, after) {
+    const all = new Set([...before.keys(), ...after.keys()]);
+    const changed = [...all].filter(p => !before.has(p) || !after.has(p) || before.get(p) !== after.get(p));
+    if (changed.length) {
+        throw new Error('Inputs or outputs changed during build; no generation accepted:\n' +
+            changed.slice(0, 20).map(p => path.relative(ROOT, p)).join('\n'));
+    }
+}
+
+function publishProducts(products, before) {
+    const changed = [];
+    const prepared = [];
+    try {
+        // No real output replaced until every temporary file has been prepared.
+        for (const p of products) {
+            const out = path.join(ROOT, p.output);
+            const bytes = Buffer.from(p.bytes, 'utf8');
+            const old = fs.existsSync(out) ? fs.readFileSync(out) : null;
+            const prior = old === null ? null : crypto.createHash('sha256').update(old).digest('hex');
+            if (!before.has(out) || before.get(out) !== prior) {
+                throw new Error('Output changed since snapshot: ' + p.output);
+            }
+            if (old && old.equals(bytes)) continue;
+            const tmp = out + '.lm-ts-tmp-' + process.pid;
+            const fd = fs.openSync(tmp, 'wx');
+            // Track the temporary immediately so any write/close failure is cleaned.
+            prepared.push({ out, tmp, rel: p.output, prior });
+            try { fs.writeFileSync(fd, bytes); } finally { fs.closeSync(fd); }
+        }
+        // Last protection against overwriting a file another process changed during preparation.
+        for (const p of prepared) {
+            if (fingerprint(p.out) !== p.prior) {
+                throw new Error('Output changed while preparing: ' + p.rel);
+            }
+        }
+        for (const p of prepared) {
+            fs.renameSync(p.tmp, p.out);
+            changed.push(p.rel);
+            console.log('generated:', p.rel);
+        }
+    } catch (e) {
+        if (changed.length) console.error('Partially replaced outputs (do not release): ' + changed.join(', '));
+        throw e;
+    } finally {
+        for (const p of prepared) {
+            try { fs.unlinkSync(p.tmp); }
+            catch (e) { if (e.code !== 'ENOENT') console.error('Temporary cleanup failed: ' + p.tmp + ': ' + e.message); }
+        }
+    }
+    return changed.length;
+}
+
+function main(argv) {
+    const mode = argv[0];
+    if (!['--check', '--write', '--parity'].includes(mode) ||
+        (mode === '--parity' ? argv.length < 2 : argv.length !== 1)) {
+        throw new Error('Usage: build-typescript.js --check | --write | --parity <baseline-ref> [output.js ...]');
+    }
+    const ts = loadCompiler();
+    const rows = manifest();
+    checkSourceConfig(rows);
+    const before = mode === '--write' ? buildSnapshot(rows) : null;
+    const products = rows.map(row => {
+        const code = compileClassic(ts, fs.readFileSync(path.join(ROOT, row.source), 'utf8'), row.source);
+        return { ...row, bytes: '// GENERATED by developers/tools/build-typescript.js from ' + row.source + '\n' + code };
+    });
+    if (mode === '--parity') {
+        const sha = gitCommit(argv[1]);
+        const wanted = argv.slice(2);
+        if (new Set(wanted).size !== wanted.length) throw new Error('duplicate parity output');
+        const known = new Set(products.map(p => p.output));
+        for (const p of wanted) if (!known.has(p)) throw new Error('unregistered parity output: ' + p);
+        const select = wanted.length ? products.filter(p => wanted.includes(p.output)) : products;
+        for (const p of select) {
+            const old = cp.execFileSync('git', ['-C', ROOT, 'show', sha + ':' + p.output],
+                { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+            const kind = verifyExecutableParity(ts, old, p.bytes, p.output);
+            console.log('parity ok (' + kind + '): ' + p.output + ' against ' + sha);
+        }
+        console.log('Migration parity: ' + select.length + '/' + products.length + ' outputs');
+        return;
+    }
+    if (mode === '--write') {
+        // Full project semantic check BEFORE writing any runtime outputs.
+        const result = cp.spawnSync(process.execPath, [path.join(DEV, 'tools/typecheck.js')], { cwd: ROOT, stdio: 'inherit' });
+        if (result.error || result.status !== 0) throw new Error('Typecheck failed; no generated JS written');
+        assertSameSnapshot(before, buildSnapshot(rows));
+        const n = publishProducts(products, before);
+        console.log('TypeScript write ok:', n, 'updated /', products.length, 'registered');
+        return;
+    }
+    let stale = 0;
+    for (const p of products) {
+        const out = path.join(ROOT, p.output);
+        const expected = Buffer.from(p.bytes, 'utf8');
+        const actual = fs.existsSync(out) ? fs.readFileSync(out) : null;
+        if (actual && actual.equals(expected)) continue;
+        console.error('STALE: ' + p.output);
+        stale++;
+    }
+    if (stale) throw new Error(stale + ' stale TypeScript output(s); run --write');
+    console.log('TypeScript check ok: ' + products.length + ' classic scripts');
+}
+
+module.exports = {
+    loadCompiler, compileClassic, canonicalJs, jsSyntaxSignature, verifyExecutableParity,
+    manifest, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, FORMAT_ONLY_APPROVED
+};
+if (require.main === module) {
+    try { main(process.argv.slice(2)); }
+    catch (e) { console.error(e.message); process.exitCode = 1; }
+}

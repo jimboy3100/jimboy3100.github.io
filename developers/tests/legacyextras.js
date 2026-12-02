@@ -86,7 +86,10 @@ function makeDom() {
     vm.createContext(ctx);
     const eb = rd('LMexpress/modules/boot/event-bindings.js');
     vm.runInContext(loaderText + rd('LMexpress/modules/ui/effects.js'), ctx);
-    const eggs = 'function nickPlay(nick) { $("#nick").val(nick); ' + cutIn(eb, "            if ($('#nick').val() === 'EasterEgg1') {", "\n        });\n\n        $('#nick').on('input'") + ' }';
+    const ebEggsStart = eb.indexOf("            if ($('#nick').val() === 'EasterEgg1') {");
+    const ebEggsInput = ebEggsStart >= 0 ? eb.indexOf("$('#nick').on('input'", ebEggsStart) : -1;
+    const ebEggsEnd = ebEggsInput >= 0 ? eb.lastIndexOf('\n        });', ebEggsInput) : -1;
+    const eggs = 'function nickPlay(nick) { $("#nick").val(nick); ' + (ebEggsStart >= 0 && ebEggsEnd > ebEggsStart ? eb.slice(ebEggsStart, ebEggsEnd) : '') + ' }';
     vm.runInContext(eggs, ctx);
     d.log.scripts.length = 0;
     vm.runInContext('nickPlay("EasterEgg1"); nickPlay("EasterEgg1")', ctx);

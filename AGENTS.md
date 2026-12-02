@@ -42,9 +42,7 @@ https://www.legendmod.ml (also jimboy3100.github.io). There is no build step on 
   full Canvas2D fallbacks until #74 parity, verification and explicit owner retirement approval.
   One place per purpose: every input binding lives in the Hotkeys window only.
 - **No new features** unless the owner asked for them.
-- **Minimal active context.** Read relevant open issues and canonical source only. Mark implemented
-  work Done with commit/source and existing test evidence; archive finished handoffs. Reuse existing
-  results and one writer per shared owner. No Senpa/Garix-specific work; preserve compatibility. #68.
+- **Minimal active context and complete issue-discussion ingestion (#68).** Read relevant open issues and canonical source only, but ALWAYS retrieve every issue's full body AND all paginated comments in chronological order (`gh issue view N --json number,title,body,comments,state,updatedAt` and `gh api --paginate repos/<owner>/<repo>/issues/N/comments --jq '.[]'`) with no head/tail truncation or body-only snapshots. Reconcile later comments against source/commits and record the last reviewed comment ID/timestamp plus each unique requirement's disposition (`implemented`, `outstanding`, `superseded`, `duplicate`, `deferred/owner decision`) with commit/test evidence; delegate complete relevant sections to workers rather than duplicating huge threads. Before closing any issue, re-fetch its full comment thread and verify no new in-scope requirements landed during implementation (do not treat GitHub `CLOSED` as proof; reopen only for reproduced/unimplemented defects). Mark implemented work Done with commit/source and existing test evidence; archive finished handoffs. Reuse existing results and one writer per shared owner. No Senpa/Garix-specific work; preserve shared compatibility.
 - **Work in a separate checkout**: a git worktree under `C:\Github_repos\lm-folders-to-be-merged\<branch>`
   (or any other separate clone), never in a checkout another session edits.
 - **Quick, focused tests only**: `node --check` on changed JavaScript and at most 1–3 relevant existing
@@ -68,14 +66,7 @@ https://www.legendmod.ml (also jimboy3100.github.io). There is no build step on 
   Delta and Agar2 clients use it too. Relay packets of Legend Mod and Delta keep their own formats.
 - **Authorship**: commits, comments and documents name no coding assistant or tool and carry no
   co-author lines; the configured git author stays.
-- **Types are comments only.** GitHub Pages serves the `.js` files exactly as committed, so there is no
-  TypeScript source and no build or compile step. Types are JSDoc (`@typedef`, `@param`, `@type`) plus
-  `// @ts-check` on line 1, checked by `node developers/tools/typecheck.js` against
-  `developers/tsconfig.check.json` and the contracts in `developers/types/`. It needs the TypeScript
-  version pinned in `developers/package.json` (its own `developers/node_modules`, the main checkout's
-  when run from a worktree, or a global `tsc`; else `cd developers && npm ci`) and fails without it;
-  `--contracts-only` runs only the contract checks and prints SKIP. A JSDoc change must not
-  change the code: no `@ts-ignore`, and `any` only at a commented compatibility boundary.
+- **Strict types & deterministic classic TS build (#82 Phase 1).** GitHub Pages still serves committed `.js` classic scripts with no on-site build step or bundler. Migrated modules listed in `developers/typescript.sources.json` have their canonical classic `.ts` source generated locally to sibling `.js` via `node developers/tools/build-typescript.js --write` (`--check` verifies exact bytes; `--parity <ref>` checks equivalence); non-migrated `.js` files remain JSDoc (`@typedef`, `@param`, `@type`) plus `// @ts-check`. Both are checked strictly by `node developers/tools/typecheck.js` against `developers/tsconfig.check.json` and `developers/types/`. It needs the TypeScript version pinned in `developers/package.json` (`5.4.5`: `developers/node_modules`, the main checkout's from a worktree, or global npm `typescript@5.4.5`; else `cd developers && npm ci`) and fails without it; `--contracts-only` prints SKIP. Never use `@ts-ignore`/`@ts-expect-error`/`@ts-nocheck`, and allow `any` only with a commented compatibility boundary. Run `node developers/tests/unsafetypes.js` and `developers/tests/generated.js` when editing types or `.ts` sources.
 - **No new GitHub Actions** and no changes to the existing workflows.
 - Keep the file's line endings and encoding (`node developers/tests/crlf.js <repoDir>` restores them).
   Engine helpers go inside the file's existing `window._lmMergeDescriptors(obj, {...})` call:

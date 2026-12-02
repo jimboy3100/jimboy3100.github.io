@@ -10,7 +10,8 @@ assets and generated download paths in their existing locations.
 | Shared userscript/extension bootstrap | [../loader/build.js](../loader/build.js) | `node developers/loader-build.js` (or `--check`) |
 | Public knowledge MCP (local stdio) | [knowledge/knowledge-mcp.cjs](knowledge/knowledge-mcp.cjs) | `node developers/knowledge-mcp.cjs` |
 | Manual IndexNow | [site/indexnow.py](site/indexnow.py) | `python developers/indexnow.py` (use `--dry-run` to preview) |
-| Type check (JSDoc types in the plain .js files, no build) | [typecheck.js](typecheck.js) | `node developers/tools/typecheck.js` (needs the TypeScript pinned in `developers/package.json`, 5.4.5: `developers/node_modules`, the main checkout's from a worktree, or `tsc` on the PATH; else exit 1. `--contracts-only`: contracts only, prints SKIP) |
+| Type check (JSDoc `.js` + native `.ts`) | [typecheck.js](typecheck.js) | `node developers/tools/typecheck.js` (needs the TypeScript pinned in `developers/package.json`, 5.4.5: `developers/node_modules`, the main checkout's from a worktree, global `npm root -g`, or `tsc` on the PATH; else exit 1. `--contracts-only`: contracts only, prints SKIP) |
+| Classic TypeScript build | [build-typescript.js](build-typescript.js) | `node developers/tools/build-typescript.js --write` / `--check` / `--parity <ref> [output.js ...]` (emits classic sibling `.js` scripts listed in `developers/typescript.sources.json`) |
 | Release notes | [changelog-releases.js](changelog-releases.js) | `node developers/tools/changelog-releases.js` (or `--check`) |
 | Source export | [concat_mod.js](concat_mod.js) | Existing source-export tool |
 | Feature verification | [verify.js](verify.js) | `node developers/tools/verify.js <feature> --dry` / `--changed --dry` (plan candidates and uncovered files; choose 1–3 per patch) / `--changed --integration` (explicit broad gate) / `--list` |
