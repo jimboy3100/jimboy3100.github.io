@@ -177,6 +177,28 @@ function lmxUsableRelease(r, page) {
     return !!r && typeof r === 'object' && r.format === LMX_CACHE_FORMAT && r.page === page && lmxIsLegendHtml(r.html) &&
         r.html.length === r.length && lmxChecksum(r.html) === r.sum;
 }
+var LMX_FAILED_RELEASE_KEY = 'lmx-failed-release';
+function lmxReleaseId(r) {
+    if (!r || typeof r !== 'object') return null;
+    var sum = Number(r.sum), len = Number(r.length), fmt = Number(r.format);
+    if (!r.page || !isFinite(sum) || !isFinite(len) || !isFinite(fmt)) return null;
+    return { format: fmt, page: String(r.page), sum: sum, length: len };
+}
+function lmxSameRelease(a, b) {
+    var ia = lmxReleaseId(a), ib = lmxReleaseId(b);
+    return !!ia && !!ib && ia.format === ib.format && ia.page === ib.page && ia.sum === ib.sum && ia.length === ib.length;
+}
+function lmxReadFailedRelease() {
+    try { return lmxReleaseId(JSON.parse(sessionStorage.getItem(LMX_FAILED_RELEASE_KEY) || 'null')); } catch (e) { return null; }
+}
+function lmxMarkFailedRelease(r) {
+    var id = lmxReleaseId(r);
+    if (!id) return false;
+    try { sessionStorage.setItem(LMX_FAILED_RELEASE_KEY, JSON.stringify(id)); return true; } catch (e) { return false; }
+}
+function lmxClearFailedRelease() {
+    try { sessionStorage.removeItem(LMX_FAILED_RELEASE_KEY); } catch (e) { }
+}
 
 /* ---- ordered DOM script loader: on agar.io a loader writes play.html through document.write(), where
  * Chrome blocks parser-inserted cross-origin <script src=...> tags. Replacing scripts from the first
@@ -705,29 +727,74 @@ function loadPage(pageUrl, isLegendPage, saved) {
     if (isLegendPage) {
         try { bypass = sessionStorage.getItem('lmx-boot-retry') === '1'; sessionStorage.removeItem('lmx-boot-retry'); } catch (e) { }
     }
-    const cached = isLegendPage && !bypass && lmxUsableRelease(saved, pageUrl) ? saved : null;
-    if (isLegendPage && saved && !cached) {
+    const failedId = isLegendPage ? lmxReadFailedRelease() : null;
+    const usable = isLegendPage && !bypass && lmxUsableRelease(saved, pageUrl) ? saved : null;
+    const failedMatch = !!(usable && failedId && lmxSameRelease(usable, failedId));
+    const cached = failedMatch ? null : usable;
+    if (isLegendPage && saved && !usable) {
         diag.conflict = diag.conflict || (bypass ? 'manual-retry' : 'cache-damaged');
         dropRelease();
+    } else if (failedMatch) {
+        diag.conflict = diag.conflict || 'cache-init-failed';
     }
     const recent = !!cached && Date.now() - cached.time < LMX_CACHE_MAX_MS;
-    let written = false, tries = 0, wait = null;
+    let written = false, tries = 0, wait = null, retryTimer = null, fetchAborted = false;
+    let savedFreshRelease = null, externalRelease = null, onStorageChanged = null;
+    const abortFetch = () => {
+        fetchAborted = true;
+        if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+        if (onStorageChanged) {
+            try { chrome.storage.onChanged.removeListener(onStorageChanged); } catch (e) { }
+            onStorageChanged = null;
+        }
+    };
+    if (isLegendPage) {
+        try {
+            if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+                window.addEventListener('pagehide', abortFetch);
+            }
+        } catch (e) { }
+        try {
+            if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChanged.addListener === 'function') {
+                onStorageChanged = (changes, area) => {
+                    if (area && area !== 'local') return;
+                    if (changes && Object.prototype.hasOwnProperty.call(changes, CACHE_KEY)) {
+                        externalRelease = changes[CACHE_KEY] ? changes[CACHE_KEY].newValue : null;
+                    }
+                };
+                chrome.storage.onChanged.addListener(onStorageChanged);
+            }
+        } catch (e) { onStorageChanged = null; }
+    }
     const write = (html, source, release) => {
-        if (written) return;
+        if (written || fetchAborted) return;
         written = true;
         if (wait) clearTimeout(wait);
         diag.source = source;
         diag.release = release ? release.release : '';
         if (isLegendPage) {
-            writeLegendPage(html, source);
+            writeLegendPage(html, source, {
+                release: release || null,
+                abortFetch,
+                hasReplacement: (failedRel) => {
+                    const rep = (savedFreshRelease && lmxUsableRelease(savedFreshRelease, pageUrl) && !lmxSameRelease(savedFreshRelease, failedRel))
+                        ? savedFreshRelease
+                        : (externalRelease && lmxUsableRelease(externalRelease, pageUrl) && !lmxSameRelease(externalRelease, failedRel))
+                        ? externalRelease
+                        : null;
+                    return !!rep;
+                }
+            });
         } else {
             if (writePage(html)) go('READY');
         }
     };
     if (recent) wait = setTimeout(() => write(cached.html, 'cache', cached), LMX_FRESH_WAIT_MS);
     const attempt = () => {
+        if (fetchAborted) return;
         go('LOADING', tries++ ? 'retry' : '');
         extensionMessage({ type: 'fetch', url: pageUrl }, 35000, (response, transportProblem) => {
+            if (fetchAborted) return;
             /* lastError: the background worker could not answer (e.g. the extension was just reloaded) */
             const fresh = isLegendPage && response && !response.error ? lmxMakeRelease(response.data, pageUrl) : null;
             const problem = transportProblem || (!response ? text('lmx.ext.noAnswer')
@@ -735,14 +802,14 @@ function loadPage(pageUrl, isLegendPage, saved) {
                 : isLegendPage && !fresh ? 'invalid-legend-page'
                 : '');
             if (problem) {
-                if (written) return;
+                if (written || fetchAborted) return;
                 console.error('[LMexpress] Could not load page ' + pageUrl + ' (' + problem + ')');
                 if (cached) {
                     write(cached.html, recent ? 'cache' : 'stale', cached);
                     return;
                 }
                 if (tries < 2) {
-                    setTimeout(attempt, 1500);
+                    retryTimer = setTimeout(attempt, 1500);
                     return;
                 }
                 go('FAILED', problem);
@@ -753,7 +820,11 @@ function loadPage(pageUrl, isLegendPage, saved) {
                 write(response.data, 'network', null);
                 return;
             }
-            if (fresh && (!cached || fresh.sum !== cached.sum || Date.now() - cached.time > 3600000)) saveRelease(fresh);
+            const blockedFresh = !!(fresh && lmxSameRelease(fresh, lmxReadFailedRelease()));
+            if (fresh && !blockedFresh && (!cached || fresh.sum !== cached.sum || Date.now() - cached.time > 3600000)) {
+                saveRelease(fresh);
+                savedFreshRelease = fresh;
+            }
             write(response.data, 'network', fresh);
         });
     };
@@ -761,13 +832,16 @@ function loadPage(pageUrl, isLegendPage, saved) {
 }
 
 /* the Legend page with the init call, then its readiness signal (as the userscript's) */
-function writeLegendPage(html, source) {
+function writeLegendPage(html, source, boot) {
     go('INITIALIZING', source);
     let page = lmxAddInitCall(html, modVersion, 'extension');
     /* first in its <head>, before the Legend page's own scripts */
     if (adGuard) page = page.replace(/<head(\s[^>]*)?>/i, (tag) => tag + LMX_AD_GUARD);
     page = lmxPrepareOrderedWrite(page);
-    if (!writePage(page)) return;
+    if (!writePage(page)) {
+        if (boot && boot.abortFetch) boot.abortFetch();
+        return;
+    }
     /* document.open() dropped every listener, so they are added after the write (the call comes after the
      * page's script files: it has not run yet) */
     let settled = false;
@@ -775,6 +849,7 @@ function writeLegendPage(html, source) {
     // executes, report a diagnostic without rewriting or reloading a potentially active page.
     const readinessTimer = setTimeout(() => {
         if (settled) return;
+        if (boot && boot.abortFetch) boot.abortFetch();
         const reason = 'init signal timeout';
         go('FAILED', reason);
         console.error('[LMexpress] ' + reason);
@@ -793,12 +868,15 @@ function writeLegendPage(html, source) {
             }
         } catch (e) { }
         if (ok) {
+            lmxClearFailedRelease();
             try { sessionStorage.removeItem('lmExpressCacheRecoveryPending'); } catch (e) { }
             go('READY');
             return;
         }
-        /* a saved page that does not start the mod: dropped, and the page loaded once more from the server
-         * (at most once in 10 s) */
+        if (boot && boot.abortFetch) boot.abortFetch();
+        if (boot && boot.release) lmxMarkFailedRelease(boot.release);
+        /* a saved page that does not start the mod: dropped unless a newer replacement is already saved,
+         * and the page loaded once more from the server (at most once in 10 s) */
         if (source !== 'network') {
             // A failed init can take two minutes, so a ten-second guard alone permits a reload loop.
             // Permit one automatic cache recovery until a successful init clears the pending marker.
@@ -809,15 +887,20 @@ function writeLegendPage(html, source) {
                     recoveryAllowed = true;
                 }
             } catch (e) { }
+            const preserveReplacement = !!(boot && boot.hasReplacement && boot.hasReplacement(boot.release));
             if (recoveryAllowed) {
                 go('RECOVERY', 'cache');
+                if (preserveReplacement) {
+                    location.reload();
+                    return;
+                }
                 dropRelease((problem) => {
                     if (problem) { go('FAILED', 'cache removal unavailable'); return; }
                     location.reload();
                 });
                 return;
             }
-            dropRelease();
+            if (!preserveReplacement) dropRelease();
         }
         go('FAILED', lmxInitFailureReason());
     };

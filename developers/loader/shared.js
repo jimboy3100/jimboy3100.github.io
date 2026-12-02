@@ -178,6 +178,28 @@ function lmxUsableRelease(r, page) {
     return !!r && typeof r === 'object' && r.format === LMX_CACHE_FORMAT && r.page === page && lmxIsLegendHtml(r.html) &&
         r.html.length === r.length && lmxChecksum(r.html) === r.sum;
 }
+var LMX_FAILED_RELEASE_KEY = 'lmx-failed-release';
+function lmxReleaseId(r) {
+    if (!r || typeof r !== 'object') return null;
+    var sum = Number(r.sum), len = Number(r.length), fmt = Number(r.format);
+    if (!r.page || !isFinite(sum) || !isFinite(len) || !isFinite(fmt)) return null;
+    return { format: fmt, page: String(r.page), sum: sum, length: len };
+}
+function lmxSameRelease(a, b) {
+    var ia = lmxReleaseId(a), ib = lmxReleaseId(b);
+    return !!ia && !!ib && ia.format === ib.format && ia.page === ib.page && ia.sum === ib.sum && ia.length === ib.length;
+}
+function lmxReadFailedRelease() {
+    try { return lmxReleaseId(JSON.parse(sessionStorage.getItem(LMX_FAILED_RELEASE_KEY) || 'null')); } catch (e) { return null; }
+}
+function lmxMarkFailedRelease(r) {
+    var id = lmxReleaseId(r);
+    if (!id) return false;
+    try { sessionStorage.setItem(LMX_FAILED_RELEASE_KEY, JSON.stringify(id)); return true; } catch (e) { return false; }
+}
+function lmxClearFailedRelease() {
+    try { sessionStorage.removeItem(LMX_FAILED_RELEASE_KEY); } catch (e) { }
+}
 
 /* ---- ordered DOM script loader: on agar.io a loader writes play.html through document.write(), where
  * Chrome blocks parser-inserted cross-origin <script src=...> tags. Replacing scripts from the first

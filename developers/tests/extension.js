@@ -1069,6 +1069,225 @@ async function verifyWorker() {
     check('worker: rejects messages outside the intended page context', !!(await send({ type: 'fetch', url: play }, { id: runtime.id, url: 'https://evil.example/' })).error &&
         !!(await send({ type: 'syncRules' }, { id: 'other', url: sender.url })).error && requests.length === 1);
 }
+/* #81 Comments 8 & 9: release-cache identity ownership & stale-fetch race in both loaders */
+{
+    const extSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'extension', 'content.js'), 'utf8');
+    const usSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'LMexpress.user.js'), 'utf8');
+    const sharedEnv = {};
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'loader', 'shared.js'), 'utf8'), sharedEnv);
+    const makeRel = (tag) => {
+        const html = '<!doctype html><html><head><script src="https://www.legendmod.ml/LMexpress/LMexpress.js?v=1.9.1"></script></head><body>' +
+            tag + '<script>window.__boot="' + tag + '";</script>' + 'x'.repeat(1100) + '</body></html>';
+        return sharedEnv.lmxMakeRelease(html, 'https://www.legendmod.ml/play.html?2');
+    };
+    const relA = makeRel('REL_A'), relB = makeRel('REL_B');
+
+    const runExtDeferred = (initSaved, ssInit = {}) => {
+        let timerId = 0, stored = initSaved, sets = 0, removes = 0, written = '';
+        const ss = { ...ssInit }, ls = {}, timers = [], listeners = {}, winListeners = {}, msgQueue = [], log = [], storageListeners = [];
+        const ctx = {
+            URL, performance: { timeOrigin: ORIGIN, now: () => 0, getEntriesByType: () => [{ type: 'navigate' }] },
+            CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; this.cancelable = !!(o && o.cancelable); },
+            location: { href: 'https://agar.io/', origin: 'https://agar.io', hostname: 'agar.io', pathname: '/', search: '', hash: '', reload() { log.push('reload'); } },
+            navigator: { language: 'en' },
+            document: {
+                readyState: 'loading',
+                documentElement: {
+                    attrs: {},
+                    getAttribute(k) { return this.attrs[k] || null; },
+                    setAttribute(k, v) { this.attrs[k] = v; },
+                    appendChild() { },
+                    removeAttribute() { }
+                },
+                open() { }, write(s) { written = s; }, close() { }, clear() { },
+                createElement: () => ({ style: {}, firstChild: { lastChild: {} } }),
+                getElementsByTagName: () => [],
+                getElementById: () => null,
+                addEventListener(t, fn) { listeners[t] = fn; },
+                removeEventListener(t, fn) { if (listeners[t] === fn) delete listeners[t]; },
+                dispatchEvent() { return true; }
+            },
+            window: null,
+            localStorage: { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } },
+            sessionStorage: { getItem: (k) => (k in ss ? ss[k] : null), setItem: (k, v) => { ss[k] = String(v); }, removeItem: (k) => { delete ss[k]; } },
+            chosenLanguage: 'en', lmxExtLang: () => 1, lmxExtText: (k) => k, LMX_EXT_CODES: ['en'],
+            console: { log() { }, warn() { }, error() { } },
+            setTimeout(fn, ms) { const id = ++timerId; timers.push({ id, fn, ms }); return id; },
+            clearTimeout(id) { const t = timers.find(x => x.id === id); if (t) t.fn = null; },
+            chrome: {
+                runtime: {
+                    id: 'ext-id',
+                    getManifest: () => ({ version: '1.9.1' }),
+                    lastError: undefined,
+                    sendMessage(m, cb) { msgQueue.push({ m, cb }); }
+                },
+                storage: {
+                    onChanged: {
+                        addListener(fn) { storageListeners.push(fn); },
+                        removeListener(fn) { const i = storageListeners.indexOf(fn); if (i >= 0) storageListeners.splice(i, 1); }
+                    },
+                    local: {
+                        get(_d, cb) { cb({ enabled: true, 'release-2': stored }); },
+                        set(obj, cb) { if ('release-2' in obj) { sets++; stored = obj['release-2']; } if (cb) cb(); },
+                        remove(_k, cb) { removes++; stored = null; if (cb) cb(''); }
+                    }
+                }
+            }
+        };
+        ctx.window = {
+            dispatchEvent() { return true; },
+            addEventListener(t, fn) { winListeners[t] = fn; },
+            removeEventListener(t, fn) { if (winListeners[t] === fn) delete winListeners[t]; }
+        };
+        vm.createContext(ctx);
+        vm.runInNewContext(extSrc, ctx);
+        const tickMs = (ms) => {
+            for (const t of timers.splice(0)) {
+                if (t.fn && t.ms === ms) t.fn();
+                else if (t.fn) timers.push(t);
+            }
+        };
+        return {
+            ss, msgQueue, log,
+            emitStorage: (v) => { stored = v; storageListeners.slice().forEach(fn => fn({ 'release-2': { newValue: v } }, 'local')); },
+            stored: () => stored, sets: () => sets, removes: () => removes, written: () => written,
+            tickFresh: () => tickMs(sharedEnv.LMX_FRESH_WAIT_MS),
+            fire: (t) => listeners[t] && listeners[t](),
+            boot: () => JSON.parse(ss['lmx-boot'] || '{}')
+        };
+    };
+
+    /* Ext 1: slow replacement B arrives while warm A runs -> later failure of A preserves B */
+    const exPreserve = runExtDeferred(relA);
+    exPreserve.tickFresh();
+    const fetch1 = exPreserve.msgQueue.find(x => x.m.type === 'fetch');
+    fetch1.cb({ data: relB.html });
+    const storedAfterB = exPreserve.stored();
+    exPreserve.fire('lmx-init-missing');
+    const failedRec = JSON.parse(exPreserve.ss['lmx-failed-release'] || 'null');
+    check('extension c8/c9: failure of older cached release A preserves freshly saved replacement B and records failed identity',
+        storedAfterB && storedAfterB.sum === relB.sum && exPreserve.stored() && exPreserve.stored().sum === relB.sum &&
+        exPreserve.removes() === 0 && exPreserve.log.includes('reload') && failedRec && failedRec.sum === relA.sum);
+
+    /* Ext 1b: another tab saves B via storage.onChanged while Tab 1 runs A -> failure of A preserves B */
+    const exCrossTab = runExtDeferred(relA);
+    exCrossTab.tickFresh();
+    exCrossTab.emitStorage(relB);
+    exCrossTab.fire('lmx-init-missing');
+    check('extension c8/c9: cross-tab replacement B observed via storage.onChanged is preserved when Tab 1 fails on A',
+        exCrossTab.stored() && exCrossTab.stored().sum === relB.sum && exCrossTab.removes() === 0 && exCrossTab.log.includes('reload'));
+
+    /* Ext 2: per-tab failed release A is rejected while distinct B is accepted */
+    const exQuarantine = runExtDeferred(relA, { 'lmx-failed-release': JSON.stringify(sharedEnv.lmxReleaseId(relA)) });
+    exQuarantine.tickFresh();
+    check('extension c8/c9: tab refuses cached copy matching failed release identity A',
+        exQuarantine.written().indexOf('REL_A') < 0 && exQuarantine.boot().conflict === 'cache-init-failed');
+    const exAcceptB = runExtDeferred(relB, { 'lmx-failed-release': JSON.stringify(sharedEnv.lmxReleaseId(relA)) });
+    exAcceptB.tickFresh();
+    check('extension c8/c9: tab allows distinct cached replacement B despite failed A identity',
+        exAcceptB.written().indexOf('REL_B') >= 0 && exAcceptB.boot().source === 'cache');
+
+    /* Ext 3: late fetch arriving AFTER A fails cannot re-save A or overwrite failed state */
+    const exLate = runExtDeferred(relA);
+    exLate.tickFresh();
+    const fetchLate = exLate.msgQueue.find(x => x.m.type === 'fetch');
+    const setsBeforeFail = exLate.sets();
+    exLate.fire('lmx-init-missing');
+    fetchLate.cb({ data: relA.html });
+    check('extension c8/c9: stale fetch callback arriving after failure/recovery cannot re-save failed A',
+        exLate.removes() === 1 && exLate.stored() === null && exLate.sets() === setsBeforeFail);
+
+    /* Userscript equivalents */
+    const runUsDeferred = (initSaved, ssInit = {}) => {
+        let timerId = 0, stored = initSaved, sets = 0, deletes = 0, written = '';
+        const ss = { ...ssInit }, ls = {}, timers = [], listeners = {}, xhrReqs = [], log = [];
+        const ctx = {
+            URL, performance: { timeOrigin: ORIGIN, now: () => 0, getEntriesByType: () => [{ type: 'navigate' }] },
+            location: { href: 'https://agar.io/', hostname: 'agar.io', pathname: '/', search: '', hash: '', reload() { log.push('reload'); }, replace(u) { log.push('replace:' + u); } },
+            navigator: { language: 'en' },
+            document: {
+                readyState: 'loading',
+                documentElement: {
+                    attrs: {},
+                    getAttribute(k) { return this.attrs[k] || null; },
+                    setAttribute(k, v) { this.attrs[k] = v; },
+                    removeAttribute() { }
+                },
+                open() { }, write(s) { written = s; }, close() { },
+                getElementsByTagName: () => [],
+                getElementById: () => null,
+                addEventListener(t, fn) { listeners[t] = fn; },
+                removeEventListener(t, fn) { if (listeners[t] === fn) delete listeners[t]; },
+                dispatchEvent() { }
+            },
+            window: null,
+            localStorage: { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } },
+            sessionStorage: { getItem: (k) => (k in ss ? ss[k] : null), setItem: (k, v) => { ss[k] = String(v); }, removeItem: (k) => { delete ss[k]; } },
+            console: { log() { }, warn() { }, error() { } },
+            setTimeout(fn, ms) { const id = ++timerId; timers.push({ id, fn, ms }); return id; },
+            clearTimeout(id) { const t = timers.find(x => x.id === id); if (t) t.fn = null; },
+            GM_info: { script: { version: '1.9.2', handler: 'TM' } },
+            GM_getValue: () => stored,
+            GM_setValue: (_k, v) => { sets++; stored = v; },
+            GM_deleteValue: () => { deletes++; stored = null; },
+            GM_xmlhttpRequest: (o) => { xhrReqs.push(o); },
+            GM_registerMenuCommand: () => { }
+        };
+        ctx.window = ctx;
+        ctx.addEventListener = () => { };
+        ctx.removeEventListener = () => { };
+        vm.createContext(ctx);
+        vm.runInNewContext(usSrc, ctx);
+        const tickMs = (ms) => {
+            for (const t of timers.splice(0)) {
+                if (t.fn && t.ms === ms) t.fn();
+                else if (t.fn) timers.push(t);
+            }
+        };
+        return {
+            ss, xhrReqs, log,
+            setExternal: (v) => { stored = v; },
+            stored: () => stored, sets: () => sets, deletes: () => deletes, written: () => written,
+            tickFresh: () => tickMs(sharedEnv.LMX_FRESH_WAIT_MS),
+            fire: (t) => listeners[t] && listeners[t](),
+            boot: () => JSON.parse(ss['lmx-boot'] || '{}')
+        };
+    };
+
+    const usPreserve = runUsDeferred(relA);
+    usPreserve.tickFresh();
+    usPreserve.xhrReqs[0].onload({ status: 200, finalUrl: 'https://www.legendmod.ml/play.html', responseText: relB.html });
+    usPreserve.fire('lmx-init-missing');
+    const usFailedRec = JSON.parse(usPreserve.ss['lmx-failed-release'] || 'null');
+    check('userscript c8/c9: failure of warm A preserves slow replacement B in storage and records failed identity',
+        usPreserve.stored() && usPreserve.stored().sum === relB.sum && usPreserve.deletes() === 0 &&
+        usPreserve.log.includes('reload') && usFailedRec && usFailedRec.sum === relA.sum);
+
+    /* Cross-tab update in storage (external tab saved B while Tab 1 ran A) */
+    const usCrossTab = runUsDeferred(relA);
+    usCrossTab.tickFresh();
+    usCrossTab.setExternal(relB);
+    usCrossTab.fire('lmx-init-missing');
+    check('userscript c8/c9: cross-tab replacement B in storage is not deleted when Tab 1 fails on A',
+        usCrossTab.stored() && usCrossTab.stored().sum === relB.sum && usCrossTab.deletes() === 0 && usCrossTab.log.includes('reload'));
+
+    const usQuarantine = runUsDeferred(relA, { 'lmx-failed-release': JSON.stringify(sharedEnv.lmxReleaseId(relA)) });
+    usQuarantine.tickFresh();
+    const usAcceptB = runUsDeferred(relB, { 'lmx-failed-release': JSON.stringify(sharedEnv.lmxReleaseId(relA)) });
+    usAcceptB.tickFresh();
+    check('userscript c8/c9: tab refuses cached copy matching failed release A and accepts distinct B',
+        usQuarantine.written().indexOf('REL_A') < 0 && usQuarantine.boot().conflict === 'cache-init-failed' &&
+        usAcceptB.written().indexOf('REL_B') >= 0 && usAcceptB.boot().source === 'cache',
+        JSON.stringify({ qConflict: usQuarantine.boot().conflict, qHasA: usQuarantine.written().indexOf('REL_A') >= 0, aSrc: usAcceptB.boot().source, aHasB: usAcceptB.written().indexOf('REL_B') >= 0 }));
+
+    const usLate = runUsDeferred(relA);
+    usLate.tickFresh();
+    const setsBeforeUsFail = usLate.sets();
+    usLate.fire('lmx-init-missing');
+    usLate.xhrReqs[0].onload({ status: 200, finalUrl: 'https://www.legendmod.ml/play.html', responseText: relA.html });
+    check('userscript c8/c9: stale fetch callback arriving after failure/recovery cannot re-save failed A',
+        usLate.deletes() === 1 && usLate.stored() === null && usLate.sets() === setsBeforeUsFail);
+}
 verifyWorker().then(() => {
     console.log(fail ? fail + ' FAILED' : 'all extension checks passed');
     process.exitCode = fail ? 1 : 0;
