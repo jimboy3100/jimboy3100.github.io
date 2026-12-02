@@ -994,8 +994,33 @@
                 }
                 return true;
             };
+            /* The raw skin is stretched to the original square and clipped at the
+             * actual moved radius. Keep the source pixels, including transparent edges;
+             * do not create a second cached raster at an arbitrary resolution. */
             LP._lmRemovedSkinDraw = function (cell, node, x, y, r) {
-                return this._lmRemovedPictureDraw(cell, node, x - r, y - r, r * 2, r * 2, 'skin');
+                var look = this._removedLooks && this._removedLooks.get(cell);
+                if (!look || look.node !== node || !look.skinSprite) return false;
+                if (!look.skinMask) return this._lmRemovedPictureDraw(cell, node, x - r, y - r, r * 2, r * 2, 'skin');
+                return this._lmRemovedClippedSprite(look.skinSprite, look.skinMask, x, y, r, 1, 1);
+            };
+            LP._lmRemovedVideoDraw = function (cell, video, x, y, r, sx, sy) {
+                var look = this._removedLooks && this._removedLooks.get(cell);
+                if (!look || !video || look.video !== video || !look.videoSprite || !look.videoMask) return false;
+                return this._lmRemovedClippedSprite(look.videoSprite, look.videoMask, x, y, r, sx, sy);
+            };
+            LP._lmRemovedClippedSprite = function (sp, mask, x, y, r, sx, sy) {
+                if (!(r > 0 && this.globalAlpha > 0)) return true;
+                this._close();
+                var R = this.R, scale = R.scale;
+                var cx = R.canvasWidth * 0.5 + (x - R.camX) * scale;
+                var cy = R.canvasHeight * 0.5 + (y - R.camY) * scale;
+                mask.filters = null;
+                mask.clear().circle(cx, cy, r * scale).fill(0xffffff);
+                R._lmPxAdd(this.L.c, mask);
+                this._placeSprite(sp, x - r * sx, y - r * sy, 2 * r * sx, 2 * r * sy, this.globalAlpha);
+                sp.mask = mask;
+                (this.L.removedMasked || (this.L.removedMasked = [])).push(sp);
+                return true;
             };
             /* Draw the shadow immediately BEFORE its body. The same soft-disc program
              * as the ordered live-cell pass: offset and blur are physical canvas pixels.
@@ -1779,12 +1804,13 @@
             return g;
         },
         /* a sprite (or tiling sprite) of a picture for this frame; its texture is owned per renderer P.bigTex */
-        _lmPixiFxSprite(Ly, img, tile) {
+        _lmPixiFxSprite(Ly, img, tile, frameVersion) {
             var X = window.PIXI, P = this._lmPixi;
             var B = P && (P.bigTex || (P.bigTex = new Map()));
             var w = img.naturalWidth || img.videoWidth || img.width || 0;
             var h = img.naturalHeight || img.videoHeight || img.height || 0;
-            var v = img._lmDrawn || 0, u = img.currentSrc || img.src || '', needTile = !!tile;
+            var v = frameVersion ? frameVersion.stamp : img._lmDrawn || 0, u = img.currentSrc || img.src || '', needTile = !!tile;
+            var vc = frameVersion && frameVersion.clock, vk = frameVersion && frameVersion.kind, ve = frameVersion && frameVersion.epoch;
             var f = this._glSkinFrame || 0;
             var e = B ? B.get(img) : null;
             var tex = e && e.tex;
@@ -1792,10 +1818,13 @@
                 var oldTex = tex && !tex.destroyed && P ? tex : null;
                 var src = null, next = null;
                 try {
-                    src = new X.ImageSource({ resource: img, autoGarbageCollect: false });
+                    /* Versioned mutable pictures and decoded video share this source.
+                     * The scheduler owns playback, not Pixi's VideoSource ticker. */
+                    src = new X.ImageSource(frameVersion ? { resource: img, width: w, height: h, autoGarbageCollect: false } :
+                        { resource: img, autoGarbageCollect: false });
                     if (needTile && src.style) src.style.addressMode = 'repeat';
                     next = new X.Texture({ source: src });
-                    e = { tex: next, src: src, w: w, h: h, v: v, u: u, tile: needTile, at: f };
+                    e = { tex: next, src: src, w: w, h: h, v: v, u: u, tile: needTile, at: f, vc: vc, vk: vk, ve: ve };
                     if (B) B.set(img, e);
                     tex = next;
                 } catch (err) {
@@ -1807,13 +1836,13 @@
                 }
                 if (oldTex) (P.bigTexRetire || (P.bigTexRetire = [])).push(oldTex);
             } else {
-                if (e.v !== v) {
+                if (e.v !== v || e.vc !== vc || e.vk !== vk || e.ve !== ve) {
                     try {
                         if (tex.source && typeof tex.source.update === 'function') tex.source.update();
                     } catch (eu) {
                         return null;
                     }
-                    e.v = v;
+                    e.v = v; e.vc = vc; e.vk = vk; e.ve = ve;
                 }
                 e.at = f;
             }
@@ -2008,20 +2037,33 @@
         /* Bound the EXTRA texture residency introduced by removed fades. Already owned
          * FX pictures are reused free of this budget. Sweeping the shared cache retires
          * its entry and the corresponding budget record together. */
-        _lmPixiRemovedReserve(Ly, img) {
+        _lmPixiRemovedReserve(Ly, img, frameVersion) {
             var P = this._lmPixi, B = P.bigTex, own = P.removedTex || (P.removedTex = new Map());
             var prev = own.get(img) || 0;
-            var w = img.naturalWidth || img.width || 0, h = img.naturalHeight || img.height || 0;
+            var w = img.videoWidth || img.naturalWidth || img.width || 0, h = img.videoHeight || img.naturalHeight || img.height || 0;
             var size = w * h * 4;
             if (!(size > 0 && size <= 4 * 1024 * 1024)) return null;
             var charge = prev || !B || !B.has(img);
             if (charge && ((!prev && own.size >= 64) || (P.removedTexBytes || 0) - prev + size > 32 * 1024 * 1024)) return null;
-            var sp = this._lmPixiFxSprite(Ly, img, false);
+            var sp = this._lmPixiFxSprite(Ly, img, false, frameVersion);
             if (sp && charge) {
                 own.set(img, size);
                 P.removedTexBytes = (P.removedTexBytes || 0) - prev + size;
             }
             return sp;
+        },
+        /* Ready video frames share the same bounded picture owner. Never start, seek,
+         * pause or change volume during admission; Cell.paint still calls checkVideos
+         * at its original point. Pending video URLs use the legacy pass to start playback. */
+        _lmPixiRemovedVideoFrame(url, video) {
+            if (!video || video.tagName !== 'VIDEO' || !(video.readyState >= 2) || video.seeking ||
+                !(video.videoWidth > 0 && video.videoHeight > 0) || !this._lmMkClean(video)) return null;
+            var clock = typeof _lmVideoSkins !== 'undefined' && _lmVideoSkins &&
+                typeof _lmVideoSkins.frameClock === 'function' ? _lmVideoSkins.frameClock(url, video) : null;
+            var decoded = clock && clock.presented;
+            var stamp = decoded ? clock.serial : video.currentTime;
+            if (!Number.isFinite(stamp)) return null;
+            return { clock: clock, kind: decoded ? 'decoded' : 'time', stamp: stamp, epoch: clock ? clock.epoch : 0 };
         },
         /* Shared validated shadow specification: the virus branch inherits the same
          * Canvas2D cell shadow until virusGlow changes colour and blur, not offsets. */
@@ -2206,7 +2248,7 @@
                      * frame remains on the existing path rather than allocating unbounded resources. */
                     if (n >= 64) return null;
                     var r = req[n] || (req[n] = {});
-                    r.index = i; r.virus = false; r.color = ov ? col : col.trim(); r.skin = wantsSkin; r.mark = mark; r.large = !ms.cellContours && physical > 128; n++;
+                    r.index = i; r.virus = false; r.physical = physical; r.color = ov ? col : col.trim(); r.skin = wantsSkin; r.mark = mark; r.large = !ms.cellContours && physical > 128; n++;
                 }
             }
             if (!n) {
@@ -2242,15 +2284,35 @@
                         look.key = lmWorldSkinKey(cell, normal);
                         look.fallback = look.key !== normal;
                         look.node = look.key ? app.getCachedSkin(app.customSkinsCache, look.key) : null;
-                        if (look.key && ms.videoSkins && /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(look.key)) return null;
+                        if (!look.node && look.key && ms.videoSkins && /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(look.key)) {
+                            var video = window.videoSkinPlayer && window.videoSkinPlayer[look.key];
+                            var frame = this._lmPixiRemovedVideoFrame(look.key, video);
+                            if (!frame || q.physical > 512 || video.videoWidth > 1024 || video.videoHeight > 1024) return null;
+                            look.video = video;
+                            look.videoSprite = this._lmPixiRemovedReserve(Ly, video, frame);
+                            if (!look.videoSprite) return null;
+                            look.videoMask = this._lmPixiRemovedGraphic(Ly, false);
+                            if (!look.videoMask) return null;
+                        }
                         if (look.node) {
-                            /* Only the same cached, already circular bitmap as Cell.paint. Raw
-                             * pictures/video need a real clipping/motion path, not a resampled cut. */
-                            if (!look.node._lmCircle || look.node._failed || !(look.node.width > 0) ||
-                                look.node.width !== look.node.height || look.node.width > 1024 ||
-                                !this._lmMkClean(look.node)) return null;
-                            look.skinSprite = this._lmPixiRemovedReserve(Ly, look.node);
+                            /* Cached circular images keep their existing sprite. Raw sources
+                             * use a reserved stencil mask; live video has its own lifecycle. */
+                            var img = look.node, iw = img.naturalWidth || img.width || 0,
+                                ih = img.naturalHeight || img.height || 0;
+                            if (img._failed || img.readyState !== undefined ||
+                                !(iw > 0 && ih > 0 && iw <= 1024 && ih <= 1024) ||
+                                (img._lmCircle && (!(img.width > 0) || img.width !== img.height)) ||
+                                !this._lmMkClean(img)) return null;
+                            if (!img._lmCircle && q.physical > 512) return null;
+                            var mutable = !img._lmCircle && img._lmDrawn == null &&
+                                typeof img.getContext === 'function';
+                            var revision = mutable ? { kind: 'canvas', stamp: this._glSkinFrame || 0, clock: null, epoch: 0 } : undefined;
+                            look.skinSprite = this._lmPixiRemovedReserve(Ly, img, revision);
                             if (!look.skinSprite) return null;
+                            if (!img._lmCircle) {
+                                look.skinMask = this._lmPixiRemovedGraphic(Ly, false);
+                                if (!look.skinMask) return null;
+                            }
                             /* Same badge lookup as Cell.paint, which runs only with a
                              * visible skin. Retain the result even when a load is pending. */
                             if (ms.FBTracking) {
@@ -2550,6 +2612,15 @@
             if (sweep) P.fxTrimAt = frame;
             for (var i = 0; i < P.fx.length; i++) {
                 var Ly = P.fx[i];
+                /* Clear last frame's mask relationship before either pooled object is
+                 * reused as an ordinary sprite or a virus polygon. */
+                if (Ly.removedMasked) {
+                    for (var m = 0; m < Ly.removedMasked.length; m++) {
+                        var masked = Ly.removedMasked[m];
+                        if (!masked.destroyed) masked.mask = null;
+                    }
+                    Ly.removedMasked.length = 0;
+                }
                 this._lmPxRestart(P, Ly.c);
                 if (sweep) {
                     for (var kind in Ly.pools) {

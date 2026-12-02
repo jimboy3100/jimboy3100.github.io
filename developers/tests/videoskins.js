@@ -389,7 +389,7 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
         const drawVid = (on, vw, vh) => {
             const calls = [];
             const dctx = vm.createContext({ defaultmapsettings: { videoDestorted: on }, vidElement: { videoWidth: vw, videoHeight: vh, width: 0 },
-                style: { drawImage: (...a) => calls.push(a.slice(1)) }, y: 50, cell: { x: 100, y: 200 } });
+                style: { clip() {}, drawImage: (...a) => calls.push(a.slice(1)) }, y: 50, cell: { x: 100, y: 200 } });
             vm.runInContext('(function () {' + src.slice(vs, ve) + '}).call(cell)', dctx);
             return calls.length === 1 ? calls[0].map((n) => Math.round(n * 100) / 100).join() : 'calls ' + calls.length;
         };

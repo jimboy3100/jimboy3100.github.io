@@ -146,10 +146,21 @@ and is removed.
   without changing network colour or ownership. Food/ejects do not get cell shadows.
   Friend badges and normal/heart/smile teammate indicators use their original cached images,
   positions, opacity and order; missing/pending badges do not hide the rest of the cell. All visible
-  members must pass preflight before native ink: raw/video skins, special effects, active own-player
+  members must pass preflight before native ink: special effects, active own-player
   skin glows, live proxy references, replay/EL and unsupported shadows remain on the old
   whole-list path. Contours require at least one physical pixel of stroke width and at most 512
   physical pixels of outer radius; shadowed outlines and bands retain the 128px outer bound.
+  Raw non-circular skins and ready video frames use the exact source texture with a pooled
+  stencil circle at the moved radius, not another cropped Canvas2D raster. Cached animated
+  skin halves keep the original getCachedSkin selection; versioned pictures refresh on their
+  source revision, unversioned raw canvases at most once per frame. Videos retain the original
+  checkVideos scheduler registration, cover/stretch geometry and fade opacity (not skin alpha).
+  Decoded-frame serial/seek epoch or currentTime invalidates the existing ImageSource texture;
+  there is no Pixi VideoSource playback ticker or extra video copy canvas. Ready, origin-clean
+  sources are bounded to 1024px per dimension, 4 MiB RGBA each and 512 physical pixels of
+  projected radius. Pending/seeking/incompatible video sources use whole-list fallback.
+  Sprite masks are cleared before reuse and renderer teardown; the 64-object polygon pool
+  also owns their stencil graphics.
   Removed viruses retain the original independent body/stroke alpha, colour and mass state.
   Circular paths reuse analytical discs/annuli and validated glow/shadow parameters. The original
   static spike coordinate generator feeds Path2D and the native polygon path, including integer

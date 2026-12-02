@@ -35,6 +35,7 @@ interface LmPixiCtx2D extends CanvasRenderingContext2D {
     _lmRemovedBand?: (x: number, y: number, r: number, color: string) => boolean;
     _lmRemovedSkinLook?: (cell: LmCell) => { key: string | null; node: LmSkinPic | null; fallback: boolean; badge: LmSkinPic | null } | null;
     _lmRemovedPictureDraw?: (cell: LmCell, img: CanvasImageSource, x: number, y: number, w: number, h: number, kind: "skin" | "badge" | "mark") => boolean;
+    _lmRemovedVideoDraw?: (cell: LmCell, video: HTMLVideoElement, x: number, y: number, r: number, sx: number, sy: number) => boolean;
     _lmRemovedSkinDraw?: (cell: LmCell, node: LmSkinPic, x: number, y: number, r: number) => boolean;
     _lmRemovedDone?: () => void;
 }

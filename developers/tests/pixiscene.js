@@ -1530,6 +1530,19 @@ b = adopted();
     check('PX-11C: _lmPixiFxSprite tracks size/src/_lmDrawn on P.bigTex, calls source.update(), and retires swapped texture after present',
         sameReuse && deferredBeforePresent && freedAfterPresent,
         JSON.stringify({ sameReuse, deferredBeforePresent, freedAfterPresent }));
+    /* F7: the same texture is reused within a decoded epoch. A new serial,
+     * seek epoch or fallback media clock updates exactly once. */
+    Dc._lmPixi={bigTex:new Map()}; // independent of the preceding presentation/retirement fixture
+    const vid={tagName:'VIDEO',videoWidth:320,videoHeight:180,src:'clip.webm'};
+    const clock={}, rev={clock,kind:'decoded',stamp:3,epoch:1};
+    const n0=updates.length;
+    const a= Dc._lmPixiFxSprite(Lyc,vid,false,rev).texture;
+    const b= Dc._lmPixiFxSprite(Lyc,vid,false,rev).texture;
+    const c= Dc._lmPixiFxSprite(Lyc,vid,false,{...rev,stamp:4}).texture;
+    const d= Dc._lmPixiFxSprite(Lyc,vid,false,{...rev,epoch:2,stamp:4}).texture;
+    const e= Dc._lmPixiFxSprite(Lyc,vid,false,{clock:null,kind:'time',stamp:.5,epoch:0}).texture;
+    check('PX-15B F7: video frame revision, seek epoch and fallback clock share one texture and update once per change',
+        a===b&&b===c&&c===d&&d===e&&updates.length-n0===3&&a.source.resource===vid&&a.source.width===320&&a.source.height===180,JSON.stringify({same:a===b&&b===c&&c===d&&d===e,updates:updates.length-n0,resource:a.source.resource===vid,width:a.source.width,height:a.source.height}));
 }
 
 /* PX-12A & PX-13A: shared P.textOwner across interleaved FX layers + fillRect/strokeRect path preservation */
@@ -1694,6 +1707,7 @@ b = adopted();
     const fxMesh = mkRes('fxMesh', 'mesh', { geometry: fxGeom, shader: fxSh }), fxC = mkRes('fxC', 'group');
     const foreign = mkRes('foreignTex', 'tex'), fxSp = mkRes('fxSp', 'node', { texture: foreign });
     const virusAlpha = mkRes('virusAlpha', 'filter'), virusFill = mkRes('virusFill', 'node'), virusOutline = mkRes('virusOutline', 'node', { _lmVirusAlpha: virusAlpha, filters: [virusAlpha] });
+    fxSp.mask=virusFill;
     const exCanvas = { style: { filter: 'opacity(0)' }, parentNode: null }, exTex = mkRes('extraTex', 'tex'), exSp = mkRes('extraSp', 'node');
     const extrasMap = new Map([[exCanvas, { filterOwned: true, beforeFilter: '', sprite: exSp, tex: exTex }]]);
     const gmMaskRt = mkRes('gmMaskRT', 'tex'), gmHRt = mkRes('gmHRT', 'tex');
@@ -1714,7 +1728,7 @@ b = adopted();
         ordSegs: [{ body: { A: { geom: arena }, shader, rc: ordRc } }],
         textSegs: [{ shader: textSh, rc: textRc }],
         textOwnSegs: [{ shader: ownSh, rc: ownRc, A: {geom: arena} }], videoScratch: scratch,
-        fx: [{ pools: { tri: [{ geom: fxGeom, buf: quad, ib: fxIb, mesh: fxMesh }] }, sprites: [fxSp], tiles: [], virusGraphics: [virusFill, virusOutline], c: fxC, tgt:{ownSegs:[{shader:fxOwnSh,rc:fxOwnRc,A:{geom:arena}}]} }],
+        fx: [{ pools: { tri: [{ geom: fxGeom, buf: quad, ib: fxIb, mesh: fxMesh }] }, sprites: [fxSp], tiles: [], removedMasked:[fxSp], virusGraphics: [virusFill, virusOutline], c: fxC, tgt:{ownSegs:[{shader:fxOwnSh,rc:fxOwnRc,A:{geom:arena}}]} }],
         ghostMask: { readyFrame: 3, maskRT: gmMaskRt, hRT: gmHRt, hProg: gmHProg, fProg: gmFProg, hMesh: gmHMesh, fMesh: gmFMesh, maskB: gmMaskB, maskContainer: gmMC, hContainer: gmHC, fbCanvas: { width: 64, height: 64 } },
         pxSeq: [fxC], parts: [mesh], mbRing: { mesh: mkRes('mbMesh', 'mesh'), geom: mkRes('mbGeom', 'geometry', { buffers: [] }), buf: mkRes('mbBuf', 'buffer') },
         grid: mkRes('gridMesh', 'mesh'), replayF: mkRes('replayF', 'tex'),
@@ -1736,7 +1750,7 @@ b = adopted();
     check('retirement: both private text draw pools release their shaders and containers without double-freeing geometry',
         count('ownTextRun')===1 && count('ownTextShader')===1 && count('fxOwnTextRun')===1 && count('fxOwnTextShader')===1 &&
         count('arenaGeom')===1 && retired.textOwnSegs===null);
-    check('retirement: detached virus polygon contexts and alpha filter destroyed once', count('virusAlpha') === 1 && count('virusFill') === 1 && count('virusOutline') === 1 && virusOutline.filters === null && virusOutline._lmVirusAlpha === null);
+    check('retirement: detached virus polygon contexts and alpha filter destroyed once', count('virusAlpha') === 1 && count('virusFill') === 1 && count('virusOutline') === 1 && virusOutline.filters === null && virusOutline._lmVirusAlpha === null && fxSp.mask === null);
     check('retirement: private video scratch backing store and context references released',
         scratch.width===0 && scratch.height===0 && retired.videoScratch===null && retired.gl===null && retired.layers===null);
 
@@ -2029,6 +2043,7 @@ b = adopted();
             method(fxRaw, '_lmPixiRemovedCtx'),
             method(fxRaw, '_lmPixiRemovedReserve'),
             method(fxRaw, '_lmPixiRemovedGraphic'),
+            method(fxRaw, '_lmPixiRemovedVideoFrame'),
             method(fxRaw, '_lmPixiRemovedShadowSpec'),
             method(fxRaw, '_lmPixiBigTexSweep'),
             method(fxRaw, '_lmGhostMaskRect'),
@@ -2113,12 +2128,34 @@ b = adopted();
         removedLayerCtx._removedLooks.get(a3).skinSprite.src===skinA&&removedLayerCtx.L.spriteN===8);
     cached=raw;
     const beforeRaw=removedLayerCtx.L.spriteN;
-    check('PX-15B F3: non-circular skin veto leaves no plan or consumed sprite slots',
+    const origGraphic=Dfx._lmPixiRemovedGraphic;
+    Dfx._lmPixiRemovedGraphic=()=>null;
+    check('PX-15B F7: raw skin mask allocation failure leaves no plan or consumed sprite slots',
         !route(named())&&removedLayerCtx._removedLooks.size===0&&removedLayerCtx.L.spriteN===beforeRaw);
+    const rawMask={id:'mask'};
+    Dfx._lmPixiRemovedGraphic=()=>rawMask;
+    const rawCell=named();
+    check('PX-15B F7: raw image reserves its exact texture and native clipping mask',
+        route(rawCell)&&removedLayerCtx._removedLooks.get(rawCell).skinMask===rawMask&&
+        removedLayerCtx._removedLooks.get(rawCell).skinSprite.src===raw);
+    Dfx._lmPixiRemovedGraphic=origGraphic;
     cached=skinA;
     vm.runInContext('defaultmapsettings.videoSkins=true;',pfx.ctx);
-    check('PX-15B F3: video remains legacy and unsupported visible members reject before allocation',
+    cached=null;
+    check('PX-15B F7: pending video and unsupported visible members reject before allocation',
         !route(named({lmPaintNormalSkinKey(){return "clip.mp4";}}))&&!route(named(),removed({isVirus:true,isFood:true})));
+    const readyVid={tagName:'VIDEO',videoWidth:320,videoHeight:180,readyState:2,currentTime:1,seeking:false};
+    pfx.ctx.window.videoSkinPlayer={'clip.mp4':readyVid};
+    Dfx._lmPixiRemovedGraphic=()=>rawMask;
+    const vc=named({lmPaintNormalSkinKey(){return "clip.mp4";}});
+    check('PX-15B F7: ready video reserves original element, not a playback or canvas copy',
+        route(vc)&&removedLayerCtx._removedLooks.get(vc).video===readyVid&&
+        removedLayerCtx._removedLooks.get(vc).videoMask===rawMask);
+    readyVid.seeking=true;
+    check('PX-15B F7: seeking video remains on legacy route',!route(vc));
+    readyVid.seeking=false;
+    Dfx._lmPixiRemovedGraphic=origGraphic;
+    delete pfx.ctx.window.videoSkinPlayer;
     vm.runInContext('defaultmapsettings.videoSkins=false;',pfx.ctx);
     cached=skinB;failSrc=skinB;
     const beforeFail=removedLayerCtx.L.spriteN;
@@ -2558,9 +2595,12 @@ b = adopted();
     // 5 x 64 MiB = 320 MiB, oldest expired by normal age.
     const expired=make(1,4096,4096), cold1=make(40,4096,4096), cold2=make(70,4096,4096),
         recent=make(145,4096,4096), active=make(160,4096,4096);
+    const imgs=Array.from(B.keys());P.removedTex=new Map([[imgs[0],4],[imgs[1],8],[imgs[2],16],[imgs[3],32]]);
+    P.removedTexBytes=60;
     D._glSkinFrame=160;D._lmPixiBigTexSweep(P);
     check('large textures: expiry plus cold pressure reduces 320 MiB to protected 128 MiB',
         B.size===2&&expired.src.destroyed&&cold1.src.destroyed&&cold2.src.destroyed&&!recent.src.destroyed&&!active.src.destroyed);
+    check('removed source accounting follows both age and pressure eviction',P.removedTexBytes===32&&P.removedTex.size===1&&P.removedTex.has(imgs[3]));
     const hot=make(160,4096,4096);
     D._glSkinFrame=161;P.bigTexAt=0;D._lmPixiBigTexSweep(P);
     check('large textures: soft limit never evicts recent working set even over budget',B.size===3&&!hot.src.destroyed);

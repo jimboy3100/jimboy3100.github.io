@@ -3703,12 +3703,12 @@ window.ogarbasicassembly = ogarbasicassembly;
                                          */
                                         /* a cached skin canvas is already circular: the clip per
                                          * skinned cell per frame only cost time */
-                                        if (node && node._lmCircle && node.width > 0) {
-                                            var pxSkinDraw = /** @type {LmPixiCtx2D} */ (style);
-                                            if (!(this.removed && pxSkinDraw._lmRemovedSkinDraw &&
-                                                pxSkinDraw._lmRemovedSkinDraw(this, node, this.x, this.y, y))) {
-                                                style.drawImage(node, this.x - y, this.y - y, 2 * y, 2 * y);
-                                            }
+                                        var pxSkinDraw = /** @type {LmPixiCtx2D} */ (style);
+                                        if (this.removed && pxSkinDraw._lmRemovedSkinDraw &&
+                                            pxSkinDraw._lmRemovedSkinDraw(this, node, this.x, this.y, y)) {
+                                            /* The prepared sprite owns the exact cached or raw skin. */
+                                        } else if (node && node._lmCircle && node.width > 0) {
+                                            style.drawImage(node, this.x - y, this.y - y, 2 * y, 2 * y);
                                         } else {
                                         style.save();
 
@@ -3806,19 +3806,22 @@ window.ogarbasicassembly = ogarbasicassembly;
                                         checkVideos(node2, this.targetNick, typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(this) : undefined);
                                         style.save();
                                         try {
-                                            style.clip();
                                             var vidElement = window.videoSkinPlayer[node2];
                                             if (vidElement && (vidElement.videoWidth > 0 || vidElement.width > 0)) {
+                                                /* Both renderers use the same cover/stretch geometry.
+                                                 * The longer side is cropped by the circular clip. */
+                                                var sx = 1, sy = 1;
                                                 if (defaultmapsettings.videoDestorted) {
-                                                    /* "Keep video skins' proportions": the video covers the cell at its own aspect ratio, the
-                                                     * longer side cropped by the clip (it multiplied the height by width / height, so a 16:9
-                                                     * video was drawn 2y wide and 3.56y high); off: stretched to the square, like image skins */
-                                                    var _lmVw = vidElement.videoWidth || vidElement.width, _lmVh = vidElement.videoHeight || vidElement.height;
-                                                    var _lmVar = _lmVw > 0 && _lmVh > 0 ? _lmVw / _lmVh : 1;
-                                                    if (_lmVar >= 1) style.drawImage(vidElement, this.x - y * _lmVar, this.y - y, 2 * y * _lmVar, 2 * y);
-                                                    else style.drawImage(vidElement, this.x - y, this.y - y / _lmVar, 2 * y, 2 * y / _lmVar);
-                                                } else {
-                                                    style.drawImage(vidElement, this.x - y, this.y - y, 2 * y, 2 * y);
+                                                    var vw = vidElement.videoWidth || vidElement.width, vh = vidElement.videoHeight || vidElement.height;
+                                                    var ar = vw > 0 && vh > 0 ? vw / vh : 1;
+                                                    sx = Math.max(1, ar);
+                                                    sy = Math.max(1, 1 / ar);
+                                                }
+                                                var pxVideo = /** @type {LmPixiCtx2D} */ (style);
+                                                if (!(this.removed && pxVideo._lmRemovedVideoDraw &&
+                                                    pxVideo._lmRemovedVideoDraw(this, vidElement, this.x, this.y, y, sx, sy))) {
+                                                    style.clip();
+                                                    style.drawImage(vidElement, this.x - y * sx, this.y - y * sy, 2 * y * sx, 2 * y * sy);
                                                 }
                                             }
                                         } catch (eVidDraw) {

@@ -253,7 +253,7 @@ const TextClass = new Function('document', 'window', textClassSrc + '\nreturn ir
 const proto = new Function('env', 'var window = env.window, LM = env.LM, legendmod = env.LM, application = env.application, defaultSettings = env.defaultSettings,' +
     ' defaultmapsettings = env.defaultmapsettings, drawRender = env.drawRender, ogario = env.ogario, ogarcopythelb = env.ogarcopythelb, SpecialEffectPlayers = env.SEP,' +
     ' irenderfromagario = env.TextClass, _EAT_PULSE_DURATION = 150, _EAT_PULSE_MAGNITUDE = 0.08;' +
-    ' function loadIconSpecialSkins() { } function checkVideos() { } function lmMultiboxControlledPlayer() { return 1; } function CellTimerTrigger() { }\n' +
+    ' function loadIconSpecialSkins() { } function checkVideos(url,nick,slot) { if(window._testCheckVideos)window._testCheckVideos(url,nick,slot); } function lmMultiboxControlledPlayer() { return 1; } function CellTimerTrigger() { }\n' +
     ringSrc + '\n' +
     'return {' + haveMethods.map((n) => n + ': ' + cellMethod(n)).join(',\n') + '};')(Object.assign({ drawRender: R, SEP: SEP, TextClass: TextClass }, env));
 window.iconSpecialSkinEffectsHat3 = img('hat', 64, 64);
@@ -2932,6 +2932,66 @@ if (rm) {
                         application.setVirusColor=oldVirusColor;application.setVirusStrokeColor=oldVirusStroke;
                         [native.beginPath,native.arc,native.moveTo,native.lineTo]=oldPathFns;
                         delete native._lmRemovedVirusFill;delete native._lmRemovedVirusStroke;LM.play=false;
+                    }
+                    /* F7: production cell painter and frame loop, including the original
+                     * scheduler call and whole-list fallback for unavailable sources. */
+                    const raw=img('rawSkin',320,160),vid=img('videoSkin',320,180);
+                    Object.assign(vid,{tagName:'VIDEO',videoWidth:320,videoHeight:180,readyState:2,currentTime:1,seeking:false});
+                    const oldGraphic7=R._lmPixiRemovedGraphic,oldKey7=application.customSkinKey,oldGet7=application.getCachedSkin;
+                    const oldSkinDraw7=native._lmRemovedSkinDraw,oldVideoMap=window.videoSkinPlayer;
+                    let registrations=[];
+                    window._testCheckVideos=(url,nick,slot)=>registrations.push([url,nick,slot]);
+                    R._lmPixiRemovedGraphic=ly=>({slot:ly.virusGraphicN=(ly.virusGraphicN||0)+1});
+                    native._lmRemovedSkinDraw=function(c,node,x,y,r){
+                        const look=this._lmRemovedSkinLook(c);
+                        if(!look||look.node!==node||!look.skinSprite||!look.skinMask)return false;
+                        order.push({kind:'raw',node,x,y,r,a:this.globalAlpha});return true;
+                    };
+                    native._lmRemovedVideoDraw=function(c,node,x,y,r,sx,sy){
+                        const look=this._lmRemovedSkinLook(c);
+                        if(!look||look.video!==node||!look.videoSprite||!look.videoMask)return false;
+                        order.push({kind:'video',node,x,y,r,a:this.globalAlpha,sx,sy});
+                        return true;
+                    };
+                    try {
+                        const run7=mode=>{
+                            const isVideo=mode!=='raw',pending=mode==='pending',cover=mode==='cover';
+                            setSettings({map:{customSkins:true,vanillaSkins:false,ownVanillaSkin:false,
+                                videoSkins:isVideo,videoDestorted:cover,FBTracking:false,showMass:false,cellContours:false,
+                                showCellShadows:false,multiBoxShadow:false,transparentCells:true,transparentSkins:true,
+                                teammatesInd:false,oppColors:false,animation:120,suckAnimation:false},
+                                set:{cellsAlpha:.6,skinsAlpha:.7}});
+                            application.customSkinKey=()=>isVideo?'local.webm':'raw';
+                            application.getCachedSkin=()=>{gets++;return isVideo?null:raw;};
+                            window.videoSkinPlayer=pending?{}:{'local.webm':vid};
+                            keys.length=0;gets=0;order.length=0;registrations=[];
+                            native.calls.length=bc.calls.length=0;
+                            native.globalAlpha=bc.globalAlpha=1;
+                            native.shadowBlur=bc.shadowBlur=0;native.shadowOffsetX=bc.shadowOffsetX=0;native.shadowOffsetY=bc.shadowOffsetY=0;
+                            const list=makeF3(false,false);
+                            list.forEach(c=>{c._lmFadeLook=null;});
+                            LM.removedCells=list;
+                            runRemoved.call(R,LM);
+                            const state=list.every(c=>c._moves===1&&c.redrawed===1&&c.alpha===.5&&!c._webglRendered&&!c._lmDrawNoText);
+                            const kind=isVideo?'video':'raw';
+                            const orderOk=order.length===4&&order.map(e=>e.kind).join()===['body',kind,'body',kind].join()&&
+                                [1,3].every((i,j)=>{
+                                    const c=list[1-j],e=order[i];
+                                    return e.node===(isVideo?vid:raw)&&e.r===c.size&&e.x===c.x&&e.y===c.y&&
+                                        Math.abs(e.a-(isVideo?.5:.35))<1e-9&&(!isVideo||e.sx===(cover?320/180:1)&&e.sy===1);
+                                });
+                            const regOk=isVideo?registrations.length===2&&registrations.every((e,i)=>e[0]==='local.webm'&&e[1]===list[1-i].targetNick&&e[2]===0):registrations.length===0;
+                            const fallbackOk=order.length===0&&bc.calls.length===2&&bc.calls[0].im===bodyB&&bc.calls[1].im===bodyA;
+                            check('removed F7 actual pass: '+mode+' keeps one scheduler registration, movement, geometry and original alpha',
+                                state&&regOk&&(pending?fallbackOk:orderOk&&gets===2&&bc.calls.length===0&&native.calls.length===0)&&
+                                (!native._removedLooks||native._removedLooks.size===0),
+                                JSON.stringify({state,regOk,orderOk,fallbackOk,gets,registrations,order:order.map(e=>[e.kind,e.a,e.r]),legacy:bc.calls.length}));
+                        };
+                        for(const mode of ['raw','stretch','cover','pending'])run7(mode);
+                    } finally {
+                        R._lmPixiRemovedGraphic=oldGraphic7;application.customSkinKey=oldKey7;application.getCachedSkin=oldGet7;
+                        native._lmRemovedSkinDraw=oldSkinDraw7;delete native._lmRemovedVideoDraw;delete window._testCheckVideos;
+                        window.videoSkinPlayer=oldVideoMap;
                     }
                 } finally {
                     window.application=saved.app;application.customSkinKey=saved.key;application.getCachedSkin=saved.get;

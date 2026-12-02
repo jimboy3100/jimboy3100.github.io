@@ -434,6 +434,8 @@
                     each(ly.tgt.segs, run);
                     each(ly.tgt.ownSegs, run);
                 }
+                each(ly.removedMasked, function (n) { try { if (!n.destroyed) n.mask = null; } catch (e) { } });
+                if (ly.removedMasked) ly.removedMasked.length = 0;
                 each(ly.sprites, function (n) { add(nodes, n); });
                 each(ly.tiles, function (n) { add(nodes, n); });
                 each(ly.virusGraphics, function (n) {
