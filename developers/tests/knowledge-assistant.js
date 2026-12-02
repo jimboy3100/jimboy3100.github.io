@@ -217,7 +217,7 @@ assert(html.includes('/css/website/knowledge-assistant.css'));
 
 // Execute the actual classic-script UI against a small deterministic DOM contract.
 // This exercises event wiring and local data fetches without a browser dependency.
-async function uiContract() {
+async function uiContract(fetchOverride, opts = {}) {
     const vm=require('node:vm');
     class Node {
         constructor(tag='div',text=''){this.tagName=tag.toUpperCase();this.nodes=[];this.attrs={};this.handlers={};this._text=text;this.className='';this.hidden=false;this.scrollTop=0;this.scrollHeight=100;this.classList={toggle:()=>{}};}
@@ -245,10 +245,27 @@ async function uiContract() {
     const doc={body,activeElement:null,createElement:t=>new Node(t),createTextNode:t=>new Node('#text',t),getElementById:id=>all(body,n=>n.id===id)[0]||null,querySelectorAll:()=>[]};
     const labels=JSON.parse(read('developers/i18n/src/site-index.json'));
     let copied='',languageChange,fetches=0;
-    const window={matchMedia:()=>({matches:false}),lmT:key=>labels[key]?.en||key,LMi18n:{ready:f=>f(),onChange:f=>{languageChange=f;}},LMPublicTheme:{subscribe:f=>f(false)}};
+    const window={matchMedia:q=>({matches:!!(opts.coarse&&String(q).includes('coarse'))}),lmT:key=>labels[key]?.en||key,LMi18n:{ready:f=>f(),onChange:f=>{languageChange=f;}},LMPublicTheme:{subscribe:f=>f(false)}};
     window.top=window.self=window;
-    vm.runInNewContext(read('lib/lm-knowledge-assistant.js'),{window,document:doc,navigator:{clipboard:{writeText:async text=>{copied=text;}}},location:{origin:'https://www.legendmod.ml'},URL,AbortSignal,fetch:async p=>{fetches++;const data=read(p.slice(1));return {ok:true,json:async()=>JSON.parse(data),text:async()=>data};}});
+    const defaultFetch=async p=>{fetches++;const data=read(p.slice(1));return {ok:true,json:async()=>JSON.parse(data),text:async()=>data};};
+    vm.runInNewContext(read('lib/lm-knowledge-assistant.js'),{window,document:doc,navigator:{clipboard:{writeText:async text=>{copied=text;}}},location:{origin:'https://www.legendmod.ml'},URL,AbortSignal,fetch:fetchOverride||defaultFetch});
     const launch=one('lm-help-launch'), panel=one('lm-help-panel'), form=one('lm-help-form'), input=all(form,n=>n.tagName==='INPUT')[0], log=one('lm-help-log');
+    if(fetchOverride){
+        await launch.fire('click');
+        await one('lm-help-suggestions').children[1].fire('click');
+        const starter=one('lm-help-suggestions').children[1];
+        starter.focus();
+        const req=starter.fire('click');
+        assert.equal(panel.getAttribute('data-conversation'),'true');
+        assert(one('lm-help-suggestion-bar').hidden,'Pending first retrieval hides starter bar synchronously');
+        assert.equal(doc.activeElement,opts.coarse?one('lm-help-reset'):input,'Coarse pointer moves focus to New Chat instead of opening mobile keyboard');
+        await one('lm-help-close').fire('click');
+        await launch.fire('click');
+        assert(one('lm-help-suggestion-bar').hidden,'Close/reopen while pending preserves hidden starter bar');
+        await req;
+        assert(one('lm-help-suggestion-bar').hidden,'Settled HTTP 503 failure keeps starter bar hidden');
+        return;
+    }
     assert(panel.hidden);
     assert.equal(launch.getAttribute('aria-expanded'),'false');
     assert.equal(launch.children[0].className,'fa fa-robot');
@@ -263,26 +280,46 @@ async function uiContract() {
     const submit=async q=>{input.value=q;await form.fire('submit');};
     assert.equal(panel.tagName,'DIV','Avoid the global page section padding');
     assert.equal(panel.getAttribute('data-conversation'),'false');
+    assert(!one('lm-help-suggestion-bar').hidden);
+    await one('lm-help-guide-toggle').fire('click');assert(one('lm-help-suggestions').hidden);
+    await one('lm-help-guide-toggle').fire('click');assert(!one('lm-help-suggestions').hidden);
+    await submit('   ');
+    assert.equal(panel.getAttribute('data-conversation'),'false','Blank submission keeps starters visible');
+    assert(!one('lm-help-suggestion-bar').hidden);
     await submit('How are you?');
     assert(log.textContent.includes(labels['site.index.assistantSocialReply'].en));
     assert.equal(fetches,0,'Social reply does not need knowledge');
     assert.equal(panel.getAttribute('data-conversation'),'true');
+    assert(one('lm-help-suggestion-bar').hidden,'Greeting hides starter bar');
     await submit('How can I play?');
     assert.equal(byClass('lm-help-diagnostic')[0].children.length,3);
     assert.equal(fetches,0,'Play clarification does not need knowledge');
+    assert(one('lm-help-suggestion-bar').hidden);
     await submit('I cant install Legend Mod');
     assert.equal(byClass('lm-help-diagnostic')[0].children.length,4);
     assert.equal(fetches,0);
     await one('lm-help-reset').fire('click');
     assert.equal(panel.getAttribute('data-conversation'),'false');
+    assert(!one('lm-help-suggestion-bar').hidden,'New Chat restores starter bar');
+    assert.equal(doc.activeElement,one('lm-help-guide-toggle'));
     assert.equal(one('lm-help-suggestions').children.length,9);
     const oldChoice=one('lm-help-suggestions').children[0];
     await one('lm-help-suggestions').children[1].fire('click');
     assert.equal(one('lm-help-suggestions').children.length,11);
     assert.equal(fetches,0,'Topic navigation must not download knowledge');
     await oldChoice.fire('click');assert.equal(one('lm-help-suggestions').children.length,11,'Detached choice must not act');
-    await one('lm-help-suggestions').children[3].fire('click');
+    const starterBtn=one('lm-help-suggestions').children[3];
+    starterBtn.focus();
+    await starterBtn.fire('click');
     assert(log.textContent.includes('Multibox switch'));
+    assert.equal(panel.getAttribute('data-conversation'),'true');
+    assert(one('lm-help-suggestion-bar').hidden,'Starter question hides starter bar');
+    assert.equal(one('lm-help-suggestions').children.length,0,'Hidden guide clears starter buttons');
+    assert.equal(doc.activeElement,input,'Keyboard focus moves off hidden starter button to input');
+    await starterBtn.fire('click');
+    assert.equal(panel.getAttribute('data-conversation'),'true');
+    await one('lm-help-guide-toggle').fire('click');
+    assert(one('lm-help-suggestion-bar').hidden,'Guide toggle cannot reopen starter bar during conversation');
     await submit('Multibox not working');
     assert.equal(byClass('lm-help-diagnostic')[0].children.length,4);
     await byClass('lm-help-diagnostic')[0].children[0].fire('click');
@@ -290,9 +327,6 @@ async function uiContract() {
     await submit('How many?');assert(log.textContent.includes('Maximum Multibox players (2-6)'));
     await submit('How do I play without installation? What does E do?');
     assert(byClass('lm-help-action-links').some(n=>n.children.some(a=>a.href==='https://www.legendmod.ml/play.html')));
-    await one('lm-help-guide-toggle').fire('click');assert(one('lm-help-suggestions').hidden);
-    await one('lm-help-guide-toggle').fire('click');assert(!one('lm-help-suggestions').hidden);
-    await one('lm-help-suggestions').children[0].fire('click');assert.equal(one('lm-help-suggestions').children.length,9);
     await submit('Why is my game lagging?');
     assert.equal(byClass('lm-help-diagnostic').length,1);
     assert(one('lm-help-suggestion-bar').hidden,'Diagnostics replace generic suggestions');
@@ -318,17 +352,23 @@ async function uiContract() {
     assert(byClass('lm-help-alternatives').length>0);
     assert(byClass('lm-help-alternatives').every(n=>!n.open),'Secondary answers collapsed by default');
     assert(byClass('lm-help-provenance').every(n=>!n.open),'Source details collapsed by default');
-    assert(one('lm-help-suggestions').children.length>=6);
-    assert(one('lm-help-guide-toggle').getAttribute('aria-expanded')==='true');
+    assert(one('lm-help-suggestion-bar').hidden,'Retrieval answer keeps starter bar hidden');
+    assert.equal(one('lm-help-suggestions').children.length,0);
     await submit('What is the latest version?');
     languageChange();
     assert.equal(byClass('lm-help-diagnostic').length,0,'Language changes invalidate old choice controls');
+    assert(one('lm-help-suggestion-bar').hidden,'Language change preserves hidden starter bar');
     await one('lm-help-reset').fire('click');
     assert.equal(log.children.length,1);
     assert.equal(log.textContent,labels['site.index.assistantWelcome'].en);
+    assert.equal(panel.getAttribute('data-conversation'),'false');
+    assert(!one('lm-help-suggestion-bar').hidden);
     assert.equal(one('lm-help-suggestions').children.length,9);
     await one('lm-help-close').fire('click');
     assert(panel.hidden);assert.equal(launch.getAttribute('aria-expanded'),'false');
     assert.equal(doc.activeElement,launch);
 }
-uiContract().then(()=>console.log('Knowledge assistant: '+paths.length+' JSON resources, '+ix.docs.length+' records; retrieval, reasoning, version, diagnostic and DOM interaction checks passed.')).catch(error=>{console.error(error);process.exitCode=1;});
+Promise.all([
+    uiContract(),
+    uiContract(async ()=>{await new Promise(r=>setTimeout(r,20));return {ok:false,status:503,json:async()=>{},text:async()=>''};},{coarse:true})
+]).then(()=>console.log('Knowledge assistant: '+paths.length+' JSON resources, '+ix.docs.length+' records; retrieval, reasoning, version, diagnostic and DOM interaction checks passed.')).catch(error=>{console.error(error);process.exitCode=1;});
