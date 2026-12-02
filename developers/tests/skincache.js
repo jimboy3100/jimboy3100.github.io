@@ -411,7 +411,7 @@ async function secondFrame() {
     /* (the uniform set inline, or from the shared uniforms of the cell pass, U.contour) */
     check('  the quad of an ordinary cell grows by u_contour.y, 1.5 px also with contours off',
         /\(\s?1\.0 - isVirus\s?\) \* u_contour\.y/.test(vs) && (/gl\.uniform2f\(this\.u_cell_contour, _contourHW, _contourHW \+ 1\.5 \/ viewScale\);/.test(src) ||
-            (/U\.contour\[1\] = _contourHW \+ 1\.5 \/ viewScale;/.test(src) && /gl\.uniform2f\(this\.u_cell_contour, U\.contour\[0\], U\.contour\[1\]\);/.test(src))));
+            (/U\.contour\[1\] = _contourHW \+ 1\.5 \/ viewScale;/.test(src) && /(?:gl\.uniform2f\(|this\._lmGlUniform2f\(gl, )this\.u_cell_contour, U\.contour\[0\], U\.contour\[1\]\);/.test(src))));
 }
 /* SE-2: the skin canvases (_lmSkinCircle: cacheSkin at 512 / graphics, cacheSkin2 at 64, cacheSkin3
  * and the whole-picture ones) draw the picture scaled with imageSmoothingQuality 'high', as the
