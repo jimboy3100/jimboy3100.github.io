@@ -27,23 +27,28 @@
         }
         if (loading[file]) { loading[file].push(done); return; }
         var pending = loading[file] = [done];
-        var s = document.createElement('script');
-        s.src = base + file + (file === 'bootstrap-3.4.1.min.js' ? '?v=61a984c5b092' : ver);
-        s.charset = 'utf-8';
-        s.async = false;
+        /** @type {HTMLScriptElement | null} */
+        var s = null;
         /** @param {boolean} ok */
         function finish(ok) {
             if (loading[file] !== pending) return;
             delete loading[file];
             settled[file] = ok;
-            s.onload = s.onerror = null;
+            if (s) {
+                try { s.onload = s.onerror = null; } catch (e) { }
+            }
             if (!ok) console.warn('[LM] Could not load ' + file);
             pending.forEach(function (f) { try { f(ok); } catch (er) { console.warn('[LM] ' + file + ':', er); } });
             pending.length = 0;
         }
-        s.onload = s.onerror = function (e) { finish(!!e && /** @type {Event} */ (e).type === 'load'); };
-        try { (document.head || document.documentElement).appendChild(s); }
-        catch (e) { finish(false); }
+        try {
+            s = document.createElement('script');
+            s.src = base + file + (file === 'bootstrap-3.4.1.min.js' ? '?v=61a984c5b092' : ver);
+            s.charset = 'utf-8';
+            s.async = false;
+            s.onload = s.onerror = function (e) { finish(!!e && /** @type {Event} */ (e).type === 'load'); };
+            (document.head || document.documentElement).appendChild(s);
+        } catch (e) { finish(false); }
     }
     window._lmLibGuardLoad = load;
     if (!$ || !$.fn) return;
@@ -70,10 +75,12 @@
         stand._lmStandIn = true;
         $.fn[name] = stand;
         if (ps) {
-            var st = document.createElement('style');
-            st.id = 'lm-ps-native-css';
-            st.textContent = '.lm-ps-native{overflow:auto;-webkit-overflow-scrolling:touch}.lm-ps-native.lm-ps-native-y{overflow-x:hidden}';
-            (document.head || document.documentElement).appendChild(st);
+            try {
+                var st = document.createElement('style');
+                st.id = 'lm-ps-native-css';
+                st.textContent = '.lm-ps-native{overflow:auto;-webkit-overflow-scrolling:touch}.lm-ps-native.lm-ps-native-y{overflow-x:hidden}';
+                (document.head || document.documentElement).appendChild(st);
+            } catch (e) { console.warn('[LM] Native scrollbar style could not be installed:', e); }
         }
         console.warn('[LM] ' + name + ' was not loaded by the page: loading it again');
         load(plugins[name], function (ok) {

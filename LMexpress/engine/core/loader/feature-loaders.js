@@ -187,26 +187,45 @@
                 window.lmCounters && window.lmCounters.inc('duplicateLoadRequests');
                 return /** @type {Promise<void>} assigned below on creation */ (f.promise);
             }
-            if (f && f.el) f.el.remove();
-            /** @type {{ url: string | undefined, state: LmFeatureState, promise?: Promise<void>, el?: HTMLScriptElement }} */
-            var n = feats[id] = { url: url || (f && f.url), state: 'loading' };
-            n.promise = new Promise(/** @param {(value?: void) => void} resolve */ function (resolve, reject) {
-                /** @param {boolean} ok */
-                function finish(ok) {
-                    if (feats[id] !== n || n.state !== 'loading') return;
-                    n.state = ok ? 'loaded' : 'failed';
-                    if (n.el) n.el.onload = n.el.onerror = null;
-                    if (ok) resolve();
-                    else reject(new Error('[LM] ' + id + ' did not load'));
-                }
-                if (typeof n.url !== 'string' || !n.url.trim()) { finish(false); return; }
-                try {
-                    n.el = L.script(n.url, false, function () { finish(true); }, function () { finish(false); });
-                    // Also cover a synchronous completion from a compatibility loader.
-                    if (/** @type {LmFeatureState} */ (n.state) !== 'loading') n.el.onload = n.el.onerror = null;
-                } catch (e) { finish(false); }
-            });
+            var prevEl = f && f.el;
+            /** @type {((ok: boolean) => void) | undefined} */
+            var settle;
+            /** @type {{ url: string | undefined, state: LmFeatureState, promise: Promise<void>, el?: HTMLScriptElement }} */
+            var n = {
+                url: url || (f && f.url),
+                state: 'loading',
+                promise: new Promise(/** @param {(value?: void) => void} resolve */ function (resolve, reject) {
+                    settle = function (ok) {
+                        if (ok) resolve();
+                        else reject(new Error('[LM] ' + id + ' did not load'));
+                    };
+                })
+            };
+            feats[id] = n;
             n.promise.catch(function () { });
+            /** @param {boolean} ok */
+            function finish(ok) {
+                if (feats[id] !== n || n.state !== 'loading') return;
+                n.state = ok ? 'loaded' : 'failed';
+                try {
+                    if (n.el) n.el.onload = n.el.onerror = null;
+                } catch (er) { } finally {
+                    if (settle) settle(ok);
+                }
+            }
+            if (typeof n.url !== 'string' || !n.url.trim()) { finish(false); return n.promise; }
+            try {
+                if (prevEl) {
+                    if (f) delete f.el;
+                    if (prevEl.remove) prevEl.remove();
+                    else if (prevEl.parentNode) prevEl.parentNode.removeChild(prevEl);
+                }
+                n.el = L.script(n.url, false, function () { finish(true); }, function () { finish(false); });
+                // Also cover a synchronous completion from a compatibility loader.
+                if (/** @type {LmFeatureState} */ (n.state) !== 'loading' && n.el) {
+                    try { n.el.onload = n.el.onerror = null; } catch (er) { }
+                }
+            } catch (e) { finish(false); }
             return n.promise;
         };
         L.isLoaded = function (id) { var f = feats[id]; return !!f && f.state === 'loaded'; };

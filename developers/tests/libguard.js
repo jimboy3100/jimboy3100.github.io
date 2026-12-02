@@ -158,5 +158,144 @@ function make(present) {
     shown===0 && made===0 && toast.onload===null && switchTag.onload===null);
 }
 
-console.log(fail ? fail + ' FAILED' : 'all library guard checks passed');
-process.exit(fail ? 1 : 0);
+/* #80 Appendix AY: pre-settlement acquisition failures, reentrancy, and native scrollbar CSS resilience */
+{
+  const warns = [];
+  const win = { OgVer: 3.6, console: { warn(...a) { warns.push(a.join(' ')); }, log() { } } };
+  const doc = {
+    head: { appendChild() { throw new Error('append boom'); } },
+    createElement(tag) {
+      if (tag === 'script') throw new Error('create boom');
+      return {};
+    }
+  };
+  const ctx = { window: win, document: doc, console: win.console, Object, Array };
+  vm.createContext(ctx);
+  vm.runInContext(guard, ctx);
+  const res = [];
+  ctx.window._lmLibGuardLoad('broken.js', ok => res.push(ok));
+  ctx.window._lmLibGuardLoad('broken.js', ok => res.push(ok));
+  check('AY2: createElement(script) throwing settles waiters cleanly without throwing',
+    res.length === 2 && res[0] === false && res[1] === false && warns.some(w => /Could not load broken\.js/.test(w)));
+
+  const reRes = [];
+  let createdCount = 0;
+  const win2 = { OgVer: 3.6, console: { warn() { }, log() { } } };
+  const doc2 = {
+    head: { appendChild() { } },
+    createElement() {
+      createdCount++;
+      if (createdCount === 1) win2._lmLibGuardLoad('re.js', ok => reRes.push(['re', ok]));
+      return {
+        set src(_) { throw new Error('src blocked'); },
+        set onload(_) { },
+        set onerror(_) { }
+      };
+    }
+  };
+  const ctx2 = { window: win2, document: doc2, console: win2.console, Object, Array };
+  vm.createContext(ctx2);
+  vm.runInContext(guard, ctx2);
+  ctx2.window._lmLibGuardLoad('re.js', ok => reRes.push(['outer', ok]));
+  check('AY2: reentrant load during failing acquisition delivers false to both callbacks',
+    JSON.stringify(reRes) === JSON.stringify([['outer', false], ['re', false]]));
+
+  const styleWarns = [], appended3 = [];
+  const fn3 = {};
+  ['colorpicker', 'rangeslider', 'tooltip', 'popover', 'modal'].forEach(n => { fn3[n] = function () { return this; }; });
+  const jq3 = Object.assign(() => ({ length: 0 }), { fn: fn3 });
+  const win3 = { jQuery: jq3, OgVer: 3.6, console: { warn(...a) { styleWarns.push(a.join(' ')); }, log() { } } };
+  const doc3 = {
+    head: { appendChild(s) { appended3.push(s); } },
+    createElement(tag) {
+      if (tag === 'style') throw new Error('csp style');
+      return {};
+    }
+  };
+  const ctx3 = { window: win3, document: doc3, console: win3.console, Object, Array };
+  vm.createContext(ctx3);
+  vm.runInContext(guard, ctx3);
+  check('AY2: throwing native scrollbar style still installs toastr, Switchery, and loads plugin',
+    styleWarns.some(w => /Native scrollbar style could not be installed/.test(w)) &&
+    !!win3.toastr && !!win3.Switchery && appended3.some(s => /perfect-scrollbar/.test(s.src || '')));
+}
+
+(async () => {
+  const flSrc = fs.readFileSync(_lmResolvePath('LMexpress/engine/core/loader/feature-loaders.js'), 'utf8');
+  const flStart = flSrc.indexOf('/* Feature scripts: one load path');
+  const flEnd = flSrc.indexOf('if (!L.load) return;', flStart);
+  const block = flSrc.slice(flStart, flEnd);
+  const makeLoader = (scriptImpl) => {
+    const L = { script: scriptImpl };
+    const ctx = {
+      window: { _lmLoader: L, OgVer: '3.6' },
+      L, Promise, Error, Object
+    };
+    ctx.window.window = ctx.window;
+    vm.createContext(ctx);
+    vm.runInContext('var L = window._lmLoader;\n' + block, ctx);
+    return L;
+  };
+
+  /* 1) L.script throws synchronously -> returns rejected Promise (not sync throw), retry works */
+  let tries = 0;
+  const L1 = makeLoader((src, ordered, onload) => {
+    tries++;
+    if (tries === 1) throw new Error('append boom');
+    const el = {};
+    Promise.resolve().then(() => onload());
+    return el;
+  });
+  let threwSync = false, rej1 = false;
+  try {
+    await L1.load('f1', 'https://example.test/a.js').catch(() => { rej1 = true; });
+  } catch (e) { threwSync = true; }
+  await L1.load('f1', 'https://example.test/a.js');
+  check('AY4: throwing L.script returns rejected promise and allows clean retry',
+    !threwSync && rej1 && L1.isLoaded('f1') && tries === 2);
+
+  /* 2) Synchronous reentrant L.load inside L.script coalesces onto live promise + frozen el settles */
+  let finishCb = null;
+  let L2 = null;
+  let reentrantPromise = null;
+  const frozenEl = Object.defineProperty({}, 'onload', {
+    get() { return null; },
+    set(v) { if (v === null) throw new Error('frozen'); }
+  });
+  Object.defineProperty(frozenEl, 'onerror', { get() { return null; }, set() { } });
+  L2 = makeLoader((src, ordered, onload) => {
+    finishCb = onload;
+    reentrantPromise = L2.load('f2', src);
+    return frozenEl;
+  });
+  const p2 = L2.load('f2', 'https://example.test/b.js');
+  check('AY4: synchronous reentrant L.load returns valid coalesced Promise',
+    reentrantPromise === p2 && reentrantPromise instanceof Promise);
+  finishCb();
+  await p2;
+  check('AY4: frozen script onload cleanup does not block Promise settlement', L2.isLoaded('f2'));
+
+  /* 3) Throwing prevEl.remove() during retry rejects without sync throw + sync onload clears handlers */
+  let attempt = 0;
+  const syncEl = { onload: 'stale', onerror: 'stale' };
+  const L3 = makeLoader((src, ordered, onload, onerror) => {
+    attempt++;
+    if (attempt === 1) {
+      queueMicrotask(() => onerror());
+      return { remove() { throw new Error('remove boom'); } };
+    }
+    onload();
+    return syncEl;
+  });
+  await L3.load('f3', 'https://example.test/c.js').catch(() => { });
+  let rejRemove = false, syncThrew = false;
+  try {
+    await L3.load('f3', 'https://example.test/c.js').catch(() => { rejRemove = true; });
+  } catch (e) { syncThrew = true; }
+  await L3.load('f3', 'https://example.test/c.js');
+  check('AY4: throwing prevEl.remove() rejects cleanly and sync completion clears element handlers',
+    !syncThrew && rejRemove && L3.isLoaded('f3') && syncEl.onload === null && syncEl.onerror === null);
+
+  console.log(fail ? fail + ' FAILED' : 'all library guard checks passed');
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
