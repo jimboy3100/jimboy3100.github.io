@@ -168,3 +168,19 @@ and preview link. The dialog continues to load the full-resolution original.
 Use `--check` to verify every thumbnail against its resized source and
 validate the content-versioned picture markup. Stage the generated assets
 before running the static public-page consistency checker.
+
+## Generated setting knowledge
+
+The public settings descriptions in `knowledge/settings.json` remain curated.
+Its `schemaFacts` field is generated from the production defaults, validation
+schema and canonical English setting labels. Only labeled numeric, boolean and
+enumerated settings are exported; arbitrary text and internal aliases are excluded.
+The assistant uses these as exact facts, separately from text retrieval. They
+represent shipped defaults and valid values, never a visitor’s saved configuration.
+Regenerate after changing the production schema, defaults or setting labels:
+
+```sh
+node developers/website/build-setting-knowledge.cjs
+node developers/website/build-setting-knowledge.cjs --check
+node developers/tests/knowledge-assistant.js
+```

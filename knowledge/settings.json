@@ -373,5 +373,967 @@
         "profileNumber"
       ]
     }
-  ]
+  ],
+  "schemaFacts": {
+    "jellyPhisycs": {
+      "label": "Jelly physics",
+      "owner": "graphics",
+      "default": true
+    },
+    "virusSound": {
+      "label": "Virus sound (a virus is shot, you pop or eat one)",
+      "owner": "sounds",
+      "default": false
+    },
+    "onlineStatus": {
+      "label": "Show me online (Facebook)",
+      "owner": "helpers",
+      "default": true
+    },
+    "potionsDrinker": {
+      "label": "Randomly drink Potions",
+      "owner": "mass",
+      "default": true
+    },
+    "autobrewing": {
+      "label": "Auto-brew potions (agar.io, Facebook or Google login)",
+      "owner": "mass",
+      "default": false
+    },
+    "quickResp": {
+      "label": "Quick respawn (hotkey)",
+      "owner": "respawn",
+      "default": true
+    },
+    "autoResp": {
+      "label": "Auto respawn",
+      "owner": "respawn",
+      "default": false
+    },
+    "animatedRainbowColor": {
+      "label": "Animated rainbow colors",
+      "owner": "cells",
+      "default": false
+    },
+    "autoZoom": {
+      "label": "Auto zoom",
+      "owner": "camera",
+      "default": false
+    },
+    "highDPI": {
+      "label": "High DPI rendering (sharper, slower)",
+      "owner": "graphics",
+      "default": true
+    },
+    "glAntialias": {
+      "label": "Anti-aliasing (smoother edges, after reload)",
+      "owner": "graphics",
+      "default": true
+    },
+    "pixiRenderer": {
+      "label": "Renderer: PixiJS (off: WebGL)",
+      "owner": "graphics",
+      "default": true
+    },
+    "fpsLimit": {
+      "label": "FPS limit (0 = no limit; saves battery)",
+      "owner": "graphics",
+      "default": 0,
+      "range": [
+        0,
+        240,
+        10
+      ]
+    },
+    "reducedMotion": {
+      "label": "Reduced motion (no screen shake or death particles)",
+      "owner": "expanding land",
+      "default": true
+    },
+    "autoHideNames": {
+      "label": "Auto hide names",
+      "owner": "names",
+      "default": true
+    },
+    "autoHideMass": {
+      "label": "Auto hide mass",
+      "owner": "mass",
+      "default": true
+    },
+    "autoHideFood": {
+      "label": "Auto hide food - mass",
+      "owner": "food",
+      "default": false
+    },
+    "autoHideFoodOnZoom": {
+      "label": "Auto hide food - zoom",
+      "owner": "food",
+      "default": false
+    },
+    "noNames": {
+      "label": "No names",
+      "owner": "names",
+      "default": false
+    },
+    "optimizedNames": {
+      "label": "Optimized names",
+      "owner": "names",
+      "default": true
+    },
+    "hideMyName": {
+      "label": "Hide my name",
+      "owner": "names",
+      "default": false
+    },
+    "hideTeammatesNames": {
+      "label": "Hide teammates names",
+      "owner": "names",
+      "default": false
+    },
+    "showMass": {
+      "label": "Show mass",
+      "owner": "mass",
+      "default": true
+    },
+    "showChat": {
+      "label": "Show chat on cells",
+      "owner": "chat",
+      "default": true
+    },
+    "showChatMyOwn": {
+      "label": "Show chat on my cells",
+      "owner": "chat",
+      "default": false
+    },
+    "oneColoredSpectator": {
+      "label": "Simplified cell colors",
+      "owner": "multibox",
+      "default": false
+    },
+    "multiBoxShadow": {
+      "label": "Players glow (profile colors)",
+      "owner": "multibox",
+      "default": false
+    },
+    "mbInactive": {
+      "label": "Inactive players",
+      "owner": "multibox",
+      "default": "move",
+      "choices": [
+        "target",
+        "move",
+        "stay"
+      ]
+    },
+    "middleMultiView": {
+      "label": "View on middle of all players (always, also when far apart)",
+      "owner": "multibox",
+      "default": false
+    },
+    "middleMultiViewWhenClose": {
+      "label": "View on middle of the players (when close)",
+      "owner": "multibox",
+      "default": true
+    },
+    "multiboxAmount": {
+      "label": "Maximum Multibox players (2-6; a limit, + adds them)",
+      "owner": "multibox",
+      "default": 2,
+      "range": [
+        2,
+        6,
+        1
+      ]
+    },
+    "mbSwitchAfterDeath": {
+      "label": "Auto-switch focus after death",
+      "owner": "multibox",
+      "default": true
+    },
+    "mbAutoRespawn": {
+      "label": "Background auto-respawn",
+      "owner": "multibox",
+      "default": false
+    },
+    "cameraSmoothLerp": {
+      "label": "Smooth multibox camera lerp",
+      "owner": "multibox",
+      "default": true
+    },
+    "mbOffscreenArrows": {
+      "label": "Arrows toward my multibox players off screen",
+      "owner": "multibox",
+      "default": true
+    },
+    "mbOffscreenDistance": {
+      "label": "Show their distance on the arrows",
+      "owner": "multibox",
+      "default": false
+    },
+    "centerWeightCamera": {
+      "label": "Camera on the centre of mass (big cells count more)",
+      "owner": "camera",
+      "default": false
+    },
+    "mergeTimer": {
+      "label": "Merge timer (seconds)",
+      "owner": "merge timer (engine/mergetimer)",
+      "default": false
+    },
+    "cellContours": {
+      "label": "Only cells contours",
+      "owner": "cells",
+      "default": false
+    },
+    "virMassShots": {
+      "label": "Virus shots",
+      "owner": "mass",
+      "default": true
+    },
+    "hideMyMass": {
+      "label": "Hide my mass",
+      "owner": "mass",
+      "default": false
+    },
+    "hideEnemiesMass": {
+      "label": "Hide enemies mass",
+      "owner": "mass",
+      "default": false
+    },
+    "vanillaSkins": {
+      "label": "Vanilla skins",
+      "owner": "skins",
+      "default": true
+    },
+    "ownVanillaSkin": {
+      "label": "Own vanilla skin when no custom",
+      "owner": "skins",
+      "default": true
+    },
+    "customSkins": {
+      "label": "Custom skins",
+      "owner": "skins",
+      "default": true
+    },
+    "noSkins": {
+      "label": "No skins",
+      "owner": "skins",
+      "default": false
+    },
+    "noColors": {
+      "label": "No colors",
+      "owner": "cells",
+      "default": false
+    },
+    "videoSkins": {
+      "label": "Video skins (.mp4 .webm .ogv)",
+      "owner": "skins",
+      "default": true
+    },
+    "videoDestorted": {
+      "label": "Keep video skins' proportions (cropped to fit cells)",
+      "owner": "skins",
+      "default": false
+    },
+    "videoSkinsMusic2": {
+      "label": "Sound from other players' video skins when visible",
+      "owner": "skins",
+      "default": true
+    },
+    "videoOthersSkinSoundLevelproportion": {
+      "label": "Other players' video skin volume follows their mass",
+      "owner": "skins",
+      "default": true
+    },
+    "myTransparentSkin": {
+      "label": "My transparent skin",
+      "owner": "cells",
+      "default": false
+    },
+    "myCustomColor": {
+      "label": "My custom color",
+      "owner": "cells",
+      "default": true
+    },
+    "transparentCells": {
+      "label": "Transparent cells",
+      "owner": "cells",
+      "default": false
+    },
+    "transparentViruses": {
+      "label": "Transparent viruses",
+      "owner": "cells",
+      "default": true
+    },
+    "transparentSkins": {
+      "label": "Transparent skins",
+      "owner": "cells",
+      "default": false
+    },
+    "showGrid": {
+      "label": "Show grid",
+      "owner": "map",
+      "default": true
+    },
+    "showBgSectors": {
+      "label": "Show background sectors",
+      "owner": "map",
+      "default": false
+    },
+    "showMapBorders": {
+      "label": "Show map borders",
+      "owner": "map",
+      "default": true
+    },
+    "showGhostCells": {
+      "label": "Ghost cells (leaderboard players out of view, with name and skin)",
+      "owner": "helpers",
+      "default": false
+    },
+    "showCellShadows": {
+      "label": "Cell shadows (drop shadow under cells, slower)",
+      "owner": "cells",
+      "default": false
+    },
+    "lineSplitCount": {
+      "label": "Splits per press (3 = x8, 4 = x16)",
+      "owner": "line split",
+      "default": 3,
+      "range": [
+        2,
+        4,
+        1
+      ]
+    },
+    "lineSplitHold": {
+      "label": "Aim lock after last split (ms)",
+      "owner": "line split",
+      "default": 1000,
+      "range": [
+        0,
+        3000,
+        100
+      ]
+    },
+    "stickyCell": {
+      "label": "Sticky cells (left button, hold right button)",
+      "owner": "hotkeys",
+      "default": false
+    },
+    "gamepadDeadzone": {
+      "label": "Gamepad stick dead zone",
+      "owner": "gamepad (engine/gamepad, modules/gamepad-ui)",
+      "default": 0.2,
+      "range": [
+        0.05,
+        0.5,
+        0.01
+      ]
+    },
+    "showMiniMap": {
+      "label": "Show minimap",
+      "owner": "minimap",
+      "default": true
+    },
+    "showMiniMapGrid": {
+      "label": "Show minimap grid",
+      "owner": "minimap",
+      "default": false
+    },
+    "showMiniMapGuides": {
+      "label": "Show minimap guides",
+      "owner": "minimap",
+      "default": true
+    },
+    "showExtraMiniMapGuides": {
+      "label": "Show extra minimap guides",
+      "owner": "minimap",
+      "default": true
+    },
+    "showMiniMapGhostCells": {
+      "label": "Show ghost cells",
+      "owner": "minimap",
+      "default": true
+    },
+    "showMiniMapTrail": {
+      "label": "Show own trail on the minimap",
+      "owner": "minimap",
+      "default": false
+    },
+    "oneColoredTeammates": {
+      "label": "One-colored teammates",
+      "owner": "minimap",
+      "default": false
+    },
+    "rainbowFood": {
+      "label": "Rainbow food",
+      "owner": "food",
+      "default": true
+    },
+    "oppColors": {
+      "label": "Opponents colors",
+      "owner": "helpers",
+      "default": true
+    },
+    "oppRings": {
+      "label": "Opponents rings",
+      "owner": "helpers",
+      "default": true
+    },
+    "virColors": {
+      "label": "Viruses colors",
+      "owner": "helpers",
+      "default": false
+    },
+    "splitRange": {
+      "label": "Split range",
+      "owner": "helpers",
+      "default": true
+    },
+    "qdsplitRange": {
+      "label": "Quick double split range",
+      "owner": "helpers",
+      "default": true
+    },
+    "sdsplitRange": {
+      "label": "Slow double split range",
+      "owner": "helpers",
+      "default": false
+    },
+    "tripleSplitRange": {
+      "label": "Triple split range",
+      "owner": "helpers",
+      "default": false
+    },
+    "hudMoveDir": {
+      "label": "Movement direction arrow (from how your cells move, not the cursor)",
+      "owner": "hud helpers (modules/hudhelpers)",
+      "default": false
+    },
+    "hudMergeSound": {
+      "label": "Sound when your cells can merge (agar.io, Expanding Land)",
+      "owner": "hud helpers (modules/hudhelpers)",
+      "default": false
+    },
+    "hudRelativeMass": {
+      "label": "Enemy mass as a ratio to your biggest cell (1.75x, =)",
+      "owner": "hud helpers (modules/hudhelpers)",
+      "default": false
+    },
+    "hudEdgeTeammates": {
+      "label": "Arrows to teammates at the screen edges",
+      "owner": "hud helpers (modules/hudhelpers)",
+      "default": false
+    },
+    "hudEdgeThreats": {
+      "label": "Arrows to big threats that just left the screen",
+      "owner": "hud helpers (modules/hudhelpers)",
+      "default": false
+    },
+    "massFormat": {
+      "label": "Mass format",
+      "owner": "mass",
+      "default": 2,
+      "range": [
+        1,
+        3,
+        1
+      ]
+    },
+    "virusesRange": {
+      "label": "Viruses range",
+      "owner": "helpers",
+      "default": false
+    },
+    "namesStroke": {
+      "label": "Names stroke",
+      "owner": "names",
+      "default": true
+    },
+    "massStroke": {
+      "label": "Mass stroke",
+      "owner": "mass",
+      "default": true
+    },
+    "bubbleCursorTracker": {
+      "label": "Cursor tracking as a bubble (instead of the line)",
+      "owner": "helpers",
+      "default": false
+    },
+    "bubbleInd": {
+      "label": "Bubble indicators (disables opponent rings)",
+      "owner": "helpers",
+      "default": false
+    },
+    "cursorTracking": {
+      "label": "Cursor tracking",
+      "owner": "helpers",
+      "default": false
+    },
+    "FBTracking": {
+      "label": "Facebook bubble tracker",
+      "owner": "helpers",
+      "default": true
+    },
+    "teammatesInd": {
+      "label": "Teammates indicators",
+      "owner": "helpers",
+      "default": false
+    },
+    "mouseSplit": {
+      "label": "Left mouse button",
+      "owner": "hotkeys (old mouse switches, read once)",
+      "default": false
+    },
+    "mouseFeed": {
+      "label": "Right mouse button",
+      "owner": "hotkeys (old mouse switches, read once)",
+      "default": false
+    },
+    "mouseWheelClick": {
+      "label": "Mouse wheel click",
+      "owner": "hotkeys (old mouse switches, read once)",
+      "default": false
+    },
+    "mouseCommand4": {
+      "label": "Mouse button 4",
+      "owner": "hotkeys (old mouse switches, read once)",
+      "default": false
+    },
+    "mouseCommand5": {
+      "label": "Mouse button 5",
+      "owner": "hotkeys (old mouse switches, read once)",
+      "default": false
+    },
+    "disableChat": {
+      "label": "Disable chat",
+      "owner": "chat",
+      "default": false
+    },
+    "coloredNicks": {
+      "label": "Colored nicknames",
+      "owner": "chat",
+      "default": false
+    },
+    "hideChat": {
+      "label": "Hide chat",
+      "owner": "chat",
+      "default": false
+    },
+    "chatSounds": {
+      "label": "Sound notifications",
+      "owner": "chat",
+      "default": true
+    },
+    "chatEmoticons": {
+      "label": "Emoticons",
+      "owner": "chat",
+      "default": true
+    },
+    "showChatBox": {
+      "label": "Chatbox instead of popups",
+      "owner": "chat",
+      "default": false
+    },
+    "showChatTranslation": {
+      "label": "Translate chat (on this device, Chrome 138+)",
+      "owner": "chat translation (modules/i18n/chat-translation)",
+      "default": false
+    },
+    "hidecountry": {
+      "label": "Hide my country",
+      "owner": "chat",
+      "default": false
+    },
+    "showChatImages": {
+      "label": "Show images on chat",
+      "owner": "chat",
+      "default": true
+    },
+    "showChatVideos": {
+      "label": "Show videos on chat",
+      "owner": "chat",
+      "default": true
+    },
+    "showTop5": {
+      "label": "Show teamboard",
+      "owner": "hud",
+      "default": true
+    },
+    "showTargeting": {
+      "label": "Show targeting",
+      "owner": "hud",
+      "default": true
+    },
+    "showLbData": {
+      "label": "Show leaderboard mass",
+      "owner": "hud",
+      "default": true
+    },
+    "lbHideBots": {
+      "label": "Leaderboard: collapse repeated (bot) names",
+      "owner": "hud",
+      "default": false
+    },
+    "lbPassToast": {
+      "label": "Leaderboard: notify when you move up",
+      "owner": "hud",
+      "default": false
+    },
+    "showTime": {
+      "label": "Show current time",
+      "owner": "stats",
+      "default": false
+    },
+    "showDevConsole": {
+      "label": "Show developer console",
+      "owner": "stats",
+      "default": false
+    },
+    "centeredLb": {
+      "label": "Centered leaderboard",
+      "owner": "hud",
+      "default": true
+    },
+    "tweenMaxEffect": {
+      "label": "3D HUD tilt (follows the mouse)",
+      "owner": "hud",
+      "default": false
+    },
+    "top5skins": {
+      "label": "Skins on teamboard",
+      "owner": "hud",
+      "default": true
+    },
+    "showStats": {
+      "label": "Show game stats",
+      "owner": "stats",
+      "default": true
+    },
+    "showStatsMass": {
+      "label": "Mass",
+      "owner": "stats",
+      "default": true
+    },
+    "showStatsESTE": {
+      "label": "BSTE: Enemy's minimal mass to split & eat",
+      "owner": "stats",
+      "default": false
+    },
+    "showStatsEMTE": {
+      "label": "BMTE: Enemy's minimal mass to move & eat",
+      "owner": "stats",
+      "default": false
+    },
+    "showStatsMTE": {
+      "label": "MTE: Enemy's maximal mass to be eaten by our move",
+      "owner": "stats",
+      "default": false
+    },
+    "showStatsTTE": {
+      "label": "TTE: Minimal mass of teammate to tricksplit",
+      "owner": "stats",
+      "default": false
+    },
+    "showStatsPTE": {
+      "label": "PTE: Maximal enemy's mass for our presplit",
+      "owner": "stats",
+      "default": false
+    },
+    "showStatsSTE": {
+      "label": "STE: Enemy's maximal mass to be eaten by our split",
+      "owner": "stats",
+      "default": false
+    },
+    "showStatsN16": {
+      "label": "n/16: Pieces",
+      "owner": "stats",
+      "default": true
+    },
+    "showStatsWorldSize": {
+      "label": "World Size",
+      "owner": "expanding land",
+      "default": true
+    },
+    "showStatsDecayInfo": {
+      "label": "Decay Info",
+      "owner": "expanding land",
+      "default": true
+    },
+    "showStatsFPS": {
+      "label": "FPS: Frames per second",
+      "owner": "stats",
+      "default": true
+    },
+    "showStatsAlive": {
+      "label": "Time alive (this life)",
+      "owner": "stats",
+      "default": false
+    },
+    "mergeRings": {
+      "label": "Merge progress rings on own cells",
+      "owner": "merge",
+      "default": true
+    },
+    "mentionNotify": {
+      "label": "Desktop notification when someone mentions your nick (tab in background)",
+      "owner": "chat",
+      "default": false
+    },
+    "chatShowId": {
+      "label": "Show the player id (#id) before chat nicks",
+      "owner": "chat",
+      "default": false
+    },
+    "rainbowMapBorders": {
+      "label": "Rainbow map borders",
+      "owner": "map",
+      "default": false
+    },
+    "hudBlur": {
+      "label": "HUD background blur (0 = off)",
+      "owner": "hud",
+      "default": 0,
+      "range": [
+        0,
+        8,
+        1
+      ]
+    },
+    "showStatsPPS": {
+      "label": "PPS: Packets per second",
+      "owner": "stats",
+      "default": true
+    },
+    "showStatsFrameTime": {
+      "label": "Frame time in the FPS counter",
+      "owner": "stats",
+      "default": false
+    },
+    "showStatsServerHz": {
+      "label": "Server Hz",
+      "owner": "expanding land",
+      "default": true
+    },
+    "blockPopups": {
+      "label": "Block popups (ads/shop/quest)",
+      "owner": "extras",
+      "default": false
+    },
+    "gameOverStats": {
+      "label": "Game Over card (your stats, who ate you, mass graph, the last 20 s)",
+      "owner": "death recap (modules/deathrecap)",
+      "default": true
+    },
+    "coachToast": {
+      "label": "Coach tip after each game (score and a suggestion)",
+      "owner": "coach (modules/analytics)",
+      "default": false
+    },
+    "animation": {
+      "label": "Animation delay",
+      "owner": "graphics",
+      "default": 120,
+      "range": [
+        5,
+        200,
+        1
+      ]
+    },
+    "macroFeeding": {
+      "label": "Macro feed (ms)",
+      "owner": "macros",
+      "default": 80,
+      "range": [
+        1,
+        160,
+        1
+      ]
+    },
+    "macroSplitDelay": {
+      "label": "Macro split delay (ms)",
+      "owner": "macros",
+      "default": 40,
+      "range": [
+        20,
+        120,
+        1
+      ]
+    },
+    "macroPopSplitDelay": {
+      "label": "Pop split delay (ms)",
+      "owner": "macros",
+      "default": 200,
+      "range": [
+        100,
+        400,
+        10
+      ]
+    },
+    "profileNumber": {
+      "label": "Number of profiles",
+      "owner": "profiles",
+      "default": 15,
+      "range": [
+        10,
+        54,
+        1
+      ]
+    },
+    "suckAnimation": {
+      "label": "Cell Eat [Sucking] Animation",
+      "owner": "graphics",
+      "default": true
+    },
+    "virusSpikes": {
+      "label": "Virus spikes",
+      "owner": "mass",
+      "default": true
+    },
+    "virusGlow": {
+      "label": "Virus Glow",
+      "owner": "cells",
+      "default": false
+    },
+    "borderGlow": {
+      "label": "Border Glow",
+      "owner": "map",
+      "default": false
+    },
+    "zoomSpeedValue2": {
+      "label": "Zoom speed",
+      "owner": "camera",
+      "default": -0.13,
+      "range": [
+        -0.9,
+        0.9,
+        0.01
+      ]
+    },
+    "videoSkinSoundLevel": {
+      "label": "Video skin sound level",
+      "owner": "skins",
+      "default": 1,
+      "range": [
+        0,
+        1,
+        0.01
+      ]
+    },
+    "leaderboardlimit": {
+      "label": "Leaderboard Players",
+      "owner": "leaderboard",
+      "default": 20,
+      "range": [
+        10,
+        30,
+        5
+      ]
+    },
+    "teamboardlimit": {
+      "label": "Team Players",
+      "owner": "leaderboard",
+      "default": 20,
+      "range": [
+        5,
+        40,
+        5
+      ]
+    },
+    "notificationCentre": {
+      "label": "Notification centre (bell with the last 200 notifications)",
+      "owner": "notifications (modules/notifications)",
+      "default": false
+    },
+    "x16Sound": {
+      "label": "Sound when split into 16 pieces",
+      "owner": "sounds",
+      "default": false
+    },
+    "non16Sound": {
+      "label": "Sound when back below 16 pieces",
+      "owner": "sounds",
+      "default": false
+    },
+    "agarToolTeam": {
+      "label": "AgarTool team (chat and minimap)",
+      "owner": "agartool (modules/agartool)",
+      "default": false
+    },
+    "volMaster": {
+      "label": "Master volume",
+      "owner": "sounds",
+      "default": 1,
+      "range": [
+        0,
+        1,
+        0.01
+      ]
+    },
+    "volChat": {
+      "label": "Chat message volume",
+      "owner": "sounds",
+      "default": 1,
+      "range": [
+        0,
+        1,
+        0.01
+      ]
+    },
+    "volCommands": {
+      "label": "Command volume",
+      "owner": "sounds",
+      "default": 1,
+      "range": [
+        0,
+        1,
+        0.01
+      ]
+    },
+    "volGameplay": {
+      "label": "Gameplay effects volume (virus, 16 pieces)",
+      "owner": "sounds",
+      "default": 1,
+      "range": [
+        0,
+        1,
+        0.01
+      ]
+    },
+    "volNotifications": {
+      "label": "Notification sounds volume",
+      "owner": "sounds",
+      "default": 1,
+      "range": [
+        0,
+        1,
+        0.01
+      ]
+    },
+    "audioDucking": {
+      "label": "Audio ducking (lower video skins while a chat sound plays)",
+      "owner": "sounds",
+      "default": false
+    },
+    "a11yTextScale": {
+      "label": "Menu text size (1 = normal)",
+      "owner": "accessibility (modules/accessibility)",
+      "default": 1,
+      "range": [
+        1,
+        1.6,
+        0.05
+      ]
+    },
+    "a11yHudTextScale": {
+      "label": "HUD text size (1 = normal, on top of the HUD scale)",
+      "owner": "accessibility (modules/accessibility)",
+      "default": 1,
+      "range": [
+        1,
+        1.6,
+        0.05
+      ]
+    }
+  }
 }

@@ -7966,5 +7966,17 @@
   },
   "site.index.assistantMapTroubleChoice": {
     "en": "Full Map is not working."
+  },
+  "site.index.assistantShippedSetting": {
+    "en": "Shipped setting values, not your saved configuration."
+  },
+  "site.index.assistantSettingAmbiguous": {
+    "en": "More than one setting matches."
+  },
+  "site.index.assistantCompareSettings": {
+    "en": "Compare the shipped settings below."
+  },
+  "site.index.assistantLiveSettingUnavailable": {
+    "en": "I cannot see your saved settings. Open the in-game Settings menu to check the current value."
   }
 }

@@ -12,6 +12,28 @@ for(const p of paths)assert(documents.some(d=>d.source===p),p+' missing');
 const settings=JSON.parse(read('knowledge/settings.json')).categories;
 for(const c of settings)for(const setting of c.settings||[])assert(documents.some(d=>d.source==='/knowledge/settings.json'&&d.title===setting),'missing setting: '+setting);
 const ix=createIndex(documents.concat(collectText(read('llms-full.txt'))));
+// Verify generated facts against the canonical declarations, then exercise every exact key.
+require('node:child_process').execFileSync(process.execPath,[path.join(root,'developers/website/build-setting-knowledge.cjs'),'--check'],{stdio:'pipe'});
+const schema=JSON.parse(read('knowledge/settings.json')).schemaFacts;
+assert.equal(ix.facts.get('schema').length,Object.keys(schema).length);
+assert(!ix.docs.some(d=>d.factOnly),'Typed settings must not crowd free-text search');
+for(const [key,fact] of Object.entries(schema)){
+    const a=planAnswer(ix,'What is the default value of '+key+'?');
+    assert.equal(a.intro,'ShippedSetting',key);
+    assert.equal(a.docs[0].fact.key,key);
+    assert.equal(a.docs[0].fact.default,fact.default);
+}
+const range=planAnswer(ix,'What is the valid range of Maximum Multibox players?');
+assert.match(range.docs[0].body,/Valid range: 2 to 6 \(step 1\)/);
+assert.match(planAnswer(ix,'What is the default value of fpsLimit?').docs[0].body,/Valid range: 0 to 240 \(step 10\)/);
+assert.match(planAnswer(ix,'What are the valid values of inactive players?').docs[0].body,/Valid values: target, move, stay/);
+assert.match(planAnswer(ix,'Is High DPI on by default?').docs[0].body,/On \(true\)/);
+assert.match(planAnswer(ix,'Is auto zoom enabled by default?').docs[0].body,/Off \(false\)/);
+assert.equal(planAnswer(ix,'Compare High DPI and Anti-aliasing').docs.length,2);
+assert.equal(planAnswer(ix,'What is my current FPS limit?').intro,'LiveSettingUnavailable');
+assert.equal(planAnswer(ix,'What is the default of nonexistentSetting?').docs.length,0);
+assert(!Object.hasOwn(schema,'FacebookIDs'));
+assert(!Object.hasOwn(schema,'_hiDpiOn'));
 assert.equal(guideGroups.length,9);
 assert.equal(guideGroups.reduce((n,g)=>n+g.items.length,0),60);
 for(const g of guideGroups)for(const item of g.items){
