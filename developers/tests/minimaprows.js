@@ -44,7 +44,7 @@ const ctx = {
     document: { getElementById: (id) => byId[id] || null },
     setTimeout(f) { timers.push(f); return timers.length; }, clearTimeout() { },
     rootR: el('lm-mc-r', [], rect(520, 300, 110, 96)), smallR: el('lm-mc-sm', [], rect(0, 0, 0, 0)), drawer: el('lm-mc-d', [], rect(4, 350, 300, 40)),
-    prefs: { btnScale: 1 }, hudTaps() { }, layoutRefresh() { }, fitLeaderboard() { }
+    prefs: { btnScale: 1 }, hudTaps() { }, layoutRefresh() { }, fitLeaderboard() { }, positionSettingsPanel() { }
 };
 ctx.window = ctx;
 vm.createContext(ctx);
