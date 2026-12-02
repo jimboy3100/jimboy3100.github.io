@@ -31,10 +31,10 @@
 
             $('#skins a').removeClass('selected');
             $('#skins a[data-profile=\'' + this.selectedProfile + '\']').addClass('selected');
+            if (typeof window.lmSpecAccessRefresh === 'function') window.lmSpecAccessRefresh();
             /* the multibox slots follow the selected profiles, and are kept for the next load */
             this.ensureMbSlots();
             try { this.saveSettings(lmMbSlotsPack(this.mbSlots), 'lmMbProfileSlots'); } catch (e) { }
-            if (typeof window.lmSpecAccessRefresh === 'function') window.lmSpecAccessRefresh();
         },
         /* the saved profiles of the Multibox players (lmMbSlotsRead) into mbSlots, after the saved
          * pair is read. P1 / P2 are the pair: a pair an older version changed since wins, and a

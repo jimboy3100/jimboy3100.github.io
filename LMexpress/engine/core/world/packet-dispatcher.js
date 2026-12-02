@@ -19,7 +19,7 @@
                 for (var _lmCo = 0; _lmCo < this.playerCells.length; _lmCo++) {
                     var ownCell = this.playerCells[_lmCo];
                     if (!ownCell) continue;
-                    if (!ownCell.removed) lmMbReleaseOwnLook(ownCell);
+                    if (!ownCell.removed && typeof lmMbReleaseOwnLook === 'function') lmMbReleaseOwnLook(ownCell);
                     ownCell.isPlayerCell = false;
                 }
             }

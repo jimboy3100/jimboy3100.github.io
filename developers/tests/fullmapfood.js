@@ -947,6 +947,7 @@ reset();
          * sends only what changed, so a local flush lost the food and still cells for good) */
         const sock = { readyState: 1, closes: 0, close() { this.closes++; this.readyState = 2; } };
         sp.socket = sock;
+        g.lmSpecMode = 'ingame';
         Object.assign(sp, { isSpectateEnabled: true, isFreeSpectate: true, _openedAt: Date.now() - 5000, _reconnectAttempts: 2 });
         const cut = msg(16, P.slice(0, 35));
         sp.onmessage({ data: cut }); sp.onmessage({ data: cut });
@@ -996,7 +997,7 @@ reset();
         /* A1: no fast reconnect after the 8th; only the spectator's slow retry (3 min, a new budget) */
         check('renewal with the reconnect budget used up (even after > 60 s open): closed, no fast reconnect, only the 3-minute retry', renewed && timers.length === 3 && timers[2][1] === 180000 &&
             sp.socket === null && made.length === 2, timers.map((t) => t[1]).join());
-        g.setTimeout = st; delete g.createLegendWebSocket;
+        g.setTimeout = st; delete g.createLegendWebSocket; delete g.lmSpecMode;
     }
     /* a playing multibox unit with its own cells: bad updates never flush or end it */
     {

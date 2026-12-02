@@ -4981,7 +4981,7 @@ class Spect {
             if (!c) continue;
             if (c._lmOwner === this) c._lmOwner = null;
             /* ClearOwned keeps this cell live, without its former profile appearance. */
-            if (keepWorld && !c.removed) lmMbReleaseOwnLook(c);
+            if (keepWorld && !c.removed && typeof lmMbReleaseOwnLook === 'function') lmMbReleaseOwnLook(c);
             this._lmClearOwnFlags(c);
             c._lmOwnIdx = -1;
             if (legendmod.playerCellsMulti) idx.remove(legendmod.playerCellsMulti, c, '_playerMultiIdx');

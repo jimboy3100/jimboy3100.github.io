@@ -80,7 +80,8 @@ const S = (() => {
     class FakeDate extends Date { static now() { return C.now; } }
     const W = 14142.135623730952, h = W / 2;
     const LM = {
-        ws: 'wss://live-arena-abcde.agar.io:443', integrity: true, mapOffsetFixed: true, _lmFullMapCrowd: false, gameMode: ':ffa', play: true,
+        ws: 'wss://live-arena-abcde.agar.io:443', integrity: true, mapOffsetFixed: true, _lmFullMapCrowd: false, _lmLbSeq: 0, gameMode: ':ffa', play: true,
+        isSocketOpen: () => true, _lmConnIs: (st) => st === 'live',
         mapOffsetX: 0, mapOffsetY: 0, _lmBorderCX: 0, _lmBorderCY: 0, _lmBorderKX: 1, _lmBorderKY: 1, mapMinX: -h, mapMaxX: h, mapMinY: -h, mapMaxY: h,
         vector: [[0, 0], [1, 0], [1, 1], [0, 1]], vnr: 0, indexedCells: {}, removedCells: [], cells: [], food: [], foodMulti: [], viruses: [],
         playerCellsMulti: [], ghostCells: [], cellcolors: {}, fbOnline: [], cursorX: 0, cursorY: 0, rgb2Hex: () => '#ffffff', vanillaskins() { }
@@ -200,7 +201,8 @@ const M = (() => {
     /* the border the main connection's handshake gives (a server change clears it, the new server's sets it again) */
     const border = { mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, mapMinX: -h, mapMaxX: h, mapMinY: -h, mapMaxY: h };
     const LM = Object.assign({
-        ws: 'wss://live-arena-abcde.agar.io:443', integrity: true, isLegendWorld: false, _lmFullMapCrowd: false, gameMode: ':ffa', play: true,
+        ws: 'wss://live-arena-abcde.agar.io:443', integrity: true, isLegendWorld: false, _lmFullMapCrowd: false, _lmLbSeq: 0, gameMode: ':ffa', play: true,
+        isSocketOpen: () => true, _lmConnIs: (st) => st === 'live',
         _lmBorderCX: 0, _lmBorderCY: 0, _lmBorderKX: 1, _lmBorderKY: 1,
         vector: [[0, 0], [1, 0], [1, 1], [0, 1]], vnr: 0, indexedCells: {}, removedCells: [], cells: [], food: [], foodMulti: [], viruses: [],
         playerCells: [], playerCellsMulti: [], ghostCells: [], cellcolors: {}, fbOnline: [], cursorX: 0, cursorY: 0, rgb2Hex: () => '#ffffff', vanillaskins() { }
