@@ -674,7 +674,7 @@
          * or band count differs from the uploaded indices; the ones before keep
          * theirs). Returns the ranges to upload and the totals to draw.
          */
-        _lmJellyBuildIndices(from, to) {
+        _lmJellyBuildIndices(from, to, reuse) {
             var counts = this.glJellyDrawCounts;
             var bands = this.glJellyDrawBands;
             var starts = this.glJellyDrawStarts;
@@ -691,14 +691,12 @@
             var si = from > 0
                 ? strokeAt[from - 1] + counts[from - 1] * bands[from - 1] * 6
                 : 0;
-            var out = {
-                fillFrom: fi,
-                strokeFrom: si,
-                fillTo: fi,
-                strokeTo: si,
-                fillTotal: 0,
-                strokeTotal: 0
+            var out = reuse || {
+                fillFrom: 0, strokeFrom: 0, fillTo: 0, strokeTo: 0,
+                fillTotal: 0, strokeTotal: 0
             };
+            out.fillFrom = fi;
+            out.strokeFrom = si;
             for (var k = from; k < to; k++) {
                 var n = counts[k];
                 fillAt[k] =
@@ -741,7 +739,7 @@
          * - virus spike tips sharp;
          * - line thickness stable around deformed sections.
          */
-        writeWebGLJellyStrokeBand(cell, points, innerOffset, outerOffset, r, g, b, innerA, outerA, z, toFill) {
+        writeWebGLJellyStrokeBand(cell, points, innerOffset, outerOffset, r, g, b, innerA, outerA, z, toFill, normalsReady) {
             var n = points && cell && cell.points
                 ? cell.points.length
                 : 0;
@@ -750,19 +748,18 @@
                     3) {
                 return 0;
             }
-            if (!this.glJellyNormX ||
-                this.glJellyNormX.length <
-                    n) {
+            if (!this.glJellyNormX || !this.glJellyNormY ||
+                this.glJellyNormX.length < n || this.glJellyNormY.length < n) {
                 var cap = 128;
                 while (cap <
                     n) {
                     cap *=
                         2;
                 }
-                this.glJellyNormX =
-                    new Float32Array(cap);
-                this.glJellyNormY =
-                    new Float32Array(cap);
+                var nextX = new Float32Array(cap), nextY = new Float32Array(cap);
+                this.glJellyNormX = nextX;
+                this.glJellyNormY = nextY;
+                normalsReady = false;
             }
             var nx = this.glJellyNormX;
             var ny = this.glJellyNormY;
@@ -778,90 +775,94 @@
              *     Averaged edge normals from neighboring tangent for smooth
              *     jelly curves.
              */
-            var isVirusStroke = !!(cell.isVirus);
-            for (var i = 0; i <
-                n; i++) {
-                var curX = points[i * 3];
-                var curY = points[i * 3 + 1];
-                var x, y, len;
-                if (isVirusStroke) {
-                    /*
-                     * Radial normal: center → point.
-                     *
-                     * This preserves the alternating inner/outer spike geometry
-                     * created by movePoints() (+virusSpikesSize on even indices).
-                     */
-                    x =
-                        curX -
-                            cell.x;
-                    y =
-                        curY -
-                            cell.y;
-                    len =
-                        Math.sqrt(x *
-                            x +
-                            y *
-                                y) ||
-                            1;
-                }
-                else {
-                    var prevO = ((i -
-                        1 +
-                        n) %
-                        n) * 3;
-                    var nextO = ((i +
-                        1) %
-                        n) * 3;
-                    var tx = points[nextO] -
-                        points[prevO];
-                    var ty = points[nextO + 1] -
-                        points[prevO + 1];
-                    x =
-                        ty;
-                    y =
-                        -tx;
-                    var rx = curX -
-                        cell.x;
-                    var ry = curY -
-                        cell.y;
-                    /*
-                     * Force outward orientation.
-                     */
-                    if (x *
-                        rx +
-                        y *
-                            ry <
-                        0) {
+            // The caller can reuse normals only for the next band of the
+            // same cell and packed points within this synchronous packing pass.
+            if (!normalsReady) {
+                var isVirusStroke = !!(cell.isVirus);
+                for (var i = 0; i <
+                    n; i++) {
+                    var curX = points[i * 3];
+                    var curY = points[i * 3 + 1];
+                    var x, y, len;
+                    if (isVirusStroke) {
+                        /*
+                         * Radial normal: center → point.
+                         *
+                         * This preserves the alternating inner/outer spike geometry
+                         * created by movePoints() (+virusSpikesSize on even indices).
+                         */
                         x =
-                            -x;
+                            curX -
+                                cell.x;
                         y =
-                            -y;
-                    }
-                    len =
-                        Math.sqrt(x *
-                            x +
-                            y *
-                                y);
-                    if (!len ||
-                        !isFinite(len)) {
-                        x =
-                            rx;
-                        y =
-                            ry;
+                            curY -
+                                cell.y;
                         len =
-                            Math.sqrt(rx *
-                                rx +
-                                ry *
-                                    ry) ||
+                            Math.sqrt(x *
+                                x +
+                                y *
+                                    y) ||
                                 1;
                     }
+                    else {
+                        var prevO = ((i -
+                            1 +
+                            n) %
+                            n) * 3;
+                        var nextO = ((i +
+                            1) %
+                            n) * 3;
+                        var tx = points[nextO] -
+                            points[prevO];
+                        var ty = points[nextO + 1] -
+                            points[prevO + 1];
+                        x =
+                            ty;
+                        y =
+                            -tx;
+                        var rx = curX -
+                            cell.x;
+                        var ry = curY -
+                            cell.y;
+                        /*
+                         * Force outward orientation.
+                         */
+                        if (x *
+                            rx +
+                            y *
+                                ry <
+                            0) {
+                            x =
+                                -x;
+                            y =
+                                -y;
+                        }
+                        len =
+                            Math.sqrt(x *
+                                x +
+                                y *
+                                    y);
+                        if (!len ||
+                            !isFinite(len)) {
+                            x =
+                                rx;
+                            y =
+                                ry;
+                            len =
+                                Math.sqrt(rx *
+                                    rx +
+                                    ry *
+                                        ry) ||
+                                    1;
+                        }
+                    }
+                    nx[i] =
+                        x /
+                            len;
+                    ny[i] =
+                        y /
+                            len;
                 }
-                nx[i] =
-                    x /
-                        len;
-                ny[i] =
-                    y /
-                        len;
             }
             /*
              * Two vertices per point, inner then outer; the index list
@@ -1437,37 +1438,29 @@
                 window.clientProfiler.recordWebGL(performance.now() - _tGL);
             return true;
         },
+        /* Both cell batch writers must fall back atomically. Keep this on
+         * the cold failure path rather than allocating closures every frame. */
+        _lmAbortCellBatch(cellsArray, prefix) {
+            if (prefix !== undefined)
+                this._glJellyIdxCells = prefix;
+            for (var i = 0; i < cellsArray.length; i++) {
+                var cell = cellsArray[i];
+                if (!cell)
+                    continue;
+                cell._webglRendered = false;
+                if (cell._webglCellIdx !== undefined)
+                    cell._webglCellIdx = undefined;
+                if (cell._webglZ !== undefined)
+                    cell._webglZ = undefined;
+            }
+            return -1;
+        },
         /* The jelly half of drawWebGLCellBatch without its GL calls: the fill and band vertices of
          * every jelly body (glJellyVertexData, glJellyStrokeVertexData), the index lists that changed
          * (_lmJellyBuildIndices), _webglRendered / _webglZ; this._lmJellyU: the index range, view scale and
          * draw count of the frame. 1, 0 when no body is drawn, -1 when the frame goes to Canvas2D (every
          * flag reset). Shared by the WebGL submit and the PixiJS jelly meshes. */
         _lmJellyPack(cellsArray) {
-            var abortCellBatch = function () {
-                for (var abortIndex = 0; abortIndex <
-                    cellsArray.length; abortIndex++) {
-                    var abortCell = cellsArray[abortIndex];
-                    if (!abortCell) {
-                        continue;
-                    }
-                    abortCell
-                        ._webglRendered =
-                        false;
-                    if (abortCell
-                        ._webglCellIdx !==
-                        undefined) {
-                        abortCell
-                            ._webglCellIdx = undefined;
-                    }
-                    if (abortCell
-                        ._webglZ !==
-                        undefined) {
-                        abortCell
-                            ._webglZ = undefined;
-                    }
-                }
-                return -1;
-            };
             var showSkins = lmSkinsShown();
             var isParty = ':party' ===
                 application.gameMode;
@@ -1565,89 +1558,29 @@
                         .points
                         .length <
                         3) {
-                    return abortCellBatch();
+                    return this._lmAbortCellBatch(cellsArray);
                 }
-                /* centre + one vertex per point (the index list closes the
-                 * fan, no repeated first point) */
-                needFill +=
-                    jellyCountCell
-                        .points
-                        .length +
-                        1;
-                needFillIdx +=
-                    jellyCountCell
-                        .points
-                        .length *
-                        3;
-                /* its contour ring: two vertices and two triangles per point */
-                if (jellyContour &&
-                    !jellyCountCell.isVirus) {
-                    needFill +=
-                        jellyCountCell.points.length * 2;
-                    needFillIdx +=
-                        jellyCountCell.points.length * 6;
+                var n = jellyCountCell.points.length;
+                needFill += n + 1;
+                needFillIdx += n * 3;
+                if (jellyContour && !jellyCountCell.isVirus) {
+                    needFill += n * 2;
+                    needFillIdx += n * 6;
                 }
                 needDraws++;
-                /*
-                 * Real thick outlines are triangle bands.
-                 *
-                 * Never depend on WebGL lineWidth because browser WebGL
-                 * commonly clamps it to one physical pixel.
-                 */
-                if (jellyCountCell
-                    .isVirus) {
-                    if (virusStroke >
-                        0) {
-                        needStroke +=
-                            jellyCountCell
-                                .points
-                                .length *
-                                2;
-                        needStrokeIdx +=
-                            jellyCountCell
-                                .points
-                                .length *
-                                6;
-                    }
-                    if (virusGlow >
-                        0) {
-                        needStroke +=
-                            jellyCountCell
-                                .points
-                                .length *
-                                2;
-                        needStrokeIdx +=
-                            jellyCountCell
-                                .points
-                                .length *
-                                6;
-                    }
-                }
-                else if (showSkins &&
-                    !jellyCountCell
-                        .isEjected &&
-                    (jellyCountCell
-                        .targetNick ||
-                        jellyCountCell
-                            .skin)) {
-                    /*
-                     * Dynamic custom-skin perimeter.
-                     */
-                    needStroke +=
-                        jellyCountCell
-                            .points
-                            .length *
-                            2;
-                    needStrokeIdx +=
-                        jellyCountCell
-                            .points
-                            .length *
-                            6;
-                }
+                /* Every outline/glow is a two-vertex, six-index band
+                 * per point. Preserve the existing conservative skin
+                 * estimate even if a skin is not ready to draw. */
+                var bandsNeeded = jellyCountCell.isVirus
+                    ? (virusStroke > 0 ? 1 : 0) + (virusGlow > 0 ? 1 : 0)
+                    : (showSkins && !jellyCountCell.isEjected &&
+                        (jellyCountCell.targetNick || jellyCountCell.skin) ? 1 : 0);
+                needStroke += n * 2 * bandsNeeded;
+                needStrokeIdx += n * 6 * bandsNeeded;
             }
             if (!this
                 .ensureWebGLJellyCapacity(needFill, needStroke, needDraws, needFillIdx, needStrokeIdx, true)) {
-                return abortCellBatch();
+                return this._lmAbortCellBatch(cellsArray);
             }
             this
                 ._glJellyVertexCount =
@@ -1668,12 +1601,6 @@
             var jellyIdxValid = this._glJellyIdxCells || 0;
             var jellyDrawCounts = this.glJellyDrawCounts;
             var jellyDrawBands = this.glJellyDrawBands;
-            var jellySelf = this;
-            var abortJellyLayout = function () {
-                jellySelf._glJellyIdxCells =
-                    Math.min(jellyIdxValid, jellyDrawCount);
-                return abortCellBatch();
-            };
             /* Expanding Land: per-cell map deformation offset (rigid) */
             this._glJellyOffX = 0;
             this._glJellyOffY = 0;
@@ -1703,15 +1630,6 @@
                 var cell = cellsArray[jellyIndex];
                 this._glJellyOffX = 0;
                 this._glJellyOffY = 0;
-                if (_jellyDeform && cell) {
-                    var _jDefPt = this.getLegendWorldMapRenderPoint(cell.x, cell.y, this._elMapPointA);
-                    var _jOx = _jDefPt.x - cell.x;
-                    var _jOy = _jDefPt.y - cell.y;
-                    if (Number.isFinite(_jOx) && Number.isFinite(_jOy)) {
-                        this._glJellyOffX = _jOx;
-                        this._glJellyOffY = _jOy;
-                    }
-                }
                 if (!cell ||
                     cell.invisible ||
                     cell.removed ||
@@ -1744,7 +1662,16 @@
                 if (!cell.points ||
                     cell.points.length <
                         3) {
-                    return abortJellyLayout();
+                    return this._lmAbortCellBatch(cellsArray, Math.min(jellyIdxValid, jellyDrawCount));
+                }
+                if (_jellyDeform) {
+                    var _jDefPt = this.getLegendWorldMapRenderPoint(cell.x, cell.y, this._elMapPointA);
+                    var _jOx = _jDefPt.x - cell.x;
+                    var _jOy = _jDefPt.y - cell.y;
+                    if (Number.isFinite(_jOx) && Number.isFinite(_jOy)) {
+                        this._glJellyOffX = _jOx;
+                        this._glJellyOffY = _jOy;
+                    }
                 }
                 var points = this._lmJellyPacked(cell);
                 var pointCount = cell.points.length;
@@ -1913,7 +1840,7 @@
                  */
                 if (skinRes
                     .arrayChanged) {
-                    return abortJellyLayout();
+                    return this._lmAbortCellBatch(cellsArray, Math.min(jellyIdxValid, jellyDrawCount));
                 }
                 /*
                  * Only a video skin forces the whole frame to Canvas2D.
@@ -1931,7 +1858,7 @@
                         videoIncomplete = true;
                         continue;
                     }
-                    return abortJellyLayout();
+                    return this._lmAbortCellBatch(cellsArray, Math.min(jellyIdxValid, jellyDrawCount));
                 }
                 var nativeVideo = !!(skinRes.video && skinRes.layer >= 0);
                 /*
@@ -1963,7 +1890,7 @@
                         textureRadius *= this._lmEatPulseK(cell, Date.now());
                     }
                     if (!(textureRadius > 0 && Number.isFinite(textureRadius))) {
-                        return abortJellyLayout();
+                        return this._lmAbortCellBatch(cellsArray, Math.min(jellyIdxValid, jellyDrawCount));
                     }
                 }
                 else {
@@ -1992,7 +1919,7 @@
                 if (cell.isVirus && _lmDlVirus) {
                     dlVirusLayer = this._lmDlVirusLayer();
                     if (this.glSkinArray !== skinArrayAtStart) {
-                        return abortJellyLayout();
+                        return this._lmAbortCellBatch(cellsArray, Math.min(jellyIdxValid, jellyDrawCount));
                     }
                 }
                 var fillAlpha = dlVirusLayer >= 0 ? bodyAlpha * LM_DL_VIRUS_A : skinRes.alpha;
@@ -2037,7 +1964,7 @@
                         jellyBands += this
                             .writeWebGLJellyStrokeBand(cell, points, -virusStroke *
                             0.5, virusStroke *
-                            0.5, strokeRGB[0], strokeRGB[1], strokeRGB[2], 1.0, 1.0, z);
+                            0.5, strokeRGB[0], strokeRGB[1], strokeRGB[2], 1.0, 1.0, z, false, jellyBands > 0);
                     }
                 }
                 /*
@@ -2052,7 +1979,7 @@
                     /* only the inner half, as Cell.draw clips the border to
                      * the body: the outer half made the cell lw/2 bigger than
                      * on Canvas2D (and lay over a contour ring) */
-                    0, bodyRGB[0], bodyRGB[1], bodyRGB[2], skinRes.alpha, skinRes.alpha, z);
+                    0, bodyRGB[0], bodyRGB[1], bodyRGB[2], skinRes.alpha, skinRes.alpha, z, false, jellyRing > 0);
                 }
                 /*
                  * This cell's range; the indices from here on are made
@@ -2089,7 +2016,7 @@
                     z;
             }
             if (videoIncomplete) {
-                return abortJellyLayout();
+                return this._lmAbortCellBatch(cellsArray, Math.min(jellyIdxValid, jellyDrawCount));
             }
             /*
              * No visible world cells is still a successful GPU batch.
@@ -2104,7 +2031,7 @@
              * Indices of the cells that differ from the uploaded ones (all
              * of them after a resize or context restore).
              */
-            var idxRange = this._lmJellyBuildIndices(Math.min(jellyIdxValid, jellyDrawCount), jellyDrawCount);
+            var idxRange = this._lmJellyBuildIndices(Math.min(jellyIdxValid, jellyDrawCount), jellyDrawCount, this._lmJellyU && this._lmJellyU.idx);
             var JU = this._lmJellyU || (this._lmJellyU = { idx: idxRange, viewScale: 1, draws: 0 });
             JU.idx = idxRange;
             JU.viewScale = jellyViewScale;
@@ -2125,19 +2052,6 @@
             /* Atomic hybrid rendering: never mix ordinary Canvas2D cells with
              * WebGL cells in the same frame. The WebGL canvas is a separate DOM
              * layer, so partial fallback destroys global size-based z-order. */
-            var abortCellBatch = function () {
-                for (var ai = 0; ai < cellsArray.length; ai++) {
-                    var abortCell = cellsArray[ai];
-                    if (!abortCell)
-                        continue;
-                    abortCell._webglRendered = false;
-                    if (abortCell._webglCellIdx !== undefined)
-                        abortCell._webglCellIdx = undefined;
-                    if (abortCell._webglZ !== undefined)
-                        abortCell._webglZ = undefined;
-                }
-                return -1;
-            };
             /* the array is only replaced by initWebGL (context restore); layers
              * already written for earlier cells would then be stale. */
             var skinArrayAtStart = this.glSkinArray;
@@ -2188,6 +2102,7 @@
              * Do not call Date.now() separately for every cell.
              */
             var _eatPulseRenderNow = Date.now();
+            var isPlaying = lmOwnColorPlaying();
             for (var i = 0; i < cellsArray.length; i++) {
                 var cell = cellsArray[i];
                 if (!cell ||
@@ -2245,7 +2160,7 @@
                 /* Resolve video only through the canonical skin lookup below. */
                 /* Never silently truncate the sorted array at 2000 instances. */
                 if (count >= max) {
-                    return abortCellBatch();
+                    return this._lmAbortCellBatch(cellsArray);
                 }
                 /*
                  * Every GPU cell receives a valid RGB body color.
@@ -2255,8 +2170,6 @@
                  */
                 var colorHex;
                 var strokeHex;
-                /* the same rule as Cell.draw (lmOwnColorPlaying) */
-                var isPlaying = lmOwnColorPlaying();
                 /*
                  * ========================================================
                  * VIRUS COLOR
@@ -2413,7 +2326,7 @@
                     if (skinUrl && noSkins) {
                         /* the backend has no skin layers yet (PixiJS, before P2) */
                         this._lmPackNoSkin = true;
-                        return abortCellBatch();
+                        return this._lmAbortCellBatch(cellsArray);
                     }
                     if (skinUrl) {
                         var isVideo = typeof skinUrl === 'string' && /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(skinUrl);
@@ -2425,11 +2338,11 @@
                             }
                             else {
                                 if (!this._lmPixiVideoCan || !this._lmPixiVideoCan()) {
-                                    return abortCellBatch();
+                                    return this._lmAbortCellBatch(cellsArray);
                                 }
                                 mappedLayer = this._lmPixiVideoLayer(skinUrl, cell, false);
                                 if (this.glSkinArray !== skinArrayAtStart) {
-                                    return abortCellBatch();
+                                    return this._lmAbortCellBatch(cellsArray);
                                 }
                                 if (mappedLayer < 0) {
                                     videoIncomplete = true;
@@ -2454,7 +2367,7 @@
                             if (mappedLayer === undefined && skinNode && !skinNode._failed && ((skinNode.naturalWidth) > 0 || skinNode.width > 0)) {
                                 mappedLayer = this.uploadSkinTexture(activeKey, skinNode, !!(cell.isPlayerCell || cell.isPlayerCellMulti));
                                 if (this.glSkinArray !== skinArrayAtStart) {
-                                    return abortCellBatch();
+                                    return this._lmAbortCellBatch(cellsArray);
                                 }
                             }
                             if (!(mappedLayer >= 0) && activeKey !== skinUrl && this.glSkinMap[skinUrl] >= 0) {
@@ -2462,7 +2375,7 @@
                             }
                             /* a loaded skin that cannot be uploaded (tainted, -1) is drawn by Canvas2D */
                             if (!(mappedLayer >= 0) && this.glSkinMap[activeKey] === -1) {
-                                return abortCellBatch();
+                                return this._lmAbortCellBatch(cellsArray);
                             }
                         }
                         if (typeof mappedLayer ===
@@ -2490,7 +2403,7 @@
                  * A skin that is still loading (or failed) no longer aborts the whole
                  * frame: the cell stays in this GPU batch body-only (skinLayer -1, the
                  * normal no-skin path) until the upload above succeeds. Video skins
-                 * already returned abortCellBatch() before this point. */
+                 * already returned _lmAbortCellBatch() before this point. */
                 if (skinRequested && skinLayer < 0) {
                     skinRequested = false;
                 }
@@ -2541,12 +2454,12 @@
                 var _dlVirusLayer = -1;
                 if (cell.isVirus && _lmDlVirus && noSkins) {
                     this._lmPackNoSkin = true;
-                    return abortCellBatch();
+                    return this._lmAbortCellBatch(cellsArray);
                 }
                 if (cell.isVirus && _lmDlVirus) {
                     _dlVirusLayer = this._lmDlVirusLayer();
                     if (this.glSkinArray !== skinArrayAtStart) {
-                        return abortCellBatch();
+                        return this._lmAbortCellBatch(cellsArray);
                     }
                 }
                 data[idx + 7] =
@@ -2583,8 +2496,9 @@
                                     1)) *
                                 0.89
                         : 0.45;
-                cell._webglCellIdx =
-                    count;
+                cell._webglZ = data[idx + 9];
+                if (cell._webglCellIdx !== undefined)
+                    cell._webglCellIdx = undefined;
                 /* the drawn radius (eat pulse included): the PixiJS opponent band; the instance: its
                  * ordered mode (PixiJS) */
                 cell._lmGpuR = r;
@@ -2594,26 +2508,7 @@
                     true;
             }
             if (videoIncomplete) {
-                return abortCellBatch();
-            }
-            /*
-             * Preserve the depth value for the WebGL text pass.
-             */
-            for (var i = 0; i < cellsArray.length; i++) {
-                var cell = cellsArray[i];
-                if (cell &&
-                    cell._webglRendered &&
-                    cell._webglCellIdx !==
-                        undefined) {
-                    var ci2 = cell
-                        ._webglCellIdx;
-                    cell._webglZ =
-                        data[ci2 *
-                            10 +
-                            9];
-                    cell
-                        ._webglCellIdx = undefined;
-                }
+                return this._lmAbortCellBatch(cellsArray);
             }
             var _contourHW = defaultmapsettings.cellContours ? 10 : 0;
             var U = this._lmCellU || (this._lmCellU = { viewScale: 1, virusExtraRadius: 0, virusStrokeWidth: 0, virusSpikesOn: 0, virusSpikesRatio: 0, virusSpikesSize: 0, virusGlowOn: 0, virusGlowSize: 0, virusGlowRGB: [0, 0, 0], contour: [0, 0] });

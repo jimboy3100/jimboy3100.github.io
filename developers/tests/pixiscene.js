@@ -2504,6 +2504,70 @@ b = adopted();
     const larger=new Uint32Array(128);D._lmPixiJellyUpload(buf,larger,0,128,geom);
     check('jelly retention: ordinary growth does not unload geometry or buffer',calls.length===3&&buf.data===larger);
 }
+/* Shared cell pack CPU reductions: compare exact vertex/index bytes and
+ * the number of normal calculations, without relying on a timing threshold. */
+{
+    const cells=R('LMexpress/engine/core/render/render-webgl-cells.js');
+    let roots=0;
+    const countedMath=Object.create(Math);
+    countedMath.sqrt=x=>{roots++;return Math.sqrt(x);};
+    const D=vm.runInNewContext('({'+method(cells,'writeWebGLJellyStrokeBand')+'})',{Math:countedMath,isFinite});
+    const init=()=>Object.assign(Object.create(D),{
+        glJellyVertexData:new Float32Array(2048),glJellyStrokeVertexData:new Float32Array(2048),
+        glJellyStride:11,glJellyStrokeStride:7,_glJellyVertexCount:0,_glJellyStrokeVertexCount:0,
+        _glJellyOffX:4.5,_glJellyOffY:-7.25
+    });
+    const pack=(A,cell,points,fill,reuse)=>{
+        A.writeWebGLJellyStrokeBand(cell,points,2,8,0.2,0.4,0.7,0.45,0,0.33,fill);
+        A.writeWebGLJellyStrokeBand(cell,points,-3,3,0.1,0.9,0.3,1,1,0.33,false,reuse);
+    };
+    const exact=(a,b)=>a.length===b.length&&a.every((v,i)=>Object.is(v,b[i]));
+    for(const virus of [true,false]){
+        const n=100,cell={x:100,y:-50,isVirus:virus,points:new Array(n)};
+        const points=new Float64Array(n*3);
+        for(let i=0;i<n;i++){
+            const angle=2*Math.PI*i/n,r=virus&&i%2===0?112:100;
+            points[i*3]=cell.x+r*Math.cos(angle);points[i*3+1]=cell.y+r*Math.sin(angle);points[i*3+2]=r;
+        }
+        const baseline=init(),fast=init();
+        roots=0;pack(baseline,cell,points,!virus,false);const oldRoots=roots;
+        roots=0;pack(fast,cell,points,!virus,true);const newRoots=roots;
+        check('cell CPU: '+(virus?'virus glow + outline':'contour + skin outline')+' vertices remain bit-identical with half the normal square roots',
+            exact(baseline.glJellyVertexData,fast.glJellyVertexData)&&exact(baseline.glJellyStrokeVertexData,fast.glJellyStrokeVertexData)&&
+            baseline._glJellyVertexCount===fast._glJellyVertexCount&&baseline._glJellyStrokeVertexCount===fast._glJellyStrokeVertexCount&&
+            oldRoots===200&&newRoots===100,oldRoots+' -> '+newRoots);
+        const changed=points.slice();changed[0]+=17;
+        const fresh=init();fresh.writeWebGLJellyStrokeBand(cell,changed,2,8,0.2,0.4,0.7,0.45,0,0.33,!virus);
+        fast._glJellyVertexCount=fast._glJellyStrokeVertexCount=0;
+        fast.glJellyVertexData.fill(0);fast.glJellyStrokeVertexData.fill(0);
+        fast.writeWebGLJellyStrokeBand(cell,changed,2,8,0.2,0.4,0.7,0.45,0,0.33,!virus);
+        check('cell CPU: default band call recomputes normals on changed perimeter ('+(virus?'virus':'cell')+')',
+            exact(fresh.glJellyVertexData,fast.glJellyVertexData)&&exact(fresh.glJellyStrokeVertexData,fast.glJellyStrokeVertexData));
+    }
+}
+{
+    const cells=R('LMexpress/engine/core/render/render-webgl-cells.js');
+    const helpers=R('LMexpress/engine/core/app/app-helpers.js');
+    const fn=n=>{const a=helpers.indexOf('function '+n+'(');return helpers.slice(a,helpers.indexOf('\n}',a)+2);};
+    const ctx=vm.createContext({});
+    vm.runInContext(fn('lmJellyFanIndices')+'\n'+fn('lmJellyBandIndices'),ctx);
+    const D=vm.runInContext('({'+['_lmJellyBuildIndices','_lmAbortCellBatch'].map(n=>method(cells,n)).join(',')+'})',ctx);
+    Object.assign(D,{glJellyDrawCounts:Int32Array.from([3,5]),glJellyDrawBands:Int32Array.from([1,0]),
+        glJellyDrawStarts:Int32Array.from([0,4]),glJellyDrawStrokeStarts:Int32Array.from([0,6]),glJellyDrawRings:new Int32Array(2),
+        glJellyFillIdxStarts:new Int32Array(2),glJellyStrokeIdxStarts:new Int32Array(2),
+        glJellyIndexData:new Uint32Array(64),glJellyStrokeIndexData:new Uint32Array(64),_glJellyIdxCells:2});
+    const first=D._lmJellyBuildIndices(0,2), snapshot=JSON.stringify(first);
+    const standalone=D._lmJellyBuildIndices(1,2);
+    check('cell CPU: standalone index builder still returns independent range objects',first!==standalone&&JSON.stringify(first)===snapshot);
+    const reusable=D._lmJellyBuildIndices(1,2,first);
+    check('cell CPU: frame-owned index range reused with exact partial offsets and totals',
+        reusable===first&&JSON.stringify(reusable)===JSON.stringify(standalone)&&reusable.fillFrom===9&&reusable.strokeFrom===18);
+    const entries=[{_webglRendered:true,_webglZ:.45,_webglCellIdx:0},null,{_webglRendered:true,_webglZ:.12}];
+    check('cell CPU: shared abort clears partial draw flags and preserves supplied valid prefix',
+        D._lmAbortCellBatch(entries,1)===-1&&D._glJellyIdxCells===1&&entries.filter(Boolean).every(c=>!c._webglRendered&&c._webglZ===undefined&&c._webglCellIdx===undefined));
+    check('cell CPU: preflight/fixed batch abort without prefix retains previously uploaded prefix',
+        D._lmAbortCellBatch(entries)===-1&&D._glJellyIdxCells===1);
+}
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
     process.exit(failed ? 1 : 0);

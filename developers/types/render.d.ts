@@ -1151,14 +1151,15 @@ interface DrawRender {
     /* one jelly body's fill vertices (points: _lmJellyPacked); the centre vertex written */
     _lmJellyWriteFill(cell: LmCell, points: LmJellyPacked, textureRadius: number, rgb: ArrayLike<number>, alpha: number, skinLayer: number, skinAlpha: number, z: number): number;
     /* the index ranges of the jelly draws from .. to - 1 */
-    _lmJellyBuildIndices(from: number, to: number): LmJellyIndexRange;
+    _lmJellyBuildIndices(from: number, to: number, reuse?: LmJellyIndexRange): LmJellyIndexRange;
+    _lmAbortCellBatch(cellsArray: ArrayLike<LmCell | null | undefined>, prefix?: number): number;
     /* the GLSL of the jelly fill and band programs (shared with the PixiJS jelly meshes) */
     _lmGlslJelly(): { fillVs: string, fillFs: string, strokeVs: string, strokeFs: string };
     /* the vertex / index writer of the jelly batch: 1, 0 (no body), -1 (Canvas2D) */
     _lmJellyPack(cellsArray: ArrayLike<LmCell | null | undefined>): number;
     _lmJellyU: LmJellyFrame | undefined;
     /* a stroke band (points: _lmJellyPacked; toFill: into the fill buffer); the vertices written */
-    writeWebGLJellyStrokeBand(cell: LmCell, points: LmJellyPacked, innerOffset: number, outerOffset: number, r: number, g: number, b: number, innerA: number, outerA: number, z: number, toFill?: boolean): number;
+    writeWebGLJellyStrokeBand(cell: LmCell, points: LmJellyPacked, innerOffset: number, outerOffset: number, r: number, g: number, b: number, innerA: number, outerA: number, z: number, toFill?: boolean, normalsReady?: boolean): number;
     _isDuplicateWebGLSpectatorCell(cell: LmCell | null | undefined): boolean;
     /* the skin of a jelly cell (one reused result object) */
     _resolveWebGLJellySkin(cell: LmCell, isParty: boolean, skinArrayAtStart: LmSkinArray | null): LmJellySkinResult;
