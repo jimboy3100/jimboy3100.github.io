@@ -364,7 +364,7 @@
          * each split is due. done() runs once at the end, also when the macro is ended early. */
         _lmSplitRun(gaps, send, guard, done) {
             var app = this, id = guard ? this._lmMacroId() : null;
-            var now = function () { return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now(); };
+            var now = lmClockMs;
             var t0 = now(), last = t0, k = 1, ended = false;
             var end = function () { if (ended) return; ended = true; if (done) done(); };
             /** @param {number} i */

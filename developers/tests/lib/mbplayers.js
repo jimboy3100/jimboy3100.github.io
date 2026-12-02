@@ -76,11 +76,12 @@ function load(o) {
         '        mbRemovePlayer(slot) {', '        mbSelectPlayer(slot) {', '        mbSelectAdjacent(dir) {', '        _lmMbFocus(sp) {',
         '        ensureMbSlots() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmPromoteProfile(value) {', '        prevProfile() {', '        nextProfile() {', '        selectProfile(value) {', '        _lmMbAskFirst() {', '        _lmMbSlotState(sl) {', '        _lmMbAskPick(idx) {', '        _lmMbAskEnd(open) {'].map((m) => need(block(v4, m), m.trim()));
     const addBox = need(block(sp, 'function addBox() {'), 'spect.js addBox');
+    const threshFn = need(block(v4, 'function lmApplyMassThresholds('), 'lmApplyMassThresholds');
     const flush = need(block(v4, '        flushSpecsData() {'), 'flushSpecsData') + ',\n' + need(block(v4, '        _lmMbStop() {'), '_lmMbStop');
     const r = {
         events: v4.slice(ea, eb), twin: v4.slice(ta, tb + 3),
         frame: 'function _lmFrame() { var LM = window.legendmod, i, cell;\nlmMbFrameHide();\n' + compact + '\n}',
-        methods: methods.join('\n'), gap: need((sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0], 'spect.js LM_MB_SPAWN_GAP_MS'), deathSwitch, idx: idx.join('\n'), app: app.join(',\n'), addBox, flush
+        methods: methods.join('\n'), threshFn, gap: need((sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0], 'spect.js LM_MB_SPAWN_GAP_MS'), deathSwitch, idx: idx.join('\n'), app: app.join(',\n'), addBox, flush
     };
     cache.set(key, r);
     return r;
@@ -101,7 +102,7 @@ function scene(o) {
     vm.createContext(ctx);
     /* compiled once per pair of files (and app), run in a new context per scene */
     const sk = o.app ? 'scriptApp' : 'script';
-    C[sk] = C[sk] || new vm.Script(C.events + '\n' + C.twin + '\n' + C.frame + '\n' + C.idx + '\n' + C.gap + '\n' +
+    C[sk] = C[sk] || new vm.Script(C.events + '\n' + C.twin + '\n' + C.frame + '\n' + C.idx + '\n' + C.gap + '\n' + C.threshFn + '\n' +
         'var defaultmapsettings = window.defaultmapsettings = { mbSwitchAfterDeath: true, mbAutoRespawn: false, showStatsSTE: true, dominationRate: 4 / 3, dominatedRate: 3 / 4, multiboxAmount: 2 };\n' +
         'var legendmod = window.legendmod = { play: true, multiBoxPlayerExists: false, cells: [], playerCells: [], playerCellsMulti: [], food: [], foodMulti: [],\n' +
         ' viruses: [], removedCells: [], indexedCells: {}, time: 0, selectBiggestCell: false, calls: [],\n' +

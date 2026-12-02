@@ -50,6 +50,7 @@ interface LmConnection {
     /* the role timing's stamps on the main connection (profiler.js net.apply / net.tick, LmNetSource) */
     _lmNetAt?: number;
     _lmNetTick?: number;
+    STE?: number; MTE?: number; BMTE?: number; BSTE?: number; TTE?: number; PTE?: number;
 }
 /* The members ws-client.js defines (its _lmMergeDescriptors block: the methods take these parameter
  * types) and the fields only it writes; its records: ws-client.d.ts. */

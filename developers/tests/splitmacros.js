@@ -28,7 +28,7 @@ const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (
     };
     ctx.window = ctx;
     vm.createContext(ctx);
-    vm.runInContext(fn('getActiveSpect') + '\n' + fn('lmActiveUnit') + '\nvar LM = { serverType: "agario" };\nvar app = {\n' +
+    vm.runInContext(fn('getActiveSpect') + '\n' + fn('lmActiveUnit') + '\n' + block('function lmClockMs(') + '\nvar LM = { serverType: "agario" };\nvar app = {\n' +
         ['_lmMacroId', '_lmMacroSame', '_lmSplitRun', 'tripleSplit', 'split16', 'crazyDoubleSplit', 'popSplit'].map(method).join(',\n') +
         ',\nsplit() { window.sent.push(Math.round(performance.now())); }\n};\nwindow.app = window.application = app;', ctx);
     ctx._lmSplitDelay = (n) => 40 * n;
@@ -106,7 +106,7 @@ const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (
     /* a switch of the player you control goes through the real lmSetMbUnit (the switch counter
      * lmMbPlayers.focusSeq, application._lmFocusInputEnd), with the real unit checks it asks; the
      * units here have no player slot (lmMbUnitValid: in spects) */
-    vm.runInContext(fn('getActiveSpect') + '\n' + fn('lmActiveUnit') + '\n' + ['lmMbAlive', 'lmMbUnitValid', 'lmMbStatus', 'lmMbSlotOf', 'lmSetMbUnit'].map(fn).join('\n') +
+    vm.runInContext(fn('getActiveSpect') + '\n' + fn('lmActiveUnit') + '\n' + block('function lmClockMs(') + '\n' + ['lmMbAlive', 'lmMbUnitValid', 'lmMbStatus', 'lmMbSlotOf', 'lmSetMbUnit'].map(fn).join('\n') +
         '\nvar lmMbPlayers = window.lmMbPlayers = { activeSlot: 1, focusSeq: 0, bySource: new Map(), isCurrent() { return false; } };\n' +
         'function lmMbFallbackUnit() { return 0; }\nwindow.LMEvents = { _has() { return false; } };\n' +
         'var ogario = {}; function resetonkeydown() { } function $() { return { hide() { } }; }\n' +

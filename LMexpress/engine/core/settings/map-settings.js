@@ -532,6 +532,18 @@ function lmSchemaFit(r, n) {
     var q = Math.min(last, Math.max(0, Math.round((n - min) / step)));
     return Number((min + q * step).toFixed(dec));
 }
+/** @param {unknown} value @returns {boolean | undefined} */
+function lmSchemaBoolean(value) {
+    if (typeof value === 'boolean') return value;
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return undefined;
+}
+/** @param {unknown} value @returns {number | undefined} */
+function lmSchemaNumber(value) {
+    var n = typeof value === 'number' ? value : (typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN);
+    return Number.isFinite(n) ? n : undefined;
+}
 /* A stored/imported value for a gameplay setting, made to fit the setting, or undefined
  * when it cannot be used (the default stays). "true"/"false" and numeric strings from old
  * saves are converted; NaN/Infinity and values outside a list of choices are refused; a
@@ -559,15 +571,10 @@ function lmSettingValue(key, value) {
     /* key: an own key of LM_SETTINGS_DEFAULTS (checked just above) */
     var def = LM_SETTINGS_DEFAULTS[/** @type {LmSettingKey} */ (key)];
     var rule = Object.prototype.hasOwnProperty.call(LM_SETTINGS_SCHEMA, key) ? LM_SETTINGS_SCHEMA[/** @type {LmSettingKey} */ (key)] : null;
-    if (typeof def === 'boolean') {
-        if (typeof value === 'boolean') return value;
-        if (value === 'true') return true;
-        if (value === 'false') return false;
-        return undefined;
-    }
+    if (typeof def === 'boolean') return lmSchemaBoolean(value);
     if (typeof def === 'number') {
-        var n = typeof value === 'number' ? value : (typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN);
-        if (!Number.isFinite(n)) return undefined;
+        var n = lmSchemaNumber(value);
+        if (n === undefined) return undefined;
         if (rule && rule.choices) return rule.choices.indexOf(n) >= 0 ? n : undefined;
         return rule && rule.range ? lmSchemaFit(rule.range, n) : n;
     }

@@ -2765,12 +2765,7 @@
                                 this.TTE = Math.ceil(i / 6); //Sonia2
                                 this.PTE = Math.floor(i * 0.66); //Sonia2					
             */
-            this.STE = Math.floor(mass * defaultmapsettings.dominatedRate / 2); //Sonia2 //Maximal mass that we can eat by Split
-            this.MTE = Math.floor(mass * defaultmapsettings.dominatedRate); //Sonia2 //Maximal mass that we can eat by moving
-            this.BMTE = Math.ceil(mass * defaultmapsettings.dominationRate); //Sonia2 //minimal mass of enemy to Move To Eat
-            this.BSTE = Math.ceil(mass * defaultmapsettings.dominationRate * 2); //Sonia2 //minimal mass of enemy who can Split To Eat 
-            this.TTE = Math.ceil(mass / 6); //Sonia2 //minimal mass of your teammate to tricksplit, 
-            this.PTE = Math.floor(mass * 0.66); //Sonia2 //maximal enemys mass for presplit				
+            lmApplyMassThresholds(this, mass, defaultmapsettings);
 
 
         },

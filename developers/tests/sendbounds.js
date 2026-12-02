@@ -41,7 +41,7 @@ const lmParts = ['        isSocketOpen() {', '        createView(t) {', '       
     .map((m) => get(src, m, m === '        isSocketOpen() {' ? src.indexOf('        _startGarixPing() {') - 400 : 0));
 lmParts.push(get(src, '        "shiftMessage": function (view, key, write) {'), get(src, '        "shiftKey": function (key) {'));
 /* DUP-03 / C16: the agar.io cipher & client-key helpers LM and Spect call (runtime-globals.js) */
-const cipherSrc = [get(src, '\nfunction lmShiftKey('), get(src, '\nfunction lmGenerateClientKey('), get(src, '\nfunction lmShiftMessage('), get(src, '\nfunction lmSendViewBytes(')].join('\n');
+const cipherSrc = [get(src, '\nfunction lmShiftKey('), get(src, '\nfunction lmGenerateClientKey('), get(src, '\nfunction lmShiftMessage('), get(src, '\nfunction lmSendViewBytes('), get(src, '\nfunction lmSendCipherSequence(')].join('\n');
 /* the handshakes of onOpen: the standard 254 + 255 pair and Garix opcode 171 */
 const hsStd = between(src, '                // ===== Standard Handshake: 0xFE + 0xFF =====', '            } // end of non-garix handshake');
 const hsGarixAt = src.indexOf("            else if (this.serverType === 'garix') {\n                this.garixProtocol = 1;");

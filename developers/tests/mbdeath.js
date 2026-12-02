@@ -507,7 +507,7 @@ function death(o) {
         ctx.window = ctx;
         vm.createContext(ctx);
         vm.runInContext(v4.slice(a, b), ctx);
-        vm.runInContext('window.Unit = class Unit { constructor(n) { this.number = n; this.player = true; this.active = true; this.cells = []; this.openSecond = false; this.playerScore = 0; }\n' +
+        vm.runInContext((block(v4, 'function lmApplyMassThresholds(') || '') + '\nwindow.Unit = class Unit { constructor(n) { this.number = n; this.player = true; this.active = true; this.cells = []; this.openSecond = false; this.playerScore = 0; }\n' +
             'getOwnPlayerCells() { return this.cells.slice(); }\n' + term + '\n' + before + '\n' + calc + '\n' + recalc + '\n' + unitSyncFns + '\n}\n' +
             'var application = window.application = { showMenu() { window.menuShown++; }, hideMenu() { window.menuHidden++; } };\n' +
             'var defaultmapsettings = window.defaultmapsettings = { showStatsSTE: true, dominationRate: 4 / 3, dominatedRate: 3 / 4 };\n' +
@@ -567,7 +567,8 @@ function death(o) {
     vm.runInContext('var legendmod = window.legendmod = { play: false, multiBoxPlayerExists: true, playerCellsMulti: [], cells: [], foodMulti: [], viruses: [], indexedCells: {}, removedCells: [], selectBiggestCell: false };\n' +
         'var defaultmapsettings = window.defaultmapsettings = { dominationRate: 4 / 3, dominatedRate: 3 / 4, showStatsSTE: true };\n' +
         'var application = window.application = { showMenu() { }, hideMenu() { }, mbSlots: [0, 1], selectedOldProfile: 0 };\n' +
-        'var profiles = [];\nfunction lmUnitCellId(id, n) { return id + n * 4294967296; }\n' + sp + '\nwindow.Spect = Spect;', ctx);
+        'var profiles = [];\nfunction lmUnitCellId(id, n) { return id + n * 4294967296; }\n' +
+        (block(v4, 'function lmApplyMassThresholds(') || '') + '\n' + sp + '\nwindow.Spect = Spect;', ctx);
     const u = Object.create(ctx.Spect.prototype);
     u.number = 1; u.player = true; u.socket = null; u.connectionGeneration = 1; u.integrity = true;
     u.resetConnectionState();
@@ -2244,7 +2245,7 @@ function death(o) {
     const ca = v4.indexOf('\n        act(m, bound) {'), cb = v4.indexOf('\n        specialOn() {', ca);
     const ms = ['_lmLifeInputEnd(', '_lmFocusInputEnd(', 'feed(', '_lmFeedTick(', 'macroFeedPerm(', 'macroFeed(', 'macrobotFeed(', '_lmMacroId(', '_lmMacroSame(', '_lmSplitRun(', 'split(', 'split16(', 'crazyDoubleSplit(']
         .map((m) => block(v4, '\n        ' + m));
-    const au = block(v4, 'function lmActiveUnit(');
+    const au = block(v4, 'function lmActiveUnit(') + '\n' + (block(v4, 'function lmClockMs(') || '');
     if (ca < 0 || cb < 0 || !au || ms.some((m) => !m)) check('input code found (lmActiveUnit, window.core.act, _lmLifeInputEnd, feeds, split macros)', false);
     else {
         const code = au + '\nwindow.core = {' + v4.slice(ca, cb) + '\n};\nObject.assign(application, {\n' + ms.map((m) => m.trim()).join(',\n') + '\n});\n' +
@@ -2758,7 +2759,7 @@ function death(o) {
         'function lmMbPlayerEvent(type) { window.events.push(type); }\n' +
         'window.createLegendWebSocket = function () { return { readyState: 0, OPEN: 1, close() { }, send() { } }; };\n' +
         'var profiles = [];\nfunction lmUnitCellId(id, n) { return id + n * 4294967296; }\n' +
-        (block(v4, 'function lmSendViewBytes(') || '') + '\n' + sp + '\nwindow.Spect = Spect;', ctx);
+        (block(v4, 'function lmSendViewBytes(') || '') + '\n' + (block(v4, 'function lmSendCipherSequence(') || '') + '\n' + (block(v4, 'function lmApplyMassThresholds(') || '') + '\n' + sp + '\nwindow.Spect = Spect;', ctx);
     /* the core's world update walk: Spect.updateCells walks with it */
     Object.assign(ctx.legendmod, vm.runInContext(require('./lib/differential').worldWalk(v4), ctx));
     const R = ctx.lmMbPlayers;

@@ -194,6 +194,44 @@ function lmSendViewBytes(socket, data) {
     }
     return true;
 }
+/* #80 A2: shared encrypt -> sendBuffer -> protocol audit -> shiftKey sequence for LM and Spect */
+/**
+ * @param {LmAuditSource & { clientKey: number | null, shiftMessage(view: DataView, key: number, write?: boolean): DataView, shiftKey(key: number): number, sendBuffer(data: ArrayBufferView | null | undefined): boolean }} sender
+ * @param {DataView} message
+ * @param {boolean} encrypted
+ * @param {boolean} mainAudit
+ * @returns {boolean}
+ */
+function lmSendCipherSequence(sender, message, encrypted, mainAudit) {
+    if (encrypted) {
+        if (!sender.clientKey) return false;
+        message = sender.shiftMessage(message, sender.clientKey);
+        if (!sender.sendBuffer(message)) return false;
+        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) {
+            window.lmProtocolAudit.sent(sender, message, mainAudit && window.disableIntegrity == true ? 0 : sender.clientKey);
+        }
+        sender.clientKey = sender.shiftKey(sender.clientKey);
+        return true;
+    }
+    var sentOk = sender.sendBuffer(message);
+    if (window._lmProtocolAuditEnabled && sentOk && window.lmProtocolAudit) window.lmProtocolAudit.sent(sender, message, 0);
+    return sentOk;
+}
+/* #80 E1: shared split/eat mass-threshold formulas for LM and Spect */
+/**
+ * @param {LmConnection | { playerMass: number, STE?: number, MTE?: number, BMTE?: number, BSTE?: number, TTE?: number, PTE?: number }} unit
+ * @param {number} mass
+ * @param {{ dominatedRate: number, dominationRate: number }} settings
+ * @returns {void}
+ */
+function lmApplyMassThresholds(unit, mass, settings) {
+    unit.STE = Math.floor(mass * settings.dominatedRate / 2);
+    unit.MTE = Math.floor(mass * settings.dominatedRate);
+    unit.BMTE = Math.ceil(mass * settings.dominationRate);
+    unit.BSTE = Math.ceil(mass * settings.dominationRate * 2);
+    unit.TTE = Math.ceil(mass / 6);
+    unit.PTE = Math.floor(mass * 0.66);
+}
 /**
  * @param {number} deviceMemory GB (navigator.deviceMemory; not a number > 0: unknown)
  * @param {boolean} mobile

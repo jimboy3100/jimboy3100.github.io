@@ -194,6 +194,33 @@
         } catch (e) { }
     }
 
+    /** Ensure a fixed Canvas2D overlay element exists right after the game canvas.
+     * @param {HTMLElement} game @param {HTMLCanvasElement | null} ov @param {string} id @returns {HTMLCanvasElement} */
+    function ensureOverlayCanvas(game, ov, id) {
+        if (!ov) {
+            ov = document.createElement('canvas');
+            ov.id = id;
+            ov.style.cssText = 'position:fixed;pointer-events:none;';
+            game.insertAdjacentElement('afterend', ov);
+            var z = getComputedStyle(game).zIndex;
+            ov.style.zIndex = z && z !== 'auto' ? z : '1';
+        }
+        return ov;
+    }
+
+    /** Size, position, and clear an overlay Canvas2D element for the current frame.
+     * @param {HTMLCanvasElement} ov @param {DOMRect} rect @param {number} dpr @returns {CanvasRenderingContext2D} */
+    function prepareOverlayCanvas(ov, rect, dpr) {
+        var w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
+        if (ov.width !== w || ov.height !== h) { ov.width = w; ov.height = h; }
+        ov.style.left = rect.left + 'px'; ov.style.top = rect.top + 'px';
+        ov.style.width = rect.width + 'px'; ov.style.height = rect.height + 'px';
+        var ctx = /** @type {CanvasRenderingContext2D} */ (ov.getContext('2d'));
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return ctx;
+    }
+
     /* ---- namespace registration ---------------------------------------- */
 
     LM.theme.uiKit    = uiKit;
@@ -202,6 +229,8 @@
     LM.ui.LocalizedControls = LocalizedControls;
     LM.ui.shield = shieldInput;
     LM.ui.toast = showPlainToast;
+    LM.ui.ensureOverlayCanvas = ensureOverlayCanvas;
+    LM.ui.prepareOverlayCanvas = prepareOverlayCanvas;
 
     /* ---- backward-compat window globals -------------------------------- */
 

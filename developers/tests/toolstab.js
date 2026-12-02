@@ -27,7 +27,7 @@ const themeDefs = vm.runInNewContext('(function(){' + cut('var defaultSettings =
 check('theme default: rounded corners (hudRoundedCorners true)', themeDefs.hudRoundedCorners === true);
 const valueCtx = { LM_THEME_DEFAULTS: themeDefs, LM_THEME_SCHEMA: {}, lmSchemaFit: (r, n) => n, LM_THEME_COLOR: /x/ };
 vm.createContext(valueCtx);
-vm.runInContext(cut('function lmThemeValue(', '\ncimg2 = new Image;'), valueCtx);
+vm.runInContext(cut('function lmSchemaBoolean(', '\nfunction lmSettingValue(') + '\n' + cut('function lmThemeValue(', '\ncimg2 = new Image;'), valueCtx);
 check('theme schema: a boolean (stored, imported, profiles, Theme Workshop)', valueCtx.lmThemeValue('hudRoundedCorners', true) === true &&
     valueCtx.lmThemeValue('hudRoundedCorners', 'false') === false && valueCtx.lmThemeValue('hudRoundedCorners', 1) === undefined);
 /* after the HUD scale and the HUD text size slider that sits next to it */

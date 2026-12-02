@@ -385,21 +385,11 @@
         if (!ses) { overlayClear(); return; }
         var game = document.getElementById('canvas'), dr = window.drawRender;
         if (!game || !dr) { ovRaf = requestAnimationFrame(drawOverlay); return; }
-        if (!ov) {
-            ov = document.createElement('canvas');
-            ov.id = 'lm-pr-overlay';
-            ov.style.cssText = 'position:fixed;pointer-events:none;';
-            game.insertAdjacentElement('afterend', ov);
-            var z = getComputedStyle(game).zIndex;
-            ov.style.zIndex = z && z !== 'auto' ? z : '1';
-        }
+        var ui = /** @type {LmUi} */ (window.LM && window.LM.ui);
+        ov = /** @type {NonNullable<LmUi['ensureOverlayCanvas']>} */ (ui.ensureOverlayCanvas)(game, ov, 'lm-pr-overlay');
         var r = game.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
         var wpx = Math.round(r.width * dpr), hpx = Math.round(r.height * dpr);
-        if (ov.width !== wpx || ov.height !== hpx) { ov.width = wpx; ov.height = hpx; }
-        ov.style.left = r.left + 'px'; ov.style.top = r.top + 'px'; ov.style.width = r.width + 'px'; ov.style.height = r.height + 'px';
-        var ctx = /** @type {CanvasRenderingContext2D} */ (ov.getContext('2d'));
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, wpx, hpx);
+        var ctx = /** @type {NonNullable<LmUi['prepareOverlayCanvas']>} */ (ui.prepareOverlayCanvas)(ov, r, dpr);
         var k = (r.width / (dr.canvasWidth || r.width || 1)) * dpr, sc = (dr.scale || 1) * k;
         /** @param {number} x */
         var sx = function (x) { return ((x - dr.camX) * dr.scale + (dr.canvasWidth || r.width) / 2) * k; };

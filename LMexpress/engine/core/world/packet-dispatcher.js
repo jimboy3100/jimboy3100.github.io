@@ -2546,11 +2546,11 @@
                 /* the protocol inventory's session when the inflation began (undefined: off) */
                 var inflateAudit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
                 window.decodeCompressedMobileData(response.compressedData).then(/** @param {LmProtoMessage | null | undefined} req the inflated message */ function (req) {
-                    if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock || (selfLM._lmProtoEpoch || 0) !== inflateEpoch) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
+                    if (!selfLM._lmProtoStillCurrent || !selfLM._lmProtoStillCurrent(inflateSeq, inflateSock, inflateEpoch)) return;
                     if (!req) return;
                     selfLM.unpackageMessage({ contentType: 1, uncompressedData: req, _lmAuditEpoch: inflateAudit });
                 }).catch(/** @param {unknown} inflateErr */ function (inflateErr) {
-                    if ((selfLM._connectSeq || 0) !== inflateSeq || selfLM.socket !== inflateSock || (selfLM._lmProtoEpoch || 0) !== inflateEpoch) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
+                    if (!selfLM._lmProtoStillCurrent || !selfLM._lmProtoStillCurrent(inflateSeq, inflateSock, inflateEpoch)) return;
                     console.warn('[LM] Could not inflate compressed 102 message:', inflateErr);
                 });
                 return;
@@ -3483,84 +3483,16 @@
 
                     break;
                 case 74:
-                    // In-app purchase response
-                    try {
-                        var iap = r.uncompressedData.inappPurchaseResponseField;
-                        if (iap) {
-                            console.log("[LM] IAP Response — result: " + iap.result + ", txn: " + iap.transactionId);
-                            if (iap.result === 1) { // 0 = field absent, not success
-                                toastr.success(_lmG2Tag('server') + lmT('game2.iapOk') + ' &#x2714;');
-                                if (iap.productUpdates && iap.productUpdates.length) {
-                                    this.updateProducts(iap.productUpdates);
-                                }
-                                if (window.refreshSkinGrid) setTimeout(window.refreshSkinGrid, 500);
-                                if (window.refreshDealsTab) setTimeout(window.refreshDealsTab, 500);
-                            } else {
-                                toastr.error(_lmG2Tag('server') + lmT('game2.iapFailed', [iap.result]));
-                            }
-                        }
-                    } catch (iapErr) {
-                        console.warn("[LM] Error parsing IAP response:", iapErr);
-                    }
+                    this._lmProtoIapResponse && this._lmProtoIapResponse(r.uncompressedData.inappPurchaseResponseField);
                     break;
                 case 75:
-                    // Wallet updates (balance change notification)
-                    try {
-                        var wu = r.uncompressedData.walletUpdatesField;
-                        if (wu && wu.productUpdates && wu.productUpdates.length) {
-                            console.log("[LM] Wallet update — " + wu.productUpdates.length + " items changed");
-                            this.updateProducts(wu.productUpdates);
-                            try { this.createSkinsHTML(); } catch (e) { }
-                            if (window.refreshSkinGrid) setTimeout(window.refreshSkinGrid, 500);
-                            if (window.refreshDealsTab) setTimeout(window.refreshDealsTab, 500);
-                        }
-                    } catch (wuErr) {
-                        console.warn("[LM] Error parsing wallet updates:", wuErr);
-                    }
+                    this._lmProtoWalletUpdate && this._lmProtoWalletUpdate(r.uncompressedData.walletUpdatesField);
                     break;
                 case 76:
-                    // Purchase wallet updates (post-buy wallet sync)
-                    try {
-                        var pwu = r.uncompressedData.purchaseWalletUpdatesField;
-                        if (pwu) {
-                            console.log("[LM] Purchase wallet update — id: " + (pwu.purchaseId || 'unknown'));
-                            if (pwu.walletUpdates && pwu.walletUpdates.productUpdates) {
-                                this.updateProducts(pwu.walletUpdates.productUpdates);
-                            }
-                            if (window.refreshDealsTab) setTimeout(window.refreshDealsTab, 500);
-                        }
-                    } catch (pwuErr) {
-                        console.warn("[LM] Error parsing purchase wallet updates:", pwuErr);
-                    }
+                    this._lmProtoPurchaseWallet && this._lmProtoPurchaseWallet(r.uncompressedData.purchaseWalletUpdatesField);
                     break;
                 case 78:
-                    // Offer bundle response (opcode 78)
-                    try {
-                        var ob = r.uncompressedData.offerBundleResponseField;
-                        if (ob) {
-                            var obResult = ob.result || 0;
-                            console.log("[LM] Offer Bundle Response — result: " + obResult);
-                            if (obResult === 1) { // 0 = field absent, not success
-                                toastr.success(_lmG2Tag('server') + lmT('game2.bundleOk') + ' &#x2714;');
-                                if (ob.productUpdates && ob.productUpdates.length) {
-                                    this.updateProducts(ob.productUpdates);
-                                }
-                                try { this.createSkinsHTML(); } catch (e) { }
-                                if (window.refreshSkinGrid) setTimeout(window.refreshSkinGrid, 500);
-                                if (window.refreshDealsTab) setTimeout(window.refreshDealsTab, 500);
-                            } else if (obResult === 2) {
-                                toastr.error(_lmG2Tag('server') + lmT('game2.bundleInactive'));
-                            } else if (obResult === 3) {
-                                toastr.error(_lmG2Tag('server') + lmT('game2.bundlePreconditions'));
-                            } else {
-                                toastr.warning(_lmG2Tag('server') + lmT('game2.bundleCode', [obResult]));
-                            }
-                        } else {
-                            console.log("returnMessage = r.get_offerBundleResponseField(); (no data)");
-                        }
-                    } catch (obErr) {
-                        console.warn("[LM] Error parsing offer bundle response:", obErr);
-                    }
+                    this._lmProtoOfferBundle && this._lmProtoOfferBundle(r.uncompressedData.offerBundleResponseField);
                     break;
                 case 81:
                     // Update user settings response
@@ -4643,6 +4575,82 @@
             if (!prod || !prod.length) return;
             for (var i = 0; i < prod.length; i++) {
                 if (prod[i] && prod[i].userWalletItem) this.updateWalletInfo([prod[i].userWalletItem])
+            }
+        },
+        /* #80 C4: stale-connection/epoch guard shared by async compressed protobuf inflation */
+        _lmProtoStillCurrent(seq, sock, epoch) {
+            if ((this._connectSeq || 0) !== seq || this.socket !== sock || (this._lmProtoEpoch || 0) !== epoch) {
+                window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                return false;
+            }
+            return true;
+        },
+        /* #80 C2: extracted purchase / wallet UI refresh & opcode 74/75/76/78 handlers */
+        _lmRefreshPurchaseUi(withSkins) {
+            if (withSkins && window.refreshSkinGrid) setTimeout(window.refreshSkinGrid, 500);
+            if (window.refreshDealsTab) setTimeout(window.refreshDealsTab, 500);
+        },
+        _lmProtoIapResponse(iap) {
+            try {
+                if (iap) {
+                    console.log("[LM] IAP Response — result: " + iap.result + ", txn: " + iap.transactionId);
+                    if (iap.result === 1) {
+                        toastr.success(_lmG2Tag('server') + lmT('game2.iapOk') + ' &#x2714;');
+                        if (iap.productUpdates && iap.productUpdates.length) this.updateProducts(iap.productUpdates);
+                        this._lmRefreshPurchaseUi(true);
+                    } else {
+                        toastr.error(_lmG2Tag('server') + lmT('game2.iapFailed', [iap.result]));
+                    }
+                }
+            } catch (iapErr) {
+                console.warn("[LM] Error parsing IAP response:", iapErr);
+            }
+        },
+        _lmProtoWalletUpdate(wu) {
+            try {
+                if (wu && wu.productUpdates && wu.productUpdates.length) {
+                    console.log("[LM] Wallet update — " + wu.productUpdates.length + " items changed");
+                    this.updateProducts(wu.productUpdates);
+                    try { this.createSkinsHTML(); } catch (e) { }
+                    this._lmRefreshPurchaseUi(true);
+                }
+            } catch (wuErr) {
+                console.warn("[LM] Error parsing wallet updates:", wuErr);
+            }
+        },
+        _lmProtoPurchaseWallet(pwu) {
+            try {
+                if (pwu) {
+                    console.log("[LM] Purchase wallet update — id: " + (pwu.purchaseId || 'unknown'));
+                    if (pwu.walletUpdates && pwu.walletUpdates.productUpdates) this.updateProducts(pwu.walletUpdates.productUpdates);
+                    this._lmRefreshPurchaseUi(false);
+                }
+            } catch (pwuErr) {
+                console.warn("[LM] Error parsing purchase wallet updates:", pwuErr);
+            }
+        },
+        _lmProtoOfferBundle(ob) {
+            try {
+                if (ob) {
+                    var obResult = ob.result || 0;
+                    console.log("[LM] Offer Bundle Response — result: " + obResult);
+                    if (obResult === 1) {
+                        toastr.success(_lmG2Tag('server') + lmT('game2.bundleOk') + ' &#x2714;');
+                        if (ob.productUpdates && ob.productUpdates.length) this.updateProducts(ob.productUpdates);
+                        try { this.createSkinsHTML(); } catch (e) { }
+                        this._lmRefreshPurchaseUi(true);
+                    } else if (obResult === 2) {
+                        toastr.error(_lmG2Tag('server') + lmT('game2.bundleInactive'));
+                    } else if (obResult === 3) {
+                        toastr.error(_lmG2Tag('server') + lmT('game2.bundlePreconditions'));
+                    } else {
+                        toastr.warning(_lmG2Tag('server') + lmT('game2.bundleCode', [obResult]));
+                    }
+                } else {
+                    console.log("returnMessage = r.get_offerBundleResponseField(); (no data)");
+                }
+            } catch (obErr) {
+                console.warn("[LM] Error parsing offer bundle response:", obErr);
             }
         }
     });

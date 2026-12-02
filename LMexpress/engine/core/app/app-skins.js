@@ -1178,17 +1178,24 @@
                 if (this.cacheQueue4.length === 1) this.cacheSkin4(this.customSkinsCache);
             }
         },
-        cacheSkin(skinCache, animated) {
-            while (0 !== this.cacheQueue.length) {
-                var e = this.cacheQueue.shift();
-                if (e && !this.customSkinsCache[e + "_cached"]) {
+        /* #80 I1-I3: shared circle-cropped game skin cache & optional GPU upload for cacheSkin / cacheSkin3 */
+        _lmCacheGameSkin(queue, suffix, animated, second) {
+            while (0 !== queue.length) {
+                var e = queue.shift();
+                if (e && !this.customSkinsCache[e + suffix]) {
                     var depth = this._lmSkinDepth();
                     var i = this._lmSkinCircle(depth);
                     var sCtx = /** @type {CanvasRenderingContext2D} */ (i.getContext("2d")); /* _lmSkinCircle made it with a 2d context */
                     try {
                         var imgObj = this.customSkinsCache[e];
                         if (imgObj) {
-                            if (!animated) {
+                            if (second) {
+                                var w2 = imgObj.width || depth;
+                                var h2 = imgObj.height || depth;
+                                sCtx.drawImage(imgObj, w2 / 2, 0, w2 / 2, h2, 0, 0, depth, depth);
+                                i._lmSrc = imgObj;
+                                i._lmSrcRect = [w2 / 2, 0, w2 / 2, h2];
+                            } else if (!animated) {
                                 sCtx.drawImage(imgObj, 0, 0, depth, depth);
                                 i._lmSrc = imgObj; /* source for the WebGL skin upload (uploadSkinTexture) */
                             } else {
@@ -1202,18 +1209,21 @@
                     } catch (error) { }
                     try {
                         i._lmCircle = true; /* already cut to a circle: no clip needed when drawn */
-                        this.customSkinsCache[e + "_cached"] = i;
+                        this.customSkinsCache[e + suffix] = i;
                         /* Upload to the GPU skin array right away only while the WebGL cell scene is
                          * in use (it uploads any missing skin itself on first draw). Otherwise every
                          * loaded skin cost a 512 px resize + texture upload (50-60 ms long tasks). */
                         if (window.drawRender && window.drawRender.uploadSkinTexture && Date.now() - (window.drawRender._lmGlSceneAt || 0) < 5000) {
-                            window.drawRender.uploadSkinTexture(e, i);
+                            window.drawRender.uploadSkinTexture(second ? e + suffix : e, i);
                         }
                     } catch (eErr) {
-                        this.customSkinsCache[e + "_cached"] = this.customSkinsCache[e];
+                        this.customSkinsCache[e + suffix] = this.customSkinsCache[e];
                     }
                 }
             }
+        },
+        cacheSkin(skinCache, animated) {
+            this._lmCacheGameSkin(this.cacheQueue, "_cached", animated, false);
         },
         cacheSkin2(skinCache) {
             while (0 !== this.cacheQueue2.length) {
@@ -1243,33 +1253,7 @@
             }
         },
         cacheSkin3(skinCache) {
-            while (0 !== this.cacheQueue3.length) {
-                const e = this.cacheQueue3.shift();
-                if (e && !this.customSkinsCache[e + "_cached3"]) {
-                    let depth = this._lmSkinDepth();
-                    let i = this._lmSkinCircle(depth);
-                    const sCtx = /** @type {CanvasRenderingContext2D} */ (i.getContext("2d")); /* _lmSkinCircle made it with a 2d context */
-                    try {
-                        var img3 = this.customSkinsCache[e];
-                        if (img3) {
-                            var w3 = img3.width || depth;
-                            var h3 = img3.height || depth;
-                            sCtx.drawImage(img3, w3 / 2, 0, w3 / 2, h3, 0, 0, depth, depth);
-                            i._lmSrc = img3;
-                            i._lmSrcRect = [w3 / 2, 0, w3 / 2, h3];
-                        }
-                    } catch (error) { }
-                    try {
-                        i._lmCircle = true;
-                        this.customSkinsCache[e + "_cached3"] = i;
-                        if (window.drawRender && window.drawRender.uploadSkinTexture && Date.now() - (window.drawRender._lmGlSceneAt || 0) < 5000) {
-                            window.drawRender.uploadSkinTexture(e + "_cached3", i);
-                        }
-                    } catch (eErr) {
-                        this.customSkinsCache[e + "_cached3"] = this.customSkinsCache[e];
-                    }
-                }
-            }
+            this._lmCacheGameSkin(this.cacheQueue3, "_cached3", true, true);
         },
         cacheSkin4(skinCache) {
             /* fbSkin pictures are square (never 2-frame sheets): the whole image */
@@ -2203,12 +2187,7 @@
         flushPartyData() {
             this.teamPlayers = [];
             this.parties = [];
-            this.lastSentNick = '';
-            this.lastSentClanTag = null;
-            this.lastSentSkinURL = '';
-            this.lastSentCustomColor = '';
-            this.lastSentPartyToken = '';
-            this.lastSentServerToken = '';
+            this._lmResetSentPartyData();
         },
         flushCells() {
             this.cells = {};

@@ -437,6 +437,7 @@ interface LmApplication {
     cacheSkin3(skinCache: LmSkinCache): void;
     cacheSkin4(skinCache: LmSkinCache): void;
     cacheSkinAnimated(skinCache: LmSkinCache, animated: LmSkinAnim): void;
+    _lmCacheGameSkin(queue: string[], suffix: string, animated: LmSkinAnim, second: boolean): void;
     _lmCacheWholeSkin(queue: string[], suffix: string): void;
     _lmSkinDepth(): number;
     _lmSkinCircle(depth: number): LmAppSkinCanvas;

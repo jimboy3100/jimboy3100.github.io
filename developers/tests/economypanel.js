@@ -157,5 +157,49 @@ for (const action of ['brew', 'open']) {
     check('private room: the daily challenge claim sends nothing', !!btn && sent.length === 0 && gate === 6 && !btn.disabled, sent.join(', '));
 }
 
+/* #80 G6: GameConfiguration index builder source-identity, null-prototype & key coercion invariants */
+{
+    const ciSrc = _lmReadSource(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'agar-config', 'config-index.js'));
+    const first = { id: 'item', type: 'first', value: 1 };
+    const last = { id: 'item', type: 'last', value: 2 };
+    const g1 = { referencePurchaseId: 'price', value: 1 };
+    const g2 = { referencePurchaseId: 'price', value: 2 };
+    const zero = { key: 0, value: false };
+    const falseKey = { key: false, value: 0 };
+    const blank = { key: ' ', value: 5 };
+    const padded = { key: '  x  ', value: 6 };
+    const proto = { id: '__proto__', value: 7 };
+    const sections = Object.create(null);
+    sections['Wallet - Products'] = [first, last, proto];
+    sections['Wallet - Amount Variable Prices'] = [g1, null, g2];
+    sections['Default Settings - Gameplay'] = [zero, falseKey, blank, padded];
+    sections['Default Settings - Party Mode'] = [zero, falseKey, blank, padded];
+    const gCtx = {
+        Object, String, Array, Number, Math, JSON,
+        getAgarConfigSection: (name) => sections[name] || []
+    };
+    gCtx.window = gCtx;
+    vm.createContext(gCtx);
+    vm.runInContext(ciSrc, gCtx);
+    const idx = gCtx.rebuildAgarConfigIndex();
+    check('G6: config-index last-wins, __proto__ safety, null prototype, grouping, and key coercion invariants',
+        !!idx &&
+        idx.walletProductById.item === last &&
+        idx.walletProductById.__proto__ === proto &&
+        Object.getPrototypeOf(idx.walletProductById) === null &&
+        idx.amountVariablePricesByRef.price.length === 2 &&
+        idx.amountVariablePricesByRef.price[0] === g1 &&
+        idx.amountVariablePricesByRef.price[1] === g2 &&
+        idx.gameplaySettingByKey['0'] === zero &&
+        idx.gameplaySettingByKey.false === falseKey &&
+        idx.gameplaySettingByKey[' '] === undefined &&
+        idx.gameplaySettingByKey.x === padded &&
+        idx.partySettingByKey['0'] === undefined &&
+        idx.partySettingByKey.false === undefined &&
+        idx.partySettingByKey[' '] === blank &&
+        idx.partySettingByKey['  x  '] === padded &&
+        gCtx._agarConfigIndex === idx);
+}
+
 console.log(fail ? fail + ' failed' : 'all economy panel checks passed');
 process.exit(fail ? 1 : 0);

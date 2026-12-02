@@ -116,6 +116,8 @@ vm.runInContext([
     extractVar(mapSettingsSrc, 'LM_SETTINGS_SCHEMA'),
     extractFn(mapSettingsSrc, 'lmSchemaDecimals'),
     extractFn(mapSettingsSrc, 'lmSchemaFit'),
+    extractFn(mapSettingsSrc, 'lmSchemaBoolean'),
+    extractFn(mapSettingsSrc, 'lmSchemaNumber'),
     extractFn(mapSettingsSrc, 'lmSettingValue')
 ].join('\n'), sctx);
 const D = sctx.LM_SETTINGS_DEFAULTS, V = sctx.lmSettingValue;

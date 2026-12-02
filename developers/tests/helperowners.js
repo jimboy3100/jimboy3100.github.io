@@ -17,7 +17,8 @@ const OWNERS = {
     'LM.theme.getModalTheme': 'theme/modal-chrome.js', 'LM.ui.ensureModalCSS': 'theme/modal-chrome.js',
     'LM.utils.escapeHtml': 'utils/html-escape.js', 'LM.utils.escapeBasic': 'utils/html-escape.js',
     'LM.shop._lmsdT': 'shop/shop-i18n.js', 'LM.shop._lmsdE': 'shop/shop-i18n.js', 'LM.shop.lmShopMsg': 'shop/shop-i18n.js',
-    'LM.shop.getShopTheme': 'shop/shop-theme.js', 'LM.shop.escHtml': 'shop/deal-utils.js'
+    'LM.shop.getShopTheme': 'shop/shop-theme.js', 'LM.shop.escHtml': 'shop/deal-utils.js',
+    'LM.ui.ensureOverlayCanvas': 'theme/ui-kit.js', 'LM.ui.prepareOverlayCanvas': 'theme/ui-kit.js'
 };
 const loaders = {
     'LMexpress.js': [...rd('LMexpress/LMexpress.js').matchAll(/^\s+'([a-z0-9]+\/[a-z0-9_-]+\.js)',?\s*$/gm)].map(m => m[1]),

@@ -2552,24 +2552,8 @@
                 if ([0, 1, 16, 17, 18, 19, 21, 22, 226, 227, 254, 255].indexOf(_dlOp) === -1) return false;
             }
             /* The client key steps once per message that went out (as the server's does): only
-             * after sendBuffer took it. A message that did not go out stays encrypted in place:
-             * every caller builds a new view per send, none sends the same one again
-             * (developers/tests/sendbounds.js NET-01 checks every caller; a retrying caller
-             * would need the plaintext restored here first). */
-            if (this.connectionOpened && this.connectionIntegrity) {
-                if (!this.clientKey) {
-                    return false;
-                }
-                message = this.shiftMessage(message, this.clientKey);
-                if (!this.sendBuffer(message)) return false;
-                /* AP-23: protocol inventory (off: this one check), the key it went out with */
-                if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.sent(this, message, window.disableIntegrity != true ? this.clientKey : 0);
-                this.clientKey = this.shiftKey(this.clientKey);
-                return true;
-            }
-            var sentOk = this.sendBuffer(message);
-            if (window._lmProtocolAuditEnabled && sentOk && window.lmProtocolAudit) window.lmProtocolAudit.sent(this, message, 0); /* AP-23 */
-            return sentOk;
+             * after sendBuffer took it (lmSendCipherSequence, runtime-globals.js). */
+            return lmSendCipherSequence(this, message, !!(this.connectionOpened && this.connectionIntegrity), true);
         },
         sendAction(action) {
             /* true when the action went out, false when nothing was sent. A split that went out

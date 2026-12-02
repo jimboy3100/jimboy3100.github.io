@@ -1012,8 +1012,8 @@ function lmThemeValue(key, value) {
     var def = LM_THEME_DEFAULTS[key];
     var rule = Object.prototype.hasOwnProperty.call(LM_THEME_SCHEMA, key) ? LM_THEME_SCHEMA[key] : null;
     if (typeof def === 'number') {
-        var n = typeof value === 'number' ? value : (typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN);
-        if (!Number.isFinite(n)) return undefined;
+        var n = lmSchemaNumber(value);
+        if (n === undefined) return undefined;
         /* an array rule: [min, max, step] */
         return Array.isArray(rule) ? lmSchemaFit(/** @type {readonly [number, number, number]} */ (rule), n) : n;
     }
@@ -1034,12 +1034,7 @@ function lmThemeValue(key, value) {
         if (rule && rule.color) return LM_THEME_COLOR.test(s) ? s : undefined;
         return s;
     }
-    if (typeof def === 'boolean') {
-        if (typeof value === 'boolean') return value;
-        if (value === 'true') return true;
-        if (value === 'false') return false;
-        return undefined;
-    }
+    if (typeof def === 'boolean') return lmSchemaBoolean(value);
     return typeof value === typeof def ? value : undefined;
 }
 /* with CORS (www.legendmod.ml sends Access-Control-Allow-Origin: *): untainted, so the WebGL

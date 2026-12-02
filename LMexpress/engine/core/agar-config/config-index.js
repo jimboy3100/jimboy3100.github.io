@@ -635,6 +635,39 @@ window.rebuildAgarConfigIndex = function () {
     }
 
 
+    /**
+     * Last-row-wins truthy field indexing.
+     * @param {ConfigRow[]} items
+     * @param {Record<string, ConfigRow>} destination
+     * @param {string} field
+     * @param {boolean} stringKey
+     * @returns {void}
+     */
+    function indexTruthyRows(items, destination, field, stringKey) {
+        for (var idx = 0; idx < items.length; idx++) {
+            var item = items[idx];
+            if (item && item[field]) {
+                var key = stringKey ? String(item[field]) : /** @type {string} */ (item[field]);
+                destination[key] = item;
+            }
+        }
+    }
+    /**
+     * Group existing rows by a truthy field in original section order.
+     * @param {ConfigRow[]} items
+     * @param {Record<string, ConfigRow[]>} destination
+     * @param {string} field
+     * @returns {void}
+     */
+    function groupTruthyRows(items, destination, field) {
+        for (var idx = 0; idx < items.length; idx++) {
+            var item = items[idx];
+            if (!item || !item[field]) continue;
+            var key = String(item[field]);
+            if (!destination[key]) destination[key] = [];
+            destination[key].push(item);
+        }
+    }
     var list;
     var i;
     var row;
@@ -649,28 +682,8 @@ window.rebuildAgarConfigIndex = function () {
      * currencyAmount
      * currencyProductId
      */
-    list =
-        rows(
-            'Wallet - Soft Purchases'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row = list[i];
-
-        if (
-            row &&
-            row.id
-        ) {
-            index
-                .softPurchaseById[
-                    row.id
-                ] = row;
-        }
-    }
+    list = rows('Wallet - Soft Purchases');
+    indexTruthyRows(list, index.softPurchaseById, 'id', false);
 
 
     /*
@@ -683,46 +696,8 @@ window.rebuildAgarConfigIndex = function () {
      * purchaseId
      * referencePurchaseId
      */
-    list =
-        rows(
-            'Wallet - Amount Variable Prices'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row = list[i];
-
-        if (
-            row &&
-            row.referencePurchaseId
-        ) {
-            var refKey =
-                String(
-                    row.referencePurchaseId
-                );
-
-            if (
-                !index
-                    .amountVariablePricesByRef[
-                        refKey
-                    ]
-            ) {
-                index
-                    .amountVariablePricesByRef[
-                        refKey
-                    ] = [];
-            }
-
-            index
-                .amountVariablePricesByRef[
-                    refKey
-                ]
-                .push(row);
-        }
-    }
+    list = rows('Wallet - Amount Variable Prices');
+    groupTruthyRows(list, index.amountVariablePricesByRef, 'referencePurchaseId');
 
 
     /*
@@ -735,28 +710,8 @@ window.rebuildAgarConfigIndex = function () {
      * multiplier
      * durationMins
      */
-    list =
-        rows(
-            'Gameplay - Boosts'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row = list[i];
-
-        if (
-            row &&
-            row.productId
-        ) {
-            index
-                .gameplayBoostByProductId[
-                    row.productId
-                ] = row;
-        }
-    }
+    list = rows('Gameplay - Boosts');
+    indexTruthyRows(list, index.gameplayBoostByProductId, 'productId', false);
 
 
     /*
@@ -768,29 +723,8 @@ window.rebuildAgarConfigIndex = function () {
      * purchaseId
      * bestDealSticker
      */
-    list =
-        rows(
-            'Shop - Boost Items'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row = list[i];
-
-        if (
-            row &&
-            row.productIdToQuantify
-        ) {
-            index
-                .shopBoostByProductId[
-                    row
-                        .productIdToQuantify
-                ] = row;
-        }
-    }
+    list = rows('Shop - Boost Items');
+    indexTruthyRows(list, index.shopBoostByProductId, 'productIdToQuantify', false);
 
 
     /*
@@ -805,46 +739,8 @@ window.rebuildAgarConfigIndex = function () {
      * image        spritesheet asset name
      * spritesheet  e.g. "menusShopUI"
      */
-    list =
-        rows(
-            'Shop - Boost Categories'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row = list[i];
-
-        if (
-            row &&
-            row.shopId
-        ) {
-            var shopKey =
-                String(
-                    row.shopId
-                );
-
-            if (
-                !index
-                    .boostCategoryByShopId[
-                        shopKey
-                    ]
-            ) {
-                index
-                    .boostCategoryByShopId[
-                        shopKey
-                    ] = [];
-            }
-
-            index
-                .boostCategoryByShopId[
-                    shopKey
-                ]
-                .push(row);
-        }
-    }
+    list = rows('Shop - Boost Categories');
+    groupTruthyRows(list, index.boostCategoryByShopId, 'shopId');
 
     /*
      * Sort each shopId group by position
@@ -881,28 +777,8 @@ window.rebuildAgarConfigIndex = function () {
      * Potions - Timers
      * ─────────────────────────────────────────────────────────────
      */
-    list =
-        rows(
-            'Potions - Timers'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row = list[i];
-
-        if (
-            row &&
-            row.potionId
-        ) {
-            index
-                .potionTimerByProductId[
-                    row.potionId
-                ] = row;
-        }
-    }
+    list = rows('Potions - Timers');
+    indexTruthyRows(list, index.potionTimerByProductId, 'potionId', false);
 
 
     /*
@@ -946,32 +822,8 @@ window.rebuildAgarConfigIndex = function () {
      *
      * potionId -> regular / premium / promotional
      */
-    list =
-        rows(
-            'Potions - Types'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            row &&
-            row.potionId
-        ) {
-            index
-                .potionTypeByProductId[
-                    String(
-                        row.potionId
-                    )
-                ] =
-                row;
-        }
-    }
+    list = rows('Potions - Types');
+    indexTruthyRows(list, index.potionTypeByProductId, 'potionId', true);
 
 
     /*
@@ -981,32 +833,8 @@ window.rebuildAgarConfigIndex = function () {
      *
      * productIdToQuantify -> exact purchaseId
      */
-    list =
-        rows(
-            'Shop - Potions'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            row &&
-            row.productIdToQuantify
-        ) {
-            index
-                .shopPotionByProductId[
-                    String(
-                        row.productIdToQuantify
-                    )
-                ] =
-                row;
-        }
-    }
+    list = rows('Shop - Potions');
+    indexTruthyRows(list, index.shopPotionByProductId, 'productIdToQuantify', true);
 
 
     /*
@@ -1016,32 +844,8 @@ window.rebuildAgarConfigIndex = function () {
      *
      * potionId -> exact configured reward-description metadata
      */
-    list =
-        rows(
-            'Visual - Potion Help'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            row &&
-            row.potionId
-        ) {
-            index
-                .visualPotionHelpByProductId[
-                    String(
-                        row.potionId
-                    )
-                ] =
-                row;
-        }
-    }
+    list = rows('Visual - Potion Help');
+    indexTruthyRows(list, index.visualPotionHelpByProductId, 'potionId', true);
 
 
     /*
@@ -1112,28 +916,8 @@ window.rebuildAgarConfigIndex = function () {
      * Timed Events
      * ─────────────────────────────────────────────────────────────
      */
-    list =
-        rows(
-            'Timed Events'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row = list[i];
-
-        if (
-            row &&
-            row.id
-        ) {
-            index
-                .timedEventById[
-                    row.id
-                ] = row;
-        }
-    }
+    list = rows('Timed Events');
+    indexTruthyRows(list, index.timedEventById, 'id', false);
 
 
     /*
@@ -1141,28 +925,8 @@ window.rebuildAgarConfigIndex = function () {
      * Wallet - Bonuses and Rewards
      * ─────────────────────────────────────────────────────────────
      */
-    list =
-        rows(
-            'Wallet - Bonuses and Rewards'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row = list[i];
-
-        if (
-            row &&
-            row.bonusId
-        ) {
-            index
-                .bonusRewardById[
-                    row.bonusId
-                ] = row;
-        }
-    }
+    list = rows('Wallet - Bonuses and Rewards');
+    indexTruthyRows(list, index.bonusRewardById, 'bonusId', false);
 
 
     /*
@@ -1226,28 +990,8 @@ window.rebuildAgarConfigIndex = function () {
      * Visual - Quests
      * ─────────────────────────────────────────────────────────────
      */
-    list =
-        rows(
-            'Visual - Quests'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row = list[i];
-
-        if (
-            row &&
-            row.questType
-        ) {
-            index
-                .visualQuestByType[
-                    row.questType
-                ] = row;
-        }
-    }
+    list = rows('Visual - Quests');
+    indexTruthyRows(list, index.visualQuestByType, 'questType', false);
 
 
     /*
@@ -1255,34 +999,8 @@ window.rebuildAgarConfigIndex = function () {
      * GAMEPLAY - RUSH BOOSTS
      * ═════════════════════════════════════════════════════════════════════
      */
-    list =
-        rows(
-            'Gameplay - Rush Boosts'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            !row.productId
-        ) {
-            continue;
-        }
-
-        index
-            .rushGameplayByProductId[
-                String(
-                    row.productId
-                )
-            ] =
-            row;
-    }
+    list = rows('Gameplay - Rush Boosts');
+    indexTruthyRows(list, index.rushGameplayByProductId, 'productId', true);
 
 
     /*
@@ -1290,34 +1008,8 @@ window.rebuildAgarConfigIndex = function () {
      * SHOP - RUSH BOOSTS
      * ═════════════════════════════════════════════════════════════════════
      */
-    list =
-        rows(
-            'Shop - Rush Boosts'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            !row.productIdToQuantify
-        ) {
-            continue;
-        }
-
-        index
-            .rushShopByProductId[
-                String(
-                    row.productIdToQuantify
-                )
-            ] =
-            row;
-    }
+    list = rows('Shop - Rush Boosts');
+    indexTruthyRows(list, index.rushShopByProductId, 'productIdToQuantify', true);
 
 
     /*
@@ -1325,34 +1017,8 @@ window.rebuildAgarConfigIndex = function () {
      * SUBSCRIPTIONS
      * ═════════════════════════════════════════════════════════════════════
      */
-    list =
-        rows(
-            'Subscriptions'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            !row.type
-        ) {
-            continue;
-        }
-
-        index
-            .subscriptionByType[
-                String(
-                    row.type
-                )
-            ] =
-            row;
-    }
+    list = rows('Subscriptions');
+    indexTruthyRows(list, index.subscriptionByType, 'type', true);
 
 
     /*
@@ -1360,34 +1026,8 @@ window.rebuildAgarConfigIndex = function () {
      * SUBSCRIPTIONS - VISUAL RULES
      * ═════════════════════════════════════════════════════════════════════
      */
-    list =
-        rows(
-            'Subscriptions - Visual Rules'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            !row.ruleId
-        ) {
-            continue;
-        }
-
-        index
-            .subscriptionRuleById[
-                String(
-                    row.ruleId
-                )
-            ] =
-            row;
-    }
+    list = rows('Subscriptions - Visual Rules');
+    indexTruthyRows(list, index.subscriptionRuleById, 'ruleId', true);
 
 
     /*
@@ -1395,34 +1035,8 @@ window.rebuildAgarConfigIndex = function () {
      * DEFAULT SETTINGS - PARTY MODE
      * ═════════════════════════════════════════════════════════════════════
      */
-    list =
-        rows(
-            'Default Settings - Party Mode'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            !row.key
-        ) {
-            continue;
-        }
-
-        index
-            .partySettingByKey[
-                String(
-                    row.key
-                )
-            ] =
-            row;
-    }
+    list = rows('Default Settings - Party Mode');
+    indexTruthyRows(list, index.partySettingByKey, 'key', true);
 
 
     /*
@@ -1430,52 +1044,8 @@ window.rebuildAgarConfigIndex = function () {
      * ACHIEVEMENTS
      * ═════════════════════════════════════════════════════════════════════
      */
-    list =
-        rows(
-            'Achievements'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            !row.type
-        ) {
-            continue;
-        }
-
-        var achievementType =
-            String(
-                row.type
-            );
-
-        if (
-            !index
-                .achievementsByType[
-                    achievementType
-                ]
-        ) {
-            index
-                .achievementsByType[
-                    achievementType
-                ] =
-                [];
-        }
-
-        index
-            .achievementsByType[
-                achievementType
-            ]
-            .push(
-                row
-            );
-    }
+    list = rows('Achievements');
+    groupTruthyRows(list, index.achievementsByType, 'type');
 
 
     /*
@@ -1529,52 +1099,8 @@ window.rebuildAgarConfigIndex = function () {
      * BATTLE ROYALE - KILL REASONS
      * ═════════════════════════════════════════════════════════════════════
      */
-    list =
-        rows(
-            'Battle Royale - Kill Reasons'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            !row.reason
-        ) {
-            continue;
-        }
-
-        var killReason =
-            String(
-                row.reason
-            );
-
-        if (
-            !index
-                .battleRoyaleKillReasonsByReason[
-                    killReason
-                ]
-        ) {
-            index
-                .battleRoyaleKillReasonsByReason[
-                    killReason
-                ] =
-                [];
-        }
-
-        index
-            .battleRoyaleKillReasonsByReason[
-                killReason
-            ]
-            .push(
-                row
-            );
-    }
+    list = rows('Battle Royale - Kill Reasons');
+    groupTruthyRows(list, index.battleRoyaleKillReasonsByReason, 'reason');
 
 
     /*
@@ -1709,44 +1235,7 @@ window.rebuildAgarConfigIndex = function () {
      * Visual - Reward Pop-Ups
      * ─────────────────────────────────────────────────────────────
      */
-    list =
-        rows(
-            'Visual - Reward Pop-Ups'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            row.key ===
-                undefined ||
-            row.key ===
-                null
-        ) {
-            continue;
-        }
-
-        var rewardPopupKey =
-            String(
-                row.key
-            ).trim();
-
-        if (!rewardPopupKey) {
-            continue;
-        }
-
-        index
-            .rewardPopupByKey[
-                rewardPopupKey
-            ] =
-            row;
-    }
+    indexKeyValueSection('Visual - Reward Pop-Ups', index.rewardPopupByKey);
 
 
     /*
@@ -2026,44 +1515,7 @@ window.rebuildAgarConfigIndex = function () {
      *
      * the values are mode-specific.
      */
-    list =
-        rows(
-            'Default Settings - Gameplay'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            row.key ===
-                undefined ||
-            row.key ===
-                null
-        ) {
-            continue;
-        }
-
-        var gameplayKey =
-            String(
-                row.key
-            ).trim();
-
-        if (!gameplayKey) {
-            continue;
-        }
-
-        index
-            .gameplaySettingByKey[
-                gameplayKey
-            ] =
-            row;
-    }
+    indexKeyValueSection('Default Settings - Gameplay', index.gameplaySettingByKey);
 
 
     /*
@@ -2430,34 +1882,8 @@ window.rebuildAgarConfigIndex = function () {
      * The primary key is `id`.
      * Do NOT change this to productId.
      */
-    list =
-        rows(
-            'Wallet - Products'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            !row.id
-        ) {
-            continue;
-        }
-
-        index
-            .walletProductById[
-                String(
-                    row.id
-                )
-            ] =
-            row;
-    }
+    list = rows('Wallet - Products');
+    indexTruthyRows(list, index.walletProductById, 'id', true);
 
 
     /*
@@ -2471,34 +1897,8 @@ window.rebuildAgarConfigIndex = function () {
      *      visualSource
      *      imageType
      */
-    list =
-        rows(
-            'Visual - Products'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            !row.productId
-        ) {
-            continue;
-        }
-
-        index
-            .visualProductById[
-                String(
-                    row.productId
-                )
-            ] =
-            row;
-    }
+    list = rows('Visual - Products');
+    indexTruthyRows(list, index.visualProductById, 'productId', true);
 
 
     /*
@@ -2511,34 +1911,8 @@ window.rebuildAgarConfigIndex = function () {
      * A skin may exist in gameplay configuration even when its current
      * shop presentation is different or unavailable.
      */
-    list =
-        rows(
-            'Gameplay - Equippable Skins'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            !row.productId
-        ) {
-            continue;
-        }
-
-        index
-            .gameplaySkinByProductId[
-                String(
-                    row.productId
-                )
-            ] =
-            row;
-    }
+    list = rows('Gameplay - Equippable Skins');
+    indexTruthyRows(list, index.gameplaySkinByProductId, 'productId', true);
 
 
     /*
@@ -2552,34 +1926,8 @@ window.rebuildAgarConfigIndex = function () {
      *
      * NOT through the shop purchase id/referenceValue.
      */
-    list =
-        rows(
-            'Shop - Skins'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            !row.productIdToQuantify
-        ) {
-            continue;
-        }
-
-        index
-            .shopSkinByProductId[
-                String(
-                    row.productIdToQuantify
-                )
-            ] =
-            row;
-    }
+    list = rows('Shop - Skins');
+    indexTruthyRows(list, index.shopSkinByProductId, 'productIdToQuantify', true);
 
 
     /*
@@ -2863,52 +2211,8 @@ window.rebuildAgarConfigIndex = function () {
      *      XMAS → PREMIUM
      *      XMAS → XMAS
      */
-    list =
-        rows(
-            'Visual - Tabs Associations'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            !row.skinType
-        ) {
-            continue;
-        }
-
-        var associatedSkinType =
-            String(
-                row.skinType
-            );
-
-        if (
-            !index
-                .skinTabAssociationsBySkinType[
-                    associatedSkinType
-                ]
-        ) {
-            index
-                .skinTabAssociationsBySkinType[
-                    associatedSkinType
-                ] =
-                [];
-        }
-
-        index
-            .skinTabAssociationsBySkinType[
-                associatedSkinType
-            ]
-            .push(
-                row
-            );
-    }
+    list = rows('Visual - Tabs Associations');
+    groupTruthyRows(list, index.skinTabAssociationsBySkinType, 'skinType');
 
 
     /*
@@ -2924,52 +2228,8 @@ window.rebuildAgarConfigIndex = function () {
      *
      * There can be multiple condition rows for the same bundle.
      */
-    list =
-        rows(
-            'Wallet - Product Bundles Cond.'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            !row.bundleId
-        ) {
-            continue;
-        }
-
-        var conditionBundleId =
-            String(
-                row.bundleId
-            );
-
-        if (
-            !index
-                .bundleConditionsByBundleId[
-                    conditionBundleId
-                ]
-        ) {
-            index
-                .bundleConditionsByBundleId[
-                    conditionBundleId
-                ] =
-                [];
-        }
-
-        index
-            .bundleConditionsByBundleId[
-                conditionBundleId
-            ]
-            .push(
-                row
-            );
-    }
+    list = rows('Wallet - Product Bundles Cond.');
+    groupTruthyRows(list, index.bundleConditionsByBundleId, 'bundleId');
 
 
     /*
@@ -2998,34 +2258,8 @@ window.rebuildAgarConfigIndex = function () {
      *
      * `value` may be an experiment descriptor object.
      */
-    list =
-        rows(
-            'Default Settings - Custom Skins'
-        );
-
-    for (
-        i = 0;
-        i < list.length;
-        i++
-    ) {
-        row =
-            list[i];
-
-        if (
-            !row ||
-            !row.key
-        ) {
-            continue;
-        }
-
-        index
-            .customSkinSettingByKey[
-                String(
-                    row.key
-                )
-            ] =
-            row;
-    }
+    list = rows('Default Settings - Custom Skins');
+    indexTruthyRows(list, index.customSkinSettingByKey, 'key', true);
 
 
     /*

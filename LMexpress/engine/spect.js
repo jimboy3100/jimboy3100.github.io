@@ -1419,21 +1419,7 @@ class Spect {
      * steps only after sendBuffer took the message (a send that threw stepped it for nothing). */
     sendMessage(message) {
         if (!this.isSocketOpen()) return false;
-        if (this.connectionOpened && this.integrity) {
-            if (!this.clientKey) {
-                return false;
-            }
-            message = this.shiftMessage(message, this.clientKey);
-            if (!this.sendBuffer(message)) return false;
-            /* AP-23: protocol inventory as the main connection (off: this one check), the key it went out with */
-            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.sent(this, message, this.clientKey);
-            this.clientKey = this.shiftKey(this.clientKey);
-            return true;
-        }
-        const sentOk = this.sendBuffer(message);
-        if (window._lmProtocolAuditEnabled && sentOk && window.lmProtocolAudit) window.lmProtocolAudit.sent(this, message, 0); /* AP-23 */
-        return sentOk;
-
+        return lmSendCipherSequence(this, message, !!(this.connectionOpened && this.integrity), false);
     }
 
     /** @param {number} action the opcode @returns {boolean} */
@@ -5059,12 +5045,7 @@ class Spect {
         const mass = (legendmod.selectBiggestCell ? this.playerMaxMass : this.playerMinMass) || 0;
         /* the main player's formula (recalculatePlayerMass in ogario.v4.js): the unit's HUD showed
          * other split / move-to-eat numbers for the same mass */
-        this.STE = Math.floor(mass * defaultmapsettings.dominatedRate / 2);
-        this.MTE = Math.floor(mass * defaultmapsettings.dominatedRate);
-        this.BMTE = Math.ceil(mass * defaultmapsettings.dominationRate);
-        this.BSTE = Math.ceil(mass * defaultmapsettings.dominationRate * 2);
-        this.TTE = Math.ceil(mass / 6);
-        this.PTE = Math.floor(mass * 0.66);
+        lmApplyMassThresholds(this, mass, defaultmapsettings);
     }
 }
 

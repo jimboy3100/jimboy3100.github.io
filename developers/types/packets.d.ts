@@ -68,6 +68,12 @@ interface LmConnection {
     disconnectMessage(type: number): void;
     /* the product updates of a protobuf message (the wallet items among them) */
     updateProducts(prod: ArrayLike<LmProtoFields> | null | undefined): void;
+    _lmProtoStillCurrent(seq: number, sock: unknown, epoch: number): boolean;
+    _lmRefreshPurchaseUi(withSkins: boolean): void;
+    _lmProtoIapResponse(iap: LmProtoFields | null | undefined): void;
+    _lmProtoWalletUpdate(wu: LmProtoFields | null | undefined): void;
+    _lmProtoPurchaseWallet(pwu: LmProtoFields | null | undefined): void;
+    _lmProtoOfferBundle(ob: LmProtoFields | null | undefined): void;
     /* Fields only the dispatcher writes, each with the connection (_connectSeq || 0) it belongs to.
      * the last whole leaderboard (opcode 53 / 54): economy-handlers.js _lmFullMapCrowdCheck */
     _lmLbSeq?: ConnectionGeneration | 0;

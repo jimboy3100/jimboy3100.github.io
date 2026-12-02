@@ -155,7 +155,7 @@ check('extras: an older export without the Multibox players\' profiles leaves th
  * _lmImportLive puts it into the running game, and the inactive players follow it at once
  * (lmMbInactiveMoves, lmMbInactiveMode); the old keys never reach the game */
 {
-    const helpers = ['lmSchemaDecimals', 'lmSchemaFit', 'lmSettingValue', 'lmFoldVideoVolume',
+    const helpers = ['lmSchemaDecimals', 'lmSchemaFit', 'lmSchemaBoolean', 'lmSchemaNumber', 'lmSettingValue', 'lmFoldVideoVolume',
         'lmFoldLegacySettings', 'lmFoldMbInactive', 'lmMbInactiveMoves', 'lmMbInactiveMode', 'lmFoldClickFollow', 'lmFoldHiDpiOn'].map(n => extractFn(mapSettingsSrc, n));
     const impAt = imp.indexOf("if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings')");
     const impLoop = impAt >= 0 ? imp.slice(impAt, scanBalancedEnd(imp, imp.indexOf('{', impAt))) : '';

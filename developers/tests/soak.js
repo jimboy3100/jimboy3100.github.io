@@ -29,7 +29,7 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g,
 const src = _lmReadSource('ogario/ogario.v4.js'), spectSrc = _lmReadSource('ogario/spect.js'), drSrc = _lmReadSource('ogario/modules/deathrecap.js');
 /* DUP-03 / C16 / JS-C04: the shared helpers (runtime-globals.js lmShiftKey / lmShiftMessage / lmGenerateClientKey / lmSendViewBytes) */
 const _lmTopFn = (start) => { const i = src.indexOf(start); if (i < 0) throw new Error(start + ' not found'); return src.slice(i, src.indexOf('\n}', i) + 2); };
-const shiftSrc = _lmTopFn('function lmShiftKey(') + '\n' + _lmTopFn('function lmShiftMessage(') + '\n' + _lmTopFn('function lmGenerateClientKey(') + '\n' + _lmTopFn('function lmSendViewBytes(');
+const shiftSrc = _lmTopFn('function lmShiftKey(') + '\n' + _lmTopFn('function lmShiftMessage(') + '\n' + _lmTopFn('function lmGenerateClientKey(') + '\n' + _lmTopFn('function lmSendViewBytes(') + '\n' + _lmTopFn('function lmSendCipherSequence(') + '\n' + _lmTopFn('function lmApplyMassThresholds(');
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + info + ']')); if (!c) fail++; };
 const cut = (s, from, to) => { const a = s.indexOf(from), b = a < 0 ? -1 : s.indexOf(to, a + from.length); if (a < 0 || b < 0) throw new Error('code not found: ' + from.trim()); return s.slice(a, b); };

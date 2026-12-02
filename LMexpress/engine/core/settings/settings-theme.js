@@ -137,55 +137,32 @@
                 app[callback](id);
             });
         },
-        /** @param {string} id @param {string} name @param {string} [callback] */
-        addColorBox(id, name, callback) {
+        /** @param {string} id @param {string} name @param {string | undefined} callback @param {'hex' | 'rgba'} format */
+        _lmAddThemeColorBox(id, name, callback, format) {
             $(id).append('<div class=\"color-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><div class=\"input-group ' + name + '-picker\"><input type=\"text\" id=\"' + name + '\" class=\"form-control\" /><span class=\"input-group-addon\"><i></i></span></div></div>');
             /* Value set as a property before the colorpicker reads it: imported theme values must not be parsed as HTML. */
             $(id + ' .' + name + '-picker input').val(defaultSettings[name] == null ? '' : String(defaultSettings[name]));
-            if (callback) {
-                var app = this;
-                $(id + ' .' + name + '-picker').colorpicker({
-                    'format': 'hex'
-                }).on('changeColor.colorpicker', /** @param {any} id the colorpicker event (vendor plugin) */ function (id) {
-                    defaultSettings[name] = id.color.toHex();
-                    ogario.hasOwnProperty(name) && (ogario[name] = defaultSettings[name]);
-                    app[callback]();
-                });
-            } else $(id + ' .' + name + '-picker').colorpicker({
-                'format': 'hex'
-            }).on('changeColor.colorpicker', /** @param {any} id the colorpicker event (vendor plugin) */ function (id) {
-                defaultSettings[name] = id.color.toHex();
-                if (ogario.hasOwnProperty(name)) {
-                    ogario[name] = defaultSettings[name];
+            var app = this;
+            $(id + ' .' + name + '-picker').colorpicker({
+                'format': format
+            }).on('changeColor.colorpicker', /** @param {any} evt the colorpicker event (vendor plugin) */ function (evt) {
+                if (format === 'rgba') {
+                    var color = evt.color.toRGB();
+                    defaultSettings[name] = 'rgba(' + color['r'] + ',' + color['g'] + ',' + color['b'] + ',' + color['a'] + ')';
+                } else {
+                    defaultSettings[name] = evt.color.toHex();
                 }
+                if (ogario.hasOwnProperty(name)) ogario[name] = defaultSettings[name];
+                if (callback) app[callback]();
             });
         },
         /** @param {string} id @param {string} name @param {string} [callback] */
+        addColorBox(id, name, callback) {
+            this._lmAddThemeColorBox(id, name, callback, 'hex');
+        },
+        /** @param {string} id @param {string} name @param {string} [callback] */
         addRgbaColorBox(id, name, callback) {
-            $(id).append('<div class=\"color-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><div class=\"input-group ' + name + '-picker\"><input type=\"text\" id=\"' + name + '\" class=\"form-control\" /><span class=\"input-group-addon\"><i></i></span></div></div>');
-            /* Value set as a property before the colorpicker reads it: imported theme values must not be parsed as HTML. */
-            $(id + ' .' + name + '-picker input').val(defaultSettings[name] == null ? '' : String(defaultSettings[name]));
-            if (callback) {
-                var app = this;
-                $(id + ' .' + name + '-picker').colorpicker({
-                    'format': 'rgba'
-                }).on('changeColor.colorpicker', /** @param {any} ids the colorpicker event (vendor plugin) */ function (ids) {
-                    var color = ids.color.toRGB();
-                    defaultSettings[name] = 'rgba(' + color['r'] + ',' + color['g'] + ',' + color['b'] + ',' + color['a'] + ')';
-                    if (ogario.hasOwnProperty(name)) {
-                        ogario[name] = defaultSettings[name];
-                    }
-                    app[callback]();
-                });
-            } else {
-                $(id + ' .' + name + '-picker').colorpicker({
-                    'format': 'rgba'
-                }).on('changeColor.colorpicker', /** @param {any} ids the colorpicker event (vendor plugin) */ function (ids) {
-                    var color = ids.color.toRGB();
-                    defaultSettings[name] = 'rgba(' + color['r'] + ',' + color['g'] + ',' + color['b'] + ',' + color['a'] + ')';
-                    ogario.hasOwnProperty(name) && (ogario[name] = defaultSettings[name]);
-                });
-            }
+            this._lmAddThemeColorBox(id, name, callback, 'rgba');
         },
         /** @param {string} id @param {string} name @param {number} min @param {number} max @param {number | string} step @param {string} [callback] */
         addSliderBox(id, name, min, max, step, callback) {
@@ -286,13 +263,10 @@
 
             $('#' + name).val(defaultSettings[name]);
             var app = this;
-            callback ? $('#' + name).on('change', /** @this {HTMLSelectElement} */ function () {
+            $('#' + name).on('change', /** @this {HTMLSelectElement} */ function () {
                 var appi = this.value;
                 app.setFont(name, appi);
-                app[callback]();
-            }) : $('#' + name).on('change', /** @this {HTMLSelectElement} */ function () {
-                var appi = this.value;
-                app.setFont(name, appi);
+                if (callback) app[callback]();
             });
         },
         /** @param {string} name @returns {string} */

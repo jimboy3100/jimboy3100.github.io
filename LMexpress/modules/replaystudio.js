@@ -1522,22 +1522,11 @@
         if (P.ff && window._lmReplayHoldUntil) { ovRaf = requestAnimationFrame(drawOverlay); return; }
         var game = document.getElementById('canvas'), dr = window.drawRender, l = LM();
         if (!game || !dr || !l) return;
-        if (!ov) {
-            ov = document.createElement('canvas');
-            ov.id = 'lm-rs-overlay';
-            ov.style.cssText = 'position:fixed;pointer-events:none;';
-            game.insertAdjacentElement('afterend', ov);
-            var z = getComputedStyle(game).zIndex;
-            ov.style.zIndex = z && z !== 'auto' ? z : '1';
-        }
+        var ui = /** @type {LmUi} */ (window.LM && window.LM.ui);
+        ov = /** @type {NonNullable<LmUi['ensureOverlayCanvas']>} */ (ui.ensureOverlayCanvas)(game, ov, 'lm-rs-overlay');
         var r = game.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-        var w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
-        if (ov.width !== w || ov.height !== h) { ov.width = w; ov.height = h; }
-        ov.style.left = r.left + 'px'; ov.style.top = r.top + 'px'; ov.style.width = r.width + 'px'; ov.style.height = r.height + 'px';
         /* a 2d context of a canvas made here */
-        var ctx = /** @type {CanvasRenderingContext2D} */ (ov.getContext('2d'));
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, w, h);
+        var ctx = /** @type {NonNullable<LmUi['prepareOverlayCanvas']>} */ (ui.prepareOverlayCanvas)(ov, r, dpr);
         var k = (r.width / (dr.canvasWidth || r.width || 1)) * dpr;
         /** @param {number} x */
         var sx = function (x) { return ((x - dr.camX) * dr.scale + (dr.canvasWidth || r.width) / 2) * k; };

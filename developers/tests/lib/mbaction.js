@@ -35,7 +35,7 @@ function world(opt) {
     const v4 = opt.v4 || readEngineCore(root);
     const missing = [];
     const pick = (h) => { const b = body(v4, h); if (!b) missing.push(h.trim()); return b || ''; };
-    const fns = ['function getActiveSpect(', 'function lmActiveUnit(', 'function lmMbAlive(', 'function lmMultiboxControlledPlayer('].map(pick);
+    const fns = ['function getActiveSpect(', 'function lmActiveUnit(', 'function lmClockMs(', 'function lmMbAlive(', 'function lmMultiboxControlledPlayer('].map(pick);
     /* the helper this change adds: absent in an older core (its checks then fail there) */
     const steer = body(v4, 'function lmMbSteersLiving(') || '';
     const ca = v4.indexOf('\n        act(m, bound) {'), cb = v4.indexOf('\n        specialOn() {', ca);

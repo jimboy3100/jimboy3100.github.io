@@ -79,7 +79,7 @@
    "allow": {},
    "debt": {
     "LMexpress/engine/core/settings/map-settings.js": 5,
-    "LMexpress/engine/core/settings/settings-theme.js": 86,
+    "LMexpress/engine/core/settings/settings-theme.js": 80,
     "LMexpress/engine/core/settings/theme-presets.js": 3
    }
   },

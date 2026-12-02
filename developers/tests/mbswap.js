@@ -872,7 +872,8 @@ for (const how of ['terminate', 'beforecalculation']) {
             c.clearTimeout = () => { };
             c.requestAnimationFrame = (f) => { frames.push(f); return frames.length; };
             c.cancelAnimationFrame = () => { frames = []; };
-            vm.runInContext(au + '\nwindow.core = {' + v4.slice(ca, cb) + '\n};\nObject.assign(application, {\n' + ms.map((m) => m.trim()).join(',\n') + '\n});\n' +
+            const clockFn = block(v4, 'function lmClockMs(') || '';
+            vm.runInContext(au + '\n' + clockFn + '\nwindow.core = {' + v4.slice(ca, cb) + '\n};\nObject.assign(application, {\n' + ms.map((m) => m.trim()).join(',\n') + '\n});\n' +
                 'var defaultmapsettings = { macroFeeding: 10 }, ogario = legendmod; function resetonkeydown() { } function $() { return { show() { }, hide() { } }; }\n' +
                 'window._lmSplitDelay = function (n) { return 40 * n; };', c);
             const who = (name, o) => Object.assign(o, { socket: {}, sendEject() { sent.push(name + ':feed'); }, sendSplit() { sent.push(name + ':split'); } });
