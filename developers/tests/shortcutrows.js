@@ -633,4 +633,49 @@ console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
     ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=NamePerm&?do=', 'Bob', unclassified);
     check('unknown direct caller cannot authorize a team-only command', toasts.length === before && unclassified.removed);
 }
+/* Acceptance is a one-shot action tied to the context in which the prompt was created. */
+{
+    const before = { game: ctx.legendmod, socket: ctx.application.socket, profile: ctx.application.selectedProfile,
+        replay: ctx.lmReplayActive, session: ctx._lmRpSess, tag: node('#clantag').v, nick: node('#nick').v };
+    ctx.legendmod = { socket: { readyState: 1 }, _connectSeq: 5, ws: 'wss://example.invalid' };
+    ctx.application.socket = {}; ctx.application.selectedProfile = 0;
+    ctx.lmReplayActive = () => false; ctx._lmRpSess = 1;
+    const prompt = () => {
+        node('#nick').v = 'Me'; node('#clantag').v = 'LM';
+        const start = toasts.length;
+        ctx.MsgCommands1('[tag]NEW[/tag]', 'Bob', node('acceptance-' + start), false);
+        return toasts[start].el;
+    };
+    const accept = t => t.find('#acceptURL').click();
+    let t = prompt(), n = submits;
+    accept(t); accept(t);
+    check('chat acceptance: one submission even on repeated click', submits === n + 1 && node('#clantag').v === 'NEW');
+    const changes = [
+        ['connection generation', () => { ctx.legendmod._connectSeq++; }],
+        ['game socket', () => { ctx.legendmod.socket = { readyState: 1 }; }],
+        ['game socket close', () => { ctx.legendmod.socket.readyState = 3; }],
+        ['server URL', () => { ctx.legendmod.ws = 'wss://other.invalid'; }],
+        ['relay socket', () => { ctx.application.socket = {}; }],
+        ['profile', () => { ctx.application.selectedProfile = 1; }],
+        ['nickname', () => { node('#nick').v = 'Changed'; }],
+        ['clan tag', () => { node('#clantag').v = 'Changed'; }],
+        ['replay session', () => { ctx._lmRpSess++; }],
+        ['active replay', () => { ctx.lmReplayActive = () => true; }]
+    ];
+    for (const [label, change] of changes) {
+        t = prompt(); n = submits; change(); accept(t);
+        check('chat acceptance: rejects changed ' + label, submits === n);
+    }
+    ctx.lmReplayActive = () => false;
+    t = prompt(); n = submits;
+    t.find('.btn-nodo-hideall, .btn-nodo-NamePerm, .btn-nodo-troll, .btn-lm-norejoin').click();
+    accept(t);
+    check('chat acceptance: decline consumes action', submits === n && node('#clantag').v === 'LM');
+    t = prompt(); n = submits;
+    t[0].nodeType = 1; t[0].isConnected = false; accept(t);
+    check('chat acceptance: detached toast is inert', submits === n);
+    ctx.legendmod = before.game; ctx.application.socket = before.socket; ctx.application.selectedProfile = before.profile;
+    ctx.lmReplayActive = before.replay; ctx._lmRpSess = before.session;
+    node('#clantag').v = before.tag; node('#nick').v = before.nick;
+}
 process.exit(failed ? 1 : 0);

@@ -42,6 +42,47 @@
         return /^https?:\/\/[^\s"'<>`\\]+$/i.test(String(value || ''));
     }
 
+    /* Capture only at prompt creation/acceptance; never in a rendering or polling loop.
+     * Socket identity and connection generation distinguish reconnects to the same URL.
+     * Nick/tag/profile values guard changes that do not replace the connection. */
+    function actionContext() {
+        var g = window.legendmod, a = window.application;
+        return [g, g && g.socket, g && g._connectSeq, g && g.ws,
+            g && g.socket && g.socket.readyState, a, a && a.socket, a && a.lastSentClanTag,
+            a && a.selectedProfile, a && a.selectedOldProfile, window.multiboxPlayerEnabled,
+            $('#nick').val(), $('#clantag').val(), +window._lmRpSess || 0];
+    }
+
+    /** @param {any} toast @param {string} selector @param {() => void} action @param {boolean} [contextual] */
+    function bindAcceptance(toast, selector, action, contextual) {
+        if (!toast || typeof toast.find !== 'function') return;
+        var snapshot = contextual ? actionContext() : null;
+        var done = false;
+        var accept = toast.find(selector);
+        function consume() {
+            if (done) return false;
+            done = true;
+            accept.attr('disabled', 'disabled');
+            return true;
+        }
+        accept.click(function () {
+            if (!consume()) return;
+            /* A retained reference to a dismissed notification must not run its action. */
+            var el = toast[0];
+            if (el && el.nodeType === 1 && !el.isConnected) return;
+            if (typeof window.lmReplayActive === 'function' && window.lmReplayActive()) return;
+            if (snapshot) {
+                var current = actionContext();
+                if (!snapshot.every(function (value, i) { return value === current[i]; })) return;
+            }
+            action();
+        });
+        toast.find('.btn-nodo-hideall, .btn-nodo-NamePerm, .btn-nodo-troll, .btn-lm-norejoin').click(function () {
+            consume();
+            if (window.toastr && typeof window.toastr.clear === 'function') window.toastr.clear(toast, { force: true });
+        });
+    }
+
     /** Process incoming Legend Mod chat shortcodes ([url], [tag], [yut], [discord], Legend.Mod, [Dos*]).
      *  trusted: false = the line is not from the team (an AgarTool chat line, a replayed line);
      *  only explicit true from a known team input path permits team-only actions.
@@ -69,7 +110,7 @@
                 ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
                 noBtn('btn-nodo-hideall'), '', toastOpts
             ).css('width', '250px');
-            tUrl.find('#acceptURL').click(function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
+            bindAcceptance(tUrl, '#acceptURL', function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
         } else if (MSGCOMMANDS.includes('[tag]') && MSGCOMMANDS.includes('[/tag]')) {
             if ($('#nick').val().includes('tag') == false) _lmRemoveCmdMsg();
             MSGCOMMANDS = /** @type {string} */ (MSGCOMMANDS.split('[tag]').pop()).split('[/tag]')[0];
@@ -80,11 +121,11 @@
                 ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
                 noBtn('btn-nodo-hideall'), '', toastOpts
             ).css('width', '250px');
-            tTag.find('#acceptURL').click(function () {
+            bindAcceptance(tTag, '#acceptURL', function () {
                 $('#clantag').val(MSGCOMMANDS);
                 $('#clantag').css('background-color', '#ff6347');
                 if (typeof window.newsubmit === 'function') window.newsubmit();
-            });
+            }, true);
         } else if (MSGCOMMANDS.includes('[yut]')) {
             MSGCOMMANDS = /** @type {string} */ (MSGCOMMANDS.split('[yut]').pop()).split('[/yut]')[0];
             if (!/^https?:\/\//i.test(MSGCOMMANDS)) MSGCOMMANDS = 'https://' + MSGCOMMANDS;
@@ -101,7 +142,7 @@
                 ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
                 noBtn('btn-nodo-hideall'), '', toastOpts
             ).css('width', '250px');
-            tYut.find('#acceptURL').click(function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
+            bindAcceptance(tYut, '#acceptURL', function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
         } else if (MSGCOMMANDS.includes('[discord]')) {
             MSGCOMMANDS = /** @type {string} */ (MSGCOMMANDS.split('[discord]').pop()).split('[/discord]')[0];
             if (!/^https?:\/\//i.test(MSGCOMMANDS)) MSGCOMMANDS = 'https://' + MSGCOMMANDS;
@@ -115,7 +156,7 @@
                     ' <button id="acceptURL" class="btn btn-block btn-info" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
                     noBtn('btn-nodo-hideall'), '', toastOpts
                 ).css('width', '300px');
-                tDc.find('#acceptURL').click(function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
+                bindAcceptance(tDc, '#acceptURL', function () { window.open(MSGCOMMANDS, '_blank', 'noopener'); });
             }
         } else if (MSGCOMMANDS.includes('Legend.Mod&?player=')) {
             /* the Script commands (Team5, Hello, HideAll, NamePerm, dTroll2): team mates only, as
@@ -159,10 +200,10 @@
                     '</br> <button class="btn btn-sm btn-primary btn-play btn-do-hideall" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
                     '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: 10px;">' + window.Premadeletter25 + '</button>', '', toastOpts
                 ).css('width', '210px');
-                tHide.find('.btn.btn-sm.btn-primary.btn-play.btn-do-hideall').click(function () {
+                bindAcceptance(tHide, '.btn.btn-sm.btn-primary.btn-play.btn-do-hideall', function () {
                     /* Hide all toggles: pressed already (HUD hidden), a click would show the HUD again */
                     if ($('#HideAllBthn').attr('aria-pressed') !== 'true') $('#HideAllBthn').click();
-                });
+                }, true);
             } else if (window.commandMsg == 'NamePerm') {
                 var permPlayer = window.playerMsg;
                 var tName = toastr.warning(
@@ -170,20 +211,20 @@
                     ' </br> <button class="btn btn-sm btn-primary btn-play btn-do-NamePerm" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
                     '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-NamePerm" style="width: 100%;margin-top: 10px;">' + window.Premadeletter25 + '</button>', '', toastOpts
                 ).css('width', '210px');
-                tName.find('.btn.btn-sm.btn-primary.btn-play.btn-do-NamePerm').click(function () {
+                bindAcceptance(tName, '.btn.btn-sm.btn-primary.btn-play.btn-do-NamePerm', function () {
                     $('#nick').val(permPlayer);
                     $('#helloContainer').show();
                     if (typeof window.newsubmit === 'function') window.newsubmit();
-                });
+                }, true);
             } else if (window.commandMsg == 'dTroll2') {
                 var tTroll = toastr.warning(
                     window.Premadeletter22 + ' ' + esc(window.playerMsg) + ' ' + window.Premadeletter27 +
                     '</br> <button class="btn btn-sm btn-primary btn-play btn-do-troll" style="margin-top: 10px;border-color: darkblue;">' + window.Premadeletter24 + '</button>' +
                     '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-troll" style="width: 100%;margin-top: 10px;">' + window.Premadeletter25 + '</button>', '', toastOpts
                 ).css('width', '210px');
-                tTroll.find('.btn.btn-sm.btn-primary.btn-play.btn-do-troll').click(function () {
+                bindAcceptance(tTroll, '.btn.btn-sm.btn-primary.btn-play.btn-do-troll', function () {
                     if (typeof window.settrolling === 'function') window.settrolling();
-                });
+                }, true);
             }
         } else if (MSGCOMMANDS.includes('https://agar.io/sip=151.80.91.73:1511')) {
             /* the admin's reconnect: team lines only, as the Script commands (a replayed or
@@ -199,7 +240,7 @@
                     '<br><button class="btn btn-sm btn-primary btn-lm-rejoin" style="margin-top: 10px;border-color: darkblue;">' + xE('lmx.ex.reconnect') + '</button>' +
                     '<br><button class="btn btn-sm btn-warning btn-lm-norejoin" style="width: 100%;margin-top: 10px;">' + window.Premadeletter25 + '</button>', '', toastOpts
                 ).css('width', '210px');
-                tRejoin.find('.btn-lm-rejoin').click(function () { $('#server-join').click(); });
+                bindAcceptance(tRejoin, '.btn-lm-rejoin', function () { $('#server-join').click(); }, true);
             }
         } else {
             var tactical = [
@@ -241,7 +282,7 @@
      *  @param {string | null} serverToken @param {unknown} pass */
     function _lmAcceptServer(toast, partyToken, serverToken, pass) {
         if (!toast || typeof toast.find !== 'function') return;
-        toast.find('#acceptServer').click(function () {
+        bindAcceptance(toast, '#acceptServer', function () {
             if (pass) $('#clantag').val(pass).trigger('change');
             if (partyToken) {
                 $('#party-token').val(partyToken);
@@ -250,7 +291,7 @@
                 $('#server-token').val(serverToken);
                 $('#server-join').first().click();
             }
-        });
+        }, true);
     }
 
     function MsgServCommandsreturner() {
