@@ -55,6 +55,7 @@ interface LmMbEaseAt {
 interface LmMbEase {
     at: LmMbEaseAt[];
     n: number;
+    reproject(kx: number, ky: number, accept: (cell: LmCell) => boolean): void;
     on(now: number): void;
 }
 

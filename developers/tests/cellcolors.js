@@ -159,6 +159,29 @@ check('a later server colour replaces it', S(16) === '#010203', S(16));
 feed([{ id: 17, size: 90 }]);
 check('a new cell without colour has no server colour (not black)', S(17) == null, S(17));
 
+/* #95: a present empty string is different from an omitted field. */
+reset();
+feed([{id:810,name:'Old',skin:'oldskin',color:[40,50,60]}]);
+feed([{id:810,size:101}]);
+check('#95 main omitted name and skin retained',L.indexedCells[810]._lmSrvName==='Old'&&L.indexedCells[810].skin==='oldskin');
+feed([{id:810,name:'',skin:''}]);
+check('#95 main explicit empty server name clears identity',L.indexedCells[810]._lmSrvName===''&&L.indexedCells[810].targetNick==='');
+check('#95 main explicit empty skin clears prior asset',!L.indexedCells[810].skin);
+L.playerCellIDs=[811];feed([{id:811,name:'Me',skin:'initialvanilla',color:[40,50,60]}]);
+const p1SkinCell=L.indexedCells[811];Object.assign(p1SkinCell,{skin:'https://example.test/own.png',_lmProfileSkin:true,_lmSrvSkin:'initialvanilla'});
+feed([{id:811,skin:'updatedvanilla'}]);
+check('#95 main server skin update preserves local override',p1SkinCell.skin==='https://example.test/own.png'&&p1SkinCell._lmSrvSkin==='updatedvanilla');
+feed([{id:811,skin:''}]);
+check('#95 main server skin clear preserves local override',p1SkinCell.skin==='https://example.test/own.png'&&p1SkinCell._lmSrvSkin==='');
+/* Real ClearOwned handler, without clearing the world. */
+Object.assign(L,vm.runInContext('({' + block('        _lmClearOwned() {') + '})',g));
+g.lmTimeAlive=()=>{};L.playerCells=[p1SkinCell];p1SkinCell._playerIdx=0;
+Object.assign(p1SkinCell,{targetNick:'Local',_lmSrvName:'Server',color:'#123456',_lmRawColor:'#405060'});
+L._lmClearOwned();
+check('#95 P1 ClearOwned restores server appearance on live cell',!p1SkinCell.isPlayerCell&&!p1SkinCell._lmProfileSkin&&!p1SkinCell.skin&&p1SkinCell.targetNick==='Server'&&p1SkinCell.color==='#405060');
+check('#95 P1 ClearOwned preserves world object and empties ownership',L.indexedCells[811]===p1SkinCell&&!p1SkinCell.removed&&!L.playerCells.length&&!L.playerCellIDs.length);
+reset();
+
 /* section: Battle Royale (':battleroyale'): only the main connection's parser draws there (Full Map
  * is refused in it), with the same colour rules as FFA */
 reset({ gameMode: ':battleroyale' });
@@ -1098,22 +1121,54 @@ function ccGuardNode() {
         h.spects.push(sp);
         return sp;
     };
-    /* spect.js's update body (as fullmapfood.js): eats, cells (id, x, y, size, flags, ext, colour[, name]), 0, removes */
+    /* spect.js's update body (as fullmapfood.js): eats, cells (id, x, y, size, flags, ext, colour[, skin][, name]), 0, removes */
     const spPacket = (cells) => {
-        const b = Buffer.alloc(16 + cells.reduce((n, c) => n + 20 + (c.name ? c.name.length + 1 : 0), 0));
+        const b = Buffer.alloc(16 + cells.reduce((n, c) => n + 20 + (c.name != null ? c.name.length + 1 : 0) + (c.skin != null ? c.skin.length + 1 : 0), 0));
         let o = 0;
         b.writeUInt16LE(0, o); o += 2;
         for (const c of cells) {
             b.writeUInt32LE(c.id, o); b.writeInt32LE(c.x || 500, o + 4); b.writeInt32LE(c.y || 500, o + 8); b.writeUInt16LE(c.size || 60, o + 12); o += 14;
-            b.writeUInt8(128 | (c.color != null ? 2 : 0) | (c.name ? 8 : 0), o++); b.writeUInt8(0, o++);
+            b.writeUInt8(128 | (c.color != null ? 2 : 0) | (c.name != null ? 8 : 0) | (c.skin != null ? 4 : 0), o++); b.writeUInt8(0, o++);
             if (c.color != null) { b.writeUInt8((c.color >> 16) & 255, o++); b.writeUInt8((c.color >> 8) & 255, o++); b.writeUInt8(c.color & 255, o++); }
-            if (c.name) { o += b.write(c.name, o, 'latin1'); b.writeUInt8(0, o++); }
+            if (c.skin != null) { o += b.write(c.skin, o, 'latin1'); b.writeUInt8(0, o++); }
+            if (c.name != null) { o += b.write(c.name, o, 'latin1'); b.writeUInt8(0, o++); }
         }
         b.writeUInt32LE(0, o); o += 4;
         b.writeUInt16LE(0, o); o += 2;
         return b.slice(0, o);
     };
     const u2 = unit(1), u3 = unit(2);
+    const sc=raw=>h.LM.indexedCells[u2.newID(raw)];
+    u2.updateCells(spPacket([{id:810,name:'Old',skin:'oldskin',color:0x28323c}]),0);
+    u2.updateCells(spPacket([{id:810,size:61}]),0);
+    check('#95 secondary omitted name and skin retained',sc(810)._lmSrvName==='Old'&&sc(810).skin==='oldskin');
+    u2.updateCells(spPacket([{id:810,name:'',skin:''}]),0);
+    check('#95 secondary explicit empty server name clears identity',sc(810)._lmSrvName===''&&sc(810).targetNick==='');
+    check('#95 secondary explicit empty skin clears prior asset',!sc(810).skin);
+    u2.playerCellIDs=[u2.newID(811)];
+    u2.updateCells(spPacket([{id:811,name:'U2',skin:'firstvanilla',color:0xc80000}]),0);
+    const own=sc(811);
+    check('#95 secondary own initial server skin retained for empty custom profile',own._lmSrvSkin==='firstvanilla'&&own.skin==='firstvanilla');
+    u2.updateCells(spPacket([{id:811,skin:'secondvanilla'}]),0);
+    check('#95 secondary own late server skin retained',own._lmSrvSkin==='secondvanilla'&&own.skin==='secondvanilla');
+    u2.updateCells(spPacket([{id:811,skin:''}]),0);
+    check('#95 secondary own explicit skin removal',own._lmSrvSkin===''&&own.skin==='');
+    h.profiles[1].skinURL='https://example.test/p2.png';own.skin=h.profiles[1].skinURL;
+    u2.updateCells(spPacket([{id:811,skin:'thirdvanilla'}]),0);
+    check('#95 secondary server update preserves assigned custom profile',own.skin==='https://example.test/p2.png'&&own._lmSrvSkin==='thirdvanilla');
+    u2.updateCells(spPacket([{id:811,size:61}]),0);
+    check('#95 secondary omitted skin preserves saved server asset and profile',own.skin==='https://example.test/p2.png'&&own._lmSrvSkin==='thirdvanilla');
+    h.profiles[1].skinURL='';u2._lmRefreshProfileSkin();
+    check('#95 secondary returning to empty custom profile restores latest server asset',own.skin==='thirdvanilla');
+    h.profiles[1].skinURL='https://example.test/p2.png';u2._lmRefreshProfileSkin();
+    own.targetNick='Local';own._lmSrvName='Server';
+    u2._lmOwnClear(true);
+    check('#95 P2 ClearOwned restores server appearance on live cell',!own._lmProfileSkin&&own.skin==='thirdvanilla'&&own.targetNick==='Server'&&own.color===hex(200,0,0));
+    check('#95 P2 ClearOwned preserves world object and empties ownership',sc(811)===own&&!own.removed&&!own._lmOwner&&!own.isPlayerCell&&!own.isPlayerCellMulti&&!u2.playerCellIDs.length&&!u2.getOwnPlayerCells().length);
+    h.profiles[1].skinURL='';u2.playerCellIDs=[u2.newID(811)];u2._lmAdoptOwn(own);
+    check('#95 P2 readoption with empty profile does not inherit old custom asset',own.skin==='thirdvanilla'&&own._lmSrvSkin==='thirdvanilla'&&own._lmOwner===u2);
+    h.profiles[1].skinURL='https://example.test/p2.png';u2._lmRefreshProfileSkin();
+    u2._lmOwnDrop(own);check('#95 ordinary removal preserves existing fade skin',own.skin==='https://example.test/p2.png');own.removeCell();h.profiles[1].skinURL='';
     u2.playerCellIDs = [u2.newID(11), u2.newID(12), u2.newID(13)];
     u3.playerCellIDs = [u3.newID(11), u3.newID(12)];
     const ucol = (sp, raw) => { const c = h.LM.cells.find((x) => x._lmRawId === raw && x.spectator === sp.number); return c ? c.color : 'none'; };

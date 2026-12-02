@@ -1760,7 +1760,7 @@
                 if (_lmLook && _lmNew) lmMbApplyLook(cellUpdateCells, _lmLook);
                 /* the server's name, before the own cells' nick (copies on other connections are
                  * compared by it, lmMultiboxPositionTwin) */
-                if (namePresent && name) cellUpdateCells._lmSrvName = name;
+                if (namePresent) cellUpdateCells._lmSrvName = name;
                 if (cellUpdateCells.isPlayerCell) {
                     name = this.playerNick;
                     if (this.ws && this.ws.includes("replay")) {
@@ -1810,8 +1810,11 @@
                     cellUpdateCells.targetNick = "";
                     cellUpdateCells.skin = null;
                 }
-                if (skin && !isEjected) {
-                    cellUpdateCells.skin = skin;
+                if (skin !== null && !isEjected) {
+                    /* Empty is an explicit server update; omitted fields leave the asset alone.
+                     * A local profile override remains authoritative until the profile changes. */
+                    if (cellUpdateCells._lmProfileSkin) cellUpdateCells._lmSrvSkin = skin;
+                    else cellUpdateCells.skin = skin || null;
                 }
                 /* LW Potion detection: server sends name="$potion" instead of a
                  * skin URL (saves bandwidth). Client assigns the image locally. */

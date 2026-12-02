@@ -96,6 +96,13 @@ function unitB(ctx, b, opts) {
 }
 /* the same, centred on (cx, cy), w x h (default 14142.1356) */
 const unit = (ctx, cx, cy, opts, w, h) => unitB(ctx, [cx - (w || W) / 2, cy - (h || W) / 2, cx + (w || W) / 2, cy + (h || W) / 2], opts);
+/* Actual handover state and step, without bringing unrelated renderer globals into this VM. */
+function loadEase(ctx) {
+    const a=v4src.indexOf('var _lmMbEase = {'), b=v4src.indexOf('\n};',a);
+    if(a<0||b<0)throw Error('missing ease state');
+    const constants=['LM_MB_NEW_SPEED','LM_MB_SPEED_MS'].map(n=>v4src.match(new RegExp('var '+n+' = [^;]+;'))[0]);
+    vm.runInContext(constants.concat(['_lmMbCellRadius','_lmMbSpeed','_lmMbTwinTol','lmMbHandoff'].map(v4Fn),v4src.slice(a,b+3)).join('\n'),ctx);
+}
 const ORI = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
 const near = (a, b, e) => Math.abs(a - b) <= (e || 1e-6);
 
@@ -557,11 +564,25 @@ for (const [d, vnr] of [[0, 0], [3, 2]]) {
     sp.updateCells(packet([{ id: 91, x: 4000, y: -500, size: 80 }]), 0);
     const cell = LM.indexedCells[91 + 2 * STEP];
     cell._lmVX = -0.5; cell._lmVY = 0.25;
+    loadEase(ctx);LM.time=sp.time;
+    const source={...cell,x:cell.x+12,y:cell.y-7,size:cell.size+3};
+    const base={x:cell.targetX,y:cell.targetY};
+    ctx.lmMbHandoff(source,cell);
+    const E=ctx._lmMbEase, e=E.at[0];
+    check('#95 real handoff captured position and size gaps',E.n===1&&near(e.x,12)&&near(e.y,-7)&&near(e.s,3));
+    const other={...cell,id:999,spectator:0,_lmSrc:0,_lmGen:1,x:0,y:0,startX:0,startY:0,targetX:0,targetY:0};
+    ctx.lmMbHandoff({...other,x:5,y:4},other);
     sp.setOrientation(-1, 1);
+    check('#95 source mirror transforms only its easing vector',near(e.x,-12)&&near(e.y,-7)&&near(e.s,3)&&near(E.at[1].x,5)&&near(E.at[1].y,4));
+    const rem=e.w/2;cell.x=cell.targetX;cell.y=cell.targetY;cell.size=cell.targetSize;
+    E.on(e.t+rem);
+    check('#95 next eased frame lands in mirrored place',near(cell.x,cell.targetX-6)&&near(cell.y,cell.targetY-3.5)&&near(cell.size,cell.targetSize+1.5));
     const v1 = [cell._lmVX, cell._lmVY];
     sp.setOrientation(-1, -1);
     const v2 = [cell._lmVX, cell._lmVY];
+    check('#95 second axis mirror turns remaining offset',near(e.x,-12)&&near(e.y,7));
     sp._lmApplyTransform(-1, -1, 2.5, 3);
+    check('#95 translation preserves relative offset and timing',near(e.x,-12)&&near(e.y,7)&&near(e.s,3)&&near(e.w,rem*2));
     const v3 = [cell._lmVX, cell._lmVY];
     check('mirror in x: velocity x turned round, y kept', near(v1[0], 0.5) && near(v1[1], 0.25), v1.join());
     check('mirror in y as well: velocity y turned round', near(v2[0], 0.5) && near(v2[1], -0.25), v2.join());
@@ -934,7 +955,15 @@ for (const [d, vnr] of [[0, 0], [3, 2]]) {
         u3.updateCells(packet([{ id: 31, x: raw[0], y: raw[1], size: 90 }, { id: 32, x: rawF[0], y: rawF[1], size: 11, food: true }]), 0);
         const early = LM.indexedCells[31 + 3 * STEP], pellet = LM.indexedCells[32 + 3 * STEP];
         const asCame = !!early && early.x === raw[0] && early.targetX === raw[0] && !!pellet && pellet.x === rawF[0];
+        loadEase(ctx);LM.time=placed.updateTime;
+        ctx.lmMbHandoff({...placed,x:placed.x+8,y:placed.y+5},placed);
+        ctx.lmMbHandoff({...early,x:early.x+6,y:early.y+4},early);
+        const E=ctx._lmMbEase, ep=E.at[0], ee=E.at[1];
+        /* Restore raw draw position for the existing border fixture; vectors remain active. */
+        placed.x=placed.targetX;placed.y=placed.targetY;early.x=early.targetX;early.y=early.targetY;
+        check('#95 Rotate Map fixture has active placed and unplaced ease records',E.n===2&&near(ep.x,8)&&near(ep.y,5)&&near(ee.x,6)&&near(ee.y,4));
         F._applyAbsoluteVnr(3);
+        check('#95 Rotate Map transforms placed easing only',near(ep.x,8)&&near(ep.y,-5)&&near(ee.x,6)&&near(ee.y,4));
         check('Rotate Map (flip y) with a unit whose new socket has no border yet: its cells stay as they came (not drawn positions, getX the identity)',
             asCame && early.x === raw[0] && early.y === raw[1] && early.startY === raw[1] && pellet.y === rawF[1], early && [early.x, early.y, early.startY, raw].join());
         check('  ... a placed unit\'s cell moved with the map: at its placement from raw under the flip', near(placed.targetX, u2.getX(Math.round(c2[0] + 2500)), 1e-6) &&

@@ -554,8 +554,9 @@ var _lmMbD2 = new Float64Array(2);
  * @param {boolean | 2} anyOrder
  * @param {boolean} keep
  * @param {number} [radius] the radius of cell (default _lmMbCellRadius(cell))
+ * @param {number} [at] alternative comparison time for retained own links only
  * @returns {boolean} */
-function _lmMbTwinTest(cell, other, anyOrder, keep, radius) {
+function _lmMbTwinTest(cell, other, anyOrder, keep, radius, at) {
     /* _cellsIdx -1: dropped from LM.cells without removeCell() (spawn gate, a dead main player
      * with a unit), so it is not drawn: the copies behind it stayed hidden for good */
     if (!other || other === cell || other.removed || other.isFood || other._cellsIdx === -1)
@@ -618,7 +619,7 @@ function _lmMbTwinTest(cell, other, anyOrder, keep, radius) {
             (_lmMbSizeNear(Number(nw.startSize), ro) || _lmMbSizeNear(Number(ol.startSize), rn))))
             return false;
     }
-    var a = _lmMbPosOf(cell, _lmMbPos), b = _lmMbPosOf(other, _lmMbPosB);
+    var a = _lmMbPosAt(cell, at === undefined ? _lmMbBuildT : at, _lmMbPos), b = _lmMbPosAt(other, at === undefined ? _lmMbBuildT : at, _lmMbPosB);
     var dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy;
     if (!Number.isFinite(d2))
         return false;
@@ -986,6 +987,17 @@ function lmMbLookLeave(cell) {
         l[i] = last;
         last._lmMbLookI = i;
     }
+}
+/* ClearOwned leaves the cell in the world. Remove only the local appearance
+ * override; normal removal/death fades still draw their existing skin. */
+function lmMbReleaseOwnLook(cell) {
+    if (cell._lmProfileSkin)
+        cell.skin = cell._lmSrvSkin !== undefined ? cell._lmSrvSkin : null;
+    cell._lmProfileSkin = false;
+    if (cell._lmSrvName !== undefined)
+        cell.targetNick = cell._lmSrvName || '';
+    if (cell._lmRawColor)
+        cell.color = cell._lmRawColor;
 }
 /* One place sets a piece's look: its colour, the look it keeps (_lmMbLook) and the look's age
  * together (the main parser set the look and its age without the colour: drawn in one colour,
@@ -1705,6 +1717,19 @@ function lmMbHandoff(from, to) {
 var _lmMbEase = {
     at: [],
     n: 0,
+    /* The handover is a displacement, not a point. Only the linear part
+     * of a coordinate change applies; size and interpolation time stay put. */
+    reproject: function (kx, ky, accept) {
+        if (!Number.isFinite(kx) || !Number.isFinite(ky) || (kx === 1 && ky === 1))
+            return;
+        for (var i = 0; i < this.n; i++) {
+            var e = this.at[i], c = e.c;
+            if (!c || c.removed || c.updateTime !== e.u || !accept(c))
+                continue;
+            e.x *= kx;
+            e.y *= ky;
+        }
+    },
     on: function (now) {
         var E = _lmMbEase;
         for (var i = 0; i < E.n; i++) {
@@ -2450,6 +2475,63 @@ function _lmMbEatHeld(tw, LM) {
         !!LM.removedCells && LM.removedCells[tw._removedIdx] === tw) ||
         LM.time - tw._lmEatenT < LM_MB_EAT_HOLD_MS);
 }
+/* #95: frame-time extrapolation of two recent velocity samples may disagree
+ * although the established own-cell pair agrees at the latest packet time.
+ * Only continue an existing link between P1 and a live played unit. Never
+ * discover a match this way, extend a static offset, or change ordinary reach. */
+function _lmMbKeepOwnMotion(cell, own, radius) {
+    var LM = window.legendmod;
+    if (!LM || !LM.integrity || LM.serverType !== 'agario' || !LM.play || !LM.socket || LM.socket.readyState !== 1 ||
+        !cell._lmMbTwin || cell._lmMbTwin !== own || cell._lmMbAmb || own.removed || own.invisible ||
+        !(_lmMbFeeds(cell) && _lmMbFeeds(own)))
+        return false;
+    var mine = cell.spectator > 0 ? cell.spectator : 0, theirs = own.spectator > 0 ? own.spectator : 0;
+    if (!!mine === !!theirs)
+        return false;
+    var main = mine ? own : cell, secondary = mine ? cell : own;
+    var sp = null, sps = window.spects;
+    for (var i = 0; sps && i < sps.length; i++)
+        if (sps[i] && sps[i].number === secondary.spectator) {
+            sp = sps[i];
+            break;
+        }
+    if (!sp || !sp.player || sp.active !== true || !sp.integrity || !sp.socket || sp.socket.readyState !== 1 ||
+        !lmMbUnitValid(sp) || typeof sp._lmFeedOk !== 'function' || !sp._lmFeedOk() ||
+        main._lmGen !== LM._connectSeq || secondary._lmGen !== sp.connectionGeneration ||
+        LM.indexedCells[cell.id] !== cell || LM.indexedCells[own.id] !== own)
+        return false;
+    if (theirs ? !_lmMbOwnLive(own) : (!own.isPlayerCell || !(LM._playerCellIDSet ? LM._playerCellIDSet.has(own.id) : LM.playerCellIDs && LM.playerCellIDs.indexOf(own.id) !== -1)))
+        return false;
+    if (!cell._lmSrvName || cell._lmSrvName !== own._lmSrvName ||
+        (cell.accID && own.accID && cell.accID !== own.accID) || !_lmMbSameCell(cell, own))
+        return false;
+    var t1 = cell.updateTime, t2 = own.updateTime, now = _lmMbBuildT;
+    if (!(t1 > 0 && t2 > 0 && t1 !== t2 && now >= t1 && now >= t2 && now - Math.min(t1, t2) <= LM_MB_SIZE_LAG_MS) ||
+        cell._lmVelocityAt !== t1 || own._lmVelocityAt !== t2 ||
+        !Number.isFinite(cell._lmVX) || !Number.isFinite(cell._lmVY) || !Number.isFinite(own._lmVX) || !Number.isFinite(own._lmVY) ||
+        !(_lmMbSpeed(cell) + _lmMbSpeed(own) > 0) ||
+        !(_lmMbSizeNear(cell.startSize, radius) && _lmMbSizeNear(own.startSize, _lmMbCellRadius(own))))
+        return false;
+    var p = _lmMbPosOf(cell, _lmMbPos), q = _lmMbPosOf(own, _lmMbPosB), ax = p.x, ay = p.y, bx = q.x, by = q.y;
+    var dx = ax - bx, dy = ay - by, d2 = dx * dx + dy * dy, tol = _lmMbTwinTol(radius, cell, own);
+    if (!(d2 <= 4 * tol * tol) || !_lmMbTwinTest(cell, own, false, false, radius, Math.max(t1, t2)))
+        return false;
+    /* Both directions must be free of other compatible current observations.
+     * The existing index and comparator handle this; no persistent registry. */
+    var reach = Math.sqrt(d2) + 1.5 * _lmMbTwinReach(radius, _lmMbReachSpeed(cell));
+    _lmMbQ[0] = ax;
+    _lmMbQ[1] = ay;
+    _lmMbQ[2] = reach;
+    if (_lmMbNearest(_lmMbAll, cell, theirs, -1, 2, false, own))
+        return false;
+    _lmMbQ[0] = bx;
+    _lmMbQ[1] = by;
+    _lmMbQ[2] = reach;
+    if (_lmMbNearest(_lmMbAll, own, mine, -1, 2, true, cell))
+        return false;
+    _lmMbD2[0] = d2;
+    return true;
+}
 /** the copy drawn instead of this cell this frame (null: this one is drawn; see the comment at the top)
  * @param {LmCell | null | undefined} cell
  * @returns {LmCell | null} */
@@ -2488,7 +2570,8 @@ function lmMultiboxPositionTwin(cell) {
     var kept = false, bd = -1;
     /* not for a copy whose player was not known (searched again, so it is one to one once the
      * two players' cells are apart) */
-    if (cell._lmMbTwin && !cell._lmMbAmb && _lmMbTwinTest(cell, cell._lmMbTwin, false, true)) {
+    if (cell._lmMbTwin && !cell._lmMbAmb && (_lmMbTwinTest(cell, cell._lmMbTwin, false, true) ||
+        _lmMbKeepOwnMotion(cell, cell._lmMbTwin, radius))) {
         best = cell._lmMbTwin;
         kept = true;
         bd = _lmMbD2[0];

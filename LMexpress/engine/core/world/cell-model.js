@@ -463,6 +463,8 @@
         this._lmEaten = this._lmEatenT = this._lmJellyFromSrc = this._lmJellyFromGen = this._lmJellyFromRaw = /** @type {any} */ (undefined);
         /* the own cell a main copy stands for this frame (lmOwnProxy) and the physical cell's key (lmCellIdentity) */
         this._lmOwnProxy = this._lmCanonId = /** @type {any} */ (undefined);
+        /* A retired proxy keeps appearance values only, never its live owner. */
+        this._lmFadeLook = /** @type {{skin: string | null, targetNick: string, color: string | null, _lmProfileSkin: boolean | undefined, isPlayerCell: boolean, isPlayerCellMulti: boolean, bodyColor: string | null} | null} */ (null);
         /* and the drawing's caches (nick and chat textures, colour, virus path and sound, effects) */
         this._lmNickW = this._lmNickH = this._lmNickR = this._lmNickS = this._lmNickT = this._lmNickQ = this._lmFbNick = this._lmFbKey = /** @type {any} */ (undefined);
         this._lmChatAt = this._lmChatW = this._lmChatH = this._lmChatDy = /** @type {any} */ (undefined);
@@ -638,6 +640,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             this._lmEaten = this._lmEatenT = this._lmJellyFromSrc = this._lmJellyFromGen = this._lmJellyFromRaw = undefined;
             /* a new cell: not the old one's physical cell (lmCellIdentity) */
             this._lmOwnProxy = this._lmCanonId = undefined;
+            this._lmFadeLook = null;
 
             return this;
         };
@@ -1482,6 +1485,18 @@ window.ogarbasicassembly = ogarbasicassembly;
                     window.spects && window.spects.length) {
                     this._lmMbGoneT = _lmMbGoneT = LM.time || 1;
                 }
+                /* _lmOwnProxy is a frame-scoped live relation. A removed body can
+                 * fade for several frames, outside the live proxy-reset pass. Keep
+                 * only the previously valid appearance; do not retain its owner,
+                 * change protocol identity, or make it a player cell. */
+                var fadeProxy = this._lmOwnProxy;
+                if (fadeProxy && typeof _lmMbOwnLive === 'function' && _lmMbOwnLive(fadeProxy) &&
+                    LM.indexedCells[fadeProxy.id] === fadeProxy) {
+                    this._lmFadeLook = { skin: fadeProxy.skin, targetNick: fadeProxy.targetNick,
+                        color: fadeProxy.color, _lmProfileSkin: fadeProxy._lmProfileSkin,
+                        isPlayerCell: true, isPlayerCellMulti: true,
+                        bodyColor: lmOwnBodyColor(this) || fadeProxy.color };
+                }
                 if (
                     this._removedIdx == null ||
                     this._removedIdx < 0 ||
@@ -1495,6 +1510,8 @@ window.ogarbasicassembly = ogarbasicassembly;
                     );
                 }
             }
+
+            if (this._lmOwnProxy) this._lmOwnProxy = null;
 
 
             /*
@@ -2780,7 +2797,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                         if (lmSkinsShown() && !this.isEjected) {
                             /* getCustomSkin in two steps: the key also names the video skin below */
                             /* a main copy drawn for a unit's own cell: that cell's skin (_lmOwnProxy) */
-                            var _lmLk = this._lmOwnProxy || this;
+                            var _lmLk = this._lmOwnProxy || this._lmFadeLook || this;
                             /* MB-R02: a profile skin set by the owner prevents nick-based
                              * resolution from overwriting it (matches the WebGL guard). */
                             var _lmOwnKey = (_lmLk._lmProfileSkin && !_lmLk.skin) ? null : application.customSkinKey(_lmLk.targetNick, _lmLk.color, _lmLk.skin, false, !!(_lmLk.isPlayerCell || _lmLk.isPlayerCellMulti));
@@ -2835,8 +2852,8 @@ window.ogarbasicassembly = ogarbasicassembly;
 
                         /* the own colour is drawn, not written into the cell (as WebGL does): with
                          * "my custom colour" turned off the cell shows its server colour again */
-                        var _lmBodyColor = this.color;
-                        if (lmOwnColorPlaying()) {
+                        var _lmBodyColor = this._lmFadeLook ? this._lmFadeLook.bodyColor || this.color : this.color;
+                        if (!this._lmFadeLook && lmOwnColorPlaying()) {
                             if (this.isPlayerCell || this.isPlayerCellMulti || this._lmOwnProxy) {
                                 _lmBodyColor = lmOwnBodyColor(this) || _lmBodyColor;
                             }

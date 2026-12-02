@@ -17,7 +17,10 @@
         _lmClearOwned() {
             if (this.playerCells) {
                 for (var _lmCo = 0; _lmCo < this.playerCells.length; _lmCo++) {
-                    if (this.playerCells[_lmCo]) this.playerCells[_lmCo].isPlayerCell = false;
+                    var ownCell = this.playerCells[_lmCo];
+                    if (!ownCell) continue;
+                    if (!ownCell.removed) lmMbReleaseOwnLook(ownCell);
+                    ownCell.isPlayerCell = false;
                 }
             }
             this.playerCells = lmIdxClear(this.playerCells, '_playerIdx');

@@ -1360,6 +1360,36 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
     }
 }
 
+/* #95: a retained owned twin at the latest packet time, but the two velocity
+ * estimates diverge when extrapolated to a later render frame. */
+for (const mode of ['skew','static','competitor','other-competitor','generation','size','expired','different-name','different-account','unverified','legacy','missing-speed','p1']) {
+    const ctx=proven(env(1)), LM=ctx.window.legendmod, sp=ctx.window.spects[0];
+    Object.assign(LM,{integrity:true,serverType:'agario',play:true,_connectSeq:1,socket:{readyState:1},playerCellIDs:[]});
+    Object.assign(sp,{integrity:true,active:true,socket:{readyState:1},_lmFeedOk:()=>true});
+    const p1=mode==='p1', own=cell({spectator:p1?0:1,isPlayerCell:true,isPlayerCellMulti:!p1,_lmGen:1,_lmSrvName:'Profile #8',size:30,targetSize:30,startSize:30,skin:'',_lmProfileSkin:true,targetX:1000,targetY:1000,updateTime:980,_lmVelocityAt:980,_lmVX:.05});
+    if(p1) LM.playerCellIDs.push(own.id);else adopt(ctx,own);
+    const copy=cell({spectator:p1?1:0,_lmGen:1,_lmSrvName:'Profile #8',size:30,targetSize:30,startSize:30,skin:'diagnostic.png',x:1000,targetX:1000,targetY:1000,updateTime:980,_lmVelocityAt:980,_lmVX:.05});
+    const cells=[own,copy];LM.time=980;run(cells,1,ctx);
+    check('#95 '+mode+': established twin',copy.invisible&&copy._lmMbTwin===own);
+    ctx.window.multiboxPlayerEnabled=1;
+    LM.time=1099;copy.updateTime=1000;copy._lmVelocityAt=1000;copy._lmVX=.6;copy.targetX=1000;ctx._lmMbPktRev++;
+    if(mode==='static'){copy._lmVX=own._lmVX=0;copy.targetX=1018;}
+    if(mode==='competitor')cells.push(cell({spectator:copy.spectator,_lmGen:1,_lmSrvName:'Profile #8',size:30,targetSize:30,x:1005,targetX:1005,targetY:1000}));
+    if(mode==='other-competitor')cells.push(cell({spectator:own.spectator,_lmGen:1,_lmSrvName:'Profile #8',size:30,targetSize:30,x:1058,targetX:1058,targetY:1000}));
+    if(mode==='generation')copy._lmGen=0;
+    if(mode==='different-account'){own.accID=123;copy.accID=456;}
+    if(mode==='legacy')LM.serverType='private';
+    if(mode==='missing-speed')copy._lmVelocityAt=0;
+    if(mode==='size')copy.targetSize=copy.size=40;
+    if(mode==='expired')LM.time=1100;
+    if(mode==='different-name')copy._lmSrvName='Other';
+    if(mode==='unverified')sp._lmFeedOk=()=>false;
+    run(cells,1,ctx);
+    const keep=mode==='skew'||mode==='p1';
+    check('#95 '+mode+': '+(keep?'retain supported twin':'do not extend unsupported twin'),keep?copy.invisible&&copy._lmMbTwin===own:copy._lmMbTwin!==own||!copy.invisible);
+    if(mode==='competitor')check('#95 competing observation remains represented',drawn(cells)>=2);
+    if(keep){check('#95 '+mode+': no appearance or packet mutation',own.skin===''&&own._lmProfileSkin===true&&copy.skin==='diagnostic.png'&&copy.targetX===1000&&copy._lmVX===.6);LM.time=1200;run(cells,1,ctx);check('#95 '+mode+': retained link expires without another packet',!copy.invisible);}
+}
 if (failed) {
     console.log(failed + ' check(s) failed');
     process.exit(1);

@@ -2185,6 +2185,13 @@
                 var n = c._lmSrc > 0 ? c._lmSrc : (c.spectator > 0 ? c.spectator : 0);
                 return n > 0 && Object.prototype.hasOwnProperty.call(unplaced, n) && c._lmGen === unplaced[n];
             };
+            /* Transform outstanding handover displacements on exactly the placed cells
+             * whose positions are flipped below. Unplaced cells still use raw coordinates. */
+            if (typeof _lmMbEase !== 'undefined' && typeof _lmMbEase.reproject === 'function') {
+                _lmMbEase.reproject(xFlipped ? -1 : 1, yFlipped ? -1 : 1, function (cell: LmCell) {
+                    return !isUnplaced(cell) && !!legendmod.indexedCells && legendmod.indexedCells[cell.id] === cell;
+                });
+            }
             /* the jelly perimeter (its points and the centre of its last step) is drawn too:
              * left, the next step laid it out and dented it at the old place */
             /** @param {{ points?: ({ x: number, y: number } | null)[] | null, _lmJellyCX?: number, _lmJellyCY?: number }} c a cell (its jelly points) */

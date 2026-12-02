@@ -2417,6 +2417,7 @@ function death(o) {
     ctx.window = ctx;
     vm.createContext(ctx);
     vm.runInContext(v4.slice(a, b), ctx);
+    vm.runInContext(block(v4, 'function lmMbReleaseOwnLook(') || '', ctx);
     vm.runInContext('var legendmod = window.legendmod = { play: false, ws: "wss://x", multiBoxPlayerExists: true, playerCellsMulti: [], cells: [], foodMulti: [], viruses: [], indexedCells: {}, removedCells: [], selectBiggestCell: false };\n' +
         'var defaultmapsettings = window.defaultmapsettings = { mbAutoRespawn: false, mbSwitchAfterDeath: true };\n' +
         'var application = window.application = { showMenu() { }, hideMenu() { }, mbSlots: [0, 1], selectedOldProfile: 0 };\n' +
@@ -2753,6 +2754,7 @@ function death(o) {
     ctx.window = ctx;
     vm.createContext(ctx);
     vm.runInContext(v4.slice(a, b), ctx);
+    vm.runInContext(block(v4, 'function lmMbReleaseOwnLook(') || '', ctx);
     vm.runInContext('var legendmod = window.legendmod = { play: false, ws: "wss://x", multiBoxPlayerExists: true, playerCellsMulti: [], cells: [], foodMulti: [], viruses: [], indexedCells: {}, removedCells: [], selectBiggestCell: false };\n' +
         'var defaultmapsettings = window.defaultmapsettings = { mbAutoRespawn: false, mbSwitchAfterDeath: true };\n' +
         'var application = window.application = { showMenu() { }, hideMenu() { }, mbSlots: [0, 1], selectedOldProfile: 0 };\n' +

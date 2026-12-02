@@ -2824,7 +2824,7 @@ class Spect {
                 /* ClearOwned, as on the main connection (packet-dispatcher): which cells are ours is
                  * forgotten, the world stays (ClearAll is 18). A reset, not a death (_lmOwnLost). */
                 if (this.player) {
-                    this._lmOwnClear();
+                    this._lmOwnClear(true);
                     this._lmWorldReset();
                 }
                 break;
@@ -3548,6 +3548,13 @@ class Spect {
         /* velocity (units per ms, used to extrapolate between packets) follows the linear
          * part of the map only: a flip negates it, a scale scales it, a shift leaves it */
         var kvx = mapX(1) - mapX(0), kvy = mapY(1) - mapY(0);
+        if (typeof _lmMbEase !== 'undefined' && typeof _lmMbEase.reproject === 'function') {
+            var source = this.number;
+            _lmMbEase.reproject(kvx, kvy, function (cell) {
+                return (cell._lmSrc === source || cell.spectator === source) &&
+                    (cell._lmGen === undefined || cell._lmGen === gen);
+            });
+        }
         this._lmForEachUnitCell(function (cell) {
             /* a cell of an earlier socket (its removal fade) was drawn under that socket's
              * transform, not this one's: it keeps its drawn place until the fade ends */
@@ -4499,7 +4506,7 @@ class Spect {
                 legendmod.indexedCells[idKey !== null ? idKey : '' + id] = cell;
             }
 
-            if (name) {
+            if (flags & 8) {
                 cell.targetNick = name;
                 /* the server's name (copies on other connections are compared by it) */
                 cell._lmSrvName = name;
@@ -4570,9 +4577,15 @@ class Spect {
             if (this.player || cell.isPlayerCell || cell.isPlayerCellMulti) {
                 cell.invisible = false;
             }
-            /* the unit's own cells keep its profile skin (see lmPreloadUnitSkin) */
-            if (skin && !cell._lmProfileSkin) {
-                cell.skin = skin;
+            /* Ownership can be adopted before this record's skin is applied.
+             * Keep the actual server asset even while a profile overrides it;
+             * an empty field clears it, an omitted field leaves it unchanged. */
+            if (skin !== null) {
+                if (cell._lmOwner === this && cell.isPlayerCell) {
+                    cell._lmSrvSkin = skin;
+                    var skinProfile = typeof profiles !== 'undefined' && profiles ? profiles[lmUnitProfileIdx(this)] : null;
+                    if (!skinProfile || !skinProfile.skinURL) cell.skin = skin;
+                } else if (!cell._lmProfileSkin) cell.skin = skin;
             }
             if (extendedFlags & 4) {
                 accountID = view.readUInt32LE(offset);
@@ -4960,13 +4973,15 @@ class Spect {
 
     /* All own cells and ids go (ClearAll, flush, closed socket): also cells the world dropped
      * without removeCell() (the main connection's flush), O(own cells) */
-    _lmOwnClear() {
+    /** @param {boolean} [keepWorld] ClearOwned, not a world flush. */
+    _lmOwnClear(keepWorld) {
         const own = this.getOwnPlayerCells(), idx = lmSpectIdx();
         for (let i = own.length - 1; i >= 0; i--) {
             const c = own[i];
             if (!c) continue;
             if (c._lmOwner === this) c._lmOwner = null;
-            /* MB-R34 & ClearOwned (opcode 20): keep cell in world cleanly stripped of unit ownership. */
+            /* ClearOwned keeps this cell live, without its former profile appearance. */
+            if (keepWorld && !c.removed) lmMbReleaseOwnLook(c);
             this._lmClearOwnFlags(c);
             c._lmOwnIdx = -1;
             if (legendmod.playerCellsMulti) idx.remove(legendmod.playerCellsMulti, c, '_playerMultiIdx');

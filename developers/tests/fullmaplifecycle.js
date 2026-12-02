@@ -1428,5 +1428,42 @@ now = load(); G = groups();
     }
 }
 
+/* #95: a provisional own proxy is drawn, then its main observation leaves.
+ * The retired visual must not follow the live owner's later appearance. */
+{
+    const fn=n=>{const a=src.indexOf('\nfunction '+n+'(');if(a<0)throw Error(n);return src.slice(a+1,src.indexOf('\n}\n',a)+3);};
+    vm.runInContext(['lmMbUnitValid','lmOwnColorPlaying','lmOwnBodyColor'].map(fn).join('\n'),g);
+    const saved=g.window.spects;
+    /* The same selection expressions used by cell.paint, before texture lookup. */
+    const look=src.match(/var _lmLk = [^;]+;/)[0], key=src.match(/var _lmOwnKey = [^;]+;/)[0], body=src.match(/var _lmBodyColor = [^;]+;/)[0];
+    const paintLook=vm.runInContext('(function(application){'+look+key+body+'return {key:_lmOwnKey,body:_lmBodyColor};})',g);
+    for(const mode of ['valid','old-generation','removed-owner']){
+        LM.cells=[];LM.removedCells=[];LM.indexedCells={};LM.playerCellsMulti=[];
+        LM.mapMinX=LM.mapMinY=-7071;LM.mapMaxX=LM.mapMaxY=7071;
+        const u={number:1,player:true,connectionGeneration:1,_lmOwnsId:id=>id===4294967296+701,_lmFeedOk:()=>false,transformReady:()=>false,_lmOwnCellVote:()=>{}};
+        g.window.spects=[u];
+        const mk=(id,sp,x,o)=>Object.assign({id,spectator:sp,x,y:-900,targetX:x,targetY:-900,size:80,targetSize:80,color:'#224466',_lmRawColor:'#224466',_lmSrvName:'U',targetNick:'U',skin:'other.png',isFood:false,isVirus:false,isEjected:false,isPlayerCell:false,isPlayerCellMulti:false,removed:false,invisible:false,redrawed:0,_lmVX:0,_lmVY:0,_lmGen:1,removeCell:g._removeCell},o);
+        const own=mk(4294967296+701,1,-5000,{_lmOwner:u,isPlayerCell:true,isPlayerCellMulti:true,color:'#123456',skin:'',_lmProfileSkin:true,targetNick:'Own',_cellsIdx:0});
+        const px=mk(701,0,5000,{_cellsIdx:1});
+        LM.cells=[own,px];LM.indexedCells[own.id]=own;LM.indexedCells[px.id]=px;LM.playerCellsMulti=[own];
+        g._lmMbPktRev++;frame(now+10000);
+        check('#95 '+mode+': actual provisional proxy established',own.invisible&&px._lmOwnProxy===own&&!px.invisible);
+        if(mode==='old-generation')u.connectionGeneration++;
+        if(mode==='removed-owner')own.removed=true;
+        if(mode==='valid'){g.defaultmapsettings.myCustomColor=true;g.ogarcopythelb={color:'#445566'};}
+        px.removeCell(false);
+        check('#95 '+mode+': retired visual has no live proxy reference',LM.removedCells.includes(px)&&!px._lmOwnProxy);
+        if(mode==='valid'){
+            own.skin='changed.png';own.color='#abcdef';own.targetNick='Changed';own._lmProfileSkin=false;
+            check('#95 fade preserves prior appearance without following owner',px._lmFadeLook&&px._lmFadeLook.skin===''&&px._lmFadeLook.color==='#123456'&&px._lmFadeLook.targetNick==='Own'&&px._lmFadeLook._lmProfileSkin===true);
+            g.ogarcopythelb.color='#ffffff';let calls=0;
+            const appearance=paintLook.call(px,{customSkinKey:()=>{calls++;return 'unrelated.png';}});
+            check('#95 retired proxy paint keeps skinless guard and original effective body colour',appearance.key===null&&appearance.body==='#445566'&&calls===0);
+            g.defaultmapsettings.myCustomColor=false;
+        }else check('#95 '+mode+': invalid proxy cannot supply fade appearance',!px._lmFadeLook);
+        check('#95 '+mode+': retirement never adopts proxy as a player',!px.isPlayerCell&&!px.isPlayerCellMulti&&!px._lmOwner&&px._lmSrvName==='U'&&px.skin==='other.png');
+    }
+    g.window.spects=saved;LM.cells=[];LM.removedCells=[];LM.playerCellsMulti=[];LM.indexedCells={};
+}
 console.log(failed ? failed + ' FAILED' : 'all passed');
 process.exit(failed ? 1 : 0);
