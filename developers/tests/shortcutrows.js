@@ -120,20 +120,20 @@ check('script command without a clan tag: nothing sent, a warning', sent.length 
 
 /* 4. the receiving side */
 const msgEl = node('msg-line');
-ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=Team5&?do=', 'Bob', msgEl);
+ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=Team5&?do=', 'Bob', msgEl, true);
 check('Team5: the team board shows the laugh banner, the command line leaves the chat', /icogeneral\.gif/.test(node('#top5-hud').cssv['background-image'] || '') && msgEl.removed);
 let t0 = toasts.length;
-ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=NamePerm&?do=', 'Bob', node('m2'));
+ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=NamePerm&?do=', 'Bob', node('m2'), true);
 check('NamePerm: a toast asks first', toasts.length === t0 + 1 && /Bob/.test(toasts[t0].msg));
 toasts[t0].el.find('.btn.btn-sm.btn-primary.btn-play.btn-do-NamePerm').click();
 check('NamePerm accepted: the nick becomes the sender\'s and Play is pressed', node('#nick').v === 'Bob' && submits === 1, node('#nick').v + ' ' + submits);
 t0 = toasts.length;
-ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=dTroll2&?do=', 'Bob', node('m3'));
+ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=dTroll2&?do=', 'Bob', node('m3'), true);
 let err = '';
 try { toasts[t0].el.find('.btn.btn-sm.btn-primary.btn-play.btn-do-troll').click(); } catch (e) { err = e.message; }
 check('Troll on Death accepted: troll sound and backgrounds, no playSound needed', !err && audio.length === 1 && /troll1\.mp3$/.test(audio[0]) && /giphy/.test(node('#leaderboard-hud').cssv['background-image'] || ''), err || audio.join());
 node('#message-box').cssv.display = 'none'; node('#clantag').v = 'LM'; submits = 0;
-ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=Hello&?do=', 'Bob', node('m4'));
+ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=Hello&?do=', 'Bob', node('m4'), true);
 check('Hello: renamed to Hello Team, then the own nick back, Play pressed twice', node('#nick').v === 'Bob' && submits === 2, node('#nick').v + ' ' + submits);
 
 /* 5. admin row: disconnect buttons type their line; a teammate without the clan symbol gets the toast */
@@ -144,7 +144,7 @@ ctx.AdminRights = 1;
 ctx.disconnect2min(); ctx.disconnectnow();
 check('disconnect in 2 minutes / now type their command line', typed.includes('https://agar.io/sip=151.80.91.73:1511&?do=&?com=EU-London') && typed.includes('https://agar.io/sip=151.80.91.73:1511&?do=&?com=RU-Russia'), typed.join(' '));
 const t2 = toasts.length; node('#nick').v = 'Bob';
-ctx.MsgCommands1('https://agar.io/sip=151.80.91.73:1511&?do=&?com=EU-London', 'Admin', node('m5'));
+ctx.MsgCommands1('https://agar.io/sip=151.80.91.73:1511&?do=&?com=EU-London', 'Admin', node('m5'), true);
 check('a teammate gets the reconnect toast', toasts.length === t2 + 1 && /asksReconnect/.test(toasts[t2].msg));
 const t2b = toasts.length; const m5b = node('m5b');
 ctx.MsgCommands1('https://agar.io/sip=151.80.91.73:1511&?do=&?com=EU-London', 'Admin', m5b, false);
@@ -156,7 +156,7 @@ ctx.application.calculateMapSector = () => 'C3';
 const t3 = toasts.length;
 ctx.MsgCommands1('[DosAttack]100,200[/DosAttack]', 'Eve', node('m6'), false);
 check('a line not from the team (AgarTool, replay) draws no commander target', !ctx.legendmod.drawCommander2 && toasts.length === t3);
-ctx.MsgCommands1('[DosAttack]100,200[/DosAttack]', 'Bob', node('m7'));
+ctx.MsgCommands1('[DosAttack]100,200[/DosAttack]', 'Bob', node('m7'), true);
 check('a team line draws it with its toast', ctx.legendmod.drawCommander2 === true && ctx.targetingLeadX === 100 && toasts.length === t3 + 1);
 
 /* 7. the Script commands (Legend.Mod&?player=..&?com=..): team lines only, as [Dos*] */
@@ -232,7 +232,7 @@ ctx.LM.boot.bindEvents();
     const hab = node('#HideAllBthn');
     const yes = () => {
         const t = toasts.length;
-        ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=HideAll&?do=', 'Bob', node('m10-' + t));
+        ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=HideAll&?do=', 'Bob', node('m10-' + t), true);
         if (toasts[t]) toasts[t].el.find('.btn.btn-sm.btn-primary.btn-play.btn-do-hideall').click();
     };
     yes();
@@ -626,5 +626,11 @@ console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
     check('chat embed: late-loaded owner used and tag remains escaped', called >= 2 && toasts[toasts.length - 1].msg.includes('&lt;b&gt;team&lt;/b&gt;'));
     ctx.LM.utils.escapeHtml = original;
     ctx.open = savedOpen;
+}
+{
+    const before = toasts.length;
+    const unclassified = node('unclassified-command');
+    ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=NamePerm&?do=', 'Bob', unclassified);
+    check('unknown direct caller cannot authorize a team-only command', toasts.length === before && unclassified.removed);
 }
 process.exit(failed ? 1 : 0);

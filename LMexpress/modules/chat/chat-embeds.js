@@ -44,7 +44,7 @@
 
     /** Process incoming Legend Mod chat shortcodes ([url], [tag], [yut], [discord], Legend.Mod, [Dos*]).
      *  trusted: false = the line is not from the team (an AgarTool chat line, a replayed line);
-     *  the chat observer passes it (_lmTeamLine), direct callers leave it out.
+     *  only explicit true from a known team input path permits team-only actions.
      *  @param {string} MSGCOMMANDS @param {string} MSGNICK
      *  @param {any} MSGEL the line's jQuery element (jQuery is untyped) @param {boolean} [trusted] */
     function MsgCommands1(MSGCOMMANDS, MSGNICK, MSGEL, trusted) {
@@ -122,7 +122,7 @@
              * [Dos*]; a line not from the team (AgarTool, a replay) changed the team board and
              * asked to take a nick, hide everything or troll */
             /* the raw command line leaves the chat either way */
-            if (trusted === false) { _lmRemoveCmdMsg(); return; }
+            if (trusted !== true) { _lmRemoveCmdMsg(); return; }
             window.playerMsg  =window.getParameterByName('player', MSGCOMMANDS);
             window.commandMsg = window.getParameterByName('com', MSGCOMMANDS);
             window.otherMsg   = window.getParameterByName('do', MSGCOMMANDS);
@@ -188,7 +188,7 @@
         } else if (MSGCOMMANDS.includes('https://agar.io/sip=151.80.91.73:1511')) {
             /* the admin's reconnect: team lines only, as the Script commands (a replayed or
              * AgarTool line asked to reconnect); the raw line leaves the chat either way */
-            if (trusted === false) { _lmRemoveCmdMsg(); return; }
+            if (trusted !== true) { _lmRemoveCmdMsg(); return; }
             window.commandMsg = window.getParameterByName('com', MSGCOMMANDS);
             window.otherMsg   = window.getParameterByName('do', MSGCOMMANDS);
             _lmRemoveCmdMsg();
@@ -213,7 +213,7 @@
                 if ($('#nick').val().includes(item.nickFlag) == false) _lmRemoveCmdMsg();
                 /* team mates only (as Hello): a line not from the team (AgarTool, a replay) drew a
                  * commander target and its toast */
-                if (trusted === false) return;
+                if (trusted !== true) return;
                 var coords = /** @type {string} */ (MSGCOMMANDS.split('[' + item.tag + ']').pop()).split('[/' + item.tag + ']')[0].split(',');
                 if (!isFinite(parseFloat(coords[0])) || !isFinite(parseFloat(coords[1]))) return;
                 window.targetingLeadclientX = coords[0];
@@ -315,17 +315,6 @@
         }
     }
 
-    /* A chat line from the team: our own line (no mute button), the Legend Mod relay (its room is the
-     * clan tag; ids below 0x40000000) or game-server chat (ids from serverChatUserId; with a clan tag
-     * only team chat and official lines are shown). Not: AgarTool chat ('at:' ids), replayed lines. */
-    /** @param {any} $el the line's jQuery element (jQuery is untyped) */
-    function _lmTeamLine($el) {
-        if ($el.attr('data-lm-rp') != null) return false;
-        if (typeof window.lmReplayActive === 'function' && window.lmReplayActive()) return false;
-        var id = $el.find('.mute-user').first().attr('data-user-id');
-        return id == null || /^\d+$/.test(String(id));
-    }
-
     /** Watch #toast-container and #chat-box via MutationObserver for shortcode processing. */
     function initEmbedObserver() {
         if (window._lmEmbedObserverInit) return;
@@ -347,13 +336,17 @@
                 var $el = $(list[i]);
                 if (!$el.closest(document.documentElement).length) continue;
                 var isToast = $el.is('.toast');
-                var msgEl = isToast ? $el : $el.find('.message-text').first();
+                var msgEl = $el.find('.message-text[data-lm-chat-source]').first();
                 if (!msgEl.length || msgEl.attr('data-lm-done')) continue;
-                window.MSGCOMMANDS = msgEl.text();
-                window.MSGNICK = $el.find('.message-nick').first().text().replace(': ', '');
-                if (!window.MSGCOMMANDS) continue;
+                var source = msgEl.attr('data-lm-chat-source');
                 msgEl.attr('data-lm-done', '1');
-                try { MsgCommands1(window.MSGCOMMANDS, window.MSGNICK, msgEl, _lmTeamLine($el)); }
+                /* Do not interpret normal notifications, nicknames, historical or replayed chat. */
+                if (source !== 'team' && source !== 'public') continue;
+                if (typeof window.lmReplayActive === 'function' && window.lmReplayActive()) continue;
+                window.MSGCOMMANDS = msgEl.text();
+                window.MSGNICK = $el.find('.message-nick').first().text().replace(/: $/, '');
+                if (!window.MSGCOMMANDS) continue;
+                try { MsgCommands1(window.MSGCOMMANDS, window.MSGNICK, isToast ? $el : msgEl, source === 'team'); }
                 catch (e) { console.warn('[LM] chat command failed:', e); }
             }
         }

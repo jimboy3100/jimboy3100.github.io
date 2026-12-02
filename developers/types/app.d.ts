@@ -56,7 +56,7 @@ interface LmApplication {
     parseEmoticons(string: string): string;
     /* caseof: 101 chat, 102 command; plId: the sender's chat id (0: none; null: our own line before the
      * relay gave us an id, equal to playerID); unnamed / srvName: see the method */
-    displayChatMessage(time: string, caseof: number, plId: LmChatUserId | null, msg: string, unnamed?: string | null, srvName?: string | null): void;
+    displayChatMessage(time: string, caseof: number, plId: LmChatUserId | null, msg: string, unnamed?: string | null, srvName?: string | null, teamCommand?: boolean): void;
     /* users: chat id -> nick; activeUser: the toast title; html: the button classes; isMute: its label */
     displayUserList(users: Record<string, string>, activeUser: string, html: string, isMute: string, o: LmToastType): void;
     displayChatActiveUsers(): void;

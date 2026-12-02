@@ -89,7 +89,7 @@
                 !LM.chatableServer ||
                 (!legendmod.integrity && $("#clantag").val() !== "")
             ) {
-                this.displayChatMessage(time, msgType, playerID, msg);
+                this.displayChatMessage(time, msgType, playerID, msg, null, null, !!this.lastSentClanTag && this.lastSentClanTag === $("#clantag").val());
             }
         },
         readChatMessage(t) {
@@ -120,11 +120,11 @@
                     if (!_lmNickMuted && !pattern.test(_lmTxt) && !pattern2.test(_lmTxt) && !msg.includes(pattern3)) {
 
                         if (legendmod.integrity || !LM.chatableServer) {
-                            this.displayChatMessage(time, caseof, plId, msg);
+                            this.displayChatMessage(time, caseof, plId, msg, null, null, !!this.lastSentClanTag && this.lastSentClanTag === $("#clantag").val());
                         }
                         //else if (!legendmod.integrity && application.chatHistory[application.chatHistory.length-1].message != msg.split(': ')[1]){
                         else if (!legendmod.integrity && $("#clantag").val() !== "") {
-                            this.displayChatMessage(time, caseof, plId, msg);
+                            this.displayChatMessage(time, caseof, plId, msg, null, null, !!this.lastSentClanTag && this.lastSentClanTag === $("#clantag").val());
                         }
                     } else {
                         //console.log('Blocked: ' + msg)
@@ -172,7 +172,7 @@
                     _lmSentT.push({ text: fullMsg, at: sentAt, socket: legendmod.socket, team: true });
                     if (_lmSentT.length > 8) _lmSentT.shift();
                     try {
-                        this.displayChatMessage(new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1'), type, this.playerID, fullMsg, null, currentNick); /* the sent type: a command (102) is shown as a command; null (no relay id yet) equals this.playerID there: an own line, no id tag */
+                        this.displayChatMessage(new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1'), type, this.playerID, fullMsg, null, currentNick, true); /* the sent type: a command (102) is shown as a command; null (no relay id yet) equals this.playerID there: an own line, no id tag */
                     } catch (eT) { }
                     return true;
                 }
@@ -349,7 +349,7 @@
         },
         /* unnamed: the label of an Expanding Land guest with no nick (_lmElChatSender), else empty.
          * srvName: the sender name from the Expanding Land chat packet's own name field, else empty */
-        displayChatMessage(time, caseof, plId, msg, unnamed, srvName) {
+        displayChatMessage(time, caseof, plId, msg, unnamed, srvName, teamCommand) {
             /** @type {string | null} */
             var mcolor = ""
             /* Replay Studio rebuilds: this packet's line is still in the chat box (lmReplayChatCut) */
@@ -357,6 +357,11 @@
             /* a line of a replay packet: its session and packet, so seeking back can take it out again */
             var _lmRpS = window._lmRpAt >= 0 ? +window._lmRpSess || 0 : -1, _lmRpI = _lmRpS >= 0 ? +window._lmRpAt : -1;
             var _lmRpA = _lmRpS >= 0 ? ' data-lm-rp=\"' + _lmRpS + '\" data-lm-rpi=\"' + _lmRpI + '\"' : '';
+
+            /* Provenance travels with the actual chat body in both UI modes, including
+             * replay lines that are processed after replay playback has ended. */
+            var _lmChatSource = _lmRpS >= 0 || window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive()) ? 'replay' : teamCommand === true ? 'team' : 'public';
+            var _lmChatBodyAttr = ' data-lm-chat-source="' + _lmChatSource + '"';
 
             //mcolor = "blue";
             if (0 !== msg.length) {
@@ -451,7 +456,7 @@
                         /* scroll only if the reader is already at the bottom (it pulled readers back down) */
                         var _lmBoxEl = document.getElementById('chat-box');
                         var _lmAtBottom = !_lmBoxEl || (_lmBoxEl.scrollHeight - _lmBoxEl.scrollTop - _lmBoxEl.clientHeight < 40);
-                        if (defaultmapsettings.showChatBox) return $('#chat-box').append('<div class=\"message' + (_lmMention ? ' lm-mention' : '') + '\"' + _lmRpA + '><span class=\"message-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\">' + n + '</span></div>'),
+                        if (defaultmapsettings.showChatBox) return $('#chat-box').append('<div class=\"message' + (_lmMention ? ' lm-mention' : '') + '\"' + _lmRpA + '><span class=\"message-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + n + '</span></div>'),
                             /* keep the last 200 lines: the box was never trimmed and grew for the whole session */
                             $('#chat-box .message').slice(0, -200).remove(),
                             $('#chat-box').perfectScrollbar('update'),
@@ -461,7 +466,7 @@
                             }, 200) : 0),
                             void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && plId != this.playerID && this.playSound(this.messageSound)); /* own messages: no sound */ /* hidden chat box: silent, like the popups */
                         /* the chat popups (the default chat) mark a mention too: only the chat box did */
-                        defaultmapsettings.hideChat || ((function (to) { if (_lmMention && to && to.addClass) to.addClass('lm-mention'); })(toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\">' + n + '</span>' + r)),
+                        defaultmapsettings.hideChat || ((function (to) { if (_lmMention && to && to.addClass) to.addClass('lm-mention'); })(toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + n + '</span>' + r)),
                             defaultmapsettings.chatSounds && plId != this.playerID && this.playSound(this.messageSound));
                         // this.chatHistory.length > 15 && this.chatHistory.shift();
                         window._lmTrimChatToasts && window._lmTrimChatToasts();

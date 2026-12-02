@@ -203,7 +203,7 @@ check('the label is in the language packs (English and Greek differ)', label() &
  * the server does not cut to 15 characters (player_set_identity only cuts nicks). */
 const LONG = 'Christopher Alexander Smith';
 const nickText = (html) => {
-  const m = /<span class="message-nick"[^>]*>(.*?: )<\/span><span class="message-text">/.exec(html);
+  const m = /<span class="message-nick"[^>]*>(.*?: )<\/span><span class="message-text" data-lm-chat-source="(?:team|public|replay)">/.exec(html);
   return m ? m[1].replace(/<[^>]+>/g, '') : null;
 };
 {
@@ -260,7 +260,7 @@ const nickText = (html) => {
 /* Team chat (202) of a player without a nick: his client writes "Unnamed: text" (sendChatMessage),
  * the server forwards it as 99 under its own name for him (account name, or the guest placeholder;
  * LegendWorld server_send_team_chat) */
-const msgText = (html) => { const m = /<span class="message-text">(.*?)<\/span>/.exec(html); return m ? m[1] : null; };
+const msgText = (html) => { const m = /<span class="message-text" data-lm-chat-source="(?:team|public|replay)">(.*?)<\/span>/.exec(html); return m ? m[1] : null; };
 {
   const b = boot();
   b.ctx._lmElTeamsActive = () => true;
@@ -582,6 +582,39 @@ const msgText = (html) => { const m = /<span class="message-text">(.*?)<\/span>/
   b.ctx.legendmod.cellcolors.Alice = 'rgb(12, 34, 56)';
   b.app.displayChatMessage('12:34', 101, 2, 'Alice: hello');
   check('chat toast: CSS rgb colour preserved', b.toasts[2].includes('color:rgb(12, 34, 56)'));
+}
+
+/* Chat source provenance must come from the input path, not a nick or numeric sender ID. */
+{
+  const b = boot();
+  const source = h => (/data-lm-chat-source="(team|public|replay)"/.exec(h || '') || [])[1];
+  b.send('Bob', 'ordinary text');
+  check('public opcode 99: not trusted even with a numeric generated id', source(b.box.at(-1)) === 'public');
+  b.ctx._tag = 'LM';
+  b.send('Bob', 'Bob: tagged team text');
+  check('tagged game team line: provenance retained', source(b.box.at(-1)) === 'team');
+  b.send('Bob', 'official text', 64);
+  check('official game notice: public even with a clan tag', source(b.box.at(-1)) === 'public');
+  b.ctx._tag = '';
+  b.ctx._lmElTeamsActive = () => true;
+  b.send('Bob', 'Bob: no-tag team text');
+  check('ambiguous no-tag opcode 99: ordinary chat, not a trusted command', source(b.box.at(-1)) === 'public');
+  b.relay('Bob: no tag');
+  check('untagged relay: public', source(b.box.at(-1)) === 'public');
+  b.ctx._tag = 'LM'; b.app.lastSentClanTag = 'LM';
+  b.relay('Bob: tagged relay');
+  check('tagged relay: team provenance', source(b.box.at(-1)) === 'team');
+  b.ctx._tag = 'NEW';
+  b.relay('Bob: stale relay room');
+  check('changed tag: old relay room is not trusted', source(b.box.at(-1)) === 'public');
+  b.ctx.defaultmapsettings.showChatBox = false;
+  b.ctx.defaultmapsettings.hideChat = false;
+  b.ctx._lmRpAt = 12; b.ctx._lmRpSess = 1;
+  b.app.displayChatMessage('12:34', 101, 2, 'Bob: replay', null, null, true);
+  check('replay provenance survives queued toast delivery', source(b.toasts.at(-1)) === 'replay');
+  b.ctx._lmRpAt = -1;
+  b.app.displayChatMessage('12:34', 101, null, 'Bob: unknown');
+  check('unknown caller with no mute button: public', source(b.toasts.at(-1)) === 'public');
 }
 
 console.log(failed ? failed + ' FAILED' : 'all ok');
