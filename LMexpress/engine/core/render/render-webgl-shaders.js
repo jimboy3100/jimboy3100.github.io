@@ -1657,6 +1657,8 @@
             }
             var gl = /** @type {WebGL2RenderingContext} */ (this._lmSkinGl());
             var size = this.glSkinTexSize || 512;
+            if (typeof this._lmGlForgetDrawArrays === 'function')
+                this._lmGlForgetDrawArrays(gl);
             try {
                 var srcCanvas = this._lmSkinSized(node, size);
                 gl.bindTexture(gl.TEXTURE_2D_ARRAY, this._lmSkinArrayOf(layer));
@@ -1956,6 +1958,8 @@
                         window.lmCounters && window.lmCounters.inc('textureUploads');
                         /* cv is set: the scratch above with bmp, _lmSkinSized without */
                         if (job.sync || !this._lmSkinGpuPut(/** @type {LmSkinNode} */ (cv), layer, !!bmp)) {
+                            if (typeof this._lmGlForgetDrawArrays === 'function')
+                                this._lmGlForgetDrawArrays(gl);
                             gl.bindTexture(gl.TEXTURE_2D_ARRAY, this._lmSkinArrayOf(layer));
                             gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer % (this.glSkinMaxLayers || 128), size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, /** @type {LmSkinNode} */ (cv));
                             gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
@@ -1966,6 +1970,8 @@
                         this._lmSkinCpuScratch = null;
                         this._lmSkinGpuScratch = null;
                         this._lmSkinScratch = null;
+                        if (typeof this._lmGlForgetDrawArrays === 'function')
+                            this._lmGlForgetDrawArrays(gl);
                         try {
                             gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
                         }
@@ -2014,6 +2020,8 @@
         /* the first skin texture array (512 x 512, 128 layers, ~128 MB) and its empty layer
          * bookkeeping: made by initWebGL, and again when WebGL is turned on after _lmGlSkinRelease */
         _lmGlSkinArrayMake(gl) {
+            if (typeof this._lmGlForgetDrawArrays === 'function')
+                this._lmGlForgetDrawArrays(gl);
             /* PixiJS: a texture array source made by it (_lmPixiTexArray, render-pixi-text.js) */
             var px = this.gl ? null : this._lmPixiTexArray(512, 512, 128);
             var tex = px ? px.tex : gl.createTexture();
@@ -2058,6 +2066,8 @@
         _lmGlSkinRelease() {
             var gl = this._lmSkinGl(), ps = this._lmSkinSrc;
             var first = this.glSkinArray, second = this.glSkinArray2;
+            if (gl && typeof this._lmGlForgetDrawArrays === 'function')
+                this._lmGlForgetDrawArrays(gl);
             this._lmSkinSrc = null;
             this.glSkinArray = null;
             this.glSkinArray2 = null;
@@ -2301,6 +2311,8 @@
             /* the shaders take layers from 128 on from it */
             if (n !== 128 || !gl || !this.glSkinArray || this.glSkinArray2 || this._lmSkinBankNo || (gl.isContextLost && gl.isContextLost()))
                 return false;
+            if (typeof this._lmGlForgetDrawArrays === 'function')
+                this._lmGlForgetDrawArrays(gl);
             var px = null;
             var tex = null;
             try {
@@ -2346,10 +2358,9 @@
          * (no other program samples there; while there is none, the first again: a sampler needs
          * a texture array bound) */
         _lmSkinBind(gl) {
-            gl.activeTexture(gl.TEXTURE11);
-            gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.glSkinArray2 || this.glSkinArray);
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.glSkinArray);
+            this._lmGlBindDrawArray(gl, gl.TEXTURE11, this.glSkinArray2 || this.glSkinArray);
+            if (!this._lmGlBindDrawArray(gl, gl.TEXTURE0, this.glSkinArray))
+                gl.activeTexture(gl.TEXTURE0);
         },
         /* a layer is drawn in this frame: it is not reused before the frame after next */
         _lmSkinLayerUsed(layer) {

@@ -111,6 +111,7 @@ interface LmGlState {
     depthFunc: GLenum | undefined;
     depthWrite: boolean | undefined;
     uniforms?: WeakMap<WebGLUniformLocation, LmGlUniformSlot>;
+    drawArrays?: Map<GLenum, WebGLTexture | null>;
     vw: number;
     vh: number;
 }
@@ -776,6 +777,8 @@ interface DrawRender {
      * initOverlayCanvas, resizeCanvas) and canUseWebGLScene with its overlay mark boxes ---- */
     _lmGlSt(gl: WebGL2RenderingContext): LmGlState;
     _lmGlDepthMask(gl: WebGL2RenderingContext, write: boolean): void;
+    _lmGlBindDrawArray(gl: WebGL2RenderingContext, unit: GLenum, tex: WebGLTexture | null): boolean;
+    _lmGlForgetDrawArrays(gl: WebGL2RenderingContext): void;
     _lmGlUniformSlot(gl: WebGL2RenderingContext, loc: WebGLUniformLocation | null): LmGlUniformSlot | undefined;
     _lmGlUniform1i(gl: WebGL2RenderingContext, loc: WebGLUniformLocation | null, x: number): void;
     _lmGlUniform1f(gl: WebGL2RenderingContext, loc: WebGLUniformLocation | null, x: number): void;

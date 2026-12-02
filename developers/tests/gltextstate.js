@@ -394,6 +394,37 @@ function labelFontsCheck() {
     check(attempts===2,'uniform cache: a throwing call is not recorded as applied');
 }
 
+// Draw array bindings: only explicit sampler units are cached, never
+// implicit upload bindings or a Pixi-owned context's state.
+{
+    const {R}=make(), log=[], foreign=[];
+    const gl=recGL(log,{TEXTURE0:0x84c0,TEXTURE11:0x84cb}), px=recGL(foreign,{TEXTURE0:0x84c0,TEXTURE11:0x84cb});
+    Object.assign(R,{gl,glSkinArray:{},glSkinArray2:null});
+    const bindCount=ls=>ls.filter(e=>e[0]==='bindTexture').length;
+    const activeCount=ls=>ls.filter(e=>e[0]==='activeTexture').length;
+    for(let i=0;i<101;i++)R._lmSkinBind(gl);
+    check(bindCount(log)===2&&activeCount(log)===102&&log.at(-1)[0]==='activeTexture'&&log.at(-1)[1][0]===gl.TEXTURE0,
+        'array binds: 101 skin setups use 2 binds instead of 202, retaining unit zero');
+    R.glSkinArray2={};log.length=0;R._lmSkinBind(gl);
+    check(bindCount(log)===1&&log[1][1][1]===R.glSkinArray2&&log.at(-1)[1][0]===gl.TEXTURE0,
+        'array binds: second-bank replacement only binds the changed sampler');
+    log.length=0;gl.bindTexture(gl.TEXTURE_2D_ARRAY,null);R._lmGlForgetDrawArrays(gl);
+    R._lmSkinBind(gl);
+    check(bindCount(log)===3&&log.at(-1)[1][1]===R.glSkinArray,
+        'array binds: raw upload invalidation restores both sampler bindings');
+    log.length=0;R._lmGlStReset(gl);R._lmSkinBind(gl);
+    check(bindCount(log)===2,'array binds: full context reset forgets all bindings');
+    const before=R._lmGlStMain.drawArrays;
+    R._lmSkinBind(px);R._lmSkinBind(px);
+    check(bindCount(foreign)===4&&R._lmGlStMain.drawArrays===before,
+        'array binds: a foreign/Pixi context is never cached or allowed to replace raw state');
+    let attempts=0;
+    const failing=recGL([],{bindTexture(){if(++attempts===1)throw Error('fixture')}});
+    R.gl=failing;const t={};
+    try{R._lmGlBindDrawArray(failing,gl.TEXTURE0,t)}catch(e){}
+    R._lmGlBindDrawArray(failing,gl.TEXTURE0,t);R._lmGlBindDrawArray(failing,gl.TEXTURE0,t);
+    check(attempts===2,'array binds: a failed bind does not publish cache state');
+}
 // -- 6. staged labels: new labels of the text pass are drawn on one staging canvas and go to the GPU
 //    together (one canvas upload, one GPU copy per label, in their order); outside the pass each
 //    one is uploaded at once as before; a label put into the atlas directly, or one left without a
@@ -428,6 +459,8 @@ function labelFontsCheck() {
         const up = uploads(), cp = copies(), st = R._lmTextAtlas.stage;
         check(up.length === 1 && up[0][0] === 'texSubImage2D' && src(up[0][1][8]) === 'stage' && cp.length === 8,
             'staged labels: then 1 upload of the stage (a sub-rectangle) and 8 GPU copies into the slots (' + up.length + ' upload(s), ' + cp.length + ' copies)');
+        check(log.filter(([k,a])=>k==='bindTexture'&&a[0]===gl.TEXTURE_2D_ARRAY).length<=2,
+            'staged labels: eight same-bank copies reuse one binding (including initial bank allocation, at most two)');
         /* where each label was drawn on the stage: its whole-pixel move (setTransform) */
         const places = canvases[0].ctx.calls.filter(([k, a]) => k === 'setTransform' && a[0] === 1 && a[3] === 1).map(([, a]) => a[4] + ',' + a[5]);
         const inOrder = cp.every(([, a], i) => a[2] === all[i].slot.x && a[3] === all[i].slot.y && a[5] + ',' + a[6] === places[i] && a[7] === all[i].w && a[8] === all[i].h);

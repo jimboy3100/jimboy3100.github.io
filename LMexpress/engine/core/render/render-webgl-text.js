@@ -332,8 +332,11 @@
         _lmTextBankFree(gl, bank) {
             if (bank.src)
                 bank.src.destroy();
-            else
+            else {
+                if (typeof this._lmGlForgetDrawArrays === 'function')
+                    this._lmGlForgetDrawArrays(gl);
                 gl.deleteTexture(bank.tex);
+            }
         },
         /* the bank that holds page p */
         _lmTextAtlasBankOf(a, p) {
@@ -835,6 +838,9 @@
                     preSet = false;
                 }
                 gl.bindTexture(gl.TEXTURE_2D, null);
+                // This synchronous copy loop owns unit 1 until finally.
+                // Keep source/destination order; only repeated binds are removed.
+                var boundBank = null;
                 for (var i = 0; i < list.length; i++) {
                     var p = list[i], sl = p.slot;
                     if (sl.freed)
@@ -842,7 +848,10 @@
                     var bank = this._lmTextAtlasBankOf((a), sl.page);
                     if (!bank)
                         throw new Error('text atlas bank missing');
-                    gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
+                    if (boundBank !== bank.tex) {
+                        gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
+                        boundBank = bank.tex;
+                    }
                     gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, sl.x, sl.y, sl.page - bank.start, p.x, p.y, p.w, p.h);
                 }
                 /* per label: what _lmMassTexture counts for each staged mass text */
@@ -978,8 +987,7 @@
             /* every bank on its unit; units of banks not made get bank 0 (a sampler without a
              * texture array of its kind would be an incomplete texture) */
             for (var b = 0, nb = this.glTextAtlasBanks || 1; b < nb; b++) {
-                gl.activeTexture(gl.TEXTURE0 + lmTextAtlasUnit(b));
-                gl.bindTexture(gl.TEXTURE_2D_ARRAY, (a.banks[b] || a.banks[0]).tex);
+                this._lmGlBindDrawArray(gl, gl.TEXTURE0 + lmTextAtlasUnit(b), (a.banks[b] || a.banks[0]).tex);
             }
             gl.activeTexture(gl.TEXTURE0);
             this._lmGlVao(gl, this.glTextAtlasVAO);

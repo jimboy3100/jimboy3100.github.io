@@ -141,6 +141,22 @@
             gl.uniform3f(loc, x, y, z);
             if (slot) { slot.kind = 4; slot.x = x; slot.y = y; slot.z = z; }
         },
+        /* Only explicit array-sampler draw bindings are cached. Raw uploads
+         * invalidate these records; PixiJS owns its own context bindings.
+         * Do not assume which texture unit is active after a skipped bind. */
+        _lmGlBindDrawArray(gl, unit, tex) {
+            var st = gl === this.gl ? this._lmGlSt(gl) : null;
+            var bindings = st && (st.drawArrays || (st.drawArrays = new Map()));
+            if (bindings && bindings.has(unit) && bindings.get(unit) === tex) return false;
+            gl.activeTexture(unit);
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+            if (bindings) bindings.set(unit, tex);
+            return true;
+        },
+        _lmGlForgetDrawArrays(gl) {
+            var st = this._lmGlStMain;
+            if (st && st.gl === gl && st.drawArrays) st.drawArrays.clear();
+        },
         _lmGlViewport(gl, w, h) {
             var st = this._lmGlSt(gl);
             if (st.vw === w && st.vh === h) return;
