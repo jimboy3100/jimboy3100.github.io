@@ -70,11 +70,11 @@
              * still typed into the Join box, says what is recorded */
             if (window._lmRecLive && lmRecRoom(window.catholicCalculator, window._lmRecSlotBytes, window._lmRecFull) && window.RecordedProtocol[window.temporaryRecordedProtocol]) {
                 var _lmRecArr = window.RecordedProtocol[window.temporaryRecordedProtocol];
-                _lmRecArr[window.catholicCalculator] = data
+                _lmRecArr[window.catholicCalculator] = data;
                 /* its time for Replay Studio (accurate playback speed and seeking) */
                 if (_lmRecArr._lm) _lmRecArr._lm.t[window.catholicCalculator] = Date.now() - _lmRecArr._lm.t0;
                 var _lmRecPb = lmRecPacketBytes(data);
-                window._lmRecSlotBytes = (window._lmRecSlotBytes || 0) + _lmRecPb
+                window._lmRecSlotBytes = (window._lmRecSlotBytes || 0) + _lmRecPb;
                 /* the recording's size (lmRecArrBytes) kept up as it grows: the budget check at the
                  * next game's first packet walked this whole recording (up to 90000 packets) once */
                 if (window.catholicCalculator === 0) { _lmRecArr._lmBytes = 0; _lmRecArr._lmBytesN = 0; }
@@ -82,7 +82,7 @@
 
                 //window.RecordedProtocolArenas[legendmod.ws][]
                 //window.RecordedProtocolArenas[window.specificRecordedProtocol[legendmod.ws]] = window.RecordedProtocol[window.catholicCalculator] 
-                window.catholicCalculator++
+                window.catholicCalculator++;
                 /* past the 10 packets a replay needs to be listed: this recording is a game now,
                  * so only it stays in memory (the playing and the saving one stay too) */
                 if (window.catholicCalculator === 11) window._lmRecKeepLatest();
@@ -115,7 +115,7 @@
             var opcode = data.getUint8(s++);
             if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'raw', opcode, data.byteLength);
 
-            switch (54 === opcode && (opcode = 53), opcode) {
+            switch ((54 === opcode && (opcode = 53), opcode)) {
 
                 case 5: //Yahnych
                     window.testobjectsOpcode5 = data;
@@ -546,7 +546,7 @@
                             }
                             if (!application.customSkinsMap[nick] && temp) {
                                 core.registerSkin(nick, null, "https://dkyriak.github.io/imsolo/" + temp + ".png", null);
-                                application.customSkinsMap[nick + "\'s imsolo.pro bot"] = "https://dkyriak.github.io/imsolo/" + temp + ".png"
+                                application.customSkinsMap[nick + "\'s imsolo.pro bot"] = "https://dkyriak.github.io/imsolo/" + temp + ".png";
                                 //core.registerSkin(nick, null, "https://imsolo.pro/web/skins/" + temp + ".png", null);
                             }
 
@@ -721,7 +721,7 @@
                             grecaptcha.reset(window.captchawidget);
                             //window.captchawidget=null;
                         }
-                        window.agarCaptcha.requestCaptcha()
+                        window.agarCaptcha.requestCaptcha();
                         //window.master.recaptchaRequested();
                     }
                     //}
@@ -742,7 +742,7 @@
                         b.setUint8(0, 88);
                         for (var c = 0; c < a.length; c++) b.setUint8(1 + c, a.charCodeAt(c));
                         b.setUint8(a.length + 1, 0);
-                        _lmCaptchaSelf.sendMessage(b)
+                        _lmCaptchaSelf.sendMessage(b);
                     });
                     //})(window,this)		
 
@@ -1183,7 +1183,7 @@
                         name = name.slice(name.indexOf('}') + 1);
                     }
                     if (server && name !== "SERVER") name = "[SERVER] " + name;
-                    if (name === "SERVER") name = "[SERVER]"
+                    if (name === "SERVER") name = "[SERVER]";
                     if (admin) name = "[ADMIN] " + name;
                     if (mod) name = "[MOD] " + name;
                     //var wait = Math.max(3000, 1000 + message.length * 150);
@@ -1194,7 +1194,7 @@
                     /* our own team line (202) came back: it was shown when it was sent */
                     var _lmOwnTeamEcho = _lmOwnEcho === 'team';
                     if (message.includes("E = split bots")) {
-                        message = lmT('game2.botCommandsHint')
+                        message = lmT('game2.botCommandsHint');
                     }
                     this.chatableServer = true;
                     /* Opcode 99 has no sender id (all of it used id 1000, so the mute button did nothing):
@@ -1367,7 +1367,7 @@
                                 window.UserVanillaSkin = window.LM_CUSTOM_SKINS_CDN + "/" + temp.substring(1) + '.png?';
                                 try { _lmVanillaPreviewSync(); } catch (e) { }
                             } else if (temp) {
-                                temp = temp.replace('skin_', "").replace(/\W+/g, "")
+                                temp = temp.replace('skin_', "").replace(/\W+/g, "");
                                 window.UserVanillaSkin = temp;
                                 try { _lmVanillaPreviewSync(); } catch (e) { }
                                 //window.UserVanillaSkin = "https://configs-web.agario.miniclippt.com/live/" + window.agarversion + temp.charAt(0).toUpperCase() + temp.slice(1) + '.png'
@@ -2523,7 +2523,7 @@
         },
         onMobileData: function (msg) {
             if (msg == null) {
-                return
+                return;
             }
             /* DEBUG: hex dump before decode to catch broken packets */
             var response;
@@ -2532,7 +2532,7 @@
             } catch (decodeErr) {
                 window.lmCounters && window.lmCounters.inc('invalidPackets');
                 if (LM.isLegendWorld) {
-                    var hex = Array.from(new Uint8Array(msg)).map(function (b) { return b.toString(16).padStart(2, '0') }).join(' ');
+                    var hex = Array.from(new Uint8Array(msg)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join(' ');
                     console.error('[LW 102 DECODE FAIL] len=' + msg.byteLength + ' hex=' + hex, decodeErr);
                 }
                 return;
@@ -2667,7 +2667,7 @@
 
                     if (window.coinsTimer) clearTimeout(window.coinsTimer);
                     window.coinsTimer = setTimeout(() => {
-                        window.autocoins()
+                        window.autocoins();
                     }, 3000);
 
                     /* Update agarversion with fresh configId from server and rebuild skin map.
@@ -4509,41 +4509,41 @@
 
                 default:
                     //null
-                    console.log("unknown type", type)
+                    console.log("unknown type", type);
             }
             //return returnMessage
         },
         disconnectMessage(type) {
             switch (type) {
                 case 1:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.incompatible')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.incompatible')]));
                     break;
                 case 2:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.packet')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.packet')]));
                     break;
                 case 3:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.elsewhere')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.elsewhere')]));
                     break;
                 case 4:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.offline')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.offline')]));
                     break;
                 case 5:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.banned')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.banned')]));
                     break;
                 case 6:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.ping')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.ping')]));
                     break;
                 case 7:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.gameType')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.gameType')]));
                     break;
                 case 8:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.tooMany')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.tooMany')]));
                     break;
                 case 9:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.realm')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.realm')]));
                     break;
                 case 10:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.deleted')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.deleted')]));
                     break;
                 case 11:
                     /* AUTH-R02: when master owns realm-11 recovery, let master._lmShowRealmStopToast
@@ -4561,32 +4561,32 @@
                     ) {
                         break;
                     }
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.realmAuth')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.realmAuth')]));
                     break;
                 case 12:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.badRequest')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.badRequest')]));
                     break;
                 case 13:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.reset')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.reset')]));
                     break;
                 case 14:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.invalidToken')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.invalidToken')]));
                     break;
                 case 15:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.expiredToken')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.expiredToken')]));
                     break;
                 case 16:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.stateTransfer')]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.stateTransfer')]));
                     break;
                 default:
-                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.unknown', [type])]))
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.unknown', [type])]));
             }
         },
         updateProducts(prod) {
             /* a message without product updates (game over, 62) stopped the rest of its handling here */
             if (!prod || !prod.length) return;
             for (var i = 0; i < prod.length; i++) {
-                if (prod[i] && prod[i].userWalletItem) this.updateWalletInfo([prod[i].userWalletItem])
+                if (prod[i] && prod[i].userWalletItem) this.updateWalletInfo([prod[i].userWalletItem]);
             }
         },
         /* #80 C4: stale-connection/epoch guard shared by async compressed protobuf inflation */

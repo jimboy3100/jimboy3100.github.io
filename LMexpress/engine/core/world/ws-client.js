@@ -591,9 +591,9 @@
             this.imsoloPartyFriend = null;
             if (this.arrowFB && this.arrowFB[0]) this.arrowFB[0].visible = false;
             /* a new game server: running bots stop here and follow once it is ready (_lmBotsTryResume) */
-            window._lmBotsStop(true)
-            window.userBots.isAlive = false
-            window.userBots.macroFeedInterval = null
+            window._lmBotsStop(true);
+            window.userBots.isAlive = false;
+            window.userBots.macroFeedInterval = null;
             if (this.serverType === 'garix') {
                 // Generate fingerprint lazily on first Garix connection
                 var self = this;
@@ -959,7 +959,7 @@
             application.displayLeaderboard('');
             application.setAnimatedRainbowColor();
 
-            this.play = false //fix
+            this.play = false; //fix
 
             this.totalPlayerMass = parseInt(/** @type {string} */ (localStorage.getItem("totalPlayerMass")), 10) || 0; /* none stored: parseInt(null) is NaN, so 0 */
             this.replayfunctions();
@@ -1058,8 +1058,8 @@
             this.time = Date.now();
             this._lmConnTo('handshaking', 'socket open');
             this._lmConnWatch(this.socket, 'data');
-            if (!window.customProtol) window.customProtol = 6
-            if (!window.customClient) window.customClient = 1
+            if (!window.customProtol) window.customProtol = 6;
+            if (!window.customClient) window.customClient = 1;
 
             // ===== Sigmally Handshake: send "SIG 0.0.1\0" =====
             if (this.serverType === 'sigmally') {
@@ -1122,7 +1122,7 @@
                 view.setUint8(0, 254);
                 if (!this.connectionIntegrity) {
                     view.setUint32(1, window.customProtol, true);
-                    window.gameBots.protocolVersion = window.customProtol
+                    window.gameBots.protocolVersion = window.customProtol;
                 } else {
                     /* master.protocolVersion is the one source (setProtocolVersion changes only it;
                      * spect.js reads it too): the player's copy follows it at every handshake, and
@@ -1145,7 +1145,7 @@
                 var _sent255Before80 = false;
                 if (!this.connectionIntegrity) {
                     view.setUint32(1, window.customClient, true);
-                    window.gameBots.clientVersion = window.customClient
+                    window.gameBots.clientVersion = window.customClient;
 
                     if (/** @type {string} */ (LM.ws).includes("cellz.io")) { /* set by connect() */
                         _sent255Before80 = this.sendMessage(view) === true;
@@ -2386,24 +2386,24 @@
                 }
                 if (window.RecordedArenasSpecifications[_lmTok]) {
                     /* Fallback when all 9 numbered slots are taken, so an older recording is never overwritten. */
-                    window.temporaryRecordedProtocol = _lmTok + '(' + Date.now() + ')'
+                    window.temporaryRecordedProtocol = _lmTok + '(' + Date.now() + ')';
                     for (var i = 1; i < 10; i++) {
                         if (!window.RecordedArenasSpecifications[_lmTok + '(' + i + ')']) {
-                            window.temporaryRecordedProtocol = _lmTok + '(' + i + ')'
+                            window.temporaryRecordedProtocol = _lmTok + '(' + i + ')';
                             break;
                         } else {
 
                         }
                     }
                 } else {
-                    window.temporaryRecordedProtocol = _lmTok
+                    window.temporaryRecordedProtocol = _lmTok;
                 }
-                window.catholicCalculator = 0
-                window._lmRecSlotBytes = 0
+                window.catholicCalculator = 0;
+                window._lmRecSlotBytes = 0;
                 /* memory budget (window._lmRecBudgetCheck): not full, check on the first packet */
-                window._lmRecFull = false
-                window._lmRecChkAt = 0
-                window.RecordedProtocol[window.temporaryRecordedProtocol] = []
+                window._lmRecFull = false;
+                window._lmRecChkAt = 0;
+                window.RecordedProtocol[window.temporaryRecordedProtocol] = [];
                 /* Replay Studio times and samples (see window._lmRecM) */
                 window._lmRecLive = true;
                 window.RecordedProtocol[window.temporaryRecordedProtocol]._lm = { v: 1, t0: Date.now(), ct: 0, st: 0, t: [], s: [], e: [], c: [] };
@@ -2411,8 +2411,8 @@
                 if (window.LM_REPLAY_PROTOCOLS && window.LM_REPLAY_PROTOCOLS.indexOf(/** @type {LmReplayProtocol} */ (this.serverType)) !== -1) /* undefined: not in it */ window.RecordedProtocol[window.temporaryRecordedProtocol]._lm.p = this.serverType;
                 /* Dying Light at the start (window._lmRecDl): nothing when it is off */
                 if (typeof window._lmRecDl === 'function') window._lmRecDl();
-                window.RecordedProtocolArenas.push(window.temporaryRecordedProtocol)
-                window.RecordedArenasSpecifications[window.temporaryRecordedProtocol] = [Date.now(), application.gameMode, application.region, $("#nick").val()]
+                window.RecordedProtocolArenas.push(window.temporaryRecordedProtocol);
+                window.RecordedArenasSpecifications[window.temporaryRecordedProtocol] = [Date.now(), application.gameMode, application.region, $("#nick").val()];
                 /* At most 5 in memory, a safety net: the 11th packet of this recording frees the
                  * older ones anyway (window._lmRecKeepLatest, only the latest game is kept). */
                 while (window.RecordedProtocolArenas.length > 5) {
@@ -2794,9 +2794,9 @@
                 }
                 for (let length = 0; length < data.length; length++) {
                     if (friendsIDs.length === 0) {
-                        friendsIDs += data[length].id
+                        friendsIDs += data[length].id;
                     } else {
-                        friendsIDs += "|" + data[length].id
+                        friendsIDs += "|" + data[length].id;
                     }
                 }
                 friendsIDs = unescape(encodeURIComponent(friendsIDs));
@@ -2905,7 +2905,7 @@
                 return;
             }
 
-            var self = this
+            var self = this;
             this.playerNick = nick;
 
             /* Imsolo/Agar2 need the extended spawn [0][nick\0][skin\0][uuid\0][partyCode\0]
@@ -3131,7 +3131,7 @@
 
             if (!LM.integrity) {
                 //token = '0';
-                sendSpawnPrivateServer()
+                sendSpawnPrivateServer();
                 return;
             } else if (LM.integrity) {
                 sendSpawn('0');
@@ -3172,7 +3172,7 @@
                 if (!window.cookieCaptchaOK && LM.integrity) {
                     if (self.socket !== _lmRetrySocket || !self.isSocketOpen() || ogario.play || self._lmSpawnRetrySeq !== _lmRetrySeq) return;
                     if (_isExpandingLandClient(self)) {
-                        legendmod.sendNick2(self.playerNick)
+                        legendmod.sendNick2(self.playerNick);
                     } else {
                         sendSpawn('0');
                     }
@@ -3515,7 +3515,7 @@
                 var _lmBv = window.legendmod.vector[window.legendmod.vnr];
                 window.userBots.mouseX = ((_lmBv[0] ? this.translateX(this.cursorX) : this.cursorX) - window.userBots.offsetX) * (window.userBots.scaleX || 1);
                 window.userBots.mouseY = ((_lmBv[1] ? this.translateY(this.cursorY) : this.cursorY) - window.userBots.offsetY) * (window.userBots.scaleY || 1);
-                window.connectionBots.send(window.buffers.mousePosition(window.userBots.mouseX, window.userBots.mouseY))
+                window.connectionBots.send(window.buffers.mousePosition(window.userBots.mouseX, window.userBots.mouseY));
             }
         },
         /*            sendAccessToken(t, e, i) {
@@ -3650,8 +3650,8 @@
             if (window.disableIntegrity != true) { //
                 this.clientVersion = version;
                 this.clientVersionString = string;
-                var tempooo
-                if (window.getLatestconfigVersion) tempooo = "v" + window.getLatestconfigVersion
+                var tempooo;
+                if (window.getLatestconfigVersion) tempooo = "v" + window.getLatestconfigVersion;
 
                 console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Versions: client:', version, string, "x-proto:", this.xsupportprotoversion, "protocol:", this.protocolVersion, "config:", tempooo, "configId:", window.getLatestID);
             } //
@@ -3691,7 +3691,7 @@
                 this.pingArray = [];
             }
             if (this.pingTime) {
-                this.ping = Date.now() - this.pingTime
+                this.ping = Date.now() - this.pingTime;
             }
             this.pingTime = Date.now();
             this.pingUsed++;

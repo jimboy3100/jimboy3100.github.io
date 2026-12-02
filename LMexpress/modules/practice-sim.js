@@ -1330,7 +1330,7 @@
             if (keys.length > MAX_BESTS) keys.sort(function (a, b) { return s.best[b].t - s.best[a].t; }).slice(MAX_BESTS).forEach(function (k) { delete s.best[k]; });
         }
         if (Array.isArray(o.hist)) {
-            s.hist = o.hist.filter(/** @param {any} h a stored entry (checked here) */ function (h) { return h && typeof h === 'object' && KEY_RE.test(h.k) && isNum(h.s) && h.s >= 0 && h.s <= 1e7 && isNum(h.t); })
+            s.hist = o.hist.filter(/** @param {any} h a stored entry (checked here) */ function (h) { return !!h && typeof h === 'object' && typeof h.k === 'string' && KEY_RE.test(h.k) && isNum(h.s) && h.s >= 0 && h.s <= 1e7 && isNum(h.t); })
                 .slice(-MAX_HIST).map(/** @param {any} h */ function (h) { return { k: h.k, s: Math.round(h.s), t: h.t, ok: !!h.ok }; });
         }
         return s;

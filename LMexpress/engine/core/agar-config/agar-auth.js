@@ -1335,7 +1335,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
      * which sends it to the game server via opcode 102 — same path as Google. */
     (function () {
         /* Generate a one-time nonce for CSRF protection on OAuth state */
-        var _discordOAuthNonce = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(function (b) { return b.toString(16).padStart(2, '0') }).join('');
+        var _discordOAuthNonce = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
         var _discordOAuthState = window.location.origin + '|' + _discordOAuthNonce;
         /* Storage can be blocked (iframe) or full: keep the nonce in this closure too. */
         /** @type {string | null} */
@@ -1345,7 +1345,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         /* A fresh nonce/state for every login click: an accepted nonce is consumed, and
          * reusing the page-load URL left every later login in this tab unchecked. */
         function renewDiscordNonce() {
-            _discordOAuthNonce = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(function (b) { return b.toString(16).padStart(2, '0') }).join('');
+            _discordOAuthNonce = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
             _discordOAuthState = window.location.origin + '|' + _discordOAuthNonce;
             _discordNonceLive = _discordOAuthNonce;
             try { sessionStorage.setItem('discord_oauth_nonce', _discordOAuthNonce); } catch (e) { }

@@ -7,18 +7,18 @@ Decoded simplified and modified by MGx, Adam, Jimboy3100, Snez, Volum, Alexander
 This is part of the Legend mod project
 
 */
-window.tempH = 6
+window.tempH = 6;
 //window.testobjects = {};
 var consoleMsgLM = "[Client] ";
 //var agarTesterArena = "wss://livec-arena-12luq8l.tech.agar.io"
 window.clanTagLc = "ZZX";
-window.externalScriptMassBar = []
+window.externalScriptMassBar = [];
 
-window.RecordedProtocol = []
-window.RecordedProtocolArenas = []
+window.RecordedProtocol = [];
+window.RecordedProtocolArenas = [];
 /* an array used as a map (protocol key -> recorded data: app.d.ts RecordedArenasSpecifications);
  * through unknown because an empty array literal has no string index */
-window.RecordedArenasSpecifications = /** @type {Record<string, unknown[]>} */ (/** @type {unknown} */ ([]))
+window.RecordedArenasSpecifications = /** @type {Record<string, unknown[]>} */ (/** @type {unknown} */ ([]));
 window.catholicCalculator = 0;
 /* Replay Studio data recorded next to the packets (LMexpress/modules/replaystudio.js reads it):
  * the time of every packet (ms since the recording started) and a few cheap samples: mass,
@@ -735,7 +735,7 @@ function deleteGamemode(temp, restoreLast) {
     if (restoreLast === true) {
         try { _lmSavedPs = String(window.localStorage.getItem('lmLastPrivateServer') || '').replace(/[^0-9]/g, ''); } catch (e) { }
     }
-    var privateModOptions
+    var privateModOptions;
 
     privateModOptions = [
         {
@@ -1425,7 +1425,7 @@ function removeEmojis(string) {
 /** @param {string} str @returns {string} */
 function makeUpperCaseAfterUnderline(str) {
     return str.replace(/_\s*([a-z])/g, /** @param {string} d @param {string} e */ function (d, e) {
-        return "_" + e.toUpperCase()
+        return "_" + e.toUpperCase();
     });
 }
 
@@ -1506,7 +1506,7 @@ window.changeOnline = function (option) {
     //8, 1, 18, 13, 8, 80, 130, 5, 8, 10, 6, 8, 2, 16, 13, 32, 0
     var bytes = [8, 1, 18, 13, 8, 80, 130, 5, 8, 10, 6, 8, 2, 16, 13, 32, option];
     window.core.proxyMobileData(bytes);
-}
+};
 
 
 /** @param {unknown} [slot] (not used) */
@@ -1523,7 +1523,7 @@ function autocoins(slot) {
             window.application.activateTimedEvent("hourlyBonus");
         } else {
             // Fallback: raw bytes
-            var bytes = [8, 1, 18, 18, 8, 110, 242, 6, 13, 10, 11]
+            var bytes = [8, 1, 18, 18, 8, 110, 242, 6, 13, 10, 11];
             let massBoostName = "hourlyBonus";
             for (let i = 0; i < massBoostName.length; i++) {
                 bytes.push(massBoostName.charCodeAt(i));

@@ -16,12 +16,12 @@ window.addEventListener("resize",resize);
  * @param {number} min
  * @param {number} [max]
  */
-function rand(min,max){return Math.random() * (max ?(max-min) : min) + (max ? min : 0) }
+function rand(min,max){return Math.random() * (max ?(max-min) : min) + (max ? min : 0); }
 /**
  * @param {number} count
  * @param {(n: number) => void} callback
  */
-function DO(count,callback){ while (count--) { callback(count) } }
+function DO(count,callback){ while (count--) { callback(count); } }
 /** @type {LmRotatingSprite[]} */
 const sprites = [];
 DO(500,()=>{

@@ -133,8 +133,8 @@
             window.lastRecaptchaResponseToken = token;
             window.botscaptcha = false;
             //toastr.info('Captcha token sent to node.js', token)
-            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.botsCaptchaThanks'))
-            window.connectionBots.send(window.buffers.captchatoken(token))
+            toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.botsCaptchaThanks'));
+            window.connectionBots.send(window.buffers.captchatoken(token));
         },
         setClientVersion(version, strVersion) {
             LM.setClientVersion(version, strVersion);
@@ -240,7 +240,7 @@
         },
         //lulko
         playerHasCells() {
-            return LM.playerCells.length > 0
+            return LM.playerCells.length > 0;
         },
         //lulko
         proxy(data) {

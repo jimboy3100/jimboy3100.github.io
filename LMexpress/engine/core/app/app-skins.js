@@ -1050,13 +1050,13 @@
         },
         checkgraphics() {
             if (defaultSettings.graphics === "high") {
-                application.graphics = 1
+                application.graphics = 1;
             } else if (defaultSettings.graphics === "medium") {
-                application.graphics = 2
+                application.graphics = 2;
             } else if (defaultSettings.graphics === "low") {
-                application.graphics = 4
+                application.graphics = 4;
             } else if (defaultSettings.graphics === "very_low") {
-                application.graphics = 8
+                application.graphics = 8;
             }
         },
         /*
@@ -2266,7 +2266,7 @@
             //if (RecordedArenasSpecifications[this.lastIP]) window.RecordedArenasSpecifications[this.lastIP].push(this.customSkinsMap)
             //
             //if (window.temporaryRecordedProtocol2 && RecordedArenasSpecifications[window.temporaryRecordedProtocol2]) window.RecordedArenasSpecifications[window.temporaryRecordedProtocol2].push(JSON.stringify(this.customSkinsMap))
-            if (window.temporaryRecordedProtocol && RecordedArenasSpecifications[window.temporaryRecordedProtocol]) window.RecordedArenasSpecifications[window.temporaryRecordedProtocol].push(JSON.stringify(this.customSkinsMap))
+            if (window.temporaryRecordedProtocol && RecordedArenasSpecifications[window.temporaryRecordedProtocol]) window.RecordedArenasSpecifications[window.temporaryRecordedProtocol].push(JSON.stringify(this.customSkinsMap));
             this.customSkinsMap = Object.create(null);
             this.vanillaSkinKeys = Object.create(null);
             /* the last skin seen per name (vanillaskins) is this server's too: it grew by every name
@@ -2312,23 +2312,23 @@
             window.replayToken = null;
             if (!token) return null;
             //const serverFormat30072024 = /web-arenas-live-v25-0-(.+)\.agario\.miniclippt\.com\/(\d+-\d+-\d+-\d+)/            // 30/8/2024 
-            this.tokenNeedToBtoa = false
+            this.tokenNeedToBtoa = false;
             var text = null;
             var isReplayReq = /^replay(?:\^|$)/i.test(token) ||
                 (typeof _lmAddrParts === 'function'
                     ? _lmAddrParts(token).host === 'imsolo.pro.replay'
                     : /^(?:wss?:\/\/)?imsolo\.pro\.replay(?:[:/?#]|$)/i.test(token));
             if (isReplayReq) {
-                $('#region').val("Private")
+                $('#region').val("Private");
                 master.setRegion("Private");
                 deleteGamemode(true);
-                text = "wss://imsolo.pro.replay:2000"
+                text = "wss://imsolo.pro.replay:2000";
                 //core.connect("wss://imsolo.pro.replay:2000")
-                window.replayToken = token
+                window.replayToken = token;
                 /** @type {string | undefined} */
-                var specialReplay
+                var specialReplay;
                 if (/^replay\^/i.test(token)) {
-                    specialReplay = token.slice(token.indexOf('^') + 1)
+                    specialReplay = token.slice(token.indexOf('^') + 1);
                 }
                 var replayReq = { seq: joinSeq, token: token, acceptedGen: /** @type {number | null} */ (null) };
                 _lmPendingReplay = replayReq;
@@ -2348,11 +2348,11 @@
                         return;
                     }
                     if (_lmPendingReplay === replayReq) _lmPendingReplay = null;
-                    $('#server-token').val(token)
-                    if (window.replayToken === token) window.replayToken = null
+                    $('#server-token').val(token);
+                    if (window.replayToken === token) window.replayToken = null;
                     //console.log("replay")
                     /* undefined (a plain replay token) is handled by playReplayLM's own check (temp && ...) */
-                    playReplayLM(/** @type {string} */ (specialReplay))
+                    playReplayLM(/** @type {string} */ (specialReplay));
 
                 }, 500);
                 //return null
@@ -2424,7 +2424,7 @@
                     ws = 'wss://' + ws;
                 }
             }
-            this.skipServerData = true
+            this.skipServerData = true;
             /* the typed address is joined: the box shows this server's token again */
             _lmTokenBoxDone('#server-ws, #server-token');
             /* A server the user picked (token, ?sip= link, IP, quick respawn) wins over a

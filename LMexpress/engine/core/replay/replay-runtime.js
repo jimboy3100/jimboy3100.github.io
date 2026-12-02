@@ -8,18 +8,18 @@
 function lmReplayResetWorld() {
     /* the skins map stays: a seek back keeps the recording's skins, and the live recording's game
      * info gets no entry (the server change before the replay saved and emptied it already) */
-    application.flushData(true)
-    legendmod.indexedCells = {}
-    legendmod.cells = []
-    legendmod.removedCells = []
-    legendmod.food = []
-    if (typeof lmObsResetAll === 'function') lmObsResetAll()
-    legendmod.viruses = []
-    legendmod.cellcolors = Object.create(null)
-    legendmod.playerCells = []
-    legendmod.playerCellIDs = []
+    application.flushData(true);
+    legendmod.indexedCells = {};
+    legendmod.cells = [];
+    legendmod.removedCells = [];
+    legendmod.food = [];
+    if (typeof lmObsResetAll === 'function') lmObsResetAll();
+    legendmod.viruses = [];
+    legendmod.cellcolors = Object.create(null);
+    legendmod.playerCells = [];
+    legendmod.playerCellIDs = [];
     if (legendmod._playerCellIDSet) legendmod._playerCellIDSet.clear();
-    legendmod.playerCellsMulti = []
+    legendmod.playerCellsMulti = [];
     /* the cells come again from the first packet: none is known any more (as a ClearAll does) */
     if (legendmod._lmCellIdentity) legendmod._lmCellIdentity.clear();
     /* the ghost list's board rows were of the world before (a seek puts back an older board and
@@ -171,12 +171,12 @@ window.lmReplayApplyType = lmReplayApplyType;
 function playReplayLM(temp, startAt) {
     if (temp && window.RecordedProtocol[temp]) {
         window._lmReplayPaused = false;
-        lmReplayResetWorld()
+        lmReplayResetWorld();
 
-        legendmod.playingReplayRecord = 0
+        legendmod.playingReplayRecord = 0;
 
-        legendmod.playingReplayServer = temp
-        lmReplayApplyType(temp)
+        legendmod.playingReplayServer = temp;
+        lmReplayApplyType(temp);
         /* Replay Studio drives the playback it started itself (real packet times, stepping, seeking) */
         if (window.LMReplayStudio && typeof window.LMReplayStudio.takeOver === 'function' && window.LMReplayStudio.takeOver(temp, startAt)) return;
         /* joined some other way (a typed replay^ token, the recent servers list): the Studio
@@ -277,26 +277,26 @@ function findOcc(arr, key) {
 
         // Checking if there is any object in arr2
         // which contains the key value
-        if (arr2.some((val) => { return val[key] === x[key] })) {
+        if (arr2.some((val) => { return val[key] === x[key]; })) {
 
             // If yes! then increase the occurrence by 1
             arr2.forEach((k) => {
                 if (k[key] === x[key]) {
-                    k["occurrence"]++
+                    k["occurrence"]++;
                 }
-            })
+            });
 
         } else {
             // If not! Then create a new object initialize 
             // it with the present iteration key's value and 
             // set the occurrence to 1
             /** @type {Record<string, any>} */
-            let a = {}
-            a[key] = x[key]
-            a["occurrence"] = 1
+            let a = {};
+            a[key] = x[key];
+            a["occurrence"] = 1;
             arr2.push(a);
         }
-    })
+    });
 
     return arr2;
     //    let key = "nick"; console.log(findOcc(legendmod.leaderboard, key));
@@ -309,8 +309,8 @@ function findOcc(arr, key) {
 Object.defineProperty(Array.prototype, 'stDev', {
     /** @this {number[]} */
     value: function stDev() {
-        const average = /** @param {number[]} data */ data => data.reduce((sum, value) => sum + value) / data.length
-        return Math.sqrt(average(this.map(value => Math.pow(value - average(this), 2))))
+        const average = /** @param {number[]} data */ (data) => data.reduce((sum, value) => sum + value) / data.length;
+        return Math.sqrt(average(this.map(value => Math.pow(value - average(this), 2))));
     },
     writable: true,
     configurable: true,

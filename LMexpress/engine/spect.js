@@ -754,15 +754,15 @@ class Spect {
         this.socketErrorTimer = null;
         this.reconnectTimer = null;
         this.pingInterval = null;
-        this.mapOffset = 7071 //7071.067811865476
-        this.fixX = 1
-        this.fixY = 1
-        this.closedByUser = false
+        this.mapOffset = 7071; //7071.067811865476
+        this.fixX = 1;
+        this.fixY = 1;
+        this.closedByUser = false;
         /* spectator state (_lmTileStateNow): failed / refused / captcha are kept here, with
          * the reason, by the code that stopped the connection; the others are read live. Written
          * only by _lmTileTo (table Spect._lmTileTable) */
-        this._lmTileTo('connecting', 'new', '')
-        if (!legendmod.playerCellsMulti) legendmod.playerCellsMulti = []
+        this._lmTileTo('connecting', 'new', '');
+        if (!legendmod.playerCellsMulti) legendmod.playerCellsMulti = [];
         this.integrity = null;
         /* this unit's own cells (_lmAdoptOwn / _lmOwnDrop) and its lives (spawns), never reset */
         this._lmOwn = /** @type {LmCell[]} */ ([]);
@@ -772,10 +772,10 @@ class Spect {
          * (addBox, addFullSpectator) never gets this object to close, so it is closed here (its
          * socket and timers) and the error goes on, addBox then frees the slot */
         try {
-            this.connect()
+            this.connect();
         } catch (e) {
-            try { this.closeConnection() } catch (e2) { }
-            throw e
+            try { this.closeConnection(); } catch (e2) { }
+            throw e;
         }
     }
 
@@ -823,89 +823,89 @@ class Spect {
         if (window.MergeTimerController && typeof window.MergeTimerController.resetOwner === 'function') window.MergeTimerController.resetOwner(this);
         /* the packet path's raw id index is checked again against LM.indexedCells (_lmIdsFor);
          * the old socket's spare pellets go */
-        this._lmIdxSeen = null
-        this._lmFoodPool = /** @type {LmCell[]} */ ([])
-        this.ws = null
-        this.nick = null
-        this.accessTokenSent = false
+        this._lmIdxSeen = null;
+        this._lmFoodPool = /** @type {LmCell[]} */ ([]);
+        this.ws = null;
+        this.nick = null;
+        this.accessTokenSent = false;
         /* the server answered this socket's login (102 type 11): a later disconnect (20) is no
          * refused token (_lm102) */
-        this._lmLoginAnswered = false
+        this._lmLoginAnswered = false;
         /* the server's hello (242) on this socket (_lmSpawnReady) */
-        this._lmHello = false
-        this.protocolKey = null
-        this.clientKey = null
-        this.clientVersion = null
-        this.connectionOpened = false
-        this.mapOffsetX = 0
-        this.mapOffsetY = 0
-        this.mapOffsetFixed = false
-        this._lmPendingBorder = null
-        this.ghostFixed = false
-        this.active = null
-        this.targetX = null
-        this.targetY = null
+        this._lmHello = false;
+        this.protocolKey = null;
+        this.clientKey = null;
+        this.clientVersion = null;
+        this.connectionOpened = false;
+        this.mapOffsetX = 0;
+        this.mapOffsetY = 0;
+        this.mapOffsetFixed = false;
+        this._lmPendingBorder = null;
+        this.ghostFixed = false;
+        this.active = null;
+        this.targetX = null;
+        this.targetY = null;
         /* the target this socket's server has (sendPosition): none yet, the first hold goes out */
-        this._lmPosAt = 0
-        this._lmCamAt = 0
+        this._lmPosAt = 0;
+        this._lmCamAt = 0;
         /* a new socket starts with no run of bad world updates (the totals stay) */
-        this._lmBadRun = 0
+        this._lmBadRun = 0;
         /* the last world packet (_lmWorldStamp) was the old socket's */
-        this.time = 0
-        this._lmWorldAt = 0
+        this.time = 0;
+        this._lmWorldAt = 0;
         /* GQ-R02 (see _lmTQPut): when its last world update was applied, and the receive time of
          * the queued message being handled (0: none); the socket the tile queue renewed */
-        this._lmWorldApplyAt = 0
-        this._lmMsgRx = 0
+        this._lmWorldApplyAt = 0;
+        this._lmMsgRx = 0;
         /** @type {unknown} */
-        this._lmTQShut = null
+        this._lmTQShut = null;
         /* ownership is the socket's: none of the old one's ids is pending on the new one */
-        this.playerCellIDs = []
-        if (!this._lmOwn) this._lmOwn = []
-        this.playerScore = 0
-        this.fix3x = 0
-        this.fix3y = 0
+        this.playerCellIDs = [];
+        if (!this._lmOwn) this._lmOwn = [];
+        this.playerScore = 0;
+        this.fix3x = 0;
+        this.fix3y = 0;
         /* orientation belongs to one connection: a reconnect finds it again */
-        this.fixX = 1
-        this.fixY = 1
-        this._lmOffsetFixedAt = 0
+        this.fixX = 1;
+        this.fixY = 1;
+        this._lmOffsetFixedAt = 0;
         /* the transform contract (see lmRawToWorld): orientation WAITING_BORDER ->
          * PROVISIONAL -> VERIFIED (<-> CONFLICTED), decided by top players and shared food */
-        this._lmSameFrame = false
-        this._lmKX = 1
-        this._lmKY = 1
-        this._lmOri = 'WAITING_BORDER'
-        this._lmOriStreakC = -1
-        this._lmOriStreakN = 0
-        this._lmOriVerifiedC = -1
-        this._lmOriConflictAt = 0
-        this._lmGhostTime = 0
-        this._lmGhostPair = null
-        this._lmGhostVoteT = 0
-        this._lmOwnVoteW = 0
-        this._lmSpawnSeenAt = 0
+        this._lmSameFrame = false;
+        this._lmKX = 1;
+        this._lmKY = 1;
+        this._lmOri = 'WAITING_BORDER';
+        this._lmOriStreakC = -1;
+        this._lmOriStreakN = 0;
+        this._lmOriVerifiedC = -1;
+        this._lmOriConflictAt = 0;
+        this._lmGhostTime = 0;
+        this._lmGhostPair = null;
+        this._lmGhostVoteT = 0;
+        this._lmOwnVoteW = 0;
+        this._lmSpawnSeenAt = 0;
         /* the old socket's anchors are no evidence any more (also in the reference grid) */
         if (this._lmAnchors) for (var _a = 0; _a < this._lmAnchors.length; _a++) {
             if (this._lmAnchors[_a]) { this._lmAnchors[_a].alive = false; this._lmAnchors[_a].cell = null; }
         }
         if (typeof lmFoodRefInvalidate === 'function') lmFoodRefInvalidate();
-        this._lmAnchors = /** @type {LmFoodAnchor[]} */ ([])
-        this._lmAnchorNext = 0
-        this._lmCalibAt = 0
-        this._lmCalibSnaps = /** @type {LmCalibSnap[]} */ ([])
+        this._lmAnchors = /** @type {LmFoodAnchor[]} */ ([]);
+        this._lmAnchorNext = 0;
+        this._lmCalibAt = 0;
+        this._lmCalibSnaps = /** @type {LmCalibSnap[]} */ ([]);
         /* d (fix3x/fix3y) verified on shared food */
-        this.foodCalibrated = false
-        this.openFirst = false
-        this.openSecond = false
-        this.annoucementTold = false
-        this.friends = 0
-        this.leaderboard = /** @type {LmLbRow[]} */ ([])
-        this.ghostCells = /** @type {LmSpectGhost[]} */ ([])
-        this.playerSize = 0
-        this.playerMass = 0
-        this.playerMinMass = 0
-        this.playerMaxMass = 0
-        this.playerSplitCells = 0
+        this.foodCalibrated = false;
+        this.openFirst = false;
+        this.openSecond = false;
+        this.annoucementTold = false;
+        this.friends = 0;
+        this.leaderboard = /** @type {LmLbRow[]} */ ([]);
+        this.ghostCells = /** @type {LmSpectGhost[]} */ ([]);
+        this.playerSize = 0;
+        this.playerMass = 0;
+        this.playerMinMass = 0;
+        this.playerMaxMass = 0;
+        this.playerSplitCells = 0;
     }
 
     /** @returns {'' | 'room' | 'server'} */
@@ -954,11 +954,11 @@ class Spect {
             this._lmUnitSync('connect');
             return;
         }
-        this.resetConnectionState()
-        this.closedByUser = false
+        this.resetConnectionState();
+        this.closedByUser = false;
         if (!this.player) this._lmTileTo('connecting', 'connect', '');
-        this.timeStarted = Date.now()
-        this.ws = legendmod.ws
+        this.timeStarted = Date.now();
+        this.ws = legendmod.ws;
         /* A second connect() (Tab on a unit that is still connecting) left the old socket
          * open on the game server; extra connections count toward the per-IP limit. */
         if (this.socket) {
@@ -981,7 +981,7 @@ class Spect {
             typeof socket._lwIntegrity === "boolean"
                 ? socket._lwIntegrity
                 : Boolean(legendmod.integrity);
-        socket.binaryType = 'arraybuffer'
+        socket.binaryType = 'arraybuffer';
         socket.onopen = () => {
             if (this.socket === socket && this.connectionGeneration === generation) this.onopen();
         };
@@ -1001,15 +1001,15 @@ class Spect {
     }
 
     onopen() {
-        console.log('[SPECT] Game server socket ' + this.number + ' open')
+        console.log('[SPECT] Game server socket ' + this.number + ' open');
         /* Do not reset the backoff here: a server that accepts and then kicks (login
          * elsewhere, expired token) would loop every second. onclose resets it only
          * after the socket stayed open for a while. */
         this._openedAt = Date.now();
 
 
-        this.clientVersion = window.master.clientVersion
-        this.protocolVersion = window.master.protocolVersion
+        this.clientVersion = window.master.clientVersion;
+        this.protocolVersion = window.master.protocolVersion;
 
         let view = this.createView(5);
         view.setUint8(0, 254);
@@ -1227,19 +1227,19 @@ class Spect {
             this.socketErrorTimer = null;
             if (this.socket !== socket || this.connectionGeneration !== generation) return;
             if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) {
-                socket.close()
+                socket.close();
                 /* lifecycle: closing, its onclose follows */
-                this._lmUnitSync('socket close')
+                this._lmUnitSync('socket close');
             }
-        }, 1000)
-        console.log('error')
+        }, 1000);
+        console.log('error');
     }
 
     /** @param {WebSocket} socket @param {ConnectionGeneration} generation */
     onclose(socket, generation) {
         if (this.socket !== socket || this.connectionGeneration !== generation) return;
         const shouldReconnect = !this.closedByUser;
-        this.connectionOpened = false
+        this.connectionOpened = false;
         this.socket = null;
         /* AUTH-3: the state without a socket written before the focus moves below (lmSetMbUnit's
          * takes reads it: no reconnect timer yet, so FAILED as the flags say; the step at the end
@@ -1269,13 +1269,13 @@ class Spect {
             }
         } catch (e) { err = e; }
         try { if (this.player && typeof lmMbPlayerEvent === 'function') lmMbPlayerEvent('playerDisconnected', this, shouldReconnect ? 'reconnect' : ''); } catch (e) { err = err || e; }
-        try { this.flushCellsData() } catch (e) { err = err || e; }
-        try { this._lmDropLooks() } catch (e) { err = err || e; }
-        try { this.resetConnectionState() } catch (e) { err = err || e; }
+        try { this.flushCellsData(); } catch (e) { err = err || e; }
+        try { this._lmDropLooks(); } catch (e) { err = err || e; }
+        try { this.resetConnectionState(); } catch (e) { err = err || e; }
         if (err) console.error('[SPECT] Unit ' + this.number + ': error while closing (cleanup done):', err);
         /* a spectator's written state: connecting (the give-up below writes failed) */
         this._lmTileSync();
-        console.log('closed')
+        console.log('closed');
         if (shouldReconnect) {
             /*
              * Exponential backoff with a cap. Reconnecting every second forever
@@ -1363,13 +1363,13 @@ class Spect {
      * flushCellsData left the socket open or the state of the old connection); the first error
      * is thrown again once the connection is closed and reset. */
     closeConnection() {
-        this.closedByUser = true
+        this.closedByUser = true;
         /* A closed unit must not keep the multibox login slot. */
-        if (window.MultiPending === this) window.MultiPending = null
-        if (this._multiPendingTimer) { clearTimeout(this._multiPendingTimer); this._multiPendingTimer = null }
-        this.connectionGeneration = lmSpectNextGen(this)
+        if (window.MultiPending === this) window.MultiPending = null;
+        if (this._multiPendingTimer) { clearTimeout(this._multiPendingTimer); this._multiPendingTimer = null; }
+        this.connectionGeneration = lmSpectNextGen(this);
         var err = null;
-        try { this.clearAsyncState() } catch (e) { err = e; }
+        try { this.clearAsyncState(); } catch (e) { err = e; }
         if (this.socket) {
             this.socket.onopen = null;
             this.socket.onmessage = null;
@@ -1382,10 +1382,10 @@ class Spect {
             this.socket = null;
             this.ws = null;
         }
-        try { this.flushCellsData() } catch (e) { err = err || e; }
-        try { this._lmDropLooks() } catch (e) { err = err || e; }
-        try { this.resetConnectionState() } catch (e) { err = err || e; }
-        this.closedByUser = true
+        try { this.flushCellsData(); } catch (e) { err = err || e; }
+        try { this._lmDropLooks(); } catch (e) { err = err || e; }
+        try { this.resetConnectionState(); } catch (e) { err = err || e; }
+        this.closedByUser = true;
         /* lifecycle: closed for good (Remove Player, multibox off, a server change, a captcha) */
         this._lmUnitSync('remove');
         this._lmTileSync();
@@ -1393,7 +1393,7 @@ class Spect {
     }
 
     flushCellsData() {
-        this.isSpectateEnabled = false
+        this.isSpectateEnabled = false;
         this.isFreeSpectate = false;
         this.ghostCells = /** @type {LmSpectGhost[]} */ ([]);
         //this.indexedCells = {};
@@ -1519,16 +1519,16 @@ class Spect {
     /* this socket and slot wait for the login popup of provider (MultiTokenReady takes its answer
      * only for them); _lmPendId names this request: the popup takes it when it opens (lmMbLoginReq) */
     _lmPendLogin(provider) {
-        var prev = window.MultiPending
-        window.MultiPending = this
-        this._lmPendId = (this._lmPendId || 0) + 1
-        this._lmPendProv = provider || null
-        this._lmPendGen = this.connectionGeneration
-        this._lmPendEpoch = this.slotEpoch
-        this._armMultiPendingTimeout()
+        var prev = window.MultiPending;
+        window.MultiPending = this;
+        this._lmPendId = (this._lmPendId || 0) + 1;
+        this._lmPendProv = provider || null;
+        this._lmPendGen = this.connectionGeneration;
+        this._lmPendEpoch = this.slotEpoch;
+        this._armMultiPendingTimeout();
         /* lifecycle: this unit waits for its login; another one that waited does not any more */
-        if (prev && prev !== this && typeof prev._lmUnitSync === 'function') prev._lmUnitSync('login end')
-        this._lmUnitSync('hello')
+        if (prev && prev !== this && typeof prev._lmUnitSync === 'function') prev._lmUnitSync('login end');
+        this._lmUnitSync('hello');
     }
     /** @returns {boolean} */
     /* the socket and slot that opened the login popup are still this unit's (no reconnect, no
@@ -1892,24 +1892,24 @@ class Spect {
         if (master.accessTokenFB && !(Date.now() - (master.accessTokenFBAt || 0) < maxTokenAge)) master.accessTokenFB = null;
         if (master.context === "facebook") {
             if (master.accessTokenGPlus) {
-                MultiTokenReady(this)
+                MultiTokenReady(this);
             } else {
                 /* no Google login button (master-oauth.js checks it too): the click threw after the
                  * login wait was set (window.MultiPending held until its 60 s timer). Guest instead. */
-                var gBtn = document.getElementById("gplusLogin")
+                var gBtn = document.getElementById("gplusLogin");
                 if (!gBtn) {
-                    console.warn('[SPECT] Google login button #gplusLogin was not found; the multibox unit plays as guest')
-                    this._lmSpawn('hello')
-                    return
+                    console.warn('[SPECT] Google login button #gplusLogin was not found; the multibox unit plays as guest');
+                    this._lmSpawn('hello');
+                    return;
                 }
-                this._lmPendLogin("google")
-                gBtn.click()
+                this._lmPendLogin("google");
+                gBtn.click();
                 //this.handleSendNick()
-                console.log('[SPECT] Login Tokens - Main: Facebook, Multi: Google')
+                console.log('[SPECT] Login Tokens - Main: Facebook, Multi: Google');
             }
         } else if (master.context === "google") {
             if (master.accessTokenFB) {
-                MultiTokenReady(this)
+                MultiTokenReady(this);
             } else if (!(window.FB && typeof window.FB.login === "function")) {
                 /* Facebook SDK not available (blocked): master.facebookLogin() would show a
                  * blocking alert inside the socket handler. Play this unit as guest. */
@@ -1917,20 +1917,20 @@ class Spect {
                     this._fbUnavailableToastShown = true;
                     toastr.warning('<b>[' + lmT('game2.tag.multibox') + ']:</b> ' + lmT('game2.spFbGuest'));
                 }
-                this._lmSpawn('hello')
+                this._lmSpawn('hello');
             } else {
-                this._lmPendLogin("facebook")
-                master.facebookLogin()
-                console.log('[SPECT] Login Tokens - Main: Google, Multi: Facebook')
+                this._lmPendLogin("facebook");
+                master.facebookLogin();
+                console.log('[SPECT] Login Tokens - Main: Google, Multi: Facebook');
             }
             //this.handleSendNick()
         } else if (!master.context) {
             //this.sendGplusToken(localStorage.getItem("accessTokenGPlus"))
-            console.log('[SPECT] Login Tokens - Main: No, Multi: No')
-            this._lmSpawn('hello')
+            console.log('[SPECT] Login Tokens - Main: No, Multi: No');
+            this._lmSpawn('hello');
         } else {
-            console.log('[SPECT] Login Tokens - Main: No, Multi: No')
-            this._lmSpawn('hello')
+            console.log('[SPECT] Login Tokens - Main: No, Multi: No');
+            this._lmSpawn('hello');
         }
     }
 
@@ -1947,7 +1947,7 @@ class Spect {
     /** @param {string} shapes the token @param {number} options the provider (2 Facebook, 4 Google) @param {number} [oW] the opcode */
     sendAccessToken(shapes, options, oW) {
         if (!this.integrity) {
-            return
+            return;
         }
         if (this.accessTokenSent) {
             return;
@@ -2180,7 +2180,7 @@ class Spect {
      * client key left it on with no spectate on the server) */
     sendSpectate() {
         if (!this.sendAction(1)) return false;
-        this.isSpectateEnabled = true
+        this.isSpectateEnabled = true;
         /* MB-H2: the in-game spectator's free spectate wanted (_lmWantFree) survives its socket's
          * renewal (flushCellsData cleared the flag, the new socket's hello followed the leader) and
          * a repeated hello (it resets the server's spectate state, as for a tile in case 242) */
@@ -2210,10 +2210,10 @@ class Spect {
              * sends it again on the next socket */
             this._lmWantFree = this.isFreeSpectate;
             if (this.isFreeSpectate) {
-                this.sendCursor()
+                this.sendCursor();
             } else {
-                clearInterval(this.positionController)
-                this.positionController = null
+                clearInterval(this.positionController);
+                this.positionController = null;
             }
         }
         return true;
@@ -2657,8 +2657,8 @@ class Spect {
                 const wire = window.unescape(window.encodeURIComponent(nick));
                 const view = self.createView(1 + wire.length + 1 + token.length + 1);
                 let pos = 1;
-                for (let length = 0; length < wire.length; length++, pos++) view.setUint8(pos, wire.charCodeAt(length))
-                pos++
+                for (let length = 0; length < wire.length; length++, pos++) view.setUint8(pos, wire.charCodeAt(length));
+                pos++;
                 for (let length = 0; length < token.length; length++, pos++) view.setUint8(pos, token.charCodeAt(length));
                 return self.sendMessage(view) === true;
             };
@@ -2834,7 +2834,7 @@ class Spect {
                 this._lmOwnAdd(this.newID(temp));
                 this._lmHasSpawned = true;
 
-                this.isSpectateEnabled = false
+                this.isSpectateEnabled = false;
 
                 //this.active = true
                 lmSpectTrace('[SPECT] case 32');
@@ -2856,7 +2856,7 @@ class Spect {
                     let isMe = !!view.getUint32(offset, true);
                     offset += 4;
                     if (isMe) {
-                        isMe = 'isPlayer'
+                        isMe = 'isPlayer';
                     }
                     let nick;
                     const rawNick = encode();
@@ -2868,12 +2868,12 @@ class Spect {
                     temp = null;
 
                     if (nick.includes('}')) {
-                        temp = nick.split('}')[0].split('{')[1]
-                        nick = nick.split('}')[1]
+                        temp = nick.split('}')[0].split('{')[1];
+                        nick = nick.split('}')[1];
                     }
                     if (!application.customSkinsMap[nick] && temp) {
                         core.registerSkin(nick, null, "https://dkyriak.github.io/imsolo/" + temp + ".png", null);
-                        application.customSkinsMap[nick + "\'s imsolo.pro bot"] = "https://dkyriak.github.io/imsolo/" + temp + ".png"
+                        application.customSkinsMap[nick + "\'s imsolo.pro bot"] = "https://dkyriak.github.io/imsolo/" + temp + ".png";
                         //core.registerSkin(nick, null, "https://imsolo.pro/web/skins/" + temp + ".png", null);
                     }
 
@@ -2976,7 +2976,7 @@ class Spect {
                     const mass = view.getUint32(offset, true);
                     offset += 4;
                     //false&&console.log(view.getUint8(offset))
-                    offset += 1
+                    offset += 1;
 
                     const size = ~~Math.sqrt(100 * mass);
                     this.ghostCells.push({
@@ -2989,7 +2989,7 @@ class Spect {
                     if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.ghostByte(this, view.getUint8(offset - 1), i, this.ghostCells[i]);
                 }
                 this._lmGhostTime = this._lmMsgRx || Date.now();
-                this.GhostFix()
+                this.GhostFix();
                 break;
 
             case 85:
@@ -3010,19 +3010,19 @@ class Spect {
                 /* MB-R40: a throw in terminate / closeConnection still closes the socket and
                  * takes the unit out of spects (finally; the error goes on after) */
                 try {
-                    this.terminate()
+                    this.terminate();
                 } finally {
                     try {
                         /* The v2 captcha is not answered on this socket, so really close the
                          * unit: left connected it stayed in multibox switching and every
                          * respawn() on it got another 85. */
-                        this.closeConnection()
+                        this.closeConnection();
                     } finally {
-                        var closedIndex = spects.indexOf(this)
-                        if (closedIndex !== -1) spects.splice(closedIndex, 1)
-                        if (window.multiboxPlayerEnabled === this.number) this._lmFocusTo(0, 'removed')
-                        if (typeof lmMbSyncExists === 'function') lmMbSyncExists()
-                        else if (this.player && !spects.some(function (s) { return s && s.player; })) legendmod.multiBoxPlayerExists = false
+                        var closedIndex = spects.indexOf(this);
+                        if (closedIndex !== -1) spects.splice(closedIndex, 1);
+                        if (window.multiboxPlayerEnabled === this.number) this._lmFocusTo(0, 'removed');
+                        if (typeof lmMbSyncExists === 'function') lmMbSyncExists();
+                        else if (this.player && !spects.some(function (s) { return s && s.player; })) legendmod.multiBoxPlayerExists = false;
                     }
                 }
 
@@ -3037,7 +3037,7 @@ class Spect {
                     b.setUint8(0, 88);
                     for (let c = 0; c < a.length; c++) b.setUint8(1 + c, a.charCodeAt(c));
                     b.setUint8(a.length + 1, 0);
-                    this.sendMessage(b)
+                    this.sendMessage(b);
                 }, 0, false, {
                     /* A1: the request waits in the one v3 queue (captcha.js) behind the main
                      * client's: skipped there once this socket is gone, and a spectator's failed
@@ -3105,12 +3105,12 @@ class Spect {
                 lmSpectTrace('[SPECT] case 102');
                 //console.log(Date.now() - this.timeStarted, this.player, this.active, this.annoucementTold)
                 if (Date.now() - this.timeStarted > 4000 && this.player && !this.active && !this.annoucementTold) {
-                    this.annoucementTold = true
+                    this.annoucementTold = true;
                     toastr.warning("<b>[" + Premadeletter123 + "]:</b> " + lmT('game2.spSlowStart'));
                 }
                 break;
             case 103:
-                this.accessTokenSent = true
+                this.accessTokenSent = true;
                 lmSpectTrace('[SPECT] case 103');
                 /* MB-R02: only a skin P1's profile still has. P1 given a profile without one while
                  * alive keeps its spawn skin in ogarcopythelb (setPlayerSettings waits for the
@@ -3127,7 +3127,7 @@ class Spect {
 
                 break;
             case 114:
-                console.error('[Agario] Spectate mode is full')
+                console.error('[Agario] Spectate mode is full');
                 lmSpectTrace('[SPECT] case 114');
                 /* the server takes no more spectators: the socket stayed open (and counted
                  * toward the per-IP limit) with a tile sender that reached nobody. Whether agar.io
@@ -3201,24 +3201,24 @@ class Spect {
                 if (this.player == true) {
                     /* AUTH-3: the hello read (_lmSpawnReady) written before its spawn or login below,
                      * whose dead wait test (_lmSpawn: _lmDeadIdle) then finds the state current */
-                    this._lmUnitSync('hello')
+                    this._lmUnitSync('hello');
                     /* one unit logs in with the other provider's account (lmMbTokenSlot), the
                      * others play as guests: one account on two sockets logs the other out. A
                      * repeated hello after this socket's first spawn went out asks for nothing. */
                     if (this._lmSpawnGen === this.connectionGeneration) {
                         /* nothing */
                     } else if (typeof lmMbTokenSlot === 'function' && !lmMbTokenSlot(this)) {
-                        this._lmSpawn('hello')
+                        this._lmSpawn('hello');
                     } else {
                         /* every socket of the holder logs in the same way, by connection
                          * generation (getTheOppositeSocialToken is once per socket: the token,
                          * then the login answer spawns it). The same server URL as before
                          * (window.MultiWS) sent the token and a spawn at once: a guest spawn
                          * before the login was answered, or while its new popup opened. */
-                        this.getTheOppositeSocialToken()
+                        this.getTheOppositeSocialToken();
                     }
                     /* lifecycle: the hello read (its spawn or login wrote their own step) */
-                    this._lmUnitSync('hello')
+                    this._lmUnitSync('hello');
                 } else {
                     this.sendSpectate();
                 }
@@ -3231,7 +3231,7 @@ class Spect {
                          * packet instead of skipping (the idempotency guard
                          * in sendFreeSpectate compares local vs desired). */
                         this.isFreeSpectate = false;
-                        this.sendFreeSpectate(true)
+                        this.sendFreeSpectate(true);
                     }
                 }
                 break;
@@ -3239,7 +3239,7 @@ class Spect {
                 //this.constantrecalculation2()
                 /* MB-R38: a block refused (it does not decode, decodes to nothing, an unknown or cut
                  * inner packet, a cut world update) moves no life on: no recalculation, no death */
-                if (this.handleSubmessage(view) === true) this.beforecalculation() //render calculations i put them here to avoid another interval
+                if (this.handleSubmessage(view) === true) this.beforecalculation(); //render calculations i put them here to avoid another interval
                 break;
             case 16: //specific private servers
                 //console.log('[SPECT] case 16');
@@ -3249,7 +3249,7 @@ class Spect {
                 if (this.updateCells(new window.buffer.Buffer(view.buffer, view.byteOffset, view.byteLength), offset) === true) {
                     //jimboy3100
                     this._lmOwnLost(false);
-                    this.beforecalculation()
+                    this.beforecalculation();
                 }
                 break;
             case 64: //specific private servers
@@ -4297,7 +4297,7 @@ class Spect {
             if (flags & 128) {
                 extendedFlags = view.readUInt8(offset++);
             }
-            let color = null
+            let color = null;
             let skin = null;
             let name = '';
             let accountID = null;
@@ -4334,7 +4334,7 @@ class Spect {
             const isFriend = extendedFlags & 2;
 
             if (!this.integrity) { //fix of food for private servers
-                if (size < 21) isFood = 1
+                if (size < 21) isFood = 1;
             }
             /*if (this.player && !this.active && !legendmod.playerCellsMulti.includes(id)){
                 invisible = true
@@ -4400,8 +4400,8 @@ class Spect {
                 if (ownRec) {
                     var _up = typeof lmUnitProfileIdx === 'function' ? profiles[lmUnitProfileIdx(this)] : profiles[application.selectedOldProfile];
                     if (!teamsMode && defaultmapsettings.myCustomColor && _up) {
-                        color = _up.color
-                        ownOrTeamColor = ownCustom = true
+                        color = _up.color;
+                        ownOrTeamColor = ownCustom = true;
                     }
                 } else if (nickColours) {
                     const mates = application.teamPlayers;
@@ -4409,14 +4409,14 @@ class Spect {
                      * string, as on the main connection (_teamColorMap) */
                     for (let t = 0; mates && t < mates.length; t++) {
                         if (mates[t] && mates[t].nick === colName && mates[t].color && mates[t]._lmColorSent && (!teamColour || /** @type {string} tested above */ (mates[t].color) < /** @type {string} a teammate's (teamColour) */ (color))) {
-                            color = mates[t].color
-                            ownOrTeamColor = teamColour = true
+                            color = mates[t].color;
+                            ownOrTeamColor = teamColour = true;
                         }
                     }
                 }
                 if (nickColours && !ownOrTeamColor && legendmod.cellcolors[colName]) {
-                    color = legendmod.cellcolors[colName]
-                    ownOrTeamColor = true
+                    color = legendmod.cellcolors[colName];
+                    ownOrTeamColor = true;
                 }
             }
             /* the player's look on this connection (lmMbLookPut, shared with the main parser): its
@@ -4433,11 +4433,11 @@ class Spect {
              * (stored from the server colour before, the first piece showed the look and every
              * later one the server colour); the profile colour is no colour of the nick (main
              * _lmOwnColorsRestore) */
-            if (!isVirus && !isFood && colName !== "" && nickColours && !ownCustom && !legendmod.cellcolors[colName] && color) legendmod.cellcolors[colName] = color
+            if (!isVirus && !isFood && colName !== "" && nickColours && !ownCustom && !legendmod.cellcolors[colName] && color) legendmod.cellcolors[colName] = color;
             //
 
             if (isFood && !defaultmapsettings.rainbowFood) {
-                color = defaultSettings.foodColor
+                color = defaultSettings.foodColor;
             }
             /* "Simplified cell colors" (oneColoredSpectator) is drawn by the renderers
              * (lmBodyColorOverride in ogario.v4.js): the cell keeps the colours above */
@@ -4513,8 +4513,8 @@ class Spect {
             }
             /* only a cell this unit owns now (_lmAdoptOwn): a flag left over is no own cell */
             if (cell.isPlayerCell && cell._lmOwner === this) {
-                cell.targetNick = this.nick
-                cell.isPlayerCellMulti = true
+                cell.targetNick = this.nick;
+                cell.isPlayerCellMulti = true;
             }
             /*
              * Interpolate like the main connection (updateCells in ogario.v4.js):
@@ -4930,23 +4930,23 @@ class Spect {
 
         idx.push(legendmod.playerCellsMulti, cell, '_playerMultiIdx');
         if (!this.active) {
-            console.log('[SPECT] Player cell is active (unit ' + this.number + ')')
-            this.active = true
+            console.log('[SPECT] Player cell is active (unit ' + this.number + ')');
+            this.active = true;
             /* a new life of this unit (lifeGeneration) */
-            this._lmLife = (this._lmLife || 0) + 1
-            this._lmDeadIdle = false
+            this._lmLife = (this._lmLife || 0) + 1;
+            this._lmDeadIdle = false;
             /* the last death's auto-respawn fallback has nothing left to do */
-            if (this._lmAutoRespTimer) this._lmCancelAutoResp()
+            if (this._lmAutoRespTimer) this._lmCancelAutoResp();
             /* lifecycle: its first own cell, a life */
-            this._lmUnitSync('own cell')
+            this._lmUnitSync('own cell');
             /* its time alive starts with its first own cell (until terminate) */
-            if (typeof lmTimeAlive === 'function') lmTimeAlive(this, 1)
+            if (typeof lmTimeAlive === 'function') lmTimeAlive(this, 1);
             /* the grace of the unit in focus ends with its spawn; a unit chosen that waits to take
              * the focus (lmMbPendingUnit) keeps its mark until it takes it (beforecalculation) */
-            if (window.multiboxPlayerEnabled === this.number) this._lmWantFocusAt = 0
-            this.sendCursor()
-            loadMultiCellSkin(this)
-            if (typeof lmMbPlayerEvent === 'function') lmMbPlayerEvent('playerSpawned', this)
+            if (window.multiboxPlayerEnabled === this.number) this._lmWantFocusAt = 0;
+            this.sendCursor();
+            loadMultiCellSkin(this);
+            if (typeof lmMbPlayerEvent === 'function') lmMbPlayerEvent('playerSpawned', this);
         }
         return true;
     }
@@ -5056,7 +5056,7 @@ class Spect {
     newID(id) {
         //return id
         /* see LM_UNIT_ID_STEP in ogario.v4.js: agar.io ids go past 1e9 */
-        return lmUnitCellId(id, this.number)
+        return lmUnitCellId(id, this.number);
     }
 
     /** @param {LmCell[]} [ownCells] */
@@ -5192,7 +5192,7 @@ Spect._lmTileIllegalLast = '';
 Spect._lmTileWarned = {};
 
 /** @param {number} action */
-window.sendAction = action => {
+window.sendAction = (action) => {
     legendmod.sendAction(action);
 };
 
@@ -5258,8 +5258,8 @@ function MultiTokenReady(spector, fromLogin) {
         return;
     }
     if (master.context === "facebook" && master.accessTokenGPlus) {
-        spector.sendGplusToken(master.accessTokenGPlus)
+        spector.sendGplusToken(master.accessTokenGPlus);
     } else if (master.context === "google" && master.accessTokenFB) {
-        spector.sendFbToken(master.accessTokenFB)
+        spector.sendFbToken(master.accessTokenFB);
     }
 }

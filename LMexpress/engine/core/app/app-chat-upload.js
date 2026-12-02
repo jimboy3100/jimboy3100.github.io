@@ -351,7 +351,7 @@
          * srvName: the sender name from the Expanding Land chat packet's own name field, else empty */
         displayChatMessage(time, caseof, plId, msg, unnamed, srvName, teamCommand) {
             /** @type {string | null} */
-            var mcolor = ""
+            var mcolor = "";
             /* Replay Studio rebuilds: this packet's line is still in the chat box (lmReplayChatCut) */
             if (window._lmReplayQuiet === 2) return;
             /* a line of a replay packet: its session and packet, so seeking back can take it out again */
@@ -374,13 +374,13 @@
                 //coloredNicks
                 if (defaultmapsettings.coloredNicks) {
                     if (legendmod.cellcolors[a]) {
-                        mcolor = legendmod.cellcolors[a]
+                        mcolor = legendmod.cellcolors[a];
                     } else {
                         application.teamPlayers.forEach((found) => {
                             if (found.nick === a) {
-                                mcolor = found.color
+                                mcolor = found.color;
                             }
-                        })
+                        });
                     }
                 }
                 //
@@ -670,9 +670,9 @@
         },
         setDebug() {
             if (/** @type {LmDebugSettings} */ (defaultmapsettings).debug) {
-                /** @type {LmDebugSettings} */ (defaultmapsettings).debug = false
+                /** @type {LmDebugSettings} */ (defaultmapsettings).debug = false;
             } else {
-                /** @type {LmDebugSettings} */ (defaultmapsettings).debug = true
+                /** @type {LmDebugSettings} */ (defaultmapsettings).debug = true;
             }
         },
         /* top bar buttons set-fullSpectator / set-ingameSpectator, as the hotkeys */
@@ -2304,7 +2304,7 @@
                 try { this.setChatSoundsBtn(); } catch (eBtn) { console.warn('[LM APP] Sound button setup failed:', eBtn); }
                 this.setFBIDs();
                 if (defaultmapsettings.multiBoxShadow) {
-                    this.setProfileboxShadow()
+                    this.setProfileboxShadow();
                 }
                 var app = this;
                 /* Guard against interval stacking and roll back incomplete groups if timer registration throws */

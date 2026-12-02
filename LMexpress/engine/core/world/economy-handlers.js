@@ -41,7 +41,7 @@
                                 console.log("[LM] VIP skin creation tokens: " + items[i].amount);
                                 break;
                             default:
-                                console.log("unknown item", items[i])
+                                console.log("unknown item", items[i]);
                         }
                         break;
                     case 2:
@@ -296,14 +296,14 @@
                                 //this.user.seasonToken = items[i].amount;
                                 break;
                             default:
-                                console.log("unknown item", items[i])
+                                console.log("unknown item", items[i]);
                         }
                         break;
                     case 14:
                         //this.user.videoRewards = items[i].amount;
                         break;
                     default:
-                        console.log("unknown item", items[i])
+                        console.log("unknown item", items[i]);
                 }
             }
         },
@@ -2372,7 +2372,7 @@
                         this.user.showOnline = s[i].valueInt32; //FIX IT
                         break;
                     default:
-                        console.log("unknown settings", s[i])
+                        console.log("unknown settings", s[i]);
                 }
             }
         },
@@ -3250,7 +3250,7 @@
 <span data-i18n="game2.stLongest">${lmT('game2.stLongest')}</span> : ${_lmLtaText}<br/>
 <span data-i18n="game2.stConsumed">${lmT('game2.stConsumed')}</span> : ${massConsumed}<br/>
 <span data-i18n="game2.stMostCells">${lmT('game2.stMostCells')}</span> : ${mostCellsEaten}
-      `)
+      `);
             /* badges grid in the profile and at most one "Badge unlocked" toast (computed after this update) */
             try { if (typeof window._lmBadgesSchedule === 'function') window._lmBadgesSchedule(s, this.user); } catch (e) { }
         },
@@ -3449,7 +3449,7 @@
                 '<span data-i18n="game2.uiSkins">' + lmT('game2.uiSkins') + '</span> : ' + skins + '<br/>' +
                 '<span data-i18n="game2.uiCountry">' + lmT('game2.uiCountry') + '</span> : ' + country + '<br/>' +
                 '<span data-i18n="game2.uiGameName">' + lmT('game2.uiGameName') + '</span> : ' + gameName + '<br/>'
-            )
+            );
         },
         /* ── LW: Agar.io-style login success notification ──────────── */
         /* Called after confirmed protobuf type-11 login response from server.
@@ -3474,7 +3474,7 @@
             if (q <= 4) {
                 exp = q === 1 ? 50 : q === 2 ? 125 : q === 3 ? 250 : 500;
             }
-            return exp
+            return exp;
         },
         /** @param {DataView | LmPacketBuffer} message */
         handleSubmessage(message) {

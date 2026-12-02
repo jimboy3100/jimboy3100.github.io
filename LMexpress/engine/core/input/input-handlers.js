@@ -36,7 +36,7 @@
             if (_lmFree && window.core.specialOn) {
                 window.core.specialOn();
             }
-        }
+        };
         window.onkeyup = function (event) { };
     }
 
@@ -299,18 +299,18 @@
             var topValue = () => {
                 var distance = 150;
                 if (hs > 1) {
-                    distance = distance / hs
+                    distance = distance / hs;
                 }
                 helloContainer.css("top", distance + "px");
-            }
+            };
 
-            topValue()
+            topValue();
             var transform = "translate(-50%, -30%) scale(" + scale + ")";
 
             helloContainer.css("transform", transform);
             helloContainer.css("-ms-transform", transform);
             helloContainer.css("-webkit-transform", transform);
-            helloContainer.width(helloContainer.width() / 1.2)
+            helloContainer.width(helloContainer.width() / 1.2);
         }
 
     }
@@ -435,7 +435,7 @@
              * shortcut (CTRL+D bookmark, CTRL+L address bar, ...), the repeats did not */
             event.preventDefault();
         }
-    }
+    };
     document.onkeyup = function (event) {
         try { event._lmKeyupDone = true; } catch (e) { }
         if ((event.keyCode === 16 || event.keyCode === 17 || event.keyCode === 18) && hotkeysSetup._lmShiftPending) {
@@ -472,7 +472,7 @@
         if (event.key === 'Meta' || event.keyCode === 91 || event.keyCode === 92 || event.keyCode === 224) {
             _lmReleaseHeldKeys(function (name) { return /^(SHIFT|CTRL|ALT|META|MENU)$/.test(name); });
         }
-    }
+    };
     /* A window that keeps keyup events from reaching the document (dialogs with text boxes,
      * editor windows) left a key the game had taken held: Ctrl stayed
      * down for the hotkeys, and a hold command (macro feed) kept running until that key was
@@ -623,16 +623,16 @@
                 event.preventDefault();
                 if (application && _lmCmd) { _lmBlurField(); _lmMouseCmdDown(2, _lmCmd); }
                 if (defaultmapsettings.stickyCell) {
-                    LM.selected = null
+                    LM.selected = null;
                 }
             }
             /* sticky cells use the left and right button themselves */
             else if (defaultmapsettings.stickyCell && (1 === event.which || 3 === event.which)) {
                 if (1 === event.which) {
-                    drawRender.LMB = true
+                    drawRender.LMB = true;
                 }
                 else {
-                    drawRender.RMB = true
+                    drawRender.RMB = true;
                 }
             }
             else if (_lmCmd) {
@@ -643,7 +643,7 @@
                 if (application) { _lmBlurField(); _lmMouseCmdDown(event.which, _lmCmd); }
             }
         }
-    }
+    };
     window.onmouseup = function (event) {
         try { event._lmMouseupDone = true; } catch (e) { }
         delete _lmMouseHeld[event.which];
@@ -709,12 +709,12 @@
         if (window.history && window.history.replaceState) {
             window.history.replaceState({}, window.document.title, value);
         };
-    }
+    };
     window.changeUrl = function () {
         if (window.location.pathname === `/legendmod`) {
             changeHistory(`/${window.location.hash}`);
         };
-    }
+    };
 
     /* Compatibility hook: agar.io's own code calls window.addKeyListeners(); this no-op keeps its key handler out. */
     window.addKeyListeners = function () { };
