@@ -189,3 +189,11 @@ The same generator exports presetFacts from the eight production starter
 preset definitions. behaviorFacts is curated, with links to the implementation;
 review it when renderer switching, anti-aliasing, High DPI, or Multibox camera
 and off-screen indicator behavior changes. Tests check the key source guards.
+
+## Generated hotkey knowledge
+
+Run node developers/website/build-hotkey-knowledge.cjs after changing the
+hotkey declarations or their canonical labels. The generator verifies the
+TypeScript and shipped JavaScript declarations agree. The generated Legend Mod
+facts are separate from the curated controls and do not describe saved bindings.
+The focused assistant test runs the generator in --check mode.

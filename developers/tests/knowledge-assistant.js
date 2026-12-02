@@ -35,7 +35,7 @@ assert.equal(planAnswer(ix,'What is the default of nonexistentSetting?').docs.le
 assert(!Object.hasOwn(schema,'FacebookIDs'));
 assert(!Object.hasOwn(schema,'_hiDpiOn'));
 assert.equal(guideGroups.length,9);
-assert.equal(guideGroups.reduce((n,g)=>n+g.items.length,0),67);
+assert.equal(guideGroups.reduce((n,g)=>n+g.items.length,0),70);
 for(const g of guideGroups)for(const item of g.items){
     const a=planAnswer(ix,item.query);
     assert(a.docs.length||a.choices?.length,item.query+' has no answer or choices');
@@ -128,6 +128,26 @@ const noPreset=createIndex(documents.filter(d=>d.fact?.kind!=='presetValues').co
 assert.equal(planAnswer(noPreset,'I want longer battery life').intro,'SetupDataMissing');
 assert.equal(planAnswer(noPreset,'I want longer battery life').docs.length,0);
 assert.equal(planAnswer(ix,'Choose another configuration goal').intro,'SetupGoal');
+require('node:child_process').execFileSync(process.execPath,[path.join(root,'developers/website/build-hotkey-knowledge.cjs'),'--check'],{stdio:'pipe'});
+const exportedHotkeys=JSON.parse(read('knowledge/controls.json')).legendModHotkeys;
+assert.equal(ix.facts.get('hotkey').length,99);
+assert.equal(Object.values(exportedHotkeys).filter(f=>!f.key).length,22);
+for(const [id,f] of Object.entries(exportedHotkeys)){
+    const a=planAnswer(ix,'What is the hotkey for '+id+'?');
+    assert.equal(a.intro,'HotkeyDefaults',id);
+    assert.equal(a.docs[0].fact.id,id,id);
+    assert.equal(a.docs[0].fact.key,f.key,id);
+    assert.match(a.docs[0].body,f.key?/Default key: /:/No key assigned by default/);
+}
+assert.equal(planAnswer(ix,'What does 0 do?').docs[0].fact.id,'hk-comm0');
+assert.equal(planAnswer(ix,'What does = do?').docs[0].fact.id,'hk-voiceChat');
+assert.equal(planAnswer(ix,'What does mouse wheel do?').docs[0].fact.id,'hk-comm10');
+assert.equal(planAnswer(ix,'What does mouse wheel do?').docs[1].input,'Mouse scroll');
+assert.equal(planAnswer(ix,'What does E do in Expanding Land?').intro,'HotkeyScopeUnknown');
+assert.equal(planAnswer(ix,'What is my current key for split?').intro,'HotkeySavedUnknown');
+assert.equal(planAnswer(ix,'What is the hotkey for unknown widget?').intro,'HotkeyNotFound');
+assert.equal(planAnswer(ix,'Does line split have a hotkey?').docs[0].fact.key,'');
+assert.equal(planAnswer(ix,'What is its default hotkey?','Line split').docs[0].fact.key,'');
 const scenarios=[
     ['How do I install Legend Mod?',/install/i],
     ['How do I use multibox?',/multibox/i],
