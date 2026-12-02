@@ -980,14 +980,22 @@
                 var look = this._removedLooks && this._removedLooks.get(cell);
                 return look && look.skinPrepared ? look : null;
             };
-            LP._lmRemovedSkinDraw = function (cell, node, x, y, r) {
-                var look = this._lmRemovedSkinLook(cell);
-                if (!look || look.node !== node || !look.skinSprite) return false;
-                if (r > 0 && this.globalAlpha > 0) {
+            /* Use the same reserved-sprite path for skin overlays, friend badges and
+             * teammate indicators. Geometry/alpha are supplied by the existing painter. */
+            LP._lmRemovedPictureDraw = function (cell, img, x, y, w, h, kind) {
+                var look = this._removedLooks && this._removedLooks.get(cell);
+                if (!look || !img) return false;
+                var source = kind === 'skin' ? look.node : kind === 'badge' ? look.badge : look.mark;
+                var sp = kind === 'skin' ? look.skinSprite : kind === 'badge' ? look.badgeSprite : look.markSprite;
+                if (source !== img || !sp) return false;
+                if (w > 0 && h > 0 && this.globalAlpha > 0) {
                     this._close();
-                    this._placeSprite(look.skinSprite, x - r, y - r, r * 2, r * 2, this.globalAlpha);
+                    this._placeSprite(sp, x, y, w, h, this.globalAlpha);
                 }
                 return true;
+            };
+            LP._lmRemovedSkinDraw = function (cell, node, x, y, r) {
+                return this._lmRemovedPictureDraw(cell, node, x - r, y - r, r * 2, r * 2, 'skin');
             };
             /* Draw the shadow immediately BEFORE its body. The same soft-disc program
              * as the ordered live-cell pass: offset and blur are physical canvas pixels.
@@ -1957,7 +1965,7 @@
             var skins = typeof lmSkinsShown === 'function' && lmSkinsShown();
             if (c._lmRemovedDone) c._lmRemovedDone();
             var req = c._removedRequests || (c._removedRequests = []);
-            var n = 0, shadow = null, needShadow = false;
+            var n = 0, shadow = null, needShadow = false, marker = null;
             /* No images or colour rasters allocated in this loop. */
             for (var i = 0; i < list.length; i++) {
                 var a = list[i];
@@ -1980,10 +1988,19 @@
                 /* The own-player glow is not a body shadow: it affects subsequent marks
                  * and skin alpha, so an active glow still uses its original route. */
                 if (!tiny && ms.multiBoxShadow && (typeof lmMbShadowColor !== 'function' || lmMbShadowColor(a))) return null;
-                if (!tiny && ms.teammatesInd && a.targetNick && window.teammatenicks &&
+                var mark = false;
+                if (!tiny && ms.teammatesInd && !a.isPlayerCell && a.targetNick && window.teammatenicks &&
                     (window._lmTeammateNickSet ? window._lmTeammateNickSet.has(a.targetNick) :
-                        window.teammatenicks.includes(a.targetNick))) return null;
-                var band = typeof lmPaintOppColor === 'function' ? lmPaintOppColor(a) : null;
+                        window.teammatenicks.includes(a.targetNick))) {
+                    if (typeof this._lmTeammatesIndImage !== 'function') return null;
+                    marker = this._lmTeammatesIndImage();
+                    /* No indicator yet: the existing painter does nothing. An incomplete
+                     * selected image must keep its normal fallback until it is ready. */
+                    if (!marker && this.indicator &&
+                        (ds.indicators === 'normal' || ds.indicators === 'heart' || ds.indicators === 'smile')) return null;
+                    mark = !!marker;
+                }
+                var band = this._lmPaintOppColor(a);
                 if (band && !this._lmPixiRgba(band)) return null;
                 var foodExtra = a.isFood ? ds.foodSize : 0;
                 if (!Number.isFinite(foodExtra) || foodExtra < 0) return null;
@@ -2010,19 +2027,19 @@
                     needShadow = true;
                 }
                 var ov = typeof lmBodyColorOverride === 'function' ? lmBodyColorOverride(a) : '';
-                var col = ov || lmPaintBodyColor(a);
+                var col = ov || this._lmPaintBodyColor(a);
                 var rgba = typeof col === 'string' && this._lmPixiRgba(col);
                 if (!rgba || !(rgba[3] > 0) || (!ov && typeof lmColorInt === 'function' && lmColorInt(col) < 0)) return null;
                 var wantsSkin = skins && !tiny && !a.isEjected;
                 if (skins && !tiny && ms.customSkins && typeof SpecialEffectPlayers !== 'undefined' &&
                     typeof SpecialEffectPlayers[a.targetNick] === 'string' && SpecialEffectPlayers[a.targetNick]) return null;
-                if (wantsSkin && (ms.FBTracking || lm.gameMode === ':teams' || typeof a.lmPaintNormalSkinKey !== 'function')) return null;
-                if (wantsSkin || (!ms.cellContours && physical > 128)) {
+                if (wantsSkin && (lm.gameMode === ':teams' || typeof a.lmPaintNormalSkinKey !== 'function')) return null;
+                if (wantsSkin || mark || (!ms.cellContours && physical > 128)) {
                     /* Bound additional sprite/texture preparation per frame. A dense mass-eat
                      * frame remains on the existing path rather than allocating unbounded resources. */
                     if (n >= 64) return null;
                     var r = req[n] || (req[n] = {});
-                    r.index = i; r.color = ov ? col : col.trim(); r.skin = wantsSkin; r.large = !ms.cellContours && physical > 128; n++;
+                    r.index = i; r.color = ov ? col : col.trim(); r.skin = wantsSkin; r.mark = mark; r.large = !ms.cellContours && physical > 128; n++;
                 }
             }
             if (!n) {
@@ -2034,7 +2051,7 @@
             var looks = c._removedLooks || (c._removedLooks = new Map()), before = Ly.spriteN, ok = false;
             try {
                 for (var j = 0; j < n; j++) {
-                    var q = req[j], cell = list[q.index], look = { key: null, node: null, fallback: false, bodySprite: null, skinSprite: null, skinPrepared: q.skin };
+                    var q = req[j], cell = list[q.index], look = { key: null, node: null, fallback: false, bodySprite: null, skinSprite: null, skinPrepared: q.skin, badge: null, badgeSprite: null, mark: null, markSprite: null };
                     if (q.skin) {
                         if (!app || typeof lmWorldSkinKey !== 'function') return null;
                         var normal = cell.lmPaintNormalSkinKey();
@@ -2050,7 +2067,24 @@
                                 !this._lmMkClean(look.node)) return null;
                             look.skinSprite = this._lmPixiRemovedReserve(Ly, look.node);
                             if (!look.skinSprite) return null;
+                            /* Same badge lookup as Cell.paint, which runs only with a
+                             * visible skin. Retain the result even when a load is pending. */
+                            if (ms.FBTracking) {
+                                if (typeof cell.lmFbBadge !== 'function') return null;
+                                look.badge = cell.lmFbBadge();
+                                if (look.badge) {
+                                    if (!this._lmMkClean(look.badge)) return null;
+                                    look.badgeSprite = this._lmPixiRemovedReserve(Ly, look.badge);
+                                    if (!look.badgeSprite) return null;
+                                }
+                            }
                         }
+                    }
+                    if (q.mark) {
+                        look.mark = marker;
+                        if (!marker || !this._lmMkClean(marker)) return null;
+                        look.markSprite = this._lmPixiRemovedReserve(Ly, marker);
+                        if (!look.markSprite) return null;
                     }
                     if (q.large) {
                         /* Reuse the actual 256px Canvas2D disc for magnification, including its

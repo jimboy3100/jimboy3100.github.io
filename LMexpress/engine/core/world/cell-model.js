@@ -2800,9 +2800,9 @@ window.ogarbasicassembly = ogarbasicassembly;
                         //
                         /* _lmDlFb: undefined on the WebGL path, which skips this block */
                         var node = null, _lmSkinKey = null, /** @type {boolean | undefined} */ _lmDlFb = false;
+                        var pxSkin = /** @type {LmPixiCtx2D} */ (style);
+                        var prepared = this.removed && pxSkin._lmRemovedSkinLook ? pxSkin._lmRemovedSkinLook(this) : null;
                         if (lmSkinsShown() && !this.isEjected) {
-                            var pxSkin = /** @type {LmPixiCtx2D} */ (style);
-                            var prepared = this.removed && pxSkin._lmRemovedSkinLook ? pxSkin._lmRemovedSkinLook(this) : null;
                             if (prepared) {
                                 _lmSkinKey = prepared.key;
                                 node = prepared.node;
@@ -2859,8 +2859,8 @@ window.ogarbasicassembly = ogarbasicassembly;
 
                         /* the own colour is drawn, not written into the cell (as WebGL does): with
                          * "my custom colour" turned off the cell shows its server colour again */
-                        var _lmBodyColor = lmPaintBodyColor(this);
-                        var _lmOppPaint = lmPaintOppColor(this);
+                        var _lmBodyColor = drawRender._lmPaintBodyColor(this);
+                        var _lmOppPaint = drawRender._lmPaintOppColor(this);
                         if (_lmOppPaint) {
                             /* The original filled disc BEHIND the body, not an outer stroke.
                              * The inherited cell shadow also applies to this fill. */
@@ -3764,10 +3764,14 @@ window.ogarbasicassembly = ogarbasicassembly;
 
                                     /* Facebook friend badge: the one lookup lmFbBadge (the WebGL rule; it touches the
                                      * picture for the skin cache trim and loads it again once the trim dropped it) */
-                                    var nodeFB = this.lmFbBadge();
+                                    var nodeFB = prepared ? prepared.badge : this.lmFbBadge();
                                     if (nodeFB) {
                                         try {
-                                            style.drawImage(nodeFB, this.x - 1 / 2 * y, this.y - y, y, y);
+                                            var pxBadge = /** @type {LmPixiCtx2D} */ (style);
+                                            if (!(this.removed && pxBadge._lmRemovedPictureDraw &&
+                                                pxBadge._lmRemovedPictureDraw(this, nodeFB, this.x - 1 / 2 * y, this.y - y, y, y, 'badge'))) {
+                                                style.drawImage(nodeFB, this.x - 1 / 2 * y, this.y - y, y, y);
+                                            }
                                         }
                                         catch (e) {
                                         }
@@ -3831,7 +3835,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                          * below it), with this cell's transform and alpha */
                         var _fgT = _wasWebGL ? drawRender._lmFgFor(style) : null;
                         try {
-                            drawRender.drawTeammatesInd(_fgT || style, this.x, this.y, y);
+                            drawRender.drawTeammatesInd(_fgT || style, this.x, this.y, y, this);
                         } finally {
                             if (_fgT) _fgT.restore();
                         }

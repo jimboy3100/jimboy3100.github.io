@@ -953,22 +953,6 @@ function lmOwnBodyColor(cell) {
     var own = typeof ogarcopythelb !== 'undefined' ? ogarcopythelb : null;
     return ms && ms.myCustomColor && own && own.color && window.legendmod.gameMode != ':teams' ? own.color : (px && px.color) || null;
 }
-/* Exact Canvas2D paint rules, shared with the removed-pass admission. Do not
- * mutate network colour or promote a retired proxy to a live player. */
-/** @param {LmCell} cell @returns {string} */
-function lmPaintBodyColor(cell) {
-    var color = cell._lmFadeLook ? cell._lmFadeLook.bodyColor || cell.color : cell.color;
-    if (!cell._lmFadeLook && lmOwnColorPlaying() && (cell.isPlayerCell || cell.isPlayerCellMulti || cell._lmOwnProxy))
-        color = lmOwnBodyColor(cell) || color;
-    return color;
-}
-/** @param {LmCell} cell @returns {string | null} */
-function lmPaintOppColor(cell) {
-    var lm = window.legendmod, ms = defaultmapsettings;
-    return !cell._lmFadeLook && lmOwnColorPlaying() && !cell.isPlayerCell && !cell.isPlayerCellMulti &&
-        !cell._lmOwnProxy && (lm.play || lm._lmUnitPlaying) && ms.oppColors && !ms.oppRings &&
-        !cell.isFood && !ms.cellContours && lm.gameMode !== ':teams' ? cell.oppColor || null : null;
-}
 /* The colour a setting draws a cell's body in instead of its own, or null. One rule for Canvas2D
  * (Cell.draw) and both WebGL batch paths, applied as the cell is drawn (after the colour
  * caches): no cell's colour is changed, so a setting turned off shows the cells' own colours in

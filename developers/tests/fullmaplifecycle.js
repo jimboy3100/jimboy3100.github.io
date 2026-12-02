@@ -1461,14 +1461,15 @@ now = load(); G = groups();
  * The retired visual must not follow the live owner's later appearance. */
 {
     const fn=n=>{const a=src.indexOf('\nfunction '+n+'(');if(a<0)throw Error(n);return src.slice(a+1,src.indexOf('\n}\n',a)+3);};
-    vm.runInContext(['lmMbUnitValid','lmOwnColorPlaying','lmOwnBodyColor','lmPaintBodyColor','lmPaintOppColor'].map(fn).join('\n'),g);
+    vm.runInContext(['lmMbUnitValid','lmOwnColorPlaying','lmOwnBodyColor'].map(fn).join('\n'),g);
     const saved=g.window.spects;
     /* Execute the shared skin identity method now called by cell.paint and native fade
      * preflight, rather than duplicating its old inline selection expression. */
     const method=src.match(/this\.lmPaintNormalSkinKey = [^]*?(function \(\) \{[^]*?\n            \}),/);
     if(!method)throw Error('lmPaintNormalSkinKey not found');
     const body=src.match(/var _lmBodyColor = [^;]+;/)[0];
-    const paintLook=vm.runInContext('(function(application){var normal=('+method[1]+').call(this);'+body+'return {key:normal,body:_lmBodyColor};})',g);
+    const paintOwner=cut('_lmPaintBodyColor(cell) {','\n        _lmPaintOppColor(cell) {','shared body colour').trim().replace(/,$/,'');
+    const paintLook=vm.runInContext('(function(application){var drawRender={'+paintOwner+'};var normal=('+method[1]+').call(this);'+body+'return {key:normal,body:_lmBodyColor};})',g);
     for(const mode of ['valid','old-generation','removed-owner']){
         LM.cells=[];LM.removedCells=[];LM.indexedCells={};LM.playerCellsMulti=[];
         LM.mapMinX=LM.mapMinY=-7071;LM.mapMaxX=LM.mapMaxY=7071;

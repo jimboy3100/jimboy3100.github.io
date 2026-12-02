@@ -31,7 +31,8 @@ interface LmPixiCtx2D extends CanvasRenderingContext2D {
     _lmRemovedBody?: (x: number, y: number, r: number, color: string, fallbackGradient: boolean, cell?: LmCell) => boolean;
     _lmRemovedContour?: (x: number, y: number, r: number, width: number, color: string) => boolean;
     _lmRemovedBand?: (x: number, y: number, r: number, color: string) => boolean;
-    _lmRemovedSkinLook?: (cell: LmCell) => { key: string | null; node: LmSkinPic | null; fallback: boolean } | null;
+    _lmRemovedSkinLook?: (cell: LmCell) => { key: string | null; node: LmSkinPic | null; fallback: boolean; badge: LmSkinPic | null } | null;
+    _lmRemovedPictureDraw?: (cell: LmCell, img: CanvasImageSource, x: number, y: number, w: number, h: number, kind: "skin" | "badge" | "mark") => boolean;
     _lmRemovedSkinDraw?: (cell: LmCell, node: LmSkinPic, x: number, y: number, r: number) => boolean;
     _lmRemovedDone?: () => void;
 }
@@ -1468,7 +1469,10 @@ interface DrawRender {
     drawBubbleCircles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, stroke: string): void;
     draw2Circles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, color: string): boolean;
     drawDashedCircle(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, times: number, width: number, color: string): void;
-    drawTeammatesInd(ctx: LmDrawImageCtx, x: number, y: number, size: number): void;
+    _lmPaintBodyColor(cell: LmCell): string;
+    _lmPaintOppColor(cell: LmCell): string | null;
+    _lmTeammatesIndImage(): HTMLImageElement | null;
+    drawTeammatesInd(ctx: LmDrawImageCtx, x: number, y: number, size: number, cell?: LmCell): void;
     drawPieChart(): void;
     drawBattleArea(ctx: CanvasRenderingContext2D): void;
     drawBattleAreaOnMinimap(ctx: CanvasRenderingContext2D, width: number, heigth: number, newWidth: number, offsetX: number, offsetY: number): void;

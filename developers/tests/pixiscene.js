@@ -2018,7 +2018,7 @@ b = adopted();
         'var defaultSettings = { bordersColor: "#ff0000", borderGlowColor: "#00ff00", borderGlowSize: 15, foodSize: 5, cellShadowBlur: 100 };' +
         'var defaultmapsettings = { cellContours: false, showCellShadows: false, multiBoxShadow: false };' +
         'var window = window || globalThis; window.legendmod = { isLegendWorld: false, _isReplay: false };' +
-        'function lmSkinsShown() { return false; } function lmPaintBodyColor(a) { return a._lmFadeLook ? a._lmFadeLook.bodyColor || a.color : a.color; } function lmPaintOppColor(a) { return a.oppColor || null; } function lmMbShadowColor(a) { return a.glow || null; } function lmBodyColorOverride() { return ""; } function lmColorInt() { return 1; }' +
+        'function lmSkinsShown() { return false; } function lmMbShadowColor(a) { return a.glow || null; } function lmBodyColorOverride() { return ""; } function lmColorInt() { return 1; }' +
         'window._lmMergeDescriptors(window.drawRender, {' + [
             method(fxRaw, '_lmPixiRgba'),
             method(fxRaw, '_lmPixiCtxClass'),
@@ -2042,6 +2042,8 @@ b = adopted();
     Dfx.canvasWidth = 1600; Dfx.canvasHeight = 900;
     Dfx._lmPixi = { fxOk: true, fxProg: { bglow: {} }, ink: 0, canvas: { width: 1600, height: 900 }, frameN: 2, layers: {} };
     Dfx._lmPixiActive = () => true;
+    Dfx._lmPaintBodyColor=a=>a._lmFadeLook?a._lmFadeLook.bodyColor||a.color:a.color;
+    Dfx._lmPaintOppColor=a=>a.oppColor||null;
     const removedLayerCtx={id:'under'};
     Dfx._lmPixiIdentityCtx = (k) => k === 1 ? { _dash: [], lineCap: 'butt', shadowOffsetX: 0, shadowOffsetY: 0 } : k === 3 ? removedLayerCtx : null;
     Dfx._lmPixiRgba = (c) => (typeof c === 'string' && c.startsWith('#')) ? [1, 0, 0, 1] : null;
@@ -2147,6 +2149,35 @@ b = adopted();
         route(named({size:118,oppColor:'#ff0000'}))&&!route(named({size:119,oppColor:'#ff0000'}))&&
         !route(named({oppColor:'invalid-color'})));
     vm.runInContext('defaultmapsettings.showCellShadows=false;',pfx.ctx);
+    /* F5: image reservation is atomic with skins and the rest of the removed list. */
+    const badge={width:128,height:128},marker={width:90,height:50},mate=named({targetNick:'Mate'});
+    Dfx.indicator=marker;Dfx._lmTeammatesIndImage=()=>marker;
+    vm.runInContext('defaultmapsettings.teammatesInd=true;',pfx.ctx);
+    const beforeMark=removedLayerCtx.L.spriteN;
+    check('PX-15B F5: teammate mark has its own prepared image and sprite',
+        route(mate)&&removedLayerCtx._removedLooks.get(mate).mark===marker&&
+        removedLayerCtx._removedLooks.get(mate).markSprite.src===marker&&removedLayerCtx.L.spriteN===beforeMark+1);
+    marker.tainted=true;
+    const beforeTaint=removedLayerCtx.L.spriteN;
+    check('PX-15B F5: tainted mark rejects the entire list before drawing',
+        !route(named(),mate)&&removedLayerCtx._removedLooks.size===0&&removedLayerCtx.L.spriteN===beforeTaint);
+    marker.tainted=false;
+    vm.runInContext('lmSkinsShown=function(){return true;}; defaultmapsettings.FBTracking=true;',pfx.ctx);
+    cached=skinA;
+    let badges=0;mate.lmFbBadge=()=>{badges++;return badge;};
+    check('PX-15B F5: skin, badge and mark reserve distinct ordered sprites and one badge lookup',
+        route(mate)&&badges===1&&removedLayerCtx._removedLooks.get(mate).badgeSprite.src===badge&&
+        new Set(['skinSprite','badgeSprite','markSprite'].map(k=>removedLayerCtx._removedLooks.get(mate)[k].slot)).size===3);
+    failSrc=badge;
+    const beforeBadgeFail=removedLayerCtx.L.spriteN;
+    check('PX-15B F5: failed badge allocation rolls back earlier skin sprite slots',
+        !route(mate)&&removedLayerCtx._removedLooks.size===0&&removedLayerCtx.L.spriteN===beforeBadgeFail);
+    failSrc=null;cached=null;
+    const priorBadges=badges;
+    check('PX-15B F5: missing skin does not resolve a badge or hide teammate mark',
+        route(mate)&&badges===priorBadges&&removedLayerCtx._removedLooks.get(mate).badge===null&&
+        removedLayerCtx._removedLooks.get(mate).markSprite.src===marker);
+    vm.runInContext('lmSkinsShown=function(){return false;}; defaultmapsettings.FBTracking=false; defaultmapsettings.teammatesInd=false;',pfx.ctx);
     const budgetP=Dfx._lmPixi;
     budgetP.bigTex=new Map();budgetP.removedTex=new Map();budgetP.removedTexBytes=0;
     const fourMB=()=>({width:1024,height:1024});

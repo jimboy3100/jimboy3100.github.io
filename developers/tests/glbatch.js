@@ -98,7 +98,7 @@ const HELPERS = ['lmTextTexBudget', 'lmTextCacheEvict', 'lmMassDue', 'lmMassLag'
     'lmSkinLayersNew', 'lmSkinLayerPick', 'lmSkinLayerTake', 'lmSkinLayerTouch', 'lmSkinUnpremulLut', 'lmSkinJobPick', 'lmSkinJobsRun', 'lmSkinSlack', 'lmClockMs', 'lmSkinLayersGrow',
     'lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMultiboxRingColor', 'lmMbSlotColor', 'lmMultiboxRing', 'lmUnitCellsInto',
     'lmJellyFanIndices', 'lmJellyBandIndices', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages', 'lmTextAtlasBankCap', 'lmTextAtlasUnit',
-    'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmPaintBodyColor', 'lmPaintOppColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgKeepTheme', 'lmBgAlpha',
+    'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgKeepTheme', 'lmBgAlpha',
     'pickPlayerCellBySize', 'lmLabelFamily', '_lmBorderColorNow'];
 const VARS = ['LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_SIZE', '_lmMbRingOut', '_lmColorIntCache', '_lmDl', '_lmDlVirus', '_lmDlThr', 'LM_BG_FADE_MS', 'LM_BG_BACK_FADE_MS',
     'lmPhysicsRules'];
@@ -2083,7 +2083,7 @@ function pageLib() {
             C.R._textCtx = C.R._textCanvas.getContext('2d');
             x2.setTransform(s2, 0, 0, s2, W / 2 - C.R.camX * s2, H / 2 - C.R.camY * s2);
             C.R.ctx = x2;
-            scene(x2, C.R, C.env.LM, '2d', C.env.application);
+            scene(x2, C.R, C.env.LM, '2d', C.env.application, C.env.window);
             C.R.ctx = null;
             var id2 = x2.getImageData(0, 0, W, H).data, pc = new Uint8Array(W * H * 4);
             for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) {
@@ -2107,7 +2107,7 @@ function pageLib() {
                     Rb.ctx.setTransform(1,0,0,1,0,0); Rb.ctx.clearRect(0,0,W,H);
                     Rb.ctx.setTransform(s2,0,0,s2,W/2-Rb.camX*s2,H/2-Rb.camY*s2);
                 }
-                try { scene(c, Rb, B.env.LM, 'pixi', B.env.application); } finally { Rb.ctx = prevCtx; }
+                try { scene(c, Rb, B.env.LM, 'pixi', B.env.application, B.env.window); } finally { Rb.ctx = prevCtx; }
                 Rb._lmPixiFxClose();
                 if (P.rawGl) { P.renderer.resetState(); P.rawGl = false; }
                 Rb._lmPixiPresent();
@@ -2720,13 +2720,19 @@ async function main() {
                     {name:'opponent band shadow and skin', scale:1, blur:20, band:true, skin:true, f4:true},
                     {name:'opponent band large raster body', scale:1, blur:-1, band:true, large:true, f4:true},
                     {name:'own body color and skin', scale:1, blur:-1, own:true, skin:true, f4:true},
-                    {name:'own large raster body', scale:1, blur:-1, own:true, large:true, f4:true}
+                    {name:'own large raster body', scale:1, blur:-1, own:true, large:true, f4:true},
+                    {name:'normal teammate indicator', scale:1, blur:-1, mark:'normal', f5:true},
+                    {name:'heart teammate indicator', scale:.65, blur:-1, mark:'heart', skin:true, f5:true},
+                    {name:'smile teammate indicator', scale:1, blur:20, mark:'smile', skin:true, f5:true},
+                    {name:'friend badge on skin', scale:1, blur:-1, skin:true, badge:true, f5:true},
+                    {name:'badge, contour, shadow and teammate', scale:.5, blur:20, skin:true, badge:true, contour:true, mark:'normal', f5:true},
+                    {name:'badge and large skinned body', scale:1, blur:-1, skin:true, badge:true, large:true, mark:'heart', f5:true}
                 ].map(q => ({
-                    name:'native removed '+(q.f4?'F4 ':'F3 ')+q.name, scale:q.scale, layer:3, litMin:8, route:true,
+                    name:'native removed '+(q.f5?'F5 ':q.f4?'F4 ':'F3 ')+q.name, scale:q.scale, layer:3, litMin:8, route:true,
                     map:{customSkins:!!q.skin,vanillaSkins:false,ownVanillaSkin:false,
-                        showCellShadows:q.blur>=0,multiBoxShadow:false,cellContours:!!q.contour,teammatesInd:false,oppColors:!!q.band,oppRings:false,myCustomColor:!!q.own,FBTracking:false,videoSkins:false},
-                    settings:{cellShadowColor:'rgba(15,35,90,0.65)',cellShadowBlur:Math.max(0,q.blur),cellShadowOffsetX:13,cellShadowOffsetY:-7},
-                    sceneSrc: 'function(ctx,R,LM,kind,app){return (' + function(ctx,R,LM,kind,app,q) {
+                        showCellShadows:q.blur>=0,multiBoxShadow:false,cellContours:!!q.contour,teammatesInd:!!q.mark,oppColors:!!q.band,oppRings:false,myCustomColor:!!q.own,FBTracking:!!q.badge,videoSkins:false},
+                    settings:{indicators:q.mark||'normal',cellShadowColor:'rgba(15,35,90,0.65)',cellShadowBlur:Math.max(0,q.blur),cellShadowOffsetX:13,cellShadowOffsetY:-7},
+                    sceneSrc: 'function(ctx,R,LM,kind,app,win){return (' + function(ctx,R,LM,kind,app,win,q) {
                         R.cellsColored={};
                         if(q.band||q.own)LM.play=true;
                         var s=R.scale, rows=[[-65,-25,q.large?230:q.small?12:95,.78,q.alpha?'#ff303080':'#ff3030'],[25,10,q.small?5:75,.5,'#00bbff'],[55,30,q.small?2:30,.25,'#f53070']];
@@ -2736,10 +2742,24 @@ async function main() {
                         k.fillStyle='#1530f0';k.fillRect(0,0,128,96);
                         k.fillStyle='#30ff90';k.fillRect(140,90,70,130);
                         var cells=rows.map(function(d,i){return {x:d[0]/s,y:d[1]/s,size:d[2]/s,targetSize:0,removed:true,nick:'',
-                            targetNick:q.skin?'Enemy'+i:'',color:d[4],oppColor:q.band?'rgba(75,230,30,.8)':null,isPlayerCell:!!q.own&&i===0,_deathSlowMo:!!q.own&&i===0,lmPaintNormalSkinKey:function(){return 'static-skin';}};});
+                            targetNick:q.skin||q.mark?'Enemy'+i:'',color:d[4],oppColor:q.band?'rgba(75,230,30,.8)':null,isPlayerCell:!!q.own&&i===0,_deathSlowMo:!!q.own&&i===0,lmPaintNormalSkinKey:function(){return 'static-skin';}};});
                         // The renderer factory keeps its page globals in a closure: pass a cached skin
                         // through the actual preflight's existing window.application object.
                         if(kind==='pixi'&&q.skin) app.getCachedSkin=function(){return skin;};
+                        function marker(w,h,col){
+                            var c=document.createElement('canvas');c.width=w;c.height=h;
+                            var g=c.getContext('2d');g.fillStyle=col;g.fillRect(2,2,w-4,h-4);
+                            g.fillStyle='rgba(240,60,120,.7)';g.fillRect(w/4,h/4,w/2,h/2);return c;
+                        }
+                        var badge=q.badge?marker(128,128,'rgba(40,190,245,.8)'):null;
+                        if(q.badge)cells.forEach(function(c){c.lmFbBadge=function(){return badge;};});
+                        if(q.mark){
+                            R.indicator=marker(90,50,'rgba(255,230,30,.8)');
+                            R.heartIndicator=marker(50,50,'#df1530');
+                            R.smileIndicator=marker(110,110,'#ffb733');
+                            win.teammatenicks=cells.map(function(c){return c.targetNick;});
+                            win._lmTeammateNickSet=new Set(win.teammatenicks);
+                        }
                         var target=kind==='pixi'?R._lmPixiRemovedCtx(cells):ctx;
                         if(!target)throw new Error('F3 rejected');
                         for(var i=cells.length-1;i>=0;i--){
@@ -2774,11 +2794,18 @@ async function main() {
                                 if(kind==='pixi'){
                                     if(!target._lmRemovedSkinDraw(c,skin,c.x,c.y,c.size))throw new Error('F3 skin veto');
                                 }else target.drawImage(skin,c.x-c.size,c.y-c.size,c.size*2,c.size*2);
+                                if(q.badge){
+                                    var bx=c.x-c.size*.5,by=c.y-c.size;
+                                    if(kind==='pixi'){
+                                        if(!target._lmRemovedPictureDraw(c,badge,bx,by,c.size,c.size,'badge'))throw new Error('F5 badge veto');
+                                    }else target.drawImage(badge,bx,by,c.size,c.size);
+                                }
                             }
+                            if(q.mark){target.globalAlpha=fade;R.drawTeammatesInd(target,c.x,c.y,c.size,c);}
                             target.restore();
                         }
                         if(kind==='pixi')target._lmRemovedDone();
-                    }.toString() + ')(ctx,R,LM,kind,app,'+JSON.stringify(q)+');}'
+                    }.toString() + ')(ctx,R,LM,kind,app,win,'+JSON.stringify(q)+');}'
                 })),
                 { name: 'map border corner with glow (_lmGlslBorderShadow vs Canvas2D)', scale: 0.6, camX: 6600, camY: 6700, layer: 1, litMin: 8, map: { borderGlow: true }, scene: function (ctx, R, LM, kind) {
                     var bCtx = kind === 'pixi' ? R._lmPixiBorderCtx(-7081, -7081, 7081, 7081, '#ff3030', 20) : ctx;

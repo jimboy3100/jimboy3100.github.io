@@ -209,7 +209,7 @@ const textClassSrc = block(src, src.indexOf('function irenderfromagario()')) +
     (labelFamilyAt < 0 ? '' : '\n' + block(src, labelFamilyAt + 1));
 const autoHideSrc = block(src, src.indexOf('setAutoHideCellInfo(t) {'));
 /* the multibox ring rule and the skin gate cell.draw uses (absent in older versions) */
-const ringSrc = ['lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMbSlotColor', 'lmMultiboxRing','lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmPaintBodyColor', 'lmPaintOppColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey'].map((n) => {
+const ringSrc = ['lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMbSlotColor', 'lmMultiboxRing','lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey'].map((n) => {
     const i = src.indexOf('\nfunction ' + n + '(');
     return i < 0 ? '' : block(src, i + 1);
 }).join('\n') + '\n' + ['LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_SIZE', '_lmMbRingOut', '_lmColorIntCache', '_lmDl', '_lmDlVirus'].map((n) => {
@@ -2794,6 +2794,67 @@ if (rm) {
                     } finally {
                         env.ogarcopythelb.color=oldProfileColor;LM.play=oldPlay;LM._lmUnitPlaying=oldUnit;LM.playerCellsMulti=oldMulti;
                         delete native._lmRemovedContour;delete native._lmRemovedBand;
+                    }
+                    /* F5: actual lmFbBadge, actual drawTeammatesInd and original frame loop;
+                     * the GPU sink only records the reserved image and draw parameters. */
+                    const badge=img('friendBadge',128,128),beforeSkins=application.skins,beforeCache=application.customSkinsCache;
+                    const markerSpec={normal:[R.indicator,45,90],heart:[R.heartIndicator,25,90],smile:[R.smileIndicator,55,150]};
+                    const keepClean=R._lmMkClean;
+                    native._lmRemovedPictureDraw=function(c,node,x,y,w,h,kind){
+                        const look=this._removedLooks&&this._removedLooks.get(c);
+                        if(!look||look[kind]!==node||!look[kind+'Sprite'])return false;
+                        order.push({kind,node,x,y,w,h,a:this.globalAlpha});return true;
+                    };
+                    try {
+                        application.skins={Enemy:pic,Enemy2:pic};
+                        const keysFb=['12345','67890'].map(id=>'https://graph.facebook.com/'+id+'/picture?type=square&width=720&height=720_cached4');
+                        const runF5=(mode,reject,pending)=>{
+                            setSettings({map:{customSkins:true,vanillaSkins:false,ownVanillaSkin:false,
+                                FBTracking:true,videoSkins:false,cellContours:false,showCellShadows:false,multiBoxShadow:false,
+                                transparentCells:true,transparentSkins:true,teammatesInd:true,oppColors:false,animation:120,suckAnimation:false},
+                                set:{cellsAlpha:.6,skinsAlpha:.7,indicators:mode}});
+                            team(['Enemy','Enemy2']);
+                            application.customSkinsCache={};
+                            if(!pending)for(const k of keysFb)application.customSkinsCache[k]=badge;
+                            R._lmMkClean=source=>!reject||source!==badge;
+                            keys.length=0;gets=0;order.length=0;bc.calls.length=0;native.calls.length=0;
+                            native.globalAlpha=bc.globalAlpha=1;
+                            native.shadowBlur=bc.shadowBlur=0;native.shadowOffsetX=bc.shadowOffsetX=0;native.shadowOffsetY=bc.shadowOffsetY=0;
+                            const list=makeF3(false,false);let badgeCalls=0;
+                            list[0]._lmFadeLook=null;
+                            list.forEach((c,i)=>{
+                                c.fbID=i===0?'12345':'67890';
+                                c.lmFbBadge=function(){badgeCalls++;return proto.lmFbBadge.call(this);};
+                            });
+                            LM.removedCells=list;
+                            runRemoved.call(R,LM);
+                            const spec=markerSpec[mode],step=pending?3:4,expect=pending?['body','skin','mark']:['body','skin','badge','mark'];
+                            const stable=list.every(c=>c._moves===1&&c.redrawed===1&&c.alpha===.5&&!c._webglRendered&&!c._lmDrawNoText);
+                            let orderOk=order.length===step*2&&order.map(e=>e.kind).join()===expect.concat(expect).join();
+                            if(orderOk)for(let j=0;j<2;j++){
+                                const c=list[1-j],at=j*step,m=order[at+step-1],s=order[at+1];
+                                orderOk=orderOk&&Math.abs(order[at].a-.3)<1e-9&&Math.abs(s.a-.35)<1e-9&&
+                                    m.node===spec[0]&&m.x===c.x-spec[1]&&m.y===c.y-c.size-spec[2]&&
+                                    m.w===spec[0].width&&m.h===spec[0].height&&Math.abs(m.a-.5)<1e-9;
+                                if(!pending){
+                                    const b=order[at+2];
+                                    orderOk=orderOk&&b.node===badge&&b.x===c.x-c.size*.5&&b.y===c.y-c.size&&
+                                        b.w===c.size&&b.h===c.size&&Math.abs(b.a-.35)<1e-9;
+                                }
+                            }
+                            const fallbackOk=order.length===0&&bc.calls.length===8&&
+                                bc.calls.every((e,i)=>e.im===[bodyB,pic,badge,spec[0],bodyA,pic,badge,spec[0]][i]);
+                            check('removed F5 actual pass: '+mode+(reject?' rejected texture':pending?' pending badge':' ready badge')+
+                                ' preserves marks, alpha, lookup and paint order',
+                                stable&&(reject?fallbackOk&&badgeCalls>=2:orderOk&&badgeCalls===2&&bc.calls.length===0&&native.calls.length===0)&&
+                                (!native._removedLooks||native._removedLooks.size===0),
+                                JSON.stringify({stable,orderOk,fallbackOk,badgeCalls,order,canvas:bc.calls.map(e=>e.im&&e.im.name)}));
+                        };
+                        for(const mode of ['normal','heart','smile'])runF5(mode,false,false);
+                        runF5('normal',false,true);runF5('heart',true,false);
+                    } finally {
+                        application.skins=beforeSkins;application.customSkinsCache=beforeCache;
+                        R._lmMkClean=keepClean;delete native._lmRemovedPictureDraw;team([]);
                     }
                 } finally {
                     window.application=saved.app;application.customSkinKey=saved.key;application.getCachedSkin=saved.get;

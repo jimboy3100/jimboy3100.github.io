@@ -142,10 +142,12 @@ and is removed.
   cell shadows are supported at blur 0..20 and offset up to 32 physical pixels, within the
   analytical body range. Circular contours preserve the stroke and its annular shadow;
   opponent colours retain the filled disc behind the body and its inherited shadow.
-  Own and unit fades (including slow-motion shrink) share the same paint colour rules as Canvas2D,
-  without changing network colour or ownership. Food/ejects do not get cell shadows. All visible members must pass
-  preflight before native ink: raw/video skins, special effects, active own-player skin glows,
-  live proxy references, viruses, teammate marks, replay/EL and unsupported shadows remain on the old
+  Own and unit fades (including slow-motion shrink) share the renderer-owned paint colour rules,
+  without changing network colour or ownership. Food/ejects do not get cell shadows.
+  Friend badges and normal/heart/smile teammate indicators use their original cached images,
+  positions, opacity and order; missing/pending badges do not hide the rest of the cell. All visible
+  members must pass preflight before native ink: raw/video skins, special effects, active own-player
+  skin glows, live proxy references, viruses, replay/EL and unsupported shadows remain on the old
   whole-list path. Contours require at least one physical pixel of stroke width and at most 512
   physical pixels of outer radius; shadowed outlines and bands retain the 128px outer bound.
   Requests are bounded to 64 per pass; extra shared FX texture residency is bounded to 64

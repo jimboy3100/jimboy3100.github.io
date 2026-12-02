@@ -12,6 +12,20 @@
     var core = window.core;
     var ogario = window.ogario;
     window._lmMergeDescriptors(drawRender, {
+        /* Shared authoritative paint rules: both Cell.paint and removed-list admission
+         * read them from the renderer owner; no additional global names or network writes. */
+        _lmPaintBodyColor(cell) {
+            var color = cell._lmFadeLook ? cell._lmFadeLook.bodyColor || cell.color : cell.color;
+            if (!cell._lmFadeLook && lmOwnColorPlaying() && (cell.isPlayerCell || cell.isPlayerCellMulti || cell._lmOwnProxy))
+                color = lmOwnBodyColor(cell) || color;
+            return color;
+        },
+        _lmPaintOppColor(cell) {
+            var lm = window.legendmod, ms = defaultmapsettings;
+            return !cell._lmFadeLook && lmOwnColorPlaying() && !cell.isPlayerCell && !cell.isPlayerCellMulti &&
+                !cell._lmOwnProxy && (lm.play || lm._lmUnitPlaying) && ms.oppColors && !ms.oppRings &&
+                !cell.isFood && !ms.cellContours && lm.gameMode !== ':teams' ? cell.oppColor || null : null;
+        },
         /** @this {DrawRender2D} (renderFrame, after its 2D context test) */
         drawHelpers() {
             if (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) {
@@ -2265,19 +2279,39 @@
             ctx.stroke();
             ctx.setLineDash([]);
         },
-        drawTeammatesInd(ctx, x, y, size) {
-            if (this.indicator) {
-                if (defaultSettings.indicators === "normal") {
-                    ctx.drawImage(this.indicator, x - 45, y - size - 90);
-                }
-                else if (defaultSettings.indicators === "heart") {
-                    /* preDrawIndicator makes the heart with the indicator */
-                    ctx.drawImage(/** @type {HTMLImageElement} */ (this.heartIndicator), x - 25, y - size - 90);
-                }
-                else if (defaultSettings.indicators === "smile") {
-                    ctx.drawImage(this.smileIndicator, x - 55, y - size - 150);
-                }
+        /* Shared image selection for the ordinary painter and removed-fade preflight. */
+        _lmTeammatesIndImage() {
+            if (!this.indicator)
+                return null;
+            return defaultSettings.indicators === 'normal' ? this.indicator :
+                defaultSettings.indicators === 'heart' ? this.heartIndicator :
+                    defaultSettings.indicators === 'smile' ? this.smileIndicator : null;
+        },
+        drawTeammatesInd(ctx, x, y, size, cell) {
+            if (!this.indicator)
+                return;
+            var mode = defaultSettings.indicators, img = this._lmTeammatesIndImage();
+            /* Keep exactly the original placement in world units, irrespective of zoom. */
+            if (mode === 'normal') {
+                x -= 45;
+                y -= size + 90;
             }
+            else if (mode === 'heart') {
+                x -= 25;
+                y -= size + 90;
+            }
+            else if (mode === 'smile') {
+                x -= 55;
+                y -= size + 150;
+            }
+            else
+                return;
+            var px = ctx;
+            if (img && cell && cell.removed && px._lmRemovedPictureDraw &&
+                px._lmRemovedPictureDraw(cell, img, x, y, img.naturalWidth || img.width, img.naturalHeight || img.height, 'mark'))
+                return;
+            /* The existing drawImage path also retains its original missing-resource behaviour. */
+            ctx.drawImage(img, x, y);
         },
         drawPieChart() {
             /* also at most 40% of the height: a phone in landscape had the pie over the zoom buttons */
