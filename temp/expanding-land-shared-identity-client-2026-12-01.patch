@@ -1,0 +1,386 @@
+diff --git a/LMexpress/engine/core/multibox/mb-food-dedup.js b/LMexpress/engine/core/multibox/mb-food-dedup.js
+index 55c60a372..17f22c10b 100644
+--- a/LMexpress/engine/core/multibox/mb-food-dedup.js
++++ b/LMexpress/engine/core/multibox/mb-food-dedup.js
+@@ -19,6 +19,63 @@ var _lmMbUnplaced = [];
+ function _lmMbFeeds(c) {
+     return !(c.spectator > 0) || _lmMbFeed[c.spectator] === true;
+ }
++/* EL optional ID namespace proof. This is connection-bound, never inferred
++ * from the URL, nickname, a raw ID alone or the native coverage status. */
++/** @param {LmConnection | Spect} owner @param {DataView} v @returns {boolean} */
++function lmElIdentityAccept(owner, v) {
++    if (!owner.socket || v.byteLength !== 20 || v.getUint8(0) !== 240 || v.getUint8(1) !== 73 || v.getUint8(2) !== 68 || v.getUint8(3) !== 1) return false;
++    var token = '', any = 0;
++    for (var i = 4; i < 20; i++) {
++        var b = v.getUint8(i);
++        any |= b;
++        token += b.toString(16).padStart(2, '0');
++    }
++    var old = owner._lmElIdProof;
++    // A changed nonzero token is a revocation too. Never regrant on this socket.
++    if (!any || (old && old.socket === owner.socket && old.token !== token)) token = '';
++    owner._lmElIdProof = { socket: owner.socket, token: token, gen: owner.connectionGeneration || owner._connectSeq || 0 };
++    return true;
++}
++/** @param {LmConnection | Spect | null | undefined} owner @returns {string} */
++function lmElWorldToken(owner) {
++    var p = owner && owner._lmElIdProof;
++    return owner && owner.socket && owner.socket.readyState === 1 && p && p.socket === owner.socket && p.gen === (owner.connectionGeneration || owner._connectSeq || 0) ? p.token : '';
++}
++/** @param {Spect} sp @returns {boolean} */
++function lmElNativePeersReady(sp) {
++    var LM = window.legendmod, token = lmElWorldToken(sp);
++    if (!LM || !LM.isLegendWorld || !token || lmElWorldToken(LM) !== token) return false;
++    var list = window.spects || [];
++    for (var i = 0; i < list.length; i++) {
++        var u = list[i];
++        if (u && u.player && u.socket && lmElWorldToken(u) !== token) return false;
++    }
++    return true;
++}
++/** @param {number} src @returns {LmConnection | Spect | null} */
++function _lmElIdSource(src) {
++    if (!src) return window.legendmod || null;
++    var list = window.spects || [];
++    for (var i = 0; i < list.length; i++) if (list[i] && list[i].number === src) return list[i];
++    return null;
++}
++/** @param {LmCell} a @param {LmCell} b @returns {-1 | 0 | 1} -1 disproved, 0 unknown, 1 exact ID */
++function lmElIdentityRelation(a, b) {
++    var LM = window.legendmod;
++    if (!LM || !LM.isLegendWorld) return a._lmNativeObservation || b._lmNativeObservation ? -1 : 0;
++    var ac = a.spectator > 0 ? a.spectator : 0, bc = b.spectator > 0 ? b.spectator : 0;
++    if (ac === bc) return 0;
++    var ao = _lmElIdSource(ac), bo = _lmElIdSource(bc);
++    var native = !!(a._lmNativeObservation || b._lmNativeObservation || (ao && ao.nativeWorld) || (bo && bo.nativeWorld));
++    var at = lmElWorldToken(ao), bt = lmElWorldToken(bo);
++    if (!at || !bt || !ao || !bo) return native ? -1 : 0;
++    if (at !== bt) return -1;
++    var ag = ac ? ao.connectionGeneration : ao._connectSeq || 0, bg = bc ? bo.connectionGeneration : bo._connectSeq || 0;
++    if (a._lmGen !== ag || b._lmGen !== bg) return -1;
++    var ar = a._lmRawId, br = b._lmRawId;
++    if (ar == null || br == null || !Number.isInteger(ar) || !Number.isInteger(br) || ar <= 0 || br <= 0 || ar > 0xffffffff || br > 0xffffffff) return native ? -1 : 0;
++    return ar === br ? 1 : -1;
++}
+ /*
+  * The same cell drawn from another connection, found by position and size.
+  * A raw cell id says nothing across connections (agar.io numbers cells per
+@@ -529,6 +586,9 @@ function _lmMbTwinTest(cell, other, anyOrder, keep, radius) {
+     var mine = cell.spectator > 0 ? cell.spectator : 0;
+     var theirs = other.spectator > 0 ? other.spectator : 0;
+     if (theirs === mine) return false; /* same connection: a different cell */
++    // Reject proven different IDs before geometric candidate checks. Do not bypass
++    // existing rank, freshness, ownership, size or position guards on a positive ID.
++    if (lmElIdentityRelation(cell, other) < 0) return false;
+     var otherOwn = theirs ? !!other.isPlayerCellMulti : !!other.isPlayerCell;
+     var cellOwn = mine ? !!cell.isPlayerCellMulti : !!cell.isPlayerCell;
+     /* A PROVISIONAL or CONFLICTED connection's cells may be mirrored or shifted: matched with
+@@ -697,6 +757,7 @@ var LM_MB_LOOK_SIZE = 0.02;
+  * @param {LmCell} b
+  * @returns {boolean} */
+ function _lmMbSameCell(a, b) {
++    if (lmElIdentityRelation(a, b) < 0) return false;
+     var na = a._lmSrvName, nb = b._lmSrvName;
+     if (na && nb && na !== nb) return false;
+     var ra = _lmMbCellRadius(a), rb = _lmMbCellRadius(b);
+@@ -1761,7 +1822,7 @@ function lmMbFrameHide() {
+             /* held behind an eaten copy (lmMultiboxPositionTwin's eat hold): hidden, also as a
+              * draw-only cell, and kept linked to it, so the hold goes on once its connection feeds
+              * again (it was drawn for the rest of the hold before its own eat came) */
+-            var eatHeld = _lmMbEatHeld(cell._lmMbTwin, LM);
++            var eatHeld = _lmMbEatHeld(cell._lmMbTwin, LM) && !!cell._lmMbTwin && lmElIdentityRelation(cell, cell._lmMbTwin) >= 0;
+             /* a unit's draw-only cell where no verified connection sees it: drawn, never
+              * searched, hides nothing (not in the search grid, _lmMbTwinDist2 rejects it).
+              * Inside the main server view (grown by its radius: the server sends a cell that
+@@ -2037,6 +2098,7 @@ function _lmMbResent(rc) {
+                 if (Math.abs(ox2 - px) > reach || Math.abs(oy2 - py) > reach) continue;
+             }
+             if (o === rc || o.removed || o._cellsIdx === -1 || !(o.time >= rc._lmMbGoneT) || !_lmMbFeeds(o)) continue;
++            if ((rc._lmNativeObservation || lmElWorldToken(_lmElIdSource(mine))) && (rc._lmGen !== o._lmGen || rc._lmRawId !== o._lmRawId)) continue;
+             if (!!o.isVirus !== !!rc.isVirus || !!o.isEjected !== !!rc.isEjected || (nm && on && on !== nm)) continue;
+             if (!_lmMbSizeNear(_lmMbCellRadius(o), radius)) continue;
+             var tol = 1.5 * _lmMbTwinTol(radius, rc, o), dx = ox2 - px, dy = oy2 - py;
+@@ -2140,6 +2202,7 @@ function _lmMbCopyAt(cell, nm, radius, px, py, reach, conn) {
+                 if (Math.abs(ox2 - px) > reach || Math.abs(oy2 - py) > reach) continue;
+             }
+             if (o.removed || !!o.isVirus !== !!cell.isVirus || !!o.isEjected !== !!cell.isEjected) continue;
++            if (lmElIdentityRelation(cell, o) < 0) continue;
+             if (conn === 0 ? o.isPlayerCell || on !== nm : !_lmMbFeeds(o) || (nm && on && on !== nm)) continue;
+             if (!_lmMbSizeNear(_lmMbCellRadius(o), radius)) continue;
+             var tol = 1.5 * _lmMbTwinTol(radius, cell, o), dx = ox2 - px, dy = oy2 - py;
+@@ -2193,7 +2256,7 @@ function lmMultiboxPositionTwin(cell) {
+      * one). One level, as removeCell resolves the hand-over. */
+     if (_mbEatenTw && _mbEatenTw.removed && !_mbEatenTw._lmEaten && _lmMbFrame - _mbEatenTw._lmMbHandF <= 1 &&
+         _mbEatenTw._lmMbHandTo && _mbEatenTw._lmMbHandTo._lmEaten) _mbEatenTw = cell._lmMbTwin = _mbEatenTw._lmMbHandTo;
+-    if (_lmMbEatHeld(_mbEatenTw, LM)) return _mbEatenTw;
++    if (_mbEatenTw && _lmMbEatHeld(_mbEatenTw, LM) && lmElIdentityRelation(cell, _mbEatenTw) >= 0) return _mbEatenTw;
+     /* the copy it hid behind last frame, while it is still a match (no search; 1.5 times the
+      * tolerance) */
+     var kept = false, bd = -1;
+@@ -3070,6 +3133,7 @@ function lmFoodAdd(cell) {
+     /* a copy of a pellet another connection saw eaten joins no list again (lmFoodRemove) */
+     if (!cell || cell.removed || cell._lmFoodEnt || cell._lmFoodEaten) return;
+     var src = _lmFoodSrcOf(cell);
++    if (cell._lmNativeObservation) return;
+     if (!F.on) {
+         if (!(src > 0)) return; /* alone: LM.food is drawn as it is */
+         F.on = true;
+@@ -3279,7 +3343,8 @@ var _lmFoodCovM = [], _lmFoodMainOut = false;
+  * @param {LmMbUnit | null | undefined} sp
+  * @returns {boolean} */
+ function _lmFoodFeeds(sp) {
+-    if (!sp || (typeof sp._lmFeedOk === 'function' && !sp._lmFeedOk())) return false;
++    // Native food is held out until all food grouping paths use the identity proof.
++    if (!sp || sp.nativeWorld || (typeof sp._lmFeedOk === 'function' && !sp._lmFeedOk())) return false;
+     /* MB-R22: a dead player's connection does not feed the food reconciliation
+      * (its pellets are from before the death). active is true (alive), false
+      * (dead), or undefined (not yet spawned — still feeds if _lmFeedOk passes,
+diff --git a/LMexpress/engine/core/world/packet-dispatcher.js b/LMexpress/engine/core/world/packet-dispatcher.js
+index 7d946e6de..5ac731999 100644
+--- a/LMexpress/engine/core/world/packet-dispatcher.js
++++ b/LMexpress/engine/core/world/packet-dispatcher.js
+@@ -2344,6 +2344,11 @@
+                         } catch (e102f) {
+                             console.error('[LW 102 FALLBACK] onMobileData error:', e102f);
+                         }
++                    } else if (_lwOp === 240 && data.byteLength >= 3 && data.getUint8(1) === 73 && data.getUint8(2) === 68) {
++                        if (this.isLegendWorld && this.socket && this._lmCapsSocket === this.socket &&
++                            (window._lmElExactIdentityEnabled === true || window._lmNativeWorldEnabled === true) &&
++                            String($('#server-token').val() || '').indexOf('replay') === -1 &&
++                            typeof lmElIdentityAccept === 'function') lmElIdentityAccept(this, data);
+                     } else if (_lwOp === 240 && data.byteLength >= 3 && data.getUint8(1) === 0x4C && data.getUint8(2) === 0x57) {
+                         /*
+                          * =====================================================
+@@ -2386,7 +2391,7 @@
+                             _lmCapsView.setUint8(0, 240);
+                             _lmCapsView.setUint8(1, 0x4C);
+                             _lmCapsView.setUint8(2, 0x4D);
+-                            _lmCapsView.setUint8(3, 1 | 2 | 0x04 | 0x08);
++                            _lmCapsView.setUint8(3, 1 | 2 | 0x04 | 0x08 | ((window._lmElExactIdentityEnabled === true || window._lmNativeWorldEnabled === true) ? 32 : 0));
+                             this.sendMessage(_lmCapsView);
+                         }
+ 
+diff --git a/LMexpress/engine/spect.js b/LMexpress/engine/spect.js
+index 556b838dc..ebc6ff876 100644
+--- a/LMexpress/engine/spect.js
++++ b/LMexpress/engine/spect.js
+@@ -841,6 +841,7 @@ class Spect {
+         this._lmHello = false
+         this._lmServerType = null
+         this._lmElBeacon = false
++        this._lmElIdProof = /** @type {{ socket: WebSocket; token: string; gen: number } | null} */ (null);
+         this._lmNativeState = 0;
+         this._lmNativeRequested = false;
+         this._lmNativeCapSent = false;
+@@ -2196,9 +2197,9 @@ class Spect {
+     _lmNativeAdvance() {
+         if (!this.nativeWorld || this._lmNativeBroken || !this.isSocketOpen() || !this._lmElBeacon) return;
+         if (!this._lmNativeCapSent) {
+-            this._lmNativeCapSent = this.sendMessage(new DataView(new Uint8Array([240, 76, 77, 16]).buffer));
++            this._lmNativeCapSent = this.sendMessage(new DataView(new Uint8Array([240, 76, 77, 48]).buffer));
+         }
+-        if (this._lmNativeCapSent && this._lmNativeState === 1 && this.mapOffsetFixed && !this._lmNativeRequested) {
++        if (this._lmNativeCapSent && this._lmNativeState === 1 && this.mapOffsetFixed && !this._lmNativeRequested && typeof lmElNativePeersReady === 'function' && lmElNativePeersReady(this)) {
+             this._lmNativeRequested = this.sendAction(55);
+             if (this._lmNativeRequested) this._lmNativeSince = Date.now();
+         }
+@@ -3373,6 +3374,15 @@ class Spect {
+                 }
+                 break;
+             case 240:
++                if (view.byteLength >= 3 && view.getUint8(1) === 73 && view.getUint8(2) === 68) {
++                    if (this._lmElBeacon && (!this.nativeWorld || this._lmNativeCapSent) && typeof lmElIdentityAccept === 'function') {
++                        if (lmElIdentityAccept(this, view) && this.nativeWorld) {
++                            if (!lmElWorldToken(this)) this._lmNativeRefused('shared world identity unavailable');
++                            else this._lmNativeAdvance();
++                        }
++                    }
++                    break;
++                }
+                 if (this.nativeWorld) { this._lmNativeControl(view); break; }
+                 // The LW beacon identifies the plain LegendWorld protocol on this socket.
+                 if (!this.integrity && view.byteLength >= 3 && view.getUint8(1) === 0x4c && view.getUint8(2) === 0x57) {
+@@ -3384,7 +3394,8 @@ class Spect {
+                     if (!this._lmElBeacon) {
+                         this._lmElBeacon = true;
+                         // No optional capabilities advertised: this unit does not own the account UI.
+-                        this.sendMessage(new DataView(new Uint8Array([240, 0x4c, 0x4d]).buffer));
++                        const opt = window._lmElExactIdentityEnabled === true || window._lmNativeWorldEnabled === true;
++                        this.sendMessage(new DataView(new Uint8Array(opt ? [240, 0x4c, 0x4d, 32] : [240, 0x4c, 0x4d]).buffer));
+                     }
+                 }
+                 break;
+@@ -3464,7 +3475,7 @@ class Spect {
+      * copy at its place; CONFLICTED: not where it has one at a mirrored place, lmMbFrameHide).
+      */
+     _lmFeedOk() {
+-        if (this.nativeWorld && (this._lmNativeBroken || !this.isSocketOpen() || this._lmNativeState < 2 || this._lmNativeState === 3 || !this._lmWorldStamp())) return false;
++        if (this.nativeWorld && (this._lmNativeBroken || !this.isSocketOpen() || this._lmNativeState < 2 || this._lmNativeState === 3 || !this._lmWorldStamp() || typeof lmElNativePeersReady !== 'function' || !lmElNativePeersReady(this))) return false;
+         if ((this.tile != null || this.nativeWorld) && this.socket && this._lmTQShut === this.socket) return false;
+         if (!this.mapOffsetFixed) return false;
+         return !this.integrity || this._lmSameFrame || this._lmOri === 'VERIFIED';
+@@ -4617,6 +4628,7 @@ class Spect {
+                 cell._lmSrc = this.number;
+                 cell._lmGen = this.connectionGeneration;
+                 cell._lmRawId = rawId;
++                cell._lmNativeObservation = this.nativeWorld === true;
+                 cell._lmRawColor = rawColor || null;
+                 cell._lmServerColor = srvColor;
+                 if (this._lmServerType === 'expandingland' && skin !== null) cell.skin = skin;
+diff --git a/developers/tests/fullmapfood.js b/developers/tests/fullmapfood.js
+index 35c575a66..53f3b6916 100644
+--- a/developers/tests/fullmapfood.js
++++ b/developers/tests/fullmapfood.js
+@@ -1122,6 +1122,10 @@ reset();
+         const sp=spect(1), id=g.lmUnitCellId(500,1);
+         delete sp._lmFeedOk;
+         Object.assign(sp,{nativeWorld:true,integrity:false,_lmServerType:'expandingland',_lmNativeRequested:true,_lmNativeCapSent:true,_lmNativeState:1,_lmNativeBroken:false,mapOffsetFixed:true,_lmAnchors:[],socket:{readyState:1,OPEN:1,close(){this.readyState=3;}}});
++        const prevSocket=LM.socket,prevLegend=LM.isLegendWorld,prevProof=LM._lmElIdProof;
++        LM.socket={readyState:1};LM.isLegendWorld=true;
++        const proof=new DataView(Uint8Array.from([240,73,68,1,...Array(16).fill(9)]).buffer);
++        g.lmElIdentityAccept(LM,proof);g.lmElIdentityAccept(sp,proof);
+         const data=msg(16,packet([], [{id:500,x:1000,y:1000,size:60,name:'native',food:false}], []));
+         sp.onmessage({data});
+         check('EL native parser: pre-admission world leaves no cells or timestamp',!LM.indexedCells[id] && !sp._lmWorldStamp());
+@@ -1131,10 +1135,12 @@ reset();
+         check('EL native parser: admitted world actually commits observation',cell && sp._lmWorldStamp()>0 && sp._lmFeedOk());
+         sp.handleMessage(new DataView(Uint8Array.from([240,87,83,1,5]).buffer));
+         check('EL native parser: committed baseline never grants coverage',sp._lmNativeState===5 && !sp._lmCoverageOk());
++        check('EL identity native: food reconciliation held out',!g._lmFoodFeeds(sp));
+         sp.onmessage({data:msg(16,packet([],[],[500]))});
+         check('EL native parser: delete removes only its observation',!LM.indexedCells[id] || LM.indexedCells[id].removed);
+         sp.handleMessage(new DataView(Uint8Array.from([18]).buffer));
+         check('EL native parser: unexpected ClearAll invalidates stream',sp._lmNativeBroken && !sp._lmFeedOk() && sp.socket.readyState===3);
++        LM.socket=prevSocket;LM.isLegendWorld=prevLegend;LM._lmElIdProof=prevProof;
+         delete LM.serverType;
+     }
+     /* MB-R38 (P0-A), the real parser: a living unit whose world reset (ClearAll / ClearOwned) left
+diff --git a/developers/tests/ingamespect.js b/developers/tests/ingamespect.js
+index fd1f93c43..f11151a8a 100644
+--- a/developers/tests/ingamespect.js
++++ b/developers/tests/ingamespect.js
+@@ -370,7 +370,7 @@ for (const how of ['null', 'throw']) {
+ /* the frame's hide step test, cut out of ogario.v4.js (lmSrcContributes and what it calls):
+  * lmFullMapHealth counts "contributing" with it (an older file without it: contributing null) */
+ const contribSrc = [/var LM_MB_STALL_MS = \d+;/, /var LM_SRC_STALE_MS = \d+;/].map((re) => (src.match(re) || [''])[0])
+-    .concat(['function lmSrcMainFresh(', 'function lmSrcStale(', 'function lmSrcFeeds(', 'function _lmMbStalled(', 'function lmSrcContributes('].map((m) => block(m) || '')).join('\n');
++    .concat(['function lmSrcMainFresh(', 'function lmSrcStale(', 'function lmSrcFeeds(', 'function _lmMbStalled(', 'function lmSrcContributes(', 'function lmElIdentityAccept(', 'function lmElWorldToken(', 'function lmElNativePeersReady('].map((m) => block(m) || '')).join('\n');
+ /* the packet cipher and send helper Spect calls (runtime-globals.js, DUP-03 / JS-C04) */
+ const cipherSrc = ['function lmShiftKey(', 'function lmShiftMessage(', 'function lmSendViewBytes('].map((m) => block(m) || '').join('\n');
+ /* the real ogario/spect.js under the core toggles: sockets and timers are counted */
+@@ -436,14 +436,18 @@ function realEnv() {
+     const packets=[];let fail55=true;u.sendMessage=v=>{const b=Array.from(new Uint8Array(v.buffer,v.byteOffset,v.byteLength));packets.push(b);return !(b[0]===55 && fail55);};
+     const packet=(a)=>new DataView(Uint8Array.from(a).buffer);
+     const status=n=>packet([240,87,83,1,n]);
+-    const beacon=packet([240,76,87]);
++    const beacon=packet([240,76,87]), proof=packet([240,73,68,1,...Array(16).fill(9)]);
++    LM.socket={readyState:1}; LM._connectSeq=1; p.socket.readyState=1; p.socket.onopen();
++    c.lmElIdentityAccept(LM,proof);c.lmElIdentityAccept(p,proof);
+     u.handleMessage(status(1));
+     check('EL native: unsolicited READY ignored',packets.length===0);
+     u.handleMessage(beacon);u.handleMessage(beacon);
+-    check('EL native: only one capability reply',packets.length===1 && packets[0].join(',')==='240,76,77,16');
++    check('EL native: only one capability reply',packets.length===1 && packets[0].join(',')==='240,76,77,48');
+     u.handleMessage(packet([240,87,83,2,1]));u.handleMessage(status(1));
+     check('EL native: READY waits for border',packets.length===1);
+     u.setMapOffset(-7071,-7071,7071,7071);
++    check('EL identity native: no request without shared world proof',packets.length===1 && !u._lmNativeRequested);
++    u.handleMessage(proof);
+     check('EL native: failed send is not a request',packets.length===2 && !u._lmNativeRequested);
+     fail55=false;u._lmNativeTick();u._lmNativeTick();
+     check('EL native: successful request sent once, no normal spectate',packets.filter(x=>x[0]===55).length===2 && u._lmNativeRequested && !u.sendSpectate() && !u.sendFreeSpectate(true));
+@@ -457,12 +461,15 @@ function realEnv() {
+     check('EL native: positive observations, never global coverage',u._lmFeedOk() && !u._lmCoverageOk() && u._lmServerViewWorld()===null && e.ctx.lmFullMapHealth().native.status===5);
+     u.handleMessage(status(4));
+     check('EL native: completion can downgrade',u._lmNativeState===4);
++    p.connectionGeneration++;
++    check('EL identity native: stale playing generation withdraws native feed',!u._lmFeedOk());
++    p.connectionGeneration--;
+     u._lmDecodeError('malformed native world');
+     check('EL native: decoder failure withdraws feed and closes socket',!u._lmFeedOk() && sock.closed);
+     LM._lmSpecSetMode('off');
+     check('EL native: disable closes native only and clears timer',e.fullOf().length===0 && c.spects.includes(p) && !p.socket.closed && u._lmNativeTimer===null);
+     LM._lmSpecSetMode('full');const z=e.fullOf()[0];z.socket.readyState=1;z.socket.onopen();
+-    z.sendMessage=()=>true;z.setMapOffset(-7071,-7071,7071,7071);z.handleMessage(beacon);z.handleMessage(status(1));z.handleMessage(status(3));
++    z.sendMessage=()=>true;z.setMapOffset(-7071,-7071,7071,7071);z.handleMessage(beacon);z.handleMessage(proof);z.handleMessage(status(1));z.handleMessage(status(3));
+     LM.addSpect();
+     check('EL native: denied role retained without reopening',e.fullOf().length===1 && e.fullOf()[0]===z && z.closedByUser && z._lmTileState==='refused');
+     LM._lmSpecSetMode('ingame');
+diff --git a/developers/tests/mbtwin.js b/developers/tests/mbtwin.js
+index 404101484..319859583 100644
+--- a/developers/tests/mbtwin.js
++++ b/developers/tests/mbtwin.js
+@@ -1360,6 +1360,36 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
+     }
+ }
+ 
++/* EL ID proof: actual hide step, current source generations, same-world namespace. */
++{
++    const c=env(1), LM=c.window.legendmod, u=c.window.spects[0];
++    LM.isLegendWorld=true; LM.socket={readyState:1};LM._connectSeq=4;
++    u.socket={readyState:1};u.connectionGeneration=7;
++    const packet=(n)=>new DataView(Uint8Array.from([240,73,68,1,...Array(16).fill(n)]).buffer);
++    const a=cell({_lmRawId:100,_lmGen:4}), b=cell({spectator:1,_lmRawId:101,_lmGen:7,x:1001});
++    c.lmElIdentityAccept(LM,packet(11));c.lmElIdentityAccept(u,packet(11));
++    check('EL identity: same-world distinct raw IDs reject geometric match',c.lmElIdentityRelation(a,b)===-1);
++    run([a,b],3,c);
++    check('EL identity: overlapping distinct cells remain drawn',drawn([a,b])===2);
++    b._lmRawId=100;
++    check('EL identity: equal raw ID proven',c.lmElIdentityRelation(a,b)===1);
++    run([a,b],3,c);
++    check('EL identity: equal ID uses existing matching and draws once',drawn([a,b])===1);
++    b._lmGen=6;
++    check('EL identity: obsolete observation generation rejected',c.lmElIdentityRelation(a,b)===-1);
++    b._lmGen=7;u.connectionGeneration=8;
++    check('EL identity: current socket generation must match proof',c.lmElWorldToken(u)==='');
++    u.connectionGeneration=7;u.socket={readyState:1};
++    check('EL identity: replacement socket invalidates proof',c.lmElWorldToken(u)==='');
++    c.lmElIdentityAccept(u,packet(12));
++    check('EL identity: different world IDs reject matching',c.lmElIdentityRelation(a,b)===-1);
++    c.lmElIdentityAccept(u,packet(0));c.lmElIdentityAccept(u,packet(11));u.nativeWorld=true;
++    check('EL identity: revocation sticky and native fails closed',c.lmElWorldToken(u)==='' && c.lmElIdentityRelation(a,b)===-1);
++    b._lmNativeObservation=true;c.window.spects=[];
++    check('EL identity: retired native observation cannot match via missing source',c.lmElIdentityRelation(a,b)===-1);
++    b._lmNativeObservation=false;u.nativeWorld=false;LM.isLegendWorld=false;
++    check('EL identity: legacy agar matching unchanged',c.lmElIdentityRelation(a,b)===0);
++}
+ if (failed) {
+     console.log(failed + ' check(s) failed');
+     process.exit(1);
+diff --git a/developers/types/connection.d.ts b/developers/types/connection.d.ts
+index 58461bdbc..de63d32a9 100644
+--- a/developers/types/connection.d.ts
++++ b/developers/types/connection.d.ts
+@@ -19,6 +19,7 @@ interface LmConnection {
+     [key: string]: any;
+     /* the game server socket; null before the first connect and after closeConnection */
+     socket: WebSocket | null;
++    _lmElIdProof?: { socket: WebSocket; token: string; gen: number } | null;
+     /* the socket the connection watchdog (_lmConnWatch) closed: it stays socket until the retry, and a
+      * Senpa WASM socket's own close callback after it is not ours (_senpaOurs, onClose ran already) */
+     _lmConnWatchClosed?: WebSocket | null;
+diff --git a/developers/types/core.d.ts b/developers/types/core.d.ts
+index 2b1c778c1..5207c4e72 100644
+--- a/developers/types/core.d.ts
++++ b/developers/types/core.d.ts
+@@ -9,6 +9,7 @@
+  * render code add more fields and read the methods, so any other key stays `any` (the compatibility
+  * boundary while those files are unchecked). */
+ interface LmCell extends ogarbasicassembly {
++    _lmNativeObservation?: boolean;
+     [key: string]: any;
+     /* multibox/mb-food-dedup.js lmObsVelocity: when its speed (_lmVX / _lmVY) was last recomputed (the packets'
+      * Date.now() clock, as updateTime; 0: no speed the motion-aware threat may use) and the authoritative
+diff --git a/developers/types/spect.d.ts b/developers/types/spect.d.ts
+index 3cbc48fb4..a225f2a8c 100644
+--- a/developers/types/spect.d.ts
++++ b/developers/types/spect.d.ts
+@@ -129,6 +129,7 @@ interface Spect {
+     _lmHello: boolean;
+     _lmServerType: string | null;
+     _lmElBeacon: boolean;
++    _lmElIdProof: { socket: WebSocket; token: string; gen: number } | null;
+     nativeWorld: boolean;
+     _lmNativeState: number;
+     _lmNativeRequested: boolean;

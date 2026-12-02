@@ -1,0 +1,243 @@
+diff --git a/LMexpress/engine/core/multibox/mb-food-dedup.js b/LMexpress/engine/core/multibox/mb-food-dedup.js
+index 17f22c10b..21d114571 100644
+--- a/LMexpress/engine/core/multibox/mb-food-dedup.js
++++ b/LMexpress/engine/core/multibox/mb-food-dedup.js
+@@ -59,6 +59,21 @@ function _lmElIdSource(src) {
+     for (var i = 0; i < list.length; i++) if (list[i] && list[i].number === src) return list[i];
+     return null;
+ }
++/** Food groups must not mix a negotiated namespace with unknown identity.
++ * @param {LmCell} a @param {LmCell} b @returns {boolean} */
++function _lmFoodIdentityOk(a, b) {
++    if (a === b) return true;
++    var LM = window.legendmod;
++    if (!LM || !LM.isLegendWorld) return !a._lmNativeObservation && !b._lmNativeObservation;
++    var ao = _lmElIdSource(a.spectator > 0 ? a.spectator : 0), bo = _lmElIdSource(b.spectator > 0 ? b.spectator : 0);
++    if (a._lmNativeObservation || b._lmNativeObservation || (ao && ao._lmElIdProof) || (bo && bo._lmElIdProof)) return lmElIdentityRelation(a, b) === 1;
++    return true;
++}
++/** @param {LmFoodEntry} ent @param {LmCell} c @returns {boolean} */
++function _lmFoodIdentityGroup(ent, c) {
++    for (var k = 0; k < ent.obs.length; k++) if (!_lmFoodIdentityOk(ent.obs[k], c)) return false;
++    return true;
++}
+ /** @param {LmCell} a @param {LmCell} b @returns {-1 | 0 | 1} -1 disproved, 0 unknown, 1 exact ID */
+ function lmElIdentityRelation(a, b) {
+     var LM = window.legendmod;
+@@ -2901,7 +2916,7 @@ function _lmFoodRegroup(cells) {
+             c = cells[k];
+             for (var g = 0; g < groups.length; g++) {
+                 var e = groups[g], r = /** @type {LmCell} a group made here: its drawn copy */ (e.rep);
+-                if (_lmFoodHasSrc(e, src) || !(Math.abs(r._lmFoodS - c._lmFoodS) <= 1)) continue;
++                if (_lmFoodHasSrc(e, src) || !_lmFoodIdentityGroup(e, c) || !(Math.abs(r._lmFoodS - c._lmFoodS) <= 1)) continue;
+                 var dx = r._lmFoodX - c._lmFoodX, dy = r._lmFoodY - c._lmFoodY, d = dx * dx + dy * dy;
+                 if (d <= tol2) {
+                     ord.push(pairs.length);
+@@ -2920,7 +2935,7 @@ function _lmFoodRegroup(cells) {
+         }
+         for (k = 0; k < ord.length; k++) {
+             var ci = pairs[ord[k] + 1], ge = groups[pairs[ord[k] + 2]];
+-            if (cells[ci]._lmFoodEnt || _lmFoodHasSrc(ge, src)) continue;
++            if (cells[ci]._lmFoodEnt || _lmFoodHasSrc(ge, src) || !_lmFoodIdentityGroup(ge, cells[ci])) continue;
+             _lmFoodEntAdd(ge, cells[ci]);
+         }
+         for (k = i; k < j; k++) if (!cells[k]._lmFoodEnt) groups.push(_lmFoodEntNew(cells[k]));
+@@ -2972,7 +2987,7 @@ function _lmFoodAttach(cell) {
+     }
+     /* the usual case: one more connection's copy of one pellet (no other pellet around) */
+     var e = comp[1]._lmFoodEnt, r = e.rep, tol2 = LM_FOOD_TOL * LM_FOOD_TOL;
+-    if (comp.length === e.obs.length + 1 && !_lmFoodHasSrc(e, src)) {
++    if (comp.length === e.obs.length + 1 && !_lmFoodHasSrc(e, src) && _lmFoodIdentityGroup(e, cell)) {
+         var dx, dy;
+         if (_lmFoodCmp(r, cell) < 0) {
+             /* after the drawn copy in the order: joins it when within LM_FOOD_TOL of it */
+@@ -3026,7 +3041,7 @@ function _lmFoodFreedSlot(ent, src) {
+                 if (e === ent || !_lmFoodHasSrc(e, src)) continue;
+                 for (var j = 0; j < e.obs.length; j++) {
+                     var m = e.obs[j];
+-                    if (m._lmFoodSrcN !== src || !(Math.abs(m._lmFoodS - rs) <= 1)) continue;
++                    if (m._lmFoodSrcN !== src || !_lmFoodIdentityGroup(ent, m) || !(Math.abs(m._lmFoodS - rs) <= 1)) continue;
+                     var dx = m._lmFoodX - rx, dy = m._lmFoodY - ry, d = dx * dx + dy * dy;
+                     if (d > tol2) continue;
+                     if (m === e.rep) return true;
+@@ -3069,7 +3084,7 @@ function _lmFoodDetach(cell) {
+         var keep = true;
+         for (i = 0; i < obs.length && keep; i++) {
+             var m = obs[i], dx = m._lmFoodX - r._lmFoodX, dy = m._lmFoodY - r._lmFoodY;
+-            keep = dx * dx + dy * dy <= LM_FOOD_TOL * LM_FOOD_TOL && Math.abs(m._lmFoodS - r._lmFoodS) <= 1;
++            keep = _lmFoodIdentityOk(m, r) && dx * dx + dy * dy <= LM_FOOD_TOL * LM_FOOD_TOL && Math.abs(m._lmFoodS - r._lmFoodS) <= 1;
+         }
+         if (keep) {
+             /* the next copy in the order is drawn; all others still within LM_FOOD_TOL of it */
+@@ -3133,7 +3148,7 @@ function lmFoodAdd(cell) {
+     /* a copy of a pellet another connection saw eaten joins no list again (lmFoodRemove) */
+     if (!cell || cell.removed || cell._lmFoodEnt || cell._lmFoodEaten) return;
+     var src = _lmFoodSrcOf(cell);
+-    if (cell._lmNativeObservation) return;
++    if (cell._lmNativeObservation && !_lmFoodFeeds(_lmFoodSpect(src))) return;
+     if (!F.on) {
+         if (!(src > 0)) return; /* alone: LM.food is drawn as it is */
+         F.on = true;
+@@ -3161,7 +3176,7 @@ function lmFoodRemove(cell, eaten) {
+         var held = _lmFood.eat, i, c;
+         for (i = 0; i < ent.obs.length; i++) {
+             c = ent.obs[i];
+-            if (c === cell) continue;
++            if (c === cell || !_lmFoodIdentityOk(cell, c)) continue;
+             c._lmFoodEaten = true;
+             held.push(c);
+         }
+@@ -3178,6 +3193,7 @@ function lmFoodRemove(cell, eaten) {
+ function lmFoodTouch(cell) {
+     var ent = cell && cell._lmFoodEnt;
+     if (!ent) return;
++    if (cell._lmNativeObservation && !_lmFoodFeeds(_lmFoodSpect(_lmFoodSrcOf(cell)))) { lmFoodRemove(cell); return; }
+     var s = Number.isFinite(cell.targetSize) ? cell.targetSize : cell.size;
+     if (_lmFoodPosX(cell) === cell._lmFoodX && _lmFoodPosY(cell) === cell._lmFoodY && s === cell._lmFoodS && !!cell.invisible === cell._lmFoodInv) return;
+     _lmFoodDetach(cell);
+@@ -3343,8 +3359,8 @@ var _lmFoodCovM = [], _lmFoodMainOut = false;
+  * @param {LmMbUnit | null | undefined} sp
+  * @returns {boolean} */
+ function _lmFoodFeeds(sp) {
+-    // Native food is held out until all food grouping paths use the identity proof.
+-    if (!sp || sp.nativeWorld || (typeof sp._lmFeedOk === 'function' && !sp._lmFeedOk())) return false;
++    if (!sp || (typeof sp._lmFeedOk === 'function' && !sp._lmFeedOk())) return false;
++    if (sp.nativeWorld && (!lmElNativePeersReady(sp) || !lmSrcContributes(sp, Date.now()))) return false;
+     /* MB-R22: a dead player's connection does not feed the food reconciliation
+      * (its pellets are from before the death). active is true (alive), false
+      * (dead), or undefined (not yet spawned — still feeds if _lmFeedOk passes,
+@@ -3471,8 +3487,20 @@ function _lmFoodStaleSweep(spects, now) {
+ }
+ /** the frame's food step (lmFoodDrawList): feed and stale changes, moved transforms, the stale sweep
+  * @returns {void} */
++var _lmFoodIdentitySig = '';
+ function lmFoodFrame() {
+-    var F = _lmFood, spects = window.spects;
++    var F = _lmFood, spects = window.spects, LM = window.legendmod, identitySig = '';
++    if (LM && LM.isLegendWorld && (LM._lmElIdProof || (spects && spects.some(sp => sp && sp._lmElIdProof)))) {
++        identitySig = (LM._connectSeq || 0) + ':' + lmElWorldToken(LM);
++        for (var k = 0; spects && k < spects.length; k++) {
++            var u = spects[k];
++            if (u) identitySig += '/' + u.number + ':' + u.connectionGeneration + ':' + lmElWorldToken(u);
++        }
++    }
++    if (identitySig !== _lmFoodIdentitySig) {
++        _lmFoodIdentitySig = identitySig;
++        if (F.on) lmFoodRebuild();
++    }
+     if (F.replaceAll) _lmFoodReplaceAllNow();
+     var now = Date.now(), stales = 0, mainStalled = _lmFoodMainStalled(now);
+     /* a stalled main socket's copies left out of the drawn list: back once it is fresh */
+@@ -3561,6 +3589,13 @@ function _lmFoodDoAdd(c) {
+ function _lmFoodDoSeen(c) {
+     var F = _lmFood, x = _lmFoodPosX(c), y = _lmFoodPosY(c), s = Number.isFinite(c.targetSize) ? c.targetSize : c.size;
+     var r = 1.5 * LM_FOOD_TOL, r2 = r * r, bx = Math.floor(x / LM_FOOD_BUCKET), by = Math.floor(y / LM_FOOD_BUCKET), ox, oy, b, k, dx, dy;
++    // The compact legacy main-food grid has no IDs. In negotiated EL use the existing main ID index instead.
++    if (!F.on && window.legendmod && window.legendmod.isLegendWorld && (window.legendmod._lmElIdProof || c._lmNativeObservation)) {
++        var main = window.legendmod.indexedCells[c._lmRawId || 0];
++        if (!main || main.removed || !main.isFood || !_lmFoodIdentityOk(c, main)) return false;
++        var mx = _lmFoodPosX(main) - x, my = _lmFoodPosY(main) - y;
++        return mx * mx + my * my <= r2 && Math.abs((Number.isFinite(main.targetSize) ? main.targetSize : main.size) - s) <= 1;
++    }
+     var grid = F.on ? F.grid : _lmFoodDoMain();
+     for (ox = -1; ox <= 1; ox++) {
+         for (oy = -1; oy <= 1; oy++) {
+@@ -3571,7 +3606,7 @@ function _lmFoodDoSeen(c) {
+                     var e = /** @type {LmFoodEntry} F.on: the list's grid */ (b[k]);
+                     dx = e.x - x;
+                     dy = e.y - y;
+-                    if (dx * dx + dy * dy <= r2 && Math.abs(e.size - s) <= 1) return true;
++                    if (dx * dx + dy * dy <= r2 && Math.abs(e.size - s) <= 1 && _lmFoodIdentityGroup(e, c)) return true;
+                 }
+             } else {
+                 for (k = 0; k < b.length; k += 3) {
+diff --git a/LMexpress/engine/core/world/world-cell-updates.js b/LMexpress/engine/core/world/world-cell-updates.js
+index 3dcf4690b..8d4cc0992 100644
+--- a/LMexpress/engine/core/world/world-cell-updates.js
++++ b/LMexpress/engine/core/world/world-cell-updates.js
+@@ -1717,6 +1717,10 @@
+                     if (imsoloOwnerID > 0) cellUpdateCells.imsoloOwnerID = imsoloOwnerID;
+                     cellUpdateCells.time = this.time;
+                     cellUpdateCells.spectator = false;
++                    // indexedPush can immediately attach a pellet to the shared food list.
++                    cellUpdateCells._lmSrc = 0;
++                    cellUpdateCells._lmGen = this._connectSeq || 0;
++                    cellUpdateCells._lmRawId = id;
+                     if (!isFood) {
+                         if (isVirus && defaultmapsettings.virusesRange) {
+                             indexedPush(this.viruses, cellUpdateCells, '_virusIdx');
+diff --git a/developers/tests/fullmapfood.js b/developers/tests/fullmapfood.js
+index 53f3b6916..2d88de9f2 100644
+--- a/developers/tests/fullmapfood.js
++++ b/developers/tests/fullmapfood.js
+@@ -1121,7 +1121,7 @@ reset();
+         reset(); LM.cellcolors={}; LM.serverType='expandingland';
+         const sp=spect(1), id=g.lmUnitCellId(500,1);
+         delete sp._lmFeedOk;
+-        Object.assign(sp,{nativeWorld:true,integrity:false,_lmServerType:'expandingland',_lmNativeRequested:true,_lmNativeCapSent:true,_lmNativeState:1,_lmNativeBroken:false,mapOffsetFixed:true,_lmAnchors:[],socket:{readyState:1,OPEN:1,close(){this.readyState=3;}}});
++        Object.assign(sp,{nativeWorld:true,integrity:false,_lmServerType:'expandingland',_lmNativeRequested:true,_lmNativeCapSent:true,_lmNativeState:1,_lmNativeBroken:false,mapOffsetFixed:true,_lmSameFrame:true,_lmAnchors:[],socket:{readyState:1,OPEN:1,close(){this.readyState=3;}}});
+         const prevSocket=LM.socket,prevLegend=LM.isLegendWorld,prevProof=LM._lmElIdProof;
+         LM.socket={readyState:1};LM.isLegendWorld=true;
+         const proof=new DataView(Uint8Array.from([240,73,68,1,...Array(16).fill(9)]).buffer);
+@@ -1135,7 +1135,15 @@ reset();
+         check('EL native parser: admitted world actually commits observation',cell && sp._lmWorldStamp()>0 && sp._lmFeedOk());
+         sp.handleMessage(new DataView(Uint8Array.from([240,87,83,1,5]).buffer));
+         check('EL native parser: committed baseline never grants coverage',sp._lmNativeState===5 && !sp._lmCoverageOk());
+-        check('EL identity native: food reconciliation held out',!g._lmFoodFeeds(sp));
++        check('EL identity native: fresh proven feed eligible for food',g._lmFoodFeeds(sp));
++        sp.onmessage({data:msg(16,packet([], [{id:501,x:2500,y:2500,size:10}], []))});
++        const pellet=LM.indexedCells[g.lmUnitCellId(501,1)];
++        check('EL food native: admitted positive food is rendered',pellet && pellet.isFood && drawList().includes(pellet));
++        sp._lmWorldAt=Date.now()-20000;sp.time=sp._lmWorldAt;
++        check('EL food native: stale feed withdraws its pellets',!g._lmFoodFeeds(sp) && !drawList().includes(pellet));
++        sp.onmessage({data:msg(16,packet([], [{id:501,x:2500,y:2500,size:10}], []))});
++        check('EL food native: fresh observation returns after stale feed',drawList().includes(pellet));
++
+         sp.onmessage({data:msg(16,packet([],[],[500]))});
+         check('EL native parser: delete removes only its observation',!LM.indexedCells[id] || LM.indexedCells[id].removed);
+         sp.handleMessage(new DataView(Uint8Array.from([18]).buffer));
+@@ -1143,6 +1151,44 @@ reset();
+         LM.socket=prevSocket;LM.isLegendWorld=prevLegend;LM._lmElIdProof=prevProof;
+         delete LM.serverType;
+     }
++    /* EL verified food identity through the production group/attach/remove code. */
++    {
++        reset();
++        const saved={socket:LM.socket,isLegendWorld:LM.isLegendWorld,_lmElIdProof:LM._lmElIdProof,_connectSeq:LM._connectSeq,serverType:LM.serverType};
++        Object.assign(LM,{socket:{readyState:1},isLegendWorld:true,_connectSeq:1,serverType:'expandingland'});
++        const proof=n=>new DataView(Uint8Array.from([240,73,68,1,...Array(16).fill(n)]).buffer);
++        const sp=spect(1), other=spect(2);
++        for(const u of [sp,other]) Object.assign(u,{socket:{readyState:1},integrity:false,_lmServerType:'expandingland',_lmAnchors:[]});
++        g.lmElIdentityAccept(LM,proof(8));g.lmElIdentityAccept(sp,proof(8));g.lmElIdentityAccept(other,proof(8));
++        const m=mainFood(900,1000,1000);Object.assign(m,{_lmGen:1,_lmRawId:900});
++        sp.updateCells(packet([], [{id:901,x:1000,y:1000}],[]),0);
++        const distinct=LM.indexedCells[g.lmUnitCellId(901,1)];
++        other.updateCells(packet([], [{id:900,x:1001,y:1000}],[]),0);
++        const same=LM.indexedCells[g.lmUnitCellId(900,2)];
++        check('EL food: distinct coincident IDs stay separate and equal ID groups',drawList().length===2 && m._lmFoodEnt===same._lmFoodEnt && distinct._lmFoodEnt!==same._lmFoodEnt);
++        distinct.removeCell(true);
++        check('EL food: distinct EAT never erases neighbouring pellet',drawList().length===1 && !m._lmFoodEaten && !same._lmFoodEaten);
++        // Add a new distinct pellet then revoke one proof with a previously valid group.
++        sp.updateCells(packet([], [{id:902,x:1000,y:1000}],[]),0);
++        const d2=LM.indexedCells[g.lmUnitCellId(902,1)];
++        g.lmElIdentityAccept(other,proof(0));
++        check('EL food: revocation splits old group before draw',drawList().length===3 && same._lmFoodEnt!==m._lmFoodEnt);
++        same.removeCell(true);
++        check('EL food: revoked source EAT cannot suppress main or other ID',!m._lmFoodEaten && !d2._lmFoodEaten && drawList().length===2);
++        // Recreate a verified connection and observe the same ID; ordinary DELETE is source-local.
++        other.socket={readyState:1};other.connectionGeneration++;
++        g.lmElIdentityAccept(other,proof(8));
++        other.updateCells(packet([], [{id:900,x:1001,y:1000}],[]),0);
++        const again=LM.indexedCells[g.lmUnitCellId(900,2)];
++        check('EL food: new current generation can group equal ID',drawList().length===2 && again._lmFoodEnt===m._lmFoodEnt);
++        again.removeCell();
++        check('EL food: source-local DELETE preserves other copy',drawList().includes(m) && !m._lmFoodEaten);
++        other.updateCells(packet([], [{id:900,x:1001,y:1000}],[]),0);
++        const eaten=LM.indexedCells[g.lmUnitCellId(900,2)];
++        drawList();eaten.removeCell(true);
++        check('EL food: verified equal-ID EAT suppresses matching copy only',m._lmFoodEaten && !d2._lmFoodEaten && drawList().length===1);
++        reset(); Object.assign(LM,saved);
++    }
+     /* MB-R38 (P0-A), the real parser: a living unit whose world reset (ClearAll / ClearOwned) left
+      * it without own cells past the reset grace; cut updates (opcode 16, an opcode 255 block cut
+      * short) are no evidence of its death (it was: terminate, the dead wait, the auto-respawn).

@@ -1,0 +1,185 @@
+diff --git a/src/client.c b/src/client.c
+index 70997c2..bec4a94 100644
+--- a/src/client.c
++++ b/src/client.c
+@@ -26,6 +26,7 @@
+ 
+ #include "net.h"
+ #include "world_spectate_status.h"
++#include "world_identity.h"
+ 
+ /* potion_open is defined in server.c (non-static) */
+ struct GameServer;
+@@ -4579,6 +4580,7 @@ void client_handle_message(ClientHandler *ch, const uint8_t *data, size_t len) {
+         if (ch->player_id >= 0) {
+           Player *cap_player = &ch->server->players[ch->player_id];
+           cap_player->lm_caps = ch->lm_caps;
++          lw_world_id_sync(ch->server, cap_player);
+           if (!(ch->lm_caps & LM_CAP_WORLD_STATUS))
+             cap_player->lm_world_status_sent = LW_WS_NONE;
+           else if (!cap_player->full_map_spectate)
+diff --git a/src/player.h b/src/player.h
+index e6cd022..380e618 100644
+--- a/src/player.h
++++ b/src/player.h
+@@ -13,6 +13,7 @@
+ #include <stdint.h>
+ 
+ /* Legend Mod capability bits: optional 4th byte of opcode 240 [0xF0,'L','M',caps] */
++#define LM_CAP_WORLD_ID 0x20 /* opt-in shared raw-ID namespace proof */
+ #define LM_CAP_WORLD_STATUS 0x10 /* opt-in native World Spectate status, not absence authority */
+ #define LM_CAP_KILLER_INFO 0x01 /* understands lmKiller (field 40) in the game over */
+ #define LM_CAP_MATCH_HISTORY 0x08 /* may request its server match history (102 type 1080) */
+@@ -194,6 +195,7 @@ typedef struct Player {
+   /* Spectate */
+   bool spectate;
+   bool free_roam;
++  uint8_t lm_world_id_sent; /* 0 unannounced, 1 granted, 2 permanently withdrawn */
+   uint8_t lm_world_status_sent; /* last successfully queued WS v1 status */
+   bool full_map_spectate; /* reveal prioritized cells across the map */
+   bool full_map_resync_pending; /* rebuild view after socket backpressure */
+diff --git a/src/server.c b/src/server.c
+index 638d5ef..7482f10 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -11,6 +11,7 @@
+ #include "total_skip.h"
+ #include "spectator_sync.h"
+ #include "world_spectate_status.h"
++#include "world_identity.h"
+ #include "fast_math.h"
+ #include "teams.h"
+ 
+@@ -888,6 +889,7 @@ void server_init(GameServer *srv) {
+    */
+ 
+   srv->last_cell_id = 1;
++  srv->lm_world_id_valid = lw_world_id_init(srv->lm_world_id);
+   srv->tick_interval = 40.0;  /* 40ms = 25Hz */
+   srv->leaderboard_type = 49; /* FFA */
+ 
+@@ -1194,6 +1196,7 @@ Cell *server_alloc_cell(GameServer *server) {
+ 
+   cell->id =
+       ++server->last_cell_id;
++  if (cell->id == 0) server->lm_world_id_valid = false;
+ 
+   cell->created_tick =
+       server->ticks;
+@@ -5606,7 +5609,11 @@ static void server_send_player_updates(GameServer *srv) {
+     /* Cork the socket: all queued packets for this player will be batched
+      * into a single TCP segment. Uncork happens inside net_flush_player(). */
+     net_cork_player(player->conn_id);
+-
++    /* Do not queue new entity records ahead of a pending identity revocation. */
++    if (!lw_world_id_sync(srv, player)) {
++      net_flush_player(player->conn_id);
++      continue;
++    }
+ 
+     /* ═══ WORLD SPECTATOR fast path ═══════════════════════════════
+      *
+diff --git a/src/server.h b/src/server.h
+index 22493db..89b53ff 100644
+--- a/src/server.h
++++ b/src/server.h
+@@ -81,6 +81,8 @@ struct GameServer {
+   int pending_free_count;
+   int removed_cell_count;   /* diagnostic only (not used for compaction) */
+   uint32_t last_cell_id;
++  uint8_t lm_world_id[16];
++  bool lm_world_id_valid; /* permanently false after allocator wrap */
+ 
+   /* Players */
+   Player players[MAX_PLAYERS];
+diff --git a/src/world_identity.h b/src/world_identity.h
+new file mode 100644
+index 0000000..b0e6c92
+--- /dev/null
++++ b/src/world_identity.h
+@@ -0,0 +1,44 @@
++#ifndef WORLD_IDENTITY_H
++#define WORLD_IDENTITY_H
++#include "net.h"
++#include <stdio.h>
++#include <string.h>
++
++/* One public nonce per world incarnation, never a credential. Fail closed if
++ * the platform cannot supply entropy. No new linked dependency. */
++static inline bool lw_world_id_init(uint8_t token[16]) {
++  memset(token, 0, 16);
++#ifdef _WIN32
++  HMODULE lib = LoadLibraryA("advapi32.dll");
++  if (!lib) return false;
++  typedef BOOLEAN (APIENTRY *RandomFn)(PVOID, ULONG);
++  RandomFn random_fn = (RandomFn)GetProcAddress(lib, "SystemFunction036");
++  bool ok = random_fn && random_fn(token, 16);
++  FreeLibrary(lib);
++#else
++  FILE *f = fopen("/dev/urandom", "rb");
++  if (!f) return false;
++  bool ok = fread(token, 1, 16, f) == 16;
++  fclose(f);
++#endif
++  uint8_t any = 0;
++  for (int i = 0; i < 16; ++i) any |= token[i];
++  return ok && any != 0;
++}
++
++/* Must precede entity updates. Once withdrawn, never grant again on this
++ * connection. All-zero payload revokes the proof. Legacy clients receive none. */
++static inline bool lw_world_id_sync(GameServer *s, Player *p) {
++  if (!p || p->conn_id < 0 || p->lm_world_id_sent == 2) return true;
++  if (!(p->lm_caps & LM_CAP_WORLD_ID) && p->lm_world_id_sent == 0) return true;
++  bool grant = (p->lm_caps & LM_CAP_WORLD_ID) && s->lm_world_id_valid &&
++      s->config.server_scramble_level == 0 && p->scramble_id == 0 &&
++      p->scramble_x == 0.0 && p->scramble_y == 0.0;
++  if (grant && p->lm_world_id_sent == 1) return true;
++  uint8_t bytes[20] = {240, 'I', 'D', 1};
++  if (grant) memcpy(bytes + 4, s->lm_world_id, 16);
++  if (!net_try_queue_to_player(p->conn_id, bytes, sizeof(bytes))) return false;
++  p->lm_world_id_sent = grant ? 1 : 2;
++  return true;
++}
++#endif
+diff --git a/tests/test_world_identity.c b/tests/test_world_identity.c
+new file mode 100644
+index 0000000..401d5fc
+--- /dev/null
++++ b/tests/test_world_identity.c
+@@ -0,0 +1,35 @@
++/* gcc -std=gnu17 -Isrc -Ibots/c_bots tests/test_world_identity.c -o id-test */
++#include "world_identity.h"
++#include <assert.h>
++#include <stdlib.h>
++#include <stdio.h>
++static int attempts;
++static bool queue_ok;
++static uint8_t last[20];
++bool net_try_queue_to_player(int conn_id,const uint8_t *d,size_t n) {
++  assert(conn_id==7 && n==sizeof(last)); ++attempts; memcpy(last,d,n); return queue_ok;
++}
++int main(void) {
++  GameServer *s=calloc(1,sizeof(*s)); assert(s);
++  static Player p; p.conn_id=7; s->lm_world_id_valid=true;
++  memset(s->lm_world_id,42,16);
++  assert(lw_world_id_sync(s,&p)&&attempts==0);
++  p.lm_caps=LM_CAP_WORLD_ID;
++  assert(!lw_world_id_sync(s,&p)&&p.lm_world_id_sent==0);
++  queue_ok=true;
++  assert(lw_world_id_sync(s,&p)&&p.lm_world_id_sent==1&&attempts==2);
++  assert(last[0]==240&&last[1]=='I'&&last[2]=='D'&&last[3]==1&&last[19]==42);
++  assert(lw_world_id_sync(s,&p)&&attempts==2);
++  s->lm_world_id_valid=false; queue_ok=false;
++  assert(!lw_world_id_sync(s,&p)&&p.lm_world_id_sent==1);
++  queue_ok=true;
++  assert(lw_world_id_sync(s,&p)&&p.lm_world_id_sent==2&&last[19]==0);
++  s->lm_world_id_valid=true;
++  assert(lw_world_id_sync(s,&p)&&attempts==4);
++  p.lm_world_id_sent=0; s->config.server_scramble_level=1;
++  assert(lw_world_id_sync(s,&p)&&p.lm_world_id_sent==2&&last[4]==0);
++  p.lm_world_id_sent=0; s->config.server_scramble_level=0; p.scramble_x=5;
++  assert(lw_world_id_sync(s,&p)&&p.lm_world_id_sent==2);
++  uint8_t token[16]; assert(lw_world_id_init(token));
++  free(s); puts("world identity assertions passed"); return 0;
++}

@@ -1,0 +1,1317 @@
+{
+  "description": "Tier-3 isolated localhost, six playing plus native on/off/on, 5 seconds each, two runs, no production data",
+  "runs": [
+    {
+      "run": 1,
+      "measurements": [
+        {
+          "label": "native-on-A",
+          "render": {
+            "n": 640,
+            "p50": 3.399999976158142,
+            "p95": 5,
+            "p99": 6.5,
+            "mean": 3.4610937546938656
+          },
+          "present": {
+            "n": 640,
+            "p50": 0.6000000238418579,
+            "p95": 1,
+            "p99": 1.2000000476837158,
+            "mean": 0.6589062459766865
+          },
+          "raf": {
+            "n": 639,
+            "p50": 7,
+            "p95": 13.899999999999636,
+            "p99": 20.80000000000109,
+            "mean": 7.844131455399061
+          },
+          "heap0": 70.84314632415771,
+          "heap1": 66.02684593200684,
+          "before": {
+            "food": {
+              "obs": 5202,
+              "unique": 4000,
+              "drawn": 4000,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "cells": {
+              "obs": 51,
+              "unique": 34,
+              "drawn": 34,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "native": {
+              "planned": 1,
+              "live": 1,
+              "moving": 0,
+              "calibrating": 0,
+              "stalled": 0,
+              "connecting": 0,
+              "failed": 0,
+              "refused": 0,
+              "captcha": 0,
+              "connected": 1,
+              "calibrated": 1,
+              "covering": 0,
+              "contributing": 1,
+              "missing": 0,
+              "crowd": false,
+              "reason": "",
+              "perTile": [],
+              "native": {
+                "status": 5,
+                "requested": true,
+                "reason": "",
+                "contributes": true,
+                "worldAge": 37.699951171875
+              }
+            },
+            "allSources": [
+              {
+                "src": 0,
+                "feed": true,
+                "worldAge": 26
+              },
+              {
+                "src": 1,
+                "feed": true,
+                "worldAge": 25
+              },
+              {
+                "src": 2,
+                "feed": true,
+                "worldAge": 24.699951171875
+              },
+              {
+                "src": 3,
+                "feed": true,
+                "worldAge": 25
+              },
+              {
+                "src": 4,
+                "feed": true,
+                "worldAge": 25
+              },
+              {
+                "src": 5,
+                "feed": true,
+                "worldAge": 24
+              },
+              {
+                "src": 6,
+                "feed": true,
+                "worldAge": 24
+              }
+            ],
+            "canvas": "1584x749",
+            "scale": 0.12094351136971315,
+            "pixi": true,
+            "stats": {
+              "on": true,
+              "pellets": 4000,
+              "observations": 5202,
+              "spectObservations": 5062
+            }
+          },
+          "after": {
+            "food": {
+              "obs": 5175,
+              "unique": 4000,
+              "drawn": 4000,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "cells": {
+              "obs": 50,
+              "unique": 34,
+              "drawn": 34,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "native": {
+              "planned": 1,
+              "live": 1,
+              "moving": 0,
+              "calibrating": 0,
+              "stalled": 0,
+              "connecting": 0,
+              "failed": 0,
+              "refused": 0,
+              "captcha": 0,
+              "connected": 1,
+              "calibrated": 1,
+              "covering": 0,
+              "contributing": 1,
+              "missing": 0,
+              "crowd": false,
+              "reason": "",
+              "perTile": [],
+              "native": {
+                "status": 5,
+                "requested": true,
+                "reason": "",
+                "contributes": true,
+                "worldAge": 59.10009765625
+              }
+            },
+            "allSources": [
+              {
+                "src": 0,
+                "feed": true,
+                "worldAge": 48
+              },
+              {
+                "src": 1,
+                "feed": true,
+                "worldAge": 47
+              },
+              {
+                "src": 2,
+                "feed": true,
+                "worldAge": 46.10009765625
+              },
+              {
+                "src": 3,
+                "feed": true,
+                "worldAge": 46
+              },
+              {
+                "src": 4,
+                "feed": true,
+                "worldAge": 46
+              },
+              {
+                "src": 5,
+                "feed": true,
+                "worldAge": 46
+              },
+              {
+                "src": 6,
+                "feed": true,
+                "worldAge": 46
+              }
+            ],
+            "canvas": "1584x749",
+            "scale": 0.11901965974336516,
+            "pixi": true,
+            "stats": {
+              "on": true,
+              "pellets": 4000,
+              "observations": 5175,
+              "spectObservations": 5055
+            }
+          }
+        },
+        {
+          "label": "native-off",
+          "render": {
+            "n": 713,
+            "p50": 1.3000000715255737,
+            "p95": 2.700000047683716,
+            "p99": 3.8000000715255737,
+            "mean": 1.497615705532914
+          },
+          "present": {
+            "n": 713,
+            "p50": 0.3999999761581421,
+            "p95": 0.7999999523162842,
+            "p99": 1,
+            "mean": 0.4301542792714829
+          },
+          "raf": {
+            "n": 712,
+            "p50": 6.900000000001455,
+            "p95": 7.099999999998545,
+            "p99": 13.799999999999272,
+            "mean": 7.030056179775283
+          },
+          "heap0": 72.6403112411499,
+          "heap1": 86.7390489578247,
+          "before": {
+            "food": {
+              "obs": 1176,
+              "unique": 1037,
+              "drawn": 1037,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "cells": {
+              "obs": 16,
+              "unique": 13,
+              "drawn": 13,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "native": {
+              "planned": 0,
+              "live": 0,
+              "moving": 0,
+              "calibrating": 0,
+              "stalled": 0,
+              "connecting": 0,
+              "failed": 0,
+              "refused": 0,
+              "captcha": 0,
+              "connected": 0,
+              "calibrated": 0,
+              "covering": 0,
+              "contributing": 0,
+              "missing": 0,
+              "crowd": false,
+              "reason": "",
+              "perTile": [],
+              "group": {
+                "age": -1,
+                "eligible": 0,
+                "silent": 0,
+                "stalled": 0,
+                "mainSilent": false,
+                "gap": false,
+                "correlated": false,
+                "delayMs": 0,
+                "holdMs": 0
+              }
+            },
+            "allSources": [
+              {
+                "src": 0,
+                "feed": true,
+                "worldAge": 25
+              },
+              {
+                "src": 1,
+                "feed": true,
+                "worldAge": 25
+              },
+              {
+                "src": 3,
+                "feed": true,
+                "worldAge": 24
+              },
+              {
+                "src": 4,
+                "feed": true,
+                "worldAge": 24
+              },
+              {
+                "src": 5,
+                "feed": true,
+                "worldAge": 24
+              },
+              {
+                "src": 6,
+                "feed": true,
+                "worldAge": 24
+              }
+            ],
+            "canvas": "1584x749",
+            "scale": 0.11977124934293765,
+            "pixi": true,
+            "stats": {
+              "on": true,
+              "pellets": 1037,
+              "observations": 1176,
+              "spectObservations": 1057
+            }
+          },
+          "after": {
+            "food": {
+              "obs": 1111,
+              "unique": 1068,
+              "drawn": 1068,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "cells": {
+              "obs": 13,
+              "unique": 12,
+              "drawn": 12,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "native": {
+              "planned": 0,
+              "live": 0,
+              "moving": 0,
+              "calibrating": 0,
+              "stalled": 0,
+              "connecting": 0,
+              "failed": 0,
+              "refused": 0,
+              "captcha": 0,
+              "connected": 0,
+              "calibrated": 0,
+              "covering": 0,
+              "contributing": 0,
+              "missing": 0,
+              "crowd": false,
+              "reason": "",
+              "perTile": [],
+              "group": {
+                "age": -1,
+                "eligible": 0,
+                "silent": 0,
+                "stalled": 0,
+                "mainSilent": false,
+                "gap": false,
+                "correlated": false,
+                "delayMs": 0,
+                "holdMs": 0
+              }
+            },
+            "allSources": [
+              {
+                "src": 0,
+                "feed": true,
+                "worldAge": 50
+              },
+              {
+                "src": 1,
+                "feed": true,
+                "worldAge": 46
+              },
+              {
+                "src": 3,
+                "feed": true,
+                "worldAge": 46
+              },
+              {
+                "src": 4,
+                "feed": true,
+                "worldAge": 46
+              },
+              {
+                "src": 5,
+                "feed": true,
+                "worldAge": 46
+              },
+              {
+                "src": 6,
+                "feed": true,
+                "worldAge": 46
+              }
+            ],
+            "canvas": "1584x749",
+            "scale": 0.12215543560422829,
+            "pixi": true,
+            "stats": {
+              "on": true,
+              "pellets": 1068,
+              "observations": 1111,
+              "spectObservations": 995
+            }
+          }
+        },
+        {
+          "label": "native-on-B",
+          "render": {
+            "n": 655,
+            "p50": 2.799999952316284,
+            "p95": 4.799999952316284,
+            "p99": 6.900000095367432,
+            "mean": 2.884580154637344
+          },
+          "present": {
+            "n": 655,
+            "p50": 0.7000000476837158,
+            "p95": 1.2000000476837158,
+            "p99": 1.5,
+            "mean": 0.7919083966553666
+          },
+          "raf": {
+            "n": 654,
+            "p50": 7,
+            "p95": 13.900000000001455,
+            "p99": 20.799999999999272,
+            "mean": 7.685321100917433
+          },
+          "heap0": 62.08824443817139,
+          "heap1": 59.32098197937012,
+          "before": {
+            "food": {
+              "obs": 5095,
+              "unique": 4000,
+              "drawn": 4000,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "cells": {
+              "obs": 46,
+              "unique": 34,
+              "drawn": 34,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "native": {
+              "planned": 1,
+              "live": 1,
+              "moving": 0,
+              "calibrating": 0,
+              "stalled": 0,
+              "connecting": 0,
+              "failed": 0,
+              "refused": 0,
+              "captcha": 0,
+              "connected": 1,
+              "calibrated": 1,
+              "covering": 0,
+              "contributing": 1,
+              "missing": 0,
+              "crowd": false,
+              "reason": "",
+              "perTile": [],
+              "native": {
+                "status": 5,
+                "requested": true,
+                "reason": "",
+                "contributes": true,
+                "worldAge": 65.300048828125
+              }
+            },
+            "allSources": [
+              {
+                "src": 0,
+                "feed": true,
+                "worldAge": 53
+              },
+              {
+                "src": 1,
+                "feed": true,
+                "worldAge": 53
+              },
+              {
+                "src": 3,
+                "feed": true,
+                "worldAge": 53
+              },
+              {
+                "src": 4,
+                "feed": true,
+                "worldAge": 52
+              },
+              {
+                "src": 5,
+                "feed": true,
+                "worldAge": 52
+              },
+              {
+                "src": 6,
+                "feed": true,
+                "worldAge": 52
+              },
+              {
+                "src": 2,
+                "feed": true,
+                "worldAge": 52.300048828125
+              }
+            ],
+            "canvas": "1584x749",
+            "scale": 0.1229713264829188,
+            "pixi": true,
+            "stats": {
+              "on": true,
+              "pellets": 4000,
+              "observations": 5095,
+              "spectObservations": 4981
+            }
+          },
+          "after": {
+            "food": {
+              "obs": 5077,
+              "unique": 4000,
+              "drawn": 4000,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "cells": {
+              "obs": 46,
+              "unique": 34,
+              "drawn": 34,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "native": {
+              "planned": 1,
+              "live": 1,
+              "moving": 0,
+              "calibrating": 0,
+              "stalled": 0,
+              "connecting": 0,
+              "failed": 0,
+              "refused": 0,
+              "captcha": 0,
+              "connected": 1,
+              "calibrated": 1,
+              "covering": 0,
+              "contributing": 1,
+              "missing": 0,
+              "crowd": false,
+              "reason": "",
+              "perTile": [],
+              "native": {
+                "status": 5,
+                "requested": true,
+                "reason": "",
+                "contributes": true,
+                "worldAge": 43.300048828125
+              }
+            },
+            "allSources": [
+              {
+                "src": 0,
+                "feed": true,
+                "worldAge": 32
+              },
+              {
+                "src": 1,
+                "feed": true,
+                "worldAge": 32
+              },
+              {
+                "src": 3,
+                "feed": true,
+                "worldAge": 32
+              },
+              {
+                "src": 4,
+                "feed": true,
+                "worldAge": 32
+              },
+              {
+                "src": 5,
+                "feed": true,
+                "worldAge": 32
+              },
+              {
+                "src": 6,
+                "feed": true,
+                "worldAge": 32
+              },
+              {
+                "src": 2,
+                "feed": true,
+                "worldAge": 32.300048828125
+              }
+            ],
+            "canvas": "1584x749",
+            "scale": 0.12544759246620193,
+            "pixi": true,
+            "stats": {
+              "on": true,
+              "pellets": 4000,
+              "observations": 5077,
+              "spectObservations": 4967
+            }
+          }
+        }
+      ],
+      "steps": [
+        "boot",
+        "main handshake",
+        "P1 spawn",
+        "P2 spawn",
+        "native full map",
+        "P3 spawn",
+        "P4 spawn",
+        "P5 spawn",
+        "P6 spawn",
+        "six native contributes",
+        "select P1",
+        "select P6",
+        "trusted Tab P6 to P1",
+        "six native off",
+        "six native restored"
+      ],
+      "scriptErrors": 0,
+      "networkLogErrors": 20,
+      "offline": {
+        "on": true,
+        "nonLocalSockets": []
+      }
+    },
+    {
+      "run": 2,
+      "measurements": [
+        {
+          "label": "native-on-A",
+          "render": {
+            "n": 694,
+            "p50": 2.5,
+            "p95": 4.099999904632568,
+            "p99": 5,
+            "mean": 2.6533141225490513
+          },
+          "present": {
+            "n": 694,
+            "p50": 0.6000000238418579,
+            "p95": 1.100000023841858,
+            "p99": 1.2000000476837158,
+            "mean": 0.6649855921522685
+          },
+          "raf": {
+            "n": 693,
+            "p50": 6.900000000001455,
+            "p95": 7.100000000002183,
+            "p99": 14,
+            "mean": 7.232756132756132
+          },
+          "heap0": 59.99132442474365,
+          "heap1": 55.85210418701172,
+          "before": {
+            "food": {
+              "obs": 5043,
+              "unique": 4000,
+              "drawn": 4000,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "cells": {
+              "obs": 48,
+              "unique": 34,
+              "drawn": 34,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "native": {
+              "planned": 1,
+              "live": 1,
+              "moving": 0,
+              "calibrating": 0,
+              "stalled": 0,
+              "connecting": 0,
+              "failed": 0,
+              "refused": 0,
+              "captcha": 0,
+              "connected": 1,
+              "calibrated": 1,
+              "covering": 0,
+              "contributing": 1,
+              "missing": 0,
+              "crowd": false,
+              "reason": "",
+              "perTile": [],
+              "native": {
+                "status": 5,
+                "requested": true,
+                "reason": "",
+                "contributes": true,
+                "worldAge": 39.199951171875
+              }
+            },
+            "allSources": [
+              {
+                "src": 0,
+                "feed": true,
+                "worldAge": 29
+              },
+              {
+                "src": 1,
+                "feed": true,
+                "worldAge": 29
+              },
+              {
+                "src": 2,
+                "feed": true,
+                "worldAge": 28.199951171875
+              },
+              {
+                "src": 3,
+                "feed": true,
+                "worldAge": 28
+              },
+              {
+                "src": 4,
+                "feed": true,
+                "worldAge": 27
+              },
+              {
+                "src": 5,
+                "feed": true,
+                "worldAge": 27
+              },
+              {
+                "src": 6,
+                "feed": true,
+                "worldAge": 27
+              }
+            ],
+            "canvas": "1584x749",
+            "scale": 0.1466655640973872,
+            "pixi": true,
+            "stats": {
+              "on": true,
+              "pellets": 4000,
+              "observations": 5043,
+              "spectObservations": 4886
+            }
+          },
+          "after": {
+            "food": {
+              "obs": 5002,
+              "unique": 4000,
+              "drawn": 4000,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "cells": {
+              "obs": 48,
+              "unique": 34,
+              "drawn": 34,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "native": {
+              "planned": 1,
+              "live": 1,
+              "moving": 0,
+              "calibrating": 0,
+              "stalled": 0,
+              "connecting": 0,
+              "failed": 0,
+              "refused": 0,
+              "captcha": 0,
+              "connected": 1,
+              "calibrated": 1,
+              "covering": 0,
+              "contributing": 1,
+              "missing": 0,
+              "crowd": false,
+              "reason": "",
+              "perTile": [],
+              "native": {
+                "status": 5,
+                "requested": true,
+                "reason": "",
+                "contributes": true,
+                "worldAge": 45.800048828125
+              }
+            },
+            "allSources": [
+              {
+                "src": 0,
+                "feed": true,
+                "worldAge": 36
+              },
+              {
+                "src": 1,
+                "feed": true,
+                "worldAge": 35
+              },
+              {
+                "src": 2,
+                "feed": true,
+                "worldAge": 34.800048828125
+              },
+              {
+                "src": 3,
+                "feed": true,
+                "worldAge": 35
+              },
+              {
+                "src": 4,
+                "feed": true,
+                "worldAge": 35
+              },
+              {
+                "src": 5,
+                "feed": true,
+                "worldAge": 34
+              },
+              {
+                "src": 6,
+                "feed": true,
+                "worldAge": 34
+              }
+            ],
+            "canvas": "1584x749",
+            "scale": 0.14666666666666645,
+            "pixi": true,
+            "stats": {
+              "on": true,
+              "pellets": 4000,
+              "observations": 5002,
+              "spectObservations": 4895
+            }
+          }
+        },
+        {
+          "label": "native-off",
+          "render": {
+            "n": 685,
+            "p50": 2,
+            "p95": 4,
+            "p99": 5.799999952316284,
+            "mean": 2.264671535909611
+          },
+          "present": {
+            "n": 685,
+            "p50": 0.5999999046325684,
+            "p95": 1,
+            "p99": 1.5999999046325684,
+            "mean": 0.6083211642982316
+          },
+          "raf": {
+            "n": 684,
+            "p50": 6.900000000001455,
+            "p95": 7.200000000000728,
+            "p99": 20.700000000000728,
+            "mean": 7.348099415204682
+          },
+          "heap0": 62.36476802825928,
+          "heap1": 55.29616641998291,
+          "before": {
+            "food": {
+              "obs": 993,
+              "unique": 926,
+              "drawn": 926,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "cells": {
+              "obs": 14,
+              "unique": 13,
+              "drawn": 13,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "native": {
+              "planned": 0,
+              "live": 0,
+              "moving": 0,
+              "calibrating": 0,
+              "stalled": 0,
+              "connecting": 0,
+              "failed": 0,
+              "refused": 0,
+              "captcha": 0,
+              "connected": 0,
+              "calibrated": 0,
+              "covering": 0,
+              "contributing": 0,
+              "missing": 0,
+              "crowd": false,
+              "reason": "",
+              "perTile": [],
+              "group": {
+                "age": -1,
+                "eligible": 0,
+                "silent": 0,
+                "stalled": 0,
+                "mainSilent": false,
+                "gap": false,
+                "correlated": false,
+                "delayMs": 0,
+                "holdMs": 0
+              }
+            },
+            "allSources": [
+              {
+                "src": 0,
+                "feed": true,
+                "worldAge": 78
+              },
+              {
+                "src": 1,
+                "feed": true,
+                "worldAge": 78
+              },
+              {
+                "src": 3,
+                "feed": true,
+                "worldAge": 78
+              },
+              {
+                "src": 4,
+                "feed": true,
+                "worldAge": 77
+              },
+              {
+                "src": 5,
+                "feed": true,
+                "worldAge": 77
+              },
+              {
+                "src": 6,
+                "feed": true,
+                "worldAge": 77
+              }
+            ],
+            "canvas": "1584x749",
+            "scale": 0.1466666666666666,
+            "pixi": true,
+            "stats": {
+              "on": true,
+              "pellets": 926,
+              "observations": 993,
+              "spectObservations": 887
+            }
+          },
+          "after": {
+            "food": {
+              "obs": 908,
+              "unique": 842,
+              "drawn": 842,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "cells": {
+              "obs": 17,
+              "unique": 14,
+              "drawn": 14,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "native": {
+              "planned": 0,
+              "live": 0,
+              "moving": 0,
+              "calibrating": 0,
+              "stalled": 0,
+              "connecting": 0,
+              "failed": 0,
+              "refused": 0,
+              "captcha": 0,
+              "connected": 0,
+              "calibrated": 0,
+              "covering": 0,
+              "contributing": 0,
+              "missing": 0,
+              "crowd": false,
+              "reason": "",
+              "perTile": [],
+              "group": {
+                "age": -1,
+                "eligible": 0,
+                "silent": 0,
+                "stalled": 0,
+                "mainSilent": false,
+                "gap": false,
+                "correlated": false,
+                "delayMs": 0,
+                "holdMs": 0
+              }
+            },
+            "allSources": [
+              {
+                "src": 0,
+                "feed": true,
+                "worldAge": 25
+              },
+              {
+                "src": 1,
+                "feed": true,
+                "worldAge": 24
+              },
+              {
+                "src": 3,
+                "feed": true,
+                "worldAge": 24
+              },
+              {
+                "src": 4,
+                "feed": true,
+                "worldAge": 24
+              },
+              {
+                "src": 5,
+                "feed": true,
+                "worldAge": 24
+              },
+              {
+                "src": 6,
+                "feed": true,
+                "worldAge": 24
+              }
+            ],
+            "canvas": "1584x749",
+            "scale": 0.1466666666666666,
+            "pixi": true,
+            "stats": {
+              "on": true,
+              "pellets": 842,
+              "observations": 908,
+              "spectObservations": 807
+            }
+          }
+        },
+        {
+          "label": "native-on-B",
+          "render": {
+            "n": 614,
+            "p50": 2.899999976158142,
+            "p95": 4.399999976158142,
+            "p99": 5.300000071525574,
+            "mean": 2.9229641686821606
+          },
+          "present": {
+            "n": 614,
+            "p50": 0.6999999284744263,
+            "p95": 1.2000000476837158,
+            "p99": 1.5999999046325684,
+            "mean": 0.7011400665056433
+          },
+          "raf": {
+            "n": 613,
+            "p50": 7,
+            "p95": 14,
+            "p99": 21,
+            "mean": 8.176672104404567
+          },
+          "heap0": 70.51328659057617,
+          "heap1": 52.16352939605713,
+          "before": {
+            "food": {
+              "obs": 4902,
+              "unique": 4000,
+              "drawn": 4000,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "cells": {
+              "obs": 50,
+              "unique": 34,
+              "drawn": 34,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "native": {
+              "planned": 1,
+              "live": 1,
+              "moving": 0,
+              "calibrating": 0,
+              "stalled": 0,
+              "connecting": 0,
+              "failed": 0,
+              "refused": 0,
+              "captcha": 0,
+              "connected": 1,
+              "calibrated": 1,
+              "covering": 0,
+              "contributing": 1,
+              "missing": 0,
+              "crowd": false,
+              "reason": "",
+              "perTile": [],
+              "native": {
+                "status": 5,
+                "requested": true,
+                "reason": "",
+                "contributes": true,
+                "worldAge": 24.60009765625
+              }
+            },
+            "allSources": [
+              {
+                "src": 0,
+                "feed": true,
+                "worldAge": 12
+              },
+              {
+                "src": 1,
+                "feed": true,
+                "worldAge": 12
+              },
+              {
+                "src": 3,
+                "feed": true,
+                "worldAge": 11
+              },
+              {
+                "src": 4,
+                "feed": true,
+                "worldAge": 11
+              },
+              {
+                "src": 5,
+                "feed": true,
+                "worldAge": 11
+              },
+              {
+                "src": 6,
+                "feed": true,
+                "worldAge": 11
+              },
+              {
+                "src": 2,
+                "feed": true,
+                "worldAge": 11.60009765625
+              }
+            ],
+            "canvas": "1584x749",
+            "scale": 0.14666666666666664,
+            "pixi": true,
+            "stats": {
+              "on": true,
+              "pellets": 4000,
+              "observations": 4902,
+              "spectObservations": 4802
+            }
+          },
+          "after": {
+            "food": {
+              "obs": 4900,
+              "unique": 4000,
+              "drawn": 4000,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "cells": {
+              "obs": 51,
+              "unique": 34,
+              "drawn": 34,
+              "duplicate": 0,
+              "missing": 0,
+              "extra": 0,
+              "missingIds": []
+            },
+            "native": {
+              "planned": 1,
+              "live": 1,
+              "moving": 0,
+              "calibrating": 0,
+              "stalled": 0,
+              "connecting": 0,
+              "failed": 0,
+              "refused": 0,
+              "captcha": 0,
+              "connected": 1,
+              "calibrated": 1,
+              "covering": 0,
+              "contributing": 1,
+              "missing": 0,
+              "crowd": false,
+              "reason": "",
+              "perTile": [],
+              "native": {
+                "status": 5,
+                "requested": true,
+                "reason": "",
+                "contributes": true,
+                "worldAge": 35.60009765625
+              }
+            },
+            "allSources": [
+              {
+                "src": 0,
+                "feed": true,
+                "worldAge": 7
+              },
+              {
+                "src": 1,
+                "feed": true,
+                "worldAge": 6
+              },
+              {
+                "src": 3,
+                "feed": true,
+                "worldAge": 6
+              },
+              {
+                "src": 4,
+                "feed": true,
+                "worldAge": 24
+              },
+              {
+                "src": 5,
+                "feed": true,
+                "worldAge": 24
+              },
+              {
+                "src": 6,
+                "feed": true,
+                "worldAge": 32
+              },
+              {
+                "src": 2,
+                "feed": true,
+                "worldAge": 22.60009765625
+              }
+            ],
+            "canvas": "1584x749",
+            "scale": 0.14666666666666664,
+            "pixi": true,
+            "stats": {
+              "on": true,
+              "pellets": 4000,
+              "observations": 4900,
+              "spectObservations": 4801
+            }
+          }
+        }
+      ],
+      "steps": [
+        "boot",
+        "main handshake",
+        "P1 spawn",
+        "P2 spawn",
+        "native full map",
+        "P3 spawn",
+        "P4 spawn",
+        "P5 spawn",
+        "P6 spawn",
+        "six native contributes",
+        "select P1",
+        "select P6",
+        "trusted Tab P6 to P1",
+        "six native off",
+        "six native restored"
+      ],
+      "scriptErrors": 0,
+      "networkLogErrors": 20,
+      "offline": {
+        "on": true,
+        "nonLocalSockets": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+diff --git a/src/client.c b/src/client.c
+index bec4a94..22813cc 100644
+--- a/src/client.c
++++ b/src/client.c
+@@ -4632,12 +4632,7 @@ void client_handle_message(ClientHandler *ch, const uint8_t *data, size_t len) {
+         break;
+       }
+ 
+-      uint8_t clear_pkt =
+-          0x12;
+-
+-      bw_write_u8(
+-          &ch->send_writer,
+-          clear_pkt);
++      pkt_clear_all(&ch->send_writer);
+ 
+       bool queued =
+           net_try_queue_to_player(
+diff --git a/src/net.c b/src/net.c
+index da30151..fe4c67a 100644
+--- a/src/net.c
++++ b/src/net.c
+@@ -2937,8 +2937,11 @@ void net_run(GameServer *server, int timeout_ms) {
+   }
+ 
+ #else
+-  fd_set read_fds;
+-  fd_set write_fds;
++  /* net_run is called exclusively by the simulation thread. Winsock fd_set
++   * scales with MAX_CONNECTIONS (163840): two local sets exceed 2 MiB.
++   * Reuse static scratch storage, reset before every select. */
++  static fd_set read_fds;
++  static fd_set write_fds;
+ 
+   FD_ZERO(&read_fds);
+   FD_ZERO(&write_fds);
