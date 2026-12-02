@@ -1767,12 +1767,9 @@
             }
 
 
-            result.requested =
-                true;
-
-
             /*
              * Native Pixi video layer when available; else legacy Canvas2D video fallback.
+             * When videoSkins is disabled, ignore video URLs so cells stay in the GPU batch body-only.
              */
             if (
                 typeof skinUrl ===
@@ -1782,6 +1779,10 @@
                         skinUrl
                     )
             ) {
+                if (!defaultmapsettings.videoSkins) {
+                    return result;
+                }
+                result.requested = true;
                 result.video = true;
                 if (this._lmPixiVideoCan && this._lmPixiVideoCan()) {
                     result.layer = this._lmPixiVideoLayer(skinUrl, cell, true);
@@ -1789,6 +1790,9 @@
                 }
                 return result;
             }
+
+            result.requested =
+                true;
 
 
             if (

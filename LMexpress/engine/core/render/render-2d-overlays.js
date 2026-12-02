@@ -3611,8 +3611,9 @@
                             if (_lmPrepared) {
                                 _lmP.prepareErr = 0;
                                 try {
-                                    drawRender._lmPixiPresent();
+                                    if (drawRender._lmPixiPresent() === false) _lmPrepared = false;
                                 } catch (_lmPxE) {
+                                    _lmPrepared = false;
                                     if (drawRender._lmPixi === _lmP && typeof drawRender._lmPixiFail === 'function') {
                                         drawRender._lmPixiFail(_lmPxE);
                                     }

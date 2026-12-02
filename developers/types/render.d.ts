@@ -826,7 +826,7 @@ interface DrawRender {
     /* every frame (_lmGlFrameStart): load, adopt, drop PixiJS, or its frame start */
     _lmPixiTick(now: number): void;
     _lmPixiSettingChanged(): void;
-    _lmPixiPresent(): void;
+    _lmPixiPresent(): boolean;
     drawPixiCellScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
     _lmPixiAbortCellScene?(P: LmPixiState): void;
     _lmPixiTextBeginOnce?(): boolean;

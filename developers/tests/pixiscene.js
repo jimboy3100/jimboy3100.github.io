@@ -1361,9 +1361,15 @@ check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint sp
     const r0 = rafs;
     Dt.render(0);
     const livenessOk = rafs === r0 + 1 && appObj._lmTouchNow === 0 && fails === 2;
-    check('PX-01 / PX-FRAME-RECOVERY: timing preserves prepare-skip, 3-prep fallback, present fail-fast & RAF liveness',
-        seqOk && throwOk && threePrepFails && livenessOk,
-        JSON.stringify({ seqOk, throwOk, threePrepFails, livenessOk, seq, err: Dt._lmPixi.prepareErr, fails }));
+    /* Returning false from _lmPixiPresent (discarded GPU submission) skips _lmFinishRenderTiming */
+    gt.win.lmPlayGate = gt.ctx.lmPlayGate = null;
+    const recBeforeFalse = recorded.length, cntBeforeFalse = Dt.counterTime;
+    Dt._lmPixiPresent = () => false;
+    Dt.render(0);
+    const discardedNoTiming = recorded.length === recBeforeFalse && Dt.counterTime === cntBeforeFalse && !Dt._lmOuterTiming;
+    check('PX-01 / PX-FRAME-RECOVERY: timing preserves prepare-skip, 3-prep fallback, discarded-present skip, present fail-fast & RAF liveness',
+        seqOk && throwOk && threePrepFails && livenessOk && discardedNoTiming,
+        JSON.stringify({ seqOk, throwOk, threePrepFails, livenessOk, discardedNoTiming, seq, err: Dt._lmPixi.prepareErr, fails }));
 }
 
 /* PX-11A: bridge extras reorder existing siblings, preserve/guard CSS filters, and present failure hides stale P.canvas */
@@ -2009,6 +2015,153 @@ b = adopted();
     const r4 = Dfx._lmGhostMaskRect([{ circ: [3000, 0, 50, 1] }], 1, 40, gOut) === false;
     check('PX-35: _lmGhostMaskRect matches DPR1/DPR2/offscreen-shadow/invisible physical bounds', r1 && r2 && r3 && r4,
         JSON.stringify({ r1, r2, r3, r4, last: Array.from(gOut) }));
+}
+
+/* PX-PRESENT-LOSS (C96): discarded Pixi present clears GPU + cell ownership and rejects known loss when GPU prepared */
+{
+    const bp = adopted(), Dp = bp.D, P = Dp._lmPixi;
+    let fails = 0, ctxLostFlag = false;
+    P.gl = { isContextLost: () => ctxLostFlag };
+    P.bridge = { sprite: { visible: false } };
+    P.cells = { visible: true };
+    P.renderer.render = () => {};
+    Dp._lmPixiExtras = () => {};
+    Dp._lmPxSettle = () => {};
+    Dp._lmPixiOwnRetire = () => {};
+    const origFail = Dp._lmPixiFail;
+    Dp._lmPixiFail = function (e) { fails++; return origFail.call(this, e); };
+    const mkGpuCell = (idx, z) => ({ _webglRendered: true, _webglCellIdx: idx, _webglZ: z });
+    const resetPrepared = () => {
+        const c0 = mkGpuCell(0, 0.5), c1 = mkGpuCell(1, 0.4);
+        bp.pg.win.legendmod = { cells: [c0, c1] };
+        Dp._lmFrameGL = true;
+        Dp._gpuSceneActive = true;
+        Dp._lmRingGlDone = true;
+        Dp._foregroundCtx = { id: 'fg' };
+        Dp._lmPxOrd = true;
+        Dp._lmPxSlots = true;
+        Dp._glJellyIdxCells = 2;
+        P.cells.visible = true;
+        return [c0, c1];
+    };
+    const cleared = (cs) => !Dp._lmFrameGL && !Dp._gpuSceneActive && !Dp._lmRingGlDone && !Dp._foregroundCtx &&
+        !Dp._lmPxOrd && !Dp._lmPxSlots && Dp._glJellyIdxCells === 0 && (!P.cells || !P.cells.visible) &&
+        cs.every((c) => !c._webglRendered && c._webglCellIdx === undefined && c._webglZ === undefined);
+
+    /* 1) Already-reported P.lost with prepared GPU bodies returns false, keeps 5s restore owner, clears ownership */
+    const csKnown = resetPrepared();
+    P.lost = true; ctxLostFlag = true;
+    const g0 = Dp._lmGlGen || 0, f0 = P.frames || 0;
+    const knownLossRes = Dp._lmPixiPresent();
+    const knownLossOk = knownLossRes === false && Dp._lmPixi === P && fails === 0 && (P.frames || 0) === f0 && cleared(csKnown);
+
+    /* 2) Already-lost Canvas fallback frame (preparedGPU false) still returns true */
+    Dp._lmFrameGL = false;
+    const canvasFallbackOk = Dp._lmPixiPresent() === true;
+
+    /* 3) Context lost mid-present during renderer.render rejects submission, increments gen, preserves P, clears ownership */
+    P.lost = false; ctxLostFlag = false;
+    const csMid = resetPrepared();
+    P.renderer.render = () => { ctxLostFlag = true; };
+    const midLossRes = Dp._lmPixiPresent();
+    const midLossOk = midLossRes === false && Dp._lmPixi === P && P.lost && (Dp._lmGlGen || 0) === g0 + 1 && fails === 0 && cleared(csMid);
+
+    /* 4) Non-loss present throw invokes _lmPixiFail, rejects submission, and clears ownership */
+    P.lost = false; ctxLostFlag = false;
+    const csThrow = resetPrepared();
+    P.renderer.render = () => { throw new Error('present submit boom'); };
+    const throwRes = Dp._lmPixiPresent();
+    const throwOk = throwRes === false && fails === 1 && Dp._lmPixi === null && cleared(csThrow);
+
+    check('PX-PRESENT-LOSS: _lmPixiPresent discards prepared GPU/cell ownership on known loss, mid-present loss, and throw while preserving Canvas fallback',
+        knownLossOk && canvasFallbackOk && midLossOk && throwOk,
+        JSON.stringify({ knownLossOk, canvasFallbackOk, midLossOk, throwOk }));
+}
+
+/* PX-LABEL-ATOMIC (C97/C98/C99): thrown or required-null labels abort Pixi text pass while preserving legacy best effort and mass budget deferrals */
+{
+    const h = R('LMexpress/engine/core/app/app-helpers.js'), ha = h.indexOf('    function lmMassTexDue('), hb = h.indexOf('\n    }', ha);
+    const dueSrc = h.slice(ha, hb + 6).trim();
+    const pt = page('?renderer=pixi', makeStorage()), Dt = pt.dr;
+    vm.runInContext(
+        dueSrc + '\n' +
+        'var defaultSettings = { namesColor: "#ffffff", massColor: "#ffffff", namesStrokeColor: "#000000", massStrokeColor: "#000000", namesFontFamily: "Ubuntu", massFontFamily: "Ubuntu", massScale: 3 };' +
+        'var defaultmapsettings = { noNames: false, showMass: false, namesStroke: false, massStroke: false, autoHideNames: false, autoHideMass: false, hideMyName: false, hideMyMass: false, hideEnemiesMass: false, hideTeammatesNames: false, hideOwnSkin: false, shortMass: false, virMassShots: false };' +
+        'var application = { setAutoHideCellInfo: function () { return false; }, isTeamPlayer: function () { return false; } };' +
+        'var legendmod5 = { mergeTimer: false };' +
+        'function lmLabelFamily(f) { return f || "Ubuntu"; }' +
+        'window._lmMergeDescriptors(window.drawRender, {' + [
+            method(pcells, '_lmPixiOrdPass'),
+            method(text, '_lmTextPassCells'),
+            method(text, '_lmLabelBase'),
+            method(text, 'drawWebGLCellText'),
+            method(text, '_lmMassTexture')
+        ].map((s) => s.replace(/,\s*$/, '')).join(',\n') + '});',
+        pt.ctx
+    );
+
+    /* 1) _lmTextPassCells + _lmPixiOrdPass atomicity on exception */
+    const mkCells = () => [{ _webglRendered: true, _webglZ: 0.5, id: 1 }, { _webglRendered: true, _webglZ: 0.4, id: 2 }, { _webglRendered: true, _webglZ: 0.3, id: 3 }];
+    Dt._lmLabelsOnFg = () => false;
+    Dt._glSkinFrame = 0;
+    Dt._lmGlMarks = () => {};
+    Dt._lmPixiOrdBegin = () => ({ fl: 0 });
+    Dt._lmPixiOrdAdd = () => {};
+    Dt._lmPixiOrdText = () => {};
+    Dt._lmPixiOrdFlush = () => {};
+    const tried = [];
+    Dt.drawWebGLCellText = (c) => { tried.push(c.id); if (c.id === 2) throw new Error('glyph fail'); };
+    Dt.gl = null; Dt._lmPixi = { textSegs: [] }; Dt._lmPixiTextMiss = false;
+    Dt._lmTextPassCells(mkCells());
+    const pixiOrdAbort = Dt._lmPixiTextMiss === true && tried.join() === '1,2';
+    tried.length = 0; Dt._lmPixiTextMiss = false;
+    Dt._lmPixiOrdPass(mkCells());
+    const pixiOrderedMiss = Dt._lmPixiTextMiss === true && tried.join() === '1,2,3';
+    tried.length = 0; Dt.gl = {}; Dt._lmPixi = null; Dt._lmPixiTextMiss = false;
+    Dt._lmTextPassCells(mkCells());
+    const legacyBestEffort = Dt._lmPixiTextMiss === false && tried.join() === '1,2,3';
+
+    /* 2) drawWebGLCellText sets _lmPixiTextMiss when required nickname entry is null in Pixi */
+    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + method(text, 'drawWebGLCellText').replace(/,\s*$/, '') + '});', pt.ctx);
+    Dt._lmTextOk = () => true;
+    Dt.scale = 1;
+    Dt._lmNickFont = () => '700 20px Ubuntu';
+    Dt.getOrCreateTextTexture = () => null;
+    let quadCalls = 0;
+    Dt.drawWebGLTextQuad = () => { quadCalls++; };
+    const nickCell = { x: 0, y: 0, size: 80, targetNick: 'RequiredNick', _webglRendered: true, _webglZ: 0.5 };
+    Dt.gl = null; Dt._lmPixi = { frameN: 1 }; Dt._lmPixiTextMiss = false;
+    Dt.drawWebGLCellText(nickCell);
+    const pixiNickNullMiss = Dt._lmPixiTextMiss === true && quadCalls === 0;
+    Dt.gl = {}; Dt._lmPixi = null; Dt._lmPixiTextMiss = false;
+    Dt.drawWebGLCellText(nickCell);
+    const legacyNickNullOk = Dt._lmPixiTextMiss === false && quadCalls === 0;
+
+    /* 3) _lmMassTexture distinguishes intentional budget deferral from scheduled raster failure */
+    let massResults = true;
+    for (const isPixi of [false, true]) {
+        for (const kind of ['deferred', 'new raster failure', 'cached raster failure']) {
+            let calls = 0;
+            const c = {}, entry = { tex: {}, txt: '80', style: 'old', due: 0, frame: 1, bytes: 32 };
+            const Mt = Object.assign({ _lmMassTexture: Dt._lmMassTexture }, {
+                gl: isPixi ? null : {}, _lmPixi: isPixi ? {} : null, _lmPixiTextMiss: false,
+                _lmTextOk: () => true,
+                _lmMassTex: new Map(kind === 'cached raster failure' ? [[c, entry]] : []),
+                _lmMassSpent: kind === 'deferred' ? 3 : 0, _lmMassForced: kind === 'deferred' ? 6 : 0,
+                _lmTextFrame: 2, _lmMassDeferred: 0,
+                _lmRasterText() { calls++; return null; }, _lmTextAdopt: () => {}
+            });
+            const r = Mt._lmMassTexture(c, '81', '100px sans-serif', '#fff', '#000', 0);
+            const deferred = kind === 'deferred', cached = kind === 'cached raster failure';
+            if (!(calls === (deferred ? 0 : 1) && Mt._lmPixiTextMiss === (isPixi && !deferred) &&
+                r === (cached && !isPixi ? entry : null) && (!deferred || Mt._lmMassDeferred === 1))) {
+                massResults = false;
+            }
+        }
+    }
+    check('PX-LABEL-ATOMIC: label exception, null required nick, and scheduled mass raster failures reject Pixi cleanly while preserving legacy and budget deferrals',
+        pixiOrdAbort && pixiOrderedMiss && legacyBestEffort && pixiNickNullMiss && legacyNickNullOk && massResults,
+        JSON.stringify({ pixiOrdAbort, pixiOrderedMiss, legacyBestEffort, pixiNickNullMiss, legacyNickNullOk, massResults }));
 }
 
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {

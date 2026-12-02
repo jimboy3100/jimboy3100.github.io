@@ -821,7 +821,13 @@
                     try {
                         this.drawWebGLCellText(cell);
                     } catch (e) {
-                        /* one cached text item failing must not invalidate already-correct body geometry */
+                        /* A Pixi scene is atomic: Cell.draw skips GPU-owned labels, so any
+                         * thrown label failure aborts the Pixi text pass; legacy WebGL keeps
+                         * its per-label best effort. */
+                        if (!this.gl && this._lmPixi) {
+                            this._lmPixiTextMiss = true;
+                            return;
+                        }
                     }
                     /* the merge timer after the nick and mass, before the bubble */
                     if (cell._lmMgOk === this._glSkinFrame) this._lmGlMerge(cell);
@@ -973,7 +979,15 @@
             /* in the text pass on the atlas's staging canvas (_lmTextStageAt) */
             var stage = this._lmTextBatchOn ? this._lmTextAtlasGet() : null;
             var size = this._lmRasterText(text, font, fillStyle, strokeStyle, strokeWidth, stage);
-            if (!size) return entry || null;
+            if (!size) {
+                /* A scheduled raster failed, unlike intentional lmMassTexDue budget deferral
+                 * above: do not publish an incomplete Pixi scene. */
+                if (!this.gl && this._lmPixi) {
+                    this._lmPixiTextMiss = true;
+                    return null;
+                }
+                return entry || null;
+            }
             if (!entry) {
                 entry = { tex: null, slot: null, w: 0, h: 0, bytes: 0, txt: '', style: '', at: 0, due: 0, frame: frame };
                 pool.set(cell, entry);
@@ -1701,6 +1715,11 @@
                     /* the Canvas2D baseline less the texture's (_lmRasterText) */
                     var nickDy = this._lmLabelBase(nickPx) / viewScale - this._lmLabelBase(nickFontSize) * nickWorldH / Math.ceil(nickFontSize * 1.4);
                     this.drawWebGLTextQuad(nickEntry, cell.x, cell.y, nickDy, nickWorldH, z);
+                } else if (!this.gl && this._lmPixi) {
+                    /* showNick already passed visibility rules: a missing required
+                     * raster/texture is a scene miss, not intentionally hidden text. */
+                    this._lmPixiTextMiss = true;
+                    return;
                 }
             }
 

@@ -184,6 +184,18 @@ check('unpremultiply table: rounds half to even in 32-bit floats (p 5 at alpha 6
     const freeAct = R._lmSkinLayerFree();
     delete app._lmActiveSkinKeys;
     check('GPU layer reuse: the skin of one of our players keeps its layer while not drawn', freeNoAct === 3 && freeAct === 7, freeNoAct + ',' + freeAct);
+    /* Disabled videoSkins must not mark jelly cell as requested video (would abort GPU batch to Canvas2D) */
+    const vidCell = mk({ targetNick: 'vid', skin: 'clip.mp4' });
+    const origKey = app.customSkinKey;
+    app.customSkinKey = (nick, color, skin) => skin || null;
+    env.defaultmapsettings.videoSkins = false;
+    const jvOff = Object.assign({}, R._resolveWebGLJellySkin(vidCell, false, R.glSkinArray));
+    env.defaultmapsettings.videoSkins = true;
+    const jvOn = Object.assign({}, R._resolveWebGLJellySkin(vidCell, false, R.glSkinArray));
+    app.customSkinKey = origKey;
+    check('jelly skin resolver ignores video URL when videoSkins is disabled',
+        !jvOff.requested && !jvOff.video && jvOff.layer === -1 && jvOn.requested && jvOn.video,
+        JSON.stringify({ jvOff, jvOn }));
 }
 check('getCustomSkin goes through customSkinKey', /getCustomSkin\(nick, color, skinKey, nameOnly, own\) \{\s*var key = this\.customSkinKey\(nick, color, skinKey, nameOnly, own\);/.test(src));
 

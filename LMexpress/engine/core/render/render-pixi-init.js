@@ -1111,8 +1111,10 @@
          * loss preserves the 5 s active-frame restore timeout in _lmPixiTick */
         _lmPixiPresent() {
             var P = this._lmPixi;
-            if (!P) return;
-            var on = !this._lmPixiPollLost(P) && this._lmPixiActive();
+            if (!P) return true;
+            var preparedGPU = !!this._lmFrameGL;
+            var wasLost = !!P.lost, lost = !!this._lmPixiPollLost(P);
+            var on = !lost && this._lmPixiActive(), failed = lost && (!wasLost || preparedGPU), failure = null;
             if (on) {
                 try {
                     /* the stand-in contexts' last batches (render-pixi-fx.js, may trigger _lmTextStageFlush) */
@@ -1144,6 +1146,8 @@
                     /* #canvas is shown for this frame; non-loss submission failure hands over immediately to
                      * the WebGL renderer from the next frame on */
                     on = false;
+                    failed = true;
+                    failure = e;
                     P.presentErr = (P.presentErr || 0) + 1;
                     if (P.food) {
                         for (var fdi = 0; fdi < P.food.length; fdi++) {
@@ -1152,7 +1156,6 @@
                         }
                     }
                     this._glJellyIdxCells = 0;
-                    if (!this._lmPixiPollLost(P) && this._lmPixi === P) this._lmPixiFail(e);
                 } finally {
                     /* textures retired mid-frame (resize/src swap) are destroyed once the frame's sprites finished using them */
                     if (P.bigTexRetire) {
@@ -1171,7 +1174,31 @@
                 var pd = on ? '' : 'none';
                 if (P.canvas.style.display !== pd) P.canvas.style.display = pd;
             }
+            /* Discard unpublished GPU and cell ownership on presentation failure or loss so the next
+             * scheduled frame owns recovery, while preserving Canvas frames prepared while lost. */
+            var discarded = !on && preparedGPU;
+            if (discarded) {
+                if (typeof this._lmPixiAbortCellScene === 'function') this._lmPixiAbortCellScene(P);
+                this._lmFrameGL = false;
+                this._gpuSceneActive = false;
+                this._lmRingGlDone = false;
+                this._foregroundCtx = null;
+                this._lmPxOrd = this._lmPxSlots = false;
+                this._glJellyIdxCells = 0;
+                var cells = window.legendmod && window.legendmod.cells;
+                if (cells) {
+                    for (var i = 0; i < cells.length; i++) {
+                        var c = cells[i];
+                        if (!c) continue;
+                        c._webglRendered = false;
+                        if (c._webglCellIdx !== undefined) c._webglCellIdx = undefined;
+                        if (c._webglZ !== undefined) c._webglZ = undefined;
+                    }
+                }
+            }
             if (!on && this._lmPixi === P) this._lmPixiExtras(P, false);
+            if (failed && this._lmPixi === P && !this._lmPixiPollLost(P)) this._lmPixiFail(failure);
+            return !failed && !discarded;
         },
         /* A canvas a module puts right after #canvas at #canvas's z-index (the Practice overlay, the
          * Replay Studio cursor and split overlay: insertAdjacentElement('afterend')) lies, with WebGL,
