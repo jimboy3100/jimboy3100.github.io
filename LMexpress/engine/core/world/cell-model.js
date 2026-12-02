@@ -2365,13 +2365,18 @@ window.ogarbasicassembly = ogarbasicassembly;
         };
         /* imageSpecial: the window global of the effect's image (loadIconSpecialSkins makes it) */
         /** @this {LmCell} @param {string} imageSpecial @param {number} b @param {number} c @param {number} d
-         * @param {number} e @param {CanvasRenderingContext2D} style */
-        this.drawImageSpecialSkin = function (imageSpecial, b, c, d, e, style) {
+         * @param {number} e @param {CanvasRenderingContext2D} style @param {LmSpecialSkinPreview} [preview] */
+        this.drawImageSpecialSkin = function (imageSpecial, b, c, d, e, style, preview) {
             var tempImgSp = window[imageSpecial];
+            if (preview) { preview(imageSpecial, tempImgSp, d, e, style.filter); return; }
             if (!tempImgSp) {
                 loadIconSpecialSkins(imageSpecial);
             }
             else if (tempImgSp && !tempImgSp._failed && ((tempImgSp.naturalWidth > 0 && tempImgSp.naturalHeight > 0) || (tempImgSp.width > 0 && tempImgSp.height > 0))) {
+                /* Do not poison a shared image's decode state when a GPU submission fails. */
+                var px = /** @type {LmPixiCtx2D} */ (style);
+                if (this.removed && px._lmRemovedSpecialDraw &&
+                    px._lmRemovedSpecialDraw(this, imageSpecial, tempImgSp, b, c, d, e)) return;
                 try {
                     style.drawImage(tempImgSp, b, c, d, e);
                 } catch (eSpecialDraw) {
@@ -2379,23 +2384,42 @@ window.ogarbasicassembly = ogarbasicassembly;
                 }
             }
         };
-        /** @this {LmCell} @param {CanvasRenderingContext2D} style @param {number} y */
-        this.drawSpecialSkin = function (style, y) {
+        /** Existing commander pictures have no lazy icon loader or failed-image flag.
+         * @this {LmCell} @param {string} name @param {HTMLImageElement} img
+         * @param {number} x @param {number} y @param {number} w @param {number} h
+         * @param {CanvasRenderingContext2D} style @param {LmSpecialSkinPreview} [preview] */
+        this.lmDrawSpecialArrow = function (name, img, x, y, w, h, style, preview) {
+            if (preview) { preview(name, img, w, h, style.filter); return; }
+            var px = /** @type {LmPixiCtx2D} */ (style);
+            if (!(this.removed && px._lmRemovedSpecialDraw &&
+                px._lmRemovedSpecialDraw(this, name, img, x, y, w, h))) {
+                style.drawImage(img, x, y, w, h);
+            }
+        };
+        /** The same selection runs in a read-only resource preview and in the painter.
+         * Preview must never load assets, update cached effect fields or run gameplay actions.
+         * @this {LmCell} @param {CanvasRenderingContext2D} style @param {number} y
+         * @param {LmSpecialSkinPreview} [preview] */
+        this.drawSpecialSkin = function (style, y, preview) {
             /* effect strings only: the list is an Array, so a nick such as "map" or "at" found one
              * of its methods (split threw in every frame and the cell lost its labels) */
             var _spRaw = SpecialEffectPlayers[this.targetNick];
             if (typeof _spRaw === 'string' && _spRaw) {
                 /* Cache split result on cell — only recompute when nick changes */
                 /* Re-split when the effect string itself changes, not only the nick. */
-                if (!this.SpecialEffect || this._specialEffectNick !== this.targetNick || this._specialEffectRaw !== SpecialEffectPlayers[this.targetNick]) {
-                    this._specialEffectNick = this.targetNick;
-                    this._specialEffectRaw = SpecialEffectPlayers[this.targetNick];
-                    this.SpecialEffect = null;
-                    this.SpecialEffect2 = null;
-                    var temp = /** @type {string} */ (SpecialEffectPlayers[this.targetNick]).split(';'); /* a string: _spRaw */
+                var first = this.SpecialEffect, second = this.SpecialEffect2;
+                if (!first || this._specialEffectNick !== this.targetNick || this._specialEffectRaw !== _spRaw) {
+                    first = second = null;
+                    var temp = _spRaw.split(';');
                     for (var i = 0; i < temp.length; i++) {
-                        if (!this.SpecialEffect) this.SpecialEffect = temp[i];
-                        else if (this.SpecialEffect !== temp[i]) this.SpecialEffect2 = temp[i];
+                        if (!first) first = temp[i];
+                        else if (first !== temp[i]) second = temp[i];
+                    }
+                    if (!preview) {
+                        this._specialEffectNick = this.targetNick;
+                        this._specialEffectRaw = _spRaw;
+                        this.SpecialEffect = first;
+                        this.SpecialEffect2 = second;
                     }
                 }
                 /*if (!window.eud){
@@ -2403,59 +2427,59 @@ window.ogarbasicassembly = ogarbasicassembly;
                     window.eud=true
                 }*/
 
-                if (this.SpecialEffect === "Hat" || this.SpecialEffect2 === "Hat") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHat3", this.x - 1 / 2 * y, this.y - 3 / 2 * y, y, y, style);
+                if (first === "Hat" || second === "Hat") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHat3", this.x - 1 / 2 * y, this.y - 3 / 2 * y, y, y, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsHat3, this.x - 1 / 2 * y, this.y - 3 / 2 * y, y, y);
 
                     //style.drawImage(cimg7, this.x - 1/2 * y, this.y - 1/2 * y, y, y); //center 1/2 size 
                     //style.drawImage(iconSpecialSkinEffectsHat3, this.x - 1/2 * y, this.y - y, y, y); //top middle 1/2 size 
                     // the bigger the -y, the upper it draws
-                } else if (this.SpecialEffect === "JellyFish" || this.SpecialEffect2 === "JellyFish") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsJellyFish", this.x - 1 / 3 * y, this.y - 3 / 2 * y, y, y, style);
+                } else if (first === "JellyFish" || second === "JellyFish") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsJellyFish", this.x - 1 / 3 * y, this.y - 3 / 2 * y, y, y, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsJellyFish, this.x - 1 / 3 * y, this.y - 3 / 2 * y, y, y);
-                } else if (this.SpecialEffect === "King" || this.SpecialEffect2 === "King") {
+                } else if (first === "King" || second === "King") {
                     //style.drawImage(iconSpecialSkinEffectsCrown	, this.x - 1/4 * y, this.y - 5/4 * y, y/2, y/2); 
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsCrown", this.x - 1 / 4 * y, this.y - 5.3 / 4 * y, y / 2, y / 2, style);
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsCrown", this.x - 1 / 4 * y, this.y - 5.3 / 4 * y, y / 2, y / 2, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsCrown, this.x - 1 / 4 * y, this.y - 5.3 / 4 * y, y / 2, y / 2);
                 }
-                if (this.SpecialEffect === "Smoke" || this.SpecialEffect2 === "Smoke") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSmoke", this.x - 2 / 3 * y, this.y - 4 / 3 * y, y, y, style);
+                if (first === "Smoke" || second === "Smoke") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSmoke", this.x - 2 / 3 * y, this.y - 4 / 3 * y, y, y, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsSmoke, this.x - 2 / 3 * y, this.y - 4 / 3 * y, y, y);
-                } else if (this.SpecialEffect === "USA" || this.SpecialEffect2 === "USA") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsUSA", this.x - 5 / 7 * y, this.y - 1 / 2 * y, y * 2, y * 2, style);
+                } else if (first === "USA" || second === "USA") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsUSA", this.x - 5 / 7 * y, this.y - 1 / 2 * y, y * 2, y * 2, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsUSA, this.x - 5 / 7 * y, this.y - 1 / 2 * y, y * 2, y * 2);
-                } else if (this.SpecialEffect === "SunGlasses" || this.SpecialEffect2 === "SunGlasses") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSunGlasses", this.x - 0.85 * y, this.y - 1.1 * y, y * 1.7, y * 1.4, style);
+                } else if (first === "SunGlasses" || second === "SunGlasses") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSunGlasses", this.x - 0.85 * y, this.y - 1.1 * y, y * 1.7, y * 1.4, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsSunGlasses, this.x - 0.85 * y, this.y - 1.1 * y, y * 1.7, y * 1.4);
-                } else if (this.SpecialEffect === "Moderator" || this.SpecialEffect2 === "Moderator") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsModerator", this.x - 0.333 * y, this.y - 1.325 * y, y / 1.5, y / 6, style);
+                } else if (first === "Moderator" || second === "Moderator") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsModerator", this.x - 0.333 * y, this.y - 1.325 * y, y / 1.5, y / 6, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsModerator, this.x - 0.333 * y, this.y - 1.325 * y, y / 1.5, y / 6);
-                } else if (this.SpecialEffect === "Turtle" || this.SpecialEffect2 === "Turtle") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsTurtle", this.x - 0.999 * y, this.y - 0.810 * y, y / 0.5, y / 0.5, style);
+                } else if (first === "Turtle" || second === "Turtle") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsTurtle", this.x - 0.999 * y, this.y - 0.810 * y, y / 0.5, y / 0.5, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsTurtle, this.x - 0.999 * y, this.y - 0.810 * y, y / 0.5, y / 0.5);
                     //style.drawImage(iconSpecialSkinEffectsTurtle, this.x - window.xx1 * y, this.y - window.xx2 * y, y/window.xx3, y/window.xx4);					                     
-                } else if (this.SpecialEffect === "Shiro" || this.SpecialEffect2 === "Shiro") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsShiro", this.x + 0.05 * y, this.y - 1.2 * y, y, y, style);
+                } else if (first === "Shiro" || second === "Shiro") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsShiro", this.x + 0.05 * y, this.y - 1.2 * y, y, y, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsShiro, this.x + 0.05 * y, this.y - 1.2 * y, y, y);
-                } else if (this.SpecialEffect === "Bird" || this.SpecialEffect2 === "Bird") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsBird", this.x - 0 * y, this.y - 1.3 * y, y / 1, y / 1, style);
+                } else if (first === "Bird" || second === "Bird") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsBird", this.x - 0 * y, this.y - 1.3 * y, y / 1, y / 1, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsBird, this.x - 0 * y, this.y - 1.3 * y, y / 1, y / 1);
-                } else if (this.SpecialEffect === "AbsolutVodka" || this.SpecialEffect2 === "AbsolutVodka") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsAbsolutVodka", this.x + 0.1 * y, this.y + 0.15 * y, y / 1.5, y / 1, style);
+                } else if (first === "AbsolutVodka" || second === "AbsolutVodka") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsAbsolutVodka", this.x + 0.1 * y, this.y + 0.15 * y, y / 1.5, y / 1, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsAbsolutVodka, this.x + 0.1 * y, this.y + 0.15 * y, y / 1.5, y / 1);
                     //style.drawImage(iconSpecialSkinEffectsAbsolutVodka, this.x - window.xx1 * y, this.y - window.xx2 * y, y / window.xx3, y / window.xx4;							
                     //if (!window.xx1) window.xx1 = -0.1
                     //if (!window.xx2) window.xx2= -0.15
                     //if (!window.xx3) window.xx3 = 1.5
                     //if (!window.xx4) window.xx4 = 1			
-                } else if (this.SpecialEffect === "Chemistry" || this.SpecialEffect2 === "Chemistry") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsChemistry", this.x + 0.3 * y, this.y - 1.1 * y, y / 2, y / 2, style);
+                } else if (first === "Chemistry" || second === "Chemistry") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsChemistry", this.x + 0.3 * y, this.y - 1.1 * y, y / 2, y / 2, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsChemistry, this.x + 0.3 * y, this.y - 1.1 * y, y / 2, y / 2);
-                } else if (this.SpecialEffect === "Japan" || this.SpecialEffect2 === "Japan") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsJapan", this.x - 0.8 * y, this.y - 1 * y, y / 0.5, y / 0.5, style);
+                } else if (first === "Japan" || second === "Japan") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsJapan", this.x - 0.8 * y, this.y - 1 * y, y / 0.5, y / 0.5, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsJapan, this.x - 0.8 * y, this.y - 1 * y, y / 0.5, y / 0.5);
-                } else if (this.SpecialEffect === "Japan2" || this.SpecialEffect2 === "Japan2") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsJapan2", this.x - 0.5 * y, this.y + 0.47 * y, y / 1, y / 1, style);
+                } else if (first === "Japan2" || second === "Japan2") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsJapan2", this.x - 0.5 * y, this.y + 0.47 * y, y / 1, y / 1, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsJapan2, this.x - 0.5 * y, this.y + 0.47 * y, y / 1, y / 1);
                     /*style.drawImage(iconSpecialSkinEffectsJapan2, this.x - window.xx1 * y, this.y - window.xx2 * y, y / window.xx3, y / window.xx4);							
                         if (!window.xx1) window.xx1= 0.5
@@ -2463,89 +2487,89 @@ window.ogarbasicassembly = ogarbasicassembly;
                         if (!window.xx3) window.xx3 = 1
                         if (!window.xx4) window.xx4 = 1							
                         */
-                } else if (this.SpecialEffect === "Byzantium" || this.SpecialEffect2 === "Byzantium") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsByzantium", this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                } else if (first === "Byzantium" || second === "Byzantium") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsByzantium", this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsByzantium, this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3);
-                } else if (this.SpecialEffect === "Close" || this.SpecialEffect2 === "Close") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsClose", this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                } else if (first === "Close" || second === "Close") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsClose", this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsClose, this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3);
-                } else if (this.SpecialEffect === "Earth" || this.SpecialEffect2 === "Earth") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsEarth", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                } else if (first === "Earth" || second === "Earth") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsEarth", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsEarth, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
-                } else if (this.SpecialEffect === "FootStep" || this.SpecialEffect2 === "FootStep") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsFootStep", this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                } else if (first === "FootStep" || second === "FootStep") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsFootStep", this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsFootStep, this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3);
-                } else if (this.SpecialEffect === "Forward" || this.SpecialEffect2 === "Forward") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsForward", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                } else if (first === "Forward" || second === "Forward") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsForward", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsForward, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
-                } else if (this.SpecialEffect === "Forever" || this.SpecialEffect2 === "Forever") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsFriendsForever", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                } else if (first === "Forever" || second === "Forever") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsFriendsForever", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsFriendsForever, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
-                } else if (this.SpecialEffect === "Forever2" || this.SpecialEffect2 === "Forever2") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsFriendsForever2", this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                } else if (first === "Forever2" || second === "Forever2") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsFriendsForever2", this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsFriendsForever2, this.x + 0.6 * y, this.y + 0.7 * y, y / 3, y / 3);
-                } else if (this.SpecialEffect === "Forever3" || this.SpecialEffect2 === "Forever3") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsFriendsForever3", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                } else if (first === "Forever3" || second === "Forever3") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsFriendsForever3", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsFriendsForever3, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
-                } else if (this.SpecialEffect === "Police" || this.SpecialEffect2 === "Police") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsPolice", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                } else if (first === "Police" || second === "Police") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsPolice", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsPolice, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
-                } else if (this.SpecialEffect === "Police2" || this.SpecialEffect2 === "Police2") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsPolice2", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                } else if (first === "Police2" || second === "Police2") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsPolice2", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsPolice2, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
-                } else if (this.SpecialEffect === "Unrest" || this.SpecialEffect2 === "Unrest") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsUnrest", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                } else if (first === "Unrest" || second === "Unrest") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsUnrest", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsUnrest, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
-                } else if (this.SpecialEffect === "Eagle" || this.SpecialEffect2 === "Eagle") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsEagle", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                } else if (first === "Eagle" || second === "Eagle") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsEagle", this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsEagle, this.x + 0.65 * y, this.y + 0.7 * y, y / 3, y / 3);
-                } else if (this.SpecialEffect === "BobMarley" || this.SpecialEffect2 === "BobMarley") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsBobMarley", this.x + 0.6 * y, this.y + 0.6 * y, y / 3, y / 3, style);
+                } else if (first === "BobMarley" || second === "BobMarley") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsBobMarley", this.x + 0.6 * y, this.y + 0.6 * y, y / 3, y / 3, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsBobMarley, this.x + 0.6 * y, this.y + 0.6 * y, y / 3, y / 3);
-                } else if (this.SpecialEffect === "Einstein" || this.SpecialEffect2 === "Einstein") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsEinstein", this.x + 0.65 * y, this.y + 0.65 * y, y / 2.5, y / 2.5, style);
+                } else if (first === "Einstein" || second === "Einstein") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsEinstein", this.x + 0.65 * y, this.y + 0.65 * y, y / 2.5, y / 2.5, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsEinstein, this.x + 0.65 * y, this.y + 0.65 * y, y / 2.5, y / 2.5);
-                } else if (this.SpecialEffect === "DeadTable" || this.SpecialEffect2 === "DeadTable") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsDeadTable", this.x + 0.7 * y, this.y + 0.7 * y, y / 3, y / 3, style);
+                } else if (first === "DeadTable" || second === "DeadTable") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsDeadTable", this.x + 0.7 * y, this.y + 0.7 * y, y / 3, y / 3, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsDeadTable, this.x + 0.7 * y, this.y + 0.7 * y, y / 3, y / 3);
-                } else if (this.SpecialEffect === "Kebab" || this.SpecialEffect2 === "Kebab") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsKebab", this.x + 0.4 * y, this.y - 1 * y, y / 2, y / 2, style);
+                } else if (first === "Kebab" || second === "Kebab") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsKebab", this.x + 0.4 * y, this.y - 1 * y, y / 2, y / 2, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsKebab, this.x + 0.4 * y, this.y - 1 * y, y / 2, y / 2);
-                } else if (this.SpecialEffect === "Meditation" || this.SpecialEffect2 === "Meditation") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsMeditation", this.x + 0.4 * y, this.y - 1 * y, y / 2, y / 2, style);
+                } else if (first === "Meditation" || second === "Meditation") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsMeditation", this.x + 0.4 * y, this.y - 1 * y, y / 2, y / 2, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsMeditation, this.x + 0.4 * y, this.y - 1 * y, y / 2, y / 2);
-                } else if (this.SpecialEffect === "Splash" || this.SpecialEffect2 === "Splash") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSplash", this.x - 1.15 * y, this.y - 1.3 * y, y / 0.36, y / 0.36, style);
+                } else if (first === "Splash" || second === "Splash") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSplash", this.x - 1.15 * y, this.y - 1.3 * y, y / 0.36, y / 0.36, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsSplash, this.x - 1.15 * y, this.y - 1.3 * y, y / 0.36, y / 0.36);
-                } else if (this.SpecialEffect === "Butterfly" || this.SpecialEffect2 === "Butterfly") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsButterfly", this.x - 1 * y, this.y - 0.6 * y, y / 2, y / 4, style);
+                } else if (first === "Butterfly" || second === "Butterfly") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsButterfly", this.x - 1 * y, this.y - 0.6 * y, y / 2, y / 4, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsButterfly, this.x - 1 * y, this.y - 0.6 * y, y / 2, y / 4);
-                } else if (this.SpecialEffect === "Mouse" || this.SpecialEffect2 === "Mouse") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsMouse", this.x + 0.5 * y, this.y - 0.1 * y, y / 3, y / 1, style);
+                } else if (first === "Mouse" || second === "Mouse") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsMouse", this.x + 0.5 * y, this.y - 0.1 * y, y / 3, y / 1, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsMouse, this.x + 0.5 * y, this.y - 0.1 * y, y / 3, y / 1);
-                } else if (this.SpecialEffect === "Sword" || this.SpecialEffect2 === "Sword") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSword", this.x - 0.8 * y, this.y - 3 / 5 * y, y * 1.6, y * 1.6, style);
+                } else if (first === "Sword" || second === "Sword") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSword", this.x - 0.8 * y, this.y - 3 / 5 * y, y * 1.6, y * 1.6, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsSword, this.x - 0.8 * y, this.y - 3 / 5 * y, y * 1.6, y * 1.6);
                 }
-                if (this.SpecialEffect === "Mask" || this.SpecialEffect2 === "Mask") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsMask", this.x - 1 / 2 * y, this.y + 1 / 4 * y, y, y, style);
+                if (first === "Mask" || second === "Mask") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsMask", this.x - 1 / 2 * y, this.y + 1 / 4 * y, y, y, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsMask, this.x - 1 / 2 * y, this.y + 1 / 4 * y, y, y);
-                } else if (this.SpecialEffect === "Heart" || this.SpecialEffect2 === "Heart") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHeart", this.x - 1 / 2 * y, this.y + 1 / 3 * y, y, y, style);
+                } else if (first === "Heart" || second === "Heart") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHeart", this.x - 1 / 2 * y, this.y + 1 / 3 * y, y, y, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsHeart, this.x - 1 / 2 * y, this.y + 1 / 3 * y, y, y);
                 }
-                if (this.SpecialEffect === "Vip" || this.SpecialEffect2 === "Vip") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsVip", this.x - 1 / 8 * y, this.y - 5.3 / 4 * y, y / 5, y / 5, style);
+                if (first === "Vip" || second === "Vip") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsVip", this.x - 1 / 8 * y, this.y - 5.3 / 4 * y, y / 5, y / 5, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsVip, this.x - 1 / 8 * y, this.y - 5.3 / 4 * y, y / 5, y / 5);
-                } else if (this.SpecialEffect === "Ddev" || this.SpecialEffect2 === "Ddev") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsDdev", this.x - 1 / 8 * y, this.y - 4.6 / 4 * y, y / 3, y / 5, style);
+                } else if (first === "Ddev" || second === "Ddev") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsDdev", this.x - 1 / 8 * y, this.y - 4.6 / 4 * y, y / 3, y / 5, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsDdev, this.x - 1 / 8 * y, this.y - 4.6 / 4 * y, y / 3, y / 5);
-                } else if (this.SpecialEffect === "Youtube" || this.SpecialEffect2 === "Youtube") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsYoutube", this.x - 1 / 6 * y, this.y - 5.3 / 4 * y, y / 3, y / 3, style);
+                } else if (first === "Youtube" || second === "Youtube") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsYoutube", this.x - 1 / 6 * y, this.y - 5.3 / 4 * y, y / 3, y / 3, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsYoutube, this.x - 1 / 6 * y, this.y - 5.3 / 4 * y, y / 3, y / 3);
                     //style.drawImage(iconSpecialSkinEffectsYoutube, this.x - 1/2 * y, this.y - 3/2 * y, y, y); 
-                } else if (this.SpecialEffect === "LegendHeroes" || this.SpecialEffect2 === "LegendHeroes") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsLegendclan", this.x - 0.95 * y, this.y - 5.3 / 4 * y, y / 0.5, y / 4, style);
+                } else if (first === "LegendHeroes" || second === "LegendHeroes") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsLegendclan", this.x - 0.95 * y, this.y - 5.3 / 4 * y, y / 0.5, y / 4, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsLegendclan, this.x - 0.95 * y, this.y - 5.3 / 4 * y, y / 0.5, y / 4);
 
                     /*style.drawImage(iconSpecialSkinEffectsLegendclan, this.x - window.xx1 * y, this.y - window.xx2 * y, y/window.xx3, y/window.xx4);	
@@ -2553,23 +2577,23 @@ window.ogarbasicassembly = ogarbasicassembly;
                     if (!window.xx2) window.xx2 = 5.3/4
                     if (!window.xx3) window.xx3 = 0.5
                     if (!window.xx4) window.xx4 = 4*/
-                } else if (this.SpecialEffect === "LegendClan" || this.SpecialEffect2 === "LegendClan") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsLegendclan2", this.x - 1 / 3 * y, this.y - 5.3 / 4 * y, y / 1.5, y / 6, style);
+                } else if (first === "LegendClan" || second === "LegendClan") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsLegendclan2", this.x - 1 / 3 * y, this.y - 5.3 / 4 * y, y / 1.5, y / 6, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsLegendclan2, this.x - 1 / 3 * y, this.y - 5.3 / 4 * y, y / 1.5, y / 6);
                     /*style.drawImage(iconSpecialSkinEffectsLegendclan2, this.x - window.xx5 * y, this.y - window.xx6 * y, y/window.xx7, y/window.xx8);				
                     if (!window.xx5) window.xx5 = 1/3
                     if (!window.xx6) window.xx6 = 5.3/4
                     if (!window.xx7) window.xx7 = 1.5
                     if (!window.xx8) window.xx8 = 6*/
-                } else if (this.SpecialEffect === "BabyBoss" || this.SpecialEffect2 === "BabyBoss") {
+                } else if (first === "BabyBoss" || second === "BabyBoss") {
                     if (this.mass < 3000) {
-                        this.drawImageSpecialSkin("iconSpecialSkinEffectsBabyBoss", this.x - 0.95 * y, this.y - 1.2 * y, y / 1.5, y / 1.5, style);
+                        this.drawImageSpecialSkin("iconSpecialSkinEffectsBabyBoss", this.x - 0.95 * y, this.y - 1.2 * y, y / 1.5, y / 1.5, style, preview);
                         //style.drawImage(iconSpecialSkinEffectsBabyBoss, this.x - 0.95 * y, this.y - 1.2 * y, y / 1.5, y / 1.5);
                     } else {
-                        this.drawImageSpecialSkin("iconSpecialSkinEffectsBabyBoss1", this.x - 0.95 * y, this.y - 1.2 * y, y / 1.5, y / 1.5, style);
+                        this.drawImageSpecialSkin("iconSpecialSkinEffectsBabyBoss1", this.x - 0.95 * y, this.y - 1.2 * y, y / 1.5, y / 1.5, style, preview);
                         //style.drawImage(iconSpecialSkinEffectsBabyBoss1, this.x - 0.95 * y, this.y - 1.2 * y, y / 1.5, y / 1.5);
                     }
-                } else if (this.SpecialEffect === "Gladiator" || this.SpecialEffect2 === "Gladiator") {
+                } else if (first === "Gladiator" || second === "Gladiator") {
                     var n = drawRender._frameSeconds;
                     /*
                     var e;
@@ -2580,13 +2604,13 @@ window.ogarbasicassembly = ogarbasicassembly;
                     // save/restore so the filter does not tint the nick, mass and indicators drawn later.
                     style.save();
                     style.filter = 'hue-rotate(-' + n / 60 + 'turn)';
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsGladiator", this.x - 0.85 * y, this.y - 1.2 * y, y / 1.5, y / 1.5, style);
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsGladiator", this.x - 0.85 * y, this.y - 1.2 * y, y / 1.5, y / 1.5, style, preview);
                     style.restore();
                     //style.drawImage(iconSpecialSkinEffectsGladiator, this.x - 0.85 * y, this.y - 1.2 * y, y / 1.5, y / 1.5);
-                } else if (this.SpecialEffect === "Hero" || this.SpecialEffect2 === "Hero") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHero", this.x - 0.35 * y, this.y - 1.35 * y, y / 1.5, y / 1.5, style);
+                } else if (first === "Hero" || second === "Hero") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHero", this.x - 0.35 * y, this.y - 1.35 * y, y / 1.5, y / 1.5, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsHero, this.x - 0.35 * y, this.y - 1.35 * y, y / 1.5, y / 1.5);
-                } else if (this.SpecialEffect === "Hero1" || this.SpecialEffect2 === "Hero1") {
+                } else if (first === "Hero1" || second === "Hero1") {
                     var n = drawRender._frameSeconds;
                     var e;
                     if (n < 30) {
@@ -2597,53 +2621,64 @@ window.ogarbasicassembly = ogarbasicassembly;
                     }
                     style.save();
                     style.globalAlpha *= e; // keep the removed-cell fade / transparency
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHero1", this.x - 0.1 * y, this.y - 1.35 * y, y / 1, y / 1, style);
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHero1", this.x - 0.1 * y, this.y - 1.35 * y, y / 1, y / 1, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsHero1, this.x - 0.1 * y, this.y - 1.35 * y, y / 1, y / 1);
                     style.restore();
 
-                } else if (this.SpecialEffect === "Hero2" || this.SpecialEffect2 === "Hero2") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHero2", this.x - 0.3 * y, this.y - 1.48 * y, y / 2, y / 2, style);
+                } else if (first === "Hero2" || second === "Hero2") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHero2", this.x - 0.3 * y, this.y - 1.48 * y, y / 2, y / 2, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsHero2, this.x - 0.3 * y, this.y - 1.48 * y, y / 2, y / 2);
-                } else if (this.SpecialEffect === "Key" || this.SpecialEffect2 === "Key") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsKey", this.x + 0.4 * y, this.y - 1.15 * y, y / 2, y / 2, style);
+                } else if (first === "Key" || second === "Key") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsKey", this.x + 0.4 * y, this.y - 1.15 * y, y / 2, y / 2, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsKey, this.x + 0.4 * y, this.y - 1.15 * y, y / 2, y / 2);
-                } else if (this.SpecialEffect === "MetalOfHonor" || this.SpecialEffect2 === "MetalOfHonor") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsMetalOfHonor", this.x - 0.25 * y, this.y + 0.8 * y, y / 2, y / 2, style);
+                } else if (first === "MetalOfHonor" || second === "MetalOfHonor") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsMetalOfHonor", this.x - 0.25 * y, this.y + 0.8 * y, y / 2, y / 2, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsMetalOfHonor, this.x - 0.25 * y, this.y + 0.8 * y, y / 2, y / 2);
-                } else if (this.SpecialEffect === "PeaceMaker" || this.SpecialEffect2 === "PeaceMaker") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsPeaceMaker", this.x - 0.6 * y, this.y - 1.2 * y, y / 2, y / 2, style);
+                } else if (first === "PeaceMaker" || second === "PeaceMaker") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsPeaceMaker", this.x - 0.6 * y, this.y - 1.2 * y, y / 2, y / 2, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsPeaceMaker, this.x - 0.6 * y, this.y - 1.2 * y, y / 2, y / 2);
-                } else if (this.SpecialEffect === "Survivor" || this.SpecialEffect2 === "Survivor") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSurvivor", this.x - 0.6 * y, this.y - 1.2 * y, y / 2, y / 1.5, style);
+                } else if (first === "Survivor" || second === "Survivor") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSurvivor", this.x - 0.6 * y, this.y - 1.2 * y, y / 2, y / 1.5, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsSurvivor, this.x - 0.6 * y, this.y - 1.2 * y, y / 2, y / 1.5);
-                } else if (this.SpecialEffect === "Tiger" || this.SpecialEffect2 === "Tiger") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsTiger", this.x - 1.1 * y, this.y - 1.3 * y, y / 1.5, y / 1.5, style);
+                } else if (first === "Tiger" || second === "Tiger") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsTiger", this.x - 1.1 * y, this.y - 1.3 * y, y / 1.5, y / 1.5, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsTiger, this.x - 1.1 * y, this.y - 1.3 * y, y / 1.5, y / 1.5);
-                } else if (this.SpecialEffect === "PanicAtDisco" || this.SpecialEffect2 === "PanicAtDisco") {
+                } else if (first === "PanicAtDisco" || second === "PanicAtDisco") {
+                    if (preview) { preview(null, null, 0, 0, style.filter); return; }
                     this.drawImageSpecialSkin("iconSpecialSkinEffectsPanicAtDisco", this.x - 1 * y, this.y - 1 * y, y / 1, y / 4, style);
                     //style.drawImage(iconSpecialSkinEffectsPanicAtDisco, this.x - 1 * y, this.y - 1 * y, y/1, y/4);	
                     this.drawSpecialSkinDancer(style, y);
-                } else if (this.targetNick.includes("The Dying Light") || this.SpecialEffect === "RedArrow" || this.SpecialEffect2 === "RedArrow") {
-                    if (cimg5 && cimg5.complete && cimg5.naturalWidth > 0) { try { style.drawImage(cimg5, this.x - 2 * y, this.y - 2 * y, 2 * 2 * y, 2 * 2 * y); } catch (e) { } }
-                } else if (this.SpecialEffect === "HappyNewYear" || this.SpecialEffect2 === "HappyNewYear") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHappyNewYear", this.x + 0.2 * y, this.y + 0.3 * y, y / 1.5, y / 1, style);
+                } else if (this.targetNick.includes("The Dying Light") || first === "RedArrow" || second === "RedArrow") {
+                    if (cimg5 && cimg5.complete && cimg5.naturalWidth > 0) {
+                        if (preview) this.lmDrawSpecialArrow('cimg5', cimg5, this.x - 2 * y, this.y - 2 * y, 4 * y, 4 * y, style, preview);
+                        else { try { this.lmDrawSpecialArrow('cimg5', cimg5, this.x - 2 * y, this.y - 2 * y, 4 * y, 4 * y, style); } catch (e) { } }
+                    }
+                } else if (first === "HappyNewYear" || second === "HappyNewYear") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsHappyNewYear", this.x + 0.2 * y, this.y + 0.3 * y, y / 1.5, y / 1, style, preview);
                     //style.drawImage(iconSpecialSkinEffectsHappyNewYear, this.x + 0.1 * y, this.y + 0.15 * y, y / 1.5, y / 1);
                     //style.drawImage(iconSpecialSkinEffectsHappyNewYear, this.x - window.xx1 * y, this.y - window.xx2 * y, y / window.xx3, y / window.xx4;							
                     //if (!window.xx1) window.xx1 = -0.1
                     //if (!window.xx2) window.xx2= -0.15
                     //if (!window.xx3) window.xx3 = 1.5
                     //if (!window.xx4) window.xx4 = 1	
-                } else if (this.SpecialEffect === "Coffee" || this.SpecialEffect2 === "Coffee") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsCoffee", this.x + 0.2 * y, this.y + 0.3 * y, y / 1.5, y / 1, style);
-                } else if (this.SpecialEffect === "ThanksGivings" || this.SpecialEffect2 === "ThanksGivings") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsThanksGivings", this.x + 0.2 * y, this.y + 0.3 * y, y / 1.5, y / 1, style);
-                } else if (this.SpecialEffect === "ChristmasTree" || this.SpecialEffect2 === "ChristmasTree") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsChristmasTree", this.x + 0.4 * y, this.y + 0.2 * y, y / 1.5, y / 1, style);
-                } else if (this.SpecialEffect === "SantaHat" || this.SpecialEffect2 === "SantaHat") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSantaHat", this.x - 1.05 * y, this.y + 1.5 * y, y / 1.5, y / 1, style);
-                } else if (this.SpecialEffect === "Flag4July" || this.SpecialEffect2 === "Flag4July") {
-                    this.drawImageSpecialSkin("iconSpecialSkinEffectsUSAFlag4July", this.x - 0.9 * y, this.y + 1.1 * y, y / 1.5, y / 1, style);
-                } else if (this.SpecialEffect === "WhiteArrow" || this.SpecialEffect2 === "WhiteArrow") {
+                } else if (first === "Coffee" || second === "Coffee") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsCoffee", this.x + 0.2 * y, this.y + 0.3 * y, y / 1.5, y / 1, style, preview);
+                } else if (first === "ThanksGivings" || second === "ThanksGivings") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsThanksGivings", this.x + 0.2 * y, this.y + 0.3 * y, y / 1.5, y / 1, style, preview);
+                } else if (first === "ChristmasTree" || second === "ChristmasTree") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsChristmasTree", this.x + 0.4 * y, this.y + 0.2 * y, y / 1.5, y / 1, style, preview);
+                } else if (first === "SantaHat" || second === "SantaHat") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsSantaHat", this.x - 1.05 * y, this.y + 1.5 * y, y / 1.5, y / 1, style, preview);
+                } else if (first === "Flag4July" || second === "Flag4July") {
+                    this.drawImageSpecialSkin("iconSpecialSkinEffectsUSAFlag4July", this.x - 0.9 * y, this.y + 1.1 * y, y / 1.5, y / 1, style, preview);
+                } else if (first === "WhiteArrow" || second === "WhiteArrow") {
+                    if (preview) {
+                        /* The startup branch mutates shared clock/animation state. Do
+                         * not run it twice or pre-resolve the transition for later cells. */
+                        if (window.testAnimatCells) this.lmDrawSpecialArrow('cimg2', cimg2, this.x - 2 * y, this.y - 2 * y, 4 * y, 4 * y, style, preview);
+                        else preview(null, null, 0, 0, style.filter);
+                        return;
+                    }
                     //style.drawImage(cimg2, this.x - y * 2, this.y - 2 * y, 2 * 2 * y, 2 * 2 * y);
 
                     try {
@@ -2664,7 +2699,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                                 }
                             }
                         } else {
-                            style.drawImage(cimg2, this.x - 2 * y, this.y - 2 * y, 2 * 2 * y, 2 * 2 * y);
+                            this.lmDrawSpecialArrow('cimg2', cimg2, this.x - 2 * y, this.y - 2 * y, 4 * y, 4 * y, style);
                         }
                     } catch (e) { }
                 }

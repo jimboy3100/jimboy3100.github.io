@@ -2327,6 +2327,13 @@ async function main() {
     let oldText;
     try { oldText = readOld(); } catch (e) { console.log('glbatch: skipped (reference version not available: ' + e.message.split('\n')[0] + ')'); return; }
     const NEW = rendererFactory(_lmReadSource('ogario/ogario.v4.js'));
+    const fxSource=_lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g,'\n');
+    const fxMethods=['drawSpecialSkin','drawImageSpecialSkin','lmDrawSpecialArrow'].map(n=>{
+        const i=fxSource.indexOf('this.'+n+' = function');
+        if(i<0)throw Error('special method '+n);
+        return n+':'+block(fxSource,fxSource.indexOf('function',i));
+    }).join(',');
+    const specialFactory='function(window,drawRender,SpecialEffectPlayers){function loadIconSpecialSkins(){throw Error("unexpected asset load");}return {'+fxMethods+'};}';
     const OLD = labelsAsNow(rendererFactory(oldText), NEW);
 
     const J = bench.loadJelly();
@@ -2367,7 +2374,7 @@ async function main() {
         };
         await send('Runtime.enable');
         await evaluate('window.__glbSkinned = ' + JSON.stringify(SKINNED) + '; window.__glb = (' + pageLib.toString() + ')(); ' +
-            'window.__glbOld = ' + JSON.stringify(OLD.factory) + '; window.__glbNew = ' + JSON.stringify(NEW.factory) + '; ' +
+            'window.__glbSpecialFactory = ('+specialFactory+'); window.__glbOld = ' + JSON.stringify(OLD.factory) + '; window.__glbNew = ' + JSON.stringify(NEW.factory) + '; ' +
             'window.__glbDefaults = ' + NEW.defaults + '; true');
 
         /* nick and mass where Cell.draw's Canvas2D puts them (c2d: cellLabels of the working copy): the
@@ -2961,6 +2968,78 @@ async function main() {
                             t.restore();
                         });
                         if(kind==='pixi')t._lmRemovedDone();
+                    }.toString()+')(ctx,R,LM,kind,app,win,'+JSON.stringify(q)+');}'
+                })),
+                ...[
+                    {name:'hat and smoke',fx:'Hat;Smoke'},
+                    {name:'crown and mask',fx:'King;Mask',scale:.65},
+                    {name:'priority within first group',fx:'King;Hat'},
+                    {name:'first and last distinct effect',fx:'Hat;Smoke;Heart'},
+                    {name:'hero opacity ramp up',fx:'Hat;Hero1',sec:12},
+                    {name:'hero opacity ramp down',fx:'Hero1;Heart',sec:48},
+                    {name:'hero zero opacity',fx:'Hero1',sec:0},
+                    {name:'baby boss both masses',fx:'BabyBoss;Smoke'},
+                    {name:'large splash and Santa hat',fx:'Splash;SantaHat',scale:.8},
+                    {name:'gladiator hue 90',fx:'Gladiator;Hat',sec:15},
+                    {name:'gladiator hue 180 DPR2',fx:'Gladiator;Heart',sec:30,dpr:2,scale:.5},
+                    {name:'gladiator hue 270',fx:'Gladiator;Smoke',sec:45},
+                    {name:'gladiator hue refresh',fx:'Gladiator;Hat',sec:23,refresh:true},
+                    {name:'filtered sprite reused unfiltered',fx:'Gladiator;Hat',sec:30,unfilter:true},
+                    {name:'unknown string draws only body',fx:'notAnEffect'},
+                    {name:'commander red arrow and hat',fx:'RedArrow;Hat',arrow:true},
+                    {name:'commander white arrow steady',fx:'WhiteArrow;Smoke',arrow:true,white:true},
+                    {name:'gladiator saturated opaque no MSAA',fx:'Gladiator;Hat',sec:30,opaque:true,aa:false},
+                    {name:'gladiator small fade',fx:'Gladiator;Hat',sec:43,small:true},
+                    {name:'mutable special source refresh',fx:'Hat;Hero1',sec:23,mutable:true}
+                ].map(q=>({
+                    name:'native removed F8 '+q.name,scale:q.scale||1,dpr:q.dpr,layer:3,route:true,litMin:8,
+                    map:{customSkins:true,vanillaSkins:false,ownVanillaSkin:false,glAntialias:q.aa!==false,
+                        showCellShadows:false,cellContours:false,FBTracking:false,videoSkins:false,oppColors:false,teammatesInd:false},
+                    sceneSrc:'function(ctx,R,LM,kind,app,win){return ('+function(ctx,R,LM,kind,app,win,q){
+                        var old=window.SpecialEffectPlayers, old2=window.cimg2, old5=window.cimg5, effects=Object.create(null);
+                        window.SpecialEffectPlayers=effects;
+                        try {
+                            if(q.arrow){
+                                var arrow=document.createElement('canvas');arrow.width=128;arrow.height=128;
+                                arrow.complete=true;arrow.naturalWidth=128;arrow.naturalHeight=128;
+                                var ac=arrow.getContext('2d');ac.fillStyle='rgba(245,30,30,.6)';ac.beginPath();ac.moveTo(64,5);ac.lineTo(120,100);ac.lineTo(10,100);ac.closePath();ac.fill();
+                                window.cimg2=window.cimg5=arrow;win.testAnimatCells=!!q.white;
+                            }
+                            var frame=R._testSpecialFrame=(R._testSpecialFrame||0)+1;
+                            R._frameSeconds=q.refresh&&kind==='pixi'&&frame===1?8:(q.sec==null?20:q.sec);
+                            var raw=q.unfilter&&(kind!=='pixi'||frame>1)?'Hero;Hat':q.fx;
+                            var cells=[{x:-45,y:-25,size:q.small?12:95,mass:2000,alpha:q.opaque?.02:.4},{x:25,y:10,size:q.small?8:75,mass:3500,alpha:q.opaque?.05:.6}];
+                            var methods=window.__glbSpecialFactory(win,R,effects);
+                            cells.forEach(function(c,i){
+                                c.targetNick='Special'+i;c.nick='';c.removed=true;c.color=i?'#30baff':'#f03075';
+                                c.startSize=c.targetSize=c.size;
+                                c.lmPaintNormalSkinKey=function(){return null;};
+                                c.drawSpecialSkin=methods.drawSpecialSkin;c.drawImageSpecialSkin=methods.drawImageSpecialSkin;c.lmDrawSpecialArrow=methods.lmDrawSpecialArrow;
+                                effects[c.targetNick]=raw;
+                                // Use the real dispatcher itself to discover the selected fixture images.
+                                var stack=[],probe={globalAlpha:1,filter:'none',save:function(){stack.push([this.globalAlpha,this.filter]);},restore:function(){var a=stack.pop();this.globalAlpha=a[0];this.filter=a[1];}};
+                                c.drawSpecialSkin(probe,c.size,function(name){
+                                    if(!name||win[name]&&!q.mutable)return;
+                                    var img=win[name]||document.createElement('canvas');img.width=144;img.height=108;
+                                    var g=img.getContext('2d');g.fillStyle=q.mutable&&kind==='pixi'&&frame===1?'rgba(75,10,245,.75)':'rgba(245,120,25,.75)';g.fillRect(4,4,136,100);
+                                    g.fillStyle='#1530f0';g.fillRect(0,0,70,42);g.fillStyle='#30ff90';g.fillRect(80,42,58,50);
+                                    g.fillStyle='rgba(255,255,255,.4)';g.fillRect(20,25,100,24);
+                                    win[name]=img;
+                                });
+                            });
+                            R.cellsColored=R.cellsColored||{};app.getCachedSkin=function(){return null;};
+                            var target=kind==='pixi'?R._lmPixiRemovedCtx(cells):ctx;
+                            if(!target)throw Error('F8 rejected');
+                            cells.slice().reverse().forEach(function(c){
+                                target.save();target.globalAlpha=(1-c.alpha)*.6;
+                                if(kind==='pixi'){if(!target._lmRemovedBody(c.x,c.y,c.size,c.color,false,c))throw Error('F8 body veto');}
+                                else {if(!R.cellsColored[c.color])R.preDrawCellsColors(c.color);target.drawImage(R.cellsColored[c.color],c.x-c.size,c.y-c.size,c.size*2,c.size*2);}
+                                target.globalAlpha=1-c.alpha;
+                                c.drawSpecialSkin(target,c.size);
+                                target.restore();
+                            });
+                            if(kind==='pixi')target._lmRemovedDone();
+                        } finally {window.SpecialEffectPlayers=old;window.cimg2=old2;window.cimg5=old5;}
                     }.toString()+')(ctx,R,LM,kind,app,win,'+JSON.stringify(q)+');}'
                 })),
                 { name: 'map border corner with glow (_lmGlslBorderShadow vs Canvas2D)', scale: 0.6, camX: 6600, camY: 6700, layer: 1, litMin: 8, map: { borderGlow: true }, scene: function (ctx, R, LM, kind) {

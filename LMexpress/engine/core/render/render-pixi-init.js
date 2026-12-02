@@ -436,6 +436,8 @@
                 }
                 each(ly.removedMasked, function (n) { try { if (!n.destroyed) n.mask = null; } catch (e) { } });
                 if (ly.removedMasked) ly.removedMasked.length = 0;
+                each(ly.removedFiltered, function (n) { try { if (!n.destroyed) n.filters = null; } catch (e) { } });
+                if (ly.removedFiltered) ly.removedFiltered.length = 0;
                 each(ly.sprites, function (n) { add(nodes, n); });
                 each(ly.tiles, function (n) { add(nodes, n); });
                 each(ly.virusGraphics, function (n) {
@@ -497,6 +499,11 @@
             kill(P.skinNone); kill(P.textNone);
             kill(P.textProg, false); kill(P.textOwnProg, false);
             kill(P.replayF);
+            if (P.removedHue) {
+                kill(P.removedHue.filter, false);
+                kill(P.removedHue.program);
+            }
+            P.removedHue = null;
 
             P.parts = [];
             P.pxSeq = null;

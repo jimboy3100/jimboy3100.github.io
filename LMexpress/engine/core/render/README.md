@@ -146,7 +146,7 @@ and is removed.
   without changing network colour or ownership. Food/ejects do not get cell shadows.
   Friend badges and normal/heart/smile teammate indicators use their original cached images,
   positions, opacity and order; missing/pending badges do not hide the rest of the cell. All visible
-  members must pass preflight before native ink: special effects, active own-player
+  members must pass preflight before native ink: active own-player
   skin glows, live proxy references, replay/EL and unsupported shadows remain on the old
   whole-list path. Contours require at least one physical pixel of stroke width and at most 512
   physical pixels of outer radius; shadowed outlines and bands retain the 128px outer bound.
@@ -161,6 +161,15 @@ and is removed.
   projected radius. Pending/seeking/incompatible video sources use whole-list fallback.
   Sprite masks are cleared before reuse and renderer teardown; the 64-object polygon pool
   also owns their stencil graphics.
+  The original special-skin dispatcher has a read-only resource preview: it preserves the
+  original first/last-distinct selection, group priority, geometry, mass-dependent images
+  and Hero1 fade without writing the cell cache or running the asset loader. Ready static
+  effect and commander images are reserved in the same picture pool. Gladiator uses one
+  renderer-owned CSS hue filter with straight-RGB clamping before premultiplication,
+  refreshed once per frame and detached before sprite reuse. Admission limits: 64 special
+  pictures, 2048 physical pixels per drawn side, 4 Mi physical filter pixels shared with virus strokes, existing
+  1024px source dimensions / 32 MiB extra shared texture budget. Missing/tainted assets,
+  PanicAtDisco gameplay actions and WhiteArrow startup retain whole-list fallback.
   Removed viruses retain the original independent body/stroke alpha, colour and mass state.
   Circular paths reuse analytical discs/annuli and validated glow/shadow parameters. The original
   static spike coordinate generator feeds Path2D and the native polygon path, including integer

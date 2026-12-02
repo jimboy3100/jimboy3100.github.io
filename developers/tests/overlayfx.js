@@ -195,7 +195,7 @@ function cellMethod(name) {
     }
     return block(src, at);
 }
-const CELL_METHODS = ['draw', 'tick', 'paint', 'lmPaintNormalSkinKey', 'lmVirusSpikePath', 'drawChat', 'lmChatLine', 'lmChatBubble', 'drawMass', 'drawMerge', 'drawSpecialSkin', 'drawImageSpecialSkin', 'layoutNick', 'drawNick', 'lmLabels', 'lmFbBadge',
+const CELL_METHODS = ['draw', 'tick', 'paint', 'lmPaintNormalSkinKey', 'lmVirusSpikePath', 'drawChat', 'lmChatLine', 'lmChatBubble', 'drawMass', 'drawMerge', 'drawSpecialSkin', 'drawImageSpecialSkin', 'lmDrawSpecialArrow', 'layoutNick', 'drawNick', 'lmLabels', 'lmFbBadge',
     'setNick', 'setMass', 'setDrawing', 'setDrawingScale', 'setScale', 'setFontSize', 'setStrokeSize'];
 const haveMethods = CELL_METHODS.filter((n) => cellMethod(n));
 const frameA = src.indexOf('/* whether this frame was drawn by WebGL (the pie overlay below, the benches) */');
@@ -253,7 +253,7 @@ const TextClass = new Function('document', 'window', textClassSrc + '\nreturn ir
 const proto = new Function('env', 'var window = env.window, LM = env.LM, legendmod = env.LM, application = env.application, defaultSettings = env.defaultSettings,' +
     ' defaultmapsettings = env.defaultmapsettings, drawRender = env.drawRender, ogario = env.ogario, ogarcopythelb = env.ogarcopythelb, SpecialEffectPlayers = env.SEP,' +
     ' irenderfromagario = env.TextClass, _EAT_PULSE_DURATION = 150, _EAT_PULSE_MAGNITUDE = 0.08;' +
-    ' function loadIconSpecialSkins() { } function checkVideos(url,nick,slot) { if(window._testCheckVideos)window._testCheckVideos(url,nick,slot); } function lmMultiboxControlledPlayer() { return 1; } function CellTimerTrigger() { }\n' +
+    ' function loadIconSpecialSkins(name) { if(window._testLoadSpecial)window._testLoadSpecial(name); } function checkVideos(url,nick,slot) { if(window._testCheckVideos)window._testCheckVideos(url,nick,slot); } function lmMultiboxControlledPlayer() { return 1; } function CellTimerTrigger() { }\n' +
     ringSrc + '\n' +
     'return {' + haveMethods.map((n) => n + ': ' + cellMethod(n)).join(',\n') + '};')(Object.assign({ drawRender: R, SEP: SEP, TextClass: TextClass }, env));
 window.iconSpecialSkinEffectsHat3 = img('hat', 64, 64);
@@ -2992,6 +2992,118 @@ if (rm) {
                         R._lmPixiRemovedGraphic=oldGraphic7;application.customSkinKey=oldKey7;application.getCachedSkin=oldGet7;
                         native._lmRemovedSkinDraw=oldSkinDraw7;delete native._lmRemovedVideoDraw;delete window._testCheckVideos;
                         window.videoSkinPlayer=oldVideoMap;
+                    }
+                    /* F8: original dispatcher + original frame loop. Only the GPU
+                     * placement and shader allocation are mocked, not selection/state. */
+                    const oldHue8=R._lmPixiRemovedHue,oldClean8=R._lmMkClean,oldSec8=R._frameSeconds;
+                    const oldFilters8=[native.save,native.restore,bc.save,bc.restore];
+                    for(const ctx of [native,bc]){
+                        const save=ctx.save,restore=ctx.restore,filters=[];
+                        ctx.save=function(){filters.push(this.filter);save.call(this);};
+                        ctx.restore=function(){restore.call(this);this.filter=filters.pop();};
+                        ctx.filter='none';
+                    }
+                    const rawMethod=cellMethod('drawSpecialSkin');
+                    const iconNames=Array.from(new Set(Array.from(rawMethod.matchAll(/this\.drawImageSpecialSkin\("([^"]+)"/g),m=>m[1])));
+                    const savedIcons=new Map(iconNames.map(n=>[n,window[n]]));
+                    iconNames.forEach(n=>{window[n]=img(n,64,64);});
+                    const oldMap8=application.skins,oldCache8=application.customSkinsCache;
+                    const badge8=img('specialBadge',128,128);
+                    let loads=[],dancerCalls=0;
+                    window._testLoadSpecial=n=>loads.push(n);
+                    R._lmPixiRemovedHue=()=>[{}];R._lmMkClean=source=>!source.tainted;
+                    native._lmRemovedSpecialDraw=function(c,name,source,x,y,w,h){
+                        const look=this._removedLooks&&this._removedLooks.get(c);
+                        const e=look&&look.special&&look.special.get(name);
+                        if(!e||e.img!==source||e.filter!==this.filter)return false;
+                        order.push({kind:name,node:source,x,y,w,h,a:this.globalAlpha,filter:this.filter});return true;
+                    };
+                    native._lmRemovedPictureDraw=function(c,source,x,y,w,h,kind){
+                        const look=this._removedLooks&&this._removedLooks.get(c);
+                        if(!look||look[kind]!==source||!look[kind+'Sprite'])return false;
+                        order.push({kind,node:source,x,y,w,h,a:this.globalAlpha,filter:this.filter});return true;
+                    };
+                    try {
+                        application.skins={Enemy:pic,Enemy2:pic};
+                        application.customSkinsCache={};
+                        for(const id of ['12345','67890'])application.customSkinsCache['https://graph.facebook.com/'+id+'/picture?type=square&width=720&height=720_cached4']=badge8;
+                        const run8=(mode)=>{
+                            const pending=mode==='missing',dancer=mode==='dancer',dirty=mode==='tainted',hue=mode==='hue';
+                            setSettings({map:{customSkins:true,vanillaSkins:false,ownVanillaSkin:false,
+                                FBTracking:true,videoSkins:false,cellContours:false,showCellShadows:false,multiBoxShadow:false,
+                                transparentCells:true,transparentSkins:true,teammatesInd:true,oppColors:false,animation:120,suckAnimation:false},
+                                set:{cellsAlpha:.6,skinsAlpha:.7,indicators:'normal'}});
+                            team(['Enemy','Enemy2']);
+                            R._frameSeconds=12;
+                            SEP.Enemy=pending?'Coffee':dancer?'PanicAtDisco':hue?'Hat;Gladiator':'Hat;Hero1';
+                            SEP.Enemy2='King;Mask';
+                            const oldCoffee=window.iconSpecialSkinEffectsCoffee;
+                            if(pending)delete window.iconSpecialSkinEffectsCoffee;
+                            if(dirty)window.iconSpecialSkinEffectsHat3.tainted=true;
+                            keys.length=0;gets=0;order.length=0;loads=[];dancerCalls=0;
+                            native.calls.length=bc.calls.length=0;native.filter=bc.filter='none';
+                            native.globalAlpha=bc.globalAlpha=1;
+                            native.shadowBlur=bc.shadowBlur=0;native.shadowOffsetX=bc.shadowOffsetX=0;native.shadowOffsetY=bc.shadowOffsetY=0;
+                            const list=makeF3(false,false);
+                            list.forEach((c,i)=>{
+                                c._lmFadeLook=null;c.fbID=i?'67890':'12345';
+                                c.SpecialEffect='old';c.SpecialEffect2='old2';c._specialEffectRaw='old';c._specialEffectNick=c.targetNick;
+                                c.drawSpecialSkinDancer=function(){dancerCalls++;};
+                            });
+                            LM.removedCells=list;
+                            // Read-only admission must not modify the old per-cell cache.
+                            const route=R._lmPixiRemovedCtx(list);
+                            const readOnly=list.every(c=>c.SpecialEffect==='old'&&c.SpecialEffect2==='old2'&&c._specialEffectRaw==='old')&&loads.length===0&&dancerCalls===0;
+                            if(route){route._lmRemovedDone();native.L.spriteN=0;}
+                            runRemoved.call(R,LM);
+                            const state=list.every(c=>c._moves===1&&c.redrawed===1&&c.alpha===.5&&!c._webglRendered&&!c._lmDrawNoText&&c._specialEffectRaw===SEP[c.targetNick]);
+                            const e0=order[9],e1=order[10],heroName=hue?'iconSpecialSkinEffectsGladiator':'iconSpecialSkinEffectsHero1';
+                            const expected=['body','skin','badge','iconSpecialSkinEffectsCrown','iconSpecialSkinEffectsMask','mark',
+                                'body','skin','badge','iconSpecialSkinEffectsHat3',heroName,'mark'];
+                            const ordered=order.map(e=>e.kind).join()===expected.join()&&
+                                Math.abs(e0.a-.5)<1e-9&&Math.abs(e1.a-(hue?.5:.2))<1e-9&&
+                                e0.x===list[0].x-.5*list[0].size&&e0.y===list[0].y-1.5*list[0].size&&
+                                e1.filter===(hue?'hue-rotate(-0.2turn)':'none')&&order[11].filter==='none';
+                            const fallback=pending||dirty||dancer;
+                            check('removed F8 actual pass: '+mode+' preview is read-only and paint keeps effect priority/alpha/order',
+                                readOnly&&state&&(fallback?route===null&&order.length===0&&bc.calls.length>0&&loads.length===(pending?1:0)&&dancerCalls===(dancer?1:0):
+                                    route===native&&ordered&&bc.calls.length===0&&native.calls.length===0&&loads.length===0&&dancerCalls===0)&&
+                                (!native._removedLooks||native._removedLooks.size===0),
+                                JSON.stringify({readOnly,state,ordered,fallback,route:!!route,loads,dancerCalls,order:order.map(e=>[e.kind,e.a,e.filter]),legacy:bc.calls.length}));
+                            window.iconSpecialSkinEffectsCoffee=oldCoffee;delete window.iconSpecialSkinEffectsHat3.tainted;
+                        };
+                        for(const mode of ['static','hue','missing','tainted','dancer'])run8(mode);
+                        // A GPU failure is not a failed image decode.
+                        const bad=makeCell({removed:true});
+                        const shared=window.iconSpecialSkinEffectsHat3;
+                        let thrown=false;try{bad.drawImageSpecialSkin('iconSpecialSkinEffectsHat3',0,0,10,10,{_lmRemovedSpecialDraw(){throw Error('GPU');}});}catch(e){thrown=true;}
+                        check('removed F8: native submission failure cannot mark the original icon as failed',thrown&&!shared._failed);
+                        // All static effect names, plus combinations. Preview and actual draw
+                        // must agree on source/size/filter; cached selection cannot leak.
+                        const names=Array.from(new Set(Array.from(rawMethod.matchAll(/first === "([^"]+)"/g),m=>m[1])))
+                            .filter(n=>!['PanicAtDisco','WhiteArrow','RedArrow'].includes(n));
+                        let pairs=0,parity=true;
+                        const c=makeCell({targetNick:'SpecialAll',size:80,mass:4000});
+                        for(const one of names)for(const two of names){
+                            SEP.SpecialAll=one+';'+two;
+                            const seen=[],drawn=[],st=[];
+                            const style={globalAlpha:.5,filter:'none',save(){st.push([this.globalAlpha,this.filter]);},restore(){[this.globalAlpha,this.filter]=st.pop();},
+                                drawImage(source,x,y,w,h){drawn.push([source.name,w,h,this.filter]);}};
+                            const before=[c.SpecialEffect,c.SpecialEffect2,c._specialEffectRaw,c._specialEffectNick];
+                            c.drawSpecialSkin(style,80,(n,source,w,h,f)=>seen.push([source&&source.name,w,h,f]));
+                            parity=parity&&before.every((v,i)=>v===[c.SpecialEffect,c.SpecialEffect2,c._specialEffectRaw,c._specialEffectNick][i])&&style.globalAlpha===.5&&style.filter==='none';
+                            c.drawSpecialSkin(style,80);
+                            parity=parity&&JSON.stringify(seen)===JSON.stringify(drawn)&&style.globalAlpha===.5&&style.filter==='none'&&!st.length;
+                            pairs++;
+                        }
+                        check('removed F8: '+pairs+' static-effect pairs preserve preview/draw source order and cached effect state',parity&&pairs>2000);
+                        delete SEP.SpecialAll;
+                    } finally {
+                        R._lmPixiRemovedHue=oldHue8;R._lmMkClean=oldClean8;R._frameSeconds=oldSec8;
+                        [native.save,native.restore,bc.save,bc.restore]=oldFilters8;
+                        delete native._lmRemovedSpecialDraw;delete native._lmRemovedPictureDraw;delete window._testLoadSpecial;
+                        savedIcons.forEach((v,n)=>{if(v===undefined)delete window[n];else window[n]=v;});
+                        delete SEP.Enemy;delete SEP.Enemy2;application.skins=oldMap8;application.customSkinsCache=oldCache8;team([]);
                     }
                 } finally {
                     window.application=saved.app;application.customSkinKey=saved.key;application.getCachedSkin=saved.get;

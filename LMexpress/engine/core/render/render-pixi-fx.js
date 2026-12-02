@@ -1003,6 +1003,22 @@
                 if (!look.skinMask) return this._lmRemovedPictureDraw(cell, node, x - r, y - r, r * 2, r * 2, 'skin');
                 return this._lmRemovedClippedSprite(look.skinSprite, look.skinMask, x, y, r, 1, 1);
             };
+            /* Consume the exact named picture reserved by the shared effect dispatcher.
+             * Effect alpha (e.g. Hero1) remains owned by Cell.drawSpecialSkin. */
+            LP._lmRemovedSpecialDraw = function (cell, name, img, x, y, w, h) {
+                var look = this._removedLooks && this._removedLooks.get(cell);
+                var e = look && look.special && look.special.get(name);
+                if (!e || e.img !== img || e.filter !== this.filter) return false;
+                if (w > 0 && h > 0 && this.globalAlpha > 0) {
+                    this._close();
+                    this._placeSprite(e.sp, x, y, w, h, this.globalAlpha);
+                    if (e.hue) {
+                        e.sp.filters = e.hue;
+                        (this.L.removedFiltered || (this.L.removedFiltered = [])).push(e.sp);
+                    }
+                }
+                return true;
+            };
             LP._lmRemovedVideoDraw = function (cell, video, x, y, r, sx, sy) {
                 var look = this._removedLooks && this._removedLooks.get(cell);
                 if (!look || !video || look.video !== video || !look.videoSprite || !look.videoMask) return false;
@@ -2052,6 +2068,12 @@
             }
             return sp;
         },
+        /* Mutable raw canvases without their own revision refresh once per frame.
+         * Named effects can also be supplied as such canvases by extensions. */
+        _lmPixiRemovedRawRevision(img) {
+            return img._lmDrawn == null && typeof img.getContext === 'function' ?
+                { kind: 'canvas', stamp: this._glSkinFrame || 0, clock: null, epoch: 0 } : undefined;
+        },
         /* Ready video frames share the same bounded picture owner. Never start, seek,
          * pause or change volume during admission; Cell.paint still calls checkVideos
          * at its original point. Pending video URLs use the legacy pass to start playback. */
@@ -2064,6 +2086,93 @@
             var stamp = decoded ? clock.serial : video.currentTime;
             if (!Number.isFinite(stamp)) return null;
             return { clock: clock, kind: decoded ? 'decoded' : 'time', stamp: stamp, epoch: clock ? clock.epoch : 0 };
+        },
+        /* CSS hue-rotate, with straight-RGB clamping before premultiplication.
+         * The generic Pixi color matrix does not clamp before multiplying alpha;
+         * out-of-gamut translucent pixels can become brighter than their alpha.
+         * One program/filter and uniform group per renderer, not per cell. */
+        _lmPixiRemovedHue(value) {
+            var P = this._lmPixi, X = window.PIXI;
+            var m = /^hue-rotate\((-?[0-9.]+)turn\)$/.exec(value);
+            if (!m || !X || !X.Filter || !X.GlProgram || !X.defaultFilterVert) return null;
+            var a = +m[1] * Math.PI * 2;
+            if (!Number.isFinite(a)) return null;
+            var h = P.removedHue;
+            if (h && h.frame === P.frameN && h.key !== value) return null;
+            if (!h) {
+                var prog = null, filter = null;
+                try {
+                    prog = new X.GlProgram({
+                        name: 'lm-removed-hue',
+                        vertex: X.defaultFilterVert,
+                        fragment: [
+                            'in vec2 vTextureCoord;',
+                            'out vec4 finalColor;',
+                            'uniform sampler2D uTexture;',
+                            'uniform vec3 uHueR;',
+                            'uniform vec3 uHueG;',
+                            'uniform vec3 uHueB;',
+                            'void main(){',
+                            ' vec4 c = texture(uTexture,vTextureCoord);',
+                            ' vec3 s = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);',
+                            ' vec3 t = vec3(dot(uHueR,s),dot(uHueG,s),dot(uHueB,s));',
+                            ' finalColor = vec4(clamp(t,0.0,1.0)*c.a,c.a);',
+                            '}'
+                        ].join('\n')
+                    });
+                    var u = new X.UniformGroup({
+                        uHueR: { value: new Float32Array([1,0,0]), type: 'vec3<f32>' },
+                        uHueG: { value: new Float32Array([0,1,0]), type: 'vec3<f32>' },
+                        uHueB: { value: new Float32Array([0,0,1]), type: 'vec3<f32>' }
+                    });
+                    filter = new X.Filter({ glProgram: prog, resources: { lmHue: u }, antialias: 'inherit', resolution: 'inherit' });
+                    h = P.removedHue = { program: prog, filter: filter, uniforms: u, filters: [filter], frame: -1, key: '' };
+                } catch (e) {
+                    try { if (filter && !filter.destroyed) filter.destroy(false); } catch (ef) { }
+                    try { if (prog && !prog.destroyed) prog.destroy(); } catch (ep) { }
+                    return null;
+                }
+            }
+            if (h.key !== value) {
+                var c = Math.cos(a), t = Math.sin(a), v = h.uniforms.uniforms;
+                v.uHueR.set([.213+.787*c-.213*t, .715-.715*c-.715*t, .072-.072*c+.928*t]);
+                v.uHueG.set([.213-.213*c+.143*t, .715+.285*c+.140*t, .072-.072*c-.283*t]);
+                v.uHueB.set([.213-.213*c-.787*t, .715-.715*c+.715*t, .072+.928*c+.072*t]);
+                h.uniforms.update();
+                h.key = value;
+            }
+            h.frame = P.frameN;
+            return h.filters;
+        },
+        /* Preview the original dispatcher with a read-only style recorder. It visits
+         * only selected pictures, does not load them or change cell/global state.
+         * Any unsupported selected branch or allocation rejects the entire list. */
+        _lmPixiRemovedSpecial(Ly, cell, radius, px, budget) {
+            var R = this, images = new Map(), valid = true, stack = [];
+            var style = {
+                globalAlpha: 1, filter: 'none',
+                save: function () { stack.push([this.globalAlpha, this.filter]); },
+                restore: function () { var v = stack.pop(); this.globalAlpha = v[0]; this.filter = v[1]; }
+            };
+            cell.drawSpecialSkin(style, radius, function (name, img, w, h, filter) {
+                if (!valid) return;
+                if (!name || !img || img._failed || img.readyState !== undefined ||
+                    !R._lmMkClean(img) || !(w >= 0 && h >= 0) ||
+                    (img.naturalWidth || img.width) > 1024 || (img.naturalHeight || img.height) > 1024 ||
+                    !Number.isFinite(w * h) || w * px > 2048 || h * px > 2048 ||
+                    ++budget.n > 64 || images.has(name)) { valid = false; return; }
+                var hue = null;
+                if (filter !== 'none') {
+                    budget.pixels += (Math.ceil(w * px) + 2) * (Math.ceil(h * px) + 2);
+                    if (budget.pixels > 4 * 1024 * 1024 || !(hue = R._lmPixiRemovedHue(filter))) {
+                        valid = false; return;
+                    }
+                }
+                var sp = R._lmPixiRemovedReserve(Ly, img, R._lmPixiRemovedRawRevision(img));
+                if (!sp) { valid = false; return; }
+                images.set(name, { img: img, sp: sp, filter: filter, hue: hue });
+            });
+            return valid && !stack.length ? images : null;
         },
         /* Shared validated shadow specification: the virus branch inherits the same
          * Canvas2D cell shadow until virusGlow changes colour and blur, not offsets. */
@@ -2115,6 +2224,7 @@
             if (c._lmRemovedDone) c._lmRemovedDone();
             var req = c._removedRequests || (c._removedRequests = []);
             var n = 0, shadow = null, needShadow = false, marker = null, polygonPixels = 0, virusLabels = 0;
+            var specialBudget = null;
             /* No images or colour rasters allocated in this loop. */
             for (var i = 0; i < list.length; i++) {
                 var a = list[i];
@@ -2240,15 +2350,16 @@
                 var rgba = typeof col === 'string' && this._lmPixiRgba(col);
                 if (!rgba || !(rgba[3] > 0) || (!ov && typeof lmColorInt === 'function' && lmColorInt(col) < 0)) return null;
                 var wantsSkin = skins && !tiny && !a.isEjected;
-                if (skins && !tiny && ms.customSkins && typeof SpecialEffectPlayers !== 'undefined' &&
-                    typeof SpecialEffectPlayers[a.targetNick] === 'string' && SpecialEffectPlayers[a.targetNick]) return null;
+                var special = skins && !tiny && ms.customSkins && typeof SpecialEffectPlayers !== 'undefined' &&
+                    typeof SpecialEffectPlayers[a.targetNick] === 'string' && !!SpecialEffectPlayers[a.targetNick];
+                if (special && (typeof a.drawSpecialSkin !== 'function' || physical > 512)) return null;
                 if (wantsSkin && (lm.gameMode === ':teams' || typeof a.lmPaintNormalSkinKey !== 'function')) return null;
-                if (wantsSkin || mark || (!ms.cellContours && physical > 128)) {
+                if (wantsSkin || special || mark || (!ms.cellContours && physical > 128)) {
                     /* Bound additional sprite/texture preparation per frame. A dense mass-eat
                      * frame remains on the existing path rather than allocating unbounded resources. */
                     if (n >= 64) return null;
                     var r = req[n] || (req[n] = {});
-                    r.index = i; r.virus = false; r.physical = physical; r.color = ov ? col : col.trim(); r.skin = wantsSkin; r.mark = mark; r.large = !ms.cellContours && physical > 128; n++;
+                    r.index = i; r.virus = false; r.physical = physical; r.color = ov ? col : col.trim(); r.skin = wantsSkin; r.special = special; r.radius = maxR + foodExtra; r.mark = mark; r.large = !ms.cellContours && physical > 128; n++;
                 }
             }
             if (!n) {
@@ -2304,9 +2415,7 @@
                                 (img._lmCircle && (!(img.width > 0) || img.width !== img.height)) ||
                                 !this._lmMkClean(img)) return null;
                             if (!img._lmCircle && q.physical > 512) return null;
-                            var mutable = !img._lmCircle && img._lmDrawn == null &&
-                                typeof img.getContext === 'function';
-                            var revision = mutable ? { kind: 'canvas', stamp: this._glSkinFrame || 0, clock: null, epoch: 0 } : undefined;
+                            var revision = img._lmCircle ? undefined : this._lmPixiRemovedRawRevision(img);
                             look.skinSprite = this._lmPixiRemovedReserve(Ly, img, revision);
                             if (!look.skinSprite) return null;
                             if (!img._lmCircle) {
@@ -2325,6 +2434,11 @@
                                 }
                             }
                         }
+                    }
+                    if (q.special) {
+                        if (!specialBudget) specialBudget = { n: 0, pixels: polygonPixels };
+                        look.special = this._lmPixiRemovedSpecial(Ly, cell, q.radius, px, specialBudget);
+                        if (!look.special) return null;
                     }
                     if (q.mark) {
                         look.mark = marker;
@@ -2621,8 +2735,15 @@
                     }
                     Ly.removedMasked.length = 0;
                 }
+                if (Ly.removedFiltered) {
+                    for (var f = 0; f < Ly.removedFiltered.length; f++) {
+                        var filtered = Ly.removedFiltered[f];
+                        if (!filtered.destroyed) filtered.filters = null;
+                    }
+                    Ly.removedFiltered.length = 0;
+                }
                 this._lmPxRestart(P, Ly.c);
-                if (sweep) {
+                for (var k in Ly.used) {
                     for (var kind in Ly.pools) {
                         var pool = Ly.pools[kind];
                         for (var j = 0; j < pool.length; j++) if (pool[j]) this._lmPixiFxTrim(pool[j], frame);

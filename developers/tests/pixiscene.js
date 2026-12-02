@@ -1708,6 +1708,7 @@ b = adopted();
     const foreign = mkRes('foreignTex', 'tex'), fxSp = mkRes('fxSp', 'node', { texture: foreign });
     const virusAlpha = mkRes('virusAlpha', 'filter'), virusFill = mkRes('virusFill', 'node'), virusOutline = mkRes('virusOutline', 'node', { _lmVirusAlpha: virusAlpha, filters: [virusAlpha] });
     fxSp.mask=virusFill;
+    const hueFilter=mkRes('removedHueFilter','filter'),hueProgram=mkRes('removedHueProgram','shader');fxSp.filters=[hueFilter];
     const exCanvas = { style: { filter: 'opacity(0)' }, parentNode: null }, exTex = mkRes('extraTex', 'tex'), exSp = mkRes('extraSp', 'node');
     const extrasMap = new Map([[exCanvas, { filterOwned: true, beforeFilter: '', sprite: exSp, tex: exTex }]]);
     const gmMaskRt = mkRes('gmMaskRT', 'tex'), gmHRt = mkRes('gmHRT', 'tex');
@@ -1719,7 +1720,7 @@ b = adopted();
     const st = mkRes('stage', 'group'), ren = mkRes('renderer', 'ren');
     Dd._lmPixi = {
         state: 'ready', stage: st, renderer: ren, canvas: { style: {}, parentNode: null },
-        extras: extrasMap, bigTexRetire: null, bigTex: null,
+        extras: extrasMap, bigTexRetire: null, bigTex: null, removedHue:{filter:hueFilter,program:hueProgram},
         gridGroup: gGroup, gridRT: gRt, gridSprite: mkRes('gridSprite', 'node'),
         bridge: { tex: brTex, sprite: brSp },
         slots: [{ canvas: { width: 64, height: 64 }, src: slSrc, sprite: slSp }], skinNone: sNone,
@@ -1728,7 +1729,7 @@ b = adopted();
         ordSegs: [{ body: { A: { geom: arena }, shader, rc: ordRc } }],
         textSegs: [{ shader: textSh, rc: textRc }],
         textOwnSegs: [{ shader: ownSh, rc: ownRc, A: {geom: arena} }], videoScratch: scratch,
-        fx: [{ pools: { tri: [{ geom: fxGeom, buf: quad, ib: fxIb, mesh: fxMesh }] }, sprites: [fxSp], tiles: [], removedMasked:[fxSp], virusGraphics: [virusFill, virusOutline], c: fxC, tgt:{ownSegs:[{shader:fxOwnSh,rc:fxOwnRc,A:{geom:arena}}]} }],
+        fx: [{ pools: { tri: [{ geom: fxGeom, buf: quad, ib: fxIb, mesh: fxMesh }] }, sprites: [fxSp], tiles: [], removedMasked:[fxSp], removedFiltered:[fxSp], virusGraphics: [virusFill, virusOutline], c: fxC, tgt:{ownSegs:[{shader:fxOwnSh,rc:fxOwnRc,A:{geom:arena}}]} }],
         ghostMask: { readyFrame: 3, maskRT: gmMaskRt, hRT: gmHRt, hProg: gmHProg, fProg: gmFProg, hMesh: gmHMesh, fMesh: gmFMesh, maskB: gmMaskB, maskContainer: gmMC, hContainer: gmHC, fbCanvas: { width: 64, height: 64 } },
         pxSeq: [fxC], parts: [mesh], mbRing: { mesh: mkRes('mbMesh', 'mesh'), geom: mkRes('mbGeom', 'geometry', { buffers: [] }), buf: mkRes('mbBuf', 'buffer') },
         grid: mkRes('gridMesh', 'mesh'), replayF: mkRes('replayF', 'tex'),
@@ -1750,6 +1751,7 @@ b = adopted();
     check('retirement: both private text draw pools release their shaders and containers without double-freeing geometry',
         count('ownTextRun')===1 && count('ownTextShader')===1 && count('fxOwnTextRun')===1 && count('fxOwnTextShader')===1 &&
         count('arenaGeom')===1 && retired.textOwnSegs===null);
+    check('retirement: shared hue program/filter destroyed once and sprite detached',count('removedHueFilter')===1&&count('removedHueProgram')===1&&fxSp.filters===null);
     check('retirement: detached virus polygon contexts and alpha filter destroyed once', count('virusAlpha') === 1 && count('virusFill') === 1 && count('virusOutline') === 1 && virusOutline.filters === null && virusOutline._lmVirusAlpha === null && fxSp.mask === null);
     check('retirement: private video scratch backing store and context references released',
         scratch.width===0 && scratch.height===0 && retired.videoScratch===null && retired.gl===null && retired.layers===null);
@@ -2044,6 +2046,9 @@ b = adopted();
             method(fxRaw, '_lmPixiRemovedReserve'),
             method(fxRaw, '_lmPixiRemovedGraphic'),
             method(fxRaw, '_lmPixiRemovedVideoFrame'),
+            method(fxRaw, '_lmPixiRemovedRawRevision'),
+            method(fxRaw, '_lmPixiRemovedHue'),
+            method(fxRaw, '_lmPixiRemovedSpecial'),
             method(fxRaw, '_lmPixiRemovedShadowSpec'),
             method(fxRaw, '_lmPixiBigTexSweep'),
             method(fxRaw, '_lmGhostMaskRect'),
@@ -2259,6 +2264,34 @@ b = adopted();
     check('PX-15B F6: polygon glow remains on the original renderer',!route(v6));
     pfx.ctx.window.PIXI=savedPixi;
     vm.runInContext('defaultmapsettings.virusGlow=false; defaultmapsettings.jellyPhisycs=false; defaultmapsettings.virusSpikes=false;',pfx.ctx);
+    /* F8: read-only selected assets, bounded picture/filter resources, no ink. */
+    vm.runInContext('lmSkinsShown=function(){return true;}; defaultmapsettings.customSkins=true; defaultmapsettings.showMass=false; var SpecialEffectPlayers={Enemy:"Hat"};',pfx.ctx);
+    cached=null;
+    const icon8={width:64,height:64},fx8=named({drawSpecialSkin(st,r,visit){visit('hat',icon8,r,r,st.filter);}});
+    check('PX-15B F8: selected icon reserved with ordinary skin plan',route(fx8)&&removedLayerCtx._removedLooks.get(fx8).special.get('hat').img===icon8);
+    let at8=removedLayerCtx.L.spriteN;
+    const unsupported=named({drawSpecialSkin(st,r,visit){visit('hat',icon8,r,r,'none');visit(null,null,0,0,'none');}});
+    check('PX-15B F8: late unsupported effect rolls back all sprite reservations',
+        !route(fx8,unsupported)&&removedLayerCtx._removedLooks.size===0&&removedLayerCtx.L.spriteN===at8);
+    icon8.tainted=true;
+    check('PX-15B F8: tainted selected icon cannot enter native pass',!route(fx8));
+    delete icon8.tainted;
+    const X8=pfx.ctx.window.PIXI;
+    let made8=0,freed8=0,fail8=true;
+    pfx.ctx.window.PIXI={defaultFilterVert:'fixture',GlProgram:class {constructor(){made8++;}destroy(){freed8++;}},
+        UniformGroup:class {constructor(spec){this.uniforms=Object.fromEntries(Object.entries(spec).map(([k,v])=>[k,v.value]));}update(){}},
+        Filter:class {constructor(){if(fail8)throw Error('allocation failure');}}};
+    check('PX-15B F8: failed hue filter construction releases private program',!Dfx._lmPixiRemovedHue('hue-rotate(-0.25turn)')&&made8===1&&freed8===1);
+    fail8=false;
+    const h8=Dfx._lmPixiRemovedHue('hue-rotate(-0.25turn)');
+    check('PX-15B F8: shared filter cannot mutate an already prepared frame',h8&&Dfx._lmPixiRemovedHue('hue-rotate(-0.25turn)')===h8&&
+        !Dfx._lmPixiRemovedHue('hue-rotate(-0.5turn)')&&made8===2);
+    Dfx._lmPixi.frameN++;
+    const oldR8=Array.from(Dfx._lmPixi.removedHue.uniforms.uniforms.uHueR);
+    check('PX-15B F8: new frame changes hue on same program/filter',Dfx._lmPixiRemovedHue('hue-rotate(-0.5turn)')===h8&&
+        JSON.stringify(oldR8)!==JSON.stringify(Array.from(Dfx._lmPixi.removedHue.uniforms.uniforms.uHueR))&&made8===2);
+    pfx.ctx.window.PIXI=X8;
+    vm.runInContext('SpecialEffectPlayers={}; lmSkinsShown=function(){return false;};',pfx.ctx);
     const budgetP=Dfx._lmPixi;
     budgetP.bigTex=new Map();budgetP.removedTex=new Map();budgetP.removedTexBytes=0;
     const fourMB=()=>({width:1024,height:1024});
