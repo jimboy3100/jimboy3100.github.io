@@ -53,6 +53,8 @@
     function ratio(a, b) { return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }
     /* ---- uiAccent ------------------------------------------------------ */
     var accSig = '';
+    var accentObserver = null;
+    var accentRoot = null;
     /**
      * Recompute --lm-w-acc: the accent colour for text on window panels.
      * Falls back to --lm-tc when the accent doesn't contrast enough.
@@ -63,7 +65,7 @@
             return;
         var mc = cs.getPropertyValue('--lm-mc').trim(), pc = cs.getPropertyValue('--lm-pc').trim(), pc2 = cs.getPropertyValue('--lm-pc2').trim(), tc = cs.getPropertyValue('--lm-tc').trim();
         var sig = mc + '|' + pc + '|' + pc2 + '|' + tc;
-        if (sig === accSig)
+        if (sig === accSig && accentRoot === r && cs.getPropertyValue('--lm-w-acc').trim())
             return;
         accSig = sig;
         var lm = lum(mc), lp = lum(pc), lp2 = lum(pc2), lt = lum(tc);
@@ -112,8 +114,21 @@
                 ':where(.lm-w) ::-webkit-scrollbar-track{background:transparent}';
         (document.head || document.documentElement).appendChild(st);
         uiAccent();
+        var root = document.documentElement;
+        if (accentObserver && accentRoot === root)
+            return;
+        if (accentObserver)
+            accentObserver.disconnect();
+        accentObserver = null;
+        accentRoot = null;
         try {
-            new MutationObserver(uiAccent).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+            var observer = new MutationObserver(function () {
+                if (accentObserver === observer)
+                    uiAccent();
+            });
+            observer.observe(root, { attributes: true, attributeFilter: ['style'] });
+            accentObserver = observer;
+            accentRoot = root;
         }
         catch (e) { }
     }

@@ -73,7 +73,23 @@
 
         if (typeof window.syncProfileTabUI === 'function') {
             window.syncProfileTabUI();
+            return window.syncProfileTabUI === syncProfileTabUI;
         }
+        return false;
+    }
+
+    // Compare each current element, not a global value cache: rebuilt panels
+    // and external updates must still be repaired by the next refresh.
+    function syncText(selector: string, value: string) {
+        $(selector).each(function (this: HTMLElement) {
+            if (this.textContent !== value) this.textContent = value;
+        });
+    }
+
+    function syncValue(selector: string, value: string) {
+        $(selector).each(function (this: HTMLInputElement) {
+            if (this.value !== value) this.value = value;
+        });
     }
 
     function syncProfileTabUI() {
@@ -81,24 +97,20 @@
         var bal = /** @type {() => { coins: number, dna: number, trophies: number }} */ ((/** @type {Record<string, unknown>} */ ((LM.theme) as Record<string, unknown>).getWalletBalances) as () => { coins: number, dna: number, trophies: number })();
 
         // 1. Balances
-        $('#coins').html('💰 ' + bal.coins.toLocaleString());
-        $('#dna').html('🧬 ' + bal.dna.toLocaleString());
-        $('#trophy, #trophies').html('🏆 ' + bal.trophies.toLocaleString());
-        $('#coinsCountModal').text(bal.coins.toLocaleString());
-        $('#dnaCountModal').text(bal.dna.toLocaleString());
+        var coins = bal.coins.toLocaleString(), dna = bal.dna.toLocaleString();
+        syncText('#coins', '💰 ' + coins);
+        syncText('#dna', '🧬 ' + dna);
+        syncText('#trophy, #trophies', '🏆 ' + bal.trophies.toLocaleString());
+        syncText('#coinsCountModal', coins);
+        syncText('#dnaCountModal', dna);
 
         // 2. Profile Name & UID
         var name = appUser.displayName || appUser.name || _ur('lmx.ui.guest');
-        $('#UserProfileName1').text(name);
+        syncText('#UserProfileName1', String(name));
 
         var uid = /** @type {LmAuthApi} */ ((LM.auth) as LmAuthApi).getNormalizedUID();
-        if (uid) {
-            $('#UserProfileUID1').val(uid).text(uid);
-            $('#UserProfileUUID1').val(uid);
-        } else {
-            $('#UserProfileUID1').val('').text('');
-            $('#UserProfileUUID1').val('');
-        }
+        syncValue('#UserProfileUID1, #UserProfileUUID1', uid || '');
+        syncText('#UserProfileUID1', uid || '');
 
         var isUserLoggedIn = /** @type {LmAuthApi} */ ((LM.auth) as LmAuthApi).isLoggedIn();
         var hasUserUID = /** @type {LmAuthApi} */ ((LM.auth) as LmAuthApi).hasValidUID();
@@ -175,13 +187,7 @@
                 ));
             }
         }
-        $(document).off('click', '#lm-potions-help-btn').on('click', '#lm-potions-help-btn', /** @param {{ preventDefault(): void, stopPropagation(): void }} e */ function (e: { preventDefault(): void, stopPropagation(): void }) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (typeof window.showPotionsHelpModal === 'function') window.showPotionsHelpModal('rewards');
-            else if (typeof window.showPremiumPotionsModal === 'function') window.showPremiumPotionsModal();
-            return false;
-        });
+
 
         // 5. Friends button availability
         var isFacebook = /** @type {LmAuthApi} */ ((LM.auth) as LmAuthApi).isFacebookAccount();
@@ -231,13 +237,18 @@
         if (typeof window.applyAgarVisualConfiguration === 'function') {
             window.applyAgarVisualConfiguration();
         }
-        if (typeof window.syncProfileTabUI === 'function') {
-            try { window.syncProfileTabUI(); } catch (e) { }
-        }
     });
 
     /* DOM ready initialization & click handlers */
     $(document).ready(function () {
+        $(document).off('click.lmProfilePotions', '#lm-potions-help-btn').on('click.lmProfilePotions', '#lm-potions-help-btn', /** @param {{ preventDefault(): void, stopPropagation(): void }} e */ function (e: { preventDefault(): void, stopPropagation(): void }) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof window.showPotionsHelpModal === 'function') window.showPotionsHelpModal('rewards');
+            else if (typeof window.showPremiumPotionsModal === 'function') window.showPremiumPotionsModal();
+            return false;
+        });
+
         var revealFriendsBtnFromData = function () {
             var fl = window._friendListData;
             var hasFriends = /** @type {LmAuthApi} */ ((LM.auth) as LmAuthApi).isLoggedIn() && fl && Array.isArray(fl.friends) && fl.friends.length;
@@ -248,17 +259,14 @@
         document.addEventListener('accountDomainRuntimeReset', hideFriendsOnReset);
 
         setTimeout(function () {
-            initMenuButtons();
-            if (typeof window.initBoostDropdown === 'function') window.initBoostDropdown();
-            syncProfileTabUI();
+            if (!initMenuButtons()) syncProfileTabUI();
             revealFriendsBtnFromData();
 
             setInterval(function () {
                 if (document.hidden) return;
                 var menu = document.getElementById('overlays');
                 if (menu && menu.style.display === 'none') return;
-                initMenuButtons();
-                syncProfileTabUI();
+                if (!initMenuButtons()) syncProfileTabUI();
                 revealFriendsBtnFromData();
             }, 5000);
         }, 1000);

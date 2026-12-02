@@ -25,6 +25,8 @@
 
     /** @type {HTMLElement | null} */
     var activeModal = null;
+    /** @type {MutationObserver | null} */
+    var modalObserver = null;
     /** @type {number | null} */
     var refreshTimer = null;
     function cancelRefresh() {
@@ -36,6 +38,7 @@
     function releaseModal(modal) {
         if (activeModal !== modal) return;
         cancelRefresh();
+        if (modalObserver) { modalObserver.disconnect(); modalObserver = null; }
         if (window._friendsModalListener) {
             document.removeEventListener('friendListUpdate', window._friendsModalListener);
             window._friendsModalListener = null;
@@ -255,17 +258,17 @@
             renderFriendsList(e.detail);
         };
         document.addEventListener('friendListUpdate', window._friendsModalListener);
-        refreshFriendsList();
-    }
-
-    if (document.body) {
-        new MutationObserver(function (mutations) {
-            mutations.forEach(function (m) {
-                m.removedNodes.forEach(function (node) {
-                    if (node === activeModal) releaseModal(activeModal);
-                });
+        // Observe removal only while this particular dialog is open. A queued
+        // old observer cannot release a replacement dialog.
+        if (typeof MutationObserver !== 'undefined') {
+            var observer = new MutationObserver(function () {
+                if (modalObserver !== observer) return;
+                if (document.getElementById('lm-friends-modal') !== modal || !modal.isConnected) releaseModal(modal);
             });
-        }).observe(document.body, { childList: true });
+            modalObserver = observer;
+            observer.observe(document.body, { childList: true });
+        }
+        refreshFriendsList();
     }
 
     LM.social.showFriendsModal   = showFriendsModal;

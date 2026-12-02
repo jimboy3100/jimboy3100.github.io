@@ -148,22 +148,25 @@
             !document.body) {
             return;
         }
-        window._lmConfigPopupObserver = new MutationObserver(function () {
-            if (window._lmConfigPopupMutationScheduled) {
+        var observer = new MutationObserver(function () {
+            if (window._lmConfigPopupObserver !== observer || window._lmConfigPopupMutationScheduled) {
                 return;
             }
             window._lmConfigPopupMutationScheduled = true;
             Promise.resolve().then(function () {
+                if (window._lmConfigPopupObserver !== observer)
+                    return;
                 window._lmConfigPopupMutationScheduled = false;
                 if (typeof window._lmPumpConfigPopupQueue === 'function') {
                     window._lmPumpConfigPopupQueue();
                 }
             });
         });
-        window._lmConfigPopupObserver.observe(document.body, {
+        observer.observe(document.body, {
             childList: true,
             subtree: true
         });
+        window._lmConfigPopupObserver = observer;
     }
     function _lmStopConfigPopupObserverIfIdle() {
         if (window._lmConfigPopupActive ||
@@ -179,6 +182,7 @@
             }
         }
         window._lmConfigPopupObserver = null;
+        window._lmConfigPopupMutationScheduled = false;
     }
     /* ---- find existing entry by dedupe key ----------------------------- */
     /** @param {unknown} dedupeKey */
