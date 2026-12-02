@@ -178,6 +178,7 @@ const coreSrc = {
   types: cut4('var LM_REPLAY_PROTOCOLS = ', '/* The replay connection (token replay^<key>)'),
   play: cut4('function playReplayLM(temp, startAt) {', '/* Replay controls of the replay bar'),
   rf: cut4('        replayfunctions() {\n', '        closeConnection() {'),
+  eviction: cut4('function lmRecCanEvict(', '/* called every MiB of recorded packets'),
   /* the Join box value replayfunctions names the recording after (missing in older cores) */
   tbv: cut4('function _lmTokenBoxValue(id) {', '/* The Private list entries') || '',
   death: cut4('        onPlayerDeath() {\n', '        findOwnedVanillaSkin() {')
@@ -303,7 +304,7 @@ function driverEnv(packets, opts) {
   env.l = l;
   /* LMEvents: the game emits spawn / death from the packets and massUpdate every frame while playing */
   vm.createContext(g);
-  vm.runInContext(coreSrc.tbv + '\n' + coreSrc.events + '\n' + coreSrc.reset + '\nwindow.lmReplayResetWorld = lmReplayResetWorld;\n' + coreSrc.ev + '\nwindow._lmEvReplay = _lmEvReplay;\n' + coreSrc.types + '\n' + coreSrc.play +'\nwindow.playReplayLM = playReplayLM;', g);
+  vm.runInContext(coreSrc.eviction + '\n' + coreSrc.tbv + '\n' + coreSrc.events + '\n' + coreSrc.reset + '\nwindow.lmReplayResetWorld = lmReplayResetWorld;\n' + coreSrc.ev + '\nwindow._lmEvReplay = _lmEvReplay;\n' + coreSrc.types + '\n' + coreSrc.play +'\nwindow.playReplayLM = playReplayLM;', g);
   /* the game's map event methods on the stand-in client (its own LM) */
   if (mevSrc && rcSrc) {
     g.LM = l;
@@ -635,6 +636,21 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
       .then(ok => { steps.push(ok && dbs.length); dbs[2].onversionchange(); return L2(); })
       .then(ok => { steps.push(ok && dbs.length); })
       .then(() => check('library: the IndexedDB connection is kept, opened again after onclose, a silent close and onversionchange (' + steps.join() + ')', steps.join() === '1,1,2,3,4')));
+  }
+  {
+    const e=driverEnv();
+    const packets=Array.from({length:40},()=>pk(16));
+    const k=e.add('wss://retention.example/selected',packets);
+    e.RS.drive.select(k);
+    e.RS.close();
+    check('retention: closing preserves selected recording while it remains owned',e.st().key===k&&!e.st().driving);
+    e.g.lmRecDrop(k);
+    check('retention: removing closed selected recording releases its analysis state immediately',e.st().key===null&&e.st().n===0&&e.st().marks===0);
+    const saved=e.add('wss://retention.example/saving',packets);
+    e.g.RecordedProtocol[saved]._lmSaving=true;
+    for(let i=0;i<5;i++)e.add('wss://retention.example/old'+i,packets);
+    e.connect('wss://retention.example/new');
+    check('connection safety limit: saving recording survives oldest-first trimming',!!e.g.RecordedProtocol[saved]&&e.g.RecordedProtocolArenas.length<=5);
   }
   {
     /* RP-5: typing another address in the Join box while a replay plays (not joined) keeps it playing
@@ -1526,7 +1542,10 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     }
   };
   c.window=c;
+  c.deactivateView=()=>{};
   vm.createContext(c);
+  const evictionSrc = _lmReadSource('LMexpress/engine/core/boot/runtime-globals.js').replace(/\r\n/g, '\n');
+  vm.runInContext(evictionSrc.slice(evictionSrc.indexOf('function lmRecCanEvict('),evictionSrc.indexOf('/* called every MiB of recorded packets')), c);
   vm.runInContext([
     cut('    function addMemory(', '    function download('),
     cut('    function keepLm(', '    function importText('),
@@ -1581,7 +1600,7 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
 
     const packets=[new DataView(new ArrayBuffer(1))];
     for(let i=0;i<10;i++) c.addMemory('r'+i,packets,[],{},null);
-    c.live='r0';c.legendmod.playingReplayServer='r1';c.RecordedProtocol.r2._lmSaving=true;
+    c.live='r0';c.temporaryRecordedProtocol='r0';c.legendmod.playingReplayServer='r1';c.RecordedProtocol.r2._lmSaving=true;
     const k=c.addMemory('r3',packets,[],{},null);
     check('replay eviction: live, playing and pending-save entries protected, oldest eligible removed',
       k==='r3(1)'&&c.RecordedProtocolArenas.length===10&&!!c.RecordedProtocol.r0&&!!c.RecordedProtocol.r1&&!!c.RecordedProtocol.r2&&!c.RecordedProtocol.r3);
@@ -1596,6 +1615,20 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     const replacement=packets.slice();c.RecordedProtocol[saved]=replacement;
     saves.at(-1).resolve({id:'saved'});await tick();
     check('replay import: late save cannot label replacement recording under same key',!owner._lmSaving&&!replacement._lmLib);
+    // New lazy module on an older page: the prior eviction rule still works.
+    c.lmRecCanEvict=undefined;c.lmRecDrop=undefined;
+    c.RecordedProtocol={};c.RecordedArenasSpecifications={};c.RecordedProtocolArenas=[];
+    c.live=null;c.legendmod.playingReplayServer=null;
+    for(let i=0;i<10;i++) c.addMemory('r'+i,packets,[],{},null);
+    const legacyRemoved=[];
+    c.RS={recordingEvicted:k=>legacyRemoved.push(k)};
+    c.live='r0';c.legendmod.playingReplayServer='r1';
+    c.RecordedProtocol.r2._lmSaving=true;
+    const legacyKey=c.addMemory('legacy-new',packets,[],{},null);
+    check('replay eviction: older engine without shared helpers preserves protected entries',
+      legacyKey==='legacy-new'&&c.RecordedProtocolArenas.length===10&&
+      !!c.RecordedProtocol.r0&&!!c.RecordedProtocol.r1&&!!c.RecordedProtocol.r2&&legacyRemoved.length===1);
+
   })());
 }
 Promise.all(pending).catch(e => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }).then(() => {

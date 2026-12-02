@@ -379,25 +379,42 @@ function lmRecBudgetPlan(entries, cur, budget) {
     }
     return { evict: evict, stop: total > budget, total: total };
 }
+/* All recording-removal paths share the same ownership rule. Only the
+ * connection replacement path may release its previous (short) live slot. */
+/** @param {string} key @param {boolean} [releasePrevious] */
+function lmRecCanEvict(key, releasePrevious) {
+    var a = window.RecordedProtocol && window.RecordedProtocol[key];
+    return (releasePrevious === true || key !== window.temporaryRecordedProtocol) &&
+        key !== (window.legendmod && window.legendmod.playingReplayServer) && !(a && a._lmSaving);
+}
+/** @param {string} key @param {boolean} [releasePrevious] @returns {boolean} */
+function lmRecDrop(key, releasePrevious) {
+    var list = window.RecordedProtocolArenas, rp = window.RecordedProtocol;
+    if (!Array.isArray(list) || !rp || !lmRecCanEvict(key, releasePrevious)) return false;
+    var idx = list.indexOf(key);
+    if (idx !== -1) list.splice(idx, 1);
+    delete rp[key];
+    if (window.RecordedArenasSpecifications) delete window.RecordedArenasSpecifications[key];
+    var studio = window.LMReplayStudio;
+    if (studio && typeof studio.recordingEvicted === 'function') {
+        try { studio.recordingEvicted(key); } catch (e) { console.warn('[Replays] Eviction notification failed', e); }
+    }
+    return true;
+}
 /* called every MiB of recorded packets (and on the first packet of a recording) */
 window._lmRecBudgetCheck = function () {
     var list = window.RecordedProtocolArenas, rp = window.RecordedProtocol, cur = window.temporaryRecordedProtocol;
     if (!Array.isArray(list) || !rp) return;
     /* deviceMemory: undefined outside Chromium, which lmRecByteBudget's > 0 test turns into "unknown" */
     if (!window._lmRecBudget) window._lmRecBudget = lmRecByteBudget(/** @type {number} */ (navigator.deviceMemory), typeof isMobile !== 'undefined' && isMobile);
-    var play = window.legendmod && window.legendmod.playingReplayServer, entries = [];
+    var entries = [];
     for (var i = 0; i < list.length; i++) {
         var k = list[i], a = rp[k];
         if (k === cur) continue;
-        entries.push({ key: k, bytes: lmRecArrBytes(a), keep: k === play || !!(a && a._lmSaving) });
+        entries.push({ key: k, bytes: lmRecArrBytes(a), keep: !lmRecCanEvict(k) });
     }
     var plan = lmRecBudgetPlan(entries, (window._lmRecSlotBytes || 0) + window.catholicCalculator * LM_REC_PKT_OVERHEAD, window._lmRecBudget);
-    for (i = 0; i < plan.evict.length; i++) {
-        var idx = list.indexOf(plan.evict[i]);
-        if (idx !== -1) list.splice(idx, 1);
-        delete rp[plan.evict[i]];
-        if (window.RecordedArenasSpecifications) delete window.RecordedArenasSpecifications[plan.evict[i]];
-    }
+    for (i = 0; i < plan.evict.length; i++) lmRecDrop(plan.evict[i]);
     if (plan.evict.length) console.info('[Replays] Memory budget: freed ' + plan.evict.length + ' older recording(s) from memory');
     if (plan.stop && !window._lmRecFull) {
         window._lmRecFull = true;
@@ -411,14 +428,9 @@ window._lmRecBudgetCheck = function () {
 window._lmRecKeepLatest = function () {
     var list = window.RecordedProtocolArenas, rp = window.RecordedProtocol, cur = window.temporaryRecordedProtocol;
     if (!Array.isArray(list) || !rp) return;
-    var play = window.legendmod && window.legendmod.playingReplayServer, freed = 0;
+    var freed = 0;
     for (var i = list.length - 1; i >= 0; i--) {
-        var k = list[i], a = rp[k];
-        if (k === cur || k === play || (a && a._lmSaving)) continue;
-        list.splice(i, 1);
-        delete rp[k];
-        if (window.RecordedArenasSpecifications) delete window.RecordedArenasSpecifications[k];
-        freed++;
+        if (lmRecDrop(list[i])) freed++;
     }
     if (freed) console.info('[Replays] Only the latest game is kept: freed ' + freed + ' older recording(s) from memory');
 };

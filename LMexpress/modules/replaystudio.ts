@@ -809,9 +809,9 @@
 
     /* window.LMReplayStudio: lib for the tests, the rest once the page part below has run; the
      * args of run and command come from ogario.v4.js and scripts (untyped callers), hence any */
-    /** @typedef {{ lib: typeof lib, takeOver?: (key: string, startAt?: number) => boolean, isDriving?: () => boolean, dispose?: (reason?: string) => void, command?: (cmd: string, arg?: unknown) => boolean, run?: (action: string, arg?: unknown) => unknown, open?: (key?: string) => void, close?: () => void, store?: object, state?: () => object, drive?: object }} RsApi */
+    /** @typedef {{ lib: typeof lib, takeOver?: (key: string, startAt?: number) => boolean, isDriving?: () => boolean, dispose?: (reason?: string) => void, recordingEvicted?: (key: string) => void, command?: (cmd: string, arg?: unknown) => boolean, run?: (action: string, arg?: unknown) => unknown, open?: (key?: string) => void, close?: () => void, store?: object, state?: () => object, drive?: object }} RsApi */
     /** @type {RsApi} */
-    type RsApi = { lib: typeof lib, takeOver?: (key: string, startAt?: number) => boolean, isDriving?: () => boolean, dispose?: (reason?: string) => void, command?: (cmd: string, arg?: unknown) => boolean, run?: (action: string, arg?: unknown) => unknown, open?: (key?: string) => void, close?: () => void, store?: object, state?: () => object, drive?: object };
+    type RsApi = { lib: typeof lib, takeOver?: (key: string, startAt?: number) => boolean, isDriving?: () => boolean, dispose?: (reason?: string) => void, recordingEvicted?: (key: string) => void, command?: (cmd: string, arg?: unknown) => boolean, run?: (action: string, arg?: unknown) => unknown, open?: (key?: string) => void, close?: () => void, store?: object, state?: () => object, drive?: object };
     var RS: RsApi = window.LMReplayStudio = { lib: lib };
     /* Node tests load this file without a page */
     if (!window.document || !window.document.createElement) return;
@@ -1832,11 +1832,16 @@
         /* Plan the eviction before mutating anything. Match the recorder's
          * protection for playing and saving entries; never evict a pending save
          * just to satisfy the count cap. */
-        var evict: string[] = [], lk = liveKey(), playing = (window.legendmod || {}).playingReplayServer;
+        // An already open page can lazy-load this newer Studio before it
+        // reloads the engine. Keep a compatibility path for that case only.
+        var shared = typeof lmRecCanEvict === 'function' && typeof lmRecDrop === 'function';
+        var evict: string[] = [];
         var needed = Math.max(0, list.length - 9);
         for (var j = 0; j < list.length && evict.length < needed; j++) {
-            var candidate = list[j], recording = rp[candidate];
-            if (candidate !== lk && candidate !== playing && !(recording && recording._lmSaving)) evict.push(candidate);
+            var candidate = list[j];
+            if (shared ? lmRecCanEvict(candidate) : candidate !== liveKey() &&
+                candidate !== (window.legendmod || {}).playingReplayServer &&
+                !(rp[candidate] && rp[candidate]._lmSaving)) evict.push(candidate);
         }
         if (evict.length < needed) { toast('warning', T('tooBig')); return null; }
         baseKey = String(baseKey || 'replay').replace(/\^/g, '');
@@ -1847,9 +1852,13 @@
         arr._lmSide = readSidecar(sideObj, packets.length);
         if (libId) arr._lmLib = libId;
         evict.forEach(function (old) {
-            var idx = list.indexOf(old);
-            if (idx !== -1) list.splice(idx, 1);
-            delete rp[old]; delete specs[old];
+            if (shared) lmRecDrop(old);
+            else {
+                var idx = list.indexOf(old);
+                if (idx !== -1) list.splice(idx, 1);
+                delete rp[old]; delete specs[old];
+                if (RS.recordingEvicted) RS.recordingEvicted(old);
+            }
         });
         rp[key] = arr;
         specs[key] = spec.filter(function (v) { return !(v && typeof v === 'object'); });
@@ -2433,6 +2442,7 @@
             libraryGeneration++;
             clearDeleteArm();
         }
+        if (VIEWS[tab] && t !== tab) deactivateView();
         tab = t;
         if (!W) return;
         W.pv.style.display = t === 'player' ? 'flex' : 'none';
@@ -2454,12 +2464,18 @@
      * game; while it is not there yet the view says so, asks for it again after a failed download
      * and draws itself once it is there. */
     /** @param {boolean} [fresh] */
+    var viewTimer = 0, viewGeneration = 0;
+    function deactivateView() {
+        viewGeneration++;
+        if (viewTimer) clearTimeout(viewTimer);
+        viewTimer = 0;
+        if (W) W.av._lmAnView = null;
+    }
     function drawView(fresh?: boolean) {
-        if (!W || !VIEWS[tab]) return;
+        if (!W || !isOpen() || !VIEWS[tab]) return;
         var host = W.av;
-        /* drawView.t: the timer of the wait below */
-        clearTimeout(/** @type {{ t?: number }} */ ((drawView) as { t?: number }).t);
-        host._lmAnView = null;
+        deactivateView();
+        var generation = viewGeneration;
         while (host.firstChild) host.removeChild(host.firstChild);
         if (tab === 'games') { if (typeof window._lmMatchHistoryPaint === 'function') window._lmMatchHistoryPaint(host); return; }
         var A = window.LMAnalytics;
@@ -2473,10 +2489,11 @@
         host.appendChild(msg);
         var start = Date.now();
         (function wait() {
-            if (!isOpen() || tab === 'games' || !VIEWS[tab]) return;
+            if (generation !== viewGeneration || !isOpen() || tab === 'games' || !VIEWS[tab]) return;
+            viewTimer = 0;
             if (window.LMAnalytics) { drawView(fresh); return; }
             if (window._lmAnalyticsLoadFailed || Date.now() - start > 15000) { msg.textContent = TF('pkg.rpm.loadFailed'); return; }
-            /** @type {{ t?: number }} */ ((drawView) as { t?: number }).t = setTimeout(wait, 500);
+            viewTimer = setTimeout(wait, 500);
         })();
     }
     /** @param {string} key */
@@ -2486,7 +2503,7 @@
         urlJob.cancel();
         /* another recording (chosen, imported, from the library): the playing one's session ends */
         if (P.driving && REC && REC.key !== key) dispose('stopped');
-        if (!REC || REC.key !== key) { openRec(key); P.pos = P.driving ? P.pos : 0; P.inMs = P.outMs = null; P.stopAt = 0; W && (W.marksSig = ''); }
+        if (!REC || REC.key !== key || REC.arr !== recArr(key)) { openRec(key); P.pos = P.driving ? P.pos : 0; P.inMs = P.outMs = null; P.stopAt = 0; W && (W.marksSig = ''); }
         ui();
     }
     /** @param {string} [key] */
@@ -2508,6 +2525,7 @@
         ui();
     }
     function close() {
+        deactivateView();
         cancelPendingSelection();
         libraryGeneration++;
         clearDeleteArm();
@@ -2765,6 +2783,13 @@
     };
     RS.open = open;
     RS.close = close;
+    RS.recordingEvicted = function (key) {
+        if (REC && REC.key === key && recArr(key) !== REC.arr) {
+            REC = null;
+            if (P.driving) dispose('stopped');
+            else P.playing = false;
+        }
+    };
     /* the library for scripts and the smoke test */
     RS.store = { list: libList, get: libGet, put: libPut, update: libUpdateMeta, remove: libDelete };
     RS.state = function () {

@@ -2372,11 +2372,8 @@
                  * fewer, hidden in the replay list anyway) is dropped first. */
                 var _lmPrevArena = window.temporaryRecordedProtocol;
                 if (_lmPrevArena && window.RecordedProtocol[_lmPrevArena] && window.RecordedProtocol[_lmPrevArena].length <= 10 &&
-                    _lmPrevArena !== legendmod.playingReplayServer) {
-                    var _lmPrevIdx = window.RecordedProtocolArenas.indexOf(_lmPrevArena);
-                    if (_lmPrevIdx !== -1) window.RecordedProtocolArenas.splice(_lmPrevIdx, 1);
-                    delete window.RecordedProtocol[_lmPrevArena];
-                    delete window.RecordedArenasSpecifications[_lmPrevArena];
+                    lmRecCanEvict(_lmPrevArena, true)) {
+                    lmRecDrop(_lmPrevArena, true);
                 }
                 /* Sigmally and Senpa: no recording (not in LM_REPLAY_PROTOCOLS: onMessage reads their
                  * packets, never handleMessage, which records and plays back). No slot either, so
@@ -2422,15 +2419,12 @@
                     var _lmOldIdx = -1;
                     for (var _lmJ = 0; _lmJ < window.RecordedProtocolArenas.length - 1; _lmJ++) {
                         var _lmJa = window.RecordedProtocolArenas[_lmJ];
-                        if (_lmJa !== legendmod.playingReplayServer && (!window.RecordedProtocol[_lmJa] || window.RecordedProtocol[_lmJa].length <= 10)) { _lmOldIdx = _lmJ; break; }
+                        if (lmRecCanEvict(_lmJa) && (!window.RecordedProtocol[_lmJa] || window.RecordedProtocol[_lmJa].length <= 10)) { _lmOldIdx = _lmJ; break; }
                     }
                     for (var _lmJ = 0; _lmOldIdx < 0 && _lmJ < window.RecordedProtocolArenas.length - 1; _lmJ++) {
-                        if (window.RecordedProtocolArenas[_lmJ] !== legendmod.playingReplayServer) { _lmOldIdx = _lmJ; break; }
+                        if (lmRecCanEvict(window.RecordedProtocolArenas[_lmJ])) { _lmOldIdx = _lmJ; break; }
                     }
-                    if (_lmOldIdx < 0) break;
-                    var _lmOldArena = window.RecordedProtocolArenas.splice(_lmOldIdx, 1)[0];
-                    delete window.RecordedProtocol[_lmOldArena];
-                    delete window.RecordedArenasSpecifications[_lmOldArena];
+                    if (_lmOldIdx < 0 || !lmRecDrop(window.RecordedProtocolArenas[_lmOldIdx])) break;
                 }
             } else {
                 /* a replay, practice, or an unrecorded connection: clear slot and Studio samples */

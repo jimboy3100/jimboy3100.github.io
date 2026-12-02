@@ -210,6 +210,17 @@ check('Objectives: three daily objectives and the form for own ones', !!rid('lm-
 rClick(rid('lm-rs-tab-games'));
 r.ctx.LMReplayStudio.run('view', 'coach');
 check('run("view", "coach") (the Coach toast) shows the Coach', rView.style.display === 'block' && rView.contains(rid('lm-analytics-overall')));
+const closedCoach=rid('lm-analytics-overall');
+r.ctx.LMReplayStudio.run('close');
+check('closed analytics view: host is deactivated',rView._lmAnView===null);
+E2.emit('spawn', { time: Date.now() - 5000, context: 'live' });
+E2.emit('massUpdate', { mass: 900, cells: 1, context: 'live' });
+E2.emit('death', { time: Date.now(), mass: 900, msAlive: 5000, context: 'live' });
+check('closed analytics view: a new match does not rebuild hidden controls',rid('lm-analytics-overall')===closedCoach);
+r.ctx.LMReplayStudio.run('view','coach');
+check('reopened analytics view: redraw resumes',rView._lmAnView==='coach'&&rid('lm-analytics-overall')!==closedCoach);
+rClick(walkAll(r.doc.body).find(n => n.tagName === 'BUTTON' && n.textContent === r.ctx.lmT('modules.replaystudio.player')));
+check('leaving analytics tab deactivates its host',rView._lmAnView===null);
 r.ctx.LMReplayStudio.run('close');
 
 /* --old: the window of the stats file from before the merge shows the same Dashboard and Heatmaps */

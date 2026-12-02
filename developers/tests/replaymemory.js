@@ -25,7 +25,7 @@ const overhead = /\nvar LM_REC_PKT_OVERHEAD = \d+;/.exec(src);
 if (!overhead) throw Error('LM_REC_PKT_OVERHEAD not found');
 const tokVars = /\nvar _lmTokGen = 0, _lmRecTokMemo = [^\n]*;/.exec(src);
 if (!tokVars) throw Error('_lmTokGen not found');
-vm.runInContext([overhead[0], tokVars[0], fn('_lmTokChanged'), fn('_lmRecTokenOk'), fn('lmRecRoom'), fn('lmRecByteBudget'), fn('lmRecPacketBytes'), fn('lmRecArrBytes'), fn('lmRecBudgetPlan'), fn('_lmTokenBoxValue'),
+vm.runInContext([overhead[0], tokVars[0], fn('_lmTokChanged'), fn('_lmRecTokenOk'), fn('lmRecRoom'), fn('lmRecByteBudget'), fn('lmRecPacketBytes'), fn('lmRecArrBytes'), fn('lmRecBudgetPlan'), fn('lmRecCanEvict'), fn('lmRecDrop'), fn('_lmTokenBoxValue'),
     block('window._lmRecM = function') + ';', block('window._lmRecEv = function') + ';', block('window._lmRecBudgetCheck = function') + ';',
     block('window._lmRecKeepLatest = function') + ';'].join('\n'), ctx);
 /* the packet recording branch and nick metadata writer, run on the same lifecycle flag */
@@ -139,6 +139,29 @@ C.defaultmapsettings.recordReplays = false;
 start('stillOn');
 for (let i = 0; i < 100; i++) C.recordPacket(pkt(100));
 check('no switch: an old saved recordReplays false still records, the previous game is freed', C.catholicCalculator === 100 && C._lmRecM() !== null && C.RecordedProtocolArenas.join() === 'stillOn');
+
+/* All eviction paths now share this owner. The previous short slot can
+ * be released at connection replacement, but saving/playing still win. */
+session(4096 * MiB);
+keep('watch',100);keep('save',100);keep('old',100);start('current');
+C.legendmod.playingReplayServer='watch';C.RecordedProtocol.save._lmSaving=true;
+const dropped=[];
+C.LMReplayStudio={recordingEvicted(k){dropped.push(k);}};
+check('eviction owner: current, playing and saving entries cannot be removed',
+  !C.lmRecDrop('current')&&!C.lmRecDrop('watch')&&!C.lmRecDrop('save')&&dropped.length===0);
+check('eviction owner: previous-slot permission does not override playing or saving',
+  !C.lmRecDrop('watch',true)&&!C.lmRecDrop('save',true));
+check('eviction owner: eligible removal clears list, packets, metadata and notifies Studio',
+  C.lmRecDrop('old')&&!C.RecordedProtocol.old&&!C.RecordedArenasSpecifications.old&&
+  C.RecordedProtocolArenas.join()==='watch,save,current'&&dropped.join()==='old');
+check('eviction owner: connection replacement can release previous short slot',
+  C.lmRecDrop('current',true)&&C.RecordedProtocolArenas.join()==='watch,save'&&dropped.join()==='old,current');
+C.LMReplayStudio={recordingEvicted(){throw Error('fixture');}};
+C.console.warn=()=>{};
+keep('another',100);
+check('eviction owner: UI callback exception cannot interrupt recording cleanup',
+  C.lmRecDrop('another')&&!C.RecordedProtocol.another);
+delete C.LMReplayStudio;
 
 /* ---- the budget: recordings opened from the library during a game count too ---- */
 session(10 * MiB);
