@@ -23,6 +23,35 @@
     /** server data: only a text or a number is shown @param {unknown} v */
     function _esc(v) { return typeof v === 'string' || typeof v === 'number' ? escapeHtml(v) : ''; }
 
+    /** @type {HTMLElement | null} */
+    var activeModal = null;
+    /** @type {number | null} */
+    var refreshTimer = null;
+    function cancelRefresh() {
+        if (refreshTimer !== null) clearTimeout(refreshTimer);
+        refreshTimer = null;
+    }
+
+    /** @param {HTMLElement | null} modal */
+    function releaseModal(modal) {
+        if (activeModal !== modal) return;
+        cancelRefresh();
+        if (window._friendsModalListener) {
+            document.removeEventListener('friendListUpdate', window._friendsModalListener);
+            window._friendsModalListener = null;
+        }
+        activeModal = null;
+    }
+
+    function resetFriends() {
+        window._friendListData = null;
+        var modal = activeModal;
+        releaseModal(modal);
+        if (modal) modal.remove();
+    }
+    document.addEventListener('accountDomainRuntimeReset', resetFriends);
+    document.addEventListener('logout', resetFriends);
+
     /** @param {any} data the friend list (server data) */
     function renderFriendsList(data) {
         var t = /** @type {() => Record<string, string>} */ (/** @type {Record<string, unknown>} */ (LM.theme).getModalTheme)();
@@ -31,8 +60,9 @@
         if (!content) return;
 
         /** @type {any[]} the friend records (server data) */
-        var friends = (data && data.friends) || [];
-        var totalOnline = (data && data.totalOnline) || 0;
+        var friends = Array.isArray(data && data.friends) ? (/** @type {unknown[]} */ (data.friends)).filter(function (f) { return f && typeof f === 'object'; }) : [];
+        var totalOnline = Math.max(0, Math.floor(Number(data && data.totalOnline) || 0));
+        if (!Number.isFinite(totalOnline)) totalOnline = 0;
 
         if (summary) {
             if (friends.length === 0) {
@@ -61,8 +91,13 @@
             var f = friends[i];
             var isOnline = (f.status === 1);
             var userId = f.userId || f.user_id || '';
+            userId = typeof userId === 'string' || typeof userId === 'number' ? String(userId) : '';
             var realm = f.realmInfo || f.realm_info || null;
             var avatarUrl = (realm && (realm.avatarUrl || realm.avatar_url)) || '';
+            try {
+                var parsedAvatar = new URL(String(avatarUrl));
+                avatarUrl = /^https?:$/.test(parsedAvatar.protocol) && !parsedAvatar.username && !parsedAvatar.password ? parsedAvatar.href : '';
+            } catch (e) { avatarUrl = ''; }
 
             var statusColor = isOnline ? '#4caf50' : '#666';
             var statusText = isOnline ? _ue('lmx.ui.online') : _ue('lmx.ui.offline');
@@ -86,7 +121,7 @@
             }
 
             var avatarHtml = avatarUrl
-                ? '<img src="' + _esc(avatarUrl) + '" style="width:40px;height:40px;border-radius:50%;border:2px solid ' + statusColor + ';object-fit:cover;" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';">' +
+                ? '<img src="' + _esc(avatarUrl) + '" referrerpolicy="no-referrer" style="width:40px;height:40px;border-radius:50%;border:2px solid ' + statusColor + ';object-fit:cover;" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';">' +
                   '<div style="display:none;width:40px;height:40px;border-radius:50%;border:2px solid ' + statusColor + ';background:rgba(255,255,255,0.08);align-items:center;justify-content:center;font-size:18px;">👤</div>'
                 : '<div style="width:40px;height:40px;border-radius:50%;border:2px solid ' + statusColor + ';background:rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:center;font-size:18px;">👤</div>';
 
@@ -109,6 +144,10 @@
     }
 
     function refreshFriendsList() {
+        var modal = activeModal;
+        if (!modal || document.getElementById('lm-friends-modal') !== modal) return;
+        cancelRefresh();
+        if (!/** @type {LmAuthApi} */ (LM.auth).isLoggedIn()) { resetFriends(); return; }
         var content = document.getElementById('lm-friends-content');
         var t = /** @type {() => Record<string, string>} */ (/** @type {Record<string, unknown>} */ (LM.theme).getModalTheme)();
         if (content && (!window._friendListData || !window._friendListData.friends || !window._friendListData.friends.length)) {
@@ -119,26 +158,30 @@
                 '</div>';
         }
 
-        if (window.application && typeof window.application.requestFriendListUpdate === 'function') {
-            if (window.application.requestFriendListUpdate() === false) {
-                renderFriendsList({ friends: [], totalOnline: 0 });
-                return;
+        var result = false;
+        try {
+            if (window.application && typeof window.application.requestFriendListUpdate === 'function') {
+                result = window.application.requestFriendListUpdate();
             }
-        } else if (window.core && window.core.proxyMobileData) {
-            try {
-                window.application.requestFriendListUpdate();
-            } catch (e) {
-                console.warn('[Friends] Could not request friend list:', e);
-            }
+        } catch (e) {
+            console.warn('[Friends] Could not request friend list:', e);
         }
 
-        setTimeout(function () {
-            var modal = document.getElementById('lm-friends-modal');
+        if (result === false) {
+            renderFriendsList({ friends: [], totalOnline: 0 });
+            return;
+        }
+        /* The canonical method replays the cached push synchronously. An optional
+         * asynchronous compatibility implementation gets one modal-owned timeout. */
+        if (!content || !content.querySelector('.spinner')) return;
+        var timer = setTimeout(function () {
+            if (refreshTimer !== timer) return;
+            refreshTimer = null;
+            if (activeModal !== modal || document.getElementById('lm-friends-modal') !== modal) return;
             var body = document.getElementById('lm-friends-content');
-            if (modal && body && body.querySelector('.spinner')) {
-                renderFriendsList({ friends: [], totalOnline: 0 });
-            }
+            if (body && body.querySelector('.spinner')) renderFriendsList({ friends: [], totalOnline: 0 });
         }, 5000);
+        refreshTimer = timer;
     }
 
     /** @param {string} realmId */
@@ -178,6 +221,7 @@
         }
 
         var t = /** @type {() => Record<string, string>} */ (/** @type {Record<string, unknown>} */ (LM.theme).getModalTheme)();
+        releaseModal(activeModal);
         var modal = /** @type {(id: string, zIndex?: number) => HTMLDivElement} */ (/** @type {Record<string, unknown>} */ (LM.ui).createModalOverlay)('lm-friends-modal', 1000000);
 
         modal.innerHTML =
@@ -203,15 +247,14 @@
 
         document.body.appendChild(modal);
 
-        if (window._friendsModalListener) {
-            document.removeEventListener('friendListUpdate', window._friendsModalListener);
-        }
-        window._friendsModalListener = /** @param {CustomEvent} e */ function (e) { renderFriendsList(e.detail); };
+        activeModal = modal;
+        window._friendsModalListener = /** @param {CustomEvent} e */ function (e) {
+            if (activeModal !== modal || document.getElementById('lm-friends-modal') !== modal) return;
+            if (!/** @type {LmAuthApi} */ (LM.auth).isLoggedIn()) { resetFriends(); return; }
+            cancelRefresh();
+            renderFriendsList(e.detail);
+        };
         document.addEventListener('friendListUpdate', window._friendsModalListener);
-
-        if (window._friendListData) {
-            renderFriendsList(window._friendListData);
-        }
         refreshFriendsList();
     }
 
@@ -219,10 +262,7 @@
         new MutationObserver(function (mutations) {
             mutations.forEach(function (m) {
                 m.removedNodes.forEach(function (node) {
-                    if (/** @type {Element} */ (node).id === 'lm-friends-modal' && window._friendsModalListener) {
-                        document.removeEventListener('friendListUpdate', window._friendsModalListener);
-                        window._friendsModalListener = null;
-                    }
+                    if (node === activeModal) releaseModal(activeModal);
                 });
             });
         }).observe(document.body, { childList: true });

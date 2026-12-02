@@ -19,10 +19,11 @@ const tiers = [['country', 1, 150], ['Fly', 1, 9], ['Wasp', 10, 19], ['Bat', 20,
 const colours = { fly: [1, 2, 3], wasp: [202, 143, 1], bat: [4, 5, 6], fox: [230, 90, 20] };
 const area = { innerHTML: '' };
 const el = () => ({ style: {}, setAttribute() {}, appendChild() {}, addEventListener() {}, remove() {} });
+const listeners = new Map();
 const ctx = {
     console: { log() { }, warn() { }, error() { } },
     location: { hostname: 'jimboy3100.github.io' },
-    document: { head: el(), body: el(), documentElement: el(), createElement: el, getElementById: (id) => (id === 'lm-leagues-content-area' ? area : null), querySelector: () => null, querySelectorAll: () => [], addEventListener() { } },
+    document: { head: el(), body: el(), documentElement: el(), createElement: el, getElementById: (id) => (id === 'lm-leagues-content-area' ? area : null), querySelector: () => null, querySelectorAll: () => [], addEventListener(name, fn) { if (!listeners.has(name)) listeners.set(name, []); listeners.get(name).push(fn); } },
     getAgarConfigIndex: () => ({ leagueTiers: tiers }),
     getAgarLeagueTierFromLevel(level) {
         const row = tiers.find((r) => r.leagueName !== 'country' && level >= r.levelFrom && level <= r.levelTo);
@@ -89,5 +90,60 @@ check('LG-1: getLeagueTierFromName reads the configured tier (any case, _league 
         ran && w._lmLeaguesResetAt === 0 && w._leagueCurrentUserIdentity === null, String(w._lmLeaguesResetAt));
 }
 
+/* A queued request belongs to the account and connection which created it. */
+{
+    let next = 0;
+    const pending = new Map(), callbacks = new Map(), sent = [];
+    const elements = new Map();
+    const modal = id => ({ remove() { elements.delete(id); } });
+    const open = id => elements.set(id, modal(id));
+    ctx.document.getElementById = id => elements.get(id) || null;
+    ctx.setTimeout = (fn, delay) => { const id = ++next; callbacks.set(id, fn); pending.set(id, delay); return id; };
+    ctx.clearTimeout = id => pending.delete(id);
+    ctx.clearInterval = ctx.clearTimeout;
+    const fire = id => { pending.delete(id); callbacks.get(id)(); };
+    ctx.requestLeaguesInfo = type => { sent.push(type); return true; };
+    ctx.legendmod = { socket: {}, _connectSeq: 1 };
+    ctx.agarioUID = 'account-a';
+    const current = 'lm-leagues-modal', last = 'lm-lastweek-modal';
+    open(current); open(last);
+    ctx._lmLastLeaguesRequestAt = Date.now();
+    const wait = ctx._lmSendLeaguesRequest(1), first = next;
+    check('league queue: same-context reopening reuses a single scheduled send',
+        wait > 0 && ctx._lmSendLeaguesRequest(1) > 0 && next === first && pending.size === 1);
+    ctx.legendmod._connectSeq++;
+    ctx._lmSendLeaguesRequest(1);
+    const second = next;
+    fire(first);
+    check('league queue: new generation replaces obsolete request, old callback cannot clear it',
+        second !== first && pending.has(second) && sent.length === 0 && !pending.has(first));
+    fire(second);
+    check('league queue: current request sends exactly once', sent.join(',') === '1');
+    ctx._lmSendLeaguesRequest(2);
+    const closed = next;
+    elements.delete(last); fire(closed);
+    check('league queue: closing last-week modal cancels its eventual send', sent.join(',') === '1');
+    open(last);
+    ctx._lmSendLeaguesRequest(2);
+    const old = next;
+    ctx.agarioUID = 'account-b'; fire(old);
+    check('league queue: old UID cannot send into new account', sent.join(',') === '1');
+    ctx._lmSendLeaguesRequest(1);
+    ctx._lmSendLeaguesRequest(2);
+    const ids = [...pending.keys()];
+    ctx._leaguesTimeoutTimer = ctx.setTimeout(() => {}, 100);
+    ctx._lastWeekTimeoutTimer = ctx.setTimeout(() => {}, 100);
+    ctx._lmLeaguesResetTimer = ctx.setTimeout(() => {}, 100);
+    ctx._leaguesModalToken = 7; ctx._lastWeekModalToken = 8;
+    (listeners.get('accountDomainRuntimeReset') || []).forEach(fn => fn({}));
+    check('league reset: closes both modals and cancels all owned timers',
+        !elements.has(current) && !elements.has(last) && pending.size === 0 &&
+        ctx._leaguesTimeoutTimer === null && ctx._lastWeekTimeoutTimer === null && ctx._lmLeaguesResetTimer === null);
+    check('league reset: invalidates both modal tokens and queued request reservations',
+        ctx._leaguesModalToken === 8 && ctx._lastWeekModalToken === 9 &&
+        Object.keys(ctx._lmLeaguesPending).length === 0 && ctx._leaguesRequestState === 'idle');
+    ids.forEach(fire);
+    check('league reset: already-delivered obsolete callbacks are inert', sent.join(',') === '1');
+}
 console.log(fail ? fail + ' failed' : 'all ok');
 process.exit(fail ? 1 : 0);

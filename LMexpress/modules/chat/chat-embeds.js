@@ -62,7 +62,7 @@
 
     /** @type {object | null} */
     var helloOperation = null;
-    /** @type {{timer?: number, hud: any, image: string, opacity: string} | null} */
+    /** @type {{timer?: number, hud: HTMLElement, image: string, opacity: string} | null} */
     var teamBanner = null;
 
     /** @param {any} toast @param {string} selector @param {() => void} action @param {boolean} [contextual] */
@@ -185,7 +185,7 @@
                 if (!hud.length) return;
                 if (teamBanner) clearTimeout(teamBanner.timer);
                 hud.css('background-image', 'url(" https://www.legendmod.ml/LMexpress/assets/icons/icogeneral.gif ")').css({ opacity: 0.8 });
-                /** @type {{timer?: number, hud: any, image: string, opacity: string}} */
+                /** @type {{timer?: number, hud: HTMLElement, image: string, opacity: string}} */
                 var banner = { hud: hud[0], image: hud.css('background-image'), opacity: hud.css('opacity') };
                 teamBanner = banner;
                 banner.timer = setTimeout(function () {

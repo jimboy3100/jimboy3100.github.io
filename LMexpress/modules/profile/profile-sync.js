@@ -240,8 +240,12 @@
     $(document).ready(function () {
         var revealFriendsBtnFromData = function () {
             var fl = window._friendListData;
-            if (fl && fl.friends && fl.friends.length) $('#lm-friends-btn').css('display', '');
+            var hasFriends = /** @type {LmAuthApi} */ (LM.auth).isLoggedIn() && fl && Array.isArray(fl.friends) && fl.friends.length;
+            $('#lm-friends-btn').css('display', hasFriends ? '' : 'none');
         };
+        var hideFriendsOnReset = function () { $('#lm-friends-btn').css('display', 'none'); };
+        document.addEventListener('logout', hideFriendsOnReset);
+        document.addEventListener('accountDomainRuntimeReset', hideFriendsOnReset);
 
         setTimeout(function () {
             initMenuButtons();
@@ -278,10 +282,7 @@
 
         if (!window._lmFriendsBtnRevealBound) {
             window._lmFriendsBtnRevealBound = true;
-            document.addEventListener('friendListUpdate', function (e) {
-                var d = e && /** @type {CustomEvent} */ (e).detail;
-                if (d && d.friends && d.friends.length) $('#lm-friends-btn').css('display', '');
-            });
+            document.addEventListener('friendListUpdate', revealFriendsBtnFromData);
         }
 
         $(document)
@@ -303,20 +304,14 @@
                     return false;
                 }
 
-                window.currentLeagueTab = 4;
-                window._requestedLeagueTab = 4;
-
                 if (typeof window.showLeaguesModal !== 'function') {
                     console.error('[LM] showLeaguesModal is unavailable.');
                     return false;
                 }
+                /* showLeaguesModal selects currentLeagueTab synchronously. */
+                window.currentLeagueTab = 4;
+                window._requestedLeagueTab = 4;
                 window.showLeaguesModal();
-
-                window.setTimeout(function () {
-                    var friendsTab = document.getElementById('lm-tab-4');
-                    if (friendsTab) friendsTab.click();
-                    else if (typeof window.switchLeagueTab === 'function') window.switchLeagueTab(4);
-                }, 0);
 
                 return false;
             });

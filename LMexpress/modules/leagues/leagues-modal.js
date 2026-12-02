@@ -674,6 +674,43 @@
     if (window._lmLastLeaguesRequestAt === undefined) {
         window._lmLastLeaguesRequestAt = 0;
     }
+    /** @type {Record<number, { timer: number, matches: () => boolean }>} */
+    var delayedLeagueTimers = {};
+
+    function captureLeagueContext() {
+        var game = window.legendmod;
+        var socket = game && game.socket;
+        var generation = game && game._connectSeq;
+        var uid = window.agarioUID;
+        return function () {
+            var current = window.legendmod;
+            return window.agarioUID === uid && current === game &&
+                (!current || (current.socket === socket && current._connectSeq === generation));
+        };
+    }
+    function resetLeagueUI() {
+        Object.keys(delayedLeagueTimers).forEach(function (key) {
+            clearTimeout(delayedLeagueTimers[Number(key)].timer);
+        });
+        delayedLeagueTimers = {};
+        window._lmLeaguesPending = {};
+        if (window._leaguesTimeoutTimer) clearTimeout(window._leaguesTimeoutTimer);
+        if (window._lastWeekTimeoutTimer) clearTimeout(window._lastWeekTimeoutTimer);
+        if (window._lmLeaguesResetTimer) clearInterval(window._lmLeaguesResetTimer);
+        window._leaguesTimeoutTimer = null;
+        window._lastWeekTimeoutTimer = null;
+        window._lmLeaguesResetTimer = null;
+        window._leaguesModalToken = (window._leaguesModalToken || 0) + 1;
+        window._lastWeekModalToken = (window._lastWeekModalToken || 0) + 1;
+        window._leaguesRequestState = 'idle';
+        ['lm-leagues-modal', 'lm-lastweek-modal'].forEach(function (id) {
+            var modal = document.getElementById(id);
+            if (modal) modal.remove();
+        });
+    }
+    document.addEventListener('accountDomainRuntimeReset', resetLeagueUI);
+    document.addEventListener('logout', resetLeagueUI);
+
     /** @param {number} requestType 1 current week, 2 last week @returns {number} */
     function _lmSendLeaguesRequest(requestType) {
         var cooldownMs = 5100;
@@ -701,7 +738,15 @@
          * the server's cooldown (one was silently dropped). */
         var pending = window._lmLeaguesPending || (window._lmLeaguesPending = {});
         if (pending[requestType]) {
-            return Math.max(1, pending[requestType] - now);
+            var existing = delayedLeagueTimers[requestType];
+            if (existing && existing.matches()) {
+                return Math.max(1, pending[requestType] - now);
+            }
+            /* Reopening after a connection/account change must not reuse a
+             * request which would be discarded when its old callback fires. */
+            if (existing) clearTimeout(existing.timer);
+            delete delayedLeagueTimers[requestType];
+            delete pending[requestType];
         }
         var waitMs = window._lmLastLeaguesRequestAt + cooldownMs - now;
         if (waitMs <= 0) {
@@ -713,8 +758,14 @@
         // Reserve the slot so a second queued request waits for this one.
         window._lmLastLeaguesRequestAt = now + waitMs;
         pending[requestType] = now + waitMs;
-        setTimeout(function() {
+        var queued = { timer: 0, matches: captureLeagueContext() };
+        queued.timer = setTimeout(function() {
+            if (delayedLeagueTimers[requestType] !== queued || window._lmLeaguesPending !== pending) return;
+            delete delayedLeagueTimers[requestType];
             delete pending[requestType];
+            if (!queued.matches()) return;
+            /* No queued request should outlive the UI that requested that week. */
+            if (!document.getElementById(requestType === 2 ? 'lm-lastweek-modal' : 'lm-leagues-modal')) return;
             try {
                 send();
             } catch (delayedLeaguesRequestError) {
@@ -724,6 +775,7 @@
                 );
             }
         }, waitMs);
+        delayedLeagueTimers[requestType] = queued;
         return waitMs;
     }
 
@@ -918,8 +970,15 @@
         /* League reset countdown (official "Resets in"): one 1 s timer while this window is open. */
         if (window._lmLeaguesResetTimer) clearInterval(window._lmLeaguesResetTimer);
         var resetTick = function () {
+            if (document.getElementById('lm-leagues-modal') !== modal) {
+                if (window._lmLeaguesResetTimer === resetTimer) {
+                    clearInterval(resetTimer);
+                    window._lmLeaguesResetTimer = null;
+                }
+                return;
+            }
             var el = document.getElementById('lm-leagues-reset');
-            if (!el) { clearInterval(window._lmLeaguesResetTimer); window._lmLeaguesResetTimer = null; return; }
+            if (!el) return;
             var secs = Math.floor(((Number(window._lmLeaguesResetAt) || 0) - Date.now()) / 1000);
             var span = '';
             if (secs >= 86400) span = _lmUR('lmx.ui.durDH', [Math.floor(secs / 86400), Math.floor(secs % 86400 / 3600)]);
@@ -929,8 +988,9 @@
             if (el.textContent !== txt) el.textContent = txt;
             el.style.display = txt ? '' : 'none';
         };
+        var resetTimer = setInterval(resetTick, 1000);
+        window._lmLeaguesResetTimer = resetTimer;
         resetTick();
-        window._lmLeaguesResetTimer = setInterval(resetTick, 1000);
 
         // Start a new current-week request generation for this modal.
         window._leaguesModalToken =
