@@ -538,6 +538,12 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
      */
     /** @param {unknown} [previousDomain] */
     window._clearAccountDomainRuntime = function (previousDomain) {
+        if (window.legendmod) {
+            window.legendmod._lmAccountResponseEpoch = (window.legendmod._lmAccountResponseEpoch || 0) + 1;
+        }
+        if (Array.isArray(window._lmPendingLeagueRequests)) window._lmPendingLeagueRequests.length = 0;
+        window.lastLeaguesPassUpdate = null;
+        window._lmUserGifts = null;
         /** @param {Record<string, any> | null | undefined} object any object of the account record */
         function clearObject(object) {
             if (!object || typeof object !== 'object') {
@@ -629,6 +635,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 ['inventory', false],
                 ['skins', false],
                 ['ownedSkins', true],
+                ['unapprovedSkins', true],
                 ['skinPieces', false],
                 ['potions', false],
                 ['potionsStatus', false],
@@ -642,7 +649,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 ['actionCounters', true],
                 ['statistics', false],
                 ['stats', false],
-                ['friends', true]
+                ['friends', true],
+                ['friendList', true]
             ].forEach(function (entry) {
                 /* entry: [key, arrayFallback] */
                 var key = /** @type {string} */ (entry[0]);

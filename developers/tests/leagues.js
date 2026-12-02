@@ -79,7 +79,12 @@ check('LG-1: getLeagueTierFromName reads the configured tier (any case, _league 
     const e = src.indexOf('\n    /* A real login session', a);
     if (a < 0 || e < 0) throw new Error('code not found: _clearAccountDomainRuntime');
     const stub = () => new Proxy(function () { }, { get: (t, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : stub()), apply: () => stub(), set: () => true });
-    const w = new Proxy({ _lmLeaguesResetAt: Date.now() + 3600e3, _leagueCurrentUserIdentity: { leagueName: 'Fox' } },
+    const user = { friendList: [{ userId: 'old-fixture' }], unapprovedSkins: ['old-skin'] };
+    const game = { user, _lmAccountResponseEpoch: 4 };
+    const requestRecords = [{ type: 1 }];
+    const w = new Proxy({ _lmLeaguesResetAt: Date.now() + 3600e3, _leagueCurrentUserIdentity: { leagueName: 'Fox' },
+        legendmod: game, application: { user }, _lmPendingLeagueRequests: requestRecords,
+        lastLeaguesPassUpdate: {}, _lmUserGifts: {} },
         { get: (t, k) => (k in t ? t[k] : stub()), set: (t, k, v) => { t[k] = v; return true; } });
     let ran = true;
     try {
@@ -88,6 +93,11 @@ check('LG-1: getLeagueTierFromName reads the configured tier (any case, _league 
     } catch (err) { ran = false; console.log('     ' + err.message); }
     check('LG-3: logout / domain reset clears the leagues "Resets in" time with the leagues caches',
         ran && w._lmLeaguesResetAt === 0 && w._leagueCurrentUserIdentity === null, String(w._lmLeaguesResetAt));
+    check('account reset: clears in-flight records and advances account epoch',
+        ran && requestRecords.length === 0 && game._lmAccountResponseEpoch === 5);
+    check('account reset: clears league pass, gifts, user friends and unapproved skins',
+        ran && w.lastLeaguesPassUpdate === null && w._lmUserGifts === null &&
+        user.friendList.length === 0 && user.unapprovedSkins.length === 0);
 }
 
 /* Deferred provider cleanup belongs to the identity that was reset. */
@@ -122,6 +132,56 @@ check('LG-1: getLeagueTierFromName reads the configured tier (any case, _league 
     w.master = { context: 'google', accessToken: 'replacement-fixture' };
     callback();
     check('provider cleanup: replacement master object is untouched', w.master.accessToken === 'replacement-fixture');
+}
+
+/* In-flight league records and deferred refreshes share the actual account guard. */
+{
+    const read = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
+    const pd = read('LMexpress/engine/core/world/packet-dispatcher.js');
+    const a = pd.indexOf('        _lmAccountResponseContext() {');
+    const b = pd.indexOf('        _lmProtoIapResponse(iap) {', a);
+    const actions = read('LMexpress/engine/core/agar-config/agar-actions.js');
+    const c = actions.indexOf('window._lmPendingLeagueRequests = [];');
+    const d = actions.indexOf('\n};', c) + 3;
+    if (a < 0 || b < a || c < 0 || d < c) throw new Error('account response helpers not found');
+    const w = { master: { authGeneration: 1 }, _lwAuth: { attemptId: 1 }, Date };
+    w.window = w;
+    let next = 0;
+    const timers = new Map();
+    w.setTimeout = (fn, delay) => { timers.set(++next, {fn, delay}); return next; };
+    vm.createContext(w);
+    // Browser globals cross the VM boundary as the context's own global proxy.
+    vm.runInContext('window.refreshSkinGrid = function(){ window.skinCalls = (window.skinCalls || 0) + (this === window ? 1 : 100); }; window.refreshDealsTab = function(){ window.dealCalls = (window.dealCalls || 0) + (this === window ? 1 : 100); };', w);
+    w.legendmod = vm.runInContext('({' + pd.slice(a,b).trim().replace(/,$/, '') + '})', w);
+    Object.assign(w.legendmod, { socket: {}, _connectSeq: 1, _lmAccountResponseEpoch: 0 });
+    vm.runInContext(actions.slice(c,d), w);
+    const take = w._lmTakePendingLeagueRequest, lm = w.legendmod;
+    take(0,1); take(0,2);
+    check('in-flight league queue: explicit type consumes matching record, FIFO preserves other week', take(2) === 2 && take() === 1 && take() === 0);
+    take(0,1); lm.socket = {}; take(0,2);
+    check('in-flight league queue: obsolete socket record discarded, new record retained', take() === 2 && take() === 0);
+    take(0,1); w.master.authGeneration++; take(0,2);
+    check('in-flight league queue: master authentication generation invalidates old record', take() === 2 && take() === 0);
+    take(0,1); lm._lmAccountResponseEpoch++;
+    check('in-flight league queue: account reset epoch invalidates untyped reply attribution', take() === 0);
+    take(0,1); w._lmPendingLeagueRequests[0].at -= 31000;
+    check('in-flight league queue: existing 30-second expiration retained', take() === 0);
+    lm._lmRefreshPurchaseUi(true);
+    check('purchase refresh: one timer preserves existing 500ms delay', timers.size === 1 && timers.get(next).delay === 500);
+    timers.get(next).fn(); timers.clear();
+    check('purchase refresh: both callbacks run with window receiver', w.skinCalls === 1 && w.dealCalls === 1);
+    lm._lmRefreshPurchaseUi(false); lm._lmAccountResponseEpoch++; timers.get(next).fn(); timers.clear();
+    check('purchase refresh: account reset rejects obsolete callback', w.skinCalls === 1 && w.dealCalls === 1);
+    lm._lmRefreshPurchaseUi(true,false); timers.get(next).fn(); timers.clear();
+    check('purchase refresh: skin-only mode does not refresh deals', w.skinCalls === 2 && w.dealCalls === 1);
+    lm._lmRefreshPurchaseUi(true); w._lwAuth.attemptId++; timers.get(next).fn(); timers.clear();
+    check('purchase refresh: provider attempt invalidates both callbacks', w.skinCalls === 2 && w.dealCalls === 1);
+    lm._lmRefreshPurchaseUi(true); lm._connectSeq++; timers.get(next).fn(); timers.clear();
+    check('purchase refresh: connection generation invalidates both callbacks', w.skinCalls === 2 && w.dealCalls === 1);
+    vm.runInContext('window.refreshSkinGrid = function(){ throw new Error("fixture"); };', w);
+    lm._lmRefreshPurchaseUi(true); let threw = false;
+    try { timers.get(next).fn(); } catch (_) { threw = true; }
+    check('purchase refresh: skin failure does not suppress deals callback', threw && w.dealCalls === 2);
 }
 
 /* A queued request belongs to the account and connection which created it. */

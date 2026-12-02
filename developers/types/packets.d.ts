@@ -69,7 +69,9 @@ interface LmConnection {
     /* the product updates of a protobuf message (the wallet items among them) */
     updateProducts(prod: ArrayLike<LmProtoFields> | null | undefined): void;
     _lmProtoStillCurrent(seq: number, sock: unknown, epoch: number): boolean;
-    _lmRefreshPurchaseUi(withSkins: boolean): void;
+    _lmAccountResponseEpoch?: number;
+    _lmAccountResponseContext(): () => boolean;
+    _lmRefreshPurchaseUi(withSkins: boolean, withDeals?: boolean): void;
     _lmProtoIapResponse(iap: LmProtoFields | null | undefined): void;
     _lmProtoWalletUpdate(wu: LmProtoFields | null | undefined): void;
     _lmProtoPurchaseWallet(pwu: LmProtoFields | null | undefined): void;

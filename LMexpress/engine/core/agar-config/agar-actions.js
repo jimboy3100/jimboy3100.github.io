@@ -876,15 +876,19 @@ function decodeMobileData(data) {
  *   _lmTakePendingLeagueRequest()         -> remove and return the oldest (0 if none)
  * Entries older than 30 s were never answered and are dropped.
  */
-/** @type {Array<{ type: number, at: number }>} */
+/** @type {Array<{ type: number, at: number, current: () => boolean }>} */
 window._lmPendingLeagueRequests = [];
 /** @param {number} [type] @param {number} [queueType] @returns {number} */
 window._lmTakePendingLeagueRequest = function (type, queueType) {
     var list = window._lmPendingLeagueRequests;
     var now = Date.now();
-    while (list.length && now - list[0].at > 30000) list.shift();
+    for (var i = list.length - 1; i >= 0; i--) {
+        if (now - list[i].at > 30000 || !list[i].current()) list.splice(i, 1);
+    }
     if (queueType) {
-        list.push({ type: queueType, at: now });
+        var owner = window.legendmod;
+        if (!owner || typeof owner._lmAccountResponseContext !== 'function') return 0;
+        list.push({ type: queueType, at: now, current: owner._lmAccountResponseContext() });
         return queueType;
     }
     if (type === 1 || type === 2) {
@@ -893,7 +897,7 @@ window._lmTakePendingLeagueRequest = function (type, queueType) {
         }
         return type;
     }
-    return list.length ? (/** @type {{ type: number, at: number }} */ (list.shift())).type : 0;
+    return list.length ? (/** @type {{ type: number, at: number, current: () => boolean }} */ (list.shift())).type : 0;
 };
 
 /** @param {Uint8Array | ArrayBuffer} bytes @returns {Promise<LmProtoFields>} */

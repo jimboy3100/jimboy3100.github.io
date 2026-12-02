@@ -2543,11 +2543,21 @@
                 var inflateSeq = this._connectSeq || 0;
                 var inflateSock = this.socket;
                 var inflateEpoch = this._lmProtoEpoch || 0;
+                var accountStillCurrent = this._lmAccountResponseContext();
                 /* the protocol inventory's session when the inflation began (undefined: off) */
                 var inflateAudit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
                 window.decodeCompressedMobileData(response.compressedData).then(/** @param {LmProtoMessage | null | undefined} req the inflated message */ function (req) {
                     if (!selfLM._lmProtoStillCurrent || !selfLM._lmProtoStillCurrent(inflateSeq, inflateSock, inflateEpoch)) return;
                     if (!req) return;
+                    /* Mixed gameplay packets (e.g. game over) still belong to the
+                     * live connection. Only the account-only responses below are
+                     * invalidated by an account transition on the same socket. */
+                    if (!accountStillCurrent() && [11, 22, 71, 74, 75, 76, 78, 81, 83,
+                        101, 103, 104, 105, 111, 113, 115, 116, 118, 121, 123, 125,
+                        131, 132, 147, 151, 152, 170, 184, 186, 220, 1081].includes(req.type)) {
+                        window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                        return;
+                    }
                     selfLM.unpackageMessage({ contentType: 1, uncompressedData: req, _lmAuditEpoch: inflateAudit });
                 }).catch(/** @param {unknown} inflateErr */ function (inflateErr) {
                     if (!selfLM._lmProtoStillCurrent || !selfLM._lmProtoStillCurrent(inflateSeq, inflateSock, inflateEpoch)) return;
@@ -3595,8 +3605,7 @@
                                 var _lmNext = te.userTimedEvent ? Math.floor((te.userTimedEvent.nextAvailableInSeconds || 0) / 60) : 0;
                                 toastr.success(_lmG2Tag('reward') + _lmTH('rewardCollected', '') + (_lmNext > 0 ? ' ' + _lmTH('nextInMin', '').replace('{0}', _lmNext) : ''));
                             }
-                            if (window.refreshSkinGrid) setTimeout(window.refreshSkinGrid, 500);
-                            if (window.refreshDealsTab) setTimeout(window.refreshDealsTab, 500);
+                            this._lmRefreshPurchaseUi(true);
                         }
                     } catch (teErr) {
                         console.warn("[LM] Error parsing timed event response:", teErr);
@@ -3637,7 +3646,7 @@
                                 var expMins = Math.floor(newBoostSecs / 60);
                                 toastr.success(_lmG2Tag('server') + _lmTH('boostActivated', '') + ' &#x1F680; ' + _lmTH('expiresInMin', '').replace('{0}', expMins));
                             }
-                            if (window.refreshDealsTab) setTimeout(window.refreshDealsTab, 500);
+                            this._lmRefreshPurchaseUi(false);
                         }
                     } catch (baErr) {
                         console.warn("[LM] Error parsing boost response:", baErr);
@@ -3664,7 +3673,7 @@
                             } else if (qa.userQuest) {
                                 this.displayActiveQuests([qa.userQuest]);
                             }
-                            if (window.refreshDealsTab) setTimeout(window.refreshDealsTab, 500);
+                            this._lmRefreshPurchaseUi(false);
                         }
                     } catch (qaErr) {
                         console.warn("[LM] Error parsing quest response:", qaErr);
@@ -3866,7 +3875,7 @@
                                     console.warn('[LM] Potion reward event error:', rewardEvtErr);
                                 }
                             }
-                            if (window.refreshDealsTab) setTimeout(window.refreshDealsTab, 500);
+                            this._lmRefreshPurchaseUi(false);
                         }
                     } catch (openPErr) {
                         console.warn("[LM] Error parsing open potion response:", openPErr);
@@ -3894,16 +3903,17 @@
                     try {
                         var lr = r.uncompressedData.userLeaguesInfoResponseField;
                         if (lr) {
-                            try { window._lmNoteLeaguesReset(lr.userLeaguesInfo); } catch (e) { }
                             var responseRequestType = Number(lr.leagueRequestType);
                             if (responseRequestType === 1 || responseRequestType === 2) {
                                 window._lmTakePendingLeagueRequest(responseRequestType);
                             } else {
                                 /* Missing in the reply (decodes as 0): this is the answer to the
                                  * oldest pending request. Dropping it left "Please wait..." forever. */
-                                responseRequestType = window._lmTakePendingLeagueRequest() || Number(window._leaguesRequestType) || 1;
+                                responseRequestType = window._lmTakePendingLeagueRequest();
+                                if (!responseRequestType) break;
                                 lr.leagueRequestType = responseRequestType;
                             }
+                            try { window._lmNoteLeaguesReset(lr.userLeaguesInfo); } catch (e) { }
                             console.log("[LM] Leagues response for " + (responseRequestType === 2 ? "last week" : "this week") +
                                 ": league " + ((lr.league || []).length) + ", country " + ((lr.country || []).length) +
                                 ", world " + ((lr.world || []).length) + ", friends " + ((lr.friends || []).length) + " rows");
@@ -4424,7 +4434,7 @@
                             toastr.info(_lmG2Tag('server') + lmT('game2.skinDeleted'));
                         }
                         try { this.createSkinsHTML(); } catch (e) { }
-                        if (window.refreshSkinGrid) setTimeout(window.refreshSkinGrid, 500);
+                        this._lmRefreshPurchaseUi(true, false);
                         // Clear delete timeout
                         if (window._deleteTimeout) { clearTimeout(window._deleteTimeout); window._deleteTimeout = null; }
                     } catch (sdErr) {
@@ -4464,8 +4474,7 @@
                                 this.updateProducts(rlr.productUpdates);
                                 toastr.success(_lmG2Tag('server') + lmT('game2.rewardLinkOk', [rlr.productUpdates.length]));
                                 try { this.createSkinsHTML(); } catch (e) { }
-                                if (window.refreshSkinGrid) setTimeout(window.refreshSkinGrid, 500);
-                                if (window.refreshDealsTab) setTimeout(window.refreshDealsTab, 500);
+                                this._lmRefreshPurchaseUi(true);
                             } else {
                                 toastr.info(_lmG2Tag('server') + lmT('game2.rewardLinkEmpty'));
                             }
@@ -4585,10 +4594,32 @@
             }
             return true;
         },
-        /* #80 C2: extracted purchase / wallet UI refresh & opcode 74/75/76/78 handlers */
-        _lmRefreshPurchaseUi(withSkins) {
-            if (withSkins && window.refreshSkinGrid) setTimeout(window.refreshSkinGrid, 500);
-            if (window.refreshDealsTab) setTimeout(window.refreshDealsTab, 500);
+        /* Account transitions can happen without a replacement game socket.
+         * Capture at a request/async boundary, not in the world update loop.
+         * Do not compare agarioUID: initial login legitimately fills it in. */
+        _lmAccountResponseContext() {
+            var owner = this, socket = this.socket, seq = this._connectSeq || 0;
+            var resetEpoch = this._lmAccountResponseEpoch || 0;
+            var main = window.legendmod, master = window.master, authGen = master && master.authGeneration;
+            var attempt = window._lwAuth && window._lwAuth.attemptId;
+            return function () {
+                return window.legendmod === main && owner.socket === socket && (owner._connectSeq || 0) === seq &&
+                    (owner._lmAccountResponseEpoch || 0) === resetEpoch &&
+                    window.master === master && (!master || master.authGeneration === authGen) &&
+                    (window._lwAuth && window._lwAuth.attemptId) === attempt;
+            };
+        },
+        /* #80 C2: purchase / wallet UI refresh, with account ownership. */
+        _lmRefreshPurchaseUi(withSkins, withDeals) {
+            var skins = withSkins && window.refreshSkinGrid;
+            var deals = withDeals !== false && window.refreshDealsTab;
+            if (!skins && !deals) return;
+            var current = this._lmAccountResponseContext();
+            setTimeout(function () {
+                if (!current()) return;
+                try { if (skins) skins.call(window); }
+                finally { if (deals && current()) deals.call(window); }
+            }, 500);
         },
         _lmProtoIapResponse(iap) {
             try {
