@@ -449,7 +449,7 @@ const v4nc = (function () {
     while ((m = re.exec(v4nc))) literal.push(m.index);
     /* the replay events are emitted through one helper by variable name: var name = ... 'replayStart' ...;
      * if (!window.LMEvents._has(name)) return; ... window.LMEvents.emit(name, */
-    const helper = /var name = ([^;\n]*);\s*if \(!window\.LMEvents\._has\(name\)\) return;[\s\S]{0,400}window\.LMEvents\.emit\(name,/.exec(v4nc);
+    const helper = /var name = ([^;\n]*);\s*if \(!window\.LMEvents\._has\(name\)\)\s+return;[\s\S]{0,400}window\.LMEvents\.emit\(name,/.exec(v4nc);
     const viaHelper = (name === 'replayStart' || name === 'replayStop') && !!helper && helper[1].indexOf("'" + name + "'") !== -1;
     check(name + ': emitted', literal.length > 0 || viaHelper);
     const guarded = literal.every(function (i) {

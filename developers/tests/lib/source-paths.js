@@ -143,7 +143,8 @@ function buildEngineCore(root) {
             const obj = objMatch[1];
             let body = txt.slice(braceNl + 2);
             if (obj === 'core') {
-                const closeAt = need(body.indexOf('\n    });\n\n    window.thelegendmodproject = function thelegendmodproject() {'), rel, 'the close of core before window.thelegendmodproject');
+                const closeM = /\n    \}\);\n+    window\.thelegendmodproject = function thelegendmodproject\(\) \{/.exec(body);
+                const closeAt = need(closeM ? closeM.index : -1, rel, 'the close of core before window.thelegendmodproject');
                 const objBody = body.slice(0, closeAt);
                 let tail = body.slice(closeAt + '\n    });'.length);
                 tail = tail.replace('window.thelegendmodproject = function thelegendmodproject() {', 'function thelegendmodproject() {');
@@ -219,10 +220,13 @@ function buildEngineCore(root) {
             const expEnd = need(txt.indexOf('    window.resetonkeydown = resetonkeydown;\n', expStart), rel, 'window.resetonkeydown = resetonkeydown; after window.spectateBlind');
             txt = txt.slice(0, expStart) + txt.slice(expEnd + '    window.resetonkeydown = resetonkeydown;\n'.length);
             const initBlockStart = need(txt.indexOf("    /** @type {'idle' | 'starting' | 'failed'} */\n    var inputInit = 'idle';\n"), rel, 'inputInit state before _lmInitInputHandlers');
-            const initBlockEnd = need(txt.indexOf('\n    window.onmousedown = function (event) {', initBlockStart), rel, 'window.onmousedown = function (event) { after _lmInitInputHandlers');
+            const mMouseDown = /\n *window\.onmousedown = function \(event\) \{/.exec(txt.slice(initBlockStart));
+            const initBlockEnd = need(mMouseDown ? initBlockStart + mMouseDown.index : -1, rel, 'window.onmousedown = function (event) { after _lmInitInputHandlers');
             txt = txt.slice(0, initBlockStart) + txt.slice(initBlockEnd + 1);
-            const endFnStart = need(txt.indexOf('\n        window._lmInputHandlersBound = true;\n'), rel, 'the post-spectateBlind close of _lmInitInputHandlers');
-            const endFnEnd = need(txt.indexOf('\n\n    window.changeHistory', endFnStart), rel, 'window.changeHistory after _lmInitInputHandlers');
+            const mBound = /\n *window\._lmInputHandlersBound = true;\n/.exec(txt);
+            const endFnStart = need(mBound ? mBound.index : -1, rel, 'the post-spectateBlind close of _lmInitInputHandlers');
+            const mChg = /\n+ *window\.changeHistory\b/.exec(txt.slice(endFnStart));
+            const endFnEnd = need(mChg ? endFnStart + mChg.index : -1, rel, 'window.changeHistory after _lmInitInputHandlers');
             txt = txt.slice(0, endFnStart) + txt.slice(endFnEnd);
             const flagAt = need(txt.lastIndexOf('\n    window._lmCore_input_handlers'), rel, 'its window._lmCore_input_handlers flag');
             txt = txt.slice(0, flagAt);

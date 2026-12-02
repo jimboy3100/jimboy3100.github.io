@@ -684,6 +684,102 @@
     {
       "source": "LMexpress/engine/core/render/render-pixi-cells.ts",
       "output": "LMexpress/engine/core/render/render-pixi-cells.js"
+    },
+    {
+      "source": "LMexpress/bannedUID.ts",
+      "output": "LMexpress/bannedUID.js"
+    },
+    {
+      "source": "LMexpress/engine/core/agar-config/agar-auth.ts",
+      "output": "LMexpress/engine/core/agar-config/agar-auth.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-chat-upload.ts",
+      "output": "LMexpress/engine/core/app/app-chat-upload.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-skins.ts",
+      "output": "LMexpress/engine/core/app/app-skins.js"
+    },
+    {
+      "source": "LMexpress/engine/core/boot/core-init.ts",
+      "output": "LMexpress/engine/core/boot/core-init.js"
+    },
+    {
+      "source": "LMexpress/engine/core/boot/runtime-globals.ts",
+      "output": "LMexpress/engine/core/boot/runtime-globals.js"
+    },
+    {
+      "source": "LMexpress/engine/core/input/input-handlers.ts",
+      "output": "LMexpress/engine/core/input/input-handlers.js"
+    },
+    {
+      "source": "LMexpress/engine/core/replay/replay-runtime.ts",
+      "output": "LMexpress/engine/core/replay/replay-runtime.js"
+    },
+    {
+      "source": "LMexpress/engine/core/ui/team-panels.ts",
+      "output": "LMexpress/engine/core/ui/team-panels.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/economy-handlers.ts",
+      "output": "LMexpress/engine/core/world/economy-handlers.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/packet-dispatcher.ts",
+      "output": "LMexpress/engine/core/world/packet-dispatcher.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/world-cell-updates.ts",
+      "output": "LMexpress/engine/core/world/world-cell-updates.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/ws-client.ts",
+      "output": "LMexpress/engine/core/world/ws-client.js"
+    },
+    {
+      "source": "LMexpress/engine/master/master-oauth.ts",
+      "output": "LMexpress/engine/master/master-oauth.js"
+    },
+    {
+      "source": "LMexpress/engine/ogario.v4.static.ts",
+      "output": "LMexpress/engine/ogario.v4.static.js"
+    },
+    {
+      "source": "LMexpress/engine/spect.ts",
+      "output": "LMexpress/engine/spect.js"
+    },
+    {
+      "source": "LMexpress/modules/deathrecap.ts",
+      "output": "LMexpress/modules/deathrecap.js"
+    },
+    {
+      "source": "LMexpress/modules/lab.ts",
+      "output": "LMexpress/modules/lab.js"
+    },
+    {
+      "source": "LMexpress/modules/plugins.ts",
+      "output": "LMexpress/modules/plugins.js"
+    },
+    {
+      "source": "LMexpress/modules/social/friends.ts",
+      "output": "LMexpress/modules/social/friends.js"
+    },
+    {
+      "source": "LMexpress/utils/rotating500images.ts",
+      "output": "LMexpress/utils/rotating500images.js"
+    },
+    {
+      "source": "LMmobile/LMmobile.ts",
+      "output": "LMmobile/LMmobile.js"
+    },
+    {
+      "source": "LMexpress/modules/practice-sim.ts",
+      "output": "LMexpress/modules/practice-sim.js"
+    },
+    {
+      "source": "LMexpress/utils/BleedingMod.ts",
+      "output": "LMexpress/utils/BleedingMod.js"
     }
   ]
 }

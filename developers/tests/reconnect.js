@@ -1184,7 +1184,8 @@ pending.push((async function () {
             wsObj._reconnStabilityTimer === null && cleared.includes(987));
 
         /* EL -> direct agar.io switch preserves _lmDirectGen & _lmDirectWs across window.logout() */
-        const connectPrefix = cut(wsSrc, '        connect(t) {', '            if (_nextDomain) this._lmLastAccountDomain = _nextDomain;') +
+        const stopMark = (/\n[ \t]*if \(_nextDomain\)\s+this\._lmLastAccountDomain = _nextDomain;/.exec(wsSrc) || [])[0];
+        const connectPrefix = cut(wsSrc, '        connect(t) {', stopMark || 'if (_nextDomain)') +
             '\n            this.ws = t; this.serverType = _earlyType; }\n';
         const h = createMasterHarness();
         h.m.region = 'EU-London';
@@ -1433,7 +1434,7 @@ pending.push((async function () {
             gate({ serverType: 'private' }) === 'wait' && gate({ serverType: 'agario' }) === 'skip');
         const beacon = pdSrc.slice(pdSrc.indexOf('data.getUint8(1) === 0x4C && data.getUint8(2) === 0x57'));
         check('SEC-2: the LW beacon re-sends no login (gplusRelogin / master.login) on a non Expanding Land host',
-            /if \(this\._lmElTokenHost !== true\) \{[^}]*\} else if \(window\._lwAuth[\s\S]{0,300}window\.gplusRelogin\(\);\s*\} else if \(window\.master && window\.master\.login\)/.test(beacon));
+            /if \(this\._lmElTokenHost !== true\) \{[^}]*\}\s*else if \(window\._lwAuth[\s\S]{0,300}window\.gplusRelogin\(\);\s*\}\s*else if \(window\.master && window\.master\.login\)/.test(beacon));
 
         /* 21. AI-14: ?sip= query / subdomain spoofing resistance in ws-client.js and app-menu.js */
         const spoofEarly = {

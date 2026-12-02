@@ -1355,7 +1355,7 @@
                 if ($('#' + e).empty().addClass('default'), t && 0 !== t.length) {
                     //console.log("stage 1 images/videos: " + t);
                     var app = this;
-                    var o = new Video();
+                    var o = new (/** @type {typeof Video & { new(): Video }} */ (Video))();
                     o.crossOrigin = 'anonymous';
                     o.referrerPolicy = 'no-referrer';
                     o.referrer = 'no-referrer';

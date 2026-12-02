@@ -1,0 +1,323 @@
+// @ts-check
+/* replay-runtime.js — Replay playback controller, seek/pause/bar, and timeline helpers.
+ * Extracted from LMexpress/engine/ogario.v4.js (L93597-L93833).
+ */
+
+
+/* An empty world before a replay starts (also used by Replay Studio to seek back). */
+function lmReplayResetWorld() {
+    /* the skins map stays: a seek back keeps the recording's skins, and the live recording's game
+     * info gets no entry (the server change before the replay saved and emptied it already) */
+    application.flushData(true)
+    legendmod.indexedCells = {}
+    legendmod.cells = []
+    legendmod.removedCells = []
+    legendmod.food = []
+    if (typeof lmObsResetAll === 'function') lmObsResetAll()
+    legendmod.viruses = []
+    legendmod.cellcolors = Object.create(null)
+    legendmod.playerCells = []
+    legendmod.playerCellIDs = []
+    if (legendmod._playerCellIDSet) legendmod._playerCellIDSet.clear();
+    legendmod.playerCellsMulti = []
+    /* the cells come again from the first packet: none is known any more (as a ClearAll does) */
+    if (legendmod._lmCellIdentity) legendmod._lmCellIdentity.clear();
+    /* the ghost list's board rows were of the world before (a seek puts back an older board and
+     * list): no ghost is anybody's until the next list (lmGhostRowLevel 0) */
+    legendmod._lmGhostRows = null;
+    /* AP-01: a compressed 102 message still inflating belongs to the world before (onMobileData
+     * checks the epoch it started in): its reply is dropped instead of changing the reset world */
+    legendmod._lmProtoEpoch = (legendmod._lmProtoEpoch || 0) + 1;
+    /* the merge timing of the world before (a seek, also to the same time, rebuilds it quietly
+     * from the packets; the readers already see the new epoch as unknown) */
+    if (window.MergeTimerController && typeof window.MergeTimerController.reset === 'function') window.MergeTimerController.reset();
+    /* AP-04: the opcode-242 server clock was the world before's (a seek handles the recording's
+     * 242 again; readers treat null as no anchor and the 242 handler makes a new one) */
+    legendmod._lmServerClock = null;
+    /* the Expanding Land map event (zone, map deformation) of the world before, as connect() ends
+     * it: a seek handles the recording's opcode 200 again (Replay Studio carries mapEvent across a
+     * "clear all" checkpoint) */
+    if (typeof legendmod._lmResetMapEvent === 'function') legendmod._lmResetMapEvent();
+}
+window.lmReplayResetWorld = lmReplayResetWorld;
+/* AP-04: the recording's time (ms) at the playback position: the packet being handled
+ * (window._lmRpAt, set by Replay Studio's handle) or else the last one handled
+ * (playingReplayRecord: packets handled). The times are the recording's own (the Studio's
+ * sidecar times, or those of a recording made in this visit, ._lm.t). null outside a replay or
+ * when the recording has no time for that packet: lmNativeServerNow then gives no server time. */
+/**
+ * @param {LmConnection | null | undefined} lm
+ * @returns {number | null}
+ */
+function lmReplayClockMs(lm: LmConnection | null | undefined): number | null {
+    if (!lm || typeof lm.ws !== 'string' || lm.ws.indexOf('imsolo.pro.replay') === -1) return null;
+    var arr = lm.playingReplayServer && window.RecordedProtocol ? window.RecordedProtocol[lm.playingReplayServer] : null;
+    if (!arr) return null;
+    var side = arr._lmSide, t = side && side.t && side.t.length ? side.t : arr._lm && arr._lm.t;
+    if (!t) return null;
+    var at = typeof window._lmRpAt === 'number' && window._lmRpAt >= 0 ? window._lmRpAt : (lm.playingReplayRecord | 0) - 1;
+    var v = at >= 0 ? t[at] : undefined;
+    return typeof v === 'number' && isFinite(v) ? v : null;
+}
+window.lmReplayClockMs = lmReplayClockMs;
+/* Replay Studio (LMexpress/modules/replaystudio.js seekTo) rebuilds a seek or a step backwards by
+ * handling the recording's packets again. While it does, window._lmReplayQuiet is set and the
+ * packets change only the world: no sounds (playSound), LMEvents, toasts (the Studio puts a silent
+ * toastr in place meanwhile), death recap eats (deathrecap.js), spawn / death / respawn handling,
+ * menu, Game Over card, death effects or restart reconnect. 2: the chat lines of this packet are
+ * still in the chat box, so displayChatMessage adds none. Every chat line of a replay packet keeps
+ * its session (window._lmRpSess) and packet (window._lmRpAt); seeking back to packet from takes
+ * the lines of that packet and later ones out of the chat box and the chat histories, so the chat
+ * shows the lines up to the replayed moment, each once. */
+/**
+ * @param {unknown} sess the session (window._lmRpSess) the lines were stamped with
+ * @param {number} from
+ */
+function lmReplayChatCut(sess: unknown, from: number) {
+    /** @param {{ rp?: unknown, rpi: number } | null | undefined} e a chat history entry (rpi is there whenever rp is: e.rp === sess is checked first) */
+    var mine = function (e: { rp?: unknown, rpi: number } | null | undefined) { return e && e.rp === sess && e.rpi >= from; };
+    var app = window.application, cut = 0;
+    [app && app.chatHistory, app && app.commandHistory].forEach(/** @param {{ rp?: unknown, rpi: number }[] | null | undefined} h */ function (h: { rp?: unknown, rpi: number }[] | null | undefined) {
+        if (!h) return;
+        for (var i = h.length - 1; i >= 0; i--) if (mine(h[i])) h.splice(i, 1);
+    });
+    var box = document.getElementById('chat-box'), kids = box && box.children;
+    for (var k = kids ? kids.length - 1 : -1; k >= 0; k--) {
+        /* kids is set while k >= 0 (k starts at -1 without it), and kids are box's children */
+        var el = /** @type {HTMLCollection} */ ((kids) as HTMLCollection)[k];
+        if (el.getAttribute && el.getAttribute('data-lm-rp') === String(sess) && +/** @type {string} a line with data-lm-rp (checked first) has data-lm-rpi too */ ((el.getAttribute('data-lm-rpi')) as string) >= from) { /** @type {HTMLElement} */ ((box) as HTMLElement).removeChild(el); cut++; }
+    }
+    if (cut && window.jQuery) { try { $('#chat-box').perfectScrollbar('update'); } catch (e) { } }
+    return cut;
+}
+window.lmReplayChatCut = lmReplayChatCut;
+/* LMEvents 'replayStart' / 'replayStop': once per replay (seeking restarts the playback
+ * without a new event); the data is built only while a script listens. start: the packet
+ * the playback starts at (Replay Studio passes it). */
+/**
+ * @param {boolean} on
+ * @param {string} [reason]
+ * @param {number | string} [start]
+ */
+function _lmEvReplay(on: boolean, reason?: string, start?: number | string) {
+    if (!!window._lmEvReplayOn === on) return;
+    window._lmEvReplayOn = on;
+    var name = on ? 'replayStart' : 'replayStop';
+    if (!window.LMEvents._has(name)) return;
+    if (on) {
+        var rec = window.RecordedProtocol && window.legendmod && window.RecordedProtocol[window.legendmod.playingReplayServer];
+        window.LMEvents.emit(name, { packets: rec && rec.length ? Math.max(0, rec.length - 2) : 0, start: Math.max(0, parseInt(/** @type {string} parseInt makes a number a string itself */ ((start) as string), 10) || 0) });
+    } else window.LMEvents.emit(name, { reason: String(reason || 'stopped') });
+}
+window._lmEvReplay = _lmEvReplay;
+/* Replay packets are read as the server they were recorded on sends them (legendmod.serverType).
+ * The replay URL imsolo.pro.replay made every replay Imsolo, so agar.io cell updates were read
+ * with the MultiOgar layout (flag 0x80 = cell type + party code instead of the extended flags
+ * byte) and food/ejected cells broke them. New recordings store the type (._lm.p, written to
+ * files and the Replay Studio library as the Studio data's p); for older ones it is guessed from
+ * the key (that server's token, or the file name, which a renamed file fools).
+ * Sigmally and Senpa are not in it: onMessage reads their packets, never handleMessage, which
+ * records them (packet-dispatcher.js) and plays them back (Replay Studio), so replayfunctions opens
+ * no recording there (LmUnrecordedServerType). */
+/** @type {readonly LmReplayProtocol[]} */
+var LM_REPLAY_PROTOCOLS: readonly LmReplayProtocol[] = Object.freeze(['agario', 'imsolo', 'agar2', 'garix', 'deltio', 'expandingland', 'private']);
+window.LM_REPLAY_PROTOCOLS = LM_REPLAY_PROTOCOLS;
+/** @type {[LmReplayProtocol, string[]][]} */
+var LM_REPLAY_HOSTS: [LmReplayProtocol, string[]][] = [['agario', ['agario', 'agar.io']], ['imsolo', ['imsolo.pro']], ['agar2', ['agar2.com']], ['garix', ['garix.io']],
+    ['deltio', ['delt.io']], ['expandingland', ['legendmod.ml', 'expanding.land']]];
+/* info.unsure: the key names none of the servers (the type is only the default) */
+/**
+ * @param {unknown} key
+ * @param {{ unsure?: boolean }} [info]
+ * @returns {LmReplayProtocol}
+ */
+function lmReplayGuessType(key: unknown, info?: { unsure?: boolean }): LmReplayProtocol {
+    var k = String(key == null ? '' : key).replace(/\.lm$/i, '').toLowerCase();
+    for (var i = 0; i < LM_REPLAY_HOSTS.length; i++) {
+        for (var j = 0; j < LM_REPLAY_HOSTS[i][1].length; j++) if (k.indexOf(LM_REPLAY_HOSTS[i][1][j]) !== -1) return LM_REPLAY_HOSTS[i][0];
+    }
+    if (info) info.unsure = true;
+    return /[.:\/]/.test(k) ? 'private' : 'agario';
+}
+/* arr: the recording; the type stored with it (or chosen in Replay Studio) wins over the name */
+/**
+ * @param {unknown} key
+ * @param {unknown} arr a RecordedProtocol entry: an array of DataViews with expando fields (no contract yet)
+ * @param {{ unsure?: boolean }} [info]
+ * @returns {LmReplayProtocol}
+ */
+function lmReplaySourceType(key: unknown, arr: unknown, info?: { unsure?: boolean }): LmReplayProtocol {
+    var s = arr && (arr as {_lmSide?: {p?: unknown}})._lmSide, m = arr && (arr as {_lm?: {p?: unknown}})._lm;
+    var p = s && (s as {p?: unknown}).p ? (s as {p?: unknown}).p : m && (m as {p?: unknown}).p;
+    if (LM_REPLAY_PROTOCOLS.indexOf(p as LmReplayProtocol) !== -1) return p as LmReplayProtocol;
+    return lmReplayGuessType(key, info);
+}
+/** @param {string} key */
+function lmReplayApplyType(key: string) {
+    var info = /** @type {{ unsure?: boolean }} */ (({}) as { unsure?: boolean }), t = lmReplaySourceType(key, window.RecordedProtocol && window.RecordedProtocol[key], info);
+    legendmod.serverType = t;
+    legendmod.connectionIntegrity = t === 'agario' || t === 'deltio';
+    if (info.unsure && typeof console.info === 'function') console.info('[Replays] The server is not saved in this replay and its name does not show it: read as ' + t + ' (Replay Studio can change it)');
+    return t;
+}
+window.lmReplayGuessType = lmReplayGuessType;
+window.lmReplayApplyType = lmReplayApplyType;
+/* The replay connection (token replay^<key>) is open: empty the world and let Replay Studio
+ * (LMexpress/modules/replaystudio.js) play the recording. */
+/**
+ * @param {string} temp the replay key
+ * @param {number} [startAt]
+ */
+function playReplayLM(temp: string, startAt?: number) {
+    if (temp && window.RecordedProtocol[temp]) {
+        window._lmReplayPaused = false;
+        lmReplayResetWorld()
+
+        legendmod.playingReplayRecord = 0
+
+        legendmod.playingReplayServer = temp
+        lmReplayApplyType(temp)
+        /* Replay Studio drives the playback it started itself (real packet times, stepping, seeking) */
+        if (window.LMReplayStudio && typeof window.LMReplayStudio.takeOver === 'function' && window.LMReplayStudio.takeOver(temp, startAt)) return;
+        /* joined some other way (a typed replay^ token, the recent servers list): the Studio
+         * opens on this recording and plays it */
+        if (typeof window.lmReplayStudio === 'function') window.lmReplayStudio('watch', [temp, startAt || 0]);
+    }
+}
+
+/* Replay controls of the replay bar and the phone buttons: pause/resume and seek.
+ * Replay Studio plays every replay and runs them. */
+function lmReplayActive() {
+    var rs = window.LMReplayStudio;
+    return !!(rs && typeof rs.isDriving === 'function' && rs.isDriving());
+}
+function lmReplayNeedActive() {
+    if (lmReplayActive()) return true;
+    if (window.toastr) toastr.info(lmT('game2.replayOnly'));
+    return false;
+}
+function lmReplayTogglePause() {
+    if (lmReplayNeedActive()) window.LMReplayStudio.command('pause');
+}
+/** @param {number} delta */
+function lmReplaySeek(delta: number) {
+    if (lmReplayNeedActive()) window.LMReplayStudio.command('seek', delta);
+}
+window.lmReplayTogglePause = lmReplayTogglePause;
+window.lmReplaySeek = lmReplaySeek;
+/* Watch a recording from one packet on (Death recap step links): Replay Studio seeks when that
+ * recording already plays, else joins it without adding the replay to the recent servers
+ * list. False when the recording is gone. */
+/**
+ * @param {string} slot the replay key
+ * @param {number} packet
+ */
+function lmReplayWatchAt(slot: string, packet: number) {
+    if (!slot || !window.RecordedProtocol || !window.RecordedProtocol[slot] || window.RecordedProtocol[slot].length < 12) return false;
+    if (typeof window.lmReplayStudio !== 'function') return false;
+    var last = window.RecordedProtocol[slot].length - 2;
+    window.lmReplayStudio('watch', [slot, Math.max(0, Math.min(last, packet | 0))]);
+    return true;
+}
+window.lmReplayWatchAt = lmReplayWatchAt;
+/* Replay progress bar: shown only while a replay plays; click to seek there. */
+function lmReplayBarTick() {
+    var bar = document.getElementById('lm-replay-bar');
+    var srv = window.legendmod && window.legendmod.playingReplayServer;
+    if (!srv || !lmReplayActive()) {
+        if (bar && bar.style.display !== 'none') bar.style.display = 'none';
+        return;
+    }
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'lm-replay-bar';
+        bar.title = lmT('game2.replaySeekTip');
+        bar.setAttribute('data-i18n-title', 'game2.replaySeekTip');
+        bar.style.cssText = 'position:fixed;left:30%;width:40%;bottom:14px;height:10px;z-index:200;cursor:pointer;' +
+            'background:rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.25);border-radius:var(--lm-radius,6px);overflow:hidden;pointer-events:auto;';
+        bar.innerHTML = '<div class="lm-rb-fill" style="height:100%;width:0;background:var(--lm-mc,' + ((window.defaultSettings && defaultSettings.menuMainColor) || '#01d9cc') + ');"></div>' +
+            '<span class="lm-rb-txt" style="position:absolute;right:6px;top:-16px;font-size:10px;color:#fff;text-shadow:0 0 3px #000;pointer-events:none;"></span>';
+        bar.addEventListener('mousedown', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var s = window.legendmod && window.legendmod.playingReplayServer;
+            if (!s || !window.RecordedProtocol || !window.RecordedProtocol[s]) return;
+            var r = /** @type {HTMLElement} */ ((bar) as HTMLElement).getBoundingClientRect();
+            var f = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
+            var last = window.RecordedProtocol[s].length - 2;
+            /* to the packet clicked: a delta from playingReplayRecord missed it while a seek still
+             * ran (the Studio adds a delta to the seek's target, the bar shows the packets handled) */
+            if (lmReplayNeedActive()) window.LMReplayStudio.command('seekTo', Math.round(f * last));
+        });
+        document.body.appendChild(bar);
+    }
+    var total = Math.max(1, window.RecordedProtocol[srv].length - 2);
+    var cur = Math.max(0, Math.min(total, window.legendmod.playingReplayRecord || 0));
+    if (bar.style.display === 'none') bar.style.display = '';
+    /* higher while a HUD layout puts the stats line at the bottom centre, under the bar */
+    var _lmHe = window.LMHudEditor, _lmSt = _lmHe && _lmHe.owns('stats') ? _lmHe.get(_lmHe.active()) : null;
+    _lmSt = _lmSt && _lmSt.c ? _lmSt.c.stats : null;
+    var _lmBb = _lmSt && _lmSt.h === 'c' && _lmSt.v === 'b' ? '40px' : '14px';
+    if (bar.style.bottom !== _lmBb) bar.style.bottom = _lmBb;
+    /* the two children set in the innerHTML above: the fill <div> and the text <span> */
+    /** @type {HTMLElement} */ ((bar.firstChild) as HTMLElement).style.width = (cur / total * 100).toFixed(1) + '%';
+    /** @type {ChildNode} */ ((bar.lastChild) as ChildNode).textContent = (window._lmReplayPaused ? '\u275A\u275A ' : '') + cur + ' / ' + total;
+}
+setInterval(function () { try { lmReplayBarTick(); } catch (e) { } }, 250);
+
+/**
+ * @param {Record<string, unknown>[]} arr
+ * @param {string} key
+ */
+function findOcc(arr: Record<string, unknown>[], key: string) {
+    /** @type {Record<string, unknown>[]} key value and its "occurrence" count (any: the count is ++'d) */
+    let arr2: Record<string, unknown>[] = [];
+
+    arr.forEach((x) => {
+
+        // Checking if there is any object in arr2
+        // which contains the key value
+        if (arr2.some((val) => { return val[key] === x[key] })) {
+
+            // If yes! then increase the occurrence by 1
+            arr2.forEach((k) => {
+                if (k[key] === x[key]) {
+                    (k["occurrence"] as number)++
+                }
+            })
+
+        } else {
+            // If not! Then create a new object initialize 
+            // it with the present iteration key's value and 
+            // set the occurrence to 1
+            /** @type {Record<string, unknown>} */
+            let a: Record<string, unknown> = {}
+            a[key] = x[key]
+            a["occurrence"] = 1
+            arr2.push(a);
+        }
+    })
+
+    return arr2 as (Record<string, unknown> & {occurrence: number})[];
+    //    let key = "nick"; console.log(findOcc(legendmod.leaderboard, key));
+}
+
+
+
+
+/* Make stDev non-enumerable so for-in loops over arrays are not affected */
+Object.defineProperty(Array.prototype, 'stDev', {
+    /** @this {number[]} */
+    value: function stDev(this: number[]) {
+        const average = /** @param {number[]} data */ (data: number[]) => data.reduce((sum, value) => sum + value) / data.length
+        return Math.sqrt(average(this.map(value => Math.pow(value - average(this), 2))))
+    },
+    writable: true,
+    configurable: true,
+    enumerable: false
+});
+// Replace legendmod.ml URLs with jimboy3100.github.io / expanding.land equivalents.
+// Uses MutationObserver so it catches dynamically created elements too.
+/* jimboy3000.github.io is not rewritten: it is an independent skin mirror holding pictures this
+ * site has not (LMexpress/engine/skinresolver.js), not another name of www.legendmod.ml. */
+window._lmCore_replay_runtime = true;

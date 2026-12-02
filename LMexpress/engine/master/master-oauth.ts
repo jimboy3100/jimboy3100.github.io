@@ -1,0 +1,970 @@
+// @ts-check
+/* master-oauth.js — Facebook SDK + Google Identity Services (GIS) / GAPI authentication & login restoration.
+ * Extracted from LMexpress/engine/ogario.v4.master.js (L239-L725, L2197-L2420).
+ */
+(function (self) {
+    if (window._lmMaster_config !== true || window._lmMaster_client !== true ||
+        (window.LM && window.LM.boot && window.LM.boot.requiredFailed)) return;
+    var headers = window.LMagarioheaders;
+    var l = false;
+    var f = 0;
+    /** @type {LmGapiAuthView | null} gapi.auth2 GoogleAuth (Google's library, untyped: compatibility boundary); null before setup */
+    interface LmGapiAuthView { attachClickHandler(el: HTMLElement, opts: object, ok: () => void, fail: (err: LmGapiError | null | undefined) => void): unknown; currentUser: {listen(fn: (user: LmGapiUser | null | undefined) => void): unknown; get(): unknown}; isSignedIn: {get(): boolean}; signIn(): unknown; signOut(): unknown; }
+    var api: LmGapiAuthView | null = null;
+    function login() {
+        if (l) {
+            self.getStorage();
+            if ("1" === options.loginIntent && "facebook" === options.context) {
+                var statusAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                self.FB.getLoginStatus(/** @param {LmFbLoginStatus | null | undefined} res */ function(res: LmFbLoginStatus | null | undefined) {
+                    var liveAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                    if (liveAuthGen !== statusAuthGen || "1" !== options.loginIntent || "facebook" !== options.context) {
+                        return;
+                    }
+                    if (res && res.status === "connected") {
+                        init(res, false, null, statusAuthGen);
+                    } else {
+                        /* FB cookies expired or blocked by browser —
+                         * DON'T call self.logout(), that would delete
+                         * storeObjectInfo and prevent future auto-login.
+                         * Just log a warning and let the user click
+                         * the Facebook button to re-authenticate. */
+                        console.log("[Master] FB session expired on page load. Click Facebook button to re-login.");
+                        /* Restore saved profile picture and name from localStorage
+                         * so the UI doesn't reset to Guest while session is stale */
+                        if (options.userInfo && options.userInfo.picture) {
+                            $(".agario-profile-picture").attr("src", options.userInfo.picture);
+                        }
+                    }
+                });
+            }
+            self.facebookRelogin = clear;
+            self.facebookLogin = clear;
+        }
+    }
+
+    /** @param {unknown} [nbToClear] not used @returns {boolean} */
+    function clear(nbToClear?: unknown): boolean {
+        if (
+            self.FB &&
+            typeof self.FB.login === "function"
+        ) {
+            /* A multibox login (window.MultiPending) must not change the main
+             * account's saved provider. */
+            var forMulti = !!window.MultiPending;
+            /* the unit, request and provider this popup is for, taken now (spect.js lmMbLoginReq):
+             * its answer or cancel acts only for them, never for a unit that waits later */
+            var req = forMulti && typeof window.lmMbLoginReq === "function" ? window.lmMbLoginReq("facebook") : null;
+            var fbAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+            if (!forMulti) {
+                if (typeof master !== "undefined" && master) fbAuthGen = master.authGeneration = (master.authGeneration || 0) + 1;
+                else fbAuthGen = self._lmAuthGen = (self._lmAuthGen || 0) + 1;
+                options.loginIntent = "1";
+                options.context = "facebook";
+                self.updateStorage();
+            }
+
+            self.FB.login(
+                /** @param {LmFbLoginStatus | null | undefined} requestTokenResult */
+                function(requestTokenResult: LmFbLoginStatus | null | undefined) {
+                    var liveAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                    if (liveAuthGen !== fbAuthGen) {
+                        if (forMulti && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(req);
+                        return;
+                    }
+                    if (!requestTokenResult) {
+                        console.warn(
+                            "[Master] Facebook login returned no result"
+                        );
+                        if (forMulti && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(req);
+                        return;
+                    }
+
+                    init(requestTokenResult, forMulti, req, fbAuthGen);
+                },
+                {
+                    scope: "public_profile, email"
+                }
+            );
+
+            return true;
+        }
+
+        var _lmFbUnav = _lmMT("misc.login.fbUnavailable", "Facebook login is unavailable. Check browser extensions and privacy settings.");
+        if (window.toastr) toastr.warning(_lmFbUnav); else alert(_lmFbUnav);
+
+        return false;
+    }
+
+    /* a 4th argument: the auth generation the answer is for (arguments[3]) */
+    /** @param {LmFbLoginStatus | null | undefined} response @param {boolean} forMulti @param {LmMbLoginReq | null} req spect.js lmMbLoginReq's request, passed back as it is */
+    function init(response: LmFbLoginStatus | null | undefined, forMulti: boolean, req: LmMbLoginReq | null, expectedAuthGen?: number): void;
+    function init(response: LmFbLoginStatus | null | undefined, forMulti: boolean, req: LmMbLoginReq | null) {
+        var expectedAuthGen = arguments.length > 3 ? arguments[3] : undefined;
+        var currentAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+        if (expectedAuthGen != null && expectedAuthGen !== currentAuthGen) {
+            if (forMulti && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(req);
+            return;
+        }
+        if (
+            !response ||
+            response.status !== "connected" ||
+            !response.authResponse
+        ) {
+            console.warn(
+                "[Master] Invalid Facebook authentication response:",
+                response
+            );
+            /* the multibox popup cancelled: its unit plays as guest now, not after 60 s */
+            if (forMulti && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(req);
+            return;
+        }
+
+        if (response.status === "connected") {
+            var accessToken =
+                response.authResponse.accessToken;
+            if (accessToken) {
+				if (forMulti) {
+					/* This popup was opened for a multibox unit (req): its token goes only to
+					 * that unit's socket and slot while it still waits for this popup
+					 * (lmMbLoginDone). Its wait ended (60 s, cancelled, removed) or another
+					 * unit waits now: kept for the next multibox login; never the MAIN player's. */
+					master.accessTokenFB = accessToken;
+					master.accessTokenFBAt = Date.now();
+					if (!(typeof window.lmMbLoginDone === "function" && window.lmMbLoginDone(req))) console.warn("[Master] Late multibox Facebook login kept for multibox only");
+				}
+				else{
+					/* Advance auth epoch so older startup status/profile requests cannot overwrite this login. */
+					var fbLiveGen = (typeof master !== "undefined" && master)
+						? (master.authGeneration = (master.authGeneration || 0) + 1)
+						: (self._lmAuthGen = (self._lmAuthGen || 0) + 1);
+					/* saved on success too: the relogin path calls logout() right after
+					 * FB.login(), which clears the provider while the popup is open */
+					options.loginIntent = "1";
+					options.context = "facebook";
+					self.updateStorage();
+					master.doLoginWithFB(accessToken);
+					window.loggedIn=true;
+					self.FB.api("/me/picture?width=180&height=180", /** @param {LmFbPicture | null | undefined} images */ function(images: LmFbPicture | null | undefined) {
+						var nowAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+						if (nowAuthGen !== fbLiveGen || options.loginIntent !== "1" || options.context !== "facebook") return;
+						if (images && images.data && images.data.url) {
+							options.userInfo.picture = images.data.url;
+							$(".agario-profile-picture").attr("src", images.data.url);
+							self.updateStorage();
+						}
+					});
+					
+					doFB(fbLiveGen)
+					
+					$("#helloContainer").attr("data-logged-in", "1");
+					//$(".progress-bar-striped").width("100%");
+					$("#login-google").attr("class", "menu-bar-button");
+					$("#login-facebook").attr("class", "menu-bar-button barf");
+					toastr.info(_lmMTag('server') + _lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Facebook"]));
+				}
+            } else {
+                if (!forMulti && f < 3 && !window.loggedIn && !window._lwReconnecting && !window._lwAuthRetrying) {
+                    f++;
+                    /* logout first: it bumps authGeneration (here and in master.logout()), so a
+                     * popup opened before it always had its answer dropped as stale */
+                    self.logout();
+					window.loggedIn=false;
+                    self.facebookRelogin();
+                }
+            }
+        }
+    }
+
+    /*
+     * Google login on our own domains (www.legendmod.ml, expanding.land's game iframe,
+     * jimboy3100.github.io) through Google Identity Services.
+     *
+     * gapi.auth2 cannot work there (verified in a browser):
+     *   - agar.io's client: "Not a valid origin ... https://www.legendmod.ml"
+     *   - the Legend Mod client (477064...): "You have created a new client application that
+     *     uses libraries ... that are deprecated" (Google blocks gapi.auth2 for it).
+     * google.accounts.id returns the same kind of Google ID token (JWT) that gapi's
+     * getAuthResponse().id_token gave, so doLoginWithGPlus() and the server see the same
+     * token type as before. (The GIS version removed in July used the OAuth token client,
+     * which returns an access token instead.) agar.io keeps gapi.auth2 unchanged.
+     */
+    /* A returning player's saved login is shown at once (earlyRestore below: data-logged-in="1", which hides
+     * the login buttons). When that provider's SDK cannot load (blocked by an extension or the network),
+     * nothing corrected it: the menu looked logged in while the player played as a guest. The login buttons
+     * come back and the player is told why, once per provider. */
+    /** @type {{ facebook?: boolean, google?: boolean }} */
+    var _lmSdkMissingShown: { facebook?: boolean, google?: boolean } = {};
+    /** @param {"facebook" | "google"} provider */
+    function _lmLoginSdkMissing(provider: "facebook" | "google") {
+        if (_lmSdkMissingShown[provider] || options.loginIntent !== "1" || options.context !== provider || window.loggedIn) return;
+        _lmSdkMissingShown[provider] = true;
+        $("#helloContainer").attr("data-logged-in", "0");
+        if (window.toastr) toastr.warning(provider === "facebook"
+            ? _lmMT("misc.login.fbBlocked", "Facebook login is blocked in your browser. Please check your extensions (ad/tracker blockers) and try again.")
+            : _lmMT("misc.login.googleBlocked", "Google sign-in is blocked by an extension or a privacy setting."));
+    }
+    /* The Google button before its sign-in is set up (setup(): on DOMContentLoaded on our sites, by gapi's
+     * own script on agar.io): a click said nothing, and nothing at all when that script stalled or failed.
+     * Until setup attaches the real handler (_lmGoogleBound) it says Google is still loading, or blocked. */
+    var _lmGoogleBound = false, _lmGoogleFailed = false;
+    function _lmGoogleSdkFailed() {
+        _lmGoogleFailed = true;
+        _lmLoginSdkMissing("google");
+    }
+    document.addEventListener("click", function (e) {
+        var t = /** @type {Element | null} */ ((e.target) as Element | null);
+        if (_lmGoogleBound || !t || typeof t.closest !== "function" || !t.closest("#gplusLogin")) return;
+        if (window.toastr) toastr.warning(_lmGoogleFailed ? _lmMT("misc.login.googleBlocked", "Google sign-in is blocked by an extension or a privacy setting.") :
+            _lmMT("misc.login.googleLoading", "Google sign-in is still loading. Please try again in a moment."));
+    }, true);
+    /* the SDK's own script failed: at once (a black-holed host: the 10 s checks of earlyRestore). GIS has
+     * its own onerror (_lmSetupGis); gapi.auth2 (agar.io) is the tag play.html adds */
+    document.addEventListener("error", function (e) {
+        var src = String(/** @type {HTMLScriptElement} */ ((e.target) as HTMLScriptElement).src || "");
+        if (/^https:\/\/connect\.facebook\.net\/[^/]+\/sdk\.js/.test(src)) _lmLoginSdkMissing("facebook");
+        else if (/^https:\/\/apis\.google\.com\/js\/client:platform\.js/.test(src)) _lmGoogleSdkFailed();
+    }, true);
+    var _LM_GIS_CLIENT_ID = "477064688096-0kjji8rrd64i0nla19c460mhhm8e7eh7.apps.googleusercontent.com";
+    function _lmUseGis() {
+        return /(^|\.)(legendmod\.ml|expanding\.land|jimboy3100\.github\.io)$/i.test(location.hostname || "");
+    }
+    /** @param {unknown} token @returns {unknown} the payload JSON (JSON boundary: the callers read it as LmGoogleIdProfile), null when it cannot be read */
+    function _lmDecodeJwtPayload(token: unknown): unknown {
+        try {
+            var p = String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+            while (p.length % 4) p += "=";
+            return JSON.parse(decodeURIComponent(escape(atob(p))));
+        } catch (e) {
+            return null;
+        }
+    }
+    function _lmSetupGis() {
+        var btn = document.getElementById("gplusLogin");
+        if (!btn) {
+            console.warn("[Master] Google login button #gplusLogin was not found");
+            return;
+        }
+        var gisReady = false;
+        /** @type {((token: string | null) => void) | null} */
+        var pendingRefresh: ((token: string | null) => void) | null = null;
+        /** @type {number | null} */
+        var refreshTimer: number | null = null;
+        var userAsked = false;
+        /* the last Google click was for a multibox unit's login (window.MultiPending) */
+        var multiAsked = false;
+        /* the unit, request and provider of that click (spect.js lmMbLoginReq) */
+        /** @type {LmMbLoginReq | null} */
+        var multiReq: LmMbLoginReq | null = null;
+        var gisFailed = false;
+        /** @type {HTMLDivElement | null} */
+        var fallbackBox: HTMLDivElement | null = null;
+        var gisAttemptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+        var gisMultiGen = gisAttemptGen;
+        var startupPromptGen = gisAttemptGen;
+        var fallbackShown = false;
+        var fallbackGen = gisAttemptGen;
+        var fallbackMulti = false;
+        /** @type {LmMbLoginReq | null} */
+        var fallbackMultiReq: LmMbLoginReq | null = null;
+
+        self._lmGisReset = function () {
+            userAsked = false;
+            multiAsked = false;
+            multiReq = null;
+            fallbackShown = false;
+            fallbackMulti = false;
+            fallbackMultiReq = null;
+            pendingRefresh = null;
+            clearTimeout(/** @type {number} */ ((refreshTimer) as number)); /* clearTimeout(null) does nothing */
+            refreshTimer = null;
+            if (fallbackBox) fallbackBox.style.display = "none";
+        };
+
+        /** @param {number} reqGen @param {boolean} wasMulti @param {LmMbLoginReq | null} reqObj */
+        function showFallbackButton(reqGen: number, wasMulti: boolean, reqObj: LmMbLoginReq | null) {
+            if (!gisReady || !self.google || !self.google.accounts) return;
+            if (!fallbackBox) {
+                fallbackBox = document.createElement("div");
+                fallbackBox.id = "lm-gis-btn";
+                fallbackBox.style.cssText = "margin-top:6px;display:flex;justify-content:center;";
+                /* btn: checked at the top of _lmSetupGis; found by getElementById, so in the page */
+                /** @type {ParentNode} */ ((/** @type {HTMLElement} */ ((btn) as HTMLElement).parentNode) as ParentNode).insertBefore(fallbackBox, /** @type {HTMLElement} */ ((btn) as HTMLElement).nextSibling);
+                fallbackBox.addEventListener("click", function () {
+                    var isMulti = !!window.MultiPending;
+                    fallbackMulti = isMulti;
+                    fallbackMultiReq = isMulti && typeof window.lmMbLoginReq === "function" ? window.lmMbLoginReq("google") : null;
+                    if (isMulti) {
+                        fallbackGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                        gisMultiGen = fallbackGen;
+                    } else {
+                        fallbackGen = (typeof master !== "undefined" && master)
+                            ? (master.authGeneration = (master.authGeneration || 0) + 1)
+                            : (self._lmAuthGen = (self._lmAuthGen || 0) + 1);
+                        gisAttemptGen = fallbackGen;
+                    }
+                    fallbackShown = true;
+                });
+                try {
+                    self.google.accounts.id.renderButton(fallbackBox, { type: "standard", theme: "filled_blue", size: "large", text: "signin_with", shape: "rectangular" });
+                } catch (e) {
+                    console.warn("[Master] Google button render failed:", e);
+                }
+            }
+            fallbackGen = reqGen != null ? reqGen : ((typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0));
+            fallbackMulti = !!wasMulti;
+            fallbackMultiReq = reqObj || null;
+            fallbackShown = true;
+            fallbackBox.style.display = "flex";
+        }
+
+        /** @param {LmGisCredential | null | undefined} resp */
+        function onCredential(resp: LmGisCredential | null | undefined) {
+            var idToken = resp && resp.credential;
+            /* a credential after the player clicked Google is a login, even while a silent
+             * token refresh was waiting (it gets the token too) */
+            var wasUserAsked = userAsked;
+            userAsked = false;
+            var liveAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+            var viaFallback = !wasUserAsked && !pendingRefresh && fallbackShown && fallbackGen === liveAuthGen && fallbackBox && fallbackBox.style.display !== "none";
+            var asked = wasUserAsked || viaFallback;
+            var forMulti = wasUserAsked ? multiAsked : (viaFallback ? fallbackMulti : false);
+            var req = wasUserAsked ? (forMulti ? multiReq : null) : (viaFallback && forMulti ? fallbackMultiReq : null);
+            if (wasUserAsked) { multiAsked = false; multiReq = null; }
+            if (viaFallback) {
+                gisAttemptGen = fallbackGen;
+                gisMultiGen = fallbackGen;
+            }
+            if (asked) {
+                fallbackShown = false;
+                fallbackMulti = false;
+                fallbackMultiReq = null;
+            }
+            if (pendingRefresh) {
+                var cb = pendingRefresh;
+                pendingRefresh = null;
+                clearTimeout(/** @type {number} */ ((refreshTimer) as number)); /* clearTimeout(null) does nothing */
+                cb(idToken || null);
+                if (!asked) return;
+            }
+            if (!idToken) return;
+            if (forMulti) {
+                if (gisMultiGen !== liveAuthGen) {
+                    if (typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(req);
+                    return;
+                }
+                if (fallbackBox) fallbackBox.style.display = "none";
+                /* as Facebook's forMulti: the click was for a multibox unit (req), which takes the
+                 * token only while it still waits for that click (lmMbLoginDone). Its wait ended
+                 * (60 s, cancelled, removed) or another unit waits now: kept for the next multibox
+                 * login; never log the MAIN player into that account (nor save Google as its provider). */
+                master.accessTokenGPlus = idToken;
+                master.accessTokenGPlusAt = Date.now();
+                if (!(typeof window.lmMbLoginDone === "function" && window.lmMbLoginDone(req))) console.warn("[Master] Late multibox Google login kept for multibox only");
+                return;
+            }
+            if (asked && gisAttemptGen !== liveAuthGen) return;
+            if (!asked && (startupPromptGen !== liveAuthGen || options.loginIntent !== "1" || options.context !== "google")) return;
+            if (fallbackBox) fallbackBox.style.display = "none";
+            if (typeof master !== "undefined" && master) gisAttemptGen = master.authGeneration = liveAuthGen + 1;
+            else gisAttemptGen = self._lmAuthGen = liveAuthGen + 1;
+            options.loginIntent = "1";
+            options.context = "google";
+            master.doLoginWithGPlus(idToken);
+            var profile = _lmDecodeJwtPayload(idToken) || {};
+            if ((profile as LmGoogleIdProfile).picture) options.userInfo.picture = (profile as {picture: string}).picture;
+            self.updateStorage();
+            _lmApplyGoogleProfile(profile as LmGoogleIdProfile);
+            $("#helloContainer").attr("data-logged-in", "1");
+            $("#login-facebook").attr("class", "menu-bar-button");
+            $("#login-google").attr("class", "menu-bar-button barf");
+            toastr.info(_lmMTag('server') + _lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Google"]));
+            window.loggedIn = true;
+        }
+
+        /* refreshSocialToken() uses this: a silent prompt for a returning user */
+        /** @param {(token: string | null) => void} cb */
+        window._lmGisRefresh = function (cb: (token: string | null) => void) {
+            if (!gisReady || !self.google || !self.google.accounts) return cb(null);
+            pendingRefresh = cb;
+            /* One Tap left open without an answer: give up after 15 s */
+            clearTimeout(/** @type {number} */ ((refreshTimer) as number)); /* clearTimeout(null) does nothing */
+            refreshTimer = setTimeout(function () {
+                if (pendingRefresh === cb) {
+                    pendingRefresh = null;
+                    cb(null);
+                }
+            }, 15000);
+            try {
+                self.google.accounts.id.prompt(/** @param {LmGisPromptNote | null | undefined} n */ function (n: LmGisPromptNote | null | undefined) {
+                    if (pendingRefresh === cb && n && ((n.isNotDisplayed && n.isNotDisplayed()) || (n.isSkippedMoment && n.isSkippedMoment()))) {
+                        pendingRefresh = null;
+                        cb(null);
+                    }
+                });
+            } catch (e) {
+                pendingRefresh = null;
+                cb(null);
+            }
+        };
+
+        btn.addEventListener("click", function () {
+            /* the provider is saved by onCredential once sign-in succeeds: a cancelled Google
+             * attempt must not switch off a Facebook player's automatic login */
+            if (!gisReady) {
+                toastr.warning(gisFailed ? _lmMT("misc.login.googleBlocked", "Google sign-in is blocked by an extension or a privacy setting.") :
+                    _lmMT("misc.login.googleLoading", "Google sign-in is still loading. Please try again in a moment."));
+                return;
+            }
+            var clickMulti = !!window.MultiPending;
+            var clickMultiReq = clickMulti && typeof window.lmMbLoginReq === "function" ? window.lmMbLoginReq("google") : null;
+            userAsked = true;
+            multiAsked = clickMulti;
+            multiReq = clickMultiReq;
+            /** @type {number} */
+            var clickGen: number;
+            if (clickMulti) {
+                clickGen = gisMultiGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+            } else {
+                clickGen = gisAttemptGen = (typeof master !== "undefined" && master)
+                    ? (master.authGeneration = (master.authGeneration || 0) + 1)
+                    : (self._lmAuthGen = (self._lmAuthGen || 0) + 1);
+            }
+            try {
+                self.google.accounts.id.prompt(/** @param {LmGisPromptNote | null | undefined} n */ function (n: LmGisPromptNote | null | undefined) {
+                    /* One Tap was not shown (cookies, iframe, cool-down): offer Google's own button */
+                    if (n && ((n.isNotDisplayed && n.isNotDisplayed()) || (n.isSkippedMoment && n.isSkippedMoment()))) {
+                        var nowGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                        /* One Tap dismissed without logging in: clear userAsked so a later _lmGisRefresh
+                         * cannot impersonate this click; only show fallback if no logout/new click superseded it. */
+                        if (gisAttemptGen === clickGen || gisMultiGen === clickGen) {
+                            userAsked = false;
+                            multiAsked = false;
+                            multiReq = null;
+                        }
+                        if (nowGen === clickGen) {
+                            showFallbackButton(clickGen, clickMulti, clickMultiReq);
+                        }
+                    }
+                });
+            } catch (e) {
+                var errGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                if (gisAttemptGen === clickGen || gisMultiGen === clickGen) {
+                    userAsked = false;
+                    multiAsked = false;
+                    multiReq = null;
+                }
+                if (errGen === clickGen) {
+                    showFallbackButton(clickGen, clickMulti, clickMultiReq);
+                }
+            }
+        });
+        _lmGoogleBound = true;
+
+        var s = document.createElement("script");
+        s.src = "https://accounts.google.com/gsi/client";
+        s.async = true;
+        s.defer = true;
+        s.onload = function () {
+            try {
+                self.google.accounts.id.initialize({
+                    client_id: _LM_GIS_CLIENT_ID,
+                    callback: onCredential,
+                    auto_select: true,
+                    cancel_on_tap_outside: true,
+                    itp_support: true
+                });
+                gisReady = true;
+                /* like gapi's get(): a player who logged in with Google last time is signed in
+                 * again silently when the browser allows it (no button pops up on failure) */
+                if ("1" === options.loginIntent && options.context === "google") {
+                    startupPromptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                    try {
+                        self.google.accounts.id.prompt(/** @param {LmGisPromptNote | null | undefined} n */ function (n: LmGisPromptNote | null | undefined) {
+                            var livePromptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                            if (livePromptGen !== startupPromptGen || options.loginIntent !== "1" || options.context !== "google") return;
+                            /* silent sign-in not possible (cool-down, blocked cookies): the saved
+                             * profile shown at load would look logged in while playing as guest */
+                            if (n && ((n.isNotDisplayed && n.isNotDisplayed()) || (n.isSkippedMoment && n.isSkippedMoment())) &&
+                                !window.loggedIn && !pendingRefresh) {
+                                $("#helloContainer").attr("data-logged-in", "0");
+                                toastr.info(_lmMTag('server') + _lmMT("misc.login.googleAgain", "Click Google to sign in again."));
+                            }
+                        });
+                    } catch (e) { }
+                }
+            } catch (e) {
+                console.error("[Master] Google Identity Services init failed:", e);
+            }
+        };
+        s.onerror = function () {
+            gisFailed = true;
+            console.warn("[Master] Google Identity Services could not be loaded (blocked?)");
+            _lmGoogleSdkFailed();
+        };
+        document.head.appendChild(s);
+    }
+
+    function setup() {
+        if (_lmUseGis()) {
+            _lmSetupGis();
+            return;
+        }
+        if (
+            !self.gapi ||
+            typeof self.gapi.load !== "function"
+        ) {
+            console.warn(
+                "[Master] Google API library is unavailable"
+            );
+            _lmGoogleSdkFailed();
+            return;
+        }
+
+        self.gapi.load("auth2", function() {
+            try {
+                api = self.gapi.auth2.init({
+                    client_id:
+                        headers.gplus_client_id,
+                    cookie_policy:
+                        "single_host_origin",
+                    scope:
+                        "profile",
+                    app_package_name:
+                        "com.miniclip.agar.io"
+                });
+            } catch (googleInitError) {
+                console.error(
+                    "[Master] Google auth initialization failed:",
+                    googleInitError
+                );
+                _lmGoogleSdkFailed();
+                return;
+            }
+
+            var contextMenu =
+                document.getElementById(
+                    "gplusLogin"
+                );
+
+            if (!contextMenu) {
+                console.warn(
+                    "[Master] Google login button #gplusLogin was not found"
+                );
+                return;
+            }
+
+            var gapiClickGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+            contextMenu.addEventListener(
+                "click",
+                function() {
+                    /* A multibox login must not change the main account's saved provider. Its
+                     * unit, request and provider are taken now (spect.js lmMbLoginReq): the
+                     * answer (transform) or the cancel goes only to them. */
+                    gapiMultiReq = window.MultiPending && typeof window.lmMbLoginReq === "function" ? window.lmMbLoginReq("google") : null;
+                    if (window.MultiPending) {
+                        gapiMultiGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                        return;
+                    }
+                    gapiClickGen = gapiAttemptGen = (typeof master !== "undefined" && master)
+                        ? (master.authGeneration = (master.authGeneration || 0) + 1)
+                        : (self._lmAuthGen = (self._lmAuthGen || 0) + 1);
+                    /* transform() needs the Google context before the popup answers; a cancelled
+                     * or failed sign-in puts the previous provider back (Facebook auto-login) */
+                    gapiPrevLogin = { loginIntent: options.loginIntent, context: options.context };
+                    options.loginIntent = "1";
+                    options.context = "google";
+                    self.updateStorage();
+                }
+            );
+
+            /* Success already arrives through api.currentUser.listen(transform) below, so the
+             * success callback here is a no-op; a cancelled or blocked sign-in was silent. */
+            (api as LmGapiAuthView).attachClickHandler(
+                contextMenu,
+                {},
+                function () { },
+                /** @param {LmGapiError | null | undefined} err */
+                function (err: LmGapiError | null | undefined) {
+                    var liveGapiGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                    var code = err && err.error;
+                    var mreq = gapiMultiReq;
+                    if (mreq && liveGapiGen !== gapiMultiGen) {
+                        return;
+                    }
+                    if (!mreq && liveGapiGen !== gapiClickGen) {
+                        return;
+                    }
+                    gapiMultiReq = null;
+                    /* the multibox popup cancelled: its unit plays as guest now, not after 60 s */
+                    if (mreq && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(mreq);
+                    if (gapiPrevLogin && options.context === "google") {
+                        options.loginIntent = gapiPrevLogin.loginIntent;
+                        options.context = gapiPrevLogin.context;
+                        self.updateStorage();
+                    }
+                    gapiPrevLogin = null;
+                    if (window.toastr) {
+                        toastr.error(code === "popup_closed_by_user"
+                            ? _lmMT("misc.login.googleCancelled", "Google sign-in was cancelled.")
+                            : _lmMT("misc.login.googleFailed", "Google sign-in failed. Allow popups and third-party cookies for this site, then try again."));
+                    }
+                }
+            );
+
+            _lmGoogleBound = true;
+            (api as LmGapiAuthView).currentUser.listen(
+                transform
+            );
+
+            Promise.resolve(api)
+                .then(get)
+                .catch(function(error) {
+                    console.error(
+                        "[Master] Google auth setup failed:",
+                        error
+                    );
+                });
+        });
+    }
+
+    function get() {
+        gapiAttemptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+        (api as LmGapiAuthView).currentUser.get();
+        if ("1" === options.loginIntent && options.context === "google" && !(api as LmGapiAuthView).isSignedIn.get()) {
+            (api as LmGapiAuthView).signIn();
+        }
+    }
+
+    /* the multibox unit of the last Google click (gapi.auth2; spect.js lmMbLoginReq), until answered */
+    /** @type {LmMbLoginReq | null} */
+    var gapiMultiReq: LmMbLoginReq | null = null;
+    var gapiAttemptGen = 0;
+    var gapiMultiGen = 0;
+    /** @type {{ loginIntent: string, context: string | null } | null} */
+    var gapiPrevLogin: { loginIntent: string, context: string | null } | null = null;
+    /** @param {LmGapiUser | null | undefined} event */
+    function transform(event: LmGapiUser | null | undefined) {
+        if (event && api && api.isSignedIn.get() && (gapiMultiReq || ("1" === options.loginIntent && options.context === "google"))) {
+			var liveAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+			if (gapiMultiReq){
+				/* the token goes only to the unit and request of that click (lmMbLoginDone);
+				 * its wait ended or another unit waits now: kept for the next multibox login */
+				var mreq = gapiMultiReq;
+				gapiMultiReq = null;
+				if (gapiMultiGen !== liveAuthGen) {
+					if (typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(mreq);
+					return;
+				}
+				master.accessTokenGPlus = event.getAuthResponse().id_token;
+				master.accessTokenGPlusAt = Date.now();
+				if (!(typeof window.lmMbLoginDone === "function" && window.lmMbLoginDone(mreq))) console.warn("[Master] Late multibox Google login kept for multibox only");
+			}
+			else{
+				if (gapiAttemptGen !== liveAuthGen) return;
+				gapiPrevLogin = null;
+				var idToken = event.getAuthResponse().id_token;
+				var attrVal = event.getBasicProfile().getImageUrl();
+				master.doLoginWithGPlus(idToken);
+				if (attrVal) {
+					options.userInfo.picture = attrVal;
+					self.updateStorage();
+					$(".agario-profile-picture").attr("src", attrVal);
+				}
+				
+				doGl()
+				
+				$("#helloContainer").attr("data-logged-in", "1");
+				//$(".progress-bar-striped").width("100%");
+				$("#login-facebook").attr("class", "menu-bar-button");
+				$("#login-google").attr("class", "menu-bar-button barf");
+				toastr.info(_lmMTag('server') + _lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Google"]));
+				window.loggedIn=true;
+			}
+        }
+    }
+    /** @type {LmOAuthOptions} */
+    var options: LmOAuthOptions = {
+        context: null,
+        defaultProvider: "facebook",
+        loginIntent: "0",
+        userInfo: {
+            socialToken: null,
+            tokenExpires: "",
+            level: "",
+            xp: "",
+            xpNeeded: "",
+            name: "",
+            picture: "",
+            displayName: "",
+            loggedIn: "0",
+            socialId: ""
+        }
+    };
+    self.getStorage = function() {
+        var raw = self.localStorage.getItem("storeObjectInfo");
+        if (null !== raw) {
+            /* a damaged or "null" value used to throw here and break every login */
+            try {
+                var stored = JSON.parse(raw);
+                if (stored && typeof stored === "object") {
+                    if (!stored.userInfo || typeof stored.userInfo !== "object") stored.userInfo = {};
+                    options = stored;
+                }
+            } catch (e) {
+                self.localStorage.removeItem("storeObjectInfo");
+            }
+        }
+    };
+    self.updateStorage = function() {
+        self.localStorage.setItem("storeObjectInfo", JSON.stringify(options));
+    };
+    self.logout = function() {
+        /* Don't nuke login state during game server reconnect —
+         * reconnect() can trigger FB.getLoginStatus which calls logout
+         * when FB cookies expire, killing the Google session too.
+         * AUTH-04 fix: a manual logout (window._isUserManualLogout) must
+         * always go through, even while reconnecting. Only block the
+         * spurious logouts triggered by FB/Google SDK callbacks. */
+        if (!window._isUserManualLogout && (window._lwReconnecting || window._lwAuthRetrying)) {
+            console.log("[Master] logout() blocked — reconnecting");
+            return;
+        }
+        /* Invalidate in-flight OAuth/profile callbacks and UI state immediately at logout start. */
+        if (typeof master !== "undefined" && master) {
+            master.authGeneration = (master.authGeneration || 0) + 1;
+        } else {
+            self._lmAuthGen = (self._lmAuthGen || 0) + 1;
+        }
+        gapiMultiReq = null;
+        gapiPrevLogin = null;
+        /* a multibox unit waiting for its login popup is let go now, not after its 60 s wait */
+        if (window.MultiPending && typeof window.MultiPending._lmLoginEnd === "function") window.MultiPending._lmLoginEnd(true);
+        if (typeof window.MultiPending !== "undefined") window.MultiPending = null;
+        if (typeof self._lmGisReset === "function") self._lmGisReset();
+        if (options.context === "google" && api) {
+            api.signOut();
+        }
+        /* Google Identity Services (own domains): without this, the next click picks the same
+         * account again automatically and the player cannot switch accounts */
+        if (self.google && self.google.accounts && self.google.accounts.id) {
+            try { self.google.accounts.id.disableAutoSelect(); } catch (e) { }
+        }
+        self.localStorage.removeItem("storeObjectInfo");
+        /* the in-memory copy would be written back by the next updateStorage() */
+        options.loginIntent = "0";
+        options.context = null;
+        if (options.userInfo) options.userInfo.picture = "";
+        $("#helloContainer").attr("data-logged-in", "0");
+		$('.progress-bar-star3').text(0);
+		$('.progress-bar-star2').text(0);
+        $(".progress-bar-striped").width("0%");
+		$(".progress-bar-striped2").width("0%");
+        $("#login-facebook").attr("class", "menu-bar-button");
+        $("#login-google").attr("class", "menu-bar-button");
+        /* No toast when nothing was logged in (server switch cleanup), and one toast
+         * for a burst of logout() calls. */
+        if (!window._lmQuietLogout && !(Date.now() - (self._lmLogoutToastAt || 0) < 3000)) {
+            self._lmLogoutToastAt = Date.now();
+            toastr.info(_lmMTag('server') + _lmMT("misc.login.loggedOut", "Logged out!"));
+        }
+		potionsLogout();
+        master.logout();
+		continuelogout();
+    };
+    self.facebookLogin = function() {
+        /* alert() takes one argument: the console colour codes were shown as "[31m%s[34m%s[0m" */
+        var _lmFbMsg = _lmMT("misc.login.fbBlocked", "Facebook login is blocked in your browser. Please check your extensions (ad/tracker blockers) and try again.");
+        if (window.toastr) toastr.warning(_lmFbMsg); else alert(_lmFbMsg);
+    };
+	
+	// FB/Google OAuth init — always run, including on private servers
+	// (previously guarded by !legendModFromWebsite, which blocked login)
+    self.fbAsyncInit = function() {
+        self.FB.init({
+            appId: headers.fb_app_id,
+            cookie: true,
+            xfbml: true,
+            status: true,
+            /* same Graph API version as agar.io's own client for this app id
+             * (agario/bundle_start.js FB.init); v2.8 expired in 2019 */
+            version: "v3.2"
+        });
+        l = true;
+        login();
+    };
+    self.gapiAsyncInit = function() {
+        self.getStorage();
+        setup();
+    };
+
+    /* Early login-state restoration from localStorage.
+     * This runs BEFORE FB/Google SDKs load, so the UI immediately shows
+     * the user's saved profile picture, name, and login state instead of
+     * flashing "Guest" until the SDK callback fires. */
+    (function earlyRestore() {
+        self.getStorage();
+        if (options.loginIntent === "1" && options.context) {
+            /* User was logged in last session — restore UI */
+            if (options.userInfo && options.userInfo.picture) {
+                $(".agario-profile-picture").attr("src", options.userInfo.picture);
+            }
+            var savedName = self.localStorage.getItem("userfirstname");
+            if (savedName) {
+                _lmSetProfileName(savedName);
+            }
+            $("#helloContainer").attr("data-logged-in", "1");
+            /* 10 s after the page's scripts ran (the SDKs load from then on): no Facebook SDK (fbAsyncInit
+             * sets l), no Google library (GIS on our sites, gapi.auth2 on agar.io): the saved login is not
+             * real; a late SDK still logs in and sets "1" again */
+            var sdkCheck = function () {
+                setTimeout(function () {
+                    if (options.context === "facebook" && !l) _lmLoginSdkMissing("facebook");
+                    if (options.context === "google" && !(_lmUseGis() ? (self.google && self.google.accounts && self.google.accounts.id) : api)) _lmLoginSdkMissing("google");
+                }, 10000);
+            };
+            if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sdkCheck);
+            else sdkCheck();
+        }
+    })();
+	
+
+function continuelogout(){
+        _lmSetProfileName("");
+		
+        $("#UserProfileUID1").val("");
+		$("#replayuid").val("")
+		
+		$("#UserProfileUUID1").val("");	
+        $(".agario-profile-picture").attr('src', 'https://jimboy3100.github.io/LMexpress/assets/icons/profilepic_guest.png');
+		$("#stats-content").html("");
+		$("#user-info").html("");	
+		$(".vanilla-skin-preview").attr('src', 'https://jimboy3100.github.io/LMexpress/assets/icons/profilepic_guest.png');
+		$('.progress-bar-star').text("");
+		$(".agario-profile-name-container").html('<div class="agario-profile-name"></div>'+
+                                        '<div id="coins" style="display: inline-block;">💰000</div>'+
+                                        '<div id="dna" style="display: inline-block;">🧬000</div>'+
+                                        '<div id="trophy" style="display: inline-block;">🏆000</div>')
+		$("#quest-active").html('')
+		$("#player-skins").html('');
+		
+}
+function doFB(expectedAuthGen?: number): void;
+function doFB() {
+    var expectedAuthGen = arguments.length > 0 ? arguments[0] : undefined;
+    var fbGen = expectedAuthGen != null
+        ? expectedAuthGen
+        : ((typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0));
+    var monitorToken = window.master && window.master.accessToken;
+
+    FB.api('/me', {
+        fields: 'first_name, last_name, gender, id'
+    }, /** @param {LmFbMe | null | undefined} fbresponse */ function(fbresponse: LmFbMe | null | undefined) {
+        var nowAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+        if (nowAuthGen !== fbGen || options.loginIntent !== "1" || options.context !== "facebook") return;
+        var firstName = fbresponse && fbresponse.first_name || "";
+        var lastName = fbresponse && fbresponse.last_name || "";
+        var facebookID = fbresponse && fbresponse.id || "";
+        var gender = fbresponse && fbresponse.gender || "";
+        _lmRememberMonitorProfile("facebook", facebookID, firstName, lastName, monitorToken);
+
+        /* without an access token Graph returns a grey silhouette for app-scoped ids; the
+         * tokened /me/picture result (stored in options) is the real one, so keep it */
+        $(".agario-profile-picture").attr('src', (options.userInfo && options.userInfo.picture) || ('https://graph.facebook.com/' + encodeURIComponent(facebookID) + '/picture?type=large'));
+        _lmSetProfileName(firstName);
+        $("#UserProfileUID1").val(facebookID);
+		$("#replayuid").val(facebookID)
+		
+		if (userid == facebookID){
+			setLevelProgressBar();
+		}		
+		userfirstname = firstName;
+        if (userfirstname != null) {
+            localStorage.setItem("userfirstname", userfirstname);
+        }
+        userlastname = lastName;
+        if (userlastname != null) {
+            localStorage.setItem("userlastname", userlastname);
+        }
+        userid = facebookID;
+        if (userid != null) {
+            localStorage.setItem("userid", userid);
+        }
+        usergender = gender;
+        if (usergender != null) {
+            localStorage.setItem("usergender", usergender);
+        }
+        return userid;
+
+    });
+
+	FB.api('/me/friends', /** @param {{ data?: LmFbFriend[] } | null | undefined} response */ function(response: { data?: LmFbFriend[] } | null | undefined){
+		var nowFriendsGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+		if (nowFriendsGen !== fbGen || options.context !== "facebook") return;
+		if (response && response.data && window.master) window.master.fbUsers = response.data;
+	}, {scope: 'user_friends'});	
+}
+/* Same as doGl(), for a Google Identity Services login: the profile comes from the
+ * ID token payload (sub = the Google user id that getId() returned). */
+/** @param {LmGoogleIdProfile | null | undefined} p */
+function _lmApplyGoogleProfile(p: LmGoogleIdProfile | null | undefined) {
+    p = p || {};
+    var GgImg = p.picture || "";
+    var GgProfileName = p.given_name || p.name || "";
+    var GgProfileSurName = p.family_name || "";
+    var GgUID = p.sub || "";
+    _lmRememberMonitorProfile("google", GgUID, p.given_name || "", GgProfileSurName, window.master && window.master.accessToken);
+    if (GgImg) $(".agario-profile-picture").attr('src', GgImg);
+    _lmSetProfileName(GgProfileName);
+    $("#UserProfileUID1").val(GgUID);
+    $("#replayuid").val(GgUID);
+    if (GgUID && userid == GgUID) {
+        setLevelProgressBar();
+    }
+    userfirstname = GgProfileName;
+    userid = GgUID;
+    userlastname = GgProfileSurName;
+    if (userfirstname) localStorage.setItem("userfirstname", userfirstname);
+    if (userlastname) localStorage.setItem("userlastname", userlastname);
+    if (userid) localStorage.setItem("userid", userid);
+}
+
+function doGl() {
+	var GgImg = window.gapi.auth2.getAuthInstance().currentUser.get().getBasicProfile().getImageUrl();
+	var GgProfileName = window.gapi.auth2.getAuthInstance().currentUser.get().getBasicProfile().getGivenName(); //First Name
+	var GgProfileSurName = window.gapi.auth2.getAuthInstance().currentUser.get().getBasicProfile().getFamilyName(); //Last Name
+	var GgUID = window.gapi.auth2.getAuthInstance().currentUser.get().getId();
+    _lmRememberMonitorProfile("google", GgUID, GgProfileName, GgProfileSurName, window.master && window.master.accessToken);
+
+	$(".agario-profile-picture").attr('src', GgImg);	
+	_lmSetProfileName(GgProfileName);
+	
+	$("#UserProfileUID1").val(GgUID);
+	$("#replayuid").val(GgUID)
+	
+	if (userid == GgUID){
+		setLevelProgressBar();
+    }
+    userfirstname = GgProfileName;
+    userid = GgUID;
+    userlastname = GgProfileSurName;
+    if (userfirstname != null) {
+        localStorage.setItem("userfirstname", userfirstname);
+    }
+    if (userlastname != null) {
+        localStorage.setItem("userlastname", userlastname);
+    }
+    if (userid != null) {
+        localStorage.setItem("userid", userid);
+    }
+    return userid;
+
+}
+    window.continuelogout = continuelogout;
+    window.doFB = doFB;
+    window._lmApplyGoogleProfile = _lmApplyGoogleProfile;
+    window.doGl = doGl;
+    window._lmMaster_oauth = true;
+    window._lmMasterBootReady = window._lmMaster_config === true && window._lmMaster_client === true &&
+        !(window.LM && window.LM.boot && window.LM.boot.requiredFailed);
+})(window);
