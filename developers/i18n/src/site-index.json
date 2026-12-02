@@ -8074,5 +8074,26 @@
   },
   "site.index.assistantSetupMeasureAnswer": {
     "en": "Enable game stats and the FPS indicator, then compare the same server, zoom and approximate scene. FPS measures rendering; ping measures network response. Do not compare results while changing several settings at once."
+  },
+  "site.index.assistantHotkeyDefaults": {
+    "en": "Legend Mod shipped defaults. Change bindings in the Hotkeys window; your saved bindings may differ."
+  },
+  "site.index.assistantHotkeyScopeUnknown": {
+    "en": "These generated hotkeys are for Legend Mod, not independently verified bindings for that game."
+  },
+  "site.index.assistantLineKeyQuestion": {
+    "en": "Which key activates Line Split?"
+  },
+  "site.index.assistantRadialKeyQuestion": {
+    "en": "Which key opens the Radial Menu?"
+  },
+  "site.index.assistantChatZeroQuestion": {
+    "en": "What does the 0 key do?"
+  },
+  "site.index.assistantHotkeySavedUnknown": {
+    "en": "I cannot see your saved hotkeys. Open the in-game Hotkeys window to check them."
+  },
+  "site.index.assistantHotkeyNotFound": {
+    "en": "I could not identify an exact declared hotkey for that action. Try its name as shown in the Hotkeys window."
   }
 }

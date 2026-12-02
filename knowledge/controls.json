@@ -364,8 +364,14 @@
     },
     {
       "input": "Chat commands 1-9, 0",
-      "action": "Send chat command 1-10",
-      "notes": "31 chat command slots (comm0 to comm30), keys 1-0 = slots 1-10",
+      "action": "Send chat commands 1-9 and 0",
+      "notes": "31 customizable chat command slots (comm0 to comm30). Digits select their matching slot; the mouse wheel command is slot 10.",
+      "category": "chat"
+    },
+    {
+      "input": "Mouse wheel command",
+      "action": "Send chat command 10",
+      "notes": "Declared hotkey MOUSE WHEEL; distinct from ordinary mouse scrolling for zoom.",
       "category": "chat"
     },
     {
@@ -386,5 +392,601 @@
       "notes": "Ctrl+letter combinations for chat commands",
       "category": "chat"
     }
-  ]
+  ],
+  "legendModHotkeys": {
+    "hk-feed": {
+      "label": "Feed",
+      "key": "W",
+      "type": "normal",
+      "release": false
+    },
+    "hk-macroFeed": {
+      "label": "Macro feed",
+      "key": "E",
+      "type": "normal",
+      "release": true
+    },
+    "hk-macroFeedPerm": {
+      "label": "Permanent feed",
+      "key": "CTRL+E",
+      "type": "normal",
+      "release": false
+    },
+    "hk-split": {
+      "label": "Split",
+      "key": "SPACE",
+      "type": "normal",
+      "release": false
+    },
+    "hk-doubleSplit": {
+      "label": "Double split",
+      "key": "Q",
+      "type": "normal",
+      "release": false
+    },
+    "hk-tripleSplit": {
+      "label": "Triple split",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-popSplit": {
+      "label": "Popsplit",
+      "key": "ALT+Q",
+      "type": "normal",
+      "release": false
+    },
+    "hk-split16": {
+      "label": "Split 16",
+      "key": "SHIFT",
+      "type": "normal",
+      "release": false
+    },
+    "hk-crazyDoubleSplit": {
+      "label": "Crazy double split",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-lineSplit": {
+      "label": "Line split",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-pause": {
+      "label": "Cell pause",
+      "key": "R",
+      "type": "normal",
+      "release": false
+    },
+    "hk-dance": {
+      "label": "Dance",
+      "key": "ALT+R",
+      "type": "normal",
+      "release": true
+    },
+    "hk-middleMultiView": {
+      "label": "Toggle multibox middle view",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-specNextTop": {
+      "label": "Free spectate: follow next leaderboard player",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-scanTrick": {
+      "label": "Hold Scan Trick",
+      "key": "N",
+      "type": "normal",
+      "release": true
+    },
+    "hk-radialMenu": {
+      "label": "Radial command menu (hold)",
+      "key": "",
+      "type": "normal",
+      "release": true
+    },
+    "hk-radialEditor": {
+      "label": "Radial menu: choose commands",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-limitposition": {
+      "label": "Hold: move straight to the map edge (8 directions)",
+      "key": "",
+      "type": "normal",
+      "release": true
+    },
+    "hk-multiboxswap": {
+      "label": "Multibox Toggle Next",
+      "key": "TAB",
+      "type": "normal",
+      "release": false
+    },
+    "hk-multiboxFollowMouse": {
+      "label": "Multibox toggle follow mouse",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-multiboxOff": {
+      "label": "Multibox off (close the other players)",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showTop5": {
+      "label": "Show/hide teamboard",
+      "key": "T",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showTime": {
+      "label": "Show/hide current time",
+      "key": "ALT+T",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showSplitRange": {
+      "label": "Show/hide split range",
+      "key": "U",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showSplitInd": {
+      "label": "Show/hide split indicators",
+      "key": "I",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showTeammatesInd": {
+      "label": "Show/hide teammates indicators",
+      "key": "ALT+I",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showOppColors": {
+      "label": "Show/hide opponents colors",
+      "key": "O",
+      "type": "normal",
+      "release": false
+    },
+    "hk-toggleSkins": {
+      "label": "Toggle skins (custom/default)",
+      "key": "A",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showSkins": {
+      "label": "Show/hide skins",
+      "key": "S",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showStats": {
+      "label": "Show/hide game stats",
+      "key": "ALT+S",
+      "type": "normal",
+      "release": false
+    },
+    "hk-toggleCells": {
+      "label": "Toggle own cells (smallest/biggest)",
+      "key": "D",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showFood": {
+      "label": "Show/hide food",
+      "key": "F",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showGrid": {
+      "label": "Show/hide grid",
+      "key": "G",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showMiniMapGuides": {
+      "label": "Show/hide minimap guides",
+      "key": "ALT+G",
+      "type": "normal",
+      "release": false
+    },
+    "hk-hideChat": {
+      "label": "Show/hide chat",
+      "key": "H",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showHUD": {
+      "label": "Show/hide HUD",
+      "key": "ALT+H",
+      "type": "normal",
+      "release": false
+    },
+    "hk-copyLb": {
+      "label": "Copy leaderboard",
+      "key": "L",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showLb": {
+      "label": "Show/hide leaderboard",
+      "key": "ALT+L",
+      "type": "normal",
+      "release": false
+    },
+    "hk-toggleAutoZoom": {
+      "label": "Toggle auto zoom",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-resetZoom": {
+      "label": "Reset zoom",
+      "key": "Z",
+      "type": "normal",
+      "release": true
+    },
+    "hk-toggleDeath": {
+      "label": "Toggle death location",
+      "key": "X",
+      "type": "normal",
+      "release": false
+    },
+    "hk-clearChat": {
+      "label": "Show chat history / Clear chat",
+      "key": "C",
+      "type": "normal",
+      "release": true
+    },
+    "hk-showBgSectors": {
+      "label": "Show/hide background sectors",
+      "key": "B",
+      "type": "normal",
+      "release": false
+    },
+    "hk-hideBots": {
+      "label": "Show/hide small bots",
+      "key": "ALT+B",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showNames": {
+      "label": "Show/hide names",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showMass": {
+      "label": "Show/hide mass",
+      "key": "M",
+      "type": "normal",
+      "release": false
+    },
+    "hk-showMiniMap": {
+      "label": "Show/hide minimap",
+      "key": "ALT+M",
+      "type": "normal",
+      "release": false
+    },
+    "hk-chatMessage": {
+      "label": "Enter chat message",
+      "key": "ENTER",
+      "type": "special",
+      "release": false
+    },
+    "hk-quickResp": {
+      "label": "Quick respawn",
+      "key": "TILDE",
+      "type": "normal",
+      "release": false
+    },
+    "hk-autoResp": {
+      "label": "Toggle auto respawn",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-wave": {
+      "label": "Send wave to teammates (Delta compatible)",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-zoom1": {
+      "label": "Zoom level 1",
+      "key": "ALT+1",
+      "type": "normal",
+      "release": false
+    },
+    "hk-zoom2": {
+      "label": "Zoom level 2",
+      "key": "ALT+2",
+      "type": "normal",
+      "release": false
+    },
+    "hk-zoom3": {
+      "label": "Zoom level 3",
+      "key": "ALT+3",
+      "type": "normal",
+      "release": false
+    },
+    "hk-zoom4": {
+      "label": "Zoom level 4",
+      "key": "ALT+4",
+      "type": "normal",
+      "release": false
+    },
+    "hk-zoom5": {
+      "label": "Zoom level 5",
+      "key": "ALT+5",
+      "type": "normal",
+      "release": false
+    },
+    "hk-voiceChat": {
+      "label": "Voice to text",
+      "key": "=",
+      "type": "special",
+      "release": false
+    },
+    "hk-GhostCellsInfo": {
+      "label": "Ghost cells on / off",
+      "key": "K",
+      "type": "special",
+      "release": false
+    },
+    "hk-Autoplay": {
+      "label": "Auto Play",
+      "key": "J",
+      "type": "special",
+      "release": false
+    },
+    "hk-showSpectator": {
+      "label": "Show/hide Full Spectator (Premium)",
+      "key": "V",
+      "type": "normal",
+      "release": false
+    },
+    "hk-ingameSpectatorMode": {
+      "label": "In-game Spectator: follow the player / move with the cursor (Premium)",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-bots-ai": {
+      "label": "Bots AI on/off",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-bots-macrofeed": {
+      "label": "Bots Macro feed",
+      "key": "",
+      "type": "normal",
+      "release": true
+    },
+    "hk-bots-feed": {
+      "label": "Bots feed",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-bots-split": {
+      "label": "Bots split",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-doubleBotSplit": {
+      "label": "Bots double split (Private servers)",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-popBotSplit": {
+      "label": "Bots Popsplit (Private servers)",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-splitBot16": {
+      "label": "Bots split 16 (Private servers)",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-comm1": {
+      "label": "Chat command 1",
+      "key": "1",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm2": {
+      "label": "Chat command 2",
+      "key": "2",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm3": {
+      "label": "Chat command 3",
+      "key": "3",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm4": {
+      "label": "Chat command 4",
+      "key": "4",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm5": {
+      "label": "Chat command 5",
+      "key": "5",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm6": {
+      "label": "Chat command 6",
+      "key": "6",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm7": {
+      "label": "Chat command 7",
+      "key": "7",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm8": {
+      "label": "Chat command 8",
+      "key": "8",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm9": {
+      "label": "Chat command 9",
+      "key": "9",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm0": {
+      "label": "Chat command 0",
+      "key": "0",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm10": {
+      "label": "Chat command 10",
+      "key": "MOUSE WHEEL",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm11": {
+      "label": "Chat command 11",
+      "key": "LEFT",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm12": {
+      "label": "Chat command 12",
+      "key": "UP",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm13": {
+      "label": "Chat command 13",
+      "key": "RIGHT",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm14": {
+      "label": "Chat command 14",
+      "key": "DOWN",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm15": {
+      "label": "Chat command 15",
+      "key": "CTRL+1",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm16": {
+      "label": "Chat command 16",
+      "key": "CTRL+2",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm17": {
+      "label": "Chat command 17",
+      "key": "CTRL+3",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm18": {
+      "label": "Chat command 18",
+      "key": "CTRL+4",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm19": {
+      "label": "Chat command 19",
+      "key": "CTRL+5",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm20": {
+      "label": "Chat command 20",
+      "key": "CTRL+7",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm21": {
+      "label": "Chat command 21",
+      "key": "CTRL+8",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm22": {
+      "label": "Chat command 22",
+      "key": "CTRL+9",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm23": {
+      "label": "Chat command 23",
+      "key": "CTRL+0",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm24": {
+      "label": "Chat command 24",
+      "key": "CTRL+Z",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm25": {
+      "label": "Chat command 25",
+      "key": "CTRL+X",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm26": {
+      "label": "Chat command 26",
+      "key": "CTRL+Q",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm27": {
+      "label": "Chat command 27",
+      "key": "CTRL+M",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm28": {
+      "label": "Chat command 28",
+      "key": "CTRL+B",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm29": {
+      "label": "Chat command 29",
+      "key": "CTRL+L",
+      "type": "command",
+      "release": false
+    },
+    "hk-comm30": {
+      "label": "Chat command 30",
+      "key": "CTRL+D",
+      "type": "command",
+      "release": false
+    }
+  }
 }
