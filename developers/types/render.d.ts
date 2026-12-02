@@ -1142,7 +1142,9 @@ interface DrawRender {
     _lmDeformCullPad(): number;
     _lmJellyInView(cell: LmCell, pad: number): boolean;
     initWebGLJellyRenderer(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram): void;
-    ensureWebGLJellyCapacity(needFill: number, needStroke: number, needDraws: number, needFillIdx: number, needStrokeIdx: number): boolean;
+    ensureWebGLJellyCapacity(needFill: number, needStroke: number, needDraws: number, needFillIdx: number, needStrokeIdx: number, observe?: boolean): boolean;
+    _lmJellyCapacityTarget(cap: number, need: number, floor: number, slot: number, observe: boolean): number;
+    _lmJellyCapacityWindows?: ({ cap: number; first: number; last: number; peak: number } | undefined)[];
     /* the perimeter of a jelly body packed: cell._lmJp while it matches cell.points (Cell.jellySync),
      * else the points copied into _lmJellyScratchXY; read only, the count is cell.points.length */
     _lmJellyPacked(cell: LmCell): LmJellyPacked;

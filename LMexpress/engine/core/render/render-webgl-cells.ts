@@ -275,6 +275,7 @@
                  */
                 this.glJellyStride =
                     11;
+                delete this._lmJellyCapacityWindows;
                 this.glJellyVertexCapacity =
                     65536;
                 this.glJellyVertexData =
@@ -669,234 +670,111 @@
                     null;
             }
         },
-        /*
-         * Grow persistent CPU/GPU scratch only when required.
-         *
-         * There are NO per-frame large allocations once capacity has reached
-         * the current world size.
-         */
-        ensureWebGLJellyCapacity(
-            needFill,
-            needStroke,
-            needDraws,
-            needFillIdx,
-            needStrokeIdx
-        ) {
-            /* PixiJS: the arrays only (its jelly meshes take them per frame) */
-            var gl =
-                this.gl;
-            if (
-                !gl && !this._lmPixi
-            ) {
-                return false;
+        /* A capacity decision is independent for each private jelly array.
+         * Observe consecutive packed frames, not wall time or repeated calls
+         * in the same frame. Keep the existing minimum and power-of-two growth. */
+        _lmJellyCapacityTarget(cap, need, floor, slot, observe) {
+            var target = Math.max(cap || floor, floor);
+            var windows = this._lmJellyCapacityWindows;
+            if (need > cap || !cap) {
+                while (target < need) target *= 2;
+                if (windows) windows[slot] = undefined;
+                return target;
             }
+            if (!observe || cap <= floor) return cap;
+            var frame = this._glSkinFrame;
+            if (!Number.isFinite(frame)) return cap;
+            if (!windows) windows = this._lmJellyCapacityWindows = [];
+            var w = windows[slot];
+            if (need > cap / 4) {
+                windows[slot] = undefined;
+                return cap;
+            }
+            if (!w || w.cap !== cap || frame < w.last || frame > w.last + 1) {
+                windows[slot] = { cap: cap, first: frame, last: frame, peak: need };
+                return cap;
+            }
+            w.last = frame;
+            w.peak = Math.max(w.peak, need);
+            if (frame - w.first < 599) return cap;
+            target = floor;
+            while (target < w.peak * 2) target *= 2;
+            windows[slot] = undefined;
+            return Math.min(cap, target);
+        },
+        /* Resize before packing any vertices. Allocate CPU arrays before
+         * publishing capacity. An index or draw-table resize invalidates
+         * the uploaded prefix even if a subsequent allocation fails. */
+        ensureWebGLJellyCapacity(needFill, needStroke, needDraws, needFillIdx, needStrokeIdx, observe) {
+            var gl = this.gl;
+            if (!gl && !this._lmPixi) return false;
             try {
-                if (
-                    needFill >
-                    this.glJellyVertexCapacity
-                ) {
-                    var fillCap =
-                        Math.max(
-                            this.glJellyVertexCapacity ||
-                                65536,
-                            65536
-                        );
-                    while (
-                        fillCap <
-                        needFill
-                    ) {
-                        fillCap *=
-                            2;
-                    }
-                    this.glJellyVertexCapacity =
-                        fillCap;
-                    this.glJellyVertexData =
-                        new Float32Array(
-                            fillCap *
-                            this.glJellyStride
-                        );
-                    if (gl) gl.bindBuffer(
-                        gl.ARRAY_BUFFER,
-                        this.glJellyVBO
-                    );
-                    if (gl) gl.bufferData(
-                        gl.ARRAY_BUFFER,
-                        this.glJellyVertexData
-                            .byteLength,
-                        gl.DYNAMIC_DRAW
-                    );
-                }
-                if (
-                    needStroke >
-                    this.glJellyStrokeVertexCapacity
-                ) {
-                    var strokeCap =
-                        Math.max(
-                            this.glJellyStrokeVertexCapacity ||
-                                131072,
-                            131072
-                        );
-                    while (
-                        strokeCap <
-                        needStroke
-                    ) {
-                        strokeCap *=
-                            2;
-                    }
-                    this.glJellyStrokeVertexCapacity =
-                        strokeCap;
-                    this.glJellyStrokeVertexData =
-                        new Float32Array(
-                            strokeCap *
-                            this.glJellyStrokeStride
-                        );
-                    if (gl) gl.bindBuffer(
-                        gl.ARRAY_BUFFER,
-                        this.glJellyStrokeVBO
-                    );
-                    if (gl) gl.bufferData(
-                        gl.ARRAY_BUFFER,
-                        this.glJellyStrokeVertexData
-                            .byteLength,
-                        gl.DYNAMIC_DRAW
-                    );
-                }
-                /*
-                 * Index buffers: a new size drops their contents, so every
-                 * cell's indices are made and uploaded again (_glJellyIdxCells).
-                 * Bound through their VAO (the element buffer is VAO state).
-                 */
-                if (
-                    needFillIdx >
-                    this.glJellyIndexCapacity
-                ) {
-                    var fillIdxCap =
-                        Math.max(
-                            this.glJellyIndexCapacity ||
-                                196608,
-                            196608
-                        );
-                    while (
-                        fillIdxCap <
-                        needFillIdx
-                    ) {
-                        fillIdxCap *=
-                            2;
-                    }
-                    this.glJellyIndexCapacity =
-                        fillIdxCap;
-                    this.glJellyIndexData =
-                        new Uint32Array(
-                            fillIdxCap
-                        );
+                var cap = this._lmJellyCapacityTarget(this.glJellyVertexCapacity, needFill, 65536, 0, observe === true);
+                if (cap !== this.glJellyVertexCapacity) {
+                    var fill = new Float32Array(cap * this.glJellyStride);
                     if (gl) {
-                    this._lmGlVao(gl, this.glJellyVAO);
-                    gl.bufferData(
-                        gl.ELEMENT_ARRAY_BUFFER,
-                        this.glJellyIndexData
-                            .byteLength,
-                        gl.DYNAMIC_DRAW
-                    );
-                    this._lmGlVao(gl, null);
+                        gl.bindBuffer(gl.ARRAY_BUFFER, this.glJellyVBO);
+                        gl.bufferData(gl.ARRAY_BUFFER, fill.byteLength, gl.DYNAMIC_DRAW);
                     }
-                    this._glJellyIdxCells =
-                        0;
+                    this.glJellyVertexData = fill;
+                    this.glJellyVertexCapacity = cap;
                 }
-                if (
-                    needStrokeIdx >
-                    this.glJellyStrokeIndexCapacity
-                ) {
-                    var strokeIdxCap =
-                        Math.max(
-                            this.glJellyStrokeIndexCapacity ||
-                                393216,
-                            393216
-                        );
-                    while (
-                        strokeIdxCap <
-                        needStrokeIdx
-                    ) {
-                        strokeIdxCap *=
-                            2;
-                    }
-                    this.glJellyStrokeIndexCapacity =
-                        strokeIdxCap;
-                    this.glJellyStrokeIndexData =
-                        new Uint32Array(
-                            strokeIdxCap
-                        );
+                cap = this._lmJellyCapacityTarget(this.glJellyStrokeVertexCapacity, needStroke, 131072, 1, observe === true);
+                if (cap !== this.glJellyStrokeVertexCapacity) {
+                    var stroke = new Float32Array(cap * this.glJellyStrokeStride);
                     if (gl) {
-                    this._lmGlVao(gl, this.glJellyStrokeVAO);
-                    gl.bufferData(
-                        gl.ELEMENT_ARRAY_BUFFER,
-                        this.glJellyStrokeIndexData
-                            .byteLength,
-                        gl.DYNAMIC_DRAW
-                    );
-                    this._lmGlVao(gl, null);
+                        gl.bindBuffer(gl.ARRAY_BUFFER, this.glJellyStrokeVBO);
+                        gl.bufferData(gl.ARRAY_BUFFER, stroke.byteLength, gl.DYNAMIC_DRAW);
                     }
-                    this._glJellyIdxCells =
-                        0;
+                    this.glJellyStrokeVertexData = stroke;
+                    this.glJellyStrokeVertexCapacity = cap;
                 }
-                if (
-                    needDraws >
-                    this.glJellyDrawCapacity
-                ) {
-                    var drawCap =
-                        Math.max(
-                            this.glJellyDrawCapacity ||
-                                8192,
-                            8192
-                        );
-                    while (
-                        drawCap <
-                        needDraws
-                    ) {
-                        drawCap *=
-                            2;
+                cap = this._lmJellyCapacityTarget(this.glJellyIndexCapacity, needFillIdx, 196608, 2, observe === true);
+                if (cap !== this.glJellyIndexCapacity) {
+                    var fillIdx = new Uint32Array(cap);
+                    this._glJellyIdxCells = 0;
+                    if (gl) {
+                        this._lmGlVao(gl, this.glJellyVAO);
+                        try { gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, fillIdx.byteLength, gl.DYNAMIC_DRAW); }
+                        finally { this._lmGlVao(gl, null); }
                     }
-                    this.glJellyDrawCapacity =
-                        drawCap;
-                    this.glJellyDrawStarts =
-                        new Int32Array(
-                            drawCap
-                        );
-                    this.glJellyDrawCounts =
-                        new Int32Array(
-                            drawCap
-                        );
-                    this.glJellyDrawBands =
-                        new Int32Array(
-                            drawCap
-                        );
-                    this.glJellyDrawRings =
-                        new Int32Array(
-                            drawCap
-                        );
-                    this.glJellyDrawStrokeStarts =
-                        new Int32Array(
-                            drawCap
-                        );
-                    this.glJellyFillIdxStarts =
-                        new Int32Array(
-                            drawCap
-                        );
-                    this.glJellyStrokeIdxStarts =
-                        new Int32Array(
-                            drawCap
-                        );
-                    this._glJellyIdxCells =
-                        0;
+                    this.glJellyIndexData = fillIdx;
+                    this.glJellyIndexCapacity = cap;
+                }
+                cap = this._lmJellyCapacityTarget(this.glJellyStrokeIndexCapacity, needStrokeIdx, 393216, 3, observe === true);
+                if (cap !== this.glJellyStrokeIndexCapacity) {
+                    var strokeIdx = new Uint32Array(cap);
+                    this._glJellyIdxCells = 0;
+                    if (gl) {
+                        this._lmGlVao(gl, this.glJellyStrokeVAO);
+                        try { gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, strokeIdx.byteLength, gl.DYNAMIC_DRAW); }
+                        finally { this._lmGlVao(gl, null); }
+                    }
+                    this.glJellyStrokeIndexData = strokeIdx;
+                    this.glJellyStrokeIndexCapacity = cap;
+                }
+                cap = this._lmJellyCapacityTarget(this.glJellyDrawCapacity, needDraws, 8192, 4, observe === true);
+                if (cap !== this.glJellyDrawCapacity) {
+                    // Publish the seven parallel arrays together. A failed
+                    // allocation must not leave the prefix tables mismatched.
+                    var starts = new Int32Array(cap), counts = new Int32Array(cap);
+                    var bands = new Int32Array(cap), rings = new Int32Array(cap);
+                    var strokeStarts = new Int32Array(cap), fillAt = new Int32Array(cap), strokeAt = new Int32Array(cap);
+                    this._glJellyIdxCells = 0;
+                    this.glJellyDrawStarts = starts;
+                    this.glJellyDrawCounts = counts;
+                    this.glJellyDrawBands = bands;
+                    this.glJellyDrawRings = rings;
+                    this.glJellyDrawStrokeStarts = strokeStarts;
+                    this.glJellyFillIdxStarts = fillAt;
+                    this.glJellyStrokeIdxStarts = strokeAt;
+                    this.glJellyDrawCapacity = cap;
                 }
                 return true;
-            }
-            catch (
-                e
-            ) {
-                console.error(
-                    '[WEBGL JELLY] capacity growth failed:',
-                    e
-                );
+            } catch (e) {
+                this._glJellyIdxCells = 0;
+                delete this._lmJellyCapacityWindows;
+                console.error('[WEBGL JELLY] capacity resize failed:', e);
                 return false;
             }
         },
@@ -2354,7 +2232,8 @@
                             needStroke,
                             needDraws,
                             needFillIdx,
-                            needStrokeIdx
+                            needStrokeIdx,
+                            true
                         )
                 ) {
                     return abortCellBatch();

@@ -921,8 +921,9 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
 check('jelly: one GLSL (_lmGlslJelly) and one vertex/index writer (_lmJellyPack) for the WebGL submit and the PixiJS meshes',
     /var jellyVS = this\._lmGlslJelly\(\)\.fillVs;/.test(cells) && /var jellyN = this\._lmJellyPack\(cellsArray\);/.test(cells) &&
     /this\._lmGlslJelly\(\)/.test(pcells) && /var jn = this\._lmJellyPack\(cellsArray\);/.test(pcells) && !/#version 300 es/.test(pcells));
-check('jelly: without gl only the arrays grow (no GL buffer calls), with gl as before',
-    /var gl =\s+this\.gl;\s+if \(\s*!gl && !this\._lmPixi\s*\)/.test(cells.replace(/\r\n/g, '\n')) && /if \(gl\)\s+gl\.bufferData\(/.test(cells));
+check('jelly: CPU capacity changes without raw GL calls on Pixi; raw GL resizes its own buffers',
+    /var gl =\s+this\.gl;\s+if \(\s*!gl && !this\._lmPixi\s*\)/.test(cells.replace(/\r\n/g, '\n')) &&
+    /if \(gl\) \{\s*gl\.bindBuffer\(\s*gl\.ARRAY_BUFFER[\s\S]*?gl\.bufferData\(/.test(method(cells,'ensureWebGLJellyCapacity')));
 check('jelly: PixiJS draws it with LEQUAL around its meshes and the bands without depth writes',
     /depthFunc\(r\.gl\.LEQUAL\)[\s\S]*P\.jellyFill = make\(false\)[\s\S]*depthFunc\(r\.gl\.LESS\)/.test(pcells) && /st\.depthMask = !stroke;/.test(pcells));
 /* ---- the opponent-colour bands off #canvas ---- */
@@ -2453,6 +2454,55 @@ b = adopted();
     D._lmPixiJellyUpload(buf,replacement,0,200);
     check('jelly upload: unchanged index range is skipped, changed range uses exact byte offset and replacement gets full upload',
         calls.length===1&&calls[0].join()==='20,20'&&buf.data===replacement);
+}
+/* Shared jelly capacity: both backends use the same policy and prefix invalidation. */
+{
+    const cells=R('LMexpress/engine/core/render/render-webgl-cells.js');
+    const D=vm.runInNewContext('({'+['_lmJellyCapacityTarget','ensureWebGLJellyCapacity'].map(n=>method(cells,n)).join(',')+'})',
+        {console:{error(){}}});
+    Object.assign(D,{_lmPixi:{},glJellyStride:11,glJellyStrokeStride:7,glJellyVertexCapacity:0,glJellyStrokeVertexCapacity:0,
+        glJellyIndexCapacity:0,glJellyStrokeIndexCapacity:0,glJellyDrawCapacity:0,_glSkinFrame:1});
+    const need=(f,s,d,fi,si,observe=true)=>D.ensureWebGLJellyCapacity(f,s,d,fi,si,observe);
+    check('jelly retention: initialization retains original five capacity floors',need(1,1,1,1,1,false)&&
+        D.glJellyVertexCapacity===65536&&D.glJellyStrokeVertexCapacity===131072&&D.glJellyDrawCapacity===8192&&
+        D.glJellyIndexCapacity===196608&&D.glJellyStrokeIndexCapacity===393216);
+    check('jelly retention: burst grows each storage group independently',need(65537,131073,8193,196609,393217)&&
+        D.glJellyVertexCapacity===131072&&D.glJellyStrokeVertexCapacity===262144&&D.glJellyDrawCapacity===16384&&
+        D.glJellyIndexCapacity===393216&&D.glJellyStrokeIndexCapacity===786432);
+    const old=D.glJellyIndexData;
+    for(let i=2;i<=600;i++){D._glSkinFrame=i;need(1000,1000,100,3000,6000);}
+    check('jelly retention: 599 low-use frames and duplicate call do not trim',need(1000,1000,100,3000,6000)&&D.glJellyIndexData===old);
+    D._glJellyIdxCells=50;D._glSkinFrame=601;need(1000,1000,100,3000,6000);
+    check('jelly retention: all five groups shrink to floors and invalidate uploaded prefix',
+        D.glJellyVertexCapacity===65536&&D.glJellyStrokeVertexCapacity===131072&&D.glJellyDrawCapacity===8192&&
+        D.glJellyIndexCapacity===196608&&D.glJellyStrokeIndexCapacity===393216&&D._glJellyIdxCells===0&&
+        D.glJellyIndexData!==old&&D.glJellyDrawCounts.length===8192&&D.glJellyStrokeIdxStarts.length===8192);
+    need(65537,1,1,1,1);const grown=D.glJellyVertexData;
+    D._glSkinFrame=602;need(1,1,1,1,1);
+    D._glSkinFrame=1300;need(1,1,1,1,1);
+    check('jelly retention: inactive frame gap resets observation window',D.glJellyVertexData===grown);
+    for(let i=1301;i<=2000;i++){D._glSkinFrame=i;need(i%300===0?50000:1,1,1,1,1);}
+    check('jelly retention: busy fill frames prevent capacity churn',D.glJellyVertexData===grown);
+    const logs=[],gl={ARRAY_BUFFER:1,ELEMENT_ARRAY_BUFFER:2,DYNAMIC_DRAW:3,
+        bindBuffer(...a){logs.push(a)},bufferData(...a){logs.push(a);throw Error('fixture')}};
+    D.gl=gl;D._lmGlVao=(g,v)=>logs.push(['vao',v]);D.glJellyVAO={};
+    const oldCap=D.glJellyIndexCapacity,oldIdx=D.glJellyIndexData;D._glJellyIdxCells=10;
+    check('jelly allocation: failed raw index resize leaves old array/capacity and clears prefix and VAO',
+        !need(1,1,1,oldCap+1,1,false)&&D.glJellyIndexCapacity===oldCap&&D.glJellyIndexData===oldIdx&&
+        D._glJellyIdxCells===0&&logs.at(-1)[0]==='vao'&&logs.at(-1)[1]===null);
+    gl.bufferData=(...a)=>logs.push(a);
+    check('jelly allocation: next call retries and successfully publishes new storage',
+        need(1,1,1,oldCap+1,1,false)&&D.glJellyIndexCapacity===oldCap*2&&D.glJellyIndexData.length===oldCap*2);
+}
+{
+    const D=page('',makeStorage()).dr;
+    const calls=[],geom={unload(){calls.push('vao')}},buf={data:new Uint32Array(512),unload(){calls.push('buffer')},update(...args){calls.push(args)}};
+    const small=new Uint32Array(64);D._lmPixiJellyUpload(buf,small,0,64,geom);
+    check('jelly retention: Pixi shrink unloads shared geometry before its private buffer',calls.join()==='vao,buffer'&&buf.data===small);
+    D._lmPixiJellyUpload(buf,small,3,7,geom);
+    check('jelly retention: unchanged storage keeps incremental range update',calls[2].join()==='16,12');
+    const larger=new Uint32Array(128);D._lmPixiJellyUpload(buf,larger,0,128,geom);
+    check('jelly retention: ordinary growth does not unload geometry or buffer',calls.length===3&&buf.data===larger);
 }
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');

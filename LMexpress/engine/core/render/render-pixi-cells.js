@@ -84,6 +84,7 @@
         _lmPixiJellyBuild(P) {
             var X = window.PIXI, G = this._lmGlslJelly(), self = this;
             /* the arrays without gl: ensureWebGLJellyCapacity makes them at their first sizes */
+            this._lmJellyCapacityWindows = undefined;
             this.glJellyStride = 11;
             this.glJellyStrokeStride = 7;
             this.glJellyVertexCapacity = this.glJellyStrokeVertexCapacity = this.glJellyIndexCapacity = this.glJellyStrokeIndexCapacity = this.glJellyDrawCapacity = 0;
@@ -189,22 +190,26 @@
         /* the jelly frame _lmJellyPack wrote: vertices, the index lists that changed (all of them in a
          * new array), the draw sizes. The indices go up as master's bufferSubData: only from..to
          * (Buffer.update(size, offset); on an uploaded index buffer PixiJS 8.23 uploads at once) */
-        _lmPixiJellyUpload(buf, data, from, to) {
-            if (buf.data !== data) buf.data = data;
-            else if (to > from) buf.update((to - from) * 4, from * 4);
+        _lmPixiJellyUpload(buf, data, from, to, geom) {
+            if (buf.data !== data) {
+                // Both the ordered and batched jelly draws share this geometry.
+                // On shrinking, release the cached VAOs before the GPU buffer.
+                if (geom && data.byteLength < buf.data.byteLength) this._lmPxUnloadPrivateBuffers(geom, buf);
+                buf.data = data;
+            } else if (to > from) buf.update((to - from) * 4, from * 4);
         },
         _lmPixiJellySubmit(P, ord) {
             var J = this._lmJellyU, r = J.idx, s = J.viewScale;
-            this._lmPixiJellyUpload(P.jellyFill.vb, this.glJellyVertexData, 0, this._glJellyVertexCount * this.glJellyStride);
-            this._lmPixiJellyUpload(P.jellyFill.ib, this.glJellyIndexData, r.fillFrom, r.fillTo);
+            this._lmPixiJellyUpload(P.jellyFill.vb, this.glJellyVertexData, 0, this._glJellyVertexCount * this.glJellyStride, P.jellyFill.geom);
+            this._lmPixiJellyUpload(P.jellyFill.ib, this.glJellyIndexData, r.fillFrom, r.fillTo, P.jellyFill.geom);
             P.jellyFill.geom.indexCount = r.fillTotal;
             P.jellyFill.mesh.visible = r.fillTotal > 0;
-            if (this._glJellyStrokeVertexCount > 0) {
-                this._lmPixiJellyUpload(P.jellyBand.vb, this.glJellyStrokeVertexData, 0, this._glJellyStrokeVertexCount * this.glJellyStrokeStride);
-                this._lmPixiJellyUpload(P.jellyBand.ib, this.glJellyStrokeIndexData, r.strokeFrom, r.strokeTo);
-                P.jellyBand.geom.indexCount = r.strokeTotal;
-                P.jellyBand.mesh.visible = r.strokeTotal > 0;
-            }
+            // The stroke arrays may shrink while no band is drawn. Retire
+            // their old backing buffers too; upload remains lazy until used.
+            this._lmPixiJellyUpload(P.jellyBand.vb, this.glJellyStrokeVertexData, 0, this._glJellyStrokeVertexCount * this.glJellyStrokeStride, P.jellyBand.geom);
+            this._lmPixiJellyUpload(P.jellyBand.ib, this.glJellyStrokeIndexData, r.strokeFrom, r.strokeTo, P.jellyBand.geom);
+            P.jellyBand.geom.indexCount = r.strokeTotal;
+            P.jellyBand.mesh.visible = this._glJellyStrokeVertexCount > 0 && r.strokeTotal > 0;
             this._glJellyIdxCells = J.draws;
             var u = P.jellyU.uniforms;
             u.u_viewCenter[0] = this.camX;
