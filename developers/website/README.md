@@ -184,3 +184,8 @@ node developers/website/build-setting-knowledge.cjs
 node developers/website/build-setting-knowledge.cjs --check
 node developers/tests/knowledge-assistant.js
 ```
+
+The same generator exports presetFacts from the eight production starter
+preset definitions. behaviorFacts is curated, with links to the implementation;
+review it when renderer switching, anti-aliasing, High DPI, or Multibox camera
+and off-screen indicator behavior changes. Tests check the key source guards.
