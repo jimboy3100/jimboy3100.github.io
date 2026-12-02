@@ -195,7 +195,7 @@ function cellMethod(name) {
     }
     return block(src, at);
 }
-const CELL_METHODS = ['draw', 'tick', 'paint', 'lmPaintNormalSkinKey', 'drawChat', 'lmChatLine', 'lmChatBubble', 'drawMass', 'drawMerge', 'drawSpecialSkin', 'drawImageSpecialSkin', 'layoutNick', 'drawNick', 'lmLabels', 'lmFbBadge',
+const CELL_METHODS = ['draw', 'tick', 'paint', 'lmPaintNormalSkinKey', 'lmVirusSpikePath', 'drawChat', 'lmChatLine', 'lmChatBubble', 'drawMass', 'drawMerge', 'drawSpecialSkin', 'drawImageSpecialSkin', 'layoutNick', 'drawNick', 'lmLabels', 'lmFbBadge',
     'setNick', 'setMass', 'setDrawing', 'setDrawingScale', 'setScale', 'setFontSize', 'setStrokeSize'];
 const haveMethods = CELL_METHODS.filter((n) => cellMethod(n));
 const frameA = src.indexOf('/* whether this frame was drawn by WebGL (the pie overlay below, the benches) */');
@@ -2855,6 +2855,83 @@ if (rm) {
                     } finally {
                         application.skins=beforeSkins;application.customSkinsCache=beforeCache;
                         R._lmMkClean=keepClean;delete native._lmRemovedPictureDraw;team([]);
+                    }
+                    /* F6: run the real virus painter, movement, static geometry and mass
+                     * state. The mocked native sink records only the final operations. */
+                    const oldGraphic=R._lmPixiRemovedGraphic,oldTextBegin=R._lmPixiTextBeginOnce;
+                    const oldVirusColor=application.setVirusColor,oldVirusStroke=application.setVirusStrokeColor;
+                    const oldPathFns=[native.beginPath,native.arc,native.moveTo,native.lineTo];
+                    let points=[],arc=null,virusOps=[];
+                    native.beginPath=function(){points=[];arc=null;};
+                    native.arc=function(x,y,r){arc=[x,y,r];};
+                    native.moveTo=function(x,y){points.push([x,y]);};
+                    native.lineTo=function(x,y){points.push([x,y]);};
+                    native._lmRemovedVirusFill=function(c){
+                        const look=this._removedLooks&&this._removedLooks.get(c);
+                        if(!look||!look.virus)return false;
+                        virusOps.push({kind:'fill',arc,points:points.slice(),a:this.globalAlpha,color:this.fillStyle,blur:this.shadowBlur,ox:this.shadowOffsetX});return true;
+                    };
+                    native._lmRemovedVirusStroke=function(c){
+                        const look=this._removedLooks&&this._removedLooks.get(c);
+                        if(!look||!look.virus)throw Error('virus stroke unprepared');
+                        virusOps.push({kind:'stroke',arc,points:points.slice(),a:this.globalAlpha,color:this.strokeStyle,blur:this.shadowBlur,ox:this.shadowOffsetX});
+                    };
+                    R._lmPixiRemovedGraphic=ly=>({slot:ly.virusGraphicN=(ly.virusGraphicN||0)+1});
+                    R._lmPixiTextBeginOnce=()=>true;
+                    try {
+                        let dynamicCalls=[];
+                        application.setVirusColor=r=>{dynamicCalls.push(['body',r]);return '#c80000';};
+                        application.setVirusStrokeColor=r=>{dynamicCalls.push(['stroke',r]);return '#ffdc00';};
+                        const runVirus=(mode)=>{
+                            const jelly=mode==='jelly'||mode==='mass',spikes=mode==='spikes'||mode==='mass',
+                                mass=mode==='mass'||mode==='missing label',glow=mode==='glow',dynamic=mode==='dynamic';
+                            setSettings({map:{customSkins:false,vanillaSkins:false,ownVanillaSkin:false,
+                                jellyPhisycs:jelly,virusSpikes:spikes,virusGlow:glow,virColors:dynamic,virusSound:false,
+                                showMass:mass,virMassShots:true,showCellShadows:glow,transparentCells:true,transparentViruses:true,
+                                multiBoxShadow:false,oppColors:false,animation:120,suckAnimation:false},
+                                set:{cellsAlpha:.6,virusAlpha:.7,virusStrokeSize:11,virusColor:'#33ff33',virusStrokeColor:'#2ca52c',
+                                    virusGlowSize:14,virusGlowColor:'#33cc55',virusSpikesSize:6,virusSpikesRatio:.46,
+                                    cellShadowBlur:15,cellShadowOffsetX:13,cellShadowOffsetY:-7,cellShadowColor:'#112233',virMassScale:3}});
+                            LM.play=dynamic;
+                            ogario.viewScale=1;window.LM_DPR=1;
+                            native.globalAlpha=bc.globalAlpha=1;
+                            native.shadowBlur=bc.shadowBlur=0;native.shadowOffsetX=bc.shadowOffsetX=0;native.shadowOffsetY=bc.shadowOffsetY=0;
+                            native.calls.length=bc.calls.length=0;bc.fills=0;virusOps=[];dynamicCalls=[];
+                            const c=makeCell({isVirus:true,x:10,y:20,size:90,startX:10,startY:20,targetX:30,targetY:40,
+                                startSize:90,targetSize:80,removed:true,alpha:0,updateTime:LM.time-60,virMassSize:26,
+                                virusColor:'#553388',virusStroke:'#224466',_removedIdx:0,_webglRendered:true,_webglCellIdx:0,_webglZ:.5});
+                            let moves=0,massCalls=0;
+                            c.moveCell=function(){moves++;return moveReal.call(this);};c._lmFadeDone=()=>false;c._lmDropRemoved=()=>{};
+                            c.setMass=function(r){massCalls++;return proto.setMass.call(this,r);};
+                            if(mode==='mass'){c.massCanvas=new TextClass();c.massCanvas.setTxt('old');c.massCanvas.drawTxt();}
+                            LM.removedCells=[c];
+                            runRemoved.call(R,LM);
+                            const state=moves===1&&c.redrawed===1&&c.x===20&&c.y===30&&c.size===85&&c.alpha===.5&&!c._webglRendered&&!c._lmDrawNoText;
+                            let ok=false;
+                            if(mode==='missing label'){
+                                ok=virusOps.length===0&&massCalls===1&&bc.fills===1&&bc.calls.length===1;
+                            }else{
+                                const f=virusOps[0],st=virusOps[1];
+                                const expectPts=[];if(spikes)c.lmVirusSpikePath({lineTo(x,y){expectPts.push([x,y]);}},20,30,83,6);
+                                ok=virusOps.length===2&&f.kind==='fill'&&st.kind==='stroke'&&Math.abs(f.a-.21)<1e-9&&Math.abs(st.a-.5)<1e-9&&
+                                    f.color===(dynamic?'#c80000':'#553388')&&st.color===(dynamic?'#ffdc00':'#224466')&&
+                                    (jelly?f.points.length===121&&f.points[0][0]===20&&f.points[0][1]===118:JSON.stringify(f.arc)==='[20,30,85]')&&
+                                    (spikes?JSON.stringify(st.points)===JSON.stringify(expectPts):jelly?st.points.length===121:JSON.stringify(st.arc)==='[20,30,85]')&&
+                                    (!glow||f.blur===15&&st.blur===14&&f.ox===13&&st.ox===13)&&
+                                    (!dynamic||JSON.stringify(dynamicCalls)==='[["body",85],["stroke",85]]')&&
+                                    (mass?massCalls===1&&c.massTxt==='9'&&native.calls.length===1&&native.calls[0].im===c.massCanvas.txtCanvas&&Math.abs(native.calls[0].a-.5)<1e-9:
+                                        massCalls===0&&native.calls.length===0)&&bc.calls.length===0;
+                            }
+                            check('removed F6 actual pass: '+mode+' preserves path, independent alpha, movement and mass state',
+                                state&&ok&&(!native._removedLooks||native._removedLooks.size===0),
+                                JSON.stringify({state,ok,ops:virusOps.map(e=>({kind:e.kind,arc:e.arc,n:e.points.length,a:e.a,color:e.color,blur:e.blur,ox:e.ox})),dynamicCalls,massCalls,massTxt:c.massTxt,native:native.calls.length,legacy:bc.calls.length}));
+                        };
+                        for(const mode of ['circle','jelly','spikes','glow','dynamic','mass','missing label'])runVirus(mode);
+                    } finally {
+                        R._lmPixiRemovedGraphic=oldGraphic;R._lmPixiTextBeginOnce=oldTextBegin;
+                        application.setVirusColor=oldVirusColor;application.setVirusStrokeColor=oldVirusStroke;
+                        [native.beginPath,native.arc,native.moveTo,native.lineTo]=oldPathFns;
+                        delete native._lmRemovedVirusFill;delete native._lmRemovedVirusStroke;LM.play=false;
                     }
                 } finally {
                     window.application=saved.app;application.customSkinKey=saved.key;application.getCachedSkin=saved.get;

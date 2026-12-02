@@ -341,7 +341,7 @@ async function secondFrame() {
     app._pendingSkinLoads.clear(); app._failedSkinURLs[key] = 1;
     badge();
     check('  a picture that failed is not asked for every frame', loads.length === 1);
-    check('Canvas2D draws the badge lmFbBadge gives (no copy of its lookup)', /var nodeFB = this\.lmFbBadge\(\);/.test(src) && !/customSkinsCache\[\s*nodeFb/.test(src));
+    check('Canvas2D draws the badge lmFbBadge gives (no copy of its lookup)', /var nodeFB = prepared \? prepared\.badge : this\.lmFbBadge\(\);/.test(src) && /look\.badge = cell\.lmFbBadge\(\);/.test(src) && !/customSkinsCache\[\s*nodeFb/.test(src));
     /* #51 duplicate-nick safety: a cell whose accID proved it is not a friend must not borrow nick badge;
      * a cell with fbID resolves directly by its own fbID even on duplicate nicknames */
     const nonFriendCell = Object.assign({ targetNick: 'p', color: '#fff', skin: '', accID: 99, lmFbBadge: fctx.cell.lmFbBadge });

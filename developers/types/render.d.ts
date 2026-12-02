@@ -29,6 +29,8 @@ interface LmPixiCtx2D extends CanvasRenderingContext2D {
     _lmBorderShadow?: (x0: number, y0: number, x1: number, y1: number) => boolean;
     _lmGhostFill?: () => boolean;
     _lmRemovedBody?: (x: number, y: number, r: number, color: string, fallbackGradient: boolean, cell?: LmCell) => boolean;
+    _lmRemovedVirusFill?: (cell: LmCell) => boolean;
+    _lmRemovedVirusStroke?: (cell: LmCell) => void;
     _lmRemovedContour?: (x: number, y: number, r: number, width: number, color: string) => boolean;
     _lmRemovedBand?: (x: number, y: number, r: number, color: string) => boolean;
     _lmRemovedSkinLook?: (cell: LmCell) => { key: string | null; node: LmSkinPic | null; fallback: boolean; badge: LmSkinPic | null } | null;

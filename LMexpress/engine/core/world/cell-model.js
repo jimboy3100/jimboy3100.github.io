@@ -2258,6 +2258,24 @@ window.ogarbasicassembly = ogarbasicassembly;
             ) {
             }
         };
+        /** The authoritative static spike outline, shared by Path2D and the native removed path.
+         * Keep its integer coordinates and open-path endpoint behaviour.
+         * @this {LmCell} @param {Path2D | CanvasRenderingContext2D} ctxfx @param {number} shadowXpos
+         * @param {number} shadowYpos @param {number} zeroSizeMax @param {number} pixelSizeTargetMax */
+        this.lmVirusSpikePath = function (ctxfx, shadowXpos, shadowYpos, zeroSizeMax, pixelSizeTargetMax) {
+            var spikesRatio = defaultSettings.virusSpikesRatio;
+            /* At least 3 spikes: a ratio of 0 would give GROUPSIZE = Infinity and NaN points. */
+            const nAngelsOfVirus = Math.max(3, ~~(zeroSizeMax * spikesRatio) || 0);
+            const GROUPSIZE = this.pi2 / nAngelsOfVirus;
+            const degreeStep = GROUPSIZE / 2;
+            const radiusX = zeroSizeMax - pixelSizeTargetMax;
+            const tileHeight = radiusX + pixelSizeTargetMax;
+            const n = this.pi2 + GROUPSIZE;
+            for (let i = 0, j = degreeStep; i <= n; j = (i = i + GROUPSIZE) + degreeStep) {
+                ctxfx.lineTo(~~(shadowXpos + radiusX * Math.sin(i)), ~~(shadowYpos + radiusX * Math.cos(i)));
+                ctxfx.lineTo(~~(shadowXpos + tileHeight * Math.sin(j)), ~~(shadowYpos + tileHeight * Math.cos(j)));
+            }
+        };
         /** @this {LmCell} @param {number} shadowXpos @param {number} shadowYpos @param {number} zeroSizeMax
          * @param {number} pixelSizeTargetMax @returns {Path2D} */
         this.createStrokeVirusPath = function (shadowXpos, shadowYpos, zeroSizeMax, pixelSizeTargetMax) {
@@ -2270,20 +2288,8 @@ window.ogarbasicassembly = ogarbasicassembly;
                 this._virusCachedPathX === shadowXpos && this._virusCachedPathY === shadowYpos) {
                 return this._virusCachedPath;
             }
-            //const nAngelsOfVirus = ~~(zeroSizeMax * 45 / 98);
-            /* At least 3 spikes: a ratio of 0 would give GROUPSIZE = Infinity and NaN points. */
-            const nAngelsOfVirus = Math.max(3, ~~(zeroSizeMax * spikesRatio) || 0);
-            const GROUPSIZE = this.pi2 / nAngelsOfVirus;
-            const degreeStep = GROUPSIZE / 2;
             const ctxfx = new Path2D;
-            const radiusX = zeroSizeMax - pixelSizeTargetMax;
-            const tileHeight = radiusX + pixelSizeTargetMax;
-            //const tileHeight = radiusX + this.nHeight;
-            const n = this.pi2 + GROUPSIZE;
-            for (let i = 0, j = degreeStep; i <= n; j = (i = i + GROUPSIZE) + degreeStep) {
-                ctxfx.lineTo(~~(shadowXpos + radiusX * Math.sin(i)), ~~(shadowYpos + radiusX * Math.cos(i)));
-                ctxfx.lineTo(~~(shadowXpos + tileHeight * Math.sin(j)), ~~(shadowYpos + tileHeight * Math.cos(j)));
-            }
+            this.lmVirusSpikePath(ctxfx, shadowXpos, shadowYpos, zeroSizeMax, pixelSizeTargetMax);
             this._virusCachedPath = ctxfx;
             this._virusCachedPathKey = cacheKey;
             this._virusCachedPathRatio = spikesRatio;
@@ -3211,7 +3217,10 @@ window.ogarbasicassembly = ogarbasicassembly;
                             /*
                              * Fill the SAME path constructed above.
                              */
-                            style.fill();
+                            var pxVirus = /** @type {LmPixiCtx2D} */ (style);
+                            if (!(this.removed && pxVirus._lmRemovedVirusFill && pxVirus._lmRemovedVirusFill(this))) {
+                                style.fill();
+                            }
 
                             /* Dying Light: its virus picture inside this body, before the
                              * body alpha is restored (lmDlVirusDraw) */
@@ -3249,7 +3258,14 @@ window.ogarbasicassembly = ogarbasicassembly;
                             }
 
 
-                            if (
+                            if (this.removed && pxVirus._lmRemovedVirusStroke) {
+                                if (defaultmapsettings.virusSpikes && !_useDynamicJellyPath) {
+                                    style.beginPath();
+                                    this.lmVirusSpikePath(style, this.x, this.y, this.size - 2, defaultSettings.virusSpikesSize);
+                                }
+                                pxVirus._lmRemovedVirusStroke(this);
+                            }
+                            else if (
                                 _useDynamicJellyPath
                             ) {
                                 /*

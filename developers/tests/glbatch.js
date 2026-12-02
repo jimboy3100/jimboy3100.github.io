@@ -2058,6 +2058,7 @@ function pageLib() {
          * Canvas2D canvas (the reference, as #canvas / the overlay show it) and once on the PixiJS
          * stand-in context of render-pixi-fx.js (scene: the source of a function (ctx, R, LM, kind)) */
         pixiFxCompare: async function (newSrc, defaults, cfg, sceneSrc) {
+            var dp=cfg.dpr||1,pw=W*dp,ph=H*dp;
             var scene = (0, eval)('(' + sceneSrc + ')');
             var mk = function () {
                 var env = makeEnv(defaults, Object.assign({}, cfg, { map: Object.assign({ showGrid: false }, cfg.map || {}) }));
@@ -2067,27 +2068,27 @@ function pageLib() {
                 var host = document.createElement('div');
                 document.body.appendChild(host);
                 var main = document.createElement('canvas');
-                main.width = W; main.height = H;
+                main.width = pw; main.height = ph;
                 host.appendChild(main);
                 R.canvas = main;
-                R.canvasWidth = W; R.canvasHeight = H; R.dpr = 1;
+                R.canvasWidth = W; R.canvasHeight = H; R.dpr = dp; env.window.LM_DPR=dp;
                 R.scale = cfg.scale; R.camX = cfg.camX || 0; R.camY = cfg.camY || 0;
                 R._elMapPointA = { x: 0, y: 0 }; R._elMapPointB = { x: 0, y: 0 }; R._elMapScratch = { x: 0, y: 0 };
                 return { R: R, env: env, host: host };
             };
             /* the Canvas2D reference, premultiplied, in GL row order */
             var C = mk(), c2 = document.createElement('canvas');
-            c2.width = W; c2.height = H;
+            c2.width = pw; c2.height = ph;
             var x2 = c2.getContext('2d'), s2 = cfg.scale;
             C.R._textCanvas = document.createElement('canvas');
             C.R._textCtx = C.R._textCanvas.getContext('2d');
-            x2.setTransform(s2, 0, 0, s2, W / 2 - C.R.camX * s2, H / 2 - C.R.camY * s2);
+            x2.setTransform(s2*dp, 0, 0, s2*dp, pw / 2 - C.R.camX * s2*dp, ph / 2 - C.R.camY * s2*dp);
             C.R.ctx = x2;
             scene(x2, C.R, C.env.LM, '2d', C.env.application, C.env.window);
             C.R.ctx = null;
-            var id2 = x2.getImageData(0, 0, W, H).data, pc = new Uint8Array(W * H * 4);
-            for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) {
-                var si = (yy * W + xx) * 4, di = ((H - 1 - yy) * W + xx) * 4, a2 = id2[si + 3];
+            var id2 = x2.getImageData(0, 0, pw, ph).data, pc = new Uint8Array(pw * ph * 4);
+            for (var yy = 0; yy < ph; yy++) for (var xx = 0; xx < pw; xx++) {
+                var si = (yy * pw + xx) * 4, di = ((ph - 1 - yy) * pw + xx) * 4, a2 = id2[si + 3];
                 pc[di] = Math.round(id2[si] * a2 / 255); pc[di + 1] = Math.round(id2[si + 1] * a2 / 255); pc[di + 2] = Math.round(id2[si + 2] * a2 / 255); pc[di + 3] = a2;
             }
             C.host.remove();
@@ -2104,8 +2105,8 @@ function pageLib() {
                 var prevCtx = Rb.ctx;
                 Rb.ctx = cfg.route ? Rb.canvas.getContext('2d') : c;
                 if (cfg.route) {
-                    Rb.ctx.setTransform(1,0,0,1,0,0); Rb.ctx.clearRect(0,0,W,H);
-                    Rb.ctx.setTransform(s2,0,0,s2,W/2-Rb.camX*s2,H/2-Rb.camY*s2);
+                    Rb.ctx.setTransform(1,0,0,1,0,0); Rb.ctx.clearRect(0,0,pw,ph);
+                    Rb.ctx.setTransform(s2*dp,0,0,s2*dp,pw/2-Rb.camX*s2*dp,ph/2-Rb.camY*s2*dp);
                 }
                 try { scene(c, Rb, B.env.LM, 'pixi', B.env.application, B.env.window); } finally { Rb.ctx = prevCtx; }
                 Rb._lmPixiFxClose();
@@ -2115,8 +2116,8 @@ function pageLib() {
             };
             /* twice: the label atlas uploads of the first frame are in place for the second */
             draw();
-            var ok = draw(), g2 = P.renderer.gl, pb = new Uint8Array(W * H * 4);
-            g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, pb);
+            var ok = draw(), g2 = P.renderer.gl, pb = new Uint8Array(pw * ph * 4);
+            g2.readPixels(0, 0, pw, ph, g2.RGBA, g2.UNSIGNED_BYTE, pb);
             var n = 0, bad8 = 0, bad32 = 0, max = 0, sum = 0;
             var lit = cfg.litMin || 32;
             for (var q = 0; q < pb.length; q += 4) {
@@ -2133,10 +2134,10 @@ function pageLib() {
              * (block means): glyph edges average out, a label out of place does not */
             var ink = [0, 0], blk = 0, blkBad = 0;
             for (var q2 = 0; q2 < pb.length; q2 += 4) { ink[0] += pc[q2 + 3]; ink[1] += pb[q2 + 3]; }
-            for (var by = 0; by + 4 <= H; by += 4) for (var bx = 0; bx + 4 <= W; bx += 4) {
+            for (var by = 0; by + 4 <= ph; by += 4) for (var bx = 0; bx + 4 <= pw; bx += 4) {
                 var sa = [0, 0, 0, 0], sb = [0, 0, 0, 0];
                 for (var iy = 0; iy < 4; iy++) for (var ix = 0; ix < 4; ix++) {
-                    var o4 = ((by + iy) * W + bx + ix) * 4;
+                    var o4 = ((by + iy) * pw + bx + ix) * 4;
                     for (var ch = 0; ch < 4; ch++) { sa[ch] += pc[o4 + ch]; sb[ch] += pb[o4 + ch]; }
                 }
                 if (sa[3] <= 16 * 8 && sb[3] <= 16 * 8) continue;
@@ -2145,7 +2146,7 @@ function pageLib() {
             }
             var res = { ok: ok, n: n, bad8: bad8, bad32: bad32, max: max, mean: n ? sum / n : 0, inkRatio: ink[0] ? ink[1] / ink[0] : 0,
                 blocks: blk, blocksBad: blkBad, miss: P.fxMiss || 0, missWhy: P.fxMissWhy || '', ink: P.ink || 0, linkFail: P.linkFail || '', pixiGlError: g2.getError() };
-            if (cfg.dump) { res.pngGl = png(pc); res.pngPixi = png(pb); }
+            if (cfg.dump && dp===1) { res.pngGl = png(pc); res.pngPixi = png(pb); }
             try { P.renderer.destroy(); } catch (e) { }
             B.host.remove();
             return res;
@@ -2806,6 +2807,85 @@ async function main() {
                         }
                         if(kind==='pixi')target._lmRemovedDone();
                     }.toString() + ')(ctx,R,LM,kind,app,win,'+JSON.stringify(q)+');}'
+                })),
+                ...[
+                    {name:'circle',scale:1},
+                    {name:'circle fractional zoom',scale:.5},
+                    {name:'circle large zoom',scale:2},
+                    {name:'circle glow',scale:1,glow:14},
+                    {name:'circle glow small radius',scale:1,glow:14,small:true},
+                    {name:'static jelly polygon',scale:.65,jelly:true},
+                    {name:'static jelly polygon zoom 2',scale:2,jelly:true},
+                    {name:'static spike stroke',scale:1,spikes:true},
+                    {name:'static spike stroke zoom .5',scale:.5,spikes:true},
+                    {name:'static jelly and spike stroke',scale:1,jelly:true,spikes:true},
+                    {name:'jelly small radius',scale:1,jelly:true,r1:18,r2:14},
+                    {name:'spike minimum zoom',scale:.12,spikes:true},
+                    {name:'jelly minimum zoom',scale:.12,jelly:true},
+                    {name:'jelly width 40',scale:1,jelly:true,width:40},
+                    {name:'spike width 40',scale:1,spikes:true,width:40},
+                    {name:'spike ratio .8',scale:1,spikes:true,ratio:.8},
+                    {name:'spike ratio .03',scale:1,spikes:true,ratio:.03},
+                    {name:'spike depth 60',scale:1,spikes:true,depth:60},
+                    {name:'spike small radius',scale:1,spikes:true,r1:18,r2:14},
+                    {name:'jelly high opacity',scale:1,jelly:true,opaque:true},
+                    {name:'spike fractional camera',scale:.8,spikes:true,camX:.37,camY:-.42},
+                    {name:'circle thin stroke',scale:.5,width:2},
+                    {name:'circle with cell shadow',scale:1,shadow:true},
+                    {name:'circle with inherited offset glow',scale:1,shadow:true,glow:14},
+                    {name:'circle dynamic danger colours',scale:1,dynamic:true},
+                    {name:'circle with mass label',scale:1,mass:true},
+                    {name:'jelly and spikes with mass label',scale:.65,jelly:true,spikes:true,mass:true},
+                    {name:'jelly and spikes DPR 2',scale:.5,jelly:true,spikes:true,dpr:2},
+                    {name:'circle glow DPR 2',scale:.5,glow:14,dpr:2}
+                ].map(q=>({
+                    name:'native removed F6 '+q.name,scale:q.scale,dpr:q.dpr,camX:q.camX,camY:q.camY,layer:3,litMin:8,
+                    map:{customSkins:false,vanillaSkins:false,ownVanillaSkin:false,jellyPhisycs:!!q.jelly,virusSpikes:!!q.spikes,
+                        virusGlow:!!q.glow,showMass:!!q.mass,showCellShadows:!!q.shadow,oppColors:false,virColors:!!q.dynamic},
+                    settings:{virusStrokeSize:q.width||11,virusColor:'#33ff33',virusStrokeColor:'#2ca52c',virusGlowColor:'rgba(30,220,90,.7)',virusGlowSize:q.glow||0,virusSpikesSize:q.depth||6,virusSpikesRatio:q.ratio||.46,virMassScale:3,cellShadowColor:'rgba(15,35,90,.65)',cellShadowBlur:15,cellShadowOffsetX:13,cellShadowOffsetY:-7},
+                    sceneSrc:'function(ctx,R,LM,kind,app,win){return ('+function(ctx,R,LM,kind,app,win,q){
+                        var cells=[{x:-45,y:-25,size:q.r1|| (q.small?12:95),alpha:q.opaque?.02:.4},{x:25,y:10,size:q.r2||(q.small?5:75),alpha:q.opaque?.05:.6}];
+                        cells.forEach(function(c){
+                            c.removed=c.isVirus=true;c.targetSize=c.startSize=c.size;
+                            c.virMassSize=26;
+                            if(q.mass){
+                                var cv=document.createElement('canvas');cv.width=90;cv.height=40;
+                                var g=cv.getContext('2d');g.font='700 30px sans-serif';g.fillStyle='#fff';g.textAlign='center';g.fillText(String(~~(c.size*c.size/100)),45,31);
+                                c.massCanvas={txtCanvas:cv};c.drawMass=function(){};
+                            }
+                            c.lmVirusSpikePath=function(p,x,y,r,w){
+                                var count=Math.max(3,~~(r*(q.ratio||.46))||0),step=Math.PI*2/count;
+                                for(var i=0,j=step/2;i<=Math.PI*2+step;j=(i+=step)+step/2){
+                                    p.lineTo(~~(x+(r-w)*Math.sin(i)),~~(y+(r-w)*Math.cos(i)));
+                                    p.lineTo(~~(x+r*Math.sin(j)),~~(y+r*Math.cos(j)));
+                                }
+                            };
+                        });
+                        if(q.dynamic){app.setVirusColor=function(){return '#c80000';};app.setVirusStrokeColor=function(){return '#ffdc00';};}
+                        var t=kind==='pixi'?R._lmPixiRemovedCtx(cells):ctx;
+                        if(!t)throw new Error('F6 rejected');
+                        cells.slice().reverse().forEach(function(c){
+                            t.save();t.globalAlpha=(1-c.alpha)*.6*.7;
+                            if(q.shadow){t.shadowBlur=15;t.shadowColor='rgba(15,35,90,.65)';t.shadowOffsetX=13;t.shadowOffsetY=-7;}
+                            t.beginPath();
+                            if(q.jelly){
+                                for(var k=0;k<120;k++){
+                                    var theta=k*Math.PI*2/120,d=c.size+(k%2?-3:3),x=c.x+d*Math.fround(Math.sin(theta)),y=c.y+d*Math.fround(Math.cos(theta));
+                                    if(k)t.lineTo(x,y);else t.moveTo(x,y);
+                                }
+                                t.lineTo(c.x,c.y+c.size+3);
+                            }else t.arc(c.x,c.y,c.size,0,Math.PI*2);
+                            t.closePath();t.fillStyle=q.dynamic?app.setVirusColor(c.size):'#33ff33';t.strokeStyle=q.dynamic?app.setVirusStrokeColor(c.size):'#2ca52c';
+                            if(kind==='pixi'){if(!t._lmRemovedVirusFill(c))throw new Error('F6 fill veto');}else t.fill();
+                            t.globalAlpha=1-c.alpha;t.lineWidth=q.width||11;
+                            if(q.glow){t.shadowBlur=q.glow;t.shadowColor='rgba(30,220,90,.7)';}
+                            if(q.spikes){t.beginPath();c.lmVirusSpikePath(t,c.x,c.y,c.size-2,q.depth||6);}
+                            if(kind==='pixi')t._lmRemovedVirusStroke(c);else t.stroke();
+                            if(q.mass)t.drawImage(c.massCanvas.txtCanvas,c.x-45/R.scale,c.y-20/R.scale,90/R.scale,40/R.scale);
+                            t.restore();
+                        });
+                        if(kind==='pixi')t._lmRemovedDone();
+                    }.toString()+')(ctx,R,LM,kind,app,win,'+JSON.stringify(q)+');}'
                 })),
                 { name: 'map border corner with glow (_lmGlslBorderShadow vs Canvas2D)', scale: 0.6, camX: 6600, camY: 6700, layer: 1, litMin: 8, map: { borderGlow: true }, scene: function (ctx, R, LM, kind) {
                     var bCtx = kind === 'pixi' ? R._lmPixiBorderCtx(-7081, -7081, 7081, 7081, '#ff3030', 20) : ctx;

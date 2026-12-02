@@ -147,9 +147,19 @@ and is removed.
   Friend badges and normal/heart/smile teammate indicators use their original cached images,
   positions, opacity and order; missing/pending badges do not hide the rest of the cell. All visible
   members must pass preflight before native ink: raw/video skins, special effects, active own-player
-  skin glows, live proxy references, viruses, replay/EL and unsupported shadows remain on the old
+  skin glows, live proxy references, replay/EL and unsupported shadows remain on the old
   whole-list path. Contours require at least one physical pixel of stroke width and at most 512
   physical pixels of outer radius; shadowed outlines and bands retain the 128px outer bound.
+  Removed viruses retain the original independent body/stroke alpha, colour and mass state.
+  Circular paths reuse analytical discs/annuli and validated glow/shadow parameters. The original
+  static spike coordinate generator feeds Path2D and the native polygon path, including integer
+  rounding. Static jelly and spike strokes reserve renderer-owned Pixi Graphics objects, with
+  multisampled, bounded AlphaFilter coverage so overlapping stroke triangles receive opacity once.
+  A list may reserve at most 64 polygon objects and 4 Mi physical pixels of estimated stroke
+  filter area; the existing renderer teardown disposes their contexts and filters. Existing
+  clean local virus mass rasters use the normal mark atlas when no shadow or glow affects them.
+  New/unavailable label sources, inverted star geometry, polygon shadows/glow, Dying Light virus
+  pictures, opponent effects on viruses and other unsupported combinations keep whole-list fallback.
   Requests are bounded to 64 per pass; extra shared FX texture residency is bounded to 64
   sources / 32 MiB of RGBA source pixels and retired by the existing cache sweep. Sprite
   reservations are rolled back on rejection; the frame-local plan is cleared after the pass.

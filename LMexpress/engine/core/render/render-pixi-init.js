@@ -436,6 +436,14 @@
                 }
                 each(ly.sprites, function (n) { add(nodes, n); });
                 each(ly.tiles, function (n) { add(nodes, n); });
+                each(ly.virusGraphics, function (n) {
+                    if (n._lmVirusAlpha) {
+                        n.filters = null;
+                        kill(n._lmVirusAlpha);
+                        n._lmVirusAlpha = null;
+                    }
+                    kill(n, { context: true });
+                });
             });
             var gm = P.ghostMask;
             if (gm) {

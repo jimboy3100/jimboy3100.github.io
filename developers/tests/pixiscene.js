@@ -1693,6 +1693,7 @@ b = adopted();
     const fxGeom = mkRes('fxGeom', 'geometry', { buffers: [quad] }), fxIb = mkRes('fxIb', 'buffer'), fxSh = mkRes('fxShader', 'shader');
     const fxMesh = mkRes('fxMesh', 'mesh', { geometry: fxGeom, shader: fxSh }), fxC = mkRes('fxC', 'group');
     const foreign = mkRes('foreignTex', 'tex'), fxSp = mkRes('fxSp', 'node', { texture: foreign });
+    const virusAlpha = mkRes('virusAlpha', 'filter'), virusFill = mkRes('virusFill', 'node'), virusOutline = mkRes('virusOutline', 'node', { _lmVirusAlpha: virusAlpha, filters: [virusAlpha] });
     const exCanvas = { style: { filter: 'opacity(0)' }, parentNode: null }, exTex = mkRes('extraTex', 'tex'), exSp = mkRes('extraSp', 'node');
     const extrasMap = new Map([[exCanvas, { filterOwned: true, beforeFilter: '', sprite: exSp, tex: exTex }]]);
     const gmMaskRt = mkRes('gmMaskRT', 'tex'), gmHRt = mkRes('gmHRT', 'tex');
@@ -1713,7 +1714,7 @@ b = adopted();
         ordSegs: [{ body: { A: { geom: arena }, shader, rc: ordRc } }],
         textSegs: [{ shader: textSh, rc: textRc }],
         textOwnSegs: [{ shader: ownSh, rc: ownRc, A: {geom: arena} }], videoScratch: scratch,
-        fx: [{ pools: { tri: [{ geom: fxGeom, buf: quad, ib: fxIb, mesh: fxMesh }] }, sprites: [fxSp], tiles: [], c: fxC, tgt:{ownSegs:[{shader:fxOwnSh,rc:fxOwnRc,A:{geom:arena}}]} }],
+        fx: [{ pools: { tri: [{ geom: fxGeom, buf: quad, ib: fxIb, mesh: fxMesh }] }, sprites: [fxSp], tiles: [], virusGraphics: [virusFill, virusOutline], c: fxC, tgt:{ownSegs:[{shader:fxOwnSh,rc:fxOwnRc,A:{geom:arena}}]} }],
         ghostMask: { readyFrame: 3, maskRT: gmMaskRt, hRT: gmHRt, hProg: gmHProg, fProg: gmFProg, hMesh: gmHMesh, fMesh: gmFMesh, maskB: gmMaskB, maskContainer: gmMC, hContainer: gmHC, fbCanvas: { width: 64, height: 64 } },
         pxSeq: [fxC], parts: [mesh], mbRing: { mesh: mkRes('mbMesh', 'mesh'), geom: mkRes('mbGeom', 'geometry', { buffers: [] }), buf: mkRes('mbBuf', 'buffer') },
         grid: mkRes('gridMesh', 'mesh'), replayF: mkRes('replayF', 'tex'),
@@ -1735,6 +1736,7 @@ b = adopted();
     check('retirement: both private text draw pools release their shaders and containers without double-freeing geometry',
         count('ownTextRun')===1 && count('ownTextShader')===1 && count('fxOwnTextRun')===1 && count('fxOwnTextShader')===1 &&
         count('arenaGeom')===1 && retired.textOwnSegs===null);
+    check('retirement: detached virus polygon contexts and alpha filter destroyed once', count('virusAlpha') === 1 && count('virusFill') === 1 && count('virusOutline') === 1 && virusOutline.filters === null && virusOutline._lmVirusAlpha === null);
     check('retirement: private video scratch backing store and context references released',
         scratch.width===0 && scratch.height===0 && retired.videoScratch===null && retired.gl===null && retired.layers===null);
 
@@ -2026,6 +2028,8 @@ b = adopted();
             method(fxRaw, '_lmPixiBorderCtx'),
             method(fxRaw, '_lmPixiRemovedCtx'),
             method(fxRaw, '_lmPixiRemovedReserve'),
+            method(fxRaw, '_lmPixiRemovedGraphic'),
+            method(fxRaw, '_lmPixiRemovedShadowSpec'),
             method(fxRaw, '_lmPixiBigTexSweep'),
             method(fxRaw, '_lmGhostMaskRect'),
             method(fxRaw, '_lmPixiGhostRaster'),
@@ -2061,7 +2065,7 @@ b = adopted();
     check('PX-15B G1/F2: border defers deformed EL; ordinary larger fades and shrink-to-zero are eligible',
         !!bCtxOk && bCtxDeform === null && route(removed()) &&
         route(removed({size: 90, targetSize: 0, targetNick: 'Enemy'})) &&
-        route(removed({targetSize: 60})) && !route(removed({isVirus: true})));
+        route(removed({targetSize: 60})) && !route(removed({isVirus: true, isFood:true})));
     check('PX-15B: removed fade preflight uses captured body colour and rejects an invalid visible member',
         !route(removed(), removed({_lmFadeLook: {bodyColor: 'transparent'}})) &&
         route(removed(), removed({invisible: true, isVirus: true})) &&
@@ -2114,7 +2118,7 @@ b = adopted();
     cached=skinA;
     vm.runInContext('defaultmapsettings.videoSkins=true;',pfx.ctx);
     check('PX-15B F3: video remains legacy and unsupported visible members reject before allocation',
-        !route(named({lmPaintNormalSkinKey(){return "clip.mp4";}}))&&!route(named(),removed({isVirus:true})));
+        !route(named({lmPaintNormalSkinKey(){return "clip.mp4";}}))&&!route(named(),removed({isVirus:true,isFood:true})));
     vm.runInContext('defaultmapsettings.videoSkins=false;',pfx.ctx);
     cached=skinB;failSrc=skinB;
     const beforeFail=removedLayerCtx.L.spriteN;
@@ -2178,6 +2182,46 @@ b = adopted();
         route(mate)&&badges===priorBadges&&removedLayerCtx._removedLooks.get(mate).badge===null&&
         removedLayerCtx._removedLooks.get(mate).markSprite.src===marker);
     vm.runInContext('lmSkinsShown=function(){return false;}; defaultmapsettings.FBTracking=false; defaultmapsettings.teammatesInd=false;',pfx.ctx);
+    /* F6: admission, shared polygon reservation, shadow/label gates and failure rollback. */
+    vm.runInContext('defaultmapsettings.jellyPhisycs=false; defaultmapsettings.virusSpikes=false; defaultmapsettings.virusGlow=false; defaultmapsettings.virColors=false; defaultmapsettings.showMass=false; defaultSettings.virusColor="#33ff33"; defaultSettings.virusStrokeColor="#2ca52c"; defaultSettings.virusStrokeSize=11; defaultSettings.virusSpikesSize=6; defaultSettings.virusSpikesRatio=.46; defaultSettings.virusGlowColor="#abcdef"; defaultSettings.virusGlowSize=14; defaultSettings.virMassScale=3;',pfx.ctx);
+    const vir=more=>removed(Object.assign({isVirus:true,size:95,startSize:95,targetSize:95,lmVirusSpikePath(){}},more));
+    const v6=vir();
+    check('PX-15B F6: circle virus admitted independently of ordinary cell body colour',
+        route(v6)&&removedLayerCtx._removedLooks.get(v6).virus&&route(vir({color:'transparent'})));
+    vm.runInContext('defaultmapsettings.showCellShadows=true; defaultSettings.cellShadowBlur=15; defaultmapsettings.virusGlow=true;',pfx.ctx);
+    check('PX-15B F6: glow overrides the circular stroke shadow but keeps inherited offsets',
+        route(v6)&&removedLayerCtx._removedLooks.get(v6).glow.blur===14&&
+        removedLayerCtx._removedLooks.get(v6).glow.ox===13&&removedLayerCtx._removedShadow.blur===15);
+    vm.runInContext('defaultmapsettings.showCellShadows=false; defaultmapsettings.virusGlow=false; defaultmapsettings.showMass=true;',pfx.ctx);
+    pfx.ctx.ogario={viewScale:1};
+    Dfx._lmPixiTextBeginOnce=()=>true;
+    const label={width:100,height:40},withLabel=vir({massCanvas:{txtCanvas:label},virMassSize:26,drawMass(){}});
+    check('PX-15B F6: existing clean virus mass source may use the atlas; missing source stays legacy',
+        route(withLabel)&&!route(v6)&&!route(vir({massCanvas:{txtCanvas:label},virMassSize:500,drawMass(){}})));
+    Dfx._lmPixiTextBeginOnce=()=>false;
+    check('PX-15B F6: unavailable text atlas rejects before reservation',!route(withLabel));
+    Dfx._lmPixiTextBeginOnce=()=>true;
+    vm.runInContext('defaultmapsettings.showMass=false; defaultmapsettings.jellyPhisycs=true; defaultmapsettings.virusSpikes=true;',pfx.ctx);
+    const savedPixi=pfx.ctx.window.PIXI;
+    let filterFail=false,filtersMade=0,filtersDestroyed=0;
+    pfx.ctx.window.PIXI={Graphics:class {},AlphaFilter:class {constructor(o){this.options=o;filtersMade++;}destroy(){filtersDestroyed++;}},
+        Rectangle:class {constructor(){if(filterFail)throw Error('test rectangle failure');}}};
+    const ly6=removedLayerCtx.L;ly6.virusGraphicN=0;ly6.virusGraphics=[];
+    filterFail=true;
+    check('PX-15B F6: partial polygon-filter allocation rolls back slots and disposes the filter',
+        !route(v6)&&ly6.virusGraphicN===0&&removedLayerCtx._removedLooks.size===0&&filtersDestroyed===1);
+    filterFail=false;
+    check('PX-15B F6: polygon body and stroke reserve different objects with multisampled union coverage',
+        route(v6)&&ly6.virusGraphicN===2&&removedLayerCtx._removedLooks.get(v6).virusFill!==removedLayerCtx._removedLooks.get(v6).virusStroke&&
+        removedLayerCtx._removedLooks.get(v6).virusStroke._lmVirusAlpha.options.antialias==='on');
+    const allocated=ly6.virusGraphics.length;ly6.virusGraphicN=0;
+    check('PX-15B F6: polygon objects are reused, unsafe inverted spikes and excess filter area reject',
+        route(v6)&&ly6.virusGraphics.length===allocated&&!route(vir({targetSize:0}))&&
+        !route(...Array.from({length:64},()=>vir({size:200,startSize:200,targetSize:200}))));
+    vm.runInContext('defaultmapsettings.virusGlow=true;',pfx.ctx);
+    check('PX-15B F6: polygon glow remains on the original renderer',!route(v6));
+    pfx.ctx.window.PIXI=savedPixi;
+    vm.runInContext('defaultmapsettings.virusGlow=false; defaultmapsettings.jellyPhisycs=false; defaultmapsettings.virusSpikes=false;',pfx.ctx);
     const budgetP=Dfx._lmPixi;
     budgetP.bigTex=new Map();budgetP.removedTex=new Map();budgetP.removedTexBytes=0;
     const fourMB=()=>({width:1024,height:1024});
