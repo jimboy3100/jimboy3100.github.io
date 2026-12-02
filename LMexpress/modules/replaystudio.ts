@@ -1609,24 +1609,39 @@
      * the next operation opens a new one instead of failing until a reload */
     function db() {
         if (dbP) return dbP;
-        var p = dbP = new Promise(function (res, rej) {
+        var p = dbP = new Promise<IDBDatabase>(function (res, rej) {
+            var abandoned = false;
+            function fail(error: unknown) {
+                abandoned = true;
+                rej(error);
+            }
             try {
                 if (!window.indexedDB) throw new Error('no IndexedDB');
                 var rq = indexedDB.open('lmReplayStudio', 1);
                 rq.onupgradeneeded = function () {
+                    if (abandoned) {
+                        if (rq.transaction) rq.transaction.abort();
+                        return;
+                    }
                     var d = rq.result;
                     if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'id' });
                     if (!d.objectStoreNames.contains('data')) d.createObjectStore('data', { keyPath: 'id' });
                 };
                 rq.onsuccess = function () {
                     var d = rq.result;
+                    // A blocked request cannot be cancelled. It may succeed
+                    // after rejection and after a replacement request began.
+                    if (abandoned || dbP !== p) {
+                        d.close();
+                        return;
+                    }
                     d.onclose = function () { if (dbP === p) dbP = null; };
                     d.onversionchange = function () { try { d.close(); } catch (e) { } if (dbP === p) dbP = null; };
                     res(d);
                 };
-                rq.onerror = function () { rej(rq.error || new Error('IndexedDB open failed')); };
-                rq.onblocked = function () { rej(new Error('IndexedDB blocked')); };
-            } catch (e) { rej(e); }
+                rq.onerror = function () { fail(rq.error || new Error('IndexedDB open failed')); };
+                rq.onblocked = function () { fail(new Error('IndexedDB blocked')); };
+            } catch (e) { fail(e); }
         });
         p.catch(function () { if (dbP === p) dbP = null; });
         return p;
@@ -1638,7 +1653,12 @@
         var p = db();
         return p.then(run).catch(function (e) {
             if (!e || e.name !== 'InvalidStateError') throw e;
-            if (dbP === p) dbP = null;
+            if (dbP === p) {
+                dbP = null;
+                // InvalidStateError may occur without a close notification.
+                // Release the invalidated connection before opening another.
+                p.then(function (d) { try { d.close(); } catch (err) { } }, function () { });
+            }
             return db().then(run);
         });
     }
@@ -1646,31 +1666,41 @@
     function txDone(tx: IDBTransaction): Promise<void> {
         return new Promise(function (res, rej) {
             tx.oncomplete = function () { res(); };
-            tx.onerror = function () { rej(tx.error); };
+            // Request errors normally abort the transaction. Wait for its
+            // terminal event, not the earlier bubbling request error.
             tx.onabort = function () { rej(tx.error || new Error('aborted')); };
         });
+    }
+    /** Register terminal handlers before issuing requests. A synchronous
+     * request failure must abort the entire transaction, including any earlier writes. */
+    function runTx<T>(tx: IDBTransaction, issue: () => T): Promise<T> {
+        var done = txDone(tx);
+        var value: T;
+        try {
+            value = issue();
+        } catch (error) {
+            try { tx.abort(); } catch (e) { }
+            return done.then(function () { throw error; }, function () { throw error; });
+        }
+        return done.then(function () { return value; });
     }
     /** @returns {Promise<RsRecord[]>} */
     function libList(): Promise<RsRecord[]> {
         return withDb(function (d) {
-            return new Promise(function (res, rej) {
-                var rq = d.transaction('meta', 'readonly').objectStore('meta').getAll();
-                /* filter(Boolean) drops the entries validateRecord refused (null) */
-                rq.onsuccess = function () { res(/** @type {RsRecord[]} */ (((rq.result || []).map(validateRecord).filter(Boolean)) as RsRecord[])); };
-                rq.onerror = function () { rej(rq.error); };
+            var tx = d.transaction('meta', 'readonly');
+            return runTx(tx, function () { return tx.objectStore('meta').getAll(); }).then(function (rq) {
+                return (rq.result || []).map(validateRecord).filter(Boolean) as RsRecord[];
             });
         });
     }
     /** @param {string} id @returns {Promise<{ meta?: RsRecord | null, data?: RsData }>} */
     function libGet(id: string): Promise<{ meta?: RsRecord | null, data?: RsData }> {
         return withDb(function (d) {
-            return new Promise(function (res, rej) {
-                var tx = d.transaction(['meta', 'data'], 'readonly'), out = /** @type {{ meta?: RsRecord | null, data?: RsData }} */ (({}) as { meta?: RsRecord | null, data?: RsData });
-                /* e.target: the request the handler is on */
-                tx.objectStore('meta').get(id).onsuccess = function (e) { out.meta = validateRecord(/** @type {IDBRequest} */ ((e.target) as IDBRequest).result); };
-                tx.objectStore('data').get(id).onsuccess = function (e) { out.data = /** @type {IDBRequest} */ ((e.target) as IDBRequest).result; };
-                tx.oncomplete = function () { res(out); };
-                tx.onerror = function () { rej(tx.error); };
+            var tx = d.transaction(['meta', 'data'], 'readonly');
+            return runTx(tx, function () {
+                return { meta: tx.objectStore('meta').get(id), data: tx.objectStore('data').get(id) };
+            }).then(function (requests) {
+                return { meta: validateRecord(requests.meta.result), data: requests.data.result };
             });
         });
     }
@@ -1691,9 +1721,10 @@
         return quotaCheck((meta as RsRecord).bytes).then(function () {
             return withDb(function (d) {
                 var tx = d.transaction(['meta', 'data'], 'readwrite');
-                tx.objectStore('data').put(data);
-                tx.objectStore('meta').put(meta);
-                return txDone(tx);
+                return runTx(tx, function () {
+                    tx.objectStore('data').put(data);
+                    tx.objectStore('meta').put(meta);
+                });
             });
         }).then(function () { return meta as RsRecord; });
     }
@@ -1703,17 +1734,17 @@
         if (!meta) return Promise.reject(new Error('invalid entry'));
         return withDb(function (d) {
             var tx = d.transaction('meta', 'readwrite');
-            tx.objectStore('meta').put(meta);
-            return txDone(tx);
+            return runTx(tx, function () { tx.objectStore('meta').put(meta); });
         });
     }
     /** @param {string} id @returns {Promise<void>} */
     function libDelete(id: string): Promise<void> {
         return withDb(function (d) {
             var tx = d.transaction(['meta', 'data'], 'readwrite');
-            tx.objectStore('meta').delete(id);
-            tx.objectStore('data').delete(id);
-            return txDone(tx);
+            return runTx(tx, function () {
+                tx.objectStore('meta').delete(id);
+                tx.objectStore('data').delete(id);
+            });
         });
     }
     /** @param {unknown} e a rejection: any thrown value */

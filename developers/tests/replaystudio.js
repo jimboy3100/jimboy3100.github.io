@@ -617,7 +617,10 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
         const rq = {}, d = { closed: false, objectStoreNames: { contains: () => true }, close() { d.closed = true; } };
         d.transaction = () => {
           if (d.closed) { const x = new Error('closed'); x.name = 'InvalidStateError'; throw x; }
-          return { objectStore: () => ({ getAll() { const r = {}; Promise.resolve().then(() => { r.result = []; r.onsuccess(); }); return r; } }) };
+          const tx = { objectStore: () => ({ getAll() {
+            const r = {}; Promise.resolve().then(() => { r.result = []; if (r.onsuccess) r.onsuccess(); if (tx.oncomplete) tx.oncomplete(); }); return r;
+          } }) };
+          return tx;
         };
         dbs.push(d);
         Promise.resolve().then(() => { rq.result = d; rq.onsuccess(); });
@@ -1405,6 +1408,86 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
         one.length === 1 && mem === 1 && two.length === 2 && s.RS.state().key === s.e.ctx.RecordedProtocolArenas[1]);
     })());
   }
+}
+/* IndexedDB connection/transaction ownership: exercise the canonical helpers
+ * with manually delivered browser terminal events. */
+{
+  const src = _lmReadSource('LMexpress/modules/replaystudio.js').replace(/\r\n/g, '\n');
+  const a = src.indexOf('    var dbP = null;');
+  const b = src.indexOf('    function libError(', a);
+  if (a < 0 || b < a) throw new Error('library ownership helpers not found');
+  const opens = [], txs = [];
+  const c = { navigator: {}, validateRecord: v => v || null,
+    indexedDB: { open() { const rq = {}; opens.push(rq); return rq; } } };
+  c.window = c;
+  vm.createContext(c);
+  vm.runInContext(src.slice(a,b), c);
+  const tick = () => new Promise(r => setImmediate(r));
+  const makeDb = () => ({
+    closed: false, close() { this.closed = true; },
+    transaction() {
+      const tx = { requests: [], writes: [], error: null, aborted: false,
+        abort() { this.aborted = true; this.writes.length = 0; this.onabort(); },
+        objectStore(name) { return {
+          getAll() { const rq = { result: [{id:'r1'}] }; tx.requests.push(rq); return rq; },
+          get(id) { const rq = { result: { id, store: name } }; tx.requests.push(rq); return rq; },
+          put(v) { if (tx.failMeta && name === 'meta') throw new Error('clone fixture'); tx.writes.push([name,v]); },
+          delete(id) { tx.writes.push([name,id]); }
+        }; }
+      };
+      txs.push(tx);
+      return tx;
+    }
+  });
+  const result = p => p.then(v => ({ok:true,v}), e => ({ok:false,e}));
+  pending.push((async () => {
+    const blocked = result(c.db()), old = opens[0];
+    old.onblocked();
+    const refused = await blocked;
+    const fresh = c.db(), current = opens[1];
+    const d = makeDb();
+    current.result = d; current.onsuccess();
+    await fresh;
+    const late = makeDb(); old.result = late; old.onsuccess();
+    check('library: abandoned blocked open closes its late connection, keeps replacement', !refused.ok && late.closed && !d.closed && c.db() === fresh);
+    let abortedUpgrade = 0;
+    old.transaction = {abort(){abortedUpgrade++;}};
+    old.onupgradeneeded();
+    check('library: abandoned upgrade is aborted without schema mutation', abortedUpgrade === 1);
+
+    let settled = false;
+    const list = c.libList().then(v => {settled=true;return v;});
+    await tick();
+    let tx = txs.at(-1);
+    check('library: list waits for readonly transaction completion, not request result', tx.requests.length === 1 && !settled);
+    tx.oncomplete();
+    check('library: completed list returns validated records', (await list)[0].id === 'r1');
+
+    const read = result(c.libGet('r1'));
+    await tick(); tx = txs.at(-1); tx.onabort();
+    const aborted = await read;
+    check('library: aborted read rejects instead of leaving a pending promise', !aborted.ok && /aborted/.test(aborted.e.message));
+    const valid = c.libGet('r1');
+    await tick(); tx = txs.at(-1); tx.oncomplete();
+    const both = await valid;
+    check('library: successful read obtains metadata and data from same completed transaction', both.meta.store === 'meta' && both.data.store === 'data');
+
+    const original = d.transaction;
+    d.transaction = function () { const tx = original.call(this); tx.failMeta = true; return tx; };
+    const failed = await result(c.libPut({id:'r1',bytes:10}, {}));
+    tx = txs.at(-1);
+    check('library: synchronous second write failure aborts earlier write and preserves original error',
+      !failed.ok && /clone fixture/.test(failed.e.message) && tx.aborted && tx.writes.length === 0);
+    d.transaction = original;
+    const put = result(c.libPut({id:'r1',bytes:10}, {}));
+    await tick(); tx = txs.at(-1);
+    check('library: both writes remain in one readwrite transaction', tx.writes.map(x=>x[0]).join(',') === 'data,meta');
+    tx.oncomplete();
+    check('library: successful write resolves after transaction commits', (await put).ok);
+    const del = result(c.libDelete('r1'));
+    await tick(); tx = txs.at(-1); tx.onabort();
+    check('library: aborted delete reports failure', !(await del).ok);
+  })());
 }
 Promise.all(pending).catch(e => { console.log('FAIL exception ' + (e && e.stack || e)); fail++; }).then(() => {
   console.log(fail ? fail + ' failed' : 'all replay studio checks passed');
