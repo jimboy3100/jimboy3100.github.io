@@ -61,7 +61,8 @@ function stubGL() {
             /* new storage: contents undefined, here 0xffffffff / NaN so stale use shows */
             b.data = t === this.ARRAY_BUFFER ? new Float32Array(size / 4).fill(NaN) : new Uint32Array(size / 4).fill(0xffffffff);
         },
-        bufferSubData(t, off, d) {
+        bufferSubData(t, off, d, from = 0, length = 0) {
+            d = d.subarray(from, length ? from + length : undefined);
             const b = this.target(t);
             if (off / 4 + d.length > b.data.length) throw new Error('bufferSubData past the end');
             b.data.set(d, off / 4);
@@ -623,7 +624,7 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
     /* the pass-state helpers changed after DUP-07 (GPU-01: _lmGlPass and its state cache replaced
      * _lmGridGlBlend): take the ones the source has, and compare without pure state calls
      * (program, VAO, caps, blend, viewport, depth), which that change set explicitly per pass */
-    const helpers = ['_lmGridRingsBatch', '_lmRingsPack', '_lmGridGlBlend', '_lmGridGlView', '_lmGlSt', '_lmGlStReset', '_lmGlProgram', '_lmGlVao', '_lmGlCap', '_lmGlViewport', '_lmGlBlend', '_lmGlPass']
+    const helpers = ['_lmGridRingsBatch', '_lmRingsPack', '_lmGridGlBlend', '_lmGridGlView', '_lmGlSt', '_lmGlStReset', '_lmGlProgram', '_lmGlVao', '_lmGlCap', '_lmGlViewport', '_lmGlBlend', '_lmGlDepthMask', '_lmGlPass']
         .filter((n) => src.indexOf('        ' + n + '(') >= 0);
     const proto = new Function('return {' + ['drawWebGLRingsBatch', 'drawWebGLDashedRingsBatch'].concat(helpers)
         .map((n) => diff.method(src, n)).join(',\n') + '};')();
@@ -641,7 +642,7 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
 {
     const diff = require('./lib/differential');
     const names = ['drawWebGLRingsBatch', '_lmThreatAlpha', '_drawCanvasRingsFallback', '_lmGridRingsBatch', '_lmRingsPack', '_lmGridGlView', '_lmGlSt', '_lmGlStReset',
-        '_lmGlProgram', '_lmGlVao', '_lmGlCap', '_lmGlViewport', '_lmGlBlend', '_lmGlPass'].filter((n) => src.indexOf('        ' + n + '(') >= 0);
+        '_lmGlProgram', '_lmGlVao', '_lmGlCap', '_lmGlViewport', '_lmGlBlend', '_lmGlDepthMask', '_lmGlPass'].filter((n) => src.indexOf('        ' + n + '(') >= 0);
     const proto = new Function('return {' + names.map((n) => diff.method(src, n)).join(',\n') + '};')();
     const run = (players, alpha, urgent, ready) => {
         const log = [];
@@ -649,7 +650,12 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
             get(t, k) {
                 if (typeof k !== 'string') return undefined;
                 if (kind === 'gl' && /^[A-Z][A-Z0-9_]*$/.test(k)) return 'GL_' + k;
-                return (...a) => { log.push([kind, k].concat(a.map((v) => (ArrayBuffer.isView(v) ? Array.from(v) : v)))); };
+                return (...a) => {
+                    if (k === 'bufferSubData' && a.length > 3) {
+                        a = [a[0], a[1], a[2].subarray(a[3], a[4] ? a[3] + a[4] : undefined)];
+                    }
+                    log.push([kind, k].concat(a.map((v) => (ArrayBuffer.isView(v) ? Array.from(v) : v))));
+                };
             },
             set(t, k, v) { log.push([kind, k + '=', v]); return true; }
         });

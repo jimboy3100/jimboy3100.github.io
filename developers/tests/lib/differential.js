@@ -75,7 +75,12 @@ function runRingScene(proto, scene) {
         get(t, k) {
             if (typeof k !== 'string') return undefined;
             if (/^[A-Z][A-Z0-9_]*$/.test(k)) return 'GL_' + k;
-            return (...a) => { log.push([k].concat(a.map(plain))); };
+            return (...a) => {
+                if (k === 'bufferSubData' && a.length > 3) {
+                    a = [a[0], a[1], a[2].subarray(a[3], a[4] ? a[3] + a[4] : undefined)];
+                }
+                log.push([k].concat(a.map(plain)));
+            };
         }
     });
     const own = Object.assign({

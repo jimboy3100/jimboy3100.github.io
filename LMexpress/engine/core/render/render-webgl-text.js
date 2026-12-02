@@ -984,7 +984,7 @@
             gl.activeTexture(gl.TEXTURE0);
             this._lmGlVao(gl, this.glTextAtlasVAO);
             gl.bindBuffer(gl.ARRAY_BUFFER, this.glTextAtlasVBO);
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glTextAtlasData.subarray(0, n * 11));
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glTextAtlasData, 0, n * 11);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
             gl.bindBuffer(gl.ARRAY_BUFFER, null);
         },

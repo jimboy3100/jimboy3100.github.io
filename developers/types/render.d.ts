@@ -101,6 +101,8 @@ interface LmGlState {
     vao: WebGLVertexArrayObject | null | undefined;
     cap: Record<number, boolean>;
     blend: number;
+    depthFunc: GLenum | undefined;
+    depthWrite: boolean | undefined;
     vw: number;
     vh: number;
 }
@@ -765,6 +767,7 @@ interface DrawRender {
     /* ---- render-webgl-init.js: the GL state cache, canvases (setCanvas, initGridWebGL,
      * initOverlayCanvas, resizeCanvas) and canUseWebGLScene with its overlay mark boxes ---- */
     _lmGlSt(gl: WebGL2RenderingContext): LmGlState;
+    _lmGlDepthMask(gl: WebGL2RenderingContext, write: boolean): void;
     _lmGlStReset(gl: WebGL2RenderingContext): void;
     _lmGlSets: LmGlSets;
     /* names to null (programs, vertex arrays, buffers of gl deleted first when gl is given), zero to 0 */

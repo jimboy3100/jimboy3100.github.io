@@ -1290,12 +1290,7 @@
                     .u_jelly_skinArray, 0);
                 gl.uniform1i(this.u_jelly_skinArray2, 11);
                 gl.bindBuffer(gl.ARRAY_BUFFER, this.glJellyVBO);
-                gl.bufferSubData(gl.ARRAY_BUFFER, 0, this
-                    .glJellyVertexData
-                    .subarray(0, this
-                    ._glJellyVertexCount *
-                    this
-                        .glJellyStride));
+                gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glJellyVertexData, 0, this._glJellyVertexCount * this.glJellyStride);
                 /*
                  * The fan triangles of every body, in cell order: one draw keeps
                  * the order of the triangles, so depth and blending come out as
@@ -1303,8 +1298,7 @@
                  */
                 if (idxRange.fillTo >
                     idxRange.fillFrom) {
-                    gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, idxRange.fillFrom * 4, this.glJellyIndexData
-                        .subarray(idxRange.fillFrom, idxRange.fillTo));
+                    gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, idxRange.fillFrom * 4, this.glJellyIndexData, idxRange.fillFrom, idxRange.fillTo - idxRange.fillFrom);
                 }
                 gl.drawElements(gl.TRIANGLES, idxRange.fillTotal, gl.UNSIGNED_INT, 0);
                 /*
@@ -1316,7 +1310,7 @@
                     /*
                      * Test against existing body depths but don't modify them.
                      */
-                    gl.depthMask(false);
+                    this._lmGlDepthMask(gl, false);
                     this._lmGlProgram(gl, this.glJellyStrokeProgram);
                     gl.uniform2f(this
                         .u_jellyStroke_viewCenter, this.camX, this.camY);
@@ -1328,17 +1322,11 @@
                         this.canvasHeight);
                     gl.bindBuffer(gl.ARRAY_BUFFER, this
                         .glJellyStrokeVBO);
-                    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this
-                        .glJellyStrokeVertexData
-                        .subarray(0, this
-                        ._glJellyStrokeVertexCount *
-                        this
-                            .glJellyStrokeStride));
+                    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glJellyStrokeVertexData, 0, this._glJellyStrokeVertexCount * this.glJellyStrokeStride);
                     this._lmGlVao(gl, this.glJellyStrokeVAO);
                     if (idxRange.strokeTo >
                         idxRange.strokeFrom) {
-                        gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, idxRange.strokeFrom * 4, this.glJellyStrokeIndexData
-                            .subarray(idxRange.strokeFrom, idxRange.strokeTo));
+                        gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, idxRange.strokeFrom * 4, this.glJellyStrokeIndexData, idxRange.strokeFrom, idxRange.strokeTo - idxRange.strokeFrom);
                     }
                     gl.drawElements(gl.TRIANGLES, idxRange.strokeTotal, gl.UNSIGNED_INT, 0);
                 }
@@ -1416,7 +1404,7 @@
                 gl.uniform2f(this.u_cell_contour, U.contour[0], U.contour[1]);
             }
             gl.bindBuffer(gl.ARRAY_BUFFER, this.glCellInstanceVBO);
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, data.subarray(0, count * 10));
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * 10);
             if (this.u_cell_glowPass)
                 gl.uniform1f(this.u_cell_glowPass, 0.0);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
@@ -1429,9 +1417,9 @@
                 defaultmapsettings.virusGlow &&
                 _virusGlowSize > 0) {
                 gl.uniform1f(this.u_cell_glowPass, 1.0);
-                gl.depthMask(false);
+                this._lmGlDepthMask(gl, false);
                 gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-                gl.depthMask(true);
+                this._lmGlDepthMask(gl, true);
                 gl.uniform1f(this.u_cell_glowPass, 0.0);
             }
             if (window.clientProfiler)

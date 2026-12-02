@@ -775,15 +775,7 @@
                 gl.ARRAY_BUFFER,
                 dashed ? this.gridGlDashedRingInstanceVBO : this.gridGlSolidRingInstanceVBO
             );
-            gl.bufferSubData(
-                gl.ARRAY_BUFFER,
-                0,
-                data.subarray(
-                    0,
-                    count *
-                    8
-                )
-            );
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * 8);
             gl.drawArraysInstanced(
                 gl.TRIANGLE_STRIP,
                 0,
@@ -1061,7 +1053,7 @@
             gl.uniform2f(this.u_bubble_viewCenter, this.camX, this.camY);
             gl.uniform2f(this.u_bubble_viewScale, 2.0 * viewScale / this.canvasWidth, 2.0 * viewScale / this.canvasHeight);
             gl.bindBuffer(gl.ARRAY_BUFFER, this.glBubbleInstanceVBO);
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, data.subarray(0, count * 9));
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * 9);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
             return true;
         },

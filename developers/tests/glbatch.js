@@ -502,7 +502,14 @@ function pageLib() {
                 if (draw[k]) st.draws++;
                 if (k === 'bufferSubData' || k === 'bufferData') {
                     var d = arguments[2];
-                    if (d && d.byteLength !== undefined) st.bytes += d.byteLength;
+                    if (d && d.byteLength !== undefined) {
+                        // Five-argument WebGL2 uploads describe a range of
+                        // the original view, not its entire backing array.
+                        var stride = d.BYTES_PER_ELEMENT || 1;
+                        var from = k === 'bufferSubData' ? (arguments[3] || 0) : 0;
+                        var count = k === 'bufferSubData' ? (arguments[4] || 0) : 0;
+                        st.bytes += count ? count * stride : d.byteLength - from * stride;
+                    }
                 } else if (k === 'texSubImage2D' || k === 'texImage2D' || k === 'texSubImage3D' || k === 'texImage3D') {
                     var src = arguments[arguments.length - 1];
                     if (src && src.width) st.bytes += src.width * src.height * 4;

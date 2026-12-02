@@ -669,8 +669,7 @@
                 this._elMapTriangleGpuBytes =
                     reserveBytes;
             }
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this._elMapTriangleData
-                .subarray(0, usedFloats));
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this._elMapTriangleData, 0, usedFloats);
             gl.drawArrays(gl.TRIANGLES, 0, usedFloats /
                 6);
             gl.bindBuffer(gl.ARRAY_BUFFER, null);
@@ -1486,8 +1485,7 @@
                 this._elMapFoodGpuBytes =
                     reserveBytes;
             }
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this._elMapFoodData
-                .subarray(0, usedFloats));
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this._elMapFoodData, 0, usedFloats);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instanceCount);
             gl.bindBuffer(gl.ARRAY_BUFFER, null);
             return true;

@@ -2515,7 +2515,7 @@ R._lmGridRingsBatch = function (dashed, players, off, color, alpha, mult, lw) {
 /* WebGL: a stub gridGl; the rings are the instance data uploaded for the draw */
 let upload = null;
 R.gridGl = { ARRAY_BUFFER: 1, TRIANGLE_STRIP: 5, uniform2f() { }, bindBuffer() { },
-    bufferSubData(t, o, d) { upload = Array.from(d); },
+    bufferSubData(t, o, d, from = 0, length = 0) { upload = Array.from(d.subarray(from, length ? from + length : undefined)); },
     drawArraysInstanced(m, f, n, count) {
         for (let i = 0; i < count; i++) out.push({ kind: cur.kind, x: upload[i * 8], y: upload[i * 8 + 1], outer: upload[i * 8 + 2], lw: cur.lw });
     } };

@@ -225,7 +225,7 @@ function labelFontsCheck() {
 //       the gl calls and 12 of the gridGl ones set a value the context already had.
 {
     const K = Object.assign({}, GL, { ZERO: 0, LESS: 0x201, CULL_FACE: 0xb44, TEXTURE0: 0x84c0, TEXTURE_2D: 0xde1 });
-    const CACHED = ['useProgram', 'bindVertexArray', 'enable', 'disable', 'blendFunc', 'blendFuncSeparate', 'viewport'];
+    const CACHED = ['useProgram', 'bindVertexArray', 'enable', 'disable', 'blendFunc', 'blendFuncSeparate', 'viewport', 'depthFunc', 'depthMask'];
     function stateGL() {
         const s = { prog: null, vao: null, cap: {}, bf: '', vp: '', df: 0, dm: true };
         const c = { total: 0, redundant: 0, pass: '', draws: {} };
@@ -315,8 +315,43 @@ function labelFontsCheck() {
             tag + ' frame: every pass draws with its own blend, depth test, depth writes and viewport, in order, reversed and shuffled' +
             (bad.length ? ' (wrong: ' + bad.map((k) => k + ' [' + (draws[k] ? Array.from(draws[k]).join(' | ') : 'not drawn') + ']').join(', ') + ')' : ''));
         check(frame.red === 0, tag + ' frame: ' + frame.main + ' GL calls on gl and ' + frame.grid + ' on gridGl (' + (jelly ? 333 : 329) + ' and 46 before the state cache, with the calls renderFrame made), ' +
-            frame.red + ' setting a program, vertex array, switch, blend function or viewport the context already had');
+            frame.red + ' setting a program, vertex array, switch, blend function, depth state or viewport the context already had');
     }
+}
+
+// Depth state must survive disabled testing, but not context replacement
+// or explicit cache invalidation. Verify exact API call counts without a
+// timing threshold and verify the clear happens with depth writes enabled.
+{
+    const {R}=make({legendmod:{cells:[]}});
+    const log=[], gridLog=[];
+    const gl=recGL(log,{LESS:0x201,LEQUAL:0x203,CULL_FACE:0xb44});
+    const grid=recGL(gridLog,{LESS:0x201,LEQUAL:0x203,CULL_FACE:0xb44});
+    Object.assign(R,{gl,gridGl:grid,glCanvas:{width:800,height:600,style:{}},gridCanvas:{width:800,height:600},glSkinArray:{}});
+    const program={}, vao={};
+    const depth=ls=>ls.filter(e=>e[0]==='depthFunc'||e[0]==='depthMask').map(e=>[e[0],...e[1]]);
+    R._lmGlPass(gl,program,vao,1,gl.LEQUAL,true);
+    for(let i=0;i<100;i++) R._lmGlPass(gl,program,vao,1,gl.LEQUAL,true);
+    check(JSON.stringify(depth(log))===JSON.stringify([['depthFunc',gl.LEQUAL],['depthMask',true]]),
+        'depth cache: 101 identical passes issue only two depth state calls instead of 202');
+    log.length=0;
+    R._lmGlDepthMask(gl,false);
+    R._lmGlPass(gl,program,vao,1,0);
+    R._lmGlPass(gl,program,vao,1,gl.LEQUAL,false);
+    R._lmGlPass(gl,program,vao,1,gl.LESS,true);
+    check(JSON.stringify(depth(log))===JSON.stringify([['depthMask',false],['depthFunc',gl.LESS],['depthMask',true]]),
+        'depth cache: disabled depth testing preserves mask and comparison state');
+    R._lmGlPass(grid,program,vao,1,grid.LESS,true);
+    check(depth(gridLog).length===2,'depth cache: main and grid contexts have independent state');
+    log.length=0;
+    R._lmGlStReset(gl);
+    R._lmGlPass(gl,program,vao,1,gl.LESS,true);
+    check(depth(log).length===2,'depth cache: explicit context reset requires both state writes again');
+    log.length=0;R._lmGlDepthMask(gl,false);
+    R._lmGlDepthMask(gl,true);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    check(log[0][0]==='depthMask'&&log[0][1][0]===false&&log[1][0]==='depthMask'&&log[1][1][0]===true&&log[2][0]==='clear',
+        'depth cache: mask transitions before a depth clear remain ordered');
 }
 
 // -- 6. staged labels: new labels of the text pass are drawn on one staging canvas and go to the GPU

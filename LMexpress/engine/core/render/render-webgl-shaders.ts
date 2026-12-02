@@ -2438,7 +2438,7 @@
             gl.clearColor(0, 0, 0, 0.0);
             /* the depth is cleared only with depth writes on (a pass may have left them off);
              * blending is set by every pass itself (_lmGlPass) */
-            gl.depthMask(true);
+            this._lmGlDepthMask(gl, true);
             gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         },
         initWebGLSkinPut(gl, createAndLinkProgram) {

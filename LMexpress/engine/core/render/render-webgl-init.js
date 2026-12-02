@@ -27,7 +27,7 @@
             var grid = gl === this.gridGl, st = grid ? this._lmGlStGrid : this._lmGlStMain;
             if (st && st.gl === gl)
                 return st;
-            st = { gl: gl, prog: undefined, vao: undefined, cap: {}, blend: -1, vw: -1, vh: -1 };
+            st = { gl: gl, prog: undefined, vao: undefined, cap: {}, blend: -1, vw: -1, vh: -1, depthFunc: undefined, depthWrite: undefined };
             if (grid)
                 this._lmGlStGrid = st;
             else
@@ -104,6 +104,15 @@
                 gl.disable(cap);
             st.cap[cap] = on;
         },
+        /* Depth write state persists even when DEPTH_TEST is disabled.
+         * All raw renderer mask changes, including frame clears, go here. */
+        _lmGlDepthMask(gl, write) {
+            var st = this._lmGlSt(gl);
+            if (st.depthWrite === write)
+                return;
+            gl.depthMask(write);
+            st.depthWrite = write;
+        },
         _lmGlViewport(gl, w, h) {
             var st = this._lmGlSt(gl);
             if (st.vw === w && st.vh === h)
@@ -137,8 +146,12 @@
             this._lmGlCap(gl, gl.CULL_FACE, false);
             this._lmGlCap(gl, gl.DEPTH_TEST, depthFunc > 0);
             if (depthFunc) {
-                gl.depthFunc(depthFunc);
-                gl.depthMask(!!depthWrite);
+                var st = this._lmGlSt(gl);
+                if (st.depthFunc !== depthFunc) {
+                    gl.depthFunc(depthFunc);
+                    st.depthFunc = depthFunc;
+                }
+                this._lmGlDepthMask(gl, !!depthWrite);
             }
             this._lmGlProgram(gl, prog);
             this._lmGlVao(gl, vao);
