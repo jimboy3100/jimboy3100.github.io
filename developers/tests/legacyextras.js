@@ -117,7 +117,7 @@ function makeDom() {
         d2.log.scripts.length === 1 && d2.log.scripts[0] === 'https://www.legendmod.ml/LMexpress/utils/BleedingMod.js');
     check('Dying Light: the old flag is no longer exported (dyingLight goes with the settings), an old file\'s flag is still read',
         !/legendSettings\.dyinglight1load = /.test(allMods) && /importSet\('dyinglight1load', ls\.dyinglight1load\)/.test(lmx));
-    check('Restore defaults also removes the old Dying Light flag', /restoreSettings\(\) \{[\s\S]{0,900}removeItem\('dyinglight1load'\)/.test(main));
+    check('Restore defaults also removes the old Dying Light flag', /restoreSettings\(\) \{[\s\S]{0,900}_lmResetStoredSettings\([^)]*'dyinglight1load'/.test(main) && /_lmResetStoredSettings\(keys\) \{[\s\S]{0,600}removeItem\(k\)/.test(main));
     {
         /* the core's read of the old flag at its start: storage the browser blocks reads nothing
          * (it threw and stopped the rest of ogario.v4.js) */

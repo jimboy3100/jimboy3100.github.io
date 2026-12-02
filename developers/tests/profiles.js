@@ -44,7 +44,9 @@ check('settings profiles removed: texts gone from the packs', ['modules.profiles
  * no badge CSS in the core or skins/skins.css, and choosing a profile still updates the multibox slots */
 check('profile badges: no badge CSS left (core, skins.css), setProfile still updates the multibox slots',
   !/mb-badge|updateProfileBadges|_mbBadgeCSSInjected/.test(main) && !/mb-badge/.test(fs.readFileSync(path.join(root, 'skins', 'skins.css'), 'utf8')) &&
-  /this\.ensureMbSlots\(\);\s*try\s*\{\s*this\.saveSettings\(lmMbSlotsPack\(this\.mbSlots\), 'lmMbProfileSlots'\);\s*\}\s*catch\s*\(e\)\s*\{\s*\}\s*\},/.test(cut('        setProfile() {', '        ensureMbSlots() {')));
+  /if \(allocated\)[\s\S]{0,120}this\.ensureMbSlots\(\);/.test(cut('        setProfile(allocated) {', '        _lmMbSlotsLoad(adopt, stored) {')) &&
+  /this\._lmCommitProfileSelection\(\);/.test(cut('        ensureMbSlots(stageOnly) {', '        _lmPublishMbAllocation(was) {')) &&
+  /lmMbSlotsPack\(this\.mbSlots\)/.test(cut('        _lmCommitProfileSelection() {', '        syncFromMbSlots() {')));
 {
   /* the loader deletes what the removed feature kept */
   const at = main.indexOf("['lmSettingsProfiles', 'lmSettingsProfilesRules', 'lmSettingsBackups', 'lmSettingsProfilesUndo', 'lmSettingsProfilesLast', 'lmGamepadPending']");
@@ -231,18 +233,21 @@ tplIds.forEach(id => {
   const src = main.replace(/\r\n/g, '\n');
   const blk = (start) => { const i = src.indexOf(start); if (i < 0) throw new Error('not found: ' + start); for (let k = src.indexOf('{', i), d = 0; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && !--d) return src.slice(i, k + 1); } };
   const evA = src.indexOf('/* LMEvents: hooks'), ev = src.slice(evA, src.indexOf('window.OgVer', evA));
-  const meth = ['        ensureMbSlots() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmPromoteProfile(value) {', '        prevProfile() {', '        nextProfile() {', '        selectProfile(value) {',
+  const meth = ['        ensureMbSlots(stageOnly) {', '        _lmPublishMbAllocation(was) {', '        _lmCommitProfileSelection() {', '        _lmProfileStorageFailed() {', '        _lmCommitProfilePartition(next, extra, visibleRaw, extraRaw, extraChanged, hiddenFirst, tail) {',
+    '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmPromoteProfile(value) {', '        prevProfile() {', '        nextProfile() {', '        selectProfile(value) {',
     '        setProfileCount() {'].filter((s) => s !== '        _lmRefreshP1ProfileSkin() {' || src.indexOf(s) >= 0).map(blk).join(',\n');
+  const slotsPackFn = blk('function lmMbSlotsPack(slots) {');
   const mk = (cap, n) => {
-    const c = { console, Math, Date, JSON, Object, Array, Number, Map, Set };
+    const c = { console, Math, Date, JSON, Object, Array, Number, Map, Set, lmT: (k) => k, localStorage: makeStorage(0) };
     c.window = c;
     vm.createContext(c);
     vm.runInContext(ev, c);
-    vm.runInContext('var defaultmapsettings = window.defaultmapsettings = { multiboxAmount: ' + cap + ', profileNumber: ' + n + ', multiBoxShadow: false };\n' +
+    vm.runInContext(slotsPackFn + '\nvar defaultmapsettings = window.defaultmapsettings = { multiboxAmount: ' + cap + ', profileNumber: ' + n + ', multiBoxShadow: false };\n' +
+      'var ogario = {};\n' +
       'var profiles = []; for (var i = 0; i < ' + n + '; i++) profiles.push({ nick: "p" + i, skinURL: "s" + i });\n' +
       'function $() { return { length: 0 }; }\n' +
-      'var application = window.application = { selectedProfile: 0, selectedOldProfile: 1, mbSlots: [], setPlayerSettings() { }, saveProfileFields() { }, setProfile() { this.ensureMbSlots(); },\n' +
-      ' setProfileboxShadow() { }, eraseProfileboxShadow() { }, saveSettings() { }, profiling() { }, _lmFitProfiles(k) { profiles.length = k; },\n' + meth + ' };', c);
+      'var application = window.application = { selectedProfile: 0, selectedOldProfile: 1, mbSlots: [], setPlayerSettings() { }, saveProfileFields() { }, setProfile(allocated) { if (allocated) this._lmPublishMbAllocation(this._lmMbWas || null); else this.ensureMbSlots(); },\n' +
+      ' setProfileboxShadow() { }, eraseProfileboxShadow() { }, saveSettings() { }, profiling() { }, _lmFitProfiles(k, _raw, stage) { while (profiles.length < k) profiles.push({ nick: "p" + profiles.length, skinURL: "s" + profiles.length }); profiles.length = k; if (stage) return stage(profiles.slice(), [], null, null, false, false); return true; },\n' + meth + ' };', c);
     return c;
   };
   {
@@ -653,7 +658,7 @@ tplIds.forEach(id => {
       c.setTimeout = (fn) => { const id = pending.length + 1; pending.push({ id, fn, cancelled: false }); return id; };
       c.clearTimeout = (id) => { const t = pending.find((x) => x.id === id); if (t) { t.cancelled = true; cleared++; } };
       a.checkSkinURL = (u) => u;
-      a.saveProfileFields = vm.runInContext('({' + blk('        saveProfileFields() {') + '}).saveProfileFields', c);
+      a.saveProfileFields = vm.runInContext('({' + blk('        saveProfileFields(stageOnly) {') + '}).saveProfileFields', c);
       const pickerSrc = src.slice(src.indexOf('            app._lmProfColorT = null;'), src.indexOf('$(document).on("change", "#og-options', src.indexOf('            app._lmProfColorT = null;')));
       vm.runInContext('(function (app) {\n' + pickerSrc + '\n})(application);', c);
       a.ensureMbSlots();
@@ -883,25 +888,27 @@ tplIds.forEach(id => {
       J(pack([0, 1, 2, 3, 4, 5, 6, 7]).slots) === '[0,1,2,3,4,5]' && J(pack([1, 'x', -1, 2.5, {}, 4])) === J({ v: 1, slots: [1, null, null, null, null, 4] }) && J(pack('x')) === J({ v: 1, slots: [] }));
     check('stored form read: nothing usable is null (none saved yet), a profile not in the list is null', [null, 'x', 5, [], { v: 1 }, { slots: 'x' }].every(v => read(v, 10) === null) &&
       J(read({ v: 1, slots: [0, 20, 4, 'x', 9] }, 10)) === '[0,null,4,null,9]');
-    const rls = cut('function readLocalStorageJSON(key, fallbackValue) {', '/* ─── Persistent Skin & Audio Storage');
+    const rls = cut('function readLocalStorageJSON(', '/* ─── Persistent Skin & Audio Storage');
     const helpers = blk('function lmMbSlotsPack(slots) {') + '\n' + blk('function lmMbSlotsRead(raw, n) {') + '\n' +
       /* the slot colours and their one reader (lmMbSlotColor), up to LM_MB_RING_SIZE */
       src.slice(src.indexOf('var LM_MB_RING_DEFAULT_COLORS'), src.indexOf('var LM_MB_RING_SIZE', src.indexOf('var LM_MB_RING_DEFAULT_COLORS')));
-    const all = ['        setProfile() {', '        _lmMbSlotsLoad(adopt) {', '        ensureMbSlots() {', '        syncFromMbSlots() {', '        eraseProfileboxShadow() {',
+    const all = ['        setProfile(allocated) {', '        _lmMbSlotsLoad(adopt, stored) {', '        ensureMbSlots(stageOnly) {', '        _lmPublishMbAllocation(was) {', '        _lmCommitProfileSelection() {',
+      '        _lmReadProfileValue(key, fallback) {', '        _lmProfileStorageFailed() {', '        _lmCommitProfilePartition(next, extra, visibleRaw, extraRaw, extraChanged, hiddenFirst, tail) {', '        syncFromMbSlots() {', '        eraseProfileboxShadow() {',
       '        setProfileboxShadow() {', '        _lmMbSlotState(sl) {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmPromoteProfile(value) {', '        selectProfile(value) {', '        setProfileCount() {']
       .filter((s) => s !== '        _lmRefreshP1ProfileSkin() {' || src.indexOf(s) >= 0).map(blk).join(',\n');
     const page = (ls, cap, n, shadow) => {
-      const c = { console: { log() { }, warn() { }, error: console.error }, Math, Date, JSON, Object, Array, Number, Map, Set, parseInt, isFinite, localStorage: ls, css: {} };
+      const c = { console: { log() { }, warn() { }, error: console.error }, Math, Date, JSON, Object, Array, Number, Map, Set, parseInt, isFinite, localStorage: ls, lmT: (k) => k, css: {} };
       c.window = c;
       vm.createContext(c);
       vm.runInContext(ev, c);
       vm.runInContext(rls + '\n' + helpers + '\n' +
         'var defaultmapsettings = window.defaultmapsettings = { multiboxAmount: ' + cap + ', profileNumber: ' + n + ', multiBoxShadow: ' + !!shadow + ' };\n' +
+        'var ogario = {};\n' +
         'var profiles = []; for (var i = 0; i < ' + n + '; i++) profiles.push({ nick: "p" + i, clanTag: "", skinURL: "s" + i, color: "#1100" + (10 + i) });\n' +
-        'function $(sel) { var o = { length: 0, val: function () { return o; }, colorpicker: function () { return o; }, removeClass: function () { return o; }, addClass: function () { return o; },\n' +
+        'function $(sel) { var o = { length: 0, val: function () { return o; }, text: function () { return o; }, colorpicker: function () { return o; }, removeClass: function () { return o; }, addClass: function () { return o; },\n' +
         '  css: function (k, v) { if (sel.indexOf("#profile-") === 0) window.css[sel.slice(9)] = v; return o; } }; return o; }\n' +
         'var application = window.application = { selectedProfile: 0, selectedOldProfile: 0, mbSlots: [], setPlayerSettings() { }, saveProfileFields() { }, setProfile() { }, setSkinPreview() { }, profiling() { },\n' +
-        ' _lmFitProfiles(k) { profiles.length = k; }, saveSettings(v, k) { localStorage.setItem(k, JSON.stringify(v)); },\n' + all + ' };', c);
+        ' _lmFitProfiles(k, _raw, stage) { profiles.length = k; if (stage) return stage(profiles.slice(), [], null, null, false, false); return true; }, saveSettings(v, k) { localStorage.setItem(k, JSON.stringify(v)); },\n' + all + ' };', c);
       return c;
     };
     /* a load as init runs it: the pair as loadProfiles reads and checks it, then the saved slots, then setProfile */
@@ -917,7 +924,7 @@ tplIds.forEach(id => {
       return c;
     };
     const saved = (ls) => JSON.parse(ls.getItem('lmMbProfileSlots') || 'null');
-    check('loadProfiles reads the saved slots after the saved pair (and before the nick of P1 is set)', /'ogarioSelectedOldProfile',[\s\S]*this\.selectedOldProfile =\s*this\.selectedProfile;\s*\}\s*\/\*[^*]*\*\/\s*this\._lmMbSlotsLoad\(\);\s*if \(profiles\[this\.selectedProfile\]\)/.test(src.slice(src.indexOf('        loadProfiles() {'), src.indexOf('        _lmSkinCollectionsToProfiles() {'))));
+    check('loadProfiles reads the saved slots after the saved pair (and before the nick of P1 is set)', /'ogarioSelectedOldProfile',[\s\S]*this\.selectedOldProfile =\s*this\.selectedProfile;\s*\}[\s\S]*this\._lmMbSlotsLoad\([^)]*slotsValue\)[\s\S]*if \(!ogario\.play && profiles\[this\.selectedProfile\]\)/.test(src.slice(src.indexOf('        loadProfiles(importMode) {'), src.indexOf('        _lmSkinCollectionsToProfiles() {'))));
     {
       /* an older version's save: the pair only */
       const ls = makeStorage(0);
@@ -991,18 +998,18 @@ tplIds.forEach(id => {
       da.setProfile();
       check('    ... applied: P1..P4 as imported, the pair follows (also stored), nothing opened', adopted === true && J(da.mbSlots) === '[5,6,7,8]' && da.selectedProfile === 5 && da.selectedOldProfile === 6 &&
         dst.getItem('ogarioSelectedProfile') === '5' && dst.getItem('ogarioSelectedOldProfile') === '6' && d.lmMbPlayers.count() === 1);
-      check('import applied live when the slots changed (no reload needed)', /if \(changed\('lmMbProfileSlots'\)\) \{\s*try \{\s*var keepSlots = app\.mbSlots;\s*if \(app\._lmMbSlotsLoad\(true\)\) \{\s*app\.setProfile\(\);/.test(src) &&
-        !/this\.mbSlots = \[\];\s*this\.setProfile\(\);/.test(blk('        _lmImportProfilesLive() {')));
+      check('import applied live when the slots changed (no reload needed)', /var adoptImportedSlots = touched\.indexOf\('lmMbProfileSlots'\) !== -1;[\s\S]*if \(!importedProfiles && adoptImportedSlots\) \{[\s\S]*var keepSlots = app\.mbSlots;[\s\S]*var importedSlots = app\._lmReadProfileValue\('lmMbProfileSlots', null\);[\s\S]*if \(app\._lmMbSlotsLoad\(true, importedSlots\)\) \{\s*app\.setProfile\(\);/.test(src) &&
+        !/this\.mbSlots = \[\];\s*this\.setProfile\(\);/.test(blk('        _lmImportProfilesLive(adoptSlots, strict) {')));
     }
     {
       /* MB-R10: an import whose slots are not usable (_lmMbSlotsLoad(true) false, mbSlots emptied):
        * the live import (its real block) keeps this device's slots and still runs ensureMbSlots */
-      const live = blk("                if (changed('lmMbProfileSlots')) {");
+      const live = blk("                    if (!importedProfiles && adoptImportedSlots) {");
       const ls = makeStorage(0);
       ls.setItem('ogarioSelectedProfile', '2'); ls.setItem('ogarioSelectedOldProfile', '3');
       const e = reload(ls, 6, 6), ea = e.application;
       for (let i = 0; i < 5; i++) { const r = e.lmMbPlayers.reserve(); e.lmMbPlayers.attach({ number: i + 1, player: true, slotId: r.slotId, slotEpoch: r.slotEpoch, socket: {} }); }
-      const runImport = () => { e._fail = null; vm.runInContext('(function (app, changed, fail) {\n' + live + '\n})(application, function () { return true; }, function (k) { window._fail = k; });', e); };
+      const runImport = () => { e._fail = null; vm.runInContext('(function (app, importedProfiles, adoptImportedSlots, wasSlotsPending, verifyImportedSelection, fail) {\n' + live + '\n})(application, false, true, false, function () {}, function (k) { window._fail = k; });', e); };
       const idx = () => [2, 3, 4, 5, 6].map((sl) => e.lmMbProfileIdx(e.lmMbPlayers.get(sl)));
       ea.mbSlots = [];
       ls.setItem('lmMbProfileSlots', J({ v: 1, slots: 'x' }));
@@ -1033,10 +1040,11 @@ tplIds.forEach(id => {
         if (slots) ls.setItem('lmMbProfileSlots', J({ v: 1, slots }));
         ls.setItem('ogarioSelectedProfile', String(p)); ls.setItem('ogarioSelectedOldProfile', String(o));
         const c = reload(ls, cap, n), a = c.application;
-        vm.runInContext('var _lmTestExtra = []; application._lmFitProfiles = function (k) {' +
+        vm.runInContext('var _lmTestExtra = []; application._lmFitProfiles = function (k, _raw, stage) {' +
           ' while (profiles.length < k && _lmTestExtra.length) profiles.push(_lmTestExtra.shift());' +
           ' while (profiles.length < k) profiles.push({ nick: "p" + profiles.length, clanTag: "", skinURL: "s" + profiles.length, color: "#110010" });' +
-          ' if (profiles.length > k) _lmTestExtra = profiles.splice(k).concat(_lmTestExtra); };', c);
+          ' if (profiles.length > k) _lmTestExtra = profiles.splice(k).concat(_lmTestExtra);' +
+          ' if (stage) return stage(profiles.slice(), [], null, null, false, false); return true; };', c);
         return { c, a };
       };
       {
@@ -1259,10 +1267,10 @@ tplIds.forEach(id => {
   const c = { console, JSON, Math, Object, Array, Number, String, isFinite, parseInt, setTimeout() { }, clearTimeout() { }, localStorage: store };
   c.window = c;
   vm.createContext(c);
-  vm.runInContext(cut('function readLocalStorageJSON(key, fallbackValue) {', '/* ─── Persistent Skin & Audio Storage'), c);
-  vm.runInContext('var defaultmapsettings = { profileNumber: 4 }; var defaultSettings = { mainColor: "#01d9cc" }; var profiles = []; var ogarcopythelb = {};' +
+  vm.runInContext(cut('function readLocalStorageJSON(', '/* ─── Persistent Skin & Audio Storage'), c);
+  vm.runInContext('var ogario = {}; var defaultmapsettings = { profileNumber: 4 }; var defaultSettings = { mainColor: "#01d9cc" }; var profiles = []; var ogarcopythelb = {};' +
     'function lmMbSlotsRead() { return null; } function lmMergeSkinCollections() { return {}; }', c);
-  const app = vm.runInContext('({' + cut('        loadProfiles() {', '        marqueeSkins(t) {') +
+  const app = vm.runInContext('({' + cut('        loadProfiles(importMode) {', '        marqueeSkins(t) {') +
     '\n _lmMbSlotsLoad() {}, saveSettings(v, k) { localStorage.setItem(k, JSON.stringify(v)); }, profiling() {} })', c);
   c.application = app;
   const evil = '"><img src=x onerror=alert(1)>';

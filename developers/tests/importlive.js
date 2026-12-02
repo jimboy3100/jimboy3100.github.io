@@ -146,8 +146,8 @@ check('extras: an older export without the Multibox players\' profiles leaves th
 {
     const prof = extractMethod(appMenuSrc, '_lmImportProfilesLive');
     check('live import: changed Multibox players\' profiles are applied (_lmMbSlotsLoad(true) + setProfile); a profiles import reads them again in loadProfiles',
-        /if \(changed\('lmMbProfileSlots'\)\) \{\s*try \{\s*var keepSlots = app\.mbSlots;\s*if \(app\._lmMbSlotsLoad\(true\)\) \{\s*app\.setProfile\(\);/.test(liveMethod) &&
-        prof.includes('this.loadProfiles();') && !prof.includes('this.mbSlots = [];') && !/addBox|mbAddPlayer|mbEnable/.test(liveMethod + prof));
+        /var adoptImportedSlots = touched\.indexOf\('lmMbProfileSlots'\) !== -1;[\s\S]*if \(!importedProfiles && adoptImportedSlots\) \{[\s\S]*var keepSlots = app\.mbSlots;[\s\S]*var importedSlots = app\._lmReadProfileValue\('lmMbProfileSlots', null\);[\s\S]*if \(app\._lmMbSlotsLoad\(true, importedSlots\)\) \{\s*app\.setProfile\(\);/.test(liveMethod) &&
+        prof.includes('this.loadProfiles(') && !prof.includes('this.mbSlots = [];') && !/addBox|mbAddPlayer|mbEnable/.test(liveMethod + prof));
 }
 
 /* an old export with the two inactive-player switches ("Inactive unit keeps moving", "Freeze inactive
@@ -545,7 +545,8 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
     const ev = libGuardSrc.slice(evA, scanBalancedEnd(libGuardSrc, libGuardSrc.indexOf('{', evA))) + ')();';
     const rls = extractFn(agarIdentitySrc, 'readLocalStorageJSON');
     const defSettings = extractVar(themePresetsSrc, 'defaultSettings', '{', '}');
-    const meth = ['setSettings', '_lmImportLive', 'setProfile', '_lmMbSlotsLoad', 'ensureMbSlots',
+    const meth = ['setSettings', '_lmImportLive', 'setProfile', '_lmMbSlotsLoad', 'ensureMbSlots', '_lmPublishMbAllocation', '_lmCommitProfileSelection',
+        '_lmReadProfileValue', '_lmReadProfileList', '_lmProfileStorageFailed', '_lmCommitProfilePartition',
         'syncFromMbSlots', 'eraseProfileboxShadow', 'setProfileboxShadow', '_lmFitProfiles', 'setProfileCount']
         .map(m => extractMethod(appMenuSrc, m)).join(',\n');
     const mem = () => { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
@@ -553,7 +554,7 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
      * writes its keys (as importSettings does), then _lmImportLive applies them */
     const runImp = (settings, impProfiles, impSlots) => {
         const ls = mem();
-        const c = { console: { log() { }, warn() { }, error: console.error }, Math, Date, JSON, Object, Array, Number, Map, Set, parseInt, isFinite, localStorage: ls, setTimeout() { }, clearTimeout() { } };
+        const c = { console: { log() { }, warn() { }, error: console.error }, lmT: k => k, Math, Date, JSON, Object, Array, Number, Map, Set, parseInt, isFinite, localStorage: ls, setTimeout() { }, clearTimeout() { } };
         c.window = c; vm.createContext(c);
         vm.runInContext(defSettings, c);
         vm.runInContext(mapSettingsBase, c);
@@ -562,7 +563,7 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
             'var profiles = []; for (var i = 0; i < 15; i++) profiles.push({ nick: "device" + i, clanTag: "", skinURL: "", color: "#111" });\n' +
             'function $(sel) { var o = { length: 0, val: function () { return o; }, text: function () { return o; }, colorpicker: function () { return o; }, removeClass: function () { return o; }, addClass: function () { return o; }, css: function () { return o; }, closest: function () { return o; }, remove: function () { return o; }, append: function () { return o; } }; return o; }\n' +
             'var application = window.application = { selectedProfile: 0, selectedOldProfile: 1, mbSlots: [], _lmSliderCb: { profileNumber: "setProfileCount", multiboxAmount: null }, _lmOptionUi() { }, _lmSliderKnob() { }, setSkinPreview() { }, profiling() { },\n' +
-            ' _lmImportProfilesLive() { window._seen = localStorage.getItem("ogarioPlayerProfiles"); window._seenExtra = localStorage.getItem("ogarioPlayerProfilesExtra"); },\n' +
+            ' _lmImportProfilesLive(adoptSlots) { window._seen = localStorage.getItem("ogarioPlayerProfiles"); window._seenExtra = localStorage.getItem("ogarioPlayerProfilesExtra"); if (adoptSlots) { var imp = JSON.parse(window._seen || "[]"); if (Array.isArray(imp)) profiles.splice(0, profiles.length, ...imp); this._lmMbSlotsLoad(true); this.setProfile(); } },\n' +
             ' saveSettings(v, k) { localStorage.setItem(k, JSON.stringify(v)); },\n' + meth + ' };', c);
         const a = c.application;
         ls.setItem('ogarioPlayerProfiles', J(c.profiles));
@@ -628,9 +629,10 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         const order = [], st = {};
         const c = { order, JSON, Object, Array, clearTimeout() { }, toastr: { error() { } }, _lmG1tag: (t, k) => k,
             lmFoldLegacySettings() { }, lmSettingValue: (k, v) => (k === 'showMass' ? v : undefined), lmThemeValue: (k, v) => (k === 'chatPos' ? undefined : v), lmImportExtras() { },
-            lmHudAdoptOld: (s, theme) => { order.push('adopt ' + (theme ? 'theme ' + s.chatPos : 'settings ' + s.statsPosition)); return true; } };
+            lmHudAdoptOld: (s, theme, _preserve, tx) => { var v = theme ? 'theme ' + s.chatPos : 'settings ' + s.statsPosition; order.push('stage ' + v); if (tx) tx.set('lmHudAdopt', v); return true; } };
         c.$ = (sel) => ({ blur() { }, val: () => text, prop: () => checked.indexOf(sel.replace('#import-', '')) !== -1 });
-        c.window = { localStorage: { getItem: k => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: k => { delete st[k]; } } };
+        c.window = { localStorage: { getItem: k => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: k => { delete st[k]; } },
+            LMHudEditor: { adoptPending() { order.push('adopt ' + st.lmHudAdopt); delete st.lmHudAdopt; } } };
         vm.createContext(c);
         vm.runInContext(g1e + '\nthis.app = { ' + impM + ',\n' +
             ' _lmImportLive(v) { order.push("live " + JSON.stringify(v.ogarioThemeSettings || null)); return []; }, _lmImportDone() { } };', c);
@@ -645,10 +647,10 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
     check('main import drops non-string commands and object-method keys', JSON.stringify(JSON.parse(clean.st.ogarioCommands)) === '{"comm1":"hello"}', clean);
     const old = JSON.stringify({ ogarioSettings: { showMass: true, statsPosition: 'bottom' }, ogarioThemeSettings: { chatPos: 'topright', hudRadius: 4 }, legendSettings: { MAINBTBtn: 'false' } });
     let r = run(old, ['ogarioSettings', 'ogarioThemeSettings']);
-    check('S5: old stats and chat places adopted into the HUD layout after the live import; the old square HUD button becomes Rounded corners off', impM.length > 0 &&
-        r.order.join('|') === 'live {"hudRadius":4,"hudRoundedCorners":false}|adopt settings bottom|adopt theme topright' && JSON.parse(r.st.ogarioThemeSettings).hudRoundedCorners === false, r);
+    check('S5: old stats and chat places staged before and adopted after the live import; the old square HUD button becomes Rounded corners off', impM.length > 0 &&
+        r.order.join('|') === 'stage settings bottom|stage theme topright|live {"hudRadius":4,"hudRoundedCorners":false}|adopt theme topright' && !('lmHudAdopt' in r.st) && JSON.parse(r.st.ogarioThemeSettings).hudRoundedCorners === false, r);
     r = run(old, ['ogarioThemeSettings']);
-    check('S5: a part not imported adopts nothing of it', r.order.join('|') === 'live {"hudRadius":4,"hudRoundedCorners":false}|adopt theme topright', r);
+    check('S5: a part not imported adopts nothing of it', r.order.join('|') === 'stage theme topright|live {"hudRadius":4,"hudRoundedCorners":false}|adopt theme topright', r);
     r = run(JSON.stringify({ ogarioThemeSettings: { hudRoundedCorners: true }, legendSettings: { MAINBTBtn: 'false' } }), ['ogarioThemeSettings']);
     check('S5: a theme with Rounded corners keeps it (the old button is not folded over it)', JSON.parse(r.st.ogarioThemeSettings).hudRoundedCorners === true, r);
 }

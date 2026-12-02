@@ -405,10 +405,18 @@
     pollOfficialIdentitySources();
 })();
 /* parsed JSON (JSON boundary: the caller checks it) or fallbackValue */
-function readLocalStorageJSON(key, fallbackValue) {
+function readLocalStorageJSON(key, fallbackValue, throwReadError) {
     var rawValue;
     try {
         rawValue = window.localStorage.getItem(key);
+    }
+    catch (error) {
+        if (throwReadError)
+            throw error;
+        console.warn('[Legend Mod] localStorage JSON read failed:', key);
+        return fallbackValue;
+    }
+    try {
         if (rawValue === null) {
             return fallbackValue;
         }

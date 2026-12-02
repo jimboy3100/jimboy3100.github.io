@@ -1250,7 +1250,7 @@ for (const how of ['terminate', 'beforecalculation']) {
         cl.localStorage = { getItem: (k) => k === 'lmMbProfileSlots' ? JSON.stringify(cl.lmMbSlotsPack(app.mbSlots)) : null };
         vm.runInContext(v4.slice(v4.indexOf('function readLocalStorageJSON('), v4.indexOf('/* ─── Persistent Skin & Audio Storage')) + '\n' +
             block(v4, 'function lmMbSlotsPack(') + '\n' + block(v4, 'function lmMbSlotsRead(') + '\n' +
-            'application._lmMbSlotsLoad = ({ ' + block(v4, '        _lmMbSlotsLoad(adopt) {').slice(8) + ' })._lmMbSlotsLoad;', cl);
+            'application._lmMbSlotsLoad = ({ ' + block(v4, '        _lmMbSlotsLoad(adopt, stored) {').slice(8) + ' })._lmMbSlotsLoad;', cl);
         al.selectedProfile = app.selectedProfile; al.selectedOldProfile = app.selectedOldProfile;
         al._lmMbSlotsLoad();
         al.setProfile();

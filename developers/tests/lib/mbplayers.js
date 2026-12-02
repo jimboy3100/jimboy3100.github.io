@@ -74,14 +74,15 @@ function load(o) {
     const idx = ['    function lmIdxFilter(', '    function lmIdxClear('].map((m) => need(block(v4, m), m.trim()));
     const app = ['        multiboxchange() {', '        multiboxback() {', '        _lmMbStart() {', '        mbEnable() {', '        mbDisable() {', '        mbAddPlayer() {',
         '        mbRemovePlayer(slot) {', '        mbSelectPlayer(slot) {', '        mbSelectAdjacent(dir) {', '        _lmMbFocus(sp) {',
-        '        ensureMbSlots() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmPromoteProfile(value) {', '        prevProfile() {', '        nextProfile() {', '        selectProfile(value) {', '        _lmMbAskFirst() {', '        _lmMbSlotState(sl) {', '        _lmMbAskPick(idx) {', '        _lmMbAskEnd(open) {'].map((m) => need(block(v4, m), m.trim()));
+        '        ensureMbSlots(stageOnly) {', '        _lmPublishMbAllocation(was) {', '        _lmCommitProfileSelection() {', '        _lmReadProfileValue(key, fallback) {', '        _lmProfileStorageFailed() {', '        syncFromMbSlots() {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmPromoteProfile(value) {', '        prevProfile() {', '        nextProfile() {', '        selectProfile(value) {', '        _lmMbAskFirst() {', '        _lmMbSlotState(sl) {', '        _lmMbAskPick(idx) {', '        _lmMbAskEnd(open) {'].map((m) => need(block(v4, m), m.trim()));
     const addBox = need(block(sp, 'function addBox() {'), 'spect.js addBox');
     const threshFn = need(block(v4, 'function lmApplyMassThresholds('), 'lmApplyMassThresholds');
+    const slotsPackFn = need(block(v4, 'function lmMbSlotsPack('), 'lmMbSlotsPack');
     const flush = need(block(v4, '        flushSpecsData() {'), 'flushSpecsData') + ',\n' + need(block(v4, '        _lmMbStop() {'), '_lmMbStop');
     const r = {
         events: v4.slice(ea, eb), twin: v4.slice(ta, tb + 3),
         frame: 'function _lmFrame() { var LM = window.legendmod, i, cell;\nlmMbFrameHide();\n' + compact + '\n}',
-        methods: methods.join('\n'), threshFn, gap: need((sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0], 'spect.js LM_MB_SPAWN_GAP_MS'), deathSwitch, idx: idx.join('\n'), app: app.join(',\n'), addBox, flush
+        methods: methods.join('\n'), threshFn, slotsPackFn, gap: need((sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0], 'spect.js LM_MB_SPAWN_GAP_MS'), deathSwitch, idx: idx.join('\n'), app: app.join(',\n'), addBox, flush
     };
     cache.set(key, r);
     return r;
@@ -96,13 +97,14 @@ function scene(o) {
     const ids = (o.ids || PLAYER_IDS).slice(0, K - 1), tileIds = o.fullMap ? (o.tileIds || TILE_IDS) : [];
     /* document: the death menu's listeners (terminate), so a test can use the menu (s.useMenu) */
     const listeners = [];
-    const ctx = { console: { log: noop, warn: noop, error: noop }, Date, toastr: {}, setTimeout: () => 1, clearTimeout: noop, clearInterval: noop,
+    const ctx = { console: { log: noop, warn: noop, error: noop }, Date, toastr: {}, lmT: (k) => k, setTimeout: () => 1, clearTimeout: noop, clearInterval: noop,
+        localStorage: { _d: Object.create(null), getItem(k) { return Object.prototype.hasOwnProperty.call(this._d, k) ? this._d[k] : null; }, setItem(k, v) { this._d[k] = String(v); }, removeItem(k) { delete this._d[k]; } },
         document: { activeElement: null, addEventListener: (type, fn) => listeners.push({ type, fn }) } };
     ctx.window = ctx;
     vm.createContext(ctx);
     /* compiled once per pair of files (and app), run in a new context per scene */
     const sk = o.app ? 'scriptApp' : 'script';
-    C[sk] = C[sk] || new vm.Script(C.events + '\n' + C.twin + '\n' + C.frame + '\n' + C.idx + '\n' + C.gap + '\n' + C.threshFn + '\n' +
+    C[sk] = C[sk] || new vm.Script(C.events + '\n' + C.twin + '\n' + C.frame + '\n' + C.idx + '\n' + C.gap + '\n' + C.threshFn + '\n' + C.slotsPackFn + '\n' +
         'var defaultmapsettings = window.defaultmapsettings = { mbSwitchAfterDeath: true, mbAutoRespawn: false, showStatsSTE: true, dominationRate: 4 / 3, dominatedRate: 3 / 4, multiboxAmount: 2 };\n' +
         'var legendmod = window.legendmod = { play: true, multiBoxPlayerExists: false, cells: [], playerCells: [], playerCellsMulti: [], food: [], foodMulti: [],\n' +
         ' viruses: [], removedCells: [], indexedCells: {}, time: 0, selectBiggestCell: false, calls: [],\n' +

@@ -25,7 +25,7 @@ ctx.localStorage = makeStorage();
 const events = [];
 ctx.LMEvents = { listen: true, _has(n) { return this.listen && n === 'settingsChange'; }, emit(n, d) { events.push([n, d.key, d.value]); if (ctx._onEmit) ctx._onEmit(d); } };
 vm.createContext(ctx);
-vm.runInContext(cut('function readLocalStorageJSON(key, fallbackValue) {', '/* ─── Persistent Skin & Audio Storage'), ctx);
+vm.runInContext(cut('function readLocalStorageJSON(', '/* ─── Persistent Skin & Audio Storage'), ctx);
 vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);
 vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), ctx);
 vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), ctx);
@@ -855,16 +855,17 @@ const box = sel => {
 };
 ctx.$ = box;
 ctx.ogarcopythelb = {};
-const P = vm.runInContext('({\n' + cut('        loadProfiles() {', '        marqueeSkins(t) {') + '\n})', ctx);
+const P = vm.runInContext('({\n' + cut('        loadProfiles(importMode) {', '        marqueeSkins(t) {') + '\n})', ctx);
 P.saveSettings = app.saveSettings;
 ctx.application = P;
 P.setSkinPreview = function () { };
 P.profiling = function () { };
 P.setProfileboxShadow = function () { };
+P.ensureMbSlots = function () { };
 P.setProfile = function () { this.setProfileCalls = (this.setProfileCalls || 0) + 1; };
 P.saveProfileFields = function () { this.savedFields = (this.savedFields || 0) + 1; };
 /* the real load of the Multibox players' profiles (loadProfiles reads them after the saved pair) */
-P._lmMbSlotsLoad = vm.runInContext('({\n' + cut('        _lmMbSlotsLoad(adopt) {', '        /* ─── mbSlots: player slot') + '\n})', ctx)._lmMbSlotsLoad;
+P._lmMbSlotsLoad = vm.runInContext('({\n' + cut('        _lmMbSlotsLoad(adopt, stored) {', '        /* ─── mbSlots: player slot') + '\n})', ctx)._lmMbSlotsLoad;
 const named = n => Array.from({ length: n }, (_, i) => ({ nick: 'P' + i, clanTag: 'T', skinURL: 'https://i.imgur.com/s' + i + '.png', color: '#00ff00' }));
 const nicks = () => vm.runInContext('profiles', ctx).map(p => p.nick);
 const extraNicks = () => (JSON.parse(ctx.localStorage.getItem('ogarioPlayerProfilesExtra') || '[]')).map(p => p.nick);

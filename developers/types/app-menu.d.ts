@@ -1,3 +1,5 @@
+type LmProfileWrite = { key: string; raw: string | null; text: string };
+type LmProfilePartitionStage = (next: LmPlayerProfile[], extra: LmPlayerProfile[], visibleRaw: string | null, extraRaw: string | null, extraChanged: boolean, hiddenFirst: boolean) => boolean;
 /* engine/core/app/app-menu.js (checked): the menu, the settings switches and their import / export,
  * the player profiles and the Multibox players' profiles (mbSlots), the quick panels, the main
  * buttons, spawn and death: the members of its _lmMergeDescriptors block and the fields its methods
@@ -15,7 +17,7 @@ type LmQuickPanel = 'menu' | 'bots' | 'br';
  * instead (fp / fo), to select it again when the count comes back */
 interface LmHiddenSelection { p: ProfileId; o: ProfileId; fp: number; fo: number }
 /* the profiles the open units played before an allocation (lmMbProfilesNow, mb-players.js) */
-type LmMbProfilesWas = (ProfileId | -1 | undefined)[];
+type LmMbProfilesWas = (ProfileId | -1 | undefined)[] & { skinURLs?: (string | undefined)[] };
 /* _lmPersonalBests (stats/history-badges.js): the records this life broke, stamped when shown */
 interface LmNewBest { mass: boolean; time: boolean; best: { m: number; t: number; g: number }; at?: number }
 
@@ -27,8 +29,12 @@ interface LmApplication {
      * applied now. Returns the parts that take effect at the next load. */
     _lmImportLive(v: LmStoredSettings, sel: (key: string) => boolean, backup: Record<string, string | null>, touched: string[], failed?: string[]): string[];
     _lmImportCommandsLive(): void;
-    _lmImportProfilesLive(): void;
+    _lmImportProfilesLive(adoptSlots?: boolean, strict?: boolean): boolean;
+    _lmImportProfilesPending?: boolean | undefined;
+    _lmImportSlotsPending?: boolean | undefined;
+    _lmReadProfileValue(key: string, fallback: unknown): unknown;
     _lmImportDone(need: string[], failed: string[]): void;
+    _lmResetStoredSettings(keys: string[]): boolean;
     restoreSettings(): void;
     _lmOptionUi(key: string): void;
     /* the pending save of a slider (400 ms after it rests; null: none) */
@@ -54,7 +60,11 @@ interface LmApplication {
     /* ---- the player profiles ---- */
     profiling(): void;
     _lmSkinCollectionsToProfiles(): void;
-    _lmFitProfiles(n: number): void;
+    _lmReadProfileList(key: string): { raw: string | null; list: LmPlayerProfile[] };
+    _lmProfileStorageFailed(): void;
+    _lmProfileWriteBlocked?: boolean;
+    _lmFitProfiles(n: number, visibleRaw?: string | null, stage?: LmProfilePartitionStage): boolean;
+    _lmCommitProfilePartition(next: LmPlayerProfile[], extra: LmPlayerProfile[], visibleRaw: string | null, extraRaw: string | null, extraChanged: boolean, hiddenFirst: boolean, tail?: LmProfileWrite[]): boolean;
     setProfileCount(): void;
     _lmHiddenSel?: LmHiddenSelection | null;
     /* t: the id of the element the marquee goes in */
@@ -66,7 +76,7 @@ interface LmApplication {
     /* the latest load of each preview (only it may show its picture) */
     _lmSkinPreviewReq?: Record<string, number>;
     _lmProfColorT?: number | null;
-    saveProfileFields(): void;
+    saveProfileFields(stageOnly?: boolean): void;
     findOwnedVanillaSkin(): void;
     setPlayerSettings(): void;
     /* Expanding Land: the clan tag to the server (onlyIfSet: not when it is empty) */
@@ -74,7 +84,8 @@ interface LmApplication {
 
     /* ---- the Multibox players' profiles (mbSlots: slot - 1 -> profile) ---- */
     /* adopt: P1 / P2 of what was stored become the selected pair; false: nothing usable stored */
-    _lmMbSlotsLoad(adopt?: boolean): boolean;
+    _lmMbSlotsLoad(adopt?: boolean, stored?: unknown): boolean;
+    _lmCommitProfileSelection(): boolean;
     syncFromMbSlots(): void;
     eraseProfileboxShadow(): void;
     updateProfileSlotTags(): void;

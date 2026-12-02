@@ -42,7 +42,8 @@
         $('#export-settings-btn').click(function () {
             /* ogario's export handler runs on document after this click, rewriting the textarea without API keys */
             setTimeout(function () {
-                LegendSettingsfirstAPI(window.LegendJSON, window.switcheryLegendSwitch);
+                if (!LegendSettingsfirstAPI(window.LegendJSON, window.switcheryLegendSwitch))
+                    return;
                 if (typeof window.copy === 'function' && window.copy($('#export-settings').val()) && window.toastr) {
                     toastr.success(xT('lmx.ex.settingsCopied'));
                 }
@@ -129,32 +130,29 @@
     }
     /* the settings JSON (JSON.parse result) a Switchery instance */
     function LegendSettingsfirstAPI(LegendJSON, switcheryLegendSwitch) {
-        if (switcheryLegendSwitch && switcheryLegendSwitch.isChecked()) {
-            try {
-                LegendJSON = JSON.parse((document.getElementById('export-settings')).value);
-            }
-            catch (e) {
-                console.warn('Invalid settings JSON:', e);
-                return;
-            }
-            window.LegendJSON = LegendJSON;
-            if (typeof window.parseLegendJSONAPI === 'function')
+        var field = document.getElementById('export-settings');
+        if (!field || !field.value)
+            return;
+        try {
+            LegendJSON = JSON.parse(field.value);
+            if (!LegendJSON || typeof LegendJSON !== 'object' || Array.isArray(LegendJSON))
+                throw new TypeError('Invalid export root');
+            if (switcheryLegendSwitch && switcheryLegendSwitch.isChecked()) {
+                if (typeof window.parseLegendJSONAPI !== 'function')
+                    throw new Error('Legend export unavailable');
                 window.parseLegendJSONAPI(LegendJSON);
-            (document.getElementById('export-settings')).value = JSON.stringify(LegendJSON, null, 4);
+            }
+            else
+                delete LegendJSON.legendSettings;
+            field.value = JSON.stringify(LegendJSON, null, 4);
+            window.LegendJSON = LegendJSON;
         }
-        else {
-            try {
-                LegendJSON = JSON.parse((document.getElementById('export-settings')).value);
-            }
-            catch (e) {
-                console.warn('Invalid settings JSON:', e);
-                return;
-            }
-            window.LegendJSON = LegendJSON;
-            if (typeof window.parseLegendJSONAPI === 'function')
-                window.parseLegendJSONAPI(LegendJSON);
-            delete LegendJSON.legendSettings;
-            (document.getElementById('export-settings')).value = JSON.stringify(LegendJSON, null, 4);
+        catch (e) {
+            field.value = '';
+            console.warn('[LM] Settings export incomplete; no export produced.');
+            if (window.toastr)
+                toastr.warning(xT('lmx.ex.pressExportFirst'));
+            return;
         }
         return LegendJSON;
     }

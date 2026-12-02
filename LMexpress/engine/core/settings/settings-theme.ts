@@ -22,11 +22,12 @@
         chatScaleCSS: null,
         cursorCSS: null,
         loadThemeSettings() {
-            let storage =
-                readLocalStorageJSON(
-                    'ogarioThemeSettings',
-                    null
-                );
+            let storage = null;
+            try { storage = readLocalStorageJSON('ogarioThemeSettings', null, true); }
+            catch (e) {
+                this._lmThemeReadBlocked = true;
+                console.warn('[LM] Theme settings unavailable; persistence paused until reload or explicit import.');
+            }
             if (
                 storage !== null &&
                 (
@@ -37,8 +38,15 @@
                 storage = null;
             }
             /* the old Chat Position: a corner other than bottom left goes once into the HUD layout */
-            if (storage && lmHudAdoptOld(storage, true)) {
-                try { window.localStorage.setItem('ogarioThemeSettings', JSON.stringify(storage)); } catch (eCp) { }
+            if (!this._lmThemeReadBlocked && storage) {
+                try {
+                    if (lmHudAdoptOld(storage, true, true)) {
+                        try { window.localStorage.setItem('ogarioThemeSettings', JSON.stringify(storage)); } catch (eCp) { }
+                    }
+                } catch (e) {
+                    this._lmThemeReadBlocked = true;
+                    console.warn('[LM] Theme migration unavailable; persistence paused.');
+                }
             }
             for (const setup in defaultSettings) {
                 if (defaultSettings.hasOwnProperty(setup)) {
@@ -58,6 +66,7 @@
             /* the Tools tab button Rounded / Square HUD (localStorage MAINBTBtn, "true" = rounded) became
              * Theme > HUD "Rounded corners": the choice comes along once (a square one too, rounded is the
              * default now), then the old key goes (saved first: a full storage keeps both as they were) */
+            if (this._lmThemeReadBlocked) return;
             var _lmOldCorners = null;
             try { _lmOldCorners = window.localStorage.getItem('MAINBTBtn'); } catch (eOc) { }
             if (_lmOldCorners !== null) {
@@ -71,6 +80,7 @@
             }
         },
         saveThemeSettings() {
+            if (this._lmThemeReadBlocked) throw new Error('[LM] Theme storage was not read; reload or import before saving.');
             var _lmTs = defaultSettings;
             if (this._lmMiniBigOrig) {
                 /* the enlarged minimap (hotkey) is temporary: save the normal width */
@@ -100,16 +110,7 @@
         restoreThemeSettings() {
             /* a Theme Workshop preview ends first */
             if (window.LMThemeWorkshop && window.LMThemeWorkshop.settle) { try { window.LMThemeWorkshop.settle(); } catch (eTw) { } }
-            /* a blocked storage kept no theme: the reload shows the default one all the same */
-            var _lmHad = true;
-            try {
-                _lmHad = window.localStorage.getItem('ogarioThemeSettings') !== null;
-                if (_lmHad) window.localStorage.removeItem('ogarioThemeSettings');
-            } catch (eR) { }
-            if (_lmHad) {
-                window._lmSettingsReload = true;
-                window.location.reload();
-            }
+            application._lmResetStoredSettings(['ogarioThemeSettings', 'MAINBTBtn']);
         },
         addCustomCSS(name: string, css: string) {
             if (!this[name]) {

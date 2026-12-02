@@ -439,27 +439,32 @@ function lmMbProfileIdx(p: LmConnection | LmMbUnit | null | undefined): ProfileI
     return /** @type {ProfileId} checked: a whole number naming a profile */ ((v) as ProfileId);
 }
 window.lmMbProfileIdx = lmMbProfileIdx;
-/** MB-01: the profile each open unit (P2..P6) plays now, into was[slot] (undefined: no unit). After
- * the allocator (application.ensureMbSlots, setProfileCount) moved a profile, lmMbProfileLooksAgain
- * gives each unit whose profile changed its look again through its own refresh
- * (Spect._lmRefreshProfileSkin, as assignMbSlot does): it kept the old skin until it died. Not per
- * frame: only around an allocation.
- * @param {(ProfileId | -1 | undefined)[]} was @returns {(ProfileId | -1 | undefined)[]} was */
-function lmMbProfilesNow(was: (ProfileId | -1 | undefined)[]): (ProfileId | -1 | undefined)[] {
-    /* P1 (the main engine) too: its live cells keep a profile skin as well (application._lmRefreshP1ProfileSkin) */
+/** Capture indices AND immutable skin URLs before an event-driven allocation or profile replacement.
+ * The array's original numeric entries stay compatible with callers using only indices. */
+function lmMbProfilesNow(was: LmMbProfilesWas): LmMbProfilesWas {
     var lm = window.legendmod;
     was[1] = lm && lm.playerCells && lm.playerCells.length ? lmMbProfileIdx(lm) : undefined;
     for (var sl = 2; sl <= LM_MB_MAX_PLAYERS; sl++) was[sl] = lmMbPlayers.slots[sl] ? lmMbProfileIdx(lmMbPlayers.slots[sl]) : undefined;
+    var urls: (string | undefined)[] = [];
+    for (var sl = 1; sl <= LM_MB_MAX_PLAYERS; sl++) {
+        var idx = was[sl];
+        var profile = idx !== undefined && idx >= 0 && typeof profiles !== 'undefined' && profiles ? profiles[idx] : null;
+        urls[sl] = idx === undefined ? undefined : (profile && profile.skinURL || '');
+    }
+    was.skinURLs = urls;
     return was;
 }
-/** @param {(ProfileId | -1 | undefined)[]} was what lmMbProfilesNow gave before the allocation */
-function lmMbProfileLooksAgain(was: (ProfileId | -1 | undefined)[]) {
-    var app = window.application;
-    if (was[1] !== undefined && window.legendmod && lmMbProfileIdx(window.legendmod) !== was[1] &&
-        app && typeof app._lmRefreshP1ProfileSkin === 'function') app._lmRefreshP1ProfileSkin();
+/** Reapply through existing owners only when a live allocation or its skin URL changed. */
+function lmMbProfileLooksAgain(was: LmMbProfilesWas) {
+    var app = window.application, now = lmMbProfilesNow([]);
+    function changed(sl: number) {
+        return was[sl] !== undefined && now[sl] !== undefined && (now[sl] !== was[sl] ||
+            !!(was.skinURLs && now.skinURLs && was.skinURLs[sl] !== now.skinURLs[sl]));
+    }
+    if (changed(1) && app && typeof app._lmRefreshP1ProfileSkin === 'function') app._lmRefreshP1ProfileSkin();
     for (var sl = 2; sl <= LM_MB_MAX_PLAYERS; sl++) {
         var u = lmMbPlayers.slots[sl];
-        if (u && was[sl] !== undefined && lmMbProfileIdx(u) !== was[sl] && typeof u._lmRefreshProfileSkin === 'function') u._lmRefreshProfileSkin();
+        if (u && changed(sl) && typeof u._lmRefreshProfileSkin === 'function') u._lmRefreshProfileSkin();
     }
 }
 window.lmMbProfilesNow = lmMbProfilesNow;

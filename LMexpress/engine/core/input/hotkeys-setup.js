@@ -31,11 +31,11 @@
             hotkeys['spec-messageKey'] = this.defaultMessageKey;*/
         },
         loadHotkeys() {
-            var storedHotkeys =
-                readLocalStorageJSON(
-                    'ogarioHotkeys',
-                    null
-                );
+            var storedHotkeys = null, known = null;
+            try { storedHotkeys = readLocalStorageJSON('ogarioHotkeys', null, true); }
+            catch (e) { this._lmHotkeysReadBlocked = true; }
+            try { known = readLocalStorageJSON('ogarioHotkeysKnown', null, true); }
+            catch (e) { this._lmHotkeysReadBlocked = true; }
 
             if (
                 storedHotkeys &&
@@ -47,7 +47,7 @@
                  * free again (lmRenameOldHotkeys) */
                 lmRenameOldHotkeys(hotkeys);
                 this.migrateBrowserSpecificHotkeys();
-                this.addMissingDefaultHotkeys();
+                if (!this._lmHotkeysReadBlocked) this.addMissingDefaultHotkeys(known);
                 this.syncMessageKey();
             } else {
                 this.loadDefaultHotkeys();
@@ -55,11 +55,9 @@
             /* the old mouse button settings (also those of an import) */
             this.migrateMouseControls();
 
-            var storedCommands =
-                readLocalStorageJSON(
-                    'ogarioCommands',
-                    null
-                );
+            var storedCommands = null;
+            try { storedCommands = readLocalStorageJSON('ogarioCommands', null, true); }
+            catch (e) { this._lmCommandsReadBlocked = true; }
 
             if (
                 storedCommands &&
@@ -147,8 +145,13 @@
          * existed) an unbound command cannot be told from a new one, so
          * record the current commands and bind nothing this time.
          */
-        addMissingDefaultHotkeys() {
-            var known = readLocalStorageJSON('ogarioHotkeysKnown', null);
+        /** @param {unknown} [known] */
+        addMissingDefaultHotkeys(known) {
+            if (this._lmHotkeysReadBlocked) return;
+            if (known === undefined) {
+                try { known = readLocalStorageJSON('ogarioHotkeysKnown', null, true); }
+                catch (e) { this._lmHotkeysReadBlocked = true; return; }
+            }
             if (!Array.isArray(known)) {
                 try {
                     window.localStorage.setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(hotkeysCommand)));
@@ -202,17 +205,14 @@
                 bound++;
             });
             this.syncMessageKey();
-            try {
-                window.localStorage.setItem('ogarioHotkeys', JSON.stringify(hotkeys));
-                window.localStorage.setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(hotkeysCommand)));
-            } catch (e) {
-                /* storage full: the buttons work now, the switches stay on and the next load tries again */
-                return bound;
-            }
+            if (this._lmHotkeysReadBlocked || (window.application && application._lmSettingsReadBlocked) || !this._lmCommitBindings()) return bound;
             on.forEach(function (m) { s[m[0]] = false; });
             try {
-                if (window.application && typeof application.saveSettings === 'function') application.saveSettings(s, 'ogarioSettings');
-            } catch (e) { }
+                if (window.application && typeof application.saveSettings === 'function' && application.saveSettings(s, 'ogarioSettings') === false) throw new Error('Settings persistence blocked');
+            } catch (e) {
+                on.forEach(function (m) { s[m[0]] = true; });
+                return bound;
+            }
             if (bound && window.toastr) {
                 setTimeout(function () {
                     try { toastr.info(lmT('pkg.mb.migrated', [bound])); } catch (e) { }
@@ -222,20 +222,38 @@
         },
         /* false when the storage is full or blocked: Save said nothing, threw and the keys were
          * lost on the next load; now it says so and the window stays open (the keys work until then) */
-        saveHotkeys() {
+        /* The binding map and known-command inventory describe the same revision. */
+        _lmCommitBindings() {
+            if (this._lmHotkeysReadBlocked) return false;
+            var keys = ['ogarioHotkeys', 'ogarioHotkeysKnown'];
+            var values = [JSON.stringify(hotkeys), JSON.stringify(Object.keys(hotkeysCommand))];
+            /** @type {(string | null)[]} */ var before = [];
+            /** @type {number[]} */ var written = [];
             try {
-                window.localStorage.setItem('ogarioHotkeys', JSON.stringify(hotkeys));
-            } catch (eSave) {
-                if (window.toastr) toastr.error(lmT('modules.smalltools.storageFull'));
+                keys.forEach(function (k) { before.push(window.localStorage.getItem(k)); });
+                for (var i = 0; i < keys.length; i++) {
+                    if (before[i] === values[i]) continue;
+                    window.localStorage.setItem(keys[i], values[i]);
+                    written.push(i);
+                }
+                return true;
+            } catch (e) {
+                if (before.length !== keys.length) this._lmHotkeysReadBlocked = true;
+                for (var j = written.length - 1; j >= 0; j--) {
+                    var idx = written[j];
+                    try {
+                        if (before[idx] === null) window.localStorage.removeItem(keys[idx]);
+                        else window.localStorage.setItem(keys[idx], /** @type {string} */ (before[idx]));
+                    } catch (eR) { this._lmHotkeysReadBlocked = true; console.error('[LM] Hotkey rollback incomplete.'); }
+                }
                 return false;
             }
-            try {
-                window.localStorage.setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(hotkeysCommand)));
-            } catch (eKnown) { }
-            try {
-                this.saveCommands();
-            } catch (eCmd) {
-                if (window.toastr) toastr.error(lmT('modules.smalltools.storageFull'));
+        },
+        saveHotkeys() {
+            var saved = this._lmCommitBindings();
+            try { this.saveCommands(); } catch (eCmd) { saved = false; }
+            if (!saved) {
+                if (window.toastr && (!this._lmSaveFailed || !(this._lmHotkeysReadBlocked || this._lmCommandsReadBlocked))) toastr.error(lmT('modules.smalltools.storageFull'));
                 return false;
             }
             /* the gamepad buttons bound in this window (LMexpress/engine/gamepad.js keeps them), only after a
@@ -275,6 +293,7 @@
                     chatCommand[id] = element.val()
                 }
             });
+            if (this._lmCommandsReadBlocked) throw new Error('Chat command storage was not read');
             window.localStorage.setItem('ogarioCommands', JSON.stringify(chatCommand));
         },
         resetHotkeys() {

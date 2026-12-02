@@ -331,15 +331,20 @@
 
     /** @type {HeStore | null} */
     var store: HeStore | null = null;
+    var storeReadBlocked = false;
     function load() {
         if (store) return store;
         var raw = null;
-        try { raw = W.localStorage ? W.localStorage.getItem(KEY) : null; } catch (e) { }
+        try { raw = W.localStorage.getItem(KEY); } catch (e) { storeReadBlocked = true; }
         store = cleanStore(raw);
         return store;
     }
     function save() {
-        try { W.localStorage.setItem(KEY, JSON.stringify(load())); return true; } catch (e) { return false; }
+        try {
+            var current = load();
+            if (storeReadBlocked) return false;
+            W.localStorage.setItem(KEY, JSON.stringify(current)); return true;
+        } catch (e) { return false; }
     }
     /** @param {unknown} name */
     function layoutByName(name: unknown) {
@@ -624,10 +629,14 @@
         var raw = null;
         try { raw = W.localStorage ? W.localStorage.getItem(ADOPT_KEY) : null; } catch (e) { return false; }
         if (raw === null) return false;
-        try { W.localStorage.removeItem(ADOPT_KEY); } catch (e) { }
         var add = null;
-        try { add = cleanComps(JSON.parse(raw)); } catch (e) { return false; }
-        var st = load(), cur = layoutByName(st.active), c = /** @type {HeComps} */ ((cur ? clone(cur.c) : {}) as HeComps), n = 0;
+        try { add = cleanComps(JSON.parse(raw)); } catch (e) {
+            try { W.localStorage.removeItem(ADOPT_KEY); } catch (eR) { }
+            return false;
+        }
+        var st = load();
+        if (storeReadBlocked) return false;
+        var cur = layoutByName(st.active), c = /** @type {HeComps} */ ((cur ? clone(cur.c) : {}) as HeComps), n = 0;
         for (var id in add) {
             if (!own.call(add, id) || !add[id].h || (c[id] && c[id].h)) continue;
             if (c[id] && c[id].lock) add[id].lock = true;
@@ -635,8 +644,10 @@
             c[id] = add[id];
             n++;
         }
-        if (!n) return false;
-        return saveInto(cur, c);
+        if (n && !saveInto(cur, c)) return false;
+        // Remove the source only after the destination is committed or already contains it.
+        try { if (W.localStorage.getItem(ADOPT_KEY) === raw) W.localStorage.removeItem(ADOPT_KEY); } catch (e) { }
+        return !!n;
     }
     /* c as the active layout cur, or as a new active layout ("Custom", "Custom 2" ...) when none is
      * active; true when it was saved and drawn */
@@ -649,8 +660,12 @@
             name = base;
             for (var k = 2; findIndex(st.list, name) >= 0 && k <= MAX_LAYOUTS + 1; k++) name = cleanName(base.slice(0, NAME_MAX - 4) + ' ' + k);
         }
+        // A newly created active layout must be stored together with its active name.
+        // saveLayout already rolls back its list mutation on failure.
+        var previousActive = st.active;
+        if (!cur) st.active = name;
         var saved = api.saveLayout(name, c);
-        if (!saved) return false;
+        if (!saved) { st.active = previousActive; return false; }
         if (cur) { if (!preview) refresh(); return true; }
         return api.applyLayout(saved, true);
     }
@@ -677,7 +692,7 @@
     };
     /* the entry the drawn layout has for a box (a copy), or null */
     api.entry = function (id) { var c = comps(); return c && c[id] ? clone(c[id]) : null; };
-    api._internal = { load: load, save: save, comps: comps, eff: function () { return eff; }, measureBox: measureBox, view: view, tx: tx, reset: function () { store = null; } };
+    api._internal = { load: load, save: save, comps: comps, eff: function () { return eff; }, measureBox: measureBox, view: view, tx: tx, reset: function () { store = null; storeReadBlocked = false; } };
 
     /** @param {unknown} s */
     function esc(s: unknown) {

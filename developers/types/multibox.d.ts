@@ -250,7 +250,8 @@ interface LmApplicationMultibox {
     mbSlots: (ProfileId | null)[];
     selectedProfile: ProfileId;
     selectedOldProfile: ProfileId;
-    ensureMbSlots(): void;
+    ensureMbSlots(stageOnly?: boolean): void;
+    _lmPublishMbAllocation(was: LmMbProfilesWas | null): void;
     /* false: sp is no unit of ours (removed, a spectator) */
     _lmMbFocus(sp: LmMbUnit | null): boolean;
 }

@@ -80,11 +80,9 @@
     function parseLegendJSON(obj: Record<string, unknown>) {
         /** @type {Record<string, string>} */
         var ls: Record<string, string> = {};
-        obj.legendSettings = ls;
         /** @param {string} json @param {string} key */
         var put = function (json: string, key: string) {
-            var v = null;
-            try { v = localStorage.getItem(key); } catch (e) { }
+            var v = localStorage.getItem(key);
             if (v != null && v !== 'null') ls[json] = v;
         };
 
@@ -113,6 +111,7 @@
             put('Userscripttext1' + s, 'Userscripttext1' + s);
         }
 
+        obj.legendSettings = ls;
         return obj;
     }
 
@@ -140,7 +139,7 @@
  * it over): a rolled-back import leaves the language as it was. The same for the plugins of the
  * user script slots the import switches off (off: stopped by importSwitchOff). */
     /** @type {{ backup: Record<string, string | null>, touched: string[], lang: string | null, off: number[] } | null} */
-    var tx: { backup: Record<string, string | null>, touched: string[], lang: string | null, off: number[] } | null = null;
+    var tx: { backup: Record<string, string | null>, touched: string[], written: string[], lang: string | null, off: number[] } | null = null;
     /** @param {string} key @param {unknown} value */
     function txSet(key: string, value: unknown) {
         if (tx && !Object.prototype.hasOwnProperty.call(tx.backup, key)) {
@@ -148,15 +147,20 @@
             tx.touched.push(key);
         }
         (localStorage.setItem as (key: string, value: unknown) => void)(key, value);
+        if (tx && tx.written.indexOf(key) === -1) tx.written.push(key);
     }
     /* what the part wrote goes first (the storage is full), then the old values back; returns the
      * keys that could not be put back */
     /** @param {{ backup: Record<string, string | null>, touched: string[] }} t */
-    function txRollback(t: { backup: Record<string, string | null>, touched: string[] }) {
+    function txRollback(t: { backup: Record<string, string | null>, written: string[] }) {
         /** @type {string[]} */
         var failed: string[] = [];
-        t.touched.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) { } });
-        t.touched.forEach(function (k) {
+        var keys = t.written.slice().reverse();
+        keys.forEach(function (k) {
+            if (t.backup[k] !== null) return;
+            try { localStorage.removeItem(k); } catch (e) { failed.push(k); }
+        });
+        keys.forEach(function (k) {
             var old = t.backup[k];
             if (old === null) return;
             try { localStorage.setItem(k, old); } catch (e) { failed.push(k); }
@@ -285,7 +289,7 @@
          * backup held the values just imported and the language it brings was lost. The import
          * button's timer drops a transaction no main import took (settings-ui.js). */
         if (tx) return true;
-        var t = tx = { backup: {}, touched: [], lang: null, off: [] };
+        var t = tx = { backup: {}, touched: [], written: [], lang: null, off: [] };
         try {
             if (!json.legendSettings || typeof json.legendSettings !== 'object' || Array.isArray(json.legendSettings)) throw new TypeError('Invalid legendSettings section');
             writeLegend(json.legendSettings);

@@ -9,15 +9,13 @@
     var Settings = window.Settings;
     var ogario = window.ogario;
     window._lmMergeDescriptors(application, {
-        setProfile() {
+        setProfile(allocated) {
             var t = (profiles.length + this.selectedProfile - 1) % profiles.length, e = (this.selectedProfile + 1) % profiles.length;
             this.setSkinPreview(profiles[t].skinURL, 'prev-profile');
             if (profiles[this.selectedProfile]) {
                 this.setSkinPreview(profiles[this.selectedProfile].skinURL, 'skin-preview');
             }
             this.setSkinPreview(profiles[e].skinURL, 'next-profile');
-            this.saveSettings(this.selectedProfile, 'ogarioSelectedProfile');
-            this.saveSettings(this.selectedOldProfile, 'ogarioSelectedOldProfile');
             if (profiles[this.selectedProfile]) {
                 $('#nick').val(profiles[this.selectedProfile].nick);
                 $('#clantag').val(profiles[this.selectedProfile].clanTag);
@@ -30,20 +28,28 @@
             if (typeof window.lmSpecAccessRefresh === 'function')
                 window.lmSpecAccessRefresh();
             /* the multibox slots follow the selected profiles, and are kept for the next load */
-            this.ensureMbSlots();
-            try {
-                this.saveSettings(lmMbSlotsPack(this.mbSlots), 'lmMbProfileSlots');
-            }
-            catch (e) { }
+            if (allocated)
+                this._lmPublishMbAllocation(this._lmMbWas || null);
+            else
+                this.ensureMbSlots();
         },
         /* the saved profiles of the Multibox players (lmMbSlotsRead) into mbSlots, after the saved
          * pair is read. P1 / P2 are the pair: a pair an older version changed since wins, and a
          * later player that had one of its profiles gets another one (ensureMbSlots). adopt (an
          * import that brought them): P1 / P2 of the import become the pair. Nothing saved yet: the
          * pair alone (an older version's save), P3 on get theirs from ensureMbSlots. Opens nothing. */
-        _lmMbSlotsLoad(adopt) {
+        _lmMbSlotsLoad(adopt, stored) {
             var n = Array.isArray(profiles) ? profiles.length : 0;
-            var st = lmMbSlotsRead(readLocalStorageJSON('lmMbProfileSlots', null), n), i;
+            if (stored === undefined) {
+                try {
+                    stored = this._lmReadProfileValue('lmMbProfileSlots', null);
+                }
+                catch (e) {
+                    this._lmProfileStorageFailed();
+                    return false;
+                }
+            }
+            var st = lmMbSlotsRead(stored, n), i;
             if (!st) {
                 this.mbSlots = [];
                 return false;
@@ -51,8 +57,6 @@
             if (adopt && st[0] != null) {
                 this.selectedProfile = st[0];
                 this.selectedOldProfile = st[1] != null ? st[1] : st[0];
-                this.saveSettings(this.selectedProfile, 'ogarioSelectedProfile');
-                this.saveSettings(this.selectedOldProfile, 'ogarioSelectedOldProfile');
             }
             else if (st[0] !== this.selectedProfile || (st[1] != null ? st[1] : st[0]) !== this.selectedOldProfile) {
                 st[0] = this.selectedProfile;
@@ -65,7 +69,7 @@
             return true;
         },
         /* ─── mbSlots: player slot → profile index (index slot - 1: P1 0, P2 1 ... P6 5) ─── */
-        ensureMbSlots() {
+        ensureMbSlots(stageOnly) {
             /* P1 and P2 are the two selected profiles (the saved pair); P3 on keep the profile they
              * were given (saved, lmMbProfileSlots, an explicit choice) while it still exists. Owner
              * (MB-UI): a fresh setup has P1 and P2 only; P3..P6 stay unassigned until the user gives
@@ -88,7 +92,7 @@
             var open = function (sl) { return !!reg && !!((reg.get && reg.get(sl)) || (reg.reserved && reg.reserved[sl])); };
             /* MB-01: the profile each open unit plays before this allocation (its look follows a
              * change); setProfileCount's, taken before it emptied the cut slots (_lmMbWas) */
-            var was = this._lmMbWas || (reg && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null);
+            var was = stageOnly ? null : this._lmMbWas || (reg && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null);
             for (i = max; i > 2 && !open(i); i--)
                 ;
             var top = i;
@@ -115,13 +119,13 @@
              * so reload (_lmMbSlotsLoad) and setProfileboxShadow never diverge on fresh state. */
             if (this.mbSlots.length > 1 && this.mbSlots[1] != null && this.mbSlots[1] !== this.selectedOldProfile) {
                 this.selectedOldProfile = this.mbSlots[1];
-                if (typeof this.saveSettings === 'function') {
-                    try {
-                        this.saveSettings(this.selectedOldProfile, 'ogarioSelectedOldProfile');
-                    }
-                    catch (e) { }
-                }
             }
+            if (stageOnly)
+                return;
+            this._lmCommitProfileSelection();
+            this._lmPublishMbAllocation(was);
+        },
+        _lmPublishMbAllocation(was) {
             /* MB-01: a unit in play given another profile here (a free one for a slot that lost its
              * own: a load, an import, the profile count) shows it now, through its own refresh
              * (Spect._lmRefreshProfileSkin, as assignMbSlot): it kept the old skin until it died */
@@ -129,6 +133,42 @@
                 lmMbProfileLooksAgain(was);
             if (typeof document !== 'undefined' && typeof this.updateProfileSlotTags === 'function') {
                 this.updateProfileSlotTags();
+            }
+        },
+        /* Persist the final allocation as one recoverable synchronous operation.
+         * The legacy pair still wins on ordinary load; do not change its format. */
+        _lmCommitProfileSelection() {
+            if (this._lmProfileWriteBlocked || this._lmImportProfilesPending || this._lmImportSlotsPending)
+                return false;
+            var keys = ['ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots'];
+            var values = [JSON.stringify(this.selectedProfile), JSON.stringify(this.selectedOldProfile), JSON.stringify(lmMbSlotsPack(this.mbSlots))];
+            var before = [], written = [];
+            try {
+                for (var i = 0; i < keys.length; i++)
+                    before.push(window.localStorage.getItem(keys[i]));
+                for (var i = 0; i < keys.length; i++) {
+                    if (before[i] === values[i])
+                        continue;
+                    window.localStorage.setItem(keys[i], values[i]);
+                    written.push(i);
+                }
+                return true;
+            }
+            catch (e) {
+                for (var j = written.length - 1; j >= 0; j--) {
+                    var idx = written[j], raw = before[idx];
+                    try {
+                        if (raw === null)
+                            window.localStorage.removeItem(keys[idx]);
+                        else
+                            window.localStorage.setItem(keys[idx], raw);
+                    }
+                    catch (rollbackError) {
+                        console.error('[LM] Profile selection rollback failed; reload required.');
+                    }
+                }
+                this._lmProfileStorageFailed();
+                return false;
             }
         },
         syncFromMbSlots() {

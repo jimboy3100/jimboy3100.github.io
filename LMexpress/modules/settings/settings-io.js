@@ -73,14 +73,9 @@
     function parseLegendJSON(obj) {
         /** @type {Record<string, string>} */
         var ls = {};
-        obj.legendSettings = ls;
         /** @param {string} json @param {string} key */
         var put = function (json, key) {
-            var v = null;
-            try {
-                v = localStorage.getItem(key);
-            }
-            catch (e) { }
+            var v = localStorage.getItem(key);
             if (v != null && v !== 'null')
                 ls[json] = v;
         };
@@ -106,6 +101,7 @@
             put('UserscriptEnabled' + s, 'UserscriptEnabled' + s);
             put('Userscripttext1' + s, 'Userscripttext1' + s);
         }
+        obj.legendSettings = ls;
         return obj;
     }
     /* ---- import helpers ------------------------------------------------ */
@@ -139,6 +135,8 @@
             tx.touched.push(key);
         }
         localStorage.setItem(key, value);
+        if (tx && tx.written.indexOf(key) === -1)
+            tx.written.push(key);
     }
     /* what the part wrote goes first (the storage is full), then the old values back; returns the
      * keys that could not be put back */
@@ -146,11 +144,18 @@
     function txRollback(t) {
         /** @type {string[]} */
         var failed = [];
-        t.touched.forEach(function (k) { try {
-            localStorage.removeItem(k);
-        }
-        catch (e) { } });
-        t.touched.forEach(function (k) {
+        var keys = t.written.slice().reverse();
+        keys.forEach(function (k) {
+            if (t.backup[k] !== null)
+                return;
+            try {
+                localStorage.removeItem(k);
+            }
+            catch (e) {
+                failed.push(k);
+            }
+        });
+        keys.forEach(function (k) {
             var old = t.backup[k];
             if (old === null)
                 return;
@@ -307,7 +312,7 @@
          * button's timer drops a transaction no main import took (settings-ui.js). */
         if (tx)
             return true;
-        var t = tx = { backup: {}, touched: [], lang: null, off: [] };
+        var t = tx = { backup: {}, touched: [], written: [], lang: null, off: [] };
         try {
             if (!json.legendSettings || typeof json.legendSettings !== 'object' || Array.isArray(json.legendSettings))
                 throw new TypeError('Invalid legendSettings section');

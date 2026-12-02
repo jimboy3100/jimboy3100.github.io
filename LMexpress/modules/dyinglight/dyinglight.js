@@ -58,12 +58,15 @@
         if (ok && defaultmapsettings.dyingLight !== on) {
             defaultmapsettings.dyingLight = on;
             try {
-                application.saveSettings(defaultmapsettings, 'ogarioSettings');
+                if (application.saveSettings(defaultmapsettings, 'ogarioSettings') === false)
+                    ok = false;
             }
             catch (e) {
                 ok = false;
             }
         }
+        if (ok && application._lmSettingsReadBlocked)
+            ok = false;
         if (ok) {
             try {
                 localStorage.removeItem('dyinglight1load');

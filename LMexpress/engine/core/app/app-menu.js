@@ -115,12 +115,15 @@
                 var _impBackup = {};
                 /** @type {string[]} */
                 var _impTouched = [];
+                /** @type {string[]} */
+                var _impWritten = [];
                 _impLegend = _impIo && typeof _impIo.importTx === 'function' ? _impIo.importTx() : null;
                 /* the Legend Mod part is in it too: "all changes rolled back" is then true */
                 if (_impLegend) _impLegend.touched.forEach(function (k) {
                     if (Object.prototype.hasOwnProperty.call(_impBackup, k)) return;
                     _impBackup[k] = /** @type {NonNullable<typeof _impLegend>} */ (_impLegend).backup[k];
                     _impTouched.push(k);
+                    _impWritten.push(k);
                 });
                 /** @param {string} key */
                 var _impKeep = function (key) {
@@ -129,15 +132,24 @@
                     _impTouched.push(key);
                 };
                 /** @param {string} key @param {string} text */
-                var _impSet = function (key, text) { _impKeep(key); window.localStorage.setItem(key, text); };
+                var _impSet = function (key, text) {
+                    _impKeep(key);
+                    window.localStorage.setItem(key, text);
+                    if (_impWritten.indexOf(key) === -1) _impWritten.push(key);
+                };
                 /** @param {string} key */
-                var _impRemove = function (key) { _impKeep(key); window.localStorage.removeItem(key); };
+                var _impRemove = function (key) {
+                    _impKeep(key);
+                    window.localStorage.removeItem(key);
+                    if (_impWritten.indexOf(key) === -1) _impWritten.push(key);
+                };
                 /** @param {string} key @returns {boolean} */
                 var _impSelected = function (key) {
                     return Object.prototype.hasOwnProperty.call(importValue, key) && $('#import-' + key).prop('checked');
                 };
                 var _impStep = '';
                 var _impBadHotkeys = false;
+                var _impHudStaged = false;
                 try {
                     for (var _impI = 0; _impI < importKeys.length; _impI++) {
                         var value = importKeys[_impI];
@@ -167,16 +179,54 @@
                          * export has it (one from a computer has no phone controls and leaves this
                          * phone's as they are); each module checks its values on load. */
                         if (value === 'ogarioSettings') {
-                            lmImportExtras(importValue, _impSet, _impRemove, /** @param {string} k */ function (k) { _impStep = k; });
+                            lmImportExtras(importValue, function (key, text) {
+                                if (key === 'lmMbProfileSlots') {
+                                    // Commit a usable imported pair in the same raw transaction,
+                                    // so a later refused redundant save cannot revive the old pair.
+                                    var pn = typeof importValue.ogarioSettings.profileNumber === 'number' ? importValue.ogarioSettings.profileNumber : defaultmapsettings.profileNumber;
+                                    var slots = lmMbSlotsRead(JSON.parse(text), pn);
+                                    if (slots && slots[0] != null && slots[1] != null && slots[0] !== slots[1]) {
+                                        _impStep = 'ogarioSelectedProfile';
+                                        _impKeep(_impStep);
+                                        _impStep = 'ogarioSelectedOldProfile';
+                                        _impKeep(_impStep);
+                                        _impStep = key;
+                                        _impKeep(key);
+                                        _impStep = 'ogarioSelectedProfile';
+                                        _impSet(_impStep, JSON.stringify(slots[0]));
+                                        _impStep = 'ogarioSelectedOldProfile';
+                                        _impSet(_impStep, JSON.stringify(slots[1]));
+                                    }
+                                }
+                                _impStep = key;
+                                _impSet(key, text);
+                            }, _impRemove, /** @param {string} k */ function (k) { _impStep = k; }, function (k) {
+                                _impKeep(k);
+                                return _impBackup[k];
+                            });
                         }
                     }
+                    // Stage legacy HUD placement in the same raw transaction as its source.
+                    /** @type {string | null | undefined} */
+                    var hudRaw;
+                    var hudTx = {
+                        get: function (/** @type {string} */ k) { _impStep = k; _impKeep(k); return hudRaw === undefined ? _impBackup[k] : hudRaw; },
+                        set: function (/** @type {string} */ k, /** @type {string} */ text) { _impStep = k; _impSet(k, text); hudRaw = text; _impHudStaged = true; }
+                    };
+                    if (_impOldS && _impSelected('ogarioSettings')) lmHudAdoptOld(_impOldS, false, true, hudTx);
+                    if (_impOldT && _impSelected('ogarioThemeSettings')) lmHudAdoptOld(_impOldT, true, true, hudTx);
                 } catch (writeErr) {
-                    /* free what the import wrote first, then put the old values back (the storage
-                     * is full: writing an old value over a new one could fail again) */
+                    /* Reclaim newly created keys first. Never remove an existing value merely
+                     * to restore it: if restoration is refused, retain the recoverable value.
+                     * A failed individual write did not mutate its key. */
                     /** @type {string[]} */
                     var _rbFailed = [];
-                    _impTouched.forEach(function (k) { try { window.localStorage.removeItem(k); } catch (rbErr) { } });
-                    _impTouched.forEach(function (k) {
+                    var _rbKeys = _impWritten.slice().reverse();
+                    _rbKeys.forEach(function (k) {
+                        if (_impBackup[k] !== null) return;
+                        try { window.localStorage.removeItem(k); } catch (rbErr) { _rbFailed.push(k); }
+                    });
+                    _rbKeys.forEach(function (k) {
                         if (_impBackup[k] === null) return;
                         try { window.localStorage.setItem(k, /** @type {string} */ (_impBackup[k])); } catch (rbErr) { _rbFailed.push(k); }
                     });
@@ -191,6 +241,11 @@
                     toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.fullRolledBack', [_lmG1e(_impStep)]));
                     return;
                 }
+                // A successfully committed explicit replacement can release its own read guard.
+                if (_impSelected('ogarioSettings')) this._lmSettingsReadBlocked = false;
+                if (_impSelected('ogarioThemeSettings') && window.Settings) window.Settings._lmThemeReadBlocked = false;
+                if (window.legendmod6 && _impSelected('ogarioHotkeys')) window.legendmod6._lmHotkeysReadBlocked = false;
+                if (window.legendmod6 && _impSelected('ogarioCommands')) window.legendmod6._lmCommandsReadBlocked = false;
                 if (_impLegend && typeof _impLegend.lang === 'string' && _impIo && typeof _impIo.importLanguage === 'function') _impIo.importLanguage(_impLegend.lang);
                 if (_impLegend && _impLegend.off && _impLegend.off.length && _impIo && typeof _impIo.importSwitchOff === 'function') _impIo.importSwitchOff(_impLegend.off);
                 /* Applied at once, without reloading the page (owner, 2026-11-28): what was just
@@ -199,9 +254,16 @@
                 /** @type {string[]} */
                 var _impFailed = [];
                 var _impNeed = this._lmImportLive(importValue, _impSelected, _impBackup, _impTouched, _impFailed);
-                /* after the HUD layouts the import brought were read again (_lmImportLive) */
-                if (_impOldS && _impSelected('ogarioSettings')) { try { lmHudAdoptOld(_impOldS, false); } catch (eHa) { } }
-                if (_impOldT && _impSelected('ogarioThemeSettings')) { try { lmHudAdoptOld(_impOldT, true); } catch (eHa) { } }
+                /* Consume staged placement only after the imported HUD layouts have been read. */
+                if (_impHudStaged) {
+                    try {
+                        if (window.LMHudEditor && typeof window.LMHudEditor.adoptPending === 'function') window.LMHudEditor.adoptPending();
+                        if (window.localStorage.getItem('lmHudAdopt') !== null) throw new Error('Pending HUD placement');
+                    } catch (eHa) {
+                        if (_impFailed.indexOf('lmHudAdopt') === -1) _impFailed.push('lmHudAdopt');
+                        if (_impNeed.indexOf('lmHudAdopt') === -1) _impNeed.push('lmHudAdopt');
+                    }
+                }
                 if (Array.isArray(window._lmImportReload)) _impNeed = _impNeed.concat(window._lmImportReload);
                 window._lmImportReload = null;
                 this._lmImportDone(_impNeed, _impFailed);
@@ -233,170 +295,222 @@
             var own = function (o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); };
             clearTimeout(this._lmSettingsSaveT);
             this._lmSettingsSaveT = null;
-            /* What the import wrote for the player profiles and the Multibox players' profiles. A
-             * setting applied below saves this device's over them before they are read: the
-             * profile count (setProfileCount saves this device's list, resized, and the profiles
-             * it cuts as the hidden ones), "Maximum Multibox players" (ensureMbSlots saves this
-             * device's slots). They are put back once the settings are applied (putBack), so the
-             * slots below and the profiles at the end load the imported ones. */
-            /** @type {[string, string | null][]} */
-            var kept = [];
-            ['ogarioPlayerProfiles', 'ogarioPlayerProfilesExtra', 'lmMbProfileSlots'].forEach(function (k) {
-                if (touched.indexOf(k) === -1) return;
-                try { kept.push([k, window.localStorage.getItem(k)]); } catch (e) { }
-            });
-            var putBack = function () {
-                kept.forEach(function (p) {
-                    try {
-                        if (window.localStorage.getItem(p[0]) === p[1]) return;
-                        if (p[1] === null) window.localStorage.removeItem(p[0]);
-                        else window.localStorage.setItem(p[0], p[1]);
-                    } catch (e) { fail(p[0]); }
+            // Imported records already belong to this transaction. Never overwrite them
+            // with the device's old profile partition or slots just to restore them later.
+            var importedProfiles = sel('ogarioPlayerProfiles');
+            var adoptImportedSlots = touched.indexOf('lmMbProfileSlots') !== -1;
+            function verifyImportedSelection() {
+                // saveSettings intentionally permits session-only profile changes. An import
+                // must report a mismatched persisted selection rather than claim success.
+                /** @type {[string, string][]} */
+                var expected = [
+                    ['ogarioSelectedProfile', JSON.stringify(app.selectedProfile)],
+                    ['ogarioSelectedOldProfile', JSON.stringify(app.selectedOldProfile)],
+                    ['lmMbProfileSlots', JSON.stringify(lmMbSlotsPack(app.mbSlots))]
+                ];
+                var ok = true;
+                expected.forEach(function (p) {
+                    try { if (window.localStorage.getItem(p[0]) === p[1]) return; } catch (e) { }
+                    ok = false;
+                    fail(p[0]);
                 });
-            };
-            if (sel('ogarioSettings') && v.ogarioSettings && typeof v.ogarioSettings === 'object') {
-                var sv = v.ogarioSettings;
-                var keys = Object.keys(sv).filter(function (k) { return own(defaultmapsettings, k); });
-                /** @type {Record<string, LmAppSetter>} */
-                var AFTER = { streamMode: 'setStreamMode', hideSkinUrl: 'setHideSkinUrl', showQuickMenu: 'setShowQuickMenu', showQuickBots: 'setShowQuickBots', showSkinsPanel: 'setShowSkinsPanel', hideChat: 'setHideChat' };
-                var aa = false;
-                /* one save at the end (setSettings saves each key otherwise) */
-                var wasB = app._lmBatchSave;
-                app._lmBatchSave = true;
-                keys.forEach(function (k) {
-                    if (same(/** @type {LmSettingsByName} */ (defaultmapsettings)[k], sv[k])) return;
-                    try {
-                        /* anti-aliasing is named in the import's own Reload notice (need below),
-                         * so setSettings gives no second message for it */
-                        app._lmImporting = true;
-                        app.setSettings(k, sv[k]);
-                    } catch (e) {
-                        /** @type {LmSettingsByName} */ (defaultmapsettings)[k] = sv[k];
-                        fail(k);
-                    } finally {
-                        app._lmImporting = false;
-                    }
-                    if (k === 'glAntialias') aa = true;
-                    if (AFTER[k] && typeof app[AFTER[k]] === 'function') { try { app[AFTER[k]](); } catch (e) { fail(k); } }
-                });
-                app._lmBatchSave = wasB;
-                putBack();
-                try { this.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (e) { }
-                /* the Undo preset copy the import wrote or removed (lmImportExtras) */
-                if (typeof app._lmPresetUndoSync === 'function') { try { app._lmPresetUndoSync(); } catch (e) { } }
-                /* anti-aliasing is fixed when the WebGL canvas is made */
-                if (aa) {
-                    var aaSt = 'reload';
-                    try { if (typeof window.lmGlAAState === 'function') aaSt = window.lmGlAAState(); } catch (e) { }
-                    if (aaSt === 'reload') { if (need.indexOf('glAntialias') === -1) need.push('glAntialias'); }
-                    /* on, but the browser or GPU gave the context none: a reload does not help */
-                    else if (aaSt === 'refused' && failed.indexOf('glAntialias') === -1) failed.push('glAntialias');
-                }
-                var MH = window._lmMobileHost, ME = window.LMMobileEditor;
-                if (changed('lm-mobile-prefs') && MH) {
-                    if (typeof MH.reloadPrefs === 'function') { try { MH.reloadPrefs(); } catch (e) { need.push('lm-mobile-prefs'); } }
-                    else need.push('lm-mobile-prefs');
-                }
-                if (changed('lm-mobile-layouts') && MH) {
-                    if (ME && typeof ME.reload === 'function') { try { ME.reload(); } catch (e) { need.push('lm-mobile-layouts'); } }
-                    else need.push('lm-mobile-layouts');
-                }
-                /* the muted notification categories: the centre keeps its prefs in memory and its
-                 * next save (the import's own toast) wrote the old ones back */
-                var NF = window.LMNotifications;
-                if (changed('lmNotificationPrefs') && NF) {
-                    if (typeof NF.reloadPrefs === 'function') { try { NF.reloadPrefs(); } catch (e) { need.push('lmNotificationPrefs'); } }
-                    else need.push('lmNotificationPrefs');
-                }
-                /* the Practice arena's settings: kept in memory and written back on its next Start */
-                var PR = window.LMPractice;
-                if (changed('lmPracticeCfg') && PR) {
-                    if (typeof PR.reloadCfg === 'function') { try { PR.reloadCfg(); } catch (e) { need.push('lmPracticeCfg'); } }
-                    else need.push('lmPracticeCfg');
-                }
-                /* the HUD layouts: the editor keeps its store in memory and its next save (a layout
-                 * picked, the roster dragged) wrote the old layouts back; read again and drawn */
-                var HE = window.LMHudEditor;
-                if (changed('lmHudLayouts') && HE) {
-                    if (HE._internal && typeof HE._internal.reset === 'function' && typeof HE.applyLayout === 'function') {
-                        try { HE._internal.reset(); HE.applyLayout(HE.active(), true); } catch (e) { need.push('lmHudLayouts'); }
-                    } else need.push('lmHudLayouts');
-                }
-                /* the director reads its options and camera bookmarks once, at load */
-                ['lmGamepad', 'prefix', 'lang', 'lm-director', 'lm-director-bookmarks'].forEach(function (k) { if (changed(k)) need.push(k); });
-                /* the Multibox players' profiles: P1 / P2 of the import become the selected pair,
-                 * the open players keep playing (nothing opens or closes) */
-                if (changed('lmMbProfileSlots')) {
-                    try {
-                        var keepSlots = app.mbSlots;
-                        if (app._lmMbSlotsLoad(true)) {
-                            app.setProfile();
-                            if (defaultmapsettings.multiBoxShadow) app.setProfileboxShadow();
-                        } else {
-                            /* MB-R10: slots the import brought that are not usable emptied mbSlots:
-                             * the players keep this device's (as an export without slots does),
-                             * and every open player still gets a profile of its own (setProfile ->
-                             * ensureMbSlots; it also saves them again) */
-                            app.mbSlots = Array.isArray(keepSlots) ? keepSlots : [];
-                            app.setProfile();
-                            if (defaultmapsettings.multiBoxShadow) app.setProfileboxShadow();
-                        }
-                    } catch (e) { fail('lmMbProfileSlots'); }
-                }
+                if (!ok) app._lmProfileStorageFailed();
             }
-            if (sel('ogarioThemeSettings') && v.ogarioThemeSettings && typeof v.ogarioThemeSettings === 'object') {
-                var tv = v.ogarioThemeSettings;
-                for (var name in tv) {
-                    if (!own(tv, name) || !own(defaultSettings, name) || same(defaultSettings[name], tv[name])) continue;
-                    defaultSettings[name] = tv[name];
-                    if (own(ogario, name)) ogario[name] = tv[name];
-                    try {
-                        var pk = $('#theme .' + name + '-picker');
-                        if (pk.length && pk.colorpicker) pk.colorpicker('setValue', tv[name]);
-                        var sl = $('#' + name + '-slider');
-                        if (sl.length) { sl.val(tv[name]).change(); $('#' + name + '-value').text(tv[name]); }
-                        $('#theme input[type=text]#' + name + ', #theme select#' + name).val(tv[name]);
-                    } catch (e) { }
-                    defaultSettings[name] = tv[name];
-                }
-                try { if (Settings) { Settings.setTheme(); Settings.saveThemeSettings(); } } catch (e) { need.push('theme'); }
-            }
-            if (sel('ogarioHotkeys') && v.ogarioHotkeys && typeof v.ogarioHotkeys === 'object' && !Array.isArray(v.ogarioHotkeys)) {
-                var h = JSON.parse(JSON.stringify(v.ogarioHotkeys));
-                lmRenameOldHotkeys(h);
-                var cmds = window.hotkeysCommand;
-                /* commands newer than the export: their default key, where it is free */
-                if (Array.isArray(v.ogarioHotkeysKnown) && cmds && typeof cmds === 'object') {
-                    var known = /** @type {Record<string, boolean>} */ (Object.create(null)), bound = /** @type {Record<string, boolean>} */ (Object.create(null));
-                    v.ogarioHotkeysKnown.forEach(/** @param {unknown} c */ function (c) { if (typeof c === 'string') known[c] = true; });
-                    for (var key in h) if (own(h, key) && key !== '' && key !== 'spec-messageKey' && key !== 'spec-freeSpectate') bound[h[key]] = true;
-                    for (var c in cmds) {
-                        if (!own(cmds, c) || known[c] || bound[c]) continue;
-                        var dk = cmds[c] && cmds[c].defaultKey;
-                        if (typeof dk === 'string' && dk && !own(h, dk)) h[dk] = c;
-                    }
-                }
-                window.hotkeys = h;
-                var hs = window.legendmod6;
-                try { if (hs && hs.migrateBrowserSpecificHotkeys) hs.migrateBrowserSpecificHotkeys(); } catch (e) { }
-                try { if (hs && hs.syncMessageKey) hs.syncMessageKey(); } catch (e) { }
-                try { if (hs && typeof hs.migrateMouseControls === 'function') hs.migrateMouseControls(); } catch (e) { }
+            function applyImportedProfiles() {
                 try {
-                    window.localStorage.setItem('ogarioHotkeys', JSON.stringify(window.hotkeys));
-                    if (cmds && typeof cmds === 'object') window.localStorage.setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(cmds)));
-                } catch (e) { }
-                try { if (hs && hs.refreshHotkeysMenu) hs.refreshHotkeysMenu(); } catch (e) { }
+                    var applied = app._lmImportProfilesLive(adoptImportedSlots, true) !== false;
+                    verifyImportedSelection();
+                    if (applied) return;
+                } catch (e) { app._lmProfileStorageFailed(); }
+                fail('ogarioPlayerProfiles');
+                if (adoptImportedSlots) fail('lmMbProfileSlots');
+                if (Array.isArray(profiles) && profiles.length >= 10 && profiles.length <= 54) {
+                    if (defaultmapsettings.profileNumber !== profiles.length) fail('profileNumber');
+                    defaultmapsettings.profileNumber = profiles.length;
+                    if (ogario.hasOwnProperty('profileNumber')) ogario.profileNumber = profiles.length;
+                    try { $('#profileNumber-slider').val(profiles.length); $('#profileNumber-value').text(profiles.length); app._lmSliderKnob('profileNumber'); } catch (e) { }
+                }
             }
-            /* chat commands, player profiles (also the skin links of an older export's skin
-             * collections, which loadProfiles moves into them) */
-            if (sel('ogarioCommands')) this._lmImportCommandsLive();
-            if (sel('ogarioPlayerProfiles') || (sel('ogarioSettings') && touched.indexOf('lmSkinCollections') !== -1)) this._lmImportProfilesLive();
+            var hasSettings = sel('ogarioSettings') && v.ogarioSettings && typeof v.ogarioSettings === 'object';
+            var wasProfilesPending = app._lmImportProfilesPending;
+            var wasSlotsPending = app._lmImportSlotsPending;
+            app._lmImportProfilesPending = importedProfiles || !!wasProfilesPending;
+            app._lmImportSlotsPending = adoptImportedSlots || !!wasSlotsPending;
+            try {
+                if (hasSettings && v.ogarioSettings) {
+                    var sv = v.ogarioSettings;
+                    var keys = Object.keys(sv).filter(function (k) { return own(defaultmapsettings, k); });
+                    /** @type {Record<string, LmAppSetter>} */
+                    var AFTER = { streamMode: 'setStreamMode', hideSkinUrl: 'setHideSkinUrl', showQuickMenu: 'setShowQuickMenu', showQuickBots: 'setShowQuickBots', showSkinsPanel: 'setShowSkinsPanel', hideChat: 'setHideChat' };
+                    var aa = false;
+                    /* one save at the end (setSettings saves each key otherwise) */
+                    var wasB = app._lmBatchSave;
+                    app._lmBatchSave = true;
+                    try {
+                        keys.forEach(function (k) {
+                            if (same(/** @type {LmSettingsByName} */ (defaultmapsettings)[k], sv[k])) return;
+                            try {
+                                /* anti-aliasing is named in the import's own Reload notice (need below),
+                                 * so setSettings gives no second message for it */
+                                app._lmImporting = true;
+                                app.setSettings(k, sv[k]);
+                                if (k === 'profileNumber' && !importedProfiles && app._lmProfileWriteBlocked) fail(k);
+                            } catch (e) {
+                                /** @type {LmSettingsByName} */ (defaultmapsettings)[k] = sv[k];
+                                fail(k);
+                            } finally {
+                                app._lmImporting = false;
+                            }
+                            if (k === 'glAntialias') aa = true;
+                            if (AFTER[k] && typeof app[AFTER[k]] === 'function') { try { app[AFTER[k]](); } catch (e) { fail(k); } }
+                        });
+                    } finally {
+                        app._lmBatchSave = wasB;
+                    }
+                    if (!importedProfiles) { try { this.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (e) { } }
+                    /* the Undo preset copy the import wrote or removed (lmImportExtras) */
+                    if (typeof app._lmPresetUndoSync === 'function') { try { app._lmPresetUndoSync(); } catch (e) { } }
+                    /* anti-aliasing is fixed when the WebGL canvas is made */
+                    if (aa) {
+                        var aaSt = 'reload';
+                        try { if (typeof window.lmGlAAState === 'function') aaSt = window.lmGlAAState(); } catch (e) { }
+                        if (aaSt === 'reload') { if (need.indexOf('glAntialias') === -1) need.push('glAntialias'); }
+                        /* on, but the browser or GPU gave the context none: a reload does not help */
+                        else if (aaSt === 'refused' && failed.indexOf('glAntialias') === -1) failed.push('glAntialias');
+                    }
+                    var MH = window._lmMobileHost, ME = window.LMMobileEditor;
+                    if (changed('lm-mobile-prefs') && MH) {
+                        if (typeof MH.reloadPrefs === 'function') { try { MH.reloadPrefs(); } catch (e) { need.push('lm-mobile-prefs'); } }
+                        else need.push('lm-mobile-prefs');
+                    }
+                    if (changed('lm-mobile-layouts') && MH) {
+                        if (ME && typeof ME.reload === 'function') { try { ME.reload(); } catch (e) { need.push('lm-mobile-layouts'); } }
+                        else need.push('lm-mobile-layouts');
+                    }
+                    /* the muted notification categories: the centre keeps its prefs in memory and its
+                     * next save (the import's own toast) wrote the old ones back */
+                    var NF = window.LMNotifications;
+                    if (changed('lmNotificationPrefs') && NF) {
+                        if (typeof NF.reloadPrefs === 'function') { try { NF.reloadPrefs(); } catch (e) { need.push('lmNotificationPrefs'); } }
+                        else need.push('lmNotificationPrefs');
+                    }
+                    /* the Practice arena's settings: kept in memory and written back on its next Start */
+                    var PR = window.LMPractice;
+                    if (changed('lmPracticeCfg') && PR) {
+                        if (typeof PR.reloadCfg === 'function') { try { PR.reloadCfg(); } catch (e) { need.push('lmPracticeCfg'); } }
+                        else need.push('lmPracticeCfg');
+                    }
+                    /* the HUD layouts: the editor keeps its store in memory and its next save (a layout
+                     * picked, the roster dragged) wrote the old layouts back; read again and drawn */
+                    var HE = window.LMHudEditor;
+                    if (changed('lmHudLayouts') && HE) {
+                        if (HE._internal && typeof HE._internal.reset === 'function' && typeof HE.applyLayout === 'function') {
+                            try { HE._internal.reset(); HE.applyLayout(HE.active(), true); } catch (e) { need.push('lmHudLayouts'); }
+                        } else need.push('lmHudLayouts');
+                    }
+                    /* the director reads its options and camera bookmarks once, at load */
+                    ['lmGamepad', 'prefix', 'lang', 'lm-director', 'lm-director-bookmarks'].forEach(function (k) { if (changed(k)) need.push(k); });
+                    /* the Multibox players' profiles: P1 / P2 of the import become the selected pair,
+                     * the open players keep playing (nothing opens or closes) */
+                    if (!importedProfiles && adoptImportedSlots) {
+                        app._lmImportSlotsPending = wasSlotsPending;
+                        if (app._lmProfileWriteBlocked) fail('lmMbProfileSlots');
+                        else try {
+                            var keepSlots = app.mbSlots;
+                            var importedSlots = app._lmReadProfileValue('lmMbProfileSlots', null);
+                            var oldWas = app._lmMbWas;
+                            app._lmMbWas = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null;
+                            try {
+                                if (app._lmMbSlotsLoad(true, importedSlots)) {
+                                    app.setProfile();
+                                    if (defaultmapsettings.multiBoxShadow) app.setProfileboxShadow();
+                                } else {
+                                    /* MB-R10: slots the import brought that are not usable emptied mbSlots:
+                                     * the players keep this device's (as an export without slots does),
+                                     * and every open player still gets a profile of its own (setProfile ->
+                                     * ensureMbSlots; it also saves them again) */
+                                    app.mbSlots = Array.isArray(keepSlots) ? keepSlots : [];
+                                    app.setProfile();
+                                    if (defaultmapsettings.multiBoxShadow) app.setProfileboxShadow();
+                                }
+                            } finally {
+                                if (oldWas === undefined) delete app._lmMbWas;
+                                else app._lmMbWas = oldWas;
+                            }
+                            verifyImportedSelection();
+                        } catch (e) { app._lmProfileStorageFailed(); fail('lmMbProfileSlots'); }
+                    }
+                }
+                if (sel('ogarioThemeSettings') && v.ogarioThemeSettings && typeof v.ogarioThemeSettings === 'object') {
+                    var tv = v.ogarioThemeSettings;
+                    for (var name in tv) {
+                        if (!own(tv, name) || !own(defaultSettings, name) || same(defaultSettings[name], tv[name])) continue;
+                        defaultSettings[name] = tv[name];
+                        if (own(ogario, name)) ogario[name] = tv[name];
+                        try {
+                            var pk = $('#theme .' + name + '-picker');
+                            if (pk.length && pk.colorpicker) pk.colorpicker('setValue', tv[name]);
+                            var sl = $('#' + name + '-slider');
+                            if (sl.length) { sl.val(tv[name]).change(); $('#' + name + '-value').text(tv[name]); }
+                            $('#theme input[type=text]#' + name + ', #theme select#' + name).val(tv[name]);
+                        } catch (e) { }
+                        defaultSettings[name] = tv[name];
+                    }
+                    try { if (Settings) { Settings.setTheme(); Settings.saveThemeSettings(); } } catch (e) { need.push('theme'); }
+                }
+                if (sel('ogarioHotkeys') && v.ogarioHotkeys && typeof v.ogarioHotkeys === 'object' && !Array.isArray(v.ogarioHotkeys)) {
+                    var h = JSON.parse(JSON.stringify(v.ogarioHotkeys));
+                    lmRenameOldHotkeys(h);
+                    var cmds = window.hotkeysCommand;
+                    /* commands newer than the export: their default key, where it is free */
+                    if (Array.isArray(v.ogarioHotkeysKnown) && cmds && typeof cmds === 'object') {
+                        var known = /** @type {Record<string, boolean>} */ (Object.create(null)), bound = /** @type {Record<string, boolean>} */ (Object.create(null));
+                        v.ogarioHotkeysKnown.forEach(/** @param {unknown} c */ function (c) { if (typeof c === 'string') known[c] = true; });
+                        for (var key in h) if (own(h, key) && key !== '' && key !== 'spec-messageKey' && key !== 'spec-freeSpectate') bound[h[key]] = true;
+                        for (var c in cmds) {
+                            if (!own(cmds, c) || known[c] || bound[c]) continue;
+                            var dk = cmds[c] && cmds[c].defaultKey;
+                            if (typeof dk === 'string' && dk && !own(h, dk)) h[dk] = c;
+                        }
+                    }
+                    window.hotkeys = h;
+                    var hs = window.legendmod6;
+                    try { if (hs && hs.migrateBrowserSpecificHotkeys) hs.migrateBrowserSpecificHotkeys(); } catch (e) { }
+                    try { if (hs && hs.syncMessageKey) hs.syncMessageKey(); } catch (e) { }
+                    try { if (hs && typeof hs.migrateMouseControls === 'function') hs.migrateMouseControls(); } catch (e) { }
+                    try {
+                        if (hs && typeof hs._lmCommitBindings === 'function') {
+                            if (!hs._lmCommitBindings()) fail('ogarioHotkeys');
+                        } else {
+                            window.localStorage.setItem('ogarioHotkeys', JSON.stringify(window.hotkeys));
+                            if (cmds && typeof cmds === 'object') window.localStorage.setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(cmds)));
+                        }
+                    } catch (e) { fail('ogarioHotkeys'); }
+                    try { if (hs && hs.refreshHotkeysMenu) hs.refreshHotkeysMenu(); } catch (e) { }
+                }
+                /* chat commands, player profiles (also the skin links of an older export's skin
+                 * collections, which loadProfiles moves into them) */
+                if (sel('ogarioCommands')) { try { this._lmImportCommandsLive(); } catch (e) { fail('ogarioCommands'); } }
+                if (importedProfiles) {
+                    // The imported theme is now in effect, including profile color defaults.
+                    app._lmImportProfilesPending = wasProfilesPending;
+                    app._lmImportSlotsPending = wasSlotsPending;
+                    applyImportedProfiles();
+                    // Publish the validated settings only after the actual profile count is settled.
+                    if (hasSettings) { try { this.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (e) { } }
+                } else if (sel('ogarioSettings') && touched.indexOf('lmSkinCollections') !== -1) this._lmImportProfilesLive();
+            } finally {
+                app._lmImportProfilesPending = wasProfilesPending;
+                app._lmImportSlotsPending = wasSlotsPending;
+            }
             return need;
         },
         /* Import: the chat commands that were just written, into the running commands and the
          * Hotkeys window's command boxes */
         _lmImportCommandsLive() {
-            var stored = readLocalStorageJSON('ogarioCommands', null);
+            var stored;
+            try { stored = readLocalStorageJSON('ogarioCommands', null, true); }
+            catch (e) { if (window.legendmod6) window.legendmod6._lmCommandsReadBlocked = true; throw e; }
             if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return;
             for (var id in chatCommand) {
                 if (Object.prototype.hasOwnProperty.call(chatCommand, id) && Object.prototype.hasOwnProperty.call(stored, id) && typeof stored[id] === 'string') chatCommand[id] = stored[id];
@@ -407,8 +521,11 @@
         },
         /* Import: the player profiles that were just written, loaded again with their skins list,
          * the selected profile's nick, tag, skin and colour, and the multibox slots */
-        _lmImportProfilesLive() {
-            this.loadProfiles();
+        /** @param {boolean} [adoptSlots] @param {boolean} [strict] */
+        _lmImportProfilesLive(adoptSlots, strict) {
+            var mbWas = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null;
+            if (this.loadProfiles(strict ? { adoptSlots: !!adoptSlots } : undefined) === false) return false;
+            if (strict) this._lmHiddenSel = null;
             var list = $('#skins');
             if (list.length) {
                 list.find('.skin-box').remove();
@@ -418,9 +535,15 @@
                 }
             }
             /* (loadProfiles read the Multibox players' profiles again: the import's or this device's) */
-            this.setProfile();
+            var previousWas = this._lmMbWas;
+            this._lmMbWas = mbWas;
+            try { this.setProfile(); } finally {
+                if (previousWas === undefined) delete this._lmMbWas;
+                else this._lmMbWas = previousWas;
+            }
             if (defaultmapsettings.multiBoxShadow) this.setProfileboxShadow();
             this.profiling();
+            return !this._lmProfileWriteBlocked;
         },
         /* Import finished without a reload. need: the parts that take effect at the next load
          * (a Reload button); failed: settings that could not be applied now (named, no "done") */
@@ -438,23 +561,41 @@
                 toastr.success(_lmG1tag('game1.tag.settings', 'game1.import.done'));
             }
         },
+        /** @param {string[]} keys primary key first, then its obsolete recovery records */
+        _lmResetStoredSettings(keys) {
+            /** @type {Record<string, string | null>} */
+            var backup = Object.create(null);
+            /** @type {string[]} */
+            var removed = [];
+            try {
+                keys.forEach(function (k) { backup[k] = window.localStorage.getItem(k); });
+                // Remove the primary last; retain all recoverable originals on failure.
+                keys.slice().reverse().forEach(function (k) {
+                    if (backup[k] === null) return;
+                    window.localStorage.removeItem(k);
+                    removed.push(k);
+                });
+            } catch (e) {
+                var failed = false;
+                removed.reverse().forEach(function (k) {
+                    try { window.localStorage.setItem(k, /** @type {string} */ (backup[k])); }
+                    catch (eR) { failed = true; }
+                });
+                if (failed) console.error('[LM] Settings reset rollback incomplete.');
+                try { if (window.toastr) toastr.warning(lmT('modules.smalltools.storageFull')); } catch (eW) { }
+                return false;
+            }
+            if (!removed.length) return false;
+            window._lmSettingsReload = true;
+            window.location.reload();
+            return true;
+        },
         restoreSettings() {
             /* a Theme Workshop preview ends first (its sounds are gameplay settings) */
             if (window.LMThemeWorkshop && window.LMThemeWorkshop.settle) { try { window.LMThemeWorkshop.settle(); } catch (eTw) { } }
             clearTimeout(this._lmSettingsSaveT);
             this._lmSettingsSaveT = null;
-            /* the preset undo snapshot holds values of the settings being reset: kept, it puts
-             * pre-reset values back later (Undo preset) */
-            try {
-                window.localStorage.removeItem('lmPresetUndo');
-                /* an old Dying Light flag would turn the theme on again after the reload */
-                window.localStorage.removeItem('dyinglight1load');
-            } catch (e) { }
-            if (window.localStorage.getItem('ogarioSettings') !== null) {
-                window.localStorage.removeItem('ogarioSettings');
-                window._lmSettingsReload = true;
-                window.location.reload();
-            }
+            this._lmResetStoredSettings(['ogarioSettings', 'lmPresetUndo', 'dyinglight1load']);
         },
         setSettings(id, checked) {
             /* Mass format 0 of older scripts: "as Short mass", i.e. the 12.3k or exact it shows now.
@@ -684,8 +825,8 @@
                         else this.eraseProfileboxShadow();
                         break;
                     case 'multiboxAmount':
+                        if (this._lmImportProfilesPending || this._lmImportSlotsPending) break;
                         this.ensureMbSlots();
-                        try { this.saveSettings(lmMbSlotsPack(this.mbSlots), 'lmMbProfileSlots'); } catch (e) { }
                         if (defaultmapsettings.multiBoxShadow) this.setProfileboxShadow();
                         else this.eraseProfileboxShadow();
                         break;
@@ -759,21 +900,35 @@
             //ogarhusettingsImportExportMobile();
         },
         /* ─── §4.6 Profile Management ─── */
-        loadProfiles() {
+        /** @param {{adoptSlots: boolean}} [importMode] */
+        loadProfiles(importMode) {
+            var previousProfiles = profiles, previousSlots = this.mbSlots;
+            /** @type {unknown} */
+            var selectedValue = this.selectedProfile || 0;
+            /** @type {unknown} */
+            var oldSelectedValue = this.selectedOldProfile || 0;
+            /** @type {unknown} */
+            var slotsValue = null;
+            if (importMode && this._lmProfileWriteBlocked) return false;
+            // Acquire all reservations before any profile partition or selection save.
+            try {
+                selectedValue = this._lmReadProfileValue('ogarioSelectedProfile', selectedValue);
+                oldSelectedValue = this._lmReadProfileValue('ogarioSelectedOldProfile', oldSelectedValue);
+                slotsValue = this._lmReadProfileValue('lmMbProfileSlots', null);
+            } catch (e) {
+                this._lmProfileStorageFailed();
+                if (importMode) return false;
+            }
             /* an imported or damaged profile count (0, -1, "x") emptied the list and the
              * selected-profile maths (% 0) threw at every start: keep it in the slider range */
             var _lmPn = parseInt(/** @type {string} parseInt reads a number's text too */ (/** @type {unknown} */ (defaultmapsettings.profileNumber)), 10);
             defaultmapsettings.profileNumber = isFinite(_lmPn) ? Math.min(54, Math.max(10, _lmPn)) : 15;
-            if (null !== window.localStorage.getItem('ogarioPlayerProfiles')) {
-                profiles =
-                    readLocalStorageJSON(
-                        'ogarioPlayerProfiles',
-                        []
-                    );
-
-                if (!Array.isArray(profiles)) {
-                    profiles = [];
-                }
+            /** @type {{raw: string | null, list: LmPlayerProfile[]} | null} */
+            var loaded = null;
+            try { loaded = this._lmReadProfileList('ogarioPlayerProfiles'); }
+            catch (e) { this._lmProfileStorageFailed(); }
+            if (loaded) {
+                profiles = loaded.list;
                 /* An imported or corrupted entry that is not an object (null, "x") made
                  * setMenu throw on every load: replace it with a default profile. */
                 for (var pi = 0; pi < profiles.length; pi++) {
@@ -796,37 +951,29 @@
                         };
                     }
                 }
-                this._lmFitProfiles(defaultmapsettings.profileNumber);
-            } else {
-                //for (var t = 0; t < 15; t++) profiles.push({
-                for (var t = 0; t < defaultmapsettings.profileNumber; t++) {
-                    profiles.push({
-                        'nick': 'Profile #' + (t + 1),
-                        'clanTag': '',
-                        'skinURL': '',
-                        'color': defaultSettings.mainColor
-                    });
-                }
             }
-            this._lmSkinCollectionsToProfiles();
-            application.saveSettings(profiles, 'ogarioPlayerProfiles');
+            if (!loaded || this._lmFitProfiles(defaultmapsettings.profileNumber, loaded.raw) === false) {
+                if (importMode) { profiles = previousProfiles; return false; }
+                // Keep a playable session without persisting an incomplete partition.
+                var count = profiles.length >= 10 && profiles.length <= 54 ? profiles.length : defaultmapsettings.profileNumber;
+                profiles = profiles.slice(0, count);
+                while (profiles.length < count) profiles.push({ nick: 'Profile #' + (profiles.length + 1), clanTag: '', skinURL: '', color: defaultSettings.mainColor });
+                defaultmapsettings.profileNumber = profiles.length;
+                if (typeof ogario !== 'undefined' && ogario.hasOwnProperty('profileNumber')) ogario.profileNumber = profiles.length;
+            } else {
+                this._lmSkinCollectionsToProfiles();
+            }
             setTimeout(function () {
                 application.profiling();
 
             }, 200)
             this.selectedProfile = /** @type {ProfileId} a profile index, checked below */ (parseInt(
-                readLocalStorageJSON(
-                    'ogarioSelectedProfile',
-                    this.selectedProfile || 0
-                ),
+                String(selectedValue),
                 10
             ));
 
             this.selectedOldProfile = /** @type {ProfileId} a profile index, checked below */ (parseInt(
-                readLocalStorageJSON(
-                    'ogarioSelectedOldProfile',
-                    this.selectedOldProfile || 0
-                ),
+                String(oldSelectedValue),
                 10
             ));
 
@@ -847,8 +994,10 @@
                     this.selectedProfile;
             }
             /* the profiles of P3 on as they were saved (setProfile gives the free slots one) */
-            this._lmMbSlotsLoad();
-            if (profiles[this.selectedProfile]) {
+            if (importMode) {
+                if (!this._lmMbSlotsLoad(importMode.adoptSlots, slotsValue) && importMode.adoptSlots) this.mbSlots = Array.isArray(previousSlots) ? previousSlots : [];
+            } else this._lmMbSlotsLoad(false, slotsValue);
+            if (!ogario.play && profiles[this.selectedProfile]) {
                 ogarcopythelb.nick = profiles[this.selectedProfile].nick;
                 //changed
                 ogarcopythelb.clanTag = profiles[this.selectedProfile].clanTag;
@@ -856,6 +1005,27 @@
                 ogarcopythelb.skinURL = profiles[this.selectedProfile].skinURL;
                 ogarcopythelb.color = profiles[this.selectedProfile].color;
             }
+            return true;
+        },
+        /** @param {string} key @param {unknown} fallback @returns {unknown} */
+        _lmReadProfileValue(key, fallback) {
+            var text = window.localStorage.getItem(key);
+            if (text === null) return fallback;
+            try { var value = JSON.parse(text); return value == null ? fallback : value; }
+            catch (e) { return fallback; }
+        },
+        /** @param {string} key */
+        _lmReadProfileList(key) {
+            var raw = window.localStorage.getItem(key);
+            var list = null;
+            if (raw !== null) { try { list = JSON.parse(raw); } catch (e) { } }
+            return { raw: raw, list: Array.isArray(list) ? /** @type {LmPlayerProfile[]} */ (list) : [] };
+        },
+        _lmProfileStorageFailed() {
+            if (this._lmProfileWriteBlocked) return;
+            this._lmProfileWriteBlocked = true;
+            console.warn('[LM] Profile persistence paused; reload to retry.');
+            try { if (window.toastr) toastr.warning(lmT('modules.smalltools.storageFull')); } catch (e) { }
         },
         /* Once, at the first load after the update: the skin links of the old Skin collections
          * window become player profiles (lmMergeSkinCollections; the selected profiles are not
@@ -863,22 +1033,31 @@
          * When the storage is full nothing is removed and the next load tries again (the links
          * already in a profile are not added twice). */
         _lmSkinCollectionsToProfiles() {
-            var ls = window.localStorage, raw = null, col = null;
-            try { raw = ls.getItem('lmSkinCollections'); } catch (e) { return; }
-            if (raw === null) return;
-            try { col = JSON.parse(raw); } catch (e) { col = null; }
-            var extra = readLocalStorageJSON('ogarioPlayerProfilesExtra', []);
-            if (!Array.isArray(extra)) extra = [];
+            if (this._lmProfileWriteBlocked) return;
+            var raw, col = null, visibleSnapshot, extraSnapshot;
             /** @type {(number | null)[]} */
-            var keep = [readLocalStorageJSON('ogarioSelectedProfile', 0), readLocalStorageJSON('ogarioSelectedOldProfile', 0)].map(function (v) { return parseInt(v, 10); });
-            /* nor those of the other Multibox players */
-            keep = keep.concat(lmMbSlotsRead(readLocalStorageJSON('lmMbProfileSlots', null), profiles.length) || []);
-            var res = lmMergeSkinCollections(col, profiles, extra, keep, defaultSettings.mainColor);
+            var keep;
             try {
-                if (res.hidden) ls.setItem('ogarioPlayerProfilesExtra', JSON.stringify(extra));
-                if (res.added) ls.setItem('ogarioPlayerProfiles', JSON.stringify(profiles));
-                ls.removeItem('lmSkinCollections');
-            } catch (e) { return; }
+                raw = window.localStorage.getItem('lmSkinCollections');
+                if (raw === null) return;
+                visibleSnapshot = this._lmReadProfileList('ogarioPlayerProfiles');
+                extraSnapshot = this._lmReadProfileList('ogarioPlayerProfilesExtra');
+                keep = [this._lmReadProfileValue('ogarioSelectedProfile', 0), this._lmReadProfileValue('ogarioSelectedOldProfile', 0)].map(function (v) { return parseInt(String(v), 10); });
+                keep = keep.concat(lmMbSlotsRead(this._lmReadProfileValue('lmMbProfileSlots', null), profiles.length) || []);
+            } catch (e) { this._lmProfileStorageFailed(); return; }
+            try { col = JSON.parse(raw); } catch (e) { col = null; }
+            // The merge mutates profile records, so copy objects as well as the array.
+            var next = profiles.map(function (p) { return Object.assign({}, p); });
+            var extra = extraSnapshot.list;
+            var res = lmMergeSkinCollections(col, next, extra, keep, defaultSettings.mainColor);
+            if (res.added) {
+                if (!this._lmCommitProfilePartition(next, extra, visibleSnapshot.raw, extraSnapshot.raw, !!res.hidden, true)) return;
+                profiles.splice(0, profiles.length, ...next);
+            }
+            // The old collection stays authoritative until its destination writes succeed.
+            // If cleanup fails, the existing URL-based migration is idempotent on reload.
+            try { window.localStorage.removeItem('lmSkinCollections'); }
+            catch (e) { this._lmProfileStorageFailed(); return; }
             if (!res.added) return;
             setTimeout(function () {
                 try {
@@ -890,32 +1069,83 @@
          * cuts off are kept in 'ogarioPlayerProfilesExtra' (the ones just cut off first) and come
          * back, in order and with their skins, when the count is raised again; only then are new
          * default profiles added. */
-        _lmFitProfiles(n) {
+        /** @param {number} n @param {string | null} [visibleRaw] @param {LmProfilePartitionStage} [stage] */
+        _lmFitProfiles(n, visibleRaw, stage) {
+            if (this._lmProfileWriteBlocked) return false;
+            var extraSnapshot;
+            try {
+                if (visibleRaw === undefined) visibleRaw = window.localStorage.getItem('ogarioPlayerProfiles');
+                extraSnapshot = this._lmReadProfileList('ogarioPlayerProfilesExtra');
+            } catch (e) { this._lmProfileStorageFailed(); return false; }
+            var next = profiles.slice();
             /** @param {number} i */
             var make = function (i) {
                 return { 'nick': 'Profile #' + (i + 1), 'clanTag': '', 'skinURL': '', 'color': defaultSettings.mainColor };
             };
-            var extra = readLocalStorageJSON('ogarioPlayerProfilesExtra', []);
-            if (!Array.isArray(extra)) extra = [];
+            var extra = extraSnapshot.list;
             var extraChanged = false;
-            while (profiles.length < n && extra.length) {
+            while (next.length < n && extra.length) {
                 var restored = extra.shift();
                 extraChanged = true;
-                if (!restored || typeof restored !== 'object' || Array.isArray(restored)) restored = make(profiles.length);
+                if (!restored || typeof restored !== 'object' || Array.isArray(restored)) restored = make(next.length);
                 /* a kept entry without nick/skin threw in setSkinPreview, as in loadProfiles */
-                if (typeof restored.nick !== 'string') restored.nick = 'Profile #' + (profiles.length + 1);
+                if (typeof restored.nick !== 'string') restored.nick = 'Profile #' + (next.length + 1);
                 if (typeof restored.clanTag !== 'string') restored.clanTag = '';
                 if (typeof restored.skinURL !== 'string') restored.skinURL = '';
                 if (typeof restored.color !== 'string' || !/^(#[0-9a-fA-F]{6})?$/.test(restored.color)) restored.color = defaultSettings.mainColor;
                 delete restored.fav;
-                profiles.push(restored);
+                next.push(restored);
             }
-            while (profiles.length < n) profiles.push(make(profiles.length));
-            if (profiles.length > n) {
-                extra = profiles.splice(n).concat(extra);
+            while (next.length < n) next.push(make(next.length));
+            if (next.length > n) {
+                extra = next.splice(n).concat(extra);
                 extraChanged = true;
             }
-            if (extraChanged) this.saveSettings(extra, 'ogarioPlayerProfilesExtra');
+            var commit = stage || this._lmCommitProfilePartition.bind(this);
+            if (!commit(next, extra, visibleRaw, extraSnapshot.raw, extraChanged, n < profiles.length)) return false;
+            // Keep the existing array identity for live profile-count changes.
+            profiles.splice(0, profiles.length, ...next);
+            return true;
+        },
+        /** @param {LmPlayerProfile[]} next @param {LmPlayerProfile[]} extra
+         * @param {string | null} visibleRaw @param {string | null} extraRaw
+         * @param {boolean} extraChanged @param {boolean} hiddenFirst @param {LmProfileWrite[]} [tail] */
+        _lmCommitProfilePartition(next, extra, visibleRaw, extraRaw, extraChanged, hiddenFirst, tail) {
+            if (this._lmProfileWriteBlocked) return false;
+            var visibleKey = 'ogarioPlayerProfiles', extraKey = 'ogarioPlayerProfilesExtra';
+            /** @type {LmProfileWrite[]} */
+            var plan = [];
+            /** @type {LmProfileWrite[]} */
+            var written = [];
+            var firstKey = hiddenFirst && extraChanged ? extraKey : visibleKey;
+            var secondKey = extraChanged ? (firstKey === extraKey ? visibleKey : extraKey) : null;
+            try {
+                var visibleText = JSON.stringify(next), extraText = JSON.stringify(extra);
+                plan.push({ key: firstKey, raw: firstKey === extraKey ? extraRaw : visibleRaw, text: firstKey === extraKey ? extraText : visibleText });
+                if (secondKey) plan.push({ key: secondKey, raw: secondKey === extraKey ? extraRaw : visibleRaw, text: secondKey === extraKey ? extraText : visibleText });
+                if (tail) plan.push(...tail);
+                plan.forEach(function (entry) {
+                    if (tail && entry.raw === entry.text) return;
+                    window.localStorage.setItem(entry.key, entry.text);
+                    written.push(entry);
+                });
+            } catch (e) {
+                var keepReceiver = false;
+                written.reverse().forEach(function (entry) {
+                    // If restoring the shortened source failed, keep the receiving copy.
+                    if (keepReceiver && entry.key === firstKey) return;
+                    try {
+                        if (entry.raw === null) window.localStorage.removeItem(entry.key);
+                        else window.localStorage.setItem(entry.key, entry.raw);
+                    } catch (rollbackError) {
+                        if (entry.key === secondKey) keepReceiver = true;
+                        console.error('[LM] Profile partition rollback failed; reload required.');
+                    }
+                });
+                this._lmProfileStorageFailed();
+                return false;
+            }
+            return true;
         },
         /* Profile count slider: the list changes at
          * once (it changed only on the next load). The typed nick/skin are kept first; a selected
@@ -923,16 +1153,51 @@
          * when a higher count brings it back in the same session (30 -> 10 -> 30 while dragging);
          * the multibox slots follow. */
         setProfileCount() {
+            if (this._lmImportProfilesPending) return;
             var n = defaultmapsettings.profileNumber;
             if (!Array.isArray(profiles) || !profiles.length || profiles.length === n) return;
             if (!(n >= 10 && n <= 54) || n !== Math.floor(n)) return;
-            if ($('#nick').length) this.saveProfileFields();
+            var transactional = !this._lmImporting && !this._lmBatchSave && !this._lmImportSlotsPending;
+            if ($('#nick').length) this.saveProfileFields(transactional);
             /* MB-01: the profiles the open units play before the cut (the slots are emptied below,
              * before ensureMbSlots sees them): a unit whose profile changes shows the new one now */
             var mbWas = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null;
-            var old = profiles.length;
-            this._lmFitProfiles(n);
-            this.saveSettings(profiles, 'ogarioPlayerProfiles');
+            var old = profiles.length, oldProfiles = profiles.slice();
+            var oldPair = [this.selectedProfile, this.selectedOldProfile], oldSlots = this.mbSlots;
+            var oldHidden = this._lmHiddenSel ? Object.assign({}, this._lmHiddenSel) : this._lmHiddenSel;
+            var app = this;
+            var revertCount = function () {
+                defaultmapsettings.profileNumber = old;
+                if (ogario.hasOwnProperty('profileNumber')) ogario.profileNumber = old;
+                $('#profileNumber-slider').val(old);
+                $('#profileNumber-value').text(old);
+                app._lmSliderKnob('profileNumber');
+            };
+            /** @type {LmProfileWrite[]} */ var tail = [];
+            /** @type {{partition: Parameters<LmProfilePartitionStage> | null}} */ var staged = { partition: null };
+            /** @type {LmProfilePartitionStage | undefined} */ var stage;
+            if (transactional) {
+                if (this._lmProfileWriteBlocked || this._lmSettingsReadBlocked) { revertCount(); return; }
+                try {
+                    ['ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots', 'ogarioSettings'].forEach(function (key) {
+                        tail.push({ key: key, raw: window.localStorage.getItem(key), text: '' });
+                    });
+                    // Keep unrelated persisted settings intact until their normal delayed save.
+                    var stored = tail[3].raw === null ? {} : JSON.parse(tail[3].raw);
+                    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) throw new Error('Invalid settings record');
+                    stored.profileNumber = n;
+                    tail[3].text = JSON.stringify(stored);
+                } catch (e) {
+                    // A subsequent slider save must not overwrite inaccessible settings.
+                    if (tail.length >= 3) this._lmSettingsReadBlocked = true;
+                    this._lmProfileStorageFailed(); revertCount(); return;
+                }
+                stage = function (next, extra, visibleRaw, extraRaw, extraChanged, hiddenFirst) {
+                    staged.partition = [next, extra, visibleRaw, extraRaw, extraChanged, hiddenFirst];
+                    return true;
+                };
+            }
+            if (this._lmFitProfiles(n, undefined, stage) === false) { revertCount(); return; }
             var hid = this._lmHiddenSel;
             if (hid && (this.selectedProfile !== hid.fp || this.selectedOldProfile !== hid.fo)) {
                 this._lmHiddenSel = hid = null;
@@ -958,6 +1223,27 @@
             /* the multibox slots follow: P1 / P2 from the selection again (ensureMbSlots), P3 on
              * keep their profile while it is still in the list */
             this.mbSlots = (Array.isArray(this.mbSlots) ? this.mbSlots : []).map(function (v, i) { return i >= 2 && /** @type {number} null compares as 0: an empty slot stays empty */ (v) >= 0 && /** @type {number} */ (v) < n ? v : null; });
+            if (transactional) {
+                var committed = false;
+                try {
+                    this.ensureMbSlots(true);
+                    tail[0].text = JSON.stringify(this.selectedProfile);
+                    tail[1].text = JSON.stringify(this.selectedOldProfile);
+                    tail[2].text = JSON.stringify(lmMbSlotsPack(this.mbSlots));
+                    if (staged.partition) committed = this._lmCommitProfilePartition(...staged.partition, tail);
+                } finally {
+                    if (!committed) {
+                        profiles.splice(0, profiles.length, ...oldProfiles);
+                        this.selectedProfile = oldPair[0];
+                        this.selectedOldProfile = oldPair[1];
+                        this.mbSlots = oldSlots;
+                        if (oldHidden === undefined) delete this._lmHiddenSel;
+                        else this._lmHiddenSel = oldHidden;
+                        revertCount();
+                    }
+                }
+                if (!committed) return;
+            }
             var list = $('#skins');
             if (list.length) {
                 for (var i = n; i < old; i++) $('#profile-' + i).closest('.skin-box').remove();
@@ -967,8 +1253,12 @@
                 }
             }
             /* ensureMbSlots (setProfile) compares with these, not with the slots emptied above */
+            var previousWas = this._lmMbWas;
             this._lmMbWas = mbWas;
-            try { this.setProfile(); } finally { this._lmMbWas = null; }
+            try { this.setProfile(transactional); } finally {
+                if (previousWas === undefined) delete this._lmMbWas;
+                else this._lmMbWas = previousWas;
+            }
             /* setProfile -> ensureMbSlots may move selectedOldProfile away from a P1 collision
              * (e.g. 0 === 0 -> 1 or 2); keep the fallback pair aligned so expanding restores hid. */
             if (this._lmHiddenSel) {
@@ -1777,7 +2067,7 @@
                             try { setOpt(k, v); } catch (e) { failed[k] = /** @type {Record<string, unknown>} */ (snap)[k]; nFailed++; }
                         });
                         application._lmBatchSave = wasB;
-                        try { application.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (e) { failed = snap; nFailed = 1; }
+                        try { if (application.saveSettings(defaultmapsettings, 'ogarioSettings') === false) { failed = snap; nFailed = 1; } } catch (e) { failed = snap; nFailed = 1; }
                     }
                     if (nFailed) {
                         undoSnap = failed;
@@ -3820,7 +4110,8 @@
                 }
             }
         },
-        saveProfileFields() {
+        /** @param {boolean} [stageOnly] */
+        saveProfileFields(stageOnly) {
             if (this._lmProfColorT) { clearTimeout(this._lmProfColorT); this._lmProfColorT = null; }
             var profile = profiles[this.selectedProfile];
             if (!profile) return;
@@ -3832,7 +4123,7 @@
             if (typeof tag === 'string') profile.clanTag = tag.trim();
             if (typeof skin === 'string') profile.skinURL = this.checkSkinURL(skin.trim());
             if (typeof color === 'string' && 7 === color.length) profile.color = color;
-            this.saveSettings(profiles, 'ogarioPlayerProfiles');
+            if (!stageOnly) this.saveSettings(profiles, 'ogarioPlayerProfiles');
         },
         /* Expanding Land: send clan tag to game server via opcode 203 (0xCB),
          * [203][UTF-8 tag bytes][0x00]; server stores it in player->clan_tag.

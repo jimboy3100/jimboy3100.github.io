@@ -2466,11 +2466,12 @@
             return 'https://' + url;
         },
         loadSettings() {
-            let settings =
-                readLocalStorageJSON(
-                    'ogarioSettings',
-                    null
-                );
+            let settings = null;
+            try { settings = readLocalStorageJSON('ogarioSettings', null, true); }
+            catch (e) {
+                this._lmSettingsReadBlocked = true;
+                console.warn('[LM] Gameplay settings unavailable; persistence paused until reload or explicit import.');
+            }
 
             if (
                 settings !== null &&
@@ -2486,10 +2487,36 @@
             /* the old Game stats position: a place other than the top goes once into the HUD layout */
             /* Performance mode gone: the effects it had turned off come back once (lmEndPerfMode);
              * before the fold, whose one-time High DPI step keeps the High DPI the mode had */
-            var _lmPerfGone = lmEndPerfMode(settings);
+            var _lmPerfGone = false;
+            if (!this._lmSettingsReadBlocked) {
+                try { _lmPerfGone = lmEndPerfMode(settings); }
+                catch (e) {
+                    this._lmSettingsReadBlocked = true;
+                    console.warn('[LM] Legacy gameplay settings unavailable; persistence paused.');
+                }
+            }
             /* | runs all three (no short circuit): booleans as numbers */
-            if (settings && (/** @type {number} */ (/** @type {unknown} */ (lmFoldLegacySettings(settings))) | /** @type {number} */ (/** @type {unknown} */ (lmHudAdoptOld(settings, false))) | /** @type {number} */ (/** @type {unknown} */ (_lmPerfGone)))) {
-                try { window.localStorage.setItem('ogarioSettings', JSON.stringify(settings)); } catch (e) { }
+            var _lmMigrationSaved = !this._lmSettingsReadBlocked;
+            if (!this._lmSettingsReadBlocked && settings) {
+                try {
+                    var undo;
+                    if (!Object.prototype.hasOwnProperty.call(settings, '_hiDpiOn') && (settings.highDPI === false || settings.highDPI === 'false')) {
+                        // The preset undo copy can explain a deliberately disabled High DPI.
+                        var rawUndo = window.localStorage.getItem('lmPresetUndo');
+                        try { undo = JSON.parse(rawUndo || 'null'); } catch (e) { undo = null; }
+                    }
+                    if (/** @type {number} */ (/** @type {unknown} */ (lmFoldLegacySettings(settings, undo))) | /** @type {number} */ (/** @type {unknown} */ (lmHudAdoptOld(settings, false, true))) | /** @type {number} */ (/** @type {unknown} */ (_lmPerfGone))) {
+                        try { window.localStorage.setItem('ogarioSettings', JSON.stringify(settings)); }
+                        catch (e) { _lmMigrationSaved = false; }
+                    }
+                } catch (e) {
+                    _lmMigrationSaved = false;
+                    this._lmSettingsReadBlocked = true;
+                    console.warn('[LM] Gameplay migration unavailable; persistence paused.');
+                }
+            }
+            if (_lmMigrationSaved) {
+                try { ['lmPerfBackup', 'lmPerfDiagPos', 'lmNetHistory'].forEach(function (k) { window.localStorage.removeItem(k); }); } catch (e) { }
             }
             for (const option in defaultmapsettings) {
                 if (defaultmapsettings.hasOwnProperty(option)) {
@@ -2505,7 +2532,7 @@
                 }
             }
             /* the key of the removed stopwatch (the old Tools tab button "Show Timer Calc.") is not used any more */
-            try { window.localStorage.removeItem('TIMEcalBtn'); } catch (eTc) { }
+            if (!this._lmSettingsReadBlocked) { try { window.localStorage.removeItem('TIMEcalBtn'); } catch (eTc) { } }
             /* the loaded values are the ones later changes are compared with (settingsChange) */
             _lmSettingsSeen = null;
             lmSettingsCommit(lmSettingsUserView());
@@ -2516,8 +2543,10 @@
                  * also when the storage is full (the change is in effect all the same) */
                 var view = lmSettingsUserView(), saved = false;
                 try {
-                    window.localStorage.setItem(name, JSON.stringify(view));
-                    saved = true;
+                    if (!this._lmSettingsReadBlocked) {
+                        window.localStorage.setItem(name, JSON.stringify(view));
+                        saved = true;
+                    }
                 } finally {
                     /* in effect but not kept: the player is told once until a save works again;
                      * the caller still gets the error and the next save writes every setting */
@@ -2525,8 +2554,12 @@
                     _lmSettingsUnsaved = !saved;
                     lmSettingsCommit(view);
                 }
-                return;
+                if (this._lmSettingsReadBlocked) return false;
+                return undefined;
             }
+            if (name === 'ogarioSettings' && this._lmSettingsReadBlocked) return false;
+            if (this._lmImportSlotsPending && (name === 'ogarioSelectedProfile' || name === 'ogarioSelectedOldProfile' || name === 'lmMbProfileSlots')) return undefined;
+            if ((this._lmProfileWriteBlocked || this._lmImportProfilesPending) && (name === 'ogarioPlayerProfiles' || name === 'ogarioPlayerProfilesExtra' || name === 'ogarioSelectedProfile' || name === 'ogarioSelectedOldProfile' || name === 'lmMbProfileSlots')) return undefined;
             /* the other keys (profiles, the selected profile, ...): a full or blocked storage
              * keeps the value for this session only; the player is told once, the caller
              * (play, setProfile, loadProfiles) goes on */
@@ -2538,47 +2571,67 @@
                     try { if (window.toastr) toastr.warning(lmT('modules.smalltools.storageFull')); } catch (eW) { }
                 }
             }
+            return undefined;
         },
         exportSettings() {
-            /* Issue #12: if the minimap is enlarged via hotkey, export the original width.
-             * The hotkey keeps it on Settings (this is application, which has no such field). */
-            var _expTheme = defaultSettings;
-            var _expMiniOrig = Settings._lmMiniBigOrig;
-            if (_expMiniOrig) {
-                _expTheme = $.extend({}, defaultSettings);
-                _expTheme.miniMapWidth = _expMiniOrig;
-                _expTheme.miniMapTop = Math.round(20 * _expMiniOrig / 200);
-            }
-            /** @type {Record<string, unknown> | string | null} the export, then its JSON */
-            let options = {
-                ogarioCommands: chatCommand,
-                ogarioHotkeys: hotkeys,
-                /* profiles hidden by a lower profile count were left out (lost on a new browser) */
-                ogarioPlayerProfiles: profiles.concat((function () { var x = readLocalStorageJSON('ogarioPlayerProfilesExtra', []); return Array.isArray(x) ? x : []; })()),
-                ogarioSettings: defaultmapsettings,
-                ogarioThemeSettings: _expTheme
+            // Never leave an older or incomplete export available after a failed attempt.
+            $('#export-settings').val('');
+            try {
+                var wantProfiles = $('#export-ogarioPlayerProfiles').prop('checked');
+                var wantSettings = $('#export-ogarioSettings').prop('checked');
+                var wantTheme = $('#export-ogarioThemeSettings').prop('checked');
+                if ((wantProfiles && this._lmProfileWriteBlocked) || (wantSettings && this._lmSettingsReadBlocked) || (wantTheme && Settings._lmThemeReadBlocked)) throw new Error('Selected configuration unavailable');
+                var hs = window.legendmod6;
+                if (hs && (($('#export-ogarioHotkeys').prop('checked') && hs._lmHotkeysReadBlocked) || ($('#export-ogarioCommands').prop('checked') && hs._lmCommandsReadBlocked))) throw new Error('Selected input configuration unavailable');
+                var hidden = [];
+                if (wantProfiles) {
+                    var rawHidden = window.localStorage.getItem('ogarioPlayerProfilesExtra');
+                    hidden = rawHidden === null ? [] : JSON.parse(rawHidden);
+                    if (!Array.isArray(hidden)) throw new Error('Invalid hidden profile list');
+                }
+                /* Issue #12: if the minimap is enlarged via hotkey, export the original width.
+                 * The hotkey keeps it on Settings (this is application, which has no such field). */
+                var _expTheme = defaultSettings;
+                var _expMiniOrig = Settings._lmMiniBigOrig;
+                if (_expMiniOrig) {
+                    _expTheme = $.extend({}, defaultSettings);
+                    _expTheme.miniMapWidth = _expMiniOrig;
+                    _expTheme.miniMapTop = Math.round(20 * _expMiniOrig / 200);
+                }
+                /** @type {Record<string, unknown> | string | null} the export, then its JSON */
+                let options = {
+                    ogarioCommands: chatCommand,
+                    ogarioHotkeys: hotkeys,
+                    /* profiles hidden by a lower profile count were left out (lost on a new browser) */
+                    ogarioPlayerProfiles: profiles.concat(hidden),
+                    ogarioSettings: defaultmapsettings,
+                    ogarioThemeSettings: _expTheme
 
-            };
-            for (const option in options) {
-                if (options.hasOwnProperty(option)) {
-                    const checked = $('#export-' + option).prop('checked');
-                    if (!checked) {
-                        delete options[option];
+                };
+                for (const option in options) {
+                    if (options.hasOwnProperty(option)) {
+                        const checked = $('#export-' + option).prop('checked');
+                        if (!checked) {
+                            delete options[option];
+                        }
                     }
                 }
+                if (options.ogarioHotkeys) options.ogarioHotkeysKnown = Object.keys(hotkeysCommand);
+                /* Issue #15: include the preset undo snapshot so it survives a browser wipe.
+                 * It holds gameplay settings, so they go with those only (the import reads them only
+                 * with those too). The configuration of the phone controls, the gamepad and the add-on
+                 * windows (LM_EXPORT_KEYS) goes with them as well. */
+                if (options.ogarioSettings) {
+                    Object.assign(options, lmExportExtras(window.localStorage, true));
+                }
+                options = JSON.stringify(options);
+                $('#export-settings').val(options);
+                $('#import-settings').val('');
+                options = null;
+            } catch (e) {
+                console.warn('[LM] Settings export incomplete; no export produced.');
+                try { if (window.toastr) toastr.warning(lmT('modules.smalltools.storageFull')); } catch (eW) { }
             }
-            if (options.ogarioHotkeys) options.ogarioHotkeysKnown = Object.keys(hotkeysCommand);
-            /* Issue #15: include the preset undo snapshot so it survives a browser wipe.
-             * It holds gameplay settings, so they go with those only (the import reads them only
-             * with those too). The configuration of the phone controls, the gamepad and the add-on
-             * windows (LM_EXPORT_KEYS) goes with them as well. */
-            if (options.ogarioSettings) {
-                try { Object.assign(options, lmExportExtras(window.localStorage)); } catch (e) { }
-            }
-            options = JSON.stringify(options);
-            $('#export-settings').val(options);
-            $('#import-settings').val('');
-            options = null;
         }
     });
 

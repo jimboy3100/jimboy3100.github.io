@@ -190,7 +190,8 @@ interface LmApplication {
     hideMenu(value?: number): void;
     /* option: the settings object to store under the localStorage key name ('ogarioSettings':
      * defaultmapsettings, which goes through lmSettingsCommit) */
-    saveSettings(option: unknown, name: string): void;
+    saveSettings(option: unknown, name: string): void | false;
+    _lmSettingsReadBlocked?: boolean;
     /* the storage-full warning of a key other than 'ogarioSettings' was shown (once a session) */
     _lmStorageFullShown?: boolean;
     /* a setting by its id (a script may pass any value: a known setting takes only one that fits) */
@@ -690,13 +691,13 @@ interface LmApplication {
     displayStats(): void;
     setBlockPopups(): void;
     /* (app-chat-upload.js) app-menu.js */
-    loadProfiles(): void;
+    loadProfiles(importMode?: { adoptSlots: boolean }): boolean;
     setLang(): void;
     setMenu(): void;
     setUI(): void;
     setShowQuickMenu(): void;
     setShowSkinsPanel(): void;
-    setProfile(): void;
+    setProfile(allocated?: boolean): void;
     setMainButtons(): void;
     setStreamMode(): void;
     setHideSkinUrl(): void;

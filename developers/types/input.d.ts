@@ -116,6 +116,9 @@ interface LmHotkeysSetup {
     /* queueSave's timer (null: no save waiting); the last save failed (flushSave tries again) */
     _lmSaveT: ReturnType<typeof setTimeout> | null;
     _lmSaveFailed: boolean;
+    _lmHotkeysReadBlocked?: boolean;
+    _lmCommandsReadBlocked?: boolean;
+    _lmCommitBindings(): boolean;
     /* a pad button changed in this window: saveHotkeys commits the pad map */
     _lmPadDirty: boolean;
     defaultMessageKey: string;
@@ -134,7 +137,7 @@ interface LmHotkeysSetup {
     loadDefaultHotkeys(): void;
     loadHotkeys(): void;
     migrateBrowserSpecificHotkeys(): void;
-    addMissingDefaultHotkeys(): void;
+    addMissingDefaultHotkeys(known?: unknown): void;
     /* returns how many mouse buttons were bound */
     migrateMouseControls(): number;
     /* false when the storage refused it (said so) */
