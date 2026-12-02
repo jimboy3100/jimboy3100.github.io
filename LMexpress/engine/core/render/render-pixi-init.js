@@ -752,7 +752,47 @@
             }
             var geom = new X.Geometry({ attributes: at, topology: 'triangle-strip' });
             geom.instanceCount = 0;
-            return (As[name] = { stride: stride, data: /** @type {Float32Array} */ (data), buf: buf, geom: geom, inst: inst, n: 0, own: own, dirty: false });
+            return (As[name] = { stride: stride, data: /** @type {Float32Array} */ (data), buf: buf, geom: geom, inst: inst, n: 0, own: own, dirty: false, lowFrames: 0, lowPeak: 0 });
+        },
+        /* Private arenas can grow during a burst and otherwise retain both
+         * CPU and GPU capacity indefinitely. Only shrink at frame boundaries,
+         * after 600 consecutive low-use frames. A borrowed buffer (cells) has
+         * a different owner; never resize it here. */
+        _lmPxArenaReset(A) {
+            var used = A.n * A.stride, floor = A.stride * 256;
+            if (A.own && A.data.length >= floor * 4 && used <= A.data.length / 4) {
+                A.lowFrames = (A.lowFrames || 0) + 1;
+                A.lowPeak = Math.max(A.lowPeak || 0, used);
+                if (A.lowFrames >= 600) {
+                    var target = Math.max(floor, A.lowPeak * 2);
+                    // No previous-frame instances will be drawn again.
+                    // Pixi Buffer.data changes descriptor.size when shrinkToFit
+                    // is true (the default for these private buffers).
+                    var smaller = null;
+                    try {
+                        smaller = new Float32Array(target);
+                        A.buf.data = smaller;
+                        A.data = smaller;
+                        // Pixi's GL uploader retains a larger allocation on
+                        // bufferSubData. Unload the private GPU allocation so
+                        // the next bind/upload allocates exactly the new size.
+                        // The GL geometry system caches VAOs by geometry and
+                        // shader, not by buffer resource ID. Invalidate those
+                        // bindings before retiring the private GL buffer.
+                        if (A.geom && typeof A.geom.unload === 'function' &&
+                            typeof A.buf.unload === 'function') {
+                            A.geom.unload();
+                            A.buf.unload();
+                        }
+                    } catch (e) {
+                        // A Pixi change listener may throw after assigning data.
+                        // Keep the two owners coherent even in that case.
+                        if (smaller && A.buf.data === smaller) A.data = smaller;
+                    }
+                    A.lowFrames = A.lowPeak = 0;
+                }
+            } else A.lowFrames = A.lowPeak = 0;
+            A.n = 0;
         },
         /* count instances of src from instance from on at the end of the arena: their first index */
         _lmPxArenaPut(A, src, from, count) {
@@ -1134,7 +1174,7 @@
                 ic._lmPxTv = (ic._lmPxTn = (ic._lmPxTn || 1) + 1);
             }
             /* the arenas start empty (_lmPxArena) */
-            if (P.arenas) for (var an in P.arenas) P.arenas[an].n = 0;
+            if (P.arenas) for (var an in P.arenas) this._lmPxArenaReset(P.arenas[an]);
             /* the skin arrays: made again after WebGL was off for a while (_lmGlSkinRelease) */
             if (P.skins && !this.glSkinArray && this._lmPixiActive()) this._lmPixiSkinsMake();
             P.ringN = 0;

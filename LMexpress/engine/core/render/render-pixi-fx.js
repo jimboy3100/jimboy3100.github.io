@@ -1617,13 +1617,39 @@
             var B = P.bigTex, f = this._glSkinFrame || 0;
             if (!B || !B.size || f - (P.bigTexAt || 0) < 60) return;
             P.bigTexAt = f;
+            // The age policy alone can retain a large burst of backgrounds.
+            // Estimate RGBA storage, not driver memory. Keep recent textures
+            // (including the working set) even if they exceed the soft budget.
+            var bytes = 0;
+            /** @type {{ img: object, at: number, bytes: number }[]} */
+            var cold = [];
+            /** @param {object} img */
+            function drop(img) {
+                var e = B.get(img);
+                B.delete(img);
+                var tex = e && e.tex, src = e && e.src;
+                try {
+                    if (tex && !tex.destroyed) tex.destroy(true);
+                    else if (src && !src.destroyed) src.destroy();
+                } catch (err) {
+                    try { if (src && !src.destroyed) src.destroy(); } catch (cleanup) { }
+                }
+            }
             B.forEach(function (e, img) {
                 var at = typeof e === 'number' ? e : (e && e.at) || 0;
-                if (f - at <= 120) return;
-                B.delete(img);
-                var tex = e && e.tex;
-                try { if (tex && !tex.destroyed) tex.destroy(true); } catch (err) { }
+                if (f - at > 120) { drop(img); return; }
+                var size = e && Number(e.w) * Number(e.h) * 4 || 0;
+                bytes += size;
+                if (f - at > 30 && size > 0) cold.push({ img: img, at: at, bytes: size });
             });
+            var budget = 128 * 1048576;
+            if (bytes > budget && cold.length) {
+                cold.sort(function (a, b) { return a.at - b.at || b.bytes - a.bytes; });
+                for (var i = 0; i < cold.length && bytes > budget; i++) {
+                    drop(cold[i].img);
+                    bytes -= cold[i].bytes;
+                }
+            }
         },
         /* where Canvas2D puts text of this align and baseline, from the centred text on the
          * alphabetic baseline the label rasterizer draws: the offset in raster pixels (text metrics

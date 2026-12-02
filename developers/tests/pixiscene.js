@@ -2331,6 +2331,71 @@ b = adopted();
     check('CPU decode: current job publishes once and releases reservation',
         cache[url]===current.obj&&made.join()===url&&!A._pendingSkinLoads.has(url)&&!A._lmSkinJobMap.has(url));
 }
+/* Memory pressure must affect only cold, privately owned resources. */
+{
+    const D=page('',makeStorage()).dr;
+    const stride=11, base=stride*256;
+    const make=own=>{
+        const data=new Float32Array(base*16);
+        return {stride,data,buf:{data,unloaded:0,unload(){this.unloaded++;}},geom:{unloaded:0,unload(){this.unloaded++;}},own,n:64,dirty:false};
+    };
+    const A=make(true), borrowed=make(false), capacity=A.data.length;
+    for(let i=0;i<599;i++){A.n=64;D._lmPxArenaReset(A);}
+    check('arena retention: no shrink before 600 low-use frames',A.data.length===capacity);
+    A.n=64;D._lmPxArenaReset(A);
+    check('arena retention: sustained low use shrinks private array and its buffer together',
+        A.data.length===base&&A.buf.data===A.data&&A.buf.unloaded===1&&A.geom.unloaded===1&&A.n===0);
+    const input=Float32Array.from({length:stride*700},(_,i)=>i);
+    D._lmPxArenaPut(A,input,0,700);
+    check('arena retention: subsequent burst regrows and preserves instance bytes',
+        A.n===700&&A.data.length>=input.length&&input.every((x,i)=>A.data[i]===x));
+    for(let i=0;i<700;i++){borrowed.n=0;D._lmPxArenaReset(borrowed);}
+    check('arena retention: borrowed cell buffers are never shrunk',borrowed.data.length===capacity&&borrowed.buf.unloaded===0&&borrowed.geom.unloaded===0);
+    const busy=make(true);
+    for(let i=0;i<1200;i++){busy.n=i%300===299?2000:32;D._lmPxArenaReset(busy);}
+    check('arena retention: periodic busy frames prevent shrink churn',busy.data.length===capacity);
+    const peak=make(true);
+    for(let i=0;i<600;i++){peak.n=i===50?800:64;D._lmPxArenaReset(peak);}
+    check('arena retention: shrink target preserves twice recent peak, not only last frame',
+        peak.data.length===800*stride*2);
+}
+{
+    const D=page('',makeStorage()).dr;
+    const entries=[], B=new Map(), P={bigTex:B};
+    const make=(at,w,h)=>{
+        const src={destroyed:false,destroy(){this.destroyed=true;}};
+        const tex={destroyed:false,destroy(all){this.destroyed=true;if(all)src.destroy();}};
+        const img={}, e={at,w,h,src,tex};
+        B.set(img,e);entries.push(e);return e;
+    };
+    // 5 x 64 MiB = 320 MiB, oldest expired by normal age.
+    const expired=make(1,4096,4096), cold1=make(40,4096,4096), cold2=make(70,4096,4096),
+        recent=make(145,4096,4096), active=make(160,4096,4096);
+    D._glSkinFrame=160;D._lmPixiBigTexSweep(P);
+    check('large textures: expiry plus cold pressure reduces 320 MiB to protected 128 MiB',
+        B.size===2&&expired.src.destroyed&&cold1.src.destroyed&&cold2.src.destroyed&&!recent.src.destroyed&&!active.src.destroyed);
+    const hot=make(160,4096,4096);
+    D._glSkinFrame=161;P.bigTexAt=0;D._lmPixiBigTexSweep(P);
+    check('large textures: soft limit never evicts recent working set even over budget',B.size===3&&!hot.src.destroyed);
+    D._glSkinFrame=221;D._lmPixiBigTexSweep(P);
+    check('large textures: later sweep evicts oldest cold resource first',
+        B.size===2&&recent.src.destroyed&&!active.src.destroyed&&!hot.src.destroyed);
+}
+{
+    const D=page('',makeStorage()).dr;
+    D._glSkinFrame=100;
+    const make=at=>({canvas:{width:2048,height:2048},cw:2048,ch:2048,lastF:at,used:false});
+    const live=make(100), idle=make(10), tail=make(20), P={slots:[live,idle,tail]};
+    const freed=[];
+    D._lmPixiSlotFree=s=>freed.push(s);
+    D._lmPixiSlotsSync(P);
+    check('raster retention: under pressure releases only cold trailing slots until 64 MiB',
+        P.slots.length===2&&P.slots[0]===live&&P.slots[1]===idle&&freed.length===1&&freed[0]===tail);
+    const recent=make(90);P.slots.push(recent);
+    D._lmPixiSlotsSync(P);
+    check('raster retention: recently used trailing slot is protected even over soft limit',
+        P.slots.length===3&&freed.length===1);
+}
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
     process.exit(failed ? 1 : 0);

@@ -603,7 +603,9 @@
                 try {
                     if (tex && !tex.destroyed) tex.destroy(true);
                     else if (src && !src.destroyed) src.destroy();
-                } catch (cleanup) { }
+                } catch (cleanup) {
+                    try { if (src && !src.destroyed) src.destroy(); } catch (ignored) { }
+                }
                 cv.width = cv.height = 0;
                 throw e;
             }
@@ -616,7 +618,9 @@
             try {
                 if (oldTex && !oldTex.destroyed) oldTex.destroy(true);
                 else if (oldSrc && !oldSrc.destroyed) oldSrc.destroy();
-            } catch (cleanup) { }
+            } catch (cleanup) {
+                try { if (oldSrc && !oldSrc.destroyed) oldSrc.destroy(); } catch (ignored) { }
+            }
             if (oldCv && oldCv !== cv) oldCv.width = oldCv.height = 0;
         },
         /* a cell Cell.draw draws over the cells this frame (its labels on the overlay: _lmLabelsOnFg):
@@ -725,15 +729,22 @@
         _lmPixiSlotsSync(P) {
             var sl = P.slots, f = this._glSkinFrame;
             if (!sl) return;
+            var bytes = 0;
             for (var k = 0; k < sl.length; k++) {
                 var S = sl[k];
+                // Approximate canvas RGBA plus texture RGBA, not driver overhead.
+                if (S.canvas) bytes += S.cw * S.ch * 8;
                 if (!S.used) continue;
                 S.used = false;
                 if (S.lastF === f && S.src) S.src.update();
             }
             while (sl.length) {
                 var last = sl[sl.length - 1];
-                if (!(f - (last.lastF || 0) > 300)) break;
+                var age = f - (last.lastF || 0);
+                // Keep the old 300-frame expiry, but release cold trailing
+                // slots earlier under pressure. Never remove an active slot.
+                if (age <= 300 && !(bytes > 64 * 1048576 && age > 60)) break;
+                if (last.canvas) bytes -= last.cw * last.ch * 8;
                 sl.pop();
                 this._lmPixiSlotFree(last);
             }
