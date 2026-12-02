@@ -19,7 +19,8 @@
 
     var _ur = window._lmUR || String;
     var _ue = window._lmUE || String;
-    var _esc = /** @type {(v: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) || String);
+    /** @param {unknown} s */
+    function _esc(s) { var e = LM.utils && LM.utils.escapeHtml; return typeof e === "function" ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); } /* owner: utils/html-escape.js */
 
     function buildRibbonBadgeHtml() {
         return '<div class="lm-ribbon-badge" style="position:absolute;top:0;right:0;background:linear-gradient(135deg,#ff0044 0%,#ff6600 100%);color:#ffffff;font-size:7px;font-weight:800;padding:2px 4px;border-bottom-left-radius:4px;letter-spacing:0.3px;text-transform:uppercase;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,0.5);text-shadow:0 1px 1px rgba(0,0,0,0.8);pointer-events:none;z-index:10;opacity:1 !important;filter:none !important;" data-i18n="needLogin">' + _ue('needLogin') + '</div>';

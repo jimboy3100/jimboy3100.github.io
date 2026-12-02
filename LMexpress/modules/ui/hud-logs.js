@@ -14,7 +14,7 @@
     /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.ui = LM.ui || {};
-    var esc = /** @type {(v: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) || String); /* owner: utils/html-escape.js */
+    function esc(s) { var e = LM.utils && LM.utils.escapeHtml; return typeof e === "function" ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); } /* owner: utils/html-escape.js */
     function bumpLog() {
         $('#log').animate({ scrollTop: 0 }, 'slow');
     }

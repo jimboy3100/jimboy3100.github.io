@@ -21,7 +21,7 @@
 
     var _ur = window._lmUR || String;
     var _ue = window._lmUE || String;
-    var _esc = (LM.utils && LM.utils.escapeHtml) || String;
+    function _esc(s: unknown): string { var e = LM.utils && LM.utils.escapeHtml; return typeof e === "function" ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); } /* owner: utils/html-escape.js */
 
     /** @type {Record<string, { accent?: string, bg: string, border: string, gradient: string }>} */
     var TIER_COLORS: Record<string, { accent?: string, bg: string, border: string, gradient: string }> = {

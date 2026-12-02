@@ -21,7 +21,7 @@
     LM.store = LM.store || {};
     var _ur = window._lmUR || String;
     var _ue = window._lmUE || String;
-    var _esc = (LM.utils && LM.utils.escapeHtml) || String;
+    function _esc(s) { var e = LM.utils && LM.utils.escapeHtml; return typeof e === "function" ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); } /* owner: utils/html-escape.js */
     /** @type {Record<string, { accent?: string, bg: string, border: string, gradient: string }>} */
     var TIER_COLORS = {
         potion_superior: { accent: '#4caf50', bg: 'rgba(76,175,80,0.12)', border: '#4caf50', gradient: 'linear-gradient(180deg,#66bb6a,#388e3c)' },
