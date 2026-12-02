@@ -7525,5 +7525,44 @@
   },
   "site.index.assistantUpdated": {
     "en": "Updated"
+  },
+  "site.index.assistantModeRestriction": {
+    "en": "Full Map is not available in Teams or Battle Royale according to the published documentation. See the relevant requirements below."
+  },
+  "site.index.assistantPlayerLimit": {
+    "en": "The requested number is outside the documented Multibox limit. Check the supported range below."
+  },
+  "site.index.assistantSeparateFacts": {
+    "en": "I found these relevant facts, but cannot verify that this specific combination is supported on your server or device."
+  },
+  "site.index.assistantCombinedThree": {
+    "en": "The published documentation supports Multibox with Full Map, and gamepad switching between Multibox players. Check the player limit, mode restrictions, account availability and default controller binding below."
+  },
+  "site.index.assistantCombinedMap": {
+    "en": "The published documentation confirms that Multibox and Full Map can operate together, subject to the documented Full Map restrictions."
+  },
+  "site.index.assistantCombinedPad": {
+    "en": "The published documentation describes gamepad switching between Multibox players. Check the player limit and controller binding below."
+  },
+  "site.index.assistantLagQuestion": {
+    "en": "Is the problem low FPS (choppy rendering), high ping (delayed server response), or both?"
+  },
+  "site.index.assistantLowFps": {
+    "en": "Low FPS"
+  },
+  "site.index.assistantHighPing": {
+    "en": "High ping"
+  },
+  "site.index.assistantBothLag": {
+    "en": "Both"
+  },
+  "site.index.assistantPingGuide": {
+    "en": "Check the ping and server statistics in the HUD. Compare another supported server or region. High ping does not necessarily mean low FPS; changing graphics settings alone may not resolve a network problem."
+  },
+  "site.index.assistantBothGuide": {
+    "en": "Check FPS and ping separately. Compare the same server and zoom with one player and Full Map disabled, then change one setting at a time. Use the performance guidance below if available."
+  },
+  "site.index.assistantSeparateQuestions": {
+    "en": "I will answer each question separately from the available documentation."
   }
 }
