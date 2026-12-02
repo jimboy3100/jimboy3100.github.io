@@ -1,0 +1,216 @@
+// @ts-check
+/* cloud-settings.js — Cloud settings upload/download via LM account.
+ *
+ * Extracts: IdfromLegendmod, _lmCloudCode, _lmCloudPass, _lmCloudLogin,
+ * _lmCloudRequest, _lmCloudNeedLogin, SNEZOgarUpload, _lmCloudSettingsFilter,
+ * SNEZOgarDownload.
+ *
+ * All are called from button click handlers (HTML onclick), never from
+ * startLM(). They reference postSNEZ/getSNEZ which are global function
+ * declarations on window from LMexpress.js.
+ */
+(function () {
+    'use strict';
+    if (window._lmCloudSettingsLoaded) return;
+    window._lmCloudSettingsLoaded = true;
+
+    /** @type {LmModules} */ var LM: LmModules = window.LM || (window.LM = {});
+    LM.settings = LM.settings || {};
+
+    function IdfromLegendmod() {
+        if (typeof _lmOnLegendWebsite === 'function' && _lmOnLegendWebsite() && $("#UserProfileID2a").val() != "") {
+            window.userid = /** @type {string} */ (($("#UserProfileID2a").val()) as string);
+            localStorage.setItem("userid", window.userid);
+        }
+    }
+
+    function _lmCloudCode() {
+        try { return localStorage.getItem('lmCloudSyncCode') || ''; } catch (e) { return ''; }
+    }
+
+    /** @param {string} code */
+    function _lmCloudPass(code: string) {
+        return code ? 'LMSettings:' + code : 'LMSettings';
+    }
+
+    /** @typedef {{ user: string, auth: string }} LmCloudLogin */
+    /** @returns {LmCloudLogin | null} */
+    type LmCloudLogin = { user: string, auth: string };
+    function _lmCloudLogin(): LmCloudLogin | null {
+        var m = window.master;
+        if (!m || !m.accessToken || (m.context !== 'google' && m.context !== 'facebook')) return null;
+        var user = String(userid || '');
+        if (m.context === 'google') {
+            try {
+                var part = String(m.accessToken).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+                var p = JSON.parse(atob(part + '==='.slice((part.length + 3) % 4)));
+                if (p && p.sub) user = String(p.sub);
+            } catch (e) { }
+        }
+        if (!user) return null;
+        return { user: user, auth: m.context + ':' + m.accessToken };
+    }
+
+    /** @param {LmCloudLogin} original */
+    function cloudLoginStillCurrent(original: LmCloudLogin) {
+        var current = _lmCloudLogin();
+        if (current && current.user === original.user && current.auth === original.auth) return true;
+        toastr.warning(_lmxT('lmx.ex.cloudLoginChanged'));
+        return false;
+    }
+
+    /** @param {string} method @param {Record<string, string>} headers @param {string | null} body
+     * @param {(x: XMLHttpRequest | null) => void} cb */
+    function _lmCloudRequest(method: string, headers: Record<string, string>, body: string | null, cb: (x: XMLHttpRequest | null) => void) {
+        try {
+            var x = new XMLHttpRequest();
+            x.open(method, 'https://api.legendmod.ml/lm-settings', true);
+            for (var h in headers) x.setRequestHeader(h, headers[h]);
+            x.onload = function () { cb(x); };
+            x.onerror = function () { cb(null); };
+            x.send(body == null ? null : body);
+        } catch (e) { cb(null); }
+    }
+
+    /** @param {boolean} expired */
+    function _lmCloudNeedLogin(expired: boolean) {
+        toastr.warning(_lmxT(expired ? 'lmx.ex.cloudLoginExpired' : 'lmx.ex.cloudNeedLogin'));
+    }
+
+    function SNEZOgarUpload() {
+        IdfromLegendmod();
+        var login = _lmCloudLogin();
+        if (!login) { _lmCloudNeedLogin(false); return; }
+        // Confirm the exact snapshot before sending it. Local file/clipboard exports are unaffected.
+        var snapshot = String($('#export-settings').val() || '');
+        try {
+            var parsed = JSON.parse(snapshot);
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Object.keys(parsed).length) throw Error('Empty settings');
+        } catch (e) {
+            toastr.warning(_lmxT('lmx.ex.cloudUploadInvalid'));
+            return;
+        }
+        if (!confirm(_lmxT('lmx.ex.cloudUploadConfirm')) || !cloudLoginStillCurrent(login)) return;
+        var code = _lmCloudCode();
+        _lmCloudRequest('POST',
+            { username: login.user, 'lm-auth': login.auth },
+            encodeURIComponent(snapshot),
+            function (x) {
+                // The original upload may already have reached the server. Do not start new writes
+                // or report success for a different login after the response arrives.
+                if (!cloudLoginStillCurrent(/** @type {LmCloudLogin} */ ((login) as LmCloudLogin))) return;
+                if (!x) { toastr.error(_lmxT('lmx.ex.cloudUploadNetwork')); return; }
+                if (x.status === 401) { _lmCloudNeedLogin(true); return; }
+                if (x.status !== 200) { toastr.error(_lmxT('lmx.ex.cloudUploadFailed', [x.status])); return; }
+                /* login: checked before the request (the closure loses the narrowing) */
+                postSNEZ("https://api.legendmod.ml/lm-settings", /** @type {LmCloudLogin} */ ((login) as LmCloudLogin).user, _lmCloudPass(''), '{}');
+                if (code) postSNEZ("https://api.legendmod.ml/lm-settings", /** @type {LmCloudLogin} */ ((login) as LmCloudLogin).user, _lmCloudPass(code), '{}');
+                toastr.info(_lmxT('lmx.ex.cloudSaved', [/** @type {LmCloudLogin} */ ((login) as LmCloudLogin).auth.indexOf('google:') === 0 ? 'Google' : 'Facebook']));
+            }
+        );
+    }
+
+    /** @param {string} text */
+    function _lmCloudSettingsFilter(text: string) {
+        // Consent is for this download, never a previous snapshot.
+        window._lmCloudConfirmedScripts = {};
+        var json;
+        try { json = JSON.parse(text); } catch (e) { return text; }
+        var ls = json && json.legendSettings;
+        if (!ls || typeof ls !== "object") return text;
+        var keys = ["Userscript1", "Userscript2", "Userscript3", "Userscript4", "Userscript5",
+            "Userscripttexture1", "Userscripttexture2", "Userscripttexture3", "Userscripttexture4", "Userscripttexture5",
+            "discwebhook1", "discwebhook2"];
+        var changed = [];
+        for (var i = 0; i < keys.length; i++) {
+            var v = ls[keys[i]];
+            if (v === undefined || v === null || v === "" || v === "null") continue;
+            if (String(v) === String(localStorage.getItem(keys[i]))) continue;
+            changed.push(keys[i]);
+        }
+        if (!changed.length) return text;
+        if (confirm(_lmxT('lmx.ex.cloudScriptsAsk', [changed.join(", ")]))) {
+            window._lmCloudConfirmedScripts = {};
+            changed.forEach(function (k) { window._lmCloudConfirmedScripts[k] = String(ls[k]); });
+            return text;
+        }
+        for (var j = 0; j < keys.length; j++) delete ls[keys[j]];
+        return JSON.stringify(json, null, 4);
+    }
+
+    function SNEZOgarDownload() {
+        IdfromLegendmod();
+        var login = _lmCloudLogin();
+        if (!login) { _lmCloudNeedLogin(false); return; }
+        var empty = /** @param {XMLHttpRequest} x */ function (x: XMLHttpRequest) {
+            var b = String(x.response || '').trim();
+            return x.status === 404 || (x.status === 200 && (b === '' || b === '{}' || b === '%7B%7D'));
+        };
+        var apply = /** @param {XMLHttpRequest} x */ function (x: XMLHttpRequest) {
+            var _decoded;
+            try { _decoded = decodeURIComponent(x.response); } catch (_e) { _decoded = unescape(x.response); }
+            var filtered = _lmCloudSettingsFilter(_decoded);
+            if (!cloudLoginStillCurrent(/** @type {LmCloudLogin} */ ((login) as LmCloudLogin))) {
+                window._lmCloudConfirmedScripts = {};
+                return;
+            }
+            $('#import-settings').val(filtered);
+            $("#import-settings-btn2").click();
+        };
+        /** @type {string[]} */
+        var legacy: string[] = [];
+        var code = _lmCloudCode();
+        if (code) legacy.push(_lmCloudPass(code));
+        legacy.push(_lmCloudPass(''));
+        var nextLegacy = function () {
+            if (!cloudLoginStillCurrent(/** @type {LmCloudLogin} */ ((login) as LmCloudLogin))) return;
+            if (!legacy.length) { toastr.warning(_lmxT('lmx.ex.cloudNone')); return; }
+            /* login: checked above; legacy: not empty (checked just before) */
+            _lmCloudRequest('GET', { username: /** @type {LmCloudLogin} */ ((login) as LmCloudLogin).user, password: /** @type {string} */ ((legacy.shift()) as string) }, null, function (x) {
+                if (!cloudLoginStillCurrent(/** @type {LmCloudLogin} */ ((login) as LmCloudLogin))) return;
+                if (!x || x.status !== 200 || empty(x)) return nextLegacy();
+                apply(x);
+            });
+        };
+        _lmCloudRequest('GET', { username: login.user, 'lm-auth': login.auth }, null, function (x) {
+            if (!cloudLoginStillCurrent(/** @type {LmCloudLogin} */ ((login) as LmCloudLogin))) return;
+            if (!x) { toastr.error(_lmxT('lmx.ex.cloudLoadNetwork')); return; }
+            if (x.status === 401) { _lmCloudNeedLogin(true); return; }
+            if (empty(x)) return nextLegacy();
+            if (x.status !== 200) { toastr.error(_lmxT('lmx.ex.cloudLoadFailed')); return; }
+            apply(x);
+        });
+    }
+
+    /* ---- Register on namespace ---- */
+    LM.settings.IdfromLegendmod      = IdfromLegendmod;
+    LM.settings.cloudCode            = _lmCloudCode;
+    LM.settings.cloudPass            = _lmCloudPass;
+    LM.settings.cloudLogin           = _lmCloudLogin;
+    LM.settings.cloudRequest         = _lmCloudRequest;
+    LM.settings.cloudNeedLogin       = _lmCloudNeedLogin;
+    LM.settings.cloudUpload          = SNEZOgarUpload;
+    LM.settings.cloudSettingsFilter  = _lmCloudSettingsFilter;
+    LM.settings.cloudDownload        = SNEZOgarDownload;
+
+    /* Backward-compat window globals */
+    /** @type {Record<string, (...args: never[]) => unknown>} */
+    var globals: Record<string, (...args: never[]) => unknown> = {
+        IdfromLegendmod: IdfromLegendmod,
+        _lmCloudCode: _lmCloudCode,
+        _lmCloudPass: _lmCloudPass,
+        _lmCloudLogin: _lmCloudLogin,
+        _lmCloudRequest: _lmCloudRequest,
+        _lmCloudNeedLogin: _lmCloudNeedLogin,
+        SNEZOgarUpload: SNEZOgarUpload,
+        _lmCloudSettingsFilter: _lmCloudSettingsFilter,
+        SNEZOgarDownload: SNEZOgarDownload
+    };
+    for (var name in globals) {
+        if (Object.prototype.hasOwnProperty.call(globals, name)) {
+            if (typeof window[name] === 'undefined') {
+                window[name] = globals[name];
+            }
+        }
+    }
+})();

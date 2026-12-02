@@ -28,7 +28,12 @@ const FORMAT_ONLY_APPROVED = new Set([
     'LMexpress/engine/gamepad.js',
     'LMexpress/modules/hudeditor-ui.js',
     'LMexpress/modules/server/snez-api.js',
-    'LMexpress/modules/shop/skin-grid-helpers.js'
+    'LMexpress/modules/shop/skin-grid-helpers.js',
+    'LMexpress/modules/accessibility.js',
+    'LMexpress/modules/winstack.js',
+    'LMexpress/modules/director.js',
+    'LMexpress/utils/dyinglight.js',
+    'LMexpress/modules/smalltools.js'
 ]);
 
 function loadCompiler() {

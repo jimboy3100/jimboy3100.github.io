@@ -1,0 +1,541 @@
+// @ts-check
+/* Server token watcher, address-bar URL state sync, connect helpers, and
+ * search handlers (?sip=, ?search=, party token, IP:port, player leaderboard search).
+ *
+ * Extracted from LMexpress.js (L598-1234, L2696-2725, L6793-6798, L7340).
+ */
+(function () {
+    'use strict';
+    if (window._lmServerSearchLoaded) return;
+    window._lmServerSearchLoaded = true;
+
+    /** @type {LmModules} */ var LM: LmModules = window.LM = window.LM || {};
+    LM.server = LM.server || {};
+
+    var serverTokenWaitId = 0;
+    /** @type {(() => void) | null} */
+    var _lmAdresCancelWait: (() => void) | null = null;
+    /** @type {(() => void) | null} */
+    var openingCancelWait: (() => void) | null = null;
+
+    function addressFailed() {
+        return !!(LM.boot && (LM.boot.requiredFailed || LM.boot.initState === 'failed'));
+    }
+
+    function cancelAddressWaits() {
+        if (_lmAdresCancelWait) { _lmAdresCancelWait(); _lmAdresCancelWait = null; }
+        if (openingCancelWait) { openingCancelWait(); openingCancelWait = null; }
+    }
+    if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', function (event) {
+        if (!event.persisted) cancelAddressWaits();
+    });
+
+    /** @type {typeof _lmxT} */ var xT: typeof _lmxT = window._lmxT || String;
+    var esc = /** @type {(s: unknown) => string} */ (((LM.utils && LM.utils.escapeHtml) || function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return /** @type {Record<string, string>} */ (({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }) as Record<string, string>)[c]; }); }) as (s: unknown) => string); /* owner: utils/html-escape.js */
+
+    function enableshortcuts() {
+        if ($('#IPBtn').attr('aria-pressed') === 'false') $('#IPBtn').click();
+        if ($('#SHOSHOBtn').attr('aria-pressed') === 'false') $('#SHOSHOBtn').click();
+    }
+
+    /** @param {string} sel @param {unknown} value */
+    function _lmSelectHasValue(sel: string, value: unknown) {
+        value = String(value);
+        return $(sel + ' option').filter(/** @this {HTMLOptionElement} */ function (this: HTMLOptionElement) { return this.value === value; }).length > 0;
+    }
+
+    /** @param {(token: string) => void} callback
+     * @param {{ previousToken?: unknown, allowCurrentToken?: boolean }} [options]
+     * @returns {() => void} cancels the wait */
+    function whenServerTokenReady(callback: (token: string) => void, options?: { previousToken?: unknown, allowCurrentToken?: boolean }): () => void {
+        if (typeof callback !== 'function') return function () { };
+        options = options || {};
+        var expectedPreviousToken = options.previousToken == null ? null : String(options.previousToken).trim();
+        var allowCurrentToken = options.allowCurrentToken !== false;
+        var currentValue = String($('#server-token').val() || '').trim();
+
+        if (allowCurrentToken && currentValue && (expectedPreviousToken === null || currentValue !== expectedPreviousToken)) {
+            callback(currentValue);
+            return function () { };
+        }
+
+        var active = true;
+        var namespace = '.lmState' + (++serverTokenWaitId);
+        /** @param {unknown} event @param {unknown} emittedToken */
+        function handler(event: unknown, emittedToken: unknown) {
+            if (!active) return;
+            /* Preserve explicit empty emitted payload rather than reading unconfirmed typed DOM input;
+             * missing/nullish argument keeps legacy DOM fallback. */
+            var readyToken = String((emittedToken == null ? $('#server-token').val() : emittedToken) || '').trim();
+            if (!readyToken) return;
+            if (expectedPreviousToken !== null && readyToken === expectedPreviousToken) return;
+            active = false;
+            $(document).off('lm:serverTokenReady' + namespace, handler);
+            callback(readyToken);
+        }
+        $(document).on('lm:serverTokenReady' + namespace, handler);
+        return function cancelServerTokenWait() {
+            if (!active) return;
+            active = false;
+            $(document).off('lm:serverTokenReady' + namespace, handler);
+        };
+    }
+
+    /** @param {(token: string) => void} callback
+     * @param {{ previousToken?: unknown, allowCurrentToken?: boolean }} [options] */
+    function whenAddressTokenReady(callback: (token: string) => void, options?: { previousToken?: unknown, allowCurrentToken?: boolean }) {
+        var root = document.documentElement;
+        return whenServerTokenReady(function (token) {
+            if (addressFailed() || document.documentElement !== root) return;
+            callback(token);
+        }, options);
+    }
+
+    /** @param {unknown} info @param {string | null} [thismode] @param {string | null} [thisregion] */
+    function adres(info: unknown, thismode?: string | null, thisregion?: string | null) {
+        if (addressFailed()) { cancelAddressWaits(); return; }
+        if (thismode == null || thisregion == null) {
+            if (typeof window.joinSERVERfindinfo === 'function') window.joinSERVERfindinfo();
+        }
+        if (_lmAdresCancelWait) {
+            _lmAdresCancelWait();
+            _lmAdresCancelWait = null;
+        }
+        if ($('#gamemode').val() !== ':party') {
+            var previousServerToken = String($('#server-token').val() || '').trim();
+            _lmAdresCancelWait = whenAddressTokenReady(function (readyToken) {
+                _lmAdresCancelWait = null;
+                var _lmRoomM = /\/el-room\/([A-HJ-NP-Z2-9]{6})(?:\?|$)/.exec(String(readyToken || ''));
+                if (_lmRoomM) {
+                    history.replaceState(window.stateObj, 'page 2', (_lmOnLegendWebsite() ? '/play' : '') + '?room=' + _lmRoomM[1]);
+                    return;
+                }
+                window.currentIP = 'live-arena-' + readyToken + '.agar.io';
+                if (window.legendmod && !window.legendmod.integrity) window.currentIP = readyToken;
+                if (window.realmode !== ':party') {
+                    window.realmode = !thismode ? $('#gamemode').val() : thismode;
+                    window.region   = !thisregion ? $('#region').val() : thisregion;
+                    var prefix = _lmOnLegendWebsite() ? '/play' : '';
+                    if (window.currentIPopened === true) {
+                        history.replaceState(window.stateObj, 'page 2', prefix + '?sip=' + window.currentIP + '&r=' + $('#region').val() + '&m=' + window.realmode);
+                        return (window.currentIPopened = false);
+                    } else if (thismode != null && thisregion != null) {
+                        history.replaceState(window.stateObj, 'page 2', prefix + '?sip=' + window.currentIP + '&r=' + $('#region').val() + '&m=' + window.realmode);
+                    } else {
+                        history.replaceState(window.stateObj, 'page 2', prefix + '?sip=' + window.currentIP);
+                        window.realmode = null;
+                        window.region = null;
+                        return window.realmode, window.region;
+                    }
+                } else if (window.realmode === ':party') {
+                    if (window.legendModFromWebsite) {
+                        window.realmode = thismode || $('#gamemode').val();
+                        return;
+                    }
+                    window.history.pushState(null, /** @type {string} */ ((/** @type {unknown} */ (((null)) as unknown)) as string), window.location.pathname);  /* the unused title */
+                    window.location.href = 'https://agar.io/#' + $('#party-token').val();
+                }
+            }, { previousToken: previousServerToken, allowCurrentToken: true });
+        } else {
+            if (window.legendModFromWebsite) return;
+            _lmAdresCancelWait = whenAddressTokenReady(function () {
+                _lmAdresCancelWait = null;
+                window.history.pushState(null, /** @type {string} */ ((/** @type {unknown} */ (((null)) as unknown)) as string), window.location.pathname);  /* the unused title */
+                window.location.href = 'https://agar.io/#' + $('#party-token').val();
+            });
+        }
+    }
+
+    function LMserverbox() {
+        if (typeof window.joinSIPonstart === 'function')       window.joinSIPonstart();
+        if (typeof window.joinPLAYERonstart === 'function')    window.joinPLAYERonstart();
+        if (typeof window.joinreplayURLonstart === 'function') window.joinreplayURLonstart();
+        if (typeof window.joinROOMonstart === 'function')      window.joinROOMonstart();
+    }
+
+    /* a value for the address bar query (an & or # in it broke the link); ":" and "/" stay readable */
+    /** @param {unknown} v */
+    function _lmQv(v: unknown) {
+        return encodeURIComponent(String(v)).replace(/%3A/gi, ':').replace(/%2F/gi, '/');
+    }
+
+    function urlIpWhenOpened() {
+        if (addressFailed()) { cancelAddressWaits(); return; }
+        if (openingCancelWait) openingCancelWait();
+        openingCancelWait = whenAddressTokenReady(function (readyToken) {
+            openingCancelWait = null;
+            var _lmRoomM = /\/el-room\/([A-HJ-NP-Z2-9]{6})(?:\?|$)/.exec(String(readyToken || ''));
+            if (_lmRoomM) {
+                history.replaceState(window.stateObj, 'page 2', (_lmOnLegendWebsite() ? '/play' : '') + '?room=' + _lmRoomM[1]);
+                return;
+            }
+            window.currentIP = 'live-arena-' + readyToken + '.agar.io';
+            if (window.legendmod && !window.legendmod.integrity) window.currentIP = readyToken;
+            var prefix = _lmOnLegendWebsite() ? '/play' : '';
+            if (window.searchSip != null) {
+                if (window.region == null) {
+                    history.pushState(window.stateObj, 'page 2', prefix + '?sip=' + _lmQv(window.searchSip));
+                } else {
+                    history.pushState(window.stateObj, 'page 2', prefix + '?sip=' + _lmQv(window.searchSip) + '&r=' + _lmQv(window.region) + '&m=' + _lmQv(window.realmode));
+                }
+            } else if (window.searchSip == null) {
+                history.pushState(window.stateObj, 'page 2', prefix + '?sip=' + _lmQv(window.currentIP) + '&r=' + _lmQv($('#region').val()) + '&m=' + _lmQv($('#gamemode').val()));
+                window.region = $('#region').val();
+                window.realmode = $('#gamemode').val();
+                return window.region, window.realmode;
+            }
+        });
+    }
+
+    function play() {
+        $('*[data-itr="page_play"]').click();
+    }
+
+    /** @param {boolean} [fromSearchTimer] */
+    function changeServer(fromSearchTimer?: boolean) {
+        if (fromSearchTimer && window.legendmod && window.legendmod.play) {
+            if (window.timerId) clearInterval(window.timerId);
+            window.searching = false;
+            $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+            toastr.info(xT('lmx.ex.searchStoppedPlaying')).css('width', '210px');
+            return;
+        }
+        $('#server-reconnect').click();
+        if (typeof window.appendLog === 'function') window.appendLog($('#leaderboard-positions').text());
+    }
+
+    /** @param {string} input @param {number} min @param {number} max */
+    function validateNum(input: string, min: number, max: number) {
+        var num = +input;
+        return num >= min && num <= max && input == num.toString();
+    }
+
+    /** @param {string} input */
+    function isValidIpAndPort(input: string) {
+        var parts = input.split(':');
+        var ip = parts[0].split('.');
+        var port = parts[1];
+        return validateNum(port, 1, 65535) && ip.length === 4 && ip.every(function (s) { return validateNum(s, 0, 255); });
+    }
+
+    /** @param {string} token */
+    function joinToken(token: string) {
+        if (typeof window.appendLog === 'function') window.appendLog($('#leaderboard-positions').text());
+        $('#joinPartyToken').val(token);
+        $('#join-party-btn').click();
+        $('#joinPartyToken').val('');
+        window.currentToken = token;
+        $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+    }
+
+    /** @param {string} str */
+    function searchHandler(str: string) {
+        str = str.trim();
+        if (_lmSearchSipHandler(str)) {
+        } else if (searchIPHandler(str)) {
+        } else if (searchTKHandler(str)) {
+        } else {
+            searchPlayer(str);
+        }
+    }
+
+    /** @param {string} str */
+    function _lmSearchSipHandler(str: string) {
+        var sipLink = str;
+        if (/^sip=/i.test(sipLink)) sipLink = '?' + sipLink;
+        var sipValue = window.getParameterByName('sip', sipLink);
+        if (!sipValue) return false;
+        var sipR = window.getParameterByName('r', sipLink);
+        var sipM = window.getParameterByName('m', sipLink);
+        if (sipR && sipR !== 'Private' && $('#region').val() !== 'Private' && _lmSelectHasValue('#region', sipR)) {
+            $('#region').val(sipR);
+            window.region = sipR;
+            if (sipM && _lmSelectHasValue('#gamemode', sipM)) {
+                $('#gamemode').val(sipM);
+                window.realmode = sipM;
+                window.currentIPopened = true;
+                if (window.legendmod) window.legendmod.gameMode = sipM;
+            }
+        }
+        $('#server-token').val(sipValue.replace('live-arena-', '').replace('.agar.io', ''));
+        $('#server-join').click();
+        $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+        if (typeof window.hideSearchHud === 'function') window.hideSearchHud();
+        if (typeof window.showMenu2 === 'function') window.showMenu2();
+        return true;
+    }
+
+    /** @param {string} str */
+    function searchTKHandler(str: string) {
+        str = str.trim();
+        if (str.startsWith('https://agar.io/#')) {
+            joinpartyfromconnect(str.replace('https://agar.io/#', ''));
+            realmodereturn();
+        } else if (str.startsWith('agar.io/#')) {
+            joinToken(str.replace('agar.io/#', ''));
+            realmodereturn();
+        } else {
+            return false;
+        }
+        $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+        if (typeof window.hideSearchHud === 'function') window.hideSearchHud();
+        if (typeof window.showMenu2 === 'function') window.showMenu2();
+        return true;
+    }
+
+    function realmodereturn() {
+        window.region   = $('#region').val();
+        window.realmode = $('#gamemode').val();
+        return window.realmode, window.region;
+    }
+
+    function realmodereturnfromStart() {
+        window.region   = window.getParameterByName('r', window.url);
+        window.realmode = window.getParameterByName('m', window.url);
+        return window.region, window.realmode;
+    }
+
+    /** @param {string} str */
+    function searchIPHandler(str: string) {
+        window.region   = $('#regioncheck').length ? $('#regioncheck').val() : $('#region').val();
+        window.realmode = $('#gamemodecheck').length ? $('#gamemodecheck').val() : $('#gamemode').val();
+        try {
+            var _lmSearchR = window.getParameterByName('r', str);
+            var _lmSearchM = window.getParameterByName('m', str);
+            if (_lmSearchR) window.region   = _lmSearchR;
+            if (_lmSearchM) window.realmode = _lmSearchM;
+        } catch (e) { }
+        if (typeof window.hideMenu === 'function') window.hideMenu();
+        if (typeof window.showSearchHud === 'function') window.showSearchHud();
+        str = str.trim();
+        if (isValidIpAndPort(str)) {
+            findIP(str);
+        } else if (isValidIpAndPort(str.replace('wss://', ''))) {
+            findIP(str.replace('wss://', ''));
+        } else if (isValidIpAndPort(str.replace('agar.io/?search=wss://', ''))) {
+            findIP(str.replace('agar.io/?search=wss://', ''));
+        } else if (isValidIpAndPort(str.replace('https://agar.io/?search=wss://', ''))) {
+            findIP(str.replace('https://agar.io/?search=wss://', ''));
+        } else if (window.getParameterByName('search', str)) {
+            if (window.region) {
+                $('#region option').filter(/** @this {HTMLOptionElement} */ function (this: HTMLOptionElement) { return this.value === window.region; }).prop('selected', 'selected').change();
+                if (!_lmOnLegendWebsite() && typeof window.getInfo === 'function') window.getInfo();
+            }
+            findIP(/** @type {string} */ ((window.getParameterByName('search', str)) as string).replace('wss://', '')); /* checked by the else if */
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    function showFoundServerToast() {
+        toastr.info(
+            window.Premadeletter29 + '! </br> <button  class="btn btn-play btn-primary btn-needs-server" onclick=hideSearchHud();play(); style="margin-top: 10px;border-color: darkblue;">' +
+            window.Premadeletter13 + '</button><br><button class="btn btn-sm btn-warning btn-spectate btn-spectate-shortcut" onclick=hideSearchHud(); style="width: 100%;margin-top: 10px;">' +
+            window.Premadeletter14 + '</button>', '', { timeOut: 20000, extendedTimeOut: 20000 }
+        ).css('width', '210px');
+    }
+
+    /** @param {string} searchIP */
+    function findIP(searchIP: string) {
+        var _lmModeOpt = window.realmode ? $('#gamemode option').filter(/** @this {HTMLOptionElement} */ function (this: HTMLOptionElement) { return this.value === window.realmode; }) : $();
+        if (_lmModeOpt.length && $('#gamemode').val() !== window.realmode) _lmModeOpt.prop('selected', 'selected').change();
+        if (!window.searching) {
+            if ($.trim(searchIP) !== '') {
+                window.searching = true;
+                var interval = 1800, maxTries = 8, numTries = 0, numAttempts = 0, maxAttempts = 2;
+                toastr.success(window.Premadeletter21 + " 'wss://" + esc(searchIP) + "'...").css('width', '210px');
+                numTries++;
+                if (window.currentIP === searchIP) {
+                    $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+                    window.searching = false;
+                    showFoundServerToast();
+                } else {
+                    changeServer();
+                    if (window.timerId) clearInterval(window.timerId);
+                    window.timerId = setInterval(function () {
+                        if (numAttempts === maxAttempts) {
+                            numAttempts = 0;
+                            numTries++;
+                            toastr.success(window.Premadeletter30 + ': ' + numTries + '/' + maxTries).css('width', '210px');
+                            if (window.currentIP === searchIP) {
+                                $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+                                clearInterval(window.timerId);
+                                window.searching = false;
+                                showFoundServerToast();
+                            } else if (numTries >= maxTries) {
+                                $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+                                clearInterval(window.timerId);
+                                window.searching = false;
+                                toastr.error(window.Premadeletter31).css('width', '210px');
+                            } else {
+                                changeServer(true);
+                            }
+                        } else {
+                            numAttempts++;
+                        }
+                    }, interval);
+                }
+            }
+        } else {
+            $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+            clearInterval(window.timerId);
+            window.searching = false;
+            toastr.error(window.Premadeletter32 + '!').css('width', '210px');
+        }
+    }
+
+    /** @param {string} leaderboard @param {string} name */
+    function foundName(leaderboard: string, name: string) {
+        return leaderboard.includes(name);
+    }
+
+    /** @param {string} leaderboard @param {string[]} names @param {number} minNamesFound */
+    function foundNames(leaderboard: string, names: string[], minNamesFound: number) {
+        var countFound = 0;
+        for (var i = 0; i < names.length; i++) {
+            if (foundName(leaderboard, names[i])) countFound++;
+        }
+        return countFound >= minNamesFound;
+    }
+
+    /** @param {string} searchString */
+    function searchPlayer(searchString: string) {
+        if (!window.searching) {
+            if ($.trim(searchString) !== '') {
+                window.searching = true;
+                var interval = 1800, maxTries = 8, numTries = 0, minNamesFound = 3, numAttempts = 0, maxAttempts = 2;
+                toastr.success(window.Premadeletter30 + " '" + esc(searchString) + "'...").css('width', '210px');
+                var leaderboard = $('#leaderboard-positions').text();
+                var names = searchString.split(/[1-9]\.\s|10\.\s/g).filter(function (el) { return el.length !== 0; });
+                var numNames = names.length;
+                var found = false;
+                numTries++;
+                toastr.success(window.Premadeletter30 + ': ' + numTries + '/' + maxTries).css('width', '210px');
+                if (numNames === 1) found = foundName(leaderboard, searchString);
+                else if (numNames > 1) found = foundNames(leaderboard, names, minNamesFound);
+
+                if (found) {
+                    $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+                    window.searching = false;
+                    showFoundServerToast();
+                } else {
+                    changeServer();
+                    if (window.timerId) clearInterval(window.timerId);
+                    window.timerId = setInterval(function () {
+                        if (numAttempts === maxAttempts) {
+                            numAttempts = 0;
+                            leaderboard = $('#leaderboard-positions').text();
+                            if (numNames === 1) found = foundName(leaderboard, searchString);
+                            else if (numNames > 1) found = foundNames(leaderboard, names, minNamesFound);
+                            numTries++;
+                            toastr.success(window.Premadeletter30 + ': ' + numTries + '/' + maxTries).css('width', '210px');
+                            if (found) {
+                                $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+                                clearInterval(window.timerId);
+                                window.searching = false;
+                                showFoundServerToast();
+                            } else if (numTries >= maxTries) {
+                                clearInterval(window.timerId);
+                                window.searching = false;
+                                toastr.error(window.Premadeletter31).css('width', '210px');
+                            } else {
+                                changeServer(true);
+                            }
+                        } else {
+                            numAttempts++;
+                        }
+                    }, interval);
+                }
+            }
+        } else {
+            clearInterval(window.timerId);
+            window.searching = false;
+            toastr.error(window.Premadeletter32).css('width', '210px');
+        }
+    }
+
+    /** @param {string} [thismode] */
+    function joinpartyfromconnect(thismode?: string) {
+        $('#party-token').val(String(thismode || $('#server').val() || '').trim());
+        $('#join-party-btn-2').click();
+        if (window.legendmod) window.legendmod.gameMode = ':party';
+        return (window.realmode = ':party');
+    }
+
+    /** @param {string} message2 */
+    function connectto(message2: string) {
+        $('#server-token').val(message2);
+        $('#server-join').click();
+        setTimeout(function () {
+            if ($('#server-token').val() != message2) toastr.error(xT('lmx.ex.serverNotAvailable'));
+        }, 1500);
+    }
+
+    /** @param {string} message2 */
+    function connectto1a(message2: string) {
+        $('#server-ws').val('wss://' + message2);
+        $('#server-connect').click();
+        setTimeout(function () {
+            if ($('#server-token').val() != $('#searchInput').val()) toastr.error(xT('lmx.ex.serverNotAvailable'));
+        }, 1500);
+    }
+
+    /** @param {string} message3 */
+    function connectto2(message3: string) {
+        if (_lmSelectHasValue('#region', message3)) $('#region').val(message3);
+    }
+
+    /** @param {string} message4 */
+    function connectto3(message4: string) {
+        if (_lmSelectHasValue('#gamemode', message4)) $('#gamemode').val(message4);
+    }
+
+    function LegendModServerConnect() { }
+
+    LM.server.enableshortcuts     = enableshortcuts;
+    LM.server.selectHasValue      = _lmSelectHasValue;
+    LM.server.whenServerTokenReady = whenServerTokenReady;
+    LM.server.cancelAddressWaits  = cancelAddressWaits;
+    LM.server.adres               = adres;
+    LM.server.serverBox           = LMserverbox;
+    LM.server.urlIpWhenOpened     = urlIpWhenOpened;
+    LM.server.play                = play;
+    LM.server.changeServer        = changeServer;
+    LM.server.searchHandler       = searchHandler;
+    LM.server.connectTo           = connectto;
+
+    /** @type {Record<string, (...args: never[]) => unknown>} */
+    var globals: Record<string, (...args: never[]) => unknown> = {
+        enableshortcuts: enableshortcuts,
+        _lmSelectHasValue: _lmSelectHasValue,
+        whenServerTokenReady: whenServerTokenReady,
+        adres: adres,
+        LMserverbox: LMserverbox,
+        urlIpWhenOpened: urlIpWhenOpened,
+        play: play,
+        changeServer: changeServer,
+        validateNum: validateNum,
+        isValidIpAndPort: isValidIpAndPort,
+        joinToken: joinToken,
+        searchHandler: searchHandler,
+        _lmSearchSipHandler: _lmSearchSipHandler,
+        searchTKHandler: searchTKHandler,
+        realmodereturn: realmodereturn,
+        realmodereturnfromStart: realmodereturnfromStart,
+        searchIPHandler: searchIPHandler,
+        findIP: findIP,
+        foundName: foundName,
+        foundNames: foundNames,
+        searchPlayer: searchPlayer,
+        joinpartyfromconnect: joinpartyfromconnect,
+        connectto: connectto,
+        connectto1a: connectto1a,
+        connectto2: connectto2,
+        connectto3: connectto3,
+        LegendModServerConnect: LegendModServerConnect
+    };
+    Object.keys(globals).forEach(function (name) {
+        if (typeof window[name] !== 'function') window[name] = globals[name];
+    });
+})();

@@ -1,0 +1,663 @@
+// @ts-check
+/* shop-modal.js — Main SpecialDeals shop modal, CSS injection, tabs & dialog bindings.
+ *
+ * Extracted from skinsAndDeals.js (`SpecialDeals` + top-level shop bootstrap).
+ *
+ * Exposes on LM.shop and window:
+ *   SpecialDeals(defaultTab)
+ *   closeSpecialShopModal()
+ *   LM.shop.bootstrap()
+ */
+(function () {
+    'use strict';
+    if (window._lmShopModalLoaded) return;
+    window._lmShopModalLoaded = true;
+
+    /* window.LM as this area sees it (types/shop.d.ts LmShopModules): the namespace below is made here, the
+     * theme/ui/auth/utils owners load before this file in every loader list that has it */
+    var LM = /** @type {LmShopModules} */ ((window.LM = window.LM || {}) as LmShopModules);
+    LM.shop = LM.shop || {};
+
+    /** @param {string} key @param {LmShopI18nVars} [vars] @returns {string} */
+    function _t(key: string, vars?: LmShopI18nVars): string {
+        return typeof window._lmsdT === 'function' ? window._lmsdT(key, vars) : String(key);
+    }
+
+    /** @param {string} key @param {LmShopI18nVars} [vars] @returns {string} */
+    function _e(key: string, vars?: LmShopI18nVars): string {
+        return typeof window._lmsdE === 'function' ? window._lmsdE(key, vars) : _t(key, vars);
+    }
+
+    /** @param {string} key @param {LmShopI18nVars} [vars] @returns {string} */
+    function _span(key: string, vars?: LmShopI18nVars): string {
+        return typeof window.lmShopSpan === 'function' ? window.lmShopSpan(key, vars) : _e(key, vars);
+    }
+
+    /** @param {string} attr @param {string} key @returns {string} */
+    function _attr(attr: string, key: string): string {
+        return typeof window.lmShopAttr === 'function' ? window.lmShopAttr(attr, key) : ' ' + attr + '="' + _e(key) + '"';
+    }
+
+    /* plain text for HTML (text or a quoted attribute value; html-escape.js loads before shop-modal.js) */
+    var _h = LM.utils.escapeHtml;
+
+    /** @param {string} tag @param {string} key @param {LmShopI18nVars} [vars] @param {boolean} [html] @returns {string} */
+    function _msg(tag: string, key: string, vars?: LmShopI18nVars, html?: boolean): string {
+        return typeof window.lmShopMsg === 'function' ? window.lmShopMsg(tag, key, vars, html) : _t(key, vars);
+    }
+
+    /** @returns {LmShopTheme} */
+    function _theme(): LmShopTheme {
+        return typeof window.getShopTheme === 'function'
+            ? window.getShopTheme()
+            : {
+                mc: '#01d9cc', pc: '#00243e', pc2: '#002f52',
+                tc: '#ffffff', tc2: '#8096a7', b1: '#018cf6',
+                b1h: '#0176ce', b2: '#00b9e8', b3: '#8d5fe6',
+                b4: '#bf00aa', b4h: '#a80096', btc: '#ffffff'
+            };
+    }
+
+    /** @param {LmShopTheme} t */
+    function injectShopStyles(t: LmShopTheme) {
+        var prev = document.getElementById('skinShopStyles');
+        if (prev) prev.remove();
+
+        var styleEl = document.createElement('style');
+        styleEl.id = 'skinShopStyles';
+        styleEl.textContent = [
+            '#specialShopModal .modal-content { background: ' + t.pc + ' !important; color: ' + t.tc + ' !important; border: 1px solid ' + t.pc2 + ' !important; border-top: 3px solid ' + t.mc + ' !important; border-radius:var(--lm-radius,6px) !important; box-shadow: 0 8px 32px rgba(0,0,0,0.5) !important; resize: both; overflow: hidden; min-width: 340px; min-height: 300px; }', // i18n-ok: CSS
+            '#specialShopModal .modal-header { border-bottom: 1px solid ' + t.pc2 + '; min-height: 0; padding: 10px 52px 8px; text-align: center; position: relative; background: linear-gradient(180deg, ' + t.pc2 + ' 0%, ' + t.pc + ' 100%); }', // i18n-ok: CSS
+            '#CloseSpecialDeals { position: absolute; top: 6px; right: 10px; float: none; margin: 0 !important; z-index: 1050; opacity: 1; color: ' + t.tc2 + ' !important; font-size: 18px; line-height: 1; cursor: pointer; padding: 0; border: none; background: rgba(255,255,255,.05); transition: all 0.2s; outline: none; min-width: 28px; min-height: 28px; display: flex; align-items: center; justify-content: center; border-radius:var(--lm-radius,6px); font-weight: 400; }', // i18n-ok: CSS
+            '#CloseSpecialDeals:hover { color: ' + t.tc + ' !important; background: rgba(255,255,255,.12); }', // i18n-ok: CSS
+            '#FAQSpecialDeals { position: absolute; top: 6px; left: 10px; float: none; margin: 0 !important; min-width: 28px; min-height: 28px; display: flex; align-items: center; justify-content: center; border-radius:var(--lm-radius,6px); background: rgba(255,255,255,.05) !important; font-size: 14px !important; z-index: 1050; opacity: 0.85; color: ' + t.mc + ' !important; font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 8px; border: none; transition: all 0.2s; outline: none; }', // i18n-ok: CSS
+            '#FAQSpecialDeals:hover { opacity: 1; color: ' + t.mc + ' !important; transform: scale(1.15); filter: brightness(1.3); }', // i18n-ok: CSS
+            '#specialShopModal .shop-tabs { display: flex; border-bottom: 2px solid ' + t.pc2 + '; margin: 0 -15px; padding: 0 15px; background: rgba(0,0,0,0.2); }',
+            '#specialShopModal .shop-tab { flex: 1; text-align: center; padding: 10px 0; cursor: pointer; font-family: "Roboto Condensed", sans-serif; font-size: 14px; font-weight: 700; color: ' + t.tc2 + ' !important; border-bottom: 3px solid transparent; transition: all 0.2s; text-transform: uppercase; letter-spacing: 1px; }',
+            '#specialShopModal .shop-tab:hover { color: ' + t.mc + ' !important; background: rgba(0,0,0,0.15); }',
+            '#specialShopModal .shop-tab.active { color: ' + t.mc + ' !important; border-bottom-color: ' + t.mc + ' !important; background: rgba(0,0,0,0.1); }',
+            '#specialShopModal .tab-pane { display: none; }',
+            '#specialShopModal .tab-pane.active { display: block; }',
+            '.active-skin-banner { display: flex; align-items: center; background: ' + t.pc2 + '; border: 1px solid ' + t.mc + '; border-radius:var(--lm-radius,6px); padding: 8px 12px; margin-bottom: 10px; }',
+            '.active-skin-banner img { width: 44px; height: 44px; border-radius: 50%; margin-right: 12px; border: 2px solid ' + t.mc + '; object-fit: cover; background: ' + t.pc + '; }',
+            '.active-skin-banner .info { flex: 1; }',
+            '.active-skin-banner .info .title { font-size: 10px; color: ' + t.mc + '; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px; }',
+            '.active-skin-banner .info .name { font-size: 14px; font-weight: 700; color: ' + t.tc + '; font-family: "Roboto Condensed", sans-serif; }',
+            '.active-skin-banner .unequip-btn { background: rgba(255,87,34,0.2); border: 1px solid ' + t.b4 + '; color: ' + t.b4 + '; padding: 4px 10px; font-size: 11px; font-weight: 700; border-radius:var(--lm-radius,6px); cursor: pointer; }',
+            '.active-skin-banner .unequip-btn:hover { background: ' + t.b4 + '; color: ' + t.btc + '; }',
+            '#skinSearchBar { width: 100%; padding: 8px 12px; margin-bottom: 10px; border: 1px solid ' + t.pc2 + '; border-radius:var(--lm-radius-s,4px); background: rgba(0,0,0,0.4); color: ' + t.tc + '; font-size: 14px; outline: none; box-sizing: border-box; }',
+            '#skinSearchBar:focus { border-color: ' + t.mc + '; box-shadow: 0 0 5px ' + t.mc + '44; }',
+            '#skinSearchBar::placeholder { color: ' + t.tc2 + '; }',
+            '.skin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-height: 50vh; overflow-y: auto; padding: 4px; }',
+            '.skin-grid::-webkit-scrollbar { width: 6px; }',
+            '#specialShopModal .modal-content { max-height: calc(100vh - 16px); overflow-y: auto; min-width: min(340px, 100%); }',
+            '.skin-grid { max-height: min(50vh, max(160px, calc(100vh - 400px))); }',
+            '@media (max-width: 480px) { .skin-filter-bar { flex-wrap: wrap; } .skin-filter-btn { white-space: normal; min-width: 0; } .shop-tab { letter-spacing: 0; font-size: 12px; } }',
+            '.skin-grid::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); border-radius:var(--lm-radius-s,4px); }',
+            '.skin-grid::-webkit-scrollbar-thumb { background: ' + t.pc2 + '; border-radius:var(--lm-radius-s,4px); }',
+            '.skin-grid::-webkit-scrollbar-thumb:hover { background: ' + t.tc2 + '; }',
+            '.skin-card { position: relative; background: rgba(0,0,0,0.3); border: 2px solid rgba(255,255,255,0.1); border-radius:var(--lm-radius,6px); padding: 6px; text-align: center; cursor: pointer; transition: all 0.2s; overflow: hidden; height: 115px; box-sizing: border-box; }',
+            '.skin-card:hover { border-color: ' + t.mc + '; transform: translateY(-2px); box-shadow: 0 4px 12px ' + t.mc + '33; }',
+            '.skin-card.equipped { border-color: ' + t.b2 + ' !important; background: ' + t.b2 + '1e !important; box-shadow: 0 0 10px ' + t.b2 + '4d !important; }',
+            '.skin-card.owned-card { border-color: ' + t.b3 + '66; background: ' + t.b3 + '0f; }',
+            '.skin-card .equipped-badge { position: absolute; top: 4px; left: 4px; background: ' + t.b2 + '; color: #000; font-size: 8px; font-weight: 800; padding: 1px 5px; border-radius:var(--lm-radius,6px); text-transform: uppercase; z-index: 3; box-shadow: 0 1px 3px rgba(0,0,0,0.4); }',
+            '.skin-card .owned-badge { position: absolute; top: 4px; left: 4px; background: ' + t.b3 + '; color: #000; font-size: 8px; font-weight: 800; padding: 1px 5px; border-radius:var(--lm-radius,6px); text-transform: uppercase; z-index: 3; box-shadow: 0 1px 3px rgba(0,0,0,0.4); }',
+            '.skin-card .skin-cell-wrap { position: relative; width: 64px; height: 64px; margin: 2px auto; }',
+            '.skin-card .skin-color { width: 64px; height: 64px; border-radius: 50%; position: absolute; top: 0; left: 0; border: 2px solid rgba(255,255,255,0.15); box-shadow: inset 0 0 10px rgba(0,0,0,0.3); }',
+            '.skin-card img { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; display: block; position: absolute; top: 2px; left: 2px; z-index: 1; }',
+            '.skin-card .skin-name { font-size: 10px; color: ' + t.tc2 + '; font-family: "Roboto Condensed", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }',
+            '.skin-card .skin-price-tag { font-size: 10px; font-weight: 800; font-family: "Roboto Condensed", sans-serif; margin-top: 1px; text-align: center; }',
+            '.skin-card:hover .skin-name { color: ' + t.tc + '; }',
+            '.skin-card-actions { position: absolute; bottom: 0; left: 0; right: 0; display: flex; opacity: 0; transition: opacity 0.2s; }',
+            '.skin-card:hover .skin-card-actions, .skin-card.equipped .skin-card-actions { opacity: 1; }',
+            /* touch screens have no hover: the buttons stay tappable, so they are shown (a tap on an unseen Delete asked to delete the skin) */
+            '@media (hover: none) { .skin-card-actions { opacity: 1; } }',
+            '.skin-btn-equip { flex: 1; background: ' + t.b1 + '; color: ' + t.btc + '; border: none; padding: 4px 0; font-size: 10px; font-weight: 700; font-family: "Roboto Condensed", sans-serif; cursor: pointer; text-transform: uppercase; }',
+            '.skin-card.equipped .skin-btn-equip { background: ' + t.b2 + '; color: #000; }',
+            '.skin-btn-buy { flex: 1; background: ' + t.b3 + '; color: ' + t.btc + '; border: none; padding: 4px 0; font-size: 10px; font-weight: 700; font-family: "Roboto Condensed", sans-serif; cursor: pointer; text-transform: uppercase; }',
+            '.skin-btn-buy:hover { background: ' + t.b3 + '; filter: brightness(1.2); }',
+            '.skin-btn-owned { flex: 1; background: ' + t.b3 + '33; color: ' + t.b3 + '; border: none; padding: 4px 0; font-size: 10px; font-weight: 700; font-family: "Roboto Condensed", sans-serif; cursor: default; text-transform: uppercase; }',
+            '.skin-stats { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding: 6px 0; border-top: 1px solid ' + t.pc2 + '; font-size: 12px; color: ' + t.tc2 + '; font-family: "Roboto Condensed", sans-serif; }',
+            '.skin-stats span { color: ' + t.mc + '; font-weight: 700; }',
+            '.skin-load-more { width: 100%; padding: 8px; margin-top: 8px; background: ' + t.b1 + '26; border: 1px solid ' + t.b1 + '4d; border-radius:var(--lm-radius-s,4px); color: ' + t.b1 + '; font-family: "Roboto Condensed", sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; text-transform: uppercase; transition: all 0.2s; }',
+            '.skin-load-more:hover { background: ' + t.b1 + '40; color: ' + t.mc + '; }',
+            '#specialShopModal input.form-control, #specialShopModal select.form-control { background: ' + t.pc2 + ' !important; color: ' + t.tc + ' !important; border: 1px solid ' + t.pc2 + ' !important; }',
+            '#specialShopModal #buy_starterpack { background: rgba(0,0,0,0.3); border: 1px solid ' + t.pc2 + '; border-left: 4px solid ' + t.mc + '; padding: 10px; border-radius:var(--lm-radius,6px); color: ' + t.tc + '; }',
+            '#specialShopModal #buy_starterpack:hover { background: ' + t.mc + '26; border-color: ' + t.mc + '; }',
+            '#specialShopModal #buy_starterpack h4, #specialShopModal #buy_starterpack h5 { color: ' + t.mc + '; }',
+            '#specialShopModal #buy_starterpack:hover h4 { color: ' + t.mc + '; filter: brightness(1.3); }',
+            '.skin-grid-loading { grid-column: 1/-1; text-align: center; padding: 40px; color: ' + t.tc2 + '; font-size: 13px; }',
+            '.skin-grid-loading .spinner { display: inline-block; width: 28px; height: 28px; border: 3px solid ' + t.mc + '4d; border-top-color: ' + t.mc + '; border-radius: 50%; animation: skinSpin 0.8s linear infinite; margin-bottom: 8px; }',
+            '@keyframes skinSpin { to { transform: rotate(360deg); } }',
+            '.upload-drop-zone { border: 2px dashed ' + t.pc2 + '; border-radius:var(--lm-radius,6px); padding: 8px; margin-bottom: 8px; transition: all 0.2s; background: rgba(0,0,0,0.2); }',
+            '.upload-drop-zone.drag-over { border-color: ' + t.mc + '; background: ' + t.mc + '14; }',
+            '.upload-clear-btn { background: ' + t.b4 + '33; border: 1px solid ' + t.b4 + '; color: ' + t.b4 + '; padding: 3px 12px; font-size: 10px; font-weight: 700; border-radius:var(--lm-radius-s,4px); cursor: pointer; margin-top: 6px; }',
+            '.upload-clear-btn:hover { background: ' + t.b4 + '; color: ' + t.btc + '; }',
+            '.deal-card:hover { border-color: ' + t.mc + ' !important; background: ' + t.mc + '14 !important; }',
+            '.deal-buy-btn:hover { background: ' + t.b1h + ' !important; transform: scale(1.05); }',
+            '#dealsGrid::-webkit-scrollbar { width: 6px; }',
+            '#dealsGrid::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); border-radius:var(--lm-radius,6px); }',
+            '#dealsGrid::-webkit-scrollbar-thumb { background: ' + t.pc2 + '; border-radius:var(--lm-radius,6px); }',
+            '#dealsGrid::-webkit-scrollbar-thumb:hover { background: ' + t.tc2 + '; }',
+            '#claimFreeCoinsBtn:hover { background: ' + t.b2 + ' !important; transform: scale(1.05); }'
+        ].join('\n');
+        document.head.appendChild(styleEl);
+    }
+
+    function closeSpecialShopModal() {
+        if (window._shopLoginCheckInterval) {
+            clearInterval(window._shopLoginCheckInterval);
+            window._shopLoginCheckInterval = null;
+        }
+        if (window._skinSearchTimer) {
+            clearTimeout(window._skinSearchTimer);
+            window._skinSearchTimer = null;
+        }
+        if (typeof window._lmStopPromoRefresh === 'function') {
+            window._lmStopPromoRefresh();
+        } else if (LM.shop && typeof LM.shop._lmStopPromoRefresh === 'function') {
+            LM.shop._lmStopPromoRefresh();
+        }
+
+        var modal = document.getElementById('specialShopModal');
+        if (modal) {
+            var activeElement = document.activeElement;
+            if (activeElement && modal.contains(activeElement)) {
+                /** @type {HTMLElement} */ ((activeElement) as HTMLElement).blur(); /* a focused element of the modal (HTML or SVG, both have blur) */
+            }
+        }
+
+        $('#specialShopModal').hide().removeClass('in').attr('aria-hidden', 'true');
+        $('body').removeClass('modal-open');
+
+        var focusTarget = document.getElementById('lm-special-deals-btn') ||
+                          document.getElementById('SpecialDealsBtn') ||
+                          document.body;
+        if (focusTarget && typeof focusTarget.focus === 'function') {
+            focusTarget.focus({ preventScroll: true });
+        }
+    }
+
+    /** @param {string} [defaultTab] skins (default), upload or deals @returns {false | void} false: the room has the shop off */
+    function SpecialDeals(defaultTab?: string): false | void {
+        if (window._lmRoomShopOff && window._lmRoomShopOff()) {
+            window._pendingShopTab = null;
+            return false;
+        }
+        if (!defaultTab && window._pendingShopTab) {
+            defaultTab = window._pendingShopTab;
+        }
+        window._pendingShopTab = null;
+        defaultTab = defaultTab || 'skins';
+
+        var existingShopModal = document.getElementById('specialShopModal');
+        if (existingShopModal) {
+            $('#specialShopModal').show().addClass('in').attr('aria-hidden', 'false');
+            $('body').addClass('modal-open');
+            if (typeof window.startShopLoginSync === 'function') {
+                window.startShopLoginSync();
+            } else if (typeof window.updateShopLoginState === 'function') {
+                window.updateShopLoginState();
+            }
+            var requestedTab = $('#specialShopModal .shop-tab[data-tab="' + defaultTab + '"]');
+            if (requestedTab.length) requestedTab.trigger('click');
+            if (typeof window._lmStartPromoRefresh === 'function') window._lmStartPromoRefresh();
+            return;
+        }
+
+        if (window._shopLoginCheckInterval) {
+            clearInterval(window._shopLoginCheckInterval);
+            window._shopLoginCheckInterval = null;
+        }
+
+        window._skinShopBuilt = false;
+        window._dealsShopBuilt = false;
+
+        /* a new modal has an empty upload canvas: drop an image encoded in the old one (another account's,
+         * after a logout or server switch) and any encoding still running, so Upload & Buy stays off */
+        window._lmSkinEncodeJobId = (window._lmSkinEncodeJobId || 0) + 1;
+        if (typeof LM.shop.setProcessedSkinBuffer === 'function') LM.shop.setProcessedSkinBuffer(null);
+
+        /* Account credentials must come from the live login, never storage. */
+
+        if (!window.agarioEncodedUID) {
+            if (window.toastr) {
+                toastr.warning(_msg('shop', 'lmx.sd.uidNotReady'));
+            }
+            return;
+        }
+
+        var t = _theme();
+        injectShopStyles(t);
+
+        var isDeals = (defaultTab === 'deals');
+        var isUpload = (defaultTab === 'upload');
+        var isSkins = (!isDeals && !isUpload);
+
+        var initialTabTitle = isDeals
+            ? '<i class="fa fa-briefcase"></i> ' + _span('lmx.sd.titleDeals')
+            : (isUpload
+                ? '<i class="fa fa-upload"></i> ' + _span('lmx.sd.tabUpload')
+                : '<i class="fa fa-paint-brush"></i> ' + _span('lmx.sd.tabSkins'));
+
+        $('#helloContainer').after(
+            '<div class="modal fade in" id="specialShopModal" aria-hidden="false" style="display: block;">' +
+            '<div class="modal-backdrop fade in"></div>' +
+            '<div class="modal-dialog" style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 560px; max-width: 90vw; margin: 0;">' +
+            '<div class="modal-content">' +
+
+            '<div id="CloseSpecialDeals2" class="modal-header">' +
+            '<button id="CloseSpecialDeals" type="button" class="close"' + _attr('title', 'close') + ' onclick="window.closeSpecialShopModal(); return false;"><span aria-hidden="true">&times;</span><span class="sr-only" data-i18n="close">' + _e('close') + '</span></button>' +
+            '<button id="FAQSpecialDeals" type="button" class="close"' + _attr('title', 'lmx.sd.helpFaq') + '><span aria-hidden="true"><b>?</b></span><span class="sr-only" data-i18n="help">' + _e('help') + '</span></button>' +
+            '<h4 class="modal-title" style="font-weight: 700; color: ' + t.mc + '; font-size: 16px; letter-spacing: 1px; text-transform: uppercase;">' + initialTabTitle + '</h4>' +
+            '</div>' +
+
+            '<div class="shop-tabs">' +
+            '<div class="' + (isSkins ? 'shop-tab active' : 'shop-tab') + '" data-tab="skins"><i class="fa fa-paint-brush"></i> ' + _span('lmx.sd.tabSkins') + '</div>' +
+            '<div class="' + (isUpload ? 'shop-tab active' : 'shop-tab') + '" data-tab="upload"><i class="fa fa-upload"></i> ' + _span('lmx.sd.tabUpload') + '</div>' +
+            '<div class="' + (isDeals ? 'shop-tab active' : 'shop-tab') + '" data-tab="deals"><i class="fa fa-briefcase"></i> ' + _span('lmx.sd.tabDeals') + '</div>' +
+            '</div>' +
+
+            '<div class="' + (isSkins ? 'tab-pane active' : 'tab-pane') + '" id="tab-skins">' +
+                '<div class="modal-body">' +
+                '<div class="active-skin-banner" id="activeSkinBanner">' +
+                '<img id="activeSkinImg" src=""' + _attr('alt', 'lmx.sd.activeSkin') + ' onerror="this.src=\'https://www.legendmod.ml/LMexpress/assets/icons/icondeal2.png\'">' +
+                '<div class="info">' +
+                '<div class="title">&#x2714; ' + _span('lmx.sd.equipped') + '</div>' +
+                '<div class="name" id="activeSkinName">' + _e('lmx.sd.noneDefault') + '</div>' +
+                '</div>' +
+                '<button class="unequip-btn" id="unequipSkinBtn" onclick="unequipSkin();">' + _span('lmx.sd.unequip') + '</button>' +
+                '</div>' +
+                '<div class="skin-filter-bar" style="display: flex; gap: 6px; margin-bottom: 10px;">' +
+                '<button class="btn btn-xs skin-filter-btn active" data-filter="all" style="flex: 1; background: ' + t.b1 + '; color: ' + t.btc + '; font-weight: 700; border: none; padding: 6px 0; border-radius:var(--lm-radius-s,4px);">' + _e('lmx.sd.allSkinsN', ['955+']) + '</button>' +
+                '<button class="btn btn-xs skin-filter-btn" data-filter="owned" style="flex: 1; background: rgba(255,255,255,0.1); color: ' + t.tc2 + '; font-weight: 700; border: 1px solid ' + t.pc2 + '; padding: 6px 0; border-radius:var(--lm-radius-s,4px);">&#x2B50; ' + _e('lmx.sd.ownedSkins') + '</button>' +
+                '<button class="btn btn-xs skin-filter-btn" data-filter="new"' + _attr('title', 'lmx.sd.newSkinsTip') + ' style="flex: 1; background: rgba(255,255,255,0.1); color: ' + t.tc2 + '; font-weight: 700; border: 1px solid ' + t.pc2 + '; padding: 6px 0; border-radius:var(--lm-radius-s,4px);">&#x1F195; ' + _e('lmx.sd.newSkins') + '</button>' +
+                '<button class="btn btn-xs" id="checkForOffersBtn" onclick="window._lmCheckForOffersManual()"' + _attr('title', 'lmx.sd.offersTip') + ' style="flex: 0 0 auto; background: #ff9800; color: #fff; font-weight: 700; border: none; padding: 6px 10px; border-radius:var(--lm-radius-s,4px); font-size: 11px; cursor: pointer;">&#x1F514; ' + _span('lmx.sd.offers') + '</button>' +
+                '</div>' +
+                '<input type="text" id="skinSearchBar" placeholder="&#x1F50D; ' + _e('lmx.sd.search') + '">' +
+                '<div class="skin-grid" id="skinGrid"></div>' +
+                '<div class="skin-stats">' + _e('lmx.sd.statsLine', ['\u0001', '\u0002']).replace('\u0001', '<span id="skinCount">0</span>').replace('\u0002', '<span id="skinTotal">0</span>') + '</div>' +
+                '<button type="button" class="skin-load-more" id="skinLoadMore" style="display:none;">' + _e('lmx.sd.more') + '</button>' +
+                '</div>' +
+            '</div>' +
+
+            '<div class="' + (isUpload ? 'tab-pane active' : 'tab-pane') + '" id="tab-upload">' +
+                '<div class="modal-body" style="text-align: center;">' +
+                '<h5 style="color: ' + t.mc + '; font-weight: 700; margin-top: 0;">' + _span('lmx.sd.uploadTitle') + '</h5>' +
+                '<div id="userDnaBalanceDisplay" style="font-size: 12px; color: ' + t.mc + '; font-weight: 700; margin-bottom: 8px; background: rgba(0,0,0,0.3); display: inline-block; padding: 3px 10px; border-radius:var(--lm-radius,6px); border: 1px solid ' + t.mc + '4d;">🧬 ' + _span('lmx.sd.dnaLabel') + ' <span id="dnaCountModal">0</span> &nbsp;|&nbsp; 💰 ' + _span('lmx.sd.coinsLabel') + ' <span id="coinsCountModal">0</span></div>' +
+                '<div class="upload-drop-zone" id="uploadDropZone">' +
+                '<p style="color: ' + t.tc2 + '; font-size: 11px; margin-bottom: 12px;">' + _span('lmx.sd.uploadInfo') + '</p>' +
+                '<div style="display: flex; gap: 8px; margin-bottom: 12px; max-width: 360px; margin-left: auto; margin-right: auto;">' +
+                '<input id="legendSkinNameModal" class="form-control"' + _attr('placeholder', 'lmx.sd.skinNamePh') + ' style="width: 70%;" maxlength="15" required aria-required="true" autocomplete="off">' +
+                '<div class="input-group legendSkinColor-picker" style="width: 30%;">' +
+                '<input id="legendSkinColorModal" type="hidden" value="#FFFF00">' +
+                '<span class="input-group-addon" style="cursor:pointer; background: ' + t.pc + '; border: 1px solid ' + t.pc2 + '; border-radius:var(--lm-radius-s,4px);"><i style="background-color: #FFFF00;"></i></span>' +
+                '</div>' +
+                '</div>' +
+                '<div style="text-align: center; margin-bottom: 12px;">' +
+                '<canvas id="legendCanvasModal" width="512" height="512" style="width: 140px; height: 140px; border-radius: 50%; border: 3px solid ' + t.mc + '; background-color: #000; box-shadow: 0 0 12px ' + t.mc + '4d;"></canvas>' +
+                '</div>' +
+                '<label for="legendUploadInputModal" class="btn" id="legendChooseFileBtn" style="background: ' + t.b2 + '; color: ' + t.btc + '; margin-bottom: 8px; width: 220px; font-weight: 800; font-size: 12px; border: none; border-radius:var(--lm-radius,6px); padding: 8px 16px; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: all 0.2s; display: inline-block;">&#x1F4C2; ' + _span('lmx.sd.chooseFile') + '</label>' +
+                '<input type="file" id="legendUploadInputModal" accept="image/*" style="display:none;" />' +
+                '<div style="display: flex; gap: 4px; max-width: 320px; margin: 0 auto 8px; align-items: center;">' +
+                '<input type="text" id="legendSkinUrlInput" class="form-control"' + _attr('placeholder', 'lmx.sd.urlPh') + ' style="flex: 1; height: 32px; font-size: 11px; border: 1px solid ' + t.pc2 + '; background: rgba(0,0,0,0.3); color: ' + t.tc + ';">' +
+                '<button id="legendLoadUrlBtn" class="btn" style="background: ' + t.b2 + '; color: ' + t.btc + '; font-weight: 800; font-size: 11px; border: none; border-radius:var(--lm-radius,6px); padding: 6px 14px; white-space: nowrap; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: all 0.2s;">' + _span('lmx.sd.load') + '</button>' +
+                '</div>' +
+                '<button id="legendSaveBtnModal" class="btn" disabled style="background: ' + t.b2 + '; color: ' + t.btc + '; width: 220px; font-weight: 800; font-size: 12px; border: none; border-radius:var(--lm-radius,6px); padding: 8px 16px; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: all 0.2s;">' + (typeof window.getSkinUploadButtonLabel === 'function' ? _h(window.getSkinUploadButtonLabel()) : _e('lmx.sd.uploadBuy')) + '</button>' +
+                '<br><button id="legendClearBtn" class="upload-clear-btn" style="display:none;">&#x2716; ' + _span('lmx.sd.clearImage') + '</button>' +
+                '<div id="legendStatusModal" style="font-size: 11px; margin-top: 6px; color: ' + t.tc2 + ';">' + _e('lmx.sd.uploadHint') + '</div>' +
+                '</div>' +
+                '</div>' +
+            '</div>' +
+
+            '<div class="' + (isDeals ? 'tab-pane active' : 'tab-pane') + '" id="tab-deals">' +
+                '<div class="modal-body">' +
+                '<div id="dealsBalanceBar" style="font-size: 12px; color: ' + t.mc + '; font-weight: 700; margin-bottom: 10px; background: rgba(0,0,0,0.3); text-align: center; padding: 5px 12px; border-radius:var(--lm-radius,6px); border: 1px solid ' + t.mc + '4d;">' +
+                '🧬 ' + _span('lmx.sd.dnaLabel') + ' <span id="dealsDnaCount">0</span> &nbsp;|&nbsp; 💰 ' + _span('lmx.sd.coinsLabel') + ' <span id="dealsCoinsCount">0</span></div>' +
+                '<div id="dealsGrid" style="max-height: 260px; overflow-y: auto; margin-bottom: 10px;"></div>' +
+                '<details style="margin-top: 8px; border-top: 1px solid ' + t.pc2 + '; padding-top: 8px;">' +
+                '<summary style="cursor: pointer; color: ' + t.tc2 + '; font-size: 12px; font-weight: 700;">⚙️ ' + _span('lmx.sd.advanced') + '</summary>' +
+                '<div style="margin-top: 8px;">' +
+                '<input type="text" class="form-control" id="agario_uid_input"' + _attr('placeholder', 'lmx.sd.encodedUid') + ' style="width: 85%; display: inline-block; margin-bottom: 6px;">' +
+                '<div class="custom-checkbox" style="display: inline-block; margin-left: 10px; vertical-align: sub;"> ' + _span('lmx.sd.friendUid') + ' <input id="checkBoxLockUID" type="checkbox" style="width: 20px; height: 20px"><label for="cb1"></label></div>' +
+                '<div style="display: flex; gap: 6px; margin-bottom: 6px;">' +
+                '<select id="BuyDealCurrency" class="form-control" style="width: 25%;"><option value="USD">USD</option><option value="EUR">EUR</option></select>' +
+                '<select id="ss-select-agarVersionDestinations" class="form-control" style="width: 35%;"></select>' +
+                '<span style="color: ' + t.tc2 + '; font-size: 11px; line-height: 34px;">' + Premadeletter117 + '</span>' +
+                '</div>' +
+                '<input type="text" class="form-control" id="GameConfigurationUrl" value="' + _h(window.MiniclipConfigDestination) + '" placeholder="GameConfiguration.json URL" style="width: 100%; margin-bottom: 6px;">' + // i18n-ok: JSON key
+                '<p class="alert-warning text-center" style="font-size: 11px; padding: 6px; border-radius:var(--lm-radius-s,4px);">' + Premadeletter116 + '<br>UID: <span class="alert-success" id="exp-uid" style="font-size: 2px;">' + _h(window.agarioEncodedUID) + '</span> <font color="red" onclick=copy(window.agarioEncodedUID);><b><u>' + Premadeletter114 + '</u></b></font></p>' + // i18n-ok: "UID" is the same technical term in every language
+                '</div>' +
+                '</details>' +
+                '</div>' +
+            '</div>' +
+
+            '</div></div></div>'
+        );
+
+        $('#agario_uid_input').val(window.agarioEncodedUID);
+
+        $('.legendSkinColor-picker').colorpicker({ format: 'hex' }).on('changeColor.colorpicker', /** @param {{ color: { toHex(): string } }} e the colorpicker event */ function (e: { color: { toHex(): string } }) {
+            $('#legendSkinColorModal').val(e.color.toHex());
+            $('#legendCanvasModal').css('border-color', e.color.toHex());
+        });
+
+        if (typeof window.LoadGameConfiguration === 'function') {
+            window.LoadGameConfiguration();
+        }
+
+        var $dlg = $('#specialShopModal .modal-dialog');
+        if ($.fn.draggable) {
+            $dlg.draggable({
+                handle: '.modal-header',
+                cancel: '.close, button, a',
+                containment: 'window',
+                start: /** @this {HTMLElement} @param {Event} event @param {{ position: { top: number, left: number } }} ui jQuery UI's drag state */ function (this: HTMLElement, event: Event, ui: { position: { top: number, left: number } }) {
+                    var el = $(this);
+                    if (el.css('transform') && el.css('transform') !== 'none') {
+                        var rect = el[0].getBoundingClientRect();
+                        el.css({ top: rect.top + 'px', left: rect.left + 'px', transform: 'none' });
+                        ui.position.top = rect.top;
+                        ui.position.left = rect.left;
+                    }
+                }
+            });
+        }
+        if ($.fn.resizable) {
+            $dlg.resizable({
+                minWidth: 340,
+                minHeight: 300,
+                maxWidth: Math.min(window.innerWidth - 40, 900),
+                maxHeight: window.innerHeight - 40,
+                handles: 'se',
+                start: function () {
+                    var el = $(this);
+                    if (el.css('transform') && el.css('transform') !== 'none') {
+                        var rect = el[0].getBoundingClientRect();
+                        el.css({ top: rect.top + 'px', left: rect.left + 'px', transform: 'none' });
+                    }
+                }
+            });
+        }
+
+        if (window.GameConfiguration && window.GameConfiguration.gameConfig) {
+            try { if (typeof window.populateLibConfig === 'function') window.populateLibConfig(); } catch (e) { console.warn('[Shop] populateLibConfig error:', e); }
+        } else {
+            setTimeout(function () {
+                try { if (typeof window.populateLibConfig === 'function') window.populateLibConfig(); } catch (e) { console.warn('[Shop] populateLibConfig error:', e); }
+            }, 800);
+        }
+
+        if (typeof window.startShopLoginSync === 'function') {
+            window.startShopLoginSync();
+        }
+
+        $('#specialShopModal').on('hidden.bs.modal', function () {
+            if (window._shopLoginCheckInterval) {
+                clearInterval(window._shopLoginCheckInterval);
+                window._shopLoginCheckInterval = null;
+            }
+        });
+
+        if (typeof LM.shop.bindShopUploaderEvents === 'function') {
+            LM.shop.bindShopUploaderEvents();
+        }
+
+        $(document).off('click', '#specialShopModal .shop-tab').on('click', '#specialShopModal .shop-tab', /** @this {HTMLElement} @param {Event} e */ function (this: HTMLElement, e: Event) {
+            e.preventDefault();
+            e.stopPropagation();
+            var tab = $(this).attr('data-tab') || $(this).data('tab');
+            $('#specialShopModal .shop-tab').removeClass('active');
+            $(this).addClass('active');
+            $('#specialShopModal .tab-pane').removeClass('active');
+            $('#specialShopModal #tab-' + tab).addClass('active');
+
+            var headerTitle = $('#specialShopModal .modal-title');
+            if (tab === 'deals') {
+                headerTitle.html('<i class="fa fa-briefcase"></i> ' + _span('lmx.sd.titleDeals'));
+            } else if (tab === 'upload') {
+                headerTitle.html('<i class="fa fa-upload"></i> ' + _span('lmx.sd.tabUpload'));
+            } else {
+                headerTitle.html('<i class="fa fa-paint-brush"></i> ' + _span('lmx.sd.tabSkins'));
+            }
+
+            if (tab === 'skins') {
+                if (!window.GameConfiguration || !window.GameConfiguration.gameConfig) {
+                    if (typeof window.LoadGameConfiguration === 'function') window.LoadGameConfiguration();
+                } else if (!window._skinShopBuilt) {
+                    if (typeof window.populateSkins === 'function') window.populateSkins();
+                } else {
+                    if (typeof window.resumeSkinGridImages === 'function') window.resumeSkinGridImages();
+                    if (typeof window.updateEquippedSkinUI === 'function') window.updateEquippedSkinUI();
+                }
+            }
+            if (tab === 'upload') {
+                if (typeof window.updateUploadBalance === 'function') window.updateUploadBalance();
+                var mainSkinUrl = $('#skin').val();
+                if (mainSkinUrl && mainSkinUrl.length > 5 && !$('#legendSkinUrlInput').val()) {
+                    $('#legendSkinUrlInput').val(mainSkinUrl);
+                }
+            }
+            if (tab === 'deals') {
+                if (!window._dealsShopBuilt && typeof window.populateDealsGrid === 'function') {
+                    window.populateDealsGrid();
+                }
+                if (typeof window.updateDealsBalance === 'function') window.updateDealsBalance();
+            }
+            if (typeof window.updateShopLoginState === 'function') window.updateShopLoginState();
+        });
+
+        if (defaultTab) {
+            $('#specialShopModal .shop-tab[data-tab="' + defaultTab + '"]').trigger('click');
+        }
+
+        if (typeof window._lmStartPromoRefresh === 'function') {
+            window._lmStartPromoRefresh();
+        }
+
+        /* a URL other than the live one (LM_CONFIG_URL) is a chosen version that stays; picking the
+         * live one again follows agar.io's later version changes (shop-config-loader.js, shop-auth-state.js) */
+        /** @param {string} url */
+        function _lmShopMarkConfigChoice(url: string) {
+            window._lmShopConfigUrlChosen = !(typeof window.LM_CONFIG_URL === 'function' && url === window.LM_CONFIG_URL());
+        }
+
+        $('#ss-select-agarVersionDestinations').change(function () {
+            var selectedVer = $('#ss-select-agarVersionDestinations').val();
+            var newUrl = window.LM_CONFIG_CDN + '/' + selectedVer + 'GameConfiguration.json';
+            $('#GameConfigurationUrl').val(newUrl);
+            _lmShopMarkConfigChoice(newUrl);
+            window.GameConfiguration = null;
+            if (window.LM && window.LM.shop && typeof window.LM.shop._lmInvalidateConfigLoads === 'function') {
+                window.LM.shop._lmInvalidateConfigLoads(newUrl);
+            } else {
+                window._isLoadingGameConfig = false;
+            }
+            window._dealsShopBuilt = false;
+            window._skinShopBuilt = false;
+            window.MiniclipConfigDestination = newUrl;
+
+            var grid = document.getElementById('dealsGrid');
+            if (grid) {
+                grid.innerHTML = '<div style="text-align: center; color: ' + _theme().tc2 + '; padding: 20px;"><i class="fa fa-spinner fa-spin fa-2x"></i><br><br>' + _e('lmx.sd.loadingVersion', [selectedVer]) + '</div>';
+            }
+            if (typeof window.LoadGameConfiguration === 'function') window.LoadGameConfiguration();
+        });
+
+        $('#GameConfigurationUrl').blur(function () {
+            var newUrl = $('#GameConfigurationUrl').val();
+            if (!newUrl || newUrl === window.MiniclipConfigDestination) return;
+            window.MiniclipConfigDestination = newUrl;
+            _lmShopMarkConfigChoice(String(newUrl));
+            window.GameConfiguration = null;
+            if (window.LM && window.LM.shop && typeof window.LM.shop._lmInvalidateConfigLoads === 'function') {
+                window.LM.shop._lmInvalidateConfigLoads(String(newUrl));
+            } else {
+                window._isLoadingGameConfig = false;
+            }
+            window._dealsShopBuilt = false;
+            window._skinShopBuilt = false;
+
+            var grid = document.getElementById('dealsGrid');
+            if (grid) {
+                grid.innerHTML = '<div style="text-align: center; color: ' + _theme().tc2 + '; padding: 20px;"><i class="fa fa-spinner fa-spin fa-2x"></i><br><br>' + _e('lmx.sd.loadingCustom') + '</div>';
+            }
+            if (typeof window.LoadGameConfiguration === 'function') window.LoadGameConfiguration();
+        });
+
+        $(document).off('click', '#CloseSpecialDeals, #specialShopModal .modal-backdrop')
+            .on('click', '#CloseSpecialDeals, #specialShopModal .modal-backdrop', /** @param {Event} [e] */ function (e?: Event) {
+                if (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+                closeSpecialShopModal();
+            });
+
+        if (!window._lmShopSubEsc) {
+            window._lmShopSubEsc = true;
+            window.addEventListener('keydown', function (e) {
+                if (e.keyCode !== 27 && e.key !== 'Escape') return;
+                /* the skin's Buy confirmation (shop-buy-skin.js) too: Esc closed the shop under it and
+                 * left it open over the game with a working Buy button */
+                var sub = $('#skin-packs-modal, #deal-buy-confirm-modal, #skin-confirm-modal').last();
+                if (!sub.length) return;
+                e.preventDefault();
+                e.stopPropagation();
+                sub.remove();
+            }, true);
+        }
+
+        $(document).off('keydown.shopModal').on('keydown.shopModal', /** @param {KeyboardEvent} e */ function (e: KeyboardEvent) {
+            if (e.which === 27 && $('#specialShopModal').is(':visible')) {
+                closeSpecialShopModal();
+            }
+        });
+
+        $('#FAQSpecialDeals').off('click').on('click', /** @param {Event} [e] */ function (e?: Event) {
+            if (e) e.stopPropagation();
+            window.open(typeof window.lmThemeUrl === 'function' ? window.lmThemeUrl('https://www.legendmod.ml/LMexpress/olddeals.html') : 'https://www.legendmod.ml/LMexpress/olddeals.html', '_blank');
+        });
+
+        $('.xpmt-buy-content').click(function () {
+            toastr['warning'](
+                '<div id="tutorial" style="background-image: url(https://www.legendmod.ml/LMexpress/assets/icons/v25toastricon.jpg); color:#018cf6; font-size:16px; text-align:center">' +
+                Premadeletter90 + ' v0.5<br>' + _e('lmx.sd.betaWarnShort') + '<br><font color="red">' + Premadeletter91a + '</font>' +
+                '</br> <button class="btn btn-sm btn-primary" style="width: 100%; margin-top: 10px;border-color: darkblue;">' + Premadeletter24 + '</button>' +
+                '<br><button class="btn btn-sm btn-warning btn-spectate btn-nodo-hideall" style="width: 100%;margin-top: 10px;">' + Premadeletter25 + '</button></div>',
+                '',
+                { timeOut: 20000, extendedTimeOut: 20000 }
+            ).css('width', '300px');
+            $('.btn.btn-sm.btn-primary').click(function () {
+                if (typeof window.buydeals === 'function') window.buydeals();
+            });
+        });
+
+        $('#agario_uid_input').blur(function () {
+            if ($('#agario_uid_input').val().length > 50) {
+                /** @type {HTMLInputElement} */ ((document.getElementById('checkBoxLockUID')) as HTMLInputElement).checked = true; /* the shop markup has it */
+                toastr['info'](Premadeletter92).css('width', '250px');
+                $('#exp-uid').text($('#agario_uid_input').val());
+            } else {
+                /** @type {HTMLInputElement} */ ((document.getElementById('checkBoxLockUID')) as HTMLInputElement).checked = false;
+                toastr['info'](Premadeletter93).css('width', '210px');
+                $('#exp-uid').text(window.agarioEncodedUID);
+            }
+        });
+
+        $('#checkBoxLockUID').change(/** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
+            if (this.checked) {
+                var manualUID = String($('#agario_uid_input').val() || '').trim();
+                if (manualUID.length > 10) {
+                    $('#exp-uid').text(manualUID);
+                    toastr['info'](_e('lmx.sd.usingFriendUid')).css('width', '250px');
+                } else {
+                    this.checked = false;
+                    toastr['warning'](_e('lmx.sd.enterValidUid')).css('width', '210px');
+                }
+            } else {
+                $('#exp-uid').text(window.agarioEncodedUID);
+                toastr['info'](_e('lmx.sd.usingOwnUid')).css('width', '250px');
+            }
+        });
+
+        $('#ss-select-purchases').on('change', /** @this {HTMLSelectElement} */ function (this: HTMLSelectElement) {
+            $('.xpmt-skins2').css('background-image', '');
+            $('.xpmt-skins').css('background-image', '');
+            console.log(this.value);
+            if (typeof window.findSDescription === 'function') window.findSDescription();
+            var optText = $('#ss-select-purchases option:selected').text();
+            if (optText.includes('dna') && !optText.includes('coins')) {
+                $('.xpmt-money-stack').text(optText.substr(0, optText.indexOf('_')) + ' DNA');
+            } else {
+                $('.xpmt-money-stack').text(optText.substr(0, optText.indexOf('_')) + ' C');
+            }
+            $('#dealcost').text(optText.split('=').pop());
+
+            var textcropped1 = optText.split('1_skin_').pop();
+            var textcropped2 = optText;
+            if (textcropped2.split('1_skin_', 2)[1]) {
+                textcropped2 = 'skin_' + textcropped2.split('1_skin_', 2)[1].slice(0, -1);
+            }
+            textcropped1 = 'skin_' + textcropped1.substr(0, textcropped1.indexOf(' ')).replace(' ', '');
+            textcropped1 = textcropped1.charAt(0) + textcropped1.slice(1);
+
+            var skinsList = (window.GameConfiguration && window.GameConfiguration.gameConfig &&
+                window.GameConfiguration.gameConfig['Gameplay - Equippable Skins']) || [];
+            var i;
+            for (i = 0; i < skinsList.length; i++) {
+                if (skinsList[i].productId == textcropped1) {
+                    textcropped1 = skinsList[i].image;
+                }
+            }
+            for (i = 0; i < skinsList.length; i++) {
+                if (skinsList[i].productId == textcropped2) {
+                    textcropped2 = skinsList[i].image;
+                }
+            }
+            if (textcropped1 == 'skin_jade_dragon') {
+                textcropped1 = 'skin_Journey_JadeDragon.png';
+            }
+            if (textcropped2 && !textcropped2.includes('skin_')) {
+                $('.xpmt-skins').css('background-image', 'url(' + window.MiniclipDestination + 'Blueberry_Face.png )'); // i18n-ok: filename
+            } else if (textcropped2 && textcropped2.includes('skin_')) {
+                $('.xpmt-skins').css('background-image', 'url("' + window.LM_CONFIG_CDN + '/' + window.agarversion + textcropped2 + '")');
+            }
+            $('.xpmt-skins2').css('background-image', 'url("' + window.LM_CONFIG_CDN + '/' + window.agarversion + textcropped1 + '")');
+        });
+    }
+
+    function bootstrap() {
+        if (window._lmRoomShopOff && window._lmRoomShopOff()) {
+            window._pendingShopTab = null;
+            return;
+        }
+        if (window._specialDealsScriptLoading &&
+            ((LM.auth && typeof LM.auth.hasValidUID === 'function' && !LM.auth.hasValidUID()) ||
+             (typeof window.checkUserUID === 'function' && !window.checkUserUID()))) {
+            window._pendingShopTab = null;
+            return;
+        }
+        if (typeof LM.shop.initShopEnvironment === 'function') {
+            LM.shop.initShopEnvironment();
+        }
+        SpecialDeals(window._pendingShopTab || 'skins');
+        if (typeof window.AgarVersionDestinations === 'function') {
+            window.AgarVersionDestinations();
+        }
+    }
+
+    /* Early fallback so onclick="window.closeSpecialShopModal()" never throws */
+    window.closeSpecialShopModal = closeSpecialShopModal;
+    window.SpecialDeals = SpecialDeals;
+
+    LM.shop._modalReady = true;
+    LM.shop.closeSpecialShopModal = closeSpecialShopModal;
+    LM.shop.SpecialDeals = SpecialDeals;
+    LM.shop.bootstrap = bootstrap;
+
+    if (window._lmShopAutoOpenOnLoad) {
+        window._lmShopAutoOpenOnLoad = false;
+        bootstrap();
+    }
+})();

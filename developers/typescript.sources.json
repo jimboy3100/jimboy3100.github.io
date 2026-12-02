@@ -436,6 +436,102 @@
     {
       "source": "LMexpress/modules/shop/skin-grid-helpers.ts",
       "output": "LMexpress/modules/shop/skin-grid-helpers.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-profiles.ts",
+      "output": "LMexpress/engine/core/app/app-profiles.js"
+    },
+    {
+      "source": "LMexpress/engine/core/spectator/follow-target.ts",
+      "output": "LMexpress/engine/core/spectator/follow-target.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/world-session.ts",
+      "output": "LMexpress/engine/core/world/world-session.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/leaderboard.ts",
+      "output": "LMexpress/engine/core/world/leaderboard.js"
+    },
+    {
+      "source": "LMexpress/modules/admin/ban-system.ts",
+      "output": "LMexpress/modules/admin/ban-system.js"
+    },
+    {
+      "source": "LMexpress/modules/server/server-search.ts",
+      "output": "LMexpress/modules/server/server-search.js"
+    },
+    {
+      "source": "LMexpress/modules/settings/cloud-settings.ts",
+      "output": "LMexpress/modules/settings/cloud-settings.js"
+    },
+    {
+      "source": "LMexpress/modules/store/boost-store.ts",
+      "output": "LMexpress/modules/store/boost-store.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-config-loader.ts",
+      "output": "LMexpress/modules/shop/shop-config-loader.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-promo.ts",
+      "output": "LMexpress/modules/shop/shop-promo.js"
+    },
+    {
+      "source": "LMexpress/modules/ui/copy-tools.ts",
+      "output": "LMexpress/modules/ui/copy-tools.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/shop-modal.ts",
+      "output": "LMexpress/modules/shop/shop-modal.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-el-map.ts",
+      "output": "LMexpress/engine/core/render/render-el-map.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-webgl-shaders.ts",
+      "output": "LMexpress/engine/core/render/render-webgl-shaders.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-2d-overlays.ts",
+      "output": "LMexpress/engine/core/render/render-2d-overlays.js"
+    },
+    {
+      "source": "LMexpress/modules/ui/effects.ts",
+      "output": "LMexpress/modules/ui/effects.js"
+    },
+    {
+      "source": "LMexpress/modules/hudhelpers.ts",
+      "output": "LMexpress/modules/hudhelpers.js"
+    },
+    {
+      "source": "LMexpress/modules/voice/voice-chat.ts",
+      "output": "LMexpress/modules/voice/voice-chat.js"
+    },
+    {
+      "source": "LMexpress/engine/core/agar-config/config-index.ts",
+      "output": "LMexpress/engine/core/agar-config/config-index.js"
+    },
+    {
+      "source": "LMexpress/modules/accessibility.ts",
+      "output": "LMexpress/modules/accessibility.js"
+    },
+    {
+      "source": "LMexpress/modules/winstack.ts",
+      "output": "LMexpress/modules/winstack.js"
+    },
+    {
+      "source": "LMexpress/modules/director.ts",
+      "output": "LMexpress/modules/director.js"
+    },
+    {
+      "source": "LMexpress/utils/dyinglight.ts",
+      "output": "LMexpress/utils/dyinglight.js"
+    },
+    {
+      "source": "LMexpress/modules/smalltools.ts",
+      "output": "LMexpress/modules/smalltools.js"
     }
   ]
 }
