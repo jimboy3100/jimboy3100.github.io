@@ -601,7 +601,7 @@ function _lmMbTwinTest(cell, other, anyOrder, keep, radius, at) {
     if ((otherOwn || cellOwn) && (cell.isVirus || cell.isEjected))
         return false;
     var nc = _lmMbSrvName(cell), no = _lmMbSrvName(other);
-    if (nc && no && nc !== no)
+    if ((nc && no && nc !== no) || _lmMbAccountConflict(cell, other))
         return false;
     if (radius === undefined)
         radius = _lmMbCellRadius(cell);
@@ -752,6 +752,15 @@ function _lmMbShareClear(h, d) {
     _lmMbQ[1] = ay;
     return !_lmMbNearest(_lmMbAll, h, d.spectator > 0 ? d.spectator : 0, -1, 2, true, d, d._lmMbLookE);
 }
+/* Account identity is negative evidence only, never a cross-socket cell ID.
+ * Official records carry account IDs; zero/omitted values are unknown. The
+ * same account can have several pieces, so geometry remains mandatory. */
+function _lmMbAccountConflict(a, b) {
+    if (!b || !a.accID || !b.accID || a.accID === b.accID)
+        return false;
+    var LM = window.legendmod;
+    return !!(LM && LM.integrity && LM.serverType === 'agario');
+}
 /* Is this pair of copies (matched one to one by place and size) proven to be one cell, so that
  * one may give the other its look for good? No two server names (one may come later), sizes
  * within LM_MB_LOOK_SIZE (not the 10 % or the split / eat lag of the hide step) and both copies
@@ -767,7 +776,7 @@ var LM_MB_LOOK_SIZE = 0.02;
  * @returns {boolean} */
 function _lmMbSameCell(a, b) {
     var na = a._lmSrvName, nb = b._lmSrvName;
-    if (na && nb && na !== nb)
+    if ((na && nb && na !== nb) || _lmMbAccountConflict(a, b))
         return false;
     var ra = _lmMbCellRadius(a), rb = _lmMbCellRadius(b);
     if (!(Math.abs(ra - rb) <= LM_MB_LOOK_SIZE * Math.max(ra, rb)))
@@ -1578,7 +1587,7 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE) 
             }
             /* a copy held behind an eaten copy shows a cell that is gone: not a nearer copy of
              * this connection (a new cell at the place was drawn twice during the hold) */
-            if (asOther && o._lmMbTwin && _lmMbEatHeld(o._lmMbTwin, window.legendmod))
+            if (asOther && o._lmMbTwin && _lmMbEatHeld(o._lmMbTwin, window.legendmod, o))
                 continue;
             if (asOther ? !_lmMbCellRadius(o) || !_lmMbTwinTest(o, cell, anyOrder, false) : !_lmMbTwinTest(cell, o, anyOrder, false))
                 continue;
@@ -1994,7 +2003,7 @@ function lmMbFrameHide() {
             /* held behind an eaten copy (lmMultiboxPositionTwin's eat hold): hidden, also as a
              * draw-only cell, and kept linked to it, so the hold goes on once its connection feeds
              * again (it was drawn for the rest of the hold before its own eat came) */
-            var eatHeld = _lmMbEatHeld(cell._lmMbTwin, LM);
+            var eatHeld = _lmMbEatHeld(cell._lmMbTwin, LM, cell);
             /* a unit's draw-only cell where no verified connection sees it: drawn, never
              * searched, hides nothing (not in the search grid, _lmMbTwinDist2 rejects it).
              * Inside the main server view (grown by its radius: the server sends a cell that
@@ -2311,7 +2320,7 @@ function _lmMbResent(rc) {
             }
             if (o === rc || o.removed || o._cellsIdx === -1 || !(o.time >= rc._lmMbGoneT) || !_lmMbFeeds(o))
                 continue;
-            if (!!o.isVirus !== !!rc.isVirus || !!o.isEjected !== !!rc.isEjected || (nm && on && on !== nm))
+            if (!!o.isVirus !== !!rc.isVirus || !!o.isEjected !== !!rc.isEjected || (nm && on && on !== nm) || _lmMbAccountConflict(rc, o))
                 continue;
             if (!_lmMbSizeNear(_lmMbCellRadius(o), radius))
                 continue;
@@ -2440,7 +2449,7 @@ function _lmMbCopyAt(cell, nm, radius, px, py, reach, conn) {
                 if (Math.abs(ox2 - px) > reach || Math.abs(oy2 - py) > reach)
                     continue;
             }
-            if (o.removed || !!o.isVirus !== !!cell.isVirus || !!o.isEjected !== !!cell.isEjected)
+            if (o.removed || !!o.isVirus !== !!cell.isVirus || !!o.isEjected !== !!cell.isEjected || _lmMbAccountConflict(cell, o))
                 continue;
             if (conn === 0 ? o.isPlayerCell || on !== nm : !_lmMbFeeds(o) || (nm && on && on !== nm))
                 continue;
@@ -2470,40 +2479,47 @@ function _lmMbCopyAt(cell, nm, radius, px, py, reach, conn) {
 /** @param {LmCell | null | undefined} tw
  * @param {LmConnection} LM
  * @returns {boolean} */
-function _lmMbEatHeld(tw, LM) {
-    return !!tw && !!tw.removed && !!tw._lmEaten && ((tw._removedIdx >= 0 &&
+function _lmMbEatHeld(tw, LM, copy) {
+    return !!tw && (!copy || !_lmMbAccountConflict(copy, tw)) && !!tw.removed && !!tw._lmEaten && ((tw._removedIdx >= 0 &&
         !!LM.removedCells && LM.removedCells[tw._removedIdx] === tw) ||
         LM.time - tw._lmEatenT < LM_MB_EAT_HOLD_MS);
 }
+/* A packet-supported continuation requires a current playing source, not a
+ * passive Full Map tile, old socket, or a connection still calibrating. */
+function _lmMbMotionSourceCurrent(c) {
+    var LM = window.legendmod;
+    if (!LM)
+        return false;
+    if (!(c.spectator > 0))
+        return !!(LM.play && LM.socket && LM.socket.readyState === 1 && c._lmGen === LM._connectSeq);
+    var sps = window.spects;
+    for (var i = 0; sps && i < sps.length; i++) {
+        var sp = sps[i];
+        if (!sp || sp.number !== c.spectator)
+            continue;
+        return !!(sp.player && sp.active === true && sp.integrity && sp.socket && sp.socket.readyState === 1 &&
+            c._lmGen === sp.connectionGeneration && lmMbUnitValid(sp) && typeof sp._lmFeedOk === 'function' && sp._lmFeedOk());
+    }
+    return false;
+}
 /* #95: frame-time extrapolation of two recent velocity samples may disagree
  * although the established own-cell pair agrees at the latest packet time.
- * Only continue an existing link between P1 and a live played unit. Never
+ * Only continue an existing link between two current playing sources. Never
  * discover a match this way, extend a static offset, or change ordinary reach. */
 function _lmMbKeepOwnMotion(cell, own, radius) {
     var LM = window.legendmod;
-    if (!LM || !LM.integrity || LM.serverType !== 'agario' || !LM.play || !LM.socket || LM.socket.readyState !== 1 ||
+    if (!LM || !LM.integrity || LM.serverType !== 'agario' || !LM.socket || LM.socket.readyState !== 1 ||
         !cell._lmMbTwin || cell._lmMbTwin !== own || cell._lmMbAmb || own.removed || own.invisible ||
         !(_lmMbFeeds(cell) && _lmMbFeeds(own)))
         return false;
     var mine = cell.spectator > 0 ? cell.spectator : 0, theirs = own.spectator > 0 ? own.spectator : 0;
-    if (!!mine === !!theirs)
-        return false;
-    var main = mine ? own : cell, secondary = mine ? cell : own;
-    var sp = null, sps = window.spects;
-    for (var i = 0; sps && i < sps.length; i++)
-        if (sps[i] && sps[i].number === secondary.spectator) {
-            sp = sps[i];
-            break;
-        }
-    if (!sp || !sp.player || sp.active !== true || !sp.integrity || !sp.socket || sp.socket.readyState !== 1 ||
-        !lmMbUnitValid(sp) || typeof sp._lmFeedOk !== 'function' || !sp._lmFeedOk() ||
-        main._lmGen !== LM._connectSeq || secondary._lmGen !== sp.connectionGeneration ||
+    if (mine === theirs || !_lmMbMotionSourceCurrent(cell) || !_lmMbMotionSourceCurrent(own) ||
         LM.indexedCells[cell.id] !== cell || LM.indexedCells[own.id] !== own)
         return false;
     if (theirs ? !_lmMbOwnLive(own) : (!own.isPlayerCell || !(LM._playerCellIDSet ? LM._playerCellIDSet.has(own.id) : LM.playerCellIDs && LM.playerCellIDs.indexOf(own.id) !== -1)))
         return false;
     if (!cell._lmSrvName || cell._lmSrvName !== own._lmSrvName ||
-        (cell.accID && own.accID && cell.accID !== own.accID) || !_lmMbSameCell(cell, own))
+        !_lmMbSameCell(cell, own))
         return false;
     var t1 = cell.updateTime, t2 = own.updateTime, now = _lmMbBuildT;
     if (!(t1 > 0 && t2 > 0 && t1 !== t2 && now >= t1 && now >= t2 && now - Math.min(t1, t2) <= LM_MB_SIZE_LAG_MS) ||
@@ -2563,7 +2579,7 @@ function lmMultiboxPositionTwin(cell) {
     if (_mbEatenTw && _mbEatenTw.removed && !_mbEatenTw._lmEaten && _lmMbFrame - _mbEatenTw._lmMbHandF <= 1 &&
         _mbEatenTw._lmMbHandTo && _mbEatenTw._lmMbHandTo._lmEaten)
         _mbEatenTw = cell._lmMbTwin = _mbEatenTw._lmMbHandTo;
-    if (_lmMbEatHeld(_mbEatenTw, LM))
+    if (_lmMbEatHeld(_mbEatenTw, LM, cell))
         return _mbEatenTw;
     /* the copy it hid behind last frame, while it is still a match (no search; 1.5 times the
      * tolerance) */

@@ -18,6 +18,8 @@
   "LM_MB_LOOKS_OVER": "mb-food-dedup.js colour registry: how far past LM_MB_LOOKS_MAX live looks may hold the map before no key is added (CC-14); set low by developers/tests/cellcolors.js like LM_MB_LOOKS_MAX",
   "lmMbHandoff": "mb-food-dedup.js: keeps the drawn trajectory when the drawn copy of a cell changes; called by cell-model.js removeCell (the hand-over) as well as the hide step",
   "lmMbReleaseOwnLook": "mb-food-dedup.js: ClearOwned appearance release helper called by packet-dispatcher.js _lmClearOwned and spect.js _lmOwnClear (#95)",
+  "_lmMbAccountConflict": "mb-food-dedup.ts: one classic-script identity veto for twin, colour, mirror, resent and eat-hold paths; shared by source-cut test harnesses (#95)",
+  "_lmMbMotionSourceCurrent": "mb-food-dedup.ts: current playing socket and generation check for retained twin motion across all slots; no per-call closure (#95)",
   "_lmMbKeepOwnMotion": "mb-food-dedup.ts: classic-script top-level hot-path helper for lmMultiboxPositionTwin (#95); placing it inside lmMultiboxPositionTwin would allocate a closure per cell per frame (like _lmMbShareClear)",
   "_lmGhostHold": "mb-ghosts.js ghost matcher's verdict hold state (one object, like the baseline _lmGhost* matcher arrays of that classic script's top level); read by developers/tests/ghostbench.js",
   "_lmGhostTrk": "mb-ghosts.js bounded temporal ghost tracker (Idea 02): one object holding its constants, work arrays and functions, like _lmGhostHold at that classic script's top level; read by lmGhostRowsList / lmGhostObsAtRow and developers/tests/lbbots.js, ghostbench.js",
