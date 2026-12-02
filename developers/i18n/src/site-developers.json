@@ -535,5 +535,8 @@
   },
   "site.developers.legacyVideoTitle": {
     "en": "Historical OGARio developer tutorial"
+  },
+  "site.developers.githubRepoExample": {
+    "en": "GitHub repository creation example"
   }
 }

@@ -73,7 +73,7 @@
     html.lm-themed-root .subtitle, .version-date { color: var(--lm-tc2) !important; }
 </style>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=0a48cc0144d8" data-areas="site-changelog" charset="utf-8" data-bundle-versions="site:069f5a420dcc site-changelog:40d375b6b300"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=0a48cc0144d8" data-areas="site-changelog" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-changelog:40d375b6b300"></script>
 <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
 <script src="/lib/lm-public-site.js?v=a502f4d7fa57" defer></script>
 </head>
@@ -289,7 +289,7 @@
             <li><span class="tag tag-fix">Fix</span> <strong>Cell colours</strong> — the main parser (updateCells) keeps the server's own RGB, unscaled, as cell._lmServerColor (#rrggbb exactly as the record gave it)</li>
             <li><span class="tag tag-fix">Fix</span> <strong>Protocol</strong> — a plain opcode 16 cell update (agar.io, Expanding Land, private servers) that is cut short or malformed is no longer skipped silently: the caught RangeError now goes through _lmWuIncomplete like the Garix and Sigmally parsers, so…</li>
             <li><span class="tag tag-change">Change</span> lib/jquery.min.js (jQuery 3.2.1, 86 KB) removed with a manifest record</li>
-            <li><span class="tag tag-fix">Fix</span> <strong>Mod Info 'vanillalike' template</strong> — its menu background pointed to https://www.legendmod.ml/legend.github.io/banners/grey-08.jpg, which does not exist, so importing that template gave an empty menu background</li>
+            <li><span class="tag tag-fix">Fix</span> <strong>Mod Info 'vanillalike' template</strong> — its menu background pointed to the missing legacy <code>grey-08.jpg</code> banner under <code>legend.github.io/banners/</code>, which does not exist, so importing that template gave an empty menu background</li>
             <li><span class="tag tag-change">Change</span> <strong>Dying Light</strong> — a turn-off the browser refuses to keep stays kept in the old flag also when the switch is already off for the visit. persist() saved only when the in-memory value changed, so a second turn-off while storage still refused…</li>
             <li><span class="tag tag-fix">Fix</span> <strong>Full Map lifecycle and eligibility</strong> — (1) the spectator licence (proLicenceUID, or the clan tag with '?' in the nick) is one helper, LM._lmSpecEligible, for the buttons (addSpect) and the mode (_lmSpecSetMode)</li>
             <li><span class="tag tag-change">Change</span> <strong>Multibox glow</strong> — without the slot helper (lmMbProfileIdx, e.g. an older core or a renderer test) a unit's glow profile is mbSlots[connection number] as before, not always the second profile…</li>

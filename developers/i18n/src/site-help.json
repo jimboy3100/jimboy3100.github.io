@@ -232,5 +232,11 @@
     "id": "Status tidak tersedia",
     "ja": "ステータスを取得できません",
     "it": "Stato non disponibile"
+  },
+  "site.help.unblocked": {
+    "en": "Unblocked"
+  },
+  "site.help.legalAndCommunityLinks": {
+    "en": "Legal and community links"
   }
 }

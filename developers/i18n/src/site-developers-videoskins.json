@@ -346,5 +346,8 @@
   },
   "site.developers.videoskins.videoFrameTitle": {
     "en": "Video skin tutorial"
+  },
+  "site.developers.videoskins.exampleAlt": {
+    "en": "GitHub video skin example"
   }
 }

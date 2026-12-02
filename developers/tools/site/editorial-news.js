@@ -102,7 +102,14 @@ function replaceBlock(text, start, end, insertion, lines) {
     const block=lines.length ? [start,...lines,end].join('\n')+'\n' : '';
     if(a>=0) return text.slice(0,a)+block+text.slice(b+end.length).replace(/^\n/,'');
     if(!block) return text;
-    const at=text.indexOf(insertion); if(at<0) throw new Error('Missing editorial insertion point');
+    let at = -1;
+    if (insertion instanceof RegExp) {
+        const m = insertion.exec(text);
+        if (m) at = m.index;
+    } else {
+        at = text.indexOf(insertion);
+    }
+    if(at<0) throw new Error('Missing editorial insertion point');
     return text.slice(0,at)+block+text.slice(at);
 }
 function editorialOutputs(articles, entries, homepage, sitemap, now, repo) {
@@ -111,7 +118,7 @@ function editorialOutputs(articles, entries, homepage, sitemap, now, repo) {
     const cards=published.length ? ['            <section lang="en" data-i18n-off="English editorial updates">','                <ul>',
         ...published.map((a)=>'                    <li><a href="/news/'+a.slug+'.html">'+esc(a.title)+'</a> <time datetime="'+esc(a.publishedAt)+'">'+esc(a.publishedAt.slice(0,10))+'</time></li>'),
         '                </ul>','            </section>'] : [];
-    homepage=replaceBlock(homepage,'            <!-- BEGIN GENERATED EDITORIAL NEWS -->','            <!-- END GENERATED EDITORIAL NEWS -->','            <div class="lm-release-list" id="lm-news-releases"',cards);
+    homepage=replaceBlock(homepage,'            <!-- BEGIN GENERATED EDITORIAL NEWS -->','            <!-- END GENERATED EDITORIAL NEWS -->',/            <div class="lm-release-list(?:\s+[\w-]+)*" id="lm-news-releases"/,cards);
     sitemap=replaceBlock(sitemap,'  <!-- BEGIN GENERATED EDITORIAL URLS -->','  <!-- END GENERATED EDITORIAL URLS -->','</urlset>',
         published.map((a)=>'  <url><loc>'+url(a)+'</loc></url>'));
     return {pages,homepage,sitemap};

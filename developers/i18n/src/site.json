@@ -358,5 +358,8 @@
     "id": "Lewati ke konten",
     "ja": "コンテンツへ移動",
     "it": "Vai al contenuto"
+  },
+  "site.legendModGithub": {
+    "en": "Legend Mod GitHub"
   }
 }

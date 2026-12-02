@@ -1330,5 +1330,17 @@
     "id": "Lokasi perkiraan dari data GeoIP milik server.",
     "ja": "サーバー独自の GeoIP データによるおおよその所在地です。",
     "it": "Posizione approssimativa, dai dati GeoIP del server."
+  },
+  "site.monitor.history.durUnder5": {
+    "en": "<5 min"
+  },
+  "site.monitor.history.dur5to15": {
+    "en": "5–<15 min"
+  },
+  "site.monitor.history.dur15to60": {
+    "en": "15–<60 min"
+  },
+  "site.monitor.history.dur60Plus": {
+    "en": "60+ min"
   }
 }

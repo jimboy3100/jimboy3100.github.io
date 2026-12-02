@@ -104,6 +104,7 @@ const hits = {};
 /* release notes written from the git history (developers/tools/changelog-releases.js) say which files a
    release removed: there only an address the page loads or links (src, href, content, url()) is a use */
 const NOTES = new Set(['changelog.html', 'rss.xml']);
+const isReleaseNote = (f) => NOTES.has(f) || /^releases\/v\d{4}\.html$/.test(f);
 if (migrated.length) {
     const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const loads = (src, p) => new RegExp('(src|href|content)\\s*=\\s*["\'][^"\'<>]*' + esc(p) + '|url\\(\\s*["\']?[^)"\'<>]*' + esc(p), 'i').test(src);
@@ -124,7 +125,7 @@ if (migrated.length) {
             if (r.simple && !names.has(r.base) && !names.has(r.encBase)) return;
             const p = r.oldPath, base = path.basename(p), dir = path.dirname(p);
             const enc = p.split('/').map(encodeURIComponent).join('/');
-            let found = NOTES.has(f) ? loads(src, p) || loads(src, enc) : has(p) || has(enc);
+            let found = isReleaseNote(f) ? loads(src, p) || loads(src, enc) : has(p) || has(enc);
             /* a page in the same folder can name it relatively (src="name.png") */
             if (!found && path.dirname(f) === dir) found = new RegExp('(^|["\'(\\s=]|\\./)' + esc(base) + '(["\')?#\\s]|$)', 'm').test(src);
             /* the skin resolver keeps old skin paths as aliases on purpose (that is the legacy support) */

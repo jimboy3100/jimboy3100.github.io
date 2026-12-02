@@ -289,20 +289,23 @@
   },
   "site.themes.copied": {
     "en": "Copied",
-    "el": "\u0391\u03bd\u03c4\u03b9\u03b3\u03c1\u03ac\u03c6\u03b7\u03ba\u03b5",
+    "el": "Αντιγράφηκε",
     "es": "Copiado",
-    "bg": "\u041a\u043e\u043f\u0438\u0440\u0430\u043d\u043e",
-    "fr": "Copi\u00e9",
-    "ar": "\u062a\u0645 \u0627\u0644\u0646\u0633\u062e",
-    "zh": "\u5df2\u8907\u88fd",
-    "ru": "\u0421\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u043e",
+    "bg": "Копирано",
+    "fr": "Copié",
+    "ar": "تم النسخ",
+    "zh": "已複製",
+    "ru": "Скопировано",
     "de": "Kopiert",
-    "tr": "Kopyaland\u0131",
+    "tr": "Kopyalandı",
     "pl": "Skopiowano",
     "nl": "Gekopieerd",
     "pt": "Copiado",
     "id": "Disalin",
-    "ja": "\u30b3\u30d4\u30fc\u6e08\u307f",
+    "ja": "コピー済み",
     "it": "Copiato"
+  },
+  "site.themes.themeAlt": {
+    "en": "Theme {0}"
   }
 }

@@ -160,7 +160,7 @@
       <li>Cell colours — the main parser (updateCells) keeps the server's own RGB, unscaled, as cell._lmServerColor (#rrggbb exactly as the record gave it)</li>
       <li>Protocol — a plain opcode 16 cell update (agar.io, Expanding Land, private servers) that is cut short or malformed is no longer skipped silently: the caught RangeError now goes through _lmWuIncomplete like the Garix and Sigmally parsers, so…</li>
       <li>lib/jquery.min.js (jQuery 3.2.1, 86 KB) removed with a manifest record</li>
-      <li>Mod Info 'vanillalike' template — its menu background pointed to https://www.legendmod.ml/legend.github.io/banners/grey-08.jpg, which does not exist, so importing that template gave an empty menu background</li>
+      <li>Mod Info 'vanillalike' template — its menu background pointed to the missing legacy grey-08.jpg banner under legend.github.io/banners/, which does not exist, so importing that template gave an empty menu background</li>
       <li>Dying Light — a turn-off the browser refuses to keep stays kept in the old flag also when the switch is already off for the visit. persist() saved only when the in-memory value changed, so a second turn-off while storage still refused…</li>
       <li>Full Map lifecycle and eligibility — (1) the spectator licence (proLicenceUID, or the clan tag with '?' in the nick) is one helper, LM._lmSpecEligible, for the buttons (addSpect) and the mode (_lmSpecSetMode)</li>
       <li>Multibox glow — without the slot helper (lmMbProfileIdx, e.g. an older core or a renderer test) a unit's glow profile is mbSlots[connection number] as before, not always the second profile…</li>

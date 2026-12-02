@@ -8102,5 +8102,47 @@
     "id": "GULIR",
     "ja": "スクロール",
     "it": "SCORRI"
+  },
+  "site.lc.legendClanHistory": {
+    "en": "Legend Clan history"
+  },
+  "site.lc.pauseSlideshow": {
+    "en": "Pause slideshow"
+  },
+  "site.lc.legendClanFriendship": {
+    "en": "Legend Clan friendship"
+  },
+  "site.lc.enlargeGalleryImage": {
+    "en": "Enlarge gallery image {0}"
+  },
+  "site.lc.basicStrategyAlt": {
+    "en": "Basic strategy illustration"
+  },
+  "site.lc.ffaStrategyAlt": {
+    "en": "FFA strategy illustration"
+  },
+  "site.lc.advancedStrategyAlt": {
+    "en": "Advanced strategy illustration"
+  },
+  "site.lc.elitePlayAlt": {
+    "en": "Elite play illustration"
+  },
+  "site.lc.legendClanOrigins": {
+    "en": "Legend Clan origins"
+  },
+  "site.lc.legendClanGoals": {
+    "en": "Legend Clan goals"
+  },
+  "site.lc.video": {
+    "en": "Video"
+  },
+  "site.lc.closeVideo": {
+    "en": "Close video"
+  },
+  "site.lc.youtubeVideo": {
+    "en": "YouTube video"
+  },
+  "site.lc.closeGallery": {
+    "en": "Close gallery"
   }
 }

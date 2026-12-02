@@ -457,7 +457,10 @@
       "/^[A-Z]{1,5}(\\+[A-Z0-9]{1,5})*$/"
     ],
     "index.html": [
-      "setTimeout(function() {drawRender.render()}, 0)"
+      "setTimeout(function() {drawRender.render()}, 0)",
+      "60 FPS",
+      "120 FPS",
+      "alt=\"OGARio\""
     ],
     "LMexpress/extension/popup.html": [
       "Legend Express"
@@ -468,6 +471,35 @@
     ],
     "Lc/articles/announcement-29a-12-2025.html": [
       "alt=\"Legend Clan\""
+    ],
+    "Lc/Lc.html": [
+      "aria-label=\"Legend Clan\"",
+      "alt=\"Legend Clan\"",
+      "℄ Legend Clan",
+      "PZA - Agar,Pizza&Fun",
+      "♋ 69 Clan",
+      "❶LEGEND",
+      "Jimboy",
+      "Hano",
+      "JunkyXL",
+      "Dabous",
+      "Hilde",
+      "Yeti",
+      "NoSoup",
+      "Zen",
+      "Ilyes",
+      "ThèoXL",
+      "Auto",
+      "Farid",
+      "‎Ali",
+      "Snez",
+      "Efros",
+      "Zinou",
+      "Zebu",
+      "ᑭEᑎᑫᑌINL",
+      "Younes",
+      "Rogulz",
+      "Hunter"
     ],
     "ogario/ogario.v4.js": [
       "👑 Expanding Land FFA",

@@ -365,7 +365,7 @@
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=0a48cc0144d8" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:069f5a420dcc site-monitor-history:74361837bdf1"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=0a48cc0144d8" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor-history:58da946b8fca"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=e148b0db09f4">
     <script src="/lib/lm-public-site.js?v=a502f4d7fa57"></script>
@@ -380,7 +380,7 @@
             <h1 data-i18n-html="site.monitor.history.legendModPlayerHistory">Legend <span>Mod</span> — Player History</h1>
         </div>
         <div class="nav-links">
-            <span data-lm-lang-picker></span><button type="button" class="lm-monitor-theme" id="lm-monitor-theme" aria-label="Toggle theme"></button>
+            <span data-lm-lang-picker></span><button type="button" class="lm-monitor-theme" id="lm-monitor-theme" aria-label="Toggle theme" data-i18n-aria-label="site.toggleTheme"></button>
             <a data-i18n="site.monitor.history.live" href="index.html">Live</a>
             <a data-i18n="site.monitor.history.history" href="history.html" class="active" aria-current="page">History</a>
         </div>
@@ -450,10 +450,10 @@
         <section class="lm-duration-chart" id="lm-history-durations" hidden>
             <div class="lm-duration-header"><h2 data-i18n="site.monitor.history.duration">Duration</h2><span><span data-i18n="site.monitor.history.sessions">Sessions</span>: <strong class="lm-duration-total"></strong></span></div>
             <div class="lm-duration-grid">
-                <div class="lm-duration-row"><span>&lt;5 min</span><strong>0</strong><span class="lm-duration-percent"></span><div class="lm-duration-track" aria-hidden="true"><div class="lm-duration-bar"></div></div></div>
-                <div class="lm-duration-row"><span>5&ndash;&lt;15 min</span><strong>0</strong><span class="lm-duration-percent"></span><div class="lm-duration-track" aria-hidden="true"><div class="lm-duration-bar"></div></div></div>
-                <div class="lm-duration-row"><span>15&ndash;&lt;60 min</span><strong>0</strong><span class="lm-duration-percent"></span><div class="lm-duration-track" aria-hidden="true"><div class="lm-duration-bar"></div></div></div>
-                <div class="lm-duration-row"><span>60+ min</span><strong>0</strong><span class="lm-duration-percent"></span><div class="lm-duration-track" aria-hidden="true"><div class="lm-duration-bar"></div></div></div>
+                <div class="lm-duration-row"><span data-i18n="site.monitor.history.durUnder5">&lt;5 min</span><strong>0</strong><span class="lm-duration-percent"></span><div class="lm-duration-track" aria-hidden="true"><div class="lm-duration-bar"></div></div></div>
+                <div class="lm-duration-row"><span data-i18n="site.monitor.history.dur5to15">5&ndash;&lt;15 min</span><strong>0</strong><span class="lm-duration-percent"></span><div class="lm-duration-track" aria-hidden="true"><div class="lm-duration-bar"></div></div></div>
+                <div class="lm-duration-row"><span data-i18n="site.monitor.history.dur15to60">15&ndash;&lt;60 min</span><strong>0</strong><span class="lm-duration-percent"></span><div class="lm-duration-track" aria-hidden="true"><div class="lm-duration-bar"></div></div></div>
+                <div class="lm-duration-row"><span data-i18n="site.monitor.history.dur60Plus">60+ min</span><strong>0</strong><span class="lm-duration-percent"></span><div class="lm-duration-track" aria-hidden="true"><div class="lm-duration-bar"></div></div></div>
             </div>
         </section>
         <div class="table-container">
