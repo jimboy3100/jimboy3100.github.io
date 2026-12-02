@@ -1,6 +1,6 @@
 {
   "entity": "https://expanding.land/#game",
-  "updated": "2026-11-30",
+  "updated": "2026-12-02",
   "controls": [
     {
       "input": "Mouse movement",
@@ -22,8 +22,8 @@
     },
     {
       "input": "E",
-      "action": "Split macro (hold)",
-      "notes": "Rapid double/triple/16-split with configurable timing",
+      "action": "Macro feed (hold)",
+      "notes": "Rapidly eject mass while held; release to stop. Default Legend Mod binding; rebind in the Hotkeys window.",
       "category": "core"
     },
     {

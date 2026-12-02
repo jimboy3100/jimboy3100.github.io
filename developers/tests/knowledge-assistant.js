@@ -40,7 +40,35 @@ for(const [q,expected] of scenarios) {
 }
 assert.deepEqual(search(ix,'zzzz gibberish xxx'),[]);
 assert.deepEqual(search(ix,'how can I make pizza'),[]);
+
+assert.deepEqual(search(ix,'Can I bake pizza in Legend Mod?'),[]);
+assert.deepEqual(search(ix,'How do I reset my password?'),[]);
+assert.deepEqual(search(ix,'What is the version?'),[]);
+assert.deepEqual(search(ix,'Does it work on mobile?','How do I multibox?'),[]);
+assert.match(search(ix,'multibx')[0].title,/multibox/i);
+assert.match(search(ix,'sknis')[0].title,/skin/i);
+assert.match(search(ix,'How many players?','How do I multibox?')[0].title,/multibox/i);
+assert.match(search(ix,'How many?','How do I multibox?')[0].title,/multibox/i);
+assert.match(search(ix,'Can I play with six players?')[0].title,/multibox/i);
+assert.match(search(ix,'How many players in Expanding Land?')[0].title,/maximum player count/i);
+assert.match(search(ix,'How to change skin?')[0].title,/custom skins/i);
+assert.match(search(ix,'Why is my game lagging?')[0].title,/battery saver|rendering|performance/i);
+assert.match(search(ix,'How do I improve FPS?')[0].title,/battery saver|rendering|performance/i);
+const fullMap=search(ix,'How to enable Full Map?')[0];
+assert.match(fullMap.title,/^Full Map/i);
+assert.match(fullMap.body,/eye button.*targeting panel/i);
+const e=search(ix,'What does E do?')[0];
+assert.equal(e.title,'Macro feed (hold)');
+assert.match(e.body,/eject mass/i);
+assert.equal(search(ix,'Ctrl+E key')[0].title,'Permanent macro feed');
+assert.equal(search(ix,'Tab key')[0].title,'Multibox switch');
+assert.equal(e.updated,'2026-12-02');
+assert.equal(new Set(search(ix,'Full Map').map(d=>d.title)).size,search(ix,'Full Map').length);
+assert(ix.docs.length>850,'Named documentation sections missing');
+const hotkeys=read('LMexpress/engine/hotkeysCommand.js');
+assert(/'hk-macroFeed'\s*:\s*\{[\s\S]{0,180}defaultKey:\s*'E'[\s\S]{0,180}application\.macroFeed\(!0\)/.test(hotkeys),'Default E behavior changed; update controls knowledge');
+
 const html=read('index.html');
 assert.equal((html.match(/src="\/lib\/lm-knowledge-assistant\.js(?:\?v=[^"]+)?" /g)||[]).length,1);
 assert(html.includes('/css/website/knowledge-assistant.css'));
-console.log('Knowledge assistant: '+paths.length+' JSON resources, '+ix.docs.length+' records, '+scenarios.length+' retrieval cases, settings coverage and unknown-query checks passed.');
+console.log('Knowledge assistant: '+paths.length+' JSON resources, '+ix.docs.length+' records, '+scenarios.length+' basic retrieval cases plus 22 targeted checks, settings coverage and unknown-query checks passed.');
