@@ -89,6 +89,9 @@
         return;
     }
 
+    /* Preserve the original feature stubs, queued calls and observer on repeated execution. */
+    if (window._lmCore_feature_loaders === true && window._lmEngineBootReady === true) return;
+
     var _elRewriteMap = [
         { match: /(?:www\.)?legendmod\.ml\/vanillaskins/g, replace: 'www.legendmod.ml/LMexpress/skins/vanilla' },
         { match: /(?:www\.)?legendmod\.ml\/lowresskins/g, replace: 'www.legendmod.ml/LMexpress/skins/lowres' },
@@ -312,6 +315,7 @@
     window.lmPractice = lazy(function () {
         if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
         return L.load('practiceSim', 'https://www.legendmod.ml/LMexpress/modules/practice-sim.js?v=' + v()).then(function () {
+            if (!window.LMPracticeSim || typeof window.LMPracticeSim.createWorld !== 'function' || typeof window.LMPracticeSim.step !== 'function') throw new Error('[LM] Practice simulation registration missing');
             if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
             return L.load('practice', 'https://www.legendmod.ml/LMexpress/modules/practice.js?v=' + v());
         });

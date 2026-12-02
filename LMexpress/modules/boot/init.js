@@ -23,9 +23,14 @@
     var initRoot = null;
     /** @type {(() => void) | null} */
     var engineWait = null;
+    /** @type {(() => void) | null} */
+    var waitPagehide = null;
     var INIT_DOM_WAIT_MS = 15000;
     function engineFailed() {
-        return boot.initState === 'failed';
+        if (boot.initState === 'failed' || !!boot.requiredFailed)
+            return true;
+        var bs = window._lmBootStatus;
+        return !!(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0));
     }
     /** @param {LmBootInitState} state */
     function publishInitState(state) {
@@ -33,6 +38,11 @@
         boot.initState = state;
     }
     function stopInitWait() {
+        if (waitPagehide) {
+            if (typeof window.removeEventListener === 'function')
+                window.removeEventListener('pagehide', waitPagehide);
+            waitPagehide = null;
+        }
         if (engineWait) {
             document.removeEventListener('lm-engine-startup-settled', engineWait);
             engineWait = null;
@@ -268,31 +278,46 @@
                 startLM(modVersion, loaderName);
             }
         };
-        engineWait = tryStart;
-        document.addEventListener('lm-engine-startup-settled', engineWait);
-        if (typeof MutationObserver === 'function') {
-            initObserver = new MutationObserver(tryStart);
-            initObserver.observe(root, { childList: true, subtree: true });
-        }
-        initTimer = setTimeout(function () {
-            if (initState !== 'waiting')
-                return;
-            if (document.documentElement !== initRoot) {
-                stopInitWait();
-                cancelServerStartupWork();
-                return;
+        try {
+            engineWait = tryStart;
+            document.addEventListener('lm-engine-startup-settled', engineWait);
+            if (typeof MutationObserver === 'function') {
+                initObserver = new MutationObserver(tryStart);
+                initObserver.observe(root, { childList: true, subtree: true });
             }
-            failInitState(new Error(boot.requiredFailed ? 'Required module failed to load: ' + boot.requiredFailed : engineFailed() ? (boot.initError || 'Engine initialization failed') : window._lmStaticInitPending ? 'engine startup did not complete' : 'required message-box did not appear'));
-        }, INIT_DOM_WAIT_MS);
-        if (typeof window.addEventListener === 'function') {
-            window.addEventListener('pagehide', function () {
-                if (initState === 'waiting') {
+            initTimer = setTimeout(function () {
+                if (initState !== 'waiting')
+                    return;
+                if (document.documentElement !== initRoot) {
                     stopInitWait();
                     cancelServerStartupWork();
+                    return;
                 }
-            }, { once: true });
+                failInitState(new Error(boot.requiredFailed ? 'Required module failed to load: ' + boot.requiredFailed : engineFailed() ? (boot.initError || 'Engine initialization failed') : window._lmStaticInitPending ? 'engine startup did not complete' : 'required message-box did not appear'));
+            }, INIT_DOM_WAIT_MS);
+            if (typeof window.addEventListener === 'function' && typeof window.removeEventListener === 'function') {
+                waitPagehide = function () {
+                    if (initState === 'waiting') {
+                        stopInitWait();
+                        cancelServerStartupWork();
+                    }
+                };
+                window.addEventListener('pagehide', waitPagehide, { once: true });
+            }
+            tryStart();
         }
-        tryStart();
+        catch (e) {
+            failInitState(e);
+        }
+    }
+    /** Optional presentation and notification setup cannot strand the main boot. */
+    function optionalStartup(name, run) {
+        try {
+            run();
+        }
+        catch (e) {
+            console.warn('[LM boot] Optional startup failed: ' + name, e);
+        }
     }
     function runImmediateStartup() {
         if (window._lmImmediateStartupDone)
@@ -300,56 +325,69 @@
         window._lmImmediateStartupDone = true;
         if (boot.requiredFailed || engineFailed())
             return;
-        if (typeof window.loadericon === 'function')
-            window.loadericon();
-        if (typeof window.findUserLang === 'function')
-            window.findUserLang();
-        if (window.userLanguage && typeof window.startTranslating === 'function')
-            window.startTranslating();
-        if (boot.snapshotThemeInputs)
-            boot.snapshotThemeInputs();
-        if (boot.requiredFailed || engineFailed())
-            return;
-        if (typeof window._lmOnLegendWebsite === 'function' && window._lmOnLegendWebsite()) {
-            window.legendModFromWebsite = true;
-            $('#region').val('Private').change();
+        try {
+            optionalStartup('loadericon', function () { if (typeof window.loadericon === 'function')
+                window.loadericon(); });
+            optionalStartup('findUserLang', function () { if (typeof window.findUserLang === 'function')
+                window.findUserLang(); });
+            optionalStartup('startTranslating', function () { if (window.userLanguage && typeof window.startTranslating === 'function')
+                window.startTranslating(); });
+            if (boot.snapshotThemeInputs)
+                boot.snapshotThemeInputs();
             if (boot.requiredFailed || engineFailed())
                 return;
-            $('#region').hide();
-            window.modVersion = '1.8';
-            init(window.modVersion, 'website');
-            if (boot.requiredFailed || engineFailed())
-                return;
-            var spec = $('.btn.btn-warning.btn-spectate.btn-needs-server').children()[0];
-            if (spec)
-                spec.className = 'ogicon-eye';
-            if (window.legendmod)
-                window.legendmod.gameMode = ':party';
-            $('#gamemode').change(function () {
+            if (typeof window._lmOnLegendWebsite === 'function' && window._lmOnLegendWebsite()) {
+                window.legendModFromWebsite = true;
+                $('#region').val('Private').change();
+                if (boot.requiredFailed || engineFailed())
+                    return;
+                optionalStartup('hide region', function () { $('#region').hide(); });
+                window.modVersion = '1.8';
+                init(window.modVersion, 'website');
+                if (boot.requiredFailed || engineFailed())
+                    return;
+                optionalStartup('spectate icon', function () {
+                    var spec = $('.btn.btn-warning.btn-spectate.btn-needs-server').children()[0];
+                    if (spec)
+                        spec.className = 'ogicon-eye';
+                });
                 if (window.legendmod)
                     window.legendmod.gameMode = ':party';
-            });
-            $('.btn.btn-play-guest.btn-success.btn-needs-server').text(xT('pack.playAsGuest'));
-            $('#ogario-party').hide();
-            $('.quick.quick-bots.ogicon-trophy').hide();
-            $('#hotkeys-cfg').children().show();
+                $('#gamemode').change(function () {
+                    if (window.legendmod)
+                        window.legendmod.gameMode = ':party';
+                });
+                optionalStartup('website menu presentation', function () {
+                    $('.btn.btn-play-guest.btn-success.btn-needs-server').text(xT('pack.playAsGuest'));
+                    $('#ogario-party').hide();
+                    $('.quick.quick-bots.ogicon-trophy').hide();
+                    $('#hotkeys-cfg').children().show();
+                });
+            }
+            if (boot.requiredFailed || engineFailed())
+                return;
+            optionalStartup('loadersettings', function () { if (typeof window.loadersettings === 'function')
+                window.loadersettings(); });
+            if (boot.requiredFailed || engineFailed())
+                return;
+            optionalStartup('urlIpWhenOpened', function () { if (typeof window.urlIpWhenOpened === 'function')
+                window.urlIpWhenOpened(); });
+            if (boot.requiredFailed || engineFailed()) {
+                cancelServerStartupWork();
+                return;
+            }
+            if (window._lmPendingInitArgs) {
+                var pending = window._lmPendingInitArgs;
+                window._lmPendingInitArgs = null;
+                init(pending[0], pending[1]);
+            }
         }
-        if (boot.requiredFailed || engineFailed())
-            return;
-        if (typeof window.loadersettings === 'function')
-            window.loadersettings();
-        if (boot.requiredFailed || engineFailed())
-            return;
-        if (typeof window.urlIpWhenOpened === 'function')
-            window.urlIpWhenOpened();
-        if (boot.requiredFailed || engineFailed()) {
-            cancelServerStartupWork();
-            return;
+        catch (e) {
+            failInitState(e);
         }
-        if (window._lmPendingInitArgs) {
-            var pending = window._lmPendingInitArgs;
-            window._lmPendingInitArgs = null;
-            init(pending[0], pending[1]);
+        finally {
+            if (boot.requiredFailed || engineFailed())
+                stopInitWait();
         }
     }
     LM.boot.triggerLMbtns = triggerLMbtns;

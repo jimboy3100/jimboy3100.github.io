@@ -62,25 +62,55 @@
     window.replayEnd = getParam('replayEnd', launchUrl);
     window.currentIP = '0.0.0.0:0';
     window.currentToken = '';
-    window.previousMode = localStorage.getItem('gamemode');
-    window.checkonlyonce = localStorage.getItem('checkonlyonce');
-    window.checkonlyfourtenth = localStorage.getItem('checkonlyfourtenth');
-    window.checkonlytfourtheenth = localStorage.getItem('checkonlytfourtheenth');
+    // This owner reads boot metadata, not the authoritative gameplay settings.
+    // Distinguish missing values from unavailable storage before writing defaults.
+    var failedReads = new Set();
+    var storageWarned = false;
+    function warnBootStorage() {
+        if (storageWarned)
+            return;
+        storageWarned = true;
+        console.warn('[LM boot] Some startup metadata could not be read or saved.');
+    }
+    function readBootValue(key) {
+        try {
+            return localStorage.getItem(key);
+        }
+        catch (e) {
+            failedReads.add(key);
+            warnBootStorage();
+            return null;
+        }
+    }
+    function writeBootValue(key, value) {
+        if (failedReads.has(key))
+            return;
+        try {
+            localStorage.setItem(key, value);
+        }
+        catch (e) {
+            warnBootStorage();
+        }
+    }
+    window.previousMode = readBootValue('gamemode');
+    window.checkonlyonce = readBootValue('checkonlyonce');
+    window.checkonlyfourtenth = readBootValue('checkonlyfourtenth');
+    window.checkonlytfourtheenth = readBootValue('checkonlytfourtheenth');
     window.stateObj = { foo: 'bar' };
     window.minimapbckimg = '';
     window.leadbimg = '';
     window.teambimg = '';
     window.canvasbimg = '';
-    window.lastIP = localStorage.getItem('lastIP');
-    window.previousnickname = localStorage.getItem('previousnickname');
-    window.leadbtext = localStorage.getItem('leadbtext');
-    window.teambtext = localStorage.getItem('teambtext');
-    window.imgUrl = localStorage.getItem('imgUrl');
-    window.imgHref = localStorage.getItem('imgHref');
-    window.showToken = localStorage.getItem('showTK');
-    window.showPlayer = localStorage.getItem('showPlayer');
-    window.SHOSHOBtn = localStorage.getItem('SHOSHOBtn');
-    window.timesopened = localStorage.getItem('timesopened');
+    window.lastIP = readBootValue('lastIP');
+    window.previousnickname = readBootValue('previousnickname');
+    window.leadbtext = readBootValue('leadbtext');
+    window.teambtext = readBootValue('teambtext');
+    window.imgUrl = readBootValue('imgUrl');
+    window.imgHref = readBootValue('imgHref');
+    window.showToken = readBootValue('showTK');
+    window.showPlayer = readBootValue('showPlayer');
+    window.SHOSHOBtn = readBootValue('SHOSHOBtn');
+    window.timesopened = readBootValue('timesopened');
     window.realmode2 = '';
     window.mode = '';
     window.token = '';
@@ -101,12 +131,12 @@
     window.timesdisconnected = 0;
     window.AdminRights = 0;
     window.LegendClanSymbol = '0';
-    window.dyinglight1load = localStorage.getItem('dyinglight1load');
+    window.dyinglight1load = readBootValue('dyinglight1load');
     window.usedonceSkin = 0;
     window.detailed = '';
     /* JSON.parse(null) is null (no stored data): the || {} covers it */
     try {
-        window.userData = JSON.parse(/** @type {string} */ (localStorage.getItem('userData'))) || {};
+        window.userData = JSON.parse(/** @type {string} */ (readBootValue('userData'))) || {};
     }
     catch (e) {
         window.userData = {};
@@ -114,43 +144,46 @@
     window.userip = '0.0.0.0:0';
     window.usercity = 'NotFound';
     window.usercountry = 'NotFound';
-    window.userfirstname = localStorage.getItem('userfirstname');
-    window.userlastname = localStorage.getItem('userlastname');
-    window.usergender = localStorage.getItem('usergender');
-    window.userid = localStorage.getItem('userid');
+    window.userfirstname = readBootValue('userfirstname');
+    window.userlastname = readBootValue('userlastname');
+    window.usergender = readBootValue('usergender');
+    window.userid = readBootValue('userid');
     window.fbresponse = {};
-    window.languagemod = localStorage.getItem('languagemod');
+    window.languagemod = readBootValue('languagemod');
     window.Express = 'True';
     window.LegendSettings = 'true';
     window.LegendSettingsfirstclicked = 'false';
     window.showonceusers3 = 0;
     window.animatedserverchanged = false;
-    if (window.timesopened != null) {
-        window.timesopened++;
-        localStorage.setItem('timesopened', window.timesopened);
-    }
-    else {
-        localStorage.setItem('timesopened', '0');
+    // Failed read is not evidence that this browser has never opened the mod.
+    if (!failedReads.has('timesopened')) {
+        if (window.timesopened != null) {
+            window.timesopened++;
+            writeBootValue('timesopened', String(window.timesopened));
+        }
+        else {
+            writeBootValue('timesopened', '0');
+        }
     }
     function loadericon() { }
     function loadersettings() {
         var shortcutToast = function () {
-            if (window.SHOSHOBtn != 'true' && window.toastr) {
+            if (!failedReads.has('SHOSHOBtn') && !failedReads.has('checkonlyonce') && window.SHOSHOBtn != 'true' && window.toastr) {
                 toastr.error(window.Premadeletter18 + '</br> <button id=enableshortcuts1 class="btn btn-sm btn-primary btn-play btn-enable-shortcuts" onclick="enableshortcuts();" style="margin-top: 10px;border-color: darkblue;">' +
                     window.Premadeletter19 + '</button><br><button class="btn btn-sm btn-warning btn-spectate btn-play btn-enable-shortcuts" style="width: 100%;margin-top: 10px;">' +
                     window.Premadeletter20 + '</button>', '', { timeOut: 15000, extendedTimeOut: 15000 }).css('width', '300px');
                 window.checkonlyonce = 'true';
-                localStorage.setItem('checkonlyonce', 'true');
+                writeBootValue('checkonlyonce', 'true');
             }
         };
         if (window.timesopened >= 3 && window.checkonlyonce != 'true') {
             shortcutToast();
         }
-        if (window.checkonlytfourtheenth != 'true') {
+        if (!failedReads.has('checkonlytfourtheenth') && window.checkonlytfourtheenth != 'true') {
             if (typeof window.LMLegendFFAPromo === 'function')
                 window.LMLegendFFAPromo();
             window.checkonlytfourtheenth = 'true';
-            localStorage.setItem('checkonlytfourtheenth', 'true');
+            writeBootValue('checkonlytfourtheenth', 'true');
         }
         if (window.timesopened == 10 || window.timesopened == 100 || window.timesopened == 1000) {
             shortcutToast();

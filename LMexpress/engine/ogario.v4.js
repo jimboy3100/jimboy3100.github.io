@@ -127,9 +127,18 @@
         if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
     }
     /* lm-required-failure:end */
+    /* A compatibility-loader invocation owns one ordered batch until its tags settle. */
+    if (L.coreBatchPending) return;
+    L.coreBatchPending = true;
+    var remaining = 0;
+    /** @param {HTMLScriptElement | undefined} tag @param {string} flag @param {string} path */
     function watchCore(tag, flag, path) {
         if (!tag || typeof tag.addEventListener !== 'function') return;
+        var settled = false;
+        remaining++;
         function done() {
+            if (settled) return;
+            settled = true;
             if (typeof tag.removeEventListener === 'function') {
                 tag.removeEventListener('load', done);
                 tag.removeEventListener('error', done);
@@ -138,13 +147,23 @@
                 window._lmEngineBootReady = false;
                 markRequiredFailure(path);
             }
+            if (--remaining === 0) L.coreBatchPending = false;
         }
         tag.addEventListener('load', done);
         tag.addEventListener('error', done);
     }
     /* The existing skin resolver has a degraded-mode fallback in runtime-globals.js. */
-    L.add(me.dir, window.LMSkinResolver ? [] : ['skinresolver.js'], me.ver);
-    /* entries are [flag, path] */
-    var added = L.add(me.dir + 'core/', MODULES.map(function (m) { return [m[1], m[0]]; }), me.ver);
-    MODULES.forEach(function (m) { watchCore(added[m[1]], m[0], 'core/' + m[1]); });
+    try { L.add(me.dir, window.LMSkinResolver ? [] : ['skinresolver.js'], me.ver); }
+    catch (e) { console.warn('[LM] Optional skin resolver scheduling failed:', e); }
+    try {
+        /* entries are [flag, path] */
+        var added = L.add(me.dir + 'core/', MODULES.map(function (m) { return [m[1], m[0]]; }), me.ver);
+        MODULES.forEach(function (m) { watchCore(added[m[1]], m[0], 'core/' + m[1]); });
+    } catch (e) {
+        /* A partially appended batch cannot safely be replayed. */
+        window._lmEngineBootReady = false;
+        markRequiredFailure('engine/ogario.v4.js');
+        console.error('[LM] Core batch scheduling failed:', e);
+    }
+    if (!remaining) L.coreBatchPending = false;
 })();

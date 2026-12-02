@@ -68,7 +68,7 @@
         return;
     }
 
-    if (window._lmExpressBooting) return;
+    if (window._lmExpressBooting || (window.LM && window.LM.boot && window.LM.boot.requiredFailed)) return;
     window._lmExpressBooting = true;
     window._lmBootLoaderQueued = true;
 
@@ -127,7 +127,6 @@
         'ui/promo.js': true,
         'ui/effects.js': true
     };
-    var added = L.add(me.dir + 'modules/', MODULES, me.ver);
     /* lm-required-failure:begin */
     /** @param {string} path */
     function markRequiredFailure(path) {
@@ -143,6 +142,13 @@
         if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
     }
     /* lm-required-failure:end */
+    var added;
+    try { added = L.add(me.dir + 'modules/', MODULES, me.ver); }
+    catch (e) {
+        markRequiredFailure('LMexpress.js');
+        console.error('[LM] Application batch scheduling failed:', e);
+        return;
+    }
     MODULES.forEach(function (entry) {
         var path = typeof entry === 'string' ? entry : entry[0];
         if (OPTIONAL_MODULES[path]) return;
@@ -154,7 +160,16 @@
                 tag.removeEventListener('error', onError);
             }
         };
-        var onLoad = function () { cleanup(); };
+        var onLoad = function () {
+            cleanup();
+            /* These synchronous exports are mandatory; a load event alone is not registration. */
+            var boot = window.LM && window.LM.boot;
+            if ((path === 'boot/dom-setup.js' && (!boot || typeof boot.buildDom !== 'function')) ||
+                (path === 'boot/event-bindings.js' && (!boot || typeof boot.bindEvents !== 'function')) ||
+                (path === 'boot/init.js' && (!boot || typeof boot.init !== 'function' || window.init !== boot.init || typeof boot.runImmediateStartup !== 'function'))) {
+                markRequiredFailure(path);
+            }
+        };
         var onError = function () { cleanup(); markRequiredFailure(path); };
         tag.addEventListener('load', onLoad);
         tag.addEventListener('error', onError);

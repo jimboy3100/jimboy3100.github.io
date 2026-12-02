@@ -464,9 +464,10 @@ function verifyStartupCoordination() {
     assert.equal(legacy._realStarts, 1, 'legacy master-less startup preserved');
 
     /* #80 AI/AJ/AK/AL: functional startup invariants, essential short-circuit, and init.js settlement wait */
-    const initSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/init.js'), 'utf8').replace(/\r\n/g, '\n');
     const ast = require('./lib/source-ast.js');
     const ts = ast.loadCompiler();
+    const { compileClassic } = require('../tools/build-typescript.js');
+    const initSrc = compileClassic(ts, fs.readFileSync(path.join(root, 'LMexpress/modules/boot/init.ts'), 'utf8'), 'LMexpress/modules/boot/init.ts').replace(/\r\n/g, '\n');
     const ovSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-overlays.js'), 'utf8').replace(/\r\n/g, '\n');
     const wgSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-webgl-init.js'), 'utf8').replace(/\r\n/g, '\n');
     const inSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/input-handlers.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -683,11 +684,532 @@ function verifyStartupCoordination() {
 
     console.log('ok boot: core readiness inventory, degraded skinresolver, master/engine coordination, and AI-AR invariants');
 }
+/* #80 AU3/AU4/AV1/AV4/AW2/AW3: overlapping core batch ownership, feature-loader idempotence,
+ * LMexpress batch/export checks, PracticeSim readiness gate, and immediate/wait resource cleanup. */
+async function verifyBootHardening() {
+    const vm = require('node:vm');
+    const ast = require('./lib/source-ast.js');
+    const ts = ast.loadCompiler();
+    const { compileClassic } = require('../tools/build-typescript.js');
+
+    const engSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/ogario.v4.js'), 'utf8').replace(/\r\n/g, '\n');
+    const flSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/loader/feature-loaders.js'), 'utf8').replace(/\r\n/g, '\n');
+    const lmxSrc = fs.readFileSync(path.join(root, 'LMexpress/LMexpress.js'), 'utf8').replace(/\r\n/g, '\n');
+    const loaderDts = fs.readFileSync(path.join(root, 'developers/types/loader.d.ts'), 'utf8').replace(/\r\n/g, '\n');
+    const initSrc = compileClassic(ts, fs.readFileSync(path.join(root, 'LMexpress/modules/boot/init.ts'), 'utf8'), 'LMexpress/modules/boot/init.ts').replace(/\r\n/g, '\n');
+
+    /* AU3: loader.d.ts type + ogario.v4.js L.coreBatchPending batch ownership and error isolation */
+    assert(/coreBatchPending\?:\s*boolean/.test(loaderDts), 'AU3: loader.d.ts declares coreBatchPending');
+    const coreFlags = [...engSrc.matchAll(/\['(_lmCore_[a-z0-9_]+)', '([a-z0-9_-]+\/[a-z0-9_-]+\.js)'\]/g)].map((m) => [m[1], m[2]]);
+    assert.equal(coreFlags.length, 56, 'AU3: parsed 56 core flags');
+
+    function makeTagFactory(tags, throwOnSrc) {
+        return function makeTag() {
+            const listeners = {};
+            return {
+                _src: '', charset: '', async: false,
+                get src() { return this._src; },
+                set src(v) { this._src = v; },
+                addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
+                removeEventListener(t, fn) { if (listeners[t]) listeners[t] = listeners[t].filter((f) => f !== fn); },
+                fire(t) { (listeners[t] || []).slice().forEach((f) => f({ type: t })); },
+                listenerCount(t) { return (listeners[t] || []).length; },
+                remove() { const i = tags.indexOf(this); if (i >= 0) tags.splice(i, 1); },
+                _throwOnSrc: throwOnSrc
+            };
+        };
+    }
+
+    {
+        const tags = [], warns = [], errors = [];
+        const ctx = {
+            URL, location: { href: 'https://www.legendmod.ml/play.html' },
+            console: { warn(...a) { warns.push(a.join(' ')); }, error(...a) { errors.push(a.join(' ')); } },
+            document: {
+                currentScript: null, scripts: [],
+                head: { appendChild(el) { tags.push(el); } },
+                createElement: makeTagFactory(tags)
+            }
+        };
+        ctx.window = ctx;
+        vm.runInNewContext(engSrc, ctx);
+        assert.equal(tags.length, 57, 'AU3: first call schedules skinresolver + 56 core tags');
+        assert.equal(ctx._lmLoader.coreBatchPending, true, 'AU3: coreBatchPending claimed while batch pending');
+        vm.runInNewContext(engSrc, ctx);
+        assert.equal(tags.length, 57, 'AU3: overlapping core invocation schedules 0 duplicate tags');
+        assert.equal(ctx._lmLoader.coreBatchPending, true);
+
+        const coreTags = tags.filter((t) => /\/core\//.test(t.src));
+        assert.equal(coreTags.length, 56);
+        for (let i = 0; i < 55; i++) {
+            ctx[coreFlags[i][0]] = true;
+            coreTags[i].fire('load');
+        }
+        coreTags[0].fire('load'); /* duplicate settlement on already-settled tag must not decrement remaining again */
+        assert.equal(ctx._lmLoader.coreBatchPending, true, 'AU3: batch stays pending until final tag settles');
+        ctx[coreFlags[55][0]] = true;
+        coreTags[55].fire('load');
+        assert.equal(ctx._lmLoader.coreBatchPending, false, 'AU3: coreBatchPending clears after all 56 tags settle');
+        assert.equal(coreTags.every((t) => t.listenerCount('load') === 0 && t.listenerCount('error') === 0), true, 'AU3: all core listeners detached');
+
+        /* Mid-batch append failure marks requiredFailed, releases coreBatchPending, and blocks replay */
+        const throwTags = [], throwErrors = [];
+        const throwCtx = {
+            URL, location: { href: 'https://www.legendmod.ml/play.html' },
+            console: { warn() { }, error(...a) { throwErrors.push(a.join(' ')); } },
+            document: {
+                currentScript: null, scripts: [],
+                head: {
+                    appendChild(el) {
+                        if (throwTags.length >= 3) throw new Error('append boom');
+                        throwTags.push(el);
+                    }
+                },
+                createElement: makeTagFactory(throwTags)
+            }
+        };
+        throwCtx.window = throwCtx;
+        vm.runInNewContext(engSrc, throwCtx);
+        assert.equal(throwCtx._lmEngineBootReady, false);
+        assert.equal(throwCtx.LM.boot.requiredFailed, 'engine/ogario.v4.js');
+        assert.equal(throwCtx.LM.boot.initState, 'failed');
+        assert.equal(throwCtx._lmLoader.coreBatchPending, false);
+        assert(throwErrors.length >= 1);
+        vm.runInNewContext(engSrc, throwCtx);
+        assert.equal(throwTags.length, 3, 'AU3: failed mid-batch never replays');
+
+        /* Optional skinresolver append failure warns and continues with core batch */
+        const optTags = [], optWarns = [];
+        const optCtx = {
+            URL, location: { href: 'https://www.legendmod.ml/play.html' },
+            console: { warn(...a) { optWarns.push(a.join(' ')); }, error() { } },
+            document: {
+                currentScript: null, scripts: [],
+                head: {
+                    appendChild(el) {
+                        if (/skinresolver\.js/.test(el.src)) throw new Error('skinresolver blocked');
+                        optTags.push(el);
+                    }
+                },
+                createElement: makeTagFactory(optTags)
+            }
+        };
+        optCtx.window = optCtx;
+        vm.runInNewContext(engSrc, optCtx);
+        assert.equal(optWarns.length, 1);
+        assert.equal(optTags.length, 56, 'AU3: skinresolver scheduling throw still schedules 56 core modules');
+        assert.equal(optCtx.LM && optCtx.LM.boot && optCtx.LM.boot.requiredFailed, undefined);
+    }
+
+    /* AV1: LMexpress.js pre-add requiredFailed check, L.add try/catch, and mandatory export validation */
+    {
+        const preTags = [];
+        const preCtx = {
+            URL, location: { href: 'https://www.legendmod.ml/play.html' },
+            LM: { boot: { requiredFailed: 'earlier.js', initState: 'failed' } },
+            document: {
+                currentScript: { src: 'https://www.legendmod.ml/LMexpress/LMexpress.js?v=1' },
+                scripts: [], head: { appendChild(el) { preTags.push(el); } },
+                createElement: makeTagFactory(preTags)
+            }
+        };
+        preCtx.window = preCtx;
+        vm.runInNewContext(lmxSrc, preCtx);
+        assert.equal(preTags.length, 0, 'AV1: pre-existing requiredFailed blocks LMexpress.js batch');
+
+        const errTags = [], errLogs = [];
+        const errCtx = {
+            URL, location: { href: 'https://www.legendmod.ml/play.html' },
+            console: { error(...a) { errLogs.push(a.join(' ')); } },
+            document: {
+                currentScript: { src: 'https://www.legendmod.ml/LMexpress/LMexpress.js?v=1' },
+                scripts: [],
+                head: { appendChild(el) { if (errTags.length >= 2) throw new Error('app append boom'); errTags.push(el); } },
+                createElement: makeTagFactory(errTags)
+            }
+        };
+        errCtx.window = errCtx;
+        vm.runInNewContext(lmxSrc, errCtx);
+        assert.equal(errCtx.LM.boot.requiredFailed, 'LMexpress.js');
+        assert.equal(errCtx.LM.boot.initState, 'failed');
+        assert.equal(errCtx.init._lmStubFailed, true);
+        assert(errLogs.length >= 1);
+        vm.runInNewContext(lmxSrc, errCtx);
+        assert.equal(errTags.length, 2, 'AV1: failed application batch scheduling never replays');
+
+        const runExportCheck = (setupFn) => {
+            const tags = {};
+            const ctx = {
+                URL, location: { href: 'https://www.legendmod.ml/play.html' },
+                document: {
+                    currentScript: { src: 'https://www.legendmod.ml/LMexpress/LMexpress.js?v=1' },
+                    scripts: [],
+                    head: { appendChild(el) { tags[el.src] = el; } },
+                    createElement: makeTagFactory([])
+                }
+            };
+            ctx.window = ctx;
+            vm.runInNewContext(lmxSrc, ctx);
+            setupFn(ctx, tags);
+            return ctx;
+        };
+
+        const missDom = runExportCheck((ctx, tags) => {
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/dom-setup.js?v=1'].fire('load');
+        });
+        assert.equal(missDom.LM.boot.requiredFailed, 'boot/dom-setup.js', 'AV1: missing boot.buildDom on load fails');
+
+        const missBind = runExportCheck((ctx, tags) => {
+            ctx.LM = { boot: { buildDom() {} } };
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/dom-setup.js?v=1'].fire('load');
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/event-bindings.js?v=1'].fire('load');
+        });
+        assert.equal(missBind.LM.boot.requiredFailed, 'boot/event-bindings.js', 'AV1: missing boot.bindEvents on load fails');
+
+        const badInitIdentity = runExportCheck((ctx, tags) => {
+            const realInit = () => {};
+            ctx.LM = { boot: { buildDom() {}, bindEvents() {}, init: realInit, runImmediateStartup() {} } };
+            ctx.init = () => {}; /* mismatch with boot.init */
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/init.js?v=1'].fire('load');
+        });
+        assert.equal(badInitIdentity.LM.boot.requiredFailed, 'boot/init.js', 'AV1: mismatched window.init vs boot.init fails');
+
+        const missRunImmed = runExportCheck((ctx, tags) => {
+            const realInit = () => {};
+            ctx.LM = { boot: { buildDom() {}, bindEvents() {}, init: realInit } };
+            ctx.init = realInit;
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/init.js?v=1'].fire('load');
+        });
+        assert.equal(missRunImmed.LM.boot.requiredFailed, 'boot/init.js', 'AV1: missing boot.runImmediateStartup fails');
+
+        const allValid = runExportCheck((ctx, tags) => {
+            const realInit = () => {};
+            ctx.LM = { boot: { buildDom() {}, bindEvents() {}, init: realInit, runImmediateStartup() {} } };
+            ctx.init = realInit;
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/dom-setup.js?v=1'].fire('load');
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/event-bindings.js?v=1'].fire('load');
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/init.js?v=1'].fire('load');
+        });
+        assert.equal(allValid.LM.boot.requiredFailed, undefined, 'AV1: valid mandatory exports pass load check');
+    }
+
+    /* AW2 & AW3: init.ts waitPagehide cleanup + runImmediateStartup optional isolation & fatal boundaries */
+    {
+        function makeInitEnv(opts) {
+            opts = opts || {};
+            const winListeners = {}, docListeners = {}, observers = [], timers = [], warns = [], errors = [], cancels = [], modeChanges = [], initCalls = [];
+            let msgBox = !!opts.msgBox;
+            let regionVal = '';
+            const jqEls = {
+                '#region': {
+                    val(v) { if (v !== undefined) { regionVal = v; return this; } return regionVal; },
+                    change() { if (opts.throwRegion) throw new Error('region boom'); return this; },
+                    hide() { if (opts.throwHideRegion) throw new Error('hide region boom'); return this; }
+                },
+                '.btn.btn-warning.btn-spectate.btn-needs-server': {
+                    children() {
+                        if (opts.throwSpecIcon) throw new Error('spec icon boom');
+                        return [{ className: '' }];
+                    }
+                },
+                '#gamemode': {
+                    change(fn) {
+                        if (opts.throwGameMode) throw new Error('gamemode boom');
+                        if (fn) modeChanges.push(fn);
+                        return this;
+                    }
+                },
+                '.btn.btn-play-guest.btn-success.btn-needs-server': {
+                    text() { if (opts.throwWebsiteMenu) throw new Error('menu boom'); return this; }
+                },
+                '#ogario-party': { hide() { return this; } },
+                '.quick.quick-bots.ogicon-trophy': { hide() { return this; } },
+                '#hotkeys-cfg': { children() { return { show() { } }; } }
+            };
+            const root = { id: 'root' };
+            const ctx = {
+                console: { warn(...a) { warns.push(a.join(' ')); }, error(...a) { errors.push(a.join(' ')); }, log() { } },
+                localStorage: { getItem: () => null, setItem() { } },
+                setTimeout(fn, ms) {
+                    if (opts.throwTimer) throw new Error('timer boom');
+                    const t = { fn, ms, cleared: false };
+                    timers.push(t);
+                    return t;
+                },
+                clearTimeout(t) { if (t) { t.fn = null; t.cleared = true; } },
+                MutationObserver: function (cb) {
+                    const obs = {
+                        cb, disconnected: false,
+                        observe() { if (opts.throwObserve) throw new Error('observe boom'); },
+                        disconnect() { this.disconnected = true; }
+                    };
+                    observers.push(obs);
+                    return obs;
+                },
+                $: (sel) => jqEls[sel] || { val: () => '', change() { return this; }, hide() { return this; }, text() { return this; }, blur() { }, click() { }, css() { }, tooltip() { }, children: () => ({ show() { } }) },
+                _lmxT: (k) => k,
+                legendmod: { gameMode: '' },
+                document: {
+                    documentElement: root,
+                    getElementById: (id) => (id === 'message-box' && msgBox ? {} : null),
+                    addEventListener(t, fn) { (docListeners[t] = docListeners[t] || []).push(fn); },
+                    removeEventListener(t, fn) { if (docListeners[t]) docListeners[t] = docListeners[t].filter((f) => f !== fn); }
+                },
+                LM: {
+                    boot: {
+                        buildDom(v) { initCalls.push('buildDom:' + v); },
+                        bindEvents() { initCalls.push('bindEvents'); },
+                        snapshotThemeInputs: opts.throwSnapshot ? () => { throw new Error('snapshot boom'); } : () => { initCalls.push('snapshot'); }
+                    },
+                    server: {
+                        cancelAddressWaits() { cancels.push('addr'); },
+                        cancelLaunchWork() { cancels.push('launch'); }
+                    }
+                },
+                _lmOnLegendWebsite: opts.throwSitePred ? () => { throw new Error('site pred boom'); } : () => !!opts.website,
+                loadericon: opts.throwIcon ? () => { throw new Error('icon boom'); } : () => { initCalls.push('loadericon'); },
+                findUserLang: opts.throwLang ? () => { throw new Error('lang boom'); } : () => { ctx.userLanguage = 'fr'; initCalls.push('findUserLang'); },
+                startTranslating: opts.throwTranslate ? () => { throw new Error('tr boom'); } : () => { initCalls.push('startTranslating'); },
+                loadersettings: opts.throwSettings ? () => { throw new Error('settings boom'); } : () => {
+                    initCalls.push('loadersettings');
+                    if (opts.failDuringSettings) { ctx.LM.boot.requiredFailed = 'late.js'; ctx.LM.boot.initState = 'failed'; }
+                },
+                urlIpWhenOpened: opts.throwUrlIp ? () => { throw new Error('urlIp boom'); } : () => { initCalls.push('urlIpWhenOpened'); }
+            };
+            ctx.window = ctx;
+            if (!opts.noAddListener) {
+                ctx.addEventListener = (t, fn) => { (winListeners[t] = winListeners[t] || []).push(fn); };
+            }
+            if (!opts.noRemoveListener) {
+                ctx.removeEventListener = (t, fn) => { if (winListeners[t]) winListeners[t] = winListeners[t].filter((f) => f !== fn); };
+            }
+            vm.createContext(ctx);
+            vm.runInContext(initSrc, ctx);
+            return {
+                ctx, winListeners, docListeners, observers, timers, warns, errors, cancels, modeChanges, initCalls,
+                setMsgBox(v) { msgBox = v; },
+                firePagehide() { (winListeners.pagehide || []).slice().forEach((fn) => { winListeners.pagehide = (winListeners.pagehide || []).filter((f) => f !== fn); fn(); }); }
+            };
+        }
+
+        /* AW2: pagehide cleaned on successful wait completion, timeout/error, pagehide, and skipped without removeEventListener */
+        const awOk = makeInitEnv({ msgBox: false });
+        awOk.ctx.init('1.9');
+        assert.equal(awOk.ctx.LM.boot.initState, 'waiting');
+        assert.equal((awOk.winListeners.pagehide || []).length, 1, 'AW2: pagehide attached while waiting');
+        awOk.setMsgBox(true);
+        awOk.observers[0].cb();
+        assert.equal(awOk.ctx.LM.boot.initState, 'ready');
+        assert.equal((awOk.winListeners.pagehide || []).length, 0, 'AW2: stopInitWait removes pagehide listener on ready');
+        assert.equal((awOk.docListeners['lm-engine-startup-settled'] || []).length, 0);
+        assert.equal(awOk.observers[0].disconnected, true);
+        assert.equal(awOk.timers[0].cleared, true);
+
+        const awObsErr = makeInitEnv({ msgBox: false, throwObserve: true });
+        awObsErr.ctx.init('1.9');
+        assert.equal(awObsErr.ctx.LM.boot.initState, 'failed');
+        assert(/observe boom/.test(awObsErr.ctx.LM.boot.initError));
+        assert.equal((awObsErr.winListeners.pagehide || []).length, 0, 'AW2: failed wait acquisition leaks 0 listeners');
+        assert.equal((awObsErr.docListeners['lm-engine-startup-settled'] || []).length, 0);
+
+        const awNoRemove = makeInitEnv({ msgBox: false, noRemoveListener: true });
+        awNoRemove.ctx.init('1.9');
+        assert.equal((awNoRemove.winListeners.pagehide || []).length, 0, 'AW2: skips pagehide without removeEventListener');
+
+        const awHide = makeInitEnv({ msgBox: false });
+        awHide.ctx.init('1.9');
+        awHide.firePagehide();
+        assert.equal((awHide.winListeners.pagehide || []).length, 0);
+        assert.equal(awHide.observers[0].disconnected, true);
+        assert.equal(awHide.timers[0].cleared, true);
+        assert.deepEqual(awHide.cancels, ['addr', 'launch'], 'AW2: pagehide cancels wait and server startup work');
+
+        /* AW3: optional immediate startup exceptions isolated; functional failures remain fatal */
+        const awOpt = makeInitEnv({
+            msgBox: true, website: true,
+            throwIcon: true, throwLang: true, throwTranslate: true,
+            throwHideRegion: true, throwSpecIcon: true, throwWebsiteMenu: true,
+            throwSettings: true, throwUrlIp: true
+        });
+        awOpt.ctx.userLanguage = 'fr';
+        awOpt.ctx.LM.boot.runImmediateStartup();
+        assert.equal(awOpt.ctx.LM.boot.initState, 'ready', 'AW3: optional failures do not fail main boot');
+        assert.equal(awOpt.warns.length, 8, 'AW3: all 8 optional failures warned once each');
+        assert.equal(awOpt.modeChanges.length, 1, 'AW3: #gamemode binding still registered');
+        awOpt.ctx.legendmod.gameMode = ':ffa';
+        awOpt.modeChanges[0]();
+        assert.equal(awOpt.ctx.legendmod.gameMode, ':party');
+
+        const awPending = makeInitEnv({ msgBox: true, website: false, throwIcon: true, throwSettings: true, throwUrlIp: true });
+        awPending.ctx._lmPendingInitArgs = ['1.9', 'userscript'];
+        awPending.ctx.LM.boot.runImmediateStartup();
+        assert.equal(awPending.ctx.LM.boot.initState, 'ready', 'AW3: non-website optional errors still drain _lmPendingInitArgs');
+        assert.equal(awPending.ctx._lmPendingInitArgs, null);
+
+        for (const [label, flag] of [
+            ['snapshotThemeInputs', 'throwSnapshot'],
+            ['_lmOnLegendWebsite', 'throwSitePred'],
+            ['#region change', 'throwRegion'],
+            ['#gamemode change', 'throwGameMode']
+        ]) {
+            const awFatal = makeInitEnv({ msgBox: false, website: true, [flag]: true });
+            awFatal.ctx.LM.boot.runImmediateStartup();
+            assert.equal(awFatal.ctx.LM.boot.initState, 'failed', 'AW3: ' + label + ' error is fatal');
+            assert.equal((awFatal.winListeners.pagehide || []).length, 0, 'AW3: ' + label + ' failure cleans wait listeners');
+            assert(awFatal.cancels.length >= 2, 'AW3: ' + label + ' failure cancels server startup work');
+        }
+
+        const awLateFail = makeInitEnv({ msgBox: false, website: true, failDuringSettings: true });
+        awLateFail.ctx.LM.boot.runImmediateStartup();
+        assert.equal(awLateFail.ctx.LM.boot.initState, 'failed');
+        assert.equal((awLateFail.winListeners.pagehide || []).length, 0, 'AW3: finally cleans wait when late requiredFailed occurs');
+        assert.equal(awLateFail.observers[0].disconnected, true);
+        assert.equal(awLateFail.timers[0].cleared, true);
+    }
+
+    /* AU4 + AV4: feature-loaders idempotence guard, guard ordering, and PracticeSim readiness gate */
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+
+    function makeFeatureCtx(opts) {
+        opts = opts || {};
+        const tags = [], observers = [], removedKeys = [], toasts = [], ran = [];
+        let qsaCalls = 0;
+        const ctx = {
+            URL, Promise, Error, Object,
+            location: { href: 'https://www.legendmod.ml/play.html' },
+            localStorage: { removeItem(k) { removedKeys.push(k); } },
+            lmT: (k) => k,
+            toastr: { error(m) { toasts.push(m); } },
+            document: {
+                currentScript: null, scripts: [],
+                documentElement: { querySelectorAll() { return []; } },
+                head: { appendChild(el) { tags.push(el); } },
+                createElement: makeTagFactory(tags),
+                querySelectorAll() { qsaCalls++; return []; }
+            },
+            MutationObserver: function (cb) {
+                const obs = { cb, observe() { }, disconnect() { } };
+                observers.push(obs);
+                return obs;
+            }
+        };
+        ctx.window = ctx;
+        for (const [flag] of coreFlags.slice(0, -1)) ctx[flag] = true;
+        if (opts.missingCoreFlag) ctx[opts.missingCoreFlag] = false;
+        return { ctx, tags, observers, removedKeys, toasts, ran, getQsa: () => qsaCalls };
+    }
+
+    const au4 = makeFeatureCtx();
+    vm.runInNewContext(flSrc, au4.ctx);
+    assert.equal(au4.observers.length, 1, 'AU4: first run registers one observer');
+    assert.equal(au4.getQsa(), 1);
+    assert.equal(au4.removedKeys.length, 11);
+    assert.equal(au4.ctx._lmCore_feature_loaders, true);
+    assert.equal(au4.ctx._lmEngineBootReady, true);
+
+    const origReplay = au4.ctx.lmReplayStudio;
+    const origDisc = au4.ctx.LMDiscovery;
+    const origTw = au4.ctx.LMThemeWorkshop;
+    au4.ctx.lmReplayStudio('open');
+
+    vm.runInNewContext(flSrc, au4.ctx);
+    assert.equal(au4.observers.length, 1, 'AU4: repeat execution does not duplicate MutationObserver');
+    assert.equal(au4.getQsa(), 1, 'AU4: repeat execution does not rerun link rewrite pass');
+    assert.equal(au4.removedKeys.length, 11, 'AU4: repeat execution does not repeat storage cleanup');
+    assert.equal(au4.ctx.lmReplayStudio, origReplay, 'AU4: repeat execution preserves lazy wrapper identity');
+    assert.equal(au4.ctx.LMDiscovery, origDisc);
+    assert.equal(au4.ctx.LMThemeWorkshop, origTw);
+
+    au4.ctx.lmReplayStudio('view', 'dash');
+    au4.ctx.LMReplayStudio = { run(a, b) { au4.ran.push(a + ':' + b); } };
+    au4.tags.find((t) => /replaystudio\.js/.test(t.src)).onload();
+    await tick();
+    assert.deepEqual(au4.ran, ['open:undefined', 'view:dash'], 'AU4: pending lazy queue survives repeated feature-loader');
+
+    /* AU4 guard order: missing requiredCore / requiredFailed still fails after healthy first run */
+    au4.ctx._lmCore_map_settings = false;
+    vm.runInNewContext(flSrc, au4.ctx);
+    assert.equal(au4.ctx._lmEngineBootReady, false);
+    assert.equal(au4.ctx.LM.boot.requiredFailed, 'core/settings/map-settings.js', 'AU4: requiredCore check runs before idempotence guard');
+    assert.equal(au4.observers.length, 1);
+
+    /* AV4: missing LMPracticeSim (or .step) blocks practice.js scheduling and surfaces error toast */
+    for (const simVal of [undefined, { createWorld() {} }]) {
+        const av4Bad = makeFeatureCtx();
+        vm.runInNewContext(flSrc, av4Bad.ctx);
+        av4Bad.ctx.lmPractice('open');
+        const simTag = av4Bad.tags.find((t) => /practice-sim\.js/.test(t.src));
+        assert(simTag, 'AV4: practice-sim.js requested');
+        if (simVal) av4Bad.ctx.LMPracticeSim = simVal;
+        simTag.onload();
+        await tick();
+        assert.equal(av4Bad.tags.some((t) => /\/practice\.js/.test(t.src)), false, 'AV4: missing LMPracticeSim.createWorld/.step prevents practice.js load');
+        assert.deepEqual(av4Bad.toasts, ['game2.practiceFailed']);
+        av4Bad.ctx.lmPractice('open');
+        await tick();
+        assert.equal(av4Bad.tags.some((t) => /\/practice\.js/.test(t.src)), false);
+        assert.deepEqual(av4Bad.toasts, ['game2.practiceFailed', 'game2.practiceFailed']);
+    }
+
+    const av4Ok = makeFeatureCtx();
+    vm.runInNewContext(flSrc, av4Ok.ctx);
+    av4Ok.ctx.lmPractice('open');
+    av4Ok.ctx.LMPracticeSim = { createWorld() {}, step() {} };
+    av4Ok.tags.find((t) => /practice-sim\.js/.test(t.src)).onload();
+    await tick();
+    const prTag = av4Ok.tags.find((t) => /\/practice\.js/.test(t.src));
+    assert(prTag, 'AV4: valid LMPracticeSim allows practice.js load');
+    av4Ok.ctx.LMPractice = { run(a) { av4Ok.ran.push(a); } };
+    prTag.onload();
+    await tick();
+    assert.deepEqual(av4Ok.ran, ['open']);
+    assert.equal(av4Ok.toasts.length, 0);
+
+    /* #81 c14: core-init terminalFailure() + init.ts engineFailed() block startup on _lmBootStatus required/stalled failures while allowing optional failures */
+    const ciBootSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/boot/core-init.js'), 'utf8').replace(/\r\n/g, '\n');
+    const ciFnBlock = ciBootSrc.slice(ciBootSrc.indexOf('window.thelegendmodproject = function'), ciBootSrc.lastIndexOf('window._lmCore_core_init'));
+    for (const [label, bs, shouldStart] of [
+        ['executionFailed=1 during loading', { stage: 'loading', failed: 0, executionFailed: 1, optionalFailed: 0 }, false],
+        ['failed=1 during loading', { stage: 'loading', failed: 1, executionFailed: 0, optionalFailed: 0 }, false],
+        ['stage=stalled', { stage: 'stalled', failed: 0, executionFailed: 0, optionalFailed: 0 }, false],
+        ['optionalFailed=1 during loading', { stage: 'loading', failed: 0, executionFailed: 0, optionalFailed: 1 }, true]
+    ]) {
+        const calls = [];
+        const bCtx = {
+            window: null, console: { error() {}, warn() {} },
+            Event: function Event(t) { this.type = t; },
+            document: { dispatchEvent(ev) { calls.push('ev:' + ev.type); } },
+            LM: { boot: { initState: 'waiting' }, init() { calls.push('LM'); this._lmCursorInitState = 'bound'; } },
+            Settings: { init() { calls.push('Settings'); } },
+            application: { init() { calls.push('app.init'); }, getDefaultSettings() {}, connect() { calls.push('app.connect'); } },
+            hotkeysSetup: { init() {}, _lmHotkeysInitState: 'loaded' },
+            drawRender: { init() { calls.push('drawRender'); this._lmRenderInitState = 'scheduled'; } },
+            ogarhusettings() {}, setInterval() { return 1; }, clearInterval() {}
+        };
+        bCtx.window = bCtx;
+        bCtx.legendmod = bCtx.LM;
+        bCtx._lmEngineBootReady = true;
+        bCtx._lmStaticInitPending = true;
+        bCtx._lmBootStatus = bs;
+        bCtx._lmInitInputHandlers = () => { bCtx._lmInputHandlersBound = true; };
+        vm.runInNewContext(ciFnBlock, bCtx);
+        bCtx.thelegendmodproject();
+        if (shouldStart) {
+            assert(calls.includes('app.connect') && calls.includes('drawRender'), 'c14 ' + label + ' allows startup');
+        } else {
+            assert(!calls.includes('app.connect') && !calls.includes('drawRender'), 'c14 ' + label + ' blocks startup');
+            assert.equal(bCtx._lmStaticInitPending, false, 'c14 ' + label + ' settles static pending');
+            assert.equal(bCtx.LM.boot.initState, 'failed', 'c14 ' + label + ' marks LM.boot.initState failed');
+        }
+    }
+
+    console.log('ok boot hardening: AU3 coreBatchPending, AU4 feature idempotence, AV1 batch/export checks, AV4 PracticeSim gate, AW wait/startup isolation');
+}
 if (require.main === module) {
     verifyUpdateNotice();
     verifyBootBarrier();
     verifyStartupCoordination();
-    verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).catch((e) => { console.error(e); process.exitCode = 1; });
+    verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html','LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root,name),'utf8'),name);
 }
 module.exports = verify;

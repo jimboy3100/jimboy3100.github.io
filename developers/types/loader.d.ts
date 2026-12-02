@@ -15,4 +15,6 @@ interface LmLoader {
     isLoaded?(id: string): boolean;
     /* loads a failed feature again; rejects for an id never loaded */
     retry?(id: string): Promise<void>;
+    /* ordered compatibility core batch is still awaiting its script settlements */
+    coreBatchPending?: boolean;
 }
