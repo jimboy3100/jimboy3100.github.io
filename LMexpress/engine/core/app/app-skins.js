@@ -868,7 +868,15 @@
                     fetch(
                         netUrl,
                         lmFetchOpts
-                    ).then(function (res) {
+                    ).catch(function (error) {
+                        /* CV-05: a warm pre-fix HTTP cache entry without ACAO fails CORS validation once;
+                         * retry once with cache:'no-store' in the same queue slot and timeout budget. */
+                        if (!isOfficialCustom || isResolved || attemptDone || networkAbortWasCacheWin ||
+                            (lmFetchOpts.signal && lmFetchOpts.signal.aborted)) {
+                            throw error;
+                        }
+                        return fetch(netUrl, Object.assign({}, lmFetchOpts, { cache: 'no-store' }));
+                    }).then(function (res) {
                         /*
                          * Keep the timeout active while the complete response
                          * body is consumed by res.blob(). Receiving headers is

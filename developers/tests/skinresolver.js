@@ -640,10 +640,32 @@ const report = {};
         h403.load(canonPng);
         h403.load(canonPng);
         await h403.settle();
-        check('#91 CV-05: official custom_skins 403 does not duplicate via <img> tag and enters cooldown',
+        check('#91 CV-05: official custom_skins 403 does not retry no-store or duplicate via <img> tag and enters cooldown',
             h403.requests.length === 1 && !!h403.A._failedSkinURLs[canonPng], JSON.stringify(h403.requests));
 
-        /* CV-05: simulated browser CORS refusal on fetch falls back ONCE to non-CORS <img> with no-referrer */
+        /* CV-05: warm legacy HTTP cache CORS rejection recovers once via cache:'no-store' in same slot */
+        const hWarm = harness({ net: () => 200 });
+        const warmBaseFetch = hWarm.ctx.fetch;
+        let warmCalls = 0;
+        hWarm.ctx.fetch = (u, o) => {
+            warmCalls++;
+            if (warmCalls === 1) {
+                hWarm.requests.push(['fetch', u]);
+                hWarm.fetchOpts.push([u, o]);
+                return Promise.reject(new TypeError('Legacy cache lacks ACAO'));
+            }
+            return warmBaseFetch(u, o);
+        };
+        hWarm.load(canonPng);
+        await hWarm.settle();
+        const warmRetryOpt = hWarm.fetchOpts[1] && hWarm.fetchOpts[1][1];
+        check('#91 CV-05: warm HTTP cache CORS rejection retries once with cache:no-store and recovers without negative cache',
+            hWarm.requests.length === 2 && hWarm.requests[0][0] === 'fetch' && hWarm.requests[1][0] === 'fetch' &&
+            hWarm.jobs.length === 1 && !hWarm.A._failedSkinURLs[canonPng] &&
+            !!(warmRetryOpt && warmRetryOpt.cache === 'no-store' && warmRetryOpt.mode === 'cors' && warmRetryOpt.credentials === 'omit' && warmRetryOpt.referrerPolicy === 'no-referrer'),
+            JSON.stringify({ reqs: hWarm.requests, opts: hWarm.fetchOpts }));
+
+        /* CV-05: simulated repeated CORS refusal on fetch retries once (no-store) then falls back ONCE to <img> with no-referrer */
         const hRefuse = harness({ net: () => 200 });
         const imgAttrs = [];
         hRefuse.ctx.fetch = (u, o) => { hRefuse.requests.push(['fetch', u]); return Promise.reject(new TypeError('CORS blocked')); };
@@ -651,8 +673,8 @@ const report = {};
         hRefuse.ctx.Image = function () { OrigImg.call(this); imgAttrs.push(this); };
         hRefuse.load(canonPng);
         await hRefuse.settle();
-        check('#91 CV-05: CORS fetch refusal falls back once to <img> with no-referrer and decodes',
-            hRefuse.requests.length === 2 && hRefuse.requests[0][0] === 'fetch' && hRefuse.requests[1][0] === 'img' &&
+        check('#91 CV-05: repeated CORS fetch refusal retries once (no-store) then falls back once to <img> with no-referrer and decodes',
+            hRefuse.requests.length === 3 && hRefuse.requests[0][0] === 'fetch' && hRefuse.requests[1][0] === 'fetch' && hRefuse.requests[2][0] === 'img' &&
             hRefuse.jobs.length === 1 && imgAttrs[0].referrerPolicy === 'no-referrer' && !imgAttrs[0].crossOrigin, JSON.stringify(hRefuse.requests));
 
         /* CV-07: real _lmSkinLooksEmpty rejects black/sparse for third-party, accepts black/sparse for official, keeps 100%-transparent empty rejected */
