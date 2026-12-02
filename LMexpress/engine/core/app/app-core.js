@@ -550,7 +550,7 @@
             ;
             if (window.autoPlay === false) {
                 window.autoPlay = true;
-                $('#pause-hud').text("AI (Striker & Jimboy3100) SkyNet v0.06"); /* i18n-ok: name and version of the AI script (credits) */
+                $('#pause-hud').text('AI');
                 $('#pause-hud').show();
             }
             else {
