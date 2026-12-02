@@ -1051,13 +1051,7 @@
         // --- 1. STRICT PROTOCOL HANDLER (VER 4.4 - FINAL) ---
         writeVarint(value) {
             var v = (typeof value === 'number' && isFinite(value) && value >= 0) ? (value >>> 0) : 0;
-            let bytes = [];
-            while (v > 127) {
-                bytes.push((v & 127) | 128);
-                v >>>= 7;
-            }
-            bytes.push(v);
-            return bytes;
+            return encodeProtoVarint(v);
         },
         generateStrictFooter(name, colorHex) {
             var hex = typeof colorHex === 'string' ? colorHex.trim().replace(/^#/, '') : '';

@@ -1193,8 +1193,9 @@ pending.push((async function () {
         h.m.accessToken = 'el-tok';
         h.s.expandingLandUID = 'el-123';
         const lmConnectObj = new Function('window', 'setTimeout', 'clearTimeout', 'console',
-            'return {' + connectPrefix + '};')(h.s, h.s.setTimeout, h.s.clearTimeout, h.s.console);
+            'return {' + connectPrefix + ',\n' + require('./lib/differential').method(wsSrc, '_lmClearWorldSpectatePending') + '};')(h.s, h.s.setTimeout, h.s.clearTimeout, h.s.console);
         const origLmConnect = lmConnectObj.connect;
+        h.s.legendmod._lmClearWorldSpectatePending = lmConnectObj._lmClearWorldSpectatePending;
         Object.assign(h.s.legendmod, {
             ws: 'wss://eu.expanding.land:443',
             serverType: 'expandingland',
@@ -1682,7 +1683,7 @@ pending.push((async function () {
  * sendNick2, sendFBIDS and closeConnection with stubs (no TypeError reaches the Play button) */
 (function () {
     const { block } = require('./lib/differential');
-    const parts = ['        closeConnection() {\n            /* P1 fix', '        _clearKeepalives() {', '        sendNick(nick) {\n', '        sendNick2(nick) {\n', '        sendFBIDS(data) {']
+    const parts = ['        closeConnection() {\n            /* P1 fix', '        _clearKeepalives() {', '        sendNick(nick) {\n', '        sendNick2(nick) {\n', '        sendFBIDS(data) {', '        _lmResetSigHandshake() {', '        _lmClearWorldSpectatePending() {']
         .map((m) => { const b = block(src, m); if (!b) throw new Error('code not found: ' + m.trim()); return b; });
     const mk = (o) => {
         const stub = mkStub(), sent = [];
@@ -2286,6 +2287,8 @@ pending.push((async function () {
         block(src, '        _lmNetDiagEnd() {'),
         block(src, '        _lmWuRx() {'),
         block(src, '        _lmConnPhase() {'),
+        block(src, '        _lmClearWorldSpectatePending() {'),
+        block(src, '        _lmClearServerCounts() {'),
         cut(src, '        onClose(t) {\n', '        replayfunctions() {')
     ];
     const lm = Object.assign(new Function('scope', 'with (scope) { return ({' + parts.join(',\n') + '}); }')(scope), {

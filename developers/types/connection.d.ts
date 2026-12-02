@@ -94,6 +94,9 @@ interface LmConnection {
     /* a server joined: the replay left, a new recording slot */
     replayfunctions(): void;
     closeConnection(): void;
+    _lmResetSigHandshake(): void;
+    _lmClearWorldSpectatePending(): void;
+    _lmClearServerCounts(): void;
     isSocketOpen(): this is LmOpenConnection;
     _startGarixPing(): void;
     /* Senpa's WASM socket can send (it may have no readyState) */

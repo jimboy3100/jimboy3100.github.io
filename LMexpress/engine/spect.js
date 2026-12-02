@@ -4881,12 +4881,10 @@ class Spect {
         const idx = lmSpectIdx();
         cell._lmOwner = null;
         /* MB-R34: clear ownership flags so a removed / reused cell is not
-         * mistaken for a multibox player cell by later code paths. */
-        cell.isPlayerCellMulti = false;
-        /* isPlayerCell too (_lmAdoptOwn set it): left on, the next record re-flagged the cell as
-         * a unit cell without owner (drawn twice, profile colour, own-cell labels) */
-        cell.isPlayerCell = false;
-        cell._lmProfileSkin = false;
+         * mistaken for a multibox player cell by later code paths.
+         * isPlayerCell too (_lmAdoptOwn set it): left on, the next record re-flagged the cell as
+         * a unit cell without owner (drawn twice, profile colour, own-cell labels). */
+        this._lmClearOwnFlags(cell);
         idx.remove(this.getOwnPlayerCells(), cell, '_lmOwnIdx');
         idx.remove(legendmod.playerCellsMulti, cell, '_playerMultiIdx');
         this._lmOwnForget(cell.id);
@@ -4903,13 +4901,8 @@ class Spect {
             const c = own[i];
             if (!c) continue;
             if (c._lmOwner === this) c._lmOwner = null;
-            /* MB-R34: clear ownership flags (also done in _lmOwnDrop for
-             * individual removals; here for the bulk flush path). */
-            c.isPlayerCellMulti = false;
-            /* and isPlayerCell: ClearOwned (opcode 20) keeps the cell in the world, so a
-             * stale flag made it an own cell again at its next record */
-            c.isPlayerCell = false;
-            c._lmProfileSkin = false;
+            /* MB-R34 & ClearOwned (opcode 20): keep cell in world cleanly stripped of unit ownership. */
+            this._lmClearOwnFlags(c);
             c._lmOwnIdx = -1;
             if (legendmod.playerCellsMulti) idx.remove(legendmod.playerCellsMulti, c, '_playerMultiIdx');
         }
@@ -4917,6 +4910,13 @@ class Spect {
         this.playerCellIDs = [];
         /* and this unit's merge timing (the other units and the main player keep theirs) */
         if (window.MergeTimerController && typeof window.MergeTimerController.resetOwner === 'function') window.MergeTimerController.resetOwner(this);
+    }
+
+    /** @param {LmCell} cell */
+    _lmClearOwnFlags(cell) {
+        cell.isPlayerCellMulti = false;
+        cell.isPlayerCell = false;
+        cell._lmProfileSkin = false;
     }
 
     /** @returns {Map<number, LmCell> | null} */

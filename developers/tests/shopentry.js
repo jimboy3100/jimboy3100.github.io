@@ -415,6 +415,9 @@ async function runRest() {
         };
         ctx.window = ctx; ctx.self = ctx;
         vm.createContext(ctx);
+        const varintEncoder = require('./lib/differential').block(rd('LMexpress/engine/core/agar-config/agar-actions.js'), 'function encodeProtoVarint(');
+        if (!varintEncoder) throw new Error('canonical encoder not found');
+        vm.runInContext(varintEncoder, ctx, { filename: 'agar-actions.js#encodeProtoVarint' });
         vm.runInContext(uploadSrcFooter, ctx, { filename: 'app-chat-upload.js' });
         const decodeFooter = (arr) => {
             let i = 1, len = 0, shift = 0;

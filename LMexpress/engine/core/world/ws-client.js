@@ -60,11 +60,7 @@
             if (
                 !_preserveWorldSpectatePending
             ) {
-                this._worldSpectatePending =
-                    false;
-
-                this._worldSpectatePendingUrl =
-                    null;
+                this._lmClearWorldSpectatePending();
             }
 
             /* Account-domain boundary:
@@ -503,11 +499,7 @@
 
             /* no Expanding Land map event (zone, deformation) of the server before */
             this._lmResetMapEvent();
-            this.elPlayerCount = null;
-            this.elBotCount = null;
-            ogario.elPlayerCount = null;
-            ogario.elBotCount = null;
-            ogario.serverHz = 0;
+            this._lmClearServerCounts();
             this.leaderboard = [];
             /* LB-R15: a new server has no rank for us until its first board */
             this.playerPosition = 0;
@@ -525,9 +517,7 @@
             this.garixPingCounter = 0;
             this._garixCaptchaWarned = false;
             // Sigmally state reset
-            this.sigOpcodeMap = null;        // qe - 256-byte outgoing opcode mapping
-            this.sigOpcodeMapInverse = null; // Re - 256-byte incoming opcode decode
-            this.sigHandshakeDone = false;   // true after hello echo + mapping received
+            this._lmResetSigHandshake();
             this.sigPingId = 0;
             // Senpa state reset
             this._senpaClients = {};
@@ -543,13 +533,12 @@
             if (this === window.legendmod) application.displayPartyBots();
             this.serverType = _earlyType;
 
-            this._worldSpectatePending =
-                _preserveWorldSpectatePending;
-
-            this._worldSpectatePendingUrl =
-                _preserveWorldSpectatePending
-                    ? t
-                    : null;
+            if (_preserveWorldSpectatePending) {
+                this._worldSpectatePending = true;
+                this._worldSpectatePendingUrl = t;
+            } else {
+                this._lmClearWorldSpectatePending();
+            }
 
             /* Enable/disable social login buttons based on server type.
              * Only original agario and expandingland servers support login.
@@ -1226,11 +1215,7 @@
                 this.isSocketOpen() &&
                 this._lmConnIs('live')
             ) {
-                this._worldSpectatePending =
-                    false;
-
-                this._worldSpectatePendingUrl =
-                    null;
+                this._lmClearWorldSpectatePending();
 
                 this.sendAction(
                     55
@@ -2081,11 +2066,7 @@
              * replacement timers or metadata cleared afterwards. */
             this.isLegendWorld = false;
             LM.isLegendWorld = false;
-            this.elPlayerCount = null;
-            this.elBotCount = null;
-            ogario.elPlayerCount = null;
-            ogario.elBotCount = null;
-            ogario.serverHz = 0;
+            this._lmClearServerCounts();
             this._clearKeepalives();
             /* Stop the closing socket's delayed UI and login work before subscribers
              * can replace it; a queued callback also checks its own timer identity. */
@@ -2477,9 +2458,7 @@
             this._clearKeepalives();
             /* the Sigmally handshake belongs to the socket dropped below (connect() clears it the same
              * way): a Play after core.disconnect stops at sendNick's handshake check, not at a null socket */
-            this.sigOpcodeMap = null;
-            this.sigOpcodeMapInverse = null;
-            this.sigHandshakeDone = false;
+            this._lmResetSigHandshake();
             if (this._reconnStabilityTimer) {
                 clearTimeout(this._reconnStabilityTimer);
                 this._reconnStabilityTimer = null;
@@ -2508,11 +2487,26 @@
                 this.ws = null;
             }
 
-            this._worldSpectatePending =
-                false;
-
-            this._worldSpectatePendingUrl =
-                null;
+            this._lmClearWorldSpectatePending();
+        },
+        /** Reset Sigmally opcode tables and handshake state for the closed socket. */
+        _lmResetSigHandshake() {
+            this.sigOpcodeMap = null;        // qe - 256-byte outgoing opcode mapping
+            this.sigOpcodeMapInverse = null; // Re - 256-byte incoming opcode decode
+            this.sigHandshakeDone = false;   // true after hello echo + mapping received
+        },
+        /** Discard only deferred World Spectate request state. */
+        _lmClearWorldSpectatePending() {
+            this._worldSpectatePending = false;
+            this._worldSpectatePendingUrl = null;
+        },
+        /** Clear current-server count/HUD metadata before notifying listeners. */
+        _lmClearServerCounts() {
+            this.elPlayerCount = null;
+            this.elBotCount = null;
+            ogario.elPlayerCount = null;
+            ogario.elBotCount = null;
+            ogario.serverHz = 0;
         },
         /* Clear socket-scoped keepalive timers (never reconnect retry timers). */
         _clearKeepalives() {
