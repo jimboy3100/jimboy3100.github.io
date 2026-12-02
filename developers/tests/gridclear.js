@@ -181,7 +181,7 @@ function attachFlush(J) {
 
     /* ---- 5. renderFrame jelly branches clear the global grid ---- */
     {
-        const a = src.indexOf('                if (\n                    defaultmapsettings\n                        .jellyPhisycs\n                ) {');
+        const a = src.search(/if\s*\(\s*defaultmapsettings\s*\.jellyPhisycs\s*\)\s*\{\s*\/\*\s*\n\s*\* Timed as one part/);
         const b = src.indexOf('PASS 3', a);
         const c = src.indexOf('Jelly was switched off.', b);
         const pass2 = a >= 0 && b > a ? src.slice(a, b) : '';

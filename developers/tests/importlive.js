@@ -279,7 +279,7 @@ delete w.LMi18n.code;
     check('Legend: an unchanged webhook is not asked about', asked.length === 2);
 }
 check('Legend: new user scripts offer Reload', /txSet\('UserscriptEnabled' \+ slot, [^;]*\);\s*\}\);[^]{0,400}?if \(!changed\.length\)\s+return;\s*\/\* a user script runs when the page loads: the import offers a Reload \*\/\s*if \(Array\.isArray\(window\._lmImportReload\)\)\s+window\._lmImportReload\.push\('userscripts'\);/.test(settingsIoSrc));
-check('Legend: the list starts with each Legend Mod import, none without it', /window\._lmImportReload = \[\];[\s\S]{0,200}?if \(typeof window\.saveLegendJSONAPI === 'function' && window\.saveLegendJSONAPI\(\) === false\) \{ window\._lmImportReload = null; return; \}/.test(settingsUiSrc) && /window\._lmImportReload = null;\s*\$\('#import-settings-btn'\)\.click\(\);/.test(settingsUiSrc));
+check('Legend: the list starts with each Legend Mod import, none without it', /window\._lmImportReload = \[\];[\s\S]{0,200}?if \(typeof window\.saveLegendJSONAPI === 'function' && window\.saveLegendJSONAPI\(\) === false\) \{\s*window\._lmImportReload = null;\s*return;\s*\}/.test(settingsUiSrc) && /window\._lmImportReload = null;\s*\$\('#import-settings-btn'\)\.click\(\);/.test(settingsUiSrc));
 /* S4: the Legend Mod part is written in the import's transaction. A full storage rolls it back with
  * the storage-full error (and the main import does not run); once written, the main import takes
  * its backup, so a failure of the main import rolls back the Legend Mod keys too (user scripts

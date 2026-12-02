@@ -1004,7 +1004,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 {
   vm.runInContext(cut('function _lmBorderColorNow() {', '/* Translations: window.lmT'), ctx);
   /* the Canvas border (the condition at 20 spaces; the grid's is at 24) */
-  const bm = /\n {20}!_elMapMaterialHandled &&[\s\S]*?(?= {16}if \(window\.clientProfiler\) window\.clientProfiler\.recordGrid\()/.exec(main);
+  const bm = /!_elMapMaterialHandled &&\s*defaultmapsettings\.showMapBorders[\s\S]*?(?= {16}if \(window\.clientProfiler\)\s*window\.clientProfiler\.recordGrid\()/.exec(main);
   const border = bm ? 'if (' + bm[0] : '';
   check('the Canvas map border block found', border.indexOf('this.drawMapBorders(') > 0);
   const rings = cut('                if (defaultmapsettings.oppRings) {', '                if (defaultmapsettings.splitRange) {');

@@ -119,7 +119,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
 (function () {
     const w = world({ loggedIn: false }), L = w.LM;
     const pbr = new Function('window', cut(src, 'function lmPlayBlockReason(', '/* Applies lmPlayBlockReason') + '\nreturn lmPlayBlockReason;')({ LMPractice: null });
-    const play = cut(msrc, '        /* Play / Spectate after a give-up', '/*\t\t\n        setNick() {') + ',\n' + cut(msrc, '        spectate() {', '        updatePartyToken() {');
+    const play = cut(msrc, '        /* Play / Spectate after a give-up', '        /*\n                setNick() {') + ',\n' + cut(msrc, '        spectate() {', '        updatePartyToken() {');
     const master = new Function('self', '$', 'fancyCount2', 'return ({' + play + '});')({ core: { sendNick() { }, sendSpectate() { } }, legendmod: L }, () => ({ val: () => 'me' }), (s) => s.length);
     let mReconnects = 0;
     master.login = () => { }; master.reconnect = () => { mReconnects++; }; master._lmFindGaveUp = false;
@@ -476,7 +476,7 @@ pending.push((async function () {
 (function () {
     const od = cut(msrc, '        onDisconnect() {', '        recaptchaRequested() {');
     const oc = cut(msrc, '        onConnect() {', '        onDisconnect() {');
-    const sn = cut(msrc, '        /* Play / Spectate after a give-up', '/*\t\t\n        setNick() {');
+    const sn = cut(msrc, '        /* Play / Spectate after a give-up', '        /*\n                setNick() {');
     const pbr = cut(src, 'function lmPlayBlockReason(', '/* Applies lmPlayBlockReason');
     let now = 1e6; const timers = []; let reconnects = 0;
     const self = { core: { sendNick() { } }, legendmod: { serverType: 'agario' } };
@@ -854,7 +854,7 @@ pending.push((async function () {
      * and dropped the player into an arena). The same supersede as core.connect (master._lmSupersede). */
     {
         const prSrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'practice.js'), 'utf8').replace(/\r\n/g, '\n');
-        const cancel = cut(prSrc, '            /* a pending automatic reconnect or delayed join', "            if (tok) tok.value = '';");
+        const cancel = cut(prSrc, '            /* a pending automatic reconnect or delayed join', '            if (tok)\n');
         const practiceStart = (h) => new Function('l', 'window', 'document', cancel)(h.s.legendmod, h.s, { getElementById: () => null });
         const settle = (h) => { for (let i = 0; i < 5; i++) { h.advance(60000); h.xhrs.splice(0).forEach((x) => x.okCb({ endpoints: { https: 'arena-new.agar.io:443' } })); } };
         const mk = () => { const h = createMasterHarness(); h.m.region = 'EU-London'; h.m.gameMode = ':ffa'; h.m._lastConnectAt = h.now(); return h; };

@@ -2626,7 +2626,7 @@ window.getAgarLeagueTierFromLevel =
                             ? name
                             : (
                                 name +
-                                ' League'
+                                ' League' /* i18n-ok: league tier suffix strip */
                             ),
 
                     levelFrom:

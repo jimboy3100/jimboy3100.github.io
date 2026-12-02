@@ -1087,11 +1087,13 @@ for (const how of ['terminate', 'beforecalculation']) {
     const allowed = [block(v4, 'function lmMbFocusCheck('), block(v4, '    function selectPlayer(')];
     const bad = [];
     for (const [name, src] of [['engine core', v4], ['spect.js', sp], ['practice.js', pr]]) {
-        let at = 0;
+        let at = 0, prev = '';
         for (const line of src.split('\n')) {
             const t = line.trim(), pos = at;
             at += line.length + 1;
-            if (t.indexOf('lmSetMbUnit(') < 0 || /^(\*|\/\*|\/\/)/.test(t) || /function lmSetMbUnit\(/.test(t) || /^else\b|\belse lmSetMbUnit\(/.test(t)) continue;
+            const afterElse = /^else(?:\s+if\s*\([^)]*\))?$/.test(prev);
+            prev = t;
+            if (t.indexOf('lmSetMbUnit(') < 0 || /^(\*|\/\*|\/\/)/.test(t) || /function lmSetMbUnit\(/.test(t) || /^else\b|\belse lmSetMbUnit\(/.test(t) || afterElse) continue;
             if (name === 'engine core' && allowed.some((b) => b && v4.indexOf(b) <= pos && pos < v4.indexOf(b) + b.length)) continue;
             bad.push(name + ': ' + t.slice(0, 70));
         }

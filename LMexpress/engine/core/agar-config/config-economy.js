@@ -1597,7 +1597,7 @@ window.getAgarLeagueTierFromLevel =
                     name: /\bleague$/i.test(name)
                         ? name
                         : (name +
-                            ' League'),
+                            ' League' /* i18n-ok: league tier suffix strip */),
                     levelFrom: levelFrom,
                     levelTo: levelTo,
                     spread: Number(row.spread) ||

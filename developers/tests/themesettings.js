@@ -139,7 +139,7 @@ check('load: the stored defaults come back unchanged', Object.keys(TD).every(k =
   check('slot colours: six theme colours, their defaults the ring palette (nothing changes for a player who keeps them)',
     keys.every((k, i) => TD[k] === PAL[i + 1] && SCH[k] && SCH[k].color === true) && [1, 2, 3, 4, 5, 6].every(n => slot(n) === PAL[n]) && slot(0) === '' && slot(7) === '');
   check('slot colours: a colour box each in Basic theming (the colour picker writes #rrggbb)',
-    /for \(var _lmMbC = 1; _lmMbC <= 6; _lmMbC\+\+\) this\.addColorBox\('#theme-main', 'mbRingColorP' \+ _lmMbC\);/.test(main));
+    /for \(var _lmMbC = 1; _lmMbC <= 6; _lmMbC\+\+\)\s+this\.addColorBox\('#theme-main', 'mbRingColorP' \+ _lmMbC\);/.test(main));
   const lab = JSON.parse(fs.readFileSync(path.join(root, 'developers/i18n/src/settings.json'), 'utf8'));
   check('slot colours: their labels in all 16 languages', keys.every(k => own(lab, 'settings.' + k) && ['en', 'el', 'es', 'bg', 'fr', 'ar', 'zh', 'ru', 'de', 'tr', 'pl', 'nl', 'pt', 'id', 'ja', 'it'].every(l => typeof lab['settings.' + k][l] === 'string' && lab['settings.' + k][l])));
   ctx.localStorage.setItem('ogarioThemeSettings', JSON.stringify(Object.assign({}, TD, { mbRingColorP2: '#123456', mbRingColorP3: 'red;}x', mbRingColorP4: 7 })));
@@ -359,7 +359,7 @@ check('workshop: every default it takes is kept exactly', Object.keys(TD).every(
     const x = { $: () => style, lmThemeChanged: () => notices++ };
     x.window = x;
     vm.createContext(x);
-    const settings = vm.runInContext('({' + cut('        addCustomCSS(name, css) {', '        /** @param {string} id @param {string} name @param {Record<string, { readonly name: string }>} options') + '})', x);
+    const settings = vm.runInContext('({' + cut('        addCustomCSS(name, css) {', '        addPresetBox(') + '})', x);
     settings.addCustomCSS('hudCSS', '.hud{color:red}');
     settings.addCustomCSS('hudCSS', '.hud{color:red}');
     check('theme CSS: equal text skips stylesheet mutation but preserves change notification', writes === 1 && notices === 2 && creates === 1);

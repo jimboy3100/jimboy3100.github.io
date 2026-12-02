@@ -560,6 +560,118 @@
     {
       "source": "LMexpress/modules/replaystudio.ts",
       "output": "LMexpress/modules/replaystudio.js"
+    },
+    {
+      "source": "LMexpress/engine/core/agar-config/agar-identity.ts",
+      "output": "LMexpress/engine/core/agar-config/agar-identity.js"
+    },
+    {
+      "source": "LMexpress/engine/core/rooms/private-rooms.ts",
+      "output": "LMexpress/engine/core/rooms/private-rooms.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-frame.ts",
+      "output": "LMexpress/engine/core/render/render-frame.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-webgl-cells.ts",
+      "output": "LMexpress/engine/core/render/render-webgl-cells.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-webgl-land.ts",
+      "output": "LMexpress/engine/core/render/render-webgl-land.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-webgl-shapes.ts",
+      "output": "LMexpress/engine/core/render/render-webgl-shapes.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-webgl-text.ts",
+      "output": "LMexpress/engine/core/render/render-webgl-text.js"
+    },
+    {
+      "source": "LMexpress/engine/core/settings/settings-theme.ts",
+      "output": "LMexpress/engine/core/settings/settings-theme.js"
+    },
+    {
+      "source": "LMexpress/engine/core/settings/theme-presets.ts",
+      "output": "LMexpress/engine/core/settings/theme-presets.js"
+    },
+    {
+      "source": "LMexpress/engine/core/stats/history-badges.ts",
+      "output": "LMexpress/engine/core/stats/history-badges.js"
+    },
+    {
+      "source": "LMexpress/engine/master/master-client.ts",
+      "output": "LMexpress/engine/master/master-client.js"
+    },
+    {
+      "source": "LMexpress/engine/master/master-config.ts",
+      "output": "LMexpress/engine/master/master-config.js"
+    },
+    {
+      "source": "LMexpress/i18n.ts",
+      "output": "LMexpress/i18n.js"
+    },
+    {
+      "source": "LMexpress/modules/analytics.ts",
+      "output": "LMexpress/modules/analytics.js"
+    },
+    {
+      "source": "LMexpress/modules/economy/economy-panel.ts",
+      "output": "LMexpress/modules/economy/economy-panel.js"
+    },
+    {
+      "source": "LMexpress/modules/i18n/chat-translation.ts",
+      "output": "LMexpress/modules/i18n/chat-translation.js"
+    },
+    {
+      "source": "LMexpress/modules/leagues/leagues-modal.ts",
+      "output": "LMexpress/modules/leagues/leagues-modal.js"
+    },
+    {
+      "source": "LMexpress/modules/leagues/leagues-views.ts",
+      "output": "LMexpress/modules/leagues/leagues-views.js"
+    },
+    {
+      "source": "LMexpress/modules/server/auto-join.ts",
+      "output": "LMexpress/modules/server/auto-join.js"
+    },
+    {
+      "source": "LMexpress/modules/server/snez-relay.ts",
+      "output": "LMexpress/modules/server/snez-relay.js"
+    },
+    {
+      "source": "LMexpress/modules/settings/settings-ui.ts",
+      "output": "LMexpress/modules/settings/settings-ui.js"
+    },
+    {
+      "source": "LMexpress/modules/shop/skin-shop-core.ts",
+      "output": "LMexpress/modules/shop/skin-shop-core.js"
+    },
+    {
+      "source": "LMexpress/modules/store/daily-deals.ts",
+      "output": "LMexpress/modules/store/daily-deals.js"
+    },
+    {
+      "source": "LMexpress/modules/store/promo-capture.ts",
+      "output": "LMexpress/modules/store/promo-capture.js"
+    },
+    {
+      "source": "LMexpress/modules/utils/object.ts",
+      "output": "LMexpress/modules/utils/object.js"
+    },
+    {
+      "source": "LMexpress/shop/shopscript.ts",
+      "output": "LMexpress/shop/shopscript.js"
+    },
+    {
+      "source": "LMexpress/utils/ProLicenceUsersTableJS.ts",
+      "output": "LMexpress/utils/ProLicenceUsersTableJS.js"
+    },
+    {
+      "source": "LMmobile/LMmobile-editor.ts",
+      "output": "LMmobile/LMmobile-editor.js"
     }
   ]
 }

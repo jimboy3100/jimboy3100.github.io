@@ -900,9 +900,9 @@ for (const file of ['server.js', 'server-fast.js']) {
         check('amount: 0..20, older saved values (50, 190) become 20, junk becomes 20', w._lmBotsMax === 20 && w._lmBotsClampAmount(0) === 0 && w._lmBotsClampAmount('7') === 7 && w._lmBotsClampAmount('50') === 20 && w._lmBotsClampAmount(190) === 20 && w._lmBotsClampAmount(-3) === 0 && w._lmBotsClampAmount('x') === 20);
         check('server total: 180 (200 - 20)', w._lmBotsServerMax === 180);
     }
-    check('ogario: Start refuses when players + 1 (the player) leave no room under 180, before connecting', /var _lmBotsRoom = window\._lmBotsServerMax - _lmBotsTotal - 1\s+if \(_lmBotsRoom < 1\) return refuse\(_lmTH\('pkg\.bots\.serverFull'[\s\S]{0,600}cb\.ensure\('start'\)/.test(ogSrc));
+    check('ogario: Start refuses when players + 1 (the player) leave no room under 180, before connecting', /var _lmBotsRoom = window\._lmBotsServerMax - _lmBotsTotal - 1;?\s+if \(_lmBotsRoom < 1\)\s+return refuse\(_lmTH\('pkg\.bots\.serverFull'[\s\S]{0,600}cb\.ensure\('start'\)/.test(ogSrc));
     check('ogario: the amount field is 0..20 and saved values are clamped', ogSrc.includes('id="botsAmount" ${_lmG1a(\'placeholder\', \'game1.bots.amountPh\')} min="0" max="20"') && ogSrc.includes('window.bots.amount = window._lmBotsClampAmount(storedbotsamount)') && ogSrc.includes('window.bots.amount = window._lmBotsClampAmount(this.value)'));
-    check('ogario: the Bots AI line is a button (click, Enter / Space) and the hotkey uses the same toggle', ogSrc.includes('<span id="aiTextBots" role="button" tabindex="0"') && /aiLine\.addEventListener\('click', \(\) => \{ window\._lmBotsAiToggle\(\) \}\)/.test(ogSrc) && /'hk-bots-ai': \{[\s\S]{0,300}window\._lmBotsAiToggle\(\)/.test(fs.readFileSync(resolvePath('ogario/hotkeysCommand.js', rootDir), 'utf8')));
+    check('ogario: the Bots AI line is a button (click, Enter / Space) and the hotkey uses the same toggle', ogSrc.includes('<span id="aiTextBots" role="button" tabindex="0"') && /aiLine\.addEventListener\('click', \(\) => \{ window\._lmBotsAiToggle\(\);? \}\)/.test(ogSrc) && /'hk-bots-ai': \{[\s\S]{0,300}window\._lmBotsAiToggle\(\)/.test(fs.readFileSync(resolvePath('ogario/hotkeysCommand.js', rootDir), 'utf8')));
     /* window with the real _lmBotsStop / follow helpers, fake timers and toasts */
     const followWin = (o) => {
         const sent = [], toasts = [], timers = [];
@@ -939,7 +939,7 @@ for (const file of ['server.js', 'server-fast.js']) {
     check('ogario: _lmBotsStop without a socket does not throw', r.sent.length === 0 && r.startSent === false);
     check('ogario: Stop button stops for good, a new game server stops with serverChange', /getElementById\('stopBots'\)\.addEventListener\('click', \(\) => \{\s*window\._lmBotsStop\(\)/.test(ogSrc) &&
         (ogSrc.match(/window\._lmBotsStop\(true\)/g) || []).length === 1 && /this\.arrowFB\[0\]\.visible = false;[\s\S]{0,200}window\._lmBotsStop\(true\)/.test(ogSrc));
-    check('ogario: the player\'s map border (game ready) runs _lmBotsTryResume', /window\.userBots\.offsetFixed = true;\s*\/\*[^*]*\*\/\s*if \(window\._lmBotsResume && typeof window\._lmBotsTryResume === 'function'\) setTimeout\(window\._lmBotsTryResume, 0\)/.test(ogSrc));
+    check('ogario: the player\'s map border (game ready) runs _lmBotsTryResume', /window\.userBots\.offsetFixed = true;\s*\/\*[^*]*\*\/\s*if \(window\._lmBotsResume && typeof window\._lmBotsTryResume === 'function'\)\s+setTimeout\(window\._lmBotsTryResume, 0\)/.test(ogSrc));
 
     // bots follow the player to a new game server (mode / region switch, reconnect, version change, party)
     {
@@ -981,8 +981,8 @@ for (const file of ['server.js', 'server-fast.js']) {
         check('follow: a second server change keeps them remembered', !!f.w._lmBotsResume && f.toasts.length === 0);
         f.timers[0].fn();
         check('follow: new server not ready in 30 s: toast, nothing pending', !f.w._lmBotsResume && f.toasts.length === 1 && f.toasts[0].includes('pkg.bots.serverChanged') && (f.w.userBots.offsetSeq = 2, f.w._lmBotsTryResume() === false));
-        check('follow: Start and Fill lobby forget a pending follow when they start', /window\.userBots\.startSent = true\s*\/\*[^*]*\*\/\s*if \(typeof window\._lmBotsForget === 'function'\) window\._lmBotsForget\(\)/.test(ogSrc) &&
-            /window\.userBots\.startSent = true\s*if \(typeof window\._lmBotsForget === 'function'\) window\._lmBotsForget\(\)\s*window\.userBots\.sessionAmount = needed/.test(ogSrc));
+        check('follow: Start and Fill lobby forget a pending follow when they start', /window\.userBots\.startSent = true;?\s*\/\*[^*]*\*\/\s*if \(typeof window\._lmBotsForget === 'function'\)\s+window\._lmBotsForget\(\)/.test(ogSrc) &&
+            /window\.userBots\.startSent = true;?\s*if \(typeof window\._lmBotsForget === 'function'\)\s+window\._lmBotsForget\(\);?\s*window\.userBots\.sessionAmount = needed/.test(ogSrc));
     }
 
     // brResetFill / brStopFilling
@@ -1330,7 +1330,7 @@ for (const file of ['server.js', 'server-fast.js']) {
         const lm3 = { ws: 'wss://a', integrity: true, gameMode: ':ffa', leaderboard: board(['a', 'b', 'c']) };
         check('players: refresh writes the count while the panel is open, nothing while it is closed', refresh(true, lm3) === 'game2.sbPlayers:3' && refresh(false, lm3) === 'old');
         const hl = ogSrc.indexOf('        handleLeaderboard() {');
-        check('players: every leaderboard of the main connection refreshes the row', hl > 0 && ogSrc.slice(hl, hl + 400).includes('if (this === window.legendmod && window._lmBotsServerPlayersRefresh) window._lmBotsServerPlayersRefresh();'));
+        check('players: every leaderboard of the main connection refreshes the row', hl > 0 && /if \(this === window\.legendmod && window\._lmBotsServerPlayersRefresh\)\s+window\._lmBotsServerPlayersRefresh\(\);/.test(ogSrc.slice(hl, hl + 450)));
         const core = fs.readFileSync(path.join(botsDir, '..', 'botcore.js'), 'utf8');
         check('botcore: no fake server player total (message 5) any more', !core.includes('new Uint8Array([5, 0])'));
     }
@@ -1377,7 +1377,7 @@ for (const file of ['server.js', 'server-fast.js']) {
         check('BR fill: another mode ends the fill', brLog.stops === 1);
         // a language change: the packs fill every [data-i18n] element (lib/lm-i18n.js apply) after the onChange listeners; no timer rewrites the lobby line
         {
-            const reg = (ogSrc.match(/\r?\n    if \(window\.LMi18n && typeof window\.LMi18n\.onChange === 'function'\) window\.LMi18n\.onChange\(function \(\) \{ brUpdateSection\(\) \}\)/) || [''])[0];
+            const reg = (ogSrc.match(/\r?\n\s*if \(window\.LMi18n && typeof window\.LMi18n\.onChange === 'function'\)\s+window\.LMi18n\.onChange\(function \(\) \{ brUpdateSection\(\);? \}\);?/) || [''])[0];
             const attrEl = () => { const a = { 'data-i18n': 'game2.brWaitingData' }; return { style: {}, textContent: 'Waiting for lobby data…', getAttribute: k => (k in a ? a[k] : null), removeAttribute: k => { delete a[k]; }, setAttribute: (k, v) => { a[k] = String(v); } }; };
             const els = { brBotsSection: el(), brLobbyStatus: attrEl() };
             const dict = { en: { 'game2.brWaitingData': 'Waiting for lobby data…', 'game2.brPlayers': 'Players: {0} | State: {1}', 'game2.brStateWaiting': 'Waiting' },
@@ -1538,7 +1538,7 @@ for (const file of ['server.js', 'server-fast.js']) {
     }
 
     // Start / Fill: agar.io only, session amount local, one connection code
-    check('ogario: Start requires legendmod.integrity', /function botsStart\(\) \{[\s\S]{0,1500}if \(!legendmod\.integrity\) return refuse\(_lmTH\('game1\.bots\.agarOnly'/.test(ogSrc));
+    check('ogario: Start requires legendmod.integrity', /function botsStart\(\) \{[\s\S]{0,1500}if \(!legendmod\.integrity\)\s+return refuse\(_lmTH\('game1\.bots\.agarOnly'/.test(ogSrc));
     check('ogario: Fill requires legendmod.integrity', /function brFill\(\) \{[\s\S]{0,600}if \(!legendmod\.integrity\) \{[\s\S]{0,200}game1\.bots\.agarOnly/.test(ogSrc));
     check('ogario: Start clamps a local amount and records the session amount', ogSrc.includes('var _lmBotsN = Math.max(1, Math.min(window._lmBotsClampAmount(window.bots.amount), _lmBotsRoom));') && ogSrc.includes('window.userBots.sessionAmount = _lmBotsN'));
     check('ogario: Start and Fill lobby connect through the same code (connectionBots.ensure)', ogSrc.includes("cb.ensure('start')") && ogSrc.includes("cb.ensure('fill')") && !ogSrc.includes('_brFillPending'));
@@ -1790,7 +1790,7 @@ for (const file of ['server.js', 'server-fast.js']) {
     check('ogario: BR lobby size learned at countdown start', ogSrc.includes("localStorage.setItem('lmBrStartPlayers'") && ogSrc.includes('brRequired - currentPlayers') && ogSrc.includes('var brRequired = 15'));
     // bots stay during the countdown (176) and leave when the battle begins (177), not on ring state 1
     check('ogario: BR bots leave only when the battle begins', ogSrc.includes('if (window._brFilling && br.started)') && !ogSrc.includes('battleRoyale.state > 1') && ogSrc.includes('this.battleRoyale.started = true'));
-    check('ogario: BR fill stops on mode change', /if \(!isBR\) \{ brStopFilling\(\); return \}/.test(ogSrc));
+    check('ogario: BR fill stops on mode change', /if \(!isBR\) \{\s*brStopFilling\(\);\s*return;?\s*\}/.test(ogSrc));
     // Lifecycle edge-case fixes
     check('ogario: brStopFilling exposed on window for onclose', ogSrc.includes('window._brStopFilling = brStopFilling'));
     check('ogario: onclose calls _brStopFilling', ogSrc.includes("typeof window._brStopFilling === 'function'"));
@@ -2085,7 +2085,7 @@ async function browserBots() {
     check('browser: connect always uses the worker (also with an address left by an older version)', ['', 'browser', null, 'ws://localhost:1337', 'wss://party-bots--x.repl.co'].every(h => pick(h) === 'worker'));
     check('browser: worker code from the bots folder on legendmod.ml', (pick('browser'), made[0][1] === 'https://www.legendmod.ml/LMexpress/bots/botcore.js?v=9.9'));
     check('browser: no bot server address: no field, no WebSocket path, an address saved before is removed at start', !ogSrc.includes('botsRemoteIP') && !ogSrc.includes('window.SERVER_HOST') &&
-        ogSrc.includes("try { localStorage.removeItem('localstoredBotsRemoteIP') } catch (e) { }"));
+        /try \{\s*localStorage\.removeItem\('localstoredBotsRemoteIP'\);?\s*\}\s*catch \(e\) \{ \}/.test(ogSrc));
     // browser mode: message 12 is the wait notice (no captcha button)
     {
         const toasts = [];

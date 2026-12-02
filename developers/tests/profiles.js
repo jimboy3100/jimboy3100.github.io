@@ -44,7 +44,7 @@ check('settings profiles removed: texts gone from the packs', ['modules.profiles
  * no badge CSS in the core or skins/skins.css, and choosing a profile still updates the multibox slots */
 check('profile badges: no badge CSS left (core, skins.css), setProfile still updates the multibox slots',
   !/mb-badge|updateProfileBadges|_mbBadgeCSSInjected/.test(main) && !/mb-badge/.test(fs.readFileSync(path.join(root, 'skins', 'skins.css'), 'utf8')) &&
-  /this\.ensureMbSlots\(\);\s*try \{ this\.saveSettings\(lmMbSlotsPack\(this\.mbSlots\), 'lmMbProfileSlots'\); \} catch \(e\) \{ \}\s*\},/.test(cut('        setProfile() {', '        ensureMbSlots() {')));
+  /this\.ensureMbSlots\(\);\s*try\s*\{\s*this\.saveSettings\(lmMbSlotsPack\(this\.mbSlots\), 'lmMbProfileSlots'\);\s*\}\s*catch\s*\(e\)\s*\{\s*\}\s*\},/.test(cut('        setProfile() {', '        ensureMbSlots() {')));
 {
   /* the loader deletes what the removed feature kept */
   const at = main.indexOf("['lmSettingsProfiles', 'lmSettingsProfilesRules', 'lmSettingsBackups', 'lmSettingsProfilesUndo', 'lmSettingsProfilesLast', 'lmGamepadPending']");

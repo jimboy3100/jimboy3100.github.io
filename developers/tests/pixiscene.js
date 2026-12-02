@@ -859,7 +859,7 @@ check('labels, PixiJS: asking for the context only (peek: queries, the frame beg
 check('labels, PixiJS: the atlas on its context (marked for a state reset before PixiJS draws)', T._lmTextGl() === T._lmPixi.gl && T._lmPixi.rawGl === true && T._lmTextOk() === true);
 check('labels / skins, PixiJS: the per-frame callers only peek (atlas lookup, frame begin, atlas check, quads, skin layer lookup, decoded skin check)',
     /_lmTextAtlasGet\(\) \{\n\s+var gl = this\._lmTextGl\(true\);/.test(text) && /_lmTextQuadAt\([^)]*\) \{\n\s+var gl = this\._lmTextGl\(true\);/.test(text) &&
-    (text.match(/this\._lmTextGl\(true\)/g) || []).length === 4 && /if \(!this\._lmSkinGl\(true\) \|\| !this\.glSkinArray \|\| !sourceNode\) return -1;/.test(R('LMexpress/engine/core/render/render-webgl-shaders.js')));
+    (text.match(/this\._lmTextGl\(true\)/g) || []).length === 4 && /if \(!this\._lmSkinGl\(true\) \|\| !this\.glSkinArray \|\| !sourceNode\)\s+return -1;/.test(R('LMexpress/engine/core/render/render-webgl-shaders.js')));
 T._lmTextBatchN = 3;
 T._lmTextFlush(0.5);
 check('labels, PixiJS: a flushed batch becomes a label mesh of the frame (nothing drawn on a raw program)', JSON.stringify(segs) === '[[3,0.5]]' && T._lmTextBatchN === 0);
@@ -884,7 +884,7 @@ check('labels, PixiJS: a flushed batch becomes a label mesh of the frame (nothin
 T._lmPixi.lost = true;
 check('labels, PixiJS with its context lost: none', T._lmTextGl() === null && T._lmTextOk() === false);
 check('labels, PixiJS: own textures render cleanly or mark miss when unavailable; the pass resets PixiJS state after its raw uploads',
-    /this\._lmPixiTextOwnQuad\(/.test(text) && /if \(this\._lmPixi\) this\._lmPixiTextMiss = true;/.test(text) && /P\.renderer\.resetState\(\)/.test(ptext) && /if \(this\._lmPixiTextReady\(\) && !this\.drawPixiTextPass\(cellsArray(, ordJ)?\)\)/.test(pcells));
+    /this\._lmPixiTextOwnQuad\(/.test(text) && /if \(this\._lmPixi\)\s+this\._lmPixiTextMiss = true;/.test(text) && /P\.renderer\.resetState\(\)/.test(ptext) && /if \(this\._lmPixiTextReady\(\) && !this\.drawPixiTextPass\(cellsArray(, ordJ)?\)\)/.test(pcells));
 
 /* ---- P5: the helper rings ---- */
 const shapes = R('LMexpress/engine/core/render/render-webgl-shapes.js');
@@ -922,7 +922,7 @@ check('jelly: one GLSL (_lmGlslJelly) and one vertex/index writer (_lmJellyPack)
     /var jellyVS = this\._lmGlslJelly\(\)\.fillVs;/.test(cells) && /var jellyN = this\._lmJellyPack\(cellsArray\);/.test(cells) &&
     /this\._lmGlslJelly\(\)/.test(pcells) && /var jn = this\._lmJellyPack\(cellsArray\);/.test(pcells) && !/#version 300 es/.test(pcells));
 check('jelly: without gl only the arrays grow (no GL buffer calls), with gl as before',
-    /var gl =\s+this\.gl;\s+if \(\s+!gl && !this\._lmPixi\s+\)/.test(cells.replace(/\r\n/g, '\n')) && /if \(gl\) gl\.bufferData\(/.test(cells));
+    /var gl =\s+this\.gl;\s+if \(\s*!gl && !this\._lmPixi\s*\)/.test(cells.replace(/\r\n/g, '\n')) && /if \(gl\)\s+gl\.bufferData\(/.test(cells));
 check('jelly: PixiJS draws it with LEQUAL around its meshes and the bands without depth writes',
     /depthFunc\(r\.gl\.LEQUAL\)[\s\S]*P\.jellyFill = make\(false\)[\s\S]*depthFunc\(r\.gl\.LESS\)/.test(pcells) && /st\.depthMask = !stroke;/.test(pcells));
 /* ---- the opponent-colour bands off #canvas ---- */
@@ -942,12 +942,12 @@ check('one instance writer for both backends: cursor bubbles (_lmBubblePack), li
     /var count = this\._lmLinePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 200\);/.test(shapes) && /this\._lmLinePack\(players, /.test(pfx) &&
     /this\.buildWebGLMultiboxRingData\(lists, B\.data, max\)/.test(pfx) && /this\._lmMbRingPut\(cell, (B\.data|one), 0\)/.test(pfx));
 check('the WebGL batches route to PixiJS only when it is chosen (bubbles, lines, the label pass ring)',
-    /if \(this\._lmPixi\) return !!\(players && players\.length\) && this\.drawPixiBubbles\(/.test(shapes) && /if \(this\._lmPixi\) return !!\(players && players\.length\) && this\.drawPixiLines\(/.test(shapes) &&
-    /if \(!gl && this\._lmPixi\) \{\n\s+this\._lmPixiRingOne\(cell\);/.test(text));
+    /if \(this\._lmPixi\)\s+return !!\(players && players\.length\) && this\.drawPixiBubbles\(/.test(shapes) && /if \(this\._lmPixi\)\s+return !!\(players && players\.length\) && this\.drawPixiLines\(/.test(shapes) &&
+    /if \(!gl && this\._lmPixi\) \{\s+this\._lmPixiRingOne\(cell\);/.test(text));
 check('renderFrame: the callers of #canvas under the cells and over the cells (P8: the spawn burst) draw on the stand-in contexts when PixiJS draws (else as before)',
-    /this\.drawSectors\(\n\s+_pxU \|\| this\.ctx,/.test(frameSrc) && /defaultmapsettings\.borderGlow[\s\S]{0,180}this\._lmPixiBorderCtx\([\s\S]{0,220}this\.drawMapBorders\(\n\s+_bBorderCtx \|\| this\.ctx,/.test(frameSrc) && /this\.drawVirusesRange\(_pxU \|\| this\.ctx, LM\.viruses\)/.test(frameSrc) &&
-    /if \(!\(_pxU && this\._lmPixiWith\(2, 'drawHelpers'\)\)\) this\.drawHelpers\(\);/.test(frameSrc) && /if \(!\(_pxU && this\._lmPixiGhosts\(\)\)\) this\.drawGhostCells\(\);/.test(frameSrc) &&
-    /if \(_pxO\) _lmFxCtx = _pxO;/.test(frameSrc) && /this\.drawSpawnEffect\(_pxO \|\| _lmFxReal\);/.test(frameSrc));
+    /this\.drawSectors\(\s*_pxU \|\| this\.ctx,/.test(frameSrc) && /defaultmapsettings\.borderGlow[\s\S]{0,220}this\._lmPixiBorderCtx\([\s\S]{0,260}this\.drawMapBorders\(\s*_bBorderCtx \|\| this\.ctx,/.test(frameSrc) && /this\.drawVirusesRange\(_pxU \|\| this\.ctx, LM\.viruses\)/.test(frameSrc) &&
+    /if \(!\(_pxU && this\._lmPixiWith\(2, 'drawHelpers'\)\)\)\s+this\.drawHelpers\(\);/.test(frameSrc) && /if \(!\(_pxU && this\._lmPixiGhosts\(\)\)\)\s+this\.drawGhostCells\(\);/.test(frameSrc) &&
+    /if \(_pxO\)\s+_lmFxCtx = _pxO;/.test(frameSrc) && /this\.drawSpawnEffect\(_pxO \|\| _lmFxReal\);/.test(frameSrc));
 /* PM-7: the team pie and the Expanding Land death cinematic stay on overlayCanvas (base z + 4, over the
  * marks Cell.draw puts there) under PixiJS as under WebGL (master's order), not in its layer (z + 3) */
 {
@@ -961,7 +961,7 @@ check('renderFrame: the callers of #canvas under the cells and over the cells (P
  * figures above backgroundCanvas and the overlays at #canvas's place, Practice and Replay Studio) */
 check('PixiJS: the background picture stays on backgroundCanvas (no PixiJS background route)',
     !/_lmPixiBackground|_pxBgOk|_lmBgPx/.test(frameSrc + R('LMexpress/engine/core/render/render-pixi-fx.js') + R('LMexpress/engine/core/render/render-pixi-init.js')) &&
-    /if \(\n\s+this\.backgroundCtx &&\n\s+\/\* the same background drawCustomBackgrounds draws/.test(frameSrc));
+    /if \(\s*this\.backgroundCtx &&\s+\/\* the same background drawCustomBackgrounds draws/.test(frameSrc));
 /* the stand-in 2D context on stand-ins of its batches (no PixiJS) */
 const fxPage = page('?renderer=pixi', makeStorage());
 const FD = fxPage.dr, batches = [], groups = [], quads = [];
@@ -1061,8 +1061,8 @@ const ls2 = LD._lmPixi.landSegs[1][0];
 check('land: a flush of the material / debris triangles copies them into the next mesh of its layer (debris), indexCount = vertices',
     LD._lmPixi.landN[1] === 1 && ls2.buf.data[12] === 5 && ls2.geom.indexCount === 3 && ls2.mesh.visible === true && upd[0] === 72 && LD._lmPixi.landN[0] === 0);
 check('land: ensureLegendWorldMapMaterialWebGL / _flushLegendWorldMapTriangleBatch / _drawLegendWorldMapFoodInstances go to PixiJS when it is chosen',
-    /ensureLegendWorldMapMaterialWebGL\(\) \{\n\s+\/\*[^*]*\*\/\n\s+if \(this\._lmPixi\) return this\._lmPixiLandReady\(\);/.test(land) && /if \(this\._lmPixi\) return this\._lmPixiLandFlush\(\);/.test(land) &&
-    /if \(this\._lmPixi\) return this\._lmPixiElFood\(instanceCount\);/.test(land));
+    /ensureLegendWorldMapMaterialWebGL\(\) \{\s+\/\*[^*]*\*\/\s+if \(this\._lmPixi\)\s+return this\._lmPixiLandReady\(\);/.test(land) && /if \(this\._lmPixi\)\s+return this\._lmPixiLandFlush\(\);/.test(land) &&
+    /if \(this\._lmPixi\)\s+return this\._lmPixiElFood\(instanceCount\);/.test(land));
 /* JI-1: the jelly index lists go up from where they changed (master's bufferSubData from fillFrom /
  * strokeFrom), the vertices whole; a pack whose frame went to Canvas2D builds all lists again */
 const JD = page('?renderer=pixi', makeStorage()).dr, jup = [];

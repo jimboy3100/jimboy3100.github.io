@@ -37,6 +37,11 @@ const FORMAT_ONLY_APPROVED = new Set([
     'LMexpress/modules/agartool.js',
     'LMexpress/modules/practice.js',
     'LMexpress/modules/themeworkshop.js',
+    'LMexpress/engine/core/rooms/private-rooms.js',
+    'LMexpress/engine/core/stats/history-badges.js',
+    'LMexpress/modules/analytics.js',
+    'LMexpress/modules/leagues/leagues-views.js',
+    'LMmobile/LMmobile-editor.js',
     'LMexpress/modules/replaystudio.js'
 ]);
 

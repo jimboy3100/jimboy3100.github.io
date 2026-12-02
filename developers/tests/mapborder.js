@@ -45,8 +45,7 @@ const sectorFn = block('        calculateMapSector(t, xgh2');
 if (!sectorFn) { console.log('FAIL code not found: calculateMapSector'); process.exit(1); }
 const pktStart = src.indexOf('        handleMessage(data) {\n'), pktEnd = src.indexOf('        countPps() {', pktStart);
 const teams = block('function _lmElTeamsActive(');
-const resumeLine = "if (LM.isLegendWorld) LM._lmReapplyServerBorder('resume', false);";
-const resume = src.indexOf(resumeLine) >= 0 ? resumeLine : null;
+const resume = /if\s*\(LM\.isLegendWorld\)\s*LM\._lmReapplyServerBorder\('resume',\s*false\);/.test(src) ? "if (LM.isLegendWorld) LM._lmReapplyServerBorder('resume', false);" : null;
 /* the connect() reset, from its _connectSeq bump (written with or without its JSDoc cast to ConnectionGeneration) */
 const connectReset = between('            this._connectSeq = (this._connectSeq || 0) + 1;', 'LM.isLegendWorld = false;') ||
     between('            this._connectSeq = /** @type {ConnectionGeneration} */ ((this._connectSeq || 0) + 1);', 'LM.isLegendWorld = false;');

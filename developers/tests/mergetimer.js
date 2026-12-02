@@ -573,7 +573,7 @@ const ringBody = (() => {
      * player's death (app-menu.js), closed socket (ws-client.js), flush (ClearAll, respawn,
      * connection change: world-session.js flushCellsData), ClearOwned (packet-dispatcher.js 20)
      * and replay world reset (replay-runtime.js lmReplayResetWorld) */
-    const lines = core.split(/\r?\n/).filter((l) => /MergeTimerController\.reset\b/.test(l)).map((l) => l.trim());
+    const lines = (core.match(/if\s*\([^)]*MergeTimerController\.reset\b[^)]*\)\s*(?:window\.)?MergeTimerController\.reset\(\);/g) || []).map((l) => l.replace(/\s+/g, ' ').trim());
     const resetFiles = ['core/app/app-menu.js', 'core/world/ws-client.js', 'core/world/world-session.js', 'core/world/packet-dispatcher.js', 'core/replay/replay-runtime.js'];
     const resetIn = resetFiles.filter((f) => _lmReadSource('LMexpress/engine/' + f).split(/\r?\n/).some((l) => /MergeTimerController\.reset\(\)/.test(l)));
     check('death, close, flush, ClearOwned and replay reset each reset the merge timer (' + lines.length + ' lines)', lines.length === 5 && resetIn.length === 5, resetIn.join());
