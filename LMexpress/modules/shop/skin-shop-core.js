@@ -62,6 +62,13 @@
     var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
     var _lmsdE = (LM.shop && LM.shop._lmsdE) || function (k) { return k; }; /* owner: shop-i18n.js */
 
+    function cancelSkinSearch() {
+        if (window._skinSearchTimer != null) {
+            clearTimeout(window._skinSearchTimer);
+            window._skinSearchTimer = null;
+        }
+    }
+
     // ── populateSkins ───────────────────────────────────────────────────
     function populateSkins() {
         if (!window.GameConfiguration || !window.GameConfiguration.gameConfig || !window.GameConfiguration.gameConfig["Gameplay - Equippable Skins"]) {
@@ -72,10 +79,7 @@
             }
             return;
         }
-        if (window._skinSearchTimer) {
-            clearTimeout(window._skinSearchTimer);
-            window._skinSearchTimer = null;
-        }
+        cancelSkinSearch();
         _populateSkinsRetries = 0; // reset for next open
         window._skinPriceCache = null; // force price cache rebuild from fresh config
 
@@ -190,6 +194,7 @@
 
         /** @param {boolean} [resetPagination] false: keep the loaded pages @param {boolean} [alreadyRebuilt] */
         function applySkinFilters(resetPagination, alreadyRebuilt) {
+            cancelSkinSearch();
             if (resetPagination !== false) {
                 skinShopLoadedPages = 1;
             }
@@ -265,19 +270,18 @@
             .on(
                 'input.skinShop',
                 function() {
-                    if (window._skinSearchTimer) {
-                        clearTimeout(
-                            window._skinSearchTimer
-                        );
-                    }
+                    cancelSkinSearch();
 
-                    window._skinSearchTimer =
+                    var timer =
                         setTimeout(function() {
+                            if (window._skinSearchTimer !== timer) return;
                             window._skinSearchTimer =
                                 null;
 
                             applySkinFilters(true);
                         }, 140);
+
+                    window._skinSearchTimer = timer;
                 }
             );
 
@@ -311,6 +315,11 @@
 
                 var grid = document.getElementById('skinGrid');
                 if (!grid) return false;
+
+                if (window._skinSearchTimer != null) {
+                    applySkinFilters(true);
+                    return false;
+                }
 
                 var renderedCount = grid.querySelectorAll('.skin-card').length;
                 var previous = skinShopFiltered;

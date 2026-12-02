@@ -350,6 +350,102 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
     shop.LM.shop._skinShopFiltered = [];
     [shop.$, shop.jQuery, shop.document.getElementById] = saved;
 }
+/* skin-shop-core (#78 C25): Load More appends only on unchanged prefix, rebuilds once on changed prefix,
+ * flushes pending debounced search, and stale search callbacks cannot replace a newly populated catalogue */
+{
+    const handlers = {}, timers = [];
+    let nextTimer = 1, searchVal = '', clearCount = 0, nextCfg;
+    const savedSetTimeout = shop.setTimeout, savedClearTimeout = shop.clearTimeout;
+    const savedDocCreate = shop.document.createElement, savedDocGet = shop.document.getElementById;
+    const savedJq = [shop.$, shop.jQuery], savedApp = shop.application, savedCfg = shop.GameConfiguration;
+    const makeNode = () => {
+        const ch = [], attrs = {};
+        return {
+            style: {}, dataset: {}, attrs, children: ch, className: '',
+            classList: { add() {}, remove() {} },
+            get firstChild() { return ch[0] || null; },
+            appendChild(c) { ch.push(c); return c; },
+            removeChild(c) { const idx = ch.indexOf(c); if (idx !== -1) ch.splice(idx, 1); return c; },
+            setAttribute(k, v) { attrs[k] = String(v); },
+            getAttribute(k) { return k in attrs ? attrs[k] : null; },
+            addEventListener() {}, removeEventListener() {},
+            querySelector() { return null; },
+            querySelectorAll() { return ch.slice(); }
+        };
+    };
+    const grid = makeNode();
+    Object.defineProperty(grid, 'innerHTML', {
+        get() { return ''; },
+        set(v) { if (v === '') { clearCount++; grid.children.length = 0; } },
+        configurable: true
+    });
+    const fakeBtn = Object.assign(makeNode(), { disabled: false, removeAttribute() {} });
+    const $ = (sel) => {
+        const p = new Proxy(function () {}, {
+            get(t, k) {
+                if (k === 'length') return sel === '#skinSearchBar' ? 1 : 0;
+                if (k === 'attr') return (...a) => (a.length > 1 ? p : a[0] === 'data-filter' ? 'all' : '');
+                if (k === 'val') return () => searchVal;
+                if (k === 'on') return (ev, fn) => { handlers[sel + ':' + ev] = fn; return p; };
+                if (k === 'off') return () => p;
+                return () => p;
+            }
+        });
+        return p;
+    };
+    shop.setTimeout = (fn) => { const id = nextTimer++; timers.push({ id, fn, cleared: false }); return id; };
+    shop.clearTimeout = (id) => { const t = timers.find((x) => x.id === id); if (t) t.cleared = true; };
+    shop.$ = shop.jQuery = $;
+    shop.document.createElement = makeNode;
+    shop.document.getElementById = (id) => (id === 'skinGrid' ? grid : id === 'skinLoadMore' ? fakeBtn : null);
+    shop.application = { user: { skins: {} } };
+    const cfg = [];
+    for (let i = 1; i <= 130; i++) cfg.push({ productId: 'skin_' + i, gameplayId: i });
+    shop.GameConfiguration = { gameConfig: { 'Gameplay - Equippable Skins': cfg } };
+    shop.populateSkins();
+    const firstCard = grid.children[0];
+    const loadMore = () => handlers['#skinLoadMore:click.skinShop'].call(fakeBtn, {
+        preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {}
+    });
+    loadMore();
+    const idsAfterAppend = grid.children.map((c) => c.attrs['data-product-id']);
+    check('shop (#78 C25): unchanged prefix appends next page without clearing existing cards',
+        clearCount === 1 && grid.children.length === 120 && grid.children[0] === firstCard &&
+        new Set(idsAfterAppend).size === 120);
+
+    cfg.push({ productId: 'skin_999', gameplayId: 999 });
+    loadMore();
+    const idsAfterRebuild = grid.children.map((c) => c.attrs['data-product-id']);
+    check('shop (#78 C25): changed prefix rebuilds once with deduplicated updated cards',
+        clearCount === 2 && grid.children.length === 131 && grid.children[0].attrs['data-product-id'] === 'skin_999' &&
+        new Set(idsAfterRebuild).size === 131);
+
+    searchVal = 'skin_999';
+    handlers['#skinSearchBar:input.skinShop']();
+    const pendingSearch = timers[timers.length - 1];
+    loadMore();
+    const idsAfterFlush = grid.children.map((c) => c.attrs['data-product-id']);
+    check('shop (#78 C25): Load More with pending search flushes the filter cleanly',
+        pendingSearch.cleared && idsAfterFlush.length === 1 && idsAfterFlush[0] === 'skin_999');
+
+    searchVal = 'skin_10';
+    handlers['#skinSearchBar:input.skinShop']();
+    const staleTimer = timers[timers.length - 1];
+    searchVal = '';
+    nextCfg = [{ productId: 'skin_fresh_1', gameplayId: 1 }, { productId: 'skin_fresh_2', gameplayId: 2 }];
+    shop.GameConfiguration = { gameConfig: { 'Gameplay - Equippable Skins': nextCfg } };
+    shop.populateSkins();
+    const countBeforeStale = clearCount;
+    staleTimer.fn();
+    const idsAfterStale = grid.children.map((c) => c.attrs['data-product-id']);
+    check('shop (#78 C25): stale search callback cannot replace a newly populated catalogue',
+        staleTimer.cleared && clearCount === countBeforeStale &&
+        idsAfterStale.join(',') === 'skin_fresh_2,skin_fresh_1');
+
+    shop.setTimeout = savedSetTimeout; shop.clearTimeout = savedClearTimeout;
+    shop.document.createElement = savedDocCreate; shop.document.getElementById = savedDocGet;
+    [shop.$, shop.jQuery] = savedJq; shop.application = savedApp; shop.GameConfiguration = savedCfg;
+}
 /* phones: a skin card's buttons are seen where they can be tapped (no hover); a tap on an unseen Delete
  * asked to delete the custom skin */
 {
