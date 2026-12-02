@@ -489,6 +489,63 @@ check('shop: _sdEscHtml escapes & < > " \' `', shop._sdEscHtml('<a href="x">\'&`
         'getOrCreatePNG8Worker(); terminatePNG8Worker(); getOrCreatePNG8Worker(); terminatePNG8Worker(); getOrCreatePNG8Worker();', c);
     check('shop upload: the encoder worker restarts on one blob URL', fns.every(Boolean) && workers.length === 3 && urls.length === 1 && workers.every((u) => u === 'blob:1'));
 }
+/* PNG8 resource ownership: no external encoder scripts or actual worker traffic. */
+{
+    const src = rd('LMexpress/modules/shop/shop-uploader.js').replace(/\r\n/g, '\n');
+    const start = src.indexOf('    function rejectAllPNG8Pending(');
+    const end = src.indexOf('    function lmSkinMaxPngBytes(', start);
+    if (start < 0 || end < 0) throw new Error('PNG8 worker lifecycle source missing');
+    const timers = new Map(), callbacks = new Map(), workers = [];
+    let seq = 0, urlCount = 0;
+    const c = { Blob: function () {}, URL: { createObjectURL() { return 'blob:' + (++urlCount); } },
+        setTimeout(fn, delay) { timers.set(++seq, delay); callbacks.set(seq, fn); return seq; },
+        clearTimeout(id) { timers.delete(id); },
+        Worker: function (url) {
+            this.url = url; this.dead = false; this.messages = [];
+            this.terminate = () => { this.dead = true; };
+            this.postMessage = m => { if (this.failSend) throw new Error('send fixture'); this.messages.push(m); };
+            workers.push(this);
+        }
+    };
+    vm.createContext(c);
+    vm.runInContext('var _lmPNG8Worker = null, _lmPNG8WorkerUrl = "", _lmPNG8WorkerIdleTimer = null, _lmPNG8Seq = 0, _lmPNG8Pending = {};\n' +
+        src.slice(start, end), c);
+    const submit = () => {
+        const promise = c.encodePNG8InWorker(new ArrayBuffer(4));
+        promise.catch(() => {});
+        return workers.at(-1);
+    };
+    const finish = w => w.onmessage({data: {id: w.messages.at(-1).id, png: new Uint8Array(1)}});
+    const first = submit(); finish(first);
+    const idle = c._lmPNG8WorkerIdleTimer;
+    check('PNG8 worker: completed job releases timeout and schedules 30s idle shutdown',
+        Object.keys(c._lmPNG8Pending).length === 0 && timers.size === 1 && timers.get(idle) === 30000);
+    submit(); callbacks.get(idle)();
+    check('PNG8 worker: new job cancels idle timer and superseded callback is inert',
+        !first.dead && c._lmPNG8Worker === first && c._lmPNG8WorkerIdleTimer === null && Object.keys(c._lmPNG8Pending).length === 1);
+    finish(first);
+    const oldError = first.onerror, oldMessage = first.onmessage, oldIdle = c._lmPNG8WorkerIdleTimer;
+    c.terminatePNG8Worker();
+    const second = submit();
+    oldError({message:'stale'}); oldMessage({data:{id:second.messages[0].id,png:new Uint8Array(1)}}); callbacks.get(oldIdle)();
+    check('PNG8 worker: old events and idle timer cannot terminate replacement or settle its job',
+        first.dead && first.onmessage === null && first.onerror === null && !second.dead &&
+        c._lmPNG8Worker === second && Object.keys(c._lmPNG8Pending).length === 1 && urlCount === 1);
+    second.onmessageerror();
+    check('PNG8 worker: undecodable response rejects pending jobs and releases timers',
+        second.dead && !c._lmPNG8Worker && Object.keys(c._lmPNG8Pending).length === 0 && timers.size === 0);
+    const third = submit(); third.failSend = true; submit();
+    check('PNG8 worker: synchronous send failure releases all pending job references and timers',
+        third.dead && !c._lmPNG8Worker && Object.keys(c._lmPNG8Pending).length === 0 && timers.size === 0);
+    const fourth = submit(), oldTimeout = fourth.messages[0].id;
+    const timeout = c._lmPNG8Pending[oldTimeout].timeout;
+    callbacks.get(timeout)(); timers.delete(timeout);
+    const fifth = submit(); callbacks.get(timeout)();
+    check('PNG8 worker: timed-out job cannot affect later worker; one blob URL retained',
+        fourth.dead && !fifth.dead && c._lmPNG8Worker === fifth &&
+        Object.keys(c._lmPNG8Pending).length === 1 && urlCount === 1);
+    fifth.onmessageerror();
+}
 const ext = load('lm_extended_ui.js');
 check('extended UI: _lmUE escapes & < > " \'', ext._lmUE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && ext._lmUR('k', [2]) === 'T[k:[2]]<&>"\'');
 check('extended UI: economy.escape is LM.utils.escapeHtml and leagues guards non-string',

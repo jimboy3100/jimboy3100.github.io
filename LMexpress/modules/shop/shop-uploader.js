@@ -215,11 +215,13 @@
     }
     function terminatePNG8Worker() {
         if (_lmPNG8Worker) {
+            var worker = _lmPNG8Worker;
+            _lmPNG8Worker = null;
+            worker.onmessage = worker.onerror = worker.onmessageerror = null;
             try {
-                _lmPNG8Worker.terminate();
+                worker.terminate();
             }
             catch (e) { }
-            _lmPNG8Worker = null;
         }
         if (_lmPNG8WorkerIdleTimer) {
             clearTimeout(_lmPNG8WorkerIdleTimer);
@@ -249,8 +251,10 @@
         /* one blob URL for every restart (a new one per restart was never revoked) */
         if (!_lmPNG8WorkerUrl)
             _lmPNG8WorkerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'application/javascript' }));
-        _lmPNG8Worker = new Worker(_lmPNG8WorkerUrl);
-        _lmPNG8Worker.onmessage = function (e) {
+        var worker = _lmPNG8Worker = new Worker(_lmPNG8WorkerUrl);
+        worker.onmessage = function (e) {
+            if (_lmPNG8Worker !== worker)
+                return;
             var job = _lmPNG8Pending[e.data && e.data.id];
             if (!job)
                 return;
@@ -258,7 +262,17 @@
             clearTimeout(job.timeout);
             if (_lmPNG8WorkerIdleTimer)
                 clearTimeout(_lmPNG8WorkerIdleTimer);
-            _lmPNG8WorkerIdleTimer = setTimeout(terminatePNG8Worker, 30000);
+            _lmPNG8WorkerIdleTimer = null;
+            if (Object.keys(_lmPNG8Pending).length === 0) {
+                var timer = setTimeout(function () {
+                    if (_lmPNG8Worker !== worker || _lmPNG8WorkerIdleTimer !== timer)
+                        return;
+                    _lmPNG8WorkerIdleTimer = null;
+                    if (Object.keys(_lmPNG8Pending).length === 0)
+                        terminatePNG8Worker();
+                }, 30000);
+                _lmPNG8WorkerIdleTimer = timer;
+            }
             if (e.data.error) {
                 /** @type {LmPng8Error} */
                 var jobErr = new Error(e.data.error);
@@ -271,14 +285,22 @@
                 job.resolve(e.data.png);
             }
         };
-        _lmPNG8Worker.onerror = function (err) {
+        worker.onerror = function (err) {
+            if (_lmPNG8Worker !== worker)
+                return;
             terminatePNG8Worker();
             /** @type {LmPng8Error} */
             var fatalErr = new Error((err && err.message) || 'PNG8 worker error');
             fatalErr._lmPNG8Fatal = true;
             rejectAllPNG8Pending(fatalErr);
         };
-        return _lmPNG8Worker;
+        worker.onmessageerror = function () {
+            if (_lmPNG8Worker !== worker)
+                return;
+            terminatePNG8Worker();
+            rejectAllPNG8Pending(new Error('PNG8 worker response could not be decoded'));
+        };
+        return worker;
     }
     /** @param {ArrayBuffer} rgbaBuffer 512x512 RGBA, transferred to the worker @param {number} [cnum] colours (16) @returns {Promise<Uint8Array>} */
     function encodePNG8InWorker(rgbaBuffer, cnum) {
@@ -294,9 +316,14 @@
                 reject(createErr);
                 return;
             }
+            if (_lmPNG8WorkerIdleTimer) {
+                clearTimeout(_lmPNG8WorkerIdleTimer);
+                _lmPNG8WorkerIdleTimer = null;
+            }
             var id = ++_lmPNG8Seq;
             var timeout = setTimeout(function () {
-                if (!_lmPNG8Pending[id])
+                if (_lmPNG8Worker !== worker || !_lmPNG8Pending[id] ||
+                    _lmPNG8Pending[id].timeout !== timeout)
                     return;
                 delete _lmPNG8Pending[id];
                 terminatePNG8Worker();
@@ -308,7 +335,16 @@
                 reject: reject,
                 timeout: timeout
             };
-            worker.postMessage({ id: id, buffer: rgbaBuffer, cnum: cnum || 16 }, [rgbaBuffer]);
+            try {
+                worker.postMessage({ id: id, buffer: rgbaBuffer, cnum: cnum || 16 }, [rgbaBuffer]);
+            }
+            catch (error) {
+                delete _lmPNG8Pending[id];
+                clearTimeout(timeout);
+                terminatePNG8Worker();
+                rejectAllPNG8Pending(new Error('PNG8 worker restarted'));
+                reject(error);
+            }
         });
     }
     function lmSkinMaxPngBytes() {

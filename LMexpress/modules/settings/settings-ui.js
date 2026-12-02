@@ -59,32 +59,65 @@
                     return;
                 }
                 var a = document.createElement('a');
-                a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-                a.download = 'legendmod-settings.json';
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+                var url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+                try {
+                    a.href = url;
+                    a.download = 'legendmod-settings.json';
+                    document.body.appendChild(a);
+                    a.click();
+                }
+                finally {
+                    a.remove();
+                    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+                }
             });
             var fileIn = $('<input type="file" accept=".json,.txt,application/json,text/plain" style="display:none">');
             $('<button id="lm-import-file" class="btn btn-block btn-primary" type="button" data-i18n="lmx.ex.loadSettingsFile">' + xE('lmx.ex.loadSettingsFile') + '</button>')
                 .insertBefore('#import-settings')
                 .on('click', function () { fileIn.val(''); fileIn.trigger('click'); });
+            var activeReader = null;
             fileIn.insertBefore('#import-settings').on('change', function () {
+                if (activeReader) {
+                    var old = activeReader;
+                    activeReader = null;
+                    old.onload = old.onerror = old.onabort = null;
+                    if (old.readyState === FileReader.LOADING)
+                        old.abort();
+                }
                 var file = this.files && this.files[0];
-                if (!file)
+                const candidate = document.getElementById('import-settings');
+                if (!file || !candidate)
                     return;
-                var reader = new FileReader();
+                const field = candidate;
+                var input = this, original = field.value;
+                var reader = activeReader = new FileReader();
+                function finish() {
+                    if (activeReader !== reader)
+                        return false;
+                    activeReader = null;
+                    reader.onload = reader.onerror = reader.onabort = null;
+                    return input.isConnected && document.getElementById('import-settings') === field &&
+                        field.value === original;
+                }
                 reader.onload = function () {
-                    $('#import-settings').val(String(reader.result || ''));
+                    if (!finish())
+                        return;
+                    field.value = String(reader.result || '');
                     if (window.toastr)
                         toastr.info(xT('lmx.ex.fileLoaded'));
                 };
                 reader.onerror = function () {
-                    if (window.toastr)
+                    if (finish() && window.toastr)
                         toastr.error(xT('lmx.ex.fileReadError'));
                 };
-                reader.readAsText(file);
+                reader.onabort = function () { finish(); };
+                try {
+                    reader.readAsText(file);
+                }
+                catch (e) {
+                    if (finish() && window.toastr)
+                        toastr.error(xT('lmx.ex.fileReadError'));
+                }
             });
         }
         $('#import-settings-btn').clone().insertAfter('#import-settings-btn').attr('id', 'import-settings-btn2');

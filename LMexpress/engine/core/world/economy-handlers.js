@@ -835,12 +835,15 @@
                     if (!blob) { if (window.toastr) toastr.warning(_lmTH('game2.cardFailed', '')); return; }
                     var url = URL.createObjectURL(blob);
                     var a = document.createElement('a');
-                    a.href = url;
-                    a.download = 'legend-mod-match-' + Date.now() + '.png';
-                    document.body.appendChild(a);
-                    a.click();
-                    document.body.removeChild(a);
-                    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+                    try {
+                        a.href = url;
+                        a.download = 'legend-mod-match-' + Date.now() + '.png';
+                        document.body.appendChild(a);
+                        a.click();
+                    } finally {
+                        a.remove();
+                        setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+                    }
                     if (window.toastr) toastr.success(_lmTH('game2.cardDownloaded', '') + ' 📸');
                 });
             });

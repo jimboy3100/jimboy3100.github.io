@@ -2263,9 +2263,15 @@
         a.download = String(name || 'replay').replace(/[\\\/:*?"<>|]+/g, '_').replace(/\.lm$/i, '').slice(0, 100) + '.lm';
         a.href = url;
         a.style.display = 'none';
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 10000);
+        try {
+            document.body.appendChild(a);
+            a.click();
+        }
+        finally {
+            a.remove();
+            // The browser may still be consuming the URL after click returns.
+            setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+        }
     }
     /** @param {string} key */
     function exportMemory(key) {

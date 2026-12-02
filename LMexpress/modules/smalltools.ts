@@ -757,27 +757,42 @@
         if (opts.lb) drawLeaderboard(ctx, base, sx, sy);
         return out;
     }
-    /** @type {string | null} */
-    var lastShotUrl: string | null = null;
+    var previewUrl: string | null = null;
+    /** @param {string} url */
+    function releaseShot(url: string) {
+        setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    }
     /** @param {Blob} blob */
     function saveShot(blob: Blob) {
-        if (lastShotUrl) { try { URL.revokeObjectURL(lastShotUrl); } catch (e) { } }
-        var url = lastShotUrl = URL.createObjectURL(blob), name = 'legendmod-' + stamp() + '.png';
+        closePreview();
+        var url = URL.createObjectURL(blob), name = 'legendmod-' + stamp() + '.png';
         /* phones (and the expanding.land frame) often ignore downloads: show the picture to keep */
-        if (isTouch()) { showPreview(url, name); return; }
-        var a = el('a');
-        a.href = url;
-        a.download = name;
-        a.style.display = 'none';
-        D.body.appendChild(a);
-        a.click();
-        setTimeout(function () { if (a.parentNode) a.parentNode.removeChild(a); }, 1000);
+        if (isTouch()) {
+            previewUrl = url;
+            try { showPreview(url, name); }
+            catch (e) { closePreview(); throw e; }
+            return;
+        }
+        try {
+            var a = el('a');
+            a.href = url;
+            a.download = name;
+            a.style.display = 'none';
+            D.body.appendChild(a);
+            try { a.click(); }
+            finally { a.remove(); }
+        } finally { releaseShot(url); }
         toast('success', t('shotSaved'));
     }
-    function closePreview() { var p = D.getElementById('lm-st-shot-preview'); if (p && p.parentNode) p.parentNode.removeChild(p); }
+    function closePreview() {
+        var p = D.getElementById('lm-st-shot-preview');
+        if (p && p.parentNode) p.parentNode.removeChild(p);
+        var url = previewUrl;
+        previewUrl = null;
+        if (url) releaseShot(url);
+    }
     /** @param {string} url @param {string} name */
     function showPreview(url: string, name: string) {
-        closePreview();
         var c = colors();
         var p = el('div', 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:999997;background:rgba(0,0,0,0.8);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px;box-sizing:border-box;color:#fff;font:12px sans-serif;');
         p.id = 'lm-st-shot-preview';
