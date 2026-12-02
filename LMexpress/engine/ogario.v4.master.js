@@ -31,18 +31,20 @@
     ];
 
     /* lm-required-failure:begin */
-    /** @param {string} path */
-    function markRequiredFailure(path) {
+    /** @param {string} path @param {boolean} [checkOnly] @returns {boolean} */
+    function markRequiredFailure(path, checkOnly) {
+        var curBoot = window.LM && window.LM.boot, bs = window._lmBootStatus;
+        if (checkOnly && !(curBoot && (curBoot.requiredFailed || curBoot.initState === 'failed')) &&
+            !(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0))) return false;
         /** @type {LmModules} */
         var LM = window.LM = window.LM || {};
         /** @type {LmBoot} */
         var boot = LM.boot = LM.boot || {};
-        if (!boot.requiredFailed) boot.requiredFailed = path;
-        if (!boot.initState || boot.initState === 'idle' || boot.initState === 'waiting' || boot.initState === 'running') {
-            boot.initState = 'failed';
-            if (!boot.initError) boot.initError = 'Required module failed to load: ' + path;
-        }
+        if (path && !boot.requiredFailed) boot.requiredFailed = path;
+        boot.initState = 'failed';
+        if (!boot.initError) boot.initError = path ? ('Required module failed to load: ' + path) : ('Page boot failure: ' + ((bs && (bs.reason || bs.stage)) || 'failed'));
         if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
+        return true;
     }
     /* lm-required-failure:end */
 
@@ -51,7 +53,7 @@
         return MODULES.every(function (m) { return window[m[0]] === true; });
     }
     function failed() {
-        return !!(window.LM && window.LM.boot && window.LM.boot.requiredFailed);
+        return markRequiredFailure('', true);
     }
     /** @param {string} path */
     function fail(path) {
@@ -59,8 +61,9 @@
         markRequiredFailure('master/' + path);
     }
     function publishReady() {
-        window._lmMasterBootReady = !failed() && masterReady();
-        if (window._lmMasterBootReady && window._lmStaticInitPending && typeof window.thelegendmodproject === 'function') window.thelegendmodproject();
+        var failNow = failed();
+        window._lmMasterBootReady = !failNow && masterReady();
+        if ((window._lmMasterBootReady || failNow) && window._lmStaticInitPending && typeof window.thelegendmodproject === 'function') window.thelegendmodproject();
     }
     publishReady();
     if (window._lmMasterBootReady || failed()) return;

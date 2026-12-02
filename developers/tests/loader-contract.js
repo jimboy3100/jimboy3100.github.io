@@ -463,6 +463,62 @@ function verifyStartupCoordination() {
     vm.runInNewContext(stSrc, legacy);
     assert.equal(legacy._realStarts, 1, 'legacy master-less startup preserved');
 
+    /* #81 c13: loaders and master-oauth honor _lmBootStatus failure/stall while preserving optional failures and legacy callers */
+    const lmxSrc = fs.readFileSync(path.join(root, 'LMexpress/LMexpress.js'), 'utf8').replace(/\r\n/g, '\n');
+    const moSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/master/master-oauth.js'), 'utf8').replace(/\r\n/g, '\n');
+    const bootCases = [
+        ['executionFailed=1', { stage: 'loading', failed: 0, executionFailed: 1, optionalFailed: 0 }, false],
+        ['failed=1', { stage: 'loading', failed: 1, executionFailed: 0, optionalFailed: 0 }, false],
+        ['stage=stalled', { stage: 'stalled', failed: 0, executionFailed: 0, optionalFailed: 0 }, false],
+        ['stage=failed', { stage: 'failed', failed: 0, executionFailed: 0, optionalFailed: 0 }, false],
+        ['optionalFailed=1', { stage: 'loading', failed: 0, executionFailed: 0, optionalFailed: 1 }, true],
+        ['no _lmBootStatus', undefined, true]
+    ];
+    for (const [label, bs, shouldAllow] of bootCases) {
+        for (const [fname, fsrc] of [['LMexpress.js', lmxSrc], ['ogario.v4.js', engSrc], ['ogario.v4.master.js', mSrc], ['feature-loaders.js', flSrc]]) {
+            const c = baseCtx();
+            c.console = { error() {}, warn() {}, log() {} };
+            c._lmBootStatus = bs;
+            c.init = Object.assign(function () {}, { _lmStub: true });
+            if (fname === 'feature-loaders.js') for (const [f] of preceding) c[f] = true;
+            vm.runInNewContext(fsrc, c);
+            if (shouldAllow) {
+                assert.equal(c.LM.boot.initState, 'waiting', 'c13 ' + fname + ' ' + label + ' keeps waiting');
+                if (fname === 'feature-loaders.js') assert.equal(c._lmEngineBootReady, true, 'c13 feature-loaders ' + label + ' ready');
+                else assert(c._tags.length > 0, 'c13 ' + fname + ' ' + label + ' loads scripts');
+            } else {
+                assert.equal(c._tags.length, 0, 'c13 ' + fname + ' ' + label + ' blocks script insertion');
+                assert.equal(c.LM.boot.initState, 'failed', 'c13 ' + fname + ' ' + label + ' sets failed');
+                assert.equal(c.init._lmStubFailed, true, 'c13 ' + fname + ' ' + label + ' flags stub failed');
+                if (fname === 'feature-loaders.js') assert.notEqual(c._lmEngineBootReady, true, 'c13 feature-loaders ' + label + ' not ready');
+            }
+        }
+        let moRestores = 0;
+        const jqEl = { attr() { return jqEl; }, val() { return jqEl; }, html() { return jqEl; }, text() { return jqEl; }, width() { return jqEl; } };
+        const moCtx = {
+            window: null, console: { error() {}, warn() {}, log() {} },
+            _lmMaster_config: true, _lmMaster_client: true, _lmBootStatus: bs,
+            LM: { boot: { initState: 'waiting' } },
+            LMagarioheaders: {},
+            localStorage: { getItem: (k) => { if (k === 'storeObjectInfo') moRestores++; return null; }, setItem() {} },
+            options: { loginIntent: '1', context: 'facebook' },
+            setLevelProgressBar() {}, _lmSetProfileName() {}, _lmRememberMonitorProfile() {}, _lmLoginSdkMissing() {}, _lmUseGis: () => false,
+            $: () => jqEl,
+            setTimeout: () => 1, clearTimeout() {},
+            document: { readyState: 'complete', addEventListener() {} }
+        };
+        moCtx.window = moCtx;
+        vm.runInNewContext(moSrc, moCtx);
+        if (shouldAllow) {
+            assert.equal(moCtx._lmMasterBootReady, true, 'c13 master-oauth ' + label + ' sets _lmMasterBootReady');
+            assert.equal(moRestores, 1, 'c13 master-oauth ' + label + ' runs earlyRestore');
+        } else {
+            assert.equal(moCtx._lmMasterBootReady, false, 'c13 master-oauth ' + label + ' clears _lmMasterBootReady');
+            assert.equal(moRestores, 0, 'c13 master-oauth ' + label + ' skips earlyRestore');
+            assert.equal(moCtx.LM.boot.initState, 'failed', 'c13 master-oauth ' + label + ' sets failed');
+        }
+    }
+
     /* #80 AI/AJ/AK/AL: functional startup invariants, essential short-circuit, and init.js settlement wait */
     const ast = require('./lib/source-ast.js');
     const ts = ast.loadCompiler();

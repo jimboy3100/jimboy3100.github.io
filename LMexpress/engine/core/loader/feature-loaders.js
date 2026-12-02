@@ -4,7 +4,7 @@
  */
 (function () {
     /* Required core inventory: generated from ogario.v4.js MODULES (excluding this file). */
-    if (window.LM && window.LM.boot && window.LM.boot.requiredFailed) {
+    if (markRequiredFailure('', true)) {
         window._lmEngineBootReady = false;
         return;
     }
@@ -68,18 +68,20 @@
     ];
     /* lm-required-core:end */
     /* lm-required-failure:begin */
-    /** @param {string} path */
-    function markRequiredFailure(path) {
+    /** @param {string} path @param {boolean} [checkOnly] @returns {boolean} */
+    function markRequiredFailure(path, checkOnly) {
+        var curBoot = window.LM && window.LM.boot, bs = window._lmBootStatus;
+        if (checkOnly && !(curBoot && (curBoot.requiredFailed || curBoot.initState === 'failed')) &&
+            !(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0))) return false;
         /** @type {LmModules} */
         var LM = window.LM = window.LM || {};
         /** @type {LmBoot} */
         var boot = LM.boot = LM.boot || {};
-        if (!boot.requiredFailed) boot.requiredFailed = path;
-        if (!boot.initState || boot.initState === 'idle' || boot.initState === 'waiting' || boot.initState === 'running') {
-            boot.initState = 'failed';
-            if (!boot.initError) boot.initError = 'Required module failed to load: ' + path;
-        }
+        if (path && !boot.requiredFailed) boot.requiredFailed = path;
+        boot.initState = 'failed';
+        if (!boot.initError) boot.initError = path ? ('Required module failed to load: ' + path) : ('Page boot failure: ' + ((bs && (bs.reason || bs.stage)) || 'failed'));
         if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
+        return true;
     }
     /* lm-required-failure:end */
     for (var ri = 0; ri < requiredCore.length; ri++) {
@@ -354,6 +356,6 @@
     /* Window stacking: the window opened or touched last comes in front of the other open ones */
     L.load('winStack', 'https://www.legendmod.ml/LMexpress/modules/winstack.js?v=' + v());
     window._lmCore_feature_loaders = true;
-    window._lmEngineBootReady = true;
+    window._lmEngineBootReady = !markRequiredFailure('', true);
     if (window._lmStaticInitPending && typeof window.thelegendmodproject === 'function') window.thelegendmodproject();
 })();

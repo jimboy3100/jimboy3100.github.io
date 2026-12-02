@@ -8,7 +8,10 @@
  * dynamic loading via async = false.
  */
 (function () {
-    if (window._lmEngineBootReady || (window.LM && window.LM.boot && window.LM.boot.requiredFailed)) return;
+    if (window._lmEngineBootReady || markRequiredFailure('', true)) {
+        if (markRequiredFailure('', true)) window._lmEngineBootReady = false;
+        return;
+    }
 
     /* lm-core-modules:begin */
     var MODULES = [
@@ -113,18 +116,20 @@
     /* lm-loader bootstrap (end) */
     var me = L.self(/\/ogario\.v4\.js(?:[?#]|$)/i, 'https://www.legendmod.ml/LMexpress/engine/ogario.v4.js');
     /* lm-required-failure:begin */
-    /** @param {string} path */
-    function markRequiredFailure(path) {
+    /** @param {string} path @param {boolean} [checkOnly] @returns {boolean} */
+    function markRequiredFailure(path, checkOnly) {
+        var curBoot = window.LM && window.LM.boot, bs = window._lmBootStatus;
+        if (checkOnly && !(curBoot && (curBoot.requiredFailed || curBoot.initState === 'failed')) &&
+            !(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0))) return false;
         /** @type {LmModules} */
         var LM = window.LM = window.LM || {};
         /** @type {LmBoot} */
         var boot = LM.boot = LM.boot || {};
-        if (!boot.requiredFailed) boot.requiredFailed = path;
-        if (!boot.initState || boot.initState === 'idle' || boot.initState === 'waiting' || boot.initState === 'running') {
-            boot.initState = 'failed';
-            if (!boot.initError) boot.initError = 'Required module failed to load: ' + path;
-        }
+        if (path && !boot.requiredFailed) boot.requiredFailed = path;
+        boot.initState = 'failed';
+        if (!boot.initError) boot.initError = path ? ('Required module failed to load: ' + path) : ('Page boot failure: ' + ((bs && (bs.reason || bs.stage)) || 'failed'));
         if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
+        return true;
     }
     /* lm-required-failure:end */
     /* A compatibility-loader invocation owns one ordered batch until its tags settle. */
@@ -147,7 +152,10 @@
                 window._lmEngineBootReady = false;
                 markRequiredFailure(path);
             }
-            if (--remaining === 0) L.coreBatchPending = false;
+            if (--remaining === 0) {
+                L.coreBatchPending = false;
+                if (markRequiredFailure('', true)) window._lmEngineBootReady = false;
+            }
         }
         tag.addEventListener('load', done);
         tag.addEventListener('error', done);

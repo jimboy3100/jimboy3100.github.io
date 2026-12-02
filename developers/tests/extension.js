@@ -475,6 +475,130 @@ check('the init call signals readiness (lmx-init-ok / lmx-init-missing, as the u
   failedBarrier.created[0].fire('error');
   check('CE-09/Comment 6: active play.html failed barrier stops runner silently without overwriting failure category',
     failedBarrier.sig.length === 0 && !failedBarrier.root.attrs['data-lmx-init-reason']);
+
+  /* #81 Comment 14: validate full required marker plan upfront & revalidate before every replaceChild */
+  const missLateOut = sctx.lmxPrepareOrderedWrite(sample).replace(/data-lmx-script="4"/, 'data-removed="4"');
+  const missLateCreated = [];
+  const missLateSig = [];
+  const missLateRoot = { attrs: {}, getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; } };
+  const missLateCtx = {
+    Event: function (t) { this.type = t; },
+    setTimeout: (fn, ms) => ({ fn, ms }), clearTimeout() { },
+    document: {
+      documentElement: missLateRoot,
+      querySelectorAll: () => ['0', '1', '2', '3', '5', '6'].map((id) => ({
+        getAttribute: () => id,
+        textContent: id === '2' ? 'inlineStep1();' : id === '6' ? 'window.init("1.9");' : '',
+        parentNode: { replaceChild() { }, removeChild() { } }
+      })),
+      createElement: () => { const el = { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener() { } }; missLateCreated.push(el); return el; },
+      dispatchEvent: (e) => missLateSig.push(e.type)
+    }
+  };
+  missLateCtx.window = missLateCtx;
+  vm.runInNewContext(/<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(missLateOut)[1], missLateCtx);
+  check('CE-09/Comment 14: missing later required marker aborts upfront before inserting earlier script 0',
+    missLateCreated.length === 0 &&
+    missLateCtx.LM.boot.requiredFailed === 'https://www.legendmod.ml/LMexpress/LMexpress.js?v=1' &&
+    missLateCtx.LM.boot.initState === 'failed' && missLateSig.join() === 'lmx-init-missing');
+
+  const dupLateOut = sctx.lmxPrepareOrderedWrite(sample).replace('</body>', '<script type="application/x-lmx-pending" data-lmx-script="4"></script></body>');
+  const dupLateCreated = [];
+  const dupLateSig = [];
+  const dupLateRoot = { attrs: {}, getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; } };
+  const dupLateCtx = {
+    Event: function (t) { this.type = t; },
+    setTimeout: () => ({}), clearTimeout() { },
+    document: {
+      documentElement: dupLateRoot,
+      querySelectorAll: () => ['0', '1', '2', '3', '4', '4', '5', '6'].map((id) => ({
+        getAttribute: () => id,
+        parentNode: { replaceChild() { }, removeChild() { } }
+      })),
+      createElement: () => { const el = { setAttribute() { }, addEventListener() { } }; dupLateCreated.push(el); return el; },
+      dispatchEvent: (e) => dupLateSig.push(e.type)
+    }
+  };
+  dupLateCtx.window = dupLateCtx;
+  vm.runInNewContext(/<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(dupLateOut)[1], dupLateCtx);
+  check('CE-09/Comment 14: duplicate later required marker aborts upfront before inserting earlier script 0',
+    dupLateCreated.length === 0 &&
+    dupLateCtx.LM.boot.requiredFailed === 'https://www.legendmod.ml/LMexpress/LMexpress.js?v=1' &&
+    dupLateSig.join() === 'lmx-init-missing');
+
+  const runMidDetach = (detachMode) => {
+    const out = sctx.lmxPrepareOrderedWrite(sample);
+    const markers = {};
+    const order = ['0', '1', '2', '3', '4', '5', '6'];
+    const executed = [], insertedSrc = [], sig = [], els = [];
+    const root = {
+      attrs: {},
+      getAttribute(k) { return this.attrs[k] || null; },
+      setAttribute(k, v) { this.attrs[k] = v; },
+      contains(n) { return !!n && n.isConnected !== false; }
+    };
+    order.forEach((id) => {
+      markers[id] = {
+        isConnected: true,
+        getAttribute: () => id,
+        textContent: id === '2' ? 'inlineStep1();' : id === '6' ? 'window.init("1.9");' : '',
+        parentNode: {
+          replaceChild(newNode) {
+            newNode.parentNode = this;
+            if (newNode.src) insertedSrc.push(newNode.src);
+            if (newNode._text) executed.push(newNode._text.trim());
+            if (detachMode === 'prevStep' && id === '3') markers['4'].isConnected = false;
+          },
+          removeChild(n) { n.parentNode = null; }
+        }
+      };
+    });
+    const ctx = {
+      Event: function (t) { this.type = t; },
+      setTimeout: (fn, ms) => ({ fn, ms }), clearTimeout() { },
+      document: {
+        documentElement: root,
+        querySelectorAll: () => order.map((id) => markers[id]),
+        createElement: () => {
+          const l = {};
+          const el = {
+            attrs: {}, async: true, defer: false, parentNode: null,
+            setAttribute(k, v) { this.attrs[k] = v; },
+            addEventListener(t, fn) { (l[t] = l[t] || []).push(fn); },
+            removeEventListener() { },
+            fire(t) { (l[t] || []).slice().forEach((f) => f()); }
+          };
+          Object.defineProperty(el, 'src', {
+            get() { return this._src || ''; },
+            set(v) {
+              this._src = v;
+              if (detachMode === 'onSrcSet' && /jquery-3\.7\.1/.test(v)) markers['0'].isConnected = false;
+            }
+          });
+          Object.defineProperty(el, 'text', { get() { return this._text || ''; }, set(v) { this._text = v; } });
+          els.push(el);
+          return el;
+        },
+        dispatchEvent: (e) => sig.push(e.type)
+      }
+    };
+    ctx.window = ctx;
+    vm.runInNewContext(/<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(out)[1], ctx);
+    if (detachMode === 'prevStep') { els[0].fire('load'); els[1].fire('load'); }
+    return { ctx, executed, insertedSrc, sig, els };
+  };
+  const detachPrev = runMidDetach('prevStep');
+  const detachSrcSet = runMidDetach('onSrcSet');
+  check('CE-09/Comment 14: marker detached mid-batch before replaceChild aborts cleanly without running init',
+    !detachPrev.insertedSrc.includes('https://www.legendmod.ml/LMexpress/LMexpress.js?v=1') &&
+    detachPrev.els[3].parentNode === null &&
+    detachPrev.executed.join() === 'inlineStep1();' &&
+    detachPrev.ctx.LM.boot.requiredFailed === 'https://www.legendmod.ml/LMexpress/LMexpress.js?v=1' &&
+    detachPrev.sig.join() === 'lmx-init-missing');
+  check('CE-09/Comment 14: per-insertion revalidation right before replaceChild stops detached script 0',
+    detachSrcSet.insertedSrc.length === 0 && detachSrcSet.executed.length === 0 &&
+    detachSrcSet.ctx.LM.boot.requiredFailed === 'https://www.legendmod.ml/lib/jquery-3.7.1.min.js?v=1' &&
+    detachSrcSet.sig.join() === 'lmx-init-missing');
 }
 /* Real modules/boot/init.js state transitions (ready, missing/throwing mandatory step, bounded wait, single observer, stale root, requiredFailed) */
 {

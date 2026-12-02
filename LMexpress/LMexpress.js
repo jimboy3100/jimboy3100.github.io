@@ -68,7 +68,7 @@
         return;
     }
 
-    if (window._lmExpressBooting || (window.LM && window.LM.boot && window.LM.boot.requiredFailed)) return;
+    if (window._lmExpressBooting || markRequiredFailure('', true)) return;
     window._lmExpressBooting = true;
     window._lmBootLoaderQueued = true;
 
@@ -128,18 +128,20 @@
         'ui/effects.js': true
     };
     /* lm-required-failure:begin */
-    /** @param {string} path */
-    function markRequiredFailure(path) {
+    /** @param {string} path @param {boolean} [checkOnly] @returns {boolean} */
+    function markRequiredFailure(path, checkOnly) {
+        var curBoot = window.LM && window.LM.boot, bs = window._lmBootStatus;
+        if (checkOnly && !(curBoot && (curBoot.requiredFailed || curBoot.initState === 'failed')) &&
+            !(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0))) return false;
         /** @type {LmModules} */
         var LM = window.LM = window.LM || {};
         /** @type {LmBoot} */
         var boot = LM.boot = LM.boot || {};
-        if (!boot.requiredFailed) boot.requiredFailed = path;
-        if (!boot.initState || boot.initState === 'idle' || boot.initState === 'waiting' || boot.initState === 'running') {
-            boot.initState = 'failed';
-            if (!boot.initError) boot.initError = 'Required module failed to load: ' + path;
-        }
+        if (path && !boot.requiredFailed) boot.requiredFailed = path;
+        boot.initState = 'failed';
+        if (!boot.initError) boot.initError = path ? ('Required module failed to load: ' + path) : ('Page boot failure: ' + ((bs && (bs.reason || bs.stage)) || 'failed'));
         if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
+        return true;
     }
     /* lm-required-failure:end */
     var added;

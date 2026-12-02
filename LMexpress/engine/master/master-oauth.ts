@@ -3,8 +3,23 @@
  * Extracted from LMexpress/engine/ogario.v4.master.js (L239-L725, L2197-L2420).
  */
 (function (self) {
-    if (window._lmMaster_config !== true || window._lmMaster_client !== true ||
-        (window.LM && window.LM.boot && window.LM.boot.requiredFailed)) return;
+    function isPageFailed(): boolean {
+        var b = window.LM && window.LM.boot;
+        var bs = window._lmBootStatus;
+        if (!(b && (b.requiredFailed || b.initState === 'failed')) &&
+            !(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0))) return false;
+        /** @type {LmModules} */
+        var m: LmModules = window.LM = window.LM || {};
+        /** @type {LmBoot} */
+        var bt: LmBoot = m.boot = m.boot || {};
+        if (bt.initState !== 'failed') {
+            bt.initState = 'failed';
+            if (!bt.initError) bt.initError = 'Page boot failure: ' + ((bs && (bs.reason || bs.stage)) || 'failed');
+        }
+        window._lmMasterBootReady = false;
+        return true;
+    }
+    if (window._lmMaster_config !== true || window._lmMaster_client !== true || isPageFailed()) return;
     var headers = window.LMagarioheaders;
     var l = false;
     var f = 0;
@@ -965,6 +980,5 @@ function doGl() {
     window._lmApplyGoogleProfile = _lmApplyGoogleProfile;
     window.doGl = doGl;
     window._lmMaster_oauth = true;
-    window._lmMasterBootReady = window._lmMaster_config === true && window._lmMaster_client === true &&
-        !(window.LM && window.LM.boot && window.LM.boot.requiredFailed);
+    window._lmMasterBootReady = window._lmMaster_config === true && window._lmMaster_client === true && !isPageFailed();
 })(window);
