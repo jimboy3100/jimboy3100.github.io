@@ -39,7 +39,7 @@ const pages = {
     'skins/skinchecker.html': ['css/website/public-fonts.css','css/website/public-site.css','css/website/public-utilities.css','lib/lm-public-site.js','lib/lm-public-utilities.js'],
     'skinrotator.html': ['css/website/public-fonts.css','css/website/public-site.css','css/website/public-utilities.css','lib/lm-public-site.js','lib/lm-public-utilities.js'],
     'index.html': [...shared, 'css/website/home-refresh.css', 'lib/lm-news-changelog.js',
-        'lib/lm-server-status.js'],
+        'lib/lm-server-status.js', 'lib/lm-knowledge-assistant.js', 'css/website/knowledge-assistant.css'],
     'Lc/Lc.html': [...shared, 'lib/lm-clan-quote.js'],
     'compare.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js'],
     'privacy.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js'],

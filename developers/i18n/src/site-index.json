@@ -7453,5 +7453,65 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "site.index.assistantTitle": {
+    "en": "Legend Mod Assistant"
+  },
+  "site.index.assistantClose": {
+    "en": "Close assistant"
+  },
+  "site.index.assistantSubtitle": {
+    "en": "Local knowledge search. No AI model. Knowledge answers are primarily in English."
+  },
+  "site.index.assistantPlaceholder": {
+    "en": "Ask about Legend Mod..."
+  },
+  "site.index.assistantSend": {
+    "en": "Send"
+  },
+  "site.index.assistantInstall": {
+    "en": "How do I install Legend Mod?"
+  },
+  "site.index.assistantFps": {
+    "en": "How do I improve FPS?"
+  },
+  "site.index.assistantMultibox": {
+    "en": "How do I use Multibox?"
+  },
+  "site.index.assistantSkins": {
+    "en": "How do I add custom skins?"
+  },
+  "site.index.assistantFullMap": {
+    "en": "How does Full Map work?"
+  },
+  "site.index.assistantControls": {
+    "en": "What are the default controls?"
+  },
+  "site.index.assistantWelcome": {
+    "en": "Ask about installation, settings, features, controls, gameplay or troubleshooting. I search the published knowledge base on your device."
+  },
+  "site.index.assistantLoading": {
+    "en": "Searching official knowledge..."
+  },
+  "site.index.assistantPartial": {
+    "en": "Some knowledge resources are unavailable. Results may be incomplete."
+  },
+  "site.index.assistantUnknown": {
+    "en": "I could not find a reliable answer in the published knowledge. Try a more specific question or check the official resources."
+  },
+  "site.index.assistantKnowledge": {
+    "en": "Knowledge base"
+  },
+  "site.index.assistantSupport": {
+    "en": "GitHub support"
+  },
+  "site.index.assistantSource": {
+    "en": "Source"
+  },
+  "site.index.assistantReadMore": {
+    "en": "Read more"
+  },
+  "site.index.assistantUnavailable": {
+    "en": "The knowledge base could not be loaded. Please try again."
   }
 }
