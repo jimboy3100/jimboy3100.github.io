@@ -648,7 +648,7 @@ function _lmMbTwinTest(cell, other, anyOrder, keep, radius, at) {
  * @param {LmCell} drawn
  * @returns {void} */
 function lmMbShareLook(hidden, drawn) {
-    if (hidden.isVirus || drawn.isVirus || !hidden.color || !drawn.color)
+    if (hidden.removed || drawn.removed || hidden.isVirus || drawn.isVirus || !hidden.color || !drawn.color)
         return;
     /* ejected mass keeps its server colour */
     if (hidden.isEjected || drawn.isEjected || !_lmMbSameCell(hidden, drawn))
@@ -2135,15 +2135,30 @@ function lmMbFrameHide() {
                  * and an old-socket / removed / foreign copy leaves the main copy an enemy */
                 var px = key[i] === -3 && _lmMbOwnLive(cell) ? _lmMbOwnHit : null;
                 if (px && !px.removed && !px.invisible) {
-                    /* listed once (cleared on every cell at this frame's start) for the ring pass */
-                    if (!px._lmOwnProxy)
+                    /* A mirrored candidate can be claimed by two unverified own pieces.
+                     * Keep the first claim only until all claims are known; a collision leaves
+                     * the visible main copy without any borrowed appearance or identity. */
+                    if (px._lmOwnProxy)
+                        px._lmOwnProxy = null;
+                    else if (LM._lmMbProxyCells.indexOf(px) < 0) {
                         LM._lmMbProxyCells.push(px);
-                    px._lmOwnProxy = cell;
-                    if (cell._lmCanonId && !px._lmCanonId)
-                        px._lmCanonId = cell._lmCanonId;
+                        px._lmOwnProxy = cell;
+                    }
                 }
             }
         }
+        /* Commit only uncontested claims to the existing ring list and canonical identity.
+         * A rejected claim never transfers a profile or identity even temporarily. */
+        var proxies = LM._lmMbProxyCells, written = 0;
+        for (i = 0; i < proxies.length; i++) {
+            var proxy = proxies[i], owner = proxy._lmOwnProxy;
+            if (!owner)
+                continue;
+            if (owner._lmCanonId && !proxy._lmCanonId)
+                proxy._lmCanonId = owner._lmCanonId;
+            proxies[written++] = proxy;
+        }
+        proxies.length = written;
         /* (no cell kept referenced until the next search) */
         _lmMbOwnHit = _lmMbCopyHit = null;
     }
@@ -2416,10 +2431,12 @@ var _lmMbOwnHit = null, _lmMbCopyHit = /** @type {LmCell | null} */ (null);
  * @returns {boolean} */
 function _lmMbCopyAt(cell, nm, radius, px, py, reach, conn) {
     var idx = _lmMbAll, n = idx.n, mine = cell.spectator > 0 ? cell.spectator : 0;
+    _lmMbCopyHit = null;
     if (!n)
         return false;
-    /* a kept index (_lmMbNearest): reach its stored positions that much farther, test the ones now,
-     * and of several copies take the one a new build lists first (the one found first then) */
+    /* A main copy may lend its appearance only if it is unique at this place.
+     * Return presence for calibration even when no unique appearance proxy exists.
+     * Passive searches need only presence; keep their fast exit. */
     var stale = _lmMbStale, wide = stale ? reach + _lmMbDrift[0] : reach, q = _lmMbPosD, hit = null;
     var cur = stale && _lmMbGridRev === _lmMbPktRev, lim = cur ? reach : wide;
     var gx = Math.floor(px / LM_MB_BUCKET), gy = Math.floor(py / LM_MB_BUCKET), rb = Math.max(1, Math.ceil(wide / LM_MB_BUCKET));
@@ -2457,12 +2474,19 @@ function _lmMbCopyAt(cell, nm, radius, px, py, reach, conn) {
                 continue;
             var tol = 1.5 * _lmMbTwinTol(radius, cell, o), dx = ox2 - px, dy = oy2 - py;
             if (dx * dx + dy * dy <= tol * tol) {
-                if (!stale) {
-                    _lmMbCopyHit = o;
-                    return true;
-                }
-                if (!hit || _lmMbListedFirst(o, hit))
+                if (conn === 0) {
+                    if (hit && hit !== o)
+                        return true;
                     hit = o;
+                }
+                else {
+                    if (!stale) {
+                        _lmMbCopyHit = o;
+                        return true;
+                    }
+                    if (!hit || _lmMbListedFirst(o, hit))
+                        hit = o;
+                }
             }
         }
         lo = a;

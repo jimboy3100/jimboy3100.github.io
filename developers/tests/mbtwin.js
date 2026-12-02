@@ -1445,6 +1445,34 @@ for(const mode of ['conflict','unknown','same','legacy','late-conflict','nameles
         check('#95 batch contradictory identity cannot prolong eat hold',ctx.lmMultiboxPositionTwin(b)!==a);
     }
 }
+/* #95: a retired/eaten observation is not a source of new appearance evidence. */
+{
+    const ctx=proven(env(1)), LM=ctx.window.legendmod;
+    const live=cell({spectator:1,_lmSrvName:'shared',color:'#abcdef',_lmMbLookT:100});
+    const dead=cell({spectator:0,_lmSrvName:'shared',color:'#123456',_lmMbLookT:1,removed:true,_lmEaten:true});
+    LM.time=100;run([live],1,ctx);
+    ctx.lmMbShareLook(live,dead);
+    check('#95 eaten representative cannot recolour a living observation',live.color==='#abcdef'&&!live._lmMbLookE);
+}
+/* #95: calibration orientation evidence is not proof of a unique appearance proxy. */
+for(const mode of ['two-main','two-owners','three-owners','unique','account-distinguishes']){
+    const ctx=env(3),LM=ctx.window.legendmod;
+    Object.assign(LM,{mapMinX:-7071,mapMinY:-7071,mapMaxX:7071,mapMaxY:7071,integrity:true,serverType:'agario'});
+    for(const u of ctx.window.spects)Object.assign(u,{_lmFeedOk:()=>false,transformReady:()=>false,_lmOwnCellVote:()=>{}});
+    const owner=adopt(ctx,cell({spectator:1,isPlayerCellMulti:true,x:-5000,y:-900,_lmSrvName:'shared',accID:111}));
+    const main=cell({spectator:0,x:5000,y:-900,_lmSrvName:'shared',accID:111});
+    const cells=[owner,main];
+    if(mode==='two-main'||mode==='account-distinguishes')cells.push(cell({spectator:0,x:5002,y:-900,_lmSrvName:'shared',accID:mode==='two-main'?0:222}));
+    if(mode==='two-owners'||mode==='three-owners')cells.push(adopt(ctx,cell({spectator:2,isPlayerCellMulti:true,x:-5002,y:-900,_lmSrvName:'shared'})));
+    if(mode==='three-owners')cells.push(adopt(ctx,cell({spectator:3,isPlayerCellMulti:true,x:-5004,y:-900,_lmSrvName:'shared'})));
+    const unique=mode==='unique'||mode==='account-distinguishes';
+    for(let i=0;i<2;i++){
+        run(cells,1,ctx);
+        check('#95 mirror '+mode+' appearance attribution '+i,unique?main._lmOwnProxy===owner&&LM._lmMbProxyCells.length===1:!main._lmOwnProxy&&LM._lmMbProxyCells.length===0);
+        check('#95 mirror '+mode+' main remains visible '+i,!main.invisible);
+        cells.reverse();
+    }
+}
 if (failed) {
     console.log(failed + ' check(s) failed');
     process.exit(1);
