@@ -128,6 +128,8 @@
         /* left-row buttons that do nothing while the menu is open (wave, ping, zoom): on a
          * 640x360 phone the menu reaches under the row and they took its taps */
         '.lm-menu .lm-nomenu,.lm-menu .lm-nomenu *{pointer-events:none!important}' +
+        /* keep target controls from overlaying or clipping the top of #main-menu when menu is open */
+        '.lm-menu #target-panel-hud,.lm-menu #target-hud{visibility:hidden!important;pointer-events:none!important}' +
         '#lm-mc-sm{position:fixed;z-index:100000;' +
         'pointer-events:none;user-select:none;-webkit-user-select:none;' +
         'display:flex;flex-direction:row;align-items:center;gap:10px}' + /* was 6px, next to the minimap */
@@ -393,6 +395,7 @@
          * resize, orientation, visualViewport and menu size changes, and keeps the layout while
          * the phone keyboard is open for a field in the menu. ── */
         window._lm_fitHC = function () { if (typeof window.lmMenuFit === 'function') window.lmMenuFit(); };
+        window._lm_fitHC();
         /* ── Plain notices at the top centre while playing (the stylesheet's .lm-ph-note): each popup
          * without a chat nick (the marker the chat popups' tap rule uses) gets the class and its place
          * in the column below the ones above it (--lm-ph-ny). A HUD layout that places the popups

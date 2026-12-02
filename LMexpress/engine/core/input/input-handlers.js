@@ -151,6 +151,46 @@
         for (var c = region.firstElementChild; c; c = c.nextElementSibling) if (!_lmMenuFitRail(c)) st.rowRo.observe(c);
         if (st.rowMo) st.rowMo.observe(region, { childList: true });
     }
+    /** @param {HTMLElement} hc @returns {{ width: number, mid: number, hcW: number }} */
+    function _lmMobileMenuBounds(hc) {
+        var hcW = hc.offsetWidth || 920;
+        var hcRect = hc.getBoundingClientRect();
+        var sc = hcRect.width > 1 ? hcRect.width / hcW : 1;
+        var minX = Infinity, maxX = -Infinity;
+        var addEl = /** @param {Element} el */ function (el) {
+            if (!_lmMenuFitVisible(el)) return;
+            var r = el.getBoundingClientRect();
+            if (!(r.width >= 1 && r.height >= 1)) return;
+            var lx = (r.left - hcRect.left) / sc;
+            var rx = (r.right - hcRect.left) / sc;
+            if (!isFinite(lx) || !isFinite(rx) || rx <= lx) return;
+            if (lx < minX) minX = lx;
+            if (rx > maxX) maxX = rx;
+        };
+        for (var k = hc.firstElementChild; k; k = k.nextElementSibling) {
+            if (!_lmMenuFitVisible(k)) continue;
+            var pos = getComputedStyle(k).position;
+            if (pos === 'absolute' || pos === 'fixed') continue;
+            if (k.classList.contains('side-container')) {
+                for (var ch = k.firstElementChild; ch; ch = ch.nextElementSibling) {
+                    if (!_lmMenuFitVisible(ch)) continue;
+                    var cpos = getComputedStyle(ch).position;
+                    if (cpos === 'absolute' || cpos === 'fixed') continue;
+                    addEl(ch);
+                }
+            } else {
+                addEl(k);
+                for (var cc = k.firstElementChild; cc; cc = cc.nextElementSibling) {
+                    if (!_lmMenuFitVisible(cc)) continue;
+                    var ccpos = getComputedStyle(cc).position;
+                    if (ccpos === 'absolute' || ccpos === 'fixed') continue;
+                    addEl(cc);
+                }
+            }
+        }
+        if (!isFinite(minX) || maxX <= minX) return { width: hcW, mid: hcW / 2, hcW: hcW };
+        return { width: Math.max(350, Math.ceil(maxX - minX)), mid: (minX + maxX) / 2, hcW: hcW };
+    }
     function ogarhusettings() {
         var st = _lmMenuFitState || (_lmMenuFitState = {});
         var hc = /** @type {LmStyleByName | null} */ (document.getElementById('helloContainer'));
@@ -195,9 +235,10 @@
             if (k === col) colB = b; else othersB = Math.max(othersB, b);
         }
         var tail = Math.max(0, hc.offsetHeight - Math.max(colB, othersB));
+        var mb = window.LM_IS_MOBILE ? _lmMobileMenuBounds(hc) : null;
         /* the scale shown on this screen (hudScale at most the screen's slider top, as the HUD) */
         /** @type {Partial<LmMenuFitInput>} filled in below */
-        var o = { vw: vw, vh: vh, margin: 8, minRegion: 160, menuW: hc.offsetWidth || 920,
+        var o = { vw: vw, vh: vh, margin: 8, minRegion: 160, menuW: mb ? mb.width : (hc.offsetWidth || 920),
             desired: _lmHudScaleNow(), hasRegion: !!(region && col), othersH: othersB ? othersB + tail : 0 };
         if (o.hasRegion) {
             /* the stylesheet height is the largest the list gets (the menu's usual look);
@@ -225,8 +266,9 @@
             }
         }
         var par = hc.offsetParent, pr = par && par !== document.body ? par.getBoundingClientRect() : { left: 0, top: 0 };
+        var leftTarget = mb ? p.left - p.scale * (mb.mid - mb.hcW / 2) : p.left;
         /** @type {Record<string, string>} */
-        var css = { top: (p.top - pr.top) + 'px', left: (p.left - pr.left) + 'px', transformOrigin: 'center top',
+        var css = { top: (p.top - pr.top) + 'px', left: (Math.round(leftTarget) - pr.left) + 'px', transformOrigin: 'center top',
             transform: 'translate(-50%, 0) scale(' + p.scale + ')' };
         for (var n in css) if (hc.style[n] !== css[n]) hc.style[n] = css[n];
         st.plan = p;
