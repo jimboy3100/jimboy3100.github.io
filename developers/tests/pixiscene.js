@@ -2043,6 +2043,10 @@ b = adopted();
     Dfx._lmPixiIdentityCtx = (k) => k === 1 ? { _dash: [], lineCap: 'butt', shadowOffsetX: 0, shadowOffsetY: 0 } : k === 3 ? { id: 'under' } : null;
     Dfx._lmPixiRgba = (c) => (typeof c === 'string' && c.startsWith('#')) ? [1, 0, 0, 1] : null;
     const bCtxOk = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
+    vm.runInContext('defaultSettings.borderGlowSize = 50;', pfx.ctx);
+    const bCtxWide = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
+    vm.runInContext('defaultSettings.borderGlowSize = 15;', pfx.ctx);
+    check('PX-15B: wide border retains the validated Canvas2D fallback', bCtxWide === null);
     pfx.ctx.window.legendmod.isLegendWorld = true;
     Dfx.isLegendWorldMapDeformationVisible = () => true;
     const bCtxDeform = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
@@ -2050,6 +2054,8 @@ b = adopted();
     const remOk = Dfx._lmPixiRemovedCtx([{ invisible: false, size: 20, targetSize: 20, nick: '', color: '#ff0000' }]);
     const remBigTarget = Dfx._lmPixiRemovedCtx([{ invisible: false, size: 20, targetSize: 60, nick: '', color: '#ff0000' }]);
     const remVirus = Dfx._lmPixiRemovedCtx([{ invisible: false, isVirus: true, size: 20, nick: '', color: '#ff0000' }]);
+    const remBadLook = Dfx._lmPixiRemovedCtx([{ size: 20, nick: '', color: '#ff0000', _lmFadeLook: { bodyColor: 'transparent' } }]);
+    check('PX-15B: removed fade preflight uses captured body colour', remBadLook === null);
     check('PX-15B G1/F1: borderCtx defers deformed EL and removedCtx enforces tiny-unnamed-solid gate',
         !!bCtxOk && bCtxDeform === null && !!remOk && remBigTarget === null && remVirus === null);
 
@@ -2084,6 +2090,10 @@ b = adopted();
     lp._lmGhostFill();
     lp._close();
     const overlapMaskN = maskQueueCalls;
+    Dfx._lmPixiGhostMaskQueue = () => false;
+    const priorBatches = emitted.length;
+    const rejected = lp._lmGhostFill();
+    check('PX-35: rejected mask returns false before emitting another body', rejected === false && emitted.length === priorBatches);
     check('PX-15B/35 LP: _lmBorderShadow, _lmRemovedBody, and _lmGhostFill enforce gates and route analytic vs union mask',
         bsRound === false && bsCircle === true && remFbFalse === false && remBodyOk === true &&
         disjointMaskN === 0 && overlapMaskN === 1 && emitted.some((b) => b.kind === 'disc') && emitted.some((b) => b.kind === 'sdisc'));

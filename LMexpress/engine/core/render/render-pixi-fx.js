@@ -903,7 +903,7 @@
                 var sh = lmPxRgba(this.shadowColor), sc = lmPxRgba(this.strokeStyle);
                 if (!sh || !sc) return false;
                 var hw = this.lineWidth * this._k() * 0.5, blur = +this.shadowBlur;
-                if (!(hw > 0 && Number.isFinite(hw) && Number.isFinite(blur) && blur >= 0)) return false;
+                if (!(hw > 0 && Number.isFinite(hw) && Number.isFinite(blur) && blur >= 0 && blur <= 15)) return false;
                 var a = sh[3] * sc[3] * this.globalAlpha;
                 if (!(a > 0)) return true;
                 if (this._subN === 1) {
@@ -978,22 +978,23 @@
             };
             /* PX-35: active ghost union mask + separable Gaussian blur (keeping disjoint analytic sdisc) */
             LP._lmGhostFill = function () {
-                if (!this._subN) return;
+                if (!this._subN) return true;
                 var R = this.R, P = R._lmPixi, sh = lmPxRgba(this.shadowColor), c = lmPxRgba(this.fillStyle), a = this.globalAlpha;
+                if (c && (!(a > 0) || !(c[3] > 0))) return true;
                 if (!P || !sh || !c || !(a > 0) || !(c[3] > 0) || !this.shadowBlur ||
                     this.shadowOffsetX || this.shadowOffsetY || this._clip ||
                     this.globalCompositeOperation !== 'source-over' ||
-                    (this.filter && this.filter !== 'none')) return this.fill();
+                    (this.filter && this.filter !== 'none')) return false;
                 var cw = P.canvas && P.canvas.width ? P.canvas.width : (R.canvasWidth || 1);
                 var dw = R.canvasWidth || cw || 1;
                 var px = (R.scale || 1) * (cw / dw);
-                if (!(px > 0 && Number.isFinite(px))) return this._miss('ghost view');
+                if (!(px > 0 && Number.isFinite(px))) return false;
                 var discs = this._sub, n = this._subN, pad = 2 * this.shadowBlur / px + 2 / px;
                 var mask = sh[3] !== 1 || sh[0] !== c[0] || sh[1] !== c[1] || sh[2] !== c[2] || n > 128;
                 for (var i = 0; i < n; i++) {
                     var d = discs[i], q = d && d.circ;
                     if (!q || !d.only || !(q[2] > 0) || !Number.isFinite(q[0]) ||
-                        !Number.isFinite(q[1]) || !Number.isFinite(q[2])) return this._miss('ghost path');
+                        !Number.isFinite(q[1]) || !Number.isFinite(q[2])) return false;
                     if (!mask) {
                         for (var j = 0; j < i; j++) {
                             var t = discs[j].circ, rr = q[2] + t[2] + 2 * pad, dx = q[0] - t[0], dy = q[1] - t[1];
@@ -1001,11 +1002,11 @@
                         }
                     }
                 }
-                if (!mask) return this.fill();
+                if (!mask) { this.fill(); return true; }
                 this._close();
-                if (!R._lmPixiGhostMaskQueue(this.L, discs, n, c, sh, a, this.shadowBlur, this.fillStyle, this.shadowColor)) {
-                    return this._miss('ghost mask unavailable');
-                }
+                /* A rejected mask has emitted no ghost body. The caller owns the original
+                 * Canvas2D fallback and already has the reconciled visible geometry. */
+                return R._lmPixiGhostMaskQueue(this.L, discs, n, c, sh, a, this.shadowBlur, this.fillStyle, this.shadowColor);
             };
             return (this._lmPxCtxC = LmPxCtx);
         },
@@ -1489,7 +1490,7 @@
             var self = this, orig = this.drawTextAlongArc;
             this.drawTextAlongArc = function (ctx, str, x, y, radius, angle, stroke) { return self._lmPixiArcText(orig, ctx, str, x, y, radius, angle, stroke); };
             try {
-                return this._lmPixiWith(3, 'drawGhostCells');
+                return this._lmPixiWith(3, 'drawGhostCells', this.ctx);
             } finally {
                 this.drawTextAlongArc = orig;
             }
@@ -1833,6 +1834,9 @@
             var P = this._lmPixi, lm = window.legendmod;
             if (!P || !P.fxOk || !P.fxProg || P.ink || !this._lmPixiActive()) return null;
             var blur = +(defaultSettings.borderGlowSize || 15);
+            /* Wide blur failed the pixel-coverage oracle (50px: 1.106x ink).
+             * Keep the original draw until native parity is established. */
+            if (blur > 15) return null;
             if (!(Number.isFinite(lw) && lw > 0 && Number.isFinite(blur) && blur >= 0) ||
                 !this._lmPixiRgba(color || defaultSettings.bordersColor || '#FF0000') ||
                 !this._lmPixiRgba(defaultSettings.borderGlowColor || color || defaultSettings.bordersColor || '#FF0000')) {
@@ -1863,7 +1867,8 @@
                     a.targetNick || a.nick !== '' || !(a.size > 0 && a.size <= 38)) return null;
                 if (Number.isFinite(a.targetSize) && (a.targetSize <= 0 || a.targetSize > 38)) return null;
                 var ov = typeof lmBodyColorOverride === 'function' ? lmBodyColorOverride(a) : '';
-                var col = ov || a.color;
+                /* Cell.paint uses the captured fade look before the live colour. */
+                var col = ov || (a._lmFadeLook && a._lmFadeLook.bodyColor) || a.color;
                 if (typeof col !== 'string' || !this._lmPixiRgba(col)) return null;
                 if (!ov && typeof lmColorInt === 'function' && lmColorInt(col) < 0) return null;
             }

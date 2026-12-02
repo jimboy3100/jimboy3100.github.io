@@ -129,9 +129,12 @@ and is removed.
   team pie and the Expanding Land death cinematic stay on `overlayCanvas` (base z + 4) as with WebGL,
   above the overlay marks and the PixiJS canvas (z + 3): master's order (the move into the PixiJS layer
   fixed nothing; it put them under those marks). What it cannot draw (rotated text, other gradients and
-  clips) is counted (`P.fxMiss`): those callers stay on `#canvas` (waves, battle royale, the border
-  glow) or the overlay (the marks `Cell.draw` puts there outside the ordered mode). The fading removed
-  cells stay on `#canvas` as on WebGL. The bridge is uploaded only in a frame that drew on `#canvas`
+  clips) is counted (`P.fxMiss`). Waves and Battle Royale have native routes when their preflight
+  succeeds. Standard rectangular and undeformed circular border glow (blur up to 15) is native;
+  wider or deformed glow retains the original Canvas2D path. Overlapping ghost discs use one GPU
+  union mask and separable blur; an allocation/size rejection finishes the already reconciled ghost
+  pass on Canvas2D, preserving skin and label order. Tiny unnamed solid removed cells have a
+  native route; complex removed-cell skins, viruses, shadows and other effects remain on Canvas2D. The bridge is uploaded only in a frame that drew on `#canvas`
   where it can be seen (`P.ink` counts its 2D calls; cells wholly off screen are not drawn,
   `_lmCellOffScreen`; a `drawImage` of a kept cell with its centre off screen that lands outside the
   canvas is not counted: `P.inkOff`, `_lmPixiInkOut`).

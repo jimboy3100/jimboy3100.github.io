@@ -3100,7 +3100,7 @@
             ctx.restore();
         },
         /** @this {DrawRender2D} (renderFrame, after its 2D context test) */
-        drawGhostCells(this: DrawRender2D) {
+        drawGhostCells(this: DrawRender2D, fallbackCtx?: CanvasRenderingContext2D) {
             if (defaultmapsettings.showGhostCells) {
                 var ghostsCells = LM.ghostCells;
                 if (!ghostsCells.length) return;
@@ -3110,12 +3110,9 @@
                  * everywhere). */
                 var _ghostNow = Date.now();
                 if (lmGhostListExpired(LM, _ghostNow)) return;
-                /*
-                 * Always Canvas2D. The WebGL layer sits ABOVE the 2D canvas, so GL
-                 * ghosts covered real cells whenever the frame rendered cells on
-                 * Canvas2D, vanished when a WebGL frame fell back, and skipped
-                 * their nick and skin. There are only a few ghosts, so this is cheap.
-                 */
+                /* Both renderers use the same matcher and visible geometry. Pixi draws
+                 * on its under-cell layer; if its mask cannot be drawn, finish the whole
+                 * ghost pass on the original Canvas2D context without matching twice. */
                 var _showSkins = lmSkinsShown();
 
                 /* Culled by the frame's view box (LM.camMin/Max: the camera's box of this frame,
@@ -3356,7 +3353,24 @@
                 this.ctx.shadowOffsetY = 0;
                 var _pxGhost = /** @type {LmPixiCtx2D} */ ((this.ctx) as LmPixiCtx2D);
                 if (typeof _pxGhost._lmGhostFill === 'function') {
-                    _pxGhost._lmGhostFill();
+                    if (_pxGhost._lmGhostFill() === false && fallbackCtx && fallbackCtx !== this.ctx) {
+                        _pxGhost.globalAlpha = 1;
+                        _pxGhost.shadowBlur = 0;
+                        this.ctx = fallbackCtx;
+                        this.ctx.beginPath();
+                        for (var _gf = 0; _gf < _gInfoN; _gf += 4) {
+                            var _gx = _ghostInfo[_gf + 1], _gy = _ghostInfo[_gf + 2];
+                            this.ctx.moveTo(_gx, _gy);
+                            this.ctx.arc(_gx, _gy, _ghostInfo[_gf + 3], 0, this.pi2, false);
+                        }
+                        this.ctx.fillStyle = defaultSettings.ghostCellsColor;
+                        this.ctx.globalAlpha = defaultSettings.ghostCellsAlpha;
+                        this.ctx.shadowColor = defaultSettings.ghostCellsColor;
+                        this.ctx.shadowBlur = 40;
+                        this.ctx.shadowOffsetX = 0;
+                        this.ctx.shadowOffsetY = 0;
+                        this.ctx.fill();
+                    }
                 } else {
                     this.ctx.fill();
                 }

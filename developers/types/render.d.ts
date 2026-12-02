@@ -27,7 +27,7 @@ interface LmPixiCtx2D extends CanvasRenderingContext2D {
     _lmWaveStroke?: (x: number, y: number, r: number, width: number, g0: number, g1: number, c0: number[], c1: number[]) => void;
     _lmDangerRect?: (x: number, y: number, r: number, minX: number, minY: number, w: number, h: number, color: string, alpha: number) => void;
     _lmBorderShadow?: (x0: number, y0: number, x1: number, y1: number) => boolean;
-    _lmGhostFill?: () => void;
+    _lmGhostFill?: () => boolean;
     _lmRemovedBody?: (x: number, y: number, r: number, color: string, fallbackGradient: boolean) => boolean;
 }
 /* A cell (LmCell): core.d.ts and the constructor of engine/core/world/cell-model.js */
@@ -1470,7 +1470,7 @@ interface DrawRender {
     drawDangerArea(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, minX: number, minY: number, maxX: number, maxY: number, color: string, aplha: number): void;
     drawSafeArea(ctx: CanvasRenderingContext2D, targetX: number, targetY: number, radius: number, width: number, color: string): void;
     drawTextAlongArc(ctx: CanvasRenderingContext2D, str: string, centerX: number, centerY: number, radius: number, angle: number, stroke: boolean): void;
-    drawGhostCells(): void;
+    drawGhostCells(fallbackCtx?: CanvasRenderingContext2D): void;
     preDrawPellet(): void;
     preDrawPelletColors(color: string): void;
     preDrawCellsColors(color: string): void;

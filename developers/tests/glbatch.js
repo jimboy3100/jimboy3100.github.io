@@ -2101,7 +2101,11 @@ function pageLib() {
                 var c = Rb._lmPixiCtxFor(cfg.layer || 1);
                 if (!c) return false;
                 var prevCtx = Rb.ctx;
-                Rb.ctx = c;
+                Rb.ctx = cfg.route ? Rb.canvas.getContext('2d') : c;
+                if (cfg.route) {
+                    Rb.ctx.setTransform(1,0,0,1,0,0); Rb.ctx.clearRect(0,0,W,H);
+                    Rb.ctx.setTransform(s2,0,0,s2,W/2-Rb.camX*s2,H/2-Rb.camY*s2);
+                }
                 try { scene(c, Rb, B.env.LM, 'pixi'); } finally { Rb.ctx = prevCtx; }
                 Rb._lmPixiFxClose();
                 if (P.rawGl) { P.renderer.resetState(); P.rawGl = false; }
@@ -2658,6 +2662,16 @@ async function main() {
                     if (typeof ctx._lmGhostFill === 'function') ctx._lmGhostFill(); else ctx.fill();
                     ctx.globalAlpha = 1; ctx.shadowBlur = 0;
                 } },
+                ...[15, 50].flatMap(blur => [false, true].map(corner => ({
+                    name: 'native border glow ' + blur + (corner ? ' corner' : ' edge'),
+                    scale: corner ? 0.6 : 0.35, camX: corner ? 6600 : 7081, camY: corner ? 6700 : 0,
+                    layer: 3, litMin: 8, route: true, fallback: blur > 15,
+                    map: { borderGlow: true }, settings: { borderGlowSize: blur, borderGlowColor: '#00d0ff' },
+                    scene: function (ctx, R, LM, kind) {
+                        var c = kind === 'pixi' ? R._lmPixiBorderCtx(-7081,-7081,7081,7081,'#ff3030',20) || R.ctx : ctx;
+                        R.drawMapBorders(c,true,-7081,-7081,7081,7081,'#ff3030',20);
+                    }
+                }))),
                 { name: 'map border corner with glow (_lmGlslBorderShadow vs Canvas2D)', scale: 0.6, camX: 6600, camY: 6700, layer: 1, litMin: 8, map: { borderGlow: true }, scene: function (ctx, R, LM, kind) {
                     var bCtx = kind === 'pixi' ? R._lmPixiBorderCtx(-7081, -7081, 7081, 7081, '#ff3030', 20) : ctx;
                     R.drawMapBorders(bCtx, true, -7081, -7081, 7081, 7081, '#ff3030', 20);
@@ -2677,10 +2691,10 @@ async function main() {
                     (100 * r.bad32 / Math.max(1, r.n)).toFixed(2) + '%), mean ' + r.mean.toFixed(2) + ', max ' + r.max + ', ink ' + r.inkRatio.toFixed(3) + 'x, 4x4 blocks differing by more than 24: ' + r.blocksBad + ' / ' + r.blocks + '; not drawn by the stand-in: ' + r.miss + (r.missWhy ? ' (' + r.missWhy + ')' : '') + '; 2D calls on #canvas: ' + r.ink + (r.linkFail ? '; linkFail: ' + r.linkFail : ''));
                 /* shapes: Canvas2D's own antialiasing is the reference (edges may differ by a fraction of a
                  * pixel's coverage); labels: atlas rasters resampled as in the WebGL label pass */
-                const okF = r.ok && !r.linkFail && r.pixiGlError === 0 && r.n > 0 && r.miss === 0 && r.ink === 0 &&
+                const okF = r.ok && !r.linkFail && r.pixiGlError === 0 && r.n > 0 && r.miss === 0 && (fc.fallback ? r.ink > 0 : r.ink === 0) &&
                     (fc.text ? Math.abs(r.inkRatio - 1) < 0.08 && r.blocksBad < r.blocks * 0.02 : r.bad32 < r.n * 0.05 && Math.abs(r.inkRatio - 1) < 0.05);
                 console.log((okF ? 'ok   ' : 'FAIL ') + fc.name + ': PixiJS stand-in = Canvas2D (' + (fc.text ? 'labels: ink within 8 %, under 2 % of the 4x4 blocks differ by more than 24' :
-                    'alpha > ' + (fc.litMin || 32) + ': under 5 % of the pixels differ by more than 32, ink within 5 %') + '), nothing left out, no 2D call');
+                    'alpha > ' + (fc.litMin || 32) + ': under 5 % of the pixels differ by more than 32, ink within 5 %') + '), nothing left out, ' + (fc.fallback ? 'original Canvas fallback' : 'no 2D call'));
                 if (!okF) pf2++;
             }
             /* P6: the Expanding Land land on gridGl and on the PixiJS land meshes */

@@ -52,7 +52,7 @@ const twinCode = (() => {
 const compact = (() => { const s = cut('var _cW = 0;', '* JELLY PHYSICS\n                 * CURRENT-FRAME PREPARATION', 'frame compaction'); return s.slice(0, s.lastIndexOf('/*')); })();
 const helpers = cut('    function quickSwapDelete(', '    var ogarCellPool = [];', 'indexed list helpers');
 const rmBody = (() => { const s = cut('this.removeCell = function (', '        this.moveCell = function', 'removeCell'); return s.slice('this.removeCell = '.length).trim().replace(/;$/, ''); })();
-const ghostBody = cut('        drawGhostCells() {', '        preDrawPellet() {', 'drawGhostCells').trim().replace(/,$/, '');
+const ghostBody = cut('        drawGhostCells(fallbackCtx) {', '        preDrawPellet() {', 'drawGhostCells').trim().replace(/,$/, '');
 
 const g = globalContext({ window: { legendmod: null, spects: [] }, Number, Math, Map, Set, Float64Array, Int32Array, Array, Object, Date, console, _lmDlThr: false });
 vm.runInContext('var LM = { cells: [], indexedCells: {}, time: 0, removedCells: [], viruses: [], food: [], foodMulti: [], playerCells: [], playerCellsMulti: [], playerCellIDs: [], leaderboard: [] };\n' +
@@ -696,6 +696,35 @@ now = load(); G = groups();
     const top = () => [gh(2000, 1000, 5000)];
     const cell = (x, y, size, extra) => Object.assign({ x, y, size, isFood: false, isVirus: false, invisible: false, spectator: 0 }, extra || {});
     check('ghost without any cell or coverage: drawn', drawn(top(), []) === 1);
+    {
+        const events = [], nativeArcs = [], realArcs = [];
+        const oldSkin = g.lmSkinsShown, oldApp = g.application, oldText = R.drawTextAlongArc, oldPoint = R.getLegendWorldAttachedRenderPoint;
+        let points = 0;
+        const native = Object.assign({}, fctx, {
+            arc(x,y,r) { nativeArcs.push([x,y,r]); events.push('native arc'); },
+            _lmGhostFill() { events.push('reject'); return false; },
+            drawImage() { events.push('wrong native skin'); }
+        });
+        const real = Object.assign({}, fctx, {
+            arc(x,y,r) { realArcs.push([x,y,r]); events.push('real arc'); },
+            fill() { events.push('real fill'); },
+            drawImage() { events.push('real skin'); }
+        });
+        try {
+            g.lmSkinsShown = () => true;
+            g.application = { getCustomSkin: () => ({}) };
+            R.drawTextAlongArc = (ctx, nick) => events.push(ctx === real && nick === 'Top' ? 'real label' : 'wrong label');
+            R.getLegendWorldAttachedRenderPoint = (x,y) => { points++; return oldPoint(x,y); };
+            R.ctx = native;
+            R.drawGhostCells(real);
+            check('rejected native ghost mask: same geometry, one point transform, real fill then skin and label',
+                points === 1 && JSON.stringify(nativeArcs) === JSON.stringify(realArcs) &&
+                native.globalAlpha === 1 && native.shadowBlur === 0 && real.globalAlpha === 1 && real.shadowBlur === 0 &&
+                events.join('|') === 'native arc|reject|real arc|real fill|real skin|real label');
+        } finally {
+            R.ctx = fctx; g.lmSkinsShown = oldSkin; g.application = oldApp; R.drawTextAlongArc = oldText; R.getLegendWorldAttachedRenderPoint = oldPoint;
+        }
+    }
     check('ghost: the player himself (same server name) hides it', drawn(top(), [cell(2100, 1050, 700, { spectator: 3, _lmSrvName: 'Top' })], () => { g._lmMbFeed[3] = true; }) === 0);
     /* a named ghost: only a cell with its name is his; an unnamed real cell (size 40 or more, of a
      * verified connection) inside its radius is another player and hid it */
