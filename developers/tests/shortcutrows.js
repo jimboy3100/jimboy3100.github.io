@@ -678,4 +678,64 @@ console.log(failed ? failed + ' failed' : 'all shortcut row checks passed');
     ctx.lmReplayActive = before.replay; ctx._lmRpSess = before.session;
     node('#clantag').v = before.tag; node('#nick').v = before.nick;
 }
+/* Delayed chat callbacks must not overwrite newer UI state. */
+{
+    const before = { game: ctx.legendmod, profile: ctx.application.selectedProfile, session: ctx._lmRpSess,
+        replay: ctx.lmReplayActive, set: ctx.setTimeout, clear: ctx.clearTimeout,
+        apply: ctx.lmHudBgImage, saved: ctx.lmHudBgSaved };
+    let next = 0, pending = new Map(), callbacks = new Map(), restores = 0;
+    ctx.setTimeout = (fn, ms) => { const id = ++next; pending.set(id, ms); callbacks.set(id, fn); return id; };
+    ctx.clearTimeout = id => pending.delete(id);
+    const fire = id => { pending.delete(id); callbacks.get(id)(); };
+    ctx.legendmod = { socket: { readyState: 1 }, _connectSeq: 5, ws: 'wss://example.invalid' };
+    ctx.application.selectedProfile = 0; ctx._lmRpSess = 1; ctx.lmReplayActive = () => false;
+    const cmd = name => ctx.LM.chat.handleCommand('Legend.Mod&?player=Bob&?com=' + name + '&?do=', 'Bob', node('timer-cmd-' + next), true);
+    const hello = () => {
+        node('#nick').v = 'Me'; node('#clantag').v = 'LM'; node('#message-box').cssv.display = 'none';
+        cmd('Hello'); return next;
+    };
+    let n = submits, id = hello();
+    cmd('Hello');
+    check('Hello: one pending timer, repeat does not submit', pending.size === 1 && pending.get(id) === 5000 && submits === n + 1);
+    fire(id);
+    check('Hello: unchanged context restores nickname and submits once', node('#nick').v === 'Me' && submits === n + 2 && ctx._lmHelloNick == null);
+    id = hello(); n = submits; node('#nick').v = 'New Nick'; fire(id);
+    check('Hello: user nickname edit is not overwritten', node('#nick').v === 'New Nick' && submits === n && ctx._lmHelloNick == null);
+    for (const [label, change] of [
+        ['server generation', () => ctx.legendmod._connectSeq++],
+        ['profile', () => ctx.application.selectedProfile++],
+        ['clan tag', () => { node('#clantag').v = 'NEW'; }],
+        ['replay session', () => ctx._lmRpSess++],
+        ['active replay', () => { ctx.lmReplayActive = () => true; }]
+    ]) {
+        id = hello(); n = submits; change(); fire(id);
+        check('Hello: stale ' + label + ' cannot submit or restore old nickname', submits === n && node('#nick').v === 'Hello Team' && ctx._lmHelloNick == null);
+        ctx.lmReplayActive = () => false;
+    }
+    id = hello(); n = submits;
+    // Simulate an already delivered old timer callback after a new command started.
+    fire(id); const newer = hello(); n = submits;
+    fire(id);
+    check('Hello: old callback cannot clear a newer operation', submits === n && node('#nick').v === 'Hello Team' && pending.has(newer));
+    fire(newer);
+    ctx.lmHudBgSaved = () => 'saved.png';
+    ctx.lmHudBgImage = (sel, image) => { restores++; node(sel).cssv['background-image'] = image; node(sel).cssv.opacity = 0.8; };
+    const hud = node('#top5-hud');
+    cmd('Team5'); const first = next;
+    cmd('Team5'); const latest = next;
+    check('Team5: overlapping banners retain one twelve-second timer', !pending.has(first) && pending.get(latest) === 12000 && pending.size === 1);
+    fire(first);
+    check('Team5: superseded callback does not remove current banner', restores === 0 && /icogeneral/.test(hud.cssv['background-image']));
+    fire(latest);
+    check('Team5: current timer restores saved theme exactly once', restores === 1 && hud.cssv['background-image'] === 'saved.png');
+    cmd('Team5'); id = next; hud.cssv['background-image'] = 'new-theme.png'; fire(id);
+    check('Team5: newer theme background remains intact', restores === 1 && hud.cssv['background-image'] === 'new-theme.png');
+    cmd('Team5'); id = next; hud.cssv.opacity = 0.4; fire(id);
+    check('Team5: temporary image removed while newer opacity is retained', restores === 2 && hud.cssv.opacity === 0.4 && hud.cssv['background-image'] === 'saved.png');
+    cmd('Team5'); id = next; const element = hud[0]; hud[0] = { style: {} }; fire(id); hud[0] = element;
+    check('Team5: replacement HUD is not overwritten by old callback', restores === 2);
+    ctx.legendmod = before.game; ctx.application.selectedProfile = before.profile; ctx._lmRpSess = before.session;
+    ctx.lmReplayActive = before.replay; ctx.setTimeout = before.set; ctx.clearTimeout = before.clear;
+    ctx.lmHudBgImage = before.apply; ctx.lmHudBgSaved = before.saved;
+}
 process.exit(failed ? 1 : 0);

@@ -53,6 +53,18 @@
             $('#nick').val(), $('#clantag').val(), +window._lmRpSess || 0];
     }
 
+    /** @param {ReturnType<typeof actionContext>} snapshot */
+    function contextMatches(snapshot) {
+        if (typeof window.lmReplayActive === 'function' && window.lmReplayActive()) return false;
+        var current = actionContext();
+        return snapshot.every(function (value, i) { return value === current[i]; });
+    }
+
+    /** @type {object | null} */
+    var helloOperation = null;
+    /** @type {{timer?: number, hud: any, image: string, opacity: string} | null} */
+    var teamBanner = null;
+
     /** @param {any} toast @param {string} selector @param {() => void} action @param {boolean} [contextual] */
     function bindAcceptance(toast, selector, action, contextual) {
         if (!toast || typeof toast.find !== 'function') return;
@@ -71,10 +83,7 @@
             var el = toast[0];
             if (el && el.nodeType === 1 && !el.isConnected) return;
             if (typeof window.lmReplayActive === 'function' && window.lmReplayActive()) return;
-            if (snapshot) {
-                var current = actionContext();
-                if (!snapshot.every(function (value, i) { return value === current[i]; })) return;
-            }
+            if (snapshot && !contextMatches(snapshot)) return;
             action();
         });
         toast.find('.btn-nodo-hideall, .btn-nodo-NamePerm, .btn-nodo-troll, .btn-lm-norejoin').click(function () {
@@ -170,10 +179,24 @@
             _lmRemoveCmdMsg();
 
             if (window.commandMsg == 'Team5') {
-                $('#top5-hud').css('background-image', 'url(" https://www.legendmod.ml/LMexpress/assets/icons/icogeneral.gif ")').css({ opacity: 0.8 });
-                setTimeout(function () {
+                /* Coalesce overlapping banners; only restore a background we still own.
+                 * Cleanup is visual only, so it remains safe across a connection change. */
+                var hud = $('#top5-hud');
+                if (!hud.length) return;
+                if (teamBanner) clearTimeout(teamBanner.timer);
+                hud.css('background-image', 'url(" https://www.legendmod.ml/LMexpress/assets/icons/icogeneral.gif ")').css({ opacity: 0.8 });
+                /** @type {{timer?: number, hud: any, image: string, opacity: string}} */
+                var banner = { hud: hud[0], image: hud.css('background-image'), opacity: hud.css('opacity') };
+                teamBanner = banner;
+                banner.timer = setTimeout(function () {
+                    if (teamBanner !== banner) return;
+                    teamBanner = null;
+                    var currentHud = $('#top5-hud');
+                    if (currentHud[0] !== banner.hud || currentHud.css('background-image') !== banner.image) return;
                     if (typeof window.lmHudBgImage === 'function' && typeof window.lmHudBgSaved === 'function') {
+                        var opacity = currentHud.css('opacity');
                         window.lmHudBgImage('#top5-hud', window.lmHudBgSaved('teambimg'));
+                        if (opacity !== banner.opacity) currentHud.css('opacity', opacity);
                     }
                 }, 12000);
             } else if (window.commandMsg == 'Hello') {
@@ -181,15 +204,23 @@
                  * only (the gate above), one at a time (a repeated Hello does not keep the nick or
                  * press Play again), and a toast says who renamed you */
                 if (window._lmHelloNick == null && $('#message-box').css('display') == 'none' && $('#clantag').val() != '') {
-                    window._lmHelloNick = $('#nick').val();
+                    var originalNick = $('#nick').val();
+                    var hello = {};
+                    helloOperation = hello;
+                    window._lmHelloNick = originalNick;
                     clearTimeout(window._lmHelloT);
                     $('#nick').val('Hello Team'); /* the command's nick (protocol value, not a text) */
                     toastr.info(window.Premadeletter22 + ' ' + esc(window.playerMsg) + ': ' + esc($('#nick').val()));
                     $('#helloContainer').show();
+                    var helloContext = actionContext();
                     if (typeof window.newsubmit === 'function') window.newsubmit();
                     window._lmHelloT = setTimeout(function () {
-                        $('#nick').val(window._lmHelloNick);
+                        if (helloOperation !== hello) return;
+                        helloOperation = null;
                         window._lmHelloNick = null;
+                        window._lmHelloT = null;
+                        if (!contextMatches(helloContext)) return;
+                        $('#nick').val(originalNick);
                         $('#helloContainer').show();
                         if (typeof window.newsubmit === 'function') window.newsubmit();
                     }, 5000);
