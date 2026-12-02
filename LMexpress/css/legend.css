@@ -1373,7 +1373,22 @@ input.stream-mode::selection {
 }
 
 #target-panel-hud a.active,
+#target-panel-hud a.lm-fullmap-requested,
 #target-panel-hud a:hover {
+    color: #01d9cc
+}
+
+#target-panel-hud a[data-lm-fullmap-status="pending"],
+#target-panel-hud a[data-lm-fullmap-status="connecting"] {
+    color: #f0ad4e
+}
+
+#target-panel-hud a[data-lm-fullmap-status="degraded"],
+#target-panel-hud a[data-lm-fullmap-status="failed"] {
+    color: #ff6b6b
+}
+
+#target-panel-hud a[data-lm-fullmap-status="active"] {
     color: #01d9cc
 }
 

@@ -621,10 +621,16 @@
                 $('#minimap-hud').hide();
             }
         },
-        /* toggles of the Full / In-game spectator modes (no hotkey now); the top bar buttons
-         * are setFullSpectator / setIngameSpectator: the same modes (LM._lmSpecSetMode) */
+        /* toggles of the Full / In-game spectator modes (hotkey V toggles Full Map); the top
+         * bar buttons call setFullSpectator / setIngameSpectator using the same mode controller */
         setShowFullSpectator() {
-            LM._lmSpecSetMode(window.lmSpecMode === 'full' ? 'off' : 'full');
+            var lm = window.legendmod;
+            if (!lm || typeof lm._lmSpecSetMode !== 'function') {
+                toastr.error(lmT('pkg.fmg4w.fmNotReady'));
+                return;
+            }
+            lm._lmSpecSetMode(window.lmSpecMode === 'full' ? 'off' : 'full');
+            if (typeof lmWorldDom === 'function') lmWorldDom('specStatus');
         },
         setShowIngameSpectator() {
             LM._lmSpecSetMode(window.lmSpecMode === 'ingame' ? 'off' : 'ingame');

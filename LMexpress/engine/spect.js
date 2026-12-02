@@ -697,13 +697,34 @@ window.lmFullMapHealth = function () {
  * spectator, no second socket. Refused (114) and captcha (85) ones wait for their mode off / on.
  * Returns how many were restarted. */
 window.lmFullMapRetry = function () {
+    var LM = window.legendmod, mode = window.lmSpecMode;
+    if (!LM || (mode !== 'full' && mode !== 'ingame')) return 0;
+    if (!LM._lmSpecEligible()) {
+        LM._lmSpecSetMode('off');
+        return 0;
+    }
+    if (LM._lmSpecLocal() || LM.serverType === 'sigmally' ||
+        LM.serverType === 'senpa' ||
+        (window._lmIsRoomUrl && window._lmIsRoomUrl(LM.ws)) ||
+        !LM.isSocketOpen() || !LM._lmConnIs('live')) return 0;
+    if (mode === 'full' && (LM._lmFullMapModeOff() || !LM.integrity ||
+        LM._lmLbSeq !== (LM._connectSeq || 0) || LM._lmFullMapCrowd !== false ||
+        !LM.mapOffsetFixed)) return 0;
+
+    /* Keep the documented result: number of existing failed objects restarted.
+     * Newly created missing slots are not included. */
     var list = window.spects || [], n = 0;
     for (var i = 0; i < list.length; i++) {
         var s = list[i];
-        if (!s || s.player || s._lmTileState !== 'failed' || s.socket) continue;
+        if (!s || s.player || s._lmTileState !== 'failed' || s.socket ||
+            (mode === 'full' ? s.tile == null : s.tile != null)) continue;
         s._reconnectAttempts = 0;
-        s.connect();
-        n++;
+        if (s._lmRetryPassiveConnect('retry', false)) n++;
+    }
+    if (mode === 'full' && window.lmSpecMode === 'full' && LM._lmFullMapMissing()) {
+        LM._lmSpecRetryAt = 0;
+        LM._lmSpecRetryFailures = 0;
+        LM._lmSpecReconcile();
     }
     return n;
 };
@@ -1281,9 +1302,9 @@ class Spect {
                     this._lmTileTo('failed', 'retries over', 'gave up after 8 reconnects');
                     this.reconnectTimer = setTimeout(() => {
                         this.reconnectTimer = null;
-                        if (this.closedByUser || this.connectionGeneration !== generation || this.socket) return;
+                        if (!this._lmPassiveRetryAllowed(generation)) return;
                         this._reconnectAttempts = 0;
-                        this.connect();
+                        this._lmRetryPassiveConnect('3m retry', true);
                     }, 180000);
                 }
                 return;
@@ -1291,11 +1312,51 @@ class Spect {
             var reconnectDelay = Math.min(30000, 1000 * Math.pow(2, this._reconnectAttempts - 1));
             this.reconnectTimer = setTimeout(() => {
                 this.reconnectTimer = null;
-                if (!this.closedByUser && this.connectionGeneration === generation) this.connect();
+                if (this.player) {
+                    if (!this.closedByUser && this.connectionGeneration === generation) this.connect();
+                    return;
+                }
+                if (!this._lmPassiveRetryAllowed(generation)) return;
+                this._lmRetryPassiveConnect('retry', true);
             }, reconnectDelay);
         }
         /* lifecycle: closed, its reconnect on the way (or none) */
         this._lmUnitSync('socket close');
+    }
+
+    /** @param {number} generation @returns {boolean} */
+    _lmPassiveRetryAllowed(generation) {
+        if (this.player || this.closedByUser || this.connectionGeneration !== generation || this.socket) return false;
+        if (!Array.isArray(window.spects) || window.spects.indexOf(this) < 0) return false;
+        if (this.tile != null ? window.lmSpecMode !== 'full' : window.lmSpecMode !== 'ingame') return false;
+        var lm = window.legendmod;
+        return !!(lm && (!lm._lmSpecEligible || lm._lmSpecEligible()));
+    }
+
+    /** @param {string} label @param {boolean} [scheduleSlowOnThrow] @returns {boolean} */
+    _lmRetryPassiveConnect(label, scheduleSlowOnThrow) {
+        try {
+            this.connect();
+            return true;
+        } catch (e) {
+            /* connect can throw after assigning a socket; closeConnection cleans it and retains the slot. */
+            try { this.closeConnection(); } catch (cleanup) {
+                console.error('[SPECT] failed ' + label + ' cleanup:', cleanup);
+            }
+            this.closedByUser = false;
+            this._lmTileTo('failed', 'retries over', 'retry could not create socket');
+            console.error('[SPECT] ' + label + ' of connection ' + this.number + ' failed:', e);
+            if (scheduleSlowOnThrow && !this.reconnectTimer) {
+                var gen = this.connectionGeneration;
+                this.reconnectTimer = setTimeout(() => {
+                    this.reconnectTimer = null;
+                    if (!this._lmPassiveRetryAllowed(gen)) return;
+                    this._reconnectAttempts = 0;
+                    this._lmRetryPassiveConnect('3m retry', true);
+                }, 180000);
+            }
+            return false;
+        }
     }
 
     /* MB-R40: every step runs also when an earlier one throws (a throw in clearAsyncState or

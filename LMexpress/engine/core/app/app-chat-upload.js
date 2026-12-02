@@ -677,7 +677,7 @@
         },
         /* top bar buttons set-fullSpectator / set-ingameSpectator, as the hotkeys */
         setFullSpectator() {
-            LM._lmSpecSetMode(window.lmSpecMode === 'full' ? 'off' : 'full');
+            return this.setShowFullSpectator();
         },
         setIngameSpectator() {
             LM._lmSpecSetMode(window.lmSpecMode === 'ingame' ? 'off' : 'ingame');

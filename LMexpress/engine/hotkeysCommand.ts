@@ -598,6 +598,15 @@
                 keyUp: null,
                 type: 'special'
             },
+            'hk-showSpectator': {
+                get label() { return lmT('settings.hk-showSpectator'); },
+                defaultKey: 'V',
+                keyDown() {
+                    application && application.setShowFullSpectator();
+                },
+                keyUp: null,
+                type: 'normal'
+            },
             /* the In-game Spectator's camera: follow the server's chosen player or steer it with the cursor */
             'hk-ingameSpectatorMode': {
                 get label() { return lmT('settings.hk-ingameSpectatorMode'); },

@@ -35,29 +35,35 @@ gone.forEach(c => check(c + ': no hotkey command', hkSrc.indexOf("'" + c + "'") 
   check('stored Alt+R on Dance kept', hk['ALT+R'] === 'hk-dance');
 }
 
-/* Hotkeys removed 2026-11-30 (owner): Full / In-game spectator, private minimap, the four
- * targeting keys, quit game, hide teammates' names, transparent skins. Their buttons and switches
- * stay. A key, mouse button or pad button saved on them (V and '+' were defaults) is free again,
- * also on the hotkeys deleted before without that rule (director, pings, enlarge minimap,
- * screenshots, precision zoom, practice, commands 31-50); radial menu / editor, the in-game
- * spectator camera and commands 1-30 keep theirs. */
+/* Hotkeys removed 2026-11-30 (owner), except Full Map (hk-showSpectator, V) restored per #93:
+ * In-game spectator, private minimap, the four targeting keys, quit game, hide teammates' names,
+ * transparent skins stay removed. Their buttons and switches stay. A key, mouse button or pad button
+ * saved on them ('+' was default on quitGame) is free again, also on the hotkeys deleted before without
+ * that rule (director, pings, enlarge minimap, screenshots, precision zoom, practice, commands 31-50);
+ * radial menu / editor, the in-game spectator camera, Full Map and commands 1-30 keep theirs. */
 {
-  const removed = ['hk-showSpectator', 'hk-showIngameSpectator', 'hk-privateMiniMap', 'hk-cancelTargeting', 'hk-changeTarget',
+  const removed = ['hk-showIngameSpectator', 'hk-privateMiniMap', 'hk-cancelTargeting', 'hk-changeTarget',
     'hk-showTargeting', 'hk-setTargeting', 'hk-quitGame', 'hk-hideTeammatesNames', 'hk-transparentSkins'];
   const earlier = ['hk-director', 'hk-dirAuto', 'hk-dirBroadcast', 'hk-dirWatchNext', 'hk-dirWatchPrev', 'hk-dirWatchAdd', 'hk-dirMarkSave',
     'hk-dirMark1', 'hk-dirMark2', 'hk-dirMark3', 'hk-dirMark4', 'hk-dirMark5', 'hk-pingHelp', 'hk-pingDanger', 'hk-pingGoHere', 'hk-pingVirus',
     'hk-bigMinimap', 'hk-precisionZoom', 'hk-screenshotCapture', 'hk-screenshotTool', 'hk-practice'];
   for (let i = 31; i <= 50; i++) earlier.push('hk-comm' + i);
-  const kept = ['hk-radialMenu', 'hk-radialEditor', 'hk-ingameSpectatorMode', 'hk-feed', 'hk-showHUD'];
+  const kept = ['hk-showSpectator', 'hk-radialMenu', 'hk-radialEditor', 'hk-ingameSpectatorMode', 'hk-feed', 'hk-showHUD'];
   for (let i = 1; i <= 30; i++) kept.push('hk-comm' + i);
+  let fullSpecCalls = 0;
   const ctx = { console, Object, String, Array, JSON, Math, lmT: k => k, textLanguage: {}, chatCommand: {}, toastr: { info() { } } };
-  ctx.window = ctx; ctx.$ = () => ({ toggle() { }, trigger() { }, val() { return ''; } }); ctx.defaultmapsettings = {}; ctx.application = {};
+  ctx.window = ctx; ctx.$ = () => ({ toggle() { }, trigger() { }, val() { return ''; } }); ctx.defaultmapsettings = {};
+  ctx.application = { setShowFullSpectator() { fullSpecCalls++; } };
   vm.createContext(ctx);
   vm.runInContext(hkSrc, ctx);
   const hc = ctx.hotkeysCommand;
   removed.concat(earlier).forEach(id => check(id + ': no hotkey command', !hc[id]));
-  check('kept: radial menu / editor, in-game spectator camera, commands 1-30', kept.every(id => !!hc[id]));
-  check('no command has V or + as its default key now', !Object.keys(hc).some(id => hc[id].defaultKey === 'V' || hc[id].defaultKey === '+'));
+  check('kept: Full Map, radial menu / editor, in-game spectator camera, commands 1-30', kept.every(id => !!hc[id]));
+  check('only hk-showSpectator has default V, and no command has + as default',
+    hc['hk-showSpectator'].defaultKey === 'V' &&
+    !Object.keys(hc).some(id => (id !== 'hk-showSpectator' && hc[id].defaultKey === 'V') || hc[id].defaultKey === '+'));
+  hc['hk-showSpectator'].keyDown();
+  check('hk-showSpectator keyDown invokes application.setShowFullSpectator once', fullSpecCalls === 1);
   const a = v4.indexOf('function lmRenameOldHotkeys(map) {'), b = v4.indexOf('\n}', a);
   const run = hk => vm.runInNewContext(v4.slice(a, b + 2) + '\nlmRenameOldHotkeys(hk);', { hk });
   const all = removed.concat(earlier);
@@ -65,14 +71,15 @@ gone.forEach(c => check(c + ': no hotkey command', hkSrc.indexOf("'" + c + "'") 
   Object.keys(keyName).forEach(how => {
     const hk = {}, want = {};
     all.forEach((id, i) => { hk[keyName[how](i)] = id; });
+    if (how === 'kb') { hk.V = 'hk-showSpectator'; want.V = 'hk-showSpectator'; hk['+'] = 'hk-quitGame'; }
     kept.forEach((id, i) => { hk[keyName[how](100 + i)] = id; want[keyName[how](100 + i)] = id; });
-    if (how === 'kb') { hk.V = 'hk-showSpectator'; hk['+'] = 'hk-quitGame'; }
     const changed = run(hk);
-    check(how + ': saved keys on every removed hotkey are free, the kept ones stay', changed === true && JSON.stringify(hk) === JSON.stringify(want));
+    check(how + ': saved keys on every removed hotkey are free, the kept ones (including Full Map V) stay', changed === true && JSON.stringify(hk) === JSON.stringify(want));
   });
   const en = read('languages/lm-en.js'), el = read('languages/lm-el.js');
   removed.forEach(id => check('settings.' + id + ': no text', en.indexOf('"settings.' + id + '"') < 0 && el.indexOf('"settings.' + id + '"') < 0));
-  check('kept labels still shipped', ['settings.hk-radialMenu', 'settings.hk-ingameSpectatorMode'].every(k => en.indexOf('"' + k + '"') >= 0));
+  check('kept labels (including Full Map) still shipped in en and el',
+    ['settings.hk-showSpectator', 'settings.hk-radialMenu', 'settings.hk-ingameSpectatorMode'].every(k => en.indexOf('"' + k + '"') >= 0 && el.indexOf('"' + k + '"') >= 0));
   /* the quit game feature and the methods only these hotkeys called are gone; the spectator
    * toggles (top bar), the targeting actions (the targeting panel buttons) and setTargetingHUD stay */
   check('no quit game method (app) nor packet sender (opcode 57)', !/\n\s+quitGame\(\) \{/.test(v4) && !/\n\s+sendQuitGame\(\) \{/.test(v4));

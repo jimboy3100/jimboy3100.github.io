@@ -207,4 +207,13 @@ interface LmConnection {
     _lmLastCursorAt?: number;
     /* the last feed (opcode 21) told to Replay Studio */
     _lmRecFeedAt?: number;
+    /* Full Map spectator mode / missing-tile constructor cooldown state (world-session.ts) */
+    _lmSpecRetryAt?: number | undefined;
+    _lmSpecRetryFailures?: number | undefined;
+    _lmFullMapCrowd?: boolean | undefined;
+    _lmFullMapMissing(): boolean;
+    _lmSpecReconcile(): number | void;
+    _lmFullMapCrowdCheck(): void;
+    _lmSpecEligible(): boolean;
+    _lmSpecSetMode(mode: string): void;
 }

@@ -234,11 +234,81 @@ function lmApplyMassThresholds(unit, mass, settings) {
 }
 /* #80 B1: DOM reads/toggles kept out of engine/core/world/world-session.js */
 /**
- * @param {'token' | 'specAuth' | 'specShow' | 'specHide'} op
+ * Derives the concise Full Map status descriptor for HUD tooltips and state attributes.
+ * @returns {{ key: string, args: number[], state: 'off' | 'pending' | 'unavailable' | 'connecting' | 'active' | 'degraded' | 'failed' }}
+ */
+function lmFullMapStatus() {
+    var lm = window.legendmod;
+    if (window.lmSpecMode !== 'full') return { key: 'pkg.fmg4w.fmOff', args: [], state: 'off' };
+    if (!lm || typeof window.lmFullMapHealth !== 'function') {
+        return { key: 'pkg.fmg4w.fmNotReady', args: [], state: 'pending' };
+    }
+    if (!lm._lmSpecEligible()) {
+        return { key: 'pkg.fmg4w.fmNotEligible', args: [], state: 'unavailable' };
+    }
+    if (typeof lm._lmSpecLocal === 'function' && lm._lmSpecLocal()) {
+        return { key: 'pkg.fmg4w.fmLocal', args: [], state: 'pending' };
+    }
+    if (typeof lm._lmFullMapModeOff === 'function' && lm._lmFullMapModeOff()) {
+        return { key: 'pkg.fmg4w.fullMapModeOff', args: [], state: 'unavailable' };
+    }
+    if (!lm.integrity || lm.serverType === 'sigmally' || lm.serverType === 'senpa' ||
+        (window._lmIsRoomUrl && window._lmIsRoomUrl(lm.ws))) {
+        return { key: 'game2.spPrivateNoFull', args: [], state: 'unavailable' };
+    }
+    if (!lm.isSocketOpen() || !lm._lmConnIs('live')) {
+        return { key: 'pkg.fmg4w.fmWaitConnection', args: [], state: 'pending' };
+    }
+    if (lm._lmLbSeq !== (lm._connectSeq || 0) || lm._lmFullMapCrowd === undefined) {
+        return { key: 'pkg.fmg4w.fmWaitPopulation', args: [], state: 'pending' };
+    }
+    if (lm._lmFullMapCrowd === true) {
+        return { key: 'pkg.fmg4w.fmCrowded', args: [], state: 'pending' };
+    }
+    if (!lm.mapOffsetFixed) {
+        return { key: 'pkg.fmg4w.fmWaitBorder', args: [], state: 'pending' };
+    }
+    var h = window.lmFullMapHealth();
+    if (!h.planned) return { key: 'pkg.fmg4w.fmPlanUnavailable', args: [], state: 'failed' };
+    var args = [h.covering, h.planned];
+    if (h.covering === h.planned && h.contributing === h.planned) {
+        return { key: 'pkg.fmg4w.fmActive', args: args, state: 'active' };
+    }
+    if (h.failed || h.refused || h.captcha || h.stalled ||
+        (h.missing && (lm._lmSpecRetryAt || 0) > Date.now())) {
+        return { key: 'pkg.fmg4w.fmDegraded', args: args, state: 'degraded' };
+    }
+    if (h.covering > 0) return { key: 'pkg.fmg4w.fmDegraded', args: args, state: 'degraded' };
+    return { key: 'pkg.fmg4w.fmConnecting', args: args, state: 'connecting' };
+}
+/**
+ * @param {'token' | 'specAuth' | 'specShow' | 'specHide' | 'specStatus'} op
  * @param {boolean=} noSp
  * @returns {string | boolean}
  */
 function lmWorldDom(op, noSp) {
+    if (op === 'specStatus') {
+        var button = typeof document !== 'undefined' && document.getElementById ? document.getElementById('set-fullSpectator') : null;
+        if (!button || typeof lmFullMapStatus !== 'function' ||
+            typeof button.setAttribute !== 'function' || typeof button.getAttribute !== 'function' ||
+            (button.style && button.style.display === 'none')) return false;
+        var st = lmFullMapStatus();
+        var label = typeof lmT === 'function' ? lmT(st.key, st.args) : st.key;
+        if (button.title !== label) {
+            button.title = label;
+            button.setAttribute('aria-label', label);
+        }
+        var requested = window.lmSpecMode === 'full';
+        var pressed = requested ? 'true' : 'false';
+        if (button.getAttribute('aria-pressed') !== pressed) {
+            button.setAttribute('aria-pressed', pressed);
+        }
+        if (button.dataset && button.dataset.lmFullmapStatus !== st.state) {
+            button.dataset.lmFullmapStatus = st.state;
+        }
+        if (button.classList) button.classList.toggle('lm-fullmap-requested', requested);
+        return true;
+    }
     if (typeof $ !== 'function') return op === 'token' ? '' : false;
     if (op === 'token') return String($('#server-token').val() || '');
     if (op === 'specAuth') {
@@ -248,12 +318,20 @@ function lmWorldDom(op, noSp) {
     if (op === 'specShow') {
         $('#set-fullSpectator')[noSp ? 'hide' : 'show']();
         $('#set-ingameSpectator')[noSp ? 'hide' : 'show']();
+        if (!noSp) lmWorldDom('specStatus');
         return true;
     }
     $('#set-fullSpectator').hide();
     $('#set-ingameSpectator').hide();
     return false;
 }
+window.lmSpecAccessRefresh = function () {
+    var lm = window.legendmod;
+    if (typeof document === 'undefined' || !document.getElementById('set-fullSpectator') ||
+        !lm || typeof lm.addSpect !== 'function') return;
+    lm.addSpect();
+    lmWorldDom('specStatus');
+};
 /**
  * @param {number} deviceMemory GB (navigator.deviceMemory; not a number > 0: unknown)
  * @param {boolean} mobile

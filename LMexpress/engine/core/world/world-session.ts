@@ -207,21 +207,42 @@
         /** @param {string} mode */
         _lmSpecSetMode(mode: string) {
             if (mode !== 'ingame' && mode !== 'full') mode = 'off';
-            if (mode !== 'off' && !this._lmSpecEligible()) return;
+            if (mode !== 'off' && !this._lmSpecEligible()) {
+                if (mode === 'full') toastr.warning(lmT(
+                    typeof lmWorldDom !== 'function'
+                        ? 'pkg.fmg4w.fmNotReady'
+                        : 'pkg.fmg4w.fmNotEligible'));
+                return;
+            }
             /* MB-R28 (removed): the in-game spectator is now compatible with
              * multibox units — the tests explicitly verify that the spectator
              * starts beside a unit and the multibox switch keys skip it.
              * Full Map is likewise compatible (it feeds the dedup engine). */
             if (mode === 'full' && window.lmSpecMode !== 'full') {
-                if (this._lmSpecLocal()) return;
+                if (this._lmSpecLocal()) {
+                    toastr.warning(lmT('pkg.fmg4w.fmLocal'));
+                    return;
+                }
                 if (this._lmFullMapModeOff()) {
                     toastr.warning(lmT('pkg.fmg4w.fullMapModeOff'));
                     return;
                 }
-                if (!this.integrity || !(typeof lmFullMapTilePlan === 'function' && lmFullMapTilePlan())) {
+                if (!this.integrity) {
                     toastr.error(lmT('game2.spPrivateNoFull'));
                     return;
                 }
+                if (typeof lmFullMapTilePlan !== 'function') {
+                    toastr.error(lmT('pkg.fmg4w.fmNotReady'));
+                    return;
+                }
+                if (!lmFullMapTilePlan()) {
+                    toastr.error(lmT('pkg.fmg4w.fmPlanUnavailable'));
+                    return;
+                }
+            }
+            if (mode !== window.lmSpecMode) {
+                this._lmSpecRetryAt = 0;
+                this._lmSpecRetryFailures = 0;
             }
             window.lmSpecMode = mode;
             window.fullSpectator = mode === 'full';
@@ -244,32 +265,46 @@
                 this.multiBoxPlayerExists = false;
                 if (window.legendmod) window.legendmod.multiBoxPlayerExists = false;
             }
-            /* MB-R27: only open a new spectator when the mode has none of its kind yet.
-             * Without this check, calling _lmSpecSetMode('ingame') when an in-game
-             * spectator already exists would keep the existing one AND add another. */
-            if (mode !== 'off') {
-                var hasKind = keep.some(function (s) { return !s.player && (s.tile != null ? 'full' : 'ingame') === mode; });
-                if (!hasKind) this.addSpect();
-            }
+            /* Reconcile whenever a spectator mode is requested (_lmSpecReconcile is idempotent and
+             * fills any missing Full Map slots or ensures the single in-game spectator exists). */
+            if (mode !== 'off') this.addSpect();
         },
         /* Full Map only on a server with at most LM_FULLMAP_MAX_PLAYERS players (owner: its 15 extra
          * connections must not overload a crowded server), counted as the whole agar.io leaderboard
          * (opcode 53 lists every player; the bots panel counts the same). Once over, it opens again at
          * LM_FULLMAP_REOPEN_PLAYERS or fewer (no flapping at the limit). _lmFullMapCrowd: undefined
-         * until the first leaderboard of a server, then true / false; the grid is re-checked only when
-         * it changes. An empty list is a count only when a whole board of this connection came with
-         * nobody in it (opcode 53, _lmLbSeq): 0 players, the grid may open. Before the first board
-         * (the list connect() emptied) it is no count, as before; it was the same for both, so a
-         * server with nobody listed never opened the grid. */
+         * until the first leaderboard of a server, then true / false; the grid is re-checked on crowd
+         * transitions and when eligible with missing slots outside retry cooldown. An empty list is a
+         * count only when a whole board of this connection came with nobody in it (opcode 53, _lmLbSeq):
+         * 0 players, the grid may open; stale boards from prior connections never decide. */
         _lmFullMapCrowdCheck() {
+            if (this._lmLbSeq !== (this._connectSeq || 0)) return;
             var n = this.leaderboard ? this.leaderboard.length : 0;
-            if (!n && this._lmLbSeq !== (this._connectSeq || 0)) return;
             var max = typeof LM_FULLMAP_MAX_PLAYERS === 'number' ? LM_FULLMAP_MAX_PLAYERS : 180;
             var reopen = typeof LM_FULLMAP_REOPEN_PLAYERS === 'number' ? LM_FULLMAP_REOPEN_PLAYERS : 170;
             var crowd = this._lmFullMapCrowd === true ? n > reopen : n > max;
-            if (crowd === this._lmFullMapCrowd) return;
+            var changed = crowd !== this._lmFullMapCrowd;
             this._lmFullMapCrowd = crowd;
-            if (window.lmSpecMode === 'full') this._lmSpecReconcile();
+            if (window.lmSpecMode !== 'full') return;
+            if (changed || (!crowd && this._lmSpecEligible() &&
+                !((this._lmSpecRetryAt || 0) > Date.now()) && this._lmFullMapMissing())) {
+                this._lmSpecReconcile();
+            } else if (!this._lmSpecEligible()) {
+                this._lmSpecSetMode('off');
+            }
+        },
+        /* At most 15 slots; retained failed/refused/captcha objects occupy
+         * their slots. No allocations and no per-frame caller. */
+        _lmFullMapMissing() {
+            var plan = typeof lmFullMapTilePlan === 'function' ? lmFullMapTilePlan() : null;
+            if (!plan) return false;
+            var list = window.spects || [], seen = 0;
+            for (var i = 0; i < list.length; i++) {
+                var s = list[i];
+                if (s && !s.player && typeof s.tile === 'number' && Number.isInteger(s.tile) &&
+                    s.tile >= 0 && s.tile < plan.tiles.length) seen |= (1 << s.tile);
+            }
+            return seen !== ((1 << plan.tiles.length) - 1);
         },
         /* Teams and Battle Royale: no Full Map grid until a recording shows it works there (owner) */
         _lmFullMapModeOff() {
@@ -292,6 +327,10 @@
          * removed (captcha) the grid stayed one short. */
         _lmSpecReconcile() {
             var mode = window.lmSpecMode, sp = window.spects || [], i, s;
+            if ((mode === 'full' || mode === 'ingame') && !this._lmSpecEligible()) {
+                this._lmSpecSetMode('off');
+                return 0;
+            }
             /* MB-R26: mode 'off' — close all residual non-player spectator connections that
              * somehow survived. A mode switch to 'off' (_lmSpecSetMode) already closes them,
              * but a reconciliation call in mode 'off' should clean up any leak. */
@@ -305,7 +344,7 @@
                     }
                     if (_offKeep.length !== sp.length) window.spects = _offKeep;
                 }
-                return;
+                return 0;
             }
             /* a replay or Practice is no game server: open nothing and keep the mode quietly (the
              * "private server" toast turned Full Map off, so it stayed off back on agar.io; an
@@ -325,7 +364,7 @@
                     else if (s) lk.push(s);
                 }
                 if (lk.length !== sp.length) window.spects = lk;
-                return;
+                return 0;
             }
             if (mode === 'ingame') {
                 /* MB-R27: close any Full Map tiles that shouldn't be here in in-game mode,
@@ -349,17 +388,14 @@
                 }
                 if (_igKeep.length !== sp.length) window.spects = _igKeep;
                 if (!_igOrd) addSpectator();
-                return;
+                return 0;
             }
             /* Full Map on and the player moved to Teams / Battle Royale, or the server has too many
-             * players or no count yet (_lmFullMapCrowdCheck): its tiles close, quietly, the mode stays
-             * and the grid opens again when it may (FFA, Experimental or Party; few enough players).
-             * MB-R27: an ordinary spectator (no tile) closes too, as in the open grid below: the
-             * in-game mode is off while Full Map is the mode, so none belongs here (it survived).
-             * A1: a private server (no integrity) the same: its "private server" toast and mode
-             * off here turned Full Map off for good after a visit (the user's own press still gets
-             * the toast, _lmSpecSetMode) */
-            if (this._lmFullMapModeOff() || !this.integrity || this._lmFullMapCrowd !== false) {
+             * players or no current-generation count yet (_lmFullMapCrowdCheck): its tiles close
+             * quietly, the mode stays and the grid opens again when eligible (FFA, Experimental or
+             * Party; few enough players). MB-R27: an ordinary spectator closes too. */
+            if (this._lmFullMapModeOff() || !this.integrity ||
+                this._lmLbSeq !== (this._connectSeq || 0) || this._lmFullMapCrowd !== false) {
                 var kept = [];
                 for (i = 0; i < sp.length; i++) {
                     s = sp[i];
@@ -367,14 +403,13 @@
                     else if (s) kept.push(s);
                 }
                 if (kept.length !== sp.length) window.spects = kept;
-                return;
+                return 0;
             }
-            if (!this.mapOffsetFixed) return;
+            if (!this.mapOffsetFixed || !this.isSocketOpen() || !this._lmConnIs('live')) return 0;
             var plan = typeof lmFullMapTilePlan === 'function' ? lmFullMapTilePlan() : null;
             if (!plan) {
-                toastr.error(lmT('game2.spPrivateNoFull'));
                 this._lmSpecSetMode('off');
-                return;
+                return 0;
             }
             var max = typeof LM_FULLMAP_MAX === 'number' ? LM_FULLMAP_MAX : 15;
             var n = plan.tiles.length, have = this._lmSpecHave || (this._lmSpecHave = []), keep = [], open = 0;
@@ -398,11 +433,34 @@
                 keep.push(s);
             }
             if (keep.length !== sp.length) window.spects = keep;
+            var before = open;
+            if ((this._lmSpecRetryAt || 0) > Date.now()) return 0;
             for (i = 0; i < n && open < max; i++) {
-                if (have[plan.tiles[i].index]) continue;
-                addFullSpectator(plan.tiles[i].index);
-                open++;
+                var tile = plan.tiles[i].index;
+                if (have[tile]) continue;
+                try {
+                    var made = addFullSpectator(tile);
+                    if (!made || made.player || made.tile !== tile) {
+                        throw new Error('Full Map tile creation returned no matching spectator');
+                    }
+                    have[tile] = true;
+                    open++;
+                } catch (e) {
+                    /* A constructor that throws cleans up its own partial socket.
+                     * Stop this round: one global socket failure must not fan
+                     * out into 15 failures. Retry only on existing events. */
+                    this._lmSpecRetryFailures = Math.min(7, (this._lmSpecRetryFailures || 0) + 1);
+                    this._lmSpecRetryAt = Date.now() +
+                        Math.min(180000, 3000 * Math.pow(2, this._lmSpecRetryFailures - 1));
+                    console.error('[SPECT] Full Map tile ' + tile + ' creation failed:', e);
+                    return open - before;
+                }
             }
+            if (open === n) {
+                this._lmSpecRetryAt = 0;
+                this._lmSpecRetryFailures = 0;
+            }
+            return open - before;
         },
         /* Ends multibox: closes the multibox units only (player true) and gives the focus back to
          * the main player. Full Map tiles and the in-game spectator stay open, and so does the
@@ -439,6 +497,8 @@
             return closed;
         },
         flushSpecsData() {
+            this._lmSpecRetryAt = 0;
+            this._lmSpecRetryFailures = 0;
             this.isSpectateEnabled = false;
             this.isFreeSpectate = false;
             this._isWorldSpectating = false;
@@ -809,7 +869,8 @@
         /* The spectator modes (in-game spectator, Full Map) are for a licence or the clan tag with
          * a '?' in the nick: the gate of the buttons (addSpect) and of the mode (_lmSpecSetMode) */
         _lmSpecEligible() {
-            return !!((typeof lmWorldDom === 'function' ? lmWorldDom('specAuth') : false) || window.proLicenceUID);
+            return !!(window.proLicenceUID ||
+                (typeof lmWorldDom === 'function' && lmWorldDom('specAuth')));
         },
         /**
          * @param {number} x

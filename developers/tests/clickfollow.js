@@ -394,22 +394,21 @@ const cursorOut = lm => { lm.sent.length = 0; lm._lmLastCursorAt = 0; lm.sendPos
    * hotkeys"); the director module itself stays loaded (checked below) */
   check('hotkeys: the spectator director commands are gone (owner, 272832369), no camera lock',
     ['hk-director', 'hk-dirAuto', 'hk-dirBroadcast', 'hk-dirWatchNext', 'hk-dirWatchPrev', 'hk-dirWatchAdd', 'hk-dirMarkSave', 'hk-dirMark1', 'hk-dirMark5'].every(id => ids.indexOf(id) < 0) && ids.indexOf('hk-cameraLock') < 0);
-  /* the in-game spectator mode hotkey stays; the spectator / in-game spectator / private minimap /
-   * targeting / quit / teammate names / transparent skins hotkeys were deleted by the owner
-   * (2026-11-30); their options keep their checkboxes */
-  check('hotkeys: the in-game spectator mode hotkey stays; the 10 removed spectator / targeting / quit / view hotkeys are gone (owner, 2026-11-30)',
-    ids.indexOf('hk-ingameSpectatorMode') >= 0 && ['hk-showSpectator', 'hk-showIngameSpectator', 'hk-privateMiniMap', 'hk-cancelTargeting', 'hk-changeTarget', 'hk-showTargeting', 'hk-setTargeting', 'hk-quitGame', 'hk-hideTeammatesNames', 'hk-transparentSkins'].every(id => ids.indexOf(id) < 0));
+  /* the Full Map and in-game spectator mode hotkeys stay; the in-game spectator toggle / private minimap /
+   * targeting / quit / teammate names / transparent skins hotkeys remain deleted */
+  check('hotkeys: Full Map and in-game spectator mode stay; the 9 removed hotkeys are gone',
+    ids.indexOf('hk-showSpectator') >= 0 && ids.indexOf('hk-ingameSpectatorMode') >= 0 && ['hk-showIngameSpectator', 'hk-privateMiniMap', 'hk-cancelTargeting', 'hk-changeTarget', 'hk-showTargeting', 'hk-setTargeting', 'hk-quitGame', 'hk-hideTeammatesNames', 'hk-transparentSkins'].every(id => ids.indexOf(id) < 0));
   check('hotkeys: the previous server command is gone', ids.indexOf('hk-prevServer') < 0);
   const rs = main.indexOf('function lmRenameOldHotkeys(map) {'), re = main.indexOf('\n}', rs);
   const rctx = { JSON, Object, String };
   vm.createContext(rctx);
   vm.runInContext(main.slice(rs, re + 2), rctx);
-  /* the director hotkeys (owner, commit 272832369) and the spectator / private minimap / targeting /
-   * quit hotkeys (owner, 2026-11-30) were deleted, so their saved keys are freed too */
+  /* the director hotkeys (owner, commit 272832369) and the 9 removed hotkeys keep their saved keys
+   * free again; Full Map, in-game spectator mode and the others stay */
   const map = { D: 'hk-director', A: 'hk-dirAuto', B: 'hk-dirBroadcast', N: 'hk-dirWatchNext', P: 'hk-dirWatchPrev', W: 'hk-dirWatchAdd', S: 'hk-dirMarkSave', '1': 'hk-dirMark1', '5': 'hk-dirMark5', L: 'hk-cameraLock', Q: 'hk-feed', T: 'hk-specNextTop', R: 'hk-prevServer',
     O: 'hk-showSpectator', I: 'hk-showIngameSpectator', K: 'hk-privateMiniMap', G: 'hk-changeTarget', F: 'hk-quitGame', J: 'hk-ingameSpectatorMode' };
-  check('saved keys on camera lock, the previous server, the director, spectator, private minimap, targeting and quit hotkeys are free again; in-game spectator mode and the others stay', rctx.lmRenameOldHotkeys(map) === true &&
-    JSON.stringify(map) === JSON.stringify({ Q: 'hk-feed', T: 'hk-specNextTop', J: 'hk-ingameSpectatorMode' }));
+  check('saved keys on camera lock, the previous server, the director, private minimap, targeting and quit hotkeys are free again; Full Map, in-game spectator mode and the others stay', rctx.lmRenameOldHotkeys(map) === true &&
+    JSON.stringify(map) === JSON.stringify({ Q: 'hk-feed', T: 'hk-specNextTop', O: 'hk-showSpectator', J: 'hk-ingameSpectatorMode' }));
   const exp = vm.runInContext('LM_EXPORT_KEYS', (() => { const c = { console }; vm.createContext(c); vm.runInContext(cut('var LM_EXPORT_KEYS = [', '];') + '];', c); return c; })());
   check('settings export: the director configuration and bookmarks again (not its watchlist)', exp.some(e => e.key === 'lm-director') && exp.some(e => e.key === 'lm-director-bookmarks') && !exp.some(e => e.key === 'lm-director-watch'));
   check('the director module is loaded again', main.indexOf("'https://www.legendmod.ml/LMexpress/modules/director.js?v='") >= 0 && fs.existsSync(_lmResolvePath('ogario/modules/' + 'director.js')));

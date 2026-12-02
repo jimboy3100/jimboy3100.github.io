@@ -121,6 +121,7 @@ interface Window {
     _lmMbLenient?: boolean;
     _lmLoader: LmLoader;                          /* the lm-loader bootstrap of every loader */
     LMLegendHelper?: { _open?: boolean; open(): void; close(event?: Event): boolean; openDiscover?(event?: Event): boolean; templates?: () => void };
+    lmSpecAccessRefresh?: () => void;             /* engine/core/boot/runtime-globals.js */
 }
 declare var defaultSettings: any;                 /* engine/core/settings/settings-theme.js */
 declare var toastr: any;                          /* vendor/toastr.min.js */

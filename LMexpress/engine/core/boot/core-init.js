@@ -347,6 +347,11 @@
                     }
                 }
             } catch (e1) { }
+            try {
+                if (!document.hidden && window.lmSpecMode === 'full' && typeof lmWorldDom === 'function') {
+                    lmWorldDom('specStatus');
+                }
+            } catch (e2) { }
         }, 1000);
     })();
     /* session summary after a reload in the same tab */

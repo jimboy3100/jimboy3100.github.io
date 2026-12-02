@@ -11,9 +11,9 @@
     window._lmMergeDescriptors(LM, {
         handleLeaderboard() {
             var _tLb = performance.now();
+            if (this === window.legendmod) this._lmFullMapCrowdCheck();
             /* the bots panel's "On this server" count, only while that panel is open (no timer) */
             if (this === window.legendmod && window._lmBotsServerPlayersRefresh) window._lmBotsServerPlayersRefresh();
-            if (this === window.legendmod) this._lmFullMapCrowdCheck();
             if (window.LMEvents._has('leaderboard')) {
                 var _lmEvLb = [];
                 for (var _lmEvI = 0; _lmEvI < this.leaderboard.length && _lmEvI < 100; _lmEvI++) _lmEvLb.push({ nick: String(this.leaderboard[_lmEvI].nick || '').slice(0, 60), pos: _lmEvI + 1 });

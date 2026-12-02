@@ -45,7 +45,7 @@ function block(start, from) {
     return null;
 }
 const appMethods = ['        setShowIngameSpectator() {', '        setShowFullSpectator() {', '        setIngameSpectator() {', '        setFullSpectator() {'].map((m) => [m, block(m)]);
-const lmMethods = ['        addSpect() {', '        _lmSpecEligible() {', '        _lmSpecSetMode(mode) {', '        _lmFullMapModeOff() {', '        _lmFullMapCrowdCheck() {', '        _lmSpecLocal() {', '        _lmSpecReconcile() {', '        flushSpecsData() {', '        _lmSpawnEndsSpectate() {', '        _lmMbStop() {'].map((m) => [m, block(m)]);
+const lmMethods = ['        addSpect() {', '        _lmSpecEligible() {', '        _lmSpecSetMode(mode) {', '        _lmFullMapModeOff() {', '        _lmFullMapCrowdCheck() {', '        _lmFullMapMissing() {', '        _lmSpecLocal() {', '        _lmSpecReconcile() {', '        flushSpecsData() {', '        _lmSpawnEndsSpectate() {', '        _lmMbStop() {'].map((m) => [m, block(m)]);
 /* sendNick up to the first server-specific join (everything after it only builds the spawn packet) */
 const nickStart = src.indexOf('        sendNick(nick) {'), nickEnd = src.indexOf('            // ===== Garix join', nickStart);
 /* the helpers are new: an older file without them still runs (and shows the old failures) */
@@ -77,7 +77,7 @@ function env(o) {
         addSpectator: () => win.spects.push(new Spect()),
         /* spect.js: a plan of 3 tiles here, addFullSpectator(i) opens tile i */
         lmFullMapTilePlan: () => ({ tiles: [0, 1, 2].map((index) => ({ index })) }),
-        addFullSpectator: (i) => win.spects.push(new Spect({ tile: i })),
+        addFullSpectator: (i) => { const sp = new Spect({ tile: i }); win.spects.push(sp); return sp; },
         toastr: { error() { win.toasts = (win.toasts || 0) + 1; }, warning() { win.warnings = (win.warnings || 0) + 1; } }, lmT: (k) => k,
         ogario: { play: !!o.playing },
         /* the page-level setter of the controlled multibox unit (ogario.v4.js lmSetMbUnit) */
@@ -87,7 +87,7 @@ function env(o) {
     vm.createContext(ctx);
     if (events) vm.runInContext(events, ctx);
     /* _lmFullMapCrowd false: a leaderboard of few players arrived (_lmFullMapCrowdCheck) */
-    vm.runInContext('var LM = window.legendmod = { integrity: true, mapOffsetFixed: true, _lmFullMapCrowd: false,' + lmMethods.map((m) => m[1]).join(',\n') + ',\n' + (o.nick || sendNick) + '\n};' +
+    vm.runInContext('var LM = window.legendmod = { integrity: true, mapOffsetFixed: true, _lmFullMapCrowd: false, _connectSeq: 1, _lmLbSeq: 1, isSocketOpen() { return true; }, _lmConnIs(k) { return k === "live"; },' + lmMethods.map((m) => m[1]).join(',\n') + ',\n' + (o.nick || sendNick) + '\n};' +
         'var application = window.application = {' + appMethods.map((m) => m[1]).join(',\n') + '};', ctx);
     /* the global spects of the page is window.spects (top-level var in a classic script) */
     Object.defineProperty(ctx, 'spects', { get: () => win.spects, set: (v) => { win.spects = v; } });
@@ -372,7 +372,7 @@ for (const how of ['null', 'throw']) {
 const contribSrc = [/var LM_MB_STALL_MS = \d+;/, /var LM_SRC_STALE_MS = \d+;/].map((re) => (src.match(re) || [''])[0])
     .concat(['function lmSrcMainFresh(', 'function lmSrcStale(', 'function lmSrcFeeds(', 'function _lmMbStalled(', 'function lmSrcContributes('].map((m) => block(m) || '')).join('\n');
 /* the packet cipher and send helper Spect calls (runtime-globals.js, DUP-03 / JS-C04) */
-const cipherSrc = ['function lmShiftKey(', 'function lmShiftMessage(', 'function lmSendViewBytes(', 'function lmSendCipherSequence(', 'function lmApplyMassThresholds(', 'function lmWorldDom('].map((m) => block(m) || '').join('\n');
+const cipherSrc = ['function lmShiftKey(', 'function lmShiftMessage(', 'function lmSendViewBytes(', 'function lmSendCipherSequence(', 'function lmApplyMassThresholds(', 'function lmFullMapStatus(', 'function lmWorldDom('].map((m) => block(m) || '').join('\n');
 /* the real ogario/spect.js under the core toggles: sockets and timers are counted */
 function realEnv() {
     const spectSrc = _lmReadSource(_lmResolvePath('ogario/' + ('spect.js')));
@@ -402,7 +402,7 @@ function realEnv() {
     };
     vm.createContext(ctx);
     if (events) vm.runInContext(events, ctx);
-    vm.runInContext('var legendmod = window.legendmod = { ws: "wss://test", integrity: true, mapOffsetFixed: true, _lmFullMapCrowd: false, mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071,' +
+    vm.runInContext('var legendmod = window.legendmod = { ws: "wss://test", integrity: true, mapOffsetFixed: true, _lmFullMapCrowd: false, _connectSeq: 1, _lmLbSeq: 1, isSocketOpen() { return true; }, _lmConnIs(k) { return k === "live"; }, mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071,' +
         ' mapOffsetX: 0, mapOffsetY: 0, vector: null, vnr: 0, playerCellsMulti: [], indexedCells: {}, cells: [], foodMulti: [], play: false,' +
         lmMethods.map((m) => m[1]).join(',\n') + ',\n' + sendNick + '}; var LM = legendmod; var ogario = legendmod;' +
         'var application = Object.assign(window.application, {' + appMethods.map((m) => m[1]).join(',\n') + '});', ctx);
@@ -846,8 +846,9 @@ for (const withUnit of [false, true]) {
      * the in-game spectator untouched); no count yet after a connect: nothing opened until the first one */
     {
         const e = mk();
-        const lb = (n) => { e.LM.leaderboard = Array.from({ length: n }, (_, i) => ({ nick: 'p' + i })); e.LM._lmFullMapCrowdCheck(); };
+        const lb = (n) => { e.LM.leaderboard = Array.from({ length: n }, (_, i) => ({ nick: 'p' + i })); if (n > 0) e.LM._lmLbSeq = e.LM._connectSeq; e.LM._lmFullMapCrowdCheck(); };
         e.LM._lmFullMapCrowd = undefined;
+        e.LM._lmLbSeq = 0;
         e.app.setShowFullSpectator(); e.LM.addSpect();
         check('(22) no leaderboard yet: Full Map on, nothing opened' + tag, e.ctx.lmSpecMode === 'full' && e.tiles().length === 0 && !e.ctx.toasts && !(e.ctx.warnings || []).length);
         check('    ... lmFullMapHealth: waiting for the player count, not the crowd' + tag, e.ctx.lmFullMapHealth().crowd === false && /player count/.test(e.ctx.lmFullMapHealth().reason));
@@ -4103,11 +4104,154 @@ function sec26w() {
         run({ 'server-token': 'wss://ffa.legendmod.ml:8080' }) === true && run({ 'server-ws': 'wss://x.expanding.land/' }) === true && run({ 'server-token': 'abc123' }) === false);
 }
 
+/* 37. #93 FM-PATCH-01/02: constructor failures, unchanged-crowd recovery, eligibility loss while pending,
+ * stale nonempty board rejection, socket readiness, manual retry isolation/missing-slot repair, and status/access refresh */
+function sec93() {
+    {
+        /* Tile constructor throw at index 0 & index 5: preserves built tiles, backs off round, no 15-socket fan-out, recovers after cooldown */
+        const e = realEnv();
+        let throwAt = 0, calls = 0;
+        const origCreate = e.ctx.createLegendWebSocket;
+        e.ctx.createLegendWebSocket = (url) => {
+            const idx = calls++;
+            if (idx === throwAt) throw new Error('ctor boom ' + idx);
+            return origCreate(url);
+        };
+        const warns = [], errs = [];
+        e.ctx.console.error = (...a) => errs.push(a.join(' '));
+        e.app.setShowFullSpectator();
+        const atZeroTiles = e.ctx.spects.filter((s) => !s.player).length;
+        const retryAt1 = e.LM._lmSpecRetryAt;
+        /* Unchanged board while in cooldown does not fan out; after cooldown it builds slots 0..4 and stops at index 5 */
+        e.LM._lmFullMapCrowdCheck();
+        const duringCooldown = calls;
+        throwAt = 6; /* slot 0..4 succeed cleanly on round 2, 6th call (slot 5) throws */
+        e.LM._lmSpecRetryAt = Date.now() - 1;
+        e.LM._lmFullMapCrowdCheck();
+        const atFiveTiles = e.ctx.spects.filter((s) => !s.player).length;
+        /* Unchanged crowd after cooldown repairs missing slots 5..14 without re-creating 0..4 */
+        throwAt = -1;
+        e.LM._lmSpecRetryAt = Date.now() - 1;
+        e.LM._lmFullMapCrowdCheck();
+        const fullTiles = e.ctx.spects.filter((s) => !s.player).length;
+        check('37. #93 constructor exception at 0 & 5: keeps existing tiles, throttles round, repairs missing slots on unchanged crowd',
+            atZeroTiles === 0 && retryAt1 > Date.now() && duringCooldown === 1 && atFiveTiles === 5 && fullTiles === 15 &&
+            e.LM._lmSpecRetryFailures === 0 && e.LM._lmSpecRetryAt === 0 && errs.length === 2,
+            JSON.stringify({ atZeroTiles, duringCooldown, atFiveTiles, fullTiles, fail: e.LM._lmSpecRetryFailures, errs: errs.length }));
+    }
+    {
+        /* Missing grid with unchanged crowd recovers; eligibility loss turns off and preserves unit;
+         * stale nonempty board rejected; socket/live readiness gate */
+        const e = realEnv();
+        e.ctx.addBox(); const unit = e.ctx.spects[0];
+        e.app.setShowFullSpectator();
+        const dropped = e.ctx.spects.filter((s) => !s.player);
+        e.ctx.spects = [unit];
+        dropped.forEach((t) => t.closeConnection());
+        e.LM._lmFullMapCrowdCheck();
+        const recovered = e.ctx.spects.filter((s) => !s.player).length === 15;
+        /* Eligibility lost while pending */
+        const p = realEnv();
+        p.LM._lmFullMapCrowd = undefined; p.LM._lmLbSeq = 0;
+        p.app.setShowFullSpectator();
+        p.ctx.proLicenceUID = null;
+        p.LM.leaderboard = [{ nick: 'a' }]; p.LM._lmLbSeq = 1; p.LM._lmFullMapCrowdCheck();
+        const deniedPending = p.ctx.lmSpecMode === 'off' && p.ctx.spects.filter((s) => !s.player).length === 0;
+        /* Stale nonempty board (lbSeq != connectSeq) and socket readiness gate */
+        const g = realEnv();
+        g.LM._connectSeq = 3; g.LM._lmLbSeq = 2; g.LM._lmFullMapCrowd = undefined;
+        g.LM.leaderboard = [{ nick: 'stale' }]; g.LM._lmFullMapCrowdCheck();
+        const staleRejected = g.LM._lmFullMapCrowd === undefined;
+        g.LM._lmLbSeq = 3; g.LM.isSocketOpen = () => false;
+        g.app.setShowFullSpectator();
+        g.LM._lmFullMapCrowdCheck();
+        const waitSocket = g.ctx.lmSpecMode === 'full' && g.ctx.spects.length === 0;
+        g.LM.isSocketOpen = () => true; g.LM._lmFullMapCrowdCheck(); g.LM.addSpect();
+        const openedReady = g.ctx.spects.filter((s) => !s.player).length === 15;
+        check('37. #93 recovery on unchanged crowd, denied pending cleanup, stale nonempty board rejection & socket gate',
+            recovered && deniedPending && staleRejected && waitSocket && openedReady && !unit.closedByUser,
+            JSON.stringify({ recovered, deniedPending, staleRejected, waitSocket, openedReady }));
+    }
+    {
+        /* Manual lmFullMapRetry isolates per-tile connect throw, skips refused/captcha, repairs constructor-missing slots, and gates off/disconnected/denied */
+        const e = realEnv();
+        let boomTile = 1;
+        e.app.setShowFullSpectator();
+        const tiles = e.ctx.spects.filter((s) => !s.player);
+        tiles[0]._lmTileTo('failed', 'x', 'x'); tiles[0].socket = null;
+        tiles[1]._lmTileTo('failed', 'x', 'x'); tiles[1].socket = null;
+        tiles[2]._lmTileTo('refused', 'x', 'x'); tiles[2].socket = null;
+        /* Also remove tile 14 cleanly so _lmFullMapMissing() is true */
+        tiles[14].closeConnection();
+        e.ctx.spects = e.ctx.spects.filter((s) => s !== tiles[14]);
+        e.ctx.LM._lmSpecRetryAt = Date.now() + 60000;
+        e.ctx.console.error = () => { };
+        const origCreate = e.ctx.createLegendWebSocket;
+        e.ctx.createLegendWebSocket = (url) => {
+            if (boomTile-- === 0) throw new Error('manual retry boom');
+            return origCreate(url);
+        };
+        const restarted = e.ctx.lmFullMapRetry();
+        const t0After1 = tiles[0]._lmTileState, t1After1 = tiles[1]._lmTileState, t1cAfter1 = tiles[1].closedByUser, t2After1 = tiles[2]._lmTileState;
+        const has14 = e.ctx.spects.some((s) => !s.player && s.tile === 14);
+        /* Second call recovers the previously throwing failed slot (now healthy), third leaves refused slot untouched, denied turns off */
+        const second = e.ctx.lmFullMapRetry();
+        const third = e.ctx.lmFullMapRetry();
+        e.ctx.proLicenceUID = null;
+        const deniedRet = e.ctx.lmFullMapRetry();
+        check('37. #93 lmFullMapRetry isolates throw, keeps refused untouched, repairs missing slots & shuts down on denied',
+            restarted === 1 && t0After1 === 'connecting' && t1After1 === 'failed' && t1cAfter1 === false &&
+            t2After1 === 'refused' && has14 && second === 1 && third === 0 && deniedRet === 0 && e.ctx.lmSpecMode === 'off',
+            JSON.stringify({ restarted, t0After1, t1After1, t1cAfter1, t2After1, has14, second, third, deniedRet, mode: e.ctx.lmSpecMode }));
+    }
+    {
+        /* runtime-globals lmFullMapStatus, lmWorldDom('specStatus') & lmSpecAccessRefresh contract */
+        const rgSrc = _lmReadSource('LMexpress/engine/core/boot/runtime-globals.js');
+        const stFn = ['function lmFullMapStatus(', 'function lmWorldDom(']
+            .map((m) => { const i = rgSrc.indexOf(m); let d = 0; for (let k = rgSrc.indexOf('{', i); k < rgSrc.length; k++) { if (rgSrc[k] === '{') d++; else if (rgSrc[k] === '}' && !--d) return rgSrc.slice(i, k + 1); } })
+            .join('\n');
+        const attrs = {};
+        const classes = new Set();
+        const btn = {
+            style: { display: '' }, title: '', dataset: {},
+            setAttribute(k, v) { attrs[k] = String(v); },
+            getAttribute(k) { return attrs[k] ?? null; },
+            classList: { toggle(c, on) { if (on) classes.add(c); else classes.delete(c); } }
+        };
+        const rgCtx = {
+            window: null, lmSpecMode: 'full', proLicenceUID: 'p1', clanTagLc: 'zzx',
+            document: { getElementById: (id) => (id === 'set-fullSpectator' ? btn : null) },
+            $: () => ({ val: () => '', show() { btn.style.display = ''; return this; }, hide() { btn.style.display = 'none'; return this; } }),
+            lmT: (k, a) => (a && a.length ? k + ':' + a.join('/') : k),
+            lmFullMapHealth: () => ({ planned: 15, covering: 10, contributing: 10, failed: 1, refused: 0, captcha: 0, stalled: 0, missing: 4 }),
+            legendmod: {
+                ws: 'wss://eu.agar.io', integrity: true, serverType: 'agario', mapOffsetFixed: true,
+                _lmFullMapCrowd: false, _lmLbSeq: 1, _connectSeq: 1,
+                _lmSpecEligible: () => !!rgCtx.proLicenceUID,
+                _lmSpecLocal: () => false, _lmFullMapModeOff: () => false,
+                isSocketOpen: () => true, _lmConnIs: (k) => k === 'live',
+                addSpect() { lmWorldDomCalls++; }
+            }
+        };
+        let lmWorldDomCalls = 0;
+        rgCtx.window = rgCtx;
+        vm.createContext(rgCtx);
+        vm.runInContext(stFn + '\nwindow.lmSpecAccessRefresh = ' + rgSrc.slice(rgSrc.indexOf('window.lmSpecAccessRefresh = ') + 'window.lmSpecAccessRefresh = '.length, rgSrc.indexOf('};', rgSrc.indexOf('window.lmSpecAccessRefresh = ')) + 1), rgCtx);
+        const stOk = rgCtx.lmWorldDom('specStatus');
+        const degradedOk = stOk === true && attrs['aria-pressed'] === 'true' && btn.dataset.lmFullmapStatus === 'degraded' &&
+            btn.title === 'pkg.fmg4w.fmDegraded:10/15' && classes.has('lm-fullmap-requested');
+        rgCtx.lmSpecAccessRefresh();
+        check('37. #93 lmFullMapStatus/specStatus & lmSpecAccessRefresh expose aria/tooltip/dataset without touching .active',
+            degradedOk && lmWorldDomCalls === 1, JSON.stringify({ stOk, attrs, ds: btn.dataset, title: btn.title, lmWorldDomCalls }));
+    }
+}
+
 sec26().then(() => {
     sec26w();
     sec26h();
     sec27();
     sec36();
+    sec93();
     const e = LC.end();
     check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);
     console.log(failed ? 'FAILED ' + failed : 'all ingamespect checks passed');

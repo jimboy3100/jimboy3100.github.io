@@ -57,51 +57,77 @@
     function PremiumUsers() {
         if (typeof ProLicenceUsersTable === 'undefined' || !ProLicenceUsersTable || !ProLicenceUsersTable.ProLicenceUsers)
             return;
-        if (!window.proLicenceUID || window.proLicenceUID.includes('Give')) {
-            if (window.agarioUID && ProLicenceUsersTable.ProLicenceUsers[window.agarioUID]) {
-                if (ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason.includes('Give')) {
-                    var todayYYYYMMDD = parseInt(new Date().toISOString().slice(0, 10).replace(/-/g, ''), 10);
-                    var giveawayReason = String(ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason || '');
-                    var expDateText = String(giveawayReason.split('@')[1] || '').replace(/\D/g, '');
-                    var expDate = parseInt(expDateText, 10);
-                    if (expDateText.length !== 8 || !isFinite(expDate)) {
-                        console.warn('[Premium] Invalid giveaway expiration date:', giveawayReason);
-                    }
-                    else if (expDate < todayYYYYMMDD && window.proLicenceUID) {
-                        window.proLicenceUID = null;
-                        localStorage.removeItem('proLicenceUID');
-                        toastr.warning(_lmxT('lmx.ex.giveawayEnded')).css('width', '350px');
-                    }
-                    else if (expDate >= todayYYYYMMDD) {
-                        if (!window.proLicenceUID) {
-                            window.proLicenceUID = 'Give';
-                            localStorage.setItem('proLicenceUID', window.proLicenceUID);
-                            toastr.warning(_lmxT('lmx.ex.giveawayUntil', [
-                                expDateText.slice(0, 4) + '/' + expDateText.slice(4, 6) + '/' + expDateText.slice(6, 8)
-                            ])).css('width', '350px');
+        var before = window.proLicenceUID;
+        try {
+            if (!window.proLicenceUID || window.proLicenceUID.includes('Give')) {
+                if (window.agarioUID && ProLicenceUsersTable.ProLicenceUsers[window.agarioUID]) {
+                    if (ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason.includes('Give')) {
+                        var todayYYYYMMDD = parseInt(new Date().toISOString().slice(0, 10).replace(/-/g, ''), 10);
+                        var giveawayReason = String(ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason || '');
+                        var expDateText = String(giveawayReason.split('@')[1] || '').replace(/\D/g, '');
+                        var expDate = parseInt(expDateText, 10);
+                        if (expDateText.length !== 8 || !isFinite(expDate)) {
+                            console.warn('[Premium] Invalid giveaway expiration date:', giveawayReason);
+                        }
+                        else if (expDate < todayYYYYMMDD && window.proLicenceUID) {
+                            window.proLicenceUID = null;
+                            localStorage.removeItem('proLicenceUID');
+                            toastr.warning(_lmxT('lmx.ex.giveawayEnded')).css('width', '350px');
+                        }
+                        else if (expDate >= todayYYYYMMDD) {
+                            if (!window.proLicenceUID) {
+                                window.proLicenceUID = 'Give';
+                                localStorage.setItem('proLicenceUID', window.proLicenceUID);
+                                toastr.warning(_lmxT('lmx.ex.giveawayUntil', [
+                                    expDateText.slice(0, 4) + '/' + expDateText.slice(4, 6) + '/' + expDateText.slice(6, 8)
+                                ])).css('width', '350px');
+                            }
                         }
                     }
+                    else {
+                        window.proLicenceUID = ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason;
+                        localStorage.setItem('proLicenceUID', window.proLicenceUID);
+                        toastr.warning(_lmxT('lmx.ex.premiumStored')).css('width', '350px');
+                    }
                 }
-                else {
-                    window.proLicenceUID = ProLicenceUsersTable.ProLicenceUsers[window.agarioUID].reason;
-                    localStorage.setItem('proLicenceUID', window.proLicenceUID);
-                    toastr.warning(_lmxT('lmx.ex.premiumStored')).css('width', '350px');
+                else if (window.agarioUID && window.proLicenceUID && window.proLicenceUID.includes('Give') &&
+                    ProLicenceUsersTable && ProLicenceUsersTable.ProLicenceUsers) {
+                    window.proLicenceUID = null;
+                    localStorage.removeItem('proLicenceUID');
+                    toastr.warning(_lmxT('lmx.ex.giveawayEnded')).css('width', '350px');
+                }
+                localStorage.setItem('proLicenceUID', window.proLicenceUID);
+            }
+        }
+        finally {
+            if (before !== window.proLicenceUID && typeof window.lmSpecAccessRefresh === 'function') {
+                try {
+                    window.lmSpecAccessRefresh();
+                }
+                catch (e) {
+                    console.error('[Premium] spec access refresh failed:', e);
                 }
             }
-            else if (window.agarioUID && window.proLicenceUID && window.proLicenceUID.includes('Give') &&
-                ProLicenceUsersTable && ProLicenceUsersTable.ProLicenceUsers) {
-                window.proLicenceUID = null;
-                localStorage.removeItem('proLicenceUID');
-                toastr.warning(_lmxT('lmx.ex.giveawayEnded')).css('width', '350px');
-            }
-            localStorage.setItem('proLicenceUID', window.proLicenceUID);
         }
     }
     function PremiumUsersLMscore() {
-        if (!window.proLicenceUID) {
-            window.proLicenceUID = 'permanent';
-            localStorage.setItem('proLicenceUID', 'permanent');
-            toastr.warning(xT('lmx.ex.premiumByLevel', [esc(window.LMscore)])).css('width', '350px');
+        var before = window.proLicenceUID;
+        try {
+            if (!window.proLicenceUID) {
+                window.proLicenceUID = 'permanent';
+                localStorage.setItem('proLicenceUID', 'permanent');
+                toastr.warning(xT('lmx.ex.premiumByLevel', [esc(window.LMscore)])).css('width', '350px');
+            }
+        }
+        finally {
+            if (before !== window.proLicenceUID && typeof window.lmSpecAccessRefresh === 'function') {
+                try {
+                    window.lmSpecAccessRefresh();
+                }
+                catch (e) {
+                    console.error('[Premium] spec access refresh failed:', e);
+                }
+            }
         }
     }
     LM.boot.checkLegacyPremium = _lmLegacyPremiumCheck;

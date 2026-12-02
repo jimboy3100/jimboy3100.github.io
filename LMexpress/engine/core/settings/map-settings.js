@@ -858,13 +858,13 @@ function lmEndPerfMode(s) {
  * window, deleted with the settings profiles; Show / hide performance diagnostics and the net graph
  * before it, deleted with the diagnostics window; Open the notification centre, whose bell
  * stays; the director, ping, enlarge minimap, screenshot, precision zoom, practice and
- * command 31-50 keys; Full / In-game spectator, private minimap, the targeting keys, quit game,
+ * command 31-50 keys; In-game spectator, private minimap, the targeting keys, quit game,
  * hide teammates' names and transparent skins, whose buttons and switches stay) is free.
  * For the stored hotkeys (loadHotkeys). Returns true when map changed. */
 /** @param {Record<string, unknown> | null | undefined} map the stored hotkeys (key -> command) @returns {boolean} */
 function lmRenameOldHotkeys(map) {
     if (!map || typeof map !== 'object' || Array.isArray(map)) return false;
-    var gone = /^hk-(?:lmLab|analytics|performanceMode|perfDiag|netGraph|mergeRings|el(?:Leagues|Shop|Challenges|Potions|ClaimAll)|replay(?:Pause|Faster|Slower|Fwd|Back|Studio)|gamepadWindow|lmProfilesWindow|copyServerLink|chatSounds|lmPlugins|hudEditor|prevServer|notifCentre|bigMinimap|ping(?:Help|Danger|GoHere|Virus)|director|dir(?:Auto|Broadcast|WatchNext|WatchPrev|WatchAdd|MarkSave|Mark[1-5])|screenshot(?:Capture|Tool)|precisionZoom|practice|comm(?:3[1-9]|4[0-9]|50)|show(?:Spectator|IngameSpectator|Targeting)|privateMiniMap|(?:set|cancel)Targeting|changeTarget|quitGame|hideTeammatesNames|transparentSkins)$/;
+    var gone = /^hk-(?:lmLab|analytics|performanceMode|perfDiag|netGraph|mergeRings|el(?:Leagues|Shop|Challenges|Potions|ClaimAll)|replay(?:Pause|Faster|Slower|Fwd|Back|Studio)|gamepadWindow|lmProfilesWindow|copyServerLink|chatSounds|lmPlugins|hudEditor|prevServer|notifCentre|bigMinimap|ping(?:Help|Danger|GoHere|Virus)|director|dir(?:Auto|Broadcast|WatchNext|WatchPrev|WatchAdd|MarkSave|Mark[1-5])|screenshot(?:Capture|Tool)|precisionZoom|practice|comm(?:3[1-9]|4[0-9]|50)|show(?:IngameSpectator|Targeting)|privateMiniMap|(?:set|cancel)Targeting|changeTarget|quitGame|hideTeammatesNames|transparentSkins)$/;
     /** @param {string} k */
     var own = function (k) { return Object.prototype.hasOwnProperty.call(map, k); };
     /** @param {string} cmd */

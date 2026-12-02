@@ -167,10 +167,10 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const c=page({store:{lmGamepad:JSON.stringify({v:1,map:{0:'hk-lmProfileNext',1:'hk-zoomRecall2',9:'hk-lmProfileUndo',3:'hk-tripleSplit'}})}},renameSrc);
   const m=c.G.getMap();
   check('merge: a removed command frees its button (Start: the menu again)',m[0]==='none'&&m[9]==='menu'&&m[1]==='hk-zoom2'&&m[3]==='hk-tripleSplit'); }
-{ /* the hotkeys removed 2026-11-30 and before (spectator, targeting, quit game, director, comm31-50): their buttons are free, radial menu / in-game spectator camera / comm1-30 stay */
+{ /* removed or merged commands on a button; Full Map, radial menu / in-game spectator camera / comm1-30 stay */
   const c=page({store:{lmGamepad:JSON.stringify({v:1,map:{0:'hk-showSpectator',1:'hk-quitGame',2:'hk-setTargeting',4:'hk-director',5:'hk-comm31',9:'hk-showIngameSpectator',6:'hk-radialMenu',7:'hk-ingameSpectatorMode',8:'hk-comm30'}})}},renameSrc);
   const m=c.G.getMap();
-  check('merge: buttons on removed hotkeys free, kept ones stay',m[0]==='none'&&m[1]==='none'&&m[2]==='none'&&m[4]==='none'&&m[5]==='none'&&m[9]==='menu'&&m[6]==='hk-radialMenu'&&m[7]==='hk-ingameSpectatorMode'&&m[8]==='hk-comm30'); }
+  check('merge: buttons on removed hotkeys free, kept ones (including Full Map) stay',m[0]==='hk-showSpectator'&&m[1]==='none'&&m[2]==='none'&&m[4]==='none'&&m[5]==='none'&&m[9]==='menu'&&m[6]==='hk-radialMenu'&&m[7]==='hk-ingameSpectatorMode'&&m[8]==='hk-comm30'); }
 { const c=page();const G=c.G;
   const snap=G.getMap();
   check('hotkeys window: a button on a command, its other button freed, what it ran before returned',G.bind(2,'hk-split')==='hk-doubleSplit'&&G.getMap()[2]==='hk-split'&&G.getMap()[0]==='none');
