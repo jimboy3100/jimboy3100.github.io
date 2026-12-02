@@ -109,7 +109,8 @@ const Entity = require(path.join(botsDir, 'entity'));
 {
     const serverSrc = fs.readFileSync(path.join(botsDir, 'server.js'), 'utf8');
     check('TLS: no global process.env disable', !serverSrc.includes("process.env['NODE_TLS_REJECT_UNAUTHORIZED']"));
-    check('TLS: the update check verifies the certificate (strictSSL:true, no rejectUnauthorized:false)', serverSrc.includes('strictSSL: true') && !serverSrc.includes('strictSSL: false') && !serverSrc.includes('rejectUnauthorized: false'));
+    const updateSrc = fs.readFileSync(path.join(botsDir, 'update-check.js'), 'utf8');
+    check('TLS: native update check verifies certificates', updateSrc.includes('rejectUnauthorized = true') && !updateSrc.includes('rejectUnauthorized: false') && !updateSrc.includes('rejectUnauthorized = false') && !updateSrc.includes('NODE_TLS_REJECT_UNAUTHORIZED'));
 }
 
 // ---- buffers.spawn: same bytes as the client's own spawn packet ----
@@ -166,7 +167,7 @@ const murmurCalls = [];
 const stubs = {
     'ws': FakeWS,
     'murmurhash-js': { murmur2: (str, seed) => { murmurCalls.push([str, seed]); return 0; } },
-    'request-promise': { defaults: () => () => undefined },
+    './update-check': { fetchUpdateText: async () => JSON.stringify({server:{version:'1.0.10'}}) },
     './logger.js': { good: (...a) => console.log(a.join(' ')), warn: (...a) => console.log(a.join(' ')), error: (...a) => console.log(a.join(' ')) }
 };
 const origLoad = Module._load;

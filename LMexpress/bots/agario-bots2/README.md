@@ -11,6 +11,9 @@ Repl.it repository: https://repl.it/@legendmod/party-bots
 Node.js library: https://github.com/jimboy3100/jimboy3100.github.io/tree/master/LMexpress/bots/agario-bots2
 
 ## Usage
+
+Security release 1.0.11: use the current ZIP below to replace older standalone installations. The historical old archive is not patched. The update check uses native HTTP/HTTPS and does not emulate the previous automatic proxy handling; if your network requires a proxy, the update notification may be unavailable, but the server still starts.
+
 [Video tutorial for Windows](https://www.youtube.com/watch?v=xIupgFR7ZTY)
 
 Browser bots (no Node.js)
@@ -21,7 +24,7 @@ Node.js run server from PC
 -------
 Chrome asks whether agar.io may "look for and connect to any device on your local network" the first time Legend mod connects to your bot server (`ws://localhost:1337`): click "Allow". If you blocked it, click the icon left of the address bar on agar.io and turn "Local network access" on, otherwise Chrome blocks the connection and the bots stay disconnected.
 
-1. Install [Node.js](https://nodejs.org)
+1. Install [Node.js 22 or newer](https://nodejs.org)
 2. Install [Tampermonkey](https://chrome.google.com/webstore/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo) extension on your browser
 3. Download the bots files from this repository in a ZIP and extract it on a folder (click [here](https://www.legendmod.ml/LMexpress/bots/agario-bots2/agario-bots.zip))
 4. Run `install.bat` and wait for it to close
@@ -37,12 +40,12 @@ Chrome asks whether agar.io may "look for and connect to any device on your loca
 
 VPS
 -------
-1. I recommend using a Ubuntu 18.04 LTS from DigitalOcean. You can get one for $5/month and you can use this [link](https://m.do.co/c/fa7a805f6e60) to get $50 on the platform
+1. Use a supported Linux distribution with Node.js 22 or newer and npm installed. The installer does not install system packages or change firewall settings.
 2. Run `sudo apt install git` command
-3. Run `git clone https://github.com/nelthedev/free-agario-bots.git` command
-4. Run `cd free-agario-bots` command
+3. Download and extract the ZIP linked in the Windows instructions above.
+4. Open a terminal in the extracted folder.
 5. Run `sudo chmod +x install.sh` command
-6. Run `sudo ./install.sh` command
+6. Run `./install.sh` to install the locked dependencies.
 7. In `config.json` set `"host": "0.0.0.0"` (the server listens only on its own computer by default), then run `node start` command and leave the process running
 8. Follow the same steps explained on `Windows` section for installing userscript and put your VPS IP on `window.SERVER_HOST` at the start of userscript settings
 9. Go to [agar.io](https://agar.io) and click "Connect" button

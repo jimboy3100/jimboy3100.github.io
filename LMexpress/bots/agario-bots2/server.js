@@ -7,7 +7,7 @@
 
 // By comparing Url and Websocket, imagine how your websocket should below
 // If repl.it not loading, wait or make a new repo. Sometimes repl.it bugs
-// TLS: the update check (the only request-promise call) verifies the certificate.
+// TLS: the native update check verifies the certificate.
 // Do NOT globally disable TLS via process.env.
 // Listens on config.json server.host (default 127.0.0.1, this computer only); a VPS sets "0.0.0.0".
 //
@@ -17,9 +17,7 @@
 const WebSocket = require('ws'),
     { murmur2 } = require('murmurhash-js'),
     core = (() => { try { return require('./botcore'); } catch (e) { if (e && e.code === 'MODULE_NOT_FOUND') return require('../botcore'); throw e; } })(),
-    requester = require("request-promise").defaults({
-    strictSSL: true
- }),
+    { fetchUpdateText } = require('./update-check'),
     logger = require("./logger.js"),
     config = require('./config.json');
 
@@ -32,28 +30,31 @@ const server = core.createServer({
     log: { good: tagged(logger.good), warn: tagged(logger.warn), error: tagged(logger.error) }
 })
 
-function checkUpdate() {
-    if (config.server.update) {
-        const request = requester(config.server.link, (err, req, data) => {
-            if (err) { logger.error('[SERVER]: Update check failed:', err.message); return; }
-            try {
-                const requesterData = Buffer.from(data).toString()
-                const requesterConfig = JSON.parse(requesterData)
-
-                if (config.server.version < requesterConfig.server.version) {
-                    logger.warn('[SERVER]: A new update was found!')
-                    logger.warn('[SERVER]: Download -> https://jimboy3100.github.io/LMexpress/bots/agario-bots2')
-                } else {
-                    logger.good('[SERVER]: No updates found!')
-                }
-            } catch (e) {
-                logger.error('[SERVER]: Update check: invalid response:', e.message)
-            }
-        })
-        // request-promise also rejects: without a handler an offline start crashes Node
-        if (request && typeof request.catch === 'function') request.catch(() => {})
-    } else {
+async function checkUpdate() {
+    if (!config.server.update) {
         logger.error('[SERVER]: Update is false!')
+        return
+    }
+    let data
+    try {
+        data = await fetchUpdateText(config.server.link)
+    } catch (e) {
+        logger.error('[SERVER]: Update check failed:', e.message)
+        return
+    }
+    try {
+        const requesterConfig = JSON.parse(data)
+        if (!requesterConfig || !requesterConfig.server || typeof requesterConfig.server.version !== 'string') {
+            throw new Error('Missing update version')
+        }
+        if (config.server.version < requesterConfig.server.version) {
+            logger.warn('[SERVER]: A new update was found!')
+            logger.warn('[SERVER]: Download -> https://jimboy3100.github.io/LMexpress/bots/agario-bots2')
+        } else {
+            logger.good('[SERVER]: No updates found!')
+        }
+    } catch (e) {
+        logger.error('[SERVER]: Update check: invalid response:', e.message)
     }
 }
 

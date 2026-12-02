@@ -8,7 +8,7 @@ const botsRel = 'LMexpress/bots/agario-bots2';
 const botsDir = path.join(root, botsRel);
 
 /* everything the server needs to run, plus its instructions and licence */
-const FILES = ['botcore.js', 'server.js', 'server-fast.js', 'buffers.js', 'reader.js', 'writer.js', 'algorithm.js',
+const FILES = ['botcore.js', 'server.js', 'server-fast.js', 'update-check.js', 'buffers.js', 'reader.js', 'writer.js', 'algorithm.js',
     'entity.js', 'logger.js', 'process.js', 'config.json', 'package.json', 'package-lock.json',
     'start.bat', 'install.bat', 'install.sh', 'README.md', 'LICENSE'];
 
