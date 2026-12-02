@@ -22,7 +22,7 @@
         if (loading[file]) { loading[file].push(done); return; }
         loading[file] = [done];
         var s = document.createElement('script');
-        s.src = base + file + ver;
+        s.src = base + file + (file === 'bootstrap-3.4.1.min.js' ? '?v=dfd7a82c40c5' : ver);
         s.charset = 'utf-8';
         s.async = false;
         s.onload = s.onerror = function (e) {
