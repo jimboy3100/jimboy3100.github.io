@@ -566,7 +566,38 @@ interface LmPixiOrderedState {
     shBlur: number; shOx: number; shOy: number; px: number; segN: number; sdN: number; slotN: number;
     t: DOMMatrix | null; jelly?: boolean;
 }
-interface LmPixiCellState extends LmPixiTextState {
+/* Typed FX buffer ownership, independent of the legacy drawing context.
+ * The mesh, its private buffers, and the camera uniform groups share the
+ * renderer lifetime; an indexed batch additionally owns its index array. */
+type LmPixiFxKind = 'line' | 'gline' | 'ring' | 'disc' | 'sdisc' | 'tri' | 'bub' | 'ann' | 'danger' | 'bglow';
+interface LmPixiFxCamera { x: number; y: number; scale: number; w: number; h: number; cw: number }
+interface LmPixiFxLineUniforms {
+    u_halfLineWidth: number; u_dashed: number; u_dashLength: number; u_gapLength: number; u_lmHw: number;
+}
+interface LmPixiFxBatch {
+    kind: LmPixiFxKind; key: number; into: LmPixiWorldContainer | null; n: number;
+    data: Float32Array; buf: LmPixiWorldBuffer<Float32Array>;
+    geom: LmPixiWorldGeometry; mesh: LmPixiCellMesh;
+    u: LmPixiWorldUniformGroup<LmPixiFxLineUniforms> | null;
+    shadowU: LmPixiWorldUniformGroup<Record<string, Float32Array>> | null;
+    ib: LmPixiWorldBuffer<Uint32Array> | null; idx: Uint32Array | null;
+    pooled?: boolean; trimAt?: number | undefined; trimPeak?: number; trimData?: number; trimIndex?: number;
+}
+interface LmPixiFxBatchLayer {
+    pools: Partial<Record<LmPixiFxKind, LmPixiFxBatch[]>>;
+    used: Partial<Record<LmPixiFxKind, number>>;
+}
+interface LmPixiFxBatchState {
+    fxQuad: LmPixiWorldBuffer<Float32Array>;
+    fxProg: Record<LmPixiFxKind, LmPixiWorldProgram>;
+    fxView: LmPixiWorldUniformGroup<LmPixiWorldView>;
+    fxViewF: LmPixiWorldUniformGroup<LmPixiWorldView>;
+    fxDisc: LmPixiWorldUniformGroup<LmPixiWorldFoodUniforms>;
+    fxDiscF: LmPixiWorldUniformGroup<LmPixiWorldFoodUniforms>;
+    fxViewAt: number; fxViewCam?: LmPixiFxCamera;
+    canvas: HTMLCanvasElement; frameN?: number;
+}
+interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     layers: { text: LmPixiCellContainer; cells: LmPixiWorldContainer; bands: LmPixiCellContainer };
     parts: LmPixiWorldNode[]; cellMax: number; cellData: Float32Array; cellQuad: LmPixiWorldBuffer<Float32Array>;
     cellBuf: LmPixiWorldBuffer<Float32Array>; cellGeom: LmPixiWorldGeometry;
@@ -575,8 +606,7 @@ interface LmPixiCellState extends LmPixiTextState {
     jellyFill: LmPixiJellyBatch; jellyBand: LmPixiJellyBatch;
     ringQuad: LmPixiWorldBuffer<Float32Array>; bandData: Float32Array; bandBuf: LmPixiWorldBuffer<Float32Array>;
     bandGeom: LmPixiWorldGeometry; bandU: LmPixiWorldUniformGroup<LmPixiWorldView>; bands: LmPixiCellMesh;
-    fx?: unknown; fxOk?: boolean; fxProg: { sdisc: LmPixiWorldProgram };
-    fxQuad: LmPixiWorldBuffer<Float32Array>; fxDisc: LmPixiWorldUniformGroup<object>; fxDiscF: LmPixiWorldUniformGroup<object>;
+    fx?: unknown; fxOk?: boolean;
     ordFrames?: number; ordSh?: LmPixiCellRun[]; ordShSh: LmPixiCellShader[];
     ordSegs?: LmPixiBodyRuns[]; ordJSegs?: LmPixiJellyRuns[];
     replayF?: LmPixiReplayFilter; replayArea?: LmPixiReplayArea;
@@ -1338,7 +1368,16 @@ interface DrawRender {
     _lmPixiOrdShRun(P: LmPixiCellState): LmPixiCellRun;
     _lmPixiReplayMatrix(): number[] | null; _lmPixiReplay(P: LmPixiCellState): void;
     _lmPixiSlotAdd(c: LmCell): void; _lmPixiSlotsSync(P: LmPixiCellState): void;
-    _lmPixiFxView(P: LmPixiCellState): void; _lmPixiFxClose(): void; _lmPixiMbRings(): void;
+    _lmPxStride: Record<LmPixiFxKind, number>;
+    _lmPixiFxMesh(P: LmPixiFxBatchState, kind: LmPixiFxKind, depth: boolean): LmPixiFxBatch;
+    _lmPixiFxBatch(Ly: LmPixiFxBatchLayer, kind: LmPixiFxKind): LmPixiFxBatch;
+    _lmPixiFxView(P: LmPixiFxBatchState): void;
+    _lmPixiFxUsage(b: LmPixiFxBatch, frame: number, n: number): void;
+    _lmPixiFxTrim(b: LmPixiFxBatch, frame: number): void;
+    _lmPixiFxSubmit(b: LmPixiFxBatch): void;
+    _lmPxOff?: Map<string, number[]>;
+    _lmPixiTextOff(t: string, font: string, align: CanvasTextAlign, base: CanvasTextBaseline): number[];
+    _lmPixiFxClose(): void; _lmPixiMbRings(): void;
     _lmPixiTextBuild(P: LmPixiTextState): void;
     _lmPixiTextReset(): void;
     _lmPixiTextMesh(P: LmPixiTextState, depth: boolean, ownSrc?: LmPixiSource): LmPixiTextRun;

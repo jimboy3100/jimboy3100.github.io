@@ -1376,6 +1376,222 @@
                 for (var el = main.nextElementSibling; el; el = el.nextElementSibling) if (el.tagName === 'CANVAS') L.push((el) as HTMLCanvasElement);
             }
             return S.list;
+        },
+        /* instance (or vertex) floats per kind of the batches below */
+        _lmPxStride: { line: 8, gline: 8, ring: 9, disc: 7, sdisc: 13, tri: 6, bub: 9, ann: 14, danger: 11, bglow: 4 },
+        /* one mesh of a kind (depth: tested LEQUAL without writes, as the WebGL ring pass) */
+        _lmPixiFxMesh(P, kind, depth) {
+            var X = window.PIXI as LmPixiCellApi, st = this._lmPxStride[kind], data = new Float32Array(st * 64);
+            var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+            var at = function (offset: number, format: LmPixiWorldFormat) { return { buffer: buf, format: format, stride: st * 4, offset: offset, instance: kind !== 'tri' }; };
+            var q: LmPixiWorldAttribute = { buffer: P.fxQuad, format: 'float32x2' }, attrs: Record<string, LmPixiWorldAttribute>, res: LmPixiCellShader['resources'] = { lmView: P.fxView }, u: LmPixiWorldUniformGroup<LmPixiFxLineUniforms> | null = null, ib: LmPixiWorldBuffer<Uint32Array> | null = null, shadowU: LmPixiWorldUniformGroup<Record<string, Float32Array>> | null = null;
+            if (kind === 'line' || kind === 'gline') {
+                attrs = { a_unitPos: q, a_startPos: at(0, 'float32x2'), a_endPos: at(8, 'float32x2'), a_color: at(16, 'float32x4') };
+                u = new X.UniformGroup({ u_halfLineWidth: { value: 1, type: 'f32' }, u_dashed: { value: 0, type: 'i32' }, u_dashLength: { value: 1, type: 'f32' }, u_gapLength: { value: 0, type: 'f32' },
+                    u_lmHw: { value: 1, type: 'f32' } });
+                res.lmLine = u;
+            } else if (kind === 'ring') {
+                attrs = { a_unitPos: q, a_center: at(0, 'float32x2'), a_radius: at(8, 'float32'), a_inner: at(12, 'float32'), a_color: at(16, 'float32x4'), a_z: at(32, 'float32') };
+            } else if (kind === 'disc') {
+                attrs = { a_unitPosition: q, i_center: at(0, 'float32x2'), i_radius: at(8, 'float32'), i_color: at(12, 'float32x4') };
+                res = { lmDisc: P.fxDisc };
+            } else if (kind === 'sdisc') {
+                attrs = { a_unitPos: q, a_center: at(0, 'float32x2'), a_radius: at(8, 'float32'), a_color: at(12, 'float32x4'), a_blur: at(28, 'float32'), a_grad: at(32, 'float32x3'), a_gradA: at(44, 'float32x2') };
+                res = { lmDisc: P.fxDisc };
+            } else if (kind === 'bub') {
+                attrs = { a_unitPos: q, a_bubbleCenter: at(0, 'float32x2'), a_radius: at(8, 'float32'), a_gradDir: at(12, 'float32x2'), a_color: at(20, 'float32x4') };
+            } else if (kind === 'ann') {
+                attrs = { a_unitPos: q, a_center: at(0, 'float32x2'), a_radii: at(8, 'float32x2'), a_gradR: at(16, 'float32x2'), a_c0: at(24, 'float32x4'), a_c1: at(40, 'float32x4') };
+                res = { lmDisc: P.fxDisc };
+            } else if (kind === 'danger') {
+                attrs = { a_unitPos: q, a_rect: at(0, 'float32x4'), a_safe: at(16, 'float32x3'), a_color: at(28, 'float32x4') };
+                res = { lmDisc: P.fxDisc };
+            } else if (kind === 'bglow') {
+                attrs = { a_unitPos: q, a_rect: at(0, 'float32x4') };
+                var bSpec: Record<string, { value: Float32Array; type: string }> = {
+                    u_border: { value: new Float32Array(4), type: 'vec4<f32>' },
+                    u_shadow: { value: new Float32Array(4), type: 'vec4<f32>' },
+                    u_len0: { value: new Float32Array(4), type: 'vec4<f32>' },
+                    u_len1: { value: new Float32Array(4), type: 'vec4<f32>' }
+                };
+                for (var bi = 0; bi < 8; bi++) bSpec['u_seg' + bi] = { value: new Float32Array(4), type: 'vec4<f32>' };
+                shadowU = new X.UniformGroup(bSpec);
+                res = { lmDisc: P.fxDisc, lmBorder: shadowU };
+            } else {
+                attrs = { a_position: at(0, 'float32x2'), a_color: at(8, 'float32x4') };
+                ib = new X.Buffer({ data: new Uint32Array(64), usage: X.BufferUsage.INDEX | X.BufferUsage.COPY_DST });
+            }
+            var geom = new X.Geometry(ib ? { attributes: attrs, indexBuffer: ib, topology: 'triangle-list' } : { attributes: attrs, topology: 'triangle-strip' });
+            if (!ib) geom.instanceCount = 0;
+            var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: P.fxProg[kind], resources: res }) });
+            /* every program writes straight (non-premultiplied) colour: the Canvas2D blend */
+            m.blendMode = 'normal-npm';
+            var s = X.State.for2d();
+            if (depth) {
+                s.depthTest = true;
+                s.depthMask = false;
+            }
+            m.state = s;
+            m.label = 'lm-fx-' + kind;
+            m.visible = false;
+            return { kind: kind, key: 0, into: null, n: 0, data: data, buf: buf, geom: geom, mesh: m, u: u, shadowU: shadowU, ib: ib, idx: ib ? ib.data : null };
+        },
+        /* the next batch of a kind in this layer's pool for this frame */
+        _lmPixiFxBatch(Ly, kind) {
+            var P = this._lmPixi as LmPixiState & LmPixiFxBatchState, pool = Ly.pools[kind] || (Ly.pools[kind] = []), k = Ly.used[kind] || 0;
+            Ly.used[kind] = k + 1;
+            this._lmPixiFxView(P);
+            var batch = pool[k];
+            if (!batch) {
+                batch = pool[k] = this._lmPixiFxMesh(P, kind, false);
+                batch.pooled = true;
+            }
+            return batch;
+        },
+        /* this frame's camera in the shared view uniforms (once per frame) */
+        _lmPixiFxView(P) {
+            var f = this._glSkinFrame || 0, W = this.canvasWidth || 1, H = this.canvasHeight || 1;
+            var cw = (P.canvas && P.canvas.width) || W;
+            // Numeric snapshot: this check runs on every FX batch lookup.
+            // Avoid constructing a camera-key string for unchanged uniforms.
+            var cam = P.fxViewCam;
+            if (P.fxViewAt === f && cam && cam.x === this.camX && cam.y === this.camY &&
+                cam.scale === this.scale && cam.w === W && cam.h === H && cam.cw === cw) return;
+            if (!cam || typeof cam !== 'object') cam = P.fxViewCam = {} as LmPixiFxCamera;
+            P.fxViewAt = f;
+            cam.x = this.camX; cam.y = this.camY; cam.scale = this.scale;
+            cam.w = W; cam.h = H; cam.cw = cw;
+            var s = this.scale || 1, sx = 2 * s / W, sy = 2 * s / H, px = s * (cw / W);
+            var u = P.fxView.uniforms, v = P.fxDisc.uniforms;
+            u.u_viewCenter[0] = v.u_viewCenter[0] = this.camX;
+            u.u_viewCenter[1] = v.u_viewCenter[1] = this.camY;
+            u.u_viewScale[0] = v.u_viewScale[0] = sx;
+            u.u_viewScale[1] = v.u_viewScale[1] = sy;
+            v.u_pad = 1 / px;
+            v.u_px = px;
+            P.fxView.update();
+            P.fxDisc.update();
+            var uf = P.fxViewF.uniforms, vf = P.fxDiscF.uniforms;
+            uf.u_viewCenter[0] = vf.u_viewCenter[0] = this.camX;
+            uf.u_viewCenter[1] = vf.u_viewCenter[1] = this.camY;
+            uf.u_viewScale[0] = vf.u_viewScale[0] = sx;
+            uf.u_viewScale[1] = vf.u_viewScale[1] = -sy;
+            vf.u_pad = 1 / px;
+            vf.u_px = px;
+            P.fxViewF.update();
+            P.fxDiscF.update();
+        },
+        /* Track low-use windows only for oversized, private FX batches. A
+         * sweep at frame start also covers batches not used again after a burst. */
+        _lmPixiFxUsage(b, frame, n) {
+            var st = this._lmPxStride[b.kind], capacity = b.data.length / st;
+            if (capacity < 256 && (!b.idx || b.idx!.length < 256)) {
+                b.trimAt = undefined;
+                b.trimPeak = 0;
+                return;
+            }
+            var capChanged = b.trimData !== b.data.length || b.trimIndex !== (b.idx ? b.idx!.length : 0);
+            if (b.trimAt === undefined || frame < b.trimAt || capChanged ||
+                n > capacity / 4 || (b.idx && n > b.idx!.length / 4)) {
+                b.trimAt = frame;
+                b.trimPeak = n <= capacity / 4 && (!b.idx || n <= b.idx!.length / 4) ? n : 0;
+            } else b.trimPeak = Math.max(b.trimPeak || 0, n);
+            b.trimData = b.data.length;
+            b.trimIndex = b.idx ? b.idx!.length : 0;
+        },
+        _lmPixiFxTrim(b, frame) {
+            var st = this._lmPxStride[b.kind], capacity = b.data.length / st;
+            if (capacity < 256 && (!b.idx || b.idx!.length < 256)) return;
+            // Do not count unsubmitted capacity growth as idle time.
+            if (b.trimAt === undefined || b.trimData !== b.data.length || b.trimIndex !== (b.idx ? b.idx!.length : 0) || frame < b.trimAt) {
+                this._lmPixiFxUsage(b, frame, 0);
+                return;
+            }
+            if (frame - b.trimAt < 600) return;
+            var target = Math.max(64, (b.trimPeak || 0) * 2);
+            var data: Float32Array | null = null, idx: Uint32Array | null = null;
+            var changedV = false, changedI = false;
+            try {
+                if (capacity >= 256 && target <= capacity / 2) data = new Float32Array(target * st);
+                if (b.ib && b.idx && b.idx!.length >= 256 && target <= b.idx!.length / 2) {
+                    idx = new Uint32Array(target);
+                    for (var i = 0; i < idx.length; i++) idx[i] = i;
+                }
+                if (data) { b.buf.data = data; b.data = data; changedV = true; }
+                if (idx) { b.ib!.data = idx; b.idx = idx; changedI = true; }
+            } catch (e) {
+                // Buffer.data can assign before emitting a throwing listener.
+                if (data && b.buf.data === data) { b.data = data; changedV = true; }
+                if (idx && b.ib!.data === idx) { b.idx = idx; changedI = true; }
+            }
+            if (changedV || changedI) {
+                try { this._lmPxUnloadPrivateBuffers(b.geom, changedV ? b.buf : null, changedI ? b.ib : null); }
+                catch (e) { }
+            }
+            b.trimAt = frame;
+            b.trimPeak = 0;
+            b.trimData = b.data.length;
+            b.trimIndex = b.idx ? b.idx!.length : 0;
+        },
+        /* a closed batch to the GPU: its instances (or triangles: an index list 0..n) and counts */
+        _lmPixiFxSubmit(b) {
+            /* in a group (a texture): the y flipped view */
+            var P = this._lmPixi as LmPixiState & LmPixiFxBatchState, res = b.mesh.shader.resources, fl = !!b.into, key = res.lmDisc ? 'lmDisc' : 'lmView';
+            var want = key === 'lmDisc' ? (fl ? P.fxDiscF : P.fxDisc) : (fl ? P.fxViewF : P.fxView);
+            if (res[key] !== want) res[key] = want;
+            var st = this._lmPxStride[b.kind], n = b.n;
+            if (b.buf.data !== b.data) b.buf.data = b.data;
+            else b.buf.update(n * st * 4);
+            if (b.ib) {
+                if (b.idx!.length < n) {
+                    var g = new Uint32Array(Math.max(n, b.idx!.length * 2));
+                    for (var i = 0; i < g.length; i++) g[i] = i;
+                    b.idx = g;
+                    b.ib.data = g;
+                } else if (b.idx![b.idx!.length - 1] !== b.idx!.length - 1) {
+                    for (var j = 0; j < b.idx!.length; j++) b.idx![j] = j;
+                    b.ib.update();
+                }
+                b.geom.indexCount = n;
+            } else b.geom.instanceCount = n;
+            if (b.pooled && (b.trimAt !== undefined || b.data.length >= st * 256 ||
+                (b.idx && b.idx!.length >= 256))) this._lmPixiFxUsage(b, P.frameN || 0, n);
+            if (b.u) {
+                /* line: the quad a device pixel wider than the stroke on each side, the stroke's half
+                 * width in quad units (_lmPixiCanvasLine); gline: as the WebGL line batch */
+                var u = b.u.uniforms, pad = b.kind === 'line' ? 1 / ((this.scale || 1) * (this._lmPixi!.canvas.width / this.canvasWidth || 1)) : 0;
+                u.u_halfLineWidth = b.key + pad;
+                u.u_lmHw = b.key / (b.key + pad);
+                b.u.update();
+            }
+        },
+        /* where Canvas2D puts text of this align and baseline, from the centred text on the
+         * alphabetic baseline the label rasterizer draws: the offset in raster pixels (text metrics
+         * of the font, cached) */
+        _lmPixiTextOff(t, font, align, base) {
+            var m = this._lmPxOff || (this._lmPxOff = new Map()), key = t + '\u0001' + font + '\u0001' + align + '\u0001' + base;
+            var v = m.get(key);
+            if (v) return v;
+            /* [0]: from this align to the centred text, [1]: from this baseline down to the
+             * alphabetic one, in raster pixels */
+            v = [0, 0];
+            var c = this._textCtx;
+            if (c) {
+                c.font = font;
+                c.textAlign = 'center';
+                c.textBaseline = 'alphabetic';
+                var a = c.measureText(t);
+                c.textAlign = align;
+                c.textBaseline = base;
+                var b = c.measureText(t);
+                v[0] = a.actualBoundingBoxLeft - b.actualBoundingBoxLeft;
+                v[1] = a.actualBoundingBoxAscent - b.actualBoundingBoxAscent;
+                c.textAlign = 'center';
+                c.textBaseline = 'alphabetic';
+            }
+            if (m.size > 1024) m.clear();
+            m.set(key, v);
+            return v;
         }
     });
     window._lmCore_render_pixi_init = true;
