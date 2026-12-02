@@ -296,7 +296,7 @@ const addSpectatorOf = (e, extra) => { e.ctx.addSpectator(); const s = spectator
  * application.changeSpectatorMode() */
 {
     const hk = _lmReadSource(_lmResolvePath('ogario/' + ('hotkeysCommand.js'))).replace(/\r\n/g, '\n');
-    const re = /\n {12}'(hk-[\w-]+)': \{/g;
+    const re = /\n {4,12}'(hk-[\w-]+)': \{/g;
     const found = [];
     let m;
     while ((m = re.exec(hk))) {

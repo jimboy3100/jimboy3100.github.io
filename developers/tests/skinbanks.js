@@ -38,12 +38,12 @@ else for (const ref of OLD_REFS) {
 if (OLD_SRC) OLD_SRC = OLD_SRC.replace(/\r\n/g, '\n');
 
 function grab(src, name) {
-    const i = src.indexOf('    function ' + name + '(');
-    if (i < 0) return null;
+    const m = new RegExp('^(?:    )?function ' + name + '\\(', 'm').exec(src);
+    if (!m) return null;
     let d = 0;
-    for (let k = src.indexOf('{', i); k < src.length; k++) {
+    for (let k = src.indexOf('{', m.index); k < src.length; k++) {
         if (src[k] === '{') d++;
-        else if (src[k] === '}' && !--d) return src.slice(i, k + 1);
+        else if (src[k] === '}' && !--d) return src.slice(m.index, k + 1);
     }
     return null;
 }

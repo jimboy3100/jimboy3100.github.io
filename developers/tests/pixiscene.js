@@ -171,11 +171,13 @@ check('setCanvas: the WebGL renderer always (it draws until PixiJS is ready), no
 /* PM-3: ?renderer=canvas is a Canvas2D page: canUseWebGLScene (render-webgl-init.js) gives OFF as with
  * WebGL acceleration off, the saved webgl2Acceleration is not changed, PixiJS is not loaded */
 {
-    const cuA = init.indexOf('        canUseWebGLScene(\n'), cuB = init.indexOf('\n        },\n', cuA);
+    const ast = require('./lib/source-ast.js'), ts = ast.loadCompiler();
+    const sfInit = ast.sourceAst(ts, init, 'render-webgl-init.js');
+    const canUseSrc = ast.slice(sfInit, ast.unique(ast.all(ts, sfInit, n => ts.isMethodDeclaration(n) && ast.ident(ts, n.name, 'canUseWebGLScene')), 'canUseWebGLScene'));
     const glwIds = vm.runInNewContext('({' + init.slice(init.indexOf('        GLW: {'), init.indexOf('        _lmNoGL(why) {')) + '})');
     const canvasPage = (query) => {
         const pg = page(query, makeStorage()), D3 = pg.dr, loads = [];
-        const M = vm.runInContext('({' + init.slice(cuA, cuB + 10) + '})', pg.ctx);
+        const M = vm.runInContext('({' + canUseSrc + '})', pg.ctx);
         Object.defineProperties(D3, Object.getOwnPropertyDescriptors(M));
         D3.GLW = glwIds.GLW;
         D3._lmNoGL = function (why) { this._lmGlWhy = why; return false; };
@@ -2080,8 +2082,8 @@ b = adopted();
 
 /* PX-LABEL-ATOMIC (C97/C98/C99): thrown or required-null labels abort Pixi text pass while preserving legacy best effort and mass budget deferrals */
 {
-    const h = R('LMexpress/engine/core/app/app-helpers.js'), ha = h.indexOf('    function lmMassTexDue('), hb = h.indexOf('\n    }', ha);
-    const dueSrc = h.slice(ha, hb + 6).trim();
+    const ast = require('./lib/source-ast.js'), ts = ast.loadCompiler();
+    const dueSrc = ast.functionSource(ts, ast.sourceAst(ts, R('LMexpress/engine/core/app/app-helpers.js'), 'app-helpers.js'), 'lmMassTexDue');
     const pt = page('?renderer=pixi', makeStorage()), Dt = pt.dr;
     vm.runInContext(
         dueSrc + '\n' +

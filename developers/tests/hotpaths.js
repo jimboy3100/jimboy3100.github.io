@@ -398,7 +398,7 @@ check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(
         !!body && (body.match(/for \(var i = 0; i < cells\.length; i\+\+\)/g) || []).length === 1 && (body.match(/cells\.length/g) || []).length === 1 &&
         /_lmGhostGrid\(n\);/.test(body) && /e0 = gs\[sq\], e1 = gs\[sq \+ 1\]/.test(body) && /for \(e = e0; e < e1; e\+\+\)/.test(body) && /\nfunction _lmGhostGrid\(n\)/.test(src));
     check('ghost match: the reach grid is kept while the ghosts in view are the same numbers (_lmGhostGridKept), not built every frame',
-        /\nfunction _lmGhostGrid\(n\) \{\n    if \(_lmGhostGridKept\(n\)\) return;/.test(src) && /\nfunction _lmGhostGridKept\(n\)/.test(src));
+        /\nfunction _lmGhostGrid\(n\) \{\s+if \(_lmGhostGridKept\(n\)\)\s+return;/.test(src) && /\nfunction _lmGhostGridKept\(n\)/.test(src));
     check('ghost match: LM_GHOST_ID_MIN 0.5, LM_GHOST_ID_MAX 1.5, LM_GHOST_REACH 2.5 kept', consts === '0.5,1.5,2.5');
 }
 

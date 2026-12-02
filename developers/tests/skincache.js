@@ -8,12 +8,12 @@ const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./li
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
 function grab(name) {
-    const i = src.indexOf('    function ' + name + '(');
-    if (i < 0) throw Error(name + ' not found');
-    let d = 0, j = src.indexOf('{', i);
+    const m = new RegExp('^(?:    )?function ' + name + '\\(', 'm').exec(src);
+    if (!m) throw Error(name + ' not found');
+    let d = 0, j = src.indexOf('{', m.index);
     for (let k = j; k < src.length; k++) {
         if (src[k] === '{') d++;
-        else if (src[k] === '}' && !--d) return src.slice(i, k + 1);
+        else if (src[k] === '}' && !--d) return src.slice(m.index, k + 1);
     }
 }
 const ctx = {};

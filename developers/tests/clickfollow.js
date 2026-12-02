@@ -61,7 +61,7 @@ vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);
 vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), ctx);
 vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), ctx);
 vm.runInContext('var profiles = [];', ctx);
-vm.runInContext(cut('function lmMultiboxControlledPlayer() {', '/* C4:'), ctx);
+vm.runInContext(cut('function lmMultiboxControlledPlayer() {', 'function lmActiveUnit('), ctx);
 let activeSpect = null;
 ctx.getActiveSpect = () => activeSpect;
 const D = ctx.LM_SETTINGS_DEFAULTS;

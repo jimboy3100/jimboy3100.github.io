@@ -9,6 +9,7 @@
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('./lib/source-paths');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
+const ast = require('./lib/source-ast.js'), ts = ast.loadCompiler(), srcSf = ast.sourceAst(ts, src, 'ogario.v4.js');
 function block(i) {
     let d = 0, j = src.indexOf('{', i);
     for (let k = j; k < src.length; k++) {
@@ -17,9 +18,7 @@ function block(i) {
     }
 }
 function grab(name) {
-    const i = src.indexOf('    function ' + name + '(');
-    if (i < 0) throw Error(name + ' not found');
-    return block(i);
+    return ast.functionSource(ts, srcSf, name);
 }
 /* an object-literal method (8 spaces in): returned as "name: function (...) {...}" */
 function method(name) {

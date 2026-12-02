@@ -111,7 +111,10 @@ for (const f of files) {
         return new RegExp('typeof\\s+' + w + '\\b|' + w + '\\s*(?:&&|\\?|\\)\\s*(?:&&|\\?|\\{|return))|!\\s*' + w + '\\b|if\\s*\\(\\s*' + w + '\\b').test(lineText);
     };
     lines.forEach((text, li) => {
-        const push = (name, how) => { if (!guarded(text, name)) needs.push({ name, line: li + 1, how }); };
+        const prevIf = li > 0 && /^\s*(?:try\s*\{\s*)?if\s*\(/.test(lines[li - 1]) && /\)\s*$/.test(lines[li - 1]);
+        const push = (name, how) => {
+            if (!guarded(text, name) && !(prevIf && guarded(lines[li - 1], name))) needs.push({ name, line: li + 1, how });
+        };
         for (const m of text.matchAll(new RegExp('(?:^|[^.\\w$])window\\.(' + ID + ')\\s*(\\.(?!\\.)|\\(|\\[)', 'g'))) {
             if (m[1] === 'LM' && m[2] === '.') {
                 const mm = new RegExp('^window\\.LM\\.(' + ID + ')\\s*(\\.|\\(|\\[)').exec(text.slice(m.index + (m[0][0] === 'w' ? 0 : 1)));

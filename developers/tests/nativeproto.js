@@ -311,7 +311,7 @@ ok(n(wsc, 'obsoleteSocketCallbacks') === 3 && n(wsc, 'invalidPackets') === 1, 'w
 ok(n(pd, 'obsoleteAsyncProto') === 2 && (pd.split('!selfLM._lmProtoStillCurrent(').length - 1) === 2 && n(pd, 'invalidPackets') === 4 && n(pd, 'leaderboardUpdates') === 1, 'packet-dispatcher: 102 inflate drops (_lmProtoStillCurrent x2) and the stale captcha 87 token, 102 decode failure + cut BR 180 results + cut 160 friend record + rejected opcode 50 pie layout (AP-14, AP-16, AP-17), opcode 53/54');
 // multibox / Full Map work: one guarded line each (lmMbHandoff, _lmGhostMatch, Spect#_lmCalibrate)
 {
-    const g = (s, name) => s.split("if (window.lmCounters) window.lmCounters.inc('" + name + "')").length - 1 + s.split("if (window.lmCounters) { window.lmCounters.inc('" + name + "'").length - 1;
+    const g = (s, name) => (s.match(new RegExp("if \\(window\\.lmCounters\\)(?:\\s*\\{)?\\s*window\\.lmCounters\\.inc\\('" + name + "'", 'g')) || []).length;
     const mbf = src('multibox/mb-food-dedup.js'), mbg = src('multibox/mb-ghosts.js'), spc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect.js'), 'utf8');
     ok(g(mbf, 'mbHandoffs') === 1 && g(mbg, 'ghostRejudged') === 1 && mbg.indexOf("window.lmCounters.inc('ghostHeld', n - nd)") > 0 && g(spc, 'calibChecks') === 1, 'handoffs, ghost verdict cache hits / re-judged, calibration checks count');
 }
