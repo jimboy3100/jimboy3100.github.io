@@ -689,6 +689,7 @@ check('no multibox: a death stops it as before', stops === 4, stops);
       sp: spEl,
       rootL: { style: { opacity: '' } },
       leftOpacity: () => '0.55',
+      setSettingsOpen(open) { spEl.classList.toggle('on', !!open); sctx.rootL.style.opacity = sctx.leftOpacity(); },
       prefs: { mbVisibility: 'auto' },
       mbAttachedCount: () => 2,
       syncMbIndicator() { },
@@ -998,8 +999,9 @@ check('no multibox: a death stops it as before', stops === 4, stops);
 
     // #79 gear button (bCfg) cancels active hold; mbManageAction works in main menu while still gated elsewhere
     {
+      const setSettingsSrc = body(mob, '        function setSettingsOpen(');
       const gearSrc = body(mob, "bCfg.addEventListener('touchstart', function (e) {") + ');';
-      vm.runInContext('var syncMbManageBtn = _mb.syncMbManageBtn; function leftOpacity() { return "0.55"; }\n' + gearSrc, mctx);
+      vm.runInContext('var syncMbManageBtn = _mb.syncMbManageBtn, mbCancel = _mb.mbCancel; function leftOpacity() { return "0.55"; } function positionSettingsPanel() {}\n' + setSettingsSrc + '\n' + gearSrc, mctx);
       setReg([[1, u1], [2, u2], [3, u3]], 1);
       mctx.application.multiboxSwapped = [];
       mctx.sp.classList.remove('on');

@@ -20,6 +20,74 @@
   };
   var R = function (el) { var r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
   var hit = function (a, b) { return a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1; };
+  async function checkGearLayout(tag) {
+    const p = document.getElementById('lm-sp');
+    const g = H.controls().gear;
+    if (!p || !g) { fail.push(tag + ': gear/panel missing'); return; }
+    const tap = el => el.dispatchEvent(new Event('touchstart', {
+      bubbles: true, cancelable: true
+    }));
+    if (p.classList.contains('on')) tap(g);
+    H.reposition();
+    await sleep(100);
+    const controls = Object.entries(H.controls()).filter(
+      ([, el]) => el && el.getClientRects().length && R(el).w >= 1
+    );
+    const before = controls.map(([key, el]) => [key, el, R(el)]);
+    const check = phase => {
+      for (const [key, el, old] of before) {
+        const now = R(el);
+        for (const k of ['l', 't', 'w', 'h']) {
+          if (Math.abs(now[k] - old[k]) > 1)
+            fail.push(tag + ': ' + key + ' moved at ' + phase + '/' + k);
+        }
+      }
+    };
+    try {
+      tap(g);
+      await sleep(100);
+      if (!p.classList.contains('on')) {
+        fail.push(tag + ': settings did not open');
+        return;
+      }
+      check('open');
+      if (drawer.contains(p) || H.root.left.contains(p))
+        fail.push(tag + ': settings remains in control group');
+      const rect = R(p);
+      if (rect.l < -1 || rect.t < -1 ||
+        rect.r > innerWidth + 1 || rect.b > innerHeight + 1)
+        fail.push(tag + ': settings clipped by viewport');
+      if (p.scrollWidth > p.clientWidth + 1)
+        fail.push(tag + ': horizontal overflow');
+      if (Math.round(rect.w) < 200 || Math.round(rect.w) > 240)
+        fail.push(tag + ': panel scaled unexpectedly (' + Math.round(rect.w) + 'px)');
+
+      const last = p.querySelector('#lm-ed-open');
+      if (!last) fail.push(tag + ': final settings control missing');
+      else {
+        p.scrollTop = p.scrollHeight;
+        await sleep(50);
+        const end = R(last), box = R(p);
+        if (end.b > box.b + 1 || end.t < box.t - 1)
+          fail.push(tag + ': last settings control unreachable');
+        tap(last); // touchstart only; do not invoke the editor click
+        if (!p.classList.contains('on'))
+          fail.push(tag + ': touch inside dismissed settings');
+      }
+      check('scroll');
+      tap(document.body); // outside touch; does not drive canvas gameplay
+      if (p.classList.contains('on'))
+        fail.push(tag + ': outside tap did not dismiss settings');
+      check('closed');
+    } finally {
+      if (p.classList.contains('on')) {
+        const close = p.querySelector('#lm-sp-close');
+        if (close && !close.hidden) close.click();
+        else tap(g);
+      }
+      p.scrollTop = 0;
+    }
+  }
   info.screen = [innerWidth, innerHeight];
   try {
     app.hideMenu();
@@ -29,6 +97,7 @@
     info.usualRow = Math.round(R(drawer).h);
     /* (a portrait phone has no room for one row: it wraps there too, under the rotate overlay) */
     if (info.usualRow > 50 && innerWidth > innerHeight) fail.push('the usual left row (options off) is ' + info.usualRow + ' px high (more than one row)');
+    await checkGearLayout('usual');
     set(true);
     H.reposition();
     await sleep(200);
@@ -44,6 +113,7 @@
     if (mm && mm.getClientRects().length) others.push(['minimap', R(mm)]);
     mine.forEach(function (a) { others.forEach(function (b) { if (hit(a[1], b[1])) fail.push('left-row ' + a[0] + ' overlaps ' + b[0]); }); });
     info.rowWithOptions = [R(drawer).l, R(drawer).t, R(drawer).r, R(drawer).b].map(Math.round);
+    await checkGearLayout('optional');
     /* Button size (gear panel) scales the left group too, and the row still ends before Feed and the
      * minimap at 50 % and 150 %. Up to 3.702 the left group stayed at 100 % (a stylesheet
      * transform:none!important beat it) while the row's room was divided by the size, so at 50 %
@@ -69,6 +139,7 @@
           if (r3.r > innerWidth + 0.5 || r3.t < -0.5) fail.push('Button size ' + pct + ' %: ' + k3 + ' off screen');
           oth2.forEach(function (b) { if (hit(r3, b[1])) fail.push('Button size ' + pct + ' %: left-row ' + k3 + ' overlaps ' + b[0]); });
         }
+        await checkGearLayout('scale-' + pct);
       }
     }
   } finally {

@@ -162,27 +162,35 @@
             '.lm-r{display:flex;gap:6px;pointer-events:none}' +
             /* ── Settings panel ── */
             '#lm-sp{background:rgba(0,36,62,.92);background:color-mix(in srgb,var(--lm-pc,#00243e) 92%,transparent);border:1px solid rgba(1,217,204,.35);border:1px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 35%,transparent);' +
-            'border-radius:var(--lm-radius,6px);padding:14px 16px;width:200px;' +
-            'max-height:50vh;overflow-y:auto;' +
+            'position:fixed;z-index:100001;box-sizing:border-box;' +
+            'border-radius:var(--lm-radius,6px);padding:14px 16px;width:234px;min-width:0;' +
+            'max-width:calc(100vw - 12px);max-height:calc(100vh - 12px);min-height:0;' +
+            'overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;' +
             'backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);' +
             'pointer-events:auto;user-select:none;-webkit-user-select:none;' +
             'display:none;flex-direction:column;gap:10px}' +
             '#lm-sp.on{display:flex}' +
+            '#lm-sp>*{flex-shrink:0;min-width:0}' +
+            '#lm-sp-close{position:sticky;top:0;z-index:1;min-height:44px;' +
+            'border:1px solid var(--lm-mc,#01d9cc);border-radius:var(--lm-radius,6px);' +
+            'background:var(--lm-pc,#00243e);color:#fff;font:inherit;cursor:pointer}' +
+            '#lm-sp-close[hidden]{display:none!important}' +
             '#lm-sp label{color:rgba(255,255,255,.75);font:600 11px/1.2 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);' +
-            'letter-spacing:.5px;text-transform:uppercase;display:flex;' +
+            'letter-spacing:.5px;text-transform:uppercase;display:flex;gap:6px;min-width:0;' +
             'justify-content:space-between;align-items:center}' +
             '#lm-sp label span{color:var(--lm-mc,#01d9cc);font-weight:700}' +
             /* a label's own text (lm-t) keeps the label colour; the value spans stay teal */
-            '#lm-sp label span.lm-t{color:inherit;font-weight:inherit}' +
+            '#lm-sp label span.lm-t{color:inherit;font-weight:inherit;min-width:0;overflow-wrap:anywhere}' +
             '#lm-sp input[type=range]{-webkit-appearance:none;width:100%;height:4px;' +
             'background:rgba(1,217,204,.25);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 25%,transparent);border-radius:2px;outline:none;margin-top:4px}' +
             '#lm-sp #lm-ed-open,#lm-sp #lm-mb-manage{min-height:40px;border-radius:var(--lm-radius,6px);border:1.5px solid rgba(1,217,204,.55);border:1.5px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 55%,transparent);' +
             'background:rgba(1,217,204,.16);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 16%,transparent);color:#fff;font:700 12px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);cursor:pointer}' +
             '#lm-sp #lm-mb-manage{min-height:44px}' +
-            '#lm-sp select{background:rgba(0,24,44,.9);color:#fff;border:1px solid rgba(1,217,204,.4);border-radius:4px;font:600 11px/1.2 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);max-width:110px;padding:2px 4px}' +
+            '#lm-sp select{background:rgba(0,24,44,.9);color:#fff;border:1px solid rgba(1,217,204,.4);border-radius:4px;font:600 11px/1.2 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);min-width:0;flex:0 1 110px;max-width:48%;padding:2px 4px}' +
             '#lm-sp input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;' +
             'width:18px;height:18px;border-radius:50%;background:var(--lm-mc,#01d9cc);cursor:pointer;' +
             'box-shadow:0 0 6px rgba(1,217,204,.4);box-shadow:0 0 6px color-mix(in srgb,var(--lm-mc,#01d9cc) 40%,transparent)}' +
+            'body.lm-portrait-on #lm-sp{z-index:200002!important}' +
             '.lm-jo{width:120px;height:120px;border-radius:50%;' +
             'background:rgba(0,36,62,.18);background:color-mix(in srgb,var(--lm-pc,#00243e) 18%,transparent);border:2px solid rgba(1,217,204,.22);border:2px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 22%,transparent);' +
             'position:fixed;display:none;z-index:99998;transform:translate(-50%,-50%);pointer-events:none}' +
@@ -654,7 +662,7 @@
         var bMenu = mkb('☰', null, true);
         rootL.appendChild(bMenu);
         rootL.appendChild(drawer);
-        /* ── Settings panel: inside drawer (no fixed position) ── */
+        /* ── Settings panel: fixed viewport overlay (never occupies drawer flex space) ── */
         var sp = mk('div');
         sp.id = 'lm-sp';
         sp.innerHTML =
@@ -701,31 +709,106 @@
                 '<label><input type="checkbox" id="lm-respbtn"' + (prefs.respawnBtn ? ' checked' : '') + '> ' + tx('pkg.agm.respawnBtn', 'lm-t') + '</label>' +
                 /* move, resize, fade or hide each touch control (LMmobile-editor.js, loaded on the first tap) */
                 '<button type="button" id="lm-ed-open">' + tx('misc.mobile.editControls') + '</button>';
-        drawer.appendChild(sp);
-        /* The panel only shows with class "on", and nothing ever added it, so joystick
-         * sensitivity, opacity, button size and flick split could not be changed. */
+        document.body.appendChild(sp);
+        var closeSettings = mk('button');
+        closeSettings.type = 'button';
+        closeSettings.id = 'lm-sp-close';
+        closeSettings.innerHTML = tx('misc.close');
+        closeSettings.hidden = true;
+        sp.prepend(closeSettings);
+        closeSettings.addEventListener('click', function () { setSettingsOpen(false); });
+        var drawerEnd = document.createComment('lm-drawer-end');
+        drawer.appendChild(drawerEnd);
         var bCfg = mkd('⚙');
         bCfg.classList.add('lm-keepmenu');
-        drawer.insertBefore(bCfg, sp);
-        /* stable insertion point for drawer controls: sp (the settings panel) is never moved
-         * by the editor, so inserting before it always works. When the editor moves bCfg to a
-         * slot, insertBefore(el, bCfg) would throw — this helper avoids that everywhere. */
+        drawer.insertBefore(bCfg, drawerEnd);
+        /* stable insertion point for drawer controls: drawerEnd (a comment node) is never moved
+         * by the editor and never acts as a flex item. When the editor moves bCfg to a slot,
+         * insertBefore(el, bCfg) would throw — this helper avoids that everywhere. */
         /** @param {Node} el */
         function drawerInsert(el) {
-            drawer.insertBefore(el, sp);
+            drawer.insertBefore(el, drawerEnd);
         }
+        /** @param {boolean} open */
+        function setSettingsOpen(open) {
+            if (open === sp.classList.contains('on'))
+                return;
+            if (open) {
+                mbCancel();
+                syncMbManageBtn();
+            }
+            sp.classList.toggle('on', open);
+            bCfg.setAttribute('aria-expanded', String(open));
+            rootL.style.opacity = leftOpacity();
+            if (open)
+                positionSettingsPanel();
+        }
+        function positionSettingsPanel() {
+            if (!sp.classList.contains('on'))
+                return;
+            var a = mbVisibleRect(bCfg);
+            if (!a) {
+                setSettingsOpen(false);
+                return;
+            }
+            var v = mbViewport();
+            var g = rootL.contains(bCfg) ? rootL.getBoundingClientRect() : a;
+            var gap = 8;
+            var vw = v.right - v.left, vh = v.bottom - v.top;
+            if (vw <= 0 || vh <= 0) {
+                setSettingsOpen(false);
+                return;
+            }
+            var w = Math.min(234, vw);
+            var upper = Math.min(v.bottom, g.top - gap);
+            var lower = Math.max(v.top, g.bottom + gap);
+            var above = Math.max(0, upper - v.top);
+            var below = Math.max(0, v.bottom - lower);
+            var left = Math.max(v.left, Math.min(a.right - w, v.right - w));
+            var top = v.top;
+            var limit = Math.max(above, below);
+            /** @type {'above' | 'below' | 'side' | 'fallback'} */
+            var placement = above >= below ? 'above' : 'below';
+            if (limit < Math.min(100, vh)) {
+                var rightX = Math.max(v.left, g.right + gap);
+                var leftX = Math.min(v.right, g.left - gap) - w;
+                if (rightX + w <= v.right) {
+                    left = rightX;
+                    placement = 'side';
+                    limit = vh;
+                }
+                else if (leftX >= v.left) {
+                    left = leftX;
+                    placement = 'side';
+                    limit = vh;
+                }
+                else {
+                    placement = 'fallback';
+                    limit = vh;
+                }
+            }
+            closeSettings.hidden = placement !== 'fallback';
+            sp.style.width = w + 'px';
+            sp.style.maxHeight = limit + 'px';
+            sp.style.left = left + 'px';
+            sp.style.right = 'auto';
+            sp.style.bottom = 'auto';
+            var panelH = sp.getBoundingClientRect().height;
+            if (placement === 'above')
+                top = upper - panelH;
+            else if (placement === 'below')
+                top = lower;
+            sp.style.top = Math.max(v.top, Math.min(top, v.bottom - panelH)) + 'px';
+        }
+        bCfg.setAttribute('aria-controls', sp.id);
+        bCfg.setAttribute('aria-expanded', 'false');
         bCfg.addEventListener('touchstart', function (e) {
             e.preventDefault();
             e.stopPropagation();
-            if (!sp.classList.contains('on'))
-                mbCancel();
-            if (typeof syncMbManageBtn === 'function')
-                syncMbManageBtn();
-            sp.classList.toggle('on');
-            rootL.style.opacity = leftOpacity();
+            setSettingsOpen(!sp.classList.contains('on'));
         }, { passive: false });
-        /* the left button group's opacity: the gear panel sits in that group, so while it is open
-         * the group stays solid (Opacity, Button size and the fade timers faded the open panel) */
+        /* the left button group's opacity: while the settings overlay is open the left controls
+         * stay solid alongside it */
         function leftOpacity() {
             return sp.classList.contains('on') ? '1' : String(prefs.btnOpacity);
         }
@@ -737,10 +820,6 @@
              * plain inline scale, so Button size never reached the left group */
             rootL.style.setProperty('transform', 'scale(' + prefs.btnScale + ')', 'important');
             rootL.style.transformOrigin = 'bottom left';
-            /* the gear panel sits in that group: it keeps its own size, so its texts and sliders
-             * stay readable at every button size */
-            /* (zoom is missing from the DOM types) */
-            /** @type {CSSStyleDeclaration & { zoom: string }} */ (sp.style).zoom = prefs.btnScale === 1 ? '' : String(1 / prefs.btnScale);
             rootR.style.transform = 'scale(' + prefs.btnScale + ')';
             rootR.style.transformOrigin = 'bottom right';
             smallR.style.transform = 'scale(' + prefs.btnScale + ')';
@@ -751,6 +830,7 @@
                 mbSig = '';
                 syncMbIndicator();
             }
+            positionSettingsPanel();
         }
         /* joystick size and opacity (gear panel); at 100 % the stylesheet's own 120 / 50 px and full
          * opacity, as before */
@@ -841,7 +921,7 @@
             }
         }
         buildQuickCmds();
-        /** @type {HTMLInputElement} */ (sp.querySelector('#lm-qcmd')).addEventListener('change', function () { prefs.quickCmds = this.checked; savePrefs(); buildQuickCmds(); layoutRefresh(); });
+        /** @type {HTMLInputElement} */ (sp.querySelector('#lm-qcmd')).addEventListener('change', function () { prefs.quickCmds = this.checked; savePrefs(); buildQuickCmds(); layoutRefresh(); positionSettingsPanel(); });
         /** @type {HTMLSelectElement} */ (sp.querySelector('#lm-mbvis')).addEventListener('change', function () {
             prefs.mbVisibility = this.value;
             mbCancel();
@@ -863,7 +943,7 @@
         /** @type {HTMLButtonElement} */ (sp.querySelector('#lm-mb-manage')).addEventListener('click', function () {
             mbManageAction();
         });
-        /** @type {HTMLInputElement} */ (sp.querySelector('#lm-pingbtn')).addEventListener('change', function () { prefs.pingBtn = this.checked; savePrefs(); buildPingButton(); layoutRefresh(); });
+        /** @type {HTMLInputElement} */ (sp.querySelector('#lm-pingbtn')).addEventListener('change', function () { prefs.pingBtn = this.checked; savePrefs(); buildPingButton(); layoutRefresh(); positionSettingsPanel(); });
         /** @type {HTMLInputElement} */ (sp.querySelector('#lm-fixjs')).addEventListener('change', function () { prefs.fixedJoystick = this.checked; savePrefs(); });
         /** @type {HTMLInputElement} */ (sp.querySelector('#lm-jss')).addEventListener('input', function () {
             prefs.jsSize = parseInt(this.value, 10) / 100;
@@ -886,9 +966,9 @@
             prefs.jsResponseCurve = this.value;
             savePrefs();
         });
-        /** @type {HTMLInputElement} */ (sp.querySelector('#lm-zoombtn')).addEventListener('change', function () { prefs.zoomBtns = this.checked; savePrefs(); buildZoomButtons(); layoutRefresh(); });
-        /** @type {HTMLInputElement} */ (sp.querySelector('#lm-freespec')).addEventListener('change', function () { prefs.freeSpecBtn = this.checked; savePrefs(); buildFreeSpecButton(); layoutRefresh(); });
-        /** @type {HTMLInputElement} */ (sp.querySelector('#lm-respbtn')).addEventListener('change', function () { prefs.respawnBtn = this.checked; savePrefs(); buildActionButtons(); layoutRefresh(); });
+        /** @type {HTMLInputElement} */ (sp.querySelector('#lm-zoombtn')).addEventListener('change', function () { prefs.zoomBtns = this.checked; savePrefs(); buildZoomButtons(); layoutRefresh(); positionSettingsPanel(); });
+        /** @type {HTMLInputElement} */ (sp.querySelector('#lm-freespec')).addEventListener('change', function () { prefs.freeSpecBtn = this.checked; savePrefs(); buildFreeSpecButton(); layoutRefresh(); positionSettingsPanel(); });
+        /** @type {HTMLInputElement} */ (sp.querySelector('#lm-respbtn')).addEventListener('change', function () { prefs.respawnBtn = this.checked; savePrefs(); buildActionButtons(); layoutRefresh(); positionSettingsPanel(); });
         /* ── RIGHT side: SPLIT + FEED (positioned by JS relative to minimap) ── */
         var rootR = /** @type {LmMobileGroup} */ (mk('div'));
         rootR.id = 'lm-mc-r';
@@ -1833,8 +1913,7 @@
         function mbManageAction() {
             if (typeof mbCancel === 'function')
                 mbCancel();
-            sp.classList.remove('on');
-            rootL.style.opacity = leftOpacity();
+            setSettingsOpen(false);
             if (document.hidden ||
                 (typeof chatOn !== 'undefined' && chatOn) ||
                 (typeof mbEditorOpen === 'function' && mbEditorOpen()) ||
@@ -2703,6 +2782,7 @@
             return typeof application !== 'undefined' && !!application && typeof application.enterChatMessage === 'function';
         }
         function chatOpen() {
+            setSettingsOpen(false);
             releaseActions();
             chatOn = true;
             var gen = ++_chatGen;
@@ -3719,6 +3799,7 @@
             fitLeaderboard();
             if (typeof mbPlaceTrigger === 'function')
                 mbPlaceTrigger();
+            positionSettingsPanel();
         }
         /* The leaderboard (top right) and its mass/sector column end above the touch controls
          * and the minimap below them. Expanding Land sends 20 rows: at the normal size they ran
@@ -3875,7 +3956,7 @@
             else if (id === 'menu')
                 rootL.insertBefore(el, rootL.firstChild);
             else if (id === 'gear')
-                drawer.insertBefore(el, sp);
+                drawerInsert(el);
             else if (id === 'multibox') {
                 if (el.parentNode !== document.body)
                     document.body.appendChild(el);
@@ -3921,8 +4002,7 @@
             document.head.appendChild(s);
         }
         function openEditor() {
-            sp.classList.remove('on');
-            rootL.style.opacity = leftOpacity();
+            setSettingsOpen(false);
             loadEditor(function () { if (window.LMMobileEditor && window.LMMobileEditor.open)
                 window.LMMobileEditor.open(); });
         }
@@ -4010,6 +4090,7 @@
             document.body.classList.toggle('lm-menu', !!nowVisible);
             hudTaps();
             if (nowVisible !== _prevMenuVisible) {
+                setSettingsOpen(false);
                 /* show/hide the portrait overlay on play/death too, not only on rotation */
                 checkOrientation();
                 if (!nowVisible && !chatOn) {
@@ -4073,6 +4154,8 @@
         }, 2000);
         // Re-acquire wake lock when tab becomes visible again (browser releases it on hidden)
         document.addEventListener('visibilitychange', function () {
+            if (document.hidden)
+                setSettingsOpen(false);
             if (document.visibilityState === 'visible' && !isMenuVisible() && 'wakeLock' in navigator) {
                 navigator.wakeLock.request('screen').then(function (wl) {
                     /* died before the lock was granted: the menu is up, do not keep the screen on */
@@ -4118,14 +4201,15 @@
          *  TAP CANVAS TO CLOSE DRAWER
          * ═══════════════════════════════════════════════════════ */
         document.addEventListener('touchstart', function (e) {
-            /* the settings panel (opened by the gear) also closes when tapping elsewhere */
+            /* the settings panel (opened by the gear) closes when tapping outside it and the controls */
             if (!sp.classList.contains('on'))
                 return;
-            // If tap is outside the drawer, menu button, and settings panel — close
-            if (rootL.contains(/** @type {Node | null} */ (e.target)))
+            var t = e.target;
+            if (!(t instanceof Node))
                 return;
-            sp.classList.remove('on');
-            rootL.style.opacity = leftOpacity();
+            if (sp.contains(t) || bCfg.contains(t) || rootL.contains(t))
+                return;
+            setSettingsOpen(false);
         }, { passive: true });
         /* ═══════════════════════════════════════════════════════
          *  KEYBOARD HANDLING (virtual keyboard shifts layout)
