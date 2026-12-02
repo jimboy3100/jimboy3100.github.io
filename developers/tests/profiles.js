@@ -1023,6 +1023,87 @@ tplIds.forEach(id => {
       check('a saved profile above the profile count: that slot unassigned (not open: no free one given), the others keep theirs (' + J(c.application.mbSlots) + ')', J(c.application.mbSlots) === '[0,1,null,3]');
     }
     {
+      /* shrink -> expand profileNumber with the real setProfile / ensureMbSlots: when the old profile
+       * collided with fallback P1 (0 === 0), ensureMbSlots moves selectedOldProfile to 1 (or 2 if P3
+       * holds 1); _lmHiddenSel must keep its fallback fo aligned so expanding restores the cut profile,
+       * while manual selection or direct mutation clears it. */
+      const cutTo = (c, n) => { c.defaultmapsettings.profileNumber = n; c.application.setProfileCount(); };
+      const setup = (cap, n, slots, p, o) => {
+        const ls = makeStorage(0);
+        if (slots) ls.setItem('lmMbProfileSlots', J({ v: 1, slots }));
+        ls.setItem('ogarioSelectedProfile', String(p)); ls.setItem('ogarioSelectedOldProfile', String(o));
+        const c = reload(ls, cap, n), a = c.application;
+        vm.runInContext('var _lmTestExtra = []; application._lmFitProfiles = function (k) {' +
+          ' while (profiles.length < k && _lmTestExtra.length) profiles.push(_lmTestExtra.shift());' +
+          ' while (profiles.length < k) profiles.push({ nick: "p" + profiles.length, clanTag: "", skinURL: "s" + profiles.length, color: "#110010" });' +
+          ' if (profiles.length > k) _lmTestExtra = profiles.splice(k).concat(_lmTestExtra); };', c);
+        return { c, a };
+      };
+      {
+        const { c, a } = setup(2, 30, null, 25, 0);
+        cutTo(c, 10);
+        const shrunk = [a.selectedProfile, a.selectedOldProfile, a._lmHiddenSel && a._lmHiddenSel.fo, J(a.mbSlots)];
+        cutTo(c, 30);
+        check('shrink/expand (25, 0) 30 -> 10 -> 30 with real setProfile: fallback fo tracked through ensureMbSlots and 25/0 restored (' + J(shrunk) + ' -> ' + J([a.selectedProfile, a.selectedOldProfile, a.mbSlots]) + ')',
+          shrunk[0] === 0 && shrunk[1] === 1 && shrunk[2] === 1 && shrunk[3] === '[0,1]' &&
+          a.selectedProfile === 25 && a.selectedOldProfile === 0 && J(a.mbSlots) === '[25,0]' && a._lmHiddenSel === null);
+      }
+      {
+        const { c, a } = setup(4, 30, [25, 0, 1], 25, 0);
+        cutTo(c, 10);
+        const shrunk = [a.selectedProfile, a.selectedOldProfile, a._lmHiddenSel && a._lmHiddenSel.fo, J(a.mbSlots)];
+        cutTo(c, 30);
+        check('shrink/expand (25, 0) with P3 holding 1: fallback moves to 2 and 30 restores [25,0,1] (' + J(shrunk) + ' -> ' + J([a.selectedProfile, a.selectedOldProfile, a.mbSlots]) + ')',
+          shrunk[0] === 0 && shrunk[1] === 2 && shrunk[2] === 2 && shrunk[3] === '[0,2,1]' &&
+          a.selectedProfile === 25 && a.selectedOldProfile === 0 && J(a.mbSlots) === '[25,0,1]' && a._lmHiddenSel === null);
+      }
+      {
+        const { c, a } = setup(2, 30, null, 25, 15);
+        cutTo(c, 20); cutTo(c, 10); cutTo(c, 20); cutTo(c, 30);
+        check('multi-step drag (25, 15) 30 -> 20 -> 10 -> 20 -> 30 restores both',
+          a.selectedProfile === 25 && a.selectedOldProfile === 15 && J(a.mbSlots) === '[25,15]' && a._lmHiddenSel === null);
+
+        const s2 = setup(2, 30, null, 0, 25);
+        cutTo(s2.c, 20); cutTo(s2.c, 10); cutTo(s2.c, 20); cutTo(s2.c, 30);
+        check('multi-step drag (0, 25) 30 -> 20 -> 10 -> 20 -> 30 preserves hidden P2 until 30',
+          s2.a.selectedProfile === 0 && s2.a.selectedOldProfile === 25 && J(s2.a.mbSlots) === '[0,25]' && s2.a._lmHiddenSel === null);
+
+        const s3 = setup(2, 30, null, 15, 25);
+        cutTo(s3.c, 10); cutTo(s3.c, 20);
+        const mid = [s3.a.selectedProfile, s3.a.selectedOldProfile, !!s3.a._lmHiddenSel];
+        cutTo(s3.c, 30);
+        check('multi-step drag (15, 25) 30 -> 10 -> 20 -> 30 restores P1 at 20 and P2 at 30 (' + J(mid) + ')',
+          mid[0] === 15 && mid[1] === 1 && mid[2] === true &&
+          s3.a.selectedProfile === 15 && s3.a.selectedOldProfile === 25 && J(s3.a.mbSlots) === '[15,25]' && s3.a._lmHiddenSel === null);
+      }
+      {
+        const { c, a } = setup(2, 30, null, 25, 0);
+        cutTo(c, 10);
+        a.selectProfile(5);
+        const clearedOnSelect = a._lmHiddenSel === null;
+        cutTo(c, 30);
+        check('manual selectProfile while hidden clears _lmHiddenSel and keeps 5 on expand',
+          clearedOnSelect && a.selectedProfile === 5 && a.selectedOldProfile === 0 && a._lmHiddenSel === null);
+      }
+      {
+        const { c, a } = setup(2, 30, null, 25, 0);
+        cutTo(c, 10);
+        a.assignMbSlot(2, 6);
+        const clearedOnAssign = a._lmHiddenSel === null;
+        cutTo(c, 30);
+        check('manual assignMbSlot while hidden clears _lmHiddenSel and keeps P2=6 on expand',
+          clearedOnAssign && a.selectedProfile === 0 && a.selectedOldProfile === 6 && J(a.mbSlots) === '[0,6]' && a._lmHiddenSel === null);
+      }
+      {
+        const { c, a } = setup(2, 30, null, 25, 0);
+        cutTo(c, 10);
+        a.selectedProfile = 5;
+        cutTo(c, 30);
+        check('direct selectedProfile change while hidden does not jump back to 25 and clears _lmHiddenSel',
+          a.selectedProfile === 5 && a._lmHiddenSel === null);
+      }
+    }
+    {
       /* "Players glow": the profiles of the players that play now (_lmMbSlotState, the badges' test):
        * P1 / P2 as before (their profile colour), P3 on in their slot colour; whatever the maximum */
       const ls = makeStorage(0);

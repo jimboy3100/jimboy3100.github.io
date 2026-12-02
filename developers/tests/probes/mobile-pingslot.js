@@ -18,6 +18,7 @@
     if (!cb) return { fail: ['no Ping button option'] };
     app.hideMenu();
     localStorage.setItem(KEY, JSON.stringify({ v: 1, current: { landscape: { controls: { ping: { cx: 0.5, cy: 0.3, s: 1 } } }, portrait: { controls: { ping: { cx: 0.5, cy: 0.3, s: 1 } } } } }));
+    window.LMMobileEditor && window.LMMobileEditor.reload && window.LMMobileEditor.reload();
     set(true);
     /* the editor is loaded and applies the saved layout (open + cancel) */
     var ob = document.getElementById('lm-ed-open');

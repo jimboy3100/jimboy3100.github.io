@@ -218,8 +218,9 @@ check('no multibox: a death stops it as before', stops === 4, stops);
 {
   const mbSrc = cutIn(mob, '        /* ═══════════════════════════════════════════════════════\n         *  MULTIBOX — compact adaptive switcher & direct selector', '        /* optional team ping', 'LMmobile.js');
   const evHandlers = Object.create(null);
+  const winListeners = Object.create(null), vvListeners = Object.create(null);
   const mctx = {
-    Math, Number, String, Boolean, Array, Object, Set, Map, RegExp, parseFloat, parseInt, isNaN,
+    Math, Number, String, Boolean, Array, Object, Set, Map, RegExp, parseFloat, parseInt, isNaN, isFinite,
     console,
     navigator: { vibrate() { } },
     lmMbSlotColor: null,
@@ -273,14 +274,34 @@ check('no multibox: a death stops it as before', stops === 4, stops);
     ctlHome() { },
     _lmMobileHost: {
       onChanged: { emit() { } },
-      controls() { return {}; },
+      controls() {
+        return Object.assign({
+          split: mctx.bSplit,
+          feed: mctx.bFeed,
+          x4: mctx.bDbl,
+          x16: mctx.b16,
+          multibox: mctx._mb ? mctx._mb.bMb() : null
+        }, mctx._extraControls || {});
+      },
       openEditor() { },
       isOpen() { return false; }
     },
     vibrate() { },
     innerWidth: 844,
     innerHeight: 390,
-    visualViewport: null
+    addEventListener(type, fn) { (winListeners[type] = winListeners[type] || []).push(fn); },
+    _fireWin(type, ev) {
+      const e = Object.assign({ type }, ev || {});
+      for (const fn of (winListeners[type] || [])) fn(e);
+    },
+    visualViewport: {
+      offsetLeft: 0, offsetTop: 0, width: 844, height: 390,
+      addEventListener(type, fn) { (vvListeners[type] = vvListeners[type] || []).push(fn); },
+      _fire(type, ev) {
+        const e = Object.assign({ type }, ev || {});
+        for (const fn of (vvListeners[type] || [])) fn(e);
+      }
+    }
   };
   mctx.window = mctx;
   mctx.Date = { now: () => mctx._now };
@@ -361,16 +382,30 @@ check('no multibox: a death stops it as before', stops === 4, stops);
       get offsetWidth() { return el._rect.width; },
       get offsetHeight() { return el._rect.height; },
       getBoundingClientRect() {
+        if (el.id === 'lm-mb-mobile-picker') {
+          const mCols = /repeat\((\d+)/.exec(el.style.gridTemplateColumns || '');
+          const cols = mCols ? Math.max(1, Number(mCols[1])) : 3;
+          const vis = el.children.filter((c) => !c.hidden).length;
+          const rows = Math.max(1, Math.ceil(Math.max(1, vis) / cols));
+          const w = cols * 44 + (cols - 1) * 8 + 14;
+          const h = rows * 44 + (rows - 1) * 8 + 14;
+          const x = parseFloat(el.style.left) || 0;
+          const y = parseFloat(el.style.top) || 0;
+          return { left: x, top: y, right: x + w, bottom: y + h, width: w, height: h };
+        }
         if (el.parentNode && el.parentNode.id === 'lm-mb-mobile-picker') {
-          const idx = el.parentNode.children.indexOf(el);
-          const x = (parseFloat(el.parentNode.style.left) || 0) + 7 + (idx % 3) * 52;
-          const y = (parseFloat(el.parentNode.style.top) || 0) + 6 + Math.floor(idx / 3) * 50;
+          const mCols = /repeat\((\d+)/.exec(el.parentNode.style.gridTemplateColumns || '');
+          const cols = mCols ? Math.max(1, Number(mCols[1])) : 3;
+          const visIdx = el.parentNode.children.filter((c) => !c.hidden).indexOf(el);
+          const idx = visIdx >= 0 ? visIdx : el.parentNode.children.indexOf(el);
+          const x = (parseFloat(el.parentNode.style.left) || 0) + 7 + (idx % cols) * 52;
+          const y = (parseFloat(el.parentNode.style.top) || 0) + 7 + Math.floor(idx / cols) * 52;
           return { left: x, top: y, right: x + 44, bottom: y + 44, width: 44, height: 44 };
         }
         return Object.assign({}, el._rect);
       },
       getClientRects() { return (el.hidden || el.style.visibility === 'hidden' || el.style.display === 'none') ? [] : [el.getBoundingClientRect()]; },
-      focus() { }
+      focus() { mctx._focusedEl = el; }
     };
     el.style = makeStyle(el);
     return el;
@@ -395,14 +430,16 @@ check('no multibox: a death stops it as before', stops === 4, stops);
       for (const fn of (docListeners[type] || [])) fn(e);
     }
   };
+  mctx.sp.classList = makeClassList();
   mctx.mk = (tag) => makeEl(tag);
-  mctx.getComputedStyle = () => ({ getPropertyValue() { return '0px'; } });
+  mctx.getComputedStyle = (el) => Object.assign({ getPropertyValue() { return '0px'; } }, (el && el._computedStyle) || {});
   mctx.bEd = makeEl('button', { left: 780, top: 8, width: 32, height: 32, right: 812, bottom: 40 });
-  mctx.joyZone = makeEl('div', { left: 20, top: 200, width: 140, height: 140, right: 160, bottom: 340 });
-  mctx.bFeed = makeEl('button', { left: 740, top: 260, width: 64, height: 64, right: 804, bottom: 324 });
-  mctx.bSplit = makeEl('button', { left: 660, top: 260, width: 64, height: 64, right: 724, bottom: 324 });
-  mctx.bDbl = makeEl('button', { left: 660, top: 200, width: 44, height: 44, right: 704, bottom: 244 });
-  mctx.b16 = makeEl('button', { left: 716, top: 200, width: 44, height: 44, right: 760, bottom: 244 });
+  mctx.joyZone = { l: 20, t: 200, r: 160, b: 340 };
+  mctx.bFeed = makeEl('button', { left: 740, top: 320, width: 64, height: 64, right: 804, bottom: 384 });
+  mctx.bSplit = makeEl('button', { left: 660, top: 320, width: 64, height: 64, right: 724, bottom: 384 });
+  mctx.bDbl = makeEl('button', { left: 660, top: 260, width: 44, height: 44, right: 704, bottom: 304 });
+  mctx.b16 = makeEl('button', { left: 716, top: 260, width: 44, height: 44, right: 760, bottom: 304 });
+  mctx.bCfg = makeEl('div', { left: 60, top: 340, width: 40, height: 40, right: 100, bottom: 380 });
   mctx._manageBtn = makeEl('button');
 
   const mbc = { defaultSettings: null };
@@ -421,7 +458,7 @@ check('no multibox: a death stops it as before', stops === 4, stops);
   };
 
   vm.createContext(mctx);
-  vm.runInContext(mbSrc + '\nbuildMbButton(); this._mb = { bMb: () => bMb, mbFace: () => mbFace, mbPanel: () => mbPanel, syncMbIndicator, syncMbManageBtn, mbPlaceTrigger, mbPlayerNo, mbAttachedCount, mbCancel };', mctx);
+  vm.runInContext(mbSrc + '\nbuildMbButton(); this._mb = { bMb: () => bMb, mbFace: () => mbFace, mbPanel: () => mbPanel, syncMbIndicator, syncMbManageBtn, mbPlaceTrigger, mbPlayerNo, mbAttachedCount, mbCancel, mbElVisible, mbTriggerVisible, mbManageAction, mbOpenSelector, mbSession, mbOverlaps, mbPickerGeometryValid };', mctx);
 
   const bMb = mctx._mb.bMb();
   const face = mctx._mb.mbFace();
@@ -788,11 +825,15 @@ check('no multibox: a death stops it as before', stops === 4, stops);
 
     // Tiny viewport aborts opening instead of clipping offscreen
     const savedW = mctx.innerWidth, savedH = mctx.innerHeight;
+    const savedVvW = mctx.visualViewport.width, savedVvH = mctx.visualViewport.height;
     mctx.innerWidth = 40; mctx.innerHeight = 40;
+    mctx.visualViewport.width = 40; mctx.visualViewport.height = 40;
     fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 48 }, bPt())] });
     tick(310);
     const abortedTiny = isClosed();
+    fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 48 }, bPt())] });
     mctx.innerWidth = savedW; mctx.innerHeight = savedH;
+    mctx.visualViewport.width = savedVvW; mctx.visualViewport.height = savedVvH;
     mctx.document.getElementById = origGetById;
     check('MB-M17: panel lays out dynamically (' + colsUsed + ') and aborts on tiny viewport', /^repeat\([1-3],44px\)$/.test(colsUsed) && abortedTiny, colsUsed);
 
@@ -804,6 +845,300 @@ check('no multibox: a death stops it as before', stops === 4, stops);
     mctx.document.body.classList.remove('lm-ed-on');
     mctx._mb.mbPlaceTrigger();
     check('0e5b88252/MB-M17: mbPlaceTrigger leaves bMb visibility untouched while editor is open', keptHiddenInEditor);
+
+    // #79 picker combat-safe 3->2->1 layout matrix, ph=+14 height, decorative HUD pass-1 relaxation & joystick avoidance
+    {
+      const panel = mctx._mb.mbPanel();
+      const origGetById = mctx.document.getElementById;
+      const savedJoy = mctx.joyZone;
+      const savedW = mctx.innerWidth, savedH = mctx.innerHeight;
+      const savedVvW = mctx.visualViewport.width, savedVvH = mctx.visualViewport.height;
+      const savedFeed = Object.assign({}, mctx.bFeed._rect);
+      const savedSplit = Object.assign({}, mctx.bSplit._rect);
+      const savedDbl = Object.assign({}, mctx.bDbl._rect);
+      const saved16 = Object.assign({}, mctx.b16._rect);
+      const setBox = (el, l, t, w, h) => { el._rect = { left: l, top: t, right: l + w, bottom: t + h, width: w, height: h }; };
+      const placeBMb = (l, t) => {
+        bMb.style.left = l + 'px'; bMb.style.top = t + 'px';
+        bMb._rect = { left: l, top: t, right: l + 48, bottom: t + 48, width: 48, height: 48 };
+      };
+      const overlapsCombat = (pr) => [mctx.bSplit, mctx.bFeed, mctx.bDbl, mctx.b16].some((el) =>
+        mctx._mb.mbOverlaps(pr, el.getBoundingClientRect(), 4)) ||
+        (mctx.joyZone && mctx._mb.mbOverlaps(pr, { left: mctx.joyZone.l, top: mctx.joyZone.t, right: mctx.joyZone.r, bottom: mctx.joyZone.b }, 4));
+
+      // ph height estimate uses +14 (2 rows = 2*44 + 8 + 14 = 110; viewport 120px high has inner height 108px -> aborts!)
+      setReg([[1, u1], [2, u2], [3, u3], [4, u4]], 1);
+      mctx.innerWidth = 400; mctx.innerHeight = 120;
+      mctx.visualViewport.width = 400; mctx.visualViewport.height = 120;
+      setBox(mctx.bFeed, 340, 60, 48, 48); setBox(mctx.bSplit, 280, 60, 48, 48);
+      setBox(mctx.bDbl, 280, 10, 40, 40); setBox(mctx.b16, 340, 10, 40, 40);
+      mctx.joyZone = { l: 0, t: 0, r: 40, b: 120 };
+      placeBMb(180, 62);
+      // 4 chips with 3-col (rows=2 -> ph=110 > 108), 2-col (ph=110 > 108), 1-col (ph=214 > 108) must NOT fit inside 108px
+      const abortedPh14 = !mctx._mb.mbOpenSelector(mctx._mb.mbSession()) && isClosed();
+      mctx._mb.mbCancel();
+
+      // 3->2->1 combat-safe matrix on 844x390 with 3 players
+      setReg([[1, u1], [2, u2], [3, u3]], 1);
+      mctx.innerWidth = savedW; mctx.innerHeight = savedH;
+      mctx.visualViewport.width = savedVvW; mctx.visualViewport.height = savedVvH;
+      // Corridor 120px wide (500..620) around anchor (536, 330): 3-col (162) overlaps joyZone/bSplit, 2-col (110) fits!
+      // Block below/sides with bDbl/b16/bFeed so only above/left/right in corridor is tested
+      mctx.joyZone = { l: 0, t: 0, r: 498, b: 390 };
+      setBox(mctx.bSplit, 622, 100, 60, 280);
+      setBox(mctx.bFeed, 690, 100, 60, 280);
+      setBox(mctx.bDbl, 622, 10, 44, 44);
+      setBox(mctx.b16, 680, 10, 44, 44);
+      placeBMb(536, 330);
+      const open2 = mctx._mb.mbOpenSelector(mctx._mb.mbSession());
+      const cols2 = panel.style.gridTemplateColumns, rect2 = panel.getBoundingClientRect();
+      mctx._mb.mbCancel();
+
+      // Narrow corridor 70px wide (500..570): 3-col (162) and 2-col (110) blocked by joyZone + bSplit, 1-col (58x162) fits!
+      setBox(mctx.bSplit, 570, 100, 60, 280);
+      placeBMb(508, 330);
+      const open1 = mctx._mb.mbOpenSelector(mctx._mb.mbSession());
+      const cols1 = panel.style.gridTemplateColumns, rect1 = panel.getBoundingClientRect();
+      mctx._mb.mbCancel();
+
+      // Decorative HUD blocks pass 0; pass 1 relaxes decorative HUD while STILL avoiding combat controls & joyZone
+      const lbHud = makeEl('div', { left: 480, top: 0, right: 844, bottom: 390, width: 364, height: 390 });
+      mctx.document.getElementById = (id) => (id === 'leaderboard-hud' ? lbHud : origGetById(id));
+      const openPass1Hud = mctx._mb.mbOpenSelector(mctx._mb.mbSession());
+      const colsPass1 = panel.style.gridTemplateColumns, rectPass1 = panel.getBoundingClientRect();
+      // Tapping chip while stationary pass-1 decorative HUD overlaps must still succeed
+      const p3c = panel.children[2].getBoundingClientRect();
+      mctx.application.multiboxSwapped = [];
+      fire(panel.children[2], 'touchstart', { changedTouches: [{ identifier: 511, clientX: p3c.left + 4, clientY: p3c.top + 4 }] });
+      fire(panel.children[2], 'touchend', { changedTouches: [{ identifier: 511, clientX: p3c.left + 4, clientY: p3c.top + 4 }] });
+      const pass1CommitOk = mctx.application.multiboxSwapped.join() === 'slot:3' && isClosed();
+
+      // Combat-control + macro button + joystick total block: pass 1 MUST abort rather than overlap combat controls or joyZone
+      const q1Btn = makeEl('button', { left: 502, top: 100, width: 64, height: 220, right: 566, bottom: 320 });
+      mctx._extraControls = { q1: q1Btn };
+      const abortedCombatBlock = !mctx._mb.mbOpenSelector(mctx._mb.mbSession()) && isClosed();
+      mctx._extraControls = null;
+      mctx.document.getElementById = origGetById;
+
+      // Held joystick avoidance when joyZone is null & fixedJoystick is false
+      mctx.joyZone = null;
+      mctx.jId = 7; mctx.org = { x: 536, y: 200 }; mctx.JR = 55;
+      setBox(mctx.bSplit, 570, 100, 60, 280);
+      setBox(mctx.bFeed, 430, 100, 60, 280);
+      const abortedHeldJoy = !mctx._mb.mbOpenSelector(mctx._mb.mbSession()) && isClosed();
+      mctx.jId = null;
+
+      // mbPickerGeometryValid rejects viewport shrinkage and moved combat/HUD obstacles
+      mctx.joyZone = { l: 20, t: 200, r: 160, b: 340 };
+      mctx.bFeed._rect = savedFeed; mctx.bSplit._rect = savedSplit; mctx.bDbl._rect = savedDbl; mctx.b16._rect = saved16;
+      mctx._mb.mbPlaceTrigger();
+      mctx._mb.mbOpenSelector(mctx._mb.mbSession());
+      const openPr = panel.getBoundingClientRect();
+      mctx.innerWidth = Math.floor(openPr.right) - 20;
+      mctx.visualViewport.width = mctx.innerWidth;
+      const invalidOnVpShrink = !mctx._mb.mbPickerGeometryValid();
+      mctx.innerWidth = savedW; mctx.visualViewport.width = savedVvW;
+      // Move bSplit onto open picker -> invalid!
+      mctx.bSplit._rect = { left: openPr.left + 4, top: openPr.top + 4, right: openPr.left + 68, bottom: openPr.top + 68, width: 64, height: 64 };
+      const invalidOnMovedCombat = !mctx._mb.mbPickerGeometryValid();
+      mctx.bSplit._rect = savedSplit;
+      // Move minimap-hud onto open picker (opened via pass 0) -> invalid!
+      const movedMm = makeEl('div', { left: openPr.left, top: openPr.top, right: openPr.left + 80, bottom: openPr.top + 80, width: 80, height: 80 });
+      mctx.document.getElementById = (id) => (id === 'minimap-hud' ? movedMm : origGetById(id));
+      const invalidOnMovedHud = !mctx._mb.mbPickerGeometryValid();
+      mctx.document.getElementById = origGetById;
+      mctx._mb.mbCancel();
+
+      mctx.joyZone = savedJoy;
+      mctx._mb.mbPlaceTrigger();
+      check('#79 picker ph=+14, combat-safe 3->2->1 layout matrix, pass-1 HUD relaxation, joystick avoidance & moved obstacle/viewport guard',
+        abortedPh14 && open2 && cols2 === 'repeat(2,44px)' && !overlapsCombat(rect2) &&
+        open1 && cols1 === 'repeat(1,44px)' && !overlapsCombat(rect1) &&
+        openPass1Hud && colsPass1 === 'repeat(1,44px)' && !overlapsCombat(rectPass1) && pass1CommitOk &&
+        abortedCombatBlock && abortedHeldJoy && invalidOnVpShrink && invalidOnMovedCombat && invalidOnMovedHud,
+        JSON.stringify({ abortedPh14, cols2, cols1, colsPass1, pass1CommitOk, abortedCombatBlock, abortedHeldJoy, invalidOnVpShrink, invalidOnMovedCombat, invalidOnMovedHud }));
+    }
+
+    // #79 visualViewport / window resize mbCancel() (real handlers from LMmobile.js)
+    {
+      const winResizeSrc = cutIn(mob, "        window.addEventListener('resize', function () {", "        canvas.addEventListener('touchstart'", 'LMmobile.js');
+      const vvSrc = cutIn(mob, "        if ('visualViewport' in window && window.visualViewport) {", '        /* ═══', 'LMmobile.js');
+      vm.runInContext('var asp = 1, jId = null, pOn = false; function jHide() {} function debouncedReposition() {}\n' +
+        winResizeSrc + '\n' + vvSrc, mctx);
+      setReg([[1, u1], [2, u2], [3, u3]], 1);
+      mctx._mb.mbPlaceTrigger();
+      // 1. window resize cancels pending hold
+      mctx.application.multiboxSwapped = [];
+      fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 601 }, bPt())] });
+      mctx._fireWin('resize');
+      tick(350);
+      fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 601 }, bPt())] });
+      const winCancelHold = mctx.application.multiboxSwapped.length === 0 && isClosed();
+      // 2. window resize cancels open picker
+      fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 602 }, bPt())] });
+      tick(310);
+      const openBeforeWin = !isClosed();
+      mctx._fireWin('resize');
+      const winCancelOpen = openBeforeWin && isClosed();
+      // 3. visualViewport resize & scroll cancel real open picker & real pending hold
+      fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 603 }, bPt())] });
+      tick(310);
+      const openBeforeVv = !isClosed();
+      mctx.visualViewport._fire('resize');
+      const vvResizeCancel = openBeforeVv && isClosed();
+      fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 604 }, bPt())] });
+      mctx.visualViewport._fire('scroll');
+      tick(350);
+      fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 604 }, bPt())] });
+      const vvScrollCancel = isClosed() && mctx.application.multiboxSwapped.length === 0;
+      check('#79 window resize and visualViewport resize/scroll call mbCancel() on open picker & pending hold',
+        winCancelHold && winCancelOpen && vvResizeCancel && vvScrollCancel,
+        JSON.stringify({ winCancelHold, winCancelOpen, vvResizeCancel, vvScrollCancel }));
+    }
+
+    // #79 gear button (bCfg) cancels active hold; mbManageAction works in main menu while still gated elsewhere
+    {
+      const gearSrc = body(mob, "bCfg.addEventListener('touchstart', function (e) {") + ');';
+      vm.runInContext('var syncMbManageBtn = _mb.syncMbManageBtn; function leftOpacity() { return "0.55"; }\n' + gearSrc, mctx);
+      setReg([[1, u1], [2, u2], [3, u3]], 1);
+      mctx.application.multiboxSwapped = [];
+      mctx.sp.classList.remove('on');
+      fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 610 }, bPt())] });
+      fire(mctx.bCfg, 'touchstart', { changedTouches: [{ identifier: 611, clientX: 70, clientY: 350 }] });
+      tick(350);
+      fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 610 }, bPt())] });
+      const gearCancelledHold = mctx.sp.classList.contains('on') && isClosed() && mctx.application.multiboxSwapped.length === 0;
+      mctx.sp.classList.remove('on');
+
+      // mbManageAction while menu is visible with 1 player ("Enable multibox") calls mbEnable()
+      setReg([[1, u1]], 1);
+      mctx._menu = true;
+      mctx.application.multiboxSwapped = [];
+      mctx._mb.mbManageAction();
+      const menuEnableWorks = mctx.application.multiboxSwapped.join() === 'enable';
+      mctx._menu = false;
+
+      // Still refused when page hidden, Control Editor open, Practice active, or Replay active
+      const refused = [];
+      mctx.application.multiboxSwapped = [];
+      mctx.document.hidden = true; mctx._mb.mbManageAction(); refused.push(mctx.application.multiboxSwapped.length === 0); mctx.document.hidden = false;
+      mctx.document.body.classList.add('lm-ed-on'); mctx._mb.mbManageAction(); refused.push(mctx.application.multiboxSwapped.length === 0); mctx.document.body.classList.remove('lm-ed-on');
+      mctx.LMPractice.on = true; mctx._mb.mbManageAction(); refused.push(mctx.application.multiboxSwapped.length === 0); mctx.LMPractice.on = false;
+      mctx._replay = true; mctx._mb.mbManageAction(); refused.push(mctx.application.multiboxSwapped.length === 0); mctx._replay = false;
+      check('#79 gear button cancels active hold; #lm-mb-manage works in main menu while refusing hidden/editor/practice/replay',
+        gearCancelledHold && menuEnableWorks && refused.every(Boolean),
+        JSON.stringify({ gearCancelledHold, menuEnableWorks, refused }));
+    }
+
+    // #79 layout signature stability on P1<->P2 swap
+    {
+      setReg([[1, u1], [2, u2]], 1);
+      bMb.style.left = '333px';
+      setReg([[1, u1], [2, u2]], 2);
+      const p2Label = face.textContent === 'P2' && bMb.style.left === '333px';
+      setReg([[1, u1], [2, u2]], 1);
+      const p1Label = face.textContent === 'P1' && bMb.style.left === '333px';
+      mctx._mb.mbPlaceTrigger();
+      check('#79 mbLayoutSig stability keeps trigger placement untouched across P1<->P2 swaps', p2Label && p1Label);
+    }
+
+    // #79 mbVisibility='always' roster shrinkage abort
+    {
+      mctx.prefs.mbVisibility = 'always';
+      mctx.prefs.mbMode = 'hold';
+      setReg([[1, u1], [2, u2]], 1);
+      mctx.application.multiboxSwapped = [];
+      fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 620 }, bPt())] });
+      // Shrink from 2 -> 1 mid-hold
+      setReg([[1, u1]], 1);
+      mctx.LMEvents.emit('playerRemoved', { active: false });
+      tick(350);
+      fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 620 }, bPt())] });
+      const shrinkHoldAborted = !bMb.hidden && isClosed() && mctx.application.multiboxSwapped.length === 0;
+
+      // Shrink from 3 -> 2 while picker is open
+      setReg([[1, u1], [2, u2], [3, u3]], 1);
+      fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 621 }, bPt())] });
+      tick(310);
+      const opened3 = !isClosed();
+      setReg([[1, u1], [2, u2]], 1);
+      mctx.LMEvents.emit('playerRemoved', { active: false });
+      const shrinkOpenAborted = opened3 && isClosed();
+      fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 621 }, bPt())] });
+
+      // 1 player hold does not open picker
+      setReg([[1, u1]], 1);
+      fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 622 }, bPt())] });
+      tick(350);
+      const singleNoPicker = !bMb.hidden && isClosed();
+      fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 622 }, bPt())] });
+      mctx.prefs.mbVisibility = 'auto'; mctx.prefs.mbMode = 'auto';
+      check('#79 mbVisibility=always aborts hold/open picker cleanly on roster shrinkage',
+        shrinkHoldAborted && shrinkOpenAborted && singleNoPicker,
+        JSON.stringify({ shrinkHoldAborted, shrinkOpenAborted, singleNoPicker }));
+    }
+
+    // #79 same-occupant _lmLife change preserves short-tap cycle
+    {
+      setReg([[1, u1], [2, u2], [3, u3]], 1);
+      mctx.application.multiboxSwapped = [];
+      fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 630 }, bPt())] });
+      u2._lmLife++;
+      mctx.LMEvents.emit('playerDied', { active: false });
+      u2._lmLife++;
+      mctx.LMEvents.emit('playerSpawned', { active: false });
+      tick(90);
+      fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 630 }, bPt())] });
+      check('#79 same-occupant _lmLife change preserves adaptive short-tap cycle',
+        mctx.application.multiboxSwapped.join() === 'adj:1' && isClosed(), mctx.application.multiboxSwapped.join());
+    }
+
+    // #79 mbElVisible opacity:0 / pointerEvents:none, simultaneous chip touchend, ArrowDown/ArrowUp chip focus
+    {
+      const elVis = makeEl('button');
+      const v0 = mctx._mb.mbElVisible(elVis);
+      elVis.style.opacity = '0'; const vOp0 = mctx._mb.mbElVisible(elVis); elVis.style.opacity = '';
+      elVis.style.pointerEvents = 'none'; const vPeNone = mctx._mb.mbElVisible(elVis); elVis.style.pointerEvents = '';
+      elVis._computedStyle = { opacity: '0' }; const vCsOp0 = mctx._mb.mbElVisible(elVis);
+      elVis._computedStyle = { pointerEvents: 'none' }; const vCsPeNone = mctx._mb.mbElVisible(elVis);
+      elVis._computedStyle = null;
+      // .lm-ed-slot wrapper has CSS pointer-events:none, mbTriggerVisible must remain true; opacity:0 hides it
+      const edSlot = makeEl('div'); edSlot.className = 'lm-ed-slot'; edSlot.classList.add('lm-ed-slot');
+      edSlot._computedStyle = { pointerEvents: 'none' };
+      const prevParent = bMb.parentNode;
+      edSlot.appendChild(bMb);
+      const slotTriggerOk = mctx._mb.mbTriggerVisible();
+      edSlot.style.opacity = '0';
+      const slotOp0Hidden = !mctx._mb.mbTriggerVisible();
+      edSlot.style.opacity = '';
+      prevParent.appendChild(bMb);
+
+      // Simultaneous lift of tracked chip finger + unrelated finger still selects
+      setReg([[1, u1], [2, u2], [3, u3]], 1);
+      mctx.application.multiboxSwapped = [];
+      fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 640 }, bPt())] });
+      tick(310);
+      fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 640 }, bPt())] });
+      const panel = mctx._mb.mbPanel();
+      const r3 = panel.children[2].getBoundingClientRect();
+      fire(panel.children[2], 'touchstart', { changedTouches: [{ identifier: 641, clientX: r3.left + 4, clientY: r3.top + 4 }] });
+      fire(panel.children[2], 'touchend', { changedTouches: [{ identifier: 999, clientX: 5, clientY: 5 }, { identifier: 641, clientX: r3.left + 4, clientY: r3.top + 4 }] });
+      const simChipOk = mctx.application.multiboxSwapped.join() === 'slot:3' && isClosed();
+
+      // ArrowDown and ArrowUp on closed picker open and focus first visible chip
+      mctx._focusedEl = null;
+      fire(bMb, 'keydown', { key: 'ArrowDown' });
+      const arrowDownFocused = !isClosed() && mctx._focusedEl === panel.children[0];
+      mctx._mb.mbCancel();
+      mctx._focusedEl = null;
+      fire(bMb, 'keydown', { key: 'ArrowUp' });
+      const arrowUpFocused = !isClosed() && mctx._focusedEl === panel.children[0];
+      mctx._mb.mbCancel();
+
+      check('#79 mbElVisible opacity/pointerEvents, simultaneous chip touchend & ArrowDown/ArrowUp chip focus',
+        v0 && !vOp0 && !vPeNone && !vCsOp0 && !vCsPeNone && slotTriggerOk && slotOp0Hidden && simChipOk && arrowDownFocused && arrowUpFocused,
+        JSON.stringify({ v0, vOp0, vPeNone, vCsOp0, vCsPeNone, slotTriggerOk, slotOp0Hidden, simChipOk, arrowDownFocused, arrowUpFocused }));
+    }
   }
 }
 

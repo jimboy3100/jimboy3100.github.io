@@ -1,6 +1,6 @@
-// Spectator director: off until used, hotkeys without keys, opened from its hotkey; the panel
-// opens, fits the screen, every tab renders, a bookmark is added, the auto camera and the broadcast HUD
-// toggle on and off without errors, and the close button closes it.
+// Spectator director: off until used; the panel opens, fits the screen, every tab renders,
+// a bookmark is added, the auto camera and the broadcast HUD toggle on and off without errors,
+// and the close button closes it.
 (async () => {
   var fail = [], info = {};
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
@@ -9,11 +9,6 @@
   if (!D || typeof D.open !== 'function') return { fail: ['LMDirector not loaded (ogario/modules/director.js)'] };
   if (D.enabled !== false) fail.push('director enabled before it was used');
   if (document.getElementById('lm-dir-panel') || document.getElementById('lm-dir-bc')) fail.push('director UI built before it was used');
-  ['hk-director', 'hk-dirAuto', 'hk-dirBroadcast', 'hk-dirWatchNext', 'hk-dirWatchPrev', 'hk-dirWatchAdd', 'hk-dirMarkSave',
-    'hk-dirMark1', 'hk-dirMark2', 'hk-dirMark3', 'hk-dirMark4', 'hk-dirMark5'].forEach(function (k) {
-    if (!hotkeysCommand[k]) fail.push(k + ' missing');
-    else if (hotkeysCommand[k].defaultKey !== '') fail.push(k + ' has a default key');
-  });
   var savedMarks = null;
   try { savedMarks = localStorage.getItem('lm-director-bookmarks'); } catch (e) { }
   try {

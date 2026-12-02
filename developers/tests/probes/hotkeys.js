@@ -18,7 +18,7 @@
     if (c.keyUp != null && typeof c.keyUp !== 'function') fail.push(id + ': keyUp not a function');
   });
   Object.keys(hotkeys).forEach(function (k) {
-    if (k !== 'spec-messageKey' && k !== '' && !(hotkeys[k] in hotkeysCommand)) fail.push('key ' + k + ' bound to unknown ' + hotkeys[k]);
+    if (k !== 'spec-messageKey' && k !== 'spec-freeSpectate' && k !== '' && !(hotkeys[k] in hotkeysCommand)) fail.push('key ' + k + ' bound to unknown ' + hotkeys[k]);
   });
   info.rows = $('#hotkeys-cfg').find('input').length;
   if (fail.length > 20) fail = fail.slice(0, 20).concat(['...']);

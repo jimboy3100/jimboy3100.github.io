@@ -934,10 +934,17 @@
             this._lmFitProfiles(n);
             this.saveSettings(profiles, 'ogarioPlayerProfiles');
             var hid = this._lmHiddenSel;
-            if (hid && this.selectedProfile === hid.fp && this.selectedOldProfile === hid.fo && hid.p < n) {
-                this.selectedProfile = hid.p;
-                this.selectedOldProfile = hid.o < n ? hid.o : hid.p;
+            if (hid && (this.selectedProfile !== hid.fp || this.selectedOldProfile !== hid.fo)) {
                 this._lmHiddenSel = hid = null;
+            }
+            if (hid && hid.p < n) {
+                this.selectedProfile = hid.p;
+                if (hid.o < n) {
+                    this.selectedOldProfile = hid.o;
+                    this._lmHiddenSel = hid = null;
+                } else if (!(this.selectedOldProfile >= 0 && this.selectedOldProfile < n && this.selectedOldProfile !== this.selectedProfile)) {
+                    this.selectedOldProfile = hid.p;
+                }
             }
             var sp = this.selectedProfile, so = this.selectedOldProfile;
             if (!(sp >= 0 && sp < n)) this.selectedProfile = /** @type {ProfileId} the first profile */ (0);
@@ -962,6 +969,12 @@
             /* ensureMbSlots (setProfile) compares with these, not with the slots emptied above */
             this._lmMbWas = mbWas;
             try { this.setProfile(); } finally { this._lmMbWas = null; }
+            /* setProfile -> ensureMbSlots may move selectedOldProfile away from a P1 collision
+             * (e.g. 0 === 0 -> 1 or 2); keep the fallback pair aligned so expanding restores hid. */
+            if (this._lmHiddenSel) {
+                this._lmHiddenSel.fp = this.selectedProfile;
+                this._lmHiddenSel.fo = this.selectedOldProfile;
+            }
             if (defaultmapsettings.multiBoxShadow) this.setProfileboxShadow();
             this.profiling();
         },

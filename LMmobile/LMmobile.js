@@ -963,6 +963,7 @@
         var mbLayoutSig = '';
         var mbAnchorRect = /** @type {{ left: number, top: number, right: number, bottom: number } | null} */ (null);
         var mbPanelRect = /** @type {{ left: number, top: number, right: number, bottom: number } | null} */ (null);
+        var mbOpenSoft = /** @type {{ left: number, top: number, right: number, bottom: number }[]} */ ([]);
         var mbListen = false;
         var mbOutsideOn = false;
         var MB_HOLD = 300;
@@ -1067,14 +1068,20 @@
         function mbPractising() {
             return !!(window.LMPractice && window.LMPractice.on);
         }
-        /** @param {HTMLElement | null} el @returns {boolean} */
-        function mbElVisible(el) {
-            if (!el || el.hidden || (el.style && (el.style.visibility === 'hidden' || el.style.display === 'none'))) return false;
+        /** @param {unknown} v @returns {boolean} */
+        function mbZeroOpacity(v) {
+            return v !== undefined && v !== null && String(v).trim() !== '' && Number(v) === 0;
+        }
+        /** @param {HTMLElement | null} el @param {boolean} [ignorePointer] @returns {boolean} */
+        function mbElVisible(el, ignorePointer) {
+            if (!el || el.hidden || (el.style && (el.style.visibility === 'hidden' || el.style.display === 'none' ||
+                mbZeroOpacity(el.style.opacity) || (!ignorePointer && el.style.pointerEvents === 'none')))) return false;
             if (el.getClientRects && el.getClientRects().length === 0) return false;
             if (typeof getComputedStyle === 'function') {
                 try {
                     var cs = getComputedStyle(/** @type {Element} */ (el));
-                    if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+                    if (cs && (cs.display === 'none' || cs.visibility === 'hidden' ||
+                        mbZeroOpacity(cs.opacity) || (!ignorePointer && cs.pointerEvents === 'none'))) return false;
                 } catch (e) { }
             }
             return true;
@@ -1084,8 +1091,9 @@
             var p = bMb ? bMb.parentNode : null;
             while (p && p !== document.body && p !== document.documentElement) {
                 var pel = /** @type {HTMLElement} */ (p);
-                if (pel.hidden || (pel.style && (pel.style.display === 'none' || pel.style.visibility === 'hidden'))) return false;
-                if (pel.classList && pel.classList.contains('lm-ed-slot') && !mbElVisible(pel)) return false;
+                if (pel.hidden || (pel.style && (pel.style.display === 'none' || pel.style.visibility === 'hidden' ||
+                    mbZeroOpacity(pel.style.opacity)))) return false;
+                if (pel.classList && pel.classList.contains('lm-ed-slot') && !mbElVisible(pel, true)) return false;
                 p = p.parentNode;
             }
             return true;
@@ -1121,7 +1129,24 @@
             if (!mbOpen || !bMb || !mbPanel || mbPanel.hidden || !mbCanInteract()) return false;
             if (!mbAnchorRect || !mbPanelRect) return false;
             if (!mbSameRect(bMb.getBoundingClientRect(), mbAnchorRect, 2)) return false;
-            if (mbPanel.getBoundingClientRect && !mbSameRect(mbPanel.getBoundingClientRect(), mbPanelRect, 2)) return false;
+            var pr = mbPanel.getBoundingClientRect ? mbPanel.getBoundingClientRect() : mbPanelRect;
+            if (!pr || !mbSameRect(pr, mbPanelRect, 2)) return false;
+            var v = mbViewport();
+            if (!mbFits(pr, { left: v.left - 2, top: v.top - 2, right: v.right + 2, bottom: v.bottom + 2 })) return false;
+            var H = window._lmMobileHost;
+            var obs = mbCollectObstacles(H ? H.controls() : null, true);
+            for (var i = 0; i < obs.length; i++) {
+                var r = obs[i];
+                if (r.hard) {
+                    if (mbOverlaps(pr, r, 2)) return false;
+                } else if (mbOverlaps(pr, r, 0)) {
+                    var allowed = false;
+                    for (var j = 0; j < mbOpenSoft.length; j++) {
+                        if (mbSameRect(mbOpenSoft[j], r, 2)) { allowed = true; break; }
+                    }
+                    if (!allowed) return false;
+                }
+            }
             return true;
         }
         function mbCanInteract() {
@@ -1165,6 +1190,7 @@
             mbPanelSession = null;
             mbAnchorRect = null;
             mbPanelRect = null;
+            mbOpenSoft.length = 0;
             mbHits.length = 0;
             mbChoices.length = 0;
             mbPick = -1;
@@ -1415,7 +1441,7 @@
                     mbConsume(e);
                     mbChipTap = null;
                     mbSetPick(-1e6, -1e6);
-                    if (!mbOpen || e.changedTouches.length !== 1 || !mbSameSession(ct.session) || !mbPickerGeometryValid()) {
+                    if (!mbOpen || !mbSameSession(ct.session) || !mbPickerGeometryValid()) {
                         mbCloseSelector();
                         return;
                     }
@@ -1478,42 +1504,55 @@
                 el.setAttribute('aria-label', label + ' ' + stText + (pend ? ', ' + T('misc.mobile.mbPending', [k.slot]) : ''));
             }
         }
-        /** @param {{ [k: string]: HTMLElement | null } | null} c @param {boolean} includeHeldJoystick @returns {{ left: number, top: number, right: number, bottom: number }[]} */
+        /** @typedef {{ left: number, top: number, right: number, bottom: number, hard?: boolean }} LmMbObstacle */
+        /** @param {{ [k: string]: HTMLElement | null } | null} c @param {boolean} includeHeldJoystick @returns {LmMbObstacle[]} */
         function mbCollectObstacles(c, includeHeldJoystick) {
-            /** @type {{ left: number, top: number, right: number, bottom: number }[]} */
+            /** @type {LmMbObstacle[]} */
             var obstacles = [];
+            /** @type {HTMLElement[]} */
+            var seenHard = [];
+            /** @param {HTMLElement | null | undefined} el */
+            var addHardEl = function (el) {
+                if (!el || seenHard.indexOf(el) >= 0) return;
+                seenHard.push(el);
+                var r = mbVisibleRect(el);
+                if (r) obstacles.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, hard: true });
+            };
             if (c) Object.keys(c).forEach(function (id) {
                 if (id === 'multibox') return;
-                var r = mbVisibleRect(c[id]);
-                if (r) obstacles.push(r);
+                addHardEl(c[id]);
             });
+            [typeof bSplit !== 'undefined' ? bSplit : null, typeof bFeed !== 'undefined' ? bFeed : null,
+             typeof bDbl !== 'undefined' ? bDbl : null, typeof b16 !== 'undefined' ? b16 : null].forEach(addHardEl);
             ['minimap-hud', 'leaderboard-hud', 'leaderboard-data', 'top5-hud', 'lm-stats', 'lm-mb-roster', 'lm-replay-bar'].forEach(function (id) {
                 var el = document.getElementById(id), r = mbVisibleRect(el);
-                if (r) obstacles.push(r);
+                if (r) obstacles.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, hard: false });
                 if (el && id === 'minimap-hud') {
                     for (var ci = 0; ci < el.children.length; ci++) {
                         var kd = /** @type {HTMLElement} */ (el.children[ci]);
                         if (!kd.classList.contains('hud')) continue;
                         var kr = mbVisibleRect(kd);
-                        if (kr) obstacles.push(kr);
+                        if (kr) obstacles.push({ left: kr.left, top: kr.top, right: kr.right, bottom: kr.bottom, hard: false });
                     }
                 }
             });
-            if (joyZone) obstacles.push({ left: joyZone.l, top: joyZone.t, right: joyZone.r, bottom: joyZone.b });
-            else if (prefs.fixedJoystick) {
+            if (joyZone && isFinite(joyZone.l) && isFinite(joyZone.t) && isFinite(joyZone.r) && isFinite(joyZone.b) &&
+                joyZone.r > joyZone.l && joyZone.b > joyZone.t) {
+                obstacles.push({ left: joyZone.l, top: joyZone.t, right: joyZone.r, bottom: joyZone.b, hard: true });
+            } else if (prefs.fixedJoystick) {
                 var fx = window.innerWidth * 0.2, fy = window.innerHeight * 0.7, fr = (JR || 55) + 10;
-                obstacles.push({ left: fx - fr, top: fy - fr, right: fx + fr, bottom: fy + fr });
+                obstacles.push({ left: fx - fr, top: fy - fr, right: fx + fr, bottom: fy + fr, hard: true });
             } else if (includeHeldJoystick && typeof jId !== 'undefined' && jId !== null && typeof org !== 'undefined' && org) {
                 var jr = (JR || 55) + 10;
-                obstacles.push({ left: org.x - jr, top: org.y - jr, right: org.x + jr, bottom: org.y + jr });
+                obstacles.push({ left: org.x - jr, top: org.y - jr, right: org.x + jr, bottom: org.y + jr, hard: true });
             }
             return obstacles;
         }
-        /** @param {number} cols @param {number} count @param {{ left: number, top: number, right: number, bottom: number }} v @param {{ left: number, top: number, right: number, bottom: number }} a @param {{ left: number, top: number, right: number, bottom: number }[]} obstacles @param {boolean} allowSoftOverlap */
+        /** @param {number} cols @param {number} count @param {{ left: number, top: number, right: number, bottom: number }} v @param {{ left: number, top: number, right: number, bottom: number }} a @param {LmMbObstacle[]} obstacles @param {boolean} allowSoftOverlap */
         function mbFindPickerRect(cols, count, v, a, obstacles, allowSoftOverlap) {
             var rows = Math.max(1, Math.ceil(count / cols));
             var pw = cols * 44 + (cols - 1) * 8 + 14;
-            var ph = rows * 44 + (rows - 1) * 8 + 12;
+            var ph = rows * 44 + (rows - 1) * 8 + 14;
             var g = 8;
             if (pw > v.right - v.left || ph > v.bottom - v.top) return null;
             /** @param {number} x */
@@ -1537,7 +1576,7 @@
             for (var i = 0; i < cand.length; i++) {
                 var q = cand[i];
                 if (!mbFits(q, v) || mbOverlaps(q, a, 2)) continue;
-                if (!allowSoftOverlap && obstacles.some(function (r) { return mbOverlaps(q, r, 4); })) continue;
+                if (obstacles.some(function (r) { return (!allowSoftOverlap || r.hard) && mbOverlaps(q, r, 4); })) continue;
                 return q;
             }
             return null;
@@ -1584,6 +1623,16 @@
             }
             mbAnchorRect = bMb.getBoundingClientRect();
             mbPanelRect = mbPanel.getBoundingClientRect ? mbPanel.getBoundingClientRect() : null;
+            mbOpenSoft.length = 0;
+            if (mbPanelRect) {
+                var H0 = window._lmMobileHost;
+                var obs0 = mbCollectObstacles(H0 ? H0.controls() : null, true);
+                for (var oi = 0; oi < obs0.length; oi++) {
+                    if (!obs0[oi].hard && mbOverlaps(mbPanelRect, obs0[oi], 0)) {
+                        mbOpenSoft.push({ left: obs0[oi].left, top: obs0[oi].top, right: obs0[oi].right, bottom: obs0[oi].bottom });
+                    }
+                }
+            }
             mbHits.length = 0;
             for (var i = 0; i < mbChoices.length; i++) mbHits.push(mbPanel.children[i].getBoundingClientRect());
             bMb.setAttribute('aria-expanded', 'true');
@@ -1663,7 +1712,6 @@
             sp.classList.remove('on');
             rootL.style.opacity = leftOpacity();
             if (document.hidden ||
-                (typeof isMenuVisible === 'function' && isMenuVisible()) ||
                 (typeof chatOn !== 'undefined' && chatOn) ||
                 (typeof mbEditorOpen === 'function' && mbEditorOpen()) ||
                 (typeof replayBarShown === 'function' && replayBarShown()) ||
@@ -1782,7 +1830,12 @@
                     if (!mbCanInteract()) return;
                     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !mbOpen) {
                         mbConsume(e);
-                        mbOpenSelector(mbSession());
+                        if (mbOpenSelector(mbSession()) && mbPanel) {
+                            for (var fi = 0; fi < mbPanel.children.length; fi++) {
+                                var ch = /** @type {HTMLElement} */ (mbPanel.children[fi]);
+                                if (mbElVisible(ch) && typeof ch.focus === 'function') { ch.focus(); break; }
+                            }
+                        }
                     } else if (e.key === 'Escape' && mbOpen) {
                         mbConsume(e);
                         mbCancel();
@@ -2634,6 +2687,7 @@
             /* rotated with the thumb down: the old centre is in the other orientation's
              * coordinates (the cell jumped to a wrong direction) - start again on the next touch */
             if (jId !== null) { jId = null; jHide(); }
+            if (typeof mbCancel === 'function') mbCancel();
             mbClearAim();
             pOn = false;
         });

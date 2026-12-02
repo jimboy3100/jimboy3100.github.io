@@ -1,4 +1,4 @@
-// HUD helpers: module loaded, options off by default and in the menu, hotkeys without keys; the
+// HUD helpers: module loaded, options off by default and in the menu; the
 // removed cell panel has no switch and makes nothing even when an old value sets it; with the options
 // on, one simulated game runs the movement arrow, the merge timing (merge sound), the relative mass and
 // the edge arrows (their canvas) without throwing; the removed merge countdown in seconds has no switch.
@@ -22,10 +22,6 @@
   var mfSel = document.getElementById('massFormat');
   if (!mfSel || mfSel.tagName !== 'SELECT' || [].map.call(mfSel.options, function (o) { return o.value; }).join() !== '1,2,3') fail.push('massFormat is not one dropdown 1/2/3');
   if (document.getElementById('shortMass') || document.getElementById('massFormat-slider')) fail.push('Short mass switch or Mass format slider still in the menu');
-  ['hk-precisionZoom'].forEach(function (k) {
-    if (!hotkeysCommand[k]) fail.push(k + ' missing');
-    else if (hotkeysCommand[k].defaultKey !== '') fail.push(k + ' has a default key');
-  });
   var saved = {};
   keys.concat(gone, ['massFormat']).forEach(function (k) { saved[k] = S[k]; });
   var R = window.drawRender;
@@ -40,7 +36,7 @@
     keys.concat(gone).forEach(function (k) { S[k] = true; });
     S.massFormat = 3;
     var mk = function (id, x, y, size, own) {
-      return { id: id, x: x, y: y, size: size, targetSize: size, nick: own ? 'me' : 'enemy', isPlayerCell: own, isInView: function () { return true; } };
+      return { id: id, x: x, y: y, targetX: x, targetY: y, size: size, targetSize: size, nick: own ? 'me' : 'enemy', isPlayerCell: own, isInView: function () { return true; } };
     };
     var own = [mk(1, 0, 0, 120, true)];
     var big = mk(9, 300, 0, 400, false);

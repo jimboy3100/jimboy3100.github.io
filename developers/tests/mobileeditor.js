@@ -132,7 +132,7 @@ check('key', E.KEY === 'lm-mobile-layouts');
     check('multibox default 48x48 entryRect keeps >= 44px hitbox', near(mbRect.w, 48) && near(mbRect.h, 48));
     check('PRESETS absent without host, or compact s=1 when present', !E.PRESETS || E.PRESETS.some(p => p.id === 'multibox' && p.landscape.controls.multibox.s === 1 && p.portrait.controls.multibox.s === 1));
     check('custom tiny multibox hitbox still triggers overlap warning against adjacent target', P.findOverlaps([
-        { id: 'multibox', x: 100, y: 100, w: 20, h: 20, round: true },
+        { id: 'multibox', x: 100, y: 100, w: 20, h: 20, round: false },
         { id: 'split', x: 112, y: 70, w: 80, h: 80, round: true }
     ], 2).length === 1);
 }

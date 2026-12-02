@@ -290,6 +290,14 @@ check('beyond the knob travel every curve is at full distance', Math.abs(c[0] - 
   tick(120);
   c.LMPractice = null;
   check('MB-M16: Practice open before delayed stop fires suppresses mouseAtCell', stopLog.length === 0);
+
+  /* #79 / MB-M16: releaseActions cancels armed delayed stop when chat opens and closes quickly (<120ms) */
+  if (typeof c.releaseActions === 'function') {
+    armDelayedStop();
+    c.releaseActions();
+    tick(120);
+    check('MB-M16: releaseActions clears pending stopOnRelease timer without dropping steering', stopLog.length === 0);
+  }
 }
 
 console.log(fail ? fail + ' FAILED' : 'all phone joystick checks passed');
