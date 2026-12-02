@@ -90,6 +90,40 @@ check('LG-1: getLeagueTierFromName reads the configured tier (any case, _league 
         ran && w._lmLeaguesResetAt === 0 && w._leagueCurrentUserIdentity === null, String(w._lmLeaguesResetAt));
 }
 
+/* Deferred provider cleanup belongs to the identity that was reset. */
+{
+    const src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
+    const a = src.indexOf('        var resetMaster = window.master;');
+    const b = src.indexOf('        /* The previous account', a);
+    if (a < 0 || b < 0) throw new Error('provider cleanup source not found');
+    const run = new Function('window', 'setTimeout', src.slice(a, b));
+    const make = () => ({
+        master: { authGeneration: 3, context: 'facebook', accessToken: 'fixture-a', token: 'fixture-token' },
+        facebookUser: { id: 'old-fixture' }, fbLoggedIn: true, loggedIn: false, _lwAuth: { attemptId: 2 }
+    });
+    let w = make(), callback;
+    const arm = fn => { callback = fn; };
+    run(w, arm); callback();
+    check('provider cleanup: unchanged old identity is cleared',
+        w.master.context === null && w.master.accessToken === null && w.master.token === null && w.facebookUser === null && w.fbLoggedIn === false);
+    w = make(); run(w, arm);
+    w.master.authGeneration++; w.master.context = ''; w.master.accessToken = null; w.facebookUser = null;
+    callback();
+    check('provider cleanup: ordinary synchronous master logout remains compatible',
+        w.master.context === null && w.master.accessToken === null && w.master.token === null && w.fbLoggedIn === false);
+    w = make(); run(w, arm);
+    w.master.authGeneration++; w.master.context = 'google'; w.master.accessToken = 'fixture-b';
+    callback();
+    check('provider cleanup: newer master login retains its identity and token',
+        w.master.context === 'google' && w.master.accessToken === 'fixture-b');
+    w = make(); run(w, arm); w._lwAuth.attemptId++; callback();
+    check('provider cleanup: newer website auth attempt invalidates old cleanup', w.master.accessToken === 'fixture-a');
+    w = make(); run(w, arm);
+    w.master = { context: 'google', accessToken: 'replacement-fixture' };
+    callback();
+    check('provider cleanup: replacement master object is untouched', w.master.accessToken === 'replacement-fixture');
+}
+
 /* A queued request belongs to the account and connection which created it. */
 {
     let next = 0;

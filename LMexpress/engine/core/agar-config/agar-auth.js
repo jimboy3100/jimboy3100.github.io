@@ -159,7 +159,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
     /** @param {number} attemptId @param {number} [ms] */
     window._lwArmLoginTimeout = function (attemptId, ms) {
         if (_lwAuthAsync.loginTimeout) clearTimeout(_lwAuthAsync.loginTimeout);
-        _lwAuthAsync.loginTimeout = setTimeout(function () {
+        var loginTimer = setTimeout(function () {
+            if (_lwAuthAsync.loginTimeout !== loginTimer) return;
             _lwAuthAsync.loginTimeout = null;
             if (window._lwAuth &&
                 window._lwAuth.attemptId === attemptId &&
@@ -171,6 +172,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 window._lwShowLoginFailure(_lwGateNow === 'skip' ? 'not expanding land' : 'timed out');
             }
         }, ms || 20000);
+        _lwAuthAsync.loginTimeout = loginTimer;
     };
     /* Initialize on page load */
     window._lwResetAuthState();
@@ -191,9 +193,19 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         var attempts = 0;
         var maxAttempts = 10;
         if (_lwAuthAsync.retryTimers[key]) clearTimeout(_lwAuthAsync.retryTimers[key]);
+        delete _lwAuthAsync.retryTimers[key];
 
-        var attemptSend = function () {
-            delete _lwAuthAsync.retryTimers[key];
+        /** @param {number} delay */
+        function schedule(delay) {
+            var timer = setTimeout(function () {
+                if (_lwAuthAsync.retryTimers[key] !== timer) return;
+                delete _lwAuthAsync.retryTimers[key];
+                attemptSend();
+            }, delay);
+            _lwAuthAsync.retryTimers[key] = timer;
+        }
+
+        function attemptSend() {
             var current = window._lwAuth;
             if (!current || current.attemptId !== attemptId || current.provider !== provider) return;
             if (current.state !== 'logged_in' && !window._lwIsCurrentAuthAttempt(attemptId, provider)) return;
@@ -206,11 +218,11 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 }
                 return;
             }
-            _lwAuthAsync.retryTimers[key] = setTimeout(attemptSend, 1000);
-        };
+            schedule(1000);
+        }
 
         if (initialDelay > 0) {
-            _lwAuthAsync.retryTimers[key] = setTimeout(attemptSend, initialDelay);
+            schedule(initialDelay);
         } else {
             attemptSend();
         }
@@ -822,27 +834,36 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
          * synchronous logout chain finishes, but before the delayed 500 ms
          * cross-domain continuation opens the destination connection.
          */
+        var resetMaster = window.master;
+        var resetAuthGeneration = resetMaster && resetMaster.authGeneration;
+        var resetContext = resetMaster && resetMaster.context;
+        var resetAccessToken = resetMaster && resetMaster.accessToken;
+        var resetToken = resetMaster && resetMaster.token;
+        var resetFacebookUser = window.facebookUser;
+        var resetAttemptId = window._lwAuth && window._lwAuth.attemptId;
         setTimeout(function () {
-            if (window.master) {
-                if ('context' in window.master) {
-                    window.master.context = null;
+            if (window.loggedIn || window.master !== resetMaster ||
+                (window._lwAuth && window._lwAuth.attemptId !== resetAttemptId)) return;
+            if (resetMaster) {
+                var generation = resetMaster.authGeneration;
+                /* master.logout() advances authGeneration once and clears context
+                 * and accessToken. A subsequent login must own its own identity. */
+                if (generation !== resetAuthGeneration &&
+                    !(typeof resetAuthGeneration === 'number' && generation === resetAuthGeneration + 1 &&
+                      !resetMaster.context && !resetMaster.accessToken)) return;
+                if ('context' in resetMaster && (resetMaster.context === resetContext || !resetMaster.context)) {
+                    resetMaster.context = null;
                 }
-
-                if ('accessToken' in window.master) {
-                    window.master.accessToken = null;
+                if ('accessToken' in resetMaster && resetMaster.accessToken === resetAccessToken) {
+                    resetMaster.accessToken = null;
                 }
-
-                if ('token' in window.master) {
-                    window.master.token = null;
+                if ('token' in resetMaster && resetMaster.token === resetToken) {
+                    resetMaster.token = null;
                 }
             }
-
-            if ('facebookUser' in window) {
+            if ('facebookUser' in window && (window.facebookUser === resetFacebookUser || window.facebookUser == null)) {
                 window.facebookUser = null;
-            }
-
-            if ('fbLoggedIn' in window) {
-                window.fbLoggedIn = false;
+                if ('fbLoggedIn' in window) window.fbLoggedIn = false;
             }
         }, 0);
 
@@ -1502,29 +1523,33 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 var pollCount = 0;
                 stopDiscordPolling();
                 /* Bounded fallback for callback pages that can only write localStorage. */
-                _lwAuthAsync.discordPoll = setInterval(function () {
+                var pollTimer = setInterval(function () {
+                    if (_lwAuthAsync.discordPoll !== pollTimer) return;
+                    var auth = window._lwAuth;
+                    if (!auth || auth.attemptId !== attemptId || auth.provider !== 'discord' || auth.state !== 'waiting_oauth') {
+                        stopDiscordPolling();
+                        return;
+                    }
                     pollCount++;
                     var storedUser = readStoredDiscordUser();
                     if (storedUser && acceptDiscordUser(storedUser, 'localStorage')) return;
 
-                    var auth = window._lwAuth;
-                    if (!auth || auth.attemptId !== attemptId || auth.state === 'waiting_server' || auth.state === 'logged_in') {
-                        stopDiscordPolling();
-                        return;
-                    }
-
                     /* popup: not null (a blocked popup returned above) */
                     if (/** @type {Window} */ (popup).closed || pollCount >= 300) {
                         stopDiscordPolling();
-                        _lwAuthAsync.discordFinalCheck = setTimeout(function () {
+                        var finalTimer = setTimeout(function () {
+                            if (_lwAuthAsync.discordFinalCheck !== finalTimer) return;
                             _lwAuthAsync.discordFinalCheck = null;
+                            if (!window._lwIsCurrentAuthAttempt(attemptId, 'discord')) return;
                             var finalUser = readStoredDiscordUser();
                             if (!finalUser || !acceptDiscordUser(finalUser, 'popup-close')) {
                                 window._lwFailAuthAttempt(attemptId, 'discord', '[LW Discord] Login did not complete');
                             }
                         }, 500);
+                        _lwAuthAsync.discordFinalCheck = finalTimer;
                     }
                 }, 1000);
+                _lwAuthAsync.discordPoll = pollTimer;
             });
 
             /* Replace the Facebook button with Discord */

@@ -2334,6 +2334,94 @@ pending.push((async function () {
         JSON.stringify({ phConnecting, phHandshakeFail, phPre241, phKeyFail, phPreWorld, phActive, silentNotReset, wuDeferredReset, closeLogOk }));
 })();
 
+/* Auth timer ownership: no real tokens, sockets, providers or network requests. */
+(function () {
+    const auth = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
+    const start = auth.indexOf('    var _lwTabId =');
+    const end = auth.indexOf('    /* Only Expanding Land may get', start);
+    if (start < 0 || end < 0) throw new Error('auth lifecycle source not found');
+    let next = 0, failures = 0, sends = 0;
+    const timers = new Map(), callbacks = new Map();
+    const arm = (fn, delay) => { const id = ++next; timers.set(id, delay); callbacks.set(id, fn); return id; };
+    const clear = id => timers.delete(id);
+    const fire = id => { timers.delete(id); callbacks.get(id)(); };
+    const win = { master: { authGeneration: 1 }, legendmod: { ws: 'local-fixture' } };
+    const store = { removeItem() {} }, log = { log() {}, warn() {}, error() {} };
+    const harness = new Function('window', 'legendmod', 'localStorage', 'sessionStorage', 'console', 'setTimeout', 'clearTimeout', 'clearInterval',
+        auth.slice(start, end) + '\nreturn { schedule: _lwScheduleAuthSocketSend, state: _lwAuthAsync };'
+    )(win, win.legendmod, store, store, log, arm, clear, clear);
+    win._lwShowLoginFailure = () => failures++;
+    let attempt = win._lwBeginLogin('discord');
+    win._lwArmLoginTimeout(attempt, 300000);
+    const first = harness.state.loginTimeout;
+    win._lwArmLoginTimeout(attempt, 20000);
+    const replacement = harness.state.loginTimeout;
+    fire(first);
+    check('auth timeout: superseded popup timer cannot reset same-attempt server wait',
+        failures === 0 && harness.state.loginTimeout === replacement && timers.get(replacement) === 20000);
+    fire(replacement);
+    check('auth timeout: current timer still resets expired attempt exactly once', failures === 1 && win._lwAuth.state === 'idle');
+    attempt = win._lwBeginLogin('discord');
+    const send = () => { sends++; return true; };
+    harness.schedule('fixture', attempt, 'discord', 500, send);
+    const old = harness.state.retryTimers.fixture;
+    harness.schedule('fixture', attempt, 'discord', 500, send);
+    const current = harness.state.retryTimers.fixture;
+    fire(old);
+    check('auth retry: superseded same-key callback cannot send or delete replacement', sends === 0 && harness.state.retryTimers.fixture === current);
+    fire(current);
+    check('auth retry: current same-key callback runs once', sends === 1 && !harness.state.retryTimers.fixture);
+    harness.schedule('fixture', attempt, 'discord', 500, send);
+    const canceled = harness.state.retryTimers.fixture;
+    win._lwCancelAuthAsync();
+    fire(canceled);
+    check('auth retry: canceled callback remains inert even within same auth attempt', sends === 1 && Object.keys(harness.state.retryTimers).length === 0);
+    harness.schedule('discard', attempt, 'discord', 500, send);
+    harness.schedule('keep', attempt, 'discord', 500, send);
+    const discard = harness.state.retryTimers.discard, keep = harness.state.retryTimers.keep;
+    win._lwCancelAuthAsync(['keep']);
+    fire(discard); fire(keep);
+    check('auth retry: selective cancellation preserves only explicitly retained key', sends === 2 && Object.keys(harness.state.retryTimers).length === 0);
+})();
+
+/* Discord fallback polling: retained timer callbacks cannot consume storage
+ * belonging to a newer login. The fixture uses no credentials or provider. */
+(function () {
+    const auth = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
+    const start = auth.indexOf('                var pollCount = 0;');
+    const end = auth.indexOf('                _lwAuthAsync.discordPoll = pollTimer;', start);
+    if (start < 0 || end < 0) throw new Error('Discord polling source not found');
+    const stopStart = auth.indexOf('        function stopDiscordPolling() {');
+    const stopEnd = auth.indexOf('        /** @param {LmDiscordUser}', stopStart);
+    let next = 0, reads = 0, failures = 0;
+    const timers = new Map(), callbacks = new Map();
+    const arm = (fn, delay) => { const id = ++next; timers.set(id, delay); callbacks.set(id, fn); return id; };
+    const clear = id => timers.delete(id);
+    const fire = id => callbacks.get(id)();
+    const state = { discordPoll: null, discordFinalCheck: null };
+    const win = { _lwAuth: { attemptId: 1, provider: 'discord', state: 'waiting_oauth' },
+        _lwIsCurrentAuthAttempt(id, provider) { return this._lwAuth.attemptId === id && this._lwAuth.provider === provider; },
+        _lwFailAuthAttempt() { failures++; } };
+    const startPoll = new Function('window', '_lwAuthAsync', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout',
+        'readStoredDiscordUser', 'acceptDiscordUser', 'attemptId', 'popup',
+        auth.slice(stopStart, stopEnd) + auth.slice(start, end) + ' _lwAuthAsync.discordPoll = pollTimer;'
+    );
+    const run = (id, closed) => startPoll(win, state, arm, clear, arm, clear, () => { reads++; return null; }, () => false, id, { closed });
+    run(1, true); const oldPoll = state.discordPoll;
+    fire(oldPoll); const oldFinal = state.discordFinalCheck;
+    win._lwAuth.attemptId = 2; run(2, false);
+    const newer = state.discordPoll, before = reads;
+    fire(oldPoll); fire(oldFinal);
+    check('Discord poll: stale poll and final check cannot consume newer attempt storage or timer',
+        reads === before && failures === 0 && state.discordPoll === newer && timers.has(newer));
+    win._lwAuth.provider = 'google'; fire(newer);
+    check('Discord poll: provider change stops polling before reading storage', reads === before && state.discordPoll === null);
+    win._lwAuth = { attemptId: 3, provider: 'discord', state: 'waiting_oauth' };
+    run(3, true); fire(state.discordPoll); const final = state.discordFinalCheck;
+    fire(final); fire(final);
+    check('Discord poll: current popup-close final check completes only once', failures === 1 && state.discordFinalCheck === null);
+})();
+
 Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && e.stack)).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);
