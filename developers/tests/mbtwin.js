@@ -1390,6 +1390,89 @@ for (const mode of ['skew','static','competitor','other-competitor','generation'
     if(mode==='competitor')check('#95 competing observation remains represented',drawn(cells)>=2);
     if(keep){check('#95 '+mode+': no appearance or packet mutation',own.skin===''&&own._lmProfileSkin===true&&copy.skin==='diagnostic.png'&&copy.targetX===1000&&copy._lmVX===.6);LM.time=1200;run(cells,1,ctx);check('#95 '+mode+': retained link expires without another packet',!copy.invisible);}
 }
+/* #95: packet-time retention must work between any two current played sources,
+ * without turning passive spectators or stale units into identity evidence. */
+for(const mode of ['p2-p3','p6-p4','main-dead','full-map','passive-copy','closed-copy','old-copy-generation','old-own-generation','lost-own-id','static','competitor-copy','competitor-own','expired','different-account']){
+    const ctx=proven(env(mode==='p6-p4'?5:mode==='full-map'?3:2)),LM=ctx.window.legendmod;
+    Object.assign(LM,{integrity:true,serverType:'agario',play:true,_connectSeq:1,socket:{readyState:1},playerCellIDs:[]});
+    for(const sp of ctx.window.spects)Object.assign(sp,{integrity:true,active:true,socket:{readyState:1},_lmFeedOk:()=>true});
+    const from=mode==='p6-p4'?5:1,to=mode==='p6-p4'?3:2,source=ctx.window.spects[from-1],dest=ctx.window.spects[to-1];
+    const own=adopt(ctx,cell({spectator:to,isPlayerCell:true,isPlayerCellMulti:true,_lmGen:1,_lmSrvName:'shared',size:30,targetSize:30,startSize:30,skin:'',_lmProfileSkin:true,targetX:1000,targetY:1000,updateTime:980,_lmVelocityAt:980,_lmVX:.05}));
+    const copy=cell({spectator:from,_lmGen:1,_lmSrvName:'shared',size:30,targetSize:30,startSize:30,skin:'foreign.png',targetX:1000,targetY:1000,updateTime:980,_lmVelocityAt:980,_lmVX:.05});
+    const cells=[own,copy];LM.time=980;run(cells,1,ctx);
+    check('#95 batch '+mode+' established match',copy.invisible&&copy._lmMbTwin===own);
+    ctx.window.multiboxPlayerEnabled=from;LM.time=1099;copy.updateTime=1000;copy._lmVelocityAt=1000;copy._lmVX=.6;ctx._lmMbPktRev++;
+    if(mode==='main-dead')LM.play=false;
+    if(mode==='full-map'){const tile=ctx.window.spects[2];tile.player=false;tile.active=false;cells.push(cell({spectator:3,_lmGen:1,_lmSrvName:'shared',size:30,targetSize:30,startSize:30,targetX:1000,targetY:1000,updateTime:980,_lmVelocityAt:980,_lmVX:.05}));}
+    if(mode==='passive-copy')source.player=false;
+    if(mode==='closed-copy')source.socket.readyState=3;
+    if(mode==='old-copy-generation')source.connectionGeneration++;
+    if(mode==='old-own-generation')dest.connectionGeneration++;
+    if(mode==='lost-own-id')dest._lmIdSet.delete(own.id);
+    if(mode==='static'){copy._lmVX=own._lmVX=0;copy.targetX=1018;}
+    if(mode==='competitor-copy')cells.push(cell({spectator:from,_lmGen:1,_lmSrvName:'shared',size:30,targetSize:30,x:1005,targetX:1005,targetY:1000}));
+    if(mode==='competitor-own')cells.push(cell({spectator:to,_lmGen:1,_lmSrvName:'shared',size:30,targetSize:30,x:1058,targetX:1058,targetY:1000}));
+    if(mode==='expired')LM.time=1100;
+    if(mode==='different-account'){own.accID=123;copy.accID=456;}
+    run(cells,1,ctx);
+    const keep=['p2-p3','p6-p4','main-dead','full-map'].includes(mode);
+    check('#95 batch '+mode+' '+(keep?'retains packet-supported link':'rejects unsupported link'),keep?copy.invisible&&copy._lmMbTwin===own:copy._lmMbTwin!==own);
+    if(keep)check('#95 batch '+mode+' owner unchanged',!own.invisible&&own.skin===''&&own._lmProfileSkin&&copy.skin==='foreign.png'&&copy.targetX===1000);
+    if(mode==='full-map')check('#95 batch passive tile ordinary match remains functional',cells[2].invisible);
+}
+/* #95: account IDs are negative identity evidence only. They are never used
+ * to discover a match or to replace geometry, names or ownership. */
+for(const mode of ['conflict','unknown','same','legacy','late-conflict','nameless-conflict','tile-conflict']){
+    const ctx=proven(env(1)),LM=ctx.window.legendmod,sp=ctx.window.spects[0];
+    Object.assign(LM,{integrity:true,serverType:mode==='legacy'?'private':'agario',play:true,_connectSeq:1,socket:{readyState:1}});
+    Object.assign(sp,{active:true,integrity:true,socket:{readyState:1},_lmFeedOk:()=>true});
+    const a=cell({spectator:0,_lmGen:1,_lmSrvName:mode==='nameless-conflict'?'':'same-name',x:1000,size:30,targetSize:30,color:'#123456',accID:111});
+    const b=cell({spectator:1,_lmGen:1,_lmSrvName:a._lmSrvName,x:1002,size:30,targetSize:30,color:'#abcdef',accID:['same','late-conflict'].includes(mode)?111:mode==='unknown'?0:222});
+    if(mode==='tile-conflict')sp.player=false;
+    LM.time=1000;run([a,b],1,ctx);
+    if(mode==='late-conflict'){check('#95 batch late identity starts matched',b._lmMbTwin===a&&b.invisible);b.accID=222;ctx._lmMbPktRev++;run([a,b],1,ctx);}
+    const conflict=['conflict','late-conflict','nameless-conflict','tile-conflict'].includes(mode);
+    check('#95 batch account '+mode+' comparator',ctx._lmMbTwinTest(b,a,true,false)===!conflict);
+    check('#95 batch account '+mode+' look identity',ctx._lmMbSameCell(a,b)===!conflict);
+    if(conflict&&mode!=='tile-conflict')check('#95 batch account '+mode+' both bodies remain drawn',drawn([a,b])===2&&b._lmMbTwin!==a&&a._lmMbTwin!==b);
+    if(conflict){a.color='#123456';b.color='#abcdef';ctx.lmMbShareLook(b,a);check('#95 batch account '+mode+' does not share conflicting colours',a.color==='#123456'&&b.color==='#abcdef');}
+    if(mode==='conflict'){
+        ctx._lmMbGridFor(LM);
+        check('#95 batch mirrored-copy search rejects conflicting account',!ctx._lmMbCopyAt(b,b._lmSrvName,30,1000,1000,20,0));
+        const rc=cell({spectator:0,_lmSrvName:a._lmSrvName,x:1000,size:30,targetSize:30,removed:true,_lmMbGoneT:1000,accID:222});a.time=1001;
+        check('#95 batch resent fade search rejects conflicting account',!ctx._lmMbResent(rc));
+        a.removed=true;a._lmEaten=true;a._lmEatenT=LM.time;b._lmMbTwin=a;
+        check('#95 batch contradictory identity cannot prolong eat hold',ctx.lmMultiboxPositionTwin(b)!==a);
+    }
+}
+/* #95: a retired/eaten observation is not a source of new appearance evidence. */
+{
+    const ctx=proven(env(1)), LM=ctx.window.legendmod;
+    const live=cell({spectator:1,_lmSrvName:'shared',color:'#abcdef',_lmMbLookT:100});
+    const dead=cell({spectator:0,_lmSrvName:'shared',color:'#123456',_lmMbLookT:1,removed:true,_lmEaten:true});
+    LM.time=100;run([live],1,ctx);
+    ctx.lmMbShareLook(live,dead);
+    check('#95 eaten representative cannot recolour a living observation',live.color==='#abcdef'&&!live._lmMbLookE);
+}
+/* #95: calibration orientation evidence is not proof of a unique appearance proxy. */
+for(const mode of ['two-main','two-owners','three-owners','unique','account-distinguishes']){
+    const ctx=env(3),LM=ctx.window.legendmod;
+    Object.assign(LM,{mapMinX:-7071,mapMinY:-7071,mapMaxX:7071,mapMaxY:7071,integrity:true,serverType:'agario'});
+    for(const u of ctx.window.spects)Object.assign(u,{_lmFeedOk:()=>false,transformReady:()=>false,_lmOwnCellVote:()=>{}});
+    const owner=adopt(ctx,cell({spectator:1,isPlayerCellMulti:true,x:-5000,y:-900,_lmSrvName:'shared',accID:111}));
+    const main=cell({spectator:0,x:5000,y:-900,_lmSrvName:'shared',accID:111});
+    const cells=[owner,main];
+    if(mode==='two-main'||mode==='account-distinguishes')cells.push(cell({spectator:0,x:5002,y:-900,_lmSrvName:'shared',accID:mode==='two-main'?0:222}));
+    if(mode==='two-owners'||mode==='three-owners')cells.push(adopt(ctx,cell({spectator:2,isPlayerCellMulti:true,x:-5002,y:-900,_lmSrvName:'shared'})));
+    if(mode==='three-owners')cells.push(adopt(ctx,cell({spectator:3,isPlayerCellMulti:true,x:-5004,y:-900,_lmSrvName:'shared'})));
+    const unique=mode==='unique'||mode==='account-distinguishes';
+    for(let i=0;i<2;i++){
+        run(cells,1,ctx);
+        check('#95 mirror '+mode+' appearance attribution '+i,unique?main._lmOwnProxy===owner&&LM._lmMbProxyCells.length===1:!main._lmOwnProxy&&LM._lmMbProxyCells.length===0);
+        check('#95 mirror '+mode+' main remains visible '+i,!main.invisible);
+        cells.reverse();
+    }
+}
 if (failed) {
     console.log(failed + ' check(s) failed');
     process.exit(1);
