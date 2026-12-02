@@ -1,0 +1,496 @@
+/* render-pixi-world.js — the PixiJS renderer: the world under the cells drawn by PixiJS. P1: the
+ * grid (one full-screen quad with the grid GLSL of initGridWebGL, _lmGlslGrid, and the uniform
+ * values of drawWebGLGridShader, _lmGridUniforms) and the food (the instanced SDF pellets of
+ * drawFoodWebGL: the food GLSL _lmGlslFood and the same instances, _lmFoodPrep / _lmFoodFill /
+ * _lmFoodInst, one slot per list as _lmFoodSlot). Both lie under the bridge of #canvas, where
+ * gridGl lies under #canvas. Background, borders, sectors, Expanding Land land and debris: later
+ * phases (Canvas2D on #canvas meanwhile).
+ */
+(function () {
+    var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {}) as DrawRender;
+
+    window._lmMergeDescriptors(drawRender, {
+        /* gridGl is premultiplied and every pass of it (grid, helper rings, food, Expanding Land land
+         * and debris) blends as the main canvas (_lmGlBlend 1: colour SRC_ALPHA / ONE_MINUS_SRC_ALPHA,
+         * alpha ONE / ONE_MINUS_SRC_ALPHA, PixiJS's normal-npm); it has no multisampling. Its layers
+         * lie right above the background and under the sectors and borders of #canvas (the map
+         * layer), drawn straight on the canvas with that blend. A multisampled canvas (the
+         * "Anti-aliasing" setting, glAntialias) gives a pixel the share of its samples a triangle
+         * covers, gridGl all or nothing by the pixel's centre: the shader edges of the grid, the
+         * food (its quad a pad wider) and the helper rings (the pixels whose centre lies outside
+         * the ring's own quad discarded: _lmPixiRingPad) come out the same, the Expanding Land
+         * triangles (land, debris, deformed food) do not. And every pixel drawn there is written and
+         * blended on each of its samples: many helper rings (split range and opponent rings, each a
+         * band around a big circle) cost about four times what they cost on gridGl (a phone-sized
+         * canvas at DPR 2, 1000 cells, defaults: 6-8 ms of a 14-18 ms frame on the GPU). A frame
+         * that draws one of those triangles (_lmPxRT) or rings of more pixels than _lmPixiRingRtAt
+         * canvases (P.ringPx) on a multisampled canvas draws the layers into a render texture of
+         * the canvas size instead (no multisampling, as gridGl), shown as one sprite with the
+         * premultiplied blend (normal) in their place: one full-screen pass more, and a render call
+         * (with fewer rings, or only grid and food, that costs more than the samples: about 0.4 ms
+         * at one canvas of rings, even at two, 0.3 ms less at four). The LM programs ignore PixiJS's
+         * projection, so the texture holds them upside down: the sprite is flipped. */
+        _lmPixiGridGroup(P) {
+            var X = window.PIXI as LmPixiWorldApi;
+            var G = P.gridGroup = new X.Container();
+            G.label = 'lm-gridgl';
+            P.gridRT = X.RenderTexture.create({ width: 1, height: 1, resolution: 1 });
+            var sp = P.gridSprite = new X.Sprite(P.gridRT);
+            sp.blendMode = 'normal';
+            sp.label = 'lm-gridgl-sprite';
+            sp.visible = false;
+            P.stage.addChildAt(sp, P.stage.getChildIndex(P.layers.bg) + 1);
+            var ca = P.gl && typeof P.gl.getContextAttributes === 'function' ? P.gl.getContextAttributes() : null;
+            P.msaa = !ca || ca.antialias !== false;
+            P.gridInRT = true;
+            this._lmPixiGridPlace(P, false);
+        },
+        /* the gridGl layers into the render texture's group (rt) or straight on the stage after the sprite */
+        _lmPixiGridPlace(P, rt) {
+            if (P.gridInRT === rt) return;
+            P.gridInRT = rt;
+            var at = P.stage.getChildIndex(P.gridSprite) + 1, G = P.gridGroup;
+            (['grid', 'rings', 'food', 'debris'] as const).forEach(function (k, i) {
+                var L = P.layers[k];
+                if (L.parent) L.parent.removeChild(L);
+                if (rt) G.addChild(L);
+                else P.stage.addChildAt(L, at + i);
+            });
+            if (!rt) P.gridSprite.visible = false;
+        },
+        /* helper rings of more device pixels than this many canvases: through the texture */
+        _lmPixiRingRtAt: 2,
+        /* a multisampled canvas of more device pixels than this (a desktop at DPR 2: 3200 x 1800 =
+         * 5.8 M) draws the grid through the texture too. The grid is a full-screen quad: on every
+         * sample of such a canvas it cost about 2.5 ms of GPU a frame, the rings as much again
+         * (Full Map, 16 sockets, Intel UHD); with the GPU behind the frames, the next buffer upload
+         * waited for it (bufferSubData of the jelly, food or ring instances: stalls of 0.5-4 s in an
+         * unthrottled run). Phones (1830 x 824) and desktops at DPR 1 stay straight (cheaper there) */
+        _lmPixiGridRtPx: 4e6,
+        /* before presenting: straight, or (a multisampled canvas, an Expanding Land triangle,
+         * enough helper rings drawn: P.ringPx, or the grid on a big canvas) the layers into their
+         * texture */
+        _lmPixiGridDraw(P) {
+            var rt = false;
+            if (P.msaa) {
+                var px = P.canvas.width * P.canvas.height;
+                rt = P.ringPx > this._lmPixiRingRtAt * px || (px > this._lmPixiGridRtPx && !!P.grid && P.grid.visible);
+                for (var i = 0; i < P.parts.length && !rt; i++) rt = P.parts[i].visible && P.parts[i]._lmPxRT === true;
+            }
+            this._lmPixiGridPlace(P, rt);
+            if (!rt) return;
+            P.gridSprite.visible = true;
+            var w = P.canvas.width, h = P.canvas.height, T = P.gridRT;
+            /* a new size (a phone turned, a resize): a new texture, as the bridge does
+             * (_lmPixiBridgeSync); the old one resized drew the layers into its old rows */
+            if (T.source.pixelWidth !== w || T.source.pixelHeight !== h) {
+                var N = (window.PIXI as LmPixiWorldApi).RenderTexture.create({ width: w, height: h, resolution: 1 });
+                try {
+                    P.gridSprite.texture = N;
+                } catch (err) {
+                    try { if (P.gridSprite.texture === N) P.gridSprite.texture = T; } catch (restore) { }
+                    try { N.destroy(true); } catch (cleanup) { }
+                    throw err;
+                }
+                P.gridRT = N;
+                try { T.destroy(true); } catch (e) { }
+                T = N;
+            }
+            if (P.gridSprite.texture !== T) P.gridSprite.texture = T;
+            P.renderer.render({ container: P.gridGroup, target: T, clear: true, clearColor: [0, 0, 0, 0] });
+            P.gridRTFrames = (P.gridRTFrames || 0) + 1;
+            var cw = this.canvasWidth || w, ch = this.canvasHeight || h;
+            /* y up (a render texture): the scale set itself, as PixiJS's height setter keeps the sign
+             * the scale had (height -ch on a flipped sprite flipped it back, every other frame) */
+            var flip = P.backend !== 'webgpu';
+            P.gridSprite.scale.set(cw / w, (flip ? -1 : 1) * ch / h);
+            P.gridSprite.y = flip ? ch : 0;
+        },
+        /* the helper ring GLSL (_lmGlslHelperRings) drawn as an annulus, not the quad gridGl draws
+         * (_lmPixiRingAnn: a strip of _lmPixiRingN quads around the circle, a_unitPos the direction,
+         * a_lmSide 0 inside, 1 outside): the quad's fragments outside the ring's band are all
+         * discarded, and a split range ring around a big cell (a thousand pixels and more, a few
+         * pixels wide) made a full-screen quad of them each. The annulus reaches 3 device pixels
+         * (u_lmPad: one, in world units) past both edges of the band (their antialiasing, fwidth:
+         * about a pixel), its outer polygon around the circle; the fragments whose pixel centre lies
+         * outside the ring's own quad are discarded (its window edges as the rasterizer has them:
+         * snapped to 1/256 pixel, left and bottom edge in, right and top out; u_lmVp the canvas in
+         * pixels): the pixels of gridGl's quad, whole. null when its lines are not found. */
+        _lmPixiRingPad(R) {
+            var vs = R.vs, a = '    v_unitPos = a_unitPos;', b = '    vec2 worldPos = a_cellPos + a_unitPos * a_radius;', m = 'void main() {';
+            if (vs.indexOf(a) < 0 || vs.indexOf(b) < 0 || vs.indexOf('uniform vec2 u_viewScale;') < 0 || vs.indexOf('in float a_thickness;') < 0) return null;
+            var cut = 'flat in vec4 v_lmEdge;\n' + m + '\n    if (gl_FragCoord.x < v_lmEdge.x || gl_FragCoord.x >= v_lmEdge.y || gl_FragCoord.y < v_lmEdge.z || gl_FragCoord.y >= v_lmEdge.w) discard;';
+            if (R.solid.indexOf(m) < 0 || R.dashed.indexOf(m) < 0) return null;
+            return {
+                vs: vs.replace('uniform vec2 u_viewScale;', 'uniform vec2 u_viewScale;\nuniform float u_lmPad;\nuniform vec2 u_lmVp;\nflat out vec4 v_lmEdge;')
+                    .replace('in float a_thickness;', 'in float a_thickness;\nin float a_lmSide;')
+                    .replace(a, '    float lmM = 3.0 * u_lmPad / max(a_radius, 1e-6);\n' +
+                        '    vec2 lmU = a_unitPos * (a_lmSide > 0.5 ? (1.0 + lmM) / cos(3.14159265 / ' + this._lmPixiRingN.toFixed(1) + ') : max(0.0, 1.0 - a_thickness - lmM));\n    v_unitPos = lmU;\n' +
+                        '    vec2 lmC0 = (a_cellPos - vec2(a_radius) - u_viewCenter) * u_viewScale, lmC1 = (a_cellPos + vec2(a_radius) - u_viewCenter) * u_viewScale;\n' +
+                        '    vec4 lmE = vec4((lmC0.x * 0.5 + 0.5) * u_lmVp.x, (lmC1.x * 0.5 + 0.5) * u_lmVp.x, (-lmC1.y * 0.5 + 0.5) * u_lmVp.y, (-lmC0.y * 0.5 + 0.5) * u_lmVp.y);\n' +
+                        '    v_lmEdge = floor(lmE * 256.0 + 0.5) / 256.0;')
+                    .replace(b, '    vec2 worldPos = a_cellPos + lmU * a_radius;'),
+                solid: R.solid.replace(m, cut),
+                dashed: R.dashed.replace(m, cut)
+            };
+        },
+        /* the grid quad and the two food meshes, made once with the renderer (_lmPixiBuild) */
+        _lmPixiWorldBuild(P) {
+            var X = window.PIXI as LmPixiWorldApi;
+            var quad = new X.Buffer({ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), usage: X.BufferUsage.VERTEX });
+            var G = this._lmGlslGrid();
+            P.gridU = new X.UniformGroup({
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_gridPhase: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_gridSpacing: { value: 0, type: 'f32' },
+                u_gridScreenSpacing: { value: 0, type: 'f32' },
+                u_gridColor: { value: new Float32Array(4), type: 'vec4<f32>' },
+                u_mapBoundsRelative: { value: new Float32Array(4), type: 'vec4<f32>' },
+                u_mapCircle: { value: 0, type: 'f32' }
+            });
+            var gfs = G.fs;
+            var gg = new X.Geometry({ attributes: { a_unitPos: { buffer: quad, format: 'float32x2' } }, topology: 'triangle-strip' });
+            var gm = P.grid = new X.Mesh({
+                geometry: gg,
+                shader: new X.Shader({ glProgram: new X.GlProgram({ vertex: G.vs, fragment: gfs, name: 'lm-grid' }), resources: { lmGrid: P.gridU } })
+            });
+            /* (gridGl's blend: _lmPixiGridGroup) */
+            gm.blendMode = 'normal-npm';
+            gm.state = X.State.for2d();
+            gm.label = 'lm-grid';
+            gm.visible = false;
+            P.layers.grid.addChild(gm);
+            P.parts.push(gm);
+            var F = this._lmGlslFood(), fprog = new X.GlProgram({ vertex: F.vs, fragment: F.fs, name: 'lm-food' });
+            P.foodU = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_pad: { value: 0, type: 'f32' },
+                u_px: { value: 0, type: 'f32' }
+            });
+            /* slot 0: LM.food, kept between frames; 1, 2, ...: the other lists of a frame in call
+             * order (as _lmFoodSlot; made when a frame first needs one: _lmPixiFoodMesh) */
+            P.foodProg = fprog;
+            P.foodQuad = quad;
+            P.food = [this._lmPixiFoodMesh(P, 0), this._lmPixiFoodMesh(P, 1)];
+            /* helper rings (_lmGridRingsBatch): the GLSL of ensureGridHelperRings, one pool entry per
+             * batch call of a frame (its solid and dashed mesh share the geometry), in call order */
+            var R = this._lmGlslHelperRings(), Rp = this._lmPixiRingPad(R);
+            /* (not found: the quad) */
+            P.ringPad = !!Rp;
+            if (Rp) R = Rp;
+            P.ringProg = [new X.GlProgram({ vertex: R.vs, fragment: R.solid, name: 'lm-ring' }),
+                new X.GlProgram({ vertex: R.vs, fragment: R.dashed, name: 'lm-ring-dashed' })];
+            P.ringQuad = quad;
+            P.ringAnn = Rp ? this._lmPixiRingAnn() : null;
+            P.ringData = new Float32Array(5000 * 8);
+            P.ringSegs = [];
+            P.ringN = 0;
+            P.ringPx = 0;
+            P.rings = true;
+            this._lmPixiLandBuild(P);
+        },
+        /* P6, Expanding Land: the map material (deformed grid, sectors, border, glow) and the debris
+         * are the triangles drawLegendWorldMapMaterialWebGL / drawLegendWorldMapDebrisWebGL write
+         * (_writeLegendWorldMapSegment...), drawn by the material GLSL (_lmGlslElMap) with the
+         * blend of gridGl; one mesh per flush (_flushLegendWorldMapTriangleBatch), the
+         * material in the grid layer, the debris over the food. The deformed food: the food GLSL
+         * with the Expanding Land edge (u_pad, u_px 0), the instances _elMapFoodData holds. */
+        _lmPixiLandBuild(P) {
+            var X = window.PIXI as LmPixiWorldApi, G = this._lmGlslElMap();
+            P.landProg = new X.GlProgram({ vertex: G.vs, fragment: G.fs, name: 'lm-land' });
+            P.landU = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' }
+            });
+            P.landSegs = [[], []];
+            P.landN = [0, 0];
+            P.landTo = 0;
+            var F = this._lmGlslFood();
+            P.elFoodU = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_pad: { value: 0, type: 'f32' },
+                u_px: { value: 0, type: 'f32' }
+            });
+            var buf = new X.Buffer({ data: new Float32Array(8192 * 7), usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+            var inst = function (offset: number, format: LmPixiWorldFormat) { return { buffer: buf, format: format, stride: 28, offset: offset, instance: true }; };
+            var geom = new X.Geometry({
+                attributes: { a_unitPosition: { buffer: P.ringQuad, format: 'float32x2' }, i_center: inst(0, 'float32x2'), i_radius: inst(8, 'float32'), i_color: inst(12, 'float32x4') },
+                topology: 'triangle-strip'
+            });
+            geom.instanceCount = 0;
+            var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: new X.GlProgram({ vertex: F.vs, fragment: F.fs, name: 'lm-el-food' }), resources: { lmElFood: P.elFoodU } }) });
+            m.blendMode = 'normal-npm';
+            m.state = X.State.for2d();
+            m.label = 'lm-el-food';
+            /* (thin triangles: _lmPixiGridGroup) */
+            m._lmPxRT = true;
+            m.visible = false;
+            P.layers.food.addChild(m);
+            P.parts.push(m);
+            P.elFood = { buf: buf, geom: geom, mesh: m };
+            P.land = true;
+        },
+        /* ensureLegendWorldMapMaterialWebGL with PixiJS: its CPU arrays (as made for gridGl) */
+        _lmPixiLandReady() {
+            var P = this._lmPixi as LmPixiWorldState | null | undefined;
+            if (!P || !P.land || !this._lmPixiActive()) return false;
+            if (!this._elMapTriangleData) {
+                this._elMapTriangleData = new Float32Array(65536);
+                this._elMapTriangleWrite = 0;
+            }
+            if (!this._elMapFoodData) this._elMapFoodData = new Float32Array(8192 * 7);
+            if (!this._elMapFoodColorCache) this._elMapFoodColorCache = new Map();
+            if (!this._elMapScratchColor) this._elMapScratchColor = [1, 1, 1, 1];
+            return true;
+        },
+        /* the view of this frame in a uniform group of u_viewCenter / u_viewScale */
+        _lmPixiViewU(G) {
+            var s = this.scale || 1, u = G.uniforms;
+            u.u_viewCenter[0] = this.camX || 0;
+            u.u_viewCenter[1] = this.camY || 0;
+            u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
+            u.u_viewScale[1] = 2.0 * s / this.canvasHeight;
+            G.update();
+        },
+        /* _flushLegendWorldMapTriangleBatch with PixiJS: the triangles written so far as the next
+         * mesh of the material (P.landTo 0) or debris (1) layer */
+        _lmPixiLandFlush() {
+            var P = this._lmPixi as LmPixiWorldState, used = this._elMapTriangleWrite || 0;
+            if (used <= 0) return true;
+            var X = window.PIXI as LmPixiWorldApi, k = P.landTo ? 1 : 0, pool = P.landSegs[k], S = pool[P.landN[k]];
+            if (!S) {
+                var buf = new X.Buffer({ data: new Float32Array(Math.max(used, 6 * 1024)), usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+                var ib = new X.Buffer({ data: new Uint32Array(1024), usage: X.BufferUsage.INDEX | X.BufferUsage.COPY_DST });
+                for (var q = 0; q < ib.data.length; q++) ib.data[q] = q;
+                var at = function (offset: number, format: LmPixiWorldFormat) { return { buffer: buf, format: format, stride: 24, offset: offset }; };
+                var geom = new X.Geometry({ attributes: { a_position: at(0, 'float32x2'), a_color: at(8, 'float32x4') }, indexBuffer: ib, topology: 'triangle-list' });
+                var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: P.landProg, resources: { lmLand: P.landU } }) });
+                m.blendMode = 'normal-npm';
+                m.state = X.State.for2d();
+                m.label = k ? 'lm-el-debris' : 'lm-el-land';
+                m._lmPxRT = true;
+                m.visible = false;
+                (k ? P.layers.debris : P.layers.grid).addChild(m);
+                P.parts.push(m);
+                S = pool[P.landN[k]] = { buf: buf, ib: ib, geom: geom, mesh: m };
+            }
+            P.landN[k]++;
+            var src = this._elMapTriangleData.subarray(0, used);
+            if (S.buf.data.length < used) {
+                var big = new Float32Array(Math.max(used, S.buf.data.length * 2));
+                big.set(src);
+                S.buf.data = big;
+            } else {
+                S.buf.data.set(src);
+                S.buf.update(used * 4);
+            }
+            var n = used / 6;
+            if (S.ib.data.length < n) {
+                var idx = new Uint32Array(Math.max(n, S.ib.data.length * 2));
+                for (var i = 0; i < idx.length; i++) idx[i] = i;
+                S.ib.data = idx;
+            }
+            S.geom.indexCount = n;
+            this._lmPixiViewU(P.landU);
+            S.mesh.visible = true;
+            return true;
+        },
+        /* _drawLegendWorldMapFoodInstances with PixiJS: the deformed pellets of _elMapFoodData */
+        _lmPixiElFood(n) {
+            var P = this._lmPixi as LmPixiWorldState, E = P.elFood, used = n * 7;
+            if (E.buf.data.length < used) {
+                var big = new Float32Array(Math.max(used, E.buf.data.length * 2));
+                big.set(this._elMapFoodData.subarray(0, used));
+                E.buf.data = big;
+            } else {
+                E.buf.data.set(this._elMapFoodData.subarray(0, used));
+                E.buf.update(used * 4);
+            }
+            E.geom.instanceCount = n;
+            this._lmPixiViewU(P.elFoodU);
+            E.mesh.visible = true;
+            return true;
+        },
+        /* the annulus of the helper rings (_lmPixiRingPad): _lmPixiRingN + 1 pairs of strip vertices
+         * (inside, outside) around the circle: x, y the direction, the side */
+        _lmPixiRingN: 64,
+        _lmPixiRingAnn() {
+            var n = this._lmPixiRingN, d = new Float32Array((n + 1) * 6);
+            for (var i = 0; i <= n; i++) {
+                var t = (i % n) * 2 * Math.PI / n, c = Math.cos(t), s = Math.sin(t), o = i * 6;
+                d[o] = d[o + 3] = c;
+                d[o + 1] = d[o + 4] = s;
+                d[o + 2] = 0;
+                d[o + 5] = 1;
+            }
+            return new (window.PIXI as LmPixiWorldApi).Buffer({ data: d, usage: (window.PIXI as LmPixiWorldApi).BufferUsage.VERTEX });
+        },
+        /* one helper ring pool entry (instances: the 8 floats of _lmRingsPack) */
+        _lmPixiRingSeg(P) {
+            var X = window.PIXI as LmPixiWorldApi, cap = 256;
+            var buf = new X.Buffer({ data: new Float32Array(cap * 8), usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+            var inst = function (offset: number, format: LmPixiWorldFormat) { return { buffer: buf, format: format, stride: 32, offset: offset, instance: true }; };
+            var geom = new X.Geometry({
+                attributes: {
+                    /* the annulus (_lmPixiRingPad), else the quad */
+                    a_unitPos: P.ringAnn ? { buffer: P.ringAnn, format: 'float32x2', stride: 12, offset: 0 } : { buffer: P.ringQuad, format: 'float32x2' },
+                    a_cellPos: inst(0, 'float32x2'),
+                    a_radius: inst(8, 'float32'),
+                    a_color: inst(12, 'float32x4'),
+                    a_thickness: inst(28, 'float32')
+                },
+                topology: 'triangle-strip'
+            });
+            if (P.ringAnn) geom.addAttribute('a_lmSide', { buffer: P.ringAnn, format: 'float32', stride: 12, offset: 8 });
+            geom.instanceCount = 0;
+            var u = new X.UniformGroup(Object.assign({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' }
+            }, P.ringPad ? { u_lmPad: { value: 0, type: 'f32' }, u_lmVp: { value: new Float32Array(2), type: 'vec2<f32>' } } : {}));
+            var meshes = P.ringProg.map(function (prog, k) {
+                var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: prog, resources: { lmRing: u } }) });
+                m.blendMode = 'normal-npm';
+                m.state = X.State.for2d();
+                m.label = k ? 'lm-ring-dashed' : 'lm-ring';
+                m.visible = false;
+                P.layers.rings.addChild(m);
+                P.parts.push(m);
+                return m;
+            });
+            return { buf: buf, data: buf.data, cap: cap, geom: geom, u: u, meshes: meshes };
+        },
+        /* _lmGridRingsBatch with PixiJS (its result as on gridGl: false for no players or no view) */
+        drawPixiRings(dashed, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent) {
+            var P = this._lmPixi as LmPixiWorldState;
+            if (!players || !players.length) return false;
+            var n = this._lmRingsPack(P.ringData, 5000, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent, dashed);
+            if (n < 0) return false;
+            if (n === 0) return true;
+            var S = P.ringSegs[P.ringN] || (P.ringSegs[P.ringN] = this._lmPixiRingSeg(P));
+            P.ringN++;
+            var src = P.ringData.subarray(0, n * 8);
+            if (S.cap < n) {
+                S.cap = Math.max(n, S.cap * 2);
+                S.data = new Float32Array(S.cap * 8);
+                S.data.set(src);
+                S.buf.data = S.data;
+            } else {
+                S.data.set(src);
+                S.buf.update(n * 32);
+            }
+            S.geom.instanceCount = n;
+            var s = this.scale, u = S.u.uniforms;
+            /* the device pixels of their bands (with the annulus's 3 px on both sides), each at most the
+             * canvas: what they cost on a multisampled canvas (_lmPixiGridDraw) */
+            var rp = s * (P.canvas.width / (this.canvasWidth || P.canvas.width)), scr = P.canvas.width * P.canvas.height, rd = S.data;
+            for (var ri = 0; ri < n; ri++) {
+                var rr = rd[ri * 8 + 2] * rp;
+                P.ringPx += Math.min(scr, 2 * Math.PI * rr * (rr * Math.min(1, rd[ri * 8 + 7]) + 6));
+            }
+            u.u_viewCenter[0] = this.camX;
+            u.u_viewCenter[1] = this.camY;
+            u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
+            u.u_viewScale[1] = 2.0 * s / this.canvasHeight;
+            /* (_lmPixiRingPad: a device pixel) */
+            if (P.ringPad) {
+                u.u_lmPad = 1 / (s * (this.dpr || 1));
+                u.u_lmVp![0] = P.canvas.width;
+                u.u_lmVp![1] = P.canvas.height;
+            }
+            S.u.update();
+            S.meshes[dashed ? 1 : 0].visible = true;
+            return true;
+        },
+        /* drawWebGLGridShader with PixiJS: false while it cannot draw (Canvas draws the grid) */
+        drawPixiGrid() {
+            var P = this._lmPixi as LmPixiWorldState | null | undefined;
+            if (!P || !P.grid || !this._lmPixiActive()) return false;
+            var U = this._lmGridUniforms();
+            if (!U) return false;
+            var u = P.gridU.uniforms;
+            u.u_viewScale[0] = U.viewScale[0];
+            u.u_viewScale[1] = U.viewScale[1];
+            u.u_gridPhase[0] = U.phase[0];
+            u.u_gridPhase[1] = U.phase[1];
+            u.u_gridSpacing = U.spacing;
+            u.u_gridScreenSpacing = U.screenSpacing;
+            for (var i = 0; i < 4; i++) {
+                u.u_gridColor[i] = U.color[i];
+                u.u_mapBoundsRelative[i] = U.bounds[i];
+            }
+            u.u_mapCircle = U.circle;
+            P.gridU.update();
+            P.grid.visible = true;
+            /* this frame's grid layer is new: drawFood may put the food under the bridge */
+            this._lmGridGlClear = true;
+            return true;
+        },
+        /* a food mesh (k 0: LM.food; else one more list of the frame), in the food layer */
+        _lmPixiFoodMesh(P, k) {
+            var X = window.PIXI as LmPixiWorldApi, quad = P.foodQuad;
+            var S: LmFoodInstSlot = { ver: -1, n: 0, data: null, x0: 0, y0: 0, x1: 0, y1: 0 };
+            var buf = new X.Buffer({ data: new Float32Array(8192 * 7), usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+            var inst = function (offset: number, format: LmPixiWorldFormat) { return { buffer: buf, format: format, stride: 28, offset: offset, instance: true }; };
+            var geom = new X.Geometry({
+                attributes: {
+                    a_unitPosition: { buffer: quad, format: 'float32x2' },
+                    i_center: inst(0, 'float32x2'),
+                    i_radius: inst(8, 'float32'),
+                    i_color: inst(12, 'float32x4')
+                },
+                topology: 'triangle-strip'
+            });
+            geom.instanceCount = 0;
+            var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: P.foodProg, resources: { lmFood: P.foodU } }) });
+            m.blendMode = 'normal-npm';
+            m.state = X.State.for2d();
+            m.label = 'lm-food-' + k;
+            m.visible = false;
+            P.layers.food.addChild(m);
+            P.parts.push(m);
+            return { S: S, buf: buf, geom: geom, mesh: m };
+        },
+        /* One food list (drawFoodWebGL with PixiJS). LM.food has mesh 0; every other list of the frame
+         * (with multibox food: every unit's pellets, then the not yet verified unit's draw-only list)
+         * a mesh of its own in call order (P.foodK, reset at the frame start), so all of them show,
+         * as each gridGl draw did. false: Canvas draws the list. */
+        drawPixiFood(list) {
+            var P = this._lmPixi as LmPixiWorldState | null | undefined, s = this.scale, cx = this.camX, cy = this.camY;
+            if (!P || !P.food || !this._lmPixiActive() || !(s > 0) || !Number.isFinite(cx) || !Number.isFinite(cy)) return false;
+            if (!list || !list.length) return true;
+            var T = this._lmFoodPrep(list);
+            if (!T) return false;
+            var fk = 0;
+            if (!this._lmFoodMain) fk = P.foodK = (P.foodK || 0) + 1;
+            var Fd = P.food[fk] || (P.food[fk] = this._lmPixiFoodMesh(P, fk)), S = Fd.S;
+            if (this._lmFoodFill(T, S) && S.n > 0) {
+                /* S.data grows in _lmFoodInst: a new array is uploaded whole, else only the pellets */
+                try {
+                    if (Fd.buf.data !== S.data) Fd.buf.data = S.data!;
+                    else Fd.buf.update(S.n * 28);
+                } catch (err) {
+                    S.ver = -1;
+                    Fd.mesh.visible = false;
+                    throw err;
+                }
+            }
+            if (!S.n) return true;
+            /* device pixels per world unit (gridGl: its canvas width; here the PixiJS canvas) */
+            var px = s * (P.canvas.width / this.canvasWidth);
+            var u = P.foodU.uniforms;
+            u.u_viewCenter[0] = cx;
+            u.u_viewCenter[1] = cy;
+            u.u_viewScale[0] = 2 * s / this.canvasWidth;
+            u.u_viewScale[1] = 2 * s / this.canvasHeight;
+            u.u_pad = 1 / px;
+            u.u_px = px;
+            P.foodU.update();
+            Fd.geom.instanceCount = S.n;
+            Fd.mesh.visible = true;
+            return true;
+        }
+    });
+    window._lmCore_render_pixi_world = true;
+})();

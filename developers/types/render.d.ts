@@ -297,6 +297,110 @@ interface LmPixiState {
     aaGot?: boolean;
     [k: string]: unknown;
 }
+/* PixiJS 8 world-renderer contract. The vendored classic-script API is
+ * asserted at its existing window.PIXI boundary. These are structural
+ * types for the members actually used here, not full vendor declarations. */
+type LmPixiWorldFormat = 'float32' | 'float32x2' | 'float32x4';
+type LmPixiWorldData = Float32Array | Uint32Array;
+interface LmPixiWorldBuffer<T extends LmPixiWorldData> {
+    data: T;
+    update(bytes?: number, offset?: number): void;
+}
+interface LmPixiWorldAttribute {
+    buffer: LmPixiWorldBuffer<LmPixiWorldData>;
+    format: LmPixiWorldFormat;
+    stride?: number;
+    offset?: number;
+    instance?: boolean;
+}
+interface LmPixiWorldGeometry {
+    instanceCount: number;
+    indexCount: number;
+    addAttribute(name: string, value: LmPixiWorldAttribute): void;
+}
+interface LmPixiWorldNode {
+    parent: LmPixiWorldContainer | null;
+    label: string;
+    visible: boolean;
+}
+interface LmPixiWorldContainer extends LmPixiWorldNode {
+    addChild(node: LmPixiWorldNode): void;
+    addChildAt(node: LmPixiWorldNode, index: number): void;
+    removeChild(node: LmPixiWorldNode): void;
+    getChildIndex(node: LmPixiWorldNode): number;
+}
+interface LmPixiWorldTexture {
+    source: { pixelWidth: number; pixelHeight: number };
+    destroy(destroySource?: boolean): void;
+}
+interface LmPixiWorldSprite extends LmPixiWorldNode {
+    texture: LmPixiWorldTexture;
+    blendMode: string;
+    scale: { set(x: number, y: number): void };
+    y: number;
+}
+interface LmPixiWorldMesh extends LmPixiWorldNode {
+    blendMode: string;
+    state: LmPixiWorldDrawState;
+    _lmPxRT?: boolean;
+}
+interface LmPixiWorldDrawState { readonly data: number; }
+interface LmPixiWorldProgram { readonly name: string; }
+interface LmPixiWorldShader { readonly glProgram: LmPixiWorldProgram; }
+interface LmPixiWorldUniformGroup<U> { uniforms: U; update(): void; }
+type LmPixiWorldUniformDefs = Record<string, { value: Float32Array | number; type: string }>;
+type LmPixiWorldUniformValues<D extends LmPixiWorldUniformDefs> = { [K in keyof D]: NonNullable<D[K]>['value'] };
+interface LmPixiWorldApi {
+    Buffer: new <T extends LmPixiWorldData>(options: { data: T; usage: number }) => LmPixiWorldBuffer<T>;
+    BufferUsage: { VERTEX: number; INDEX: number; COPY_DST: number };
+    Container: new () => LmPixiWorldContainer;
+    RenderTexture: { create(options: { width: number; height: number; resolution: number }): LmPixiWorldTexture };
+    Sprite: new (texture: LmPixiWorldTexture) => LmPixiWorldSprite;
+    UniformGroup: new <D extends LmPixiWorldUniformDefs>(defs: D) => LmPixiWorldUniformGroup<LmPixiWorldUniformValues<D>>;
+    Geometry: new (options: { attributes: Record<string, LmPixiWorldAttribute>; topology: 'triangle-strip' | 'triangle-list'; indexBuffer?: LmPixiWorldBuffer<Uint32Array> }) => LmPixiWorldGeometry;
+    GlProgram: new (options: { vertex: string; fragment: string; name: string }) => LmPixiWorldProgram;
+    Shader: new (options: { glProgram: LmPixiWorldProgram; resources: Record<string, LmPixiWorldUniformGroup<object>> }) => LmPixiWorldShader;
+    Mesh: new (options: { geometry: LmPixiWorldGeometry; shader: LmPixiWorldShader }) => LmPixiWorldMesh;
+    State: { for2d(): LmPixiWorldDrawState };
+}
+interface LmPixiWorldView { u_viewCenter: Float32Array; u_viewScale: Float32Array; }
+interface LmPixiWorldFoodUniforms extends LmPixiWorldView { u_pad: number; u_px: number; }
+interface LmPixiWorldRingUniforms extends LmPixiWorldView { u_lmPad?: number; u_lmVp?: Float32Array; }
+interface LmPixiWorldGridUniforms {
+    u_viewScale: Float32Array; u_gridPhase: Float32Array; u_gridSpacing: number;
+    u_gridScreenSpacing: number; u_gridColor: Float32Array; u_mapBoundsRelative: Float32Array; u_mapCircle: number;
+}
+interface LmPixiWorldBatch {
+    buf: LmPixiWorldBuffer<Float32Array>;
+    geom: LmPixiWorldGeometry;
+    mesh: LmPixiWorldMesh;
+}
+interface LmPixiWorldFoodBatch extends LmPixiWorldBatch { S: LmFoodInstSlot; }
+interface LmPixiWorldLandBatch extends LmPixiWorldBatch { ib: LmPixiWorldBuffer<Uint32Array>; }
+interface LmPixiWorldRingBatch {
+    buf: LmPixiWorldBuffer<Float32Array>; data: Float32Array; cap: number;
+    geom: LmPixiWorldGeometry; u: LmPixiWorldUniformGroup<LmPixiWorldRingUniforms>; meshes: LmPixiWorldMesh[];
+}
+/* Built world resources; init and teardown still live in legacy PixiJS
+ * modules. Draw entry points retain their existing readiness checks. */
+interface LmPixiWorldState extends LmPixiState {
+    gl: WebGL2RenderingContext | null;
+    renderer: { render(options: { container: LmPixiWorldContainer; target: LmPixiWorldTexture; clear: boolean; clearColor: number[] }): void };
+    stage: LmPixiWorldContainer;
+    layers: Record<'bg' | 'grid' | 'rings' | 'food' | 'debris', LmPixiWorldContainer>;
+    gridGroup: LmPixiWorldContainer; gridRT: LmPixiWorldTexture; gridSprite: LmPixiWorldSprite;
+    gridInRT: boolean; msaa: boolean; backend: string; gridRTFrames?: number;
+    parts: (LmPixiWorldNode & { _lmPxRT?: boolean })[];
+    grid: LmPixiWorldMesh; gridU: LmPixiWorldUniformGroup<LmPixiWorldGridUniforms>;
+    food: LmPixiWorldFoodBatch[]; foodK?: number; foodProg: LmPixiWorldProgram;
+    foodQuad: LmPixiWorldBuffer<Float32Array>; foodU: LmPixiWorldUniformGroup<LmPixiWorldFoodUniforms>;
+    ringPad: boolean; ringProg: LmPixiWorldProgram[]; ringQuad: LmPixiWorldBuffer<Float32Array>;
+    ringAnn: LmPixiWorldBuffer<Float32Array> | null; ringData: Float32Array;
+    ringSegs: LmPixiWorldRingBatch[]; ringN: number; ringPx: number; rings: boolean;
+    land: boolean; landProg: LmPixiWorldProgram; landU: LmPixiWorldUniformGroup<LmPixiWorldView>;
+    landSegs: LmPixiWorldLandBatch[][]; landN: number[]; landTo: number;
+    elFood: LmPixiWorldBatch; elFoodU: LmPixiWorldUniformGroup<LmPixiWorldFoodUniforms>;
+}
 type LmGlWhyCodes = {
     WEBGL: number; OFF: number; RESET: number; NOT_READY: number; SEL_RING: number; NO_CELLS: number; CONTOURS: number;
     TEAMS: number; ALPHA: number; REPLAY: number; BODY_FX: number; MB_SHADOW: number; MB_RING_PROG: number; MERGE: number;
@@ -899,7 +1003,20 @@ interface DrawRender {
     drawPixiBubbles(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number): boolean;
     drawPixiLines(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number | null, lineWidth: number | null): boolean;
     _lmPixiRingOne(cell: LmCell): void;
-    /* render-pixi-world.js: the Expanding Land land meshes */
+    /* render-pixi-world.ts: grid, food, helper rings and land meshes */
+    _lmPixiGridGroup(P: LmPixiWorldState): void;
+    _lmPixiGridPlace(P: LmPixiWorldState, rt: boolean): void;
+    _lmPixiGridDraw(P: LmPixiWorldState): void;
+    _lmPixiRingRtAt: number;
+    _lmPixiGridRtPx: number;
+    _lmPixiRingPad(R: ReturnType<DrawRender['_lmGlslHelperRings']>): ReturnType<DrawRender['_lmGlslHelperRings']> | null;
+    _lmPixiWorldBuild(P: LmPixiWorldState): void;
+    _lmPixiLandBuild(P: LmPixiWorldState): void;
+    _lmPixiViewU(G: LmPixiWorldUniformGroup<LmPixiWorldView>): void;
+    _lmPixiRingN: number;
+    _lmPixiRingAnn(): LmPixiWorldBuffer<Float32Array>;
+    _lmPixiRingSeg(P: LmPixiWorldState): LmPixiWorldRingBatch;
+    _lmPixiFoodMesh(P: LmPixiWorldState, k: number): LmPixiWorldFoodBatch;
     _lmPixiLandReady(): boolean;
     _lmPixiLandFlush(): boolean;
     _lmPixiElFood(n: number): boolean;

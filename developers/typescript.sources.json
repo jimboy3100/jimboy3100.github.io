@@ -672,6 +672,10 @@
     {
       "source": "LMmobile/LMmobile-editor.ts",
       "output": "LMmobile/LMmobile-editor.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-pixi-world.ts",
+      "output": "LMexpress/engine/core/render/render-pixi-world.js"
     }
   ]
 }
