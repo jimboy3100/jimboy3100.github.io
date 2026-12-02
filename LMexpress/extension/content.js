@@ -733,20 +733,28 @@ function loadPage(pageUrl, isLegendPage, saved) {
     const cached = failedMatch ? null : usable;
     if (isLegendPage && saved && !usable) {
         diag.conflict = diag.conflict || (bypass ? 'manual-retry' : 'cache-damaged');
-        dropRelease();
+        if (!bypass) dropRelease();
     } else if (failedMatch) {
         diag.conflict = diag.conflict || 'cache-init-failed';
     }
     const recent = !!cached && Date.now() - cached.time < LMX_CACHE_MAX_MS;
     let written = false, tries = 0, wait = null, retryTimer = null, fetchAborted = false;
     let savedFreshRelease = null, externalRelease = null, onStorageChanged = null;
-    const abortFetch = () => {
-        fetchAborted = true;
-        if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+    const cleanupFetch = () => {
         if (onStorageChanged) {
             try { chrome.storage.onChanged.removeListener(onStorageChanged); } catch (e) { }
             onStorageChanged = null;
         }
+        try {
+            if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+                window.removeEventListener('pagehide', abortFetch);
+            }
+        } catch (e) { }
+    };
+    const abortFetch = () => {
+        fetchAborted = true;
+        if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+        cleanupFetch();
     };
     if (isLegendPage) {
         try {
@@ -776,6 +784,7 @@ function loadPage(pageUrl, isLegendPage, saved) {
             writeLegendPage(html, source, {
                 release: release || null,
                 abortFetch,
+                cleanupFetch,
                 hasReplacement: (failedRel) => {
                     const rep = (savedFreshRelease && lmxUsableRelease(savedFreshRelease, pageUrl) && !lmxSameRelease(savedFreshRelease, failedRel))
                         ? savedFreshRelease
@@ -812,6 +821,7 @@ function loadPage(pageUrl, isLegendPage, saved) {
                     retryTimer = setTimeout(attempt, 1500);
                     return;
                 }
+                abortFetch();
                 go('FAILED', problem);
                 showLoadError(pageUrl, problem);
                 return;
@@ -844,12 +854,51 @@ function writeLegendPage(html, source, boot) {
     }
     /* document.open() dropped every listener, so they are added after the write (the call comes after the
      * page's script files: it has not run yet) */
-    let settled = false;
+    let settled = false, postWriteRoot = null, postHideAttached = false;
+    const onPostHide = () => {
+        if (postHideAttached) {
+            postHideAttached = false;
+            try { if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('pagehide', onPostHide); } catch (e) { }
+        }
+        if (boot && boot.abortFetch) boot.abortFetch();
+    };
+    const cleanupPostHide = () => {
+        if (postHideAttached) {
+            postHideAttached = false;
+            try { if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('pagehide', onPostHide); } catch (e) { }
+        }
+    };
+    const cleanupSignals = () => {
+        try {
+            if (typeof document.removeEventListener === 'function') {
+                document.removeEventListener('lmx-init-ok', onOk);
+                document.removeEventListener('lmx-init-missing', onMissing);
+            }
+        } catch (e) { }
+    };
     // The page's signal normally arrives within two minutes. If the injected init call never
     // executes, report a diagnostic without rewriting or reloading a potentially active page.
     const readinessTimer = setTimeout(() => {
         if (settled) return;
+        if (postWriteRoot && document.documentElement !== postWriteRoot) {
+            cleanupSignals();
+            cleanupPostHide();
+            if (boot && boot.abortFetch) boot.abortFetch();
+            return;
+        }
         if (boot && boot.abortFetch) boot.abortFetch();
+        const bs = typeof window !== 'undefined' && window._lmBootStatus;
+        const lmb = typeof window !== 'undefined' && window.LM && window.LM.boot;
+        const barrierTerminal = !!(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0)) ||
+            !!(lmb && (lmb.requiredFailed || lmb.initState === 'failed'));
+        if (barrierTerminal) {
+            settled = true;
+            cleanupSignals();
+            cleanupPostHide();
+            if (boot && boot.release) lmxMarkFailedRelease(boot.release);
+            go('FAILED', (bs && bs.reason) || (lmb && lmb.initError) || 'init signal timeout');
+            return;
+        }
         const reason = 'init signal timeout';
         go('FAILED', reason);
         console.error('[LMexpress] ' + reason);
@@ -859,15 +908,18 @@ function writeLegendPage(html, source, boot) {
     const onMissing = () => started(false);
     const started = (ok) => {
         if (settled) return;
+        if (postWriteRoot && document.documentElement !== postWriteRoot) {
+            cleanupSignals();
+            cleanupPostHide();
+            if (boot && boot.abortFetch) boot.abortFetch();
+            return;
+        }
         settled = true;
         clearTimeout(readinessTimer);
-        try {
-            if (typeof document.removeEventListener === 'function') {
-                document.removeEventListener('lmx-init-ok', onOk);
-                document.removeEventListener('lmx-init-missing', onMissing);
-            }
-        } catch (e) { }
+        cleanupSignals();
+        cleanupPostHide();
         if (ok) {
+            if (boot && boot.cleanupFetch) boot.cleanupFetch();
             lmxClearFailedRelease();
             try { sessionStorage.removeItem('lmExpressCacheRecoveryPending'); } catch (e) { }
             go('READY');
@@ -895,6 +947,7 @@ function writeLegendPage(html, source, boot) {
                     return;
                 }
                 dropRelease((problem) => {
+                    if (postWriteRoot && document.documentElement !== postWriteRoot) return;
                     if (problem) { go('FAILED', 'cache removal unavailable'); return; }
                     location.reload();
                 });
@@ -911,6 +964,15 @@ function writeLegendPage(html, source, boot) {
         const seen = document.documentElement.getAttribute('data-lmx-init');
         if (seen === 'ok' || seen === 'missing') started(seen === 'ok');
     } catch (e) { }
+    try { postWriteRoot = document.documentElement; } catch (e) { }
+    if (!settled && !postHideAttached) {
+        try {
+            if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+                window.addEventListener('pagehide', onPostHide);
+                postHideAttached = true;
+            }
+        } catch (e) { }
+    }
 }
 
 /* Same look as play.html's loading screen (#lm-boot), shown until the page is written */

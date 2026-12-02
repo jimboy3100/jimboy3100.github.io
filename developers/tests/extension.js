@@ -910,11 +910,33 @@ usExtraOk.fire('lmx-init-ok');
 usExtraOk.tick(5000);
 check('userscript: mode.extra waits for READY before 5000 ms timer and runs once live',
     !prematureExtra && usExtraOk.gets.some(u => /Neoprivate\.js/.test(u)));
+const deferExtraOpts = { withWindow: true, deferUrl: 'https://www.legendmod.ml/LMexpress/addons/gamepad.user.js' };
+const usDeferExtra = runUs('/mobile', null, deferExtraOpts);
+usDeferExtra.fire('lmx-init-ok');
+usDeferExtra.tick(5000);
+usDeferExtra.fireWin('pagehide');
+if (deferExtraOpts._deferredReq) deferExtraOpts._deferredReq.onload({ status: 200, finalUrl: deferExtraOpts._deferredReq.url, responseText: 'extraRan = true;' });
+check('userscript: deferred mode.extra fetch (opts.deferUrl) arriving after pagehide does not run',
+    !!deferExtraOpts._deferredReq && !usDeferExtra.ctx.extraRan);
+const deferPlayOpts = { withWindow: true, deferUrl: PAGE, saved: savedRelease('CACHEDPAGE'), data: FRESH };
+const usDeferPlay = runUs('/', null, deferPlayOpts);
+usDeferPlay.fireWin('pagehide');
+usDeferPlay.tick(sharedCtx.LMX_FRESH_WAIT_MS);
+if (deferPlayOpts._deferredReq) deferPlayOpts._deferredReq.onload({ status: 200, finalUrl: PAGE, responseText: FRESH });
+check('userscript: deferred play.html fetch (opts.deferUrl) aborted on pagehide ignores late response and cache timer',
+    !!deferPlayOpts._deferredReq && usDeferPlay.writes.length === 1 && !/CACHEDPAGE|FRESHPAGE/.test(usDeferPlay.writes.join('')));
 const usScriptThrow = runUs('/hslo', null, { scriptsMap: { 'https://hslo.io/install.user.js': 'throw new Error("boom");' } });
 check('userscript: thrown /hslo evaluation marks FAILED instead of READY',
     usScriptThrow.boot.states.map(x => x[0]).pop() === 'FAILED' && usScriptThrow.boot.info === 'script-error' && /script-error/.test(usScriptThrow.writes.join('')));
+const retryFailUs = runUs('/', null, { saved: savedRelease('CACHEDPAGE'), failUrl: PAGE, runRetry: true, session: { 'lmx-boot-retry': '1' } });
+check('userscript: explicit Reload bypasses cached release without deleting valid CACHE_KEY',
+    !retryFailUs.gets.includes('drop') && !/CACHEDPAGE/.test(retryFailUs.writes.join('')) &&
+    retryFailUs.boot.conflict === 'manual-retry' && !('lmx-boot-retry' in retryFailUs.ss));
 r = run('/', {}, true, { release: savedRelease('CACHEDPAGE'), session: { 'lmx-boot-retry': '1' }, data: FRESH, slow: true });
 check('extension: explicit Reload bypasses cached release', /FRESHPAGE/.test(r.written) && !/CACHEDPAGE/.test(r.written) && !('lmx-boot-retry' in r.ss));
+r = run('/', {}, true, { release: savedRelease('CACHEDPAGE'), session: { 'lmx-boot-retry': '1' }, fails: 5 });
+check('extension: explicit Reload bypasses cached release without deleting valid CACHE_KEY',
+    !r.log.includes('drop') && !/CACHEDPAGE/.test(r.written) && r.boot().conflict === 'manual-retry' && !('lmx-boot-retry' in r.ss));
 /* the userscript's version: managers update an install by @version; the fallbacks name the same version */
 const usVersion = (/\/\/ @version\s+(\S+)/.exec(us) || [])[1];
 check('userscript @version 1.9.2 (1.9.2: AdinPlay interstitial off on a late start), the same in its GM_info fallbacks', usVersion === '1.9.2' &&
@@ -1082,7 +1104,7 @@ async function verifyWorker() {
     };
     const relA = makeRel('REL_A'), relB = makeRel('REL_B');
 
-    const runExtDeferred = (initSaved, ssInit = {}) => {
+    const runExtDeferred = (initSaved, ssInit = {}, opts = {}) => {
         let timerId = 0, stored = initSaved, sets = 0, removes = 0, written = '';
         const ss = { ...ssInit }, ls = {}, timers = [], listeners = {}, winListeners = {}, msgQueue = [], log = [], storageListeners = [];
         const ctx = {
@@ -1099,7 +1121,7 @@ async function verifyWorker() {
                     appendChild() { },
                     removeAttribute() { }
                 },
-                open() { }, write(s) { written = s; }, close() { }, clear() { },
+                open() { if (opts.writeFail) throw new Error('write failed'); }, write(s) { written = s; }, close() { }, clear() { },
                 createElement: () => ({ style: {}, firstChild: { lastChild: {} } }),
                 getElementsByTagName: () => [],
                 getElementById: () => null,
@@ -1135,9 +1157,10 @@ async function verifyWorker() {
             }
         };
         ctx.window = {
+            _lmBootStatus: opts.bootStatus || null,
             dispatchEvent() { return true; },
-            addEventListener(t, fn) { winListeners[t] = fn; },
-            removeEventListener(t, fn) { if (winListeners[t] === fn) delete winListeners[t]; }
+            addEventListener(t, fn) { (winListeners[t] = winListeners[t] || []).push(fn); },
+            removeEventListener(t, fn) { if (winListeners[t]) winListeners[t] = winListeners[t].filter(f => f !== fn); }
         };
         vm.createContext(ctx);
         vm.runInNewContext(extSrc, ctx);
@@ -1150,9 +1173,15 @@ async function verifyWorker() {
         return {
             ss, msgQueue, log,
             emitStorage: (v) => { stored = v; storageListeners.slice().forEach(fn => fn({ 'release-2': { newValue: v } }, 'local')); },
+            swapRoot: () => { ctx.document.documentElement = { attrs: {}, getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; }, appendChild() { }, removeAttribute() { } }; },
             stored: () => stored, sets: () => sets, removes: () => removes, written: () => written,
+            pagehideCount: () => (winListeners.pagehide || []).length,
+            storageListenerCount: () => storageListeners.length,
             tickFresh: () => tickMs(sharedEnv.LMX_FRESH_WAIT_MS),
+            tickRetry: () => tickMs(1500),
+            tickWatchdog: () => tickMs(135000),
             fire: (t) => listeners[t] && listeners[t](),
+            fireWin: (t) => (winListeners[t] || []).slice().forEach(fn => fn()),
             boot: () => JSON.parse(ss['lmx-boot'] || '{}')
         };
     };
@@ -1198,9 +1227,9 @@ async function verifyWorker() {
         exLate.removes() === 1 && exLate.stored() === null && exLate.sets() === setsBeforeFail);
 
     /* Userscript equivalents */
-    const runUsDeferred = (initSaved, ssInit = {}) => {
-        let timerId = 0, stored = initSaved, sets = 0, deletes = 0, written = '';
-        const ss = { ...ssInit }, ls = {}, timers = [], listeners = {}, xhrReqs = [], log = [];
+    const runUsDeferred = (initSaved, ssInit = {}, opts = {}) => {
+        let timerId = 0, stored = initSaved, sets = 0, deletes = 0, written = '', writesOk = 0, gmCid = 0;
+        const ss = { ...ssInit }, ls = {}, timers = [], listeners = {}, winListeners = {}, xhrReqs = [], log = [], gmWatchers = {};
         const ctx = {
             URL, performance: { timeOrigin: ORIGIN, now: () => 0, getEntriesByType: () => [{ type: 'navigate' }] },
             location: { href: 'https://agar.io/', hostname: 'agar.io', pathname: '/', search: '', hash: '', reload() { log.push('reload'); }, replace(u) { log.push('replace:' + u); } },
@@ -1213,7 +1242,9 @@ async function verifyWorker() {
                     setAttribute(k, v) { this.attrs[k] = v; },
                     removeAttribute() { }
                 },
-                open() { }, write(s) { written = s; }, close() { },
+                open() { if (opts.writeFailAfter != null && writesOk >= opts.writeFailAfter) throw new Error('write failed'); },
+                write(s) { writesOk++; written = s; },
+                close() { },
                 getElementsByTagName: () => [],
                 getElementById: () => null,
                 addEventListener(t, fn) { listeners[t] = fn; },
@@ -1227,15 +1258,17 @@ async function verifyWorker() {
             setTimeout(fn, ms) { const id = ++timerId; timers.push({ id, fn, ms }); return id; },
             clearTimeout(id) { const t = timers.find(x => x.id === id); if (t) t.fn = null; },
             GM_info: { script: { version: '1.9.2', handler: 'TM' } },
-            GM_getValue: () => stored,
+            GM_getValue: () => (opts.syncPeekVal !== undefined ? opts.syncPeekVal : stored),
             GM_setValue: (_k, v) => { sets++; stored = v; },
             GM_deleteValue: () => { deletes++; stored = null; },
+            GM_addValueChangeListener: (k, fn) => { const id = ++gmCid; (gmWatchers[k] = gmWatchers[k] || {})[id] = fn; return id; },
+            GM_removeValueChangeListener: (id) => { for (const k in gmWatchers) delete gmWatchers[k][id]; },
             GM_xmlhttpRequest: (o) => { xhrReqs.push(o); },
             GM_registerMenuCommand: () => { }
         };
         ctx.window = ctx;
-        ctx.addEventListener = () => { };
-        ctx.removeEventListener = () => { };
+        ctx.addEventListener = (t, fn) => { (winListeners[t] = winListeners[t] || []).push(fn); };
+        ctx.removeEventListener = (t, fn) => { if (winListeners[t]) winListeners[t] = winListeners[t].filter(f => f !== fn); };
         vm.createContext(ctx);
         vm.runInNewContext(usSrc, ctx);
         const tickMs = (ms) => {
@@ -1247,9 +1280,15 @@ async function verifyWorker() {
         return {
             ss, xhrReqs, log,
             setExternal: (v) => { stored = v; },
+            emitValueChange: (v) => { stored = v; for (const fn of Object.values(gmWatchers['release-2'] || {})) fn('release-2', relA, v, true); },
+            swapRoot: () => { ctx.document.documentElement = { attrs: {}, getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute() { } }; },
             stored: () => stored, sets: () => sets, deletes: () => deletes, written: () => written,
+            pagehideCount: () => (winListeners.pagehide || []).length,
             tickFresh: () => tickMs(sharedEnv.LMX_FRESH_WAIT_MS),
+            tickRetry: () => tickMs(1500),
+            tickWatchdog: () => tickMs(135000),
             fire: (t) => listeners[t] && listeners[t](),
+            fireWin: (t) => (winListeners[t] || []).slice().forEach(fn => fn()),
             boot: () => JSON.parse(ss['lmx-boot'] || '{}')
         };
     };
@@ -1286,9 +1325,105 @@ async function verifyWorker() {
     usLate.fire('lmx-init-missing');
     usLate.xhrReqs[0].onload({ status: 200, finalUrl: 'https://www.legendmod.ml/play.html', responseText: relA.html });
     check('userscript c8/c9: stale fetch callback arriving after failure/recovery cannot re-save failed A',
-        usLate.deletes() === 1 && usLate.stored() === null && usLate.sets() === setsBeforeUsFail);
+        usLate.deletes() === 1 && usLate.stored() === null && usLate.sets() === setsBeforeUsFail && usLate.pagehideCount() === 0);
+
+    /* #81 remaining gaps: bypass preserves valid CACHE_KEY, and pagehide/storage listeners detach on READY/FAILED/write-failed/cleanup */
+    const exBypass = runExtDeferred(relA, { 'lmx-boot-retry': '1' });
+    exBypass.tickFresh();
+    exBypass.msgQueue.find(x => x.m.type === 'fetch').cb({ error: 'status 503' });
+    exBypass.tickRetry();
+    exBypass.msgQueue.filter(x => x.m.type === 'fetch')[1].cb({ error: 'status 503' });
+    check('extension #81: bypass preserves valid CACHE_KEY and cleans up pagehide on network FAILED',
+        exBypass.removes() === 0 && exBypass.stored() && exBypass.stored().sum === relA.sum &&
+        exBypass.written().indexOf('REL_A') < 0 && exBypass.boot().conflict === 'manual-retry' &&
+        exBypass.pagehideCount() === 0 && exBypass.storageListenerCount() === 0);
+
+    const exReady = runExtDeferred(relA);
+    exReady.tickFresh();
+    exReady.fire('lmx-init-ok');
+    const exReadyClean = exReady.pagehideCount() === 0 && exReady.storageListenerCount() === 0 && exReady.boot().states.at(-1)[0] === 'READY';
+    exReady.msgQueue.find(x => x.m.type === 'fetch').cb({ data: relB.html });
+    check('extension #81: READY detaches pagehide/storage listeners while slow network update still saves',
+        exReadyClean && exReady.stored() && exReady.stored().sum === relB.sum);
+
+    const exWriteFail = runExtDeferred(relA, {}, { writeFail: true });
+    exWriteFail.tickFresh();
+    check('extension #81: write-failed cleans up pagehide/storage listeners',
+        exWriteFail.pagehideCount() === 0 && exWriteFail.storageListenerCount() === 0 && exWriteFail.boot().info === 'extension-page-write-failed');
+
+    const exHide = runExtDeferred(relA);
+    exHide.fireWin('pagehide');
+    exHide.tickFresh();
+    exHide.msgQueue.find(x => x.m.type === 'fetch').cb({ data: relB.html });
+    check('extension #81: pagehide cleanup removes listener and suppresses subsequent cache/fetch writes',
+        exHide.pagehideCount() === 0 && exHide.storageListenerCount() === 0 &&
+        exHide.written().indexOf('REL_A') < 0 && exHide.written().indexOf('REL_B') < 0);
+
+    const usBypass = runUsDeferred(relA, { 'lmx-boot-retry': '1' });
+    usBypass.tickFresh();
+    usBypass.xhrReqs[0].onerror('net');
+    usBypass.tickRetry();
+    usBypass.xhrReqs[1].onerror('net');
+    check('userscript #81: bypass preserves valid CACHE_KEY and cleans up pagehide on network FAILED',
+        usBypass.deletes() === 0 && usBypass.stored() && usBypass.stored().sum === relA.sum &&
+        usBypass.written().indexOf('REL_A') < 0 && usBypass.boot().conflict === 'manual-retry' && usBypass.pagehideCount() === 0);
+
+    const usReady = runUsDeferred(relA);
+    usReady.tickFresh();
+    usReady.fire('lmx-init-ok');
+    const usReadyClean = usReady.pagehideCount() === 0 && usReady.boot().states.at(-1)[0] === 'READY';
+    usReady.xhrReqs[0].onload({ status: 200, finalUrl: 'https://www.legendmod.ml/play.html', responseText: relB.html });
+    check('userscript #81: READY detaches pagehide listener while slow network update still saves',
+        usReadyClean && usReady.stored() && usReady.stored().sum === relB.sum);
+
+    const usWriteFail = runUsDeferred(relA, {}, { writeFailAfter: 1 });
+    usWriteFail.tickFresh();
+    check('userscript #81: write-failed cleans up pagehide listener',
+        usWriteFail.pagehideCount() === 0 && usWriteFail.boot().info === 'userscript-page-write-failed');
+
+    const usHide = runUsDeferred(relA);
+    usHide.fireWin('pagehide');
+    usHide.tickFresh();
+    check('userscript #81: pagehide cleanup removes listener and suppresses subsequent writes',
+        usHide.pagehideCount() === 0 && usHide.written().indexOf('REL_A') < 0);
+
+    /* #81 c11/c12: masked externalSaved B in userscript, stale root settlement/watchdog, and terminal barrier quarantine */
+    const usExtMask = runUsDeferred(relA, {}, { syncPeekVal: relA });
+    usExtMask.tickFresh();
+    usExtMask.xhrReqs[0].onload({ status: 200, finalUrl: 'https://www.legendmod.ml/play.html', responseText: relA.html });
+    usExtMask.emitValueChange(relB);
+    usExtMask.fire('lmx-init-missing');
+    check('userscript #81 c11: same-A refresh does not mask externalSaved B when A fails',
+        usExtMask.deletes() === 0 && usExtMask.stored() && usExtMask.stored().sum === relB.sum && usExtMask.log.includes('reload'));
+
+    const exStaleRoot = runExtDeferred(relA);
+    exStaleRoot.tickFresh();
+    exStaleRoot.swapRoot();
+    exStaleRoot.fire('lmx-init-ok');
+    check('extension #81 c12: stale replacement root blocks late lmx-init-ok from marking READY or clearing failed quarantine',
+        exStaleRoot.boot().states.at(-1)[0] !== 'READY');
+
+    const usStaleRoot = runUsDeferred(relA);
+    usStaleRoot.tickFresh();
+    usStaleRoot.swapRoot();
+    usStaleRoot.fire('lmx-init-ok');
+    check('userscript #81 c12: stale replacement root blocks late lmx-init-ok from marking READY',
+        usStaleRoot.boot().states.at(-1)[0] !== 'READY');
+
+    const exBarrierTimeout = runExtDeferred(relA, {}, { bootStatus: { stage: 'failed', reason: 'required-resource-failed', failed: 1, executionFailed: 0 } });
+    exBarrierTimeout.tickFresh();
+    exBarrierTimeout.tickWatchdog();
+    const barrierFailedRec = JSON.parse(exBarrierTimeout.ss['lmx-failed-release'] || 'null');
+    check('extension #81 c12: terminal page barrier quarantines broken cached release on readiness watchdog without auto-reload',
+        !exBarrierTimeout.log.includes('reload') && exBarrierTimeout.boot().states.at(-1)[0] === 'FAILED' &&
+        exBarrierTimeout.boot().info === 'required-resource-failed' && barrierFailedRec && barrierFailedRec.sum === relA.sum);
 }
-verifyWorker().then(() => {
+verifyWorker().then(async () => {
+    const usDropReject = runUs('/', null, { saved: savedRelease('CACHEDPAGE'), data: '<html>bad</html>', noDeleteSync: true, gmAsyncDelete: true, gmDeleteReject: true });
+    usDropReject.fire('lmx-init-missing');
+    await new Promise(resolve => setImmediate(resolve));
+    check('userscript: rejected GM.deleteValue (opts.gmDeleteReject) settles FAILED without reload',
+        !usDropReject.gets.includes('reload') && usDropReject.boot.states.map(x => x[0]).pop() === 'FAILED' && usDropReject.boot.info === 'cache removal unavailable');
     console.log(fail ? fail + ' FAILED' : 'all extension checks passed');
     process.exitCode = fail ? 1 : 0;
 }).catch(e => { console.error(e); process.exitCode = 1; });

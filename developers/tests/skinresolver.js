@@ -665,7 +665,7 @@ const report = {};
             !!(warmRetryOpt && warmRetryOpt.cache === 'no-store' && warmRetryOpt.mode === 'cors' && warmRetryOpt.credentials === 'omit' && warmRetryOpt.referrerPolicy === 'no-referrer'),
             JSON.stringify({ reqs: hWarm.requests, opts: hWarm.fetchOpts }));
 
-        /* CV-05: simulated repeated CORS refusal on fetch retries once (no-store) then falls back ONCE to <img> with no-referrer */
+        /* CV-05: simulated repeated CORS refusal on fetch retries once (no-store) then falls back ONCE to anonymous <img> with no-referrer (never tainted no-CORS) */
         const hRefuse = harness({ net: () => 200 });
         const imgAttrs = [];
         hRefuse.ctx.fetch = (u, o) => { hRefuse.requests.push(['fetch', u]); return Promise.reject(new TypeError('CORS blocked')); };
@@ -673,9 +673,100 @@ const report = {};
         hRefuse.ctx.Image = function () { OrigImg.call(this); imgAttrs.push(this); };
         hRefuse.load(canonPng);
         await hRefuse.settle();
-        check('#91 CV-05: repeated CORS fetch refusal retries once (no-store) then falls back once to <img> with no-referrer and decodes',
+        check('#91 CV-05: repeated CORS fetch refusal retries once (no-store) then falls back once to anonymous <img> with no-referrer and decodes',
             hRefuse.requests.length === 3 && hRefuse.requests[0][0] === 'fetch' && hRefuse.requests[1][0] === 'fetch' && hRefuse.requests[2][0] === 'img' &&
-            hRefuse.jobs.length === 1 && imgAttrs[0].referrerPolicy === 'no-referrer' && !imgAttrs[0].crossOrigin, JSON.stringify(hRefuse.requests));
+            hRefuse.jobs.length === 1 && imgAttrs[0].crossOrigin === 'anonymous' && imgAttrs[0].referrerPolicy === 'no-referrer',
+            JSON.stringify({ reqs: hRefuse.requests, img: imgAttrs[0] && { xo: imgAttrs[0].crossOrigin, rp: imgAttrs[0].referrerPolicy } }));
+
+        /* #91 c10/c11: anonymous fallback Image rejection enters negative cooldown with zero cache publications */
+        const hRefuseFail = harness({ net: () => 200 });
+        const imgFailAttrs = [];
+        hRefuseFail.ctx.fetch = (u) => { hRefuseFail.requests.push(['fetch', u]); return Promise.reject(new TypeError('CORS blocked')); };
+        const OrigFailImg = hRefuseFail.ctx.Image;
+        hRefuseFail.ctx.Image = function () {
+            const self = this;
+            this.width = 0; this.height = 0;
+            Object.defineProperty(this, 'src', {
+                set(v) { self._s = v; queueMicrotask(() => { self.complete = true; if (self.onerror) self.onerror(); }); },
+                get() { return self._s; }
+            });
+            imgFailAttrs.push(this);
+        };
+        hRefuseFail.load(canonPng);
+        await hRefuseFail.settle();
+        check('#91 c10/c11: refused anonymous <img> fallback enters negative cache with zero publications (no tainted asset)',
+            hRefuseFail.requests.length === 2 && imgFailAttrs.length === 1 && imgFailAttrs[0].crossOrigin === 'anonymous' &&
+            imgFailAttrs[0].referrerPolicy === 'no-referrer' && hRefuseFail.jobs.length === 0 && !!hRefuseFail.A._failedSkinURLs[canonPng],
+            JSON.stringify({ reqs: hRefuseFail.requests, jobs: hRefuseFail.jobs, failed: !!hRefuseFail.A._failedSkinURLs[canonPng] }));
+
+        /* #91 Gap #91-2 (a1): IndexedDB winner abort suppresses cache:'no-store' retry for official custom URLs */
+        const hIdb = harness({ net: () => 200 });
+        hIdb.ctx.Blob = function () { };
+        hIdb.ctx.AbortController = function () {
+            const sig = this.signal = { aborted: false, onabort: null };
+            this.abort = function () { sig.aborted = true; if (sig.onabort) sig.onabort(); };
+        };
+        hIdb.ctx.fetch = (u, o) => {
+            hIdb.requests.push(['fetch', u]);
+            hIdb.fetchOpts.push([u, o || {}]);
+            return new Promise((res, rej) => {
+                if (o && o.signal) o.signal.onabort = () => rej(new Error('Aborted by IndexedDB winner'));
+            });
+        };
+        let idbCb = null;
+        hIdb.ctx.LMSkinStorage = { get(u, cb) { idbCb = cb; }, put() { } };
+        hIdb.load(canonPng);
+        idbCb(new hIdb.ctx.Blob());
+        await hIdb.settle();
+        check('#91 Gap #91-2: IndexedDB winner aborts official custom fetch without cache:no-store retry or <img> fallback',
+            hIdb.requests.length === 1 && hIdb.requests[0][0] === 'fetch' && hIdb.fetchOpts.length === 1 &&
+            !hIdb.fetchOpts[0][1].cache && hIdb.jobs.length === 1 && !hIdb.A._failedSkinURLs[canonPng] &&
+            hIdb.ctx._skinLoadQueue.activeCount === 0,
+            JSON.stringify({ reqs: hIdb.requests, opts: hIdb.fetchOpts, jobs: hIdb.jobs }));
+
+        /* #91 Gap #91-2 (a2): timeout abort suppresses cache:'no-store' retry for official custom URLs */
+        const hTimeout = harness({ net: () => 200 });
+        const toTimers = new Map();
+        let toTid = 0;
+        hTimeout.ctx.setTimeout = (f, ms) => { toTimers.set(++toTid, { f, ms }); return toTid; };
+        hTimeout.ctx.clearTimeout = (id) => { toTimers.delete(id); };
+        hTimeout.ctx.AbortController = function () {
+            const sig = this.signal = { aborted: false, onabort: null };
+            this.abort = function () { sig.aborted = true; if (sig.onabort) sig.onabort(); };
+        };
+        hTimeout.ctx.fetch = (u, o) => {
+            hTimeout.requests.push(['fetch', u]);
+            hTimeout.fetchOpts.push([u, o || {}]);
+            return new Promise((res, rej) => {
+                if (o && o.signal) o.signal.onabort = () => rej(new Error('Timeout abort'));
+            });
+        };
+        hTimeout.load(canonPng);
+        await hTimeout.settle();
+        const fetchTimerEntry = [...toTimers.entries()].find((e) => e[1].ms === 8000);
+        if (fetchTimerEntry) { toTimers.delete(fetchTimerEntry[0]); fetchTimerEntry[1].f(); }
+        await hTimeout.settle();
+        check('#91 Gap #91-2: timeout abort suppresses cache:no-store retry on official custom fetch',
+            hTimeout.fetchOpts.length === 1 && !hTimeout.fetchOpts.some((e) => e[1] && e[1].cache === 'no-store') &&
+            hTimeout.requests.length === 2 && hTimeout.requests[0][0] === 'fetch' && hTimeout.requests[1][0] === 'img' &&
+            hTimeout.jobs.length === 1,
+            JSON.stringify({ reqs: hTimeout.requests, opts: hTimeout.fetchOpts }));
+
+        /* #91 Gap #91-2 (b): non-official third-party URLs do NOT trigger cache:'no-store' retry on fetch rejection */
+        const hThird = harness({ net: () => 200 });
+        const thirdUrls = ['https://i.imgur.com/AbCdE12.png', 'https://example.test/third-party.png'];
+        hThird.ctx.fetch = (u, o) => {
+            hThird.requests.push(['fetch', u]);
+            hThird.fetchOpts.push([u, o || {}]);
+            return Promise.reject(new TypeError('CORS blocked'));
+        };
+        thirdUrls.forEach(hThird.load);
+        await hThird.settle();
+        check('#91 Gap #91-2: non-official third-party URLs do not retry cache:no-store on fetch rejection',
+            hThird.fetchOpts.length === 2 && !hThird.fetchOpts.some((e) => e[1] && e[1].cache === 'no-store') &&
+            hThird.requests.filter((r) => r[0] === 'fetch').length === 2 &&
+            hThird.requests.filter((r) => r[0] === 'img').length === 2 && hThird.jobs.length === 2,
+            JSON.stringify({ reqs: hThird.requests, opts: hThird.fetchOpts }));
 
         /* CV-07: real _lmSkinLooksEmpty rejects black/sparse for third-party, accepts black/sparse for official, keeps 100%-transparent empty rejected */
         const leSrc = fn('_lmSkinLooksEmpty');

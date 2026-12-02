@@ -231,6 +231,23 @@
                 setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 450);
             };
             window._lmBootHide = hide;
+            window._lmBootRecover = function (srcPath) {
+                if (gone || stuck || !srcPath) return false;
+                snapshot();
+                var changed = false;
+                scripts.forEach(function (r, t) {
+                    var cleanS = String((t && t.src) || '').split(/[?#]/)[0];
+                    if (r.state !== 'load' && r.state !== 'execution-error' && (cleanS.slice(-srcPath.length) === srcPath || r.path.slice(-srcPath.length) === srcPath)) {
+                        r.state = 'load';
+                        changed = true;
+                    }
+                });
+                if (changed) {
+                    lastProgress = now();
+                    showProgress(snapshot());
+                }
+                return changed;
+            };
             snapshot(); // publish the current page barrier before any loader can report readiness
             wait = setInterval(function () {
                 if (gone || stuck) return;
@@ -436,21 +453,34 @@
         (function () {
             var en = document.querySelector('script[src*="/languages/lm-en.js"]');
             var q = en ? (/\?v=[^&#]+/.exec(en.src) || [''])[0] : '';
-            var need = function (file) {
+            var failRequired = function (file) {
+                var lm = window.LM = window.LM || {};
+                var boot = lm.boot = lm.boot || {};
+                if (!boot.requiredFailed) boot.requiredFailed = 'languages/' + file;
+                if (!boot.initState || boot.initState === 'idle' || boot.initState === 'waiting' || boot.initState === 'running') {
+                    boot.initState = 'failed';
+                    if (!boot.initError) boot.initError = 'Required script failed: ' + boot.requiredFailed;
+                }
+                if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
+            };
+            var need = function (file, ok) {
                 try {
                     var x = new XMLHttpRequest();
                     x.open('GET', 'https://www.legendmod.ml/languages/' + file + q, false);
                     x.send();
-                    if (x.status !== 200) return;
+                    if (x.status !== 200) return false;
                     var s = document.createElement('script');
                     s.text = x.responseText;
                     (document.head || document.documentElement).appendChild(s);
-                } catch (e) { }
+                    if (ok() && typeof window._lmBootRecover === 'function') window._lmBootRecover('/languages/' + file);
+                    return ok();
+                } catch (e) { return false; }
             };
-            if (!window.LMi18n) need('lm-i18n.js');
+            if (!window.LMi18n) need('lm-i18n.js', function () { return !!window.LMi18n; });
             var L = window.LMi18n;
-            if (!L) return;
-            if (!L.loaded('en')) need('lm-en.js');
+            if (!L) { failRequired('lm-i18n.js'); return; }
+            if (!L.loaded('en')) need('lm-en.js', function () { return !!L.loaded('en'); });
+            if (!L.loaded('en')) { failRequired('lm-en.js'); return; }
             var c = L.lang();
             /* the menus filled by id (languages/LanguagePackHandler.js) too, when it ran before the file came */
             if (c !== 'en' && !L.loaded(c)) L.setLang(c, { save: false, force: true }, function () {

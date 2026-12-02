@@ -124,12 +124,12 @@ function page(opts) {
     html.appendChild(body);
     (opts.body || []).forEach((e) => body.appendChild(e));
     const ctx = {
-        console, setTimeout, clearTimeout, JSON, Object, Array, String, parseInt, Promise,
+        console, setTimeout, clearTimeout, JSON, Object, Array, String, parseInt, Promise, URL,
         atob: (s) => Buffer.from(s, 'base64').toString('binary'),
         btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
         localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
         navigator: { language: opts.navLang || 'en-US' },
-        location: { hash: opts.hash || '', search: '', hostname: 'www.legendmod.ml' },
+        location: { hash: opts.hash || '', search: '', hostname: 'www.legendmod.ml', href: 'https://www.legendmod.ml/play.html' },
         addEventListener: (t, fn) => { if (t === 'message') ctx._onMessage = fn; }
     };
     ctx.window = ctx;
@@ -155,10 +155,13 @@ function page(opts) {
         /* the parser runs a written script tag at once */
         write: (s) => { written.push(s); const m = /src="([^"]+)"/.exec(s); if (m) runUrl(m[1]); }
     };
-    head._onAppend = (c) => { if (c.tagName === 'SCRIPT' && c.src) setTimeout(() => { if (runUrl(c.src)) { if (c.onload) c.onload(); } else if (c.onerror) c.onerror(); }, 0); };
+    head._onAppend = (c) => {
+        if (c.tagName === 'SCRIPT' && c.src) setTimeout(() => { if (runUrl(c.src)) { if (c.onload) c.onload(); } else if (c.onerror) c.onerror(); }, 0);
+        else if (c.tagName === 'SCRIPT' && c.text) vm.runInContext(c.text, ctx);
+    };
     vm.createContext(ctx);
-    ctx.run = (rel, attrs) => {
-        ctx.document.currentScript = { src: 'https://www.legendmod.ml/' + rel + '?v=1', async: false, defer: false, getAttribute: (n) => (attrs || {})[n] || null };
+    ctx.run = (rel, attrs, csOpts) => {
+        ctx.document.currentScript = { src: 'https://www.legendmod.ml/' + rel + '?v=1', async: !!(csOpts && csOpts.async), defer: !!(csOpts && csOpts.defer), getAttribute: (n) => (attrs || {})[n] || null };
         script(path.join(repo, rel), rel).runInContext(ctx);
         ctx.document.currentScript = null;
     };
@@ -352,6 +355,207 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
         ok(w.LMi18n.lang() === 'el' && w.Languageletter0 === tx(all.packs['pack.home'], 'el') && w.store.languagemod === '2', rel + ': Greek applied when it arrives (old globals too), the choice kept');
         for (let i = 0; i < 5 && !byId.length; i++) await tick();
         ok(byId.length === 1 && byId[0] === tx(all.packs['pack.home'], 'el'), rel + ': the menus filled by id are filled again in Greek: ' + JSON.stringify(byId));
+    }
+    /* ---------- 3c. dynamic / ordered-runner boot path (document.readyState !== 'loading' or async/defer) ---------- */
+    {
+        for (const [label, opts, csOpts] of [
+            ['readyState=interactive', { readyState: 'interactive', navLang: 'el-GR' }, null],
+            ['readyState=complete', { readyState: 'complete', navLang: 'el-GR' }, null],
+            ['async currentScript', { readyState: 'loading', navLang: 'el-GR' }, { async: true }]
+        ]) {
+            const span = makeEl('span', { 'data-i18n': 'leagues' }, 'Leagues');
+            const w = page(Object.assign({ body: [span] }, opts));
+            const appended = [];
+            const origAppend = w.document.head._onAppend;
+            w.document.head._onAppend = (c) => { if (c.src) appended.push(c.src); origAppend(c); };
+            w.run('languages/lm-i18n.js', null, csOpts);
+            ok(w.written.length === 0, label + ': does not call document.write');
+            ok(appended.some((u) => /lm-en\.js/.test(u)) && appended.some((u) => /lm-el\.js/.test(u)), label + ': queues async English and Greek packs');
+            let changes = 0;
+            w.LMi18n.onChange(() => changes++);
+            for (let i = 0; i < 30 && (!w.LMi18n.loaded('el') || !w.LMi18n.loaded('en')); i++) await tick();
+            ok(w.LMi18n.loaded('en') && w.LMi18n.loaded('el') && w.LMi18n.lang() === 'el', label + ': both packs loaded asynchronously');
+            ok(w.Languageletter0 === tx(all.packs['pack.home'], 'el') && span.textContent === tx(all.core.leagues, 'el'), label + ': globals and DOM translated');
+            ok(changes === 1 && !('languagemod' in w.store), label + ': force onChange fired and browser language not saved');
+        }
+        /* Ordered-runner + play.html fallback inline script: no duplicate lm-el.js load and lmApplyLanguagePack still runs */
+        const playHtml = fs.readFileSync(path.join(repo, 'play.html'), 'utf8');
+        const playInline = /<script>\s*(\/\* On agar\.io this page is written[\s\S]*?)<\/script>/.exec(playHtml)[1];
+        const wOrd = page({ readyState: 'interactive', storage: { languagemod: '2' } });
+        const enTag = makeEl('script', { src: 'https://www.legendmod.ml/languages/lm-en.js?v=3.7091' });
+        enTag.src = enTag.attrs.src;
+        wOrd.document.head.appendChild(enTag);
+        const ordReqs = [];
+        const origOrdAppend = wOrd.document.head._onAppend;
+        wOrd.document.head._onAppend = (c) => { if (c.src) ordReqs.push(c.src); origOrdAppend(c); };
+        wOrd.run('languages/lm-i18n.js');
+        wOrd.run('languages/lm-en.js');
+        const byIdOrd = [];
+        wOrd.lmApplyLanguagePack = () => byIdOrd.push(wOrd.Languageletter0);
+        vm.runInContext(playInline, wOrd);
+        for (let i = 0; i < 30 && !wOrd.LMi18n.loaded('el'); i++) await tick();
+        ok(ordReqs.filter((u) => /lm-el\.js/.test(u)).length === 1 && byIdOrd.length === 1 && byIdOrd[0] === tx(all.packs['pack.home'], 'el'),
+            'ordered-runner + play.html fallback deduplicates async lm-el.js and refreshes LanguagePackHandler');
+    }
+    /* ---------- 3d. play.html need() fallback interaction with #lm-boot scripts Map and LM.boot.requiredFailed ---------- */
+    {
+        const playHtml = fs.readFileSync(path.join(repo, 'play.html'), 'utf8');
+        const bootMatch = /<!-- Loading screen[\s\S]*?<script>([\s\S]*?)<\/script>/.exec(playHtml);
+        const inlineMatch = /<script>\s*(\/\* On agar\.io this page is written[\s\S]*?)<\/script>/.exec(playHtml);
+        ok(!!bootMatch && !!inlineMatch, 'play.html: boot screen and need() scripts extracted');
+        function playBootCtx(opts) {
+            opts = opts || {};
+            const docListeners = {}, winListeners = {}, intervals = [], timeouts = [], store = Object.assign({}, opts.storage || {});
+            const syncReqs = [], tagList = [];
+            let gone = false, mainMenu = !!opts.mainMenu;
+            const host = { appendChild() { } };
+            const barEl = { style: {} }, textEl = { textContent: '' }, fileEl = { textContent: '', parentNode: host };
+            const bootEl = {
+                id: 'lm-boot', style: {}, isConnected: true, children: [],
+                matches: () => false,
+                parentNode: { removeChild() { gone = true; } },
+                contains: (n) => n === fileEl,
+                querySelector: (s) => (s === '#lm-boot-bar' ? barEl : s === '#lm-boot-text' ? textEl : s === '#lm-boot-file' ? fileEl : null)
+            };
+            const html = makeEl('html');
+            const head = makeEl('head');
+            const body = makeEl('body');
+            html.appendChild(head); html.appendChild(body);
+            const ctx = {
+                URL, Math, Number, JSON, Object, Array, String, parseInt, Promise, console,
+                performance: { now: () => 0 },
+                navigator: { language: opts.navLang || 'en-US' },
+                location: { href: 'https://www.legendmod.ml/play.html', hostname: 'www.legendmod.ml', reload() { } },
+                localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+                sessionStorage: { setItem() { }, removeItem() { } },
+                setInterval(fn) { const h = { fn }; intervals.push(h); return h; },
+                clearInterval(h) { if (h) h.fn = null; },
+                setTimeout(fn, ms) { if (ms === 0) return setTimeout(fn, 0); const h = { fn, ms }; timeouts.push(h); return h; },
+                clearTimeout(h) { if (h && typeof h === 'object') h.fn = null; else clearTimeout(h); },
+                addEventListener(t, fn) { winListeners[t] = fn; },
+                removeEventListener(t, fn) { if (winListeners[t] === fn) delete winListeners[t]; },
+                init: opts.stubInit ? Object.assign(() => { }, { _lmStub: true }) : undefined,
+                LM: { boot: { initState: opts.mainMenu ? 'ready' : 'idle' } },
+                XMLHttpRequest: function () {
+                    let reqUrl = '';
+                    this.open = (m, u, async) => { reqUrl = u; if (async === false) syncReqs.push(u); };
+                    this.send = () => {
+                        const res = opts.xhr ? opts.xhr(reqUrl) : { status: 404, responseText: '' };
+                        this.status = res.status;
+                        this.responseText = res.responseText || '';
+                    };
+                }
+            };
+            ctx.window = ctx;
+            const runUrl = (src) => {
+                const m = /^https:\/\/(www\.legendmod\.ml|jimboy3100\.github\.io|cdn\.jsdelivr\.net\/gh\/jimboy3100\/jimboy3100\.github\.io@master)\/([^?#]+)/.exec(src);
+                const file = m && path.join(repo, m[2]);
+                if (!file || !fs.existsSync(file) || (opts.failUrl && opts.failUrl(src))) return false;
+                script(file, m[2]).runInContext(ctx);
+                return true;
+            };
+            ctx.document = {
+                readyState: 'loading',
+                documentElement: html, head, body, currentScript: null,
+                scripts: tagList,
+                createElement(t) {
+                    if (t === 'div') return bootEl;
+                    const el = makeEl(t);
+                    el.src = ''; el.text = ''; el.async = false;
+                    return el;
+                },
+                addEventListener(t, fn) { (docListeners[t] = docListeners[t] || []).push(fn); },
+                removeEventListener(t, fn) { if (docListeners[t]) docListeners[t] = docListeners[t].filter((f) => f !== fn); },
+                getElementById: (id) => (id === 'main-menu' && mainMenu ? {} : null),
+                querySelector: (sel) => (sel === 'script[src*="/languages/lm-en.js"]' ? (tagList.find((t) => /\/languages\/lm-en\.js/.test(t.src)) || null) : null),
+                querySelectorAll: (sel) => html.querySelectorAll(sel),
+                write(s) { const m = /src="([^"]+)"/.exec(s); if (m) runUrl(m[1]); }
+            };
+            head._onAppend = (c) => {
+                if (c.tagName === 'SCRIPT' && c.src) setTimeout(() => { if (runUrl(c.src)) { if (c.onload) c.onload(); } else if (c.onerror) c.onerror(); }, 0);
+                else if (c.tagName === 'SCRIPT' && c.text) vm.runInContext(c.text, ctx);
+            };
+            vm.createContext(ctx);
+            vm.runInContext(bootMatch[1], ctx);
+            return {
+                ctx, syncReqs, tagList, bootEl,
+                addTag(src) { const t = { tagName: 'SCRIPT', src, async: false, hasAttribute: () => false }; tagList.push(t); return t; },
+                fireTag(type, target) { (docListeners[type] || []).slice().forEach((fn) => fn({ type, target })); },
+                dcl() { ctx.document.readyState = 'complete'; (docListeners.DOMContentLoaded || []).slice().forEach((fn) => fn()); },
+                tickInterval() { intervals.slice().forEach((h) => { if (h.fn) h.fn(); }); },
+                runInline() { vm.runInContext(inlineMatch[1], ctx); },
+                gone: () => gone
+            };
+        }
+
+        const i18nSrc = fs.readFileSync(path.join(repo, 'languages', 'lm-i18n.js'), 'utf8');
+        const enSrc = fs.readFileSync(path.join(repo, 'languages', 'lm-en.js'), 'utf8');
+
+        /* Case A: both lm-i18n.js and lm-en.js fail on <script>, XHR need() recovers both and clears scripts Map failures */
+        let refusedEl = 0;
+        const pRec = playBootCtx({
+            mainMenu: true,
+            storage: { languagemod: '2' },
+            failUrl: (src) => /lm-el\.js/.test(src) && !refusedEl++,
+            xhr: (u) => /\/languages\/lm-i18n\.js/.test(u) ? { status: 200, responseText: i18nSrc }
+                : /\/languages\/lm-en\.js/.test(u) ? { status: 200, responseText: enSrc }
+                : { status: 404, responseText: '' }
+        });
+        const tI18n = pRec.addTag('https://www.legendmod.ml/languages/lm-i18n.js?v=3.7091');
+        const tEn = pRec.addTag('https://www.legendmod.ml/languages/lm-en.js?v=3.7091');
+        pRec.fireTag('error', tI18n);
+        pRec.fireTag('error', tEn);
+        ok(pRec.ctx._lmBootStatus.failed === 2 && pRec.ctx._lmBootStatus.reason === 'required-resource-failed',
+            'play.html boot barrier tracks failed lm-i18n.js and lm-en.js before XHR fallback');
+        const byIdRec = [];
+        pRec.ctx.lmApplyLanguagePack = () => byIdRec.push(pRec.ctx.Languageletter0);
+        pRec.runInline();
+        ok(pRec.syncReqs.length === 2 && /lm-i18n\.js\?v=3\.7091/.test(pRec.syncReqs[0]) && /lm-en\.js\?v=3\.7091/.test(pRec.syncReqs[1]),
+            'play.html need() fetches only missing lm-i18n.js and lm-en.js synchronously');
+        ok(!!pRec.ctx.LMi18n && pRec.ctx.LMi18n.loaded('en') && pRec.ctx._lmBootStatus.failed === 0 && pRec.ctx._lmBootStatus.loaded === 2 &&
+            pRec.ctx._lmBootStatus.reason !== 'required-resource-failed',
+            'play.html need() recovery clears scripts Map failures so counts.failed=0');
+        pRec.fireTag('error', tI18n);
+        ok(pRec.ctx._lmBootStatus.failed === 0, 'late error event on recovered script tag cannot re-fail counts.failed');
+        for (let i = 0; i < 30 && !pRec.ctx.LMi18n.loaded('el'); i++) await tick();
+        pRec.dcl();
+        pRec.tickInterval();
+        ok(pRec.ctx.LMi18n.lang() === 'el' && byIdRec.length === 1 && byIdRec[0] === tx(all.packs['pack.home'], 'el') &&
+            pRec.ctx._lmBootStatus.stage === 'ready' && pRec.bootEl.style.opacity === '0',
+            'play.html completes boot to ready after XHR recovery and async Greek load');
+
+        /* Case B: !L XHR failure sets LM.boot.requiredFailed cleanly */
+        const pFailI18n = playBootCtx({ stubInit: true, xhr: () => ({ status: 503, responseText: '' }) });
+        const tFail1 = pFailI18n.addTag('https://www.legendmod.ml/languages/lm-i18n.js?v=3.7091');
+        pFailI18n.addTag('https://www.legendmod.ml/languages/lm-en.js?v=3.7091');
+        pFailI18n.fireTag('error', tFail1);
+        pFailI18n.runInline();
+        ok(pFailI18n.ctx.LM.boot.requiredFailed === 'languages/lm-i18n.js' && pFailI18n.ctx.LM.boot.initState === 'failed' &&
+            pFailI18n.ctx.init._lmStubFailed === true && pFailI18n.ctx._lmBootStatus.failed === 1,
+            'play.html !L XHR failure sets LM.boot.requiredFailed for lm-i18n.js');
+
+        /* Case C: HTTP 200 non-registering XHR response for lm-i18n.js does not clear scripts Map and sets requiredFailed */
+        const pBadBody = playBootCtx({ xhr: () => ({ status: 200, responseText: '/* portal */' }) });
+        const tBad = pBadBody.addTag('https://www.legendmod.ml/languages/lm-i18n.js?v=3.7091');
+        pBadBody.fireTag('error', tBad);
+        pBadBody.runInline();
+        ok(pBadBody.ctx.LM.boot.requiredFailed === 'languages/lm-i18n.js' && pBadBody.ctx.LM.boot.initState === 'failed' &&
+            pBadBody.ctx._lmBootStatus.failed === 1,
+            'play.html invalid XHR 200 body keeps scripts Map failed and sets LM.boot.requiredFailed');
+
+        /* Case D: lm-en.js XHR failure sets LM.boot.requiredFailed cleanly */
+        const pFailEn = playBootCtx({
+            stubInit: true,
+            xhr: (u) => /\/languages\/lm-i18n\.js/.test(u) ? { status: 200, responseText: i18nSrc } : { status: 500, responseText: '' }
+        });
+        const tOk1 = pFailEn.addTag('https://www.legendmod.ml/languages/lm-i18n.js?v=3.7091');
+        const tFailEn = pFailEn.addTag('https://www.legendmod.ml/languages/lm-en.js?v=3.7091');
+        pFailEn.fireTag('load', tOk1);
+        pFailEn.fireTag('error', tFailEn);
+        pFailEn.runInline();
+        ok(pFailEn.ctx.LM.boot.requiredFailed === 'languages/lm-en.js' && pFailEn.ctx.LM.boot.initState === 'failed' &&
+            pFailEn.ctx.init._lmStubFailed === true,
+            'play.html failed lm-en.js XHR fallback sets LM.boot.requiredFailed');
     }
     /* ---------- 4. the mod without a stored language: English, nothing written ---------- */
     {

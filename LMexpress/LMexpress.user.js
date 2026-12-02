@@ -676,9 +676,11 @@ function peekSyncRelease() {
     try { return JSON.parse(localStorage.getItem('lmx-' + CACHE_KEY) || 'null'); } catch (e) { }
     return undefined;
 }
-function hasReplacementRelease(failedRelease, replacement) {
-    var r = replacement && lmxUsableRelease(replacement, legendPage) ? replacement : null;
-    if (r && !lmxSameRelease(r, failedRelease)) return true;
+function hasReplacementRelease(failedRelease, replacementA, replacementB) {
+    var rA = replacementA && lmxUsableRelease(replacementA, legendPage) ? replacementA : null;
+    if (rA && !lmxSameRelease(rA, failedRelease)) return true;
+    var rB = replacementB && lmxUsableRelease(replacementB, legendPage) ? replacementB : null;
+    if (rB && !lmxSameRelease(rB, failedRelease)) return true;
     var cur = peekSyncRelease();
     return !!(cur && lmxUsableRelease(cur, legendPage) && !lmxSameRelease(cur, failedRelease));
 }
@@ -841,7 +843,7 @@ function loadLegendPage() {
         if (saved && !usable) {
             diag.conflict = diag.conflict || (bypass ? 'manual-retry' : 'cache-damaged');
             try { sessionStorage.setItem('lmx-boot', JSON.stringify(diag)); } catch (e) { }
-            store.remove(CACHE_KEY);
+            if (!bypass) store.remove(CACHE_KEY);
         } else if (failedMatch) {
             diag.conflict = diag.conflict || 'cache-init-failed';
             try { sessionStorage.setItem('lmx-boot', JSON.stringify(diag)); } catch (e) { }
@@ -849,13 +851,21 @@ function loadLegendPage() {
         var recent = cached && Date.now() - cached.time < LMX_CACHE_MAX_MS;
         var written = false, latestSaved = null, externalSaved = null, retryTimer = null, fetchAborted = false;
         var gmListenerId = null;
-        function abortFetch() {
-            fetchAborted = true;
-            if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+        function cleanupFetch() {
             if (gmListenerId !== null && typeof GM_removeValueChangeListener === 'function') {
                 try { GM_removeValueChangeListener(gmListenerId); } catch (e) { }
                 gmListenerId = null;
             }
+            try {
+                if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+                    window.removeEventListener('pagehide', abortFetch);
+                }
+            } catch (e) { }
+        }
+        function abortFetch() {
+            fetchAborted = true;
+            if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+            cleanupFetch();
         }
         try {
             if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -878,8 +888,9 @@ function loadLegendPage() {
             writeLegendPage(html, source, {
                 release: release || null,
                 abortFetch: abortFetch,
+                cleanupFetch: cleanupFetch,
                 hasReplacement: function (failedRel) {
-                    return hasReplacementRelease(failedRel, latestSaved || externalSaved);
+                    return hasReplacementRelease(failedRel, latestSaved, externalSaved);
                 }
             });
         };
@@ -901,6 +912,7 @@ function loadLegendPage() {
                     if (written || fetchAborted) return;
                     if (cached) { write(cached.html, recent ? 'cache' : 'stale', cached); return; }
                     if (tries < 2) { retryTimer = setTimeout(fetchFresh, 1500); return; }
+                    abortFetch();
                     showLoadError(legendPage, 'invalid-legend-page');
                     return;
                 }
@@ -910,6 +922,7 @@ function loadLegendPage() {
                 if (cached) { write(cached.html, recent ? 'cache' : 'stale', cached); return; }
                 if (retry && tries < 2) { retryTimer = setTimeout(fetchFresh, 1500); return; }
                 console.error('[LMexpress] Could not load page ' + legendPage + ' (' + problem + ')', err || '');
+                abortFetch();
                 showLoadError(legendPage, problem);
             });
         };
@@ -924,12 +937,7 @@ function writeLegendPage(html, source, boot) {
     var page = addInitCall(html);
     if (cancelLeftovers) page = addLeftoverCancel(page);
     page = lmxPrepareOrderedWrite(page);
-    var settled = false, handledFailure = false, activeRoot = null, extraTimer = null, pageUnloading = false, hideAttached = false;
-    var readinessTimer = setTimeout(function () {
-        if (settled || gen !== writeGen) return;
-        if (boot && boot.abortFetch) boot.abortFetch();
-        go('FAILED', 'init signal timeout');
-    }, 135000);
+    var settled = false, handledFailure = false, activeRoot = null, postWriteRoot = null, extraTimer = null, pageUnloading = false, hideAttached = false, postHideAttached = false;
     function onHide() {
         pageUnloading = true;
         cancelExtra();
@@ -941,7 +949,32 @@ function writeLegendPage(html, source, boot) {
             hideAttached = false;
             try { if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('pagehide', onHide); } catch (e) { }
         }
+        if (postHideAttached) {
+            postHideAttached = false;
+            try { if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('pagehide', onHide); } catch (e) { }
+        }
     }
+    var readinessTimer = setTimeout(function () {
+        if (settled || gen !== writeGen) return;
+        if (postWriteRoot && document.documentElement !== postWriteRoot) {
+            cancelExtra();
+            if (boot && boot.abortFetch) boot.abortFetch();
+            return;
+        }
+        if (boot && boot.abortFetch) boot.abortFetch();
+        var bs = typeof window !== 'undefined' && window._lmBootStatus;
+        var lmb = typeof window !== 'undefined' && window.LM && window.LM.boot;
+        var barrierTerminal = !!(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0)) ||
+            !!(lmb && (lmb.requiredFailed || lmb.initState === 'failed'));
+        if (barrierTerminal) {
+            settled = true;
+            cancelExtra();
+            if (boot && boot.release) lmxMarkFailedRelease(boot.release);
+            go('FAILED', (bs && bs.reason) || (lmb && lmb.initError) || 'init signal timeout');
+            return;
+        }
+        go('FAILED', 'init signal timeout');
+    }, 135000);
     function scheduleExtra() {
         if (!mode.extra || extraTimer || pageUnloading || gen !== writeGen) return;
         if (!hideAttached) {
@@ -960,17 +993,24 @@ function writeLegendPage(html, source, boot) {
             }
             runUserscript(mode.extra, false, function () {
                 return gen === writeGen && !pageUnloading && (!activeRoot || document.documentElement === activeRoot);
-            });
+            }, cancelExtra);
         }, extraScriptDelayMs);
     }
     if (!writePage(page, function (started) {
         if (gen !== writeGen) return;
+        if (postWriteRoot && document.documentElement !== postWriteRoot) {
+            cancelExtra();
+            if (boot && boot.abortFetch) boot.abortFetch();
+            return;
+        }
         if (started) {
             if (settled) return;
             settled = true;
             clearTimeout(readinessTimer);
             clearCacheRecovery();
             lmxClearFailedRelease();
+            if (boot && boot.cleanupFetch) boot.cleanupFetch();
+            if (!mode.extra) cancelExtra();
             try { activeRoot = activeRoot || document.documentElement; } catch (e) { }
             go('READY');
             scheduleExtra();
@@ -991,7 +1031,7 @@ function writeLegendPage(html, source, boot) {
                 return;
             }
             dropRelease(function (problem) {
-                if (gen !== writeGen) return;
+                if (gen !== writeGen || (postWriteRoot && document.documentElement !== postWriteRoot)) return;
                 if (problem) { go('FAILED', problem); return; }
                 if (guardedCacheReload()) return;
                 go('FAILED', lmxInitFailureReason());
@@ -1006,7 +1046,15 @@ function writeLegendPage(html, source, boot) {
         go('FAILED', 'userscript-page-write-failed');
         return;
     }
-    try { activeRoot = document.documentElement; } catch (e) { }
+    try { activeRoot = document.documentElement; postWriteRoot = activeRoot; } catch (e) { }
+    if (!settled && !handledFailure && !postHideAttached) {
+        try {
+            if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+                window.addEventListener('pagehide', onHide);
+                postHideAttached = true;
+            }
+        } catch (e) { }
+    }
 }
 
 /* Write a page over agar.io. onStart (Legend page only) hears the init call's signal: true when init
@@ -1097,9 +1145,10 @@ function loadPage(pageUrl) {
  * Userscript: fetch a userscript and run it with this loader's GM_info and GM_xmlhttpRequest.
  * replacesPage: the script is the whole mode (an empty page, as before), so a failed download gets the error page.
  */
-function runUserscript(scriptUrl, replacesPage, isLive) {
-    if (isLive && !isLive()) return;
+function runUserscript(scriptUrl, replacesPage, isLive, onDone) {
+    if (isLive && !isLive()) { if (onDone) onDone(); return; }
     fetchText(scriptUrl, false, function (code) {
+        if (onDone) onDone();
         if (isLive && !isLive()) return;
         if (replacesPage) {
             go('INITIALIZING');
@@ -1116,6 +1165,7 @@ function runUserscript(scriptUrl, replacesPage, isLive) {
         }
         if (replacesPage) go('READY');
     }, function (problem, err) {
+        if (onDone) onDone();
         if (isLive && !isLive()) return;
         console.error('[LMexpress] Not running userscript from ' + scriptUrl + ' (' + problem + ')', err || '');
         if (replacesPage) {

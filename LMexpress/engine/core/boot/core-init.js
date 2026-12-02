@@ -264,7 +264,9 @@
         if (window._lmEngineProjectStarted) return;
         function terminalFailure() {
             var boot = window.LM && window.LM.boot;
-            return !!(boot && (boot.requiredFailed || boot.initState === 'failed'));
+            if (boot && (boot.requiredFailed || boot.initState === 'failed')) return true;
+            var bs = window._lmBootStatus;
+            return !!(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0));
         }
         function settleRequest() {
             if (window._lmStaticInitPending) {
@@ -272,7 +274,19 @@
                 document.dispatchEvent(new Event('lm-engine-startup-settled'));
             }
         }
-        if (terminalFailure()) { settleRequest(); return; }
+        if (terminalFailure()) {
+            /** @type {LmModules} */
+            var boot0 = window.LM = window.LM || {};
+            /** @type {LmBoot} */
+            var b0 = boot0.boot = boot0.boot || {};
+            var bs0 = window._lmBootStatus;
+            if (b0.initState !== 'failed') {
+                b0.initState = 'failed';
+                if (!b0.initError) b0.initError = 'Page boot failure: ' + ((bs0 && (bs0.reason || bs0.stage)) || 'failed');
+            }
+            settleRequest();
+            return;
+        }
         if (!window._lmEngineBootReady) return;
         /* A modular master has been requested; wait for its local registrations. Legacy
          * callers without modular master markers retain their previous behavior. */

@@ -104,10 +104,12 @@
             if (isFinite(rad) && isFinite(rs)) d.rs = String(rs);
         } catch (e) { }
         try {
-            var lang = parseInt((window.LMi18n && window.LMi18n.num()) ||
-                (typeof languagemod !== 'undefined' && languagemod ? languagemod : localStorage.getItem('languagemod')), 10);
-            d.lang = lang >= 1 && lang <= 16 ? String(lang) : '1';
-        } catch (e) { d.lang = '1'; }
+            var chosen = window.LMi18n && typeof window.LMi18n.chosen === 'function'
+                ? window.LMi18n.chosen()
+                : localStorage.getItem('languagemod');
+            var lang = chosen && /^\s*(?:[1-9]|1[0-6])\s*$/.test(String(chosen)) ? parseInt(String(chosen), 10) : NaN;
+            if (lang >= 1 && lang <= 16) d.lang = String(lang);
+        } catch (e) { }
         return d;
     }
 

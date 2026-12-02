@@ -671,7 +671,7 @@
                     } else {
                         directImage.crossOrigin =
                             'anonymous';
-                        if (lmNoReferrer) directImage.referrerPolicy = 'no-referrer';
+                        if (lmNoReferrer || isOfficialCustom) directImage.referrerPolicy = 'no-referrer';
                     }
 
                     var _loadTimer = setTimeout(function () {
@@ -1027,9 +1027,10 @@
 
                         /*
                          * A network timeout, other HTTP rejection, CORS failure or
-                         * non-cache abort falls through to a single bounded direct Image attempt.
+                         * non-cache abort falls through to a single bounded direct Image attempt
+                         * (anonymous CORS + no-referrer for official drawings, never tainted no-CORS).
                          */
-                        fallbackToImageTag(isOfficialCustom);
+                        fallbackToImageTag(false);
                     });
                 } else {
                     fallbackToImageTag(false);
@@ -1202,9 +1203,10 @@
                 if (this.cacheQueue4.length === 1) this.cacheSkin4(this.customSkinsCache);
             }
         },
-        /* #80 I1-I3: shared circle-cropped game skin cache & optional GPU upload for cacheSkin / cacheSkin3 */
-        _lmCacheGameSkin(queue, suffix, animated, second) {
-            while (0 !== queue.length) {
+        /* #80 I1-I3 + X2: shared circle-cropped game skin cache & optional GPU upload for cacheSkin / cacheSkin3 */
+        _lmCacheGameSkin(queueKey, suffix, animated, second) {
+            var queue;
+            while ((queue = queueKey === 'cacheQueue3' ? this.cacheQueue3 : this.cacheQueue) && 0 !== queue.length) {
                 var e = queue.shift();
                 if (e && !this.customSkinsCache[e + suffix]) {
                     var depth = this._lmSkinDepth();
@@ -1237,8 +1239,9 @@
                         /* Upload to the GPU skin array right away only while the WebGL cell scene is
                          * in use (it uploads any missing skin itself on first draw). Otherwise every
                          * loaded skin cost a 512 px resize + texture upload (50-60 ms long tasks). */
-                        if (window.drawRender && window.drawRender.uploadSkinTexture && Date.now() - (window.drawRender._lmGlSceneAt || 0) < 5000) {
-                            window.drawRender.uploadSkinTexture(second ? e + suffix : e, i);
+                        if (window.drawRender && window.drawRender.uploadSkinTexture) {
+                            var sceneDt = Date.now() - (window.drawRender._lmGlSceneAt || 0);
+                            if (sceneDt >= 0 && sceneDt < 5000) window.drawRender.uploadSkinTexture(second ? e + suffix : e, i);
                         }
                     } catch (eErr) {
                         this.customSkinsCache[e + suffix] = this.customSkinsCache[e];
@@ -1247,7 +1250,7 @@
             }
         },
         cacheSkin(skinCache, animated) {
-            this._lmCacheGameSkin(this.cacheQueue, "_cached", animated, false);
+            this._lmCacheGameSkin('cacheQueue', "_cached", animated, false);
         },
         cacheSkin2(skinCache) {
             while (0 !== this.cacheQueue2.length) {
@@ -1277,7 +1280,7 @@
             }
         },
         cacheSkin3(skinCache) {
-            this._lmCacheGameSkin(this.cacheQueue3, "_cached3", true, true);
+            this._lmCacheGameSkin('cacheQueue3', "_cached3", true, true);
         },
         cacheSkin4(skinCache) {
             /* fbSkin pictures are square (never 2-frame sheets): the whole image */
