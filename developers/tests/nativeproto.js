@@ -95,7 +95,7 @@ ok(bannerEl.style.display === 'none', 'phase 5 of a second connection (multibox)
 run68('08 01 12 07 08 44 a2 04 02 08 05'); bdoc.dispatchEvent(new bctx.CustomEvent('battleRoyalePhaseUpdate', { detail: null }));
 ok(bannerEl.style.display === 'none', 'null detail (LM.connect, a new server): banner hidden');
 const wsSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8');
-ok(/this === window\.legendmod && this\.battleRoyalePhase\) \{ this\.battleRoyalePhase = null; try \{ document\.dispatchEvent\(new CustomEvent\('battleRoyalePhaseUpdate', \{ detail: null \}\)\)/.test(wsSrc),
+ok(/this === window\.legendmod && this\.battleRoyalePhase\) \{\s*this\.battleRoyalePhase = null;\s*try \{\s*document\.dispatchEvent\(new CustomEvent\('battleRoyalePhaseUpdate', \{ detail: null \}\)\)/.test(wsSrc),
   'LM.connect clears the phase and sends the null detail next to the Battle Royale reset');
 // arena state: disappeared ids written unpacked (20 05 20 07), also packed (22 02 05 07)
 d = dec('08 01 12 0b 08 3d ea 03 06 08 09 20 05 20 07');
@@ -282,11 +282,12 @@ ok(crep.connection.state === null && cst.state === 'open' && cst.why === 'server
 {
     const rd = (f) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', ...f.split('/')), 'utf8');
     /* spect.js is type checked: a JSDoc cast of a name, /** @type {T} why *\/ (a.b), reads as a.b */
-    const sp = rd('spect.js').replace(/\/\*\* @type \{[^}]*\}[^*]*\*\/ \(([\w.]+)\)/g, '$1'), eh = rd('core/world/economy-handlers.js'), wc = rd('core/world/world-cell-updates.js');
+    const sp = rd('spect.js').replace(/\/\*\* @type \{[^}]*\}[^*]*\*\/\s*\(([\w.]+)\)/g, '$1'), eh = rd('core/world/economy-handlers.js'), wc = rd('core/world/world-cell-updates.js');
+    const spNorm = sp.replace(/\s+/g, ' ');
     const on = 'window.clientProfiler && window.clientProfiler.netOn';
-    ok(sp.split(on).length - 1 === 6 && sp.indexOf('window.clientProfiler.net.apply(this, tApply);') > 0 && sp.indexOf('if (net && me) net.sent(went === true);') > 0 &&
-        sp.indexOf('if (P) P.tileQWait(w);') > 0 && sp.indexOf('if (P) P.tileQSlice(depth, now - t0, late);') > 0, 'spect.js: message, decode error, decompression, world update, cursor timer and tile queue (GQ-R05: one check per slice) hooks');
-    ok(sp.indexOf('if (t0 >= 0) window.clientProfiler.net.stage(this, 0, t0);') > 0 && sp.indexOf('if (tz >= 0) window.clientProfiler.net.stage(this, 1, tz);') > 0 && sp.indexOf('if (tApply >= 0) window.clientProfiler.net.stage(this, 2, tApply);') > 0,
+    ok(spNorm.split(on).length - 1 === 6 && spNorm.indexOf('window.clientProfiler.net.apply(this, tApply);') > 0 && spNorm.indexOf('if (net && me) net.sent(went === true);') > 0 &&
+        spNorm.indexOf('if (P) P.tileQWait(w);') > 0 && spNorm.indexOf('if (P) P.tileQSlice(depth, now - t0, late);') > 0, 'spect.js: message, decode error, decompression, world update, cursor timer and tile queue (GQ-R05: one check per slice) hooks');
+    ok(spNorm.indexOf('if (t0 >= 0) window.clientProfiler.net.stage(this, 0, t0);') > 0 && spNorm.indexOf('if (tz >= 0) window.clientProfiler.net.stage(this, 1, tz);') > 0 && spNorm.indexOf('if (tApply >= 0) window.clientProfiler.net.stage(this, 2, tApply);') > 0,
         'spect.js: the stage split (shift, lz4, check) behind the same checks');
     ok(eh.split(on).length - 1 === 1 && wc.split(on).length - 1 === 2, 'main: its world update, mouse move and cursor timer hooks');
     /* the real Spect#onmessage: net.packet gets the payload's bytes, and nothing (null) for a payload
@@ -409,7 +410,7 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
   // handleSubmessage hooks: opcode read once into a local, one guarded line
   const hook = "if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'sub', innerOpcode, message.length);";
   [['core/world/economy-handlers.js', '        handleSubmessage(message) {', 'switch (innerOpcode)'], ['spect.js', '    handleSubmessage(message) {', 'switch (innerOpcode)']].forEach(([f, start, sw]) => {
-    const t = W(f), h0 = t.indexOf(start), h = t.slice(h0, t.indexOf(sw, h0) + sw.length);
+    const t = W(f), h0 = t.indexOf(start), h = t.slice(h0, t.indexOf(sw, h0) + sw.length).replace(/\s+/g, ' ');
     ok(h0 > 0 && h.split(hook).length === 2 && /innerOpcode = message\.readUInt8\((e|offset)\+\+\);/.test(h) && h.indexOf('switch (message.readUInt8') < 0, 'AP-23 ' + f + ': inner opcode hook');
   });
 }
@@ -562,7 +563,7 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
   P.ghostByte(main, 1, 0, { x: 0, y: 0 }); P.lb54Board(main, 1, 1, 1, 1);
   ok(P.report().research.ghost69.ranks[0].count === 1 && P.report().research.lb54 === null, 'Idea 10: turned off, nothing more recorded');
   // the call sites: guarded by the flag, the 54 header kept before 53, the 69 byte after its ghost
-  const pd = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8');
+  const pd = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\s+/g, ' ');
   const sp = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect.js'), 'utf8').replace(/\r\n/g, '\n');
   ok(pd.indexOf('if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && s <= data.byteLength) window.lmProtocolAudit.ghostByte(this, data.getUint8(s - 1), n, this.ghostCells[n]);') > 0 &&
     pd.indexOf('if (_lb54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board) window.lmProtocolAudit.lb54Board(') > 0 &&
@@ -580,7 +581,7 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
   const loginStart = pdSrc.indexOf('                case 11:\n                    /* Without the sub-message');
   const loginEnd = pdSrc.indexOf('                case 20:', loginStart);
   const rawStart = pdSrc.indexOf('                case 102:\n                    if (data.byteLength < 2)');
-  const rawEnd = pdSrc.indexOf('                    try {\n                    const node = new window._lmPbNode', rawStart);
+  const rawEnd = pdSrc.indexOf('                    try {\n                        const node = new window._lmPbNode', rawStart);
   const cat = (...p) => Buffer.concat(p);
   const v = x => { const a = []; do { a.push((x & 127) | (x > 127 ? 128 : 0)); x >>>= 7; } while (x); return Buffer.from(a); };
   const f = (i, s) => { s = Buffer.from(s); return cat(v(i * 8 + 2), v(s.length), s); };

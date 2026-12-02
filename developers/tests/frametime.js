@@ -49,7 +49,7 @@ r = load(null);
 check('no saved settings: FPS', r.ms.showStatsFrameTime === false && r.ms.showStatsFPS === true);
 
 /* the stats line text (the real lines) */
-const line = cut("                    if (defaultmapsettings.showStatsFrameTime) t += ", '                    var activeSpect');
+const line = cut("                    if (defaultmapsettings.showStatsFrameTime)", '                    var activeSpect');
 const stats = (on, fps) => vm.runInNewContext('var t = ""; ' + line + '; t', { defaultmapsettings: { showStatsFrameTime: on }, drawRender: { fps } });
 check('default: FPS: 60', stats(false, 60) === 'FPS: 60');
 check('default: FPS: 144', stats(false, 144) === 'FPS: 144');

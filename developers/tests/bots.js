@@ -1400,7 +1400,7 @@ for (const file of ['server.js', 'server-fast.js']) {
         for (const op of ['176', '177', '178', '180']) {
             const at = ogSrc.indexOf('case ' + op + ':', c176 - 4000);
             const body = at < 0 ? '' : ogSrc.slice(at, ogSrc.indexOf('                case ', at + 12));
-            check('BR status: lobby packet ' + op + ' updates the Battle Royale HUD', body.includes(brHook));
+            check('BR status: lobby packet ' + op + ' updates the Battle Royale HUD', body.replace(/\s+/g, ' ').includes(brHook));
         }
         check('BR status: our bots\' count (messages 2 and 4), Stop and the bot connection closing update it', (ogSrc.match(/if \(typeof window\._brUpdateSection === 'function'\) window\._brUpdateSection\(\)\r?\n/g) || []).length >= 4);
         k = makeCB();
@@ -1738,7 +1738,7 @@ for (const file of ['server.js', 'server-fast.js']) {
         // one call, in LM.connect right where integrity is set: every join (Discover, server list, party token, URL, reconnect, Expanding Land, private rooms) passes there
         const k = ogSrc.indexOf("this.integrity = _lmOfficialHost;");
         const next = k < 0 ? '' : ogSrc.slice(k, ogSrc.indexOf('this.serverType = _earlyType;', k));
-        check('quick HUDs: LM.connect updates the buttons right after integrity is set (main connection only)', next.includes('if (this === window.legendmod) application.displayPartyBots();'));
+        check('quick HUDs: LM.connect updates the buttons right after integrity is set (main connection only)', next.replace(/\s+/g, ' ').includes('if (this === window.legendmod) application.displayPartyBots();'));
         check('quick HUDs: displayPartyBots is called from that one place only', (ogSrc.match(/application\.displayPartyBots\(\)/g) || []).length === 1);
         check('quick HUDs: synced at load, no timer', /this\.setShowQuickMenu\(\);[\s\S]{0,200}this\.syncQuickPanels\(\);/.test(ogSrc) && !/syncQuickPanels\(\); \}, \d+\)/.test(ogSrc));
         const gmc = ogSrc.indexOf('app.gameMode = ogario.gameMode = modeVal;'), spy = ogSrc.indexOf('        setParty() {');
@@ -1762,7 +1762,7 @@ for (const file of ['server.js', 'server-fast.js']) {
         check('quick HUDs: opening the bots panel writes its players line', plBefore === 0 && plRef === 1);
         check('quick HUDs: one click handler for the three buttons, blurred after a click', /on\("click", "\.quick-menu, \.quick-bots, \.quick-br", (?:\/\*\*[^*]*\*\/ )?function \(event\) \{[\s\S]{0,120}this\.blur\(\)[\s\S]{0,200}app\.toggleQuickPanel\(/.test(ogSrc));
         check('quick HUDs: the open button\'s ring in the theme colour', ogSrc.includes(".quick.lm-quick-on{box-shadow:0 0 0 2px ' + _lmCssVal(S.menuMainColor, '') + '}"));
-        check('bots button: LM.connect still stops running bots on a server switch (they follow, serverChange)', /window\._lmBotsStop\(true\)\s*\r?\n\s*window\.userBots\.isAlive = false/.test(ogSrc));
+        check('bots button: LM.connect still stops running bots on a server switch (they follow, serverChange)', /window\._lmBotsStop\(true\);?\s*\r?\n\s*window\.userBots\.isAlive = false/.test(ogSrc));
     }
 
     // every agar.io mode takes bots: no "Party bots only" gate or message
@@ -1876,7 +1876,7 @@ for (const file of ['server.js', 'server-fast.js']) {
     const ogSrc = readEngineCore(rootDir);
     // 177 means the battle began (not 'joined'): the fill is refused only during the countdown or the battle
     check('ogario: BR fill refused during countdown or battle', ogSrc.includes('if (br.started || br.countdown)') && !ogSrc.includes('!br.joined || br.state !== 0'));
-    check('ogario: BR 178 without flags (lobby) is read safely, a cut flags field is rejected (AP-14)', ogSrc.includes('_lmParseBr178(data)') && ogSrc.includes('if (n === s) return v;') && ogSrc.includes('if (n < s + 2) return null;'));
+    check('ogario: BR 178 without flags (lobby) is read safely, a cut flags field is rejected (AP-14)', ogSrc.includes('_lmParseBr178(data)') && /if \(n === s\)\s+return v;/.test(ogSrc) && /if \(n < s \+ 2\)\s+return null;/.test(ogSrc));
     check('ogario: BR fill shows not-waiting message', ogSrc.includes("_lmTH('game2.brNotWaiting'"));
 }
 

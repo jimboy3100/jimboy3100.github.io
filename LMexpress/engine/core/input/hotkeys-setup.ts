@@ -1,0 +1,758 @@
+// @ts-check
+/* hotkeys-setup.js — Hotkeys configuration, key capture UI, and persistence.
+ * Extracted from LMexpress/engine/ogario.v4.js (L89408-L90081).
+ */
+(function () {
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ (({}) as LmConnection);
+    var application = window.application;
+    /** @type {LmHotkeysSetup} the members below and the fields input-handlers.js adds (input.d.ts) */
+    var hotkeysSetup: LmHotkeysSetup = window.hotkeysSetup = window.legendmod6 = window.hotkeysSetup || {};
+    window._lmMergeDescriptors(hotkeysSetup, {
+        lastPressedKey: '',
+        lastKeyId: '',
+        _lmSaveT: null,
+        _lmSaveFailed: false,
+        _lmPadDirty: false,
+        defaultMessageKey: 'ENTER',
+        /* the free spectate key (hotkeys['spec-freeSpectate'], its own row): Q, like agar.io */
+        defaultFreeSpectateKey: 'Q',
+        inputClassName: 'custom-key-in form-control input-sm',
+        loadDefaultHotkeys() {
+            hotkeys = {};
+            for (const command in hotkeysCommand) {
+                /* commands without a default key get none (the last of them was put on the key '') */
+                if (hotkeysCommand.hasOwnProperty(command) && hotkeysCommand[command].defaultKey) {
+                    hotkeys[hotkeysCommand[command].defaultKey] = command;
+                }
+            }
+            hotkeys['spec-messageKey'] = this.defaultMessageKey;
+            hotkeys['spec-freeSpectate'] = this.defaultFreeSpectateKey;
+            /*for (var t in hotkeys = {}, hotkeysCommand) hotkeysCommand.hasOwnProperty(t) && (hotkeys[hotkeysCommand[t].defaultKey] = t);
+            hotkeys['spec-messageKey'] = this.defaultMessageKey;*/
+        },
+        loadHotkeys() {
+            var storedHotkeys: Record<string, string> | null = null, known: unknown = null;
+            try { storedHotkeys = readLocalStorageJSON('ogarioHotkeys', null, true); }
+            catch (e) { this._lmHotkeysReadBlocked = true; }
+            try { known = readLocalStorageJSON('ogarioHotkeysKnown', null, true); }
+            catch (e) { this._lmHotkeysReadBlocked = true; }
+
+            if (
+                storedHotkeys &&
+                typeof storedHotkeys === 'object' &&
+                !Array.isArray(storedHotkeys)
+            ) {
+                hotkeys = storedHotkeys;
+                /* commands merged into others or removed: their keys go to the new command or are
+                 * free again (lmRenameOldHotkeys) */
+                lmRenameOldHotkeys(hotkeys);
+                this.migrateBrowserSpecificHotkeys();
+                if (!this._lmHotkeysReadBlocked) this.addMissingDefaultHotkeys(known);
+                this.syncMessageKey();
+            } else {
+                this.loadDefaultHotkeys();
+            }
+            /* the old mouse button settings (also those of an import) */
+            this.migrateMouseControls();
+
+            var storedCommands: Record<string, string> | null = null;
+            try { storedCommands = readLocalStorageJSON('ogarioCommands', null, true); }
+            catch (e) { this._lmCommandsReadBlocked = true; }
+
+            if (
+                storedCommands &&
+                typeof storedCommands === 'object' &&
+                !Array.isArray(storedCommands)
+            ) {
+                /* merge into the defaults: commands added after the last save
+                 * (comm31-comm50) were undefined, shown as "undefined" and
+                 * sendCommand threw on them */
+                for (var commId in storedCommands) {
+                    if (Object.prototype.hasOwnProperty.call(storedCommands, commId) && Object.prototype.hasOwnProperty.call(chatCommand, commId) && typeof storedCommands[commId] === 'string') {
+                        chatCommand[commId] = storedCommands[commId];
+                    }
+                }
+            }
+        },
+        /*
+         * getPressedKey() used to store '-' and ';' as the raw
+         * String.fromCharCode(keyCode), which differs per browser
+         * ('\u00BD' / '\u00AD' for '-', '\u00BA' for ';'). Rename those keys.
+         */
+        migrateBrowserSpecificHotkeys() {
+            /** @type {Record<string, string>} */
+            var map: Record<string, string> = { '\u00BD': '-', '\u00AD': '-', '\u00BA': ';' };
+            /* raw String.fromCharCode names of numpad, F keys and punctuation; renamed
+             * only as a whole key name (optionally CTRL+/ALT+), letters are upper case */
+            /** @type {Record<string, string>} */
+            var named: Record<string, string> = {
+                '`': 'NUM0', 'a': 'NUM1', 'b': 'NUM2', 'c': 'NUM3', 'd': 'NUM4', 'e': 'NUM5',
+                'f': 'NUM6', 'g': 'NUM7', 'h': 'NUM8', 'i': 'NUM9', 'j': 'NUM*', 'n': 'NUM.', 'o': 'NUM/',
+                'p': 'F1', 'q': 'F2', 'r': 'F3', 's': 'F4', 't': 'F5', 'u': 'F6', 'v': 'F7', 'w': 'F8',
+                'x': 'F9', 'y': 'F10', 'z': 'F11', '{': 'F12',
+                '\u00BC': ',', '\u00BE': '.', '\u00BF': '/', '\u00DB': '[', '\u00DC': '\\', '\u00DD': ']', '\u00DE': "'",
+                '!': 'PGUP', '"': 'PGDN', '#': 'END', '$': 'HOME',
+                '\u0013': 'PAUSE', '\u0014': 'CAPSLOCK', '\u0090': 'NUMLOCK', '\u0091': 'SCROLLLOCK',
+                '|': 'F13', '}': 'F14', '~': 'F15', '\u007F': 'F16', '\u0080': 'F17', '\u0081': 'F18',
+                '\u0082': 'F19', '\u0083': 'F20', '\u0084': 'F21', '\u0085': 'F22', '\u0086': 'F23', '\u0087': 'F24'
+            };
+            var rename = /** @param {string} name @returns {string | null} */ function (name: string): string | null {
+                var last = name.charAt(name.length - 1);
+                var prefix = name.slice(0, -1);
+                if (map.hasOwnProperty(last)) return prefix + map[last];
+                if (named.hasOwnProperty(last) && (prefix === '' || prefix === 'CTRL+' || prefix === 'ALT+')) return prefix + named[last];
+                return null;
+            };
+            /* Numpad + and - were stored as 'k' and 'm' (real letters are upper case);
+             * they are now '+' and '-'. The user's numpad binding wins over an untouched
+             * default on '+' / '-' (no command has one now); otherwise the old binding
+             * was dropped and the default ran instead of it. */
+            /** @type {Record<string, string>} */
+            var numpadOld: Record<string, string> = { 'k': '+', 'm': '-' };
+            var keys = Object.keys(hotkeys);
+            for (var i = 0; i < keys.length; i++) {
+                var oldKey = keys[i];
+                if (oldKey === 'spec-messageKey' || oldKey === 'spec-freeSpectate') continue;
+                var npLast = oldKey.charAt(oldKey.length - 1);
+                var npPrefix = oldKey.slice(0, -1);
+                if (numpadOld.hasOwnProperty(npLast) && (npPrefix === '' || npPrefix === 'CTRL+' || npPrefix === 'ALT+')) {
+                    var npTarget = npPrefix + numpadOld[npLast];
+                    var npOccupant = hotkeys[npTarget];
+                    var npOccupantIsDefault = !!(npOccupant && hotkeysCommand[npOccupant] &&
+                        hotkeysCommand[npOccupant].defaultKey === npTarget);
+                    if (!Object.prototype.hasOwnProperty.call(hotkeys, npTarget) || npOccupantIsDefault) {
+                        hotkeys[npTarget] = hotkeys[oldKey];
+                    }
+                    delete hotkeys[oldKey];
+                    continue;
+                }
+                var newKey = rename(oldKey);
+                if (newKey === null) continue;
+                if (!Object.prototype.hasOwnProperty.call(hotkeys, newKey)) hotkeys[newKey] = hotkeys[oldKey];
+                delete hotkeys[oldKey];
+            }
+            var msgKey = hotkeys['spec-messageKey'];
+            if (typeof msgKey === 'string' && msgKey && rename(msgKey) !== null) {
+                hotkeys['spec-messageKey'] = /** @type {string} */ ((rename(msgKey)) as string); /* cast: not null, checked above */
+            }
+        },
+        /*
+         * Stored hotkeys replace the defaults wholesale, so commands added
+         * after the user last saved had no key. Give such commands their
+         * default key when that key is still free. Commands that existed at
+         * the last save (ogarioHotkeysKnown) and have no key were unbound on
+         * purpose and stay unbound. Without a known list (saved before it
+         * existed) an unbound command cannot be told from a new one, so
+         * record the current commands and bind nothing this time.
+         */
+        /** @param {unknown} [known] */
+        addMissingDefaultHotkeys(known?: unknown) {
+            if (this._lmHotkeysReadBlocked) return;
+            if (known === undefined) {
+                try { known = readLocalStorageJSON('ogarioHotkeysKnown', null, true); }
+                catch (e) { this._lmHotkeysReadBlocked = true; return; }
+            }
+            if (!Array.isArray(known)) {
+                try {
+                    window.localStorage.setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(hotkeysCommand)));
+                } catch (eKnown) { }
+                return;
+            }
+            /** @type {Record<string, boolean>} command id -> it has a key */
+            var bound: Record<string, boolean> = Object.create(null);
+            for (var key in hotkeys) {
+                if (Object.prototype.hasOwnProperty.call(hotkeys, key) && key !== 'spec-messageKey' && key !== 'spec-freeSpectate') bound[hotkeys[key]] = true;
+            }
+            for (var command in hotkeysCommand) {
+                if (!Object.prototype.hasOwnProperty.call(hotkeysCommand, command) || bound[command]) continue;
+                if (known.indexOf(command) !== -1) continue;
+                var defaultKey = hotkeysCommand[command] && hotkeysCommand[command].defaultKey;
+                if (defaultKey && !Object.prototype.hasOwnProperty.call(hotkeys, defaultKey)) {
+                    hotkeys[defaultKey] = command;
+                }
+            }
+        },
+        /*
+         * The old "Mouse control" settings (a switch and a command list per button) are gone:
+         * mouse buttons are keys of the Hotkeys window. Each switch that is on becomes its
+         * button on its command's row, once: the switch is then turned off and saved, so this
+         * runs again only when settings bring one back on (an older import or profile). A stored
+         * command that no longer exists gets what the button then did (split for the left and
+         * right button, multibox swap for the wheel). A button another command had (the wheel:
+         * quick chat 10 by default) goes to the old setting, which is what it did while the
+         * switch was on.
+         * Returns how many buttons were bound.
+         */
+        migrateMouseControls() {
+            /* the notes of moved buttons were for the removed conflict list */
+            try { window.localStorage.removeItem('lmHkMouseMoved'); } catch (eN) { }
+            /* cast: null only before the settings load, and the !s return below comes before the
+             * callbacks that read s */
+            var s = /** @type {LmSettingsValues} */ ((typeof defaultmapsettings === 'object' ? defaultmapsettings : null) as LmSettingsValues);
+            if (!s || !hotkeys || typeof hotkeys !== 'object') return 0;
+            /** @type {LmOldMouseControl[]} */
+            var old: LmOldMouseControl[] = [['mouseSplit', 'leftClick', 1, 'hk-split'], ['mouseFeed', 'rightClick', 3, 'hk-split'], ['mouseWheelClick', 'middleClick', 2, 'hk-multiboxswap'], ['mouseCommand4', 'mouse4Click', 4, ''], ['mouseCommand5', 'mouse5Click', 5, '']];
+            var on = old.filter(function (m) { return s[m[0]] === true; });
+            if (!on.length) return 0;
+            var setup = this, bound = 0;
+            var exists = /** @param {unknown} c @returns {boolean} */ function (c: unknown): boolean { return typeof c === 'string' && hotkeysCommand.hasOwnProperty(c) && !!hotkeysCommand[c] && typeof hotkeysCommand[c].keyDown === 'function'; };
+            on.forEach(function (m) {
+                var cmd = exists(s[m[1]]) ? s[m[1]] : m[3];
+                if (!exists(cmd)) return;
+                var key = setup.mouseKey(m[2]);
+                if (hotkeys[key] === cmd) return;
+                hotkeys[key] = cmd;
+                bound++;
+            });
+            this.syncMessageKey();
+            if (this._lmHotkeysReadBlocked || (window.application && application._lmSettingsReadBlocked) || !this._lmCommitBindings()) return bound;
+            on.forEach(function (m) { s[m[0]] = false; });
+            try {
+                if (window.application && typeof application.saveSettings === 'function' && application.saveSettings(s, 'ogarioSettings') === false) throw new Error('Settings persistence blocked');
+            } catch (e) {
+                on.forEach(function (m) { s[m[0]] = true; });
+                return bound;
+            }
+            if (bound && window.toastr) {
+                setTimeout(function () {
+                    try { toastr.info(lmT('pkg.mb.migrated', [bound])); } catch (e) { }
+                }, 4000);
+            }
+            return bound;
+        },
+        /* false when the storage is full or blocked: Save said nothing, threw and the keys were
+         * lost on the next load; now it says so and the window stays open (the keys work until then) */
+        /* The binding map and known-command inventory describe the same revision. */
+        _lmCommitBindings() {
+            if (this._lmHotkeysReadBlocked) return false;
+            var keys = ['ogarioHotkeys', 'ogarioHotkeysKnown'];
+            var values = [JSON.stringify(hotkeys), JSON.stringify(Object.keys(hotkeysCommand))];
+            /** @type {(string | null)[]} */ var before: (string | null)[] = [];
+            /** @type {number[]} */ var written: number[] = [];
+            try {
+                keys.forEach(function (k) { before.push(window.localStorage.getItem(k)); });
+                for (var i = 0; i < keys.length; i++) {
+                    if (before[i] === values[i]) continue;
+                    window.localStorage.setItem(keys[i], values[i]);
+                    written.push(i);
+                }
+                return true;
+            } catch (e) {
+                if (before.length !== keys.length) this._lmHotkeysReadBlocked = true;
+                for (var j = written.length - 1; j >= 0; j--) {
+                    var idx = written[j];
+                    try {
+                        if (before[idx] === null) window.localStorage.removeItem(keys[idx]);
+                        else window.localStorage.setItem(keys[idx], /** @type {string} */ ((before[idx]) as string));
+                    } catch (eR) { this._lmHotkeysReadBlocked = true; console.error('[LM] Hotkey rollback incomplete.'); }
+                }
+                return false;
+            }
+        },
+        saveHotkeys() {
+            var saved = this._lmCommitBindings();
+            try { this.saveCommands(); } catch (eCmd) { saved = false; }
+            if (!saved) {
+                if (window.toastr && (!this._lmSaveFailed || !(this._lmHotkeysReadBlocked || this._lmCommandsReadBlocked))) toastr.error(lmT('modules.smalltools.storageFull'));
+                return false;
+            }
+            /* the gamepad buttons bound in this window (LMexpress/engine/gamepad.js keeps them), only after a
+             * pad change here: every key change saves, and the map in memory went over the buttons
+             * an import had just written (they take effect at the next load) */
+            var gp = this.pad();
+            if (gp && this._lmPadDirty) {
+                if (gp.commit() === false) {
+                    if (window.toastr) toastr.error(lmT('modules.smalltools.storageFull'));
+                    return false;
+                }
+                this._lmPadDirty = false;
+            }
+            return true;
+        },
+        /* every change in the Hotkeys window is saved shortly after it, like the Theme tab, so the
+         * window has no Save button; the keys work at once, Close and leaving the page save a
+         * change still waiting (or one the full storage refused, which said so) */
+        queueSave() {
+            var setup = this;
+            /* cast: clearTimeout(null) does nothing (the DOM types take undefined only) */
+            clearTimeout(/** @type {number | undefined} */ ((this._lmSaveT) as number | undefined));
+            this._lmSaveT = setTimeout(function () { setup._lmSaveT = null; setup._lmSaveFailed = !setup.saveHotkeys(); }, 600);
+        },
+        flushSave() {
+            if (!this._lmSaveT && !this._lmSaveFailed) return;
+            clearTimeout(/** @type {number | undefined} */ ((this._lmSaveT) as number | undefined)); /* null: nothing to clear */
+            this._lmSaveT = null;
+            this._lmSaveFailed = !this.saveHotkeys();
+        },
+        saveCommands() {
+            defineChatCommand();
+            $('#hotkeys .command-in').each(/** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
+                var element = $(this);
+                var id = element.attr('id');
+                if (chatCommand.hasOwnProperty(id)) {
+                    chatCommand[id] = element.val()
+                }
+            });
+            if (this._lmCommandsReadBlocked) throw new Error('Chat command storage was not read');
+            window.localStorage.setItem('ogarioCommands', JSON.stringify(chatCommand));
+        },
+        resetHotkeys() {
+            this.loadDefaultHotkeys();
+            var gp = this.pad();
+            if (gp) { gp.resetMap(true); this._lmPadDirty = true; }
+            this.lastPressedKey = '';
+            this.lastKeyId = '';
+            this.showAllKeys();
+            this.queueSave();
+            this.flushSave();
+        },
+        /* every key field shows its keys, mouse and gamepad buttons again (LMexpress/engine/gamepad.js calls
+         * it when its buttons change from outside) */
+        showAllKeys() {
+            var setup = this;
+            $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function (this: HTMLInputElement) { if (hotkeysCommand[this.id] || this.id === 'spec-freeSpectate') setup.showKeys(this.id); });
+        },
+        /* LMexpress/engine/gamepad.js, when it is loaded and has the Hotkeys window's binding functions */
+        pad() {
+            var g = window.LMGamepad;
+            return g && typeof g.bind === 'function' && typeof g.keysOf === 'function' ? g : null;
+        },
+        setHotkeysMenu() {
+            //var t = this;
+            const setup = this;
+            for (var command in $('body').append('<div id=\"hotkeys\"><div id=\"lm-hk-title\" class=\"menu-main-color\" data-i18n=\"settings.hotkeys\">' + _lmTH('settings.hotkeys', '') + '</div><div id=\"hotkeys-menu\"><button id=\"reset-hotkeys\" class=\"btn btn-primary\" data-i18n=\"settings.restoreSettings\">' + _lmTH('settings.restoreSettings', '') + '</button> <button id=\"close-hotkeys\" class=\"btn btn-danger\" data-i18n=\"settings.close\">' + _lmTH('settings.close', '') + '</button></div><div id=\"hotkeys-cfg\"></div><div id=\"hotkeys-inst\"><ul><li data-i18n=\"settings.hk-inst-assign\">' + _lmTH('settings.hk-inst-assign', '') + '</li><li data-i18n=\"settings.hk-inst-delete\">' + _lmTH('settings.hk-inst-delete', '') + '</li><li data-i18n=\"settings.hk-inst-keys\">' + _lmTH('settings.hk-inst-keys', '') + '</li><li data-i18n=\"pkg.mb.hkInstMouse\">' + _lmTH('pkg.mb.hkInstMouse', '') + '</li><li data-i18n=\"pkg.rm3w.hkInstPad\">' + _lmTH('pkg.rm3w.hkInstPad', '') + '</li></ul></div></div>'), hotkeysCommand)
+                if (hotkeysCommand.hasOwnProperty(command)) {
+                    var currentCommand = hotkeysCommand[command],
+                        text = '';
+                    text = setup.keysText(command);
+                    /* stored/imported key names go into a value attribute too */
+                    text = String(text).replace(/[&<>"']/g, function (c) { return escapeChar[/** @type {keyof typeof escapeChar} */ ((c) as keyof typeof escapeChar)]; }); /* c: one of the matched characters */
+                    if ('command' === currentCommand.type) {
+                        var replaceHk = command.replace('hk-', '');
+                        /* chat command texts are user/imported text: escape them for the value attribute (a quote cut the text off) */
+                        var commandText = String(chatCommand[replaceHk] == null ? '' : chatCommand[replaceHk]).replace(/[&<>"']/g, function (c) { return escapeChar[/** @type {keyof typeof escapeChar} */ ((c) as keyof typeof escapeChar)]; });
+                        $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\"><input id=\"' + replaceHk + '\" class=\"command-in form-control input-sm\" value=\"' + commandText + '\" maxlength=\"80\" /></div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
+                    } else $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\">' + currentCommand.label + '</div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
+                    /* free spectate has its own row under Double split (Q by default for both): its
+                     * key is no command key (hotkeys['spec-freeSpectate'], setFreeSpectateKey), so it
+                     * may share a key with a command; it acts only while spectating (spectateBlind) */
+                    if (command === 'hk-doubleSplit') $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\" data-i18n=\"settings.hk-freeSpectate\">' + _lmTH('settings.hk-freeSpectate', '') + '</div><div class=\"default-key\">' + setup.defaultFreeSpectateKey + '</div><div class=\"custom-key\"><input id=\"spec-freeSpectate\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" /></div></div>');
+                }
+            /* the command names follow a language change too (their labels are getters reading the packs) */
+            if (window.LMi18n && !setup._lmHkI18n) setup._lmHkI18n = LMi18n.onChange(function () {
+                $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
+                    var c = hotkeysCommand[this.id];
+                    if (c && c.type !== 'command') $(this).closest('.row').find('.key-label').text(c.label);
+                });
+            });
+            /* a field with a key and mouse buttons may be wider than its text */
+            $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function (this: HTMLInputElement) { if (this.id) setup.showKeys(this.id); });
+            /* the gamepad, above the keys */
+            if (application && typeof application.buildHotkeysControls === 'function') application.buildHotkeysControls();
+            $(document).on('click', '#reset-hotkeys', /** @param {{ preventDefault(): void }} event a jQuery event */ function (event: { preventDefault(): void }) {
+                event.preventDefault();
+                /* it is saved at once, so ask first */
+                if (!window.confirm(lmT('pkg.hksave.resetAsk'))) return;
+                setup.resetHotkeys();
+            }),
+                /* a typed chat command text is saved like a key */
+                $(document).on('input', '#hotkeys .command-in', function () {
+                    setup.queueSave();
+                }),
+                $(document).on('click', '#close-hotkeys', /** @param {{ preventDefault(): void }} event a jQuery event */ function (event: { preventDefault(): void }) {
+                    event.preventDefault();
+                    setup.flushSave();
+                    $('#hotkeys').fadeOut(500);
+                }),
+                window.addEventListener('pagehide', function () { setup.flushSave(); }),
+                $(document).on('click', '.hotkeys-link', /** @param {{ preventDefault(): void }} event a jQuery event (unused) */ function (event: { preventDefault(): void }) {
+                    $('#hotkeys').fadeIn(500);
+                    $('#hotkeys-cfg').perfectScrollbar('update');
+                    resetonkeydown();
+                }),
+                $('#hotkeys-cfg').perfectScrollbar(),
+                setup.fitHotkeysList(),
+                Settings && Settings.setMenuBg();
+        },
+        /* the key list ends where the instructions start and starts below the buttons: with the
+         * mouse buttons line the instructions grew past the fixed 75px and covered the last rows and
+         * their x; follows language changes and window resizes */
+        fitHotkeysList() {
+            /* casts: both are checked on the next line, before fit is made */
+            var cfg = /** @type {HTMLElement} */ ((document.getElementById('hotkeys-cfg')) as HTMLElement), inst = /** @type {HTMLElement} */ ((document.getElementById('hotkeys-inst')) as HTMLElement), menu = document.getElementById('hotkeys-menu');
+            if (!cfg || !inst || typeof ResizeObserver !== 'function') return;
+            var fit = function () {
+                var b = Math.max(75, Math.ceil(inst.offsetHeight)), t = Math.max(75, Math.ceil(menu ? menu.offsetHeight : 0));
+                if (cfg.style.bottom === b + 'px' && cfg.style.top === t + 'px') return;
+                cfg.style.bottom = b + 'px';
+                cfg.style.top = t + 'px';
+                try { $(cfg).perfectScrollbar('update'); } catch (e) { }
+            };
+            var ro = new ResizeObserver(fit);
+            ro.observe(inst);
+            if (menu) ro.observe(menu);
+        },
+        getPressedKey(key) {
+            /* Cmd (Meta) + a key is a shortcut of the browser or the system (Cmd+C copy, Cmd+1 the
+             * first tab), never a hotkey: it cleared the chat, sent a team command..., and macOS
+             * sends no keyup for a key let go while Cmd is down, so a hold (macro feed) stayed on.
+             * The Meta keys themselves (91/92, 93 right Cmd, 224 Firefox) keep their names; the
+             * Windows key is the same Meta key. */
+            if (key.metaKey && key.keyCode !== 91 && key.keyCode !== 92 && key.keyCode !== 93 && key.keyCode !== 224) return '';
+            var specialKey = '';
+            var normalKey = '';
+            if (key.ctrlKey || key.keyCode === 17) {
+                specialKey = 'CTRL';
+            } else if (key.altKey || key.keyCode === 18) {
+                specialKey = 'ALT';
+            }
+            switch (key.keyCode) {
+                //switch (key['ctrlKey'] || 17 == key.keyCode ? specialKey = 'CTRL' : (key.altKey || 18 == key.keyCode) && (specialKey = 'ALT'), key.keyCode) {
+                case 9:
+                    normalKey = 'TAB';
+                    break;
+                case 13:
+                    normalKey = 'ENTER';
+                    break;
+                case 16:
+                    normalKey = 'SHIFT';
+                    break;
+                case 17:
+                case 18:
+                    break;
+                case 27:
+                    normalKey = 'ESC';
+                    break;
+                case 32:
+                    normalKey = 'SPACE';
+                    break;
+                case 37:
+                    normalKey = 'LEFT';
+                    break;
+                case 38:
+                    normalKey = 'UP';
+                    break;
+                case 39:
+                    normalKey = 'RIGHT';
+                    break;
+                case 40:
+                    normalKey = 'DOWN';
+                    break;
+                case 46:
+                    normalKey = 'DEL';
+                    break;
+                case 33:
+                    normalKey = 'PGUP';
+                    break;
+                case 34:
+                    normalKey = 'PGDN';
+                    break;
+                case 35:
+                    normalKey = 'END';
+                    break;
+                case 36:
+                    normalKey = 'HOME';
+                    break;
+                case 45:
+                    normalKey = 'INS';
+                    break;
+                case 91:
+                case 92:
+                    normalKey = 'META';
+                    break;
+                case 93:
+                    normalKey = 'MENU';
+                    break;
+                /* these came through String.fromCharCode as invisible control characters: the
+                 * field looked empty while the key was bound */
+                case 19:
+                    normalKey = 'PAUSE';
+                    break;
+                case 20:
+                    normalKey = 'CAPSLOCK';
+                    break;
+                case 144:
+                    normalKey = 'NUMLOCK';
+                    break;
+                case 145:
+                    normalKey = 'SCROLLLOCK';
+                    break;
+                case 61:
+                case 187:
+                    /* Shift+= types '+' (US layout): name it '+', a key otherwise
+                     * reachable only with numpad + */
+                    normalKey = (key.shiftKey && key.key === '+') ? '+' : '=';
+                    break;
+                /* '-' and ';' have different keyCodes in Firefox and Chrome */
+                case 173:
+                case 189:
+                    normalKey = '-';
+                    break;
+                case 59:
+                case 186:
+                    normalKey = ';';
+                    break;
+                case 192:
+                    normalKey = 'TILDE';
+                    break;
+                /* Numpad + and - came through String.fromCharCode as 'k' and 'm' (firing the
+                 * K / M hotkeys), so a key set on '+' could never be pressed. */
+                case 107:
+                    normalKey = '+';
+                    break;
+                case 109:
+                    normalKey = '-';
+                    break;
+                /* Keys below came through String.fromCharCode(keyCode) with odd names
+                 * (numpad 1 -> 'a', F1 -> 'p', ',' -> U+00BC); old names are renamed
+                 * by migrateBrowserSpecificHotkeys. */
+                case 106:
+                    normalKey = 'NUM*';
+                    break;
+                case 110:
+                    normalKey = 'NUM.';
+                    break;
+                case 111:
+                    normalKey = 'NUM/';
+                    break;
+                case 188:
+                    normalKey = ',';
+                    break;
+                case 190:
+                    normalKey = '.';
+                    break;
+                case 191:
+                    normalKey = '/';
+                    break;
+                case 219:
+                    normalKey = '[';
+                    break;
+                case 220:
+                    normalKey = '\\';
+                    break;
+                case 221:
+                    normalKey = ']';
+                    break;
+                case 222:
+                    normalKey = "'";
+                    break;
+                default:
+                    if (key.keyCode >= 96 && key.keyCode <= 105) {
+                        normalKey = 'NUM' + (key.keyCode - 96);
+                    } else if (key.keyCode >= 112 && key.keyCode <= 135) {
+                        /* F13-F24 (extra keys of gaming keyboards) were '|', '}', '~'... */
+                        normalKey = 'F' + (key.keyCode - 111);
+                    } else {
+                        normalKey = String.fromCharCode(key.keyCode);
+                    }
+            }
+            if (specialKey !== '') {
+                if (normalKey !== '') {
+                    return specialKey + '+' + normalKey;
+                }
+                return specialKey;
+            }
+            return normalKey;
+            //return '' !== specialKey ? '' !== normalKey ? specialKey + '+' + normalKey : specialKey : normalKey;
+        },
+        /* Mouse buttons are key names too ('MOUSE WHEEL' was the only one): a field takes them
+         * like keys (right button, wheel, 4 and 5 by pressing them on it, the left button with
+         * Shift + left click, since a plain click focuses the field) and they run their command
+         * through the same keyDown / keyUp as a key (window.onmousedown / onmouseup). */
+        mouseKeys: { 1: 'MOUSE LEFT', 2: 'MOUSE WHEEL', 3: 'MOUSE RIGHT', 4: 'MOUSE 4', 5: 'MOUSE 5' }, // i18n-ok: key names, stored in the hotkey settings
+        mouseKey(which) {
+            return Object.prototype.hasOwnProperty.call(this.mouseKeys, which) ? this.mouseKeys[which] : '';
+        },
+        isMouseKey(key) {
+            return /^MOUSE (LEFT|WHEEL|RIGHT|4|5)$/.test(key);
+        },
+        /* every key of a command: a row holds one key and the mouse buttons of its command (the
+         * old mouse settings gave a command a key and a button), the key first */
+        keysOf(id) {
+            if (id === 'spec-freeSpectate') {
+                var free = this.freeSpectateKey();
+                return free ? [free] : [];
+            }
+            var keys = /** @type {string[]} */ (([]) as string[]), mouse = /** @type {string[]} */ (([]) as string[]);
+            for (var k in hotkeys) {
+                /* '' is no key (older saves have it): a mouse button showed as " / MOUSE RIGHT" */
+                if (Object.prototype.hasOwnProperty.call(hotkeys, k) && k && k !== 'spec-messageKey' && k !== 'spec-freeSpectate' && hotkeys[k] === id) (this.isMouseKey(k) ? mouse : keys).push(k);
+            }
+            return keys.concat(mouse);
+        },
+        /* the text of a command's field: its key, mouse buttons and gamepad buttons ('PAD A') */
+        keysText(id) {
+            var gp = this.pad(), pads = /** @type {string[]} */ (([]) as string[]);
+            try { if (gp) pads = gp.keysOf(id); } catch (e) { }
+            return this.keysOf(id).concat(pads).join(' / ');
+        },
+        showKeys(id) {
+            var text = this.keysText(id);
+            /* an attribute, not a class: the fields are found by their exact className */
+            $('#' + id).val(text).attr('title', text).attr('data-lm-two', text.indexOf(' / ') >= 0 ? '1' : null);
+        },
+        deleteHotkey(name, id) {
+            delete hotkeys[name];
+            this.showKeys(id);
+            /* the field changed: pressing the previous key again must assign it */
+            this.lastPressedKey = '';
+            this.lastKeyId = '';
+            this.queueSave();
+        },
+        setDefaultHotkey(id) {
+            /** @type {string | false} */
+            var key: string | false = false;
+            if (hotkeysCommand[id] && hotkeysCommand[id].defaultKey && !Object.prototype.hasOwnProperty.call(hotkeys, hotkeysCommand[id].defaultKey)) {
+                key = hotkeysCommand[id].defaultKey;
+                hotkeys[key] = id;
+            }
+            return key;
+        },
+        setHotkey(key, id) {
+            if (id && (this.lastPressedKey !== key || this.lastKeyId !== id)) {
+                /* A key the browser or Legend Mod keeps (Ctrl+W, Ctrl+T, Alt+F4, Esc...) would never reach
+                 * the game: refuse it and keep the old binding. Keys the browser may still act on are
+                 * allowed with a warning. (Another command's key moves that command, as before.) */
+                if (key !== 'DEL') {
+                    var _lmKc = null;
+                    try { _lmKc = window.LMSmallTools && typeof window.LMSmallTools.keyCheck === 'function' ? window.LMSmallTools.keyCheck(key) : null; } catch (eKc) { }
+                    if (!_lmKc && /^(CTRL\+W|CTRL\+T|CTRL\+N|CTRL\+TAB|ALT\+TAB|ALT\+F4|ESC)$/.test(key)) _lmKc = { level: 'block', what: lmT('game2.hkKeptByBrowser') };
+                    if (_lmKc && _lmKc.level === 'block') {
+                        this.showKeys(id);
+                        if (window.toastr) toastr.warning(lmT('game2.hkBlocked', [_lmG1e(key), _lmG1e(_lmKc.what)]));
+                        return;
+                    }
+                    if (_lmKc && _lmKc.level === 'warn' && window.toastr) toastr.warning(lmT('game2.hkBrowserWarn', [_lmG1e(key), _lmG1e(_lmKc.what)]));
+                }
+                if (id === 'spec-freeSpectate') { this.setFreeSpectateKey(key); return; }
+                /* a gamepad button ('PAD A', pressed on the pad while the field has the focus):
+                 * the button goes to this command, its other button is free (one per command,
+                 * like the mouse buttons); the command that had the button loses it */
+                var _lmGp = this.pad(), _lmPi = _lmGp ? _lmGp.padIndex(key) : -1;
+                if (_lmPi >= 0) {
+                    var _lmPadWas = /** @type {LmHotkeyPad} */ ((_lmGp) as LmHotkeyPad).bind(_lmPi, id); /* cast: _lmPi >= 0 only with a pad */
+                    this._lmPadDirty = true;
+                    this.showKeys(id);
+                    this.lastPressedKey = key;
+                    this.lastKeyId = id;
+                    if (typeof _lmPadWas === 'string' && _lmPadWas !== id && hotkeysCommand[_lmPadWas]) {
+                        this.showKeys(_lmPadWas);
+                        if (window.toastr) {
+                            var _lmPadLbl = _lmG1e(hotkeysCommand[_lmPadWas].label || _lmPadWas);
+                            var _lmPadNow = this.keysText(_lmPadWas);
+                            toastr.info(_lmPadNow ? lmT('game2.hkMoved', [_lmPadLbl, _lmG1e(_lmPadNow)]) : lmT('game2.hkUnbound', [_lmPadLbl]));
+                        }
+                    }
+                    this.queueSave();
+                    return;
+                }
+                if (key === 'DEL' && _lmGp) { _lmGp.free(id); this._lmPadDirty = true; }
+                /* DEL clears the row; a key replaces the row's key and a mouse button its mouse
+                 * buttons, so a command keeps a key and a button */
+                var _lmMouseNew = this.isMouseKey(key), _lmOld = this.keysOf(id);
+                for (var _lmOi = 0; _lmOi < _lmOld.length; _lmOi++) {
+                    if (key === 'DEL' || this.isMouseKey(_lmOld[_lmOi]) === _lmMouseNew) delete hotkeys[_lmOld[_lmOi]];
+                }
+                this.showKeys(id);
+                /* the field changed: pressing the previous key again must assign it */
+                this.lastPressedKey = '';
+                this.lastKeyId = '';
+                if ('DEL' !== key) {
+                    if (hotkeys[key] && hotkeys[key] !== id) {
+                        var hotkey = hotkeys[key];
+                        hotkeys[key] = id;
+                        /* the default key only when the other command has none left */
+                        var defaultKey = this.keysOf(hotkey).length ? '' : this.setDefaultHotkey(hotkey);
+                        this.showKeys(hotkey);
+                        /* the other command lost this key: say so (it used to happen silently).
+                         * Labels can be player-typed command text: escape before toastr (HTML). */
+                        if (window.toastr) {
+                            var _lmHkLbl = _lmG1e((hotkeysCommand[hotkey] && hotkeysCommand[hotkey].label) || hotkey);
+                            var _lmHkNow = this.keysText(hotkey);
+                            toastr.info(_lmHkNow ? lmT('game2.hkMoved', [_lmHkLbl, _lmG1e(_lmHkNow)]) : lmT('game2.hkUnbound', [_lmHkLbl]));
+                        }
+                    }
+                    hotkeys[key] = id;
+                    this.showKeys(id);
+                    this.lastPressedKey = key;
+                    this.lastKeyId = id;
+                    /* Sticky cells take the left and right button on the game (window.onmousedown):
+                     * say so at once instead of the command silently never running */
+                    if (defaultmapsettings.stickyCell && (key === this.mouseKey(1) || key === this.mouseKey(3)) && window.toastr) {
+                        toastr.warning(lmT('pkg.hor0w.stickyMouse', [_lmG1e(key)]));
+                    }
+                }
+                /* also when the chat key was taken by another command or deleted */
+                this.syncMessageKey();
+                this.queueSave();
+            }
+        },
+        /*
+         * The free spectate key: hotkeys['spec-freeSpectate'], a key name and no command, so the
+         * key may run a command too (Double split on Q while playing, free spectate on Q while
+         * spectating). Missing (saves from before the row): Q; '' (the row cleared): none.
+         */
+        freeSpectateKey() {
+            var key = hotkeys && hotkeys['spec-freeSpectate'];
+            return typeof key === 'string' ? key : this.defaultFreeSpectateKey;
+        },
+        /* the row's key: it takes nothing from the command on that key and that command keeps it.
+         * Keyboard keys only, without Ctrl, Alt or Cmd: spectateBlind gets no mouse buttons and
+         * leaves those combinations to their own hotkeys (gamepad buttons never reach this row:
+         * gamepad.js binds only hk- fields). DEL clears it. */
+        setFreeSpectateKey(key) {
+            var id = 'spec-freeSpectate';
+            if (key !== 'DEL' && (!key || this.isMouseKey(key) || /^(CTRL|ALT|META)(\+|$)/.test(key))) {
+                this.showKeys(id);
+                if (window.toastr) toastr.warning(lmT('settings.hk-freeSpectateKeysOnly'));
+                return;
+            }
+            hotkeys[id] = key === 'DEL' ? '' : key;
+            this.showKeys(id);
+            this.lastPressedKey = key === 'DEL' ? '' : key;
+            this.lastKeyId = key === 'DEL' ? '' : id;
+            this.queueSave();
+        },
+        /*
+         * spec-messageKey is the key that may run its command while typing in
+         * #message (send the message). It followed hk-chatMessage only when that
+         * field was set directly, so after the chat key went to another command
+         * that key in #message ran the other command. Keep it equal to the key
+         * of hk-chatMessage ('' when unbound). A mouse button on the chat row is
+         * never it (no key event names it): bound before the key, it took the
+         * place and Enter in #message sent nothing, also after a reload.
+         */
+        syncMessageKey() {
+            var msgKey = '';
+            for (var key in hotkeys) {
+                if (Object.prototype.hasOwnProperty.call(hotkeys, key) && key !== 'spec-messageKey' && key !== 'spec-freeSpectate' && hotkeys[key] === 'hk-chatMessage' && !this.isMouseKey(key)) {
+                    msgKey = key;
+                    break;
+                }
+            }
+            hotkeys['spec-messageKey'] = msgKey;
+        },
+        /* refill the dialog fields from hotkeys / chatCommand */
+        refreshHotkeysMenu() {
+            $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
+                hotkeysSetup.showKeys(this.id);
+            });
+            $('#hotkeys-cfg .command-in').each(/** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
+                var id = this.id;
+                if (Object.prototype.hasOwnProperty.call(chatCommand, id)) {
+                    $(this).val(chatCommand[id] == null ? '' : String(chatCommand[id]));
+                }
+            });
+        },
+        init() {
+            if (this._lmHotkeysInitState === 'starting' || this._lmHotkeysInitState === 'loaded') return;
+            if (this._lmHotkeysInitState === 'failed') throw new Error('[LM HOTKEYS] Startup already failed; reload required');
+            this._lmHotkeysInitState = 'starting';
+            try { this.loadHotkeys(); }
+            catch (e) { this._lmHotkeysInitState = 'failed'; throw e; }
+            this._lmHotkeysInitState = 'loaded';
+            this.setHotkeysMenu();
+        }
+    });
+    window._lmCore_hotkeys_setup = true;
+})();

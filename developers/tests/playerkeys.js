@@ -47,7 +47,7 @@ const INIT = {
     customSkinsMap: init(/\n {8}customSkinsMap: ([^\n]+),\n/),
     flushSkinsMap: init(/\n {8}flushSkinsMap\(\) \{[^]*?this\.customSkinsMap = ([^;\n]+);/),
     cellcolors: init(/\n {8}cellcolors: ([^\n]+),\n/),
-    cellcolorsReplay: init(/\n {4}legendmod\.cellcolors = ([^\n;]+)\n/),
+    cellcolorsReplay: init(/\n {4}legendmod\.cellcolors = ([^\n;]+);?\n/),
     SpecialEffectPlayers: init(/\nSpecialEffectPlayers = ([^;\n]+);/)
 };
 if (src.indexOf('\n        vanillaSkinKeys: ') >= 0) {

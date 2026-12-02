@@ -780,6 +780,22 @@
     {
       "source": "LMexpress/utils/BleedingMod.ts",
       "output": "LMexpress/utils/BleedingMod.js"
+    },
+    {
+      "source": "LMexpress/engine/core/settings/map-settings.ts",
+      "output": "LMexpress/engine/core/settings/map-settings.js"
+    },
+    {
+      "source": "LMexpress/engine/core/input/hotkeys-setup.ts",
+      "output": "LMexpress/engine/core/input/hotkeys-setup.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-core.ts",
+      "output": "LMexpress/engine/core/app/app-core.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-menu.ts",
+      "output": "LMexpress/engine/core/app/app-menu.js"
     }
   ]
 }

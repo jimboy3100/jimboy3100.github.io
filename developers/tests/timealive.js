@@ -36,7 +36,7 @@ const src = {
     stats: block('        displayStats() {'),
     remove: block("if (lmIdxRemove(LM.playerCells, this, '_playerIdx')) {"),
     flush: block('if (_connectionLevelFlush && this === window.legendmod) {'),
-    spawn: (v4.match(/\n\s*(if \(window\.legendmod && legendmod\._lmAliveEnd\) lmTimeAlive\(legendmod, -1\);)/) || [])[1],
+    spawn: (v4.match(/\n\s*(if \(window\.legendmod && legendmod\._lmAliveEnd\)\s*lmTimeAlive\(legendmod, -1\);)/) || [])[1],
     death: block('        onPlayerDeath() {'),
     inputEnd: block('        _lmLifeInputEnd('),
     lifeEnd: block('function lmMbUnitLifeEnd(sp, active, now) {'),

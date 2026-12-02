@@ -589,20 +589,20 @@ const ringBody = (() => {
 /* ── the call sites: accepted updates only, the split sends that went out ── */
 {
     const wu = _lmReadSource('LMexpress/engine/core/world/world-cell-updates.js');
-    const sites = wu.split(/\r?\n/).map((l, i, a) => /onWorldCommit\(/.test(l) ? a[i - 1] : null).filter((x) => x !== null);
+    const sites = wu.split(/\r?\n/).map((l, i, a) => /onWorldCommit\(/.test(l) ? (/if\s*\(window\.MergeTimerController\)\s*$/.test(a[i - 1]) ? a[i - 2] : a[i - 1]) : null).filter((x) => x !== null);
     check('main: the 3 parsers commit right after an accepted update (_lmLastWorldUpdate), never elsewhere', sites.length === 3 && sites.every((l) => /this\._lmLastWorldUpdate = Date\.now\(\)/.test(l)));
     check('virus pop evidence: an own cell eating a virus in the eat records (main: this update\'s own id set; Spect: its own cell)',
-        /if \(victimID\.isVirus && eaterID && this\._playerCellIDSet && this\._playerCellIDSet\.has\(eaterRawID\)\) _lmMtPop = true;/.test(wu) &&
-        /if \(victimCell && victimCell\.isVirus && eaterCell && eaterCell\._lmOwner === this\) mtPop = true;/.test(spectSrc));
+        /if \(victimID\.isVirus && eaterID && this\._playerCellIDSet && this\._playerCellIDSet\.has\(eaterRawID\)\)\s+_lmMtPop = true;/.test(wu) &&
+        /if \(victimCell && victimCell\.isVirus && eaterCell && eaterCell\._lmOwner === this\)\s+mtPop = true;/.test(spectSrc));
     check('main: the standard parser commits before the death check', /onWorldCommit\(this, this\.playerCells, _lmMtPop\);[^\n]*\n\s*this\._lmOwnDeathCheck\(\);/.test(wu));
     const u0 = spectSrc.indexOf('    updateCells(view, offset) {'), u1 = spectSrc.indexOf('\n    }\n', u0) > 0 ? spectSrc.indexOf('\n    }\n', u0) : spectSrc.indexOf('\n    }\r\n', u0);
     /* spect.js is type checked: a JSDoc cast of a name, /** @type {T} why *\/ (a.b), reads as a.b */
-    const up = spectSrc.slice(u0, u1).replace(/\/\*\* @type \{[^}]*\}[^*]*\*\/ \(([\w.]+)\)/g, '$1');
+    const up = spectSrc.slice(u0, u1).replace(/\/\*\* @type \{[^}]*\}[^*]*\*\/\s*\(([\w.]+)\)/g, '$1');
     /* OP-R11: between the commit and the return only the known profiling statement (the role
      * timing of the apply, clientProfiler.net.apply) may stand, nothing else (the real handler
      * runs below: one commit after the whole apply, none for a refused update) */
     check('Spect.updateCells: commits once, right before its only return true (an accepted update; only the profiler\'s apply timing between)', (up.match(/onWorldCommit\(/g) || []).length === 1 && (up.match(/return true/g) || []).length === 1 &&
-        /onWorldCommit\(this, this\.getOwnPlayerCells\(\), mtPop\);[ \t]*\r?\n(?:[ \t]*if \(tApply >= 0\) window\.clientProfiler\.net\.apply\(this, tApply\);[ \t]*\r?\n)?[ \t]*return true;/.test(up) && (spectSrc.match(/onWorldCommit\(/g) || []).length === 1);
+        /onWorldCommit\(this, this\.getOwnPlayerCells\(\), mtPop\);[ \t]*\r?\n(?:[ \t]*if \(tApply >= 0\)\s*window\.clientProfiler\.net\.apply\(this, tApply\);[ \t]*\r?\n)?[ \t]*return true;/.test(up) && (spectSrc.match(/onWorldCommit\(/g) || []).length === 1);
 
     /* OP-R11 / OP-R04: the real multibox unit packet handler (spect.js updateCells, handleMessage)
      * and own-cell lifecycle with the real cell class (as cellindex.js loads them) and the real
@@ -1077,7 +1077,7 @@ const ringBody = (() => {
         const menu = _lmReadSource('LMexpress/engine/core/app/app-menu.js').replace(/\r\n/g, '\n');
         const ss = menu.slice(menu.indexOf('        setSettings(id, checked) {'), menu.indexOf('/* a setting with a slider (addSliderBox)'));
         check('  Settings (setSettings): settingsChanged on a real change of mergeTimer / mergeRings / hudMergeSound, after the switch',
-            /\n {16}\}\n(?: {16}\/\*[^]*?\*\/\n)? {16}if \(!_lmSame && \(id === 'mergeTimer' \|\| id === 'mergeRings' \|\| id === 'hudMergeSound'\) &&\n[^\n]*MergeTimerController\.settingsChanged\(\);\n {16}$/.test(ss));
+            /\n {16}\}\n(?: {16}\/\*[^]*?\*\/\n)? {16}if \(!_lmSame && \(id === 'mergeTimer' \|\| id === 'mergeRings' \|\| id === 'hudMergeSound'\) &&\s*window\.MergeTimerController && typeof window\.MergeTimerController\.settingsChanged === 'function'\)\s*window\.MergeTimerController\.settingsChanged\(\);\n {16}$/.test(ss));
     }
     {
         /* the legacy projection: disabled or reset, it stops counting; the entry and other scripts' fields stay */

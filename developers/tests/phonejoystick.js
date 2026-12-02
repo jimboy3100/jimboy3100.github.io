@@ -65,7 +65,7 @@ check('beyond the knob travel every curve is at full distance', Math.abs(c[0] - 
   const p = at(300, 'linear', 20, 0);
   check('joystick 20 px right with P2 controlled: around P2 on screen (800 + 6000), not the screen centre', p[0] === 800 + 6000 && p[1] === 400, p.join());
   /* the real Stop on release (the joystick's touchend) */
-  const te = cutIn("        canvas.addEventListener('touchend', function (e) {\n            for (var di = 0; di < e.changedTouches.length; di++) { delete downAt[e.changedTouches[di].identifier]; delete restIds[e.changedTouches[di].identifier]; }\n            for (var i = 0; i < e.changedTouches.length; i++) {\n                if (e.changedTouches[i].identifier === jId) {", '        canvas.addEventListener(\'touchcancel\'');
+  const te = cutIn("        canvas.addEventListener('touchend', function (e) {\n            for (var di = 0; di < e.changedTouches.length; di++) {\n                delete downAt[e.changedTouches[di].identifier];\n                delete restIds[e.changedTouches[di].identifier];\n            }\n            for (var i = 0; i < e.changedTouches.length; i++) {\n                if (e.changedTouches[i].identifier === jId) {", '        canvas.addEventListener(\'touchcancel\'');
   let h = null; ctx.canvas = { addEventListener: (t, f) => { h = f; } };
   vm.runInContext('var jId = 1, swFiredAt = 0, downAt = {}, restIds = {}, mbJoySeq = 0, mbStopT = null; function jHide() {} function mbStopClear() {} function mbClearAim() { mbJoySeq++; } function mbFocusSeq() { return 0; } function mbInputStamp() { return { seq: 0, joy: mbJoySeq, slot: null, life: 0, legacyUnit: 0, session: null }; } function mbInputValid() { return true; }\n' + te, ctx);
   P().stopOnRelease = true; moves.length = 0;

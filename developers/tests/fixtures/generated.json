@@ -305,7 +305,11 @@
         "LMexpress/utils/rotating500images.js",
         "LMmobile/LMmobile.js",
         "LMexpress/modules/practice-sim.js",
-        "LMexpress/utils/BleedingMod.js"
+        "LMexpress/utils/BleedingMod.js",
+        "LMexpress/engine/core/settings/map-settings.js",
+        "LMexpress/engine/core/input/hotkeys-setup.js",
+        "LMexpress/engine/core/app/app-core.js",
+        "LMexpress/engine/core/app/app-menu.js"
       ],
       "inputs": [
         "LMexpress/engine/anti.ts",
@@ -518,7 +522,11 @@
         "LMexpress/utils/rotating500images.ts",
         "LMmobile/LMmobile.ts",
         "LMexpress/modules/practice-sim.ts",
-        "LMexpress/utils/BleedingMod.ts"
+        "LMexpress/utils/BleedingMod.ts",
+        "LMexpress/engine/core/settings/map-settings.ts",
+        "LMexpress/engine/core/input/hotkeys-setup.ts",
+        "LMexpress/engine/core/app/app-core.ts",
+        "LMexpress/engine/core/app/app-menu.ts"
       ],
       "check": [
         "developers/tools/build-typescript.js",

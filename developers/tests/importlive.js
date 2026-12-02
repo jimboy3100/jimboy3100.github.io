@@ -113,11 +113,12 @@ check('import: writes everything first, then applies it live', imp.includes("var
     imp.indexOf('var _impNeed = this._lmImportLive(importValue, _impSelected, _impBackup, _impTouched, _impFailed);') > imp.indexOf('fullRolledBack'));
 check('import: no reload by itself, only from the Reload now button', (doneMethod.match(/location\.reload\(\)/g) || []).length === 1 &&
     /'\.lm-import-reload', function \(\) \{\s*window\._lmSettingsReload = true;\s*window\.location\.reload\(\);/.test(doneMethod));
+const liveNorm = liveMethod.replace(/\s+/g, ' ');
 check('import: settings through setSettings, theme, hotkeys with new defaults, commands, player profiles', liveMethod.includes('        _lmImportLive(v, sel, backup, touched, failed) {') &&
-    liveMethod.includes('app.setSettings(k, sv[k]);') && !liveMethod.includes('performanceMode') && !liveMethod.includes('lmPerfBackup') && liveMethod.includes('Settings.setTheme(); Settings.saveThemeSettings();') &&
-    liveMethod.includes("if (typeof dk === 'string' && dk && !own(h, dk)) h[dk] = c;") && liveMethod.includes('this._lmImportCommandsLive()') && liveMethod.includes('this._lmImportProfilesLive()'));
-check('import: anti-aliasing, gamepad, voice and the director offer Reload when they changed', liveMethod.includes("need.push('glAntialias')") &&
-    liveMethod.includes("['lmGamepad', 'prefix', 'lang', 'lm-director', 'lm-director-bookmarks'].forEach(function (k) { if (changed(k)) need.push(k); });"));
+    liveNorm.includes('app.setSettings(k, sv[k]);') && !liveMethod.includes('performanceMode') && !liveMethod.includes('lmPerfBackup') && liveNorm.includes('Settings.setTheme(); Settings.saveThemeSettings();') &&
+    liveNorm.includes("if (typeof dk === 'string' && dk && !own(h, dk)) h[dk] = c;") && liveNorm.includes('this._lmImportCommandsLive()') && liveNorm.includes('this._lmImportProfilesLive()'));
+check('import: anti-aliasing, gamepad, voice and the director offer Reload when they changed', liveNorm.includes("need.push('glAntialias')") &&
+    liveNorm.includes("['lmGamepad', 'prefix', 'lang', 'lm-director', 'lm-director-bookmarks'].forEach(function (k) { if (changed(k)) need.push(k); });"));
 check('import: a part read at the next load offers Reload (button), else a done notice', doneMethod.includes('        _lmImportDone(need, failed) {') && doneMethod.includes("'game1.import.needsReload'") && doneMethod.includes("'game1.import.done'"));
 check('no settings profiles module to depend on', !appMenuSrc.includes('LMProfiles') && !appCoreSrc.includes('LMProfiles') && !mapSettingsSrc.includes('LMProfiles') && !fs.existsSync(_lmResolvePath('LMexpress/modules/profiles.js')));
 

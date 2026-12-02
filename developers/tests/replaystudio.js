@@ -792,7 +792,7 @@ if (Object.keys(coreSrc).every(k => coreSrc[k])) {
     const bRegions = (skins.indexOf('const ranges') >= 0 ? skins : v4).indexOf('];', (skins.indexOf('const ranges') >= 0 ? skins : v4).indexOf('const awsRegions')) + 2;
     const rangeTables = (skins.indexOf('const ranges') >= 0 ? skins : v4).slice(aRanges, bRegions);
     const sliceStart = skins.indexOf('        getWS(ws) {');
-    const endMarker = skins.indexOf('/* lm-server-codec:begin */') >= 0 ? '    });\n\n    /* lm-server-codec:begin */' : '    });\n\n    window._lmCore_app_skins';
+    const endMarker = skins.indexOf('    });\n    /* lm-server-codec:begin */') >= 0 ? '    });\n    /* lm-server-codec:begin */' : (skins.indexOf('    });\n\n    /* lm-server-codec:begin */') >= 0 ? '    });\n\n    /* lm-server-codec:begin */' : '    });\n\n    window._lmCore_app_skins');
     const sliceEnd = skins.indexOf(endMarker);
     if (sliceStart < 0 || sliceEnd <= sliceStart) throw Error('app-skins ws block missing');
     const ca = skins.indexOf('/* lm-server-codec:begin */'), cb = skins.indexOf('/* lm-server-codec:end */', ca);

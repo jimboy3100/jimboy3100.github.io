@@ -104,7 +104,7 @@ check('then let go: the real cursor', !LM.scanTrickActive && near(LM.cursorX, 70
 {
   const src = main.replace(/\r/g, '');
   const cutN = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return src.slice(i, j); };
-  const winSrc = cutN("window.addEventListener(\n                'mousemove',", "window.addEventListener(\n                'mousedown',");
+  const winSrc = cutN("window.addEventListener('mousemove',", "window.addEventListener('mousedown',");
   const canSrc = cutN('this.canvas.onmousemove =', '        initGridWebGL() {').replace(/\}\s*,?\s*$/, '');
   const mctx = { window: {}, app: LM, LM, self_: { canvas: {} } };
   mctx.window.addEventListener = (t, fn) => { mctx.winMove = fn; };

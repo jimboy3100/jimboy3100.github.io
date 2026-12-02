@@ -52,8 +52,8 @@ check('joystick opacity kept within slider (20 %); legacy mbButton:false migrate
 store.set('lm-mobile-prefs', JSON.stringify({ mbButton: false, mbVisibility: 'always', mbMode: 'instant' }));
 vm.runInContext('readPrefs()', ctx);
 check('explicit mbVisibility overrides legacy mbButton', P().mbVisibility === 'always' && P().mbMode === 'instant', JSON.stringify(P()));
-check('the joystick always ignores the first 8 px (no slider)', /if \(rawD < 8\) return/.test(mob) && mob.indexOf("id=\"lm-dz\"") < 0);
-check('Split and Feed vibrate 10 ms with the option on', (mob.match(/if \(prefs\.tapHaptic\) vibrate\(10\);/g) || []).length === 2);
+check('the joystick always ignores the first 8 px (no slider)', /if \(rawD < 8\)\s+return\b/.test(mob) && mob.indexOf("id=\"lm-dz\"") < 0);
+check('Split and Feed vibrate 10 ms with the option on', (mob.match(/if \(prefs\.tapHaptic\)\s+vibrate\(10\);/g) || []).length === 2);
 
 // ── joystick opacity
 vm.runInContext(body(mob, 'function joystickLook() {'), ctx);
@@ -109,7 +109,7 @@ shown = false;
 ctx.bRwd.h.touchstart(ev);
 check('no seek without a replay playing', cmds.length === 2);
 const sync = body(mob, 'function syncAiPause() {');
-check('the buttons show only while the replay bar shows', !!sync && /bRwd\.style\.display = rd; bFwd\.style\.display = rd;/.test(sync));
+check('the buttons show only while the replay bar shows', !!sync && /bRwd\.style\.display = rd;\s+bFwd\.style\.display = rd;/.test(sync));
 
 // ── held Feed and a death (LMEvents playerDied): the death of the player you control or the game
 // over ends it, another player's death while you steer a living one does not
@@ -216,7 +216,7 @@ check('no multibox: a death stops it as before', stops === 4, stops);
 
 // ── multibox switcher & selector (#79): slot label/color, adaptive 2P/3P gestures, validation, placement
 {
-  const mbSrc = cutIn(mob, '        /* ═══════════════════════════════════════════════════════\n         *  MULTIBOX — compact adaptive switcher & direct selector', '        /* optional team ping', 'LMmobile.js');
+  const mbSrc = cutIn(mob, mob.indexOf('        /* ═══════════════════════════════════════════════════════\n         *  MULTIBOX — compact adaptive switcher & direct selector') >= 0 ? '        /* ═══════════════════════════════════════════════════════\n         *  MULTIBOX — compact adaptive switcher & direct selector' : '        var bMb =', '        /* optional team ping', 'LMmobile.js');
   const evHandlers = Object.create(null);
   const winListeners = Object.create(null), vvListeners = Object.create(null);
   const mctx = {
