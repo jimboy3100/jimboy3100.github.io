@@ -796,6 +796,10 @@
     {
       "source": "LMexpress/engine/core/app/app-menu.ts",
       "output": "LMexpress/engine/core/app/app-menu.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-pixi-init.ts",
+      "output": "LMexpress/engine/core/render/render-pixi-init.js"
     }
   ]
 }

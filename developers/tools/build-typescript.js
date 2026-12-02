@@ -12,6 +12,7 @@ const ROOT = path.resolve(DEV, '..');
 const MANIFEST = path.join(DEV, 'typescript.sources.json');
 
 const FORMAT_ONLY_APPROVED = new Set([
+    'LMexpress/engine/core/render/render-pixi-init.js',
     'LMexpress/modules/discovery.js',
     'LMexpress/modules/theme/theme-sync.js',
     'LMexpress/modules/boot/event-bindings.js',

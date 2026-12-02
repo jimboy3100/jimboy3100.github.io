@@ -326,11 +326,11 @@ interface LmFxSpecialPicture { img: LmFxPicture; sp: LmFxSprite; filter: string;
 interface LmFxPreviewStyle { globalAlpha: number; filter: string; save(): void; restore(): void }
 type LmFxPreviewDraw = (this: LmCell, style: LmFxPreviewStyle, radius: number, preview: (name: string | null, img: LmFxPicture | null | undefined, w: number, h: number, filter: string) => void) => void;
 interface LmPixiState {
-    state: 'idle' | 'loading' | 'ready' | 'failed';
+    state: 'idle' | 'loading' | 'made' | 'ready' | 'failed' | 'off';
     canvas: HTMLCanvasElement;
     lost: boolean;
     renderer: unknown;
-    food: unknown;
+    food?: unknown;
     prepareErr?: number;
     initContext?: WebGL2RenderingContext | null;
     frameN?: number;
@@ -347,8 +347,8 @@ interface LmPixiState {
     textOwnRetire?: LmPixiSource[] | null;
     textEpochF?: number;
     textEpochError?: unknown;
-    videoLayers?: WeakMap<HTMLVideoElement, LmVideoLayerState>;
-    videoCrop?: Float64Array;
+    videoLayers?: WeakMap<HTMLVideoElement, LmVideoLayerState> | null;
+    videoCrop?: Float64Array | null;
     videoScratch?: LmSkinCanvas | null;
     initPending?: boolean;
     /* 2D calls on #canvas this frame (the bridge is uploaded only with some); drawImage calls outside the canvas of cells with the centre off screen (render-frame.js: inkClip, inkOff) */
@@ -368,6 +368,8 @@ type LmPixiWorldData = Float32Array | Uint32Array;
 interface LmPixiWorldBuffer<T extends LmPixiWorldData> {
     data: T;
     update(bytes?: number, offset?: number): void;
+    unload?(): void;
+    destroy?(): void;
 }
 interface LmPixiWorldAttribute {
     buffer: LmPixiWorldBuffer<LmPixiWorldData>;
@@ -379,6 +381,9 @@ interface LmPixiWorldAttribute {
 interface LmPixiWorldGeometry {
     instanceCount: number;
     indexCount: number;
+    unload?(): void;
+    destroy?(destroyBuffers?: boolean): void;
+    buffers?: LmPixiWorldBuffer<LmPixiWorldData>[];
     addAttribute(name: string, value: LmPixiWorldAttribute): void;
 }
 interface LmPixiWorldNode {
@@ -473,7 +478,7 @@ interface LmPixiTextShader extends LmPixiWorldShader {
     resources: Record<string, LmPixiSource | LmPixiWorldUniformGroup<LmPixiTextUniforms>>;
 }
 interface LmPixiTextDrawState extends LmPixiWorldDrawState {
-    depthTest: boolean; depthMask: boolean;
+    depthTest: boolean; depthMask: boolean; blendMode?: string;
 }
 interface LmPixiTextApi extends Omit<LmPixiWorldApi, 'Shader' | 'State'> {
     TextureSource: new (options: { width: number; height: number; arrayLayerCount?: number; format: 'rgba8unorm'; viewDimension: '2d' | '2d-array'; dimensions: '2d'; autoGarbageCollect: boolean }) => LmPixiSource;
@@ -484,6 +489,7 @@ interface LmPixiTextApi extends Omit<LmPixiWorldApi, 'Shader' | 'State'> {
 interface LmPixiTextArena {
     stride: number; data: Float32Array; buf: LmPixiWorldBuffer<Float32Array>;
     geom: LmPixiWorldGeometry; n: number; own: boolean; dirty: boolean;
+    indexed?: false; inst: LmPixiInstanceAttr[]; lowFrames: number; lowPeak: number;
 }
 interface LmPixiTextBaseRun {
     A: LmPixiTextArena; shader: LmPixiTextShader; state: LmPixiTextDrawState;
@@ -575,6 +581,148 @@ interface LmPixiCellState extends LmPixiTextState {
     ordSegs?: LmPixiBodyRuns[]; ordJSegs?: LmPixiJellyRuns[];
     replayF?: LmPixiReplayFilter; replayArea?: LmPixiReplayArea;
     slots?: LmPixiRasterSlot[]; mbRing?: { mesh: LmPixiWorldNode };
+}
+/* Initialization/retirement views model the actual nullable ownership
+ * boundary. Draw modules retain their narrower built-resource views. */
+type LmPixiDestroyArg = boolean | { children: true } | { context: true };
+interface LmPixiDestroyable { destroyed?: boolean; destroy?(arg?: LmPixiDestroyArg): void }
+interface LmPixiOwnedGeometry extends LmPixiDestroyable { buffers?: LmPixiDestroyable[] }
+interface LmPixiOwnedMesh extends LmPixiDestroyable {
+    shader?: LmPixiDestroyable; geometry?: LmPixiOwnedGeometry;
+}
+interface LmPixiOwnedRun {
+    rc?: LmPixiDestroyable; shader?: LmPixiDestroyable;
+    A?: { geom: LmPixiOwnedGeometry };
+}
+interface LmPixiOwnedPool {
+    mesh?: LmPixiOwnedMesh; meshes?: LmPixiOwnedMesh[];
+    geom?: LmPixiOwnedGeometry; buf?: LmPixiDestroyable; vb?: LmPixiDestroyable; ib?: LmPixiDestroyable;
+}
+interface LmPixiOwnedFx {
+    pools?: Record<string, LmPixiOwnedPool[]>;
+    tgt?: { segs?: LmPixiOwnedRun[]; ownSegs?: LmPixiOwnedRun[] };
+    removedMasked?: (LmPixiDestroyable & { mask: unknown })[];
+    removedFiltered?: (LmPixiDestroyable & { filters: unknown })[];
+    sprites?: LmPixiDestroyable[]; tiles?: LmPixiDestroyable[];
+    virusGraphics?: (LmPixiDestroyable & { filters: unknown; _lmVirusAlpha?: LmPixiDestroyable | null })[];
+    groups?: LmPixiDestroyable[]; c?: LmPixiDestroyable;
+}
+interface LmPixiGhostOwned {
+    readyFrame: number; maskB?: LmPixiOwnedPool;
+    hMesh?: LmPixiOwnedMesh; fMesh?: LmPixiOwnedMesh;
+    maskContainer?: LmPixiDestroyable; hContainer?: LmPixiDestroyable;
+    maskRT?: LmPixiDestroyable; hRT?: LmPixiDestroyable; hProg?: LmPixiDestroyable; fProg?: LmPixiDestroyable;
+    fbCanvas?: HTMLCanvasElement;
+}
+interface LmPixiInitPart extends LmPixiWorldNode, LmPixiOwnedMesh {
+    _lmPxVis?: PropertyDescriptor | null; _lmPxWant?: boolean;
+}
+interface LmPixiInitContainer extends LmPixiWorldContainer, LmPixiDestroyable {
+    children: LmPixiWorldNode[];
+    destroy(arg?: LmPixiDestroyArg): void;
+    _lmPxN?: number; _lmPxReg?: boolean;
+    filters?: unknown;
+    removeChildren(from: number): void;
+    setChildIndex(child: LmPixiWorldNode, index: number): void;
+}
+type LmPixiInitLayer = 'bg' | 'grid' | 'map' | 'rings' | 'help' | 'food' | 'debris' | 'under' | 'bridge' | 'bands' | 'cells' | 'text' | 'over';
+interface LmPixiBridgeState {
+    canvas: HTMLCanvasElement | null; src: LmPixiSlotSource | null;
+    tex: LmPixiSlotTexture | null; sprite: LmPixiSlotSprite | null;
+    w: number; h: number; filterOwned?: boolean; beforeFilter?: string;
+}
+interface LmPixiBridgeLive extends LmPixiBridgeState {
+    canvas: HTMLCanvasElement; src: LmPixiSlotSource; tex: LmPixiSlotTexture; sprite: LmPixiSlotSprite;
+}
+interface LmPixiInitOptions {
+    context: WebGL2RenderingContext; canvas: HTMLCanvasElement;
+    width: number; height: number; resolution: number; autoDensity: boolean; antialias: boolean;
+    backgroundAlpha: number; premultipliedAlpha: boolean; preserveDrawingBuffer: boolean;
+}
+interface LmPixiInitRenderer {
+    name: string; context: { webGLVersion: number }; gl: WebGL2RenderingContext;
+    init(options: LmPixiInitOptions): Promise<unknown>;
+    resize(w: number, h: number, resolution: number): void;
+    resetState(): void; render(options: { container: LmPixiInitContainer; clear: boolean }): void;
+    destroy(): void;
+}
+interface LmPixiInstanceAttr { name: string; off: number; size: number }
+type LmPixiRunArena = LmPixiTextArena | LmPixiIndexedArena;
+interface LmPixiInitRun<A extends LmPixiRunArena = LmPixiRunArena, S extends LmPixiWorldShader = LmPixiWorldShader> {
+    A: A; shader: S; state: LmPixiTextDrawState;
+    base: number; n: number; rc: LmPixiWorldNode;
+}
+interface LmPixiRunRenderer {
+    gl: WebGL2RenderingContext;
+    shader: { bind(shader: LmPixiWorldShader, sync: boolean): void };
+    geometry: {
+        bind(geometry: LmPixiWorldGeometry, program: LmPixiWorldProgram): void;
+        draw(mode: 'triangle-list' | 'triangle-strip', n: number, base: number, instances?: number): void;
+    };
+    state: { set(state: LmPixiTextDrawState): void };
+    buffer: { bind(buffer: LmPixiWorldBuffer<Float32Array>): void };
+}
+interface LmPixiInitApi extends Omit<LmPixiCellApi, 'Container' | 'RenderContainer'> {
+    VERSION: string;
+    WebGLRenderer: new () => LmPixiInitRenderer;
+    Container: new () => LmPixiInitContainer;
+    RenderContainer: new (options: { render(r: LmPixiRunRenderer): void }) => LmPixiWorldNode;
+}
+type LmPixiInkMethod = ((...args: unknown[]) => unknown) & { _lmPxInkW?: boolean };
+interface LmPixiInkMatrix {
+    v: number | undefined; W: number; H: number;
+    a: number; b: number; c: number; d: number; e: number; f: number;
+}
+interface LmPixiInkContext extends CanvasRenderingContext2D {
+    _lmPxInk?: boolean; _lmPxInkOwner?: LmPixiInitState | null;
+    _lmPxInkOrig?: Record<string, LmPixiInkMethod> | null;
+    _lmPxTv?: number; _lmPxTn?: number; _lmPxTs?: number[] | null; _lmPxT?: LmPixiInkMatrix | null;
+    [k: string]: unknown;
+}
+interface LmPixiInkImage {
+    naturalWidth?: number; naturalHeight?: number; videoWidth?: number; videoHeight?: number;
+    displayWidth?: number; displayHeight?: number; width?: number; height?: number;
+}
+interface LmPixiExtrasState {
+    main: HTMLCanvasElement | null; par: ParentNode | null;
+    obs: MutationObserver | null; dirty: boolean; list: HTMLCanvasElement[];
+}
+interface LmPixiInitState extends LmPixiState {
+    renderer: LmPixiInitRenderer | null;
+    initCandidate?: LmPixiInitRenderer | null;
+    promise: Promise<LmPixiInitRenderer | null | void> | null;
+    stage: LmPixiInitContainer | null; layers: Record<LmPixiInitLayer, LmPixiInitContainer> | null;
+    parts: LmPixiInitPart[];
+    bridge: LmPixiBridgeLive | null; extras?: Map<HTMLCanvasElement, LmPixiBridgeLive> | null;
+    gl?: (WebGL2RenderingContext & { _lmPxLink?: boolean }) | null;
+    w: number; h: number; res: number; err: string;
+    lostAt?: number; tickAt?: number; loadTimer?: number; initTimer?: number;
+    unwatchLoss?: (() => void) | null; unwatchLink?: (() => void) | null;
+    presentErr?: number; linkFail?: string; frames?: number; bridgeSkip?: number;
+    rawGl?: boolean; text?: boolean; skins?: boolean; land?: boolean;
+    inkCtx?: LmPixiInkContext | null; inkN?: number;
+    food?: (LmPixiOwnedPool & { S?: LmFoodInstSlot })[] | null;
+    fx?: LmPixiOwnedFx[] | null; arenas?: Record<string, LmPixiTextArena> | null;
+    pxSeq?: LmPixiInitContainer[] | null;
+    ghostMask?: LmPixiGhostOwned | null;
+    slots?: LmPixiRasterSlot[] | null;
+    grid?: LmPixiOwnedMesh | null; cells?: LmPixiOwnedMesh | null; cellsGlow?: LmPixiOwnedMesh | null; bands?: LmPixiOwnedMesh | null;
+    jellyFill?: LmPixiOwnedPool | null; jellyBand?: LmPixiOwnedPool | null; elFood?: LmPixiOwnedPool | null; mbRing?: LmPixiOwnedPool | null;
+    ringSegs?: LmPixiOwnedPool[] | null; landSegs?: LmPixiOwnedPool[][] | null;
+    ordSegs?: { body: LmPixiOwnedRun; glow: LmPixiOwnedRun }[] | null;
+    ordJSegs?: { fill: LmPixiOwnedRun; band: LmPixiOwnedRun }[] | null;
+    ordSh?: LmPixiOwnedRun[] | null; ringOne?: LmPixiOwnedRun[] | null;
+    textSegs?: LmPixiOwnedRun[] | null; textOwnSegs?: LmPixiOwnedRun[] | null;
+    ordShSh?: LmPixiDestroyable[] | null; ring1Sh?: LmPixiDestroyable[] | null;
+    cellGeom?: LmPixiOwnedGeometry | null; bandGeom?: LmPixiOwnedGeometry | null;
+    cellBuf?: LmPixiDestroyable | null; cellQuad?: LmPixiDestroyable | null; bandBuf?: LmPixiDestroyable | null;
+    fxQuad?: LmPixiDestroyable | null; textQuad?: LmPixiDestroyable | null; foodQuad?: LmPixiDestroyable | null;
+    ringQuad?: LmPixiDestroyable | null; ringAnn?: LmPixiDestroyable | null;
+    gridGroup?: LmPixiInitContainer | null; gridSprite?: LmPixiDestroyable | null; gridRT?: LmPixiDestroyable | null;
+    textPool?: LmPixiInitContainer | null; textProg?: LmPixiDestroyable | null; textOwnProg?: LmPixiDestroyable | null;
+    skinNone?: LmPixiDestroyable | null; textNone?: LmPixiDestroyable | null; replayF?: LmPixiDestroyable | null;
+    textTo?: LmPixiTextTarget | null; textOwner?: { tAlpha: number } | null; textOwnData?: Float32Array | null;
+    landN?: number[]; landTo?: number; ringN?: number; foodK?: number; ringPx?: number;
 }
 type LmGlWhyCodes = {
     WEBGL: number; OFF: number; RESET: number; NOT_READY: number; SEL_RING: number; NO_CELLS: number; CONTOURS: number;
@@ -1100,13 +1248,31 @@ interface DrawRender {
     /* PixiJS loading beside the WebGL renderer, until it is adopted (_lmPixiAdopt) */
     _lmPixiWait: LmPixiState | null | undefined;
     _lmPixiInitFlight?: LmPixiState | null;
-    _lmPixiFail?(e: unknown): void;
-    _lmPixiDisposeInit?(P: LmPixiState): void;
-    _lmPixiMarkLost?(P: LmPixiState): boolean;
-    _lmPixiPollLost?(P: LmPixiState): boolean;
-    _lmPixiFreeOwnedDraws?(P: LmPixiState): void;
-    _lmPixiCanvasTexture?(canvas: HTMLCanvasElement, w: number, h: number): { src: LmPixiSource, tex: unknown };
-    _lmPixiBridgeFree?(B: unknown): void;
+    _lmPixiFail(e: unknown): void;
+    _lmPixiDisposeInit(P: LmPixiState): void;
+    _lmPixiMarkLost(P: LmPixiState): boolean;
+    _lmPixiPollLost(P: LmPixiState): boolean;
+    _lmPixiFreeOwnedDraws(P: LmPixiState): void;
+    _lmPixiCanvasTexture(canvas: HTMLCanvasElement, w: number, h: number): { src: LmPixiSlotSource, tex: LmPixiSlotTexture };
+    _lmPixiBridgeFree(B: LmPixiBridgeState | null): void;
+    _lmPixiUrl: string;
+    _lmPixiStart(): LmPixiInitState['promise'];
+    _lmPixiAdopt(P: LmPixiInitState): void;
+    _lmPixiCachesReset(): void; _lmPixiGlDrop(): void;
+    _lmPixiWaitEnd(P: LmPixiInitState): void;
+    _lmPixiDrop(): void; _lmPixiBuild(P: LmPixiInitState): void;
+    _lmPixiLossWatch(P: LmPixiInitState): void; _lmPixiLinkWatch(P: LmPixiInitState): void;
+    _lmPxArenaReset(A: LmPixiTextArena): void;
+    _lmPxRunDraw(r: LmPixiRunRenderer, D: LmPixiInitRun): void;
+    _lmPxSettle(P: LmPixiInitState): void; _lmPxVisDefer(m: LmPixiInitPart): void;
+    _lmPixiBridge(canvas: HTMLCanvasElement): LmPixiBridgeLive;
+    _lmPixiBridgeSync(B: LmPixiBridgeLive): void;
+    _lmPixiInk(P: LmPixiInitState): void; _lmPixiInkSkip(img: unknown): boolean;
+    _lmPixiInkOff(P: LmPixiInitState): void; _lmPixiInkOut(ctx: LmPixiInkContext, a: ArrayLike<unknown>): boolean;
+    _lmPixiExtras(P: LmPixiInitState, on: boolean): void;
+    _lmPixiExtrasList(main: HTMLCanvasElement): HTMLCanvasElement[];
+    _lmPxExS?: LmPixiExtrasState | null;
+    _lmPixiFxBuild(P: LmPixiInitState): void; _lmPixiFxFrame(P: LmPixiInitState): void;
     _lmPixiSlotFree?(S: LmPixiRasterSlot): void;
     _lmPixiRasterResize?(S: LmPixiRasterSlot, X: LmPixiCellApi, nw: number, nh: number): void;
     /* ?renderer= of the page (or an old stored choice, once; null: the Settings switch decides); PixiJS failed on this page */
@@ -1427,8 +1593,8 @@ interface DrawRender {
     _glCooldownCanvas?: HTMLCanvasElement | null;
     _glSkinLayers: LmSkinLayers | null;
     _lmBareHexInt: Map<string, number>;
-    _lmGlAA: boolean;
-    _lmGlAAGot: boolean;
+    _lmGlAA: boolean | undefined;
+    _lmGlAAGot: boolean | undefined;
     _lmGlHidden: boolean;
     _lmGlOffAt: number;
     _lmGridGlClear: boolean;
