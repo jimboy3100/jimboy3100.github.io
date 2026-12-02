@@ -767,8 +767,8 @@
             if (P.bands) P.bands.visible = false;
             if (P.mbRing && P.mbRing.mesh) P.mbRing.mesh.visible = false;
             if (P.layers) {
-                if (P.layers.text && P.layers.text.filters) P.layers.text.filters = null;
-                if (P.layers.bands && P.layers.bands.filters) P.layers.bands.filters = null;
+                if (P.layers.text) { P.layers.text.filters = null; P.layers.text.filterArea = null; }
+                if (P.layers.bands) { P.layers.bands.filters = null; P.layers.bands.filterArea = null; }
             }
             this._lmPxOrdOn = false;
             this._lmPxOrd = false;

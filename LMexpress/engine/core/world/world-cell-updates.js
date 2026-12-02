@@ -935,11 +935,11 @@
          * RangeError goes to the caller's incomplete-update count (_lmWuIncomplete, or handleMessage), which counts it once. */
         /** @param {LmWuBuffer} view @param {number} offset */
         updateCells(view, offset) {
-            /* a world packet: the multibox search index is built again (_lmMbGridFor) */
-            if (typeof lmMbWorldPacket === 'function') lmMbWorldPacket();
             if (this._lmWorldWalk(view, offset) < 0) {
                 throw new RangeError('World update: a section does not fit the packet');
             }
+            /* a world packet: the multibox search index is built again (_lmMbGridFor) */
+            if (typeof lmMbWorldPacket === 'function') lmMbWorldPacket();
             this._lmUpdateCellsRun(view, offset);
         },
         /** @param {LmWuBuffer} view @param {number} offset */

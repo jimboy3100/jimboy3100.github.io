@@ -67,11 +67,14 @@ interface LmAgarHeaders {
 /* GameConfiguration.json as the CDN sent it (window.LMGameConfiguration). JSON boundary: the
  * readers check each field (config-index.js, config-economy.js) */
 type LmGameConfiguration = Record<string, any>;
+/* master-config.ts getInfo: the /info JSON response (regions and totals) */
+interface LmMasterInfoRegion { numPlayers: number; numRealms: number; avgPlayersPerRealm: number; }
+interface LmMasterInfo { regions: Record<string, LmMasterInfoRegion>; totals: { numPlayers: number }; }
 /* master-config.js _lmRememberMonitorProfile: the logged-in social profile for the Player Monitor
  * (in memory only) */
 interface LmMonitorProfile { provider: string; id: string; token?: string; first?: string; last?: string; }
-/* window.master (master-client.js): the agar.io master REST client. Only the fields the checked
- * files read are typed; the rest of the object stays any (master-client.js is not checked). */
+/* window.master (master-client.ts): the agar.io master REST client. Only the fields external callers
+ * read with typed contracts are listed here; dynamic compatibility keys remain any. */
 interface LmMaster {
     [key: string]: any;
     master_url_http: string;
@@ -162,8 +165,9 @@ declare function _lmMenuFitQueue(): void;
 declare var LM: LmModules;
 /* engine/ogario.v4.master.regionobj.js: country code -> agar.io region */
 declare var regionobj: Record<string, string>;
-/* master-client.js window.userData: the jqXHR of the /getCountry request (jQuery, compatibility boundary) */
-declare var userData: any;
+/* master-client.ts window.userData: the jqXHR of the /getCountry request or parsed localStorage userData */
+interface LmUserDataXhr { responseJSON?: { country: string } | null; [key: string]: unknown; }
+declare var userData: LmUserDataXhr | null | undefined;
 /* Facebook JS SDK (loaded by the page): compatibility boundary */
 declare var FB: any;
 /* the region names of the region list in the chosen language (languages/lm-i18n.js) */

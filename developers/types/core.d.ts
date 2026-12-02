@@ -9,6 +9,49 @@
  * render code add more fields and read the methods, so any other key stays `any` (the compatibility
  * boundary while those files are unchecked). */
 interface LmCell extends ogarbasicassembly {
+    _lmCanonId: number | undefined;
+    _lmMbAmb: boolean | undefined;
+    _lmMbPosDup: boolean | undefined;
+    _lmMbSeenF: number | undefined;
+    _lmMbSticky: number | undefined;
+    _lmMbGB: number | undefined;
+    _lmMbGO: boolean | undefined;
+    _lmMbHidF: number | undefined;
+    _lmEaten: boolean | undefined;
+    _lmOwnProxy: LmCell | null | undefined;
+    _lmMbTwin: LmCell | null | undefined;
+    _lmFoodEnt: LmFoodEntry | null;
+    _lmObsSet: LmObsSet | null;
+    _lmMbLookE: LmMbLook | null | undefined;
+    _lmMbLookSE: LmMbLook | null | undefined;
+    splitTime: number | undefined;
+    _virusCachedPath: Path2D | undefined;
+    _lmNickW: number | undefined;
+    _lmNickH: number | undefined;
+    _lmNickR: number | undefined;
+    _lmNickS: number | undefined;
+    _lmNickT: string | undefined;
+    _lmNickQ: number | undefined;
+    _lmFbNick: string | undefined;
+    _lmFbKey: string | undefined;
+    _lmChatAt: number | undefined;
+    _lmChatW: number | undefined;
+    _lmChatH: number | undefined;
+    _lmChatDy: number | undefined;
+    _colorSrc: unknown;
+    _colorSrcSet: boolean | undefined;
+    _colorResolved: string | undefined;
+    _colorFallback: boolean | undefined;
+    _virusCachedPathKey: number | undefined;
+    _virusCachedPathRatio: number | undefined;
+    _virusCachedPathX: number | undefined;
+    _virusCachedPathY: number | undefined;
+    _virusSoundAt: number | undefined;
+    _virusSoundMass: number | undefined;
+    SpecialEffect: string | null | undefined;
+    SpecialEffect2: string | null | undefined;
+    _specialEffectNick: string | undefined;
+    _specialEffectRaw: unknown;
     [key: string]: any;
     /* multibox/mb-food-dedup.js lmObsVelocity: when its speed (_lmVX / _lmVY) was last recomputed (the packets'
      * Date.now() clock, as updateTime; 0: no speed the motion-aware threat may use) and the authoritative

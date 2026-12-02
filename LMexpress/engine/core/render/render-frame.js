@@ -411,15 +411,16 @@
                 }
             }
             if (nk && st.names && !(st.auto && !cell.isPlayerCell && application.setAutoHideCellInfo(s))) {
-                if (nw > 0 && cell._lmNickT === nk) {
+                if (nw !== undefined && nw > 0 && cell._lmNickT === nk) {
+                    var nr = cell._lmNickR, ns = cell._lmNickS, nq = cell._lmNickQ;
                     nw *= 0.5;
-                    if (s > cell._lmNickR)
-                        nw *= s / cell._lmNickR;
-                    if (st.scale < cell._lmNickS)
-                        nw *= cell._lmNickS / st.scale;
+                    if (nr !== undefined && s > nr)
+                        nw *= s / nr;
+                    if (ns !== undefined && st.scale < ns)
+                        nw *= ns / st.scale;
                     /* names scale raised since */
-                    if (st.ns > cell._lmNickQ)
-                        nw *= st.ns / cell._lmNickQ;
+                    if (nq !== undefined && st.ns > nq)
+                        nw *= st.ns / nq;
                     if (nw > r)
                         r = nw;
                 }

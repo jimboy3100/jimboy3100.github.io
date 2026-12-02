@@ -226,7 +226,7 @@
                     }
                 },
                 /* the /getCountry JSON (server data) */
-                success(playlistCopy: any) {
+                success(playlistCopy: unknown) {
                 /* .text(): JSON.stringify does not escape < and >. */
                 $("#response").text(JSON.stringify(playlistCopy, null, 4));
                 if (playlistCopy != null) {
@@ -234,15 +234,15 @@
                 }
                 if (canvasLayersManager.connectionGeneration !== regionGeneration) {
                     /* Still record the region (party join needs one), without reconnecting. */
-                    if (!canvasLayersManager.region && playlistCopy && regionobj.hasOwnProperty(playlistCopy.country)) {
-                        canvasLayersManager.setRegion(regionobj[playlistCopy.country], false);
+                    if (!canvasLayersManager.region && playlistCopy && regionobj.hasOwnProperty((playlistCopy as {country: string}).country)) {
+                        canvasLayersManager.setRegion(regionobj[(playlistCopy as {country: string}).country], false);
                     }
                     return;
                 }
 				//if (userData && userData.responseJSON){
 				if (playlistCopy){
-				console.log(playlistCopy.country)
-                canvasLayersManager.setRegionCode(playlistCopy.country);
+				console.log((playlistCopy as {country: string}).country)
+                canvasLayersManager.setRegionCode((playlistCopy as {country: string}).country);
 				}
 				else if (userData && userData.responseJSON){
 					/* userData.responseJSON is already available — set region directly */
@@ -317,10 +317,10 @@
         },
         refreshRegionInfo() {
             var that = this;
-            this.makeMasterSimpleRequest("info", "text", /* the /info text, then its JSON (server data) */ function(data: any) {
+            this.makeMasterSimpleRequest("info", "text", /* the /info text, then its JSON (server data) */ function(data: unknown) {
                 /* a non-JSON answer (proxy/error page) left the counts stale with an exception */
-                try { data = JSON.parse(data); } catch (e) { return; }
-                var regions = data && data.regions;
+                try { data = JSON.parse(data as string); } catch (e) { return; }
+                var regions = data && (data as {regions?: Record<string, {numPlayers?: unknown}>}).regions;
                 if (!regions) return;
                  var i: string;
                 for (i in regions) {
@@ -353,7 +353,7 @@
 						else if (that.regionNames[i] == " -- Select a Region -- "){
 							tempRegion = Premadeletter140a;
 						}
-						$('#region option').filter( function(this: HTMLOptionElement) { return this.value === i; }).text(tempRegion + " (" + regions[i].numPlayers + ")");
+						$('#region option').filter( function(this: HTMLOptionElement) { return this.value === i; }).text(tempRegion + " (" + (regions as Record<string, {numPlayers?: unknown}>)[i].numPlayers + ")");
                         //$('#region option[value="' + i + '').text(that.regionNames[i] + " (" + regions[i].numPlayers + ")");
                     }
                 }
@@ -449,7 +449,7 @@
                 headers.endpoint_version + "/" + picKey,
                 container,
                 /* the master server reply (server data, checked below) */
-                function(response: any) {
+                function(response: unknown) {
                     if (
                         requestNumber !== options.curValidFindServer ||
                         requestGeneration !== options.connectionGeneration
@@ -458,12 +458,12 @@
                     }
                     var endpoint =
                         response &&
-                        response.endpoints &&
-                        response.endpoints.https;
+                        (response as {endpoints?: {https?: string}}).endpoints &&
+                        (response as {endpoints: {https?: string}}).endpoints.https;
                     /* The bouncer rejects an outdated x-client-version with status
                      * "invalid_client" (agario.js findServer stops there). Read the current
                      * version from agario.js once; setClientVersion() reconnects. */
-                    var invalidClient = !!response && response.status === "invalid_client";
+                    var invalidClient = !!response && (response as {status?: unknown}).status === "invalid_client";
                     if (invalidClient) {
                         console.warn("[Master] Bouncer rejected client version " + options.clientVersion);
                         if (!options._lmVersionRefetched && typeof ajaxrequestMaster === "function") {
@@ -473,8 +473,8 @@
                     }
                     if (!invalidClient && endpoint && endpoint !== "0.0.0.0:0") {
                         options.serverIP = endpoint;
-                        if (response.token != null) {
-                            options.partyToken = response.token;
+                        if ((response as {token?: string}).token != null) {
+                            options.partyToken = (response as {token: string}).token;
                         }
                         options.backoffPeriod = 500;
                         options.connect(options.serverIP, requestGeneration);
@@ -572,7 +572,7 @@
             return new Uint8Array(output);
         },
         /* gets the reply (server data) */
-        makeMasterRequest(_wid_attr: string, data: unknown, callback: (reply: any) => void, timeout_callback?: (xhr: unknown, status: string, errorThrown: string) => void, type?: string | null) {
+        makeMasterRequest(_wid_attr: string, data: unknown, callback: (reply: unknown) => void, timeout_callback?: (xhr: unknown, status: string, errorThrown: string) => void, type?: string | null) {
             if (type == null) {
                 type = "application/octet-stream";
             }
@@ -604,7 +604,7 @@
             });
         },
         /* gets the reply (server data) */
-        makeMasterSimpleRequest(key: string, dataType: string, success: (data: any) => void, error?: () => void) {
+        makeMasterSimpleRequest(key: string, dataType: string, success: (data: unknown) => void, error?: () => void) {
             //if (key){
 				//key = key = + "/";
 			//}
@@ -704,11 +704,11 @@
                     "/getToken",
                 label,
                 /* the join reply (server data, checked below) */
-                function(moduleParams: any) {
+                function(moduleParams: unknown) {
                     if (joinGeneration !== scopeHeaderOverrides.connectionGeneration) return;
                     /* The official client joins only on status "ok" (agario.js joinParty);
                      * e.g. "party_full" must not connect to the endpoint. */
-                    var joinStatus = moduleParams && moduleParams.status;
+                    var joinStatus = moduleParams && (moduleParams as {status?: unknown}).status;
                     if (joinStatus != null && joinStatus !== "ok") {
                         console.warn("[Master] Party join refused:", joinStatus);
                         if (window.toastr) {
@@ -738,8 +738,8 @@
                     }
                     var endpoint =
                         moduleParams &&
-                        moduleParams.endpoints &&
-                        moduleParams.endpoints.https;
+                        (moduleParams as {endpoints?: {https?: unknown}}).endpoints &&
+                        (moduleParams as {endpoints: {https?: unknown}}).endpoints.https;
                     if (
                         !endpoint ||
                         typeof endpoint !== "string"
@@ -1570,14 +1570,14 @@
 			var friendsMaster = this;
 			FB.api("me/friends","GET",{
                     fields: "id, name, picture"
-                    }, /* the Facebook SDK reply (checked below) */ function(response: any) {
+                    }, /* the Facebook SDK reply (checked below) */ function(response: unknown) {
 						if (friendsAuthGen !== (friendsMaster.authGeneration || 0) || friendsMaster.context !== "facebook") return;
-						if (response != null && response.data != null) {
-							window.facebookFriends=response.data;
+						if (response != null && (response as {data: LmFbFriend[]}).data != null) {
+							window.facebookFriends=(response as {data: LmFbFriend[]}).data;
                             var _g = 0;
 							window.friends=[];
-                            while (_g < response.data.length) {
-                                window.friends.push(response.data[_g].id);
+                            while (_g < (response as {data: LmFbFriend[]}).data.length) {
+                                window.friends.push((response as {data: LmFbFriend[]}).data[_g].id);
                                 ++_g;
                             }
                         } else {

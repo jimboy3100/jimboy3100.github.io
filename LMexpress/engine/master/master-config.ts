@@ -332,7 +332,7 @@ function getInfo() {
         url: master.master_url_http + "/info",
         datatype: "json",
         /* the /info JSON (JSON boundary) */
-        success: function(info: any) {
+        success: function(info: LmMasterInfo) {
             //$("#currentRegion").html($('#region').val());
             var regions = info.regions;
             var currentRegion;

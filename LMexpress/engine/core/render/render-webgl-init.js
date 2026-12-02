@@ -1769,11 +1769,12 @@
                     if (cell._lmChatAt !== ce.time)
                         return this._lmFxFail(this.GLW.CHAT_NEW);
                     /* (1 unit or less: drawChat draws nothing) */
-                    if (cell._lmChatW > 1 && cell._lmChatH > 1) {
-                        var cw = cell._lmChatW * 0.55 + 4, cy0 = y + cell._lmChatDy;
+                    var _cw = cell._lmChatW, _ch = cell._lmChatH, _cdy = cell._lmChatDy || 0;
+                    if (_cw !== undefined && _cw > 1 && _ch !== undefined && _ch > 1) {
+                        var cw = _cw * 0.55 + 4, cy0 = y + _cdy;
                         if (!gl)
-                            n = this._lmFxPush(n, x - cw, cy0 - 0.1 * cell._lmChatH, x + cw, cy0 + 1.1 * cell._lmChatH, this.GLW.COVER_CHAT);
-                        else if ((hit = this._lmFxHit(n, x - cw, cy0 - 0.1 * cell._lmChatH, x + cw, cy0 + 1.1 * cell._lmChatH)))
+                            n = this._lmFxPush(n, x - cw, cy0 - 0.1 * _ch, x + cw, cy0 + 1.1 * _ch, this.GLW.COVER_CHAT);
+                        else if ((hit = this._lmFxHit(n, x - cw, cy0 - 0.1 * _ch, x + cw, cy0 + 1.1 * _ch)))
                             return this._lmFxFail(hit);
                     }
                 }

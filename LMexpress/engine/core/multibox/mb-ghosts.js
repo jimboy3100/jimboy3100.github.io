@@ -9,7 +9,7 @@ var LM_UNIT_ID_STEP = 4294967296;
  * @param {number} unitNumber the unit's connection number (a ConnectionId; callers pass plain numbers)
  * @returns {CellId} */
 function lmUnitCellId(id, unitNumber) {
-    return /** @type {CellId} made here */ (id + unitNumber * LM_UNIT_ID_STEP);
+    return /* made here */ (id + unitNumber * LM_UNIT_ID_STEP);
 }
 /** @param {number} id a cell.id (CellId) or a raw id
  * @returns {number} the id as its connection sent it */
@@ -148,7 +148,7 @@ var LM_SRC_STALE_MS = 400;
  * @returns {boolean} */
 function lmSrcMainFresh(now) {
     /* (the cast: undefined before the first connection, and undefined > 0 is false as 0 > 0) */
-    var LMs = window.legendmod, mw = LMs ? /** @type {number} */ (LMs._lmLastWorldUpdate) : 0;
+    var LMs = window.legendmod, mw = LMs ? (LMs._lmLastWorldUpdate) : 0;
     /* MB-R24: when P1 is dead during multibox the main view is centred on
      * the death location — it must not count as authoritative coverage. */
     /* MB-R23: only while a living unit holds it (lmMbMainHeld), not a flag left set */
@@ -172,7 +172,7 @@ function lmSrcStale(sp, now) {
         return false;
     /* (the cast: lmSrcMainFresh says it is > 0) */
     if (lmSrcMainFresh(now))
-        return /** @type {number} */ (window.legendmod._lmLastWorldUpdate) - w > LM_SRC_STALE_MS;
+        return (window.legendmod._lmLastWorldUpdate) - w > LM_SRC_STALE_MS;
     return now - w > LM_MB_STALL_MS;
 }
 /* Ghost cells (drawGhostCells): an agar.io ghost list older than this is not drawn; a spectator's
@@ -218,7 +218,7 @@ function lmGhostListExpired(lm, now) {
 function lmGhostRowLevel(lm, i, n) {
     var a = lm._lmGhostRows, gc = lm.ghostCells;
     if (n === undefined)
-        n = gc ? /** @type {number} */ (gc.length) : 0;
+        n = gc ? gc.length : 0;
     if (!a || lm._lmGhostRowsBad || (lm._lmGhostRowsSeq || 0) !== (lm._connectSeq || 0) || n > a.length || !a[i])
         return 0;
     var b = lm._lmGhostRowsNext;
@@ -316,7 +316,7 @@ function _lmGhostNickOnce(rows, nick) {
         return -1;
     for (var i = 0; i < n; i++) {
         /* (n > 0: rows is set) */
-        r = /** @type {ArrayLike<LmLbRow | null | undefined>} */ (rows)[i];
+        r = (rows)[i];
         if (r && r.nick === nick) {
             if (at >= 0)
                 return -2;
@@ -458,7 +458,7 @@ function _lmGhostRowAt(rows, k, row) {
     var r = rows[k];
     return !!r && r.nick === row.nick && r.id === row.id && _lmGhostNickOnce(rows, row.nick) === k;
 }
-var _lmGhostTrk = /** @type {LmGhostTracker} */ /** @type {unknown} */ (({
+var _lmGhostTrk = (({
     H: 4, CAP: 32, jump: 1000, speed: 0.6, grow: 4, growAdd: 250,
     wp: 1, wm: 0.5, wr: 0.1, miss: 0.5, margin: 0.15, comp: 5, hops: 3,
     /* per (track i, ghost j) at i * CAP + j: the cost and whether j can be i's */
@@ -927,7 +927,7 @@ var _lmGhostGB = new Float64Array(5);
  * 30 us drawGhostCells of a single player with 5 big ghosts in view). _lmGhostGBn: the number of
  * ghosts it holds (-1: none); _lmGhostGBV their x, y and size squared; _lmGhostGridN: builds (tests). */
 var _lmGhostGBn = -1, _lmGhostGBV = new Float64Array(48), _lmGhostGridN = 0;
-var _lmGhostHold = /** @type {LmGhostHold} */ /** @type {unknown} */ (({
+var _lmGhostHold = (({
     ms: 100, k: 6, at: new Float64Array(16), due: new Uint8Array(16), kind: new Int32Array(16), me: new Uint8Array(16), names: [], alt: [],
     cells: null, conn: -1, main: null, hi: NaN, feed: new Uint8Array(16), gen: new Float64Array(16), xf: new Float64Array(16), judged: 0,
     ds: new Int32Array(64), dl: new Int32Array(64), dmax: 64, pts: new Float64Array(4 * 64), pc: [], pm: [], pn: 0, bo: false, box: new Float64Array(4),
@@ -1327,7 +1327,7 @@ function _lmGhostJoin(u, a, b) {
 function _lmGhostGroups(j) {
     var gLo = _lmGhostNP[3], gHi = _lmGhostNP[4];
     /* (the cast: the pool's first entries, those of ghost j's list, are set this frame by _lmGhostMatch) */
-    var cc = /** @type {LmCell[]} */ (_lmGhostCC), cs = _lmGhostCS, ci = _lmGhostCI, idx = _lmGhostIdx, xs = _lmGhostXs, par = _lmGhostPar, one = _lmGhostPar1, pos = _lmGhostPos;
+    var cc = (_lmGhostCC), cs = _lmGhostCS, ci = _lmGhostCI, idx = _lmGhostIdx, xs = _lmGhostXs, par = _lmGhostPar, one = _lmGhostPar1, pos = _lmGhostPos;
     var mo = _lmGhostMO, mp = _lmGhostMP, big = _lmGhostBig, bigIn = _lmGhostBigIn, mark = _lmGhostMark, mi = _lmGhostMI, gf = _lmGhostGF, dup = _lmGhostDup;
     var tA = _lmGhostTA, tB = _lmGhostTB, nt = 0, m = 0, a, b, x, p, maxR = 0, key, nc = 0, lastS = -1;
     var gR2 = _lmGhostR2[j], gap = LM_GHOST_LINK * Math.sqrt(gR2), CK = LM_GHOST_CONN_KEY;

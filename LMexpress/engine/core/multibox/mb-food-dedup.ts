@@ -151,7 +151,7 @@ var _lmMbBuildT = 0, _lmMbMaxSpeed = new Float64Array(1);
  * @returns {T} */
 function _lmMbGrow<T extends Float64Array | Int32Array | Uint8Array>(a: T, n: number): T {
     if (a.length >= n) return a;
-    var b = new /** @type {new (n: number) => T} the constructor of a typed array: its own kind */ ((a.constructor) as new (n: number) => T)(Math.max(n, a.length * 2));
+    var b = new /* the constructor of a typed array: its own kind */ ((a.constructor) as new (n: number) => T)(Math.max(n, a.length * 2));
     b.set(a);
     return b;
 }
@@ -172,7 +172,7 @@ function _lmMbSortInto(idx: LmMbIndex, count: number, ownOnly: boolean): void {
     var n = 0, i, k, maxAbs = 0;
     _lmMbTmpOrder = _lmMbGrow(_lmMbTmpOrder, count);
     for (i = 0; i < count; i++) {
-        if (ownOnly && !(/** @type {LmCell} i < count: a collected cell */ ((_lmMbTmpCells[i]) as LmCell).spectator > 0 && /** @type {LmCell} */ ((_lmMbTmpCells[i]) as LmCell).isPlayerCellMulti)) continue;
+        if (ownOnly && !(/* i < count: a collected cell */ (_lmMbTmpCells[i]!).spectator > 0 && (_lmMbTmpCells[i]!).isPlayerCellMulti)) continue;
         _lmMbTmpOrder[n++] = i;
         k = Math.abs(_lmMbTmpKeys[i]);
         if (!(k <= maxAbs)) maxAbs = k;
@@ -716,7 +716,7 @@ function _lmMbSameCell(a: LmCell, b: LmCell): boolean {
 /* the fresh server view of each connection, shrunk by LM_MB_DRAWONLY_EDGE (4 numbers per number,
  * 0 the main socket; NaN: none), read once per hide step (_lmMbIdViewF) */
 /** @type {number[]} */
-var _lmMbIdView: number[] = [], _lmMbIdViewF = /** @type {number[]} */ (([]) as number[]), _lmMbIdRect = [0, 0, 0, 0];
+var _lmMbIdView: number[] = [], _lmMbIdViewF: number[] = ([]), _lmMbIdRect = [0, 0, 0, 0];
 /** is cell inside the fresh server view of of's connection
  * @param {LmCell} of
  * @param {LmCell} cell
@@ -831,7 +831,7 @@ var _lmMbLookRev = 0;
  * @param {number} [rev]
  * @returns {LmMbLook | null} */
 function _lmMbLookAt(k: string, colour: string, t: number, force: boolean, name?: string, rev?: number): LmMbLook | null {
-    var e = /** @type {LmMbLook | undefined} a look's key */ ((_lmMbLooks.get(k)) as LmMbLook | undefined), changed = false;
+    var e = /* a look's key */ ((_lmMbLooks.get(k)) as LmMbLook | undefined), changed = false;
     /* stored again: to the young end */
     if (e) _lmMbLooks.delete(k);
     else if (!_lmMbLookRoom()) return null;
@@ -853,7 +853,7 @@ function _lmMbLookAt(k: string, colour: string, t: number, force: boolean, name?
         if (force && !e.f) {
             e.f = true;
             e.r = rev || ++_lmMbLookRev;
-        } else if (force && /** @type {number} undefined > r is false */ ((rev) as number) > e.r) e.r = /** @type {number} (above r) */ ((rev) as number);
+        } else if (force && /* undefined > r is false */ ((rev) as number) > e.r) e.r = /* (above r) */ (rev!);
         if (t < e.t) e.t = t;
     }
     _lmMbLooks.set(k, e);
@@ -906,7 +906,7 @@ function lmMbLookLeave(cell: LmCell): void {
     var e = cell._lmMbLookE, l = e ? e.l : null, i = cell._lmMbLookI;
     cell._lmMbLookE = null;
     if (!l || l[i] !== cell) return;
-    var last = l.pop();
+    var last = l.pop()!;
     if (last !== cell) {
         l[i] = last;
         last._lmMbLookI = i;
@@ -1028,10 +1028,10 @@ function lmMbLookName(c: LmCell, src: ConnectionId, gen: ConnectionGeneration | 
  * @returns {LmMbLook | null} */
 function lmMbLookOf(src: ConnectionId, gen: ConnectionGeneration | 0 | undefined, raw: string | null | undefined, name: string | null | undefined): LmMbLook | null {
     var k = _lmMbLookKey(src, gen, raw, name);
-    var e = k ? /** @type {LmMbLook | undefined} a look's key */ ((_lmMbLooks.get(k)) as LmMbLook | undefined) : undefined;
+    var e = k ? /* a look's key */ ((_lmMbLooks.get(k)) as LmMbLook | undefined) : undefined;
     if (!e) return null;
-    _lmMbLooks.delete(/** @type {string} e found: k is set */ ((k) as string));
-    _lmMbLooks.set(/** @type {string} */ ((k) as string), e);
+    _lmMbLooks.delete(/* e found: k is set */ (k!));
+    _lmMbLooks.set((k!), e);
     return e;
 }
 /* The look of a player cell's record with a colour, for both parsers (updateCells, spect.js): the
@@ -1067,12 +1067,12 @@ function lmMbLookPut(src: ConnectionId, gen: ConnectionGeneration | 0 | undefine
     var amb = _lmMbRawAmb;
     _lmMbRawAmb = false;
     if (!name && px !== undefined) {
-        k = _lmMbGroupKey(k, cell, px, py, pr, amb);
+        k = _lmMbGroupKey(k!, cell, px, py, pr, amb);
         b = _lmMbNewGroup;
         _lmMbNewGroup = null;
         if (!k) return null;
     }
-    var e = _lmMbLookAt(k, colour, (LMp && LMp.time) || 1, !!auth, name);
+    var e = _lmMbLookAt(k!, colour, (LMp && LMp.time) || 1, !!auth, name);
     if (!e) return null;
     if (b) _lmMbGroupAdd(b, e);
     /* (named: k is the key of these parts, e the entry under it; its parts never change) */
@@ -1126,7 +1126,7 @@ var _lmMbNewGroup: LmMbLookGroups | null = null;
 function _lmMbGroupKey(k0: string, cell: LmCell | null | undefined, px: number, py: number, pr: number, amb: boolean): string | null {
     var p = k0 + '\u0001', ce = cell ? cell._lmMbLookE : null;
     if (ce && ce.k && ce.k.lastIndexOf(p, 0) === 0 && _lmMbLooks.get(ce.k) === ce) return ce.k;
-    var bk = k0 + '\u0002', b = /** @type {LmMbLookGroups | undefined} a groups key */ ((_lmMbLookUse(bk)) as LmMbLookGroups | undefined);
+    var bk = k0 + '\u0002', b = /* a groups key */ ((_lmMbLookUse(bk)) as LmMbLookGroups | undefined);
     if (!b) {
         if (!_lmMbLookRoom()) return null;
         _lmMbLooks.set(bk, b = { g: [], id: 0, ep: 0 });
@@ -1138,7 +1138,7 @@ function _lmMbGroupKey(k0: string, cell: LmCell | null | undefined, px: number, 
         best = ge;
         n++;
     }
-    if (n === 1) return /** @type {LmMbLook} n 1: one group found */ ((best) as LmMbLook).k;
+    if (n === 1) return /* n 1: one group found */ (best!).k;
     _lmMbNewGroup = b;
     return p + (++b.id);
 }
@@ -1213,11 +1213,11 @@ var _lmMbRawAmb = false;
  * @returns {string} */
 function lmMbRawName(src: ConnectionId, gen: ConnectionGeneration | 0 | undefined, raw: string | null | undefined, px: number, py: number, pr: number): string {
     _lmMbRawAmb = false;
-    var a = raw ? /** @type {LmMbRawRec | undefined} a raw colour key */ ((_lmMbLookUse(_lmMbRawKey(src, gen, raw))) as LmMbRawRec | undefined) : undefined;
+    var a = raw ? /* a raw colour key */ ((_lmMbLookUse(_lmMbRawKey(src, gen, raw))) as LmMbRawRec | undefined) : undefined;
     if (!a || !a.n) return '';
     if (px === undefined) return a.n;
-    if (_lmMbNearPiece(/** @type {LmMbLook | undefined} a look's key */ ((_lmMbLooks.get(/** @type {string} raw is set (a found) */ ((_lmMbLookKey(src, gen, raw, a.n)) as string))) as LmMbLook | undefined), px, py, pr, null) < 0) return '';
-    var g = _lmMbGroupsOf(src, gen, raw), amb = _lmMbNearPiece(/** @type {LmMbLook | undefined} a look's key */ ((_lmMbLooks.get(/** @type {string} raw is set */ ((_lmMbLookKey(src, gen, raw, '')) as string))) as LmMbLook | undefined), px, py, pr, null) >= 0;
+    if (_lmMbNearPiece(/* a look's key */ ((_lmMbLooks.get(/* raw is set (a found) */ (_lmMbLookKey(src, gen, raw, a.n)!))) as LmMbLook | undefined), px, py, pr, null) < 0) return '';
+    var g = _lmMbGroupsOf(src, gen, raw), amb = _lmMbNearPiece(/* a look's key */ ((_lmMbLooks.get(/* raw is set */ (_lmMbLookKey(src, gen, raw, '')!))) as LmMbLook | undefined), px, py, pr, null) >= 0;
     for (var i = 0; !amb && g && i < g.length; i++) amb = _lmMbLooks.get(g[i].k) === g[i] && _lmMbNearPiece(g[i], px, py, pr, null) >= 0;
     if (!amb) return a.n;
     _lmMbRawAmb = true;
@@ -1229,7 +1229,7 @@ function lmMbRawName(src: ConnectionId, gen: ConnectionGeneration | 0 | undefine
  * @param {string | null | undefined} raw
  * @returns {LmMbLook[] | null} */
 function _lmMbGroupsOf(src: ConnectionId, gen: ConnectionGeneration | 0 | undefined, raw: string | null | undefined): LmMbLook[] | null {
-    var b = /** @type {LmMbLookGroups | undefined} a groups key */ ((_lmMbLooks.get(_lmMbLookKey(src, gen, raw, '') + '\u0002')) as LmMbLookGroups | undefined);
+    var b = /* a groups key */ ((_lmMbLooks.get(_lmMbLookKey(src, gen, raw, '') + '\u0002')) as LmMbLookGroups | undefined);
     return b ? b.g : null;
 }
 /* A named record's player noted for its server colour (e: its look; px, py, pr: the record's
@@ -1283,7 +1283,7 @@ function lmMbRawNote(src: ConnectionId, gen: ConnectionGeneration | 0 | undefine
 function _lmMbMoveNameless(e0: LmMbLook | null | undefined, e: LmMbLook | null): void {
     var l = e0 ? e0.l : null;
     for (var i = l ? l.length - 1 : -1; i >= 0; i--) {
-        var x = /** @type {LmCell[]} i >= 0: l is set */ ((l) as LmCell[])[i];
+        var x = /* i >= 0: l is set */ (l!)[i];
         if (x && x._lmMbLookE === e0 && !x.removed && !x._lmSrvName) lmMbApplyLook(x, e);
     }
 }
@@ -1303,15 +1303,15 @@ function _lmMbMoveNameless(e0: LmMbLook | null | undefined, e: LmMbLook | null):
 function lmMbNickOwns(src: ConnectionId, gen: ConnectionGeneration | 0 | undefined, raw: string | null | undefined, name: string, cell?: LmCell | null): boolean {
     if (!raw || !name) return true;
     var ce = cell ? cell._lmMbLookE : null, same = !!ce && ce.ks === src && ce.kg === gen && ce.kn === name;
-    var k = same && ce.nk ? ce.nk : src + '.' + (gen || 0) + '#' + name, a;
-    if (same) ce.nk = k;
-    a = /** @type {LmMbNickRec | undefined} a nick key */ ((_lmMbLookUse(k)) as LmMbNickRec | undefined);
+    var k = same && ce!.nk ? ce!.nk : src + '.' + (gen || 0) + '#' + name, a;
+    if (same) ce!.nk = k;
+    a = /* a nick key */ ((_lmMbLookUse(k)) as LmMbNickRec | undefined);
     if (!a) {
         if (_lmMbLookRoom()) _lmMbLooks.set(k, { r: raw, ep: 0 });
         return true;
     }
     if (a.r === raw) return true;
-    var e = /** @type {LmMbLook | undefined} a look's key */ ((_lmMbLooks.get(/** @type {string} a.r is a server colour */ ((_lmMbLookKey(src, gen, a.r, name)) as string))) as LmMbLook | undefined);
+    var e = /* a look's key */ ((_lmMbLooks.get(/* a.r is a server colour */ (_lmMbLookKey(src, gen, a.r, name)!))) as LmMbLook | undefined);
     if (e && _lmMbLookLive(e)) return false;
     a.r = raw;
     return true;
@@ -1338,7 +1338,7 @@ function lmMbTeamRecolour(cells: ArrayLike<LmCell> | null | undefined, nick: str
     for (var i = 0; cells && i < cells.length; i++) {
         var c = cells[i], e = c ? c._lmMbLookE : null;
         if (!e || c._lmSrvName !== nick || e.c === colour || c.removed) continue;
-        var o = /** @type {LmMbNickRec | undefined} a nick key */ ((_lmMbLooks.get((c.spectator > 0 ? c.spectator : 0) + '.' + (c._lmGen || 0) + '#' + nick)) as LmMbNickRec | undefined);
+        var o = /* a nick key */ ((_lmMbLooks.get((c.spectator > 0 ? c.spectator : 0) + '.' + (c._lmGen || 0) + '#' + nick)) as LmMbNickRec | undefined);
         if (o && o.r !== (c._lmServerColor || c._lmRawColor)) continue;
         e.c = colour;
         e.f = true;
@@ -1422,7 +1422,7 @@ function _lmMbNearest(idx: LmMbIndex, cell: LmCell, conn: number, notConn: numbe
         for (; a < n && keys[a] <= k1; a++) {
             if (conn >= 0 ? conns[a] !== conn : conns[a] === notConn) continue;
             if (Math.abs(xs[a] - px) > lim || Math.abs(ys[a] - py) > lim) continue;
-            var o = /** @type {LmCell} a < n: a cell */ ((list[a]) as LmCell);
+            var o = /* a < n: a cell */ (list[a]!);
             /* (_lmMbShareClear: the pair's own copy and its player's other pieces are no other match) */
             if (o === skip || (skipE && o._lmMbLookE === skipE)) continue;
             if (stale && !cur) {
@@ -2292,7 +2292,7 @@ function lmMultiboxPositionTwin(cell: LmCell | null | undefined): LmCell | null 
      * one). One level, as removeCell resolves the hand-over. */
     if (_mbEatenTw && _mbEatenTw.removed && !_mbEatenTw._lmEaten && _lmMbFrame - _mbEatenTw._lmMbHandF <= 1 &&
         _mbEatenTw._lmMbHandTo && _mbEatenTw._lmMbHandTo._lmEaten) _mbEatenTw = cell._lmMbTwin = _mbEatenTw._lmMbHandTo;
-    if (_lmMbEatHeld(_mbEatenTw, LM, cell)) return _mbEatenTw;
+    if (_mbEatenTw && _lmMbEatHeld(_mbEatenTw, LM, cell)) return _mbEatenTw;
     /* the copy it hid behind last frame, while it is still a match (no search; 1.5 times the
      * tolerance) */
     var kept = false, bd = -1;
@@ -3008,7 +3008,7 @@ function _lmFoodAttach(cell: LmCell): void {
         return;
     }
     /* the usual case: one more connection's copy of one pellet (no other pellet around) */
-    var e = comp[1]._lmFoodEnt, r = e.rep, tol2 = LM_FOOD_TOL * LM_FOOD_TOL;
+    var e = comp[1]._lmFoodEnt!, r = e.rep!, tol2 = LM_FOOD_TOL * LM_FOOD_TOL;
     if (comp.length === e.obs.length + 1 && !_lmFoodHasSrc(e, src)) {
         var dx, dy;
         if (_lmFoodCmp(r, cell) < 0) {
@@ -3201,7 +3201,7 @@ function lmFoodRemove(cell: LmCell, eaten?: boolean): void {
             c._lmFoodEaten = true;
             held.push(c);
         }
-        for (i = 0; i < held.length; i++) if (held[i]._lmFoodEnt && held[i] !== held[i]._lmFoodEnt.rep) _lmFoodDetach(held[i]);
+        for (i = 0; i < held.length; i++) if (held[i]._lmFoodEnt && held[i] !== held[i]._lmFoodEnt!.rep) _lmFoodDetach(held[i]);
         for (i = 0; i < held.length; i++) if (held[i]._lmFoodEnt) _lmFoodDetach(held[i]);
         held.length = 0;
     }
@@ -3244,7 +3244,7 @@ function _lmFoodReplaceAllNow(): void {
     }
     for (i = 0; i < cells.length; i++) {
         /* each pellet keeps its colour (Rainbow food) */
-        cells[i]._lmFoodCol = cells[i]._lmFoodEnt.color;
+        cells[i]._lmFoodCol = cells[i]._lmFoodEnt!.color;
         cells[i]._lmFoodEnt = null;
     }
     F.grid.forEach(function (b) { b.length = 0; F.pool.push(b); });

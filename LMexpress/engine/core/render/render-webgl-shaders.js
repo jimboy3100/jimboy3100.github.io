@@ -402,8 +402,7 @@
                 ) {
                     float packed =
                         floor(
-                            packedValue +
-                            0.5
+                            packedValue
                         );
 
                     float red =
@@ -610,64 +609,78 @@
                                 radial
                             );
 
-                        float strokeRadius =
-                            virusStarRadius(
-                                v_localWorld,
-                                v_radius
-                            );
-
-                        float halfStroke =
-                            max(
-                                u_virusStrokeWidth *
-                                0.5,
-                                0.0
-                            );
-
-                        float strokeDistance =
-                            abs(
-                                radial -
-                                strokeRadius
-                            );
-
                         float strokeCoverage =
-                            u_virusStrokeWidth >
-                            0.0
-                                ? 1.0 -
-                                    smoothstep(
-                                        max(
-                                            halfStroke -
-                                            aa,
-                                            0.0
-                                        ),
-                                        halfStroke +
-                                            aa,
-                                        strokeDistance
-                                    )
-                                : 0.0;
+                            0.0;
 
                         float glowCoverage =
                             0.0;
 
-                        if (
+                        bool hasVirusGlow =
                             u_virusGlowEnabled >
                                 0.5 &&
                             u_virusGlowSize >
-                                0.0
+                                0.0;
+
+                        if (
+                            u_virusStrokeWidth >
+                                0.0 ||
+                            hasVirusGlow
                         ) {
-                            glowCoverage =
-                                (
-                                    1.0 -
-                                    smoothstep(
-                                        halfStroke,
-                                        halfStroke +
-                                            u_virusGlowSize,
-                                        strokeDistance
-                                    )
-                                ) *
-                                (
-                                    1.0 -
-                                    strokeCoverage
+                            float strokeRadius =
+                                virusStarRadius(
+                                    v_localWorld,
+                                    v_radius
                                 );
+
+                            float halfStroke =
+                                max(
+                                    u_virusStrokeWidth *
+                                    0.5,
+                                    0.0
+                                );
+
+                            float strokeDistance =
+                                abs(
+                                    radial -
+                                    strokeRadius
+                                );
+
+                            if (
+                                u_virusStrokeWidth >
+                                0.0
+                            ) {
+                                strokeCoverage =
+                                    1.0 -
+                                        smoothstep(
+                                            max(
+                                                halfStroke -
+                                                aa,
+                                                0.0
+                                            ),
+                                            halfStroke +
+                                                aa,
+                                            strokeDistance
+                                        );
+                            }
+
+                            if (
+                                hasVirusGlow
+                            ) {
+                                glowCoverage =
+                                    (
+                                        1.0 -
+                                        smoothstep(
+                                            halfStroke,
+                                            halfStroke +
+                                                u_virusGlowSize,
+                                            strokeDistance
+                                        )
+                                    ) *
+                                    (
+                                        1.0 -
+                                        strokeCoverage
+                                    );
+                            }
                         }
 
                         /*

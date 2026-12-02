@@ -485,6 +485,7 @@
             kill(P.gridSprite, false);
             kill(P.gridRT, true);
             kill(P.skinNone); kill(P.textNone);
+            kill(P.textProg, false); kill(P.textOwnProg, false);
             kill(P.replayF);
 
             P.parts = [];
@@ -493,6 +494,7 @@
             P.food = P.ringSegs = P.landSegs = null;
             P.ordSegs = P.ordJSegs = P.ordSh = P.ringOne = P.textSegs = null;
             P.ordShSh = P.ring1Sh = P.textOwnSegs = null;
+            P.textProg = P.textOwnProg = null;
             P.textTo = P.textOwner = P.textOwnData = null;
             P.gridGroup = P.gridSprite = P.gridRT = P.grid = null;
             P.cells = P.cellsGlow = P.bands = P.jellyFill =

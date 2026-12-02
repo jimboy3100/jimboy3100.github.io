@@ -471,7 +471,7 @@
         this._colorSrc = this._colorSrcSet = this._colorResolved = this._colorFallback = /** @type {any} */ (undefined);
         this._virusCachedPath = this._virusCachedPathKey = this._virusCachedPathRatio = this._virusCachedPathX = this._virusCachedPathY = /** @type {any} */ (undefined);
         this._virusSoundAt = this._virusSoundMass = this.SpecialEffect = this.SpecialEffect2 = this._specialEffectNick = this._specialEffectRaw = /** @type {any} */ (undefined);
-        this.splitTime = /** @type {any} */ (undefined);
+        this.splitTime = /** @type {number | undefined} */ (undefined);
         /* the frame canUseWebGLScene put its "Player 1 & 2" glow on the overlay (_lmCellGlow) */
         this._lmGlowFg = 0;
         //this.nHeight = 6;
@@ -1957,7 +1957,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                 return;
             }
             var nickImg = this.layoutNick();
-            var w = this._lmNickW, h = this._lmNickH;
+            var w = /** @type {number} */ (this._lmNickW), h = /** @type {number} */ (this._lmNickH);
             try {
                 ctx.drawImage(nickImg, ~~this.x - ~~(w / 2), ~~this.y - this.margin, w, h);
             } catch (e) { }
@@ -1996,7 +1996,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                     this._lmFbNick = this.targetNick;
                     this._lmFbKey = this.targetNick + "facebookskin";
                 }
-                key = app.customSkinsMap[this._lmFbKey];
+                key = app.customSkinsMap[/** @type {string} */ (this._lmFbKey)];
             }
             if (!key) return null;
             /* MB-R02: a profile skin set by the owner prevents nick-based
@@ -2882,8 +2882,8 @@ window.ogarbasicassembly = ogarbasicassembly;
 
                         /* Cache the resolved colour per cell; it only changes on a server update. */
                         if (this._colorSrc === color2 && this._colorSrcSet) {
-                            color2 = this._colorResolved;
-                            _useFallbackGradient = this._colorFallback;
+                            color2 = /** @type {string} */ (this._colorResolved);
+                            _useFallbackGradient = /** @type {boolean} */ (this._colorFallback);
                         }
                         else if (typeof color2 !== "string") {
                             color2 = "#808080";
