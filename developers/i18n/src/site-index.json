@@ -7464,7 +7464,7 @@
     "en": "Local knowledge search. No AI model. Knowledge answers are primarily in English."
   },
   "site.index.assistantPlaceholder": {
-    "en": "Ask about Legend Mod..."
+    "en": "Ask a question..."
   },
   "site.index.assistantSend": {
     "en": "Send"
@@ -7488,16 +7488,16 @@
     "en": "What are the default controls?"
   },
   "site.index.assistantWelcome": {
-    "en": "Ask about installation, settings, features, controls, gameplay or troubleshooting. I search the published knowledge base on your device."
+    "en": "How can I help?"
   },
   "site.index.assistantLoading": {
-    "en": "Searching official knowledge..."
+    "en": "Searching…"
   },
   "site.index.assistantPartial": {
     "en": "Some knowledge resources are unavailable. Results may be incomplete."
   },
   "site.index.assistantUnknown": {
-    "en": "I could not find a reliable answer in the published knowledge. Try a more specific question or check the official resources."
+    "en": "No reliable answer found. Try a more specific question."
   },
   "site.index.assistantKnowledge": {
     "en": "Knowledge base"
@@ -7512,40 +7512,40 @@
     "en": "Read more"
   },
   "site.index.assistantUnavailable": {
-    "en": "The knowledge base could not be loaded. Please try again."
+    "en": "Could not load knowledge. Try again."
   },
   "site.index.assistantNewChat": {
     "en": "New chat"
   },
   "site.index.assistantThanks": {
-    "en": "You are welcome. Ask another question whenever you need help."
+    "en": "You’re welcome!"
   },
   "site.index.assistantVersionClarify": {
-    "en": "Which version do you mean: Legend Mod, the Legend Express browser extension, or Expanding Land?"
+    "en": "Which version?"
   },
   "site.index.assistantUpdated": {
     "en": "Updated"
   },
   "site.index.assistantModeRestriction": {
-    "en": "Full Map is not available in Teams or Battle Royale according to the published documentation. See the relevant requirements below."
+    "en": "Full Map is unavailable in Teams and Battle Royale."
   },
   "site.index.assistantPlayerLimit": {
-    "en": "The requested number is outside the documented Multibox limit. Check the supported range below."
+    "en": "That exceeds the supported range or falls below its minimum."
   },
   "site.index.assistantSeparateFacts": {
-    "en": "I found these relevant facts, but cannot verify that this specific combination is supported on your server or device."
+    "en": "Compatibility is not confirmed for this combination."
   },
   "site.index.assistantCombinedThree": {
-    "en": "The published documentation supports Multibox with Full Map, and gamepad switching between Multibox players. Check the player limit, mode restrictions, account availability and default controller binding below."
+    "en": "Multibox works with Full Map and supports controller switching. Check the restrictions below."
   },
   "site.index.assistantCombinedMap": {
-    "en": "The published documentation confirms that Multibox and Full Map can operate together, subject to the documented Full Map restrictions."
+    "en": "Yes, subject to Full Map restrictions."
   },
   "site.index.assistantCombinedPad": {
-    "en": "The published documentation describes gamepad switching between Multibox players. Check the player limit and controller binding below."
+    "en": "Yes, gamepad switching is supported."
   },
   "site.index.assistantLagQuestion": {
-    "en": "Is the problem low FPS (choppy rendering), high ping (delayed server response), or both?"
+    "en": "Low FPS, high ping, or both?"
   },
   "site.index.assistantLowFps": {
     "en": "Low FPS"
@@ -7587,7 +7587,7 @@
     "en": "Theme Workshop"
   },
   "site.index.assistantMoreDetails": {
-    "en": "Continue reading"
+    "en": "Read more"
   },
   "site.index.assistantCopy": {
     "en": "Copy"
@@ -7611,6 +7611,33 @@
     "en": "Expanding Land"
   },
   "site.index.assistantDocumentedVersion": {
-    "en": "This is the version recorded in the source below, not a live release check."
+    "en": "Documented version (not a live release check)."
+  },
+  "site.index.assistantShortTitle": {
+    "en": "Help"
+  },
+  "site.index.assistantTopicInstall": {
+    "en": "Install"
+  },
+  "site.index.assistantTopicFps": {
+    "en": "FPS"
+  },
+  "site.index.assistantTopicMultibox": {
+    "en": "Multibox"
+  },
+  "site.index.assistantTopicSkins": {
+    "en": "Skins"
+  },
+  "site.index.assistantTopicFullMap": {
+    "en": "Full Map"
+  },
+  "site.index.assistantTopicControls": {
+    "en": "Controls"
+  },
+  "site.index.assistantOtherAnswers": {
+    "en": "More answers"
+  },
+  "site.index.assistantSourceDocument": {
+    "en": "Open source"
   }
 }
