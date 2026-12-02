@@ -638,6 +638,78 @@ check('no uncaught errors logged', () => !warns.some(w => w.startsWith('ERROR'))
     h.connectionIntegrity = prevInt; h.socket = prevSock;
     check('#81 CE-11: op241 respects DataView byteOffset/byteLength and separates rx241 vs keyFailed/keyReady', () => subviewOk && failOk);
 }
+/* #91 CV-03: spect.js updateCells registers skin-only (flags & 4), combined (flags & 12), excludes virus/food/ejected/:teams/truncated */
+{
+    const spSrc = _lmReadSource(_lmResolvePath('ogario/' + 'spect.js')).replace(/\r\n/g, '\n');
+    const uStart = spSrc.indexOf('    updateCells(view, offset) {');
+    const retIdx = uStart >= 0 ? spSrc.indexOf('\n        return true;\n    }', uStart) : -1;
+    const uEnd = retIdx >= 0 ? retIdx + '\n        return true;\n    }'.length : -1;
+    const scCalls = [];
+    const scLm = {
+        gameMode: ':ffa', serverType: '', cells: [], foodMulti: [], viruses: [], indexedCells: {}, fbOnline: [], cellcolors: Object.create(null),
+        rgb2Hex: (r, g, b) => '#' + [r, g, b].map((v) => (v + 256).toString(16).slice(1)).join(''),
+        vanillaskins: (n, sk, c) => scCalls.push([n, sk, c])
+    };
+    const scCtx = {
+        window: null, legendmod: scLm, defaultmapsettings: {}, defaultSettings: { foodColor: '#fff' }, application: { teamPlayers: [] },
+        lmSpectIdx: () => ({ push: (a, v) => a.push(v) }),
+        lmMbWorldPacket: () => { }, lmObsTrack: () => { }, lmObsVelocity: () => { },
+        lmFoodTouch: () => { }, lmFoodAdd: () => { }, _lmFoodFeeds: () => false, lmMbApplyLook: () => { },
+        legendmod1: function (id, x, y, size, color, food, virus) {
+            Object.assign(this, { id, x, y, size, color, isFood: food, isVirus: virus, removeCell() { } });
+        },
+        console, performance: { now: () => 0 }, Math, Date, Map, Set, Array, String, Number, DataView, RangeError, escape, decodeURIComponent
+    };
+    scCtx.window = scCtx;
+    vm.createContext(scCtx);
+    const spBody = uStart >= 0 && uEnd > uStart ? spSrc.slice(uStart, uEnd) : '';
+    const spProto = spBody ? vm.runInContext('({' + spBody + '})', scCtx) : null;
+    const mkView = (arr) => {
+        const dv = new DataView(new Uint8Array(arr).buffer);
+        dv.readUInt16LE = function (o) { return this.getUint16(o, true); };
+        dv.readUInt32LE = function (o) { return this.getUint32(o, true); };
+        dv.readInt32LE = function (o) { return this.getInt32(o, true); };
+        dv.readUInt8 = function (o) { return this.getUint8(o); };
+        return dv;
+    };
+    const u16 = (v) => [v & 255, (v >> 8) & 255], u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+    const zstr = (s) => [...Buffer.from(s, 'utf8'), 0];
+    const mkPkt = (recBytes) => mkView([...u16(0), ...recBytes, ...u32(0), ...u16(0)]);
+    const idsMap = new Map();
+    const spObj = spProto ? Object.assign(Object.create(spProto), {
+        number: 2, integrity: true, connectionGeneration: 1,
+        _lmIdsFor: () => idsMap, _lmCellOf: (ids, raw, id) => ids.get(raw) || scLm.indexedCells[id] || null,
+        _lmOwnsId: () => false, _lmBadWorldUpdate: () => { }, _lmWuLayout: () => 'agar', _lmTileSync: () => { }, _lmAnchorPush: () => null,
+        newID: (r) => 'u2_' + r, getX: (x) => x, getY: (y) => y
+    }) : null;
+    const realId = '%custom_1a6113a4-8cfc-4f5b-9de6-38c150bba606_e7ed0605-832c-41f1-8d3c-2be405c78a0a';
+    let okSpect = false;
+    if (spObj) {
+        /* 1. Initial named cell without skin (flags 2|8) then subsequent skin-only update (flags 4) */
+        spObj.updateCells(mkPkt([...u32(50), ...u32(10), ...u32(20), ...u16(80), 2 | 8, 100, 120, 140, ...zstr('SpecP')]), 0);
+        spObj.updateCells(mkPkt([...u32(50), ...u32(10), ...u32(20), ...u16(80), 4, ...zstr(realId)]), 0);
+        /* 2. Combined skin + name (flags 12) */
+        spObj.updateCells(mkPkt([...u32(51), ...u32(30), ...u32(40), ...u16(80), 4 | 8, ...zstr('%custom_Combo_1'), ...zstr('Combo')]), 0);
+        const countBeforeExcluded = scCalls.length;
+        /* 3. Exclusions: virus (1|4), ejected (32|4), food (128+ext=1|4), :teams mode, truncated extendedFlags & 4 */
+        spObj.updateCells(mkPkt([...u32(52), ...u32(0), ...u32(0), ...u16(100), 1 | 4, ...zstr('%custom_Vir_1')]), 0);
+        spObj.updateCells(mkPkt([...u32(53), ...u32(0), ...u32(0), ...u16(35), 32 | 4, ...zstr('%custom_Ej_1')]), 0);
+        spObj.updateCells(mkPkt([...u32(54), ...u32(0), ...u32(0), ...u16(15), 128 | 4, 1, ...zstr('%custom_Food_1')]), 0);
+        scLm.gameMode = ':teams';
+        spObj.updateCells(mkPkt([...u32(55), ...u32(0), ...u32(0), ...u16(80), 4, ...zstr('%custom_Teams_1')]), 0);
+        scLm.gameMode = ':ffa';
+        let threwTrunc = false;
+        try {
+            spObj.updateCells(mkView([...u16(0), ...u32(56), ...u32(0), ...u32(0), ...u16(80), 128 | 4, 4, ...zstr('%custom_Trunc_1'), 1, 2]), 0);
+        } catch (e) { threwTrunc = true; }
+        okSpect = scCalls.length === 3 &&
+            scCalls[0][0] === 'SpecP' && scCalls[0][1] === null &&
+            scCalls[1][0] === 'SpecP' && scCalls[1][1] === realId && typeof scCalls[1][2] === 'string' &&
+            scCalls[2][0] === 'Combo' && scCalls[2][1] === '%custom_Combo_1' &&
+            countBeforeExcluded === 3 && threwTrunc;
+    }
+    check('#91 CV-03: spect updateCells registers skin-only (flags 4) and combined (12) while gating virus/ejected/food/:teams/truncated (' + JSON.stringify(scCalls) + ')', () => okSpect);
+}
 console.log(failed ? failed + ' check(s) failed' : 'all packet checks passed');
 process.exit(failed ? 1 : 0);
 }

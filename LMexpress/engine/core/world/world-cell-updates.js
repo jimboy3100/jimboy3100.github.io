@@ -94,35 +94,33 @@
                 if (g && typeof g === 'string' && (g.startsWith('http://') || g.startsWith('https://'))) {
                     skinUrl = g;
                 }
-                /* 2. Flag skins */
-                else if (lowerName && resolverCache.flags[lowerName]) {
-                    skinUrl = skinRes.flag(lowerName);
-                    fromName = true;
-                }
-                /* 3. Free skins map */
-                else if (lowerName && resolverCache.free[lowerName]) {
-                    skinUrl = skinRes.vanilla(resolverCache.free[lowerName]);
-                    fromName = true;
-                }
                 /*
-                 * 4-6. The skin id, by its kind (LMexpress/engine/skinresolver.js classify): uploaded custom
-                 * (skin_custom_*, %custom*, a number), level, premium/spine (the configuration's
-                 * VanillaSkinUrlMap). Any id holding "skin_" used to be taken for an uploaded skin
-                 * before the level and vanilla checks, so "skin_shark" or "skin_alien_kid_level_2"
-                 * asked the custom-skin host for a file that is not there. The id itself is never
-                 * changed; uploaded ones keep the official '%x' -> 'skin_x' form.
+                 * 2-4. Explicit cell skin id (by LMexpress/engine/skinresolver.js classify): uploaded custom
+                 * (skin_custom_*, %custom*, a number), level, premium/spine (VanillaSkinUrlMap). Must run
+                 * BEFORE name-based flag/free fallbacks so a player named e.g. "usa" with an explicit
+                 * official drawing keeps their drawing rather than the flag.
                  */
                 else if (g && typeof g === 'string') {
                     var gKind = skinRes.classify(g);
-                    if (gKind === 'custom') skinUrl = skinRes.custom(g) + '?';
+                    if (gKind === 'custom') skinUrl = skinRes.custom(g);
                     else if (gKind === 'level') {
                         isAnimated = true;
                         skinUrl = skinRes.idUrl(g) || skinRes.level(g);
                     }
                     else if (gKind === 'premium' || gKind === 'spine') skinUrl = skinRes.idUrl(g);
                 }
-                /* 7. Fallback lookup by player nick (y) if g did not produce skinUrl */
-                if (!skinUrl && y && typeof y === 'string' && window.VanillaSkinUrlMap) {
+                /* 5. Flag skins (name-based fallback when no explicit cell skin resolved) */
+                if (!skinUrl && lowerName && resolverCache.flags[lowerName]) {
+                    skinUrl = skinRes.flag(lowerName);
+                    fromName = true;
+                }
+                /* 6. Free skins map */
+                else if (!skinUrl && lowerName && resolverCache.free[lowerName]) {
+                    skinUrl = skinRes.vanilla(resolverCache.free[lowerName]);
+                    fromName = true;
+                }
+                /* 7. Fallback lookup by player nick (y) if neither g nor flag/free resolved */
+                else if (!skinUrl && y && typeof y === 'string' && window.VanillaSkinUrlMap) {
                     var cleanY = lowerName || y.toLowerCase().trim();
                     skinUrl = window.VanillaSkinUrlMap[cleanY] || window.VanillaSkinUrlMap['%' + cleanY];
                     fromName = !!skinUrl;
@@ -153,11 +151,19 @@
                             application.cacheCustomSkin(playerKey, cellColor || '#000000', skinUrl, true);
                         }
                     } else if (g) {
-                        /* this cell's own skin: keyed by the skin id only */
-                        if (isAnimated && !application.customSkinsCache.hasOwnProperty(skinUrl)) {
-                            application.loadSkin(application.customSkinsCache, skinUrl, true);
+                        /* this cell's own skin: keyed strictly by the exact skin id (no nickname aliases) */
+                        if (typeof application.registerSkinId === 'function') {
+                            application.registerSkinId(g, skinUrl, skinUrl !== g, isAnimated);
+                        } else {
+                            var _resolvedG = application.checkSkinURL ? application.checkSkinURL(skinUrl) : skinUrl;
+                            if (_resolvedG) {
+                                if (typeof application._lmSkinSet === 'function') application._lmSkinSet(g, _resolvedG, skinUrl !== g);
+                                else application.customSkinsMap[g] = _resolvedG;
+                                if (application.loadSkin && !application.customSkinsCache.hasOwnProperty(_resolvedG)) {
+                                    application.loadSkin(application.customSkinsCache, _resolvedG, isAnimated || undefined);
+                                }
+                            }
                         }
-                        application.cacheCustomSkin(g, '#000000', skinUrl, skinUrl !== g); /* loads it if not yet; a URL sent with the cell is custom */
                     }
                     if (y) {
                         if (!(playerKey in seen)) application._lmNickSkinSeenN++;

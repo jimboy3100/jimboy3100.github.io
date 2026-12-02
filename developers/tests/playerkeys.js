@@ -84,16 +84,16 @@ vm.runInContext(skinRes.accessor + [fn('lmLooseNick'), fn('lmTeamSkinMap'), fn('
     fn('Socket3updateTeamPlayerSpfc'), fn('animateCustomSkin'), fn('lmSkinsShown', true)].join('\n') +
     '\nvar _RE_CLAN_TAG = /^\\[.*?\\]\\s*|^\\u2104[^\\s]*\\s*/g;' +
     '\nvar drawRender = {};' +
-    '\nvar legendflags = ["bait"];' +
+    '\nvar legendflags = ["bait", "usa"];' +
     '\nvar LM = { gameMode: ":ffa", showCustomSkins: true };' +
     '\nvar defaultmapsettings = { customSkins: true, vanillaSkins: true, ownVanillaSkin: false, noSkins: false };' +
     '\nvar ogario = {}, RecordedArenasSpecifications = {};' +
-    '\nvar core = { registerSkin: function () { } };' +
+    '\nvar core = {' + (method('registerSkin', false, true) || 'registerSkin: function () { }') + '};\nvar customskinsarray = {};\nvar customskinsname = "";' +
     '\nvar SpecialEffectPlayers = ' + INIT.SpecialEffectPlayers + ';' +
     '\nvar animatedskins = { legend_clan: { id: "legend_clan", frames: [{ id: "abc", delay: 0.1 }] } };' +
     '\nwindow.VanillaSkinUrlMap = Object.create(null);' +
     '\nwindow.VanillaSkinUrlMap["%doge"] = "https://jimboy3000.github.io/vanillaskins/doge.png";' +
-    '\nvar application = {' + [method('_lmSkinKeys'), method('checkSkinURL', true), method('teamSkinUrl'), method('cacheCustomSkin'),
+    '\nvar application = {' + [method('_lmSkinKeys'), method('checkSkinURL', true), method('teamSkinUrl'), method('registerSkinId', false, true), method('cacheCustomSkin'),
         method('getCustomSkin'), method('_lmSkinCacheKey', false, true), method('customSkinKey'), method('checkSkinsMap'), method('clearOwnCustomSkin'), method('flushSkinsMap'),
         method('_lmSkinSet', false, true), method('_lmSkinAt', false, true)].filter(Boolean).join(',\n') +
     ', customSkinsMap: ' + INIT.customSkinsMap + ', vanillaSkinKeys: ' + (INIT.vanillaSkinKeys || '{}') + ', customSkinsCache: {}, loads: [], loadSkin: function (c, u) { this.loads.push(u); }, _lmTouchSkin: function () { },' +
@@ -191,6 +191,90 @@ const errOf = (f) => { try { f(); return ''; } catch (e) { return String(e && e.
     ctx.animateCustomSkin('eve', 'legend_clan');
     check('  a real animated skin id still applies', vm.runInContext('animatedskins.eve === animatedskins.legend_clan', ctx));
     check('  no prototype changed', protoIntact());
+}
+
+/* ---- #91 CV-01 / CV-02 / CV-04 / CV-11: official player-created drawings ---- */
+{
+    A.flushSkinsMap();
+    A.loads.length = 0;
+    const realId = '%custom_1a6113a4-8cfc-4f5b-9de6-38c150bba606_e7ed0605-832c-4f5b-9de6-38c150bba606';
+    const expectedRealUrl = 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_1a6113a4-8cfc-4f5b-9de6-38c150bba606_e7ed0605-832c-4f5b-9de6-38c150bba606.png';
+    ctx.LM_CUSTOM_SKINS_CDN = 'https://configs.agario.miniclippt.com/live/custom_skins';
+
+    /* CV-01: unregistered official drawing resolves dynamically without prior vanillaskins() and creates no nick aliases */
+    const unreg = A.customSkinKey('DynUser', '#123456', realId, false, false);
+    check('#91 CV-01: unregistered official drawing resolves to canonical CDN URL without nickname aliases',
+        unreg === expectedRealUrl && A.customSkinsMap[realId] === expectedRealUrl &&
+        A.vanillaSkinKeys[realId] === expectedRealUrl && A.customSkinsMap['DynUser'] === undefined && A.customSkinsMap[realId + '#000000'] === undefined, String(unreg));
+
+    /* CV-02: flag/free collision ("usa" with explicit official drawing vs "usa" without skinKey) */
+    const sampleId = '%custom_Aa123_Bb456';
+    const sampleUrl = 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_Aa123_Bb456.png';
+    V.vanillaskins('usa', null, '#ff0000');
+    V.vanillaskins('usa', sampleId, '#00ff00');
+    const usaDrawing = A.customSkinKey('usa', '#00ff00', sampleId, false, false);
+    const usaFlagOnly = A.customSkinKey('usa', '#ff0000', '', false, false);
+    check('#91 CV-02: flag nick with explicit official drawing gets drawing; nameless/empty still gets flag',
+        usaDrawing === sampleUrl && /\/flags\/usa\.png$/.test(String(usaFlagOnly)), usaDrawing + ' | ' + usaFlagOnly);
+
+    /* CV-02: same nick with different explicit official drawings never mix */
+    V.vanillaskins('Alice', '%custom_One_1', '#111111');
+    V.vanillaskins('Alice', '%custom_Two_2', '#222222');
+    check('#91 CV-02: same nick players keep distinct explicit official drawings',
+        A.customSkinKey('Alice', '#111111', '%custom_One_1') === 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_One_1.png' &&
+        A.customSkinKey('Alice', '#222222', '%custom_Two_2') === 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_Two_2.png' &&
+        A.customSkinsMap['Alice'] === undefined);
+
+    /* CV-02: genuine LM custom override wins when customSkins=true; vanilla-only falls back to official drawing */
+    A.cacheCustomSkin('Bait', '#ff0000', 'https://i.imgur.com/mate.png', false);
+    const lmWin = A.customSkinKey('Bait', '#ff0000', sampleId, false, false);
+    ctx.defaultmapsettings.customSkins = false;
+    const vanillaOnly = A.customSkinKey('Bait', '#ff0000', sampleId, false, false);
+    ctx.defaultmapsettings.customSkins = true;
+    /* CV-01: vanillaSkins=false & ownVanillaSkin gating */
+    ctx.defaultmapsettings.vanillaSkins = false;
+    ctx.defaultmapsettings.ownVanillaSkin = false;
+    const offOther = A.customSkinKey('NoVan', '#123456', '%custom_Off_1', false, false);
+    ctx.defaultmapsettings.ownVanillaSkin = true;
+    const offOwnFalse = A.customSkinKey('NoVan', '#123456', '%custom_Off_1', false, false);
+    const offOwnTrue = A.customSkinKey('NoVan', '#123456', '%custom_Off_1', false, true);
+    ctx.defaultmapsettings.vanillaSkins = true;
+    ctx.defaultmapsettings.ownVanillaSkin = false;
+    check('#91 CV-01/02: LM custom override & vanilla/ownVanilla gates respected',
+        lmWin === 'https://i.imgur.com/mate.png' && vanillaOnly === sampleUrl && offOther === null && offOwnFalse === null &&
+        offOwnTrue === 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_Off_1.png',
+        [lmWin, vanillaOnly, offOther, offOwnFalse, offOwnTrue].join(' | '));
+
+    /* CV-04: after flushSkinsMap & late resolver recovery */
+    A.flushSkinsMap();
+    const savedRes = ctx.LMSkinResolver;
+    ctx.LMSkinResolver = null;
+    const stubMiss = A.customSkinKey('LateUser', '#123456', '%custom_Late_9', false, false);
+    const notCachedEmpty = !Object.prototype.hasOwnProperty.call(A.customSkinsMap, '%custom_Late_9');
+    ctx.LMSkinResolver = savedRes;
+    const afterRecover = A.customSkinKey('LateUser', '#123456', '%custom_Late_9', false, false);
+    check('#91 CV-04: resolver stub does not cache empty failure; recovers immediately after restore/flush',
+        stubMiss === null && notCachedEmpty && afterRecover === 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_Late_9.png',
+        [stubMiss, notCachedEmpty, afterRecover].join(' | '));
+
+    /* CV-11: core.registerSkin ID-only bridge vs legacy nameTrigger */
+    if (typeof ctx.core.registerSkin === 'function' && ctx.core.registerSkin.toString().indexOf('customskinsarray') >= 0) {
+        A.flushSkinsMap();
+        A.loads.length = 0;
+        const bId = '%custom_Bridge_Aa1';
+        const bUrl = 'https://configs.agario.miniclippt.com/live/custom_skins/skin_custom_Bridge_Aa1.png';
+        ctx.core.registerSkin(null, bId, bUrl + '?', 2, 0);
+        const loadsAfterBridge = A.loads.length;
+        ctx.core.registerSkin(null, '%custom_Evil_1', 'https://evil.example/x.png', 2, 0);
+        const loadsAfterEvil = A.loads.length;
+        ctx.core.registerSkin('LegacyNick', null, 'https://i.imgur.com/legacy.png', true);
+        check('#91 CV-11: core.registerSkin ID-only registers canonical official drawing cleanly without legacy nickname pollution or mismatched external URLs',
+            A.customSkinsMap[bId] === bUrl && A.vanillaSkinKeys[bId] === bUrl && ctx.customskinsarray[bId] === undefined &&
+            A.customSkinsMap['%custom_Evil_1'] === undefined && loadsAfterBridge === 1 && loadsAfterEvil === 1 &&
+            ctx.customskinsarray['LegacyNick'] && ctx.customskinsarray['LegacyNick'].customskinanimated === true &&
+            A.customSkinsMap['LegacyNick'] === 'https://i.imgur.com/legacy.png',
+            JSON.stringify({ m: A.customSkinsMap[bId], vk: A.vanillaSkinKeys[bId], arrB: ctx.customskinsarray[bId], evil: A.customSkinsMap['%custom_Evil_1'], loadsAfterBridge, loadsAfterEvil, leg: ctx.customskinsarray['LegacyNick'] }));
+    }
 }
 
 console.log(failed ? failed + ' player key check(s) FAILED' : 'playerkeys ok');

@@ -205,6 +205,37 @@
                         }
                     }
                 }
+            } else if (b && typeof b === 'string') {
+                /* ID-only official/vanilla registration (e.g. registerSkin(null, id, url, flags, color)):
+                 * store strictly under exact ID b using the shared resolver/ID registry; never pollute
+                 * nickname maps, preserve static PNG (do not treat official flags=2 as animated=true),
+                 * and never let an untrusted external URL gain official/vanilla status under synthetic b. */
+                var sRes = typeof _lmSkinRes === 'function' ? _lmSkinRes() : null;
+                var regUrl = '';
+                if (sRes) {
+                    var offUrl = typeof sRes.officialCustomUrl === 'function' ? sRes.officialCustomUrl(b) : '';
+                    if (offUrl) regUrl = offUrl;
+                    else if (typeof sRes.classify === 'function' && typeof sRes.idUrl === 'function') {
+                        var kind = sRes.classify(b);
+                        if (kind === 'premium' || kind === 'spine' || kind === 'level') regUrl = sRes.idUrl(b);
+                    }
+                    if (regUrl && c) {
+                        var cKey = typeof sRes.key === 'function' ? sRes.key(c) : c;
+                        var rKey = typeof sRes.key === 'function' ? sRes.key(regUrl) : regUrl;
+                        if (cKey !== rKey) return;
+                    }
+                }
+                if (!regUrl) return;
+                var idTarget = (typeof application !== "undefined" && application && /** @type {Partial<LmApplication>} */ (application).registerSkinId) ? application : ((typeof drawRender !== "undefined" && drawRender && /** @type {Partial<LmApplication>} */ (drawRender).registerSkinId) ? drawRender : null);
+                if (idTarget && idTarget.registerSkinId) {
+                    idTarget.registerSkinId(b, regUrl, true, false);
+                } else if (typeof application !== "undefined" && application && application.customSkinsMap) {
+                    if (typeof application._lmSkinSet === 'function') application._lmSkinSet(b, regUrl, true);
+                    else application.customSkinsMap[b] = regUrl;
+                    if (application.loadSkin && application.customSkinsCache && !application.customSkinsCache.hasOwnProperty(regUrl)) {
+                        application.loadSkin(application.customSkinsCache, regUrl, false);
+                    }
+                }
             }
         },
         //lulko

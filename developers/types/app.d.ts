@@ -548,6 +548,7 @@ interface LmApplication {
 /* ogario/skinresolver.js (window.LMSkinResolver) or its stand-in: resolve gives the cache key and the places to try */
 interface LmSkinResolver {
     resolve(u: string): { key: string; cands: string[]; path: string; kind: string } | null;
+    key(u: string): string;
     /* id -> URL of the agar.io skins (runtime-globals.js _lmBuildVanillaSkinUrlMap) */
     buildVanillaMap(equippable: unknown, spineMap: unknown): Record<string, string>;
     /* the URL of an agar.io skin picture, of a flag (name) skin ('' for none) */
@@ -557,6 +558,8 @@ interface LmSkinResolver {
      * uploaded custom, a level and any agar.io skin id ('' for none); world-cell-updates.js vanillaskins */
     classify(id: unknown): string;
     custom(id: unknown): string;
+    officialCustomUrl(id: unknown): string;
+    isOfficialCustomUrl(u: unknown): boolean;
     level(id: unknown): string;
     idUrl(id: string): string;
 }
@@ -643,6 +646,8 @@ interface LmApplication {
     syncQuickPanels(): void;
     /* (app-skins.js) app-core.js: a skin URL as loaded ('' for none or not a string) */
     checkSkinURL(url: unknown): string;
+    /* (app-skins.js) exact skin-ID registration (no nickname aliases) */
+    registerSkinId(skinId: string, skinUrl: string, vanilla?: boolean, animated?: LmSkinAnim): void;
     /* (app-chat-upload.js) app-core.js: the chat state (playerID: our relay chat id, null before the
      * relay gave one; chatMutedUsers: chat id -> nick; the histories feed the chat bubbles), the
      * chat sounds (null: no URL) and the teammate target (targetStatus 0 none, 1 alive, 2 dead) */

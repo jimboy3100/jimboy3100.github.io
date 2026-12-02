@@ -208,8 +208,11 @@
                     return false;
                 }
 
-                /* a fully transparent or solid black picture is no skin: dropped for good */
-                if (_lmSkinLooksEmpty(imageObj)) {
+                /* a fully transparent or solid black picture is no skin: dropped for good (official player
+                 * drawings may legitimately be dark/sparse, so they only fail if completely transparent) */
+                var _srEmp = _lmSkinRes();
+                var isOffCustomEmp = typeof _srEmp.isOfficialCustomUrl === 'function' && (_srEmp.isOfficialCustomUrl(url) || _srEmp.isOfficialCustomUrl(origUrl));
+                if (_lmSkinLooksEmpty(imageObj, isOffCustomEmp)) {
                     imageObj._failed = true;
                     if (img && img[url] === imageObj) delete img[url];
                     window._lmBlankSkins[url] = 1;
@@ -641,10 +644,13 @@
                 /* this attempt's place (netCands[netIdx]); the cache key stays url */
                 var netUrl = netCands[netIdx] || url;
                 if (netUrl.indexOf('https://jimboy3100.github.io/') === 0) netUrl = 'https://www.legendmod.ml/' + netUrl.slice('https://jimboy3100.github.io/'.length);
-                var isCorsBlocked = netUrl.includes('agario.miniclippt.com');
+                var _srNet = _lmSkinRes();
+                var isOfficialCustom = typeof _srNet.isOfficialCustomUrl === 'function' && _srNet.isOfficialCustomUrl(netUrl);
+                var _netHost = (netUrl.replace(/^[a-z]+:\/\/([^/:?#]+).*$/i, '$1') || '').toLowerCase();
+                var isCorsBlocked = !isOfficialCustom && (_netHost === 'agario.miniclippt.com' || _netHost.endsWith('.agario.miniclippt.com'));
                 var lmNoReferrer = netUrl.includes('imgur.com');
 
-                var fallbackToImageTag = function () {
+                var fallbackToImageTag = function (/** @type {boolean} [noCorsFallback] */ noCorsFallback) {
                     if (isResolved || (img && img[url])) { onDone(); return; }
                     if (window._lmBlankSkins[url]) { onDone(); candidateFailed(); return; }
                     if (isVideo) {
@@ -659,7 +665,7 @@
                      */
                     var directImage = /** @type {LmSkinImage} */ (img[url]); /* the image just made above */
 
-                    if (isCorsBlocked) {
+                    if (isCorsBlocked || noCorsFallback) {
                         directImage.referrerPolicy =
                             'no-referrer';
                     } else {
@@ -852,7 +858,13 @@
 
                     var /** @type {RequestInit} */ lmFetchOpts = {};
                     if (networkAbortController) lmFetchOpts.signal = networkAbortController.signal;
-                    if (lmNoReferrer) lmFetchOpts.referrerPolicy = 'no-referrer';
+                    if (isOfficialCustom) {
+                        lmFetchOpts.mode = 'cors';
+                        lmFetchOpts.credentials = 'omit';
+                        lmFetchOpts.referrerPolicy = 'no-referrer';
+                    } else if (lmNoReferrer) {
+                        lmFetchOpts.referrerPolicy = 'no-referrer';
+                    }
                     fetch(
                         netUrl,
                         lmFetchOpts
@@ -999,7 +1011,7 @@
                          * tag would ask the same URL again for the same answer.
                          * Go to the next place instead.
                          */
-                        if (fetchError && (fetchError.lmStatus === 404 || fetchError.lmStatus === 410)) {
+                        if (fetchError && (fetchError.lmStatus === 404 || fetchError.lmStatus === 410 || (isOfficialCustom && fetchError.lmStatus === 403))) {
                             onDone();
                             candidateFailed();
                             return;
@@ -1007,13 +1019,12 @@
 
                         /*
                          * A network timeout, other HTTP rejection, CORS failure or
-                         * non-cache abort falls through to the existing direct
-                         * Image path.
+                         * non-cache abort falls through to a single bounded direct Image attempt.
                          */
-                        fallbackToImageTag();
+                        fallbackToImageTag(isOfficialCustom);
                     });
                 } else {
-                    fallbackToImageTag();
+                    fallbackToImageTag(false);
                 }
             };
 
@@ -1504,6 +1515,16 @@
                 this.loadSkin(this.customSkinsCache, skinUrl);
             }
         },
+        /* Store a skin strictly under its skin ID (no nickname/#000000 aliases) and load once if needed. */
+        registerSkinId(skinId, skinUrl, vanilla, animated) {
+            if (!skinId || !skinUrl) return;
+            skinUrl = this.checkSkinURL(skinUrl);
+            if (!skinUrl) return;
+            this._lmSkinSet(skinId, skinUrl, vanilla);
+            if (!this.customSkinsCache.hasOwnProperty(skinUrl)) {
+                this.loadSkin(this.customSkinsCache, skinUrl, animated);
+            }
+        },
         /* A skin for a key of customSkinsMap, remembering whether it is an agar.io skin. A custom
          * skin stored later under the same key (teammate data) makes the entry custom again. */
         _lmSkinSet(key, url, vanilla) {
@@ -1589,27 +1610,44 @@
             var cleanNick = _k.cn;
 
             var vanillaLookup = (useV && skinKey && !isUrlKey && window.VanillaSkinUrlMap) ? (window.VanillaSkinUrlMap[skinKey] || window.VanillaSkinUrlMap['%' + skinKey] || window.VanillaSkinUrlMap[skinKey.toLowerCase()]) : null;
+            var explicitKeyUrl = skinKey && !isUrlKey ? this._lmSkinAt(skinKey, useC, useV) : null;
+            if (!explicitKeyUrl && !vanillaLookup && useV && skinKey && !isUrlKey) {
+                var _srKey = _lmSkinRes();
+                if (_srKey && typeof _srKey.officialCustomUrl === 'function') {
+                    var _dynUrl = _srKey.officialCustomUrl(skinKey);
+                    if (_dynUrl) {
+                        var _dynChecked = this.checkSkinURL ? this.checkSkinURL(_dynUrl) : _dynUrl;
+                        if (_dynChecked) {
+                            if (typeof this._lmSkinSet === 'function') this._lmSkinSet(skinKey, _dynChecked, true);
+                            else this.customSkinsMap[skinKey] = _dynChecked;
+                            explicitKeyUrl = _dynChecked;
+                        }
+                    }
+                }
+            }
+            var serverSkinUrl = explicitKeyUrl || vanillaLookup;
 
-            /* Chat socket skins (nick-based) take priority over vanilla skins.
-             * This lets legendmod skins override agar.io server skins. */
+            /* Chat socket / own LM custom skins take priority over agar.io server skins, but
+             * vanilla flag/free/name fallbacks never override an explicit server skin on this cell. */
+            var allowNameVanilla = useV && !serverSkinUrl;
             /* Party: several players can share a nick, so the nick+colour entry comes first,
              * as in the WebGL renderer (the canvas renderer showed the last cached nick's skin
              * for both and could switch skin whenever a frame changed renderer). */
             var partyUrl = (nick && color && typeof LM !== 'undefined' && LM && LM.gameMode === ':party') ?
-                (this._lmSkinAt(_k.nc, useC, useV) || this._lmSkinAt(_k.nh, useC, useV)) : null;
+                (this._lmSkinAt(_k.nc, useC, allowNameVanilla) || this._lmSkinAt(_k.nh, useC, allowNameVanilla)) : null;
             var skinUrl = ownUrl || partyUrl || (useC ? this.teamSkinUrl(nick) : null) ||
                 (nick ? (
-                    this._lmSkinAt(nick, useC, useV) ||
-                    this._lmSkinAt(_k.nh, useC, useV) ||
-                    this._lmSkinAt(_k.n0, useC, useV) ||
+                    this._lmSkinAt(nick, useC, allowNameVanilla) ||
+                    this._lmSkinAt(_k.nh, useC, allowNameVanilla) ||
+                    this._lmSkinAt(_k.n0, useC, allowNameVanilla) ||
                     (cleanNick ? (
-                        this._lmSkinAt(cleanNick, useC, useV) ||
-                        this._lmSkinAt(_k.c0, useC, useV) ||
-                        this._lmSkinAt(_k.ch, useC, useV)
+                        this._lmSkinAt(cleanNick, useC, allowNameVanilla) ||
+                        this._lmSkinAt(_k.c0, useC, allowNameVanilla) ||
+                        this._lmSkinAt(_k.ch, useC, allowNameVanilla)
                     ) : null)
                 ) : null) ||
                 (useC ? this.teamSkinUrl(nick, true) : null) ||
-                (skinKey ? (this._lmSkinAt(skinKey, useC, useV) || vanillaLookup) : null) ||
+                serverSkinUrl ||
                 /* the last skin seen with the name (ghost cells): agar.io skins */
                 (useV && nameOnly && this.nickSkinSeen ? (this.nickSkinSeen[nick] || this.nickSkinSeen[nick + hexColor]) : null);
 

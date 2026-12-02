@@ -1222,8 +1222,8 @@ function lmLabelFamily(family) {
  * the team list. Checked once per URL on a 24x24 copy; a picture the browser will not let us
  * read (no CORS) is kept. The URLs found are remembered for the page (_lmBlankSkins). */
 window._lmBlankSkins = window._lmBlankSkins || {};
-/** @param {CanvasImageSource} img @returns {boolean} */
-function _lmSkinLooksEmpty(img) {
+/** @param {CanvasImageSource} img @param {boolean} [allowDarkOrSparse] @returns {boolean} */
+function _lmSkinLooksEmpty(img, allowDarkOrSparse) {
     try {
         var sz = 24, c = document.createElement('canvas');
         c.width = sz;
@@ -1232,6 +1232,12 @@ function _lmSkinLooksEmpty(img) {
         var x = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d', { willReadFrequently: true }));
         x.drawImage(img, 0, 0, sz, sz);
         var d = x.getImageData(0, 0, sz, sz).data, opaque = 0, dark = 0;
+        if (allowDarkOrSparse) {
+            /* Official player-created drawings may legitimately be solid dark/black or sparse strokes;
+             * only reject completely transparent empty bitmaps (0 visible pixels across the sample). */
+            for (var v = 0; v < d.length; v += 4) if (d[v + 3] > 0) return false;
+            return true;
+        }
         for (var i = 0; i < d.length; i += 4) {
             if (d[i + 3] < 24) continue;
             opaque++;
@@ -1352,7 +1358,8 @@ function _lmSkinRes() {
             version: 0,
             resolve: function (u) { return u ? { key: u, cands: [u], path: '', kind: 'other' } : null; },
             key: function (u) { return u; },
-            next: none, vanilla: none, level: none, flag: none, custom: none, idUrl: none,
+            next: none, vanilla: none, level: none, flag: none, custom: none, officialCustomUrl: none, idUrl: none,
+            isOfficialCustomUrl: function () { return false; },
             classify: function () { return 'unknown'; },
             buildVanillaMap: function () { return Object.create(null); }
         };

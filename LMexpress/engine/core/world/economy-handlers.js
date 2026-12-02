@@ -2391,7 +2391,10 @@
             var img = new Image();
             /* same rules as loadSkin's network path (see there): imgur and www.legendmod.ml
              * support CORS; jimboy3100.github.io is requested on www.legendmod.ml directly */
-            var isCorsBlocked = src.includes('agario.miniclippt.com');
+            var _srGet = _lmSkinRes();
+            var _isOff = typeof _srGet.isOfficialCustomUrl === 'function' && _srGet.isOfficialCustomUrl(src);
+            var _srcHost = (src.replace(/^[a-z]+:\/\/([^/:?#]+).*$/i, '$1') || '').toLowerCase();
+            var isCorsBlocked = !_isOff && (_srcHost === 'agario.miniclippt.com' || _srcHost.endsWith('.agario.miniclippt.com'));
             if (isCorsBlocked) {
                 img.referrerPolicy = 'no-referrer';
             } else {

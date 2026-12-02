@@ -609,6 +609,76 @@ const report = {};
         check('loadSkin #32: failed 4.3 URL still enters negative cache and suppresses immediate retry',
             reqAfterFail === reqAfterFirst + 1 && h.requests.length === reqAfterFail && !!h.A._failedSkinURLs[failUrl] && h.jobs.length === versionUrls.length);
     }
+    /* ---- #91 CV-05 / CV-06 / CV-07: official custom drawings, canonical identity, CORS loadSkin & blank heuristic ---- */
+    {
+        const uuidId = '%custom_1a6113a4-8cfc-4f5b-9de6-38c150bba606_e7ed0605-832c-41f1-8d3c-2be405c78a0a';
+        const skinFormId = 'skin_' + uuidId.slice(1);
+        const canonPng = 'https://configs.agario.miniclippt.com/live/custom_skins/' + skinFormId + '.png';
+        check('#91 CV-06: exact UUID case/dashes/underscores, % / skin_ alias & trailing ? collapsing',
+            R.custom(uuidId) === canonPng && R.custom(skinFormId) === canonPng &&
+            R.officialCustomUrl(uuidId) === canonPng && R.officialCustomUrl(skinFormId) === canonPng &&
+            R.resolve(canonPng + '?').key === canonPng && R.resolve(canonPng + '?').cands[0] === canonPng &&
+            R.resolve(canonPng + '?v=2').key === canonPng + '?v=2');
+        check('#91 CV-06: traversal, encoded separators, arbitrary nicknames and host spoofs rejected',
+            R.custom('../evil') === '' && R.custom('%custom_a%2fb') === '' && R.custom('bob') === '' &&
+            R.custom('https://evil.com/x.png') === '' && R.officialCustomUrl('custom_1') === '' && R.officialCustomUrl('12345') === '' &&
+            R.classify('../custom_1') === 'unknown' && R.classify('%custom_a/b') === 'unknown' &&
+            R.isOfficialCustomUrl(canonPng) === true && R.isOfficialCustomUrl(canonPng + '?') === true &&
+            R.isOfficialCustomUrl('https://configs.agario.miniclippt.com.evil.test/live/custom_skins/' + skinFormId + '.png') === false &&
+            R.isOfficialCustomUrl('https://evil.test/?configs.agario.miniclippt.com/live/custom_skins/' + skinFormId + '.png') === false);
+
+        /* CV-05: official custom-skins CDN uses CORS fetch (mode: cors, credentials: omit), single request on success, single request on 403/404 */
+        const hCors = harness({ net: () => 200 });
+        hCors.load(canonPng);
+        await hCors.settle();
+        const corsOpt = hCors.fetchOpts.find((e) => e[0] === canonPng);
+        check('#91 CV-05: official custom_skins CDN loads via CORS fetch (credentials omit, 1 request, 1 decode)',
+            hCors.requests.length === 1 && hCors.requests[0][0] === 'fetch' && hCors.jobs.length === 1 &&
+            !!(corsOpt && corsOpt[1].mode === 'cors' && corsOpt[1].credentials === 'omit'), JSON.stringify(hCors.requests));
+
+        const h403 = harness({ net: () => 403 });
+        h403.load(canonPng);
+        h403.load(canonPng);
+        await h403.settle();
+        check('#91 CV-05: official custom_skins 403 does not duplicate via <img> tag and enters cooldown',
+            h403.requests.length === 1 && !!h403.A._failedSkinURLs[canonPng], JSON.stringify(h403.requests));
+
+        /* CV-05: simulated browser CORS refusal on fetch falls back ONCE to non-CORS <img> with no-referrer */
+        const hRefuse = harness({ net: () => 200 });
+        const imgAttrs = [];
+        hRefuse.ctx.fetch = (u, o) => { hRefuse.requests.push(['fetch', u]); return Promise.reject(new TypeError('CORS blocked')); };
+        const OrigImg = hRefuse.ctx.Image;
+        hRefuse.ctx.Image = function () { OrigImg.call(this); imgAttrs.push(this); };
+        hRefuse.load(canonPng);
+        await hRefuse.settle();
+        check('#91 CV-05: CORS fetch refusal falls back once to <img> with no-referrer and decodes',
+            hRefuse.requests.length === 2 && hRefuse.requests[0][0] === 'fetch' && hRefuse.requests[1][0] === 'img' &&
+            hRefuse.jobs.length === 1 && imgAttrs[0].referrerPolicy === 'no-referrer' && !imgAttrs[0].crossOrigin, JSON.stringify(hRefuse.requests));
+
+        /* CV-07: real _lmSkinLooksEmpty rejects black/sparse for third-party, accepts black/sparse for official, keeps 100%-transparent empty rejected */
+        const leSrc = fn('_lmSkinLooksEmpty');
+        if (leSrc) {
+            const fillData = (rgba) => ({ getContext: () => ({ drawImage() { }, getImageData: () => ({ data: rgba }) }) });
+            const solidBlack = new Uint8ClampedArray(24 * 24 * 4);
+            for (let i = 0; i < solidBlack.length; i += 4) { solidBlack[i] = 0; solidBlack[i + 1] = 0; solidBlack[i + 2] = 0; solidBlack[i + 3] = 255; }
+            const sparse17 = new Uint8ClampedArray(24 * 24 * 4);
+            for (let p = 0; p < 17; p++) { sparse17[p * 4] = 220; sparse17[p * 4 + 3] = 255; }
+            const fullyTransparent = new Uint8ClampedArray(24 * 24 * 4);
+            let cur = solidBlack;
+            const ectx = { window: {}, document: { createElement: () => fillData(cur) } };
+            vm.createContext(ectx);
+            vm.runInContext(leSrc, ectx);
+            const blk3 = ectx._lmSkinLooksEmpty({}, false), blkOff = ectx._lmSkinLooksEmpty({}, true);
+            cur = sparse17;
+            const sp3 = ectx._lmSkinLooksEmpty({}, false), spOff = ectx._lmSkinLooksEmpty({}, true);
+            cur = fullyTransparent;
+            const trOff = ectx._lmSkinLooksEmpty({}, true);
+            check('#91 CV-07: dark/sparse drawings kept for official custom URLs while 100% transparent & third-party black/sparse still rejected',
+                blk3 === true && blkOff === false && sp3 === true && spOff === false && trOff === true,
+                JSON.stringify({ blk3, blkOff, sp3, spOff, trOff }));
+        }
+    }
+
     /* ---- nothing per call ---- */
     {
         const u = L + 'lowresskins/fungi_warlord.png';

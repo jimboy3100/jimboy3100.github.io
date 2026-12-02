@@ -151,12 +151,15 @@
         var m = AGAR_LIVE.exec(s);
         if (m) {
             var file = decodePath(m[2]);
-            var list = [s];
+            /* collapse empty trailing '?' only for validated official custom_skins PNG assets */
+            var cleanUrl = (/\/live\/custom_skins\//i.test(s) && /^skin_custom_[A-Za-z0-9_-]+\.png$/i.test(file) &&
+                s.charAt(s.length - 1) === '?' && s.indexOf('?') === s.length - 1) ? s.slice(0, -1) : s;
+            var list = [cleanUrl];
             if (/^skin_custom_/.test(file)) {
                 /* configs-web answers 403 for uploaded skins: they live on the custom-skin host */
                 var cdn = window.LM_CUSTOM_SKINS_CDN;
                 if (m[1].toLowerCase() === 'configs-web' && cdn) list.push(cdn + '/' + encodeURIComponent(file));
-                return entry(s, list, '', 'custom');
+                return entry(cleanUrl, list, '', 'custom');
             }
             if (/\.(png|jpe?g|webp)$/i.test(file)) {
                 var vc = pathCandidates(canonicalPath('vanillaskins/' + file));
@@ -218,13 +221,33 @@
     /* uploaded custom skins keep their id as is (official addCustomSkin: '%x' -> 'skin_x') */
     /** @param {unknown} id */
     function custom(id: unknown) {
-        var s = String(id || '').replace(/\.png(?:\?.*)?$/i, '');
+        var raw = String(id || '').replace(/\.png(?:\?.*)?$/i, '');
+        if (!raw || /[\/\\?#\s]|\.\./.test(raw) || raw === '%empty' || raw === 'skin_empty' || raw === 'empty') return '';
+        if (!(/^\d+$/.test(raw) || /custom/i.test(raw))) return '';
+        var s = raw;
         if (/^\d+$/.test(s)) s = 'skin_custom_' + s;
         else {
             if (s.charAt(0) === '%') s = 'skin_' + s.substring(1);
             if (s.indexOf('skin_custom') !== 0) s = 'skin_custom_' + s.replace(/^skin_/, '').replace(/^custom/, '').replace(/^_+/, '');
         }
+        if (!/^skin_custom_[A-Za-z0-9_-]+$/.test(s)) return '';
         return (window.LM_CUSTOM_SKINS_CDN || 'https://configs.agario.miniclippt.com/live/custom_skins') + '/' + s + '.png';
+    }
+    /** @param {unknown} id @returns {string} */
+    function officialCustomUrl(id: unknown): string {
+        return typeof id === 'string' && /^(?:%|skin_)custom_[A-Za-z0-9_-]+$/.test(id) ? custom(id) : '';
+    }
+    /** @param {unknown} u @returns {boolean} */
+    function isOfficialCustomUrl(u: unknown): boolean {
+        if (!u || typeof u !== 'string') return false;
+        if (typeof URL === 'function') {
+            try {
+                var p = new URL(u);
+                return p.protocol === 'https:' && p.hostname.toLowerCase() === 'configs.agario.miniclippt.com' &&
+                    /^\/live\/custom_skins\/skin_custom_[A-Za-z0-9_-]+\.png$/i.test(p.pathname);
+            } catch (e) { return false; }
+        }
+        return /^https:\/\/configs\.agario\.miniclippt\.com\/live\/custom_skins\/skin_custom_[A-Za-z0-9_-]+\.png(?:[?#].*)?$/i.test(u);
     }
     /*
      * What kind of skin identifier this is, without changing it:
@@ -239,6 +262,7 @@
         if (id === '%empty' || id === 'skin_empty' || id === 'empty') return 'empty';
         if (/^https?:\/\//i.test(id)) return VIDEO.test(id) ? 'video' : 'url';
         if (/^(data:image\/|blob:)/i.test(id)) return 'data';
+        if (/[\/\\?#\s]|\.\./.test(id)) return 'unknown';
         if (/^\d+$/.test(id) || /^(?:%|skin_)?custom/i.test(id)) return 'custom';
         if (/_level_\d+$/.test(id)) return 'level';
         map = map || window.VanillaSkinUrlMap;
@@ -337,6 +361,8 @@
         flag: flag,
         level: level,
         custom: custom,
+        officialCustomUrl: officialCustomUrl,
+        isOfficialCustomUrl: isOfficialCustomUrl,
         classify: classify,
         classifyName: classifyName,
         idUrl: idUrl,

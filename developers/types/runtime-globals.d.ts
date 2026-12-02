@@ -56,7 +56,8 @@ type LmBgPic = HTMLImageElement & { _src?: string; _failed?: boolean };
 interface LmSkinResolverStub extends LmSkinResolver {
     version: number;
     key(u: string): string;
-    next(): string; vanilla(): string; level(): string; flag(): string; custom(): string; idUrl(): string;
+    next(): string; vanilla(): string; level(): string; flag(): string; custom(): string; officialCustomUrl(): string; idUrl(): string;
+    isOfficialCustomUrl(): boolean;
     classify(): string;
 }
 

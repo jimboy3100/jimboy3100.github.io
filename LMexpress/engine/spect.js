@@ -4257,9 +4257,6 @@ class Spect {
                 } catch (e) {
                     name = rawName;
                 }
-                if (legendmod && legendmod.gameMode && legendmod.gameMode !== ":teams") {
-                    legendmod.vanillaskins(name, skin);
-                }
             }
             if (flags & 10) {
             }
@@ -4529,6 +4526,13 @@ class Spect {
             if (extendedFlags & 2) {
                 cell.isFriend = isFriend;
                 //console.log('FB friend cell in view', isFriend)
+            }
+            /* Align spectator registration with main (skin-only flags & 4 and name/combined updates):
+             * runs after all cell record fields are parsed, never on food/viruses/ejected mass or in :teams. */
+            if (!isVirus && !isFood && !isEjected && (skin || (flags & 8)) && legendmod && legendmod.gameMode && legendmod.gameMode !== ":teams") {
+                const regName = name || (cell._lmGen === this.connectionGeneration && (cell._lmSrvName || cell.targetNick)) || '';
+                const regColor = color || (cell._lmGen === this.connectionGeneration && (cell._lmRawColor || cell.color)) || null;
+                legendmod.vanillaskins(regName, skin, regColor);
             }
         }
         // var rmaxedX=rmaxedY=rminedX=rminedY=0
