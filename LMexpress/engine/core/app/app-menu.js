@@ -2592,6 +2592,7 @@
             this.statsHUD = /** @type {HTMLElement} setMenu added it to the page */ (document.getElementById("stats-hud"));
             this.activeParties = /** @type {HTMLElement} no file makes #active-parties: null here (displayParties would throw) */ (document.getElementById("active-parties"));
             this.top5pos = /** @type {HTMLElement} setMenu added it to the page */ (document.getElementById("top5-pos"));
+            this._lastTop5Html = '';
             this.top5totalMass = /** @type {HTMLElement} setMenu added it to the page */ (document.getElementById("top5-total-mass"));
             this.top5totalPlayers = /** @type {HTMLElement} setMenu added it to the page */ (document.getElementById("top5-total-players"));
             this.leaderboardPositionsHUD = document.getElementById("leaderboard-positions");

@@ -155,7 +155,7 @@ check('an empty team clears the list', W.top5pos.innerHTML === '' && W.top5total
 
 /* ---- displayTop5 source checks ---- */
 const top5Src = slice('        displayTop5() {\n            if (defaultmapsettings.top5skins', '        _lmTop5Write(');
-check('skin rows no longer look up #hudMainColor per row', (top5Src.match(/\$\('#hudMainColor'\)/g) || []).length === 1 && /if \(totalMass === undefined\)/.test(top5Src));
+check('skin rows use the effective theme without a picker lookup', !top5Src.includes("$('#hudMainColor')") && /if \(totalMass === undefined\)/.test(top5Src));
 check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(top5Src));
 
 /* ---- displayTop5 run (LB-R11): a teammate named in a fresh ghost list shows the ghost's sector;
@@ -167,7 +167,8 @@ check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(
     const ctx = vm.createContext({
         console, LM: null, ogario: { play: false }, defaultmapsettings: {}, lmTop5TempTeammates() {},
         _lmBlankSkins: {}, externalScriptMassBar: [], _lmThemeOv: false,
-        lmThemeEffective: () => ({ hudTextColor: '#fff', hudMainColor: '#fff' }), $: () => [{ value: '#fff' }]
+        LM_THEME_COLOR: /^(#[0-9a-f]{3,8}|rgba?\([0-9.,%\s]+\)|[a-z]+)$/i,
+        lmThemeEffective: () => ({ hudTextColor: '#fff', hudMainColor: '#fff' }), $: () => []
     });
     ctx.window = ctx;
     vm.runInContext(geCode, ctx);
@@ -186,6 +187,18 @@ check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(
         A.displayTop5();
         return A.html || '';
     };
+    run(true, 0);
+    A.top5[0].color = 'red" data-unexpected="1';
+    ctx.lmThemeEffective = () => ({ hudTextColor: 'red;display:none', hudMainColor: 'red" data-unexpected="2' });
+    A.displayTop5();
+    check('teamboard: invalid colour strings cannot inject attributes or declarations',
+        !A.html.includes('data-unexpected') && !A.html.includes('display:none') &&
+        A.html.includes('background-color: transparent') && A.html.includes('background-color:#01d9cc') &&
+        A.html.includes('color: #ffffff'));
+    A.top5[0].mass = 0;
+    A.displayTop5();
+    check('teamboard: zero mass does not produce NaN or Infinity CSS', A.html.includes('width: 0%') && !/NaN|Infinity/.test(A.html));
+    ctx.lmThemeEffective = () => ({ hudTextColor: '#fff', hudMainColor: '#fff' });
     check('displayTop5 run: lmGhostListExpired loaded from the source', typeof ctx.lmGhostListExpired === 'function' && ctx.LM_GHOST_LIST_MAX_AGE === 3000);
     [[false, 'text rows'], [true, 'skin rows']].forEach(([skins, name]) => {
         const fresh = run(skins, 0), old = run(skins, 10000);

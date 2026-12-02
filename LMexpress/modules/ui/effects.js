@@ -27,8 +27,37 @@
         if (L && L.load) L.load('rotatingMod', 'https://www.legendmod.ml/LMexpress/utils/rotating500images.js');
     }
 
+    /** @type {number[]} */
+    var effectTimers = [];
+    var effectGeneration = 0;
+
+    /** @param {string} sel */
+    function backgroundSnapshot(sel) {
+        var el = /** @type {HTMLElement | null} */ (document.querySelector(sel));
+        return el ? { el: el, image: el.style.backgroundImage, opacity: el.style.opacity } : null;
+    }
+    /** @param {string} sel @param {ReturnType<typeof backgroundSnapshot>} snapshot */
+    function ownsBackground(sel, snapshot) {
+        return snapshot && document.querySelector(sel) === snapshot.el &&
+            snapshot.el.style.backgroundImage === snapshot.image;
+    }
+
     /** Trigger temporary troll audio + GIF overlays and restore HUD backgrounds afterwards. */
     function settrolling() {
+        effectTimers.forEach(function (id) { clearTimeout(id); });
+        effectTimers = [];
+        var generation = ++effectGeneration;
+        /** @param {() => void} fn @param {number} delay */
+        function later(fn, delay) {
+            var id = setTimeout(function () {
+                if (effectGeneration !== generation) return;
+                var index = effectTimers.indexOf(id);
+                if (index < 0) return;
+                effectTimers.splice(index, 1);
+                fn();
+            }, delay);
+            effectTimers.push(id);
+        }
         try {
             var _lmTrollAudio = new Audio('https://www.legendmod.ml/LMexpress/assets/icons/troll1.mp3');
             var _lmTp = _lmTrollAudio.play();
@@ -39,21 +68,37 @@
         $('#minimap-hud').css('background-image', 'url(" https://www.legendmod.ml/LMexpress/assets/icons/icoeucid.gif ")').css({ opacity: 1 });
         $('#leaderboard-hud').css('background-image', 'url(" https://media.giphy.com/media/VSuWfl1qCiRsk/giphy.gif ")').css({ opacity: 0.8 });
 
-        setTimeout(function () {
-            $('#canvas').css('background-image', 'url(" https://media.giphy.com/media/aw9WgvgNd1bQk/giphy.gif ")').css({ opacity: 0.8 });
+        var canvas = backgroundSnapshot('#canvas');
+        var leaderboard = backgroundSnapshot('#leaderboard-hud');
+        var minimap = backgroundSnapshot('#minimap-hud');
+
+        later(function () {
+            if (!ownsBackground('#canvas', canvas)) return;
+            $('#canvas').css('background-image', 'url(" https://media.giphy.com/media/aw9WgvgNd1bQk/giphy.gif ")');
+            if (canvas) canvas.image = canvas.el.style.backgroundImage;
         }, 4000);
 
-        setTimeout(function () {
-            var restoreBg = window.canvasbimg || ' ';
-            $('#canvas').css('background-image', 'url("' + restoreBg + '")').css({ opacity: 1 });
-            if (typeof window.lmHudBgImage === 'function' && typeof window.lmHudBgSaved === 'function') {
+        later(function () {
+            if (canvas && ownsBackground('#canvas', canvas)) {
+                var css = typeof _lmCssUrl === 'function' ? _lmCssUrl(window.canvasbimg) : 'none';
+                var opacity = canvas.el.style.opacity;
+                $('#canvas').css({ 'background-image': css === 'none' ? '' : css,
+                    opacity: opacity !== canvas.opacity ? opacity : (css === 'none' ? '' : 1) });
+            }
+            if (leaderboard && ownsBackground('#leaderboard-hud', leaderboard) &&
+                typeof window.lmHudBgImage === 'function' && typeof window.lmHudBgSaved === 'function') {
+                var opacity = leaderboard.el.style.opacity;
                 window.lmHudBgImage('#leaderboard-hud', window.lmHudBgSaved('leadbimg'));
+                if (opacity !== leaderboard.opacity) leaderboard.el.style.opacity = opacity;
             }
         }, 8000);
 
-        setTimeout(function () {
-            if (typeof window.lmHudBgImage === 'function' && typeof window.lmHudBgSaved === 'function') {
+        later(function () {
+            if (minimap && ownsBackground('#minimap-hud', minimap) &&
+                typeof window.lmHudBgImage === 'function' && typeof window.lmHudBgSaved === 'function') {
+                var opacity = minimap.el.style.opacity;
                 window.lmHudBgImage('#minimap-hud', window.lmHudBgSaved('minimapbckimg'));
+                if (opacity !== minimap.opacity) minimap.el.style.opacity = opacity;
             }
         }, 27000);
     }

@@ -351,5 +351,70 @@ check('workshop: every default it takes is kept exactly', Object.keys(TD).every(
     check('HUD background: invalid URL does not allocate an image probe', probes.at(-1) === last);
 }
 
+/* Identical stylesheets must not be rewritten. Theme notifications still
+ * propagate other values that may not be represented in this stylesheet. */
+{
+    let writes = 0, notices = 0, creates = 0, value = '';
+    const style = { appendTo() { creates++; return this; }, text(v) { if (arguments.length === 0) return value; writes++; value = v; return this; } };
+    const x = { $: () => style, lmThemeChanged: () => notices++ };
+    x.window = x;
+    vm.createContext(x);
+    const settings = vm.runInContext('({' + cut('        addCustomCSS(name, css) {', '        /** @param {string} id @param {string} name @param {Record<string, { readonly name: string }>} options') + '})', x);
+    settings.addCustomCSS('hudCSS', '.hud{color:red}');
+    settings.addCustomCSS('hudCSS', '.hud{color:red}');
+    check('theme CSS: equal text skips stylesheet mutation but preserves change notification', writes === 1 && notices === 2 && creates === 1);
+    settings.addCustomCSS('hudCSS', '.hud{color:blue}');
+    check('theme CSS: changed text is applied to the existing stylesheet', writes === 2 && notices === 3 && creates === 1 && value.includes('blue'));
+    value = 'external change';
+    settings.addCustomCSS('hudCSS', '.hud{color:blue}');
+    check('theme CSS: external modification is repaired rather than trusting a cached value', writes === 3 && value.includes('blue'));
+}
+
+/* Temporary visual cleanup: never restore over a newer background or element. */
+{
+    const elements = {}, callbacks = new Map(), pending = new Map(), restored = [];
+    let seq = 0;
+    for (const sel of ['#canvas', '#leaderboard-hud', '#minimap-hud']) elements[sel] = { style: { backgroundImage: '', opacity: '' } };
+    const x = {
+        document: { querySelector: sel => elements[sel] || null },
+        Audio: function () { this.play = () => Promise.resolve(); },
+        setTimeout: (fn, delay) => { pending.set(++seq, delay); callbacks.set(seq, fn); return seq; },
+        clearTimeout: id => pending.delete(id),
+        canvasbimg: '',
+        _lmCssUrl: ctx._lmCssUrl,
+        lmHudBgSaved: () => '/saved.png',
+        lmHudBgImage: (sel, url) => { restored.push(sel); elements[sel].style.backgroundImage = url; elements[sel].style.opacity = '0.8'; },
+        $: sel => ({ css(k, v) {
+            const values = typeof k === 'string' ? {[k]:v} : k;
+            for (const name of Object.keys(values)) elements[sel].style[name === 'background-image' ? 'backgroundImage' : name] = String(values[name]);
+            return this;
+        } })
+    };
+    x.window = x;
+    vm.createContext(x);
+    vm.runInContext(_lmReadSource('LMexpress/modules/ui/effects.js'), x);
+    const fire = id => { pending.delete(id); callbacks.get(id)(); };
+    x.settrolling();
+    const old = [...pending.keys()];
+    x.settrolling();
+    const current = [...pending.keys()];
+    old.forEach(fire);
+    check('visual cleanup: superseded effect callbacks cannot alter or restore current backgrounds',
+        current.length === 3 && pending.size === 3 && restored.length === 0);
+    elements['#canvas'].style.backgroundImage = 'new-canvas.png';
+    elements['#leaderboard-hud'] = { style: { backgroundImage: 'new-element.png', opacity: '1' } };
+    elements['#minimap-hud'].style.opacity = '0.4';
+    current.forEach(fire);
+    check('visual cleanup: newer canvas background and replacement HUD are preserved',
+        elements['#canvas'].style.backgroundImage === 'new-canvas.png' && elements['#leaderboard-hud'].style.backgroundImage === 'new-element.png');
+    check('visual cleanup: original minimap image removed but newer opacity preserved',
+        restored.join(',') === '#minimap-hud' && elements['#minimap-hud'].style.backgroundImage === '/saved.png' && elements['#minimap-hud'].style.opacity === '0.4');
+    x.settrolling();
+    const next = [...pending.keys()];
+    next.forEach(fire);
+    check('visual cleanup: empty saved canvas background clears image and opacity',
+        elements['#canvas'].style.backgroundImage === '' && elements['#canvas'].style.opacity === '' && pending.size === 0);
+}
+
 console.log(fail ? fail + ' theme settings check(s) FAILED' : 'all theme settings checks passed');
 process.exit(fail ? 1 : 0);

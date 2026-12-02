@@ -2067,7 +2067,7 @@
                     var e = 0;
                     var s = this.top5.length;
                     var o = 0;
-                    var totalMass, barColor;
+                    var totalMass, barColor, textColor;
                     for (; o < s; o++) {
                         e = e + this.top5[o].mass;
                         if (!(o >= defaultmapsettings.teamboardlimit && this.top5[o].mass > 1)) {
@@ -2093,7 +2093,8 @@
                             } else {
                                 teamboardImgSrc = isValidSkinUrl ? skinUrl : "https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif";
                             }
-                            t = t + ('<li><a href="#" id="pos-skin" class="set-target" data-user-id="' + this.escapeHTML(p.id) + '" style="background-color: ' + p.color +
+                            var rowColor = typeof p.color === 'string' && LM_THEME_COLOR.test(p.color) ? p.color : 'transparent';
+                            t = t + ('<li><a href="#" id="pos-skin" class="set-target" data-user-id="' + this.escapeHTML(p.id) + '" style="background-color: ' + this.escapeHTML(rowColor) +
                                 '; width: 30px; height:30px; display: inline-block;"><span style="position: absolute; margin-left: 2px; margin-top: 2px; width: 26px; height:26px; display: inline-block;" alt=""><img src="' + this.escapeHTML(teamboardImgSrc) + '" style="width: 26px; height: 26px; border-radius: 50%; object-fit: cover;" alt=""/></span></a><div style="margin-top: -30px; margin-left: 32px;">');
                             // t = t + ('<div><img src=' + teamboardskin.src + 'class="player-skin" style="border: solid 3px' + this.top5[o].color + '">' + '</a><div style="margin-top: -30px; margin-left: 32px;">');
 
@@ -2146,14 +2147,16 @@
                             if (totalMass === undefined) {
                                 totalMass = this.top5.map(top5 => top5.mass).reduce((accumulator, playerMass) => accumulator + playerMass);
                                 /* the HUD colour as shown (an expansion's while it is on) */
-                                barColor = _lmThemeOv ? lmThemeEffective().hudMainColor : $('#hudMainColor')[0].value;
+                                var hudTheme = lmThemeEffective();
+                                barColor = typeof hudTheme.hudMainColor === 'string' && LM_THEME_COLOR.test(hudTheme.hudMainColor) ? hudTheme.hudMainColor : '#01d9cc';
+                                textColor = typeof hudTheme.hudTextColor === 'string' && LM_THEME_COLOR.test(hudTheme.hudTextColor) ? hudTheme.hudTextColor : '#ffffff';
                             }
 
                             t += (`<span class="top5-mass-color">
                                         [` + this.shortMassFormat(this.top5[o].mass) + `]
-                                        <div style="color: ` + lmThemeEffective().hudTextColor + `; display: inline-block">` + playersNickName + `</div>
+                                        <div style="color: ` + this.escapeHTML(textColor) + `; display: inline-block">` + playersNickName + `</div>
                                         <div class="top5-mass-bar-container">
-                                            <div class="top5-mass-bar" style="width: ` + this.top5[o].mass / totalMass * 100 + `%; background-color:` + barColor + `"></div>
+                                            <div class="top5-mass-bar" style="width: ` + (Number.isFinite(totalMass) && totalMass > 0 && Number.isFinite(p.mass) ? p.mass / totalMass * 100 : 0) + `%; background-color:` + this.escapeHTML(barColor) + `"></div>
                                         </div>
                                         </span>
                                     </div>`);

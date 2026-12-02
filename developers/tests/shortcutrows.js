@@ -45,6 +45,10 @@ const node = (sel) => {
     if (sel && typeof sel === 'object' && els[sel.sel] === sel) return sel; /* $(this) */
     if (els[sel]) return els[sel];
     const e = els[sel] = { sel, shown: null, cssv: {}, v: '', handlers: [], length: 1, removed: false, attrs: {}, ev: {}, 0: { style: { setProperty() { } } } };
+    Object.defineProperties(e[0].style, {
+        backgroundImage: { get: () => e.cssv['background-image'] || '', set: v => { e.cssv['background-image'] = v; } },
+        opacity: { get: () => String(e.cssv.opacity ?? ''), set: v => { e.cssv.opacity = v; } }
+    });
     e.show = () => { e.shown = true; return e; };
     e.hide = () => { e.shown = false; return e; };
     e.css = (k, v) => { if (typeof k === 'object') { Object.assign(e.cssv, k); return e; } if (v === undefined) return e.cssv[k]; e.cssv[k] = v; return e; };
@@ -67,7 +71,8 @@ const ctx = {
     console: { log() { }, warn() { } }, encodeURIComponent, decodeURIComponent, RegExp, String,
     $: node, toastr: { info: toast('info'), warning: toast('warning'), success: toast('success') },
     application: { lastSentClanTag: 'LM', sendChatMessage: (op, text) => sent.push([op, text]) },
-    document: { getElementById: (id) => ({ value: node('#' + id).v }) },
+    document: { getElementById: (id) => ({ value: node('#' + id).v }),
+        querySelector: sel => node(sel)[0] },
     KeyEvent: { simulate: (k) => typed.push(node('#message').v) },
     setTimeout: (f) => { f(); return 1; }, clearTimeout() { },
     newsubmit: () => { submits++; }, lmHudBgImage() { }, lmHudBgSaved: () => '', canvasbimg: '',
@@ -130,8 +135,11 @@ check('NamePerm accepted: the nick becomes the sender\'s and Play is pressed', n
 t0 = toasts.length;
 ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=dTroll2&?do=', 'Bob', node('m3'), true);
 let err = '';
+const effectRunNow = ctx.setTimeout; let fixtureEffectTimers = 0;
+ctx.setTimeout = () => ++fixtureEffectTimers;
 try { toasts[t0].el.find('.btn.btn-sm.btn-primary.btn-play.btn-do-troll').click(); } catch (e) { err = e.message; }
-check('Troll on Death accepted: troll sound and backgrounds, no playSound needed', !err && audio.length === 1 && /troll1\.mp3$/.test(audio[0]) && /giphy/.test(node('#leaderboard-hud').cssv['background-image'] || ''), err || audio.join());
+finally { ctx.setTimeout = effectRunNow; }
+check('Troll on Death accepted: troll sound and backgrounds, no playSound needed', !err && fixtureEffectTimers === 3 && audio.length === 1 && /troll1\.mp3$/.test(audio[0]) && /giphy/.test(node('#leaderboard-hud').cssv['background-image'] || ''), err || audio.join());
 node('#message-box').cssv.display = 'none'; node('#clantag').v = 'LM'; submits = 0;
 ctx.MsgCommands1('Legend.Mod&?player=Bob&?com=Hello&?do=', 'Bob', node('m4'), true);
 check('Hello: renamed to Hello Team, then the own nick back, Play pressed twice', node('#nick').v === 'Bob' && submits === 2, node('#nick').v + ' ' + submits);

@@ -1020,7 +1020,7 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
         const on = bar;
         ctx.lmThemeOverride('a', null);
         ctx.__hud.setHudColors();
-        check('theme: team top 5 bars repainted in the HUD colour as shown, the picker\'s once cleared', on === '#a12b30' && bar === '#0f0', on + ',' + bar);
+        check('theme: team top 5 bars use effective theme even with a stale picker', on === '#a12b30' && bar === ctx.defaultSettings.hudMainColor && bar !== '#0f0', on + ',' + bar);
     }
 
     /* ═══ six players with Full Map: the core's own lifecycle (lmMbPlayers, lmMbPlayerEvent,

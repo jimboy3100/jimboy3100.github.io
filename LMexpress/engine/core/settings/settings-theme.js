@@ -120,7 +120,7 @@
             }
             /* text, not html: the CSS is built from (importable) theme values, and jQuery's html()
              * falls back to append() for strings containing <script/<style, which runs the scripts. */
-            this[name].text(css);
+            if (this[name].text() !== css) this[name].text(css);
             /* a menu / HUD theme setter: open Legend pages get the new theme (LMexpress.js, debounced) */
             if (typeof window.lmThemeChanged === 'function' && /^(menu\w*CSS|lmWinCSS|hudCSS|hudFontVarCSS|hudScaleVarCSS)$/.test(name)) window.lmThemeChanged();
         },
