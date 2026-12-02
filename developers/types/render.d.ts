@@ -28,7 +28,10 @@ interface LmPixiCtx2D extends CanvasRenderingContext2D {
     _lmDangerRect?: (x: number, y: number, r: number, minX: number, minY: number, w: number, h: number, color: string, alpha: number) => void;
     _lmBorderShadow?: (x0: number, y0: number, x1: number, y1: number) => boolean;
     _lmGhostFill?: () => boolean;
-    _lmRemovedBody?: (x: number, y: number, r: number, color: string, fallbackGradient: boolean) => boolean;
+    _lmRemovedBody?: (x: number, y: number, r: number, color: string, fallbackGradient: boolean, cell?: LmCell) => boolean;
+    _lmRemovedSkinLook?: (cell: LmCell) => { key: string | null; node: LmSkinPic | null; fallback: boolean } | null;
+    _lmRemovedSkinDraw?: (cell: LmCell, node: LmSkinPic, x: number, y: number, r: number) => boolean;
+    _lmRemovedDone?: () => void;
 }
 /* A cell (LmCell): core.d.ts and the constructor of engine/core/world/cell-model.js */
 /* a compareCells cache record (LM.biggerCellsCache ...: { x, y, targetX, targetY, size } of its cell,

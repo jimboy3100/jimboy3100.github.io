@@ -195,7 +195,7 @@ function cellMethod(name) {
     }
     return block(src, at);
 }
-const CELL_METHODS = ['draw', 'tick', 'paint', 'drawChat', 'lmChatLine', 'lmChatBubble', 'drawMass', 'drawMerge', 'drawSpecialSkin', 'drawImageSpecialSkin', 'layoutNick', 'drawNick', 'lmLabels', 'lmFbBadge',
+const CELL_METHODS = ['draw', 'tick', 'paint', 'lmPaintNormalSkinKey', 'drawChat', 'lmChatLine', 'lmChatBubble', 'drawMass', 'drawMerge', 'drawSpecialSkin', 'drawImageSpecialSkin', 'layoutNick', 'drawNick', 'lmLabels', 'lmFbBadge',
     'setNick', 'setMass', 'setDrawing', 'setDrawingScale', 'setScale', 'setFontSize', 'setStrokeSize'];
 const haveMethods = CELL_METHODS.filter((n) => cellMethod(n));
 const frameA = src.indexOf('/* whether this frame was drawn by WebGL (the pie overlay below, the benches) */');
@@ -2610,7 +2610,9 @@ if (rm) {
     const rmFor = src.indexOf('for (var i = LM.removedCells.length - 1; i >= 0; i--) {', rmA);
     check('removed cells: renderFrame has the removedCells pass', rmA > 0 && rmFor > rmA);
     if (rmA > 0 && rmFor > rmA) {
-        const runRemoved = new Function('LM', src.slice(rmA, rmFor) + block(src, rmFor));
+        const doneAt = src.indexOf('if (_removedCtx !== this.ctx)', rmFor);
+        const runRemoved = new Function('LM', src.slice(rmA, rmFor) + block(src, rmFor) +
+            (doneAt >= 0 ? '\n' + block(src, doneAt) : ''));
         class BodyCtx extends RecCtx { constructor(c) { super(c); this.fills = 0; } fill() { this.fills++; } }
         const bc = new BodyCtx(recCv);
         const keepDeformed = R.drawLegendWorldDeformedCanvasCell, keepCtx = R.ctx;
@@ -2681,6 +2683,75 @@ if (rm) {
                         JSON.stringify({stable,nativeOk,fallbackOk,emitted,draws:bc.calls.length,rows:list.map(c=>[c._moves,c.redrawed,c.alpha,c.size])}));
                 };
                 exercise(false,false); exercise(false,true); exercise(true,false);
+                /* F3: actual Cell.paint consumes the planned key/bitmap instead of looking it up
+                 * again. The software Canvas2D oracle and GPU sink see the same draw order/alpha. */
+                const saved={app:window.application,key:application.customSkinKey,get:application.getCachedSkin,
+                    sprite:R._lmPixiFxSprite,clean:R._lmMkClean,body:native._lmRemovedBody};
+                const pic=img('fadeSkin',256,256);pic._lmCircle=true;
+                const keys=[],order=[];
+                let gets=0;
+                native.L={spriteN:0};
+                native._lmRemovedDone=function(){if(this._removedLooks)this._removedLooks.clear();this._removedShadow=null;};
+                native._lmRemovedSkinLook=function(c){const p=this._removedLooks&&this._removedLooks.get(c);return p&&p.skinPrepared?p:null;};
+                native._lmRemovedBody=function(x,y,r,color,fallback,c){
+                    const look=this._removedLooks&&this._removedLooks.get(c);
+                    order.push({kind:'body',color,r,x,y,a:this.globalAlpha,texture:look&&look.bodySprite&&look.bodySprite.src,
+                        shadow:this.shadowBlur,ox:this.shadowOffsetX,oy:this.shadowOffsetY});return true;
+                };
+                native._lmRemovedSkinDraw=function(c,node,x,y,r){
+                    const look=this._lmRemovedSkinLook(c);
+                    if(!look||look.node!==node||!look.skinSprite)return false;
+                    order.push({kind:'skin',node,r,x,y,a:this.globalAlpha,shadow:this.shadowBlur});return true;
+                };
+                try {
+                    window.application=application;
+                    application.customSkinKey=function(nick,color,skin,only,own){keys.push([nick,color,skin,own]);return 'skin';};
+                    application.getCachedSkin=function(){gets++;return pic;};
+                    R._lmMkClean=()=>true;
+                    R._lmPixiFxSprite=(ly,source)=>{R._lmPixi.bigTex=R._lmPixi.bigTex||new Map();
+                        R._lmPixi.bigTex.set(source,{at:0,tex:{}});return {src:source,slot:ly.spriteN++};};
+                    const makeF3=(large,mixed)=>{
+                        const rows=[[large?400:96,'Enemy','#ff3030'],[80,'Enemy2','#00bbff']];
+                        return rows.map((d,i)=>{
+                            const c=makeCell({x:10*i,y:8,size:d[0],startX:10*i,startY:8,targetX:10*i+20,targetY:18,
+                                startSize:d[0],targetSize:0,targetNick:d[1],color:d[2],removed:true,alpha:0,
+                                updateTime:LM.time-60,_removedIdx:i,_webglRendered:true,_webglCellIdx:i,_webglZ:.5,
+                                _lmFadeLook:i===0?{targetNick:'Captured',color:'#abcdef',skin:'profileSkin',isPlayerCell:true,bodyColor:'#ff3030'}:null,
+                                isPlayerCell: mixed && i===1});
+                            c._moves=0;c.moveCell=function(){this._moves++;return moveReal.call(this);};
+                            c._lmFadeDone=()=>false;c._lmDropRemoved=()=>{};return c;
+                        });
+                    };
+                    const f3=(large,shadows,mixed)=>{
+                        setSettings({map:{customSkins:true,vanillaSkins:false,ownVanillaSkin:false,
+                            FBTracking:false,videoSkins:false,cellContours:false,showCellShadows:shadows,multiBoxShadow:false,
+                            transparentCells:true,transparentSkins:true,teammatesInd:false,oppColors:false,animation:120,suckAnimation:false},
+                            set:{cellsAlpha:.6,skinsAlpha:.7,cellShadowColor:'#112233',cellShadowBlur:20,cellShadowOffsetX:13,cellShadowOffsetY:-7}});
+                        keys.length=0;gets=0;order.length=0;bc.calls.length=0;native.calls.length=0;
+                        native.globalAlpha=bc.globalAlpha=1;
+                        native.shadowBlur=bc.shadowBlur=0;native.shadowOffsetX=bc.shadowOffsetX=0;native.shadowOffsetY=bc.shadowOffsetY=0;
+                        const list=makeF3(large,mixed);LM.removedCells=list;
+                        runRemoved.call(R,LM);
+                        const stable=list.every(c=>c._moves===1&&c.redrawed===1&&c.alpha===.5&&!c._webglRendered&&!c._lmDrawNoText);
+                        const orderOk=order.length===4&&order.map(e=>e.kind).join()==='body,skin,body,skin'&&
+                            order[0].color==='#00bbff'&&order[2].color==='#ff3030'&&order[1].node===pic&&order[3].node===pic&&
+                            order.every((e,i)=>Math.abs(e.a-(i%2?.35:.3))<1e-9)&&
+                            (!shadows||order[0].shadow===20&&order[2].shadow===20&&order[0].ox===13&&order[1].shadow===0&&order[3].shadow===0)&&
+                            (!large||order[2].texture===bodyA);
+                        const lookupOk=keys.length===2&&gets===2&&keys.some(k=>k[0]==='Captured'&&k[1]==='#abcdef'&&k[2]==='profileSkin'&&k[3]===true);
+                        const fallbackOk=order.length===0&&bc.calls.length===4&&bc.calls.every((e,i)=>e.im===[bodyB,pic,bodyA,pic][i]);
+                        check('removed F3 real pass: '+(mixed?'mixed fallback':large?'large body/skin':shadows?'shadow/skin':'skin')+
+                            ' one authoritative lookup, movement and ordered independent alphas',
+                            stable&&lookupOk&&(mixed?fallbackOk:orderOk&&bc.calls.length===0&&native.calls.length===0)&&
+                            (!native._removedLooks||native._removedLooks.size===0),
+                            JSON.stringify({stable,lookupOk,orderOk,fallbackOk,keys,gets,order,canvas:bc.calls.length,remaining:native._removedLooks&&native._removedLooks.size}));
+                    };
+                    f3(false,false,false);f3(true,false,false);f3(false,true,false);f3(false,false,true);
+                } finally {
+                    window.application=saved.app;application.customSkinKey=saved.key;application.getCachedSkin=saved.get;
+                    R._lmPixiFxSprite=saved.sprite;R._lmMkClean=saved.clean;native._lmRemovedBody=saved.body;
+                    native._lmRemovedDone();
+                }
             } finally {
                 R._lmPixiIdentityCtx=previous.identity;R._lmPixi=previous.pixi;R.scale=previous.scale;R.canvasWidth=previous.width;
                 LM.time=previous.time;LM.removedCells=previous.list;

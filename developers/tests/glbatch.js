@@ -276,6 +276,7 @@ function pageLib() {
             playSound: function () { } };
         var win = { navigator: { deviceMemory: 8 }, devicePixelRatio: 1 };
         win.legendmod = LM;
+        win.application = application;
         win.multiboxPlayerEnabled = 0;
         win.fullSpectator = false;
         win.clientProfiler = null;
@@ -2082,7 +2083,7 @@ function pageLib() {
             C.R._textCtx = C.R._textCanvas.getContext('2d');
             x2.setTransform(s2, 0, 0, s2, W / 2 - C.R.camX * s2, H / 2 - C.R.camY * s2);
             C.R.ctx = x2;
-            scene(x2, C.R, C.env.LM, '2d');
+            scene(x2, C.R, C.env.LM, '2d', C.env.application);
             C.R.ctx = null;
             var id2 = x2.getImageData(0, 0, W, H).data, pc = new Uint8Array(W * H * 4);
             for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) {
@@ -2106,7 +2107,7 @@ function pageLib() {
                     Rb.ctx.setTransform(1,0,0,1,0,0); Rb.ctx.clearRect(0,0,W,H);
                     Rb.ctx.setTransform(s2,0,0,s2,W/2-Rb.camX*s2,H/2-Rb.camY*s2);
                 }
-                try { scene(c, Rb, B.env.LM, 'pixi'); } finally { Rb.ctx = prevCtx; }
+                try { scene(c, Rb, B.env.LM, 'pixi', B.env.application); } finally { Rb.ctx = prevCtx; }
                 Rb._lmPixiFxClose();
                 if (P.rawGl) { P.renderer.resetState(); P.rawGl = false; }
                 Rb._lmPixiPresent();
@@ -2693,6 +2694,59 @@ async function main() {
                         }
                         target.globalAlpha=1;
                     }
+                })),
+                ...[
+                    {name:'large raster body', scale:1, large:true, blur:-1},
+                    {name:'large raster body zoom 0.5', scale:.5, large:true, blur:-1},
+                    {name:'cached skin overlap', scale:1, skin:true, blur:-1},
+                    {name:'cached skin and large body overlap', scale:.65, skin:true, large:true, blur:-1},
+                    {name:'hard offset shadow', scale:1, blur:0},
+                    {name:'soft offset shadow 5', scale:.5, blur:5},
+                    {name:'soft offset shadow 15', scale:1, blur:15},
+                    {name:'skin and shadow', scale:1, skin:true, blur:15},
+                    {name:'default blur 20', scale:1, blur:20},
+                    {name:'small partial-alpha disc blur 20', scale:1, blur:20, small:true, alpha:true}
+                ].map(q => ({
+                    name:'native removed F3 '+q.name, scale:q.scale, layer:3, litMin:8, route:true,
+                    map:{customSkins:!!q.skin,vanillaSkins:false,ownVanillaSkin:false,
+                        showCellShadows:q.blur>=0,multiBoxShadow:false,cellContours:false,teammatesInd:false,oppColors:false,FBTracking:false,videoSkins:false},
+                    settings:{cellShadowColor:'rgba(15,35,90,0.65)',cellShadowBlur:Math.max(0,q.blur),cellShadowOffsetX:13,cellShadowOffsetY:-7},
+                    sceneSrc: 'function(ctx,R,LM,kind,app){return (' + function(ctx,R,LM,kind,app,q) {
+                        R.cellsColored={};
+                        var s=R.scale, rows=[[-65,-25,q.large?230:q.small?12:95,.78,q.alpha?'#ff303080':'#ff3030'],[25,10,q.small?5:75,.5,'#00bbff'],[55,30,q.small?2:30,.25,'#f53070']];
+                        var skin=document.createElement('canvas');skin.width=skin.height=256;skin._lmCircle=true;
+                        var k=skin.getContext('2d');k.beginPath();k.arc(128,128,128,0,Math.PI*2);k.clip();
+                        k.fillStyle='rgba(240,190,20,.75)';k.fillRect(0,0,256,256);
+                        k.fillStyle='#1530f0';k.fillRect(0,0,128,96);
+                        k.fillStyle='#30ff90';k.fillRect(140,90,70,130);
+                        var cells=rows.map(function(d,i){return {x:d[0]/s,y:d[1]/s,size:d[2]/s,targetSize:0,removed:true,nick:'',
+                            targetNick:q.skin?'Enemy'+i:'',color:d[4],lmPaintNormalSkinKey:function(){return 'static-skin';}};});
+                        // The renderer factory keeps its page globals in a closure: pass a cached skin
+                        // through the actual preflight's existing window.application object.
+                        if(kind==='pixi'&&q.skin) app.getCachedSkin=function(){return skin;};
+                        var target=kind==='pixi'?R._lmPixiRemovedCtx(cells):ctx;
+                        if(!target)throw new Error('F3 rejected');
+                        for(var i=cells.length-1;i>=0;i--){
+                            var c=cells[i],fade=rows[i][3];
+                            target.save();target.globalAlpha=fade*.6;
+                            if(q.blur>=0){target.shadowColor='rgba(15,35,90,0.65)';target.shadowBlur=q.blur;target.shadowOffsetX=13;target.shadowOffsetY=-7;}
+                            if(kind==='pixi'){
+                                if(!target._lmRemovedBody(c.x,c.y,c.size,c.color,false,c))throw new Error('F3 body veto');
+                            } else {
+                                if(!R.cellsColored[c.color])R.preDrawCellsColors(c.color);
+                                target.drawImage(R.cellsColored[c.color],c.x-c.size,c.y-c.size,c.size*2,c.size*2);
+                            }
+                            target.shadowColor='transparent';target.shadowBlur=0;target.shadowOffsetX=target.shadowOffsetY=0;
+                            if(q.skin){
+                                target.globalAlpha=fade*.7;
+                                if(kind==='pixi'){
+                                    if(!target._lmRemovedSkinDraw(c,skin,c.x,c.y,c.size))throw new Error('F3 skin veto');
+                                }else target.drawImage(skin,c.x-c.size,c.y-c.size,c.size*2,c.size*2);
+                            }
+                            target.restore();
+                        }
+                        if(kind==='pixi')target._lmRemovedDone();
+                    }.toString() + ')(ctx,R,LM,kind,app,'+JSON.stringify(q)+');}'
                 })),
                 { name: 'map border corner with glow (_lmGlslBorderShadow vs Canvas2D)', scale: 0.6, camX: 6600, camY: 6700, layer: 1, litMin: 8, map: { borderGlow: true }, scene: function (ctx, R, LM, kind) {
                     var bCtx = kind === 'pixi' ? R._lmPixiBorderCtx(-7081, -7081, 7081, 7081, '#ff3030', 20) : ctx;

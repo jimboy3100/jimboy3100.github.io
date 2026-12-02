@@ -556,6 +556,8 @@
                 P.bigTex.clear();
                 P.bigTex = null;
             }
+            if (P.removedTex) P.removedTex.clear();
+            P.removedTex = null; P.removedTexBytes = 0;
             try { if (P.stage) P.stage.destroy({ children: true }); } catch (e1) { }
             P.stage = null;
             try { if (P.renderer) P.renderer.destroy(); } catch (e2) { }

@@ -1362,6 +1362,11 @@
                         catch (eCleanup) { }
                     }
                 }
+                if (_removedCtx !== this.ctx) {
+                    var _pxRemovedDone = _removedCtx._lmRemovedDone;
+                    if (_pxRemovedDone)
+                        _pxRemovedDone.call(_removedCtx);
+                }
                 /*
                  * ═══════════════════════════════════════════════════════════
                  * ACTIVE CELL COMPACTION

@@ -1463,9 +1463,12 @@ now = load(); G = groups();
     const fn=n=>{const a=src.indexOf('\nfunction '+n+'(');if(a<0)throw Error(n);return src.slice(a+1,src.indexOf('\n}\n',a)+3);};
     vm.runInContext(['lmMbUnitValid','lmOwnColorPlaying','lmOwnBodyColor'].map(fn).join('\n'),g);
     const saved=g.window.spects;
-    /* The same selection expressions used by cell.paint, before texture lookup. */
-    const look=src.match(/var _lmLk = [^;]+;/)[0], key=src.match(/var _lmOwnKey = [^;]+;/)[0], body=src.match(/var _lmBodyColor = [^;]+;/)[0];
-    const paintLook=vm.runInContext('(function(application){'+look+key+body+'return {key:_lmOwnKey,body:_lmBodyColor};})',g);
+    /* Execute the shared skin identity method now called by cell.paint and native fade
+     * preflight, rather than duplicating its old inline selection expression. */
+    const method=src.match(/this\.lmPaintNormalSkinKey = [^]*?(function \(\) \{[^]*?\n            \}),/);
+    if(!method)throw Error('lmPaintNormalSkinKey not found');
+    const body=src.match(/var _lmBodyColor = [^;]+;/)[0];
+    const paintLook=vm.runInContext('(function(application){var normal=('+method[1]+').call(this);'+body+'return {key:normal,body:_lmBodyColor};})',g);
     for(const mode of ['valid','old-generation','removed-owner']){
         LM.cells=[];LM.removedCells=[];LM.indexedCells={};LM.playerCellsMulti=[];
         LM.mapMinX=LM.mapMinY=-7071;LM.mapMaxX=LM.mapMaxY=7071;

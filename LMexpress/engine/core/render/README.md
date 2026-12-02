@@ -133,14 +133,20 @@ and is removed.
   succeeds. Standard rectangular and undeformed circular border glow (blur up to 15) is native;
   wider or deformed glow retains the original Canvas2D path. Overlapping ghost discs use one GPU
   union mask and separable blur; an allocation/size rejection finishes the already reconciled ghost
-  pass on Canvas2D, preserving skin and label order. Ordinary solid removed-cell fades, including
-  larger unskinned named cells, have a native route
-  within the original cached-disc physical radius (128px). With skins enabled only guaranteed tiny
-  unnamed fades take it. Food and ejected mass remain eligible with cell shadows enabled because
-  the original painter never applies those shadows to them. Any unsupported visible member keeps
-  the whole removed list on Canvas2D
-  in reverse paint order; complex skins, viruses, shadows, team indicators and oversized bodies
-  remain on Canvas2D. The bridge is uploaded only in a frame that drew on `#canvas`
+  pass on Canvas2D, preserving skin and label order. Removed fades share the original
+  Cell.moveCell/draw/tick/paint path. Simple bodies are analytical discs through 128 physical
+  pixels of radius; larger bodies (up to 8192 physical pixels) reuse the original cached
+  Canvas2D disc bitmap as a Pixi sprite.
+  Cached circular skins reserve the same bitmap before painting; body opacity and skin opacity
+  remain independent, and each cell's shadow/body/skin precedes the next cell's draw. Ordinary
+  cell shadows are supported at blur 0..20 and offset up to 32 physical pixels, within the
+  analytical body range. Food/ejects do not get cell shadows. All visible members must pass
+  preflight before native ink: raw/video skins, effects, own/proxy cells, viruses, contours,
+  teammate marks, replay/EL and unsupported shadows remain on the old whole-list path.
+  Requests are bounded to 64 per pass; extra shared FX texture residency is bounded to 64
+  sources / 32 MiB of RGBA source pixels and retired by the existing cache sweep. Sprite
+  reservations are rolled back on rejection; the frame-local plan is cleared after the pass.
+  The bridge is uploaded only in a frame that drew on `#canvas`
   where it can be seen (`P.ink` counts its 2D calls; cells wholly off screen are not drawn,
   `_lmCellOffScreen`; a `drawImage` of a kept cell with its centre off screen that lands outside the
   canvas is not counted: `P.inkOff`, `_lmPixiInkOut`).

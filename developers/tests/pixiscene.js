@@ -2015,7 +2015,7 @@ b = adopted();
     const pfx = page('?renderer=pixi', makeStorage()), Dfx = pfx.dr;
     const fxRaw = R('LMexpress/engine/core/render/render-pixi-fx.js');
     vm.runInContext(
-        'var defaultSettings = { bordersColor: "#ff0000", borderGlowColor: "#00ff00", borderGlowSize: 15 };' +
+        'var defaultSettings = { bordersColor: "#ff0000", borderGlowColor: "#00ff00", borderGlowSize: 15, foodSize: 5, cellShadowBlur: 100 };' +
         'var defaultmapsettings = { cellContours: false, showCellShadows: false, multiBoxShadow: false };' +
         'var window = window || globalThis; window.legendmod = { isLegendWorld: false, _isReplay: false };' +
         'function lmSkinsShown() { return false; } function lmBodyColorOverride() { return ""; } function lmColorInt() { return 1; }' +
@@ -2025,6 +2025,8 @@ b = adopted();
             method(fxRaw, '_lmBorderStrips'),
             method(fxRaw, '_lmPixiBorderCtx'),
             method(fxRaw, '_lmPixiRemovedCtx'),
+            method(fxRaw, '_lmPixiRemovedReserve'),
+            method(fxRaw, '_lmPixiBigTexSweep'),
             method(fxRaw, '_lmGhostMaskRect'),
             method(fxRaw, '_lmPixiGhostRaster'),
             method(fxRaw, '_lmPixiGhostMaskQueue')
@@ -2040,7 +2042,8 @@ b = adopted();
     Dfx.canvasWidth = 1600; Dfx.canvasHeight = 900;
     Dfx._lmPixi = { fxOk: true, fxProg: { bglow: {} }, ink: 0, canvas: { width: 1600, height: 900 }, frameN: 2, layers: {} };
     Dfx._lmPixiActive = () => true;
-    Dfx._lmPixiIdentityCtx = (k) => k === 1 ? { _dash: [], lineCap: 'butt', shadowOffsetX: 0, shadowOffsetY: 0 } : k === 3 ? { id: 'under' } : null;
+    const removedLayerCtx={id:'under'};
+    Dfx._lmPixiIdentityCtx = (k) => k === 1 ? { _dash: [], lineCap: 'butt', shadowOffsetX: 0, shadowOffsetY: 0 } : k === 3 ? removedLayerCtx : null;
     Dfx._lmPixiRgba = (c) => (typeof c === 'string' && c.startsWith('#')) ? [1, 0, 0, 1] : null;
     const bCtxOk = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
     vm.runInContext('defaultSettings.borderGlowSize = 50;', pfx.ctx);
@@ -2080,6 +2083,67 @@ b = adopted();
     check('PX-15B F2: projected radius limit includes physical DPR',
         route(removed({size:64})) && !route(removed({size:65})));
     Dfx._lmPixi.canvas.width=1600;
+
+    /* F3 resource admission: the real preflight and resource budget, mocked sprite allocation. */
+    removedLayerCtx.L={spriteN:7};
+    removedLayerCtx._lmRemovedDone=function(){if(this._removedLooks)this._removedLooks.clear();this._removedShadow=null;};
+    const skinA={width:512,height:512,_lmCircle:true},skinB={width:512,height:512,_lmCircle:true},raw={width:512,height:512};
+    let cached=skinA,failSrc=null,lookups=0;
+    pfx.ctx.window.application={customSkinsCache:{},getCachedSkin:function(){lookups++;return cached;}};
+    vm.runInContext('function lmWorldSkinKey(cell,key){return key;} lmSkinsShown=function(){return true;}; defaultmapsettings.customSkins=true;',pfx.ctx);
+    Dfx._lmPixi.bigTex=new Map();
+    Dfx._lmPixiFxSprite=(ly,src)=>{
+        if(src===failSrc)return null;
+        const t={src,slot:ly.spriteN++};
+        Dfx._lmPixi.bigTex.set(src,{at:0,tex:{destroy(){}}});return t;
+    };
+    Dfx._lmMkClean=img=>!img.tainted;
+    Dfx.cellsColored={};
+    Dfx.preDrawCellsColors=color=>{Dfx.cellsColored[color]={width:256,height:256,color};};
+    const named=more=>removed(Object.assign({size:90,targetNick:'Enemy',lmPaintNormalSkinKey(){return 'static';}},more));
+    const a3=named();
+    check('PX-15B F3: cached circle skin planned once, sprite reserved without painting',
+        route(a3)&&lookups===1&&removedLayerCtx._removedLooks.get(a3).node===skinA&&
+        removedLayerCtx._removedLooks.get(a3).skinSprite.src===skinA&&removedLayerCtx.L.spriteN===8);
+    cached=raw;
+    const beforeRaw=removedLayerCtx.L.spriteN;
+    check('PX-15B F3: non-circular skin veto leaves no plan or consumed sprite slots',
+        !route(named())&&removedLayerCtx._removedLooks.size===0&&removedLayerCtx.L.spriteN===beforeRaw);
+    cached=skinA;
+    vm.runInContext('defaultmapsettings.videoSkins=true;',pfx.ctx);
+    check('PX-15B F3: video remains legacy and unsupported visible members reject before allocation',
+        !route(named({lmPaintNormalSkinKey(){return "clip.mp4";}}))&&!route(named(),removed({isVirus:true})));
+    vm.runInContext('defaultmapsettings.videoSkins=false;',pfx.ctx);
+    cached=skinB;failSrc=skinB;
+    const beforeFail=removedLayerCtx.L.spriteN;
+    check('PX-15B F3: resource allocation failure rolls reservation slots and lookups back',
+        !route(named())&&removedLayerCtx._removedLooks.size===0&&removedLayerCtx.L.spriteN===beforeFail);
+    failSrc=null; cached=null;
+    const noSkin=named();
+    check('PX-15B F3: pending skin lookup is retained once, ordinary body is not hidden',
+        route(noSkin)&&removedLayerCtx._removedLooks.get(noSkin).skinPrepared&&removedLayerCtx._removedLooks.get(noSkin).node===null);
+    vm.runInContext('lmSkinsShown=function(){return false;}; defaultmapsettings.showCellShadows=false;',pfx.ctx);
+    const big=named({size:400});
+    check('PX-15B F3: enlarged body uses original colour raster; invalid projected size stays legacy',
+        route(big)&&removedLayerCtx._removedLooks.get(big).bodySprite.src===Dfx.cellsColored[big.color]&&!route(named({size:8193})));
+    vm.runInContext('defaultmapsettings.showCellShadows=true; defaultSettings.cellShadowColor="#123456"; defaultSettings.cellShadowBlur=20; defaultSettings.cellShadowOffsetX=13; defaultSettings.cellShadowOffsetY=-7;',pfx.ctx);
+    check('PX-15B F3: default cell shadows admitted and bounded',
+        route(named())&&removedLayerCtx._removedShadow.blur===20&&removedLayerCtx._removedShadow.ox===13&&!route(big));
+    vm.runInContext('defaultSettings.cellShadowBlur=100;',pfx.ctx);
+    check('PX-15B F3: wide shadow preserves original route',!route(named()));
+    vm.runInContext('defaultmapsettings.showCellShadows=false;',pfx.ctx);
+    const budgetP=Dfx._lmPixi;
+    budgetP.bigTex=new Map();budgetP.removedTex=new Map();budgetP.removedTexBytes=0;
+    const fourMB=()=>({width:1024,height:1024});
+    const owned=Array.from({length:8},fourMB);
+    const budgetLy={spriteN:0};
+    check('PX-15B F3: 32 MiB extra texture budget reuses existing sources, rejects ninth',
+        owned.every(src=>Dfx._lmPixiRemovedReserve(budgetLy,src))&&budgetP.removedTexBytes===32*1024*1024&&
+        Dfx._lmPixiRemovedReserve(budgetLy,owned[0])&&!Dfx._lmPixiRemovedReserve(budgetLy,fourMB()));
+    Dfx._glSkinFrame=200;
+    Dfx._lmPixiBigTexSweep(budgetP);
+    check('PX-15B F3: shared sweep retires budget records and permits new source',
+        budgetP.removedTex.size===0&&budgetP.removedTexBytes===0&&!!Dfx._lmPixiRemovedReserve(budgetLy,fourMB()));
 
     /* LP helpers runtime validation: _lmBorderShadow fail-before-emit, _lmRemovedBody, _lmGhostFill disjoint vs overlap */
     const emitted = [];

@@ -159,6 +159,7 @@
                 this.m[0] = 1; this.m[1] = 0; this.m[2] = 0; this.m[3] = 1; this.m[4] = 0; this.m[5] = 0;
                 this._dash = [];
                 this._clip = null;
+                this._lmRemovedDone();
                 this.beginPath();
             };
             LP.translate = function (x, y) {
@@ -862,6 +863,10 @@
                 this._close();
                 var sp = this.R._lmPixiFxSprite(this.L, img, false);
                 if (!sp) return this._miss('picture');
+                this._placeSprite(sp, x, y, w, h, a);
+            };
+            /* Shared by ordinary pictures and resources reserved before the removed pass. */
+            LP._placeSprite = function (sp, x, y, w, h, a) {
                 var R = this.R, s = R.scale || 1;
                 sp.x = R.canvasWidth / 2 + (x - R.camX) * s;
                 sp.y = R.canvasHeight / 2 + (y - R.camY) * s;
@@ -965,16 +970,53 @@
                 this._close();
                 return true;
             };
-            /* PX-15B F1: solid body disc for qualifying tiny unnamed removed cells */
-            LP._lmRemovedBody = function (x, y, r, color, fallbackGradient) {
-                if (fallbackGradient || this._clip || this.shadowBlur ||
+            /* PX-15B F3: a frame-scoped resource reservation, consumed by the real painter.
+             * No skin lookup, texture allocation or layer change after the list starts drawing. */
+            LP._lmRemovedDone = function () {
+                if (this._removedLooks) this._removedLooks.clear();
+                this._removedShadow = null;
+            };
+            LP._lmRemovedSkinLook = function (cell) {
+                var look = this._removedLooks && this._removedLooks.get(cell);
+                return look && look.skinPrepared ? look : null;
+            };
+            LP._lmRemovedSkinDraw = function (cell, node, x, y, r) {
+                var look = this._lmRemovedSkinLook(cell);
+                if (!look || look.node !== node || !look.skinSprite) return false;
+                if (r > 0 && this.globalAlpha > 0) {
+                    this._close();
+                    this._placeSprite(look.skinSprite, x - r, y - r, r * 2, r * 2, this.globalAlpha);
+                }
+                return true;
+            };
+            /* Draw the shadow immediately BEFORE its body. The same soft-disc program
+             * as the ordered live-cell pass: offset and blur are physical canvas pixels.
+             * Never batch all shadows behind all bodies, which changes overlapping fades. */
+            LP._lmRemovedShadow = function (x, y, r, a) {
+                var sh = this._removedShadow;
+                if (!sh || !(sh.color[3] * a > 0) || !(this.shadowBlur || this.shadowOffsetX || this.shadowOffsetY)) return;
+                var b = this._b('sdisc', 0), d = this._room(b, 1), o = b.n * 13, c = sh.color;
+                d[o] = x + sh.ox / sh.px; d[o + 1] = y + sh.oy / sh.px; d[o + 2] = r;
+                d[o + 3] = c[0]; d[o + 4] = c[1]; d[o + 5] = c[2]; d[o + 6] = a * c[3];
+                d[o + 7] = -1 - sh.blur; d[o + 8] = d[o + 9] = d[o + 10] = 0;
+                d[o + 11] = d[o + 12] = 1; b.n++;
+            };
+            LP._lmRemovedBody = function (x, y, r, color, fallbackGradient, cell) {
+                if (fallbackGradient || this._clip ||
                     this.globalCompositeOperation !== 'source-over' ||
                     (this.filter && this.filter !== 'none')) return false;
+                if ((this.shadowBlur || this.shadowOffsetX || this.shadowOffsetY) && !this._removedShadow) return false;
                 var c = lmPxRgba(color);
                 if (!c || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r) || r < 0) return false;
-                if (r === 0) return true;
-                var a = c[3] * this.globalAlpha;
-                if (a > 0) this._disc(this._tx(x, y), this._ty(x, y), r * this._k(), c, a);
+                if (r === 0 || !(this.globalAlpha > 0)) return true;
+                var a = c[3] * this.globalAlpha, wx = this._tx(x, y), wy = this._ty(x, y), wr = r * this._k();
+                if (a > 0) this._lmRemovedShadow(wx, wy, wr, a);
+                var look = cell && this._removedLooks && this._removedLooks.get(cell);
+                if (look && look.bodySprite) {
+                    this._close();
+                    /* The cached Canvas2D disc already contains its colour/alpha. */
+                    this._placeSprite(look.bodySprite, wx - wr, wy - wr, wr * 2, wr * 2, this.globalAlpha);
+                } else if (a > 0) this._disc(wx, wy, wr, c, a);
                 return true;
             };
             /* PX-35: active ghost union mask + separable Gaussian blur (keeping disjoint analytic sdisc) */
@@ -1693,6 +1735,10 @@
             function drop(img) {
                 var e = B.get(img);
                 B.delete(img);
+                if (P.removedTex && P.removedTex.has(img)) {
+                    P.removedTexBytes = Math.max(0, (P.removedTexBytes || 0) - P.removedTex.get(img));
+                    P.removedTex.delete(img);
+                }
                 var tex = e && e.tex, src = e && e.src;
                 try {
                     if (tex && !tex.destroyed) tex.destroy(true);
@@ -1853,20 +1899,40 @@
             if (!c || c._dash.length || c.lineCap !== 'butt' || c.shadowOffsetX || c.shadowOffsetY) return null;
             return c;
         },
-        /* PX-15B F2: preflight the WHOLE removed list, preserving its reverse paint order.
-         * Cell.moveCell owns interpolation; Cell.paint owns alpha and body colour. With skins on
-         * only cells guaranteed to take its tiny-unnamed early return are eligible. Without
-         * skins, ordinary named cells can use the same disc path because removed draws
-         * suppress labels/chat, and lmMultiboxRingPlayer rejects removed cells. */
+        /* Bound the EXTRA texture residency introduced by removed fades. Already owned
+         * FX pictures are reused free of this budget. Sweeping the shared cache retires
+         * its entry and the corresponding budget record together. */
+        _lmPixiRemovedReserve(Ly, img) {
+            var P = this._lmPixi, B = P.bigTex, own = P.removedTex || (P.removedTex = new Map());
+            var prev = own.get(img) || 0;
+            var w = img.naturalWidth || img.width || 0, h = img.naturalHeight || img.height || 0;
+            var size = w * h * 4;
+            if (!(size > 0 && size <= 4 * 1024 * 1024)) return null;
+            var charge = prev || !B || !B.has(img);
+            if (charge && ((!prev && own.size >= 64) || (P.removedTexBytes || 0) - prev + size > 32 * 1024 * 1024)) return null;
+            var sp = this._lmPixiFxSprite(Ly, img, false);
+            if (sp && charge) {
+                own.set(img, size);
+                P.removedTexBytes = (P.removedTexBytes || 0) - prev + size;
+            }
+            return sp;
+        },
+        /* PX-15B F3: geometry/feature admission first, resource reservation second.
+         * All visible members must be supported. No native ink is emitted during preflight.
+         * The painter consumes exactly the prepared skin lookup and reserved sprite. */
         _lmPixiRemovedCtx(list) {
-            var ms = defaultmapsettings, lm = window.legendmod;
+            var ms = defaultmapsettings, ds = defaultSettings, lm = window.legendmod;
             if (!list || !list.length || ms.cellContours || !lm || lm._isReplay || lm.isLegendWorld) return null;
             var c = this._lmPixiIdentityCtx(3);
             if (!c) return null;
             var P = this._lmPixi, cw = this.canvasWidth, pw = P.canvas && P.canvas.width || cw;
             var px = this.scale * pw / cw;
-            if (!(px > 0 && Number.isFinite(px))) return null;
+            if (!(px > 0 && Number.isFinite(px)) || c.shadowBlur || c.shadowOffsetX || c.shadowOffsetY) return null;
             var skins = typeof lmSkinsShown === 'function' && lmSkinsShown();
+            if (c._lmRemovedDone) c._lmRemovedDone();
+            var req = c._removedRequests || (c._removedRequests = []);
+            var n = 0, shadow = null, needShadow = false;
+            /* No images or colour rasters allocated in this loop. */
             for (var i = 0; i < list.length; i++) {
                 var a = list[i];
                 if (!a || a.invisible === true) continue;
@@ -1876,8 +1942,6 @@
                     (a.targetX != null && !Number.isFinite(a.targetX)) || (a.targetY != null && !Number.isFinite(a.targetY)) ||
                     (a.startX != null && !Number.isFinite(a.startX)) || (a.startY != null && !Number.isFinite(a.startY))) return null;
                 var maxR = a.size;
-                /* moveCell interpolates from the captured start, not necessarily the
-                 * previously displayed size; a zero target is a legitimate shrinking fade. */
                 if (a.startSize != null) {
                     if (!Number.isFinite(a.startSize) || a.startSize < 0) return null;
                     maxR = Math.max(maxR, a.startSize);
@@ -1887,25 +1951,97 @@
                     maxR = Math.max(maxR, a.targetSize);
                 }
                 var tiny = maxR <= 38 && !a.targetNick && a.nick === '';
-                /* Cell.paint applies no cell shadow to food or ejects, and returns
-                 * from tiny unnamed bodies before any multibox glow/skin/label work. */
-                if (ms.showCellShadows && !a.isFood && !a.isEjected) return null;
-                if (!tiny && (skins || ms.multiBoxShadow)) return null;
+                if (!tiny && ms.multiBoxShadow) return null;
                 if (!tiny && ms.teammatesInd && a.targetNick && window.teammatenicks &&
                     (window._lmTeammateNickSet ? window._lmTeammateNickSet.has(a.targetNick) :
                         window.teammatenicks.includes(a.targetNick))) return null;
                 if (ms.oppColors && !ms.oppRings && a.oppColor && !a.isFood && !a._lmFadeLook) return null;
-                /* Above the cached body raster's native radius, Canvas2D enlarges its
-                 * antialiased edge. Keep that path until large-disc parity is established. */
-                var foodExtra = a.isFood ? Math.max(0, +defaultSettings.foodSize || 0) : 0;
-                if ((maxR + foodExtra) * px > 128) return null;
+                var foodExtra = a.isFood ? ds.foodSize : 0;
+                if (!Number.isFinite(foodExtra) || foodExtra < 0) return null;
+                var physical = (maxR + foodExtra) * px;
+                if (!Number.isFinite(physical) || physical > 8192) return null;
+                var withShadow = !!ms.showCellShadows && !a.isFood && !a.isEjected;
+                if (withShadow) {
+                    if (physical > 128) return null;
+                    if (!shadow) {
+                        var blur = ds.cellShadowBlur;
+                        blur = blur === '' || blur == null ? NaN : +blur;
+                        blur = blur >= 0 && blur < Infinity ? blur : 20;
+                        var ox = +(ds.cellShadowOffsetX || 0), oy = +(ds.cellShadowOffsetY || 0);
+                        var sc = this._lmPixiRgba(ds.cellShadowColor || 'rgba(0,0,0,0.35)');
+                        /* Conservative, browser-tested range; invalid imported values stay legacy. */
+                        if (!sc || blur > 20 || !Number.isFinite(ox) || !Number.isFinite(oy) ||
+                            Math.abs(ox) > 32 || Math.abs(oy) > 32) return null;
+                        shadow = { color: sc, blur: blur, ox: ox, oy: oy, px: px };
+                    }
+                    needShadow = true;
+                }
                 var ov = typeof lmBodyColorOverride === 'function' ? lmBodyColorOverride(a) : '';
                 var col = ov || (a._lmFadeLook && a._lmFadeLook.bodyColor) || a.color;
                 var rgba = typeof col === 'string' && this._lmPixiRgba(col);
-                /* Transparent/invalid colours can select Cell.paint's gradient avatar. */
                 if (!rgba || !(rgba[3] > 0) || (!ov && typeof lmColorInt === 'function' && lmColorInt(col) < 0)) return null;
+                var wantsSkin = skins && !tiny && !a.isEjected;
+                if (skins && !tiny && ms.customSkins && typeof SpecialEffectPlayers !== 'undefined' &&
+                    typeof SpecialEffectPlayers[a.targetNick] === 'string' && SpecialEffectPlayers[a.targetNick]) return null;
+                if (wantsSkin && (ms.FBTracking || lm.gameMode === ':teams' || typeof a.lmPaintNormalSkinKey !== 'function')) return null;
+                if (wantsSkin || physical > 128) {
+                    /* Bound additional sprite/texture preparation per frame. A dense mass-eat
+                     * frame remains on the existing path rather than allocating unbounded resources. */
+                    if (n >= 64) return null;
+                    var r = req[n] || (req[n] = {});
+                    r.index = i; r.color = col.trim(); r.skin = wantsSkin; r.large = physical > 128; n++;
+                }
             }
-            return c;
+            if (!n) {
+                c._removedShadow = needShadow ? shadow : null;
+                return c;
+            }
+            var Ly = c.L, app = window.application;
+            if (!Ly || typeof this._lmPixiFxSprite !== 'function') return null;
+            var looks = c._removedLooks || (c._removedLooks = new Map()), before = Ly.spriteN, ok = false;
+            try {
+                for (var j = 0; j < n; j++) {
+                    var q = req[j], cell = list[q.index], look = { key: null, node: null, fallback: false, bodySprite: null, skinSprite: null, skinPrepared: q.skin };
+                    if (q.skin) {
+                        if (!app || typeof lmWorldSkinKey !== 'function') return null;
+                        var normal = cell.lmPaintNormalSkinKey();
+                        look.key = lmWorldSkinKey(cell, normal);
+                        look.fallback = look.key !== normal;
+                        look.node = look.key ? app.getCachedSkin(app.customSkinsCache, look.key) : null;
+                        if (look.key && ms.videoSkins && /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(look.key)) return null;
+                        if (look.node) {
+                            /* Only the same cached, already circular bitmap as Cell.paint. Raw
+                             * pictures/video need a real clipping/motion path, not a resampled cut. */
+                            if (!look.node._lmCircle || look.node._failed || !(look.node.width > 0) ||
+                                look.node.width !== look.node.height || look.node.width > 1024 ||
+                                !this._lmMkClean(look.node)) return null;
+                            look.skinSprite = this._lmPixiRemovedReserve(Ly, look.node);
+                            if (!look.skinSprite) return null;
+                        }
+                    }
+                    if (q.large) {
+                        /* Reuse the actual 256px Canvas2D disc for magnification, including its
+                         * rasterised edge, rather than approximating it with a hard GPU circle. */
+                        if (!this.cellsColored[q.color]) this.preDrawCellsColors(q.color);
+                        var body = this.cellsColored[q.color];
+                        if (!body || !this._lmMkClean(body)) return null;
+                        look.bodySprite = this._lmPixiRemovedReserve(Ly, body);
+                        if (!look.bodySprite) return null;
+                    }
+                    looks.set(cell, look);
+                }
+                c._removedShadow = needShadow ? shadow : null;
+                ok = true;
+                return c;
+            } catch (e) {
+                return null;
+            } finally {
+                if (!ok) {
+                    looks.clear();
+                    Ly.spriteN = before;
+                    c._removedShadow = null;
+                }
+            }
         },
         /* PX-35: 64px-rounded physical bounds (returns false cleanly when completely offscreen) */
         _lmGhostMaskRect(discs, n, blur, out) {
@@ -2178,6 +2314,7 @@
                 Ly.open = false;
                 Ly.ctx.b = null;
                 Ly.ctx.into = null;
+                if (Ly.ctx._lmRemovedDone) Ly.ctx._lmRemovedDone();
             }
             P.textTo = null;
             P.textOwner = null;

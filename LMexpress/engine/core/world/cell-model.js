@@ -2695,6 +2695,12 @@ window.ogarbasicassembly = ogarbasicassembly;
                     this.moveCell();
                 }
             },
+            this.lmPaintNormalSkinKey = /** @this {LmCell} */ function () {
+                /* One identity rule for the painter and removed-fade resource preflight. */
+                var lk = this._lmOwnProxy || this._lmFadeLook || this;
+                return (lk._lmProfileSkin && !lk.skin) ? null :
+                    application.customSkinKey(lk.targetNick, lk.color, lk.skin, false, !!(lk.isPlayerCell || lk.isPlayerCellMulti));
+            },
             /* draw's Canvas2D paint (a GPU-drawn cell: only what goes around its GPU body) */
             this.paint = /** @this {LmCell} @param {CanvasRenderingContext2D} style @param {boolean} [cellMoved] */ function (style, cellMoved) {
                 style.save();
@@ -2795,17 +2801,18 @@ window.ogarbasicassembly = ogarbasicassembly;
                         /* _lmDlFb: undefined on the WebGL path, which skips this block */
                         var node = null, _lmSkinKey = null, /** @type {boolean | undefined} */ _lmDlFb = false;
                         if (lmSkinsShown() && !this.isEjected) {
-                            /* getCustomSkin in two steps: the key also names the video skin below */
-                            /* a main copy drawn for a unit's own cell: that cell's skin (_lmOwnProxy) */
-                            var _lmLk = this._lmOwnProxy || this._lmFadeLook || this;
-                            /* MB-R02: a profile skin set by the owner prevents nick-based
-                             * resolution from overwriting it (matches the WebGL guard). */
-                            var _lmOwnKey = (_lmLk._lmProfileSkin && !_lmLk.skin) ? null : application.customSkinKey(_lmLk.targetNick, _lmLk.color, _lmLk.skin, false, !!(_lmLk.isPlayerCell || _lmLk.isPlayerCellMulti));
-                            /* no own skin: the Dying Light skin while it is on (as the WebGL paths);
-                             * _lmDlFb: that skin hides no name (Hide teammates' names) */
-                            _lmSkinKey = lmWorldSkinKey(this, _lmOwnKey);
-                            _lmDlFb = _lmSkinKey !== _lmOwnKey;
-                            node = _lmSkinKey ? application.getCachedSkin(application.customSkinsCache, _lmSkinKey) : null;
+                            var pxSkin = /** @type {LmPixiCtx2D} */ (style);
+                            var prepared = this.removed && pxSkin._lmRemovedSkinLook ? pxSkin._lmRemovedSkinLook(this) : null;
+                            if (prepared) {
+                                _lmSkinKey = prepared.key;
+                                node = prepared.node;
+                                _lmDlFb = prepared.fallback;
+                            } else {
+                                var _lmOwnKey = this.lmPaintNormalSkinKey();
+                                _lmSkinKey = lmWorldSkinKey(this, _lmOwnKey);
+                                _lmDlFb = _lmSkinKey !== _lmOwnKey;
+                                node = _lmSkinKey ? application.getCachedSkin(application.customSkinsCache, _lmSkinKey) : null;
+                            }
                         }
                         var node2, node2IsVideo = false;
                         /* The video skin is the cell's skin from that same lookup (no name: none), the one
@@ -3348,7 +3355,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                         else {
                             var _pxRemovedStyle = /** @type {LmPixiCtx2D} */ (style);
                             if (this.removed && typeof _pxRemovedStyle._lmRemovedBody === 'function' &&
-                                _pxRemovedStyle._lmRemovedBody(this.x, this.y, y, color2, _useFallbackGradient)) {
+                                _pxRemovedStyle._lmRemovedBody(this.x, this.y, y, color2, _useFallbackGradient, this)) {
                                 /* native removed-cell disc emitted */
                             } else {
                                 /*
@@ -3678,7 +3685,11 @@ window.ogarbasicassembly = ogarbasicassembly;
                                         /* a cached skin canvas is already circular: the clip per
                                          * skinned cell per frame only cost time */
                                         if (node && node._lmCircle && node.width > 0) {
-                                            style.drawImage(node, this.x - y, this.y - y, 2 * y, 2 * y);
+                                            var pxSkinDraw = /** @type {LmPixiCtx2D} */ (style);
+                                            if (!(this.removed && pxSkinDraw._lmRemovedSkinDraw &&
+                                                pxSkinDraw._lmRemovedSkinDraw(this, node, this.x, this.y, y))) {
+                                                style.drawImage(node, this.x - y, this.y - y, 2 * y, 2 * y);
+                                            }
                                         } else {
                                         style.save();
 
