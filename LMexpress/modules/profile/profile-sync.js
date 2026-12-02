@@ -89,7 +89,7 @@
                 this.value = value;
         });
     }
-    function syncProfileTabUI() {
+    function syncProfileTabUI(skipEconomy = false) {
         var appUser = /** @type {LmAuthApi} */ (LM.auth).getAppUser();
         var bal = /** @type {() => { coins: number, dna: number, trophies: number }} */ ( /** @type {Record<string, unknown>} */(LM.theme).getWalletBalances)();
         // 1. Balances
@@ -194,7 +194,7 @@
         // 6. Sync Boost Dropdown, Economy Panel, Promo Banner
         if (typeof window.initBoostDropdown === 'function')
             window.initBoostDropdown(false);
-        if (typeof window.renderAgarEconomyPanel === 'function')
+        if (skipEconomy !== true && typeof window.renderAgarEconomyPanel === 'function')
             window.renderAgarEconomyPanel(level);
         if (typeof window.renderPromoRewardBanner === 'function')
             window.renderPromoRewardBanner();
@@ -268,8 +268,10 @@
                 var menu = document.getElementById('overlays');
                 if (menu && menu.style.display === 'none')
                     return;
+                // The economy panel owns its own countdown. Explicit refreshes
+                // and initial construction still synchronize account data immediately.
                 if (!initMenuButtons())
-                    syncProfileTabUI();
+                    syncProfileTabUI(!!window._lmEconomyPanelRefreshTimer);
                 revealFriendsBtnFromData();
             }, 5000);
         }, 1000);

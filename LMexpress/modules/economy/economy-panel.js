@@ -28,6 +28,11 @@
     var _lmUR = window._lmUR;
     var _lmUE = window._lmUE;
 
+    /* Only passive content is eligible for identical-markup reuse. Interactive
+     * purchase and potion controls retain their existing reconstruction path. */
+    /** @type {WeakMap<HTMLElement, { source: string, dom: string }>} */
+    var passiveMarkup = new WeakMap();
+
     /** @param {unknown} [currentLevel] the player's level (else agarioLEVEL / application.user.level) @returns {boolean | void} false: no config index yet */
     function renderAgarEconomyPanel(
         currentLevel
@@ -908,9 +913,16 @@
         html += '</div>';
 
 
-        panel.html(
-            html
-        );
+        var el = /** @type {HTMLElement | undefined} */ (panel[0]);
+        var passive = !/<(?:button|input|select|textarea|a)\b|\blm-potion-action\b/i.test(html);
+        var previous = el && passive ? passiveMarkup.get(el) : undefined;
+        if (!el || !previous || previous.source !== html || previous.dom !== el.innerHTML) {
+            panel.html(html);
+            if (el) {
+                if (passive) passiveMarkup.set(el, { source: html, dom: el.innerHTML });
+                else passiveMarkup.delete(el);
+            }
+        }
 
 
         return true;
@@ -1615,11 +1627,11 @@
             ._lmEconomyPanelRefreshTimer =
             window.setInterval(
                 function () {
-                    if (
-                        document.hidden
-                    ) {
-                        return;
-                    }
+                    if (document.hidden) return;
+                    // This panel is mounted in the profile menu. Avoid building
+                    // its countdown markup while the entire menu is closed.
+                    var menu = document.getElementById('overlays');
+                    if (menu && menu.style.display === 'none') return;
 
 
                     if (

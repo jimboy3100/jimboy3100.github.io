@@ -1859,75 +1859,35 @@ window.updateOfficialXpPanel = function (
     var officialXpPanel =
         $('#exp-bar');
 
-    officialXpPanel
-        .find(
-            '.progress-bar-striped, .progress-bar'
-        )
-        .css({
-            transition: '5s',
-            width:
-                resolvedPercent +
-                '%'
-        });
+    var width = resolvedPercent + '%';
+    officialXpPanel.find('.progress-bar-striped, .progress-bar').each(/** @this {HTMLElement} */ function () {
+        if (this.style.transition !== '5s') this.style.transition = '5s';
+        if (this.style.width !== width) this.style.width = width;
+    });
 
-    var star3 =
-        officialXpPanel.find(
-            '.progress-bar-star3'
-        );
-
+    var star3 = officialXpPanel.find('.progress-bar-star3');
     if (star3.length > 0) {
-        star3.text(lvlVal);
+        star3.each(/** @this {HTMLElement} */ function () {
+            if (this.textContent !== String(lvlVal)) this.textContent = String(lvlVal);
+        });
     } else {
-        officialXpPanel
-            .find(
-                '.progress-bar-text'
-            )
-            .html(
-                '★★ <strong class="progress-bar-star3">' +
-                lvlVal +
-                '</strong>'
-            );
+        officialXpPanel.find('.progress-bar-text').html('★★ <strong class="progress-bar-star3">' + lvlVal + '</strong>');
     }
 
-    /*
-     * Original Agar.io XP bar inside #profile.
-     * Do not replace this text with the level number.
-     */
-    var profilePanels =
-        $('#profile .agario-profile-panel')
-            .not('#exp-bar');
-
-    profilePanels
-        .find(
-            '.progress-bar-star'
-        )
-        .text(lvlVal);
-
+    /* Original Agar.io XP bar: retain the level and XP text separately. */
+    var profilePanels = $('#profile .agario-profile-panel').not('#exp-bar');
+    profilePanels.find('.progress-bar-star').each(/** @this {HTMLElement} */ function () {
+        if (this.textContent !== String(lvlVal)) this.textContent = String(lvlVal);
+    });
     if (totalXp > 0) {
-        profilePanels
-            .find(
-                '.progress-bar-text'
-            )
-            .text(
-                currentXp +
-                '/' +
-                totalXp +
-                ' XP'
-            );
+        var label = currentXp + '/' + totalXp + ' XP';
+        profilePanels.find('.progress-bar-text').each(/** @this {HTMLElement} */ function () {
+            if (this.textContent !== label) this.textContent = label;
+        });
     }
-
-    profilePanels
-        .find(
-            '.progress-bar, .progress-bar-striped'
-        )
-        .not(
-            '.progress-bar-striped2'
-        )
-        .css(
-            'width',
-            resolvedPercent +
-            '%'
-        );
+    profilePanels.find('.progress-bar, .progress-bar-striped').not('.progress-bar-striped2').each(/** @this {HTMLElement} */ function () {
+        if (this.style.width !== width) this.style.width = width;
+    });
 };
 
 window.updateLegendXpPanel = function () {
@@ -1936,16 +1896,26 @@ window.updateLegendXpPanel = function () {
 
     /* Only target .progress-bar-striped2 — not the generic .progress-bar
      * class which also exists on the left panel's bar element. */
-    legendXpPanel.find('.progress-bar-striped2').css({
-        "transition": "5s",
-        "width": Math.max(0, Math.min(100, lmScoreVal)) + "%"
+    var width = Math.max(0, Math.min(100, lmScoreVal)) + '%';
+    var text = String(lmScoreVal);
+    legendXpPanel.find('.progress-bar-striped2').each(/** @this {HTMLElement} */ function () {
+        if (this.style.transition !== '5s') this.style.transition = '5s';
+        if (this.style.width !== width) this.style.width = width;
     });
 
     var star2 = legendXpPanel.find('.progress-bar-star2');
     if (star2.length > 0) {
-        star2.text(lmScoreVal);
+        star2.each(/** @this {HTMLElement} */ function () {
+            if (this.textContent !== text) this.textContent = text;
+        });
     } else {
-        legendXpPanel.find('.progress-bar-text').html('★★★ <strong class="progress-bar-star2">' + lmScoreVal + '</strong>');
+        legendXpPanel.find('.progress-bar-text').each(/** @this {HTMLElement} */ function () {
+            this.textContent = '★★★ ';
+            var star = document.createElement('strong');
+            star.className = 'progress-bar-star2';
+            star.textContent = text;
+            this.appendChild(star);
+        });
     }
 };
 
