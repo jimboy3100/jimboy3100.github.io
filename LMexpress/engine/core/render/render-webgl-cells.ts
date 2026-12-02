@@ -1423,6 +1423,8 @@
             result.arrayChanged = false;
             result.video = false;
             result.canvasOnly = false;
+            /* Check the same effective appearance that the skin lookup uses. */
+            var _lk = cell && (cell._lmOwnProxy || cell);
             if (
                 !lmSkinsShown() ||
                 /* Teams cells show no skins (same as Cell.draw) */
@@ -1433,8 +1435,8 @@
                 /* a cell without a name shows no skin, as in getCustomSkin and Cell.draw (a
                  * server skin id alone drew one here but not on Canvas2D: the skin blinked
                  * whenever the renderer changed, e.g. on zooming in and out) */
-                !cell.targetNick ||
-                !String(cell.targetNick).trim()
+                !_lk || !_lk.targetNick ||
+                !String(_lk.targetNick).trim()
             ) {
                 return result;
             }
@@ -1442,7 +1444,6 @@
              * (application.customSkinKey: team list skins, chat socket skins, the cell's own
              * URL, vanilla skins, and the cache key loadSkin really used); no own skin: the
              * Dying Light skin while it is on (lmWorldSkinKey, as Cell.draw). */
-            var _lk = cell._lmOwnProxy || cell;
             var skinUrl = lmWorldSkinKey(cell,
                 /* MB-R02: a cell with _lmProfileSkin and no skin URL explicitly chose no skin;
                  * skip the nick-based lookup to prevent inheriting another player's skin */
@@ -3388,20 +3389,21 @@
                     1.0;
                 var skinRequested =
                     false;
+                /* A provisional main observation may not yet have the owner's name. */
+                var _lk = cell._lmOwnProxy || cell;
                 if (
                     _showSkins &&
                     !cell.isVirus &&
                     !cell.isEjected &&
                     /* no name, no skin: the same rule as getCustomSkin / Cell.draw */
-                    cell.targetNick &&
-                    String(cell.targetNick).trim()
+                    _lk.targetNick &&
+                    String(_lk.targetNick).trim()
                 ) {
                     /* The same lookup as Canvas2D and the teamboard (getCustomSkin): chat socket
                      * skins first, then the cell's own URL and vanilla skins, and the cache key
                      * loadSkin really used. This copy had its own lookup that missed those, so
                      * such skins showed only in frames drawn by Canvas2D. No own skin: the Dying
                      * Light skin while it is on (lmWorldSkinKey, as Cell.draw). */
-                    var _lk = cell._lmOwnProxy || cell;
                     var skinUrl = lmWorldSkinKey(cell,
                         /* MB-R02: empty profile skin = no skin; skip nick-based fallback */
                         (_lk._lmProfileSkin && !_lk.skin) ? null :

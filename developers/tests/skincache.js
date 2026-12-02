@@ -166,6 +166,26 @@ check('unpremultiply table: rounds half to even in 32-bit floats (p 5 at alpha 6
     /* the resolver reuses one scratch result: copy it before resolving the next cell */
     const jr = Object.assign({}, R._resolveWebGLJellySkin(cells[0], false, R.glSkinArray)), jn = Object.assign({}, R._resolveWebGLJellySkin(cells[1], false, R.glSkinArray));
     check('jelly skin resolver: the same lookup and key', asked[0] === 'skinned|#3388ff|sk1|false|false' && jr.requested && jr.layer === 3 && !jn.requested && touched.join() === 'key:own', JSON.stringify([asked, jr, jn, touched]));
+    /* #95: a provisional proxy has the effective owner's appearance even
+     * when the observing connection has not yet supplied its nickname. */
+    const owner=mk({targetNick:'skinned',skin:'sk1',isPlayerCell:true,isPlayerCellMulti:true,_lmProfileSkin:true});
+    const blankOwner=mk({targetNick:' ',skin:'sk1',isPlayerCell:true,isPlayerCellMulti:true,_lmProfileSkin:true});
+    const skinlessOwner=mk({targetNick:'skinned',skin:'',isPlayerCell:true,isPlayerCellMulti:true,_lmProfileSkin:true});
+    for (const [label, c, expected] of [
+        ['empty observing name',mk({targetNick:'',_lmOwnProxy:owner}),true],
+        ['whitespace observing name',mk({targetNick:'  ',_lmOwnProxy:owner}),true],
+        ['named observing copy',mk({targetNick:'other',_lmOwnProxy:owner}),true],
+        ['empty effective owner name',mk({targetNick:'skinned',_lmOwnProxy:blankOwner}),false],
+        ['explicit skinless owner',mk({targetNick:'skinned',skin:'sk1',_lmOwnProxy:skinlessOwner}),false],
+        ['ordinary unnamed cell',mk({targetNick:'',skin:'sk1'}),false]
+    ]) {
+        asked.length=0;touched.length=0;
+        drawn=R.drawWebGLCellBatch([c]);
+        check('#95 circle '+label,drawn===true&&touched.join()===(expected?'key:own':'')&&R.glCellInstanceData[7]===(expected?3:-1),JSON.stringify({asked,touched,layer:R.glCellInstanceData[7]}));
+        asked.length=0;touched.length=0;
+        const j=Object.assign({},R._resolveWebGLJellySkin(c,false,R.glSkinArray));
+        check('#95 jelly '+label,j.requested===expected&&j.layer===(expected?3:-1)&&touched.join()===(expected?'key:own':''),JSON.stringify({asked,touched,j}));
+    }
     win.LMDyingLight = { isEnabled() { return true; }, getFallbackSkinKey() { return 'key:dl'; } };
     R.__dlSync();
     asked.length = 0; touched.length = 0;
