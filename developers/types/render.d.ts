@@ -83,7 +83,7 @@ interface LmFxDrawLayer extends LmFxPictureLayer, LmPixiFxBatchLayer {
     groups?: LmFxUnionGroup[];
     groupN?: number;
     removedMasked?: LmFxSprite[];
-    removedFiltered?: LmFxSprite[];
+    removedFiltered?: (LmFxSprite | LmFxGraphic)[];
 }
 interface LmFxDrawContext extends LmFxPathContext {
     L: LmFxDrawLayer;
@@ -274,6 +274,39 @@ interface LmRemovedRequest {
     radius: number;
     mark: boolean;
     large: boolean;
+    polygonFillShadow?: LmPolygonShadowPlan | null;
+    polygonStrokeShadow?: LmPolygonShadowPlan | null;
+}
+/* B23/B24: removed-virus polygon fill/stroke shadow planning and slot reservation. */
+type LmPolygonShadowKind = 'fill' | 'stroke';
+interface LmPolygonShadowPlan {
+    kind: LmPolygonShadowKind;
+    spec: LmRemovedShadowSpec;
+    width: number;
+    miter: number;
+    sigma: number;
+    rad: number;
+    pad: number;
+    dpr: number;
+    ydpr: number;
+    cost: number;
+}
+interface LmPolygonShadowPairPlan {
+    fill: LmPolygonShadowPlan | null;
+    stroke: LmPolygonShadowPlan | null;
+    count: number;
+    pixels: number;
+}
+interface LmPolygonShadowSlot {
+    h: LmFxGlowPass;
+    v: LmFxGlowPass;
+    filters: LmFxFilter[];
+}
+interface LmPolygonShadowReserve {
+    shape: LmFxGraphic;
+    slot: LmPolygonShadowSlot;
+    filters: LmFxFilter[];
+    plan: LmPolygonShadowPlan;
 }
 interface LmRemovedLook {
     key: string | null;
@@ -290,6 +323,8 @@ interface LmRemovedLook {
     glow?: LmRemovedShadowSpec | null;
     virusFill?: LmFxGraphic | null;
     virusStroke?: LmFxGraphic | null;
+    polygonFillShadow?: LmPolygonShadowReserve | null;
+    polygonShadow?: LmPolygonShadowReserve | null;
     skinMask?: LmFxGraphic | null;
     video?: LmFxVideo;
     videoSprite?: LmFxSprite | null;
@@ -573,7 +608,7 @@ type LmFxPicture = LmMarkSource | LmFxVideo;
 interface LmFxVideoClock { presented: boolean; serial: number; epoch: number }
 interface LmFxFrameVersion { kind: 'canvas' | 'decoded' | 'time'; stamp: number; clock: LmFxVideoClock | null; epoch: number }
 interface LmFxProgram { destroyed?: boolean; destroy(keepProgram?: false): void }
-interface LmFxFilter extends LmFxProgram { resolution: number | 'inherit'; padding: number }
+interface LmFxFilter extends LmFxProgram { resolution: number | 'inherit'; padding: number; antialias?: 'inherit' | 'off' | 'on' }
 interface LmFxAlphaFilter extends LmFxFilter { alpha: number }
 interface LmFxUniformSpec { value: Float32Array; type: 'vec2<f32>' | 'vec3<f32>' | 'vec4<f32>' }
 interface LmFxUniformGroup<K extends string> { uniforms: Record<K, Float32Array>; update(): void }
@@ -591,7 +626,7 @@ interface LmPixiResourceApi {
     defaultFilterVert: string;
     GlProgram: new (options: {name: string; vertex: string; fragment: string}) => LmFxProgram;
     UniformGroup: new <K extends string>(spec: Record<K, LmFxUniformSpec>) => LmFxUniformGroup<K>;
-    Filter: new (options: {glProgram: LmFxProgram; resources: Record<string, unknown>; resolution: number | 'inherit'; antialias: 'inherit' | 'off'; padding?: number; clipToViewport?: boolean}) => LmFxFilter;
+    Filter: new (options: {glProgram: LmFxProgram; resources: Record<string, unknown>; resolution: number | 'inherit'; antialias: 'inherit' | 'off' | 'on'; padding?: number; clipToViewport?: boolean}) => LmFxFilter;
     AlphaFilter: new (options: {alpha: number; antialias: 'on'; resolution: 'inherit'}) => LmFxAlphaFilter;
     Rectangle: new (x: number, y: number, w: number, h: number) => NonNullable<LmFxGraphic['filterArea']>;
     Graphics: new () => LmFxGraphic;
@@ -606,9 +641,18 @@ interface LmFxTextureEntry {
 }
 interface LmFxPictureLayer { sprites: LmFxSprite[]; tiles: LmFxSprite[]; spriteN: number; tileN: number; virusGraphics?: LmFxGraphic[]; virusGraphicN?: number }
 interface LmFxHue { program: LmFxProgram; filter: LmFxFilter; uniforms: LmFxUniformGroup<'uHueR' | 'uHueG' | 'uHueB'>; filters: LmFxFilter[]; frame: number | undefined; key: string }
-interface LmFxGlowPass { filter: LmFxFilter; uniforms: LmFxUniformGroup<'uAxis' | 'uGlowColor'> }
+interface LmFxGlowPass { filter: LmFxFilter; uniforms: LmFxUniformGroup<'uAxis' | 'uGlowColor' | 'uKernel'> }
 interface LmFxGlowSlot extends LmFxGlowPass { key: string; filters: LmFxFilter[] }
-interface LmFxGlow { program: LmFxProgram; h: LmFxGlowPass; slots: LmFxGlowSlot[]; frame: number | undefined; n: number }
+interface LmFxGlow {
+    program: LmFxProgram;
+    h: LmFxGlowPass;
+    slots: LmFxGlowSlot[];
+    frame: number | undefined;
+    n: number;
+    polySlots?: LmPolygonShadowSlot[] | null;
+    polyN?: number;
+    polyFrame?: number | undefined;
+}
 interface LmFxEffectBudget { n: number; pixels: number; glows?: number; glowPixels?: number }
 interface LmFxPictureGlow { sp: LmFxSprite; filters: LmFxFilter[] }
 interface LmFxSpecialPicture { img: LmFxPicture; sp: LmFxSprite; filter: string; hue: LmFxFilter[] | null; glow: LmFxPictureGlow | null }
@@ -1718,7 +1762,16 @@ interface DrawRender {
     _lmPixiRemovedRawRevision(img: LmFxPicture): LmFxFrameVersion | undefined;
     _lmPixiRemovedVideoFrame(url: string, video: LmFxVideo): LmFxFrameVersion | null;
     _lmPixiRemovedHue(value: string): LmFxFilter[] | null;
+    _lmPixiRemovedGlowOwner(): LmFxGlow | null;
+    _lmPixiRemovedGlowPass(program: LmFxProgram, axis: number[], rgba: number[], res: number | 'inherit', pad: number, kernel: number[], antialias: 'inherit' | 'off' | 'on'): LmFxGlowPass;
     _lmPixiRemovedGlowFilters(color: number[], dpr: number): LmFxFilter[] | null;
+    _lmPixiPolygonShadowPlan(kind: LmPolygonShadowKind, spec: LmRemovedShadowSpec | null, minR: number, maxR: number, width: number, px: number, dpr: number, ydpr: number, miter: number, usedSlots: number, usedPixels: number, usedEffects: number): LmPolygonShadowPlan | null;
+    _lmPixiRemovedVirusShadowPair(body: LmRemovedShadowSpec | null, stroke: LmRemovedShadowSpec | null, jelly: boolean, spikes: boolean, minR: number, maxR: number, width: number, px: number, dpr: number, ydpr: number, miter: number, usedSlots: number, usedPixels: number, usedEffects: number): LmPolygonShadowPairPlan | null;
+    _lmPixiPolygonShadowMark(P: LmPixiState): number;
+    _lmPixiPolygonShadowRollback(P: LmPixiState, mark: number): void;
+    _lmPixiShadowSlotReserve(): LmPolygonShadowSlot | null;
+    _lmPixiPolygonShadowReserve(Ly: LmFxPictureLayer, plan: LmPolygonShadowPlan): LmPolygonShadowReserve | null;
+    _lmPixiPolygonShadowDraw(reserve: LmPolygonShadowReserve, points: ArrayLike<number>, start: number, end: number, closed: boolean, left: number, top: number, scale: number, paintAlpha: number, width: number, join: CanvasLineJoin, cap: CanvasLineCap, miterLimit: number, canvasW: number, canvasH: number, Ly: LmFxDrawLayer): boolean;
     _lmPixiRemovedGlowReserve(Ly: LmFxPictureLayer, img: LmFxPicture, w: number, h: number, glow: number[], budget: LmFxEffectBudget, px: number, revision?: LmFxFrameVersion): LmFxPictureGlow | null;
     _lmPixiRemovedSpecial(Ly: LmFxPictureLayer, cell: LmCell, radius: number, px: number, budget: LmFxEffectBudget, glow: number[] | null): Map<string, LmFxSpecialPicture> | null;
     _lmPixiRemovedGraphic(Ly: LmFxPictureLayer, stroke?: boolean): LmFxGraphic | null;

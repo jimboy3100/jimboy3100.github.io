@@ -175,6 +175,12 @@ and is removed.
   the existing painter. No separate shader/cache/animation pipeline is introduced.
   Invalid ghost coordinates, negative radii, invalid blur and fractional counts reject
   before writing bounds. Existing whole-list fallback and resource rollback remain.
+  B23/B24 removed-virus polygon shadows (static spike strokes and jelly-setting static
+  120-pt fill/outline shadows) share the parametrized `uKernel` alpha-blur program via
+  `_lmPixiRemovedGlowOwner` / `_lmPixiRemovedGlowPass` and `_lmPixiShadowSlotReserve` in
+  `render-webgl-shaders.ts` (independent H/V pairs on full physical DPR up to 8 slots and
+  1 MiB polygon / 4 MiB shared coverage budgets), rendering in `_lmRemovedVirusShape` before
+  the clipped body stroke while keeping shadowed virus mass labels on the fallback route.
   Shader generation (soft disc, wave annulus, danger, border, shared alpha/ghost blur and
   Canvas line adaptation) now lives in the existing native TypeScript shader owner,
   render-webgl-shaders.ts; typed admission policy lives in render-2d-overlays.ts. No new

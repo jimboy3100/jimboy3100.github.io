@@ -2979,12 +2979,26 @@ async function main() {
                     {name:'circle wide glow 40',scale:1,glow:40,f10:true},
                     {name:'circle wide glow 40 and body blur 100',scale:1,glow:40,shadow:true,bodyBlur:100,f10:true},
                     {name:'circle large radius wide glow',scale:1,glow:40,r1:230,r2:180,f10:true},
-                    {name:'circle wide glow DPR2',scale:.5,glow:40,dpr:2,f10:true}
+                    {name:'circle wide glow DPR2',scale:.5,glow:40,dpr:2,f10:true},
+                    {name:'spikes glow 14',scale:1,spikes:true,glow:14,f11:true},
+                    {name:'spikes inherited offset shadow',scale:1,spikes:true,shadow:true,f11:true},
+                    {name:'spikes override glow with body shadow',scale:1,spikes:true,shadow:true,glow:14,f11:true},
+                    {name:'spikes wide glow 40',scale:1,spikes:true,glow:40,r1:75,r2:45,f11:true},
+                    {name:'spikes glow DPR2',scale:.5,spikes:true,glow:14,dpr:2,f11:true},
+                    {name:'spikes glow fractional camera',scale:.8,spikes:true,glow:14,camX:.37,camY:-.42,f11:true},
+                    {name:'jelly fill and outline shadows',scale:1,jelly:true,shadow:true,r1:70,r2:50,f12:true},
+                    {name:'jelly outline glow only',scale:1,jelly:true,glow:14,f12:true},
+                    {name:'jelly and custom spikes shadow',scale:1,jelly:true,spikes:true,shadow:true,depth:10,ratio:.3,r1:70,r2:50,f12:true},
+                    {name:'jelly fill shadow and override glow',scale:1,jelly:true,shadow:true,glow:14,r1:70,r2:50,f12:true},
+                    {name:'jelly shadow DPR2',scale:.5,jelly:true,shadow:true,dpr:2,r1:70,r2:50,f12:true},
+                    {name:'jelly shadow fractional camera',scale:.8,jelly:true,shadow:true,camX:.37,camY:-.42,r1:75,r2:55,f12:true},
+                    {name:'jelly blur 40',scale:1,jelly:true,shadow:true,bodyBlur:40,width:2,r1:38,r2:34,f12:true},
+                    {name:'jelly blur 0 hard offset',scale:1,jelly:true,shadow:true,bodyBlur:0,f12:true}
                 ].map(q=>({
-                    name:'native removed '+(q.f10?'F10 virus ':'F6 ')+q.name,scale:q.scale,dpr:q.dpr,camX:q.camX,camY:q.camY,layer:3,litMin:8,
+                    name:'native removed '+(q.f12?'F12 virus ':q.f11?'F11 virus ':q.f10?'F10 virus ':'F6 ')+q.name,scale:q.scale,dpr:q.dpr,camX:q.camX,camY:q.camY,layer:3,litMin:8,
                     map:{customSkins:false,vanillaSkins:false,ownVanillaSkin:false,jellyPhisycs:!!q.jelly,virusSpikes:!!q.spikes,
                         virusGlow:!!q.glow,showMass:!!q.mass,showCellShadows:!!q.shadow,oppColors:false,virColors:!!q.dynamic},
-                    settings:{virusStrokeSize:q.width||11,virusColor:'#33ff33',virusStrokeColor:'#2ca52c',virusGlowColor:'rgba(30,220,90,.7)',virusGlowSize:q.glow||0,virusSpikesSize:q.depth||6,virusSpikesRatio:q.ratio||.46,virMassScale:3,cellShadowColor:'rgba(15,35,90,.65)',cellShadowBlur:q.bodyBlur||15,cellShadowOffsetX:13,cellShadowOffsetY:-7},
+                    settings:{virusStrokeSize:q.width||11,virusColor:'#33ff33',virusStrokeColor:'#2ca52c',virusGlowColor:'rgba(30,220,90,.7)',virusGlowSize:q.glow||0,virusSpikesSize:q.depth||6,virusSpikesRatio:q.ratio||.46,virMassScale:3,cellShadowColor:'rgba(15,35,90,.65)',cellShadowBlur:q.bodyBlur??15,cellShadowOffsetX:13,cellShadowOffsetY:-7},
                     sceneSrc:'function(ctx,R,LM,kind,app,win){return ('+function(ctx,R,LM,kind,app,win,q){
                         var cells=[{x:-45,y:-25,size:q.r1|| (q.small?12:95),alpha:q.opaque?.02:.4},{x:25,y:10,size:q.r2||(q.small?5:75),alpha:q.opaque?.05:.6}];
                         cells.forEach(function(c){
@@ -3008,7 +3022,7 @@ async function main() {
                         if(!t)throw new Error('F6 rejected');
                         cells.slice().reverse().forEach(function(c){
                             t.save();t.globalAlpha=(1-c.alpha)*.6*.7;
-                            if(q.shadow){t.shadowBlur=q.bodyBlur||15;t.shadowColor='rgba(15,35,90,.65)';t.shadowOffsetX=13;t.shadowOffsetY=-7;}
+                            if(q.shadow){t.shadowBlur=q.bodyBlur??15;t.shadowColor='rgba(15,35,90,.65)';t.shadowOffsetX=13;t.shadowOffsetY=-7;}
                             t.beginPath();
                             if(q.jelly){
                                 for(var k=0;k<120;k++){

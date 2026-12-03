@@ -1426,9 +1426,16 @@
                 if (stroke && (!area || !virusAlpha || !virusFilters))
                     return false;
                 this._close();
-                g.clear();
                 var R = this.R, scale = R.scale, p = this._p;
                 var left = R.canvasWidth * 0.5 - R.camX * scale, top = R.canvasHeight * 0.5 - R.camY * scale;
+                if (stroke && look.polygonShadow) {
+                    var sw = this.lineWidth * this._k() * scale;
+                    R._lmPixiPolygonShadowDraw(look.polygonShadow, p, s.s, s.e, s.closed, left, top, scale, alpha, sw, this.lineJoin, this.lineCap, this.miterLimit, R.canvasWidth, R.canvasHeight, this.L);
+                }
+                else if (!stroke && look.polygonFillShadow) {
+                    R._lmPixiPolygonShadowDraw(look.polygonFillShadow, p, s.s, s.e, s.closed, left, top, scale, alpha, 0, this.lineJoin, this.lineCap, this.miterLimit, R.canvasWidth, R.canvasHeight, this.L);
+                }
+                g.clear();
                 var x0 = left + p[s.s] * scale, y0 = top + p[s.s + 1] * scale;
                 var minX = x0, maxX = x0, minY = y0, maxY = y0;
                 g.moveTo(x0, y0);
@@ -2011,10 +2018,14 @@
                 c._lmRemovedDone();
             var req = c._removedRequests || (c._removedRequests = []);
             var n = 0, shadow = null, needShadow = false, marker = null, polygonPixels = 0, virusLabels = 0;
-            var specialBudget = null, shadowPixels = 0;
+            var specialBudget = null, shadowPixels = 0, polySlots = 0, polyPixels = 0;
             function request(slot) {
-                return req[slot] || (req[slot] = { index: 0, virus: false, polyFill: false, polyStroke: false, glow: null,
-                    physical: 0, color: "", skin: false, special: false, pictureGlow: null, radius: 0, mark: false, large: false });
+                var r = req[slot] || (req[slot] = { index: 0, virus: false, polyFill: false, polyStroke: false, glow: null,
+                    physical: 0, color: "", skin: false, special: false, pictureGlow: null, radius: 0, mark: false, large: false,
+                    polygonFillShadow: null, polygonStrokeShadow: null });
+                r.polygonFillShadow = null;
+                r.polygonStrokeShadow = null;
+                return r;
             }
             /* No images or colour rasters allocated in this loop. */
             for (var i = 0; i < list.length; i++) {
@@ -2061,18 +2072,28 @@
                     var poly = !!ms.jellyPhisycs || !!ms.virusSpikes;
                     var outer = (maxR + 3 + width * 0.5) * px;
                     if (!fill || !stroke || !(width > 0 && width <= 40) ||
-                        !Number.isFinite(outer) || outer > 512 || width * px < 1 ||
-                        poly && (ms.virusGlow || ms.showCellShadows))
+                        !Number.isFinite(outer) || outer > 512 || width * px < 1)
+                        return null;
+                    if (poly && maxR > 256)
                         return null;
                     if (ms.showCellShadows) {
                         if (!shadow)
                             shadow = this._lmPixiRemovedShadowSpec(px);
                         if (!shadow)
                             return null;
-                        shadowPixels += this._lmRemovedShadowCost(shadow, minR * px, outer, ms.virusGlow ? 1 : 2);
-                        if (shadowPixels > 4 * 1024 * 1024)
-                            return null;
-                        needShadow = true;
+                        if (!poly) {
+                            shadowPixels += this._lmRemovedShadowCost(shadow, minR * px, outer, ms.virusGlow ? 1 : 2);
+                            if (shadowPixels > 4 * 1024 * 1024)
+                                return null;
+                            needShadow = true;
+                        }
+                        else if (!ms.jellyPhisycs) {
+                            /* Circular fill retains independent analytic shadow policy even when spikes use polygon stroke shadow. */
+                            shadowPixels += this._lmRemovedShadowCost(shadow, minR * px, maxR * px, 1);
+                            if (shadowPixels > 4 * 1024 * 1024)
+                                return null;
+                            needShadow = true;
+                        }
                     }
                     /* Mass is still produced by Cell.setDrawing/Scale/setMass/drawMass
                      * at its original point in paint. A local existing label canvas
@@ -2111,9 +2132,24 @@
                         if (!gc || !(gb >= 0 && gb <= 40) || outer > 512)
                             return null;
                         glow = { color: gc, blur: gb, ox: ms.showCellShadows && shadow ? shadow.ox : 0, oy: ms.showCellShadows && shadow ? shadow.oy : 0, px: px };
-                        shadowPixels += this._lmRemovedShadowCost(glow, minR * px, outer, 1);
-                        if (shadowPixels > 4 * 1024 * 1024)
+                        if (!poly) {
+                            shadowPixels += this._lmRemovedShadowCost(glow, minR * px, outer, 1);
+                            if (shadowPixels > 4 * 1024 * 1024)
+                                return null;
+                        }
+                    }
+                    var polyPair = null;
+                    if (poly) {
+                        var ch = this.canvasHeight || cw;
+                        var ph = P.canvas && P.canvas.height || ch;
+                        var bodySpec = ms.showCellShadows ? shadow : null;
+                        var strokeSpec = ms.virusGlow ? glow : bodySpec;
+                        polyPair = this._lmPixiRemovedVirusShadowPair(bodySpec, strokeSpec, !!ms.jellyPhisycs, !!ms.virusSpikes, minR, maxR, width, px, pw / cw, ph / ch, 10, polySlots, polyPixels, polygonPixels + shadowPixels);
+                        if (!polyPair)
                             return null;
+                        polySlots += polyPair.count;
+                        polyPixels += polyPair.pixels;
+                        shadowPixels += polyPair.pixels;
                     }
                     if (n >= 64)
                         return null;
@@ -2123,6 +2159,8 @@
                     v.polyFill = !!ms.jellyPhisycs;
                     v.polyStroke = poly;
                     v.glow = glow;
+                    v.polygonFillShadow = polyPair ? polyPair.fill : null;
+                    v.polygonStrokeShadow = polyPair ? polyPair.stroke : null;
                     n++;
                     continue;
                 }
@@ -2230,7 +2268,7 @@
                     return null;
                 }
             }
-            var looks = c._removedLooks || (c._removedLooks = new Map()), before = Ly.spriteN, beforeGraphic = Ly.virusGraphicN || 0, ok = false;
+            var looks = c._removedLooks || (c._removedLooks = new Map()), before = Ly.spriteN, beforeGraphic = Ly.virusGraphicN || 0, beforePoly = this._lmPixiPolygonShadowMark(P), ok = false;
             try {
                 for (var j = 0; j < n; j++) {
                     var q = req[j], cell = list[q.index];
@@ -2245,11 +2283,21 @@
                             look.virusFill = this._lmPixiRemovedGraphic(Ly);
                             if (!look.virusFill)
                                 return null;
+                            if (q.polygonFillShadow) {
+                                look.polygonFillShadow = this._lmPixiPolygonShadowReserve(Ly, q.polygonFillShadow);
+                                if (!look.polygonFillShadow)
+                                    return null;
+                            }
                         }
                         if (q.polyStroke) {
                             look.virusStroke = this._lmPixiRemovedGraphic(Ly, true);
                             if (!look.virusStroke)
                                 return null;
+                            if (q.polygonStrokeShadow) {
+                                look.polygonShadow = this._lmPixiPolygonShadowReserve(Ly, q.polygonStrokeShadow);
+                                if (!look.polygonShadow)
+                                    return null;
+                            }
                         }
                         looks.set(cell, look);
                         continue;
@@ -2387,6 +2435,7 @@
                     looks.clear();
                     Ly.spriteN = before;
                     Ly.virusGraphicN = beforeGraphic;
+                    this._lmPixiPolygonShadowRollback(P, beforePoly);
                     c._removedShadow = null;
                 }
             }

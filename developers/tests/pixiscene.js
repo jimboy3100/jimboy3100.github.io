@@ -2089,7 +2089,16 @@ b = adopted();
             method(shadersSrc, '_lmPixiRemovedRawRevision'),
             method(shadersSrc, '_lmPixiRemovedHue'),
             method(shadersSrc, '_lmGlslAlphaBlur'),
+            method(shadersSrc, '_lmPixiRemovedGlowOwner'),
+            method(shadersSrc, '_lmPixiRemovedGlowPass'),
             method(shadersSrc, '_lmPixiRemovedGlowFilters'),
+            method(shadersSrc, '_lmPixiPolygonShadowPlan'),
+            method(shadersSrc, '_lmPixiRemovedVirusShadowPair'),
+            method(shadersSrc, '_lmPixiPolygonShadowMark'),
+            method(shadersSrc, '_lmPixiPolygonShadowRollback'),
+            method(shadersSrc, '_lmPixiShadowSlotReserve'),
+            method(shadersSrc, '_lmPixiPolygonShadowReserve'),
+            method(shadersSrc, '_lmPixiPolygonShadowDraw'),
             method(shadersSrc, '_lmPixiRemovedGlowReserve'),
             method(shadersSrc, '_lmPixiRemovedSpecial'),
             method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiRemovedShadowSpec'),
@@ -2334,9 +2343,47 @@ b = adopted();
         route(v6)&&ly6.virusGraphics.length===allocated&&!route(vir({targetSize:0}))&&
         !route(...Array.from({length:64},()=>vir({size:200,startSize:200,targetSize:200}))));
     vm.runInContext('defaultmapsettings.virusGlow=true;',pfx.ctx);
-    check('PX-15B F6: polygon glow remains on the original renderer',!route(v6));
+    check('PX-15B F6: polygon glow rejects when PIXI Filter API is unavailable',!route(v6));
     pfx.ctx.window.PIXI=savedPixi;
-    vm.runInContext('defaultmapsettings.virusGlow=false; defaultmapsettings.jellyPhisycs=false; defaultmapsettings.virusSpikes=false;',pfx.ctx);
+    /* F11 & F12: static spike stroke shadow/glow + jelly fill & outline shadows. */
+    {
+        let f11Fail = false;
+        const makeGraphics = () => ({ destroyed: false, clear(){ return this; }, moveTo(){ return this; }, lineTo(){ return this; }, closePath(){ return this; }, fill(){ return this; }, stroke(){ return this; } });
+        pfx.ctx.window.PIXI = {
+            defaultFilterVert: 'fixture',
+            Graphics: class { constructor(){ if (f11Fail) throw Error('graphics fail'); Object.assign(this, makeGraphics()); } },
+            AlphaFilter: class { constructor(o){ this.options = o; } destroy(){} },
+            Rectangle: class { constructor(x,y,w,h){ this.x=x; this.y=y; this.width=w; this.height=h; } },
+            GlProgram: class { constructor(o){ this.o = o; } destroy(){} },
+            UniformGroup: class { constructor(spec){ this.uniforms = Object.fromEntries(Object.entries(spec).map(([k,v]) => [k, v.value])); } update(){} },
+            Filter: class { constructor(o){ Object.assign(this, o); } destroy(){} }
+        };
+        const lyPoly = removedLayerCtx.L;
+        lyPoly.virusGraphicN = 0; lyPoly.virusGraphics = [];
+        Dfx._lmPixi.removedGlow = null;
+        vm.runInContext('defaultmapsettings.jellyPhisycs=false; defaultmapsettings.virusSpikes=true; defaultmapsettings.virusGlow=true; defaultmapsettings.showCellShadows=false; defaultSettings.virusGlowSize=14;', pfx.ctx);
+        const f11a = vir();
+        const ok11 = route(f11a) && !!removedLayerCtx._removedLooks.get(f11a).polygonShadow && !removedLayerCtx._removedLooks.get(f11a).polygonFillShadow;
+        vm.runInContext('defaultSettings.virusGlowSize=40; defaultmapsettings.showCellShadows=true; defaultSettings.cellShadowBlur=15;', pfx.ctx);
+        const f11b = vir({ size: 20 });
+        const smallBlur40Reject = !route(f11b);
+        vm.runInContext('defaultmapsettings.jellyPhisycs=true; defaultmapsettings.virusGlow=false; defaultmapsettings.showCellShadows=true; defaultSettings.cellShadowBlur=15;', pfx.ctx);
+        const f12a = vir();
+        const look12 = route(f12a) && removedLayerCtx._removedLooks.get(f12a);
+        const ok12 = !!(look12 && look12.polygonFillShadow && look12.polygonShadow && look12.polygonFillShadow.shape !== look12.polygonShadow.shape);
+        const before12 = lyPoly.virusGraphicN;
+        const mark12 = Dfx._lmPixiPolygonShadowMark(Dfx._lmPixi);
+        f11Fail = true;
+        const rb12 = !route(vir(), vir()) && lyPoly.virusGraphicN === before12 && Dfx._lmPixiPolygonShadowMark(Dfx._lmPixi) === mark12;
+        f11Fail = false;
+        vm.runInContext('defaultmapsettings.showMass=true; defaultmapsettings.showCellShadows=true;', pfx.ctx);
+        const massLabelFallback = !route(vir({ massCanvas: { txtCanvas: label }, virMassSize: 26, drawMass(){} }));
+        vm.runInContext('defaultmapsettings.showMass=false; defaultmapsettings.showCellShadows=false; defaultmapsettings.virusGlow=false; defaultmapsettings.jellyPhisycs=false; defaultmapsettings.virusSpikes=false;', pfx.ctx);
+        Dfx._lmPixi.removedGlow = null;
+        pfx.ctx.window.PIXI = savedPixi;
+        check('PX-15B F11/F12: static spike & jelly fill/outline shadows admit, roll back, and keep shadowed virus mass fallback',
+            ok11 && smallBlur40Reject && ok12 && rb12 && massLabelFallback);
+    }
     /* F8: read-only selected assets, bounded picture/filter resources, no ink. */
     vm.runInContext('lmSkinsShown=function(){return true;}; defaultmapsettings.customSkins=true; defaultmapsettings.showMass=false; var SpecialEffectPlayers={Enemy:"Hat"};',pfx.ctx);
     cached=null;
