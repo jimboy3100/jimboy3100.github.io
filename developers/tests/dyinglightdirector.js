@@ -81,7 +81,7 @@ const ctx = {
 };
 ctx.window = ctx;
 vm.createContext(ctx);
-vm.runInContext(cutIn(main, '(function () {\n    if (window.LMEvents && window.LMEvents._lm === 1) return;', '\nwindow.spects'), ctx);
+vm.runInContext(cutIn(main, '(function () {\n    if (window.LMEvents && window.LMEvents._lm === 1)', '\nwindow.spects'), ctx);
 vm.runInContext(cutIn(main, 'var defaultmapsettings = {', '\n};') + '\n};', ctx);
 /* the real theme override, with the theme setters reporting the colours they paint */
 const painted = [];

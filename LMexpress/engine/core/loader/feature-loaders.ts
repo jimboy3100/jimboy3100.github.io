@@ -1,0 +1,347 @@
+/* feature-loaders.js — Expanding Land link rewriter and modular feature script loaders.
+ * Extracted from LMexpress/engine/ogario.v4.js (L93834-L94118).
+ */
+(function () {
+    /* Required core inventory: generated from ogario.v4.js MODULES (excluding this file). */
+    if (markRequiredFailure('', true)) {
+        window._lmEngineBootReady = false;
+        return;
+    }
+    /* lm-required-core:begin */
+    var requiredCore: [string, string][] = [
+        ['_lmCore_boot_lib_guard', 'boot/lib-guard.js'],
+        ['_lmCore_mb_players', 'multibox/mb-players.js'],
+        ['_lmCore_history_badges', 'stats/history-badges.js'],
+        ['_lmCore_private_rooms', 'rooms/private-rooms.js'],
+        ['_lmCore_mb_ghosts', 'multibox/mb-ghosts.js'],
+        ['_lmCore_mb_food_dedup', 'multibox/mb-food-dedup.js'],
+        ['_lmCore_mb_camera_hud', 'multibox/mb-camera-hud.js'],
+        ['_lmCore_agar_identity', 'agar-config/agar-identity.js'],
+        ['_lmCore_agar_auth', 'agar-config/agar-auth.js'],
+        ['_lmCore_runtime_globals', 'boot/runtime-globals.js'],
+        ['_lmCore_agar_actions', 'agar-config/agar-actions.js'],
+        ['_lmCore_config_index', 'agar-config/config-index.js'],
+        ['_lmCore_config_evaluators', 'agar-config/config-evaluators.js'],
+        ['_lmCore_config_economy', 'agar-config/config-economy.js'],
+        ['_lmCore_theme_presets', 'settings/theme-presets.js'],
+        ['_lmCore_map_settings', 'settings/map-settings.js'],
+        ['_lmCore_settings_theme', 'settings/settings-theme.js'],
+        ['_lmCore_app_helpers', 'app/app-helpers.js'],
+        ['_lmCore_app_core', 'app/app-core.js'],
+        ['_lmCore_app_menu', 'app/app-menu.js'],
+        ['_lmCore_app_profiles', 'app/app-profiles.js'],
+        ['_lmCore_app_skins', 'app/app-skins.js'],
+        ['_lmCore_app_ppv7', 'app/app-ppv7.js'],
+        ['_lmCore_app_chat_upload', 'app/app-chat-upload.js'],
+        ['_lmCore_cell_model', 'world/cell-model.js'],
+        ['_lmCore_world_state', 'world/world-state.js'],
+        ['_lmCore_ws_client', 'world/ws-client.js'],
+        ['_lmCore_packet_dispatcher', 'world/packet-dispatcher.js'],
+        ['_lmCore_economy_handlers', 'world/economy-handlers.js'],
+        ['_lmCore_leaderboard', 'world/leaderboard.js'],
+        ['_lmCore_follow_target', 'spectator/follow-target.js'],
+        ['_lmCore_world_session', 'world/world-session.js'],
+        ['_lmCore_world_cell_updates', 'world/world-cell-updates.js'],
+        ['_lmCore_profiler', 'world/profiler.js'],
+        ['_lmCore_render_el_map', 'render/render-el-map.js'],
+        ['_lmCore_render_webgl_init', 'render/render-webgl-init.js'],
+        ['_lmCore_render_webgl_shaders', 'render/render-webgl-shaders.js'],
+        ['_lmCore_render_webgl_land', 'render/render-webgl-land.js'],
+        ['_lmCore_render_webgl_shapes', 'render/render-webgl-shapes.js'],
+        ['_lmCore_render_webgl_text', 'render/render-webgl-text.js'],
+        ['_lmCore_render_webgl_cells', 'render/render-webgl-cells.js'],
+        ['_lmCore_render_pixi_init', 'render/render-pixi-init.js'],
+        ['_lmCore_render_pixi_cells', 'render/render-pixi-cells.js'],
+        ['_lmCore_render_pixi_text', 'render/render-pixi-text.js'],
+        ['_lmCore_render_pixi_world', 'render/render-pixi-world.js'],
+        ['_lmCore_render_pixi_fx', 'render/render-pixi-fx.js'],
+        ['_lmCore_render_frame', 'render/render-frame.js'],
+        ['_lmCore_render_2d_overlays', 'render/render-2d-overlays.js'],
+        ['_lmCore_hotkeys_setup', 'input/hotkeys-setup.js'],
+        ['_lmCore_input_handlers', 'input/input-handlers.js'],
+        ['_lmCore_core_init', 'boot/core-init.js'],
+        ['_lmCore_gui_context_chat', 'ui/gui-context-chat.js'],
+        ['_lmCore_team_panels', 'ui/team-panels.js'],
+        ['_lmCore_server_browser', 'ui/server-browser.js'],
+        ['_lmCore_replay_runtime', 'replay/replay-runtime.js']
+    ];
+    /* lm-required-core:end */
+    /* lm-required-failure:begin */
+    function markRequiredFailure(path: string, checkOnly?: boolean): boolean {
+        var curBoot = window.LM && window.LM.boot, bs = window._lmBootStatus;
+        if (checkOnly && !(curBoot && (curBoot.requiredFailed || curBoot.initState === 'failed')) &&
+            !(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0))) return false;
+        var LM: LmModules = window.LM = window.LM || {};
+        var boot: LmBoot = LM.boot = LM.boot || {};
+        if (path && !boot.requiredFailed) boot.requiredFailed = path;
+        boot.initState = 'failed';
+        if (!boot.initError) boot.initError = path ? ('Required module failed to load: ' + path) : ('Page boot failure: ' + ((bs && (bs.reason || bs.stage)) || 'failed'));
+        if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
+        return true;
+    }
+    /* lm-required-failure:end */
+    for (var ri = 0; ri < requiredCore.length; ri++) {
+        if (window[requiredCore[ri][0]] === true) continue;
+        window._lmEngineBootReady = false;
+        markRequiredFailure('core/' + requiredCore[ri][1]);
+        return;
+    }
+
+    /* Preserve the original feature stubs, queued calls and observer on repeated execution. */
+    if (window._lmCore_feature_loaders === true && window._lmEngineBootReady === true) return;
+
+    var _elRewriteMap = [
+        { match: /(?:www\.)?legendmod\.ml\/vanillaskins/g, replace: 'www.legendmod.ml/LMexpress/skins/vanilla' },
+        { match: /(?:www\.)?legendmod\.ml\/lowresskins/g, replace: 'www.legendmod.ml/LMexpress/skins/lowres' },
+        { match: /jimboy3100\.github\.io/g, replace: 'www.legendmod.ml' },
+        { match: /(?:www\.)?legendmod\.ml\/agario\/live\/flags/g, replace: 'www.legendmod.ml/agario/live/flags' }
+    ];
+    var _elRewriteSelector = 'a[href*="legendmod.ml"], [src*="legendmod.ml"], [style*="legendmod.ml"]';
+    function _rewriteValue(value: string): string {
+        _elRewriteMap.forEach(function (r) { value = value.replace(r.match, r.replace); });
+        return value;
+    }
+    /* Assign only when the value really changes: setting iframe.src (even to the
+     * same URL) reloads the frame. */
+    function _rewriteElement(el: Element & { href?: string; src?: string; style?: CSSStyleDeclaration }): void {
+        var v: string;
+        if (el.href && (v = _rewriteValue(el.href)) !== el.href) el.href = v;
+        if (el.src && (v = _rewriteValue(el.src)) !== el.src) el.src = v;
+        if (el.style && el.style.cssText && (v = _rewriteValue(el.style.cssText)) !== el.style.cssText) el.style.cssText = v;
+    }
+    function _rewriteExpandingLinks(root?: Document | Element): void {
+        root = root || document;
+        if (root.nodeType === 1 && 'matches' in root && typeof root.matches === 'function' && root.matches(_elRewriteSelector)) _rewriteElement(root);
+        root.querySelectorAll(_elRewriteSelector).forEach(_rewriteElement);
+    }
+    /* Initial pass */
+    _rewriteExpandingLinks();
+    /* Watch for new elements added to the DOM */
+    if (typeof MutationObserver !== 'undefined') {
+        new MutationObserver(function (mutations) {
+            mutations.forEach(function (m) {
+                m.addedNodes.forEach(function (n) {
+                    /* Scan only the added subtree, not its parent (often document.body). */
+                    if (n.nodeType === 1) _rewriteExpandingLinks(/* n.nodeType === 1 */ ((n) as Element));
+                });
+            });
+        }).observe(document.documentElement, { childList: true, subtree: true });
+    }
+
+    /* lm-loader bootstrap (begin): the same block in every public loader (LMexpress.js,
+     * LMexpress.sniff*.js, legend.sniff2.js, lm_extended_ui.js, engine/ogario.v4.js) and in
+     * engine/core/loader/feature-loaders.js. Each of them can be the first Legend Mod file a page,
+     * userscript or extension loads, so none can wait for a shared file: the first one to run
+     * installs window._lmLoader, the others use it. developers/tests/loader-contract.js keeps
+     * the copies identical. */
+    var L = window._lmLoader || (window._lmLoader = {
+        /* folder and ?query (none: ?v=OgVer) of the running loader: document.currentScript when
+         * its file name matches re, else the last <script> that does, else dflt */
+        self: function (re, dflt) {
+            var src = dflt, cs = document.currentScript, all = document.scripts || [], i = all.length, u;
+            if (cs && 'src' in cs && re.test(cs.src || '')) src = cs.src;
+            else while (i--) if (re.test(all[i].src || '')) { src = all[i].src; break; }
+            try { u = new URL(src, location.href); } catch (e) { u = new URL(dflt); }
+            return { dir: u.origin + u.pathname.replace(/[^/]*$/, ''), ver: u.search || (window.OgVer ? '?v=' + encodeURIComponent(String(window.OgVer)) : '') };
+        },
+        /* one <script>; ordered ones (async = false) run in the order they were added */
+        script: function (src, ordered, onload, onerror) {
+            var s = document.createElement('script');
+            s.charset = 'utf-8';
+            s.async = !ordered;
+            s.onload = onload || null;
+            s.onerror = onerror || null;
+            s.src = src;
+            (document.head || document.documentElement).appendChild(s);
+            return s;
+        },
+        /* ordered scripts base + path + ver for each path or [path, flag] (skipped while
+         * window[flag] is set); returns the added ones by path */
+        add: function (base, list, ver) {
+            var out: Record<string, HTMLScriptElement> = {};
+            for (var i = 0; i < list.length; i++) {
+                var item = list[i], p = typeof item === 'string' ? item : item[0], f = typeof item === 'string' ? '' : item[1];
+                if (!(f && window[f])) out[p] = this.script(base + p + ver, true);
+            }
+            return out;
+        }
+    });
+    /* lm-loader bootstrap (end) */
+    /* Feature scripts: one load path for all of them. L.load(id, url) adds the script once and
+     * returns its promise (a second call while it loads or after it loaded gets the same one; a
+     * failed one is loaded again), L.isLoaded(id), L.retry(id) loads a failed one again. */
+    if (!L.load) (function () {
+        var feats: Record<string, { url: string | undefined; state: LmFeatureState; promise?: Promise<void>; el?: HTMLScriptElement } | undefined> = Object.create(null);
+        L.load = function (id, url) {
+            var f = feats[id];
+            if (f && f.state !== 'failed') {
+                if (url && f.url && url !== f.url) {
+                    var conflict = Promise.reject(new Error('[LM] ' + id + ' requested with a different URL'));
+                    conflict.catch(function () { });
+                    return conflict;
+                }
+                window.lmCounters && window.lmCounters.inc('duplicateLoadRequests');
+                return ((f.promise) as Promise<void>); /* assigned below on creation */
+            }
+            var prevEl = f && f.el;
+            var settle: ((ok: boolean) => void) | undefined;
+            var n: { url: string | undefined; state: LmFeatureState; promise: Promise<void>; el?: HTMLScriptElement } = {
+                url: url || (f && f.url),
+                state: 'loading',
+                promise: new Promise<void>(function (resolve, reject) {
+                    settle = function (ok) {
+                        if (ok) resolve();
+                        else reject(new Error('[LM] ' + id + ' did not load'));
+                    };
+                })
+            };
+            feats[id] = n;
+            n.promise.catch(function () { });
+            function finish(ok: boolean): void {
+                if (feats[id] !== n || n.state !== 'loading') return;
+                n.state = ok ? 'loaded' : 'failed';
+                try {
+                    if (n.el) n.el.onload = n.el.onerror = null;
+                } catch (er) { } finally {
+                    if (settle) settle(ok);
+                }
+            }
+            if (typeof n.url !== 'string' || !n.url.trim()) { finish(false); return n.promise; }
+            try {
+                if (prevEl) {
+                    if (f) delete f.el;
+                    if (prevEl.remove) prevEl.remove();
+                    else if (prevEl.parentNode) prevEl.parentNode.removeChild(prevEl);
+                }
+                n.el = L.script(n.url, false, function () { finish(true); }, function () { finish(false); });
+                // Also cover a synchronous completion from a compatibility loader.
+                if (((n.state) as LmFeatureState) !== 'loading' && n.el) {
+                    try { n.el.onload = n.el.onerror = null; } catch (er) { }
+                }
+            } catch (e) { finish(false); }
+            return n.promise;
+        };
+        L.isLoaded = function (id) { var f = feats[id]; return !!f && f.state === 'loaded'; };
+        L.retry = function (id) { return feats[id] && L.load ? L.load(id) : Promise.reject(new Error('[LM] ' + id + ' was never loaded')); };
+    })();
+    if (!L.load) return;
+    var v = function () { return window.OgVer || ''; }; /* version: no stale cached copy after an update */
+
+    /* Auto-load Extended UI Features Module */
+    L.load('extendedUi', 'https://www.legendmod.ml/LMexpress/lm_extended_ui.js?v=' + v());
+    /* HUD helpers: merge sound, relative mass,
+     * mass format, zoom hotkeys (each its own option or hotkey; nothing runs while they are off) */
+    L.load('hudHelpers', 'https://www.legendmod.ml/LMexpress/modules/hudhelpers.js?v=' + v());
+    /* Gamepad / controller support (always on; it reads pads only while one is connected) */
+    L.load('gamepad', 'https://www.legendmod.ml/LMexpress/engine/gamepad.js?v=' + v());
+    /* Settings profiles are removed: the named sets, the automatic switching rules, the automatic
+     * backups, the profile Undo and the old gamepad setups waiting for a profile are deleted from this browser */
+    try { ['lmSettingsProfiles', 'lmSettingsProfilesRules', 'lmSettingsBackups', 'lmSettingsProfilesUndo', 'lmSettingsProfilesLast', 'lmGamepadPending'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { }
+    /* Notification centre (the bell and recording only while its option is on) */
+    L.load('notifications', 'https://www.legendmod.ml/LMexpress/modules/notifications.js?v=' + v());
+    /* The Command Centre is removed: what it kept (stars, recently used) is deleted from this browser */
+    try { localStorage.removeItem('lmCommandCentre'); } catch (e) { }
+    /* Spectator director (auto camera, watchlist, camera bookmarks, broadcast HUD, leaderboard history):
+     * does nothing until its panel is opened or one of its hotkeys (no default keys) is used */
+    L.load('director', 'https://www.legendmod.ml/LMexpress/modules/director.js?v=' + v());
+    /* The stream companion is removed: what it kept is deleted from this browser */
+    try { localStorage.removeItem('lmCompanionPrivacy'); } catch (e) { }
+    /* The Mega FFA giveaway (mass counted on imsolo.pro:2102) is removed: its counter and start date are deleted */
+    try { ['totalPlayerMassBigFFA', 'PremiumLimitedDateStart'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { }
+    /* AgarTool team: AgarTool players with my tag on the same agar.io server as teammates (no socket or timer while its option is off) */
+    L.load('agarTool', 'https://www.legendmod.ml/LMexpress/modules/agartool.js?v=' + v());
+    /* Death recap (no listeners or timers while its option is off) */
+    L.load('deathRecap', 'https://www.legendmod.ml/LMexpress/modules/deathrecap.js?v=' + v());
+    /* Game stats for the Replays window's Dashboard, Heatmaps, Coach and Objectives; every game is recorded.
+     * A failed download is noted: the Replays window asks for the file again (replaystudio.js) */
+    window._lmAnalyticsLoad = function () {
+        window._lmAnalyticsLoadFailed = false;
+        if (!L.load) return;
+        L.load('analytics', 'https://www.legendmod.ml/LMexpress/modules/analytics.js?v=' + v()).catch(function () { window._lmAnalyticsLoadFailed = true; });
+    };
+    window._lmAnalyticsLoad();
+    /* Features loaded the first time they are used (Replay Studio, Practice, Discover features, the
+     * Theme workshop): lazy(load, ready, run, failKey) gives the function that runs a call at once
+     * when the feature is there (ready()), else keeps it with the other calls made while load() (its
+     * L.load downloads) runs and runs them in order once the feature is there. A failed download
+     * drops them and says so (failKey); the next call loads it again (L.load retries a failed one). */
+    function lazy(load: () => Promise<unknown>, ready: () => boolean, run: (action: string, arg?: unknown) => unknown, failKey: string): (action: string, arg?: unknown) => unknown {
+        var queue: Array<[string, unknown]> | null = null;
+        function failed() {
+            queue = null;
+            if (window.toastr) toastr.error(lmT(failKey));
+        }
+        return function (action, arg) {
+            if (queue) { queue.push([action, arg]); return undefined; }
+            if (ready()) return run(action, arg);
+            queue = [[action, arg]];
+            try {
+                Promise.resolve(load()).then(function () {
+                    var q = queue || [];
+                    queue = null;
+                    // A script load event is not proof its public API initialized.
+                    // Do not re-execute a partially initialized script automatically.
+                    if (!ready()) { failed(); return; }
+                    q.forEach(function (a) { run(a[0], a[1]); });
+                }).catch(failed);
+            } catch (e) { failed(); }
+            return undefined;
+        };
+    }
+    /* Replay Studio (timeline, bookmarks, replay library): loaded the first time it is opened.
+     * lmReplayStudio('open') opens the window. */
+    window.lmReplayStudio = lazy(function () {
+        if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
+        return L.load('replayStudio', 'https://www.legendmod.ml/LMexpress/modules/replaystudio.js?v=' + v());
+    }, function () { return !!window.LMReplayStudio && typeof window.LMReplayStudio.run === 'function'; },
+    function (action, arg) { return window.LMReplayStudio.run(action, arg); }, 'game2.replayStudioFailed');
+    /* HUD editor: saved HUD layouts (applied only when one is active); the editor itself loads
+     * when it is first opened (Theme > HUD, a hotkey with no default key) */
+    L.load('hudEditor', 'https://www.legendmod.ml/LMexpress/modules/hudeditor.js?v=' + v());
+    /* Practice arena (offline drills against bots, personal bests and ghosts): loaded the first
+     * time it is opened. lmPractice('open' | 'close' | 'toggle'); the simulation loads first. */
+    window.lmPractice = lazy(function () {
+        if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
+        return L.load('practiceSim', 'https://www.legendmod.ml/LMexpress/modules/practice-sim.js?v=' + v()).then(function () {
+            if (!window.LMPracticeSim || typeof window.LMPracticeSim.createWorld !== 'function' || typeof window.LMPracticeSim.step !== 'function') throw new Error('[LM] Practice simulation registration missing');
+            if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
+            return L.load('practice', 'https://www.legendmod.ml/LMexpress/modules/practice.js?v=' + v());
+        });
+    }, function () { return !!window.LMPractice && typeof window.LMPractice.run === 'function'; },
+    function (action, arg) { return window.LMPractice.run(action, arg); }, 'game2.practiceFailed');
+    /* Small tools: radial command menu, the screenshot window, the Hotkeys window's key check
+     * and the HUD hide of Show/hide HUD (Alt+H) with its capture (windows and hotkeys
+     * without default keys; nothing runs until one is used) */
+    L.load('smallTools', 'https://www.legendmod.ml/LMexpress/modules/smalltools.js?v=' + v());
+    /* Accessibility options (no style, canvas or loop while they are off) */
+    L.load('accessibility', 'https://www.legendmod.ml/LMexpress/modules/accessibility.js?v=' + v());
+    /* Plugin manager (runs only the plugins the player turned on) and the Lab (every
+     * experiment off until turned on) */
+    L.load('plugins', 'https://www.legendmod.ml/LMexpress/modules/plugins.js?v=' + v());
+    L.load('lab', 'https://www.legendmod.ml/LMexpress/modules/lab.js?v=' + v());
+    /* The custom macros are removed: the macros kept in this browser are deleted */
+    try { localStorage.removeItem('lmCustomMacros'); } catch (e) { }
+    /* Discover features guide (its entry: the button in the footer of the Mod Info window; scripts
+     * open it the same way): loaded the first time it is opened. The file puts its own
+     * LMDiscovery in place of this one. */
+    var _lmDcRun = lazy(function () {
+        if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
+        return L.load('discovery', 'https://www.legendmod.ml/LMexpress/modules/discovery.js?v=' + v());
+    }, function () { return !!window._lmDiscoveryLoaded && !!window.LMDiscovery && typeof window.LMDiscovery.open === 'function'; },
+    function (action) { return window.LMDiscovery[action](); }, 'game2.discoveryFailed');
+    if (!window._lmDiscoveryLoaded) window.LMDiscovery = { open: function () { _lmDcRun('open'); } };
+    /* Theme workshop window (its button at the top of the Theme tab, app-menu.js): loaded the
+     * first time it is opened. The file puts its own LMThemeWorkshop in place of this one (no theme
+     * preview can run before, so callers of LMThemeWorkshop.settle have nothing to end). */
+    var _lmTwRun = lazy(function () {
+        if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
+        return L.load('themeWorkshop', 'https://www.legendmod.ml/LMexpress/modules/themeworkshop.js?v=' + v());
+    }, function () { return !!window._lmThemeWorkshopLoaded && !!window.LMThemeWorkshop && typeof window.LMThemeWorkshop.open === 'function'; },
+    function (action) { return window.LMThemeWorkshop[action](); }, 'game2.themeWorkshopFailed');
+    if (!window._lmThemeWorkshopLoaded) window.LMThemeWorkshop = { open: function () { _lmTwRun('open'); }, toggle: function () { _lmTwRun('toggle'); } };
+    /* Window stacking: the window opened or touched last comes in front of the other open ones */
+    L.load('winStack', 'https://www.legendmod.ml/LMexpress/modules/winstack.js?v=' + v());
+    window._lmCore_feature_loaders = true;
+    window._lmEngineBootReady = !markRequiredFailure('', true);
+    if (window._lmStaticInitPending && typeof window.thelegendmodproject === 'function') window.thelegendmodproject();
+})();

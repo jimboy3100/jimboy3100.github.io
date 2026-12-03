@@ -86,7 +86,7 @@ async function theme() {
         application: { saveSettings() { }, getPlayerX: () => pos.x - 6000, getPlayerY: () => pos.y + 2500 }, localStorage: { removeItem() { } } };
     ctx.window = ctx;
     vm.createContext(ctx);
-    vm.runInContext(cutIn(main, '(function () {\n    if (window.LMEvents && window.LMEvents._lm === 1) return;', '\nwindow.spects'), ctx);
+    vm.runInContext(cutIn(main, '(function () {\n    if (window.LMEvents && window.LMEvents._lm === 1)', '\nwindow.spects'), ctx);
     vm.runInContext(dl, ctx);
     const L = ctx.LMDyingLight, E = ctx.LMEvents;
 

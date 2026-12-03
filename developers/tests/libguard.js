@@ -223,8 +223,8 @@ function make(present) {
 (async () => {
   const flSrc = fs.readFileSync(_lmResolvePath('LMexpress/engine/core/loader/feature-loaders.js'), 'utf8');
   const flStart = flSrc.indexOf('/* Feature scripts: one load path');
-  const flEnd = flSrc.indexOf('if (!L.load) return;', flStart);
-  const block = flSrc.slice(flStart, flEnd);
+  const flEnd = flSrc.indexOf('})();', flStart);
+  const block = flSrc.slice(flStart, flEnd + 5);
   const makeLoader = (scriptImpl) => {
     const L = { script: scriptImpl };
     const ctx = {

@@ -41,7 +41,7 @@ function verifyLoaders() {
     vm.runInNewContext('(function(){' + first + 'window.me = L.self(/\\/LMexpress\\.sniff2\\.js(?:[?#]|$)/i, "https://www.legendmod.ml/LMexpress/LMexpress.sniff2.js"); window.skip = 1; L.add(me.dir + "modules/", [["a.js", "skip"], "b.js"], me.ver);})()', win);
     assert.equal(win.me.dir, 'https://mirror.test/LMexpress/'); assert.equal(win.me.ver, '?v=9.1');
     assert.deepEqual(added.map(s => s.src + ':' + s.async), ['https://mirror.test/LMexpress/modules/b.js?v=9.1:false'], 'flagged module skipped, ordered');
-    const api = /\n {4}if \(!L\.load\)[\s\S]*?\n {4}\}\)\(\);\n/.exec(read('engine/core/loader/feature-loaders.js'));
+    const api = /\n {4}if \(!L\.load\)[\s\S]*?\n {4,8}\}\)\(\);\n/.exec(read('engine/core/loader/feature-loaders.js'));
     assert(api, 'feature loader API found');
     added.length = 0;
     vm.runInNewContext('var L = window._lmLoader;' + api[0], win);

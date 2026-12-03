@@ -50,7 +50,8 @@ check('profile badges: no badge CSS left (core, skins.css), setProfile still upd
 {
   /* the loader deletes what the removed feature kept */
   const at = main.indexOf("['lmSettingsProfiles', 'lmSettingsProfilesRules', 'lmSettingsBackups', 'lmSettingsProfilesUndo', 'lmSettingsProfilesLast', 'lmGamepadPending']");
-  const line = at >= 0 ? main.slice(main.lastIndexOf('try {', at), main.indexOf('\n', at)) : '';
+  const end = at >= 0 ? main.indexOf('\n', main.indexOf('catch', at)) : -1;
+  const line = at >= 0 && end >= 0 ? main.slice(main.lastIndexOf('try {', at), end) : '';
   const ls = makeStorage(0);
   ['lmSettingsProfiles', 'lmSettingsProfilesRules', 'lmSettingsBackups', 'lmSettingsProfilesUndo', 'lmSettingsProfilesLast', 'lmGamepadPending', 'ogarioPlayerProfiles', 'lmPresetUndo'].forEach(k => ls.setItem(k, '1'));
   if (line) vm.runInNewContext(line, { localStorage: ls });

@@ -203,7 +203,7 @@ async function dyingLightLifecycle() {
         $: () => ({ off() { return this; }, on() { return this; } }), lmT: k => k };
     ctx.window = ctx;
     vm.createContext(ctx);
-    vm.runInContext(cutIn(main, '(function () {\n    if (window.LMEvents && window.LMEvents._lm === 1) return;', '\nwindow.spects'), ctx);
+    vm.runInContext(cutIn(main, '(function () {\n    if (window.LMEvents && window.LMEvents._lm === 1)', '\nwindow.spects'), ctx);
     vm.runInContext(cutIn(main, 'var defaultmapsettings = {', '\n};') + '\n};\nvar LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));\n' +
         cutIn(main, 'var LM_SETTINGS_SCHEMA', '\n/* "Video skins volume"') + cutIn(main, 'var _lmSettingsSeen = null', '\n/* The settings export carries'), ctx);
     vm.runInContext('var application = { saveSettings: function (o, n) { var v = lmSettingsUserView(); localStorage.setItem(n, JSON.stringify(v)); lmSettingsCommit(v); } };' +
@@ -459,7 +459,7 @@ async function dyingLightLifecycle() {
         const c2 = { localStorage, document, Image: Img, console, Promise, setTimeout, clearTimeout, Object, JSON, Array, String, Number, Error,
             toastr: { warning: () => { } }, confirm: () => true, $: () => ({ off() { return this; }, on() { return this; } }), lmT: k => k };
         c2.window = c2; vm.createContext(c2);
-        vm.runInContext(cutIn(main, '(function () {\n    if (window.LMEvents && window.LMEvents._lm === 1) return;', '\nwindow.spects'), c2);
+        vm.runInContext(cutIn(main, '(function () {\n    if (window.LMEvents && window.LMEvents._lm === 1)', '\nwindow.spects'), c2);
         vm.runInContext(cutIn(main, 'var defaultmapsettings = {', '\n};') + '\n};\nvar application = { saveSettings: function (o, n) { localStorage.setItem(n, JSON.stringify(o)); } };', c2);
         vm.runInContext(lmxText + rd('LMexpress/modules/dyinglight/dyinglight.js'), c2);
         const q = vm.runInContext('opendyinglight()', c2);
@@ -486,7 +486,7 @@ async function dyingLightLifecycle() {
         const c3 = { localStorage, document, Image: Img, console: { warn() { }, log() { } }, Promise, setTimeout, clearTimeout, Object, JSON, Array, String, Number, Error,
             toastr: { warning: () => { } }, confirm: () => true, $: () => ({ off() { return this; }, on() { return this; } }), lmT: k => k };
         c3.window = c3; vm.createContext(c3);
-        vm.runInContext(cutIn(main, '(function () {\n    if (window.LMEvents && window.LMEvents._lm === 1) return;', '\nwindow.spects'), c3);
+        vm.runInContext(cutIn(main, '(function () {\n    if (window.LMEvents && window.LMEvents._lm === 1)', '\nwindow.spects'), c3);
         vm.runInContext(cutIn(main, 'var defaultmapsettings = {', '\n};') + '\n};\nvar LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));\n' +
             cutIn(main, 'var _lmSettingsSeen = null', '\n/* The settings export carries'), c3);
         vm.runInContext('var application = { saveSettings: function (o, n) { var v = lmSettingsUserView(); localStorage.setItem(n, JSON.stringify(v)); lmSettingsCommit(v); } };' +

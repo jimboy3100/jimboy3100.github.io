@@ -85,9 +85,20 @@
          * its file name matches re, else the last <script> that does, else dflt */
         self: function (re, dflt) {
             var src = dflt, cs = document.currentScript, all = document.scripts || [], i = all.length, u;
-            if (cs && 'src' in cs && re.test(cs.src || '')) src = cs.src;
-            else while (i--) if (re.test(all[i].src || '')) { src = all[i].src; break; }
-            try { u = new URL(src, location.href); } catch (e) { u = new URL(dflt); }
+            if (cs && 'src' in cs && re.test(cs.src || ''))
+                src = cs.src;
+            else
+                while (i--)
+                    if (re.test(all[i].src || '')) {
+                        src = all[i].src;
+                        break;
+                    }
+            try {
+                u = new URL(src, location.href);
+            }
+            catch (e) {
+                u = new URL(dflt);
+            }
             return { dir: u.origin + u.pathname.replace(/[^/]*$/, ''), ver: u.search || (window.OgVer ? '?v=' + encodeURIComponent(String(window.OgVer)) : '') };
         },
         /* one <script>; ordered ones (async = false) run in the order they were added */
@@ -104,11 +115,11 @@
         /* ordered scripts base + path + ver for each path or [path, flag] (skipped while
          * window[flag] is set); returns the added ones by path */
         add: function (base, list, ver) {
-            /** @type {Record<string, HTMLScriptElement>} */
             var out = {};
             for (var i = 0; i < list.length; i++) {
                 var item = list[i], p = typeof item === 'string' ? item : item[0], f = typeof item === 'string' ? '' : item[1];
-                if (!(f && window[f])) out[p] = this.script(base + p + ver, true);
+                if (!(f && window[f]))
+                    out[p] = this.script(base + p + ver, true);
             }
             return out;
         }

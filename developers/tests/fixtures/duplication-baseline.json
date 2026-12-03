@@ -716,6 +716,19 @@
  "bodies": [
   {
    "members": [
+    "LMexpress/LMexpress.js#self",
+    "LMexpress/LMexpress.sniff.js#self",
+    "LMexpress/LMexpress.sniff2.js#self",
+    "LMexpress/LMexpress.sniff3.js#self",
+    "LMexpress/engine/core/loader/feature-loaders.js#self",
+    "LMexpress/engine/ogario.v4.js#self",
+    "LMexpress/legend.sniff2.js#self",
+    "LMexpress/lm_extended_ui.js#self"
+   ],
+   "lines": 16
+  },
+  {
+   "members": [
     "LMexpress/modules/utils/inject.js#inject",
     "LMexpress/utils/BleedingMod.js#inject"
    ],

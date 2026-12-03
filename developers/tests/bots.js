@@ -1402,7 +1402,7 @@ for (const file of ['server.js', 'server-fast.js']) {
             const body = at < 0 ? '' : ogSrc.slice(at, ogSrc.indexOf('                case ', at + 12));
             check('BR status: lobby packet ' + op + ' updates the Battle Royale HUD', body.replace(/\s+/g, ' ').includes(brHook));
         }
-        check('BR status: our bots\' count (messages 2 and 4), Stop and the bot connection closing update it', (ogSrc.match(/if \(typeof window\._brUpdateSection === 'function'\) window\._brUpdateSection\(\)\r?\n/g) || []).length >= 4);
+        check('BR status: our bots\' count (messages 2 and 4), Stop and the bot connection closing update it', (ogSrc.match(/if \(typeof window\._brUpdateSection === 'function'\)\s+window\._brUpdateSection\(\);?\r?\n/g) || []).length >= 4);
         k = makeCB();
         k.msg([4, 6, 5]);
         const spawned4 = k.w.userBots.spawned;
@@ -1795,7 +1795,7 @@ for (const file of ['server.js', 'server-fast.js']) {
     check('ogario: brStopFilling exposed on window for onclose', ogSrc.includes('window._brStopFilling = brStopFilling'));
     check('ogario: onclose calls _brStopFilling', ogSrc.includes("typeof window._brStopFilling === 'function'"));
     check('ogario: BR fill rejects when lobby full', ogSrc.includes("needed <= 0"));
-    check('ogario: the bot connection closing ends the fill and updates the Battle Royale HUD', /_brStopFilling\(\)\r?\n\s*if \(typeof window\._brUpdateSection === 'function'\) window\._brUpdateSection\(\)/.test(ogSrc));
+    check('ogario: the bot connection closing ends the fill and updates the Battle Royale HUD', /_brStopFilling\(\);?\s+if \(typeof window\._brUpdateSection === 'function'\)\s+window\._brUpdateSection\(\);?/.test(ogSrc));
 }
 
 // ---- Behavioral: sendMode uses opcode 7 for mode identification ----

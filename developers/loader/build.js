@@ -10,6 +10,31 @@ const SOURCE = path.join(__dirname, 'shared.js');
 const TARGETS = ['LMexpress/LMexpress.user.js', 'LMexpress/extension/content.js'];
 const A = '/* lmx-shared:start */', B = '/* lmx-shared:end */';
 const CORE_OWNER = 'LMexpress/engine/core/loader/feature-loaders.js';
+
+// Paired migration only: each complete artifact has exactly one final writer.
+const CORE_MASTER = 'LMexpress/engine/ogario.v4.master.js';
+const CORE_NATIVE_OUTPUTS = [CORE_OWNER, CORE_MASTER];
+function readRepo(rel) {
+    return fs.readFileSync(path.join(root, rel), 'utf8');
+}
+function nativeCoreOutputs(read = readRepo) {
+    const data = JSON.parse(read('developers/typescript.sources.json'));
+    if (!data || typeof data !== 'object' || !('sources' in data) || !Array.isArray(data.sources))
+        throw new Error('Invalid TypeScript manifest for core-loader ownership');
+    const active = new Set();
+    for (const row of data.sources) {
+        if (!row || typeof row !== 'object' || !('output' in row) || typeof row.output !== 'string')
+            throw new Error('Invalid TypeScript source row');
+        if (CORE_NATIVE_OUTPUTS.indexOf(row.output) < 0) continue;
+        if (active.has(row.output) || !('source' in row) || row.source !== row.output.replace(/\.js$/, '.ts'))
+            throw new Error('Invalid or duplicate core-loader TypeScript source: ' + row.output);
+        active.add(row.output);
+    }
+    if (active.size && active.size !== CORE_NATIVE_OUTPUTS.length)
+        throw new Error('Core loaders must migrate together: feature-loaders and master');
+    return CORE_NATIVE_OUTPUTS.filter(rel => active.has(rel));
+}
+
 const CORE_TARGETS = [
     'LMexpress/LMexpress.js', 'LMexpress/LMexpress.sniff.js',
     'LMexpress/LMexpress.sniff2.js', 'LMexpress/LMexpress.sniff3.js',
@@ -55,7 +80,7 @@ function inject(src, label, body, rel) {
     const m = marked(src, label, rel);
     return src.slice(0, m.start) + '    /* ' + label + ':begin */\n' + body + '\n    /* ' + label + ':end */' + src.slice(m.end);
 }
-function coreInventory(engine) {
+function coreInventory(engine, read) {
     const rel = 'LMexpress/engine/ogario.v4.js';
     const body = marked(engine, 'lm-core-modules', rel).body;
     const match = /^    var MODULES = \[\n([\s\S]*)\n    \];$/.exec(body);
@@ -71,11 +96,11 @@ function coreInventory(engine) {
     if (!last || last[0] !== '_lmCore_feature_loaders' || last[1] !== 'loader/feature-loaders.js')
         throw new Error(rel + ': feature loader must be last');
     for (const [flag, p] of rows) {
-        const text = norm(fs.readFileSync(path.join(root, 'LMexpress/engine/core', p), 'utf8'));
+        const text = norm(read('LMexpress/engine/core/' + p));
         if (!text.includes('window.' + flag + ' = true')) throw new Error(p + ': missing completion assignment ' + flag);
     }
     for (const page of ['play.html', 'LMexpress/LMexpress.html']) {
-        const html = norm(fs.readFileSync(path.join(root, page), 'utf8')).replace(/<!--[\s\S]*?-->/g, '');
+        const html = norm(read(page)).replace(/<!--[\s\S]*?-->/g, '');
         const scripts = [...html.matchAll(/<script\b([^>]*?)\bsrc\s*=\s*(['"])(.*?)\2[^>]*>/gi)]
             .filter((m) => /\/LMexpress\/engine\/core\//.test(m[3]));
         const actual = scripts.map((m) => {
@@ -87,20 +112,20 @@ function coreInventory(engine) {
     }
     return '    var requiredCore = [\n' + rows.slice(0, -1).map((r) => "        ['" + r[0] + "', '" + r[1] + "']").join(',\n') + '\n    ];';
 }
-function buildCore() {
-    const src = norm(fs.readFileSync(path.join(root, CORE_OWNER), 'utf8'));
+function buildCore(read = readRepo) {
+    const src = norm(read(CORE_OWNER));
     const canonical = coreRegion(src, CORE_OWNER)[0], out = {};
     for (const rel of CORE_TARGETS) {
-        const old = norm(fs.readFileSync(path.join(root, rel), 'utf8'));
+        const old = norm(read(rel));
         const region = coreRegion(old, rel);
         out[rel] = old.slice(0, region.index) + canonical + old.slice(region.index + region[0].length);
     }
     const engine = 'LMexpress/engine/ogario.v4.js', main = 'LMexpress/LMexpress.js', master = 'LMexpress/engine/ogario.v4.master.js';
     const fail = marked(out[main], 'lm-required-failure', main).body;
     out[engine] = inject(out[engine], 'lm-required-failure', fail, engine);
-    out[master] = inject(norm(fs.readFileSync(path.join(root, master), 'utf8')), 'lm-required-failure', fail, master);
+    out[master] = inject(norm(read(master)), 'lm-required-failure', fail, master);
     out[CORE_OWNER] = inject(inject(src, 'lm-required-failure', fail, CORE_OWNER),
-        'lm-required-core', coreInventory(out[engine]), CORE_OWNER);
+        'lm-required-core', coreInventory(out[engine], read), CORE_OWNER);
     return out;
 }
 
@@ -116,7 +141,18 @@ function apply(files, check) {
     return stale;
 }
 function run(check) { return apply(build(), check); }
-function runCore(check) { return apply(buildCore(), check); }
+function runCore(check) {
+    const native = nativeCoreOutputs();
+    const products = buildCore();
+    // Check-only still covers all nine artifacts. Once native, the classic emitter
+    // owns the two full artifacts; this command must never patch them in place.
+    if (check || !native.length) return apply(products, check);
+    const stale = native.filter(rel => norm(readRepo(rel)) !== products[rel]);
+    if (stale.length)
+        throw new Error('Native core-loader output differs; run build-typescript.js --write first: ' + stale.join(', '));
+    for (const rel of native) delete products[rel];
+    return apply(products, false);
+}
 
 function main() {
     const check = process.argv.indexOf('--check') >= 0;
@@ -129,5 +165,5 @@ function main() {
     console.log(stale.length ? (check ? '' : 'written: ') + stale.join(', ') : 'loaders up to date');
 }
 
-module.exports = { build, run, region, TARGETS, CORE_TARGETS, buildCore, runCore, main };
+module.exports = { build, run, region, TARGETS, CORE_TARGETS, CORE_NATIVE_OUTPUTS, nativeCoreOutputs, buildCore, runCore, main };
 if (require.main === module) main();

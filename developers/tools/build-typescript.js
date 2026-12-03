@@ -303,6 +303,22 @@ function buildSnapshot(rows) {
         path.join(ROOT, 'LMexpress/engine/core/replay/replay-runtime.js'),
         path.join(ROOT, 'LMexpress/engine/core/settings/map-settings.js')
     ]);
+    if (rows.some(row => CORE_COMPOSED_OUTPUTS.includes(row.output))) {
+        // Composition reads public loader templates, their exact inventory and both
+        // static HTML entrypoints. Protect all of them from concurrent changes.
+        const loader = require('../loader/build.js');
+        for (const rel of [
+            'developers/loader/build.js',
+            'developers/loader/build.ts',
+            'play.html',
+            'LMexpress/LMexpress.html',
+            ...loader.CORE_TARGETS
+        ]) files.add(path.join(ROOT, rel));
+        // Inventory validates completion flags on every declared core module.
+        const engineText = fs.readFileSync(path.join(ROOT, 'LMexpress/engine/ogario.v4.js'), 'utf8');
+        for (const m of engineText.matchAll(/\['_lmCore_[a-z0-9_]+', '([a-z0-9_-]+\/[a-z0-9_-]+\.js)'\]/g))
+            files.add(path.join(ROOT, 'LMexpress/engine/core', m[1]));
+    }
     for (const file of config.files) files.add(path.resolve(DEV, file));
     walkDeclarations(path.join(DEV, 'types'), files);
     for (const row of rows) {
@@ -335,6 +351,40 @@ function emitArtifact(row, source, code) {
     const b = userHeader(code, row.output);
     if (a !== b) throw new Error(row.output + ': userscript metadata changed during emission');
     return a + marker + code.slice(b.length);
+}
+
+// The loader generator is a pure composer for these two native outputs.
+// All other loader-core outputs still have their original final writer.
+const CORE_COMPOSED_OUTPUTS = [
+    'LMexpress/engine/core/loader/feature-loaders.js',
+    'LMexpress/engine/ogario.v4.master.js'
+];
+function composeCoreLoaderArtifacts(ts, rows, products) {
+    const selected = rows.filter(row => CORE_COMPOSED_OUTPUTS.includes(row.output));
+    if (!selected.length) return products;
+    if (selected.length !== CORE_COMPOSED_OUTPUTS.length)
+        throw new Error('Core loaders must be registered together');
+    const loader = require('../loader/build.js');
+    if (typeof loader.nativeCoreOutputs !== 'function' || typeof loader.buildCore !== 'function')
+        throw new Error('Install the single-writer loader generator before registering native core loaders');
+    const read = artifactReader(ROOT, products);
+    const owned = loader.nativeCoreOutputs(read);
+    if (owned.length !== CORE_COMPOSED_OUTPUTS.length || !CORE_COMPOSED_OUTPUTS.every(p => owned.includes(p)))
+        throw new Error('Core-loader manifest ownership disagrees with compiler products');
+    const composed = loader.buildCore(read);
+    return products.map(product => {
+        if (!CORE_COMPOSED_OUTPUTS.includes(product.output)) return product;
+        const final = composed[product.output];
+        if (typeof final !== 'string') throw new Error('Missing composed product: ' + product.output);
+        // No runtime change may be hidden by replacing a marked region. In particular,
+        // stale requiredCore arrays or stale failure logic in the TS source must fail.
+        if (canonicalJs(ts, product.bytes, product.output) !== canonicalJs(ts, final, product.output) &&
+            jsSyntaxSignature(ts, product.bytes) !== jsSyntaxSignature(ts, final)) {
+            throw new Error('Native loader source disagrees with canonical marked regions: ' + product.output);
+        }
+        new vm.Script(final, { filename: product.output });
+        return { ...product, bytes: final };
+    });
 }
 
 function artifactReader(root, products) {
@@ -413,11 +463,12 @@ function main(argv) {
     checkSourceConfig(rows);
     const before = mode === '--write' ? buildSnapshot(rows) : null;
     const tc = require('./typecheck.js');
-    const products = rows.map(row => {
+    const rawProducts = rows.map(row => {
         const source = fs.readFileSync(path.join(ROOT, row.source), 'utf8');
         const code = compileClassic(ts, source, row.source);
         return { ...row, bytes: emitArtifact(row, source, code) };
     });
+    const products = composeCoreLoaderArtifacts(ts, rows, rawProducts);
     if (mode === '--parity') {
         const sha = gitCommit(argv[1]);
         const wanted = argv.slice(2);
@@ -478,7 +529,7 @@ function main(argv) {
 module.exports = {
     loadCompiler, compileClassic, canonicalJs, jsSyntaxSignature, verifyExecutableParity,
     userHeader, emitArtifact, artifactReader,
-    manifest, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, FORMAT_ONLY_APPROVED
+    manifest, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED
 };
 if (require.main === module) {
     try { main(process.argv.slice(2)); }

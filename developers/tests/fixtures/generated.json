@@ -57,13 +57,13 @@
         "LMexpress/LMexpress.sniff3.js",
         "LMexpress/legend.sniff2.js",
         "LMexpress/lm_extended_ui.js",
-        "LMexpress/engine/ogario.v4.js",
-        "LMexpress/engine/ogario.v4.master.js",
-        "LMexpress/engine/core/loader/feature-loaders.js"
+        "LMexpress/engine/ogario.v4.js"
       ],
       "inputs": [
         "developers/loader/**",
+        "developers/typescript.sources.json",
         "LMexpress/engine/core/**",
+        "LMexpress/engine/core/loader/feature-loaders.js",
         "play.html",
         "LMexpress/LMexpress.html"
       ],
@@ -72,7 +72,7 @@
         "--core",
         "--check"
       ],
-      "fix": "edit the canonical marked regions in feature-loaders.js, LMexpress.js and ogario.v4.js; run node developers/loader-build.js --core"
+      "fix": "edit developers/loader/shared.js or canonical .ts loader sources (feature-loaders.ts, ogario.v4.master.ts), LMexpress.js and ogario.v4.js; run node developers/tools/build-typescript.js --write and node developers/loader-build.js --core"
     },
     {
       "id": "skin-registry",
@@ -318,7 +318,9 @@
         "LMexpress/engine/core/world/cell-model.js",
         "LMexpress/proto.decoder.js",
         "LMexpress/engine/autoplay.js",
-        "LMexpress/engine/core/agar-config/agar-actions.js"
+        "LMexpress/engine/core/agar-config/agar-actions.js",
+        "LMexpress/engine/core/loader/feature-loaders.js",
+        "LMexpress/engine/ogario.v4.master.js"
       ],
       "inputs": [
         "LMexpress/engine/anti.ts",
@@ -544,7 +546,16 @@
         "LMexpress/engine/core/world/cell-model.ts",
         "LMexpress/proto.decoder.ts",
         "LMexpress/engine/autoplay.ts",
-        "LMexpress/engine/core/agar-config/agar-actions.ts"
+        "LMexpress/engine/core/agar-config/agar-actions.ts",
+        "LMexpress/engine/core/loader/feature-loaders.ts",
+        "LMexpress/engine/ogario.v4.master.ts",
+        "developers/loader/**",
+        "developers/typescript.sources.json",
+        "LMexpress/engine/core/**",
+        "LMexpress/engine/ogario.v4.js",
+        "LMexpress/LMexpress.js",
+        "play.html",
+        "LMexpress/LMexpress.html"
       ],
       "check": [
         "developers/tools/build-typescript.js",
