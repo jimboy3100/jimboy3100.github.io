@@ -3574,7 +3574,7 @@
             }
 
             this.play();
-            this.hideMenu();
+            if (!this._lmBackgroundPlayDispatch) this.hideMenu();
             /* agar.io's own key handler is not installed (window.addKeyListeners below spectateBlind) */
             /* the food Auto hide food hid comes back; food the player hid himself stays hidden */
             if (defaultmapsettings.autoHideFood && ogario._lmFoodAutoHid) {
@@ -3641,6 +3641,7 @@
             if (window._lmReplayQuiet) { ogario.play = true; this._lmLastDeathAt = 0; return; }
             ogario.play =
                 true;
+            if (typeof this._lmQuickNotifySpawn === 'function') this._lmQuickNotifySpawn(window.legendmod);
             /* a new life: its death must be handled even within 3 s of the previous one
              * (the 3 s window only merges the two reports of the SAME death; a spawn-kill
              * got no death handling: no auto-respawn, no menu) */
@@ -4003,6 +4004,11 @@
                         // Flag to suppress main client adding spectator cells
                         window.mainPlayerDeadMbActive = true;
                         legendmod._lmMultiCellsSeenAt = Date.now();
+                        if (typeof defaultmapsettings !== 'undefined' && defaultmapsettings.autoResp === true &&
+                            defaultmapsettings.mbAutoRespawn === true && !window._lmReplayQuiet &&
+                            typeof this.autoResp === 'function') {
+                            this.autoResp();
+                        }
 
                         return; // don't show menu or autoResp
                     }

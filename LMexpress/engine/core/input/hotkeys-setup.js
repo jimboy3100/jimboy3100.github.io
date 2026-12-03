@@ -480,147 +480,152 @@
             else if (key.altKey || key.keyCode === 18) {
                 specialKey = 'ALT';
             }
-            switch (key.keyCode) {
-                //switch (key['ctrlKey'] || 17 == key.keyCode ? specialKey = 'CTRL' : (key.altKey || 18 == key.keyCode) && (specialKey = 'ALT'), key.keyCode) {
-                case 9:
-                    normalKey = 'TAB';
-                    break;
-                case 13:
-                    normalKey = 'ENTER';
-                    break;
-                case 16:
-                    normalKey = 'SHIFT';
-                    break;
-                case 17:
-                case 18:
-                    break;
-                case 27:
-                    normalKey = 'ESC';
-                    break;
-                case 32:
-                    normalKey = 'SPACE';
-                    break;
-                case 37:
-                    normalKey = 'LEFT';
-                    break;
-                case 38:
-                    normalKey = 'UP';
-                    break;
-                case 39:
-                    normalKey = 'RIGHT';
-                    break;
-                case 40:
-                    normalKey = 'DOWN';
-                    break;
-                case 46:
-                    normalKey = 'DEL';
-                    break;
-                case 33:
-                    normalKey = 'PGUP';
-                    break;
-                case 34:
-                    normalKey = 'PGDN';
-                    break;
-                case 35:
-                    normalKey = 'END';
-                    break;
-                case 36:
-                    normalKey = 'HOME';
-                    break;
-                case 45:
-                    normalKey = 'INS';
-                    break;
-                case 91:
-                case 92:
-                    normalKey = 'META';
-                    break;
-                case 93:
-                    normalKey = 'MENU';
-                    break;
-                /* these came through String.fromCharCode as invisible control characters: the
-                 * field looked empty while the key was bound */
-                case 19:
-                    normalKey = 'PAUSE';
-                    break;
-                case 20:
-                    normalKey = 'CAPSLOCK';
-                    break;
-                case 144:
-                    normalKey = 'NUMLOCK';
-                    break;
-                case 145:
-                    normalKey = 'SCROLLLOCK';
-                    break;
-                case 61:
-                case 187:
-                    /* Shift+= types '+' (US layout): name it '+', a key otherwise
-                     * reachable only with numpad + */
-                    normalKey = (key.shiftKey && key.key === '+') ? '+' : '=';
-                    break;
-                /* '-' and ';' have different keyCodes in Firefox and Chrome */
-                case 173:
-                case 189:
-                    normalKey = '-';
-                    break;
-                case 59:
-                case 186:
-                    normalKey = ';';
-                    break;
-                case 192:
-                    normalKey = 'TILDE';
-                    break;
-                /* Numpad + and - came through String.fromCharCode as 'k' and 'm' (firing the
-                 * K / M hotkeys), so a key set on '+' could never be pressed. */
-                case 107:
-                    normalKey = '+';
-                    break;
-                case 109:
-                    normalKey = '-';
-                    break;
-                /* Keys below came through String.fromCharCode(keyCode) with odd names
-                 * (numpad 1 -> 'a', F1 -> 'p', ',' -> U+00BC); old names are renamed
-                 * by migrateBrowserSpecificHotkeys. */
-                case 106:
-                    normalKey = 'NUM*';
-                    break;
-                case 110:
-                    normalKey = 'NUM.';
-                    break;
-                case 111:
-                    normalKey = 'NUM/';
-                    break;
-                case 188:
-                    normalKey = ',';
-                    break;
-                case 190:
-                    normalKey = '.';
-                    break;
-                case 191:
-                    normalKey = '/';
-                    break;
-                case 219:
-                    normalKey = '[';
-                    break;
-                case 220:
-                    normalKey = '\\';
-                    break;
-                case 221:
-                    normalKey = ']';
-                    break;
-                case 222:
-                    normalKey = "'";
-                    break;
-                default:
-                    if (key.keyCode >= 96 && key.keyCode <= 105) {
-                        normalKey = 'NUM' + (key.keyCode - 96);
-                    }
-                    else if (key.keyCode >= 112 && key.keyCode <= 135) {
-                        /* F13-F24 (extra keys of gaming keyboards) were '|', '}', '~'... */
-                        normalKey = 'F' + (key.keyCode - 111);
-                    }
-                    else {
-                        normalKey = String.fromCharCode(key.keyCode);
-                    }
+            if (key.code === 'Backquote') {
+                normalKey = 'TILDE';
+            }
+            else {
+                switch (key.keyCode) {
+                    //switch (key['ctrlKey'] || 17 == key.keyCode ? specialKey = 'CTRL' : (key.altKey || 18 == key.keyCode) && (specialKey = 'ALT'), key.keyCode) {
+                    case 9:
+                        normalKey = 'TAB';
+                        break;
+                    case 13:
+                        normalKey = 'ENTER';
+                        break;
+                    case 16:
+                        normalKey = 'SHIFT';
+                        break;
+                    case 17:
+                    case 18:
+                        break;
+                    case 27:
+                        normalKey = 'ESC';
+                        break;
+                    case 32:
+                        normalKey = 'SPACE';
+                        break;
+                    case 37:
+                        normalKey = 'LEFT';
+                        break;
+                    case 38:
+                        normalKey = 'UP';
+                        break;
+                    case 39:
+                        normalKey = 'RIGHT';
+                        break;
+                    case 40:
+                        normalKey = 'DOWN';
+                        break;
+                    case 46:
+                        normalKey = 'DEL';
+                        break;
+                    case 33:
+                        normalKey = 'PGUP';
+                        break;
+                    case 34:
+                        normalKey = 'PGDN';
+                        break;
+                    case 35:
+                        normalKey = 'END';
+                        break;
+                    case 36:
+                        normalKey = 'HOME';
+                        break;
+                    case 45:
+                        normalKey = 'INS';
+                        break;
+                    case 91:
+                    case 92:
+                        normalKey = 'META';
+                        break;
+                    case 93:
+                        normalKey = 'MENU';
+                        break;
+                    /* these came through String.fromCharCode as invisible control characters: the
+                     * field looked empty while the key was bound */
+                    case 19:
+                        normalKey = 'PAUSE';
+                        break;
+                    case 20:
+                        normalKey = 'CAPSLOCK';
+                        break;
+                    case 144:
+                        normalKey = 'NUMLOCK';
+                        break;
+                    case 145:
+                        normalKey = 'SCROLLLOCK';
+                        break;
+                    case 61:
+                    case 187:
+                        /* Shift+= types '+' (US layout): name it '+', a key otherwise
+                         * reachable only with numpad + */
+                        normalKey = (key.shiftKey && key.key === '+') ? '+' : '=';
+                        break;
+                    /* '-' and ';' have different keyCodes in Firefox and Chrome */
+                    case 173:
+                    case 189:
+                        normalKey = '-';
+                        break;
+                    case 59:
+                    case 186:
+                        normalKey = ';';
+                        break;
+                    case 192:
+                        normalKey = 'TILDE';
+                        break;
+                    /* Numpad + and - came through String.fromCharCode as 'k' and 'm' (firing the
+                     * K / M hotkeys), so a key set on '+' could never be pressed. */
+                    case 107:
+                        normalKey = '+';
+                        break;
+                    case 109:
+                        normalKey = '-';
+                        break;
+                    /* Keys below came through String.fromCharCode(keyCode) with odd names
+                     * (numpad 1 -> 'a', F1 -> 'p', ',' -> U+00BC); old names are renamed
+                     * by migrateBrowserSpecificHotkeys. */
+                    case 106:
+                        normalKey = 'NUM*';
+                        break;
+                    case 110:
+                        normalKey = 'NUM.';
+                        break;
+                    case 111:
+                        normalKey = 'NUM/';
+                        break;
+                    case 188:
+                        normalKey = ',';
+                        break;
+                    case 190:
+                        normalKey = '.';
+                        break;
+                    case 191:
+                        normalKey = '/';
+                        break;
+                    case 219:
+                        normalKey = '[';
+                        break;
+                    case 220:
+                        normalKey = '\\';
+                        break;
+                    case 221:
+                        normalKey = ']';
+                        break;
+                    case 222:
+                        normalKey = "'";
+                        break;
+                    default:
+                        if (key.keyCode >= 96 && key.keyCode <= 105) {
+                            normalKey = 'NUM' + (key.keyCode - 96);
+                        }
+                        else if (key.keyCode >= 112 && key.keyCode <= 135) {
+                            /* F13-F24 (extra keys of gaming keyboards) were '|', '}', '~'... */
+                            normalKey = 'F' + (key.keyCode - 111);
+                        }
+                        else {
+                            normalKey = String.fromCharCode(key.keyCode);
+                        }
+                }
             }
             if (specialKey !== '') {
                 if (normalKey !== '') {

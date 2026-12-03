@@ -492,32 +492,41 @@ for (const how of ['terminate', 'beforecalculation']) {
     l.ctx.lmSetMbUnit(1);
     check('a unit without a slot is P2, as before', d && d.slot === 2 && d.unit === 1, d && JSON.stringify(d));
 }
-/* two players (main + one unit): the switch keys go P1 <-> P2 whatever their state, a dead target
- * spawns again (respawn(), or play() for the main player). A dead unit chosen while P1 plays is a
- * choice that waits (handoff 2026-11-28 section 2): P1 keeps the control until the unit spawns, then
- * the unit takes it once; the switch key again ends that choice. */
+/* two players (main + one unit): the switch keys skip dead targets (#106: no respawn(), no play());
+ * explicit roster selection of a dead unit spawns it and waits while P1 plays (handoff 2026-11-28
+ * section 2): P1 keeps the control until the unit spawns, then the unit takes it once; choosing P1
+ * again ends that choice. */
 {
     const e = env({ focus: null, mainAlive: true, units: 1, slots: true });
     const u = e.unit(1);
     u.active = false;
-    e.ctx.application.multiboxchange();
-    check('two players, P1 alive: the swap to the dead unit spawns it, P1 keeps the control meanwhile (no swap event)', !e.ctx.multiboxPlayerEnabled && u.respawns === 1 &&
-        pendOf(e.ctx) === u && e.got.length === 0, e.ctx.multiboxPlayerEnabled + ' ' + u.respawns);
+    LCW.put(e.ctx.lmMbPlayers, u);
+    const swDead = e.ctx.application.multiboxchange();
+    check('two players, P1 alive, P2 dead (#106): switch key returns false, zero respawns, focus stays P1',
+        swDead === false && !e.ctx.multiboxPlayerEnabled && u.respawns === 0 && !pendOf(e.ctx) && e.got.length === 0,
+        e.ctx.multiboxPlayerEnabled + ' ' + u.respawns);
+    e.ctx.application.mbSelectPlayer(2);
+    check('    ... explicit roster selection of dead P2 spawns it, P1 keeps the control meanwhile (no swap event)',
+        !e.ctx.multiboxPlayerEnabled && u.respawns === 1 && pendOf(e.ctx) === u && e.got.length === 0,
+        e.ctx.multiboxPlayerEnabled + ' ' + u.respawns);
     u.active = true; u.cells = 2; u.openSecond = false; u.beforecalculation();
     check('    ... its spawn: the unit controlled, one event', e.ctx.multiboxPlayerEnabled === 1 && e.got.join() === '1<0' && !pendOf(e.ctx), e.got.join());
     {
         const t = env({ focus: null, mainAlive: true, units: 1, slots: true }), w = t.unit(1);
         w.active = false;
-        t.ctx.application.multiboxchange(); t.ctx.application.multiboxchange();
+        LCW.put(t.ctx.lmMbPlayers, w);
+        t.ctx.application.mbSelectPlayer(2); t.ctx.application.mbSelectPlayer(1);
         w.active = true; w.cells = 2; w.openSecond = false; w.beforecalculation();
-        check('    ... the swap twice while it is dead (P2 then back to P1): the choice ended, its spawn takes nothing', !t.ctx.multiboxPlayerEnabled && t.got.length === 0 && !pendOf(t.ctx), t.got.join());
+        check('    ... roster choice to P2 then back to P1 while dead: the choice ended, its spawn takes nothing', !t.ctx.multiboxPlayerEnabled && t.got.length === 0 && !pendOf(t.ctx), t.got.join());
     }
     e.ctx.legendmod.play = false;
-    e.ctx.application.multiboxback();
-    check('two players: back to the dead main player spawns it (play)', !e.ctx.multiboxPlayerEnabled && e.ctx.legendmod.play === true);
+    const swMainDead = e.ctx.application.multiboxback();
+    check('two players (#106): switch key with dead main player stays on living P2 and never calls play()',
+        swMainDead === false && e.ctx.multiboxPlayerEnabled === 1 && e.ctx.legendmod.play === false,
+        swMainDead + ' ' + e.ctx.multiboxPlayerEnabled);
 }
-/* more players: the switch keys pass the dead (and connecting) ones; choosing a dead slot itself
- * spawns it; with nobody else alive the next one is taken and spawned, as with two */
+/* more players: the switch keys pass dead (and connecting) ones and do not spawn when nobody else is
+ * alive (#106); choosing a dead slot explicitly via roster spawns it. */
 {
     const e = env({ focus: null, mainAlive: true, units: 4, slots: true });
     e.unit(2).active = false; e.unit(3).active = null;
@@ -530,12 +539,14 @@ for (const how of ['terminate', 'beforecalculation']) {
     check('    ... choosing the dead P3 itself (P2 plays): it spawns again, P2 keeps the control until it spawns', e.ctx.application.mbSelectPlayer(3) === true && e.ctx.multiboxPlayerEnabled === 1 &&
         e.unit(2).respawns === 1 && pendOf(e.ctx) === e.unit(2));
     check('    ... an empty slot cannot be chosen', e.ctx.application.mbSelectPlayer(6) === false && e.ctx.multiboxPlayerEnabled === 1 && pendOf(e.ctx) === e.unit(2));
-    for (let n = 1; n <= 4; n++) e.unit(n).active = false;
+    for (let n = 1; n <= 4; n++) { e.unit(n).active = false; LCW.put(e.ctx.lmMbPlayers, e.unit(n)); }
     e.ctx.legendmod.play = false;
     e.ctx.application.mbSelectPlayer(1);
     e.ctx.legendmod.play = false;
-    e.ctx.application.multiboxchange();
-    check('    ... nobody alive: the next player (P2) is taken and spawned, as with two', e.ctx.multiboxPlayerEnabled === 1 && e.unit(1).respawns === 1, e.ctx.multiboxPlayerEnabled);
+    const swAllDead = e.ctx.application.multiboxchange();
+    check('    ... nobody alive (#106): switch key causes zero respawns and leaves focus on P1; explicit roster picks P2',
+        swAllDead === false && !e.ctx.multiboxPlayerEnabled && e.unit(1).respawns === 0 && e.ctx.application.mbSelectPlayer(2) === true && e.ctx.multiboxPlayerEnabled === 1 && e.unit(1).respawns === 1,
+        swAllDead + ' ' + e.ctx.multiboxPlayerEnabled + ' ' + e.unit(1).respawns);
 }
 /* the low-level focus call (lmSetMbUnit) and a unit of ours that is offline (lmMbStatus: no socket
  * and no reconnect pending, nothing brings it back): refused like a removed one (the focus stays
@@ -565,23 +576,30 @@ for (const how of ['terminate', 'beforecalculation']) {
     check('    ... nobody alive, the player chooses the offline P3: respawn opens its socket, it is taken and spawned',
         e.ctx.application.mbSelectPlayer(3) === true && f() === 2 && u.respawns === 1, f() + ' / ' + u.respawns);
 }
-/* the switch keys with nothing alive: the death menu stays over the dead unit they choose (its spawn
- * hides it, the latch), and a captcha on that spawn (lmMbRemoveUnit) shows the menu again; the
- * switch hid the menu first and the removal of a dead unit showed none, so there was no menu */
+/* the switch keys with nothing alive (#106): no dead unit is chosen or spawned and the death
+ * menu stays untouched; explicit selection (mbSelectPlayer) picks and spawns the dead unit while a
+ * captcha (lmMbRemoveUnit) shows the menu again, and the switch key to another living unit hides the
+ * menu. */
 {
     for (const key of ['multiboxchange', 'multiboxback']) {
         const e = env({ focus: null, mainAlive: false, units: 2, slots: true });
         let hidden = 0;
         e.ctx.application.hideMenu = () => { hidden++; };
         e.unit(1).active = false; e.unit(2).active = false;
-        e.ctx._lmMbDeathMenuAt = 0;
-        e.ctx.application[key]();
-        const t = e.ctx.lmMbFocused();
-        check(key + ', nothing alive: the dead unit chosen, the menu stays, its latch set', hidden === 0 && t && t.player && t.respawns === 1 && !!e.ctx._lmMbDeathMenuAt,
+        LCW.put(e.ctx.lmMbPlayers, e.unit(1)); LCW.put(e.ctx.lmMbPlayers, e.unit(2));
+        e.ctx._lmMbDeathMenuAt = 123;
+        const sw = e.ctx.application[key]();
+        check(key + ', nothing alive (#106): zero respawns, focus stays P1, death menu untouched',
+            sw === false && hidden === 0 && !e.ctx.multiboxPlayerEnabled && e.unit(1).respawns === 0 && e.unit(2).respawns === 0 && !!e.ctx._lmMbDeathMenuAt,
             hidden + ' hidden, focus ' + e.ctx.multiboxPlayerEnabled);
+        const u1 = e.unit(1);
+        e.ctx.application.mbSelectPlayer(2);
+        const t = e.ctx.lmMbFocused();
         const shown = e.ctx.menuShown;
         e.ctx.lmMbRemoveUnit(t, 'removed');
-        check('    ... it meets a captcha and is removed: the menu is shown, the focus back on P1', e.ctx.menuShown === shown + 1 && !e.ctx.multiboxPlayerEnabled, e.ctx.menuShown - shown);
+        check('    ... explicit roster selection spawns it and a captcha removal re-shows the menu with focus on P1',
+            t === u1 && u1.respawns === 1 && e.ctx.menuShown === shown + 1 && !e.ctx.multiboxPlayerEnabled,
+            [t === u1, u1.respawns, e.ctx.menuShown - shown, e.ctx.multiboxPlayerEnabled].join('/'));
     }
     const e = env({ focus: null, mainAlive: true, units: 2, slots: true });
     let hidden = 0;
@@ -668,22 +686,30 @@ for (const how of ['terminate', 'beforecalculation']) {
  * closed every unit. Without units it reconnects as before. */
 {
     const fns = ['function getActiveSpect(', 'function lmActiveUnit('].map((m) => block(v4, m));
-    const meths = ['        quickResp() {', '        tryResp() {'].map((m) => block(v4, m));
+    const meths = ['        quickResp() {', '        _lmPlayButton(sel) {', '        _lmTriggerMenuPlay() {', '        _lmQuickAudit(r, outcome, detail) {', '        _lmQuickValid(r) {', '        _lmQuickAlive(r) {', '        _lmQuickReady(r) {', '        _lmQuickDispatchPlayOnce(r) {', '        _lmQuickFinish(r, result, why) {', '        _lmQuickStart(r) {', '        _lmQuickPump(r) {', '        _lmQuickCancel(why) {', '        _lmQuickWake(conn) {', '        _lmQuickOnConnect(conn, seq, url) {', '        _lmQuickOnSocket(conn, seq, sock) {', '        _lmQuickNotifySpawn(conn) {'].map((m) => block(v4, m));
     if (fns.concat(meths).some((f) => !f)) check('quick respawn code found', false);
     else {
         const run = (o) => {
             const log = [];
-            const ctx = { console, clicks: 0 };
+            let clock = 10000, tid = 1;
+            const timers = new Map();
+            const ctx = { console, clicks: 0, Date: { now: () => clock } };
             ctx.window = ctx;
             vm.createContext(ctx);
             vm.runInContext('var spects = window.spects = [];\n' + fns.join('\n') +
                 '\nvar defaultmapsettings = { quickResp: true };\nvar ogario, legendmod;\n' +
-                'var $ = function (s) { return { is() { return false; }, click() { window.clicks++; } }; };\n' +
-                'var application = window.application = { ws: "wss://x", hideMenu() { }, gameServerConnect(u) { window.log.push("reconnect " + u); },\n' + meths.join(',\n') + '};', ctx);
+                'var $ = function (s) { return { length: 1, 0: { disabled: false, closest() { return null; } }, is() { return false; }, filter(fn) { return fn.call(this[0], 0, this[0]) ? this : { length: 0, filter() { return this; }, first() { return this; }, click() { } }; }, first() { return this; }, click() { window.clicks++; window.log.push("playClick"); } }; };\n' +
+                'var application = window.application = { ws: "wss://x", hideMenu() { }, gameServerConnect(u) { window.log.push("reconnect " + u); var lm = window.legendmod; var seq = ++lm._connectSeq; lm.play = false; lm.socket = { readyState: 0, OPEN: 1 }; this._lmQuickOnConnect(lm, seq, u); this._lmQuickOnSocket(lm, seq, lm.socket); lm.socket.readyState = 1; this._lmQuickWake(lm); },\n' + meths.join(',\n') + '};', ctx);
             ctx.log = log;
-            ctx.setTimeout = (f) => { log.push('tryResp'); return 1; };
-            ctx.clearTimeout = () => { };
-            ctx.legendmod = { play: o.mainAlive, socket: {} };
+            ctx.setTimeout = (f, ms) => { const id = tid++; timers.set(id, { f, ms }); return id; };
+            ctx.clearTimeout = (id) => { timers.delete(id); };
+            ctx.legendmod = {
+                play: o.mainAlive,
+                _connectSeq: 1,
+                _lmConnState: 2,
+                socket: { readyState: 1, OPEN: 1 },
+                _lmSpawnReady() { return !!this.socket && this.socket.readyState === 1; }
+            };
             vm.runInContext('ogario = legendmod = window.legendmod;', ctx);
             (o.units || []).forEach((u) => ctx.spects.push(Object.assign({ player: true, active: true, socket: {}, playerCellIDs: [], respawn() { log.push('respawn ' + this.number); } }, u)));
             ctx.multiboxPlayerEnabled = o.focus || null;
@@ -702,13 +728,13 @@ for (const how of ['terminate', 'beforecalculation']) {
         let r = run({ mainAlive: true, focus: 2, units: [{ number: 2, active: false }, { number: 3 }] });
         check('quick respawn, a dead unit selected: only that unit respawns, no reconnect, the units stay', r.log === 'respawn 2' && r.units === 2 && r.play === true, r.log);
         r = run({ mainAlive: false, focus: null, units: [{ number: 2 }] });
-        check('quick respawn, the dead main player selected: Play (tryResp), no reconnect, the unit stays', r.log === 'tryResp' && r.units === 1, r.log);
+        check('quick respawn, the dead main player selected: Play (playClick), no reconnect, the unit stays', r.log === 'playClick' && r.units === 1, r.log);
         r = run({ mainAlive: true, focus: 2, units: [{ number: 2 }] });
         check('quick respawn, the selected unit alive: nothing (no reconnect of everything)', r.log === '', r.log);
         r = run({ mainAlive: true, focus: null, units: [{ number: 2, player: false }] });
-        check('quick respawn without units (a spectator only): reconnects as before', r.log === 'reconnect wss://x,tryResp' && r.play === false, r.log);
+        check('quick respawn without units (a spectator only): reconnects and plays once ready', r.log === 'reconnect wss://x,playClick' && r.play === false, r.log);
         r = run({ mainAlive: false, focus: null, room: true });
-        check('quick respawn in a private room, dead: Play on the same connection (no reconnect with the spent ticket)', r.log === 'tryResp', r.log);
+        check('quick respawn in a private room, dead: Play on the same connection (no reconnect with the spent ticket)', r.log === 'playClick', r.log);
         r = run({ mainAlive: true, focus: null, room: true });
         check('quick respawn in a private room, alive: the room window (Rejoin), no reconnect', r.log === 'room rejoin' && r.play === true, r.log);
         /* Practice and replays: application.ws is still the real server before them, the reconnect
@@ -719,6 +745,150 @@ for (const how of ['terminate', 'beforecalculation']) {
         check('quick respawn in Practice, alive (units open): the run starts again, no reconnect, no unit respawn', r.log === 'practice restart' && r.units === 1, r.log);
         r = run({ mainAlive: false, focus: null, session: 'replay' });
         check('quick respawn in a replay: nothing (no reconnect, no Play)', r.log === '' && r.play === false, r.log);
+        /* #106 Section 5 Quick Respawn scheduler & Multibox safety guarantees */
+        {
+            const makeSched = (o) => {
+                o = o || {};
+                const log = [], counters = {};
+                let clock = 10000, tid = 1;
+                const timers = new Map();
+                const ctx = { console, toastr: {}, clicks: 0, Date: { now: () => clock } };
+                ctx.window = ctx;
+                vm.createContext(ctx);
+                const ar = block(v4, '        autoResp() {');
+                vm.runInContext(v4.slice(a, b) + '\n' + fns.join('\n') +
+                    '\nvar lmCounters = window.lmCounters = { inc(k) { window.__cnt[k] = (window.__cnt[k] || 0) + 1; } };' +
+                    '\nvar defaultmapsettings = window.defaultmapsettings = { quickResp: true, autoResp: true };\nvar ogario, legendmod;\n' +
+                    'var $ = function (s) { return { length: 1, 0: { disabled: false, closest() { return null; } }, is() { return false; }, stop() { return this; }, hide() { return this; }, filter(fn) { return fn.call(this[0], 0, this[0]) ? this : { length: 0, filter() { return this; }, first() { return this; }, click() { } }; }, first() { return this; }, click() { window.clicks++; window.log.push("playClick"); if (window.__onClick) window.__onClick(); } }; };\n' +
+                    'var application = window.application = { ws: "wss://arena-a", hideMenu() { window.log.push("hideMenu"); }, showMenu(m) { window.log.push("showMenu " + m); }, unlockButtons() { window.log.push("unlock"); }, setAutoResp() { window.log.push("setAutoResp"); }, gameServerConnect(u) { window.log.push("reconnect " + u); if (window.__onConn) window.__onConn(u); }, ' +
+                    [ar, ...meths].filter(Boolean).join(',\n') + '};', ctx);
+                ctx.log = log; ctx.__cnt = counters;
+                ctx.setTimeout = (f, ms) => { const id = tid++; timers.set(id, { f, ms, at: clock + (ms || 0) }); return id; };
+                ctx.clearTimeout = (id) => { timers.delete(id); };
+                ctx.legendmod = {
+                    play: !!o.mainAlive,
+                    ws: 'wss://arena-a',
+                    _connectSeq: o.seq || 1,
+                    _lmLife: o.life || 0,
+                    _lmConnState: o.connState || 2,
+                    connectionIntegrity: !!o.integrity,
+                    clientKey: o.clientKey || 0,
+                    socket: o.socket === undefined ? { readyState: 1, OPEN: 1 } : o.socket,
+                    _lmSpawnReady() {
+                        if (ctx._sess === 'replay' || ctx._lmEvReplayOn || ctx._lmReplayQuiet) return false;
+                        return !!this.socket && this.socket.readyState === 1 && (!this.connectionIntegrity || !!this.clientKey);
+                    }
+                };
+                ctx._lmEvReplayOn = false; ctx._lmReplayQuiet = false; ctx._sess = '';
+                ctx.lmSessionType = () => ctx._sess;
+                vm.runInContext('ogario = legendmod = window.legendmod;', ctx);
+                const advance = (ms) => {
+                    clock += ms;
+                    for (const [id, t] of [...timers.entries()]) {
+                        if (t.at <= clock && timers.has(id)) { timers.delete(id); t.f(); }
+                    }
+                };
+                return { ctx, log, counters, timers, advance, clockNow: () => clock, setClock: (v) => { clock = v; } };
+            };
+            /* 1 & 2. solo dead same-socket once + dedup + ACK completion */
+            {
+                const s = makeSched({ mainAlive: false, seq: 3, life: 1 });
+                s.ctx.__onClick = () => { s.ctx.legendmod._lmLastSpawnDispatch = { kind: 'sent' }; };
+                s.ctx.application.quickResp();
+                s.ctx.application.quickResp();
+                const clicks1 = s.ctx.clicks;
+                s.ctx.legendmod.play = true; s.ctx.legendmod._lmLife = 2;
+                s.ctx.application._lmQuickNotifySpawn(s.ctx.legendmod);
+                check('#106 1/7. solo dead on open socket: single Play on same socket, re-press deduplicated, spawn ACK ends request',
+                    clicks1 === 1 && s.log.every(x => !x.startsWith('reconnect')) && s.counters.quickRespSpawned === 1 && !s.ctx.application._lmQuickReq,
+                    JSON.stringify({ clicks1, log: s.log, cnt: s.counters }));
+            }
+            /* 3 & 4. delayed handshake >500ms & >2s (no 500ms spam) + _connectSeq binding across identical URL */
+            {
+                const s = makeSched({ mainAlive: true, seq: 1, life: 2, integrity: true, clientKey: 7 });
+                const sock2 = { readyState: 0, OPEN: 1 };
+                s.ctx.__onConn = (u) => {
+                    const lm = s.ctx.legendmod, seq2 = ++lm._connectSeq;
+                    lm.play = false; lm.clientKey = 0; lm.socket = sock2; lm.ws = u;
+                    s.ctx.application._lmQuickOnConnect(lm, seq2, u);
+                    s.ctx.application._lmQuickOnSocket(lm, seq2, sock2);
+                    /* stale wake from old generation (seq=1) on identical URL does nothing */
+                    s.ctx.application._lmQuickOnSocket(lm, 1, { readyState: 1, OPEN: 1 });
+                };
+                s.ctx.__onClick = () => { s.ctx.legendmod._lmLastSpawnDispatch = { kind: 'sent' }; };
+                s.ctx.application.quickResp();
+                s.advance(500); s.advance(500); s.advance(1100);
+                const zeroBeforeReady = s.ctx.clicks === 0;
+                sock2.readyState = 1; s.ctx.legendmod.clientKey = 99;
+                s.ctx.application._lmQuickWake(s.ctx.legendmod);
+                check('#106 2/3. solo alive planned reconnect: ignores stale seq on same URL, waits >2s for key with 0 spam, clicks once when ready',
+                    zeroBeforeReady && s.ctx.clicks === 1 && s.log.filter(x => x.startsWith('reconnect')).length === 1,
+                    JSON.stringify({ zeroBeforeReady, clicks: s.ctx.clicks, log: s.log }));
+            }
+            /* 5. stale cancellation across alive / new-life / new-socket / same-URL new-gen / spectate / quickResp=false / practice / replay */
+            {
+                const cases = [
+                    ['alive', (c) => { c.legendmod.play = true; c.legendmod._lmLife = 1; }],
+                    ['new-life', (c) => { c.legendmod._lmLife = 2; c.legendmod.play = true; }],
+                    ['new-socket', (c) => { c.legendmod.socket = { readyState: 1, OPEN: 1 }; }],
+                    ['same-url-new-gen', (c) => { c.legendmod._connectSeq = 9; }],
+                    ['spectate', (c) => { c.legendmod.isSpectateEnabled = true; }],
+                    ['disabled', (c) => { c.defaultmapsettings.quickResp = false; }],
+                    ['practice', (c) => { c._sess = 'practice'; }],
+                    ['replay', (c) => { c._sess = 'replay'; }]
+                ];
+                let okAll = true; const whyBad = [];
+                for (const [label, mutate] of cases) {
+                    const s = makeSched({ mainAlive: false, seq: 5, life: 0, socket: { readyState: 0, OPEN: 1 } });
+                    s.ctx.application.quickResp();
+                    mutate(s.ctx);
+                    s.ctx.legendmod.socket.readyState = 1;
+                    s.ctx.application._lmQuickWake(s.ctx.legendmod);
+                    s.advance(200);
+                    if (s.ctx.clicks !== 0 || !!s.ctx.application._lmQuickReq) {
+                        okAll = false; whyBad.push(label + ':' + s.ctx.clicks);
+                    }
+                }
+                check('#106 5. stale Quick Respawn request cancelled across alive, new-life, new-socket, same-URL new-gen, spectate, quickResp=false, practice, replay',
+                    okAll, whyBad.join());
+            }
+            /* 6. 15s deadline recovery unlocks buttons & shows menu */
+            {
+                const s = makeSched({ mainAlive: false, seq: 1, socket: { readyState: 0, OPEN: 1 } });
+                s.ctx.application.quickResp();
+                s.advance(16000);
+                check('#106 6. 15s Quick Respawn timeout finishes failed, unlocks buttons, and restores menu',
+                    s.ctx.clicks === 0 && s.counters.quickRespFailed === 1 && !s.ctx.application._lmQuickReq &&
+                    s.log.includes('unlock') && s.log.includes('showMenu 0'),
+                    JSON.stringify({ clicks: s.ctx.clicks, cnt: s.counters, log: s.log }));
+            }
+            /* 8 & 10. transport:'none' guard & background autoResp mbAutoRespawn !== true fail-closed */
+            {
+                const s = makeSched({ mainAlive: false, seq: 1 });
+                s.ctx.spects.push({ number: 2, player: true, active: false });
+                s.ctx.multiboxPlayerEnabled = 99; /* missing unit -> lmActiveUnit gives transport:'none' */
+                s.ctx.application.quickResp();
+                const noneSafe = s.ctx.clicks === 0 && s.log.length === 0;
+                s.ctx.defaultmapsettings.mbAutoRespawn = undefined;
+                s.ctx.application.autoResp();
+                const undefSafe = s.ctx.clicks === 0;
+                s.ctx.defaultmapsettings.autoResp = undefined;
+                s.ctx.spects.length = 0;
+                s.ctx.application.autoResp();
+                const autoUndefSafe = s.ctx.clicks === 0;
+                check('#106 8/10. transport:none blocks P1 quickResp fallthrough; missing/undefined mbAutoRespawn or autoResp never clicks Play',
+                    noneSafe && undefSafe && autoUndefSafe, JSON.stringify({ noneSafe, undefSafe, autoUndefSafe }));
+            }
+        }
+        /* #106 9. six players (P1 dead, P2 dead, P3 alive, P4 dead, P5 alive, P6 dead): cycling visits only P3 <-> P5 with zero respawns */
+        {
+            const e = env({ focus: 2, mainAlive: false, units: 5, slots: true });
+            e.unit(1).active = false; e.unit(3).active = false; e.unit(5).active = false;
+            const seen = [];
+            for (let i = 0; i < 4; i++) { e.ctx.application.multiboxchange(); seen.push(e.ctx.multiboxPlayerEnabled || 0); }
+            check('#106 9. six players mixed alive/dead: Tab visits only living P3 <-> P5 with zero respawns',
+                seen.join(',') === '4,2,4,2' && [1, 3, 5].every(n => e.unit(n).respawns === 0), seen.join(','));
+        }
     }
 }
 /* decision 8: lmMbSteersLiving, the one test the death menus and the spectate click / tap ask (the
@@ -786,7 +956,7 @@ for (const how of ['terminate', 'beforecalculation']) {
  * allows, takes no focus at its spawn. A respawn that fails when it runs ends its choice, so no
  * pending choice holds a later focus back; the dead unit in focus keeps its 25 s grace. */
 {
-    const names = ['respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {',
+    const names = ['respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {',
         '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {', '_lmUnitSync(why) {', '_lmFocusTo(target, why) {'];
     const real = names.map((m) => block(sp, '    ' + m));
     const consts = ['LM_MB_SPAWN_GAP_MS', 'LM_MB_AUTORESP_FALLBACK_MS'].map((n) => (sp.match(new RegExp('^var ' + n + ' = .*;$', 'm')) || [])[0]);
@@ -820,10 +990,21 @@ for (const how of ['terminate', 'beforecalculation']) {
         e.c.application.mbSelectPlayer(2);
         const waits = pendOf(e.c) === e.p2 && e.p2._lmManualPend() && e.timers.size === 1 && e.p2.sends === 0 && e.got.length === 0;
         e.c.application.mbSelectPlayer(3);
-        const later = pendOf(e.c) === null && e.p2._lmFocusOnSpawn === false && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<0';
+        const later = pendOf(e.c) === null && e.p2._lmFocusOnSpawn === false && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<0' &&
+            e.timers.size === 0 && !e.p2._lmManualPend();
+        e.clock += 1801; e.run();
+        check('MB-03 (#106): dead P2 selection superseded by P3 before cooldown cancels selection respawn (zero stale sends); P3 wins',
+            waits && later && e.p2.sends === 0 && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<0' && pendOf(e.c) === null,
+            [waits, later, e.p2.sends, e.timers.size, e.got.join()].join(' / '));
+        e = scene({});
+        e.p2._lmRespAuth = { origin: 'explicit', slotEpoch: e.p2.slotEpoch, connectionGeneration: e.p2.connectionGeneration || 0, life: +e.p2._lmLife || 0 };
+        e.p2.respawn();
+        const expWaits = e.p2._lmManualPend() && e.timers.size === 1 && e.p2.sends === 0;
+        e.c.application.mbSelectPlayer(3);
         e.clock += 1801; e.run(); e.spawn(e.p2);
-        check('MB-03: dead P2 chosen while P1 plays, its respawn inside the 2 s limit: the choice waits; P3 chosen afterwards wins; P2\'s respawn still goes at the first ms allowed and its spawn takes no focus',
-            waits && later && e.p2.sends === 1 && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<0' && pendOf(e.c) === null, [waits, later, e.p2.sends, e.got.join()].join(' / '));
+        check('    ... explicit manual request on P2 survives P3 selection, sends at first ms allowed, and spawn takes no focus',
+            expWaits && e.p2.sends === 1 && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<0' && pendOf(e.c) === null,
+            [expWaits, e.p2.sends, e.c.multiboxPlayerEnabled, e.got.join()].join(' / '));
         e = scene({});
         e.c.application.mbSelectPlayer(2);
         const blocked = pendOf(e.c) === e.p2 && e.c.lmMbAutoFocusOk(e.p3) === false;

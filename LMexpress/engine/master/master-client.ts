@@ -1277,8 +1277,9 @@
                 //result = result.substring(0, 15);
             }
             if (self.core) {
-                self.core.sendNick(result);
+                return self.core.sendNick(result);
             }
+            return false;
         },
 /*
         setNick() {

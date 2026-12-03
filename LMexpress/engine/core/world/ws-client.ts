@@ -195,6 +195,7 @@
 
                     var self = this;
                     var resumeSeq = this._connectSeq;
+                    var _lmQuickResume = Boolean(window.application && window.application._lmQuickConnecting);
                     var masterGen = (_wasDirectMasterTarget && window.master && typeof window.master.connectionGeneration === 'number')
                         ? window.master.connectionGeneration : null;
                     var resumeTimer =
@@ -224,7 +225,12 @@
                                 '[LW] Logout complete, now connecting to: ' +
                                 t
                             );
-                            self.connect(t);
+                            if (_lmQuickResume && window.application) window.application._lmQuickConnecting = true;
+                            try {
+                                self.connect(t);
+                            } finally {
+                                if (_lmQuickResume && window.application) window.application._lmQuickConnecting = false;
+                            }
                         }, 500);
                     this._accountDomainSwitchTimer = resumeTimer;
 
@@ -413,6 +419,9 @@
              */
             this._connectSeq = /** @type {ConnectionGeneration} */ (((this._connectSeq || 0) + 1) as ConnectionGeneration);
             var _connectSeq = this._connectSeq;
+            if (window.application && typeof window.application._lmQuickOnConnect === 'function') {
+                window.application._lmQuickOnConnect(this, _connectSeq, t);
+            }
             this._lmConnTo('connecting', 'connect');
             this._lmLastDisconnect = null;
             window._lmLastDisconnect = null;
@@ -607,6 +616,9 @@
                         self.socket = new WebSocket(t);
                     }
                     self.socket.binaryType = 'arraybuffer';
+                    if (window.application && typeof window.application._lmQuickOnSocket === 'function') {
+                        window.application._lmQuickOnSocket(self, _connectSeq, self.socket);
+                    }
                     /* events of a replaced socket / older connect() do not reach app */
                     var _gxSock = self.socket;
                     var _gxLive = function () { if (self.socket === _gxSock && self._connectSeq === _connectSeq) return true; window.lmCounters && window.lmCounters.inc('obsoleteSocketCallbacks'); return false; };
@@ -635,6 +647,9 @@
                 var self = this;
                 self.socket = new WebSocket(t);
                 self.socket.binaryType = 'arraybuffer';
+                if (window.application && typeof window.application._lmQuickOnSocket === 'function') {
+                    window.application._lmQuickOnSocket(self, _connectSeq, self.socket);
+                }
                 /* events of a replaced socket / older connect() do not reach app */
                 var _sgSock = self.socket;
                 var _sgLive = function () { if (self.socket === _sgSock && self._connectSeq === _connectSeq) return true; window.lmCounters && window.lmCounters.inc('obsoleteSocketCallbacks'); return false; };
@@ -752,6 +767,9 @@
                         }
                     );
                     self.socket = senpaSock;
+                    if (window.application && typeof window.application._lmQuickOnSocket === 'function') {
+                        window.application._lmQuickOnSocket(self, _connectSeq, self.socket);
+                    }
                     /* a socket that never opens is closed after 10 s, as on the other servers (_lmConnWatch:
                      * the state decides when the WASM socket has no readyState); not when create() already
                      * reported a close (onClose ran) */
@@ -867,6 +885,9 @@
                 } catch (e) { }
             }
             this.socket = new WebSocket(url);
+            if (window.application && typeof window.application._lmQuickOnSocket === 'function') {
+                window.application._lmQuickOnSocket(this, this._connectSeq || 0, this.socket);
+            }
             /* events of a replaced socket / older connect() do not reach app (socket and _connectSeq) */
             var _lmSock = this.socket;
             var _lmSeq = this._connectSeq;
@@ -1230,6 +1251,7 @@
              * Handles auto-connect from expanding.land where the URL field
              * may be empty at the time setMainButtons() first checks it. */
             if (window._lwUpdateWorldSpecBtn) window._lwUpdateWorldSpecBtn();
+            if (window.application && typeof window.application._lmQuickWake === 'function') window.application._lmQuickWake(this);
         },
         /** @param {LmSocketMessage | DataView} message the socket's message; reused below for the DataView of its bytes */
         onMessage(message: LmSocketMessage | DataView) {
@@ -1274,6 +1296,7 @@
                     }
                     this.sigHandshakeDone = true;
                     console.log('%c[Sigmally]%c Handshake complete — opcode map received', 'color:#3af', 'color:inherit');
+                    if (window.application && typeof window.application._lmQuickWake === 'function') window.application._lmQuickWake(this);
                     return;
                 }
 
@@ -1315,11 +1338,13 @@
                         this.playerCellIDs.push(cellId);
                         if (this._playerCellIDSet) this._playerCellIDSet.add(cellId);
                         if (!this.play) {
+                            this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1;
                             this._lmLife = (this._lmLife || 0) + 1; /* a new life (lifeGeneration) */
                             this.play = true;
                             this._lmSpawnEndsSpectate();
                             application.hideMenu();
                             this.playerColor = null;
+                            if (application._lmQuickNotifySpawn) application._lmQuickNotifySpawn(this);
                             application.onPlayerSpawn();
                             window.userBots.isAlive = true;
                             if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
@@ -1443,6 +1468,9 @@
                             /** @type {WebSocket} */ ((self.socket) as WebSocket).send(authBuf); /* the socket the message came from */
                             self._senpaAuthSent = true;
                         }
+                        if (window.application && typeof window.application._lmQuickWake === 'function') {
+                            window.application._lmQuickWake(self);
+                        }
 
                         console.log('%c[Senpa]%c Init: worldSize=' + worldSize + ' clientID=' + clientID + ' count=' + count, 'color:#fa3', 'color:inherit');
                         break;
@@ -1478,6 +1506,9 @@
                             }
                             /** @type {WebSocket} */ ((self.socket) as WebSocket).send(authBuf); /* the socket the message came from */
                             self._senpaAuthSent = true;
+                        }
+                        if (window.application && typeof window.application._lmQuickWake === 'function') {
+                            window.application._lmQuickWake(self);
                         }
                         console.log('%c[Senpa]%c Handshake done, auth sent', 'color:#fa3', 'color:inherit');
                         break;
@@ -1654,11 +1685,13 @@
                                             if (self._playerCellIDSet) self._playerCellIDSet.add(cellID);
                                         }
                                         if (!self.play) {
+                                            self._lmSpawnRetrySeq = (self._lmSpawnRetrySeq || 0) + 1;
                                             self._lmLife = (self._lmLife || 0) + 1; /* a new life (lifeGeneration) */
                                             self.play = true;
                                             self._lmSpawnEndsSpectate();
                                             application.hideMenu();
                                             self.playerColor = null;
+                                            if (application._lmQuickNotifySpawn) application._lmQuickNotifySpawn(self);
                                             application.onPlayerSpawn();
                                             window.userBots.isAlive = true;
                                             if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
@@ -2204,6 +2237,7 @@
                 }
             }
             this._lmConnCloseEnd();
+            if (window.application && typeof window.application._lmQuickWake === 'function') window.application._lmQuickWake(this);
         },
         /* ── Main connection state (window.legendmod; a multibox unit or spectator is a Spect with its
          * own socket and does not use these). One value, LM._lmConnState, next to the flags that
@@ -2288,6 +2322,10 @@
             var log = this._lmConnLog || (this._lmConnLog = []);
             log.push(next);
             if (log.length > 8) log.shift();
+            if (this === window.legendmod && (next === 'practice' || next === 'replay' || (next === 'idle' && why === 'disconnect')) &&
+                window.application && typeof window.application._lmQuickCancel === 'function') {
+                window.application._lmQuickCancel(why);
+            }
             return true;
         },
         /* onClose begins: master's recovery counters before master.onDisconnect runs */
@@ -2609,6 +2647,9 @@
             this._lmSpecCell = null;
             this.isSpectateEnabled = true;
             this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1; /* cancels a pending spawn retry */
+            if (this === window.legendmod && window.application && typeof window.application._lmQuickCancel === 'function') {
+                window.application._lmQuickCancel('spectate');
+            }
             /* Expanding Land leaves World Spectate on opcode 1 and 18 (client.c on_spectate /
              * on_spectate_toggle): stop the World Spectate mouse pan here too, or the camera
              * kept panning away from the followed player. */
@@ -2809,17 +2850,34 @@
                 this.sendMessage(view);
             }
         },
+        _lmSpawnReady() {
+            var session = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
+            if (session === 'replay' || window._lmEvReplayOn || window._lmReplayQuiet) return false;
+            if (!this.isSocketOpen()) return false;
+            if (!this._lmConnIs('live') && this.connectionOpened !== true) return false;
+            if (this.connectionIntegrity && !this.clientKey) return false;
+            if (this.serverType === 'sigmally' && (!this.sigOpcodeMap || !this.sigHandshakeDone)) return false;
+            if (this.serverType === 'senpa' && !this._senpaCanSend()) return false;
+            if (this.serverType === 'garix' && this.garixHandshakeDone === false) return false;
+            return true;
+        },
         sendNick(nick) {
-            if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers.selectPlayer) lmMbPlayers.selectPlayer(null, 'play'); else lmSetMbUnit(0);
+            var _lmBg = !!(this._lmPlayBackground || (typeof window !== 'undefined' && window.application && window.application._lmBackgroundPlayDispatch)) &&
+                !!(typeof window !== 'undefined' && window.multiboxPlayerEnabled && typeof lmMbAlive === 'function' &&
+                    lmMbAlive(typeof lmMbFocused === 'function' ? lmMbFocused() : null));
             /* LW: Don't send spawn if already alive — flushCellsData clears
              * client view and causes cells to disappear even though server
              * ignores the join (cell_count > 0). */
             if (ogario.play) {
                 /* Play also resumes the game from the menu: no client-made "[SERVER]" chat line each time */
-                return;
+                this._lmLastSpawnDispatch = { kind: 'refused', reason: 'alive' };
+                return false;
             }
-            /* the main player spawns: a unit chosen before takes no focus from it (lmMbChoicesEnd) */
-            if (typeof lmMbChoicesEnd === 'function') lmMbChoicesEnd();
+            if (!_lmBg && (!this._lmConnState || (typeof this._lmSpawnReady === 'function' && this._lmSpawnReady()))) {
+                if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers.selectPlayer) lmMbPlayers.selectPlayer(null, 'play'); else lmSetMbUnit(0);
+                /* the main player spawns: a unit chosen before takes no focus from it (lmMbChoicesEnd) */
+                if (typeof lmMbChoicesEnd === 'function') lmMbChoicesEnd();
+            }
             /* Full Map keeps running through the spawn (owner: play with or without it): its tiles
              * stay open, the same sockets, and only add the rest of the map; the camera, the input
              * and the own cells stay the main connection's. The in-game spectator ends when the
@@ -2828,7 +2886,10 @@
 
             // ===== Garix join: [0x00][tabID LE16][nick UTF-8 null-terminated] =====
             if (this.serverType === 'garix') {
-                this.playerNick = nick;
+                if ((typeof this.isSocketOpen === 'function' && !this.isSocketOpen()) || this.garixHandshakeDone === false) {
+                    this._lmLastSpawnDispatch = { kind: 'waiting-ready' };
+                    return false;
+                }
                 var encoded = window.unescape(window.encodeURIComponent(nick));
                 var gv = this.createView(3 + encoded.length + 1); // opcode + tabID + nick + null
                 gv.setUint8(0, 0); // opcode 0
@@ -2837,9 +2898,15 @@
                     gv.setUint8(3 + gi, encoded.charCodeAt(gi));
                 }
                 gv.setUint8(3 + encoded.length, 0); // null terminator
-                this.sendBuffer(gv);
+                var gSent = this.sendBuffer(gv);
+                if (!gSent) {
+                    this._lmLastSpawnDispatch = { kind: 'refused', reason: 'send-failed' };
+                    return false;
+                }
+                this.playerNick = nick;
+                this._lmLastSpawnDispatch = { kind: 'sent' };
                 console.log('%c[Garix]%c Join sent (tabID=' + (this.garixTabID1 || 0) + ' nick=' + nick + ')', 'color:#f8a', 'color:inherit');
-                return;
+                return true;
             }
 
             // ===== Sigmally join: JSON spawn via opcode qe[0] =====
@@ -2847,7 +2914,8 @@
              * server's shuffle table as a random opcode: do not send it. */
             if (this.serverType === 'sigmally' && (!this.sigOpcodeMap || !this.sigHandshakeDone)) {
                 console.warn('%c[Sigmally]%c Spawn ignored: handshake not complete yet', 'color:#3af', 'color:inherit');
-                return;
+                this._lmLastSpawnDispatch = { kind: 'waiting-ready' };
+                return false;
             }
             if (this.serverType === 'sigmally' && this.sigOpcodeMap) {
                 var spawnJSON = JSON.stringify({
@@ -2865,10 +2933,14 @@
                 sjArr.set(sjBytes, 1);
                 sjArr[1 + sjBytes.length] = 0; // null terminator
                 /* Commit playerNick only when the raw spawn buffer was handed to an open socket (#49). */
-                if (!this.sendBuffer(new DataView(sjBuf))) return;
+                if (!this.sendBuffer(new DataView(sjBuf))) {
+                    this._lmLastSpawnDispatch = { kind: 'refused', reason: 'send-failed' };
+                    return false;
+                }
                 this.playerNick = nick;
+                this._lmLastSpawnDispatch = { kind: 'sent' };
                 console.log('%c[Sigmally]%c Spawn sent: ' + nick, 'color:#3af', 'color:inherit');
-                return;
+                return true;
             }
 
             // ===== Senpa join: opcode 10 (nick) + 11 (tag) + 0 (spawn) =====
@@ -2876,11 +2948,9 @@
                 /* WASM still loading or failed: closeConnection() left this.socket null. */
                 if (!this._senpaCanSend()) {
                     if (window.toastr) toastr.warning(lmT('game1.senpa.notConnected'));
-                    return;
+                    this._lmLastSpawnDispatch = { kind: 'waiting-ready' };
+                    return false;
                 }
-                /* Spawning leaves spectate mode: cursor packets must use the player format again. */
-                this._senpaSpectate = false;
-                this.playerNick = nick;
                 // Send nick (opcode 10): u8 length + UTF-16 (Delta writeUTF16StringLength)
                 var senpaNick = nick.length > 255 ? nick.substring(0, 255) : nick;
                 var nickBuf = new ArrayBuffer(1 + 1 + senpaNick.length * 2);
@@ -2891,18 +2961,25 @@
                 for (var ni = 0; ni < senpaNick.length; ni++) {
                     nickDV.setUint16(nOff, senpaNick.charCodeAt(ni), true); nOff += 2;
                 }
-                this.socket.send(nickBuf);
-                // Send tag (opcode 11) — empty
-                this.socket.send(new Uint8Array([11, 0]).buffer);
-                /* No opcode 12: the current senpa.io client never sends it (skin is 21, hat 25). */
                 // Send spawn (opcode 0 + unitID 0)
                 var spawnBuf = new ArrayBuffer(2);
                 var spawnDV = new DataView(spawnBuf);
                 spawnDV.setUint8(0, 0);
                 spawnDV.setUint8(1, 0); // unitId = 0
-                this.socket.send(spawnBuf);
+                try {
+                    this.socket.send(nickBuf);
+                    this.socket.send(new Uint8Array([11, 0]).buffer);
+                    this.socket.send(spawnBuf);
+                } catch (eSenpaSend) {
+                    this._lmLastSpawnDispatch = { kind: 'refused', reason: 'send-failed' };
+                    return false;
+                }
+                /* Spawning leaves spectate mode: cursor packets must use the player format again. */
+                this._senpaSpectate = false;
+                this.playerNick = nick;
+                this._lmLastSpawnDispatch = { kind: 'sent' };
                 console.log('%c[Senpa]%c Spawn sent: ' + nick, 'color:#fa3', 'color:inherit');
-                return;
+                return true;
             }
 
             var self = this
@@ -2911,8 +2988,7 @@
             /* Imsolo/Agar2 need the extended spawn [0][nick\0][skin\0][uuid\0][partyCode\0]
              * built in sendNick2; the 1.8 s fallback below never runs there (no LM.integrity). */
             if (this.serverType === 'imsolo' || this.serverType === 'agar2') {
-                this.sendNick2(nick);
-                return;
+                return this.sendNick2(nick);
             }
 
             /* ── Build <skin>nick prefix for ExpandingLand servers ──
@@ -3019,6 +3095,11 @@
                  *
                  * But DO NOT start the join visual effect here.
                  */
+                if ((typeof self.isSocketOpen === 'function' && !self.isSocketOpen()) ||
+                    (self.connectionOpened && self.connectionIntegrity && !self.clientKey) ||
+                    (self._lmConnState && self._lmConnState !== 'practice' && typeof self._lmConnIs === 'function' && !self._lmConnIs('live') && self.connectionOpened !== true)) {
+                    return false;
+                }
                 if (
                     _isElTokenHost()
                 ) {
@@ -3034,9 +3115,9 @@
                  * The visible join effect will start later from
                  * application.onPlayerSpawn().
                  */
-                self.sendMessage(
+                return self.sendMessage(
                     view
-                );
+                ) === true;
             };
 
 
@@ -3109,6 +3190,11 @@
                     }
 
 
+                    if ((typeof self.isSocketOpen === 'function' && !self.isSocketOpen()) ||
+                        (self.connectionOpened && self.connectionIntegrity && !self.clientKey) ||
+                        (self._lmConnState && self._lmConnState !== 'practice' && typeof self._lmConnIs === 'function' && !self._lmConnIs('live') && self.connectionOpened !== true)) {
+                        return false;
+                    }
                     if (
                         _isElTokenHost()
                     ) {
@@ -3124,22 +3210,20 @@
                      * Do NOT trigger the visual entrance until the server
                      * confirms the player cell.
                      */
-                    self.sendMessage(
+                    return self.sendMessage(
                         view
-                    );
+                    ) === true;
                 };
 
-            if (!LM.integrity) {
-                //token = '0';
-                sendSpawnPrivateServer()
-                return;
-            } else if (LM.integrity) {
-                sendSpawn('0');
-                //window.agarCaptcha.requestCaptchaV3("play", function(token) {
-                //sendSpawn(token)
-
-                //})
+            var dispatched = !LM.integrity ? sendSpawnPrivateServer() : sendSpawn('0');
+            if (dispatched !== true) {
+                var waiting = (typeof this.isSocketOpen === 'function' && !this.isSocketOpen()) ||
+                    (this.connectionIntegrity && !this.clientKey) ||
+                    (typeof this._lmSpawnReady === 'function' && !this._lmSpawnReady());
+                this._lmLastSpawnDispatch = waiting ? { kind: 'waiting-ready' } : { kind: 'refused', reason: 'send-failed' };
+                return false;
             }
+            this._lmLastSpawnDispatch = { kind: 'sent' };
             /*
             if (!grecaptcha.onceLoad || grecaptcha.v2mode) {
                 //first time need recaptcha v2
@@ -3171,6 +3255,10 @@
             setTimeout(function () {
                 if (!window.cookieCaptchaOK && LM.integrity) {
                     if (self.socket !== _lmRetrySocket || !self.isSocketOpen() || ogario.play || self._lmSpawnRetrySeq !== _lmRetrySeq) return;
+                    if (typeof self._lmSpawnReady === 'function' && !self._lmSpawnReady()) return;
+                    if (window.MultiPending) return;
+                    var sess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
+                    if (sess === 'practice' || sess === 'replay') return;
                     if (_isExpandingLandClient(self)) {
                         legendmod.sendNick2(self.playerNick)
                     } else {
@@ -3178,12 +3266,20 @@
                     }
                 }
             }, 1800);
+            return true;
 
         },
         sendNick2(nick) {
             if (ogario.play) {
                 /* as sendNick: Play also resumes the game from the menu, no client-made "[SERVER]" chat line */
-                return;
+                this._lmLastSpawnDispatch = { kind: 'refused', reason: 'alive' };
+                return false;
+            }
+            if ((typeof this.isSocketOpen === 'function' && !this.isSocketOpen()) ||
+                (this.connectionOpened && this.connectionIntegrity && !this.clientKey) ||
+                (this._lmConnState && this._lmConnState !== 'practice' && typeof this._lmConnIs === 'function' && !this._lmConnIs('live') && this.connectionOpened !== true)) {
+                this._lmLastSpawnDispatch = { kind: 'waiting-ready' };
+                return false;
             }
             this.playerNick = nick,
                 nick = window.unescape(window.encodeURIComponent(nick));
@@ -3210,9 +3306,10 @@
                 view.setUint8(pos++, 0); // null terminator
                 for (var i = 0; i < partyCode.length; i++) view.setUint8(pos++, partyCode.charCodeAt(i));
                 view.setUint8(pos++, 0); // null terminator
-                this.sendMessage(view);
+                var okIm = this.sendMessage(view) === true;
+                this._lmLastSpawnDispatch = okIm ? { kind: 'sent' } : { kind: 'refused', reason: 'send-failed' };
                 console.log('%c[MultiProto]%c Spawn sent: nick=%s skin=%s party=%s', 'color:#3f3', 'color:inherit', nick, skinName, partyCode);
-                return;
+                return okIm;
             }
             // Default (agar.io / Expanding Land / other): <skin>nick format
             if (this.isLegendWorld || this.serverType === 'expandingland') {
@@ -3232,7 +3329,9 @@
             var view = this.createView(1 + joinStr.length);
             view.setUint8(0, 0);
             for (var length = 0; length < joinStr.length; length++) view.setUint8(length + 1, joinStr.charCodeAt(length));
-            this.sendMessage(view);
+            var okDefault = this.sendMessage(view) === true;
+            this._lmLastSpawnDispatch = okDefault ? { kind: 'sent' } : { kind: 'refused', reason: 'send-failed' };
+            return okDefault;
         },
         /** @returns {false | void} false: nothing went out (no aim, held); nothing otherwise */
         sendPosition(cell, target2, specialcommand, periodic): false | void {

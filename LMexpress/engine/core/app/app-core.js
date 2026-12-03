@@ -81,7 +81,6 @@
         top5totalPlayers: /** @type {HTMLElement} */ /** @type {unknown} */ ((null)),
         top5limit: 5,
         timeHUD: /** @type {HTMLElement} */ /** @type {unknown} */ ((null)),
-        retryResp: 0,
         minimapText: '',
         canvasScale: 1,
         selectBiggestCell: true,
@@ -677,90 +676,460 @@
                 this.lastDeath = this.deathLocations.length - 1;
             }
         },
-        tryResp() {
-            if (ogario.play || this.retryResp === 20) {
-                this.retryResp = 0;
+        _lmPlayButton(sel) {
+            if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function')
+                return null;
+            var list = document.querySelectorAll(sel), i, el;
+            for (i = 0; i < list.length; i++) {
+                el = /** @type {HTMLButtonElement} */ (list[i]);
+                if (el.closest && el.closest('#toast-container, .toast'))
+                    continue;
+                if (el.classList && el.classList.contains('btn-login-play'))
+                    continue;
+                if (el.disabled)
+                    continue;
+                if (typeof getComputedStyle === 'function') {
+                    try {
+                        if (getComputedStyle(el).display === 'none')
+                            continue;
+                    }
+                    catch (e) { }
+                }
+                else if (el.style && el.style.display === 'none') {
+                    continue;
+                }
+                return el;
+            }
+            return null;
+        },
+        _lmTriggerMenuPlay() {
+            var hc = typeof document !== 'undefined' && document.getElementById ? document.getElementById('helloContainer') : null;
+            var loggedInAttr = hc && hc.getAttribute ? hc.getAttribute('data-logged-in') : null;
+            var auth = loggedInAttr === '1' || (loggedInAttr !== '0' && Boolean((typeof window.master === 'object' && window.master && window.master.accessToken) || window.loggedIn));
+            var guestBtn = this._lmPlayButton('.btn-play-guest');
+            var playBtn = this._lmPlayButton('.btn-play');
+            var chosen = auth ? (playBtn || guestBtn) : (guestBtn || playBtn);
+            if (chosen) {
+                if (typeof $ === 'function') {
+                    try {
+                        $(chosen).click();
+                        return true;
+                    }
+                    catch (e) { }
+                }
+                if (typeof chosen.click === 'function') {
+                    chosen.click();
+                    return true;
+                }
+            }
+            if (typeof $ === 'function') {
+                var sel = $('.btn-play-guest').is(':visible') || !auth ? '.btn-play-guest' : '.btn-play';
+                $(sel).click();
+                return true;
+            }
+            return false;
+        },
+        _lmQuickAudit(r, outcome, detail) {
+            if (typeof window !== 'undefined' && window.lmCounters && typeof window.lmCounters.inc === 'function') {
+                window.lmCounters.inc(outcome === 'spawned' ? 'quickRespSpawned' : outcome === 'cancelled' ? 'quickRespCancelled' : 'quickRespFailed');
+            }
+            if (typeof window !== 'undefined' && window._lmProtocolAuditEnabled) {
+                console.log('[QuickRespawn]', {
+                    id: r.id,
+                    reason: r.reason,
+                    slot: 1,
+                    generation: r.generation,
+                    life: r.life,
+                    phase: r.phase,
+                    dispatch: r.lastDispatch ? r.lastDispatch.kind : null,
+                    outcome: outcome,
+                    detail: detail || null,
+                    elapsedMs: Date.now() - r.startedAt
+                });
+            }
+        },
+        _lmQuickValid(r) {
+            if (this._lmQuickReq !== r)
+                return false;
+            if (typeof defaultmapsettings === 'undefined' || defaultmapsettings.quickResp !== true)
+                return false;
+            var sess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
+            if (sess === 'practice' || sess === 'replay' || window._lmEvReplayOn || window._lmReplayQuiet)
+                return false;
+            var units = typeof lmMbUnits === 'function' ? lmMbUnits() : null;
+            if (units && units.length) {
+                var au = typeof lmActiveUnit === 'function' ? lmActiveUnit(true) : null;
+                if (!au || au.transport !== 'lm')
+                    return false;
+            }
+            var lm = window.legendmod;
+            if (!lm || lm !== r.target)
+                return false;
+            if (r.pendingConnect)
+                return true;
+            if ((lm._connectSeq || 0) !== r.generation)
+                return false;
+            if (r.socket && lm.socket !== r.socket)
+                return false;
+            if (lm.isSpectateEnabled || lm._isWorldSpectating)
+                return false;
+            return true;
+        },
+        _lmQuickAlive(r) {
+            if (r.pendingConnect)
+                return false;
+            var lm = window.legendmod;
+            if (!lm || lm !== r.target)
+                return false;
+            if ((lm._connectSeq || 0) !== r.generation)
+                return false;
+            if (r.socket && lm.socket !== r.socket)
+                return false;
+            if (!lm.play)
+                return false;
+            if ((+lm._lmLife || 0) > r.life)
+                return true;
+            return lm._lmLife === undefined && r.phase === 'waiting-ack';
+        },
+        _lmQuickReady(r) {
+            if (r.pendingConnect)
+                return false;
+            var lm = r.target;
+            if (!lm)
+                return false;
+            if (typeof lm._lmSpawnReady === 'function')
+                return lm._lmSpawnReady();
+            return !!(lm.isSocketOpen ? lm.isSocketOpen() : (lm.socket && lm.socket.readyState === 1)) &&
+                (!lm.connectionIntegrity || !!lm.clientKey);
+        },
+        _lmQuickDispatchPlayOnce(r) {
+            var lm = r.target;
+            if (lm)
+                lm._lmLastSpawnDispatch = null;
+            var clicked = this._lmTriggerMenuPlay();
+            var d = (lm && lm._lmLastSpawnDispatch) || null;
+            if (!clicked && typeof window.master === 'object' && window.master && typeof window.master.setNick === 'function') {
+                var sentOk = window.master.setNick();
+                d = (lm && lm._lmLastSpawnDispatch) || (sentOk === true ? { kind: 'sent' } : { kind: 'waiting-ready' });
+                if (sentOk === true && (!d || d.kind === 'sent') && typeof this.onPlay === 'function')
+                    this.onPlay();
+            }
+            else if (clicked && !d) {
+                /* #play-btn dispatched synchronously without touching ws-client (e.g. legacy handler or mock click) */
+                d = { kind: 'sent' };
+            }
+            else if (!clicked && !d) {
+                d = { kind: 'refused', reason: 'no-play-button' };
+            }
+            r.lastDispatch = d;
+            if (!d || d.kind === 'waiting-ready')
+                return 'waiting';
+            if (d.kind === 'sent' || d.kind === 'auth-pending')
+                return 'queued';
+            return 'refused';
+        },
+        _lmQuickFinish(r, result, why) {
+            if (this._lmQuickReq !== r)
+                return;
+            if (this._lmQuickTimer != null) {
+                clearTimeout(this._lmQuickTimer);
+                this._lmQuickTimer = null;
+            }
+            this._lmQuickReq = null;
+            this._lmQuickAudit(r, result, why);
+            if (result === 'failed') {
+                var lm = window.legendmod;
+                var mbAlive = typeof lmMbUnits === 'function' && lmMbUnits().length && typeof lmMbLiving === 'function' && lmMbLiving();
+                if ((!lm || !lm.play) && !mbAlive) {
+                    if (lm)
+                        lm._spawnTransitGate = false;
+                    if (typeof this.unlockButtons === 'function')
+                        this.unlockButtons();
+                    if (typeof this.showMenu === 'function')
+                        this.showMenu(0);
+                }
+            }
+        },
+        _lmQuickStart(r) {
+            var old = this._lmQuickReq;
+            if (old && this._lmQuickValid(old) && old.target === r.target &&
+                ((old.pendingConnect && r.pendingConnect) || (old.generation === r.generation && old.life === r.life))) {
+                if (old.phase === 'waiting-ready')
+                    this._lmQuickPump(old);
                 return;
             }
-            this.retryResp++;
-            const app = this;
-            /* one chain only (pressing quick respawn twice ran two, each sending spawns) */
-            /* null clears nothing */
-            clearTimeout(/** @type {number | undefined} */ (this._lmTryRespT));
-            this._lmTryRespT = setTimeout(() => {
-                app._lmTryRespT = null;
-                if ($('.btn-play-guest').is(':visible')) {
-                    $('.btn-play-guest').click();
+            this._lmQuickCancel('superseded');
+            this._lmQuickReq = r;
+            this._lmQuickPump(r);
+        },
+        _lmQuickPump(r) {
+            if (this._lmQuickReq !== r)
+                return;
+            if (this._lmQuickAlive(r)) {
+                this._lmQuickFinish(r, 'spawned', 'spawn-ack');
+                return;
+            }
+            if (!this._lmQuickValid(r)) {
+                this._lmQuickFinish(r, 'cancelled', 'invalid');
+                return;
+            }
+            var now = Date.now();
+            if (now >= r.deadline) {
+                this._lmQuickFinish(r, 'failed', 'deadline');
+                return;
+            }
+            var lm = r.target;
+            if (!r.pendingConnect && lm && lm._lmConnState &&
+                (lm._lmConnState === 'gave-up' || lm._lmConnState === 'outdated' || lm._lmConnState === 'idle') &&
+                !(lm.socket && (lm.socket.readyState === 0 || lm.socket.readyState === 1))) {
+                this._lmQuickFinish(r, 'failed', lm._lmConnState);
+                return;
+            }
+            if (r.phase === 'waiting-ready' && this._lmQuickReady(r)) {
+                r.phase = 'waiting-ack';
+                var outcome = this._lmQuickDispatchPlayOnce(r);
+                if (this._lmQuickReq !== r)
+                    return;
+                if (outcome === 'refused') {
+                    this._lmQuickFinish(r, 'failed', r.lastDispatch && r.lastDispatch.kind === 'refused' ? r.lastDispatch.reason : 'refused');
+                    return;
                 }
-                else {
-                    $('.btn-play').click();
+                if (outcome === 'waiting')
+                    r.phase = 'waiting-ready';
+                if (this._lmQuickAlive(r)) {
+                    this._lmQuickFinish(r, 'spawned', 'sync-spawn');
+                    return;
                 }
-                if (!ogario.play) {
-                    app.tryResp();
-                }
-            }, 500);
+            }
+            if (this._lmQuickReq !== r)
+                return;
+            if (this._lmQuickTimer != null)
+                clearTimeout(this._lmQuickTimer);
+            var app = this;
+            var stepMs = Math.min(r.phase === 'waiting-ack' ? 1000 : 150, Math.max(0, r.deadline - Date.now()));
+            this._lmQuickTimer = setTimeout(function () {
+                if (app._lmQuickReq !== r)
+                    return;
+                app._lmQuickTimer = null;
+                app._lmQuickPump(r);
+            }, stepMs);
+        },
+        _lmQuickCancel(why) {
+            var r = this._lmQuickReq;
+            if (r)
+                this._lmQuickFinish(r, 'cancelled', why || 'cancelled');
+        },
+        _lmQuickWake(conn) {
+            var r = this._lmQuickReq;
+            if (!r)
+                return;
+            if (conn && conn !== r.target)
+                return;
+            if (this._lmQuickTimer != null) {
+                clearTimeout(this._lmQuickTimer);
+                this._lmQuickTimer = null;
+            }
+            this._lmQuickPump(r);
+        },
+        _lmQuickOnConnect(conn, seq, url) {
+            var r = this._lmQuickReq;
+            if (!r)
+                return;
+            if (!this._lmQuickConnecting) {
+                if (conn === r.target)
+                    this._lmQuickFinish(r, 'cancelled', 'superseded-connect');
+                return;
+            }
+            if (r.target === conn && r.pendingConnect && (!r.sourceUrl || !url || url === r.sourceUrl)) {
+                r.generation = seq;
+                r.socket = conn.socket || null;
+                r.life = +conn._lmLife || 0;
+                r.phase = r.socket ? 'waiting-ready' : 'waiting-connection';
+            }
+        },
+        _lmQuickOnSocket(conn, seq, sock) {
+            var r = this._lmQuickReq;
+            if (!r || r.target !== conn || r.generation !== seq)
+                return;
+            r.socket = sock;
+            r.pendingConnect = false;
+            if (r.phase === 'waiting-connection')
+                r.phase = 'waiting-ready';
+        },
+        _lmQuickNotifySpawn(conn) {
+            var r = this._lmQuickReq;
+            if (!r || (conn && conn !== r.target))
+                return;
+            this._lmQuickWake(conn);
         },
         quickResp() {
-            if (defaultmapsettings.quickResp) {
-                /* Practice and replays run on no server of their own: this.ws is still the real
-                 * server before them, and the reconnect below ended the session for Play there.
-                 * A replay has no player to spawn; Practice starts its run again (Play, the spawn
-                 * packet, restarts it the same way when the player is dead) */
-                var session = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
-                if (session === 'replay')
+            if (defaultmapsettings.quickResp !== true)
+                return;
+            /* Practice and replays run on no server of their own: this.ws is still the real
+             * server before them, and the reconnect below ended the session for Play there.
+             * A replay has no player to spawn; Practice starts its run again (Play, the spawn
+             * packet, restarts it the same way when the player is dead) */
+            var session = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
+            if (session === 'replay' || window._lmEvReplayOn || window._lmReplayQuiet) {
+                this._lmQuickCancel('replay');
+                return;
+            }
+            if (session === 'practice') {
+                this._lmQuickCancel('practice');
+                this.hideMenu();
+                if (window.LMPractice && typeof window.LMPractice.restart === 'function')
+                    window.LMPractice.restart();
+                return;
+            }
+            /* multibox units open: only the dead player you control respawns cleanly (no MB flush) */
+            var sp = typeof spects !== 'undefined' && spects ? spects : [], i;
+            for (i = 0; i < sp.length && !(sp[i] && sp[i].player); i++)
+                ;
+            if (i < sp.length) {
+                var u = lmActiveUnit(true);
+                if (!u || u.transport === 'none' || !u.target || u.alive)
                     return;
-                if (session === 'practice') {
-                    this.hideMenu();
-                    if (window.LMPractice && typeof window.LMPractice.restart === 'function')
-                        window.LMPractice.restart();
+                if (u.transport === 'spect') {
+                    if (typeof u.target.respawn === 'function')
+                        u.target.respawn();
+                    return;
+                }
+                if (u.transport !== 'lm')
+                    return;
+                this.hideMenu();
+                var lmMb = window.legendmod;
+                if (!lmMb)
+                    return;
+                if (lmMb.socket && (lmMb.socket.readyState === 0 || lmMb.socket.readyState === 1)) {
+                    this._lmQuickStart({
+                        id: this._lmQuickSeq = (this._lmQuickSeq || 0) + 1,
+                        reason: 'mb-p1-dead',
+                        target: lmMb,
+                        socket: lmMb.socket,
+                        generation: lmMb._connectSeq || 0,
+                        life: +lmMb._lmLife || 0,
+                        sourceUrl: String(lmMb.ws || ''),
+                        pendingConnect: false,
+                        phase: 'waiting-ready',
+                        startedAt: Date.now(),
+                        deadline: Date.now() + 15000
+                    });
+                }
+                else if (typeof lmMb._lmReopenLost === 'function' && lmMb._lmReopenLost()) {
+                    return;
+                }
+                else if (typeof this.showMenu === 'function') {
+                    this.showMenu(0);
+                }
+                return;
+            }
+            /* private room: its single-use ticket is spent, a reconnect would drop the player.
+             * Dead: Play on the same connection; alive: the room window asks for a new ticket */
+            var curLm = window.legendmod || /** @type {LmConnection} test fallback */ (ogario);
+            if (window._lmIsRoomUrl && window._lmIsRoomUrl(this.ws)) {
+                if (ogario.play) {
+                    if (typeof window._lmRoomOpen === 'function')
+                        window._lmRoomOpen('rejoin');
                     return;
                 }
                 this.hideMenu();
-                /* multibox units open: the reconnect below (a connection-level flush) closed every
-                 * unit. Only the player you control spawns again, when it is dead: a unit with its
-                 * own respawn(), the main player with Play (as tryResp); the others stay as they are */
-                var sp = typeof spects !== 'undefined' && spects ? spects : [], i;
-                for (i = 0; i < sp.length && !(sp[i] && sp[i].player); i++)
-                    ;
-                if (i < sp.length) {
-                    var u = lmActiveUnit(true);
-                    if (!u || u.alive)
-                        return;
-                    if (u.transport === 'spect') {
-                        /* a 'spect' target is a unit */
-                        if (typeof /** @type {LmMbUnit} */ (u.target).respawn === 'function') /** @type {LmMbUnit} */
-                            (u.target).respawn();
-                        return;
-                    }
-                    clearTimeout(/** @type {number | undefined} */ (this._lmTryRespT));
-                    this.retryResp = 0;
-                    this.tryResp();
-                    return;
+                this._lmQuickStart({
+                    id: this._lmQuickSeq = (this._lmQuickSeq || 0) + 1,
+                    reason: 'solo-dead',
+                    target: curLm,
+                    socket: curLm.socket || null,
+                    generation: curLm._connectSeq || 0,
+                    life: +curLm._lmLife || 0,
+                    sourceUrl: String(this.ws || ''),
+                    pendingConnect: false,
+                    phase: 'waiting-ready',
+                    startedAt: Date.now(),
+                    deadline: Date.now() + 15000
+                });
+                return;
+            }
+            var oldReq = this._lmQuickReq;
+            if (oldReq && this._lmQuickValid(oldReq) && !ogario.play) {
+                this._lmQuickStart(oldReq);
+                return;
+            }
+            /* Dead on a healthy or connecting socket: spawn once on this connection without reconnecting */
+            if (!ogario.play && curLm && curLm.socket && (curLm.socket.readyState === 0 || curLm.socket.readyState === 1)) {
+                this.hideMenu();
+                this._lmQuickStart({
+                    id: this._lmQuickSeq = (this._lmQuickSeq || 0) + 1,
+                    reason: curLm.socket.readyState === 0 ? 'solo-connecting' : 'solo-dead',
+                    target: curLm,
+                    socket: curLm.socket,
+                    generation: curLm._connectSeq || 0,
+                    life: +curLm._lmLife || 0,
+                    sourceUrl: String(curLm.ws || this.ws || ''),
+                    pendingConnect: false,
+                    phase: 'waiting-ready',
+                    startedAt: Date.now(),
+                    deadline: Date.now() + 15000
+                });
+                return;
+            }
+            var targetWs = this.ws || (curLm && curLm.ws) || '';
+            if (!targetWs && !(typeof window.master === 'object' && window.master && window.master.serverIP)) {
+                this._lmQuickCancel('no-server');
+                if (typeof this.showMenu === 'function')
+                    this.showMenu(0);
+                return;
+            }
+            this.hideMenu();
+            var plannedNow = Date.now();
+            var plannedReq = {
+                id: this._lmQuickSeq = (this._lmQuickSeq || 0) + 1,
+                reason: ogario.play ? 'solo-alive-restart' : 'solo-dead',
+                target: curLm,
+                socket: null,
+                generation: -1,
+                life: -1,
+                sourceUrl: String(targetWs),
+                pendingConnect: true,
+                phase: 'waiting-connection',
+                startedAt: plannedNow,
+                deadline: plannedNow + 15000
+            };
+            this._lmQuickCancel('superseded');
+            this._lmQuickReq = plannedReq;
+            this._lmQuickConnecting = true;
+            try {
+                if (!ogario.play && curLm && curLm._lmConnState === 'gave-up' && typeof curLm._lmReopenLost === 'function' && curLm._lmReopenLost()) {
+                    // handled via _lmReopenLost -> connect()
                 }
-                /* private room: its single-use ticket is spent, a reconnect would drop the player.
-                 * Dead: Play on the same connection; alive: the room window asks for a new ticket
-                 * (as gameServerReconnect) */
-                if (window._lmIsRoomUrl && window._lmIsRoomUrl(this.ws)) {
-                    if (ogario.play) {
-                        if (typeof window._lmRoomOpen === 'function')
-                            window._lmRoomOpen('rejoin');
-                        return;
-                    }
-                    clearTimeout(/** @type {number | undefined} */ (this._lmTryRespT));
-                    this.retryResp = 0;
-                    this.tryResp();
-                    return;
+                else if (targetWs) {
+                    this.gameServerConnect(targetWs);
                 }
-                this.gameServerConnect(this.ws);
-                ogario.play = false;
-                clearTimeout(/** @type {number | undefined} */ (this._lmTryRespT));
-                this.retryResp = 0;
-                this.tryResp();
+                else if (typeof window.master === 'object' && window.master && typeof window.master.reconnect === 'function') {
+                    window.master.reconnect(true, 'quick-respawn');
+                }
+            }
+            finally {
+                this._lmQuickConnecting = false;
+            }
+            if (this._lmQuickReq === plannedReq && !plannedReq.pendingConnect) {
+                if (plannedReq.phase === 'waiting-connection' || (plannedReq.phase === 'waiting-ready' && this._lmQuickTimer == null)) {
+                    this._lmQuickPump(plannedReq);
+                }
+            }
+            else if (this._lmQuickReq === plannedReq && plannedReq.generation < 0 && curLm && curLm.socket && curLm.socket.readyState === 1) {
+                plannedReq.generation = curLm._connectSeq || 0;
+                plannedReq.socket = curLm.socket;
+                plannedReq.life = +curLm._lmLife || 0;
+                plannedReq.pendingConnect = false;
+                plannedReq.phase = 'waiting-ready';
+                this._lmQuickPump(plannedReq);
+            }
+            else if (this._lmQuickReq === plannedReq && this._lmQuickTimer == null && plannedReq.phase !== 'waiting-ack') {
+                this._lmQuickPump(plannedReq);
             }
         },
         autoResp() {
             /* a death Replay Studio handles again to rebuild is no reason to respawn (lmReplayChatCut) */
-            if (!defaultmapsettings.autoResp || window._lmReplayQuiet) {
+            if (defaultmapsettings.autoResp !== true || window._lmReplayQuiet) {
                 return;
             }
             /* multibox units open: the main player is one of the players, and "Background
@@ -773,12 +1142,16 @@
             this.setAutoResp();
             /* the death callers run showMenu(300) right after this: see showMenu */
             this._lmAutoRespAt = Date.now();
-            $('#overlays').stop().hide();
-            if ($('.btn-play-guest').is(':visible')) {
-                $('.btn-play-guest').click();
-                return;
+            var bg = !!(mbUnits && mbUnits.length);
+            if (!bg)
+                $('#overlays').stop().hide();
+            this._lmBackgroundPlayDispatch = bg;
+            try {
+                this._lmTriggerMenuPlay();
             }
-            $('.btn-play').click();
+            finally {
+                this._lmBackgroundPlayDispatch = false;
+            }
         },
         setAutoResp() {
             /* agar.io keeps #skipStats across a reload: so does the note that auto-respawn ticked it
@@ -1018,11 +1391,8 @@
         mbSelectPlayer(slot) {
             return lmMbPlayers.selectPlayer(+slot || 1, 'roster');
         },
-        /* With two players the switch keys go P1 -> P2 -> P1 whatever their state, and a dead
-         * target spawns again (as always). With more, the next living player in slot order (dead
-         * and connecting ones are passed); only when none lives, the next one as with two.
-         * They go on from the player chosen last: the one waiting to take the focus
-         * (lmMbPendingUnit) while there is one, so P1 -> P2 (spawning) -> P1 ends that choice. */
+        /* Switch keys advance only to another living player; with no alternative living target
+         * they leave the current focus (or death/roster UI) untouched without sending a respawn. */
         mbSelectAdjacent(dir) {
             dir = dir < 0 ? -1 : 1;
             var units = lmMbUnits(), n = 1 + units.length, cur = 0, i, k, pend = lmMbPendingUnit();
@@ -1037,16 +1407,16 @@
                     }
                 }
             }
-            var next = (cur + dir + n) % n;
-            if (n > 2) {
-                for (k = 1; k < n; k++) {
-                    i = (cur + dir * k + n * k) % n;
-                    if (lmMbAlive(i ? units[i - 1] : window.legendmod)) {
-                        next = i;
-                        break;
-                    }
+            var next = -1;
+            for (k = 1; k < n; k++) {
+                i = (cur + dir * k + n * k) % n;
+                if (lmMbAlive(i ? units[i - 1] : window.legendmod)) {
+                    next = i;
+                    break;
                 }
             }
+            if (next < 0)
+                return false;
             lmMbPlayers.selectPlayer(next ? units[next - 1] : null, 'switch');
             return true;
         },
@@ -1075,8 +1445,14 @@
          * (Spect.terminate, onclose), and a unit removed or replaced in its slot is another
          * object that never had it. false: sp is no unit of ours (removed, a spectator). */
         _lmMbFocus(sp) {
+            var focusCtx = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && lmMbPlayers._lmFocusCtx ? lmMbPlayers._lmFocusCtx : null;
+            if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers)
+                lmMbPlayers._lmFocusCtx = null;
             if (sp && !lmMbUnitValid(sp))
                 return false;
+            var selectOnly = !!(focusCtx && focusCtx.origin === 'select-only');
+            var /** @type {LmRespawnOrigin | null} */ selOrigin = focusCtx && focusCtx.origin === 'selection' ? 'selection' : null;
+            var selSeq = focusCtx ? focusCtx.selectionSeq : 0;
             var others = lmMbUnits(), f = +(window.multiboxPlayerEnabled) || 0;
             if (sp)
                 sp._lmFocusWait = 0;
@@ -1085,14 +1461,19 @@
                     continue;
                 others[i]._lmFocusOnSpawn = false;
                 others[i]._lmFocusWait = 0;
+                if (typeof others[i]._lmCancelSelectionResp === 'function')
+                    others[i]._lmCancelSelectionResp();
                 /* the dead unit in focus keeps the grace of its own respawn (Spect.beforecalculation) */
                 if (+others[i].number !== f)
                     others[i]._lmWantFocusAt = 0;
                 if (!others[i]._lmSpawnedOnce)
                     others[i]._lmFocusClaimed = true;
             }
-            if (sp)
+            if (sp) {
                 sp._lmFocusClaimed = false;
+                if (typeof this._lmQuickCancel === 'function')
+                    this._lmQuickCancel('focus-switch');
+            }
             /* the focus leaves the dead unit in focus: the grace of its respawn goes with it */
             var pf = f ? getActiveSpect(f) : null;
             if (!sp) {
@@ -1100,6 +1481,8 @@
                     pf._lmWantFocusAt = 0;
                 /* the choice's focus write (automatic 'chosen': lmSetMbUnit; selectWhy stays the user's) */
                 lmMbPlayers.selectPlayer(null, 'chosen');
+                if (selectOnly)
+                    return true;
                 /* a listener of the swap that chose another player meanwhile keeps its choice */
                 if (!legendmod.play && !window.multiboxPlayerEnabled) {
                     play();
@@ -1112,54 +1495,66 @@
             var cur = lmMbFocused();
             /* everything is set before the swap event (lmSetMbUnit last) */
             if (cur !== sp && !lmMbCanSteer(sp) && (sp.active === true || lmMbCanSteer(cur))) {
+                if (selectOnly && !sp.active) {
+                    lmMbPlayers.selectPlayer(sp, 'chosen');
+                    return true;
+                }
                 sp._lmWantFocusAt = Date.now();
                 if (sp.active !== true || sp.openSecond === false)
                     sp._lmFocusOnSpawn = true;
                 else
                     sp._lmFocusWait = 1;
-                if (sp.active !== true)
+                if (sp.active !== true) {
+                    if (selOrigin)
+                        sp._lmPendingSelAuth = { origin: selOrigin, selectionSeq: selSeq, slotEpoch: sp.slotEpoch, connectionGeneration: sp.connectionGeneration, life: +sp._lmLife || 0 };
                     sp.respawn();
+                }
                 return true;
             }
             if (pf && pf !== sp)
                 pf._lmWantFocusAt = 0;
-            if (!sp.active) {
+            if (!sp.active && !selectOnly) {
+                if (selOrigin)
+                    sp._lmPendingSelAuth = { origin: selOrigin, selectionSeq: selSeq, slotEpoch: sp.slotEpoch, connectionGeneration: sp.connectionGeneration, life: +sp._lmLife || 0 };
                 sp.respawn();
             }
             lmMbPlayers.selectPlayer(sp, 'chosen');
             return true;
         },
         /* the switch keys: no unit yet (Full Map tiles do not count) starts multibox, else the
-         * next / previous player (mbSelectAdjacent). The menu goes, except the death menu (nothing
-         * of ours alive) when the player chosen is a dead unit: its spawn hides it (the latch of
-         * beforecalculation), and when it never spawns (a captcha on its socket) it stays. */
+         * next / previous living player (mbSelectAdjacent). The menu goes on switch; a no-op
+         * leaves focus and the death/roster menu intact. */
         multiboxchange() {
             if (!lmMbUnits().length) {
                 this.hideMenu();
                 this._lmMbStart();
-                return;
+                return true;
             }
             var dead = !lmMbLiving();
-            this.mbSelectAdjacent(1);
+            if (!this.mbSelectAdjacent(1))
+                return false;
             var t = window.multiboxPlayerEnabled ? lmMbFocused() : null;
             if (dead && t && !lmMbAlive(t))
                 window._lmMbDeathMenuAt = Date.now();
             else
                 this.hideMenu();
+            return true;
         },
         multiboxback() {
             if (!lmMbUnits().length) {
                 this.hideMenu();
                 this._lmMbStart();
-                return;
+                return true;
             }
             var dead = !lmMbLiving();
-            this.mbSelectAdjacent(-1);
+            if (!this.mbSelectAdjacent(-1))
+                return false;
             var t = window.multiboxPlayerEnabled ? lmMbFocused() : null;
             if (dead && t && !lmMbAlive(t))
                 window._lmMbDeathMenuAt = Date.now();
             else
                 this.hideMenu();
+            return true;
         },
         /* The multibox roster (its own box under the stats HUD, _lmMbRosterBox), only while multibox is on: one chip per open player
          * in slot order (its colour, a dot for alive / dead / connecting / offline, its mass; the

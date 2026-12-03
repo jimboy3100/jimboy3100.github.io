@@ -1,3 +1,12 @@
+/* respawn authorization provenance: selection-origin cancels on superseding user selection */
+type LmRespawnOrigin = 'explicit' | 'selection' | 'automatic';
+interface LmRespawnAuthorization {
+    origin: LmRespawnOrigin;
+    selectionSeq?: number;
+    slotEpoch: number;
+    connectionGeneration: number;
+    life: number;
+}
 /* engine/spect.js (checked): the records of the secondary connections (multibox units, Full Map
  * tiles, the in-game spectator: the class Spect, whose members other files use are in multibox.d.ts
  * `interface Spect`). Its functions, constants and the class are typed by its own JSDoc. */
@@ -250,10 +259,12 @@ interface Spect {
     _lmGuestNext?: boolean;
     _fbUnavailableToastShown?: boolean;
     /* spawns: the last request (Date.now()), the life its recovery is for (undefined: none), the
-     * kind of the armed timer ('manual' / 'auto', '': none) */
+     * kind of the armed timer ('manual' / 'auto', '': none), and selection provenance */
     _lmLastSpawnReq?: number;
     _lmAutoRespFor?: number | undefined;
     _lmRespKind?: string;
+    _lmRespAuth?: LmRespawnAuthorization | null;
+    _lmPendingSelAuth?: LmRespawnAuthorization | null;
     /* MB-H2: the free spectate the in-game spectator wants (sendFreeSpectate; sendSpectate sends it again
      * on its next socket), undefined before the first switch */
     _lmWantFree?: boolean | undefined;

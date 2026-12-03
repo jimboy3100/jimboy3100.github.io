@@ -123,9 +123,13 @@ interface LmConnection {
     sendPlayerFreeze(): void;
     /* opcode 5: the Facebook friends (data: the friends list; nothing without it) */
     sendFBIDS(data: ArrayLike<{ id: string | number }> | null | undefined): void;
+    /* protocol readiness for main-connection spawn, and last dispatch outcome */
+    _lmSpawnReady(): boolean;
+    _lmLastSpawnDispatch?: LmSpawnDispatch | null;
+    _lmPlayBackground?: boolean;
     /* the spawn of the main player (each protocol's own); sendNick2: the <skin>nick / Imsolo form */
-    sendNick(nick: string): void;
-    sendNick2(nick: string): void;
+    sendNick(nick: string): boolean;
+    sendNick2(nick: string): boolean;
     /* the mouse target (autoplay: cell / target2, world coordinates); false or nothing when none went out */
     sendPosition(cell?: { x: number; y: number } | null, target2?: LmApTarget | null, specialcommand?: unknown, periodic?: boolean): false | void;
     /* the login token (opcode oW, default 102; options: 2 Facebook, 4 Google), once per connection */

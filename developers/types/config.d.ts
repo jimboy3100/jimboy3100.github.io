@@ -80,6 +80,7 @@ interface LmMaster {
     master_url_http: string;
     context: string | null;
     accessToken: string | null;
+    setNick(): boolean;
     _lmMonitorProfile?: LmMonitorProfile | null;
 }
 declare var master: LmMaster;

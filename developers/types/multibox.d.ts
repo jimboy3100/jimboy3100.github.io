@@ -139,8 +139,8 @@ interface Spect {
 /* LM_MB_RESET_MS, LM_TILE_STALE_MS ...: engine/spect.js (checked), typed by its JSDoc */
 /* the registry as mb-players.js fills it: its read-only members are set there once */
 type LmMbPlayersOwn = { -readonly [K in keyof LmMbPlayers]: LmMbPlayers[K] };
-/* lmMbPlayers.selectPlayer why: the user's choice (may respawn a dead unit) or an automatic change (never spawns) */
-type LmMbSelectWhy = 'roster' | 'switch' | 'api' | 'user' | 'death' | 'lost' | 'disconnect' | 'removed' | 'later' | 'stop' | 'session' | 'play' | 'practice' | 'chosen' | string;
+/* lmMbPlayers.selectPlayer why: the user's choice (may respawn a dead unit, or 'select' without spawning) or an automatic change (never spawns) */
+type LmMbSelectWhy = 'roster' | 'switch' | 'select' | 'api' | 'user' | 'death' | 'lost' | 'disconnect' | 'removed' | 'later' | 'stop' | 'session' | 'play' | 'practice' | 'chosen' | string;
 /* the registry itself (the object literal of mb-players.js) */
 interface LmMbPlayersCore {
     readonly _lm: 1;
@@ -162,6 +162,7 @@ interface LmMbPlayersCore {
     /* the last slotEpoch given (reserve); true while addBox makes a unit (reserve then gives none) */
     _epoch: number;
     _busy: boolean;
+    _lmFocusCtx?: { origin: LmRespawnOrigin | 'select-only'; selectionSeq: number } | null;
     /* ordered and revision made again from slots (attach / release / releaseAll) */
     _rebuild(): void;
     get(slot: number): LmConnection | LmMbUnit | null;
@@ -218,18 +219,43 @@ type LmMbUnitState = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
 type LmMbUnitStateName = 'NONE' | 'CONNECTING' | 'HANDSHAKE' | 'LOGIN_WAIT' | 'LOBBY' | 'SPAWN_REQUESTED' | 'ALIVE' | 'RESET_WAIT' |
     'DEAD_IDLE' | 'RESPAWN_REQUESTED' | 'RECONNECTING' | 'FAILED' | 'REMOVED' | 'OBSERVING' | 'STALLED';
 /* lmActiveUnit(true): the player actions go to, with the facts bound at a press */
-interface LmActiveUnitLite {
-    target: LmConnection | LmMbUnit | null;
-    transport: 'lm' | 'spect' | 'none';
-    slotId: PlayerSlotId | 0;
-    sourceId: number;
-    sock: WebSocket | null;
-    gen: number;
-    life: unknown;
-    lifeGen: number;
-    alive: boolean;
-    focus?: number;
-}
+type LmActiveUnitLite =
+    | {
+        target: LmConnection;
+        transport: 'lm';
+        slotId: PlayerSlotId | 0;
+        sourceId: number;
+        sock: WebSocket | null;
+        gen: number;
+        life: unknown;
+        lifeGen: number;
+        alive: boolean;
+        focus?: number;
+    }
+    | {
+        target: LmMbUnit;
+        transport: 'spect';
+        slotId: PlayerSlotId | 0;
+        sourceId: number;
+        sock: WebSocket | null;
+        gen: number;
+        life: unknown;
+        lifeGen: number;
+        alive: boolean;
+        focus?: number;
+    }
+    | {
+        target: null;
+        transport: 'none';
+        slotId: 0;
+        sourceId: 0;
+        sock: null;
+        gen: 0;
+        life: 0;
+        lifeGen: 0;
+        alive: false;
+        focus?: number;
+    };
 /* lmActiveUnit(): one object per client, filled again on each call; null: nothing of the main plays */
 interface LmActiveUnit {
     index: 0 | 1;

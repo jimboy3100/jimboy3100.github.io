@@ -946,6 +946,8 @@ class Spect {
         this.playerMinMass = 0
         this.playerMaxMass = 0
         this.playerSplitCells = 0
+        this._lmRespAuth = null
+        this._lmPendingSelAuth = null
     }
 
     /** @returns {'' | 'room' | 'server'} */
@@ -1740,13 +1742,14 @@ class Spect {
             if (kind === 'auto' && !(this._lmLife > 0)) return false;
         }
         var now = Date.now(), /** @type {Partial<LmSettingsValues>} */ ms: Partial<LmSettingsValues> = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
-        if (kind === 'auto' && ms.mbAutoRespawn === false) return false;
+        if (kind === 'auto' && ms.mbAutoRespawn !== true) return false;
         /* the event of this request in the lifecycle table (lmMbPlayers.unitTable) */
         var why = kind === 'hello' ? 'hello' : kind === 'login' ? 'login answer' : kind === 'auto' ? 'auto-respawn' : 'respawn';
         /* the lifecycle gate (lmMbPlayers.unitCan), before any flag changes: a unit removed or failed,
          * or no longer in its slot, sends no spawn (a stray event or an old socket's timer revives none) */
         var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers;
         if (reg && typeof reg.unitCan === 'function' && !reg.unitCan(this, why, this._lmLife > 0 ? reg.ST.RESPAWN_REQUESTED : reg.ST.SPAWN_REQUESTED)) return false;
+        if ((kind === 'hello' || kind === 'login' || kind === 'manual') && this._lmSelectionObsolete()) return false;
         /* a respawn asked for that lifted the dead wait is for its own connection attempt only
          * (respawn, _lmIdleReq): another socket's hello / login answer finds the unit dead again
          * (a drop and reconnect spawned a dead unit nobody asked for) */
@@ -1755,7 +1758,7 @@ class Spect {
             this._lmDeadIdle = true;
             this._lmUnitSync(why);
         }
-        if ((kind === 'hello' || kind === 'login') && this._lmDeadIdle && this._lmHasSpawned && ms.mbAutoRespawn === false) return false;
+        if ((kind === 'hello' || kind === 'login') && this._lmDeadIdle && this._lmHasSpawned && ms.mbAutoRespawn !== true) return false;
         if (!this._lmSpawnOk(kind)) return false;
         /* only the socket's first spawn skips the 2 s limit: a 'hello' after a spawn that went
          * out on this socket (_lmSpawnGen: a repeated hello, a later guest fallback) waits for it.
@@ -1769,6 +1772,7 @@ class Spect {
         this._lmLastSpawnReq = now;
         this._lmDeadIdle = false;
         this._lmIdleReq = 0;
+        this._lmRespAuth = null;
         /* a spawn went out: the death's fallback (or a respawn waiting for the limit) has nothing
          * left to do; one automatic recovery per death (the game over and the fallback do not both
          * spawn it, nor do they after the player's own respawn) */
@@ -1825,7 +1829,7 @@ class Spect {
         var /** @type {Partial<LmSettingsValues>} */ ms: Partial<LmSettingsValues> = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
         /* the lifecycle event: the player's respawn or the death's automatic one (lmMbPlayers.unitTable) */
         var why = manual ? 'respawn' : 'auto-respawn';
-        if (!this.player || this.active || this.closedByUser || !this.socket || (!manual && ms.mbAutoRespawn === false)) {
+        if (!this.player || this.active || this.closedByUser || !this.socket || (!manual && ms.mbAutoRespawn !== true)) {
             this._lmUnitSync(why);
             return false;
         }
@@ -1843,6 +1847,7 @@ class Spect {
             this._lmAutoRespTimer = null;
             if (this.closedByUser || this.socket !== sock || this.connectionGeneration !== gen || this.slotEpoch !== epoch || this.active || this._lmLife !== life) return;
             if (this.slotId && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && !lmMbPlayers.isCurrent(this)) return;
+            if (manual && this._lmSelectionObsolete()) return;
             if (!this._lmSpawnOk(kind)) return;
             var wait = this._lmSpawnWait(Date.now());
             if (wait > 0) {
@@ -1870,9 +1875,34 @@ class Spect {
      * ends: the respawn asked for ended without a request (refused at once or when it ran), so it
      * holds no later choice back. The unit in focus keeps its grace (_lmWantFocusAt, 25 s:
      * beforecalculation), as at its death (terminate). */
+    _lmSelectionObsolete(): boolean {
+        if (!this._lmRespAuth || this._lmRespAuth.origin !== 'selection') return false;
+        var ra = this._lmRespAuth;
+        var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers;
+        var seqNow = reg ? reg.selectCount : undefined;
+        var stillChosen = window.multiboxPlayerEnabled === this.number || !!this._lmFocusOnSpawn || !!this._lmFocusWait;
+        if (ra.slotEpoch === this.slotEpoch && (this._lmLife || 0) === ra.life &&
+            (ra.selectionSeq === undefined || seqNow === undefined || seqNow === ra.selectionSeq || stillChosen)) {
+            return false;
+        }
+        this._lmRespAuth = null;
+        this._lmIdleReq = 0;
+        if (this._lmHasSpawned) this._lmDeadIdle = true;
+        this._lmUnitSync('request refused');
+        return true;
+    }
+    _lmCancelSelectionResp() {
+        if (!this._lmRespAuth || this._lmRespAuth.origin !== 'selection') return;
+        this._lmRespAuth = null;
+        if (this._lmManualPend()) this._lmCancelAutoResp();
+        if (this._lmIdleReq) this._lmIdleReq = 0;
+        if (!this.active && this._lmHasSpawned && !this._lmAutoRespTimer) this._lmDeadIdle = true;
+        this._lmUnitSync('request refused');
+    }
     _lmFocusDrop() {
         this._lmFocusOnSpawn = false;
         this._lmFocusWait = 0;
+        this._lmRespAuth = null;
         if (window.multiboxPlayerEnabled !== this.number) this._lmWantFocusAt = 0;
         /* the dead wait that respawn lifted for this request is back (_lmIdleReq) */
         if (this._lmIdleReq) {
@@ -4330,6 +4360,14 @@ class Spect {
         if (reg && typeof reg.unitCan === 'function' && !reg.unitCan(this, open ? 'respawn' : 'connect', open ? reg.ST.RESPAWN_REQUESTED : reg.ST.CONNECTING)) return;
         /* The player switched to this dead unit: keep the focus on it until it
          * spawns (beforecalculation used to hand it back on the next packet). */
+        var pendingSel = this._lmPendingSelAuth || null;
+        this._lmPendingSelAuth = null;
+        this._lmRespAuth = pendingSel || {
+            origin: 'explicit',
+            slotEpoch: this.slotEpoch,
+            connectionGeneration: this.connectionGeneration,
+            life: +this._lmLife || 0
+        };
         this._lmWantFocusAt = Date.now();
         this._lmFocusOnSpawn = true;
         /* asked for: its socket's hello / login answer spawns it also with Background auto-respawn
@@ -4368,6 +4406,7 @@ class Spect {
             this._reconnectAttempts = 0;
             this.connect();
             if (this._lmIdleReq) this._lmIdleReq = this.connectionGeneration;
+            if (this._lmRespAuth) this._lmRespAuth.connectionGeneration = this.connectionGeneration;
         }
     }
 
@@ -5206,6 +5245,8 @@ class Spect {
             this._lmDeadIdle = false
             /* the last death's auto-respawn fallback has nothing left to do */
             if (this._lmAutoRespTimer) this._lmCancelAutoResp()
+            this._lmRespAuth = null
+            this._lmPendingSelAuth = null
             /* lifecycle: its first own cell, a life */
             this._lmUnitSync('own cell')
             /* its time alive starts with its first own cell (until terminate) */

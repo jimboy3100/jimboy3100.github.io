@@ -239,6 +239,7 @@ const addSpectatorOf = (e, extra) => { e.ctx.addSpectator(); const s = spectator
 {
     const e = mbEnv();
     const unit = e.ctx.addUnit();
+    e.LM.play = true;
     unit.active = true; LC.put(e.ctx.lmMbPlayers, unit); unit.respawn = () => { unit.respawned = true; };
     e.LM.multiBoxPlayerExists = true;
     e.app.setShowIngameSpectator();
@@ -360,7 +361,7 @@ for (const how of ['null', 'throw']) {
         e.win.lmSpecMode === 'full' && e.win.fullSpectator === true);
     check('    ... one unit added, numbered 4 (not 1, a tile); the main player controlled until its first spawn', !!unit && unit.number === 4 && !e.win.multiboxPlayerEnabled && e.ctx.played === 1,
         unit && unit.number + ' / ' + e.win.multiboxPlayerEnabled);
-    if (unit) { unit.active = true; LC.put(e.ctx.lmMbPlayers, unit); }
+    if (unit) { e.LM.play = true; unit.active = true; LC.put(e.ctx.lmMbPlayers, unit); }
     const seen = [];
     for (let i = 0; i < 4; i++) { e.app.multiboxchange(); seen.push(e.win.multiboxPlayerEnabled || 0); }
     check('    ... the switch goes unit / main only, never to a tile, no second unit', seen.join() === [4, 0, 4, 0].join() && e.win.spects.filter((s) => s.player).length === 1 &&
@@ -420,6 +421,7 @@ function realEnv() {
         s.sendSpectate(); s.startStaticPositionController(); s.sendFreeSpectate();
         s.mapOffsetFixed = true; s.mapOffsetX = 300 * i; s.mapOffsetY = -200 * i;
     };
+    vm.runInContext((src.match(/var LM_UNIT_ID_STEP = \d+;/) || [''])[0] + '\n' + block('function lmUnitCellId('), ctx);
     return { ctx, sockets, timers, app, LM, open, fullOf, handshake };
 }
 /* 10. Full Map with the real ogario/spect.js (Spect, addFullSpectator, addBox) under the same core
@@ -1852,24 +1854,30 @@ for (const withUnit of [false, true]) {
             grid2.map((t) => t.number).sort((a, b) => a - b).join() === Array.from({ length: 15 }, (_, i) => i + 1).join(), grid2.map((t) => t.number).join());
         grid2.forEach(e.handshake);
         const socks2 = e.sockOf(grid2);
-        /* the unit's orientation not verified yet: the switch key to it is a choice that waits (handoff
-         * 2026-11-28 section 2), P1 keeps the control until the unit is placed, then the unit takes it */
+        /* the unit's orientation not verified yet: when the main player lives, the switch key to
+         * it is a choice that waits (handoff 2026-11-28 section 2); when P1 is in the menu, Tab
+         * stays on the living unit instead of spawning dead P1 (#106) */
         const pendSeen = [];
         e.app.multiboxchange(); pendSeen.push(e.focus());
         e.app.multiboxchange(); pendSeen.push(e.focus());
         check('    ... the unit not verified: the switch keys to P1, then to the unit wait (P1 controlled, the unit pending), the tiles untouched' + tag,
-            pendSeen.join() === '0,0' && pendOf(e.ctx) === unit && e.ctx.lmMultiboxControlledPlayer() === 1 && e.same(grid2, socks2), pendSeen.join());
+            pendSeen.join() === (mainAlive ? '0,0' : '16,16') && (mainAlive ? pendOf(e.ctx) === unit : !pendOf(e.ctx)) &&
+                e.ctx.lmMultiboxControlledPlayer() === (mainAlive ? 1 : 2) && e.ctx.played === (mainAlive ? 0 : 1) && e.same(grid2, socks2),
+            pendSeen.join());
         unit._lmOwn = [{ x: 0, y: 0, size: 60, targetSize: 60, spectator: unit.number }];
         unit.mapOffsetFixed = true; unit._lmOri = 'VERIFIED';
         unit.beforecalculation();
         check('    ... its orientation verified: the unit takes the control' + tag, e.focus() === 16 && !pendOf(e.ctx) && e.ctx.lmMultiboxControlledPlayer() === 2, e.focus());
-        /* switch back and forth: the tiles are untouched */
+        /* switch back and forth: the tiles are untouched; dead P1 is skipped (#106) */
         const seen = [];
         e.app.multiboxchange(); seen.push(e.focus());
         e.app.multiboxchange(); seen.push(e.focus());
         e.app.multiboxback(); seen.push(e.focus());
         e.app.multiboxback(); seen.push(e.focus());
-        check('    ... switch / back: main and unit only, the tiles untouched, no second unit' + tag, seen.join() === '0,16,0,16' && e.units().length === 1 && e.same(grid2, socks2), seen.join());
+        check('    ... switch / back: main and unit only, the tiles untouched, no second unit' + tag,
+            seen.join() === (mainAlive ? '0,16,0,16' : '16,16,16,16') && e.units().length === 1 &&
+                e.ctx.played === (mainAlive ? 0 : 1) && e.same(grid2, socks2),
+            seen.join());
         /* multibox off: the unit only */
         const menus = e.ctx.menuShown || 0;
         const closed = e.LM._lmMbStop();
@@ -2064,11 +2072,13 @@ for (const withUnit of [false, true]) {
         const shown = e.ctx.menuShown || 0;
         if (how === 'captcha') {
             unit.active = false;
+            e.ctx._lmMbDeathMenuAt = Date.now();
             e.ctx.lmSetMbUnit(0);
-            e.app.multiboxchange();
-            const kept = hidden === 0 && e.focus() === unit.number && !!e.ctx._lmMbDeathMenuAt;
+            const sw = e.app.multiboxchange();
+            e.ctx.lmMbPlayers.selectPlayer(unit, 'roster');
+            const kept = !sw && hidden === 0 && e.focus() === unit.number && !!e.ctx._lmMbDeathMenuAt;
             unit.handleMessage(new DataView(Uint8Array.of(85).buffer));
-            check('23. nothing alive, the switch key on the dead unit: the menu stays for its spawn; a captcha on it shows the menu, focus on P1, the tiles untouched',
+            check('23. nothing alive, the switch key skips the dead unit and explicit selection keeps the menu for its spawn; a captcha on it shows the menu, focus on P1, the tiles untouched',
                 kept && (e.ctx.menuShown || 0) - shown === 1 && e.focus() === 0 && e.units().length === 0 && e.same(grid, socks), [kept, hidden, (e.ctx.menuShown || 0) - shown, e.focus()].join());
         } else {
             unit.active = true; LC.put(e.ctx.lmMbPlayers, unit);
@@ -2159,7 +2169,7 @@ for (const withUnit of [false, true]) {
         check('    ... closeConnection, flushCellsData throws: socket closed and detached, state reset, the error passed on',
             !!threw && s3.closed === true && u3.socket === null && resets === 1 && u3.closedByUser === true, [threw && threw.message, s3.closed, resets].join());
         /* onclose with terminate('disconnect') throwing: flush, reset and the reconnect timer still run */
-        e.app.multiboxchange();
+        e.ctx.lmMbPlayers.selectPlayer(u3, 'roster');
         const u4 = e.units().filter((u) => u !== u3)[0] || e.units()[0], s4 = u4.socket;
         s4.readyState = 1; s4.onopen(); u4.active = true; LC.put(e.ctx.lmMbPlayers, u4);
         u4.terminate = () => { throw new Error('terminate failed'); };
@@ -2554,8 +2564,10 @@ for (const glow of [false, true]) {
         check('EL _lmAdoptOwn fixture: player created', false);
     } else {
         let j2 = 0; u2.sendMessage = (v) => { if (v.getUint8(0) === 0) j2++; return true; };
-        u2.socket.readyState = 1; u2.connectionOpened = true; u2.mapOffsetFixed = true;
+        u2.socket.readyState = 1; u2.socket.onopen(); u2.connectionOpened = true; u2.clientKey = 7; u2.mapOffsetFixed = true;
         u2._lmServerType = 'expandingland';
+        u2._lmSpawn('hello');
+        j2 = 0;
         u2._lmFocusOnSpawn = true; u2._lmFocusWait = 1; u2._lmWantFocusAt = Date.now() - 25000;
         const ownId = u2.newID(501);
         const ownCell = { id: ownId, spectator: u2.number, _lmGen: u2.connectionGeneration, removed: false, isFood: false, color: '#fff', skin: '' };
@@ -2567,7 +2579,10 @@ for (const glow of [false, true]) {
         const stageUnplaced = u2._lmElStartupStage();
         u2.mapOffsetFixed = true;
         const stageAlive = u2._lmElStartupStage();
+        u2._lmOwnClear();
         u2.terminate('death');
+        u2._lmDeadIdle = true;
+        u2._lmUnitSync('death');
         c2.defaultmapsettings.mbAutoRespawn = true;
         u2._lmLastSpawnReq = Date.now() - 5000;
         u2._lmSpawn('auto');
@@ -2658,6 +2673,7 @@ async function sec26() {
     Object.assign(c, { ogarcopythelb: {}, core: null, played: 0, play: () => { c.played++; } });
     vm.runInContext('Object.assign(application, {' + mbMethods.map((m) => m[1]).join(',\n') + '}); application.hideMenu = function () {};', c);
     c.defaultmapsettings.multiboxAmount = 3;
+    c.defaultmapsettings.mbAutoRespawn = true;
     c.legendmod.play = true;
     c.legendmod.clientVersionString = '3.708';
     c.FB = { login() { } };
@@ -3830,7 +3846,8 @@ function sec26h() {
         Object.assign(c, { ogarcopythelb: {}, core: null, played: 0, play: () => { c.played++; } });
         vm.runInContext('Object.assign(application, {' + mbMethods.map((m) => m[1]).join(',\n') + '}); application.hideMenu = function () {};', c);
         if (roomFn) vm.runInContext(roomFn + '\nwindow._lmIsRoomUrl = _lmIsRoomUrl;', c);
-        c.defaultmapsettings.multiboxAmount = 3; c.legendmod.play = true; c.legendmod.clientVersionString = '3.708'; c.FB = { login() { } };
+        c.defaultmapsettings.multiboxAmount = 3;
+        c.legendmod.play = true; c.legendmod.clientVersionString = '3.708'; c.FB = { login() { } };
         Object.assign(c.master, { context: 'google', accessTokenFB: (o && o.token) || null, accessTokenFBAt: o && o.token ? Date.now() : 0, facebookLogin() { c.popups = (c.popups || 0) + 1; } });
         return e;
     };
@@ -3905,7 +3922,8 @@ function sec27() {
     if (!R || typeof R.checkInvariants !== 'function') { check('27. LC: lmMbPlayers.checkInvariants found', false); return; }
     Object.assign(c, { ogarcopythelb: {}, core: null, play: () => { } });
     vm.runInContext('Object.assign(application, {' + mbMethods.map((m) => m[1]).join(',\n') + '}); application.hideMenu = function () {};', c);
-    c.defaultmapsettings.multiboxAmount = 3; c.legendmod.play = true; c.legendmod.clientVersionString = '3.708'; c.FB = { login() { } };
+    c.defaultmapsettings.multiboxAmount = 3;
+    c.legendmod.play = true; c.legendmod.clientVersionString = '3.708'; c.FB = { login() { } };
     Object.assign(c.master, { context: 'google', accessTokenFB: null, accessTokenFBAt: 0, facebookLogin() { c.popups = (c.popups || 0) + 1; } });
     const open = (u) => { u.socket.readyState = 1; u.socket.onopen(); u.protocolKey = 5; u.clientKey = 7; };
     const hello = (u) => { u.handleMessage(new DataView(Uint8Array.of(242, 0, 0, 0, 0).buffer)); };
@@ -3965,7 +3983,8 @@ function sec36() {
         const e = realEnv(), c = e.ctx;
         Object.assign(c, { ogarcopythelb: {}, core: null, played: 0, play: () => { c.played++; } });
         vm.runInContext('Object.assign(application, {' + mbMethods.map((m) => m[1]).join(',\n') + '}); application.hideMenu = function () {};', c);
-        c.defaultmapsettings.multiboxAmount = 3; c.defaultmapsettings.mbAutoRespawn = false; c.legendmod.play = true; c.legendmod.clientVersionString = '3.708'; c.FB = { login() { } };
+        c.defaultmapsettings.multiboxAmount = 3;
+        c.defaultmapsettings.mbAutoRespawn = false; c.legendmod.play = true; c.legendmod.clientVersionString = '3.708'; c.FB = { login() { } };
         Object.assign(c.master, { context: 'google', accessTokenFB: null, accessTokenFBAt: 0, facebookLogin() { c.popups = (c.popups || 0) + 1; } });
         c.buffer = { Buffer: function (b) { return Buffer.from(b); } };
         c.agarCaptcha = { requestCaptchaV3() { c.captchas = (c.captchas || 0) + 1; } };

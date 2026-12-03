@@ -2428,6 +2428,69 @@ pending.push((async function () {
     check('Discord poll: current popup-close final check completes only once', failures === 1 && state.discordFinalCheck === null);
 })();
 
+/* #106 ws-client spawn readiness, 1800ms fallback guards, EL pre-flush, and background MB P1 play */
+(function () {
+    const vm = require('vm');
+    const modSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8').replace(/\r\n/g, '\n');
+    const rgSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8').replace(/\r\n/g, '\n');
+    const cutBlk = (s, start) => { const i = s.indexOf(start); if (i < 0) return ''; let d = 0; for (let k = s.indexOf('{', i); k < s.length; k++) { if (s[k] === '{') d++; else if (s[k] === '}' && !--d) return s.slice(i, k + 1); } return ''; };
+    const readyFn = cutBlk(modSrc, '        _lmSpawnReady() {');
+    const nickFn = cutBlk(modSrc, '        sendNick(nick) {');
+    const nick2Fn = cutBlk(modSrc, '        sendNick2(nick) {');
+    const isElFn = cutBlk(modSrc, 'function _isExpandingLandClient(') || 'function _isExpandingLandClient(c) { return !!(c && c.serverType === "expandingland"); }';
+    const sendBufFn = cutBlk(rgSrc, 'function lmSendViewBytes(');
+    if (!readyFn || !nickFn || !nick2Fn) throw new Error('#106 ws-client functions not found');
+    const timers = [];
+    const ctx = {
+        console, Uint8Array, ArrayBuffer, DataView, Math, JSON, Date, TextEncoder: typeof TextEncoder !== 'undefined' ? TextEncoder : require('util').TextEncoder,
+        setTimeout(fn, ms) { timers.push({ fn, ms }); return timers.length; }, clearTimeout() { },
+        cookieCaptchaOK: false, profiles: [], defaultmapsettings: {},
+        lmT: k => k, toastr: { warning() { } },
+        lmMbPlayers: { selects: [], selectPlayer(t, why) { this.selects.push([t, why]); } },
+        lmMbAlive: (p) => !!(p && p.active === true),
+        lmMbFocused: () => ctx.multiboxPlayerEnabled ? ctx.spects[0] : null,
+        lmMbChoicesEnd() { }, lmSetMbUnit() { }, lmSessionType: () => ctx._sess,
+        _lmEvReplayOn: false, _lmReplayQuiet: false, _sess: '', multiboxPlayerEnabled: null,
+        spects: [], ogarcopythelb: {}, grecaptcha: {}
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(isElFn + '\n' + (sendBufFn || '') + '\n' +
+        'var ogario = window.ogario = window.legendmod = window.LM = { play: false, _lmConnState: "live", connectionOpened: true, connectionIntegrity: true, integrity: true, clientKey: 0, serverType: "official", socket: { readyState: 1, OPEN: 1 }, _lmConnIs(s) { return this._lmConnState === s; }, isSocketOpen() { return !!this.socket && this.socket.readyState === 1; }, createView(n) { return new DataView(new ArrayBuffer(n)); }, sendMessage(v) { this._sent.push(v); return true; }, ' +
+        readyFn + ',\n' + nickFn + ',\n' + nick2Fn + ' };\n' +
+        'var LM = window.LM;\n' +
+        'legendmod.sendNick2 = function (n) { this._n2.push(n); return true; };\n' +
+        'function sendSpawn(s) { legendmod._sp.push(s); }', ctx);
+    const lm = ctx.legendmod;
+    lm._sent = []; lm._n2 = []; lm._sp = [];
+    const waitKeyOk = lm.sendNick('Nick') === false && lm._lmSpawnReady() === false &&
+        lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'waiting-ready' &&
+        !lm._lmSpawnRetrySeq && timers.length === 0;
+    lm.clientKey = 42;
+    const readyOk = lm._lmSpawnReady() === true && lm.sendNick('Nick') === true &&
+        lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'sent' &&
+        lm._sent.length === 1 && timers.length === 1 && timers[0].ms === 1800;
+    /* stale 1800ms timer cancelled by new sequence or play=true */
+    const sentBeforeRetry = lm._sent.length;
+    lm.play = true; timers[0].fn();
+    lm.play = false; lm._lmSpawnRetrySeq++; timers[0].fn();
+    const ackCancelOk = lm._sent.length === sentBeforeRetry && lm._sp.length === 0 && lm._n2.length === 0;
+    /* active 1800ms timer fires sendSpawn once when still dead on same seq */
+    timers.length = 0; lm._sent.length = 0;
+    lm.sendNick('Nick2');
+    timers[0].fn();
+    const fallbackOnceOk = lm._sent.length === 2;
+    /* background P1 play while living multibox P2 is focused does not steal focus */
+    ctx.spects.push({ number: 1, player: true, active: true });
+    ctx.multiboxPlayerEnabled = 1;
+    ctx.application = { _lmBackgroundPlayDispatch: true };
+    const selBefore = ctx.lmMbPlayers.selects.length;
+    const bgOk = lm.sendNick('NickBg') === true && ctx.lmMbPlayers.selects.length === selBefore;
+    check('#106 ws-client: missing clientKey gives waiting-ready without 1800ms timer; key arrival sends once; ACK/seq cancels 1800ms retry; background P1 preserves MB focus',
+        waitKeyOk && readyOk && ackCancelOk && fallbackOnceOk && bgOk,
+        JSON.stringify({ waitKeyOk, readyOk, ackCancelOk, fallbackOnceOk, bgOk }));
+})();
+
 Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && e.stack)).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');
     process.exit(fail ? 1 : 0);

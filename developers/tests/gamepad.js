@@ -244,7 +244,8 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 /* Y with quick respawn on runs the real application.quickResp: with multibox units open only the dead
  * unit you control respawns; the main socket is not reconnected (that closed every unit) */
 { const cutFn=(s,h)=>{const i=s.indexOf(h);if(i<0)return null;let d=0;for(let k=s.indexOf('{',i);k<s.length;k++){if(s[k]==='{')d++;else if(s[k]==='}'&&!--d)return s.slice(i,k+1);}return null;};
-  const parts=['function getActiveSpect(','function lmActiveUnit(','        quickResp() {','        tryResp() {'].map(h=>cutFn(v4.replace(/\r\n/g,'\n'),h));
+  const parts=['function getActiveSpect(','function lmActiveUnit(','        quickResp() {'].map(h=>cutFn(v4.replace(/\r\n/g,'\n'),h));
+parts.push(['        _lmPlayButton(sel) {','        _lmTriggerMenuPlay() {','        _lmQuickAudit(r, outcome, detail) {','        _lmQuickValid(r) {','        _lmQuickAlive(r) {','        _lmQuickReady(r) {','        _lmQuickDispatchPlayOnce(r) {','        _lmQuickFinish(r, result, why) {','        _lmQuickStart(r) {','        _lmQuickPump(r) {','        _lmQuickCancel(why) {','        _lmQuickWake(conn) {','        _lmQuickOnConnect(conn, seq, url) {','        _lmQuickOnSocket(conn, seq, sock) {','        _lmQuickNotifySpawn(conn) {'].map(h=>cutFn(v4.replace(/\r\n/g,'\n'),h)).join(',\n'));
   if(parts.some(p=>!p)) check('Y: quick respawn code found',false);
   else { const c=page({settings:{quickResp:true}});const u={number:4,player:true,active:false,socket:{},playerCellIDs:[],respawn(){c.calls.push('unit-respawn');}};
     c.w.legendmod={play:true,socket:{}};c.w.spects=[u];c.w.multiboxPlayerEnabled=4;c.w.defaultmapsettings={quickResp:true};

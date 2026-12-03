@@ -338,6 +338,8 @@
                         this._lmSpawnEndsSpectate();
                         application.hideMenu();
                         this.playerColor = null;
+                        if (application._lmQuickNotifySpawn)
+                            application._lmQuickNotifySpawn(this);
                         application.onPlayerSpawn();
                         window.userBots.isAlive = true;
                         if (window.userBots.startedBots)
@@ -1049,6 +1051,8 @@
                         authView.setUint8(0, 221); // 0xDD — just opcode, no payload = guest
                         this.sendBuffer(authView);
                         this.garixHandshakeDone = true;
+                        if (window.application && typeof window.application._lmQuickWake === 'function')
+                            window.application._lmQuickWake(this);
                     }
                     break;
                 case 222: // 0xDE — Auth Result (Garix)
@@ -2349,6 +2353,9 @@
                         }
                         catch (eClose) { }
                         break;
+                    }
+                    if (!_lmKeyFailed && this.clientKey && window.application && typeof window.application._lmQuickWake === 'function') {
+                        window.application._lmQuickWake(this);
                     }
                     /* A login exception must not escape into the socket handler. */
                     try {

@@ -1035,7 +1035,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     /* selectPlayer: the kinds of a user's choice (application._lmMbFocus: a dead player chosen
      * spawns again); every other why is an automatic focus change (lmSetMbUnit: never a spawn) */
     /** @type {Object<string, boolean>} */
-    var USER_WHY = { user: true, roster: true, 'switch': true, api: true };
+    var USER_WHY = { user: true, roster: true, 'switch': true, select: true, api: true };
     /** The one selection operation. target: a slot id (1 = P1, 2-6), a player object (a unit or
      * window.legendmod), or null (P1). why: 'roster' (the roster chip, mbSelectPlayer), 'switch'
      * (Tab, middle click, the pad: mbSelectAdjacent), 'api' / 'user' (scripts): the user's choice,
@@ -1069,7 +1069,18 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         }
         if (USER_WHY[why] === true) {
             var app = window.application;
-            return !!app && typeof app._lmMbFocus === 'function' && app._lmMbFocus(p) !== false;
+            if (!app || typeof app._lmMbFocus !== 'function')
+                return false;
+            reg._lmFocusCtx = {
+                origin: why === 'select' || why === 'switch' ? 'select-only' : 'selection',
+                selectionSeq: reg.selectCount
+            };
+            try {
+                return app._lmMbFocus(p) !== false;
+            }
+            finally {
+                reg._lmFocusCtx = null;
+            }
         }
         /* the unit itself as the one that asks (lmSetMbUnit sp): a number given to another unit since takes nothing */
         if (p)

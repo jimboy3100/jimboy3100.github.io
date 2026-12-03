@@ -199,6 +199,7 @@ const sideSrc = {
   /* playSound with its volume lookup (_lmSoundChannel), up to the next method; not the commented-out copy before it */
   sound: cut4('\n        playSound(audio) {\n', '        setFBIDs() {'),
   spawn: cut4('        onPlayerSpawn() {\n', '        onPlayerDeath() {\n'),
+  playTrig: cut4('        _lmPlayButton(sel) {\n', '        _lmQuickAudit('),
   resp: cut4('        autoResp() {\n', '        setAutoResp() {'),
   menu: cut4('        showMenu(value) {\n', '        escapeHTML: function'),
   render: cut4('        render() {\n', '        init() {\n')
@@ -357,7 +358,10 @@ function driverEnv(packets, opts) {
         click() { if (sel === '.btn-play' || sel === '.btn-play-guest') hooks.push('respawn'); return o; },
         show() { if (sel === '#overlays') hooks.push('menu'); return o; }, fadeIn() { if (sel === '#overlays') hooks.push('menu'); return o; },
         hide() { if (sel === '#overlays') hooks.push('menu-hide'); return o; }, fadeOut() { if (sel === '#overlays') hooks.push('menu-hide'); return o; },
-        remove() { return o; }, perfectScrollbar() { return o; }, stop() { return o; }, animate() { return o; }, prop() { return 0; }, is() { return false; }, text: () => ''
+        remove() { return o; }, perfectScrollbar() { return o; }, stop() { return o; }, animate() { return o; }, prop() { return 0; }, is() { return false; }, text: () => '',
+        length: 1, 0: { disabled: false, closest() { return null; } },
+        filter(fn) { return fn.call(o[0], 0, o[0]) ? o : { length: 0, filter() { return this; }, first() { return this; }, click() { } }; },
+        first() { return o; }
       };
       return o;
     };
@@ -370,7 +374,7 @@ function driverEnv(packets, opts) {
     g.ogario = l; /* the game's ogario is its protocol object (window.legendmod) */
     const noop = () => { };
     g.__env = new Proxy({}, { has: (t, k) => typeof k === 'string' && !(k in g) && !(k in globalThis), get: (t, k) => (k in t ? t[k] : noop) });
-    const app = vm.runInContext('with (__env) { ({' + [sideSrc.chat, sideSrc.sound, sideSrc.spawn, coreSrc.death, sideSrc.resp, sideSrc.menu].join('').replace(/,\s*$/, '') + '}) }', g);
+    const app = vm.runInContext('with (__env) { ({' + [sideSrc.chat, sideSrc.sound, sideSrc.spawn, sideSrc.playTrig, coreSrc.death, sideSrc.resp, sideSrc.menu].join('').replace(/,\s*$/, '') + '}) }', g);
     Object.assign(g.application, app, {
       chatHistory: [], commandHistory: [], teamPlayers: [], messageSound: { currentTime: 0, pause() { }, play() { hooks.push('sound'); } },
       parseMessage: x => x, escapeHTML: x => String(x), addChatUser: noop, isChatUserMuted: () => false,

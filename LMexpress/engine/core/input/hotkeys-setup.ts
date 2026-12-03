@@ -406,7 +406,10 @@
             } else if (key.altKey || key.keyCode === 18) {
                 specialKey = 'ALT';
             }
-            switch (key.keyCode) {
+            if (key.code === 'Backquote') {
+                normalKey = 'TILDE';
+            } else {
+                switch (key.keyCode) {
                 //switch (key['ctrlKey'] || 17 == key.keyCode ? specialKey = 'CTRL' : (key.altKey || 18 == key.keyCode) && (specialKey = 'ALT'), key.keyCode) {
                 case 9:
                     normalKey = 'TAB';
@@ -545,6 +548,7 @@
                     } else {
                         normalKey = String.fromCharCode(key.keyCode);
                     }
+                }
             }
             if (specialKey !== '') {
                 if (normalKey !== '') {

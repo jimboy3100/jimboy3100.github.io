@@ -9,10 +9,39 @@ type LmCoreAction = 'sendBotEject' | 'sendBotSplit' | 'sendEject' | 'sendSplit' 
 /* window.core: the manual actions and the server-facing calls of the UI, userscripts and the mobile
  * app. The action methods take the lmActiveUnit(true) record taken when a held or timed action
  * started (bound) and return whether it was sent. */
+type LmSpawnDispatch =
+    | { kind: 'waiting-ready' }
+    | { kind: 'auth-pending' }
+    | { kind: 'sent' }
+    | { kind: 'refused'; reason: string };
+type LmQuickPhase = 'waiting-connection' | 'waiting-ready' | 'auth-pending' | 'waiting-ack';
+type LmQuickResult = 'spawned' | 'cancelled' | 'failed';
+type LmQuickReason = 'solo-dead' | 'solo-connecting' | 'solo-alive-restart' | 'mb-p1-dead';
+type LmMainQuickIdentity = Readonly<{
+    target: LmConnection;
+    socket: LmConnection['socket'];
+    generation: number;
+    lifeGen: number;
+    focusSeq: number;
+}>;
+interface LmQuickRequest {
+    id: number;
+    reason: LmQuickReason;
+    target: LmConnection;
+    socket: WebSocket | null;
+    generation: number;
+    life: number;
+    sourceUrl: string;
+    pendingConnect: boolean;
+    phase: LmQuickPhase;
+    startedAt: number;
+    deadline: number;
+    lastDispatch?: LmSpawnDispatch | null | undefined;
+}
 interface LmCore {
     connect(url: string): void;
     disconnect(): void;
-    sendNick(nick: string): void;
+    sendNick(nick: string): boolean;
     sendSpectate(): void;
     act(m: LmCoreAction, bound?: LmActiveUnitLite | null): boolean;
     Botseject(bound?: LmActiveUnitLite | null): boolean;
@@ -54,7 +83,20 @@ declare function ogarhusettingsImportExportMobile(): void;   /* engine/core/inpu
 /* ---- engine/core/app/app-core.js ---- */
 /* who a split macro or held feed acts for: lmActiveUnit(true) (target null: nobody) with the main
  * socket and the session type (_lmMacroId); core.act compares its fields with the player now */
-interface LmMacroId extends Partial<LmActiveUnitLite> { main?: WebSocket | null; session?: string }
+interface LmMacroId {
+    target?: LmConnection | LmMbUnit | null;
+    transport?: 'lm' | 'spect' | 'none';
+    slotId?: PlayerSlotId | 0;
+    sourceId?: number;
+    sock?: WebSocket | null;
+    gen?: number;
+    life?: unknown;
+    lifeGen?: number;
+    alive?: boolean;
+    focus?: number;
+    main?: WebSocket | null;
+    session?: string;
+}
 /* a held / permanent feed: the player it feeds (lmActiveUnit(true) at the press, then the same
  * player's new socket or life) */
 interface LmFeedBind { to: LmActiveUnitLite | null }
@@ -124,10 +166,27 @@ interface LmApplication {
     displayChatInfo(on: boolean, info: string): void;
     resetZoom(on?: boolean): void;
     setZoom(value: number): void;
-    /* quick respawn: Play pressed up to 20 times (retryResp), every 500 ms (the timer) */
-    retryResp: number;
-    _lmTryRespT?: number | null;
-    tryResp(): void;
+    /* quick respawn: single active intent, timer, sequence & internal hooks */
+    _lmQuickReq?: LmQuickRequest | null;
+    _lmQuickTimer?: number | null;
+    _lmQuickSeq?: number;
+    _lmQuickConnecting?: boolean;
+    _lmBackgroundPlayDispatch?: boolean;
+    _lmPlayButton(sel: string): HTMLElement | null;
+    _lmTriggerMenuPlay(): boolean;
+    _lmQuickStart(r: LmQuickRequest): void;
+    _lmQuickPump(r: LmQuickRequest): void;
+    _lmQuickValid(r: LmQuickRequest): boolean;
+    _lmQuickAlive(r: LmQuickRequest): boolean;
+    _lmQuickReady(r: LmQuickRequest): boolean;
+    _lmQuickDispatchPlayOnce(r: LmQuickRequest): 'queued' | 'waiting' | 'refused';
+    _lmQuickFinish(r: LmQuickRequest, result: LmQuickResult, why?: string): void;
+    _lmQuickCancel(why?: string): void;
+    _lmQuickWake(conn?: LmConnection): void;
+    _lmQuickOnConnect(conn: LmConnection, seq: number, url: string): void;
+    _lmQuickOnSocket(conn: LmConnection, seq: number, sock: WebSocket | null): void;
+    _lmQuickNotifySpawn(conn?: LmConnection): void;
+    _lmQuickAudit(r: LmQuickRequest, outcome: LmQuickResult, detail?: string): void;
     /* Date.now() auto-respawn pressed Play, the timer of the menu it put off */
     _lmAutoRespAt?: number;
     _lmAutoRespMenuT?: number | null;
@@ -151,7 +210,7 @@ interface LmApplication {
     mbRemovePlayer(slot: number | string): boolean;
     mbSelectPlayer(slot: number | string): boolean;
     mbSelectAdjacent(dir: number): boolean;
-    multiboxchange(): void;
+    multiboxchange(): boolean;
     /* the multibox roster box: its chips' HTML, the box (null without a page), its listeners and
      * style once (On), the chips last written, its size under a HUD layout, its place from the
      * handle, the drag going on and the last tap on the handle */
@@ -269,7 +328,7 @@ interface LmApplication {
     autoResp(): void;
     toggleAutoResp(): void;
     changeSpectatorMode(): void;
-    multiboxback(): void;
+    multiboxback(): boolean;
     multiboxFollowMouse(): void;
     setAnimatedRainbowColor(): void;
     displayPartyBots(): void;

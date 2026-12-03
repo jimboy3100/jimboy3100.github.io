@@ -63,7 +63,7 @@ const inactiveRule = inactiveRules.join('\n');
 
 /* 1. death of the main player: updateCells (all other servers) after onPlayerDeath's switch */
 const a = v4.indexOf('/* LMEvents: hooks'), b = v4.indexOf('window.OgVer', a);
-const respawn = ['    respawn() {', '    _lmElInitialPending(now) {', '    _lmSpawnReady() {', '    _lmSpawn(kind) {', '    _lmSpawnWait(now) {', '    _lmPendBound() {', '    _lmCancelAutoResp() {',
+const respawn = ['    respawn() {', '    _lmElInitialPending(now) {', '    _lmSpawnReady() {', '    _lmSpawn(kind) {', '    _lmSpawnWait(now) {', '    _lmPendBound() {', '    _lmCancelAutoResp() {', '    _lmSelectionObsolete() {', '    _lmCancelSelectionResp() {',
     '    _lmSpawnOk(kind) {', '    _lmRecovered() {', '    _lmArmAutoResp(delay, kind) {', '    _lmManualPend() {', '    _lmFocusDrop() {',
     '    _lmUnitSync(why) {', '    _lmFocusTo(target, why) {'].map((m) => block(sp, m)).join('\n');
 /* the lifecycle write and the automatic focus change of the unit (spect.js), for the cut classes below */
@@ -1272,18 +1272,19 @@ function death(o) {
         check('    ... its spawn after the reconnect hides it and takes the focus', app.menuHidden - hidden === 1 && s.focus() === s.player(3).src && app.menuShown === 1,
             (app.menuHidden - hidden) + ' focus ' + s.focus());
     }
-    /* the switch key with nothing alive: the death menu stays until the dead unit it chose spawns;
-     * a captcha on that spawn (opcode 85: lmMbRemoveUnit) left no menu at all */
+    /* the switch key with nothing alive does not spawn dead units (#106) and keeps the death menu;
+     * explicit selection (mbSelectPlayer) picks the dead unit while keeping the menu until spawn,
+     * and a captcha on that spawn (opcode 85: lmMbRemoveUnit) leaves no menu hidden */
     for (const how of ['spawn', 'captcha']) {
         const s = MB.scene(Object.assign({ players: 3 }, opt));
         MB.populate(s); s.step(2);
         const app = s.ctx.application;
         s.kill(1); s.step(1); s.kill(2); s.step(1); s.kill(3); s.step(1);
-        const shown = app.menuShown, hidden = app.menuHidden;
-        app.multiboxchange(); s.step(1);
-        const p2 = s.player(2);
-        check('switch key, nothing alive (' + how + '): the dead unit chosen keeps the death menu (its latch set)',
-            shown === 1 && app.menuHidden === hidden && s.focus() === p2.src && !!s.ctx._lmMbDeathMenuAt, shown + ' / ' + (app.menuHidden - hidden) + ' focus ' + s.focus());
+        const shown = app.menuShown, hidden = app.menuHidden, p2 = s.player(2);
+        const sw = app.multiboxchange(); s.step(1);
+        app.mbSelectPlayer(2); s.step(1);
+        check('switch key, nothing alive (' + how + '): Tab skips dead units; explicit selection keeps the death menu (its latch set)',
+            !sw && shown === 1 && app.menuHidden === hidden && s.focus() === p2.src && !!s.ctx._lmMbDeathMenuAt, shown + ' / ' + (app.menuHidden - hidden) + ' focus ' + s.focus());
         if (how === 'spawn') {
             s.respawn(2, undefined, { background: true }); s.step(1);
             check('    ... its spawn hides it', app.menuHidden - hidden === 1 && app.menuShown === 1 && s.focus() === p2.src, (app.menuHidden - hidden) + ' / ' + app.menuShown);
@@ -1309,15 +1310,29 @@ function death(o) {
         check('a dead unit removed while another player lives: no menu (the last death shows it once); \'disabled\': none',
             shown === 1 && t.ctx.application.menuShown === 0, shown + ' / ' + t.ctx.application.menuShown);
     }
-    /* the switch key with a player alive: the menu goes as before (a dead target spawns again) */
+    /* the switch key with two players (P1 alive, P2 dead): Tab skips dead P2 without spawning (#106);
+     * with three players (P3 alive) Tab switches to living P3 and hides the menu */
     {
         const s = MB.scene(Object.assign({ players: 2 }, opt));
         MB.populate(s); s.step(2);
         const app = s.ctx.application;
         s.kill(2); s.step(1);
+        let r2 = 0; const r2Orig = s.player(2).unit.respawn; s.player(2).unit.respawn = function () { r2++; return r2Orig.apply(this, arguments); };
         const hidden = app.menuHidden;
-        app.multiboxchange();
-        check('switch key to a dead unit while the main player lives: the menu goes, no latch', app.menuHidden - hidden === 1 && !s.ctx._lmMbDeathMenuAt);
+        const sw = app.multiboxchange();
+        check('switch key with dead P2 and no other living unit while P1 lives: no switch, no respawn, focus stays on P1',
+            sw === false && r2 === 0 && s.player(2).unit._lmUnitState === s.ctx.lmMbPlayers.ST.DEAD_IDLE && s.focus() === 0 && app.menuHidden === hidden && !s.ctx._lmMbDeathMenuAt,
+            [sw, r2, s.player(2).unit._lmUnitState, s.focus()].join());
+        const s3 = MB.scene(Object.assign({ players: 3 }, opt));
+        MB.populate(s3); s3.step(2);
+        s3.kill(2); s3.step(1);
+        s3.ctx.lmSetMbUnit(0);
+        let r32 = 0; const r32Orig = s3.player(2).unit.respawn; s3.player(2).unit.respawn = function () { r32++; return r32Orig.apply(this, arguments); };
+        const h3 = s3.ctx.application.menuHidden;
+        s3.ctx.application.multiboxchange();
+        check('    ... with living P3 beside dead P2: switch key goes to P3, the menu goes, no latch',
+            s3.ctx.application.menuHidden - h3 === 1 && !s3.ctx._lmMbDeathMenuAt && s3.focus() === s3.player(3).src && r32 === 0,
+            [s3.ctx.application.menuHidden - h3, !!s3.ctx._lmMbDeathMenuAt, s3.focus(), r32].join());
     }
 }
 /* 5c. the roster in the stats HUD (application._lmMbRosterHtml / _lmMbRosterBind): a chip per open player
@@ -2395,15 +2410,16 @@ function death(o) {
  * ClearOwned (20) empty a living unit's own cells without a death at the next world update. */
 {
     const ar = block(v4, '        autoResp() {');
-    if (!ar) { console.log('FAIL autoResp not found'); process.exit(1); }
+    const mp = ['        _lmPlayButton(sel) {', '        _lmTriggerMenuPlay() {'].map((m) => block(v4, m)).filter(Boolean);
+    if (!ar || mp.length < 2) { console.log('FAIL autoResp not found'); process.exit(1); }
     const resp = (units, mbAuto) => {
         const ctx = { console: { log: noop }, Date, clicks: 0, units: units };
         ctx.window = ctx;
         vm.createContext(ctx);
         vm.runInContext('var defaultmapsettings = { autoResp: true, mbAutoRespawn: ' + mbAuto + ' };\n' +
             'function lmMbUnits() { return window.units; }\n' +
-            'function $(s) { return { stop() { return this; }, hide() { }, is() { return false; }, click() { window.clicks++; } }; }\n' +
-            'var app = { setAutoResp() { },\n' + ar + '\n};\napp.autoResp();', ctx);
+            'function $(s) { return { length: 1, 0: { disabled: false }, stop() { return this; }, hide() { }, is() { return false; }, filter(fn) { return fn.call(this[0], 0, this[0]) ? this : { length: 0, filter() { return this; }, first() { return this; }, click() { } }; }, first() { return this; }, click() { window.clicks++; } }; }\n' +
+            'var app = { setAutoResp() { }, ' + mp.join(',\n') + ',\n' + ar + '\n};\napp.autoResp();', ctx);
         return ctx.clicks;
     };
     check('MB-R12 1. P1 dies, auto-respawn on, Background auto-respawn off, a multibox unit open: no Play', resp([{}], false) === 0, resp([{}], false));
@@ -3033,25 +3049,27 @@ function death(o) {
     /* #109 EL dead-pending reservation expires after 25s grace without affecting living pending waits */
     const MB = require('./lib/mbplayers');
     const s25 = MB.scene({ players: 3 });
+    let clk25 = 5000000;
+    s25.ctx.Date = { now: () => clk25 };
     MB.populate(s25); s25.step(2);
     const u2 = s25.ctx.spects.find((x) => x.slotId === 2);
     const u3 = s25.ctx.spects.find((x) => x.slotId === 3);
     s25.kill(2); s25.step(1);
     u2._lmServerType = 'expandingland';
     u2.mapOffsetFixed = true;
-    u2._lmWantFocusAt = Date.now() - 24999;
+    u2._lmWantFocusAt = clk25 - 24999;
     u2._lmFocusOnSpawn = true;
     const beforeExp = s25.ctx.lmMbPendingUnit() === u2 && s25.ctx.lmMbAutoFocusOk(u3) === false;
     /* new explicit timestamp refresh keeps pending reservation */
-    u2._lmWantFocusAt = Date.now() - 100;
+    u2._lmWantFocusAt = clk25 - 100;
     const refreshed = s25.ctx.lmMbPendingUnit() === u2;
-    u2._lmWantFocusAt = Date.now() - 25000;
+    u2._lmWantFocusAt = clk25 - 25000;
     const afterExp = s25.ctx.lmMbPendingUnit() === null && s25.ctx.lmMbAutoFocusOk(u3) === true;
     /* Living pending orientation case remains unaffected even after 25s */
     u2.active = true; u2._lmFocusOnSpawn = false; u2._lmFocusWait = 1;
     const livingUnexpired = s25.ctx.lmMbPendingUnit() === u2;
     /* Late background spawn with expired dead choice keeps focus on u3 */
-    u2.active = false; u2._lmFocusOnSpawn = true; u2._lmFocusWait = 0; u2._lmWantFocusAt = Date.now() - 25000;
+    u2.active = false; u2._lmFocusOnSpawn = true; u2._lmFocusWait = 0; u2._lmWantFocusAt = clk25 - 25000;
     s25.ctx.lmSetMbUnit(u3.number);
     s25.step(1);
     check('#109 EL dead-pending reservation honors 25s expiry (24999/25000ms), refresh, living wait, and leaves focus on survivor',

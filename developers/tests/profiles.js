@@ -808,7 +808,7 @@ tplIds.forEach(id => {
       const got = [f({ number: 0 }), f({ number: 1 }), f({ number: 2 }), f({ number: 5 })];
       check('MB-03: lmUnitProfileIdx on an older core: an empty slot gives -1 (unassigned), others their profile (' + J(got) + ')', J(got) === J([0, -1, 4, 3]));
     }
-    const ms = ['_lmAdoptOwn(cell) {', '_lmClearElStartupTimer() {', '_lmRefreshProfileSkin() {', 'handleSendNick() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {',
+    const ms = ['_lmAdoptOwn(cell) {', '_lmClearElStartupTimer() {', '_lmRefreshProfileSkin() {', 'handleSendNick() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {',
       '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {',
       '_lmUnitSync(why) {', '_lmFocusTo(target, why) {'].map((m) => spBlk('\n    ' + m).slice(1)).join('\n');
     const consts = ['LM_MB_SPAWN_GAP_MS', 'LM_MB_AUTORESP_FALLBACK_MS'].map((n) => (spSrc.match(new RegExp('^var ' + n + ' = .*;$', 'm')) || [''])[0]).join('\n');

@@ -262,6 +262,19 @@ check('restore confirmed: default pad buttons stored', gp && JSON.stringify(gp.m
     check('the Meta keys themselves keep their names', k(91, { metaKey: true }) === 'META' && k(92, { metaKey: true }) === 'META' && k(93, { metaKey: true }) === 'MENU');
     check('without Cmd: C, 1, CTRL+E as before', k(67) === 'C' && k(49) === '1' && k(69, { ctrlKey: true }) === 'CTRL+E');
 }
+/* #106: Quick Respawn Backquote / TILDE normalization across non-US keyCodes + Meta/modifier + remap */
+{
+    const r = page(), k = (o) => r.hs.getPressedKey(Object.assign({ keyCode: 0, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false }, o || {}));
+    check('#106: Backquote normalizes to TILDE regardless of non-US keyCode (191/220/223/226) and legacy 192',
+        [191, 220, 223, 226].every(kc => k({ code: 'Backquote', keyCode: kc }) === 'TILDE') && k({ keyCode: 192 }) === 'TILDE');
+    check('    ... Backquote honors Ctrl/Alt modifiers and Meta still blocks it',
+        k({ code: 'Backquote', keyCode: 192, ctrlKey: true }) === 'CTRL+TILDE' &&
+        k({ code: 'Backquote', keyCode: 223, altKey: true }) === 'ALT+TILDE' &&
+        k({ code: 'Backquote', keyCode: 192, metaKey: true }) === '');
+    r.hs.setHotkey('F6', 'hk-quickResp');
+    check('    ... Quick Respawn remap to F6 updates binding and drops TILDE ownership',
+        r.w.hotkeys['F6'] === 'hk-quickResp' && r.w.hotkeys['TILDE'] !== 'hk-quickResp');
+}
 /* IN-3: a mouse button bound on the chat row before its key is never the chat input's send key
  * (no key event names it): the key is, also after a reload */
 {

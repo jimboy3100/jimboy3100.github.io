@@ -56,7 +56,7 @@
             }
         },
         sendNick(nick) {
-            LM.sendNick(nick);
+            return LM.sendNick(nick);
         },
         sendSpectate() {
             LM.sendSpectate();
