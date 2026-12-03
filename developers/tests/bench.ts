@@ -1,0 +1,598 @@
+/* Dense-world acceptance benchmark: the real client (ogario.v4.js renderFrame, jelly, WebGL and
+ * Canvas2D renderers) in headless Chrome, fed seeded synthetic worlds through a stand-in socket
+ * (lib/bench-scene.js); no game server is used by the scenes.
+ *
+ *   node developers/tests/bench.js                    self-check in Node (world, packets,
+ *                                                     statistics, the gate); no browser
+ *   node developers/tests/bench.js --quick            regression gate: the quick scenes against
+ *                                                     developers/tests/bench-baseline.json
+ *   node developers/tests/bench.js --quick --update-baseline   measure and store a new baseline
+ *   node developers/tests/bench.js --run [options]    the full table (lib/bench-client.js options:
+ *                                                     --preset quick|default|full, --scenes a,b,
+ *                                                     --compare LABEL, --repeat N, --profile, ...)
+ * Results: developers/tests/out/bench-<label>.json and .md (ignored by git).
+ *
+ * The gate is generous so it does not flake: counts (draw calls, jelly points, frames drawn by
+ * WebGL, world size) always count; timings only against a baseline from the same GPU and Chrome
+ * major version (otherwise they are printed as information). Without Chrome it is skipped. */
+'use strict';
+import sourcePaths = require('./lib/source-paths');
+import fs = require('fs');
+import path = require('path');
+import type BenchClientMod = require('./lib/bench-client');
+const { readSource: _lmReadSource } = sourcePaths;
+
+interface BenchBody { id: number; x: number; y: number; r: number; virus: boolean; name: string }
+interface BenchFood { x: number; y: number }
+interface BenchWorld {
+    bodies: BenchBody[];
+    food: BenchFood[];
+    own: Array<{ id: number }>;
+    views: number[][];
+    addedFood: unknown[];
+    removedFood: unknown[];
+}
+interface BenchScope {
+    on?: boolean;
+    acc: number[];
+    b(name: string): number;
+    e(id: number): void;
+}
+interface BenchSceneMod {
+    VERSION: number;
+    VIEW: { scale: number };
+    STAGES: string[];
+    WRAPS: readonly (readonly [string, string, string])[];
+    scene(input: Record<string, unknown>): Record<string, unknown>;
+    matrix(preset: string): Array<{ name: string; jelly?: boolean; layout?: string; sockets?: number }>;
+    createWorld(spec: Record<string, unknown>): BenchWorld;
+    step(w: BenchWorld): void;
+    encodeUpdate(w: BenchWorld, unit: number, main: boolean): ArrayBuffer;
+    seenFood(w: BenchWorld, sockets: number): number;
+    dist(vals: number[]): { p50: number; p95: number; max: number; mean: number };
+    createScopes(nowFn: () => number, names: string[]): BenchScope;
+    bufferPayloadBytes(k: string, args: unknown[]): number | null;
+    rgba8TexturePayload(k: string, args: unknown[]): number | null;
+    detectBackend(dr: Record<string, unknown>): string;
+}
+const B = require('./lib/bench-scene.js') as BenchSceneMod;
+
+const BASELINE = path.join(__dirname, 'bench-baseline.json');
+const QUICK = { warm: 2500, measure: 3000 };
+
+interface BenchCounts {
+    draws?: number; pointsSubmitted?: number; pointsIndexed?: number;
+    uploadMs?: number; uploadBytes?: number; bufferAllocBytes?: number;
+    unknownUploadRanges?: number; unknownTexUploads?: number; textRasters?: number;
+}
+interface BenchMs { p50: number; p95?: number; p99?: number }
+interface BenchSceneResult {
+    name: string; version?: number; backend?: string; fps?: number;
+    frameMs?: BenchMs; renderMs?: BenchMs; glShare: number;
+    counts?: BenchCounts;
+    whyCounts?: Record<string, number>;
+    world?: { cells: number; food?: number };
+    longTasks?: { supported?: boolean; count?: number; msPerSec: number; max: number } | undefined;
+    foodObs?: { observations?: number; drawn: number; unique: number; extra: number } | undefined;
+    errors?: number; missingStages?: string[];
+    present?: { presentFailures?: number };
+    heapMB?: { after?: number };
+}
+interface BenchMeta {
+    gpu?: string | null; browser?: string | null; backend?: string; version?: number;
+    canvas?: string; dpr?: number; vsync?: boolean; errors?: string[];
+    calibrationMs?: number; calibrationGpuMs?: number;
+    head?: string; date?: string; warm?: number; measure?: number; query?: string;
+}
+interface BenchRun { meta: BenchMeta; results: BenchSceneResult[] }
+
+/* Thresholds of the gate (per scene): a failure needs a clear regression, not noise (other
+ * programs on the machine easily double a timing; the label upload stall this was made to find
+ * was 10x). */
+const LIMITS = {
+    renderP50: (b: number) => b * 2.5 + 5,       /* renderFrame CPU ms, median */
+    frameP95: (b: number) => b * 3 + 15,         /* frame interval ms, 95th percentile */
+    draws: (b: number) => b * 1.5 + 6,           /* WebGL draw calls per frame */
+    pointsLow: (b: number) => b * 0.75,          /* jelly points submitted: fewer means lost quality */
+    pointsHigh: (b: number) => b * 1.25 + 50,    /* more means more work for the same scene */
+    glShareDrop: 0.2,                            /* share of frames drawn by the WebGL scene */
+    cellsTolerance: 0.03,                        /* world size against the baseline */
+    busy: 1.4,                                   /* speed check this much slower than the baseline's: timings not judged */
+    longTaskMax: (b: number) => b * 3 + 150,     /* longest long task ms: a new stall */
+    longTaskShare: (b: number) => b * 2 + 150,   /* long task ms per second */
+    foodExtra: (u: number) => u * 0.02 + 10      /* pellets drawn minus unique pellets, against the baseline's: duplicates or lost pellets */
+};
+
+/* the numbers the baseline keeps of a scene */
+function slim(r: BenchSceneResult) {
+    const c = r.counts || {};
+    return {
+        name: r.name, version: r.version, backend: r.backend, fps: r.fps,
+        frameMs: r.frameMs, renderMs: r.renderMs, glShare: r.glShare,
+        counts: {
+            draws: c.draws, pointsSubmitted: c.pointsSubmitted, pointsIndexed: c.pointsIndexed,
+            uploadMs: c.uploadMs, uploadBytes: c.uploadBytes, bufferAllocBytes: c.bufferAllocBytes,
+            unknownUploadRanges: c.unknownUploadRanges, unknownTexUploads: c.unknownTexUploads,
+            textRasters: c.textRasters
+        },
+        whyCounts: r.whyCounts,
+        world: { cells: r.world!.cells, food: r.world!.food },
+        longTasks: r.longTasks ? { count: r.longTasks.count, msPerSec: r.longTasks.msPerSec, max: r.longTasks.max } : undefined,
+        foodObs: r.foodObs ? { observations: r.foodObs.observations, drawn: r.foodObs.drawn, unique: r.foodObs.unique, extra: r.foodObs.extra } : undefined
+    };
+}
+
+function isRealGpu(g: string | null | undefined): boolean {
+    return !!(g && g !== '?' && g !== 'no WebGL');
+}
+
+function sameMachine(a: BenchMeta | undefined, b: BenchMeta | undefined): boolean {
+    const major = (v: string | null | undefined) => String(v || '').split('.')[0];
+    const be = (m: BenchMeta | undefined) => (m && m.backend) || 'webgl2';
+    const ver = (m: BenchMeta | undefined) => (m && m.version) || 1;
+    return !!(a && b && isRealGpu(a.gpu) && a.gpu === b.gpu && major(a.browser) === major(b.browser) && be(a) === be(b) && ver(a) === ver(b));
+}
+
+/* Compares a run with the baseline: { fail: [...], info: [...] } */
+function gate(base: BenchRun, cur: BenchRun): { fail: string[]; info: string[] } {
+    const fail: string[] = [], info: string[] = [];
+    if (cur.meta.errors && cur.meta.errors.length) fail.push('page errors: ' + cur.meta.errors.slice(0, 3).join(' / '));
+    const same = sameMachine(base.meta, cur.meta);
+    /* other programs kept the machine busy (the fixed CPU workload ran clearly slower than when
+     * the baseline was made): timings would measure them, not the client */
+    const slower = (k: 'calibrationMs' | 'calibrationGpuMs') => (base.meta[k] || 0) > 0 && (cur.meta[k] || 0) > base.meta[k]! * LIMITS.busy;
+    const busy = same && (slower('calibrationMs') || slower('calibrationGpuMs'));
+    const timed = same && !busy;
+    if (!same) info.push('baseline from another GPU, Chrome, backend or schema (' + (base.meta.gpu || '?') + ', ' + (base.meta.browser || '?') + ', ' + ((base.meta && base.meta.backend) || 'webgl2') + ', v' + ((base.meta && base.meta.version) || 1) + '): timings not gated');
+    if (busy) info.push('machine busy (speed check CPU ' + cur.meta.calibrationMs + ' / GPU ' + cur.meta.calibrationGpuMs + ' ms, baseline ' + base.meta.calibrationMs + ' / ' + base.meta.calibrationGpuMs + ' ms): timings not gated, re-run when it is idle');
+    const byName: Record<string, BenchSceneResult> = {};
+    base.results.forEach((r) => (byName[r.name] = r));
+    cur.results.forEach((r) => {
+        const b = byName[r.name], n = r.name;
+        if (r.errors) fail.push(n + ': ' + r.errors + ' packet errors');
+        if (r.missingStages && r.missingStages.length) fail.push(n + ': methods not found (stage timing lost): ' + r.missingStages.join(', '));
+        if (!b) { info.push(n + ': not in the baseline'); return; }
+        const t = (cond: boolean, msg: string) => { if (cond) (timed ? fail : info).push(n + ': ' + msg); };
+        const c = (cond: boolean, msg: string) => { if (cond) fail.push(n + ': ' + msg); };
+        const rc = r.counts!, bc = b.counts!;
+        t(r.renderMs!.p50 > LIMITS.renderP50(b.renderMs!.p50), 'render p50 ' + r.renderMs!.p50 + ' ms, baseline ' + b.renderMs!.p50 + ' ms');
+        t((r.frameMs!.p95 || 0) > LIMITS.frameP95(b.frameMs!.p95 || 0), 'frame p95 ' + r.frameMs!.p95 + ' ms, baseline ' + b.frameMs!.p95 + ' ms');
+        c((rc.draws || 0) > LIMITS.draws(bc.draws || 0), 'GL draws ' + rc.draws + ', baseline ' + bc.draws);
+        c((bc.pointsSubmitted || 0) > 0 && (rc.pointsSubmitted || 0) < LIMITS.pointsLow(bc.pointsSubmitted!), 'jelly points ' + rc.pointsSubmitted + ', baseline ' + bc.pointsSubmitted + ' (fewer points: less jelly detail)');
+        c((rc.pointsSubmitted || 0) > LIMITS.pointsHigh(bc.pointsSubmitted || 0), 'jelly points ' + rc.pointsSubmitted + ', baseline ' + bc.pointsSubmitted);
+        c(r.glShare < b.glShare - LIMITS.glShareDrop, 'WebGL frames ' + r.glShare + ', baseline ' + b.glShare + ' (more Canvas2D fallback)');
+        c(Math.abs(r.world!.cells - b.world!.cells) > b.world!.cells * LIMITS.cellsTolerance + 2, 'cells in the world ' + r.world!.cells + ', baseline ' + b.world!.cells);
+        const lt = r.longTasks, blt = b.longTasks;
+        if (lt && lt.supported !== false && blt) {
+            t(lt.max > LIMITS.longTaskMax(blt.max), 'longest long task ' + lt.max + ' ms, baseline ' + blt.max + ' ms');
+            t(lt.msPerSec > LIMITS.longTaskShare(blt.msPerSec), 'long tasks ' + lt.msPerSec + ' ms/s, baseline ' + blt.msPerSec + ' ms/s');
+        }
+        /* food: one pellet seen by several connections is drawn once, adjacent pellets stay two */
+        const fo = r.foodObs, bfo = b.foodObs;
+        if (fo && fo.drawn < 0) fail.push(n + ': the food draw list failed');
+        else if (fo && bfo) {
+            const what = 'food drawn ' + fo.drawn + ' for ' + fo.unique + ' unique pellets (' + fo.observations + ' observations), baseline ' + bfo.drawn + ' for ' + bfo.unique;
+            c(fo.extra - bfo.extra > LIMITS.foodExtra(bfo.unique), what + ' (pellets drawn more than once)');
+            c(bfo.extra - fo.extra > LIMITS.foodExtra(bfo.unique), what + ' (pellets lost)');
+        }
+    });
+    return { fail, info };
+}
+
+const COMPARE_DEFAULTS = ['b100-f2000-s1', 'b1000-f10000-s2', 'b400-f10000-s16-fullmap-ids'];
+const EXPECTED_BACKEND: Record<string, string> = { webgl: 'webgl2', pixi: 'pixi', canvas: 'canvas2d' };
+
+function sameCompareEnv(list: BenchRun[]): boolean {
+    if (!list.length) return false;
+    const major = (v: string | null | undefined) => String(v || '').split('.')[0];
+    const ref = list[0].meta || {};
+    return list.every((run) => {
+        const m = run.meta || {};
+        return isRealGpu(m.gpu) && m.gpu === ref.gpu && major(m.browser) === major(ref.browser) && m.canvas === ref.canvas &&
+            m.dpr === ref.dpr && !!m.vsync === !!ref.vsync && (m.version || 1) === (ref.version || 1);
+    });
+}
+
+function pctDelta(cur: number | undefined, base: number | undefined): number | null {
+    if (!(base! > 0) || !(cur! >= 0)) return null;
+    return Math.round(((cur! - base!) / base!) * 1000) / 10;
+}
+
+interface CompareRowEntry {
+    valid: boolean; status: string; backend?: string; fps?: number | undefined;
+    frameP50?: number | undefined; frameP95?: number | undefined; frameP99?: number | undefined;
+    renderP50?: number | undefined; renderP95?: number | undefined;
+    glShare?: number | undefined; longTasksMsS?: number | undefined;
+    draws?: number | undefined; uploadKB?: number | null | undefined; heapMB?: number | undefined;
+    deltaFrameP95Pct?: number | null; deltaRenderP50Pct?: number | null; deltaFpsPct?: number | null;
+}
+
+function compareSummary(runsByBackend: Record<string, BenchRun>, opts?: { backends?: string[]; label?: string }) {
+    const order = (opts && opts.backends) || Object.keys(runsByBackend);
+    const label = (opts && opts.label) || 'compare';
+    const runs = order.map((k) => ({ key: k, run: runsByBackend[k] })).filter((x) => x.run && Array.isArray(x.run.results));
+    const comparable = sameCompareEnv(runs.map((x) => x.run));
+    const sceneOrder: string[] = [];
+    runs.forEach(({ run }) => run.results.forEach((r) => { if (sceneOrder.indexOf(r.name) < 0) sceneOrder.push(r.name); }));
+    const notes: string[] = [];
+    if (!comparable) notes.push('INCOMPARABLE: GPU, browser major, canvas, DPR, vsync or schema version differs across runs');
+
+    const scenes = sceneOrder.map((name) => {
+        const rows: Record<string, CompareRowEntry> = {};
+        const validEntries: Array<{ key: string; entry: CompareRowEntry }> = [];
+        let refCells: number | null = null;
+        runs.forEach(({ key, run }) => {
+            const r = run.results.find((x) => x.name === name);
+            if (!r) { rows[key] = { valid: false, status: 'MISSING' }; return; }
+            const want = EXPECTED_BACKEND[key] || key;
+            const metaErrs = (run.meta && Array.isArray(run.meta.errors)) ? run.meta.errors.length : 0;
+            const presentFails = (r.present && r.present.presentFailures) || 0;
+            const reasons: string[] = [];
+            if (metaErrs) reasons.push('page-errors:' + metaErrs);
+            if (r.errors) reasons.push('packet-errors:' + r.errors);
+            if (r.missingStages && r.missingStages.length) reasons.push('missing-stages');
+            if (presentFails) reasons.push('present-failures:' + presentFails);
+            if (r.backend && r.backend !== want) reasons.push('backend=' + r.backend + '!=expected:' + want);
+            if (refCells === null && r.world && typeof r.world.cells === 'number') refCells = r.world.cells;
+            else if (refCells !== null && r.world && Math.abs(r.world.cells - refCells) > refCells * LIMITS.cellsTolerance + 2) reasons.push('workload-mismatch');
+            const valid = comparable && reasons.length === 0;
+            const entry: CompareRowEntry = {
+                valid, status: !comparable ? 'INCOMPARABLE' : (reasons.length ? 'INVALID(' + reasons.join(',') + ')' : 'VALID'),
+                backend: r.backend || want, fps: r.fps,
+                frameP50: r.frameMs && r.frameMs.p50, frameP95: r.frameMs && r.frameMs.p95, frameP99: r.frameMs && r.frameMs.p99,
+                renderP50: r.renderMs && r.renderMs.p50, renderP95: r.renderMs && r.renderMs.p95,
+                glShare: r.glShare, longTasksMsS: r.longTasks && r.longTasks.msPerSec,
+                draws: r.counts && r.counts.draws, uploadKB: r.counts && typeof r.counts.uploadBytes === 'number' ? Math.round(r.counts.uploadBytes / 102.4) / 10 : null,
+                heapMB: r.heapMB && r.heapMB.after
+            };
+            rows[key] = entry;
+            if (valid && typeof entry.frameP95 === 'number') validEntries.push({ key, entry });
+        });
+        const wgl = rows.webgl && rows.webgl.valid ? rows.webgl : null;
+        order.forEach((key) => {
+            const e = rows[key];
+            if (!e || !wgl || key === 'webgl') return;
+            e.deltaFrameP95Pct = pctDelta(e.frameP95, wgl.frameP95);
+            e.deltaRenderP50Pct = pctDelta(e.renderP50, wgl.renderP50);
+            e.deltaFpsPct = pctDelta(e.fps, wgl.fps);
+        });
+        validEntries.sort((a, b) => (a.entry.frameP95! - b.entry.frameP95!) || ((a.entry.frameP99 || 0) - (b.entry.frameP99 || 0)) || ((a.entry.renderP50 || 0) - (b.entry.renderP50 || 0)));
+        const bestP95 = validEntries.length ? validEntries[0].entry.frameP95! : null;
+        const winners = bestP95 !== null ? validEntries.filter((x) => x.entry.frameP95! <= bestP95 * 1.05).map((x) => x.key) : [];
+        return { scene: name, rows, ranking: validEntries.map((x) => x.key), winners };
+    });
+
+    const lines = ['# Renderer comparison ' + label, ''];
+    const refMeta = runs.length ? runs[0].run.meta : {};
+    lines.push('- order: ' + order.join(' -> ') + (comparable ? '' : ' (INCOMPARABLE)'));
+    if (refMeta.gpu) lines.push('- browser/GPU: ' + refMeta.browser + ', ' + refMeta.gpu + ', ' + refMeta.canvas + ' at DPR ' + refMeta.dpr);
+    notes.forEach((n) => lines.push('- ' + n));
+    lines.push('', '| scene | backend | status | FPS | frame p50/p95/p99 ms | render p50/p95 ms | delta vs webgl p95 / render | GL share | draws / upload KB | long tasks ms/s | heap MB |',
+        '|---|---|---|---|---|---|---|---|---|---|---|');
+    scenes.forEach((sc) => {
+        order.forEach((k) => {
+            const e = sc.rows[k];
+            if (!e || e.status === 'MISSING') { lines.push('| ' + [sc.scene, k, 'MISSING', '', '', '', '', '', '', '', ''].join(' | ') + ' |'); return; }
+            const dStr = (e.deltaFrameP95Pct != null || e.deltaRenderP50Pct != null)
+                ? ((e.deltaFrameP95Pct! > 0 ? '+' : '') + e.deltaFrameP95Pct + '% / ' + (e.deltaRenderP50Pct! > 0 ? '+' : '') + e.deltaRenderP50Pct + '%')
+                : (k === 'webgl' ? 'baseline' : '');
+            const tag = sc.winners.indexOf(k) >= 0 ? e.status + ' *' : e.status;
+            lines.push('| ' + [sc.scene, k, tag, e.fps, e.frameP50 + '/' + e.frameP95 + '/' + e.frameP99,
+                e.renderP50 + '/' + e.renderP95, dStr, e.glShare, (e.draws != null ? e.draws : '-') + ' / ' + (e.uploadKB != null ? e.uploadKB : '-'),
+                e.longTasksMsS != null ? e.longTasksMsS : '-', e.heapMB != null ? e.heapMB : '-'].join(' | ') + ' |');
+        });
+    });
+    lines.push('', '*Raw reports:* ' + order.map((k) => '`bench-' + label + '-' + k + '.md`').join(', '));
+    return {
+        meta: { label, date: new Date().toISOString(), order, comparable, version: B.VERSION, gpu: refMeta.gpu || null, browser: refMeta.browser || null },
+        scenes, notes, md: lines.join('\n') + '\n'
+    };
+}
+
+/* ---------------- self-check (Node only) ---------------- */
+
+interface DecodedCell { id: number; x: number; y: number; size: number; flags?: number; color?: [number, number, number]; name?: string; type?: number }
+/* reads an update packet (16) the way the client does for the two layouts the scenes use */
+function decodeUpdate(buf: ArrayBuffer, main: boolean): { cells: DecodedCell[]; removed: number[] } {
+    const v = new DataView(buf);
+    let o = 0;
+    const out: { cells: DecodedCell[]; removed: number[] } = { cells: [], removed: [] };
+    if (v.getUint8(o++) !== 16) throw new Error('not an update packet');
+    const eats = v.getUint16(o, true); o += 2 + eats * 8;
+    for (;;) {
+        const id = v.getUint32(o, true); o += 4;
+        if (!id) break;
+        const c: DecodedCell = { id, x: v.getInt32(o, true), y: v.getInt32(o + 4, true), size: v.getUint16(o + 8, true) };
+        o += 10;
+        const flags = v.getUint8(o++);
+        c.flags = flags;
+        if (flags & 2) { c.color = [v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2)]; o += 3; }
+        if (flags & 8) { let s = ''; for (let ch; (ch = v.getUint8(o++));) s += String.fromCharCode(ch); c.name = s; }
+        if (main) { c.type = v.getUint16(o, true); o += 3; }
+        out.cells.push(c);
+    }
+    const nr = v.getUint16(o, true); o += 2;
+    for (let i = 0; i < nr; i++) { out.removed.push(v.getUint32(o, true)); o += 4; }
+    if (o !== buf.byteLength) throw new Error('packet length ' + buf.byteLength + ', read ' + o);
+    return out;
+}
+
+function selfCheck(): number {
+    const fails: string[] = [];
+    const ok = (cond: boolean, msg: string) => { if (!cond) fails.push(msg); };
+    /* scenes */
+    const def = B.matrix('default').map((s) => s.name);
+    [100, 500, 1000, 2000].forEach((b) => [2000, 10000].forEach((f) => ok(def.indexOf('b' + b + '-f' + f + '-s1') >= 0, 'default preset lacks b' + b + '-f' + f)));
+    ok(def.indexOf('b1000-f10000-s2') >= 0, 'default preset lacks a multibox scene');
+    ok(B.matrix('quick').every((s) => !!s.jelly), 'quick scenes must keep jelly on (the default)');
+    ok(new Set(B.matrix('full').map((s) => s.name)).size === B.matrix('full').length, 'scene names are not unique');
+    /* the world is the same every time */
+    const spec = B.scene({ bodies: 500, food: 2000, sockets: 2 });
+    const w1 = B.createWorld(spec), w2 = B.createWorld(spec);
+    for (let i = 0; i < 30; i++) { B.step(w1); B.step(w2); }
+    ok(JSON.stringify(w1.bodies) === JSON.stringify(w2.bodies) && JSON.stringify(w1.food) === JSON.stringify(w2.food), 'the seeded world differs between two runs');
+    ok(w1.bodies.length === 500 && w1.food.length === 2000, 'world size ' + w1.bodies.length + '/' + w1.food.length);
+    ok(w1.bodies.some((b) => b.virus) && w1.bodies.some((b) => !b.virus), 'world has no viruses or no players');
+    const w0 = B.createWorld(spec);
+    ok(w1.bodies.some((b, i) => b.r !== w0.bodies[i].r), 'bodies never change size (mass text would never change)');
+    /* packets: the full first update, then a tick with removals */
+    const full = decodeUpdate(B.encodeUpdate(w1, 0, true), true);
+    ok(full.cells.length === 1 + 1 + 500 + 2000, 'main full update has ' + full.cells.length + ' cells');
+    const b0 = w1.bodies[0], d0 = full.cells.find((c) => c.id === b0.id);
+    ok(!!(d0 && d0.x === Math.round(b0.x) && d0.y === Math.round(b0.y) && d0.size === b0.r && (d0.flags! & 0x80) && (d0.flags! & 2)), 'body packet fields');
+    ok(!!(d0 && d0.type === (b0.virus ? 2 : 0) && (b0.virus || d0.name === b0.name)), 'body type / name');
+    ok(full.cells.filter((c) => c.type === 1).length === 2000, 'food cells in the main update');
+    B.step(w1);
+    const tick = decodeUpdate(B.encodeUpdate(w1, 0, false), true);
+    ok(tick.removed.length === w1.removedFood.length && tick.removed.length > 0, 'removed food in a tick');
+    ok(tick.cells.filter((c) => c.type === 1).length === w1.addedFood.length, 'new food in a tick');
+    const unit = decodeUpdate(B.encodeUpdate(w1, 1, true), false);
+    ok(unit.cells.length > 0 && unit.cells.every((c) => !(c.flags! & 0x80)), 'unit layout (no private-server flag)');
+    ok(unit.cells.every((c) => c.x > -301), 'unit sees only its side');
+    /* two units: each its own own cell and its side; every pellet is seen by the main socket */
+    const w3 = B.createWorld(B.scene({ bodies: 200, food: 500, sockets: 3 }));
+    ok(w3.own.length === 3 && w3.own.map((c) => c.id).join() === '1,2,3', 'two-unit scene own cells ' + w3.own.map((c) => c.id).join());
+    const u2 = decodeUpdate(B.encodeUpdate(w3, 2, true), false);
+    ok(u2.cells.length > 0 && u2.cells.every((c) => c.x < 301) && u2.cells.some((c) => c.id === 3), 'second unit sees its side and its own cell');
+    ok(B.seenFood(w3, 3) === 500 && B.seenFood(w3, 1) === 500, 'unique pellets of a multibox scene');
+    /* Full Map: pellets seen by two overlapping views count once, unseen ones not at all */
+    const wf = B.createWorld(B.scene({ bodies: 50, food: 3000, layout: 'fullmap', sockets: 3, socketIds: true }));
+    wf.views[1] = [-3000, -3000, 1000, 1000];
+    wf.views[2] = [0, 0, 4000, 4000];
+    const inV = (v: number[], c: BenchFood) => c.x >= v[0] && c.x <= v[2] && c.y >= v[1] && c.y <= v[3];
+    const want = wf.food.filter((c) => inV(wf.views[0], c) || inV(wf.views[1], c) || inV(wf.views[2], c)).length;
+    const sum = [0, 1, 2].reduce((a, u) => a + wf.food.filter((c) => inV(wf.views[u], c)).length, 0);
+    ok(B.seenFood(wf, 3) === want && want > 0 && sum > want && want < wf.food.length, 'unique pellets of overlapping Full Map views ' + B.seenFood(wf, 3) + '/' + want + '/' + sum);
+    const qk = B.matrix('quick');
+    ok(qk.some((s) => s.layout === 'fullmap' && s.sockets! > 1), 'quick scenes lack a Full Map scene');
+    ok(qk.some((s) => s.layout !== 'fullmap' && s.sockets! > 2), 'quick scenes lack a multibox scene with two units');
+    /* statistics */
+    const d = B.dist([5, 1, 4, 2, 3]);
+    ok(d.p50 === 3 && d.max === 5 && d.mean === 3 && Math.abs(d.p95 - 4.8) < 1e-9, 'percentiles ' + JSON.stringify(d));
+    let tm = 0;
+    const sc = B.createScopes(() => tm, ['a', 'b']);
+    const da = sc.b('a'); tm += 2; const db = sc.b('b'); tm += 3; sc.e(db); tm += 1; sc.e(da);
+    ok(sc.acc[0] === 3 && sc.acc[1] === 3, 'scope self time ' + sc.acc[0] + '/' + sc.acc[1]);
+    /* every timed method still exists in the client */
+    const core = _lmReadSource('ogario/ogario.v4.js');
+    B.WRAPS.forEach((w) => ok(new RegExp('\\n\\s+' + w[1].replace(/\$/g, '\\$') + '(\\s*:\\s*function\\s*)?\\s*\\(').test(core), 'ogario.v4.js has no method ' + w[1] + ' (stage ' + w[2] + ')'));
+    ['grid', 'jelly physics', 'jelly move', 'text pass', 'rings/HUD pass'].forEach((m) => ok(core.indexOf("_lmScope.b('" + m + "')") >= 0, 'inline timing marker missing: ' + m));
+    /* the gate */
+    const meta: BenchMeta = { gpu: 'G', browser: '150.0.1', errors: [], calibrationMs: 100 };
+    const r: BenchSceneResult = { name: 's', errors: 0, missingStages: [], renderMs: { p50: 10 }, frameMs: { p50: 4, p95: 20 }, glShare: 1, counts: { draws: 10, pointsSubmitted: 1000 }, world: { cells: 1001 } };
+    const base: BenchRun = { meta, results: [r] };
+    const mod = (f: (x: BenchSceneResult) => void): BenchRun => { const x = JSON.parse(JSON.stringify(r)) as BenchSceneResult; f(x); return { meta: Object.assign({}, meta), results: [x] }; };
+    ok(gate(base, mod(() => { })).fail.length === 0, 'gate fails an identical run');
+    ok(gate(base, mod((x) => { x.renderMs!.p50 = 15; })).fail.length === 0, 'gate fails a noisy run');
+    ok(gate(base, mod((x) => { x.renderMs!.p50 = 40; })).fail.length === 1, 'gate passes a 4x slower render');
+    const other = mod((x) => { x.renderMs!.p50 = 40; });
+    other.meta.gpu = 'H';
+    ok(gate(base, other).fail.length === 0 && gate(base, other).info.length >= 2, 'timings gated on another GPU');
+    const busy = mod((x) => { x.renderMs!.p50 = 40; });
+    busy.meta.calibrationMs = 200;
+    ok(gate(base, busy).fail.length === 0 && gate(base, busy).info.some((m) => /busy/.test(m)), 'timings gated on a busy machine');
+    const busyGpu = mod((x) => { x.renderMs!.p50 = 40; });
+    base.meta.calibrationGpuMs = 10;
+    busyGpu.meta.calibrationGpuMs = 30;
+    ok(gate(base, busyGpu).fail.length === 0, 'timings gated while the GPU is busy');
+    const busyCounts = mod((x) => { x.counts!.draws = 40; });
+    busyCounts.meta.calibrationMs = 200;
+    ok(gate(base, busyCounts).fail.length === 1, 'counts not gated on a busy machine');
+    ok(gate(base, mod((x) => { x.counts!.pointsSubmitted = 600; })).fail.length === 1, 'gate passes lost jelly points');
+    ok(gate(base, mod((x) => { x.counts!.draws = 40; })).fail.length === 1, 'gate passes 4x draw calls');
+    ok(gate(base, mod((x) => { x.glShare = 0.5; })).fail.length === 1, 'gate passes more Canvas2D fallback');
+    ok(gate(base, mod((x) => { x.missingStages = ['drawRender.drawFood']; })).fail.length === 1, 'gate passes a lost stage');
+    /* long tasks and food observations */
+    r.longTasks = { supported: true, count: 10, msPerSec: 100, max: 80 };
+    r.foodObs = { observations: 9000, drawn: 3005, unique: 3000, extra: 5 };
+    ok(gate(base, mod(() => { })).fail.length === 0, 'gate fails an identical run with long tasks and food');
+    ok(gate(base, mod((x) => { x.longTasks!.max = 1200; })).fail.length === 1, 'gate passes a new 1.2 s long task');
+    ok(gate(base, mod((x) => { x.longTasks!.msPerSec = 700; })).fail.length === 1, 'gate passes 7x long task time');
+    ok(gate(base, mod((x) => { x.longTasks!.max = 250; })).fail.length === 0, 'gate fails a noisy long task');
+    const offGpu = mod((x) => { x.longTasks!.max = 1200; });
+    offGpu.meta.gpu = 'H';
+    ok(gate(base, offGpu).fail.length === 0, 'long tasks gated on another GPU');
+    ok(gate(base, mod((x) => { x.foodObs!.drawn = 3600; x.foodObs!.extra = 600; })).fail.length === 1, 'gate passes pellets drawn twice');
+    ok(gate(base, mod((x) => { x.foodObs!.drawn = 2500; x.foodObs!.extra = -500; })).fail.length === 1, 'gate passes lost pellets');
+    ok(gate(base, mod((x) => { x.foodObs!.drawn = 3030; x.foodObs!.extra = 30; })).fail.length === 0, 'gate fails a pellet or two of churn');
+    ok(gate(base, mod((x) => { x.foodObs!.drawn = -1; })).fail.length === 1, 'gate passes a failed food draw list');
+    const old = mod(() => { });
+    delete base.results[0].longTasks; delete base.results[0].foodObs;
+    ok(gate(base, old).fail.length === 0, 'gate fails against a baseline without the new counters');
+    const sl = slim(Object.assign({}, old.results[0], { version: B.VERSION, backend: 'pixi', fps: 1, frameMs: { p50: 1, p95: 2, p99: 4 }, renderMs: { p50: 1, p95: 2, p99: 3 }, glShare: 1, whyCounts: { pixi: 10 }, counts: { draws: 1, uploadBytes: 400, bufferAllocBytes: 128 }, world: { cells: 1, food: 1 } }));
+    ok(!!(sl.longTasks && sl.longTasks.max === 80 && sl.foodObs && sl.foodObs.extra === 5 && sl.frameMs!.p99 === 4 && sl.renderMs!.p99 === 3 && sl.backend === 'pixi' && sl.whyCounts && sl.whyCounts.pixi === 10 && sl.counts.uploadBytes === 400), 'baseline keeps p99, backend, whyCounts, uploadBytes, long tasks and food counters');
+    /* WebGL2 buffer & RGBA8 texture byte accounting + schema/backend gating */
+    const u32 = new Uint32Array(100);
+    const dv = new DataView(new ArrayBuffer(100), 20, 60);
+    const bufCases: Array<[string, unknown[], number | null]> = [
+        ['bufferData', [0, u32, 0], 400],
+        ['bufferData', [0, u32, 0, 20, 5], 20],
+        ['bufferData', [0, u32, 0, 20, 0], 320],
+        ['bufferSubData', [0, 10, u32, 20, 5], 20],
+        ['bufferSubData', [0, 10, u32, 20], 320],
+        ['bufferSubData', [0, 10, dv, 20, 5], 5],
+        ['bufferData', [0, new ArrayBuffer(16), 0], 16],
+        ['bufferData', [0, 128, 0], 0],
+        ['bufferSubData', [0, 0, u32, 99, 2], null],
+        ['bufferSubData', [0, 0, u32, -1, 0], null]
+    ];
+    bufCases.forEach(([k, args, wantBytes]) => ok(B.bufferPayloadBytes(k, args) === wantBytes, 'buffer byte range ' + k + ' len=' + args.length + ' -> ' + B.bufferPayloadBytes(k, args)));
+    const imgEl = { naturalWidth: 64, naturalHeight: 32, width: 16, height: 16 };
+    const vidEl = { videoWidth: 128, videoHeight: 64, width: 10, height: 10 };
+    const texCases: Array<[string, unknown[], number | null]> = [
+        ['texImage2D', [0, 0, 0x1908, 0x1908, 0x1401, imgEl], 64 * 32 * 4],
+        ['texImage2D', [0, 0, 0x1908, 0x1908, 0x1401, vidEl], 128 * 64 * 4],
+        ['texImage2D', [0, 0, 0x1908, 16, 8, 0, 0x1908, 0x1401, null], 0],
+        ['texSubImage2D', [0, 0, 4, 8, 10, 20, 0x1908, 0x1401, { width: 512, height: 512 }], 10 * 20 * 4],
+        ['texImage3D', [0, 0, 0x1908, 16, 16, 3, 0, 0x1908, 0x1401, new Uint8Array(3072)], 16 * 16 * 3 * 4],
+        ['texSubImage2D', [0, 0, 0, 0, 8, 8, 0x1907, 0x1401, new Uint8Array(192)], null],
+        ['texSubImage2D', [0, 0, 0, 0, 8, 8, 0x1908, 0x1401, 64], 0]
+    ];
+    texCases.forEach(([k, args, wantBytes]) => ok(B.rgba8TexturePayload(k, args) === wantBytes, 'texture byte accounting ' + k + ' -> ' + B.rgba8TexturePayload(k, args)));
+    ok(B.STAGES.indexOf('pixi present') >= 0 && B.WRAPS.some((w) => w[1] === '_lmPixiPresent' && w[2] === 'pixi present'), 'bench includes pixi present stage and wrap');
+    const diffBe = mod((x) => { x.renderMs!.p50 = 40; }); diffBe.meta.backend = 'pixi'; diffBe.meta.version = B.VERSION;
+    const baseBe: BenchRun = { meta: Object.assign({}, meta, { backend: 'webgl2', version: B.VERSION }), results: [r] };
+    ok(gate(baseBe, diffBe).fail.length === 0 && gate(baseBe, diffBe).info.some((m) => /backend/.test(m)), 'timings not gated across different backends');
+    const diffVer = mod((x) => { x.renderMs!.p50 = 40; }); diffVer.meta.backend = 'webgl2'; diffVer.meta.version = B.VERSION + 1;
+    ok(gate(baseBe, diffVer).fail.length === 0, 'timings not gated across different schema versions');
+    /* isolated simulated installTiming behavior for render + pixi present inclusive frameRender */
+    let scT = 0;
+    const pSc = B.createScopes(() => scT, ['render', 'pixi present']);
+    pSc.on = true;
+    const d1 = pSc.b('render'); scT += 3; pSc.e(d1);
+    const d2 = pSc.b('pixi present'); scT += 5; pSc.e(d2);
+    ok(pSc.acc[0] === 3 && pSc.acc[1] === 5 && (pSc.acc[0] + pSc.acc[1]) === 8, 'pixi present sibling timing adds to 8 ms without double count');
+    ok(B.detectBackend({ _lmGlOff: () => true, gl: { isContextLost: () => false } }) === 'canvas2d', 'detectBackend reports canvas2d when GL acceleration is off');
+    ok(B.matrix('quick').some((s) => s.name === COMPARE_DEFAULTS[2]), 'compare default fullmap scene resolves under quick preset');
+    /* B2: compareSummary validity, % delta vs webgl, 5% tie tolerance, backend mismatch */
+    const mkBe = (be: string, q: string, p95: number, rp50: number, fps: number): BenchRun => ({
+        meta: { version: B.VERSION, backend: be, gpu: 'G', browser: '150.0.1', canvas: '1600x900', dpr: 1, vsync: false, errors: [], query: q },
+        results: [{ name: 'b100-f2000-s1', errors: 0, missingStages: [], backend: be, fps, frameMs: { p50: 4, p95, p99: p95 + 2 }, renderMs: { p50: rp50, p95: rp50 + 1 }, glShare: be === 'canvas2d' ? 0 : 1, world: { cells: 100 }, counts: { draws: be === 'canvas2d' ? 0 : 12, uploadBytes: 1024 }, heapMB: { after: 50 }, longTasks: { msPerSec: 0, max: 0 }, present: { presentFailures: 0 } }]
+    });
+    const cmpOk = compareSummary({
+        webgl: mkBe('webgl2', 'renderer=webgl', 20, 10, 100),
+        pixi: mkBe('pixi', 'renderer=pixi', 15, 8, 120),
+        canvas: mkBe('canvas2d', 'renderer=canvas', 40, 25, 50)
+    }, { backends: ['webgl', 'pixi', 'canvas'], label: 't' });
+    ok(cmpOk.meta.comparable && cmpOk.scenes[0].winners.join(',') === 'pixi' &&
+        cmpOk.scenes[0].rows.pixi.deltaFrameP95Pct === -25 && cmpOk.scenes[0].rows.canvas.status === 'VALID',
+    'compareSummary ranks valid backends and computes % deltas');
+    const cmpBad = compareSummary({
+        webgl: mkBe('webgl2', 'renderer=webgl', 20, 10, 100),
+        pixi: mkBe('webgl2', 'renderer=pixi', 10, 5, 140)
+    }, { backends: ['webgl', 'pixi'], label: 'bad' });
+    ok(!cmpBad.scenes[0].rows.pixi.valid && /backend=webgl2!=expected:pixi/.test(cmpBad.scenes[0].rows.pixi.status), 'compareSummary rejects fallback run claiming wrong backend');
+    /* B1: 'no WebGL' or '?' must never count as comparable GPU identity across runs */
+    ok(!sameMachine({ gpu: 'no WebGL', browser: '150.0' }, { gpu: 'no WebGL', browser: '150.0' }), 'sameMachine treats no-WebGL GPUs as incomparable');
+    const noGpuA = mkBe('canvas2d', 'renderer=canvas', 40, 25, 50); noGpuA.meta.gpu = 'no WebGL';
+    const noGpuB = mkBe('canvas2d', 'renderer=canvas', 42, 26, 48); noGpuB.meta.gpu = 'no WebGL';
+    ok(!compareSummary({ canvasA: noGpuA, canvasB: noGpuB }, { backends: ['canvasA', 'canvasB'], label: 'nogpu' }).meta.comparable, 'compareSummary marks no-WebGL runs as incomparable');
+    if (fs.existsSync(BASELINE)) {
+        try {
+            const bl = JSON.parse(fs.readFileSync(BASELINE, 'utf8')) as BenchRun;
+            const quick = B.matrix('quick').map((s) => s.name);
+            ok(!!(bl.meta && bl.meta.gpu && Array.isArray(bl.results)), 'bench-baseline.json is not a baseline');
+            quick.forEach((q) => ok(bl.results.some((x) => x.name === q), 'bench-baseline.json lacks the quick scene ' + q));
+        } catch (e) { fails.push('bench-baseline.json: ' + (e as Error).message); }
+    }
+    if (fails.length) { console.log('bench self-check FAILED:\n  ' + fails.join('\n  ')); return 1; }
+    console.log('bench self-check: ok (scenes, seeded world, packets, statistics, timed methods, gate). Browser run: --quick or --run');
+    return 0;
+}
+
+async function runCompare(argv: string[], client: typeof BenchClientMod): Promise<number> {
+    const opt = (n: string, d: string | number) => { const i = argv.indexOf(n); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : String(d); };
+    const has = (n: string) => argv.indexOf(n) >= 0;
+    const baseLabel = opt('--label', 'compare-' + Date.now());
+    let backends = opt('--backends', 'webgl,pixi,canvas').split(',').map((s) => s.trim()).filter(Boolean);
+    const rot = Math.max(0, (+opt('--rotate', 0) | 0)) % Math.max(1, backends.length);
+    if (rot) backends = backends.slice(rot).concat(backends.slice(0, rot));
+    const pass: string[] = [];
+    for (let i = 0; i < argv.length; i++) {
+        const a = argv[i];
+        if (a === '--compare-renderers') continue;
+        if (a === '--backends' || a === '--rotate' || a === '--label' || a === '--query') { i++; continue; }
+        pass.push(a);
+    }
+    if (!has('--preset') && !has('--scenes')) pass.push('--preset', 'quick', '--scenes', COMPARE_DEFAULTS.join(','));
+    if (!has('--warm')) pass.push('--warm', String(QUICK.warm));
+    if (!has('--measure')) pass.push('--measure', String(QUICK.measure));
+    const runsByBackend: Record<string, BenchRun> = {};
+    for (const be of backends) {
+        const beArgs = pass.concat(['--query', 'renderer=' + be, '--label', baseLabel + '-' + be]);
+        console.log('bench compare: running ' + be + '...');
+        const rc = await client.main(beArgs);
+        if (rc) return rc;
+        runsByBackend[be] = JSON.parse(fs.readFileSync(path.join(__dirname, 'out', 'bench-' + baseLabel + '-' + be + '.json'), 'utf8')) as BenchRun;
+    }
+    const cmp = compareSummary(runsByBackend, { backends, label: baseLabel });
+    const outRoot = path.join(__dirname, 'out');
+    fs.writeFileSync(path.join(outRoot, 'bench-' + baseLabel + '.json'), JSON.stringify({ meta: cmp.meta, scenes: cmp.scenes, notes: cmp.notes }, null, 1));
+    fs.writeFileSync(path.join(outRoot, 'bench-' + baseLabel + '.md'), cmp.md);
+    console.log('\n' + cmp.md);
+    return 0;
+}
+
+async function main(argv: string[]): Promise<number> {
+    const has = (n: string) => argv.indexOf(n) >= 0;
+    if (!has('--quick') && !has('--run') && !has('--compare-renderers')) return selfCheck();
+    const client = require('./lib/bench-client.js') as typeof BenchClientMod;
+    if (!client.findChrome()) { console.log('bench: Chrome not found (set CHROME_PATH): skipped'); return 0; }
+    if (has('--compare-renderers')) return runCompare(argv, client);
+    const args = argv.filter((a) => a !== '--quick' && a !== '--run' && a !== '--update-baseline');
+    const label = (() => { const i = args.indexOf('--label'); return i >= 0 ? args[i + 1] : null; })() || (has('--quick') ? 'quick-' : 'run-') + Date.now();
+    if (args.indexOf('--label') < 0) args.push('--label', label);
+    if (has('--quick')) {
+        if (args.indexOf('--preset') < 0) args.push('--preset', 'quick');
+        if (args.indexOf('--warm') < 0) args.push('--warm', String(QUICK.warm));
+        if (args.indexOf('--measure') < 0) args.push('--measure', String(QUICK.measure));
+    }
+    const code = await client.main(args);
+    if (code) return code;
+    const cur = JSON.parse(fs.readFileSync(path.join(__dirname, 'out', 'bench-' + label + '.json'), 'utf8')) as BenchRun;
+    /* measures the scenes once more; per scene the better run counts (lower render p50 + frame
+     * p95): one stall of another program on the machine must not decide the result */
+    const again = async (names: string[]) => {
+        console.log('bench: measuring again: ' + names.join(', '));
+        const args2 = args.slice();
+        args2[args2.indexOf('--label') + 1] = label + '-again';
+        args2.push('--scenes', names.join(','), '--no-capture');
+        if (await client.main(args2)) return;
+        const cur2 = JSON.parse(fs.readFileSync(path.join(__dirname, 'out', 'bench-' + label + '-again.json'), 'utf8')) as BenchRun;
+        cur.results = cur.results.map((r) => {
+            const r2 = cur2.results.find((x) => x.name === r.name);
+            return r2 && r2.renderMs!.p50 + r2.frameMs!.p95! < r.renderMs!.p50 + r.frameMs!.p95! ? r2 : r;
+        });
+        cur.meta.errors = [...new Set((cur.meta.errors || []).concat(cur2.meta.errors || []))];
+        for (const k of ['calibrationMs', 'calibrationGpuMs'] as const) {
+            cur.meta[k] = Math.min(cur.meta[k] || Infinity, cur2.meta[k] || Infinity);
+            if (!isFinite(cur.meta[k]!)) delete cur.meta[k];
+        }
+    };
+    if (has('--update-baseline')) {
+        await again(cur.results.map((r) => r.name));
+        if (cur.meta.errors!.length) { console.log('bench: page errors, baseline not written: ' + cur.meta.errors!.slice(0, 5).join(' / ')); return 1; }
+        const m = cur.meta;
+        const bl = { meta: { version: m.version || B.VERSION, backend: m.backend || 'webgl2', gpu: m.gpu, browser: m.browser, head: m.head, date: m.date, canvas: m.canvas, dpr: m.dpr, warm: m.warm, measure: m.measure, calibrationMs: m.calibrationMs, calibrationGpuMs: m.calibrationGpuMs, errors: [] }, results: cur.results.map(slim) };
+        fs.writeFileSync(BASELINE, JSON.stringify(bl, null, 1) + '\n');
+        console.log('bench: baseline written to ' + BASELINE + ' (the better of two runs per scene)');
+        return 0;
+    }
+    if (!has('--quick')) return 0;
+    if (!fs.existsSync(BASELINE)) { console.log('bench: no baseline (' + BASELINE + '); store one with --quick --update-baseline'); return 0; }
+    const base = JSON.parse(fs.readFileSync(BASELINE, 'utf8')) as BenchRun;
+    let g = gate(base, cur);
+    const failed = [...new Set(g.fail.map((x) => x.split(':')[0]).filter((n) => cur.results.some((r) => r.name === n)))];
+    if (failed.length) {
+        await again(failed);
+        g = gate(base, cur);
+    }
+    g.info.forEach((m) => console.log('  info: ' + m));
+    g.fail.forEach((m) => console.log('  FAIL: ' + m));
+    console.log('bench gate: ' + (g.fail.length ? 'FAILED (' + g.fail.length + ')' : 'PASS'));
+    return g.fail.length ? 1 : 0;
+}
+
+const api = { gate, slim, decodeUpdate, compareSummary, LIMITS };
+if (require.main === module) main(process.argv.slice(2)).then((c) => process.exit(c || 0), (e) => { console.error(e); process.exit(1); });
+export = api;

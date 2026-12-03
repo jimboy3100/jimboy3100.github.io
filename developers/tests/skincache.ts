@@ -1,0 +1,506 @@
+/* Skin cache checks: the WebGL skin layer reuse (least recently drawn layer, never one drawn in
+ * this or the previous frame), the CPU skin cache eviction (URL count and byte budget, only
+ * entries that hold images), the download queue cap and the one skin lookup of the WebGL cell
+ * batch and jelly resolver (the real renderer on a stub context). The helpers are taken from
+ * ogario/ogario.v4.js.
+ * node developers/tests/skincache.js */
+'use strict';
+import sourcePaths = require('./lib/source-paths');
+import vm = require('vm');
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+const glbatch = require('./glbatch.js') as {
+    rendererFactory(src: string): { factory: string; defaults: string };
+};
+
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
+function grab(name: string): string {
+    const m = new RegExp('^(?:    )?function ' + name + '\\(', 'm').exec(src);
+    if (!m) throw Error(name + ' not found');
+    const j = src.indexOf('{', m.index);
+    let d = 0;
+    for (let k = j; k < src.length; k++) {
+        if (src[k] === '{') d++;
+        else if (src[k] === '}' && !--d) return src.slice(m.index, k + 1);
+    }
+    throw Error(name + ' unclosed');
+}
+interface LayerOwner { keys: string[] }
+interface LayerState { next: number; max: number; used: number[]; owner: Array<LayerOwner | null> }
+interface QueueJob { id?: string; prio: boolean }
+interface SkinCacheCtx {
+    lmSkinLayersNew?(n: number): LayerState;
+    lmSkinLayerPick?(st: LayerState, frame: number): number;
+    lmSkinLayerTake?(st: LayerState, l: number, owner: LayerOwner, frame: number): LayerOwner | null;
+    lmSkinLayerTouch?(st: LayerState | null, l: number, frame: number): void;
+    lmSkinCachePickEvict?(entries: Array<[string, number, number]>, now: number, maxUrls: number, maxBytes: number, activeWindow: number): string[];
+    lmSkinBytes?(imgs: Array<{ width?: number; height?: number; naturalWidth?: number; naturalHeight?: number } | null>): number;
+    lmSkinByteBudget?(mem: number | undefined): number;
+    lmSkinQueueTrim?(q: QueueJob[], max: number): QueueJob[];
+    lmSkinUnpremulLut?(): Uint8Array;
+}
+const C: SkinCacheCtx = {};
+vm.createContext(C);
+vm.runInContext(['lmSkinLayersNew', 'lmSkinLayerPick', 'lmSkinLayerTake', 'lmSkinLayerTouch',
+    'lmSkinCachePickEvict', 'lmSkinBytes', 'lmSkinByteBudget', 'lmSkinQueueTrim', 'lmSkinUnpremulLut'].map(grab).join('\n'), C);
+let failed = 0;
+const check = (name: string, ok: boolean, extra?: unknown): void => {
+    console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || extra === undefined ? '' : '  [' + extra + ']'));
+    if (!ok) failed++;
+};
+
+/* ---- GPU layers ---- */
+let st = C.lmSkinLayersNew!(4);
+const order: number[] = [];
+for (let f = 1; f <= 4; f++) {
+    const l = C.lmSkinLayerPick!(st, f);
+    order.push(l);
+    C.lmSkinLayerTake!(st, l, { keys: ['s' + f] }, f);
+}
+check('free layers are handed out in order 0..n-1 (as before)', order.join() === '0,1,2,3' && st.next === 4);
+/* frame 5: skins 1..4 were drawn in frames 1..4; layer 0 (frame 1) is the oldest */
+check('full: the least recently drawn layer is reused', C.lmSkinLayerPick!(st, 5) === 0);
+C.lmSkinLayerTouch!(st, 0, 5);
+check('a layer drawn again is no longer the oldest', C.lmSkinLayerPick!(st, 6) === 1);
+const prev = C.lmSkinLayerTake!(st, 1, { keys: ['s5'] }, 6);
+check('taking a used layer returns the previous owner (only its keys are forgotten)', !!(prev && prev.keys[0] === 's2' && st.owner[1]!.keys[0] === 's5'));
+check('pick does not change anything by itself', C.lmSkinLayerPick!(st, 6) === C.lmSkinLayerPick!(st, 6));
+
+/* every layer drawn in this or the previous frame: nothing is reused */
+st = C.lmSkinLayersNew!(3);
+for (let i = 0; i < 3; i++) C.lmSkinLayerTake!(st, C.lmSkinLayerPick!(st, 10), { keys: [] }, 10);
+C.lmSkinLayerTouch!(st, 0, 11); C.lmSkinLayerTouch!(st, 1, 11);
+check('layers drawn in the previous frame are kept', C.lmSkinLayerPick!(st, 11) === -1);
+check('...and in the current frame', C.lmSkinLayerPick!(st, 11) === -1);
+check('a layer last drawn two frames ago can be reused', C.lmSkinLayerPick!(st, 12) === 2);
+check('touch never moves a layer back in time', (C.lmSkinLayerTouch!(st, 0, 3), st.used[0] === 11));
+check('touch ignores -1 and a missing state', (C.lmSkinLayerTouch!(st, -1, 20), C.lmSkinLayerTouch!(null, 0, 20), true));
+
+/* rotating more skins than layers: one upload per new skin, never a full reset */
+st = C.lmSkinLayersNew!(128);
+let uploads = 0, frame = 0, resets = 0;
+const where: Record<string, number> = {};
+for (let round = 0; round < 3; round++) {
+    for (let s = 0; s < 200; s++) {
+        frame++;
+        const key = 'skin' + s;
+        if (where[key] === undefined) {
+            const l = C.lmSkinLayerPick!(st, frame);
+            if (l < 0) continue;
+            const old = C.lmSkinLayerTake!(st, l, { keys: [key] }, frame);
+            if (old) old.keys.forEach(k => { if (where[k] === l) delete where[k]; });
+            where[key] = l;
+            uploads++;
+        } else C.lmSkinLayerTouch!(st, where[key], frame);
+    }
+}
+const layersInUse = new Set(Object.values(where));
+check('200 rotating skins: 128 mapped, each to its own layer', Object.keys(where).length === 128 && layersInUse.size === 128 && resets === 0);
+check('200 rotating skins: one upload per skin shown again (600), no mass re-upload', uploads === 600);
+/* fewer skins than layers: nothing is ever evicted */
+st = C.lmSkinLayersNew!(128);
+let evicted = 0;
+for (let f = 1; f <= 1000; f++) {
+    const l = C.lmSkinLayerPick!(st, f);
+    if (st.next < 100 && C.lmSkinLayerTake!(st, l, { keys: ['k' + f] }, f)) evicted++;
+    for (let i = 0; i < st.next; i++) C.lmSkinLayerTouch!(st, i, f);
+}
+check('under 128 skins: no layer is ever reused', evicted === 0 && st.next === 100);
+
+/* ---- CPU skin cache ---- */
+const MB = 1048576;
+const ent = (n: number, t0: number, bytes: number): Array<[string, number, number]> => Array.from({ length: n }, (_, i) => ['u' + i, t0 + i, bytes]);
+check('within both limits: nothing dropped', C.lmSkinCachePickEvict!(ent(400, 0, MB), 100000, 400, 1024 * MB, 1000).length === 0);
+let drop = C.lmSkinCachePickEvict!(ent(450, 0, MB), 100000, 400, 1024 * MB, 1000);
+check('over the URL limit: oldest dropped down to 90% (360 left)', drop.length === 90 && drop[0] === 'u0' && drop[89] === 'u89');
+drop = C.lmSkinCachePickEvict!(ent(450, 99500, MB), 100000, 400, 1024 * MB, 1000);
+check('entries used in the last second (on screen) are never dropped', drop.length === 0);
+drop = C.lmSkinCachePickEvict!(ent(450, 98940, MB), 100000, 400, 1024 * MB, 1000);
+check('...only the ones idle longer than that', drop.length === 61 && drop.every(u => +u.slice(1) <= 60));
+drop = C.lmSkinCachePickEvict!(ent(200, 0, 3 * MB), 100000, 400, 384 * MB, 1000);
+check('over the byte budget with fewer URLs: dropped until under 90% of it', drop.length === 85 && (200 - 85) * 3 * MB <= 384 * MB * 0.9);
+const mixed: Array<[string, number, number]> = [['old', 10, MB], ['new', 900, MB], ['mid', 500, MB]];
+check('least recently used first, whatever the input order', C.lmSkinCachePickEvict!(mixed, 100000, 2, 1e12, 1000).join() === 'old,mid');
+const shared = { width: 512, height: 512 };
+check('byte estimate: an object stored under two keys counts once', C.lmSkinBytes!([shared, shared, { naturalWidth: 256, naturalHeight: 256 }, null]) === (512 * 512 + 256 * 256) * 4);
+check('byte estimate: an image not decoded yet counts 0', C.lmSkinBytes!([{ width: 0, height: 0 }]) === 0);
+check('budget from deviceMemory, clamped', C.lmSkinByteBudget!(4) === 384 * MB && C.lmSkinByteBudget!(0.5) === 256 * MB && C.lmSkinByteBudget!(32) === 768 * MB);
+check('budget without deviceMemory: 384 MB', C.lmSkinByteBudget!(undefined) === 384 * MB && C.lmSkinByteBudget!(NaN) === 384 * MB);
+
+/* ---- download queue ---- */
+const q: QueueJob[] = [];
+for (let i = 0; i < 5; i++) q.push({ id: 'p' + i, prio: true });
+for (let i = 0; i < 300; i++) q.push({ id: 'n' + i, prio: false });
+const dropped = C.lmSkinQueueTrim!(q, 200);
+check('queue cap: trimmed to the cap', q.length === 200 && dropped.length === 105);
+check('queue cap: oldest normal tasks dropped first, priority kept', dropped[0].id === 'n0' && dropped[104].id === 'n104' && q.filter(t => t.prio).length === 5);
+check('queue cap: newest tasks kept in order', q[q.length - 1].id === 'n299' && q[5].id === 'n105');
+const all = C.lmSkinQueueTrim!(q, 0);
+check('server change: every waiting normal task dropped, priority ones kept', all.length === 195 && q.length === 5 && q.every(t => t.prio));
+check('under the cap: nothing dropped', C.lmSkinQueueTrim!([{ prio: false }], 200).length === 0);
+
+/* colour table of the GPU skin upload (the browser's CPU conversion of premultiplied pixels; every
+ * value is checked against the browser in developers/tests/glbatch.js): opaque pixels keep their
+ * colour, transparent ones are black, and colours grow with the premultiplied value */
+const lut = C.lmSkinUnpremulLut!();
+let lutOk = lut.length === 65536, lutMono = true;
+for (let p = 0; p < 256; p++) lutOk = lutOk && lut[255 * 256 + p] === p && lut[p] === 0;
+for (let a = 1; a < 256; a++) for (let p = 1; p < 256; p++) if (lut[a * 256 + p] < lut[a * 256 + p - 1]) lutMono = false;
+check('unpremultiply table: alpha 255 keeps the colour, alpha 0 gives 0, 255 at p >= a', lutOk && lut[128 * 256 + 128] === 255 && lut[200 * 256 + 255] === 255);
+check('unpremultiply table: rises with the premultiplied value', lutMono);
+check('unpremultiply table: rounds half to even in 32-bit floats (p 5 at alpha 6 gives 212, half up would give 213)', lut[6 * 256 + 5] === 212 && lut[6 * 256 + 1] === 42 && lut[2 * 256 + 1] === 128);
+
+interface RendererStub {
+    gl: unknown;
+    glCellProgram: unknown; glCellInstanceData: Float32Array; glCellMaxInstances: number;
+    glSkinArray: unknown; glSkinMap: Record<string, number>;
+    _glSkinLayers: LayerState; _glSkinFrame: number; _skinHalf: boolean; _lmGlGen: number;
+    _lmSkinPend: { keys: Record<string, unknown> };
+    scale: number; camX: number; camY: number; canvasWidth: number; canvasHeight: number;
+    __dlSync(): void;
+    drawWebGLCellBatch(cells: unknown[]): boolean;
+    _resolveWebGLJellySkin(c: unknown, f: boolean, arr: unknown): { requested: boolean; layer: number; video?: boolean };
+    _lmSkinLayerFree(): number;
+    _lmUploadSkinJob(job: { keys: string[] }, bmp: { close(): void } | null): void;
+    _lmDropSkinJob(job: { keys: string[] }): void;
+    _lmSkinLayerUsed(l: number): unknown;
+    uploadSkinTexture(key: string, canvas: unknown): number;
+}
+
+/* one skin lookup, with the real renderer (window.drawRender, run on a stub WebGL context): the
+ * WebGL cell batch and the jelly skin resolver ask application.customSkinKey (the lookup of
+ * getCustomSkin, which follows loadSkin's URL aliases and a cell's own skin URL) with the cell's
+ * name, colour, skin and own flag, and draw the key it gives; a copy of their own drew chat-socket
+ * skins only in frames that fell back to Canvas2D. No own skin: the Dying Light skin while it is
+ * on (lmWorldSkinKey, as Cell.draw), never over an own skin. */
+{
+    const F = glbatch.rendererFactory(src);
+    const D = new Function('return ' + F.defaults)() as { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> };
+    const asked: string[] = [], touched: string[] = [];
+    const LMs = { cells: [], playerCells: [], playerCellsMulti: [], play: false, showCustomSkins: true, gameMode: ':ffa' };
+    const app: {
+        gameMode: string; customSkinsCache: Record<string, unknown>; customSkinsMap: Record<string, string>;
+        customSkinKey(nick: string, color: string, skin: string, nameOnly: boolean, own: boolean): string | null;
+        loadSkin(): void; _lmTouchSkin(k: string): void; _lmSkinCacheKey(u: string): string;
+        setVirusColor(): string; setVirusStrokeColor(): string; playSound(): void;
+        _lmActiveSkinKeys?: () => string[];
+    } = {
+        gameMode: ':ffa', customSkinsCache: { 'key:own': { width: 64 }, 'key:dl': { width: 64 } },
+        /* a nick map the batch must not read by itself: only customSkinKey decides */
+        customSkinsMap: { plain: 'key:map-only' },
+        customSkinKey(nick, color, skin, nameOnly, own) { asked.push([nick, color, skin, nameOnly, own].join('|')); return nick === 'skinned' ? 'key:own' : null; },
+        loadSkin() { }, _lmTouchSkin(k) { touched.push(k); }, _lmSkinCacheKey(u) { return u; },
+        setVirusColor() { return '#33ff33'; }, setVirusStrokeColor() { return '#33ff33'; }, playSound() { }
+    };
+    const win: { legendmod: typeof LMs; application: typeof app; LMDyingLight?: { isEnabled(): boolean; getFallbackSkinKey(): string } } = { legendmod: LMs, application: app };
+    const env = { window: win, LM: LMs, application: app, defaultSettings: Object.assign({}, D.defaultSettings),
+        defaultmapsettings: Object.assign({}, D.defaultmapsettings, { jellyPhisycs: false, customSkins: true }),
+        ogarcopythelb: { color: '#01d9cc' }, ogario: { viewScale: 1 } };
+    const factory = new Function('return (' + F.factory.replace(/return R;\n\}$/, 'R.__dlSync = lmDlSync; return R;\n}') + ')') as () => (e: typeof env) => RendererStub;
+    const R = factory()(env);
+    /* any GL call is a no-op, constants are 1 */
+    R.gl = new Proxy({}, { get: (_t, k) => typeof k === 'string' && /^[A-Z0-9_]+$/.test(k) ? 1 : function () { return {}; } });
+    R.glCellProgram = {}; R.glCellInstanceData = new Float32Array(64 * 32); R.glCellMaxInstances = 64;
+    R.glSkinArray = {}; R.glSkinMap = { 'key:own': 3, 'key:dl': 4 };
+    R._glSkinLayers = { max: 128, next: 0, used: new Array<number>(128).fill(-1), owner: new Array<LayerOwner | null>(128).fill(null) };
+    R.scale = 1; R.camX = 0; R.camY = 0; R.canvasWidth = 1920; R.canvasHeight = 1080;
+    const mk = (o: Record<string, unknown>) => Object.assign({ x: 0, y: 0, size: 60, color: '#3388ff', targetNick: 'enemy', skin: '', isPlayerCell: false, isPlayerCellMulti: false,
+        isFood: false, isEjected: false, isVirus: false, removed: false, invisible: false, isInView() { return true; } }, o);
+    const cells = [mk({ targetNick: 'skinned', skin: 'sk1' }), mk({ targetNick: 'plain' }), mk({ targetNick: 'me', isPlayerCell: true }), mk({ targetNick: 'unit', isPlayerCellMulti: true })];
+    R.__dlSync();
+    let drawn = R.drawWebGLCellBatch(cells);
+    check('WebGL batch asks customSkinKey with name, colour, skin and own flag', drawn === true && asked.join() === ['skinned|#3388ff|sk1|false|false', 'plain|#3388ff||false|false', 'me|#3388ff||false|true', 'unit|#3388ff||false|true'].join(), asked.join());
+    check('  and draws the key it gives, nothing for the others (no lookup of its own)', touched.join() === 'key:own', touched.join());
+    asked.length = 0; touched.length = 0;
+    /* the resolver reuses one scratch result: copy it before resolving the next cell */
+    const jr = Object.assign({}, R._resolveWebGLJellySkin(cells[0], false, R.glSkinArray)), jn = Object.assign({}, R._resolveWebGLJellySkin(cells[1], false, R.glSkinArray));
+    check('jelly skin resolver: the same lookup and key', asked[0] === 'skinned|#3388ff|sk1|false|false' && jr.requested && jr.layer === 3 && !jn.requested && touched.join() === 'key:own', JSON.stringify([asked, jr, jn, touched]));
+    /* #95: a provisional proxy has the effective owner's appearance even
+     * when the observing connection has not yet supplied its nickname. */
+    const owner = mk({ targetNick: 'skinned', skin: 'sk1', isPlayerCell: true, isPlayerCellMulti: true, _lmProfileSkin: true });
+    const blankOwner = mk({ targetNick: ' ', skin: 'sk1', isPlayerCell: true, isPlayerCellMulti: true, _lmProfileSkin: true });
+    const skinlessOwner = mk({ targetNick: 'skinned', skin: '', isPlayerCell: true, isPlayerCellMulti: true, _lmProfileSkin: true });
+    const proxyCases: Array<[string, Record<string, unknown>, boolean]> = [
+        ['empty observing name', mk({ targetNick: '', _lmOwnProxy: owner }), true],
+        ['whitespace observing name', mk({ targetNick: '  ', _lmOwnProxy: owner }), true],
+        ['named observing copy', mk({ targetNick: 'other', _lmOwnProxy: owner }), true],
+        ['empty effective owner name', mk({ targetNick: 'skinned', _lmOwnProxy: blankOwner }), false],
+        ['explicit skinless owner', mk({ targetNick: 'skinned', skin: 'sk1', _lmOwnProxy: skinlessOwner }), false],
+        ['ordinary unnamed cell', mk({ targetNick: '', skin: 'sk1' }), false]
+    ];
+    for (const [label, c, expected] of proxyCases) {
+        asked.length = 0; touched.length = 0;
+        drawn = R.drawWebGLCellBatch([c]);
+        check('#95 circle ' + label, drawn === true && touched.join() === (expected ? 'key:own' : '') && R.glCellInstanceData[7] === (expected ? 3 : -1), JSON.stringify({ asked, touched, layer: R.glCellInstanceData[7] }));
+        asked.length = 0; touched.length = 0;
+        const j = Object.assign({}, R._resolveWebGLJellySkin(c, false, R.glSkinArray));
+        check('#95 jelly ' + label, j.requested === expected && j.layer === (expected ? 3 : -1) && touched.join() === (expected ? 'key:own' : ''), JSON.stringify({ asked, touched, j }));
+    }
+    win.LMDyingLight = { isEnabled() { return true; }, getFallbackSkinKey() { return 'key:dl'; } };
+    R.__dlSync();
+    asked.length = 0; touched.length = 0;
+    drawn = R.drawWebGLCellBatch(cells);
+    check('Dying Light on: another player without a skin gets its skin in the batch, the own skin wins, own cells none', drawn === true && touched.join() === 'key:own,key:dl', touched.join());
+    touched.length = 0;
+    const jd = R._resolveWebGLJellySkin(cells[1], false, R.glSkinArray);
+    check('  and in the jelly resolver', jd.requested && jd.layer === 4 && touched.join() === 'key:dl', JSON.stringify(jd));
+    /* every layer taken, the least recently drawn one (3) holds the skin of one of our players
+     * (application._lmActiveSkinKeys, e.g. an off-screen unit): another layer is reused */
+    R._glSkinFrame = 50;
+    R._glSkinLayers = { max: 128, next: 128, used: new Array<number>(128).fill(10), owner: new Array<LayerOwner | null>(128).fill(null) };
+    R._glSkinLayers.used[3] = 2; R._glSkinLayers.used[7] = 5;
+    const freeNoAct = R._lmSkinLayerFree();
+    app._lmActiveSkinKeys = () => ['key:own'];
+    const freeAct = R._lmSkinLayerFree();
+    delete app._lmActiveSkinKeys;
+    check('GPU layer reuse: the skin of one of our players keeps its layer while not drawn', freeNoAct === 3 && freeAct === 7, freeNoAct + ',' + freeAct);
+    /* Disabled videoSkins must not mark jelly cell as requested video (would abort GPU batch to Canvas2D) */
+    const vidCell = mk({ targetNick: 'vid', skin: 'clip.mp4' });
+    const origKey = app.customSkinKey;
+    app.customSkinKey = (_nick, _color, skin) => skin || null;
+    env.defaultmapsettings.videoSkins = false;
+    const jvOff = Object.assign({}, R._resolveWebGLJellySkin(vidCell, false, R.glSkinArray));
+    env.defaultmapsettings.videoSkins = true;
+    const jvOn = Object.assign({}, R._resolveWebGLJellySkin(vidCell, false, R.glSkinArray));
+    app.customSkinKey = origKey;
+    check('jelly skin resolver ignores video URL when videoSkins is disabled',
+        !jvOff.requested && !jvOff.video && jvOff.layer === -1 && jvOn.requested && !!jvOn.video,
+        JSON.stringify({ jvOff, jvOn }));
+}
+check('getCustomSkin goes through customSkinKey', /getCustomSkin\(nick, color, skinKey, nameOnly, own\) \{\s*var key = this\.customSkinKey\(nick, color, skinKey, nameOnly, own\);/.test(src));
+
+
+/* the second frame of an animated skin ('url_cached3', drawn for 30 s of every minute) and the
+ * GPU upload queue, with the real renderer on a stub context: cacheSkin3 queues its upload at
+ * once, but no draw asks for it while the first frame shows, so a decode that takes longer than
+ * 60 frames is closed as stale (_lmSkinPurge / _lmSkinStale). When the frame switches, the draw
+ * asks for it again and shows the first frame's layer until the second one is up: never
+ * body-only. Also: the upload frame callback is the same function every time (no new closures
+ * per frame while uploads wait). */
+async function secondFrame(): Promise<void> {
+    const F = glbatch.rendererFactory(src), D = new Function('return ' + F.defaults)() as { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> };
+    const LMs = { cells: [], playerCells: [], playerCellsMulti: [], play: false, showCustomSkins: true, gameMode: ':ffa' };
+    const app = {
+        gameMode: ':ffa', customSkinsCache: { 'key:anim': { width: 64 } } as Record<string, unknown>, customSkinsMap: {},
+        customSkinKey(nick: string) { return nick === 'anim' ? 'key:anim' : null; },
+        loadSkin() { }, _lmTouchSkin() { }, _lmSkinCacheKey(u: string) { return u; },
+        setVirusColor() { return '#33ff33'; }, setVirusStrokeColor() { return '#33ff33'; }, playSound() { }
+    };
+    const env = { window: { legendmod: LMs, application: app }, LM: LMs, application: app, defaultSettings: Object.assign({}, D.defaultSettings),
+        defaultmapsettings: Object.assign({}, D.defaultmapsettings, { jellyPhisycs: false, customSkins: true }),
+        ogarcopythelb: { color: '#01d9cc' }, ogario: { viewScale: 1 } };
+    class HTMLImageElement { }
+    class HTMLCanvasElement { }
+    const raf: Array<(t: number) => void> = [], rafFns = new Set<unknown>(), decodes: Array<{ bmp: { closed: boolean; close(): void }; done(): void }> = [], saved: Record<string, unknown> = {};
+    const globals: Record<string, unknown> = {
+        HTMLImageElement, HTMLCanvasElement,
+        requestAnimationFrame(f: (t: number) => void) { raf.push(f); rafFns.add(f); return raf.length; },
+        createImageBitmap() {
+            let res!: (b: { closed: boolean; close(): void }) => void;
+            const p = new Promise<{ closed: boolean; close(): void }>((r) => { res = r; });
+            const bmp = { closed: false, close() { this.closed = true; } };
+            decodes.push({ bmp, done: () => res(bmp) });
+            return p;
+        }
+    };
+    const gRec = globalThis as Record<string, unknown>;
+    for (const k in globals) { saved[k] = gRec[k]; gRec[k] = globals[k]; }
+    try {
+        const factory = new Function('return (' + F.factory + ')') as () => (e: typeof env) => RendererStub;
+        const R = factory()(env);
+        R.gl = new Proxy({}, { get: (_t, k) => typeof k === 'string' && /^[A-Z0-9_]+$/.test(k) ? 1 : function () { return {}; } });
+        R.glCellProgram = {}; R.glCellInstanceData = new Float32Array(64 * 32); R.glCellMaxInstances = 64;
+        R.glSkinArray = {}; R.glSkinMap = { 'key:anim': 3 };
+        R.scale = 1; R.camX = 0; R.camY = 0; R.canvasWidth = 1920; R.canvasHeight = 1080;
+        /* the GL upload itself is not what is checked here: the job gets layer 9 */
+        R._lmUploadSkinJob = function (job, bmp) { this._lmDropSkinJob(job); for (const k of job.keys) this.glSkinMap[k] = 9; if (bmp) bmp.close(); };
+        const used: number[] = [], realUsed = R._lmSkinLayerUsed;
+        R._lmSkinLayerUsed = function (l: number) { used.push(l); return realUsed.call(this, l); };
+        const src3 = Object.assign(new HTMLImageElement(), { complete: true, naturalWidth: 128, naturalHeight: 64 });
+        const c3 = Object.assign(new HTMLCanvasElement(), { width: 512, height: 512, _lmSrc: src3, _lmSrcRect: [64, 0, 64, 64], _lmCircle: true });
+        app.customSkinsCache['key:anim_cached3'] = c3;
+        const cell = { x: 0, y: 0, size: 60, color: '#3388ff', targetNick: 'anim', skin: '', isPlayerCell: false, isPlayerCellMulti: false,
+            isFood: false, isEjected: false, isVirus: false, removed: false, invisible: false, isInView() { return true; } };
+        const flush = () => new Promise<void>((r) => setImmediate(r));
+        const runRaf = (): void => { for (const f of raf.splice(0)) f(16); };
+        /* frame 1: cacheSkin3 made the second frame and queues its upload (window.drawRender.uploadSkinTexture) */
+        R._glSkinFrame = 1; R._skinHalf = false;
+        const q0 = R.uploadSkinTexture('key:anim_cached3', c3);
+        const layers: number[] = [];
+        for (let f = 2; f <= 80; f++) { R._glSkinFrame = f; layers.push(R._resolveWebGLJellySkin(cell, false, R.glSkinArray).layer); }
+        check('second frame queued by cacheSkin3; the first frame is drawn while the first half shows', q0 === -1 && decodes.length === 1 && layers.every((l) => l === 3));
+        decodes[0].done(); await flush(); runRaf();
+        check('  its decode, done 79 frames later with no draw asking for it, is closed as stale',
+            decodes[0].bmp.closed && !R._lmSkinPend.keys['key:anim_cached3'] && R.glSkinMap['key:anim_cached3'] === undefined);
+        /* frame 100: the 30 s switch to the second frame */
+        R._glSkinFrame = 100; R._skinHalf = true; used.length = 0;
+        const atSwitch = R._resolveWebGLJellySkin(cell, false, R.glSkinArray).layer;
+        const batch = R.drawWebGLCellBatch([cell]);
+        check('  at the switch: the jelly resolver and the cell batch draw the first frame\'s layer while the second decodes, not body-only',
+            atSwitch === 3 && batch === true && used.length === 2 && used.every((l) => l === 3) && decodes.length === 2, JSON.stringify([atSwitch, batch, used, decodes.length]));
+        decodes[1].done(); await flush(); runRaf();
+        R._glSkinFrame = 101;
+        const after = R._resolveWebGLJellySkin(cell, false, R.glSkinArray).layer;
+        check('  the frame after its upload: the second frame\'s layer', after === 9 && R.glSkinMap['key:anim_cached3'] === 9);
+        /* uploads in later frames: the same frame callback each time */
+        for (let i = 0; i < 3; i++) {
+            R._glSkinFrame = 102 + i;
+            R.uploadSkinTexture('key:c' + i, Object.assign(new HTMLCanvasElement(), { width: 64, height: 64 }));
+            runRaf();
+        }
+        check('upload frame callback: one function for every frame (no closures made per frame)', rafFns.size === 1 && R.glSkinMap['key:c2'] === 9, rafFns.size);
+        /* a decode that ends after a context loss and restore (the same gl object): closed, not queued for the new context */
+        R._glSkinFrame = 110;
+        const nDec = decodes.length, lostImg = Object.assign(new HTMLImageElement(), { complete: true, naturalWidth: 64, naturalHeight: 64 });
+        R.uploadSkinTexture('key:lost', Object.assign(new HTMLCanvasElement(), { width: 64, height: 64, _lmSrc: lostImg }));
+        const gen0 = R._lmGlGen;
+        R._lmGlGen = gen0 + 2;
+        decodes[nDec].done(); await flush(); runRaf();
+        check('context generation: a skin decoded across a context loss and restore is closed and not uploaded (the next draw asks again)',
+            gen0 === 0 && decodes.length === nDec + 1 && decodes[nDec].bmp.closed && !R._lmSkinPend.keys['key:lost'] && R.glSkinMap['key:lost'] === undefined);
+    } finally {
+        for (const k in saved) { if (saved[k] === undefined) delete gRec[k]; else gRec[k] = saved[k]; }
+    }
+}
+/* FB-1: the Facebook friend badge (cell.lmFbBadge, the one lookup of both renderers) is touched while it
+ * is drawn, so the skin cache trim keeps it, and a picture the trim dropped is loaded again once */
+{
+    const at = src.indexOf('this.lmFbBadge = function () {');
+    let d = 0, j = src.indexOf('{', at), e = -1;
+    for (; at >= 0 && j < src.length; j++) {
+        if (src[j] === '{') d++;
+        else if (src[j] === '}' && --d === 0) { e = j + 1; break; }
+    }
+    check('lmFbBadge found', at >= 0 && e > at);
+    const key = 'https://graph.facebook.com/1/picture', cache: Record<string, unknown> = {}, touched: string[] = [], loads: string[] = [];
+    const app = {
+        customSkinsMap: { 'pfacebookskin': key }, customSkinsCache: cache, _pendingSkinLoads: new Set<string>(), _failedSkinURLs: {} as Record<string, number>,
+        getCustomSkin: () => ({ width: 512 }), _lmTouchSkin: (u: string) => touched.push(u),
+        loadSkin: (_c: unknown, u: string, a: string) => { loads.push(a); app._pendingSkinLoads.add(u); }
+    };
+    const fctx: {
+        application: typeof app; defaultmapsettings: { FBTracking: boolean; customSkins: boolean };
+        LM: { showCustomSkins: boolean; gameMode: string };
+        cell: { targetNick: string; color: string; skin: string; lmFbBadge?: () => unknown };
+        nfCell?: unknown; fCell?: unknown;
+    } = vm.createContext({ application: app, defaultmapsettings: { FBTracking: true, customSkins: true },
+        LM: { showCustomSkins: true, gameMode: ':ffa' }, cell: { targetNick: 'p', color: '#fff', skin: '' } }) as never;
+    const fbCtx: typeof fctx = { application: app, defaultmapsettings: { FBTracking: true, customSkins: true },
+        LM: { showCustomSkins: true, gameMode: ':ffa' }, cell: { targetNick: 'p', color: '#fff', skin: '' } };
+    vm.createContext(fbCtx);
+    vm.runInContext('(function () { ' + src.slice(at, e) + ' }).call(cell)', fbCtx);
+    const badge = () => vm.runInContext('cell.lmFbBadge()', fbCtx) as unknown;
+    const pic = { naturalWidth: 720 };
+    cache[key] = pic; cache[key + '_cached4'] = pic;
+    check('FB badge drawn: its picture is touched for the cache trim', badge() === pic && touched.join() === key && loads.length === 0);
+    delete cache[key]; delete cache[key + '_cached4'];
+    const miss = [badge(), badge(), badge()];
+    check('FB badge the trim dropped: loaded again once as an fbSkin (not again while pending)',
+        miss.every((x) => x === null) && loads.join() === 'fbSkin', loads.join());
+    app._pendingSkinLoads.clear(); app._failedSkinURLs[key] = 1;
+    badge();
+    check('  a picture that failed is not asked for every frame', loads.length === 1);
+    check('Canvas2D draws the badge lmFbBadge gives (no copy of its lookup)', /var nodeFB = prepared \? prepared\.badge : this\.lmFbBadge\(\);/.test(src) && /look\.badge = cell\.lmFbBadge\(\);/.test(src) && !/customSkinsCache\[\s*nodeFb/.test(src));
+    /* #51 duplicate-nick safety: a cell whose accID proved it is not a friend must not borrow nick badge;
+     * a cell with fbID resolves directly by its own fbID even on duplicate nicknames */
+    const nonFriendCell = Object.assign({ targetNick: 'p', color: '#fff', skin: '', accID: 99, lmFbBadge: fbCtx.cell.lmFbBadge });
+    fbCtx.nfCell = nonFriendCell;
+    const friendCell = Object.assign({ targetNick: 'p', color: '#fff', skin: '', accID: 7, fbID: '42', lmFbBadge: fbCtx.cell.lmFbBadge });
+    fbCtx.fCell = friendCell;
+    const fb42Key = 'https://graph.facebook.com/42/picture?type=square&width=720&height=720';
+    cache[fb42Key] = pic; cache[fb42Key + '_cached4'] = pic;
+    check('FB badge ID check: non-friend with accID gets null; friend fbID resolves its own picture',
+        vm.runInContext('nfCell.lmFbBadge()', fbCtx) === null && vm.runInContext('fCell.lmFbBadge()', fbCtx) === pic);
+}
+/* SE-1: the edge of a WebGL circle cell (body and skin) is antialiased over one screen pixel
+ * centred on the radius at every size, as Canvas2D's (glbatch.js: GL contours with fill, jelly
+ * off). It faded over the outer 2.5 % of the radius inside it (smoothstep 0.95-1.0 of the squared
+ * distance): 5 px of blur at a radius of 200 px, 12 px at 500 px, and a hard edge under 40 px. The
+ * declarations and the discard of the ordinary cell part of the cell fragment shader run here
+ * along one axis (vec2 as a number, fwidth = world units per screen pixel). */
+{
+    /* the cell GLSL: inline in initWebGL, or the shared getter _lmGlslCell (the WebGL and PixiJS
+     * programs) whose vs / fs follow it */
+    const gat = src.indexOf('_lmGlslCell() {');
+    const tpl = (key: string): string => {
+        const a = gat >= 0 ? src.indexOf(key + ': `', gat) : src.indexOf('var cell' + (key === 'fs' ? 'Fs' : 'Vs') + 'Source = `');
+        return a < 0 ? '' : src.slice(a, src.indexOf('`', src.indexOf('`', a) + 1)).replace(/\s+/g, ' ');
+    };
+    const fs = tpl('fs');
+    const u = fs.indexOf('vec2 unitPos ='), sec = u < 0 ? '' : fs.slice(u, fs.indexOf('float bodyAlpha =', u));
+    check('cell shader: the ordinary cell part found', fs.length > 0 && sec.length > 0 && sec.indexOf('float edgeAlpha =') >= 0);
+    const decl: string[] = [];
+    sec.replace(/\b(?:float|vec2) (\w+) = ([^;]+);/g, (m, k, e) => { decl.push('var ' + k + ' = ' + e + ';'); return m; });
+    const disc = sec.indexOf('discard;'), cut = /if \( ([^{]+) \) \{ discard; \}/.exec(sec);
+    check('  its derivatives are taken before the discard (fwidth in uniform control flow)', disc > 0 && sec.indexOf('fwidth(') >= 0 && sec.lastIndexOf('fwidth(') < disc);
+    let edge: ((lw: number, r: number, px: number) => number) | null = null;
+    try {
+        edge = new Function('v_localWorld', 'v_radius', 'px',
+            'var length = Math.abs, max = Math.max, min = Math.min, dot = function (a, b) { return a * b; },' +
+            ' clamp = function (x, a, b) { return Math.min(Math.max(x, a), b); },' +
+            ' smoothstep = function (a, b, x) { var t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); },' +
+            ' fwidth = function () { return px; };\n' + decl.join('\n') + '\nreturn ' + (cut ? '(' + cut[1] + ') ? 0 : ' : '') + 'edgeAlpha;') as (lw: number, r: number, px: number) => number;
+    } catch (_e) { edge = null; }
+    check('  its declarations run', typeof edge === 'function');
+    /* screen radius rPx at one screen pixel = px world units; the cell radius in world units is 100 */
+    const band = (rPx: number) => {
+        const px = 100 / rPx, out = { band: 0, atEdge: 1, inside: 0, outside: 0 };
+        let lo = -1, hi = -1;
+        for (let s = 0; s <= (rPx + 2) * 20; s++) {
+            const a = edge!(s * px / 20, 100, px);
+            if (a > 0.002 && a < 0.998) { if (lo < 0) lo = s; hi = s; }
+        }
+        out.band = lo < 0 ? 0 : (hi - lo + 1) / 20;
+        out.atEdge = edge!(100, 100, px);
+        out.inside = edge!(100 - 0.5 * px, 100, px);
+        out.outside = edge!(100 + 0.55 * px, 100, px);
+        return out;
+    };
+    if (typeof edge === 'function') {
+        let r: Array<[number, ReturnType<typeof band>]> = [];
+        try { r = [8, 40, 200, 500, 2000].map((p) => [p, band(p)]); } catch (err) { console.log('     ' + err); }
+        check('  the edge fades over 0.5-1.05 screen px at a radius of 8 to 2000 px (body and skin alike)',
+            r.length === 5 && r.every(([, b]) => b.band >= 0.5 && b.band <= 1.05));
+        console.log('     fade width in screen px at radius 8/40/200/500/2000 px: ' + r.map(([, b]) => b.band).join(' / '));
+        check('  half covered at the radius, opaque half a pixel inside it, transparent past half a pixel outside it',
+            r.length === 5 && r.every(([, b]) => Math.abs(b.atEdge - 0.5) <= 0.01 && b.inside >= 0.999 && b.outside <= 0.001));
+    }
+    /* the outer half pixel is drawn: the quad of a filled body (contours off) reaches 1.5 px past its radius */
+    const vs = tpl('vs');
+    /* (the uniform set inline, or from the shared uniforms of the cell pass, U.contour) */
+    check('  the quad of an ordinary cell grows by u_contour.y, 1.5 px also with contours off',
+        /\(\s?1\.0 - isVirus\s?\) \* u_contour\.y/.test(vs) && (/gl\.uniform2f\(this\.u_cell_contour, _contourHW, _contourHW \+ 1\.5 \/ viewScale\);/.test(src) ||
+            (/U\.contour\[1\] = _contourHW \+ 1\.5 \/ viewScale;/.test(src) && /(?:gl\.uniform2f\(|this\._lmGlUniform2f\(gl, )this\.u_cell_contour, U\.contour\[0\], U\.contour\[1\]\);/.test(src))));
+}
+/* SE-2: the skin canvases (_lmSkinCircle: cacheSkin at 512 / graphics, cacheSkin2 at 64, cacheSkin3
+ * and the whole-picture ones) draw the picture scaled with imageSmoothingQuality 'high', as the
+ * WebGL upload's createImageBitmap resize; the default 'low' is plain bilinear (jagged past 2x) */
+{
+    const at = src.indexOf('_lmSkinCircle(depth) {');
+    let d = 0, j = src.indexOf('{', at), e = -1;
+    for (; at >= 0 && j < src.length; j++) {
+        if (src[j] === '{') d++;
+        else if (src[j] === '}' && --d === 0) { e = j + 1; break; }
+    }
+    check('_lmSkinCircle found', at >= 0 && e > at);
+    const log: Array<[string, unknown, unknown?]> = [];
+    const sctx = {
+        document: {
+            createElement: () => ({
+                getContext: () => new Proxy({ imageSmoothingQuality: 'low' } as Record<string, unknown>, {
+                    get: (t, k: string) => k in t ? t[k] : (...a: unknown[]) => log.push([k, t.imageSmoothingQuality, a[2]]),
+                    set: (t, k: string, v: unknown) => { t[k] = v; return true; }
+                })
+            })
+        }
+    };
+    vm.createContext(sctx);
+    let c: { width: number; height: number } | null = null;
+    try { c = vm.runInContext('({ ' + src.slice(at, e) + ' })._lmSkinCircle(128)', sctx) as { width: number; height: number } | null; } catch (err) { log.push(['error', String(err)]); }
+    const q = log.length ? log[log.length - 1][1] : '';
+    check('  a 128 px canvas cut to a circle, its context set to imageSmoothingQuality high before the picture is drawn',
+        !!c && c.width === 128 && c.height === 128 && log.some((l) => l[0] === 'arc' && l[2] === 64) && log.some((l) => l[0] === 'clip') && q === 'high', JSON.stringify(log));
+}
+secondFrame().catch((e) => { console.log('FAIL second frame: ' + (e && (e as Error).stack || e)); failed++; }).then(() => {
+    console.log(failed ? failed + ' check(s) failed' : 'all skin cache checks passed');
+    process.exit(failed ? 1 : 0);
+});
