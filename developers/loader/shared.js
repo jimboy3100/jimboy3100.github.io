@@ -206,17 +206,19 @@ function lmxMakeRelease(html, page) {
     return { format: LMX_CACHE_FORMAT, page: page, release: v ? v[1] : '', length: html.length, sum: lmxChecksum(html), time: Date.now(), html: html };
 }
 function lmxUsableRelease(r, page) {
-    return !!r && typeof r === 'object' && r.format === LMX_CACHE_FORMAT && r.page === page && lmxIsLegendHtml(r.html) &&
-        r.html.length === r.length && lmxChecksum(r.html) === r.sum;
+    var rec = r;
+    return !!rec && typeof rec === 'object' && rec.format === LMX_CACHE_FORMAT && rec.page === page && lmxIsLegendHtml(rec.html) &&
+        rec.html.length === rec.length && lmxChecksum(rec.html) === rec.sum;
 }
 var LMX_FAILED_RELEASE_KEY = 'lmx-failed-release';
 function lmxReleaseId(r) {
-    if (!r || typeof r !== 'object')
+    var rec = r;
+    if (!rec || typeof rec !== 'object')
         return null;
-    var sum = Number(r.sum), len = Number(r.length), fmt = Number(r.format);
-    if (!r.page || !isFinite(sum) || !isFinite(len) || !isFinite(fmt))
+    var sum = Number(rec.sum), len = Number(rec.length), fmt = Number(rec.format);
+    if (!rec.page || !isFinite(sum) || !isFinite(len) || !isFinite(fmt))
         return null;
-    return { format: fmt, page: String(r.page), sum: sum, length: len };
+    return { format: fmt, page: String(rec.page), sum: sum, length: len };
 }
 function lmxSameRelease(a, b) {
     var ia = lmxReleaseId(a), ib = lmxReleaseId(b);

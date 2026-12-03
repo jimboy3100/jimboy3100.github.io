@@ -198,18 +198,20 @@ function lmxMakeRelease(html: unknown, page: string): LmxRelease | null {
     var v = /\?v=(\d+(?:\.\d+)*)/.exec(html);
     return { format: LMX_CACHE_FORMAT, page: page, release: v ? v[1] : '', length: html.length, sum: lmxChecksum(html), time: Date.now(), html: html };
 }
-function lmxUsableRelease(r: LmxReleaseFields | null | undefined, page: string): boolean {
-    return !!r && typeof r === 'object' && r.format === LMX_CACHE_FORMAT && r.page === page && lmxIsLegendHtml(r.html) &&
-        r.html.length === r.length && lmxChecksum(r.html) === r.sum;
+function lmxUsableRelease(r: unknown, page: string): r is LmxRelease {
+    var rec = r as LmxReleaseFields | null | undefined;
+    return !!rec && typeof rec === 'object' && rec.format === LMX_CACHE_FORMAT && rec.page === page && lmxIsLegendHtml(rec.html) &&
+        rec.html.length === rec.length && lmxChecksum(rec.html) === rec.sum;
 }
 var LMX_FAILED_RELEASE_KEY = 'lmx-failed-release';
-function lmxReleaseId(r: LmxReleaseFields | null | undefined): LmxReleaseIdentity | null {
-    if (!r || typeof r !== 'object') return null;
-    var sum = Number(r.sum), len = Number(r.length), fmt = Number(r.format);
-    if (!r.page || !isFinite(sum) || !isFinite(len) || !isFinite(fmt)) return null;
-    return { format: fmt, page: String(r.page), sum: sum, length: len };
+function lmxReleaseId(r: unknown): LmxReleaseIdentity | null {
+    var rec = r as LmxReleaseFields | null | undefined;
+    if (!rec || typeof rec !== 'object') return null;
+    var sum = Number(rec.sum), len = Number(rec.length), fmt = Number(rec.format);
+    if (!rec.page || !isFinite(sum) || !isFinite(len) || !isFinite(fmt)) return null;
+    return { format: fmt, page: String(rec.page), sum: sum, length: len };
 }
-function lmxSameRelease(a: LmxReleaseFields | null | undefined, b: LmxReleaseFields | null | undefined): boolean {
+function lmxSameRelease(a: unknown, b: unknown): boolean {
     var ia = lmxReleaseId(a), ib = lmxReleaseId(b);
     return !!ia && !!ib && ia.format === ib.format && ia.page === ib.page && ia.sum === ib.sum && ia.length === ib.length;
 }
