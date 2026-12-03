@@ -968,6 +968,10 @@
     {
       "source": "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.ts",
       "output": "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.js"
+    },
+    {
+      "source": "developers/i18n/runtime.ts",
+      "output": "developers/i18n/runtime.js"
     }
   ]
 }

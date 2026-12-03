@@ -538,3 +538,5 @@ LMexpress/bots/agario-bots2/writer.ts text eol=lf
 LMexpress/bots/agario-bots2/writer.js text eol=lf
 developers/types/node-bots.d.ts text eol=lf
 developers/tsconfig.bots.json text eol=lf
+developers/i18n/runtime.ts text eol=lf
+developers/i18n/runtime.js text eol=lf

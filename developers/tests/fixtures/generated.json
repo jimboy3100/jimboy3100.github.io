@@ -340,7 +340,8 @@
         "LMexpress/addons/gamepad.user.js",
         "LMexpress/standby-server.js",
         "LMexpress/bots/botcore.js",
-        "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.js"
+        "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.js",
+        "developers/i18n/runtime.js"
       ],
       "inputs": [
         "LMexpress/engine/anti.ts",
@@ -609,7 +610,8 @@
         "LMexpress/vendor/fingerprintjs-3.4.1.min.js",
         "LMexpress/standby-server.ts",
         "LMexpress/bots/botcore.ts",
-        "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.ts"
+        "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.ts",
+        "developers/i18n/runtime.ts"
       ],
       "check": [
         "developers/tools/build-typescript.js",

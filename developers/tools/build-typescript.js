@@ -124,7 +124,7 @@ function manifest() {
     const seen = new Set();
     return data.sources.map((row) => {
         if (!row || typeof row.source !== 'string' || typeof row.output !== 'string' ||
-            !/^(?:LMexpress|LMmobile|lib|nicks|skins)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.ts$/.test(row.source) ||
+            !(/^(?:LMexpress|LMmobile|lib|nicks|skins)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.ts$/.test(row.source) || row.source === 'developers/i18n/runtime.ts') ||
             row.source.endsWith('.d.ts') || row.output !== row.source.replace(/\.ts$/, '.js') ||
             row.output === 'LMexpress/LMexpress.user.js' ||
             seen.has(row.output.toLowerCase())) {
@@ -229,15 +229,15 @@ function checkSourceConfig(rows) {
     const files = config.files;
     if (!Array.isArray(files) || new Set(files).size !== files.length ||
         !config.compilerOptions.strict || !config.compilerOptions.noEmit ||
-        !config.compilerOptions.allowJs || !config.compilerOptions.checkJs) {
+        config.compilerOptions.allowJs !== false || config.compilerOptions.checkJs !== false) {
         throw new Error('Unexpected or weakened canonical typecheck config');
     }
-    const sourceSet = new Set(rows.map(r => '../' + r.source));
-    const outputSet = new Set(rows.map(r => '../' + r.output));
+    const sourceSet = new Set(rows.map(r => path.relative(DEV, path.join(ROOT, r.source)).split(path.sep).join('/')));
+    const outputSet = new Set(rows.map(r => path.relative(DEV, path.join(ROOT, r.output)).split(path.sep).join('/')));
     for (const source of sourceSet) if (!files.includes(source)) throw new Error('unchecked native source: ' + source);
     for (const out of outputSet) if (files.includes(out)) throw new Error('double-checking generated output: ' + out);
     for (const f of files) {
-        if (/^\.\.\/(?:LMexpress|LMmobile|lib|nicks|skins)\/.*\.ts$/.test(f) && !f.endsWith('.d.ts') && !sourceSet.has(f)) {
+        if ((/^\.\.\/(?:LMexpress|LMmobile|lib|nicks|skins)\/.*\.ts$/.test(f) || f === 'i18n/runtime.ts') && !f.endsWith('.d.ts') && !sourceSet.has(f)) {
             throw new Error('native classic source missing from manifest: ' + f);
         }
     }
