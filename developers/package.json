@@ -6,9 +6,12 @@
   "scripts": {
     "typecheck": "node tools/typecheck.js",
     "build:ts": "node tools/build-typescript.js --write",
-    "check:ts-output": "node tools/build-typescript.js --check"
+    "check:ts-output": "node tools/build-typescript.js --check",
+    "build:node-ts": "node tools/build-node-typescript.js --write",
+    "check:node-ts-output": "node tools/build-node-typescript.js --check"
   },
   "devDependencies": {
+    "@types/node": "20.12.12",
     "typescript": "5.4.5"
   }
 }

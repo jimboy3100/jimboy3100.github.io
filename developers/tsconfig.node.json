@@ -1,0 +1,38 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "lib": [
+      "ES2020"
+    ],
+    "types": [
+      "node"
+    ],
+    "rootDir": ".",
+    "outDir": "node_modules/.cache/lm-node-emit",
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": false,
+    "allowJs": false,
+    "noEmitOnError": true,
+    "sourceMap": false,
+    "declaration": false,
+    "newLine": "lf",
+    "forceConsistentCasingInFileNames": true
+  },
+  "files": [
+    "loader/build.ts",
+    "loader-build.ts",
+    "i18n/lib.ts",
+    "i18n/extension.ts",
+    "skins/build-registry.ts",
+    "i18n/build.ts",
+    "i18n/add.ts",
+    "i18n/todo.ts",
+    "i18n/merge.ts"
+  ]
+}

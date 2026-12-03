@@ -570,6 +570,43 @@
         "--check"
       ],
       "fix": "edit the canonical .ts source, then run: node developers/tools/build-typescript.js --write"
+    },
+    {
+      "id": "native-typescript-node",
+      "outputs": [
+        "developers/loader/build.js",
+        "developers/loader-build.js",
+        "developers/i18n/lib.js",
+        "developers/i18n/extension.js",
+        "developers/skins/build-registry.js",
+        "developers/i18n/build.js",
+        "developers/i18n/add.js",
+        "developers/i18n/todo.js",
+        "developers/i18n/merge.js"
+      ],
+      "inputs": [
+        "developers/loader/build.ts",
+        "developers/loader-build.ts",
+        "developers/i18n/lib.ts",
+        "developers/i18n/extension.ts",
+        "developers/skins/build-registry.ts",
+        "developers/tsconfig.node.json",
+        "developers/package.json",
+        "developers/package-lock.json",
+        "developers/tools/build-node-typescript.js",
+        "developers/tools/build-typescript.js",
+        "developers/audit/inventory.js",
+        "developers/tests/fixtures/generated.json",
+        "developers/i18n/build.ts",
+        "developers/i18n/add.ts",
+        "developers/i18n/todo.ts",
+        "developers/i18n/merge.ts"
+      ],
+      "check": [
+        "developers/tools/build-node-typescript.js",
+        "--check"
+      ],
+      "fix": "edit native Node generator sources, then run node developers/tools/build-node-typescript.js --write"
     }
   ]
 }
