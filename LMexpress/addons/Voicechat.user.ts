@@ -1,0 +1,149 @@
+// ==UserScript==
+// @name         Agario Voice Chat Rooms
+// @namespace    Agar.io Voice, Camera, Text Chat Rooms per server (ip/token), per password/clanTag
+// @version      2.1
+// @description  Agar.io Chat Rooms (Voice, Camera, Text, Share Screen on talky.io) per server and password tag, for Vanilla and mods without a voice button. The same room as the Legend Mod voice button (Legend Mod has it already)
+// @homepage     https://jimboy3100.github.io
+// @author       Jimboy3100
+// @license      MIT
+// @icon         https://jimboy3100.github.io/LMexpress/assets/icons/CropedImage128.gif
+// @match        https://agar.io/*
+// @updateURL    https://jimboy3100.github.io/LMexpress/addons/Voicechat.user.js
+// @downloadURL  https://jimboy3100.github.io/LMexpress/addons/Voicechat.user.js
+// @run-at       document-start
+// @inject-into  page
+// @noframes
+// @grant        none
+// ==/UserScript==
+
+// Agario Voice Chat Rooms by Jimboy3100
+//Opens Voice, Camera, Text Chat Rooms per server (ip/token), per password/clanTag for ingame communication
+
+/*MIT License
+
+Copyright (c) [2017] [The Legend Mod]
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+// Start of script
+
+/* The room is the one the Legend Mod voice button opens (LMexpress/modules/boot/event-bindings.js,
+ * #VoiceBtn): talky.io/<server token> without a password tag, talky.io/lm-<32 hex of
+ * SHA-256(server token + "\n" + tag)> with one. On a Legend Mod page (agar.io/, agar.io/legendmod
+ * with Legend Mod installed, play.html) that button is there and this script adds nothing. */
+(function () {
+    'use strict';
+
+    /* the agar.io part of Legend Mod's server token (createServerToken in
+     * LMexpress/engine/core/app/app-skins.js, toLong/ranges/awsRegions in
+     * LMexpress/engine/core/boot/runtime-globals.js): only the regions that pack (indices 0-10) */
+    var REGIONS = ['us-east-1', 'sa-east-1', 'eu-west-2', 'eu-central-1', 'ap-northeast-1', 'ap-southeast-1',
+        'us-east-2', 'us-west-1', 'us-west-2', 'af-south-1', 'ap-east-1'];
+    var RANGES = [10, 255, 255, 255, 255];
+    function toLong(ip: number[]): number {
+        var result = 0;
+        for (var i = 0; i < ip.length; i++) {
+            var temp = 1;
+            for (var j = 0; j < i; j++) temp *= RANGES[j] + 2;
+            result += Math.floor((ip[i] / RANGES[i]) * (RANGES[i] + 1) + 0.5) * temp;
+        }
+        return result;
+    }
+    function serverToken(wsInput?: unknown): string {
+        var ws = String(wsInput || '');
+        var m = ws.match(/web-arenas-live-v25-0\.agario\.miniclippt\.com\/(.+)\/(\d+-\d+-\d+-\d+)/);
+        if (m) {
+            var r = REGIONS.indexOf(m[1]);
+            if (r >= 0) return toLong([r].concat(m[2].split('-').map(function (n) { return parseInt(n, 10); }))).toString(36).padStart(7, '0');
+            return 'wss://web-arenas-live-v25-0.agario.miniclippt.com/' + m[1] + '/' + m[2];
+        }
+        if (ws.indexOf('agario.miniclippt.com') > -1) return ws.split('/')[3];
+        m = ws.match(/live-arena-([\w\d]+(\.tech)?)\.agar\.io/);
+        if (m) return m[1];
+        m = ws.match(/livec-arena-([\w\d]+(\.tech)?)\.agar\.io\:[\w\d]+/);
+        if (m) return m[0];
+        return '';
+    }
+    /* the room name of a server token and password tag (Legend Mod's #VoiceBtn formula) */
+    function roomName(token?: unknown, tag?: unknown): Promise<string> {
+        var tokStr = String(token || ''), tagStr = String(tag || '');
+        if (tagStr === '' && /^[A-Za-z0-9._-]+$/.test(tokStr)) return Promise.resolve(tokStr); /* a plain token is the room; a whole server address is hashed */
+        var subtle = globalThis.crypto && globalThis.crypto.subtle;
+        if (!subtle || typeof TextEncoder !== 'function') return Promise.reject(new Error('no SHA-256 in this page'));
+        return subtle.digest('SHA-256', new TextEncoder().encode(tokStr + '\n' + tagStr)).then(function (buf) {
+            var hex = '', b = new Uint8Array(buf);
+            for (var i = 0; i < 16; i++) hex += ('0' + b[i].toString(16)).slice(-2);
+            return 'lm-' + hex;
+        });
+    }
+
+    if (typeof module === 'object' && module.exports) { module.exports = { serverToken: serverToken, roomName: roomName, REGIONS: REGIONS, RANGES: RANGES }; return; }
+    if (location.host !== 'agar.io') return;
+
+    /* the game server: the address of the last agar.io socket that sent something */
+    var lastWs = '';
+    var send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (this: WebSocket, data: string | ArrayBufferLike | Blob | ArrayBufferView): void {
+        var u = this.url;
+        if (u !== lastWs && /miniclippt\.com|agar\.io/.test(u)) lastWs = u;
+        return send.call(this, data);
+    };
+
+    function legendModPage(): boolean { return !!(window.legendmod || document.getElementById('server-token')); }
+
+    function openRoom(): void {
+        var tagEl = document.getElementById('clantag') as HTMLInputElement | null;
+        var token = serverToken(lastWs), tag = tagEl ? String(tagEl.value || '') : '';
+        if (tag === '' && /^[A-Za-z0-9._-]+$/.test(token)) { window.open('https://talky.io/' + token, '_blank'); return; }
+        /* opened now, in the click: a window opened after the hash would be a blocked popup */
+        var win = window.open('', '_blank');
+        roomName(token, tag).then(function (room) {
+            var url = 'https://talky.io/' + room;
+            if (win && !win.closed) { try { win.opener = null; } catch (e) { } win.location.href = url; }
+            else window.open(url, '_blank');
+        }, function (e: Error) { console.warn('[Voice Chat] ' + e.message); if (win) win.close(); });
+    }
+
+    /* agar.io's menu is drawn (and redrawn) by its own code: the button goes back after a redraw */
+    var timer = setInterval(function () {
+        if (legendModPage()) { clearInterval(timer); return; }
+        if (document.getElementById('VoiceBtn')) return;
+        var spectate = document.querySelector('.btn.btn-warning.btn-spectate') || document.querySelector('.btn-spectate');
+        if (!spectate || !document.head) return;
+        if (!document.getElementById('lm-voice-fa')) {
+            var css = document.createElement('link');
+            css.id = 'lm-voice-fa'; css.rel = 'stylesheet';
+            css.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css';
+            document.head.appendChild(css);
+        }
+        var btn = document.createElement('button');
+        btn.id = 'VoiceBtn'; btn.type = 'button';
+        btn.className = 'btn btn-warning btn-spectate';
+        btn.title = 'Open chat room';
+        btn.innerHTML = '<i class="fa fa-microphone"></i> Voice Chat';
+        btn.addEventListener('click', function (e) {
+            e.preventDefault(); e.stopPropagation();
+            openRoom();
+            btn.blur();
+        });
+        spectate.parentNode!.insertBefore(btn, spectate.nextSibling);
+    }, 1500);
+})();
+//End of Script
+declare var module: { exports: unknown } | undefined;

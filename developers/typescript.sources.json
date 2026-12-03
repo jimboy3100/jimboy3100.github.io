@@ -928,6 +928,34 @@
     {
       "source": "skins/skins.ts",
       "output": "skins/skins.js"
+    },
+    {
+      "source": "LMexpress/addons/BleedingMod.user.ts",
+      "output": "LMexpress/addons/BleedingMod.user.js"
+    },
+    {
+      "source": "LMexpress/addons/LMTiny.user.ts",
+      "output": "LMexpress/addons/LMTiny.user.js"
+    },
+    {
+      "source": "LMexpress/addons/LmAddonForDelta.user.ts",
+      "output": "LMexpress/addons/LmAddonForDelta.user.js"
+    },
+    {
+      "source": "LMexpress/addons/VidMod.user.ts",
+      "output": "LMexpress/addons/VidMod.user.js"
+    },
+    {
+      "source": "LMexpress/addons/Voicechat.user.ts",
+      "output": "LMexpress/addons/Voicechat.user.js"
+    },
+    {
+      "source": "LMexpress/addons/expanding-land.user.ts",
+      "output": "LMexpress/addons/expanding-land.user.js"
+    },
+    {
+      "source": "LMexpress/addons/gamepad.user.ts",
+      "output": "LMexpress/addons/gamepad.user.js"
     }
   ]
 }

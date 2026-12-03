@@ -330,7 +330,14 @@
         "nicks/nick-ui.js",
         "nicks/nicknamechars.js",
         "nicks/symbols.js",
-        "skins/skins.js"
+        "skins/skins.js",
+        "LMexpress/addons/BleedingMod.user.js",
+        "LMexpress/addons/LMTiny.user.js",
+        "LMexpress/addons/LmAddonForDelta.user.js",
+        "LMexpress/addons/VidMod.user.js",
+        "LMexpress/addons/Voicechat.user.js",
+        "LMexpress/addons/expanding-land.user.js",
+        "LMexpress/addons/gamepad.user.js"
       ],
       "inputs": [
         "LMexpress/engine/anti.ts",
@@ -588,7 +595,14 @@
         "nicks/nick-ui.ts",
         "nicks/nicknamechars.ts",
         "nicks/symbols.ts",
-        "skins/skins.ts"
+        "skins/skins.ts",
+        "LMexpress/addons/BleedingMod.user.ts",
+        "LMexpress/addons/LMTiny.user.ts",
+        "LMexpress/addons/LmAddonForDelta.user.ts",
+        "LMexpress/addons/VidMod.user.ts",
+        "LMexpress/addons/Voicechat.user.ts",
+        "LMexpress/addons/expanding-land.user.ts",
+        "LMexpress/addons/gamepad.user.ts"
       ],
       "check": [
         "developers/tools/build-typescript.js",

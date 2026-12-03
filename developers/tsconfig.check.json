@@ -255,6 +255,13 @@
     "../nicks/nick-ui.ts",
     "../nicks/nicknamechars.ts",
     "../nicks/symbols.ts",
-    "../skins/skins.ts"
+    "../skins/skins.ts",
+    "../LMexpress/addons/BleedingMod.user.ts",
+    "../LMexpress/addons/LMTiny.user.ts",
+    "../LMexpress/addons/LmAddonForDelta.user.ts",
+    "../LMexpress/addons/VidMod.user.ts",
+    "../LMexpress/addons/Voicechat.user.ts",
+    "../LMexpress/addons/expanding-land.user.ts",
+    "../LMexpress/addons/gamepad.user.ts"
   ]
 }
