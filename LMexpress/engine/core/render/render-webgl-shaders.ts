@@ -63,6 +63,7 @@
                 if (sp.texture !== tex) sp.texture = tex;
             } catch (e) { return null; }
             if (tile) Ly.tileN++; else Ly.spriteN++;
+            sp.visible = true;
             return sp;
         },
         /* The textures of the pictures _lmPixiFxSprite drew (big pictures, patterns: one each, about

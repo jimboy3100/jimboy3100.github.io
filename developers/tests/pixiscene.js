@@ -3041,6 +3041,213 @@ b = adopted();
     check('cell CPU: preflight/fixed batch abort without prefix retains previously uploaded prefix',
         D._lmAbortCellBatch(entries)===-1&&D._glJellyIdxCells===1);
 }
+/* PX-B26-B31: live-cell ordered suffix composition, shared budget, COW pin & barriers */
+{
+    const ast = require('./lib/source-ast.js'), ts = ast.loadCompiler();
+    const txtCtorSrc = ast.functionSource(ts, ast.sourceAst(ts, R('LMexpress/engine/core/world/cell-model.js'), 'cell-model.js'), 'irenderfromagario');
+    const ab = adopted(), D = ab.D, P = D._lmPixi, pg = ab.pg, win = pg.win, ctx = pg.ctx;
+    ctx.Path2D = class {
+        constructor() { this.ops = []; }
+        moveTo(x, y) { this.ops.push(['m', x, y]); }
+        lineTo(x, y) { this.ops.push(['l', x, y]); }
+        arc(x, y, r) { this.ops.push(['a', x, y, r]); }
+        closePath() { this.ops.push(['c']); }
+    };
+    const mkMock2d = () => ({
+        ogarioCtx: false,
+        font: '700 16px Ubuntu',
+        globalAlpha: 1,
+        lineWidth: 1,
+        lineCap: 'butt',
+        lineJoin: 'miter',
+        miterLimit: 10,
+        strokeStyle: '#000',
+        fillStyle: '#fff',
+        shadowBlur: 0,
+        shadowColor: 'rgba(0,0,0,0)',
+        shadowOffsetX: 0,
+        shadowOffsetY: 0,
+        globalCompositeOperation: 'source-over',
+        filter: 'none',
+        imageSmoothingEnabled: true,
+        imageSmoothingQuality: 'low',
+        saves: 0, fills: 0, strokes: 0, draws: 0,
+        _m: { a: 1, b: 0, c: 0, d: 1, e: 400, f: 300 },
+        getLineDash() { return []; },
+        getTransform() { return Object.assign({}, this._m); },
+        setTransform(a, b, c, d, e, f) {
+            this._m = typeof a === 'object' && a !== null
+                ? { a: a.a, b: a.b, c: a.c, d: a.d, e: a.e, f: a.f }
+                : { a, b, c, d, e, f };
+        },
+        scale() {},
+        measureText(t) { return { width: String(t || '').length * 6 }; },
+        strokeText() {},
+        fillText() {},
+        save() { this.saves++; },
+        restore() {},
+        beginPath() {},
+        closePath() {},
+        fill() { this.fills++; },
+        stroke() { this.strokes++; },
+        drawImage() { this.draws++; },
+        getImageData() { return { data: new Uint8ClampedArray(4) }; }
+    });
+    let failCowCtx = false;
+    const origCreateElement = ctx.document.createElement;
+    ctx.document.createElement = function (tag) {
+        const node = origCreateElement(tag);
+        if (String(tag).toLowerCase() === 'canvas') {
+            node.getContext = function () { return failCowCtx ? null : mkMock2d(); };
+        }
+        return node;
+    };
+    win.lmLabelFamily = ctx.lmLabelFamily = (f) => f || 'Ubuntu';
+    ctx.drawRender = D;
+    win.LM_DPR = 1;
+    vm.runInContext(
+        txtCtorSrc + '\nwindow._lmMergeDescriptors(window.drawRender, {' +
+        method(R('LMexpress/engine/core/render/render-webgl-text.js'), '_lmMkClean').replace(/,\s*$/, '') +
+        '});',
+        ctx
+    );
+    win.PIXI = {
+        defaultFilterVert: 'fixture',
+        GlProgram: class { constructor() {} destroy() {} },
+        UniformGroup: class { constructor(spec) { this.uniforms = Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, v.value])); } update() {} },
+        Filter: class { constructor(o) { Object.assign(this, o); } destroy() {} },
+        AlphaFilter: class { constructor(o) { Object.assign(this, o); } destroy() {} },
+        Rectangle: class { constructor(x, y, w, h) { this.x = x; this.y = y; this.width = w; this.height = h; } },
+        ImageSource: class { constructor(o) { Object.assign(this, o); this.style = {}; } update() {} destroy() { this.destroyed = true; } },
+        Texture: class { constructor(o) { this.source = o.source; } destroy() { this.destroyed = true; } },
+        Sprite: class { constructor(t) { this.texture = t; this.visible = true; this.parent = null; } destroy() { this.destroyed = true; } },
+        TilingSprite: class { constructor(o) { this.texture = o.texture; this.visible = true; } destroy() { this.destroyed = true; } },
+        Graphics: class {
+            constructor() { this.visible = true; this.parent = null; this.ops = []; }
+            clear() { this.ops.length = 0; }
+            circle(x, y, r) { this.ops.push(['circle', x, y, r]); }
+            moveTo(x, y) { this.ops.push(['moveTo', x, y]); }
+            lineTo(x, y) { this.ops.push(['lineTo', x, y]); }
+            closePath() { this.ops.push(['closePath']); }
+            fill() { this.ops.push(['fill']); }
+            stroke() { this.ops.push(['stroke']); }
+            destroy() { this.destroyed = true; }
+        }
+    };
+    win.legendmod = ctx.LM = { _isReplay: false, isLegendWorld: false };
+    Object.assign(ctx.defaultmapsettings, { jellyPhisycs: false, virusGlow: false, customSkins: true, mbRingsP1: true, mbRingsP2: false, noNames: false, showMass: false });
+    P.fxOk = true;
+    P.renderer = { render() {}, resize() {} };
+    P.canvas = { width: 800, height: 600 };
+    D.canvasWidth = 800; D.canvasHeight = 600; D.dpr = 1;
+    D._lmPxO = { px: 1, slotN: 1 };
+    P.frameN = 10; D._glSkinFrame = 10;
+    const layer3 = { c: { removeChildren() {} }, sprites: [], tiles: [], spriteN: 0, tileN: 0, virusGraphics: [], virusGraphicN: 0 };
+    P.fx = [null, null, null, layer3];
+    const anchor = { visible: true, parent: null, x: 0, y: 0, width: 0, height: 0, alpha: 1 };
+    P.textPool = {
+        children: [anchor], _lmPxN: 1,
+        addChildAt(ch, idx) { if (ch.parent && ch.parent.removeChild) ch.parent.removeChild(ch); ch.parent = this; this.children.splice(idx, 0, ch); },
+        removeChild(ch) { const k = this.children.indexOf(ch); if (k >= 0) this.children.splice(k, 1); ch.parent = null; }
+    };
+    anchor.parent = P.textPool;
+
+    // 1. Shared budget publication + polySlots exhaustion gate
+    D._lmPixiPublishRemovedEffectBudget({ n: 2, glows: 1, glowPixels: 1000, pixels: 50000 }, 20000, 2, 20000);
+    const b26 = D._lmPixiFrameEffectBudget();
+    const budgetOk = !!b26 && b26.n === 2 && b26.glows === 3 && b26.glowPixels === 1000 && b26.pixels === 70000 && b26.polySlots === 2 && b26.polyPixels === 20000;
+    b26.polySlots = 8;
+    const stSh = { a: 1, b: 0, c: 0, d: 1, e: 400, f: 300, globalAlpha: 1, shadowBlur: 15, shadowColor: 'rgba(0,0,0,0.5)', shadowOffsetX: 4, shadowOffsetY: 4, globalCompositeOperation: 'source-over', filter: 'none', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', miterLimit: 10, imageSmoothingEnabled: true, imageSmoothingQuality: 'low' };
+    const overSlotReject = !D._lmPixiPlanOpShadow({ kind: 'band', x: 0, y: 0, r: 60, width: 0, color: '#112233', rgba: [0.06, 0.13, 0.2, 1], state: stSh }, 1, 1, b26).valid;
+    b26.polySlots = 0; b26.n = 0; b26.glows = 0; b26.pixels = 0; b26.polyPixels = 0;
+
+    // 2. Real irenderfromagario drawTxt COW pin + context-failure preservation
+    const rt = new ctx.irenderfromagario();
+    rt.setTxt('COWLabel');
+    const c0 = rt.drawTxt();
+    const firstDrawn = c0 && c0._lmDrawn === 1;
+    D._lmPixiPinRaster(c0);
+    rt.setTxt('COWUpdated');
+    const c1 = rt.drawTxt();
+    const cowRotatedOk = c1 && c1 !== c0 && c0._lmDrawn === 1 && c1._lmDrawn === 1 && rt.txtCtx.ogarioCtx === true;
+    D._lmPixiPinRaster(c1);
+    rt.setTxt('COWFail');
+    const keepCtx = rt.txtCtx;
+    failCowCtx = true;
+    let cowThrew = false;
+    try { rt.drawTxt(); } catch (e) { cowThrew = /Pinned raster COW 2D context unavailable/.test(String(e)); }
+    failCowCtx = false;
+    const cowFailPreserveOk = cowThrew && rt.txtCanvas === c1 && rt.txtCtx === keepCtx;
+
+    // 3. Full 7-op ordered journal commit + placeholder hide + zero slot upload in _lmPixiSlotsSync
+    const fakeCtx = mkMock2d();
+    const slotSrc = { updates: 0, update() { this.updates++; } };
+    const S = { used: true, lastF: 10, paintF: 10, bodyAcquireF: 10, nativeBodyF: 0, sprite: anchor, ctx: fakeCtx, src: slotSrc, canvas: {}, cw: 200, ch: 200, ox: 0, oy: 0, scale: 1 };
+    P.slots = [S];
+    const cell = { id: 1, x: 0, y: 0, size: 80, _lmPxSlotF: 10, _lmPxSlotK: 0, targetNick: 'Live7', points: [] };
+    const mkPic = (w, h, circle) => ({ width: w, height: h, naturalWidth: w, naturalHeight: h, src: 'data:image/png;base64,' + w + 'x' + h + (circle ? 'c' : ''), _lmDrawn: 1, _lmCircle: !!circle, getContext() { return null; } });
+    const bodyPic = mkPic(256, 256, false);
+    D.cellsColored = { '#ff4400': bodyPic };
+    const tBand = D._lmPixiSuffixBand(cell, fakeCtx, 0, 0, 90, '#112233');
+    const tBody = D._lmPixiSuffixBody(cell, fakeCtx, bodyPic, 0, 0, 80, '#ff4400', true);
+    const tSkin = D._lmPixiSuffixSkin(cell, fakeCtx, mkPic(128, 128, true), -80, -80, 160, 160);
+    const tRing = D._lmPixiSuffixRing(cell, fakeCtx, 0, 0, 80, { color: '#00ff88', width: 4 });
+    const tNick = D._lmPixiSuffixLabel(cell, fakeCtx, 'nick', mkPic(80, 24, false), -40, -12, 80, 24);
+    const tMass = D._lmPixiSuffixLabel(cell, fakeCtx, 'mass', mkPic(60, 20, false), -30, 14, 60, 20);
+    const tChat = D._lmPixiSuffixLabel(cell, fakeCtx, 'chat', mkPic(90, 22, false), -45, -36, 90, 22);
+    const opsOk = tBand && tBody && tSkin && tRing && tNick && tMass && tChat;
+    D._lmPixiSuffixFinish(cell);
+    const nativeHideOk = opsOk && S.nativeBodyF === 10 && anchor.visible === false && P.textPool._lmPxN === 8 && P.liveSuffixJournal.size === 0;
+    D._lmPixiSlotsSync(P);
+    const zeroUploadOk = slotSrc.updates === 0 && !P.linkFail;
+
+    // 4. Jelly snapshot simple radial proof + barrier replay with Path2D preservation + native fill commit
+    ctx.defaultmapsettings.jellyPhisycs = true;
+    D._jellyFrameId = 77;
+    P.frameN = 11; D._glSkinFrame = 11; cell._lmPxSlotF = 11;
+    P.textPool.children = [anchor]; P.textPool._lmPxN = 1; anchor.parent = P.textPool;
+    layer3.spriteN = 0; layer3.tileN = 0; layer3.virusGraphicN = 0;
+    S.used = true; S.lastF = 11; S.paintF = 11; S.bodyAcquireF = 11; S.nativeBodyF = 0; anchor.visible = true;
+    cell.points = [];
+    cell._lmJp = new Float64Array(24 * 3);
+    for (let k = 0; k < 24; k++) {
+        const ang = (k / 24) * Math.PI * 2;
+        const px = Math.cos(ang) * 70, py = Math.sin(ang) * 70;
+        cell.points.push({ x: px, y: py });
+        cell._lmJp[k * 3] = px; cell._lmJp[k * 3 + 1] = py; cell._lmJp[k * 3 + 2] = 70;
+    }
+    cell._lmJa = cell.points; cell._lmJn = 24; cell._jellyFrameId = 77;
+    const radialOk = !!D._lmPixiJellySnapshot(cell);
+    const badPts = [{ x: 20, y: 0 }, { x: 10, y: 20 }, { x: 15, y: -5 }, { x: -20, y: 0 }];
+    const badJp = new Float64Array(4 * 3);
+    badPts.forEach((pt, idx) => { badJp[idx * 3] = pt.x; badJp[idx * 3 + 1] = pt.y; badJp[idx * 3 + 2] = 20; });
+    const badCell = { x: 0, y: 0, points: badPts, _lmJp: badJp, _lmJa: badPts, _lmJn: 4, _jellyFrameId: 77 };
+    const crossedRejectOk = D._lmPixiJellySnapshot(badCell) === null;
+    fakeCtx.fills = 0; fakeCtx.strokes = 0; fakeCtx.draws = 0;
+    const jJelly = D._lmPixiSuffixJelly(cell, fakeCtx, 8, '#ffffff', true, true);
+    const jNick = D._lmPixiSuffixLabel(cell, fakeCtx, 'nick', mkPic(80, 24, false), -40, -12, 80, 24);
+    const jPrefixOk = jJelly && jNick;
+    D._lmPixiSuffixBarrier(cell);
+    D._lmPixiSuffixFinish(cell);
+    const barrierReplayOk = jPrefixOk && anchor.visible === true && S.nativeBodyF !== 11 && fakeCtx.strokes === 1 && fakeCtx.draws === 1;
+    D._lmPixiSlotsSync(P);
+    const fallbackUploadOk = slotSrc.updates === 1 && !P.linkFail;
+    P.frameN = 12; D._glSkinFrame = 12; cell._lmPxSlotF = 12;
+    P.textPool.children = [anchor]; P.textPool._lmPxN = 1; anchor.parent = P.textPool;
+    layer3.spriteN = 0; layer3.tileN = 0; layer3.virusGraphicN = 0;
+    S.used = true; S.lastF = 12; S.paintF = 12; S.bodyAcquireF = 12; S.nativeBodyF = 0; anchor.visible = true;
+    const j2Jelly = D._lmPixiSuffixJelly(cell, fakeCtx, 0, '#ff5500', false, true);
+    const j2Ring = D._lmPixiSuffixRing(cell, fakeCtx, 0, 0, 70, { color: '#00ff88', width: 4 });
+    const jellyNativeOk = j2Jelly && j2Ring;
+    D._lmPixiSuffixFinish(cell);
+    const jellyCommitOk = jellyNativeOk && S.nativeBodyF === 12 && anchor.visible === false;
+    D._lmPixiSlotsSync(P);
+    const jellyZeroUploadOk = slotSrc.updates === 1 && !P.linkFail;
+    ctx.document.createElement = origCreateElement;
+    check('PX-B26-B31: budget publication, COW raster pins, 7-op ordered suffix commit, zero slot upload, jelly radial check, and barrier Path2D replay',
+        budgetOk && overSlotReject && firstDrawn && cowRotatedOk && cowFailPreserveOk && nativeHideOk && zeroUploadOk && radialOk && crossedRejectOk && barrierReplayOk && fallbackUploadOk && jellyCommitOk && jellyZeroUploadOk,
+        JSON.stringify({ budgetOk, overSlotReject, firstDrawn, cowRotatedOk, cowFailPreserveOk, nativeHideOk, zeroUploadOk, radialOk, crossedRejectOk, barrierReplayOk, jJelly, jNick, strokes: fakeCtx.strokes, draws: fakeCtx.draws, fallbackUploadOk, jellyCommitOk, j2Jelly, j2Ring, pxN: P.textPool._lmPxN, nativeBodyF: S.nativeBodyF, jellyZeroUploadOk, linkFail: P.linkFail || '' }));
+}
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e && e.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
     process.exit(failed ? 1 : 0);

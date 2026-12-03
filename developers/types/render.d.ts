@@ -460,7 +460,7 @@ interface LmTextMemo {
 type LmMarkSource = (HTMLImageElement | (HTMLCanvasElement & { naturalWidth?: undefined; naturalHeight?: undefined; src?: undefined; crossOrigin?: undefined })) & {
     currentSrc?: string | undefined; readyState?: number | undefined; videoWidth?: number | undefined; videoHeight?: number | undefined; complete?: boolean | undefined;
     _lmDrawn?: number; _lmMkKey?: string; _lmMkId?: number; _lmMkV?: number; _lmMkU?: string; _lmMkW?: number; _lmMkH?: number;
-    _lmCl?: boolean; _lmClV?: number; _lmClU?: string; _lmClW?: number; _lmClH?: number; _failed?: boolean;
+    _lmCl?: boolean; _lmClV?: number; _lmClU?: string; _lmClW?: number; _lmClH?: number; _lmCircle?: boolean; _failed?: boolean;
 };
 /* one label / mark texture: its own texture (tex) or a slot of the label atlas */
 interface LmTextEntry {
@@ -875,7 +875,8 @@ interface LmPixiSlotSprite extends LmPixiWorldNode {
 interface LmPixiRasterSlot {
     canvas: HTMLCanvasElement | null; ctx: LmPixiSlotContext | null; src: LmPixiSlotSource | null;
     sprite: LmPixiSlotSprite | null; cw: number; ch: number; uw: number; uh: number;
-    lastF?: number; paintF?: number; lowFrame?: number; used?: boolean; ox?: number; oy?: number;
+    lastF?: number; paintF?: number; lowFrame?: number; bodyAcquireF?: number; nativeBodyF?: number;
+    used?: boolean; ox?: number; oy?: number;
 }
 interface LmPixiReplayFilter { antialias: 'inherit'; matrix: number[] }
 interface LmPixiReplayArea { width: number; height: number }
@@ -953,6 +954,76 @@ interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     ordSegs?: LmPixiBodyRuns[]; ordJSegs?: LmPixiJellyRuns[];
     replayF?: LmPixiReplayFilter; replayArea?: LmPixiReplayArea;
     slots?: LmPixiRasterSlot[]; slotBytes?: number; mbRing?: { mesh: LmPixiWorldNode };
+    liveEffectBudget?: LmLiveEffectBudget | null;
+    liveRasterPins?: WeakSet<object>;
+    liveRasterPinFrame?: number;
+    liveSuffixQuarantine?: Set<LmPixiWorldNode>;
+    liveSuffixJournal?: Map<LmPixiRasterSlot, LmLiveSuffixTx> | null;
+}
+/* B26-B31: live-cell ordered suffix composition, COW raster pins and budget publication. */
+interface LmLiveEffectBudget {
+    frame: number; glows: number; glowPixels: number; n: number; pixels: number; polySlots: number; polyPixels: number;
+}
+type LmLiveSuffixKind = 'band' | 'body' | 'contour' | 'jelly' | 'skin' | 'ring' | 'nick' | 'mass' | 'chat';
+interface LmLiveSuffixState {
+    a: number; b: number; c: number; d: number; e: number; f: number;
+    globalAlpha: number;
+    shadowBlur: number; shadowColor: string; shadowOffsetX: number; shadowOffsetY: number;
+    globalCompositeOperation: GlobalCompositeOperation; filter: string;
+    lineWidth: number; lineCap: CanvasLineCap; lineJoin: CanvasLineJoin; miterLimit: number;
+    imageSmoothingEnabled: boolean; imageSmoothingQuality: ImageSmoothingQuality;
+}
+interface LmLiveSuffixPicture {
+    kind: 'body' | 'skin' | 'nick' | 'mass' | 'chat';
+    img: LmFxPicture;
+    x: number; y: number; w: number; h: number;
+    sourceW: number; sourceH: number; revision: number | undefined; sourceURL: string;
+    state: LmLiveSuffixState;
+}
+interface LmLiveSuffixCircle {
+    kind: 'band' | 'contour' | 'ring';
+    x: number; y: number; r: number; width: number;
+    color: string; rgba: number[];
+    ringCopy?: LmMbRing;
+    state: LmLiveSuffixState;
+}
+interface LmLiveSuffixJelly {
+    kind: 'jelly';
+    isContour: boolean;
+    width: number; color: string; rgba: number[];
+    pts: Float64Array; count: number; minEdgeDist: number; maxR: number;
+    state: LmLiveSuffixState;
+}
+type LmLiveSuffixOp = LmLiveSuffixPicture | LmLiveSuffixCircle | LmLiveSuffixJelly;
+interface LmLiveRectPlacement {
+    x: number; y: number; w: number; h: number; dpr: number; px: number;
+}
+interface LmLivePoolContainer extends LmPixiWorldContainer {
+    children: LmPixiWorldNode[];
+    _lmPxN?: number;
+    addChildAt(child: LmPixiWorldNode, index: number): LmPixiWorldNode;
+    removeChild(child: LmPixiWorldNode): LmPixiWorldNode;
+}
+interface LmLiveTailTarget {
+    P: LmPixiCellState;
+    S: LmPixiRasterSlot;
+    layer: LmFxDrawLayer;
+    pool: LmLivePoolContainer;
+    budget: LmLiveEffectBudget;
+    frame: number;
+    W: number; H: number; dpr: number; px: number;
+    anchor: LmPixiWorldNode;
+    beforeN: number;
+    committed: LmPixiWorldNode[];
+}
+interface LmLiveSuffixTx {
+    cell: LmCell;
+    S: LmPixiRasterSlot;
+    frame: number;
+    ops: LmLiveSuffixOp[];
+    lastOrder: number;
+    bailed: boolean;
+    pins: object[];
 }
 /* Initialization/retirement views model the actual nullable ownership
  * boundary. Draw modules retain their narrower built-resource views. */
@@ -1711,6 +1782,36 @@ interface DrawRender {
     _lmPixiReplayMatrix(): number[] | null; _lmPixiReplay(P: LmPixiCellState): void;
     _lmPixiSlotBounds(c: LmCell, P: LmPixiCellState, O: LmPixiOrderedState, out: Float64Array): boolean;
     _lmPixiSlotShouldResize(S: LmPixiRasterSlot, bw: number, bh: number, nw: number, nh: number, f: number, prevBytes: number): boolean;
+    _lmPixiFrameEffectBudget(): LmLiveEffectBudget | null;
+    _lmPixiPublishRemovedEffectBudget(specialBudget: LmFxEffectBudget | null, polygonPixels: number, polySlots?: number, polyPixels?: number): void;
+    _lmPixiIsRasterPinned(src: object | null | undefined): boolean;
+    _lmPixiPinRaster(src: object): boolean;
+    _lmPixiUnpinRaster(src: object): void;
+    _lmPixiCowCanvas(src: LmTxtCanvas | null | undefined): { canvas: LmTxtCanvas; ctx: LmLabelTextContext } | null;
+    _lmPixiLiveRectPlacement(P: LmPixiCellState, S: LmPixiRasterSlot, style: CanvasRenderingContext2D, wx: number, wy: number, ww: number, wh: number): LmLiveRectPlacement | null;
+    _lmPixiLiveSkinPlacement(P: LmPixiCellState, S: LmPixiRasterSlot, style: CanvasRenderingContext2D, x: number, y: number, r: number): boolean;
+    _lmPixiJellySnapshot(cell: LmCell): { pts: Float64Array; count: number; minEdgeDist: number; maxR: number } | null;
+    _lmPixiSuffixState(style: CanvasRenderingContext2D): LmLiveSuffixState;
+    _lmPixiSuffixHasBody(tx: LmLiveSuffixTx): boolean;
+    _lmPixiSuffixTarget(cell: LmCell, style: CanvasRenderingContext2D, allowShadow: boolean, allowJelly: boolean): { tx: LmLiveSuffixTx; target: LmLiveTailTarget } | null;
+    _lmPixiSuffixRecord(tx: LmLiveSuffixTx, order: number, op: LmLiveSuffixOp): boolean;
+    _lmPixiLiveSourceValid(op: LmLiveSuffixPicture): boolean;
+    _lmPixiLiveTailBorrowable(P: LmPixiCellState, pool: LmLivePoolContainer, node: LmPixiWorldNode | null | undefined): boolean;
+    _lmPixiLiveTailInsert(t: LmLiveTailTarget, nodes: LmPixiWorldNode[], configure: () => void): 'committed' | 'failed';
+    _lmPixiLiveBodyCommit(t: LmLiveTailTarget, op: LmLiveSuffixPicture, shadowPlan: LmPolygonShadowPlan | null): boolean;
+    _lmPixiLivePictureCommit(t: LmLiveTailTarget, op: LmLiveSuffixPicture): boolean;
+    _lmPixiLiveCircleCommit(t: LmLiveTailTarget, x: number, y: number, r: number, width: number, rgba: number[], st: LmLiveSuffixState, isFill: boolean, shadowPlan: LmPolygonShadowPlan | null, jelly?: LmLiveSuffixJelly): boolean;
+    _lmPixiPlanOpShadow(op: LmLiveSuffixOp, px: number, dpr: number, budget: LmLiveEffectBudget): { has: boolean; valid: boolean; plan: LmPolygonShadowPlan | null };
+    _lmPixiSuffixReplay(tx: LmLiveSuffixTx): void;
+    _lmPixiSuffixBarrier(cell: LmCell): void;
+    _lmPixiSuffixFinish(cell: LmCell): void;
+    _lmPixiSuffixBand(cell: LmCell, style: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): boolean;
+    _lmPixiSuffixBody(cell: LmCell, style: CanvasRenderingContext2D, img: LmFxPicture, x: number, y: number, r: number, color: string, eligible: boolean): boolean;
+    _lmPixiSuffixContour(cell: LmCell, style: CanvasRenderingContext2D, x: number, y: number, r: number, width: number, color: string, eligible: boolean): boolean;
+    _lmPixiSuffixJelly(cell: LmCell, style: CanvasRenderingContext2D, width: number, color: string, isContour: boolean, eligible: boolean): boolean;
+    _lmPixiSuffixSkin(cell: LmCell, style: CanvasRenderingContext2D, img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
+    _lmPixiSuffixRing(cell: LmCell, style: CanvasRenderingContext2D, x: number, y: number, r: number, ring: LmMbRing): boolean;
+    _lmPixiSuffixLabel(cell: LmCell, style: CanvasRenderingContext2D, kind: 'nick' | 'mass' | 'chat', img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
     _lmPixiSlotAdd(c: LmCell): void; _lmPixiSlotsSync(P: LmPixiCellState): void;
     _lmPxStride: Record<LmPixiFxKind, number>;
     _lmPixiFxMesh(P: LmPixiFxBatchState, kind: LmPixiFxKind, depth: boolean): LmPixiFxBatch;

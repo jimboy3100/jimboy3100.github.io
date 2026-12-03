@@ -259,9 +259,16 @@ and is removed.
   by PixiJS in the cell order of Cell.draw: shadow (a soft disc), body, ring, labels and marks of a
   cell before the next. The same instances (`_lmCellPack`, the text pass) go in runs, a new run only
   where a body or shadow reaches something of an earlier cell of the run (`_lmPixiOrdAdd`). A cell
-  Cell.draw draws over the cells (labels on the overlay: an effect the label pass cannot draw, a cell
+  `Cell.draw` draws over the cells (labels on the overlay: an effect the label pass cannot draw, a cell
   outside the GPU view, a "Player 1 & 2" glow) gets a 2D canvas of its own in its place
   (`_lmPixiSlotAdd`; renderFrame's cell loop hands it to Cell.draw, `_lmFgFor` moves it to its box).
+  Per-cell live suffix composition (B26-B31 in `render-pixi-cells.ts` and `cell-model.ts`) journals
+  ordered circular bodies, opponent bands, cell contours, verified radial live dynamic jelly
+  fill/contour, circular cached skins, MB rings, and nick/mass/chat labels right after the
+  slot placeholder in `textPool` while sharing the per-frame effect budget (`_lmPixiPublishRemovedEffectBudget`),
+  enforcing COW label canvas pins (`_lmPixiPinRaster`/`_lmPixiCowCanvas`), skipping redundant
+  slot canvas uploads (`nativeBodyF === frame`), and rolling back / replaying on unsupported
+  operations (`_lmPixiSuffixBarrier`).
   The replay colour filter is a colour matrix on the cell layers (its texture antialiased as the
   canvas). Jelly too: its runs are ranges of the jelly index lists (`cell._lmJellyI`,
   `_lmPixiOrdJSeg`), its bands start a new run where a later body reaches them, its shadow is a soft

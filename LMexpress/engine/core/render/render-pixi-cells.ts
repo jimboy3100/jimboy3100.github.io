@@ -732,6 +732,8 @@
             }
             S.lastF = f;
             S.paintF = -1;
+            S.bodyAcquireF = -1;
+            S.nativeBodyF = -1;
             S.uw = bw;
             S.uh = bh;
             var ctx = S.ctx as LmPixiSlotContext;
@@ -760,11 +762,19 @@
             if (!P || !O || !O.t || c._lmPxSlotF !== f || !P.slots) return null;
             var S = P.slots[c._lmPxSlotK];
             if (!S || !S.ctx || !S.src || !S.sprite || !S.used || S.lastF !== f) return null;
+            var frame = P.frameN || 0;
+            if (S.nativeBodyF === frame || (P.liveSuffixJournal && P.liveSuffixJournal.has(S))) {
+                P.linkFail = 'Pixi ordered slot reused after native suffix';
+                return null;
+            }
             var t = O.t, x = S.ctx;
             if (S.paintF !== f) {
                 x.setTransform(1, 0, 0, 1, 0, 0);
                 x.clearRect(0, 0, S.cw, S.ch);
                 S.paintF = f;
+                S.bodyAcquireF = frame;
+            } else {
+                S.bodyAcquireF = -1;
             }
             x.setTransform(t.a, t.b, t.c, t.d, t.e - S.ox!, t.f - S.oy!);
             x.globalAlpha = 1;
@@ -794,7 +804,17 @@
         /* before presenting: only acquired slot canvases drawn in this frame are uploaded; the last
          * slots, not used for 300 frames (or 60 under pressure), are let go */
         _lmPixiSlotsSync(P) {
-            var sl = P.slots, f = this._glSkinFrame;
+            var sl = P.slots, f = this._glSkinFrame, frame = P.frameN || 0;
+            if (P.liveSuffixJournal && P.liveSuffixJournal.size > 0) {
+                var openJournal = false;
+                P.liveSuffixJournal.forEach(function (tx) { if (tx && !tx.bailed && tx.ops.length > 0) openJournal = true; });
+                P.liveSuffixJournal.clear();
+                if (openJournal) {
+                    P.linkFail = 'unfinalized live suffix journal before sync';
+                    return;
+                }
+            }
+            if (P.liveSuffixQuarantine) P.liveSuffixQuarantine.clear();
             if (!sl) return;
             var bytes = 0;
             for (var k = 0; k < sl.length; k++) {
@@ -804,7 +824,11 @@
                 if (!S.used) continue;
                 S.used = false;
                 if (S.lastF === f && S.paintF === f) {
-                    if (S.src) S.src.update();
+                    if (S.nativeBodyF === frame) {
+                        if (S.sprite && S.sprite.visible) S.sprite.visible = false;
+                    } else if (S.src) {
+                        S.src.update();
+                    }
                 } else if (S.sprite) {
                     S.sprite.visible = false;
                 }
@@ -826,11 +850,15 @@
             if (!P) return;
             try { if (P.textPool && typeof this._lmPxRestart === 'function') this._lmPxRestart(P, P.textPool); } catch (e0) { }
             try {
+                if (P.liveSuffixJournal) P.liveSuffixJournal.clear();
+                if (P.liveSuffixQuarantine) P.liveSuffixQuarantine.clear();
                 if (P.slots) {
                     for (var k = 0; k < P.slots.length; k++) {
                         if (P.slots[k]) {
                             P.slots[k].used = false;
                             P.slots[k].paintF = -1;
+                            P.slots[k].bodyAcquireF = -1;
+                            P.slots[k].nativeBodyF = -1;
                             if (P.slots[k].sprite) P.slots[k].sprite!.visible = false;
                         }
                     }
@@ -944,6 +972,846 @@
             if (ord) this._lmPixiReplay(P);
             if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - t0);
             return true;
+        },
+
+        /* B26-B31: Ordered live-cell suffix composition, shared effect budgets, COW raster pins,
+         * ordinary body/band/contour composition, and verified live dynamic jelly fill/contour. */
+        _lmPixiFrameEffectBudget(): LmLiveEffectBudget | null {
+            var P = this._lmPixi as LmPixiCellState | null | undefined;
+            if (!P) return null;
+            var frame = P.frameN || 0;
+            var b = P.liveEffectBudget;
+            if (!b || b.frame !== frame) {
+                b = P.liveEffectBudget = { frame: frame, glows: 0, glowPixels: 0, n: 0, pixels: 0, polySlots: 0, polyPixels: 0 };
+            }
+            return b;
+        },
+        _lmPixiPublishRemovedEffectBudget(specialBudget: LmFxEffectBudget | null, polygonPixels: number, polySlots?: number, polyPixels?: number): void {
+            var b = this._lmPixiFrameEffectBudget();
+            if (!b) return;
+            var sPx = specialBudget ? (specialBudget.pixels || 0) : polygonPixels;
+            b.n = Math.max(b.n, specialBudget ? (specialBudget.n || 0) : 0);
+            b.glows = Math.max(b.glows, (specialBudget && specialBudget.glows) || 0) + (polySlots || 0);
+            b.glowPixels = Math.max(b.glowPixels, (specialBudget && specialBudget.glowPixels) || 0);
+            b.pixels = Math.max(b.pixels, sPx + (polyPixels || 0));
+            b.polySlots = Math.max(b.polySlots, polySlots || 0);
+            b.polyPixels = Math.max(b.polyPixels, polyPixels || 0);
+        },
+        _lmPixiIsRasterPinned(src: object | null | undefined): boolean {
+            var P = this._lmPixi as LmPixiCellState | null | undefined;
+            if (!src || !P || !P.liveRasterPins || P.liveRasterPinFrame !== (P.frameN || 0)) return false;
+            return P.liveRasterPins.has(src);
+        },
+        _lmPixiPinRaster(src: object): boolean {
+            var P = this._lmPixi as LmPixiCellState | null | undefined;
+            if (!src || !P) return false;
+            var f = P.frameN || 0;
+            if (!P.liveRasterPins || P.liveRasterPinFrame !== f) {
+                P.liveRasterPins = new WeakSet<object>();
+                P.liveRasterPinFrame = f;
+            }
+            if (P.liveRasterPins.has(src)) return false;
+            P.liveRasterPins.add(src);
+            return true;
+        },
+        _lmPixiUnpinRaster(src: object): void {
+            var P = this._lmPixi as LmPixiCellState | null | undefined;
+            if (!src || !P || !P.liveRasterPins || P.liveRasterPinFrame !== (P.frameN || 0)) return;
+            P.liveRasterPins.delete(src);
+        },
+        _lmPixiCowCanvas(src: LmTxtCanvas | null | undefined): { canvas: LmTxtCanvas; ctx: LmLabelTextContext } | null {
+            if (!src || !this._lmPixiIsRasterPinned(src)) return null;
+            var canvas = document.createElement('canvas') as LmTxtCanvas;
+            var ctx = canvas.getContext('2d') as LmLabelTextContext | null;
+            if (!ctx) throw new Error('Pinned raster COW 2D context unavailable');
+            ctx.ogarioCtx = true;
+            return { canvas: canvas, ctx: ctx };
+        },
+        _lmPixiLiveRectPlacement(P: LmPixiCellState, S: LmPixiRasterSlot, style: CanvasRenderingContext2D, wx: number, wy: number, ww: number, wh: number): LmLiveRectPlacement | null {
+            if (!Number.isFinite(wx) || !Number.isFinite(wy) || !Number.isFinite(ww) || !Number.isFinite(wh) || !(ww > 0 && wh > 0)) return null;
+            var W = P.canvas && P.canvas.width, H = P.canvas && P.canvas.height;
+            var cw = this.canvasWidth || W, ch = this.canvasHeight || H;
+            if (!(W > 0 && H > 0 && cw > 0 && ch > 0)) return null;
+            var dpr = W / cw, ydpr = H / ch;
+            if (!(dpr >= 0.5 && dpr <= 3 && ydpr >= 0.5 && ydpr <= 3 && Math.abs(dpr - ydpr) <= 1e-3)) return null;
+            var m = style.getTransform();
+            if (!m || !Number.isFinite(m.a) || !Number.isFinite(m.b) || !Number.isFinite(m.c) ||
+                !Number.isFinite(m.d) || !Number.isFinite(m.e) || !Number.isFinite(m.f)) return null;
+            if (Math.abs(m.b) > 1e-4 || Math.abs(m.c) > 1e-4 || !(m.a > 0) || Math.abs(m.a - m.d) > 1e-3 * Math.max(1, m.a)) return null;
+            var px = m.a;
+            var cssX = (px * wx + m.e + (S.ox || 0)) / dpr;
+            var cssY = (m.d * wy + m.f + (S.oy || 0)) / dpr;
+            var cssW = (ww * px) / dpr;
+            var cssH = (wh * m.d) / dpr;
+            if (!Number.isFinite(cssX) || !Number.isFinite(cssY) || !(cssW > 0 && cssH > 0) || !Number.isFinite(cssW) || !Number.isFinite(cssH)) return null;
+            return { x: cssX, y: cssY, w: cssW, h: cssH, dpr: dpr, px: px };
+        },
+        _lmPixiLiveSkinPlacement(P: LmPixiCellState, S: LmPixiRasterSlot, style: CanvasRenderingContext2D, x: number, y: number, r: number): boolean {
+            return Number.isFinite(r) && r > 0 && !!this._lmPixiLiveRectPlacement(P, S, style, x - r, y - r, 2 * r, 2 * r);
+        },
+        _lmPixiJellySnapshot(cell: LmCell): { pts: Float64Array; count: number; minEdgeDist: number; maxR: number } | null {
+            var pts = cell.points, n = pts ? pts.length : 0, packed = cell._lmJp;
+            if (!pts || n < 3 || n > 128 || !packed || cell._lmJa !== pts || cell._lmJn !== n ||
+                packed.length < n * 3 || cell._jellyFrameId !== this._jellyFrameId || typeof Path2D !== 'function') return null;
+            var cx = cell.x, cy = cell.y;
+            if (!Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+            var snap = new Float64Array(n * 2);
+            var maxR = 0, minEdgeDist = Infinity, sign = 0, crossings = 0;
+            for (var i = 0; i < n; i++) {
+                var vx = packed[i * 3], vy = packed[i * 3 + 1];
+                if (!Number.isFinite(vx) || !Number.isFinite(vy)) return null;
+                var dx = vx - cx, dy = vy - cy, r = Math.hypot(dx, dy);
+                if (!Number.isFinite(r) || r < 12 || r > 256) return null;
+                if (r > maxR) maxR = r;
+                snap[i * 2] = vx;
+                snap[i * 2 + 1] = vy;
+            }
+            for (var i = 0; i < n; i++) {
+                var j = (i + 1) % n;
+                var ax = snap[i * 2] - cx, ay = snap[i * 2 + 1] - cy;
+                var bx = snap[j * 2] - cx, by = snap[j * 2 + 1] - cy;
+                var cross = ax * by - ay * bx;
+                var normSq = (ax * ax + ay * ay) * (bx * bx + by * by);
+                if (!Number.isFinite(cross) || cross === 0 || !(cross * cross > 1e-10 * normSq)) return null;
+                var s = cross > 0 ? 1 : -1;
+                if (sign === 0) sign = s;
+                else if (s !== sign) return null;
+                var edgeLen = Math.hypot(bx - ax, by - ay);
+                if (!(edgeLen > 0) || !Number.isFinite(edgeLen)) return null;
+                var dist = Math.abs(cross) / edgeLen;
+                if (dist < 12 || !Number.isFinite(dist)) return null;
+                if (dist < minEdgeDist) minEdgeDist = dist;
+                if ((ay > 0) !== (by > 0)) {
+                    var xInt = ax - ay * (bx - ax) / (by - ay);
+                    if (xInt > 0) crossings++;
+                }
+            }
+            if (crossings !== 1) return null;
+            return { pts: snap, count: n, minEdgeDist: minEdgeDist, maxR: maxR };
+        },
+        _lmPixiSuffixState(style: CanvasRenderingContext2D): LmLiveSuffixState {
+            var m = style.getTransform();
+            return {
+                a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f,
+                globalAlpha: style.globalAlpha,
+                shadowBlur: style.shadowBlur, shadowColor: style.shadowColor,
+                shadowOffsetX: style.shadowOffsetX, shadowOffsetY: style.shadowOffsetY,
+                globalCompositeOperation: style.globalCompositeOperation, filter: style.filter,
+                lineWidth: style.lineWidth, lineCap: style.lineCap, lineJoin: style.lineJoin, miterLimit: style.miterLimit,
+                imageSmoothingEnabled: style.imageSmoothingEnabled,
+                imageSmoothingQuality: style.imageSmoothingQuality
+            };
+        },
+        _lmPixiSuffixHasBody(tx: LmLiveSuffixTx): boolean {
+            if (!tx || !tx.ops.length) return false;
+            var k = tx.ops[tx.ops[0].kind === 'band' ? 1 : 0];
+            return !!k && (k.kind === 'body' || k.kind === 'contour' || k.kind === 'jelly');
+        },
+        _lmPixiSuffixTarget(cell: LmCell, style: CanvasRenderingContext2D, allowShadow: boolean, allowJelly: boolean): { tx: LmLiveSuffixTx; target: LmLiveTailTarget } | null {
+            var P = this._lmPixi as LmPixiCellState | null | undefined, O = this._lmPxO, LM = window.legendmod;
+            var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
+            if (!P || !P.fxOk || !P.renderer || !P.canvas || !P.textPool || !O || !LM || !this._lmPixiActive()) return null;
+            if (LM._isReplay || LM.isLegendWorld || cell.removed || !ms) return null;
+            if (cell.targetNick && cell.targetNick.indexOf('The Dying Light') !== -1) return null;
+            var fxList = P.fx as LmFxDrawLayer[] | null | undefined;
+            var layer = fxList && fxList[3];
+            if (!layer || !layer.c) return null;
+            var f = this._glSkinFrame;
+            if (cell._lmPxSlotF !== f || !P.slots) return null;
+            var S = P.slots[cell._lmPxSlotK];
+            if (!S || (S.ctx as unknown) !== style || !S.src || !S.sprite || !S.used || S.lastF !== f || S.paintF !== f) return null;
+            if (style.globalCompositeOperation !== 'source-over' || (style.filter && style.filter !== 'none')) return null;
+            if (!Number.isFinite(style.globalAlpha) || !(style.globalAlpha > 0)) return null;
+            if (!allowShadow && (style.shadowOffsetX || style.shadowOffsetY)) return null;
+            var journal = P.liveSuffixJournal || (P.liveSuffixJournal = new Map<LmPixiRasterSlot, LmLiveSuffixTx>());
+            var tx = journal.get(S);
+            var frame = P.frameN || 0;
+            if (tx && (tx.bailed || tx.cell !== cell || tx.frame !== frame)) return null;
+            var hasJellyOp = !!(tx && tx.ops.length > 0 && tx.ops[0].kind === 'jelly');
+            if (ms.jellyPhisycs && !allowJelly && !hasJellyOp) return null;
+            var budget = this._lmPixiFrameEffectBudget();
+            if (!budget) return null;
+            var pool = P.textPool as unknown as LmLivePoolContainer;
+            var cw = this.canvasWidth || P.canvas.width, ch = this.canvasHeight || P.canvas.height;
+            if (!(cw > 0 && ch > 0 && P.canvas.width > 0 && P.canvas.height > 0)) return null;
+            if (!tx) {
+                tx = { cell: cell, S: S, frame: frame, ops: [], lastOrder: -1, bailed: false, pins: [] };
+                journal.set(S, tx);
+            }
+            return {
+                tx: tx,
+                target: {
+                    P: P, S: S, layer: layer, pool: pool, budget: budget, frame: frame,
+                    W: P.canvas.width, H: P.canvas.height, dpr: P.canvas.width / cw, px: O.px || 1,
+                    anchor: S.sprite, beforeN: pool._lmPxN || 0, committed: []
+                }
+            };
+        },
+        _lmPixiSuffixRecord(tx: LmLiveSuffixTx, order: number, op: LmLiveSuffixOp): boolean {
+            if (tx.bailed || order <= tx.lastOrder || tx.ops.length >= 7) return false;
+            tx.lastOrder = order;
+            tx.ops.push(op);
+            return true;
+        },
+        _lmPixiLiveSourceValid(op: LmLiveSuffixPicture): boolean {
+            var img = op.img;
+            if (!img || img._failed || img.readyState !== undefined) return false;
+            var w = img.naturalWidth || img.width || 0, h = img.naturalHeight || img.height || 0;
+            if (w !== op.sourceW || h !== op.sourceH || !(w > 0 && h > 0)) return false;
+            if ((img.currentSrc || img.src || '') !== op.sourceURL) return false;
+            if (img._lmDrawn !== op.revision || !this._lmMkClean(img)) return false;
+            return true;
+        },
+        _lmPixiLiveTailBorrowable(P: LmPixiCellState, pool: LmLivePoolContainer, node: LmPixiWorldNode | null | undefined): boolean {
+            if (!node) return true;
+            if ((node as LmPixiDestroyable).destroyed) return false;
+            if (P.liveSuffixQuarantine && P.liveSuffixQuarantine.has(node)) return false;
+            var activeN = pool._lmPxN || 0, ch = pool.children;
+            for (var i = 0; i < activeN && i < ch.length; i++) if (ch[i] === node) return false;
+            return true;
+        },
+        _lmPixiLiveTailInsert(t: LmLiveTailTarget, nodes: LmPixiWorldNode[], configure: () => void): 'committed' | 'failed' {
+            var pool = t.pool, ch = pool.children, activeN = pool._lmPxN || 0;
+            if (!nodes.length) return 'failed';
+            for (var i = 0; i < nodes.length; i++) {
+                var nd = nodes[i];
+                if (!nd || (nd as LmPixiDestroyable).destroyed || !this._lmPixiLiveTailBorrowable(t.P, pool, nd)) return 'failed';
+                for (var j = 0; j < i; j++) if (nodes[j] === nd) return 'failed';
+            }
+            var anchorIdx = ch.indexOf(t.anchor);
+            if (anchorIdx < 0 || anchorIdx >= activeN) return 'failed';
+            var inserted: LmPixiWorldNode[] = [];
+            try {
+                for (var i = 0; i < nodes.length; i++) {
+                    var node = nodes[i];
+                    if ((node as { parent?: unknown }).parent) {
+                        var par = (node as { parent: { removeChild(n: LmPixiWorldNode): void } }).parent;
+                        par.removeChild(node);
+                    }
+                    node.visible = false;
+                }
+                configure();
+                for (var i = 0; i < nodes.length; i++) {
+                    var n2 = nodes[i];
+                    pool.addChildAt(n2, anchorIdx + 1 + i);
+                    inserted.push(n2);
+                }
+                pool._lmPxN = (pool._lmPxN || 0) + nodes.length;
+                for (var i = 0; i < nodes.length; i++) {
+                    nodes[i].visible = true;
+                    if (!nodes[i].visible || (nodes[i] as { parent?: unknown }).parent !== pool) {
+                        throw new Error('live suffix node visibility/parent mismatch');
+                    }
+                }
+                for (var i = 0; i < nodes.length; i++) t.committed.push(nodes[i]);
+                t.anchor = nodes[nodes.length - 1];
+                return 'committed';
+            } catch (e) {
+                for (var r = inserted.length - 1; r >= 0; r--) {
+                    var rem = inserted[r];
+                    try { rem.visible = false; } catch (ev) { }
+                    try {
+                        if ((rem as { parent?: unknown }).parent === pool) {
+                            pool.removeChild(rem);
+                            pool._lmPxN = Math.max(0, (pool._lmPxN || 0) - 1);
+                        }
+                    } catch (er) {
+                        (t.P.liveSuffixQuarantine || (t.P.liveSuffixQuarantine = new Set<LmPixiWorldNode>())).add(rem);
+                        t.P.linkFail = 'live suffix node remove failed';
+                    }
+                }
+                return 'failed';
+            }
+        },
+        _lmPixiLiveBodyCommit(t: LmLiveTailTarget, op: LmLiveSuffixPicture, shadowPlan: LmPolygonShadowPlan | null): boolean {
+            var { P, S, layer, budget } = t, st = op.state;
+            if (op.kind !== 'body' || !this._lmPixiLiveSourceValid(op) ||
+                !st.imageSmoothingEnabled || st.imageSmoothingQuality !== 'low') return false;
+            var oldT = S.ctx!.getTransform();
+            S.ctx!.setTransform(st.a, st.b, st.c, st.d, st.e, st.f);
+            var pos = this._lmPixiLiveRectPlacement(P, S, S.ctx! as unknown as CanvasRenderingContext2D, op.x, op.y, op.w, op.h);
+            S.ctx!.setTransform(oldT);
+            if (!pos) return false;
+            var cost = Math.ceil(pos.w * pos.dpr) * Math.ceil(pos.h * pos.dpr);
+            if (!Number.isFinite(cost) || cost <= 0 || budget.n >= 64 || budget.pixels + cost > 4194304) return false;
+            var before = layer.spriteN;
+            if (!this._lmPixiLiveTailBorrowable(P, t.pool, layer.sprites[before] as unknown as LmPixiWorldNode)) return false;
+            var ok = false;
+            try {
+                if (shadowPlan) {
+                    if (!this._lmPixiLiveTailBorrowable(P, t.pool, layer.sprites[before + 1] as unknown as LmPixiWorldNode)) return false;
+                    var shMark = this._lmPixiPolygonShadowMark(P);
+                    var shSlot = this._lmPixiShadowSlotReserve();
+                    if (!shSlot) return false;
+                    var shSp = this._lmPixiRemovedReserve(layer, op.img);
+                    var bodySp = this._lmPixiRemovedReserve(layer, op.img);
+                    if (!shSp || !bodySp || shSp === bodySp || shSp.destroyed || bodySp.destroyed) {
+                        this._lmPixiPolygonShadowRollback(P, shMark);
+                        return false;
+                    }
+                    if (this._lmPixiLiveTailInsert(t, [shSp as unknown as LmPixiWorldNode, bodySp as unknown as LmPixiWorldNode], function () {
+                        var ox = shadowPlan.spec.ox / shadowPlan.dpr, oy = shadowPlan.spec.oy / shadowPlan.dpr;
+                        shSlot!.h.filter.resolution = shadowPlan.dpr;
+                        shSlot!.h.filter.padding = shadowPlan.pad;
+                        shSlot!.h.uniforms.uniforms.uKernel.set([shadowPlan.sigma, shadowPlan.rad]);
+                        shSlot!.h.uniforms.update();
+                        shSlot!.v.filter.resolution = shadowPlan.dpr;
+                        shSlot!.v.filter.padding = 0;
+                        shSlot!.v.uniforms.uniforms.uKernel.set([shadowPlan.sigma, shadowPlan.rad]);
+                        shSlot!.v.uniforms.uniforms.uGlowColor.set(shadowPlan.spec.color);
+                        shSlot!.v.uniforms.update();
+                        shSp!.x = pos!.x + ox; shSp!.y = pos!.y + oy;
+                        shSp!.width = pos!.w; shSp!.height = pos!.h;
+                        shSp!.alpha = st.globalAlpha;
+                        shSp!.filters = shSlot!.filters;
+                        bodySp!.x = pos!.x; bodySp!.y = pos!.y;
+                        bodySp!.width = pos!.w; bodySp!.height = pos!.h;
+                        bodySp!.alpha = st.globalAlpha;
+                        bodySp!.filters = null;
+                    }) !== 'committed') {
+                        this._lmPixiPolygonShadowRollback(P, shMark);
+                        return false;
+                    }
+                    (layer.removedFiltered || (layer.removedFiltered = [])).push(shSp);
+                    budget.n += 2;
+                    budget.glows++;
+                    budget.polySlots++;
+                    budget.polyPixels += shadowPlan.cost;
+                    budget.pixels += cost + shadowPlan.cost;
+                } else {
+                    var sp = this._lmPixiRemovedReserve(layer, op.img);
+                    if (!sp || sp.destroyed) return false;
+                    if (this._lmPixiLiveTailInsert(t, [sp as unknown as LmPixiWorldNode], function () {
+                        sp!.x = pos!.x; sp!.y = pos!.y; sp!.width = pos!.w; sp!.height = pos!.h;
+                        sp!.alpha = st.globalAlpha; sp!.filters = null;
+                    }) !== 'committed') return false;
+                    budget.n++;
+                    budget.pixels += cost;
+                }
+                ok = true;
+                return true;
+            } finally {
+                if (!ok && t.pool._lmPxN === t.beforeN) layer.spriteN = before;
+            }
+        },
+        _lmPixiLivePictureCommit(t: LmLiveTailTarget, op: LmLiveSuffixPicture): boolean {
+            var { P, S, layer, budget } = t, st = op.state;
+            if (!this._lmPixiLiveSourceValid(op)) return false;
+            var oldT = S.ctx!.getTransform();
+            S.ctx!.setTransform(st.a, st.b, st.c, st.d, st.e, st.f);
+            var pos = this._lmPixiLiveRectPlacement(P, S, S.ctx! as unknown as CanvasRenderingContext2D, op.x, op.y, op.w, op.h);
+            S.ctx!.setTransform(oldT);
+            if (!pos) return false;
+            var pw = Math.ceil(pos.w * pos.dpr), ph = Math.ceil(pos.h * pos.dpr), cost = pw * ph;
+            if (!Number.isFinite(cost) || cost <= 0 || budget.n >= 64 || budget.pixels + cost > 4194304) return false;
+            var hasBlur = st.shadowBlur > 0;
+            var glowColor = hasBlur ? this._lmPixiRgba(st.shadowColor) : null;
+            var wantGlow = !!(hasBlur && glowColor && glowColor[3] > 0);
+            if (hasBlur && (!wantGlow || st.shadowBlur !== 40 || st.shadowOffsetX || st.shadowOffsetY || pw > 1024 || ph > 1024)) return false;
+            var before = layer.spriteN;
+            if (!this._lmPixiLiveTailBorrowable(P, t.pool, layer.sprites[before] as unknown as LmPixiWorldNode)) return false;
+            var ok = false;
+            try {
+                if (wantGlow) {
+                    if (!this._lmPixiLiveTailBorrowable(P, t.pool, layer.sprites[before + 1] as unknown as LmPixiWorldNode)) return false;
+                    var glow = this._lmPixiRemovedGlowReserve(layer, op.img, pos.w, pos.h, glowColor!, budget, pos.px);
+                    var sp = this._lmPixiRemovedReserve(layer, op.img);
+                    if (!glow || !sp || glow.sp === sp || glow.sp.destroyed || sp.destroyed) return false;
+                    if (this._lmPixiLiveTailInsert(t, [glow.sp as unknown as LmPixiWorldNode, sp as unknown as LmPixiWorldNode], function () {
+                        glow!.sp.x = pos!.x; glow!.sp.y = pos!.y; glow!.sp.width = pos!.w; glow!.sp.height = pos!.h;
+                        glow!.sp.alpha = st.globalAlpha; glow!.sp.filters = glow!.filters;
+                        sp!.x = pos!.x; sp!.y = pos!.y; sp!.width = pos!.w; sp!.height = pos!.h;
+                        sp!.alpha = st.globalAlpha; sp!.filters = null;
+                    }) !== 'committed') return false;
+                    (layer.removedFiltered || (layer.removedFiltered = [])).push(glow.sp);
+                    budget.n += 2;
+                    budget.pixels += cost;
+                } else {
+                    var sp2 = this._lmPixiRemovedReserve(layer, op.img);
+                    if (!sp2 || sp2.destroyed) return false;
+                    if (this._lmPixiLiveTailInsert(t, [sp2 as unknown as LmPixiWorldNode], function () {
+                        sp2!.x = pos!.x; sp2!.y = pos!.y; sp2!.width = pos!.w; sp2!.height = pos!.h;
+                        sp2!.alpha = st.globalAlpha; sp2!.filters = null;
+                    }) !== 'committed') return false;
+                    budget.n++;
+                    budget.pixels += cost;
+                }
+                ok = true;
+                return true;
+            } finally {
+                if (!ok && t.pool._lmPxN === t.beforeN) layer.spriteN = before;
+            }
+        },
+        _lmPixiLiveCircleCommit(t: LmLiveTailTarget, x: number, y: number, r: number, width: number, rgba: number[], st: LmLiveSuffixState, isFill: boolean, shadowPlan: LmPolygonShadowPlan | null, jelly?: LmLiveSuffixJelly): boolean {
+            var { P, S, layer, budget } = t, cw = this.canvasWidth || P.canvas.width, ch = this.canvasHeight || P.canvas.height;
+            var dpr = P.canvas.width / cw, ydpr = P.canvas.height / ch;
+            if (!(dpr >= 0.5 && dpr <= 3 && ydpr >= 0.5 && ydpr <= 3 && Math.abs(dpr - ydpr) <= 1e-3)) return false;
+            if (Math.abs(st.b) > 1e-4 || Math.abs(st.c) > 1e-4 || !(st.a > 0) || Math.abs(st.a - st.d) > 1e-3 * Math.max(1, st.a)) return false;
+            var effAlpha = rgba[3] * st.globalAlpha;
+            if (!(effAlpha > 0 && Number.isFinite(effAlpha))) return true;
+            var px = st.a, scale = px / dpr;
+            var left = (st.e + (S.ox || 0)) / dpr, top = (st.f + (S.oy || 0)) / dpr;
+            var outerWorld = jelly ? jelly.maxR + (isFill ? 0 : width * 5) : r + (isFill ? 0 : width * 0.5);
+            var physD = Math.ceil(2 * outerWorld * px + 4 * dpr);
+            var unionCost = 2 * physD * physD;
+            var addPolyPx = shadowPlan ? shadowPlan.cost + unionCost : unionCost;
+            if (budget.pixels + addPolyPx > 4194304) return false;
+            if (shadowPlan && (budget.glows >= 8 || budget.polySlots >= 8 || budget.polyPixels + addPolyPx > 1048576)) return false;
+            var gBefore = layer.virusGraphicN || 0, shMark = this._lmPixiPolygonShadowMark(P);
+            var shG: LmFxGraphic | null = null, shSlot: LmPolygonShadowSlot | null = null, g: LmFxGraphic | null = null;
+            var ok = false;
+            try {
+                g = this._lmPixiRemovedGraphic(layer, true);
+                if (!g || !g._lmVirusAlpha || !g._lmVirusFilters || !g.filterArea) return false;
+                if (!this._lmPixiLiveTailBorrowable(P, t.pool, g as unknown as LmPixiWorldNode)) return false;
+                var nodes: LmPixiWorldNode[] = [g as unknown as LmPixiWorldNode];
+                if (shadowPlan) {
+                    shSlot = this._lmPixiShadowSlotReserve();
+                    shG = this._lmPixiRemovedGraphic(layer, false);
+                    if (!shSlot || !shG) return false;
+                    if (!shG.filterArea) shG.filterArea = new (window.PIXI as LmPixiResourceApi).Rectangle(0, 0, 1, 1);
+                    if (!this._lmPixiLiveTailBorrowable(P, t.pool, shG as unknown as LmPixiWorldNode)) return false;
+                    nodes = [shG as unknown as LmPixiWorldNode, g as unknown as LmPixiWorldNode];
+                }
+                var rgbInt = (Math.round(rgba[0] * 255) << 16) | (Math.round(rgba[1] * 255) << 8) | Math.round(rgba[2] * 255);
+                var cssW = width * scale;
+                var res = this._lmPixiLiveTailInsert(t, nodes, function () {
+                    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+                    var build = function (target: LmFxGraphic, ox: number, oy: number) {
+                        target.clear();
+                        if (jelly) {
+                            var pts = jelly.pts, cnt = jelly.count;
+                            var p0x = left + pts[0] * scale + ox, p0y = top + pts[1] * scale + oy;
+                            minX = maxX = p0x; minY = maxY = p0y;
+                            target.moveTo(p0x, p0y);
+                            for (var i = 1; i < cnt; i++) {
+                                var pxv = left + pts[i * 2] * scale + ox, pyv = top + pts[i * 2 + 1] * scale + oy;
+                                if (pxv < minX) minX = pxv; if (pxv > maxX) maxX = pxv;
+                                if (pyv < minY) minY = pyv; if (pyv > maxY) maxY = pyv;
+                                target.lineTo(pxv, pyv);
+                            }
+                            target.closePath();
+                        } else {
+                            var cxv = left + x * scale + ox, cyv = top + y * scale + oy, cr = r * scale;
+                            minX = cxv - cr; maxX = cxv + cr; minY = cyv - cr; maxY = cyv + cr;
+                            target.circle(cxv, cyv, cr);
+                        }
+                    };
+                    var areaPad = isFill ? 2 : cssW * 5 + 2;
+                    if (shadowPlan && shG && shSlot) {
+                        var sox = shadowPlan.spec.ox / shadowPlan.dpr, soy = shadowPlan.spec.oy / shadowPlan.dpr;
+                        build(shG, sox, soy);
+                        var sa = shG.filterArea!;
+                        sa.x = Math.floor(minX - areaPad); sa.y = Math.floor(minY - areaPad);
+                        sa.width = Math.max(1, Math.ceil(maxX + areaPad) - sa.x);
+                        sa.height = Math.max(1, Math.ceil(maxY + areaPad) - sa.y);
+                        shSlot.h.filter.resolution = shadowPlan.dpr;
+                        shSlot.h.filter.padding = shadowPlan.pad;
+                        shSlot.h.uniforms.uniforms.uKernel.set([shadowPlan.sigma, shadowPlan.rad]);
+                        shSlot.h.uniforms.update();
+                        shSlot.v.filter.resolution = shadowPlan.dpr;
+                        shSlot.v.filter.padding = 0;
+                        shSlot.v.uniforms.uniforms.uKernel.set([shadowPlan.sigma, shadowPlan.rad]);
+                        var sc = shadowPlan.spec.color;
+                        shSlot.v.uniforms.uniforms.uGlowColor.set([sc[0], sc[1], sc[2], sc[3] * effAlpha]);
+                        shSlot.v.uniforms.update();
+                        shG.filters = shSlot.filters;
+                        if (isFill) shG.fill({ color: 0xffffff, alpha: 1 });
+                        else shG.stroke({ color: 0xffffff, alpha: 1, width: cssW, alignment: 0.5, join: 'miter', cap: 'butt', miterLimit: 10 });
+                    }
+                    build(g!, 0, 0);
+                    var ga = g!.filterArea!;
+                    ga.x = Math.floor(minX - areaPad); ga.y = Math.floor(minY - areaPad);
+                    ga.width = Math.max(1, Math.ceil(maxX + areaPad) - ga.x);
+                    ga.height = Math.max(1, Math.ceil(maxY + areaPad) - ga.y);
+                    g!._lmVirusAlpha!.alpha = effAlpha;
+                    g!.filters = g!._lmVirusFilters!;
+                    if (isFill) g!.fill({ color: rgbInt, alpha: 1 });
+                    else g!.stroke({ color: rgbInt, alpha: 1, width: cssW, alignment: 0.5, join: 'miter', cap: 'butt', miterLimit: 10 });
+                });
+                if (res !== 'committed') return false;
+                var rf = layer.removedFiltered || (layer.removedFiltered = []);
+                if (shG) rf.push(shG);
+                rf.push(g);
+                budget.pixels += addPolyPx;
+                if (shadowPlan) {
+                    budget.glows++;
+                    budget.polySlots++;
+                    budget.polyPixels += addPolyPx;
+                }
+                ok = true;
+                return true;
+            } catch (e) {
+                return false;
+            } finally {
+                if (!ok) {
+                    if (t.pool._lmPxN === t.beforeN) layer.virusGraphicN = gBefore;
+                    this._lmPixiPolygonShadowRollback(P, shMark);
+                }
+            }
+        },
+        _lmPixiPlanOpShadow(op: LmLiveSuffixOp, px: number, dpr: number, budget: LmLiveEffectBudget): { has: boolean; valid: boolean; plan: LmPolygonShadowPlan | null } {
+            var st = op.state, blur = st.shadowBlur, ox = st.shadowOffsetX, oy = st.shadowOffsetY;
+            var col = this._lmPixiRgba(st.shadowColor);
+            var has = !!(col && col[3] > 0 && (blur !== 0 || ox !== 0 || oy !== 0));
+            if (!has) return { has: false, valid: true, plan: null };
+            var spec: LmRemovedShadowSpec = { color: col!, blur: blur, ox: ox, oy: oy, px: px };
+            if (op.kind === 'body') {
+                var r = op.w * 0.5;
+                var planB = this._lmPixiPolygonShadowPlan('fill', spec, Math.max(12, r), Math.min(256, r), 0, px, dpr, dpr, 1, budget.polySlots, budget.polyPixels, budget.pixels);
+                if (!planB && r > 0 && r <= 512 && blur >= 0 && blur <= 40 && Math.abs(ox) <= 32 && Math.abs(oy) <= 32) {
+                    var sigma = blur * 0.5, rad = blur > 0 ? Math.min(80, Math.ceil(2 * blur)) : 0, pad = Math.ceil((rad + 4) / dpr);
+                    var side = Math.ceil(2 * (r + 3) * px + 6 * dpr + 2 * pad * dpr + 2 * Math.max(Math.abs(ox), Math.abs(oy)));
+                    var cost = 3 * side * side;
+                    if (Number.isFinite(cost) && cost > 0 && budget.polySlots < 8 && budget.glows < 8 &&
+                        budget.polyPixels + cost <= 1048576 && budget.pixels + cost <= 4194304) {
+                        planB = { kind: 'fill', spec: spec, width: 0, miter: 1, sigma: sigma, rad: rad, pad: pad, dpr: dpr, ydpr: dpr, cost: cost };
+                    }
+                }
+                return { has: true, valid: !!planB, plan: planB };
+            }
+            if (op.kind === 'jelly') {
+                var isFill = !op.isContour;
+                var planJ = this._lmPixiPolygonShadowPlan(isFill ? 'fill' : 'stroke', spec, op.minEdgeDist, op.maxR, isFill ? 0 : op.width, px, dpr, dpr, 10, budget.polySlots, budget.polyPixels, budget.pixels);
+                return { has: true, valid: !!planJ, plan: planJ };
+            }
+            if (op.kind === 'band' || op.kind === 'contour' || op.kind === 'ring') {
+                var isBand = op.kind === 'band';
+                var rad0 = isBand ? op.r : (op.kind === 'ring' ? op.r - op.width * 0.5 : op.r);
+                var planC = this._lmPixiPolygonShadowPlan(isBand ? 'fill' : 'stroke', spec, rad0, rad0, isBand ? 0 : op.width, px, dpr, dpr, 10, budget.polySlots, budget.polyPixels, budget.pixels);
+                return { has: true, valid: !!planC, plan: planC };
+            }
+            return { has: true, valid: false, plan: null };
+        },
+        _lmPixiSuffixReplay(tx: LmLiveSuffixTx): void {
+            var S = tx.S, ctx = S.ctx!;
+            if (S.sprite) S.sprite.visible = true;
+            for (var i = 0; i < tx.ops.length; i++) {
+                var op = tx.ops[i], st = op.state;
+                ctx.save();
+                try {
+                    ctx.setTransform(st.a, st.b, st.c, st.d, st.e, st.f);
+                    ctx.globalAlpha = st.globalAlpha;
+                    ctx.shadowBlur = st.shadowBlur;
+                    ctx.shadowColor = st.shadowColor;
+                    ctx.shadowOffsetX = st.shadowOffsetX;
+                    ctx.shadowOffsetY = st.shadowOffsetY;
+                    ctx.globalCompositeOperation = st.globalCompositeOperation;
+                    ctx.filter = st.filter;
+                    ctx.lineWidth = st.lineWidth;
+                    ctx.lineCap = st.lineCap;
+                    ctx.lineJoin = st.lineJoin;
+                    ctx.miterLimit = st.miterLimit;
+                    ctx.imageSmoothingEnabled = st.imageSmoothingEnabled;
+                    ctx.imageSmoothingQuality = st.imageSmoothingQuality;
+                    if (op.kind === 'band') {
+                        var bp = new Path2D();
+                        bp.arc(op.x, op.y, op.r, 0, Math.PI * 2);
+                        ctx.fillStyle = op.color;
+                        ctx.fill(bp);
+                    } else if (op.kind === 'contour') {
+                        var cp = new Path2D();
+                        cp.arc(op.x, op.y, op.r, 0, Math.PI * 2);
+                        ctx.strokeStyle = op.color;
+                        ctx.stroke(cp);
+                    } else if (op.kind === 'ring') {
+                        var rp = new Path2D();
+                        rp.arc(op.x, op.y, op.r - op.width * 0.5, 0, Math.PI * 2);
+                        ctx.lineWidth = op.width;
+                        ctx.strokeStyle = op.color;
+                        ctx.stroke(rp);
+                    } else if (op.kind === 'jelly') {
+                        var jp = new Path2D(), pts = op.pts, cnt = op.count;
+                        jp.moveTo(pts[0], pts[1]);
+                        for (var k = 1; k < cnt; k++) jp.lineTo(pts[k * 2], pts[k * 2 + 1]);
+                        jp.closePath();
+                        if (op.isContour) {
+                            ctx.lineWidth = op.width;
+                            ctx.strokeStyle = op.color;
+                            ctx.stroke(jp);
+                        } else {
+                            ctx.fillStyle = op.color;
+                            ctx.fill(jp);
+                        }
+                    } else if (op.kind === 'body' || op.kind === 'skin' || op.kind === 'nick' || op.kind === 'mass' || op.kind === 'chat') {
+                        if (!this._lmPixiLiveSourceValid(op)) {
+                            var P = this._lmPixi as LmPixiCellState | null | undefined;
+                            if (P) P.linkFail = 'live suffix raster source mutated before replay';
+                            throw new Error('live suffix raster source mutated');
+                        }
+                        ctx.drawImage(op.img as unknown as CanvasImageSource, op.x, op.y, op.w, op.h);
+                    }
+                } finally {
+                    ctx.restore();
+                }
+            }
+        },
+        _lmPixiSuffixBarrier(cell: LmCell): void {
+            var P = this._lmPixi as LmPixiCellState | null | undefined, journal = P && P.liveSuffixJournal;
+            if (!P || !journal) return;
+            var f = this._glSkinFrame;
+            if (cell._lmPxSlotF !== f || !P.slots) return;
+            var S = P.slots[cell._lmPxSlotK];
+            if (!S) return;
+            var tx = journal.get(S);
+            if (!tx || tx.bailed || tx.cell !== cell) return;
+            tx.bailed = true;
+            if (tx.ops.length > 0) this._lmPixiSuffixReplay(tx);
+        },
+        _lmPixiSuffixFinish(cell: LmCell): void {
+            var P = this._lmPixi as LmPixiCellState | null | undefined, journal = P && P.liveSuffixJournal;
+            if (!P || !journal) return;
+            var f = this._glSkinFrame;
+            if (cell._lmPxSlotF !== f || !P.slots) return;
+            var S = P.slots[cell._lmPxSlotK];
+            if (!S) return;
+            var tx = journal.get(S);
+            if (!tx || tx.cell !== cell) return;
+            try {
+                if (tx.bailed || !tx.ops.length) return;
+                var fxList = P.fx as LmFxDrawLayer[] | null | undefined, layer = fxList && fxList[3];
+                var budget = this._lmPixiFrameEffectBudget();
+                var cw = this.canvasWidth || P.canvas.width, ch = this.canvasHeight || P.canvas.height;
+                var pool = P.textPool as unknown as LmLivePoolContainer | null;
+                if (!layer || !budget || !pool || !(cw > 0 && ch > 0 && P.canvas.width > 0 && P.canvas.height > 0)) {
+                    tx.bailed = true;
+                    this._lmPixiSuffixReplay(tx);
+                    return;
+                }
+                var t: LmLiveTailTarget = {
+                    P: P, S: S, layer: layer, pool: pool, budget: budget, frame: tx.frame,
+                    W: P.canvas.width, H: P.canvas.height, dpr: P.canvas.width / cw, px: (this._lmPxO && this._lmPxO.px) || 1,
+                    anchor: S.sprite!, beforeN: pool._lmPxN || 0, committed: []
+                };
+                var ok = true;
+                for (var i = 0; i < tx.ops.length; i++) {
+                    var op = tx.ops[i], opOk = false;
+                    if (op.kind === 'body') {
+                        var bSh = this._lmPixiPlanOpShadow(op, op.state.a, t.dpr, budget);
+                        opOk = bSh.valid && this._lmPixiLiveBodyCommit(t, op, bSh.plan);
+                    } else if (op.kind === 'band' || op.kind === 'contour' || op.kind === 'ring') {
+                        var cSh = this._lmPixiPlanOpShadow(op, op.state.a, t.dpr, budget);
+                        var rad = op.kind === 'ring' ? op.r - op.width * 0.5 : op.r;
+                        opOk = cSh.valid && this._lmPixiLiveCircleCommit(t, op.x, op.y, rad, op.width, op.rgba, op.state, op.kind === 'band', cSh.plan);
+                    } else if (op.kind === 'jelly') {
+                        var jSh = this._lmPixiPlanOpShadow(op, op.state.a, t.dpr, budget);
+                        opOk = jSh.valid && this._lmPixiLiveCircleCommit(t, 0, 0, 0, op.width, op.rgba, op.state, !op.isContour, jSh.plan, op);
+                    } else if (op.kind === 'skin' || op.kind === 'nick' || op.kind === 'mass' || op.kind === 'chat') {
+                        opOk = this._lmPixiLivePictureCommit(t, op);
+                    }
+                    if (!opOk) { ok = false; break; }
+                }
+                if (ok && this._lmPixiSuffixHasBody(tx)) {
+                    if (S.bodyAcquireF !== tx.frame || S.nativeBodyF === tx.frame) {
+                        ok = false;
+                    } else {
+                        try {
+                            S.sprite!.visible = false;
+                            if (S.sprite!.visible) throw new Error('placeholder hide failed');
+                            S.nativeBodyF = tx.frame;
+                        } catch (he) {
+                            ok = false;
+                            try { S.sprite!.visible = true; } catch (re) { P.linkFail = 'placeholder restore failed'; }
+                        }
+                    }
+                }
+                if (!ok) {
+                    for (var c = 0; c < t.committed.length; c++) {
+                        try {
+                            t.committed[c].visible = false;
+                            if (t.committed[c].visible) P.linkFail = 'live suffix failed node remained visible';
+                        } catch (hc) {
+                            P.linkFail = 'live suffix hide failed';
+                        }
+                    }
+                    this._lmPixiSuffixReplay(tx);
+                }
+            } finally {
+                journal.delete(S);
+            }
+        },
+        _lmPixiSuffixBand(cell: LmCell, style: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): boolean {
+            var recorded = false;
+            try {
+                if (typeof Path2D !== 'function' || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r) || r < 12 || r > 256) return false;
+                if (style.lineCap !== 'butt' || style.lineJoin !== 'miter' || style.miterLimit !== 10 || style.getLineDash().length) return false;
+                var rgba = this._lmPixiRgba(color);
+                if (!rgba) return false;
+                var res = this._lmPixiSuffixTarget(cell, style, true, false);
+                if (!res || res.tx.ops.length > 0) return false;
+                var st = this._lmPixiSuffixState(style);
+                var shCheck = this._lmPixiPlanOpShadow({ kind: 'band', x: x, y: y, r: r, width: 0, color: color, rgba: rgba, state: st }, st.a, res.target.dpr, res.target.budget);
+                if (!shCheck.valid) return false;
+                recorded = this._lmPixiSuffixRecord(res.tx, 0, { kind: 'band', x: x, y: y, r: r, width: 0, color: color, rgba: rgba, state: st });
+                return recorded;
+            } catch (e) {
+                return false;
+            } finally {
+                if (!recorded) this._lmPixiSuffixBarrier(cell);
+            }
+        },
+        _lmPixiSuffixBody(cell: LmCell, style: CanvasRenderingContext2D, img: LmFxPicture, x: number, y: number, r: number, color: string, eligible: boolean): boolean {
+            var recorded = false;
+            try {
+                if (!eligible || !img || img._failed || img.readyState !== undefined ||
+                    !('getContext' in img) || typeof img.getContext !== 'function' ||
+                    img.width !== 256 || img.height !== 256 || this.cellsColored[color] !== img ||
+                    !style.imageSmoothingEnabled || style.imageSmoothingQuality !== 'low' || !this._lmMkClean(img)) return false;
+                var res = this._lmPixiSuffixTarget(cell, style, true, false);
+                if (!res || res.tx.S.bodyAcquireF !== res.tx.frame || res.tx.S.nativeBodyF === res.tx.frame) return false;
+                if (res.tx.ops.length > 1 || (res.tx.ops.length === 1 && res.tx.ops[0].kind !== 'band')) return false;
+                if (!this._lmPixiLiveSkinPlacement(res.target.P, res.target.S, style, x, y, r)) return false;
+                var st = this._lmPixiSuffixState(style);
+                var pic: LmLiveSuffixPicture = {
+                    kind: 'body', img: img, x: x - r, y: y - r, w: 2 * r, h: 2 * r,
+                    sourceW: img.width, sourceH: img.height, revision: img._lmDrawn,
+                    sourceURL: img.currentSrc || img.src || '', state: st
+                };
+                var shCheck = this._lmPixiPlanOpShadow(pic, st.a, res.target.dpr, res.target.budget);
+                if (!shCheck.valid) return false;
+                recorded = this._lmPixiSuffixRecord(res.tx, 1, pic);
+                return recorded;
+            } catch (e) {
+                return false;
+            } finally {
+                if (!recorded) this._lmPixiSuffixBarrier(cell);
+            }
+        },
+        _lmPixiSuffixContour(cell: LmCell, style: CanvasRenderingContext2D, x: number, y: number, r: number, width: number, color: string, eligible: boolean): boolean {
+            var recorded = false;
+            try {
+                if (!eligible || typeof Path2D !== 'function' || !Number.isFinite(x) || !Number.isFinite(y) ||
+                    !Number.isFinite(r) || r < 12 || r > 256 || !Number.isFinite(width) || !(width > 0 && width <= 40)) return false;
+                if (style.lineCap !== 'butt' || style.lineJoin !== 'miter' || style.miterLimit !== 10 || style.getLineDash().length) return false;
+                var rgba = this._lmPixiRgba(color);
+                if (!rgba) return false;
+                var res = this._lmPixiSuffixTarget(cell, style, true, false);
+                if (!res || res.tx.S.bodyAcquireF !== res.tx.frame || res.tx.S.nativeBodyF === res.tx.frame) return false;
+                if (res.tx.ops.length > 1 || (res.tx.ops.length === 1 && res.tx.ops[0].kind !== 'band')) return false;
+                var st = this._lmPixiSuffixState(style);
+                if (width * st.a < 1) return false;
+                var op: LmLiveSuffixCircle = { kind: 'contour', x: x, y: y, r: r, width: width, color: color, rgba: rgba, state: st };
+                var shCheck = this._lmPixiPlanOpShadow(op, st.a, res.target.dpr, res.target.budget);
+                if (!shCheck.valid) return false;
+                recorded = this._lmPixiSuffixRecord(res.tx, 1, op);
+                return recorded;
+            } catch (e) {
+                return false;
+            } finally {
+                if (!recorded) this._lmPixiSuffixBarrier(cell);
+            }
+        },
+        _lmPixiSuffixJelly(cell: LmCell, style: CanvasRenderingContext2D, width: number, color: string, isContour: boolean, eligible: boolean): boolean {
+            var recorded = false;
+            try {
+                if (!eligible || typeof Path2D !== 'function') return false;
+                if (isContour && (style.lineCap !== 'butt' || style.lineJoin !== 'miter' || style.miterLimit !== 10 || style.getLineDash().length || !(width > 0 && width <= 40))) return false;
+                var rgba = this._lmPixiRgba(color);
+                if (!rgba) return false;
+                var res = this._lmPixiSuffixTarget(cell, style, true, true);
+                if (!res || res.tx.ops.length > 0 || res.tx.S.bodyAcquireF !== res.tx.frame || res.tx.S.nativeBodyF === res.tx.frame) return false;
+                var snap = this._lmPixiJellySnapshot(cell);
+                if (!snap) return false;
+                var st = this._lmPixiSuffixState(style);
+                if (isContour && (snap.maxR + 5 * width > 256 || width * st.a < 1)) return false;
+                var op: LmLiveSuffixJelly = {
+                    kind: 'jelly', isContour: isContour, width: isContour ? width : 0, color: color, rgba: rgba,
+                    pts: snap.pts, count: snap.count, minEdgeDist: snap.minEdgeDist, maxR: snap.maxR, state: st
+                };
+                var shCheck = this._lmPixiPlanOpShadow(op, st.a, res.target.dpr, res.target.budget);
+                if (!shCheck.valid) return false;
+                recorded = this._lmPixiSuffixRecord(res.tx, 1, op);
+                return recorded;
+            } catch (e) {
+                return false;
+            } finally {
+                if (!recorded) this._lmPixiSuffixBarrier(cell);
+            }
+        },
+        _lmPixiSuffixSkin(cell: LmCell, style: CanvasRenderingContext2D, img: LmFxPicture, x: number, y: number, w: number, h: number): boolean {
+            var recorded = false;
+            try {
+                if (!img || img._failed || img.readyState !== undefined || !(w > 0 && h > 0) ||
+                    !(('_lmCircle' in img) && img._lmCircle) || !(img.width > 0) || img.width !== img.height || img.width > 1024 ||
+                    !style.imageSmoothingEnabled || style.imageSmoothingQuality !== 'low' || !this._lmMkClean(img)) return false;
+                var res = this._lmPixiSuffixTarget(cell, style, false, false);
+                if (!res) return false;
+                var pos = this._lmPixiLiveRectPlacement(res.target.P, res.target.S, style, x, y, w, h);
+                if (!pos) return false;
+                var st = this._lmPixiSuffixState(style);
+                if (st.shadowBlur > 0) {
+                    if (st.shadowBlur !== 40 || Math.ceil(pos.w * pos.dpr) > 1024 || Math.ceil(pos.h * pos.dpr) > 1024) return false;
+                    var shC = this._lmPixiRgba(st.shadowColor);
+                    if (!shC || !(shC[3] > 0)) return false;
+                }
+                recorded = this._lmPixiSuffixRecord(res.tx, 2, {
+                    kind: 'skin', img: img, x: x, y: y, w: w, h: h,
+                    sourceW: img.naturalWidth || img.width, sourceH: img.naturalHeight || img.height,
+                    revision: img._lmDrawn, sourceURL: img.currentSrc || img.src || '', state: st
+                });
+                return recorded;
+            } catch (e) {
+                return false;
+            } finally {
+                if (!recorded) this._lmPixiSuffixBarrier(cell);
+            }
+        },
+        _lmPixiSuffixRing(cell: LmCell, style: CanvasRenderingContext2D, x: number, y: number, r: number, ring: LmMbRing): boolean {
+            var recorded = false;
+            try {
+                if (typeof Path2D !== 'function' || !ring || !(ring.width > 0 && ring.width <= 40) ||
+                    !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r) || r < 12 || r > 256) return false;
+                if (style.lineCap !== 'butt' || style.lineJoin !== 'miter' || style.miterLimit !== 10 || style.getLineDash().length) return false;
+                var rgba = this._lmPixiRgba(ring.color);
+                if (!rgba) return false;
+                var res = this._lmPixiSuffixTarget(cell, style, false, true);
+                if (!res) return false;
+                var st = this._lmPixiSuffixState(style);
+                if (ring.width * st.a < 1) return false;
+                var op: LmLiveSuffixCircle = {
+                    kind: 'ring', x: x, y: y, r: r, width: ring.width, color: ring.color, rgba: rgba,
+                    ringCopy: { player: ring.player, color: ring.color, width: ring.width }, state: st
+                };
+                var shCheck = this._lmPixiPlanOpShadow(op, st.a, res.target.dpr, res.target.budget);
+                if (!shCheck.valid) return false;
+                recorded = this._lmPixiSuffixRecord(res.tx, 3, op);
+                return recorded;
+            } catch (e) {
+                return false;
+            } finally {
+                if (!recorded) this._lmPixiSuffixBarrier(cell);
+            }
+        },
+        _lmPixiSuffixLabel(cell: LmCell, style: CanvasRenderingContext2D, kind: 'nick' | 'mass' | 'chat', img: LmFxPicture, x: number, y: number, w: number, h: number): boolean {
+            var recorded = false;
+            try {
+                if (!img || img._failed || img.readyState !== undefined || !(w > 0 && h > 0) ||
+                    !('getContext' in img) || !(img.width > 0 && img.height > 0) ||
+                    img.width > 1024 || img.height > 1024 || img._lmDrawn == null || !this._lmMkClean(img)) return false;
+                var res = this._lmPixiSuffixTarget(cell, style, false, true);
+                if (!res) return false;
+                var pos = this._lmPixiLiveRectPlacement(res.target.P, res.target.S, style, x, y, w, h);
+                if (!pos) return false;
+                var st = this._lmPixiSuffixState(style);
+                if (st.shadowBlur > 0) {
+                    if (st.shadowBlur !== 40 || Math.ceil(pos.w * pos.dpr) > 1024 || Math.ceil(pos.h * pos.dpr) > 1024) return false;
+                    var shC = this._lmPixiRgba(st.shadowColor);
+                    if (!shC || !(shC[3] > 0)) return false;
+                }
+                var order = kind === 'nick' ? 4 : kind === 'mass' ? 5 : 6;
+                var pinnedNow = this._lmPixiPinRaster(img);
+                recorded = this._lmPixiSuffixRecord(res.tx, order, {
+                    kind: kind, img: img, x: x, y: y, w: w, h: h,
+                    sourceW: img.width, sourceH: img.height, revision: img._lmDrawn,
+                    sourceURL: img.currentSrc || img.src || '', state: st
+                });
+                if (!recorded && pinnedNow) this._lmPixiUnpinRaster(img);
+                return recorded;
+            } catch (e) {
+                return false;
+            } finally {
+                if (!recorded) this._lmPixiSuffixBarrier(cell);
+            }
         }
     });
     window._lmCore_render_pixi_cells = true;

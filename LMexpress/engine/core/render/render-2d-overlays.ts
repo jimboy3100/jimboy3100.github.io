@@ -1791,6 +1791,9 @@
             }
             if (!n) {
                 c._removedShadow = needShadow ? shadow : null;
+                if (typeof this._lmPixiPublishRemovedEffectBudget === 'function') {
+                    this._lmPixiPublishRemovedEffectBudget(specialBudget, polygonPixels, polySlots, polyPixels);
+                }
                 return c;
             }
             var Ly = c.L, app = window.application;
@@ -1923,6 +1926,9 @@
                     looks.set(cell, look);
                 }
                 c._removedShadow = needShadow ? shadow : null;
+                if (typeof this._lmPixiPublishRemovedEffectBudget === 'function') {
+                    this._lmPixiPublishRemovedEffectBudget(specialBudget, polygonPixels, polySlots, polyPixels);
+                }
                 ok = true;
                 return c;
             } catch (e) {

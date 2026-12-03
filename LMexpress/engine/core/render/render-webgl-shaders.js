@@ -85,6 +85,7 @@
                 Ly.tileN++;
             else
                 Ly.spriteN++;
+            sp.visible = true;
             return sp;
         },
         /* The textures of the pictures _lmPixiFxSprite drew (big pictures, patterns: one each, about

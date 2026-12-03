@@ -1857,6 +1857,317 @@ function pageLib() {
                 host.remove();
             }
         },
+        /* --pixi (B26-B31): ordered live-cell suffix composition vs Canvas2D, wrapped between
+         * an earlier ordered cell (bg1) and a later overlapping ordered cell (bg2) */
+        pixiLiveSuffixCompare: async function (newSrc, defaults, cfg) {
+            var dp = cfg.dpr || 1, pw = W * dp, ph = H * dp, s = cfg.scale || 1;
+            var keep = window.__glbSkinned;
+            window.__glbSkinned = {};
+            try {
+                var mkSkinCvs = function (circle) {
+                    var c = document.createElement('canvas');
+                    c.width = 128; c.height = 128;
+                    if (circle) c._lmCircle = true;
+                    c._lmDrawn = 1;
+                    var gx = c.getContext('2d');
+                    if (circle) {
+                        gx.beginPath(); gx.arc(64, 64, 64, 0, Math.PI * 2); gx.closePath(); gx.clip();
+                    }
+                    gx.fillStyle = '#e06018'; gx.fillRect(0, 0, 128, 128);
+                    gx.fillStyle = '#1850d8'; gx.fillRect(10, 12, 52, 48);
+                    gx.fillStyle = '#28c878'; gx.beginPath(); gx.arc(88, 84, 30, 0, Math.PI * 2); gx.fill();
+                    return c;
+                };
+                var mkLabelCvs = function (txt, w, h, color) {
+                    var c = document.createElement('canvas');
+                    c.width = w; c.height = h;
+                    c._lmDrawn = 1;
+                    var gx = c.getContext('2d');
+                    gx.fillStyle = color;
+                    gx.font = '700 18px Ubuntu, sans-serif';
+                    gx.textAlign = 'center';
+                    gx.textBaseline = 'middle';
+                    gx.fillText(txt, w / 2, h / 2);
+                    return c;
+                };
+                var circSkin = mkSkinCvs(true);
+                var rawSkin = mkSkinCvs(false);
+                var nickPic = mkLabelCvs('LiveNick', 96, 26, '#ffffff');
+                var massPic = mkLabelCvs('1234', 72, 22, '#ffe066');
+                var chatPic = mkLabelCvs('hello!', 84, 24, '#66e0ff');
+                var mkPts = function (cx, cy, r, wave) {
+                    var arr = [];
+                    for (var k = 0; k < 24; k++) {
+                        var ang = (k / 24) * Math.PI * 2;
+                        var rad = wave ? (82 + 12 * Math.cos(3 * ang)) : r;
+                        arr.push({ x: cx + Math.cos(ang) * rad, y: cy + Math.sin(ang) * rad });
+                    }
+                    return arr;
+                };
+                var mkSceneCells = function (env) {
+                    env.LM.cells = [
+                        { id: 1, x: -70, y: -25, size: 115, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: cfg.jelly ? mkPts(-70, -25, 115, false) : [], color: '#2266cc', targetNick: '', skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; } },
+                        { id: 2, x: 0, y: 0, size: 95, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: cfg.jelly ? mkPts(0, 0, 82, true) : [], color: '#ff5522', targetNick: '', skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; } },
+                        { id: 3, x: 80, y: 12, size: 75, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: cfg.jelly ? mkPts(80, 12, 75, false) : [], color: '#33aa55', targetNick: '', skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; } }
+                    ];
+                    return env.LM.cells;
+                };
+                var drawLive2d = function (ctx, R, live) {
+                    var r = live.size;
+                    ctx.save();
+                    if (cfg.cellAlpha != null && cfg.cellAlpha !== 1) ctx.globalAlpha *= cfg.cellAlpha;
+                    if (cfg.band) {
+                        ctx.save();
+                        ctx.globalAlpha *= 0.45;
+                        ctx.beginPath(); ctx.arc(live.x, live.y, r + 10, 0, Math.PI * 2); ctx.fillStyle = '#cc2288'; ctx.fill();
+                        ctx.restore();
+                    }
+                    if (cfg.shadow) {
+                        ctx.shadowColor = 'rgba(0,0,0,0.5)';
+                        ctx.shadowBlur = 20;
+                        ctx.shadowOffsetX = 6;
+                        ctx.shadowOffsetY = 8;
+                    }
+                    if (cfg.jelly) {
+                        ctx.beginPath();
+                        for (var ji = 0; ji < live.points.length; ji++) {
+                            var pt = live.points[ji];
+                            if (ji) ctx.lineTo(pt.x, pt.y); else ctx.moveTo(pt.x, pt.y);
+                        }
+                        ctx.closePath();
+                        if (cfg.contour) {
+                            ctx.lineWidth = 20; ctx.strokeStyle = live.color; ctx.stroke();
+                        } else {
+                            ctx.fillStyle = live.color; ctx.fill();
+                        }
+                    } else if (cfg.contour) {
+                        ctx.beginPath(); ctx.arc(live.x, live.y, r, 0, Math.PI * 2);
+                        ctx.lineWidth = 20; ctx.strokeStyle = live.color; ctx.stroke();
+                    } else {
+                        if (!R.cellsColored[live.color]) R.preDrawCellsColors(live.color);
+                        ctx.drawImage(R.cellsColored[live.color], live.x - r, live.y - r, 2 * r, 2 * r);
+                    }
+                    ctx.shadowBlur = 0; ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+                    if (cfg.skin === 'circle') {
+                        ctx.drawImage(circSkin, live.x - r, live.y - r, 2 * r, 2 * r);
+                    } else if (cfg.skin === 'clipped') {
+                        ctx.save();
+                        ctx.beginPath(); ctx.arc(live.x, live.y, r, 0, Math.PI * 2); ctx.closePath(); ctx.clip();
+                        ctx.drawImage(rawSkin, live.x - r, live.y - r, 2 * r, 2 * r);
+                        ctx.restore();
+                    }
+                    if (cfg.ring) {
+                        var mr = cfg.jelly ? 82 : r;
+                        ctx.beginPath(); ctx.arc(live.x, live.y, mr - 3, 0, Math.PI * 2);
+                        ctx.lineWidth = 6; ctx.strokeStyle = '#00ffaa'; ctx.stroke();
+                    }
+                    if (cfg.labels) {
+                        ctx.drawImage(nickPic, -48, -14, 96, 26);
+                        ctx.drawImage(massPic, -36, 18, 72, 22);
+                        ctx.drawImage(chatPic, -42, -46, 84, 24);
+                    }
+                    ctx.restore();
+                };
+                // 1) Canvas2D reference
+                var envC = makeEnv(defaults, Object.assign({}, cfg, { map: Object.assign({ showGrid: false, noNames: true, showMass: false, showCellShadows: false, cellContours: !!cfg.contour, jellyPhisycs: !!cfg.jelly, transparentViruses: false }, cfg.map || {}) }));
+                var Rc = (0, eval)('(' + newSrc + ')')(envC);
+                Rc.cellsColored = {};
+                var cc = document.createElement('canvas'); cc.width = pw; cc.height = ph;
+                var xc = cc.getContext('2d');
+                xc.setTransform(s * dp, 0, 0, s * dp, pw / 2, ph / 2);
+                var cCells = mkSceneCells(envC);
+                var drawBg2d = function (bg) {
+                    xc.beginPath();
+                    if (cfg.jelly && bg.points.length) {
+                        for (var bi = 0; bi < bg.points.length; bi++) { var bp = bg.points[bi]; if (bi) xc.lineTo(bp.x, bp.y); else xc.moveTo(bp.x, bp.y); }
+                        xc.closePath();
+                    } else {
+                        xc.arc(bg.x, bg.y, bg.size, 0, Math.PI * 2);
+                    }
+                    if (cfg.contour) { xc.lineWidth = 20; xc.strokeStyle = bg.color; xc.stroke(); }
+                    else { xc.fillStyle = bg.color; xc.fill(); }
+                };
+                drawBg2d(cCells[0]);
+                drawLive2d(xc, Rc, cCells[1]);
+                drawBg2d(cCells[2]);
+                var id2 = xc.getImageData(0, 0, pw, ph).data, pc = new Uint8Array(pw * ph * 4);
+                for (var yy = 0; yy < ph; yy++) for (var xx = 0; xx < pw; xx++) {
+                    var si = (yy * pw + xx) * 4, di = ((ph - 1 - yy) * pw + xx) * 4, a2 = id2[si + 3];
+                    pc[di] = Math.round(id2[si] * a2 / 255); pc[di + 1] = Math.round(id2[si + 1] * a2 / 255); pc[di + 2] = Math.round(id2[si + 2] * a2 / 255); pc[di + 3] = a2;
+                }
+                // 2) PixiJS ordered live suffix scene
+                var envP = makeEnv(defaults, Object.assign({}, cfg, { map: Object.assign({ showGrid: false, noNames: true, showMass: false, showCellShadows: false, cellContours: !!cfg.contour, jellyPhisycs: !!cfg.jelly, transparentViruses: false }, cfg.map || {}) }));
+                envP.window.PIXI = window.PIXI;
+                envP.window.LM_DPR = dp;
+                var Rb = (0, eval)('(' + newSrc + ')')(envP);
+                var host = document.createElement('div'); document.body.appendChild(host);
+                var main = document.createElement('canvas'); main.width = pw; main.height = ph; host.appendChild(main);
+                Rb.canvas = main; Rb.canvasWidth = W; Rb.canvasHeight = H; Rb.dpr = dp;
+                Rb.scale = s; Rb.camX = 0; Rb.camY = 0; Rb._skinHalf = false; Rb.cellsColored = {};
+                if (!Rb._lmPixiSetCanvas || !Rb._lmPixiSetCanvas()) { host.remove(); return { why: 'no _lmPixiSetCanvas' }; }
+                await Rb._lmPixiStart();
+                var P = Rb._lmPixi;
+                if (!P || P.state !== 'ready') { host.remove(); return { why: 'PixiJS not ready' }; }
+                var pCells = mkSceneCells(envP), live = pCells[1];
+                var origCellPack = Rb._lmCellPack, origJellyPack = Rb._lmJellyPack;
+                Rb._lmCellPack = function (cells, data, max, noSkin) {
+                    var sub = [pCells[0], pCells[2]];
+                    var r = origCellPack.call(this, sub, data, max, noSkin);
+                    live._webglRendered = false; live._webglCellIdx = undefined; live._webglZ = undefined;
+                    return r;
+                };
+                Rb._lmJellyPack = function (cells) {
+                    Rb._jellyFrameId = (Rb._jellyFrameId || 0) + 1;
+                    if (live.points && live.points.length >= 3) {
+                        var jp = live._lmJp && live._lmJp.length >= live.points.length * 3 ? live._lmJp : new Float64Array(live.points.length * 3);
+                        for (var pk = 0; pk < live.points.length; pk++) {
+                            var pt = live.points[pk];
+                            jp[pk * 3] = pt.x; jp[pk * 3 + 1] = pt.y; jp[pk * 3 + 2] = Math.hypot(pt.x - live.x, pt.y - live.y);
+                        }
+                        live._lmJp = jp; live._lmJa = live.points; live._lmJn = live.points.length; live._jellyFrameId = Rb._jellyFrameId;
+                    }
+                    live._webglRendered = false; live._webglCellIdx = undefined; live._webglZ = undefined; live._lmJellyI = undefined;
+                    var jr = origJellyPack.call(this, [pCells[0], pCells[2]]);
+                    live._webglRendered = false;
+                    return jr;
+                };
+                var slotRef = null, slotUploads = 0;
+                for (var framePass = 0; framePass < 2; framePass++) {
+                    slotUploads = 0;
+                    Rb._glSkinFrame = (Rb._glSkinFrame || 0) + 1;
+                    Rb._lmPixiFrameStart();
+                    Rb._lmPxOrd = true;
+                    Rb.ctx = main.getContext('2d');
+                    Rb.ctx.setTransform(1, 0, 0, 1, 0, 0);
+                    Rb.ctx.clearRect(0, 0, pw, ph);
+                    Rb.ctx.setTransform(s * dp, 0, 0, s * dp, pw / 2, ph / 2);
+                    live._lmFgLab = Rb._glSkinFrame;
+                    var okScene = false;
+                    try { okScene = Rb.drawPixiCellScene(pCells); } finally { Rb._lmPxOrd = false; }
+                    var st = okScene ? Rb._lmPixiSlotOf(live) : null;
+                    if (st && !st._wrappedUpdate && P.slots && live._lmPxSlotK >= 0) {
+                        slotRef = P.slots[live._lmPxSlotK];
+                        if (slotRef && slotRef.src && !slotRef.src._wrappedUp) {
+                            var origUp = slotRef.src.update.bind(slotRef.src);
+                            slotRef.src.update = function () { slotUploads++; return origUp(); };
+                            slotRef.src._wrappedUp = true;
+                        }
+                    }
+                    if (st) {
+                        st.save();
+                        if (cfg.cellAlpha != null && cfg.cellAlpha !== 1) st.globalAlpha *= cfg.cellAlpha;
+                        if (cfg.band) {
+                            st.save(); st.globalAlpha *= 0.45;
+                            if (!Rb._lmPixiSuffixBand(live, st, live.x, live.y, live.size + 10, '#cc2288')) {
+                                st.beginPath(); st.arc(live.x, live.y, live.size + 10, 0, Math.PI * 2); st.fillStyle = '#cc2288'; st.fill();
+                            }
+                            st.restore();
+                        }
+                        if (cfg.shadow) {
+                            st.shadowColor = 'rgba(0,0,0,0.5)'; st.shadowBlur = 20; st.shadowOffsetX = 6; st.shadowOffsetY = 8;
+                        }
+                        if (cfg.jelly) {
+                            if (cfg.contour) {
+                                st.lineWidth = 20; st.strokeStyle = live.color;
+                                if (!Rb._lmPixiSuffixJelly(live, st, 20, live.color, true, true)) {
+                                    Rb._lmPixiSuffixBarrier(live);
+                                    st.beginPath();
+                                    for (var j2 = 0; j2 < live.points.length; j2++) { var p2 = live.points[j2]; if (j2) st.lineTo(p2.x, p2.y); else st.moveTo(p2.x, p2.y); }
+                                    st.closePath(); st.stroke();
+                                }
+                            } else {
+                                st.fillStyle = live.color;
+                                if (!Rb._lmPixiSuffixJelly(live, st, 0, live.color, false, true)) {
+                                    Rb._lmPixiSuffixBarrier(live);
+                                    st.beginPath();
+                                    for (var j3 = 0; j3 < live.points.length; j3++) { var p3 = live.points[j3]; if (j3) st.lineTo(p3.x, p3.y); else st.moveTo(p3.x, p3.y); }
+                                    st.closePath(); st.fill();
+                                }
+                            }
+                        } else if (cfg.contour) {
+                            st.lineWidth = 20; st.strokeStyle = live.color;
+                            if (!Rb._lmPixiSuffixContour(live, st, live.x, live.y, live.size, 20, live.color, true)) {
+                                Rb._lmPixiSuffixBarrier(live);
+                                st.beginPath(); st.arc(live.x, live.y, live.size, 0, Math.PI * 2); st.stroke();
+                            }
+                        } else {
+                            if (!Rb.cellsColored[live.color]) Rb.preDrawCellsColors(live.color);
+                            var bodyTex = Rb.cellsColored[live.color];
+                            if (!Rb._lmPixiSuffixBody(live, st, bodyTex, live.x, live.y, live.size, live.color, true)) {
+                                Rb._lmPixiSuffixBarrier(live);
+                                st.drawImage(bodyTex, live.x - live.size, live.y - live.size, live.size * 2, live.size * 2);
+                            }
+                        }
+                        st.shadowBlur = 0; st.shadowColor = 'rgba(0,0,0,0)'; st.shadowOffsetX = 0; st.shadowOffsetY = 0;
+                        if (cfg.skin === 'circle') {
+                            if (!Rb._lmPixiSuffixSkin(live, st, circSkin, live.x - live.size, live.y - live.size, live.size * 2, live.size * 2)) {
+                                Rb._lmPixiSuffixBarrier(live);
+                                st.drawImage(circSkin, live.x - live.size, live.y - live.size, live.size * 2, live.size * 2);
+                            }
+                        } else if (cfg.skin === 'clipped') {
+                            Rb._lmPixiSuffixBarrier(live);
+                            st.save();
+                            st.beginPath(); st.arc(live.x, live.y, live.size, 0, Math.PI * 2); st.closePath(); st.clip();
+                            st.drawImage(rawSkin, live.x - live.size, live.y - live.size, live.size * 2, live.size * 2);
+                            st.restore();
+                        }
+                        if (cfg.ring) {
+                            var mr2 = cfg.jelly ? 82 : live.size;
+                            if (!Rb._lmPixiSuffixRing(live, st, live.x, live.y, mr2, { player: 1, color: '#00ffaa', width: 6 })) {
+                                Rb._lmPixiSuffixBarrier(live);
+                                st.beginPath(); st.arc(live.x, live.y, mr2 - 3, 0, Math.PI * 2); st.lineWidth = 6; st.strokeStyle = '#00ffaa'; st.stroke();
+                            }
+                        }
+                        if (cfg.labels) {
+                            if (!Rb._lmPixiSuffixLabel(live, st, 'nick', nickPic, -48, -14, 96, 26)) { Rb._lmPixiSuffixBarrier(live); st.drawImage(nickPic, -48, -14, 96, 26); }
+                            if (!Rb._lmPixiSuffixLabel(live, st, 'mass', massPic, -36, 18, 72, 22)) { Rb._lmPixiSuffixBarrier(live); st.drawImage(massPic, -36, 18, 72, 22); }
+                            if (!Rb._lmPixiSuffixLabel(live, st, 'chat', chatPic, -42, -46, 84, 24)) { Rb._lmPixiSuffixBarrier(live); st.drawImage(chatPic, -42, -46, 84, 24); }
+                        }
+                        Rb._lmPixiSuffixFinish(live);
+                        st.restore();
+                    }
+                    Rb._lmPixiPresent();
+                }
+                var g2 = P.renderer.gl, pb = new Uint8Array(pw * ph * 4);
+                g2.readPixels(0, 0, pw, ph, g2.RGBA, g2.UNSIGNED_BYTE, pb);
+                var n = 0, bad32 = 0, max = 0, inkA = 0, inkB = 0, blk = 0, blkBad = 0;
+                for (var q = 0; q < pb.length; q += 4) {
+                    inkA += pc[q + 3]; inkB += pb[q + 3];
+                    if (pb[q + 3] <= 16 && pc[q + 3] <= 16) continue;
+                    n++;
+                    var dv = Math.max(Math.abs(pb[q] - pc[q]), Math.abs(pb[q + 1] - pc[q + 1]), Math.abs(pb[q + 2] - pc[q + 2]), Math.abs(pb[q + 3] - pc[q + 3]));
+                    if (dv > max) max = dv;
+                    if (dv > 32) bad32++;
+                }
+                for (var by = 0; by + 4 <= ph; by += 4) for (var bx = 0; bx + 4 <= pw; bx += 4) {
+                    var sa = [0, 0, 0, 0], sb = [0, 0, 0, 0];
+                    for (var iy = 0; iy < 4; iy++) for (var ix = 0; ix < 4; ix++) {
+                        var o4 = ((by + iy) * pw + bx + ix) * 4;
+                        for (var ch = 0; ch < 4; ch++) { sa[ch] += pc[o4 + ch]; sb[ch] += pb[o4 + ch]; }
+                    }
+                    if (sa[3] <= 16 * 8 && sb[3] <= 16 * 8) continue;
+                    blk++;
+                    if (Math.max(Math.abs(sa[0] - sb[0]), Math.abs(sa[1] - sb[1]), Math.abs(sa[2] - sb[2]), Math.abs(sa[3] - sb[3])) > 16 * 24) blkBad++;
+                }
+                var out = {
+                    ok: !!okScene,
+                    nativeBodyMatch: !!(slotRef && slotRef.nativeBodyF === P.frameN),
+                    placeholderVisible: !!(slotRef && slotRef.sprite && slotRef.sprite.visible),
+                    slotUploads: slotUploads,
+                    ink: P.ink || 0,
+                    linkFail: P.linkFail || '',
+                    pixiGlError: g2.getError(),
+                    n: n, bad32: bad32, max: max,
+                    inkRatio: inkA ? inkB / inkA : 0,
+                    blocks: blk, blocksBad: blkBad
+                };
+                try { P.renderer.destroy(); } catch (e) { }
+                host.remove();
+                return out;
+            } finally {
+                window.__glbSkinned = keep;
+            }
+        },
         /* --pixi (P9, the Chrome counterpart of fullmapgpu.js): Full Map on and off in rounds on the PixiJS
          * scene: on, 1500 new cells over the whole map (600 nicks and 300 skins never seen before, mass
          * texts changing) and 10000 food for 30 frames, every other round in the ordered mode (transparent
@@ -2552,6 +2863,27 @@ async function main() {
                     (c.kind === 'shadow' ? r.max <= (c.maxDiff || 24) && r.over8 < r.litPixels * 4 * 0.005 : r.max <= 8 || r.over8 < lim);
                 console.log((okO ? 'ok   ' : 'FAIL ') + c.name + (c.kind === 'shadow' ? ' (outside the bodies: max channel diff <= ' + (c.maxDiff || 24) + ', under 0.5 % of the shadow channels differ by more than 8)' : ' (max channel diff <= 8, < 0.05% channels over 8)'));
                 if (!okO) pf2++;
+            }
+            for (const ls of [
+                { name: 'ordered live suffix: band, body, circular skin, MB ring, nick, mass, chat under later cell', scale: 1, band: true, skin: 'circle', ring: true, labels: true, nativeExpected: true },
+                { name: 'ordered live suffix: transparent cell contour, shadow, MB ring and nick', scale: 1, contour: true, shadow: true, cellAlpha: 0.65, ring: true, labels: true, nativeExpected: true, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
+                { name: 'ordered live suffix: dynamic jelly fill and MB ring (unskinned)', scale: 1, jelly: true, ring: true, nativeExpected: true },
+                { name: 'ordered live suffix barrier: jelly and clipped non-circular skin fallback', scale: 1, jelly: true, skin: 'clipped', ring: true, nativeExpected: false }
+            ]) {
+                if (ONLY && ls.name.indexOf(ONLY) < 0) continue;
+                const r = await evaluate('__glb.pixiLiveSuffixCompare(__glbNew, __glbDefaults, ' + JSON.stringify(ls) + ')');
+                if (r.why) { console.log('FAIL ' + ls.name + ': ' + r.why); pf2++; continue; }
+                const nativeStateOk = ls.nativeExpected
+                    ? (r.nativeBodyMatch && !r.placeholderVisible && r.slotUploads === 0)
+                    : (!r.nativeBodyMatch && r.placeholderVisible && r.slotUploads > 0);
+                const pixOk = r.ok && !r.linkFail && r.pixiGlError === 0 && r.ink === 0 && r.n > 0 &&
+                    Math.abs(r.inkRatio - 1) < 0.05 && r.blocksBad < Math.max(1, r.blocks * 0.02) &&
+                    (!ls.labels ? r.bad32 < r.n * 0.05 : true);
+                const okLs = nativeStateOk && pixOk;
+                console.log('     ' + ls.name + ': ' + r.n + ' px, bad32 ' + r.bad32 + ', max ' + r.max + ', ink ' + r.inkRatio.toFixed(3) + 'x, blocksBad ' + r.blocksBad + ' / ' + r.blocks +
+                    ', nativeBodyMatch ' + r.nativeBodyMatch + ', placeholderVisible ' + r.placeholderVisible + ', slotUploads ' + r.slotUploads + ', 2D ink ' + r.ink + (r.linkFail ? ', linkFail ' + r.linkFail : ''));
+                console.log((okLs ? 'ok   ' : 'FAIL ') + ls.name);
+                if (!okLs) pf2++;
             }
             for (const wc of [{ name: 'food', scale: 0.35, map: { showGrid: false } }, { name: 'food, zoomed in', scale: 1.2, camX: 200, camY: 100, map: { showGrid: false } }, { name: 'grid and food', scale: 0.35, grid: true }, { name: 'grid and food, zoomed out', scale: 0.12, grid: true }, { name: 'helper rings', scale: 0.35, rings: true, nofood: true, map: { showGrid: false } }, { name: 'helper rings and food', scale: 0.35, rings: true, map: { showGrid: false } }, { name: 'grid, helper rings and food', scale: 0.35, rings: true }, { name: 'grid, helper rings and food, canvas without multisampling', scale: 0.35, rings: true, map: { glAntialias: false } }, { name: 'grid, helper rings and food, through the render texture', scale: 0.35, rings: true, ringRtAt: 0 }]) {
                 if (ONLY && wc.name.indexOf(ONLY) < 0) continue;

@@ -144,23 +144,31 @@ function irenderfromagario() {
         //
         this.drawTxt = /** @this {irenderfromagario} @param {LmLabelText} [customTxt] @returns {LmTxtCanvas} */ function (customTxt) {
             var _dpr = window.LM_DPR || 1;
-            return this.createCanvas(),
-                this.redraw && (this.redraw = false,
-                    /* a new picture: the WebGL copy of a chat bubble is made again (_lmGlMarkQuad) */
-                    this.txtCanvas._lmDrawn = (this.txtCanvas._lmDrawn || 0) + 1,
-                    this.txtCanvas.width = (customTxt ? this.measureWidthCustom(customTxt) : this.measureWidth()) * _dpr,
-                    this.txtCanvas.height = (this.fontSize + this.margin * 2) * _dpr,
-                    this.txtCtx.scale(_dpr, _dpr),
-                    this.txtCtx.font = this.font,
-                    this.txtCtx.globalAlpha = 1,
-                    this.txtCtx.lineWidth = this.strokeWidth,
-                    this.txtCtx.strokeStyle = this.strokeColor,
-                    this.txtCtx.fillStyle = this.color,
-                    customTxt && this.stroke && this.txtCtx.strokeText(customTxt, this.strokeWidth, ~~(this.fontSize - this.margin * 0.5)),
-                    !customTxt && this.stroke && this.txtCtx.strokeText(this.txt, this.strokeWidth, ~~(this.fontSize + this.margin * 0.5)),
-                    customTxt && this.txtCtx.fillText(customTxt, this.strokeWidth, ~~(this.fontSize - this.margin * 0.5)),
-                    !customTxt && this.txtCtx.fillText(this.txt, this.strokeWidth, ~~(this.fontSize + this.margin * 0.5))),
-                this.txtCanvas;
+            this.createCanvas();
+            if (this.redraw && this.txtCanvas && typeof drawRender !== 'undefined' &&
+                typeof drawRender._lmPixiCowCanvas === 'function') {
+                var _cow = drawRender._lmPixiCowCanvas(this.txtCanvas);
+                if (_cow) {
+                    this.txtCanvas = _cow.canvas;
+                    this.txtCtx = _cow.ctx;
+                }
+            }
+            return (this.redraw && (this.redraw = false,
+                /* a new picture: the WebGL copy of a chat bubble is made again (_lmGlMarkQuad) */
+                this.txtCanvas._lmDrawn = (this.txtCanvas._lmDrawn || 0) + 1,
+                this.txtCanvas.width = (customTxt ? this.measureWidthCustom(customTxt) : this.measureWidth()) * _dpr,
+                this.txtCanvas.height = (this.fontSize + this.margin * 2) * _dpr,
+                this.txtCtx.scale(_dpr, _dpr),
+                this.txtCtx.font = this.font,
+                this.txtCtx.globalAlpha = 1,
+                this.txtCtx.lineWidth = this.strokeWidth,
+                this.txtCtx.strokeStyle = this.strokeColor,
+                this.txtCtx.fillStyle = this.color,
+                customTxt && this.stroke && this.txtCtx.strokeText(customTxt, this.strokeWidth, ~~(this.fontSize - this.margin * 0.5)),
+                !customTxt && this.stroke && this.txtCtx.strokeText(this.txt, this.strokeWidth, ~~(this.fontSize + this.margin * 0.5)),
+                customTxt && this.txtCtx.fillText(customTxt, this.strokeWidth, ~~(this.fontSize - this.margin * 0.5)),
+                !customTxt && this.txtCtx.fillText(this.txt, this.strokeWidth, ~~(this.fontSize + this.margin * 0.5))),
+                this.txtCanvas);
         };
 }
 function quickSwapDelete(arr, index, idxProp) {
@@ -1682,7 +1690,10 @@ window.ogarbasicassembly = ogarbasicassembly;
             var nickImg = this.layoutNick();
             var w = (this._lmNickW), h = (this._lmNickH);
             try {
-                ctx.drawImage(nickImg, ~~this.x - ~~(w / 2), ~~this.y - this.margin, w, h);
+                if (typeof drawRender === 'undefined' || typeof drawRender._lmPixiSuffixLabel !== 'function' ||
+                    !drawRender._lmPixiSuffixLabel(this, ctx, 'nick', nickImg, ~~this.x - ~~(w / 2), ~~this.y - this.margin, w, h)) {
+                    ctx.drawImage(nickImg, ~~this.x - ~~(w / 2), ~~this.y - this.margin, w, h);
+                }
             }
             catch (e) { }
         };
@@ -1824,7 +1835,10 @@ window.ogarbasicassembly = ogarbasicassembly;
                 }
                 if (width > 1 && height > 1) {
                     try {
-                        context.drawImage(data, ~~(this.x - width / 2), textureY, width, height);
+                        if (typeof drawRender === 'undefined' || typeof drawRender._lmPixiSuffixLabel !== 'function' ||
+                            !drawRender._lmPixiSuffixLabel(this, context, 'chat', data, ~~(this.x - width / 2), textureY, width, height)) {
+                            context.drawImage(data, ~~(this.x - width / 2), textureY, width, height);
+                        }
                     }
                     catch (e) { }
                 }
@@ -1834,6 +1848,9 @@ window.ogarbasicassembly = ogarbasicassembly;
         /** @this {LmCell} @param {LmCellMarkContext} context */
         this.drawMerge = function (context) {
             if (this.mergeCanvas && !(this.size <= 40)) {
+                if (!this.removed && typeof drawRender !== 'undefined' && typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                    drawRender._lmPixiSuffixBarrier(this);
+                }
                 var mergeCanvas = this.mergeCanvas;
                 mergeCanvas.setDrawing(defaultSettings.massColor, defaultSettings.massFontFamily, defaultSettings.massFontWeight, this.strokeMass, this.massStrokeSize, defaultSettings.massStrokeColor);
                 mergeCanvas.setFontSize(this.massSize);
@@ -1935,8 +1952,11 @@ window.ogarbasicassembly = ogarbasicassembly;
                 : Math.round(this.y +
                     this.margin);
             try {
-                context.drawImage(data, Math.round(this.x -
-                    width * 0.5), textureY, width, height);
+                if (typeof drawRender === 'undefined' || typeof drawRender._lmPixiSuffixLabel !== 'function' ||
+                    !drawRender._lmPixiSuffixLabel(this, context, 'mass', data, Math.round(this.x - width * 0.5), textureY, width, height)) {
+                    context.drawImage(data, Math.round(this.x -
+                        width * 0.5), textureY, width, height);
+                }
             }
             catch (massDrawError) {
             }
@@ -2669,14 +2689,22 @@ window.ogarbasicassembly = ogarbasicassembly;
                          * "my custom colour" turned off the cell shows its server colour again */
                         var _lmBodyColor = drawRender._lmPaintBodyColor(this);
                         var _lmOppPaint = drawRender._lmPaintOppColor(this);
+                        var _lmBandNative = false;
                         if (_lmOppPaint) {
                             /* The original filled disc BEHIND the body, not an outer stroke.
                              * The inherited cell shadow also applies to this fill. */
                             style.save();
                             style.globalAlpha *= 0.45;
                             var _pxBand = (style);
-                            if (!(this.removed && _pxBand._lmRemovedBand &&
-                                _pxBand._lmRemovedBand(this.x, this.y, y + 10, _lmOppPaint))) {
+                            if (this.removed && _pxBand._lmRemovedBand &&
+                                _pxBand._lmRemovedBand(this.x, this.y, y + 10, _lmOppPaint)) {
+                                /* removed native band */
+                            }
+                            else if (!this.removed && typeof drawRender._lmPixiSuffixBand === 'function' &&
+                                drawRender._lmPixiSuffixBand(this, style, this.x, this.y, y + 10, _lmOppPaint)) {
+                                _lmBandNative = true;
+                            }
+                            else {
                                 style.beginPath();
                                 style.arc(this.x, this.y, y + 10, 0, this.pi2, false);
                                 style.fillStyle = _lmOppPaint;
@@ -2988,8 +3016,21 @@ window.ogarbasicassembly = ogarbasicassembly;
                             style.strokeStyle =
                                 color2;
                             var _pxContour = (style);
-                            if (!(this.removed && _pxContour._lmRemovedContour &&
-                                _pxContour._lmRemovedContour(this.x, this.y, y, style.lineWidth, color2))) {
+                            if (this.removed && _pxContour._lmRemovedContour &&
+                                _pxContour._lmRemovedContour(this.x, this.y, y, style.lineWidth, color2)) {
+                                /* removed native contour */
+                            }
+                            else if (!this.removed && _useDynamicJellyPath && typeof drawRender._lmPixiSuffixJelly === 'function' &&
+                                drawRender._lmPixiSuffixJelly(this, style, style.lineWidth, color2, true, !_lmOppPaint && !cellMoved && !node && !node2IsVideo)) {
+                                /* native live jelly contour */
+                            }
+                            else if (!this.removed && !_useDynamicJellyPath && typeof drawRender._lmPixiSuffixContour === 'function' &&
+                                drawRender._lmPixiSuffixContour(this, style, this.x, this.y, y, style.lineWidth, color2, (!_lmOppPaint || _lmBandNative) && !cellMoved && !node2IsVideo && (!node || !!node._lmCircle && node.width > 0))) {
+                                /* native live circular contour */
+                            }
+                            else {
+                                if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function')
+                                    drawRender._lmPixiSuffixBarrier(this);
                                 style.stroke();
                             }
                         }
@@ -3000,7 +3041,15 @@ window.ogarbasicassembly = ogarbasicassembly;
                              */
                             style.fillStyle =
                                 color2;
-                            style.fill();
+                            if (!this.removed && typeof drawRender._lmPixiSuffixJelly === 'function' &&
+                                drawRender._lmPixiSuffixJelly(this, style, 0, color2, false, !_lmOppPaint && !cellMoved && !node && !node2IsVideo)) {
+                                /* native live jelly fill */
+                            }
+                            else {
+                                if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function')
+                                    drawRender._lmPixiSuffixBarrier(this);
+                                style.fill();
+                            }
                         }
                         else {
                             var _pxRemovedStyle = (style);
@@ -3019,6 +3068,8 @@ window.ogarbasicassembly = ogarbasicassembly;
                                 if (_useFallbackGradient &&
                                     !this.isFood &&
                                     !this.isEjected) {
+                                    if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function')
+                                        drawRender._lmPixiSuffixBarrier(this);
                                     var _gradCvs = _getFallbackGradient(this.targetNick ||
                                         this.id);
                                     if (_gradCvs) {
@@ -3054,9 +3105,17 @@ window.ogarbasicassembly = ogarbasicassembly;
                                                 .cellsColored[color2];
                                     }
                                     if (_bodyTexture) {
-                                        style.drawImage(_bodyTexture, this.x - y, this.y - y, y * 2, y * 2);
+                                        if (this.removed || typeof drawRender._lmPixiSuffixBody !== 'function' ||
+                                            !drawRender._lmPixiSuffixBody(this, style, _bodyTexture, this.x, this.y, y, color2, (!_lmOppPaint || _lmBandNative) && !cellMoved && !node2IsVideo &&
+                                                (!node || !!node._lmCircle && node.width > 0))) {
+                                            if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function')
+                                                drawRender._lmPixiSuffixBarrier(this);
+                                            style.drawImage(_bodyTexture, this.x - y, this.y - y, y * 2, y * 2);
+                                        }
                                     }
                                     else {
+                                        if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function')
+                                            drawRender._lmPixiSuffixBarrier(this);
                                         /*
                                          * Last-resort synchronous fill. Even if cache
                                          * creation fails, the cell remains visible.
@@ -3147,6 +3206,8 @@ window.ogarbasicassembly = ogarbasicassembly;
                                     if (_useDynamicJellyPath) {
                                         var lineWidth = Math.max(~~(y /
                                             50), 10);
+                                        if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function')
+                                            drawRender._lmPixiSuffixBarrier(this);
                                         style.save();
                                         try {
                                             /*
@@ -3236,9 +3297,16 @@ window.ogarbasicassembly = ogarbasicassembly;
                                             /* The prepared sprite owns the exact cached or raw skin. */
                                         }
                                         else if (node && node._lmCircle && node.width > 0) {
-                                            style.drawImage(node, this.x - y, this.y - y, 2 * y, 2 * y);
+                                            if (this.removed || typeof drawRender._lmPixiSuffixSkin !== 'function' ||
+                                                !drawRender._lmPixiSuffixSkin(this, style, node, this.x - y, this.y - y, 2 * y, 2 * y)) {
+                                                if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function')
+                                                    drawRender._lmPixiSuffixBarrier(this);
+                                                style.drawImage(node, this.x - y, this.y - y, 2 * y, 2 * y);
+                                            }
                                         }
                                         else {
+                                            if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function')
+                                                drawRender._lmPixiSuffixBarrier(this);
                                             style.save();
                                             try {
                                                 style.beginPath();
@@ -3277,6 +3345,8 @@ window.ogarbasicassembly = ogarbasicassembly;
                                             var pxBadge = (style);
                                             if (!(this.removed && pxBadge._lmRemovedPictureDraw &&
                                                 pxBadge._lmRemovedPictureDraw(this, nodeFB, this.x - 1 / 2 * y, this.y - y, y, y, 'badge'))) {
+                                                if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function')
+                                                    drawRender._lmPixiSuffixBarrier(this);
                                                 style.drawImage(nodeFB, this.x - 1 / 2 * y, this.y - y, y, y);
                                             }
                                         }
@@ -3293,6 +3363,8 @@ window.ogarbasicassembly = ogarbasicassembly;
                                     if (node2 && node2IsVideo) {
                                         /* MB-R05: whose cell (a proxy as the unit's own) decides its sound, not its nick */
                                         checkVideos(node2, this.targetNick, typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(this) : undefined);
+                                        if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function')
+                                            drawRender._lmPixiSuffixBarrier(this);
                                         style.save();
                                         try {
                                             var vidElement = window.videoSkinPlayer[node2];
@@ -3325,8 +3397,15 @@ window.ogarbasicassembly = ogarbasicassembly;
                             }
                             /* effects only with custom skins on, as in the WebGL renderer (skins
                              * shown by Vanilla skins alone drew them here only) */
-                            if (defaultmapsettings.customSkins)
+                            if (defaultmapsettings.customSkins) {
+                                if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function' &&
+                                    typeof SpecialEffectPlayers !== 'undefined' &&
+                                    typeof SpecialEffectPlayers[this.targetNick] === 'string' &&
+                                    SpecialEffectPlayers[this.targetNick]) {
+                                    drawRender._lmPixiSuffixBarrier(this);
+                                }
                                 this.drawSpecialSkin(style, y);
+                            }
                         }
                         /* Multibox ring: over the skin, under the nick and mass.
                          * Cells drawn by WebGL get theirs in drawWebGLMultiboxRings(). */
@@ -3334,7 +3413,12 @@ window.ogarbasicassembly = ogarbasicassembly;
                         var _bodyR = _useDynamicJellyPath ? this.size : y;
                         var _mbRing = lmMultiboxRing(this, _bodyR, drawRender.scale);
                         if (_mbRing) {
-                            drawRender.strokeMultiboxRing(style, this.x, this.y, _bodyR, _mbRing);
+                            if (this.removed || typeof drawRender._lmPixiSuffixRing !== 'function' ||
+                                !drawRender._lmPixiSuffixRing(this, style, this.x, this.y, _bodyR, _mbRing)) {
+                                if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function')
+                                    drawRender._lmPixiSuffixBarrier(this);
+                                drawRender.strokeMultiboxRing(style, this.x, this.y, _bodyR, _mbRing);
+                            }
                         }
                     } /* end of else-block for non-WebGL body rendering */
                     /* (a WebGL cell's indicator may be drawn by the GL text pass already) */
@@ -3346,6 +3430,8 @@ window.ogarbasicassembly = ogarbasicassembly;
                          * below it), with this cell's transform and alpha */
                         var _fgT = _wasWebGL ? drawRender._lmFgFor(style) : null;
                         try {
+                            if (!this.removed && !_wasWebGL && typeof drawRender._lmPixiSuffixBarrier === 'function')
+                                drawRender._lmPixiSuffixBarrier(this);
                             drawRender.drawTeammatesInd(_fgT || style, this.x, this.y, y, this);
                         }
                         finally {
@@ -3446,9 +3532,13 @@ window.ogarbasicassembly = ogarbasicassembly;
                     }
                 }
                 catch (eCellDraw) {
+                    if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function')
+                        drawRender._lmPixiSuffixBarrier(this);
                     console.error('[OGARIO CELL DRAW ERROR] Failed drawing cell ID ' + this.id + ' (nick: "' + (this.targetNick || '') + '", skin: "' + (this.skin || '') + '"):', eCellDraw);
                 }
                 finally {
+                    if (!this.removed && typeof drawRender._lmPixiSuffixFinish === 'function')
+                        drawRender._lmPixiSuffixFinish(this);
                     /* the overlay state of the WebGL text above */
                     if (_fgN)
                         _fgN.restore();
