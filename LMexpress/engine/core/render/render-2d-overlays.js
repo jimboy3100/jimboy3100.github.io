@@ -12,6 +12,2092 @@
     var core = window.core;
     var ogario = window.ogario;
     window._lmMergeDescriptors(drawRender, {
+        /* [r, g, b, a] 0..1 of a CSS colour (its own alpha too), null: no colour; cached */
+        _lmPixiRgba(c) {
+            if (typeof c !== 'string')
+                return null;
+            var cache = this._lmPxRgbaC || (this._lmPxRgbaC = new Map());
+            var v = cache.get(c);
+            if (v !== undefined)
+                return v;
+            v = null;
+            var s = c.trim(), h = s.charAt(0) === '#' ? s.slice(1) : '';
+            if (h && /^[0-9a-f]+$/i.test(h) && (h.length === 3 || h.length === 4 || h.length === 6 || h.length === 8)) {
+                if (h.length < 6)
+                    h = h.replace(/./g, '$&$&');
+                v = [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255, h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1];
+            }
+            else if (s) {
+                try {
+                    var x = this._lmPxRgbaX || (this._lmPxRgbaX = document.createElement('canvas').getContext('2d'));
+                    if (!x)
+                        throw Error('Canvas colour context unavailable');
+                    x.fillStyle = '#000000';
+                    x.fillStyle = s;
+                    var a = String(x.fillStyle);
+                    x.fillStyle = '#ffffff';
+                    x.fillStyle = s;
+                    if (a === String(x.fillStyle)) {
+                        var m = /^#([0-9a-f]{6})$/i.exec(a);
+                        if (m)
+                            v = [parseInt(m[1].slice(0, 2), 16) / 255, parseInt(m[1].slice(2, 4), 16) / 255, parseInt(m[1].slice(4, 6), 16) / 255, 1];
+                        else if ((m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(a)))
+                            v = [+m[1] / 255, +m[2] / 255, +m[3] / 255, m[4] === undefined ? 1 : +m[4]];
+                    }
+                }
+                catch (e) { }
+            }
+            if (cache.size > 500)
+                cache.clear();
+            cache.set(c, v);
+            return v;
+        },
+        _lmPixiDiscImg(img) {
+            var sw = img.naturalWidth || img.videoWidth || img.width, sh = img.naturalHeight || img.videoHeight || img.height;
+            if (!(sw > 0 && sh > 0))
+                return null;
+            var m = this._lmPxDiscs || (this._lmPxDiscs = new WeakMap()), e = m.get(img), v = img._lmDrawn || 0, u = img.src || '';
+            if (e && e.valid && e.v === v && e.u === u && e.w === sw && e.h === sh)
+                return e.c;
+            var n = Math.max(1, Math.min(512, Math.max(sw, sh)));
+            if (!e) {
+                e = { c: document.createElement('canvas'), v: 0, u: '', w: 0, h: 0, valid: false };
+                m.set(img, e);
+            }
+            e.valid = false;
+            e.c.width = e.c.height = n;
+            var x = e.c.getContext('2d');
+            if (!x)
+                return null;
+            x.save();
+            try {
+                x.beginPath();
+                x.arc(n / 2, n / 2, n / 2, 0, Math.PI * 2);
+                x.clip();
+                x.drawImage(img, 0, 0, n, n);
+            }
+            catch (er) {
+                return null;
+            }
+            finally {
+                x.restore();
+            }
+            /* mark cached metadata & atlas version only after drawImage succeeds */
+            e.v = v;
+            e.u = u;
+            e.w = sw;
+            e.h = sh;
+            e.c._lmDrawn = (e.c._lmDrawn || 0) + 1;
+            e.valid = true;
+            return e.c;
+        },
+        /* Typed text/image and batch-state adapter on the existing cached prototype. */
+        _lmPixiInstallAdapters(LP) {
+            const R0 = this;
+            function lmPxRgba(c) { return R0._lmPixiRgba(c); }
+            function batchFor(kind, key) {
+                var P0 = this.R && this.R._lmPixi;
+                if (P0 && P0.textOwner && P0.textOwner !== this)
+                    P0.textOwner._close();
+                var b = this.b;
+                if (b && b.kind === kind && b.key === key && b.into === this.into)
+                    return b;
+                this._close();
+                if (kind === 'text') {
+                    var R = this.R, P = R._lmPixi;
+                    if (!P)
+                        throw Error('Pixi text batch requires an active renderer');
+                    if (R._lmTextBatchN)
+                        R._lmTextFlush();
+                    R._lmTextBatchOn = true;
+                    R._lmTextBatchN = 0;
+                    P.textTo = this.L.tgt;
+                    P.textOwner = this;
+                    this.L.tgt.into = this.into || this.L.c;
+                    b = this.b = this.L.textB || (this.L.textB = { kind: 'text', key: 0, into: null });
+                    b.key = key;
+                    b.into = this.into;
+                    return b;
+                }
+                b = this.R._lmPixiFxBatch(this.L, kind);
+                b.key = key;
+                b.into = this.into;
+                b.n = 0;
+                this.b = b;
+                return b;
+            }
+            LP._b = batchFor;
+            /* room for n more instances (or vertices) in b */
+            LP._room = function (b, n) {
+                var st = R0._lmPxStride[b.kind], need = (b.n + n) * st;
+                if (need > b.data.length) {
+                    var g = new Float32Array(Math.max(need, b.data.length * 2));
+                    g.set(b.data.subarray(0, b.n * st));
+                    b.data = g;
+                }
+                return b.data;
+            };
+            /* the batch is done: uploaded, counted, put in its place in the layer */
+            LP._close = function () {
+                var b = this.b;
+                if (!b)
+                    return;
+                this.b = null;
+                var R = this.R, P = R._lmPixi;
+                if (b.kind === 'text') {
+                    try {
+                        if (P && (!P.textOwner || P.textOwner === this) && R._lmTextBatchN) {
+                            R._lmTextFlush(this.tAlpha);
+                        }
+                    }
+                    finally {
+                        if (!P || !P.textOwner || P.textOwner === this) {
+                            R._lmTextBatchOn = false;
+                            R._lmTextBatchN = 0;
+                            if (P) {
+                                P.textTo = null;
+                                P.textOwner = null;
+                            }
+                        }
+                    }
+                    return;
+                }
+                if (!b.n)
+                    return;
+                R._lmPixiFxSubmit(b);
+                R._lmPxAdd(b.into || this.L.c, b.mesh);
+                b.mesh.visible = true;
+            };
+            LP.fillText = function (t, x, y) { this._text(t, x, y, false); };
+            LP.strokeText = function (t, x, y) { this._text(t, x, y, true); };
+            /* text: a label atlas entry rastered at the size it has on screen, placed where Canvas2D
+             * puts it for this align and baseline. While the zoom stands still: the whole pixel size,
+             * its rows on the pixel rows and its baseline on the pixel row Canvas2D rounds it to (as
+             * Canvas2D hints and places glyphs: a raster of another size scaled to it has stems
+             * rounded at that size, about 3 % more or less ink); while it moves: steps of 1/6 octave
+             * (fewer rasters) */
+            LP._text = function (t, x, y, stroke) {
+                if (t == null)
+                    return;
+                const label = String(t);
+                if (!label)
+                    return;
+                if (!this._axis())
+                    return this._miss('rotated text');
+                if (this._clip)
+                    return this._miss('clipped text');
+                var R = this.R, style = stroke ? this.strokeStyle : this.fillStyle;
+                if (typeof style !== 'string')
+                    return this._miss('text style');
+                var col = lmPxRgba(style);
+                if (!col || !(col[3] * this.globalAlpha > 0))
+                    return;
+                var fm = /(\d+(?:\.\d+)?)px/.exec(this.font);
+                if (!fm)
+                    return this._miss('font');
+                var k = Math.abs(this.m[0]), s = R.scale || 1, dpr = R.dpr || 1, wpx = +fm[1] * k, spx = wpx * s * dpr;
+                if (!(spx > 0.5))
+                    return;
+                var still = R._lmPixi?.zoomStill;
+                var rp = Math.max(4, Math.min(256, Math.round(still ? spx : Math.pow(2, Math.round(Math.log2(spx) * 6) / 6))));
+                /* the font at its raster size; world units per raster pixel */
+                var rfont = this.font.replace(fm[0], rp + 'px'), ratio = wpx / rp;
+                /* premultiplied texels (as Canvas2D keeps them): the edges filtered towards
+                 * transparent, not towards black (the straight texels of the cell labels) */
+                var fill = stroke ? 'rgba(0,0,0,0)' : style, sc = stroke ? style : null, sw = stroke ? (+this.lineWidth || 1) * k / ratio : 0;
+                if (typeof R._lmPixiTextBeginOnce === 'function' && !R._lmPixiTextBeginOnce())
+                    return this._miss('text unavailable');
+                var e = R._lmTextOk() ? R._lmTextCached('\u0002' + t + '|' + rfont + '|' + fill + '|' + (sc || '') + '|' + sw, null, label, rfont, fill, sc, sw, true) : null;
+                if (!e)
+                    return this._miss('text raster');
+                if (!e.slot && !e.pxSrc)
+                    return this._miss('text atlas full');
+                /* the raster's alphabetic baseline is lb below its middle (_lmRasterText draws the
+                 * labels where Cell.draw's Canvas2D has them) */
+                var off = R._lmPixiTextOff(label, rfont, this.textAlign, this.textBaseline), lb = R._lmLabelBase(rp);
+                var wx = this._tx(x, y) + off[0] * ratio, wy = this._ty(x, y) + (off[1] - lb) * ratio;
+                /* device pixels per raster pixel */
+                var q = spx / rp;
+                if (still && Math.abs(q - 1) < 0.03 && e.h === Math.ceil(rp * 1.4)) {
+                    /* the baseline row: Canvas2D's (the alphabetic baseline of this one, from the
+                     * metrics of this font size transformed, rounded), the raster's (lb below its
+                     * middle at h / 2) on it */
+                    var H = R.canvasHeight || window.innerHeight, cy = R.camY;
+                    var offU = R._lmPixiTextOff(label, this.font, this.textAlign, this.textBaseline);
+                    var yb = Math.round(((this._ty(x, y) - cy) * s + H / 2) * dpr + offU[1] * k * s * dpr), rb = Math.round(e.h / 2 + lb);
+                    wy = cy + ((yb + (e.h / 2 - rb) * q) / dpr - H / 2) / s;
+                }
+                var ga = this.globalAlpha;
+                if (this.b && this.b.kind === 'text' && this.tAlpha !== ga)
+                    this._close();
+                this._b('text', 0);
+                this.tAlpha = ga;
+                if (!R._lmTextQuadAt(e, wx, wy, e.w * 0.5 * ratio, e.h * 0.5 * ratio, 0, 0, -1))
+                    return this._miss('text own');
+            };
+            /* drawImage(img, x, y[, w, h]): a mark quad of the label atlas; a big picture a sprite */
+            LP.drawImage = function (img, x, y, w, h) {
+                if (!img)
+                    return;
+                if (arguments.length > 5)
+                    return this._miss('drawImage 9');
+                if (!this._axis())
+                    return this._miss('rotated image');
+                var sw = img.naturalWidth || img.videoWidth || img.width, sh = img.naturalHeight || img.videoHeight || img.height;
+                if (!(sw > 0 && sh > 0))
+                    return;
+                if (arguments.length < 5) {
+                    w = sw;
+                    h = sh;
+                }
+                var ga = this.globalAlpha;
+                if (!(ga > 0) || !(w !== 0 && h !== 0))
+                    return;
+                var R = this.R, x0 = this._tx(x, y), y0 = this._ty(x, y), ww = Number(w) * this.m[0], hh = Number(h) * this.m[3];
+                if (ww < 0) {
+                    x0 += ww;
+                    ww = -ww;
+                }
+                if (hh < 0) {
+                    y0 += hh;
+                    hh = -hh;
+                }
+                if (!R._lmMkClean(img)) {
+                    /* (a picture WebGL may not read: counted as not drawn) */
+                    return this._miss('tainted image');
+                }
+                /* clipped to a circle it fills: the picture cut to that circle */
+                if (this._clip) {
+                    var cc = this._clip, tol = 0.01 * cc[2] + 1e-6;
+                    if (Math.abs(x0 - (cc[0] - cc[2])) > tol || Math.abs(y0 - (cc[1] - cc[2])) > tol || Math.abs(ww - 2 * cc[2]) > 2 * tol || Math.abs(hh - 2 * cc[2]) > 2 * tol)
+                        return this._miss('clipped image');
+                    img = R._lmPixiDiscImg(img);
+                    if (!img)
+                        return this._miss('clipped image');
+                    sw = img.width;
+                    sh = img.height;
+                }
+                if (sw > 1024 || sh > 1024)
+                    return this._big(img, x0, y0, ww, hh, ga);
+                if (typeof R._lmPixiTextBeginOnce === 'function' && !R._lmPixiTextBeginOnce())
+                    return this._big(img, x0, y0, ww, hh, ga);
+                this._b('text', 0);
+                /* the labels queued before at their alpha; this one alone at its alpha, or queued with
+                 * the label alpha (_lmGlMarkQuad) */
+                if (R._lmTextBatchN)
+                    R._lmTextFlush(this.tAlpha);
+                this.tAlpha = ga;
+                if (!R._lmGlMarkQuad(img, x0, y0, ww, hh, 0, ga))
+                    return this._big(img, x0, y0, ww, hh, ga);
+            };
+            /* a picture too big for the atlas (a background): a sprite of its own texture */
+            LP._big = function (img, x, y, w, h, a) {
+                this._close();
+                var sp = this.R._lmPixiFxSprite(this.L, img, false);
+                if (!sp)
+                    return this._miss('picture');
+                this._placeSprite(sp, x, y, w, h, a);
+            };
+            /* Shared by ordinary pictures and resources reserved before the removed pass. */
+            LP._placeSprite = function (sp, x, y, w, h, a) {
+                var R = this.R, s = R.scale || 1;
+                sp.x = R.canvasWidth / 2 + (x - R.camX) * s;
+                sp.y = R.canvasHeight / 2 + (y - R.camY) * s;
+                sp.width = w * s;
+                sp.height = h * s;
+                sp.alpha = a;
+                this.R._lmPxAdd(this.into || this.L.c, sp);
+            };
+            /* fillRect with a repeating pattern (Dying Light fog): a tiling sprite, the pattern laid
+             * from the user space origin as Canvas2D lays it */
+            LP._pattern = function (pat, x, y, w, h) {
+                if (!this._axis() || this.m[0] <= 0 || this.m[3] <= 0)
+                    return this._miss('pattern transform');
+                if (this.globalCompositeOperation !== 'source-over' || (this.filter && this.filter !== 'none'))
+                    return this._miss('composite');
+                if (this._clip)
+                    return this._miss('clipped pattern');
+                if (!pat || !pat.img)
+                    return this._miss('pattern');
+                if (!(this.globalAlpha > 0) || !(w > 0 && h > 0))
+                    return;
+                if (!this.R._lmMkClean(pat.img))
+                    return this._miss('tainted pattern');
+                this._close();
+                var ts = this.R._lmPixiFxSprite(this.L, pat.img, true);
+                if (!ts || !ts.tileScale || !ts.tilePosition)
+                    return this._miss('pattern');
+                var R = this.R, s = R.scale || 1, m = this.m;
+                var x0 = this._tx(x, y), y0 = this._ty(x, y);
+                ts.x = R.canvasWidth / 2 + (x0 - R.camX) * s;
+                ts.y = R.canvasHeight / 2 + (y0 - R.camY) * s;
+                ts.width = w * m[0] * s;
+                ts.height = h * m[3] * s;
+                /* the tile origin (user 0, 0) relative to the sprite, in screen units */
+                ts.tileScale.set(m[0] * s, m[3] * s);
+                ts.tilePosition.set((m[4] - x0) * s, (m[5] - y0) * s);
+                ts.alpha = this.globalAlpha;
+                this.R._lmPxAdd(this.into || this.L.c, ts);
+            };
+        },
+        /* Shared typed paint methods, installed on the original stand-in prototype. */
+        _lmPixiInstallDraw(LP) {
+            const R0 = this;
+            function lmPxRgba(c) { return typeof c === "string" ? R0._lmPixiRgba(c) : null; }
+            /* ---- drawing ---- */
+            LP._color = function (style, what) {
+                var c = lmPxRgba(style);
+                if (!c) {
+                    if (typeof style !== 'string' && style && style._lmPx)
+                        this._miss(what + ' ' + style._lmPx);
+                    return null;
+                }
+                return c;
+            };
+            LP.stroke = function () {
+                if (!this._subN)
+                    return;
+                if (this.globalCompositeOperation !== 'source-over' || (this.filter && this.filter !== 'none'))
+                    return this._miss('composite');
+                if (this._clip)
+                    return this._miss('clipped stroke');
+                var c = this._color(this.strokeStyle, 'stroke');
+                if (!c)
+                    return;
+                var a = c[3] * this.globalAlpha;
+                if (!(a > 0))
+                    return;
+                var lw = +this.lineWidth;
+                if (!(lw > 0))
+                    return;
+                var hw = lw * this._k() * 0.5, dash = this._dash.length ? this._dash : null;
+                for (var i = 0; i < this._subN; i++) {
+                    var s = this._sub[i];
+                    if (s.circ && s.only && s.circ[3] && !dash) {
+                        this._ring(s.circ[0], s.circ[1], s.circ[2], hw, c, a);
+                        continue;
+                    }
+                    this._poly(s, hw, c, a, dash);
+                }
+            };
+            /* a full circle stroke: one ring instance (edges where Canvas2D has them, as
+             * buildWebGLSelectedRingData: both radii half a device pixel out) */
+            LP._ring = function (x, y, r, hw, c, a) {
+                var R = this.R, h = 0.5 / ((R.scale || 1) * (R.dpr || 1));
+                var b = this._b('ring', 0), d = this._room(b, 1), o = b.n * 9, out = r + hw + h;
+                d[o] = x;
+                d[o + 1] = y;
+                d[o + 2] = out;
+                d[o + 3] = Math.max(0, r - hw + h) / out;
+                d[o + 4] = c[0];
+                d[o + 5] = c[1];
+                d[o + 6] = c[2];
+                d[o + 7] = a;
+                d[o + 8] = 0;
+                b.n++;
+            };
+            /* Wave radial-gradient annulus and solid split ring (identity transform). */
+            LP._lmWaveStroke = function (x, y, r, width, g0, g1, c0, c1) {
+                var b = this._b('ann', 0), d = this._room(b, 1), o = b.n * 14, k = this._k();
+                d[o] = this._tx(x, y);
+                d[o + 1] = this._ty(x, y);
+                d[o + 2] = Math.max(0, r - width * 0.5) * k;
+                d[o + 3] = (r + width * 0.5) * k;
+                d[o + 4] = g0 * k;
+                d[o + 5] = g1 * k;
+                for (var i = 0; i < 4; i++) {
+                    d[o + 6 + i] = c0[i];
+                    d[o + 10 + i] = c1[i];
+                }
+                d[o + 9] *= this.globalAlpha;
+                d[o + 13] *= this.globalAlpha;
+                b.n++;
+            };
+            /* Battle Royale danger rectangle outside safe circle (maxX/maxY are width/height). */
+            LP._lmDangerRect = function (x, y, r, minX, minY, w, h, color, alpha) {
+                var c = lmPxRgba(color);
+                if (!c)
+                    return this._miss('danger color');
+                var b = this._b('danger', 0), d = this._room(b, 1), o = b.n * 11, k = this._k();
+                d[o] = this._tx(minX + w * 0.5, minY + h * 0.5);
+                d[o + 1] = this._ty(minX + w * 0.5, minY + h * 0.5);
+                d[o + 2] = w * k * 0.5;
+                d[o + 3] = h * k * 0.5;
+                d[o + 4] = this._tx(x, y);
+                d[o + 5] = this._ty(x, y);
+                d[o + 6] = r * k;
+                d[o + 7] = c[0];
+                d[o + 8] = c[1];
+                d[o + 9] = c[2];
+                d[o + 10] = c[3] * alpha;
+                b.n++;
+            };
+            LP._seg = function (b, x0, y0, x1, y1, c, a) {
+                var d = this._room(b, 1), o = b.n * 8;
+                d[o] = x0;
+                d[o + 1] = y0;
+                d[o + 2] = x1;
+                d[o + 3] = y1;
+                d[o + 4] = c[0];
+                d[o + 5] = c[1];
+                d[o + 6] = c[2];
+                d[o + 7] = a;
+                b.n++;
+            };
+            /* a polyline stroke: butt segments; a joint is closed by lengthening both segments by
+             * hw * tan(turn / 2) (miter, up to miterLimit), dashes walked along the whole path */
+            LP._poly = function (s, hw, c, a, dash) {
+                this._lmArcPoints(s);
+                var p = this._p, n = (s.e - s.s) >> 1;
+                if (n < 2)
+                    return;
+                if (!(Number.isFinite(hw) && hw >= 0 && hw < 1e6))
+                    return this._miss('polyline width');
+                var closed = s.closed, segs = closed ? n : n - 1;
+                var k = 1, di = 0, don = true, drem = 0, dsum = 0, totalLen = 0;
+                for (var pi = 0; pi < segs; pi++) {
+                    var p0 = s.s + pi * 2, p1 = pi + 1 < n ? p0 + 2 : s.s;
+                    if (!(Number.isFinite(p[p0]) && Number.isFinite(p[p0 + 1]) && Number.isFinite(p[p1]) && Number.isFinite(p[p1 + 1]))) {
+                        return this._miss('polyline coords');
+                    }
+                    if (dash)
+                        totalLen += Math.hypot(p[p1] - p[p0], p[p1 + 1] - p[p0 + 1]);
+                }
+                if (dash) {
+                    k = this._k();
+                    if (!(Number.isFinite(k) && k > 1e-6))
+                        return this._miss('singular dash');
+                    for (var q = 0; q < dash.length; q++)
+                        dsum += Math.max(0, +dash[q] || 0);
+                    if (!(dsum > 0 && Number.isFinite(dsum)))
+                        dash = null;
+                    else {
+                        if (!Number.isFinite(totalLen) || totalLen / (dsum * k) * dash.length > 200000)
+                            return this._miss('dash steps');
+                        var off = ((+this.lineDashOffset || 0) % dsum + dsum) % dsum;
+                        if (!Number.isFinite(off))
+                            return this._miss('singular dash');
+                        drem = dash[0] * k;
+                        var guard = dash.length * 4 + 16;
+                        while (off > 0 && guard-- > 0) {
+                            if (drem <= 1e-9) {
+                                di = (di + 1) % dash.length;
+                                don = !don;
+                                drem = dash[di] * k;
+                                continue;
+                            }
+                            var take = Math.min(off * k, drem);
+                            drem -= take;
+                            off -= take / k;
+                            if (drem <= 1e-9) {
+                                di = (di + 1) % dash.length;
+                                don = !don;
+                                drem = dash[di] * k;
+                            }
+                        }
+                        if (off > 1e-6)
+                            return this._miss('singular dash');
+                    }
+                }
+                var b = this._b('line', hw);
+                var miter = this.lineJoin !== 'bevel', ml = Math.max(1, +this.miterLimit || 10);
+                for (var i = 0; i < segs; i++) {
+                    var i0 = s.s + i * 2, i1 = i + 1 < n ? i0 + 2 : s.s;
+                    var x0 = p[i0], y0 = p[i0 + 1], x1 = p[i1], y1 = p[i1 + 1];
+                    var dx = x1 - x0, dy = y1 - y0, len = Math.sqrt(dx * dx + dy * dy);
+                    if (!(len > 1e-9))
+                        continue;
+                    var ux = dx / len, uy = dy / len;
+                    /* joints with the segment before and after */
+                    var e0 = 0, e1 = 0;
+                    if (miter && !dash) {
+                        if (i > 0 || closed)
+                            e0 = this._ext(s, i - 1 < 0 ? segs - 1 : i - 1, ux, uy, hw, ml, true);
+                        if (i < segs - 1 || closed)
+                            e1 = this._ext(s, i + 1 >= segs ? 0 : i + 1, ux, uy, hw, ml, false);
+                    }
+                    if (!dash) {
+                        this._seg(b, x0 - ux * e0, y0 - uy * e0, x1 + ux * e1, y1 + uy * e1, c, a);
+                        continue;
+                    }
+                    var t = 0, zeros = 0;
+                    while (t < len) {
+                        if (drem <= 1e-9) {
+                            if (++zeros > dash.length) {
+                                this._miss('singular dash');
+                                return;
+                            }
+                            di = (di + 1) % dash.length;
+                            don = !don;
+                            drem = dash[di] * k;
+                            continue;
+                        }
+                        zeros = 0;
+                        var st = Math.min(drem, len - t);
+                        var nextT = t + st;
+                        if (!(nextT > t)) {
+                            this._miss('singular dash');
+                            return;
+                        }
+                        if (don && st > 0)
+                            this._seg(b, x0 + ux * t, y0 + uy * t, x0 + ux * nextT, y0 + uy * nextT, c, a);
+                        t = nextT;
+                        drem -= st;
+                        if (drem <= 1e-9) {
+                            di = (di + 1) % dash.length;
+                            don = !don;
+                            drem = dash[di] * k;
+                        }
+                    }
+                }
+            };
+            /* how far a segment going (ux, uy) is lengthened at its joint with segment j (before: its start) */
+            LP._ext = function (s, j, ux, uy, hw, ml, before) {
+                var p = this._p, n = (s.e - s.s) >> 1;
+                var j0 = s.s + j * 2, j1 = j + 1 < n ? j0 + 2 : s.s;
+                var vx = p[j1] - p[j0], vy = p[j1 + 1] - p[j0 + 1], l = Math.sqrt(vx * vx + vy * vy);
+                if (!(l > 1e-9))
+                    return 0;
+                vx /= l;
+                vy /= l;
+                var cos = before ? vx * ux + vy * uy : ux * vx + uy * vy;
+                cos = Math.max(-1, Math.min(1, cos));
+                var turn = Math.acos(cos);
+                /* past the miter limit Canvas2D bevels: nothing added */
+                if (1 / Math.max(1e-6, Math.cos(turn / 2)) > ml)
+                    return 0;
+                return hw * Math.tan(turn / 2);
+            };
+            LP.fill = function () {
+                if (!this._subN)
+                    return;
+                if (this.globalCompositeOperation !== 'source-over' || (this.filter && this.filter !== 'none'))
+                    return this._miss('composite');
+                if (this._clip)
+                    return this._miss('clipped fill');
+                var fs = this.fillStyle, lin = fs && typeof fs !== 'string' && fs._lmPx === 'lin' ? fs : null, rad = fs && typeof fs !== 'string' && fs._lmPx === 'rad' ? fs : null, c, i, s;
+                if (lin) {
+                    c = this._gradColor(lin);
+                    if (!c)
+                        return this._miss('gradient');
+                }
+                else if (rad) {
+                    c = this._radColor(rad);
+                    if (!c)
+                        return this._miss('radial gradient');
+                }
+                else {
+                    c = this._color(fs, 'fill');
+                    if (!c)
+                        return;
+                }
+                var ga = this.globalAlpha, a = c[3] * ga;
+                if (!(a > 0))
+                    return;
+                /* a shadow: the soft disc program draws it under the disc (same colour, no offset) */
+                var sh = 0;
+                if (this.shadowBlur > 0) {
+                    var sc = lmPxRgba(this.shadowColor);
+                    if (sc && sc[3] > 0) {
+                        if (sc[0] !== c[0] || sc[1] !== c[1] || sc[2] !== c[2] || this.shadowOffsetX || this.shadowOffsetY)
+                            this._miss('shadow');
+                        else
+                            sh = this.shadowBlur;
+                    }
+                }
+                var discs = 0, other = 0;
+                for (i = 0; i < this._subN; i++) {
+                    s = this._sub[i];
+                    if (s.circ && s.only)
+                        discs++;
+                    else if (((s.e - s.s) >> 1) >= 3)
+                        other++;
+                }
+                /* several shapes at an alpha below 1: their union once, at that alpha (as Canvas2D) */
+                var group = a < 0.999 && !sh && !lin && !rad && discs + other > 1;
+                if (group) {
+                    this._close();
+                    this.into = this.R._lmPixiFxGroup(this.L, a);
+                    a = 1;
+                }
+                try {
+                    for (i = 0; i < this._subN; i++) {
+                        s = this._sub[i];
+                        if (s.circ && s.only) {
+                            if (rad)
+                                this._rdisc(s.circ[0], s.circ[1], s.circ[2], c, a);
+                            else if (sh || lin)
+                                this._sdisc(s.circ[0], s.circ[1], s.circ[2], c, a, sh, lin);
+                            else
+                                this._disc(s.circ[0], s.circ[1], s.circ[2], c, a);
+                        }
+                        else if (!lin && !rad && ((s.e - s.s) >> 1) >= 3)
+                            this._fan(s, c, a);
+                        else if (lin || rad)
+                            this._miss('gradient shape');
+                    }
+                }
+                finally {
+                    if (group) {
+                        this._close();
+                        this.into = null;
+                    }
+                }
+            };
+            /* a linear gradient of two stops of one colour: that colour, the alphas in _gradA */
+            LP._gradColor = function (g) {
+                var st = g.stops;
+                if (st.length !== 4 || st[0] !== 0 || st[2] !== 1)
+                    return null;
+                var c0 = lmPxRgba(st[1]), c1 = lmPxRgba(st[3]);
+                if (!c0 || !c1)
+                    return null;
+                if (c0[3] > 0 && c1[3] > 0 && (c0[0] !== c1[0] || c0[1] !== c1[1] || c0[2] !== c1[2]))
+                    return null;
+                var base = c0[3] > 0 ? c0 : c1;
+                this._gradA0 = c0[3];
+                this._gradA1 = c1[3];
+                return [base[0], base[1], base[2], 1];
+            };
+            /* a radial gradient of two stops from its centre (r0 0) out to r1, the second colour the first one
+             * or a transparent black: the colour, the end factor of its rgb in _radK (Canvas2D interpolates the
+             * colours unpremultiplied: towards black), the alphas in _gradA, the centre and radius in world units */
+            LP._radColor = function (g) {
+                var st = g.stops;
+                if (st.length !== 4 || st[0] !== 0 || st[2] !== 1 || g.r0 !== 0 || g.x0 !== g.x1 || g.y0 !== g.y1 || !(typeof g.r1 === 'number' && g.r1 > 0))
+                    return null;
+                var c0 = lmPxRgba(st[1]), c1 = lmPxRgba(st[3]);
+                if (!c0 || !c1)
+                    return null;
+                if (c1[0] === c0[0] && c1[1] === c0[1] && c1[2] === c0[2])
+                    this._radK = 1;
+                else if (c1[0] === 0 && c1[1] === 0 && c1[2] === 0)
+                    this._radK = 0;
+                else
+                    return null;
+                this._gradA0 = c0[3];
+                this._gradA1 = c1[3];
+                this._radX = this._tx(g.x0, g.y0);
+                this._radY = this._ty(g.x0, g.y0);
+                this._radR = g.r1 * this._k();
+                return [c0[0], c0[1], c0[2], 1];
+            };
+            /* a disc with that radial gradient (centred on it) */
+            LP._rdisc = function (x, y, r, c, a) {
+                if (Math.abs(x - this._radX) > 1e-3 * Math.max(1, r) || Math.abs(y - this._radY) > 1e-3 * Math.max(1, r))
+                    return this._miss('radial gradient centre');
+                var b = this._b('sdisc', 0), d = this._room(b, 1), o = b.n * 13;
+                d[o] = x;
+                d[o + 1] = y;
+                d[o + 2] = r;
+                d[o + 3] = c[0];
+                d[o + 4] = c[1];
+                d[o + 5] = c[2];
+                d[o + 6] = a;
+                d[o + 7] = 0;
+                /* (_lmGlslSoftDisc: z -2 a radial gradient, x the rgb end factor, y 1 / its radius) */
+                d[o + 8] = this._radK;
+                d[o + 9] = 1 / this._radR;
+                d[o + 10] = -2;
+                d[o + 11] = this._gradA0;
+                d[o + 12] = this._gradA1;
+                b.n++;
+            };
+            LP._disc = function (x, y, r, c, a) {
+                var b = this._b('disc', 0), d = this._room(b, 1), o = b.n * 7;
+                d[o] = x;
+                d[o + 1] = y;
+                d[o + 2] = r;
+                d[o + 3] = c[0];
+                d[o + 4] = c[1];
+                d[o + 5] = c[2];
+                d[o + 6] = a;
+                b.n++;
+            };
+            /* a disc with a shadow (blur in canvas pixels) and / or a linear gradient */
+            LP._sdisc = function (x, y, r, c, a, blur, lin) {
+                var b = this._b('sdisc', 0), d = this._room(b, 1), o = b.n * 13;
+                d[o] = x;
+                d[o + 1] = y;
+                d[o + 2] = r;
+                d[o + 3] = c[0];
+                d[o + 4] = c[1];
+                d[o + 5] = c[2];
+                d[o + 6] = a;
+                d[o + 7] = blur;
+                if (lin) {
+                    var g0x = this._tx(lin.x0, lin.y0), g0y = this._ty(lin.x0, lin.y0), gx = this._tx(lin.x1, lin.y1) - g0x, gy = this._ty(lin.x1, lin.y1) - g0y, l2 = gx * gx + gy * gy;
+                    if (!(l2 > 0)) {
+                        gx = gy = 0;
+                        l2 = 1;
+                    }
+                    d[o + 8] = gx / l2;
+                    d[o + 9] = gy / l2;
+                    d[o + 10] = ((x - g0x) * gx + (y - g0y) * gy) / l2;
+                    d[o + 11] = this._gradA0;
+                    d[o + 12] = this._gradA1;
+                }
+                else {
+                    d[o + 8] = 0;
+                    d[o + 9] = 0;
+                    d[o + 10] = 0;
+                    d[o + 11] = 1;
+                    d[o + 12] = 1;
+                }
+                b.n++;
+            };
+            /* a polygon fill: a fan (the shapes these callers fill are convex) */
+            LP._fan = function (s, c, a) {
+                this._lmArcPoints(s);
+                var p = this._p, n = (s.e - s.s) >> 1;
+                var b = this._b('tri', 0), d = this._room(b, (n - 2) * 3), o = b.n * 6;
+                var x0 = p[s.s], y0 = p[s.s + 1];
+                for (var i = 1; i < n - 1; i++) {
+                    var i1 = s.s + i * 2, i2 = i1 + 2;
+                    d[o] = x0;
+                    d[o + 1] = y0;
+                    d[o + 2] = c[0];
+                    d[o + 3] = c[1];
+                    d[o + 4] = c[2];
+                    d[o + 5] = a;
+                    d[o + 6] = p[i1];
+                    d[o + 7] = p[i1 + 1];
+                    d[o + 8] = c[0];
+                    d[o + 9] = c[1];
+                    d[o + 10] = c[2];
+                    d[o + 11] = a;
+                    d[o + 12] = p[i2];
+                    d[o + 13] = p[i2 + 1];
+                    d[o + 14] = c[0];
+                    d[o + 15] = c[1];
+                    d[o + 16] = c[2];
+                    d[o + 17] = a;
+                    o += 18;
+                }
+                b.n += (n - 2) * 3;
+            };
+            LP._rectPaint = function (x, y, w, h, stroke) {
+                var p = this._p, sub = this._sub, pn = this._pn, sn = this._subN, cur = this._cur;
+                var tmp = this._rectTmp || (this._rectTmp = { p: [], sub: [] });
+                if (p === tmp.p)
+                    tmp = { p: [], sub: [] };
+                this._p = tmp.p;
+                this._sub = tmp.sub;
+                this.beginPath();
+                try {
+                    this.rect(x, y, w, h);
+                    if (stroke)
+                        this.stroke();
+                    else
+                        this.fill();
+                }
+                finally {
+                    this._p = p;
+                    this._sub = sub;
+                    this._pn = pn;
+                    this._subN = sn;
+                    this._cur = cur;
+                }
+            };
+            LP.fillRect = function (x, y, w, h) {
+                var fs = this.fillStyle;
+                if (fs && typeof fs !== 'string' && fs._lmPx === 'pat')
+                    return this._pattern(fs, x, y, w, h);
+                this._rectPaint(x, y, w, h, false);
+            };
+            LP.strokeRect = function (x, y, w, h) {
+                this._rectPaint(x, y, w, h, true);
+            };
+            /* PX-15B G1/G2 + PX-21: preflight & emit native circle or disjoint 8-segment rect border glow */
+            LP._lmBorderShadow = function (x0, y0, x1, y1) {
+                if (this._clip || this._dash.length || this.lineCap !== 'butt' ||
+                    this.shadowOffsetX || this.shadowOffsetY ||
+                    this.globalCompositeOperation !== 'source-over' ||
+                    (this.filter && this.filter !== 'none'))
+                    return false;
+                var sh = lmPxRgba(this.shadowColor), sc = lmPxRgba(this.strokeStyle);
+                if (!sh || !sc)
+                    return false;
+                var hw = this.lineWidth * this._k() * 0.5, blur = +this.shadowBlur;
+                if (!(hw > 0 && Number.isFinite(hw) && Number.isFinite(blur) && blur >= 0 && blur <= 40))
+                    return false;
+                var a = sh[3] * sc[3] * this.globalAlpha;
+                if (!(a > 0))
+                    return true;
+                if (this._subN === 1) {
+                    var s = this._sub[0], cir = s && s.circ;
+                    if (!cir || !s.only || !cir[3] || !(cir[2] > 0))
+                        return false;
+                    var b = this._b('sdisc', 0), d = this._room(b, 1), o = b.n * 13;
+                    d[o] = cir[0];
+                    d[o + 1] = cir[1];
+                    d[o + 2] = cir[2] + hw;
+                    d[o + 3] = sh[0];
+                    d[o + 4] = sh[1];
+                    d[o + 5] = sh[2];
+                    d[o + 6] = a;
+                    d[o + 7] = -1 - blur;
+                    d[o + 8] = Math.max(0, cir[2] - hw);
+                    d[o + 9] = d[o + 10] = 0;
+                    d[o + 11] = d[o + 12] = 1;
+                    b.n++;
+                    return true;
+                }
+                if (this._subN !== 8 || x1 - x0 <= 8 * hw || y1 - y0 <= 8 * hw)
+                    return false;
+                var R = this.R, P = R._lmPixi;
+                if (!P || !P.fxProg || !P.fxProg.bglow)
+                    return false;
+                var cw = P.canvas && P.canvas.width ? P.canvas.width : (R.canvasWidth || 1);
+                var dw = R.canvasWidth || cw || 1;
+                var px = (R.scale || 1) * (cw / dw);
+                if (!(px > 0 && Number.isFinite(px)))
+                    return false;
+                var axes = this._borderAxes || (this._borderAxes = new Float64Array(32));
+                var lens = this._borderLens || (this._borderLens = new Float64Array(8));
+                for (var i = 0; i < 8; i++) {
+                    var sub = this._sub[i], q = sub && sub.s;
+                    if (!sub || sub.e - q !== 4 || sub.closed || sub.circ)
+                        return false;
+                    var sx = this._p[q], sy = this._p[q + 1], ex = this._p[q + 2], ey = this._p[q + 3];
+                    if (!Number.isFinite(sx) || !Number.isFinite(sy) || !Number.isFinite(ex) || !Number.isFinite(ey))
+                        return false;
+                    var dx = ex - sx, dy = ey - sy, len = Math.hypot(dx, dy);
+                    if (!(len > 0) || !Number.isFinite(len))
+                        return false;
+                    var ao = i * 4;
+                    axes[ao] = sx;
+                    axes[ao + 1] = sy;
+                    axes[ao + 2] = dx / len;
+                    axes[ao + 3] = dy / len;
+                    lens[i] = len;
+                }
+                var sigma = blur * 0.5 / px, inv = sigma > 0 ? 1 / (sigma * Math.SQRT2) : 0;
+                var pad = 4 * hw + 4 * sigma + 2 / px;
+                var boxes = this._borderBoxes || (this._borderBoxes = new Float64Array(16));
+                var n = R._lmBorderStrips(x0, y0, x1, y1, pad, boxes);
+                if (!n)
+                    return true;
+                this._close();
+                var B = this._b('bglow', 0);
+                if (!B.shadowU) {
+                    this._close();
+                    return false;
+                }
+                var U = B.shadowU.uniforms;
+                for (var j = 0; j < 8; j++) {
+                    var v = U['u_seg' + j], aoi = j * 4;
+                    v[0] = axes[aoi];
+                    v[1] = axes[aoi + 1];
+                    v[2] = axes[aoi + 2];
+                    v[3] = axes[aoi + 3];
+                }
+                U.u_len0[0] = lens[0];
+                U.u_len0[1] = lens[1];
+                U.u_len0[2] = lens[2];
+                U.u_len0[3] = lens[3];
+                U.u_len1[0] = lens[4];
+                U.u_len1[1] = lens[5];
+                U.u_len1[2] = lens[6];
+                U.u_len1[3] = lens[7];
+                U.u_border[0] = hw;
+                U.u_border[1] = sigma;
+                U.u_border[2] = inv;
+                U.u_border[3] = 0;
+                U.u_shadow[0] = sh[0];
+                U.u_shadow[1] = sh[1];
+                U.u_shadow[2] = sh[2];
+                U.u_shadow[3] = a;
+                B.shadowU.update();
+                var data = this._room(B, n);
+                for (var z = 0; z < n; z++) {
+                    var p = z * 4;
+                    data[p] = (boxes[p] + boxes[p + 2]) * 0.5;
+                    data[p + 1] = (boxes[p + 1] + boxes[p + 3]) * 0.5;
+                    data[p + 2] = (boxes[p + 2] - boxes[p]) * 0.5;
+                    data[p + 3] = (boxes[p + 3] - boxes[p + 1]) * 0.5;
+                }
+                B.n = n;
+                this._close();
+                return true;
+            };
+            /* PX-15B F3: a frame-scoped resource reservation, consumed by the real painter.
+             * No skin lookup, texture allocation or layer change after the list starts drawing. */
+            LP._lmRemovedDone = function () {
+                if (this._removedLooks)
+                    this._removedLooks.clear();
+                this._removedShadow = null;
+            };
+            LP._lmRemovedSkinLook = function (cell) {
+                var look = this._removedLooks && this._removedLooks.get(cell);
+                return look && look.skinPrepared ? look : null;
+            };
+            /* A circular map border uses Canvas-centred stroke coverage, not
+             * the selected-player ring's intentional half-device-pixel offset. */
+            LP._lmBorderStroke = function () {
+                var s = this._subN === 1 ? this._sub[0] : null, cir = s && s.circ;
+                if (!s || !cir || !s.only || !cir[3] || !(cir[2] > 0) || this._clip ||
+                    this._dash.length || this.globalCompositeOperation !== 'source-over' ||
+                    (this.filter && this.filter !== 'none'))
+                    return false;
+                var c = lmPxRgba(this.strokeStyle), hw = this.lineWidth * this._k() * 0.5;
+                if (!c || !(hw > 0 && Number.isFinite(hw)))
+                    return false;
+                var a = c[3] * this.globalAlpha;
+                if (!(a > 0))
+                    return true;
+                return this._lmSolidAnnulus(cir[0], cir[1], cir[2] + hw, Math.max(0, cir[2] - hw), c, a);
+            };
+            /* Actual image-alpha shadow, submitted immediately before the image. */
+            LP._lmRemovedPictureGlow = function (entry, x, y, w, h) {
+                if (!entry || !entry.sp || !(this.globalAlpha > 0 && w > 0 && h > 0))
+                    return;
+                this._close();
+                this._placeSprite(entry.sp, x, y, w, h, this.globalAlpha);
+                entry.sp.filters = entry.filters;
+                (this.L.removedFiltered || (this.L.removedFiltered = [])).push(entry.sp);
+            };
+            /* Shared reserved sprite path for skins, friend badges and indicators. */
+            LP._lmRemovedPictureDraw = function (cell, img, x, y, w, h, kind) {
+                var look = this._removedLooks && this._removedLooks.get(cell);
+                if (!look || !img)
+                    return false;
+                var source = kind === 'skin' ? look.node : kind === 'badge' ? look.badge : look.mark;
+                var sp = kind === 'skin' ? look.skinSprite : kind === 'badge' ? look.badgeSprite : look.markSprite;
+                if (source !== img || !sp)
+                    return false;
+                if (w > 0 && h > 0 && this.globalAlpha > 0) {
+                    this._lmRemovedPictureGlow(kind === 'skin' ? look.skinGlow : kind === 'badge' ? look.badgeGlow : look.markGlow, x, y, w, h);
+                    this._close();
+                    this._placeSprite(sp, x, y, w, h, this.globalAlpha);
+                }
+                return true;
+            };
+            /* The raw skin is stretched to the original square and clipped at the
+             * actual moved radius. Keep the source pixels, including transparent edges;
+             * do not create a second cached raster at an arbitrary resolution. */
+            LP._lmRemovedSkinDraw = function (cell, node, x, y, r) {
+                var look = this._removedLooks && this._removedLooks.get(cell);
+                if (!look || look.node !== node || !look.skinSprite)
+                    return false;
+                if (!look.skinMask)
+                    return this._lmRemovedPictureDraw(cell, node, x - r, y - r, r * 2, r * 2, 'skin');
+                return this._lmRemovedClippedSprite(look.skinSprite, look.skinMask, x, y, r, 1, 1, look.skinGlow);
+            };
+            /* Consume the exact named picture reserved by the shared effect dispatcher.
+             * Effect alpha (e.g. Hero1) remains owned by Cell.drawSpecialSkin. */
+            LP._lmRemovedSpecialDraw = function (cell, name, img, x, y, w, h) {
+                var look = this._removedLooks && this._removedLooks.get(cell);
+                var e = look && look.special && look.special.get(name);
+                if (!e || e.img !== img || e.filter !== this.filter)
+                    return false;
+                if (w > 0 && h > 0 && this.globalAlpha > 0) {
+                    this._lmRemovedPictureGlow(e.glow, x, y, w, h);
+                    this._close();
+                    this._placeSprite(e.sp, x, y, w, h, this.globalAlpha);
+                    if (e.hue) {
+                        e.sp.filters = e.hue;
+                        (this.L.removedFiltered || (this.L.removedFiltered = [])).push(e.sp);
+                    }
+                }
+                return true;
+            };
+            LP._lmRemovedVideoDraw = function (cell, video, x, y, r, sx, sy) {
+                var look = this._removedLooks && this._removedLooks.get(cell);
+                if (!look || !video || look.video !== video || !look.videoSprite || !look.videoMask)
+                    return false;
+                return this._lmRemovedClippedSprite(look.videoSprite, look.videoMask, x, y, r, sx, sy, look.videoGlow);
+            };
+            LP._lmRemovedClippedSprite = function (sp, mask, x, y, r, sx, sy, glow) {
+                if (!(r > 0 && this.globalAlpha > 0))
+                    return true;
+                this._close();
+                var R = this.R, scale = R.scale;
+                var cx = R.canvasWidth * 0.5 + (x - R.camX) * scale;
+                var cy = R.canvasHeight * 0.5 + (y - R.camY) * scale;
+                mask.filters = null;
+                mask.clear().circle(cx, cy, r * scale).fill(0xffffff);
+                R._lmPxAdd(this.L.c, mask);
+                var masked = this.L.removedMasked || (this.L.removedMasked = []);
+                var bx = x - r * sx, by = y - r * sy, w = 2 * r * sx, h = 2 * r * sy;
+                if (glow) {
+                    this._lmRemovedPictureGlow(glow, bx, by, w, h);
+                    glow.sp.mask = mask;
+                    masked.push(glow.sp);
+                }
+                this._placeSprite(sp, bx, by, w, h, this.globalAlpha);
+                sp.mask = mask;
+                masked.push(sp);
+                return true;
+            };
+            /* Draw the shadow immediately BEFORE its body. The same soft-disc program
+             * as the ordered live-cell pass: offset and blur are physical canvas pixels.
+             * Never batch all shadows behind all bodies, which changes overlapping fades. */
+            LP._lmRemovedShadow = function (x, y, r, a, inner) {
+                var sh = this._removedShadow;
+                if (!sh || !(sh.color[3] * a > 0) || !(this.shadowBlur || this.shadowOffsetX || this.shadowOffsetY))
+                    return;
+                var b = this._b('sdisc', 0), d = this._room(b, 1), o = b.n * 13, c = sh.color;
+                d[o] = x + sh.ox / sh.px;
+                d[o + 1] = y + sh.oy / sh.px;
+                d[o + 2] = r;
+                d[o + 3] = c[0];
+                d[o + 4] = c[1];
+                d[o + 5] = c[2];
+                d[o + 6] = a * c[3];
+                d[o + 7] = -1 - sh.blur;
+                d[o + 8] = inner || 0;
+                d[o + 9] = d[o + 10] = 0;
+                d[o + 11] = d[o + 12] = 1;
+                b.n++;
+            };
+            /* F4: the original painter supplies geometry, colour and effective alpha.
+             * A contour is an annulus, including its own shadow, never a filled body.
+             * Reuse the soft-disc shader's hard-shadow annulus coverage for the stroke. */
+            LP._lmRemovedContour = function (x, y, r, width, color) {
+                if (this._clip || this.globalCompositeOperation !== 'source-over' ||
+                    (this.filter && this.filter !== 'none'))
+                    return false;
+                if ((this.shadowBlur || this.shadowOffsetX || this.shadowOffsetY) && !this._removedShadow)
+                    return false;
+                var c = lmPxRgba(color);
+                if (!c || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r) || r < 0 ||
+                    !(width > 0 && Number.isFinite(width)))
+                    return false;
+                var a = c[3] * this.globalAlpha;
+                if (!(a > 0) || r === 0)
+                    return true;
+                var k = this._k(), wx = this._tx(x, y), wy = this._ty(x, y);
+                var outer = (r + width * 0.5) * k, inner = Math.max(0, r - width * 0.5) * k;
+                this._lmRemovedShadow(wx, wy, outer, a, inner);
+                return this._lmSolidAnnulus(wx, wy, outer, inner, c, a);
+            };
+            /* Canvas-centred annulus; the selected-player ring has a deliberately
+             * different half-pixel placement and must retain that primitive. */
+            LP._lmSolidAnnulus = function (wx, wy, outer, inner, c, a) {
+                var b = this._b('sdisc', 0), d = this._room(b, 1), o = b.n * 13;
+                d[o] = wx;
+                d[o + 1] = wy;
+                d[o + 2] = outer;
+                d[o + 3] = c[0];
+                d[o + 4] = c[1];
+                d[o + 5] = c[2];
+                d[o + 6] = a;
+                d[o + 7] = -1;
+                d[o + 8] = inner;
+                d[o + 9] = d[o + 10] = 0;
+                d[o + 11] = d[o + 12] = 1;
+                b.n++;
+                return true;
+            };
+            /* F6: viruses consume the actual Canvas2D path built by Cell.paint. Circular
+             * fill and stroke use the existing analytical disc/annulus; a jagged path
+             * uses a reserved Pixi Graphics object (no Path2D raster, no new shader).
+             * Polygon effects with shadows stay on the original renderer. */
+            LP._lmRemovedVirusShape = function (cell, stroke) {
+                var look = this._removedLooks && this._removedLooks.get(cell);
+                var s = this._subN === 1 && this._sub[0];
+                if (!s || !look || !look.virus)
+                    return false;
+                var c = lmPxRgba(stroke ? this.strokeStyle : this.fillStyle);
+                if (!c)
+                    return false;
+                var alpha = c[3] * this.globalAlpha;
+                if (!(alpha > 0))
+                    return true;
+                if (s.circ && s.only) {
+                    var r = s.circ[2], x = s.circ[0], y = s.circ[1];
+                    if (stroke) {
+                        var old = this._removedShadow;
+                        try {
+                            if (look.glow)
+                                this._removedShadow = look.glow;
+                            /* Actual world path is already transformed; admitted context is identity. */
+                            return this._lmRemovedContour(x, y, r, this.lineWidth, this.strokeStyle);
+                        }
+                        finally {
+                            this._removedShadow = old;
+                        }
+                    }
+                    this._lmRemovedShadow(x, y, r, alpha);
+                    if (r > 0)
+                        this._disc(x, y, r, c, alpha);
+                    return true;
+                }
+                var g = stroke ? look.virusStroke : look.virusFill;
+                if (!g)
+                    return false;
+                var area = stroke ? g.filterArea : null;
+                var virusAlpha = stroke ? g._lmVirusAlpha : null;
+                var virusFilters = stroke ? g._lmVirusFilters : null;
+                if (stroke && (!area || !virusAlpha || !virusFilters))
+                    return false;
+                this._close();
+                g.clear();
+                var R = this.R, scale = R.scale, p = this._p;
+                var left = R.canvasWidth * 0.5 - R.camX * scale, top = R.canvasHeight * 0.5 - R.camY * scale;
+                var x0 = left + p[s.s] * scale, y0 = top + p[s.s + 1] * scale;
+                var minX = x0, maxX = x0, minY = y0, maxY = y0;
+                g.moveTo(x0, y0);
+                for (var i = s.s + 2; i < s.e; i += 2) {
+                    var sx = left + p[i] * scale, sy = top + p[i + 1] * scale;
+                    minX = Math.min(minX, sx);
+                    maxX = Math.max(maxX, sx);
+                    minY = Math.min(minY, sy);
+                    maxY = Math.max(maxY, sy);
+                    g.lineTo(sx, sy);
+                }
+                if (s.closed)
+                    g.closePath();
+                var color = (Math.round(c[0] * 255) << 16) | (Math.round(c[1] * 255) << 8) | Math.round(c[2] * 255);
+                if (stroke && area && virusAlpha && virusFilters) {
+                    var w = this.lineWidth * this._k() * scale;
+                    /* Canvas2D paints the union of a stroke once, even at overlapping
+                     * miter triangles. Render opaque coverage, then apply its opacity
+                     * once in Pixi's existing AlphaFilter, with a tight screen-space
+                     * rectangle rather than a full-screen intermediate surface. */
+                    var pad = w * Math.max(1, this.miterLimit) * 0.5 + 2;
+                    area.x = Math.max(0, Math.floor(minX - pad));
+                    area.y = Math.max(0, Math.floor(minY - pad));
+                    area.width = Math.min(R.canvasWidth, Math.ceil(maxX + pad)) - area.x;
+                    area.height = Math.min(R.canvasHeight, Math.ceil(maxY + pad)) - area.y;
+                    if (!(area.width > 0 && area.height > 0))
+                        return true;
+                    virusAlpha.alpha = alpha;
+                    g.filters = virusFilters;
+                    g.stroke({ color: color, alpha: 1, width: w, alignment: 0.5,
+                        join: this.lineJoin, cap: this.lineCap, miterLimit: this.miterLimit });
+                }
+                else {
+                    g.filters = null;
+                    g.fill({ color: color, alpha: alpha });
+                }
+                R._lmPxAdd(this.L.c, g);
+                return true;
+            };
+            LP._lmRemovedVirusFill = function (cell) {
+                return this._lmRemovedVirusShape(cell, false);
+            };
+            LP._lmRemovedVirusStroke = function (cell) {
+                if (!this._lmRemovedVirusShape(cell, true))
+                    this._miss('removed virus stroke');
+            };
+            LP._lmRemovedBand = function (x, y, r, color) {
+                /* No body raster or cell lookup: the old band is a direct circle fill. */
+                return this._lmRemovedBody(x, y, r, color, false);
+            };
+            LP._lmRemovedBody = function (x, y, r, color, fallbackGradient, cell) {
+                if (fallbackGradient || this._clip ||
+                    this.globalCompositeOperation !== 'source-over' ||
+                    (this.filter && this.filter !== 'none'))
+                    return false;
+                if ((this.shadowBlur || this.shadowOffsetX || this.shadowOffsetY) && !this._removedShadow)
+                    return false;
+                var c = lmPxRgba(color);
+                if (!c || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r) || r < 0)
+                    return false;
+                if (r === 0 || !(this.globalAlpha > 0))
+                    return true;
+                var a = c[3] * this.globalAlpha, wx = this._tx(x, y), wy = this._ty(x, y), wr = r * this._k();
+                if (a > 0)
+                    this._lmRemovedShadow(wx, wy, wr, a);
+                var look = cell && this._removedLooks && this._removedLooks.get(cell);
+                if (look && look.bodySprite) {
+                    this._close();
+                    /* The cached Canvas2D disc already contains its colour/alpha. */
+                    this._placeSprite(look.bodySprite, wx - wr, wy - wr, wr * 2, wr * 2, this.globalAlpha);
+                }
+                else if (a > 0)
+                    this._disc(wx, wy, wr, c, a);
+                return true;
+            };
+        },
+        /* Install typed state/path methods on the existing cached stand-in prototype. */
+        _lmPixiInstallPath(LP) {
+            const LMPX_TAU = Math.PI * 2;
+            const LMPX_KEYS = ['globalAlpha', 'strokeStyle', 'fillStyle', 'lineWidth', 'font', 'textAlign', 'textBaseline', 'direction', 'lineCap', 'lineJoin',
+                'miterLimit', 'lineDashOffset', 'shadowBlur', 'shadowColor', 'shadowOffsetX', 'shadowOffsetY', 'globalCompositeOperation', 'filter',
+                'imageSmoothingEnabled', 'imageSmoothingQuality'];
+            function copy(to, from, key) {
+                to[key] = from[key];
+            }
+            LP.save = function () {
+                var s = this._st[this._sn] || (this._st[this._sn] = { globalAlpha: this.globalAlpha, strokeStyle: this.strokeStyle, fillStyle: this.fillStyle, lineWidth: this.lineWidth, font: this.font, textAlign: this.textAlign, textBaseline: this.textBaseline, direction: this.direction, lineCap: this.lineCap, lineJoin: this.lineJoin, miterLimit: this.miterLimit, lineDashOffset: this.lineDashOffset, shadowBlur: this.shadowBlur, shadowColor: this.shadowColor, shadowOffsetX: this.shadowOffsetX, shadowOffsetY: this.shadowOffsetY, globalCompositeOperation: this.globalCompositeOperation, filter: this.filter, imageSmoothingEnabled: this.imageSmoothingEnabled, imageSmoothingQuality: this.imageSmoothingQuality, m: [0, 0, 0, 0, 0, 0], dash: this._dash, clip: this._clip });
+                for (var i = 0; i < LMPX_KEYS.length; i++)
+                    copy(s, this, LMPX_KEYS[i]);
+                for (i = 0; i < 6; i++)
+                    s.m[i] = this.m[i];
+                s.dash = this._dash;
+                s.clip = this._clip;
+                this._sn++;
+            };
+            LP.restore = function () {
+                if (this._sn <= 0)
+                    return;
+                var s = this._st[--this._sn];
+                for (var i = 0; i < LMPX_KEYS.length; i++)
+                    copy(this, s, LMPX_KEYS[i]);
+                for (i = 0; i < 6; i++)
+                    this.m[i] = s.m[i];
+                this._dash = s.dash;
+                this._clip = s.clip;
+            };
+            /* a new frame: the default state (as a fresh 2D context) */
+            LP._reset = function () {
+                this._sn = 0;
+                this.globalAlpha = 1;
+                this.strokeStyle = this.fillStyle = '#000000';
+                this.lineWidth = 1;
+                this.font = '10px sans-serif';
+                this.textAlign = 'start';
+                this.textBaseline = 'alphabetic';
+                this.direction = 'ltr';
+                this.lineCap = 'butt';
+                this.lineJoin = 'miter';
+                this.miterLimit = 10;
+                this.lineDashOffset = 0;
+                this.shadowBlur = 0;
+                this.shadowColor = 'rgba(0, 0, 0, 0)';
+                this.shadowOffsetX = this.shadowOffsetY = 0;
+                this.globalCompositeOperation = 'source-over';
+                this.filter = 'none';
+                this.imageSmoothingEnabled = true;
+                this.imageSmoothingQuality = 'low';
+                this.m[0] = 1;
+                this.m[1] = 0;
+                this.m[2] = 0;
+                this.m[3] = 1;
+                this.m[4] = 0;
+                this.m[5] = 0;
+                this._dash = [];
+                this._clip = null;
+                this._lmRemovedDone();
+                this.beginPath();
+            };
+            LP.translate = function (x, y) {
+                var m = this.m;
+                m[4] += m[0] * x + m[2] * y;
+                m[5] += m[1] * x + m[3] * y;
+            };
+            LP.scale = function (x, y) {
+                var m = this.m;
+                m[0] *= x;
+                m[1] *= x;
+                m[2] *= y;
+                m[3] *= y;
+            };
+            LP.rotate = function (a) {
+                var m = this.m, c = Math.cos(a), s = Math.sin(a), a0 = m[0], b0 = m[1], c0 = m[2], d0 = m[3];
+                m[0] = a0 * c + c0 * s;
+                m[1] = b0 * c + d0 * s;
+                m[2] = c0 * c - a0 * s;
+                m[3] = d0 * c - b0 * s;
+            };
+            LP.transform = function (a, b, c, d, e, f) {
+                var m = this.m, a0 = m[0], b0 = m[1], c0 = m[2], d0 = m[3];
+                m[0] = a0 * a + c0 * b;
+                m[1] = b0 * a + d0 * b;
+                m[2] = a0 * c + c0 * d;
+                m[3] = b0 * c + d0 * d;
+                m[4] += a0 * e + c0 * f;
+                m[5] += b0 * e + d0 * f;
+            };
+            LP.setTransform = function (a, b, c, d, e, f) {
+                if (a && typeof a === 'object') {
+                    f = a.f;
+                    e = a.e;
+                    d = a.d;
+                    c = a.c;
+                    b = a.b;
+                    a = a.a;
+                }
+                var m = this.m;
+                m[0] = Number(a);
+                m[1] = Number(b);
+                m[2] = Number(c);
+                m[3] = Number(d);
+                m[4] = Number(e);
+                m[5] = Number(f);
+            };
+            LP.resetTransform = function () { this.setTransform(1, 0, 0, 1, 0, 0); };
+            LP.getTransform = function () { var m = this.m; return { a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5] }; };
+            LP.setLineDash = function (d) {
+                if (!d || typeof d.length !== 'number')
+                    return;
+                var n = d.length >>> 0;
+                if (!n) {
+                    this._dash = [];
+                    return;
+                }
+                var a = new Array(n), sum = 0;
+                for (var i = 0; i < n; i++) {
+                    var v = +d[i];
+                    if (!Number.isFinite(v) || v < 0)
+                        return;
+                    a[i] = v;
+                    sum += v;
+                }
+                if (!Number.isFinite(sum))
+                    return;
+                this._dash = sum > 0 ? (n % 2 ? a.concat(a) : a) : [];
+            };
+            LP.getLineDash = function () { return this._dash.slice(); };
+            LP.measureText = function (t) {
+                var c = this.R._textCtx;
+                if (!c)
+                    return { width: 0 };
+                c.font = this.font;
+                c.textAlign = this.textAlign;
+                c.textBaseline = this.textBaseline;
+                return c.measureText(t);
+            };
+            /* styles the stand-in can draw only in part: a marker object */
+            LP.createLinearGradient = function (x0, y0, x1, y1) { return { _lmPx: 'lin', x0: x0, y0: y0, x1: x1, y1: y1, stops: [], addColorStop: function (o, c) { this.stops.push(+o, c); } }; };
+            LP.createRadialGradient = function (x0, y0, r0, x1, y1, r1) { return { _lmPx: 'rad', x0: x0, y0: y0, r0: r0, x1: x1, y1: y1, r1: r1, stops: [], addColorStop: function (o, c) { this.stops.push(+o, c); } }; };
+            LP.createPattern = function (img, rep) { return img ? { _lmPx: 'pat', img: img, rep: rep } : null; };
+            /* a clip to one full circle (the death cinematic's skins, drawImage below); any other: not drawn */
+            LP.clip = function () {
+                var s = this._subN === 1 ? this._sub[0] : null;
+                if (s && s.circ && s.only && !this._clip)
+                    this._clip = [s.circ[0], s.circ[1], s.circ[2]];
+                else
+                    this._miss('clip');
+            };
+            LP.clearRect = function () { };
+            LP.isPointInPath = function () { return false; };
+            /* the transformed point */
+            LP._tx = function (x, y) { return this.m[0] * x + this.m[2] * y + this.m[4]; };
+            LP._ty = function (x, y) { return this.m[1] * x + this.m[3] * y + this.m[5]; };
+            /* world units per user unit (uniform scale / rotation) */
+            LP._k = function () { var m = this.m; return Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])); };
+            LP._axis = function () { var m = this.m; return Math.abs(m[1]) < 1e-9 && Math.abs(m[2]) < 1e-9; };
+            LP._miss = function (why) {
+                var P = this.R._lmPixi;
+                if (!P)
+                    return;
+                P.fxMiss = (P.fxMiss || 0) + 1;
+                P.fxMissWhy = why;
+            };
+            LP.beginPath = function () {
+                this._pn = 0;
+                this._subN = 0;
+                this._cur = null;
+            };
+            LP._newSub = function () {
+                var s = this._sub[this._subN] || (this._sub[this._subN] = { s: 0, e: 0, closed: false, circ: null, lazyN: 0, only: true, pre: 0, lazyAt: 0, lazyStart: 0, lazySweep: 0 });
+                this._subN++;
+                s.s = s.e = this._pn;
+                s.closed = false;
+                s.circ = null;
+                s.lazyN = 0;
+                s.only = true;
+                s.pre = 0;
+                this._cur = s;
+                return s;
+            };
+            LP._pt = function (x, y) {
+                var p = this._p, n = this._pn;
+                p[n] = x;
+                p[n + 1] = y;
+                this._pn = n + 2;
+                if (this._cur)
+                    this._cur.e = this._pn;
+            };
+            LP._lmArcPoints = function (s) {
+                if (!s || !s.lazyN || !s.circ)
+                    return;
+                var n = s.lazyN, p = this._p, o = s.lazyAt;
+                for (var i = 0; i <= n; i++) {
+                    var a = s.lazyStart + s.lazySweep * i / n;
+                    p[o++] = s.circ[0] + Math.cos(a) * s.circ[2];
+                    p[o++] = s.circ[1] + Math.sin(a) * s.circ[2];
+                }
+                s.lazyN = 0;
+            };
+            LP._lmResumeClosed = function (c) {
+                this._lmArcPoints(c);
+                var first = c.s;
+                var next = this._newSub();
+                this._pt(this._p[first], this._p[first + 1]);
+                next.pre = 1;
+                return next;
+            };
+            LP.moveTo = function (x, y) {
+                const sub = this._newSub();
+                this._pt(this._tx(x, y), this._ty(x, y));
+                sub.pre = 1;
+            };
+            LP.lineTo = function (x, y) {
+                const sub = !this._cur ? this._newSub() : this._cur.closed ? this._lmResumeClosed(this._cur) : this._cur;
+                this._pt(this._tx(x, y), this._ty(x, y));
+                if (sub.circ)
+                    sub.only = false;
+                else
+                    sub.pre++;
+            };
+            LP.closePath = function () {
+                if (this._cur && this._cur.e > this._cur.s)
+                    this._cur.closed = true;
+            };
+            LP.rect = function (x, y, w, h) {
+                this.moveTo(x, y);
+                this.lineTo(x + w, y);
+                this.lineTo(x + w, y + h);
+                this.lineTo(x, y + h);
+                this.closePath();
+            };
+            LP.quadraticCurveTo = function (cx, cy, x, y) {
+                if (!this._cur)
+                    this.moveTo(cx, cy);
+                else if (this._cur.closed)
+                    this._lmResumeClosed(this._cur);
+                this._lmArcPoints(this._cur);
+                var p = this._p, n = this._pn, m = this.m;
+                var x0 = p[n - 2], y0 = p[n - 1], qx = this._tx(cx, cy), qy = this._ty(cx, cy), ex = this._tx(x, y), ey = this._ty(x, y);
+                for (var i = 1; i <= 12; i++) {
+                    var t = i / 12, u = 1 - t;
+                    this._pt(u * u * x0 + 2 * u * t * qx + t * t * ex, u * u * y0 + 2 * u * t * qy + t * t * ey);
+                }
+                void m;
+                if (this._cur)
+                    this._cur.only = false;
+            };
+            LP.bezierCurveTo = function (c1x, c1y, c2x, c2y, x, y) {
+                if (!this._cur)
+                    this.moveTo(c1x, c1y);
+                else if (this._cur.closed)
+                    this._lmResumeClosed(this._cur);
+                this._lmArcPoints(this._cur);
+                var p = this._p, n = this._pn;
+                var x0 = p[n - 2], y0 = p[n - 1], ax = this._tx(c1x, c1y), ay = this._ty(c1x, c1y), bx = this._tx(c2x, c2y), by = this._ty(c2x, c2y), ex = this._tx(x, y), ey = this._ty(x, y);
+                for (var i = 1; i <= 16; i++) {
+                    var t = i / 16, u = 1 - t;
+                    this._pt(u * u * u * x0 + 3 * u * u * t * ax + 3 * u * t * t * bx + t * t * t * ex, u * u * u * y0 + 3 * u * u * t * ay + 3 * u * t * t * by + t * t * t * ey);
+                }
+                if (this._cur)
+                    this._cur.only = false;
+            };
+            LP.ellipse = function (x, y, rx, ry, rot, a0, a1, ccw) {
+                if (Math.abs(rx - ry) < 1e-6 && !rot)
+                    return this.arc(x, y, rx, a0, a1, ccw);
+                this._miss('ellipse');
+            };
+            /* Canvas2D arc: a line from the current point to its start, then the arc; a full turn is
+             * remembered (circ) so a fill draws one disc and a stroke one ring */
+            LP.arc = function (x, y, r, a0, a1, ccw) {
+                if (!(r >= 0))
+                    return;
+                var cx = this._tx(x, y), cy = this._ty(x, y), k = this._k(), rw = r * k;
+                var rot = Math.atan2(this.m[1], this.m[0]);
+                var sw = a1 - a0, full = false;
+                if (!ccw) {
+                    if (sw >= LMPX_TAU) {
+                        sw = LMPX_TAU;
+                        full = true;
+                    }
+                    else {
+                        sw = sw % LMPX_TAU;
+                        if (sw < 0)
+                            sw += LMPX_TAU;
+                    }
+                }
+                else {
+                    sw = a0 - a1;
+                    if (sw >= LMPX_TAU) {
+                        sw = LMPX_TAU;
+                        full = true;
+                    }
+                    else {
+                        sw = sw % LMPX_TAU;
+                        if (sw < 0)
+                            sw += LMPX_TAU;
+                    }
+                    sw = -sw;
+                }
+                /* segments: the chord stays within a fifth of a device pixel of the circle */
+                var R = this.R, px = rw * (R.scale || 1) * (R.dpr || 1), step = px > 0.2 ? 2 * Math.acos(Math.max(-1, 1 - 0.2 / px)) : 1;
+                var n = Math.max(2, Math.min(720, Math.ceil(Math.abs(sw) / Math.max(step, 0.005))));
+                var start = a0 + rot;
+                var sx = cx + Math.cos(start) * rw, sy = cy + Math.sin(start) * rw;
+                var c = this._cur;
+                if (c && !c.closed)
+                    this._lmArcPoints(c);
+                var fresh = !c || c.e === c.s;
+                if (c && c.closed) {
+                    c = this._lmResumeClosed(c);
+                    fresh = false;
+                }
+                else if (!c)
+                    c = this._newSub();
+                /* a point before the arc: inside the circle (a fill) or its start (a stroke) */
+                var pre = c.e - c.s;
+                var onStart = pre === 2 && Math.abs(this._p[c.s] - sx) < 1e-3 * Math.max(1, rw) && Math.abs(this._p[c.s + 1] - sy) < 1e-3 * Math.max(1, rw);
+                var inside = pre === 2 && Math.hypot(this._p[c.s] - cx, this._p[c.s + 1] - cy) <= rw * 1.0001;
+                if (full && (fresh || onStart || inside) && !c.circ) {
+                    c.circ = [cx, cy, rw, onStart || fresh ? 1 : 0];
+                    if (c.only) {
+                        c.lazyAt = this._pn;
+                        c.lazyStart = start;
+                        c.lazySweep = sw;
+                        c.lazyN = n;
+                        c.e = this._pn += 2 * (n + 1);
+                        return;
+                    }
+                }
+                else
+                    c.only = false;
+                for (var i = 0; i <= n; i++) {
+                    var a = start + sw * i / n;
+                    this._pt(cx + Math.cos(a) * rw, cy + Math.sin(a) * rw);
+                }
+            };
+        },
+        /* Layer k stand-in 2D context only when Pixi FX is active, #canvas has no prior ink, and
+         * the layer has an unclipped identity source-over state (waves, Battle Royale). */
+        _lmPixiIdentityCtx(k) {
+            var P = this._lmPixi;
+            if (!P || !P.fxOk || P.ink || !this._lmPixiActive())
+                return null;
+            var c = this._lmPixiCtxFor(k);
+            if (!c)
+                return null;
+            var m = c.m;
+            if (!m || m[0] !== 1 || m[1] !== 0 || m[2] !== 0 || m[3] !== 1 || m[4] !== 0 || m[5] !== 0 ||
+                c._clip || c.globalCompositeOperation !== 'source-over' || (c.filter && c.filter !== 'none'))
+                return null;
+            return c;
+        },
+        _lmPixiWaveCtx(waves, now) {
+            var P = this._lmPixi;
+            if (!P || !P.fxProg || !P.fxProg.ann)
+                return null;
+            var split = defaultSettings.splitRangeColor || '#00e6ff';
+            if (!this._lmPixiRgba(split))
+                return null;
+            for (var i = 0; i < waves.length; i++) {
+                var w = waves[i];
+                if (!w || !w.time)
+                    continue;
+                var r = Math.max(1, (now - w.time) / 2);
+                if (r > (w.wavelength || 1000))
+                    continue;
+                var color = w.moreAnimation && r > 1160 && r > (w.wavelength + 760) / 2 ? split : (w.color || '#00e6ff');
+                var tr = typeof color === 'string' && color.charAt(0) === '#' && color.length === 7 ? color + '00' : 'rgba(0,0,0,0)';
+                if (!Number.isFinite(r) || !Number.isFinite(w.x) || !Number.isFinite(w.y) || !this._lmPixiRgba(color) || !this._lmPixiRgba(tr))
+                    return null;
+            }
+            return this._lmPixiIdentityCtx(1);
+        },
+        _lmPixiBattleCtx() {
+            var P = this._lmPixi, br = window.legendmod && window.legendmod.battleRoyale;
+            if (!P || !P.fxProg || !P.fxProg.danger || !br || !br.state)
+                return null;
+            var lm = window.legendmod;
+            if (!(br.radius === br.maxRadius || br.radius <= 0)) {
+                var w = lm.mapMaxX - lm.mapMinX, h = lm.mapMaxY - lm.mapMinY;
+                if (!(Number.isFinite(br.x) && Number.isFinite(br.y) && Number.isFinite(br.radius) &&
+                    Number.isFinite(lm.mapMinX) && Number.isFinite(lm.mapMinY) && Number.isFinite(w) && w > 0 && Number.isFinite(h) && h > 0 &&
+                    this._lmPixiRgba(defaultSettings.dangerAreaColor)))
+                    return null;
+            }
+            if (!(br.state > 2 || br.targetRadius <= 0)) {
+                if (!(Number.isFinite(br.targetX) && Number.isFinite(br.targetY) && br.targetRadius >= 20 &&
+                    this._lmPixiRgba(defaultSettings.safeAreaColor)))
+                    return null;
+            }
+            return this._lmPixiIdentityCtx(1);
+        },
+        /* PX-15B G1/G2: four (or one) pairwise-disjoint strips covering border glow without double blend */
+        _lmBorderStrips(x0, y0, x1, y1, p, out) {
+            var L = x0 - p, T = y0 - p, R = x1 + p, B = y1 + p;
+            var l = x0 + p, t = y0 + p, r = x1 - p, b = y1 - p, n = 0;
+            function add(a, c, d, e) {
+                if (d > a && e > c) {
+                    var o = n++ * 4;
+                    out[o] = a;
+                    out[o + 1] = c;
+                    out[o + 2] = d;
+                    out[o + 3] = e;
+                }
+            }
+            if (r <= l || b <= t)
+                add(L, T, R, B);
+            else {
+                add(L, T, R, t);
+                add(L, b, R, B);
+                add(L, t, l, b);
+                add(r, t, R, b);
+            }
+            return n;
+        },
+        /* PX-15B G1/G2: preflight native border-glow eligibility before drawMapBorders runs */
+        _lmPixiBorderCtx(x0, y0, x1, y1, color, lw) {
+            var P = this._lmPixi, lm = window.legendmod;
+            if (!P || !P.fxOk || !P.fxProg || P.ink || !this._lmPixiActive())
+                return null;
+            var blur = +(defaultSettings.borderGlowSize || 15);
+            /* The theme slider's 0..40 range has a bounded analytical path.
+             * Imported values above the tested range retain Canvas2D. */
+            if (blur > 40)
+                return null;
+            if (!(Number.isFinite(lw) && lw > 0 && Number.isFinite(blur) && blur >= 0) ||
+                !this._lmPixiRgba(color || defaultSettings.bordersColor || '#FF0000') ||
+                !this._lmPixiRgba(defaultSettings.borderGlowColor || color || defaultSettings.bordersColor || '#FF0000')) {
+                return null;
+            }
+            if (![x0, y0, x1, y1].every(Number.isFinite) || x1 - x0 < 1000 || y1 - y0 < 1000)
+                return null;
+            if (lm && lm.isLegendWorld) {
+                if (this.isLegendWorldMapDeformationVisible && this.isLegendWorldMapDeformationVisible())
+                    return null;
+            }
+            else if (!P.fxProg.bglow || x1 - x0 <= 4 * lw || y1 - y0 <= 4 * lw) {
+                return null;
+            }
+            var c = this._lmPixiIdentityCtx(1);
+            if (!c || !c._dash || c._dash.length || c.lineCap !== 'butt' || c.shadowOffsetX || c.shadowOffsetY)
+                return null;
+            return c;
+        },
+        /* PX-35: 64px-rounded physical bounds (returns false cleanly when completely offscreen) */
+        _lmGhostMaskRect(discs, n, blur, out) {
+            var P = this._lmPixi;
+            var W = P && P.canvas && P.canvas.width ? P.canvas.width : this.canvasWidth;
+            var H = P && P.canvas && P.canvas.height ? P.canvas.height : this.canvasHeight;
+            var cw = this.canvasWidth || W, ch = this.canvasHeight || H, s = this.scale || 1;
+            if (!(W > 0 && H > 0 && cw > 0 && ch > 0 && s > 0 && n > 0 && Number.isInteger(n) && Number.isFinite(blur) && blur >= 0))
+                return false;
+            var dx = W / cw, dy = H / ch, px = s * dx, py = s * dy;
+            var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+            for (var i = 0; i < n; i++) {
+                var c = discs[i]?.circ;
+                if (!c || !Number.isFinite(c[0]) || !Number.isFinite(c[1]) || !Number.isFinite(c[2]) || c[2] < 0)
+                    return false;
+                var x = W * 0.5 + (c[0] - this.camX) * px, y = H * 0.5 + (c[1] - this.camY) * py;
+                if (x - c[2] * px < x0)
+                    x0 = x - c[2] * px;
+                if (x + c[2] * px > x1)
+                    x1 = x + c[2] * px;
+                if (y - c[2] * py < y0)
+                    y0 = y - c[2] * py;
+                if (y + c[2] * py > y1)
+                    y1 = y + c[2] * py;
+            }
+            var pad = Math.ceil(2 * blur) + 2;
+            if (x1 + pad <= 0 || y1 + pad <= 0 || x0 - pad >= W || y0 - pad >= H)
+                return false;
+            x0 = Math.floor(Math.max(-pad, x0 - pad) / 64) * 64;
+            y0 = Math.floor(Math.max(-pad, y0 - pad) / 64) * 64;
+            x1 = Math.ceil(Math.min(W + pad, x1 + pad) / 64) * 64;
+            y1 = Math.ceil(Math.min(H + pad, y1 + pad) / 64) * 64;
+            out[0] = x0;
+            out[1] = y0;
+            out[2] = x1 - x0;
+            out[3] = y1 - y0;
+            return out[2] > 0 && out[3] > 0;
+        },
+        /* PX-15B F3: geometry/feature admission first, resource reservation second.
+         * All visible members must be supported. No native ink is emitted during preflight.
+         * The painter consumes exactly the prepared skin lookup and reserved sprite. */
+        _lmPixiRemovedCtx(list) {
+            var ms = defaultmapsettings, ds = defaultSettings, lm = window.legendmod;
+            if (!list || !list.length || !lm || lm._isReplay || lm.isLegendWorld)
+                return null;
+            var c = this._lmPixiIdentityCtx(3);
+            if (!c)
+                return null;
+            var P = this._lmPixi;
+            if (!P)
+                return null;
+            var cw = this.canvasWidth, pw = P.canvas && P.canvas.width || cw;
+            var px = this.scale * pw / cw;
+            if (!(px > 0 && Number.isFinite(px)) || c.shadowBlur || c.shadowOffsetX || c.shadowOffsetY)
+                return null;
+            var skins = typeof lmSkinsShown === 'function' && lmSkinsShown();
+            if (c._lmRemovedDone)
+                c._lmRemovedDone();
+            var req = c._removedRequests || (c._removedRequests = []);
+            var n = 0, shadow = null, needShadow = false, marker = null, polygonPixels = 0, virusLabels = 0;
+            var specialBudget = null, shadowPixels = 0;
+            function request(slot) {
+                return req[slot] || (req[slot] = { index: 0, virus: false, polyFill: false, polyStroke: false, glow: null,
+                    physical: 0, color: "", skin: false, special: false, pictureGlow: null, radius: 0, mark: false, large: false });
+            }
+            /* No images or colour rasters allocated in this loop. */
+            for (var i = 0; i < list.length; i++) {
+                var a = list[i];
+                if (!a || a.invisible === true)
+                    continue;
+                if (!a.removed || a._lmOwnProxy ||
+                    (a._eatPulseTime && !Number.isFinite(a._eatPulseTime)) || !Number.isFinite(a.size) || a.size < 0 ||
+                    !Number.isFinite(a.x) || !Number.isFinite(a.y) ||
+                    (a.targetX != null && !Number.isFinite(a.targetX)) || (a.targetY != null && !Number.isFinite(a.targetY)) ||
+                    (a.startX != null && !Number.isFinite(a.startX)) || (a.startY != null && !Number.isFinite(a.startY)))
+                    return null;
+                var maxR = a.size, minR = a.size;
+                if (a.startSize != null) {
+                    if (!Number.isFinite(a.startSize) || a.startSize < 0)
+                        return null;
+                    maxR = Math.max(maxR, a.startSize);
+                    minR = Math.min(minR, a.startSize);
+                }
+                if (a.targetSize != null) {
+                    if (!Number.isFinite(a.targetSize) || a.targetSize < 0)
+                        return null;
+                    maxR = Math.max(maxR, a.targetSize);
+                    minR = Math.min(minR, a.targetSize);
+                }
+                /* Virus admission is separate from ordinary bodies: Cell.paint does
+                 * not draw skins or teammate badges on its virus return path. */
+                if (a.isVirus) {
+                    if (a.isFood || a.isEjected || a.isPlayerCell || a.isPlayerCellMulti ||
+                        (typeof _lmDlVirus !== 'undefined' && _lmDlVirus) ||
+                        ms.oppColors && this._lmPaintOppColor(a))
+                        return null;
+                    var width = +ds.virusStrokeSize;
+                    /* Dynamic colours are resolved by the original painter at the moved
+                     * radius, against the currently controlled player. Validate the
+                     * theme alternatives, not a second player/mass lookup. */
+                    var dynamic = !!ms.virColors && (lm.play || lm._lmUnitPlaying);
+                    var va = window.application;
+                    if (dynamic && (!va || typeof va.setVirusColor !== 'function' ||
+                        typeof va.setVirusStrokeColor !== 'function'))
+                        return null;
+                    var fill = this._lmPixiRgba(dynamic ? ds.virusColor : a.virusColor || ds.virusColor || '#33ff33');
+                    var stroke = this._lmPixiRgba(dynamic ? ds.virusStrokeColor : a.virusStroke || ds.virusStrokeColor || '#2ca52c');
+                    var poly = !!ms.jellyPhisycs || !!ms.virusSpikes;
+                    var outer = (maxR + 3 + width * 0.5) * px;
+                    if (!fill || !stroke || !(width > 0 && width <= 40) ||
+                        !Number.isFinite(outer) || outer > 512 || width * px < 1 ||
+                        poly && (ms.virusGlow || ms.showCellShadows))
+                        return null;
+                    if (ms.showCellShadows) {
+                        if (!shadow)
+                            shadow = this._lmPixiRemovedShadowSpec(px);
+                        if (!shadow)
+                            return null;
+                        shadowPixels += this._lmRemovedShadowCost(shadow, minR * px, outer, ms.virusGlow ? 1 : 2);
+                        if (shadowPixels > 4 * 1024 * 1024)
+                            return null;
+                        needShadow = true;
+                    }
+                    /* Mass is still produced by Cell.setDrawing/Scale/setMass/drawMass
+                     * at its original point in paint. A local existing label canvas
+                     * may use the established native mark atlas. New label canvases,
+                     * huge fonts and shadowed labels keep their existing route. */
+                    if (ms.showMass && maxR > 40) {
+                        var mc = a.massCanvas, labelScale = typeof ogario !== 'undefined' && ogario.viewScale;
+                        var fontPx = a.virMassSize * labelScale * ds.virMassScale * (window.LM_DPR || 1);
+                        if (ms.virusGlow || ms.showCellShadows || maxR > 256 ||
+                            !mc || !mc.txtCanvas || !(mc.txtCanvas.width > 0 && mc.txtCanvas.height > 0) ||
+                            typeof a.drawMass !== 'function' ||
+                            !(fontPx > 0 && fontPx <= 256) || mc.txtCanvas.width > 1024 || mc.txtCanvas.height > 1024 ||
+                            !this._lmMkClean(mc.txtCanvas) ||
+                            ++virusLabels > 32)
+                            return null;
+                    }
+                    if (ms.virusSpikes && (typeof a.lmVirusSpikePath !== 'function' ||
+                        !(ds.virusSpikesRatio >= 0.03 && ds.virusSpikesRatio <= 0.8) ||
+                        !(ds.virusSpikesSize >= 1 && ds.virusSpikesSize <= 60) || maxR > 256))
+                        return null;
+                    /* Very small or inverted star paths may self-intersect. Do not send
+                     * them through a polygon tessellator whose fill rule may differ. */
+                    if (poly && Math.min(a.size, a.startSize == null ? a.size : a.startSize, a.targetSize == null ? a.size : a.targetSize) < Math.max(12, ms.virusSpikes ? ds.virusSpikesSize + 4 : 12))
+                        return null;
+                    if (poly) {
+                        /* The stroke filter may need a miter-limit margin. Bound total
+                         * physical pixels of all additional polygon intermediates. */
+                        var span = 2 * (maxR + 3 + width * 5) * px + 4 * pw / cw;
+                        polygonPixels += Math.min(pw, span) * Math.min(P.canvas.height || cw, span);
+                        if (!Number.isFinite(polygonPixels) || polygonPixels > 4 * 1024 * 1024)
+                            return null;
+                    }
+                    var glow = null;
+                    if (ms.virusGlow) {
+                        var gb = +ds.virusGlowSize, gc = this._lmPixiRgba(ds.virusGlowColor);
+                        if (!gc || !(gb >= 0 && gb <= 40) || outer > 512)
+                            return null;
+                        glow = { color: gc, blur: gb, ox: ms.showCellShadows && shadow ? shadow.ox : 0, oy: ms.showCellShadows && shadow ? shadow.oy : 0, px: px };
+                        shadowPixels += this._lmRemovedShadowCost(glow, minR * px, outer, 1);
+                        if (shadowPixels > 4 * 1024 * 1024)
+                            return null;
+                    }
+                    if (n >= 64)
+                        return null;
+                    var v = request(n);
+                    v.index = i;
+                    v.virus = true;
+                    v.polyFill = !!ms.jellyPhisycs;
+                    v.polyStroke = poly;
+                    v.glow = glow;
+                    n++;
+                    continue;
+                }
+                var tiny = maxR <= 38 && !a.targetNick && a.nick === '' && !a.isPlayerCell;
+                /* The own-player glow is applied after the body. Preserve the authoritative
+                 * ownership check (removed unit copies are not live owners). */
+                var mbGlow = null;
+                if (!tiny && ms.multiBoxShadow) {
+                    if (typeof lmMbShadowColor !== 'function')
+                        return null;
+                    var glowColor = lmMbShadowColor(a);
+                    if (glowColor) {
+                        mbGlow = this._lmPixiRgba(glowColor);
+                        if (!mbGlow)
+                            return null;
+                        if (!mbGlow[3])
+                            mbGlow = null;
+                    }
+                }
+                var mark = false;
+                if (!tiny && ms.teammatesInd && !a.isPlayerCell && a.targetNick && window.teammatenicks &&
+                    (window._lmTeammateNickSet ? window._lmTeammateNickSet.has(a.targetNick) :
+                        window.teammatenicks.includes(a.targetNick))) {
+                    if (typeof this._lmTeammatesIndImage !== 'function')
+                        return null;
+                    marker = this._lmTeammatesIndImage();
+                    /* No indicator yet: the existing painter does nothing. An incomplete
+                     * selected image must keep its normal fallback until it is ready. */
+                    if (!marker && this.indicator &&
+                        (ds.indicators === 'normal' || ds.indicators === 'heart' || ds.indicators === 'smile'))
+                        return null;
+                    mark = !!marker;
+                }
+                var band = this._lmPaintOppColor(a);
+                if (band && !this._lmPixiRgba(band))
+                    return null;
+                var foodExtra = a.isFood ? ds.foodSize : 0;
+                if (!Number.isFinite(foodExtra) || foodExtra < 0)
+                    return null;
+                var paintRadius = this._lmRemovedPaintRadiusBound(a, maxR, foodExtra);
+                var physical = paintRadius * px;
+                var outerPhysical = physical + ((ms.cellContours || band) ? 10 * px : 0);
+                if (!Number.isFinite(outerPhysical) || outerPhysical > 8192)
+                    return null;
+                /* At a subpixel stroke width or a very small radius the analytical
+                 * annulus is not the same raster as Canvas2D. Keep the legacy route. */
+                if (ms.cellContours && (20 * px < 1 || outerPhysical > 512))
+                    return null;
+                var withShadow = !!ms.showCellShadows && !a.isFood && !a.isEjected;
+                if (withShadow) {
+                    if (!shadow) {
+                        shadow = this._lmPixiRemovedShadowSpec(px);
+                        if (!shadow)
+                            return null;
+                    }
+                    shadowPixels += this._lmRemovedShadowCost(shadow, minR * px, outerPhysical, band ? 2 : 1);
+                    if (shadowPixels > 4 * 1024 * 1024)
+                        return null;
+                    needShadow = true;
+                }
+                var ov = typeof lmBodyColorOverride === 'function' ? lmBodyColorOverride(a) : '';
+                var col = ov || this._lmPaintBodyColor(a);
+                var rgba = typeof col === 'string' && this._lmPixiRgba(col);
+                if (!rgba || !(rgba[3] > 0) || (!ov && typeof lmColorInt === 'function' && lmColorInt(col) < 0))
+                    return null;
+                var wantsSkin = skins && !tiny && !a.isEjected;
+                var special = skins && !tiny && ms.customSkins && typeof SpecialEffectPlayers !== 'undefined' &&
+                    typeof SpecialEffectPlayers[a.targetNick] === 'string' && !!SpecialEffectPlayers[a.targetNick];
+                if (special && (typeof a.drawSpecialSkin !== 'function' || physical > 512))
+                    return null;
+                if (wantsSkin && (lm.gameMode === ':teams' || typeof a.lmPaintNormalSkinKey !== 'function'))
+                    return null;
+                if (wantsSkin || special || mark || (!ms.cellContours && physical > 128)) {
+                    /* Bound additional sprite/texture preparation per frame. A dense mass-eat
+                     * frame remains on the existing path rather than allocating unbounded resources. */
+                    if (n >= 64)
+                        return null;
+                    var r = request(n);
+                    r.index = i;
+                    r.virus = false;
+                    r.physical = physical;
+                    r.color = ov ? col : col.trim();
+                    r.skin = wantsSkin;
+                    r.special = special;
+                    r.pictureGlow = mbGlow;
+                    r.radius = paintRadius;
+                    r.mark = mark;
+                    r.large = !ms.cellContours && physical > 128;
+                    n++;
+                }
+            }
+            if (!n) {
+                c._removedShadow = needShadow ? shadow : null;
+                return c;
+            }
+            var Ly = c.L, app = window.application;
+            if (!Ly || typeof this._lmPixiFxSprite !== 'function')
+                return null;
+            if (virusLabels) {
+                try {
+                    if (!this._lmPixiTextBeginOnce || !this._lmPixiTextBeginOnce())
+                        return null;
+                }
+                catch (labelErr) {
+                    return null;
+                }
+            }
+            var looks = c._removedLooks || (c._removedLooks = new Map()), before = Ly.spriteN, beforeGraphic = Ly.virusGraphicN || 0, ok = false;
+            try {
+                for (var j = 0; j < n; j++) {
+                    var q = req[j], cell = list[q.index];
+                    if (!cell)
+                        return null;
+                    var look = { key: null, node: null, fallback: false, bodySprite: null, skinSprite: null, skinPrepared: q.skin, badge: null, badgeSprite: null, mark: null, markSprite: null };
+                    if (q.virus) {
+                        look.virus = true;
+                        look.skinPrepared = false;
+                        look.glow = q.glow;
+                        if (q.polyFill) {
+                            look.virusFill = this._lmPixiRemovedGraphic(Ly);
+                            if (!look.virusFill)
+                                return null;
+                        }
+                        if (q.polyStroke) {
+                            look.virusStroke = this._lmPixiRemovedGraphic(Ly, true);
+                            if (!look.virusStroke)
+                                return null;
+                        }
+                        looks.set(cell, look);
+                        continue;
+                    }
+                    var pictureGlow = q.pictureGlow;
+                    if (pictureGlow && !specialBudget)
+                        specialBudget = { n: 0, pixels: polygonPixels };
+                    if (q.skin) {
+                        if (!app || typeof lmWorldSkinKey !== 'function')
+                            return null;
+                        var normal = cell.lmPaintNormalSkinKey();
+                        look.key = lmWorldSkinKey(cell, normal);
+                        look.fallback = look.key !== normal;
+                        look.node = look.key ? app.getCachedSkin(app.customSkinsCache, look.key) : null;
+                        if (!look.node && look.key && ms.videoSkins && /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(look.key)) {
+                            var video = window.videoSkinPlayer && window.videoSkinPlayer[look.key];
+                            if (!video)
+                                return null;
+                            var frame = this._lmPixiRemovedVideoFrame(look.key, video);
+                            if (!frame || q.physical > 512 || video.videoWidth > 1024 || video.videoHeight > 1024)
+                                return null;
+                            look.video = video;
+                            look.videoSprite = this._lmPixiRemovedReserve(Ly, video, frame);
+                            if (!look.videoSprite)
+                                return null;
+                            look.videoMask = this._lmPixiRemovedGraphic(Ly, false);
+                            if (!look.videoMask)
+                                return null;
+                            if (pictureGlow) {
+                                var aspect = video.videoWidth / video.videoHeight;
+                                var sx = ms.videoDestorted ? Math.max(1, aspect) : 1;
+                                var sy = ms.videoDestorted ? Math.max(1, 1 / aspect) : 1;
+                                if (!specialBudget)
+                                    return null;
+                                look.videoGlow = this._lmPixiRemovedGlowReserve(Ly, video, q.radius * 2 * sx, q.radius * 2 * sy, pictureGlow, specialBudget, px, frame);
+                                if (!look.videoGlow)
+                                    return null;
+                            }
+                        }
+                        if (look.node) {
+                            /* Cached circular images keep their existing sprite. Raw sources
+                             * use a reserved stencil mask; live video has its own lifecycle. */
+                            var img = look.node, iw = img.naturalWidth || img.width || 0, ih = img.naturalHeight || img.height || 0;
+                            if (img._failed || img.readyState !== undefined ||
+                                !(iw > 0 && ih > 0 && iw <= 1024 && ih <= 1024) ||
+                                (img._lmCircle && (!(img.width > 0) || img.width !== img.height)) ||
+                                !this._lmMkClean(img))
+                                return null;
+                            if (!img._lmCircle && q.physical > 512)
+                                return null;
+                            var revision = img._lmCircle ? undefined : this._lmPixiRemovedRawRevision(img);
+                            look.skinSprite = this._lmPixiRemovedReserve(Ly, img, revision);
+                            if (!look.skinSprite)
+                                return null;
+                            if (pictureGlow) {
+                                if (!specialBudget)
+                                    return null;
+                                look.skinGlow = this._lmPixiRemovedGlowReserve(Ly, img, q.radius * 2, q.radius * 2, pictureGlow, specialBudget, px, revision);
+                                if (!look.skinGlow)
+                                    return null;
+                            }
+                            if (!img._lmCircle) {
+                                look.skinMask = this._lmPixiRemovedGraphic(Ly, false);
+                                if (!look.skinMask)
+                                    return null;
+                            }
+                            /* Same badge lookup as Cell.paint, which runs only with a
+                             * visible skin. Retain the result even when a load is pending. */
+                            if (ms.FBTracking) {
+                                if (typeof cell.lmFbBadge !== 'function')
+                                    return null;
+                                look.badge = cell.lmFbBadge();
+                                if (look.badge) {
+                                    if (!this._lmMkClean(look.badge))
+                                        return null;
+                                    look.badgeSprite = this._lmPixiRemovedReserve(Ly, look.badge);
+                                    if (!look.badgeSprite)
+                                        return null;
+                                    if (pictureGlow) {
+                                        if (!specialBudget)
+                                            return null;
+                                        look.badgeGlow = this._lmPixiRemovedGlowReserve(Ly, look.badge, q.radius, q.radius, pictureGlow, specialBudget, px);
+                                        if (!look.badgeGlow)
+                                            return null;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (q.special) {
+                        if (!specialBudget)
+                            specialBudget = { n: 0, pixels: polygonPixels };
+                        look.special = this._lmPixiRemovedSpecial(Ly, cell, q.radius, px, specialBudget, pictureGlow);
+                        if (!look.special)
+                            return null;
+                    }
+                    if (q.mark) {
+                        look.mark = marker;
+                        if (!marker || !this._lmMkClean(marker))
+                            return null;
+                        look.markSprite = this._lmPixiRemovedReserve(Ly, marker);
+                        if (!look.markSprite)
+                            return null;
+                        if (pictureGlow) {
+                            if (!specialBudget)
+                                return null;
+                            look.markGlow = this._lmPixiRemovedGlowReserve(Ly, marker, marker.naturalWidth || marker.width, marker.naturalHeight || marker.height, pictureGlow, specialBudget, px);
+                            if (!look.markGlow)
+                                return null;
+                        }
+                    }
+                    if (q.large) {
+                        /* Reuse the actual 256px Canvas2D disc for magnification, including its
+                         * rasterised edge, rather than approximating it with a hard GPU circle. */
+                        if (!this.cellsColored[q.color])
+                            this.preDrawCellsColors(q.color);
+                        var body = this.cellsColored[q.color];
+                        if (!body || !this._lmMkClean(body))
+                            return null;
+                        look.bodySprite = this._lmPixiRemovedReserve(Ly, body);
+                        if (!look.bodySprite)
+                            return null;
+                    }
+                    looks.set(cell, look);
+                }
+                c._removedShadow = needShadow ? shadow : null;
+                ok = true;
+                return c;
+            }
+            catch (e) {
+                return null;
+            }
+            finally {
+                if (!ok) {
+                    looks.clear();
+                    Ly.spriteN = before;
+                    Ly.virusGraphicN = beforeGraphic;
+                    c._removedShadow = null;
+                }
+            }
+        },
         /* Read-only resource admission; the actual painter still owns interpolation,
          * pulse expiry, opacity and shadow state. Imported settings may be strings. */
         _lmPixiRemovedShadowSpec(px) {

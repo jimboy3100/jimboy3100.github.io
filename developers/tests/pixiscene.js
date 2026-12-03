@@ -113,7 +113,7 @@ function page(query, storage, settings) {
     const ctx = vm.createContext({ window: win, document: { createElement: el, getElementById: (id) => (id === 'canvas' ? main : null) }, localStorage: ls,
         defaultmapsettings: Object.assign({ webgl2Acceleration: true, glAntialias: true, pixiRenderer: true }, settings || {}),
         console: { warn: (...a) => notes.push(a.join(' ')), error: (...a) => notes.push(a.join(' ')), log() { } }, Promise, performance: { now: () => 0 }, LM: {}, WeakMap, Map });
-    for (const f of ['render-webgl-shaders.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
+    for (const f of ['render-webgl-shaders.js', 'render-2d-overlays.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
     if (glOffSrc) vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + glOffSrc + '});', ctx);
     return { win, ctx, dr: win.drawRender, main, parent, ls, notes };
 }
@@ -2074,11 +2074,14 @@ b = adopted();
         'var window = window || globalThis; window.legendmod = { isLegendWorld: false, _isReplay: false };' +
         'function lmSkinsShown() { return false; } function lmMbShadowColor(a) { return a.glow || null; } function lmBodyColorOverride() { return ""; } function lmColorInt() { return 1; }' +
         'window._lmMergeDescriptors(window.drawRender, {' + [
-            method(fxRaw, '_lmPixiRgba'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiRgba'),
             method(fxRaw, '_lmPixiCtxClass'),
-            method(fxRaw, '_lmBorderStrips'),
-            method(fxRaw, '_lmPixiBorderCtx'),
-            method(fxRaw, '_lmPixiRemovedCtx'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiInstallPath'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiInstallDraw'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiInstallAdapters'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmBorderStrips'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiBorderCtx'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiRemovedCtx'),
             method(shadersSrc, '_lmPixiRemovedReserve'),
             method(shadersSrc, '_lmPixiRemovedGraphic'),
             method(shadersSrc, '_lmPixiRemovedVideoFrame'),
@@ -2092,7 +2095,7 @@ b = adopted();
             method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmRemovedPaintRadiusBound'),
             method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmRemovedShadowCost'),
             method(shadersSrc, '_lmPixiBigTexSweep'),
-            method(fxRaw, '_lmGhostMaskRect'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmGhostMaskRect'),
             method(fxRaw, '_lmPixiGhostRaster'),
             method(fxRaw, '_lmPixiGhostMaskQueue')
         ].map((s) => s.replace(/,\s*$/, '')).join(',\n') + '});',
@@ -2110,6 +2113,16 @@ b = adopted();
     Dfx._lmPaintBodyColor=a=>a._lmFadeLook?a._lmFadeLook.bodyColor||a.color:a.color;
     Dfx._lmPaintOppColor=a=>a.oppColor||null;
     const removedLayerCtx={id:'under'};
+    const gate16=Dfx._lmPixiIdentityCtx,ctx16={m:[1,0,0,1,0,0],globalCompositeOperation:'source-over',filter:'none'};
+    Dfx._lmPixiCtxFor=()=>ctx16;
+    check('B16 typed identity gate: unchanged identity source-over context admitted',gate16.call(Dfx,3)===ctx16);
+    ctx16.m[4]=1;
+    const transform16=gate16.call(Dfx,3)===null;ctx16.m[4]=0;ctx16._clip=true;
+    const clip16=gate16.call(Dfx,3)===null;ctx16._clip=false;ctx16.filter='blur(1px)';
+    const filter16=gate16.call(Dfx,3)===null;ctx16.filter='none';ctx16.globalCompositeOperation='multiply';
+    const composite16=gate16.call(Dfx,3)===null;ctx16.globalCompositeOperation='source-over';Dfx._lmPixi.ink=1;
+    const ink16=gate16.call(Dfx,3)===null;Dfx._lmPixi.ink=0;
+    check('B16 typed identity gate: transform, clip, filter, composite and prior ink reject',transform16&&clip16&&filter16&&composite16&&ink16);
     Dfx._lmPixiIdentityCtx = (k) => k === 1 ? { _dash: [], lineCap: 'butt', shadowOffsetX: 0, shadowOffsetY: 0 } : k === 3 ? removedLayerCtx : null;
     Dfx._lmPixiRgba = (c) => (typeof c === 'string' && c.startsWith('#')) ? [1, 0, 0, 1] : null;
     const bCtxOk = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
@@ -2141,8 +2154,13 @@ b = adopted();
         !route(removed({targetSize:60})) && !route(removed({targetNick:'Enemy'})) &&
         !route(removed({nick:'Old'})) && !route(removed({isPlayerCell:true})));
     vm.runInContext('lmSkinsShown = function () { return false; }; defaultmapsettings.teammatesInd = true; window.teammatenicks = ["Mate"]; window._lmTeammateNickSet = new Set(window.teammatenicks);', pfx.ctx);
-    check('PX-15B F2: named enemies eligible, mixed teammate list stays on Canvas2D',
+    // The full page fixture now loads the actual typed overlay owner. Exercise
+    // the absent-helper branch explicitly rather than depending on a missing file.
+    const realMarker16=Dfx._lmTeammatesIndImage;
+    Dfx._lmTeammatesIndImage=undefined;
+    check('PX-15B F2: named enemies eligible, missing marker helper rejects mixed list',
         route(removed({size:80,targetNick:'Enemy'})) && !route(removed(),removed({size:80,targetNick:'Mate'})));
+    Dfx._lmTeammatesIndImage=realMarker16;
     vm.runInContext('defaultmapsettings.teammatesInd = false; defaultmapsettings.showCellShadows = true; defaultmapsettings.multiBoxShadow = true;', pfx.ctx);
     check('PX-15B F2: enabled shadows do not disqualify food/ejects with no shadow draw',
         route(removed({isFood:true}),removed({isEjected:true})) &&
@@ -2445,6 +2463,13 @@ b = adopted();
     Dfx._lmPixi.canvas = { width: 1600, height: 900 };
     const r3 = Dfx._lmGhostMaskRect([{ circ: [-850, 0, 20, 1] }], 1, 40, gOut) && JSON.stringify(Array.from(gOut)) === '[-128,320,192,256]';
     const r4 = Dfx._lmGhostMaskRect([{ circ: [3000, 0, 50, 1] }], 1, 40, gOut) === false;
+    const beforeInvalid16=Array.from(gOut).join(',');
+    check('B16 ghost geometry rejects invalid radius, coordinates, blur and fractional count without writing output',
+        !Dfx._lmGhostMaskRect([{circ:[0,0,-1,1]}],1,40,gOut)&&
+        !Dfx._lmGhostMaskRect([{circ:[NaN,0,50,1]}],1,40,gOut)&&
+        !Dfx._lmGhostMaskRect([{circ:[0,0,50,1]}],1,NaN,gOut)&&
+        !Dfx._lmGhostMaskRect([{circ:[0,0,50,1]}],.5,40,gOut)&&
+        Array.from(gOut).join(',')===beforeInvalid16);
     check('PX-35: _lmGhostMaskRect matches DPR1/DPR2/offscreen-shadow/invisible physical bounds', r1 && r2 && r3 && r4,
         JSON.stringify({ r1, r2, r3, r4, last: Array.from(gOut) }));
 }

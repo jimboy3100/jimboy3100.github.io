@@ -347,16 +347,16 @@
             if (n >= 64 || !X || typeof X.Graphics !== "function") return null;
             var g = pool[n];
             try { if (!g || g.destroyed) g = pool[n] = new X.Graphics(); } catch (e) { return null; }
-            if (stroke && !g._lmVirusAlpha) {
+            if (stroke && (!g._lmVirusAlpha || !g._lmVirusFilters || !g.filterArea)) {
                 if (typeof X.AlphaFilter !== 'function') return null;
-                var af: LmFxAlphaFilter | null = null;
+                var af: LmFxAlphaFilter | null = g._lmVirusAlpha && !g._lmVirusAlpha.destroyed ? g._lmVirusAlpha : null;
                 try {
-                    af = new X.AlphaFilter({ alpha: 1, antialias: 'on', resolution: 'inherit' });
-                    g.filterArea = new X.Rectangle(0, 0, 1, 1);
+                    if (!af) af = new X.AlphaFilter({ alpha: 1, antialias: 'on', resolution: 'inherit' });
+                    if (!g.filterArea) g.filterArea = new X.Rectangle(0, 0, 1, 1);
                     g._lmVirusFilters = [af];
                     g._lmVirusAlpha = af;
                 } catch (filterErr) {
-                    try { if (af && !af.destroyed) af.destroy(); } catch (cleanupErr) { }
+                    try { if (af && af !== g._lmVirusAlpha && !af.destroyed) af.destroy(); } catch (cleanupErr) { }
                     return null;
                 }
             }

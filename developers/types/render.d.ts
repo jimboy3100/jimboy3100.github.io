@@ -24,7 +24,178 @@ interface Window {
 }
 
 type LmSpecialSkinPreview = (name: string | null, source: LmSkinPic | null | undefined, width: number, height: number, filter: string) => void;
+/* Internal stand-in path state; marker objects are not DOM gradients or matrices. */
+interface LmFxGradient {
+    _lmPx: 'lin' | 'rad';
+    x0: number; y0: number; x1: number; y1: number;
+    r0?: number; r1?: number;
+    stops: (number | string)[];
+    addColorStop(o: number, c: string): void;
+}
+interface LmFxPattern { _lmPx: 'pat'; img: LmFxPicture; rep: string | null }
+type LmFxPaint = string | LmFxGradient | LmFxPattern;
+interface LmFxPaintState {
+    globalAlpha: number; strokeStyle: LmFxPaint; fillStyle: LmFxPaint;
+    lineWidth: number; font: string; textAlign: CanvasTextAlign;
+    textBaseline: CanvasTextBaseline; direction: CanvasDirection;
+    lineCap: CanvasLineCap; lineJoin: CanvasLineJoin; miterLimit: number;
+    lineDashOffset: number; shadowBlur: number; shadowColor: string;
+    shadowOffsetX: number; shadowOffsetY: number;
+    globalCompositeOperation: GlobalCompositeOperation; filter: string;
+    imageSmoothingEnabled: boolean; imageSmoothingQuality: ImageSmoothingQuality;
+}
+interface LmFxTransform { a: number; b: number; c: number; d: number; e: number; f: number }
+interface LmFxSavedState extends LmFxPaintState { m: number[]; dash: number[]; clip: number[] | null | undefined }
+interface LmFxSubpath {
+    s: number; e: number; closed: boolean; circ: number[] | null; lazyN: number;
+    only: boolean; pre: number; lazyAt: number; lazyStart: number; lazySweep: number;
+}
+interface LmFxPathContext extends LmFxPaintState {
+    R: DrawRender;
+    m: number[]; _dash: number[]; _st: LmFxSavedState[]; _sn: number;
+    _clip?: number[] | null | undefined; _p: number[]; _pn: number;
+    _sub: LmFxSubpath[]; _subN: number; _cur: LmFxSubpath | null;
+    _lmRemovedDone(): void;
+    save(): void; restore(): void; _reset(): void;
+    translate(x: number,y: number): void; scale(x: number,y: number): void; rotate(a: number): void;
+    transform(a: number,b: number,c: number,d: number,e: number,f: number): void;
+    setTransform(a: number | LmFxTransform,b?: number,c?: number,d?: number,e?: number,f?: number): void;
+    resetTransform(): void; getTransform(): LmFxTransform;
+    setLineDash(d: ArrayLike<number>): void; getLineDash(): number[];
+    measureText(t: string): TextMetrics | {width: number};
+    createLinearGradient(x0: number,y0: number,x1: number,y1: number): LmFxGradient;
+    createRadialGradient(x0: number,y0: number,r0: number,x1: number,y1: number,r1: number): LmFxGradient;
+    createPattern(img: LmFxPicture | null,rep: string | null): LmFxPattern | null;
+    clip(): void; clearRect(): void; isPointInPath(): boolean;
+    _tx(x: number,y: number): number; _ty(x: number,y: number): number;
+    _k(): number; _axis(): boolean; _miss(why: string): void;
+    beginPath(): void; _newSub(): LmFxSubpath; _pt(x: number,y: number): void;
+    _lmArcPoints(s: LmFxSubpath | null): void; _lmResumeClosed(c: LmFxSubpath): LmFxSubpath;
+    moveTo(x: number,y: number): void; lineTo(x: number,y: number): void; closePath(): void;
+    rect(x: number,y: number,w: number,h: number): void;
+    quadraticCurveTo(cx: number,cy: number,x: number,y: number): void;
+    bezierCurveTo(c1x: number,c1y: number,c2x: number,c2y: number,x: number,y: number): void;
+    ellipse(x: number,y: number,rx: number,ry: number,rot: number,a0: number,a1: number,ccw?: boolean): void;
+    arc(x: number,y: number,r: number,a0: number,a1: number,ccw?: boolean): void;
+}
+interface LmFxDrawLayer extends LmFxPictureLayer, LmPixiFxBatchLayer {
+    c: LmPixiWorldContainer;
+    removedMasked?: LmFxSprite[];
+    removedFiltered?: LmFxSprite[];
+}
+interface LmFxDrawContext extends LmFxPathContext {
+    L: LmFxDrawLayer;
+    into: LmPixiWorldContainer | null;
+    _removedLooks?: Map<LmCell, LmRemovedLook>;
+    _removedShadow?: LmRemovedShadowSpec | null | undefined;
+    _gradA0: number; _gradA1: number; _radX: number; _radY: number; _radR: number; _radK: number;
+    _rectTmp?: {p: number[]; sub: LmFxSubpath[]};
+    _borderAxes?: Float64Array; _borderLens?: Float64Array; _borderBoxes?: Float64Array;
+    _b(kind: LmPixiFxKind, key: number): LmPixiFxBatch;
+    _room(b: LmPixiFxBatch, n: number): Float32Array;
+    _close(): void;
+    _pattern(pat: LmFxPattern, x: number, y: number, w: number, h: number): void;
+    _placeSprite(sp: LmFxSprite, x: number, y: number, w: number, h: number, a: number): void;
+    _color(style: LmFxPaint, what: string): number[] | null;
+    stroke(): void;
+    _ring(x: number, y: number, r: number, hw: number, c: number[], a: number): void;
+    _lmWaveStroke(x: number, y: number, r: number, width: number, g0: number, g1: number, c0: number[], c1: number[]): void;
+    _lmDangerRect(x: number, y: number, r: number, minX: number, minY: number, w: number, h: number, color: string, alpha: number): void;
+    _seg(b: LmPixiFxBatch, x0: number, y0: number, x1: number, y1: number, c: number[], a: number): void;
+    _poly(s: LmFxSubpath, hw: number, c: number[], a: number, dash: number[] | null): void;
+    _ext(s: LmFxSubpath, j: number, ux: number, uy: number, hw: number, ml: number, before: boolean): number;
+    fill(): void;
+    _gradColor(g: LmFxGradient): number[] | null;
+    _radColor(g: LmFxGradient): number[] | null;
+    _rdisc(x: number, y: number, r: number, c: number[], a: number): void;
+    _disc(x: number, y: number, r: number, c: number[], a: number): void;
+    _sdisc(x: number, y: number, r: number, c: number[], a: number, blur: number, lin: LmFxGradient | null): void;
+    _fan(s: LmFxSubpath, c: number[], a: number): void;
+    _rectPaint(x: number, y: number, w: number, h: number, stroke: boolean): void;
+    fillRect(x: number, y: number, w: number, h: number): void;
+    strokeRect(x: number, y: number, w: number, h: number): void;
+    _lmBorderShadow(x0: number, y0: number, x1: number, y1: number): boolean;
+    _lmRemovedSkinLook(cell: LmCell): LmRemovedLook | null;
+    _lmBorderStroke(): boolean;
+    _lmRemovedPictureGlow(entry: LmFxPictureGlow | null | undefined, x: number, y: number, w: number, h: number): void;
+    _lmRemovedPictureDraw(cell: LmCell, img: LmFxPicture | null | undefined, x: number, y: number, w: number, h: number, kind: "skin" | "badge" | "mark"): boolean;
+    _lmRemovedSkinDraw(cell: LmCell, node: LmFxPicture, x: number, y: number, r: number): boolean;
+    _lmRemovedSpecialDraw(cell: LmCell, name: string, img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
+    _lmRemovedVideoDraw(cell: LmCell, video: LmFxVideo, x: number, y: number, r: number, sx: number, sy: number): boolean;
+    _lmRemovedClippedSprite(sp: LmFxSprite, mask: LmFxGraphic, x: number, y: number, r: number, sx: number, sy: number, glow?: LmFxPictureGlow | null): boolean;
+    _lmRemovedShadow(x: number, y: number, r: number, a: number, inner?: number): void;
+    _lmRemovedContour(x: number, y: number, r: number, width: number, color: LmFxPaint): boolean;
+    _lmSolidAnnulus(wx: number, wy: number, outer: number, inner: number, c: number[], a: number): boolean;
+    _lmRemovedVirusShape(cell: LmCell, stroke: boolean): boolean;
+    _lmRemovedVirusFill(cell: LmCell): boolean;
+    _lmRemovedVirusStroke(cell: LmCell): void;
+    _lmRemovedBand(x: number, y: number, r: number, color: string): boolean;
+    _lmRemovedBody(x: number, y: number, r: number, color: string, fallbackGradient: boolean, cell?: LmCell): boolean;
+}
+/* B20: preserve the text sentinel as a distinct batch type. */
+interface LmFxTextBatch { kind: 'text'; key: number; into: LmPixiWorldContainer | null }
+interface LmFxTextOwner { tAlpha: number; _close(): void }
+interface LmFxAdapterLayer extends LmFxDrawLayer { tgt: LmPixiTextTarget; textB?: LmFxTextBatch }
+interface LmFxAdapterContext extends LmFxDrawContext, LmFxTextOwner {
+    L: LmFxAdapterLayer;
+    b: LmPixiFxBatch | LmFxTextBatch | null;
+    _b(kind: 'text', key: number): LmFxTextBatch;
+    _b(kind: LmPixiFxKind, key: number): LmPixiFxBatch;
+    fillText(t: unknown, x: number, y: number): void;
+    strokeText(t: unknown, x: number, y: number): void;
+    _text(t: unknown, x: number, y: number, stroke: boolean): void;
+    drawImage(img: LmFxPicture | null | undefined, x: number, y: number, w?: number, h?: number): void;
+    _big(img: LmFxPicture, x: number, y: number, w: number, h: number, a: number): void;
+}
+interface LmFxDiscEntry { c: HTMLCanvasElement & LmMarkSource; v: number; u: string; w: number; h: number; valid: boolean }
+interface LmRemovedRequest {
+    index: number;
+    virus: boolean;
+    polyFill: boolean;
+    polyStroke: boolean;
+    glow: LmRemovedShadowSpec | null;
+    physical: number;
+    color: string;
+    skin: boolean;
+    special: boolean;
+    pictureGlow: number[] | null;
+    radius: number;
+    mark: boolean;
+    large: boolean;
+}
+interface LmRemovedLook {
+    key: string | null;
+    node: LmSkinPic | null;
+    fallback: boolean;
+    skinPrepared: boolean;
+    bodySprite: LmFxSprite | null;
+    skinSprite: LmFxSprite | null;
+    badge: LmSkinPic | null;
+    badgeSprite: LmFxSprite | null;
+    mark: HTMLImageElement | null;
+    markSprite: LmFxSprite | null;
+    virus?: boolean;
+    glow?: LmRemovedShadowSpec | null;
+    virusFill?: LmFxGraphic | null;
+    virusStroke?: LmFxGraphic | null;
+    skinMask?: LmFxGraphic | null;
+    video?: LmFxVideo;
+    videoSprite?: LmFxSprite | null;
+    videoMask?: LmFxGraphic | null;
+    skinGlow?: LmFxPictureGlow | null;
+    videoGlow?: LmFxPictureGlow | null;
+    badgeGlow?: LmFxPictureGlow | null;
+    markGlow?: LmFxPictureGlow | null;
+    special?: Map<string, LmFxSpecialPicture> | null;
+}
 interface LmPixiCtx2D extends CanvasRenderingContext2D {
+    m?: ArrayLike<number>;
+    _clip?: boolean;
+    _dash?: number[];
+    L?: LmFxPictureLayer;
+    _removedRequests?: LmRemovedRequest[];
+    _removedLooks?: Map<LmCell, LmRemovedLook>;
+    _removedShadow?: LmRemovedShadowSpec | null;
     _lmWaveStroke?: (x: number, y: number, r: number, width: number, g0: number, g1: number, c0: number[], c1: number[]) => void;
     _lmDangerRect?: (x: number, y: number, r: number, minX: number, minY: number, w: number, h: number, color: string, alpha: number) => void;
     _lmBorderStroke?: () => boolean;
@@ -296,8 +467,14 @@ interface LmFxUniformSpec { value: Float32Array; type: 'vec2<f32>' | 'vec3<f32>'
 interface LmFxUniformGroup<K extends string> { uniforms: Record<K, Float32Array>; update(): void }
 interface LmFxImageSource { destroyed?: boolean; style?: {addressMode: string}; update(): void; destroy(): void }
 interface LmFxTexture { destroyed?: boolean; source: LmFxImageSource; destroy(source?: boolean): void }
-interface LmFxSprite { texture: LmFxTexture; destroyed?: boolean }
-interface LmFxGraphic { destroyed?: boolean; _lmVirusAlpha?: LmFxAlphaFilter | null; _lmVirusFilters?: LmFxFilter[] | null; filterArea?: {x: number; y: number; width: number; height: number} }
+interface LmFxSprite extends LmPixiWorldNode { x: number; y: number; width: number; height: number; alpha: number; tileScale?: {set(x: number,y: number): void}; tilePosition?: {set(x: number,y: number): void}; texture: LmFxTexture; destroyed?: boolean; filters?: LmFxFilter[] | null; mask?: LmFxGraphic | null }
+interface LmFxGraphic extends LmPixiWorldNode {
+    clear(): this; circle(x: number,y: number,r: number): this;
+    moveTo(x: number,y: number): this; lineTo(x: number,y: number): this; closePath(): this;
+    fill(style: number | {color: number; alpha: number}): this;
+    stroke(style: {color: number; alpha: number; width: number; alignment: number; join: CanvasLineJoin; cap: CanvasLineCap; miterLimit: number}): this;
+    filters?: LmFxFilter[] | null;
+    destroyed?: boolean; _lmVirusAlpha?: LmFxAlphaFilter | null; _lmVirusFilters?: LmFxFilter[] | null; filterArea?: {x: number; y: number; width: number; height: number} }
 interface LmPixiResourceApi {
     defaultFilterVert: string;
     GlProgram: new (options: {name: string; vertex: string; fragment: string}) => LmFxProgram;
@@ -326,6 +503,9 @@ interface LmFxSpecialPicture { img: LmFxPicture; sp: LmFxSprite; filter: string;
 interface LmFxPreviewStyle { globalAlpha: number; filter: string; save(): void; restore(): void }
 type LmFxPreviewDraw = (this: LmCell, style: LmFxPreviewStyle, radius: number, preview: (name: string | null, img: LmFxPicture | null | undefined, w: number, h: number, filter: string) => void) => void;
 interface LmPixiState {
+    zoomStill?: boolean;
+    textTo?: LmPixiTextTarget | null;
+    textOwner?: LmFxTextOwner | null;
     state: 'idle' | 'loading' | 'made' | 'ready' | 'failed' | 'off';
     canvas: HTMLCanvasElement;
     lost: boolean;
@@ -334,6 +514,10 @@ interface LmPixiState {
     prepareErr?: number;
     initContext?: WebGL2RenderingContext | null;
     frameN?: number;
+    fxMiss?: number;
+    fxMissWhy?: string;
+    fxOk?: boolean;
+    fxProg?: Partial<Record<string, unknown>> | null;
     bigTex?: Map<LmFxPicture, LmFxTextureEntry | number> | null;
     bigTexAt?: number;
     bigTexRetire?: LmFxTexture[] | null;
@@ -510,7 +694,7 @@ interface LmPixiTextState extends LmPixiState {
     textQuad: LmPixiWorldBuffer<Float32Array>; textNone: LmPixiSource;
     textSegs: LmPixiTextRun[]; textN: number; textPool: LmPixiWorldContainer;
     textOwnSegs: LmPixiTextRun[] | null; textOwnData?: Float32Array | null;
-    textTo?: LmPixiTextTarget | null; textOwner?: { tAlpha: number } | null;
+    textTo?: LmPixiTextTarget | null; textOwner?: LmFxTextOwner | null;
     ringOneN: number;
 }
 /* Shared Pixi cell geometry and resource contracts. */
@@ -598,6 +782,7 @@ interface LmPixiFxBatchState {
     canvas: HTMLCanvasElement; frameN?: number;
 }
 interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
+    fxProg: LmPixiFxBatchState['fxProg'];
     layers: { text: LmPixiCellContainer; cells: LmPixiWorldContainer; bands: LmPixiCellContainer };
     parts: LmPixiWorldNode[]; cellMax: number; cellData: Float32Array; cellQuad: LmPixiWorldBuffer<Float32Array>;
     cellBuf: LmPixiWorldBuffer<Float32Array>; cellGeom: LmPixiWorldGeometry;
@@ -751,7 +936,7 @@ interface LmPixiInitState extends LmPixiState {
     gridGroup?: LmPixiInitContainer | null; gridSprite?: LmPixiDestroyable | null; gridRT?: LmPixiDestroyable | null;
     textPool?: LmPixiInitContainer | null; textProg?: LmPixiDestroyable | null; textOwnProg?: LmPixiDestroyable | null;
     skinNone?: LmPixiDestroyable | null; textNone?: LmPixiDestroyable | null; replayF?: LmPixiDestroyable | null;
-    textTo?: LmPixiTextTarget | null; textOwner?: { tAlpha: number } | null; textOwnData?: Float32Array | null;
+    textTo?: LmPixiTextTarget | null; textOwner?: LmFxTextOwner | null; textOwnData?: Float32Array | null;
     landN?: number[]; landTo?: number; ringN?: number; foodK?: number; ringPx?: number;
 }
 type LmGlWhyCodes = {
@@ -1409,7 +1594,12 @@ interface DrawRender {
     _lmPixiCtxFor(k: number): LmPixiCtx2D | null;
     /* this[name](a, b) with this.ctx the stand-in of layer k; false: not drawn (no stand-in) */
     _lmPixiWith(k: number, name: string, a?: unknown, b?: unknown): boolean;
-    _lmPixiRgba(c: string): number[] | null;
+    _lmPixiRgba(c: unknown): number[] | null;
+    _lmPxRgbaC?: Map<string, number[] | null>;
+    _lmPxRgbaX?: CanvasRenderingContext2D | null;
+    _lmPxDiscs?: WeakMap<LmFxPicture, LmFxDiscEntry>;
+    _lmPixiDiscImg(img: LmFxPicture): LmMarkSource | null;
+    _lmPixiInstallAdapters(LP: LmFxAdapterContext): void;
     _lmPixiFxSprite(Ly: LmFxPictureLayer, img: LmFxPicture, tile: boolean, frameVersion?: LmFxFrameVersion): LmFxSprite | null;
     _lmPixiBigTexSweep(P: LmPixiState): void;
     _lmPixiRemovedReserve(Ly: LmFxPictureLayer, img: LmFxPicture, frameVersion?: LmFxFrameVersion): LmFxSprite | null;
@@ -1431,6 +1621,9 @@ interface DrawRender {
     _lmPixiRemovedShadowSpec(px: number): LmRemovedShadowSpec | null;
     _lmRemovedShadowCost(spec: LmRemovedShadowSpec, minRadiusPx: number, outerPx: number, draws: number): number;
     _lmRemovedPaintRadiusBound(cell: LmCell, maxRadius: number, foodExtra: number): number;
+    _lmPixiInstallPath(LP: LmFxPathContext): void;
+    _lmPixiInstallDraw(LP: LmFxDrawContext): void;
+    _lmPixiFxGroup(Ly: LmFxDrawLayer, a: number): LmPixiWorldContainer;
     _lmPixiIdentityCtx(k: number): LmPixiCtx2D | null;
     _lmPixiWaveCtx(waves: ArrayLike<LmWave | null | undefined>, now: number): LmPixiCtx2D | null;
     _lmPixiBattleCtx(): LmPixiCtx2D | null;

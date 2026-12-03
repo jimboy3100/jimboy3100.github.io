@@ -152,6 +152,24 @@ and is removed.
   runtime import or new dependency. Failed sprite construction consumes no slot; a texture
   already created before that failure still counts against its bounded extra residency.
   Generated classic JS retains the existing script paths and loading order.
+  Stand-in paint, path state, shape/removed-cell drawing and text/image/batch adapters
+  also live in the checked `render-2d-overlays.ts` owner: `_lmPixiInstallPath`,
+  `_lmPixiInstallDraw` and `_lmPixiInstallAdapters` install those operations once on the
+  cached prototype alongside `_lmPixiRgba` and `_lmPixiDiscImg`.
+  Explicit internal types describe paint snapshots, transform values, gradient/pattern
+  markers, draw/adapter contexts and pooled subpaths, rather than treating these records as browser objects.
+  The actual geometry, arc tessellation, save/restore and dash semantics are retained.
+  FX buffer/batch ownership (`_lmPixiFxBatch`, `_lmPixiFxSubmit`, teardown) lives in
+  `render-pixi-init.ts`; context construction, FX builder, ghost union mask/raster
+  orchestration, frame lifecycle, screen transform, arc text and multibox/public line
+  helpers still reside in `render-pixi-fx.js`.
+  Native admission and geometry policy now lives in render-2d-overlays.ts: the complete
+  two-phase removed-cell resource planner, identity context gate, waves, Battle Royale,
+  map-border admission and non-overlapping strips, and physical ghost-mask bounds.
+  Typed pooled requests and prepared looks describe the exact resources consumed by
+  the existing painter. No separate shader/cache/animation pipeline is introduced.
+  Invalid ghost coordinates, negative radii, invalid blur and fractional counts reject
+  before writing bounds. Existing whole-list fallback and resource rollback remain.
   Shader generation (soft disc, wave annulus, danger, border, shared alpha/ghost blur and
   Canvas line adaptation) now lives in the existing native TypeScript shader owner,
   render-webgl-shaders.ts; typed admission policy lives in render-2d-overlays.ts. No new
