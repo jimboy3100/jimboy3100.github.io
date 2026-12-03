@@ -51,6 +51,7 @@
     "../LMexpress/engine/core/render/render-2d-overlays.ts",
     "../LMexpress/engine/core/render/render-el-map.ts",
     "../LMexpress/engine/core/render/render-frame.ts",
+    "../LMexpress/engine/core/render/render-pixi-fx.ts",
     "../LMexpress/engine/core/render/render-pixi-world.ts",
     "../LMexpress/engine/core/render/render-pixi-text.ts",
     "../LMexpress/engine/core/render/render-pixi-cells.ts",

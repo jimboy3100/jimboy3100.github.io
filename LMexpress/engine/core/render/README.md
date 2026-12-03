@@ -166,8 +166,8 @@ and is removed.
   `render-pixi-init.ts`; ghost union mask/raster orchestration (`_lmPixiInstallGhost`,
   `_lmGhostMaskEnsure`, `_lmPixiGhostCan`, `_lmPixiGhostRaster`, `_lmPixiGhostMaskQueue`,
   `_lmPixiGhostMaskPresent`), arc text (`_lmPixiGhosts`, `_lmPixiArcText`), multibox rings
-  (`_lmPixiMbRings`, `_lmPixiRingOne`) and public bubble/line draw helpers still reside
-  in `render-pixi-fx.js`.
+  (`_lmPixiMbRings`, `_lmPixiRingOne`) and specialized public bubble/line draw helpers live in
+  checked `render-pixi-fx.ts` (generating `render-pixi-fx.js`, separating raster-only vs built GPU ghost state, transactional target resizing, explicit init failure disposal and input validation).
   Native admission and geometry policy now lives in render-2d-overlays.ts: the complete
   two-phase removed-cell resource planner, identity context gate, waves, Battle Royale,
   map-border admission and non-overlapping strips, and physical ghost-mask bounds.

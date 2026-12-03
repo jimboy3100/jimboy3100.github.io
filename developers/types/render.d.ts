@@ -193,6 +193,73 @@ interface LmFxBuildApi extends Omit<LmPixiWorldApi, 'Container'> {
     AlphaFilter: new(options: { alpha: number }) => { alpha: number };
     Rectangle: new(x: number, y: number, w: number, h: number) => LmFxUnionGroup['filterArea'];
 }
+/* B22: ghost mask raster/GPU state separation and specialized FX owner contracts. */
+type LmGhostCanvas = HTMLCanvasElement & { _lmCtx?: CanvasRenderingContext2D | null; _lmDrawn?: number };
+interface LmGhostRasterState {
+    gpu?: false;
+    readyFrame: number;
+    fbCanvas: LmGhostCanvas | null;
+}
+interface LmGhostUniformGroup {
+    uniforms: Record<string, Float32Array | number>;
+    update(): void;
+}
+interface LmGhostRenderTarget extends LmPixiDestroyable {
+    source?: { pixelWidth: number; pixelHeight: number; style?: { scaleMode?: string; addressMode?: string } };
+}
+interface LmGhostShader {
+    resources: Record<string, unknown>;
+    destroy?(context?: boolean): void;
+}
+interface LmGhostMeshNode extends LmPixiWorldNode, LmPixiDestroyable {
+    shader: LmGhostShader;
+    blendMode?: string;
+    state?: LmPixiTextDrawState;
+    destroy?(arg?: LmPixiDestroyArg): void;
+}
+interface LmGhostGpuState extends Omit<LmPixiGhostOwned, 'maskB' | 'hMesh' | 'fMesh' | 'maskRT' | 'hRT' | 'fbCanvas' | 'hProg' | 'fProg'> {
+    gpu: true;
+    readyFrame: number;
+    maskRT: LmGhostRenderTarget | null;
+    hRT: LmGhostRenderTarget | null;
+    fbCanvas: LmGhostCanvas | null;
+    rect: Float64Array;
+    maskB: LmPixiFxBatch & { mesh: LmGhostMeshNode; geom: LmPixiWorldGeometry; buf: LmPixiDestroyable };
+    maskU: LmGhostUniformGroup;
+    hU: LmGhostUniformGroup;
+    fU: LmGhostUniformGroup;
+    hProg: LmPixiWorldProgram & LmPixiDestroyable;
+    fProg: LmPixiWorldProgram & LmPixiDestroyable;
+    hMesh: LmGhostMeshNode;
+    fMesh: LmGhostMeshNode;
+    maskContainer: LmPixiInitContainer;
+    hContainer: LmPixiInitContainer;
+}
+type LmGhostMaskState = LmGhostRasterState | LmGhostGpuState;
+interface LmFxGhostState extends LmPixiState {
+    fx?: LmFxRuntimeLayer[] | null;
+    fxQuad?: LmPixiWorldBuffer<Float32Array> | null;
+    fxProg?: Record<LmPixiFxKind, LmPixiWorldProgram> | null;
+    fxView?: unknown;
+    fxViewF?: unknown;
+    renderer: LmPixiInitRenderer | null;
+    gl?: WebGL2RenderingContext | null;
+    ghostMask?: LmGhostMaskState | null;
+    mbRing?: LmPixiFxBatch | null;
+    ringOne?: (LmPixiTextBaseRun & { n: number })[] | null;
+    ringOneN?: number;
+    ring1Sh?: LmPixiTextShader[] | null;
+    textPool?: LmPixiWorldContainer | null;
+}
+interface LmFxGhostApi extends Omit<LmFxBuildApi, 'Buffer' | 'RenderTexture' | 'UniformGroup' | 'GlProgram' | 'Shader' | 'Mesh'> {
+    GlProgram: new(options: { vertex: string; fragment: string; name: string }) => LmPixiWorldProgram & LmPixiDestroyable;
+    Shader: new(options: { glProgram: LmPixiWorldProgram | LmPixiDestroyable; resources: Record<string, unknown> }) => LmGhostShader;
+    Mesh: new(options: { geometry: LmPixiWorldGeometry | LmPixiDestroyable; shader: LmGhostShader }) => LmGhostMeshNode;
+    UniformGroup: new(uniforms: Record<string, { value: Float32Array | number; type: string }>) => LmGhostUniformGroup;
+    RenderTexture: { create(options: { width: number; height: number; resolution: number }): LmGhostRenderTarget };
+    Texture?: { EMPTY?: { source?: unknown } };
+    State: { for2d(): LmPixiTextDrawState };
+}
 interface LmRemovedRequest {
     index: number;
     virus: boolean;
@@ -844,7 +911,7 @@ interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
 }
 /* Initialization/retirement views model the actual nullable ownership
  * boundary. Draw modules retain their narrower built-resource views. */
-type LmPixiDestroyArg = boolean | { children: true } | { context: true };
+type LmPixiDestroyArg = boolean | { children: boolean } | { context: boolean };
 interface LmPixiDestroyable { destroyed?: boolean; destroy?(arg?: LmPixiDestroyArg): void }
 interface LmPixiOwnedGeometry extends LmPixiDestroyable { buffers?: LmPixiDestroyable[] }
 interface LmPixiOwnedMesh extends LmPixiDestroyable {
@@ -856,7 +923,7 @@ interface LmPixiOwnedRun {
 }
 interface LmPixiOwnedPool {
     mesh?: LmPixiOwnedMesh; meshes?: LmPixiOwnedMesh[];
-    geom?: LmPixiOwnedGeometry; buf?: LmPixiDestroyable; vb?: LmPixiDestroyable; ib?: LmPixiDestroyable;
+    geom?: LmPixiOwnedGeometry; buf?: LmPixiDestroyable; vb?: LmPixiDestroyable; ib?: LmPixiDestroyable | null;
 }
 interface LmPixiOwnedFx {
     pools?: Record<string, LmPixiOwnedPool[]>;
@@ -871,8 +938,8 @@ interface LmPixiGhostOwned {
     readyFrame: number; maskB?: LmPixiOwnedPool;
     hMesh?: LmPixiOwnedMesh; fMesh?: LmPixiOwnedMesh;
     maskContainer?: LmPixiDestroyable; hContainer?: LmPixiDestroyable;
-    maskRT?: LmPixiDestroyable; hRT?: LmPixiDestroyable; hProg?: LmPixiDestroyable; fProg?: LmPixiDestroyable;
-    fbCanvas?: HTMLCanvasElement;
+    maskRT?: LmPixiDestroyable | null; hRT?: LmPixiDestroyable | null; hProg?: LmPixiDestroyable; fProg?: LmPixiDestroyable;
+    fbCanvas?: HTMLCanvasElement | null;
 }
 interface LmPixiInitPart extends LmPixiWorldNode, LmPixiOwnedMesh {
     _lmPxVis?: PropertyDescriptor | null; _lmPxWant?: boolean;
@@ -903,7 +970,7 @@ interface LmPixiInitRenderer {
     name: string; context: { webGLVersion: number }; gl: WebGL2RenderingContext;
     init(options: LmPixiInitOptions): Promise<unknown>;
     resize(w: number, h: number, resolution: number): void;
-    resetState(): void; render(options: { container: LmPixiInitContainer; clear: boolean }): void;
+    resetState(): void; render(options: { container: LmPixiInitContainer; clear: boolean; target?: LmPixiDestroyable | null; clearColor?: number[] }): void;
     destroy(): void;
 }
 interface LmPixiInstanceAttr { name: string; off: number; size: number }
@@ -1678,8 +1745,16 @@ interface DrawRender {
     _lmPixiBorderCtx(x0: number, y0: number, x1: number, y1: number, color: string, lw: number): LmPixiCtx2D | null;
     _lmPixiRemovedCtx(list: ArrayLike<LmCell | null | undefined> | null | undefined): LmPixiCtx2D | null;
     _lmBorderStrips(x0: number, y0: number, x1: number, y1: number, p: number, out: Float64Array): number;
+    _lmPxArcs?: Map<string, HTMLCanvasElement>;
+    _lmPxRing1?: Float32Array;
+    _lmGhostRectTmp?: Float64Array;
     _lmGhostMaskRect(discs: ArrayLike<{ circ?: number[] | null }>, n: number, blur: number, out: Float64Array): boolean;
-    _lmPixiGhostMaskPresent?(P: LmPixiState): void;
+    _lmPixiArcText(orig: (ctx: CanvasRenderingContext2D, str: string, x: number, y: number, radius: number, angle: number, stroke: boolean) => void, ctx: CanvasRenderingContext2D | LmFxRuntimeContext | null | undefined, str: string, x: number, y: number, radius: number, angle: number, stroke: boolean): void;
+    _lmGhostMaskEnsure(P: LmFxGhostState | LmPixiInitState): LmGhostGpuState | null;
+    _lmPixiGhostCan(): boolean;
+    _lmPixiGhostRaster(Ly: LmFxDrawLayer, rect: Float64Array, discs: ArrayLike<{ circ?: number[] | null }>, n: number, fillStyle: string, shadowColor: string, a: number, blur: number): boolean;
+    _lmPixiGhostMaskQueue(Ly: LmFxDrawLayer, discs: ArrayLike<{ circ?: number[] | null }>, n: number, c: number[], sh: number[], a: number, blur: number, fillStyle: string, shadowColor: string): boolean;
+    _lmPixiGhostMaskPresent?(P: LmPixiState | LmFxGhostState): void;
     _lmPixiGhosts(): boolean;
     /* the stand-in of the layer over the cells in screen space (CSS pixels; the caller restores it), null: none */
     _lmPixiScreen(): CanvasRenderingContext2D | null;
