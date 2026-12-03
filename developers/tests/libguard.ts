@@ -1,0 +1,334 @@
+/* Library guard checks: the guard at the top of ogario/ogario.v4.js runs with jQuery but without
+ * perfect-scrollbar, Switchery and toastr (as when Chrome refuses document.write scripts on a slow
+ * connection). Calls must not throw, the real files must be requested with a normal script tag, and
+ * the remembered calls must be replayed once they arrive. node developers/tests/libguard.js */
+'use strict';
+import sourcePaths = require('./lib/source-paths');
+import fs = require('fs');
+import vm = require('vm');
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+
+const src = _lmReadSource('ogario/ogario.v4.js');
+const start = src.indexOf('/* Library guard.');
+const end = src.indexOf('/* Suppress noisy ad-SDK console spam');
+if (start < 0 || end < 0) { console.log('guard not found'); process.exit(1); }
+const guard = src.slice(start, end);
+
+let fail = 0;
+const check = (n: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
+
+interface TagMock {
+  id?: string;
+  src?: string;
+  charset?: string;
+  async?: boolean;
+  textContent?: string;
+  onload: ((ev: { type: string }) => void) | null;
+  onerror: ((ev: { type: string }) => void) | null;
+}
+interface MakeWin {
+  jQuery: unknown;
+  OgVer: number | string;
+  console: { warn(): void; log(): void };
+  toastr?: { info(m: string): void; success(): void; warning(): void; error(): void; options?: Record<string, unknown> };
+  Switchery?: new (el: unknown, opts?: unknown) => unknown;
+  _lmLibGuardLoad?: (src: string, cb: (ok: boolean) => void) => void;
+}
+function make(present: { perfectScrollbar?: boolean; toastr?: boolean; Switchery?: boolean }) {
+  const appended: TagMock[] = [];
+  const fn: Record<string, ((...args: unknown[]) => unknown) & { _lmStandIn?: boolean }> = {};
+  if (present.perfectScrollbar) fn.perfectScrollbar = function () { return this; };
+  ['colorpicker', 'rangeslider', 'tooltip', 'popover', 'modal'].forEach(n => { fn[n] = function () { return this; }; });
+  const jq = Object.assign(function () { return { length: 0 }; }, { fn });
+  const win: MakeWin = { jQuery: jq, OgVer: 3.6, console: { warn() { }, log() { } } };
+  if (present.toastr) win.toastr = { info() { }, success() { }, warning() { }, error() { } };
+  if (present.Switchery) win.Switchery = function () { } as unknown as NonNullable<MakeWin['Switchery']>;
+  const doc = { head: { appendChild(s: TagMock) { appended.push(s); } }, createElement: () => ({}) };
+  const ctx = { window: win, document: doc, console: win.console, Object, Array };
+  vm.createContext(ctx);
+  vm.runInContext(guard, ctx);
+  return { win, jq, appended };
+}
+
+/* everything present: nothing is replaced or loaded */
+{
+  const t = make({ perfectScrollbar: true, toastr: true, Switchery: true });
+  check('all libraries present: nothing loaded', t.appended.length === 0 && !t.jq.fn.perfectScrollbar._lmStandIn);
+}
+
+/* perfect-scrollbar, toastr and Switchery missing */
+{
+  const t = make({});
+  const el = { id: 'chat-box' };
+  let threw = false;
+  try {
+    t.jq.fn.perfectScrollbar.call(el, { suppressScrollX: true });
+    t.jq.fn.perfectScrollbar.call(el, 'update');
+    t.win.toastr!.info('hello');
+    new t.win.Switchery!({ id: 'cb' }, { size: 'small' });
+  } catch (_e) { threw = true; }
+  check('missing plugins: calls do not throw', !threw);
+  const files = t.appended.map(s => s.src || '');
+  check('real files requested', files.some(f => /perfect-scrollbar\.jquery\.min\.js\?v=3\.6$/.test(f)) && files.some(f => /toastr\.min\.js/.test(f)) && files.some(f => /switchery\.min\.js/.test(f)));
+  check('loaded with a normal non-blocking tag, utf-8', t.appended.filter(s => s.src).every(s => s.charset === 'utf-8' && s.async === false));
+  /* the real perfect-scrollbar arrives */
+  const seen: Array<[string, unknown]> = [];
+  t.jq.fn.perfectScrollbar = function (this: { id: string }, a: unknown) { seen.push([this.id, a]); return this; };
+  t.appended.find(s => /perfect-scrollbar/.test(s.src || ''))!.onload!({ type: 'load' });
+  check('remembered perfectScrollbar calls replayed in order', seen.length === 2 && seen[0][0] === 'chat-box' && (seen[0][1] as { suppressScrollX: boolean }).suppressScrollX === true && seen[1][1] === 'update');
+  /* the real toastr arrives */
+  const shown: string[] = [];
+  t.win.toastr = { info(m) { shown.push(m); }, success() { }, warning() { }, error() { }, options: {} };
+  t.appended.find(s => /toastr/.test(s.src || ''))!.onload!({ type: 'load' });
+  check('queued toasts shown when toastr arrives', shown.length === 1 && shown[0] === 'hello');
+  /* a failed reload leaves the stand-in working */
+  t.appended.find(s => /switchery/.test(s.src || ''))!.onload!({ type: 'error' });
+  let threw2 = false;
+  try { new t.win.Switchery!({ id: 'cb2' }); } catch (_e) { threw2 = true; }
+  check('failed reload: stand-in keeps working', !threw2);
+}
+
+/* perfect-scrollbar missing: the boxes scroll natively until it arrives (classes on the jQuery
+ * object, one style element), and lose the native scrollbar when the real plugin runs */
+{
+  const t = make({ toastr: true, Switchery: true });
+  const box = () => {
+    const c = new Set<string>();
+    return {
+      c,
+      toggleClass(n: string, on: boolean) { if (on) c.add(n); else c.delete(n); return this; },
+      addClass(n: string) { n.split(' ').forEach(x => c.add(x)); return this; },
+      removeClass(n: string) { n.split(' ').forEach(x => c.delete(x)); return this; }
+    };
+  };
+  const css = t.appended.find(s => s.id === 'lm-ps-native-css');
+  check('missing perfect-scrollbar: native scroll rule added once', !!css && /.lm-ps-native{overflow:auto/.test(css.textContent || '') && /.lm-ps-native-y{overflow-x:hidden}/.test(css.textContent || '') && t.appended.filter(s => s.id === 'lm-ps-native-css').length === 1);
+  const a = box(), b = box();
+  t.jq.fn.perfectScrollbar.call(a, { suppressScrollX: true });
+  t.jq.fn.perfectScrollbar.call(b);
+  t.jq.fn.perfectScrollbar.call(b, 'update');
+  check('stand-in: boxes scroll natively (no horizontal scroll with suppressScrollX)', a.c.has('lm-ps-native') && a.c.has('lm-ps-native-y') && b.c.has('lm-ps-native') && !b.c.has('lm-ps-native-y'));
+  const d = box();
+  t.jq.fn.perfectScrollbar.call(d);
+  t.jq.fn.perfectScrollbar.call(d, 'destroy');
+  check('stand-in: destroy ends the native scrolling', !d.c.has('lm-ps-native'));
+  const order: boolean[] = [];
+  t.jq.fn.perfectScrollbar = function (this: { c: Set<string> }) { order.push(this.c.has('lm-ps-native')); return this; };
+  t.appended.find(s => /perfect-scrollbar/.test(s.src || ''))!.onload!({ type: 'load' });
+  check('real plugin: the native scrollbar goes before the plugin runs (no second scrollbar)', !a.c.has('lm-ps-native') && !a.c.has('lm-ps-native-y') && !b.c.has('lm-ps-native') && order.length === 5 && order.every(x => x === false));
+}
+{
+  const t = make({ toastr: true, Switchery: true });
+  const c = new Set<string>(), el = { toggleClass(n: string, on: boolean) { if (on) c.add(n); else c.delete(n); return this; }, addClass(n: string) { c.add(n); return this; }, removeClass(n: string) { c.delete(n); return this; } };
+  t.jq.fn.perfectScrollbar.call(el, { suppressScrollX: true });
+  t.appended.find(s => /perfect-scrollbar/.test(s.src || ''))!.onload!({ type: 'error' });
+  check('perfect-scrollbar never loads: the box keeps scrolling natively', c.has('lm-ps-native') && c.has('lm-ps-native-y'));
+}
+
+/* protobuf.min.js or TweenMax.min.js did not load: agar-actions.js (with proto.decoder.js before it) still
+ * runs to its end, so what it defines after the protobuf schema exists (buffers, video skins, boosts...),
+ * and the menu tilt does nothing instead of throwing */
+{
+  const anyFn = (): unknown => { const f = function () { return p; }; const p: unknown = new Proxy(f, { get: (_t, k) => k === Symbol.toPrimitive ? () => '' : (k === 'then' ? undefined : p), apply: () => p, construct: () => p as object }); return p; };
+  const ctx: Record<string, unknown> = { console: { log() { }, warn() { }, error() { }, info() { } }, setTimeout() { }, setInterval() { }, clearTimeout() { }, atob: (x: string) => Buffer.from(x, 'base64').toString('binary'), Uint8Array, DataView, ArrayBuffer, Float32Array, Math, JSON, Date, Promise, Object, Array, String, Number, Error, RegExp, Map, Set, WeakMap };
+  ctx.window = ctx; ctx.self = ctx; ctx.globalThis = ctx;
+  ctx.$ = anyFn(); ctx.jQuery = ctx.$; ctx.document = anyFn(); ctx.Expo = anyFn();
+  ctx.localStorage = { getItem: () => null, setItem() { } }; ctx.navigator = { userAgent: '' };
+  ctx.location = { href: 'https://www.legendmod.ml/play.html', hostname: 'www.legendmod.ml' };
+  ctx.WebSocket = function () { }; ctx.UIDcontroller = function () { };
+  vm.createContext(ctx);
+  const run = (rel: string): Error | null => { try { vm.runInContext(fs.readFileSync(_lmResolvePath(rel), 'utf8'), ctx, { filename: rel }); return null; } catch (e) { return e as Error; } };
+  run('LMexpress/proto.decoder.js');
+  const err = run('LMexpress/engine/core/agar-config/agar-actions.js');
+  check('no protobuf: agar-actions.js runs to its end' + (err ? ' (' + err.message + ')' : ''), !err);
+  check('no protobuf: what follows the schema is defined, mesega is not', ctx.mesega === undefined && ['buffers', 'connectionBots', 'getOfficialAgarXpState', 'buyConfiguredBoost', 'videoSkinPlayer'].every((n) => ctx[n] !== undefined));
+  let tilt: unknown = null;
+  try { vm.runInContext('TweenMaxLM({}, 1, 1)', ctx); } catch (e) { tilt = e; }
+  check('no TweenMax: TweenMaxLM does nothing', !tilt);
+}
+
+/* Shared fallback completion is terminal and releases all waiters. */
+{
+  const t = make({ perfectScrollbar: true, toastr: true, Switchery: true });
+  const result: Array<[string, boolean]> = [], load = t.win._lmLibGuardLoad!;
+  load('fixture.js', ok => {
+    result.push(['first', ok]);
+    load('fixture.js', value => result.push(['nested', value]));
+  });
+  load('fixture.js', ok => result.push(['second', ok]));
+  const tag = t.appended[0], late = tag.onload!;
+  late({ type: 'load' }); late({ type: 'error' });
+  load('fixture.js', ok => result.push(['late', ok]));
+  check('fallback: shared result is terminal, reentrant and late callers receive it once',
+    JSON.stringify(result) === JSON.stringify([['first', true], ['nested', true], ['second', true], ['late', true]]) &&
+    t.appended.length === 1 && tag.onload === null && tag.onerror === null);
+  load('failed.js', ok => result.push(['failure', ok]));
+  const bad = t.appended[1], stale = bad.onerror!;
+  stale({ type: 'error' }); stale({ type: 'load' });
+  load('failed.js', ok => result.push(['late failure', ok]));
+  check('fallback: failure cached, late event cannot reverse it or create another script',
+    result.at(-2)![1] === false && result.at(-1)![1] === false && t.appended.length === 2);
+}
+{
+  const t = make({});
+  const toast = t.appended.find(s => /toastr/.test(s.src || ''))!, finishToast = toast.onerror!;
+  const switchTag = t.appended.find(s => /switchery/.test(s.src || ''))!, finishSwitch = switchTag.onerror!;
+  t.win.toastr!.info('before failure');
+  const Standby = t.win.Switchery!;
+  new Standby({ parentNode: {} });
+  finishToast({ type: 'error' }); finishSwitch({ type: 'error' });
+  for (let i = 0; i < 100; i++) { t.win.toastr!.info('after failure'); new Standby({ parentNode: {} }); }
+  let shown = 0, made = 0;
+  t.win.toastr = { info() { shown++; }, success() {}, warning() {}, error() {} };
+  t.win.Switchery = function () { made++; } as unknown as NonNullable<MakeWin['Switchery']>;
+  finishToast({ type: 'load' }); finishSwitch({ type: 'load' });
+  check('fallback: failed toastr and Switchery do not replay retained callbacks on late load',
+    shown === 0 && made === 0 && toast.onload === null && switchTag.onload === null);
+}
+
+/* #80 Appendix AY: pre-settlement acquisition failures, reentrancy, and native scrollbar CSS resilience */
+{
+  const warns: string[] = [];
+  const win: { OgVer: number; console: { warn(...a: unknown[]): void; log(): void }; _lmLibGuardLoad?: (src: string, cb: (ok: boolean) => void) => void } = { OgVer: 3.6, console: { warn(...a) { warns.push(a.join(' ')); }, log() { } } };
+  const doc = {
+    head: { appendChild() { throw new Error('append boom'); } },
+    createElement(tag: string) {
+      if (tag === 'script') throw new Error('create boom');
+      return {};
+    }
+  };
+  const ctx = { window: win, document: doc, console: win.console, Object, Array };
+  vm.createContext(ctx);
+  vm.runInContext(guard, ctx);
+  const res: boolean[] = [];
+  ctx.window._lmLibGuardLoad!('broken.js', ok => res.push(ok));
+  ctx.window._lmLibGuardLoad!('broken.js', ok => res.push(ok));
+  check('AY2: createElement(script) throwing settles waiters cleanly without throwing',
+    res.length === 2 && res[0] === false && res[1] === false && warns.some(w => /Could not load broken\.js/.test(w)));
+
+  const reRes: Array<[string, boolean]> = [];
+  let createdCount = 0;
+  const win2: { OgVer: number; console: { warn(): void; log(): void }; _lmLibGuardLoad?: (src: string, cb: (ok: boolean) => void) => void } = { OgVer: 3.6, console: { warn() { }, log() { } } };
+  const doc2 = {
+    head: { appendChild() { } },
+    createElement() {
+      createdCount++;
+      if (createdCount === 1) win2._lmLibGuardLoad!('re.js', ok => reRes.push(['re', ok]));
+      return {
+        set src(_: string) { throw new Error('src blocked'); },
+        set onload(_: unknown) { },
+        set onerror(_: unknown) { }
+      };
+    }
+  };
+  const ctx2 = { window: win2, document: doc2, console: win2.console, Object, Array };
+  vm.createContext(ctx2);
+  vm.runInContext(guard, ctx2);
+  ctx2.window._lmLibGuardLoad!('re.js', ok => reRes.push(['outer', ok]));
+  check('AY2: reentrant load during failing acquisition delivers false to both callbacks',
+    JSON.stringify(reRes) === JSON.stringify([['outer', false], ['re', false]]));
+
+  const styleWarns: string[] = [], appended3: TagMock[] = [];
+  const fn3: Record<string, () => unknown> = {};
+  ['colorpicker', 'rangeslider', 'tooltip', 'popover', 'modal'].forEach(n => { fn3[n] = function (this: unknown) { return this; }; });
+  const jq3 = Object.assign(() => ({ length: 0 }), { fn: fn3 });
+  const win3: MakeWin = { jQuery: jq3, OgVer: 3.6, console: { warn(...a: unknown[]) { styleWarns.push(a.join(' ')); }, log() { } } };
+  const doc3 = {
+    head: { appendChild(s: TagMock) { appended3.push(s); } },
+    createElement(tag: string) {
+      if (tag === 'style') throw new Error('csp style');
+      return {};
+    }
+  };
+  const ctx3 = { window: win3, document: doc3, console: win3.console, Object, Array };
+  vm.createContext(ctx3);
+  vm.runInContext(guard, ctx3);
+  check('AY2: throwing native scrollbar style still installs toastr, Switchery, and loads plugin',
+    styleWarns.some(w => /Native scrollbar style could not be installed/.test(w)) &&
+    !!win3.toastr && !!win3.Switchery && appended3.some(s => /perfect-scrollbar/.test(s.src || '')));
+}
+
+(async () => {
+  interface FeatureLoader {
+    script: (src: string, ordered: unknown, onload: () => void, onerror: () => void) => { remove?: () => void; onload?: unknown; onerror?: unknown };
+    load(id: string, src: string): Promise<void>;
+    isLoaded(id: string): boolean;
+  }
+  const flSrc = fs.readFileSync(_lmResolvePath('LMexpress/engine/core/loader/feature-loaders.js'), 'utf8');
+  const flStart = flSrc.indexOf('/* Feature scripts: one load path');
+  const flEnd = flSrc.indexOf('})();', flStart);
+  const block = flSrc.slice(flStart, flEnd + 5);
+  const makeLoader = (scriptImpl: FeatureLoader['script']): FeatureLoader => {
+    const L = { script: scriptImpl } as unknown as FeatureLoader;
+    const ctx = {
+      window: { _lmLoader: L, OgVer: '3.6', window: null as unknown },
+      L, Promise, Error, Object
+    };
+    ctx.window.window = ctx.window;
+    vm.createContext(ctx);
+    vm.runInContext('var L = window._lmLoader;\n' + block, ctx);
+    return L;
+  };
+
+  /* 1) L.script throws synchronously -> returns rejected Promise (not sync throw), retry works */
+  let tries = 0;
+  const L1 = makeLoader((_src, _ordered, onload) => {
+    tries++;
+    if (tries === 1) throw new Error('append boom');
+    const el = {};
+    Promise.resolve().then(() => onload());
+    return el;
+  });
+  let threwSync = false, rej1 = false;
+  try {
+    await L1.load('f1', 'https://example.test/a.js').catch(() => { rej1 = true; });
+  } catch (_e) { threwSync = true; }
+  await L1.load('f1', 'https://example.test/a.js');
+  check('AY4: throwing L.script returns rejected promise and allows clean retry',
+    !threwSync && rej1 && L1.isLoaded('f1') && tries === 2);
+
+  /* 2) Synchronous reentrant L.load inside L.script coalesces onto live promise + frozen el settles */
+  let finishCb: (() => void) | null = null;
+  let L2!: FeatureLoader;
+  let reentrantPromise: Promise<void> | null = null;
+  const frozenEl = Object.defineProperty({}, 'onload', {
+    get() { return null; },
+    set(v) { if (v === null) throw new Error('frozen'); }
+  }) as { remove?: () => void };
+  Object.defineProperty(frozenEl, 'onerror', { get() { return null; }, set() { } });
+  L2 = makeLoader((srcUrl, _ordered, onload) => {
+    finishCb = onload;
+    reentrantPromise = L2.load('f2', srcUrl);
+    return frozenEl;
+  });
+  const p2 = L2.load('f2', 'https://example.test/b.js');
+  check('AY4: synchronous reentrant L.load returns valid coalesced Promise',
+    reentrantPromise === p2 && (reentrantPromise as unknown) instanceof Promise);
+  finishCb!();
+  await p2;
+  check('AY4: frozen script onload cleanup does not block Promise settlement', L2.isLoaded('f2'));
+
+  /* 3) Throwing prevEl.remove() during retry rejects without sync throw + sync onload clears handlers */
+  let attempt = 0;
+  const syncEl: { onload: unknown; onerror: unknown } = { onload: 'stale', onerror: 'stale' };
+  const L3 = makeLoader((_src, _ordered, onload, onerror) => {
+    attempt++;
+    if (attempt === 1) {
+      queueMicrotask(() => onerror());
+      return { remove() { throw new Error('remove boom'); } };
+    }
+    onload();
+    return syncEl;
+  });
+  await L3.load('f3', 'https://example.test/c.js').catch(() => { });
+  let rejRemove = false, syncThrew = false;
+  try {
+    await L3.load('f3', 'https://example.test/c.js').catch(() => { rejRemove = true; });
+  } catch (_e) { syncThrew = true; }
+  await L3.load('f3', 'https://example.test/c.js');
+  check('AY4: throwing prevEl.remove() rejects cleanly and sync completion clears element handlers',
+    !syncThrew && rejRemove && L3.isLoaded('f3') && syncEl.onload === null && syncEl.onerror === null);
+
+  console.log(fail ? fail + ' FAILED' : 'all library guard checks passed');
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

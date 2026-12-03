@@ -23,6 +23,7 @@ interface I18nRuntimeObj {
     lang?(): string;
     num?(): string;
     codes?: string[];
+    has?(k: string, lang?: string): boolean;
     [key: string]: unknown;
 }
 interface I18nScriptNode {
@@ -50,11 +51,11 @@ interface I18nSandbox {
         createElement: () => { setAttribute(): void };
         head: { appendChild(s: I18nScriptNode): void };
     };
-    lmT?: (key: string, vars?: Record<string, string | number>) => string;
+    lmT?: (key: string, vars?: Record<string, string | number> | Array<string | number> | null) => string;
     LMi18n?: I18nRuntimeObj;
 }
 interface I18nTargetCtx {
-    lmT?: (key: string, vars?: Record<string, string | number>) => string;
+    lmT?: (key: string, vars?: Record<string, string | number> | Array<string | number> | null) => string;
     LMi18n?: I18nRuntimeObj;
     window?: I18nTargetCtx;
 }
@@ -113,7 +114,7 @@ function installBase(ctx: I18nTargetCtx, code?: string): I18nRuntimeObj {
 /* text of a key outside any module context */
 const cache: Record<string, I18nSandbox> = {};
 const install = Object.assign(installBase, {
-    t(key: string, vars?: Record<string, string | number>, code?: string): string {
+    t(key: string, vars?: Record<string, string | number> | Array<string | number> | null, code?: string): string {
         const lang = code || 'en';
         if (!cache[lang]) cache[lang] = sandbox(lang);
         return cache[lang].lmT!(key, vars);
