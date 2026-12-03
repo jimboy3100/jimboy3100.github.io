@@ -152,17 +152,22 @@ and is removed.
   runtime import or new dependency. Failed sprite construction consumes no slot; a texture
   already created before that failure still counts against its bounded extra residency.
   Generated classic JS retains the existing script paths and loading order.
-  Stand-in paint, path state, shape/removed-cell drawing and text/image/batch adapters
+  Stand-in paint, path state, shape/removed-cell drawing, text/image/batch adapters,
+  context constructor, FX builder, group helper, layer/frame lifecycle and screen transform
   also live in the checked `render-2d-overlays.ts` owner: `_lmPixiInstallPath`,
   `_lmPixiInstallDraw` and `_lmPixiInstallAdapters` install those operations once on the
-  cached prototype alongside `_lmPixiRgba` and `_lmPixiDiscImg`.
+  cached `_lmPixiCtxClass` prototype alongside `_lmPixiRgba`, `_lmPixiDiscImg`,
+  `_lmPixiFxBuild`, `_lmPixiFxGroup`, `_lmPixiCtxFor`, `_lmPixiWith`, `_lmPixiFxClose`,
+  `_lmPixiFxFrame` (single-pass trim gate) and `_lmPixiScreen`.
   Explicit internal types describe paint snapshots, transform values, gradient/pattern
-  markers, draw/adapter contexts and pooled subpaths, rather than treating these records as browser objects.
+  markers, draw/adapter/runtime contexts and pooled subpaths, rather than treating these records as browser objects.
   The actual geometry, arc tessellation, save/restore and dash semantics are retained.
   FX buffer/batch ownership (`_lmPixiFxBatch`, `_lmPixiFxSubmit`, teardown) lives in
-  `render-pixi-init.ts`; context construction, FX builder, ghost union mask/raster
-  orchestration, frame lifecycle, screen transform, arc text and multibox/public line
-  helpers still reside in `render-pixi-fx.js`.
+  `render-pixi-init.ts`; ghost union mask/raster orchestration (`_lmPixiInstallGhost`,
+  `_lmGhostMaskEnsure`, `_lmPixiGhostCan`, `_lmPixiGhostRaster`, `_lmPixiGhostMaskQueue`,
+  `_lmPixiGhostMaskPresent`), arc text (`_lmPixiGhosts`, `_lmPixiArcText`), multibox rings
+  (`_lmPixiMbRings`, `_lmPixiRingOne`) and public bubble/line draw helpers still reside
+  in `render-pixi-fx.js`.
   Native admission and geometry policy now lives in render-2d-overlays.ts: the complete
   two-phase removed-cell resource planner, identity context gate, waves, Battle Royale,
   map-border admission and non-overlapping strips, and physical ghost-mask bounds.

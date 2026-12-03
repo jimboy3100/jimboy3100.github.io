@@ -33,59 +33,9 @@
          * Also here: the cursor bubbles (drawWebGLBubbleBatchCursor), the line batch (drawWebGLLineBatch) and
          * the multibox rings of the GPU cells (drawWebGLMultiboxRings, _lmGlRingOne) as PixiJS meshes.
          */
-        /* The stand-in 2D context (made once): Canvas2D state, the current path in world units (points
-         * are transformed when added, as Canvas2D does), and the batch being filled. */
-        _lmPixiCtxClass() {
-            if (this._lmPxCtxC) return this._lmPxCtxC;
+        /* Install active ghost union mask helper on stand-in prototype (remaining ghost orchestration in B22). */
+        _lmPixiInstallGhost(LP) {
             var R0 = this;
-
-            /* The stand-in 2D context: Canvas2D state, the current path in world units (points are
-             * transformed when added, as Canvas2D does), and the batch being filled. */
-            function LmPxCtx(R, k) {
-                this.R = R;
-                this.k = k;
-                this.canvas = null;
-                this.globalAlpha = 1;
-                this.strokeStyle = '#000000';
-                this.fillStyle = '#000000';
-                this.lineWidth = 1;
-                this.font = '10px sans-serif';
-                this.textAlign = 'start';
-                this.textBaseline = 'alphabetic';
-                this.direction = 'ltr';
-                this.lineCap = 'butt';
-                this.lineJoin = 'miter';
-                this.miterLimit = 10;
-                this.lineDashOffset = 0;
-                this.shadowBlur = 0;
-                this.shadowColor = 'rgba(0, 0, 0, 0)';
-                this.shadowOffsetX = 0;
-                this.shadowOffsetY = 0;
-                this.globalCompositeOperation = 'source-over';
-                this.filter = 'none';
-                this.imageSmoothingEnabled = true;
-                this.imageSmoothingQuality = 'low';
-                this.m = [1, 0, 0, 1, 0, 0];
-                this._dash = [];
-                this._st = [];
-                this._sn = 0;
-                /* path: points (x, y) and subpaths { s: first point, e: end, closed, circ: [x, y, r] | null, only } */
-                this._p = [];
-                this._pn = 0;
-                this._sub = [];
-                this._subN = 0;
-                this._cur = null;
-                /* the batch of this layer being filled, the group it goes into (null: the layer) */
-                this.b = null;
-                this.into = null;
-                this.tAlpha = 1;
-                this.L = null;
-            }
-            var LP = LmPxCtx.prototype;
-            R0._lmPixiInstallPath(LP);
-            R0._lmPixiInstallDraw(LP);
-            R0._lmPixiInstallAdapters(LP);
-
             function lmPxRgba(c) { return R0._lmPixiRgba(c); }
 
             /* PX-35: active ghost union mask + separable Gaussian blur (keeping disjoint analytic sdisc) */
@@ -120,68 +70,6 @@
                  * Canvas2D fallback and already has the reconciled visible geometry. */
                 return R._lmPixiGhostMaskQueue(this.L, discs, n, c, sh, a, this.shadowBlur, this.fillStyle, this.shadowColor);
             };
-            return (this._lmPxCtxC = LmPxCtx);
-        },
-        _lmPixiFxBuild(P) {
-            var X = window.PIXI;
-            P.fxQuad = new X.Buffer({ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), usage: X.BufferUsage.VERTEX });
-            var L = this._lmGlslLine(), Rg = this._lmGlslMbRing(), F = this._lmGlslFood(), Sd = this._lmGlslSoftDisc(), T = this._lmGlslElMap(), Bb = this._lmGlslBubble(), An = this._lmGlslWaveAnnulus(), Dn = this._lmGlslDangerRect(), Bg = this._lmGlslBorderShadow();
-            P.fxProg = {
-                line: new X.GlProgram({ vertex: L.vs, fragment: this._lmPixiCanvasLine(L.fs), name: 'lm-fx-line' }),
-                gline: new X.GlProgram({ vertex: L.vs, fragment: L.fs, name: 'lm-fx-gline' }),
-                ring: new X.GlProgram({ vertex: Rg.vs, fragment: Rg.fs, name: 'lm-fx-ring' }),
-                disc: new X.GlProgram({ vertex: F.vs, fragment: F.fs, name: 'lm-fx-disc' }),
-                sdisc: new X.GlProgram({ vertex: Sd.vs, fragment: Sd.fs, name: 'lm-fx-sdisc' }),
-                tri: new X.GlProgram({ vertex: T.vs, fragment: T.fs, name: 'lm-fx-tri' }),
-                bub: new X.GlProgram({ vertex: Bb.vs, fragment: Bb.fs, name: 'lm-fx-bubble' }),
-                ann: new X.GlProgram({ vertex: An.vs, fragment: An.fs, name: 'lm-fx-ann' }),
-                danger: new X.GlProgram({ vertex: Dn.vs, fragment: Dn.fs, name: 'lm-fx-danger' }),
-                bglow: new X.GlProgram({ vertex: Bg.vs, fragment: Bg.fs, name: 'lm-fx-bglow' })
-            };
-            P.fxView = new X.UniformGroup({
-                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
-                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' }
-            });
-            P.fxDisc = new X.UniformGroup({
-                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
-                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' },
-                u_pad: { value: 0, type: 'f32' },
-                u_px: { value: 1, type: 'f32' }
-            });
-            /* the same, y flipped: in a group PixiJS draws into a texture that is y up, and the LM
-             * programs do not use its projection (_lmPixiFxGroup) */
-            P.fxViewF = new X.UniformGroup({
-                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
-                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' }
-            });
-            P.fxDiscF = new X.UniformGroup({
-                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
-                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' },
-                u_pad: { value: 0, type: 'f32' },
-                u_px: { value: 1, type: 'f32' }
-            });
-            P.fxViewAt = -1;
-            P.fxMiss = 0;
-            var self = this;
-            P.fx = ['bg', 'map', 'help', 'under', 'over'].map(function (name, k) {
-                var c = new X.Container();
-                c.label = 'lm-fx-' + name;
-                P.layers[name].addChild(c);
-                var Ly = { name: name, c: c, pools: {}, used: {}, groups: [], groupN: 0, sprites: [], spriteN: 0, tiles: [], tileN: 0,
-                    tgt: { into: c, depth: false, segs: [], n: 0 }, textB: null, ctx: null, frame: -1, open: false };
-                Ly.ctx = new (self._lmPixiCtxClass())(self, k);
-                Ly.ctx.L = Ly;
-                Ly.ctx.canvas = self.canvas;
-                return Ly;
-            });
-            /* the multibox rings of the GPU cells, after the bodies with LEQUAL (as drawWebGLMultiboxRings) */
-
-            P.mbRing = this._lmPixiFxMesh(P, 'ring', true);
-            var cl = P.layers.cells;
-            /* (before the RenderContainer that sets LESS again) */
-            cl.addChildAt(P.mbRing.mesh, cl.children.length - 1);
-            P.parts.push(P.mbRing.mesh);
-            P.fxOk = true;
         },
         /* drawGhostCells on the layer under the cells; the names along the arc (drawTextAlongArc
          * turns every letter) are drawn by drawTextAlongArc itself into a picture of their own,
@@ -227,51 +115,6 @@
             }
             var h = cv.width / q / 2;
             ctx.drawImage(cv, x - h, y - h, 2 * h, 2 * h);
-        },
-        /* a group of this frame drawn at alpha a (AlphaFilter over the screen) */
-        _lmPixiFxGroup(Ly, a) {
-            var X = window.PIXI, g = Ly.groups[Ly.groupN];
-            if (!g) {
-                g = Ly.groups[Ly.groupN] = new X.Container();
-                g.label = 'lm-fx-group';
-                g._lmAf = new X.AlphaFilter({ alpha: a });
-                g.filters = [g._lmAf];
-                g.filterArea = new X.Rectangle(0, 0, 1, 1);
-            }
-            Ly.groupN++;
-            this._lmPxRestart(this._lmPixi, g);
-            g._lmAf.alpha = a;
-            g.filterArea.width = this.canvasWidth || 1;
-            g.filterArea.height = this.canvasHeight || 1;
-            this._lmPxAdd(Ly.c, g);
-            return g;
-        },
-        /* the stand-in context of layer k (_lmPixiFxBuild) for this frame, or null when
-         * PixiJS does not draw this frame (the caller then draws on its 2D context) */
-        _lmPixiCtxFor(k) {
-            var P = this._lmPixi;
-            if (!P || !P.fxOk || !this._lmPixiActive() || !P.text) return null;
-            var Ly = P.fx[k], f = this._glSkinFrame || 0;
-            if (Ly.frame !== P.frameN) {
-                Ly.frame = P.frameN;
-                Ly.ctx._reset();
-            } else if (Ly.ctx._sn) Ly.ctx._sn = 0;
-            Ly.open = true;
-            void f;
-            return Ly.ctx;
-        },
-        /* this.ctx is the stand-in of layer k for the call (callers that draw on this.ctx) */
-        _lmPixiWith(k, name, a, b) {
-            var c = this._lmPixiCtxFor(k);
-            if (!c) return false;
-            var real = this.ctx;
-            this.ctx = /** @type {any} */ (c);
-            try {
-                this[name](a, b);
-            } finally {
-                this.ctx = real;
-            }
-            return true;
         },
         _lmGhostMaskEnsure(P) {
             if (P.ghostMask) return P.ghostMask;
@@ -473,86 +316,6 @@
             P.renderer.render({ container: G.maskContainer, target: G.maskRT, clear: true, clearColor: [0, 0, 0, 0] });
             P.renderer.render({ container: G.hContainer, target: G.hRT, clear: true, clearColor: [0, 0, 0, 0] });
         },
-        /* the batches being filled are closed (before the cell pass, before presenting) */
-        _lmPixiFxClose() {
-            var P = this._lmPixi;
-            if (!P || !P.fx) return;
-            if (P.textOwner && typeof P.textOwner._close === 'function') {
-                P.textOwner._close();
-            }
-            for (var i = 0; i < P.fx.length; i++) {
-                if (P.fx[i].open) {
-                    P.fx[i].ctx._close();
-                    P.fx[i].open = false;
-                }
-            }
-            P.textTo = null;
-            P.textOwner = null;
-        },
-        /* frame start: every layer empty */
-        _lmPixiFxFrame(P) {
-            if (P.ghostMask) P.ghostMask.readyFrame = -1;
-            /* the zoom stands still (under 0.1 % since the last frame): text at its exact size */
-            var zs = this.scale || 1;
-            P.zoomStill = !(P.zoomS > 0) || Math.abs(zs - P.zoomS) <= zs * 1e-3;
-            P.zoomS = zs;
-            var frame = P.frameN || 0;
-            var sweep = frame - (P.fxTrimAt || 0) >= 60;
-            if (sweep) P.fxTrimAt = frame;
-            for (var i = 0; i < P.fx.length; i++) {
-                var Ly = P.fx[i];
-                /* Clear last frame's mask relationship before either pooled object is
-                 * reused as an ordinary sprite or a virus polygon. */
-                if (Ly.removedMasked) {
-                    for (var m = 0; m < Ly.removedMasked.length; m++) {
-                        var masked = Ly.removedMasked[m];
-                        if (!masked.destroyed) masked.mask = null;
-                    }
-                    Ly.removedMasked.length = 0;
-                }
-                if (Ly.removedFiltered) {
-                    for (var f = 0; f < Ly.removedFiltered.length; f++) {
-                        var filtered = Ly.removedFiltered[f];
-                        if (!filtered.destroyed) filtered.filters = null;
-                    }
-                    Ly.removedFiltered.length = 0;
-                }
-                this._lmPxRestart(P, Ly.c);
-                for (var k in Ly.used) {
-                    for (var kind in Ly.pools) {
-                        var pool = Ly.pools[kind];
-                        for (var j = 0; j < pool.length; j++) if (pool[j]) this._lmPixiFxTrim(pool[j], frame);
-                    }
-                }
-                for (var k in Ly.used) Ly.used[k] = 0;
-                Ly.groupN = 0;
-                Ly.spriteN = 0;
-                Ly.virusGraphicN = 0;
-                Ly.tileN = 0;
-                Ly.tgt.n = 0;
-                Ly.tgt.ownN = 0;
-                Ly.open = false;
-                Ly.ctx.b = null;
-                Ly.ctx.into = null;
-                if (Ly.ctx._lmRemovedDone) Ly.ctx._lmRemovedDone();
-            }
-            P.textTo = null;
-            P.textOwner = null;
-            P.mbRing.mesh.visible = false;
-        },
-        /* the stand-in of the layer over the cells in screen space (CSS pixels): its transform maps them
-         * to the world units the layer draws in. null when PixiJS does not draw. The caller restores it.
-         * (The team pie and the death cinematic stay on overlayCanvas, above the overlay marks, as with
-         * WebGL; glbatch.js --pixi draws the cinematic's code through it to check the stand-in.) */
-        _lmPixiScreen() {
-            var c = this._lmPixiCtxFor(4);
-            if (!c) return null;
-            var s = this.scale || 1, W = this.canvasWidth || window.innerWidth, H = this.canvasHeight || window.innerHeight;
-            c.save();
-            c.setTransform(1 / s, 0, 0, 1 / s, this.camX - W / (2 * s), this.camY - H / (2 * s));
-            return c;
-        },
-
         /* a picture cut to the circle it fills (drawImage inside a clip to that circle), cached per picture
          * (a new cut when it is drawn again: _lmDrawn, src) */
         /* drawWebGLMultiboxRings with PixiJS: the rings of the GPU cells after the bodies */

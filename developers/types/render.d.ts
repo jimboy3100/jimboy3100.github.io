@@ -80,6 +80,8 @@ interface LmFxPathContext extends LmFxPaintState {
 }
 interface LmFxDrawLayer extends LmFxPictureLayer, LmPixiFxBatchLayer {
     c: LmPixiWorldContainer;
+    groups?: LmFxUnionGroup[];
+    groupN?: number;
     removedMasked?: LmFxSprite[];
     removedFiltered?: LmFxSprite[];
 }
@@ -135,7 +137,7 @@ interface LmFxDrawContext extends LmFxPathContext {
 /* B20: preserve the text sentinel as a distinct batch type. */
 interface LmFxTextBatch { kind: 'text'; key: number; into: LmPixiWorldContainer | null }
 interface LmFxTextOwner { tAlpha: number; _close(): void }
-interface LmFxAdapterLayer extends LmFxDrawLayer { tgt: LmPixiTextTarget; textB?: LmFxTextBatch }
+interface LmFxAdapterLayer extends LmFxDrawLayer { tgt: LmPixiTextTarget; textB?: LmFxTextBatch | null }
 interface LmFxAdapterContext extends LmFxDrawContext, LmFxTextOwner {
     L: LmFxAdapterLayer;
     b: LmPixiFxBatch | LmFxTextBatch | null;
@@ -148,6 +150,49 @@ interface LmFxAdapterContext extends LmFxDrawContext, LmFxTextOwner {
     _big(img: LmFxPicture, x: number, y: number, w: number, h: number, a: number): void;
 }
 interface LmFxDiscEntry { c: HTMLCanvasElement & LmMarkSource; v: number; u: string; w: number; h: number; valid: boolean }
+/* B21: typed FX context constructor, builder and frame/layer lifecycle contracts. */
+type LmFxLayerName = 'bg' | 'map' | 'help' | 'under' | 'over';
+interface LmFxUnionGroup extends LmPixiInitContainer {
+    _lmAf: { alpha: number };
+    filterArea: { x: number; y: number; width: number; height: number };
+}
+interface LmFxRuntimeLayer extends LmFxAdapterLayer {
+    name: LmFxLayerName;
+    c: LmPixiInitContainer;
+    groups: LmFxUnionGroup[];
+    groupN: number;
+    tgt: LmPixiTextTarget & { depth: boolean };
+    ctx: LmFxRuntimeContext;
+    frame: number | undefined;
+    open: boolean;
+}
+interface LmFxRuntimeContext extends LmFxAdapterContext {
+    L: LmFxRuntimeLayer;
+    k: number;
+    canvas: HTMLCanvasElement | null;
+    _lmGhostFill(): boolean;
+}
+interface LmFxContextCtor {
+    new(R: DrawRender, k: number): LmFxRuntimeContext;
+    prototype: LmFxRuntimeContext;
+}
+interface LmFxRuntimeState extends LmPixiState {
+    fx?: LmFxRuntimeLayer[] | null;
+    ghostMask?: { readyFrame: number } | null;
+    zoomS?: number;
+    fxTrimAt?: number;
+    mbRing?: LmPixiFxBatch | null;
+    text?: boolean;
+}
+type LmFxBuildState = LmFxRuntimeState & LmPixiFxBatchState & {
+    layers: Record<LmPixiInitLayer, LmPixiInitContainer>;
+    parts: LmPixiWorldNode[];
+};
+interface LmFxBuildApi extends Omit<LmPixiWorldApi, 'Container'> {
+    Container: new() => LmPixiInitContainer;
+    AlphaFilter: new(options: { alpha: number }) => { alpha: number };
+    Rectangle: new(x: number, y: number, w: number, h: number) => LmFxUnionGroup['filterArea'];
+}
 interface LmRemovedRequest {
     index: number;
     virus: boolean;
@@ -1487,7 +1532,7 @@ interface DrawRender {
     _lmPixiExtras(P: LmPixiInitState, on: boolean): void;
     _lmPixiExtrasList(main: HTMLCanvasElement): HTMLCanvasElement[];
     _lmPxExS?: LmPixiExtrasState | null;
-    _lmPixiFxBuild(P: LmPixiInitState): void; _lmPixiFxFrame(P: LmPixiInitState): void;
+    _lmPixiFxBuild(P: LmPixiInitState | LmFxBuildState): void; _lmPixiFxFrame(P: LmPixiInitState | LmFxRuntimeState): void;
     _lmPixiSlotFree?(S: LmPixiRasterSlot): void;
     _lmPixiRasterResize?(S: LmPixiRasterSlot, X: LmPixiCellApi, nw: number, nh: number): void;
     /* ?renderer= of the page (or an old stored choice, once; null: the Settings switch decides); PixiJS failed on this page */
@@ -1621,9 +1666,12 @@ interface DrawRender {
     _lmPixiRemovedShadowSpec(px: number): LmRemovedShadowSpec | null;
     _lmRemovedShadowCost(spec: LmRemovedShadowSpec, minRadiusPx: number, outerPx: number, draws: number): number;
     _lmRemovedPaintRadiusBound(cell: LmCell, maxRadius: number, foodExtra: number): number;
+    _lmPxCtxC?: LmFxContextCtor;
+    _lmPixiCtxClass(): LmFxContextCtor;
     _lmPixiInstallPath(LP: LmFxPathContext): void;
     _lmPixiInstallDraw(LP: LmFxDrawContext): void;
-    _lmPixiFxGroup(Ly: LmFxDrawLayer, a: number): LmPixiWorldContainer;
+    _lmPixiInstallGhost(LP: LmFxRuntimeContext): void;
+    _lmPixiFxGroup(Ly: LmFxDrawLayer, a: number): LmPixiInitContainer;
     _lmPixiIdentityCtx(k: number): LmPixiCtx2D | null;
     _lmPixiWaveCtx(waves: ArrayLike<LmWave | null | undefined>, now: number): LmPixiCtx2D | null;
     _lmPixiBattleCtx(): LmPixiCtx2D | null;

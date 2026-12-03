@@ -932,11 +932,11 @@ check('opponent bands: one rule (_lmOppBand) for Cell.draw and the PixiJS band m
     /var _lmBand = drawRender\._lmOppBand\(this\);\s+if \(_lmBand && drawRender\._lmOppBandsAt !== drawRender\._glSkinFrame\)/.test(cm) &&
     /var col = this\._lmOppBand\(c\);/.test(pcells) && /this\._lmOppBandsAt = frame;/.test(pcells) && !/oppColors && !defaultmapsettings\.oppRings && !this\.isFood && !defaultmapsettings\.cellContours && LM\.gameMode != ":teams" && this\.oppColor\) \{\s+style\.save\(\);\s+style\.beginPath\(\);\s+style\.arc\(this\.x, this\.y, y \+ 5/.test(cm));
 /* ---- P5 / P6 / P8: what Canvas2D drew around the cells, the background and the land ---- */
-const pfx = R('LMexpress/engine/core/render/render-pixi-fx.js'), frameSrc = R('LMexpress/engine/core/render/render-frame.js');
+const pfx = R('LMexpress/engine/core/render/render-pixi-fx.js'), ov = R('LMexpress/engine/core/render/render-2d-overlays.js'), fxOwners = pfx + ov, frameSrc = R('LMexpress/engine/core/render/render-frame.js');
 check('one GLSL for both backends: the line (_lmGlslLine), bubble (_lmGlslBubble), multibox ring (_lmGlslMbRing) and land material (_lmGlslElMap) programs',
     /var lineGlsl = this\._lmGlslLine\(\)/.test(shaders) && /var bubbleGlsl = this\._lmGlslBubble\(\)/.test(shaders) && /var glsl = this\._lmGlslMbRing\(\)/.test(shapes) &&
-    /var materialGlsl = self\._lmGlslElMap\(\)/.test(land) && ['_lmGlslLine', '_lmGlslMbRing', '_lmGlslFood', '_lmGlslElMap', '_lmGlslBubble'].every((g) => pfx.indexOf('this.' + g + '()') > 0) &&
-    [ '_lmGlslSoftDisc', '_lmGlslWaveAnnulus', '_lmGlslDangerRect', '_lmGlslBorderShadow', '_lmGlslGhostBlur' ].every(g => shadersSrc.includes(g+'() {') && !pfx.includes(g+'() {') && pfx.includes('this.'+g+'()')));
+    /var materialGlsl = self\._lmGlslElMap\(\)/.test(land) && ['_lmGlslLine', '_lmGlslMbRing', '_lmGlslFood', '_lmGlslElMap', '_lmGlslBubble'].every((g) => ov.indexOf('this.' + g + '()') > 0) &&
+    [ '_lmGlslSoftDisc', '_lmGlslWaveAnnulus', '_lmGlslDangerRect', '_lmGlslBorderShadow', '_lmGlslGhostBlur' ].every(g => shadersSrc.includes(g+'() {') && !fxOwners.includes(g+'() {') && fxOwners.includes('this.'+g+'()')));
 check('one instance writer for both backends: cursor bubbles (_lmBubblePack), lines (_lmLinePack), multibox rings (buildWebGLMultiboxRingData / _lmMbRingPut)',
     /var count = this\._lmBubblePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 2000\);/.test(shapes) && /this\._lmBubblePack\(players, /.test(pfx) &&
     /var count = this\._lmLinePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 200\);/.test(shapes) && /this\._lmLinePack\(players, /.test(pfx) &&
@@ -2075,10 +2075,11 @@ b = adopted();
         'function lmSkinsShown() { return false; } function lmMbShadowColor(a) { return a.glow || null; } function lmBodyColorOverride() { return ""; } function lmColorInt() { return 1; }' +
         'window._lmMergeDescriptors(window.drawRender, {' + [
             method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiRgba'),
-            method(fxRaw, '_lmPixiCtxClass'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiCtxClass'),
             method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiInstallPath'),
             method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiInstallDraw'),
             method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiInstallAdapters'),
+            method(fxRaw, '_lmPixiInstallGhost'),
             method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmBorderStrips'),
             method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiBorderCtx'),
             method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiRemovedCtx'),

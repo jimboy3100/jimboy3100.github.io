@@ -281,6 +281,289 @@
             };
         },
 
+        /* B21: typed FX context constructor, shader/layer builder and frame lifecycle. */
+        _lmPixiCtxClass(): LmFxContextCtor {
+            if (this._lmPxCtxC) return this._lmPxCtxC;
+            const R0 = this;
+
+            function LmPxCtx(this: LmFxRuntimeContext, R: DrawRender, k: number): void {
+                this.R = R;
+                this.k = k;
+                this.canvas = null;
+                this.globalAlpha = 1;
+                this.strokeStyle = '#000000';
+                this.fillStyle = '#000000';
+                this.lineWidth = 1;
+                this.font = '10px sans-serif';
+                this.textAlign = 'start';
+                this.textBaseline = 'alphabetic';
+                this.direction = 'ltr';
+                this.lineCap = 'butt';
+                this.lineJoin = 'miter';
+                this.miterLimit = 10;
+                this.lineDashOffset = 0;
+                this.shadowBlur = 0;
+                this.shadowColor = 'rgba(0, 0, 0, 0)';
+                this.shadowOffsetX = 0;
+                this.shadowOffsetY = 0;
+                this.globalCompositeOperation = 'source-over';
+                this.filter = 'none';
+                this.imageSmoothingEnabled = true;
+                this.imageSmoothingQuality = 'low';
+                this.m = [1, 0, 0, 1, 0, 0];
+                this._dash = [];
+                this._st = [];
+                this._sn = 0;
+                /* path: points (x, y) and subpaths { s: first point, e: end, closed, circ: [x, y, r] | null, only } */
+                this._p = [];
+                this._pn = 0;
+                this._sub = [];
+                this._subN = 0;
+                this._cur = null;
+                /* the batch of this layer being filled, the group it goes into (null: the layer) */
+                this.b = null;
+                this.into = null;
+                this.tAlpha = 1;
+                this.L = null as unknown as LmFxRuntimeLayer;
+            }
+            const LP = LmPxCtx.prototype as LmFxRuntimeContext;
+            R0._lmPixiInstallPath(LP);
+            R0._lmPixiInstallDraw(LP);
+            R0._lmPixiInstallAdapters(LP);
+            if (typeof R0._lmPixiInstallGhost === 'function') R0._lmPixiInstallGhost(LP);
+            return (this._lmPxCtxC = LmPxCtx as unknown as LmFxContextCtor);
+        },
+
+        _lmPixiFxBuild(P: LmPixiInitState | LmFxBuildState): void {
+            const B = P as LmFxBuildState;
+            const X = window.PIXI as unknown as LmFxBuildApi;
+            B.fxQuad = new X.Buffer({ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), usage: X.BufferUsage.VERTEX });
+            const L = this._lmGlslLine(), Rg = this._lmGlslMbRing(), F = this._lmGlslFood(), Sd = this._lmGlslSoftDisc(),
+                T = this._lmGlslElMap(), Bb = this._lmGlslBubble(), An = this._lmGlslWaveAnnulus(), Dn = this._lmGlslDangerRect(),
+                Bg = this._lmGlslBorderShadow();
+            B.fxProg = {
+                line: new X.GlProgram({ vertex: L.vs, fragment: this._lmPixiCanvasLine(L.fs), name: 'lm-fx-line' }),
+                gline: new X.GlProgram({ vertex: L.vs, fragment: L.fs, name: 'lm-fx-gline' }),
+                ring: new X.GlProgram({ vertex: Rg.vs, fragment: Rg.fs, name: 'lm-fx-ring' }),
+                disc: new X.GlProgram({ vertex: F.vs, fragment: F.fs, name: 'lm-fx-disc' }),
+                sdisc: new X.GlProgram({ vertex: Sd.vs, fragment: Sd.fs, name: 'lm-fx-sdisc' }),
+                tri: new X.GlProgram({ vertex: T.vs, fragment: T.fs, name: 'lm-fx-tri' }),
+                bub: new X.GlProgram({ vertex: Bb.vs, fragment: Bb.fs, name: 'lm-fx-bubble' }),
+                ann: new X.GlProgram({ vertex: An.vs, fragment: An.fs, name: 'lm-fx-ann' }),
+                danger: new X.GlProgram({ vertex: Dn.vs, fragment: Dn.fs, name: 'lm-fx-danger' }),
+                bglow: new X.GlProgram({ vertex: Bg.vs, fragment: Bg.fs, name: 'lm-fx-bglow' })
+            };
+            B.fxView = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' }
+            });
+            B.fxDisc = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_pad: { value: 0, type: 'f32' },
+                u_px: { value: 1, type: 'f32' }
+            });
+            /* the same, y flipped: in a group PixiJS draws into a texture that is y up, and the LM
+             * programs do not use its projection (_lmPixiFxGroup) */
+            B.fxViewF = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' }
+            });
+            B.fxDiscF = new X.UniformGroup({
+                u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' },
+                u_pad: { value: 0, type: 'f32' },
+                u_px: { value: 1, type: 'f32' }
+            });
+            B.fxViewAt = -1;
+            B.fxMiss = 0;
+            const Ctor = this._lmPixiCtxClass();
+            const layerNames: readonly LmFxLayerName[] = ['bg', 'map', 'help', 'under', 'over'];
+            B.fx = layerNames.map((name, k): LmFxRuntimeLayer => {
+                const c = new X.Container();
+                c.label = 'lm-fx-' + name;
+                B.layers[name].addChild(c);
+                const Ly: LmFxRuntimeLayer = {
+                    name,
+                    c,
+                    pools: {},
+                    used: {},
+                    groups: [],
+                    groupN: 0,
+                    sprites: [],
+                    spriteN: 0,
+                    tiles: [],
+                    tileN: 0,
+                    tgt: { into: c as unknown as LmPixiWorldContainer, depth: false, segs: [], n: 0 },
+                    textB: null,
+                    ctx: null as unknown as LmFxRuntimeContext,
+                    frame: -1,
+                    open: false
+                };
+                Ly.ctx = new Ctor(this, k);
+                Ly.ctx.L = Ly;
+                Ly.ctx.canvas = this.canvas;
+                return Ly;
+            });
+            /* the multibox rings of the GPU cells, after the bodies with LEQUAL (as drawWebGLMultiboxRings) */
+            const ring = this._lmPixiFxMesh(B as unknown as LmPixiFxBatchState, 'ring', true);
+            B.mbRing = ring;
+            const cl = B.layers.cells;
+            /* (before the RenderContainer that sets LESS again) */
+            cl.addChildAt(ring.mesh as unknown as LmPixiWorldNode, cl.children.length - 1);
+            B.parts.push(ring.mesh as unknown as LmPixiWorldNode);
+            B.fxOk = true;
+        },
+
+        /* a group of this frame drawn at alpha a (AlphaFilter over the screen) */
+        _lmPixiFxGroup(Ly: LmFxDrawLayer, a: number): LmPixiInitContainer {
+            const X = window.PIXI as unknown as LmFxBuildApi;
+            const groups = Ly.groups || (Ly.groups = []);
+            const idx = Ly.groupN || 0;
+            let g = groups[idx];
+            if (!g) {
+                const raw = new X.Container() as LmFxUnionGroup;
+                raw.label = 'lm-fx-group';
+                raw._lmAf = new X.AlphaFilter({ alpha: a });
+                raw.filters = [raw._lmAf];
+                raw.filterArea = new X.Rectangle(0, 0, 1, 1);
+                g = groups[idx] = raw;
+            }
+            Ly.groupN = idx + 1;
+            this._lmPxRestart(this._lmPixi as LmPixiInitState, g);
+            g._lmAf.alpha = a;
+            g.filterArea.width = this.canvasWidth || 1;
+            g.filterArea.height = this.canvasHeight || 1;
+            this._lmPxAdd(Ly.c, g as unknown as LmPixiWorldContainer);
+            return g;
+        },
+
+        /* the stand-in context of layer k (_lmPixiFxBuild) for this frame, or null when
+         * PixiJS does not draw this frame (the caller then draws on its 2D context) */
+        _lmPixiCtxFor(k: number): LmPixiCtx2D | null {
+            const P = this._lmPixi as LmFxRuntimeState | null | undefined;
+            if (!P || !P.fxOk || !this._lmPixiActive() || !P.text || !P.fx) return null;
+            const Ly = P.fx[k];
+            if (!Ly) return null;
+            if (Ly.frame !== P.frameN) {
+                Ly.frame = P.frameN;
+                Ly.ctx._reset();
+            } else if (Ly.ctx._sn) Ly.ctx._sn = 0;
+            Ly.open = true;
+            return Ly.ctx as unknown as LmPixiCtx2D;
+        },
+
+        /* this.ctx is the stand-in of layer k for the call (callers that draw on this.ctx) */
+        _lmPixiWith(k: number, name: string, a?: unknown, b?: unknown): boolean {
+            const c = this._lmPixiCtxFor(k);
+            if (!c) return false;
+            const fn = (this as unknown as Record<string, unknown>)[name];
+            if (typeof fn !== 'function') throw new TypeError(name + ' is not a function');
+            const real = this.ctx;
+            this.ctx = c as unknown as CanvasRenderingContext2D;
+            try {
+                (fn as (x?: unknown, y?: unknown) => void).call(this, a, b);
+            } finally {
+                this.ctx = real;
+            }
+            return true;
+        },
+
+        /* the batches being filled are closed (before the cell pass, before presenting) */
+        _lmPixiFxClose(): void {
+            const P = this._lmPixi as LmFxRuntimeState | null | undefined;
+            if (!P || !P.fx) return;
+            const owner = P.textOwner as LmFxTextOwner | null | undefined;
+            if (owner && typeof owner._close === 'function') owner._close();
+            for (let i = 0; i < P.fx.length; i++) {
+                if (P.fx[i].open) {
+                    P.fx[i].ctx._close();
+                    P.fx[i].open = false;
+                }
+            }
+            P.textTo = null;
+            P.textOwner = null;
+        },
+
+        /* frame start: every layer empty */
+        _lmPixiFxFrame(P: LmPixiInitState | LmFxRuntimeState): void {
+            const R = P as LmFxRuntimeState;
+            if (R.ghostMask) R.ghostMask.readyFrame = -1;
+            /* the zoom stands still (under 0.1 % since the last frame): text at its exact size */
+            const zs = this.scale || 1;
+            const prevZoom = R.zoomS || 0;
+            R.zoomStill = !(prevZoom > 0) || Math.abs(zs - prevZoom) <= zs * 1e-3;
+            R.zoomS = zs;
+            const frame = R.frameN || 0;
+            const sweep = frame - (R.fxTrimAt || 0) >= 60;
+            if (sweep) R.fxTrimAt = frame;
+            const fx = R.fx;
+            if (fx) {
+                for (let i = 0; i < fx.length; i++) {
+                    const Ly = fx[i];
+                    /* Clear last frame's mask relationship before either pooled object is
+                     * reused as an ordinary sprite or a virus polygon. */
+                    if (Ly.removedMasked) {
+                        for (let m = 0; m < Ly.removedMasked.length; m++) {
+                            const masked = Ly.removedMasked[m];
+                            if (!masked.destroyed) masked.mask = null;
+                        }
+                        Ly.removedMasked.length = 0;
+                    }
+                    if (Ly.removedFiltered) {
+                        for (let f = 0; f < Ly.removedFiltered.length; f++) {
+                            const filtered = Ly.removedFiltered[f];
+                            if (!filtered.destroyed) filtered.filters = null;
+                        }
+                        Ly.removedFiltered.length = 0;
+                    }
+                    this._lmPxRestart(P as LmPixiInitState, Ly.c);
+                    let hasUsed = false;
+                    for (const k in Ly.used) {
+                        void k;
+                        hasUsed = true;
+                        break;
+                    }
+                    if (hasUsed) {
+                        for (const kind in Ly.pools) {
+                            const pool = Ly.pools[kind as LmPixiFxKind];
+                            if (!pool) continue;
+                            for (let j = 0; j < pool.length; j++) {
+                                if (pool[j]) this._lmPixiFxTrim(pool[j], frame);
+                            }
+                        }
+                    }
+                    for (const k in Ly.used) Ly.used[k as LmPixiFxKind] = 0;
+                    Ly.groupN = 0;
+                    Ly.spriteN = 0;
+                    Ly.virusGraphicN = 0;
+                    Ly.tileN = 0;
+                    Ly.tgt.n = 0;
+                    Ly.tgt.ownN = 0;
+                    Ly.open = false;
+                    Ly.ctx.b = null;
+                    Ly.ctx.into = null;
+                    if (Ly.ctx._lmRemovedDone) Ly.ctx._lmRemovedDone();
+                }
+            }
+            R.textTo = null;
+            R.textOwner = null;
+            if (R.mbRing && R.mbRing.mesh) R.mbRing.mesh.visible = false;
+        },
+
+        /* the stand-in of the layer over the cells in screen space (CSS pixels): its transform maps them
+         * to the world units the layer draws in. null when PixiJS does not draw. The caller restores it. */
+        _lmPixiScreen(): CanvasRenderingContext2D | null {
+            const c = this._lmPixiCtxFor(4);
+            if (!c) return null;
+            const s = this.scale || 1;
+            const W = this.canvasWidth || window.innerWidth;
+            const H = this.canvasHeight || window.innerHeight;
+            c.save();
+            c.setTransform(1 / s, 0, 0, 1 / s, this.camX - W / (2 * s), this.camY - H / (2 * s));
+            return c as unknown as CanvasRenderingContext2D;
+        },
+
         /* Shared typed paint methods, installed on the original stand-in prototype. */
         _lmPixiInstallDraw(LP: LmFxDrawContext): void {
             const R0 = this;
