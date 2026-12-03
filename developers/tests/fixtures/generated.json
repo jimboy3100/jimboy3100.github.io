@@ -41,16 +41,21 @@
       "id": "loader-shared",
       "outputs": [
         "LMexpress/LMexpress.user.js",
-        "LMexpress/extension/content.js"
+        "LMexpress/extension/content.js",
+        "developers/loader/shared.js"
       ],
       "inputs": [
-        "developers/loader/**"
+        "developers/loader/**",
+        "developers/loader/shared.ts",
+        "developers/tools/build-typescript.js",
+        "developers/package.json",
+        "developers/package-lock.json"
       ],
       "check": [
         "developers/loader/build.js",
         "--check"
       ],
-      "fix": "change developers/loader/shared.js (the region between the lmx-shared markers) and run: node developers/loader-build.js"
+      "fix": "edit developers/loader/shared.ts and run: node developers/loader-build.js"
     },
     {
       "id": "skin-registry",

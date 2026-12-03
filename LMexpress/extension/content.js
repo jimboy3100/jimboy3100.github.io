@@ -6,12 +6,15 @@
  * userscript's code too (LMexpress.user.js): developers/loader-build.js writes developers/loader/shared.js into
  * both, between the lmx-shared markers. Everything else here is this extension's own adapter.
  */
-/* lmx-shared:start */ /* GENERATED from developers/loader/shared.js by developers/loader-build.js: edit it there */
+/* lmx-shared:start */ /* GENERATED from developers/loader/shared.ts by developers/loader-build.js: edit it there */
 /* ---- single owner: with both loaders installed only one takes over agar.io's page. The one that does names
  * itself first, in sessionStorage and on <html>, as "<extension|userscript>:<performance.timeOrigin>". ---- */
 var LMX_OWNER_KEY = 'lm-loader-owner', LMX_OWNER_ATTR = 'data-lm-loader';
 var lmxTimeOrigin = '';
-try { lmxTimeOrigin = String(performance.timeOrigin || performance.timing.navigationStart); } catch (e) { }
+try {
+    lmxTimeOrigin = String(performance.timeOrigin || performance.timing.navigationStart);
+}
+catch (e) { }
 /* the loader that an owner record names when it is of this page load, else '' (a record with another
  * timeOrigin is from an earlier page load in this tab) */
 function lmxLiveOwner(value) {
@@ -21,41 +24,66 @@ function lmxLiveOwner(value) {
 /* the owner records of this page: sessionStorage, then the <html> attribute */
 function lmxOwnerRecords() {
     var seen = [];
-    try { seen.push(sessionStorage.getItem(LMX_OWNER_KEY)); } catch (e) { }
-    try { seen.push(document.documentElement ? document.documentElement.getAttribute(LMX_OWNER_ATTR) : null); } catch (e) { }
+    try {
+        seen.push(sessionStorage.getItem(LMX_OWNER_KEY));
+    }
+    catch (e) { }
+    try {
+        seen.push(document.documentElement ? document.documentElement.getAttribute(LMX_OWNER_ATTR) : null);
+    }
+    catch (e) { }
     return seen;
 }
 function lmxClaimOwner(mark) {
-    try { sessionStorage.setItem(LMX_OWNER_KEY, mark); } catch (e) { }
-    try { if (document.documentElement) document.documentElement.setAttribute(LMX_OWNER_ATTR, mark); } catch (e) { }
+    try {
+        sessionStorage.setItem(LMX_OWNER_KEY, mark);
+    }
+    catch (e) { }
+    try {
+        if (document.documentElement)
+            document.documentElement.setAttribute(LMX_OWNER_ATTR, mark);
+    }
+    catch (e) { }
 }
-
 /* ---- agar.io without the mod: the userscript's agar.io/normal leaves the note "go:<time>" (10 s) and sends
  * the tab to agar.io/; that load keeps it as "on", and a reload of it stays without the mod. ---- */
 var LMX_VANILLA_KEY = 'lmx-vanilla';
 function lmxVanillaWanted() {
     var note = '', nav = '';
-    try { note = sessionStorage.getItem(LMX_VANILLA_KEY) || ''; } catch (e) { return false; }
+    try {
+        note = sessionStorage.getItem(LMX_VANILLA_KEY) || '';
+    }
+    catch (e) {
+        return false;
+    }
     var m = /^go:(\d+)$/.exec(note);
-    if (m) return Date.now() - Number(m[1]) < 10000;
-    if (note !== 'on') return false;
+    if (m)
+        return Date.now() - Number(m[1]) < 10000;
+    if (note !== 'on')
+        return false;
     try {
         var entry = performance.getEntriesByType('navigation')[0];
         nav = entry ? entry.type : performance.navigation.type === 1 ? 'reload' : '';
-    } catch (e) { }
+    }
+    catch (e) { }
     return nav === 'reload';
 }
-
 /* ---- diagnostics: the stages (ROUTING -> TAKEOVER -> LOADING -> INITIALIZING -> READY, or FAILED / RECOVERY)
  * with their times since startedAt, in sessionStorage "lmx-boot" ---- */
 function lmxStage(diag, startedAt, next, info) {
     var t = 0;
-    try { t = performance.now(); } catch (e) { }
+    try {
+        t = performance.now();
+    }
+    catch (e) { }
     diag.states.push([next, Math.round(t - startedAt)]);
-    if (info) diag.info = String(info);
-    try { sessionStorage.setItem('lmx-boot', JSON.stringify(diag)); } catch (e) { }
+    if (info)
+        diag.info = String(info);
+    try {
+        sessionStorage.setItem('lmx-boot', JSON.stringify(diag));
+    }
+    catch (e) { }
 }
-
 /* ---- start timing, read before the takeover. early: none of agar.io's scripts ran yet; partial: its page is
  * still being read, but its first scripts ran (agar.io's game code is in its <head>, so it is running); late:
  * its whole page and game ran (a slow manager; an extension enabled or updated on an open agar.io tab). ---- */
@@ -71,13 +99,16 @@ function lmxAgarScriptRan() {
     var list = document.getElementsByTagName('script');
     for (var i = 0; i < list.length; i++) {
         var s = list[i];
-        if (s === document.currentScript || s.async || s.defer) continue;
-        if ((s.type && !/javascript/i.test(s.type)) || (s.src ? !/^https?:/i.test(s.src) : s.parentNode === document.documentElement)) continue;
-        for (var n = s; n && n !== document; n = n.parentNode) if (n.nextSibling) return true;
+        if (s === document.currentScript || s.async || s.defer)
+            continue;
+        if ((s.type && !/javascript/i.test(s.type)) || (s.src ? !/^https?:/i.test(s.src) : s.parentNode === document.documentElement))
+            continue;
+        for (var n = s; n && n !== document; n = n.parentNode)
+            if (n.nextSibling)
+                return true;
     }
     return false;
 }
-
 /* ---- agar.io's ads on a partial or late start: agar.io's head (window.aiptag, then the async AdinPlay tag)
  * may already have started its ad SDK, which still runs after document.open(). Its automatic interstitial has
  * no ad unit in AdinPlay's agar.io config ("agar-io_interstitial", no adserver id), so GPT logged
@@ -87,7 +118,6 @@ function lmxAgarScriptRan() {
  * without it. It never creates or replaces aiptag (agar.io's head made it, with its own cmd queue); an early
  * start never has the tag, so then it is not written. ---- */
 var LMX_AD_GUARD = '<script>try { if (window.aiptag) window.aiptag.disableInterstitialAd = true; } catch (e) { }</script>'; /* i18n-ok: code */
-
 /* ---- lifecycle: the mod's init(<version>[, <loader>]) call at the end of the Legend page's body, after its
  * own scripts, with its readiness signal: the DOM events lmx-init-ok / lmx-init-missing (the loaders do not
  * run in the page's world) and html[data-lmx-init] for a page whose call ran while it was being written ---- */
@@ -132,25 +162,25 @@ function lmxAddInitCall(html, version, loaderName) {
         '})();' +
         '</script>';
     var bodyEnd = html.toLowerCase().lastIndexOf('</body>');
-    if (bodyEnd === -1) return html + call;
+    if (bodyEnd === -1)
+        return html + call;
     return html.slice(0, bodyEnd) + call + html.slice(bodyEnd);
 }
-
 /* Read only recognized diagnostic categories from the page; never persist arbitrary page text. */
 function lmxInitFailureReason() {
     try {
         var reason = document.documentElement && document.documentElement.getAttribute('data-lmx-init-reason');
-        if (/^(required module failed|init state failed|init module failed|init readiness timeout|init threw|init unavailable|page execution failed|page resource failed|page startup stalled|page initialization failed)$/.test(reason || '')) return reason;
-    } catch (e) { }
+        if (/^(required module failed|init state failed|init module failed|init readiness timeout|init threw|init unavailable|page execution failed|page resource failed|page startup stalled|page initialization failed)$/.test(reason || ''))
+            return reason;
+    }
+    catch (e) { }
     return 'init missing';
 }
-
 function lmxEscapeHtml(text) {
     return String(text).replace(/[&<>"']/g, function (ch) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
     });
 }
-
 /* ---- release cache: the record of a saved play.html, the same in both loaders (each keeps it in its own
  * storage). A saved copy is used only when it is whole (length and FNV-1a checksum), is a Legend page and is
  * of this page address; LMX_FRESH_WAIT_MS is how long a fresh download may take before the saved copy runs,
@@ -169,7 +199,8 @@ function lmxIsLegendHtml(html) {
 }
 /* the record to save for a downloaded page, or null when it is not a Legend page (a portal or error page) */
 function lmxMakeRelease(html, page) {
-    if (!lmxIsLegendHtml(html)) return null;
+    if (!lmxIsLegendHtml(html))
+        return null;
     var v = /\?v=(\d+(?:\.\d+)*)/.exec(html);
     return { format: LMX_CACHE_FORMAT, page: page, release: v ? v[1] : '', length: html.length, sum: lmxChecksum(html), time: Date.now(), html: html };
 }
@@ -179,9 +210,11 @@ function lmxUsableRelease(r, page) {
 }
 var LMX_FAILED_RELEASE_KEY = 'lmx-failed-release';
 function lmxReleaseId(r) {
-    if (!r || typeof r !== 'object') return null;
+    if (!r || typeof r !== 'object')
+        return null;
     var sum = Number(r.sum), len = Number(r.length), fmt = Number(r.format);
-    if (!r.page || !isFinite(sum) || !isFinite(len) || !isFinite(fmt)) return null;
+    if (!r.page || !isFinite(sum) || !isFinite(len) || !isFinite(fmt))
+        return null;
     return { format: fmt, page: String(r.page), sum: sum, length: len };
 }
 function lmxSameRelease(a, b) {
@@ -189,17 +222,31 @@ function lmxSameRelease(a, b) {
     return !!ia && !!ib && ia.format === ib.format && ia.page === ib.page && ia.sum === ib.sum && ia.length === ib.length;
 }
 function lmxReadFailedRelease() {
-    try { return lmxReleaseId(JSON.parse(sessionStorage.getItem(LMX_FAILED_RELEASE_KEY) || 'null')); } catch (e) { return null; }
+    try {
+        return lmxReleaseId(JSON.parse(sessionStorage.getItem(LMX_FAILED_RELEASE_KEY) || 'null'));
+    }
+    catch (e) {
+        return null;
+    }
 }
 function lmxMarkFailedRelease(r) {
     var id = lmxReleaseId(r);
-    if (!id) return false;
-    try { sessionStorage.setItem(LMX_FAILED_RELEASE_KEY, JSON.stringify(id)); return true; } catch (e) { return false; }
+    if (!id)
+        return false;
+    try {
+        sessionStorage.setItem(LMX_FAILED_RELEASE_KEY, JSON.stringify(id));
+        return true;
+    }
+    catch (e) {
+        return false;
+    }
 }
 function lmxClearFailedRelease() {
-    try { sessionStorage.removeItem(LMX_FAILED_RELEASE_KEY); } catch (e) { }
+    try {
+        sessionStorage.removeItem(LMX_FAILED_RELEASE_KEY);
+    }
+    catch (e) { }
 }
-
 /* ---- ordered DOM script loader: on agar.io a loader writes play.html through document.write(), where
  * Chrome blocks parser-inserted cross-origin <script src=...> tags. Replacing scripts from the first
  * blocking external tag onward with inert placeholders and inserting each batch dynamically via
@@ -212,31 +259,36 @@ function lmxDecodeAttr(text) {
         .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
         .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 }
-
 function lmxParseScriptAttrs(raw) {
     var out = { list: [] }, seen = {};
     var re = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g, m;
     while ((m = re.exec(raw || ''))) {
         var name = m[1].toLowerCase();
-        if (name === '/') continue;
+        if (name === '/')
+            continue;
         var val = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : (m[4] !== undefined ? m[4] : ''));
         var decoded = lmxDecodeAttr(val);
         out[name] = decoded;
-        if (m[2] === undefined && m[3] === undefined && m[4] === undefined) out['has_' + name] = true;
-        if (!seen[name]) { seen[name] = true; out.list.push([name, decoded]); }
+        if (m[2] === undefined && m[3] === undefined && m[4] === undefined)
+            out['has_' + name] = true;
+        if (!seen[name]) {
+            seen[name] = true;
+            out.list.push([name, decoded]);
+        }
     }
     return out;
 }
-
 function lmxIsJsScriptType(type) {
-    if (!type) return true;
+    if (!type)
+        return true;
     var mime = String(type).split(';')[0].replace(/^\s+|\s+$/g, '').toLowerCase();
     return !mime || /^(?:text|application)\/(?:x-)?(?:ecma|java|live|j)?script$/i.test(mime);
 }
-
 function lmxIsOptionalScriptUrl(src, hasOpt) {
-    if (hasOpt) return true;
-    if (!src) return false;
+    if (hasOpt)
+        return true;
+    if (!src)
+        return false;
     var h = '', p = '';
     var s = String(src);
     try {
@@ -245,43 +297,59 @@ function lmxIsOptionalScriptUrl(src, hasOpt) {
             h = u.hostname || '';
             p = u.pathname || '';
         }
-    } catch (e) { }
+    }
+    catch (e) { }
     if (!p) {
         var m = /^[a-z]+:\/\/([^/?#:]+)(?::\d+)?(\/[^?#]*)?/i.exec(s);
-        if (m) { h = m[1]; p = m[2] || '/'; }
-        else { p = s.split(/[?#]/)[0]; if (p.charAt(0) !== '/') p = '/' + p; }
+        if (m) {
+            h = m[1];
+            p = m[2] || '/';
+        }
+        else {
+            p = s.split(/[?#]/)[0];
+            if (p.charAt(0) !== '/')
+                p = '/' + p;
+        }
     }
-    if (h && !/^(?:www\.)?legendmod\.ml$|^jimboy3100\.github\.io$/i.test(h)) return true;
-    if (p.indexOf('/LMexpress/') !== 0 && p.indexOf('/lib/jquery-') !== 0 && !/^\/languages\/lm-(?:i18n|en)\.js$/i.test(p)) return true;
-    if (/\/LMexpress\/engine\/(?:skinregistry|skinresolver|quadtree|wasm_quadtree|mergetimer)\.js$/i.test(p)) return true;
+    if (h && !/^(?:www\.)?legendmod\.ml$|^jimboy3100\.github\.io$/i.test(h))
+        return true;
+    if (p.indexOf('/LMexpress/') !== 0 && p.indexOf('/lib/jquery-') !== 0 && !/^\/languages\/lm-(?:i18n|en)\.js$/i.test(p))
+        return true;
+    if (/\/LMexpress\/engine\/(?:skinregistry|skinresolver|quadtree|wasm_quadtree|mergetimer)\.js$/i.test(p))
+        return true;
     return /\/LMexpress\/(?:addons\/|lm_extended_ui\.js$|modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects))\.js$)/i.test(p);
 }
-
 function lmxPrepareOrderedWrite(html) {
-    if (typeof html !== 'string' || !/<script\b/i.test(html)) return html;
+    if (typeof html !== 'string' || !/<script\b/i.test(html))
+        return html;
     var tokRe = /(<!--[\s\S]*?-->|<title\b[^>]*>[\s\S]*?<\/title\s*>|<textarea\b[^>]*>[\s\S]*?<\/textarea\s*>|<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>)|(<script\b((?:[^>"']|"[^">]*"|'[^'>]*')*)>([\s\S]*?)<\/script\s*>)/gi;
     var tokens = [], m, firstBlockingExt = -1;
     while ((m = tokRe.exec(html))) {
-        if (!m[2]) continue;
+        if (!m[2])
+            continue;
         var attrs = lmxParseScriptAttrs(m[3]);
         var isClassicJs = lmxIsJsScriptType(attrs.type);
         var hasSrc = typeof attrs.src === 'string' && attrs.src.length > 0;
         var nonBlock = ('async' in attrs) || ('defer' in attrs) || /^module$/i.test(String(attrs.type || '').trim());
         var isInert = !isClassicJs && !/^module$/i.test(String(attrs.type || '').trim());
-        if (!isInert && hasSrc && !nonBlock && firstBlockingExt < 0) firstBlockingExt = tokens.length;
+        if (!isInert && hasSrc && !nonBlock && firstBlockingExt < 0)
+            firstBlockingExt = tokens.length;
         tokens.push({ start: m.index, end: tokRe.lastIndex, rawAttrs: m[3], body: m[4], attrs: attrs, hasSrc: hasSrc, nonBlock: nonBlock, isInert: isInert });
     }
-    if (firstBlockingExt < 0) return html;
+    if (firstBlockingExt < 0)
+        return html;
     var out = '', last = 0, steps = [], id = 0;
     for (var i = 0; i < tokens.length; i++) {
         var t = tokens[i];
-        if (i < firstBlockingExt || t.isInert) continue;
+        if (i < firstBlockingExt || t.isInert)
+            continue;
         out += html.slice(last, t.start);
         last = t.end;
         var extra = [];
         for (var j = 0; j < t.attrs.list.length; j++) {
             var pair = t.attrs.list[j], k = pair[0], v = pair[1];
-            if (k === 'src' || k === 'type' || k === 'async' || k === 'defer') continue;
+            if (k === 'src' || k === 'type' || k === 'async' || k === 'defer')
+                continue;
             extra.push([k, v]);
         }
         var scriptType = /^module$/i.test(String(t.attrs.type || '').trim()) ? 'module' : '';
@@ -290,7 +358,8 @@ function lmxPrepareOrderedWrite(html) {
             var kind = t.nonBlock ? 2 : 0;
             var opt = lmxIsOptionalScriptUrl(t.attrs.src, 'data-optional' in t.attrs) ? 1 : 0;
             steps.push({ i: id, k: kind, s: t.attrs.src, t: scriptType, a: extra, o: opt, ay: ('async' in t.attrs) ? 1 : 0, df: ('defer' in t.attrs) ? 1 : 0 });
-        } else {
+        }
+        else {
             out += '<script type="application/x-lmx-pending" data-lmx-script="' + id + '">' + t.body + '</script>';
             steps.push({ i: id, k: 1, t: scriptType, a: extra });
         }
@@ -399,7 +468,8 @@ function lmxPrepareOrderedWrite(html) {
         'pump();' +
         '})();</script>';
     var bodyEnd = out.toLowerCase().lastIndexOf('</body>');
-    if (bodyEnd === -1) return out + runner;
+    if (bodyEnd === -1)
+        return out + runner;
     return out.slice(0, bodyEnd) + runner + out.slice(bodyEnd);
 }
 /* lmx-shared:end */
