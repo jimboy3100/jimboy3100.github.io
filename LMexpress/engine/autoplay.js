@@ -430,10 +430,10 @@ function handleSandwichCellCase(target2) {
  * @param {boolean} doSplittoAvoidCorner
  */
 function avoidCorners(biggercell, target2, PlayerCell, doSplittoAvoidCorner) {
-    if ((biggercell.x < legendmod.mapMinX + 760 || biggercell.y < legendmod.mapMinY + 760 || biggercell.x > legendmod.mapMaxX - 760 || biggercell.y > legendmod.mapMaxY - 760) && (PlayerCell.x < legendmod.mapMinX + 760 || PlayerCell.y < legendmod.mapMinY + 760 || PlayerCell.x > legendmod.mapMaxX - 760 || PlayerCell.y > legendmod.mapMaxY - 760)) {
+    if (((biggercell.x ?? NaN) < legendmod.mapMinX + 760 || (biggercell.y ?? NaN) < legendmod.mapMinY + 760 || (biggercell.x ?? NaN) > legendmod.mapMaxX - 760 || (biggercell.y ?? NaN) > legendmod.mapMaxY - 760) && (PlayerCell.x < legendmod.mapMinX + 760 || PlayerCell.y < legendmod.mapMinY + 760 || PlayerCell.x > legendmod.mapMaxX - 760 || PlayerCell.y > legendmod.mapMaxY - 760)) {
         let defineCornercaseX, defineCornercaseY, distanceCornerX, distanceCornerY;
         if (PlayerCell.x < legendmod.mapMinX + 760) {
-            if (biggercell.y < PlayerCell.y) { //if i am more up
+            if ((biggercell.y ?? NaN) < PlayerCell.y) { //if i am more up
                 target2.y = legendmod.mapMinY; //go up
             } else {
                 target2.y = legendmod.mapMaxY; //go down
@@ -443,7 +443,7 @@ function avoidCorners(biggercell, target2, PlayerCell, doSplittoAvoidCorner) {
             $('#pause-hud').html(lmT('game2.apCorner', ['X-', PlayerCell.x]));
         }
         if (PlayerCell.y < legendmod.mapMinY + 760) {
-            if (biggercell.x < PlayerCell.x) { //if i am more left
+            if ((biggercell.x ?? NaN) < PlayerCell.x) { //if i am more left
                 target2.x = legendmod.mapMinX; //go left
             } else {
                 target2.x = legendmod.mapMaxX; //go right
@@ -453,7 +453,7 @@ function avoidCorners(biggercell, target2, PlayerCell, doSplittoAvoidCorner) {
             $('#pause-hud').html(lmT('game2.apCorner', ['Y-', PlayerCell.y]));
         }
         if (PlayerCell.x > legendmod.mapMaxX - 760) {
-            if (biggercell.y < PlayerCell.y) { //if i am more up
+            if ((biggercell.y ?? NaN) < PlayerCell.y) { //if i am more up
                 target2.y = legendmod.mapMinY; //go up
             } else {
                 target2.y = legendmod.mapMaxY; //go down
@@ -465,7 +465,7 @@ function avoidCorners(biggercell, target2, PlayerCell, doSplittoAvoidCorner) {
             $('#pause-hud').html(lmT('game2.apCorner', ['X+', PlayerCell.x]));
         }
         if (PlayerCell.y > legendmod.mapMaxY - 760) {
-            if (biggercell.x < PlayerCell.x) { //if i am more left
+            if ((biggercell.x ?? NaN) < PlayerCell.x) { //if i am more left
                 target2.x = legendmod.mapMinX;
             } else {
                 target2.x = legendmod.mapMaxX; //go right

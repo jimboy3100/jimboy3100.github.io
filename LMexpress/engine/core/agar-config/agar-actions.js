@@ -45,7 +45,7 @@ function _autoRandomPotionStep() {
             if (!brewing && obtained) brewPotion(obtained);
         }
         if (window.autoRandomPotion < 4) {
-            _autoRandomPotionStep()
+            _autoRandomPotionStep();
         } else {
             window._lmPotionDiggerRunning = false;
         }
@@ -73,19 +73,19 @@ function _lmPotionSlot(slot) {
 /** @type {Record<string, { id?: string, name?: unknown, asset?: unknown, skipPrice?: unknown, [key: string]: unknown }>} */
 window._lmVuePotionDetail = {};
 document.addEventListener('update_potion', function (e) {
-    var d = (/** @type {CustomEvent<{ id?: string, name?: unknown, asset?: unknown, skipPrice?: unknown, [key: string]: unknown } | null>} */ (e)).detail;
+    var d = /** @type {CustomEvent<{ id?: string, name?: unknown, asset?: unknown, skipPrice?: unknown, [key: string]: unknown } | null>} */ e.detail;
     if (d && d.id && d.name && d.asset) window._lmVuePotionDetail[d.id] = d;
 }, true);
 /** @param {ArrayLike<{ productId?: string, status?: number | string, secondsRemaining?: number | string, slot?: number | string } | null | undefined> | null | undefined} userPotions */
 window._lmSyncOfficialPotionSlots = function (userPotions) {
     try {
-        var list = /** @type {Array<{ productId?: string, status?: number | string, secondsRemaining?: number | string, slot?: number | string }>} */ (Array.from(userPotions || []).filter(Boolean));
+        var list = /** @type {Array<{ productId?: string, status?: number | string, secondsRemaining?: number | string, slot?: number | string }>} */ Array.from(userPotions || []).filter(Boolean);
         /* official getPotionState: an obtained potion is UNAVAILABLE while another brews */
         var brewing = list.some(function (p) { return Number(p.status) === 2; });
         /** @type {Array<Record<string, unknown>>} */
         var details = [], complete = true;
         list.forEach(function (p) {
-            var base = window._lmVuePotionDetail[/** @type {string} */ (p.productId)];
+            var base = window._lmVuePotionDetail[/** @type {string} */ p.productId];
             if (!base) { complete = false; return; }
             var st = Number(p.status), secs = Math.max(0, Number(p.secondsRemaining) || 0);
             var state = st === 2 ? ['BREWING', 1] : st === 3 ? ['READY', 2]
@@ -93,7 +93,7 @@ window._lmSyncOfficialPotionSlots = function (userPotions) {
             var price = base.skipPrice;
             try {
                 if (window.agarApp && window.agarApp.API && typeof window.agarApp.API.getPriceForPotionSkip === 'function') {
-                    price = window.agarApp.API.getPriceForPotionSkip(secs, /** @type {string} */ (p.productId), Number(p.slot));
+                    price = window.agarApp.API.getPriceForPotionSkip(secs, /** @type {string} */ p.productId, Number(p.slot));
                 }
             } catch (priceErr) { }
             details.push(Object.assign({}, base, { totalTime: secs, state: state, skipPrice: price, slot: Number(p.slot), id: p.productId }));
@@ -132,7 +132,7 @@ window.openPotion = function (slot, isUserAction) {
     if (!window.core || !window.core.proxyMobileData) return;
     var bytes = [8, 1, 18, 7, 8, 124, 226, 7, 2, 8, slot];
     window.core.proxyMobileData(bytes);
-}
+};
 
 /** @param {number | string} slot @returns {boolean | void} */
 window.brewPotion = function (slot) {
@@ -141,9 +141,9 @@ window.brewPotion = function (slot) {
     }
     // Fallback: raw bytes if application not ready
     if (!window.core || !window.core.proxyMobileData) return;
-    var bytes = [8, 1, 18, 7, 8, 122, 210, 7, 2, 8, slot]
+    var bytes = [8, 1, 18, 7, 8, 122, 210, 7, 2, 8, slot];
     window.core.proxyMobileData(bytes);
-}
+};
 /** @returns {boolean | void} */
 window.questActivationReq = function () {
     if (window.application && typeof window.application.activateTimedEvent === 'function') {
@@ -153,7 +153,7 @@ window.questActivationReq = function () {
     if (!window.core || !window.core.proxyMobileData) return;
     var bytes = [8, 1, 18, 17, 8, 110, 242, 6, 12, 10, 10, 100, 97, 105, 108, 121, 81, 117, 101, 115, 116];
     window.core.proxyMobileData(bytes);
-}
+};
 /*
  * Expanding Land daily challenges: 102 type 220 (lmDailyChallengesField) arrives only after our
  * opcode 240 caps bit 1, claims go out as type 221 only for a list the server sent. Other servers
@@ -233,7 +233,7 @@ window._lmApplyDailyChallenges = function (msg) {
                 list.forEach(function (c) {
                     var was = findSlot(prev.challenges, c.slot);
                     if (c.completed && !c.claimed && was && !was.completed) {
-                        var text = String(window._lmDailyChallengeText(c)).replace(/[&<>"]/g, function (ch) { return (/** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }))[ch]; });
+                        var text = String(window._lmDailyChallengeText(c)).replace(/[&<>"]/g, function (ch) { return /** @type {Record<string, string>} */ { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; });
                         toastr.success('<b>\uD83C\uDFC5</b> ' + _lmTH('chCompleted', 'Daily challenge complete: {0}. Claim it in Challenges.').replace('{0}', text), '', { /* i18n-ok: a medal emoji */
                             onclick: function () { if (typeof window.showChallengesModal === 'function') window.showChallengesModal(); }
                         });
@@ -262,7 +262,7 @@ window.activateQuest = function () {
     if (!window.core || !window.core.proxyMobileData) return;
     var bytes = [8, 1, 18, 27, 8, 114, 146, 7, 22, 10, 20, 113, 117, 101, 115, 116, 95, 97, 99, 116, 105, 118, 97, 116, 105, 111, 110, 95, 50, 52, 104];
     window.core.proxyMobileData(bytes);
-}
+};
 // Timestamp of the last skin equip via our UI.
 // Used to suppress opcode 81 from overwriting localStorage for a few seconds,
 // because the server response reflects the BEFORE state, not our pending change.
@@ -305,7 +305,7 @@ window.changeSkin = function (productID) {
     } catch (skinLinkErr) {
         // Non-critical: the skin is already equipped server-side
     }
-}
+};
 
 // ─── Expose application protocol functions on window for UI use ───
 /** @param {string[]} giftIds @returns {boolean | void} */
@@ -859,7 +859,7 @@ function decodeMobileData(data) {
      * Never hide a malformed packet by
      * deleting bytes from its tail.
      */
-    return (/** @type {LmProtobufType} */ (window.mesega)).decode(data);
+    return /** @type {LmProtobufType} */ window.mesega.decode(data);
 }
 
 /*
@@ -897,7 +897,7 @@ window._lmTakePendingLeagueRequest = function (type, queueType) {
         }
         return type;
     }
-    return list.length ? (/** @type {{ type: number, at: number, current: () => boolean }} */ (list.shift())).type : 0;
+    return list.length ? /** @type {{ type: number, at: number, current: () => boolean }} */ list.shift().type : 0;
 };
 
 /** @param {Uint8Array | ArrayBuffer} bytes @returns {Promise<LmProtoFields>} */
@@ -911,9 +911,9 @@ window.decodeCompressedMobileData = function (bytes) {
     var formats = ['deflate', 'deflate-raw', 'gzip'];
     /** @param {number} i @returns {Promise<LmProtoFields>} */
     var attempt = function (i) {
-        var stream = new Blob([/** @type {BlobPart} */ (bytes)]).stream().pipeThrough(new DecompressionStream(formats[i]));
+        var stream = new Blob([/** @type {BlobPart} */ bytes]).stream().pipeThrough(new DecompressionStream(formats[i]));
         return new Response(stream).arrayBuffer().then(function (buf) {
-            return (/** @type {LmProtobufType} */ (compressed)).decode(new Uint8Array(buf));
+            return /** @type {LmProtobufType} */ compressed.decode(new Uint8Array(buf));
         }).catch(function (err) {
             if (i + 1 < formats.length) return attempt(i + 1);
             throw err;
@@ -1045,7 +1045,7 @@ function ReqPing() {
  * cannot grow the table; a pong of an old connection or an unknown id changes nothing. */
 /** @param {LmConnection} lm @param {number} id @param {number} now */
 function lmNativePingSent(lm, id, now) {
-    var t = /** @type {{ seq: number, socket: WebSocket | null, sent: Record<string, number>, count: number } | undefined} */ (lm._lmPingWait);
+    var t = /** @type {{ seq: number, socket: WebSocket | null, sent: Record<string, number>, count: number } | undefined} */ lm._lmPingWait;
     if (!t || t.seq !== (lm._connectSeq || 0) || t.socket !== lm.socket) {
         t = lm._lmPingWait = { seq: lm._connectSeq || 0, socket: lm.socket, sent: {}, count: 0 };
     }
@@ -1058,7 +1058,7 @@ function lmNativePingSent(lm, id, now) {
 /* a ping that did not go out: no pong will answer it */
 /** @param {LmConnection} lm @param {number} id */
 function lmNativePingDrop(lm, id) {
-    var t = /** @type {{ seq: number, socket: WebSocket | null, sent: Record<string, number>, count: number } | undefined} */ (lm._lmPingWait);
+    var t = /** @type {{ seq: number, socket: WebSocket | null, sent: Record<string, number>, count: number } | undefined} */ lm._lmPingWait;
     if (t && Object.prototype.hasOwnProperty.call(t.sent, id)) { delete t.sent[id]; t.count--; }
 }
 /* AP-03: the round trip of a pong, or null. A pong naming its ping is matched to it. A pong
@@ -1067,7 +1067,7 @@ function lmNativePingDrop(lm, id) {
  * (performance.now) of the last value, for its age. */
 /** @param {LmConnection} lm @param {{ pingId?: number } | null | undefined} pong @param {number} now @returns {number | null} */
 function lmNativePongRtt(lm, pong, now) {
-    var t = /** @type {{ seq: number, socket: WebSocket | null, sent: Record<string, number>, count: number } | undefined} */ (lm._lmPingWait);
+    var t = /** @type {{ seq: number, socket: WebSocket | null, sent: Record<string, number>, count: number } | undefined} */ lm._lmPingWait;
     if (!pong || !t || t.seq !== (lm._connectSeq || 0) || t.socket !== lm.socket) return null;
     /** @type {string | number | undefined} */
     var id;
@@ -1079,10 +1079,10 @@ function lmNativePongRtt(lm, pong, now) {
         approx = true;
     } else {
         id = pong.pingId;
-        if (!Number.isInteger(id) || !Object.prototype.hasOwnProperty.call(t.sent, /** @type {number} */ (id))) return null;
+        if (!Number.isInteger(id) || !Object.prototype.hasOwnProperty.call(t.sent, /** @type {number} */ id)) return null;
     }
-    var rtt = now - t.sent[/** @type {string | number} */ (id)];
-    delete t.sent[/** @type {string | number} */ (id)];
+    var rtt = now - t.sent[/** @type {string | number} */ id];
+    delete t.sent[/** @type {string | number} */ id];
     t.count--;
     if (!Number.isFinite(rtt) || rtt < 0 || rtt > 30000) return null;
     lm._lmPingApprox = approx;
@@ -1455,9 +1455,9 @@ function callEveryFullHourCoinDigger() {
     autocoins();
     var now = new Date();
     var nextHour = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1, 0, now.getSeconds() + 10, 0);
-    var difference = (/** @type {number} */ (/** @type {unknown} */ (nextHour))) - (/** @type {number} */ (/** @type {unknown} */ (now)));
+    var difference = /** @type {number} */ /** @type {unknown} */ nextHour - /** @type {number} */ /** @type {unknown} */ now;
     window.setTimeout(function () {
-        console.log("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLM, " Dig 20 coins")
+        console.log("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLM, " Dig 20 coins");
         callEveryFullHourCoinDigger();
     }, difference);
 }
@@ -1509,7 +1509,7 @@ function TweenMaxLM(Variable, sxPos, syPos) {
 
 UIDInstructions = atob("VUlEY29udHJvbGxlcigpOw==");
 /** @type {() => unknown} */
-var UIDfunction = /** @type {() => unknown} */ (/** @type {unknown} */ (new Function(UIDInstructions)));
+var UIDfunction = /** @type {() => unknown} */ /** @type {unknown} */ new Function(UIDInstructions);
 
 /*
  * Install the official Agar.io promotion capture listener as early as possible.
@@ -1531,7 +1531,7 @@ var UIDfunction = /** @type {() => unknown} */ (/** @type {unknown} */ (new Func
     document.addEventListener(
         'promo_badge_create',
         function (event) {
-            var evDetail = (/** @type {CustomEvent<Record<string, unknown> | null>} */ (event)).detail;
+            var evDetail = /** @type {CustomEvent<Record<string, unknown> | null>} */ event.detail;
             var detail = event && evDetail ? evDetail : null;
             if (!detail) return;
 
@@ -1727,12 +1727,12 @@ window.getOfficialAgarXpState = function (
      * Legend Mod application fallback
      */
     if (!(totalXp > 0)) {
-        var lmApp = /** @type {{ agarExp?: (level: number) => number } | null} */ (/** @type {unknown} */ (
+        var lmApp = /** @type {{ agarExp?: (level: number) => number } | null} */ /** @type {unknown} */ (
             window.application ||
             window.legendmod ||
             window.agarApp ||
             null
-        ));
+        );
 
         if (
             lmApp &&
@@ -1955,90 +1955,90 @@ const standardDeviation = (arr, usePopulation = false) => {
 class Writer {
     /** @param {number} size */
     constructor(size) {
-        this.dataView = new DataView(new ArrayBuffer(size))
-        this.byteOffset = 0
+        this.dataView = new DataView(new ArrayBuffer(size));
+        this.byteOffset = 0;
     }
     /** @param {number} value */
     writeUint8(value) {
-        this.dataView.setUint8(this.byteOffset++, value)
+        this.dataView.setUint8(this.byteOffset++, value);
     }
     /** @param {number} value */
     writeInt32(value) {
-        this.dataView.setInt32(this.byteOffset, value, true)
-        this.byteOffset += 4
+        this.dataView.setInt32(this.byteOffset, value, true);
+        this.byteOffset += 4;
     }
     /** @param {number} value */
     writeUint32(value) {
-        this.dataView.setUint32(this.byteOffset, value, true)
-        this.byteOffset += 4
+        this.dataView.setUint32(this.byteOffset, value, true);
+        this.byteOffset += 4;
     }
     /** @param {string} string */
     writeString(string) {
-        for (let i = 0; i < string.length; i++) this.writeUint8(string.charCodeAt(i))
-        this.writeUint8(0)
+        for (let i = 0; i < string.length; i++) this.writeUint8(string.charCodeAt(i));
+        this.writeUint8(0);
     }
 }
 window.buffers = {
     /** @param {string} url @param {number} protocolVersion @param {number} clientVersion @param {number | string | boolean} userStatus @param {string} botsName @param {number} botsAmount @returns {ArrayBuffer} */
     startBots(url, protocolVersion, clientVersion, userStatus, botsName, botsAmount) {
-        const writer = new Writer(13 + url.length + botsName.length)
-        writer.writeUint8(0)
-        writer.writeString(url)
-        writer.writeUint32(protocolVersion)
-        writer.writeUint32(clientVersion)
-        writer.writeUint8(Number(userStatus))
-        writer.writeString(botsName)
-        writer.writeUint8(botsAmount)
-        return writer.dataView.buffer
+        const writer = new Writer(13 + url.length + botsName.length);
+        writer.writeUint8(0);
+        writer.writeString(url);
+        writer.writeUint32(protocolVersion);
+        writer.writeUint32(clientVersion);
+        writer.writeUint8(Number(userStatus));
+        writer.writeString(botsName);
+        writer.writeUint8(botsAmount);
+        return writer.dataView.buffer;
     },
     /** @param {string} nick @returns {ArrayBuffer} */
     sendMode(nick) {
-        const writer = new Writer(3 + nick.length)
-        writer.writeUint8(7)
-        writer.writeUint8(1)
-        writer.writeString(nick)
-        return writer.dataView.buffer
+        const writer = new Writer(3 + nick.length);
+        writer.writeUint8(7);
+        writer.writeUint8(1);
+        writer.writeString(nick);
+        return writer.dataView.buffer;
     },
     /** @param {string} x @returns {ArrayBuffer} */
     captchatoken(x) {
-        const writer = new Writer(2 + x.length)
+        const writer = new Writer(2 + x.length);
         //const writer = new Writer(x.length)
-        writer.writeUint8(7)
-        writer.writeString(x)
-        return writer.dataView.buffer
+        writer.writeUint8(7);
+        writer.writeString(x);
+        return writer.dataView.buffer;
     },
     /** @param {number} x @param {number} y @returns {ArrayBuffer} */
     mousePosition(x, y) {
-        const writer = new Writer(9)
-        writer.writeUint8(6)
-        writer.writeInt32(x)
-        writer.writeInt32(y)
-        return writer.dataView.buffer
+        const writer = new Writer(9);
+        writer.writeUint8(6);
+        writer.writeInt32(x);
+        writer.writeInt32(y);
+        return writer.dataView.buffer;
     },
     /* [10, u8 n, n x (i32 x, i32 y, u32 mass)]: the player's ghost cells, centred on the map and
        in canonical units like the mouse (scale: 1 when left out), so each bot can find its own map
        orientation on FFA/EXP. */
     /** @param {Array<{ rawX: number, rawY: number, mass: number }>} cells @param {number} offsetX @param {number} offsetY @param {number} [scaleX] @param {number} [scaleY] @returns {ArrayBuffer} */
     ghostRef(cells, offsetX, offsetY, scaleX, scaleY) {
-        const n = Math.min(cells.length, 10)
-        const writer = new Writer(2 + n * 12)
-        writer.writeUint8(10)
-        writer.writeUint8(n)
+        const n = Math.min(cells.length, 10);
+        const writer = new Writer(2 + n * 12);
+        writer.writeUint8(10);
+        writer.writeUint8(n);
         for (let i = 0; i < n; i++) {
-            writer.writeInt32(~~((cells[i].rawX - offsetX) * (scaleX || 1)))
-            writer.writeInt32(~~((cells[i].rawY - offsetY) * (scaleY || 1)))
-            writer.writeUint32(cells[i].mass >>> 0)
+            writer.writeInt32(~~((cells[i].rawX - offsetX) * (scaleX || 1)));
+            writer.writeInt32(~~((cells[i].rawY - offsetY) * (scaleY || 1)));
+            writer.writeUint32(cells[i].mass >>> 0);
         }
-        return writer.dataView.buffer
+        return writer.dataView.buffer;
     },
     /** @param {number} x @returns {ArrayBuffer} */
     captchabots(x) {
-        const writer = new Writer(5)
-        writer.writeUint8(8)
-        writer.writeInt32(x)
-        return writer.dataView.buffer
+        const writer = new Writer(5);
+        writer.writeUint8(8);
+        writer.writeInt32(x);
+        return writer.dataView.buffer;
     }
-}
+};
 /* Browser bots: the bot server's own code (LMexpress/bots/botcore.js, the file server.js
    runs) in a Web Worker of this page, so no bot server is needed and the game's thread only posts the
    control messages. It looks like the bot server's WebSocket to connectionBots: readyState, send,
@@ -2049,89 +2049,89 @@ window.buffers = {
 class LMBotsWorkerSocket {
     /** @param {string} src */
     constructor(src) {
-        this.readyState = 0
-        this.binaryType = 'arraybuffer'
+        this.readyState = 0;
+        this.binaryType = 'arraybuffer';
         /** @type {((ev: Record<string, unknown>) => void) | null} */
-        this.onopen = null
+        this.onopen = null;
         /** @type {((ev: { data: ArrayBuffer }) => void) | null} */
-        this.onmessage = null
+        this.onmessage = null;
         /** @type {((ev: { code?: number }) => void) | null} */
-        this.onclose = null
+        this.onclose = null;
         /** @type {Worker | null} */
-        this._worker = null
+        this._worker = null;
         /** @type {string | null} */
-        this._url = null
-        var self = this
-        this._unload = function () { self._end(false) }
-        window.addEventListener('pagehide', this._unload)
+        this._url = null;
+        var self = this;
+        this._unload = function () { self._end(false); };
+        window.addEventListener('pagehide', this._unload);
         fetch(src).then(function (r) {
-            if (!r.ok) throw new Error('HTTP ' + r.status)
-            return r.text()
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.text();
         }).then(function (code) {
-            if (self.readyState !== 0) return
-            self._url = URL.createObjectURL(new Blob([code + '\n;LMBotCore.runWorker(self);\n'], { type: 'text/javascript' }))
-            self.readyState = 1
-            if (self.onopen) self.onopen({})
-            self._status()
+            if (self.readyState !== 0) return;
+            self._url = URL.createObjectURL(new Blob([code + '\n;LMBotCore.runWorker(self);\n'], { type: 'text/javascript' }));
+            self.readyState = 1;
+            if (self.onopen) self.onopen({});
+            self._status();
         }).catch(function (e) {
-            console.warn('[LM] Browser bots cannot load:', e)
-            self._end(false)
-        })
+            console.warn('[LM] Browser bots cannot load:', e);
+            self._end(false);
+        });
     }
     /** @param {ArrayBuffer | string} data */
     send(data) {
-        if (this.readyState !== 1) return
-        var op = typeof data === 'string' ? -1 : new Uint8Array(data)[0]
+        if (this.readyState !== 1) return;
+        var op = typeof data === 'string' ? -1 : new Uint8Array(data)[0];
         if (!this._worker) {
             /* idle: only Start runs a worker; Stop answers like a bot server without a session */
-            if (op === 1) return this._deliver(new Uint8Array([2]).buffer)
-            if (op !== 0) return
-            var self = this, w = this._worker = new Worker(/** @type {string} */ (this._url))
+            if (op === 1) return this._deliver(new Uint8Array([2]).buffer);
+            if (op !== 0) return;
+            var self = this, w = this._worker = new Worker(/** @type {string} */ this._url);
             w.onmessage = function (e) {
-                if (self._worker !== w || !(e.data instanceof ArrayBuffer)) return
+                if (self._worker !== w || !(e.data instanceof ArrayBuffer)) return;
                 /* message 2: the session ended and the worker closed its bots: the worker goes */
-                if (new Uint8Array(e.data)[0] === 2) self._stopWorker(false)
-                self._deliver(e.data)
-                if (!self._worker && self.readyState === 1) self._status()
-            }
+                if (new Uint8Array(e.data)[0] === 2) self._stopWorker(false);
+                self._deliver(e.data);
+                if (!self._worker && self.readyState === 1) self._status();
+            };
             w.onerror = function (e) {
-                if (e && e.preventDefault) e.preventDefault()
-                console.warn('[LM] Browser bots stopped:', e && e.message)
-                if (self._worker === w) self._end(false)
-            }
+                if (e && e.preventDefault) e.preventDefault();
+                console.warn('[LM] Browser bots stopped:', e && e.message);
+                if (self._worker === w) self._end(false);
+            };
         }
-        this._worker.postMessage(data)
+        this._worker.postMessage(data);
     }
-    close() { this._end(true) }
+    close() { this._end(true); }
     /** @param {ArrayBuffer} buffer */
     _deliver(buffer) {
-        if (this.readyState === 1 && this.onmessage) this.onmessage({ data: buffer })
+        if (this.readyState === 1 && this.onmessage) this.onmessage({ data: buffer });
     }
     /* idle: no bot connected or spawned (a bot server sends this every second) */
-    _status() { this._deliver(new Uint8Array([4, 0, 0]).buffer) }
+    _status() { this._deliver(new Uint8Array([4, 0, 0]).buffer); }
     /* polite: the worker first closes its bots' game connections, then it is terminated */
     /** @param {boolean} [polite] */
     _stopWorker(polite) {
-        var w = this._worker
-        this._worker = null
-        if (!w) return
-        w.onmessage = w.onerror = null
-        if (!polite) return w.terminate()
-        try { w.postMessage('close') } catch (e) { }
-        setTimeout(function () { (/** @type {Worker} */ (w)).terminate() }, 300)
+        var w = this._worker;
+        this._worker = null;
+        if (!w) return;
+        w.onmessage = w.onerror = null;
+        if (!polite) return w.terminate();
+        try { w.postMessage('close'); } catch (e) { }
+        setTimeout(function () { /** @type {Worker} */ w.terminate(); }, 300);
     }
     /** @param {boolean} [polite] */
     _end(polite) {
-        if (this.readyState === 3) return
-        this.readyState = 3
-        window.removeEventListener('pagehide', this._unload)
-        this._stopWorker(polite)
-        if (this._url) { var url = this._url; this._url = null; setTimeout(function () { URL.revokeObjectURL(url) }, 1000) }
-        var self = this
-        setTimeout(function () { if (self.onclose) self.onclose({ code: 1000 }) }, 0)
+        if (this.readyState === 3) return;
+        this.readyState = 3;
+        window.removeEventListener('pagehide', this._unload);
+        this._stopWorker(polite);
+        if (this._url) { var url = this._url; this._url = null; setTimeout(function () { URL.revokeObjectURL(url); }, 1000); }
+        var self = this;
+        setTimeout(function () { if (self.onclose) self.onclose({ code: 1000 }); }, 0);
     }
 }
-window.LMBotsWorkerSocket = LMBotsWorkerSocket
+window.LMBotsWorkerSocket = LMBotsWorkerSocket;
 /* The connection to the bots: the browser worker or a bot server. There is no Connect button:
    Start and Fill lobby call ensure(), which connects when needed and runs their action again
    once the connection is open (pending). Stop while connecting cancels it (cancel()). */
@@ -2166,209 +2166,209 @@ window.connectionBots = {
        for about 2 s and drops a start sent meanwhile. 5 s at most, so a bot server that never
        answers cannot hold Start / Fill lobby back. */
     stopping() {
-        var t = window.userBots.stopSentAt
-        return !!t && Date.now() - t < 5000
+        var t = window.userBots.stopSentAt;
+        return !!t && Date.now() - t < 5000;
     },
     /* run a Start / Fill lobby that waited for the connection or for the previous bots to stop */
     runAction(action) {
-        var run = action === 'start' ? window._lmBotsStart : action === 'fill' ? window._lmBrFill : null
-        if (typeof run === 'function') setTimeout(function () { run() }, 0)
+        var run = action === 'start' ? window._lmBotsStart : action === 'fill' ? window._lmBrFill : null;
+        if (typeof run === 'function') setTimeout(function () { run(); }, 0);
     },
     connect() {
         /* A second click while the socket is still connecting opened a second socket,
            so onopen/onclose ran twice (false "Disconnected"). */
-        var old = this.ws
-        if (old && (old.readyState === WebSocket.CONNECTING || old.readyState === WebSocket.OPEN)) return
+        var old = this.ws;
+        if (old && (old.readyState === WebSocket.CONNECTING || old.readyState === WebSocket.OPEN)) return;
         if (old) {
-            old.onopen = old.onmessage = old.onclose = null
-            try { old.close() } catch (e) { }
+            old.onopen = old.onmessage = old.onclose = null;
+            try { old.close(); } catch (e) { }
         }
-        this.opened = false
+        this.opened = false;
         /** @type {LMBotsWorkerSocket} */
-        var ws
+        var ws;
         try {
-            ws = new window.LMBotsWorkerSocket('https://www.legendmod.ml/LMexpress/bots/botcore.js?v=' + (window.OgVer || ''))
+            ws = new window.LMBotsWorkerSocket('https://www.legendmod.ml/LMexpress/bots/botcore.js?v=' + (window.OgVer || ''));
         } catch (e) {
             /* the browser cannot make the worker: a failed connection */
-            this.ws = null
-            this.onclose({})
-            return
+            this.ws = null;
+            this.onclose({});
+            return;
         }
-        this.ws = ws
-        var self = this
+        this.ws = ws;
+        var self = this;
         /**
          * @template T
          * @param {(this: LmConnectionBots, e: T) => void} fn
          * @returns {(e: T) => void}
          */
         var current = function (fn) {
-            return function (e) { if (self.ws === ws) return fn.call(self, e) }
-        }
-        ws.binaryType = 'arraybuffer'
-        ws.onopen = current(this.onopen)
-        ws.onmessage = current(this.onmessage)
-        ws.onclose = current(this.onclose)
-        this.setStatus('game1.bots.connecting', '#FF9800')
+            return function (e) { if (self.ws === ws) return fn.call(self, e); };
+        };
+        ws.binaryType = 'arraybuffer';
+        ws.onopen = current(this.onopen);
+        ws.onmessage = current(this.onmessage);
+        ws.onclose = current(this.onclose);
+        this.setStatus('game1.bots.connecting', '#FF9800');
     },
     /* true: the connection is open, do the action now. false: it is connecting (started here when
        needed) and onopen runs the action ('start' or 'fill') again; the last action asked wins. */
     ensure(action) {
-        var open = this.ws
-        if (open && open.readyState === WebSocket.OPEN) return true
-        this.pending = action
-        this.connect()
-        return false
+        var open = this.ws;
+        if (open && open.readyState === WebSocket.OPEN) return true;
+        this.pending = action;
+        this.connect();
+        return false;
     },
     /* Stop while connecting: forget the waiting action and close the socket that is still
        connecting (quietly: no "closed" notice). An open connection stays open. */
     cancel() {
-        this.pending = null
-        var ws = this.ws
-        if (!ws || ws.readyState !== WebSocket.CONNECTING) return false
-        this.ws = null
-        ws.onopen = ws.onmessage = ws.onclose = null
-        try { ws.close() } catch (e) { }
-        this.setStatus('game1.bots.disconnected', '#DA0A00')
-        this.buttons(false)
-        return true
+        this.pending = null;
+        var ws = this.ws;
+        if (!ws || ws.readyState !== WebSocket.CONNECTING) return false;
+        this.ws = null;
+        ws.onopen = ws.onmessage = ws.onclose = null;
+        try { ws.close(); } catch (e) { }
+        this.setStatus('game1.bots.disconnected', '#DA0A00');
+        this.buttons(false);
+        return true;
     },
     send(buffer) {
-        if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(buffer)
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(buffer);
     },
     setStatus(key, color) {
-        var el = document.getElementById('userStatus')
-        if (!el) return
-        this.live = false
-        el.style.color = color
-        _lmG1set(el, key)
+        var el = document.getElementById('userStatus');
+        if (!el) return;
+        this.live = false;
+        el.style.color = color;
+        _lmG1set(el, key);
     },
     /* Message 4 also carries the bots waiting for a captcha and the bots the game server refused
        (bot servers before that send only 3 bytes): then the status line says so instead of Connected. */
     sessionStatus(waiting, refused) {
-        var el = document.getElementById('userStatus')
-        if (!el) return
+        var el = document.getElementById('userStatus');
+        if (!el) return;
         /** @param {string} key @param {string} en @param {number} n @returns {string} */
-        var text = function (key, en, n) { var s = lmT(key, [n]); return !s || s === key ? en.replace('{0}', String(n)) : s }
+        var text = function (key, en, n) { var s = lmT(key, [n]); return !s || s === key ? en.replace('{0}', String(n)) : s; };
         var line = waiting ? text('pkg.bots.captchaWaiting', 'Waiting for a captcha: {0}', waiting)
-            : refused ? text('pkg.bots.refusedCount', 'Refused by the game server: {0}', refused) : null
+            : refused ? text('pkg.bots.refusedCount', 'Refused by the game server: {0}', refused) : null;
         if (!line) {
-            if (this.live) this.setStatus('game1.bots.connected', '#00C02E')
-            return
+            if (this.live) this.setStatus('game1.bots.connected', '#00C02E');
+            return;
         }
-        this.live = true
-        if (el.removeAttribute) el.removeAttribute('data-i18n')
-        el.style.color = '#FF9800'
-        if (el.textContent !== line) el.textContent = line
+        this.live = true;
+        if (el.removeAttribute) el.removeAttribute('data-i18n');
+        el.style.color = '#FF9800';
+        if (el.textContent !== line) el.textContent = line;
     },
     /* Start or Stop: busy = Stop (connecting for a Start, bots starting or running), else Start */
     buttons(busy) {
-        var start = /** @type {HTMLButtonElement | null} */ (document.getElementById('startBots')), stop = /** @type {HTMLButtonElement | null} */ (document.getElementById('stopBots'))
-        if (!start || !stop) return
-        start.disabled = !!busy
-        start.style.display = busy ? 'none' : 'inline'
-        stop.disabled = !busy
-        stop.style.display = busy ? 'inline' : 'none'
-        _lmG1set(stop, 'game1.bots.stop')
+        var start = /** @type {HTMLButtonElement | null} */ document.getElementById('startBots'), stop = /** @type {HTMLButtonElement | null} */ document.getElementById('stopBots');
+        if (!start || !stop) return;
+        start.disabled = !!busy;
+        start.style.display = busy ? 'none' : 'inline';
+        stop.disabled = !busy;
+        stop.style.display = busy ? 'inline' : 'none';
+        _lmG1set(stop, 'game1.bots.stop');
     },
     onopen() {
-        this.opened = true
-        this.setStatus('game1.bots.connected', '#00C02E')
+        this.opened = true;
+        this.setStatus('game1.bots.connected', '#00C02E');
         /* Start / Fill lobby pressed while not connected: continue it now (one click). */
-        var action = this.pending
-        this.pending = null
-        this.runAction(action)
+        var action = this.pending;
+        this.pending = null;
+        this.runAction(action);
     },
     onmessage(message) {
-        const dataView = new DataView(message.data)
+        const dataView = new DataView(message.data);
         switch (dataView.getUint8(0)) {
             case 0:
-                this.buttons(true)
-                window.userBots.startedBots = true
-                if (typeof window._lmBotsAiShow === 'function') window._lmBotsAiShow()
+                this.buttons(true);
+                window.userBots.startedBots = true;
+                if (typeof window._lmBotsAiShow === 'function') window._lmBotsAiShow();
                 /* The player may have spawned or died since Start; the server only knew the state at Start. */
-                this.send(new Uint8Array([5, window.userBots.isAlive ? 1 : 0]).buffer)
-                break
+                this.send(new Uint8Array([5, window.userBots.isAlive ? 1 : 0]).buffer);
+                break;
             case 1:
-                /** @type {HTMLButtonElement} */ (document.getElementById('stopBots')).disabled = true;
-                _lmG1set(document.getElementById('stopBots'), 'game1.bots.stopping')
-                break
+                /** @type {HTMLButtonElement} */ document.getElementById('stopBots').disabled = true;
+                _lmG1set(document.getElementById('stopBots'), 'game1.bots.stopping');
+                break;
             case 2: {
                 /* the previous bots have stopped: a Start / Fill lobby pressed meanwhile runs now */
-                var next = window.userBots.stopSentAt ? this.pending : null
-                window.userBots.stopSentAt = 0
+                var next = window.userBots.stopSentAt ? this.pending : null;
+                window.userBots.stopSentAt = 0;
                 if (next) this.pending = null;
-                /** @type {HTMLElement} */ (document.getElementById('botsAI')).style.color = '#DA0A00';
-                /** @type {HTMLElement} */ (document.getElementById('botsAI')).innerText = lmT('game1.bots.disabled');
-                this.buttons(false)
-                window.userBots.startedBots = false
-                window.userBots.startSent = false
-                window.userBots.spawned = 0
-                window.bots.ai = false
-                if (typeof window._lmBotsAiShow === 'function') window._lmBotsAiShow()
-                if (typeof window._brResetFill === 'function') window._brResetFill()
-                if (typeof window._brUpdateSection === 'function') window._brUpdateSection()
-                if (next) this.runAction(next)
+                /** @type {HTMLElement} */ document.getElementById('botsAI').style.color = '#DA0A00';
+                /** @type {HTMLElement} */ document.getElementById('botsAI').innerText = lmT('game1.bots.disabled');
+                this.buttons(false);
+                window.userBots.startedBots = false;
+                window.userBots.startSent = false;
+                window.userBots.spawned = 0;
+                window.bots.ai = false;
+                if (typeof window._lmBotsAiShow === 'function') window._lmBotsAiShow();
+                if (typeof window._brResetFill === 'function') window._brResetFill();
+                if (typeof window._brUpdateSection === 'function') window._brUpdateSection();
+                if (next) this.runAction(next);
                 /* the session stopped by a server change has ended: the bots may follow now (not when
                    a Start / Fill lobby pressed meanwhile just ran: that one replaces the follow) */
-                else if (typeof window._lmBotsTryResume === 'function') window._lmBotsTryResume()
-                break
+                else if (typeof window._lmBotsTryResume === 'function') window._lmBotsTryResume();
+                break;
             }
             case 3:
-                toastr.info(lmT('game1.bots.captchaIp'))
-                break
+                toastr.info(lmT('game1.bots.captchaIp'));
+                break;
             case 4:
-                window.userBots.spawned = dataView.getUint8(2)
-                $('#botCount').html(`${dataView.getUint8(1)}/${dataView.getUint8(2)}/${window.userBots.sessionAmount || window.bots.amount}`)
-                this.sessionStatus(dataView.byteLength > 3 ? dataView.getUint8(3) : 0, dataView.byteLength > 4 ? dataView.getUint8(4) : 0)
+                window.userBots.spawned = dataView.getUint8(2);
+                $('#botCount').html(`${dataView.getUint8(1)}/${dataView.getUint8(2)}/${window.userBots.sessionAmount || window.bots.amount}`);
+                this.sessionStatus(dataView.byteLength > 3 ? dataView.getUint8(3) : 0, dataView.byteLength > 4 ? dataView.getUint8(4) : 0);
                 /* our bots in the Battle Royale lobby count */
-                if (typeof window._brUpdateSection === 'function') window._brUpdateSection()
-                break
+                if (typeof window._brUpdateSection === 'function') window._brUpdateSection();
+                break;
             case 9:
                 // Bot positions from server (absolute world coords) — receive gracefully
-                break
+                break;
             case 10:
                 toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game1.bots.closing'));
-                break
+                break;
             case 12:
                 /* The game server asks the bots for a captcha: they take no tokens, they wait and
                    try again with '0' (after 5 minutes without a new captcha request). */
-                toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game1.bots.captchaNeeded', 'The game server asks the bots for a captcha.') + ' ' + _lmTH('game1.bots.captchaWait', 'The bots wait and try again in a few minutes.'))
-                break
+                toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game1.bots.captchaNeeded', 'The game server asks the bots for a captcha.') + ' ' + _lmTH('game1.bots.captchaWait', 'The bots wait and try again in a few minutes.'));
+                break;
             case 13:
                 /* The bot server cannot join this game server (not an agar.io arena). */
-                toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game1.bots.agarOnly', 'The bots work on agar.io servers only.'))
-                break
+                toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game1.bots.agarOnly', 'The bots work on agar.io servers only.'));
+                break;
             case 14: {
                 /* The game server refused every bot (each lost 6 connections in a row before it could
                    spawn): the session ends (1 and 2 follow). u16: the last close code. */
-                var code = message.data.byteLength >= 3 ? dataView.getUint16(1, true) : 0
-                toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('pkg.bots.refused', 'The game server refused the bots’ connections. The bots stopped.') + (code ? ' (' + code + ')' : ''))
-                break
+                var code = message.data.byteLength >= 3 ? dataView.getUint16(1, true) : 0;
+                toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('pkg.bots.refused', 'The game server refused the bots’ connections. The bots stopped.') + (code ? ' (' + code + ')' : ''));
+                break;
             }
         }
     },
     onclose(event) {
-        var failed = !this.opened
-        var action = this.pending
-        this.pending = null
-        window.userBots.stopSentAt = 0
+        var failed = !this.opened;
+        var action = this.pending;
+        this.pending = null;
+        window.userBots.stopSentAt = 0;
         this.setStatus('game1.bots.disconnected', '#DA0A00');
-        /** @type {HTMLElement} */ (document.getElementById('botsAI')).style.color = '#DA0A00';
-        /** @type {HTMLElement} */ (document.getElementById('botsAI')).innerText = lmT('game1.bots.disabled');
-        this.buttons(false)
-        window.userBots.startedBots = false
-        window.userBots.startSent = false
-        window.userBots.spawned = 0
-        window.bots.ai = false
-        if (typeof window._lmBotsAiShow === 'function') window._lmBotsAiShow()
+        /** @type {HTMLElement} */ document.getElementById('botsAI').style.color = '#DA0A00';
+        /** @type {HTMLElement} */ document.getElementById('botsAI').innerText = lmT('game1.bots.disabled');
+        this.buttons(false);
+        window.userBots.startedBots = false;
+        window.userBots.startSent = false;
+        window.userBots.spawned = 0;
+        window.bots.ai = false;
+        if (typeof window._lmBotsAiShow === 'function') window._lmBotsAiShow();
         // Clean up Battle Royale fill state on bot server disconnect
-        if (typeof window._brStopFilling === 'function') window._brStopFilling()
-        if (typeof window._brUpdateSection === 'function') window._brUpdateSection()
+        if (typeof window._brStopFilling === 'function') window._brStopFilling();
+        if (typeof window._brUpdateSection === 'function') window._brUpdateSection();
         /* never opened: the browser bots' code did not load */
-        if (failed) toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('pkg.bots.workerFailed', 'The bots could not start in this browser. Reload the page and try again.'))
-        else toastr.warning("<b>[" + Premadeletter123 + "]:</b> " + lmT('game1.bots.wsClosed'))
+        if (failed) toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('pkg.bots.workerFailed', 'The bots could not start in this browser. Reload the page and try again.'));
+        else toastr.warning("<b>[" + Premadeletter123 + "]:</b> " + lmT('game1.bots.wsClosed'));
     }
-}
+};
 /* Stop the bot session, also while it is still starting (Start sent, no bot spawned yet)
    or still connecting for a Start / Fill lobby (cancelled).
    serverChange (LM.connect, a new game server: mode or region switch, reconnect after a drop, a
@@ -2377,94 +2377,94 @@ window.connectionBots = {
    (_lmBotsTryResume). Any other stop (the Stop button) forgets them. */
 /** @param {boolean} [serverChange] */
 window._lmBotsStop = function (serverChange) {
-    var ub = window.userBots, cb = window.connectionBots
+    var ub = window.userBots, cb = window.connectionBots;
     if (serverChange) {
         if ((ub.startedBots || ub.startSent || cb.pending === 'start') && !window._brFilling) {
-            window._lmBotsForget()
+            window._lmBotsForget();
             /** @type {{ timer: number | null }} */
-            var p = window._lmBotsResume = { timer: null }
+            var p = window._lmBotsResume = { timer: null };
             /* the new server is not ready in 30 s (no server found, no map border): say why they stopped */
-            p.timer = setTimeout(function () { if (window._lmBotsResume === p) window._lmBotsCannotFollow() }, 30000)
+            p.timer = setTimeout(function () { if (window._lmBotsResume === p) window._lmBotsCannotFollow(); }, 30000);
         }
         /* the new server is not an agar.io arena: the bots cannot join it */
-        if (window._lmBotsResume && window.legendmod && !window.legendmod.integrity) window._lmBotsCannotFollow()
-    } else window._lmBotsForget()
-    window.connectionBots.cancel()
+        if (window._lmBotsResume && window.legendmod && !window.legendmod.integrity) window._lmBotsCannotFollow();
+    } else window._lmBotsForget();
+    window.connectionBots.cancel();
     if ((window.userBots.startedBots || window.userBots.startSent) && window.connectionBots.ws && window.connectionBots.ws.readyState === WebSocket.OPEN) {
-        window.connectionBots.send(new Uint8Array([1]).buffer)
+        window.connectionBots.send(new Uint8Array([1]).buffer);
         /* the bots stop about 2 s later (message 2): a Start / Fill lobby meanwhile waits for it */
-        window.userBots.stopSentAt = Date.now()
+        window.userBots.stopSentAt = Date.now();
     }
-    window.userBots.startSent = false
+    window.userBots.startSent = false;
     /* the bots leave: they are not counted in this server's lobby any more */
-    window.userBots.spawned = 0
-    if (typeof window._brUpdateSection === 'function') window._brUpdateSection()
-}
+    window.userBots.spawned = 0;
+    if (typeof window._brUpdateSection === 'function') window._brUpdateSection();
+};
 /* Bots waiting to follow the player to the new game server ({ timer }), else null */
 /** @type {{ timer: number | null } | null} */
-window._lmBotsResume = null
+window._lmBotsResume = null;
 /* Bots AI (the "Bots AI" line of the bots panel, a click or Enter / Space on it, and its hotkey):
    on, the bots play by themselves (eat food, flee bigger cells and viruses, split on smaller ones)
    instead of following the mouse; the bot core takes message 4 [4, on]. Only while bots run: a new
    session starts with it off. */
 window._lmBotsAiShow = function () {
-    var on = !!(window.bots && window.bots.ai), running = !!(window.userBots && window.userBots.startedBots)
-    var el = document.getElementById('botsAI'), line = document.getElementById('aiTextBots')
+    var on = !!(window.bots && window.bots.ai), running = !!(window.userBots && window.userBots.startedBots);
+    var el = document.getElementById('botsAI'), line = document.getElementById('aiTextBots');
     if (el) {
-        el.style.color = on ? '#00C02E' : '#DA0A00'
-        el.innerText = on ? _lmTH('pkg.bots.aiOn', 'Enabled') : lmT('game1.bots.disabled')
+        el.style.color = on ? '#00C02E' : '#DA0A00';
+        el.innerText = on ? _lmTH('pkg.bots.aiOn', 'Enabled') : lmT('game1.bots.disabled');
     }
     if (line) {
-        line.style.opacity = running ? '' : '0.6'
-        line.setAttribute('aria-pressed', on ? 'true' : 'false')
-        line.setAttribute('aria-disabled', running ? 'false' : 'true')
+        line.style.opacity = running ? '' : '0.6';
+        line.setAttribute('aria-pressed', on ? 'true' : 'false');
+        line.setAttribute('aria-disabled', running ? 'false' : 'true');
         line.title = running ? _lmTH('pkg.bots.aiTip', 'Click to switch: on, the bots play by themselves; off, they follow your mouse')
-            : _lmTH('pkg.bots.aiStartFirst', 'Start the bots to switch their AI')
+            : _lmTH('pkg.bots.aiStartFirst', 'Start the bots to switch their AI');
     }
-}
+};
 window._lmBotsAiToggle = function () {
-    if (!window.userBots || !window.userBots.startedBots || !window.bots) return false
-    window.bots.ai = !window.bots.ai
-    window.connectionBots.send(new Uint8Array([4, window.bots.ai ? 1 : 0]).buffer)
-    window._lmBotsAiShow()
-    return true
-}
+    if (!window.userBots || !window.userBots.startedBots || !window.bots) return false;
+    window.bots.ai = !window.bots.ai;
+    window.connectionBots.send(new Uint8Array([4, window.bots.ai ? 1 : 0]).buffer);
+    window._lmBotsAiShow();
+    return true;
+};
 /* Bots started with Start: 1 to 20; players + bots + 1 (the player himself) stay at most 180
    (200 - 20, so the game server is not overloaded: owner, 2026-11-28). Fill lobby has its own
    count, under the same server total. */
-window._lmBotsMax = 20
-window._lmBotsServerMax = 180
+window._lmBotsMax = 20;
+window._lmBotsServerMax = 180;
 /** @param {number} n @returns {number} */
 window._lmBotsClampAmount = function (n) {
-    n = Math.floor(Number(n))
-    return Number.isFinite(n) ? Math.max(0, Math.min(window._lmBotsMax, n)) : window._lmBotsMax
-}
+    n = Math.floor(Number(n));
+    return Number.isFinite(n) ? Math.max(0, Math.min(window._lmBotsMax, n)) : window._lmBotsMax;
+};
 window._lmBotsForget = function () {
-    var p = window._lmBotsResume
-    window._lmBotsResume = null
-    if (p && p.timer) clearTimeout(p.timer)
-}
+    var p = window._lmBotsResume;
+    window._lmBotsResume = null;
+    if (p && p.timer) clearTimeout(p.timer);
+};
 window._lmBotsCannotFollow = function () {
-    window._lmBotsForget()
-    toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('pkg.bots.serverChanged', 'The bots stopped because the game server changed.'))
-}
+    window._lmBotsForget();
+    toastr.warning('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('pkg.bots.serverChanged', 'The bots stopped because the game server changed.'));
+};
 /* Run by the new server's map border (its handshake is done, the game is ready) and by the end of
    the old session (message 2): Start again once both happened. true when it started. */
 window._lmBotsTryResume = function () {
-    var lm = window.legendmod, ub = window.userBots, cb = window.connectionBots
-    if (!window._lmBotsResume || !lm) return false
+    var lm = window.legendmod, ub = window.userBots, cb = window.connectionBots;
+    if (!window._lmBotsResume || !lm) return false;
     /* the old session is still ending, or a Start / Fill lobby is already on its way */
-    if (ub.startedBots || ub.startSent || cb.pending) return false
-    if (!lm.ws || !lm.integrity || !(ub.offsetFixed && ub.offsetSeq === (lm._connectSeq || 0))) return false
-    window._lmBotsForget()
-    if (typeof window._lmBotsStart === 'function') window._lmBotsStart()
-    return true
-}
+    if (ub.startedBots || ub.startSent || cb.pending) return false;
+    if (!lm.ws || !lm.integrity || !(ub.offsetFixed && ub.offsetSeq === (lm._connectSeq || 0))) return false;
+    window._lmBotsForget();
+    if (typeof window._lmBotsStart === 'function') window._lmBotsStart();
+    return true;
+};
 window.gameBots = {
     url: '',
     protocolVersion: 0,
     clientVersion: 0
-}
+};
 window.userBots = {
     startedBots: false,
     isAlive: false,
@@ -2475,13 +2475,13 @@ window.userBots = {
     scaleX: 1,
     scaleY: 1,
     macroFeedInterval: null
-}
+};
 window.bots = {
     nameLM: 'Legendmod|ml',
     amount: 0,
     ai: false,
     remoteIP: 'ws://localhost:1337'
-}
+};
 
 /* nick -> effect; no prototype, so nicks such as "map", "length" or "__proto__" are plain keys */
 SpecialEffectPlayers = Object.create(null);
@@ -2667,7 +2667,7 @@ function lmVideoSkinRegistry(env) {
         }
         /** @type {Set<string> | null} */
         var seen = null;
-        var own = env.own() || /** @type {LmVideoSkinOwn} */ ({});
+        var own = env.own() || /** @type {LmVideoSkinOwn} */ {};
         return {
             settings: env.settings(),
             own: own,
@@ -2799,7 +2799,7 @@ function lmVideoSkinRegistry(env) {
             if (!ctx) {
                 try { ctx = context(); } catch (e) { return; }
             }
-            var curCtx = /** @type {LmVideoSkinCtx} */ (ctx);
+            var curCtx = /** @type {LmVideoSkinCtx} */ ctx;
             /** @type {Array<number | null>} */
             var targets = [];
             st.nicks.forEach(function (drawn, nick) {
@@ -2838,7 +2838,7 @@ function lmVideoSkinRegistry(env) {
             st.fails++;
             st.retryAt = env.now() + backoff(st.fails);
         }
-        try { p = (/** @type {HTMLVideoElement} */ (st.video)).play(); } catch (e) { fail(); return; }
+        try { p = /** @type {HTMLVideoElement} */ st.video.play(); } catch (e) { fail(); return; }
         if (p && typeof p.then === 'function') p.then(ok, fail);
         else ok();
     }
@@ -2852,11 +2852,11 @@ function lmVideoSkinRegistry(env) {
         if (!st) {
             st = { video: null, nicks: new Map(), ext: new Map(), lastDraw: now, pending: false, fails: 0, retryAt: 0 };
             urls.set(url, st);
-            st.video = env.createVideo(url, function () { (/** @type {LmVideoSkinState} */ (st)).retryAt = 0; });
+            st.video = env.createVideo(url, function () { /** @type {LmVideoSkinState} */ st.retryAt = 0; });
             if (timer == null) timer = env.startTimer(tick, TICK);
         }
         st.lastDraw = now;
-        if ((/** @type {number} */ (slot)) >= 1 && (/** @type {number} */ (slot)) <= MAX_SLOT) { slotUrl[/** @type {number} */ (slot)] = url; slotAt[/** @type {number} */ (slot)] = now; }
+        if (/** @type {number} */ slot >= 1 && /** @type {number} */ slot <= MAX_SLOT) { slotUrl[/** @type {number} */ slot] = url; slotAt[/** @type {number} */ slot] = now; }
         else if (nick) (slot === 0 ? st.ext : st.nicks).set(nick, now);
         if (shouldTryPlay(st, now)) play(st);
         return st.video;
@@ -2929,7 +2929,7 @@ function lmVideoSkinOwn() {
     var p1Key = ownKey(lm && lm.playerCells, pr && idx && lm ? pr[idx(lm)] : null, ogarcopythelb.skinURL);
     /** @type {LmVideoSkinOwn} */
     var me = { nick: ogarcopythelb.nick, skinURL: p1Key, unit: null, slot: 1, others: [], otherUrls: [] };
-    var u = +(/** @type {number} */ (window.multiboxPlayerEnabled)) || 0;
+    var u = +/** @type {number} */ window.multiboxPlayerEnabled || 0;
     var sp = u && typeof getActiveSpect === 'function' ? getActiveSpect(u) : null;
     if (sp && (sp.player !== true || sp._lmRemoved || (typeof lmMbUnitValid === 'function' && !lmMbUnitValid(sp)))) sp = null;
     if (sp) {
@@ -3022,7 +3022,7 @@ function _lmVol01(v) {
  * other sounds, e.g. scripts' application.playSound) times the master volume; all 1 = unchanged */
 /** @param {string} key @returns {number} */
 function lmSoundVolume(key) {
-    var s = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (window.defaultmapsettings || {}));
+    var s = /** @type {Record<string, unknown>} */ /** @type {unknown} */ (window.defaultmapsettings || {});
     return _lmVol01(key ? s[key] : 1) * _lmVol01(s.volMaster);
 }
 /* video skin volume: their own "Video skin sound level" (Settings > Skins) times the master volume,
@@ -3042,10 +3042,10 @@ function _lmVideoVol(v) {
 function checkIfPlayerIsInView(b, a) {
     for (var i = 0; i < legendmod.cells.length; i++) {
         if (b != "" && legendmod.cells[i].targetNick == b && !legendmod.cells[i].isPlayerCell && (!a || (a && legendmod.cells[i].spectator))) {
-            return true
+            return true;
         }
     }
-    return false
+    return false;
 }
 
 /** @param {Video} o */
@@ -3055,12 +3055,12 @@ function checkVideos3(o) {
     var own = String($("#skin").val() || '');
     try { own = new URL(application.checkSkinURL(own)).href; } catch (e) { }
     /* the skin preview and the profile box both check the same video: warn once per skin link */
-    var state = /** @type {{ _warned?: string | null }} */ (checkVideos3);
+    var state = /** @type {{ _warned?: string | null }} */ checkVideos3;
     if (state._warned !== own) state._warned = null;
-    var vo = /** @type {HTMLVideoElement} */ (/** @type {unknown} */ (o));
+    var vo = /** @type {HTMLVideoElement} */ /** @type {unknown} */ o;
     if (vo.readyState > 0 && vo.src === own && state._warned !== own) {
 
-        const minutes = parseInt(/** @type {string} */ (/** @type {unknown} */ (vo.duration / 60)), 10);
+        const minutes = parseInt(/** @type {string} */ /** @type {unknown} */ (vo.duration / 60), 10);
         const seconds = vo.duration % 60;
         if (vo.videoWidth > 1080 || minutes > 4) {
             state._warned = own;
@@ -3108,7 +3108,7 @@ if (window.getLatestID != null && window.getLatestconfigVersion != null && windo
         });
         xhr.send();
     } catch (e) {
-        console.log('[CONFIG] Auto-detect failed:', (/** @type {Error} */ (e)).message);
+        console.log('[CONFIG] Auto-detect failed:', /** @type {Error} */ e.message);
     }
 })();
 
@@ -3141,7 +3141,7 @@ function LegendModDeath() {
 window.lastejected = false;
 
 /* Compatibility hook: fallback when engine/autoplay.js (which defines the real calcTarget) is not loaded. */
-function calcTarget() { }
+if (typeof window.calcTarget !== 'function') window.calcTarget = function calcTarget() { };
 
 /* CellTimerTrigger is defined in anti.js — removed empty stub */
 
