@@ -972,6 +972,10 @@
     {
       "source": "developers/i18n/runtime.ts",
       "output": "developers/i18n/runtime.js"
+    },
+    {
+      "source": "developers/bench/pixi-mesh-page.ts",
+      "output": "developers/bench/pixi-mesh-page.js"
     }
   ]
 }

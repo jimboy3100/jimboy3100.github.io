@@ -341,7 +341,8 @@
         "LMexpress/standby-server.js",
         "LMexpress/bots/botcore.js",
         "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.js",
-        "developers/i18n/runtime.js"
+        "developers/i18n/runtime.js",
+        "developers/bench/pixi-mesh-page.js"
       ],
       "inputs": [
         "LMexpress/engine/anti.ts",
@@ -611,7 +612,8 @@
         "LMexpress/standby-server.ts",
         "LMexpress/bots/botcore.ts",
         "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.ts",
-        "developers/i18n/runtime.ts"
+        "developers/i18n/runtime.ts",
+        "developers/bench/pixi-mesh-page.ts"
       ],
       "check": [
         "developers/tools/build-typescript.js",
@@ -651,7 +653,19 @@
         "developers/website/build-hotkey-knowledge.cjs",
         "developers/website/build-public-icons.cjs",
         "developers/website/build-public-versions.cjs",
-        "developers/website/build-setting-knowledge.cjs"
+        "developers/website/build-setting-knowledge.cjs",
+        "developers/audit/audit.js",
+        "developers/audit/deletion-guard.js",
+        "developers/audit/duplicates.js",
+        "developers/audit/inventory.js",
+        "developers/audit/network.js",
+        "developers/audit/perceptual.js",
+        "developers/audit/reachability.js",
+        "developers/audit/references.js",
+        "developers/bench/calibbench.js",
+        "developers/bench/mbframe.js",
+        "developers/bench/netbench.js",
+        "developers/bench/pixi-mesh.js"
       ],
       "inputs": [
         "developers/loader/build.ts",
@@ -690,7 +704,19 @@
         "developers/website/build-hotkey-knowledge.cts",
         "developers/website/build-public-icons.cts",
         "developers/website/build-public-versions.cts",
-        "developers/website/build-setting-knowledge.cts"
+        "developers/website/build-setting-knowledge.cts",
+        "developers/audit/audit.ts",
+        "developers/audit/deletion-guard.ts",
+        "developers/audit/duplicates.ts",
+        "developers/audit/inventory.ts",
+        "developers/audit/network.ts",
+        "developers/audit/perceptual.ts",
+        "developers/audit/reachability.ts",
+        "developers/audit/references.ts",
+        "developers/bench/calibbench.ts",
+        "developers/bench/mbframe.ts",
+        "developers/bench/netbench.ts",
+        "developers/bench/pixi-mesh.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

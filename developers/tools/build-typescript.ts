@@ -158,7 +158,7 @@ function manifest(): SourceRow[] {
     const seen = new Set<string>();
     return data.sources.map((row) => {
         if (!row || typeof row.source !== 'string' || typeof row.output !== 'string' ||
-            !(/^(?:LMexpress|LMmobile|lib|nicks|skins)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.ts$/.test(row.source) || row.source === 'developers/i18n/runtime.ts') ||
+            !(/^(?:LMexpress|LMmobile|lib|nicks|skins)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.ts$/.test(row.source) || row.source === 'developers/i18n/runtime.ts' || row.source === 'developers/bench/pixi-mesh-page.ts') ||
             row.source.endsWith('.d.ts') || row.output !== row.source.replace(/\.ts$/, '.js') ||
             row.output === 'LMexpress/LMexpress.user.js' ||
             seen.has(row.output.toLowerCase())) {
@@ -272,7 +272,7 @@ function checkSourceConfig(rows: SourceRow[]): void {
     for (const source of sourceSet) if (!files.includes(source)) throw new Error('unchecked native source: ' + source);
     for (const out of outputSet) if (files.includes(out)) throw new Error('double-checking generated output: ' + out);
     for (const f of files) {
-        if ((/^\.\.\/(?:LMexpress|LMmobile|lib|nicks|skins)\/.*\.ts$/.test(f) || f === 'i18n/runtime.ts') && !f.endsWith('.d.ts') && !sourceSet.has(f)) {
+        if ((/^\.\.\/(?:LMexpress|LMmobile|lib|nicks|skins)\/.*\.ts$/.test(f) || f === 'i18n/runtime.ts' || f === 'bench/pixi-mesh-page.ts') && !f.endsWith('.d.ts') && !sourceSet.has(f)) {
             throw new Error('native classic source missing from manifest: ' + f);
         }
     }

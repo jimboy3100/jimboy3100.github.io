@@ -32,7 +32,12 @@ const PROJECTS = Object.freeze([
             'tools/packaging/bots-zip.ts', 'tools/packaging/extension-zip.ts',
             'tools/site/editorial-news.ts',
             'website/build-hotkey-knowledge.cts', 'website/build-public-icons.cts',
-            'website/build-public-versions.cts', 'website/build-setting-knowledge.cts'
+            'website/build-public-versions.cts', 'website/build-setting-knowledge.cts',
+            'audit/audit.ts', 'audit/deletion-guard.ts', 'audit/duplicates.ts',
+            'audit/inventory.ts', 'audit/network.ts', 'audit/perceptual.ts',
+            'audit/reachability.ts', 'audit/references.ts',
+            'bench/calibbench.ts', 'bench/mbframe.ts', 'bench/netbench.ts',
+            'bench/pixi-mesh.ts'
         ]),
         extraTracked: Object.freeze([])
     },
