@@ -63,7 +63,8 @@ const FORMAT_ONLY_APPROVED = new Set([
     'LMexpress/engine/quadtree.js',
     'LMexpress/utils/foggy.js',
     'LMexpress/engine/core/boot/lib-guard.js',
-    'LMexpress/engine/core/world/cell-model.js'
+    'LMexpress/engine/core/world/cell-model.js',
+    'LMexpress/engine/core/agar-config/agar-actions.js'
 ]);
 
 function loadCompiler() {

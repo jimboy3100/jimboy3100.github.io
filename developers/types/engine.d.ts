@@ -95,3 +95,23 @@ declare var GM_registerMenuCommand: ((caption: string, fn: () => void, accessKey
 /* utils/legendhelper.js: the theme-aware URL helper (modules/theme/theme-data.js puts it on window;
  * absent before that loads, so its readers check typeof first) */
 declare var lmThemeUrl: (url: string) => string;
+
+/* engine/autoplay.ts globals on window */
+interface Window {
+    autoteammatenicks: unknown[];
+    targetFood: LmCell | null;
+    autoPlay: boolean;
+    _cooldownSplitUntil: number;
+    _cooldownVirusUntil: number;
+    _cooldownBiggerUntil: number;
+    _cooldownSmallerUntil: number;
+    _lmTeamFeedUntil?: number;
+    bestDist: number;
+    DistanceX: number[]; DistanceY: number[]; DistanceName: string[]; DistanceId: CellId[];
+    DangerDistanceX: number[]; DangerDistanceY: number[]; DangerDistanceName: string[];
+    VirusDistanceX: number[]; VirusDistanceY: number[];
+    BadCellsDistanceX: number[]; BadCellsDistanceY: number[]; BadCellsDistanceName: string[];
+    FlagDangerCells: CellId[]; FlagVirusCells: CellId[];
+    SandwichCellCase: 0 | 1 | 2 | 3 | null;
+    teammatenicks: string[];
+}

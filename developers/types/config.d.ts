@@ -211,3 +211,16 @@ interface LmGisPromptNote { isNotDisplayed?: () => boolean; isSkippedMoment?: ()
 /* gapi.auth2: a sign-in error and the GoogleUser currentUser.listen passes (Google's library) */
 interface LmGapiError { error?: string; }
 interface LmGapiUser { getAuthResponse(): { id_token: string }; getBasicProfile(): { getImageUrl(): string }; }
+
+/* engine/core/agar-config/agar-actions.ts contracts on window */
+type LmDailyChallengeItem = { slot: number, type: string, goal: number, progress: number, lowerIsBetter: boolean, rewardCoins: number, rewardDna: number, completed: boolean, claimed: boolean };
+type LmDailyChallengesState = { day: number, secondsLeft: number, receivedAt: number, resetAt: number, challenges: LmDailyChallengeItem[] };
+type LmSoftPurchaseContext = { onTimeout?: (entry: LmSoftPurchaseEntry) => void, onFailure?: (reason: string, entry: LmSoftPurchaseEntry) => void, [key: string]: unknown };
+type LmSoftPurchaseEntry = { purchaseId: string, context: LmSoftPurchaseContext | null, createdAt: number, timeoutId: number | null, tombstoneUntil?: number };
+interface Window {
+    _lmVuePotionDetail: Record<string, { id?: string; name?: unknown; asset?: unknown; skipPrice?: unknown; [key: string]: unknown }>;
+    _lmDailyChallenges: LmDailyChallengesState | null;
+    _lmPendingSoftPurchases: Record<string, LmSoftPurchaseEntry | undefined>;
+    _lmSkinUploadState: { busy: boolean; originalButtonText: string | null };
+    _lmPendingLeagueRequests: Array<{ type: number; at: number; current: () => boolean }>;
+}

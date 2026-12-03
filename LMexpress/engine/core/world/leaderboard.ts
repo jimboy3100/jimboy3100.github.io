@@ -70,7 +70,7 @@
                 } else if (_lmMbRows.length && _lmMbRows.indexOf(temp) >= 0) {
                     html = '<span class=\"me\">';
                 } else {
-                    if (ogarcopythelb.clanTag.length && 0 != window.teammatenicks.includes(this.leaderboard[temp].nick)) {
+                    if (ogarcopythelb.clanTag.length && window.teammatenicks.includes(this.leaderboard[temp].nick)) {
                         html = '<span class=\"teammate\">';
                     } else if (this.leaderboard[temp].isFriend) {
                         html = '<span class=\"teammate\">';

@@ -384,7 +384,8 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
      *     ratio (it swapped the axes: a 16:9 video 2y wide, 3.56y high); off stretches it to the square */
     {
         const vs = src.indexOf('if (vidElement && (vidElement.videoWidth > 0 || vidElement.width > 0)) {');
-        const ve = src.indexOf('} catch (eVidDraw)', vs);
+        const veMatch = vs > 0 ? /\}\s*catch \(eVidDraw\)/.exec(src.slice(vs)) : null;
+        const ve = veMatch ? vs + veMatch.index : -1;
         check('cell-model.js video skin draw found', vs > 0 && ve > vs);
         const drawVid = (on, vw, vh) => {
             const calls = [];

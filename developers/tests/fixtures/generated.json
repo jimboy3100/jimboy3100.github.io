@@ -316,7 +316,9 @@
         "LMexpress/utils/key-event.js",
         "LMexpress/engine/core/boot/lib-guard.js",
         "LMexpress/engine/core/world/cell-model.js",
-        "LMexpress/proto.decoder.js"
+        "LMexpress/proto.decoder.js",
+        "LMexpress/engine/autoplay.js",
+        "LMexpress/engine/core/agar-config/agar-actions.js"
       ],
       "inputs": [
         "LMexpress/engine/anti.ts",
@@ -540,7 +542,9 @@
         "LMexpress/utils/key-event.ts",
         "LMexpress/engine/core/boot/lib-guard.ts",
         "LMexpress/engine/core/world/cell-model.ts",
-        "LMexpress/proto.decoder.ts"
+        "LMexpress/proto.decoder.ts",
+        "LMexpress/engine/autoplay.ts",
+        "LMexpress/engine/core/agar-config/agar-actions.ts"
       ],
       "check": [
         "developers/tools/build-typescript.js",

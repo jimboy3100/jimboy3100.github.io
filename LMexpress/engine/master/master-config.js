@@ -99,6 +99,7 @@ window.EnvConfig.fb_app_id = self.localStorage.getItem("EnvConfig.fb_app_id");
 window.EnvConfig.google_client_id = self.localStorage.getItem("EnvConfig.google_client_id");
 window.EnvConfig.master_url = self.localStorage.getItem("EnvConfig.master_url");
 window.EnvConfig.configVersion = self.localStorage.getItem("EnvConfig.configVersion");
+/* Global script compatibility alias; preserves emitted `var window = this;` under strict lib.dom typing. */
 var window = this;
 window.loggedIn = false;
 if (!(document.URL &&

@@ -824,6 +824,14 @@
     {
       "source": "LMexpress/proto.decoder.ts",
       "output": "LMexpress/proto.decoder.js"
+    },
+    {
+      "source": "LMexpress/engine/autoplay.ts",
+      "output": "LMexpress/engine/autoplay.js"
+    },
+    {
+      "source": "LMexpress/engine/core/agar-config/agar-actions.ts",
+      "output": "LMexpress/engine/core/agar-config/agar-actions.js"
     }
   ]
 }
