@@ -94,6 +94,7 @@ interface LmApplication {
     /* Add Player waits for the user to choose the profile of slot (2..6): the notice, the menu */
     _lmMbAsk(slot: number): void;
     /* the profile chosen for the waiting slot; false: nothing waits */
+    _lmMbAskTargetCurrent(slot: number): boolean;
     _lmMbAskPick(idx: number): boolean;
     /* the wait ends; open: Add Player opens the slot now */
     _lmMbAskEnd(open: boolean): void;

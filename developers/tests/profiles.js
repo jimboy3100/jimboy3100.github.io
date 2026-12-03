@@ -365,7 +365,7 @@ tplIds.forEach(id => {
        * profile is refused; no profile free: a new profile or the default look */
       const flow = (cap, n) => {
         const c = mk(cap, n);
-        const am = ['        _lmMbSlotState(sl) {', '        _lmMbAsk(slot) {', '        _lmMbAskPick(idx) {', '        _lmMbAskEnd(open) {', '        _lmMbAskFirst() {', '        _lmMbStart() {',
+        const am = ['        _lmMbSlotState(sl) {', '        _lmMbAsk(slot) {', '        _lmMbAskTargetCurrent(slot) {', '        _lmMbAskPick(idx) {', '        _lmMbAskEnd(open) {', '        _lmMbAskFirst() {', '        _lmMbStart() {',
           '        mbEnable() {', '        mbAddPlayer() {'].map(blk).join(',\n');
         const ui = vm.runInContext('({' + am + '})', c);
         Object.keys(ui).forEach((k) => { c.application[k] = ui[k]; });
@@ -414,6 +414,31 @@ tplIds.forEach(id => {
       wa.mbAddPlayer(); wa.mbAddPlayer();
       w.lmMbPlayers.reserve();
       check('    ... the slot taken otherwise while it waits: a click is an ordinary one again (P1 takes it)', (wa.selectProfile(4), !wa._lmMbAskSlot && wa.selectedProfile === 4 && w.lmMbPlayers.count() === 3));
+      const stale = flow(6, 12), sa = stale.application;
+      const oldP2 = sa.mbAddPlayer();
+      sa.mbAddPlayer();
+      stale.lmMbRemoveUnit(oldP2, 'removed');
+      const oldSlots = J(sa.mbSlots), oldProfile = sa.selectedProfile;
+      sa.selectProfile(5);
+      check('stale P3 request after removal of P2 does not open or assign another player',
+        stale.lmMbPlayers.count() === 1 && !sa._lmMbAskSlot &&
+        J(sa.mbSlots) === oldSlots && sa.selectedProfile === oldProfile);
+      const deliberate = sa.mbAddPlayer();
+      check('deliberate Add after cancellation reuses P2', !!deliberate && deliberate.slotId === 2);
+      const capped = flow(6, 12), ca = capped.application;
+      ca.mbAddPlayer(); ca.mbAddPlayer();
+      capped.defaultmapsettings.multiboxAmount = 2;
+      const cappedSlots = J(ca.mbSlots);
+      ca.selectProfile(5);
+      check('capacity reduction cancels pending P3 before profile assignment',
+        capped.lmMbPlayers.count() === 2 && !ca._lmMbAskSlot && J(ca.mbSlots) === cappedSlots);
+      const plainStale = flow(6, 2), psa = plainStale.application;
+      const plainOldP2 = psa.mbAddPlayer();
+      psa.mbAddPlayer();
+      plainStale.lmMbRemoveUnit(plainOldP2, 'removed');
+      plainStale.clicks['click.lmMbAsk'].call({ className: 'btn lm-mb-ask-plain' });
+      check('stale Default look does not open P2 or carry a pending plain slot',
+        plainStale.lmMbPlayers.count() === 1 && !psa._lmMbAskSlot && !psa._lmMbPlain);
       /* no profile free (two profiles for P1 / P2): the notice offers the default look or a new profile */
       const z = flow(6, 2), za = z.application;
       za.mbAddPlayer();

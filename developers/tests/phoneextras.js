@@ -449,7 +449,7 @@ check('no multibox: a death stops it as before', stops === 4, stops);
   const mbc = { defaultSettings: null };
   vm.runInNewContext(main.slice(main.indexOf('var LM_MB_RING_DEFAULT_COLORS'), main.indexOf('var LM_MB_RING_SIZE')) + '; this.f = lmMbSlotColor;', mbc);
   mctx.lmMbSlotColor = mbc.f;
-  mctx.lmMbUnitValid = (p) => !!(p && p.alive !== false && (!p.socket || p.socket.readyState === 1));
+  mctx.lmMbUnitValid = (p) => !!(p && p !== mctx.legendmod && p.player === true && !p._lmRemoved && (!p.slotId || (mctx.lmMbPlayers && mctx.lmMbPlayers.get(p.slotId) === p)));
   mctx.lmMbPendingUnit = () => {
     const r = mctx.lmMbPlayers;
     if (!r || typeof r.pending !== 'function') return null;
@@ -527,13 +527,25 @@ check('no multibox: a death stops it as before', stops === 4, stops);
   bMb.style.display = '';
   mctx._mb.syncMbManageBtn();
   check('reserved-only slot: P1 trigger visible, drawer fallback activates on hidden custom trigger',
-    bMb.hidden === false && bMb.dataset.pending === '' && mctx._mb.mbAttachedCount() === 1 &&
+    bMb.hidden === false && bMb.dataset.pending === '' && bMb.dataset.connecting === '' && mctx._mb.mbAttachedCount() === 1 &&
     mctx._manageBtn.hidden === true && mctx._manageBtn.getAttribute('aria-label') === 'misc.mobile.mbManageEnable' && fallbackVisible,
     bMb.hidden + '/' + bMb.dataset.pending + '/' + mctx._mb.mbAttachedCount() + '/' + fallbackVisible);
   setReg([[1, u1], [2, u2]], 1, u2);
   check('attached pending slot marks trigger data-pending=2 and shows roster manage control',
     bMb.hidden === false && bMb.dataset.pending === '2' &&
     mctx._manageBtn.hidden === false && mctx._manageBtn.getAttribute('aria-label') === 'misc.mobile.mbManageRoster');
+
+  // Connecting is not pending focus; the primary face remains authoritative.
+  const connectingP2 = makeSlot(2, { pending: true, alive: false });
+  setReg([[1, u1], [2, connectingP2]], 1);
+  check('attached connecting P2 without pending focus has independent connecting cue',
+    bMb.dataset.connecting === '2' && bMb.dataset.pending === '' && face.textContent === 'P1' &&
+    bMb.getAttribute('aria-label').includes('game1.hud.mbConnecting'));
+  setReg([[1, u1], [2, u2]], 1);
+  check('connection cue clears when P2 becomes alive', bMb.dataset.connecting === '' && face.textContent === 'P1');
+  setReg([[1, u1], [2, connectingP2]], 1);
+  setReg([[1, u1]], 1);
+  check('connection cue clears when connecting P2 is removed', bMb.dataset.connecting === '' && bMb.dataset.pending === '');
 
   // Legacy fallback when lmMbPlayers absent
   mctx.lmMbPlayers = null;

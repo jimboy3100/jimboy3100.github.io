@@ -342,8 +342,8 @@
         '#lm-mb-mobile[hidden],#lm-mb-mobile-picker[hidden],#lm-mb-mobile-picker>button[hidden]{display:none!important}' +
         '#lm-mb-mobile .lm-mb-mobile-face{display:grid;place-items:center;width:32px;height:32px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--lm-mb-slot,#01d9cc);background:rgba(0,36,62,.62);background:color-mix(in srgb,var(--lm-pc,#00243e) 62%,transparent);color:var(--lm-mb-slot,#01d9cc);font-size:13px;font-weight:700;line-height:1;pointer-events:none;position:relative;transition:transform .1s,background .15s}' +
         '#lm-mb-mobile.p .lm-mb-mobile-face{transform:scale(.9);background:var(--lm-pc,#00243e)}' +
-        '#lm-mb-mobile[data-pending]:not([data-pending=""]) .lm-mb-mobile-face{border-style:dashed}' +
-        '#lm-mb-mobile[data-pending]:not([data-pending=""]) .lm-mb-mobile-face::after{content:"";position:absolute;width:7px;height:7px;right:-1px;top:-1px;border-radius:50%;background:#efc65a;border:1px solid var(--lm-pc,#00243e)}' +
+        '#lm-mb-mobile[data-pending]:not([data-pending=""]) .lm-mb-mobile-face,#lm-mb-mobile[data-connecting]:not([data-connecting=""]) .lm-mb-mobile-face{border-style:dashed}' +
+        '#lm-mb-mobile[data-pending]:not([data-pending=""]) .lm-mb-mobile-face::after,#lm-mb-mobile[data-connecting]:not([data-connecting=""]) .lm-mb-mobile-face::after{content:"";position:absolute;width:7px;height:7px;right:-1px;top:-1px;border-radius:50%;background:#efc65a;border:1px solid var(--lm-pc,#00243e)}' +
         '.lm-ed-slot #lm-mb-mobile{position:relative!important;left:auto!important;top:auto!important}' +
         '#lm-mb-mobile-picker{position:fixed;z-index:100001;display:grid;gap:8px;padding:6px;box-sizing:border-box;background:rgba(0,36,62,.95);background:color-mix(in srgb,var(--lm-pc,#00243e) 95%,transparent);border:1px solid var(--lm-mc,#01d9cc);border-radius:9px;pointer-events:auto;touch-action:none}' +
         '.lm-mb-mobile-chip{position:relative;width:44px;height:44px;padding:0;display:grid;place-items:center;border:1.5px solid var(--lm-mb-slot,#01d9cc);border-radius:7px;background:rgba(255,255,255,.06);color:var(--lm-mb-slot,#01d9cc);font:700 13px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);touch-action:none;-webkit-user-select:none;user-select:none}' +
@@ -995,6 +995,13 @@
         function mbPendingSlot(): number {
             var p = typeof window.lmMbPendingUnit === 'function' ? window.lmMbPendingUnit() : null;
             return p && p.slotId >= 2 && mbPlayer(p.slotId) === p ? p.slotId : 0;
+        }
+        function mbConnectingSlot(): number {
+            for (let slot = 2; slot <= 6; slot++) {
+                const player = mbPlayer(slot);
+                if (player && mbStatus(player) === 'connecting') return slot;
+            }
+            return 0;
         }
         /** @param {number} s @returns {string} */
         function mbColour(s: number): string {
@@ -1725,6 +1732,7 @@
         function syncMbIndicator() {
             if (!bMb || !mbFace) { syncMbManageBtn(); return; }
             var n = mbAttachedCount(), s = mbPlayerNo(), p = mbPendingSlot();
+            const connecting = mbConnectingSlot();
             var col = mbColour(s), label = n > 1 ? 'P' + s : '\u21C4';
             var ed = mbEditorOpen();
             var show = ed || (!mbPractising() && !replayBarShown() && !window._lmEvReplayOn);
@@ -1733,7 +1741,7 @@
             var op = bMb.parentNode === document.body ? mbOpacity() : '';
             var inBody = bMb.parentNode === document.body ? 1 : 0;
             var inDrawer = typeof drawer !== 'undefined' && drawer && bMb.parentNode === drawer ? 1 : 0;
-            var sig = [label, col, p, show ? 1 : 0, ed ? 1 : 0, fs, op, inBody].join('|');
+            var sig = [label, col, p, connecting, show ? 1 : 0, ed ? 1 : 0, fs, op, inBody].join('|');
             if (sig !== mbSig) {
                 mbSig = sig;
                 if (mbFace.textContent !== label) mbFace.textContent = label;
@@ -1741,10 +1749,13 @@
                 mbFace.style.height = fs === 32 ? '' : fs + 'px';
                 bMb.style.setProperty('--lm-mb-slot', col);
                 bMb.dataset.pending = p ? String(p) : '';
+                bMb.dataset.connecting = connecting ? String(connecting) : '';
                 bMb.hidden = !show;
-                bMb.setAttribute('aria-label', n > 1
+                const description = n > 1
                     ? T('misc.mobile.mbControlled', [label]) + (p ? ', ' + T('misc.mobile.mbPending', [p]) : '')
-                    : T('misc.mobile.mbEnableAction'));
+                    : T('misc.mobile.mbEnableAction');
+                bMb.setAttribute('aria-label', description +
+                    (connecting && connecting !== p ? ', P' + connecting + ' ' + T('game1.hud.mbConnecting') : ''));
             }
             syncMbManageBtn();
             var manageVis = bMbManage && !bMbManage.hidden ? 1 : 0;

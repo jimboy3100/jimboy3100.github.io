@@ -412,6 +412,10 @@
                 $(document).off('click.lmMbAsk').on('click.lmMbAsk', '.lm-mb-ask-new, .lm-mb-ask-plain', /** @this {HTMLElement} */ function (this: HTMLElement) {
                     var sl = app._lmMbAskSlot, m = profiles.length;
                     if (!sl) return;
+                    if (!app._lmMbAskTargetCurrent(sl)) {
+                        app._lmMbAskEnd(false);
+                        return;
+                    }
                     if (/lm-mb-ask-plain/.test(this.className)) {
                         /* the default look chosen for this slot: Add Player opens it without a profile */
                         app._lmMbPlain = sl;
@@ -442,6 +446,15 @@
                 }
             });
         },
+        _lmMbAskTargetCurrent(slot: number): boolean {
+            if (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers ||
+                lmMbPlayers.count() >= lmMbCapacity()) return false;
+            for (let sl = 2; sl <= LM_MB_MAX_PLAYERS; sl++) {
+                if (!lmMbPlayers.slots[sl] && !lmMbPlayers.reserved[sl])
+                    return sl === slot;
+            }
+            return false;
+        },
         /* the profile idx chosen for the slot Add Player waits for (_lmMbAsk): given to it
          * (assignMbSlot) and the player opened. Never another playing player's profile: refused
          * with a notice, the wait goes on. A profile kept for a slot that does not play moves (that
@@ -452,6 +465,10 @@
             if (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.get(slot) || (lmMbPlayers.reserved && lmMbPlayers.reserved[slot])) {
                 this._lmMbAskEnd(false);
                 return false;
+            }
+            if (!this._lmMbAskTargetCurrent(slot)) {
+                this._lmMbAskEnd(false);
+                return true;
             }
             for (k = 1; k <= Math.max(1, s.length); k++) {
                 if (k === slot || (k === 1 ? this.selectedProfile : s[k - 1]) !== idx || !this._lmMbSlotState(k)) continue;
