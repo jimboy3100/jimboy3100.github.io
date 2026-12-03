@@ -40,18 +40,18 @@ vm.createContext(ctx);
 vm.runInContext(cutIn(mob, "var PREF_KEY = 'lm-mobile-prefs';", '        function savePrefs', 'LMmobile.js'), ctx);
 const P = () => vm.runInContext('prefs', ctx);
 check('defaults: tap vibration off, Free spectate button off, joystick opacity 100 %, no dead zone pref',
-  P().tapHaptic === false && P().freeSpecBtn === false && P().jsOpacity === 1 && !('joystickDeadZone' in P()) && P().mbVisibility === 'auto' && P().mbMode === 'auto', JSON.stringify(P()));
+  P().tapHaptic === false && P().freeSpecBtn === false && P().jsOpacity === 1 && !('joystickDeadZone' in P()) && !('mbVisibility' in P()) && P().mbMode === 'auto', JSON.stringify(P()));
 store.set('lm-mobile-prefs', JSON.stringify({ tapHaptic: true, freeSpecBtn: 1, jsOpacity: '0.45', joystickDeadZone: 30, mbButton: true }));
 vm.runInContext('readPrefs()', ctx);
-check('saved values are read again (tapHaptic, freeSpecBtn, jsOpacity 0.45); legacy mbButton:true migrates to always; a saved dead zone is skipped',
-  P().tapHaptic === true && P().freeSpecBtn === true && P().jsOpacity === 0.45 && P().mbVisibility === 'always' && !('joystickDeadZone' in P()), JSON.stringify(P()));
-store.set('lm-mobile-prefs', JSON.stringify({ jsOpacity: 0.05, mbButton: false, mbMode: 'hold' }));
+check('saved values are read again (tapHaptic, freeSpecBtn, jsOpacity 0.45); legacy mbButton ignored; a saved dead zone is skipped',
+  P().tapHaptic === true && P().freeSpecBtn === true && P().jsOpacity === 0.45 && !('mbVisibility' in P()) && !('joystickDeadZone' in P()), JSON.stringify(P()));
+store.set('lm-mobile-prefs', JSON.stringify({ jsOpacity: 0.05, mbButton: false, mbVisibility: 'hidden', mbMode: 'hold' }));
 vm.runInContext('readPrefs()', ctx);
-check('joystick opacity kept within slider (20 %); legacy mbButton:false migrates to hidden; mbMode preserved',
-  P().jsOpacity === 0.2 && P().tapHaptic === false && P().mbVisibility === 'hidden' && P().mbMode === 'hold', JSON.stringify(P()));
+check('joystick opacity kept within slider (20 %); legacy mbVisibility/mbButton ignored; mbMode preserved',
+  P().jsOpacity === 0.2 && P().tapHaptic === false && !('mbVisibility' in P()) && P().mbMode === 'hold', JSON.stringify(P()));
 store.set('lm-mobile-prefs', JSON.stringify({ mbButton: false, mbVisibility: 'always', mbMode: 'instant' }));
 vm.runInContext('readPrefs()', ctx);
-check('explicit mbVisibility overrides legacy mbButton', P().mbVisibility === 'always' && P().mbMode === 'instant', JSON.stringify(P()));
+check('mbMode updated cleanly without restoring removed mbVisibility', !('mbVisibility' in P()) && P().mbMode === 'instant', JSON.stringify(P()));
 check('the joystick always ignores the first 8 px (no slider)', /if \(rawD < 8\)\s+return\b/.test(mob) && mob.indexOf("id=\"lm-dz\"") < 0);
 check('Split and Feed vibrate 10 ms with the option on', (mob.match(/if \(prefs\.tapHaptic\)\s+vibrate\(10\);/g) || []).length === 2);
 
@@ -241,7 +241,7 @@ check('no multibox: a death stops it as before', stops === 4, stops);
       displayStats() { },
       mbEnable() { this.multiboxSwapped.push('enable'); }
     },
-    prefs: { mbVisibility: 'auto', mbMode: 'auto', btnOpacity: 0.72, btnScale: 1, tapHaptic: false },
+    prefs: { mbMode: 'auto', btnOpacity: 0.72, btnScale: 1, tapHaptic: false },
     T(k) { return k; },
     tById(list, id) {
       for (let i = 0; i < (list ? list.length : 0); i++) if (list[i].identifier === id) return list[i];
@@ -250,7 +250,8 @@ check('no multibox: a death stops it as before', stops === 4, stops);
     isMenuVisible() { return !!mctx._menu; },
     replayBarShown() { return !!mctx._replay; },
     chatOn: false,
-    leftOpacity: 0.55,
+    leftOpacity() { return '0.55'; },
+    _fadeTimer: null,
     rootL: { style: { opacity: '1' } },
     swStart: null,
     swFiredAt: 0,
@@ -420,6 +421,7 @@ check('no multibox: a death stops it as before', stops === 4, stops);
   mctx.document = {
     body: makeEl('body'),
     documentElement: makeEl('html'),
+    createElement: (tag) => makeEl(tag),
     getElementById() { return null; },
     addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
     removeEventListener(type, fn) {
@@ -432,6 +434,8 @@ check('no multibox: a death stops it as before', stops === 4, stops);
   };
   mctx.sp.classList = makeClassList();
   mctx.mk = (tag) => makeEl(tag);
+  mctx.drawer = makeEl('div');
+  mctx.drawerInsert = (el) => mctx.drawer.appendChild(el);
   mctx.getComputedStyle = (el) => Object.assign({ getPropertyValue() { return '0px'; } }, (el && el._computedStyle) || {});
   mctx.bEd = makeEl('button', { left: 780, top: 8, width: 32, height: 32, right: 812, bottom: 40 });
   mctx.joyZone = { l: 20, t: 200, r: 160, b: 340 };
@@ -440,7 +444,7 @@ check('no multibox: a death stops it as before', stops === 4, stops);
   mctx.bDbl = makeEl('button', { left: 660, top: 260, width: 44, height: 44, right: 704, bottom: 304 });
   mctx.b16 = makeEl('button', { left: 716, top: 260, width: 44, height: 44, right: 760, bottom: 304 });
   mctx.bCfg = makeEl('div', { left: 60, top: 340, width: 40, height: 40, right: 100, bottom: 380 });
-  mctx._manageBtn = makeEl('button');
+  mctx._manageBtn = null;
 
   const mbc = { defaultSettings: null };
   vm.runInNewContext(main.slice(main.indexOf('var LM_MB_RING_DEFAULT_COLORS'), main.indexOf('var LM_MB_RING_SIZE')) + '; this.f = lmMbSlotColor;', mbc);
@@ -458,9 +462,10 @@ check('no multibox: a death stops it as before', stops === 4, stops);
   };
 
   vm.createContext(mctx);
-  vm.runInContext(mbSrc + '\nbuildMbButton(); this._mb = { bMb: () => bMb, mbFace: () => mbFace, mbPanel: () => mbPanel, syncMbIndicator, syncMbManageBtn, mbPlaceTrigger, mbPlayerNo, mbAttachedCount, mbCancel, mbElVisible, mbTriggerVisible, mbManageAction, mbOpenSelector, mbSession, mbOverlaps, mbPickerGeometryValid };', mctx);
+  vm.runInContext(mbSrc + '\nbuildMbButton(); this._mb = { bMb: () => bMb, bMbManage: () => bMbManage, mbFace: () => mbFace, mbPanel: () => mbPanel, syncMbIndicator, syncMbManageBtn, mbPlaceTrigger, mbPlayerNo, mbAttachedCount, mbCancel, mbElVisible, mbTriggerVisible, mbManageAction, mbGameplayContext, mbOpenSelector, mbSession, mbOverlaps, mbPickerGeometryValid };', mctx);
 
   const bMb = mctx._mb.bMb();
+  mctx._manageBtn = mctx._mb.bMbManage();
   const face = mctx._mb.mbFace();
   const isClosed = () => { const p = mctx._mb.mbPanel(); return !p || p.hidden === true; };
   const makeSlot = (slot, opts) => Object.assign({
@@ -513,15 +518,22 @@ check('no multibox: a death stops it as before', stops === 4, stops);
   check('slots: P4 picks up updated theme colour (#abc -> #aabbcc)',
     face.textContent === 'P4' && bMb.style.getPropertyValue('--lm-mb-slot') === '#aabbcc');
 
-  // Reserved-only connecting slot does not count as attached player in auto visibility
+  // Reserved-only connecting slot does not count as attached player; P1 trigger stays visible while drawer manage hides
   const uRes = makeSlot(2, { player: false, pending: true });
   setReg([[1, u1], [2, uRes]], 1);
-  check('reserved-only slot: hidden in auto visibility and gear action offers enable',
-    bMb.hidden === true && bMb.dataset.pending === '' && mctx._mb.mbAttachedCount() === 1 && mctx._manageBtn.textContent === 'misc.mobile.mbManageEnable',
-    bMb.hidden + '/' + bMb.dataset.pending + '/' + mctx._mb.mbAttachedCount());
+  bMb.style.display = 'none';
+  mctx._mb.syncMbManageBtn();
+  const fallbackVisible = mctx._manageBtn.hidden === false && mctx._manageBtn.getAttribute('aria-label') === 'misc.mobile.mbManageEnable';
+  bMb.style.display = '';
+  mctx._mb.syncMbManageBtn();
+  check('reserved-only slot: P1 trigger visible, drawer fallback activates on hidden custom trigger',
+    bMb.hidden === false && bMb.dataset.pending === '' && mctx._mb.mbAttachedCount() === 1 &&
+    mctx._manageBtn.hidden === true && mctx._manageBtn.getAttribute('aria-label') === 'misc.mobile.mbManageEnable' && fallbackVisible,
+    bMb.hidden + '/' + bMb.dataset.pending + '/' + mctx._mb.mbAttachedCount() + '/' + fallbackVisible);
   setReg([[1, u1], [2, u2]], 1, u2);
-  check('attached pending slot marks trigger data-pending=2',
-    bMb.hidden === false && bMb.dataset.pending === '2' && mctx._manageBtn.textContent === 'misc.mobile.mbManageRoster');
+  check('attached pending slot marks trigger data-pending=2 and shows roster manage control',
+    bMb.hidden === false && bMb.dataset.pending === '2' &&
+    mctx._manageBtn.hidden === false && mctx._manageBtn.getAttribute('aria-label') === 'misc.mobile.mbManageRoster');
 
   // Legacy fallback when lmMbPlayers absent
   mctx.lmMbPlayers = null;
@@ -531,14 +543,20 @@ check('no multibox: a death stops it as before', stops === 4, stops);
   mctx._mb.syncMbIndicator();
   check('legacy fallback: second living unit with Full Map spectator is P3', mctx._mb.mbPlayerNo() === 3 && face.textContent === 'P3');
 
-  // Visibility modes, Practice & Replay gating
-  mctx.prefs.mbVisibility = 'always';
+  // Single-player default visibility & M25 legacy hold-mode first-activation; Practice & Replay gating
   setReg([[1, u1]], 1);
-  check('mbVisibility=always shows trigger in single-player', bMb.hidden === false && mctx._manageBtn.textContent === 'misc.mobile.mbManageEnable');
-  mctx.prefs.mbVisibility = 'hidden';
-  setReg([[1, u1], [2, u2]], 1);
-  check('mbVisibility=hidden hides trigger in multibox', bMb.hidden === true && mctx._manageBtn.textContent === 'misc.mobile.mbManageRoster');
-  mctx.prefs.mbVisibility = 'auto';
+  mctx.prefs.mbMode = 'hold';
+  mctx.application.multiboxSwapped = [];
+  const tHold1 = { identifier: 701, clientX: 20, clientY: 20 };
+  fire(bMb, 'touchstart', { changedTouches: [tHold1] });
+  tick(350);
+  fire(bMb, 'touchend', { changedTouches: [tHold1] });
+  fire(bMb, 'click', { detail: 1 });
+  const p1HoldActivated = !bMb.hidden && mctx.application.multiboxSwapped.join() === 'enable' && isClosed();
+  mctx.prefs.mbMode = 'auto';
+  mctx._mb.mbCancel();
+  check('P1-only trigger visible by default and legacy mbMode=hold activates once on first touch',
+    p1HoldActivated, JSON.stringify({ hidden: bMb.hidden, swapped: mctx.application.multiboxSwapped }));
   mctx.LMPractice.on = true;
   mctx.application.multiboxSwapped = [];
   setReg([[1, u1], [2, u2]], 1);
@@ -661,8 +679,7 @@ check('no multibox: a death stops it as before', stops === 4, stops);
 
   // #79 utility-row drawer fallback when floating space is blocked, and return when space opens
   setReg([[1, u1], [2, u2]], 1);
-  mctx.drawer = makeEl('div');
-  mctx.drawerInsert = (el2) => mctx.drawer.appendChild(el2);
+  const prevDrawer = mctx.drawer, prevDrawerInsert = mctx.drawerInsert;
   let layoutRefreshes = 0;
   mctx.layoutRefresh = () => { layoutRefreshes++; };
   const prevJoyZone = mctx.joyZone;
@@ -672,7 +689,7 @@ check('no multibox: a death stops it as before', stops === 4, stops);
   mctx.joyZone = prevJoyZone;
   mctx._mb.mbPlaceTrigger();
   const backFloating = bMb.parentNode === mctx.document.body && bMb.style.position === 'fixed' && bMb.style.visibility === 'visible';
-  mctx.drawer = undefined; mctx.drawerInsert = undefined; mctx.layoutRefresh = undefined;
+  mctx.drawer = prevDrawer; mctx.drawerInsert = prevDrawerInsert; mctx.layoutRefresh = undefined;
   check('#79 mbPlaceTrigger falls back into utility drawer when space is blocked and restores floating placement when free',
     inDrawerFallback && backFloating && layoutRefreshes >= 2,
     JSON.stringify({ inDrawerFallback, backFloating, layoutRefreshes }));
@@ -690,8 +707,10 @@ check('no multibox: a death stops it as before', stops === 4, stops);
       rootL: { style: { opacity: '' } },
       leftOpacity: () => '0.55',
       setSettingsOpen(open) { spEl.classList.toggle('on', !!open); sctx.rootL.style.opacity = sctx.leftOpacity(); },
-      prefs: { mbVisibility: 'auto' },
+      prefs: { mbMode: 'auto' },
       mbAttachedCount: () => 2,
+      mbGameplayContext: () => true,
+      mbCancel() { },
       syncMbIndicator() { },
       defaultmapsettings: { showStats: true },
       application: { displayStats() { } },
@@ -1012,24 +1031,27 @@ check('no multibox: a death stops it as before', stops === 4, stops);
       const gearCancelledHold = mctx.sp.classList.contains('on') && isClosed() && mctx.application.multiboxSwapped.length === 0;
       mctx.sp.classList.remove('on');
 
-      // mbManageAction while menu is visible with 1 player ("Enable multibox") calls mbEnable()
+      // Relocated drawer manage button activates in gameplay (including hidden-trigger fallback) and rejects menu/settings/editor/practice/replay
       setReg([[1, u1]], 1);
-      mctx._menu = true;
       mctx.application.multiboxSwapped = [];
-      mctx._mb.mbManageAction();
-      const menuEnableWorks = mctx.application.multiboxSwapped.join() === 'enable';
-      mctx._menu = false;
+      bMb.style.display = 'none';
+      mctx._mb.syncMbManageBtn();
+      fire(mctx._manageBtn, 'click', {});
+      const gameplayFallbackWorks = !mctx._manageBtn.hidden && mctx.application.multiboxSwapped.join() === 'enable';
+      bMb.style.display = '';
+      mctx._mb.syncMbManageBtn();
 
-      // Still refused when page hidden, Control Editor open, Practice active, or Replay active
       const refused = [];
       mctx.application.multiboxSwapped = [];
+      mctx._menu = true; fire(mctx._manageBtn, 'click', {}); refused.push(mctx.application.multiboxSwapped.length === 0); mctx._menu = false;
+      mctx.sp.classList.add('on'); mctx._mb.mbManageAction(); refused.push(mctx.application.multiboxSwapped.length === 0); mctx.sp.classList.remove('on');
       mctx.document.hidden = true; mctx._mb.mbManageAction(); refused.push(mctx.application.multiboxSwapped.length === 0); mctx.document.hidden = false;
       mctx.document.body.classList.add('lm-ed-on'); mctx._mb.mbManageAction(); refused.push(mctx.application.multiboxSwapped.length === 0); mctx.document.body.classList.remove('lm-ed-on');
       mctx.LMPractice.on = true; mctx._mb.mbManageAction(); refused.push(mctx.application.multiboxSwapped.length === 0); mctx.LMPractice.on = false;
       mctx._replay = true; mctx._mb.mbManageAction(); refused.push(mctx.application.multiboxSwapped.length === 0); mctx._replay = false;
-      check('#79 gear button cancels active hold; #lm-mb-manage works in main menu while refusing hidden/editor/practice/replay',
-        gearCancelledHold && menuEnableWorks && refused.every(Boolean),
-        JSON.stringify({ gearCancelledHold, menuEnableWorks, refused }));
+      check('#79/#111 gear button cancels active hold; relocated #lm-mb-manage works in gameplay fallback while refusing menu/settings/hidden/editor/practice/replay',
+        gearCancelledHold && gameplayFallbackWorks && refused.every(Boolean),
+        JSON.stringify({ gearCancelledHold, gameplayFallbackWorks, refused }));
     }
 
     // #79 layout signature stability on P1<->P2 swap
@@ -1044,9 +1066,8 @@ check('no multibox: a death stops it as before', stops === 4, stops);
       check('#79 mbLayoutSig stability keeps trigger placement untouched across P1<->P2 swaps', p2Label && p1Label);
     }
 
-    // #79 mbVisibility='always' roster shrinkage abort
+    // #79/#111 default-visible roster shrinkage abort
     {
-      mctx.prefs.mbVisibility = 'always';
       mctx.prefs.mbMode = 'hold';
       setReg([[1, u1], [2, u2]], 1);
       mctx.application.multiboxSwapped = [];
@@ -1070,12 +1091,13 @@ check('no multibox: a death stops it as before', stops === 4, stops);
 
       // 1 player hold does not open picker
       setReg([[1, u1]], 1);
+      mctx.application.multiboxSwapped = [];
       fire(bMb, 'touchstart', { changedTouches: [Object.assign({ identifier: 622 }, bPt())] });
       tick(350);
       const singleNoPicker = !bMb.hidden && isClosed();
       fire(bMb, 'touchend', { changedTouches: [Object.assign({ identifier: 622 }, bPt())] });
-      mctx.prefs.mbVisibility = 'auto'; mctx.prefs.mbMode = 'auto';
-      check('#79 mbVisibility=always aborts hold/open picker cleanly on roster shrinkage',
+      mctx.prefs.mbMode = 'auto';
+      check('#79/#111 default-visible trigger aborts hold/open picker cleanly on roster shrinkage',
         shrinkHoldAborted && shrinkOpenAborted && singleNoPicker,
         JSON.stringify({ shrinkHoldAborted, shrinkOpenAborted, singleNoPicker }));
     }

@@ -183,9 +183,9 @@
             '#lm-sp label span.lm-t{color:inherit;font-weight:inherit;min-width:0;overflow-wrap:anywhere}' +
             '#lm-sp input[type=range]{-webkit-appearance:none;width:100%;height:4px;' +
             'background:rgba(1,217,204,.25);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 25%,transparent);border-radius:2px;outline:none;margin-top:4px}' +
-            '#lm-sp #lm-ed-open,#lm-sp #lm-mb-manage{min-height:40px;border-radius:var(--lm-radius,6px);border:1.5px solid rgba(1,217,204,.55);border:1.5px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 55%,transparent);' +
+            '#lm-sp #lm-ed-open{min-height:40px;border-radius:var(--lm-radius,6px);border:1.5px solid rgba(1,217,204,.55);border:1.5px solid color-mix(in srgb,var(--lm-mc,#01d9cc) 55%,transparent);' +
             'background:rgba(1,217,204,.16);background:color-mix(in srgb,var(--lm-mc,#01d9cc) 16%,transparent);color:#fff;font:700 12px/1 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);cursor:pointer}' +
-            '#lm-sp #lm-mb-manage{min-height:44px}' +
+            '#lm-mb-manage[hidden]{display:none!important}' +
             '#lm-sp select{background:rgba(0,24,44,.9);color:#fff;border:1px solid rgba(1,217,204,.4);border-radius:4px;font:600 11px/1.2 var(--lm-hud-font,Ubuntu\,Roboto\,sans-serif);min-width:0;flex:0 1 110px;max-width:48%;padding:2px 4px}' +
             '#lm-sp input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;' +
             'width:18px;height:18px;border-radius:50%;background:var(--lm-mc,#01d9cc);cursor:pointer;' +
@@ -553,7 +553,7 @@
          * ═══════════════════════════════════════════════════════ */
         var PREF_KEY = 'lm-mobile-prefs';
         /** @type {LmMobilePrefs} */
-        var prefs = { jsSensitivity: 300, btnOpacity: 0.65, btnScale: 1.0, hudFade: 0.35, targetMode: false, swipeSplit: false, muteVibration: false, tapHaptic: false, quickCmds: false, mbVisibility: 'auto', mbMode: 'auto', stopOnRelease: false, pingBtn: false, fixedJoystick: false, lbCompact: false, jsResponseCurve: 'linear', zoomBtns: false, freeSpecBtn: false, jsSize: 1, jsOpacity: 1, respawnBtn: false };
+        var prefs = { jsSensitivity: 300, btnOpacity: 0.65, btnScale: 1.0, hudFade: 0.35, targetMode: false, swipeSplit: false, muteVibration: false, tapHaptic: false, quickCmds: false, mbMode: 'auto', stopOnRelease: false, pingBtn: false, fixedJoystick: false, lbCompact: false, jsResponseCurve: 'linear', zoomBtns: false, freeSpecBtn: false, jsSize: 1, jsOpacity: 1, respawnBtn: false };
         /* removed option (a saved value is skipped): the joystick dead zone (always 8 px) */
         /* the built-in values; readPrefs() starts from them, so a key missing in storage (a
          * removed or older store) falls back to its default */
@@ -591,10 +591,6 @@
                         prefs.tapHaptic = !!saved.tapHaptic;
                     if (saved.quickCmds !== undefined)
                         prefs.quickCmds = !!saved.quickCmds;
-                    if (typeof saved.mbVisibility === 'string' && /^(auto|always|hidden)$/.test(saved.mbVisibility))
-                        prefs.mbVisibility = saved.mbVisibility;
-                    else if (typeof saved.mbButton === 'boolean')
-                        prefs.mbVisibility = saved.mbButton ? 'always' : 'hidden';
                     if (typeof saved.mbMode === 'string' && /^(auto|instant|hold)$/.test(saved.mbMode))
                         prefs.mbMode = saved.mbMode;
                     if (saved.stopOnRelease !== undefined)
@@ -679,17 +675,6 @@
                 '<label><input type="checkbox" id="lm-stoprel"' + (prefs.stopOnRelease ? ' checked' : '') + '> ' + tx('misc.mobile.stopRelease', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-taphap"' + (prefs.tapHaptic ? ' checked' : '') + '> ' + tx('misc.mobile.tapHaptic', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-qcmd"' + (prefs.quickCmds ? ' checked' : '') + '> ' + tx('misc.mobile.quickChat', 'lm-t') + '</label>' +
-                '<label>' + tx('misc.mobile.mbVisibility', 'lm-t') + ' <select id="lm-mbvis">' +
-                '<option value="auto"' + (prefs.mbVisibility === 'auto' ? ' selected' : '') + '>' + T('misc.mobile.mbVisAuto') + '</option>' +
-                '<option value="always"' + (prefs.mbVisibility === 'always' ? ' selected' : '') + '>' + T('misc.mobile.mbVisAlways') + '</option>' +
-                '<option value="hidden"' + (prefs.mbVisibility === 'hidden' ? ' selected' : '') + '>' + T('misc.mobile.mbVisHidden') + '</option>' +
-                '</select></label>' +
-                '<label>' + tx('misc.mobile.mbMode', 'lm-t') + ' <select id="lm-mbmode">' +
-                '<option value="auto"' + (prefs.mbMode === 'auto' ? ' selected' : '') + '>' + T('misc.mobile.mbModeAuto') + '</option>' +
-                '<option value="instant"' + (prefs.mbMode === 'instant' ? ' selected' : '') + '>' + T('misc.mobile.mbModeInstant') + '</option>' +
-                '<option value="hold"' + (prefs.mbMode === 'hold' ? ' selected' : '') + '>' + T('misc.mobile.mbModeHold') + '</option>' +
-                '</select></label>' +
-                '<button type="button" id="lm-mb-manage">' + tx('misc.mobile.mbManageEnable') + '</button>' +
                 '<label><input type="checkbox" id="lm-pingbtn"' + (prefs.pingBtn ? ' checked' : '') + '> ' + tx('misc.mobile.pingButton', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-tdir"' + (prefs.targetMode ? ' checked' : '') + '> ' + tx('misc.mobile.touchDir', 'lm-t') + '</label>' +
                 '<label><input type="checkbox" id="lm-fixjs"' + (prefs.fixedJoystick ? ' checked' : '') + '> ' + tx('misc.mobile.fixedJoystick', 'lm-t') + '</label>' +
@@ -922,27 +907,6 @@
         }
         buildQuickCmds();
         /** @type {HTMLInputElement} */ (sp.querySelector('#lm-qcmd')).addEventListener('change', function () { prefs.quickCmds = this.checked; savePrefs(); buildQuickCmds(); layoutRefresh(); positionSettingsPanel(); });
-        /** @type {HTMLSelectElement} */ (sp.querySelector('#lm-mbvis')).addEventListener('change', function () {
-            prefs.mbVisibility = this.value;
-            mbCancel();
-            savePrefs();
-            buildMbButton();
-            layoutRefresh();
-            if (typeof repositionButtons === 'function')
-                repositionButtons();
-        });
-        /** @type {HTMLSelectElement} */ (sp.querySelector('#lm-mbmode')).addEventListener('change', function () {
-            prefs.mbMode = this.value;
-            mbCancel();
-            savePrefs();
-            buildMbButton();
-            layoutRefresh();
-            if (typeof repositionButtons === 'function')
-                repositionButtons();
-        });
-        /** @type {HTMLButtonElement} */ (sp.querySelector('#lm-mb-manage')).addEventListener('click', function () {
-            mbManageAction();
-        });
         /** @type {HTMLInputElement} */ (sp.querySelector('#lm-pingbtn')).addEventListener('change', function () { prefs.pingBtn = this.checked; savePrefs(); buildPingButton(); layoutRefresh(); positionSettingsPanel(); });
         /** @type {HTMLInputElement} */ (sp.querySelector('#lm-fixjs')).addEventListener('change', function () { prefs.fixedJoystick = this.checked; savePrefs(); });
         /** @type {HTMLInputElement} */ (sp.querySelector('#lm-jss')).addEventListener('input', function () {
@@ -986,6 +950,7 @@
         smallR.appendChild(bDbl);
         smallR.appendChild(b16);
         var bMb = /** @type {HTMLButtonElement | null} */ (null);
+        var bMbManage = /** @type {HTMLButtonElement | null} */ (null);
         var mbFace = /** @type {HTMLSpanElement | null} */ (null);
         var mbPanel = /** @type {HTMLDivElement | null} */ (null);
         var mbGesture = /** @type {LmMbGesture | null} */ (null);
@@ -1225,14 +1190,17 @@
             return true;
         }
         function mbCanInteract() {
+            return mbGameplayContext() && mbTriggerVisible();
+        }
+        function mbGameplayContext() {
             return !!window.application &&
                 !document.hidden && !isMenuVisible() && !chatOn && !mbEditorOpen() &&
                 !(typeof sp !== 'undefined' && sp && sp.classList && sp.classList.contains('on')) &&
-                !replayBarShown() && !window._lmEvReplayOn && !mbPractising() &&
-                mbTriggerVisible();
+                !replayBarShown() && !window._lmEvReplayOn && !mbPractising();
         }
         function mbInstant() {
-            return prefs.mbMode === 'instant' || (prefs.mbMode === 'auto' && mbAttachedCount() <= 2);
+            var n = mbAttachedCount();
+            return n < 2 || prefs.mbMode === 'instant' || (prefs.mbMode === 'auto' && n <= 2);
         }
         function mbNextPlayer() {
             if (!mbCanInteract())
@@ -1684,6 +1652,7 @@
                 });
             [typeof bSplit !== 'undefined' ? bSplit : null, typeof bFeed !== 'undefined' ? bFeed : null,
                 typeof bDbl !== 'undefined' ? bDbl : null, typeof b16 !== 'undefined' ? b16 : null].forEach(addHardEl);
+            addHardEl(bMbManage);
             ['minimap-hud', 'leaderboard-hud', 'leaderboard-data', 'top5-hud', 'lm-stats', 'lm-mb-roster', 'lm-replay-bar'].forEach(function (id) {
                 var el = document.getElementById(id), r = mbVisibleRect(el);
                 if (r)
@@ -1900,27 +1869,28 @@
             }
         }
         function syncMbManageBtn() {
-            var btn = /** @type {HTMLButtonElement | null} */ (sp.querySelector('#lm-mb-manage'));
+            var btn = bMbManage;
             if (!btn)
                 return;
-            var key = mbAttachedCount() >= 2 ? 'misc.mobile.mbManageRoster' : 'misc.mobile.mbManageEnable';
-            var txt = T(key);
-            if (btn.getAttribute('data-i18n') !== key)
-                btn.setAttribute('data-i18n', key);
-            if (btn.textContent !== txt)
-                btn.textContent = txt;
+            var active = mbAttachedCount() >= 2;
+            var key = active ? 'misc.mobile.mbManageRoster' : 'misc.mobile.mbManageEnable';
+            var label = T(key);
+            var face = active ? '\u22EF' : '\u21C4';
+            if (btn.textContent !== face)
+                btn.textContent = face;
+            if (btn.getAttribute('aria-label') !== label)
+                btn.setAttribute('aria-label', label);
+            if (btn.title !== label)
+                btn.title = label;
+            /* P1 has one activation entry normally; the drawer covers a hidden custom trigger. */
+            var hide = !active && (mbEditorOpen() || mbTriggerVisible());
+            if (btn.hidden !== hide)
+                btn.hidden = hide;
         }
         function mbManageAction() {
-            if (typeof mbCancel === 'function')
-                mbCancel();
-            setSettingsOpen(false);
-            if (document.hidden ||
-                (typeof chatOn !== 'undefined' && chatOn) ||
-                (typeof mbEditorOpen === 'function' && mbEditorOpen()) ||
-                (typeof replayBarShown === 'function' && replayBarShown()) ||
-                window._lmEvReplayOn ||
-                (typeof mbPractising === 'function' && mbPractising()))
+            if (!mbGameplayContext())
                 return;
+            mbCancel();
             var app = window.application;
             if (!app)
                 return;
@@ -1958,9 +1928,8 @@
             }
             var n = mbAttachedCount(), s = mbPlayerNo(), p = mbPendingSlot();
             var col = mbColour(s), label = n > 1 ? 'P' + s : '\u21C4';
-            var enabled = prefs.mbVisibility !== 'hidden' && (prefs.mbVisibility === 'always' || n > 1);
             var ed = mbEditorOpen();
-            var show = enabled || ed;
+            var show = ed || (!mbPractising() && !replayBarShown() && !window._lmEvReplayOn);
             if ((!show || !mbCanInteract()) && (mbGesture || mbOpen))
                 mbCancel();
             var fs = bMb.parentNode === document.body ? mbFaceSize() : 32;
@@ -1968,7 +1937,6 @@
             var inBody = bMb.parentNode === document.body ? 1 : 0;
             var inDrawer = typeof drawer !== 'undefined' && drawer && bMb.parentNode === drawer ? 1 : 0;
             var sig = [label, col, p, show ? 1 : 0, ed ? 1 : 0, fs, op, inBody].join('|');
-            var layoutSig = [show ? 1 : 0, ed ? 1 : 0, fs, op, inBody, inDrawer].join('|');
             if (sig !== mbSig) {
                 mbSig = sig;
                 if (mbFace.textContent !== label)
@@ -1982,6 +1950,9 @@
                     ? T('misc.mobile.mbControlled', [label]) + (p ? ', ' + T('misc.mobile.mbPending', [p]) : '')
                     : T('misc.mobile.mbEnableAction'));
             }
+            syncMbManageBtn();
+            var manageVis = bMbManage && !bMbManage.hidden ? 1 : 0;
+            var layoutSig = [show ? 1 : 0, ed ? 1 : 0, fs, op, inBody, inDrawer, manageVis].join('|');
             if (layoutSig !== mbLayoutSig) {
                 mbLayoutSig = layoutSig;
                 mbPlaceTrigger();
@@ -2000,7 +1971,6 @@
                     app._lmMbRosterPaint(app._lmMbRosterHtml());
                 }
             }
-            syncMbManageBtn();
         }
         function mbOnSwap() {
             swStart = null;
@@ -2071,6 +2041,27 @@
             }
             else {
                 mbCancel();
+            }
+            if (!bMbManage && typeof drawerInsert === 'function' && typeof drawer !== 'undefined' && drawer) {
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.id = 'lm-mb-manage';
+                btn.className = 'lm-d lm-b lm-nomenu';
+                bMbManage = btn;
+                drawerInsert(btn);
+                btn.addEventListener('touchstart', function () {
+                    if (typeof leftOpacity === 'function')
+                        rootL.style.opacity = leftOpacity();
+                    if (typeof _fadeTimer !== 'undefined' && _fadeTimer) {
+                        clearTimeout(_fadeTimer);
+                        _fadeTimer = null;
+                    }
+                }, { passive: true });
+                btn.addEventListener('click', function (e) {
+                    mbConsume(e);
+                    if (mbGameplayContext())
+                        mbManageAction();
+                });
             }
             if (!mbListen && window.LMEvents && typeof window.LMEvents.on === 'function') {
                 mbListen = true;
@@ -2416,12 +2407,6 @@
                 ['lm-respbtn', 'respawnBtn']
             ].forEach(function (c) { var el = q(c[0]); if (el)
                 el.checked = !!prefs[c[1]]; });
-            var mbVisEl = /** @type {HTMLSelectElement | null} */ (sp.querySelector('#lm-mbvis'));
-            if (mbVisEl)
-                mbVisEl.value = prefs.mbVisibility;
-            var mbModeEl = /** @type {HTMLSelectElement | null} */ (sp.querySelector('#lm-mbmode'));
-            if (mbModeEl)
-                mbModeEl.value = prefs.mbMode;
             /* sync response curve dropdown */
             var jrcEl = q('lm-jrc');
             if (jrcEl)

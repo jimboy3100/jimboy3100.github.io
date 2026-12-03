@@ -239,6 +239,15 @@ const foodBox = (h, half) => { h.food = []; for (let x = -half; x <= half; x += 
     check('Teams survives play border, tier change and tab return', h.gameMode === ':teams' && h.mapSize === ~~diam(5));
     elJoin(t, diam(4), 0);
     check('FFA handshake on a new socket: not teams', h.gameMode === ':expandingland' && h.mapSize === ~~diam(4));
+    h.viewX = 1234; h.viewY = -987;
+    h._lmOnServerBorder(-16000, -16000, 16000, 16000, 'test');
+    const keepExpand = h.mapOffsetFixed && h.mapMinX === -16000 && h.mapMaxX === 16000 && h.viewX === 1234 && h.viewY === -987;
+    h._lmOnServerBorder(-6000, -6000, 6000, 6000, 'test');
+    const keepContract = h.mapOffsetFixed && h.mapMinX === -6000 && h.mapMaxX === 6000 && h.viewX === 1234 && h.viewY === -987;
+    h._lmReapplyServerBorder('beacon', true);
+    check('EL expansion, contraction and beacon snapshot reapply keep calibrated camera',
+        keepExpand && keepContract && h.viewX === 1234 && h.viewY === -987,
+        [keepExpand, keepContract, h.viewX, h.viewY]);
 }
 
 /* 6. invalid borders change nothing */

@@ -1095,6 +1095,17 @@ reset();
         check('EL identity: server skin updates independently of profile skin', cell._lmSrvSkin === 'server.png' && cell.skin === 'local.mp4');
         sp.onmessage({ data: msg(16, rec(400, '', undefined)) });
         check('EL identity: empty server skin does not overwrite profile', cell._lmSrvSkin === '' && cell.skin === 'local.mp4' && cell._lmSrvName === 'bob');
+        /* M24: explicit empty EL name detaches cell from shared look membership and repairs sibling index */
+        const sibId = g.lmUnitCellId(401, 1);
+        sp.onmessage({ data: msg(16, rec(401, undefined, 'alice')) });
+        const sibling = LM.indexedCells[sibId];
+        const sharedLook = { c: '#112233', t: 1, f: false, l: [], ln: 8, k: '4.1|#000000|alice', n: 'alice' };
+        vm.runInContext('lmMbApplyLook', g)(cell, sharedLook);
+        vm.runInContext('lmMbApplyLook', g)(sibling, sharedLook);
+        sp.onmessage({ data: msg(16, rec(400, undefined, '')) });
+        check('EL identity: explicit empty name detaches shared look membership and keeps sibling indexed',
+            cell._lmSrvName === '' && cell._lmMbLook === null && cell._lmMbLookE === null &&
+            sharedLook.l.indexOf(cell) === -1 && sharedLook.l[0] === sibling && sibling._lmMbLookI === 0);
         delete LM.serverType;
     }
     /* EL server spawn notices are bounded diagnostics, never authoritative events. */

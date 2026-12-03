@@ -1248,6 +1248,8 @@
                 return false;
             }
             if (lmMbProfileIdx(/** @type {LmMbUnit} a stand-in: only its slotId is read (lmMbSlotOf) */ (({ slotId: sl }) as LmMbUnit)) >= 0) return false;
+            if (reg.count() >= lmMbCapacity()) return false;
+            if (this._lmMbAskSlot === sl && this._lmMbAskToast) return true;
             this._lmMbAsk(sl);
             return true;
         },

@@ -135,7 +135,7 @@ interface LmMobilePrefs {
     [key: string]: number | boolean | string;
     jsSensitivity: number; btnOpacity: number; btnScale: number; hudFade: number;
     targetMode: boolean; swipeSplit: boolean; muteVibration: boolean; tapHaptic: boolean; quickCmds: boolean;
-    mbVisibility: string; mbMode: string; stopOnRelease: boolean; pingBtn: boolean; fixedJoystick: boolean; lbCompact: boolean;
+    mbMode: string; stopOnRelease: boolean; pingBtn: boolean; fixedJoystick: boolean; lbCompact: boolean;
     /* 'linear' | 'ease' | 'aggressive' (readPrefs checks a stored one) */
     jsResponseCurve: string;
     zoomBtns: boolean; freeSpecBtn: boolean; jsSize: number; jsOpacity: number; respawnBtn: boolean;

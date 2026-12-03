@@ -369,7 +369,7 @@ tplIds.forEach(id => {
         const ui = vm.runInContext('({' + am + '})', c);
         Object.keys(ui).forEach((k) => { c.application[k] = ui[k]; });
         vm.runInContext('var notes = window.notes = [], menu = window.menu = { shown: 0, hidden: 0 }, clicks = window.clicks = {}, legendmod = window.legendmod = { play: true }, LM = legendmod, ogario = { play: true }, document = window.document = {};\n' +
-          'var toastr = { info: function (m) { notes.push("info:" + m); return { length: 1, m: m }; }, warning: function (m) { notes.push("warn:" + m); }, clear: function () { notes.push("clear"); } };\n' +
+          'var toastr = { info: function (m, t, o) { notes.push("info:" + m); return { length: 1, m: m, onHidden: o && o.onHidden }; }, warning: function (m) { notes.push("warn:" + m); }, clear: function (n) { notes.push("clear"); if (n && typeof n.onHidden === "function") n.onHidden(); } };\n' +
           'function lmT(k, v) { return k + (v ? ":" + v.join() : ""); } function _lmTH(k) { return k; } function _lmG1tag(t, k, v) { return "[" + t + "] " + lmT(k, v); }\n' +
           'function play() { } $ = function (sel) { var o = { length: 0, val: function () { return o; }, text: function () { return o; }, off: function () { return o; },\n' +
           '  on: function (t, s, fn) { clicks[t] = fn; return o; } }; return o; };\n' +
@@ -386,6 +386,11 @@ tplIds.forEach(id => {
       const got = a.mbAddPlayer();
       check('    ... + for P3 (no profile): nothing opens, the menu opens on the profile list with a notice naming P3 (' + J(c.notes) + ')',
         got === null && c.lmMbPlayers.count() === 2 && a._lmMbAskSlot === 3 && c.menu.shown === 1 && /^info:.*game1\.hud\.mbAskPick:3$/.test(c.notes[0]) && J(a.mbSlots) === '[0,1]');
+      const pendingNotes = c.notes.length, pendingMenu = c.menu.shown;
+      a.mbAddPlayer();
+      check('MB-UI repeat Add during same pending question opens nothing and keeps notice',
+        a._lmMbAskSlot === 3 && c.notes.length === pendingNotes &&
+        c.menu.shown === pendingMenu && c.lmMbPlayers.count() === 2);
       a.selectProfile(0); a.selectProfile(1);
       check('    ... P1\'s and P2\'s profiles clicked: refused (never borrowed), still waiting, nothing opened (' + J(c.notes.slice(1)) + ')',
         c.notes.filter((x) => /^warn:.*mbAskTaken:1,3$/.test(x)).length === 1 && c.notes.filter((x) => /^warn:.*mbAskTaken:2,3$/.test(x)).length === 1 &&

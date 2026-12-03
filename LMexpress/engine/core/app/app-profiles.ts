@@ -395,11 +395,14 @@
         _lmMbAsk(slot) {
             var app = this, s = Array.isArray(this.mbSlots) ? this.mbSlots : [], n = profiles.length, k, msg;
             for (k = 0; k < n && (s.indexOf(/** @type {ProfileId} */ ((k) as ProfileId)) !== -1 || k === this.selectedProfile); k++);
+            const previous = this._lmMbAskToast;
+            this._lmMbAskToast = null;
+            if (typeof $ === 'function' && typeof document !== 'undefined') $(document).off('click.lmMbAsk');
+            if (previous && typeof toastr !== 'undefined' && toastr && typeof toastr.clear === 'function') toastr.clear(previous);
             this._lmMbAskSlot = slot;
             this._lmMbAskMenu = !!(typeof ogario !== 'undefined' && ogario && ogario.play);
             if (typeof this.showMenu === 'function') this.showMenu();
             if (typeof toastr === 'undefined' || !toastr || typeof toastr.info !== 'function') return;
-            if (this._lmMbAskToast && typeof toastr.clear === 'function') toastr.clear(this._lmMbAskToast);
             msg = _lmG1tag('game2.tag.multibox', k < n ? 'game1.hud.mbAskPick' : 'game1.hud.mbAskNone', [slot]);
             if (k >= n) {
                 msg += '<br>' + (n < 54 ? '<button type="button" class="btn btn-xs lm-mb-ask-new" style="margin:4px 4px 0 0;padding:0 6px;color:inherit;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4);">' +
@@ -433,7 +436,9 @@
                 onHidden: function () {
                     if (app._lmMbAskToast !== note) return;
                     app._lmMbAskSlot = 0;
+                    app._lmMbAskMenu = false;
                     app._lmMbAskToast = null;
+                    if (typeof $ === 'function' && typeof document !== 'undefined') $(document).off('click.lmMbAsk');
                 }
             });
         },
@@ -445,7 +450,7 @@
         _lmMbAskPick(idx) {
             var slot = this._lmMbAskSlot, s = Array.isArray(this.mbSlots) ? this.mbSlots : [], k;
             if (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.get(slot) || (lmMbPlayers.reserved && lmMbPlayers.reserved[slot])) {
-                this._lmMbAskSlot = 0;
+                this._lmMbAskEnd(false);
                 return false;
             }
             for (k = 1; k <= Math.max(1, s.length); k++) {
@@ -463,10 +468,12 @@
          * menu that the question opened during play closes again */
         _lmMbAskEnd(open) {
             var menu = this._lmMbAskMenu;
+            const note = this._lmMbAskToast;
             this._lmMbAskSlot = 0;
             this._lmMbAskMenu = false;
-            if (this._lmMbAskToast && typeof toastr !== 'undefined' && toastr && typeof toastr.clear === 'function') toastr.clear(this._lmMbAskToast);
             this._lmMbAskToast = null;
+            if (typeof $ === 'function' && typeof document !== 'undefined') $(document).off('click.lmMbAsk');
+            if (note && typeof toastr !== 'undefined' && toastr && typeof toastr.clear === 'function') toastr.clear(note);
             if (!open) return;
             this.mbAddPlayer();
             if (menu && typeof this.hideMenu === 'function') this.hideMenu();

@@ -15,8 +15,6 @@
   var ov = document.getElementById('overlays'), menuWas = !!(ov && ov.getClientRects().length);
   var set = function (on) {
     IDS.forEach(function (id) { var cb = document.getElementById(id); if (cb && cb.checked !== on) { cb.checked = on; cb.dispatchEvent(new Event('change', { bubbles: true })); } });
-    var mv = document.getElementById('lm-mbvis');
-    if (mv) { var want = on ? 'always' : 'auto'; if (mv.value !== want) { mv.value = want; mv.dispatchEvent(new Event('change', { bubbles: true })); } }
   };
   var R = function (el) { var r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
   var hit = function (a, b) { return a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1; };
@@ -95,6 +93,10 @@
     H.reposition();
     await sleep(100);
     info.usualRow = Math.round(R(drawer).h);
+    if (document.getElementById('lm-mbvis') || document.getElementById('lm-mbmode') || document.querySelector('#lm-sp #lm-mb-manage'))
+      fail.push('obsolete multibox settings controls still present');
+    if (!H.controls().multibox || H.controls().multibox.hidden || !H.controls().multibox.getClientRects().length)
+      fail.push('single-player multibox activation button hidden by default');
     /* (a portrait phone has no room for one row: it wraps there too, under the rotate overlay) */
     if (info.usualRow > 50 && innerWidth > innerHeight) fail.push('the usual left row (options off) is ' + info.usualRow + ' px high (more than one row)');
     await checkGearLayout('usual');

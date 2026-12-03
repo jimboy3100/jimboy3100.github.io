@@ -5342,8 +5342,11 @@ class Spect {
                 cell.targetNick = name;
                 /* the server's name (copies on other connections are compared by it) */
                 cell._lmSrvName = name;
-                if (elNameClear)
+                if (elNameClear) {
+                    if (cell._lmMbLookE && typeof lmMbLookLeave === 'function')
+                        lmMbLookLeave(cell);
                     cell._lmMbLook = null;
+                }
             }
             /* only a cell this unit owns now (_lmAdoptOwn): a flag left over is no own cell */
             if (cell.isPlayerCell && cell._lmOwner === this) {

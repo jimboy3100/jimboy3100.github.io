@@ -470,6 +470,11 @@
          * change or a lost main connection). With the main player not in a game the menu opens,
          * as after the death of the last player. Their slots are freed (application.mbDisable). */
         _lmMbStop() {
+            var mbApp = window.application;
+            if (mbApp) {
+                if (typeof mbApp._lmMbAskEnd === 'function' && (mbApp._lmMbAskSlot || mbApp._lmMbAskToast)) mbApp._lmMbAskEnd(false);
+                mbApp._lmMbPlain = 0;
+            }
             var sp = window.spects || [], keep = /** @type {LmMbUnit[]} */ (([]) as LmMbUnit[]), closed = 0, gone = /** @type {LmMbUnit[]} */ (([]) as LmMbUnit[]);
             /* the units' lives end here without terminate: lifeEnd when one was the player you
              * steer, or a unit lived and the main player does not (nothing of ours lives after) */
@@ -499,6 +504,11 @@
             return closed;
         },
         flushSpecsData() {
+            var mbApp = window.application;
+            if (mbApp) {
+                if (typeof mbApp._lmMbAskEnd === 'function' && (mbApp._lmMbAskSlot || mbApp._lmMbAskToast)) mbApp._lmMbAskEnd(false);
+                mbApp._lmMbPlain = 0;
+            }
             this._lmSpecRetryAt = 0;
             this._lmSpecRetryFailures = 0;
             this.isSpectateEnabled = false;
@@ -602,9 +612,9 @@
         _lmReapplyServerBorder(why?: string, always?: boolean) {
             var b = this._lmServerBorderNow();
             if (!b) return false;
-            if (!always && this.mapOffset === 0 && this.mapSize === ~~(b.maxX - b.minX) &&
+            if (!always && this.mapOffsetFixed && this.mapOffset === 0 && this.mapSize === ~~(b.maxX - b.minX) &&
                 this.mapMinX === b.minX && this.mapMinY === b.minY && this.mapMaxX === b.maxX && this.mapMaxY === b.maxY) return false;
-            this.mapOffsetFixed = false;
+            if (!this.isLegendWorld) this.mapOffsetFixed = false;
             this.setMapOffset(b.minX, b.minY, b.maxX, b.maxY);
             return true;
         },
@@ -688,9 +698,6 @@
                 var newMapSize = ~~pWidth;
                 this.mapOffset = 0;
                 LM.mapOffset = 0;
-                if (this.mapOffsetFixed && this.mapSize && newMapSize !== this.mapSize) {
-                    this.mapOffsetFixed = false;
-                }
                 this.mapSize = newMapSize;
 
                 /* The server uses a circular map: border diameter = 2 * size / √π.
@@ -747,12 +754,12 @@
              * packets on this connection are ignored (agar.io also sends smaller
              * ones during play, which shifted the offset).
              */
-            var isFullPacket =
-                (this.connectionIntegrity && !LM.isLegendWorld && this.serverType !== 'deltio')
+            var isFullPacket = LM.isLegendWorld ||
+                ((this.connectionIntegrity && this.serverType !== 'deltio')
                     ? (!this.mapOffsetFixed && pWidth > 14000 && pHeight > 14000)
                     : (isGenericPrivate ||
                         (pWidth > 6000 && pHeight > 6000) ||
-                        (pWidth >= (this.mapSize - 500)));
+                        (pWidth >= (this.mapSize - 500))));
 
             if (!this.mapOffsetFixed || isFullPacket) {
                 if (LM.isLegendWorld) {
