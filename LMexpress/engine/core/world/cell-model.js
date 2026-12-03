@@ -1409,7 +1409,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                     _mbPosHidden._lmMbHidN = this._lmMbHidN - 1;
                     _mbPosHidden._lmMbHides = null;
                 }
-                if (this.redrawed > (_mbPosHidden.redrawed || 0)) _mbPosHidden.redrawed = this.redrawed;
+                if (+this.redrawed > (_mbPosHidden.redrawed || 0)) _mbPosHidden.redrawed = this.redrawed;
                 /* the physical cell's key goes on with the copy that draws it now (lmCellIdentity) */
                 if (this._lmCanonId) _mbPosHidden._lmCanonId = this._lmCanonId;
                 this._lmMbHandTo = _mbPosHidden;
@@ -1693,7 +1693,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                 return false;
             }
             return true;
-        }
+        };
         /** @this {LmCell} @param {number} mass @returns {boolean} */
         this.setMass = function (mass) {
             this.size = mass;
@@ -2302,10 +2302,10 @@ window.ogarbasicassembly = ogarbasicassembly;
             let tempcolor, node2, c;
             if (LM.gameMode !== ":party") {
                 if (defaultmapsettings.videoSkins && this.targetNick && application.customSkinsMap[this.targetNick] !== "https://dkyriak.github.io/VideoFloRidaLow.mp4") {
-                    application.customSkinsMap[this.targetNick] = "https://dkyriak.github.io/VideoFloRidaLow.mp4"
-                    node2 = application.customSkinsMap[this.targetNick]
+                    application.customSkinsMap[this.targetNick] = "https://dkyriak.github.io/VideoFloRidaLow.mp4";
+                    node2 = application.customSkinsMap[this.targetNick];
                     if (ogarcopythelb.nick === this.targetNick) {
-                        ogarcopythelb.skinURL = node2
+                        ogarcopythelb.skinURL = node2;
                     }
 
                     //checkVideos(node2, this.targetNick);
@@ -2313,10 +2313,10 @@ window.ogarbasicassembly = ogarbasicassembly;
             }
             else {
                 if (defaultmapsettings.videoSkins && this.targetNick && application.customSkinsMap[this.targetNick + this.color] !== "https://dkyriak.github.io/VideoFloRidaLow.mp4") {
-                    application.customSkinsMap[this.targetNick + this.color] = "https://dkyriak.github.io/VideoFloRidaLow.mp4"
-                    node2 = application.customSkinsMap[this.targetNick + this.color]
+                    application.customSkinsMap[this.targetNick + this.color] = "https://dkyriak.github.io/VideoFloRidaLow.mp4";
+                    node2 = application.customSkinsMap[this.targetNick + this.color];
                     if (ogarcopythelb.nick === this.targetNick) {
-                        ogarcopythelb.skinURL = node2
+                        ogarcopythelb.skinURL = node2;
                     }
 
                     //checkVideos(node2, this.targetNick);
@@ -2325,12 +2325,12 @@ window.ogarbasicassembly = ogarbasicassembly;
 
             var startWaves;
             if (!this.drawSpecialSkinDancerEnabled) {
-                this.drawSpecialSkinDancerEnabled = Date.now()
-                startWaves = true
+                this.drawSpecialSkinDancerEnabled = Date.now();
+                startWaves = true;
             }
             else if (Date.now() - this.drawSpecialSkinDancerEnabled > 15000) {
-                this.drawSpecialSkinDancerEnabled = Date.now()
-                startWaves = true
+                this.drawSpecialSkinDancerEnabled = Date.now();
+                startWaves = true;
             }
 
             if (LM.Waves && LM.Waves.length === 0 && startWaves) {
@@ -2338,11 +2338,11 @@ window.ogarbasicassembly = ogarbasicassembly;
                 if (application.teamPlayers.length > 0) {
                     c = 0;
                     for (; c < application.teamPlayers.length; c++) {
-                        if (application.teamPlayers[c].nick === this.targetNick) tempcolor = application.teamPlayers[c].color
+                        if (application.teamPlayers[c].nick === this.targetNick) tempcolor = application.teamPlayers[c].color;
                     }
                 }
                 /* the waves reach as far as the split range (lmPhysicsRules) */
-                LM.sendWaves(this.x, this.y, tempcolor, lmPhysicsRules.singleSplitReach(this.size), this.targetNick, true)
+                LM.sendWaves(this.x, this.y, tempcolor, lmPhysicsRules.singleSplitReach(this.size), this.targetNick, true);
                 //application.teamPlayers[0].color
             }
             else if (LM.Waves && LM.Waves.length > 0) {
@@ -2351,14 +2351,14 @@ window.ogarbasicassembly = ogarbasicassembly;
                 if (application.teamPlayers.length > 0) {
                     c = 0;
                     for (; c < application.teamPlayers.length; c++) {
-                        if (application.teamPlayers[c].nick === this.targetNick) tempcolor = application.teamPlayers[c].color
+                        if (application.teamPlayers[c].nick === this.targetNick) tempcolor = application.teamPlayers[c].color;
                     }
                 }
                 if (this.mass && this.mass >= 1560 && defaultmapsettings.qdsplitRange) {
-                    LM.changeWaves(this.x, this.y, tempcolor, lmPhysicsRules.quickDoubleSplitReach(this.size), this.targetNick, true)
+                    LM.changeWaves(this.x, this.y, tempcolor, lmPhysicsRules.quickDoubleSplitReach(this.size), this.targetNick, true);
                 }
                 else {
-                    LM.changeWaves(this.x, this.y, tempcolor, lmPhysicsRules.singleSplitReach(this.size), this.targetNick, true)
+                    LM.changeWaves(this.x, this.y, tempcolor, lmPhysicsRules.singleSplitReach(this.size), this.targetNick, true);
                 }
 
             }
@@ -2614,10 +2614,10 @@ window.ogarbasicassembly = ogarbasicassembly;
                     var n = drawRender._frameSeconds;
                     var e;
                     if (n < 30) {
-                        e = n / 30
+                        e = n / 30;
                     } else {
-                        n = 60 - n
-                        e = n / 30
+                        n = 60 - n;
+                        e = n / 30;
                     }
                     style.save();
                     style.globalAlpha *= e; // keep the removed-cell fade / transparency
@@ -2684,12 +2684,12 @@ window.ogarbasicassembly = ogarbasicassembly;
                     try {
                         if (!window.testAnimatCells) {
                             if (!window.testAnimCell) {
-                                var ab = Date.now() / 1000
+                                var ab = Date.now() / 1000;
                                 if (!window.abam) {
-                                    window.abam = ab
+                                    window.abam = ab;
                                 }
                                 if (!window.abah) {
-                                    window.abah = drawRender._frameHours
+                                    window.abah = drawRender._frameHours;
                                 }
                                 ab = ab - window.abam;
                                 if (drawRender._frameHours === window.abah && ab < 5) {
@@ -2704,7 +2704,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                     } catch (e) { }
                 }
             }
-        }
+        };
         /* (one statement with draw below: the types sit on the function) */
         this.drawCircle = /** @this {LmCell} @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y
          * @param {number} radius @param {string} color */ function (ctx, x, y, radius, color) {
@@ -2731,7 +2731,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             },
             /* draw's state: counted as drawn, moved (the removal fade and its end are in moveCell) */
             this.tick = /** @this {LmCell} @param {boolean} [cellMoved] */ function (cellMoved) {
-                this.redrawed++;
+                this.redrawed = +this.redrawed + 1;
                 if (cellMoved) {
                     this.moveCell();
                 }
@@ -3869,7 +3869,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                             }
                             /* effects only with custom skins on, as in the WebGL renderer (skins
                              * shown by Vanilla skins alone drew them here only) */
-                            if (defaultmapsettings.customSkins) this.drawSpecialSkin(style, y)
+                            if (defaultmapsettings.customSkins) this.drawSpecialSkin(style, y);
                         }
                         /* Multibox ring: over the skin, under the nick and mass.
                          * Cells drawn by WebGL get theirs in drawWebGLMultiboxRings(). */
@@ -3984,7 +3984,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                     if (_fgN) _fgN.restore();
                     style.restore();
                 }
-            }
+            };
     }).call(ogarbasicassembly.prototype);
     window.legendmod1 = ogarbasicassembly;
     /* spect.js keeps the same indexed lists (cells, viruses, foodMulti, playerCellsMulti) */

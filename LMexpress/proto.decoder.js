@@ -1048,7 +1048,7 @@ var AwesomeMessage = root ? root.lookupType("Data") : undefined;
   //var buffer = AwesomeMessage.encode(message).finish();
   //console.log(`buffer `,buffer);
   /** @param {Uint8Array} data */
-  function decodeMobileData(data){
+  window.decodeMobileData = function decodeMobileData(data){
         if (!AwesomeMessage) throw new Error("[LM] protobuf library not loaded");
-        return AwesomeMessage.decode(data)//ag))
-  }
+        return AwesomeMessage.decode(data);//ag))
+  };
