@@ -1,0 +1,1260 @@
+/* Gameplay settings checks with the real code of ogario/ogario.v4.js: the settings schema
+ * (LM_SETTINGS_SCHEMA + lmSettingValue: type, range, step, choices), the shared change path
+ * (application.saveSettings + lmSettingsCommit: one 'settingsChange' per changed setting) and
+ * the live player profile count (_lmFitProfiles + setProfileCount + loadProfiles).
+ * node developers/tests/settings.js */
+'use strict';
+import sourcePaths = require('./lib/source-paths');
+import fs = require('fs');
+import vm = require('vm');
+import path = require('path');
+import hostHelpers = require('./lib/host-helpers');
+import jsscan = require('./lib/jsscan');
+
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+const root = path.join(__dirname, '..', '..');
+const main = _lmReadSource('ogario/ogario.v4.js');
+const cut = (a: string, b: string): string => {
+    const i = main.indexOf(a), j = main.indexOf(b, i);
+    if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a);
+    return main.slice(i, j);
+};
+let fail = 0;
+const check = (n: string, c: unknown, info?: unknown): void => {
+    console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : ' [' + String(info) + ']'));
+    if (!c) fail++;
+};
+const J = (v: unknown): string => JSON.stringify(v);
+const rd = (o: Record<string, unknown>, k: string): unknown => o[k];
+
+interface SchemaEntry {
+    range?: number[];
+    choices?: unknown[];
+    owner?: string;
+    consumers?: string[];
+    from?: string[];
+    alias?: string;
+}
+interface SettingsMap {
+    macroFeeding: number;
+    profileNumber: number;
+    fpsLimit: number;
+    massFormat: number;
+    hudBlur: number;
+    showMass: boolean;
+    positionClass: string;
+    messageSound: string;
+    videoSkinSoundLevel: number;
+    multiboxAmount: number;
+    virusSound: boolean;
+    lbPassToast: boolean;
+    mbInactive: string;
+    volNotifications: number;
+    audioDucking: boolean;
+    volMaster: number | string;
+    volChat: number;
+    volGameplay: number;
+    hudRelativeMass: boolean;
+    hudMoveDir: boolean;
+    hudEdgeTeammates: boolean;
+    hudEdgeThreats: boolean;
+    mergeTimer: boolean;
+    mergeRings: boolean;
+    showGrid: boolean;
+    showTop5: boolean;
+    showStats: boolean;
+    autoResp: boolean;
+    highDPI: boolean;
+    jellyPhisycs: boolean;
+    hudMergeSound: boolean;
+    notificationCentre: boolean;
+    onlineStatus: boolean;
+    glAntialias: boolean;
+    mentionNotify: boolean;
+    autoHideFood: boolean;
+    showMapBorders?: boolean;
+    rainbowMapBorders?: boolean;
+    autoHideMass?: boolean;
+    oppRings?: boolean;
+    bubbleInd?: boolean;
+    noSkins?: boolean;
+    x16Sound?: boolean;
+    non16Sound?: boolean;
+    tripleSplitRange?: boolean;
+    lbHideBots?: boolean;
+    chatShowId?: boolean;
+    [key: string]: unknown;
+}
+interface ProfileEntry {
+    nick: string;
+    clanTag?: string;
+    skinURL: string;
+    color?: string;
+    fav?: unknown;
+}
+interface AppSaveObj {
+    loadSettings(): void;
+    saveSettings(v: unknown, key: string): void;
+}
+interface AppMenuObj extends AppSaveObj {
+    setSettings(k: string, v: unknown): void;
+    lmPresets: Record<string, { key: string; en: string; set: Record<string, unknown> }>;
+    _lmPresetUndoSync(): void;
+    _lmLoadOptSounds(): void;
+    _lmChoiceSync(name: string): void;
+    addSliderBox(sel: string, name: string, min: number, max: number, step: number, cb?: string): void;
+    setProfileCount(): void;
+    _lmKnobSync?: boolean;
+    _lmSliderKnob(name: string): void;
+    setShowTop5(): void;
+    setShowStats(): void;
+    toggleAutoResp(): void;
+    [key: string]: unknown;
+}
+interface ProfileAppObj {
+    saveSettings: AppSaveObj['saveSettings'];
+    setSkinPreview(): void;
+    profiling(): void;
+    setProfileboxShadow(): void;
+    ensureMbSlots(): void;
+    setProfile(): void;
+    saveProfileFields(): void;
+    _lmMbSlotsLoad(adopt?: boolean, stored?: unknown): unknown;
+    loadProfiles(importMode?: boolean): void;
+    setProfileCount(): void;
+    selectProfile?: unknown;
+    selectedProfile: number;
+    selectedOldProfile: number;
+    mbSlots: Array<number | null>;
+    setProfileCalls?: number;
+    savedFields?: number;
+}
+interface SettingsCtx extends vm.Context {
+    window: SettingsCtx;
+    localStorage: {
+        getItem(k: string): string | null;
+        setItem(k: string, v: string): void;
+        removeItem(k: string): void;
+        _map: Map<string, string>;
+    };
+    LMEvents: {
+        listen: boolean;
+        _has(n: string): boolean;
+        emit(n: string, d: { key: string; value: unknown }): void;
+    };
+    LM_SETTINGS_DEFAULTS: SettingsMap;
+    LM_SETTINGS_SCHEMA: Record<string, SchemaEntry>;
+    lmSettingValue: (k: string, v: unknown) => unknown;
+    defaultmapsettings: SettingsMap;
+    defaultSettings: Record<string, string>;
+    ogario: Record<string, unknown>;
+    _onEmit?: ((d: { key: string; value: unknown }) => void) | null | undefined;
+    _f?: Record<string, unknown>;
+    toastr?: { info(t: string): void; warning(t: string): void; success?(): void } | undefined;
+    lmT?: ((k: string, v?: unknown[]) => string) | undefined;
+    _lmSettingsUnsaved?: boolean;
+    hotkeys?: Record<string, string>;
+    $?: ((x?: unknown) => unknown) | undefined;
+    legendmod?: Record<string, unknown>;
+    _lmG1tag?: () => string;
+    document: {
+        getElementById(id: string): unknown;
+        addEventListener?: () => void;
+        onkeydown?: (e: unknown) => void;
+        onkeyup?: (e: unknown) => void;
+    };
+    LMNotifications?: {
+        refresh?(): void;
+        soundVolume?(c: string): number;
+        duckPlayback?(a: unknown, c: string, pr: Promise<unknown>): void;
+        videoVolume?(v: number): number;
+    } | undefined;
+    Settings?: { switchOnlineStatus(): void };
+    textLanguage?: Record<string, string>;
+    confirm?: () => boolean;
+    application?: ProfileAppObj | AppMenuObj | Record<string, unknown>;
+    box?: unknown;
+    drawRender?: { resizeCanvas?(): void; gl?: Record<string, unknown> | null; _lmGlAA?: boolean; _lmGlAAGot?: boolean } | undefined;
+    Event?: unknown;
+    lmSoundVolume(k: string): number;
+    _lmVideoVol(v: number): number;
+    lmGlAAPending(): boolean;
+    lmGlAAState(): string;
+    Notification?: { permission: string; requestPermission(): { then(ok: (r: string) => void, bad: () => void): void } };
+    navigator?: { userActivation: { isActive: boolean } };
+    keyBlind?: Record<string, unknown>;
+    hotkeysCommand?: Record<string, { keyDown(): void; keyUp?(): void }>;
+    hotkeysSetup?: { inputClassName: string; getPressedKey(e: { k: string }): string };
+    addEventListener?: () => void;
+    ogarcopythelb?: Record<string, unknown>;
+    setTimeout: (f: () => void, ms?: number) => number;
+    clearTimeout: (id: number) => void;
+}
+
+function makeStorage() {
+    const m = new Map<string, string>();
+    return {
+        getItem: (k: string) => (m.has(k) ? m.get(k)! : null),
+        setItem: (k: string, v: string) => { m.set(k, String(v)); },
+        removeItem: (k: string) => { m.delete(k); },
+        _map: m
+    };
+}
+const ctx = { console, JSON, Math, Date, Object, Array, Number, String, isFinite, setTimeout() { return 0; }, clearTimeout() { } } as unknown as SettingsCtx;
+Object.assign(ctx, hostHelpers.hostHelpers());
+ctx.window = ctx;
+ctx.localStorage = makeStorage();
+const events: Array<[string, string, unknown]> = [];
+ctx.LMEvents = {
+    listen: true,
+    _has(n: string) { return this.listen && n === 'settingsChange'; },
+    emit(n: string, d: { key: string; value: unknown }) { events.push([n, d.key, d.value]); if (ctx._onEmit) ctx._onEmit(d); }
+};
+vm.createContext(ctx);
+vm.runInContext(cut('function readLocalStorageJSON(', '/* ─── Persistent Skin & Audio Storage'), ctx);
+vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);
+vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), ctx);
+vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), ctx);
+vm.runInContext('var profiles = [];', ctx);
+const D = ctx.LM_SETTINGS_DEFAULTS, SCH = ctx.LM_SETTINGS_SCHEMA, V = ctx.lmSettingValue;
+
+// ── S1 the schema
+check('every default is a valid value (nothing a player has by default changes)', Object.keys(D).every((k) => V(k, D[k]) === D[k]));
+const numKeys = Object.keys(D).filter((k) => typeof D[k] === 'number');
+const hasRule = (k: string) => Object.prototype.hasOwnProperty.call(SCH, k) && (Array.isArray(SCH[k].range) || Array.isArray(SCH[k].choices));
+check('every number setting has a range or a list of choices (also those without a slider)', numKeys.every(hasRule) || (console.log('   no rule: ' + numKeys.filter((k) => !hasRule(k)).join(', ')), false));
+check('the schema names only real settings of the right type', Object.keys(SCH).every((k) => k in D && (Array.isArray(SCH[k].range) ? typeof D[k] === 'number' && SCH[k].range![0] <= SCH[k].range![1] : !SCH[k].choices || Array.isArray(SCH[k].choices))));
+const offStep: string[] = [];
+Object.keys(SCH).forEach((k) => {
+    const r = SCH[k].range;
+    if (!Array.isArray(r) || !(r[2] > 0)) return;
+    const n = Math.floor((r[1] - r[0]) / r[2] + 1e-9);
+    for (let i = 0; i <= n; i++) { const v = Number((r[0] + i * r[2]).toFixed(6)); if (V(k, v) !== v) offStep.push(k + '=' + v + '->' + V(k, v)); }
+});
+check('every value a slider can show is kept exactly (no float drift: 0.35, -0.13, 1.45)', offStep.length === 0 || (console.log('   ' + offStep.slice(0, 8).join(', ')), false));
+check('macroFeeding -100 -> 1 (range)', V('macroFeeding', -100) === 1);
+check('profileNumber 1000000 -> 54', V('profileNumber', 1000000) === 54);
+check('fpsLimit -1 -> 0 (off), 0 stays 0', V('fpsLimit', -1) === 0 && V('fpsLimit', 0) === 0);
+const GONE = ['hudMergeCountdown', 'menuFpsCap', 'adaptivePerfTarget', 'adaptivePerfToasts', 'adaptivePerfRes', 'hudCellPanel', 'killFeed', 'massLossAlert', 'massLossPct', 'a11yIndicators', 'hideEventBanner',
+    'rainbowBorderSpeed', 'chatHideWords', 'splitPrediction', 'lineSplitDelay', 'lineSplitGuide', 'showStopwatch', 'performanceMode', 'adaptivePerf', 'recordReplays'];
+check('x16Sound / non16Sound / tripleSplitRange / lbHideBots / chatShowId: settings again, off by default, true kept', ['x16Sound', 'non16Sound', 'tripleSplitRange', 'lbHideBots', 'chatShowId'].every((k) => D[k] === false && V(k, true) === true));
+check('removed settings are no settings any more (a saved value is ignored)', GONE.every((k) => !(k in D) && !(k in SCH) && V(k, true) === undefined && V(k, 30) === undefined));
+check('line split: 2-4 splits per press, a saved 1 is read as 2', V('lineSplitCount', 1) === 2 && V('lineSplitCount', 4) === 4 && V('lineSplitCount', 9) === 4 && SCH.lineSplitCount.range![0] === 2);
+check('gamepadMoveCurve 100 -> 3', V('gamepadMoveCurve', 100) === 3);
+check('massFormat 1.7 -> 2 (a mode, not a fraction)', V('massFormat', 1.7) === 2);
+check('fractional step values snap to the slider step', V('zoomSpeedValue2', -0.134) === -0.13 && V('volMaster', 0.123) === 0.12 && V('a11yTextScale', 1.12) === 1.1 && V('a11yHudTextScale', 1.12) === 1.1 && V('gamepadTrigger', 0.93) === 0.95);
+check('the top of a range that is not a whole number of steps stays reachable (gamepadTrigger 0.95)', V('gamepadTrigger', 0.95) === 0.95 && V('gamepadTrigger', 5) === 0.95);
+check('zero where the range allows it', V('lineSplitHold', 0) === 0 && V('zoomSpeedValue2', 0) === 0 && V('volMaster', 0) === 0);
+check('NaN, Infinity, -Infinity refused (the default stays)', [NaN, Infinity, -Infinity].every((x) => V('animation', x) === undefined && V('volMaster', x) === undefined));
+check('numeric strings from old saves converted and fitted, other strings refused', V('fpsLimit', '60') === 60 && V('fpsLimit', ' 65 ') === 70 && V('fpsLimit', '') === undefined && V('fpsLimit', '6O') === undefined && V('fpsLimit', true) === undefined);
+const SCAN_OLD = ['scanTrick', 'scanTrickRounded', 'scanTrickOnlyWhileLMB', 'scanTrickDirections', 'scanTrickDistance', 'scanTrickRoundedDistance', 'scanTrickStatus'];
+check('no Scan Trick setting is left (default, schema, value)', SCAN_OLD.every((k) => !(k in D) && !(k in SCH) && V(k, D[k] === undefined ? 1 : D[k]) === undefined && V(k, true) === undefined) || (console.log('   left: ' + SCAN_OLD.filter((k) => k in D || k in SCH).join(', ')), false));
+check('the old toast position (positionClass, no menu row) is no setting: the HUD editor places the popups', V('positionClass', 'toast-top-right') === undefined);
+check('settings without a slider have a range too (domination rate)', V('dominationRate', 4 / 3) === 4 / 3 && V('dominationRate', 0) === 1 && V('dominationRate', 9) === 4 && V('dominatedRate', 0.6) === 0.6);
+check('booleans: "true"/"false" converted, other values refused', V('showMass', 'false') === false && V('showMass', 1) === undefined && V('showMass', true) === true);
+check('free text kept, unknown keys refused', V('messageSound', 'a,b') === 'a,b' && V('messageSound', 5) === undefined && V('noSuchSetting', 1) === undefined && V('__proto__', 1) === undefined);
+check('maximum Multibox players 2-6 (the players Add Player may open): an old 3 or 4 stays as it was, 6 is valid, 9 is 6, 1 is 2', V('multiboxAmount', 3) === 3 && V('multiboxAmount', 4) === 4 && V('multiboxAmount', 6) === 6 && V('multiboxAmount', 9) === 6 && V('multiboxAmount', 1) === 2);
+check('maximum Multibox players: shipped 2 (P1 + P2), the slider range 2-6 step 1', D.multiboxAmount === 2 && J(SCH.multiboxAmount.range) === J([2, 6, 1]) &&
+    main.includes('this.addSliderBox(".multiBox", "multiboxAmount", 2, 6, 1);'));
+
+// ── S1 the import path
+const impLoop = cut('                    var _impS = importValue.ogarioSettings;', "                if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioThemeSettings')");
+const impFn = vm.runInContext('(function (importValue) {\n' + impLoop.replace(/\}\s*$/, '') + '\n})', ctx) as (v: { ogarioSettings: Record<string, unknown> }) => void;
+const imported = { ogarioSettings: { macroFeeding: -100, fpsLimit: 'x', massFormat: 1.7, showMass: 'false', positionClass: 'toast-middle', scanTrickDirections: 8, scanTrickDistance: 20000, scanTrickRounded: false, nope: 1, profileNumber: 30, animation: Infinity } };
+impFn(imported);
+check('import: values fitted, unusable ones dropped (their defaults apply)', J(imported.ogarioSettings) === J({ macroFeeding: 1, massFormat: 2, showMass: false, profileNumber: 30, shortMass: true }));
+const importedV = { ogarioSettings: { videoSkinSoundLevel: 0.9, volVideo: 0.5 } };
+impFn(importedV);
+check('import: an old export with the second video volume keeps its loudness', J(importedV.ogarioSettings) === J({ videoSkinSoundLevel: 0.45 }));
+const importedR = { ogarioSettings: { recordReplays: false, showMass: false } };
+impFn(importedR);
+check('import: an old recordReplays false is dropped quietly (every game is recorded)', J(importedR.ogarioSettings) === J({ showMass: false }));
+
+// ── S1 loading (the real loadSettings)
+const app = vm.runInContext('({\n' + cut('        loadSettings() {', '        exportSettings() {') + '\n})', ctx) as AppSaveObj;
+ctx.ogario = {};
+const saved = Object.assign({}, D, { fpsLimit: 145, massFormat: 1.7, macroFeeding: 3, hudBlur: 3, showMass: !D.showMass, positionClass: 'toast-middle', scanTrickDirections: 8, scanTrickDistance: 20000, scanTrickRounded: false, messageSound: 'spam.mp3' });
+ctx.localStorage.setItem('ogarioSettings', JSON.stringify(saved));
+app.loadSettings();
+const S = ctx.defaultmapsettings;
+check('load: off-range/off-step values fitted, invalid choice keeps the default, valid values kept', S.fpsLimit === 150 && S.massFormat === 2 && S.macroFeeding === 3 && S.showMass === !D.showMass && S.positionClass === D.positionClass && S.messageSound === 'spam.mp3');
+check('HUD background blur: off (0) by default, 0-8 px, a saved value is read again', D.hudBlur === 0 && J(SCH.hudBlur.range) === J([0, 8, 1]) && S.hudBlur === 3 && V('hudBlur', 9) === 8);
+{
+    interface HbStyle { id: string; textContent: string; parentNode?: unknown }
+    const hb = {
+        head: {
+            kids: [] as HbStyle[],
+            appendChild(e: HbStyle) { this.kids.push(e); e.parentNode = this; },
+            removeChild(e: HbStyle) { this.kids.splice(this.kids.indexOf(e), 1); }
+        },
+        getElementById: (id: string) => hb.head.kids.find((e) => e.id === id) || null,
+        createElement: (): HbStyle => ({ id: '', textContent: '' })
+    };
+    const hctx = vm.createContext({ Math, document: hb, defaultmapsettings: { hudBlur: 0 } }) as vm.Context & { defaultmapsettings: { hudBlur: number } };
+    const A = vm.runInContext('({\n' + cut('        applyHudBlur() {', '        displayTime() {') + '\n})', hctx) as { applyHudBlur(): void };
+    A.applyHudBlur();
+    const off = hb.head.kids.length === 0;
+    hctx.defaultmapsettings.hudBlur = 4; A.applyHudBlur();
+    const on = hb.head.kids.length === 1 && /blur\(4px\)/.test(hb.head.kids[0].textContent);
+    hctx.defaultmapsettings.hudBlur = 0; A.applyHudBlur();
+    check('HUD background blur: no style at 0, a 4 px backdrop blur at 4, gone again at 0', off && on && hb.head.kids.length === 0);
+}
+check('load: old saved Scan Trick settings are skipped quietly', SCAN_OLD.every((k) => !(k in S)) || (console.log('   kept: ' + SCAN_OLD.filter((k) => k in S).join(', ')), false));
+check('volVideo is no setting any more (no second video volume)', !('volVideo' in D) && !('volVideo' in SCH) && V('volVideo', 0.5) === undefined);
+const fold = (o: Record<string, unknown>) => { ctx._f = o; vm.runInContext('lmFoldVideoVolume(_f)', ctx); return ctx._f!; };
+check('fold: level x old video volume, stepped', J(fold({ videoSkinSoundLevel: 0.8, volVideo: 0.5 })) === J({ videoSkinSoundLevel: 0.4 }));
+check('fold: no level stored = the default level x old volume', J(fold({ volVideo: '0.25' })) === J({ videoSkinSoundLevel: 0.25 }));
+check('fold: 1, invalid or missing old volume leaves the level', J(fold({ videoSkinSoundLevel: 0.7, volVideo: 1 })) === J({ videoSkinSoundLevel: 0.7 }) && J(fold({ videoSkinSoundLevel: 0.7, volVideo: 'x' })) === J({ videoSkinSoundLevel: 0.7 }) && J(fold({ videoSkinSoundLevel: 0.7 })) === J({ videoSkinSoundLevel: 0.7 }));
+check('fold: 0 mutes, as before', J(fold({ videoSkinSoundLevel: 0.7, volVideo: 0 })) === J({ videoSkinSoundLevel: 0 }));
+ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { videoSkinSoundLevel: 0.6, volVideo: 0.5 })));
+app.loadSettings();
+const reSaved = JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
+check('load: the old video volume folded into the level and the save rewritten without it', S.videoSkinSoundLevel === 0.3 && !('volVideo' in S) && reSaved.videoSkinSoundLevel === 0.3 && !('volVideo' in reSaved));
+app.loadSettings();
+check('load: folded only once (the next load keeps 0.3)', S.videoSkinSoundLevel === 0.3);
+{
+    const keepMb = (v: unknown) => {
+        const o = Object.assign({}, saved) as Record<string, unknown>;
+        if (v === undefined) delete o.multiboxAmount; else o.multiboxAmount = v;
+        ctx.localStorage.setItem('ogarioSettings', JSON.stringify(o));
+        S.multiboxAmount = D.multiboxAmount;
+        app.loadSettings();
+        return [S.multiboxAmount, (JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>).multiboxAmount];
+    };
+    const m3 = keepMb(3), m6 = keepMb(6), m0 = keepMb(undefined), mBad = keepMb('x');
+    check('load: a saved maximum of 3 or 6 Multibox players is kept (also in the save), none saved or an unusable one is the shipped 2',
+        J(m3) === J([3, 3]) && J(m6) === J([6, 6]) && m0[0] === 2 && m0[1] === undefined && mBad[0] === 2, J([m3, m6, m0, mBad]));
+    ctx.localStorage.setItem('ogarioSettings', JSON.stringify(saved));
+    app.loadSettings();
+}
+ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { reverseTrick: true })));
+app.loadSettings();
+check('reverseTrick is no setting: refused, and a saved "on" is skipped on load', !('reverseTrick' in D) && V('reverseTrick', true) === undefined && !('reverseTrick' in S));
+check('removed sound settings are no settings any more', ['virusPopSound', 'virusEatSound'].every((k) => !(k in D) && !(k in SCH) && V(k, true) === undefined));
+check('the leaderboard pass toast is a setting again, off by default', D.lbPassToast === false && V('lbPassToast', true) === true);
+const lfold = (o: Record<string, unknown>) => { ctx._f = o; vm.runInContext('lmFoldLegacySettings(_f)', ctx); return ctx._f!; };
+check('fold: pop or eat sound on turns the virus sound on', lfold({ virusSound: false, virusPopSound: true }).virusSound === true && lfold({ virusEatSound: true }).virusSound === true);
+check('fold: old saved "true" / "false" strings: "true" turns the virus sound on, "false" leaves it', lfold({ virusSound: false, virusPopSound: 'true' }).virusSound === true &&
+    lfold({ virusEatSound: 'true' }).virusSound === true && J(lfold({ virusSound: false, virusPopSound: 'false', virusEatSound: 'false' })) === J({ virusSound: false }));
+check('fold: both off keep the virus sound as it was, the old keys go', J(lfold({ virusSound: false, virusPopSound: false, virusEatSound: false })) === J({ virusSound: false }) && J(lfold({ virusSound: true, virusPopSound: false })) === J({ virusSound: true }));
+ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { virusSound: false, virusPopSound: true, audioDucking: true, volNotifications: 0.2, lbPassToast: true })));
+app.loadSettings();
+const reSaved2 = JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
+check('load: an old save with the pop sound on has the virus sound on, the old keys are not loaded, the pass toast is read', S.virusSound === true && !('virusPopSound' in reSaved2) && !('virusPopSound' in S) && S.lbPassToast === true);
+S.lbPassToast = D.lbPassToast;
+check('Inactive players: Keep moving by default (as the shipped switches: keep moving on, freeze off), choices target / move / stay only',
+    D.mbInactive === 'move' && J(SCH.mbInactive.choices) === J(['target', 'move', 'stay']) && V('mbInactive', 'stay') === 'stay' && V('mbInactive', 'target') === 'target' &&
+    V('mbInactive', 'freeze') === undefined && V('mbInactive', true) === undefined && V('mbInactive', 'Target') === undefined);
+check('Inactive players: the old switches are no settings any more (readable only by the fold)', ['multiKeepMoving', 'mbFreeze'].every((k) => !(k in D) && !(k in SCH) && V(k, true) === undefined));
+check('Inactive players: one dropdown in Settings > MultiBox (Move to last target, Keep moving, Stay still), the old switches gone from it',
+    main.includes('this.addChoiceBox(".multiBox", "mbInactive", "settings.mbInactive", [[\'target\', \'settings.mbInactiveTarget\'], [\'move\', \'settings.mbInactiveMove\'], [\'stay\', \'settings.mbInactiveStay\']]);') &&
+    !/addOptions\(\[[^\]]*"(multiKeepMoving|mbFreeze)"/.test(main));
+{
+    const keep = S.mbInactive;
+    const mode = (v: unknown) => { if (v === undefined) delete (S as Record<string, unknown>).mbInactive; else (S as Record<string, unknown>).mbInactive = v; return vm.runInContext('lmMbInactiveMode() + "/" + lmMbInactiveMoves()', ctx); };
+    const got = ['target', 'move', 'stay', 'freeze', undefined, true].map(mode);
+    S.mbInactive = keep;
+    check('Inactive players: lmMbInactiveMode reads target / move / stay, anything else is move; lmMbInactiveMoves is false only for stay',
+        J(got) === J(['target/true', 'move/true', 'stay/false', 'move/true', 'move/true', 'move/true']), J(got));
+}
+{
+    const mi = (o: Record<string, unknown>) => lfold(o).mbInactive;
+    const rows: Array<[Record<string, unknown>, string]> = [
+        [{ multiKeepMoving: true, mbFreeze: false }, 'move'], [{ multiKeepMoving: false, mbFreeze: false }, 'stay'],
+        [{ multiKeepMoving: true, mbFreeze: true }, 'stay'], [{ multiKeepMoving: false, mbFreeze: true }, 'stay'],
+        [{ multiKeepMoving: true }, 'move'], [{ multiKeepMoving: 'false' }, 'stay'], [{ mbFreeze: true }, 'stay'], [{ mbFreeze: 'false' }, 'move']
+    ];
+    const got = rows.map((r) => mi(Object.assign({}, r[0])));
+    check('fold: keep moving only with Keep moving on and Freeze off; both on held (Stay still); a missing old key counts as its default',
+        J(got) === J(rows.map((r) => r[1])) || (console.log('   ' + J(got)), false));
+    check('fold: the old keys go, other keys stay', J(lfold({ multiKeepMoving: false, mbFreeze: true, showMass: true })) === J({ showMass: true, mbInactive: 'stay' }));
+    check('fold: a valid mbInactive wins over stray old keys, an unusable one is replaced',
+        J(lfold({ mbInactive: 'move', mbFreeze: true })) === J({ mbInactive: 'move' }) && J(lfold({ mbInactive: 'x', mbFreeze: true })) === J({ mbInactive: 'stay' }));
+    check('fold: a set without the old keys is untouched', J(lfold({ mbInactive: 'stay' })) === J({ mbInactive: 'stay' }) && !('mbInactive' in lfold({ showMass: true })));
+}
+for (const [old, want] of [[{ multiKeepMoving: true, mbFreeze: true }, 'stay'], [{ multiKeepMoving: false, mbFreeze: false }, 'stay'], [{ multiKeepMoving: true, mbFreeze: false }, 'move']] as Array<[Record<string, boolean>, string]>) {
+    const o = Object.assign({}, saved, old) as Record<string, unknown>;
+    delete o.mbInactive;
+    ctx.localStorage.setItem('ogarioSettings', JSON.stringify(o));
+    S.mbInactive = want === 'move' ? 'stay' : 'move';
+    app.loadSettings();
+    const re = JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
+    check('load: an old save with ' + J(old) + ' plays ' + want + ', the save rewritten without the old keys',
+        S.mbInactive === want && re.mbInactive === want && !('multiKeepMoving' in re) && !('mbFreeze' in re) && !('multiKeepMoving' in S) && !('mbFreeze' in S));
+}
+{
+    const o = Object.assign({}, saved) as Record<string, unknown>;
+    delete o.mbInactive;
+    ctx.localStorage.setItem('ogarioSettings', JSON.stringify(o));
+    S.mbInactive = D.mbInactive;
+    app.loadSettings();
+    check('load: a save from before without either old key keeps the default (Keep moving)', S.mbInactive === 'move' && !('mbInactive' in JSON.parse(ctx.localStorage.getItem('ogarioSettings')!)));
+}
+{
+    const impOld = { ogarioSettings: { multiKeepMoving: true, mbFreeze: true, showMass: false } };
+    impFn(impOld);
+    const impNew = { ogarioSettings: { mbInactive: 'stay' } }, impBad = { ogarioSettings: { mbInactive: 'freeze' } };
+    impFn(impNew);
+    impFn(impBad);
+    check('import: an old export with both switches on is Stay still, the old keys dropped; a new one is kept, an unusable choice dropped',
+        J(impOld.ogarioSettings) === J({ showMass: false, mbInactive: 'stay' }) && J(impNew.ogarioSettings) === J({ mbInactive: 'stay' }) && J(impBad.ogarioSettings) === J({}));
+}
+ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { virusSound: false, virusPopSound: true, audioDucking: true, volNotifications: 0.2, lbPassToast: true })));
+app.loadSettings();
+S.lbPassToast = D.lbPassToast;
+{
+    const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+    const a = src.indexOf('            /* optional: toast when you move up 1-3 places while playing'), b = src.indexOf('            application.displayLeaderboard(teamText, text);', a);
+    const toasts: string[] = [];
+    const pctx = {
+        defaultmapsettings: { lbPassToast: true }, window: { toastr: true }, toastr: { info: (m: string) => toasts.push(m) }, application: { escapeHTML: (s: string) => s },
+        me: { leaderboard: [{ nick: 'A' }, { nick: 'B' }, { nick: 'C' }, { nick: 'D' }, { nick: 'E' }, { nick: 'F' }, { nick: 'G' }], playerPosition: 0, play: true, _connectSeq: 1 }
+    } as unknown as vm.Context & { defaultmapsettings: { lbPassToast: boolean }; me: { leaderboard: Array<{ nick: string }>; playerPosition: number; play: boolean; _connectSeq?: number } };
+    vm.createContext(pctx);
+    const step = (pos: number, play?: boolean): void => { pctx.me.playerPosition = pos; pctx.me.play = play !== false; vm.runInContext('(function () { ' + src.slice(a, b) + ' }).call(me)', pctx); };
+    step(6); step(5); step(5); step(1); step(3, false); step(2);
+    check('pass toast: one toast per climb of 1-3 places while playing (not for a jump of 4, not right after not playing)', a > 0 && b > a && toasts.length === 1 && toasts[0] === '\u25B2 #5 (F)');
+    step(8); pctx.me._connectSeq = 2; step(6); step(5);
+    check('pass toast: no toast for the first board of a new connection (#8 before, #6 after), the next climb toasts', toasts.length === 2 && toasts[1] === '▲ #5 (F)');
+    pctx.defaultmapsettings.lbPassToast = false; step(6); step(5);
+    check('pass toast off: nothing', toasts.length === 2);
+}
+check('sound mixer: the notification sounds volume (1) and audio ducking (off) are settings again, a saved value is read', D.volNotifications === 1 && D.audioDucking === false && J(SCH.volNotifications.range) === J([0, 1, 0.01]) && S.audioDucking === true && S.volNotifications === 0.2);
+vm.runInContext(cut('/* Settings > Sounds: a volume setting is a number', 'function checkIfPlayerIsInView'), ctx);
+S.volMaster = 0.5; S.volChat = 0.4; S.volGameplay = 1;
+check('sound volume: own volume x master; other sounds the master only; video level x master', Math.abs(ctx.lmSoundVolume('volChat') - 0.2) < 1e-12 && ctx.lmSoundVolume('volGameplay') === 0.5 && ctx.lmSoundVolume('') === 0.5 && Math.abs(ctx._lmVideoVol(0.8) - 0.4) < 1e-12);
+S.volMaster = 'x'; S.volChat = 7;
+check('sound volume: a bad value counts as 1, kept inside 0..1', ctx.lmSoundVolume('volChat') === 1 && ctx._lmVideoVol(3) === 1 && ctx._lmVideoVol(NaN) === 0);
+{
+    const psAt = main.search(/\n {8}playSound\(audio\) \{\r?\n/) + 1, psEnd = main.indexOf('        /* ─── §4.20 Targeting', psAt);
+    interface SoundObj { volume: number; currentTime: number; played?: boolean; pause(): void; play(): Promise<void> }
+    interface SoundApp {
+        messageSound: SoundObj; commandSound: SoundObj; virusSoundurl: SoundObj; _lmOptSoundCache: { x16: SoundObj };
+        _lmSoundChannel(a: SoundObj): string;
+        playSound(a: SoundObj): void;
+    }
+    const P = vm.runInContext('({\n' + main.slice(psAt, psEnd) + '\n})', ctx) as SoundApp;
+    const au = (): SoundObj => ({ volume: 1, currentTime: 5, pause() { }, play() { this.played = true; return Promise.resolve(); } });
+    P.messageSound = au(); P.commandSound = au(); P.virusSoundurl = au(); P._lmOptSoundCache = { x16: au() };
+    const chans = [P.messageSound, P.commandSound, P.virusSoundurl, P._lmOptSoundCache.x16, au()].map((x) => P._lmSoundChannel(x));
+    S.volMaster = 1; S.volChat = 0.5; S.volNotifications = 0.25;
+    ctx.LMNotifications = undefined;
+    const a1 = au(), a2 = P.messageSound;
+    P.playSound(a1); P.playSound(a2);
+    const noMod = a1.volume === 0.25 && a2.volume === 0.5 && a1.played && a1.currentTime === 0;
+    const asked: string[] = [], ducked: Array<[string, boolean]> = [];
+    ctx.LMNotifications = { soundVolume(c: string) { asked.push(c); return 0.7; }, duckPlayback(_a: unknown, c: string, pr: Promise<unknown>) { ducked.push([c, !!(pr && pr.then)]); }, videoVolume(v: number) { return v / 2; } };
+    const a3 = P.commandSound; P.playSound(a3);
+    const withMod = a3.volume === 0.7 && J(asked) === J(['commands']) && J(ducked) === J([['commands', true]]) && ctx._lmVideoVol(0.8) === 0.4;
+    ctx.LMNotifications = undefined; S.volChat = 1; S.volNotifications = 1;
+    check('sound mixer: channels chat / commands / gameplay / notifications; without the module the channel volume x master, with it the mixer and ducking', J(chans) === J(['chat', 'commands', 'gameplay', 'gameplay', 'notifications']) && noMod && withMod);
+}
+ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { timeFormat: 2 })));
+app.loadSettings();
+check('timeFormat is no setting: refused, and a saved value is skipped on load', !('timeFormat' in D) && V('timeFormat', 2) === undefined && !('timeFormat' in S));
+{
+    const csrc = cut('displayTime() {', '/* The clock has a fixed top');
+    const cctx = { defaultmapsettings: { showTime: true, timeFormat: 2 }, $() { return { hide() { } }; }, setInterval() { return 1; }, clearInterval() { }, Date: function () { return { toLocaleString: () => 'DATE+TIME', toLocaleTimeString: () => 'TIME', getHours: () => 1, getMinutes: () => 2, getSeconds: () => 3 }; } } as unknown as vm.Context;
+    vm.createContext(cctx);
+    const clock = vm.runInContext('({' + csrc.trim().replace(/,\s*$/, '') + '})', cctx) as { timeHUD: { textContent?: string }; _lmClockClear(): void; displayTime(): void };
+    clock.timeHUD = {}; clock._lmClockClear = function () { };
+    clock.displayTime();
+    check('clock: one format, the browser date and time, also with an old saved format', clock.timeHUD.textContent === 'DATE+TIME');
+}
+ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { recordReplays: false })));
+app.loadSettings();
+check('recordReplays is no setting: a saved false is skipped on load', !('recordReplays' in D) && !('recordReplays' in S));
+ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { personalBests: false })));
+app.loadSettings();
+check('personalBests is no setting: refused, and a saved value is skipped on load', !('personalBests' in D) && V('personalBests', true) === undefined && !('personalBests' in S));
+ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { zoomSmooth: 40 })));
+app.loadSettings();
+check('zoomSmooth is no setting: refused, and a saved value is skipped on load', !('zoomSmooth' in D) && !('zoomSmooth' in SCH) && V('zoomSmooth', 40) === undefined && !('zoomSmooth' in S));
+{
+    const zsrc = cut('setScale(size, fit, unitPlaying) {', 'LM.viewScale = this.scale;') + 'LM.viewScale = this.scale; }';
+    const zctx = { defaultmapsettings: { zoomSmooth: 40 }, LM: {} as { viewScale?: number } };
+    vm.createContext(zctx);
+    const cam = vm.runInContext('({' + zsrc + '})', zctx) as { getTargetScale(): number; scale: number; _lmFrameF: number; setScale(a: number, b: number): void };
+    cam.getTargetScale = () => 2; cam.scale = 1; cam._lmFrameF = 1;
+    cam.setScale(0, 1);
+    const at60 = cam.scale;
+    cam.scale = 1; cam._lmFrameF = 0.5; cam.setScale(0, 1); cam.setScale(0, 1);
+    check('zoom glide: (9*scale + target)/10 per 60 fps frame whatever an old save had, the same over two 120 fps frames', Math.abs(at60 - 1.1) < 1e-12 && Math.abs(cam.scale - 1.1) < 1e-12 && zctx.LM.viewScale === cam.scale);
+}
+ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { a11yIndicators: true, hudRelativeMass: false, menuFpsCap: true, massLossAlert: true, massLossPct: 40, hudMoveDir: true, hudEdgeThreats: true, adaptivePerfTarget: 120, hudCellPanel: true, killFeed: true, hideEventBanner: true, showStopwatch: true })));
+app.loadSettings();
+const reSaved3 = JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
+check('load: an old save with the size symbols on keeps Relative mass off, removed settings ignored', S.hudRelativeMass === false && !('a11yIndicators' in S) && reSaved3.hudRelativeMass !== true && GONE.every((k) => !(k in S)));
+S.hudRelativeMass = D.hudRelativeMass;
+check('load: the HUD arrows are read again (off by default), the mass-loss alert is not', S.hudMoveDir === true && S.hudEdgeThreats === true &&
+    D.hudMoveDir === false && D.hudEdgeTeammates === false && D.hudEdgeThreats === false && !('massLossAlert' in D) && !('massLossAlert' in S) && !('massLossPct' in S));
+(['hudMoveDir', 'hudEdgeThreats'] as const).forEach((k) => { S[k] = D[k]; });
+check('mergeTimer is a setting, off by default; optimizedMass is gone', D.mergeTimer === false && V('mergeTimer', true) === true && !('optimizedMass' in D));
+check('fold: a saved optimizedMass becomes mergeTimer (off = timer on), a saved mergeTimer wins',
+    J(lfold({ optimizedMass: false, mergeRings: false })) === J({ mergeRings: false, mergeTimer: true }) &&
+    J(lfold({ optimizedMass: true })) === J({ mergeTimer: false }) &&
+    J(lfold({ optimizedMass: 'false', mergeRings: false })) === J({ mergeRings: false, mergeTimer: true }) &&
+    J(lfold({ optimizedMass: false, mergeTimer: false })) === J({ mergeTimer: false }));
+check('fold: the timer on with the merge rings on (or not saved) turns the rings off; timer off leaves them',
+    J(lfold({ mergeTimer: true, mergeRings: true })) === J({ mergeTimer: true, mergeRings: false }) &&
+    J(lfold({ mergeTimer: true })) === J({ mergeTimer: true, mergeRings: false }) &&
+    J(lfold({ optimizedMass: false })) === J({ mergeTimer: true, mergeRings: false }) &&
+    J(lfold({ mergeTimer: false, mergeRings: true })) === J({ mergeTimer: false, mergeRings: true }) &&
+    J(lfold({ mergeRings: true })) === J({ mergeRings: true }));
+const oldSave = Object.assign({}, saved, { optimizedMass: false, mergeRings: true, hudMergeCountdown: true }) as Record<string, unknown>;
+delete oldSave.mergeTimer;
+ctx.localStorage.setItem('ogarioSettings', JSON.stringify(oldSave));
+app.loadSettings();
+const reSavedMt = JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
+check('load: a saved optimizedMass off turns the merge timer on (the rings saved on go off), saved as mergeTimer, hudMergeCountdown ignored',
+    S.mergeTimer === true && S.mergeRings === false && !('optimizedMass' in S) && !('hudMergeCountdown' in S) && reSavedMt.mergeTimer === true && !('optimizedMass' in reSavedMt));
+S.mergeTimer = D.mergeTimer; S.mergeRings = D.mergeRings;
+ctx.localStorage.setItem('ogarioSettings', JSON.stringify(saved));
+app.loadSettings();
+
+// ── S5 one change path
+events.length = 0;
+app.saveSettings(S, 'ogarioSettings');
+check('a save with nothing changed sends no event', events.length === 0);
+S.macroFeeding = 4; S.showMass = !S.showMass;
+app.saveSettings(S, 'ogarioSettings');
+check('one event per changed setting, with its new value', J(events) === J([['settingsChange', 'showMass', S.showMass], ['settingsChange', 'macroFeeding', 4]]));
+events.length = 0;
+app.saveSettings(S, 'ogarioSettings');
+app.saveSettings(S, 'ogarioSettings');
+check('saving again (a slider released after its debounced save) sends nothing', events.length === 0);
+check('the save still writes the settings', (JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>).macroFeeding === 4);
+app.saveSettings([{ nick: 'x' }], 'ogarioPlayerProfiles');
+check('other storage keys are saved as before, without events', events.length === 0 && ctx.localStorage.getItem('ogarioPlayerProfiles') === '[{"nick":"x"}]');
+S.macroFeeding = 1; S.macroFeeding = 2; S.macroFeeding = 3; S.macroFeeding = 2;
+app.saveSettings(S, 'ogarioSettings');
+check('a coalesced slider change is one event with the final value', J(events) === J([['settingsChange', 'macroFeeding', 2]]));
+events.length = 0;
+S.macroFeeding = 1; S.macroFeeding = 2;
+app.saveSettings(S, 'ogarioSettings');
+check('a change and back before the save is no change (no event)', events.length === 0);
+events.length = 0;
+ctx._onEmit = (d) => { if (d.key === 'showGrid') { ctx._onEmit = null; S.showTop5 = !S.showTop5; app.saveSettings(S, 'ogarioSettings'); } };
+S.showGrid = !S.showGrid;
+app.saveSettings(S, 'ogarioSettings');
+check('a listener that changes a setting: each change announced once', J(events.map((e) => e[1])) === J(['showGrid', 'showTop5']));
+events.length = 0;
+ctx._onEmit = (d) => { if (d.key === 'showMass') { ctx._onEmit = null; S.macroFeeding = 3; app.saveSettings(S, 'ogarioSettings'); } };
+S.showMass = !S.showMass; S.macroFeeding = 1;
+app.saveSettings(S, 'ogarioSettings');
+check('nested change of a setting the same save changed: its last event is its value now', J(events.map((e) => e[1] + '=' + e[2])) === J(['showMass=' + S.showMass, 'macroFeeding=3']) || (console.log('   ' + J(events)), false));
+events.length = 0;
+app.saveSettings(S, 'ogarioSettings');
+check('...and nothing left to announce afterwards', events.length === 0);
+events.length = 0;
+ctx.LMEvents.listen = false;
+S.macroFeeding = 5;
+app.saveSettings(S, 'ogarioSettings');
+ctx.LMEvents.listen = true;
+app.saveSettings(S, 'ogarioSettings');
+check('without listeners nothing is sent, and the change is not sent later either', events.length === 0);
+const realSet = ctx.localStorage.setItem, toasts: string[] = [];
+ctx.toastr = { info() { }, warning(t: string) { toasts.push(t); } };
+ctx.lmT = (k: string) => k;
+ctx.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+S.macroFeeding = 6;
+let threw = false;
+try { app.saveSettings(S, 'ogarioSettings'); } catch (_e) { threw = true; }
+check('a full storage: the error is thrown as before and the change still announced', threw && events.length === 1 && events[0][1] === 'macroFeeding' && events[0][2] === 6);
+check('a full storage: the player is warned that it is not saved', toasts.length === 1 && ctx._lmSettingsUnsaved === true);
+S.showGrid = !S.showGrid;
+try { app.saveSettings(S, 'ogarioSettings'); } catch (_e) { }
+check('still full: no second warning for the next save', toasts.length === 1);
+ctx.localStorage.setItem = realSet;
+S.macroFeeding = 5;
+app.saveSettings(S, 'ogarioSettings');
+const reS = JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
+check('storage works again: the next save stores every change, no longer unsaved', reS.macroFeeding === 5 && reS.showGrid === S.showGrid && ctx._lmSettingsUnsaved === false);
+ctx.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+S.macroFeeding = 6;
+try { app.saveSettings(S, 'ogarioSettings'); } catch (_e) { }
+ctx.localStorage.setItem = realSet;
+check('full again later: warned again', toasts.length === 2);
+ctx.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+let threwOther = false;
+try { app.saveSettings(3, 'ogarioSelectedProfile'); app.saveSettings(4, 'ogarioSelectedOldProfile'); app.saveSettings([], 'ogarioPlayerProfiles'); } catch (_e) { threwOther = true; }
+ctx.localStorage.setItem = realSet;
+check('a full storage, other keys: nothing thrown, warned once', !threwOther && toasts.length === 3);
+delete ctx.toastr; delete ctx.lmT;
+events.length = 0;
+const long = 'x'.repeat(800);
+S.messageSound = long;
+app.saveSettings(S, 'ogarioSettings');
+check('text values in events are cut at 500 characters, the save keeps the whole text', events.length === 1 && (events[0][2] as string).length === 500 && (JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>).messageSound === long);
+S.messageSound = D.messageSound;
+
+// ── S5 the real setSettings
+const ss = cut('        setSettings(id, checked) {', '        profiling() {');
+const app2 = vm.runInContext('({\n' + ss + cut('        _lmChoiceSync(name) {', '        addSliderBox(id, name') + '\n})', ctx) as AppMenuObj;
+app2.saveSettings = app.saveSettings;
+app2._lmLoadOptSounds = function () { };
+ctx.hotkeys = {};
+ctx.$ = () => ({ length: 0, prop() { }, val() { }, text() { }, css() { }, show() { }, hide() { }, toggle() { }, toggleClass() { }, addClass() { }, removeClass() { }, attr() { }, on() { }, off() { }, find() { return this; }, closest() { return this; }, each() { } });
+ctx.toastr = { info() { }, warning() { }, success() { } };
+ctx.legendmod = {};
+ctx.lmT = (k: string) => k;
+ctx._lmG1tag = () => '';
+if (!ctx.document) ctx.document = { getElementById: () => null };
+events.length = 0;
+let setThrew: unknown = null;
+try { app2.setSettings('massFormat', 1.7); app2.setSettings('macroFeeding', -100); app2.setSettings('positionClass', 'toast-middle'); } catch (e) { setThrew = e; }
+check('setSettings from a script: a number put on its range and step, an invalid choice ignored', !setThrew && S.massFormat === 2 && S.macroFeeding === 1 && S.positionClass === D.positionClass || (console.log('   ' + (setThrew && (setThrew as { message?: string }).message)), false));
+const evKeys = events.map((e) => e[1]);
+check('setSettings: events for the values that changed only', evKeys.indexOf('positionClass') < 0 && evKeys.indexOf('macroFeeding') >= 0);
+events.length = 0;
+const before = S.showGrid;
+app2.setSettings('showGrid', before);
+check('setSettings with the current value: no event', events.length === 0);
+app2.setSettings('showGrid', !before);
+app2.setSettings('showGrid', before);
+check('setSettings on and off: two events, the new value each time', J(events) === J([['settingsChange', 'showGrid', !before], ['settingsChange', 'showGrid', before]]));
+{
+    const mt = S.mergeTimer, mr = S.mergeRings;
+    S.mergeTimer = false; S.mergeRings = true;
+    app2.setSettings('mergeTimer', false);
+    app2.setSettings('mergeTimer', true);
+    const a = [S.mergeTimer, S.mergeRings];
+    app2.setSettings('mergeRings', false);
+    app2.setSettings('mergeRings', true);
+    const b = [S.mergeTimer, S.mergeRings];
+    app2.setSettings('mergeTimer', false);
+    app2.setSettings('mergeRings', false);
+    const c = [S.mergeTimer, S.mergeRings];
+    check('merge timer on turns the merge rings off, the rings on turn the timer off, off leaves the other', J(a) === J([true, false]) && J(b) === J([false, true]) && J(c) === J([false, false]));
+    S.mergeTimer = mt; S.mergeRings = mr;
+}
+{
+    let n = 0; ctx.LMNotifications = { refresh() { n++; } };
+    const was = S.notificationCentre; app2.saveSettings(S, 'ogarioSettings'); events.length = 0;
+    app2.setSettings('notificationCentre', !was);
+    check('Notification centre switch: one settingsChange (the module refreshes on it), no second direct refresh', n === 0 && J(events) === J([['settingsChange', 'notificationCentre', !was]]));
+    app2.setSettings('notificationCentre', was); delete ctx.LMNotifications;
+}
+{
+    const sent: boolean[] = []; const oldSet = ctx.Settings;
+    ctx.Settings = { switchOnlineStatus() { sent.push(S.onlineStatus); } };
+    const was = S.onlineStatus;
+    app2.setSettings('onlineStatus', was);
+    app2.setSettings('onlineStatus', !was);
+    app2.setSettings('onlineStatus', was);
+    check('online status: the status packet goes for each change only, with the new value', J(sent) === J([!was, was]));
+    ctx.Settings = { switchOnlineStatus() { throw new Error('no core'); } };
+    let threw2: unknown = null; try { app2.setSettings('onlineStatus', !was); } catch (e) { threw2 = e; }
+    check('online status: no connection to send it on does not stop the setting', !threw2 && S.onlineStatus === !was);
+    app2.setSettings('onlineStatus', was);
+    if (oldSet === undefined) delete ctx.Settings; else ctx.Settings = oldSet;
+    check('online status: no separate click handler of #onlineStatus (one path, setSettings)', main.indexOf('"#onlineStatus"') < 0 && main.indexOf("'#onlineStatus'") < 0);
+}
+// ── S08b / S15a the real preset row
+{
+    interface PresetEl {
+        html: string;
+        handlers: Array<(...a: unknown[]) => void>;
+        shown: boolean | null;
+        toggle(v: unknown): PresetEl;
+        show(): PresetEl;
+        hide(): PresetEl;
+        on(...a: unknown[]): PresetEl;
+        [k: string]: unknown;
+    }
+    const mk = (html: string): PresetEl => {
+        const o: PresetEl = {
+            html, handlers: [], shown: null,
+            toggle: (v: unknown) => { o.shown = !!v; return o; },
+            show: () => { o.shown = true; return o; },
+            hide: () => { o.shown = false; return o; },
+            on: function (...a: unknown[]) { o.handlers.push(a[a.length - 1] as (...x: unknown[]) => void); return o; }
+        };
+        ['append', 'appendTo', 'text', 'attr'].forEach((f) => {
+            o[f] = function (...args: unknown[]) { return f === 'attr' && typeof args[0] === 'string' && args.length === 1 ? undefined : o; };
+        });
+        return o;
+    };
+    const made: PresetEl[] = [];
+    const old$ = ctx.$, oldDoc = ctx.document;
+    ctx.$ = (x?: unknown) => { if (x && (x as { _preset?: string })._preset) return { attr: () => (x as { _preset: string })._preset }; const o = mk(String(x)); made.push(o); return o; };
+    ctx.document = { getElementById: () => ({}) };
+    ctx.textLanguage = {};
+    ctx.confirm = () => true;
+    ctx.application = app2;
+    ctx.box = mk('box');
+    const pre = cut('                var _lmTx = function (k, en) {', '                /* the NEW badges');
+    vm.runInContext('(function () {\n' + pre + '\n})();', ctx);
+    const row = made.find((o) => o.html.indexOf('lm-presets-row') >= 0)!, undo = made.find((o) => o.html.indexOf('lm-preset-undo') >= 0)!;
+    const g0 = S.showGrid, m0 = S.macroFeeding;
+    app2.lmPresets.t = { key: 't', en: 'T', set: { showGrid: !g0, macroFeeding: m0 === 4 ? 5 : 4, massFormat: S.massFormat } };
+    let saves = 0;
+    const realSave = app2.saveSettings;
+    app2.saveSettings = function (v: unknown, key: string) { saves++; return realSave.call(this, v, key); };
+    ctx.localStorage.removeItem('lmPresetUndo');
+    realSave.call(app2, S, 'ogarioSettings');
+    events.length = 0;
+    row.handlers[0].call({ _preset: 't' });
+    check('preset: one save for all its keys, each changed key announced once', saves === 1 && J(events.map((e) => e[1]).sort()) === J(['macroFeeding', 'showGrid']) && S.showGrid === !g0 && undo.shown === true);
+    saves = 0; events.length = 0;
+    undo.handlers[0].call({});
+    check('Undo preset: one save, the old values back, the copy and the button gone', saves === 1 && S.showGrid === g0 && S.macroFeeding === m0 && events.length === 2 && ctx.localStorage.getItem('lmPresetUndo') === null && undo.shown === false);
+    row.handlers[0].call({ _preset: 't' });
+    ctx.localStorage.setItem('lmPresetUndo', JSON.stringify({ showGrid: !g0 }));
+    app2._lmPresetUndoSync();
+    const mAfter = S.macroFeeding;
+    undo.handlers[0].call({});
+    check('Undo after an import: the imported copy is used (the values from before the import are not written)', S.showGrid === !g0 && S.macroFeeding === mAfter && undo.shown === false);
+    ctx.localStorage.removeItem('lmPresetUndo');
+    S.showGrid = g0; S.macroFeeding = m0; app2.saveSettings(S, 'ogarioSettings');
+    row.handlers[0].call({ _preset: 't' });
+    ctx.localStorage.removeItem('lmPresetUndo');
+    app2._lmPresetUndoSync();
+    const gNow = S.showGrid;
+    undo.handlers[0].call({});
+    check('an import without a copy: the Undo button hides and Undo changes nothing', undo.shown === false && S.showGrid === gNow);
+    {
+        const mt0 = S.mergeTimer, mr0 = S.mergeRings;
+        const side = ['ffa', 'competitive'].map((p) => {
+            S.mergeTimer = true; S.mergeRings = false;
+            ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
+            row.handlers[0].call({ _preset: p });
+            const mid = [S.mergeTimer, S.mergeRings], copy = JSON.parse(ctx.localStorage.getItem('lmPresetUndo') || '{}') as Record<string, unknown>;
+            undo.handlers[0].call({});
+            return J([mid, copy.mergeTimer, [S.mergeTimer, S.mergeRings]]);
+        });
+        check('Undo preset: a setting the preset changed on the side is in the copy and comes back (FFA, Competitive: the merge timer)',
+            side.every((s) => s === J([[false, true], true, [true, false]])), side);
+        S.mergeTimer = mt0; S.mergeRings = mr0;
+    }
+    {
+        const pt: string[] = [], oldT = ctx.toastr, realSet2 = app2.setSettings, oldLmT = ctx.lmT;
+        ctx.lmT = (k: string, v?: unknown[]) => k + ':' + (v || []).join(',');
+        ctx.toastr = { warning: (t: string) => pt.push(t), info() { }, success() { } };
+        ctx.textLanguage = { showGrid: 'Show <b>grid</b>' };
+        S.showGrid = g0; S.macroFeeding = m0;
+        ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
+        app2.setSettings = function (id: string, val: unknown) { if (id === 'showGrid') throw new Error('x'); return realSet2.call(this, id, val); };
+        let threw3 = false;
+        try { row.handlers[0].call({ _preset: 't' }); } catch (_e) { threw3 = true; }
+        check('preset: a key that throws does not drop the rest; Undo shown; the key named', !threw3 && S.macroFeeding !== m0 && undo.shown === true && pt.length === 1 && pt[0].indexOf('Show grid') >= 0 && pt[0].indexOf('<b>') < 0, pt);
+        pt.length = 0; S.showGrid = !g0;
+        undo.handlers[0].call({});
+        check('Undo preset: a key that throws is named and kept for another Undo', S.macroFeeding === m0 && undo.shown === true && pt.length === 1 && pt[0].indexOf('Show grid') >= 0, pt);
+        app2.setSettings = realSet2; ctx.toastr = oldT; ctx.textLanguage = {}; ctx.lmT = oldLmT;
+        ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
+    }
+    {
+        let rsz = 0;
+        const keep: Record<string, unknown> = {};
+        Object.keys(app2.lmPresets.battery.set).forEach((k) => { keep[k] = S[k]; });
+        ctx.drawRender = { resizeCanvas() { rsz++; } };
+        S.highDPI = D.highDPI;
+        ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
+        row.handlers[0].call({ _preset: 'battery' });
+        const mid = S.highDPI, rMid = rsz;
+        undo.handlers[0].call({});
+        check('Battery saver: High DPI (on by default) off with a canvas resize; Undo puts it on with another',
+            D.highDPI === true && mid === false && rMid === 1 && S.highDPI === true && rsz === 2 && ctx.localStorage.getItem('lmPresetUndo') === null);
+        Object.assign(S, keep);
+        delete ctx.drawRender;
+    }
+    S.showGrid = g0; S.macroFeeding = m0; app2.saveSettings = realSave; realSave.call(app2, S, 'ogarioSettings');
+    ctx.$ = old$; ctx.document = oldDoc; delete app2.lmPresets.t;
+}
+
+// ── S5b sliders (the real addSliderBox)
+{
+    interface RsState { updates: unknown[]; knob: number; round: boolean }
+    interface SliderEl { id: string; value: string; text: string; h: Record<string, () => void>; rs?: RsState | null }
+    const els: Record<string, SliderEl> = {};
+    const fakeQ = (x: unknown) => {
+        const el = typeof x === 'string' && x.charAt(0) === '#' ? els[x.slice(1)] : (x && typeof x === 'object' ? (x as SliderEl) : null);
+        const w = {
+            length: el ? 1 : 0,
+            append(html: unknown) { String(html).replace(/id="([^"]+)"/g, (_m, id: string) => { els[id] = { id, value: '', text: '', h: {} }; return ''; }); return w; },
+            val(v?: unknown) { if (v === undefined) return el ? el.value : undefined; if (el) el.value = String(v); return w; },
+            text(v?: unknown) { if (el && v !== undefined) el.text = String(v); return w; },
+            on(ev: string, fn: () => void) { if (el) el.h[ev] = fn; return w; },
+            trigger(ev: string) { if (el && el.h[ev]) el.h[ev].call(el); return w; },
+            closest() { return { length: el ? 1 : 0 }; },
+            data(k: string) { return el && k === 'plugin_rangeslider' ? el.rs : undefined; },
+            rangeslider(cmd: string, attrs: unknown) {
+                if (!el || !el.rs || cmd !== 'update') return w;
+                el.rs.updates.push(attrs);
+                el.rs.knob = el.rs.round ? Math.round(Number(el.value)) : Number(el.value);
+                if (String(el.rs.knob) !== el.value) { el.value = String(el.rs.knob); w.trigger('input'); }
+                return w;
+            }
+        };
+        return w;
+    };
+    const slSrc = main.slice(main.lastIndexOf('        addSliderBox(', main.indexOf('/* the range and step come from the settings schema, not from the call */')), main.indexOf('        setLang() {'));
+    const A3 = vm.runInContext('({\n' + ss + slSrc + '\n})', ctx) as AppMenuObj;
+    let saves = 0, feeds = 0, counts = 0, timer: (() => void) | null = null;
+    A3.saveSettings = function (o: unknown, n: string) { saves++; return app.saveSettings(o, n); };
+    A3._lmTestFeedCb = () => { feeds++; };
+    A3.setProfileCount = () => { counts++; };
+    A3._lmLoadOptSounds = function () { };
+    if (!ctx.textLanguage) ctx.textLanguage = {};
+    const q0 = ctx.$, st0 = ctx.setTimeout;
+    ctx.$ = fakeQ; ctx.setTimeout = (f: () => void) => { timer = f; return 1; };
+    try {
+        S.macroFeeding = 5; S.profileNumber = 15;
+        A3.addSliderBox('.macroGroup', 'macroFeeding', 1, 160, 1, '_lmTestFeedCb');
+        A3.addSliderBox('.profiles', 'profileNumber', 10, 54, 1, 'setProfileCount');
+        const sl = fakeQ('#macroFeeding-slider');
+        saves = 0;
+        sl.val(4); sl.trigger('input');
+        check('slider moved: value and label 4, its callback once, no save while it moves', S.macroFeeding === 4 && els['macroFeeding-value'].text === '4' && feeds === 1 && saves === 0 && typeof timer === 'function');
+        sl.trigger('change');
+        check('slider let go: saved once', saves === 1 && (JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>).macroFeeding === 4);
+        feeds = 0;
+        A3.setSettings('macroFeeding', 6);
+        A3.setSettings('profileNumber', 30);
+        check('setSettings of a slider setting: the slider and its value show it, its callback runs once', els['macroFeeding-slider'].value === '6' && els['macroFeeding-value'].text === '6' && feeds === 1 &&
+            els['profileNumber-slider'].value === '30' && els['profileNumber-value'].text === '30' && counts === 1);
+        A3.setSettings('profileNumber', 15);
+        const rs: RsState = els['macroFeeding-slider'].rs = { updates: [], knob: 6, round: false };
+        A3.setSettings('macroFeeding', 9);
+        check('setSettings from code moves the slider knob (rangeslider update)', rs.knob === 9 && rs.updates.length === 1 && rs.updates[0] === true);
+        feeds = 0;
+        sl.val(7); sl.trigger('input');
+        check('a drag does not ask the plugin to move its knob again', rs.updates.length === 1 && S.macroFeeding === 7 && feeds === 1);
+        rs.round = true; feeds = 0;
+        A3._lmKnobSync = false;
+        A3.setSettings('macroFeeding', 12);
+        A3._lmSliderKnob('macroFeeding');
+        check("the plugin's own 'input' while it moves the knob is no drag: the setting and the slider keep the value", S.macroFeeding === 12 && els['macroFeeding-slider'].value === '12' && feeds === 1 && !A3._lmKnobSync);
+        els['profileNumber-slider'].rs = null;
+        A3.setSettings('profileNumber', 20);
+        check('a slider the plugin has not set up yet is left to it', els['profileNumber-slider'].value === '20');
+        A3.setSettings('profileNumber', 15);
+    } finally {
+        ctx.$ = q0; ctx.setTimeout = st0;
+        S.macroFeeding = D.macroFeeding; S.profileNumber = D.profileNumber;
+    }
+}
+
+// ── S5c one path for a value
+{
+    const H = vm.runInContext('({\n' + ss + cut('        toggleSkins() {', '        /* a board (leaderboard-positions') + '\n})', ctx) as AppMenuObj;
+    H.saveSettings = app.saveSettings;
+    H._lmChoiceSync = app2._lmChoiceSync;
+    const fx: string[] = [];
+    ['setTop5', 'displayStats', 'setAutoResp', 'displayChatInfo', 'skinsModeMsg', '_lmLoadOptSounds'].forEach((n) => { H[n] = function () { fx.push(n); return ''; }; });
+    interface BoxEl { type: string; checked: boolean; dispatchEvent(ev: { bubbles: boolean }): void }
+    const els: Record<string, BoxEl> = {}, moved: string[] = [];
+    const getWas = ctx.document.getElementById, evWas = ctx.Event;
+    ctx.Event = function (this: { type: string; bubbles: boolean }, t: string, o?: { bubbles?: boolean }) { this.type = t; this.bubbles = !!(o && o.bubbles); };
+    ctx.document.getElementById = (id: string) => els[id] || null;
+    const box = (id: string) => (els[id] = { type: 'checkbox', checked: !!S[id], dispatchEvent(ev: { bubbles: boolean }) { moved.push(id); if (ev.bubbles) H.setSettings(id, this.checked); } });
+    try {
+        ['showTop5', 'showStats', 'autoResp'].forEach(box);
+        H.setShowTop5(); H.setShowStats(); H.toggleAutoResp();
+        check('hotkeys: each effect once (was twice), the switches follow silently', J(fx) === J(['setTop5', 'displayStats', 'setAutoResp', 'displayChatInfo']) &&
+            ['showTop5', 'showStats', 'autoResp'].every((k) => els[k].checked === S[k]) && J(moved) === J(['showTop5', 'showStats', 'autoResp']) || (console.log('   ' + J(fx) + ' ' + J(moved)), false));
+        let rs = 0;
+        ctx.drawRender = { resizeCanvas() { rs++; } };
+        ctx.ogario.highDPI = true; S.highDPI = true;
+        H.setSettings('highDPI', false);
+        check('High DPI off without its switch: canvas resized and the copy in ogario follows', rs === 1 && rd(S, 'highDPI') === false && rd(ctx.ogario, 'highDPI') === false);
+        H.setSettings('highDPI', true);
+        H.setSettings('highDPI', true);
+        check('the same High DPI value again: no second canvas resize', S.highDPI === true && rs === 2);
+        const jellyWas = S.jellyPhisycs;
+        H.setSettings('performanceMode', true);
+        check('setSettings("performanceMode") of an old script: no setting, the effects unchanged', !('performanceMode' in S) && S.highDPI === true && S.jellyPhisycs === jellyWas && rs === 2);
+        const presetSet = vm.runInContext('(function (application) {' + cut('                var setOpt = function (k, v) {', '                /* The values from before the first of consecutive presets') + 'return setOpt; })', ctx) as (app: AppMenuObj) => (k: string, v: unknown) => void;
+        presetSet(H)('highDPI', false);
+        check('a preset without the menu: High DPI through setSettings (canvas resized, copy in ogario)', rd(S, 'highDPI') === false && rd(ctx.ogario, 'highDPI') === false && rs === 3);
+        fx.length = 0; S.hudMergeSound = false;
+        H.setSettings('hudMergeSound', 'true');
+        check('an optional sound switched on with "true" (a script): stored as true and loaded', rd(S, 'hudMergeSound') === true && fx.indexOf('_lmLoadOptSounds') >= 0);
+        S.massFormat = 3;
+        [false, ' ', [], [0]].forEach((v) => H.setSettings('massFormat', v));
+        check('mass format: false, " ", [] and [0] are refused (auto stays), not read as the old 0', S.massFormat === 3);
+        H.setSettings('massFormat', 0);
+        const mf0 = S.massFormat;
+        S.massFormat = 1; H.setSettings('massFormat', '0');
+        check('mass format 0 and "0" of older scripts still mean 12.3k or exact', mf0 === 2 && S.massFormat === 1);
+    } finally {
+        ctx.document.getElementById = getWas; ctx.Event = evWas;
+        S.highDPI = D.highDPI; S.massFormat = D.massFormat; S.hudMergeSound = D.hudMergeSound; S.jellyPhisycs = D.jellyPhisycs;
+        (['showTop5', 'showStats', 'autoResp'] as const).forEach((k) => { S[k] = D[k]; });
+        delete ctx.drawRender;
+    }
+}
+
+// ── S5d High DPI on by default
+{
+    check('High DPI is on by default (sharp cells and skins at 125-150 % screen scaling)', D.highDPI === true);
+    const rc = main.indexOf('        resizeCanvas() {'), a = main.indexOf('var dpr =', rc), b = main.indexOf('var prevDpr', a);
+    const dprOf = rc < 0 || a < 0 || b < 0 ? null : new Function('defaultmapsettings', 'window', main.slice(a, b) + '\nreturn dpr;') as (ms: SettingsMap, w: Record<string, unknown>) => number;
+    const at = (ms: SettingsMap, w: Record<string, unknown>) => dprOf ? dprOf(ms, w) : NaN;
+    const off = Object.assign({}, D, { highDPI: false });
+    check('resizeCanvas: the default draws at the screen ratio, at most 2x',
+        !!dprOf && at(D, { devicePixelRatio: 1.25 }) === 1.25 && at(D, { devicePixelRatio: 1.5 }) === 1.5 && at(D, { devicePixelRatio: 3.5 }) === 2 && at(D, {}) === 1);
+    check('resizeCanvas: High DPI off draws CSS pixels on a computer; a phone keeps its ratio (at most 2x)',
+        at(off, { devicePixelRatio: 1.5 }) === 1 && at(off, { devicePixelRatio: 3, LM_IS_MOBILE: true }) === 2);
+    check('resizeCanvas: a quality scale below 1 still lowers the default ratio', at(D, { devicePixelRatio: 2, application: { canvasScale: 0.5 } }) === 1);
+}
+
+// ── S6 what a setting really does now
+const sToasts: Array<[string, string]> = [];
+ctx.toastr = { info: (t: string) => sToasts.push(['info', t]), warning: (t: string) => sToasts.push(['warning', t]), success() { } };
+ctx.drawRender = { gl: {}, _lmGlAA: true };
+S.glAntialias = true;
+app2.setSettings('glAntialias', false); app2.setSettings('glAntialias', true);
+check('anti-aliasing off then on again: "reload" once (the context has it on), not twice', J(sToasts) === J([['info', 'game1.perf.aaReload']]));
+check('anti-aliasing: a reload is pending while it differs from the context, or before any context', typeof ctx.lmGlAAPending === 'function' && ctx.lmGlAAPending() === false && (S.glAntialias = false, ctx.lmGlAAPending()) && (ctx.drawRender = { gl: null }, ctx.lmGlAAPending()));
+ctx.drawRender = { gl: {}, _lmGlAA: true, _lmGlAAGot: false };
+S.glAntialias = true; sToasts.length = 0;
+const aaR = [ctx.lmGlAAState(), ctx.lmGlAAPending()];
+app2.setSettings('glAntialias', false);
+const aaOff = [ctx.lmGlAAState(), ctx.lmGlAAPending()];
+app2.setSettings('glAntialias', true);
+check('anti-aliasing refused by the GPU: on warns that it is not there (no reload), off needs nothing', J(aaR) === J(['refused', false]) && J(aaOff) === J(['', false]) && J(sToasts) === J([['warning', 'pkg.hor9w.aaRefused']]), { aaR, aaOff, sToasts });
+ctx.drawRender = { gl: {}, _lmGlAA: false, _lmGlAAGot: false };
+check('anti-aliasing asked off, then on: a reload is pending', ctx.lmGlAAState() === 'reload' && ctx.lmGlAAPending());
+S.glAntialias = true;
+let asked = 0, rejectHandled = false;
+ctx.Notification = { permission: 'default', requestPermission() { asked++; return { then(ok, bad) { rejectHandled = typeof bad === 'function'; ok('denied'); } }; } };
+ctx.navigator = { userActivation: { isActive: false } };
+S.mentionNotify = false; sToasts.length = 0;
+app2.setSettings('mentionNotify', true);
+check('mention notifications switched on without a click (profile auto rule, script): the browser is not asked', asked === 0 && sToasts.length === 0);
+S.mentionNotify = false; ctx.navigator.userActivation.isActive = true;
+app2.setSettings('mentionNotify', true);
+check('switched on by the player: asked once, a refusal is told, a failed request is handled', asked === 1 && rejectHandled && J(sToasts) === J([['warning', 'game1.notif.blocked']]));
+check('mention notification: off by default', D.mentionNotify === false);
+{
+    const src = cut('                        /* optional desktop notification while the tab is in the background */', "                        if (_lmMention && !document.getElementById('lm-mention-css'))");
+    const shown: Array<[string, string, string]> = [];
+    interface NotifCtx extends vm.Context {
+        document: { hidden: boolean };
+        defaultmapsettings: { mentionNotify: boolean };
+        Notification: { (t: string, o: { body: string; tag: string }): void; permission?: string };
+    }
+    const nctx = vm.createContext({ Date, String, window: {}, document: { hidden: true }, defaultmapsettings: { mentionNotify: true }, Notification: null }) as NotifCtx;
+    nctx.Notification = function (t: string, o: { body: string; tag: string }) { shown.push([t, o.body, o.tag]); };
+    nctx.Notification.permission = 'granted';
+    const line = vm.runInContext('(function (_lmMention, rawNick, rawText) {\n' + src + '\n})', nctx) as (this: { _lmMentionNotifAt?: number }, m: boolean, nick: string, text: string) => void;
+    const self: { _lmMentionNotifAt?: number } = {};
+    line.call(self, true, 'Bob', 'hi Alice');
+    line.call(self, true, 'Bob', 'again');
+    const one = shown.length === 1 && J(shown[0]) === J(['Bob', 'hi Alice', 'lm-mention']);
+    self._lmMentionNotifAt = 0; nctx.document.hidden = false; line.call(self, true, 'Bob', 'x');
+    nctx.document.hidden = true; nctx.defaultmapsettings.mentionNotify = false; line.call(self, true, 'Bob', 'x');
+    nctx.defaultmapsettings.mentionNotify = true; line.call(self, false, 'Bob', 'x');
+    check('mention notification: shown for a mention in a hidden tab, once per 5 s, not with the tab shown, the switch off or no mention', one && shown.length === 1);
+}
+ctx.legendmod = ctx.ogario = { showFood: true, _lmFoodAutoHid: false, play: true };
+const F = vm.runInContext('({\n' + cut('        setShowFood() {', '        /* Show/hide HUD (Alt+H)') + cut('        onPlay() {', '        join() {') + '\n})', ctx) as {
+    play: () => void; hideMenu: () => void; onJoin: () => void; sendPlayerJoin: () => void;
+    setShowFood(): void; onPlay(): void; onSpectate(): void;
+};
+F.play = F.hideMenu = F.onJoin = F.sendPlayerJoin = function () { };
+S.autoHideFood = true;
+F.setShowFood(); F.onPlay();
+check('auto hide food on, food hidden by the player, Play: it stays hidden', ctx.ogario.showFood === false);
+F.onSpectate(); app2.setSettings('autoHideFood', false);
+check('then spectating and auto hide food off: still hidden', ctx.ogario.showFood === false);
+S.autoHideFood = true; F.setShowFood(); F.onSpectate();
+check('shown by the player, spectating hides it, Play shows it again', ctx.ogario.showFood === false && (F.onPlay(), rd(ctx.ogario, 'showFood') === true));
+S.autoHideFood = false;
+ctx.keyBlind = {}; ctx.hotkeys = { Q: 'hk-scanTrick' };
+const holds: string[] = [];
+ctx.hotkeysCommand = { 'hk-scanTrick': { keyDown() { holds.push('down'); }, keyUp() { holds.push('up'); } }, 'hk-other': { keyDown() { }, keyUp() { holds.push('other up'); } } };
+ctx.hotkeysSetup = { inputClassName: 'custom-key-in', getPressedKey: (e: { k: string }) => e.k };
+ctx.application = { showMenu() { } };
+ctx.addEventListener = function () { };
+ctx.document.addEventListener = function () { };
+vm.runInContext(cut('    var _lmHeldByCode = {};', '    var _lmMouseHeld = {};'), ctx);
+const kev = (k: string) => ({ k, keyCode: k.charCodeAt(0), target: { tagName: 'CANVAS', className: '' }, preventDefault() { } });
+ctx.document.onkeydown!(kev('Q')); ctx.hotkeys.Q = ''; ctx.document.onkeyup!(kev('Q'));
+ctx.hotkeys.Q = 'hk-scanTrick'; ctx.document.onkeydown!(kev('Q')); ctx.hotkeys.Q = 'hk-other'; ctx.document.onkeyup!(kev('Q'));
+check('scan trick key unbound or rebound while held: its keyup still ends the scan trick (not the new command)', J(holds) === J(['down', 'up', 'down', 'up']));
+const combo: string[] = [];
+ctx.keyBlind = {}; ctx.hotkeys = { Q: 'hk-doubleSplit', 'ALT+Q': 'hk-popSplit' };
+ctx.hotkeysCommand = { 'hk-doubleSplit': { keyDown() { combo.push('double'); } }, 'hk-popSplit': { keyDown() { combo.push('pop'); } } };
+const kc = (k: string, code: number, rep?: boolean) => ({ k, keyCode: code, repeat: !!rep, target: { tagName: 'CANVAS', className: '' }, preventDefault() { } });
+const altQ = () => { ctx.document.onkeydown!(kc('ALT', 18)); ctx.document.onkeydown!(kc('ALT+Q', 81)); };
+altQ(); ctx.document.onkeydown!(kc('ALT+Q', 81, true)); ctx.document.onkeyup!(kc('ALT', 18));
+ctx.document.onkeydown!(kc('Q', 81, true)); ctx.document.onkeyup!(kc('Q', 81));
+check('Alt let go before Q (Q auto-repeats): no double split, nothing left held', J(combo) === J(['pop']) && !Object.keys(ctx.keyBlind).some((k) => ctx.keyBlind![k]));
+altQ(); ctx.document.onkeyup!(kc('ALT+Q', 81)); ctx.document.onkeyup!(kc('ALT', 18));
+check('and the next Alt+Q pops again', J(combo) === J(['pop', 'pop']));
+
+// ── S4 the profile count, live
+const dom = { nick: true, skins: [] as string[] };
+const box = (sel: string) => {
+    const o = {
+        length: 0,
+        append(_h: string) { },
+        remove() { },
+        closest: () => ({ remove() { } }),
+        val() { }, addClass() { }, removeClass() { }, colorpicker() { }, css() { }
+    };
+    if (sel === '#nick') o.length = dom.nick ? 1 : 0;
+    if (sel === '#skins') { o.length = 1; o.append = (h: string) => { const m = /id="(profile-\d+)"/.exec(h); if (m) dom.skins.push(m[1]); }; }
+    const pm = /^#(profile-\d+)$/.exec(sel);
+    if (pm) { o.length = dom.skins.indexOf(pm[1]) >= 0 ? 1 : 0; o.closest = () => ({ remove() { const i = dom.skins.indexOf(pm[1]); if (i >= 0) dom.skins.splice(i, 1); } }); }
+    return o;
+};
+ctx.$ = box as unknown as (x?: unknown) => unknown;
+ctx.ogarcopythelb = {};
+const P = vm.runInContext('({\n' + cut('        loadProfiles(importMode) {', '        marqueeSkins(t) {') + '\n})', ctx) as ProfileAppObj;
+P.saveSettings = app.saveSettings;
+ctx.application = P;
+P.setSkinPreview = function () { };
+P.profiling = function () { };
+P.setProfileboxShadow = function () { };
+P.ensureMbSlots = function () { };
+P.setProfile = function () { this.setProfileCalls = (this.setProfileCalls || 0) + 1; };
+P.saveProfileFields = function () { this.savedFields = (this.savedFields || 0) + 1; };
+P._lmMbSlotsLoad = (vm.runInContext('({\n' + cut('        _lmMbSlotsLoad(adopt, stored) {', '        /* ─── mbSlots: player slot') + '\n})', ctx) as { _lmMbSlotsLoad: ProfileAppObj['_lmMbSlotsLoad'] })._lmMbSlotsLoad;
+const named = (n: number): ProfileEntry[] => Array.from({ length: n }, (_, i) => ({ nick: 'P' + i, clanTag: 'T', skinURL: 'https://i.imgur.com/s' + i + '.png', color: '#00ff00' }));
+const nicks = () => (vm.runInContext('profiles', ctx) as ProfileEntry[]).map((p) => p.nick);
+const extraNicks = () => (JSON.parse(ctx.localStorage.getItem('ogarioPlayerProfilesExtra') || '[]') as ProfileEntry[]).map((p) => p.nick);
+const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => 'P' + (a + i));
+ctx.localStorage.removeItem('ogarioPlayerProfilesExtra');
+ctx.localStorage.setItem('ogarioPlayerProfiles', JSON.stringify(named(15)));
+ctx.localStorage.setItem('ogarioSelectedProfile', '12');
+ctx.localStorage.setItem('ogarioSelectedOldProfile', '3');
+S.profileNumber = 15;
+P.loadProfiles();
+dom.skins = nicks().map((_, i) => 'profile-' + i);
+check('load: 15 profiles, profile 12 selected', nicks().length === 15 && P.selectedProfile === 12 && P.selectedOldProfile === 3);
+check('load: no Multibox players\' profiles saved yet: P1 / P2 from the pair alone', J(P.mbSlots) === '[]');
+ctx.localStorage.setItem('lmMbProfileSlots', J({ v: 1, slots: [12, 3, 7, 14, null, 99] }));
+vm.runInContext('profiles = []', ctx);
+P.loadProfiles();
+check('load: the saved profiles of P1..P6 come back (P1 / P2 the pair), one not in the list is none', J(P.mbSlots) === '[12,3,7,14,null,null]' && P.selectedProfile === 12 && P.selectedOldProfile === 3);
+ctx.localStorage.removeItem('lmMbProfileSlots');
+vm.runInContext('profiles = []', ctx);
+P.loadProfiles();
+const setCount = (n: number) => { S.profileNumber = n; P.setProfileCount(); };
+setCount(30);
+check('15 -> 30: 15 new default profiles, the list shows 30, the selection stays', nicks().length === 30 && J(nicks().slice(0, 15)) === J(range(0, 15)) && nicks()[29] === 'Profile #30' && dom.skins.length === 30 && P.selectedProfile === 12);
+check('the typed nick/skin were kept before the change', (P.savedFields || 0) >= 1);
+(vm.runInContext('profiles', ctx) as ProfileEntry[]).forEach((p, i) => { if (i >= 15) { p.nick = 'P' + i; p.skinURL = 'https://i.imgur.com/s' + i + '.png'; } });
+P.selectedProfile = 25; P.selectedOldProfile = 3;
+setCount(10);
+check('30 -> 10: 10 profiles, the other 20 kept in order (not deleted)', J(nicks()) === J(range(0, 10)) && J(extraNicks()) === J(range(10, 30)) && dom.skins.length === 10);
+check('the selected profile 25 is cut off: profile 0 is used meanwhile, player 2 (3) stays', P.selectedProfile === 0 && P.selectedOldProfile === 3);
+check('the exported list has all 30 (profiles + kept ones, as exportSettings writes it)', J(nicks().concat(extraNicks())) === J(range(0, 30)));
+setCount(30);
+check('10 -> 30: the 20 come back in order with their skins, profile 25 selected again', J(nicks()) === J(range(0, 30)) && (vm.runInContext('profiles', ctx) as ProfileEntry[])[25].skinURL.indexOf('s25') > 0 && extraNicks().length === 0 && P.selectedProfile === 25 && P.selectedOldProfile === 3 && dom.skins.length === 30);
+check('the list in storage follows', (JSON.parse(ctx.localStorage.getItem('ogarioPlayerProfiles')!) as ProfileEntry[]).length === 30);
+setCount(10);
+P.selectProfile = null;
+P.selectedProfile = 5;
+setCount(30);
+check('a profile the player picked meanwhile stays selected', P.selectedProfile === 5);
+setCount(54);
+check('30 -> 54: new default profiles after the kept ones', nicks().length === 54 && nicks()[30] === 'Profile #31' && J(nicks().slice(0, 30)) === J(range(0, 30)));
+const calls = P.setProfileCalls;
+setCount(54);
+S.profileNumber = 7; P.setProfileCount();
+S.profileNumber = 12.5; P.setProfileCount();
+check('same count or an impossible count: nothing happens', nicks().length === 54 && P.setProfileCalls === calls);
+setCount(10);
+const exported = nicks().concat(extraNicks());
+ctx.localStorage.setItem('ogarioPlayerProfiles', JSON.stringify((vm.runInContext('profiles', ctx) as ProfileEntry[]).concat(JSON.parse(ctx.localStorage.getItem('ogarioPlayerProfilesExtra')!) as ProfileEntry[])));
+ctx.localStorage.removeItem('ogarioPlayerProfilesExtra');
+vm.runInContext('profiles = []', ctx);
+P.loadProfiles();
+dom.skins = nicks().map((_, i) => 'profile-' + i);
+check('import + load at 10: 10 shown, the others kept', exported.length === 54 && nicks().length === 10 && extraNicks().length === 44);
+setCount(54);
+check('raised again after the import: every profile back in its place', J(nicks()) === J(exported));
+setCount(10);
+ctx.localStorage.setItem('lmSkinCollections', J({ v: 1, folders: ['Fun'], items: { 'https://i.imgur.com/s3.png': { f: '', t: [], s: true }, 'https://k.example/new.png': { f: 'Fun', t: [], s: false } } }));
+vm.runInContext('profiles = []', ctx);
+P.loadProfiles();
+const allP = (): ProfileEntry[] => (vm.runInContext('profiles', ctx) as ProfileEntry[]).concat(JSON.parse(ctx.localStorage.getItem('ogarioPlayerProfilesExtra') || '[]') as ProfileEntry[]);
+const stored = JSON.parse(ctx.localStorage.getItem('ogarioPlayerProfiles')!) as ProfileEntry[];
+check('skin collections on load: the new link is a hidden profile, no fav field, the old key is gone',
+    ctx.localStorage.getItem('lmSkinCollections') === null && allP().filter((p) => p.skinURL === 'https://k.example/new.png' && p.nick === 'Fun').length === 1 &&
+    stored.every((p) => !('fav' in p)) && allP().length === 55);
+P.loadProfiles();
+check('skin collections on load: a second load adds nothing', allP().length === 55);
+ctx.localStorage.setItem('lmSkinCollections', '{broken');
+P.loadProfiles();
+check('skin collections on load: a broken value is just removed', ctx.localStorage.getItem('lmSkinCollections') === null && allP().length === 55);
+{
+    const old = JSON.parse(ctx.localStorage.getItem('ogarioPlayerProfiles')!) as ProfileEntry[];
+    old[0].fav = true; old[2].fav = 'x';
+    ctx.localStorage.setItem('ogarioPlayerProfiles', J(old));
+    vm.runInContext('profiles = []', ctx);
+    let err: unknown = null;
+    try { P.loadProfiles(); } catch (e) { err = e; }
+    const again = JSON.parse(ctx.localStorage.getItem('ogarioPlayerProfiles')!) as ProfileEntry[];
+    check('old fav field: loads without error, same profiles, field dropped on the save', !err && again.length === old.length && again.every((p) => !('fav' in p)) &&
+        J(again.map((p) => p.skinURL)) === J(old.map((p) => p.skinURL)) && J(again.map((p) => p.nick)) === J(old.map((p) => p.nick)));
+}
+
+/* ── Settings dimmed while they have no effect */
+interface DepRow { cls: Set<string>; at: Record<string, string> }
+interface DepWrapper {
+    length: number;
+    hasClass(c: string): boolean;
+    addClass(c: string): DepWrapper;
+    removeClass(c: string): DepWrapper;
+    attr(k: string, v?: string): string | DepWrapper | undefined;
+    removeAttr(k: string): DepWrapper;
+}
+const depSrc = cut('var DEPS = {', 'app._lmDepRefresh = refresh;');
+const rows: Record<string, DepRow> = {};
+const row = (k: string): DepRow => rows[k] || (rows[k] = { cls: new Set<string>(), at: {} });
+const wrap = (it: DepRow): DepWrapper => ({
+    length: 1,
+    hasClass: (c: string) => it.cls.has(c),
+    addClass(c: string) { it.cls.add(c); return this; },
+    removeClass(c: string) { it.cls.delete(c); return this; },
+    attr(k: string, v?: string) { if (v === undefined) return it.at[k]; it.at[k] = v; return this; },
+    removeAttr(k: string) { delete it.at[k]; return this; }
+});
+const fake$ = (x: { _row?: DepRow }) => (x && x._row ? { closest: (s: string) => (s === '#og-options' ? { length: 1 } : wrap(x._row!)) } : { on() { }, length: 0 });
+const fakeDoc = { getElementById: (id: string) => (id === 'lm-dep-style' ? {} : { _row: row(id.replace(/-slider$/, '')) }), createElement: () => ({}), head: { appendChild() { } } };
+const depRefresh = (vm.runInContext('(function (app, $, document, lmT) {' + depSrc + 'return refresh; })', ctx) as (a: unknown, q: unknown, d: unknown, t: (k: string, v?: string[]) => string) => () => void)(
+    { _lmMenuText: (k: string) => (k === 'lmDepNeeds' ? 'Needs' : '<b>' + k + '</b>') }, fake$, fakeDoc, (k: string, v?: string[]) => (v ? k + ' ' + v.join(',') : k));
+const dmsDep = vm.runInContext('defaultmapsettings', ctx) as SettingsMap;
+const depWhy = (k: string): string => (rows[k] && rows[k].cls.has('lm-dep-off') ? rows[k].at['data-lm-why'] : '');
+const depRun = (set: Partial<SettingsMap>): void => { Object.assign(dmsDep, D, set); depRefresh(); };
+depRun({ showMapBorders: false, rainbowMapBorders: true });
+check('Map borders off: rainbow borders are dimmed (only the border uses them)', depWhy('rainbowMapBorders') === 'Needs: showMapBorders');
+depRun({ showMapBorders: true, rainbowMapBorders: false });
+check('Map borders on: rainbow borders not dimmed', depWhy('rainbowMapBorders') === '');
+depRun({ showMass: false });
+check('Show mass off: the cell mass options are dimmed, Mass format is not (it still sets the HUD mass texts)',
+    depWhy('autoHideMass') === 'Needs: showMass' && depWhy('massFormat') === '');
+check('Multibox rings category removed: no ring setting left (the ring on the player you control has none)', !Object.keys(D).some((k) => /^mbRing/.test(k)));
+{
+    const fn = main.replace(/\r/g, ''), a = fn.indexOf('function lmRenameOldHotkeys(map) {'), b = fn.indexOf('\n}', a);
+    const hk: Record<string, string> = { R: 'hk-mbRings', '': 'hk-mbRings', W: 'hk-feed' };
+    vm.runInNewContext(fn.slice(a, b + 2) + '\nlmRenameOldHotkeys(hotkeys);', { hotkeys: hk });
+    check('stored key on the removed multibox rings hotkey dropped', !('R' in hk) && !('' in hk) && hk.W === 'hk-feed');
+}
+depRun({ noSkins: true });
+check('No skins on: custom, vanilla and own vanilla skins dimmed, naming No skins',
+    ['customSkins', 'vanillaSkins', 'ownVanillaSkin'].every((k) => depWhy(k) === 'pkg.hor0w.depOffWhile noSkins') && depWhy('videoSkins') === '',
+    ['customSkins', 'vanillaSkins', 'ownVanillaSkin'].map(depWhy).join('|'));
+{
+    const shown = vm.runInNewContext(cut('function lmSkinsShown() {', '/* Dying Light in the world renderers.') + '\n[lmSkinsShown(), (window.legendmod.showCustomSkins = false, lmSkinsShown())]',
+        { defaultmapsettings: { customSkins: true, vanillaSkins: true, ownVanillaSkin: true }, window: { legendmod: { showCustomSkins: true } } }) as boolean[];
+    check('No skins on (LM.showCustomSkins false): no cell draws a skin whatever the three switches say', shown[0] === true && shown[1] === false);
+}
+depRun({ noSkins: false });
+check('No skins off: the skin switches are not dimmed', ['customSkins', 'vanillaSkins', 'ownVanillaSkin'].every((k) => depWhy(k) === ''));
+depRun({});
+check('defaults: none of these dimmed, and every switch of the list is a real setting',
+    ['rainbowMapBorders'].every((k) => depWhy(k) === '') &&
+    Object.keys(rows).every((k) => k in D) || (console.log('   not settings: ' + Object.keys(rows).filter((k) => !(k in D)).join(', ')), false));
+
+/* what a dimmed option really draws */
+{
+    vm.runInContext(cut('function _lmBorderColorNow() {', '/* Translations: window.lmT'), ctx);
+    const bm = /!_elMapMaterialHandled &&\s*defaultmapsettings\.showMapBorders[\s\S]*?(?= {16}if \(window\.clientProfiler\)\s*window\.clientProfiler\.recordGrid\()/.exec(main);
+    const border = bm ? 'if (' + bm[0] : '';
+    check('the Canvas map border block found', border.indexOf('this.drawMapBorders(') > 0);
+    const rings = cut('                if (defaultmapsettings.oppRings) {', '                if (defaultmapsettings.splitRange) {');
+    const run = (src: string, set: Partial<SettingsMap>): Array<[string, string?]> => {
+        Object.assign(dmsDep, D, set);
+        const calls: Array<[string, string?]> = [];
+        const r = { ctx: {}, scale: 1, drawMapBorders(...args: unknown[]) { calls.push(['border', args[6] as string]); }, drawOppRings() { calls.push(['rings']); }, drawBOppRings() { calls.push(['bubbles']); } };
+        (vm.runInContext('(function (LM, _elMapMaterialHandled) {' + src + '})', ctx) as (lm: unknown, el: boolean) => void).call(r, { mapMinX: 0, mapMinY: 0, mapMaxX: 100, mapMaxY: 100 }, false);
+        return calls;
+    };
+    const theme = ctx.defaultSettings.bordersColor;
+    const b1 = run(border, { showMapBorders: false, rainbowMapBorders: true }), b2 = run(border, { showMapBorders: true, rainbowMapBorders: true }), b3 = run(border, { showMapBorders: true, rainbowMapBorders: false });
+    check('Map borders off: no border is drawn, so the rainbow colour has nothing to colour', b1.length === 0);
+    check('Map borders on: the border is drawn, rainbow in a cycling colour, else the theme colour', b2.length === 1 && /^#[0-9a-f]{6}$/.test(b2[0][1]!) && b3.length === 1 && b3[0][1] === theme);
+    const r1 = run(rings, { oppRings: false, bubbleInd: true }), r2 = run(rings, { oppRings: true, bubbleInd: true }), r3 = run(rings, { oppRings: true, bubbleInd: false });
+    check('Opponent rings off: neither rings nor bubbles drawn (the bubble style needs the rings)', r1.length === 0);
+    check('Opponent rings on: the bubble style replaces the rings, off gives the rings', J(r2) === J([['bubbles']]) && J(r3) === J([['rings']]));
+    Object.assign(dmsDep, D);
+}
+
+// ── S9 who owns a setting and who uses it (LM_SETTINGS_SCHEMA owner / consumers)
+{
+    const walk = (d: string, out: string[]): string[] => {
+        for (const f of fs.readdirSync(path.join(root, d))) {
+            const p = d + '/' + f;
+            if (fs.statSync(path.join(root, p)).isDirectory()) { if (!/^(vendor|extension|node_modules)$/.test(f)) walk(p, out); }
+            else if (/\.js$/.test(f) && !/sniff|\.user\.js$/.test(f)) out.push(p);
+        }
+        return out;
+    };
+    const files = walk('LMexpress', []).concat(['LMmobile/LMmobile.js']);
+    const strip = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\\'"`])\/\/[^\n]*/g, '$1')
+        .replace(/'(?:[^'\\\n]|\\.)*'/g, (q) => (q.indexOf('":') >= 0 ? "''" : q));
+    const toks: Record<string, Set<string>> = {}, srcMap: Record<string, string> = {}, byName: Record<string, string[]> = {};
+    for (const f of files) {
+        let s = strip(fs.readFileSync(path.join(root, f), 'latin1'));
+        if (f.endsWith('map-settings.js')) s = s.slice(0, s.indexOf('var defaultmapsettings = {')) + s.slice(s.indexOf('function lmSchemaDecimals'));
+        if (f.endsWith('app-menu.js')) s = s.replace(/this\.add(Options|SliderBox|InputBox)\([^\n]*/g, ' ');
+        srcMap[f] = s;
+        toks[f] = new Set(s.match(/[A-Za-z_$][\w$]*/g) || []);
+        const b = f.split('/').pop()!.replace(/\.js$/, '');
+        (byName[b] = byName[b] || []).push(f);
+    }
+    const fileOf = (c: string): string | null => (c.indexOf('/') >= 0 ? (files.includes('LMexpress/' + c + '.js') ? 'LMexpress/' + c + '.js' : null) : (byName[c] && byName[c].length === 1 ? byName[c][0] : null));
+    const nameOf = (f: string): string => { const b = f.split('/').pop()!.replace(/\.js$/, ''); return byName[b].length === 1 ? b : f.replace(/^LMexpress\//, '').replace(/\.js$/, ''); };
+    const keys = Object.keys(D);
+    const noEntry = keys.filter((k) => !(SCH[k] && typeof SCH[k].owner === 'string' && SCH[k].owner && Array.isArray(SCH[k].consumers)));
+    check('ownership: every setting has a schema entry with its owner and its consumers', noEntry.length === 0 || (console.log('   no entry: ' + noEntry.join(', ')), false));
+    const own = keys.filter((k) => noEntry.indexOf(k) < 0);
+    const dead = own.filter((k) => !files.some((f) => toks[f].has(k)));
+    check('ownership: no dead setting (every setting is used by runtime code)', dead.length === 0 || (console.log('   nothing uses: ' + dead.join(', ')), false));
+    const badFile: string[] = [], stale: string[] = [];
+    own.forEach((k) => SCH[k].consumers!.forEach((c) => { const f = fileOf(c); if (!f) badFile.push(k + ':' + c); else if (!toks[f].has(k)) stale.push(k + ':' + c); }));
+    check('ownership: every consumer is one runtime file', badFile.length === 0 || (console.log('   no such file: ' + badFile.join(', ')), false));
+    check('ownership: every listed consumer still uses the setting', stale.length === 0 || (console.log('   no longer uses it: ' + stale.join(', ')), false));
+    const READ = /\b(?:defaultmapsettings|legendmod5)\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*['"]([\w$]+)['"]\s*\])/g;
+    const NOT_SETTINGS = ['debug', 'streamModeFlag'];
+    const METHODS = ['hasOwnProperty'];
+    const unlisted: string[] = [], missing: string[] = [];
+    const ALIAS = /(?:\b(?:var|let|const)\s+|,\s*)([A-Za-z_$][\w$]*)\s*=\s*\(?\s*(?:window\s*\.\s*)?(?:defaultmapsettings|legendmod5)\b(?=\s*(?:\)|\|\||&&|[;,\n]|$))/g;
+    const aliasReads = (s: string): RegExpExecArray[] => {
+        const out: RegExpExecArray[] = [];
+        const norm = s.replace(/\r\n/g, '\n');
+        let fns: ReturnType<typeof jsscan.scan>['fns'] | null = null, a: RegExpExecArray | null;
+        ALIAS.lastIndex = 0;
+        while ((a = ALIAS.exec(norm))) {
+            fns = fns || jsscan.scan(norm).fns;
+            const at = a.index;
+            let lo = 0, hi = norm.length;
+            for (const fn of fns) if (fn.start < at && at < fn.end && fn.end - fn.start < hi - lo) { lo = fn.start; hi = fn.end; }
+            void lo;
+            const re = new RegExp('(?<![\\w$.])' + a[1].replace(/\$/g, '\\$') + '\\s*(?:\\.\\s*([A-Za-z_$][\\w$]*)|\\[\\s*[\'"]([\\w$]+)[\'"]\\s*\\])', 'g');
+            const body = norm.slice(at + a[0].length, hi);
+            let m: RegExpExecArray | null;
+            while ((m = re.exec(body))) out.push(m);
+        }
+        return out;
+    };
+    files.forEach((f) => {
+        let m: RegExpExecArray | null; READ.lastIndex = 0;
+        const reads: RegExpExecArray[] = [];
+        while ((m = READ.exec(srcMap[f]))) reads.push(m);
+        for (const r of reads.concat(aliasReads(srcMap[f]))) {
+            const k = r[1] || r[2];
+            if (METHODS.indexOf(k) >= 0 || NOT_SETTINGS.indexOf(k) >= 0) continue;
+            if (!(k in D)) { if (missing.indexOf(k + ' (' + nameOf(f) + ')') < 0) missing.push(k + ' (' + nameOf(f) + ')'); continue; }
+            if (SCH[k] && Array.isArray(SCH[k].consumers) && SCH[k].consumers!.indexOf(nameOf(f)) < 0 && unlisted.indexOf(k + ':' + nameOf(f)) < 0) unlisted.push(k + ':' + nameOf(f));
+        }
+    });
+    check('ownership: no setting is read in code without being in the schema', missing.length === 0 || (console.log('   read, not in the schema: ' + missing.join(', ')), false));
+    check('ownership: every file that reads a setting is one of its consumers', unlisted.length === 0 || (console.log('   not listed: ' + unlisted.join(', ')), false));
+    check('ownership: migration (from) and alias name other keys', own.every((k) => (!SCH[k].from || (Array.isArray(SCH[k].from) && SCH[k].from!.every((o) => typeof o === 'string' && o !== k))) && (!SCH[k].alias || SCH[k].alias! in D)));
+    check('ownership: the retired settings without effect are gone (saved values are skipped on load)', ['spawnSpecialEffects', 'rotateMap', 'textStroke', 'mouseInvert', 'unlockedFPS'].every((k) => !(k in D) && !(k in SCH) && V(k, true) === undefined));
+    const same: Record<string, string[]> = {};
+    own.forEach((k) => { const id = typeof D[k] + ':' + SCH[k].consumers!.slice().sort().join(','); (same[id] = same[id] || []).push(k); });
+    const groups = Object.keys(same).filter((id) => same[id].length > 1).map((id) => same[id]);
+    console.log('     same type and consumers (' + groups.length + ' groups): ' + groups.map((g) => g.join(' = ')).join('; '));
+}
+
+console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
+process.exit(fail ? 1 : 0);
