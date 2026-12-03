@@ -133,7 +133,7 @@ function manifest() {
     const seen = new Set();
     return data.sources.map((row) => {
         if (!row || typeof row.source !== 'string' || typeof row.output !== 'string' ||
-            !(/^(?:LMexpress|LMmobile|lib|nicks|skins)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.ts$/.test(row.source) || row.source === 'developers/i18n/runtime.ts' || row.source === 'developers/bench/pixi-mesh-page.ts' || row.source === 'developers/tests/lib/bench-scene.ts') ||
+            !(/^(?:LMexpress|LMmobile|lib|nicks|skins)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.ts$/.test(row.source) || /^developers\/tests\/probes\/[A-Za-z0-9_.-]+\.ts$/.test(row.source) || row.source === 'developers/i18n/runtime.ts' || row.source === 'developers/bench/pixi-mesh-page.ts' || row.source === 'developers/tests/lib/bench-scene.ts') ||
             row.source.endsWith('.d.ts') || row.output !== row.source.replace(/\.ts$/, '.js') ||
             row.output === 'LMexpress/LMexpress.user.js' ||
             seen.has(row.output.toLowerCase())) {
@@ -236,22 +236,54 @@ function verifyExecutableParity(ts, old, emitted, output) {
 function checkSourceConfig(rows) {
     const config = JSON.parse(fs.readFileSync(path.join(DEV, 'tsconfig.check.json'), 'utf8'));
     const files = config.files;
-    if (!Array.isArray(files) || new Set(files).size !== files.length ||
-        !config.compilerOptions.strict || !config.compilerOptions.noEmit ||
-        config.compilerOptions.allowJs !== false || config.compilerOptions.checkJs !== false) {
-        throw new Error('Unexpected or weakened canonical typecheck config');
+    const probesConfigPath = path.join(DEV, 'tsconfig.probes.json');
+    const probesConfig = fs.existsSync(probesConfigPath)
+        ? JSON.parse(fs.readFileSync(probesConfigPath, 'utf8'))
+        : null;
+    const probesFiles = probesConfig ? probesConfig.files : [];
+    const checkOpts = (cfg, name) => {
+        if (!Array.isArray(cfg.files) || new Set(cfg.files).size !== cfg.files.length ||
+            !cfg.compilerOptions.strict || !cfg.compilerOptions.noEmit ||
+            cfg.compilerOptions.allowJs !== false || cfg.compilerOptions.checkJs !== false) {
+            throw new Error('Unexpected or weakened typecheck config: ' + name);
+        }
+    };
+    checkOpts(config, 'tsconfig.check.json');
+    if (probesConfig) {
+        checkOpts(probesConfig, 'tsconfig.probes.json');
+        if (!probesFiles.includes('types/lm-globals.d.ts') || !probesFiles.includes('tests/probes/probes.d.ts')) {
+            throw new Error('tsconfig.probes.json must include types/lm-globals.d.ts and tests/probes/probes.d.ts');
+        }
     }
     const sourceSet = new Set(rows.map(r => path.relative(DEV, path.join(ROOT, r.source)).split(path.sep).join('/')));
     const outputSet = new Set(rows.map(r => path.relative(DEV, path.join(ROOT, r.output)).split(path.sep).join('/')));
-    for (const source of sourceSet)
-        if (!files.includes(source))
-            throw new Error('unchecked native source: ' + source);
+    for (const source of sourceSet) {
+        if (source.startsWith('tests/probes/')) {
+            if (!probesConfig)
+                throw new Error('tsconfig.probes.json required for probe source: ' + source);
+            if (!probesFiles.includes(source))
+                throw new Error('unchecked probe source: ' + source);
+            if (files.includes(source))
+                throw new Error('probe source belongs only in tsconfig.probes.json: ' + source);
+        }
+        else {
+            if (!files.includes(source))
+                throw new Error('unchecked native source: ' + source);
+            if (probesFiles.includes(source))
+                throw new Error('classic source belongs only in tsconfig.check.json: ' + source);
+        }
+    }
     for (const out of outputSet)
-        if (files.includes(out))
+        if (files.includes(out) || probesFiles.includes(out))
             throw new Error('double-checking generated output: ' + out);
     for (const f of files) {
         if ((/^\.\.\/(?:LMexpress|LMmobile|lib|nicks|skins)\/.*\.ts$/.test(f) || f === 'i18n/runtime.ts' || f === 'bench/pixi-mesh-page.ts' || f === 'tests/lib/bench-scene.ts') && !f.endsWith('.d.ts') && !sourceSet.has(f)) {
             throw new Error('native classic source missing from manifest: ' + f);
+        }
+    }
+    for (const f of probesFiles) {
+        if (/^tests\/probes\/.*\.ts$/.test(f) && !f.endsWith('.d.ts') && !sourceSet.has(f)) {
+            throw new Error('native probe source missing from manifest: ' + f);
         }
     }
     const fixture = JSON.parse(fs.readFileSync(path.join(DEV, 'tests/fixtures/generated.json'), 'utf8'));
@@ -346,6 +378,13 @@ function buildSnapshot(rows) {
     }
     for (const file of config.files)
         files.add(path.resolve(DEV, file));
+    const probesConfigFile = path.join(DEV, 'tsconfig.probes.json');
+    if (fs.existsSync(probesConfigFile)) {
+        files.add(probesConfigFile);
+        const probesCfg = JSON.parse(fs.readFileSync(probesConfigFile, 'utf8'));
+        for (const file of probesCfg.files)
+            files.add(path.resolve(DEV, file));
+    }
     walkDeclarations(path.join(DEV, 'types'), files);
     if (rows.some(row => row.output === 'LMexpress/standby-server.js')) {
         files.add(path.join(ROOT, 'LMexpress/vendor/fingerprintjs-3.4.1.min.js'));
@@ -560,11 +599,18 @@ function main(argv) {
         if (!tsc) {
             throw new Error('Pinned TypeScript ' + want + ' required for build' + (found.length ? '; found ' + found.join(', ') : ''));
         }
-        const sem = tc.check(tsc, tc.CONFIG);
-        if (!sem.ok) {
-            if (sem.out)
-                console.error(sem.out);
-            throw new Error('Typecheck failed; no generated JS written');
+        const configs = [tc.CONFIG];
+        if (tc.PROBES_CONFIG && fs.existsSync(tc.PROBES_CONFIG))
+            configs.push(tc.PROBES_CONFIG);
+        let totalFiles = 0;
+        for (const cfg of configs) {
+            const sem = tc.check(tsc, cfg);
+            totalFiles += sem.files;
+            if (!sem.ok) {
+                if (sem.out)
+                    console.error(sem.out);
+                throw new Error('Typecheck failed; no generated JS written');
+            }
         }
         const candProblems = tc.contracts(artifactReader(ROOT, products));
         if (candProblems.length) {
@@ -577,7 +623,7 @@ function main(argv) {
         if (diskProblems.length) {
             throw new Error('Post-publish contract verification failed:\n' + diskProblems.join('\n'));
         }
-        console.log('TypeScript write ok:', n, 'updated /', products.length, 'registered (' + sem.files + ' files strict, 0 errors)');
+        console.log('TypeScript write ok:', n, 'updated /', products.length, 'registered (' + totalFiles + ' files strict, 0 errors)');
         return;
     }
     const diskProblems = tc.contracts(artifactReader(ROOT, products));

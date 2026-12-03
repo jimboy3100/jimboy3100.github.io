@@ -37,6 +37,7 @@ import cp = require('child_process');
 const DEV = path.join(__dirname, '..');
 const ROOT = path.join(DEV, '..');
 const CONFIG = path.join(DEV, 'tsconfig.check.json');
+const PROBES_CONFIG = path.join(DEV, 'tsconfig.probes.json');
 
 type TsCompiler = typeof import('typescript');
 interface SourceAstMod {
@@ -210,7 +211,7 @@ function version(tsc: TscSpec): string {
     return tsc.version || cp.spawnSync(tsc.cmd, tsc.pre.concat(['--version']), { encoding: 'utf8', shell: !!tsc.shell }).stdout.trim();
 }
 
-const api = { findTsc, pinned, check, version, contracts, CONFIG };
+const api = { findTsc, pinned, check, version, contracts, CONFIG, PROBES_CONFIG };
 Object.assign(module.exports, api);
 
 if (require.main === module) {
@@ -237,13 +238,20 @@ if (require.main === module) {
         process.exit(1);
     }
     const v = version(tsc);
-    const r = check(tsc, CONFIG);
-    if (!r.ok) {
-        if (r.out) console.log(r.out);
-        console.log('typecheck FAILED (' + v + ', ' + (r.failed || r.errors + ' errors') + ')');
-        process.exit(1);
+    const configs = [CONFIG];
+    if (fs.existsSync(PROBES_CONFIG)) configs.push(PROBES_CONFIG);
+    let totalFiles = 0, totalMs = 0;
+    for (const cfg of configs) {
+        const r = check(tsc, cfg);
+        totalFiles += r.files;
+        totalMs += r.ms;
+        if (!r.ok) {
+            if (r.out) console.log(r.out);
+            console.log('typecheck FAILED (' + v + ', ' + (r.failed || r.errors + ' errors') + ')');
+            process.exit(1);
+        }
     }
-    console.log('typecheck ok: ' + r.files + ' files strict, 0 errors, ' + v + ' (' + r.ms + ' ms)');
+    console.log('typecheck ok: ' + totalFiles + ' files strict, 0 errors, ' + v + ' (' + totalMs + ' ms)');
     console.log('contracts ok (' + secs() + ')');
     process.exit(0);
 }
