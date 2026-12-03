@@ -61,6 +61,7 @@ interface FakeDocument {
     hidden: boolean;
     readyState: string;
     createElement(t: string): FakeElement;
+    createElementNS?: (ns: string, t: string) => FakeElement;
     createTextNode(t: string): FakeTextNode;
     documentElement: FakeElement;
     body: FakeElement;

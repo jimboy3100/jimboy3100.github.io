@@ -31,6 +31,7 @@ interface I18nScriptNode {
     onerror?: (() => void) | undefined;
     setAttribute(): void;
 }
+type I18nVars = Record<string, string | number> | Array<string | number> | string | number | null;
 interface I18nSandbox {
     console: Console;
     localStorage: {
@@ -51,11 +52,11 @@ interface I18nSandbox {
         createElement: () => { setAttribute(): void };
         head: { appendChild(s: I18nScriptNode): void };
     };
-    lmT?: (key: string, vars?: Record<string, string | number> | Array<string | number> | null) => string;
+    lmT?: (key: string, vars?: I18nVars) => string;
     LMi18n?: I18nRuntimeObj;
 }
 interface I18nTargetCtx {
-    lmT?: (key: string, vars?: Record<string, string | number> | Array<string | number> | null) => string;
+    lmT?: (key: string, vars?: I18nVars) => string;
     LMi18n?: I18nRuntimeObj;
     window?: I18nTargetCtx;
 }
@@ -114,7 +115,7 @@ function installBase(ctx: I18nTargetCtx, code?: string): I18nRuntimeObj {
 /* text of a key outside any module context */
 const cache: Record<string, I18nSandbox> = {};
 const install = Object.assign(installBase, {
-    t(key: string, vars?: Record<string, string | number> | Array<string | number> | null, code?: string): string {
+    t(key: string, vars?: I18nVars, code?: string): string {
         const lang = code || 'en';
         if (!cache[lang]) cache[lang] = sandbox(lang);
         return cache[lang].lmT!(key, vars);
