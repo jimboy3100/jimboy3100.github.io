@@ -800,6 +800,22 @@
     {
       "source": "LMexpress/engine/core/render/render-pixi-init.ts",
       "output": "LMexpress/engine/core/render/render-pixi-init.js"
+    },
+    {
+      "source": "LMexpress/engine/quadtree.ts",
+      "output": "LMexpress/engine/quadtree.js"
+    },
+    {
+      "source": "LMexpress/utils/foggy.ts",
+      "output": "LMexpress/utils/foggy.js"
+    },
+    {
+      "source": "LMexpress/utils/key-event.ts",
+      "output": "LMexpress/utils/key-event.js"
+    },
+    {
+      "source": "LMexpress/engine/core/boot/lib-guard.ts",
+      "output": "LMexpress/engine/core/boot/lib-guard.js"
     }
   ]
 }

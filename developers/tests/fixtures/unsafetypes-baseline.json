@@ -3,7 +3,7 @@
  "any": {
   "LMexpress/engine/autoplay.js": 4,
   "LMexpress/engine/core/agar-config/agar-identity.ts": 3,
-  "LMexpress/engine/core/boot/lib-guard.js": 11,
+  "LMexpress/engine/core/boot/lib-guard.ts": 4,
   "LMexpress/engine/core/rooms/private-rooms.ts": 3,
   "LMexpress/engine/core/settings/settings-theme.ts": 1,
   "LMexpress/engine/core/settings/theme-presets.ts": 1,
@@ -24,8 +24,6 @@
   "LMexpress/modules/utils/object.ts": 2,
   "LMexpress/shop/shopscript.ts": 3,
   "LMexpress/utils/ProLicenceUsersTableJS.ts": 1,
-  "LMexpress/utils/foggy.js": 2,
-  "LMexpress/utils/key-event.js": 9,
   "developers/types/app-menu.d.ts": 1,
   "developers/types/app.d.ts": 3,
   "developers/types/config.d.ts": 10,

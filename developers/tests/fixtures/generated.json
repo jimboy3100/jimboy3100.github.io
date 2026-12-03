@@ -310,7 +310,11 @@
         "LMexpress/engine/core/settings/map-settings.js",
         "LMexpress/engine/core/input/hotkeys-setup.js",
         "LMexpress/engine/core/app/app-core.js",
-        "LMexpress/engine/core/app/app-menu.js"
+        "LMexpress/engine/core/app/app-menu.js",
+        "LMexpress/engine/quadtree.js",
+        "LMexpress/utils/foggy.js",
+        "LMexpress/utils/key-event.js",
+        "LMexpress/engine/core/boot/lib-guard.js"
       ],
       "inputs": [
         "LMexpress/engine/anti.ts",
@@ -528,7 +532,11 @@
         "LMexpress/engine/core/settings/map-settings.ts",
         "LMexpress/engine/core/input/hotkeys-setup.ts",
         "LMexpress/engine/core/app/app-core.ts",
-        "LMexpress/engine/core/app/app-menu.ts"
+        "LMexpress/engine/core/app/app-menu.ts",
+        "LMexpress/engine/quadtree.ts",
+        "LMexpress/utils/foggy.ts",
+        "LMexpress/utils/key-event.ts",
+        "LMexpress/engine/core/boot/lib-guard.ts"
       ],
       "check": [
         "developers/tools/build-typescript.js",

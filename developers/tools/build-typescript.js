@@ -59,7 +59,10 @@ const FORMAT_ONLY_APPROVED = new Set([
     'LMexpress/modules/lab.js',
     'LMexpress/modules/plugins.js',
     'LMmobile/LMmobile.js',
-    'LMexpress/modules/practice-sim.js'
+    'LMexpress/modules/practice-sim.js',
+    'LMexpress/engine/quadtree.js',
+    'LMexpress/utils/foggy.js',
+    'LMexpress/engine/core/boot/lib-guard.js'
 ]);
 
 function loadCompiler() {
