@@ -1,0 +1,21 @@
+{
+  "format": "recovered text files; LF normalized; not original ZIP or full fixtures",
+  "files": {
+    "B29/README.md": "The requested file reference is not currently visible. Use files.search or files.list to rediscover the file, then retry with a returned ref_id or file_id.\n",
+    "B29/B29-full-code-handoff.md": "The requested file reference is not currently visible. Use files.search or files.list to rediscover the file, then retry with a returned ref_id or file_id.\n",
+    "B29/apply-b29.cjs": "The requested file reference is not currently visible. Use files.search or files.list to rediscover the file, then retry with a returned ref_id or file_id.\n",
+    "B30/README.md": "The requested file reference is not currently visible. Use files.search or files.list to rediscover the file, then retry with a returned ref_id or file_id.\n",
+    "B30/B30-full-code-handoff.md": "The requested file reference is not currently visible. Use files.search or files.list to rediscover the file, then retry with a returned ref_id or file_id.\n",
+    "B30/apply-b30.cjs": "The requested file reference is not currently visible. Use files.search or files.list to rediscover the file, then retry with a returned ref_id or file_id.\n",
+    "B31/README.md": "The requested file reference is not currently visible. Use files.search or files.list to rediscover the file, then retry with a returned ref_id or file_id.\n",
+    "B31/B31-full-code-handoff.md": "The requested file reference is not currently visible. Use files.search or files.list to rediscover the file, then retry with a returned ref_id or file_id.\n",
+    "B31/apply-b31.cjs": "The requested file reference is not currently visible. Use files.search or files.list to rediscover the file, then retry with a returned ref_id or file_id.\n",
+    "B31/live-composition-owner.ts": "The requested file reference is not currently visible. Use files.search or files.list to rediscover the file, then retry with a returned ref_id or file_id.\n",
+    "B31/composition-types.d.ts": "The requested file reference is not currently visible. Use files.search or files.list to rediscover the file, then retry with a returned ref_id or file_id.\n",
+    "B31/shared-shadow-owner.ts": "The requested file reference is not currently visible. Use files.search or files.list to rediscover the file, then retry with a returned ref_id or file_id.\n",
+    "B31/slot-lifecycle-owner.ts": "The requested file reference is not currently visible. Use files.search or files.list to rediscover the file, then retry with a returned ref_id or file_id.\n",
+    "B31/incremental-changes.diff": "The requested file reference is not currently visible. Use files.search or files.list to rediscover the file, then retry with a returned ref_id or file_id.\n",
+    "B31/verification.txt": "The requested file reference is not currently visible. Use files.search or files.list to rediscover the file, then retry with a returned ref_id or file_id.\n"
+  },
+  "failures": []
+}
