@@ -564,22 +564,69 @@ b = adopted();
     const cell = { x: 0, y: 0, size: 40, targetNick: 'a', lmChatLine: () => ({ time: 5 }), _lmChatAt: 0, _lmChatW: 0 };
     D6._lmPixiSlotAdd(cell);
     const S = P6.slots[0], big = S.cw * S.ch;
+    const unpaintedHidden = S.sprite.visible === false;
+    let clears = 0;
+    const wrapCtx = (slot) => {
+        const raw = slot.ctx;
+        if (!raw || raw._wrappedClear) return;
+        raw._wrappedClear = true;
+        const origClear = raw.clearRect.bind(raw);
+        raw.clearRect = (...a) => { clears++; return origClear(...a); };
+    };
+    wrapCtx(S);
+    D6._lmPixiSlotsSync(P6);
+    check('PX-6 / B25: unpainted reserved slot stays hidden with zero clear or texture upload',
+        unpaintedHidden && clears === 0 && !S.src.up);
     cell._lmChatAt = 5; cell._lmChatW = 60; cell._lmChatDy = -60; cell._lmChatH = 20;
     let up = 0;
     for (let f = 2; f < 5; f++) {
         D6._lmPxO.slotN = 0; D6._glSkinFrame = f;
         D6._lmPixiSlotAdd(cell);
+        wrapCtx(S);
+        const beforeClears = clears;
+        const slotCtx1 = D6._lmPixiSlotOf(cell);
+        const slotCtx2 = D6._lmPixiSlotOf(cell);
+        if (!(slotCtx1 && slotCtx2 === slotCtx1 && S.sprite.visible === true && clears === beforeClears + 1)) {
+            check('PX-6 / B25: first acquisition clears full backing once and exposes sprite', false);
+        }
         D6._lmPixiSlotsSync(P6);
         up = S.src.up;
     }
-    check('PX-6: a slot canvas made full screen is made small again for a small box (no whole-screen upload every frame)',
-        big >= 2160 * 1080 && S.cw * S.ch * 4 <= big && up === S.cw * S.ch && S.cw >= S.uw && S.ch >= S.uh, big + ' -> ' + S.cw + 'x' + S.ch + ' (box ' + S.uw + 'x' + S.uh + ')');
+    check('PX-6: first acquisition clears once and a slot canvas made full screen shrinks for a small box',
+        clears >= 3 && big >= 2160 * 1080 && S.cw * S.ch * 4 <= big && up === S.cw * S.ch && S.cw >= S.uw && S.ch >= S.uh,
+        big + ' -> ' + S.cw + 'x' + S.ch + ' (box ' + S.uw + 'x' + S.uh + ')');
+    /* B25: affine projection and current-frame vs stale dynamic jelly point expansion (without jellySync). */
+    {
+        const box = new Float64Array(4);
+        let syncCalls = 0;
+        const jCell = { x: 0, y: 0, size: 40, targetNick: '', points: [{ x: 300, y: 0 }, { x: -40, y: 20 }, { x: 0, y: -40 }],
+            _jellyFrameId: 4, jellySync() { syncCalls++; return 3; } };
+        D6._jellyFrameId = 4;
+        const origJelly = p6.ctx.defaultmapsettings.jellyPhisycs;
+        p6.ctx.defaultmapsettings.jellyPhisycs = true;
+        const origT = D6._lmPxO.t;
+        D6._lmPxO.t = { a: 0, b: 1, c: -1, d: 0, e: 1080, f: 540 };
+        const affOk = D6._lmPixiSlotBounds(Object.assign({}, cell, { lmChatLine: null }), P6, D6._lmPxO, box) &&
+            box[0] < 1080 && box[2] > 1080 && box[1] < 540 && box[3] > 540;
+        D6._lmPxO.t = { a: 1, b: 0, c: 0, d: 1, e: 1080, f: 540 };
+        D6._lmPixiSlotBounds(jCell, P6, D6._lmPxO, box);
+        const curRight = box[2];
+        jCell._jellyFrameId = 3;
+        D6._lmPixiSlotBounds(jCell, P6, D6._lmPxO, box);
+        const staleRight = box[2];
+        D6._lmPxO.t = origT;
+        p6.ctx.defaultmapsettings.jellyPhisycs = origJelly;
+        check('PX-6 / B25: affine transform & current vs stale dynamic jelly points expand bounds without calling jellySync',
+            affOk && syncCalls === 0 && curRight > staleRight + 100);
+    }
     /* a second slot used once, then not for a long time: let go while S stays */
     D6._lmPxO.slotN = 1; D6._glSkinFrame = 9;
-    D6._lmPixiSlotAdd(Object.assign({}, cell, { x: 100 }));
+    const c2 = Object.assign({}, cell, { x: 100 });
+    D6._lmPixiSlotAdd(c2);
+    D6._lmPixiSlotOf(c2);
     D6._lmPixiSlotsSync(P6);
     const S2 = P6.slots[1], s2Src = S2.src, s2Tex = S2.sprite.texture, s2Sp = S2.sprite;
-    for (let f = 10; f < 400; f++) { D6._lmPxO.slotN = 0; D6._glSkinFrame = f; D6._lmPixiSlotAdd(cell); D6._lmPixiSlotsSync(P6); }
+    for (let f = 10; f < 400; f++) { D6._lmPxO.slotN = 0; D6._glSkinFrame = f; D6._lmPixiSlotAdd(cell); D6._lmPixiSlotOf(cell); D6._lmPixiSlotsSync(P6); }
     const keptActive = P6.slots.length === 1 && s2Src.dead === true && s2Tex.destroyed === true && s2Sp.destroyed === true && P6.slots[0] === S;
     /* even with _lmPxO = null (no ordered pass for >300 frames), remaining stale trailing slots are still freed */
     D6._lmPxO = null;

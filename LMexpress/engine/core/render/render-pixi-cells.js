@@ -736,14 +736,11 @@
             if (oldCv && oldCv !== cv)
                 oldCv.width = oldCv.height = 0;
         },
-        /* a cell Cell.draw draws over the cells this frame (its labels on the overlay: _lmLabelsOnFg):
-         * a 2D canvas over its box on screen, drawn in this place of the cell order */
-        _lmPixiSlotAdd(c) {
-            var P = this._lmPixi, O = this._lmPxO, X = window.PIXI;
-            if (!P || !O || !O.t)
-                throw new Error('Pixi ordered slot: missing ordered state');
+        /* Compute clamped physical viewport bounds [x0, y0, x1, y1] for an ordered cell slot. */
+        _lmPixiSlotBounds(c, P, O, out) {
             var t = O.t, W = P.canvas.width, H = P.canvas.height, f = this._glSkinFrame;
-            var s = this.scale || 1, g = c._lmGlowFg === f ? 60 / O.px : 0;
+            if (!Number.isFinite(W) || !Number.isFinite(H) || !(W > 0 && H > 0))
+                throw new Error('Pixi ordered slot: non-finite bounds');
             var r = c.size * (1 + (typeof _EAT_PULSE_MAGNITUDE === 'number' ? _EAT_PULSE_MAGNITUDE : 0)), nick = c.targetNick;
             var fx = typeof SpecialEffectPlayers !== 'undefined' && SpecialEffectPlayers && nick ? SpecialEffectPlayers[nick] : null;
             var hw = r * (typeof fx === 'string' && fx ? this._lmSpFxReach(fx) : 1.2), hh = hw;
@@ -766,37 +763,124 @@
                 else
                     full = true;
             }
-            hw += 8 + g;
-            hh += 8 + g;
-            void s;
+            var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
+            var minWx = c.x - hw, maxWx = c.x + hw, minWy = c.y - hh, maxWy = c.y + hh;
+            if (!full && ms && ms.jellyPhisycs && !c.removed && !c._webglRendered &&
+                c.points && c.points.length >= 3 && c._jellyFrameId === this._jellyFrameId) {
+                var jp = c._lmJp, pts = c.points, contourPad = ms.cellContours ? 100 : 0;
+                if (jp && c._lmJa === pts && c._lmJn === pts.length && jp.length >= pts.length * 3) {
+                    for (var pi = 0; pi < pts.length; pi++) {
+                        var pxw = jp[pi * 3], pyw = jp[pi * 3 + 1];
+                        if (!Number.isFinite(pxw) || !Number.isFinite(pyw)) {
+                            full = true;
+                            break;
+                        }
+                        if (pxw - contourPad < minWx)
+                            minWx = pxw - contourPad;
+                        if (pxw + contourPad > maxWx)
+                            maxWx = pxw + contourPad;
+                        if (pyw - contourPad < minWy)
+                            minWy = pyw - contourPad;
+                        if (pyw + contourPad > maxWy)
+                            maxWy = pyw + contourPad;
+                    }
+                }
+                else {
+                    for (var pi = 0; pi < pts.length; pi++) {
+                        var pt = pts[pi], pxw = pt ? pt.x : NaN, pyw = pt ? pt.y : NaN;
+                        if (!Number.isFinite(pxw) || !Number.isFinite(pyw)) {
+                            full = true;
+                            break;
+                        }
+                        if (pxw - contourPad < minWx)
+                            minWx = pxw - contourPad;
+                        if (pxw + contourPad > maxWx)
+                            maxWx = pxw + contourPad;
+                        if (pyw - contourPad < minWy)
+                            minWy = pyw - contourPad;
+                        if (pyw + contourPad > maxWy)
+                            maxWy = pyw + contourPad;
+                    }
+                }
+            }
             var x0 = 0, y0 = 0, x1 = W, y1 = H;
             if (!full) {
-                x0 = Math.max(0, Math.floor(t.a * (c.x - hw) + t.e));
-                x1 = Math.min(W, Math.ceil(t.a * (c.x + hw) + t.e));
-                y0 = Math.max(0, Math.floor(t.d * (c.y - hh) + t.f));
-                y1 = Math.min(H, Math.ceil(t.d * (c.y + hh) + t.f));
+                minWx -= 8;
+                maxWx += 8;
+                minWy -= 8;
+                maxWy += 8;
+                var ta = t.a, tb = t.b || 0, tc = t.c || 0, td = t.d, te = t.e, tf = t.f;
+                var cx = (minWx + maxWx) * 0.5, cy = (minWy + maxWy) * 0.5;
+                var ehw = (maxWx - minWx) * 0.5, ehh = (maxWy - minWy) * 0.5;
+                var sx = ta * cx + tc * cy + te, sy = tb * cx + td * cy + tf;
+                var hx = Math.abs(ta) * ehw + Math.abs(tc) * ehh;
+                var hy = Math.abs(tb) * ehw + Math.abs(td) * ehh;
+                var mbPx = c._lmGlowFg === f ? 60 : 0;
+                var hasSh = !!(O.sh && !c.isEjected && !c.isFood);
+                var shBlur = hasSh ? Math.max(0, Math.min(100, O.shBlur || 0)) : 0;
+                var shPad = hasSh ? (shBlur > 0 ? 2 * shBlur + 2 : 2) : 0;
+                var ox = hasSh ? (O.shOx || 0) : 0, oy = hasSh ? (O.shOy || 0) : 0;
+                var padL = Math.max(mbPx, shPad + Math.max(0, -ox));
+                var padR = Math.max(mbPx, shPad + Math.max(0, ox));
+                var padT = Math.max(mbPx, shPad + Math.max(0, -oy));
+                var padB = Math.max(mbPx, shPad + Math.max(0, oy));
+                x0 = Math.max(0, Math.floor(sx - hx - padL));
+                x1 = Math.min(W, Math.ceil(sx + hx + padR));
+                y0 = Math.max(0, Math.floor(sy - hy - padT));
+                y1 = Math.min(H, Math.ceil(sy + hy + padB));
+                if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) {
+                    throw new Error('Pixi ordered slot: non-finite bounds');
+                }
             }
-            if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1))
-                throw new Error('Pixi ordered slot: non-finite bounds');
-            if (x1 <= x0 || y1 <= y0)
+            out[0] = x0;
+            out[1] = y0;
+            out[2] = x1;
+            out[3] = y1;
+            return x1 > x0 && y1 > y0;
+        },
+        _lmPixiSlotShouldResize(S, bw, bh, nw, nh, f, prevBytes) {
+            if (!S.ctx || !S.src || !S.sprite || S.cw < bw || S.ch < bh) {
+                S.lowFrame = 0;
+                return true;
+            }
+            var curArea = S.cw * S.ch, nextArea = nw * nh;
+            if (nextArea * 2 >= curArea) {
+                S.lowFrame = 0;
+                return false;
+            }
+            var saved = curArea - nextArea, consecutive = S.lastF === f - 1;
+            if (nextArea * 4 <= curArea || saved > 65536 || prevBytes > 64 * 1048576 || !consecutive) {
+                S.lowFrame = 0;
+                return true;
+            }
+            if (S.lowFrame === f - 1) {
+                S.lowFrame = 0;
+                return true;
+            }
+            S.lowFrame = f;
+            return false;
+        },
+        /* a cell Cell.draw draws over the cells this frame (its labels on the overlay: _lmLabelsOnFg):
+         * a 2D canvas over its box on screen, drawn in this place of the cell order */
+        _lmPixiSlotAdd(c) {
+            var P = this._lmPixi, O = this._lmPxO, X = window.PIXI;
+            if (!P || !O || !O.t)
+                throw new Error('Pixi ordered slot: missing ordered state');
+            var box = O.slotBox || (O.slotBox = new Float64Array(4));
+            if (!this._lmPixiSlotBounds(c, P, O, box))
                 return;
-            var bw = x1 - x0, bh = y1 - y0, slots = P.slots || (P.slots = []), k = O.slotN++;
-            var S = slots[k] || (slots[k] = { canvas: null, ctx: null, src: null, sprite: null, cw: 0, ch: 0, uw: 0, uh: 0 });
-            /* the canvas follows the box (64 px steps): made again when the box does not fit, or
-             * fills less than half of it (a slot once full screen, as for a chat line not laid out
-             * yet, uploaded the whole screen every frame after) */
+            var x0 = box[0], y0 = box[1], bw = box[2] - x0, bh = box[3] - y0;
+            var W = P.canvas.width, f = this._glSkinFrame, slots = P.slots || (P.slots = []), k = O.slotN++;
+            var S = slots[k] || (slots[k] = { canvas: null, ctx: null, src: null, sprite: null, cw: 0, ch: 0, uw: 0, uh: 0, paintF: -1, lowFrame: 0 });
             var nw = Math.ceil(bw / 64) * 64, nh = Math.ceil(bh / 64) * 64;
-            if (!S.ctx || !S.src || !S.sprite || S.cw < bw || S.ch < bh || nw * nh * 2 < S.cw * S.ch) {
+            if (this._lmPixiSlotShouldResize(S, bw, bh, nw, nh, f, P.slotBytes || 0)) {
                 this._lmPixiRasterResize(S, X, nw, nh);
             }
-            else {
-                S.ctx.setTransform(1, 0, 0, 1, 0, 0);
-                S.ctx.clearRect(0, 0, Math.max(S.uw, bw), Math.max(S.uh, bh));
-            }
             S.lastF = f;
+            S.paintF = -1;
             S.uw = bw;
             S.uh = bh;
-            var ctx = (S.ctx);
+            var ctx = S.ctx;
             ctx._lmPxSlot = true;
             ctx._lmPxOx = x0;
             ctx._lmPxOy = y0;
@@ -807,10 +891,10 @@
             S.sprite.y = y0 / dp;
             S.sprite.width = S.cw / dp;
             S.sprite.height = S.ch / dp;
-            /* everything of the cells before it is drawn first */
+            /* Reserve hidden; first acquisition in _lmPixiSlotOf performs full clear and exposes sprite. */
             this._lmPixiOrdFlush();
             this._lmPxAdd(P.textPool, S.sprite);
-            S.sprite.visible = true;
+            S.sprite.visible = false;
             S.used = true;
             c._lmPxSlotF = f;
             c._lmPxSlotK = k;
@@ -825,8 +909,14 @@
             if (!S || !S.ctx || !S.src || !S.sprite || !S.used || S.lastF !== f)
                 return null;
             var t = O.t, x = S.ctx;
+            if (S.paintF !== f) {
+                x.setTransform(1, 0, 0, 1, 0, 0);
+                x.clearRect(0, 0, S.cw, S.ch);
+                S.paintF = f;
+            }
             x.setTransform(t.a, t.b, t.c, t.d, t.e - S.ox, t.f - S.oy);
             x.globalAlpha = 1;
+            S.sprite.visible = true;
             return x;
         },
         /* _lmFgFor: the cell's transform (from #canvas) moved to the slot's box */
@@ -866,8 +956,8 @@
             if (canvas)
                 canvas.width = canvas.height = 0;
         },
-        /* before presenting: the slot canvases drawn on in this frame are uploaded; the last slots,
-         * not used for 300 frames (a busy frame made them), are let go */
+        /* before presenting: only acquired slot canvases drawn in this frame are uploaded; the last
+         * slots, not used for 300 frames (or 60 under pressure), are let go */
         _lmPixiSlotsSync(P) {
             var sl = P.slots, f = this._glSkinFrame;
             if (!sl)
@@ -881,8 +971,13 @@
                 if (!S.used)
                     continue;
                 S.used = false;
-                if (S.lastF === f && S.src)
-                    S.src.update();
+                if (S.lastF === f && S.paintF === f) {
+                    if (S.src)
+                        S.src.update();
+                }
+                else if (S.sprite) {
+                    S.sprite.visible = false;
+                }
             }
             while (sl.length) {
                 var last = sl[sl.length - 1];
@@ -896,6 +991,7 @@
                 sl.pop();
                 this._lmPixiSlotFree(last);
             }
+            P.slotBytes = bytes;
         },
         /* Roll back any partially queued or exposed cell-scene work on false/throw so Canvas2D fallback draws cleanly */
         _lmPixiAbortCellScene(P) {
@@ -909,8 +1005,12 @@
             try {
                 if (P.slots) {
                     for (var k = 0; k < P.slots.length; k++) {
-                        if (P.slots[k])
+                        if (P.slots[k]) {
                             P.slots[k].used = false;
+                            P.slots[k].paintF = -1;
+                            if (P.slots[k].sprite)
+                                P.slots[k].sprite.visible = false;
+                        }
                     }
                 }
             }

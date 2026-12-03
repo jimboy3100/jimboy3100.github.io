@@ -875,7 +875,7 @@ interface LmPixiSlotSprite extends LmPixiWorldNode {
 interface LmPixiRasterSlot {
     canvas: HTMLCanvasElement | null; ctx: LmPixiSlotContext | null; src: LmPixiSlotSource | null;
     sprite: LmPixiSlotSprite | null; cw: number; ch: number; uw: number; uh: number;
-    lastF?: number; used?: boolean; ox?: number; oy?: number;
+    lastF?: number; paintF?: number; lowFrame?: number; used?: boolean; ox?: number; oy?: number;
 }
 interface LmPixiReplayFilter { antialias: 'inherit'; matrix: number[] }
 interface LmPixiReplayArea { width: number; height: number }
@@ -904,6 +904,7 @@ interface LmPixiOrderedState {
     from: number; to: number; fl: number; tb: Float64Array; tn: number; bb: Float64Array; bn: number;
     tu: number[]; bu: number[]; sh: boolean; ring: boolean; shD: Float32Array; shN: number; shC: number[] | null;
     shBlur: number; shOx: number; shOy: number; px: number; segN: number; sdN: number; slotN: number;
+    slotBox?: Float64Array;
     t: DOMMatrix | null; jelly?: boolean;
 }
 /* Typed FX buffer ownership, independent of the legacy drawing context.
@@ -951,7 +952,7 @@ interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     ordFrames?: number; ordSh?: LmPixiCellRun[]; ordShSh: LmPixiCellShader[];
     ordSegs?: LmPixiBodyRuns[]; ordJSegs?: LmPixiJellyRuns[];
     replayF?: LmPixiReplayFilter; replayArea?: LmPixiReplayArea;
-    slots?: LmPixiRasterSlot[]; mbRing?: { mesh: LmPixiWorldNode };
+    slots?: LmPixiRasterSlot[]; slotBytes?: number; mbRing?: { mesh: LmPixiWorldNode };
 }
 /* Initialization/retirement views model the actual nullable ownership
  * boundary. Draw modules retain their narrower built-resource views. */
@@ -1708,6 +1709,8 @@ interface DrawRender {
     _lmPixiOrdJSeg(P: LmPixiCellState, k: number): LmPixiJellyRuns;
     _lmPixiOrdShRun(P: LmPixiCellState): LmPixiCellRun;
     _lmPixiReplayMatrix(): number[] | null; _lmPixiReplay(P: LmPixiCellState): void;
+    _lmPixiSlotBounds(c: LmCell, P: LmPixiCellState, O: LmPixiOrderedState, out: Float64Array): boolean;
+    _lmPixiSlotShouldResize(S: LmPixiRasterSlot, bw: number, bh: number, nw: number, nh: number, f: number, prevBytes: number): boolean;
     _lmPixiSlotAdd(c: LmCell): void; _lmPixiSlotsSync(P: LmPixiCellState): void;
     _lmPxStride: Record<LmPixiFxKind, number>;
     _lmPixiFxMesh(P: LmPixiFxBatchState, kind: LmPixiFxKind, depth: boolean): LmPixiFxBatch;
