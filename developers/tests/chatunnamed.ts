@@ -1,0 +1,725 @@
+/* Chat of Expanding Land players without a nick, with real code cut out of ogario/ogario.v4.js:
+ * the opcode 99 (chat) case of the packet handler with its string reader, displayChatMessage and
+ * the chat-bubble lookup of the frame (the map cell.lmChatLine reads), plus fancyCount2 from
+ * ogario.v4.master.js. LegendWorld sends no player or cell id with a chat line (pkt_chat_message:
+ * flags, colour, name, text); a guest with no nick comes as "An unnamed cell". Checked: such a
+ * line reaches the chat box under a translated label (also a label longer than the 15-character
+ * nick limit), it never becomes a bubble (also not over a player really named like the
+ * placeholder), named lines and agar.io / other servers behave as before. Also: a logged-in
+ * player without a nick (sent under the account name, which can be longer than 15 characters) is
+ * shown with the full name kept, while relay / team / other-server lines keep the nick limit.
+ * And: with Settings > Disable chat on, opcode 99 lines are dropped like relay lines.
+ * node developers/tests/chatunnamed.js [ogario.v4.js] */
+'use strict';
+import path = require('path');
+import vm = require('vm');
+import sourcePaths = require('./lib/source-paths');
+import i18n = require('./lib/i18n-env');
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+
+const _root = path.join(__dirname, '..', '..');
+void _root;
+const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+const master = _lmReadSource(_lmResolvePath('ogario/' + ('ogario.v4.master.js'))).replace(/\r\n/g, '\n');
+let failed = 0;
+const check = (name: string, ok: unknown, info?: unknown): void => {
+    console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + String(info) + ']'));
+    if (!ok) failed++;
+};
+
+function between(text: string, a: string, b: string, from?: number): string {
+    const i = text.indexOf(a, from || 0);
+    if (i < 0) throw new Error('marker not found: ' + a.slice(0, 60));
+    const j = text.indexOf(b, i + a.length);
+    if (j < 0) throw new Error('end marker not found: ' + b.slice(0, 60));
+    return text.slice(i, j);
+}
+/* a function from its header to the matching closing brace */
+function fnFrom(text: string, header: string): string {
+    const i = text.indexOf(header);
+    if (i < 0) throw new Error('function not found: ' + header);
+    let d = 0, k = text.indexOf('{', i);
+    for (; k < text.length; k++) {
+        if (text[k] === '{') d++;
+        else if (text[k] === '}' && --d === 0) return text.slice(i, k + 1);
+    }
+    throw new Error('unbalanced: ' + header);
+}
+
+const helpers = (() => {
+    const i = src.indexOf('var LM_EL_UNNAMED_SENDER');
+    return i < 0 ? '' : between(src, 'var LM_EL_UNNAMED_SENDER', '/* Expanding Land team chat (opcode 202');
+})();
+const reader = between(src, '            var encode = function () {\n                var start = s;', '            var s = 0;\n            var opcode');
+const case99 = between(src, '                case 99: //chat for specific private servers', '                case 102:');
+const dcmHead = src.search(/\n {8}displayChatMessage\(time, caseof, plId, msg[^)]*\) \{/) + 1;
+/* the method up to the next one (its strings hold braces): drop the closing "}," */
+const dcm = between(src.slice(dcmHead), 'displayChatMessage(', '        displayUserList(').replace(/\},\s*$/, '}');
+const lookup = between(src, '            var _ch = application.chatHistory;', '            var _cmd = application.commandHistory;');
+const fancy = fnFrom(master, 'function fancyCount2(');
+/* the relay (agar.io / Delta chat) packet reader */
+const rcm = between(src, '        readChatMessage(t) {', '        sendChatMessage(type, message) {').replace(/\},\s*$/, '}');
+/* knows the echo of a line this socket just sent (Expanding Land own lines) */
+const scm = between(src, '        sendChatMessage(type, message) {', '        prepareCommand(command) {').replace(/\},\s*$/, '}');
+const ownEcho = fnFrom(src, '        _lmElOwnChatEcho(text, socket) {').trim();
+
+interface ChatHistoryItem {
+    noBubble?: boolean;
+    nick: string;
+    message?: string;
+}
+
+interface ChatSentEcho {
+    text: string;
+    at: number;
+    socket: unknown;
+    team?: boolean;
+}
+
+interface ChatApp {
+    playerID: number;
+    chatHistory: ChatHistoryItem[];
+    commandHistory: unknown[];
+    chatUsers: Record<string, string>;
+    escapeHTML: (t: string) => string;
+    parseMessage: (t: string) => string;
+    addChatUser: (id: number, nick: string) => void;
+    isChatUserMuted: (id: number) => boolean;
+    serverChatUserId: (nick: string) => number;
+    displayChatMessage: (time: string, caseof: number, plId: number | null, msg: string, a?: unknown, b?: unknown, replay?: boolean) => void;
+    readChatMessage: (v: DataView) => void;
+    sendChatMessage: (type: number, msg: string) => boolean;
+    prepareCommand: (command: number) => string;
+    sendCommand: (command: number) => boolean;
+    getChatUserNick: (id: number) => string;
+    muteChatUser: (id: number) => void;
+    unmuteChatUser: (id: number) => void;
+    lmLegendChatTooSoon: () => boolean;
+    _lmElOwnChatEcho?: (text: string, socket: unknown) => boolean;
+    _lmElSentChat?: ChatSentEcho[];
+    _lmMutedNicks?: Set<string>;
+    _lmLegendChatLast?: number;
+    _lmSrvChatIds?: Map<string, number>;
+    _lmAskedToast?: () => void;
+    chatMutedUsers?: Record<string, unknown>;
+    chatMutedUserIDs?: number[];
+    lastMessageSentTime?: number;
+    lastSentClanTag?: string;
+    isSocketOpen?: () => boolean;
+    createView?: (n: number) => DataView;
+    sendBuffer?: (v: DataView) => void;
+    currentSector?: string;
+}
+
+interface ChatCtx extends Record<string, unknown> {
+    window: ChatCtx;
+    $: (sel: string) => unknown;
+    _tag: string;
+    _nick: string;
+    toastr: { success: (h: string) => void; warning: (h: string) => void };
+    document: Record<string, unknown>;
+    defaultmapsettings: Record<string, unknown>;
+    legendmod: {
+        cellcolors?: Record<string, string>;
+        isSocketOpen?: () => boolean;
+        socket?: unknown;
+        createView?: (n: number) => DataView;
+        sendMessage?: (v: DataView) => boolean | void;
+    };
+    LM: Record<string, unknown>;
+    consoleMsgLM: string;
+    _lmElTeamsActive: () => boolean;
+    chatLimit: number;
+    LMEvents: { _has: () => boolean; emit?: (n: string, d: unknown) => void };
+    application: ChatApp;
+    setTimeout: (fn: () => void, ms: number) => number;
+    clearTimeout: () => void;
+    chatCommand?: Record<string, string>;
+    _lmG1tag?: (a: unknown, t: string) => string;
+    ogarcopythelb?: { nick: string; clanTag?: string };
+    _lmElTeamChat?: () => boolean;
+    textLanguage?: Record<string, string>;
+    _lmRpAt?: number;
+    _lmRpSess?: number;
+}
+
+interface ChatBubbleEntry {
+    message: string;
+}
+
+function boot(lang?: string) {
+    const box: string[] = [], toasts: string[] = [];
+    const jq = (sel: string) => {
+        const o = {
+            val: () => (sel === '#clantag' ? ctx._tag : sel === '#nick' ? ctx._nick : ''),
+            append: (html: string) => { if (sel === '#chat-box') box.push(html); return o; },
+            slice: () => o, remove: () => o, perfectScrollbar: () => o, stop: () => o, animate: () => o, prop: () => 0
+        };
+        return o;
+    };
+    const app = {
+        playerID: 1, chatHistory: [], commandHistory: [], chatUsers: {},
+        escapeHTML: (t: string) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+        parseMessage(this: ChatApp, t: string) { return this.escapeHTML(t); },
+        addChatUser(this: ChatApp, id: number, nick: string) { this.chatUsers[id] = nick; },
+        isChatUserMuted: () => false,
+        serverChatUserId: (nick: string) => 0x40000000 + nick.length
+    } as unknown as ChatApp;
+    const ctxObj = {
+        console, Date, Math, JSON, String, Array, Object, Map, Uint8Array, DataView, TextDecoder,
+        $: jq, _tag: '', _nick: 'Me',
+        toastr: { success: (h: string) => { toasts.push(h); }, warning: (h: string) => { toasts.push(h); } },
+        document: { getElementById: () => null, hidden: false, createElement: () => ({}), head: { appendChild() { } } },
+        defaultmapsettings: { showChat: true, showChatBox: true, hideChat: true, chatSounds: false, coloredNicks: false, chatShowId: false, showChatMyOwn: false },
+        legendmod: { cellcolors: {} },
+        LM: { time: 0 },
+        consoleMsgLM: '',
+        _lmElTeamsActive: () => false,
+        chatLimit: 15,
+        LMEvents: { _has: () => false },
+        application: app
+    } as unknown as ChatCtx;
+    ctxObj.window = ctxObj;
+    const ctx = vm.createContext(ctxObj) as vm.Context & ChatCtx;
+    i18n(ctx, lang);
+    vm.runInContext(fancy + '\n' + helpers, ctx);
+    vm.runInContext('application.displayChatMessage = function ' + dcm + ';', ctx);
+    vm.runInContext('application._lmElOwnChatEcho = function ' + ownEcho.replace(/^_lmElOwnChatEcho/, '') + ';', ctx);
+    vm.runInContext('application.readChatMessage = function ' + rcm.replace(/^readChatMessage/, '') + ';', ctx);
+    /* the opcode 99 case run as the packet handler runs it */
+    const onChat = vm.runInContext('(function (data) {\n var textDecoder = new TextDecoder();\n' + reader + ' var s = 1;\n switch (99) {\n' + case99 + ' }\n})', ctx) as (this: unknown, dv: DataView) => void;
+    const bubbles = vm.runInContext('(function (now, myNick) {\n var _chatMap = new Map(), _now = now, _chOn = defaultmapsettings.showChat, _myNick = myNick, _lastSentNick = null, _showOwn = defaultmapsettings.showChatMyOwn;\n' + lookup + ' return _chatMap;\n})', ctx) as (now: number, myNick: string) => Map<string, ChatBubbleEntry>;
+    const client = { serverType: 'legendworld', isLegendWorld: true, ws: 'wss://x', socket: {}, rgb2Hex: (r: number, g: number, b: number) => '#' + [r, g, b].map(v => (v < 16 ? '0' : '') + v.toString(16)).join('') };
+    return {
+        ctx, app, box, toasts, client,
+        send(name: string, text: string, flags?: number, c?: Record<string, unknown>) {
+            const enc = (t: string) => Array.from(Buffer.from(t, 'utf8')).concat([0]);
+            const bytes = [99, flags || 0, 10, 200, 30].concat(enc(name), enc(text));
+            onChat.call(c || client, new DataView(new Uint8Array(bytes).buffer));
+        },
+        bubbles: () => bubbles(Date.now(), 'Me'),
+        /* a relay chat packet: [op][type][u32 player id][u32 target][UTF-16LE "nick: text"] */
+        relay(line: string, plId?: number) {
+            const v = new DataView(new ArrayBuffer(10 + 2 * line.length + 2));
+            v.setUint8(0, 100); v.setUint8(1, 101); v.setUint32(2, plId || 7, true); v.setUint32(6, 0, true);
+            for (let i = 0; i < line.length; i++) v.setUint16(10 + 2 * i, line.charCodeAt(i), true);
+            app.readChatMessage(v);
+        }
+    };
+}
+
+const label = (lang?: string): string => i18n.t('pkg.z2.unnamedSender', null, lang);
+check('the label is in the language packs (English and Greek differ)', label() && label() !== 'pkg.z2.unnamedSender' && label('el') && label('el') !== label());
+
+{
+    const b = boot();
+    b.send('An unnamed cell', 'Bob is a noob');
+    const last = b.box[b.box.length - 1] || '';
+    check('guest line in the chat box, under the label', b.box.length === 1 && last.indexOf(label() + ': </span>') !== -1 && last.indexOf('Bob is a noob') !== -1 && last.indexOf('An unnamed cell') === -1, last);
+    check('guest line kept in the history, marked as no bubble', b.app.chatHistory.length === 1 && b.app.chatHistory[0].noBubble === true && b.app.chatHistory[0].nick === label());
+    const map = b.bubbles();
+    check('guest line never becomes a bubble', map.size === 0);
+    b.send('An unnamed cell', 'second line');
+    check('same guest id for the mute list (from the server name, not the label)', Object.keys(b.app.chatUsers).length === 1);
+}
+{
+    /* a player really named like the placeholder: his own cells would match a bubble keyed by it */
+    const b = boot();
+    b.send('Bob', 'hi all');
+    b.send('An unnamed cell', 'I eat Bob');
+    const map = b.bubbles();
+    check('named line: bubble as before', map.has('Bob') && map.get('Bob')!.message === 'hi all' && !b.app.chatHistory[0].noBubble);
+    check('no bubble under the placeholder name or the label', !map.has('An unnamed cell') && !map.has(label()));
+}
+{
+    const b = boot('el');
+    b.send('An unnamed cell', 'geia');
+    const last = b.box[b.box.length - 1] || '';
+    check('Greek label (longer than the 15-character nick limit) still shown', label('el').length > 15 && last.indexOf(label('el') + ': </span>') !== -1, last);
+}
+
+{
+    /* #58: truncated opcode 99 chat (missing NUL terminator on name or message) must abort before any
+     * side effect: chatableServer, echo queue consumption, chatHistory/#chat-box, restart reconnect timer */
+    const b = boot();
+    const c99 = Object.assign({}, b.client, { chatableServer: false, _reconnAttempts: 2, _restartReconnTimer: undefined });
+    const timers: number[] = [];
+    b.ctx.setTimeout = (_fn, ms) => { timers.push(ms); return 123; };
+    b.ctx.clearTimeout = () => { };
+    b.ctx.window._lmIsRoomUrl = () => false;
+    b.ctx.window._lmReplayQuiet = false;
+    b.app._lmElSentChat = [{ text: 'hello', at: Date.now(), socket: c99.socket, team: true }];
+    const onChatFn = vm.runInContext('(function (data) {\n var textDecoder = new TextDecoder();\n' + reader + ' var s = 1;\n switch (99) {\n' + case99 + ' }\n})', b.ctx) as (this: unknown, dv: DataView) => void;
+    const feed99 = (bytes: number[]) => onChatFn.call(c99, new DataView(new Uint8Array(bytes).buffer));
+    feed99([99, 128, 10, 200, 30, 83, 69, 82]); // unterminated name
+    feed99([99, 0, 10, 200, 30, 65, 0]); // terminated name, missing message
+    feed99([99, 128, 10, 200, 30, 83, 69, 82, 86, 69, 82, 0, 114, 101, 115, 116, 97, 114, 116, 105, 110, 103]); // unterminated "restarting" message
+    feed99([99, 0, 10, 200, 30, 66, 111, 98, 0, 104, 101, 108, 108, 111]); // unterminated normal message (must not consume echo)
+    const noSideFx = !c99.chatableServer && b.app.chatHistory.length === 0 && b.box.length === 0 &&
+        b.app._lmElSentChat.length === 1 && timers.length === 0 && !c99._restartReconnTimer;
+    feed99([99, 0, 10, 200, 30, 65, 0, 0]); // valid empty message accepts cleanly (chatableServer set, no crash)
+    const emptyAccepted = c99.chatableServer === true;
+    feed99([99, 0, 10, 200, 30, 65, 0, 104, 105, 0]); // valid terminated chat appends history
+    check('#58: truncated opcode 99 chat leaves chatableServer, echo queue, history and restart timer untouched; valid messages work',
+        noSideFx && emptyAccepted && b.app.chatHistory.length === 1,
+        JSON.stringify({ noSideFx, emptyAccepted, hist: b.app.chatHistory.length, box: b.box.length, echo: b.app._lmElSentChat.length, timers: timers.length }));
+}
+{
+    const b = boot();
+    b.send('An unnamed cell', 'restart soon', 128);
+    const last = b.box[b.box.length - 1] || '';
+    check('a server line is not relabelled', last.indexOf('[SERVER] An unnamed cell') !== -1, last);
+}
+{
+    /* agar.io and other private servers: the name is a nick like any other */
+    const b = boot();
+    b.send('An unnamed cell', 'hello', 0, Object.assign({}, b.client, { serverType: 'imsolo', isLegendWorld: false }));
+    const last = b.box[b.box.length - 1] || '';
+    check('other servers unchanged: name kept, bubble keyed by it', last.indexOf('An unnamed cell: </span>') !== -1 && b.bubbles().has('An unnamed cell'), last);
+}
+{
+    /* team chat with a clan tag comes back as 99 with "nick: text" */
+    const b = boot();
+    b.ctx._tag = 'LM';
+    b.send('An unnamed cell', 'An unnamed cell: go left');
+    const last = b.box[b.box.length - 1] || '';
+    check('team line of a guest: labelled, no bubble', last.indexOf(label() + ': </span>') !== -1 && last.indexOf('go left') !== -1 && b.bubbles().size === 0, last);
+}
+
+/* Expanding Land names longer than the 15-character nick limit: a logged-in player without a nick
+ * is sent under the account name (LegendWorld server_send_chat: nick, else display_name), which
+ * the server does not cut to 15 characters (player_set_identity only cuts nicks). */
+const LONG = 'Christopher Alexander Smith';
+const nickText = (html: string): string | null => {
+    const m = /<span class="message-nick"[^>]*>(.*?: )<\/span><span class="message-text" data-lm-chat-source="(?:team|public|replay)">/.exec(html);
+    return m ? m[1].replace(/<[^>]+>/g, '') : null;
+};
+{
+    const b = boot();
+    b.send(LONG, 'anyone up for teams?');
+    const last = b.box[b.box.length - 1] || '';
+    check('account name over 15 characters: line shown', b.box.length === 1 && last.indexOf('anyone up for teams?') !== -1, last);
+    check('the full name stays in the nick text (click to reply), cut short only on screen', nickText(last) === LONG + ': ' && /class="lm-chat-longnick"[^>]*title="Christopher Alexander Smith"[^>]*text-overflow:ellipsis/.test(last), last);
+    check('history and bubble keyed by the full name (the cells carry it too)', b.app.chatHistory.length === 1 && b.app.chatHistory[0].nick === LONG && b.bubbles().has(LONG) && b.bubbles().get(LONG)!.message === 'anyone up for teams?');
+    check('mute list under the full name', Object.keys(b.app.chatUsers).map(k => b.app.chatUsers[k]).indexOf(LONG) !== -1);
+    b.send('Bob', 'hi');
+    const bob = b.box[b.box.length - 1] || '';
+    check('short nick: no cut-short markup', nickText(bob) === 'Bob: ' && bob.indexOf('lm-chat-longnick') === -1, bob);
+}
+{
+    const b = boot();
+    b.send('Dr: Who of Gallifrey', 'exterminate');
+    const last = b.box[b.box.length - 1] || '';
+    check('account name holding ": " kept whole', nickText(last) === 'Dr: Who of Gallifrey: ' && b.app.chatHistory[0].nick === 'Dr: Who of Gallifrey' && b.app.chatHistory[0].message === 'exterminate', last);
+}
+{
+    const b = boot();
+    b.send(LONG, 'server notice', 64);
+    const last = b.box[b.box.length - 1] || '';
+    check('admin with a long account name shown', b.box.length === 1 && nickText(last) === '[ADMIN] ' + LONG + ': ', last);
+    b.send('An <b>unnamed</b> xxxxxxxxxxx', 'x');
+    check('long name escaped in the text and the tooltip', b.box[1] && b.box[1].indexOf('<b>') === -1 && b.box[1].indexOf('title="An &lt;b&gt;') !== -1, b.box[1]);
+}
+{
+    /* the name is only trusted from the packet's name field: text that looks like a long nick is not */
+    const b = boot();
+    b.send('Bob', 'ThisNameIsWayTooLongForChat: spam');
+    const last = b.box[b.box.length - 1] || '';
+    check('a long "nick" inside the text is just text', nickText(last) === 'Bob: ' && last.indexOf('ThisNameIsWayTooLongForChat: spam') !== -1, last);
+}
+{
+    /* team chat with a clan tag: the nick is the one the sender's client wrote into the text */
+    const b = boot();
+    b.ctx._tag = 'LM';
+    b.send('Bob', 'ThisNameIsWayTooLongForChat: spam');
+    check('team line with a long nick in the text: still dropped', b.box.length === 0);
+}
+{
+    /* agar.io / Delta / chat relay lines and other private servers keep the 15-character limit */
+    const b = boot();
+    b.relay('ThisNameIsWayTooLongForChat: spam');
+    check('relay line with a long nick: still dropped', b.box.length === 0);
+    b.relay('Tom: hello there');
+    check('relay line with a normal nick: shown as before', b.box.length === 1 && nickText(b.box[0]) === 'Tom: ' && b.box[0].indexOf('lm-chat-longnick') === -1, b.box[0]);
+    b.send(LONG, 'spam', 0, Object.assign({}, b.client, { serverType: 'imsolo', isLegendWorld: false }));
+    check('other private servers: long name still dropped', b.box.length === 1);
+}
+
+/* Team chat (202) of a player without a nick: his client writes "Unnamed: text" (sendChatMessage),
+ * the server forwards it as 99 under its own name for him (account name, or the guest placeholder;
+ * LegendWorld server_send_team_chat) */
+const msgText = (html: string): string | null => {
+    const m = /<span class="message-text" data-lm-chat-source="(?:team|public|replay)">(.*?)<\/span>/.exec(html);
+    return m ? m[1] : null;
+};
+{
+    const b = boot();
+    b.ctx._lmElTeamsActive = () => true;
+    b.send(LONG, 'Unnamed: push left');
+    let last = b.box[b.box.length - 1] || '';
+    check('Teams, no tag: account-name team mate shown under the account name, no "Unnamed:" in the text', nickText(last) === LONG + ': ' && msgText(last) === 'push left', last);
+    check('... bubble and mute list under the account name', b.bubbles().has(LONG) && Object.keys(b.app.chatUsers).map(k => b.app.chatUsers[k]).indexOf(LONG) !== -1);
+    b.send('An unnamed cell', 'Unnamed: hi');
+    last = b.box[b.box.length - 1] || '';
+    check('Teams, no tag: guest team mate under the label, no bubble', nickText(last) === label() + ': ' && msgText(last) === 'hi' && !b.bubbles().has(label()), last);
+    b.send('Bob', 'Bob: hi');
+    last = b.box[b.box.length - 1] || '';
+    check('Teams, no tag: named team mate as before', nickText(last) === 'Bob: ' && msgText(last) === 'hi', last);
+    b.send('Unnamed', 'Unnamed: me');
+    last = b.box[b.box.length - 1] || '';
+    check('a player really named Unnamed: as before', nickText(last) === 'Unnamed: ' && msgText(last) === 'me', last);
+    b.send('Bob', 'Alice: I am Alice');
+    last = b.box[b.box.length - 1] || '';
+    check('another nick written in the text is not taken as the sender', nickText(last) === 'Bob: ' && msgText(last) === 'Alice: I am Alice', last);
+}
+{
+    const b = boot();
+    b.ctx._tag = 'LM';
+    b.send(LONG, 'Unnamed: go');
+    const last = b.box[b.box.length - 1] || '';
+    check('clan tag: no-nick account team mate under the account name (not one shared "Unnamed")', nickText(last) === LONG + ': ' && msgText(last) === 'go' && Object.keys(b.app.chatUsers).map(k => b.app.chatUsers[k]).indexOf(LONG) !== -1, last);
+    b.send('Bob', 'Bob: hi');
+    check('clan tag: named team mate as before', nickText(b.box[b.box.length - 1]) === 'Bob: ' && msgText(b.box[b.box.length - 1]) === 'hi', b.box[b.box.length - 1]);
+}
+{
+    const b = boot();
+    b.ctx._lmElTeamsActive = () => true;
+    b.send('Bob', 'Unnamed: hi', 0, Object.assign({}, b.client, { serverType: 'imsolo', isLegendWorld: false }));
+    const last = b.box[b.box.length - 1] || '';
+    check('other servers: text untouched', nickText(last) === 'Bob: ' && msgText(last) === 'Unnamed: hi', last);
+}
+
+{
+    /* Expanding Land echoes your public line under the server's name with no sender id: the line this
+     * socket just sent is your own (no mute button, own:true), the same text from anyone else is not */
+    const b = boot();
+    const seen: { own?: boolean }[] = [];
+    b.ctx.window.LMEvents = { _has: () => true, emit: (_n, d) => seen.push(d as { own?: boolean }) };
+    b.app._lmElSentChat = [{ text: 'gg all', at: Date.now(), socket: b.client.socket }];
+    b.send('MyAccountName', 'gg all');
+    let last = b.box[b.box.length - 1] || '';
+    check('own echo: no mute button, reported own', last.indexOf('mute-user') === -1 && msgText(last) === 'gg all' && seen[0] && seen[0].own === true, last + ' ' + JSON.stringify(seen));
+    b.send('Stranger', 'gg all');
+    last = b.box[b.box.length - 1] || '';
+    check('same text again (not sent again): a stranger, with a mute button', last.indexOf('mute-user') !== -1 && seen[1] && seen[1].own === false, last);
+    b.app._lmElSentChat = [{ text: 'old', at: Date.now() - 6000, socket: b.client.socket }, { text: 'other', at: Date.now(), socket: {} }];
+    b.send('MyAccountName', 'old');
+    b.send('MyAccountName', 'other');
+    check('older than 5 s or sent on another socket: not own', b.box.slice(-2).every(h => h.indexOf('mute-user') !== -1) && b.app._lmElSentChat.length === 0, b.box.slice(-2).join(' | '));
+}
+
+{
+    /* Settings > Disable chat: Expanding Land / private server chat (99) is dropped like relay chat,
+     * no hidden chat box lines, no history (bubbles), no events (notifications) */
+    const b = boot();
+    const seen: unknown[] = [];
+    b.ctx.window.LMEvents = { _has: () => true, emit: (_n, d) => seen.push(d) };
+    b.ctx.defaultmapsettings.disableChat = true;
+    b.send('Bob', 'hi all');
+    b.send('Admin', 'notice', 64);
+    b.ctx._tag = 'LM';
+    b.send('Bob', 'Bob: team line');
+    b.relay('Tom: hello there');
+    check('Disable chat: no line from opcode 99 or the relay', b.box.length === 0 && b.toasts.length === 0 && b.app.chatHistory.length === 0 && b.bubbles().size === 0 && seen.length === 0,
+        b.box.length + ' ' + b.app.chatHistory.length + ' ' + seen.length);
+    b.ctx.defaultmapsettings.disableChat = false;
+    b.ctx._tag = '';
+    b.send('Bob', 'back on');
+    check('Disable chat off again: lines shown', b.box.length === 1 && b.bubbles().has('Bob'));
+}
+
+{
+    /* "#id before chat nicks" (chatShowId, off by default): a dim #id before the nick of relay lines,
+     * none for server lines (their ids are made up from 0x40000001) or with the option off */
+    const b = boot();
+    b.relay('Tom: hello there', 4242);
+    const off = b.box[0] || '';
+    b.ctx.defaultmapsettings.chatShowId = true;
+    b.relay('Tom: hello again', 4242);
+    const on = b.box[1] || '';
+    b.send('Bob', 'server line');
+    const srv = b.box[2] || '';
+    check('#id before chat nicks: shown only with the option on and for relay ids', off.indexOf('lm-chat-id') === -1 && on.indexOf('#4242</span>') !== -1 && on.indexOf('#4242') < on.indexOf('message-nick') && srv.indexOf('lm-chat-id') === -1, on);
+}
+
+{
+    /* muting a player by nick (_lmMutedNicks) who has your nick: his relay lines are dropped, your own
+     * (your relay id: shown only through the relay echo) are not */
+    const b = boot();
+    b.app._lmMutedNicks = new Set(['Me']);
+    b.relay('Me: from the namesake', 9);
+    check('nick mute: the muted namesake is dropped', b.box.length === 0, b.box.join(' | '));
+    b.relay('Me: my own line', b.app.playerID);
+    check('nick mute: your own relay line with the same nick is shown', b.box.length === 1 && msgText(b.box[0]) === 'my own line', b.box.join(' | '));
+}
+
+{
+    /* Expanding Land team chat (opcode 202): the server does not send your line back, so the local copy
+     * is shown with the type you sent: a command (102) as a command (commandHistory, no chat bubble) */
+    const b = boot();
+    const sent: DataView[] = [];
+    Object.assign(b.ctx, { ogarcopythelb: { nick: 'Me' }, _lmElTeamChat: () => true });
+    Object.assign(b.ctx.legendmod, { isSocketOpen: () => true, socket: {}, createView: (n: number) => new DataView(new ArrayBuffer(n)), sendMessage: (v: DataView) => sent.push(v) });
+    b.app.lmLegendChatTooSoon = () => false;
+    vm.runInContext('application.sendChatMessage = function ' + scm.replace(/^sendChatMessage/, '') + ';', b.ctx);
+    b.app.sendChatMessage(102, 'Feed me!');
+    check('EL team chat 202: your command is sent as type 102 and shown as a command', sent.length === 1 && sent[0].getUint8(0) === 202 && sent[0].getUint8(1) === 102 &&
+        b.app.commandHistory.length === 1 && b.app.chatHistory.length === 0 && (b.box[0] || '').indexOf('command-text') !== -1, b.box.join(' | '));
+    b.app.lastMessageSentTime = 0;
+    b.app.sendChatMessage(101, 'hello team');
+    check('EL team chat 202: your chat line is shown as chat', sent.length === 2 && sent[1].getUint8(1) === 101 && b.app.chatHistory.length === 1 && msgText(b.box[1] || '') === 'hello team', b.box.join(' | '));
+}
+
+{
+    /* EN-4: one Up/Down recall of the chat box (gui-context-chat.js over app._lmSentHist, which the real
+     * enterChatMessage fills with each line it sent). private-rooms.js had a second one (a window keydown
+     * capture listener with its own list) on the same key: Up while editing replaced the typed text and
+     * the two lists drifted apart. Run on an Expanding Land private room connection. */
+    const recalls = (src.match(/(?:'#message'|id !== 'message')[\s\S]{0,600}?(?:keyCode|k) === 38/g) || []).length;
+    check('EN-4: the rebuilt source has one Up/Down recall of the chat box', recalls === 1, recalls);
+    const ecm = between(src, '        enterChatMessage() {', '        /* ─── §4.5 Menu & Settings ─── */').replace(/\},\s*$/, '}');
+    const recall = between(src, '/* Chat box: Up/Down recall your last sent messages.', '/* Chat box: click a nick');
+    const roomTail = between(src, 'window._lmTrimChatToasts = function', '/* Last 30 uncaught errors');
+    const box = { id: 'message', value: '', setSelectionRange() { } };
+    const capture: Array<(ev: unknown) => void> = [];
+    let delegated: ((this: unknown, ev: unknown) => void) | null = null;
+    const jq = (sel: string) => {
+        if (sel === '#message-box') return { is: () => true, hide() { }, show() { } };
+        if (sel === '#message') return { val: (v?: unknown) => v === undefined ? box.value : (box.value = String(v)), blur() { }, focus() { } };
+        if (sel === '#clantag') return { val: () => '' };
+        return { on: (t: string, s: string, f: (this: unknown, ev: unknown) => void) => { if (t === 'keydown' && s === '#message') delegated = f; } };
+    };
+    const sent: unknown[] = [];
+    const appObj: {
+        lastMessageSentTime: number;
+        lmLegendChatTooSoon: () => boolean;
+        buildChat99View: (v: unknown) => unknown;
+        sendChatMessage: () => boolean;
+        enterChatMessage?: () => void;
+        _lmSentHist?: string[];
+    } = { lastMessageSentTime: 0, lmLegendChatTooSoon: () => false, buildChat99View: (v) => v, sendChatMessage: () => false };
+    const eCtxObj: Record<string, unknown> = {
+        console, Date, Math, JSON, String, Array, Object, $: jq, document: {}, toastr: { warning() { } }, _lmG1tag: (_a: unknown, b: unknown) => b, _lmElTeamChat: () => false,
+        LM: { integrity: false, serverType: 'expandingland', isLegendWorld: true, ws: 'wss://api.legendmod.ml/el-room/ABCDEF?t=x' },
+        legendmod: { sendMessage: (v: unknown) => sent.push(v) },
+        addEventListener: (t: string, f: (ev: unknown) => void) => { if (t === 'keydown') capture.push(f); },
+        application: appObj
+    };
+    eCtxObj.window = eCtxObj;
+    const ctx = vm.createContext(eCtxObj);
+    vm.runInContext('application.enterChatMessage = function ' + ecm.replace(/^enterChatMessage/, '') + ';\n' + recall + '\n' + roomTail, ctx);
+    const key = (kc: number) => {
+        const ev = { keyCode: kc, target: box, preventDefault() { } };
+        capture.forEach((f) => f(ev));
+        if (delegated) delegated.call(box, ev);
+    };
+    ['a', 'b', 'c'].forEach((m) => { box.value = m; key(13); appObj.enterChatMessage!(); });
+    check('EN-4: lines sent in a private room are kept for Up/Down (sent as opcode 99), the box is cleared',
+        sent.join() === 'a,b,c' && JSON.stringify(appObj._lmSentHist) === '["a","b","c"]' && box.value === '', JSON.stringify([sent, appObj._lmSentHist, box.value]));
+    check('EN-4: the code after the room window adds no keydown listener of its own for the chat box', capture.length === 0, capture.length);
+    key(38);
+    const up1 = box.value;
+    key(38);
+    check('EN-4: Up in the empty chat box recalls the newest line, Up again the one before', up1 === 'c' && box.value === 'b', up1 + ' ' + box.value);
+    box.value = 'hello there';
+    key(38);
+    const typed = box.value;
+    key(40); key(40); key(40);
+    check('EN-4: Up / Down while editing your own text leave the typed text as it is', typed === 'hello there' && box.value === 'hello there', JSON.stringify([typed, box.value]));
+    box.value = '';
+    key(38);
+    check('EN-4: after a recalled line was not sent, Up in the empty box recalls the newest line again', box.value === 'c', box.value);
+}
+
+/* ── #60, #61, #62, #66: sendChatMessage failed send, sendCommand rate limit/cooldown,
+ * serverChatUserId bounded cache with muted preservation, unmuteChatUser shared nickname ── */
+{
+    const realTooSoon = fnFrom(src, '        lmLegendChatTooSoon() {').trim();
+    const realB99 = fnFrom(src, '        buildChat99View(text) {').trim();
+    const mPrepare = between(src, '        prepareCommand(command) {', '        sendCommand(command) {').replace(/\},\s*$/, '}');
+    const mCmd = between(src, '        sendCommand(command) {', '        addChatUser(id, name) {').replace(/\},\s*$/, '}');
+    const mAdd = between(src, '        addChatUser(id, name) {', '        /* stable chat id per nick').replace(/\},\s*$/, '}');
+    const mSrvId = between(src, '        serverChatUserId(nick) {', '        getChatUserNick(id) {').replace(/\},\s*$/, '}');
+    const mGetNick = between(src, '        getChatUserNick(id) {', '        /* the answer to the player').replace(/\},\s*$/, '}');
+    const mMute = between(src, '        muteChatUser(id) {', '        unmuteChatUser(id) {').replace(/\},\s*$/, '}');
+    const mUnmute = between(src, '        unmuteChatUser(id) {', '        isChatUserMuted(id) {').replace(/\},\s*$/, '}');
+    const mIsMuted = between(src, '        isChatUserMuted(id) {', '        parseMessage(string) {').replace(/\},\s*$/, '}');
+
+    // #60: EL team-chat sendMessage returning false must abort before cooldown/echo/display and return false
+    {
+        const b = boot();
+        let allowSend = false;
+        const sent: DataView[] = [];
+        Object.assign(b.ctx, { ogarcopythelb: { nick: 'Me' }, _lmElTeamChat: () => true });
+        Object.assign(b.ctx.legendmod, {
+            isSocketOpen: () => true,
+            socket: {},
+            createView: (n: number) => new DataView(new ArrayBuffer(n)),
+            sendMessage: (v: DataView) => { if (!allowSend) return false; sent.push(v); return true; }
+        });
+        vm.runInContext('application.lmLegendChatTooSoon = function ' + realTooSoon.replace(/^lmLegendChatTooSoon/, '') + ';', b.ctx);
+        vm.runInContext('application.sendChatMessage = function ' + scm.replace(/^sendChatMessage/, '') + ';', b.ctx);
+        const rFail = b.app.sendChatMessage(101, 'team hi');
+        const cleanAfterFail = rFail === false && !b.app._lmLegendChatLast && b.app.lastMessageSentTime === undefined &&
+            (!b.app._lmElSentChat || b.app._lmElSentChat.length === 0) && b.box.length === 0 && b.app.chatHistory.length === 0;
+        allowSend = true;
+        const rOk = b.app.sendChatMessage(101, 'team hi');
+        check('#60: failed team-chat sendMessage returns false with no cooldown, echo or local render; retry succeeds',
+            cleanAfterFail && rOk === true && sent.length === 1 && b.app.chatHistory.length === 1 && !!b.app._lmElSentChat && b.app._lmElSentChat.length === 1);
+    }
+
+    // #61: sendCommand shares 500ms rate limit, works with relay absent + game open, updates EL 2s cooldown only on success, obeys tag
+    {
+        let fakeNow = 10000;
+        const realDate = Date;
+        const b = boot();
+        b.ctx.Date = class extends realDate { static override now() { return fakeNow; } };
+        const relayOpen = [false];
+        let gameOk = true;
+        const gameSent: DataView[] = [], relaySent: DataView[] = [];
+        b.ctx.chatCommand = { comm1: 'Split @ %currentSector%', comm2: '' };
+        b.ctx._tag = '';
+        b.ctx._lmG1tag = (_a, t) => t;
+        b.ctx.ogarcopythelb = { nick: 'Me', clanTag: '' };
+        b.ctx._lmElTeamChat = () => false;
+        b.ctx.TextEncoder = TextEncoder;
+        b.ctx.LM = { integrity: false, serverType: 'expandingland', isLegendWorld: true, socket: {} };
+        b.ctx.legendmod = {
+            isSocketOpen: () => true,
+            socket: b.ctx.LM.socket,
+            createView: (n: number) => new DataView(new ArrayBuffer(n)),
+            sendMessage: (v: DataView) => { if (!gameOk) return false; gameSent.push(v); return true; }
+        };
+        b.app.isSocketOpen = () => relayOpen[0];
+        b.app.createView = (n: number) => new DataView(new ArrayBuffer(n));
+        b.app.sendBuffer = (v: DataView) => relaySent.push(v);
+        b.app.currentSector = 'B4';
+        b.app.lastMessageSentTime = 0;
+        vm.runInContext([
+            'application.lmLegendChatTooSoon = function ' + realTooSoon.replace(/^lmLegendChatTooSoon/, ''),
+            'application.buildChat99View = function ' + realB99.replace(/^buildChat99View/, ''),
+            'application.sendChatMessage = function ' + scm.replace(/^sendChatMessage/, ''),
+            'application.prepareCommand = function ' + mPrepare.replace(/^prepareCommand/, ''),
+            'application.sendCommand = function ' + mCmd.replace(/^sendCommand/, '')
+        ].join(';\n') + ';', b.ctx);
+
+        const g1 = b.app.sendCommand(1); // game-only open
+        fakeNow += 200; // within 500ms
+        const g2 = b.app.sendCommand(1); // blocked by 500ms rate limit
+        fakeNow += 1500; // within EL 2s cooldown (1700ms < 2100ms)
+        const g3 = b.app.sendCommand(1); // blocked by EL 2s cooldown
+        fakeNow += 1000; // past EL 2s cooldown -> test failed sendMessage
+        gameOk = false;
+        const gFail = b.app.sendCommand(1);
+        const afterG1Len = gameSent.length;
+        const noCooldownAfterFail = gFail === false && b.app._lmLegendChatLast === 10000 && (!b.app._lmElSentChat || b.app._lmElSentChat.length === 1);
+        // Test dual delivery (both relay and game open) + tag blocks public op99
+        fakeNow += 3000;
+        relayOpen[0] = true; gameOk = true; (b.ctx.LM as { isLegendWorld: boolean }).isLegendWorld = false; b.app._lmLegendChatLast = 0;
+        const dual1 = b.app.sendCommand(1);
+        fakeNow += 200;
+        const dualBlocked = b.app.sendCommand(1);
+        fakeNow += 600;
+        b.ctx._tag = 'TEAM';
+        const tagged = b.app.sendCommand(1);
+        check('#61: sendCommand enforces 500ms rate limit, EL 2s cooldown only on sent, dual delivery, and tag exclusion',
+            g1 === true && g2 === false && g3 === false && afterG1Len === 1 && noCooldownAfterFail &&
+            dual1 === true && dualBlocked === false && relaySent.length === 2 && gameSent.length === 2 && tagged === true,
+            JSON.stringify({ g1, g2, g3, afterG1Len, noCooldownAfterFail, dual1, dualBlocked, relay: relaySent.length, game: gameSent.length, tagged }));
+    }
+
+    // #62 & #66: serverChatUserId bounded at 1000 while keeping muted IDs, and unmuteChatUser preserves shared nickname mute
+    {
+        const b = boot();
+        b.ctx.textLanguage = { userMuted: '%user% muted', userUnmuted: '%user% unmuted', unmute: 'Unmute' };
+        b.app.chatMutedUsers = {}; b.app.chatMutedUserIDs = [];
+        b.app._lmAskedToast = () => { };
+        vm.runInContext([
+            'application.addChatUser = function ' + mAdd.replace(/^addChatUser/, ''),
+            'application.serverChatUserId = function ' + mSrvId.replace(/^serverChatUserId/, ''),
+            'application.getChatUserNick = function ' + mGetNick.replace(/^getChatUserNick/, ''),
+            'application.muteChatUser = function ' + mMute.replace(/^muteChatUser/, ''),
+            'application.unmuteChatUser = function ' + mUnmute.replace(/^unmuteChatUser/, ''),
+            'application.isChatUserMuted = function ' + mIsMuted.replace(/^isChatUserMuted/, '')
+        ].join(';\n') + ';', b.ctx);
+
+        const mutedIds: number[] = [];
+        for (let i = 0; i < 1000; i++) {
+            const id = b.app.serverChatUserId('M' + i);
+            b.app.addChatUser(id, 'M' + i);
+            b.app.muteChatUser(id);
+            mutedIds.push(id);
+        }
+        for (let j = 0; j < 100; j++) b.app.serverChatUserId('U' + j);
+        const bounded = !!b.app._lmSrvChatIds && b.app._lmSrvChatIds.size <= 1000;
+        const mutedPreserved = b.app.serverChatUserId('M0') === mutedIds[0] && b.app.serverChatUserId('M999') === mutedIds[999] &&
+            b.app.isChatUserMuted(mutedIds[0]) && b.app.isChatUserMuted(mutedIds[999]);
+
+        // #66 shared nickname unmute
+        b.app.addChatUser(201, 'DupNick'); b.app.muteChatUser(201);
+        b.app.addChatUser(202, 'DupNick'); b.app.muteChatUser(202);
+        b.app.addChatUser(203, 'OtherNick'); b.app.muteChatUser(203);
+        b.app.unmuteChatUser(201);
+        const sharedKept = !b.app.isChatUserMuted(201) && b.app.isChatUserMuted(202) && !!b.app._lmMutedNicks && b.app._lmMutedNicks.has('DupNick') && b.app._lmMutedNicks.has('OtherNick');
+        b.app.unmuteChatUser(202);
+        const lastCleared = !b.app.isChatUserMuted(202) && !!b.app._lmMutedNicks && !b.app._lmMutedNicks.has('DupNick') && b.app._lmMutedNicks.has('OtherNick');
+        b.app.addChatUser(204, ''); b.app.muteChatUser(204); b.app.unmuteChatUser(204);
+        check('#62/#66: srv chat id cache stays <=1000 keeping muted IDs; unmute preserves shared _lmMutedNicks until last ID unmuted',
+            bounded && mutedPreserved && sharedKept && lastCleared);
+    }
+}
+
+/* Chat markup boundary: preserve valid colours and render invalid values as no colour. */
+{
+    const b = boot();
+    b.ctx.defaultmapsettings.coloredNicks = true;
+    b.ctx.legendmod.cellcolors!.Alice = '#aBc123';
+    b.app.displayChatMessage('12:34', 101, 2, 'Alice: hello');
+    check('chat colour and timestamp: valid values preserved', b.box[0].includes('color:#aBc123') && b.box[0].includes('[12:34]'));
+    b.ctx.legendmod.cellcolors!.Alice = 'red; invalid="label"';
+    b.app.displayChatMessage('<time>', 102, 2, 'Alice: command');
+    check('command chat: invalid colour dropped and timestamp escaped', b.box[1].includes('color:"') && !b.box[1].includes('invalid=') && b.box[1].includes('[&lt;time&gt;]'));
+    b.ctx.defaultmapsettings.showChatBox = false;
+    b.ctx.defaultmapsettings.hideChat = false;
+    for (const kind of [101, 102]) b.app.displayChatMessage('12:34', kind, 2, 'Alice: hello');
+    check('chat and command toasts: invalid colour dropped in both paths', b.toasts.length === 2 && b.toasts.every(t => t.includes('color:"') && !t.includes('invalid=')));
+    b.ctx.legendmod.cellcolors!.Alice = 'rgb(12, 34, 56)';
+    b.app.displayChatMessage('12:34', 101, 2, 'Alice: hello');
+    check('chat toast: CSS rgb colour preserved', b.toasts[2].includes('color:rgb(12, 34, 56)'));
+}
+
+/* Chat source provenance must come from the input path, not a nick or numeric sender ID. */
+{
+    const b = boot();
+    const source = (h: string | undefined) => (/data-lm-chat-source="(team|public|replay)"/.exec(h || '') || [])[1];
+    b.send('Bob', 'ordinary text');
+    check('public opcode 99: not trusted even with a numeric generated id', source(b.box.at(-1)) === 'public');
+    b.ctx._tag = 'LM';
+    b.send('Bob', 'Bob: tagged team text');
+    check('tagged game team line: provenance retained', source(b.box.at(-1)) === 'team');
+    b.send('Bob', 'official text', 64);
+    check('official game notice: public even with a clan tag', source(b.box.at(-1)) === 'public');
+    b.ctx._tag = '';
+    b.ctx._lmElTeamsActive = () => true;
+    b.send('Bob', 'Bob: no-tag team text');
+    check('ambiguous no-tag opcode 99: ordinary chat, not a trusted command', source(b.box.at(-1)) === 'public');
+    b.relay('Bob: no tag');
+    check('untagged relay: public', source(b.box.at(-1)) === 'public');
+    b.ctx._tag = 'LM'; b.app.lastSentClanTag = 'LM';
+    b.relay('Bob: tagged relay');
+    check('tagged relay: team provenance', source(b.box.at(-1)) === 'team');
+    b.ctx._tag = 'NEW';
+    b.relay('Bob: stale relay room');
+    check('changed tag: old relay room is not trusted', source(b.box.at(-1)) === 'public');
+    b.ctx.defaultmapsettings.showChatBox = false;
+    b.ctx.defaultmapsettings.hideChat = false;
+    b.ctx._lmRpAt = 12; b.ctx._lmRpSess = 1;
+    b.app.displayChatMessage('12:34', 101, 2, 'Bob: replay', null, null, true);
+    check('replay provenance survives queued toast delivery', source(b.toasts.at(-1)) === 'replay');
+    b.ctx._lmRpAt = -1;
+    b.app.displayChatMessage('12:34', 101, null, 'Bob: unknown');
+    check('unknown caller with no mute button: public', source(b.toasts.at(-1)) === 'public');
+}
+
+console.log(failed ? failed + ' FAILED' : 'all ok');
+process.exit(failed ? 1 : 0);
