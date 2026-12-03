@@ -22,10 +22,14 @@
       "outputs": [
         "LMexpress/extension/texts.js",
         "LMexpress/extension/_locales/**",
-        "LMexpress/LMexpress.user.js"
+        "LMexpress/LMexpress.user.js",
+        "developers/i18n/generated/extension-texts.ts"
       ],
       "inputs": [
-        "developers/i18n/**"
+        "developers/i18n/**",
+        "developers/tools/build-typescript.js",
+        "developers/package.json",
+        "developers/package-lock.json"
       ],
       "check": [
         "developers/i18n/extension.js",
@@ -77,7 +81,8 @@
     {
       "id": "skin-registry",
       "outputs": [
-        "LMexpress/engine/skinregistry.js"
+        "LMexpress/engine/skinregistry.js",
+        "developers/skins/generated/skinregistry.ts"
       ],
       "inputs": [
         "developers/skins/**",
@@ -85,7 +90,10 @@
         "LMexpress/skins/lowres/**",
         "agario/live/flags/**",
         "agario/live/GameConfiguration.json",
-        "developers/audit/manifest.json"
+        "developers/audit/manifest.json",
+        "developers/tools/build-typescript.js",
+        "developers/package.json",
+        "developers/package-lock.json"
       ],
       "check": [
         "developers/skins/build-registry.js",
