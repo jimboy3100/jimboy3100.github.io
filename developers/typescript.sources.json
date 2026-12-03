@@ -872,6 +872,62 @@
     {
       "source": "LMexpress/lm_extended_ui.ts",
       "output": "LMexpress/lm_extended_ui.js"
+    },
+    {
+      "source": "lib/lm-clan-quote.ts",
+      "output": "lib/lm-clan-quote.js"
+    },
+    {
+      "source": "lib/lm-knowledge-assistant.ts",
+      "output": "lib/lm-knowledge-assistant.js"
+    },
+    {
+      "source": "lib/lm-news-changelog.ts",
+      "output": "lib/lm-news-changelog.js"
+    },
+    {
+      "source": "lib/lm-public-galleries.ts",
+      "output": "lib/lm-public-galleries.js"
+    },
+    {
+      "source": "lib/lm-public-media.ts",
+      "output": "lib/lm-public-media.js"
+    },
+    {
+      "source": "lib/lm-public-monitor.ts",
+      "output": "lib/lm-public-monitor.js"
+    },
+    {
+      "source": "lib/lm-public-site.ts",
+      "output": "lib/lm-public-site.js"
+    },
+    {
+      "source": "lib/lm-public-utilities.ts",
+      "output": "lib/lm-public-utilities.js"
+    },
+    {
+      "source": "lib/lm-server-status.ts",
+      "output": "lib/lm-server-status.js"
+    },
+    {
+      "source": "lib/lm-theme-bridge.ts",
+      "output": "lib/lm-theme-bridge.js"
+    },
+    {
+      "source": "nicks/nick-ui.ts",
+      "output": "nicks/nick-ui.js"
+    },
+    {
+      "source": "nicks/nicknamechars.ts",
+      "output": "nicks/nicknamechars.js"
+    },
+    {
+      "source": "nicks/symbols.ts",
+      "output": "nicks/symbols.js"
+    },
+    {
+      "source": "skins/skins.ts",
+      "output": "skins/skins.js"
     }
   ]
 }

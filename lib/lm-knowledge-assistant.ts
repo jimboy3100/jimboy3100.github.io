@@ -1,0 +1,985 @@
+/* Public website knowledge assistant. Static, local retrieval; no model or external requests. */
+(function () {
+    'use strict';
+    interface KaChoice {
+        label: string;
+        query: string;
+    }
+    interface KaAction {
+        label: string;
+        url: string;
+    }
+    interface KaPresetValue {
+        label: string;
+        value: boolean | number | string;
+    }
+    interface KaFact {
+        kind: string;
+        id?: string;
+        name?: string;
+        label?: string;
+        key?: string;
+        default?: boolean | number | string;
+        range?: number[];
+        choices?: Array<string | number>;
+        category?: string;
+        categoryDescription?: string;
+        description?: string;
+        settings?: string[];
+        values?: KaPresetValue[];
+        games?: string[];
+        features?: string[];
+        support?: string;
+        type?: string;
+        extensionAvailable?: boolean;
+        note?: string;
+        downloadUrl?: string;
+        reload?: boolean;
+        related?: string[];
+        aliases?: string[];
+        group?: string;
+        source?: string;
+        release?: boolean;
+    }
+    interface KaRecord {
+        title: string;
+        body: string;
+        context: string;
+        source: string;
+        link: string;
+        updated: string;
+        rank: number;
+        input?: string;
+        factOnly?: boolean;
+        fact?: KaFact;
+    }
+    interface KaIndexedDoc extends KaRecord {
+        titleWords: Set<string>;
+        bodyWords: Set<string>;
+        contextWords: Set<string>;
+        counts: Map<string, number>;
+        length: number;
+    }
+    interface KaIndex {
+        docs: KaIndexedDoc[];
+        df: Map<string, number>;
+        avg: number;
+        vocabulary: Set<string>;
+        facts: Map<string, KaRecord[]>;
+    }
+    interface KaPartGroup {
+        question: string;
+        intro?: string | null | undefined;
+        choices: KaChoice[];
+        actions?: KaAction[] | undefined;
+        evidence?: KaRecord[] | undefined;
+        docs: KaRecord[];
+    }
+    interface KaAnswer {
+        kind: 'retrieval' | 'composition' | 'diagnostic' | 'conversation' | 'parts';
+        intro?: string | null;
+        docs: KaRecord[];
+        choices?: KaChoice[];
+        actions?: KaAction[];
+        evidence?: KaRecord[];
+        groups?: KaPartGroup[];
+    }
+    interface KaGuideItem {
+        key: string;
+        query: string;
+    }
+    interface KaGuideGroup {
+        id: string;
+        pattern: string;
+        items: KaGuideItem[];
+    }
+    interface KaRawData {
+        entity?: string;
+        updated?: string;
+        version?: string;
+        versionScope?: string;
+        publishedChromeVersion?: string;
+        publishedChromeVersionVerified?: string;
+        installUrl?: string;
+        officialWebsite?: string;
+        description?: string;
+        controls?: Array<{ category?: string; input?: string; action?: string }>;
+        legendModHotkeys?: Record<string, { label?: string; key?: string; release?: boolean }>;
+        categories?: Array<{ name: string; description: string; settings: string[] }>;
+        supportedGames?: Array<{ name: string; features?: string[]; support?: string }>;
+        platforms?: Array<{ name: string; type?: string; support?: string; extensionAvailable?: boolean; note?: string; downloadUrl?: string }>;
+        featureMatrix?: Record<string, { games?: string[]; description?: string }>;
+        schemaFacts?: Record<string, { label?: string; owner?: string; default?: boolean | number | string; range?: number[]; choices?: Array<string | number> }>;
+        behaviorFacts?: Array<{ key?: string; description?: string; source?: string; reload?: boolean; related?: string[]; aliases?: string[] }>;
+        presetFacts?: Record<string, { label?: string; values?: KaPresetValue[] }>;
+        presets?: Record<string, Array<{ id: string; name: string; description: string }>>;
+        features?: Array<{ id: string; name: string; description: string }>;
+        resources?: Array<{ url: string }>;
+        [key: string]: unknown;
+    }
+    const stop = new Set('a an the is are was were do does did i me my you your can could would should what which how where why when to for of in on at with about please tell use using get it this that and or make find want need work works working help improve best good better way explain know much many more less also about does not working change enable disable turn key keys button buttons'.split(' '));
+    const aliases: Record<string, string> = {fps:'performance framerate lag frame rate',lag:'performance fps stutter',lagging:'lag performance fps stutter',slow:'performance fps lag',stuttering:'lag performance fps',password:'password credentials',maximum:'limit maximum',version:'version release',install:'installation setup userscript extension tampermonkey',multibox:'multiboxing multibox multiple players',skins:'skin custom animated',hotkeys:'hotkey keyboard controls bindings',spectate:'spectator spectating',fullmap:'full map',zoom:'camera zoom',freeze:'pause freeze',mobile:'phone touch tablet',login:'sign in authentication account',crash:'troubleshooting error freeze',bots:'bot players population',teams:'team teams teaming',agar:'agario agar.io'};
+    const norm = (s: string): string => String(s).normalize('NFKD').replace(/\p{M}/gu,'').replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+    const words = (s: string): string[] => norm(s).split(/\s+/).filter(w => w && !stop.has(w));
+    const label = (s: string): string => String(s).replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[-_]/g,' ');
+    const meta = new Set(['entity','updated','$schema','@context','@id','@type','id','url']);
+    const scalar = (v: unknown): v is string | number | boolean => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
+    function describe(value: unknown, depth = 0): string {
+        if (scalar(value)) return String(value);
+        if (!value || depth > 7) return '';
+        if (Array.isArray(value)) return value.map(v => describe(v,depth+1)).filter(Boolean).join('\n');
+        return Object.entries(value).filter(([k]) => !meta.has(k)).map(([k,v]) => {
+            const text = describe(v,depth+1);
+            return text ? label(k)+': '+text : '';
+        }).filter(Boolean).join('\n');
+    }
+    function collect(data: KaRawData, path: string): KaRecord[] {
+        const out: KaRecord[] = [], category = label(path.split('/').pop()!.replace(/\.json(?:ld)?$/,''));
+        const scope = data.entity && data.entity.includes('expanding.land') ? 'Expanding Land' : data.entity && data.entity.includes('legendmod.ml') ? 'Legend Mod' : '';
+        function add(title: unknown, body: unknown, context: string, link?: unknown, rank?: number) {
+            if (!body || !title) return;
+            out.push({title:String(title),body:String(body),context:[scope,category,context].filter(Boolean).join(' · '),source:path,link:typeof link==='string'?link:'',updated:typeof data.updated==='string'?data.updated:'',rank:(rank||0)+(path.endsWith('.jsonld')?-3:0)});
+        }
+        function visit(value: unknown, name: string, parent: string, depth: number) {
+            if (value == null || depth > 8) return;
+            if(path.endsWith('.jsonld')&&typeof value==='object'&&!Array.isArray(value)&&(['BreadcrumbList','ListItem'].includes((value as Record<string, string>)['@type'])||('position' in value&&'item' in value)))return;
+            if (scalar(value)) { add(name,String(value),parent); return; }
+            if (Array.isArray(value)) {
+                if (value.every(scalar)) { add(name,describe(value),parent); return; }
+                value.forEach(v=>visit(v,name,parent,depth+1)); return;
+            }
+            const rec = value as Record<string, unknown>;
+            const title = rec.question || rec.name || rec.term || rec.action || rec.version || rec.title || rec.file || rec.id || name;
+            const body = rec.answer || rec.definition || (rec.input && rec.action ? rec.input+' — '+rec.action+(rec.notes?'\n'+rec.notes:'') : describe(rec));
+            const hasRecords = Object.values(rec).some(v=>Array.isArray(v)&&v.some(x=>x && typeof x==='object'));
+            if (!hasRecords || rec.question || rec.name || rec.term || rec.action) add(title,body,parent,rec.url||rec.installUrl, rec.question?2:0);
+            for (const [k,v] of Object.entries(rec)) {
+                if(meta.has(k)||v==null||(path==='/knowledge/settings.json'&&['schemaFacts','presetFacts','behaviorFacts'].includes(k))||(path==='/knowledge/controls.json'&&k==='legendModHotkeys')) continue;
+                if (Array.isArray(v) && v.every(scalar)) {
+                    if (k==='settings') v.forEach(setting=>add(setting,setting+'\n'+(rec.name? 'Settings category: '+rec.name:'')+(rec.description?'\n'+rec.description:''),String(title),rec.url,-8));
+                    else if(hasRecords && !rec.name) add(label(k),describe(v),String(title));
+                } else if (typeof v==='object') visit(v,label(k),String(title),depth+1);
+                else if (hasRecords && !rec.name && !rec.question && !rec.term && !rec.action) add(label(k),String(v),String(title));
+            }
+        }
+        visit(data,category,'',0);
+        if(path==='/knowledge/extension.json'&&typeof data.version==='string'){
+            add('Legend Express documented version',[data.versionScope?data.versionScope+': '+data.version:'Repository version: '+data.version,typeof data.publishedChromeVersion==='string'?'Published Chrome Web Store version: '+data.publishedChromeVersion:'',data.publishedChromeVersionVerified?'Store version verified: '+data.publishedChromeVersionVerified:''].filter(Boolean).join('\n'),'Extension version',data.installUrl,8);
+        }
+        if(path==='/knowledge/game.json'&&typeof data.version==='string')add('Expanding Land documented version',data.version,'Game version',data.officialWebsite,6);
+        if(data.description && scope) add(scope,data.description,'Project overview',data.officialWebsite,7);
+        if(Array.isArray(data.controls)) {
+            const groups=new Map<string, string[]>();
+            for(const control of data.controls) {
+                const group=control.category||'other';
+                if(!groups.has(group))groups.set(group,[]);
+                groups.get(group)!.push(control.input+' — '+control.action);
+                if(typeof control.input==='string'&&typeof control.action==='string'){
+                    const record=out.find(d=>d.title===control.action&&d.body.startsWith(control.input+' — '));
+                    if(record)record.input=control.input;
+                }
+            }
+            for(const [group,controls] of groups) add(group==='core'?'Default controls and hotkeys':label(group)+' controls',controls.join('\n'),'Control overview','',group==='core'?6:2);
+        }
+        if(path==='/knowledge/controls.json')for(const [id,f] of Object.entries(data.legendModHotkeys||{})){
+            if(typeof f.label!=='string'||typeof f.key!=='string')continue;
+            out.push({title:f.label,body:'',context:'Legend Mod shipped hotkey declaration',source:path,link:'https://github.com/jimboy3100/jimboy3100.github.io/blob/master/LMexpress/engine/hotkeysCommand.ts',updated:'',rank:0,factOnly:true,fact:{...f,id,kind:'hotkey'}});
+        }
+        if(Array.isArray(data.categories)) add('Settings categories',data.categories.map(c=>c.name+': '+c.description).join('\n'),'Settings overview','',5);
+        // Attach typed facts to existing records; the public knowledge files remain the owner.
+        function fact(title: string,kind: string,value: Omit<KaFact, 'kind'>,predicate: (d: KaRecord) => boolean=()=>true){
+            const d=out.find(x=>x.title===title&&predicate(x));if(d)d.fact={kind,...value};
+        }
+        if(path==='/knowledge/compatibility.json'){
+            for(const g of data.supportedGames||[])fact(g.name,'game',{name:g.name,features:g.features||[],support:g.support!});
+            for(const b of data.platforms||[])fact(b.name,'platform',{name:b.name,type:b.type!,support:b.support!,extensionAvailable:b.extensionAvailable!,note:b.note!,downloadUrl:b.downloadUrl!});
+            for(const [id,f] of Object.entries(data.featureMatrix||{}))fact(label(id),'matrix',{id,games:f.games||[],description:f.description!});
+        }
+        if(path==='/knowledge/settings.json')for(const c of data.categories||[]){
+            fact(c.name,'category',{name:c.name,description:c.description,settings:c.settings},d=>d.rank===0);
+            for(const name of c.settings||[])fact(name,'setting',{name,category:c.name,categoryDescription:c.description},d=>d.rank===-8);
+        }
+        if(path==='/knowledge/settings.json')for(const [key,f] of Object.entries(data.schemaFacts||{})){
+            if(!f||typeof f.label!=='string'||typeof f.owner!=='string'||!Object.hasOwn(f,'default'))continue;
+            const category=data.categories?.find(c=>c.settings.includes(key))?.name;
+            out.push({title:f.label,body:'',context:'Production settings schema',source:path,link:'https://github.com/jimboy3100/jimboy3100.github.io/blob/master/LMexpress/engine/core/settings/map-settings.js',updated:'',rank:0,factOnly:true,fact:{kind:'schema',key,category:category!,...f}});
+        }
+        if(path==='/knowledge/settings.json'){
+            for(const f of data.behaviorFacts||[])if(typeof f.key==='string'&&typeof f.description==='string'&&typeof f.source==='string'){
+                out.push({title:data.schemaFacts?.[f.key]?.label||f.key,body:f.description,context:'Verified setting behavior',source:path,link:'https://github.com/jimboy3100/jimboy3100.github.io/blob/master/'+f.source,updated:'',rank:0,factOnly:true,fact:{...f,kind:'behavior'}});
+            }
+            for(const [id,f] of Object.entries(data.presetFacts||{}))if(typeof f.label==='string'&&Array.isArray(f.values)){
+                out.push({title:f.label,body:'',context:'Production preset declaration',source:path,link:'https://github.com/jimboy3100/jimboy3100.github.io/blob/master/'+(id==='battery'?'LMexpress/engine/core/settings/map-settings.js':'LMexpress/engine/core/app/app-menu.js'),updated:'',rank:0,factOnly:true,fact:{...f,id,kind:'presetValues'}});
+            }
+        }
+        if(path==='/knowledge/presets.json')for(const [group,items] of Object.entries(data.presets||{}))for(const item of items||[]){
+            fact(item.name,'preset',{id:item.id,name:item.name,group,description:item.description},d=>!d.fact&&d.body.includes(item.description));
+        }
+        if(path==='/knowledge/features.json')for(const f of data.features||[])fact(f.name,'feature',{id:f.id,name:f.name,description:f.description});
+        return out;
+    }
+    function collectText(text: string): KaRecord[] {
+        const out: KaRecord[]=[]; let title='Legend Mod documentation', lines: string[]=[], item='', itemLines: string[]=[];
+        const updated=(text.match(/^Updated:\s*(\d{4}-\d{2}-\d{2})/m)||[])[1]||'';
+        function flush() {
+            const body=lines.join('\n').trim();
+            if(body) out.push({title,body,context:'Consolidated documentation (supplementary)',source:'/llms-full.txt',link:'',updated,rank:-5});
+            lines=[];
+        }
+        function flushItem() {
+            const body=itemLines.join('\n').trim();
+            if(item&&body)out.push({title:item.replace(/\*\*/g,''),body,context:'Consolidated documentation · '+title,source:'/llms-full.txt',link:'',updated,rank:0});
+            item='';itemLines=[];
+        }
+        for(const line of text.split(/\r?\n/)) {
+            const heading=/^#{1,6}\s+(.+)/.exec(line), bullet=/^\s*[-*]\s+\*\*(.{2,100}?)\*\*\s*:\s*(.*)$/.exec(line);
+            if(heading){flushItem();flush();title=heading[1];continue;}
+            if(bullet){flushItem();item=bullet[1];itemLines=[bullet[2]];}
+            else if(item&&/^\s{2,}\S/.test(line))itemLines.push(line.trim());
+            else flushItem();
+            if(lines.join('\n').length>1800&&!line.startsWith('|'))flush();
+            lines.push(line);
+        }
+        flushItem();flush();
+        const version=(text.match(/^Version:\s*([^\r\n]+)/m)||[])[1];
+        if(version)out.push({title:'Legend Mod documented version',body:version.trim(),context:'Consolidated documentation',source:'/llms-full.txt',link:'',updated,rank:8});
+        return out;
+    }
+    function createIndex(records: KaRecord[]): KaIndex {
+        const df=new Map<string, number>(), vocabulary=new Set<string>();
+        const docs=records.filter(record=>!record.factOnly).map(record=>{
+            const title=words(record.title), body=words(record.body), context=words(record.context);
+            const counts=new Map<string, number>();
+            for(const w of [...title,...body,...context]) counts.set(w,(counts.get(w)||0)+1);
+            for(const w of counts.keys()) df.set(w,(df.get(w)||0)+1);
+            for(const w of title) if(w.length>=4)vocabulary.add(w);
+            return {...record,titleWords:new Set(title),bodyWords:new Set(body),contextWords:new Set(context),counts,length:Math.max(1,body.length+title.length+context.length)};
+        });
+        const avg=docs.reduce((sum,d)=>sum+d.length,0)/Math.max(1,docs.length);
+        const facts=new Map<string, KaRecord[]>();for(const d of [...docs,...records.filter(r=>r.factOnly)])if(d.fact){const kind=d.fact.kind;if(!facts.has(kind))facts.set(kind,[]);facts.get(kind)!.push(d);}
+        return {docs,df,avg,vocabulary,facts};
+    }
+    function oneEdit(a: string,b: string): boolean {
+        if(Math.abs(a.length-b.length)>1 || a===b)return false;
+        if(a.length===b.length){
+            const diff: number[]=[];for(let i=0;i<a.length;i++)if(a[i]!==b[i])diff.push(i);
+            return diff.length===1||(diff.length===2&&diff[1]===diff[0]+1&&a[diff[0]]===b[diff[1]]&&a[diff[1]]===b[diff[0]]);
+        }
+        if(a.length>b.length)[a,b]=[b,a];
+        let i=0;while(i<a.length&&a[i]===b[i])i++;
+        return a.slice(i)===b.slice(i+1);
+    }
+    function terms(index: KaIndex, question: string): string[] {
+        return [...new Set(words(question))].slice(0,20).map(q=>{
+            if(index.df.has(q)||index.df.has(q+'s')||index.df.has(q.slice(0,-1))||Object.hasOwn(aliases,q)||q.length<4)return q;
+            const candidates=[...index.vocabulary].filter(w=>oneEdit(q,w));
+            return candidates.length===1?candidates[0]:q;
+        });
+    }
+    function search(index: KaIndex, question: string, previous=''): KaRecord[] {
+        const phrase=norm(question);
+        const keyMatch=/^(?:(?:what does|what is|what is the|press|key)\s+)?([a-z0-9]|(?:ctrl|alt|shift)\s*\+\s*[a-z0-9]|space|tab|escape|enter)(?:\s+(?:key|do|does|button))*[?.! ]*$/i.exec(question.trim());
+        if(keyMatch){const key=norm(keyMatch[1]);const exact=index.docs.filter(d=>d.input&&norm(d.input)===key);if(exact.length)return exact.slice(0,4);}
+        const instructional=/^(how|why|what|can|does|where|which|is|are)\b/i.test(question);
+        const scope=/\bexpanding land\b/.test(phrase)?'Expanding Land':/\blegend mod\b/.test(phrase)?'Legend Mod':/\bagar\s*io\b/.test(phrase)?'Agar.io':'';
+        const scopeWords=new Set(scope==='Expanding Land'?['expanding','land']:scope==='Legend Mod'?['legend','mod']:scope==='Agar.io'?['agar','io','agario']:[]);
+        const raw=terms(index,question), topical=raw.filter(w=>!scopeWords.has(w));
+        let tokens=topical.length?topical:raw;
+        const countQuestion=/\b(how many|maximum|limit|[2-6]|two|three|four|five|six)\b/i.test(question)&&tokens.includes('players');
+        if(countQuestion&&scope!=='Expanding Land'&&!tokens.includes('multibox')&&/\b(two|three|four|five|six|[2-6])\b/i.test(question))tokens=[...new Set(['multibox','players',...tokens.filter(w=>!['play','two','three','four','five','six','2','3','4','5','6'].includes(w))])];
+        if(tokens.length>1&&tokens.some(w=>['lagging','lag','fps','stuttering'].includes(w)))tokens=tokens.filter(w=>w!=='game');
+        const follow=previous&&(/^(and\b|also\b|what about\b|how about\b|how many\b|how much\b|does it\b|is it\b|can it\b|can i do that\b)/i.test(question)||/\b(it|that|them|those)\b/i.test(question))&&tokens.length<=4;
+        const prior=follow?terms(index,previous).filter(w=>!['legend','mod','expanding','land','agar','io','players','player','game','version'].includes(w)).slice(0,4):[];
+        const generic=new Set(['game','player','players','version','maximum','limit','number','mobile','phone','browser','free','cost','price','support','available']);
+        const contextual=prior.length>0&&(tokens.length===0||tokens.every(w=>generic.has(w)));
+        const explicitVersion=tokens.length===1&&tokens[0]==='version';
+        if(explicitVersion&&!contextual)return [];
+        if(contextual)tokens=[...new Set([...prior,...tokens])];
+        if(!tokens.length || tokens.every(w=>!index.df.has(w)&&!Object.hasOwn(aliases,w)))return [];
+        const matchTerms=tokens.map(q=>{
+            const candidates=new Map<string, number>();
+            for(const w of [q,...(Object.hasOwn(aliases,q)?aliases[q].split(' '):[])]) {
+                for(const term of [w,w.endsWith('s')?w.slice(0,-1):w+'s'])if(term&&index.df.has(term))candidates.set(term,Math.max(candidates.get(term)||0,w===q?1:0.45));
+            }
+            return {q,candidates};
+        });
+        // Unmatched words are evidence that we may not understand the question.
+        if(matchTerms.some(({q,candidates})=>!candidates.size&&!generic.has(q)))return [];
+        const active=matchTerms.filter(x=>x.candidates.size);
+        if(!active.length)return [];
+        const result=index.docs.map(d=>{
+            let score=0, matched=0, titleHits=0, strongHits=0, priorHit=false;
+            for(const {q,candidates} of active) {
+                let best=0, topicalHit=false, inTitle=false;
+                for(const [term,weight] of candidates) {
+                    const tf=d.counts.get(term)||0;if(!tf)continue;
+                    const title=d.titleWords.has(term), body=d.bodyWords.has(term);
+                    if(title||body)topicalHit=true;
+                    if(title)inTitle=true;
+                    const idf=Math.log(1+(index.docs.length-(index.df.get(term)||0)+0.5)/((index.df.get(term)||0)+0.5));
+                    const bm=idf*tf*2.2/(tf+1.2*(0.25+0.75*d.length/index.avg));
+                    best=Math.max(best,bm*(title?4:body?1:0.35)*weight);
+                }
+                if(topicalHit){matched++;score+=best;if(inTitle)titleHits++;if(!generic.has(q))strongHits++;if(prior.includes(q))priorHit=true;}
+            }
+            if(!matched||(!strongHits&&active.some(x=>!generic.has(x.q)))||(contextual&&!priorHit))return null;
+            if(contextual&&tokens.some(w=>['mobile','phone','browser','free','cost','price','support','available'].includes(w))&&!prior.some(q=>d.titleWords.has(q)))return null;
+            if(matched<Math.ceil(active.length*0.75))return null;
+            if(active.length>1&&matched===1)return null;
+            score*=matched/active.length;
+            score+=titleHits*1.5;
+            if(norm(d.title)===phrase)score+=18;
+            else if(phrase.length>=8&&norm(d.title).includes(phrase))score+=8;
+            for(const q of prior)if(d.titleWords.has(q))score+=2.5;
+            if(scope&&d.context.startsWith(scope))score+=4;
+            if(scope&&d.bodyWords.has(scopeWords.values().next().value!))score+=1;
+            if(active.some(x=>['lagging','lag','fps','stuttering'].includes(x.q))){
+                if(/performance|fps|battery saver|rendering/i.test(d.title))score+=7;
+                if(/\/(features|presets)\.json$/.test(d.source)&&/performance|rendering|battery saver/i.test(d.title))score+=12;
+                if(d.source.includes('compatibility.json'))score-=12;
+                if(instructional&&/\b(improve|lagging|lag|stutter|slow)\b/i.test(question)){
+                    if(/battery saver|rendering|performance guide/i.test(d.title))score+=15;
+                    if(/unlocked fps|^fps cap$/i.test(d.title))score-=12;
+                }
+                if(d.source.includes('settings.json')&&d.rank<0&&instructional)score-=18;
+            }
+            if(countQuestion&&scope==='Expanding Land'&&/maximum player count|max players per arena/i.test(d.title))score+=24;
+            if(countQuestion&&tokens.includes('multibox')&&/multibox/i.test(d.title))score+=8;
+            if(instructional&&/\bskin\b|\bskins\b/.test(phrase)&&/custom skins/i.test(d.title))score+=8;
+            if(instructional&&/\?$/.test(d.title)&&titleHits)score+=6;
+            if(instructional&&/\/(features|mechanics|techniques|faq)\.json$/.test(d.source)&&titleHits)score+=3;
+            if(d.source.includes('settings.json')&&d.rank<0&&norm(d.title)!==phrase)score-=6;
+            if(active.every(({q})=>d.titleWords.has(q)))score+=6;
+            if(active.length===d.titleWords.size&&active.every(({q})=>d.titleWords.has(q)))score+=16;
+            if(contextual&&priorHit&&prior.some(q=>d.titleWords.has(q)))score+=7;
+            score+=d.rank;
+            if(d.updated&&/^\d{4}-\d{2}-\d{2}$/.test(d.updated))score+=0.5;
+            return {doc:d,score};
+        }).filter((x): x is {doc: KaIndexedDoc; score: number}=>!!x&&x.score>=2.5).sort((a,b)=>b.score-a.score);
+        const unique=new Set<string>(), titles=new Set<string>(), out: KaRecord[]=[];
+        for(const x of result){
+            const key=norm(x.doc.body), title=norm(x.doc.title);
+            if(unique.has(key)||titles.has(title))continue;
+            if(out.length&&x.score<result[0].score*0.35)continue;
+            unique.add(key);titles.add(title);out.push(x.doc);
+            if(out.length===4)break;
+        }
+        return out;
+    }
+    // Compose only from documents that explicitly support the identified relationship.
+    // Unknown combinations stay separate; never infer compatibility from co-occurrence.
+    // Resolve structured questions before free-text retrieval. Only exact, explicitly
+    // supported facts can produce a compatibility assertion; missing rows are unknown.
+    function structuredAnswer(index: KaIndex,question: string,previous=''): KaAnswer | null {
+        const q=norm(question);
+        if(/\b(?:pizza|bitcoin|refrigerator|hacking|hack|bypass|cheat)\b/.test(q))return null;
+        const facts=(kind: string)=>index.facts.get(kind)||[];
+        const mention=(name: string,text=q)=>(' '+text+' ').includes(' '+norm(name)+' ');
+        const compact=(s: string)=>norm(s).replace(/\s/g,'');
+        const synth=(d: KaRecord,title: string,body: string)=>({...d,title,body});
+        const answer=(intro: string | null,docs: KaRecord[]=[]): KaAnswer=>({kind:'composition',intro,docs,choices:[]});
+        const match=(kind: string,text=q)=>facts(kind).filter(d=>mention(d.fact!.name||d.fact!.id!,text));
+        const gameId=(s: string)=>norm(s).replace(/\s/g,'');
+        const prettyGame=(s: string)=>facts('game').find(d=>gameId(d.fact!.name!)===gameId(s))?.fact!.name||s;
+        const featureAliases: Record<string, string[]>={skins:['skin','custom skins','video skins'],themes:['theme','themes','theming'],controls:['controls','hotkeys','keybinds'],multibox:['multibox','multiboxing','multiple accounts','multiple players'],replays:['replay','replays','replay studio'],gamepad:['gamepad','controller','joystick'],chat:['chat'],performance:['performance','fps','webgl']};
+        const matrix=facts('matrix').filter(d=>(featureAliases[d.fact!.id!]||[d.fact!.id!]).some(a=>mention(a)));
+        const games=match('game'), platforms=match('platform');
+        const compatibility=/\b(can|does|do|is|are|which|what|support|supported|compatible|compatibility|available|work|works|run|use)\b/.test(q);
+        const hasGameWord=/\b(games|game|servers|server)\b/.test(q);
+        // Refuse to treat local measurements as documentation questions.
+        if(/^(?:what is|what s|show|tell me|check) (?:my|the current|the server s|the server) (?:fps|ping|latency|player count|server population|mass)(?: now| right now)?$/.test(q)||/^what is the (?:ping|fps|player count) (?:of|on) .+\bnow$/.test(q))return answer('LiveUnavailable');
+        if(compatibility&&matrix.length===1&&games.length===1&&!platforms.length){
+            const m=matrix[0],g=games[0],listed=m.fact!.games!.some(x=>gameId(x)===gameId(g.fact!.name!));
+            const allowed=new Set('can could may do does is are i we you it the a an in on at for to with use using work works working run play available supported support compatible compatibility feature game games legend mod actually also still'.split(' '));
+            for(const alias of featureAliases[m.fact!.id!]||[m.fact!.id!])for(const w of norm(alias).split(' '))allowed.add(w);
+            for(const w of norm(g.fact!.name!).split(' '))allowed.add(w);
+            if(q.split(' ').every(w=>allowed.has(w))){
+                return answer(listed?'MatrixListed':'MatrixUnlisted',[synth(m,label(m.fact!.id!)+' — '+g.fact!.name,m.fact!.games!.map(prettyGame).join(', '))]);
+            }
+        }
+        if(compatibility&&matrix.length===1&&!games.length&&!platforms.length&&hasGameWord&&/\b(which|what|list)\b/.test(q)){
+            const d=matrix[0];return answer('MatrixGames',[synth(d,label(d.fact!.id!),d.fact!.games!.map(prettyGame).join('\n'))]);
+        }
+        const extension=/\b(extension|legend express|browser add on)\b/.test(q);
+        if(compatibility&&extension&&/\bbrowsers\b/.test(q)&&/\b(which|what|list)\b/.test(q)&&!platforms.length){
+            const browsers=facts('platform').filter(d=>d.fact!.type==='browser'&&d.fact!.extensionAvailable===true);
+            if(browsers.length)return answer('BrowserList',[synth(browsers[0],'Browser extension',browsers.map(d=>d.fact!.name).join(', '))]);
+        }
+        if(compatibility&&extension&&platforms.length===1&&matrix.length===0){
+            const d=platforms[0],f=d.fact!;
+            if(f.extensionAvailable===true||f.extensionAvailable===false)return answer(f.extensionAvailable?'ExtensionListed':'ExtensionUnlisted',[synth(d,f.name!,f.note||f.name!)]);
+        }
+        if(compatibility&&matrix.length&&platforms.length===1&&!games.length){
+            const d=platforms[0];
+            return answer('PlatformFeatureUnknown',[synth(d,d.fact!.name!,d.fact!.note||d.fact!.support!),...matrix.slice(0,2).map(m=>synth(m,label(m.fact!.id!),m.fact!.games!.map(prettyGame).join(', ')))]);
+        }
+        if(/^(?:compare|what is the difference between|difference between)\b/.test(q)){
+            const presets=match('preset').filter(d=>d.fact!.group==='quick');
+            if(presets.length===2)return answer('ComparePresets',presets.map(d=>synth(d,d.fact!.name!,d.fact!.description!)));
+            if(mention('Legend Mod')&&mention('Expanding Land')){
+                const d=index.docs.find(d=>d.source==='/knowledge/faq.json'&&/^Is Legend Mod the same as Agar.io\?$/i.test(d.title));
+                if(d)return answer(null,[synth(d,'Legend Mod and Expanding Land',d.body)]);
+            }
+        }
+        if(/^(?:what is the default fps cap|what is the default fps limit|default fps cap|default fps limit)$/.test(q)){
+            const d=index.docs.find(d=>d.source==='/llms-full.txt'&&d.title==='FPS cap'&&/default 0/i.test(d.body));if(d)return answer(null,[d]);
+        }
+        if(/\bmultibox\b/.test(q)&&/\b(?:how many|player limit|maximum players)\b/.test(q)){
+            const d=index.docs.find(d=>d.source==='/llms-full.txt'&&/^Maximum Multibox players/.test(d.title));if(d)return answer(null,[d]);
+        }
+        if(/^(?:how (?:do i|can i) (?:add|use|apply|set) custom skins)$/.test(q)){
+            const d=index.docs.find(d=>d.source==='/knowledge/features.json'&&d.fact?.id==='skins');if(d)return answer(null,[synth(d,d.title,d.fact!.description!)]);
+        }
+        // Exact setting identity from shipped menu labels or internal keys; ambiguity stays unknown.
+        // Never infer that a default is the user's current value.
+        const schemaAliases: Record<string, string[]>={fpsLimit:['fps cap','frame rate cap'],multiboxAmount:['maximum multibox players','multibox player limit'],highDPI:['high dpi'],glAntialias:['anti aliasing','antialiasing'],mbInactive:['inactive players']};
+        const schemaMatches=(text: string)=>{
+            const key=compact(text),exact=facts('schema').filter(d=>compact(d.fact!.key!)===key);
+            if(exact.length)return exact;
+            return facts('schema').filter(d=>[d.fact!.label!,d.fact!.label!.split('(')[0],...(schemaAliases[d.fact!.key!]||[])].some(n=>compact(n)===key));
+        };
+        // Exact preset changes, never inferred from descriptive marketing text.
+        const presetQuery=q.match(/^(?:what (?:does|will) (?:the )?(.+?) (?:preset )?(?:change|do)|(?:show|list) (?:the )?(.+?) preset (?:changes|settings)|what settings does (?:the )?(.+?) (?:preset )?change)$/);
+        if(presetQuery){
+            const name=presetQuery.slice(1).find(Boolean)!;
+            const d=facts('presetValues').find(d=>compact(d.fact!.label!)===compact(name)&&(!['ffa','teams','multibox','competitive','streamer'].includes(d.fact!.id!)||/\bpreset\b/.test(q)));
+            if(d){
+                return answer('PresetExact',[presetRecord(d)]);
+            }
+        }
+        const behaviorMatch=(text: string)=>{
+            const exact=schemaMatches(text);
+            if(exact.length===1)return facts('behavior').filter(d=>d.fact!.key===exact[0].fact!.key||d.fact!.related?.includes(exact[0].fact!.key!));
+            return facts('behavior').filter(d=>[d.fact!.key!,...(d.fact!.aliases||[])].some(n=>compact(n)===compact(text)));
+        };
+        const reload=q.match(/^(?:does|will) (.+?) (?:need|require) (?:a )?(?:reload|restart)$/)||q.match(/^do i need to (?:reload|restart) (?:after changing|after switching|for) (.+)$/);
+        const behavior=q.match(/^(?:what does|what is|explain) (.+?)(?: do| mean)?$/);
+        const dependency=q.match(/^(?:why (?:does not|doesn t|doesnt|won t|wont) (.+?) (?:work|show|appear)|why (?:is|are) (.+?) (?:not working|not showing|missing))$/);
+        const pair=q.match(/^(?:how (?:do|does) (.+?) and (.+?) (?:interact|work together)|does (.+?) (?:need|depend on) (.+))$/);
+        let matched: KaRecord[]=[];
+        if(reload)matched=behaviorMatch(reload[1]).filter(d=>d.fact!.reload);
+        else if(pair){
+            const a=pair[1]||pair[3],b=pair[2]||pair[4];
+            const aa=schemaMatches(a),bb=schemaMatches(b);
+            if(aa.length===1&&bb.length===1&&aa[0].fact!.key!==bb[0].fact!.key){
+                const keys=[aa[0].fact!.key!,bb[0].fact!.key!];
+                matched=behaviorMatch(a).filter(d=>keys.includes(d.fact!.key!)&&d.fact!.related?.some(k=>keys.includes(k)));
+            }
+        }else if(dependency)matched=behaviorMatch(dependency[1]||dependency[2]).filter(d=>d.fact!.related?.length);
+        else if(behavior)matched=behaviorMatch(behavior[1]);
+        if(matched.length===1)return answer(null,matched);
+        const schemaBody=(f: KaFact)=>{
+            const value=typeof f.default==='boolean'?(f.default?'On (true)':'Off (false)'):String(f.default);
+            const rows=['Shipped default: '+value];
+            if(Array.isArray(f.range)&&f.range.length===3)rows.push('Valid range: '+f.range[0]+' to '+f.range[1]+(f.range[2]>0?' (step '+f.range[2]+')':' (continuous)'));
+            if(Array.isArray(f.choices))rows.push('Valid values: '+f.choices.join(', '));
+            if(f.category)rows.push('Documented category: '+f.category);
+            return rows.join('\n');
+        };
+        const schemaQuery=q.match(/^(?:what (?:is|are) (?:the )?|show (?:me )?)?(?:shipped )?(?:default(?: value)?|valid range|range|valid values|allowed values|choices|options|minimum and maximum|minimum|maximum)(?: (?:of|for))? (.+)$/)
+            ||q.match(/^(?:is|are) (.+?) (?:on|off|enabled|disabled) by default$/);
+        const reverse=q.match(/^(.+?) (?:default(?: value)?|valid range|range|valid values|allowed values|choices)$/);
+        const currentSetting=q.match(/^(?:what is|show me|tell me) (?:my current|my|the current) (.+)$/);
+        if(currentSetting&&schemaMatches(currentSetting[1]).length===1)return answer('LiveSettingUnavailable');
+        const requested=schemaQuery?.[1]||reverse?.[1];
+        if(requested){
+            const matches=schemaMatches(requested.replace(/\b(?:the|setting|option)\b/g,'').trim());
+            if(matches.length===1){const d=matches[0];return answer('ShippedSetting',[synth(d,d.title,schemaBody(d.fact!))]);}
+            if(matches.length>1)return answer('SettingAmbiguous',matches.map(d=>synth(d,d.title,schemaBody(d.fact!))));
+            if(facts('schema').length&&/\b(?:default value of|valid range of|valid values of|allowed values of)\b/.test(q))return {kind:'retrieval',docs:[]};
+        }
+        const compareSettings=q.match(/^(?:compare|what is the difference between) (.+?) (?:and|vs|versus) (.+)$/);
+        if(compareSettings){
+            const a=schemaMatches(compareSettings[1]),b=schemaMatches(compareSettings[2]);
+            if(a.length===1&&b.length===1&&a[0]!==b[0])return answer('CompareSettings', [a[0],b[0]].map(d=>synth(d,d.title,schemaBody(d.fact!))));
+        }
+        const where=/^(?:where|which (?:menu|tab|category)|how (?:do i|can i) find)\b/.test(q);
+        const list=/\b(?:settings|options)\b/.test(q)&&/\b(?:which|what|list|show)\b/.test(q);
+        const cats=match('category');
+        if(list&&cats.length===1&&/\b(?:in|under|inside|category|tab)\b/.test(q)){
+            const d=cats[0];return answer(null,[synth(d,d.fact!.name!,d.fact!.description+'\n\n'+d.fact!.settings!.map(x=>'- '+label(x)).join('\n'))]);
+        }
+        if(where){
+            const stripped=q.replace(/^(?:where (?:is|are|can i find|do i find|do i change)|which (?:menu|tab|category) (?:has|contains|is)|how (?:do i|can i) find)\s+/,'').replace(/\b(?:the|setting|option)\b/g,'').trim();
+            const settings=facts('setting').filter(d=>compact(d.fact!.name!)===compact(stripped));
+            if(settings.length===1){const d=settings[0],cat=d.fact!.category!,desc=d.fact!.categoryDescription!;
+                const route=/Settings\s*>\s*[^).]+/i.exec(desc)?.[0]||cat;
+                return answer('SettingLocation',[synth(d,label(d.fact!.name!),route)]);
+            }
+        }
+        if(/\b(?:what does|what is|explain)\b/.test(q)){
+            const stripped=q.replace(/^(?:what does|what is|explain)\s+/,'').replace(/\b(?:the|setting|option|do|mean)\b/g,'').trim();
+            const settings=facts('setting').filter(d=>compact(d.fact!.name!)===compact(stripped));
+            if(settings.length===1){
+                const d=settings[0],name=d.fact!.name!;
+                if(name==='multiboxAmount'){
+                    const detail=index.docs.find(x=>x.source==='/llms-full.txt'&&/^Maximum Multibox players/.test(x.title));if(detail)return answer(null,[detail]);
+                }
+                const detailed=index.docs.find(x=>x.source==='/llms-full.txt'&&compact(x.title)===compact(name)&&x.body.length>12);
+                if(detailed)return answer(null,[detailed,synth(d,label(name),'Settings > '+d.fact!.category)]);
+                const schema=schemaMatches(name);
+                if(schema.length===1)return answer('SettingLimited',[synth(schema[0],schema[0].title,schemaBody(schema[0].fact!))]);
+                return answer('SettingLimited',[synth(d,label(name),'Settings > '+d.fact!.category+'\n'+d.fact!.categoryDescription)]);
+            }
+            const schema=schemaMatches(stripped);
+            if(schema.length===1){const d=schema[0];return answer('ShippedSetting',[synth(d,d.title,schemaBody(d.fact!))]);}
+        }
+        if(/\b(?:key|hotkey|shortcut|keybind)\b/.test(q)&&/\b(?:switch|switches|swap|swaps|cycle|cycles)\b/.test(q)&&/\b(?:players|player|multibox)\b/.test(q)){
+            const d=index.docs.find(d=>d.input&&/^Multibox switch$/i.test(d.title));if(d)return answer(null,[d]);
+        }
+        if(/\bfull map\b/.test(q)&&/\b(?:without premium|no premium|not premium|free full map)\b/.test(q)){
+            const d=index.docs.find(d=>d.source==='/llms-full.txt'&&/^Full Map \(Premium\)$/i.test(d.title));
+            if(d)return answer('PremiumRequired',[d]);
+        }
+        return null;
+    }
+    // A small explicit dialogue tree. Every terminal instruction has a public source.
+    const diagnostic=(intro: string,choices: Array<[string, string]>): KaAnswer=>({kind:'diagnostic',intro,docs:[],choices:choices.map(([label,query])=>({label,query}))});
+    const installChoices: Array<[string, string]>=[['InstallPermissionChoice','Userscript permission troubleshooting'],['InstallMissingChoice','Installed mod not appearing'],['InstallQuestion','How do I install Legend Mod?'],['PlayBrowserChoice','How do I play without installation?']];
+    function contextualQuestion(question: string,previous: string): string{
+        const q=norm(question),p=norm(previous);
+        if(/\bmultibox\b/.test(p)||/^maximum multibox players/.test(p)){
+            if(/^(?:and )?(?:how many(?: players)?|what is the (?:maximum|limit)|what s the limit)$/.test(q))return 'How many players can I use in multibox?';
+            if(/^(?:and )?(?:how (?:do|can) i switch(?: players)?|what key(?: switches players)?)$/.test(q))return 'What key switches players?';
+            if(/^(?:and )?(?:does it work|can i use it|what about) (?:in |on )?(?:expanding land|agar io|sigmally|senpa io)$/.test(q))return 'Does multibox work in '+q.match(/(?:expanding land|agar io|sigmally|senpa io)$/)![0]+'?';
+        }
+        if(/\bfull map\b/.test(p)){
+            if(/^(?:and )?(?:is it free|do i need premium|what about premium|without premium)$/.test(q))return 'Can I use Full Map without Premium?';
+            if(/^(?:and )?(?:does it work in|what about|can i use it in) (?:teams|battle royale)$/.test(q))return 'Can I use Full Map in '+q.match(/(?:teams|battle royale)$/)![0]+'?';
+        }
+        return question;
+    }
+    function troubleshooting(index: KaIndex,q: string): KaAnswer | null{
+        const doc=(source: string,title: RegExp)=>index.docs.find(d=>d.source===source&&title.test(d.title));
+        const answer=(intro: string,docs: KaRecord[],actions: KaAction[]=[]): KaAnswer=>({kind:'composition',intro,docs,actions,choices:[]});
+        if(q==='userscript permission troubleshooting'||q==='installed mod not appearing'){
+            const d=doc('/knowledge/faq.json',/^How do I install Legend Mod\?$/);
+            if(!d)return null;
+            // The homepage installation steps are the authoritative instructions.
+            return answer(q.startsWith('userscript')?'InstallPermissionAnswer':'InstallMissingAnswer',[],[{label:'OpenInstallGuide',url:'/#lm-install'}]);
+        }
+        if(q==='multibox cannot add player'){
+            const d=doc('/llms-full.txt',/^Maximum Multibox players/);
+            if(d)return answer('MultiboxCapacityAnswer',[d]);
+        }
+        if(q==='full map disappears'){
+            const d=doc('/llms-full.txt',/^Full Map \(Premium\)$/);
+            if(d&&/180 players/.test(d.body)&&/170 players/.test(d.body))return answer('FullMapPopulationAnswer',[d]);
+        }
+        if(q==='full map button missing'){
+            const d=doc('/llms-full.txt',/^Full Map \(Premium\) and the/);
+            if(d&&/Show targeting/.test(d.body))return answer('FullMapButtonAnswer',[d]);
+        }
+        return null;
+    }
+    // Social and navigation intents do not require a knowledge download.
+    // Each selection is a complete, bounded intent. No hidden profile, device
+    // fingerprinting, persistent state or automatic changes to game settings.
+    const setupGoals: Array<[string, string]>=[["SetupSmooth","I want smoother gameplay"],["SetupBattery","I want longer battery life"],["SetupCompetitive","I want competitive indicators"],["SetupMultibox","I mainly play Multibox"],["SetupClean","I want a cleaner HUD"],["SetupMotion","I want fewer moving effects"]];
+    const setupDevices: Array<[string, string]>=[["SetupDesktop","I play on a desktop or laptop"],["SetupPhone","I play on a phone or tablet"],["SetupMultiLag","FPS drops with multiple players or Full Map"],["SetupNetwork","My ping is high not my FPS"]];
+    const setupRoutes: Array<[string, string, string]>=[["I play on a desktop or laptop","battery","SetupDesktopAdvice"],["I play on a phone or tablet","battery","SetupPhoneAdvice"],["FPS drops with multiple players or Full Map","battery","SetupMultiAdvice"],["I want longer battery life","battery","SetupBatteryAdvice"],["I want competitive indicators","competitive","SetupCompetitiveAdvice"],["I mainly play Multibox","multibox","SetupMultiboxAdvice"],["I want a cleaner HUD","cleanHud","SetupCleanAdvice"],["I want fewer moving effects","reducedMotion","SetupMotionAdvice"]];
+    function presetRecord(d: KaRecord): KaRecord{
+        const fmt=(v: boolean | number | string)=>typeof v==='boolean'?(v?'On':'Off'):String(v);
+        return {...d,body:d.fact!.values!.map(v=>'- '+v.label+': '+fmt(v.value)).join('\n')};
+    }
+    function setupAnswer(index: KaIndex,q: string): KaAnswer | null{
+        const route=setupRoutes.find(r=>norm(r[0])===q);
+        if(!route&&q!=='how do i measure fps and ping')return null;
+        const choices: KaChoice[]=[{label:'SetupAgain',query:'Help me choose my settings'}];
+        if(!route){
+            const stats=(index.facts.get('schema')||[]).filter(d=>['showStats','showStatsFPS'].includes(d.fact!.key!));
+            if(stats.length!==2)return {kind:'composition',intro:'SetupDataMissing',docs:[],choices};
+            return {kind:'composition',intro:'SetupMeasureAnswer',docs:stats.map(d=>({...d,body:'On'})),choices};
+        }
+        const preset=(index.facts.get('presetValues')||[]).find(d=>d.fact!.id===route[1]);
+        if(!preset||!preset.fact!.values!.length)return {kind:'composition',intro:'SetupDataMissing',docs:[],choices};
+        choices.unshift({label:'SetupMeasure',query:'How do I measure FPS and ping?'});
+        return {kind:'composition',intro:route[2],docs:[presetRecord(preset)],choices};
+    }
+    function conversationIntent(question: string): KaAnswer | null{
+        const q=norm(question);
+        if(/^(?:help me choose (?:my )?settings|recommend (?:me )?(?:some |the best )?settings|what are the best settings|best settings|configuration advice|choose another configuration goal)$/.test(q))return diagnostic('SetupGoal',setupGoals);
+        if(/^(?:i want smoother gameplay|i want higher fps|i want better fps|help me improve fps)$/.test(q))return diagnostic('SetupDevice',setupDevices);
+        if(/^(?:hi|hello|hey|good morning|good evening|good afternoon)(?: there)?$/.test(q))return {kind:'conversation',intro:'Welcome',docs:[]};
+        if(/^(?:how are you|how are you doing|how s it going|what s up|how do you do)(?: today)?$/.test(q))return {kind:'conversation',intro:'SocialReply',docs:[]};
+        if(/^(?:thanks|thank you|thank you very much|cheers|thx)$/.test(q))return {kind:'conversation',intro:'Thanks',docs:[]};
+        if(/^(?:how (?:can|do) i (?:play|start|begin)|how to (?:play|start|begin)|i (?:want|would like) to play|play|start|let s play)(?: legend mod)?$/.test(q))return {kind:'diagnostic',intro:'PlayClarify',docs:[],choices:[{label:'PlayOfficialChoice',query:'How do I play official Agar.io?'},{label:'PlayBrowserChoice',query:'How do I play without installation?'},{label:'PlayMobileChoice',query:'Can I play on mobile?'}]};
+        if(/^(?:i (?:can t|cant|cannot|could not) install(?: legend mod)?|(?:legend mod|the mod|the game|my game|agar io) (?:is )?(?:not loading|won t load|wont load|doesn t load|doesnt load|not working)|(?:my )?game (?:will not|won t) load)$/.test(q))return {kind:'diagnostic',intro:'LaunchClarify',docs:[],choices:installChoices.map(([label,query])=>({label,query}))};
+        if(/^(?:multibox (?:is )?(?:not working|broken)|(?:i )?(?:can t|cant|cannot) (?:add|open) (?:another|a second|more) players?|(?:my )?second player (?:won t|wont|doesn t|doesnt) open)$/.test(q))
+            return diagnostic('MultiboxTroublePrompt',[['CapacityChoice','Multibox cannot add player'],['SwitchQuestion','What key switches players?'],['LimitQuestion','How many players can I use in multibox?'],['ExpandingMultiboxQuestion','Does multibox work in Expanding Land?']]);
+        if(/^(?:full map (?:is )?(?:not working|broken|missing)|(?:my )?full map (?:keeps )?(?:disappearing|closing)|(?:i )?(?:can t|cant|cannot) see (?:the )?full map)$/.test(q))
+            return diagnostic('FullMapTroublePrompt',[['MapButtonChoice','Full map button missing'],['MapPopulationChoice','Full map disappears'],['PremiumQuestion','Can I use Full Map without Premium?'],['TeamsMapQuestion','Can I use Full Map in Teams?']]);
+        return null;
+    }
+    function hotkeyAnswer(index: KaIndex,question: string,previous: string): KaAnswer | null{
+        const entries=index.facts.get('hotkey')||[];
+        if(!entries.length)return null;
+        const q=norm(question);
+        const foreign=/\b(?:expanding land|vanilla agar io|original agar io)\b/.test(q)&&!/\blegend mod\b/.test(q);
+        const strip=String(question).trim().replace(/[?.!]+$/,'').replace(/\s+(?:in|on|for) (?:legend mod|expanding land|vanilla agar\.?io|original agar\.?io)$/i,'');
+        const keyToken='(?:(?:(?:CTRL|CONTROL|ALT|SHIFT)\\s*\\+\\s*)*[A-Z0-9]|SPACE(?:BAR)?|TAB|ENTER|SHIFT|TILDE|~|=|EQUALS|MOUSE WHEEL|LEFT|RIGHT|UP|DOWN)';
+        const keyQuery=new RegExp('^(?:(?:what does|what is|what is the|press|key)\\s+)?('+keyToken+')(?:\\s+(?:key|do|does|button))*$','i').exec(strip);
+        const actionQuery=norm(strip).match(/^(?:what (?:is|s) (?:the )?(?:default )?(?:hotkey|key|shortcut|keybind) (?:for|of)|which (?:key|hotkey) (?:for|activates|toggles)|(?:hotkey|keybind|shortcut) for|(?:what|which) key (?:do i use to|should i press to)|does (.+?) have (?:a )?(?:default )?(?:hotkey|keybind|shortcut)) (.+)$/);
+        const hasKey=norm(strip).match(/^does (.+?) have (?:a )?(?:default )?(?:hotkey|keybind|shortcut)$/);
+        const follow=/^(?:and )?(?:what is (?:its|the) (?:default )?(?:hotkey|key|shortcut)|what about (?:its|the) (?:hotkey|key)|is there a hotkey for it)$/.test(q);
+        const switches=/^(?:what|which) (?:key|hotkey) switches players$/.test(q);
+        const aliases: Record<string, string[]>={'hk-feed':['eject mass','feed mass'],'hk-macroFeed':['macro feed hold','hold macro feed'],'hk-macroFeedPerm':['permanent macro feed'],'hk-multiboxswap':['multibox switch','switch players','swap players','multibox swap'],'hk-split16':['16 split','split into 16'],'hk-popSplit':['pop split'],'hk-radialMenu':['radial menu'],'hk-showHUD':['toggle hud','hide hud','screenshot mode'],'hk-quickResp':['quick respawn'],'hk-showSpectator':['full spectator'],'hk-ingameSpectatorMode':['in game spectator mode'],'hk-toggleAutoZoom':['auto zoom'],'hk-showSkins':['show skins','hide skins']};
+        const current=/^(?:what is|show me|tell me) (?:my current|my saved|my) (?:hotkey|key|keybind|shortcut) (?:for|of) .+$/.test(q);
+        if(current)return {kind:'composition',intro:'HotkeySavedUnknown',docs:[],choices:[]};
+        const action= switches?'multibox switch':hasKey?.[1]||actionQuery?.[2]||(follow?previous:'');
+        if(!keyQuery&&!action)return null;
+        if(foreign)return {kind:'composition',intro:'HotkeyScopeUnknown',docs:[],choices:[]};
+        const canonical=(k: string)=>String(k).toUpperCase().replace(/\s*\+\s*/g,'+').replace(/^CONTROL\+/,'CTRL+').replace(/^SPACEBAR$/,'SPACE').replace(/^EQUALS$/,'=').replace(/^~$/,'TILDE');
+        const matches=keyQuery?entries.filter(d=>d.fact!.key&&canonical(d.fact!.key)===canonical(keyQuery[1])):entries.filter(d=>[d.fact!.id!,d.title,...(aliases[d.fact!.id!]||[])].some(n=>norm(n)===norm(action)));
+        if(!matches.length){
+            if(action&&!follow)return {kind:'composition',intro:'HotkeyNotFound',docs:[],choices:[]};
+            return null;
+        }
+        const docs: KaRecord[]=matches.map(d=>{
+            const f=d.fact! as { id: string; key: string; release?: boolean };
+            // Keep the familiar titles for existing well-known controls, without copying legacy notes.
+            const titles: Record<string, string>={'hk-macroFeed':'Macro feed (hold)','hk-multiboxswap':'Multibox switch','hk-macroFeedPerm':'Permanent macro feed'};
+            const input=f.key==='TAB'?'Tab':f.key;
+            return {...d,title:titles[f.id]||d.title,input,body:f.key?'Default key: '+f.key+(f.id==='hk-macroFeed'?'\nHold to feed repeatedly; release to stop.':f.release?'\nThis action also handles key release.':''):'No key assigned by default.'};
+        });
+        if(keyQuery&&canonical(keyQuery[1])==='MOUSE WHEEL'){
+            const scroll=index.docs.find(d=>d.source==='/knowledge/controls.json'&&d.input==='Mouse scroll');
+            if(scroll)docs.push(scroll);
+        }
+        return {kind:'composition',intro:'HotkeyDefaults',docs,choices:[]};
+    }
+    function planAnswer(index: KaIndex,question: string,previous=''): KaAnswer {
+        question=contextualQuestion(question,previous);
+        const q=norm(question);
+        const setup=setupAnswer(index,q);if(setup)return setup;
+        if(q==='my ping is high not my fps')return planAnswer(index,'High ping troubleshooting');
+        const trouble=troubleshooting(index,q);if(trouble)return trouble;
+        const immediate=conversationIntent(question);if(immediate)return immediate;
+        if(/^(?:how (?:do|can) i play (?:official )?agar io|play official agar io|how (?:do|can) i play without (?:installation|installing)|play without installation)$/.test(q)){
+            const install=index.docs.find(d=>d.source==='/knowledge/faq.json'&&d.title==='How do I install Legend Mod?');
+            const direct=index.docs.find(d=>d.source==='/knowledge/resources.json'&&d.title==='Play with Legend Mod');
+            if(install&&direct){
+                const official=/agar io/.test(q);
+                return {kind:'composition',intro:official?'PlayOfficialAnswer':'PlayBrowserAnswer',docs:[],actions:official?[{label:'InstallQuestion',url:'/#lm-faq-howDoIInstall'},{label:'OpenAgar',url:'https://agar.io/'}]:[{label:'OpenBrowserGame',url:direct.link}],evidence:[install,direct],choices:[]};
+            }
+        }
+
+        // Explicit versions must preserve the project and source scope.
+        if(/\bversion\b/.test(q)){
+            const scope=/\b(?:legend express|chrome extension|browser extension)\b/.test(q)?'Legend Express':/\bexpanding land\b/.test(q)?'Expanding Land':/\blegend mod\b/.test(q)?'Legend Mod':'';
+            if(scope&&/^(?:(?:what|which|is|the|current|latest|documented|version|of|for|legend|express|chrome|browser|extension|mod|expanding|land)\s*)+$/.test(q)){
+                const d=index.docs.find(x=>x.title===scope+' documented version');
+                return d?{kind:'composition',intro:'DocumentedVersion',docs:[d],choices:[]}:{kind:'retrieval',docs:[]};
+            }
+            if(/^(?:what is (?:the )?)?(?:(?:current|latest) )?version$/.test(q))return {kind:'diagnostic',intro:'VersionClarify',docs:[],choices:[{label:'VersionMod',query:'Legend Mod documented version'},{label:'VersionExtension',query:'Legend Express documented version'},{label:'VersionGame',query:'Expanding Land documented version'}]};
+        }
+        // Resolve independent subquestions without asserting an unsupported relation.
+        if(/[?;]\s*\S|\band\s+(?:how|what|where|why|which)\b/i.test(question)) {
+            const parts=question.split(/[?;]+|\band\s+(?=(?:how|what|where|why|which)\b)/i).map(x=>x.trim()).filter(Boolean);
+            if(parts.length>1&&parts.length<=3){
+                const groups=parts.map(part=>{
+                    const answer=planAnswer(index,part,'');
+                    return {question:part,intro:answer.intro,choices:answer.choices||[],actions:answer.actions,evidence:answer.evidence,docs:answer.kind==='retrieval'?answer.docs.slice(0,1):answer.docs};
+                });
+                return {kind:'parts',groups,docs:groups.flatMap(g=>g.docs)};
+            }
+        }
+        const hotkey=hotkeyAnswer(index,question,previous);if(hotkey)return hotkey;
+        const structured=structuredAnswer(index,question,previous);if(structured)return structured;
+        const faq=index.docs.find(d=>d.source==='/knowledge/faq.json'&&norm(d.title)===q);if(faq)return {kind:'retrieval',docs:[faq]};
+        const exact=(source: string,title: RegExp,body?: RegExp)=>index.docs.find(d=>d.source===source&&title.test(d.title)&&(!body||body.test(d.body)));
+        const multibox= /\b(multibox|multiboxing|multiple players|multiple accounts)\b/.test(q);
+        const fullMap=/\bfull\s*map\b/.test(q);
+        const gamepad=/\b(gamepad|controller|joystick)\b/.test(q);
+        const combination=[multibox,fullMap,gamepad].filter(Boolean).length>=2;
+        const relationWords=new Set('can could may should would will do does did how what which is are am i my me we our you your the a an to of in on for by at as with and or while while keep keeping enable enabled activate activated use using play playing run running have having switch switching between control controlling independent independently simultaneously together compatible coexist same time browser tab one two three four five six seven eight nine ten zero multiple accounts players player cells slots multibox multiboxing full map fullmap premium gamepad controller joystick keyboard hotkeys hotkey button buttons default lb teams team battle royale ffa agar io agario expanding land senpa sigmally agar2 garix deltio legend mod support supported work works working possible also still turn set setting settings maximum limit add adding select active off not without from through via each'.split(' '));
+        const unknownAction=q.split(' ').some(w=>!relationWords.has(w)&&!/^\d+$/.test(w));
+        const relationship=/\b(can|with|while|together|compatible|simultaneously|switch|use|and|during|same time)\b/.test(q);
+        if(fullMap&&relationship&&!unknownAction&&/\b(teams|battle royale)\b/.test(q)&&!combination){
+            const fm=exact('/llms-full.txt',/^Full Map \(Premium\)$/i,/not available in Teams and Battle Royale/i);
+            if(fm)return {kind:'composition',intro:'ModeRestriction',docs:[fm],choices:[]};
+        }
+        if(combination&&relationship&&!unknownAction) {
+            const mb=exact('/knowledge/features.json',/^Multibox controls$/i,/2 to 6 players/i);
+            const fm=exact('/llms-full.txt',/^Full Map \(Premium\)$/i,/Multibox works with Full Map on or off/i);
+            const pad=exact('/knowledge/features.json',/^Gamepad support$/i,/LB=multibox/i);
+            const numbered=/\b(10|[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:players|accounts|slots)\b/.exec(q);
+            const number=numbered?(/^\d+$/.test(numbered[1])?Number(numbered[1]):['zero','one','two','three','four','five','six','seven','eight','nine','ten'].indexOf(numbered[1])):null;
+            const mode=/\b(teams|battle royale)\b/.test(q);
+            // Do not claim a particular server, unsupported mode, account or device is compatible.
+            const specificServer=/\b(agar\s*io|expanding land|senpa|sigmally|agar2|garix|deltio)\b/.test(q);
+            if((multibox&&!mb)||(fullMap&&!fm)||(gamepad&&!pad))return {kind:'retrieval',docs:search(index,question,previous)};
+            const docs=[multibox?mb:null,fullMap?fm:null,gamepad?pad:null].filter((x): x is KaIndexedDoc=>!!x);
+            if(fullMap&&mode){if(!/not available in Teams and Battle Royale/i.test(fm!.body))return {kind:'composition',intro:'SeparateFacts',docs,choices:[]};return {kind:'composition',intro:'ModeRestriction',docs,choices:[]};}
+            if(multibox&&number!==null&&(number<2||number>6))return {kind:'composition',intro:'PlayerLimit',docs,choices:[]};
+            if(specificServer||(!multibox&&fullMap&&gamepad))return {kind:'composition',intro:'SeparateFacts',docs,choices:[]};
+            if(multibox&&fullMap&&gamepad)return {kind:'composition',intro:'CombinedThree',docs,choices:[]};
+            if(multibox&&fullMap)return {kind:'composition',intro:'CombinedMap',docs,choices:[]};
+            if(multibox&&gamepad)return {kind:'composition',intro:'CombinedPad',docs,choices:[]};
+        }
+        // Diagnostic prompts are explicit choices; a symptom alone is not a diagnosis.
+        if(/^(?:why |how |my |the |i |game |legend mod |agar io |it |very |really |is |not )*(?:game )?(?:lag|lagging|laggy|slow|stuttering|stutter|freezing|freezes|lags)(?: (?:a lot|badly|sometimes|randomly|in game|again))?$/.test(q)
+            || /^(?:why is (?:my |the )?game (?:lagging|slow|stuttering)|(?:my )?game (?:lags|lagging|freezes))$/.test(q)) {
+            return {kind:'diagnostic',intro:'LagQuestion',docs:[],choices:[{label:'LowFps',query:'How do I improve FPS?'},{label:'HighPing',query:'High ping troubleshooting'},{label:'BothLag',query:'FPS and ping troubleshooting'}]};
+        }
+        if(/^(?:high ping|ping (?:is )?high|high latency|network lag|high ping troubleshooting|fps and ping troubleshooting)$/.test(q)) {
+            const guide=exact('/#lm-faq-performance',/fps|performance/i);
+            const stats=exact('/llms-full.txt',/^Live stats HUD$/i,/ping/i);
+            const docs=[guide,stats].filter((x): x is KaIndexedDoc=>!!x);
+            return {kind:'composition',intro:q.startsWith('fps')?'BothGuide':'PingGuide',docs,choices:[]};
+        }
+        return {kind:'retrieval',docs:search(index,question,previous)};
+    }
+    const guideGroups: KaGuideGroup[]=[
+        {"id":"GettingStarted","pattern":"install|browser|extension|version|legend mod|mobile","items":[{"key":"InstallQuestion","query":"How do I install Legend Mod?"},{"key":"BrowserQuestion","query":"Which browsers support the extension?"},{"key":"FirefoxQuestion","query":"Can I use the extension on Firefox?"},{"key":"MobileQuestion","query":"Can I play on mobile?"},{"key":"FreeQuestion","query":"Is Legend Mod free?"},{"key":"VersionQuestion","query":"What is the latest version?"},{"key":"InstallTroubleQuestion","query":"I cant install Legend Mod"}]},
+        {"id":"MultiboxGuide","pattern":"multibox|player limit|switch players","items":[{"key":"MultiboxQuestion","query":"How do I multibox?"},{"key":"LimitQuestion","query":"How many players can I use in multibox?"},{"key":"SwitchQuestion","query":"What key switches players?"},{"key":"MapTogetherQuestion","query":"Can I use Multibox and Full Map together?"},{"key":"ControllerTogetherQuestion","query":"Can I use Multibox and gamepad together?"},{"key":"ExpandingMultiboxQuestion","query":"Does multibox work in Expanding Land?"},{"key":"AmountQuestion","query":"What does multiboxAmount do?"},{"key":"MultiboxTroubleChoice","query":"Multibox not working"},{"key":"DistanceGuideQuestion","query":"Why is multibox distance not showing?"},{"key":"CameraGuideQuestion","query":"How do middleMultiView and middleMultiViewWhenClose interact?"}]},
+        {"id":"MapGuide","pattern":"full map|spectat|ghost","items":[{"key":"FullMapQuestion","query":"How does Full Map work?"},{"key":"PremiumQuestion","query":"Can I use Full Map without Premium?"},{"key":"TeamsMapQuestion","query":"Can I use Full Map in Teams?"},{"key":"MapTogetherQuestion","query":"Can I use Multibox and Full Map together?"},{"key":"SpectateQuestion","query":"What is the Spectator Director?"},{"key":"GhostQuestion","query":"What is ghost cells?"},{"key":"MapTroubleChoice","query":"Full Map not working"}]},
+        {"id":"PerformanceGuide","pattern":"performance|fps|ping|render|battery","items":[{"key":"SetupQuestion","query":"Help me choose my settings"},{"key":"LagQuestionChoice","query":"Why is my game lagging?"},{"key":"FpsQuestion","query":"How do I improve FPS?"},{"key":"PingQuestion","query":"High ping troubleshooting"},{"key":"PresetCompareQuestion","query":"Compare Battery Saver and Competitive"},{"key":"RenderingQuestion","query":"Which settings are in Rendering?"},{"key":"FpsDefaultQuestion","query":"What is the default FPS cap?"},{"key":"BatteryExactQuestion","query":"What does Battery Saver change?"},{"key":"AAReloadQuestion","query":"Does anti-aliasing require a reload?"},{"key":"PixiReloadQuestion","query":"Do I need to reload after switching PixiJS?"},{"key":"HighDPIQuestion","query":"What does high DPI do?"}]},
+        {"id":"AppearanceGuide","pattern":"skin|theme|hud|preset|appearance","items":[{"key":"SkinQuestion","query":"How do I add custom skins?"},{"key":"ThemeQuestion","query":"What is the Theme Workshop?"},{"key":"HudQuestion","query":"What is the HUD Editor?"},{"key":"BridgeQuestion","query":"What is the Theme Bridge?"},{"key":"ExportQuestion","query":"How do I export or import settings?"},{"key":"PresetQuestion","query":"How do presets work?"}]},
+        {"id":"ControlsGuide","pattern":"hotkey|control|gamepad|macro|split|key","items":[{"key":"ControlsQuestion","query":"What are the default controls?"},{"key":"GamepadQuestion","query":"How do I use a gamepad?"},{"key":"GamepadGamesQuestion","query":"Which games support gamepad?"},{"key":"EQuestion","query":"What does E do?"},{"key":"LineKeyQuestion","query":"What is the hotkey for line split?"},{"key":"RadialKeyQuestion","query":"What is the hotkey for radial menu?"},{"key":"ChatZeroQuestion","query":"What does 0 do?"},{"key":"ScanQuestion","query":"What is a scan trick?"},{"key":"LineQuestion","query":"What is line split?"},{"key":"RadialQuestion","query":"What is the Radial Menu?"}]},
+        {"id":"GameplayGuide","pattern":"gameplay|practice|merge|virus|replay|stats|recap","items":[{"key":"PracticeQuestion","query":"What is the Practice Arena?"},{"key":"MergeQuestion","query":"How does the merge timer work?"},{"key":"VirusQuestion","query":"How do viruses work?"},{"key":"ReplayQuestion","query":"What is the Replay Studio?"},{"key":"StatsQuestion","query":"Where are my match history and game stats?"},{"key":"RecapQuestion","query":"What is the death recap?"}]},
+        {"id":"ExpandingGuide","pattern":"expanding land|danger zone|arena|decay|anti teaming|server","items":[{"key":"DifferenceQuestion","query":"What is the difference between Legend Mod and Expanding Land?"},{"key":"DynamicQuestion","query":"What is the dynamic map?"},{"key":"DangerQuestion","query":"What is the Danger Zone?"},{"key":"HumanQuestion","query":"Are all opponents in Expanding Land human?"},{"key":"ModesQuestion","query":"What game modes does Expanding Land have?"},{"key":"RegionQuestion","query":"What server regions are available?"},{"key":"DecayQuestion","query":"How does mass decay work in Expanding Land?"}]},
+        {"id":"OtherGuide","pattern":"privacy|language|plugin|sound|monitor","items":[{"key":"PrivacyQuestion","query":"Does Legend Mod collect personal data?"},{"key":"LanguageQuestion","query":"What languages does Legend Mod support?"},{"key":"PluginsQuestion","query":"What are User Scripts / Plugins?"},{"key":"MonitorQuestion","query":"What is the Player Monitor?"},{"key":"SoundQuestion","query":"How do sound controls work?"},{"key":"ApiQuestion","query":"What is the LMEvents API?"}]}
+    ];
+    if(typeof module==='object'&&module.exports){module.exports={collect,collectText,createIndex,search,planAnswer,guideGroups,conversationIntent};return;}
+    if(window.top!==window.self || !document.body || document.getElementById('lm-help-assistant')) return;
+    const t = (key: string): string => window.lmT!('site.index.assistant'+key);
+    const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, content?: string): HTMLElementTagNameMap[K] => {const node=document.createElement(tag);if(cls)node.className=cls;if(content)node.textContent=content;return node;};
+    const root=el('aside','lm-help-assistant');root.id='lm-help-assistant';
+    const launch=el('button','lm-help-launch'); launch.type='button'; launch.setAttribute('aria-expanded','false');
+    launch.setAttribute('aria-controls','lm-help-panel');
+    const face=el('i','fa fa-robot');face.setAttribute('aria-hidden','true');launch.append(face);
+    const panel=el('div','lm-help-panel');panel.id='lm-help-panel';panel.hidden=true;panel.setAttribute('role','region');
+    const head=el('header','lm-help-head'), identity=el('div','lm-help-identity'), avatar=el('span','lm-help-avatar'), names=el('div',''), heading=el('h2',''), actions=el('div','lm-help-actions'), reset=el('button','lm-help-reset'), close=el('button','lm-help-close');close.type=reset.type='button';
+    const avatarFace=el('i','fa fa-robot');avatarFace.setAttribute('aria-hidden','true');avatar.append(avatarFace);
+    const browse=el('a','lm-help-browse'), log=el('div','lm-help-log'); log.setAttribute('role','log');log.setAttribute('aria-live','polite');log.setAttribute('aria-relevant','additions');
+    const suggestionBar=el('div','lm-help-suggestion-bar'), suggestions=el('div','lm-help-suggestions'), status=el('p','lm-help-status');status.setAttribute('role','status');suggestionBar.append(suggestions);
+    const form=el('form','lm-help-form'), input=el('input','');input.type='search';input.maxLength=300;input.autocomplete='off';
+    const send=el('button','lm-help-send');send.type='submit';form.append(input,send);
+    function setIcon(node: Element,name: string){const i=el('i','fa fa-'+name);i.setAttribute('aria-hidden','true');node.replaceChildren(i);}
+    function accessible(node: HTMLElement,label: string){node.setAttribute('aria-label',label);node.title=label;}
+    browse.href='/knowledge/';browse.target='_blank';browse.rel='noopener noreferrer';setIcon(browse,'book-open');setIcon(reset,'sync-alt');setIcon(close,'times');setIcon(send,'arrow-right');
+    actions.append(browse,reset,close);names.append(heading);identity.append(avatar,names);head.append(identity,actions);panel.append(head,log,suggestionBar,status,form);root.append(panel,launch);document.body.append(root);
+    let index: KaIndex | null=null, pending: Promise<KaIndex> | null=null, previous='', failures=0, busy=false, revision=0, activeOptions: HTMLElement | null=null, activeChoices: KaChoice[]=[];
+    const resourceCache=new Map<string, KaRawData | string>();
+    let guideGroup: KaGuideGroup | null=null, guideCollapsed=false, guideRevision=0;
+    panel.setAttribute('data-conversation','false');
+    const guideHead=el('button','lm-help-guide-toggle'), guideTitle=el('span',''), guideChevron=el('i','fa fa-chevron-down');
+    guideHead.type='button';guideChevron.setAttribute('aria-hidden','true');guideHead.append(guideTitle,guideChevron);
+    suggestions.id='lm-help-choices';guideHead.setAttribute('aria-controls',suggestions.id);suggestionBar.replaceChildren(guideHead,suggestions);
+    function focusInside(node: Element): boolean{let cur: (Node & { parent?: Node | null }) | null=document.activeElement;while(cur){if(cur===node)return true;cur=cur.parentNode||cur.parent||null;}return false;}
+    function hideSuggestions(){
+        const restoreFocus=!suggestionBar.hidden&&focusInside(suggestionBar);
+        suggestionBar.hidden=true;
+        if(restoreFocus)(typeof window.matchMedia==='function'&&window.matchMedia('(pointer: coarse)').matches?reset:input).focus({preventScroll:true});
+    }
+    guideHead.addEventListener('click',()=>{if(panel.getAttribute('data-conversation')==='true'){hideSuggestions();return;}guideCollapsed=!guideCollapsed;updateSuggestions();});
+    function updateSuggestions(){
+        const currentGuide=++guideRevision;
+        const restoreGuideFocus=panel.getAttribute('data-conversation')!=='true'&&focusInside(suggestions);
+        suggestions.replaceChildren();suggestions.scrollTop=0;
+        if(panel.getAttribute('data-conversation')==='true'){hideSuggestions();return;}
+        suggestionBar.hidden=!!activeOptions;
+        guideTitle.textContent=t(guideCollapsed?'GuideMore':guideGroup?'GuideQuestions':'GuidePrompt');
+        guideHead.setAttribute('aria-expanded',String(!guideCollapsed));
+        guideHead.title=t(guideCollapsed?'GuideShow':'GuideClose');
+        suggestions.hidden=guideCollapsed;
+        suggestions.setAttribute('aria-label',guideTitle.textContent);
+        const add=(key: string,click: () => Promise<void> | void,back=false)=>{
+            const b=el('button',back?'lm-help-guide-back':'',t(key));b.type='button';b.disabled=busy;
+            const arrow=el('i','fa fa-arrow-right');arrow.setAttribute('aria-hidden','true');b.append(arrow);
+            b.addEventListener('click',()=>{if(!busy&&currentGuide===guideRevision&&!suggestionBar.hidden&&panel.getAttribute('data-conversation')!=='true')return click();return;});suggestions.append(b);
+        };
+        if(guideGroup){
+            add('GuideBack',()=>{guideGroup=null;updateSuggestions();},true);
+            for(const item of guideGroup.items)add(item.key,()=>ask(item.query,t(item.key)));
+        }else for(const group of guideGroups)add(group.id,()=>{guideGroup=group;guideCollapsed=false;updateSuggestions();});
+        if(restoreGuideFocus){
+            if(guideCollapsed)guideHead.focus({preventScroll:true});
+            else if(suggestions.firstElementChild)(suggestions.firstElementChild as HTMLElement).focus({preventScroll:true});
+        }
+    }
+    function language() {
+        revision++;index=null;previous='';clearOptions();guideGroup=null;guideCollapsed=false;status.textContent='';
+        accessible(launch,t('Title'));heading.textContent=t('ShortTitle');panel.setAttribute('aria-label',t('Title'));heading.title=t('Subtitle')+' '+t('PrivacyLocal');
+        accessible(close,t('Close'));accessible(reset,t('NewChat'));accessible(browse,t('Knowledge'));accessible(send,t('Send'));
+        input.placeholder=t('Placeholder');input.setAttribute('aria-label',t('Placeholder'));
+        updateSuggestions();
+    }
+    if(window.LMi18n){window.LMi18n.ready(language);window.LMi18n.onChange(language);}else language();
+    if(window.LMPublicTheme)window.LMPublicTheme.subscribe(dark=>root.classList.toggle('lm-help-dark',dark));
+    function scroll(){if(!panel.hidden)log.scrollTop=log.scrollHeight;}
+    function reveal(node: Element){if(!panel.hidden)log.scrollTop=Math.max(0,log.scrollTop+node.getBoundingClientRect().top-log.getBoundingClientRect().top-12);}
+    function message(text: string, user=false){const m=el('div',user?'lm-help-message lm-help-user':'lm-help-message',text);if(user){panel.setAttribute('data-conversation','true');hideSuggestions();}log.append(m);while(log.children.length>24)log.firstElementChild!.remove();if(user)scroll();return m;}
+    function clearOptions(){if(activeOptions){activeOptions.remove();activeOptions=null;}activeChoices=[];}
+    function appendOptions(parent: Element,choices: KaChoice[]){clearOptions();const options=el('div','lm-help-diagnostic');activeOptions=options;activeChoices=choices;
+        for(const choice of choices){const b=el('button','',t(choice.label));b.type='button';b.addEventListener('click',()=>{if(!busy&&activeOptions===options)return ask(choice.query,t(choice.label));return;});options.append(b);}
+        parent.append(options);
+    }
+    function showOptions(answer: KaAnswer){const m=message(t(answer.intro!));appendOptions(m,answer.choices!);reveal(m);}
+    function link(parent: Element, url: string, title: string) {
+        try {
+            const u=new URL(url,location.origin);
+            if(!['https:','http:'].includes(u.protocol)||(u.protocol!=='https:'&&u.origin!==location.origin))return;
+            if(u.username||u.password)return;
+            const a=el('a','',title);a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';parent.append(a);
+        } catch(_) { /* Invalid resource link. */ }
+    }
+    async function get(path: string, json?: true): Promise<KaRawData>;
+    async function get(path: string, json: false): Promise<string>;
+    async function get(path: string, json=true): Promise<KaRawData | string> {
+        const response=await fetch(path,{credentials:'omit',cache:'default',signal:typeof AbortSignal!=='undefined'&&AbortSignal.timeout?AbortSignal.timeout(12000):undefined} as RequestInit);
+        if(!response.ok)throw Error('HTTP '+response.status);
+        return json?response.json():response.text();
+    }
+    async function cached(path: string, json?: true): Promise<KaRawData>;
+    async function cached(path: string, json: false): Promise<string>;
+    async function cached(path: string,json=true): Promise<KaRawData | string> {
+        if(resourceCache.has(path))return resourceCache.get(path)!;
+        const value=await (json?get(path):get(path,false));resourceCache.set(path,value);return value;
+    }
+    function pageText(node: Element | null): string{
+        if(!node)return '';const blocks=Array.from(node.querySelectorAll('h2,h3,h4,p,li')).filter(n=>!n.querySelector('h2,h3,h4,p,li'));
+        return blocks.length?blocks.map(n=>n.textContent!.trim()).filter(Boolean).join('\n\n'):node.textContent!.trim();
+    }
+    function homepage(): KaRecord[] {
+        const docs: KaRecord[]=Array.from(document.querySelectorAll('details.lm-faq-item')).map(node=>{
+            const answer=node.querySelector('.lm-faq-answer'), question=node.querySelector('summary');
+            return {title:question?.textContent!.trim()||'',body:pageText(answer),context:'Legend Mod · Homepage FAQ',source:'/#'+node.id,link:'',updated:'',rank:5};
+        }).filter(d=>d.title&&d.body);
+        const guide=document.getElementById('lm-faq-performance');
+        if(guide) docs.push({title:t('Fps'),body:pageText(guide),context:'Legend Mod · Homepage performance guide',source:'/#lm-faq-performance',link:'',updated:'',rank:9});
+        for(const card of document.querySelectorAll('article.lm-full-feature')) {
+            const heading=card.querySelector('h3');if(!heading)continue;
+            docs.push({title:heading.textContent!.trim(),body:pageText(card),context:'Legend Mod · Homepage feature guide',source:'/#Features',link:'',updated:'',rank:4});
+        }
+        return docs;
+    }
+    async function load(): Promise<KaIndex> {
+        if(index)return index;if(pending)return pending;
+        pending=(async()=>{
+            const startRevision=revision;
+            let manifest: KaRawData | null=null;
+            try{manifest=await cached('/knowledge/api.json');}catch(_){/* Local page help remains usable. */}
+            const paths=[...new Set((Array.isArray(manifest?.resources)?manifest!.resources:[]).map(r=>{
+                try {const u=new URL(r.url);return u.hostname==='www.legendmod.ml'&&/^\/knowledge\/[a-z-]+\.json(?:ld)?$/.test(u.pathname)?u.pathname:null;}catch(_){return null;}
+            }).filter((p): p is string=>!!p))];
+            const results=await Promise.allSettled([...paths.map(async p=>collect(await cached(p),p)),cached('/llms-full.txt',false).then(collectText)]);
+            const docs=homepage();failures=manifest&&paths.length?0:1;
+            results.forEach(r=>{if(r.status==='fulfilled')docs.push(...r.value);else failures++;});
+            if(!docs.length)throw Error('No knowledge available');
+            const built=createIndex(docs);if(!failures&&startRevision===revision)index=built;return built;
+        })();
+        try{return await pending;}finally{pending=null;}
+    }
+    function appendText(parent: Element,text: string) {
+        // Only text nodes and a small set of markup elements; no HTML interpretation.
+        for(const piece of String(text).split(/(\*\*[^*\n]+\*\*)/g)){
+            if(piece.startsWith('**')&&piece.endsWith('**'))parent.append(el('strong','',piece.slice(2,-2)));
+            else if(piece)parent.append(document.createTextNode(piece));
+        }
+    }
+    function renderBody(parent: Element,body: string) {
+        let list: HTMLElement | null=null;
+        for(const raw of String(body).split(/\r?\n/)){
+            const line=raw.trim();if(!line){list=null;continue;}
+            if(/^\|(?:\s*[:\-]+\s*\|)+$/.test(line))continue;
+            if(line.startsWith('|')&&line.endsWith('|')){
+                if(!list||list.tagName!=='UL'){list=el('ul','');parent.append(list);}
+                const li=el('li','');appendText(li,line.slice(1,-1).split('|').map(v=>v.trim()).join(' · '));list.append(li);continue;
+            }
+            const bullet=/^[-*]\s+(.+)$/.exec(line), number=/^\d+[.)]\s+(.+)$/.exec(line);
+            if(bullet||number){const tag=bullet?'UL':'OL';if(!list||list.tagName!==tag){list=el(tag.toLowerCase() as 'ul' | 'ol','');parent.append(list);}
+                const li=el('li','');appendText(li,(bullet||number)![1]);list.append(li);continue;}
+            list=null;const p=el('p','lm-help-answer');appendText(p,line);parent.append(p);
+        }
+    }
+    function renderRecord(section: Element,d: KaRecord,collapsible: boolean,showTitle=true) {
+        if(collapsible||showTitle)section.append(el(collapsible?'summary':'h3','',d.title));
+        const body=String(d.body);
+        // Prefer whole sentences, then paragraphs, before a word-boundary fallback.
+        // Never drop the remaining text, caveats or citations.
+        if(body.length>480){
+            const limit=420, paragraph=body.lastIndexOf('\n',limit),sentence=body.lastIndexOf('. ',limit),space=body.lastIndexOf(' ',limit);
+            const cut=paragraph>180?paragraph:sentence>180?sentence+1:space>180?space:body.length;
+            renderBody(section,body.slice(0,cut));
+            if(cut<body.length){
+                const more=el('details','lm-help-more');more.append(el('summary','',t('MoreDetails')));renderBody(more,body.slice(cut).trimStart());section.append(more);
+            }
+        }else renderBody(section,body);
+        const sources=el('div','lm-help-sources');
+        const provenance=el('details','lm-help-provenance'), summary=el('summary','',t('Source'));
+        provenance.append(summary,el('small','',d.context+(d.updated?' · '+t('Updated')+' '+d.updated:'')));
+        link(provenance,d.source,t('SourceDocument'));if(d.link&&d.link!==d.source)link(provenance,d.link,t('ReadMore'));
+        sources.append(provenance);
+        if(navigator.clipboard&&navigator.clipboard.writeText){
+            const copy=el('button','lm-help-copy');copy.type='button';setIcon(copy,'file-code');accessible(copy,t('Copy'));
+            copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(d.title+'\n'+body);setIcon(copy,'check-circle');accessible(copy,t('Copied'));}catch(_){accessible(copy,t('CopyFailed'));}});
+            sources.append(copy);
+        }
+        section.append(sources);
+    }
+    function renderActions(parent: Element,answer: { actions?: KaAction[] | undefined; evidence?: KaRecord[] | undefined }){
+        if(answer.actions?.length){const links=el('div','lm-help-inline-links lm-help-action-links');for(const action of answer.actions)link(links,action.url,t(action.label));parent.append(links);}
+        if(answer.evidence?.length){const evidence=el('details','lm-help-alternatives');evidence.append(el('summary','',t('Source')));for(const d of answer.evidence){const part=el('div','lm-help-result');renderRecord(part,d,false);evidence.append(part);}parent.append(evidence);}
+    }
+    async function ask(question: string,displayQuestion=question) {
+        question=String(question).trim().slice(0,300);if(!question)return;
+        if(busy)return;
+        const chosen=activeChoices.find(c=>norm(t(c.label))===norm(question)||norm(c.query)===norm(question));
+        if(chosen){question=chosen.query;displayQuestion=t(chosen.label);}
+        clearOptions();
+        const immediate=conversationIntent(question);
+        if(immediate){message(displayQuestion,true);input.value='';guideCollapsed=false;
+            if(immediate.kind==='diagnostic'){previous='';showOptions(immediate);}else reveal(message(t(immediate.intro!)));
+            updateSuggestions();return;
+        }
+        busy=true;reset.disabled=true;send.disabled=true;input.readOnly=true;for(const b of suggestions.children)(b as HTMLButtonElement).disabled=true;status.setAttribute('aria-busy','true');
+        message(displayQuestion,true);input.value='';status.textContent=t('Loading');
+        const requestRevision=revision;
+        try {
+            const idx=await load();
+            if(requestRevision!==revision)return;
+            const answer=planAnswer(idx,question,previous), results=answer.docs;
+            if(results.length&&answer.kind!=='parts'){previous=results[0].title;if(!guideGroup||displayQuestion===question&&!guideGroup.items.some(item=>norm(item.query)===norm(question)))guideGroup=guideGroups.find(g=>new RegExp(g.pattern,'i').test(previous))||guideGroups.find(g=>new RegExp(g.pattern,'i').test(question))||guideGroup;}
+            status.textContent=failures?t('Partial'):'';
+            if(answer.kind==='diagnostic'){showOptions(answer);return;}
+            if(answer.kind==='parts'){
+                previous='';
+                const m=message('');
+                for(const g of answer.groups!){
+                    const section=el('article','lm-help-result');section.append(el('h3','',g.question));
+                    if(g.intro)section.append(el('p','',t(g.intro)));
+                    for(const d of g.docs)renderRecord(section,d,false,norm(g.question)!==norm(d.title));
+                    renderActions(section,g);
+                    if(!g.docs.length&&!g.intro&&!g.actions?.length)section.append(el('p','',t('Unknown')));
+                    if(g.choices?.length&&!activeOptions)appendOptions(section,g.choices);
+                    m.append(section);
+                }
+                reveal(m);return;
+            }
+            if(!results.length&&answer.kind!=='composition'){previous='';const m=message(t('GuideUnavailable'));guideCollapsed=false;const links=el('div','lm-help-inline-links');link(links,'/knowledge/',t('Knowledge'));link(links,'https://github.com/jimboy3100/jimboy3100.github.io/issues',t('Support'));m.append(links);reveal(m);return;}
+            const m=message(answer.intro?t(answer.intro):'');
+            renderActions(m,answer);
+            const alternatives=answer.kind==='retrieval'&&results.length>1?el('details','lm-help-alternatives'):null;
+            if(alternatives)alternatives.append(el('summary','',t('OtherAnswers')));
+            for(const [i,d] of results.entries()){
+                const collapsible=i>0&&answer.kind==='retrieval';
+                const section=el(collapsible?'details':'article',collapsible?'lm-help-related':'lm-help-result');
+                renderRecord(section,d,collapsible,answer.kind!=='retrieval'||!(/\?$/.test(d.title)||norm(d.title)===norm(question)));(collapsible?alternatives:m)!.append(section);
+            }
+            if(alternatives)m.append(alternatives);
+            if(answer.choices?.length)appendOptions(m,answer.choices);
+            reveal(m);
+        } catch(_) {if(requestRevision!==revision)return;status.textContent='';const m=message(t('Unavailable'));link(m,'/knowledge/',t('Knowledge'));const retry=el('button','lm-help-copy',t('Retry'));retry.type='button';retry.addEventListener('click',()=>{if(!busy){retry.remove();return ask(question,displayQuestion);}return;});m.append(retry);reveal(m);}
+        finally {busy=false;reset.disabled=false;send.disabled=false;input.readOnly=false;status.removeAttribute('aria-busy');updateSuggestions();}
+    }
+    function toggle(open: boolean) {
+        panel.hidden=!open;launch.setAttribute('aria-expanded',String(open));
+        if(open){if(!log.children.length)message(t('Welcome'));close.focus({preventScroll:true});}else launch.focus({preventScroll:true});
+    }
+    reset.addEventListener('click',()=>{if(busy)return;previous='';clearOptions();guideGroup=null;guideCollapsed=false;panel.setAttribute('data-conversation','false');log.replaceChildren();input.value='';status.textContent='';message(t('Welcome'));updateSuggestions();guideHead.focus({preventScroll:true});});
+    launch.addEventListener('click',()=>toggle(panel.hidden));close.addEventListener('click',()=>toggle(false));
+    root.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.stopPropagation();toggle(false);}});
+    form.addEventListener('submit',e=>{e.preventDefault();return ask(input.value);});
+})();

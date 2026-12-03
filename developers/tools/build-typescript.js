@@ -124,7 +124,7 @@ function manifest() {
     const seen = new Set();
     return data.sources.map((row) => {
         if (!row || typeof row.source !== 'string' || typeof row.output !== 'string' ||
-            !/^(?:LMexpress|LMmobile)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.ts$/.test(row.source) ||
+            !/^(?:LMexpress|LMmobile|lib|nicks|skins)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.ts$/.test(row.source) ||
             row.source.endsWith('.d.ts') || row.output !== row.source.replace(/\.ts$/, '.js') ||
             row.output === 'LMexpress/LMexpress.user.js' ||
             seen.has(row.output.toLowerCase())) {
@@ -237,7 +237,7 @@ function checkSourceConfig(rows) {
     for (const source of sourceSet) if (!files.includes(source)) throw new Error('unchecked native source: ' + source);
     for (const out of outputSet) if (files.includes(out)) throw new Error('double-checking generated output: ' + out);
     for (const f of files) {
-        if (/^\.\.\/(?:LMexpress|LMmobile)\/.*\.ts$/.test(f) && !f.endsWith('.d.ts') && !sourceSet.has(f)) {
+        if (/^\.\.\/(?:LMexpress|LMmobile|lib|nicks|skins)\/.*\.ts$/.test(f) && !f.endsWith('.d.ts') && !sourceSet.has(f)) {
             throw new Error('native classic source missing from manifest: ' + f);
         }
     }

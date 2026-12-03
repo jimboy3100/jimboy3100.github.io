@@ -31,7 +31,7 @@ declare function changeHistory(value: string): void;
 declare function resetonkeydown(): void;
 /* window.LMi18n (languages/lm-i18n.js): only the call hotkeys-setup.js makes by the bare name (after
  * checking window.LMi18n); onChange returns the function that removes the listener (const: see above) */
-declare const LMi18n: { onChange(fn: (code: string, prev: string, from: string) => void): () => void };
+declare const LMi18n: LmI18nApi;
 /* lmMultiboxControlledPlayer: engine/core/multibox/mb-camera-hud.js (checked), typed by its JSDoc */
 
 /* window.LMGamepad (engine/gamepad.js) as the Hotkeys window uses it (hotkeysSetup.pad()): the pad

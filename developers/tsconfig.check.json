@@ -8,7 +8,8 @@
     "target": "ES2020",
     "lib": [
       "ES2022",
-      "DOM"
+      "DOM",
+      "DOM.Iterable"
     ],
     "types": [],
     "skipLibCheck": false,
@@ -240,6 +241,20 @@
     "../LMexpress/LMexpress.sniff2.ts",
     "../LMexpress/LMexpress.sniff3.ts",
     "../LMexpress/legend.sniff2.ts",
-    "../LMexpress/lm_extended_ui.ts"
+    "../LMexpress/lm_extended_ui.ts",
+    "../lib/lm-clan-quote.ts",
+    "../lib/lm-knowledge-assistant.ts",
+    "../lib/lm-news-changelog.ts",
+    "../lib/lm-public-galleries.ts",
+    "../lib/lm-public-media.ts",
+    "../lib/lm-public-monitor.ts",
+    "../lib/lm-public-site.ts",
+    "../lib/lm-public-utilities.ts",
+    "../lib/lm-server-status.ts",
+    "../lib/lm-theme-bridge.ts",
+    "../nicks/nick-ui.ts",
+    "../nicks/nicknamechars.ts",
+    "../nicks/symbols.ts",
+    "../skins/skins.ts"
   ]
 }

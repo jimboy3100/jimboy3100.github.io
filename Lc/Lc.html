@@ -45,7 +45,7 @@
 		media="screen">
 	<link rel="stylesheet" href="/css/website/public-fonts.css?v=efddb7909847">
 
-	<script src="/lib/lm-public-site.js?v=a502f4d7fa57" data-lm-theme-only></script>
+	<script src="/lib/lm-public-site.js?v=98b5ac5b4fb9" data-lm-theme-only></script>
 	<script>window.LMPublicTheme?.subscribe(function(dark){document.documentElement.classList.toggle('dark-theme',dark);});</script>
 
 	<style>
@@ -699,7 +699,7 @@
 	</script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
 
-    <script src="/lib/lm-i18n.js?v=0a48cc0144d8" data-areas="site-lc site-banners site-lc-articles" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-banners:e8546fc3de53 site-lc:f53a7e16329d site-lc-articles:aa8f82313ae0"></script>
+    <script src="/lib/lm-i18n.js?v=7907efcac4b6" data-areas="site-lc site-banners site-lc-articles" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-banners:e8546fc3de53 site-lc:f53a7e16329d site-lc-articles:aa8f82313ae0"></script>
 	<link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
 <style>
 /* Clan-specific layout using the public-site.css design tokens. */
@@ -1701,7 +1701,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
 		<button type="button" class="close-btn" aria-label="Close gallery" data-i18n-aria-label="site.lc.closeGallery"><i class="fas fa-times" aria-hidden="true"><svg class="lc-icon-svg" aria-hidden="true" focusable="false"><use href="#lc-icon-times"></use></svg></i></button>
 		<img data-i18n-alt="site.lc.enlargedGalleryImage" alt="Enlarged gallery image">
 	</dialog>
-<script src="/lib/lm-public-media.js?v=a27b405a0a6c"></script>
+<script src="/lib/lm-public-media.js?v=41c8e17380cf"></script>
 <script>
 (function(){
  'use strict';
@@ -1808,7 +1808,7 @@ html.lm-themed-root .lm-web-clan .lc-tagline .dud{color:var(--text-muted)}
  doc.addEventListener('click',e=>{const a=e.target.closest('a[data-video-id],a.lc-gallery-link');if(!a||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||!video.showModal)return;if(video.open||gallery.open)return;if(a.dataset.videoId&&!/^[A-Za-z0-9_-]{11}$/.test(a.dataset.videoId))return;e.preventDefault();if(a.dataset.videoId){openModal(video,a);LMPublicMedia.load(videoFrame,'https://www.youtube-nocookie.com/embed/'+a.dataset.videoId+'?autoplay=1');}else{openModal(gallery,a);gallery.querySelector('img').src=a.href;}});
 })();
 </script>
-<script src="/lib/lm-clan-quote.js?v=a9e3287c0c93"></script>
+<script src="/lib/lm-clan-quote.js?v=99859182e41b"></script>
 </body>
 
 </html>

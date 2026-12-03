@@ -45,6 +45,7 @@
 /// <reference path="misc.d.ts" />
 /// <reference path="runtime-globals.d.ts" />
 /// <reference path="world.d.ts" />
+/// <reference path="public-site.d.ts" />
 /* window.LM: the modules' namespace, seeded by modules/utils/_namespace.js (each module fills its
  * part). The fields after VERSION are the other ones the checked files use: isLegendWorld (reset by
  * ws-client.js, master-client.js, runtime-globals.js, app-menu.js), user (profile-sync.js makes it
