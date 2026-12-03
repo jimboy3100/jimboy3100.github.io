@@ -233,6 +233,13 @@
     "../LMexpress/utils/legendhelper.ts",
     "../LMexpress/utils/rotating500images.ts",
     "../LMmobile/LMmobile-editor.ts",
-    "../LMmobile/LMmobile.ts"
+    "../LMmobile/LMmobile.ts",
+    "../LMexpress/LMexpress.ts",
+    "../LMexpress/engine/ogario.v4.ts",
+    "../LMexpress/LMexpress.sniff.ts",
+    "../LMexpress/LMexpress.sniff2.ts",
+    "../LMexpress/LMexpress.sniff3.ts",
+    "../LMexpress/legend.sniff2.ts",
+    "../LMexpress/lm_extended_ui.ts"
   ]
 }

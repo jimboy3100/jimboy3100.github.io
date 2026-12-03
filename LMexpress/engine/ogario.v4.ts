@@ -1,0 +1,184 @@
+/* ogario.v4.js — Compatibility bootloader for the modular Legend Mod engine.
+ *
+ * The engine implementation is split by domain under LMexpress/engine/core/.
+ * Static entrypoints (play.html, LMexpress/LMexpress.html) load all 47 core
+ * modules directly via parser-blocking <script> tags before this file runs,
+ * making this file a fast no-op when window._lmEngineBootReady is true.
+ * External callers loading only ogario.v4.js receive synchronous-order
+ * dynamic loading via async = false.
+ */
+(function () {
+    if (window._lmEngineBootReady || markRequiredFailure('', true)) {
+        if (markRequiredFailure('', true)) window._lmEngineBootReady = false;
+        return;
+    }
+
+    /* lm-core-modules:begin */
+    var MODULES: [string, string][] = [
+        ['_lmCore_boot_lib_guard', 'boot/lib-guard.js'],
+        ['_lmCore_mb_players', 'multibox/mb-players.js'],
+        ['_lmCore_history_badges', 'stats/history-badges.js'],
+        ['_lmCore_private_rooms', 'rooms/private-rooms.js'],
+        ['_lmCore_mb_ghosts', 'multibox/mb-ghosts.js'],
+        ['_lmCore_mb_food_dedup', 'multibox/mb-food-dedup.js'],
+        ['_lmCore_mb_camera_hud', 'multibox/mb-camera-hud.js'],
+        ['_lmCore_agar_identity', 'agar-config/agar-identity.js'],
+        ['_lmCore_agar_auth', 'agar-config/agar-auth.js'],
+        ['_lmCore_runtime_globals', 'boot/runtime-globals.js'],
+        ['_lmCore_agar_actions', 'agar-config/agar-actions.js'],
+        ['_lmCore_config_index', 'agar-config/config-index.js'],
+        ['_lmCore_config_evaluators', 'agar-config/config-evaluators.js'],
+        ['_lmCore_config_economy', 'agar-config/config-economy.js'],
+        ['_lmCore_theme_presets', 'settings/theme-presets.js'],
+        ['_lmCore_map_settings', 'settings/map-settings.js'],
+        ['_lmCore_settings_theme', 'settings/settings-theme.js'],
+        ['_lmCore_app_helpers', 'app/app-helpers.js'],
+        ['_lmCore_app_core', 'app/app-core.js'],
+        ['_lmCore_app_menu', 'app/app-menu.js'],
+        ['_lmCore_app_profiles', 'app/app-profiles.js'],
+        ['_lmCore_app_skins', 'app/app-skins.js'],
+        ['_lmCore_app_ppv7', 'app/app-ppv7.js'],
+        ['_lmCore_app_chat_upload', 'app/app-chat-upload.js'],
+        ['_lmCore_cell_model', 'world/cell-model.js'],
+        ['_lmCore_world_state', 'world/world-state.js'],
+        ['_lmCore_ws_client', 'world/ws-client.js'],
+        ['_lmCore_packet_dispatcher', 'world/packet-dispatcher.js'],
+        ['_lmCore_economy_handlers', 'world/economy-handlers.js'],
+        ['_lmCore_leaderboard', 'world/leaderboard.js'],
+        ['_lmCore_follow_target', 'spectator/follow-target.js'],
+        ['_lmCore_world_session', 'world/world-session.js'],
+        ['_lmCore_world_cell_updates', 'world/world-cell-updates.js'],
+        ['_lmCore_profiler', 'world/profiler.js'],
+        ['_lmCore_render_el_map', 'render/render-el-map.js'],
+        ['_lmCore_render_webgl_init', 'render/render-webgl-init.js'],
+        ['_lmCore_render_webgl_shaders', 'render/render-webgl-shaders.js'],
+        ['_lmCore_render_webgl_land', 'render/render-webgl-land.js'],
+        ['_lmCore_render_webgl_shapes', 'render/render-webgl-shapes.js'],
+        ['_lmCore_render_webgl_text', 'render/render-webgl-text.js'],
+        ['_lmCore_render_webgl_cells', 'render/render-webgl-cells.js'],
+        ['_lmCore_render_pixi_init', 'render/render-pixi-init.js'],
+        ['_lmCore_render_pixi_cells', 'render/render-pixi-cells.js'],
+        ['_lmCore_render_pixi_text', 'render/render-pixi-text.js'],
+        ['_lmCore_render_pixi_world', 'render/render-pixi-world.js'],
+        ['_lmCore_render_pixi_fx', 'render/render-pixi-fx.js'],
+        ['_lmCore_render_frame', 'render/render-frame.js'],
+        ['_lmCore_render_2d_overlays', 'render/render-2d-overlays.js'],
+        ['_lmCore_hotkeys_setup', 'input/hotkeys-setup.js'],
+        ['_lmCore_input_handlers', 'input/input-handlers.js'],
+        ['_lmCore_core_init', 'boot/core-init.js'],
+        ['_lmCore_gui_context_chat', 'ui/gui-context-chat.js'],
+        ['_lmCore_team_panels', 'ui/team-panels.js'],
+        ['_lmCore_server_browser', 'ui/server-browser.js'],
+        ['_lmCore_replay_runtime', 'replay/replay-runtime.js'],
+        ['_lmCore_feature_loaders', 'loader/feature-loaders.js']
+    ];
+    /* lm-core-modules:end */
+
+    /* lm-loader bootstrap (begin): the same block in every public loader (LMexpress.js,
+     * LMexpress.sniff*.js, legend.sniff2.js, lm_extended_ui.js, engine/ogario.v4.js) and in
+     * engine/core/loader/feature-loaders.js. Each of them can be the first Legend Mod file a page,
+     * userscript or extension loads, so none can wait for a shared file: the first one to run
+     * installs window._lmLoader, the others use it. developers/tests/loader-contract.js keeps
+     * the copies identical. */
+    var L = window._lmLoader || (window._lmLoader = {
+        /* folder and ?query (none: ?v=OgVer) of the running loader: document.currentScript when
+         * its file name matches re, else the last <script> that does, else dflt */
+        self: function (re, dflt) {
+            var src = dflt, cs = document.currentScript, all = document.scripts || [], i = all.length, u;
+            if (cs && 'src' in cs && re.test(cs.src || ''))
+                src = cs.src;
+            else
+                while (i--)
+                    if (re.test(all[i].src || '')) {
+                        src = all[i].src;
+                        break;
+                    }
+            try {
+                u = new URL(src, location.href);
+            }
+            catch (e) {
+                u = new URL(dflt);
+            }
+            return { dir: u.origin + u.pathname.replace(/[^/]*$/, ''), ver: u.search || (window.OgVer ? '?v=' + encodeURIComponent(String(window.OgVer)) : '') };
+        },
+        /* one <script>; ordered ones (async = false) run in the order they were added */
+        script: function (src, ordered, onload, onerror) {
+            var s = document.createElement('script');
+            s.charset = 'utf-8';
+            s.async = !ordered;
+            s.onload = onload || null;
+            s.onerror = onerror || null;
+            s.src = src;
+            (document.head || document.documentElement).appendChild(s);
+            return s;
+        },
+        /* ordered scripts base + path + ver for each path or [path, flag] (skipped while
+         * window[flag] is set); returns the added ones by path */
+        add: function (base, list, ver) {
+            var out: Record<string, HTMLScriptElement> = {};
+            for (var i = 0; i < list.length; i++) {
+                var item = list[i], p = typeof item === 'string' ? item : item[0], f = typeof item === 'string' ? '' : item[1];
+                if (!(f && window[f]))
+                    out[p] = this.script(base + p + ver, true);
+            }
+            return out;
+        }
+    });
+    /* lm-loader bootstrap (end) */
+    var me = L.self(/\/ogario\.v4\.js(?:[?#]|$)/i, 'https://www.legendmod.ml/LMexpress/engine/ogario.v4.js');
+    /* lm-required-failure:begin */
+    function markRequiredFailure(path: string, checkOnly?: boolean): boolean {
+        var curBoot = window.LM && window.LM.boot, bs = window._lmBootStatus;
+        if (checkOnly && !(curBoot && (curBoot.requiredFailed || curBoot.initState === 'failed')) &&
+            !(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0))) return false;
+        var LM: LmModules = window.LM = window.LM || {};
+        var boot: LmBoot = LM.boot = LM.boot || {};
+        if (path && !boot.requiredFailed) boot.requiredFailed = path;
+        boot.initState = 'failed';
+        if (!boot.initError) boot.initError = path ? ('Required module failed to load: ' + path) : ('Page boot failure: ' + ((bs && (bs.reason || bs.stage)) || 'failed'));
+        if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
+        return true;
+    }
+    /* lm-required-failure:end */
+    /* A compatibility-loader invocation owns one ordered batch until its tags settle. */
+    if (L.coreBatchPending) return;
+    L.coreBatchPending = true;
+    var remaining = 0;
+    function watchCore(tag: HTMLScriptElement | undefined, flag: string, path: string): void {
+        if (!tag || typeof tag.addEventListener !== 'function') return;
+        var settled = false;
+        remaining++;
+        function done() {
+            if (settled) return;
+            settled = true;
+            if (typeof tag!.removeEventListener === 'function') {
+                tag!.removeEventListener('load', done);
+                tag!.removeEventListener('error', done);
+            }
+            if (!window[flag]) {
+                window._lmEngineBootReady = false;
+                markRequiredFailure(path);
+            }
+            if (--remaining === 0) {
+                L.coreBatchPending = false;
+                if (markRequiredFailure('', true)) window._lmEngineBootReady = false;
+            }
+        }
+        tag.addEventListener('load', done);
+        tag.addEventListener('error', done);
+    }
+    /* The existing skin resolver has a degraded-mode fallback in runtime-globals.js. */
+    try { L.add(me.dir, window.LMSkinResolver ? [] : ['skinresolver.js'], me.ver); }
+    catch (e) { console.warn('[LM] Optional skin resolver scheduling failed:', e); }
+    try {
+        /* entries are [flag, path] */
+        var added = L.add(me.dir + 'core/', MODULES.map(function (m): [string, string] { return [m[1], m[0]]; }), me.ver);
+        MODULES.forEach(function (m) { watchCore(added[m[1]], m[0], 'core/' + m[1]); });
+    } catch (e) {
+        /* A partially appended batch cannot safely be replayed. */
+        window._lmEngineBootReady = false;
+        markRequiredFailure('engine/ogario.v4.js');
+        console.error('[LM] Core batch scheduling failed:', e);
+    }
+    if (!remaining) L.coreBatchPending = false;
+})();

@@ -353,27 +353,33 @@ function emitArtifact(row, source, code) {
     return a + marker + code.slice(b.length);
 }
 
-// The loader generator is a pure composer for these two native outputs.
-// All other loader-core outputs still have their original final writer.
+// The loader generator composes marked regions. The classic emitter is their only
+// final writer when the complete native ownership group is registered.
 const CORE_COMPOSED_OUTPUTS = [
     'LMexpress/engine/core/loader/feature-loaders.js',
-    'LMexpress/engine/ogario.v4.master.js'
+    'LMexpress/engine/ogario.v4.master.js',
+    'LMexpress/LMexpress.js',
+    'LMexpress/engine/ogario.v4.js',
+    'LMexpress/LMexpress.sniff.js',
+    'LMexpress/LMexpress.sniff2.js',
+    'LMexpress/LMexpress.sniff3.js',
+    'LMexpress/legend.sniff2.js',
+    'LMexpress/lm_extended_ui.js'
 ];
 function composeCoreLoaderArtifacts(ts, rows, products) {
     const selected = rows.filter(row => CORE_COMPOSED_OUTPUTS.includes(row.output));
     if (!selected.length) return products;
-    if (selected.length !== CORE_COMPOSED_OUTPUTS.length)
-        throw new Error('Core loaders must be registered together');
+    const selectedOutputs = new Set(selected.map(row => row.output));
     const loader = require('../loader/build.js');
     if (typeof loader.nativeCoreOutputs !== 'function' || typeof loader.buildCore !== 'function')
         throw new Error('Install the single-writer loader generator before registering native core loaders');
     const read = artifactReader(ROOT, products);
     const owned = loader.nativeCoreOutputs(read);
-    if (owned.length !== CORE_COMPOSED_OUTPUTS.length || !CORE_COMPOSED_OUTPUTS.every(p => owned.includes(p)))
+    if (owned.length !== selectedOutputs.size || !owned.every(p => selectedOutputs.has(p)))
         throw new Error('Core-loader manifest ownership disagrees with compiler products');
     const composed = loader.buildCore(read);
     return products.map(product => {
-        if (!CORE_COMPOSED_OUTPUTS.includes(product.output)) return product;
+        if (!selectedOutputs.has(product.output)) return product;
         const final = composed[product.output];
         if (typeof final !== 'string') throw new Error('Missing composed product: ' + product.output);
         // No runtime change may be hidden by replacing a marked region. In particular,

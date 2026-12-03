@@ -68,19 +68,20 @@
     ];
     /* lm-required-core:end */
     /* lm-required-failure:begin */
-    /** @param {string} path @param {boolean} [checkOnly] @returns {boolean} */
     function markRequiredFailure(path, checkOnly) {
         var curBoot = window.LM && window.LM.boot, bs = window._lmBootStatus;
         if (checkOnly && !(curBoot && (curBoot.requiredFailed || curBoot.initState === 'failed')) &&
-            !(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0))) return false;
-        /** @type {LmModules} */
+            !(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0)))
+            return false;
         var LM = window.LM = window.LM || {};
-        /** @type {LmBoot} */
         var boot = LM.boot = LM.boot || {};
-        if (path && !boot.requiredFailed) boot.requiredFailed = path;
+        if (path && !boot.requiredFailed)
+            boot.requiredFailed = path;
         boot.initState = 'failed';
-        if (!boot.initError) boot.initError = path ? ('Required module failed to load: ' + path) : ('Page boot failure: ' + ((bs && (bs.reason || bs.stage)) || 'failed'));
-        if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
+        if (!boot.initError)
+            boot.initError = path ? ('Required module failed to load: ' + path) : ('Page boot failure: ' + ((bs && (bs.reason || bs.stage)) || 'failed'));
+        if (window.init && window.init._lmStub)
+            window.init._lmStubFailed = true;
         return true;
     }
     /* lm-required-failure:end */

@@ -19,7 +19,16 @@ const CORE_OWNER = 'LMexpress/engine/core/loader/feature-loaders.js';
 // Paired migration only: each complete artifact has exactly one final writer.
 type LoaderReader = (rel: string) => string;
 const CORE_MASTER = 'LMexpress/engine/ogario.v4.master.js';
-const CORE_NATIVE_OUTPUTS = [CORE_OWNER, CORE_MASTER];
+const CORE_MAIN = 'LMexpress/LMexpress.js';
+const CORE_ENGINE = 'LMexpress/engine/ogario.v4.js';
+const CORE_PUBLIC_ADAPTERS = [
+    'LMexpress/LMexpress.sniff.js',
+    'LMexpress/LMexpress.sniff2.js',
+    'LMexpress/LMexpress.sniff3.js',
+    'LMexpress/legend.sniff2.js',
+    'LMexpress/lm_extended_ui.js'
+];
+const CORE_NATIVE_OUTPUTS = [CORE_OWNER, CORE_MASTER, CORE_MAIN, CORE_ENGINE, ...CORE_PUBLIC_ADAPTERS];
 function readRepo(rel: string): string {
     return fs.readFileSync(path.join(root, rel), 'utf8');
 }
@@ -36,8 +45,15 @@ function nativeCoreOutputs(read: LoaderReader = readRepo): string[] {
             throw new Error('Invalid or duplicate core-loader TypeScript source: ' + row.output);
         active.add(row.output);
     }
-    if (active.size && active.size !== CORE_NATIVE_OUTPUTS.length)
-        throw new Error('Core loaders must migrate together: feature-loaders and master');
+    const existing = Number(active.has(CORE_OWNER)) + Number(active.has(CORE_MASTER));
+    const bootloaders = Number(active.has(CORE_MAIN)) + Number(active.has(CORE_ENGINE));
+    const adapters = CORE_PUBLIC_ADAPTERS.filter(rel => active.has(rel)).length;
+    if (existing === 1 || bootloaders === 1)
+        throw new Error('Core loaders must migrate together within each pair');
+    if (bootloaders && existing !== 2)
+        throw new Error('Native compatibility bootloaders require the native feature/master pair');
+    if (adapters && (adapters !== CORE_PUBLIC_ADAPTERS.length || existing !== 2 || bootloaders !== 2))
+        throw new Error('Public adapters must migrate together after both native loader pairs');
     return CORE_NATIVE_OUTPUTS.filter(rel => active.has(rel));
 }
 
@@ -150,8 +166,8 @@ function run(check: boolean): string[] { return apply(build(), check); }
 function runCore(check: boolean): string[] {
     const native = nativeCoreOutputs();
     const products = buildCore();
-    // Check-only still covers all nine artifacts. Once native, the classic emitter
-    // owns the two full artifacts; this command must never patch them in place.
+    // Compare every artifact. The classic emitter is the only writer of native
+    // artifacts; this command never patches those in place.
     if (check || !native.length) return apply(products, check);
     const stale = native.filter(rel => norm(readRepo(rel)) !== products[rel]);
     if (stale.length)

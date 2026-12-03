@@ -1,0 +1,187 @@
+/* Legend Express v1.96 by Jimboy3100 (email:jimboy3100@hotmail.com)
+ *
+ * Thin bootloader for LMexpress/modules/.
+ * Preserves synchronous window.init(modVersion, loaderName) contract required by
+ * LMexpress.user.js, extension/content.js, and play.html.
+ *
+ * - On LMexpress.html, all modules are already loaded before this script; it runs
+ *   LM.boot.runImmediateStartup() immediately.
+ * - On play.html (no static module <script> tags), it synchronously exposes a queueing
+ *   window.init(), loads the domain modules in strict dependency order (async = false),
+ *   and boot/init.js completes startup + drains any queued init() call.
+ */
+(function () {
+    'use strict';
+
+    var MODULES: (string | [string, string?])[] = [
+        'utils/_namespace.js',
+        'utils/html-escape.js',
+        'utils/clipboard.js',
+        'utils/css-color.js',
+        'utils/object.js',
+        'utils/inject.js',
+        'auth/auth.js',
+        'i18n/i18n-bridge.js',
+        'i18n/chat-translation.js',
+        'boot/premium.js',
+        'boot/boot-state.js',
+        'boot/version.js',
+        'skins/skin-utils.js',
+        'theme/hud-bg.js',
+        'theme/theme-data.js',
+        'theme/theme-sync.js',
+        'theme/ui-kit.js',
+        'theme/modal-chrome.js',
+        'dyinglight/dyinglight.js',
+        'ui/menu.js',
+        'ui/panel-toggles.js',
+        'ui/leaderboard-skins.js',
+        'ui/skin-changer.js',
+        'ui/button-hover.js',
+        'ui/promo.js',
+        'ui/effects.js',
+        'ui/copy-tools.js',
+        'chat/chat-media.js',
+        'chat/chat-panel-toggles.js',
+        'chat/chat-commands.js',
+        'chat/chat-emphasis.js',
+        'chat/chat-embeds.js',
+        'server/snez-api.js',
+        'server/snez-relay.js',
+        'server/server-search.js',
+        'server/auto-join.js',
+        'server/agar-versions.js',
+        'ui/hud-logs.js',
+        'settings/settings-io.js',
+        'settings/settings-ui.js',
+        'settings/cloud-settings.js',
+        'admin/ban-system.js',
+        'admin/admin.js',
+        'shop/shop-loader.js',
+        'boot/dom-setup.js',
+        'boot/event-bindings.js',
+        'boot/init.js'
+    ];
+
+    if (window._lmBootInitLoaded && window.LM && window.LM.boot && typeof window.LM.boot.runImmediateStartup === 'function') {
+        window.LM.boot.runImmediateStartup();
+        return;
+    }
+
+    if (window._lmExpressBooting || markRequiredFailure('', true)) return;
+    window._lmExpressBooting = true;
+    window._lmBootLoaderQueued = true;
+
+    if (typeof window.init !== 'function') {
+        window.init = function (modVersion: string, loaderName?: string) {
+            window._lmPendingInitArgs = [modVersion, loaderName];
+        };
+        /* a stand-in until modules/boot/init.js replaces it: the loaders' init call (developers/loader/shared.js
+         * lmxAddInitCall) reports the mod started only once the real init is there, missing when that file failed */
+        window.init._lmStub = true;
+    }
+
+    /* lm-loader bootstrap (begin): the same block in every public loader (LMexpress.js,
+     * LMexpress.sniff*.js, legend.sniff2.js, lm_extended_ui.js, engine/ogario.v4.js) and in
+     * engine/core/loader/feature-loaders.js. Each of them can be the first Legend Mod file a page,
+     * userscript or extension loads, so none can wait for a shared file: the first one to run
+     * installs window._lmLoader, the others use it. developers/tests/loader-contract.js keeps
+     * the copies identical. */
+    var L = window._lmLoader || (window._lmLoader = {
+        /* folder and ?query (none: ?v=OgVer) of the running loader: document.currentScript when
+         * its file name matches re, else the last <script> that does, else dflt */
+        self: function (re, dflt) {
+            var src = dflt, cs = document.currentScript, all = document.scripts || [], i = all.length, u;
+            if (cs && 'src' in cs && re.test(cs.src || ''))
+                src = cs.src;
+            else
+                while (i--)
+                    if (re.test(all[i].src || '')) {
+                        src = all[i].src;
+                        break;
+                    }
+            try {
+                u = new URL(src, location.href);
+            }
+            catch (e) {
+                u = new URL(dflt);
+            }
+            return { dir: u.origin + u.pathname.replace(/[^/]*$/, ''), ver: u.search || (window.OgVer ? '?v=' + encodeURIComponent(String(window.OgVer)) : '') };
+        },
+        /* one <script>; ordered ones (async = false) run in the order they were added */
+        script: function (src, ordered, onload, onerror) {
+            var s = document.createElement('script');
+            s.charset = 'utf-8';
+            s.async = !ordered;
+            s.onload = onload || null;
+            s.onerror = onerror || null;
+            s.src = src;
+            (document.head || document.documentElement).appendChild(s);
+            return s;
+        },
+        /* ordered scripts base + path + ver for each path or [path, flag] (skipped while
+         * window[flag] is set); returns the added ones by path */
+        add: function (base, list, ver) {
+            var out: Record<string, HTMLScriptElement> = {};
+            for (var i = 0; i < list.length; i++) {
+                var item = list[i], p = typeof item === 'string' ? item : item[0], f = typeof item === 'string' ? '' : item[1];
+                if (!(f && window[f]))
+                    out[p] = this.script(base + p + ver, true);
+            }
+            return out;
+        }
+    });
+    /* lm-loader bootstrap (end) */
+    var me = L.self(/\/LMexpress\.js(?:[?#]|$)/i, 'https://www.legendmod.ml/LMexpress/LMexpress.js');
+    var OPTIONAL_MODULES: Record<string, true | undefined> = {
+        'dyinglight/dyinglight.js': true,
+        'ui/promo.js': true,
+        'ui/effects.js': true
+    };
+    /* lm-required-failure:begin */
+    function markRequiredFailure(path: string, checkOnly?: boolean): boolean {
+        var curBoot = window.LM && window.LM.boot, bs = window._lmBootStatus;
+        if (checkOnly && !(curBoot && (curBoot.requiredFailed || curBoot.initState === 'failed')) &&
+            !(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0))) return false;
+        var LM: LmModules = window.LM = window.LM || {};
+        var boot: LmBoot = LM.boot = LM.boot || {};
+        if (path && !boot.requiredFailed) boot.requiredFailed = path;
+        boot.initState = 'failed';
+        if (!boot.initError) boot.initError = path ? ('Required module failed to load: ' + path) : ('Page boot failure: ' + ((bs && (bs.reason || bs.stage)) || 'failed'));
+        if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
+        return true;
+    }
+    /* lm-required-failure:end */
+    var added: Record<string, HTMLScriptElement>;
+    try { added = L.add(me.dir + 'modules/', MODULES, me.ver); }
+    catch (e) {
+        markRequiredFailure('LMexpress.js');
+        console.error('[LM] Application batch scheduling failed:', e);
+        return;
+    }
+    MODULES.forEach(function (entry) {
+        var path = typeof entry === 'string' ? entry : entry[0];
+        if (OPTIONAL_MODULES[path]) return;
+        var tag = added[path];
+        if (!tag || typeof tag.addEventListener !== 'function') return;
+        var cleanup = function () {
+            if (typeof tag.removeEventListener === 'function') {
+                tag.removeEventListener('load', onLoad);
+                tag.removeEventListener('error', onError);
+            }
+        };
+        var onLoad = function () {
+            cleanup();
+            /* These synchronous exports are mandatory; a load event alone is not registration. */
+            var boot = window.LM && window.LM.boot;
+            if ((path === 'boot/dom-setup.js' && (!boot || typeof boot.buildDom !== 'function')) ||
+                (path === 'boot/event-bindings.js' && (!boot || typeof boot.bindEvents !== 'function')) ||
+                (path === 'boot/init.js' && (!boot || typeof boot.init !== 'function' || window.init !== boot.init || typeof boot.runImmediateStartup !== 'function'))) {
+                markRequiredFailure(path);
+            }
+        };
+        var onError = function () { cleanup(); markRequiredFailure(path); };
+        tag.addEventListener('load', onLoad);
+        tag.addEventListener('error', onError);
+    });
+})();

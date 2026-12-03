@@ -53,32 +53,6 @@
       "fix": "change developers/loader/shared.js (the region between the lmx-shared markers) and run: node developers/loader-build.js"
     },
     {
-      "id": "loader-core",
-      "outputs": [
-        "LMexpress/LMexpress.js",
-        "LMexpress/LMexpress.sniff.js",
-        "LMexpress/LMexpress.sniff2.js",
-        "LMexpress/LMexpress.sniff3.js",
-        "LMexpress/legend.sniff2.js",
-        "LMexpress/lm_extended_ui.js",
-        "LMexpress/engine/ogario.v4.js"
-      ],
-      "inputs": [
-        "developers/loader/**",
-        "developers/typescript.sources.json",
-        "LMexpress/engine/core/**",
-        "LMexpress/engine/core/loader/feature-loaders.js",
-        "play.html",
-        "LMexpress/LMexpress.html"
-      ],
-      "check": [
-        "developers/loader/build.js",
-        "--core",
-        "--check"
-      ],
-      "fix": "edit developers/loader/shared.js or canonical .ts loader sources (feature-loaders.ts, ogario.v4.master.ts), LMexpress.js and ogario.v4.js; run node developers/tools/build-typescript.js --write and node developers/loader-build.js --core"
-    },
-    {
       "id": "skin-registry",
       "outputs": [
         "LMexpress/engine/skinregistry.js",
@@ -329,7 +303,14 @@
         "LMexpress/engine/autoplay.js",
         "LMexpress/engine/core/agar-config/agar-actions.js",
         "LMexpress/engine/core/loader/feature-loaders.js",
-        "LMexpress/engine/ogario.v4.master.js"
+        "LMexpress/engine/ogario.v4.master.js",
+        "LMexpress/LMexpress.js",
+        "LMexpress/engine/ogario.v4.js",
+        "LMexpress/LMexpress.sniff.js",
+        "LMexpress/LMexpress.sniff2.js",
+        "LMexpress/LMexpress.sniff3.js",
+        "LMexpress/legend.sniff2.js",
+        "LMexpress/lm_extended_ui.js"
       ],
       "inputs": [
         "LMexpress/engine/anti.ts",
@@ -565,7 +546,15 @@
         "LMexpress/engine/ogario.v4.js",
         "LMexpress/LMexpress.js",
         "play.html",
-        "LMexpress/LMexpress.html"
+        "LMexpress/LMexpress.html",
+        "LMexpress/LMexpress.ts",
+        "LMexpress/engine/ogario.v4.ts",
+        "LMexpress/LMexpress.sniff.ts",
+        "LMexpress/LMexpress.sniff2.ts",
+        "LMexpress/LMexpress.sniff3.ts",
+        "LMexpress/legend.sniff2.ts",
+        "LMexpress/lm_extended_ui.ts",
+        "LMexpress/engine/core/loader/feature-loaders.js"
       ],
       "check": [
         "developers/tools/build-typescript.js",
