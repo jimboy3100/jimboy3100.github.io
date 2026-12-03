@@ -80,6 +80,8 @@ const PROJECTS = Object.freeze([
             'mobilestatsping.ts', 'playgate.ts', 'replaywindow.ts',
             'spawnburst.ts', 'specialskins.ts', 'voicechat.ts',
             'x16sound.ts', 'zoomlevels.ts',
+            'cellcolors.ts', 'dlphones.ts', 'glbatch.ts',
+            'menuhudtaps.ts', 'skinbanks.ts', 'skinqueue.ts',
             'lib/bench-client.ts', 'lib/differential.ts', 'lib/fakedom.ts',
             'lib/host-helpers.ts', 'lib/i18n-env.ts', 'lib/jsscan.ts',
             'lib/lifecycle-cover.ts', 'lib/mbaction.ts', 'lib/mbplayers.ts',
