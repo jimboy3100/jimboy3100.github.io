@@ -4,7 +4,7 @@
     "module": "CommonJS",
     "moduleResolution": "Node",
     "lib": [
-      "ES2020"
+      "ES2022"
     ],
     "types": [
       "node"
@@ -33,6 +33,27 @@
     "i18n/build.ts",
     "i18n/add.ts",
     "i18n/todo.ts",
-    "i18n/merge.ts"
+    "i18n/merge.ts",
+    "i18n/convert.ts",
+    "i18n/html-extract.ts",
+    "i18n/scan.ts",
+    "bots-zip.ts",
+    "extension-zip.ts",
+    "knowledge-mcp.cts",
+    "tools/build-node-typescript.ts",
+    "tools/build-typescript.ts",
+    "tools/changelog-releases.ts",
+    "tools/concat_mod.ts",
+    "tools/gen-settings-types.ts",
+    "tools/typecheck.ts",
+    "tools/verify.ts",
+    "tools/knowledge/knowledge-mcp.cts",
+    "tools/packaging/bots-zip.ts",
+    "tools/packaging/extension-zip.ts",
+    "tools/site/editorial-news.ts",
+    "website/build-hotkey-knowledge.cts",
+    "website/build-public-icons.cts",
+    "website/build-public-versions.cts",
+    "website/build-setting-knowledge.cts"
   ]
 }

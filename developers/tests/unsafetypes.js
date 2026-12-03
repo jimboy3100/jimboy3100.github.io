@@ -91,7 +91,7 @@ for (const f of [...files].sort()) {
     if (d) directives.push(f + ': ' + d);
     const n = /\.d\.ts$/.test(f)
         ? ((c) => count(c, ANY) + count(c, FUNCTION))(noStrings(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')))
-        : jsdocTypes(src).reduce((a, t) => a + jsdocAny(t), 0) + (/\.ts$/.test(f) ? nativeAny(src, f) : 0);
+        : jsdocTypes(src).reduce((a, t) => a + jsdocAny(t), 0) + (/\.[cm]?ts$/.test(f) ? nativeAny(src, f) : 0);
     if (n) anyCounts[f] = n;
 }
 const total = Object.values(anyCounts).reduce((a, n) => a + n, 0);
