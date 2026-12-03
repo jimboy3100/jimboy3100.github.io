@@ -25,8 +25,10 @@ const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/');
 
 /* the files: tsconfig "files" and developers/types/*.d.ts */
 const files = new Set(JSON.parse(fs.readFileSync(CONFIG, 'utf8')).files.map((f) => rel(path.join(DEV, f))));
-const NODE_CONFIG = path.join(DEV, 'tsconfig.node.json');
-if (fs.existsSync(NODE_CONFIG)) for (const f of JSON.parse(fs.readFileSync(NODE_CONFIG, 'utf8')).files) files.add(rel(path.join(DEV, f)));
+for (const name of ['tsconfig.node.json', 'tsconfig.bots.json']) {
+    const cfg = path.join(DEV, name);
+    if (fs.existsSync(cfg)) for (const f of JSON.parse(fs.readFileSync(cfg, 'utf8')).files) files.add(rel(path.join(DEV, f)));
+}
 for (const f of fs.readdirSync(path.join(DEV, 'loader'))) if (/\.d\.ts$|\.ts$/.test(f)) files.add(rel(path.join(DEV, 'loader', f)));
 for (const f of fs.readdirSync(path.join(DEV, 'types'))) if (/\.d\.ts$/.test(f)) files.add(rel(path.join(DEV, 'types', f)));
 

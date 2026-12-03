@@ -337,7 +337,10 @@
         "LMexpress/addons/VidMod.user.js",
         "LMexpress/addons/Voicechat.user.js",
         "LMexpress/addons/expanding-land.user.js",
-        "LMexpress/addons/gamepad.user.js"
+        "LMexpress/addons/gamepad.user.js",
+        "LMexpress/standby-server.js",
+        "LMexpress/bots/botcore.js",
+        "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.js"
       ],
       "inputs": [
         "LMexpress/engine/anti.ts",
@@ -602,7 +605,11 @@
         "LMexpress/addons/VidMod.user.ts",
         "LMexpress/addons/Voicechat.user.ts",
         "LMexpress/addons/expanding-land.user.ts",
-        "LMexpress/addons/gamepad.user.ts"
+        "LMexpress/addons/gamepad.user.ts",
+        "LMexpress/vendor/fingerprintjs-3.4.1.min.js",
+        "LMexpress/standby-server.ts",
+        "LMexpress/bots/botcore.ts",
+        "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.ts"
       ],
       "check": [
         "developers/tools/build-typescript.js",
@@ -646,6 +653,47 @@
         "--check"
       ],
       "fix": "edit native Node generator sources, then run node developers/tools/build-node-typescript.js --write"
+    },
+    {
+      "id": "native-typescript-bots",
+      "outputs": [
+        "LMexpress/bots/agario-bots2/algorithm.js",
+        "LMexpress/bots/agario-bots2/buffers.js",
+        "LMexpress/bots/agario-bots2/entity.js",
+        "LMexpress/bots/agario-bots2/logger.js",
+        "LMexpress/bots/agario-bots2/process.js",
+        "LMexpress/bots/agario-bots2/reader.js",
+        "LMexpress/bots/agario-bots2/server-fast.js",
+        "LMexpress/bots/agario-bots2/server.js",
+        "LMexpress/bots/agario-bots2/update-check.js",
+        "LMexpress/bots/agario-bots2/writer.js"
+      ],
+      "inputs": [
+        "developers/types/node-bots.d.ts",
+        "developers/tsconfig.bots.json",
+        "developers/tsconfig.node.json",
+        "developers/package.json",
+        "developers/package-lock.json",
+        "developers/tools/build-node-typescript.js",
+        "developers/tools/build-typescript.js",
+        "developers/audit/inventory.js",
+        "developers/tests/fixtures/generated.json",
+        "LMexpress/bots/agario-bots2/algorithm.ts",
+        "LMexpress/bots/agario-bots2/buffers.ts",
+        "LMexpress/bots/agario-bots2/entity.ts",
+        "LMexpress/bots/agario-bots2/logger.ts",
+        "LMexpress/bots/agario-bots2/process.ts",
+        "LMexpress/bots/agario-bots2/reader.ts",
+        "LMexpress/bots/agario-bots2/server-fast.ts",
+        "LMexpress/bots/agario-bots2/server.ts",
+        "LMexpress/bots/agario-bots2/update-check.ts",
+        "LMexpress/bots/agario-bots2/writer.ts"
+      ],
+      "check": [
+        "developers/tools/build-node-typescript.js",
+        "--check"
+      ],
+      "fix": "edit native Node bot sources, then run node developers/tools/build-node-typescript.js --write"
     }
   ]
 }

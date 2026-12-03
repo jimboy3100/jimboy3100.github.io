@@ -744,7 +744,7 @@ for (const file of ['server.js', 'server-fast.js']) {
     check(file + ' does NOT have orbit logic', !src.includes('distToPlayer'));
     check(file + ' does NOT send bot positions (opcode 9)', !src.includes('writeUInt8(9, 0)') && !/sendToUser\(Buffer\.from\(\[9/.test(src));
     check(file + ' does NOT call process.exit', !code.includes('process.exit'));
-    check(file + ' starts only when run directly', src.includes('if (require.main === module) start()'));
+    check(file + ' starts only when run directly', /\bif\s*\(\s*require\.main\s*===\s*module\s*\)\s*start\s*\(\s*\)/.test(code));
 }
 
 // ---- agario-bots.zip (the README's download of the Node.js server): the current files, byte for byte ----

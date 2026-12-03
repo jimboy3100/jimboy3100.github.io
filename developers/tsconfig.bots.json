@@ -1,0 +1,43 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "lib": [
+      "ES2020"
+    ],
+    "typeRoots": [
+      "./node_modules/@types"
+    ],
+    "types": [
+      "node"
+    ],
+    "rootDir": "../LMexpress/bots/agario-bots2",
+    "outDir": "node_modules/.cache/lm-bots-emit",
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": false,
+    "allowJs": false,
+    "noEmitOnError": true,
+    "sourceMap": false,
+    "declaration": false,
+    "newLine": "lf",
+    "forceConsistentCasingInFileNames": true
+  },
+  "files": [
+    "types/node-bots.d.ts",
+    "../LMexpress/bots/agario-bots2/algorithm.ts",
+    "../LMexpress/bots/agario-bots2/buffers.ts",
+    "../LMexpress/bots/agario-bots2/entity.ts",
+    "../LMexpress/bots/agario-bots2/logger.ts",
+    "../LMexpress/bots/agario-bots2/process.ts",
+    "../LMexpress/bots/agario-bots2/reader.ts",
+    "../LMexpress/bots/agario-bots2/server-fast.ts",
+    "../LMexpress/bots/agario-bots2/server.ts",
+    "../LMexpress/bots/agario-bots2/update-check.ts",
+    "../LMexpress/bots/agario-bots2/writer.ts"
+  ]
+}

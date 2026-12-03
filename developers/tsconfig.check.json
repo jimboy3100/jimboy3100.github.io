@@ -262,6 +262,9 @@
     "../LMexpress/addons/VidMod.user.ts",
     "../LMexpress/addons/Voicechat.user.ts",
     "../LMexpress/addons/expanding-land.user.ts",
-    "../LMexpress/addons/gamepad.user.ts"
+    "../LMexpress/addons/gamepad.user.ts",
+    "../LMexpress/standby-server.ts",
+    "../LMexpress/bots/botcore.ts",
+    "../LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.ts"
   ]
 }

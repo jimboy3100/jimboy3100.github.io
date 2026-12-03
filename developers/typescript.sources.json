@@ -956,6 +956,18 @@
     {
       "source": "LMexpress/addons/gamepad.user.ts",
       "output": "LMexpress/addons/gamepad.user.js"
+    },
+    {
+      "source": "LMexpress/standby-server.ts",
+      "output": "LMexpress/standby-server.js"
+    },
+    {
+      "source": "LMexpress/bots/botcore.ts",
+      "output": "LMexpress/bots/botcore.js"
+    },
+    {
+      "source": "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.ts",
+      "output": "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.js"
     }
   ]
 }

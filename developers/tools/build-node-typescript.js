@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// Node developer scripts only. Browser classic-script emission remains unchanged.
+// Node CommonJS scripts (developer tooling and Node bot server scripts).
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -8,28 +8,54 @@ const crypto = require('node:crypto');
 const classic = require('./build-typescript.js');
 const DEV = path.resolve(__dirname, '..');
 const ROOT = path.resolve(DEV, '..');
-const CONFIG = path.join(DEV, 'tsconfig.node.json');
-const SOURCES = Object.freeze([
-    'loader/build.ts', 'loader-build.ts', 'i18n/lib.ts',
-    'i18n/extension.ts', 'skins/build-registry.ts',
-    'i18n/build.ts', 'i18n/add.ts', 'i18n/todo.ts', 'i18n/merge.ts'
-]);
-const OUTPUTS = SOURCES.map(rel => 'developers/' + rel.replace(/\.ts$/, '.js'));
-const OWNER = 'native-typescript-node';
-const CACHE = path.join(DEV, 'node_modules/.cache/lm-node-emit');
 const slash = p => p.replace(/\\/g, '/');
+
+const PROJECTS = Object.freeze([
+    {
+        owner: 'native-typescript-node',
+        config: path.join(DEV, 'tsconfig.node.json'),
+        baseDir: DEV,
+        cacheDir: path.join(DEV, 'node_modules/.cache/lm-node-emit'),
+        outPrefix: 'developers/',
+        sources: Object.freeze([
+            'loader/build.ts', 'loader-build.ts', 'i18n/lib.ts',
+            'i18n/extension.ts', 'skins/build-registry.ts',
+            'i18n/build.ts', 'i18n/add.ts', 'i18n/todo.ts', 'i18n/merge.ts'
+        ]),
+        extraTracked: Object.freeze([])
+    },
+    {
+        owner: 'native-typescript-bots',
+        config: path.join(DEV, 'tsconfig.bots.json'),
+        baseDir: path.join(ROOT, 'LMexpress/bots/agario-bots2'),
+        cacheDir: path.join(DEV, 'node_modules/.cache/lm-bots-emit'),
+        outPrefix: 'LMexpress/bots/agario-bots2/',
+        sources: Object.freeze([
+            'algorithm.ts', 'buffers.ts', 'entity.ts', 'logger.ts',
+            'process.ts', 'reader.ts', 'server-fast.ts', 'server.ts',
+            'update-check.ts', 'writer.ts'
+        ]),
+        extraTracked: Object.freeze(['types/node-bots.d.ts', 'tsconfig.bots.json'])
+    }
+]);
+const SOURCES = PROJECTS[0].sources;
+const OUTPUTS = SOURCES.map(rel => 'developers/' + rel.replace(/\.ts$/, '.js'));
 
 function sameSet(a, b) {
     return a.length === b.length && new Set(a).size === a.length &&
         new Set(b).size === b.length && a.every(x => b.includes(x));
 }
-function validateConfig(ts, parsed) {
+function projectOutputs(proj) {
+    return proj.sources.map(rel => proj.outPrefix + rel.replace(/\.ts$/, '.js'));
+}
+function validateConfig(ts, parsed, proj = PROJECTS[0]) {
     const o = parsed.options;
-    if (!sameSet(parsed.fileNames.map(p => slash(path.relative(DEV, p))), SOURCES))
+    const compiled = parsed.fileNames.filter(p => !/\.d\.ts$/.test(p));
+    if (!sameSet(compiled.map(p => slash(path.relative(proj.baseDir, p))), proj.sources))
         throw new Error('Node source inventory differs from reviewed generator scope');
     if (o.target !== ts.ScriptTarget.ES2020 || o.module !== ts.ModuleKind.CommonJS ||
         o.moduleResolution !== ts.ModuleResolutionKind.Node10 ||
-        path.resolve(o.rootDir || '') !== DEV || path.resolve(o.outDir || '') !== CACHE ||
+        path.resolve(o.rootDir || '') !== proj.baseDir || path.resolve(o.outDir || '') !== proj.cacheDir ||
         !o.strict || !o.exactOptionalPropertyTypes || !o.noImplicitReturns ||
         !o.noImplicitOverride || !o.noFallthroughCasesInSwitch ||
         o.skipLibCheck !== false || o.allowJs !== false || !o.noEmitOnError ||
@@ -46,18 +72,19 @@ function validateConfig(ts, parsed) {
     if (parsed.projectReferences && parsed.projectReferences.length)
         throw new Error('Node generator project must not reference another project');
 }
-function validateOwners(fixture, globMatcher) {
-    const owners = fixture.generators.filter(g => g.id === OWNER);
-    if (owners.length !== 1 || !sameSet(owners[0].outputs, OUTPUTS))
+function validateOwners(fixture, globMatcher, proj = PROJECTS[0]) {
+    const outputs = projectOutputs(proj);
+    const owners = fixture.generators.filter(g => g.id === proj.owner);
+    if (owners.length !== 1 || !sameSet(owners[0].outputs, outputs))
         throw new Error('Node generator output ownership missing or inconsistent');
-    for (const source of SOURCES) {
-        if (!owners[0].inputs.includes('developers/' + source))
+    for (const source of proj.sources) {
+        if (!owners[0].inputs.includes(proj.outPrefix + source))
             throw new Error('Missing Node generator input: ' + source);
     }
     for (const other of fixture.generators) {
         if (other === owners[0]) continue;
         const matches = globMatcher(other.outputs);
-        for (const out of OUTPUTS)
+        for (const out of outputs)
             if (matches(out)) throw new Error('Conflicting output owner: ' + out + ' / ' + other.id);
     }
 }
@@ -80,7 +107,8 @@ function marker(source, code) {
     const shebang = /^#![^\r\n]*\n/.exec(code);
     return shebang ? shebang[0] + line + code.slice(shebang[0].length) : line + code;
 }
-function build(ts) {
+function buildProject(ts, proj) {
+    const outputs = projectOutputs(proj);
     const before = new Map();
     function observe(file) {
         const p = path.resolve(file), value = hash(p);
@@ -96,15 +124,15 @@ function build(ts) {
     };
     for (const rel of ['tsconfig.node.json', 'package.json', 'package-lock.json',
         'tools/build-node-typescript.js', 'tools/build-typescript.js',
-        'audit/inventory.js', 'tests/fixtures/generated.json']) observe(path.join(DEV, rel));
-    for (const rel of SOURCES) {
-        const src = path.join(DEV, rel), out = src.replace(/\.ts$/, '.js');
+        'audit/inventory.js', 'tests/fixtures/generated.json', ...proj.extraTracked]) observe(path.join(DEV, rel));
+    for (const rel of proj.sources) {
+        const src = path.join(proj.baseDir, rel), out = src.replace(/\.ts$/, '.js');
         ensurePath(src); ensurePath(out); observe(src); observe(out);
     }
     // Both the compiler's configuration reads and actual program reads are tracked.
-    const raw = ts.readConfigFile(CONFIG, read);
+    const raw = ts.readConfigFile(proj.config, read);
     if (raw.error) throw new Error(ts.flattenDiagnosticMessageText(raw.error.messageText, '\n'));
-    const parsed = ts.parseJsonConfigFileContent(raw.config, { ...ts.sys, readFile: read }, DEV, undefined, CONFIG);
+    const parsed = ts.parseJsonConfigFileContent(raw.config, { ...ts.sys, readFile: read }, DEV, undefined, proj.config);
     function fail(diagnostics) {
         const errors = diagnostics.filter(d => d.category === ts.DiagnosticCategory.Error);
         if (errors.length) throw new Error(ts.formatDiagnosticsWithColorAndContext(errors, {
@@ -112,9 +140,9 @@ function build(ts) {
         }));
     }
     fail(parsed.errors);
-    validateConfig(ts, parsed);
+    validateConfig(ts, parsed, proj);
     const fixture = JSON.parse(read(path.join(DEV, 'tests/fixtures/generated.json')));
-    validateOwners(fixture, require('../audit/inventory').globMatcher);
+    validateOwners(fixture, require('../audit/inventory').globMatcher, proj);
     const host = ts.createCompilerHost(parsed.options);
     host.readFile = read;
     const program = ts.createProgram(parsed.fileNames, parsed.options, host);
@@ -128,27 +156,37 @@ function build(ts) {
             if (typeof actual !== 'string' || actual.replace(/^\uFEFF/, '') !== sf.text)
                 throw new Error('Compiler input changed: ' + sf.fileName);
         }
-        if (!sf.isDeclarationFile && !SOURCES.includes(slash(path.relative(DEV, sf.fileName))))
+        if (!sf.isDeclarationFile && !proj.sources.includes(slash(path.relative(proj.baseDir, sf.fileName))))
             throw new Error('Unexpected non-declaration compiler input: ' + sf.fileName);
     }
     const products = new Map();
     const emitted = program.emit(undefined, (name, code, bom, _onError, sourceFiles) => {
         if (bom || !sourceFiles || sourceFiles.length !== 1)
             throw new Error('Unexpected Node emit shape: ' + name);
-        const rel = slash(path.relative(DEV, sourceFiles[0].fileName));
-        const source = 'developers/' + rel;
+        const rel = slash(path.relative(proj.baseDir, sourceFiles[0].fileName));
+        const source = proj.outPrefix + rel;
         const output = source.replace(/\.ts$/, '.js');
-        if (!SOURCES.includes(rel) || path.resolve(name) !== path.join(CACHE, rel.replace(/\.ts$/, '.js')) ||
-            !OUTPUTS.includes(output) || products.has(output))
+        if (!proj.sources.includes(rel) || path.resolve(name) !== path.join(proj.cacheDir, rel.replace(/\.ts$/, '.js')) ||
+            !outputs.includes(output) || products.has(output))
             throw new Error('Unexpected or duplicate Node output: ' + name);
         const bytes = marker(source, code);
         new vm.Script(bytes, { filename: output });
         products.set(output, { source, output, bytes });
     });
     fail(emitted.diagnostics);
-    if (emitted.emitSkipped || !sameSet([...products.keys()], OUTPUTS))
+    if (emitted.emitSkipped || !sameSet([...products.keys()], outputs))
         throw new Error('Incomplete Node generator emission');
-    return { products: OUTPUTS.map(p => products.get(p)), before };
+    return { products: outputs.map(p => products.get(p)), before };
+}
+function build(ts) {
+    const products = [];
+    const before = new Map();
+    for (const proj of PROJECTS) {
+        const res = buildProject(ts, proj);
+        products.push(...res.products);
+        for (const [k, v] of res.before) before.set(k, v);
+    }
+    return { products, before };
 }
 function main(argv) {
     if (argv.length !== 1 || !['--check', '--write'].includes(argv[0]))
@@ -165,9 +203,9 @@ function main(argv) {
         });
         if (stale.length) throw new Error('Stale Node outputs: ' + stale.map(p => p.output).join(', '));
     }
-    console.log('Node TypeScript ' + argv[0] + ' ok: ' + products.length + ' CommonJS generator scripts');
+    console.log('Node TypeScript ' + argv[0] + ' ok: ' + products.length + ' CommonJS scripts');
 }
-module.exports = { build, validateConfig, validateOwners, sameSet, marker, SOURCES, OUTPUTS, main };
+module.exports = { PROJECTS, build, buildProject, validateConfig, validateOwners, sameSet, marker, SOURCES, OUTPUTS, main };
 if (require.main === module) {
     try { main(process.argv.slice(2)); }
     catch (e) { console.error(e.message); process.exitCode = 1; }
