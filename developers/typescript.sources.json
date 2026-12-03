@@ -976,6 +976,10 @@
     {
       "source": "developers/bench/pixi-mesh-page.ts",
       "output": "developers/bench/pixi-mesh-page.js"
+    },
+    {
+      "source": "developers/tests/lib/bench-scene.ts",
+      "output": "developers/tests/lib/bench-scene.js"
     }
   ]
 }

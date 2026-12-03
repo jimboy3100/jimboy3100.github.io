@@ -1,0 +1,39 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "lib": ["ES2022"],
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "rootDir": "tests",
+    "outDir": "node_modules/.cache/lm-tests-emit",
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": false,
+    "allowJs": false,
+    "noEmitOnError": true,
+    "newLine": "LF",
+    "types": ["node"]
+  },
+  "files": [
+    "tests/lib/bench-client.ts",
+    "tests/lib/differential.ts",
+    "tests/lib/fakedom.ts",
+    "tests/lib/host-helpers.ts",
+    "tests/lib/i18n-env.ts",
+    "tests/lib/jsscan.ts",
+    "tests/lib/lifecycle-cover.ts",
+    "tests/lib/mbaction.ts",
+    "tests/lib/mbplayers.ts",
+    "tests/lib/nopresence.ts",
+    "tests/lib/offline.ts",
+    "tests/lib/senpa-world.ts",
+    "tests/lib/skinres-env.ts",
+    "tests/lib/source-ast.ts",
+    "tests/lib/source-paths.ts",
+    "tests/lib/testchrome.ts",
+    "tests/lib/vm-global.ts"
+  ]
+}

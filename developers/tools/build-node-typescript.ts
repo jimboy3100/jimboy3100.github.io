@@ -80,6 +80,23 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
             'update-check.ts', 'writer.ts'
         ]),
         extraTracked: Object.freeze(['types/node-bots.d.ts', 'tsconfig.bots.json'])
+    },
+    {
+        owner: 'native-typescript-tests',
+        config: path.join(DEV, 'tsconfig.tests.json'),
+        baseDir: path.join(DEV, 'tests'),
+        cacheDir: path.join(DEV, 'node_modules/.cache/lm-tests-emit'),
+        outPrefix: 'developers/tests/',
+        lib: Object.freeze(['lib.es2022.d.ts']),
+        sources: Object.freeze([
+            'lib/bench-client.ts', 'lib/differential.ts', 'lib/fakedom.ts',
+            'lib/host-helpers.ts', 'lib/i18n-env.ts', 'lib/jsscan.ts',
+            'lib/lifecycle-cover.ts', 'lib/mbaction.ts', 'lib/mbplayers.ts',
+            'lib/nopresence.ts', 'lib/offline.ts', 'lib/senpa-world.ts',
+            'lib/skinres-env.ts', 'lib/source-ast.ts', 'lib/source-paths.ts',
+            'lib/testchrome.ts', 'lib/vm-global.ts'
+        ]),
+        extraTracked: Object.freeze(['tsconfig.tests.json'])
     }
 ]);
 const SOURCES = PROJECTS[0].sources;

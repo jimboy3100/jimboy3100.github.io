@@ -1,0 +1,1325 @@
+/* Dense-world acceptance benchmark, in the page (window.LMBenchDense).
+ *
+ * Runs seeded synthetic worlds through the real client: the world is encoded as MultiOgar
+ * private-server packets (the layout ogario/modules/practice-sim.js uses) and fed to
+ * legendmod.handleMessage through a stand-in socket, as the Practice arena does. A second
+ * socket is a real multibox unit (spect.js Spect) on a stand-in socket, fed in the unit
+ * layout. Nothing is sent to any server. Camera position and zoom are fixed for every scene.
+ *
+ * From the browser console of the game page:
+ *   $.getScript('https://www.legendmod.ml/developers/tests/lib/bench-scene.js').then(function () {
+ *       LMBenchDense.runAll('quick').then(function (r) { console.log(LMBenchDense.summary(r)); });
+ *   });
+ * It leaves the current server like a replay or the Practice arena does.
+ * node developers/tests/bench.js drives the same code in headless Chrome (lib/bench-client.js).
+ * In Node (require) only the pure parts load: scenes, world, packets, statistics. */
+interface SceneInput {
+    bodies: number;
+    food: number;
+    sockets?: number;
+    jelly?: boolean;
+    labels?: boolean;
+    layout?: string;
+    sizeMul?: number;
+    seed?: number;
+    socketIds?: boolean;
+    bots?: number;
+    botSkins?: boolean;
+    name?: string;
+}
+interface SceneSpec {
+    name: string;
+    bodies: number;
+    food: number;
+    sockets: number;
+    jelly: boolean;
+    labels: boolean;
+    layout: string;
+    sizeMul: number;
+    seed: number;
+    socketIds: boolean;
+    bots: number;
+    botSkins: boolean;
+}
+interface SimOwn {
+    id: number;
+    x: number;
+    y: number;
+    r: number;
+    vx: number;
+    vy: number;
+    color: [number, number, number];
+    name: string;
+    unit: number;
+    skin?: null;
+    _new?: boolean;
+}
+interface SimBody {
+    id: number;
+    x: number;
+    y: number;
+    r: number;
+    vx: number;
+    vy: number;
+    virus: boolean;
+    color: number[];
+    name: string;
+    skin?: string | null;
+    pl?: number;
+    _new?: boolean;
+}
+interface SimFood {
+    id: number;
+    x: number;
+    y: number;
+    r: number;
+    color: number[];
+    _new?: boolean;
+}
+interface SimWorld {
+    spec: SceneSpec;
+    rnd: () => number;
+    tick: number;
+    nextId: number;
+    bodies: SimBody[];
+    food: SimFood[];
+    own: SimOwn[];
+    vw: number;
+    vh: number;
+    removedFood: number[];
+    addedFood: SimFood[];
+    removedBodies: number[];
+    players: number;
+    foodSpan?: [number, number];
+    box?: [number, number];
+    views?: number[][];
+    sent?: Set<number>[];
+    botAcc?: number;
+}
+interface DistStats {
+    n: number;
+    mean: number;
+    p50: number;
+    p95: number;
+    p99: number;
+    max: number;
+}
+interface ScopeTracker {
+    on: boolean;
+    names: readonly string[];
+    acc: Float64Array;
+    cnt: Float64Array;
+    lost: number;
+    b(id: string | number): number;
+    e(d: number): void;
+    reset(): void;
+    depth(): number;
+}
+interface FakeSocket {
+    readyState: number;
+    OPEN: number;
+    CONNECTING: number;
+    CLOSING: number;
+    CLOSED: number;
+    binaryType: string;
+    bufferedAmount: number;
+    url: string;
+    _lwIntegrity: boolean;
+    _lmBench: boolean;
+    onopen: (() => void) | null;
+    onmessage: ((ev: { data: ArrayBuffer }) => void) | null;
+    onclose: (() => void) | null;
+    onerror: (() => void) | null;
+    send(): void;
+    close(): void;
+}
+type LmGameMode = typeof window.legendmod.gameMode;
+type LmLegendMod = typeof window.legendmod;
+type LmDrawRender = DrawRender;
+type LmScope = Record<string, unknown>;
+type BenchUnit = Spect & { _lmBench?: boolean; _lmBenchCam?: ArrayBuffer; flushCellsData?(): void };
+type WrappedEntry = [Record<string, unknown>, string, (...args: unknown[]) => unknown, boolean, (...args: unknown[]) => unknown];
+interface PixiStateView {
+    gl?: WebGL2RenderingContext | null;
+    frames?: number;
+    canvas?: HTMLCanvasElement;
+    renderer?: { canvas?: HTMLCanvasElement };
+    extras?: { has(c: unknown): boolean };
+}
+interface BenchSession {
+    spec: SceneSpec;
+    errors: number;
+    acc: number;
+    last: number;
+    paused: boolean;
+    units: BenchUnit[];
+    frameRender: number;
+    frameRendered?: boolean;
+    packetIncl: number;
+    prepareAttempts?: number;
+    presentAttempts?: number;
+    presents?: number;
+    presentFailures?: number;
+    wrapped?: WrappedEntry[];
+    missing?: string[];
+    unCam?: () => void;
+    prevSettings?: Record<string, unknown>;
+    settings?: Record<string, unknown>;
+    prev: { ws: string | null; token: string; serverType: LmServerType | undefined; integrity: boolean; connectionIntegrity: boolean; gameMode: LmGameMode };
+    sc: ScopeTracker;
+    prevScope: LmScope | null | undefined;
+    random: () => number;
+    rec: { slot: number | null | undefined; live: boolean | undefined };
+    sock?: FakeSocket;
+    w: SimWorld;
+    prevFull?: boolean;
+    socketsRequested?: number;
+    socketsActual?: number;
+    timer?: ReturnType<typeof setInterval>;
+}
+interface BenchCountStats {
+    frames: number;
+    draws: number;
+    glCalls: number;
+    vertices: number;
+    instances: number;
+    uploadBytes: number;
+    bufferAllocBytes: number;
+    unknownUploadRanges: number;
+    unknownTexUploads: number;
+    copyTexPixels: number;
+    uploads: number;
+    uploadMs: number;
+    textRasters: number;
+    ctxCalls: number;
+    ctxDraws: number;
+    ctxArcs: number;
+    jellyCells: number;
+    pointsSubmitted: number;
+    pointsIndexed: number;
+    glFrames: number;
+    [k: string]: number;
+}
+interface BenchRunResult {
+    name: string;
+    spec: SceneSpec;
+    version: number;
+    backend: string;
+    gpu: string;
+    dpr: number;
+    canvas: [number, number];
+    scale: number;
+    settings: Record<string, unknown>;
+    sockets: { requested: number | undefined; actual: number | undefined };
+    frames: number;
+    secs: number;
+    fps: number;
+    ticksPerSec: number;
+    glShare: number;
+    whyCounts: Record<string, number> | null;
+    present: { prepareAttempts: number; presentAttempts: number; presents: number; presentFailures: number; zeroRenderFrames: number };
+    frameMs: DistStats;
+    renderMs: DistStats;
+    packetMsPerSec: number;
+    longTasks: { supported: boolean; count: number; ms: number; max: number; msPerSec: number };
+    stages: Record<string, { msPerFrame: number; calls: number }>;
+    stagesTotalMsPerFrame?: number;
+    counts: BenchCountStats;
+    world: { cells: number; food: number; foodMulti: number; removed: number; own: number; unitOwn: number; visibleCells?: number };
+    foodObs: { observations: number; main: number; multi: number; drawn: number; unique: number; extra: number };
+    heapMB: { before: number | null; after: number | null };
+    errors: number;
+    missingStages: string[] | undefined;
+}
+interface CaptureOut {
+    png: string;
+    w: number;
+    h: number;
+    layers: string[];
+    world?: ReturnType<() => { cells: number; food: number; foodMulti: number; removed: number; own: number; unitOwn: number; visibleCells?: number }>;
+    gl?: boolean;
+}
+interface BenchPureApi {
+    VERSION: number;
+    VIEW: { w: number; h: number; scale: number };
+    TICK_MS: number;
+    makeRng(seed: number): () => number;
+    scene(o: SceneInput): SceneSpec;
+    matrix(kind?: string): SceneSpec[];
+    createWorld(spec: SceneSpec): SimWorld;
+    step(w: SimWorld): void;
+    encodeUpdate(w: SimWorld, unit: number, fresh: boolean): ArrayBuffer;
+    encodeClear(): ArrayBuffer;
+    encodeBorder(): ArrayBuffer;
+    encodeAddOwn(id: number): ArrayBuffer;
+    sees(w: SimWorld, unit: number, c: { x: number; y: number }): boolean;
+    seenFood(w: SimWorld, sockets: number): number;
+    socketId(spec: SceneSpec | null | undefined, unit: number, id: number): number;
+    percentile(sorted: readonly number[], p: number): number;
+    dist(a: ArrayLike<number>): DistStats;
+    createScopes(clock: () => number, names: readonly string[]): ScopeTracker;
+    STAGES: readonly string[];
+    WRAPS: readonly (readonly [string, string, string])[];
+    calibrate(clock?: () => number): number;
+    bufferPayloadBytes(k: string, a: ArrayLike<unknown>): number | null;
+    rgba8TexturePayload(k: string, a: ArrayLike<unknown>): number | null;
+    detectBackend(dr: LmDrawRender | null | undefined): string;
+}
+interface BenchFullApi extends BenchPureApi {
+    calibrateGpu(): number;
+    run(spec: SceneInput, opts?: { warmMs?: number; measureMs?: number; countFrames?: number }): Promise<BenchRunResult>;
+    runAll(list?: string | SceneInput[], opts?: { warmMs?: number; measureMs?: number; countFrames?: number; onScene?: (r: BenchRunResult) => unknown }): Promise<BenchRunResult[]>;
+    capture(opts?: { ticks?: number; frames?: number; settleMs?: number }): Promise<CaptureOut>;
+    stop(): void;
+    diffImages(a: string, b: string): Promise<{ sizeDiffers?: boolean; max?: number; mean?: number; differing?: number; differingPct?: number; over8?: number }>;
+    summary(results: readonly BenchRunResult[]): string;
+    state(): { on: boolean; name?: string; tick?: number; errors?: number; units?: number };
+    pause(p?: boolean): void;
+}
+interface BenchWindowRoot {
+    LMBenchDense?: BenchFullApi;
+}
+
+(function (root: unknown) {
+    'use strict';
+    var VERSION = 3;
+
+    /* ------------------------------------------------------------------ */
+    /* Pure parts (also used by developers/tests/bench-dense.js in Node)   */
+    /* ------------------------------------------------------------------ */
+
+    function makeRng(seed: number): () => number {
+        var s = (seed >>> 0) || 1;
+        return function () {
+            s = (Math.imul(s, 48271) % 2147483647 + 2147483647) % 2147483647;
+            return (s - 1) / 2147483646;
+        };
+    }
+
+    var VIEW = { w: 1600, h: 900, scale: 0.4 };
+    var TICK_MS = 40;
+    var MAP_HALF = 7071;
+    var PALETTE = [[255, 64, 64], [64, 160, 255], [80, 220, 120], [255, 200, 40], [190, 90, 255], [255, 130, 40], [40, 220, 220], [240, 90, 170]];
+
+    function scene(o: SceneInput): SceneSpec {
+        var s: SceneSpec = {
+            name: '',
+            bodies: o.bodies | 0, food: o.food | 0, sockets: o.sockets || 1, jelly: o.jelly !== false, labels: o.labels !== false,
+            layout: o.layout || 'spread', sizeMul: o.sizeMul || 1, seed: o.seed || 4242,
+            socketIds: !!o.socketIds, bots: +(o.bots || 0) || 0, botSkins: o.botSkins !== false
+        };
+        s.name = o.name || ('b' + s.bodies + '-f' + s.food + '-s' + s.sockets + (s.jelly ? '' : '-nojelly') + (s.labels ? '' : '-nolabels') +
+            (s.layout !== 'spread' ? '-' + s.layout : '') + (s.sizeMul !== 1 ? '-x' + s.sizeMul : '') + (s.socketIds ? '-ids' : '') + (s.bots ? '-bots' + s.bots + (s.botSkins ? '' : '-noskins') : ''));
+        return s;
+    }
+    var BOT_SKINS = ('2ch,4chan,8ch,9gag,alan,alaska,argentina,asiatic,australia,austria,ayy-lmao,bait,bangladesh,bart,beavis,belarus,belgium,' +
+        'boris,bosnia,botswana,brazil,bread,brian,bulgaria,bush,byzantium,cambodia,canada,chile,china,cia,cobra,confederate,croatia,croco,cuba,' +
+        'denmark,doge,dollar,doraemon,earth,estonia,european-union,facebook,facepunch,finland,france,french-kingdom,german-empire,germany,greece,' +
+        'greyzilla,heisenberg,homer,hong-kong,horror,hungary,illuminati,imperial-japan,india,indiana,indonesia,iran,iraq,ireland,israel,italy,' +
+        'jamaica,japan,latvia,lithuania,luigi,luxembourg,mario,mars,mexico,nasa,netherlands,nigeria,ninja,north-korea,norway,pakistan,peru,' +
+        'poland,portugal,prussia,python,quebec,reddit,romania,scotland,slovakia,somalia,sonic,spain,superman,sweden,switzerland,thailand,' +
+        'vendetta,venezuela,watermelon,yoda,yugoslavia,zelda').split(',').map(function (n) { return 'https://www.legendmod.ml/agario/live/flags/' + n + '.png'; });
+
+    function matrix(kind?: string): SceneSpec[] {
+        var out: SceneSpec[] = [];
+        if (kind === 'bots') {
+            out.push(scene({ bodies: 150, food: 2000 }), scene({ bodies: 150, food: 2000, bots: 0.004, botSkins: false }),
+                scene({ bodies: 150, food: 2000, bots: 0.0001 }), scene({ bodies: 150, food: 2000, bots: 0.004 }));
+            return out;
+        }
+        if (kind === 'fullmap') {
+            out.push(scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 16, socketIds: true }),
+                scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 1, socketIds: true }));
+            return out;
+        }
+        if (kind === 'quick') {
+            out.push(scene({ bodies: 100, food: 2000 }), scene({ bodies: 1000, food: 10000 }), scene({ bodies: 1000, food: 10000, sockets: 2 }),
+                scene({ bodies: 500, food: 2000, layout: 'crowd' }), scene({ bodies: 1000, food: 10000, sockets: 3 }),
+                scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 16, socketIds: true }));
+            return out;
+        }
+        var B = [100, 500, 1000, 2000], F = [2000, 10000];
+        if (kind === 'full') {
+            B.forEach(function (b) {
+                F.forEach(function (f) {
+                    [1, 2].forEach(function (k) {
+                        [true, false].forEach(function (j) { [true, false].forEach(function (l) { out.push(scene({ bodies: b, food: f, sockets: k, jelly: j, labels: l })); }); });
+                    });
+                });
+            });
+        } else {
+            B.forEach(function (b) { F.forEach(function (f) { out.push(scene({ bodies: b, food: f })); }); });
+            out.push(scene({ bodies: 1000, food: 10000, jelly: false }), scene({ bodies: 1000, food: 10000, labels: false }),
+                scene({ bodies: 1000, food: 10000, jelly: false, labels: false }), scene({ bodies: 1000, food: 10000, sockets: 2 }),
+                scene({ bodies: 2000, food: 10000, sockets: 2 }));
+        }
+        out.push(scene({ bodies: 1000, food: 2000, layout: 'crowd' }), scene({ bodies: 1000, food: 2000, layout: 'crowd', jelly: false }),
+            scene({ bodies: 1500, food: 2000, sizeMul: 2.5 }), scene({ bodies: 2000, food: 10000, layout: 'wide' }));
+        return out;
+    }
+
+    function createWorld(spec: SceneSpec): SimWorld {
+        var rnd = makeRng(spec.seed + spec.bodies * 7 + spec.food * 3 + (spec.layout === 'crowd' ? 11 : 0));
+        var vw = VIEW.w / VIEW.scale, vh = VIEW.h / VIEW.scale;
+        var w: SimWorld = { spec: spec, rnd: rnd, tick: 0, nextId: 10, bodies: [], food: [], own: [], vw: vw, vh: vh, removedFood: [], addedFood: [], removedBodies: [], players: 0 };
+        w.own.push({ id: 1, x: 0, y: 0, r: 150, vx: 0, vy: 0, color: [0, 200, 255], name: 'Bench', unit: 0 });
+        if (spec.sockets > 1 && spec.layout !== 'fullmap') w.own.push({ id: 2, x: 700, y: 120, r: 130, vx: 0, vy: 0, color: [255, 120, 0], name: 'Unit', unit: 1 });
+        if (spec.sockets > 2 && spec.layout !== 'fullmap') w.own.push({ id: 3, x: -700, y: -120, r: 120, vx: 0, vy: 0, color: [160, 80, 255], name: 'Unit 2', unit: 2 });
+        var crowd = spec.layout === 'crowd', wide = spec.layout === 'wide', full = spec.layout === 'fullmap', span = wide ? 4 : 1.25;
+        var spanX = crowd ? 2600 : full ? 2 * MAP_HALF - 400 : vw * span, spanY = crowd ? 2000 : full ? 2 * MAP_HALF - 400 : vh * span;
+        function size(): number {
+            var r = rnd(), s: number;
+            if (r < 0.7) s = 32 + rnd() * 50; else if (r < 0.95) s = 82 + rnd() * 170; else s = 250 + rnd() * 450;
+            return Math.round(s * spec.sizeMul);
+        }
+        var made = 0, player = 0;
+        while (made < spec.bodies) {
+            var r = rnd();
+            if (r < 0.08) {
+                w.bodies.push({ id: w.nextId++, x: (rnd() - 0.5) * spanX, y: (rnd() - 0.5) * spanY, r: 100, vx: 0, vy: 0, virus: true, color: [51, 255, 51], name: '' });
+                made++;
+                continue;
+            }
+            player++;
+            var n = 1 + ((rnd() * 8) | 0), cx = (rnd() - 0.5) * spanX, cy = (rnd() - 0.5) * spanY;
+            if (!crowd && !full && rnd() < 0.06) cx = (rnd() < 0.5 ? -1 : 1) * (vw / 2 + 600 + rnd() * 1500);
+            var col = PALETTE[(rnd() * PALETTE.length) | 0], nick = spec.bots ? 'Bot ' + player : 'P' + player, vx = (rnd() - 0.5) * 16, vy = (rnd() - 0.5) * 16;
+            var skin = spec.bots && spec.botSkins ? BOT_SKINS[player % BOT_SKINS.length] : null;
+            var coincident = rnd() < 0.15, s0 = size();
+            for (var k = 0; k < n && made < spec.bodies; k++, made++) {
+                var s1 = coincident ? s0 : size();
+                var px = coincident ? cx : cx + (rnd() - 0.5) * 500, py = coincident ? cy : cy + (rnd() - 0.5) * 500;
+                w.bodies.push({ id: w.nextId++, x: Math.round(px), y: Math.round(py), r: s1, vx: vx, vy: vy, virus: false, color: col, name: nick, skin: skin, pl: player });
+            }
+        }
+        w.players = player;
+        var fx = full ? 2 * MAP_HALF - 40 : vw * (wide ? 4 : 1.5), fy = full ? 2 * MAP_HALF - 40 : vh * (wide ? 4 : 1.5);
+        for (var f = 0; f < spec.food; f++) w.food.push(newFood(w, fx, fy));
+        w.foodSpan = [fx, fy];
+        w.box = full ? [MAP_HALF - 2700, MAP_HALF - 2700] : [crowd ? 1400 : vw * (wide ? 2 : 0.7), crowd ? 1100 : vh * (wide ? 2 : 0.7)];
+        if (full) {
+            w.views = [[-vw * 0.6, -vh * 0.6, vw * 0.6, vh * 0.6]];
+            w.sent = [];
+            for (var q = 0; q < spec.sockets; q++) w.sent.push(new Set());
+        }
+        return w;
+    }
+    function newFood(w: SimWorld, fx: number, fy: number): SimFood {
+        var rnd = w.rnd;
+        return { id: w.nextId++, x: Math.round((rnd() - 0.5) * fx), y: Math.round((rnd() - 0.5) * fy), r: 10 + ((rnd() * 4) | 0), color: PALETTE[(rnd() * PALETTE.length) | 0] };
+    }
+    function step(w: SimWorld): void {
+        w.tick++;
+        var bx = w.box![0], by = w.box![1], i: number;
+        for (i = 0; i < w.bodies.length; i++) {
+            var b = w.bodies[i];
+            if (b.virus) continue;
+            b.x += b.vx; b.y += b.vy;
+            if (b.x > bx + 2500 || b.x < -bx - 2500) b.vx = -b.vx;
+            else if ((b.x > bx && b.vx > 0 && Math.abs(b.x) < bx + 200) || (b.x < -bx && b.vx < 0 && Math.abs(b.x) < bx + 200)) b.vx = -b.vx;
+            if ((b.y > by && b.vy > 0) || (b.y < -by && b.vy < 0)) b.vy = -b.vy;
+        }
+        var grow = Math.max(1, Math.round(w.bodies.length * 0.03));
+        for (i = 0; i < grow; i++) {
+            var g = w.bodies[(w.rnd() * w.bodies.length) | 0];
+            if (g && !g.virus) g.r = Math.max(32, g.r + (w.rnd() < 0.7 ? 1 + ((w.rnd() * 3) | 0) : -2));
+        }
+        w.removedFood.length = 0; w.addedFood.length = 0;
+        w.removedBodies.length = 0;
+        if (w.spec.bots) {
+            for (i = 0; i < w.bodies.length; i++) w.bodies[i]._new = false;
+            var deaths = w.spec.bots * w.players, pick: SimBody;
+            w.botAcc = (w.botAcc || 0) + deaths;
+            while (w.botAcc >= 1) {
+                w.botAcc--;
+                pick = w.bodies[(w.rnd() * w.bodies.length) | 0];
+                if (!pick || pick.virus) continue;
+                var dead = pick.pl, np = ++w.players, nx = (w.rnd() - 0.5) * w.box![0] * 2, ny = (w.rnd() - 0.5) * w.box![1] * 2;
+                for (var d = 0; d < w.bodies.length; d++) {
+                    var bd = w.bodies[d];
+                    if (bd.pl !== dead) continue;
+                    w.removedBodies.push(bd.id);
+                    bd.id = w.nextId++; bd.pl = np; bd.name = 'Bot ' + np; bd.skin = w.spec.botSkins ? BOT_SKINS[np % BOT_SKINS.length] : null;
+                    bd.x = Math.round(nx + (w.rnd() - 0.5) * 300); bd.y = Math.round(ny + (w.rnd() - 0.5) * 300); bd._new = true;
+                }
+            }
+        }
+        var churn = Math.max(1, Math.round(w.food.length * 0.005));
+        for (i = 0; i < churn && w.food.length; i++) {
+            var at = (w.rnd() * w.food.length) | 0;
+            w.removedFood.push(w.food[at].id);
+            w.food[at] = newFood(w, w.foodSpan![0], w.foodSpan![1]);
+            w.addedFood.push(w.food[at]);
+        }
+    }
+
+    interface WriterInstance {
+        b: Uint8Array;
+        n: number;
+        room(k: number): void;
+        u8(v: number): void;
+        u16(v: number): void;
+        u32(v: number): void;
+        i32(v: number): void;
+        f64(v: number): void;
+        f32(v: number): void;
+        str(s: string | null | undefined): void;
+        done(): ArrayBuffer;
+    }
+    function Writer(this: WriterInstance): void { this.b = new Uint8Array(1 << 16); this.n = 0; }
+    Writer.prototype.room = function (this: WriterInstance, k: number): void {
+        if (this.n + k <= this.b.length) return;
+        var nb = new Uint8Array(Math.max(this.b.length * 2, this.n + k + 1024));
+        nb.set(this.b.subarray(0, this.n));
+        this.b = nb;
+    };
+    Writer.prototype.u8 = function (this: WriterInstance, v: number): void { this.room(1); this.b[this.n++] = v & 255; };
+    Writer.prototype.u16 = function (this: WriterInstance, v: number): void { this.room(2); this.b[this.n++] = v & 255; this.b[this.n++] = (v >>> 8) & 255; };
+    Writer.prototype.u32 = function (this: WriterInstance, v: number): void { this.room(4); for (var i = 0; i < 4; i++) this.b[this.n++] = (v >>> (8 * i)) & 255; };
+    Writer.prototype.i32 = function (this: WriterInstance, v: number): void { this.u32(v | 0); };
+    Writer.prototype.f64 = function (this: WriterInstance, v: number): void { this.room(8); new DataView(this.b.buffer, this.n, 8).setFloat64(0, v, true); this.n += 8; };
+    Writer.prototype.f32 = function (this: WriterInstance, v: number): void { this.room(4); new DataView(this.b.buffer, this.n, 4).setFloat32(0, v, true); this.n += 4; };
+    Writer.prototype.str = function (this: WriterInstance, s: string | null | undefined): void {
+        var strVal = String(s || '');
+        this.room(strVal.length + 1);
+        for (var i = 0; i < strVal.length; i++) this.b[this.n++] = strVal.charCodeAt(i) & 127;
+        this.b[this.n++] = 0;
+    };
+    Writer.prototype.done = function (this: WriterInstance): ArrayBuffer { return this.b.slice(0, this.n).buffer; };
+    var WriterCtor = Writer as unknown as new () => WriterInstance;
+
+    function encodeClear(): ArrayBuffer { return new Uint8Array([18]).buffer; }
+    function encodeBorder(): ArrayBuffer { var b = new WriterCtor(); b.u8(64); b.f64(-MAP_HALF); b.f64(-MAP_HALF); b.f64(MAP_HALF); b.f64(MAP_HALF); return b.done(); }
+    function encodeCamera(x: number, y: number, scale: number): ArrayBuffer { var b = new WriterCtor(); b.u8(17); b.f32(x); b.f32(y); b.f32(scale); return b.done(); }
+    function encodeAddOwn(id: number): ArrayBuffer { var b = new WriterCtor(); b.u8(32); b.u32(id); return b.done(); }
+    var UNIT_ID_SHIFT = 1000000;
+    function socketId(spec: SceneSpec | null | undefined, unit: number, id: number): number { return unit > 0 && spec && spec.socketIds ? id + UNIT_ID_SHIFT * unit : id; }
+
+    function sees(w: SimWorld, unit: number, c: { x: number; y: number }): boolean {
+        if (w.views) {
+            var v = w.views[unit];
+            return !!v && c.x >= v[0] && c.x <= v[2] && c.y >= v[1] && c.y <= v[3];
+        }
+        return unit === 0 || (unit === 1 ? c.x > -300 : c.x < 300);
+    }
+    function seenFood(w: SimWorld, sockets: number): number {
+        var n = 0;
+        for (var i = 0; i < w.food.length; i++) {
+            for (var u = 0; u < sockets; u++) if (sees(w, u, w.food[i])) { n++; break; }
+        }
+        return n;
+    }
+    function encodeUpdate(w: SimWorld, unit: number, fresh: boolean): ArrayBuffer {
+        var b = new WriterCtor(), main = unit === 0, i: number, c: SimOwn | SimBody | SimFood, sent = w.sent ? w.sent[unit] : null, gone: number[] | null = sent ? [] : null;
+        b.u8(16);
+        b.u16(0);
+        function cell(c: { id: number; x: number; y: number; r: number; color: number[]; name?: string; skin?: string | null; _new?: boolean }, type: number): void {
+            var isNew = fresh || c._new;
+            if (sent) {
+                if (!sent.has(c.id)) { sent.add(c.id); isNew = true; }
+            }
+            var flags = (main ? 0x80 : 0) | (type === 2 ? 1 : 0) | (isNew ? 2 : 0) | (isNew && c.skin ? 4 : 0) | (isNew && c.name ? 8 : 0);
+            b.u32(socketId(w.spec, unit, c.id)); b.i32(Math.round(c.x)); b.i32(Math.round(c.y)); b.u16(Math.round(c.r)); b.u8(flags);
+            if (flags & 2) {
+                if (sent && unit > 0 && type === 0) { b.u8((c.color[0] + 37 * unit) & 255); b.u8((c.color[1] + 71 * unit) & 255); b.u8((c.color[2] + 13 * unit) & 255); }
+                else { b.u8(c.color[0]); b.u8(c.color[1]); b.u8(c.color[2]); }
+            }
+            if (flags & 4) b.str(c.skin);
+            if (flags & 8) b.str(c.name);
+            if (main) { b.u16(type); b.u8(0); }
+        }
+        for (i = 0; i < w.own.length; i++) { var own = w.own[i]; if ((!w.views || own.unit === unit) && sees(w, unit, own)) cell(own, 0); }
+        for (i = 0; i < w.bodies.length; i++) {
+            var bd = w.bodies[i];
+            if (sees(w, unit, bd)) cell(bd, bd.virus ? 2 : 0);
+            else if (sent && sent.has(bd.id)) { sent.delete(bd.id); gone!.push(bd.id); }
+        }
+        if (fresh) { for (i = 0; i < w.food.length; i++) { c = w.food[i]; if (sees(w, unit, c)) cell(c, 1); } }
+        else for (i = 0; i < w.addedFood.length; i++) { c = w.addedFood[i]; if (sees(w, unit, c)) { c._new = true; cell(c, 1); c._new = false; } }
+        b.u32(0);
+        var rem = fresh ? [] : w.removedBodies.length ? w.removedFood.concat(w.removedBodies) : w.removedFood;
+        if (sent) {
+            var mine: number[] = [];
+            for (i = 0; i < rem.length; i++) if (sent.has(rem[i])) { sent.delete(rem[i]); mine.push(rem[i]); }
+            rem = mine.concat(gone!);
+        }
+        b.u16(rem.length);
+        for (i = 0; i < rem.length; i++) b.u32(socketId(w.spec, unit, rem[i]));
+        return b.done();
+    }
+
+    function percentile(sorted: readonly number[], p: number): number {
+        if (!sorted.length) return 0;
+        var i = (sorted.length - 1) * p / 100, lo = Math.floor(i), hi = Math.ceil(i);
+        return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
+    }
+    function dist(a: ArrayLike<number>): DistStats {
+        var s = Array.prototype.slice.call(a).sort(function (x: number, y: number) { return x - y; }) as number[];
+        var sum = 0;
+        for (var i = 0; i < s.length; i++) sum += s[i];
+        return { n: s.length, mean: r2(s.length ? sum / s.length : 0), p50: r2(percentile(s, 50)), p95: r2(percentile(s, 95)), p99: r2(percentile(s, 99)), max: r2(s.length ? s[s.length - 1] : 0) };
+    }
+    function r2(x: number): number { return Math.round(x * 100) / 100; }
+
+    function bufferPayloadBytes(k: string, a: ArrayLike<unknown>): number | null {
+        var d = (k === 'bufferData' ? a[1] : a[2]) as { byteLength: number; BYTES_PER_ELEMENT?: number } | number | null | undefined;
+        if (d == null || typeof d === 'number') return 0;
+        var bytes = d.byteLength;
+        if (!Number.isSafeInteger(bytes) || bytes < 0) return null;
+        if (a.length < 4) return bytes;
+        var unit = d.BYTES_PER_ELEMENT || 1;
+        var off = (a[3] === undefined ? 0 : a[3]) as number;
+        var len = (a[4] === undefined ? 0 : a[4]) as number;
+        if (!Number.isSafeInteger(off) || off < 0 || !Number.isSafeInteger(len) || len < 0 || off * unit > bytes) return null;
+        var n = len === 0 ? bytes - off * unit : len * unit;
+        return n <= bytes - off * unit ? n : null;
+    }
+
+    function rgba8TexturePayload(k: string, a: ArrayLike<unknown>): number | null {
+        var w: number | undefined, h: number, d = 1, fmt: unknown, type: unknown, src: unknown;
+        if (k === 'texImage2D') {
+            if (a.length === 6) { fmt = a[3]; type = a[4]; src = a[5]; }
+            else { w = a[3] as number; h = a[4] as number; fmt = a[6]; type = a[7]; src = a[8]; }
+        } else if (k === 'texSubImage2D') {
+            if (a.length === 7) { fmt = a[4]; type = a[5]; src = a[6]; }
+            else { w = a[4] as number; h = a[5] as number; fmt = a[6]; type = a[7]; src = a[8]; }
+        } else if (k === 'texImage3D') {
+            w = a[3] as number; h = a[4] as number; d = a[5] as number; fmt = a[7]; type = a[8]; src = a[9];
+        } else if (k === 'texSubImage3D') {
+            w = a[5] as number; h = a[6] as number; d = a[7] as number; fmt = a[8]; type = a[9]; src = a[10];
+        } else {
+            return null;
+        }
+        if (src === null || typeof src === 'number') return 0;
+        if (src === undefined) return null;
+        if (fmt !== 0x1908 || type !== 0x1401) return null; /* RGBA + UNSIGNED_BYTE */
+        if (w === undefined) {
+            var img = src as { videoWidth?: number; naturalWidth?: number; displayWidth?: number; width?: number; videoHeight?: number; naturalHeight?: number; displayHeight?: number; height?: number };
+            w = img.videoWidth || img.naturalWidth || img.displayWidth || img.width;
+            h = (img.videoHeight || img.naturalHeight || img.displayHeight || img.height)!;
+        }
+        if (!Number.isSafeInteger(w) || !Number.isSafeInteger(h!) || !Number.isSafeInteger(d) || w! < 0 || h! < 0 || d < 0) return null;
+        var n = w! * h! * d * 4;
+        return Number.isSafeInteger(n) ? n : null;
+    }
+
+    var STAGES = ['packets', 'cells update', 'unit packets', 'render', 'pixi present', 'cell sort', 'cell compare', 'grid', 'helpers',
+        'food', 'jelly physics', 'jelly prepare', 'jelly build', 'jelly move', 'eligibility', 'WebGL cells', 'WebGL batch', 'multibox rings',
+        'text pass', 'text raster', 'post overlays', 'rings/HUD pass', 'minimap', 'leaderboard', 'teamboard', 'stats HUD', 'skin jobs', 'skin upload'];
+    function createScopes(clock: () => number, names: readonly string[]): ScopeTracker {
+        var n = names.length, ids: Record<string, number> = {}, i: number;
+        for (i = 0; i < n; i++) ids[names[i]] = i;
+        var acc = new Float64Array(n), cnt = new Float64Array(n), sid = new Int32Array(64), st = new Float64Array(64), ch = new Float64Array(64), depth = 0;
+        var S: ScopeTracker = {
+            on: false, names: names, acc: acc, cnt: cnt, lost: 0,
+            b: function (id: string | number): number {
+                if (typeof id !== 'number') { id = ids[id]; if (id === undefined) return -1; }
+                if (depth >= 64) { S.lost++; return -1; }
+                sid[depth] = id; ch[depth] = 0; st[depth] = clock();
+                return depth++;
+            },
+            e: function (d: number): void {
+                if (!(d >= 0) || d >= depth) return;
+                var t = clock();
+                while (depth > d) {
+                    var k = --depth, incl = t - st[k], self = incl - ch[k];
+                    acc[sid[k]] += self > 0 ? self : 0;
+                    cnt[sid[k]]++;
+                    if (k > 0) ch[k - 1] += incl;
+                }
+            },
+            reset: function (): void { acc.fill(0); cnt.fill(0); },
+            depth: function (): number { return depth; }
+        };
+        return S;
+    }
+
+    var WRAPS: readonly (readonly [string, string, string])[] = [
+        ['legendmod', 'handleMessage', 'packets'], ['legendmod', 'updateCells', 'cells update'], ['legendmod', 'sortCells', 'cell sort'],
+        ['legendmod', 'compareCells', 'cell compare'], ['legendmod', 'prepareJellyCells', 'jelly prepare'], ['legendmod', 'updateQuadtree', 'jelly build'],
+        ['drawRender', 'renderFrame', 'render'], ['drawRender', '_lmPixiPresent', 'pixi present'], ['drawRender', 'drawHelpers', 'helpers'], ['drawRender', 'drawFood', 'food'],
+        ['drawRender', 'canUseWebGLScene', 'eligibility'], ['drawRender', 'drawWebGLCellBatch', 'WebGL cells'],
+        ['drawRender', 'drawWebGLMultiboxRings', 'multibox rings'], ['drawRender', '_lmRasterText', 'text raster'], ['drawRender', 'drawPostCellOverlays', 'post overlays'],
+        ['application', 'drawMiniMap', 'minimap'], ['legendmod', 'handleLeaderboard', 'leaderboard'], ['application', 'displayTop5', 'teamboard'],
+        ['application', 'displayStats', 'stats HUD'], ['application', '_lmSkinJobRun', 'skin jobs'], ['drawRender', '_lmUploadSkinJob', 'skin upload']
+    ];
+
+    function calibrate(clock?: () => number): number {
+        var clk = clock || Date.now;
+        var a = new Float64Array(200000), times: number[] = [], sink = 0;
+        for (var k = 0; k < 7; k++) {
+            var rnd = makeRng(99), t0 = clk();
+            for (var i = 0; i < a.length; i++) a[i] = rnd();
+            a.sort();
+            for (i = 0; i < a.length; i += 7) sink += a[i];
+            times.push(clk() - t0);
+        }
+        times.sort(function (x, y) { return x - y; });
+        return sink > 0 ? Math.round(times[3] * 100) / 100 : 0;
+    }
+
+    function detectBackend(dr: LmDrawRender | null | undefined): string {
+        if (!dr) return 'canvas2d';
+        if (typeof dr._lmGlOff === 'function' && dr._lmGlOff()) return 'canvas2d';
+        if (dr._lmPixi && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive()) return 'pixi';
+        var gl = dr.gl || dr.gridGl;
+        if (gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost())) return 'webgl2';
+        return 'canvas2d';
+    }
+    var pure: BenchPureApi = {
+        VERSION: VERSION, VIEW: VIEW, TICK_MS: TICK_MS, makeRng: makeRng, scene: scene, matrix: matrix, createWorld: createWorld, step: step,
+        encodeUpdate: encodeUpdate, encodeClear: encodeClear, encodeBorder: encodeBorder, encodeAddOwn: encodeAddOwn, sees: sees, seenFood: seenFood, socketId: socketId,
+        percentile: percentile, dist: dist, createScopes: createScopes, STAGES: STAGES, WRAPS: WRAPS, calibrate: calibrate,
+        bufferPayloadBytes: bufferPayloadBytes, rgba8TexturePayload: rgba8TexturePayload, detectBackend: detectBackend
+    };
+    if (typeof module === 'object' && module.exports && typeof window === 'undefined') { module.exports = pure; return; }
+    var benchRoot = root as BenchWindowRoot;
+    if (benchRoot.LMBenchDense && benchRoot.LMBenchDense.VERSION >= VERSION) return;
+
+    /* ------------------------------------------------------------------ */
+    /* In the page                                                         */
+    /* ------------------------------------------------------------------ */
+    var sleep = function (ms: number): Promise<void> { return new Promise(function (r) { setTimeout(r, ms); }); };
+    var now = function (): number { return performance.now(); };
+    function LM(): LmLegendMod { return window.legendmod; }
+    function DR(): LmDrawRender { return window.drawRender; }
+
+    var ses: BenchSession | null = null;
+
+    function fakeSocket(url: string): FakeSocket {
+        return {
+            readyState: 1, OPEN: 1, CONNECTING: 0, CLOSING: 2, CLOSED: 3, binaryType: 'arraybuffer', bufferedAmount: 0, url: url,
+            _lwIntegrity: false, _lmBench: true, onopen: null, onmessage: null, onclose: null, onerror: null,
+            send: function () { }, close: function () { this.readyState = 3; }
+        };
+    }
+
+    function installTiming(s: BenchSession): void {
+        var sc = s.sc;
+        s.wrapped = [];
+        s.missing = [];
+        s.packetIncl = 0;
+        var winMap = window as unknown as Record<string, Record<string, (...args: unknown[]) => unknown> | undefined>;
+        WRAPS.forEach(function (w) {
+            var o = winMap[w[0]], m = w[1];
+            if (!o || typeof o[m] !== 'function') { s.missing!.push(w[0] + '.' + m); return; }
+            var orig = o[m], own = Object.prototype.hasOwnProperty.call(o, m), stage = w[2];
+            var isRender = stage === 'render' || stage === 'pixi present', isPk = stage === 'packets';
+            var isPrepare = stage === 'render', isPresent = stage === 'pixi present';
+            var f = function (this: { _lmPixi?: { frames?: number }; _lmPixiActive?: () => boolean }): unknown {
+                if (!sc.on) return orig.apply(this, arguments as unknown as unknown[]);
+                if (isPrepare) { s.prepareAttempts = (s.prepareAttempts || 0) + 1; s.frameRendered = true; }
+                var px = isPresent && this._lmPixi, pxActive = !!(px && typeof this._lmPixiActive === 'function' && this._lmPixiActive()), prevFrames = pxActive ? ((px as { frames?: number }).frames || 0) : 0;
+                var t0 = isRender || isPk ? now() : 0, d = sc.b(stage);
+                try { return orig.apply(this, arguments as unknown as unknown[]); } finally {
+                    sc.e(d);
+                    if (isRender) s.frameRender += now() - t0;
+                    else if (isPk && sc.depth() === 0) s.packetIncl += now() - t0;
+                    if (pxActive && px) {
+                        s.presentAttempts = (s.presentAttempts || 0) + 1;
+                        if ((px.frames || 0) > prevFrames) s.presents = (s.presents || 0) + 1;
+                        else s.presentFailures = (s.presentFailures || 0) + 1;
+                    }
+                }
+            };
+            o[m] = f;
+            s.wrapped!.push([o as unknown as Record<string, unknown>, m, orig, own, f]);
+        });
+    }
+    function removeTiming(s: BenchSession): void {
+        (s.wrapped || []).forEach(function (p) {
+            if (p[0][p[1]] !== p[4]) return;
+            if (p[3]) p[0][p[1]] = p[2]; else delete p[0][p[1]];
+        });
+        s.wrapped = [];
+    }
+
+    function fixCamera(s: BenchSession): void {
+        var dr = DR(), drObj = dr as unknown as Record<string, unknown>;
+        var orig = dr.setView, own = Object.prototype.hasOwnProperty.call(dr, 'setView');
+        var f = function (this: LmDrawRender): unknown {
+            var r = (orig as (...a: unknown[]) => unknown).apply(this, arguments as unknown as unknown[]);
+            this.camX = 0; this.camY = 0; this.scale = VIEW.scale;
+            var l = LM();
+            if (l) { l.viewScale = VIEW.scale; l.playerX = 0; l.playerY = 0; }
+            return r;
+        };
+        drObj.setView = f;
+        s.unCam = function () { if (drObj.setView === f) { if (own) drObj.setView = orig; else delete drObj.setView; } };
+    }
+
+    function applySettings(s: BenchSession): void {
+        var d = window.defaultmapsettings as unknown as Record<string, unknown>;
+        var set: Record<string, unknown> = { jellyPhisycs: s.spec.jelly, noNames: !s.spec.labels, showMass: s.spec.labels, fpsLimit: 0 };
+        s.prevSettings = {};
+        Object.keys(set).forEach(function (k) { s.prevSettings![k] = d[k]; d[k] = set[k]; });
+        s.settings = {};
+        ['jellyPhisycs', 'noNames', 'showMass', 'rainbowFood', 'showGrid', 'showMapBorders', 'showBgSectors', 'oppRings', 'oppColors', 'splitRange',
+            'virusesRange', 'cursorTracking', 'transparentCells', 'transparentSkins', 'optimizedNames', 'fpsLimit', 'showMiniMap']
+            .forEach(function (k) { s.settings![k] = d[k]; });
+        if (window.defaultSettings) s.settings.foodSize = window.defaultSettings.foodSize;
+    }
+    function restoreSettings(s: BenchSession): void {
+        var d = window.defaultmapsettings as unknown as Record<string, unknown>;
+        if (s.prevSettings) Object.keys(s.prevSettings).forEach(function (k) { d[k] = s.prevSettings![k]; });
+    }
+
+    function feedMain(buf: ArrayBuffer): void {
+        try { LM().handleMessage(new DataView(buf)); } catch (e) { if (ses) { ses.errors++; if (ses.errors < 3) console.warn('[bench] main packet failed', e); } }
+    }
+    function feedUnit(u: { socket?: FakeSocket | WebSocket | null } | null | undefined, buf: ArrayBuffer): void {
+        if (!u || !u.socket || typeof u.socket.onmessage !== 'function') return;
+        var sc = ses && ses.sc, d = sc && sc.on ? sc.b('unit packets') : -1;
+        try { (u.socket.onmessage as (ev: { data: ArrayBuffer }) => void)({ data: buf }); } catch (e) { if (ses) { ses.errors++; if (ses.errors < 3) console.warn('[bench] unit packet failed', e); } } finally { if (d >= 0 && sc) sc.e(d); }
+    }
+    function sendTick(s: BenchSession): void {
+        step(s.w);
+        feedMain(encodeUpdate(s.w, 0, false));
+        for (var i = 0; i < s.units.length; i++) {
+            feedUnit(s.units[i], encodeUpdate(s.w, i + 1, false));
+            if (s.units[i]._lmBenchCam) feedUnit(s.units[i], s.units[i]._lmBenchCam!);
+        }
+    }
+    function loop(): void {
+        var s = ses;
+        if (!s || s.paused) return;
+        var t = now();
+        s.acc += t - s.last; s.last = t;
+        var n = 0;
+        while (s.acc >= TICK_MS && n < 2) { sendTick(s); s.acc -= TICK_MS; n++; }
+        if (s.acc > 200) s.acc = 0;
+    }
+
+    function setup(spec: SceneSpec): BenchSession {
+        if (ses) teardown();
+        var l = LM(), dr = DR();
+        if (!l || !dr || typeof l.handleMessage !== 'function') throw new Error('game not ready');
+        var pract = (window as unknown as { LMPractice?: { on?: boolean; stop?: (b: boolean) => void } }).LMPractice;
+        if (pract && pract.on && pract.stop) pract.stop(false);
+        var tok = document.getElementById('server-token') as HTMLInputElement | null;
+        var winGlobals = window as unknown as {
+            _lmScope?: LmScope | null | undefined;
+            temporaryRecordedProtocol?: number | null | undefined;
+            _lmRecLive?: boolean | undefined;
+            createLegendWebSocket?: ((url: string) => unknown) | undefined;
+        };
+        var s: BenchSession = ses = {
+            spec: spec, errors: 0, acc: 0, last: now(), paused: true, units: [], frameRender: 0, packetIncl: 0,
+            prev: { ws: l.ws, token: tok ? tok.value : '', serverType: l.serverType, integrity: l.integrity, connectionIntegrity: l.connectionIntegrity, gameMode: l.gameMode },
+            sc: createScopes(now, STAGES), prevScope: winGlobals._lmScope, random: Math.random,
+            rec: { slot: winGlobals.temporaryRecordedProtocol, live: winGlobals._lmRecLive },
+            w: null as unknown as SimWorld
+        };
+        if (l._reconnTimer) { clearTimeout(l._reconnTimer); l._reconnTimer = null; }
+        l._reconnAttempts = 0; l._reconnStartTime = 0; l._lmReconnWs = null;
+        if (l._accountDomainSwitchTimer) { clearTimeout(l._accountDomainSwitchTimer); l._accountDomainSwitchTimer = null; }
+        l._connectSeq = (Number(l._connectSeq || 0) + 1) as NonNullable<typeof l._connectSeq>;
+        try { l.closeConnection(); } catch (_e) { }
+        if (tok) tok.value = '';
+        s.rec = { slot: winGlobals.temporaryRecordedProtocol, live: winGlobals._lmRecLive };
+        winGlobals.temporaryRecordedProtocol = null; winGlobals._lmRecLive = false;
+        try { l.flushCellsData(); } catch (_e) { }
+        window.multiboxPlayerEnabled = null;
+        window.mainPlayerDeadMbActive = false;
+        l.play = false;
+        l._spawnTransitGate = false;
+        l.socket = (s.sock = fakeSocket('lm-bench://local')) as unknown as WebSocket;
+        l.ws = 'lm-bench://local';
+        l.serverType = 'private'; l.integrity = false; l.connectionIntegrity = false; l.connectionOpened = true;
+        l.protocolKey = 0; l.clientKey = null; l.isLegendWorld = false; l.vnr = 0;
+        if (l.gameMode === ':teams' || l.gameMode === ':party') l.gameMode = ':ffa';
+        if (!l.playerNick) l.playerNick = 'Bench';
+        applySettings(s);
+        fixCamera(s);
+        s.w = createWorld(spec);
+        feedMain(encodeClear());
+        feedMain(encodeBorder());
+        feedMain(encodeAddOwn(1));
+        feedMain(encodeUpdate(s.w, 0, true));
+        if (spec.layout === 'fullmap' && spec.sockets > 1 && typeof Spect === 'function' && window.spects && typeof window.lmFullMapPlan === 'function') {
+            var vs = typeof lmServerViewSize === 'function' ? lmServerViewSize(typeof LM_SPECT_FREE_SCALE === 'number' ? LM_SPECT_FREE_SCALE : 0.4) : [5069, 2970];
+            var plan = window.lmFullMapPlan(2 * MAP_HALF, 2 * MAP_HALF, vs[0], vs[1], spec.sockets - 1);
+            var prevCreateF = winGlobals.createLegendWebSocket;
+            s.prevFull = window.fullSpectator;
+            window.fullSpectator = true;
+            for (var t = 0; plan && t < plan.tiles.length && t < spec.sockets - 1; t++) {
+                var tile = plan.tiles[t];
+                s.w.views![t + 1] = [tile.x - vs[0] / 2, tile.y - vs[1] / 2, tile.x + vs[0] / 2, tile.y + vs[1] / 2];
+                winGlobals.createLegendWebSocket = function (url: string) { return fakeSocket(url); };
+                var sp: BenchUnit;
+                try { sp = new Spect!({ staticX: tile.x, staticY: tile.y, tile: tile.index }) as BenchUnit; } finally { winGlobals.createLegendWebSocket = prevCreateF; }
+                window.spects.push(sp);
+                sp._lmBench = true;
+                s.units.push(sp);
+                try { var spSock = sp.socket as FakeSocket | null; if (spSock && spSock.onopen) spSock.onopen(); } catch (e) { console.warn('[bench] spectator open', e); }
+                feedUnit(sp, encodeBorder());
+                sp._lmBenchCam = encodeCamera(tile.x, tile.y, typeof LM_SPECT_FREE_SCALE === 'number' ? LM_SPECT_FREE_SCALE : 0.4);
+                feedUnit(sp, sp._lmBenchCam);
+                feedUnit(sp, encodeUpdate(s.w, t + 1, true));
+            }
+            if (prevCreateF === undefined) try { delete winGlobals.createLegendWebSocket; } catch (_e) { }
+        }
+        if (spec.layout !== 'fullmap' && spec.sockets > 1 && typeof window.addBox === 'function' && window.spects) {
+            var prevCreate = winGlobals.createLegendWebSocket;
+            var mset = window.defaultmapsettings || null, prevMax = mset ? mset.multiboxAmount : undefined;
+            for (var u = 1; u < spec.sockets && u < 3; u++) {
+                winGlobals.createLegendWebSocket = function (url: string) { return fakeSocket(url); };
+                var unit: BenchUnit | null = null;
+                if (mset) mset.multiboxAmount = 6;
+                try { unit = window.addBox() as BenchUnit | null; } finally { winGlobals.createLegendWebSocket = prevCreate; if (mset && prevMax !== undefined) mset.multiboxAmount = prevMax; }
+                if (!unit) break;
+                unit._lmBench = true;
+                s.units.push(unit);
+                try { var uSock = unit.socket as FakeSocket | null; if (uSock && uSock.onopen) uSock.onopen(); } catch (e) { console.warn('[bench] unit open', e); }
+                feedUnit(unit, encodeAddOwn(socketId(spec, u, 1 + u)));
+                feedUnit(unit, encodeUpdate(s.w, u, true));
+            }
+            if (prevCreate === undefined) try { delete winGlobals.createLegendWebSocket; } catch (_e) { }
+        }
+        s.socketsRequested = spec.sockets;
+        s.socketsActual = 1 + s.units.length;
+        s.timer = setInterval(loop, 8);
+        return s;
+    }
+
+    function teardown(): void {
+        var s = ses;
+        if (!s) return;
+        ses = null;
+        if (s.timer !== undefined) clearInterval(s.timer);
+        stopMeasure(s);
+        Math.random = s.random;
+        var l = LM();
+        s.units.forEach(function (u) {
+            try { u.closeConnection(); } catch (_e) { }
+            var i = window.spects.indexOf(u);
+            if (i >= 0) window.spects.splice(i, 1);
+        });
+        if (!window.spects.some(function (x) { return x && x.player; })) l.multiBoxPlayerExists = false;
+        if ('prevFull' in s) window.fullSpectator = !!s.prevFull;
+        window.multiboxPlayerEnabled = null;
+        if (s.sock) s.sock.readyState = 3;
+        if (l.socket === (s.sock as unknown as WebSocket)) { l.socket = null; l.ws = ''; l.connectionOpened = false; }
+        try { l.flushCellsData(); } catch (_e) { }
+        l.play = false;
+        if (s.prev.serverType !== undefined) l.serverType = s.prev.serverType;
+        l.integrity = s.prev.integrity; l.connectionIntegrity = s.prev.connectionIntegrity;
+        if (s.prev.gameMode && l.gameMode === ':ffa') l.gameMode = s.prev.gameMode;
+        var tok = document.getElementById('server-token') as HTMLInputElement | null;
+        if (tok && tok.value === '') tok.value = s.prev.token || '';
+        var winGlobals = window as unknown as { temporaryRecordedProtocol?: number | null | undefined; _lmRecLive?: boolean | undefined };
+        if (winGlobals.temporaryRecordedProtocol == null && s.rec.slot !== undefined) winGlobals.temporaryRecordedProtocol = s.rec.slot;
+        if (s.rec.live !== undefined) winGlobals._lmRecLive = s.rec.live;
+        if (s.unCam) s.unCam();
+        restoreSettings(s);
+        try { if (window.application && application.showMenu) application.showMenu(); } catch (_e) { }
+    }
+
+    function startMeasure(s: BenchSession): void {
+        var winGlobals = window as unknown as { _lmScope?: LmScope | null };
+        s.sc.reset();
+        s.prevScope = winGlobals._lmScope;
+        winGlobals._lmScope = s.sc as unknown as LmScope;
+        s.sc.on = true;
+        installTiming(s);
+    }
+    function stopMeasure(s: BenchSession): void {
+        if (!s.sc.on) return;
+        s.sc.on = false;
+        removeTiming(s);
+        var winGlobals = window as unknown as { _lmScope?: LmScope | null };
+        if (winGlobals._lmScope === (s.sc as unknown as LmScope)) winGlobals._lmScope = s.prevScope || null;
+    }
+
+    function measureFrames(s: BenchSession, ms: number): Promise<{
+        iv: number[];
+        rt: number[];
+        secs: number;
+        packetMs: number;
+        ticks: number;
+        glFrames: number;
+        whyCounts: Record<string, number> | null;
+        present: { prepareAttempts: number; presentAttempts: number; presents: number; presentFailures: number; zeroRenderFrames: number };
+        longTasks: { supported: boolean; count: number; ms: number; max: number; msPerSec: number };
+    }> {
+        return new Promise(function (resolve) {
+            var iv: number[] = [], rt: number[] = [], prev = 0, t0 = now(), pk0 = s.packetIncl, ticks0 = s.w.tick, glN = 0, zeroRenderFrames = 0, dr = DR();
+            var drFields = dr as LmDrawRender & { _lmGlWhyN?: ArrayLike<number>; GLW_IDS?: string[] };
+            var why0 = drFields._lmGlWhyN ? Array.prototype.slice.call(drFields._lmGlWhyN) as number[] : null;
+            var prep0 = s.prepareAttempts || 0, presAtt0 = s.presentAttempts || 0, presOk0 = s.presents || 0, presFail0 = s.presentFailures || 0;
+            var lt = { n: 0, ms: 0, max: 0, supported: false }, obs: PerformanceObserver | null = null;
+            try {
+                obs = new PerformanceObserver(function (list) {
+                    list.getEntries().forEach(function (e) { lt.n++; lt.ms += e.duration; if (e.duration > lt.max) lt.max = e.duration; });
+                });
+                obs.observe({ type: 'longtask' });
+                lt.supported = true;
+            } catch (_e) { obs = null; }
+            s.frameRender = 0;
+            s.frameRendered = false;
+            function f(t: number): void {
+                if (prev) {
+                    iv.push(t - prev);
+                    rt.push(s.frameRender);
+                    if (dr._lmFrameGL) glN++;
+                    if (!s.frameRendered) zeroRenderFrames++;
+                }
+                s.frameRender = 0;
+                s.frameRendered = false;
+                prev = t;
+                if (t - t0 < ms) { requestAnimationFrame(f); return; }
+                if (obs) {
+                    try { obs.takeRecords().forEach(function (e) { lt.n++; lt.ms += e.duration; if (e.duration > lt.max) lt.max = e.duration; }); } catch (_e) { }
+                    obs.disconnect();
+                }
+                var secs = (t - t0) / 1000;
+                var whyCounts: Record<string, number> | null = null;
+                if (why0 && drFields._lmGlWhyN && Array.isArray(drFields.GLW_IDS)) {
+                    whyCounts = {};
+                    for (var wi = 0; wi < drFields._lmGlWhyN.length && wi < why0.length; wi++) {
+                        var dv = drFields._lmGlWhyN[wi] - why0[wi];
+                        if (dv > 0) whyCounts[drFields.GLW_IDS[wi] || ('w' + wi)] = dv;
+                    }
+                }
+                resolve({
+                    iv: iv, rt: rt, secs: secs, packetMs: s.packetIncl - pk0, ticks: s.w.tick - ticks0, glFrames: glN,
+                    whyCounts: whyCounts,
+                    present: { prepareAttempts: (s.prepareAttempts || 0) - prep0, presentAttempts: (s.presentAttempts || 0) - presAtt0, presents: (s.presents || 0) - presOk0, presentFailures: (s.presentFailures || 0) - presFail0, zeroRenderFrames: zeroRenderFrames },
+                    longTasks: { supported: lt.supported, count: lt.n, ms: r2(lt.ms), max: r2(lt.max), msPerSec: r2(secs ? lt.ms / secs : 0) }
+                });
+            }
+            requestAnimationFrame(f);
+        });
+    }
+
+    var DRAW: Record<string, number> = { drawArrays: 1, drawElements: 1, drawArraysInstanced: 1, drawElementsInstanced: 1, drawRangeElements: 1 };
+    var UPLOAD: Record<string, number> = { bufferData: 1, bufferSubData: 1, texImage2D: 1, texSubImage2D: 1, texImage3D: 1, texSubImage3D: 1, copyTexSubImage2D: 1, copyTexSubImage3D: 1 };
+    function unwrap(o: Record<string, unknown>, names: readonly string[], own: Record<string, (...args: unknown[]) => unknown>): () => void {
+        return function () { names.forEach(function (k) { if (own[k]) o[k] = own[k]; else delete o[k]; }); };
+    }
+    function instrumentGL(glObj: WebGL2RenderingContext, st: BenchCountStats): () => void {
+        var gl = glObj as unknown as Record<string, (...args: unknown[]) => unknown>;
+        var names: string[] = [], own: Record<string, (...args: unknown[]) => unknown> = {};
+        for (var k in gl) if (typeof gl[k] === 'function' && k !== 'getError') names.push(k);
+        names.forEach(function (k) {
+            var f = gl[k];
+            if (Object.prototype.hasOwnProperty.call(gl, k)) own[k] = f;
+            gl[k] = function () {
+                st.glCalls++;
+                if (DRAW[k]) {
+                    st.draws++;
+                    var a = arguments;
+                    if (k === 'drawArrays') st.vertices += a[2] as number;
+                    else if (k === 'drawElements' || k === 'drawRangeElements') st.vertices += (k === 'drawElements' ? a[1] : a[3]) as number;
+                    else if (k === 'drawArraysInstanced') { st.vertices += (a[2] as number) * (a[3] as number); st.instances += a[3] as number; }
+                    else { st.vertices += (a[1] as number) * (a[4] as number); st.instances += a[4] as number; }
+                } else if (k === 'bufferSubData' || k === 'bufferData') {
+                    var bytes = bufferPayloadBytes(k, arguments);
+                    if (bytes === null) st.unknownUploadRanges++;
+                    else st.uploadBytes += bytes;
+                    if (k === 'bufferData' && typeof arguments[1] === 'number' && arguments[1] >= 0) st.bufferAllocBytes += arguments[1];
+                } else if (k === 'texSubImage2D' || k === 'texImage2D' || k === 'texSubImage3D' || k === 'texImage3D') {
+                    var tbytes = rgba8TexturePayload(k, arguments);
+                    if (tbytes === null) st.unknownTexUploads++;
+                    else st.uploadBytes += tbytes;
+                } else if (k === 'copyTexSubImage2D' || k === 'copyTexSubImage3D') {
+                    var cw = arguments[arguments.length - 2] as number, ch = arguments[arguments.length - 1] as number;
+                    if (Number.isSafeInteger(cw) && Number.isSafeInteger(ch) && cw >= 0 && ch >= 0) st.copyTexPixels += cw * ch;
+                }
+                if (!UPLOAD[k]) return f.apply(glObj, arguments as unknown as unknown[]);
+                var t0 = now();
+                try { return f.apply(glObj, arguments as unknown as unknown[]); } finally { st.uploadMs += now() - t0; st.uploads++; }
+            };
+        });
+        return unwrap(glObj as unknown as Record<string, unknown>, names, own);
+    }
+    var CTX_OPS: Record<string, number> = { fill: 1, stroke: 1, drawImage: 1, fillText: 1, strokeText: 1, fillRect: 1, strokeRect: 1, clearRect: 1, putImageData: 1 };
+    function instrumentCtx(ctxObj: CanvasRenderingContext2D, st: BenchCountStats): () => void {
+        var ctx = ctxObj as unknown as Record<string, (...args: unknown[]) => unknown>;
+        var names: string[] = [], own: Record<string, (...args: unknown[]) => unknown> = {};
+        for (var k in ctx) if (typeof ctx[k] === 'function') names.push(k);
+        names.forEach(function (k) {
+            var f = ctx[k];
+            if (Object.prototype.hasOwnProperty.call(ctx, k)) own[k] = f;
+            ctx[k] = function () {
+                st.ctxCalls++;
+                if (CTX_OPS[k]) st.ctxDraws++;
+                if (k === 'arc') st.ctxArcs++;
+                return f.apply(ctxObj, arguments as unknown as unknown[]);
+            };
+        });
+        return unwrap(ctxObj as unknown as Record<string, unknown>, names, own);
+    }
+    function jellyPoints(): { cells: number; submitted: number; indexed: number } {
+        var dr = DR() as LmDrawRender & { _jellyCellsScratch?: LmCell[] }, l = LM(), jc = dr._jellyCellsScratch || [], pts = 0;
+        for (var i = 0; i < jc.length; i++) if (jc[i] && jc[i].points) pts += jc[i].points!.length;
+        var qt = l.quadtree as (LmPointQuadTree & { size?: number }) | null | undefined, idx = 0;
+        if (qt && typeof qt.size === 'number') idx = qt.size;
+        else if (typeof WasmQuadTree !== 'undefined' && WasmQuadTree && WasmQuadTree.stats) idx = WasmQuadTree.stats().points;
+        return { cells: jc.length, submitted: pts, indexed: idx };
+    }
+    function countFrames(frames: number): Promise<BenchCountStats> {
+        return new Promise(function (resolve) {
+            var dr = DR();
+            var st: BenchCountStats = { frames: 0, draws: 0, glCalls: 0, vertices: 0, instances: 0, uploadBytes: 0, bufferAllocBytes: 0, unknownUploadRanges: 0, unknownTexUploads: 0, copyTexPixels: 0, uploads: 0, uploadMs: 0, textRasters: 0, ctxCalls: 0, ctxDraws: 0, ctxArcs: 0, jellyCells: 0, pointsSubmitted: 0, pointsIndexed: 0, glFrames: 0 };
+            var un: (() => void)[] = [];
+            if (typeof dr._lmRasterText === 'function') {
+                var drRec = dr as unknown as Record<string, unknown>;
+                var rt = dr._lmRasterText as (...a: unknown[]) => unknown, own = Object.prototype.hasOwnProperty.call(dr, '_lmRasterText');
+                drRec._lmRasterText = function () { st.textRasters++; return rt.apply(this, arguments as unknown as unknown[]); };
+                un.push(function () { if (own) drRec._lmRasterText = rt; else delete drRec._lmRasterText; });
+            }
+            if (dr.gl) un.push(instrumentGL(dr.gl, st));
+            if (dr.gridGl && dr.gridGl !== dr.gl) un.push(instrumentGL(dr.gridGl, st));
+            var pgState = dr._lmPixi as PixiStateView | null | undefined;
+            var pg = pgState && pgState.gl;
+            if (pg && pg !== dr.gl && pg !== dr.gridGl) un.push(instrumentGL(pg, st));
+            if (dr.ctx) un.push(instrumentCtx(dr.ctx, st));
+            var jp = { cells: 0, submitted: 0, indexed: 0 }, glFrames = 0;
+            function f(): void {
+                st.frames++;
+                var p = jellyPoints();
+                jp.cells += p.cells; jp.submitted += p.submitted; jp.indexed += p.indexed;
+                if (dr._lmFrameGL) glFrames++;
+                if (st.frames < frames) requestAnimationFrame(f);
+                else {
+                    requestAnimationFrame(function () {
+                        un.forEach(function (u) { u(); });
+                        var n = st.frames, o = {} as BenchCountStats;
+                        Object.keys(st).forEach(function (k) { o[k] = k === 'frames' ? n : k === 'uploadMs' || k === 'textRasters' ? r2(st[k] / n) : Math.round(st[k] / n); });
+                        o.jellyCells = Math.round(jp.cells / n); o.pointsSubmitted = Math.round(jp.submitted / n); o.pointsIndexed = Math.round(jp.indexed / n);
+                        o.glFrames = glFrames;
+                        resolve(o);
+                    });
+                }
+            }
+            requestAnimationFrame(f);
+        });
+    }
+
+    function calibrateGpu(): number {
+        var c = document.createElement('canvas');
+        c.width = 1024; c.height = 1024;
+        var g = c.getContext('webgl2', { antialias: false });
+        if (!g) return 0;
+        var gl = g;
+        function sh(t: number, s: string): WebGLShader { var x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); return x; }
+        var p = g.createProgram()!;
+        g.attachShader(p, sh(g.VERTEX_SHADER, '#version 300 es\nin vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }'));
+        g.attachShader(p, sh(g.FRAGMENT_SHADER, '#version 300 es\nprecision highp float; uniform float u; out vec4 o;\n' +
+            'void main() { vec2 q = gl_FragCoord.xy * 0.001 + u; float s = 0.0; for (int i = 0; i < 64; i++) { s += sin(q.x * float(i)) * cos(q.y + s); } o = vec4(fract(s), 0.0, 0.0, 1.0); }'));
+        g.linkProgram(p);
+        g.useProgram(p);
+        var b = g.createBuffer();
+        g.bindBuffer(g.ARRAY_BUFFER, b);
+        g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW);
+        g.enableVertexAttribArray(0);
+        g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+        var u = g.getUniformLocation(p, 'u'), px = new Uint8Array(4), times: number[] = [];
+        for (var k = 0; k < 7; k++) {
+            var t0 = now();
+            for (var d = 0; d < 6; d++) { g.uniform1f(u, k + d * 0.1); g.drawArrays(g.TRIANGLE_STRIP, 0, 4); }
+            g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+            times.push(now() - t0);
+        }
+        var ext = g.getExtension('WEBGL_lose_context');
+        if (ext) ext.loseContext();
+        times.sort(function (x, y) { return x - y; });
+        return r2(times[3]);
+    }
+
+    var gpuNameOf: WebGL2RenderingContext | null = null, gpuNameVal = '', probedGpuName: string | null = null;
+    function readGpuRenderer(gl: WebGL2RenderingContext): string {
+        var ext = gl.getExtension('WEBGL_debug_renderer_info');
+        return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    }
+    function gpuName(): string {
+        try {
+            var dr = DR();
+            var drPixi = dr && (dr._lmPixi as PixiStateView | null | undefined);
+            var cands = [drPixi && drPixi.gl, dr && dr.gl, dr && dr.gridGl];
+            var gl: WebGL2RenderingContext | null = null;
+            for (var i = 0; i < cands.length; i++) {
+                var g = cands[i];
+                if (g && !(typeof g.isContextLost === 'function' && g.isContextLost())) { gl = g; break; }
+            }
+            if (!gl) {
+                if (probedGpuName !== null) return probedGpuName;
+                var tc = document.createElement('canvas');
+                var tg = tc.getContext('webgl2', { antialias: false });
+                if (!tg) return (probedGpuName = 'no WebGL');
+                probedGpuName = readGpuRenderer(tg);
+                var lex = tg.getExtension('WEBGL_lose_context');
+                if (lex) lex.loseContext();
+                return probedGpuName;
+            }
+            if (gpuNameOf === gl) return gpuNameVal;
+            gpuNameVal = readGpuRenderer(gl);
+            gpuNameOf = gl;
+            probedGpuName = gpuNameVal;
+            return gpuNameVal;
+        } catch (_e) { return '?'; }
+    }
+    function heapMB(): number | null {
+        try {
+            var perf = performance as Performance & { memory?: { usedJSHeapSize: number } };
+            return perf.memory ? Math.round(perf.memory.usedJSHeapSize / 1048576 * 10) / 10 : null;
+        } catch (_e) { return null; }
+    }
+    function foodCounts(s: BenchSession): { observations: number; main: number; multi: number; drawn: number; unique: number; extra: number } {
+        var l = LM(), obsMain = (l.food || []).length, obsMulti = (l.foodMulti || []).length, drawn = obsMain;
+        try {
+            var winF = window as unknown as { lmFoodDrawList?: () => unknown[] | null };
+            var fl = typeof lmFoodDrawList === 'function' ? lmFoodDrawList : winF.lmFoodDrawList;
+            if (typeof fl === 'function') { var d = fl(); drawn = d ? d.length : 0; }
+        } catch (_e) { drawn = -1; }
+        var unique = s && s.w ? seenFood(s.w, 1 + s.units.length) : 0;
+        return { observations: obsMain + obsMulti, main: obsMain, multi: obsMulti, drawn: drawn, unique: unique, extra: drawn - unique };
+    }
+    function worldCounts(): { cells: number; food: number; foodMulti: number; removed: number; own: number; unitOwn: number; visibleCells: number } {
+        var l = LM();
+        var n = { cells: l.cells.length, food: l.food.length, foodMulti: (l.foodMulti || []).length, removed: (l.removedCells || []).length, own: (l.playerCells || []).length, unitOwn: (l.playerCellsMulti || []).length, visibleCells: 0 };
+        var vis = 0;
+        for (var i = 0; i < l.cells.length; i++) { var c = l.cells[i]; if (c && !c.removed && !c.invisible) vis++; }
+        n.visibleCells = vis;
+        return n;
+    }
+
+    async function run(specInput: SceneInput, opts?: { warmMs?: number; measureMs?: number; countFrames?: number }): Promise<BenchRunResult> {
+        var o = opts || {};
+        var spec: SceneSpec = specInput.name ? (specInput as SceneSpec) : scene(specInput);
+        var s = setup(spec);
+        var warm = o.warmMs != null ? o.warmMs : 2000, ms = o.measureMs != null ? o.measureMs : 4000;
+        s.paused = false; s.last = now();
+        await sleep(warm);
+        var heap0 = heapMB();
+        startMeasure(s);
+        var fr = await measureFrames(s, ms);
+        stopMeasure(s);
+        var dr = DR();
+        var worldEnd = worldCounts(), foodEnd = foodCounts(s), backendEnd = detectBackend(dr), gpuEnd = gpuName();
+        var cnt = await countFrames(o.countFrames || 20);
+        var res: BenchRunResult = {
+            name: spec.name, spec: spec, version: VERSION, backend: backendEnd, gpu: gpuEnd, dpr: window.devicePixelRatio || 1,
+            canvas: [dr.canvasWidth, dr.canvasHeight], scale: VIEW.scale, settings: s.settings || {},
+            sockets: { requested: s.socketsRequested, actual: s.socketsActual },
+            frames: fr.iv.length, secs: r2(fr.secs), fps: r2(fr.iv.length / fr.secs), ticksPerSec: r2(fr.ticks / fr.secs),
+            glShare: fr.iv.length ? r2(fr.glFrames / fr.iv.length) : 0,
+            whyCounts: fr.whyCounts, present: fr.present,
+            frameMs: dist(fr.iv), renderMs: dist(fr.rt), packetMsPerSec: r2(fr.packetMs / fr.secs), longTasks: fr.longTasks,
+            stages: {}, counts: cnt, world: worldEnd, foodObs: foodEnd, heapMB: { before: heap0, after: heapMB() }, errors: s.errors, missingStages: s.missing
+        };
+        var n = Math.max(1, fr.iv.length);
+        for (var i = 0; i < STAGES.length; i++) {
+            if (s.sc.cnt[i]) res.stages[STAGES[i]] = { msPerFrame: Math.round(s.sc.acc[i] / n * 1000) / 1000, calls: Math.round(s.sc.cnt[i] / n * 10) / 10 };
+        }
+        res.stagesTotalMsPerFrame = r2(Object.keys(res.stages).reduce(function (a, k) { return a + res.stages[k].msPerFrame; }, 0));
+        return res;
+    }
+
+    async function capture(opts?: { ticks?: number; frames?: number; settleMs?: number }): Promise<CaptureOut> {
+        var o = opts || {};
+        var s = ses;
+        if (!s) throw new Error('no scene');
+        var cur: BenchSession = s;
+        var ticks = o.ticks != null ? o.ticks : 20, frames = o.frames || 12;
+        cur.paused = true;
+        await sleep(100);
+        var l = LM();
+        cur.units.forEach(function (u) { try { if (u.flushCellsData) u.flushCellsData(); } catch (_e) { } });
+        feedMain(encodeClear());
+        feedMain(encodeBorder());
+        feedMain(encodeAddOwn(1));
+        var views = cur.w.views;
+        cur.w = createWorld(cur.spec);
+        if (views) cur.w.views = views;
+        for (var t = 0; t < ticks; t++) step(cur.w);
+        feedMain(encodeUpdate(cur.w, 0, true));
+        cur.units.forEach(function (u, i) {
+            if (!views) feedUnit(u, encodeAddOwn(socketId(cur.spec, i + 1, 2 + i)));
+            else feedUnit(u, encodeBorder());
+            feedUnit(u, encodeUpdate(cur.w, i + 1, true));
+        });
+        await sleep(o.settleMs || 1500);
+        var dr = DR();
+        var rnd = makeRng(777);
+        Math.random = rnd;
+        var out: CaptureOut;
+        try {
+            l.cells.forEach(function (c: LmCell | null | undefined) { if (c && c.points) { c.points.length = 0; if (c.pointsVel) c.pointsVel.length = 0; } });
+            for (var f = 0; f < frames; f++) { dr.renderFrame(); if (dr._lmPixi) dr._lmPixiPresent(); }
+            out = composite();
+        } finally { Math.random = cur.random; }
+        out.world = worldCounts();
+        out.gl = !!dr._lmFrameGL;
+        return out;
+    }
+    function composite(): CaptureOut {
+        var dr = DR(), base = dr.canvas!, W = base.width, H = base.height;
+        var c = document.createElement('canvas');
+        c.width = W; c.height = H;
+        var x = c.getContext('2d')!;
+        x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+        var px = dr._lmPixi as PixiStateView | null | undefined;
+        var pxCanvas = px && (px.canvas || (px.renderer && px.renderer.canvas));
+        var pixiActive = !!(px && (px.frames || 0) > 0 && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive());
+        var raw: (HTMLCanvasElement | null | undefined)[] = [dr.backgroundCanvas, dr.gridCanvas, dr.canvas, pxCanvas, dr.glCanvas, dr.overlayCanvas], seen: HTMLCanvasElement[] = [], layers: HTMLCanvasElement[] = [];
+        for (var i = 0; i < raw.length; i++) {
+            var e = raw[i];
+            if (!e || seen.indexOf(e) >= 0) continue;
+            seen.push(e);
+            if (!e.width || e.style.display === 'none') continue;
+            if (pixiActive && e !== pxCanvas && e.style.filter === 'opacity(0)' &&
+                (e === dr.canvas || (px && px.extras && typeof px.extras.has === 'function' && px.extras.has(e)))) continue;
+            layers.push(e);
+        }
+        layers.sort(function (a, b) { return (+getComputedStyle(a).zIndex || 0) - (+getComputedStyle(b).zIndex || 0); });
+        layers.forEach(function (e) { try { x.drawImage(e, 0, 0, W, H); } catch (_err) { } });
+        return { png: c.toDataURL('image/png'), w: W, h: H, layers: layers.map(function (e) { return e.id || e.tagName; }) };
+    }
+    async function diffImages(a: string, b: string): Promise<{ sizeDiffers?: boolean; max?: number; mean?: number; differing?: number; differingPct?: number; over8?: number }> {
+        function load(u: string): Promise<HTMLImageElement> { return new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = rej; i.src = u; }); }
+        var A = await load(a), B = await load(b);
+        if (A.width !== B.width || A.height !== B.height) return { sizeDiffers: true };
+        function px(img: HTMLImageElement): Uint8ClampedArray { var c = document.createElement('canvas'); c.width = img.width; c.height = img.height; var x = c.getContext('2d')!; x.drawImage(img, 0, 0); return x.getImageData(0, 0, c.width, c.height).data; }
+        var pa = px(A), pb = px(B), max = 0, sum = 0, n = 0, over8 = 0, pixN = pa.length / 4;
+        for (var i = 0; i < pa.length; i += 4) {
+            var d = Math.max(Math.abs(pa[i] - pb[i]), Math.abs(pa[i + 1] - pb[i + 1]), Math.abs(pa[i + 2] - pb[i + 2]));
+            if (d) { n++; sum += d; if (d > max) max = d; if (d > 8) over8++; }
+        }
+        return { max: max, mean: Math.round(sum / pixN * 1000) / 1000, differing: n, differingPct: Math.round(n / pixN * 10000) / 100, over8: over8 };
+    }
+
+    async function runAll(list?: string | SceneInput[], opts?: { warmMs?: number; measureMs?: number; countFrames?: number; onScene?: (r: BenchRunResult) => unknown }): Promise<BenchRunResult[]> {
+        var specs: SceneInput[];
+        if (typeof list === 'string' || !list) specs = matrix((list as string) || 'quick');
+        else specs = list;
+        var out: BenchRunResult[] = [];
+        try {
+            for (var i = 0; i < specs.length; i++) {
+                out.push(await run(specs[i], opts));
+                if (opts && opts.onScene) await opts.onScene(out[out.length - 1]);
+            }
+        } finally { teardown(); }
+        return out;
+    }
+    function summary(results: readonly BenchRunResult[]): string {
+        var lines = ['scene | fps | frame p50/p95/p99 ms | render p50/p95 ms | GL share | GL draws | points sub/idx | heap MB'];
+        results.forEach(function (r) {
+            lines.push([r.name, r.fps, r.frameMs.p50 + '/' + r.frameMs.p95 + '/' + r.frameMs.p99, r.renderMs.p50 + '/' + r.renderMs.p95, r.glShare,
+                r.counts.draws, r.counts.pointsSubmitted + '/' + r.counts.pointsIndexed, r.heapMB.after].join(' | '));
+        });
+        return lines.join('\n');
+    }
+
+    var api = {} as BenchFullApi;
+    var apiRec = api as unknown as Record<string, unknown>;
+    var pureRec = pure as unknown as Record<string, unknown>;
+    Object.keys(pure).forEach(function (k) { apiRec[k] = pureRec[k]; });
+    api.calibrateGpu = calibrateGpu;
+    api.run = run; api.runAll = runAll; api.capture = capture; api.stop = teardown; api.diffImages = diffImages; api.summary = summary; api.detectBackend = detectBackend;
+    api.state = function () { return ses ? { on: true, name: ses.spec.name, tick: ses.w.tick, errors: ses.errors, units: ses.units.length } : { on: false }; };
+    api.pause = function (p) { if (ses) { ses.paused = p !== false; ses.last = now(); } };
+    benchRoot.LMBenchDense = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+declare var module: { exports: unknown } | undefined;

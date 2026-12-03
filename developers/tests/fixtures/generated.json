@@ -342,7 +342,8 @@
         "LMexpress/bots/botcore.js",
         "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.js",
         "developers/i18n/runtime.js",
-        "developers/bench/pixi-mesh-page.js"
+        "developers/bench/pixi-mesh-page.js",
+        "developers/tests/lib/bench-scene.js"
       ],
       "inputs": [
         "LMexpress/engine/anti.ts",
@@ -613,7 +614,8 @@
         "LMexpress/bots/botcore.ts",
         "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.ts",
         "developers/i18n/runtime.ts",
-        "developers/bench/pixi-mesh-page.ts"
+        "developers/bench/pixi-mesh-page.ts",
+        "developers/tests/lib/bench-scene.ts"
       ],
       "check": [
         "developers/tools/build-typescript.js",
@@ -764,6 +766,60 @@
         "--check"
       ],
       "fix": "edit native Node bot sources, then run node developers/tools/build-node-typescript.js --write"
+    },
+    {
+      "id": "native-typescript-tests",
+      "outputs": [
+        "developers/tests/lib/bench-client.js",
+        "developers/tests/lib/differential.js",
+        "developers/tests/lib/fakedom.js",
+        "developers/tests/lib/host-helpers.js",
+        "developers/tests/lib/i18n-env.js",
+        "developers/tests/lib/jsscan.js",
+        "developers/tests/lib/lifecycle-cover.js",
+        "developers/tests/lib/mbaction.js",
+        "developers/tests/lib/mbplayers.js",
+        "developers/tests/lib/nopresence.js",
+        "developers/tests/lib/offline.js",
+        "developers/tests/lib/senpa-world.js",
+        "developers/tests/lib/skinres-env.js",
+        "developers/tests/lib/source-ast.js",
+        "developers/tests/lib/source-paths.js",
+        "developers/tests/lib/testchrome.js",
+        "developers/tests/lib/vm-global.js"
+      ],
+      "inputs": [
+        "developers/tsconfig.tests.json",
+        "developers/tsconfig.node.json",
+        "developers/package.json",
+        "developers/package-lock.json",
+        "developers/tools/build-node-typescript.js",
+        "developers/tools/build-typescript.js",
+        "developers/audit/inventory.js",
+        "developers/tests/fixtures/generated.json",
+        "developers/tests/lib/bench-client.ts",
+        "developers/tests/lib/differential.ts",
+        "developers/tests/lib/fakedom.ts",
+        "developers/tests/lib/host-helpers.ts",
+        "developers/tests/lib/i18n-env.ts",
+        "developers/tests/lib/jsscan.ts",
+        "developers/tests/lib/lifecycle-cover.ts",
+        "developers/tests/lib/mbaction.ts",
+        "developers/tests/lib/mbplayers.ts",
+        "developers/tests/lib/nopresence.ts",
+        "developers/tests/lib/offline.ts",
+        "developers/tests/lib/senpa-world.ts",
+        "developers/tests/lib/skinres-env.ts",
+        "developers/tests/lib/source-ast.ts",
+        "developers/tests/lib/source-paths.ts",
+        "developers/tests/lib/testchrome.ts",
+        "developers/tests/lib/vm-global.ts"
+      ],
+      "check": [
+        "developers/tools/build-node-typescript.js",
+        "--check"
+      ],
+      "fix": "edit native TypeScript test sources, then run node developers/tools/build-node-typescript.js --write"
     }
   ]
 }
