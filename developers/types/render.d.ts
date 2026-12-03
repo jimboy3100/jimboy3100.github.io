@@ -1172,7 +1172,7 @@ interface DrawRender {
     _lmGlMarkQuad(src: LmMarkSource | null | undefined, x: number, y: number, w: number | undefined, h: number | undefined, z: number, alpha: number): boolean;
     /* which: 0 FB badge / special effect (+ multibox ring), 1 teammate indicator, 2 chat bubble */
     _lmGlMarks(cell: LmCell, which: 0 | 1 | 2): void;
-    _lmGlChatMoved(cell: LmCell, c: LmMarkCtx, ce: unknown): void;
+    _lmGlChatMoved(cell: LmCell, c: LmMarkCtx, ce: LmChatBubbleLine | null): void;
     /* true: the Expanding Land map deformation is on (c.dx / dy hold the moved centre) */
     _lmMarkAt(cell: LmCell, c: LmMarkCtx): boolean;
     _lmGlMerge(cell: LmCell): void;

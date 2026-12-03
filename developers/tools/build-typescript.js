@@ -62,7 +62,8 @@ const FORMAT_ONLY_APPROVED = new Set([
     'LMexpress/modules/practice-sim.js',
     'LMexpress/engine/quadtree.js',
     'LMexpress/utils/foggy.js',
-    'LMexpress/engine/core/boot/lib-guard.js'
+    'LMexpress/engine/core/boot/lib-guard.js',
+    'LMexpress/engine/core/world/cell-model.js'
 ]);
 
 function loadCompiler() {

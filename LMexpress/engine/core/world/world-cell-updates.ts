@@ -383,7 +383,7 @@
                             if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
                         }
                     }
-                    cellObj = new ogarbasicassembly(id, x, y, size, color, isFood ? 1 : 0, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
+                    cellObj = new (ogarbasicassembly as LmCellConstructor)(id, x, y, size, color, isFood ? 1 : 0, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
                     cellObj.time = this.time;
                     cellObj.spectator = false;
                     if (!isFood) {
@@ -627,7 +627,7 @@
                     }
                 } else {
                     // New cell
-                    cellObj = new ogarbasicassembly(id, x, y, size, color, isFood, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
+                    cellObj = new (ogarbasicassembly as LmCellConstructor)(id, x, y, size, color, isFood, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
                     cellObj.time = this.time;
                     cellObj.spectator = false;
                     if (!isFood) {
@@ -1719,7 +1719,7 @@
                     }
                 } else {
                     _lmNew = true;
-                    cellUpdateCells = new ogarbasicassembly(id, x, y, size, color, isFood, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
+                    cellUpdateCells = new (ogarbasicassembly as LmCellConstructor)(id, x, y, size, color, isFood, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
                     if (imsoloOwnerID > 0) cellUpdateCells.imsoloOwnerID = imsoloOwnerID;
                     cellUpdateCells.time = this.time;
                     cellUpdateCells.spectator = false;

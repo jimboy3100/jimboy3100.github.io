@@ -59,6 +59,10 @@ interface LmCell extends ogarbasicassembly {
     _lmVelocityAt: number;
     _lmVelSize: number;
 }
+type LmCellConstructor = typeof ogarbasicassembly & {
+    new(id: CellId, e: number, s: number, size: number, color: string, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell;
+    prototype: LmCell;
+};
 /* cell-model.js irenderfromagario: its label canvas (_lmDrawn: pictures drawn, for the WebGL copy) */
 type LmTxtCanvas = HTMLCanvasElement & { _lmDrawn?: number };
 /* multibox/mb-food-dedup.js (checked): the food box and the reconciled food list (lmFoodBoxAdd,

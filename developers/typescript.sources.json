@@ -816,6 +816,14 @@
     {
       "source": "LMexpress/engine/core/boot/lib-guard.ts",
       "output": "LMexpress/engine/core/boot/lib-guard.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/cell-model.ts",
+      "output": "LMexpress/engine/core/world/cell-model.js"
+    },
+    {
+      "source": "LMexpress/proto.decoder.ts",
+      "output": "LMexpress/proto.decoder.js"
     }
   ]
 }

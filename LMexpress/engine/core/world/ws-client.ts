@@ -1702,7 +1702,7 @@
                                 // Create/update cell
                                 var cell = self.indexedCells[cellID];
                                 if (!cell) {
-                                    cell = new ogarbasicassembly(/** @type {CellId} */ ((cellID) as CellId), cx, cy, cSize, cellColor, isFood ? 1 : 0, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
+                                    cell = new (ogarbasicassembly as LmCellConstructor)(/** @type {CellId} */ ((cellID) as CellId), cx, cy, cSize, cellColor, isFood ? 1 : 0, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
                                     cell.time = self.time;
                                     cell.spectator = false;
                                     if (!isFood) {

@@ -204,13 +204,18 @@ function buildEngineCore(root) {
             const flagAt = need(txt.lastIndexOf('window._lmCore_profiler'), rel, 'its window._lmCore_profiler flag');
             txt = txt.slice(0, flagAt).replace(/\s+$/, '');
         } else if (rel.endsWith('/world/cell-model.js')) {
+            txt = txt.replace(/\n    \(\s*\/\*\*[^\n]*?\*\/\s*function \(\) \{/g, '\n    (/** @this {LmCell} */ function () {');
             const expAt = need(txt.indexOf('window.irenderfromagario = irenderfromagario;'), rel, 'window.irenderfromagario = irenderfromagario;');
             /* the prototype block's head; its JSDoc (@this on the function, the doc of reset) may sit in it */
             const protoRe = /\n    \((?:\/\*\*[^\n]*?\*\/ )?function \(\) \{\n(?: *\/\*\*[^]*?\*\/\n)? *this\.reset =/g;
             protoRe.lastIndex = expAt;
             const protoM = protoRe.exec(txt);
             const protoAt = need(protoM ? protoM.index : -1, rel, 'the prototype block (function () { ... this.reset =) after the exports');
-            txt = txt.slice(0, expAt).replace(/\s+$/, '') + '\n' + txt.slice(protoAt + 1);
+            let head = txt.slice(0, expAt).replace(/\s+$/, '');
+            if (head.indexOf('\n    function quickSwapDelete(') < 0) {
+                head = head.split('\n').map((l) => (l ? '    ' + l : l)).join('\n');
+            }
+            txt = head + '\n' + txt.slice(protoAt + 1);
             const endAt = need(txt.lastIndexOf('\n})();\nwindow._lmCore_cell_model'), rel, '})(); before its window._lmCore_cell_model flag');
             txt = txt.slice(0, endAt);
         } else if (rel.endsWith('/input/input-handlers.js')) {

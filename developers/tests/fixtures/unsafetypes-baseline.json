@@ -8,7 +8,7 @@
   "LMexpress/engine/core/settings/settings-theme.ts": 1,
   "LMexpress/engine/core/settings/theme-presets.ts": 1,
   "LMexpress/engine/core/stats/history-badges.ts": 9,
-  "LMexpress/engine/core/world/cell-model.js": 17,
+  "LMexpress/engine/core/world/cell-model.ts": 13,
   "LMexpress/extension/texts.js": 1,
   "LMexpress/i18n.ts": 1,
   "LMexpress/modules/analytics.ts": 9,

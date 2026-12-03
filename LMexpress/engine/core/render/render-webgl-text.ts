@@ -1373,7 +1373,7 @@
         },
         /* the chat bubble of _lmGlMarks with the Expanding Land map deformation (no jelly): its
          * closure lives here, so _lmGlMarks allocates no closure context per call */
-        _lmGlChatMoved(cell, c, ce) {
+        _lmGlChatMoved(cell, c, ce: LmChatBubbleLine | null) {
             this.withLegendWorldDeformedCellRenderState(cell, function () { cell.lmChatBubble(c, ce, true, false); });
         },
         /* _lmMarkCtx set up for a mark of this cell: its depth, the frame alpha and the Expanding

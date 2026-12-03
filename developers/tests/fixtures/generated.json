@@ -314,7 +314,9 @@
         "LMexpress/engine/quadtree.js",
         "LMexpress/utils/foggy.js",
         "LMexpress/utils/key-event.js",
-        "LMexpress/engine/core/boot/lib-guard.js"
+        "LMexpress/engine/core/boot/lib-guard.js",
+        "LMexpress/engine/core/world/cell-model.js",
+        "LMexpress/proto.decoder.js"
       ],
       "inputs": [
         "LMexpress/engine/anti.ts",
@@ -536,7 +538,9 @@
         "LMexpress/engine/quadtree.ts",
         "LMexpress/utils/foggy.ts",
         "LMexpress/utils/key-event.ts",
-        "LMexpress/engine/core/boot/lib-guard.ts"
+        "LMexpress/engine/core/boot/lib-guard.ts",
+        "LMexpress/engine/core/world/cell-model.ts",
+        "LMexpress/proto.decoder.ts"
       ],
       "check": [
         "developers/tools/build-typescript.js",

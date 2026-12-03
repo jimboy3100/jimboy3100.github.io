@@ -903,7 +903,7 @@ function _lmMbJoin(e: LmMbLook, cell: LmCell): void {
  * @param {LmCell} cell
  * @returns {void} */
 function lmMbLookLeave(cell: LmCell): void {
-    var e = cell._lmMbLookE, l = e ? e.l : null, i = cell._lmMbLookI;
+    var e = cell._lmMbLookE, l = e ? e.l : null, i = cell._lmMbLookI!;
     cell._lmMbLookE = null;
     if (!l || l[i] !== cell) return;
     var last = l.pop()!;
@@ -962,7 +962,7 @@ function _lmMbLookSet(c: LmCell, force: boolean): LmMbLook | null {
     if (c._lmMbLookSC === c.color && c._lmMbLookST === c._lmMbLookT && c._lmMbLookSR === raw &&
         c._lmMbLookSN === nm && c._lmMbLookSS === src && c._lmMbLookSG === gen && se && (!force || se.f)) {
         if (se.ep === _lmMbLooksEp) return se;
-        if (_lmMbLooks.get(c._lmMbLookSK) === se) {
+        if (_lmMbLooks.get(c._lmMbLookSK!) === se) {
             se.ep = _lmMbLooksEp;
             return se;
         }
@@ -981,13 +981,13 @@ function _lmMbLookSet(c: LmCell, force: boolean): LmMbLook | null {
     c._lmMbLookSE = null;
     c._lmMbLookSK = k;
     if (!k) return null;
-    var e = _lmMbLookAt(k, c.color, c._lmMbLookT, force, nm);
+    var e = _lmMbLookAt(k, c.color, c._lmMbLookT!, force, nm);
     if (!e) return null;
     /* (a named look's key parts, as lmMbLookPut notes them: lmMbLookName reads them) */
     if (nm && e.ks === -1 && e.k === k) {
         e.ks = src;
         e.kg = gen;
-        e.kr = raw;
+        e.kr = raw!;
         e.kn = nm;
     }
     /* the player's look there is older or set by a profile or team colour: this copy takes it */
@@ -1371,7 +1371,7 @@ function _lmMbListedFirst(a: LmCell, b: LmCell): boolean {
     var p = _lmMbPosOf(a, _lmMbPosE), ka = Math.floor(p.x / LM_MB_BUCKET) * 65536 + Math.floor(p.y / LM_MB_BUCKET);
     p = _lmMbPosOf(b, _lmMbPosE);
     var kb = Math.floor(p.x / LM_MB_BUCKET) * 65536 + Math.floor(p.y / LM_MB_BUCKET);
-    return ka !== kb ? ka < kb : a._lmMbCI < b._lmMbCI;
+    return ka !== kb ? ka < kb : a._lmMbCI! < b._lmMbCI!;
 }
 /* (skip, skipE: a copy and a look that are no match, _lmMbShareClear) */
 /** @param {LmMbIndex} idx
@@ -1464,7 +1464,7 @@ function _lmMbNoteHide(tw: LmCell, cell: LmCell): void {
         tw._lmMbHidF = _lmMbFrame;
         tw._lmMbHidN = 0;
     }
-    tw._lmMbHidN++;
+    tw._lmMbHidN = tw._lmMbHidN! + 1;
     tw._lmMbHides = cell;
     _lmCanonCarry(tw, cell);
     /* the drawn copy of this cell changes from cell (drawn last frame) to tw (not drawn then) */
@@ -2006,7 +2006,7 @@ function _lmMbGridFor(LM: LmConnection): void {
  * @returns {boolean} */
 function _lmMbGridKept(c: LmCell): boolean {
     if (c._lmMbGB !== _lmMbGridId || c._lmMbGO !== !!c.isPlayerCellMulti) return false;
-    var s = c._lmMbGS;
+    var s = c._lmMbGS!;
     if (_lmMbGC[s] !== (c.spectator > 0 ? c.spectator : 0) || !Number.isFinite(c.x) || !Number.isFinite(c.y)) return false;
     var p = _lmMbPosAt(c, _lmMbDrift[1], _lmMbPos);
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
@@ -2079,7 +2079,7 @@ function _lmMbResent(rc: LmCell): boolean {
                 oy2 = q.y;
                 if (Math.abs(ox2 - px) > reach || Math.abs(oy2 - py) > reach) continue;
             }
-            if (o === rc || o.removed || o._cellsIdx === -1 || !(o.time >= rc._lmMbGoneT) || !_lmMbFeeds(o)) continue;
+            if (o === rc || o.removed || o._cellsIdx === -1 || !(o.time >= rc._lmMbGoneT!) || !_lmMbFeeds(o)) continue;
             if (!!o.isVirus !== !!rc.isVirus || !!o.isEjected !== !!rc.isEjected || (nm && on && on !== nm) || _lmMbAccountConflict(rc, o)) continue;
             if (!_lmMbSizeNear(_lmMbCellRadius(o), radius)) continue;
             var tol = 1.5 * _lmMbTwinTol(radius, rc, o), dx = ox2 - px, dy = oy2 - py;
@@ -2215,7 +2215,7 @@ function _lmMbCopyAt(cell: LmCell, nm: string | null, radius: number, px: number
 function _lmMbEatHeld(tw: LmCell | null | undefined, LM: LmConnection, copy?: LmCell): boolean {
     return !!tw && (!copy || !_lmMbAccountConflict(copy, tw)) && !!tw.removed && !!tw._lmEaten && ((tw._removedIdx >= 0 &&
         !!LM.removedCells && LM.removedCells[tw._removedIdx] === tw) ||
-        LM.time - tw._lmEatenT < LM_MB_EAT_HOLD_MS);
+        LM.time - tw._lmEatenT! < LM_MB_EAT_HOLD_MS);
 }
 /* A packet-supported continuation requires a current playing source, not a
  * passive Full Map tile, old socket, or a connection still calibrating. */
@@ -2290,7 +2290,7 @@ function lmMultiboxPositionTwin(cell: LmCell | null | undefined): LmCell | null 
      * cell to the copy shown in its place (removeCell, _lmMbHandTo), which was eaten in the same
      * ticks: held behind that eat too (it was drawn over the eat animation and played a second
      * one). One level, as removeCell resolves the hand-over. */
-    if (_mbEatenTw && _mbEatenTw.removed && !_mbEatenTw._lmEaten && _lmMbFrame - _mbEatenTw._lmMbHandF <= 1 &&
+    if (_mbEatenTw && _mbEatenTw.removed && !_mbEatenTw._lmEaten && _lmMbFrame - _mbEatenTw._lmMbHandF! <= 1 &&
         _mbEatenTw._lmMbHandTo && _mbEatenTw._lmMbHandTo._lmEaten) _mbEatenTw = cell._lmMbTwin = _mbEatenTw._lmMbHandTo;
     if (_mbEatenTw && _lmMbEatHeld(_mbEatenTw, LM, cell)) return _mbEatenTw;
     /* the copy it hid behind last frame, while it is still a match (no search; 1.5 times the

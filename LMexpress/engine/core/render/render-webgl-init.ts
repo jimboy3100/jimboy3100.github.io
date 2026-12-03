@@ -2257,12 +2257,12 @@
              * would never become known and every such frame would stay on Canvas2D */
             if (!(cell.lmLabels(cell.size, null) & 1)) return n;
             var s = this.scale || 1;
-            if (!(cell._lmMgF >= this._glSkinFrame - 2) || !(Math.abs(cell.size - cell._lmMgS) <= 0.05 * cell.size) ||
-                !(Math.abs(s - cell._lmMgZ) <= 0.05 * s)) return this._lmFxFail(this.GLW.MERGE);
+            if (!((cell._lmMgF ?? NaN) >= this._glSkinFrame - 2) || !(Math.abs(cell.size - (cell._lmMgS ?? NaN)) <= 0.05 * cell.size) ||
+                !(Math.abs(s - (cell._lmMgZ ?? NaN)) <= 0.05 * s)) return this._lmFxFail(this.GLW.MERGE);
             var len = 1;
             for (var v = sec; v >= 10 && len < 12; v = ~~(v / 10)) len++;
-            var hw = 0.5 * cell._lmMgW * Math.max(len, cell._lmMgLen) / cell._lmMgLen + 2;
-            var y0 = cell.y + cell._lmMgDy - 2, y1 = cell.y + cell._lmMgDy + cell._lmMgH + 2;
+            var hw = 0.5 * (cell._lmMgW ?? NaN) * Math.max(len, cell._lmMgLen ?? NaN) / (cell._lmMgLen ?? NaN) + 2;
+            var y0 = cell.y + (cell._lmMgDy ?? NaN) - 2, y1 = cell.y + (cell._lmMgDy ?? NaN) + (cell._lmMgH ?? NaN) + 2;
             if (onFg) return this._lmFxPush(n, cell.x - hw, y0, cell.x + hw, y1, this.GLW.COVER_LABELS);
             var hit = this._lmFxHit(n, cell.x - hw, y0, cell.x + hw, y1);
             return hit ? this._lmFxFail(hit) : n;

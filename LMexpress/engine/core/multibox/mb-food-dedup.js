@@ -1631,7 +1631,7 @@ function _lmMbNoteHide(tw, cell) {
         tw._lmMbHidF = _lmMbFrame;
         tw._lmMbHidN = 0;
     }
-    tw._lmMbHidN++;
+    tw._lmMbHidN = tw._lmMbHidN + 1;
     tw._lmMbHides = cell;
     _lmCanonCarry(tw, cell);
     /* the drawn copy of this cell changes from cell (drawn last frame) to tw (not drawn then) */
