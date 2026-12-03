@@ -125,6 +125,8 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
             'themesettings.ts', 'videoskins.ts', 'waves.ts', 'winstack.ts',
             'bench.ts', 'gltextstate.ts', 'hudhelpers.ts', 'notifications.ts',
             'plugins.ts', 'skincache.ts', 'soak.ts', 'teamscale.ts', 'textskin.ts',
+            'analytics.ts', 'cellindex.ts', 'cellparsers.ts', 'clickfollow.ts',
+            'dlthreat.ts', 'hudeditor.ts', 'practice.ts', 'privatepackets.ts',
             'lib/bench-client.ts', 'lib/differential.ts', 'lib/fakedom.ts',
             'lib/host-helpers.ts', 'lib/i18n-env.ts', 'lib/jsscan.ts',
             'lib/lifecycle-cover.ts', 'lib/mbaction.ts', 'lib/mbplayers.ts',
