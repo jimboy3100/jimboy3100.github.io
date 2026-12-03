@@ -1,0 +1,522 @@
+/* Dense-scene jelly physics benchmark and harness.
+ *
+ * Loads the real jelly code from ogario/ogario.v4.js (Cell.updateNumPoints / sqDist /
+ * movePoints / isInView, LM.updateQuadtree, the jelly frame preparation when it is a function)
+ * and ogario/wasm_quadtree.js with wasm/quadtree.wasm into a vm, builds a seeded synthetic
+ * world and times each phase of one jelly frame:
+ *   prepare   point preparation (visibility + updateNumPoints, as the frame loop does it)
+ *   build     collision index build (LM.updateQuadtree)
+ *   queries   the broad + per-point collision queries of every cell, on their own (no changes)
+ *   move      movePoints() of every cell (includes its own queries)
+ *   geometry  triangle-fan vertex fill from the final points (stand-in for the GPU upload copy)
+ *
+ * Usage:
+ *   node developers/tests/bench-dense.js            quick self-check (small scene, a few frames)
+ *   node developers/tests/bench-dense.js --bench    full table: 100/500/1000/2000 bodies x 2k/10k food
+ *     --frames N      measured frames per scene (default 40, plus 8 warm-up frames)
+ *     --bodies a,b    body counts (default 100,500,1000,2000)
+ *     --food a,b      food counts (default 2000,10000)
+ *     --engine wasm|js|both   collision index: the WASM module, the JS fallback, or both (default wasm)
+ *     --src FILE      another copy of ogario.v4.js (for example an older version from git)
+ *     --qt FILE       another copy of wasm_quadtree.js
+ *     --json          also print the results as JSON
+ * Also used as a library by developers/tests/jelly.js (require: nothing runs). */
+'use strict';
+import fs = require('fs');
+import path = require('path');
+import sourcePaths = require('./lib/source-paths');
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+
+const root = path.join(__dirname, '..', '..');
+
+interface JellyPoint {
+    x: number;
+    y: number;
+    parent?: JellyCell;
+}
+interface JellyCell {
+    id: number;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    size: number;
+    isVirus: boolean;
+    isFood: boolean;
+    removed: boolean;
+    invisible: boolean;
+    points: JellyPoint[];
+    pointsVel: number[];
+    maxPointRad: number;
+    updateNumPoints(): void;
+    isInView?(): boolean;
+    movePoints(): void;
+    sqDist(a: unknown, b: unknown): number;
+}
+interface QuadNode {
+    children?: Array<QuadNode | null>;
+    points: unknown[];
+}
+interface QuadTreeLike {
+    size?: number;
+    root?: QuadNode;
+    touches?: (x: number, y: number, ord: number) => boolean;
+    ordOf: (cell: JellyCell) => number;
+    anyForeign: (x: number, y: number, w: number, h: number, ord: number) => boolean;
+    some: (box: { x: number; y: number; w: number; h: number }, fn: (it: { parent?: JellyCell } | null | undefined) => boolean) => boolean;
+}
+interface WasmQuadTreeLike {
+    ready: boolean;
+    init(): Promise<void>;
+    stats(): { points: number };
+}
+interface JellyLm {
+    cells: JellyCell[];
+    quadtree: QuadTreeLike | null;
+    _wasmQuadtreeWrapper?: QuadTreeLike;
+    viewX: number;
+    viewY: number;
+    camMinX: number;
+    camMinY: number;
+    camMaxX: number;
+    camMaxY: number;
+    hideSmallBots: boolean;
+    prepareJellyCells(cells: JellyCell[], scratch: JellyCell[]): JellyCell[];
+    updateQuadtree(cells: JellyCell[]): void;
+}
+interface JellyDrawRender {
+    scale: number;
+    canvasWidth: number;
+    canvasHeight: number;
+    _jellyFrameId: number;
+    _lmDeformCullPad(): number;
+}
+interface JellyEnv {
+    window: Record<string, unknown>;
+    console: Console;
+    performance: { now(): number };
+    fetch(): Promise<{ ok: boolean; status: number; arrayBuffer(): Promise<ArrayBuffer> }>;
+    rng: () => number;
+    Math: Math;
+}
+interface JellyScope {
+    LM: JellyLm;
+    Cell: new () => JellyCell;
+    drawRender: JellyDrawRender;
+    defaultmapsettings: { jellyPhisycs: boolean };
+    getQT(): WasmQuadTreeLike | undefined;
+    setQT(v: WasmQuadTreeLike | undefined): void;
+}
+interface LoadedJelly {
+    env: JellyEnv;
+    window: Record<string, unknown>;
+    LM: JellyLm;
+    Cell: new () => JellyCell;
+    drawRender: JellyDrawRender;
+    defaultmapsettings: { jellyPhisycs: boolean };
+    WasmQuadTree: WasmQuadTreeLike | undefined;
+    hasPrepare: boolean;
+    initWasm(): Promise<boolean>;
+    setEngine(engine: string): void;
+    setRandomSeed(seed: number): void;
+}
+interface FrameStats {
+    prepare: number;
+    build: number;
+    queries: number;
+    move: number;
+    geometry: number;
+    cells: number;
+    points: number;
+    counts: { broad: number; skipped: number; narrow: number; hits: number };
+}
+interface SceneMetrics {
+    bodies: number;
+    food: number;
+    cells: number;
+    points: number;
+    inside: number;
+    indexed: number;
+    counts: { broad: number; skipped: number; narrow: number; hits: number };
+    engine?: string;
+    prepare?: { p50: number; p95: number };
+    build?: { p50: number; p95: number };
+    queries?: { p50: number; p95: number };
+    move?: { p50: number; p95: number };
+    geometry?: { p50: number; p95: number };
+    total?: { p50: number; p95: number };
+}
+
+function sliceBetween(src: string, from: string, to: string): string {
+    const a = src.indexOf(from);
+    if (a < 0) throw new Error('not found in ogario.v4.js: ' + from);
+    const b = src.indexOf(to, a + from.length);
+    if (b < 0) throw new Error('not found in ogario.v4.js: ' + to);
+    return src.slice(a, b);
+}
+
+/* Park-Miller style LCG: deterministic and the same on every machine. */
+function makeRng(seed: number): () => number {
+    let s = (seed >>> 0) || 1;
+    return function () {
+        s = (Math.imul(s, 48271) % 2147483647 + 2147483647) % 2147483647;
+        return (s - 1) / 2147483646;
+    };
+}
+
+/* Load the jelly code into a fresh vm context. Returns an object with the context, the Cell
+ * constructor, LM, a helper to run one frame by phases and initWasm() (async). */
+function loadJelly(opts: { src?: string | null; qt?: string | null; physicsSeed?: number } = {}): LoadedJelly {
+    const src = _lmReadSource(opts.src || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+    const qtSrc = _lmReadSource(opts.qt || _lmResolvePath('ogario/' + ('wasm_quadtree.js'))).replace(/\r\n/g, '\n');
+    const pqtSrc = _lmReadSource(_lmResolvePath('ogario/' + ('quadtree.js')));
+    const wasmBytes = fs.readFileSync(path.join(root, 'wasm', 'quadtree.wasm'));
+
+    const cellBody = sliceBetween(src, '        this.updateNumPoints = function () {', '        this.update = function (x, y, mass, isVirus, isPlayer, nick) {') +
+        sliceBetween(src, '        this.isInView = function () {', '        this.isInV = function () {');
+    /* The frame's preparation pass, when the source has it as an LM function (it sits just
+     * before updateQuadtree). */
+    const hasPrepare = src.indexOf('        prepareJellyCells: function (') >= 0;
+    const lmBody = sliceBetween(src, hasPrepare ? '        prepareJellyCells: function (' : '        updateQuadtree: function (', '        isFreeSpectate: false,');
+
+    /* Plain function scope, not a vm context: global lookups through a vm context are many
+     * times slower and would distort the timings. The slices see these names as their globals. */
+    const env: JellyEnv = {
+        window: {},
+        console: console,
+        performance: { now: () => Number(process.hrtime.bigint()) / 1e6 },
+        fetch: async function () {
+            return { ok: true, status: 200, arrayBuffer: async () => wasmBytes.buffer.slice(wasmBytes.byteOffset, wasmBytes.byteOffset + wasmBytes.byteLength) };
+        },
+        rng: makeRng(opts.physicsSeed || 7),
+        Math: Object.create(Math) as Math
+    };
+    env.Math.random = function () { return env.rng(); };
+    const factory = new Function('env',
+        'var window = env.window, console = env.console, performance = env.performance, fetch = env.fetch, Math = env.Math;\n' +
+        'var drawRender = { scale: 0.35, canvasWidth: 1920, canvasHeight: 1080, _jellyFrameId: 0, _lmDeformCullPad: function () { return 0; } };\n' +
+        'var defaultSettings = { virusSpikesSize: 6 };\n' +
+        'var defaultmapsettings = { jellyPhisycs: true };\n' +
+        'var LM_UNIT_ID_STEP = 1e9;\n' +
+        'function lmMultiboxIdMaster() { return false; }\n' +
+        pqtSrc + '\n' + qtSrc + '\n' +
+        'var LM = ({ quadtree: null,\n' + lmBody + '});\n' +
+        'LM.cells = []; LM.viewX = 0; LM.viewY = 0; LM.camMinX = 0; LM.camMinY = 0; LM.camMaxX = 0; LM.camMaxY = 0; LM.hideSmallBots = false;\n' +
+        'function Cell() {\n' + cellBody + '}\n' +
+        'return { LM: LM, Cell: Cell, drawRender: drawRender, defaultmapsettings: defaultmapsettings,\n' +
+        '  getQT: function () { return WasmQuadTree; }, setQT: function (v) { WasmQuadTree = v; } };') as (e: JellyEnv) => JellyScope;
+    const scope = factory(env);
+    const wasmRef = scope.getQT();
+
+    const api: LoadedJelly = {
+        env: env,
+        window: env.window,
+        LM: scope.LM,
+        Cell: scope.Cell,
+        drawRender: scope.drawRender,
+        defaultmapsettings: scope.defaultmapsettings,
+        WasmQuadTree: wasmRef,
+        hasPrepare: hasPrepare,
+        initWasm: async function () {
+            const log = console.log;
+            console.log = function () { };
+            try { await wasmRef?.init(); } finally { console.log = log; }
+            return !!wasmRef?.ready;
+        },
+        /* 'wasm' uses the module when it loaded; 'js' hides it so the JS fallback runs. */
+        setEngine: function (engine: string) { scope.setQT(engine === 'js' ? undefined : wasmRef); },
+        setRandomSeed: function (seed: number) { env.rng = makeRng(seed); }
+    };
+    return api;
+}
+
+/* Viewport of the scene: 1920x1080 canvas at scale 0.35 around (0, 0). */
+function setCamera(J: LoadedJelly): { w: number; h: number } {
+    const LM = J.LM, d = J.drawRender;
+    const w = d.canvasWidth / d.scale, h = d.canvasHeight / d.scale;
+    LM.viewX = 0; LM.viewY = 0;
+    LM.camMinX = -w / 2; LM.camMaxX = w / 2; LM.camMinY = -h / 2; LM.camMaxY = h / 2;
+    return { w: w, h: h };
+}
+
+/* Seeded synthetic world: non-food bodies (viruses, clusters of overlapping cells, groups of
+ * coincident cells at the same place, a few off screen) plus food. */
+function makeScene(J: LoadedJelly, nBodies: number, nFood: number, seed: number, extra: { hiddenEvery?: number } = {}): JellyCell[] {
+    const rng = makeRng(seed || 12345);
+    const view = setCamera(J);
+    const cells: JellyCell[] = [];
+    let id = 1;
+    function body(x: number, y: number, sz: number, isVirus: boolean): JellyCell {
+        const c = new J.Cell();
+        c.id = id++; c.x = x; c.y = y; c.size = sz; c.isVirus = !!isVirus; c.isFood = false;
+        c.removed = false; c.invisible = false; c.points = []; c.pointsVel = []; c.maxPointRad = 0;
+        c.vx = (rng() - 0.5) * 6; c.vy = (rng() - 0.5) * 6;
+        cells.push(c);
+        return c;
+    }
+    const hw = view.w / 2, hh = view.h / 2;
+    void hh;
+    const clusters: Array<[number, number]> = [];
+    for (let k = 0; k < 8; k++) clusters.push([(rng() - 0.5) * view.w * 0.8, (rng() - 0.5) * view.h * 0.8]);
+    function pickSize(): number {
+        const r = rng();
+        if (r < 0.7) return 30 + rng() * 50;
+        if (r < 0.95) return 80 + rng() * 170;
+        return 250 + rng() * 450;
+    }
+    let made = 0;
+    while (made < nBodies) {
+        const r = rng();
+        if (r < 0.08) { body((rng() - 0.5) * view.w, (rng() - 0.5) * view.h, 100, true); made++; }
+        else if (r < 0.38) {
+            const cl = clusters[(rng() * clusters.length) | 0];
+            body(cl[0] + (rng() - 0.5) * 800, cl[1] + (rng() - 0.5) * 800, pickSize(), false); made++;
+        } else if (r < 0.46) {
+            /* coincident group: same place and size (split pieces, multibox copies) */
+            const x = (rng() - 0.5) * view.w, y = (rng() - 0.5) * view.h, s = pickSize();
+            const n = 2 + ((rng() * 3) | 0);
+            for (let k = 0; k < n && made < nBodies; k++) { const c = body(x, y, s, false); c.vx = cells[cells.length - 1 - k] ? cells[cells.length - 1 - k].vx : 0; c.vy = 0; made++; }
+        } else if (r < 0.52) {
+            /* off screen */
+            const side = rng() < 0.5 ? -1 : 1;
+            body(side * (hw + 600 + rng() * 2000), (rng() - 0.5) * view.h, pickSize(), false); made++;
+        } else { body((rng() - 0.5) * view.w * 1.05, (rng() - 0.5) * view.h * 1.05, pickSize(), false); made++; }
+    }
+    if (extra.hiddenEvery) {
+        for (let i = 0; i < cells.length; i += extra.hiddenEvery) cells[i].invisible = true;
+    }
+    for (let f = 0; f < nFood; f++) {
+        const c = new J.Cell();
+        c.id = id++; c.x = (rng() - 0.5) * view.w * 1.4; c.y = (rng() - 0.5) * view.h * 1.4; c.size = 10 + rng() * 4;
+        c.isFood = true; c.isVirus = false; c.removed = false; c.invisible = false; c.points = []; c.pointsVel = []; c.vx = 0; c.vy = 0;
+        cells.push(c);
+    }
+    J.LM.cells = cells;
+    return cells;
+}
+
+/* Move bodies a little each frame (bounce inside a box a bit bigger than the view). */
+function stepWorld(J: LoadedJelly, cells: readonly JellyCell[]): void {
+    const LM = J.LM;
+    const bx = (LM.camMaxX - LM.camMinX) * 0.8, by = (LM.camMaxY - LM.camMinY) * 0.8;
+    for (let i = 0; i < cells.length; i++) {
+        const c = cells[i];
+        if (c.isFood) continue;
+        c.x += c.vx; c.y += c.vy;
+        if (c.x > bx || c.x < -bx) c.vx = -c.vx;
+        if (c.y > by || c.y < -by) c.vy = -c.vy;
+    }
+}
+
+/* The frame loop's preparation pass as it was inline in the render function (used when the
+ * source has no LM.prepareJellyCells). */
+function prepareInline(LM: JellyLm, out: JellyCell[]): JellyCell[] {
+    out.length = 0;
+    for (let i = 0; i < LM.cells.length; i++) {
+        const c = LM.cells[i];
+        if (!c || c.removed || c.isFood || typeof c.updateNumPoints !== 'function') continue;
+        let inView = true;
+        if (typeof c.isInView === 'function') { try { inView = c.isInView(); } catch (_e) { inView = true; } }
+        if (!inView) continue;
+        c.updateNumPoints();
+        if (c.points && c.points.length >= 3 && c.pointsVel && c.pointsVel.length === c.points.length) out.push(c);
+    }
+    return out;
+}
+
+/* Broad + per-point queries of every cell without changing anything (what movePoints asks):
+ * one broad query per cell, then one question per point. */
+function queriesOnly(LM: JellyLm, cells: readonly JellyCell[], counts: { broad: number; skipped: number; narrow: number; hits: number }): void {
+    const qt = LM.quadtree;
+    if (!qt) return;
+    const probe = { x: 0, y: 0, w: 10, h: 10 };
+    const grid = typeof qt.touches === 'function';
+    for (let ci = 0; ci < cells.length; ci++) {
+        const self = cells[ci], pts = self.points, len = pts.length;
+        const step = len;
+        const ord = grid ? qt.ordOf(self) : -1;
+        for (let a = 0; a < len; a += step) {
+            const end = Math.min(a + step, len);
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            for (let i = a; i < end; i++) {
+                const p = pts[i];
+                if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+                if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+            }
+            let broadHit: boolean;
+            if (grid) broadHit = qt.anyForeign(minX - 6, minY - 6, maxX - minX + 12, maxY - minY + 12, ord);
+            else {
+                probe.x = minX - 6; probe.y = minY - 6; probe.w = maxX - minX + 12; probe.h = maxY - minY + 12;
+                broadHit = qt.some(probe, (it) => !!it && it.parent !== self);
+                probe.w = 10; probe.h = 10;
+            }
+            counts.broad++;
+            if (!broadHit) { counts.skipped++; continue; }
+            for (let i = a; i < end; i++) {
+                const p = pts[i];
+                let hit: boolean;
+                if (grid) hit = qt.touches!(p.x, p.y, ord);
+                else {
+                    probe.x = p.x - 5; probe.y = p.y - 5;
+                    hit = qt.some(probe, (it) => !!it && it.parent !== self && self.sqDist(it, p) <= 25);
+                }
+                counts.narrow++;
+                if (hit) counts.hits++;
+            }
+        }
+    }
+}
+
+/* Triangle-fan fill: centre, every point, first point again (2 floats per vertex). */
+let fanBuf = new Float32Array(1 << 16);
+function geometryFill(cells: readonly JellyCell[]): number {
+    let need = 0;
+    for (let i = 0; i < cells.length; i++) need += (cells[i].points.length + 2) * 2;
+    if (fanBuf.length < need) fanBuf = new Float32Array(need * 2);
+    let o = 0;
+    for (let i = 0; i < cells.length; i++) {
+        const c = cells[i], pts = c.points;
+        fanBuf[o++] = c.x; fanBuf[o++] = c.y;
+        for (let k = 0; k < pts.length; k++) { fanBuf[o++] = pts[k].x; fanBuf[o++] = pts[k].y; }
+        fanBuf[o++] = pts[0].x; fanBuf[o++] = pts[0].y;
+    }
+    return o;
+}
+
+function now(): number { return Number(process.hrtime.bigint()) / 1e6; }
+
+/* One jelly frame by phases. Returns per-phase milliseconds. */
+function runFrame(J: LoadedJelly, scratch: JellyCell[], withQueries?: boolean): FrameStats {
+    const LM = J.LM;
+    J.drawRender._jellyFrameId++;
+    const t0 = now();
+    const jc = J.hasPrepare ? LM.prepareJellyCells(LM.cells, scratch) : prepareInline(LM, scratch);
+    const t1 = now();
+    if (jc.length) LM.updateQuadtree(jc); else LM.quadtree = null;
+    const t2 = now();
+    const counts = { broad: 0, skipped: 0, narrow: 0, hits: 0 };
+    if (withQueries) queriesOnly(LM, jc, counts);
+    const t3 = now();
+    for (let i = 0; i < jc.length; i++) jc[i].movePoints();
+    const t4 = now();
+    geometryFill(jc);
+    const t5 = now();
+    let pts = 0;
+    for (let i = 0; i < jc.length; i++) pts += jc[i].points.length;
+    return { prepare: t1 - t0, build: t2 - t1, queries: t3 - t2, move: t4 - t3, geometry: t5 - t4, cells: jc.length, points: pts, counts: counts };
+}
+
+function pct(a: readonly number[], p: number): number {
+    const s = a.slice().sort((x, y) => x - y);
+    if (!s.length) return 0;
+    const i = (s.length - 1) * p / 100, lo = Math.floor(i), hi = Math.ceil(i);
+    return s[lo] + (s[hi] - s[lo]) * (i - lo);
+}
+
+/* Points of the prepared cells inside the viewport box (float32 compare, as the index does):
+ * what a complete index holds. */
+function insidePoints(J: LoadedJelly, cells: readonly JellyCell[]): number {
+    const d = J.drawRender, LM = J.LM, f = Math.fround;
+    const w = d.canvasWidth / d.scale, h = d.canvasHeight / d.scale;
+    const x0 = f(LM.viewX - w / 2), y0 = f(LM.viewY - h / 2), x1 = f(x0 + f(w)), y1 = f(y0 + f(h));
+    let n = 0;
+    for (const c of cells) for (const p of c.points) {
+        const x = f(p.x), y = f(p.y);
+        if (isFinite(p.x) && isFinite(p.y) && x >= x0 && x <= x1 && y >= y0 && y <= y1) n++;
+    }
+    return n;
+}
+
+function indexedPoints(J: LoadedJelly): number {
+    const qt = J.LM.quadtree;
+    if (!qt) return 0;
+    if (typeof qt.size === 'number') return qt.size;
+    if (qt === J.LM._wasmQuadtreeWrapper && J.WasmQuadTree) return J.WasmQuadTree.stats().points;
+    /* JS PointQuadTree: count by walking */
+    let n = 0;
+    (function walk(node: QuadNode | null | undefined): void {
+        if (!node) return;
+        if (node.children) node.children.forEach(walk);
+        else n += node.points.length;
+    })(qt.root);
+    return n;
+}
+
+async function benchScene(J: LoadedJelly, nBodies: number, nFood: number, frames: number, warm: number): Promise<SceneMetrics> {
+    J.setRandomSeed(99);
+    const cells = makeScene(J, nBodies, nFood, 4242 + nBodies);
+    const scratch: JellyCell[] = [];
+    const keys = ['prepare', 'build', 'queries', 'move', 'geometry'] as const;
+    const acc: Record<'prepare' | 'build' | 'queries' | 'move' | 'geometry' | 'total', number[]> = {
+        prepare: [], build: [], queries: [], move: [], geometry: [], total: []
+    };
+    let last: FrameStats | null = null;
+    for (let f = 0; f < warm + frames; f++) {
+        stepWorld(J, cells);
+        const r = runFrame(J, scratch, true);
+        if (f >= warm) {
+            keys.forEach((k) => acc[k].push(r[k]));
+            acc.total.push(r.prepare + r.build + r.move + r.geometry);
+        }
+        last = r;
+    }
+    if (!last) throw new Error('Expected at least one frame');
+    const out: SceneMetrics = {
+        bodies: nBodies, food: nFood, cells: last.cells, points: last.points,
+        inside: insidePoints(J, scratch), indexed: indexedPoints(J), counts: last.counts
+    };
+    (['prepare', 'build', 'queries', 'move', 'geometry', 'total'] as const).forEach((k) => {
+        out[k] = { p50: pct(acc[k], 50), p95: pct(acc[k], 95) };
+    });
+    return out;
+}
+
+function fmt(x: { p50: number; p95: number }): string { return x.p50.toFixed(2) + '/' + x.p95.toFixed(2); }
+
+async function main(): Promise<void> {
+    const args = process.argv.slice(2);
+    const opt = (name: string, def: string | null): string | null => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : def; };
+    const J = loadJelly({ src: opt('--src', null), qt: opt('--qt', null) });
+    const wasmOk = await J.initWasm();
+    if (args.indexOf('--bench') < 0) {
+        /* quick self-check: the harness loads the real code and a small dense frame runs */
+        let fail = 0;
+        const check = (n: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
+        check('the collision index (WasmQuadTree) is ready in the harness', wasmOk === true);
+        J.setEngine('wasm');
+        const r = await benchScene(J, 100, 200, 3, 2);
+        check('100-body frame prepares cells with points', r.cells > 50 && r.points > r.cells * 5);
+        check('every prepared point inside the view is indexed', r.indexed === r.inside && r.inside > r.points * 0.5);
+        check('phases are timed', !!r.total && isFinite(r.total.p50) && r.total.p50 >= 0);
+        if (fail) { console.log(fail + ' check(s) failed'); process.exit(1); }
+        console.log('bench-dense quick check ok (run with --bench for the full table)');
+        return;
+    }
+    const frames = parseInt(opt('--frames', '40') || '40', 10);
+    const bodies = (opt('--bodies', '100,500,1000,2000') || '').split(',').map(Number);
+    const foods = (opt('--food', '2000,10000') || '').split(',').map(Number);
+    const engArg = opt('--engine', 'wasm') || 'wasm';
+    const engines = engArg === 'both' ? ['wasm', 'js'] : [engArg];
+    const rows: SceneMetrics[] = [];
+    console.log('jelly dense-scene benchmark, ms p50/p95 per frame, ' + frames + ' frames (+8 warm-up)' + (wasmOk ? '' : ' [quadtree.wasm did not load]'));
+    console.log('engine bodies  food  cells points indexed/in view | prepare     build       queries     move        geometry    | total (no queries)');
+    for (const eng of engines) {
+        J.setEngine(eng);
+        for (const b of bodies) for (const fd of foods) {
+            const r = await benchScene(J, b, fd, frames, 8);
+            r.engine = eng;
+            rows.push(r);
+            console.log([eng.padEnd(6), String(b).padStart(6), String(fd).padStart(5), String(r.cells).padStart(6), String(r.points).padStart(6), (r.indexed + '/' + r.inside).padStart(13), '|',
+                fmt(r.prepare!).padEnd(11), fmt(r.build!).padEnd(11), fmt(r.queries!).padEnd(11), fmt(r.move!).padEnd(11), fmt(r.geometry!).padEnd(11), '|', fmt(r.total!)].join(' '));
+        }
+    }
+    if (args.indexOf('--json') >= 0) console.log(JSON.stringify(rows));
+}
+
+const api = { loadJelly, makeScene, stepWorld, runFrame, prepareInline, makeRng, setCamera, indexedPoints, insidePoints, sliceBetween };
+Object.assign(module.exports, api);
+
+if (require.main === module) {
+    main().catch((e: unknown) => { console.error(e); process.exit(1); });
+}
+export = api;
