@@ -35,6 +35,8 @@ interface LmApplication {
     _lmReadProfileValue(key: string, fallback: unknown): unknown;
     _lmImportDone(need: string[], failed: string[]): void;
     _lmResetStoredSettings(keys: string[]): boolean;
+    /* the one-time notice of the renderer fold (app-settings-storage.js; due: lmRenderBackendNote) */
+    _lmRenderBackendNotice(due: boolean): void;
     restoreSettings(): void;
     _lmOptionUi(key: string): void;
     /* the pending save of a slider (400 ms after it rests; null: none) */

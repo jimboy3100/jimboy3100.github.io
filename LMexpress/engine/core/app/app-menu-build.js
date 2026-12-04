@@ -598,7 +598,10 @@
              * options moved (reducedMotion to Expanding Land, the gameplay
              * sounds to Sounds, merge options to Merging, click spectate and the stream overlay to
              * Spectating, jelly physics and the eat animation from Skins to Animation). */
-            this.addOptions(["highDPI", "glAntialias", "pixiRenderer", "jellyPhisycs", "suckAnimation"], "animationGroup");
+            this.addOptions(["highDPI", "glAntialias", "jellyPhisycs", "suckAnimation"], "animationGroup");
+            /* the renderer, one choice (renderBackend; it was the switch "Renderer: PixiJS"). WebGPU is not
+             * offered until it measurably wins (#74): ?renderer=webgpu asks for it on one page */
+            this.addChoiceBox(".animationGroup", "renderBackend", "settings.renderBackend", [['auto', 'settings.renderBackendAuto'], ['webgl', 'settings.renderBackendWebgl'], ['canvas', 'settings.renderBackendCanvas']]);
             this.addOptions(["autoZoom", "centerWeightCamera"], "zoomGroup");
             this.addOptions([], "boardGroup");
             /* "Spawn special effects" is gone: its effect was taken out, and the switch only made every frame use the Canvas renderer */
@@ -727,6 +730,9 @@
                  * LM.integrity || LM.isLegendWorld) */
                 /** @type {Record<string, string[]>} */
                 var SRV = { hudMergeSound: ['agario', 'expandingland'], autobrewing: ['agario', 'expandingland'] };
+                /* options of a GPU context: not applicable while this page draws with Canvas2D (the
+                 * renderer canvas: lmRenderBackendPref, the setting or ?renderer=canvas) */
+                var GPU_ONLY = ['glAntialias'];
                 /* server type (window.legendmod.serverType) -> its name; private servers: pkg.n56.protoPriv */
                 // i18n-ok: server proper names
                 /** @type {Record<string, string>} */
@@ -742,6 +748,8 @@
                         keys.push(c); });
                 });
                 Object.keys(SRV).forEach(function (k) { if (keys.indexOf(k) < 0)
+                    keys.push(k); });
+                GPU_ONLY.forEach(function (k) { if (keys.indexOf(k) < 0)
                     keys.push(k); });
                 /** @param {unknown} s */
                 var plain = function (s) { return String(s == null ? '' : s).replace(/<[^>]*>/g, '').trim(); };
@@ -808,6 +816,8 @@
                             why = lmT('pkg.hor0w.depOffWhile', [plain(app._lmMenuText(onParentOf[k]))]);
                         else if (SRV[k])
                             why = srvNote(SRV[k]);
+                        else if (GPU_ONLY.indexOf(k) >= 0 && lmRenderBackendPref() === 'canvas')
+                            why = lmT('settings.renderBackendNoGpu');
                         mark(it, why);
                     });
                 };
@@ -819,7 +829,7 @@
                     document.head.appendChild(st);
                 }
                 /* the change handler that saves the setting may run after this one */
-                $(document).on('change', '#og-options input[type="checkbox"]', function () { setTimeout(refresh, 0); });
+                $(document).on('change', '#og-options input[type="checkbox"], #og-options select', function () { setTimeout(refresh, 0); });
                 /* hotkeys, profiles and the server change it without a change event: check again on view */
                 $('#og-settings').on('mouseenter', refresh);
                 $(document).on('click', 'a[href="#og-settings"]', function () { setTimeout(refresh, 0); });

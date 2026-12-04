@@ -4,8 +4,9 @@
  *   its MIT notice) is loaded by no <script> tag, only by L.load('pixi') in _lmPixiStart, and the
  *   render-pixi-*.js files are in every load list in the same place (between render-webgl-cells.js
  *   and render-frame.js);
- * - the choice: PixiJS by default, the Settings switch (pixiRenderer) read live, ?renderer=pixi /
- *   webgl / canvas over it for its page only (not stored; an old stored lmRenderer counts once);
+ * - the choice: PixiJS by default, the Settings choice (renderBackend) read live, ?renderer=pixi /
+ *   webgl / canvas over it for its page only (lmRenderBackendPref of map-settings.js: not stored, the
+ *   setting changed on the page decides again; an old stored lmRenderer counts once);
  * - setCanvas with PixiJS wanted and acceleration on starts its load at boot and sets up no custom
  *   WebGL renderer (#74 B3: Canvas2D draws until PixiJS is adopted, which then sets the layers up);
  *   else it sets up WebGL, PixiJS waits on a hidden canvas (taps pass: pointer-events none), loads
@@ -538,6 +539,9 @@ const glOffSrc = glOffAt < 0 ? '' : init.slice(glOffAt, init.indexOf('\n        
 /* _lmGridForget of render-webgl-init.js (the gridGl members dropped at PixiJS adoption) */
 const gridForgetAt = init.indexOf('        _lmGridForget() {');
 const gridForgetSrc = gridForgetAt < 0 ? '' : init.slice(gridForgetAt, init.indexOf('\n        },\n', gridForgetAt) + 10);
+/* the renderer the page asks for (lmRenderBackendPref of map-settings.js, with its page state) */
+const mapSettings = R('LMexpress/engine/core/settings/map-settings.js');
+const rbPrefSrc = mapSettings.slice(mapSettings.indexOf('var _lmRenderBackend = '), mapSettings.indexOf('function lmRenderBackendNote('));
 /* a fresh page: window, document with #canvas in a parent, the render-pixi files merged and _lmGlOff */
 function page(query: string, storage?: StorageMock | null, settings?: Record<string, unknown>): PageHandle {
     const parent = el('div'), main = el('canvas');
@@ -552,8 +556,9 @@ function page(query: string, storage?: StorageMock | null, settings?: Record<str
     };
     const notes: string[] = [];
     const ctx = vm.createContext({ window: win, document: { createElement: el, getElementById: (id: string) => (id === 'canvas' ? main : null) }, localStorage: ls,
-        defaultmapsettings: Object.assign({ webgl2Acceleration: true, glAntialias: true, pixiRenderer: true }, settings || {}),
+        defaultmapsettings: Object.assign({ renderBackend: 'auto', glAntialias: true }, settings || {}),
         console: { warn: (...a: unknown[]) => { notes.push(a.join(' ')); }, error: (...a: unknown[]) => { notes.push(a.join(' ')); }, log() { } }, Promise, performance: { now: () => 0 }, LM: {}, WeakMap, Map }) as VmCtxMock;
+    vm.runInContext(rbPrefSrc, ctx, { filename: 'map-settings.js' });
     for (const f of ['render-webgl-shaders.js', 'render-2d-overlays.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
     if (glOffSrc) vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + glOffSrc + '});', ctx);
     if (gridForgetSrc) vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + gridForgetSrc + '});', ctx);
@@ -563,26 +568,28 @@ function page(query: string, storage?: StorageMock | null, settings?: Record<str
 /* the choice */
 let p = page('');
 check('no query, nothing remembered: PixiJS (the default renderer)', p.dr._lmPixiWanted() === true);
-p = page('', null, { pixiRenderer: false });
-check('the Settings switch off: WebGL', p.dr._lmPixiWanted() === false);
-p.ctx.defaultmapsettings.pixiRenderer = true;
-check('the switch is read live (no reload)', p.dr._lmPixiWanted() === true);
+p = page('', null, { renderBackend: 'webgl' });
+check('the Settings choice WebGL: the WebGL renderer', p.dr._lmPixiWanted() === false);
+p.ctx.defaultmapsettings.renderBackend = 'auto';
+check('the choice is read live (no reload)', p.dr._lmPixiWanted() === true);
 /* PM-4: ?renderer= chooses for its page only (never stored: it does not override the switch later) */
 const ls = makeStorage();
 p = page('?renderer=webgl', ls);
 check('PM-4: ?renderer=webgl: WebGL over the setting, for this page only (nothing stored)', p.dr._lmPixiWanted() === false && ls._m.size === 0);
 p = page('', ls);
 check('PM-4: next page without a query: the setting (PixiJS) again', p.dr._lmPixiWanted() === true);
-p = page('?renderer=webgl', ls);
+p = page('?renderer=webgl', ls, { renderBackend: 'canvas' });
 p.dr._lmPixiWanted();
+p.ctx.defaultmapsettings.renderBackend = 'auto';
+vm.runInContext('lmRenderBackendPref(true)', p.ctx);
 p.dr._lmPixiSettingChanged();
-check('the Settings switch changed: it decides over the query of the page', p.dr._lmPixiWanted() === true && ls._m.size === 0);
+check('the Settings choice changed: it decides over the query of the page', p.dr._lmPixiWanted() === true && ls._m.size === 0);
 p = page('?renderer=canvas', ls);
 check('PM-4: ?renderer=canvas: not PixiJS, nothing stored', p.dr._lmPixiWanted() === false && ls._m.size === 0);
-p = page('?renderer=pixi', ls, { pixiRenderer: false });
+p = page('?renderer=pixi', ls, { renderBackend: 'webgl' });
 check('PM-4: ?renderer=pixi: PixiJS over the setting, nothing stored', p.dr._lmPixiWanted() === true && ls._m.size === 0);
-p = page('?renderer=PIXI&x=1', ls, { pixiRenderer: false });
-check('?renderer= read in any case; an unknown value: the setting', p.dr._lmPixiWanted() === true && page('?renderer=gpu', ls, { pixiRenderer: false }).dr._lmPixiWanted() === false);
+p = page('?renderer=PIXI&x=1', ls, { renderBackend: 'webgl' });
+check('?renderer= read in any case; an unknown value: the setting', p.dr._lmPixiWanted() === true && page('?renderer=gpu', ls, { renderBackend: 'webgl' }).dr._lmPixiWanted() === false);
 /* a choice an older version stored: honoured for one page, then removed (nobody stays stuck on it) */
 const oldLs = makeStorage({ lmRenderer: 'webgl' });
 p = page('', oldLs);
@@ -593,7 +600,7 @@ p = page('?renderer=pixi', oldLs2);
 check('PM-4: an old stored value under a query: the query decides, the old value removed', p.dr._lmPixiWanted() === true && oldLs2._m.size === 0);
 const badLs = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
 check('storage blocked: the query decides, else the setting', page('?renderer=webgl', badLs).dr._lmPixiWanted() === false && page('', badLs).dr._lmPixiWanted() === true &&
-    page('', badLs, { pixiRenderer: false }).dr._lmPixiWanted() === false);
+    page('', badLs, { renderBackend: 'webgl' }).dr._lmPixiWanted() === false);
 
 /* setCanvas: the real method of render-webgl-init.js with stand-ins for what it calls */
 const scA = init.indexOf('        setCanvas() {'), scB = init.indexOf('\n        },\n', scA);
@@ -612,7 +619,7 @@ const bootW = r.pg.dr._lmPixiWait;
 check('setCanvas (#74 B3): PixiJS wanted with acceleration on: its load starts at boot on its hidden canvas, no custom WebGL renderer set up (Canvas2D draws until it is adopted), #canvas transparent',
     r.calls.join() === '_lmPixiStart,initOverlayCanvas,resetDeathScreen' && !r.pg.dr._lmPixi && !!bootW && bootW.state === 'loading' && /display:none/.test(bootW.canvas.style.cssText) &&
     r.pg.dr._lmGlLate === true && r.pg.main.style.background === 'transparent' && r.pg.parent.children.length === 2, r.calls.join());
-for (const [name, q, st] of [['?renderer=webgl', '?renderer=webgl', {}], ['the switch off', '', { pixiRenderer: false }], ['acceleration off', '', { webgl2Acceleration: false }]] as Array<[string, string, Record<string, unknown>]>) {
+for (const [name, q, st] of [['?renderer=webgl', '?renderer=webgl', {}], ['the renderer setting on WebGL', '', { renderBackend: 'webgl' }], ['acceleration off', '', { renderBackend: 'canvas' }]] as Array<[string, string, Record<string, unknown>]>) {
     const rs = runSetCanvas(q, st);
     check('setCanvas: ' + name + ': the WebGL renderer as before, PixiJS not loaded at boot, no PixiJS canvas',
         rs.calls.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resetDeathScreen' && !rs.pg.dr._lmPixi && !rs.pg.dr._lmPixiWait && !rs.pg.dr._lmGlLate && rs.pg.parent.children.length === 1, rs.calls.join());
@@ -654,7 +661,7 @@ for (const [name, q, st] of [['?renderer=webgl', '?renderer=webgl', {}], ['the s
 }
 
 /* PM-3: ?renderer=canvas is a Canvas2D page: canUseWebGLScene (render-webgl-init.js) gives OFF as with
- * WebGL acceleration off, the saved webgl2Acceleration is not changed, PixiJS is not loaded */
+ * WebGL acceleration off, the saved renderBackend is not changed, PixiJS is not loaded */
 {
     const ast = sourceAstMod, ts = ast.loadCompiler();
     const sfInit = ast.sourceAst(ts, init, 'render-webgl-init.js');
@@ -676,16 +683,16 @@ for (const [name, q, st] of [['?renderer=webgl', '?renderer=webgl', {}], ['the s
         return { pg, D3, gate, loads, off: typeof D3._lmGlOff === 'function' ? D3._lmGlOff() : 'none' };
     };
     const cv = canvasPage('?renderer=canvas');
-    check('PM-3: ?renderer=canvas: canUseWebGLScene gives OFF (Canvas2D frames), the saved webgl2Acceleration still on, PixiJS neither loaded nor given a canvas',
-        cv.gate === 'false ' + glwIds.GLW.OFF && cv.off === true && cv.pg.ctx.defaultmapsettings.webgl2Acceleration === true &&
+    check('PM-3: ?renderer=canvas: canUseWebGLScene gives OFF (Canvas2D frames), the saved renderBackend still auto, PixiJS neither loaded nor given a canvas',
+        cv.gate === 'false ' + glwIds.GLW.OFF && cv.off === true && cv.pg.ctx.defaultmapsettings.renderBackend === 'auto' &&
         cv.loads.length === 0 && !cv.D3._lmPixiWait && cv.pg.parent.children.length === 1, cv.gate + ' / ' + cv.off);
     check('PM-3: no query, ?renderer=webgl or =pixi: WebGL acceleration as the setting says',
         canvasPage('').off === false && canvasPage('?renderer=webgl').off === false && canvasPage('?renderer=pixi').off === false);
-    check('PM-3: every "acceleration off" test of the renderer files asks _lmGlOff (the setting itself read only there)',
-        ['render-frame.js', 'render-webgl-shaders.js', 'render-webgl-land.js', 'render-2d-overlays.js', 'render-pixi-init.js'].every((f) => {
+    check('PM-3: every "acceleration off" test of the renderer files asks _lmGlOff (the renderer setting read only through lmRenderBackendPref)',
+        ['render-frame.js', 'render-webgl-shaders.js', 'render-webgl-land.js', 'render-2d-overlays.js', 'render-pixi-init.js', 'render-webgl-init.js'].every((f) => {
             const s = R('LMexpress/engine/core/render/' + f);
-            return /this\._lmGlOff\(\)/.test(s) && !/webgl2Acceleration/.test(s);
-        }));
+            return /this\._lmGlOff\(\)/.test(s) && !/defaultmapsettings\.(?:webgl2Acceleration|pixiRenderer|renderBackend)\b/.test(s);
+        }) && /_lmGlOff\(\) \{\s*return lmRenderBackendPref\(\) === 'canvas';/.test(init));
 }
 
 /* C11: a PixiJS frame without cells, or with no body to draw (pellets only), is a PixiJS frame
@@ -795,12 +802,12 @@ function webglPage(query?: string, settings?: Record<string, unknown>): WebglPag
     D._lmPixiStart = function (this: DrawRenderMock) { starts.push(1); this._lmPixiWait!.state = 'loading'; };
     return { pg, D, calls, lost, starts, notes: pg.notes };
 }
-let w = webglPage('', { webgl2Acceleration: false });
+let w = webglPage('', { renderBackend: 'canvas' });
 w.D._lmPixiTick(1000);
 w.D._lmPixiTick(1016);
 check('PM-5: frames with WebGL acceleration off: PixiJS not loaded and no PixiJS canvas added; WebGL untouched',
     !w.D._lmPixiWait && w.starts.length === 0 && w.pg.parent.children.length === 3 && !w.D._lmPixi && !!w.D.gl);
-w.pg.ctx.defaultmapsettings.webgl2Acceleration = true;
+w.pg.ctx.defaultmapsettings.renderBackend = 'auto';
 w.D._lmPixiTick(1032);
 let W = w.D._lmPixiWait!;
 w.D._lmPixiTick(1040);
@@ -882,10 +889,10 @@ P.ink = 3;
 D._lmPixiPresent();
 check('present when ready: bridge then one stage render; #canvas seen through the bridge (filter opacity(0), taps kept)',
     renders.length === 2 && renders[0] === 'sync' && typeof renders[1] === 'object' && renders[1].container === P.stage && renders[1].clear === true && D.canvas.style.filter === 'opacity(0)');
-w.pg.ctx.defaultmapsettings.webgl2Acceleration = false;
+w.pg.ctx.defaultmapsettings.renderBackend = 'canvas';
 D._lmPixiPresent();
 check('present with WebGL acceleration off: #canvas shown again', renders.length === 2 && D.canvas.style.filter === '');
-w.pg.ctx.defaultmapsettings.webgl2Acceleration = true;
+w.pg.ctx.defaultmapsettings.renderBackend = 'auto';
 P.ink = 0;
 D._lmPixiPresent();
 check('present of a frame that drew nothing on #canvas (it is cleared at the frame start): no upload, the bridge hidden, one stage render',
@@ -1055,14 +1062,14 @@ function adopted(settings?: Record<string, unknown>): WebglPageHandle {
 }
 let b = adopted();
 let bc = b.D.pixiCanvas!;
-b.pg.ctx.defaultmapsettings.pixiRenderer = false;
+b.pg.ctx.defaultmapsettings.renderBackend = 'webgl';
 b.D._lmPixiTick(32);
 check('the switch set to WebGL: at the next frame PixiJS goes (skins freed, renderer destroyed, canvas removed) and WebGL is set up as setCanvas does, no reload',
     !b.D._lmPixi && !b.D.pixiCanvas && !bc.parentNode && b.calls.join() === 'skinRelease,destroy,initWebGL,initGridWebGL,initOverlayCanvas,resizeCanvas' && b.notes.length === 0);
 b.calls.length = 0;
 b.D._lmPixiTick(48);
 check('and stays WebGL while the switch says so (no new PixiJS canvas)', !b.D._lmPixiWait && !b.D._lmPixi && b.calls.length === 0);
-b.pg.ctx.defaultmapsettings.pixiRenderer = true;
+b.pg.ctx.defaultmapsettings.renderBackend = 'auto';
 b.D._lmPixiTick(64);
 check('switched back to PixiJS: it loads again beside WebGL', !!b.D._lmPixiWait && b.starts.length === 2);
 
@@ -1072,7 +1079,7 @@ b = adopted();
 {
     let made: ElNode | null = null;
     b.D.initWebGL = function (this: DrawRenderMock) { made = this.glCanvas = b.pg.parent.appendChild(el('canvas')); cooldown(b.pg).call(this); };
-    b.pg.ctx.defaultmapsettings.pixiRenderer = false;
+    b.pg.ctx.defaultmapsettings.renderBackend = 'webgl';
     b.D._lmPixiTick(32);
     const n = made ? ((made as ElNode).listeners.webglcontextlost || []).length : -1;
     if (made) fire(made, 'webglcontextlost');
@@ -1109,7 +1116,7 @@ b = adopted();
     const wrapped = ctx2d.fill !== protoFill && ctx2d._lmPxInk === true;
     P2.stage = { destroy: (o?: unknown) => b.calls.push('stage ' + JSON.stringify(o)) };
     b.D.glSkinMap = { k: 3 }; b.D._lmSkinPut = {}; b.D._lmSkinPutGl = {}; b.D._lmTextAtlasOff = true; b.D._lmTextAtlas = {};
-    b.pg.ctx.defaultmapsettings.pixiRenderer = false;
+    b.pg.ctx.defaultmapsettings.renderBackend = 'webgl';
     b.D._lmPixiTick(32);
     check('back to WebGL: #canvas 2D methods unwrapped, the stage destroyed, skin layers / upload program / label atlas of the PixiJS context gone',
         wrapped && ctx2d.fill === protoFill && !Object.prototype.hasOwnProperty.call(ctx2d, 'fill') && !ctx2d._lmPxInk &&
@@ -1159,7 +1166,7 @@ b = adopted();
     parent.children.splice(parent.children.indexOf(b.D.canvas!) + 1, 0, ov); ov.parentNode = parent;
     parent.children.forEach((c, i) => { c.nextElementSibling = parent.children[i + 1] || null; });
     b.D._lmPixiPresent();
-    b.pg.ctx.defaultmapsettings.pixiRenderer = false;
+    b.pg.ctx.defaultmapsettings.renderBackend = 'webgl';
     b.D._lmPixiTick(48);
     check('PX-3: back to WebGL: the overlay element shown again', ov.style.filter === '' && !b.D._lmPixi);
 }
@@ -2892,7 +2899,7 @@ b = adopted();
 
 /* PX-11B / PX-INIT-OWNERSHIP: glOff cancels W.state==='made', pending async init settles before disposal & releases owned context */
 {
-    const pb = page('?renderer=pixi', makeStorage()), Db = pb.dr;
+    const pb = page('', makeStorage()), Db = pb.dr;
     let destroyed = 0, adoptedCalled = 0, rejInit: ((e: unknown) => void) | null = null;
     Db.canvas = pb.main;
     Db._lmPixiAdopt = () => { adoptedCalled++; };
@@ -2900,11 +2907,11 @@ b = adopted();
     const Wb = Db._lmPixiWait!;
     Wb.renderer = { render() { }, resize() { }, destroy() { destroyed++; } };
     Wb.state = 'made';
-    pb.ctx.defaultmapsettings.webgl2Acceleration = false;
+    pb.ctx.defaultmapsettings.renderBackend = 'canvas';
     Db._lmPixiTick(100);
     const madeCancelOk = !Db._lmPixiWait && Wb.state === 'off' && destroyed === 1 && adoptedCalled === 0 && !Db._lmPixiOff;
 
-    pb.ctx.defaultmapsettings.webgl2Acceleration = true;
+    pb.ctx.defaultmapsettings.renderBackend = 'auto';
     Db.gl = {};
     let candDestroyed = 0, ctxLost = 0, initStarted!: () => void;
     const waitInit = new Promise<void>((r) => { initStarted = r; });
@@ -2921,14 +2928,14 @@ b = adopted();
     }) as unknown as ElCtxMock;
     const pInit = Db._lmPixiStart() as Promise<unknown>;
     asyncChecks.push(waitInit.then(() => {
-        pb.ctx.defaultmapsettings.webgl2Acceleration = false;
+        pb.ctx.defaultmapsettings.renderBackend = 'canvas';
         Db._lmPixiTick(200);
         const beforeSettle = candDestroyed === 0 && ctxLost === 0 && Db._lmPixiInitFlight === Wc;
         /* Re-enable immediately while old flight still unsettled: single-flight guard blocks second canvas/init */
-        pb.ctx.defaultmapsettings.webgl2Acceleration = true;
+        pb.ctx.defaultmapsettings.renderBackend = 'auto';
         Db._lmPixiTick(210);
         const gatedFlight = !Db._lmPixiWait;
-        pb.ctx.defaultmapsettings.webgl2Acceleration = false;
+        pb.ctx.defaultmapsettings.renderBackend = 'canvas';
         if (rejInit) (rejInit as (e: unknown) => void)(new Error('late reject'));
         return pInit.then(() => ({ beforeSettle, gatedFlight }));
     }).then(({ beforeSettle, gatedFlight }) => {

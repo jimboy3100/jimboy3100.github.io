@@ -519,7 +519,7 @@ stagedLabelsCheck(false);
     R._lmGlFrameStart(1000);
     const clearAt = log.findIndex((c) => c[0] === 'clear');
     check(count('clear') === 1 && log.slice(0, clearAt).some((c) => c[0] === 'depthMask' && c[1][0] === true), 'WebGL on: the frame clears the GL canvas, the depth too (depth writes on before the clear)');
-    env.defaultmapsettings.webgl2Acceleration = false;
+    env.defaultmapsettings.renderBackend = 'canvas';
     log.length = 0;
     R._lmGlFrameStart(2000);
     check(count('clear') === 1 && R.glCanvas.style.display === 'none', 'WebGL off: the GL canvas is cleared once and hidden');
@@ -529,7 +529,7 @@ stagedLabelsCheck(false);
     check(count('deleteTexture') === 2 && !R.glSkinArray && !R.glSkinArray2, 'WebGL off for 10 s: both skin texture arrays are freed');
     R._lmGlFrameStart(13000);
     check(count('deleteTexture') === 2, 'WebGL off: freed once');
-    env.defaultmapsettings.webgl2Acceleration = true;
+    env.defaultmapsettings.renderBackend = 'auto';
     log.length = 0;
     R._lmGlFrameStart(14000);
     check(R.glCanvas.style.display === '' && count('createTexture') === 1 && count('texStorage3D') === 1 && !!R.glSkinArray && !R.glSkinArray2 && !!R._glSkinLayers && R._glSkinLayers.max === 128,

@@ -701,7 +701,7 @@ function setSettings(over?: { map?: Record<string, unknown>; set?: Record<string
     const base = new Function('return ' + F.defaults)() as { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> };
     for (const k of Object.keys(ms)) delete ms[k];
     Object.assign(ms, base.defaultmapsettings, {
-        jellyPhisycs: true, webgl2Acceleration: true, cellContours: false, transparentCells: false, transparentSkins: false, myTransparentSkin: false,
+        jellyPhisycs: true, renderBackend: 'auto', cellContours: false, transparentCells: false, transparentSkins: false, myTransparentSkin: false,
         spawnSpecialEffects: false, multiBoxShadow: false, customSkins: true, noNames: false, showMass: true, showChat: true, teammatesInd: true,
         FBTracking: false, cursorTracking: false, bubbleCursorTracker: false, autoHideNames: false, autoHideMass: false, hideMyName: false, hideMyMass: false,
         hideEnemiesMass: false, hideTeammatesNames: false, oppColors: false, oppRings: false, debug: false, namesStroke: false, massStroke: false
@@ -2294,7 +2294,7 @@ const glKeep = R.gl;
 R.gl = null; R._lmGlLost = true;
 r = frame(S1);
 check('context lost (no context): Canvas2D, equal', !r.gl && r.d.n === 0, 'gl ' + r.gl + ' ' + r.d.n + ' px');
-setSettings({ map: { webgl2Acceleration: false } });
+setSettings({ map: { renderBackend: 'canvas' } });
 team(['mate']);
 frame(S1);
 setSettings(); team(['mate']);
@@ -2487,7 +2487,7 @@ reset(); setSettings();
         check('...the same place, direction and gradient as without it', same(strip(log), strip(ref.log)));
     }
     {
-        Db.defaultmapsettings.webgl2Acceleration = false;
+        Db.defaultmapsettings.renderBackend = 'canvas';
         Db.defaultSettings.darkTheme = true;
         Db.defaultSettings.cursorTrackingColor = '#00ccff';
         const { ctx, log } = recorder();
@@ -2562,12 +2562,12 @@ reset(); setSettings();
         Rb.buildWebGLSelectedRingData(cell, d, 1);
         check('OVL-05 Sticky cell ring (GL instance): the same centre', d[0] === 1010 && d[1] === 2020, d[0] + ',' + d[1]);
         LMb.indexedCells = keepSel[0]; LMb.selected = keepSel[1]; Db.defaultmapsettings.stickyCell = keepSel[2];
-        const keepLs = [LMb.lineSplitTarget, LMb.getLineSplitCell, Db.defaultmapsettings.webgl2Acceleration] as const;
-        LMb.lineSplitTarget = { x: 500, y: -300 }; LMb.getLineSplitCell = () => cell; Db.defaultmapsettings.webgl2Acceleration = false;
+        const keepLs = [LMb.lineSplitTarget, LMb.getLineSplitCell, Db.defaultmapsettings.renderBackend] as const;
+        LMb.lineSplitTarget = { x: 500, y: -300 }; LMb.getLineSplitCell = () => cell; Db.defaultmapsettings.renderBackend = 'canvas';
         const c = recorder();
         Rb.drawLineSplitGuide(c.ctx);
         check('OVL-05 line split guide (Canvas2D): both ends as the map event draws them', c.log.includes('moveTo 1010,2020') && c.log.includes('lineTo 1500,1700'), c.log.filter((x) => /^(moveTo|lineTo)/.test(x)).join());
-        LMb.lineSplitTarget = keepLs[0]; LMb.getLineSplitCell = keepLs[1]; Db.defaultmapsettings.webgl2Acceleration = keepLs[2];
+        LMb.lineSplitTarget = keepLs[0]; LMb.getLineSplitCell = keepLs[1]; Db.defaultmapsettings.renderBackend = keepLs[2];
         Rb.getLegendWorldAttachedRenderPoint = keepPt;
     }
     {

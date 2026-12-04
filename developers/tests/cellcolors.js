@@ -633,7 +633,7 @@ function pageLib() {
         spawnSpecialEffects: false, virusGlow: false, showCellShadows: false };
     function makeEnv(defaults, cfg) {
         var ds = Object.assign({}, defaults.defaultSettings, cfg.settings || {});
-        var dm = Object.assign({}, defaults.defaultmapsettings, NOSKIN, { jellyPhisycs: !!cfg.jelly, webgl2Acceleration: !!cfg.gl }, cfg.map || {});
+        var dm = Object.assign({}, defaults.defaultmapsettings, NOSKIN, { jellyPhisycs: !!cfg.jelly, webgl2Acceleration: !!cfg.gl, renderBackend: cfg.gl ? 'auto' : 'canvas' }, cfg.map || {});
         var Lm = { cells: [], playerCells: [], playerCellsMulti: [], play: !!cfg.play, showCustomSkins: true, gameMode: cfg.mode || ':ffa', hideSmallBots: false,
             multiBoxPlayerExists: false, removedCells: [], sortCells: false, indexedCells: {}, selected: null };
         var application = { gameMode: cfg.mode || ':ffa', customSkinsMap: {}, customSkinsCache: {}, loadSkin: function () { }, _lmTouchSkin: function () { },

@@ -59,7 +59,7 @@
     {
       "id": "performance",
       "name": "WebGL rendering",
-      "description": "WebGL2 acceleration with Canvas2D fallback. High DPI rendering, anti-aliasing, FPS cap (0-240), Battery saver preset for weak devices.",
+      "description": "Renderer choice: Automatic (PixiJS on WebGL2, the default), WebGL or Canvas 2D, with a Canvas2D fallback. High DPI rendering, anti-aliasing, FPS cap (0-240), Battery saver preset for weak devices.",
       "url": "https://www.legendmod.ml/#Features"
     },
     {

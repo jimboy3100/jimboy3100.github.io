@@ -87,11 +87,14 @@
                 /* D8 (#74): a border glow blur above 40 (the slider maximum; reachable only by an
                  * import) is put on 40 below, as every theme number is put on its range, and named once */
                 var _impGlowClamped = false;
+                var _impRbNote = false;
                 if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings') && lmStoredObjectView(importValue.ogarioSettings)) {
                     var _impS = importValue.ogarioSettings;
                     _impOldS = Object.assign(Object.create(null), _impS);
                     /* the preset Undo copy the import brings with the settings (or none: it removes the stored one) */
                     lmFoldLegacySettings(_impS, Object.prototype.hasOwnProperty.call(importValue, 'lmPresetUndo') ? importValue.lmPresetUndo : null);
+                    /* an older export with "Renderer: PixiJS" off: told once the import is applied */
+                    _impRbNote = lmRenderBackendNote();
                     for (var _impK in _impS) {
                         if (!Object.prototype.hasOwnProperty.call(_impS, _impK)) continue;
                         var _impV = lmSettingValue(_impK, _impS[_impK]);
@@ -278,6 +281,7 @@
                 window._lmImportReload = null;
                 if (_impGlowClamped && _impSelected('ogarioThemeSettings')) toastr.info(_lmG1tag('game1.tag.settings', 'game1.import.borderGlowClamped'), '', { timeOut: 15000, extendedTimeOut: 5000 });
                 this._lmImportDone(_impNeed, _impFailed);
+                if (_impSelected('ogarioSettings')) this._lmRenderBackendNotice(_impRbNote);
             } else _impAbort();
         },
         /* Import without a reload: the written values into the running game. Gameplay settings
@@ -837,10 +841,20 @@
                             else if (_lmAA === 'refused') toastr.warning(lmT('pkg.hor9w.aaRefused'));
                         }
                         break;
-                    /* the renderer: PixiJS or WebGL from the next frame on (over this page's ?renderer=;
-                     * render-pixi-init.js _lmPixiTick switches, no reload) */
+                    /* the renderer from the next frame on (over this page's ?renderer=: lmRenderBackendPref;
+                     * render-pixi-init.js _lmPixiTick switches, no reload); its copies pixiRenderer and
+                     * webgl2Acceleration follow it */
+                    case 'renderBackend':
+                        this._lmChoiceSync('renderBackend');
+                        if (_lmSame) break;
+                        lmRenderBackendPref(true);
+                        if (window.drawRender && typeof window.drawRender._lmPixiSettingChanged === 'function') window.drawRender._lmPixiSettingChanged();
+                        break;
+                    /* the old renderer switches are read-only copies of renderBackend (older scripts and
+                     * versions read them): setting one gets back the value the choice gives it */
                     case 'pixiRenderer':
-                        if (!_lmSame && window.drawRender && typeof window.drawRender._lmPixiSettingChanged === 'function') window.drawRender._lmPixiSettingChanged();
+                    case 'webgl2Acceleration':
+                        this._lmChoiceSync('renderBackend');
                         break;
                     case 'multiBoxShadow':
                         if (checked) this.setProfileboxShadow();

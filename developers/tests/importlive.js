@@ -206,7 +206,8 @@ check('extras: an older export without the Multibox players\' profiles leaves th
 /* inactive players & high DPI folds */
 {
     const helpers = ['lmSchemaDecimals', 'lmSchemaFit', 'lmSchemaBoolean', 'lmSchemaNumber', 'lmSettingValue', 'lmFoldVideoVolume',
-        'lmFoldLegacySettings', 'lmFoldMbInactive', 'lmMbInactiveMoves', 'lmMbInactiveMode', 'lmFoldClickFollow', 'lmFoldHiDpiOn', 'lmStoredObjectView'].map((n) => extractFn(mapSettingsSrc, n)).concat([themeEqSrc]);
+        'lmFoldLegacySettings', 'lmFoldMbInactive', 'lmMbInactiveMoves', 'lmMbInactiveMode', 'lmFoldClickFollow', 'lmFoldHiDpiOn', 'lmStoredObjectView', 'lmRenderBackendNote'].map((n) => extractFn(mapSettingsSrc, n))
+        .concat([themeEqSrc, extractVar(mapSettingsSrc, '_lmRenderBackend')]);
     const impAt = imp.indexOf("if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings')");
     const impLoop = impAt >= 0 ? imp.slice(impAt, scanBalancedEnd(imp, imp.indexOf('{', impAt))) : '';
     const liveSrc = liveMethod;
@@ -233,6 +234,29 @@ check('extras: an older export without the Multibox players\' profiles leaves th
     check('live import of a new export (Stay still): applied at once', run({ mbInactive: 'stay' }) === 'stay,false,false,false,stay', run({ mbInactive: 'stay' }));
     check('live import of a new export (Move to last target): applied at once', run({ mbInactive: 'target' }) === 'target,true,false,false,target', run({ mbInactive: 'target' }));
     check('live import of an old export with stray old keys and Move to last target: the valid choice wins', run({ mbInactive: 'target', mbFreeze: true }) === 'target,true,false,false,target', run({ mbInactive: 'target', mbFreeze: true }));
+    /* the renderer (WP-S): an older export's "Renderer: PixiJS" / WebGL acceleration fold into renderBackend
+     * through the import, the old keys follow it as copies; PixiJS off is Automatic with the one-time notice */
+    const rbRun = (old) => {
+        const c = { window: {}, clearTimeout: () => { }, JSON, Object, Number, String, Math, Array };
+        c.window.localStorage = { getItem: () => null, setItem() { }, removeItem() { } };
+        vm.createContext(c);
+        vm.runInContext('var defaultmapsettings = { showMass: true, massFormat: 2, shortMass: true, renderBackend: "auto", pixiRenderer: true, webgl2Acceleration: true };\n' +
+            'var LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));\n' +
+            'var LM_SETTINGS_SCHEMA = { massFormat: { range: [1, 3, 1] }, renderBackend: { choices: ["auto", "webgl", "webgpu", "canvas"] } };\n' + helpers.join('\n') + '\n' +
+            'var _impRbNote = false;\nthis.imp = function (importValue) {\n' + impLoop + '\nthis._impRbNote = _impRbNote;\n};\n' +
+            'this.app = { ' + liveSrc + ', saveSettings() { },\n' +
+            ' setSettings(id, checked) { checked = lmSettingValue(id, checked); if (checked === undefined || !defaultmapsettings.hasOwnProperty(id)) return; defaultmapsettings[id] = checked; } };', c);
+        const v = { ogarioSettings: Object.assign({ showMass: false }, old) };
+        c.imp(v);
+        c.app._lmImportLive(v, (k) => k === 'ogarioSettings', {}, []);
+        const d = c.defaultmapsettings;
+        return [d.renderBackend, d.pixiRenderer, d.webgl2Acceleration, c._impRbNote].join();
+    };
+    check('import of an old export with "Renderer: PixiJS" off: Automatic, the copies follow, the one-time notice is due', rbRun({ pixiRenderer: false }) === 'auto,true,true,true' && rbRun({ pixiRenderer: 'false', webgl2Acceleration: true }) === 'auto,true,true,true', [rbRun({ pixiRenderer: false }), rbRun({ pixiRenderer: 'false' })]);
+    check('import of an old export with WebGL acceleration off: Canvas 2D (also with PixiJS off), no notice', rbRun({ webgl2Acceleration: false }) === 'canvas,true,false,false' && rbRun({ webgl2Acceleration: 'false', pixiRenderer: false }) === 'canvas,true,false,false', rbRun({ webgl2Acceleration: false }));
+    check('import of an old export with both on, and of a new export: its choice, the old keys only copies', rbRun({ pixiRenderer: true, webgl2Acceleration: true }) === 'auto,true,true,false' && rbRun({ renderBackend: 'webgl', pixiRenderer: true, webgl2Acceleration: false }) === 'webgl,false,true,false' &&
+        rbRun({ renderBackend: 'canvas' }) === 'canvas,true,false,false' && rbRun({ renderBackend: 'bogus', pixiRenderer: false }) === 'auto,true,true,true', [rbRun({ pixiRenderer: true, webgl2Acceleration: true }), rbRun({ renderBackend: 'webgl', pixiRenderer: true, webgl2Acceleration: false }), rbRun({ renderBackend: 'canvas' })]);
+    check('import: the renderer notice is given once the import is applied, only with the settings selected', /_impRbNote = lmRenderBackendNote\(\);/.test(imp) && /this\._lmImportDone\(_impNeed, _impFailed\);\s*if \(_impSelected\('ogarioSettings'\)\)\s*this\._lmRenderBackendNotice\(_impRbNote\);/.test(imp));
     const battery = (/\nvar LM_PRESET_BATTERY = [^\n]*\n/.exec(mapSettingsSrc) || [''])[0];
     const dpi = (exp, storedUndo) => {
         const c = { window: {}, clearTimeout: () => { }, JSON, Object, Number, String, Math, Array };
@@ -402,7 +426,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     const shown = [];
     const c = {
         JSON, Object, Array, clearTimeout() { }, toastr: { error: (m) => shown.push(m) }, _lmG1tag: (_t, k, v) => k + ':' + (v || []).join(),
-        lmFoldLegacySettings() { }, lmSettingValue: (_k, v) => v, lmThemeValue: (_k, v) => v, lmImportExtras() { }
+        lmFoldLegacySettings() { }, lmRenderBackendNote: () => false, lmSettingValue: (_k, v) => v, lmThemeValue: (_k, v) => v, lmImportExtras() { }
     };
     c.$ = (sel) => ({ blur() { }, val: () => '{"ogarioCommands":{"a":"b"}}', prop: () => sel === '#import-ogarioCommands', text(t) { return { html: () => t }; } });
     const switched = [], offs = [];
@@ -421,6 +445,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     ls.setItem = full;
     c.app._lmImportLive = () => [];
     c.app._lmImportDone = () => { };
+    c.app._lmRenderBackendNotice = () => { };
     c.window._lmImportReload = null;
     c.app.importSettings();
     check('S4: the main import is written: the language switches once', switched.join() === '3' && ls.st.ogarioCommands === '{"a":"b"}', { switched, st: ls.st });
@@ -448,7 +473,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         };
         const c = {
             JSON, Object, Array, clearTimeout() { }, toastr: { error: (m) => shown.push(m) }, _lmG1tag: (_t, k, v) => k + ':' + (v || []).join(),
-            lmFoldLegacySettings() { }, lmSettingValue: (_k, v) => v, lmThemeValue: (_k, v) => v, lmImportExtras() { }
+            lmFoldLegacySettings() { }, lmRenderBackendNote: () => false, lmSettingValue: (_k, v) => v, lmThemeValue: (_k, v) => v, lmImportExtras() { }
         };
         c.$ = (sel) => ({ blur() { }, val: () => JSON.stringify(file), prop: () => sel.indexOf('#import-') === 0, text(t) { return { html: () => t }; } });
         c.window = { localStorage: ls, LM: { settings: { importTx: () => null } } };
@@ -456,6 +481,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         vm.runInContext(g1e + '\n' + storedViewSrc + '\nthis.app = { ' + imp + ' };', c);
         c.app._lmImportLive = () => { live++; return []; };
         c.app._lmImportDone = () => { };
+        c.app._lmRenderBackendNotice = () => { };
         c.app.importSettings();
         return { st, ops, shown, live };
     };
@@ -822,7 +848,7 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         const order = [], st = {};
         const c = {
             order, JSON, Object, Array, clearTimeout() { }, toastr: { error() { } }, _lmG1tag: (_t, k) => k,
-            lmFoldLegacySettings() { }, lmSettingValue: (k, v) => (k === 'showMass' ? v : undefined), lmThemeValue: (k, v) => (k === 'chatPos' ? undefined : v), lmImportExtras() { },
+            lmFoldLegacySettings() { }, lmRenderBackendNote: () => false, lmSettingValue: (k, v) => (k === 'showMass' ? v : undefined), lmThemeValue: (k, v) => (k === 'chatPos' ? undefined : v), lmImportExtras() { },
             lmHudAdoptOld: (s, theme, _preserve, tx) => {
                 const v = theme ? 'theme ' + s.chatPos : 'settings ' + s.statsPosition;
                 order.push('stage ' + v);
@@ -838,7 +864,7 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         };
         vm.createContext(c);
         vm.runInContext(g1e + '\n' + storedViewSrc + '\nthis.app = { ' + impM + ',\n' +
-            ' _lmImportLive(v) { order.push("live " + JSON.stringify(v.ogarioThemeSettings || null)); return []; }, _lmImportDone() { } };', c);
+            ' _lmImportLive(v) { order.push("live " + JSON.stringify(v.ogarioThemeSettings || null)); return []; }, _lmImportDone() { }, _lmRenderBackendNotice() { } };', c);
         c.app.importSettings();
         return { order, st };
     };
@@ -901,7 +927,7 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
     const c = {
         Object, Array, JSON, Error, String, clearTimeout() { }, setTimeout() { }, localStorage: ls,
         toastr: { error: (m) => toasts.push(m) },
-        _lmG1tag: (_t, k) => k, _lmG1e: (s) => s, _lmHudAdoptOld() { }, lmImportExtras() { }, lmFoldLegacySettings() { },
+        _lmG1tag: (_t, k) => k, _lmG1e: (s) => s, _lmHudAdoptOld() { }, lmImportExtras() { }, lmFoldLegacySettings() { }, lmRenderBackendNote: () => false,
         lmSettingValue: () => undefined, lmThemeValue: () => undefined, _live: () => { liveCalled++; },
         $: (sel) => sel === '#import-settings'
             ? Object.assign([impEl], { blur() { }, val(v) { if (v !== undefined)
@@ -911,7 +937,7 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         app: {}
     };
     vm.createContext(c);
-    vm.runInContext(storedViewSrc + '\nvar _lmIo = window.LM && window.LM.settings; this.app = { ' + impSrc + ', _lmImportLive() { _live(); return []; }, _lmImportDone() {} };', c);
+    vm.runInContext(storedViewSrc + '\nvar _lmIo = window.LM && window.LM.settings; this.app = { ' + impSrc + ', _lmImportLive() { _live(); return []; }, _lmImportDone() {}, _lmRenderBackendNotice() {} };', c);
     c.app.importSettings();
     check('#80 AN4: array ogarioHotkeys rejected in importSettings, rolls back transaction with badFormat', liveCalled === 0 && toasts.join() === 'game1.import.badFormat' && st.ogarioHotkeys === '{"W":"hk-feed"}' && st.ogarioCommands === '{"comm1":"old"}', { liveCalled, toasts, st });
     /* #114 AC: the parsed import is an unknown value until the root and the selected sections are

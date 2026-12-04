@@ -18,11 +18,11 @@
                 P.specialMaxTextureSize = 0;
             }
         },
-        /* The default renderer is PixiJS. Settings "Renderer: PixiJS" (pixiRenderer) off: WebGL.
-         * ?renderer=pixi, =webgl or =canvas chooses for this page only, over the setting (not stored:
-         * the next page without it follows the setting again). =canvas is a Canvas2D page: WebGL
-         * acceleration off for it (_lmGlOff, render-webgl-init.js; the saved setting is not changed), so
-         * PixiJS is not loaded either.
+        /* The renderer is the setting renderBackend (Settings > Animation "Renderer"), with ?renderer=
+         * over it for one page (lmRenderBackendPref, map-settings.js): auto (the default) and webgpu are
+         * PixiJS (?renderer=pixi-canvas: PixiJS's canvas backend alone, this page only), webgl the
+         * WebGL renderer, canvas a Canvas2D page: WebGL acceleration off for it (_lmGlOff,
+         * render-webgl-init.js), so PixiJS is not loaded either.
          *
          * PixiJS (LMexpress/vendor/pixi-8.23.0.min.js) is loaded by the feature loader (L.load('pixi'))
          * on a hidden canvas of its own: PixiJS WebGL2, or on a device without WebGL2 (_lmGl2Ok) the
@@ -60,32 +60,19 @@
         /* the vendored PixiJS bundle (public forever: the version in its name) and its PIXI.VERSION */
         _lmPixiVer: '8.23.0',
         _lmPixiUrl: 'https://www.legendmod.ml/LMexpress/vendor/pixi-8.23.0.min.js',
-        /* ?renderer= of this page: 'pixi', 'pixi-webgpu', 'pixi-canvas', 'webgl', 'canvas', else ''
-         * (read once per page, never stored) */
-        _lmRendererQuery() {
-            if (this._lmRendererQ === undefined) {
-                var q = '';
-                try {
-                    q = typeof window.getParameterByName2 === 'function' ? String(window.getParameterByName2('renderer') || '').toLowerCase() : '';
-                }
-                catch (e) { }
-                this._lmRendererQ = q === 'pixi' || q === 'pixi-webgpu' || q === 'pixi-canvas' || q === 'webgl' || q === 'canvas' ? q : '';
-            }
-            return this._lmRendererQ;
-        },
         /* The PixiJS backends this page tries, in order (render README, PixiJS): PixiJS WebGL2 by
-         * default; ?renderer=pixi-webgpu (opt-in until WebGPU measurably wins, this page only, never
-         * stored) tries WebGPU first; ?renderer=pixi-canvas (this page only) the CanvasRenderer backend
-         * (#74 B6: the Canvas2D painters draw the frame on #canvas, PixiJS shows it). A device without
-         * WebGL2 (WebGL1 only, or none: _lmGl2Ok, asked only while PixiJS is wanted) has the canvas
-         * backend in the place of PixiJS WebGL2. After the last one the custom WebGL renderer draws
-         * (_lmPixiFail; without WebGL: Canvas2D). */
+         * default; webgpu (opt-in until WebGPU measurably wins: ?renderer=webgpu or =pixi-webgpu for
+         * one page, not in the menu) tries WebGPU first; ?renderer=pixi-canvas (this page only) the
+         * CanvasRenderer backend (#74 B6: the Canvas2D painters draw the frame on #canvas, PixiJS shows
+         * it). A device without WebGL2 (WebGL1 only, or none: _lmGl2Ok, asked only while PixiJS is
+         * wanted) has the canvas backend in the place of PixiJS WebGL2. After the last one the custom
+         * WebGL renderer draws (_lmPixiFail; without WebGL: Canvas2D). */
         _lmPixiChain() {
-            var wanted = this._lmPixiWanted(), q = wanted && this._lmPixiPick === true ? this._lmRendererQuery() : '';
-            if (q === 'pixi-canvas')
+            var b = lmRenderBackendPref(), wanted = b === 'auto' || b === 'webgpu';
+            if (b === 'auto' && _lmRenderBackend.pixiCanvas)
                 return ['canvas'];
             var gl = wanted && !this._lmGl2Ok() ? 'canvas' : 'webgl';
-            var C = q === 'pixi-webgpu' ? ['webgpu', gl] : [gl];
+            var C = b === 'webgpu' ? ['webgpu', gl] : [gl];
             /* a backend whose load or init did not finish within 15 s (_lmPixiStalled, #74 B3): the
              * canvas backend ends the chain, in the place of the custom WebGL renderer */
             if (this._lmPixiStalled && C[C.length - 1] !== 'canvas')
@@ -101,29 +88,17 @@
             var k = P.backend || P.kind;
             return k === 'webgpu' || k === 'canvas' ? k : 'webgl';
         },
-        /* PixiJS wanted: ?renderer= of this page (pixi; webgl or canvas: not), else the setting
-         * (default on); decided once per page (_lmPixiPick: true / false, null: the setting decides).
-         * A choice an older version remembered (localStorage.lmRenderer) counts once, for this page
-         * when it has no query, and is removed: nobody stays on it. */
+        /* PixiJS wanted: the renderer this page asks for (lmRenderBackendPref: ?renderer= of the page,
+         * else the setting, read live) is auto or webgpu; webgl and canvas are the custom renderers
+         * as long as they exist */
         _lmPixiWanted() {
-            if (this._lmPixiPick === undefined) {
-                var q = this._lmRendererQuery(), m = null;
-                try {
-                    m = localStorage.getItem('lmRenderer');
-                    if (m !== null)
-                        localStorage.removeItem('lmRenderer');
-                }
-                catch (e) { }
-                if (!q)
-                    q = m;
-                this._lmPixiPick = q === 'pixi' || q === 'pixi-webgpu' || q === 'pixi-canvas' ? true : q === 'webgl' || q === 'canvas' ? false : null;
-            }
-            return this._lmPixiPick !== null ? this._lmPixiPick : defaultmapsettings.pixiRenderer !== false;
+            var b = lmRenderBackendPref();
+            return b === 'auto' || b === 'webgpu';
         },
-        /* the Settings switch changed (app-menu.js): it decides from now on (over this page's
-         * ?renderer=), and PixiJS may be tried again after a failure; _lmPixiTick applies it */
+        /* the renderer setting changed (app-menu.js; it decides from now on, over this page's
+         * ?renderer=: lmRenderBackendPref(true)): PixiJS may be tried again after a failure;
+         * _lmPixiTick applies it */
         _lmPixiSettingChanged() {
-            this._lmPixiPick = null;
             this._lmPixiOff = false;
             this._lmPixiStep = 0;
             this._lmPixiRebuilt = false;

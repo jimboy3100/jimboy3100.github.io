@@ -74,6 +74,15 @@
             /* the loaded values are the ones later changes are compared with (settingsChange) */
             _lmSettingsSeen = null;
             lmSettingsCommit(lmSettingsUserView());
+            /* a save with "Renderer: PixiJS" off: the renderer is Automatic now (lmFoldLegacySettings) */
+            this._lmRenderBackendNotice(lmRenderBackendNote());
+        },
+        /* The one-time notice of the renderer fold (lmRenderBackendNote): "Renderer: PixiJS" off of a save
+         * or an import became renderBackend Automatic; another renderer is chosen in Settings. due: the
+         * fold did it (the load, the import once it is applied). */
+        _lmRenderBackendNotice(due) {
+            if (!due) return;
+            try { if (window.toastr) toastr.info(lmT('settings.renderBackendNote')); } catch (e) { }
         },
         saveSettings(option, name) {
             if (name === 'ogarioSettings' && this._lmSettingsLoadPending) return false;

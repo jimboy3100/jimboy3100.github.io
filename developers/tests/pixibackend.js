@@ -3,9 +3,10 @@
  * the per-backend check of the renderer PixiJS made (P.backend), the failure chain (rebuild once on a
  * fresh canvas, then the next backend, then the custom WebGL renderer, one toast), the canvases shown
  * in the stage, the WebGPU candidate (?renderer=pixi-webgpu, opt-in), the canvas backend
- * (?renderer=pixi-canvas, #74 B6) and the start at boot without the custom WebGL renderer, whose 15 s
- * timeout goes to the canvas backend (#74 B3). Quick: render-pixi-init.js
- * alone in a vm with a stand-in PixiJS, no browser.
+ * (?renderer=pixi-canvas, #74 B6), the start at boot without the custom WebGL renderer, whose 15 s
+ * timeout goes to the canvas backend (#74 B3), and the renderer the page asks for (renderBackend,
+ * ?renderer=, an old localStorage.lmRenderer: PM-4). Quick: render-pixi-init.js alone (with
+ * lmRenderBackendPref of map-settings.js) in a vm with a stand-in PixiJS, no browser.
  *   node developers/tests/pixibackend.js
  */
 'use strict';
@@ -94,12 +95,15 @@ function fakePixi(o, made) {
     return { VERSION: '8.23.0', WebGLRenderer, WebGPURenderer, CanvasRenderer, isWebGPUSupported: () => Promise.resolve(!!o.gpu) };
 }
 const PIXI_INIT = R('LMexpress/engine/core/render/render-pixi-init.js');
-function page(query, settings) {
+/* the renderer the page asks for (lmRenderBackendPref of map-settings.js, with its page state) */
+const MAP_SETTINGS = R('LMexpress/engine/core/settings/map-settings.js');
+const RB_PREF = MAP_SETTINGS.slice(MAP_SETTINGS.indexOf('var _lmRenderBackend = '), MAP_SETTINGS.indexOf('function lmRenderBackendNote('));
+function page(query, settings, stored) {
     const parent = el('div'), main = el('canvas');
     main.id = 'canvas';
     parent.appendChild(main);
     const notes = [], toasts = [], timers = [];
-    const store = new Map();
+    const store = new Map(Object.entries(stored || {}));
     const win = {
         drawRender: {},
         getParameterByName2: (n) => { const m = new RegExp('[?&]' + n + '=([^&#]*)').exec(query || ''); return m ? m[1] : ''; },
@@ -109,7 +113,7 @@ function page(query, settings) {
     const ctx = vm.createContext({
         window: win, document: { createElement: el },
         localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, v); }, removeItem: (k) => { store.delete(k); } },
-        defaultmapsettings: Object.assign({ webgl2Acceleration: true, glAntialias: true, pixiRenderer: true }, settings || {}),
+        defaultmapsettings: Object.assign({ renderBackend: 'auto', glAntialias: true }, settings || {}),
         console: { warn: (...a) => { notes.push(a.join(' ')); }, error: (...a) => { notes.push(a.join(' ')); }, log() { } },
         toastr: { warning: (m) => { toasts.push(m); }, info: (m) => { toasts.push(m); } },
         lmT: (k, v) => k + (v ? JSON.stringify(v) : ''),
@@ -118,6 +122,7 @@ function page(query, settings) {
         Promise, Map, Set, WeakMap, Error, String, Math, Number, JSON, Object
     });
     win.localStorage = ctx.localStorage;
+    vm.runInContext(RB_PREF, ctx, { filename: 'map-settings.js' });
     vm.runInContext(PIXI_INIT, ctx, { filename: 'render-pixi-init.js' });
     const dr = win.drawRender;
     dr.canvas = main;
@@ -265,10 +270,35 @@ async function main() {
     }
     /* ---- B5: the WebGPU candidate (?renderer=pixi-webgpu, opt-in, never stored) ---- */
     {
-        const p = page('?renderer=pixi-webgpu', { pixiRenderer: false });
+        const p = page('?renderer=pixi-webgpu', { renderBackend: 'webgl' });
         check('B5: ?renderer=pixi-webgpu: PixiJS over the setting, WebGPU first then WebGL2, nothing stored', p.dr._lmPixiWanted() === true && JSON.stringify(p.dr._lmPixiChain()) === '["webgpu","webgl"]' && p.ctx.localStorage.getItem('lmRenderer') === null);
-        check('B5: without that query (?renderer=pixi, or the Settings switch changed on the page): WebGL2 only', JSON.stringify(page('?renderer=pixi').dr._lmPixiChain()) === '["webgl"]' &&
-            ((p.dr._lmPixiSettingChanged(), JSON.stringify(p.dr._lmPixiChain())) === '["webgl"]'));
+        p.ctx.defaultmapsettings.renderBackend = 'auto';
+        vm.runInContext('lmRenderBackendPref(true)', p.ctx);
+        p.dr._lmPixiSettingChanged();
+        check('B5: without that query (?renderer=pixi, or the Settings choice changed on the page): WebGL2 only', JSON.stringify(page('?renderer=pixi').dr._lmPixiChain()) === '["webgl"]' && JSON.stringify(p.dr._lmPixiChain()) === '["webgl"]');
+    }
+    /* ---- PM-4 (WP-S): renderBackend, ?renderer= over it for one page, an old localStorage.lmRenderer once ---- */
+    {
+        const ask = (p) => [p.dr._lmPixiWanted(), JSON.stringify(p.dr._lmPixiChain()), vm.runInContext('lmRenderBackendPref()', p.ctx)].join(' ');
+        check('PM-4: the setting: auto PixiJS WebGL2; webgpu (an import; not in the menu) WebGPU first; webgl and canvas not PixiJS (the custom renderers until they are retired)', ask(page('')) === 'true ["webgl"] auto' && ask(page('', { renderBackend: 'webgpu' })) === 'true ["webgpu","webgl"] webgpu' &&
+            ask(page('', { renderBackend: 'webgl' })) === 'false ["webgl"] webgl' && ask(page('', { renderBackend: 'canvas' })) === 'false ["webgl"] canvas', [ask(page('', { renderBackend: 'webgpu' })), ask(page('', { renderBackend: 'canvas' }))].join(' | '));
+        check('PM-4: ?renderer= for its page: pixi auto, webgl, canvas, webgpu / pixi-webgpu webgpu, any case; an unknown value: the setting', ask(page('?renderer=pixi', { renderBackend: 'canvas' })) === 'true ["webgl"] auto' && ask(page('?renderer=webgl')) === 'false ["webgl"] webgl' &&
+            ask(page('?renderer=canvas')) === 'false ["webgl"] canvas' && ask(page('?renderer=webgpu')) === 'true ["webgpu","webgl"] webgpu' &&
+            ask(page('?renderer=PIXI-WEBGPU')) === 'true ["webgpu","webgl"] webgpu' && ask(page('?renderer=gpu', { renderBackend: 'webgl' })) === 'false ["webgl"] webgl');
+        const old = page('', {}, { lmRenderer: 'pixi-webgpu' });
+        const oldWas = ask(old), oldLeft = old.ctx.localStorage.getItem('lmRenderer');
+        check('PM-4: an old localStorage.lmRenderer: the same values, for that page once (no query), then removed', oldWas === 'true ["webgpu","webgl"] webgpu' && oldLeft === null && ask(page('', {}, { lmRenderer: 'canvas' })) === 'false ["webgl"] canvas' &&
+            ask(page('?renderer=pixi', {}, { lmRenderer: 'webgl' })) === 'true ["webgl"] auto' && ask(page('', {}, { lmRenderer: 'junk' })) === 'true ["webgl"] auto', oldWas);
+        const q = page('?renderer=canvas');
+        const before = ask(q);
+        q.ctx.defaultmapsettings.renderBackend = 'webgpu';
+        const written = ask(q);
+        vm.runInContext('lmRenderBackendPref(true)', q.ctx);
+        check('PM-4: the setting changed on the page (setSettings): it decides from then on (the page choice ends, nothing stored); a value only written (the load) does not end it', before === 'false ["webgl"] canvas' && written === before && ask(q) === 'true ["webgpu","webgl"] webgpu' && q.ctx.localStorage.getItem('lmRenderer') === null);
+        const pc = page('?renderer=pixi-canvas', { renderBackend: 'canvas' });
+        const pcWas = ask(pc);
+        vm.runInContext('lmRenderBackendPref(true)', pc.ctx);
+        check('PM-4: ?renderer=pixi-canvas: auto with the canvas backend alone for its page (B6), over the setting; the setting changed on the page ends it', pcWas === 'true ["canvas"] auto' && ask(pc) === 'false ["webgl"] canvas', pcWas + ' | ' + ask(pc));
     }
     {
         const p = page('?renderer=pixi-webgpu');
@@ -380,7 +410,7 @@ async function main() {
     /* ---- B6: the canvas backend (?renderer=pixi-canvas): PixiJS's CanvasRenderer shows the frame the
      * Canvas2D painters drew on #canvas (the bridge, every frame), no GPU part and no WebGL2 needed ---- */
     {
-        const p = page('?renderer=pixi-canvas', { pixiRenderer: false });
+        const p = page('?renderer=pixi-canvas', { renderBackend: 'webgl' });
         check('B6: ?renderer=pixi-canvas: PixiJS over the setting, the canvas backend alone, nothing stored', p.dr._lmPixiWanted() === true && JSON.stringify(p.dr._lmPixiChain()) === '["canvas"]' && p.ctx.localStorage.getItem('lmRenderer') === null);
         const made = [];
         class Container {
@@ -456,10 +486,10 @@ async function main() {
         check('B3: its init done with no WebGL renderer drawing: adopted at once (Canvas2D drew until then), still no custom WebGL renderer', b.adopted[0] === W && b.p.dr._lmPixi === W && made.length === 1 && b.setup.length === 0 && !b.p.dr.gl);
     }
     {
-        const off = [bootPage('?renderer=webgl'), bootPage('', { pixiRenderer: false }), bootPage('?renderer=canvas')];
+        const off = [bootPage('?renderer=webgl'), bootPage('', { renderBackend: 'webgl' }), bootPage('?renderer=canvas')];
         off[2].p.dr._lmGlOff = () => true;
         const res = off.map((b) => boot(b.p) + ' ' + b.loads.length + ' ' + !!b.p.dr._lmPixiWait + ' ' + !!b.p.dr._lmGlLate);
-        check('B3: PixiJS not wanted (?renderer=webgl, the switch off) or acceleration off (?renderer=canvas): not loaded at boot, setCanvas sets up WebGL as before', res.every((r) => r === 'false 0 false false'), res.join(' / '));
+        check('B3: PixiJS not wanted (?renderer=webgl, the renderer setting on WebGL) or acceleration off (?renderer=canvas): not loaded at boot, setCanvas sets up WebGL as before', res.every((r) => r === 'false 0 false false'), res.join(' / '));
     }
     {
         /* the WebGL2 init does not answer within 15 s: not made again, the canvas backend next (the
@@ -522,14 +552,14 @@ async function main() {
             !b.p.dr._lmGlLate && /the WebGL renderer draws/.test(b.p.notes[1]) && b.p.toasts.length === 1 && /pkg\.pixibackend\.webgl/.test(b.p.toasts[0]), b.setup.join() + ' / ' + b.p.notes.join(' | ') + ' / ' + b.p.toasts.join(' | '));
     }
     {
-        /* the switch turned PixiJS off before it was adopted: the WebGL renderer is set up then, once */
+        /* the renderer setting turned to WebGL before PixiJS was adopted: the WebGL renderer is set up then, once */
         const b = bootPage('', {}, null);
         boot(b.p);
         const W = b.p.dr._lmPixiWait;
-        b.p.ctx.defaultmapsettings.pixiRenderer = false;
+        b.p.ctx.defaultmapsettings.renderBackend = 'webgl';
         b.p.dr._lmPixiTick(100);
         b.p.dr._lmPixiTick(116);
-        check('B3: the switch turned PixiJS off before its adoption: the candidate let go, the WebGL renderer set up once', W.state === 'off' && !b.p.dr._lmPixiWait && b.setup.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resizeCanvas' && !b.p.dr._lmGlLate, b.setup.join());
+        check('B3: the renderer setting turned to WebGL before PixiJS was adopted: the candidate let go, the WebGL renderer set up once', W.state === 'off' && !b.p.dr._lmPixiWait && b.setup.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resizeCanvas' && !b.p.dr._lmGlLate, b.setup.join());
     }
     console.log(failed ? failed + ' check(s) failed' : 'pixibackend ok');
     process.exit(failed ? 1 : 0);

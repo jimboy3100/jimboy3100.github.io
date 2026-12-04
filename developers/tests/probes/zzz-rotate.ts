@@ -174,15 +174,15 @@
     send(m: ArrayBufferView | ArrayBuffer): void { if (log) log.push(m); },
     close(): void { this.readyState = 3; }
   });
-  const D = window.defaultmapsettings as unknown as Record<string, boolean | number>;
+  const D = window.defaultmapsettings as unknown as Record<string, boolean | number | string>;
   const DS = window.defaultSettings as { foodColor?: string; foodSize?: number };
-  const set: Record<string, boolean | number> = {
+  const set: Record<string, boolean | number | string> = {
     jellyPhisycs: false, noNames: true, showMass: false, rainbowFood: false, showGrid: false, showMapBorders: false, showBgSectors: false, oppRings: false,
     oppColors: false, splitRange: false, virusesRange: false, cursorTracking: false, transparentCells: false, transparentSkins: false, fpsLimit: 0, showGhostCells: true,
-    debug: false, webgl2Acceleration: true, middleMultiView: false, middleMultiViewWhenClose: false, centerWeightCamera: false, autoHideFood: false, autoHideFoodOnZoom: false,
+    debug: false, renderBackend: 'auto', middleMultiView: false, middleMultiViewWhenClose: false, centerWeightCamera: false, autoHideFood: false, autoHideFoodOnZoom: false,
     mbFreeze: false, multiKeepMoving: false
   };
-  const prev: Record<string, boolean | number> = {}, prevDS = { foodColor: DS.foodColor };
+  const prev: Record<string, boolean | number | string> = {}, prevDS = { foodColor: DS.foodColor };
   const prevLm = {
     showCustomSkins: lm.showCustomSkins, showFood: lm.showFood, serverType: lm.serverType, integrity: lm.integrity,
     connectionIntegrity: lm.connectionIntegrity, gameMode: lm.gameMode, pause: lm.pause
@@ -498,7 +498,7 @@
       for (let oi = 0; oi < order.length; oi++) {
         const v = order[oi], pv = oi ? order[oi - 1] : 0;
         if (oi) {
-          D.webgl2Acceleration = false;
+          D.renderBackend = 'canvas';
           /* fresh packets of every connection first (the checks above took a while: nothing came meanwhile) */
           await sleep(150);
           const before = frame({}), mc = cellOf(0, mv.id), mx: [number, number] | null = mc ? [mc.x, mc.y] : null, r0 = mvRaw(), t0 = mv.turns!.slice();
@@ -529,7 +529,7 @@
         }
         for (let ri = 0; ri < renderers.length; ri++) {
           const rk = renderers[ri];
-          D.webgl2Acceleration = rk === 'WebGL';
+          D.renderBackend = rk === 'WebGL' ? 'auto' : 'canvas';
           for (let w8 = 0; w8 < 3; w8++) { await sleep(60); frame({}); }
           const f = frame({ pixels: true }), label = rk + jl + ' vnr ' + v + (oi ? ' (from ' + pv + ')' : '');
           if (rk === 'WebGL') { if (f.gl) glFrames++; else { fail.push(label + ': the frame fell back to Canvas2D (' + f.why + ')'); continue; } }
@@ -539,7 +539,7 @@
           checkGhosts(f, v, label);
           seen[v] = true;
         }
-        D.webgl2Acceleration = false;
+        D.renderBackend = 'canvas';
         const fb = frame({ boxes: true });
         if (!pi) { checkBoxes(fb, v, 'viewports vnr ' + v); checkCursor(v, 'cursor vnr ' + v); }
         if (fail.length > 40) break;

@@ -1883,11 +1883,7 @@ interface DrawRender {
     _lmPixiFxBuild(P: LmPixiInitState | LmFxBuildState): void; _lmPixiFxFrame(P: LmPixiInitState | LmFxRuntimeState): void;
     _lmPixiSlotFree?(S: LmPixiRasterSlot): void;
     _lmPixiRasterResize?(S: LmPixiRasterSlot, X: LmPixiCellApi, nw: number, nh: number): void;
-    /* ?renderer= of the page (or an old stored choice, once; null: the Settings switch decides); PixiJS failed on this page */
-    _lmPixiPick: boolean | null | undefined;
-    /* ?renderer= of this page: 'pixi', 'webgl', 'canvas' or '' (read once, never stored) */
-    _lmRendererQ: string | undefined;
-    _lmRendererQuery(): string;
+    /* PixiJS failed on this page */
     _lmPixiOff: boolean | undefined;
     pixiCanvas: HTMLCanvasElement | null;
     _lmPixiWanted(): boolean;

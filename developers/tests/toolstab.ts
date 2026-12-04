@@ -142,7 +142,7 @@ function load(stored: Record<string, unknown> | null, oldKey?: string) {
         defaultmapsettings: ms, defaultSettings: {}, ogario: {},
         readLocalStorageJSON: readJSON(ls),
         lmSettingValue: (k: string, v: unknown) => (typeof v === typeof defs[k] ? v : undefined),
-        lmStoredObjectView: vm.runInNewContext('(' + cut('function lmStoredObjectView(', '\n}') + '\n})'), lmFoldVideoVolume: () => false, lmFoldLegacySettings: () => false, lmHudAdoptOld: () => false, lmEndPerfMode: () => false, lmSettingsUserView: () => ms, lmSettingsCommit: () => { }, _lmSettingsSeen: null
+        lmStoredObjectView: vm.runInNewContext('(' + cut('function lmStoredObjectView(', '\n}') + '\n})'), lmFoldVideoVolume: () => false, lmFoldLegacySettings: () => false, lmRenderBackendNote: () => false, lmHudAdoptOld: () => false, lmEndPerfMode: () => false, lmSettingsUserView: () => ms, lmSettingsCommit: () => { }, _lmSettingsSeen: null
     };
     vm.createContext(ctx);
     const app = vm.runInContext('({\n' + cut('        loadSettings() {', '        exportSettings() {') + '\n})', ctx) as { loadSettings(): void };

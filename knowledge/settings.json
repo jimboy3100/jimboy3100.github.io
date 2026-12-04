@@ -62,10 +62,10 @@
       "name": "Rendering",
       "description": "Rendering engine settings (Settings > Animation).",
       "settings": [
-        "webGL",
+        "renderBackend",
         "highDPI",
-        "fpsCap",
-        "antiAliasing"
+        "fpsLimit",
+        "glAntialias"
       ]
     },
     {
@@ -430,10 +430,16 @@
       "owner": "graphics",
       "default": true
     },
-    "pixiRenderer": {
-      "label": "Renderer: PixiJS (off: WebGL)",
+    "renderBackend": {
+      "label": "Renderer",
       "owner": "graphics",
-      "default": true
+      "default": "auto",
+      "choices": [
+        "auto",
+        "webgl",
+        "webgpu",
+        "canvas"
+      ]
     },
     "fpsLimit": {
       "label": "FPS limit (0 = no limit; saves battery)",
@@ -1349,14 +1355,16 @@
       "source": "LMexpress/engine/core/settings/map-settings.js"
     },
     {
-      "key": "pixiRenderer",
+      "key": "renderBackend",
       "aliases": [
         "pixi",
         "pixijs",
         "renderer",
-        "webgl renderer"
+        "render backend",
+        "webgl renderer",
+        "canvas renderer"
       ],
-      "description": "On selects PixiJS; off selects WebGL. The change is applied by the render loop, without a page reload. PixiJS initialization may take longer than one frame, and the renderer can fall back if initialization or rendering fails.",
+      "description": "Renderer (Settings > Animation) chooses Automatic (PixiJS), WebGL or Canvas 2D; it replaced the PixiJS switch, and an older save with PixiJS off becomes Automatic once, with a notice. The change is applied by the render loop, without a page reload. ?renderer= in the page address chooses for that page only. PixiJS initialization may take longer than one frame, and the renderer can fall back if initialization or rendering fails.",
       "reload": "no",
       "source": "LMexpress/engine/core/app/app-menu.js"
     },

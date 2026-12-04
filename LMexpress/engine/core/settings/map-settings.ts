@@ -4,8 +4,8 @@
  */
 /** @type {LmSettingsValues} */
 var defaultmapsettings: LmSettingsValues = {
-    /* WebGL2 is enabled by default, but every frame is preflighted.
-     * Unsupported or visually ambiguous scenes fall back atomically to Canvas2D. */
+    /* copy of renderBackend !== 'canvas' for scripts and older versions (lmFoldLegacySettings writes
+     * it from the choice: setting it changes nothing); a save of an older version folds it once */
     webgl2Acceleration: true,
     /* cameraSpeed, commanderDelay, limLB, limTP, soundSplit and isAlphaChanged were removed:
      * nothing read them and no menu showed them. Old saves and imports that still have them
@@ -29,7 +29,8 @@ var defaultmapsettings: LmSettingsValues = {
     highDPI: true,                /* backing store at the screen's pixel ratio, at most 2x (resizeCanvas); off: CSS pixels, stretched (soft edges at 125-150 % scaling). The Battery saver preset turns it off; phones use the ratio either way */
     _hiDpiOn: true,               /* no switch: the save had the one-time High DPI step (lmFoldHiDpiOn); a save or export without it is from before */
     glAntialias: true,            /* WebGL anti-aliasing (MSAA); read when the GPU context is created */
-    pixiRenderer: true,           /* the PixiJS renderer (off: the WebGL renderer); render-pixi-init.js _lmPixiWanted */
+    pixiRenderer: true,           /* copy of renderBackend !== 'webgl' for scripts and older versions (lmFoldLegacySettings) */
+    renderBackend: 'auto',        /* the renderer (Settings > Animation "Renderer"; lmRenderBackendPref): auto (PixiJS), webgl, webgpu (not offered in the menu), canvas */
     fpsLimit: 0,                  /* frames per second cap (0 = off): less heat/battery on laptops and phones */
     reducedMotion: true,          /* no death screen shake, death particles or Expanding Land entrance spin */
     autoHideNames: true,
@@ -303,7 +304,7 @@ var LM_SETTINGS_DEFAULTS: Readonly<LmSettingsValues> = Object.freeze(Object.assi
  * setting has a range or choices. */
 /** @type {Readonly<Record<LmSettingKey, LmSettingRule>>} */
 var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.freeze({
-    webgl2Acceleration: { owner: 'graphics', consumers: ['render-webgl-init'] },
+    webgl2Acceleration: { owner: 'graphics', alias: 'renderBackend', consumers: ['app-menu', 'map-settings'] },
     jellyPhisycs: { owner: 'graphics', consumers: ['app-menu-build', 'render-2d-overlays', 'render-el-map', 'render-frame', 'render-webgl-cells', 'render-pixi-cells', 'render-webgl-init', 'render-webgl-shaders', 'render-webgl-shapes', 'render-webgl-text', 'map-settings', 'cell-model', 'auto-join'] },
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu-build', 'render-webgl-cells', 'map-settings', 'cell-labels', 'agar-world-updates'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'settings-theme'] },
@@ -318,7 +319,10 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     highDPI: { owner: 'graphics', consumers: ['app-menu', 'render-webgl-init', 'map-settings'] },
     _hiDpiOn: { owner: 'graphics', consumers: ['map-settings'] },
     glAntialias: { owner: 'graphics', consumers: ['app-menu', 'render-webgl-shaders', 'render-pixi-init', 'map-settings'] },
-    pixiRenderer: { owner: 'graphics', consumers: ['app-menu', 'render-pixi-init'] },
+    pixiRenderer: { owner: 'graphics', alias: 'renderBackend', consumers: ['app-menu', 'map-settings'] },
+    /* one choice for the renderer (owner decision D7, #74 PX-09); webgpu stays out of the menu until
+     * WebGPU measurably wins, the page address (?renderer=webgpu) or an import can still ask for it */
+    renderBackend: { owner: 'graphics', choices: ['auto', 'webgl', 'webgpu', 'canvas'], from: ['pixiRenderer', 'webgl2Acceleration'], consumers: ['app-menu', 'app-menu-build', 'map-settings'] },
     fpsLimit: { owner: 'graphics', range: [0, 240, 10], consumers: ['map-settings', 'render-2d-overlays'] },
     reducedMotion: { owner: 'expanding land', consumers: ['app-menu-build', 'render-frame', 'theme-presets', 'discovery', 'smalltools', 'standby-server', 'utils/dyinglight'] },
     autoHideNames: { owner: 'names', consumers: ['autoplay', 'render-frame', 'render-webgl-init', 'render-webgl-text', 'cell-model', 'cell-labels'] },
@@ -627,6 +631,51 @@ function lmGlAAState() {
     return want && asked ? 'refused' : 'reload';
 }
 function lmGlAAPending() { return lmGlAAState() === 'reload'; }
+/* The renderer (renderBackend): the page's own choice and the one-time notice of the fold.
+ *   page  ?renderer= of the page, else a choice an older version stored (localStorage.lmRenderer, read
+ *         once and removed); '' none (or ended by a change of the setting); undefined: not read yet
+ *   note  lmFoldLegacySettings made "Renderer: PixiJS" off Automatic (lmRenderBackendNote) */
+var _lmRenderBackend: { page: LmSettingsValues['renderBackend'] | '' | undefined; pixiCanvas: boolean; note: boolean } = { page: undefined, pixiCanvas: false, note: false };
+/* The renderer this page asks for: ?renderer= of the page (pixi: auto; webgl; canvas; webgpu or
+ * pixi-webgpu: webgpu; any other value is ignored), else an older version's localStorage.lmRenderer
+ * (the same values; it counts once, for this page, and is removed), else the setting, read live. The
+ * page's choice is never stored. changed: the setting was just changed on the page (setSettings,
+ * app-menu.js): the page's choice ends, the setting decides from then on. The one reader for the
+ * renderer (render-pixi-init.js _lmPixiWanted / _lmPixiChain, render-webgl-init.js _lmGlOff): 'auto'
+ * and 'webgpu' are PixiJS (webgpu: WebGPU first, opt-in), 'webgl' the custom WebGL renderer and
+ * 'canvas' the Canvas2D page, as long as those exist. ?renderer=pixi-canvas is auto with PixiJS's
+ * canvas backend alone for this page (pixiCanvas, _lmPixiChain; #74 B6), until the page's choice ends. */
+/** @param {boolean} [changed] */
+function lmRenderBackendPref(changed?: boolean): LmSettingsValues['renderBackend'] {
+    var S = _lmRenderBackend, set = defaultmapsettings.renderBackend;
+    if (changed) {
+        S.page = '';
+        S.pixiCanvas = false;
+    }
+    if (S.page === undefined) {
+        /** @param {unknown} v */
+        var of = function (v: unknown): LmSettingsValues['renderBackend'] | '' {
+            var q = typeof v === 'string' ? v.toLowerCase() : '';
+            return q === 'pixi' || q === 'pixi-canvas' ? 'auto' : q === 'pixi-webgpu' ? 'webgpu' : q === 'webgl' || q === 'canvas' || q === 'webgpu' ? q : '';
+        };
+        var q: unknown = '', m: unknown = null;
+        try { q = typeof window.getParameterByName2 === 'function' ? window.getParameterByName2('renderer') : ''; } catch (e) { }
+        try {
+            m = window.localStorage.getItem('lmRenderer');
+            if (m !== null) window.localStorage.removeItem('lmRenderer');
+        } catch (e) { }
+        S.page = of(q) || of(m);
+        S.pixiCanvas = typeof q === 'string' && q.toLowerCase() === 'pixi-canvas';
+    }
+    return S.page || (set === 'webgl' || set === 'canvas' || set === 'webgpu' ? set : 'auto');
+}
+/* true once after lmFoldLegacySettings made a stored or imported "Renderer: PixiJS" off Automatic:
+ * the caller (the load, the import) tells the player once (application._lmRenderBackendNotice) */
+function lmRenderBackendNote(): boolean {
+    var n = _lmRenderBackend.note;
+    _lmRenderBackend.note = false;
+    return n;
+}
 /* the names of settings for a message (their Settings label, else the key), HTML-escaped */
 /** @param {string[]} keys @returns {string} */
 function lmSettingNames(keys: string[]): string {
@@ -639,15 +688,19 @@ function lmSettingNames(keys: string[]): string {
  * 3 auto; the 0 of older versions meant "as Short mass"). The old key stays as a copy that follows
  * the choice (scripts and older versions read it). A stored, imported or profile set from before
  * gets its choice from the old key once, before the values are checked; then the copy is
- * written from the choice. Also folds the old video volume and the virus pop / eat sounds, and
- * takes the one-time High DPI step (lmFoldHiDpiOn; undo: the preset Undo copy that belongs to s).
+ * written from the choice. The same for the renderer: "Renderer: PixiJS" (pixiRenderer) and the
+ * WebGL acceleration (webgl2Acceleration) are renderBackend: acceleration off is canvas, anything
+ * else auto (PixiJS off as well, with a one-time notice: lmRenderBackendNote); the two stay as
+ * copies that follow it (pixiRenderer: not webgl, webgl2Acceleration: not canvas). Also folds the
+ * old video volume and the virus pop / eat sounds, and takes the one-time High DPI step
+ * (lmFoldHiDpiOn; undo: the preset Undo copy that belongs to s).
  * Returns true when s changed. */
 /** @param {LmStoredSettings | null | undefined} s @param {unknown} [undo] @returns {boolean} */
 function lmFoldLegacySettings(s: LmStoredSettings | null | undefined, undo?: unknown): boolean {
     if (!s || typeof s !== 'object') return false;
     /** @param {string} k */
     var has = function (k: string) { return Object.prototype.hasOwnProperty.call(s, k); };
-    var was = JSON.stringify([s.massFormat, s.shortMass]);
+    var was = JSON.stringify([s.massFormat, s.shortMass, s.renderBackend, s.pixiRenderer, s.webgl2Acceleration]);
     var changed = lmFoldVideoVolume(s);
     if (lmFoldHiDpiOn(s, undo)) changed = true;
     /* the bubble tracker is the bubble look of Cursor tracking now; older versions drew it on its
@@ -691,7 +744,19 @@ function lmFoldLegacySettings(s: LmStoredSettings | null | undefined, undo?: unk
         var mfOk = lmSettingValue('massFormat', s.massFormat);
         if (mfOk !== undefined) s.shortMass = mfOk === 2;
     }
-    return changed || JSON.stringify([s.massFormat, s.shortMass]) !== was;
+    var rb = has('renderBackend') ? lmSettingValue('renderBackend', s.renderBackend) : undefined;
+    if (rb === undefined && (has('pixiRenderer') || has('webgl2Acceleration'))) {
+        /* older saves kept "true" / "false" strings */
+        var glOff = s.webgl2Acceleration === false || s.webgl2Acceleration === 'false';
+        rb = glOff ? 'canvas' : 'auto';
+        if (!glOff && (s.pixiRenderer === false || s.pixiRenderer === 'false')) _lmRenderBackend.note = true;
+    }
+    if (rb !== undefined) {
+        s.renderBackend = rb;
+        s.pixiRenderer = rb !== 'webgl';
+        s.webgl2Acceleration = rb !== 'canvas';
+    }
+    return changed || JSON.stringify([s.massFormat, s.shortMass, s.renderBackend, s.pixiRenderer, s.webgl2Acceleration]) !== was;
 }
 /* The values of the Battery saver preset (Settings > Presets: application.lmPresets.battery, app-menu.js
  * takes them from here), read by lmFoldHiDpiOn on load and import as well. */

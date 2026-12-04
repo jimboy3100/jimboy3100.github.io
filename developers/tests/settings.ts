@@ -1284,6 +1284,84 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     Object.assign(dmsDep, D);
 }
 
+// ── the renderer: one choice renderBackend (WP-S, owner decision D7), its fold, copies and page choice
+{
+    const X = ctx as unknown as Record<string, unknown> & { _lmRenderBackend: { page: unknown; note: boolean } };
+    const S = ctx.defaultmapsettings, keepS = Object.assign({}, S);
+    check('renderer: renderBackend auto by default, choices auto / webgl / webgpu / canvas, folded from pixiRenderer and webgl2Acceleration, owner graphics',
+        D.renderBackend === 'auto' && J(SCH.renderBackend.choices) === J(['auto', 'webgl', 'webgpu', 'canvas']) && J(SCH.renderBackend.from) === J(['pixiRenderer', 'webgl2Acceleration']) &&
+        SCH.renderBackend.owner === 'graphics' && V('renderBackend', 'canvas') === 'canvas' && V('renderBackend', 'pixi') === undefined && V('renderBackend', true) === undefined);
+    check('renderer: pixiRenderer and webgl2Acceleration stay as copies of it (alias) for scripts and older versions',
+        SCH.pixiRenderer.alias === 'renderBackend' && SCH.webgl2Acceleration.alias === 'renderBackend' && D.pixiRenderer === true && D.webgl2Acceleration === true);
+    const rb = (o: Record<string, unknown>): string => { X._lmRenderBackend.note = false; const f = lfold(o); return [f.renderBackend, f.pixiRenderer, f.webgl2Acceleration, X._lmRenderBackend.note].join(); };
+    check('renderer fold: "Renderer: PixiJS" on or absent: auto; off: auto with the one-time notice; acceleration off: canvas (no notice)',
+        rb({ pixiRenderer: true }) === 'auto,true,true,false' && rb({ webgl2Acceleration: true }) === 'auto,true,true,false' &&
+        rb({ pixiRenderer: false }) === 'auto,true,true,true' && rb({ pixiRenderer: 'false' }) === 'auto,true,true,true' &&
+        rb({ webgl2Acceleration: false }) === 'canvas,true,false,false' && rb({ webgl2Acceleration: 'false', pixiRenderer: false }) === 'canvas,true,false,false',
+        [rb({ pixiRenderer: false }), rb({ webgl2Acceleration: false })]);
+    check('renderer fold: once (a set with a valid renderBackend keeps it, its copies written from it); without any of the keys nothing is added',
+        rb({ renderBackend: 'webgl', pixiRenderer: true, webgl2Acceleration: false }) === 'webgl,false,true,false' && rb({ renderBackend: 'webgpu' }) === 'webgpu,true,true,false' &&
+        rb({ renderBackend: 'canvas', pixiRenderer: false }) === 'canvas,true,false,false' && J(lfold({ showMass: true })) === J({ showMass: true }));
+    /* the load: an old save with "Renderer: PixiJS" off is Automatic, re-saved with the choice, the notice once */
+    const toasts: string[] = [], keepToastr = ctx.toastr, keepLmT = ctx.lmT;
+    ctx.toastr = { info(t: string) { toasts.push(t); }, warning() { } };
+    ctx.lmT = (k: string) => k;
+    const plain = Object.assign({}, saved) as Record<string, unknown>;
+    delete plain.renderBackend;
+    ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, plain, { pixiRenderer: false, webgl2Acceleration: true })));
+    app.loadSettings();
+    const reRb = JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
+    const first = [S.renderBackend, S.pixiRenderer, reRb.renderBackend, reRb.pixiRenderer, J(toasts)].join();
+    app.loadSettings();
+    check('renderer load: an old save with PixiJS off: Automatic, saved so (folded once), the notice once',
+        first === 'auto,true,auto,true,["settings.renderBackendNote"]' && toasts.length === 1, [first, toasts]);
+    ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, plain, { webgl2Acceleration: false })));
+    app.loadSettings();
+    check('renderer load: an old save with WebGL acceleration off: Canvas 2D, no notice', S.renderBackend === 'canvas' && S.webgl2Acceleration === false && toasts.length === 1);
+    ctx.toastr = keepToastr; ctx.lmT = keepLmT;
+    /* the page's choice (lmRenderBackendPref): ?renderer= for that page, an old localStorage.lmRenderer once, else the setting */
+    const pref = (query: string, setting: string, old?: string): string => {
+        X._lmRenderBackend.page = undefined;
+        X.getParameterByName2 = (n: string) => { const m = new RegExp('[?&]' + n + '=([^&#]*)').exec(query); return m ? m[1] : ''; };
+        if (old !== undefined) ctx.localStorage.setItem('lmRenderer', old); else ctx.localStorage.removeItem('lmRenderer');
+        S.renderBackend = setting as typeof S.renderBackend;
+        return vm.runInContext('lmRenderBackendPref()', ctx) as string;
+    };
+    check('renderer page choice: ?renderer=pixi auto, =webgl, =canvas, =webgpu / =pixi-webgpu webgpu (any case), an unknown value or none: the setting',
+        J(['?renderer=pixi', '?renderer=webgl', '?renderer=canvas', '?renderer=webgpu', '?renderer=Pixi-WebGPU', '?renderer=gpu', ''].map((q) => pref(q, 'webgl'))) ===
+        J(['auto', 'webgl', 'canvas', 'webgpu', 'webgpu', 'webgl', 'webgl']) && pref('', 'canvas') === 'canvas' && pref('', 'nonsense') === 'auto');
+    check('renderer page choice: an old localStorage.lmRenderer counts once, under no query, and is removed',
+        pref('', 'auto', 'canvas') === 'canvas' && ctx.localStorage.getItem('lmRenderer') === null && pref('', 'auto') === 'auto' &&
+        pref('?renderer=webgl', 'auto', 'canvas') === 'webgl' && ctx.localStorage.getItem('lmRenderer') === null && pref('?renderer=x', 'auto', 'pixi-webgpu') === 'webgpu');
+    pref('?renderer=canvas', 'auto');
+    S.renderBackend = 'webgl';
+    const kept = vm.runInContext('lmRenderBackendPref()', ctx) as string, after = vm.runInContext('lmRenderBackendPref(true)', ctx) as string;
+    S.renderBackend = 'auto';
+    check('renderer page choice: never stored; a value written without a change on the page (the load) keeps it, the setting changed on the page decides from then on',
+        kept === 'canvas' && after === 'webgl' && vm.runInContext('lmRenderBackendPref()', ctx) === 'auto' && ctx.localStorage.getItem('lmRenderer') === null);
+    /* setSettings: renderBackend tells the renderer, the old switches are read-only copies */
+    let told = 0;
+    const keepDr = ctx.drawRender;
+    ctx.drawRender = Object.assign({}, keepDr, { _lmPixiSettingChanged() { told++; } }) as typeof ctx.drawRender;
+    S.renderBackend = 'auto'; S.pixiRenderer = true; S.webgl2Acceleration = true;
+    pref('?renderer=canvas', 'auto');
+    app2.setSettings('renderBackend', 'webgl');
+    const a1 = [S.renderBackend, S.pixiRenderer, S.webgl2Acceleration, told, vm.runInContext('lmRenderBackendPref()', ctx)].join();
+    app2.setSettings('pixiRenderer', true);
+    app2.setSettings('webgl2Acceleration', false);
+    const a2 = [S.renderBackend, S.pixiRenderer, S.webgl2Acceleration, told].join();
+    app2.setSettings('renderBackend', 'webgl');
+    app2.setSettings('renderBackend', 'pixi');
+    check('renderer setSettings: the choice switches the renderer (no reload, over the page\'s ?renderer=) and writes its copies; setting a copy changes nothing; the same value or a wrong one: nothing',
+        a1 === 'webgl,false,true,1,webgl' && a2 === 'webgl,false,true,1' && told === 1 && S.renderBackend === 'webgl', [a1, a2, told]);
+    ctx.drawRender = keepDr;
+    X._lmRenderBackend.page = undefined;
+    ctx.localStorage.removeItem('lmRenderer');
+    Object.assign(S, keepS);
+    app.saveSettings(S, 'ogarioSettings');
+    events.length = 0;
+}
+
 // ── S9 who owns a setting and who uses it (LM_SETTINGS_SCHEMA owner / consumers)
 {
     const walk = (d: string, out: string[]): string[] => {

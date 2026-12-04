@@ -156,7 +156,7 @@
     const set = {
         jellyPhisycs: false, noNames: true, showMass: false, rainbowFood: false, showGrid: false, showMapBorders: false, showBgSectors: false, oppRings: false,
         oppColors: false, splitRange: false, virusesRange: false, cursorTracking: false, transparentCells: false, transparentSkins: false, fpsLimit: 0, showGhostCells: true,
-        debug: false, webgl2Acceleration: true, middleMultiView: false, middleMultiViewWhenClose: false, centerWeightCamera: false, autoHideFood: false, autoHideFoodOnZoom: false,
+        debug: false, renderBackend: 'auto', middleMultiView: false, middleMultiViewWhenClose: false, centerWeightCamera: false, autoHideFood: false, autoHideFoodOnZoom: false,
         mbFreeze: false, multiKeepMoving: false
     };
     const prev = {}, prevDS = { foodColor: DS.foodColor };
@@ -634,7 +634,7 @@
             for (let oi = 0; oi < order.length; oi++) {
                 const v = order[oi], pv = oi ? order[oi - 1] : 0;
                 if (oi) {
-                    D.webgl2Acceleration = false;
+                    D.renderBackend = 'canvas';
                     /* fresh packets of every connection first (the checks above took a while: nothing came meanwhile) */
                     await sleep(150);
                     const before = frame({}), mc = cellOf(0, mv.id), mx = mc ? [mc.x, mc.y] : null, r0 = mvRaw(), t0 = mv.turns.slice();
@@ -671,7 +671,7 @@
                 }
                 for (let ri = 0; ri < renderers.length; ri++) {
                     const rk = renderers[ri];
-                    D.webgl2Acceleration = rk === 'WebGL';
+                    D.renderBackend = rk === 'WebGL' ? 'auto' : 'canvas';
                     for (let w8 = 0; w8 < 3; w8++) {
                         await sleep(60);
                         frame({});
@@ -692,7 +692,7 @@
                     checkGhosts(f, v, label);
                     seen[v] = true;
                 }
-                D.webgl2Acceleration = false;
+                D.renderBackend = 'canvas';
                 const fb = frame({ boxes: true });
                 if (!pi) {
                     checkBoxes(fb, v, 'viewports vnr ' + v);
