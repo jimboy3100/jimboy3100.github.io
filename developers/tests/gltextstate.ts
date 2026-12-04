@@ -284,8 +284,11 @@ function labelFontsCheck(): void {
 // -- 6. staged labels: new labels of the text pass are drawn on one staging canvas and go to the GPU
 //    together (one canvas upload, one GPU copy per label, in their order); outside the pass each
 //    one is uploaded at once as before; a label put into the atlas directly, or one left without a
-//    slot, uploads the stage first; a label whose slot was given back is not copied
-{
+//    slot, uploads the stage first; a label whose slot was given back is not copied. pixi: the atlas
+//    and the labels' own textures on PixiJS's context (the shared code PixiJS draws with); otherwise
+//    on the custom WebGL renderer's context (its own texture copied with copyTexImage2D)
+function stagedLabelsCheck(pixi: boolean): void {
+    const name = (pixi ? '' : 'WebGL ') + 'staged labels: ';
     const log: GLCall[] = [];
     const ctx2d = (tag: string) => {
         const c: { calls: GLCall[]; font: string; tag: string; measureText(t: string): { width: number }; [k: string]: unknown } = {
@@ -300,12 +303,13 @@ function labelFontsCheck(): void {
     const prevDoc = gRec['document'];
     gRec['document'] = { createElement: () => { const cCtx = ctx2d('stage'); const cv = { width: 0, height: 0, tag: 'stage', ctx: cCtx, getContext: () => cCtx }; canvases.push(cv); return cv; } };
     try {
-        /* the atlas and the labels' own textures on PixiJS's context: its texture sources (stand-ins) */
+        /* PixiJS: its texture sources (stand-ins) */
         const PIXI = { TextureSource: class { constructor(o: Record<string, unknown>) { Object.assign(this, o); } destroy() { } } };
-        const { R } = make({ LM_DPR: 1, PIXI });
+        const { R } = make(pixi ? { LM_DPR: 1, PIXI } : { LM_DPR: 1 });
         const gl = recGL(log, { TEXTURE_2D: 0xde1, READ_FRAMEBUFFER: 0x8ca8, MAX_ARRAY_TEXTURE_LAYERS: 0x88ff }) as Record<string, number>;
         const tc = { width: 0, height: 0, tag: 'text' };
-        pixiLabels(R, gl);
+        if (pixi) pixiLabels(R, gl);
+        else Object.assign(R, { gl, glTextProgram: {}, glTextAtlasProgram: {} });
         Object.assign(R, { glTextAtlasBanks: 1, glTextCache: new Map(), glTextCacheMaxSize: 500, _lmTextBytes: 0, _textCanvas: tc, _textCtx: ctx2d('text'), _lmTextFrame: 5 });
         const F = '700 30px Ubuntu';
         const srcTag = (c: unknown) => (c as { tag?: string } | null | undefined)?.tag;
@@ -316,25 +320,25 @@ function labelFontsCheck(): void {
         const mass = [{}, {}, {}].map((c, i) => R._lmMassTexture(c, String(1000 + i * 111), F, '#fff', '#000', 3));
         const all = nicks.concat(mass);
         check(all.every((e) => !!(e && e.slot)) && !uploads().length && !copies().length && tc.width === 0,
-            'staged labels: 8 new labels in the text pass are drawn on the stage, nothing uploaded yet, _textCanvas not resized');
+            name + '8 new labels in the text pass are drawn on the stage, nothing uploaded yet, _textCanvas not resized');
         R._lmTextFlush();
         const up = uploads(), cp = copies(), st = R._lmTextAtlas.stage;
         check(up.length === 1 && up[0][0] === 'texSubImage2D' && srcTag(up[0][1][8]) === 'stage' && cp.length === 8,
-            'staged labels: then 1 upload of the stage (a sub-rectangle) and 8 GPU copies into the slots (' + up.length + ' upload(s), ' + cp.length + ' copies)');
+            name + 'then 1 upload of the stage (a sub-rectangle) and 8 GPU copies into the slots (' + up.length + ' upload(s), ' + cp.length + ' copies)');
         check(log.filter(([k, a]) => k === 'bindTexture' && a[0] === gl.TEXTURE_2D_ARRAY).length <= 2,
-            'staged labels: eight same-bank copies reuse one binding (including initial bank allocation, at most two)');
+            name + 'eight same-bank copies reuse one binding (including initial bank allocation, at most two)');
         /* where each label was drawn on the stage: its whole-pixel move (setTransform) */
         const places = canvases[0].ctx.calls.filter(([k, a]) => k === 'setTransform' && a[0] === 1 && a[3] === 1).map(([, a]) => String(a[4]) + ',' + String(a[5]));
         const inOrder = cp.every(([, a], i) => a[2] === all[i]!.slot!.x && a[3] === all[i]!.slot!.y && String(a[5]) + ',' + String(a[6]) === places[i] && a[7] === all[i]!.w && a[8] === all[i]!.h);
         check(inOrder && places.length === 8 && new Set(places).size === 8 && (up[0][1][4] as number) >= Math.max(...cp.map(([, a]) => (a[5] as number) + (a[7] as number))) && (up[0][1][5] as number) >= Math.max(...cp.map(([, a]) => (a[6] as number) + (a[8] as number))),
-            'staged labels: each one copied from its own place on the stage into its slot, in drawing order; the upload covers them all');
-        check(st.n === 0 && st.list.length === 0 && !log.some(([k]) => k === 'texSubImage3D'), 'staged labels: the stage is empty after the flush; no texSubImage3D');
+            name + 'each one copied from its own place on the stage into its slot, in drawing order; the upload covers them all');
+        check(st.n === 0 && st.list.length === 0 && !log.some(([k]) => k === 'texSubImage3D'), name + 'the stage is empty after the flush; no texSubImage3D');
         /* outside the pass: one upload per label, from _textCanvas */
         log.length = 0;
         R._lmTextBatchOn = false;
         R.getOrCreateTextTexture('Out1', F, '#fff', '#000', 3);
         R.getOrCreateTextTexture('Out2', F, '#fff', '#000', 3);
-        check(uploads().length === 2 && uploads().every(([, a]) => srcTag(a[a.length - 1]) === 'text') && copies().length === 2, 'staged labels: outside the text pass each label is uploaded at once (2 labels: 2 uploads)');
+        check(uploads().length === 2 && uploads().every(([, a]) => srcTag(a[a.length - 1]) === 'text') && copies().length === 2, name + 'outside the text pass each label is uploaded at once (2 labels: 2 uploads)');
         /* a label put into the atlas directly (a mark image) uploads the staged ones first */
         log.length = 0;
         R._lmTextBatchOn = true;
@@ -343,28 +347,30 @@ function labelFontsCheck(): void {
         R._lmTextCached('img|1', { width: 20, height: 20 });
         const seq = log.filter(([k]) => k === 'texSubImage2D' || k === 'texImage2D' || k === 'copyTexSubImage3D').map(([k, a]) => k + ':' + (srcTag(a[a.length - 1]) || String(a[2])));
         check(seq.join() === 'texSubImage2D:stage,copyTexSubImage3D:' + s1!.slot!.x + ',texImage2D:text,copyTexSubImage3D:' + R.glTextCache.get('img|1')!.slot!.x,
-            'staged labels: a label put into the atlas directly uploads the staged ones first (' + seq.join(' ') + ')');
+            name + 'a label put into the atlas directly uploads the staged ones first (' + seq.join(' ') + ')');
         /* a staged label whose slot was given back before the flush is not copied */
         log.length = 0;
         const gone = R.getOrCreateTextTexture('Gone', F, '#fff', '#000', 3);
         R.getOrCreateTextTexture('Kept', F, '#fff', '#000', 3);
         R._lmTextRelease(gone);
         R._lmTextFlush();
-        check(uploads().length === 1 && copies().length === 1, 'staged labels: a label released before the flush is not copied (1 of 2)');
+        check(uploads().length === 1 && copies().length === 1, name + 'a label released before the flush is not copied (1 of 2)');
         /* no slot for it (atlas full): the stage goes up and the label's own texture is copied from it */
         log.length = 0;
         const slotFn = R._lmTextAtlasSlot;
         R._lmTextAtlasSlot = () => null;
         const own = R.getOrCreateTextTexture('NoRoom', F, '#fff', '#000', 3);
         R._lmTextAtlasSlot = slotFn;
-        const cti = log.find(([k]) => k === 'copyTexSubImage2D');
-        check(!!(own && own.tex && !own.slot && uploads().length === 1 && srcTag(uploads()[0][1][8]) === 'stage' && cti && cti[1][6] === own.w && cti[1][7] === own.h),
-            'staged labels: a label without a slot gets its own texture, copied on the GPU from the uploaded stage');
+        /* PixiJS: copyTexSubImage2D into its own source (width, height at 6, 7); WebGL: copyTexImage2D (at 5, 6) */
+        const cti = log.find(([k]) => k === (pixi ? 'copyTexSubImage2D' : 'copyTexImage2D')), wi = pixi ? 6 : 5;
+        check(!!(own && own.tex && !own.slot && uploads().length === 1 && srcTag(uploads()[0][1][8]) === 'stage' && cti && cti[1][wi] === own.w && cti[1][wi + 1] === own.h),
+            name + 'a label without a slot gets its own texture, copied on the GPU from the uploaded stage');
         R._lmTextBatchOn = false;
     } finally {
         gRec['document'] = prevDoc;
     }
 }
+stagedLabelsCheck(true);
 
 // -- 3d. the Canvas2D label raster (irenderfromagario.drawTxt) is published only once it is complete:
 //        a measure, stroke or fill that throws leaves it dirty and is tried again; a device pixel
@@ -466,6 +472,9 @@ function labelRasterCheck(): void {
     check(log.indexOf('drawArraysInstanced') >= 0, 'multibox rings: one ring is drawn');
     check(blend === FRAME_BLEND, 'multibox rings: the blend after them is the frame blend (alpha ONE, ONE_MINUS_SRC_ALPHA) for the labels drawn next (' + blend + ')');
 }
+
+// -- 6w. staged labels on the custom WebGL renderer's context (its own texture: copyTexImage2D)
+stagedLabelsCheck(false);
 
 // -- 4. WebGL acceleration off: GL canvas cleared once and hidden, skin arrays freed, on again
 {
