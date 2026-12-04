@@ -122,6 +122,41 @@ function joinMbFoodFamily(root: string, owner: string): string {
     return owner.slice(0, at) + bodies + owner.slice(at);
 }
 
+/* #80 B2 / A7: the cell files split out of world/cell-model.js, loaded in this order just before it.
+ * The rebuild and readSource of cell-model.js put each back where it was: irenderfromagario
+ * (cell-labels.js), the indexed lists, the pool and the constructor before the window aliases, and
+ * each file's prototype block, in load order, at the head of the one prototype block of cell-model.js
+ * (the slicers cut quickSwapDelete .. }).call(ogarbasicassembly.prototype) and the like). */
+const CELL_FAMILY = ['cell-index', 'cell-pool', 'cell-entity', 'cell-jelly', 'cell-motion', 'cell-labels'];
+const CELL_PROTO_HEAD = /\n {4}\(\s*(?:\/\*\*[^\n]*?\*\/\s*)?function \(\) \{\n/;
+const CELL_PROTO_END = '\n    }).call(ogarbasicassembly.prototype);';
+/* cell-model.js (its text given, \n line ends) with the cell files put back */
+function joinCellFamily(root: string, owner: string): string {
+    const dir = path.join(root, 'LMexpress', 'engine', 'core', 'world');
+    const tops: Record<string, string> = {};
+    let protos = '';
+    for (const name of CELL_FAMILY) {
+        const rel = 'world/' + name + '.js';
+        const txt = fs.readFileSync(path.join(dir, name + '.js'), 'utf8').replace(/\r\n/g, '\n');
+        const flagAt = need(txt.lastIndexOf('\nwindow._lmCore_' + name.replace(/-/g, '_') + ' = true;'), rel, 'its window._lmCore_ flag');
+        /* from the newline that ends its header: the prototype block's IIFE can be its first statement */
+        const body = txt.slice(afterHeader(txt, rel) - 1, flagAt);
+        const iifeAt = body.indexOf('\n(function () {\n');
+        tops[name] = (iifeAt >= 0 ? body.slice(0, iifeAt) : body).replace(/^\n+/, '').replace(/\s+$/, '') + '\n';
+        if (iifeAt < 0) continue;
+        const iife = body.slice(iifeAt), m = CELL_PROTO_HEAD.exec(iife);
+        if (!m) throw new Error('source-paths.js readEngineCore: ' + rel + ' no longer has its prototype block');
+        const endAt = need(iife.indexOf(CELL_PROTO_END), rel, '}).call(ogarbasicassembly.prototype);');
+        protos += iife.slice(m.index + m[0].length, endAt) + '\n';
+    }
+    const at = afterHeader(owner, 'world/cell-model.js');
+    const txt = owner.slice(0, at) + tops['cell-labels'] + tops['cell-index'] + tops['cell-pool'] + tops['cell-entity'] + owner.slice(at);
+    const m = CELL_PROTO_HEAD.exec(txt);
+    if (!m) throw new Error('source-paths.js readEngineCore: world/cell-model.js no longer has its prototype block');
+    const headEnd = m.index + m[0].length;
+    return txt.slice(0, headEnd) + protos + txt.slice(headEnd);
+}
+
 /* The rebuild below is read once per process and root (a test and the libraries it loads read
  * ogario.v4.js several times, ~0.2 s each) and built again when one of its files changed (size or
  * modification time), so a test that edits one still reads the new text. */
@@ -144,8 +179,6 @@ function buildEngineCore(root: string): string {
     const paths = parseBootModules(loader, 'core');
     const parts: string[] = [];
     let openObj: string | null = null;
-    /* world/cell-index.js's lists, put back into cell-model.js (loaded just after it) */
-    let cellIndexText = '';
 
     const flushObj = (): void => {
         if (!openObj) return;
@@ -233,20 +266,11 @@ function buildEngineCore(root: string): string {
             txt = txt.replace(g2Re, '\n$1function _lmG2Tag');
             const flagAt = need(txt.lastIndexOf('window._lmCore_profiler'), rel, 'its window._lmCore_profiler flag');
             txt = txt.slice(0, flagAt).replace(/\s+$/, '');
-        } else if (rel.endsWith('/world/cell-index.js')) {
-            /* the indexed lists (#80 B2) go back to where they were in cell-model.js: the slicers cut
-             * quickSwapDelete .. }).call(ogarbasicassembly.prototype) and quickSwapDelete .. var ogarCellPool */
-            const idxAt = need(txt.indexOf('\nfunction quickSwapDelete('), rel, 'function quickSwapDelete(');
-            const flagAt = need(txt.lastIndexOf('\nwindow._lmCore_cell_index'), rel, 'its window._lmCore_cell_index flag');
-            cellIndexText = txt.slice(idxAt + 1, flagAt).replace(/\s+$/, '') + '\n';
+        } else if (CELL_FAMILY.some((name) => rel.endsWith('/world/' + name + '.js'))) {
+            /* joined into cell-model.js, loaded after them */
             continue;
         } else if (rel.endsWith('/world/cell-model.js')) {
-            if (cellIndexText) {
-                const poolRe = /\n(?:\/\*\*[^\n]*\*\/\n)?var ogarCellPool\b/;
-                const poolAt = need(txt.search(poolRe), rel, 'var ogarCellPool (where cell-index.js goes back)');
-                txt = txt.slice(0, poolAt + 1) + cellIndexText + txt.slice(poolAt + 1);
-                cellIndexText = '';
-            }
+            txt = joinCellFamily(root, txt);
             txt = txt.replace(/\n    \(\s*\/\*\*[^\n]*?\*\/\s*function \(\) \{/g, '\n    (/** @this {LmCell} */ function () {');
             const expAt = need(txt.indexOf('window.irenderfromagario = irenderfromagario;'), rel, 'window.irenderfromagario = irenderfromagario;');
             /* the prototype block's head; its JSDoc (@this on the function, the doc of reset) may sit in it */
@@ -414,8 +438,9 @@ function readSource(target: string, root: string = ROOT): string {
         return readModulesBundle(root);
     }
     const text = fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n');
-    /* mb-food-dedup.js with the family split out of it (#80 D2), as one text */
+    /* mb-food-dedup.js and cell-model.js with the files split out of them (#80 D2, B2, A7), as one text */
     if (abs === path.resolve(root, 'LMexpress', 'engine', 'core', 'multibox', 'mb-food-dedup.js')) return joinMbFoodFamily(root, text);
+    if (abs === path.resolve(root, 'LMexpress', 'engine', 'core', 'world', 'cell-model.js')) return joinCellFamily(root, text);
     return text;
 }
 

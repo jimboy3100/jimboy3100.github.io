@@ -20,9 +20,13 @@ import path = require('path');
 import vm = require('vm');
 import crypto = require('crypto');
 import sourceAstMod = require('./lib/source-ast');
+import sourcePaths = require('./lib/source-paths');
 
 const root = path.join(__dirname, '..', '..');
 const R = (p: string): string => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+/* cell-model.js with the cell files split out of it (#80 B2, A7: cell-index, cell-pool, cell-entity,
+ * cell-jelly, cell-motion, cell-labels) put back where they were, as one text (lib/source-paths.js) */
+const RCM = (): string => sourcePaths.readSource('LMexpress/engine/core/world/cell-model.js');
 let failed = 0;
 const check = (name: string, ok: unknown, extra?: unknown): void => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  (' + String(extra) + ')' : '')); if (!ok) failed++; };
 
@@ -1678,7 +1682,7 @@ check('jelly: CPU capacity changes without raw GL calls on Pixi; raw GL resizes 
 check('jelly: PixiJS draws it with LEQUAL around its meshes and the bands without depth writes',
     /depthFunc\(r\.gl\.LEQUAL\)[\s\S]*P\.jellyFill = make\(false\)[\s\S]*depthFunc\(r\.gl\.LESS\)/.test(pcells) && /st\.depthMask = !stroke;/.test(pcells));
 /* ---- the opponent-colour bands off #canvas ---- */
-const cm = R('LMexpress/engine/core/world/cell-model.js');
+const cm = RCM();
 check('opponent bands: one rule (_lmOppBand) for Cell.draw and the PixiJS band mesh; Cell.draw leaves them out in a frame PixiJS drew them',
     /var _lmBand = drawRender\._lmOppBand\(this\);\s+if \(_lmBand && drawRender\._lmOppBandsAt !== drawRender\._glSkinFrame\)/.test(cm) &&
     /var col = this\._lmOppBand\(c\);/.test(pcells) && /this\._lmOppBandsAt = frame;/.test(pcells) && !/oppColors && !defaultmapsettings\.oppRings && !this\.isFood && !defaultmapsettings\.cellContours && LM\.gameMode != ":teams" && this\.oppColor\) \{\s+style\.save\(\);\s+style\.beginPath\(\);\s+style\.arc\(this\.x, this\.y, y \+ 5/.test(cm));
@@ -4444,7 +4448,7 @@ b = adopted();
 /* PX-B26-B31: live-cell ordered suffix composition, shared budget, COW pin & barriers */
 {
     const ast = sourceAstMod, ts = ast.loadCompiler();
-    const txtCtorSrc = ast.functionSource(ts, ast.sourceAst(ts, R('LMexpress/engine/core/world/cell-model.js'), 'cell-model.js'), 'irenderfromagario');
+    const txtCtorSrc = ast.functionSource(ts, ast.sourceAst(ts, RCM(), 'cell-model.js'), 'irenderfromagario');
     const ab = adopted(), D = ab.D, P = D._lmPixi!, pg = ab.pg, win = pg.win, ctx = pg.ctx;
     ctx.Path2D = class {
         ops: unknown[];
@@ -4814,7 +4818,7 @@ b = adopted();
         const replayThrowCaughtOk = /finalization\/replay failed/.test(String(P.linkFail || '')) && (P.liveSuffixJournal as Map<unknown, unknown>).size === 0;
 
         // cell-model.js finally restore boundary guarantees style.restore() when finish or _fgN.restore() throws
-        const cellSrc = R('LMexpress/engine/core/world/cell-model.js');
+        const cellSrc = RCM();
         const finIdx = cellSrc.indexOf('Restore both contexts even if the native finalizer or overlay restore throws');
         const outerFinIdx = cellSrc.lastIndexOf('finally {', finIdx - 60);
         const finStart = cellSrc.indexOf('try {', outerFinIdx), finEnd = cellSrc.indexOf('style.restore();', finIdx);
@@ -5221,7 +5225,7 @@ b = adopted();
             b39Ck(D._lmPixiSuffixMark(badUrlCell.c, indCtx, 'indicator', fakeUrlImg, 0, 0, 90, 50) === false && badUrlCell.s.suffixBarrierF === 25);
 
             // Real drawMerge extracted check: no barrier when merge timer absent; uses _lmPixiSuffixLabel when active
-            const cmSrc = R('LMexpress/engine/core/world/cell-model.js');
+            const cmSrc = RCM();
             const dmStart = cmSrc.indexOf('this.drawMerge = function');
             const dmEnd = cmSrc.indexOf('this.drawMass = function', dmStart);
             b39Ck(dmStart >= 0 && dmEnd > dmStart);
@@ -5283,7 +5287,7 @@ b = adopted();
         {
             const tsMod = sourceAstMod.loadCompiler();
             const rcSrc = R('LMexpress/engine/core/render/render-pixi-cells.js');
-            const cmSrcAll = R('LMexpress/engine/core/world/cell-model.js');
+            const cmSrcAll = RCM();
             const wsSrcAll = R('LMexpress/engine/core/render/render-webgl-shaders.js');
             const piSrcAll = R('LMexpress/engine/core/render/render-pixi-init.js');
             const tpSrcAll = R('LMexpress/engine/core/settings/theme-presets.js');

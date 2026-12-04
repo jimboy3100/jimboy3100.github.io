@@ -1194,6 +1194,26 @@
       "output": "LMexpress/engine/core/world/cell-index.js"
     },
     {
+      "source": "LMexpress/engine/core/world/cell-pool.ts",
+      "output": "LMexpress/engine/core/world/cell-pool.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/cell-entity.ts",
+      "output": "LMexpress/engine/core/world/cell-entity.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/cell-jelly.ts",
+      "output": "LMexpress/engine/core/world/cell-jelly.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/cell-motion.ts",
+      "output": "LMexpress/engine/core/world/cell-motion.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/cell-labels.ts",
+      "output": "LMexpress/engine/core/world/cell-labels.js"
+    },
+    {
       "source": "LMexpress/engine/core/world/cell-model.ts",
       "output": "LMexpress/engine/core/world/cell-model.js"
     },

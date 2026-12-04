@@ -1,0 +1,373 @@
+// @ts-check
+/* cell-entity.js — The cell entity: the constructor ogarbasicassembly (every field of a new cell) and
+ * its prototype reset / _lmRenew (a pooled cell made new).
+ * One of the cell files split unchanged out of world/cell-model.js (#80 A7), loaded in this order:
+ * cell-index.js, cell-pool.js, cell-entity.js, cell-jelly.js, cell-motion.js, cell-labels.js and
+ * cell-model.js last (the drawing, the window aliases, window.legendmod1 and window.lmCellIdx). The
+ * prototype methods are added to ogarbasicassembly.prototype in their old order, one block per file.
+ */
+    /* ═══════════════════════════════════════════════════════════════════════════
+     * §6  CELL OBJECT — ogarbasicassembly
+     *     Constructor for every cell in the game. Handles position interpolation
+     *     (moveCell), removal (removeCell), rendering (draw), and jelly physics.
+     * ═══════════════════════════════════════════════════════════════════════════ */
+    /* id: the u32 the server sent (main connection); e, s: x, y; isFood, isVirus: 1 / 0 from some
+     * connections (updateCells: flags & 1); shortMass, virusMassShots: the Mass format and virus shots settings */
+    /** @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
+     * @param {boolean | number} isFood @param {boolean | number} isVirus @param {boolean} isPlayer
+     * @param {boolean} shortMass @param {boolean} virusMassShots */
+    function ogarbasicassembly(this: LmCell, id: CellId, e: number, s: number, size: number, color: string, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean) {
+        /*
+         * Jelly physics state.
+         *
+         * The perimeter (Delta-style CPU simulation) is packed per cell: _lmJp is one array
+         * of doubles with point i at 3 * i (x, y, rl), _lmJn its point count, _lmJa the
+         * points array it belongs to (see jellySync). points keeps one record per point for
+         * every other reader: a view of its packed slot (jellyBind). A plain array of numbers
+         * (unboxed doubles in V8), not a typed array: no backing store per cell outside the
+         * JS heap.
+         * A pellet made new on its old object (_lmRenew) keeps its arrays and buffer, emptied:
+         * none is made here for it (a new cell has none: the prototype holds no points).
+         */
+        var _lmPts = this.points, _lmPtsV = this.pointsVel;
+        if (_lmPts) _lmPts.length = 0;
+        if (_lmPtsV) _lmPtsV.length = 0;
+        /** @type {LmJellyPoint[]} */
+        this.points = _lmPts || [];
+        /** @type {number[]} */
+        this.pointsVel = _lmPtsV || [];
+        /** @type {number[] | null} */
+        this._lmJp = this._lmJp || null;
+        this._lmJn = 0;
+        /** @type {LmJellyPoint[] | null} */
+        this._lmJa = this.points;
+        this.maxPointRad = 0;
+        /* centre the last movePoints() placed the points around (NaN: none yet) and
+         * whether frames between jelly steps moved them since (LM.holdJellyCells) */
+        this._lmJellyCX = NaN;
+        this._lmJellyCY = NaN;
+        this._lmJellyHeld = false;
+        /* Multibox: the copy it was last hidden behind (LM.prepareJellyCells) */
+        /** @type {LmCell | null} */
+        this._lmJellyFrom = null;
+
+
+        this.oldAlpha = 0;
+        this.id = id;
+        this.x = e;
+        this.y = s;
+        this.targetX = e;
+        this.targetY = s;
+        this.color = color;
+        /** @type {string | null} */
+        this.oppColor = null;
+        this.size = size;
+        this.targetSize = size;
+        this.alpha = 1;
+        this.nick = '';
+        this.targetNick = '';
+        /** @type {irenderfromagario | null} */
+        this.nickCanvas = null;
+        this.mass = 0;
+        //			this.historyMass = [];
+        //			this.historyX = [];
+        //			this.historyY = [];
+        this.kMass = 0;
+        /** @type {irenderfromagario | null} */
+        this.massCanvas = null;
+        /** @type {irenderfromagario | null} */
+        this.mergeCanvas = null;
+        /** @type {irenderfromagario | null} */
+        this.chatCanvas = null;
+        this.massTxt = '';
+        this.margin = 0;
+        this.scale = 1;
+        this.nickScale = 1;
+        this.massScale = 1;
+        this.virMassScale = 3;
+        this.strokeScale = 1;
+        this.fontSize = 26;
+        this.nickSize = 26;
+        this.lastNickSize = 0;
+        this.massSize = 26;
+        this.virMassSize = 26;
+        this.nickStrokeSize = 3;
+        this.massStrokeSize = 3;
+        this.isFood = isFood;
+        this.isVirus = isVirus;
+        this.isPlayerCell = isPlayer;
+
+        this.shortMass = shortMass;
+        this.virMassShots = virusMassShots;
+
+        this.rescale = false;
+
+        this.redrawNick = true;
+        this.redrawMass = true;
+        this.redrawMerge = true;
+        this.redrawChat = true;
+
+        this.optimizedNames = false;
+
+        this.strokeNick = false;
+        this.strokeMass = false;
+
+        this.removed = false;
+        /* frames drawn (reset() writes false, which counts as 0) */
+        this.redrawed = 0;
+
+        this.time = 0;
+
+        /** @type {string | null} */
+        this.skin = null;
+
+        this.pi2 = 2 * Math.PI;
+
+        /** @type {string | null} */
+        this.virusColor = null;
+        /** @type {string | null} */
+        this.virusStroke = null;
+
+        /*
+         * ============================================================
+         * CINEMATIC TRANSIENT STATE — INITIAL CELL INSTANCE
+         * ============================================================
+         */
+        this._deathSlowMo =
+            false;
+
+        this._eatPulseTime =
+            0;
+
+        this._webglRendered =
+            false;
+
+        this._pixiBodyRendered =
+            false;
+
+        this._skipCanvasSkin =
+            false;
+
+        this._pixiSkinId =
+            0;
+        /* not in any indexed list yet (see lmIdxOf) */
+        this._cellsIdx = this._virusIdx = this._foodIdx = this._foodMultiIdx = -1;
+        /* the multibox food list's entry and observer set (mb-food-dedup) */
+        this._lmFoodEnt = this._lmObsSet = (null);
+        /* the food list's fields (_lmFoodAttach), there from the start: one object shape */
+        this._lmFoodX = this._lmFoodY = this._lmFoodS = this._lmFoodSrcN = 0;
+        /* _lmFoodEaten: another connection saw this pellet eaten (lmFoodRemove) */
+        this._lmFoodInv = this._lmFoodEaten = false;
+        /** @type {string | null} */
+        this._lmFoodCol = null;
+        this._playerIdx = this._playerMultiIdx = this._removedIdx = -1;
+        /* a multibox unit's own cell: its slot in that unit's own list and the unit (spect.js) */
+        this._lmOwnIdx = -1;
+        /** @type {LmMbUnit | null} */
+        this._lmOwner = null;
+        /* the fields the connections' updateCells, the twin search and removeCell() set later,
+         * there from the start in one order (undefined: not set yet, as before). Set one by one
+         * in another order per connection and per path, they gave some 25 object shapes and the
+         * hide step's reads went generic (each one a new heap number).
+         * Their native contracts preserve the uninitialised and observed states. */
+        this.spectator = this._lmSrc = this._lmGen = this._lmRawId = (undefined);
+        this._lmRawColor = this.rawServerColor = this._lmServerColor = this._lmSrvName = this._lmRawX = this._lmRawY = (undefined);
+        this._lmVX = this._lmVY = this.startX = this.startY = this.startSize = this.updateTime = (undefined);
+        /* the time of the last recomputed speed (0: none the threat may use) and the authoritative size it
+         * starts from (mb-food-dedup.js lmObsVelocity, lmObsMotionConf) */
+        this._lmVelocityAt = this._lmVelSize = 0;
+        this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = (undefined);
+        this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = (undefined);
+        this._lmMbEaseRev = this._lmMbPhysicalF = this._lmMbKeepF = this._lmMbKeepT = (undefined);
+        this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = (undefined);
+        /* _lmMbLookE: the player's look this piece has, _lmMbLookI: its place on that look's list
+         * (mb-food-dedup.js lmMbApplyLook) */
+        this._lmMbLookSS = this._lmMbLookSG = this._lmMbLookE = this._lmMbLookI = (undefined);
+        this._lmMbGB =this._lmMbGS = this._lmMbGO = this._lmMbCI = (undefined);
+        this._lmMbHidF = this._lmMbHidN = this._lmMbHides = this._lmMbHandTo = this._lmMbHandF = this._lmMbHandProven = this._lmMbGoneT = (undefined);
+        this._lmEaten = this._lmEatenT = this._lmJellyFromSrc = this._lmJellyFromGen = this._lmJellyFromRaw = (undefined);
+        /* the own cell a main copy stands for this frame (lmOwnProxy) and the physical cell's key (lmCellIdentity) */
+        this._lmOwnProxy = this._lmCanonId = (undefined);
+        /* A retired proxy keeps appearance values only, never its live owner. */
+        this._lmFadeLook = (null);
+        /* and the drawing's caches (nick and chat textures, colour, virus path and sound, effects) */
+        this._lmNickW = this._lmNickH = this._lmNickR = this._lmNickS = this._lmNickT = this._lmNickQ = this._lmFbNick = this._lmFbKey = (undefined);
+        this._lmChatAt = this._lmChatW = this._lmChatH = this._lmChatDy = (undefined);
+        this._colorSrc = this._colorSrcSet = this._colorResolved = this._colorFallback = (undefined);
+        this._virusCachedPath = this._virusCachedPathKey = this._virusCachedPathRatio = this._virusCachedPathX = this._virusCachedPathY = (undefined);
+        this._virusCachedPathPoints = this._virusCachedPathParams = (undefined);
+        this._virusSoundAt = this._virusSoundMass = this.SpecialEffect = this.SpecialEffect2 = this._specialEffectNick = this._specialEffectRaw = (undefined);
+        this.splitTime = (undefined);
+        /* the frame canUseWebGLScene put its "Player 1 & 2" glow on the overlay (_lmCellGlow) */
+        this._lmGlowFg = 0;
+        //this.nHeight = 6;
+    }
+
+(function () {
+    (/** @this {LmCell} */ function (this: LmCell) {
+        /** @this {LmCell} @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
+         * @param {boolean | number} isFood @param {boolean | number} isVirus @param {boolean} isPlayer
+         * @param {boolean} shortMass @param {boolean} virusMassShots
+         * @returns {LmCell} */
+        this.reset = function (this: LmCell, id: CellId, e: number, s: number, size: number, color: string, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell {
+            /* an own cell object reused for a new cell: not the old one's merge countdown, even
+             * under the same id (mergetimer.js) */
+            if (this.isPlayerCell && window.MergeTimerController && window.MergeTimerController.forgetCell) window.MergeTimerController.forgetCell(this);
+            this.id = id;
+
+            this.x = e;
+            this.y = s;
+
+            this.startX = e;
+            this.startY = s;
+
+            this.targetX = e;
+            this.targetY = s;
+
+            this.color = color;
+            this.oppColor = null;
+
+            this.size = size;
+            this.targetSize = size;
+            this.startSize = size;
+
+            this.alpha = 1;
+
+            this.nick = '';
+            this.targetNick = '';
+
+            this.mass = 0;
+
+            this.removed = false;
+            /* false: counted as 0 by the next draw's ++ */
+            /* false: counted as 0 by the next draw's ++ */
+            this.redrawed = ((false) as unknown as number);
+
+            this.splitTime = 0;
+
+            this.isFood = isFood;
+            this.isVirus = isVirus;
+            this.isPlayerCell = isPlayer;
+
+            this.shortMass = shortMass;
+            this.virMassShots = virusMassShots;
+
+            this.updateTime =
+                Date.now();
+
+            this.time = 0;
+
+            /*
+             * ============================================================
+             * CINEMATIC TRANSIENT STATE
+             * ============================================================
+             *
+             * CRITICAL:
+             *
+             * ogarbasicassembly instances are pooled/reused.
+             *
+             * These properties belong to ONE logical cell lifetime only.
+             * Never allow a new server cell to inherit a previous dead
+             * player's 600 ms death state or an old eater's pulse timestamp.
+             */
+            this._deathSlowMo =
+                false;
+
+            this._eatPulseTime =
+                0;
+
+            /*
+             * Any previous transient GPU ownership must also be discarded.
+             */
+            this._webglRendered =
+                false;
+
+            this._pixiBodyRendered =
+                false;
+
+            this._skipCanvasSkin =
+                false;
+
+            this._pixiSkinId =
+                0;
+
+            /*
+             * IMPORTANT:
+             *
+             * Cells are pooled and reused.
+             *
+             * Jelly state belongs to the OLD logical cell and MUST NOT
+             * survive when this JavaScript object is recycled for another ID.
+             *
+             * Without this reset:
+             *   - a normal cell can inherit a virus' 100-point perimeter;
+             *   - a virus can inherit another cell's radial velocities;
+             *   - maxPointRad can belong to a completely different body;
+             *   - skins can briefly clip against an old polygon.
+             */
+            if (this.points) {
+                this.points.length = 0;
+            }
+            else {
+                this.points = [];
+            }
+
+            if (this.pointsVel) {
+                this.pointsVel.length = 0;
+            }
+            else {
+                this.pointsVel = [];
+            }
+            this._lmJn = 0;
+            this._lmJa = this.points;
+
+            this.maxPointRad = 0;
+            this._lmJellyCX = this._lmJellyCY = NaN;
+            this._lmJellyHeld = false;
+            this._lmJellyFrom = null;
+
+            /* a reused object starts outside every indexed list */
+            this._cellsIdx = this._virusIdx = this._foodIdx = this._foodMultiIdx = -1;
+            this._lmFoodEnt = this._lmObsSet = this._lmFoodCol = null;
+            /* a new pellet: not the old one another connection saw eaten (lmFoodRemove) */
+            this._lmFoodEaten = false;
+            this._playerIdx = this._playerMultiIdx = this._removedIdx = -1;
+            this._lmOwnIdx = -1;
+            this._lmOwner = null;
+            /* and without the old cell's observation and hide-step fields (the constructor's list;
+             * startX / startY / startSize / updateTime are set above) */
+            this.spectator = this._lmSrc = this._lmGen = this._lmRawId = undefined;
+            this._lmRawColor = this.rawServerColor = this._lmServerColor = this._lmSrvName = this._lmRawX = this._lmRawY = undefined;
+            this._lmVX = this._lmVY = undefined;
+            this._lmVelocityAt = this._lmVelSize = 0;
+            this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = undefined;
+            this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = undefined;
+            this._lmMbEaseRev = this._lmMbPhysicalF = this._lmMbKeepF = this._lmMbKeepT = undefined;
+            this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = undefined;
+            if (this._lmMbLookE && typeof lmMbLookLeave === 'function') lmMbLookLeave(this);
+            this._lmMbLookSS = this._lmMbLookSG = this._lmMbLookE = this._lmMbLookI = undefined;
+            this._lmMbGB = this._lmMbGS = this._lmMbGO = this._lmMbCI = undefined;
+            this._lmMbHidF = this._lmMbHidN = this._lmMbHides = this._lmMbHandTo = this._lmMbHandF = this._lmMbHandProven = this._lmMbGoneT = undefined;
+            this._lmEaten = this._lmEatenT = this._lmJellyFromSrc = this._lmJellyFromGen = this._lmJellyFromRaw = undefined;
+            /* a new cell: not the old one's physical cell (lmCellIdentity) */
+            this._lmOwnProxy = this._lmCanonId = undefined;
+            this._lmFadeLook = null;
+
+            return this;
+        };
+        /* A removed pellet of a spect.js connection made into that connection's next pellet
+         * (Spect._lmFoodRelease): the constructor runs again on it, so every field starts as on a
+         * new cell and in the same order (one object shape); the jelly point arrays are kept, empty
+         * (the constructor empties and keeps them: it makes no array, no closure for a reused one). */
+        /** @this {LmCell} @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
+         * @param {boolean | number} isFood @param {boolean | number} isVirus @param {boolean} isPlayer
+         * @param {boolean} shortMass @param {boolean} virusMassShots
+         * @returns {LmCell} */
+        this._lmRenew = function (this: LmCell, id: CellId, e: number, s: number, size: number, color: string, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell {
+            ogarbasicassembly.call(this, id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots);
+            return this;
+        };
+    }).call(ogarbasicassembly.prototype);
+})();
+
+window._lmCore_cell_entity = true;

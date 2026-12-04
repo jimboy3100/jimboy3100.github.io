@@ -16,7 +16,7 @@
    "allow": {},
    "debt": {
     "LMexpress/engine/core/world/aim-controller.js": 3,
-    "LMexpress/engine/core/world/cell-model.js": 1,
+    "LMexpress/engine/core/world/cell-labels.js": 1,
     "LMexpress/engine/core/world/economy-handlers.js": 6,
     "LMexpress/engine/core/world/own-cell-lifecycle.js": 8,
     "LMexpress/engine/core/world/packet-dispatcher.js": 21,
@@ -58,6 +58,12 @@
     "LMexpress/engine/core/world/aim-controller.js",
     "LMexpress/engine/core/world/world-init.js",
     "LMexpress/engine/core/world/cell-model.js",
+    "LMexpress/engine/core/world/cell-index.js",
+    "LMexpress/engine/core/world/cell-pool.js",
+    "LMexpress/engine/core/world/cell-entity.js",
+    "LMexpress/engine/core/world/cell-jelly.js",
+    "LMexpress/engine/core/world/cell-motion.js",
+    "LMexpress/engine/core/world/cell-labels.js",
     "LMexpress/engine/senpa_module.js",
     "LMexpress/engine/core/protocols/"
    ],
@@ -72,7 +78,7 @@
    "allow": {},
    "debt": {
     "LMexpress/engine/core/world/aim-controller.js": 3,
-    "LMexpress/engine/core/world/cell-model.js": 1,
+    "LMexpress/engine/core/world/cell-labels.js": 1,
     "LMexpress/engine/core/world/own-cell-lifecycle.js": 8,
     "LMexpress/engine/core/world/packet-dispatcher.js": 95,
     "LMexpress/engine/core/world/world-init.js": 4,

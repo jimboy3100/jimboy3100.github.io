@@ -7,9 +7,7 @@
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
-import fs = require('fs');
 import vm = require('vm');
-import path = require('path');
 const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 let fail = 0;
 const check = (n: string, c: unknown, d?: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || d === undefined ? '' : ' (' + String(d) + ')')); if (!c) fail++; };
@@ -602,7 +600,8 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
         /* a pooled cell reused (cell-model.js reset): no speed and no speed time of the old cell */
         ctx._lmCellReset.call(j, 7, 0, 0, 50, '#fff', false, false, false, false, false);
         check('a pooled cell reused: no speed, no speed time, no speed size', j._lmVX === undefined && j._lmVY === undefined && j._lmVelocityAt === 0 && j._lmVelSize === 0, JSON.stringify(j));
-        const cm = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'cell-model.js'), 'utf8');
+        /* the constructor (world/cell-entity.js since #80 A7), put back into cell-model.js by lib/source-paths.js */
+        const cm = _lmReadSource('LMexpress/engine/core/world/cell-model.js');
         check('...and a new cell starts with them (the constructor, one shape)', /this\._lmVX = this\._lmVY = this\.startX[^\n]*\n(?:\s*(?:\/\*|\*)[^\n]*\n)*\s*this\._lmVelocityAt = this\._lmVelSize = 0;/.test(cm));
     }
 

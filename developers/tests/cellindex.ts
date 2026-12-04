@@ -15,6 +15,7 @@
 import sourcePaths = require('./lib/source-paths');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 import vm = require('vm');
+import fs = require('fs');
 const read = (p: string): string => _lmReadSource(p).replace(/\r\n/g, '\n');
 const src = read(process.env.LM_SRC || _lmResolvePath('ogario/' + ('ogario.v4.js')));
 const spectSrc = read(process.env.LM_SPECT || _lmResolvePath('ogario/' + ('spect.js')));
@@ -764,6 +765,40 @@ reset();
     const v: Idx = { n: 'v', _virusIdx: -1 }, viruses: Idx[] = [];
     f.indexedPush(food, p1, '_foodIdx'); f.indexedPush(viruses, v, '_virusIdx'); f.lmIdxRemove(viruses, v, '_virusIdx');
     check('cell-index.js: no reconciled food add while the food reconciliation is off; the other lists tell nobody', calls.join() === 'boxAdd:p1:1');
+}
+
+/* #80 A7: the cell files split out of cell-model.js, run as the classic scripts of the load order
+ * (cell-index, cell-pool, cell-entity, cell-jelly, cell-motion, cell-labels, cell-model), give the same
+ * cell class as cell-model.js in one piece (lib/source-paths.js puts the files back): one constructor and
+ * pool with their window aliases, every prototype method once, in the old order, with the same source */
+{
+    const files = ['cell-index', 'cell-pool', 'cell-entity', 'cell-jelly', 'cell-motion', 'cell-labels', 'cell-model'];
+    type CellCtx = Record<string, unknown> & { window: CellCtx; ogarbasicassembly: { prototype: Record<string, unknown> } };
+    const fresh = (): CellCtx => {
+        const c = { legendmod: {}, application: {}, Settings: {}, drawRender: {}, master: {}, console,
+            localStorage: { getItem: () => null } } as unknown as CellCtx;
+        c.window = c;
+        vm.createContext(c);
+        return c;
+    };
+    const split = fresh(), whole = fresh();
+    let err = '';
+    try {
+        /* each file as it is served (read() gives cell-model.js joined) */
+        for (const f of files) vm.runInContext(fs.readFileSync(_lmResolvePath('LMexpress/engine/core/world/' + f + '.js'), 'utf8'), split, { filename: f + '.js' });
+        vm.runInContext(read('LMexpress/engine/core/world/cell-model.js'), whole, { filename: 'cell-model.js (joined)' });
+    } catch (e) { err = String(e); }
+    const proto = (c: CellCtx): string[] => c.ogarbasicassembly ? Object.keys(c.ogarbasicassembly.prototype) : [];
+    const ps = proto(split), pw = proto(whole);
+    const sameSrc = ps.every((k) => String(split.ogarbasicassembly.prototype[k]) === String(whole.ogarbasicassembly.prototype[k]));
+    check('cell files in load order: no load-time error, every file\'s loaded flag' + (err ? ' [' + err + ']' : ''),
+        !err && files.every((f) => split['_lmCore_' + f.replace('-', '_')] === true));
+    check('cell files in load order: ' + ps.length + ' prototype methods, the same names in the same order and the same source as cell-model.js in one piece',
+        ps.length > 40 && ps.join() === pw.join() && sameSrc);
+    check('cell files in load order: the window aliases are the one constructor, pool, label renderer and list functions; legendmod1 and lmCellIdx as before',
+        split.window.legendmod1 === split.ogarbasicassembly && split.window.ogarCellPool === split.ogarCellPool && split.getPooledCell === split.window.getPooledCell &&
+        typeof split.irenderfromagario === 'function' && split.window.irenderfromagario === split.irenderfromagario &&
+        (split.lmCellIdx as { push: unknown }).push === split.indexedPush && String(split.ogarbasicassembly) === String(whole.ogarbasicassembly));
 }
 
 console.log('\nindexOf/includes calls on the indexed lists per step, and the list lengths they covered:');
