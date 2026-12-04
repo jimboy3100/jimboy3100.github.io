@@ -263,11 +263,12 @@ function topFunctions(profile: CpuProfile | null | undefined, max: number): { fn
     return [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map(([k, ms]) => ({ fn: k.split('|')[0], at: k.split('|')[1], ms: Math.round(ms) }));
 }
 
-/* the backend a ?renderer= query asks for, as bench-scene.js detectBackend names it */
+/* the backend a ?renderer= query asks for, as bench-scene.js detectBackend names it; without
+ * one (or with a value the page does not know) the page's default, PixiJS WebGL2 (pixiRenderer) */
 function queryBackend(query: string): string {
     const m = /(?:^|&)renderer=([a-z0-9-]+)/.exec(query || '');
     const v = m ? m[1] : '';
-    return v === 'pixi' || v === 'pixi-webgpu' || v === 'pixi-canvas' ? v : v === 'canvas' ? 'canvas2d' : 'webgl2';
+    return v === 'webgl' ? 'webgl2' : v === 'canvas' ? 'canvas2d' : v === 'pixi-webgpu' || v === 'pixi-canvas' ? v : 'pixi';
 }
 function wantsWebGPU(query: string, flag: boolean): boolean {
     return flag || queryBackend(query) === 'pixi-webgpu';

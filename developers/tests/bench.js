@@ -124,14 +124,19 @@ function gate(base, cur) {
             (timed ? fail : info).push(n + ': ' + msg); };
         const c = (cond, msg) => { if (cond)
             fail.push(n + ': ' + msg); };
+        /* draws, jelly points and the GL share depend on the backend: gated only against a baseline
+         * scene of the same backend, informational across backends (Canvas2D's 0 GL draws is not faster) */
+        const sameBe = (r.backend || cur.meta.backend || 'webgl2') === (b.backend || base.meta.backend || 'webgl2');
+        const cb = (cond, msg) => { if (cond)
+            (sameBe ? fail : info).push(n + ': ' + msg + (sameBe ? '' : ' (other backend: not gated)')); };
         const rc = r.counts, bc = b.counts;
         t(r.renderMs.p50 > LIMITS.renderP50(b.renderMs.p50), 'render p50 ' + r.renderMs.p50 + ' ms, baseline ' + b.renderMs.p50 + ' ms');
         t((r.frameMs.p95 || 0) > LIMITS.frameP95(b.frameMs.p95 || 0), 'frame p95 ' + r.frameMs.p95 + ' ms, baseline ' + b.frameMs.p95 + ' ms');
         /* a count either side cannot measure (null: n/a) is not compared */
-        c(rc.draws !== null && bc.draws !== null && (rc.draws || 0) > LIMITS.draws(bc.draws || 0), 'GL draws ' + rc.draws + ', baseline ' + bc.draws);
-        c((bc.pointsSubmitted || 0) > 0 && (rc.pointsSubmitted || 0) < LIMITS.pointsLow(bc.pointsSubmitted), 'jelly points ' + rc.pointsSubmitted + ', baseline ' + bc.pointsSubmitted + ' (fewer points: less jelly detail)');
-        c((rc.pointsSubmitted || 0) > LIMITS.pointsHigh(bc.pointsSubmitted || 0), 'jelly points ' + rc.pointsSubmitted + ', baseline ' + bc.pointsSubmitted);
-        c(r.glShare < b.glShare - LIMITS.glShareDrop, 'WebGL frames ' + r.glShare + ', baseline ' + b.glShare + ' (more Canvas2D fallback)');
+        cb(rc.draws !== null && bc.draws !== null && (rc.draws || 0) > LIMITS.draws(bc.draws || 0), 'GL draws ' + rc.draws + ', baseline ' + bc.draws);
+        cb((bc.pointsSubmitted || 0) > 0 && (rc.pointsSubmitted || 0) < LIMITS.pointsLow(bc.pointsSubmitted), 'jelly points ' + rc.pointsSubmitted + ', baseline ' + bc.pointsSubmitted + ' (fewer points: less jelly detail)');
+        cb((rc.pointsSubmitted || 0) > LIMITS.pointsHigh(bc.pointsSubmitted || 0), 'jelly points ' + rc.pointsSubmitted + ', baseline ' + bc.pointsSubmitted);
+        cb(r.glShare < b.glShare - LIMITS.glShareDrop, 'WebGL frames ' + r.glShare + ', baseline ' + b.glShare + ' (more Canvas2D fallback)');
         c(Math.abs(r.world.cells - b.world.cells) > b.world.cells * LIMITS.cellsTolerance + 2, 'cells in the world ' + r.world.cells + ', baseline ' + b.world.cells);
         const lt = r.longTasks, blt = b.longTasks;
         if (lt && lt.supported !== false && blt) {
@@ -586,6 +591,9 @@ function selfCheck() {
     ok(gate(twoBase, mod(() => { })).fail.some((m) => /s2: scene missing/.test(m)), 'gate fails a scene missing from the run');
     ok(gate(base, mod((x) => { x.sockets = { requested: 16, actual: 3 }; })).fail.some((m) => /workload mismatch/.test(m)), 'gate fails fewer sockets than the scene asks for');
     ok(gate(base, mod((x) => { x.present = { presentFailures: 2 }; })).fail.length === 1, 'gate fails failed presents');
+    const otherBe = mod((x) => { x.backend = 'canvas2d'; x.glShare = 0; x.counts.draws = 400; });
+    otherBe.meta.backend = 'canvas2d';
+    ok(!gate(baseBe, otherBe).fail.some((m) => /GL draws|WebGL frames/.test(m)) && gate(baseBe, otherBe).info.some((m) => /WebGL frames.*not gated/.test(m)), 'gate: backend counts of another backend are information, not failures');
     const mixed = mod((x) => { x.backend = 'webgl2'; });
     mixed.meta.backend = 'pixi';
     ok(gate(base, mixed).fail.some((m) => /mixed fallback/.test(m)), 'gate fails a scene that fell back to another backend');
@@ -594,7 +602,7 @@ function selfCheck() {
     ok(/sockets:1\/16/.test(compareSummary({ webgl: mkBe('webgl2', 'renderer=webgl', 20, 10, 100), pixi: sockRun }, { backends: ['webgl', 'pixi'], label: 'so' }).scenes[0].rows.pixi.status), 'compareSummary marks fewer sockets invalid');
     /* Chrome flags and repeats of the driver (lib/bench-client.js) */
     const cl = require('./lib/bench-client.js');
-    ok(cl.queryBackend('renderer=pixi-webgpu') === 'pixi-webgpu' && cl.queryBackend('a=1&renderer=canvas') === 'canvas2d' && cl.queryBackend('') === 'webgl2' && cl.queryBackend('renderer=pixi') === 'pixi', 'queryBackend names the backend a query asks for');
+    ok(cl.queryBackend('renderer=pixi-webgpu') === 'pixi-webgpu' && cl.queryBackend('a=1&renderer=canvas') === 'canvas2d' && cl.queryBackend('') === 'pixi' && cl.queryBackend('renderer=webgl') === 'webgl2' && cl.queryBackend('renderer=pixi') === 'pixi', 'queryBackend names the backend a query asks for');
     ok(cl.webgpuFlags(false, 'linux').length === 0 && cl.webgpuFlags(cl.wantsWebGPU('renderer=pixi', false), 'win32').length === 0, 'no WebGPU Chrome flags unless WebGPU is wanted');
     ok(cl.webgpuFlags(cl.wantsWebGPU('renderer=pixi-webgpu', false), 'win32').join() === '--enable-unsafe-webgpu' &&
         cl.webgpuFlags(cl.wantsWebGPU('', true), 'linux').join() === '--enable-unsafe-webgpu,--enable-features=Vulkan,--use-angle=vulkan', 'WebGPU Chrome flags (Vulkan on Linux)');

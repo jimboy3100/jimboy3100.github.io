@@ -1325,8 +1325,8 @@
         return new Promise(function (resolve) {
             var dr = DR();
             var st = { frames: 0, draws: 0, glCalls: 0, vertices: 0, instances: 0, uploadBytes: 0, bufferAllocBytes: 0, unknownUploadRanges: 0, unknownTexUploads: 0, copyTexPixels: 0, uploads: 0, uploadMs: 0, textRasters: 0, ctxCalls: 0, ctxDraws: 0, ctxArcs: 0, jellyCells: 0, pointsSubmitted: 0, pointsIndexed: 0, glFrames: 0, submits: 0, gpuMs: 0, gpuFrames: 0, gpuDrainMs: 0 };
-            var un = [], timers = [];
-            var timeGl = function (g) { var t = glFrameTimer(g); if (t)
+            var un = [], timers = [], gpuSources = 0;
+            var timeGl = function (g) { gpuSources++; var t = glFrameTimer(g); if (t)
                 timers.push(t); };
             if (typeof dr._lmRasterText === 'function') {
                 var drRec = dr;
@@ -1354,8 +1354,10 @@
             /* PixiJS WebGPU: its device (renderer.gpu.device) */
             var webgpu = !!(pgState && pgState.renderer && pgState.renderer.name === 'webgpu');
             var gdev = webgpu && pgState.renderer.gpu ? pgState.renderer.gpu.device : null;
-            if (gdev)
+            if (gdev) {
                 un.push(instrumentGPU(gdev, st));
+                gpuSources++;
+            }
             if (dr.ctx)
                 un.push(instrumentCtx(dr.ctx, st));
             var jp = { cells: 0, submitted: 0, indexed: 0 }, glFrames = 0;
@@ -1375,8 +1377,9 @@
                 o.gpuMs = gn ? r2(gms) : null;
                 o.gpuFrames = gn;
                 o.gpuDrainMs = drainMs === null ? null : r2(drainMs);
-                /* what this backend cannot measure is n/a (null), not 0 */
-                if (webgpu && !gdev)
+                /* what this backend cannot measure is n/a (null), not 0: no WebGL context and no
+                 * WebGPU device to count (Canvas2D, PixiJS canvas, a WebGPU device not found) */
+                if (!gpuSources || (webgpu && !gdev))
                     GPU_COUNTS.forEach(function (k) { o[k] = null; });
                 else if (webgpu)
                     o.glCalls = null;
