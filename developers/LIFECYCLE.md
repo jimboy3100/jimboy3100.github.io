@@ -18,7 +18,7 @@ All paths are relative to the repository root.
 | Clan history | LMexpress/utils/LcHistory/ (old website copy in quarantine/extras-old/LcHistory/) | Historical public content |
 | Gameplay extras | LMexpress/utils/ (dyinglight.js, legendhelper.js, buffer.js) and other feature entry points | Active/compatibility; inspect individually |
 | Legacy website | extras/website/ | Public legacy redirects and pages; inspect individually |
-| Userscript integrations | ExampleScripts/, LMexpress/addons/ (2017 agarscripts in quarantine/agarscripts-old/) | Active and compatibility; installed clients may update directly |
+| Userscript integrations | ExampleScripts/, LMexpress/addons/ (the 2017 agarscripts userscripts were retired on 2026-12-04; Git history) | Active and compatibility; installed clients may update directly |
 | Server deployment source | quarantine/server-side/ (moved from server-side/ on 2026-11-29) | Source of the deployed servers and older reference implementations; still published, preserve its deploy paths |
 | Public legal documents | privacy.html, terms.html | Public |
 | Developer documentation | developers/ | Development |

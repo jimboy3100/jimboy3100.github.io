@@ -13,7 +13,7 @@ for the git history:
 | Folder | What it holds |
 | --- | --- |
 | `extras-old/` | Legacy pages that sat in `extras/`: animated banners, Legend Clan history and slideshow, gamble and game pages, the old helper page. |
-| `agarscripts-old/` | The 2017 userscripts. |
+| `agarscripts-old/` | The icon of the 2017 userscripts; the two userscripts (`legendmod.user.js`, `goodoldlegendmod.user.js`) were retired on 2026-12-04 and stay in the Git history (`developers/audit/manifest.json`). |
 | `ogario-legacy/` | Notes of the old `ogario/` folder. |
 | `old-misc/` | Two old patch files. |
 | `server-side/` | Source of the small servers behind the site, kept as reference for redeploying them. |

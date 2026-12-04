@@ -239,7 +239,7 @@ function assertCoverageContracts(coverageApi) {
     assert.throws(() => coverageApi.repoPath('C:\\outside.js'));
     assert.throws(() => coverageApi.parseReviews({ reviews: [{ kind: 'unknown' }] }));
 }
-const { git, inventory, globMatcher, changedFiles } = require('../audit/inventory');
+const { inventory, globMatcher, changedFiles } = require('../audit/inventory');
 const { planGeneratedChecks, commandKey } = generatedPlan;
 const ROOT = path.join(__dirname, '..', '..');
 const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'generated.json'), 'utf8'));
@@ -323,32 +323,14 @@ for (const { owner: g, hit, reason } of plan.checks) {
         (hit.length ? ', changed: ' + hit.slice(0, 3).join(', ') + (hit.length > 3 ? ', ...' : '') : '') + ')', res.status === 0, res.said + '\n       Do not edit generated files by hand: ' + g.fix);
 }
 /* Opt-in Expanding Land local integration tools (#114 P, Q, R): pure helpers only, no server, socket or
- * Chrome. The dated temp/ originals they consolidate stay byte for byte (exact Git blobs). */
-const EXPANDING_LAND_ORIGINALS = {
-    'combat-fixture-generator': 'e8e61229cd1f59e92b5d3ed34519283efe47c5fc',
-    'browser-combat-fixture-generator': '9235aaeca20d127334083fb6f219e6da14e32b2d',
-    'motion-fixture-generator': '48c7136edd1fc7f5a695e43acb0def36762a9a9e',
-    'browser-runner': '690a2768e9b1d0a39ef9a68b77f409df533c4fc6',
-    'browser-dense-runner': '7223a2fb9e05968d181a77280b700cb37507a4c0',
-    'browser-motion-runner': 'b9a68b8eab7f4fbca851a60a356df013b15c7caa',
-    'browser-combat-runner': 'bda909752a71ea429445a0a05ad1cf17905b1388',
-    'wire-smoke': '0cdec03ed1ee70a5f523c83b306ea670834c3a4f',
-    'wire-gameplay': '996e9e76bb136acf70c96f381c63e584ea268c71',
-    'wire-combat': 'aee71d3c75affb39496a2865f3a660147996eafe',
-    'browser-probe': '52f30ad123df8417866a8e5dd4367cbed584ce10',
-    'browser-dense-probe': '3d8a2bba89085149750af4895785cfd82e77b0b3',
-    'browser-motion-probe': 'b7b8831dd40287204a782e68c3c3d27c82d1173e',
-    'browser-combat-probe': '39e1af4e6872623c77a74cd69c32882c2cb035ba'
-};
+ * Chrome. The dated temp/ scripts they consolidate were retired on 2026-12-04 (Git history: ae53ecf83). */
 function assertExpandingLandContracts() {
     const fixture = require('./fixtures/expanding-land-fixture');
     const browser = require('./lib/expanding-land-browser-runner');
-    const files = Object.keys(EXPANDING_LAND_ORIGINALS).map((k) => 'temp/expanding-land-' + k + '-2026-12-02.js');
-    assert.deepEqual(git(ROOT, ['hash-object', '--', ...files]).trim().split(/\r?\n/), Object.values(EXPANDING_LAND_ORIGINALS));
-    assert.deepEqual(browser.scenario('base'), { probe: 'expanding-land-browser-probe-2026-12-02.js', tier: 1, limit: 75 });
-    assert.deepEqual(browser.scenario('dense'), { probe: 'expanding-land-browser-dense-probe-2026-12-02.js', tier: 3, limit: 100 });
-    assert.deepEqual(browser.scenario('motion'), { probe: 'expanding-land-browser-motion-probe-2026-12-02.js', tier: 3, limit: 100 });
-    assert.deepEqual(browser.scenario('combat'), { probe: 'expanding-land-browser-combat-probe-2026-12-02.js', tier: 1, limit: 100 });
+    assert.deepEqual(browser.scenario('base'), { tier: 1, limit: 75 });
+    assert.deepEqual(browser.scenario('dense'), { tier: 3, limit: 100 });
+    assert.deepEqual(browser.scenario('motion'), { tier: 3, limit: 100 });
+    assert.deepEqual(browser.scenario('combat'), { tier: 1, limit: 100 });
     const spawn = '  double starting_size =\n      sqrt(starting_mass * 100.0);';
     for (const mode of ['wire-combat', 'browser-combat']) {
         assert.throws(() => fixture.fixtureSource(mode, 'missing'), /Unexpected source version/);
@@ -409,10 +391,10 @@ function assertExpandingLandContracts() {
 }
 try {
     assertExpandingLandContracts();
-    check('Expanding Land opt-in tool contracts pass, dated originals unchanged', true);
+    check('Expanding Land opt-in tool contracts pass', true);
 }
 catch (err) {
-    check('Expanding Land opt-in tool contracts pass, dated originals unchanged', false, err instanceof Error ? err.message : String(err));
+    check('Expanding Land opt-in tool contracts pass', false, err instanceof Error ? err.message : String(err));
 }
 /* the plan, the command cache key and the Node snapshot merge on tiny synthetic registries */
 function assertGeneratedPlanContracts() {

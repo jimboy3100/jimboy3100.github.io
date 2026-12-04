@@ -19,7 +19,7 @@ Published cell-model.ts blob 6c8afbb1661b30757a7d7f4940a7b03969a76a4e, lines 391
 
 The first expanded run revealed 48 discrepancies. They were isolated to later current-path use after redundant transform reassignment. This is not a diagnosis of the reported gameplay Full Map movement/color bug. Real transform changes remain a separate validation requirement.
 
-Apply the accompanying exact-anchor B31 guard only after B31 is integrated: node apply-b31-transform-noop.cjs --check <reviewed render-pixi-cells.ts>, then --apply. Tested against recovered 676-line B31 owner: check pass, apply pass, repeated application rejected. No full-project compiler or Pixi GPU parity has been performed here.
+The exact-anchor B31 guard (apply-b31-transform-noop.cjs) is done: master compares the current transform before setTransform in `_lmPixiSuffixReplay` (LMexpress/engine/core/render/render-pixi-cells.ts, 1780f367f), so the script was retired on 2026-12-04 and stays in the Git history (55b0b48e4). Tested against recovered 676-line B31 owner: check pass, apply pass, repeated application rejected. No full-project compiler or Pixi GPU parity has been performed here.
 
 B32 capture/replay requires proof of current B31 geometry, unclipped original slot, source stability/revision, original current path and same transform. It is not a native GPU implementation and does not skip upload. Future native composition must preserve picture and stroke operations, filter input extent, alpha, clip/edge coverage and transactional ownership. Existing Graphics/filter/texture owners only. Retain the original branch until actual Pixi parity and hardware measurement pass.
 

@@ -7,12 +7,12 @@ import cp = require('node:child_process');
 import local = require('./expanding-land-loopback');
 
 export type BrowserScenario = 'base' | 'dense' | 'motion' | 'combat';
-interface Scenario { readonly probe: string; readonly tier: 1 | 3; readonly limit: 75 | 100 }
+interface Scenario { readonly tier: 1 | 3; readonly limit: 75 | 100 }
 const SCENARIOS: Readonly<Record<BrowserScenario, Scenario>> = Object.freeze({
-    base: { probe: 'expanding-land-browser-probe-2026-12-02.js', tier: 1, limit: 75 },
-    dense: { probe: 'expanding-land-browser-dense-probe-2026-12-02.js', tier: 3, limit: 100 },
-    motion: { probe: 'expanding-land-browser-motion-probe-2026-12-02.js', tier: 3, limit: 100 },
-    combat: { probe: 'expanding-land-browser-combat-probe-2026-12-02.js', tier: 1, limit: 100 }
+    base: { tier: 1, limit: 75 },
+    dense: { tier: 3, limit: 100 },
+    motion: { tier: 3, limit: 100 },
+    combat: { tier: 1, limit: 100 }
 });
 export function isBrowserScenario(value: string | undefined): value is BrowserScenario {
     return value === 'base' || value === 'dense' || value === 'motion' || value === 'combat';
@@ -79,9 +79,8 @@ function exited(child: cp.ChildProcess): Promise<number | null> {
         child.once('exit', resolve);
     });
 }
-// Default probe: the generated native expression of the target checkout (fails closed when missing or
-// invalid); archiveProbeDir explicitly selects the dated original probe of the scenario instead.
-export async function run(mode: BrowserScenario, repoArg: string, exeArg: string, archiveProbeDir?: string): Promise<number> {
+// Probe: the generated native expression of the target checkout (fails closed when missing or invalid).
+export async function run(mode: BrowserScenario, repoArg: string, exeArg: string): Promise<number> {
     const selected = scenario(mode), repo = fs.realpathSync(repoArg), exe = fs.realpathSync(exeArg);
     if (!fs.existsSync(path.join(repo, 'developers/tests/smoke.js')) || !fs.statSync(exe).isFile())
         throw Error('Invalid candidate paths');
@@ -93,9 +92,7 @@ export async function run(mode: BrowserScenario, repoArg: string, exeArg: string
         const webPort = await local.listen(web), port = await local.freePort();
         const world = path.join(out, 'world');
         fs.mkdirSync(world);
-        const probeSource = archiveProbeDir === undefined
-            ? prepareNativeProbe(fs.readFileSync(path.join(repo, 'developers/tests/probes/expanding-land-local.js'), 'utf8'), mode, port)
-            : prepareProbe(fs.readFileSync(path.join(archiveProbeDir, selected.probe), 'utf8'), port);
+        const probeSource = prepareNativeProbe(fs.readFileSync(path.join(repo, 'developers/tests/probes/expanding-land-local.js'), 'utf8'), mode, port);
         fs.writeFileSync(path.join(out, 'probe.js'), probeSource);
         const log = fs.openSync(path.join(out, 'server.log'), 'w');
         try {
