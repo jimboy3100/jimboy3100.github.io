@@ -21,7 +21,11 @@
         chatCSS: null,
         chatScaleCSS: null,
         cursorCSS: null,
+        /* true until loadThemeSettings reads the stored theme: a save before that wrote the
+         * default theme over it, so it is refused (saveThemeSettings throws, as when unreadable) */
+        _lmThemeLoadPending: true,
         loadThemeSettings() {
+            this._lmThemeLoadPending = false;
             let storage = null;
             try { storage = readLocalStorageJSON('ogarioThemeSettings', null, true); }
             catch (e) {
@@ -80,7 +84,7 @@
             }
         },
         saveThemeSettings() {
-            if (this._lmThemeReadBlocked) throw new Error('[LM] Theme storage was not read; reload or import before saving.');
+            if (this._lmThemeReadBlocked || this._lmThemeLoadPending) throw new Error('[LM] Theme storage was not read; reload or import before saving.');
             var _lmTs = defaultSettings;
             if (this._lmMiniBigOrig) {
                 /* the enlarged minimap (hotkey) is temporary: save the normal width */
@@ -110,6 +114,9 @@
         restoreThemeSettings() {
             /* a Theme Workshop preview ends first */
             if (window.LMThemeWorkshop && window.LMThemeWorkshop.settle) { try { window.LMThemeWorkshop.settle(); } catch (eTw) { } }
+            /* a waiting auto-save of the Theme tab must not write the old theme back (also when a
+             * script calls this without the tab's link) */
+            if (typeof this._lmThemeSaveCancel === 'function') this._lmThemeSaveCancel();
             application._lmResetStoredSettings(['ogarioThemeSettings', 'MAINBTBtn']);
         },
         addCustomCSS(name: string, css: string) {
@@ -454,6 +461,11 @@
                 clearTimeout(((_lmThemeSaveT) as number)); /* clearTimeout(null) does nothing */
                 _lmThemeSaveT = setTimeout(function () { _lmThemeSaveT = null; _lmThemeAutoSave(); }, 600);
             });
+            /* a pending auto-save is dropped (restoreThemeSettings) */
+            Settings._lmThemeSaveCancel = function () {
+                clearTimeout(((_lmThemeSaveT) as number)); /* clearTimeout(null) does nothing */
+                _lmThemeSaveT = null;
+            };
             /* a pending auto-save is done now (the Theme workshop, before a preview changes the controls) */
             Settings.lmFlushThemeSave = function () {
                 if (!_lmThemeSaveT) return;
@@ -465,7 +477,8 @@
                 $(document).on('click', '#theme .restore-settings a',  function (e: Event) {
                     e.preventDefault();
                     /* one click wiped the whole theme and reloaded: ask first */
-                    if (!window.confirm(lmT('game1.theme.resetAsk'))) return; clearTimeout(((_lmThemeSaveT) as number)); /* a pending auto-save must not write the old theme back */
+                    if (!window.confirm(lmT('game1.theme.resetAsk'))) return;
+                    /* (a pending auto-save is dropped there) */
                     Settings.restoreThemeSettings();
                 }), $('.skin').colorpicker({
                     'format': 'hex',

@@ -14,6 +14,9 @@
     window._lmMergeDescriptors(application, {
         name: 'LM express',
         version: 'v1',
+        /* true until loadSettings reads the stored gameplay settings: a save before that (a script,
+         * a module that starts earlier) wrote the defaults over them, so it is refused */
+        _lmSettingsLoadPending: true,
         protocolMode: true,
         publicIP: 'wss://wss.ogario.eu:3443',
         updateInterval: 1000,
@@ -3203,6 +3206,7 @@
             return 'https://' + url;
         },
         loadSettings() {
+            this._lmSettingsLoadPending = false;
             let settings = null;
             try {
                 settings = readLocalStorageJSON('ogarioSettings', null, true);
@@ -3293,6 +3297,8 @@
             lmSettingsCommit(lmSettingsUserView());
         },
         saveSettings(option, name) {
+            if (name === 'ogarioSettings' && this._lmSettingsLoadPending)
+                return false;
             if (name === 'ogarioSettings' && option === defaultmapsettings) {
                 /* the shared change path: the save announces what changed (lmSettingsCommit),
                  * also when the storage is full (the change is in effect all the same) */

@@ -13,6 +13,9 @@
         _lmSaveT: null,
         _lmSaveFailed: false,
         _lmPadDirty: false,
+        /* true until loadHotkeys reads the stored hotkeys and chat commands: a save before that wrote
+         * the defaults over them, so it is refused (as when they could not be read) */
+        _lmHotkeysLoadPending: true,
         defaultMessageKey: 'ENTER',
         /* the free spectate key (hotkeys['spec-freeSpectate'], its own row): Q, like agar.io */
         defaultFreeSpectateKey: 'Q',
@@ -31,6 +34,7 @@
             hotkeys['spec-messageKey'] = this.defaultMessageKey;*/
         },
         loadHotkeys() {
+            this._lmHotkeysLoadPending = false;
             var storedHotkeys: Record<string, string> | null = null, known: unknown = null;
             try { storedHotkeys = readLocalStorageJSON('ogarioHotkeys', null, true); }
             catch (e) { this._lmHotkeysReadBlocked = true; }
@@ -211,6 +215,8 @@
                 if (window.application && typeof application.saveSettings === 'function' && application.saveSettings(s, 'ogarioSettings') === false) throw new Error('Settings persistence blocked');
             } catch (e) {
                 on.forEach(function (m) { s[m[0]] = true; });
+                /* the refused save had announced them off (settingsChange): announce them on again */
+                try { lmSettingsCommit(lmSettingsUserView()); } catch (eC) { }
                 return bound;
             }
             if (bound && window.toastr) {
@@ -224,7 +230,7 @@
          * lost on the next load; now it says so and the window stays open (the keys work until then) */
         /* The binding map and known-command inventory describe the same revision. */
         _lmCommitBindings() {
-            if (this._lmHotkeysReadBlocked) return false;
+            if (this._lmHotkeysReadBlocked || this._lmHotkeysLoadPending) return false;
             var keys = ['ogarioHotkeys', 'ogarioHotkeysKnown'];
             var values = [JSON.stringify(hotkeys), JSON.stringify(Object.keys(hotkeysCommand))];
             /** @type {(string | null)[]} */ var before: (string | null)[] = [];
@@ -252,21 +258,24 @@
         saveHotkeys() {
             var saved = this._lmCommitBindings();
             try { this.saveCommands(); } catch (eCmd) { saved = false; }
+            /* the gamepad buttons bound in this window (LMexpress/engine/gamepad.js keeps them), only after a
+             * pad change here: every key change saves, and the map in memory went over the buttons
+             * an import had just written (they take effect at the next load). Their own record
+             * (lmGamepad): committed also when the keys or the chat commands were refused */
+            var padSaved = true;
+            var gp = this.pad();
+            if (gp && this._lmPadDirty) {
+                if (gp.commit() === false) padSaved = false;
+                else this._lmPadDirty = false;
+            }
             if (!saved) {
                 var readBlocked = this._lmHotkeysReadBlocked || this._lmCommandsReadBlocked;
                 if (window.toastr && (!this._lmSaveFailed || !readBlocked)) toastr.error(lmT(readBlocked ? 'game1.storage.hotkeysPaused' : 'modules.smalltools.storageFull'));
                 return false;
             }
-            /* the gamepad buttons bound in this window (LMexpress/engine/gamepad.js keeps them), only after a
-             * pad change here: every key change saves, and the map in memory went over the buttons
-             * an import had just written (they take effect at the next load) */
-            var gp = this.pad();
-            if (gp && this._lmPadDirty) {
-                if (gp.commit() === false) {
-                    if (window.toastr) toastr.error(lmT('modules.smalltools.storageFull'));
-                    return false;
-                }
-                this._lmPadDirty = false;
+            if (!padSaved) {
+                if (window.toastr) toastr.error(lmT('modules.smalltools.storageFull'));
+                return false;
             }
             return true;
         },
@@ -294,7 +303,7 @@
                     chatCommand[id] = element.val()
                 }
             });
-            if (this._lmCommandsReadBlocked) throw new Error('Chat command storage was not read');
+            if (this._lmCommandsReadBlocked || this._lmHotkeysLoadPending) throw new Error('Chat command storage was not read');
             window.localStorage.setItem('ogarioCommands', JSON.stringify(chatCommand));
         },
         resetHotkeys() {

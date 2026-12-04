@@ -408,4 +408,39 @@ check('restore confirmed: default pad buttons stored', !!(gp && JSON.stringify(g
         badObjMap.W === 'hk-zoom1' && !Object.prototype.hasOwnProperty.call(badObjMap, 'constructor') &&
         (r.hs.syncMessageKey(), r.w.hotkeys['spec-messageKey'] !== undefined), r.w.hotkeys);
 }
+/* #80 BI7.2: no save before the stored keys are read; the gamepad map commits on its own; a
+ * refused settings save of the mouse migration announces the old switches again */
+{
+    const r = page({ store: { ogarioHotkeys: JSON.stringify({ F2: 'hk-feed' }), ogarioCommands: JSON.stringify({ comm1: 'Mine' }) } });
+    const before = JSON.stringify(r.store);
+    r.hs._lmHotkeysLoadPending = true;
+    const preLoad = r.hs.saveHotkeys();
+    check('before the stored hotkeys and commands are read: a save is refused, nothing written', /_lmHotkeysLoadPending: true,/.test(setupSrc) && preLoad === false && JSON.stringify(r.store) === before);
+    r.hs.loadHotkeys();
+    check('...the load ends the wait', r.hs._lmHotkeysLoadPending === false && r.w.hotkeys.F2 === 'hk-feed');
+    let commits = 0, padOk = true;
+    r.hs.pad = () => ({ commit() { commits++; return padOk; } });
+    r.hs._lmHotkeysReadBlocked = true;
+    r.hs._lmPadDirty = true;
+    r.toasts.length = 0;
+    const blockedKeys = r.hs.saveHotkeys();
+    check('keys unreadable: the gamepad map is still committed (its own record), the save reports the keys', blockedKeys === false && commits === 1 && r.hs._lmPadDirty === false && r.toasts.join() === 'error:game1.storage.hotkeysPaused', r.toasts);
+    r.hs._lmHotkeysReadBlocked = false;
+    r.hs._lmPadDirty = true;
+    padOk = false;
+    r.toasts.length = 0;
+    const padRefused = r.hs.saveHotkeys();
+    check('gamepad map refused: reported, kept for the next save', padRefused === false && commits === 2 && r.hs._lmPadDirty === true &&
+        r.toasts.join() === 'error:modules.smalltools.storageFull', r.toasts);
+    r.hs.pad = () => null;
+    r.hs._lmPadDirty = false;
+    const announced = [];
+    const wc = r.w;
+    wc.lmSettingsUserView = () => r.w.defaultmapsettings;
+    wc.lmSettingsCommit = (v) => { announced.push({ mouseSplit: v.mouseSplit }); };
+    r.w.defaultmapsettings.mouseSplit = true;
+    r.w.application.saveSettings = (v) => { announced.push({ mouseSplit: v.mouseSplit }); throw new Error('QuotaExceededError'); };
+    r.hs.migrateMouseControls();
+    check('mouse migration whose settings save is refused: the switch back on and announced on again', r.w.defaultmapsettings.mouseSplit === true && JSON.stringify(announced) === JSON.stringify([{ mouseSplit: false }, { mouseSplit: true }]), announced);
+}
 process.exit(fail ? 1 : 0);

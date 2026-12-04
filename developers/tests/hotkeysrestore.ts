@@ -29,6 +29,9 @@ interface SettingsLike {
     saveThemeSettings(): void;
     setMiniMapWidth(): void;
     _lmMiniBigOrig?: number;
+    _lmThemeLoadPending?: boolean;
+    _lmThemeSaveCancel?: () => void;
+    restoreThemeSettings(): void;
 }
 
 const hkSrc = _lmReadSource('LMexpress/engine/hotkeysCommand.js');
@@ -98,6 +101,21 @@ const hkSf = ast.sourceAst(ts, hkSrc, 'hotkeysCommand.js');
     const St = ctx.Settings!;
     check('lmToggleBigMinimap, saveThemeSettings and setMiniMapWidth found',
         typeof St.lmToggleBigMinimap === 'function' && typeof St.saveThemeSettings === 'function' && typeof St.setMiniMapWidth === 'function');
+    {
+        /* #80 BI7.2: before the stored theme is read, a save would write the default theme over it */
+        let refused = false;
+        try { St.saveThemeSettings(); } catch { refused = true; }
+        check('before the stored theme is read: a theme save is refused, nothing written', St._lmThemeLoadPending === true && refused && !('ogarioThemeSettings' in store));
+        /* the stored theme read (Settings.init -> loadThemeSettings) */
+        St._lmThemeLoadPending = false;
+        /* a direct theme reset (a script, not the Theme tab's link) drops the waiting auto-save */
+        const order: string[] = [], app = ctx.application as unknown as Record<string, unknown>;
+        St._lmThemeSaveCancel = () => { order.push('cancel'); };
+        app._lmResetStoredSettings = (keys: string[]) => { order.push('reset ' + keys.join()); return false; };
+        St.restoreThemeSettings();
+        delete St._lmThemeSaveCancel; delete app._lmResetStoredSettings;
+        check('direct theme reset: a waiting Theme tab auto-save is dropped before the reset', order.join('|') === 'cancel|reset ogarioThemeSettings,MAINBTBtn');
+    }
     St.lmToggleBigMinimap();
     check('enlarge: 200 -> 360 px, the game and the HUD follow', ctx.defaultSettings.miniMapWidth === 360 && ctx.ogario.miniMapWidth === 360 && css[css.length - 1] === 360 && St._lmMiniBigOrig === 200);
     St.saveThemeSettings();

@@ -426,6 +426,16 @@ app.saveSettings(S, 'ogarioSettings');
 ctx.LMEvents.listen = true;
 app.saveSettings(S, 'ogarioSettings');
 check('without listeners nothing is sent, and the change is not sent later either', events.length === 0);
+{
+    /* #80 BI7.2: before loadSettings reads the stored settings, a save would write the defaults over them */
+    const storedNow = ctx.localStorage.getItem('ogarioSettings'), appPre = app;
+    appPre._lmSettingsLoadPending = true;
+    S.macroFeeding = 7;
+    const r = appPre.saveSettings(S, 'ogarioSettings');
+    check('before the stored settings are read: the save is refused (false), nothing written or announced', r === false && ctx.localStorage.getItem('ogarioSettings') === storedNow && events.length === 0 && /_lmSettingsLoadPending: true,/.test(main));
+    appPre._lmSettingsLoadPending = false;
+    S.macroFeeding = 5;
+}
 const realSet = ctx.localStorage.setItem, toasts = [];
 ctx.toastr = { info() { }, warning(t) { toasts.push(t); } };
 ctx.lmT = (k) => k;

@@ -118,6 +118,8 @@ interface LmHotkeysSetup {
     _lmSaveFailed: boolean;
     _lmHotkeysReadBlocked?: boolean;
     _lmCommandsReadBlocked?: boolean;
+    /* the stored hotkeys and chat commands not read yet (loadHotkeys): their saves are refused */
+    _lmHotkeysLoadPending?: boolean;
     _lmCommitBindings(): boolean;
     /* a pad button changed in this window: saveHotkeys commits the pad map */
     _lmPadDirty: boolean;
