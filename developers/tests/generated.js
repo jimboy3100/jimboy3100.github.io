@@ -490,6 +490,20 @@ function assertInlineCompositionContracts() {
     assert.throws(() => inline.composeInlinePages([a], [], () => block(a)), /missing exact inline source/);
     assert.throws(() => inline.composeInlinePages([a], [...products, products[0]], () => block(a)), /Duplicate classic output/);
     assert.throws(() => inline.composeInlinePages([a], [{ ...products[0], source: 'wrong.ts' }], () => block(a)), /missing exact inline source/);
+    // HTML script-data tokenizer policy (#114 Z): '<!--' with a later '<script' makes the browser read the
+    // closing tag and the rest of the page as script text, although the JS itself is valid.
+    for (const ok of ['let a=1;', "let a='\\x3c!--';", "let a='<script>';", 'let a=1;\r\n', 'let a="\u{1F600}";'])
+        assert.doesNotThrow(() => inline.assertInlineScriptText(ok, 'test'), 'safe script text: ' + JSON.stringify(ok));
+    for (const bad of ["let a='<!--';", "let a='<!-- <script>';", "let a='</script>';", "let a='</ScRiPt >';",
+        'a\0b', 'a\rb', a.end])
+        assert.throws(() => inline.assertInlineScriptText(bad, 'test'), /unsafe/, 'unsafe script text: ' + JSON.stringify(bad));
+    assert.throws(() => inline.replaceInlineClassicRegion(block(a, "let a='<!--';"), a, js['lib/a.js']), /existing region/);
+    assert.throws(() => inline.replaceInlineClassicRegion(block(a), a, header('lib/a.ts') + "let a='<!-- <script>';"), /comment opener/);
+    assert.throws(() => inline.composeInlinePages([a], products, () => block(a, 'x\ry')), /bare CR/);
+    const both = block(a) + '\nGAP\n' + block(b);
+    assert.throws(() => inline.composeInlinePages([{ ...a, end: a.start }], products, () => both), /invalid region ownership/);
+    assert.throws(() => inline.composeInlinePages([{ ...a, start: '' }], products, () => both), /missing or duplicate region marker/);
+    assert.throws(() => inline.composeInlinePages([a, b], [products[0], { ...products[1], bytes: header('lib/b.ts') + "var x = '" + a.start + "';" }], () => both), /unsafe/);
     assert(inline.INLINE_CLASSIC_REGIONS.length > 0);
 }
 /* the shared publisher on a temporary directory: staging, snapshot revalidation, unsafe and duplicate targets */

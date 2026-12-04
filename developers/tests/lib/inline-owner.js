@@ -9,7 +9,7 @@ function requireOwner(value) {
         throw Error('Missing emitted inline owner');
     const r = value;
     if (!Array.isArray(r.INLINE_CLASSIC_REGIONS) ||
-        ['replaceInlineClassicRegion', 'composeInlinePages', 'inlineRegionBodySpan'].some(k => typeof r[k] !== 'function'))
+        ['assertInlineScriptText', 'replaceInlineClassicRegion', 'composeInlinePages', 'inlineRegionBodySpan'].some(k => typeof r[k] !== 'function'))
         throw Error('Incompatible emitted inline owner; rebuild the Node artifacts first');
     return r;
 }
