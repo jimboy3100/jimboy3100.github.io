@@ -635,6 +635,35 @@ async function secondFrame() {
             gpu.push(name);
     }
     check('PX-SKIN-RASTER-PUBLICATION: a GPU warm-up that throws keeps the drawn circle (not the raw picture) and the queue goes on', gpu.length === 0 && finished.length > 0, gpu.join(', '));
+    /* the graphics size (_lmSkinDepth) is read inside the guarded build: a throw or a size that is not a
+     * finite positive number publishes nothing for that skin, and the next queued skin is drawn at 512 */
+    const depthBad = [];
+    for (const [name, run, suffix] of [variants[0], variants[2], variants[3], variants[4]]) {
+        for (const bad of ['throw', NaN, Infinity, 0, -64, '512']) {
+            Object.assign(RS, { customSkinsCache: { a: sheet, b: sheet }, cacheQueue: [], cacheQueue3: [], cacheQueue4: [], cacheQueueSkinAnimated: [] });
+            let calls = 0;
+            RS._lmSkinDepth = () => { if (calls++)
+                return 512; if (bad === 'throw')
+                throw new Error('depth'); return bad; };
+            let threw = false;
+            try {
+                run();
+            }
+            catch (e) {
+                threw = true;
+            }
+            const a = RS.customSkinsCache['a' + suffix], b = RS.customSkinsCache['b' + suffix];
+            if (threw || a || !b || b.width !== 512 || b.draws.length !== 1)
+                depthBad.push(name + '/' + String(bad));
+        }
+    }
+    RS._lmSkinDepth = () => { throw new Error('not for the thumbnail'); };
+    Object.assign(RS, { customSkinsCache: { a: sheet }, cacheQueue2: [] });
+    RS.cacheQueue2.push('a');
+    RS.cacheSkin2(RS.customSkinsCache);
+    const thumb = RS.customSkinsCache.a_cached2;
+    RS._lmSkinDepth = () => 512;
+    check('PX-SKIN-RASTER-PUBLICATION: a graphics size that throws or is not a finite positive number publishes nothing and the queue goes on (the 64 px thumbnail does not read it)', depthBad.length === 0 && !!thumb && thumb.width === 64, depthBad.join(', '));
 }
 secondFrame().catch((e) => { console.log('FAIL second frame: ' + (e && e.stack || e)); failed++; }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'all skin cache checks passed');

@@ -182,7 +182,7 @@
             while ((queue = queueKey === 'cacheQueue3' ? this.cacheQueue3 : this.cacheQueue) && 0 !== queue.length) {
                 var e = queue.shift();
                 if (e && !this.customSkinsCache[e + suffix]) {
-                    this._lmBuildSkinRaster(e, suffix, this._lmSkinDepth(), second ? 2 : animated ? 1 : 0, second ? e + suffix : e);
+                    this._lmBuildSkinRaster(e, suffix, 0, second ? 2 : animated ? 1 : 0, second ? e + suffix : e);
                 }
             }
         },
@@ -195,6 +195,9 @@
          * first / second half of a 2-frame sheet (these three are game skins: _lmSrc, _lmCircle,
          * _lmDrawn; the halves also _lmSrcRect), 3 the minimap thumbnail (first half of a sheet that
          * is >= 1.5 x as wide as high), 4 the whole picture (cacheSkin4, cacheSkinAnimated).
+         * depth: the canvas size; 0 is the graphics size (_lmSkinDepth), read inside the try, so a
+         * throw there or a size that is not a finite positive number publishes nothing and the
+         * queue goes on (#74 PX-SKIN-RASTER-PUBLICATION).
          */
         _lmBuildSkinRaster(e, suffix, depth, mode, uploadKey) {
             var cache = this.customSkinsCache, key = e + suffix;
@@ -203,6 +206,8 @@
             if (!src || src._failed) return;
             var cv;
             try {
+                if (!depth) depth = this._lmSkinDepth();
+                if (!(typeof depth === 'number' && isFinite(depth) && depth > 0)) return;
                 cv = this._lmSkinCircle(depth);
                 var ctx = cv.getContext("2d");
                 if (!ctx) return;
@@ -268,7 +273,7 @@
         _lmCacheWholeSkin(queue, suffix) {
             while (0 !== queue.length) {
                 var e = queue.shift();
-                if (e && !this.customSkinsCache[e + suffix]) this._lmBuildSkinRaster(e, suffix, this._lmSkinDepth(), 4, null);
+                if (e && !this.customSkinsCache[e + suffix]) this._lmBuildSkinRaster(e, suffix, 0, 4, null);
             }
         },
         /* skin canvas size: 512 px divided by the graphics quality */

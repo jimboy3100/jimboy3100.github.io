@@ -467,7 +467,8 @@ interface LmApplication {
     cacheSkin4(skinCache: LmSkinCache): void;
     cacheSkinAnimated(skinCache: LmSkinCache, animated: LmSkinAnim): void;
     _lmCacheGameSkin(queueKey: 'cacheQueue' | 'cacheQueue3', suffix: string, animated: LmSkinAnim, second: boolean): void;
-    /* one skin canvas, published only when drawn (mode 0-4: whole, sheet halves, thumbnail, whole without metadata) */
+    /* one skin canvas, published only when drawn (mode 0-4: whole, sheet halves, thumbnail, whole without
+     * metadata; depth 0: the graphics size, _lmSkinDepth, read inside its try) */
     _lmBuildSkinRaster(e: string, suffix: string, depth: number, mode: 0 | 1 | 2 | 3 | 4, uploadKey: string | null): void;
     _lmIsFinishedGameSkin(src: unknown): boolean;
     _lmCacheWholeSkin(queue: string[], suffix: string): void;
