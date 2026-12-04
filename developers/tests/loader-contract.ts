@@ -370,6 +370,8 @@ interface PlayBootContext extends vm.Context {
         loaded: number;
         pending: number;
         queued?: number;
+        recovered?: number;
+        recoveries: Array<{ path: string; originalFailure: string }>;
         stage: string;
         executionFailed: number;
         failed: number;
@@ -614,6 +616,20 @@ function verifyBootBarrier(): void {
     assert.equal(recovery.pctx._lmBootStatus!.failed, 0);
     assert.equal(recovery.pctx._lmBootStatus!.loaded, 1);
     assert.equal(recovery.pctx._lmBootRecover!('/languages/lm-en.js'), false, 'second acknowledgement changes nothing');
+    /* #81 CE-09: the recovery keeps the original failure in the diagnostics (status and stored resources) */
+    assert.equal(recovery.pctx._lmBootStatus!.recovered, 1);
+    assert.deepEqual(JSON.parse(JSON.stringify(recovery.pctx._lmBootStatus!.recoveries)),
+        [{ path: 'www.legendmod.ml/languages/lm-en.js', originalFailure: 'error' }], 'original failure kept');
+    recovery.fire('error', lang);
+    assert.equal(recovery.pctx._lmBootStatus!.failed, 0, 'a late error of the recovered tag does not fail it again');
+    recovery.tickTimeout();
+    const stored = JSON.parse(recovery.session['lmx-boot-resources']) as { recovered: number; recoveries: Array<{ path: string; originalFailure: string }> };
+    assert.equal(stored.recovered, 1);
+    assert.equal(stored.recoveries[0].originalFailure, 'error', 'stored diagnostics keep the original failure');
+    const pendingRecovery = runPlayBoot();
+    pendingRecovery.add('https://www.legendmod.ml/languages/lm-i18n.js?v=fixture');
+    assert.equal(pendingRecovery.pctx._lmBootRecover!('/languages/lm-i18n.js'), true);
+    assert.equal(pendingRecovery.pctx._lmBootStatus!.recoveries[0].originalFailure, 'pending', 'a recovered file that never reported keeps pending');
     const execution = runPlayBoot();
     const bad = execution.add('https://www.legendmod.ml/languages/lm-en.js?v=fixture');
     execution.executionError(bad.src);

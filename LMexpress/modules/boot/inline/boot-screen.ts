@@ -6,6 +6,12 @@
         required: boolean;
         state: ScriptState;
         path: string;
+        /* the state an acknowledged recovery (_lmBootRecover) replaced: kept for the diagnostics */
+        originalFailure?: 'pending' | 'error';
+    }
+    interface BootRecovery {
+        path: string;
+        originalFailure: 'pending' | 'error';
     }
     interface BootCounts {
         stage: BootStage;
@@ -22,6 +28,9 @@
         executionFailures: string[];
         waiting: string[];
         optionalFailures: string[];
+        /* files a supported fallback recovered (counted as loaded) and what had happened to them first */
+        recovered: number;
+        recoveries: BootRecovery[];
         elapsedMs: number;
         initState: string;
         menuPresent: boolean;
@@ -134,8 +143,9 @@
             /* a placeholder the ordered runner still has to replace: later batches are not discovered yet */
             if (!all[i].src && all[i].type === 'application/x-lmx-pending' && all[i].hasAttribute('data-lmx-script')) queued++;
         }
-        var counts: BootCounts = { stage: stage || 'loading', parsed: parsed, required: 0, loaded: 0, failed: 0, executionFailed: 0, pending: 0, queued: queued, optionalFailed: 0, failures: [], executionFailures: [], waiting: [], optionalFailures: [], elapsedMs: Math.max(0, Math.round(now() - startedAt)), initState: 'idle', menuPresent: false, reason: '' };
+        var counts: BootCounts = { stage: stage || 'loading', parsed: parsed, required: 0, loaded: 0, failed: 0, executionFailed: 0, pending: 0, queued: queued, optionalFailed: 0, failures: [], executionFailures: [], waiting: [], optionalFailures: [], recovered: 0, recoveries: [], elapsedMs: Math.max(0, Math.round(now() - startedAt)), initState: 'idle', menuPresent: false, reason: '' };
         scripts.forEach(function (r) {
+            if (r.originalFailure) { counts.recovered++; if (counts.recoveries.length < 20) counts.recoveries.push({ path: r.path, originalFailure: r.originalFailure }); }
             if (!r.required) {
                 if (r.state === 'error' || r.state === 'execution-error') { counts.optionalFailed++; if (counts.optionalFailures.length < 20) counts.optionalFailures.push(r.path); }
                 return;
@@ -245,6 +255,7 @@
         scripts.forEach(function (r, t) {
             var cleanS = String((t && t.src) || '').split(/[?#]/)[0];
             if (r.state !== 'load' && r.state !== 'execution-error' && (cleanS.slice(-srcPath.length) === srcPath || r.path.slice(-srcPath.length) === srcPath)) {
+                r.originalFailure = r.state;
                 r.state = 'load';
                 changed = true;
             }

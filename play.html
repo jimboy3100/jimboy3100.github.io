@@ -198,8 +198,13 @@ var _lmBootLoadingTexts = ["Loading... please wait", "\u03a6\u03cc\u03c1\u03c4\u
             if (!all[i].src && all[i].type === 'application/x-lmx-pending' && all[i].hasAttribute('data-lmx-script'))
                 queued++;
         }
-        var counts = { stage: stage || 'loading', parsed: parsed, required: 0, loaded: 0, failed: 0, executionFailed: 0, pending: 0, queued: queued, optionalFailed: 0, failures: [], executionFailures: [], waiting: [], optionalFailures: [], elapsedMs: Math.max(0, Math.round(now() - startedAt)), initState: 'idle', menuPresent: false, reason: '' };
+        var counts = { stage: stage || 'loading', parsed: parsed, required: 0, loaded: 0, failed: 0, executionFailed: 0, pending: 0, queued: queued, optionalFailed: 0, failures: [], executionFailures: [], waiting: [], optionalFailures: [], recovered: 0, recoveries: [], elapsedMs: Math.max(0, Math.round(now() - startedAt)), initState: 'idle', menuPresent: false, reason: '' };
         scripts.forEach(function (r) {
+            if (r.originalFailure) {
+                counts.recovered++;
+                if (counts.recoveries.length < 20)
+                    counts.recoveries.push({ path: r.path, originalFailure: r.originalFailure });
+            }
             if (!r.required) {
                 if (r.state === 'error' || r.state === 'execution-error') {
                     counts.optionalFailed++;
@@ -351,6 +356,7 @@ var _lmBootLoadingTexts = ["Loading... please wait", "\u03a6\u03cc\u03c1\u03c4\u
         scripts.forEach(function (r, t) {
             var cleanS = String((t && t.src) || '').split(/[?#]/)[0];
             if (r.state !== 'load' && r.state !== 'execution-error' && (cleanS.slice(-srcPath.length) === srcPath || r.path.slice(-srcPath.length) === srcPath)) {
+                r.originalFailure = r.state;
                 r.state = 'load';
                 changed = true;
             }
