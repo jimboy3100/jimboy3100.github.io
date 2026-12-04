@@ -22,7 +22,7 @@
         });
         function sortLabels() {
             document.querySelectorAll('th[data-col]').forEach(th => {
-                th.setAttribute('aria-sort',th.classList.contains('sorted') ? (typeof sortAsc !== 'undefined' && sortAsc ? 'ascending' : 'descending') : 'none');
+                th.setAttribute('aria-sort',th.classList.contains('sorted') ? (window.sortAsc ? 'ascending' : 'descending') : 'none');
             });
         }
         document.addEventListener('click',e=>{if((e.target as Element).closest('th[data-col]'))sortLabels();});

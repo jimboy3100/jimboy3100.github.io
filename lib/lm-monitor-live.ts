@@ -1,0 +1,481 @@
+/* Native live Monitor controller. Same existing authorized API and page scope.
+ * Login and formatting: lib/lm-monitor-common.ts (LMMonitorCommon); no new data or network endpoints.
+ * Do not change server authorization or enable access to hidden data. */
+(function (): void {
+    'use strict';
+    type JsonRecord = Record<string, unknown>;
+    type Numeric = number | string;
+    type SortColumn = 'nickname'|'skin'|'tag'|'name'|'aid'|'server_id'|
+        'region'|'mode'|'agario_level'|'country'|'updated';
+    // Describe only the fields consumed by the pinned page. This is a
+    // presentation boundary, not a new server DTO or data collection contract.
+    interface LiveRow {
+        nickname: string;
+        skin: string;
+        skinURL: string;
+        tag: string;
+        tagPlain: string;
+        name: string;
+        aid: string;
+        server: string;
+        agario_level: Numeric;
+        country: string;
+        updated: number;
+        isPlaying: boolean;
+        hidecountry: boolean;
+        extra?: {ip_info?: {country: string}};
+        ip: string;
+        playerId: string;
+    }
+    interface PopupContext {
+        ip: string; pid: string; sid: string; cc: string; hidden: boolean;
+    }
+    interface PopupAnchor {left: number; top: number; bottom: number;}
+    // Existing server-authorized popup response only. No added fields,
+    // identifiers, requests, persistence or inference.
+    interface PopupInfo {
+        ip?: string;
+        geo?: {country?: string;city?: string;region?: string;timezone?: string};
+        ip_summary?: {sessions?: Numeric;players?: Numeric;first_seen?: number;last_seen?: number};
+        player?: {first_seen?: number;last_seen?: number;total_sessions?: Numeric;total_play_secs?: number};
+        player_ips?: ReadonlyArray<{ip: string;country?: string;sessions?: Numeric;last_seen?: number}>;
+        ip_players?: ReadonlyArray<{player_id: string;nickname?: string;sessions?: Numeric}>;
+    }
+    function record(value: unknown): JsonRecord | null {
+        return value !== null && typeof value === 'object' && !Array.isArray(value)
+            ? value as JsonRecord : null;
+    }
+    function stringValue(value: unknown): string {
+        return typeof value === 'string' ? value : '';
+    }
+    function numeric(value: unknown): Numeric {
+        return typeof value === 'number' || typeof value === 'string' ? value : '';
+    }
+    function timestamp(value: unknown): number {
+        if (typeof value !== 'number' && typeof value !== 'string') return 0;
+        const n = Number(value);
+        return Number.isFinite(n) ? n : 0;
+    }
+    function decodeLiveRows(value: unknown): LiveRow[] {
+        const data = record(value);
+        if (!data || !Array.isArray(data.players))
+            throw Error('Invalid stats response');
+        return data.players.map((raw: unknown): LiveRow => {
+            const p = record(raw);
+            if (!p) throw Error('Invalid stats row');
+            const extra = record(p.extra);
+            const ipInfo = extra && record(extra.ip_info);
+            // Reject non-string server addresses rather than passing them to
+            // URL parsing. Existing valid fields and truthiness are preserved.
+            return {
+                nickname:stringValue(p.nickname), skin:stringValue(p.skin),
+                skinURL:stringValue(p.skinURL), tag:stringValue(p.tag),
+                tagPlain:stringValue(p.tagPlain), name:stringValue(p.name),
+                aid:stringValue(p.aid), server:stringValue(p.server),
+                agario_level:numeric(p.agario_level), country:stringValue(p.country),
+                updated:timestamp(p.updated), isPlaying:!!p.isPlaying,
+                hidecountry:!!p.hidecountry, ip:stringValue(p.ip),
+                playerId:stringValue(p.playerId),
+                ...(ipInfo ? {extra:{ip_info:{country:stringValue(ipInfo.country)}}} : {})
+            };
+        });
+    }
+    function required(id: string): HTMLElement {
+        const node = document.getElementById(id);
+        if (!node) throw Error('Live Monitor: missing #' + id);
+        return node;
+    }
+    const API_URL = 'https://api.legendmod.ml/stats';
+    const WS_URL = 'wss://api.legendmod.ml/lm-ws';
+    let players: LiveRow[] = [];
+    let sortCol: SortColumn = 'nickname';
+    // The one sort direction: lib/lm-public-monitor.ts reads window.sortAsc for aria-sort.
+    const sortState = window;
+    sortState.sortAsc = true;
+    const SORT_COLUMNS: ReadonlySet<string> = new Set([
+        'nickname','skin','tag','name','aid','server_id','region','mode',
+        'agario_level','country','updated'
+    ]);
+    function isSortColumn(value: unknown): value is SortColumn {
+        return typeof value === 'string' && SORT_COLUMNS.has(value);
+    }
+    let ws: WebSocket | null = null;
+    const PAGE_SIZE = 50;
+    let currentPage = 0;
+    const monitorGate = LMMonitorCommon.createGate({
+        kind:'live', validationUrl:API_URL, expectedUsername:'Jan',
+        onAuthorized:startApp
+    });
+    const monitorKey = monitorGate.monitorKey;
+    const apiFetch = monitorGate.apiFetch;
+    const checkAuth = monitorGate.checkAuth;
+    monitorGate.bind();
+    function _lmMonT(k: string,en: string): string {return LMMonitorCommon.translate(k,en);}
+    function esc(s: unknown): string {return LMMonitorCommon.escape(s);}
+    function ccOf(v: unknown): string {return LMMonitorCommon.countryCode(v);}
+    function parseServer(raw: string): LmMonitorServerParts {return LMMonitorCommon.parseServer(raw);}
+    function timeAgo(unix: number): string {return LMMonitorCommon.timeAgo(unix,'live');}
+    function renderPagination(containerId: string,totalItems: number,current: number,
+        onPageClick: (page:number)=>void): void {
+        LMMonitorCommon.renderPagination(containerId,totalItems,current,onPageClick,'live');
+    }
+
+// --- Auto-refresh via HTTP ---
+async function fetchStats() {
+    if (!monitorKey()) return;
+    try {
+        const resp = await apiFetch(API_URL);
+        if (!resp.ok) throw new Error("Stats response failed");
+        const data: unknown = await resp.json();
+        players = decodeLiveRows(data);
+        lmMonLearnTags(players);
+        updateUI();
+        required('last-update').textContent = new Date().toLocaleTimeString();
+        LMMonitorView.activity(players.length, players.filter(p => !!p.isPlaying).length);
+        LMMonitorView.refreshError(false);
+    } catch (e) {
+        LMMonitorView.refreshError(true);
+        console.error('Stats fetch failed:', e);
+    }
+}
+
+// --- WebSocket live connection ---
+function connectWS() {
+    const dot = required('ws-dot');
+    const status = required('ws-status');
+
+    try { ws = new WebSocket(WS_URL); } catch (e) {
+        dot.className = 'live-dot off';
+        status.textContent = _lmMonT('site.monitor.error', 'Error');
+        return;
+    }
+
+    const socket = ws;
+    socket.onopen = function() {
+        dot.className = 'live-dot on';
+        status.textContent = _lmMonT('site.monitor.live', 'Live');
+        socket.send(JSON.stringify({ type: 'search', data: '' }));
+    };
+
+    socket.onmessage = function(evt: MessageEvent) {
+        try {
+            const msg = record(JSON.parse(String(evt.data)) as unknown);
+            if (!msg) return;
+            if (msg.type === 'players_list') {
+                fetchStats();
+            } else if (msg.type === 'ping') {
+                socket.send(JSON.stringify({ type: 'pong' }));
+                socket.send(JSON.stringify({ type: 'search', data: '' }));
+            }
+        } catch (e) {}
+    };
+
+    socket.onclose = function() {
+        dot.className = 'live-dot off';
+        status.textContent = _lmMonT('site.monitor.reconnecting', 'Reconnecting...');
+        setTimeout(connectWS, 5000);
+    };
+
+    socket.onerror = function() {
+        dot.className = 'live-dot off';
+        status.textContent = _lmMonT('site.monitor.error', 'Error');
+    };
+}
+
+// --- Sort ---
+document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
+    th.addEventListener('click', function() {
+        const col = this.dataset.col;
+        if (!isSortColumn(col)) return;
+        if (sortCol === col) sortState.sortAsc = !sortState.sortAsc;
+        else { sortCol = col; sortState.sortAsc = true; }
+
+        document.querySelectorAll('th[data-col]').forEach(h => {
+            h.classList.remove('sorted');
+            h.textContent = (h.textContent || '').replace(/ [▲▼]$/, '');
+        });
+        this.classList.add('sorted');
+        this.textContent = (this.textContent || '') + (sortState.sortAsc ? ' ▼' : ' ▲');
+        updateUI();
+    });
+});
+
+// --- Render ---
+function updateUI() {
+    // Enrich players with parsed server data for sorting
+    const enriched = players.map(p => {
+        const srv = parseServer(p.server);
+        return { ...p, server_id: srv.id, region: srv.region, mode: srv.mode, _srv: srv };
+    });
+
+    const sorted = enriched.sort((a, b) => {
+        const va = (a[sortCol] || '').toString().toLowerCase();
+        const vb = (b[sortCol] || '').toString().toLowerCase();
+        // Keep original numeric parseInt semantics, no locale sorting change.
+        const cmp = (x: string | number,y: string | number): number =>
+            x < y ? -1 : x > y ? 1 : 0;
+        const comparison = sortCol === 'agario_level' || sortCol === 'updated'
+            ? cmp(parseInt(va)||0,parseInt(vb)||0) : cmp(va,vb);
+        return sortState.sortAsc ? comparison : -comparison;
+    });
+
+    const tbody = required('players-body');
+    const servers = new Set<string>();
+    const countries = new Set<string>();
+
+    // Count stats from ALL players
+    sorted.forEach(p => {
+        if (p.server && p.server.length > 5) servers.add(p.server);
+        const cc = ccOf(p.country || p.extra?.ip_info?.country);
+        if (cc !== 'un') countries.add(cc);
+    });
+
+    if (sorted.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="20" class="no-players"><div class="emoji">😴</div>' + _lmMonT('site.monitor.noPlayersOnline', 'No players online') + '</td></tr>';
+        required('pagination').innerHTML = '';
+    } else {
+        const totalPages = Math.ceil(sorted.length / PAGE_SIZE);
+        if (currentPage >= totalPages) currentPage = totalPages - 1;
+        const start = currentPage * PAGE_SIZE;
+        const pageItems = sorted.slice(start, start + PAGE_SIZE);
+
+        tbody.innerHTML = pageItems.map((p, idx) => {
+            const globalIdx = start + idx + 1;
+            const isPlaying = !!p.isPlaying;
+            const hasServer = p.server && p.server.length > 5;
+
+            const cc = ccOf(p.country || p.extra?.ip_info?.country);
+
+            const srv = p._srv;
+            const level = parseInt(String(p.agario_level)) || 0;
+            const name = p.name || '';
+            const uid = p.aid || '';
+            const ago = p.updated ? timeAgo(p.updated) : '';
+            const flagSpan = cc !== 'un'
+                ? `<span class="flag-icon flag-icon-${cc}"></span>`
+                : '🌐';
+
+            const skinURL = p.skinURL || p.skin || '';
+
+            const modeColors: Record<string,string> = { ffa: '#00b894', 'teams': '#0984e3', 'experimental': '#6c5ce7', 'party': '#e17055', 'battleroyale': '#d63031' };
+            const modeColor = modeColors[srv.mode] || '#636e72';
+
+            return `<tr>
+                <td style="color:#b2bec3;font-size:11px">${globalIdx}</td>
+                <td><span class="status-dot ${isPlaying ? 'playing' : 'idle'}"></span><span class="nick ${isPlaying ? 'playing' : 'idle'}">${esc(p.nickname || '—')}</span></td>
+                <td>${skinURL ? '<img class="skin-thumb" src="' + esc(skinURL) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'" data-skin-url="' + esc(skinURL) + '" data-skin-nick="' + esc(p.nickname || '') + '">' : '<span class="skin-none">—</span>'}</td>
+                <td>${lmMonTagCell(p)}</td>
+                <td class="name-text">${esc(name)}</td>
+                <td><span style="font-size:11px; font-family:monospace; color:#636e72; max-width:120px; overflow:hidden; text-overflow:ellipsis; display:inline-block;">${esc(uid)}</span></td>
+                <td>${hasServer ? '<a href="https://agar.io/?ip=' + encodeURI(p.server) + '" target="_blank" style="font-size:11px; color:#0984e3; background:#f0f4ff; padding:2px 6px; border-radius:3px; text-decoration:none; font-family:monospace;" title="Click to join server" rel="noopener">' + esc(srv.id) + '</a>' : '<span style="color:#dfe6e9">—</span>'}</td>
+                <td class="server-text">${hasServer ? esc(srv.region) : ''}</td>
+                <td>${hasServer ? '<span style="display:inline-block; background:' + modeColor + '15; color:' + modeColor + '; font-weight:600; padding:2px 8px; border-radius:4px; font-size:11px;">' + esc(srv.mode.toUpperCase()) + '</span>' : ''}</td>
+                <td>${level > 0 ? '<span class="level-badge">⭐ ' + level + '</span>' : ''}</td>
+                <td><button type="button" class="country-cell flag-btn" data-ip="${esc(p.ip || '')}" data-pid="${esc(p.playerId || '')}" data-cc="${cc}" data-hidden="${p.hidecountry ? '1' : ''}" title="${esc(_lmMonT('site.monitor.ipPop.show', 'Show IP and connection details'))}">${flagSpan} <span class="country-code">${cc !== 'un' ? cc : ''}</span></button></td>
+                <td class="time-ago">${ago}</td>
+            </tr>`;
+        }).join('');
+
+        renderPagination('pagination', sorted.length, currentPage, page => {
+            currentPage = page;
+            updateUI();
+        });
+    }
+
+    required('online-count').textContent = String(sorted.length);
+    required('server-count').textContent = String(servers.size);
+    required('country-count').textContent = String(countries.size);
+}
+
+/* The clan tag column. Current clients send the tag itself (tagPlain) and its hash (tag:
+ * "h:" + FNV-1a 32); a client without the plain tag (an older Legend Mod / Legend Express
+ * build still in a browser cache) sends only the hash. Players with the same clan tag have
+ * the same hash, so the plain tag is learned from every row that sent both and kept in this
+ * browser (lmMonTagHashes) for later visits; a hash nobody sent with its tag stays shown as
+ * the hash, marked. */
+const LM_MON_TAG_KEY = 'lmMonTagHashes';
+let _lmMonTags: Record<string,string> = (function () {
+    const result: Record<string,string> = {};
+    try {
+        const parsed = record(JSON.parse(localStorage.getItem(LM_MON_TAG_KEY)||'{}') as unknown);
+        if (parsed) for (const [key,value] of Object.entries(parsed)) {
+            if (/^h:[0-9a-f]{8}$/.test(key) && typeof value === 'string') result[key]=value;
+        }
+    } catch (_) {}
+    return result;
+})();
+function lmMonLearnTags(rows: readonly LiveRow[]): void {
+    let changed = false;
+    (rows || []).forEach(function (p) {
+        if (p && p.tagPlain && /^h:[0-9a-f]{8}$/.test(p.tag || '') && _lmMonTags[p.tag] !== p.tagPlain) { _lmMonTags[p.tag] = p.tagPlain; changed = true; }
+    });
+    if (changed) { try { localStorage.setItem(LM_MON_TAG_KEY, JSON.stringify(_lmMonTags)); } catch (e) { } }
+}
+function lmMonTagCell(p: LiveRow): string {
+    const learned = !p.tagPlain && p.tag ? _lmMonTags[p.tag] : '';
+    const text = p.tagPlain || learned || p.tag || '';
+    if (!text) return '';
+    const title = p.tagPlain ? '' : learned ? ' title="This player\'s Legend Mod version sends only the hashed tag; the tag is known from another player with the same tag"' : ' title="Hashed tag: this player\'s Legend Mod version sends no plain tag, and no other player with this tag has been seen"';
+    return '<span class="tag-badge"' + title + '>' + esc(text) + '</span>';
+}
+/* country code goes into a class name and the page: only two letters */
+
+
+// --- Flag popover: the player's IP and connection facts (monitor key only) ---
+const IP_INFO_URL = API_URL.replace(/\/stats$/, '') + '/history/ip-info';
+let ipPop: HTMLDivElement | null = null;
+let ipPopKey = '', ipPopToken = 0;
+function ipPopTime(ts?: number): string { return ts ? new Date(ts * 1000).toLocaleString() : '—'; }
+function ipPopDur(secs?: number): string { secs = secs || 0; const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60); return h > 0 ? h + 'h ' + m + 'm' : m + 'm'; }
+function ipPopCountry(cc: string): string {
+    if (cc === 'un') return _lmMonT('site.monitor.ipPop.unknownCountry', 'Unknown country');
+    try { return new Intl.DisplayNames([document.documentElement.lang || 'en', 'en'], { type: 'region' }).of(cc.toUpperCase()) || cc.toUpperCase(); }
+    catch (e) { return cc.toUpperCase(); }
+}
+function ipPopRow(k: string, v: string): string { return '<div class="ip-pop-row"><span class="k">' + esc(k) + '</span><span class="v">' + v + '</span></div>'; }
+function ipPopFlag(cc: string): string { return cc !== 'un' ? '<span class="flag-icon flag-icon-' + cc + '"></span>' : '🌐'; }
+/* d: what the row knows; info: the /history/ip-info answer (null while loading or on an older server) */
+function renderIpPop(d: PopupContext, info: PopupInfo | null, state: 'loading'|'done'): string {
+    const geo = info && info.geo;
+    const cc = ccOf(geo && geo.country ? geo.country : d.cc);
+    const ip = (info && info.ip) || d.ip;
+    const na = '<span class="na">' + esc(_lmMonT('site.monitor.ipPop.notAvailable', 'not available')) + '</span>';
+    let h = '<div class="ip-pop-head">' + ipPopFlag(cc) + ' <strong>' + esc(ipPopCountry(cc)) + '</strong>'
+        + (cc !== 'un' ? ' <span class="country-code">' + cc + '</span>' : '')
+        + '<button type="button" class="ip-pop-x" aria-label="' + esc(_lmMonT('site.monitor.ipPop.close', 'Close')) + '">×</button></div>';
+    h += ipPopRow(_lmMonT('site.monitor.ipPop.ip', 'IP'), ip ? '<span class="mono">' + esc(ip) + '</span>' : na);
+    if (d.hidden) h += '<div class="ip-pop-note">' + esc(_lmMonT('site.monitor.ipPop.hidden', 'Country hidden from other players (player setting)')) + '</div>';
+    if (geo) {
+        const loc = [geo.city, geo.region].filter(Boolean).join(', ');
+        if (loc) h += ipPopRow(_lmMonT('site.monitor.ipPop.location', 'Location'), esc(loc));
+        if (geo.timezone) h += ipPopRow(_lmMonT('site.monitor.ipPop.timezone', 'Time zone'), esc(geo.timezone));
+    }
+    const s = info && info.ip_summary;
+    if (s && s.sessions) {
+        h += '<div class="ip-pop-sub">' + esc(_lmMonT('site.monitor.ipPop.thisIp', 'This IP')) + '</div>';
+        h += ipPopRow(_lmMonT('site.monitor.ipPop.sessions', 'Sessions'), esc(s.sessions));
+        h += ipPopRow(_lmMonT('site.monitor.ipPop.players', 'Players'), esc(s.players));
+        h += ipPopRow(_lmMonT('site.monitor.ipPop.firstSeen', 'First seen'), esc(ipPopTime(s.first_seen)));
+        h += ipPopRow(_lmMonT('site.monitor.ipPop.lastSeen', 'Last seen'), esc(ipPopTime(s.last_seen)));
+    }
+    const p = info && info.player;
+    if (p) {
+        h += '<div class="ip-pop-sub">' + esc(_lmMonT('site.monitor.ipPop.thisPlayer', 'This player')) + '</div>';
+        h += ipPopRow(_lmMonT('site.monitor.ipPop.firstSeen', 'First seen'), esc(ipPopTime(p.first_seen)));
+        h += ipPopRow(_lmMonT('site.monitor.ipPop.lastSeen', 'Last seen'), esc(ipPopTime(p.last_seen)));
+        h += ipPopRow(_lmMonT('site.monitor.ipPop.sessions', 'Sessions'), esc(p.total_sessions || 0));
+        h += ipPopRow(_lmMonT('site.monitor.ipPop.playTime', 'Play time'), esc(ipPopDur(p.total_play_secs)));
+    }
+    const otherIps = ((info && info.player_ips) || []).filter(r => r.ip !== ip);
+    if (otherIps.length) {
+        h += '<div class="ip-pop-sub">' + esc(_lmMonT('site.monitor.ipPop.otherIps', 'Other IPs of this player')) + '</div><ul class="ip-pop-list">'
+            + otherIps.map(r => '<li><span>' + ipPopFlag(ccOf(r.country)) + ' <span class="mono">' + esc(r.ip) + '</span></span><span>' + esc(r.sessions) + ' × · ' + esc(ipPopTime(r.last_seen)) + '</span></li>').join('') + '</ul>';
+    }
+    const others = ((info && info.ip_players) || []).filter(r => r.player_id !== d.pid);
+    if (others.length) {
+        h += '<div class="ip-pop-sub">' + esc(_lmMonT('site.monitor.ipPop.otherPlayers', 'Other players on this IP')) + '</div><ul class="ip-pop-list">'
+            + others.map(r => '<li><span>' + esc(r.nickname || r.player_id) + '</span><span>' + esc(r.sessions) + ' ×</span></li>').join('') + '</ul>';
+    }
+    if (state === 'loading') h += '<div class="ip-pop-foot">' + esc(_lmMonT('site.monitor.ipPop.loading', 'Loading...')) + '</div>';
+    else if (!info) h += '<div class="ip-pop-foot">' + esc(_lmMonT('site.monitor.ipPop.noDetails', 'No more details from the server.')) + '</div>';
+    else if (geo) h += '<div class="ip-pop-foot">' + esc(_lmMonT('site.monitor.ipPop.geoNote', 'Location from the server\'s own GeoIP data, approximate.')) + '</div>';
+    return h;
+}
+function placeIpPop(a: PopupAnchor): void {
+    if (!ipPop) return;
+    const w = ipPop.offsetWidth, ht = ipPop.offsetHeight, vw = document.documentElement.clientWidth;
+    const left = Math.max(8, Math.min(a.left, window.scrollX + vw - w - 8));
+    const below = a.bottom + 6, above = a.top - ht - 6;
+    ipPop.style.left = left + 'px';
+    ipPop.style.top = (below + ht > window.scrollY + window.innerHeight && above > window.scrollY ? above : below) + 'px';
+}
+function closeIpPop() { if (ipPop) { ipPop.remove(); ipPop = null; ipPopKey = ''; ipPopToken++; } }
+function openIpPop(btn: HTMLElement): void {
+    const d = { ip: btn.dataset.ip || '', pid: btn.dataset.pid || '', sid: btn.dataset.sid || '', cc: ccOf(btn.dataset.cc), hidden: btn.dataset.hidden === '1' };
+    const key = [d.ip, d.pid, d.sid, d.cc].join('|');
+    if (ipPop && ipPopKey === key) { closeIpPop(); return; }
+    closeIpPop();
+    const r = btn.getBoundingClientRect();
+    const anchor = { left: r.left + window.scrollX, top: r.top + window.scrollY, bottom: r.bottom + window.scrollY };
+    ipPop = document.createElement('div');
+    ipPop.className = 'ip-pop';
+    ipPop.setAttribute('role', 'dialog');
+    document.body.appendChild(ipPop);
+    ipPopKey = key;
+    const token = ++ipPopToken;
+    const show = (info: PopupInfo | null, state: 'loading'|'done'): void => { if (token !== ipPopToken || !ipPop) return; ipPop.innerHTML = renderIpPop(d, info, state); placeIpPop(anchor); };
+    if (!d.ip && !d.pid && !d.sid) { show(null, 'done'); return; }
+    show(null, 'loading');
+    const q = new URLSearchParams();
+    if (d.ip) q.set('ip', d.ip);
+    if (d.pid) q.set('player', d.pid);
+    if (d.sid) q.set('session', d.sid);
+    /* an older server answers this path with its endpoint list: then only the row's data is shown */
+    apiFetch(IP_INFO_URL + '?' + q).then(res => res.ok ? res.json() : null)
+        .then((j: unknown) => {
+            // Preserve the existing authorized endpoint response contract.
+            // This narrow assertion is NOT a complete server schema validation.
+            const data = record(j);
+            show(data && 'geo' in data ? data as PopupInfo : null, 'done');
+        })
+        .catch(() => show(null, 'done'));
+}
+// --- Skin lightbox: click a skin thumbnail to enlarge ---
+function openSkinLightbox(img: HTMLImageElement): void {
+    const url = img.dataset.skinUrl;
+    if (!url) return;
+    closeSkinLightbox();
+    const overlay = document.createElement('div');
+    overlay.className = 'skin-lightbox';
+    overlay.setAttribute('role', 'dialog');
+    const bigImg = document.createElement('img');
+    bigImg.src = url;
+    bigImg.alt = img.dataset.skinNick || 'Skin';
+    bigImg.referrerPolicy = 'no-referrer';
+    bigImg.onerror = function() { closeSkinLightbox(); };
+    overlay.appendChild(bigImg);
+    const nick = img.dataset.skinNick;
+    if (nick) {
+        const label = document.createElement('div');
+        label.className = 'skin-lb-nick';
+        label.textContent = nick;
+        overlay.appendChild(label);
+    }
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'skin-lb-close';
+    closeBtn.innerHTML = '×';
+    closeBtn.setAttribute('aria-label', _lmMonT('site.close', 'Close'));
+    overlay.appendChild(closeBtn);
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', function(ev) {
+        if (ev.target === overlay || ev.target === bigImg || ev.target === closeBtn || (ev.target instanceof Node && closeBtn.contains(ev.target))) closeSkinLightbox();
+    });
+}
+function closeSkinLightbox() {
+    const lb = document.querySelector('.skin-lightbox');
+    if (lb) lb.remove();
+}
+
+document.addEventListener('click', function (e) {
+    const target = e.target instanceof Element ? e.target : null;
+    const skinImg = target?.closest<HTMLImageElement>('.skin-thumb');
+    if (skinImg) { e.preventDefault(); e.stopPropagation(); openSkinLightbox(skinImg); return; }
+    const btn = target?.closest<HTMLElement>('.flag-btn');
+    if (btn) { e.preventDefault(); e.stopPropagation(); openIpPop(btn); return; }
+    if (ipPop && (!target || !ipPop.contains(target) || target.closest('.ip-pop-x'))) closeIpPop();
+}, true);
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeSkinLightbox(); closeIpPop(); } });
+
+// --- Init ---
+/* Logging in again after a 401 must not start a second timer and WebSocket. */
+let appStarted = false;
+function startApp() {
+    fetchStats();
+    if (appStarted) return;
+    appStarted = true;
+    connectWS();
+    setInterval(fetchStats, 5000);
+}
+
+if (checkAuth()) startApp();
+})();

@@ -306,6 +306,11 @@ class MonitorFakeEl {
         this.listeners = {};
         this.html = '';
         this.focused = 0;
+        this.parent = null;
+        this.src = '';
+        this.alt = '';
+        this.referrerPolicy = '';
+        this.onerror = null;
         this.offsetWidth = 100;
         this.offsetHeight = 50;
         this.id = id;
@@ -317,12 +322,24 @@ class MonitorFakeEl {
     get innerHTML() { return this.html; }
     addEventListener(type, fn) { var _a; ((_a = this.listeners)[type] || (_a[type] = [])).push(fn); }
     fire(type, ev = {}) { for (const fn of this.listeners[type] || [])
-        fn(ev); }
+        fn.call(this, ev); }
     focus() { this.focused++; }
-    appendChild(node) { if (node instanceof MonitorFakeEl)
-        this.children.push(node); return node; }
+    appendChild(node) { if (node instanceof MonitorFakeEl) {
+        this.children.push(node);
+        node.parent = this;
+    } return node; }
     replaceChildren(...nodes) { this.children = nodes.flatMap(n => n.tagName === '#fragment' ? n.children : [n]); this.html = ''; }
-    remove() { }
+    remove() { if (this.parent)
+        this.parent.children = this.parent.children.filter(c => c !== this); this.parent = null; }
+    get classList() {
+        const list = () => this.className.split(' ').filter(Boolean);
+        return {
+            add: (c) => { if (!list().includes(c))
+                this.className = [...list(), c].join(' '); },
+            remove: (c) => { this.className = list().filter(x => x !== c).join(' '); },
+            contains: (c) => list().includes(c)
+        };
+    }
     setAttribute(k, v) { this.dataset['attr:' + k] = v; }
     closest(sel) { return sel.startsWith('.') && this.className.split(' ').includes(sel.slice(1)) ? this : null; }
     contains(node) { return node === this || this.children.includes(node); }
@@ -362,7 +379,34 @@ function monitorSandbox(options = {}) {
     const body = new MonitorFakeEl('body');
     /* rows rendered as markup: the clickable result rows a page binds after rendering */
     const clickable = [];
+    const headers = (options.headers || []).map(col => {
+        const th = new MonitorFakeEl('', 'th');
+        th.dataset.col = col;
+        th.textContent = col;
+        return th;
+    });
+    const appended = [];
+    const bodyAppend = body.appendChild.bind(body);
+    body.appendChild = (node) => { if (node instanceof MonitorFakeEl)
+        appended.push(node); return bodyAppend(node); };
+    const timers = [];
+    const sockets = [];
+    class MonitorFakeSocket {
+        constructor(url) {
+            this.sent = [];
+            this.onopen = null;
+            this.onmessage = null;
+            this.onclose = null;
+            this.onerror = null;
+            this.url = url;
+            sockets.push(this);
+        }
+        send(text) { this.sent.push(text); }
+        close() { }
+    }
     const queryAll = (sel) => {
+        if (sel === 'th[data-col]')
+            return [...headers];
         if (sel !== 'tr.clickable')
             return [];
         clickable.length = 0;
@@ -383,8 +427,12 @@ function monitorSandbox(options = {}) {
         Date: FakeDate, console: { error: () => undefined, log: () => undefined },
         localStorage: storage, HTMLElement: MonitorFakeEl, HTMLInputElement: MonitorFakeInput,
         HTMLSelectElement: MonitorFakeSelect, HTMLDivElement: MonitorFakeEl, Element: MonitorFakeEl,
-        setTimeout, clearTimeout,
+        setTimeout: (fn, ms) => timers.push({ kind: 'timeout', fn, ms }),
+        setInterval: (fn, ms) => timers.push({ kind: 'interval', fn, ms }),
+        clearTimeout: () => undefined, WebSocket: MonitorFakeSocket, Node: MonitorFakeEl,
+        HTMLImageElement: MonitorFakeEl,
         document: {
+            querySelector: (sel) => body.children.find(c => sel.startsWith('.') && c.classList.contains(sel.slice(1))) || null,
             getElementById: (id) => el(id),
             createElement: (tag) => new MonitorFakeEl('', tag),
             createDocumentFragment: () => new MonitorFakeEl('', '#fragment'),
@@ -397,7 +445,7 @@ function monitorSandbox(options = {}) {
     context.window = context;
     vm.createContext(context);
     return {
-        els, storage, context, el, body, clickable,
+        els, storage, context, el, body, clickable, headers, appended, timers, sockets,
         fireDocument(type, ev) { for (const fn of docListeners[type] || [])
             fn(ev); },
         run(file) { vm.runInContext(fs.readFileSync(path.join(redirectRoot, file), 'utf8'), context, { filename: file, timeout: 2000 }); }
@@ -596,6 +644,205 @@ checkAsync('monitor gate fake transport: validation, superseded logins, stale 40
     assert.deepEqual(t.events, ['authorized']);
     assert.equal(t.gate.monitorKey(), '');
 });
+check('live monitor source belongs to one generated region', () => {
+    const page = 'monitor/index.html';
+    const html = fs.readFileSync(path.join(redirectRoot, page), 'utf8');
+    const begin = '<!-- lm-monitor-live:start -->';
+    const end = '<!-- lm-monitor-live:end -->';
+    const a = html.indexOf(begin), b = html.indexOf(end);
+    assert(a >= 0 && b > a, page);
+    assert.equal(html.lastIndexOf(begin), a, page);
+    assert.equal(html.lastIndexOf(end), b, page);
+    const common = html.indexOf('<!-- lm-monitor-common:end -->');
+    assert(common >= 0 && common < a, 'common before live controller');
+    const script = html.slice(a + begin.length, b).trim();
+    assert(script.startsWith('<script>') && script.endsWith('</script>'));
+    const js = fs.readFileSync(path.join(redirectRoot, 'lib/lm-monitor-live.js'), 'utf8');
+    const norm = (s) => s.replace(/\r\n/g, '\n').trim();
+    assert.equal(norm(script.slice(8, -9)), norm(js));
+    assert.doesNotThrow(() => new vm.Script(js, { filename: 'lm-monitor-live.js' }));
+    const actual = [...html.matchAll(/<th[^>]+data-col="([^"]+)"/g)].map(m => m[1]);
+    assert.deepEqual(actual, [
+        'nickname', 'skin', 'tag', 'name', 'aid', 'server_id', 'region', 'mode',
+        'agario_level', 'country', 'updated'
+    ]);
+    assert.equal(html.slice(b + end.length).replace(/\s+/g, ''), '</body></html>');
+});
+checkAsync('live monitor rows, sorting, pagination, socket and dialogs (synthetic data)', async () => {
+    const COLS = ['nickname', 'skin', 'tag', 'name', 'aid', 'server_id', 'region', 'mode', 'agario_level', 'country', 'updated'];
+    const NOW = Date.UTC(2026, 5, 1, 12, 0, 0);
+    const start = (stored, extra = {}) => {
+        const box = monitorSandbox({ headers: COLS, now: NOW, ...(extra.denied ? { denied: true } : {}) });
+        if (stored)
+            box.storage.items.set('lm_monitor_key', 'k1');
+        const calls = [];
+        const view = [];
+        box.context.fetch = (url) => { const d = deferred(); calls.push({ url, d }); return d.promise; };
+        box.context.LMMonitorView = {
+            durations: () => undefined,
+            activity: (total, playing) => view.push('activity ' + total + '/' + playing),
+            refreshError: (failed) => view.push('error ' + failed)
+        };
+        if (extra.lmT)
+            box.context.lmT = extra.lmT;
+        box.run('lib/lm-monitor-common.js');
+        box.run('lib/lm-monitor-live.js');
+        const nicks = () => [...box.el('players-body').innerHTML.matchAll(/<span class="nick (?:playing|idle)">([^<]*)<\/span>/g)].map(m => m[1]);
+        const answer = async (rows, status = 200) => {
+            const call = calls.shift();
+            assert(call && call.url === 'https://api.legendmod.ml/stats', 'stats request');
+            call.d.resolve(fakeResponse(status, Array.isArray(rows) ? { players: rows } : rows));
+            await flush();
+        };
+        return { box, calls, view, nicks, answer };
+    };
+    const servers = ['live-arena-b1.agar.io&r=EU&m=:ffa', 'live-arena-a2.agar.io&r=US&m=:teams', '', 'live-arena-c3.agar.io&r=EU&m=:party'];
+    const row = (i) => ({
+        nickname: i % 7 === 0 ? 'Same' : 'Nick' + String((i * 37) % 100).padStart(2, '0'),
+        skin: i % 5 === 0 ? '' : 'https://skins.example/' + (i % 9) + '.png', skinURL: '',
+        tag: i % 4 === 0 ? 'h:0000000' + (i % 3) : '', tagPlain: i % 8 === 0 ? 'T' + (i % 3) : '',
+        name: i % 3 ? 'Name ' + (i % 11) : '', aid: 'aid' + (i % 13),
+        server: servers[i % servers.length], agario_level: i % 6 === 0 ? 'x' : i % 2 ? String(i % 30) : i % 30,
+        country: i % 10 === 0 ? '' : i % 9 === 0 ? 'zz9' : ['GR', 'de', 'US'][i % 3],
+        updated: NOW / 1000 - (i % 17) * 61, isPlaying: i % 3 === 0, hidecountry: i % 5 === 1,
+        ip: '192.0.2.' + (i % 250), playerId: 'pid' + i
+    });
+    // The pinned comparator: enriched server fields, lower-case text, parseInt for level and time, stable ties
+    const oracle = (rows, col, asc, parse) => {
+        const enriched = rows.map((p) => { const s = parse(String(p.server)); return { ...p, server_id: s.id, region: s.region, mode: s.mode }; });
+        const value = (p) => {
+            const text = String(p[col] || '').toLowerCase();
+            return col === 'agario_level' || col === 'updated' ? parseInt(text) || 0 : text;
+        };
+        return enriched.sort((a, b) => {
+            const va = value(a), vb = value(b);
+            if (va < vb)
+                return asc ? -1 : 1;
+            if (va > vb)
+                return asc ? 1 : -1;
+            return 0;
+        }).map(p => String(p.nickname || '—'));
+    };
+    let t = start(true);
+    assert.equal(t.box.sockets.length, 1);
+    assert.deepEqual(t.box.timers.map(x => x.kind + x.ms), ['interval5000']);
+    const parse = t.box.context.LMMonitorCommon.parseServer;
+    for (const count of [0, 1, 50, 51, 100]) {
+        const rows = Array.from({ length: count }, (_, i) => row(i));
+        if (!t.calls.length)
+            t.box.timers[0].fn(); // the start request answers first
+        await t.answer(rows);
+        const shown = t.nicks();
+        assert.equal(shown.length, Math.min(count, 50), 'rows ' + count);
+        assert.deepEqual(shown, oracle(rows, 'nickname', true, parse).slice(0, 50), 'default order ' + count);
+        assert.equal(t.box.el('online-count').textContent, String(count));
+        assert.equal(t.box.el('server-count').textContent, String(new Set(rows.map(r => String(r.server)).filter(s => s.length > 5)).size));
+        assert.equal(t.box.el('country-count').textContent, String(new Set(rows.map(r => String(r.country).toLowerCase()).filter(c => /^[a-z]{2}$/.test(c))).size));
+        assert.equal(t.view[t.view.length - 2], 'activity ' + count + '/' + rows.filter(r => r.isPlaying).length);
+        if (!count)
+            assert(t.box.el('players-body').innerHTML.includes('No players online'));
+    }
+    const rows = Array.from({ length: 100 }, (_, i) => row(i));
+    const body = t.box.el('players-body').innerHTML;
+    assert(body.includes('<span class="skin-none">—</span>') && body.includes('class="skin-thumb"'), 'missing and present skins');
+    assert(body.includes('🌐') && body.includes('flag-icon-gr'), 'unknown and known countries');
+    assert(body.includes('<span style="color:#dfe6e9">—</span>'), 'row without a server');
+    assert(/⭐ [1-9]\d*</.test(body) && !/⭐ (x|0)</.test(body), 'numeric string levels');
+    // All eleven columns, ascending then descending, header marks and the single sort direction
+    for (const col of COLS) {
+        const th = t.box.headers[COLS.indexOf(col)];
+        for (const asc of col === 'nickname' ? [false, true] : [true, false]) {
+            th.fire('click');
+            assert.equal(t.box.context.sortAsc, asc, col);
+            assert.deepEqual(t.nicks(), oracle(rows, col, asc, parse).slice(0, 50), col + (asc ? ' asc' : ' desc'));
+            assert(th.classList.contains('sorted') && th.textContent === col + (asc ? ' ▼' : ' ▲'), col + ' header');
+            assert.equal(t.box.headers.filter(h => h.classList.contains('sorted')).length, 1);
+        }
+    }
+    // Pagination: second page, then clamped when the list shrinks
+    t.box.headers[0].fire('click');
+    const next = t.box.el('pagination').children.find(c => c.textContent === '2');
+    assert(next);
+    next.fire('click');
+    assert.deepEqual(t.nicks(), oracle(rows, 'nickname', true, parse).slice(50, 100));
+    t.box.timers[0].fn();
+    await t.answer(rows.slice(0, 51));
+    assert.equal(t.nicks().length, 1, 'still on page two');
+    t.box.timers[0].fn();
+    await t.answer(rows.slice(0, 50));
+    assert.equal(t.nicks().length, 50, 'clamped to the last page');
+    assert(t.box.el('pagination').innerHTML === '' && t.box.el('pagination').children.length === 0);
+    // Malformed answers keep the last rows and flag the refresh error
+    t.box.timers[0].fn();
+    await t.answer({ players: 'no' });
+    assert.equal(t.view[t.view.length - 1], 'error true');
+    assert.equal(t.nicks().length, 50);
+    // Socket: open asks for the list, a list message refreshes, ping answers, close reconnects in 5 s
+    const socket = t.box.sockets[0];
+    assert.equal(socket.url, 'wss://api.legendmod.ml/lm-ws');
+    socket.onopen?.();
+    assert.equal(t.box.el('ws-dot').className, 'live-dot on');
+    assert.deepEqual(socket.sent, ['{"type":"search","data":""}']);
+    socket.onmessage?.({ data: '{"type":"players_list"}' });
+    assert.equal(t.calls.length, 1);
+    await t.answer(rows.slice(0, 3));
+    socket.onmessage?.({ data: '{"type":"ping"}' });
+    socket.onmessage?.({ data: 'not json' });
+    assert.deepEqual(socket.sent.slice(1), ['{"type":"pong"}', '{"type":"search","data":""}']);
+    socket.onclose?.();
+    assert.equal(t.box.el('ws-status').textContent, 'Reconnecting...');
+    assert.deepEqual(t.box.timers.slice(1).map(x => x.kind + x.ms), ['timeout5000']);
+    t.box.timers[1].fn();
+    assert.equal(t.box.sockets.length, 2);
+    // IP popover: Escape closes it and drops its pending answer; skin lightbox opens and closes
+    const flag = new MonitorFakeEl('', 'button');
+    flag.className = 'country-cell flag-btn';
+    flag.dataset.ip = '192.0.2.1';
+    flag.dataset.pid = 'pid1';
+    flag.dataset.cc = 'gr';
+    const ev = (target) => ({ target, preventDefault: () => undefined, stopPropagation: () => undefined });
+    t.box.fireDocument('click', ev(flag));
+    const info = t.calls.shift();
+    assert(info && info.url === 'https://api.legendmod.ml/history/ip-info?ip=192.0.2.1&player=pid1');
+    const pop = t.box.body.children.find(c => c.className === 'ip-pop');
+    assert(pop && pop.innerHTML.includes('Loading...'));
+    t.box.fireDocument('keydown', { key: 'Escape' });
+    info.d.resolve(fakeResponse(200, { geo: { country: 'GR', city: 'Synthetic' } }));
+    await flush();
+    assert(!pop.innerHTML.includes('Synthetic') && !t.box.body.children.includes(pop));
+    const thumb = new MonitorFakeEl('', 'img');
+    thumb.className = 'skin-thumb';
+    thumb.dataset.skinUrl = 'https://skins.example/1.png';
+    thumb.dataset.skinNick = 'Nick01';
+    t.box.fireDocument('click', ev(thumb));
+    const lightbox = t.box.body.children.find(c => c.className === 'skin-lightbox');
+    assert(lightbox && lightbox.children[0].src === 'https://skins.example/1.png' && lightbox.children[1].textContent === 'Nick01');
+    lightbox.fire('click', { target: lightbox.children[2] });
+    assert(!t.box.body.children.includes(lightbox), 'close button closes the lightbox');
+    t.box.fireDocument('click', ev(thumb));
+    t.box.fireDocument('keydown', { key: 'Escape' });
+    assert(!t.box.body.children.some(c => c.className === 'skin-lightbox'), 'Escape closes the lightbox');
+    // 401 shows the login; logging in again neither adds a timer nor a second socket
+    t.box.timers[0].fn();
+    await t.answer({}, 401);
+    assert.equal(t.box.el('login-overlay').style.display, 'flex');
+    assert.equal(t.box.storage.items.has('lm_monitor_key'), false);
+    t.box.el('login-user').value = 'Jan';
+    t.box.el('login-pass').value = 'k2';
+    t.box.el('login-btn').fire('click');
+    await t.answer([]);
+    await t.answer([row(1)]);
+    assert.deepEqual(t.nicks(), ['Nick37']);
+    assert.equal(t.box.timers.filter(x => x.kind === 'interval').length, 1);
+    assert.equal(t.box.sockets.length, 2);
+    // Denied storage: no request, no socket, the login stays; translation fallback for the empty list
+    t = start(true, { denied: true });
+    assert.equal(t.calls.length + t.box.sockets.length + t.box.timers.length, 0);
+    assert.equal(t.box.el('main-content').style.display, 'none');
+    t = start(true, { lmT: (k) => k === 'site.monitor.noPlayersOnline' ? 'Niemand online' : k });
+    await t.answer([]);
+    assert(t.box.el('players-body').innerHTML.includes('Niemand online'));
+});
 check('history monitor generated source ownership and ordering', () => {
     const page = 'monitor/history.html';
     const html = fs.readFileSync(path.join(redirectRoot, page), 'utf8');
@@ -769,7 +1016,8 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     info.d.resolve(fakeResponse(200, { geo: { country: 'GR', city: 'Synthetic' } }));
     await flush();
     assert(!t.body().includes('AfterLogout'));
-    assert(!t.box.body.children.some(c => c.innerHTML.includes('Synthetic')), 'closed popover is not rendered');
+    assert(t.box.appended.some(c => c.className === 'ip-pop') && !t.box.appended.some(c => c.innerHTML.includes('Synthetic')), 'closed popover is not rendered');
+    assert(!t.box.body.children.some(c => c.className === 'ip-pop'), 'popover closed on authorization loss');
     // An older answer after a new validated login is not published
     t.search('zeta');
     const zNick = t.take('/history/search?q=zeta'), zProf = t.take('/history/profiles?q=zeta');

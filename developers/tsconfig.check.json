@@ -270,6 +270,7 @@
     "../lib/lm-knowledge-assistant.ts",
     "../lib/lm-monitor-common.ts",
     "../lib/lm-monitor-history.ts",
+    "../lib/lm-monitor-live.ts",
     "../lib/lm-news-changelog.ts",
     "../lib/lm-public-galleries.ts",
     "../lib/lm-public-media.ts",
