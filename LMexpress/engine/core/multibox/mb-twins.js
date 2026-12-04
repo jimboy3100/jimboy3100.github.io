@@ -28,7 +28,8 @@ function _lmMbListedFirst(a, b) {
     var kb = Math.floor(p.x / LM_MB_BUCKET) * 65536 + Math.floor(p.y / LM_MB_BUCKET);
     return ka !== kb ? ka < kb : a._lmMbCI < b._lmMbCI;
 }
-/* (skip, skipE: a copy and a look that are no match, _lmMbShareClear) */
+/* (skip, skipE: a copy and a look that are no match, _lmMbShareClear; skipHid: also the copies the
+ * hide step hid behind skip this frame, the one cell's copies on other sources, _lmMbLossHandoff) */
 /** @param {LmMbIndex} idx
  * @param {LmCell} cell
  * @param {number} conn a connection number, or -1: any
@@ -38,8 +39,9 @@ function _lmMbListedFirst(a, b) {
  * @param {boolean} asOther the copies found are tested against cell (cell the other copy)
  * @param {LmCell} [skip]
  * @param {LmMbLook | null} [skipE]
+ * @param {boolean} [skipHid]
  * @returns {LmCell | null} */
-function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE) {
+function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE, skipHid) {
     var n = idx.n, px = _lmMbQ[0], py = _lmMbQ[1], reach = _lmMbQ[2];
     _lmMbAmbig = false;
     if (!n)
@@ -90,7 +92,7 @@ function _lmMbNearest(idx, cell, conn, notConn, anyOrder, asOther, skip, skipE) 
                 continue;
             var o = /* a < n: a cell */ (list[a]);
             /* (_lmMbShareClear: the pair's own copy and its player's other pieces are no other match) */
-            if (o === skip || (skipE && o._lmMbLookE === skipE))
+            if (o === skip || (skipE && o._lmMbLookE === skipE) || (skipHid && o._lmMbPosDup && o._lmMbTwin === skip))
                 continue;
             if (stale && !cur) {
                 _lmMbPosOf(o, q);
@@ -139,6 +141,12 @@ var _lmMbLossPairs = [];
 var _lmMbSrcGen = [];
 var _lmMbXfPrev = [], _lmMbXfCur = [];
 var _lmMbXfVnrPrev = -1, _lmMbXfVnrCur = -1;
+/* FM-C04-C durable proof: each source's display-transform epoch (one more whenever its signature,
+ * _lmMbXfSet, differs from the hide step before or it had none), the main view's (vnr), and the
+ * loss step's drawn successor per stalled drawn copy (null: two of them, none promoted); reused */
+var _lmMbXfEp = [], _lmMbXfEpV = 0;
+/** @type {Map<LmCell, LmCell | null>} */
+var _lmMbLossTo = new Map();
 /** @type {Array<Map<number, LmCell> | undefined>} */
 var _lmMbCanonBySource = [];
 /** @type {Map<LmCell, number>} */
@@ -170,6 +178,50 @@ function _lmMbXfChanged(s) {
         if (p[o + i] !== c[o + i])
             return true;
     return false;
+}
+/* FM-C04-C durable proof (#112 FM-PATCH-04 sec. 5). The hide step proves a hidden copy one physical
+ * cell with the copy drawn instead of it only when the pair changes (another key, a switch of the
+ * drawn copy: _lmMbPhysicalClear, two searches); a pair stable since then had no proof of the frame
+ * before, so when the drawn copy's source stalled its successor jumped (measured: only a proof one
+ * frame old promoted; one 2, 10 or 100 frames old, or one copy of several hidden, never did). The
+ * proof is kept on the hidden copy (_lmMbPhysicalEvidence, one record reused, LmMbPhysicalEvidence):
+ * the drawn copy and its id, both generations and both sources' display-transform epochs; each hide
+ * step that hides it behind the same copy again (nothing new to prove) carries it to this frame
+ * while those are unchanged and neither copy is ambiguous or of another account; after a gap or a
+ * transform change the same pair is proven again once (the physical test with the present places
+ * and rivals), else the record goes. A frame without the link (no match, a rematch, the matcher's
+ * own invalidations, mode off, renewal) breaks the chain. The record never certifies the present
+ * geometry: the promotion (_lmMbLossHandoff) tests the pair, its views, sizes and rivals again;
+ * it only stands for "proven, and linked without a change since". No search per stable pair. */
+/** @param {LmCell} cell the hidden copy @param {LmCell} rep the copy drawn instead of it */
+function _lmMbPhysicalNote(cell, rep) {
+    var e = cell._lmMbPhysicalEvidence, so = typeof cell.spectator === 'number' && cell.spectator > 0 ? cell.spectator : 0, sr = typeof rep.spectator === 'number' && rep.spectator > 0 ? rep.spectator : 0;
+    if (!e)
+        e = cell._lmMbPhysicalEvidence = { rep: rep, rid: rep.id, f0: 0, f: 0, og: undefined, rg: undefined, ox: 0, rx: 0, v: 0 };
+    e.rep = rep;
+    e.rid = rep.id;
+    e.f0 = e.f = _lmMbFrame;
+    e.og = cell._lmGen;
+    e.rg = rep._lmGen;
+    e.ox = _lmMbXfEp[so] || 0;
+    e.rx = _lmMbXfEp[sr] || 0;
+    e.v = _lmMbXfEpV;
+}
+/** does the hidden copy's record stand for this pair, the link unbroken up to frame f
+ * @param {LmCell} cell @param {LmCell} rep @param {number} f @returns {boolean} */
+function _lmMbPhysicalHeld(cell, rep, f) {
+    var e = cell._lmMbPhysicalEvidence;
+    if (!e || e.rep !== rep || e.rid !== rep.id || e.f !== f || e.og !== cell._lmGen || e.rg !== rep._lmGen || e.v !== _lmMbXfEpV ||
+        cell._lmMbAmb || rep._lmMbAmb || cell.removed || rep.removed || _lmMbAccountConflict(cell, rep))
+        return false;
+    return e.ox === (_lmMbXfEp[typeof cell.spectator === 'number' && cell.spectator > 0 ? cell.spectator : 0] || 0) && e.rx === (_lmMbXfEp[typeof rep.spectator === 'number' && rep.spectator > 0 ? rep.spectator : 0] || 0);
+}
+/** the matcher dropped the pair's proof (no match, a rematch, ambiguous; with _lmMbPhysicalF)
+ * @param {LmCell} cell */
+function _lmMbPhysicalDrop(cell) {
+    cell._lmMbPhysicalF = undefined;
+    if (cell._lmMbPhysicalEvidence)
+        cell._lmMbPhysicalEvidence = undefined;
 }
 /** Ordinary passive/world cells only; owned/proxy, virus, and ejected cells keep their own contracts.
  * @param {LmCell} c @returns {boolean} */
@@ -368,8 +420,10 @@ function _lmMbPassiveStillPlaced(c, now, stalled) {
 /** Bounded display-only smoothing when an uncontested single pair's previously drawn source stalls.
  * @param {LmCell} old @param {LmCell} to @param {number} prevF @param {number} now */
 function _lmMbLossHandoff(old, to, prevF, now) {
-    if (old === to || old._lmMbHidF !== prevF || old._lmMbHidN !== 1 || old._lmMbHides !== to ||
-        to._lmMbPhysicalF !== prevF || old._lmMbAmb || to._lmMbAmb ||
+    /* (FM-C04-C: a proof of the frame before, or the durable record linked up to it; the one drawn
+     * successor of old is chosen by the caller, _lmMbLossTo, also of several hidden copies) */
+    if (old === to || old._lmMbHidF !== prevF || !(to._lmMbPhysicalF === prevF || _lmMbPhysicalHeld(to, old, prevF)) ||
+        old._lmMbAmb || to._lmMbAmb || _lmMbAccountConflict(old, to) ||
         _lmMbCanonForks.has(old) || _lmMbCanonForks.has(to) ||
         to.invisible || to._lmMbPosDup || old.isFood || to.isFood || old.isVirus || to.isVirus ||
         old.isEjected || to.isEjected || old.isPlayerCell || old.isPlayerCellMulti ||
@@ -388,7 +442,8 @@ function _lmMbLossHandoff(old, to, prevF, now) {
     _lmMbQ[0] = p.x;
     _lmMbQ[1] = p.y;
     _lmMbQ[2] = 1.5 * _lmMbTwinReach(ra, _lmMbReachSpeed(old));
-    if (_lmMbNearest(_lmMbAll, old, -1, old.spectator, 2, false, to))
+    /* (no other cell there: the copies hidden behind to this frame are its own on other sources) */
+    if (_lmMbNearest(_lmMbAll, old, -1, old.spectator, 2, false, to, null, true))
         return;
     /* (a promotion the hand-over cannot smooth: counted as an unavoidable jump, C04-A) */
     if (!lmMbHandoff(old, to) && window.lmCounters)
@@ -414,11 +469,27 @@ function _lmMbNoteHide(tw, cell) {
     if (ordinary && (changing || switching)) {
         if (!_lmMbPhysicalClear(cell, tw)) {
             /* no identity or motion carried: counted as an identity uncertainty (C03 / C04-A) */
+            if (cell._lmMbPhysicalEvidence)
+                cell._lmMbPhysicalEvidence = undefined;
             if (window.lmCounters)
                 window.lmCounters.inc('mbTransferRefused');
             return;
         }
         cell._lmMbPhysicalF = _lmMbFrame;
+        _lmMbPhysicalNote(cell, tw);
+    }
+    else if (ordinary && cell._lmMbPhysicalEvidence) {
+        /* FM-C04-C: the stable pair's proof goes on; after a gap or a changed transform the same pair
+         * is proven again once (else the record goes) */
+        var pe = cell._lmMbPhysicalEvidence;
+        if (_lmMbPhysicalHeld(cell, tw, _lmMbFrame - 1))
+            pe.f = _lmMbFrame;
+        else if (pe.rep === tw && pe.rid === tw.id && pe.f !== _lmMbFrame && _lmMbPhysicalClear(cell, tw)) {
+            cell._lmMbPhysicalF = _lmMbFrame;
+            _lmMbPhysicalNote(cell, tw);
+        }
+        else if (pe.f !== _lmMbFrame)
+            cell._lmMbPhysicalEvidence = undefined;
     }
     _lmCanonCarry(tw, cell);
     /* the drawn copy of this cell changes from cell (drawn last frame) to tw (not drawn then); a
@@ -690,6 +761,8 @@ function lmMbFrameHide() {
     _lmMbSrcGen.length = 0;
     _lmMbXfVnrPrev = _lmMbXfVnrCur;
     _lmMbXfVnrCur = LM && typeof LM.vnr === 'number' ? LM.vnr : -1;
+    if (_lmMbXfVnrPrev !== _lmMbXfVnrCur)
+        _lmMbXfEpV++;
     /* this frame's main copies drawn for a unit's own cell (_lmOwnProxy below), one reused list
      * on LM: the own cell is hidden, so the WebGL ring pass (it walks playerCells /
      * playerCellsMulti) reads these too (no new global, nothing called in render) */
@@ -730,6 +803,8 @@ function lmMbFrameHide() {
                 cell._lmMbTwin = null;
                 if (cell._lmOwnProxy)
                     cell._lmOwnProxy = null;
+                if (cell._lmMbPhysicalEvidence)
+                    cell._lmMbPhysicalEvidence = undefined;
             }
         }
         return;
@@ -772,6 +847,8 @@ function lmMbFrameHide() {
             _lmMbTile[sp.number] = true;
         _lmMbSrcGen[sp.number] = sp.connectionGeneration;
         _lmMbXfSet(sp, sp.number);
+        if (_lmMbXfPrev[sp.number * 5] === undefined || _lmMbXfChanged(sp.number))
+            _lmMbXfEp[sp.number] = (_lmMbXfEp[sp.number] || 0) + 1;
         /* a stalled connection (no world update for LM_MB_STALL_MS while its socket is open)
          * feeds nothing: its cells are not drawn, hide no copy of another connection and do not
          * stand for a player's cell under a ghost (they would stay frozen, or draw an eaten
@@ -852,7 +929,7 @@ function lmMbFrameHide() {
         if (!cell._lmMbLookT)
             cell._lmMbLookT = LM.time || 1;
         /* Capture recently verified single-pair physical association before clearing previous-frame twin links. */
-        if (cell._lmMbPosDup && cell._lmMbTwin && cell._lmMbPhysicalF === prevF &&
+        if (cell._lmMbPosDup && cell._lmMbTwin && (cell._lmMbPhysicalF === prevF || _lmMbPhysicalHeld(cell, cell._lmMbTwin, prevF)) &&
             !_lmMbFeeds(cell._lmMbTwin) && _lmMbFeeds(cell)) {
             _lmMbLossPairs.push(cell._lmMbTwin, cell);
         }
@@ -1034,9 +1111,21 @@ function lmMbFrameHide() {
     _lmMbCanonRepair(LM);
     if (_lmMbLossPairs.length) {
         _lmMbGridFor(LM);
-        for (var _lk = 0; _lk < _lmMbLossPairs.length; _lk += 2) {
-            _lmMbLossHandoff(_lmMbLossPairs[_lk], _lmMbLossPairs[_lk + 1], prevF, now);
+        /* (FM-C04-C: the one proven copy of a stalled drawn copy drawn now; two drawn: neither) */
+        var lossTo = _lmMbLossTo, _lk, lo, lt;
+        for (_lk = 0; _lk < _lmMbLossPairs.length; _lk += 2) {
+            lo = _lmMbLossPairs[_lk];
+            lt = _lmMbLossPairs[_lk + 1];
+            if (!lt.invisible && !lt._lmMbPosDup)
+                lossTo.set(lo, lossTo.has(lo) ? null : lt);
         }
+        for (_lk = 0; _lk < _lmMbLossPairs.length; _lk += 2) {
+            lo = _lmMbLossPairs[_lk];
+            lt = _lmMbLossPairs[_lk + 1];
+            if (lossTo.get(lo) === lt)
+                _lmMbLossHandoff(lo, lt, prevF, now);
+        }
+        lossTo.clear();
         _lmMbLossPairs.length = 0;
     }
     _lmMbCanonForks.clear();
@@ -1513,7 +1602,7 @@ function lmMultiboxPositionTwin(cell) {
     cell._lmMbAmb = amb;
     if (!best) {
         if (previousTwin && _lmMbFeeds(previousTwin))
-            cell._lmMbPhysicalF = undefined;
+            _lmMbPhysicalDrop(cell);
         return null;
     }
     /* Own cells of two players of one nick, stacked (within the tolerance of both): this copy is
@@ -1521,7 +1610,7 @@ function lmMultiboxPositionTwin(cell) {
      * test (each copy of one connection took the same own cell, and the other copy stayed drawn:
      * the cell drawn twice) and takes no colour from it (lmMbShareLook). */
     if (amb) {
-        cell._lmMbPhysicalF = undefined;
+        _lmMbPhysicalDrop(cell);
         cell._lmMbTwin = best;
         return best;
     }
@@ -1536,12 +1625,12 @@ function lmMultiboxPositionTwin(cell) {
     var nearest = _lmMbNearest(_lmMbAll, best, mine, -1, true, true);
     if (nearest && nearest !== cell) {
         if (previousTwin)
-            cell._lmMbPhysicalF = undefined;
+            _lmMbPhysicalDrop(cell);
         return null;
     }
     _lmMbDetachRematch(cell, previousTwin, best, LM);
     if (previousTwin && best !== previousTwin)
-        cell._lmMbPhysicalF = undefined;
+        _lmMbPhysicalDrop(cell);
     cell._lmMbTwin = best;
     return best;
 }

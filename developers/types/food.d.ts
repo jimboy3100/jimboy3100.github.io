@@ -87,6 +87,23 @@ interface LmMbLook {
     a: number;
     ka: number;
 }
+/* FM-C04-C durable proof (#112 FM-PATCH-04 sec. 5; mb-twins.js _lmMbPhysicalNote): a hidden copy proven
+ * one physical cell with the copy drawn instead of it (rep, its id rid) at frame f0 by the hide step's
+ * physical test, and the link held each frame since, up to f (the last hide step that kept it); og /
+ * rg both copies' socket generations then, ox / rx their sources' display-transform epochs
+ * (_lmMbXfEp) and v the main view's (_lmMbXfEpV). One record per proven copy, reused; it proves
+ * nothing about the present geometry (the promotion tests that again). */
+interface LmMbPhysicalEvidence {
+    rep: LmCell;
+    rid: number;
+    f0: number;
+    f: number;
+    og: ConnectionGeneration | 0 | undefined;
+    rg: ConnectionGeneration | 0 | undefined;
+    ox: number;
+    rx: number;
+    v: number;
+}
 /* the nameless split groups of one server colour on one connection (key 'src.gen|raw|' + '\u0002'):
  * their looks and the last group number given */
 interface LmMbLookGroups { g: LmMbLook[]; id: number; ep: number; l?: undefined; }

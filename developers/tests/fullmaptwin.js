@@ -1201,6 +1201,100 @@ for (const mode of ['stall', 'invalid', 'stable', 'generation', 'transformChange
         r.target === 3 && r.bx === expectedX && r.easing === (mode === 'stall' ? 1 : 0) &&
         (mode === 'stable' ? !r.aHidden && r.bHidden && r.linked : r.aHidden && !r.bHidden && !r.linked), JSON.stringify({ first: p, second: r }));
 }
+function fmDurableFixture(mode, age, copies) {
+    const n = 1 + copies;
+    const c = fresh(n + 1);
+    const LM = c.window.legendmod;
+    Object.assign(LM, { integrity: true, serverType: 'agario', time: 1000 });
+    const counts = {};
+    c.window.lmCounters = { inc(k, d) { counts[k] = (counts[k] || 0) + (d || 1); } };
+    const wall = Date.now(), stamps = [], valid = [];
+    for (let s = 0; s <= n + 1; s++) {
+        stamps.push(wall);
+        valid.push(true);
+    }
+    for (const sp of c.window.spects) {
+        const s = sp.number;
+        sp.player = false;
+        sp.connectionGeneration = 1;
+        sp._lmFeedOk = () => valid[s];
+        sp._lmWorldStamp = () => stamps[s];
+        sp._lmCoverageOk = () => true;
+        sp._lmServerViewDisplay = (out) => { out[0] = out[1] = -10000; out[2] = out[3] = 10000; return out; };
+    }
+    c.defaultmapsettings = Object.assign({}, c.defaultmapsettings || {}, { animation: 120, suckAnimation: false });
+    const mk = (s, raw, x) => {
+        const id = s * 4294967296 + raw;
+        const o = {
+            id, spectator: s, _lmGen: 1, x, y: 0, startX: x, startY: 0, targetX: x, targetY: 0,
+            size: 40, startSize: 40, targetSize: 40, updateTime: 1000, _lmVX: 0, _lmVY: 0, _lmSrvName: 'same',
+            color: '#112233', _lmRawColor: '#112233', removed: false, invisible: false, isFood: false, isVirus: false,
+            isEjected: false, isPlayerCell: false, isPlayerCellMulti: false, _cellsIdx: LM.cells.length
+        };
+        LM.cells.push(o);
+        LM.indexedCells[id] = o;
+        return o;
+    };
+    /* the drawn copy on tile 1 at 0, the hidden copies on tiles 2.. at 3 (packet phase) */
+    const a = mk(1, 1, 0), hid = [];
+    a._lmCanonId = 10;
+    for (let k = 0; k < copies; k++) {
+        const h = mk(2 + k, 7, 3);
+        h._lmCanonId = 20 + k;
+        hid.push(h);
+    }
+    const frame = () => { LM.time += 16; vm.runInContext('lmMbFrameHide()', c); };
+    vm.runInContext('lmMbFrameHide()', c);
+    for (let f = 1; f < age; f++) {
+        if (mode === 'transformBetween' && f === Math.floor(age / 2))
+            c.window.spects[1]._lmXfRev = 99;
+        if ((mode === 'gap' || mode === 'gapUnproven') && f === Math.floor(age / 2))
+            valid[2] = false;
+        if ((mode === 'gap' || mode === 'gapUnproven') && f === Math.floor(age / 2) + 1) {
+            valid[2] = true;
+            /* (unproven: a sibling of tile 1 is near the pair when the link comes back) */
+            if (mode === 'gapUnproven')
+                mk(1, 2, 7);
+        }
+        frame();
+    }
+    /* the stall of tile 1 (the drawn copy's source), seen by the next hide step */
+    stamps[1] = wall - 2000;
+    if (mode === 'generation')
+        c.window.spects[1].connectionGeneration = 2;
+    if (mode === 'transform')
+        c.window.spects[1]._lmXfRev = 99;
+    if (mode === 'sibling')
+        mk(2, 8, 7);
+    if (mode === 'amb')
+        hid[0]._lmMbAmb = true;
+    const before = { gaps: counts.mbHandoffGaps || 0, handoffs: counts.mbHandoffs || 0, refused: counts.mbTransferRefused || 0 };
+    frame();
+    return {
+        eased: vm.runInContext('_lmMbEase.n', c), x: hid.map((h) => h.x || 0), drawn: hid.map((h) => h.invisible ? 0 : 1),
+        gaps: (counts.mbHandoffGaps || 0) - before.gaps, handoffs: (counts.mbHandoffs || 0) - before.handoffs, refused: (counts.mbTransferRefused || 0) - before.refused
+    };
+}
+{
+    const rows = [];
+    for (const age of [1, 2, 10, 100]) {
+        for (const copies of [1, 3]) {
+            const r = fmDurableFixture('stall', age, copies);
+            rows.push(age + 'f/' + copies + 'c:' + (r.eased ? 'eased' : 'jump'));
+            const one = r.drawn.reduce((x, y) => x + y, 0) === 1, at = r.x[r.drawn.indexOf(1)];
+            check('FM-C04-C durable proof: a pair proven ' + age + ' frame(s) before the stall, ' + copies + ' hidden cop' + (copies > 1 ? 'ies' : 'y') + ': one successor drawn, eased from the drawn place', one && r.eased === 1 && at === 0 && r.handoffs === 1, JSON.stringify(r));
+        }
+    }
+    console.log('info FM-C04-C durable proof, stall after a stable pair: ' + rows.join(' '));
+    for (const mode of ['transform', 'generation', 'sibling', 'amb', 'gapUnproven']) {
+        const r = fmDurableFixture(mode, 10, 1);
+        check('FM-C04-C durable proof refused: ' + mode + ' (no ease, the successor at its own place)', r.eased === 0 && r.x[0] === 3, JSON.stringify(r));
+    }
+    for (const mode of ['gap', 'transformBetween']) {
+        const g = fmDurableFixture(mode, 10, 1);
+        check('FM-C04-C durable proof: ' + mode + ' between the proof and the stall, the pair proven again after it: eased', g.eased === 1 && g.x[0] === 0, JSON.stringify(g));
+    }
+}
 function fmCanonicalRematchFixture(mode) {
     const ctx = fresh(3);
     const LM = ctx.window.legendmod;

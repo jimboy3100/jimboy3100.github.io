@@ -383,6 +383,16 @@ F 6p, G 6p-fm, H spect (the main connection spectating + the in-game spectator),
   cell class's fields settled is moved to the new shape by V8 at its first read (~5-10 us each): the
   bench reads every pellet once after its warm-up; a live session settles its shapes in its first
   frames.
+- #112 FM-C04-C durable proof (the hidden copy's `_lmMbPhysicalEvidence`, mb-twins.js
+  `_lmMbPhysicalNote` / `_lmMbPhysicalHeld`), measured before it was added: of a stable pair proven 1, 2,
+  10 or 100 frames before its drawn copy's source stalled, with one or three hidden copies
+  (`fullmaptwin.js` "FM-C04-C durable proof"), only 1 frame / 1 copy eased, the 7 others jumped; with
+  the record all 8 ease and the refusals hold (a transform change at the stall, a replaced socket, a
+  rival near the drawn copy, an ambiguous pair, a link that cannot be proven again after a gap). It
+  adds no search per stable pair (the record is carried while the link holds; a gap or a transform
+  change proves the same pair again once). `mbframe.js` 6P+FM hide p50 / p95, the same machine back to
+  back (other load on it): before 2.80-2.98 / 3.87-4.62 ms, after (with FM-C01's account check) 2.94-3.33
+  / 4.24-5.95 ms; single+FM 1.10 / 2.22 -> 1.01 / 1.88 ms: within the run-to-run spread.
 
 ## Verification
 

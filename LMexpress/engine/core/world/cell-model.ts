@@ -194,6 +194,7 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     _lmMbPosDup: boolean | undefined;
     _lmMbEaseRev: number | undefined;
     _lmMbPhysicalF: number | undefined;
+    _lmMbPhysicalEvidence: LmMbPhysicalEvidence | undefined;
     _lmMbKeepF: number | undefined;
     _lmMbKeepT: number | undefined;
     _lmMbLook: string | null | undefined;
