@@ -520,6 +520,49 @@ function geolocateCountry(ip) {
   }
 }
 
+function buildGeoIpCities(rows, lookup) {
+  const groups = new Map();
+  const cache = new Map();
+  for (const row of rows) {
+    if (row.hidecountry || typeof row.ip !== 'string' || !row.ip || !row.playerId) continue;
+    const ip = row.ip.replace(/^::ffff:/, '');
+    let geo = cache.get(ip);
+    if (!cache.has(ip)) {
+      try { geo = lookup(ip) || null; } catch (_) { geo = null; }
+      cache.set(ip, geo);
+    }
+    if (!geo || !Array.isArray(geo.ll) || geo.ll.length !== 2) continue;
+    const country = typeof geo.country === 'string' ? geo.country.toLowerCase() : '';
+    if (!/^[a-z]{2}$/.test(country) || country === 'un' || country !== row.country) continue;
+    const city = typeof geo.city === 'string' ? geo.city.trim().slice(0, 100) : '';
+    const region = typeof geo.region === 'string' ? geo.region.trim().slice(0, 40) : '';
+    const [lat, lon] = geo.ll;
+    const accuracy = Number(geo.area);
+    if (!city || !Number.isFinite(lat) || lat < -60 || lat > 85 ||
+        !Number.isFinite(lon) || lon < -180 || lon > 180 ||
+        !Number.isFinite(accuracy) || accuracy <= 0 || accuracy > 100) continue;
+    // Coarse grid center, not an individual device's coordinates.
+    const latitude = Math.round(lat * 2) / 2;
+    const longitude = Math.round(lon * 2) / 2;
+    const key = JSON.stringify([country, region, city, latitude, longitude]);
+    let group = groups.get(key);
+    if (!group) {
+      group = { country, region, city, latitude, longitude, ips: new Set(), ids: new Set() };
+      groups.set(key, group);
+    }
+    group.ips.add(ip);
+    group.ids.add(row.playerId);
+  }
+  // Suppress sparse clusters and repeated connections from one identity/IP.
+  // This is a minimum group size safeguard, not a guarantee of anonymity.
+  return [...groups.values()].filter(g => g.ips.size >= 5 && g.ids.size >= 5)
+    .map(g => ({ country: g.country, region: g.region, city: g.city,
+      latitude: g.latitude, longitude: g.longitude, count: g.ids.size }))
+    .sort((a, b) => b.count - a.count || a.country.localeCompare(b.country) ||
+      a.city.localeCompare(b.city) || a.region.localeCompare(b.region) ||
+      a.latitude - b.latitude || a.longitude - b.longitude);
+}
+
 // Local geoip-lite data only (no outside service): country, region, city, timezone.
 function geolocateDetails(ip) {
   try {
@@ -609,7 +652,8 @@ const httpServer = http.createServer((req, res) => {
       const count = stmtPlayerCount.get().count;
       const wsClients = wss ? wss.clients.size : 0;
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ online: count, ws_connections: wsClients, players }));
+      res.end(JSON.stringify({ online: count, ws_connections: wsClients, players,
+        geoipCities: buildGeoIpCities(players, ip => geoip.lookup(ip)) }));
     } catch (err) {
       console.error('[Stats] error:', err.message);
       res.writeHead(500, { 'Content-Type': 'text/plain' });
