@@ -3864,5 +3864,193 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
         dlCircle && dlSpikes && dlTainted && dlNone, JSON.stringify({ dlCircle, dlSpikes, dlTainted, dlNone }));
 }
 
+/* O1 (#74 PX-12D): a feature drawn on a PixiJS stand-in context whose ink would hit LP._miss is
+ * drawn whole by Canvas2D (_lmPixiFeature): none of its stand-in ink stays in the layer, the whole
+ * feature is painted once on a picture of the screen in its layer (_lmPxRasterIn) or on #canvas
+ * (the bridge), with the state it started with; P.fxMiss still counts. Run on the real stand-in
+ * installers, _lmPixiFeature / _lmPixiFeatureOut, _lmPxRasterIn and _lmPxAdd, one case per reason. */
+{
+    const vm = require('vm') as typeof import('vm');
+    const renderDir = path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render');
+    const read = (f: string): string => fs.readFileSync(path.join(renderDir, f), 'utf8').replace(/\r\n/g, '\n');
+    const method = (s: string, name: string): string => {
+        const a = s.indexOf('\n        ' + name + '(');
+        const b = s.indexOf('\n        },\n', a);
+        if (a < 0 || b < 0) throw new Error('method not found: ' + name);
+        return s.slice(a + 9, b + 11);
+    };
+    const ov = read('render-2d-overlays.js'), rfr = read('render-frame.js'), pin = read('render-pixi-init.js'), wt = read('render-webgl-text.js');
+    const fmt = (a: unknown[]): string => a.map((v) => typeof v === 'number' ? Math.round(v * 100) / 100 : Array.isArray(v) ? '[' + v.join(' ') + ']' : v && typeof v === 'object' ? 'obj' : String(v)).join(',');
+    /* a 2D context that records its calls and property sets */
+    const recCtx = (ops: string[], extra?: Record<string, unknown>): Record<string, unknown> => new Proxy(Object.assign({}, extra), {
+        get(t: Record<string, unknown>, k) {
+            if (typeof k !== 'string') return undefined;
+            if (k in t) return t[k];
+            if (k === 'createLinearGradient' || k === 'createRadialGradient' || k === 'createPattern') {
+                return (...a: unknown[]) => { ops.push(k + '(' + fmt(a) + ')'); return { addColorStop(o: number, c: string) { ops.push('stop(' + o + ',' + c + ')'); } }; };
+            }
+            if (k === 'getTransform') return () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+            return (...a: unknown[]) => { ops.push(k + '(' + fmt(a) + ')'); };
+        },
+        set(t: Record<string, unknown>, k, v) {
+            if (typeof k === 'string') { t[k] = v; ops.push(k + '=' + (v && typeof v === 'object' ? 'obj' : String(v))); }
+            return true;
+        }
+    });
+    interface FakeCanvas { width: number; height: number; ops: string[]; x: Record<string, unknown>; getContext(): Record<string, unknown> }
+    const made: FakeCanvas[] = [];
+    const doc = {
+        createElement(): FakeCanvas {
+            const ops: string[] = [], x = recCtx(ops);
+            const cv: FakeCanvas = { width: 0, height: 0, ops, x, getContext() { return x; } };
+            made.push(cv);
+            return cv;
+        }
+    };
+    const LMo: Record<string, unknown> = {};
+    const ds: Record<string, unknown> = { sectorsFontWeight: 'bold', sectorsFontSize: 200, sectorsFontFamily: 'Ubuntu' };
+    const sb = { window: { innerHeight: 600, _lmFontRev: 0 }, document: doc, LM: LMo, defaultSettings: ds, defaultmapsettings: {}, Map, Math, Number, JSON, String, Float64Array, Float32Array, Proxy, Date, Error, TypeError };
+    const R = vm.runInNewContext('({' + ['_lmPixiRgba', '_lmPixiCtxClass', '_lmPixiInstallPath', '_lmPixiInstallDraw', '_lmPixiInstallAdapters', '_lmPixiFeature', '_lmPixiFeatureOut', 'drawSectors', 'drawLmPings']
+        .map((n) => method(ov, n)).join('\n') + '\n' + method(rfr, '_lmPxRasterIn') + '\n' + method(pin, '_lmPxAdd') + '\n' + method(wt, '_lmLabelBase') + '})', sb) as Record<string, unknown> & {
+        _lmPixiCtxClass(): new (r: unknown, k: number) => Record<string, unknown>;
+        _lmPixiFeature(ctx: unknown, paint: (c: Record<string, unknown>) => void): boolean;
+        drawSectors(...a: unknown[]): void;
+        drawLmPings(c: unknown): void;
+        _lmPxAdd(c: unknown, ch: unknown): unknown;
+    };
+    const P: Record<string, unknown> = { fxMiss: 0, zoomStill: true, specialMaxTextureSize: 4096, frameN: 1, ink: 0 };
+    const mainOps: string[] = [];
+    const main = recCtx(mainOps, { _lmPxInk: true, _lmPxInkOwner: P, getTransform: () => ({ a: 2, b: 0, c: 0, d: 2, e: 400, f: 300 }) });
+    P.inkCtx = main;
+    let spriteOk = true;
+    Object.assign(R, {
+        scale: 1, dpr: 1, camX: 0, camY: 0, canvasWidth: 800, canvasHeight: 600, _lmPixi: P, ctx: main, canvas: { width: 1600, height: 1200 },
+        pi2: Math.PI * 2, _elMapScratch: { x: 0, y: 0 },
+        deformWorldPoint(x: number, y: number, o: { x: number; y: number }) { o.x = x; o.y = y; return o; },
+        _lmPxStride: { line: 8, gline: 8, ring: 9, disc: 7, sdisc: 13, tri: 6, bub: 9, ann: 14, danger: 11, bglow: 4 },
+        _textCtx: { font: '', measureText(t: string) { return { width: t.length * 10 }; } },
+        _lmPixiTextOff() { return [0, 0]; },
+        _lmPixiTextBeginOnce() { return true; },
+        _lmTextOk() { return true; },
+        _lmTextCached(_k: string, _s: unknown, t: string, font: string) { const px = +/(\d+)px/.exec(font)![1]; return { w: t.length * 10 + 2, h: Math.ceil(px * 1.4), slot: { page: 0 } }; },
+        _lmTextQuadAt() { R._lmTextBatchN = ((R._lmTextBatchN as number) || 0) + 1; return true; },
+        _lmTextFlush() { const T = P.textTo as { into: { children: unknown[] } } | null; if (T && R._lmTextBatchN) R._lmPxAdd(T.into, { label: true }); R._lmTextBatchN = 0; },
+        _lmGlMarkQuad() { R._lmTextBatchN = ((R._lmTextBatchN as number) || 0) + 1; return true; },
+        _lmMkClean(img: { tainted?: boolean }) { return !img.tainted; },
+        _lmPixiFxSprite(_L: unknown, img: unknown) { return spriteOk ? { sprite: true, img, x: 0, y: 0, width: 0, height: 0, alpha: 1 } : null; },
+        _lmPixiFxBatch(_L: unknown, kind: string) { return { kind, data: new Float32Array(64), n: 0, mesh: { mesh: kind } }; },
+        _lmPixiFxSubmit() { }
+    });
+    const Ctor = R._lmPixiCtxClass();
+    type Box = { children: unknown[]; _lmPxReg: boolean; _lmPxN: number; addChild(ch: unknown): unknown; removeChildren(i: number): void };
+    const box = (): Box => ({ children: [], _lmPxReg: true, _lmPxN: 0, addChild(ch: unknown) { this.children.push(ch); return ch; }, removeChildren(i: number) { this.children.length = i; } });
+    const img = { width: 16, height: 16 }, tainted = { width: 16, height: 16, tainted: true };
+    /* one frame: layer k's stand-in, the ink of before (a disc, its batch still open), then the feature */
+    const frame = (k: number, paint: (c: Record<string, unknown>) => void, opts?: { ink?: number; before?: boolean; start?: (c: Record<string, unknown>) => void; keepFrame?: boolean; direct?: boolean }) => {
+        const o = opts || {};
+        if (!o.keepFrame) P.frameN = (P.frameN as number) + 1;
+        P.ink = o.ink || 0;
+        const B = box(), cx = new Ctor(R, k);
+        cx.L = { c: B, tgt: { segs: [], n: 0, into: null }, spriteN: 0 };
+        if (o.before !== false) { cx.fillStyle = '#0000ff'; (cx.beginPath as () => void)(); (cx.arc as (...a: number[]) => void)(-50, -50, 4, 0, Math.PI * 2); (cx.fill as () => void)(); }
+        if (o.start) o.start(cx);
+        const m0 = P.fxMiss as number, r0 = (P.fxRouted as number) || 0, b0 = (P.fxBridge as number) || 0, n0 = made.length, mo = mainOps.length;
+        const opsAt = new Map(made.map((cv) => [cv, cv.ops.length] as [FakeCanvas, number]));
+        /* (direct: the painter itself makes the feature) */
+        let handled = true;
+        if (o.direct) paint(cx);
+        else handled = R._lmPixiFeature(cx, paint);
+        (cx._close as () => void)();
+        const kept = B.children.slice(0, B._lmPxN) as Array<Record<string, unknown>>;
+        const last = kept[kept.length - 1], pic = last && last.sprite ? last.img as FakeCanvas : null;
+        return {
+            handled, miss: (P.fxMiss as number) - m0, routed: ((P.fxRouted as number) || 0) - r0, bridge: ((P.fxBridge as number) || 0) - b0,
+            kept, made: made.slice(n0), pic, picOps: pic ? pic.ops.slice(opsAt.get(pic) || 0) : [], main: mainOps.slice(mo), ctx: R.ctx === main, cx
+        };
+    };
+    type Run = ReturnType<typeof frame>;
+    /* the feature: a red disc (drawn by the stand-in), then what misses */
+    const disc = (c: Record<string, unknown>) => { c.fillStyle = '#ff0000'; (c.beginPath as () => void)(); (c.arc as (...a: number[]) => void)(10, 10, 5, 0, Math.PI * 2); (c.fill as () => void)(); };
+    const call = (c: Record<string, unknown>, name: string, ...a: unknown[]) => (c[name] as (...x: unknown[]) => unknown)(...a);
+    const circleClip = (c: Record<string, unknown>) => { call(c, 'beginPath'); call(c, 'arc', 0, 0, 30, 0, Math.PI * 2); call(c, 'clip'); };
+    /* routed: the disc of before kept, then one picture of the screen (a new canvas) and nothing else;
+     * that canvas got the whole feature (the red disc and the op of the miss) */
+    const routed = (r: Run, op: string): boolean => {
+        const pic = r.pic, ops = r.picOps;
+        return r.handled && r.miss >= 1 && r.routed === 1 && r.bridge === 0 && r.ctx && r.kept.length === 2 && r.kept[0].mesh === 'disc' &&
+            !!pic && pic.width === 1600 && pic.height === 1200 && ops.indexOf('clearRect(0,0,1600,1200)') >= 0 &&
+            ops.indexOf('fillStyle=#ff0000') >= 0 && ops.some((s) => s.indexOf('arc(10,10,5') === 0) && ops.some((s) => s.indexOf(op) === 0) &&
+            r.main.length === 0;
+    };
+    const info = (r: Run) => JSON.stringify({ h: r.handled, miss: r.miss, routed: r.routed, bridge: r.bridge, made: r.made.length, kept: r.kept.map((k) => k.mesh || (k.sprite ? 'sprite' : k.label ? 'label' : '?')), ops: r.picOps.slice(0, 40) });
+    const cases: Array<[string, string, (c: Record<string, unknown>) => void]> = [
+        ['rotated text', 'fillText(ab,0,0)', (c) => { disc(c); call(c, 'save'); call(c, 'translate', 100, 50); call(c, 'rotate', 0.5); c.font = '20px Ubuntu'; c.fillStyle = '#ffffff'; call(c, 'fillText', 'ab', 0, 0); call(c, 'restore'); }],
+        ['clipped text', 'fillText(ab,5,5)', (c) => { disc(c); call(c, 'save'); circleClip(c); c.font = '20px Ubuntu'; call(c, 'fillText', 'ab', 5, 5); call(c, 'restore'); }],
+        ['clipped fill', 'fillRect(-40,-40,80,80)', (c) => { disc(c); call(c, 'save'); circleClip(c); call(c, 'fillRect', -40, -40, 80, 80); call(c, 'restore'); }],
+        ['clipped stroke', 'stroke()', (c) => { disc(c); call(c, 'save'); circleClip(c); c.strokeStyle = '#00ff00'; call(c, 'beginPath'); call(c, 'moveTo', -40, 0); call(c, 'lineTo', 40, 0); call(c, 'stroke'); call(c, 'restore'); }],
+        ['clipped pattern', 'fillRect(-40,-40,80,80)', (c) => { disc(c); call(c, 'save'); circleClip(c); c.fillStyle = call(c, 'createPattern', img, 'repeat'); call(c, 'fillRect', -40, -40, 80, 80); call(c, 'restore'); }],
+        ['a clip of another shape', 'clip()', (c) => { disc(c); call(c, 'save'); call(c, 'beginPath'); call(c, 'rect', 0, 0, 20, 20); call(c, 'clip'); call(c, 'fillRect', -40, -40, 80, 80); call(c, 'restore'); }],
+        ['composite', 'globalCompositeOperation=lighter', (c) => { disc(c); c.globalCompositeOperation = 'lighter'; call(c, 'fillRect', 0, 0, 20, 20); c.globalCompositeOperation = 'source-over'; }],
+        ['filter', 'filter=blur(2px)', (c) => { disc(c); c.filter = 'blur(2px)'; c.strokeStyle = '#00ff00'; call(c, 'strokeRect', 0, 0, 20, 20); c.filter = 'none'; }],
+        ['9-argument drawImage', 'drawImage(obj,0,0,8,8,0,0,20,20)', (c) => { disc(c); call(c, 'drawImage', img, 0, 0, 8, 8, 0, 0, 20, 20); }],
+        ['pattern repeat', "createPattern(obj,no-repeat)", (c) => { disc(c); c.fillStyle = call(c, 'createPattern', img, 'no-repeat'); call(c, 'fillRect', 0, 0, 40, 40); }],
+        ['gradient (three stops)', 'stop(0.5,#00ff00)', (c) => { disc(c); const g = call(c, 'createLinearGradient', 0, 0, 0, 20) as { addColorStop(o: number, s: string): void }; g.addColorStop(0, '#ff0000'); g.addColorStop(0.5, '#00ff00'); g.addColorStop(1, '#0000ff'); c.fillStyle = g; call(c, 'beginPath'); call(c, 'arc', 0, 0, 10, 0, Math.PI * 2); call(c, 'fill'); }],
+        ['radial gradient (inner radius)', 'createRadialGradient(0,0,4,0,0,10)', (c) => { disc(c); const g = call(c, 'createRadialGradient', 0, 0, 4, 0, 0, 10) as { addColorStop(o: number, s: string): void }; g.addColorStop(0, '#ff0000'); g.addColorStop(1, '#ff000000'); c.fillStyle = g; call(c, 'beginPath'); call(c, 'arc', 0, 0, 10, 0, Math.PI * 2); call(c, 'fill'); }],
+        ['gradient stroke', 'stroke()', (c) => { disc(c); const g = call(c, 'createLinearGradient', 0, 0, 0, 20) as { addColorStop(o: number, s: string): void }; g.addColorStop(0, '#ff0000'); g.addColorStop(1, '#ff000000'); c.strokeStyle = g; call(c, 'beginPath'); call(c, 'moveTo', 0, 0); call(c, 'lineTo', 20, 0); call(c, 'stroke'); }]
+    ];
+    for (const [name, op, paint] of cases) {
+        const r = frame(4, paint);
+        check('O1: ' + name + ': the whole feature painted by Canvas2D in its layer (its disc too), none of its stand-in ink kept, the ink before it kept, counted', routed(r, op), info(r));
+    }
+    const clean = frame(4, (c) => { disc(c); c.font = '20px Ubuntu'; call(c, 'fillText', 'ab', 0, 0); });
+    check('O1: a feature without a miss stays native: its disc and label kept, no picture, nothing counted',
+        clean.handled && clean.miss === 0 && clean.routed === 0 && clean.made.length === 0 && clean.kept.length === 3 && clean.kept[1].mesh === 'disc' && clean.kept[2].label === true, info(clean));
+    const taint = frame(4, (c) => { disc(c); call(c, 'drawImage', tainted, 0, 0, 20, 20); });
+    check('O1: a picture WebGL may not read (no CORS): counted, the rest of the feature stays native, no Canvas2D picture (it would taint it)',
+        taint.handled && taint.miss === 1 && taint.routed === 0 && taint.made.length === 0 && taint.kept.length === 2 && taint.kept[1].mesh === 'disc', info(taint));
+    /* the state the feature started with: a circle clip in world units, then the transform and paint state */
+    const st = frame(4, (c) => { call(c, 'rotate', 0.3); c.font = '20px Ubuntu'; call(c, 'fillText', 'ab', 0, 0); }, {
+        start: (c) => { circleClip(c); call(c, 'scale', 2, 2); c.fillStyle = '#00ff00'; c.globalAlpha = 0.5; call(c, 'setLineDash', [4, 2]); }
+    });
+    const sOps = st.picOps;
+    const iClip = sOps.indexOf('clip()'), iTr = sOps.indexOf('transform(2,0,0,2,0,0)'), iRot = sOps.indexOf('rotate(0.3)');
+    check('O1: the Canvas2D painting starts with the stand-in\'s state: #canvas\'s transform, the clip circle, the transform, the paint state, the dash',
+        sOps.indexOf('setTransform(obj)') >= 0 && sOps.some((s) => s.indexOf('arc(0,0,30') === 0) && iClip > 0 && iTr > iClip && iRot > iTr &&
+        sOps.indexOf('fillStyle=#00ff00') > iTr && sOps.indexOf('globalAlpha=0.5') > iTr && sOps.indexOf('setLineDash([4 2])') > iTr, info(st));
+    /* a feature within a feature is a part of it: one transaction, one picture */
+    let inner = false;
+    const nest = frame(4, (c) => { disc(c); inner = R._lmPixiFeature(c, () => { }) === false; call(c, 'rotate', 0.2); call(c, 'fillText', 'x', 0, 0); });
+    check('O1: a feature inside a feature is drawn as a part of it (one picture)', inner && nest.routed === 1 && nest.kept.length === 2 && !!nest.pic, info(nest));
+    /* under the cells with ink on #canvas already: on #canvas itself (the bridge), as Canvas2D orders it */
+    const rot = cases[0][2];
+    const br = frame(1, rot, { ink: 2 });
+    check('O1: under the cells with ink on #canvas: the whole feature painted on #canvas (the bridge), none of its stand-in ink kept',
+        br.routed === 1 && br.bridge === 1 && br.made.length === 0 && br.kept.length === 1 && br.kept[0].mesh === 'disc' &&
+        br.main.indexOf('save()') === 0 && br.main.some((s) => s.indexOf('arc(10,10,5') === 0) && br.main.indexOf('rotate(0.5)') > 0 && br.main[br.main.length - 1] === 'restore()' && br.ctx, info(br) + JSON.stringify(br.main));
+    const over = frame(4, rot, { ink: 2 });
+    check('O1: over the cells with ink on #canvas: still a picture in the layer over the cells (it lies over the bridge)', routed(over, 'fillText(ab,0,0)'), info(over));
+    /* at most 3 pictures of a layer in a frame: the 4th feature on #canvas */
+    const four = [frame(4, rot), frame(4, rot, { keepFrame: true }), frame(4, rot, { keepFrame: true }), frame(4, rot, { keepFrame: true })];
+    check('O1: 3 pictures of a layer in a frame, each a canvas of its own; the 4th feature on #canvas',
+        four.slice(0, 3).every((r) => r.bridge === 0 && r.kept.length === 2 && !!r.pic) && four[3].bridge === 1 && four[3].routed === 1 && four[3].kept.length === 1 &&
+        new Set(four.slice(0, 3).map((r) => r.pic)).size === 3, four.map(info).join(' | '));
+    spriteOk = false;
+    const noSp = frame(4, rot);
+    spriteOk = true;
+    check('O1: no texture for the picture: the feature on #canvas', noSp.bridge === 1 && noSp.kept.length === 1 && noSp.main.indexOf('rotate(0.5)') > 0, info(noSp));
+    /* the real painters: the sector grid on a rotated stand-in (its labels rotated) whole on the picture */
+    const sect = frame(1, (c) => R.drawSectors(c, true, 2, 2, 0, 0, 1000, 1000, '#ffffff', '#ff0000', 4, true), { before: false, direct: true, start: (c) => call(c, 'rotate', 0.1) });
+    const so = sect.picOps;
+    check('O1: drawSectors on a rotated stand-in: its lines and all 4 labels on the picture, nothing of it native',
+        sect.routed === 1 && sect.kept.length === 1 && !!sect.pic && so.filter((s) => s.indexOf('fillText(') === 0).length === 4 &&
+        so.filter((s) => s.indexOf('lineTo(') === 0).length === 6 && so.indexOf('stroke()') > 0, info(sect));
+    const now = Date.now();
+    LMo._lmPings = [{ x: 1, y: 0, time: now - 5000, label: 'old', color: '#ffffff' }, { x: 2, y: 0, time: now - 100, label: 'a', color: '#ffffff' }, { x: 3, y: 0, time: now - 200, label: 'b', color: '#ffffff' }];
+    const pg = frame(4, (c) => R.drawLmPings(c), { before: false, direct: true, start: (c) => call(c, 'rotate', 0.1) });
+    const po = pg.picOps;
+    check('O1: drawLmPings: the expired ping taken out once, the live ones painted whole on the picture',
+        pg.routed === 1 && (LMo._lmPings as unknown[]).length === 2 && po.filter((s) => s.indexOf('fillText(') === 0).length === 2 && po.indexOf('fillText(old,1,-10)') < 0, info(pg));
+}
+
 console.log(failed ? failed + ' overlay check(s) FAILED' : 'overlayfx ok');
 process.exit(failed ? 1 : 0);
