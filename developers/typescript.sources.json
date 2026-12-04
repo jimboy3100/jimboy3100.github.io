@@ -1042,6 +1042,10 @@
       "output": "nicks/symbols.js"
     },
     {
+      "source": "nicks/emoji/picker-page.ts",
+      "output": "nicks/emoji/picker-page.js"
+    },
+    {
       "source": "skins/skinchecker-page.ts",
       "output": "skins/skinchecker-page.js"
     },

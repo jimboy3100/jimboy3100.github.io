@@ -550,6 +550,10 @@ const NICK_REGIONS: readonly InlineClassicRegion[] = [
     { output: 'nicks/index.html', source: 'nicks/nick-generator.ts', scriptOutput: 'nicks/nick-generator.js', start: '<!-- lm-nick-generator:start -->', end: '<!-- lm-nick-generator:end -->', opening: '<script type="text/javascript" charset="utf-8" data-lm-nick-mode="modern">' },
     { output: 'nicks/nicknamechars.html', source: 'nicks/nick-generator.ts', scriptOutput: 'nicks/nick-generator.js', start: '<!-- lm-nick-generator:start -->', end: '<!-- lm-nick-generator:end -->', opening: '<script type="text/javascript" charset="utf-8" data-lm-nick-mode="legacy">' }
 ];
+/* the emoji picker page: after its jQuery, twemoji and DisMojiPicker scripts */
+const EMOJI_PICKER_REGIONS: readonly InlineClassicRegion[] = [
+    { output: 'nicks/emoji/index.html', source: 'nicks/emoji/picker-page.ts', scriptOutput: 'nicks/emoji/picker-page.js', start: '<!-- lm-emoji-picker:start -->', end: '<!-- lm-emoji-picker:end -->', opening: '<script>' }
+];
 const SKINCHECKER_REGIONS: readonly InlineClassicRegion[] = [
     { output: 'skins/skinchecker.html', source: 'skins/skinchecker-page.ts', scriptOutput: 'skins/skinchecker-page.js', start: '<!-- lm-skinchecker:start -->', end: '<!-- lm-skinchecker:end -->', opening: '<script>' }
 ];
@@ -618,6 +622,7 @@ const GAME_PAGE_REGIONS: readonly InlineClassicRegion[] = [...BOOT_SCREEN_REGION
 const INLINE_REGION_GROUPS: readonly InlineRegionGroup[] = [
     { id: 'native-typescript-redirect-regions', regions: REDIRECT_REGIONS },
     { id: 'native-typescript-nickname-regions', regions: NICK_REGIONS },
+    { id: 'native-typescript-emoji-picker-regions', regions: EMOJI_PICKER_REGIONS },
     { id: 'native-typescript-skinchecker-regions', regions: SKINCHECKER_REGIONS },
     { id: 'native-typescript-skinrotator-regions', regions: SKINROTATOR_REGIONS },
     { id: 'native-typescript-monitor-regions', regions: MONITOR_COMMON_REGIONS },

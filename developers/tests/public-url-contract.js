@@ -1046,6 +1046,57 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     t = start(false);
     assert.equal(t.calls.length, 0);
 });
+check('emoji inline product is the exact canonical output and keeps the pinned picker behaviour', () => {
+    const page = 'nicks/emoji/index.html', id = 'lm-emoji-picker', output = 'nicks/emoji/picker-page.js';
+    const html = fs.readFileSync(path.join(redirectRoot, page), 'utf8');
+    const js = fs.readFileSync(path.join(redirectRoot, output), 'utf8');
+    const start = '<!-- ' + id + ':start -->', end = '<!-- ' + id + ':end -->';
+    const a = html.indexOf(start), b = html.indexOf(end);
+    assert(a >= 0 && b > a, page);
+    assert.equal(html.lastIndexOf(start), a, page);
+    assert.equal(html.lastIndexOf(end), b, page);
+    const block = html.slice(a + start.length, b).trim();
+    assert(block.startsWith('<script>') && block.endsWith('</script>'), page);
+    const norm = (x) => x.replace(/\r\n/g, '\n').trim();
+    assert.equal(norm(block.slice(8, -9)), norm(js), page);
+    assert.doesNotThrow(() => new vm.Script(js, { filename: output }));
+    // vendor order before the region: jQuery, twemoji (with its integrity), DisMojiPicker
+    const vendors = [...html.slice(0, a).matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
+    assert.deepEqual(vendors.slice(-3), ['https://code.jquery.com/jquery-3.5.1.js',
+        'https://cdn.jsdelivr.net/npm/@twemoji/api@17.0.3/dist/twemoji.min.js', 'https://www.legendmod.ml/LMexpress/vendor/DisMojiPicker.js']);
+    // The pinned inline body and the native script give the same input text and plugin call order
+    const pinned = '$("#emojis").disMojiPicker()\n$("#emojis").picker(emoji => document.getElementById("jim").value += emoji);\ntwemoji.parse(document.body);';
+    class FakeInput {
+        constructor() {
+            this.value = 'x';
+        }
+    }
+    const run = (src, values) => {
+        const order = [];
+        const input = new FakeInput();
+        const body = {};
+        const hook = {};
+        const ctx = {
+            HTMLInputElement: FakeInput,
+            document: { body, getElementById: (k) => k === 'jim' ? input : null },
+            twemoji: { parse: (node) => order.push(node === body ? 'parse body' : 'parse other') },
+            $: (selector) => ({
+                disMojiPicker: () => order.push('init ' + selector),
+                picker: (fn) => { order.push('picker ' + selector); hook.callback = fn; }
+            })
+        };
+        ctx.window = ctx;
+        vm.runInNewContext(src, ctx, { timeout: 1000 });
+        const registered = hook.callback;
+        assert(registered);
+        for (const v of values)
+            registered(v);
+        return { value: input.value, order };
+    };
+    const values = ['😀', '', undefined, '\u{1F9D1}\u200D\u{1F680}', 'a'];
+    assert.deepEqual(run(js, values), run(pinned, values));
+    assert.deepEqual(run(js, values), { value: 'x😀undefined\u{1F9D1}\u200D\u{1F680}a', order: ['init #emojis', 'picker #emojis', 'parse body'] });
+});
 check('home manifest and embed preserve existing startup contract', () => {
     const read = (name) => fs.readFileSync(path.join(redirectRoot, 'lib/home/lm-home-' + name + '.js'), 'utf8');
     for (const hostname of ['www.legendmod.ml', 'legendmod.ml', 'jimboy3100.github.io', 'localhost']) {

@@ -284,6 +284,7 @@
     "../nicks/nick-ui.ts",
     "../nicks/nicknamechars.ts",
     "../nicks/symbols.ts",
+    "../nicks/emoji/picker-page.ts",
     "../skins/skinchecker-page.ts",
     "../skins/skinrotator-page.ts",
     "../skins/skinrotator-year.ts",

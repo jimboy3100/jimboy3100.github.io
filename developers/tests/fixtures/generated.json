@@ -359,6 +359,7 @@
         "nicks/nick-ui.js",
         "nicks/nicknamechars.js",
         "nicks/symbols.js",
+        "nicks/emoji/picker-page.js",
         "skins/skinchecker-page.js",
         "skins/skinrotator-page.js",
         "skins/skinrotator-year.js",
@@ -720,6 +721,7 @@
         "nicks/nick-ui.ts",
         "nicks/nicknamechars.ts",
         "nicks/symbols.ts",
+        "nicks/emoji/picker-page.ts",
         "skins/skinchecker-page.ts",
         "skins/skinrotator-page.ts",
         "skins/skinrotator-year.ts",
@@ -1418,6 +1420,24 @@
         "--check"
       ],
       "fix": "edit nicks/nick-generator.ts then run node developers/tools/build-typescript.js --write"
+    },
+    {
+      "id": "native-typescript-emoji-picker-regions",
+      "inputs": [
+        "nicks/emoji/picker-page.ts",
+        "developers/tools/build-typescript.ts",
+        "developers/tools/build-typescript.js",
+        "developers/typescript.sources.json",
+        "developers/tests/fixtures/generated.json"
+      ],
+      "outputs": [
+        "nicks/emoji/index.html"
+      ],
+      "check": [
+        "developers/tools/build-typescript.js",
+        "--check"
+      ],
+      "fix": "edit nicks/emoji/picker-page.ts then run node developers/tools/build-typescript.js --write"
     },
     {
       "id": "native-typescript-skinchecker-regions",
