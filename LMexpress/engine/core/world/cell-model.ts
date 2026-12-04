@@ -24,6 +24,9 @@ interface irenderfromagario {
     font: string; fontFamily: string; fontWeight: number; fontSize: number;
     margin: number; scale: number; quality: number; measuredWidth: number;
     redraw: boolean; remeasure: boolean;
+    /* what the last complete raster drew (drawTxt): its device pixel ratio, its text and its
+     * baseline mode (custom: the merge timer / chat line baseline); undefined until the first */
+    _lmRasterDpr?: number; _lmRasterValue?: string; _lmRasterCustom?: boolean;
     setTxt(ogariosettxtsetter: LmLabelText): void;
     setColor(ogariocolorsetter: string): void;
     setStroke(ogariostrokesetter: boolean): void;
@@ -204,7 +207,18 @@ interface irenderfromagario {
             this.drawTxt = /** @this {irenderfromagario} @param {LmLabelText} [customTxt] @returns {LmTxtCanvas} */ function (this: irenderfromagario, customTxt?: LmLabelText): LmTxtCanvas {
                 var _dpr = window.LM_DPR || 1;
                 this.createCanvas();
-                if (this.redraw && this.txtCanvas && typeof drawRender !== 'undefined' &&
+                /* the raster's identity: the text it shows and its baseline mode (a truthy custom
+                 * text: the merge timer / chat line baseline). A new custom value repaints without
+                 * setTxt; a first non-empty custom request paints; an initially empty label does not */
+                var custom = !!customTxt, value = String(custom ? customTxt : this.txt);
+                if (this._lmRasterValue !== undefined ? this._lmRasterValue !== value || this._lmRasterCustom !== custom : custom) {
+                    if (this._lmRasterValue !== value) this.remeasure = true;
+                    this.redraw = true;
+                }
+                /* a raster of another device pixel ratio (one resizeCanvas did not mark dirty) */
+                if (!this.redraw && (this._lmRasterDpr === undefined || this._lmRasterDpr === _dpr)) return this.txtCanvas as LmTxtCanvas;
+                this.redraw = true;
+                if (this.txtCanvas && typeof drawRender !== 'undefined' &&
                     typeof drawRender._lmPixiCowCanvas === 'function') {
                     var _cow = drawRender._lmPixiCowCanvas(this.txtCanvas);
                     if (_cow) {
@@ -212,25 +226,29 @@ interface irenderfromagario {
                         this.txtCtx = _cow.ctx;
                     }
                 }
-                return (
-                    this.redraw && (this.redraw = false,
-                        /* a new picture: the WebGL copy of a chat bubble is made again (_lmGlMarkQuad) */
-                        this.txtCanvas!._lmDrawn = (this.txtCanvas!._lmDrawn || 0) + 1,
-
-
-                        this.txtCanvas!.width = (customTxt ? this.measureWidthCustom(customTxt) : this.measureWidth()) * _dpr,
-                        this.txtCanvas!.height = (this.fontSize + this.margin * 2) * _dpr,
-                        this.txtCtx!.scale(_dpr, _dpr),
-                        this.txtCtx!.font = this.font,
-                        this.txtCtx!.globalAlpha = 1,
-                        this.txtCtx!.lineWidth = this.strokeWidth,
-                        this.txtCtx!.strokeStyle = this.strokeColor,
-                        this.txtCtx!.fillStyle = this.color,
-                        customTxt && this.stroke && this.txtCtx!.strokeText(customTxt, this.strokeWidth, ~~(this.fontSize - this.margin * 0.5)),
-                        !customTxt && this.stroke && this.txtCtx!.strokeText(this.txt, this.strokeWidth, ~~(this.fontSize + this.margin * 0.5)),
-                        customTxt && this.txtCtx!.fillText(customTxt, this.strokeWidth, ~~(this.fontSize - this.margin * 0.5)),
-                        !customTxt && this.txtCtx!.fillText(this.txt, this.strokeWidth, ~~(this.fontSize + this.margin * 0.5))),
-                    this.txtCanvas!) as LmTxtCanvas;
+                /* the label stays dirty (redraw) until its new pixels exist: a measure, stroke or fill
+                 * that throws is tried again on the next call */
+                var cv = this.txtCanvas!, ctx = this.txtCtx!;
+                var w = custom ? this.measureWidthCustom(customTxt!) : this.measureWidth();
+                cv.width = w * _dpr;
+                cv.height = (this.fontSize + this.margin * 2) * _dpr;
+                ctx.scale(_dpr, _dpr);
+                ctx.font = this.font;
+                ctx.globalAlpha = 1;
+                ctx.lineWidth = this.strokeWidth;
+                ctx.strokeStyle = this.strokeColor;
+                ctx.fillStyle = this.color;
+                var y = custom ? ~~(this.fontSize - this.margin * 0.5) : ~~(this.fontSize + this.margin * 0.5);
+                if (this.stroke) ctx.strokeText(value, this.strokeWidth, y);
+                ctx.fillText(value, this.strokeWidth, y);
+                /* published only after a complete raster: a new picture, so the WebGL copy of a chat
+                 * bubble is made again (_lmGlMarkQuad) */
+                cv._lmDrawn = (cv._lmDrawn || 0) + 1;
+                this._lmRasterDpr = _dpr;
+                this._lmRasterValue = value;
+                this._lmRasterCustom = custom;
+                this.redraw = false;
+                return cv as LmTxtCanvas;
             };
     }
     //window.application = application;

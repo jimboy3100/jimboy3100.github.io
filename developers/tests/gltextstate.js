@@ -579,7 +579,98 @@ function labelFontsCheck() {
         gRec['document'] = prevDoc;
     }
 }
+// -- 3d. the Canvas2D label raster (irenderfromagario.drawTxt) is published only once it is complete:
+//        a measure, stroke or fill that throws leaves it dirty and is tried again; a device pixel
+//        ratio change, a new custom value (merge timer, chat line) or its baseline mode repaints it
+function labelRasterCheck() {
+    const cut = (at) => {
+        if (at < 0)
+            return '';
+        for (let k = src.indexOf('{', at), d = 0; k < src.length; k++) {
+            if (src[k] === '{')
+                d++;
+            else if (src[k] === '}' && !--d)
+                return src.slice(at, k + 1);
+        }
+        return '';
+    };
+    const win = { LM_DPR: 1 };
+    const fills = [];
+    let fault = '', measured = 0;
+    const ctx = {
+        font: '', globalAlpha: 1, lineWidth: 0, strokeStyle: '', fillStyle: '',
+        scale() { },
+        measureText(t) { measured++; if (fault === 'measure')
+            throw Error('injected measure'); return { width: String(t).length * 6 }; },
+        strokeText() { if (fault === 'stroke')
+            throw Error('injected stroke'); },
+        fillText(t, _x, y) { if (fault === 'fill')
+            throw Error('injected fill'); fills.push([String(t), y]); }
+    };
+    const cv = { width: 300, height: 150, getContext: () => ctx };
+    const Txt = new Function('document', 'window', cut(src.indexOf('function irenderfromagario()')) + '\n' +
+        cut(src.indexOf('\nfunction lmLabelFamily(') + 1 || -1) + '\nreturn irenderfromagario;')({ createElement: () => cv }, win);
+    const last = () => fills[fills.length - 1] || ['', 0];
+    const label = new Txt();
+    label.stroke = true;
+    label.drawTxt();
+    check(fills.length === 0 && cv._lmDrawn === undefined, 'label raster: an initially empty label is not painted');
+    label.setTxt('abc');
+    label.drawTxt();
+    const v1 = cv._lmDrawn, w1 = cv.width, h1 = cv.height;
+    label.drawTxt();
+    check(fills.length === 1 && cv._lmDrawn === v1 && v1 === 1, 'label raster: an unchanged label is not painted again (cache hit)');
+    win.LM_DPR = 2;
+    label.drawTxt();
+    check(cv.width === w1 * 2 && cv.height === h1 * 2 && measured === 1 && cv._lmDrawn === 2 && !label.redraw, 'label raster: a device pixel ratio change alone repaints it at that ratio (no new measure)');
+    win.LM_DPR = 1;
+    label.drawTxt();
+    const bad = [];
+    for (const what of ['measure', 'stroke', 'fill']) {
+        label.setTxt('n' + what);
+        const before = cv._lmDrawn || 0;
+        fault = what;
+        let threw = false;
+        try {
+            label.drawTxt();
+        }
+        catch (e) {
+            threw = e.message === 'injected ' + what;
+        }
+        const notPublished = threw && label.redraw && cv._lmDrawn === before;
+        fault = '';
+        label.drawTxt();
+        const retried = !label.redraw && cv._lmDrawn === before + 1 && last()[0] === 'n' + what;
+        if (!(notPublished && retried))
+            bad.push(what + (notPublished ? '' : ' published') + (retried ? '' : ' not retried'));
+    }
+    check(bad.length === 0, 'label raster: a measure, stroke or fill that throws is not published and is painted on the next call' + (bad.length ? ' (' + bad.join(', ') + ')' : ''));
+    /* custom text (merge timer / chat line): its value and its baseline are part of the raster */
+    const merge = new Txt();
+    merge.drawTxt(9);
+    const vm9 = cv._lmDrawn || 0, wm9 = cv.width, y9 = last()[1];
+    check(last()[0] === '9' && !merge.redraw, 'label raster: a first non-empty custom text paints without setTxt');
+    merge.drawTxt(9);
+    check(cv._lmDrawn === vm9, 'label raster: the same custom text is a cache hit');
+    merge.drawTxt(10);
+    check(cv._lmDrawn === vm9 + 1 && last()[0] === '10' && cv.width > wm9, 'label raster: a new custom value (9 -> 10) is measured and painted with redraw false (width ' + wm9 + ' -> ' + cv.width + ')');
+    merge.setTxt('10');
+    merge.redraw = false;
+    merge.drawTxt();
+    const yN = last()[1];
+    check(last()[0] === '10' && yN !== y9 && cv._lmDrawn === vm9 + 2, 'label raster: the same value without custom text is painted again at the normal baseline (y ' + y9 + ' -> ' + yN + ')');
+    fault = 'fill';
+    try {
+        merge.drawTxt(11);
+    }
+    catch (e) { /* injected */ }
+    fault = '';
+    const vF = cv._lmDrawn || 0;
+    merge.drawTxt(11);
+    check(cv._lmDrawn === vF + 1 && last()[0] === '11' && !merge.redraw, 'label raster: a custom value whose fill threw is painted on the next call');
+}
 labelFontsCheck();
+labelRasterCheck();
 if (failed) {
     console.log(failed + ' check(s) failed');
     process.exit(1);
