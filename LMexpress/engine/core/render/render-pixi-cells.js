@@ -1236,6 +1236,19 @@
                     window.clientProfiler.recordWebGL(performance.now() - t0);
                 return true;
             }
+            /* the instance buffer grows with the scene (#74 C7): a frame never goes to Canvas2D for
+             * the number of its cells (Full Map has no culling). Each packed cell is one of
+             * cellsArray, so its length is enough; the borrowed ordered-run arena follows. */
+            if (cellsArray.length > P.cellMax) {
+                var grown = Math.ceil(Math.max(cellsArray.length, P.cellMax * 2) / 1024) * 1024;
+                var bigger = new Float32Array(grown * 10);
+                P.cellBuf.data = bigger;
+                P.cellData = bigger;
+                P.cellMax = grown;
+                var cellArenas = P.arenas;
+                if (cellArenas && cellArenas.cells)
+                    cellArenas.cells.data = bigger;
+            }
             /* skins only once the arrays are there (_lmPixiSkinsMake) */
             var n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
             if (n < 0) {

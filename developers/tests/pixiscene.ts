@@ -1172,7 +1172,7 @@ b = adopted();
     class TilingSprite7 { texture: Texture7; constructor(o: { texture: Texture7 }) { this.texture = o.texture; } }
     p7.win.PIXI = { ImageSource: ImageSource7, Texture: Texture7, Sprite: Sprite7, TilingSprite: TilingSprite7 };
     const P7: PixiStateMock = { canvas: el('canvas'), parts: [] };
-    D7._lmPixi = P7;
+    D7._lmPixi = P7 as unknown as PixiStateMock;
     const Ly = { sprites: [], tiles: [], spriteN: 0, tileN: 0 }, pics: Array<{ naturalWidth: number; naturalHeight: number; width: number; height: number }> = [];
     for (let i = 0; i < 12; i++) {
         pics.push({ naturalWidth: 1920, naturalHeight: 1080, width: 1920, height: 1080 });
@@ -1608,6 +1608,30 @@ S2._lmGlSkinRelease!();
 check('skins, PixiJS: released by PixiJS (the source destroyed), the maps emptied', destroyed.join() === '128' && S2.glSkinArray === null && S2._lmSkinSrc === null);
 check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmCellPack, both samplers bound to the sources)',
     /this\._lmCellPack\(cellsArray, P\.cellData, P\.cellMax, !this\.glSkinArray\)/.test(pcells) && /res\.u_skinArray = s0/.test(pcells) && /res\.u_skinArray2 = s1/.test(pcells));
+/* C7: the body instance buffer grows with the scene: more than 8192 cells (Full Map has no culling)
+ * are packed into a larger buffer instead of the whole frame going to Canvas2D; the ordered runs'
+ * borrowed arena follows the new array; a smaller scene keeps the grown buffer */
+{
+    const pg = page('');
+    const D7 = pg.dr as DrawRenderMock & Record<string, unknown>;
+    const packs: Array<{ data: Float32Array; max: number }> = [];
+    const buf = { data: new Float32Array(8192 * 10), update() { } };
+    const arena = { data: buf.data };
+    const P7 = { cells: {}, cellMax: 8192, cellData: buf.data, cellBuf: buf, arenas: { cells: arena } };
+    D7._lmPixi = P7 as unknown as PixiStateMock;
+    D7._lmPixiActive = () => true;
+    D7._lmCellPack = (_c: unknown, data: Float32Array, max: number) => { packs.push({ data, max }); return -1; };
+    const many = Array.from({ length: 9000 }, (_v, i) => ({ id: i + 1 }));
+    (D7.drawPixiCellScene as (c: unknown[]) => boolean)(many);
+    const a = packs[0];
+    check('C7: 9000 cells: the body instance buffer grows (no 8192 cap), the packer gets the grown capacity and array',
+        !!a && P7.cellMax >= 9000 && P7.cellData.length === P7.cellMax * 10 && buf.data === P7.cellData && a.data === P7.cellData && a.max === P7.cellMax,
+        a && [a.max, P7.cellMax, P7.cellData.length].join());
+    check('C7: the ordered runs\' borrowed arena reads the grown array', arena.data === P7.cellData);
+    const grown = P7.cellData;
+    (D7.drawPixiCellScene as (c: unknown[]) => boolean)(many.slice(0, 100));
+    check('C7: a smaller scene after it keeps the grown buffer (no reallocation per frame)', P7.cellData === grown && packs[1] && packs[1].max === P7.cellMax);
+}
 /* PX-LINK-UPLOAD B: the shared linker deletes its temporary shaders and a failed program whatever throws,
  * null for an optional program, an Error for a mandatory one */
 {
