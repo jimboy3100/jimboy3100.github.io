@@ -204,10 +204,14 @@ function _lmRoomGo(url: string, code: string, pass: string, data: { mode?: unkno
     _lmRoomState.pendingTimer = window.legendmod && window.legendmod._accountDomainSwitchTimer || null;
     _lmRoomButton();
 }
-/* POST join with { code } or { id }; done(errorText | null, status) */
-function _lmRoomJoin(body: LmRoomJoinBody, pass: string, done: (err: string | null, status?: number) => void) {
+/* POST join with { code } or { id }; done(errorText | null, status). ownsRequest (optional, the room
+ * window's ownsModal): checked when the reply comes; false: the request was abandoned (its window
+ * closed or replaced, the page root replaced, boot failed): no connect and no done */
+/** @param {LmRoomJoinBody} body @param {string} pass @param {(err: string | null, status?: number) => void} done @param {() => boolean} [ownsRequest] */
+function _lmRoomJoin(body: LmRoomJoinBody, pass: string, done: (err: string | null, status?: number) => void, ownsRequest?: () => boolean) {
     if (pass) body.password = pass;
     _lmRoomFetch('join', body).then(function (res) {
+        if (ownsRequest && !ownsRequest()) return;
         var d = res.data;
         if (res.status === 200 && d && _lmRoomUrlOk(d.url)) {
             _lmRoomGo(d.url, _lmRoomUrlCode(d.url), pass, d);
@@ -461,6 +465,16 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
     list.id = 'lm-room-list';
     pl.appendChild(list);
     var listLoaded = false, busy = false;
+    /* this window's requests (list, create, join, rejoin) own their replies only while it is the
+     * attached room window of the same page root and boot has not failed; close() ends it first */
+    var roomRoot = document.documentElement;
+    var modalClosed = false;
+    var ownsModal = function (): boolean {
+        var boot = window.LM && window.LM.boot;
+        return !modalClosed && document.documentElement === roomRoot &&
+            document.getElementById('lm-room-modal') === md &&
+            !(boot && (boot.requiredFailed || boot.initState === 'failed'));
+    };
     var actions = [bCreate, bJoin, bRefresh, bRejoin, bCloseRoom, bCloseYes];
     var setBusy = function (on: boolean) {
         busy = on;
@@ -519,6 +533,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
         while (list.firstChild) list.removeChild(list.firstChild);
         list.appendChild(el('div', 'padding:12px;text-align:center;color:' + tc2 + ';', _lmMhT('roomLoading', 'Loading…')));
         _lmRoomFetch('list').then(function (res) {
+            if (!ownsModal()) return;
             setBusy(false);
             while (list.firstChild) list.removeChild(list.firstChild);
             var rooms = res.status === 200 && res.data && Array.isArray(res.data.rooms) ? res.data.rooms : null;
@@ -545,7 +560,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
                     if (busy) return;
                     setBusy(true);
                     say(_lmMhT('roomConnecting', 'Connecting…'), false);
-                    _lmRoomJoin({ id: id }, pw, function (err) { setBusy(false); if (err) say(err, true); else connected(); });
+                    _lmRoomJoin({ id: id }, pw, function (err) { setBusy(false); if (err) say(err, true); else connected(); }, ownsModal);
                 };
                 if (r.hasPassword) {
                     var pwRow = el('div', 'display:none;gap:6px;margin-top:6px;');
@@ -580,9 +595,16 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
         setBusy(true);
         say(_lmMhT('roomConnecting', 'Connecting…'), false);
         _lmRoomFetch('create', body).then(function (res) {
-            setBusy(false);
             var d = res.data, c = d && _lmRoomCode(d.code);
-            if (res.status === 200 && c && _lmRoomUrlOk(d.url)) {
+            var created = res.status === 200 && !!c && _lmRoomUrlOk(d.url);
+            /* creation can succeed on the broker after the window is gone: keep its owner key (the
+             * room can be closed from the next room window), but never connect with an abandoned ticket */
+            if (!ownsModal()) {
+                if (created && c) _lmRoomKeepKey(c, d.ownerKey);
+                return;
+            }
+            setBusy(false);
+            if (created && c) {
                 _lmRoomGo(d.url, c, pass, { mode: d.mode, name: name });
                 _lmRoomState.idleMin = Math.max(0, +d.expiresIdleMin | 0);
                 _lmRoomKeepKey(c, d.ownerKey);
@@ -604,7 +626,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
             setBusy(false);
             if (err) { say(err, true); return; }
             connected();
-        });
+        }, ownsModal);
     };
     bJoin.addEventListener('click', function (e) { e.stopPropagation(); joinCode(); });
     [jCode, jPass].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.keyCode === 13) { e.preventDefault(); joinCode(); } }); });
@@ -619,7 +641,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
             /* the broker counts players from a status read every 15 s: the dropped player may still count */
             if (err) say(st === 409 ? _lmMhT('roomErrFullRetry', 'The room is full right now. Try again in a few seconds.') : err, true);
             else connected('join');
-        });
+        }, ownsModal);
     });
     /* close room: 204 room closed (leave it), 404 already gone (leave it), 403 key refused; the key is dropped on all three */
     bCloseRoom.addEventListener('click', function (e) { e.stopPropagation(); if (busy) return; ask.style.display = ''; paint(); });
@@ -671,6 +693,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
     /* closed without joining: the server list shows the server the player is still on */
     /* true: another window replaces it (an Event when called as HTMLElement._lmClose) */
     var close = function (replaced?: boolean | Event) {
+        modalClosed = true;
         window.removeEventListener('keydown', onKey, true);
         if (md.parentNode) md.parentNode.removeChild(md);
         if (replaced === true || typeof $ !== 'function') return;

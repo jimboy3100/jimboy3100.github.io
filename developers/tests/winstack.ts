@@ -337,75 +337,93 @@ check('empty list', order([]).length === 0);
       r.before.shop && r.before.leagues && !r.one.shop && r.one.leagues && !r.two.leagues, JSON.stringify(r));
 }
 
-/* ── the room window after a create and a join (the real room code of ogario/ogario.v4.js, argv[3]) with a
- * fake broker: EN-2 the idle-close minutes of a created room belong to that room only (joining another one
- * showed room A's minutes for room B); a Rejoin of the same room keeps them. EN-3 in a friend's room the
- * owner can still close the room this device created (Close room was hidden, a new room got 409) ── */
-const roomsDone = (async () => {
-  const main = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
-  const a = main.indexOf('\nvar _lmRoomApi = '), b = main.indexOf('\nwindow._lmRoomOpen = _lmRoomOpen;');
-  const roomSrc = main.slice(a, b + 35);
+/* the room window's real code (ogario/ogario.v4.js rebuilt, argv[3]) in a small DOM with a fake broker:
+ * every request waits in pending until flush() (or release(i)) answers it; status[path] sets its status */
+const roomMain = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+const roomSrcAll = roomMain.slice(roomMain.indexOf('\nvar _lmRoomApi = '), roomMain.indexOf('\nwindow._lmRoomOpen = _lmRoomOpen;') + 35);
+class RoomEl {
+  tagName: string;
+  style: { cssText: string; display?: string } = { cssText: '' };
+  children: RoomEl[] = [];
+  _l: Record<string, Array<(ev: unknown) => void>> = {};
+  attrs: Record<string, string> = {};
+  parentNode: RoomEl | null = null;
+  id = '';
+  className = '';
+  value = '';
+  textContent = '';
+  disabled = false;
+  constructor(tag: string, all: RoomEl[]) { this.tagName = tag.toUpperCase(); all.push(this); }
+  appendChild(c: RoomEl) { this.children.push(c); c.parentNode = this; return c; }
+  insertBefore(c: RoomEl) { return this.appendChild(c); }
+  removeChild(c: RoomEl) { this.children = this.children.filter((x) => x !== c); c.parentNode = null; return c; }
+  get firstChild() { return this.children[0] || null; }
+  addEventListener(t: string, f: (ev: unknown) => void) { (this._l[t] = this._l[t] || []).push(f); }
+  removeEventListener() { }
+  setAttribute(k: string, v: string) { this.attrs[k] = v; }
+  getAttribute(k: string) { return this.attrs[k]; }
+  querySelectorAll() { return []; }
+  focus() { }
+  fire(t: string) { (this._l[t] || []).forEach((f) => f({ type: t, stopPropagation() { }, preventDefault() { }, key: '', keyCode: 0 })); }
+}
+interface RoomWin {
+  localStorage: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
+  document: { documentElement: RoomEl; body: RoomEl; getElementById(id: string): RoomEl | null };
+  fetch: unknown;
+  legendmod: { ws: string; socket: { readyState: number } | null };
+  window?: unknown; core?: { connect(u: string): void };
+  LM?: { boot: { initState?: string; requiredFailed?: string } };
+  _lmGamemodeSeq?: number;
+  _lmRoomState?: { code: string; pass: string; idleMin: number; lost: boolean };
+  _lmRoomOpen?: (m: string) => void;
+  _lmRoomOwnedCode?: () => string;
+  [k: string]: unknown;
+}
+function roomEnv() {
   const all: RoomEl[] = [];
-  class RoomEl {
-    tagName: string;
-    style: { cssText: string; display?: string } = { cssText: '' };
-    children: RoomEl[] = [];
-    _l: Record<string, Array<(ev: unknown) => void>> = {};
-    attrs: Record<string, string> = {};
-    parentNode: RoomEl | null = null;
-    id = '';
-    value = '';
-    textContent = '';
-    constructor(tag: string) { this.tagName = tag.toUpperCase(); all.push(this); }
-    appendChild(c: RoomEl) { this.children.push(c); c.parentNode = this; return c; }
-    insertBefore(c: RoomEl) { return this.appendChild(c); }
-    removeChild(c: RoomEl) { this.children = this.children.filter((x) => x !== c); c.parentNode = null; return c; }
-    get firstChild() { return this.children[0] || null; }
-    addEventListener(t: string, f: (ev: unknown) => void) { (this._l[t] = this._l[t] || []).push(f); }
-    removeEventListener() { }
-    setAttribute(k: string, v: string) { this.attrs[k] = v; }
-    getAttribute(k: string) { return this.attrs[k]; }
-    querySelectorAll() { return []; }
-    focus() { }
-    fire(t: string) { (this._l[t] || []).forEach((f) => f({ type: t, stopPropagation() { }, preventDefault() { }, key: '', keyCode: 0 })); }
-  }
-  const body = new RoomEl('body');
+  const body = new RoomEl('body', all);
   const attached = (e: RoomEl | null): boolean => { for (let x: RoomEl | null = e; x; x = x.parentNode) if (x === body) return true; return false; };
   const store: Record<string, string> = {};
-  const D = { readyState: 'complete', body, createElement: (t: string) => new RoomEl(t), getElementById: (id: string) => all.find((e) => e.id === id && attached(e)) || null, querySelectorAll: () => [], addEventListener() { } };
-  /* the broker: create -> room AAAAAA closing after 10 idle minutes, with an owner key; join -> the asked code */
-  let pending: Array<() => void> = [];
-  const closed: string[] = [];
+  const D = { readyState: 'complete', body, documentElement: new RoomEl('html', all), createElement: (t: string) => new RoomEl(t, all), getElementById: (id: string) => all.find((e) => e.id === id && attached(e)) || null, querySelectorAll: () => [], addEventListener() { } };
+  /* the broker: create -> room AAAAAA closing after 10 idle minutes, with an owner key; join -> the asked code (an id: CCCCCC); list -> one public room */
+  let pending: Array<{ path: string; go: () => void }> = [];
+  const closed: string[] = [], connects: string[] = [];
+  const status: Record<string, number> = {};
   const fakeFetch = (url: string, opt: { body?: string }) => new Promise((res) => {
     const q = (opt.body ? JSON.parse(opt.body) : {}) as { code?: string; ownerKey?: string };
-    if (/close$/.test(url)) { closed.push(q.code + ':' + q.ownerKey); pending.push(() => res({ status: 204, text: () => Promise.resolve('') })); return; }
-    const data = /create$/.test(url) ? { code: 'AAAAAA', url: 'wss://api.legendmod.ml/el-room/AAAAAA?t=tk1', mode: 'ffa', expiresIdleMin: 10, ownerKey: 'k'.repeat(20) }
-      : { url: 'wss://api.legendmod.ml/el-room/' + (q.code || 'CCCCCC') + '?t=tk2', mode: 'ffa', name: 'friend' };
-    pending.push(() => res({ status: 200, text: () => Promise.resolve(JSON.stringify(data)) }));
+    const path = String(url).replace(/^.*\//, '');
+    if (path === 'close') { closed.push(q.code + ':' + q.ownerKey); pending.push({ path, go: () => res({ status: 204, text: () => Promise.resolve('') }) }); return; }
+    const data = path === 'create' ? { code: 'AAAAAA', url: 'wss://api.legendmod.ml/el-room/AAAAAA?t=tk1', mode: 'ffa', expiresIdleMin: 10, ownerKey: 'k'.repeat(20) }
+      : path === 'list' ? { rooms: [{ id: 'r1', name: 'Pub', mode: 'ffa', players: 1, maxPlayers: 8 }] }
+        : { url: 'wss://api.legendmod.ml/el-room/' + (q.code || 'CCCCCC') + '?t=tk2', mode: 'ffa', name: 'friend' };
+    const st = status[path] || 200;
+    pending.push({ path, go: () => res({ status: st, text: () => Promise.resolve(st === 200 ? JSON.stringify(data) : '{}') }) });
   });
-  const W: {
-    localStorage: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
-    document: typeof D; fetch: typeof fakeFetch;
-    legendmod: { ws: string; socket: { readyState: number } | null };
-    addEventListener(): void; removeEventListener(): void; navigator: Record<string, unknown>;
-    setTimeout: typeof setTimeout; clearTimeout: typeof clearTimeout;
-    console: Console; JSON: JSON; Date: DateConstructor; Math: Math; Object: ObjectConstructor; Array: ArrayConstructor; String: StringConstructor; Number: NumberConstructor; Promise: PromiseConstructor; RegExp: RegExpConstructor; Error: ErrorConstructor;
-    window?: unknown; core?: { connect(u: string): void };
-    _lmRoomState?: { code: string; idleMin: number };
-    _lmRoomOpen?: (m: string) => void;
-    _lmRoomOwnedCode?: () => string;
-  } = {
+  const W: RoomWin = {
     localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
     document: D, fetch: fakeFetch, legendmod: { ws: '', socket: null }, addEventListener() { }, removeEventListener() { }, navigator: {},
     setTimeout, clearTimeout, console, JSON, Date, Math, Object, Array, String, Number, Promise, RegExp, Error
   };
   W.window = W;
-  W.core = { connect: (u) => { W.legendmod.ws = u; W.legendmod.socket = { readyState: 1 }; } };
+  W.core = { connect: (u) => { connects.push(u); W.legendmod.ws = u; W.legendmod.socket = { readyState: 1 }; } };
   vm.createContext(W);
-  vm.runInContext('function _lmMhT(k, en) { return en; }\n' + roomSrc, W);
-  const flush = async () => { for (let i = 0; i < 5; i++) { const p = pending; pending = []; p.forEach((f) => f()); await new Promise((r) => setImmediate(r)); } };
+  vm.runInContext('function _lmMhT(k, en) { return en; }\n' + roomSrcAll, W);
+  const tick = () => new Promise((r) => setImmediate(r));
+  const flush = async () => { for (let i = 0; i < 5; i++) { const p = pending; pending = []; p.forEach((f) => f.go()); await tick(); } };
+  /* answer only the first waiting request of that path (requests made meanwhile stay waiting) */
+  const release = async (path: string) => { const i = pending.findIndex((p) => p.path === path); if (i >= 0) pending.splice(i, 1)[0].go(); for (let k = 0; k < 4; k++) await tick(); };
   const byId = (id: string) => D.getElementById(id)!;
-  const S = W._lmRoomState!;
+  const byClass = (c: string) => all.filter((e) => e.className === c && attached(e));
+  return { W, D, body, all, store, closed, connects, status, flush, release, byId, byClass, S: W._lmRoomState!, waiting: () => pending.length };
+}
+type RoomEnvT = ReturnType<typeof roomEnv>;
+
+/* ── the room window after a create and a join with the fake broker: EN-2 the idle-close minutes of a
+ * created room belong to that room only (joining another one showed room A's minutes for room B); a
+ * Rejoin of the same room keeps them. EN-3 in a friend's room the owner can still close the room this
+ * device created (Close room was hidden, a new room got 409) ── */
+const roomsDone = (async () => {
+  const { W, S, store, closed, flush, byId } = roomEnv();
   W._lmRoomOpen!('create');
   byId('lm-room-create').fire('click');
   await flush();
@@ -428,6 +446,102 @@ const roomsDone = (async () => {
   await flush();
   check('EN-3: ...Close room closes AAAAAA with its owner key, the player stays in BBBBBB, and the key is dropped',
     closed.join() === 'AAAAAA:' + 'k'.repeat(20) && S.code === 'BBBBBB' && W._lmRoomOwnedCode!() === '' && !store.lmRoomOwnerKeys);
+
+  /* ── #80 AS: a broker reply belongs to the room window that asked. Only a window that is still open,
+   * the attached room window of the same page root, with boot not failed, connects; an ordinary
+   * connection change meanwhile keeps it. A late create keeps its owner key only. ── */
+  const start: Record<string, (e: RoomEnvT) => void> = {
+    create: (e) => { e.W._lmRoomOpen!('create'); e.byId('lm-room-create').fire('click'); },
+    join: (e) => { e.W._lmRoomOpen!('join'); e.byId('lm-room-code').value = 'BBBBBB'; e.byId('lm-room-join').fire('click'); },
+    rejoin: (e) => { e.S.code = 'DDDDDD'; e.S.pass = ''; e.S.lost = true; e.W._lmRoomOpen!('rejoin'); e.byId('lm-room-rejoin').fire('click'); }
+  };
+  const cond: Record<string, ((e: RoomEnvT) => void) | null> = {
+    healthy: null,
+    closed: (e) => e.byId('lm-room-close').fire('click'),
+    replaced: (e) => e.W._lmRoomOpen!('list'),
+    rootReplaced: (e) => { e.D.documentElement = new RoomEl('html', e.all); },
+    initFailed: (e) => { e.W.LM = { boot: { initState: 'failed' } }; },
+    requiredFailed: (e) => { e.W.LM = { boot: { requiredFailed: 'x.js' } }; },
+    detached: (e) => { const m = e.byId('lm-room-modal'); e.body.removeChild(m); },
+    generation: (e) => { e.W._lmGamemodeSeq = (e.W._lmGamemodeSeq || 0) + 7; e.W.legendmod.ws = 'wss://other.example'; }
+  };
+  const want: Record<string, string> = { create: 'AAAAAA', join: 'BBBBBB', rejoin: 'DDDDDD' };
+  const groups: string[] = [];
+  for (const op of Object.keys(start)) for (const c of Object.keys(cond)) {
+    const e = roomEnv();
+    start[op](e);
+    const f = cond[c];
+    if (f) f(e);
+    await e.flush();
+    const live = c === 'healthy' || c === 'generation';
+    let ok = live ? e.connects.length === 1 && e.connects[0].indexOf('/el-room/' + want[op] + '?') > 0 && e.S.code === want[op] && e.store.lmLastRoom === want[op]
+      : e.connects.length === 0 && e.store.lmLastRoom === undefined && e.S.code === (op === 'rejoin' ? 'DDDDDD' : '');
+    if (op === 'create') ok = ok && e.W._lmRoomOwnedCode!() === 'AAAAAA' && e.S.idleMin === (live ? 10 : 0);
+    else ok = ok && e.W._lmRoomOwnedCode!() === '';
+    if (!ok) groups.push(op + '/' + c + ' (' + e.connects.length + ' connects, code ' + e.S.code + ')');
+  }
+  check('AS: create, join and rejoin x 8 conditions: only a live window connects, a late create keeps only its owner key' + (groups.length ? ': ' + groups.join(', ') : ''), groups.length === 0);
+  {
+    /* the public list: a late list builds no rows; a live list joins once, a stale public join connects nowhere */
+    const e = roomEnv();
+    e.W._lmRoomOpen!('list');
+    const oldList = e.byId('lm-room-list'), before = oldList.children.slice();
+    e.W._lmRoomOpen!('join');
+    await e.flush();
+    check('AS: a list reply for a replaced window builds no rows or Join handlers', e.byClass('lm-room-ljoin').length === 0 && oldList.children.length === before.length && oldList.children.every((c, i) => c === before[i]));
+    for (const c of ['healthy', 'replaced', 'closed']) {
+      const g = roomEnv();
+      g.W._lmRoomOpen!('list');
+      await g.flush();
+      const bj = g.byClass('lm-room-ljoin')[0];
+      if (bj) bj.fire('click');
+      const f = cond[c];
+      if (f) f(g);
+      await g.flush();
+      check('AS: public room join, ' + c + ': ' + (c === 'healthy' ? 'connects once' : 'no connection'), !!bj && g.connects.length === (c === 'healthy' ? 1 : 0) && (c !== 'healthy' || g.S.code === 'CCCCCC'));
+    }
+  }
+  {
+    /* two windows, the replies in reverse order: only the newest window connects; the created room's key stays */
+    const e = roomEnv();
+    start.join(e); start.create(e);
+    await e.release('create'); await e.release('join');
+    check('AS: join then create (replies reversed): one connect, to the newest window\'s room AAAAAA', e.connects.length === 1 && e.S.code === 'AAAAAA' && e.W._lmRoomOwnedCode!() === 'AAAAAA');
+    const g = roomEnv();
+    start.create(g); start.join(g);
+    await g.release('join'); await g.release('create');
+    check('AS: create then join (replies reversed): one connect, to BBBBBB; the late create keeps its owner key', g.connects.length === 1 && g.S.code === 'BBBBBB' && g.store.lmLastRoom === 'BBBBBB' && g.W._lmRoomOwnedCode!() === 'AAAAAA');
+    /* the late create's room can be closed from the next window, also when that window closes before the reply */
+    const h = roomEnv();
+    start.create(h); cond.closed!(h);
+    await h.flush();
+    h.W._lmRoomOpen!('create');
+    h.byId('lm-room-closeroom').fire('click');
+    h.byId('lm-room-closeyes').fire('click');
+    h.byId('lm-room-close').fire('click');
+    await h.flush();
+    check('AS: a late create\'s key closes its room from the next window; the close reply still drops the key', h.connects.length === 0 && h.closed.join() === 'AAAAAA:' + 'k'.repeat(20) && h.W._lmRoomOwnedCode!() === '' && !h.store.lmRoomOwnerKeys);
+  }
+  {
+    /* broker errors: no connect or key, the error is shown and the buttons work again; a late error leaves the new window alone */
+    const errs: string[] = [];
+    for (const op of ['create', 'join']) for (const st of [403, 409, 503, 504]) {
+      const e = roomEnv();
+      e.status[op] = st;
+      start[op](e);
+      await e.flush();
+      const msg = e.byId('lm-room-msg'), b = e.byId(op === 'create' ? 'lm-room-create' : 'lm-room-join');
+      if (!(e.connects.length === 0 && e.W._lmRoomOwnedCode!() === '' && msg.textContent !== '' && msg.textContent !== 'Connecting…' && !b.disabled)) errs.push(op + ' ' + st);
+      const g = roomEnv();
+      g.status[op] = st;
+      start[op](g);
+      g.W._lmRoomOpen!('list');
+      const msg2 = g.byId('lm-room-msg');
+      await g.flush();
+      if (!(g.connects.length === 0 && msg2.textContent === '')) errs.push('late ' + op + ' ' + st);
+    }
+    check('AS: broker errors 403/409/503/504 (create, join; live and late): no connection or key, a live window shows the error' + (errs.length ? ': ' + errs.join(', ') : ''), errs.length === 0);
+  }
 })().catch((e: unknown) => { check('the room window checks ran to the end', false); console.log((e as Error) && (e as Error).stack); });
 
 roomsDone.then(() => {
