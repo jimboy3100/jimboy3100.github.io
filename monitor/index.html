@@ -1584,7 +1584,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             updateUI();
         });
     });
-    // All analytics are derived from the existing authorized snapshot.
     const liveFilters = { search: '', region: '', mode: '', country: '', activity: '', server: '' };
     let liveServerOpen = false;
     function liveCountry(row) {
@@ -1663,8 +1662,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     function liveSelectOptions(id, values, active, all, label) {
         const control = liveFilterControl(id);
         const options = active && !values.includes(active) ? [...values, active] : values;
-        const html = '<option value="">' + esc(all) + '</option>' + options.map(value =>
-            '<option value="' + esc(value) + '">' + esc(label(value)) + '</option>').join('');
+        const html = '<option value="">' + esc(all) + '</option>' + options.map(value => '<option value="' + esc(value) + '">' + esc(label(value)) + '</option>').join('');
         worldMapMarkup(control, html);
         control.value = active;
     }
@@ -1778,7 +1776,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             updateUI();
         });
     }
-
     // --- Render ---
     function updateUI() {
         // Enrich players with parsed server data for sorting
