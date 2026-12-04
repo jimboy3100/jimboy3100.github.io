@@ -226,6 +226,11 @@ names in several modules; compared by behaviour, they stay separate (merging the
   keeps `null` / `undefined` as they are (the HUD editor's throws on `undefined`), so it stays separate.
 - `isObj` (smalltools, Theme workshop, phone control editor): the test of `LM.utils.isObject`, kept where the
   file can run before or without `utils/object.js` (`helperowners.js` keeps them equal).
+- `mainColor` (Director, Discover features, #80 F6): the same saved-theme colour (`menuMainColor`, checked as hex or
+  rgb/rgba) behind `var(--lm-mc,...)`. No existing owner has this contract (`theme/modal-chrome.js` reads the
+  effective and shop theme without the check; Practice and Replay `accent` differ again), so each feature keeps
+  its copy. Text direction: Practice, Replay Studio and the death recap call `LMi18n.dir()` directly
+  (`languages/lm-i18n.js` is required before `feature-loaders.js`); the other modules keep their checked calls.
 
 ### Development layout
 
