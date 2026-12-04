@@ -288,7 +288,7 @@ function makeJq(handlers: Record<string, JqHandler>) {
 async function runRest(): Promise<void> {
     /* ═══ 2. app-chat-upload.js .quick-custom-skin click handler ═══ */
     {
-        const uploadSrc = rd('LMexpress/engine/core/app/app-chat-upload.js');
+        const uploadSrc = ['app-chat-upload', 'app-audio', 'app-targeting', 'app-skin-upload'].map((n) => rd('LMexpress/engine/core/app/' + n + '.js')).join('\n'); /* the old app-chat-upload.js (#80 E2) */
 
         interface UploadCtx {
             console: Console;
@@ -529,7 +529,7 @@ async function runRest(): Promise<void> {
 
     /* ═══ 4. #65 generateStrictFooter: XML escaping, #000000 preservation, varint/byte length ═══ */
     {
-        const uploadSrcFooter = rd('LMexpress/engine/core/app/app-chat-upload.js');
+        const uploadSrcFooter = ['app-chat-upload', 'app-audio', 'app-targeting', 'app-skin-upload'].map((n) => rd('LMexpress/engine/core/app/' + n + '.js')).join('\n'); /* the old app-chat-upload.js (#80 E2) */
         const ctx: {
             console: Console; Object: ObjectConstructor; Number: NumberConstructor; String: StringConstructor; Array: ArrayConstructor; TextEncoder: typeof TextEncoder;
             setInterval: () => number; $: ReturnType<typeof makeJq>; toastr: { error(): void; warning(): void; info(): void };
@@ -1712,7 +1712,7 @@ async function runRest(): Promise<void> {
     /* ═══ 9. #69 Part B: real application.softPurchase, window.softPurchase & core.proxyMobileData transport contract ═══ */
     {
         const coreInitSrc = rd('LMexpress/engine/core/boot/core-init.js');
-        const uploadSrc = rd('LMexpress/engine/core/app/app-chat-upload.js');
+        const uploadSrc = ['app-chat-upload', 'app-audio', 'app-targeting', 'app-skin-upload'].map((n) => rd('LMexpress/engine/core/app/' + n + '.js')).join('\n'); /* the old app-chat-upload.js (#80 E2) */
         const actionsSrc = rd('LMexpress/engine/core/agar-config/agar-actions.js');
         const startAnchor = '/** @param {unknown} purchaseId @returns {string} */\nfunction normalizeSoftPurchaseId(';
         const startIdx = actionsSrc.indexOf(startAnchor);

@@ -359,12 +359,12 @@ function bindShopModalFixture(sh: ShopCtx, getEls: () => Record<string, FakeModa
     }
 }
 /* a refused activation shows one refusal: the room notice (private-rooms.js _lmRoomShopOff) or the
- * protocol / connection error (app-chat-upload.js sendProto) is not followed by the owner's failMsg;
+ * protocol / connection error (app-skin-upload.js sendProto) is not followed by the owner's failMsg;
  * the real useBoost, application.activateBoost and sendProto */
 {
     const src = rd('LMexpress/engine/core/agar-config/agar-actions.js');
     const fn = /\nfunction useBoost\([\s\S]*?\n\}\r?\n/.exec(src);
-    const app = rd('LMexpress/engine/core/app/app-chat-upload.js');
+    const app = rd('LMexpress/engine/core/app/app-skin-upload.js');
     const act = /\n        activateBoost\(productId\) \{[\s\S]*?\n        \},/.exec(app);
     const sp = /\n        sendProto\(type, payload\) \{[\s\S]*?\n        \},/.exec(app);
     const room = /window\._lmRoomShopOff = function \(\) \{[\s\S]*?\n\};/.exec(rd('LMexpress/engine/core/rooms/private-rooms.js'));
@@ -805,7 +805,7 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
         'modules/hudeditor.js': 1,
         'modules/ui/copy-tools.js': 1,
         'modules/userscripts/userscripts.js': 1, 'modules/voice/voice-chat.js': 1, 'engine/autoplay.js': 1,
-        'engine/core/agar-config/agar-actions.js': 1, 'engine/core/app/app-chat-upload.js': 1,
+        'engine/core/agar-config/agar-actions.js': 1, 'engine/core/app/app-skin-upload.js': 1,
         'engine/core/boot/lib-guard.js': 1, 'engine/core/settings/map-settings.js': 1,
         'engine/core/settings/theme-presets.js': 1, 'engine/core/stats/history-badges.js': 1,
         'engine/core/ui/server-browser.js': 1, 'engine/gamepad.js': 1,

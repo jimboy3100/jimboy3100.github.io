@@ -19,7 +19,8 @@ const appSkinsSrc = ['app-skins', 'app-skin-jobs', 'app-skin-lookup', 'app-minim
 const worldCellUpdatesSrc = _lmReadSource('LMexpress/engine/core/world/world-cell-updates.js');
 const renderWebglCellsSrc = _lmReadSource('LMexpress/engine/core/render/render-webgl-cells.js');
 const leaderboardSrc = _lmReadSource('LMexpress/engine/core/world/leaderboard.js');
-const appChatUploadSrc = _lmReadSource('LMexpress/engine/core/app/app-chat-upload.js');
+/* app-chat-upload.js and the owners split out of it (#80 E2) */
+const appChatUploadSrc = ['app-chat-upload', 'app-audio', 'app-targeting', 'app-skin-upload'].map((n) => _lmReadSource('LMexpress/engine/core/app/' + n + '.js')).join('\n');
 const appPpv7Src = _lmReadSource('LMexpress/engine/core/app/app-ppv7.js');
 /* app-menu.js and the menu owners split out of it (#80 E2) */
 const appMenuSrc = ['app-menu', 'app-menu-controls', 'app-menu-build', 'app-ui-bindings', 'app-menu-panels', 'app-play-controls'].map((n) => _lmReadSource('LMexpress/engine/core/app/' + n + '.js')).join('\n');

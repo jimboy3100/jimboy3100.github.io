@@ -945,7 +945,8 @@ function verifyStartupCoordination() {
     pipeCtx.runImmediateStartup();
     assert(!pipeLogs.includes('immed'), 'AL3: runImmediateStartup aborts when engineFailed()');
     /* 4) AM2/AO3: application.init one-shot guard, atomic timer rollback, uploader/sound isolation */
-    const chatUploadSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-chat-upload.js'), 'utf8').replace(/\r\n/g, '\n');
+    /* app-chat-upload.js and the owners split out of it (#80 E2: the sounds in app-audio.js, init in app-skin-upload.js) */
+    const chatUploadSrc = ['app-chat-upload', 'app-audio', 'app-targeting', 'app-skin-upload'].map((n) => fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/' + n + '.js'), 'utf8').replace(/\r\n/g, '\n')).join('\n');
     let nextAppTid = 10;
     const clearedAppTids = [];
     const appCtx = {
@@ -1059,7 +1060,7 @@ async function verifyBootHardening() {
     /* AU3: loader.d.ts type + ogario.v4.js L.coreBatchPending batch ownership and error isolation */
     assert(/coreBatchPending\?:\s*boolean/.test(loaderDts), 'AU3: loader.d.ts declares coreBatchPending');
     const coreFlags = [...engSrc.matchAll(/\['(_lmCore_[a-z0-9_]+)', '([a-z0-9_-]+\/[a-z0-9_-]+\.js)'\]/g)].map((m) => [m[1], m[2]]);
-    assert.equal(coreFlags.length, 105, 'AU3: parsed 105 core flags');
+    assert.equal(coreFlags.length, 108, 'AU3: parsed 108 core flags');
     function makeTagFactory(tags, throwOnSrc) {
         return function makeTag() {
             const listeners = {};

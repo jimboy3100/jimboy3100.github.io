@@ -826,6 +826,18 @@
       "output": "LMexpress/engine/core/app/app-chat-upload.js"
     },
     {
+      "source": "LMexpress/engine/core/app/app-audio.ts",
+      "output": "LMexpress/engine/core/app/app-audio.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-targeting.ts",
+      "output": "LMexpress/engine/core/app/app-targeting.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-skin-upload.ts",
+      "output": "LMexpress/engine/core/app/app-skin-upload.js"
+    },
+    {
       "source": "LMexpress/engine/core/app/app-skins.ts",
       "output": "LMexpress/engine/core/app/app-skins.js"
     },

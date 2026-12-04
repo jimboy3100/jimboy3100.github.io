@@ -34,8 +34,14 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 - `xp-panel.js` (official and Legend XP state, the `#exp-bar` progress bars) and `video-skins.js`
   (`lmVideoSkinRegistry`, video skin ownership, `checkVideos*` / `pauseVideos`, the volume helpers
   `_lmVol01` / `lmSoundVolume`): early core scripts, loaded right after `../agar-config/agar-actions.js`.
-- `app-ppv7.js` (protocol v7 / SLG relay reader, waves, Rotate Map), `app-chat-upload.js` (Delta chat,
-  targeting, custom skin upload, `application.init`).
+- `app-ppv7.js` (protocol v7 / SLG relay reader, waves, Rotate Map), `app-chat-upload.js` (Delta and
+  Legend chat: protocols, users, muting, display). The rest of the old app-chat-upload.js, loaded right
+  after it in this order (#80 E2, moved unchanged): `app-audio.js` (`preloadChatSounds` ..
+  `_lmSoundChannel`), `app-targeting.js` (`setFBIDs` .. `updateTarget`) and `app-skin-upload.js` (skin
+  metadata and custom skin upload: `generateStrictFooter`, `parseSkinMeta`, `uploadCustomSkin`,
+  `setupSkinUploadInterface` with the one XML escaper of their closure `_lmEscapeSkinXml`; the account
+  request APIs, `sendProto`, `application.init` and, installed once after its merge, the
+  `application.user` accessor).
 - Skin URLs and identities: `LMexpress/engine/skinresolver.js` (`window.LMSkinResolver`) with the
   generated registry `LMexpress/engine/skinregistry.js`.
 
