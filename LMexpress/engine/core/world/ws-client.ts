@@ -1082,27 +1082,9 @@
             if (!window.customProtol) window.customProtol = 6
             if (!window.customClient) window.customClient = 1
 
-            // ===== Senpa Handshake: server sends init first, no client hello =====
-            if (this.serverType === 'senpa') {
-                this.connectionOpened = true;
-                // Start Senpa ping interval (every 5 seconds)
-                var self = this;
-                if (this._senpaPingInterval) clearInterval(this._senpaPingInterval);
-                this._senpaPingInterval = setInterval(function () {
-                    if (self.isSocketOpen()) {
-                        var pw = new ArrayBuffer(1);
-                        var pv = new DataView(pw);
-                        pv.setUint8(0, 30); // Senpa ping opcode
-                        self.socket.send(pw);
-                        self.pingTime = Date.now();
-                    }
-                }, 5000);
-                console.log('%c[Senpa]%c Connected, waiting for server init', 'color:#fa3', 'color:inherit');
-            }
-            // ===== Sigmally ("SIG 0.0.1"), Garix (opcode 171) and the agar.io family (254 / 255): their adapters (#80 A6, ../protocols/) =====
-            else {
-                window.lmProtocolAdapterFor(this).onOpen(this);
-            }
+            /* the family's handshake and keepalive: Sigmally ("SIG 0.0.1"), Senpa (none, its ping), Garix (opcode 171),
+             * the agar.io family (254 / 255); their adapters (#80 A6, ../protocols/) */
+            window.lmProtocolAdapterFor(this).onOpen(this);
 
             /* Private server login: trigger Google/Facebook OAuth.
              * On real agar.io this is called from opcode 241 handler.

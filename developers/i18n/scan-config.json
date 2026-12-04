@@ -190,6 +190,7 @@
     "LMexpress/engine/core/protocols/agario.js",
     "LMexpress/engine/core/protocols/garix.js",
     "LMexpress/engine/core/protocols/sigmally.js",
+    "LMexpress/engine/core/protocols/senpa.js",
     "LMexpress/engine/core/world/world-state.js",
     "LMexpress/engine/core/world/ws-client.js",
     "LMexpress/engine/core/world/ws-receive.js",

@@ -532,7 +532,8 @@
         "LMexpress/engine/core/protocols/registry.js",
         "LMexpress/engine/core/protocols/agario.js",
         "LMexpress/engine/core/protocols/garix.js",
-        "LMexpress/engine/core/protocols/sigmally.js"
+        "LMexpress/engine/core/protocols/sigmally.js",
+        "LMexpress/engine/core/protocols/senpa.js"
       ],
       "inputs": [
         "LMexpress/engine/anti.ts",
@@ -995,7 +996,8 @@
         "LMexpress/engine/core/protocols/registry.ts",
         "LMexpress/engine/core/protocols/agario.ts",
         "LMexpress/engine/core/protocols/garix.ts",
-        "LMexpress/engine/core/protocols/sigmally.ts"
+        "LMexpress/engine/core/protocols/sigmally.ts",
+        "LMexpress/engine/core/protocols/senpa.ts"
       ],
       "check": [
         "developers/tools/build-typescript.js",

@@ -77,6 +77,7 @@
    "fix": "A parser decodes and updates state only: record what happened (a field, a counter, an LMEvents event) and show it from the UI side (engine/core/ui/, engine/core/app/ or modules/).",
    "allow": {},
    "debt": {
+    "LMexpress/engine/core/protocols/senpa.js": 1,
     "LMexpress/engine/core/world/aim-controller.js": 3,
     "LMexpress/engine/core/world/cell-labels.js": 1,
     "LMexpress/engine/core/world/own-cell-lifecycle.js": 8,

@@ -89,7 +89,7 @@
             adapters.legacy.onClose(this);
             adapters.garix.onClose(this);
             adapters.sigmally.onClose(this);
-            if (this._senpaPingInterval) { clearInterval(this._senpaPingInterval); this._senpaPingInterval = null; }
+            adapters.senpa.onClose(this);
         },
         isSocketOpen() {
             return this.socket !== null && this.socket.readyState === this.socket.OPEN;

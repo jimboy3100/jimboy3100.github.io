@@ -2169,9 +2169,9 @@ for (const withUnit of [false, true]) {
     }
 }
 /* the handlers that make the player's first cell all end the spectate modes there (_lmSpawnEndsSpectate,
- * where the in-game spectator ends) */
+ * where the in-game spectator ends); conn: a protocol adapter's connection (#80 A6, engine/core/protocols/) */
 {
-    const sites = src.split('\n').map((l, i, a) => /^\s*(this|self)\.play = true;$/.test(l) ? a[i + 1] : null).filter((l): l is string => l !== null);
+    const sites = src.split('\n').map((l, i, a) => /^\s*(this|self|conn)\.play = true;$/.test(l) ? a[i + 1] : null).filter((l): l is string => l !== null);
     check('every spawn handler (play = true) calls _lmSpawnEndsSpectate next', sites.length >= 4 && sites.every((l) => /_lmSpawnEndsSpectate\(\)/.test(l)), sites.length);
     const death = block('        onPlayerDeath() {'), sp = block('        onPlayerSpawn() {');
     check('onPlayerDeath and onPlayerSpawn close no spectator', !!death && !!sp && ![death, sp].some((b) => /_lmSpecSetMode|flushSpecsData|closeConnection/.test(b)));

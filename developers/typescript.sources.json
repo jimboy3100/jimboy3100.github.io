@@ -978,6 +978,10 @@
       "output": "LMexpress/engine/core/protocols/sigmally.js"
     },
     {
+      "source": "LMexpress/engine/core/protocols/senpa.ts",
+      "output": "LMexpress/engine/core/protocols/senpa.js"
+    },
+    {
       "source": "LMexpress/engine/core/world/ws-client.ts",
       "output": "LMexpress/engine/core/world/ws-client.js"
     },
