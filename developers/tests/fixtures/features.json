@@ -150,11 +150,7 @@
   },
   "differential": {
    "paths": ["developers/tests/lib/differential.js", "developers/tests/fixtures/diff-*.json"],
-   "tests": ["mergetimer", "renderbatch", "sendbounds", "skinresolver", "jelly", "fullmapfood", "lcarchive"]
-  },
-  "lcarchive": {
-   "paths": ["quarantine/server-side/server-side/lc/**", "developers/tsconfig.lc-node.json", "developers/tsconfig.lc-classic.json", "developers/tests/lcarchive.ts", "developers/tests/lcarchive.js"],
-   "tests": ["lcarchive"]
+   "tests": ["mergetimer", "renderbatch", "sendbounds", "skinresolver", "jelly", "fullmapfood"]
   },
   "i18nenv": {
    "paths": ["developers/tests/lib/i18n-env.js"],

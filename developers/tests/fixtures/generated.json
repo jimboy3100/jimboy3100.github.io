@@ -1335,7 +1335,6 @@
         "developers/tests/mbtabtrace.js",
         "developers/tests/mbtwin.js",
         "developers/tests/mergetimer.js",
-        "developers/tests/lcarchive.js",
         "developers/tests/profiles.js",
         "developers/tests/settings.js",
         "developers/tests/spectcoords.js",
@@ -1540,7 +1539,6 @@
         "developers/tests/mbtabtrace.ts",
         "developers/tests/mbtwin.ts",
         "developers/tests/mergetimer.ts",
-        "developers/tests/lcarchive.ts",
         "developers/tests/profiles.ts",
         "developers/tests/settings.ts",
         "developers/tests/spectcoords.ts",
@@ -1590,52 +1588,6 @@
         "--check"
       ],
       "fix": "edit native TypeScript test sources, then run node developers/tools/build-node-typescript.js --write"
-    },
-    {
-      "id": "native-typescript-lc-node",
-      "outputs": [
-        "quarantine/server-side/server-side/lc/node/modules/players.js"
-      ],
-      "inputs": [
-        "developers/tsconfig.lc-node.json",
-        "developers/tsconfig.node.json",
-        "developers/package.json",
-        "developers/package-lock.json",
-        "developers/tools/build-node-typescript.js",
-        "developers/tools/build-typescript.js",
-        "developers/audit/inventory.js",
-        "developers/tests/fixtures/generated.json",
-        "quarantine/server-side/server-side/lc/node/modules/players.ts"
-      ],
-      "check": [
-        "developers/tools/build-node-typescript.js",
-        "--check"
-      ],
-      "fix": "edit the archived Legend Clan server TypeScript source, then run node developers/tools/build-node-typescript.js --write"
-    },
-    {
-      "id": "native-typescript-lc-classic",
-      "outputs": [
-        "quarantine/server-side/server-side/lc/chrome/background.js",
-        "quarantine/server-side/server-side/lc/web/client.js"
-      ],
-      "inputs": [
-        "developers/tsconfig.lc-classic.json",
-        "developers/tsconfig.node.json",
-        "developers/package.json",
-        "developers/package-lock.json",
-        "developers/tools/build-node-typescript.js",
-        "developers/tools/build-typescript.js",
-        "developers/audit/inventory.js",
-        "developers/tests/fixtures/generated.json",
-        "quarantine/server-side/server-side/lc/chrome/background.ts",
-        "quarantine/server-side/server-side/lc/web/client.ts"
-      ],
-      "check": [
-        "developers/tools/build-node-typescript.js",
-        "--check"
-      ],
-      "fix": "edit the archived Legend Clan classic TypeScript sources, then run node developers/tools/build-node-typescript.js --write"
     },
     {
       "id": "native-typescript-redirect-regions",

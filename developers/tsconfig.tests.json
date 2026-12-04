@@ -170,7 +170,6 @@
     "tests/mbtabtrace.ts",
     "tests/mbtwin.ts",
     "tests/mergetimer.ts",
-    "tests/lcarchive.ts",
     "tests/profiles.ts",
     "tests/settings.ts",
     "tests/spectcoords.ts",

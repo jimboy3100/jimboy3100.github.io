@@ -10,8 +10,6 @@
  *   jelly.js       diff-jelly.json       PERF-JELLY packed jelly point storage (0e2bc9166)
  *   cellparsers.js / fullmapfood.js diff-worldwalk.json DUP-03/NET-03 spect.js lmWorldUpdateEnd ends and
  *                  Spect.updateCells worlds (the parent of the commit that removed lmWorldUpdateEnd)
- *   lcarchive.js   diff-lcarchive.json  #114 AG archived Legend Clan players.js, chrome/background.js, web/client.js
- *                  (the Git blobs of the JavaScript before their TypeScript sources)
  * A fixture records what the old code did; where a consolidation corrected a defect on purpose,
  * the test names the case and checks the corrected value instead. */
 'use strict';
@@ -521,125 +519,6 @@ function runSpectScene(g, sc, gen) {
     const after = world();
     return { ret: ret === true, threw, changed: after !== before, bad: (sp._lmBadUpdates || 0) - bad0, sha1: crypto.createHash('sha1').update(after).digest('hex').slice(0, 12) };
 }
-const lcNorm = (x) => JSON.parse(JSON.stringify(x));
-function lcRun(src, context) {
-    const ctx = vm.createContext(context);
-    vm.runInContext(src, ctx);
-    return ctx;
-}
-/* updated_at is always 2026-01-01 */
-class LcClock extends Date {
-    constructor() { super('2026-01-01T00:00:00Z'); }
-}
-function lcRegistry(src) {
-    const module = { exports: {} };
-    lcRun(src, { module, exports: module.exports, Date: LcClock });
-    return module.exports;
-}
-const LC_KEYS = ['a', 'b', 'constructor', 'toString', '0', '2', '10', '', 0, 1, -1, '\u00e9', '\u03b1'];
-const LC_DATA = [{}, { nickname: 'fixture', tag: 'demo' }, { updated_at: 'old', nested: { x: 1 } }, { n: null, a: [1, 2] }];
-const LC_SEQUENCES = [[1, 2, 1], ['x', 'y', 'x'], ['10', '2', '1'], ['constructor', 'toString', 'a']];
-/* each id with each record (list, the record as mutated, the export names), id sequences, the empty list */
-function lcPlayersObservations(src) {
-    const out = [];
-    for (const id of LC_KEYS)
-        for (const data of LC_DATA) {
-            const r = lcRegistry(src), d = JSON.parse(JSON.stringify(data));
-            r.update({ id, data: d });
-            out.push(lcNorm([r.list(), d, Object.keys(r)]));
-        }
-    for (const ids of LC_SEQUENCES) {
-        const r = lcRegistry(src), snap = [];
-        for (let i = 0; i < ids.length; i++) {
-            r.update({ id: ids[i], data: { n: i } });
-            snap.push(r.list());
-        }
-        out.push(lcNorm(snap));
-    }
-    out.push(lcNorm(lcRegistry(src).list()));
-    return out;
-}
-/* inputs the TypeScript registry rejects with a TypeError (the old one wrote or threw unpredictably) */
-function lcRejectedStates() {
-    return [{ id: '__proto__', data: {} }, { id: 'a', data: null }, { id: 'a', data: [] }, { id: {}, data: {} }, null];
-}
-function lcBackground(src, order, repeat) {
-    const hook = { install: null };
-    const queue = [], trace = [];
-    function PageStateMatcher(v) { this.value = v; trace.push(['matcher', v]); }
-    function ShowPageAction() { trace.push('action'); }
-    const chrome = {
-        runtime: { onInstalled: { addListener(fn) { trace.push('registered'); hook.install = fn; } } },
-        storage: { sync: { set(v, fn) { trace.push(['set', v]); queue.push(['storage', fn]); } } },
-        declarativeContent: {
-            PageStateMatcher, ShowPageAction,
-            onPageChanged: {
-                removeRules(ids, fn) { trace.push(['remove', ids]); queue.push(['remove', fn]); },
-                addRules(r) { trace.push(['rules', r]); }
-            }
-        }
-    };
-    lcRun(src, { chrome, console: { log: (...v) => trace.push(['log', ...v]) } });
-    for (let i = 0; i < repeat; i++) {
-        if (!hook.install)
-            throw Error('background page registered no onInstalled listener');
-        hook.install();
-        for (const name of order) {
-            const at = queue.findIndex(e => e[0] === name);
-            if (at < 0)
-                throw Error('no pending ' + name + ' callback');
-            queue.splice(at, 1)[0][1]();
-        }
-    }
-    return lcNorm(trace);
-}
-/* both callback orders (storage first, rule removal first), installed 0 to 3 times */
-function lcBackgroundObservations(src) {
-    const out = [];
-    for (const order of [['storage', 'remove'], ['remove', 'storage']])
-        for (const repeat of [0, 1, 2, 3])
-            out.push(lcBackground(src, order, repeat));
-    return out;
-}
-function lcClient(src, scenario) {
-    const trace = [], sockets = [];
-    class WS {
-        constructor(url) { trace.push(['new', url]); sockets.push(this); }
-        send(data) { trace.push(['send', data]); }
-    }
-    const ctx = lcRun(src, { WebSocket: WS, console: { log: (...v) => trace.push(['log', ...v]) } });
-    const c = ctx.client;
-    const connect = (label) => c.connect(function () { trace.push([label, 'open', this === c, c.isOpen]); }, function () { trace.push([label, 'close', this === c, c.isOpen]); }, function (e) { trace.push([label, 'message', this === c, e.data]); });
-    const err = (fn) => { try {
-        fn();
-    }
-    catch (e) {
-        trace.push(['error', e.name]);
-    } };
-    scenario({ c, sockets, connect, err });
-    return lcNorm([trace, c.isOpen, c.server, Object.keys(c), ctx.ws === null]);
-}
-const LC_CLIENT_SCENES = [
-    ({ c, err }) => err(() => c.send('before')),
-    ({ c, err }) => err(() => c.onOpen()),
-    ({ c, err }) => err(() => c.onClose()),
-    ({ c, err }) => err(() => c.onMessage({ data: 'x' })),
-    ({ connect }) => connect('a'),
-    ({ connect, sockets }) => { connect('a'); sockets[0].onopen(); sockets[0].onmessage({ data: 'x' }); sockets[0].onclose(); },
-    ({ connect, sockets, c }) => { connect('a'); sockets[0].onopen(); connect('b'); sockets[0].onclose(); sockets[1].onopen(); c.send({ n: 1 }); },
-    ({ connect, c }) => { c.server = 'ws://fixture.invalid/'; connect('a'); c.send(undefined); },
-    ({ connect, sockets }) => { connect('a'); sockets[0].onclose(); sockets[0].onopen(); },
-    ({ connect, c, err }) => { connect('a'); const circular = {}; circular.ref = circular; err(() => c.send(circular)); }
-];
-const LC_SEND_DATA = [null, undefined, false, true, 0, 42, '', 'hello', [], [1, 2], {}, { x: '\u03b1' }];
-/* calls before connect, socket events (stale ones included), reconnects, a server change and payloads */
-function lcClientObservations(src) {
-    const out = LC_CLIENT_SCENES.map(s => lcClient(src, s));
-    for (const data of LC_SEND_DATA)
-        out.push(lcClient(src, ({ connect, c }) => { connect('a'); c.send(data); }));
-    return out;
-}
 const api = { block, method, fixture, ringScenes, runRingScene, sendSteps, runSendSteps, skinIds, runSkinKinds, runJellyFrames,
-    worldWalk, wuBody, walkCorpus, walkEnd, walkDigest, spectWorldEnv, spectScenes, runSpectScene,
-    lcRegistry, lcPlayersObservations, lcRejectedStates, lcBackgroundObservations, lcClientObservations };
+    worldWalk, wuBody, walkCorpus, walkEnd, walkDigest, spectWorldEnv, spectScenes, runSpectScene };
 module.exports = api;

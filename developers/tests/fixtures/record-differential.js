@@ -7,7 +7,6 @@ const cp = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
-const crypto = require("crypto");
 const lib = require("../lib/differential");
 const sp = require("../lib/source-paths");
 const B = require("../bench-dense");
@@ -79,29 +78,6 @@ const write = (name, obj) => fs.writeFileSync(path.join(OUT, name), JSON.stringi
     write('diff-skinkinds.json', {
         about: 'DUP-06 (dd11c2e1c): classify / idUrl of the removed engine stand-in (runtime-globals.js _lmSkinRes stub) and of the skin resolver of that time, recorded from git show dd11c2e1c^. The resolver of that time named vanilla files LMexpress/skins/vanilla/ on the mirror (fixed later: the mirror has vanillaskins/), so vanilla URLs are compared by file name.',
         ids: ids, stub: stubOut, resolver: resOut
-    });
-}
-/* ---------- F. archived Legend Clan sources (#114 AG): the JavaScript before the TypeScript sources ---------- */
-{
-    const blob = (hash) => {
-        const b = cp.execFileSync('git', ['-C', ROOT, 'cat-file', 'blob', hash], { maxBuffer: 1 << 20 });
-        const got = crypto.createHash('sha1').update('blob ' + b.length + '\0').update(b).digest('hex');
-        if (got !== hash)
-            throw Error('unexpected Git blob ' + got + ' for ' + hash);
-        return b.toString('utf8');
-    };
-    const blobs = {
-        'quarantine/server-side/server-side/lc/node/modules/players.js': '865351b56dd2aaa716d7cc032e245f94d24580f7',
-        'quarantine/server-side/server-side/lc/chrome/background.js': '24150767af0430c26c4632e03c53ceedde356516',
-        'quarantine/server-side/server-side/lc/web/client.js': 'b4d91e88a32d6a854052e23858c9fea5835bcbe6'
-    };
-    const [players, background, client] = Object.values(blobs).map(blob);
-    write('diff-lcarchive.json', {
-        about: '#114 AG: observations of the archived Legend Clan JavaScript before its TypeScript sources (the Git blobs below), with the synthetic stand-ins of lib/differential.js: players = lcPlayersObservations (each id with each record, id sequences, the empty list; updated_at fixed to 2026-01-01), background = lcBackgroundObservations (both callback orders, installed 0 to 3 times), client = lcClientObservations (calls before connect, socket events, reconnects, a server change, payloads). JSON-normalised values.',
-        blobs: blobs,
-        players: lib.lcPlayersObservations(players),
-        background: lib.lcBackgroundObservations(background),
-        client: lib.lcClientObservations(client)
     });
 }
 /* ---------- E. jelly perimeters with point objects (0e2bc9166, before the packed point storage) ---------- */

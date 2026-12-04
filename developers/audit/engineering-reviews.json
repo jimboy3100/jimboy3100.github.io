@@ -314,38 +314,6 @@
       "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
     },
     {
-      "path": "quarantine/server-side/server-side/lc/chrome/app.js",
-      "blob": "8eecaa114874353405ccb30c198a61a937aedad1",
-      "kind": "historical",
-      "owner": "server-side",
-      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
-      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
-    },
-    {
-      "path": "quarantine/server-side/server-side/lc/chrome/contentScript.js",
-      "blob": "f1a3b09b56024feaa636b35f5bb2ca582b090673",
-      "kind": "historical",
-      "owner": "server-side",
-      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
-      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
-    },
-    {
-      "path": "quarantine/server-side/server-side/lc/node/server.js",
-      "blob": "9006b62090de591f11e61d2baaf75d4377617976",
-      "kind": "historical",
-      "owner": "server-side",
-      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
-      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
-    },
-    {
-      "path": "quarantine/server-side/server-side/lc/web/app.js",
-      "blob": "6a6f23f54bf0ee76a5560ee3af5b9772dea42c1f",
-      "kind": "historical",
-      "owner": "server-side",
-      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
-      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
-    },
-    {
       "path": "quarantine/server-side/server-side/lm-server/server.js",
       "blob": "17921f875c873affea5128e5a9f0e80e42c825e2",
       "kind": "external-compatibility",

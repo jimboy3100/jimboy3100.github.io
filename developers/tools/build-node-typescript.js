@@ -112,7 +112,7 @@ const PROJECTS = Object.freeze([
             'packets.ts', 'renderbatch.ts', 'sendbounds.ts', 'shortcutrows.ts',
             'skinresolver.ts',
             'dyinglightdirector.ts', 'ghostbench.ts', 'phoneextras.ts',
-            'loader-contract.ts', 'mbswap.ts', 'mbtabtrace.ts', 'mbtwin.ts', 'mergetimer.ts', 'lcarchive.ts', 'profiles.ts', 'settings.ts', 'spectcoords.ts',
+            'loader-contract.ts', 'mbswap.ts', 'mbtabtrace.ts', 'mbtwin.ts', 'mergetimer.ts', 'profiles.ts', 'settings.ts', 'spectcoords.ts',
             'extension.ts', 'fullmapfood.ts', 'fullmaplifecycle.ts', 'replaystudio.ts', 'shopentry.ts',
             'bots.ts', 'mbdeath.ts', 'reconnect.ts', 'overlayfx.ts', 'pixiscene.ts', 'pixibackend.ts', 'ingamespect.ts',
             'lib/bench-client.ts', 'lib/differential.ts', 'lib/fakedom.ts',
@@ -129,32 +129,6 @@ const PROJECTS = Object.freeze([
             'lib/test-entrypoints.ts'
         ]),
         extraTracked: Object.freeze(['tsconfig.tests.json'])
-    },
-    {
-        /* The archived Legend Clan server's player registry (quarantine/server-side/server-side/lc/node). */
-        owner: 'native-typescript-lc-node',
-        config: path.join(DEV, 'tsconfig.lc-node.json'),
-        baseDir: path.join(ROOT, 'quarantine/server-side/server-side/lc/node'),
-        cacheDir: path.join(DEV, 'node_modules/.cache/lm-lc-node-emit'),
-        outPrefix: 'quarantine/server-side/server-side/lc/node/',
-        lib: Object.freeze(['lib.es2020.d.ts']),
-        types: Object.freeze(['node']),
-        sources: Object.freeze(['modules/players.ts']),
-        extraTracked: Object.freeze(['tsconfig.lc-node.json'])
-    },
-    {
-        /* Archived Legend Clan classic scripts (Manifest V2 extension background page, web client); isolated from the
-           live extension and engine globals: DOM and ES2020 only, no Node types. */
-        owner: 'native-typescript-lc-classic',
-        config: path.join(DEV, 'tsconfig.lc-classic.json'),
-        baseDir: path.join(ROOT, 'quarantine/server-side/server-side/lc'),
-        cacheDir: path.join(DEV, 'node_modules/.cache/lm-lc-classic-emit'),
-        outPrefix: 'quarantine/server-side/server-side/lc/',
-        lib: Object.freeze(['lib.es2020.d.ts', 'lib.dom.d.ts']),
-        types: Object.freeze([]),
-        sources: Object.freeze(['chrome/background.ts', 'web/client.ts']),
-        extraTracked: Object.freeze(['tsconfig.lc-classic.json']),
-        classicScripts: true
     }
 ]);
 const SOURCES = PROJECTS[0].sources;
@@ -297,8 +271,6 @@ function buildProject(ts, proj) {
         }
         if (!sf.isDeclarationFile && !proj.sources.includes(slash(path.relative(proj.baseDir, sf.fileName))))
             throw new Error('Unexpected non-declaration compiler input: ' + sf.fileName);
-        if (proj.classicScripts && !sf.isDeclarationFile && ts.isExternalModule(sf))
-            throw new Error('Classic script source must not be a module: ' + sf.fileName);
     }
     const products = new Map();
     const emitted = program.emit(undefined, (name, code, bom, _onError, sourceFiles) => {

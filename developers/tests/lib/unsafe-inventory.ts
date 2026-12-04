@@ -1,13 +1,13 @@
 /* Scan scope, baseline schema and native counting of the unsafe-type guard (developers/tests/unsafetypes.ts).
  * Pure helpers: the compiler is passed in, nothing scanned is evaluated, no file is written. The scope is
- * the explicit "files" of the seven compiler configs, the two separately built native templates, the
+ * the explicit "files" of the five compiler configs, the two separately built native templates, the
  * separately compiled loader sources and the declaration inventory: a missing one is reported, never
  * skipped, and a native source outside them is scanned and reported (scope, not ownership approval). */
 'use strict';
 import path = require('node:path');
 import tsApi = require('typescript');
 
-const CONFIGS = ['tsconfig.check.json', 'tsconfig.probes.json', 'tsconfig.node.json', 'tsconfig.bots.json', 'tsconfig.tests.json', 'tsconfig.lc-node.json', 'tsconfig.lc-classic.json'] as const;
+const CONFIGS = ['tsconfig.check.json', 'tsconfig.probes.json', 'tsconfig.node.json', 'tsconfig.bots.json', 'tsconfig.tests.json'] as const;
 const TEMPLATES = ['developers/i18n/extension-runtime.ts', 'developers/skins/registry-runtime.ts'] as const;
 const TS = /\.(?:[cm]?ts|tsx)$/i;
 const DECL = /\.d\.[cm]?ts$/i;

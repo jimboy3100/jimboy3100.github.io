@@ -40,7 +40,7 @@ const args = new Set(process.argv.slice(2));
 const t0 = Date.now();
 const rel = (p: string): string => path.relative(ROOT, p).split(path.sep).join('/');
 
-/* the files: the explicit roots of the seven configs, the templates, loader sources and declarations */
+/* the files: the explicit roots of the five configs, the templates, loader sources and declarations */
 const snapshot = (require('../audit/inventory.js') as InventoryApi).inventory(ROOT, { sizes: false });
 const plan = planUnsafeScan(CONFIGS.map((name) => ({
     name, data: JSON.parse(fs.readFileSync(path.join(DEV, name), 'utf8')) as unknown

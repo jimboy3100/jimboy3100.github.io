@@ -1,8 +1,0 @@
-{
-  "name": "legend-mod-lc-server",
-  "version": "1.0.0",
-  "private": true,
-  "dependencies": {
-    "ws": "6.2.7"
-  }
-}
