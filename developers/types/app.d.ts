@@ -192,6 +192,8 @@ interface LmApplication {
      * defaultmapsettings, which goes through lmSettingsCommit) */
     saveSettings(option: unknown, name: string): void | false;
     _lmSettingsReadBlocked?: boolean;
+    /* the settings export attempts so far (exportSettings; settings-ui.js completes only its click's one) */
+    _lmExportGen?: number;
     /* the storage-full warning of a key other than 'ogarioSettings' was shown (once a session) */
     _lmStorageFullShown?: boolean;
     /* a setting by its id (a script may pass any value: a known setting takes only one that fits) */

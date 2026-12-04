@@ -3309,7 +3309,7 @@
                     if (!saved && !_lmSettingsUnsaved) {
                         try {
                             if (window.toastr)
-                                toastr.warning(lmT('modules.smalltools.storageFull'));
+                                toastr.warning(lmT(this._lmSettingsReadBlocked ? 'game1.storage.settingsPaused' : 'modules.smalltools.storageFull'));
                         }
                         catch (eW) { }
                     }
@@ -3347,15 +3347,24 @@
         exportSettings() {
             // Never leave an older or incomplete export available after a failed attempt.
             $('#export-settings').val('');
+            /* the attempts counted: the Legend Mod part (settings-ui.js, after this click handler)
+             * completes and copies only the text of its own click's attempt */
+            this._lmExportGen = (this._lmExportGen || 0) + 1;
+            /* a selected part whose stored copy could not be read at load (its saving paused) */
+            var unavailable = false;
             try {
                 var wantProfiles = $('#export-ogarioPlayerProfiles').prop('checked');
                 var wantSettings = $('#export-ogarioSettings').prop('checked');
                 var wantTheme = $('#export-ogarioThemeSettings').prop('checked');
-                if ((wantProfiles && this._lmProfileWriteBlocked) || (wantSettings && this._lmSettingsReadBlocked) || (wantTheme && Settings._lmThemeReadBlocked))
+                if ((wantProfiles && this._lmProfileWriteBlocked) || (wantSettings && this._lmSettingsReadBlocked) || (wantTheme && Settings._lmThemeReadBlocked)) {
+                    unavailable = true;
                     throw new Error('Selected configuration unavailable');
+                }
                 var hs = window.legendmod6;
-                if (hs && (($('#export-ogarioHotkeys').prop('checked') && hs._lmHotkeysReadBlocked) || ($('#export-ogarioCommands').prop('checked') && hs._lmCommandsReadBlocked)))
+                if (hs && (($('#export-ogarioHotkeys').prop('checked') && hs._lmHotkeysReadBlocked) || ($('#export-ogarioCommands').prop('checked') && hs._lmCommandsReadBlocked))) {
+                    unavailable = true;
                     throw new Error('Selected input configuration unavailable');
+                }
                 var hidden = [];
                 if (wantProfiles) {
                     var rawHidden = window.localStorage.getItem('ogarioPlayerProfilesExtra');
@@ -3407,7 +3416,7 @@
                 console.warn('[LM] Settings export incomplete; no export produced.');
                 try {
                     if (window.toastr)
-                        toastr.warning(lmT('modules.smalltools.storageFull'));
+                        toastr.warning(lmT(unavailable ? 'game1.export.unavailable' : 'game1.export.failed'), '', { timeOut: 15000, extendedTimeOut: 5000 });
                 }
                 catch (eW) { }
             }

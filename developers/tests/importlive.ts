@@ -852,5 +852,91 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         blocked.latched === 0 && thrown.failed.join() === 'lmSkinCollections' && thrown.latched === 1, { okRun, blocked, thrown });
 }
 
+/* #80 BE8.3: the export's own failure messages; the Legend Mod part completes only its click's attempt */
+{
+    const expSrc = extractMethod(appCoreSrc, 'exportSettings');
+    const toasts: string[] = [], fields: Record<string, string> = {}, checked: Record<string, boolean> = {}, st: Record<string, string> = {};
+    interface ExpCtx extends vm.Context { app: { exportSettings(): void; _lmExportGen?: number; _lmSettingsReadBlocked?: boolean } }
+    const c = {
+        console: { warn() { } }, JSON, Object, Math, lmT: (k: string) => k, toastr: { warning: (t: string) => toasts.push(t) },
+        $: (sel: string) => ({
+            val(v?: string) { if (v === undefined) return fields[sel]; fields[sel] = v; return this; },
+            prop: () => !!checked[sel.replace('#export-', '')]
+        }),
+        window: { toastr: true, legendmod6: {}, localStorage: { getItem: (k: string) => (k in st ? st[k] : null) } },
+        Settings: {}, defaultSettings: { bgColor: '#000000' }, defaultmapsettings: { showGrid: true }, chatCommand: {}, hotkeys: {}, hotkeysCommand: {},
+        profiles: [{ nick: 'p0' }], lmExportExtras: () => ({})
+    } as unknown as ExpCtx;
+    vm.createContext(c);
+    vm.runInContext('this.app = { ' + expSrc + ' };', c);
+    const run = (parts: string[]) => {
+        Object.keys(checked).forEach((k) => { delete checked[k]; });
+        parts.forEach((k) => { checked[k] = true; });
+        fields['#export-settings'] = 'older export'; fields['#import-settings'] = 'pending import';
+        toasts.length = 0;
+        c.app.exportSettings();
+        return { out: fields['#export-settings'], imp: fields['#import-settings'], toasts: toasts.slice(), gen: c.app._lmExportGen };
+    };
+    const healthy = run(['ogarioSettings']);
+    c.app._lmSettingsReadBlocked = true;
+    const latched = run(['ogarioSettings']);
+    const otherPart = run(['ogarioCommands']);
+    c.app._lmSettingsReadBlocked = false;
+    st.ogarioPlayerProfilesExtra = '{"not":"a list"}';
+    const damaged = run(['ogarioPlayerProfiles']);
+    check('#80 BE8.3: export: an unreadable selected part and a damaged record get their own message, no output, the import text kept; each attempt counted',
+        expSrc.length > 0 && JSON.parse(healthy.out).ogarioSettings.showGrid === true && healthy.imp === '' && !healthy.toasts.length && healthy.gen === 1 &&
+        latched.out === '' && latched.imp === 'pending import' && latched.toasts.join() === 'game1.export.unavailable' && latched.gen === 2 &&
+        !!JSON.parse(otherPart.out).ogarioCommands && !otherPart.toasts.length &&
+        damaged.out === '' && damaged.imp === 'pending import' && damaged.toasts.join() === 'game1.export.failed' && damaged.gen === 4,
+        { healthy, latched, otherPart, damaged });
+}
+{
+    const clicks: Array<() => void> = [], timers: Array<() => void> = [], copied: string[] = [], warned: string[] = [];
+    const field = { value: '' };
+    let legendFails = false;
+    interface UiCtx extends vm.Context { LegendSettingsfirst(): void; application: { _lmExportGen?: number } }
+    const q = (sel: unknown): Record<string, unknown> => {
+        const o: Record<string, unknown> = {};
+        ['before', 'next', 'css', 'insertAfter', 'insertBefore', 'on', 'attr', 'clone', 'hide', 'val', 'trigger'].forEach((m) => { o[m] = () => o; });
+        o.click = (fn?: () => void) => { if (fn && sel === '#export-settings-btn') clicks.push(fn); return o; };
+        if (sel === '#export-settings') o.val = () => field.value;
+        return o;
+    };
+    const c = {
+        console: { warn() { } }, JSON, Object, String, Array, setTimeout: (f: () => void) => { timers.push(f); return timers.length; },
+        $: q, Switchery: function () { return { isChecked: () => true }; },
+        document: { getElementById: (id: string) => (id === 'export-settings' ? field : {}), querySelector: () => ({}) },
+        toastr: { warning: (t: string) => warned.push(t), success() { } },
+        copy: (t: string) => { copied.push(t); return true; },
+        parseLegendJSONAPI: (o: Record<string, unknown>) => { if (legendFails) throw new Error('read'); o.legendSettings = { note1: 'n' }; },
+        application: {}
+    } as unknown as UiCtx;
+    c.window = c;
+    vm.createContext(c);
+    vm.runInContext(settingsUiSrc, c);
+    c.LegendSettingsfirst();
+    /* the core's delegated handler runs after the button's own one */
+    const click = (text: string, counted: boolean) => {
+        clicks.forEach((f) => f());
+        if (counted) c.application._lmExportGen = (c.application._lmExportGen || 0) + 1;
+        field.value = text;
+    };
+    click('{"n":1}', true); click('{"n":2}', true);
+    timers.splice(0).forEach((f) => f());
+    const twoClicks = copied.length === 1 && JSON.parse(copied[0]).n === 2 && !!JSON.parse(copied[0]).legendSettings && field.value === copied[0];
+    copied.length = 0;
+    delete c.application._lmExportGen;
+    click('{"n":3}', false);
+    timers.splice(0).forEach((f) => f());
+    const uncounted = copied.length === 1 && JSON.parse(copied[0]).n === 3;
+    copied.length = 0; legendFails = true;
+    click('{"n":4}', false);
+    timers.splice(0).forEach((f) => f());
+    check('#80 BE8.3: Legend Mod export part: two quick clicks complete and copy the last export once; a core without the count as before; its failure has the export message',
+        clicks.length === 1 && twoClicks && uncounted && copied.length === 0 && field.value === '' && warned.join() === 'game1.export.failed',
+        { twoClicks, uncounted, copied, warned, field: field.value });
+}
+
 console.log(fail ? fail + ' failed' : 'all import checks passed');
 process.exit(fail ? 1 : 0);

@@ -491,7 +491,7 @@
                     if (!_lmThemeUnsaved) {
                         try {
                             if (window.toastr)
-                                toastr.warning(lmT('modules.smalltools.storageFull'));
+                                toastr.warning(lmT(Settings._lmThemeReadBlocked ? 'game1.storage.themePaused' : 'modules.smalltools.storageFull'));
                         }
                         catch (eW) { }
                     }

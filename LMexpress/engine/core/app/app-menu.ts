@@ -1035,7 +1035,7 @@
             if (this._lmProfileWriteBlocked) return;
             this._lmProfileWriteBlocked = true;
             console.warn('[LM] Profile persistence paused; reload to retry.');
-            try { if (window.toastr) toastr.warning(lmT('modules.smalltools.storageFull')); } catch (e) { }
+            try { if (window.toastr) toastr.warning(lmT('game1.storage.profilesPaused')); } catch (e) { }
         },
         /* Once, at the first load after the update: the skin links of the old Skin collections
          * window become player profiles (lmMergeSkinCollections; the selected profiles are not

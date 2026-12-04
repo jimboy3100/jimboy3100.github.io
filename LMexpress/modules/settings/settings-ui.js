@@ -40,8 +40,14 @@
         }
         LegendSettingsfirstAPI(window.LegendJSON, window.switcheryLegendSwitch);
         $('#export-settings-btn').click(function () {
-            /* ogario's export handler runs on document after this click, rewriting the textarea without API keys */
+            /* ogario's export handler runs on document after this click, rewriting the textarea without API keys.
+             * It counts its attempts (application._lmExportGen): only this click's attempt is completed
+             * and copied, not the text of an earlier or a later click (a core without the count: as before) */
+            var gen = exportGen();
             setTimeout(function () {
+                var now = exportGen();
+                if (now !== null && now !== (gen || 0) + 1)
+                    return;
                 if (!LegendSettingsfirstAPI(window.LegendJSON, window.switcheryLegendSwitch))
                     return;
                 if (typeof window.copy === 'function' && window.copy($('#export-settings').val()) && window.toastr) {
@@ -128,6 +134,11 @@
             return window.switcheryLegendSwitch, window.switcheryLegendSwitch2;
         });
     }
+    /* the core export's attempt count, null when the core does not count them */
+    function exportGen() {
+        var app = window.application;
+        return app && typeof app._lmExportGen === 'number' ? app._lmExportGen : null;
+    }
     /* the settings JSON (JSON.parse result) a Switchery instance */
     function LegendSettingsfirstAPI(LegendJSON, switcheryLegendSwitch) {
         var field = document.getElementById('export-settings');
@@ -151,7 +162,7 @@
             field.value = '';
             console.warn('[LM] Settings export incomplete; no export produced.');
             if (window.toastr)
-                toastr.warning(xT('lmx.ex.pressExportFirst'));
+                toastr.warning(xT('game1.export.failed'), '', { timeOut: 15000, extendedTimeOut: 5000 });
             return;
         }
         return LegendJSON;

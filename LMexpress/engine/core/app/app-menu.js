@@ -1379,7 +1379,7 @@
             console.warn('[LM] Profile persistence paused; reload to retry.');
             try {
                 if (window.toastr)
-                    toastr.warning(lmT('modules.smalltools.storageFull'));
+                    toastr.warning(lmT('game1.storage.profilesPaused'));
             }
             catch (e) { }
         },

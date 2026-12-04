@@ -253,7 +253,8 @@
             var saved = this._lmCommitBindings();
             try { this.saveCommands(); } catch (eCmd) { saved = false; }
             if (!saved) {
-                if (window.toastr && (!this._lmSaveFailed || !(this._lmHotkeysReadBlocked || this._lmCommandsReadBlocked))) toastr.error(lmT('modules.smalltools.storageFull'));
+                var readBlocked = this._lmHotkeysReadBlocked || this._lmCommandsReadBlocked;
+                if (window.toastr && (!this._lmSaveFailed || !readBlocked)) toastr.error(lmT(readBlocked ? 'game1.storage.hotkeysPaused' : 'modules.smalltools.storageFull'));
                 return false;
             }
             /* the gamepad buttons bound in this window (LMexpress/engine/gamepad.js keeps them), only after a
