@@ -419,5 +419,7 @@ texture-upload layer, limits and compile errors; then this measurement again (pl
 Canvas2D baseline for B6: the Canvas2D column is direct Canvas2D (`?renderer=canvas`) in the same
 runs. B6's CanvasRenderer passes when `pixi-canvas` p95 <= 1.10x direct Canvas2D on these scenes;
 compare both in one run (`--backends canvas,pixi-canvas`, same adapter and view), not against the
-numbers above, which a busy machine made noisy (Intel's Canvas2D rows above all). PixiJS WebGL2 was
+numbers above, which a busy machine made noisy (Intel's Canvas2D rows above all). The plan's pass
+condition is with WebGL off in Chrome (`--disable-webgl`); these runs had WebGL available, and the
+bench has no switch for that Chrome flag yet, so B6 adds one before it measures. PixiJS WebGL2 was
 0.03-1.21x direct Canvas2D's p95 here (0.34-0.92x on NVIDIA).
