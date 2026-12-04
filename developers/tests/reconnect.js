@@ -20,6 +20,7 @@ const util = require("util");
 const sourcePaths = require("./lib/source-paths");
 const hostHelpers = require("./lib/host-helpers");
 const differential = require("./lib/differential");
+const inlineFixture = require("./lib/inline-fixture");
 const _lmReadSource = sourcePaths.readSource;
 /* the protocol adapters (#80 A6, engine/core/protocols/): LM.onOpen / onMessage / _clearKeepalives call them
  * through window; each stubbed scope below runs them once, so its window has them */
@@ -2270,19 +2271,24 @@ pending.push((async () => {
 })();
 /* Load L7 on both pages: the Google sign-in setup (gapiAsyncInit) of our own sites runs on DOMContentLoaded
  * (at once when the page is past 'loading'), not on window load: a stalled third-party script held load and
- * L1's 10 s check then told a returning Google player that Google sign-in is blocked. */
+ * L1's 10 s check then told a returning Google player that Google sign-in is blocked. The setup is the
+ * generated lm-startup-google-sdk region of each page (modules/boot/inline/google-sdk.ts), run as served. */
 (() => {
     const res = ['play.html', 'LMexpress/LMexpress.html'].map((p) => {
         const html = fs.readFileSync(path.join(root, p), 'utf8');
-        const m = /<script>\s*(\(function \(\) \{\s*if \(\/\(\^\|\\\.\)\(legendmod[\s\S]*?\}\)\(\);)\s*<\/script>/.exec(html);
-        if (!m)
-            return p + ': block not found';
+        let code;
+        try {
+            code = inlineFixture.requiredInline(inlineFixture.readInlineFixtures(root, p, html), 'lm-startup-google-sdk').code;
+        }
+        catch (e) {
+            return p + ': ' + e.message;
+        }
         const run = (readyState) => {
             const r = { inits: 0, doc: [], win: [] };
             const win = { gapiAsyncInit: () => { r.inits++; }, addEventListener: (ev) => r.win.push(ev) };
             const doc = { readyState, addEventListener: (ev, fn) => { r.doc.push(ev); if (ev === 'DOMContentLoaded')
                     fn(); }, createElement: () => ({}), head: { appendChild() { } } };
-            new Function('window', 'document', 'location', m[1])(win, doc, { hostname: 'www.legendmod.ml' });
+            new Function('window', 'document', 'location', code)(win, doc, { hostname: 'www.legendmod.ml' });
             return r;
         };
         const a = run('loading'), b = run('interactive');
