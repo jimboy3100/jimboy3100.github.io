@@ -41,11 +41,13 @@ const saNoR = dec('08 01 12 13 08 42 92 04 0e 0a 0c 0a 0a 0d 00 00 80 3f 15 00 0
 ok(saNoR.radius === 0 && !hasOwn(saNoR, 'radius'), 'safe area: a missing radius reads 0 but is not own');
 // the real case 66 of unpackageMessage (packet-dispatcher.js)
 const pdSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n');
-const c66a = pdSrc.indexOf('                case 66:\n                    /* Battle Royale current safe area'), c66b = pdSrc.indexOf('                case 68:\n                    // Battle Royale arena phase', c66a);
+/* #80 C4: case 66 / 68 call their handler methods; a handler as an expression (the method of the real file) */
+const pdMethod = (name) => { const a = pdSrc.indexOf('        ' + name + '('), b = pdSrc.indexOf('\n        }', a); return a < 0 || b < 0 ? 'undefined' : '({' + pdSrc.slice(a, b + 10) + '}).' + name; };
+const c66a = pdSrc.indexOf('                case 66:\n                    this._lmProtoSafeArea('), c66b = pdSrc.indexOf('                case 68:\n', c66a);
 ok(c66a > 0 && c66b > c66a, 'case 66 of unpackageMessage found');
 const run66 = (hexStr) => {
     const lmx = { _connectSeq: 1 };
-    vm.runInNewContext('(function (r) { switch (66) {\n' + pdSrc.slice(c66a, c66b) + '} }).call(LMX, R)', { LMX: lmx, R: { uncompressedData: dec(hexStr) }, Number, Object, performance, console });
+    vm.runInNewContext('LMX._lmProtoSafeArea = ' + pdMethod('_lmProtoSafeArea') + '; (function (r) { switch (66) {\n' + pdSrc.slice(c66a, c66b) + '} }).call(LMX, R)', { LMX: lmx, R: { uncompressedData: dec(hexStr) }, Number, Object, performance, console });
     return lmx._lmNativeSafeArea;
 };
 const kept = run66('08 01 12 18 08 42 92 04 13 0a 11 0a 0a 0d 00 00 00 00 15 00 00 00 c0 15 00 00 40 40');
@@ -68,7 +70,7 @@ ok(ph && ph.phaseId === 2 && ph.timeToNext === 30 && ph.nextSafeArea && near(ph.
 // (Phase_id_enum.shrink of the original client) in Battle Royale only; hidden otherwise
 const vcSrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'ui', 'visual-config.js'), 'utf8').replace(/\r\n/g, '\n');
 const vla = vcSrc.indexOf('    var BR_PHASE_SHRINK = 5;'), vlb = vcSrc.indexOf('\n    });', vla);
-const c68a = pdSrc.indexOf('                case 68:\n                    // Battle Royale arena phase'), c68b = pdSrc.indexOf('                    break;', c68a);
+const c68a = pdSrc.indexOf('                case 68:\n                    this._lmProtoArenaPhase('), c68b = pdSrc.indexOf('                    break;', c68a);
 ok(vla > 0 && vlb > vla && c68a > 0 && c68b > c68a, 'phase banner listener and case 68 found');
 class FakeCustomEvent {
     constructor(type, o) {
@@ -91,7 +93,7 @@ const bctx = {
 };
 vm.createContext(bctx);
 vm.runInContext(vcSrc.slice(vla, vlb + 8), bctx);
-const run68 = (hexStr, self) => vm.runInContext('(function (r) { switch (68) {\n' + pdSrc.slice(c68a, c68b) + '} }).call(SELF, R)', Object.assign(bctx, { LM: bwin.legendmod, SELF: self || bwin.legendmod, R: { uncompressedData: dec(hexStr) } }));
+const run68 = (hexStr, self) => vm.runInContext('SELF._lmProtoArenaPhase = ' + pdMethod('_lmProtoArenaPhase') + '; (function (r) { switch (68) {\n' + pdSrc.slice(c68a, c68b) + '} }).call(SELF, R)', Object.assign(bctx, { LM: bwin.legendmod, SELF: self || bwin.legendmod, R: { uncompressedData: dec(hexStr) } }));
 // phase 5 = 08 44 a2 04 02 08 05 ; phase 4 = ... 08 04 ; phase without id = a2 04 00
 run68('08 01 12 07 08 44 a2 04 02 08 05');
 ok(bannerEl.style.display === 'flex' && bannerEl.innerHTML.indexOf('lmx.ui.brShrinking') > 0, 'phase 5 (shrink) in Battle Royale: shrinking banner');

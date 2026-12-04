@@ -105,6 +105,10 @@ interface LmConnection {
     _lmProtoActionCounters(u: LmProtoFields | null | undefined): void;
     _lmProtoRewardLink(rlr: LmProtoFields | null | undefined): void;
     _lmProtoAdRewardToken(vatr: LmProtoFields | null | undefined): void;
+    _lmProtoSoftPurchase(sp: LmProtoFields | null | undefined): void;
+    _lmProtoSkinCreate(skinResp: LmProtoFields | null | undefined): void;
+    _lmProtoSafeArea(saMsg: LmProtoFields | null | undefined): void;
+    _lmProtoArenaPhase(brp: LmProtoFields | null | undefined): void;
     /* Fields only the dispatcher writes, each with the connection (_connectSeq || 0) it belongs to.
      * the last whole leaderboard (opcode 53 / 54): spectator/spect-controller.js _lmFullMapCrowdCheck */
     _lmLbSeq?: ConnectionGeneration | 0;

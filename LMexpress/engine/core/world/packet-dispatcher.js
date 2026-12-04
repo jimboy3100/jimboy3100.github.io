@@ -3273,139 +3273,7 @@
                     }
                     break;
                 case 71:
-                    // Soft purchase response (DNA/coin purchase)
-                    try {
-                        var sp = r.uncompressedData
-                            .softPurchaseResponseField;
-                        if (!sp) {
-                            console.warn("[LM] Opcode 71 contained no softPurchaseResponseField.");
-                            break;
-                        }
-                        /*
-                         * Do not convert a missing result into zero.
-                         *
-                         * Result zero may be a legitimate protocol value,
-                         * but an absent result is not a successful purchase.
-                         */
-                        /* protobufjs puts the proto3 default (0) on the prototype,
-                         * so only an own property is a real result. */
-                        var hasSoftPurchaseResult = Object.prototype.hasOwnProperty.call(sp, 'result') &&
-                            sp.result !==
-                                undefined &&
-                            sp.result !==
-                                null;
-                        var spResult = hasSoftPurchaseResult
-                            ? Number(sp.result)
-                            : NaN;
-                        var spId = String(sp.purchaseId ||
-                            "").trim();
-                        console.log("[LM] Soft Purchase Response:", {
-                            result: spResult,
-                            purchaseId: spId,
-                            productUpdates: sp.productUpdates ||
-                                []
-                        });
-                        if (!Number.isFinite(spResult)) {
-                            console.error("[LM] Soft-purchase response has no valid result code:", sp);
-                            toastr.error(_lmG2Tag('server') + lmT('game2.invalidPurchase'));
-                            break;
-                        }
-                        /*
-                         * Resolve only the request with the matching
-                         * purchaseId. An unrelated purchase response must
-                         * not trigger a skin-token upload or auto-equip.
-                         */
-                        var pendingPurchase = typeof window
-                            ._lmTakeSoftPurchase ===
-                            "function"
-                            ? window
-                                ._lmTakeSoftPurchase(spId)
-                            : null;
-                        if (sp.productUpdates &&
-                            sp.productUpdates
-                                .length) {
-                            this.updateProducts(sp.productUpdates);
-                        }
-                        /* Official enum: success = 1, insufficient_funds = 2,
-                         * preconditions_failed = 3; 0 is not a valid value. */
-                        var purchaseSucceeded = spResult === 1;
-                        if (purchaseSucceeded) {
-                            var handledSuccess = false;
-                            if (pendingPurchase &&
-                                pendingPurchase
-                                    .context &&
-                                typeof pendingPurchase
-                                    .context
-                                    .onSuccess ===
-                                    "function") {
-                                handledSuccess =
-                                    true;
-                                try {
-                                    pendingPurchase
-                                        .context
-                                        .onSuccess(sp, pendingPurchase);
-                                }
-                                catch (purchaseSuccessError) {
-                                    console.error("[LM] Soft-purchase success callback failed:", purchaseSuccessError);
-                                }
-                            }
-                            if (!handledSuccess) {
-                                toastr.success(_lmG2Tag('server') + lmT('game2.purchaseOk') + ' &#x2714; ' +
-                                    _lmG1e(spId.replace(/* server text: escaped */ /^com\.miniclip\.agar\.io\./i, "")));
-                            }
-                            try {
-                                this
-                                    .createSkinsHTML();
-                            }
-                            catch (e) { }
-                            if (window
-                                .refreshSkinGrid) {
-                                setTimeout(window
-                                    .refreshSkinGrid, 500);
-                            }
-                            if (window
-                                .refreshDealsTab) {
-                                setTimeout(window
-                                    .refreshDealsTab, 500);
-                            }
-                        }
-                        else {
-                            var handledFailure = false;
-                            if (pendingPurchase &&
-                                pendingPurchase
-                                    .context &&
-                                typeof pendingPurchase
-                                    .context
-                                    .onFailure ===
-                                    "function") {
-                                handledFailure =
-                                    true;
-                                try {
-                                    pendingPurchase
-                                        .context
-                                        .onFailure(spResult, sp, pendingPurchase);
-                                }
-                                catch (purchaseFailureError) {
-                                    console.error("[LM] Soft-purchase failure callback failed:", purchaseFailureError);
-                                }
-                            }
-                            if (!handledFailure) {
-                                if (spResult === 2) {
-                                    toastr.error(_lmG2Tag('server') + lmT('game2.purchaseNoFunds'));
-                                }
-                                else if (spResult === 3) {
-                                    toastr.error(_lmG2Tag('server') + lmT('game2.purchaseUnavailable'));
-                                }
-                                else {
-                                    toastr.warning(_lmG2Tag('server') + lmT('game2.purchaseCode') + ' ' +
-                                        spResult);
-                                }
-                            }
-                        }
-                    }
-                    catch (spErr) {
-                        console.warn("[LM] Error parsing soft purchase response:", spErr);
-                    }
+                    this._lmProtoSoftPurchase(r.uncompressedData.softPurchaseResponseField);
                     break;
                 case 74:
                     this._lmProtoIapResponse && this._lmProtoIapResponse(r.uncompressedData.inappPurchaseResponseField);
@@ -3483,229 +3351,13 @@
                     this._lmProtoFriendList(r.uncompressedData.userFriendListUpdateField);
                     break;
                 case 66:
-                    /* Battle Royale current safe area. The original client's type is 66 (there is
-                     * no type 24, so the old case never ran) and the circle is nested:
-                     * area.center.x / .y and area.radius. Kept as data only: whether web servers
-                     * send it and in which coordinates is not verified, so LM.safeAreaRing (the
-                     * minimap ring) stays fed by nothing, as before; the BR ring of opcode 178 is
-                     * the one drawn. */
-                    try {
-                        var saMsg = r.uncompressedData.gameArenaCurrentSafeAreaField;
-                        var saArea = saMsg && saMsg.area, saCenter = saArea && saArea.center;
-                        /* AP-13: protobufjs reads a field that is not on the wire from the prototype
-                         * (0); a decoded one is an own property, a sent 0 too. The original client
-                         * writes x, y and radius always (protohx writeToBuffer): a missing one is a
-                         * broken message, not a centre or radius of 0. */
-                        var saOwn = Object.prototype.hasOwnProperty;
-                        if (saCenter && saOwn.call(saCenter, 'x') && saOwn.call(saCenter, 'y') && saOwn.call(saArea, 'radius') &&
-                            Number.isFinite(saCenter.x) && Number.isFinite(saCenter.y) &&
-                            Number.isFinite(saArea.radius) && saArea.radius >= 0) {
-                            this._lmNativeSafeArea = { seq: this._connectSeq || 0, at: performance.now(),
-                                x: saCenter.x, y: saCenter.y, radius: saArea.radius };
-                        }
-                    }
-                    catch (saErr) {
-                        console.warn("[LM] Error parsing Battle Royale safe area:", saErr);
-                    }
+                    this._lmProtoSafeArea(r.uncompressedData.gameArenaCurrentSafeAreaField);
                     break;
                 case 68:
-                    // Battle Royale arena phase update
-                    /* AP-13: phaseId is the original client's Phase_id_enum (agario/mc/agario.js):
-                     * 1 waiting, 2 starting, 3 initial, 4 countdown, 5 shrink. The banner
-                     * (visual-config.js) shows "shrinking" for 5 only; the main connection only. */
-                    try {
-                        var brp = r.uncompressedData.gameBattleRoyaleArenaPhaseField;
-                        if (brp && this === window.legendmod) {
-                            LM.battleRoyalePhase = brp;
-                            console.log("[LM] Battle Royale Arena Phase updated:", brp);
-                            try {
-                                document.dispatchEvent(new CustomEvent('battleRoyalePhaseUpdate', { detail: brp }));
-                            }
-                            catch (e) { }
-                        }
-                    }
-                    catch (brpErr) {
-                        console.warn("[LM] Error parsing Battle Royale arena phase:", brpErr);
-                    }
+                    this._lmProtoArenaPhase(r.uncompressedData.gameBattleRoyaleArenaPhaseField);
                     break;
                 case 151:
-                    // Skin create response
-                    try {
-                        var skinResp = r.uncompressedData
-                            .userSkinsCreateResponseField;
-                        if (skinResp) {
-                            var pendingUpload = window
-                                ._lmSkinCreatePending;
-                            if (typeof window
-                                ._lmClearSkinCreatePending ===
-                                "function") {
-                                window
-                                    ._lmClearSkinCreatePending();
-                            }
-                            else {
-                                window
-                                    ._lmSkinCreatePending =
-                                    null;
-                            }
-                            var skinResult = Number(skinResp.result ||
-                                0);
-                            var skinProducts = Array.isArray(skinResp
-                                .productUpdates)
-                                ? skinResp
-                                    .productUpdates
-                                : [];
-                            var createdSkinId = '';
-                            for (var skinProductIndex = 0; skinProductIndex <
-                                skinProducts.length; skinProductIndex++) {
-                                var skinProductUpdate = skinProducts[skinProductIndex];
-                                var skinWalletItem = skinProductUpdate &&
-                                    (skinProductUpdate.userWalletItem || skinProductUpdate.walletItem);
-                                var skinProductId = skinWalletItem &&
-                                    (skinWalletItem.productId || skinWalletItem.id)
-                                    ? String(skinWalletItem.productId || skinWalletItem.id)
-                                    : '';
-                                var delta = Number(skinProductUpdate && skinProductUpdate.deltaAmount) || 0;
-                                if (delta > 0 &&
-                                    skinProductId.indexOf('skin_custom_') === 0 &&
-                                    skinProductId.indexOf(':result_info') === -1) {
-                                    createdSkinId = skinProductId;
-                                    break;
-                                }
-                            }
-                            console.log('[LM] Skin Create Response:', {
-                                result: skinResult,
-                                createdSkinId: createdSkinId,
-                                productUpdates: skinProducts
-                            });
-                            if (skinResult === 1) {
-                                if (!createdSkinId) {
-                                    console.error('[LM SKIN] Result 1 contained no published positive skin_custom_ product:', skinResp);
-                                    if (typeof window
-                                        ._lmFinishSkinUploadUi ===
-                                        "function") {
-                                        window
-                                            ._lmFinishSkinUploadUi(false, lmT('game2.skinNoId'));
-                                    }
-                                    toastr.error(_lmG2Tag('server') + lmT('game2.skinNotPublished'));
-                                    break;
-                                }
-                                if (skinProducts.length && typeof this.updateProducts === 'function') {
-                                    this.updateProducts(skinProducts);
-                                }
-                                var customSkinConfig = window
-                                    .GameConfiguration &&
-                                    window
-                                        .GameConfiguration
-                                        .gameConfig &&
-                                    window
-                                        .GameConfiguration
-                                        .gameConfig['Gameplay - Equippable Skins'];
-                                if (Array.isArray(customSkinConfig)) {
-                                    var customSkinExists = customSkinConfig
-                                        .some(function (item) {
-                                        return (item &&
-                                            item
-                                                .productId ===
-                                                createdSkinId);
-                                    });
-                                    if (!customSkinExists) {
-                                        var customSkinBase = (window
-                                            .EnvConfig &&
-                                            window
-                                                .EnvConfig
-                                                .custom_skins_url) ||
-                                            '';
-                                        if (customSkinBase &&
-                                            customSkinBase
-                                                .slice(-1) !==
-                                                '/') {
-                                            customSkinBase +=
-                                                '/';
-                                        }
-                                        customSkinConfig
-                                            .unshift({
-                                            productId: createdSkinId,
-                                            gameplayId: createdSkinId,
-                                            image: customSkinBase +
-                                                createdSkinId +
-                                                '.png',
-                                            cellColor: '0x888888FF',
-                                            type: 'CUSTOM'
-                                        });
-                                    }
-                                }
-                                if (typeof window
-                                    ._lmFinishSkinUploadUi ===
-                                    "function") {
-                                    window
-                                        ._lmFinishSkinUploadUi(true, lmT('game2.skinCreated'));
-                                }
-                                toastr.success(_lmG2Tag('server') + lmT('game2.skinRegistered') + ' ' +
-                                    createdSkinId);
-                                try {
-                                    this.createSkinsHTML();
-                                }
-                                catch (e) { }
-                                if (window
-                                    .refreshSkinGrid) {
-                                    setTimeout(window
-                                        .refreshSkinGrid, 750);
-                                }
-                                $('#custom-skin-uploader')
-                                    .fadeOut(200);
-                            }
-                            else {
-                                var uploadErrorMessage = lmT('game2.skinFailed');
-                                if (skinResult === 2) {
-                                    uploadErrorMessage =
-                                        lmT('game2.insufficientFunds');
-                                    toastr.error(_lmG2Tag('server') + lmT('game2.skinNoFunds'));
-                                }
-                                else if (skinResult === 3) {
-                                    uploadErrorMessage =
-                                        lmT('game2.txError');
-                                    toastr.error(_lmG2Tag('server') + lmT('game2.txErrorRetry'));
-                                }
-                                else {
-                                    uploadErrorMessage =
-                                        lmT('game2.resultCode') + ' ' +
-                                            skinResult +
-                                            ".";
-                                    toastr.warning(_lmG2Tag('server') + lmT('game2.skinCode') + ' ' +
-                                        skinResult);
-                                }
-                                if (typeof window
-                                    ._lmFinishSkinUploadUi ===
-                                    "function") {
-                                    window
-                                        ._lmFinishSkinUploadUi(false, uploadErrorMessage);
-                                }
-                            }
-                        }
-                        else {
-                            console.log('returnMessage = r.get_userSkinsCreateResponseField(); (no data)');
-                        }
-                    }
-                    catch (skinErr) {
-                        if (typeof window
-                            ._lmClearSkinCreatePending ===
-                            "function") {
-                            window
-                                ._lmClearSkinCreatePending();
-                        }
-                        else {
-                            window
-                                ._lmSkinCreatePending =
-                                null;
-                        }
-                        if (typeof window
-                            ._lmFinishSkinUploadUi ===
-                            "function") {
-                            window
-                                ._lmFinishSkinUploadUi(false, lmT('game2.skinResponseFailed'));
-                        }
-                        console.warn('[LM] Error parsing skin create response:', skinErr);
-                    }
+                    this._lmProtoSkinCreate(r.uncompressedData.userSkinsCreateResponseField);
                     break;
                 case 152:
                     this._lmProtoSkinDelete(r.uncompressedData.userSkinsDeleteField);
@@ -4821,6 +4473,364 @@
             }
             catch (vatrErr) {
                 console.warn("[LM] Error parsing video ad token response:", vatrErr);
+            }
+        },
+        /* #80 C4: soft purchase response (unpackageMessage case 71) */
+        _lmProtoSoftPurchase(sp) {
+            // Soft purchase response (DNA/coin purchase)
+            try {
+                if (!sp) {
+                    console.warn("[LM] Opcode 71 contained no softPurchaseResponseField.");
+                    return;
+                }
+                /*
+                 * Do not convert a missing result into zero.
+                 *
+                 * Result zero may be a legitimate protocol value,
+                 * but an absent result is not a successful purchase.
+                 */
+                /* protobufjs puts the proto3 default (0) on the prototype,
+                 * so only an own property is a real result. */
+                var hasSoftPurchaseResult = Object.prototype.hasOwnProperty.call(sp, 'result') &&
+                    sp.result !==
+                        undefined &&
+                    sp.result !==
+                        null;
+                var spResult = hasSoftPurchaseResult
+                    ? Number(sp.result)
+                    : NaN;
+                var spId = String(sp.purchaseId ||
+                    "").trim();
+                console.log("[LM] Soft Purchase Response:", {
+                    result: spResult,
+                    purchaseId: spId,
+                    productUpdates: sp.productUpdates ||
+                        []
+                });
+                if (!Number.isFinite(spResult)) {
+                    console.error("[LM] Soft-purchase response has no valid result code:", sp);
+                    toastr.error(_lmG2Tag('server') + lmT('game2.invalidPurchase'));
+                    return;
+                }
+                /*
+                 * Resolve only the request with the matching
+                 * purchaseId. An unrelated purchase response must
+                 * not trigger a skin-token upload or auto-equip.
+                 */
+                var pendingPurchase = typeof window
+                    ._lmTakeSoftPurchase ===
+                    "function"
+                    ? window
+                        ._lmTakeSoftPurchase(spId)
+                    : null;
+                if (sp.productUpdates &&
+                    sp.productUpdates
+                        .length) {
+                    this.updateProducts(sp.productUpdates);
+                }
+                /* Official enum: success = 1, insufficient_funds = 2,
+                 * preconditions_failed = 3; 0 is not a valid value. */
+                var purchaseSucceeded = spResult === 1;
+                if (purchaseSucceeded) {
+                    var handledSuccess = false;
+                    if (pendingPurchase &&
+                        pendingPurchase
+                            .context &&
+                        typeof pendingPurchase
+                            .context
+                            .onSuccess ===
+                            "function") {
+                        handledSuccess =
+                            true;
+                        try {
+                            pendingPurchase
+                                .context
+                                .onSuccess(sp, pendingPurchase);
+                        }
+                        catch (purchaseSuccessError) {
+                            console.error("[LM] Soft-purchase success callback failed:", purchaseSuccessError);
+                        }
+                    }
+                    if (!handledSuccess) {
+                        toastr.success(_lmG2Tag('server') + lmT('game2.purchaseOk') + ' &#x2714; ' +
+                            _lmG1e(spId.replace(/* server text: escaped */ /^com\.miniclip\.agar\.io\./i, "")));
+                    }
+                    try {
+                        this
+                            .createSkinsHTML();
+                    }
+                    catch (e) { }
+                    if (window
+                        .refreshSkinGrid) {
+                        setTimeout(window
+                            .refreshSkinGrid, 500);
+                    }
+                    if (window
+                        .refreshDealsTab) {
+                        setTimeout(window
+                            .refreshDealsTab, 500);
+                    }
+                }
+                else {
+                    var handledFailure = false;
+                    if (pendingPurchase &&
+                        pendingPurchase
+                            .context &&
+                        typeof pendingPurchase
+                            .context
+                            .onFailure ===
+                            "function") {
+                        handledFailure =
+                            true;
+                        try {
+                            pendingPurchase
+                                .context
+                                .onFailure(spResult, sp, pendingPurchase);
+                        }
+                        catch (purchaseFailureError) {
+                            console.error("[LM] Soft-purchase failure callback failed:", purchaseFailureError);
+                        }
+                    }
+                    if (!handledFailure) {
+                        if (spResult === 2) {
+                            toastr.error(_lmG2Tag('server') + lmT('game2.purchaseNoFunds'));
+                        }
+                        else if (spResult === 3) {
+                            toastr.error(_lmG2Tag('server') + lmT('game2.purchaseUnavailable'));
+                        }
+                        else {
+                            toastr.warning(_lmG2Tag('server') + lmT('game2.purchaseCode') + ' ' +
+                                spResult);
+                        }
+                    }
+                }
+            }
+            catch (spErr) {
+                console.warn("[LM] Error parsing soft purchase response:", spErr);
+            }
+        },
+        /* #80 C4: skin create response (unpackageMessage case 151) */
+        _lmProtoSkinCreate(skinResp) {
+            // Skin create response
+            try {
+                if (skinResp) {
+                    var pendingUpload = window
+                        ._lmSkinCreatePending;
+                    if (typeof window
+                        ._lmClearSkinCreatePending ===
+                        "function") {
+                        window
+                            ._lmClearSkinCreatePending();
+                    }
+                    else {
+                        window
+                            ._lmSkinCreatePending =
+                            null;
+                    }
+                    var skinResult = Number(skinResp.result ||
+                        0);
+                    var skinProducts = Array.isArray(skinResp
+                        .productUpdates)
+                        ? skinResp
+                            .productUpdates
+                        : [];
+                    var createdSkinId = '';
+                    for (var skinProductIndex = 0; skinProductIndex <
+                        skinProducts.length; skinProductIndex++) {
+                        var skinProductUpdate = skinProducts[skinProductIndex];
+                        var skinWalletItem = skinProductUpdate &&
+                            (skinProductUpdate.userWalletItem || skinProductUpdate.walletItem);
+                        var skinProductId = skinWalletItem &&
+                            (skinWalletItem.productId || skinWalletItem.id)
+                            ? String(skinWalletItem.productId || skinWalletItem.id)
+                            : '';
+                        var delta = Number(skinProductUpdate && skinProductUpdate.deltaAmount) || 0;
+                        if (delta > 0 &&
+                            skinProductId.indexOf('skin_custom_') === 0 &&
+                            skinProductId.indexOf(':result_info') === -1) {
+                            createdSkinId = skinProductId;
+                            break;
+                        }
+                    }
+                    console.log('[LM] Skin Create Response:', {
+                        result: skinResult,
+                        createdSkinId: createdSkinId,
+                        productUpdates: skinProducts
+                    });
+                    if (skinResult === 1) {
+                        if (!createdSkinId) {
+                            console.error('[LM SKIN] Result 1 contained no published positive skin_custom_ product:', skinResp);
+                            if (typeof window
+                                ._lmFinishSkinUploadUi ===
+                                "function") {
+                                window
+                                    ._lmFinishSkinUploadUi(false, lmT('game2.skinNoId'));
+                            }
+                            toastr.error(_lmG2Tag('server') + lmT('game2.skinNotPublished'));
+                            return;
+                        }
+                        if (skinProducts.length && typeof this.updateProducts === 'function') {
+                            this.updateProducts(skinProducts);
+                        }
+                        var customSkinConfig = window
+                            .GameConfiguration &&
+                            window
+                                .GameConfiguration
+                                .gameConfig &&
+                            window
+                                .GameConfiguration
+                                .gameConfig['Gameplay - Equippable Skins'];
+                        if (Array.isArray(customSkinConfig)) {
+                            var customSkinExists = customSkinConfig
+                                .some(function (item) {
+                                return (item &&
+                                    item
+                                        .productId ===
+                                        createdSkinId);
+                            });
+                            if (!customSkinExists) {
+                                var customSkinBase = (window
+                                    .EnvConfig &&
+                                    window
+                                        .EnvConfig
+                                        .custom_skins_url) ||
+                                    '';
+                                if (customSkinBase &&
+                                    customSkinBase
+                                        .slice(-1) !==
+                                        '/') {
+                                    customSkinBase +=
+                                        '/';
+                                }
+                                customSkinConfig
+                                    .unshift({
+                                    productId: createdSkinId,
+                                    gameplayId: createdSkinId,
+                                    image: customSkinBase +
+                                        createdSkinId +
+                                        '.png',
+                                    cellColor: '0x888888FF',
+                                    type: 'CUSTOM'
+                                });
+                            }
+                        }
+                        if (typeof window
+                            ._lmFinishSkinUploadUi ===
+                            "function") {
+                            window
+                                ._lmFinishSkinUploadUi(true, lmT('game2.skinCreated'));
+                        }
+                        toastr.success(_lmG2Tag('server') + lmT('game2.skinRegistered') + ' ' +
+                            createdSkinId);
+                        try {
+                            this.createSkinsHTML();
+                        }
+                        catch (e) { }
+                        if (window
+                            .refreshSkinGrid) {
+                            setTimeout(window
+                                .refreshSkinGrid, 750);
+                        }
+                        $('#custom-skin-uploader')
+                            .fadeOut(200);
+                    }
+                    else {
+                        var uploadErrorMessage = lmT('game2.skinFailed');
+                        if (skinResult === 2) {
+                            uploadErrorMessage =
+                                lmT('game2.insufficientFunds');
+                            toastr.error(_lmG2Tag('server') + lmT('game2.skinNoFunds'));
+                        }
+                        else if (skinResult === 3) {
+                            uploadErrorMessage =
+                                lmT('game2.txError');
+                            toastr.error(_lmG2Tag('server') + lmT('game2.txErrorRetry'));
+                        }
+                        else {
+                            uploadErrorMessage =
+                                lmT('game2.resultCode') + ' ' +
+                                    skinResult +
+                                    ".";
+                            toastr.warning(_lmG2Tag('server') + lmT('game2.skinCode') + ' ' +
+                                skinResult);
+                        }
+                        if (typeof window
+                            ._lmFinishSkinUploadUi ===
+                            "function") {
+                            window
+                                ._lmFinishSkinUploadUi(false, uploadErrorMessage);
+                        }
+                    }
+                }
+                else {
+                    console.log('returnMessage = r.get_userSkinsCreateResponseField(); (no data)');
+                }
+            }
+            catch (skinErr) {
+                if (typeof window
+                    ._lmClearSkinCreatePending ===
+                    "function") {
+                    window
+                        ._lmClearSkinCreatePending();
+                }
+                else {
+                    window
+                        ._lmSkinCreatePending =
+                        null;
+                }
+                if (typeof window
+                    ._lmFinishSkinUploadUi ===
+                    "function") {
+                    window
+                        ._lmFinishSkinUploadUi(false, lmT('game2.skinResponseFailed'));
+                }
+                console.warn('[LM] Error parsing skin create response:', skinErr);
+            }
+        },
+        /* #80 C4: Battle Royale current safe area (unpackageMessage case 66) */
+        _lmProtoSafeArea(saMsg) {
+            /* Battle Royale current safe area. The original client's type is 66 (there is
+             * no type 24, so the old case never ran) and the circle is nested:
+             * area.center.x / .y and area.radius. Kept as data only: whether web servers
+             * send it and in which coordinates is not verified, so LM.safeAreaRing (the
+             * minimap ring) stays fed by nothing, as before; the BR ring of opcode 178 is
+             * the one drawn. */
+            try {
+                var saArea = saMsg && saMsg.area, saCenter = saArea && saArea.center;
+                /* AP-13: protobufjs reads a field that is not on the wire from the prototype
+                 * (0); a decoded one is an own property, a sent 0 too. The original client
+                 * writes x, y and radius always (protohx writeToBuffer): a missing one is a
+                 * broken message, not a centre or radius of 0. */
+                var saOwn = Object.prototype.hasOwnProperty;
+                if (saCenter && saOwn.call(saCenter, 'x') && saOwn.call(saCenter, 'y') && saOwn.call(saArea, 'radius') &&
+                    Number.isFinite(saCenter.x) && Number.isFinite(saCenter.y) &&
+                    Number.isFinite(saArea.radius) && saArea.radius >= 0) {
+                    this._lmNativeSafeArea = { seq: this._connectSeq || 0, at: performance.now(),
+                        x: saCenter.x, y: saCenter.y, radius: saArea.radius };
+                }
+            }
+            catch (saErr) {
+                console.warn("[LM] Error parsing Battle Royale safe area:", saErr);
+            }
+        },
+        /* #80 C4: Battle Royale arena phase (unpackageMessage case 68) */
+        _lmProtoArenaPhase(brp) {
+            // Battle Royale arena phase update
+            /* AP-13: phaseId is the original client's Phase_id_enum (agario/mc/agario.js):
+             * 1 waiting, 2 starting, 3 initial, 4 countdown, 5 shrink. The banner
+             * (visual-config.js) shows "shrinking" for 5 only; the main connection only. */
+            try {
+                if (brp && this === window.legendmod) {
+                    LM.battleRoyalePhase = brp;
+                    console.log("[LM] Battle Royale Arena Phase updated:", brp);
+                    try {
+                        document.dispatchEvent(new CustomEvent('battleRoyalePhaseUpdate', { detail: brp }));
+                    }
+                    catch (e) { }
+                }
+            }
+            catch (brpErr) {
+                console.warn("[LM] Error parsing Battle Royale arena phase:", brpErr);
             }
         }
     });
