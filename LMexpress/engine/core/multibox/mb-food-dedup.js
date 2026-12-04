@@ -3492,7 +3492,7 @@ function _lmFoodGather(out, front) {
             }
         }
     }
-    for (t = 0; t < nb; t++)
+    for (t = 0; t < bks.length; t++)
         bks[t] = null;
     if (capped) {
         /* the step that went over: nearest the change first, up to the first entry that does not

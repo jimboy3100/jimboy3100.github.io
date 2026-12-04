@@ -3088,7 +3088,7 @@ function _lmFoodGather(out: LmCell[], front: LmCell[]): LmCell[] {
             }
         }
     }
-    for (t = 0; t < nb; t++) bks[t] = null;
+    for (t = 0; t < bks.length; t++) bks[t] = null;
     if (capped) {
         /* the step that went over: nearest the change first, up to the first entry that does not
          * fit; the ones left out are no longer known to be alone either */

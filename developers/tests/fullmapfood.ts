@@ -2132,7 +2132,7 @@ reset();
     const MAX = vm.runInContext('LM_FOOD_COMP_MAX', g) as number;
     const TOL = vm.runInContext('LM_FOOD_TOL', g) as number;
     const mk = (seed: number) => { let s = seed; return () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648; };
-    vm.runInContext('var _tCap = 0, _tGather = _lmFoodGather; _lmFoodGather = function (o, f) { var r = _tGather(o, f); if (_lmFoodW.capped) _tCap++; return r; };', g);
+    vm.runInContext('var _tCap = 0, _tBks = 0, _tBksMax = 0, _tGather = _lmFoodGather; _lmFoodGather = function (o, f) { var r = _tGather(o, f), b = _lmFoodW.bks; if (_lmFoodW.capped) _tCap++; if (b.length > _tBksMax) _tBksMax = b.length; for (var i = 0; i < b.length; i++) if (b[i] != null) _tBks++; return r; };', g);
     const ents = (): FmFoodEnt[] => vm.runInContext('_lmFood.ents', g) as FmFoodEnt[];
     const sig = (): string => ents().map((e) => e.obs.map((c) => c.spectator + ':' + c._lmRawId).sort().join(',')).sort().join(' ');
     const sound = (): boolean => ents().every((e) => new Set(e.obs.map((c) => c.spectator)).size === e.obs.length && e.obs.every((c) => Math.hypot(c._lmFoodX - e.rep._lmFoodX, c._lmFoodY - e.rep._lmFoodY) <= TOL && Math.abs(c._lmFoodS - e.rep._lmFoodS) <= 1));
@@ -2171,6 +2171,10 @@ reset();
     for (let i = 0; i < runs[0].ev.length && first < 0; i++) if (runs.some((r) => r.ev[i] !== runs[0].ev[i])) first = i;
     check('dense food: the same groups with the entries in another order in their buckets, 300 changes past ' + MAX + ' copies (' + runs[0].caps + ' searches at the limit): the same groups after each', runs.every((r) => r.start === runs[0].start) && runs[0].caps > 100 && first < 0, 'first other result at change ' + first);
     check('dense food: no entry with two copies of one connection or a hidden copy past ' + TOL + ' from its drawn copy', runs.every((r) => r.ok));
+    /* PX-INDEX-EXACT-WORK B: a search over several bucket neighbourhoods (the last one with fewer
+     * buckets) borrows no bucket after it ends; the scratch array is kept, at most 3x3 long */
+    const bksMax = vm.runInContext('_tBksMax', g) as number;
+    check('dense food: every borrowed bucket reference cleared after each search (scratch kept, ' + bksMax + ' <= 9 long)', vm.runInContext('_tBks', g) === 0 && bksMax > 1 && bksMax <= 9, vm.runInContext('_tBks', g));
     console.log('info dense food: ' + runs[0].obs + ' copies in one place, ' + runs[0].n + ' pellets drawn; 1500 copies + 300 changes ' + runs.map((r) => r.ms.toFixed(1)).join(' / ') + ' ms');
     for (const KC of [6, 12]) {
         const pel: Array<{ x: number; y: number }> = [];
