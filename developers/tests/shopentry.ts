@@ -1631,6 +1631,38 @@ async function runRest(): Promise<void> {
                 keptNullWhilePending && evalPreservedNull && histPreservedOverEvent && failedStaysNull,
                 { keptNullWhilePending, evalPreservedNull, histPreservedOverEvent, failedStaysNull }
             );
+
+            // Ordered boot race: config-evaluators loads before config-economy in play.html.
+            let raceInitCalls = 0;
+            const raceCtx: {
+                GameConfiguration: { gameConfig: Record<string, unknown> };
+                window?: unknown; self?: unknown;
+                setTimeout: () => number;
+                document: { addEventListener(): void; hidden: boolean };
+                addEventListener(): void;
+                rebuildAgarConfigIndex: () => Record<string, unknown>;
+                getAgarConfigIndex?: () => unknown;
+                _initGameConfigSections?: () => void;
+            } = {
+                GameConfiguration: { gameConfig: {} },
+                setTimeout: () => 0,
+                document: { addEventListener() { }, hidden: false },
+                addEventListener() { },
+                rebuildAgarConfigIndex: () => ({})
+            };
+            raceCtx.window = raceCtx;
+            raceCtx.self = raceCtx;
+            vm.runInNewContext(evSrc, raceCtx, { filename: 'config-evaluators-race.js' });
+            let preEconomySafe = false;
+            try {
+                raceCtx.getAgarConfigIndex!();
+                raceCtx._initGameConfigSections = () => { raceInitCalls++; };
+                raceCtx.getAgarConfigIndex!();
+                preEconomySafe = raceInitCalls === 1;
+            } catch (_e) {
+                preEconomySafe = false;
+            }
+            check('config-evaluators getAgarConfigIndex tolerates invocation before config-economy defines _initGameConfigSections', preEconomySafe);
         }
     }
 

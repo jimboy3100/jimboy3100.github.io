@@ -24,30 +24,34 @@ window.getAgarConfigIndex =
         if (
             window._agarConfigIndex &&
             gc &&
-            window._agarConfigIndexSource === gc
+            window._agarConfigIndexSource === gc &&
+            (!gc.gameConfig || window._lmGameConfigInitSource === gc || window._lmGameConfigInitFailed === gc)
         ) {
             return window._agarConfigIndex;
         }
 
-        if (
+        var _sectionsPending = !!(
             gc &&
             gc.gameConfig &&
             window._lmGameConfigInitSource !== gc &&
             /* An init that threw for this object would throw again on every
              * lookup: only the ready hooks or a new config object retry it. */
             window._lmGameConfigInitFailed !== gc
-        ) {
+        );
+        if (_sectionsPending && typeof _initGameConfigSections === 'function') {
             _initGameConfigSections(gc);
+            _sectionsPending = false;
         }
 
         var index =
             window._agarConfigIndexSource === gc &&
-            window._agarConfigIndex
+            window._agarConfigIndex &&
+            !_sectionsPending
                 ? window._agarConfigIndex
                 : window.rebuildAgarConfigIndex();
 
-        window._agarConfigIndexSource = gc;
-        if (!gc) {
+        window._agarConfigIndexSource = _sectionsPending ? null : gc;
+        if (!gc || _sectionsPending) {
             window._agarConfigIndex = null;
         }
         return index;
