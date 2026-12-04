@@ -323,14 +323,39 @@
                             } catch (e) { }
                         }
                     },
+                    /* true while process() drains: a task that ends at once returns to that loop (no recursion) */
+                    processing: false,
+                    /* #74 PX-SKIN-NETWORK-LIFETIME: each started task ends once (a second done does
+                     * nothing) on the queue that started it; a task whose start throws is cancelled
+                     * (best effort) and its slot freed, so the next one starts */
                     process: function () {
-                        while (this.activeCount < this.maxConcurrent && this.queue.length > 0) {
-                            var task = /** @type {LmSkinLoadTask} */ ((this.queue.shift()) as LmSkinLoadTask).run; /* the queue is not empty (loop condition) */
-                            this.activeCount++;
-                            task(function () {
-                                window._skinLoadQueue.activeCount--;
-                                window._skinLoadQueue.process();
-                            });
+                        if (this.processing) return;
+                        this.processing = true;
+                        var owner = this;
+                        /** @param {LmSkinLoadTask} entry */
+                        var start = function (entry: LmSkinLoadTask) {
+                            var ended = false;
+                            var done = function () {
+                                if (ended) return;
+                                ended = true;
+                                owner.activeCount--;
+                                owner.process();
+                            };
+                            owner.activeCount++;
+                            try {
+                                entry.run(done);
+                            } catch (e) {
+                                if (!ended) {
+                                    try { if (entry.cancel) entry.cancel(); } catch (cancelError) { } finally { done(); }
+                                }
+                            }
+                        };
+                        try {
+                            while (this.activeCount < this.maxConcurrent && this.queue.length > 0) {
+                                start(/** @type {LmSkinLoadTask} */ ((this.queue.shift()) as LmSkinLoadTask)); /* the queue is not empty (loop condition) */
+                            }
+                        } finally {
+                            this.processing = false;
                         }
                     }
                 };
@@ -919,77 +944,28 @@
                          * before the Blob is persisted. This prevents corrupt
                          * HTTP responses from poisoning IndexedDB.
                          */
+                        /*
+                         * #74 PX-SKIN-NETWORK-LIFETIME: the Blob image phase ends once (load,
+                         * error, an 8 s deadline or a src setter that throws): the object URL is
+                         * revoked exactly once and the queue slot always reaches onDone or the
+                         * direct Image fallback. The Image is made before the object URL, so a
+                         * throw there leaves no URL behind (the fetch catch takes it).
+                         */
+                        var /** @type {LmSkinImage} */ loadedImg: LmSkinImage = new Image();
                         var blobUrl =
                             URL.createObjectURL(blob);
-
-                        var /** @type {LmSkinImage} */ loadedImg: LmSkinImage = new Image();
-
-                        loadedImg.onload = function () {
-                            if (isResolved) {
-                                URL.revokeObjectURL(
-                                    blobUrl
-                                );
-
-                                onDone();
-                                return;
-                            }
-
-                            if (otherPublished(this)) {
-                                URL.revokeObjectURL(
-                                    blobUrl
-                                );
-
-                                onDone();
-                                return;
-                            }
-
-                            if (
-                                !acceptSkinCandidate(
-                                    /* the image this onload is set on */
-                                    /** @type {LmSkinImage} */ ((this) as LmSkinImage),
-                                    'network'
-                                )
-                            ) {
-                                URL.revokeObjectURL(
-                                    blobUrl
-                                );
-
-                                /*
-                                 * The HTTP request returned data, but the
-                                 * decoded image failed validation. Continue
-                                 * through the direct Image path rather than
-                                 * terminating the whole URL request.
-                                 */
-                                if (!isResolved) {
-                                    fallbackToImageTag();
-                                } else {
-                                    onDone();
-                                }
-
-                                return;
-                            }
-
-                            if (
-                                window.LMSkinStorage
-                            ) {
-                                window.LMSkinStorage.put(
-                                    url,
-                                    blob
-                                );
-                            }
-
-                            URL.revokeObjectURL(
-                                blobUrl
-                            );
-
-                            onDone();
+                        var blobDone = false;
+                        var /** @type {ReturnType<typeof setTimeout> | null} */ blobTimer: ReturnType<typeof setTimeout> | null = null;
+                        var finishBlob = function () {
+                            if (blobDone) return false;
+                            blobDone = true;
+                            if (blobTimer !== null) clearTimeout(blobTimer);
+                            loadedImg.onload = loadedImg.onerror = null;
+                            try { URL.revokeObjectURL(blobUrl); } catch (e) { }
+                            return true;
                         };
-
-                        loadedImg.onerror = function () {
-                            URL.revokeObjectURL(
-                                blobUrl
-                            );
-
+                        /* the image did not load (error, deadline): the direct Image path, or done */
+                        var blobFailed = function () {
                             if (!isResolved) {
                                 fallbackToImageTag();
                             } else {
@@ -997,8 +973,60 @@
                             }
                         };
 
+                        loadedImg.onload = function () {
+                            if (!finishBlob()) return;
+                            /* the image this onload is set on */
+                            var self = /** @type {LmSkinImage} */ ((this) as LmSkinImage);
+                            if (isResolved || otherPublished(self)) {
+                                onDone();
+                                return;
+                            }
+
+                            var accepted = false;
+                            try {
+                                accepted = acceptSkinCandidate(self, 'network');
+                            } catch (acceptError) {
+                                accepted = false;
+                            }
+                            if (!accepted) {
+                                /*
+                                 * The HTTP request returned data, but the
+                                 * decoded image failed validation. Continue
+                                 * through the direct Image path rather than
+                                 * terminating the whole URL request.
+                                 */
+                                blobFailed();
+                                return;
+                            }
+
+                            /* optional persistence: its failure cannot strand the accepted request */
+                            try {
+                                if (window.LMSkinStorage) {
+                                    window.LMSkinStorage.put(
+                                        url,
+                                        blob
+                                    );
+                                }
+                            } catch (storeError) { }
+
+                            onDone();
+                        };
+
+                        loadedImg.onerror = function () {
+                            if (!finishBlob()) return;
+                            blobFailed();
+                        };
+
                         loadedImg._lmBlob = blob; /* lets the WebGL skin upload decode off the main thread */
-                        loadedImg.src = blobUrl;
+                        blobTimer = setTimeout(function () {
+                            if (!finishBlob()) return;
+                            blobFailed();
+                        }, 8000);
+                        try {
+                            loadedImg.src = blobUrl;
+                        } catch (srcError) {
+                            if (finishBlob()) blobFailed();
+                        }
                     }).catch(function (fetchError) {
                         if (networkFetchTimer) {
                             clearTimeout(

@@ -628,6 +628,84 @@ const report = {};
         const Q = h.ctx._skinLoadQueue, key = J + 'vanillaskins/doge.png';
         check('loadSkin: two stalled places: each ends at its 8 s timers (fetch, Image tag) and frees its download slot (' + fired.join() + ' ms, ' + h.requests.length + ' requests, ' + Q.activeCount + ' active)', fired.join() === '8000,8000,8000,8000' && h.requests.length === 4 && Q.activeCount === 0 && !h.A._pendingSkinLoads.has(key) && !h.A._pendingSkinLoads.has(u) && !!h.A._failedSkinURLs[key], JSON.stringify(h.requests));
     }
+    /* 10b. #74 PX-SKIN-NETWORK-LIFETIME: the download queue ends each task once on the queue that started it
+     * (a start that throws is cancelled and frees its slot, no recursion), and the Blob image phase ends
+     * once: 8 s deadline, revoke exactly once, a throwing LMSkinStorage.put cannot strand the request */
+    {
+        const h = harness();
+        h.load(L + 'vanillaskins/doge.png');
+        await h.settle();
+        const Q = h.ctx._skinLoadQueue;
+        const log = [];
+        let held = null;
+        Q.push(() => { log.push('throw'); throw new Error('start'); }, false, () => log.push('cancel1'));
+        Q.push((d) => { log.push('twice'); d(); d(); }, false, () => log.push('cancel2'));
+        Q.push((d) => { log.push('done-throw'); d(); throw new Error('after'); }, false, () => log.push('cancel3'));
+        Q.push(() => { log.push('cancel-throws'); throw new Error('start'); }, false, () => { log.push('cancel4'); throw new Error('cancel'); });
+        Q.push((d) => { log.push('held'); held = d; }, false, () => log.push('cancel5'));
+        const heldActive = Q.activeCount;
+        held();
+        held();
+        let deep = 0;
+        for (let i = 0; i < 20000; i++)
+            Q.queue.push({ run: (d) => { deep++; d(); }, prio: false, cancel() { } });
+        let stack = '';
+        try {
+            Q.process();
+        }
+        catch (e) {
+            stack = String(e);
+        }
+        check('PX-SKIN-NETWORK-LIFETIME: a task start that throws is cancelled once and frees its slot; a second done, a throw after done and a throwing cancel change no count; 20000 tasks that end at once drain without recursion', log.join() === 'throw,cancel1,twice,done-throw,cancel-throws,cancel4,held' && heldActive === 1 && Q.activeCount === 0 && deep === 20000 && !stack && Q.queue.length === 0, log.join() + ' / ' + Q.activeCount + ' ' + stack);
+        /* the Blob image phase: no load / error event -> the 8 s deadline takes the direct Image path; revoked once */
+        const blobRun = async (mode) => {
+            const hb = harness();
+            const timers = new Map();
+            let tid = 0, revokes = 0, puts = 0;
+            hb.ctx.setTimeout = (f, ms) => { timers.set(++tid, { f, ms }); return tid; };
+            hb.ctx.clearTimeout = (id) => { timers.delete(id); };
+            hb.ctx.URL = { createObjectURL: () => 'blob:x', revokeObjectURL: () => { revokes++; } };
+            hb.ctx.LMSkinStorage = { get(_u, cb) { cb(null); }, put() { puts++; if (mode === 'storeThrows')
+                    throw new Error('quota'); } };
+            if (mode === 'silent') {
+                /* a blob: picture never answers; the direct Image tag loads */
+                hb.ctx.Image = function () {
+                    const self = this;
+                    self.complete = false;
+                    self.width = 0;
+                    self.height = 0;
+                    self.setAttribute = function () { };
+                    Object.defineProperty(self, 'src', {
+                        set(u) {
+                            if (u.indexOf('blob:') === 0)
+                                return;
+                            hb.requests.push(['img', u]);
+                            Promise.resolve().then(() => { self.complete = true; self.width = self.naturalWidth = 64; self.height = self.naturalHeight = 64; if (self.onload)
+                                self.onload(); });
+                        }, get() { return ''; }
+                    });
+                };
+            }
+            hb.load(L + 'vanillaskins/doge.png');
+            await hb.settle();
+            const deadline = [...timers.values()].filter((t) => t.ms === 8000).length;
+            let fired = 0;
+            if (mode === 'silent') {
+                /* the fetch timer was cleared on the Blob: the one 8 s timer left is the Blob phase */
+                for (const [id, t] of [...timers]) {
+                    timers.delete(id);
+                    fired++;
+                    t.f();
+                }
+                await hb.settle();
+            }
+            return { requests: hb.requests.map((r) => r[0]).join(), jobs: hb.jobs.length, active: hb.ctx._skinLoadQueue.activeCount, revokes, puts, deadline, fired, left: timers.size };
+        };
+        const silent = await blobRun('silent'), store = await blobRun('storeThrows'), healthy = await blobRun('healthy');
+        check('PX-SKIN-NETWORK-LIFETIME: a Blob image that never loads ends at its 8 s deadline: URL revoked once, the direct Image path loads it, slot freed', silent.deadline === 1 && silent.fired >= 1 && silent.revokes === 1 && silent.requests === 'fetch,img' && silent.jobs === 1 && silent.active === 0, JSON.stringify(silent));
+        check('PX-SKIN-NETWORK-LIFETIME: LMSkinStorage.put that throws: the image is accepted once, URL revoked once, slot freed; a healthy load stores once and clears its deadline', store.jobs === 1 && store.revokes === 1 && store.active === 0 && store.puts === 1 && store.requests === 'fetch' &&
+            healthy.jobs === 1 && healthy.revokes === 1 && healthy.active === 0 && healthy.puts === 1 && healthy.left === 0, JSON.stringify({ store, healthy }));
+    }
     /* 11. #32: version-like substrings (4.0..4.3, 14.2, ?v=4.1) in custom skin URLs load once,
      * deduplicate and cache; Imgur keeps no-referrer, and invalid/video/blank/404 guards stay */
     {
