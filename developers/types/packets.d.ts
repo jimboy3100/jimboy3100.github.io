@@ -80,6 +80,8 @@ interface LmConnection {
     _lmProtoNoProperResponse(npr: LmProtoFields | null | undefined): void;
     _lmProtoPong(pong: LmProtoFields | null | undefined): void;
     _lmProtoConfigChange(cc: LmProtoFields | null | undefined): void;
+    _lmProtoUserSettings(u: LmProtoFields | null | undefined): void;
+    _lmProtoUserStats(st: LmProtoFields | null | undefined): void;
     /* Fields only the dispatcher writes, each with the connection (_connectSeq || 0) it belongs to.
      * the last whole leaderboard (opcode 53 / 54): spectator/spect-controller.js _lmFullMapCrowdCheck */
     _lmLbSeq?: ConnectionGeneration | 0;

@@ -3420,47 +3420,10 @@
                     this._lmProtoOfferBundle && this._lmProtoOfferBundle(r.uncompressedData.offerBundleResponseField);
                     break;
                 case 81:
-                    // Update user settings response
-                    try {
-                        var u = r.uncompressedData.updateUserSettingsResponseField;
-                        if (u && u.updatedUserSettings) {
-                            this.updateUserSettings(u.updatedUserSettings);
-                        }
-                    }
-                    catch (usErr) {
-                        console.warn("[LM] Error parsing user settings response:", usErr);
-                    }
+                    this._lmProtoUserSettings(r.uncompressedData.updateUserSettingsResponseField);
                     break;
                 case 83:
-                    // User stats response
-                    try {
-                        var st = r.uncompressedData.userStatsResponseField;
-                        if (st && st.userStats) {
-                            console.log("[LM] Inspected User Stats for " + st.userId + ":", st.userStats);
-                            /* uint64 may decode as a Long object */
-                            var stMass = st.userStats.massConsumed;
-                            stMass = (stMass && typeof stMass === 'object' && stMass.toNumber) ? stMass.toNumber() : (Number(stMass) || 0);
-                            if (typeof window.showUserStatsModal === 'function') {
-                                window.showUserStatsModal({
-                                    level: Number(st.level) || 1,
-                                    highestMass: Number(st.userStats.highestMass) || 0,
-                                    mostCellsEaten: Number(st.userStats.mostCellsEaten) || 0,
-                                    gamesPlayed: Number(st.userStats.gamesPlayed) || 0,
-                                    /* AP-15: uint32 seconds; massConsumed is uint64, passed as decoded
-                                     * (Long / string / number) so the modal keeps its exact digits */
-                                    longestTimeAlive: Number(st.userStats.longestTimeAlive) || 0,
-                                    massConsumed: st.userStats.massConsumed,
-                                    allTimeScore: (function (v) { return (v && typeof v === 'object' && v.toNumber) ? v.toNumber() : (v == null ? null : Number(v)); })(st.userStats.allTimeScore)
-                                });
-                            }
-                            else {
-                                toastr.info(_lmG2Tag('stats') + lmT('game2.statsLine', [(st.level || 1), stMass.toLocaleString(), (st.userStats.highestMass || 0)]));
-                            }
-                        }
-                    }
-                    catch (stErr) {
-                        console.warn("[LM] Error parsing user stats response:", stErr);
-                    }
+                    this._lmProtoUserStats(r.uncompressedData.userStatsResponseField);
                     break;
                 case 101:
                     // Claim gifts response
@@ -4746,6 +4709,49 @@
             }
             catch (ccErr) {
                 console.warn("[LM] Error parsing configuration change:", ccErr);
+            }
+        },
+        /* #80 C4: user settings response (unpackageMessage case 81) */
+        _lmProtoUserSettings(u) {
+            // Update user settings response
+            try {
+                if (u && u.updatedUserSettings) {
+                    this.updateUserSettings(u.updatedUserSettings);
+                }
+            }
+            catch (usErr) {
+                console.warn("[LM] Error parsing user settings response:", usErr);
+            }
+        },
+        /* #80 C4: user stats response (unpackageMessage case 83) */
+        _lmProtoUserStats(st) {
+            // User stats response
+            try {
+                if (st && st.userStats) {
+                    console.log("[LM] Inspected User Stats for " + st.userId + ":", st.userStats);
+                    /* uint64 may decode as a Long object */
+                    var stMass = st.userStats.massConsumed;
+                    stMass = (stMass && typeof stMass === 'object' && stMass.toNumber) ? stMass.toNumber() : (Number(stMass) || 0);
+                    if (typeof window.showUserStatsModal === 'function') {
+                        window.showUserStatsModal({
+                            level: Number(st.level) || 1,
+                            highestMass: Number(st.userStats.highestMass) || 0,
+                            mostCellsEaten: Number(st.userStats.mostCellsEaten) || 0,
+                            gamesPlayed: Number(st.userStats.gamesPlayed) || 0,
+                            /* AP-15: uint32 seconds; massConsumed is uint64, passed as decoded
+                             * (Long / string / number) so the modal keeps its exact digits */
+                            longestTimeAlive: Number(st.userStats.longestTimeAlive) || 0,
+                            massConsumed: st.userStats.massConsumed,
+                            allTimeScore: (function (v) { return (v && typeof v === 'object' && v.toNumber) ? v.toNumber() : (v == null ? null : Number(v)); })(st.userStats.allTimeScore)
+                        });
+                    }
+                    else {
+                        toastr.info(_lmG2Tag('stats') + lmT('game2.statsLine', [(st.level || 1), stMass.toLocaleString(), (st.userStats.highestMass || 0)]));
+                    }
+                }
+            }
+            catch (stErr) {
+                console.warn("[LM] Error parsing user stats response:", stErr);
             }
         }
     });
