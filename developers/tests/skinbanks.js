@@ -244,9 +244,12 @@ function pageLib() {
         var R = make(factorySrc, defaults);
         var made = R._lmSkinBankAdd() && !!R.glSkinArray2;
         var ext = R.gl.getExtension('WEBGL_lose_context');
+        /* what the loss and restore handlers of initWebGL do (added only to the canvas initWebGL
+         * makes; this page gives it its own): _lmLegacyMainLost drops the GL objects and skin
+         * caches and marks the canvas lost, so initWebGL rebuilds on the restored context */
         await new Promise(function (done) {
-            R.glCanvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); R.gl = null; setTimeout(function () { ext.restoreContext(); }, 0); }, { once: true });
-            R.glCanvas.addEventListener('webglcontextrestored', function () { R.gl = null; R.glSkinMap = {}; R._glSkinLayers = null; R.initWebGL(); done(); }, { once: true });
+            R.glCanvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); R._lmLegacyMainLost(R.glCanvas); setTimeout(function () { ext.restoreContext(); }, 0); }, { once: true });
+            R.glCanvas.addEventListener('webglcontextrestored', function () { R.initWebGL(); done(); }, { once: true });
             ext.loseContext();
         });
         var after = R._lmSkinBankAdd();
