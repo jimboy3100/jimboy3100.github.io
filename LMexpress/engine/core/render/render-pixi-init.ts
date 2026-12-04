@@ -270,13 +270,9 @@
             var oc = this.glCanvas, og = this.gridCanvas, gl = this.gl, gg = this.gridGl;
             try { if (gl && this.glSkinArray) this._lmGlSkinRelease(); } catch (e) { }
             this._lmPixiCachesReset();
-            var S = this._lmGlSets;
-            this._lmGlDispose(null, S.grid);
-            this._lmGlDispose(null, S.retry);
-            this._lmGlDispose(null, S.rings);
-            this._lmGlDispose(null, S.elMap, S.elMapBytes);
-            this._lmGlDispose(null, S.elMapLoc);
-            this._lmFoodGl = null;
+            /* every gridGl member (render-webgl-init.js), and no lost grid canvas waits for a restore */
+            this._lmGridForget();
+            this._lmGridLostCanvas = null;
             this._lmPixiGlDrop();
             this.gl = null;
             this.gridGl = null;

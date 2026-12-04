@@ -171,14 +171,13 @@
             if (this._lmPixi) return this._lmPixiLandReady();
             var gl =
                 this.gridGl;
-            if (!gl) {
+            if (!gl || gl.isContextLost()) {
                 return false;
             }
             /*
-             * WebGL context restoration produces a NEW context object.
-             *
-             * Reuse the programs only when they belong to the exact current
-             * gridGl context.
+             * A restored context can be the same JS object as the lost one: the
+             * loss (_lmGridMarkLost) drops these members, so programs present
+             * for the exact current gridGl belong to its live generation.
              */
             if (
                 this._elMapMaterialContext === gl &&

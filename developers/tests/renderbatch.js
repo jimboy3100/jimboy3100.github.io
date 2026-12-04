@@ -915,6 +915,91 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
     const foodLost = foodOwner(fl)._lmFoodSlot(fl, 0) === null && fl.made.length === 0;
     check('PX-PIPELINE: food slots: made once and reused; a null VAO deletes the buffer and latches that slot only (no retry each frame, the other slot still made); a new food program clears the latch; a throw in setup releases both objects; a lost context makes none ' + JSON.stringify({ foodNormal, foodNull, relatch, foodThrow, foodLost }), foodNormal && foodNull && relatch && foodThrow && foodLost);
 }
+/* ---- #74 PX-GRID-RECOVERY: grid context loss once per loss, restore once, a failed build retired ---- */
+{
+    const grEl = () => ({
+        style: {}, parentNode: null, children: [], listeners: {},
+        addEventListener(k, f) { (this.listeners[k] = this.listeners[k] || []).push(f); },
+        appendChild(c) { this.children.push(c); c.parentNode = this; return c; },
+        removeChild(c) { this.children.splice(this.children.indexOf(c), 1); c.parentNode = null; }
+    });
+    /* opt: noGl (no WebGL2), lostAtInit, lostAtLink (lost at the n-th link), failLink (the n-th link
+     * throws), nullBuf (no VBO), nullVao (the n-th vertex array null), ringThrow (the ring build throws) */
+    const grid = (opt) => {
+        const parent = grEl(), main = grEl();
+        parent.appendChild(main);
+        let lost = !!opt.lostAtInit, loseCalls = 0, links = 0, vaos = 0, overlay = 0;
+        const gl = new Proxy({ ARRAY_BUFFER: 1, FLOAT: 2, STATIC_DRAW: 3 }, {
+            get(t, k) {
+                if (typeof k !== 'string')
+                    return undefined;
+                if (k in t)
+                    return t[k];
+                if (k === 'isContextLost')
+                    return () => lost;
+                if (k === 'getExtension')
+                    return () => ({ loseContext() { loseCalls++; lost = true; } });
+                if (k === 'createBuffer')
+                    return () => (opt.nullBuf ? null : {});
+                if (k === 'createVertexArray')
+                    return () => (++vaos === opt.nullVao ? null : {});
+                if (k === 'getAttribLocation')
+                    return () => 0;
+                return () => ({});
+            }
+        });
+        const made = [];
+        const doc = { createElement() { const c = grEl(); c.getContext = () => (opt.noGl ? null : gl); made.push(c); return c; } };
+        const mainGl = { main: true };
+        const o = new Function('document', 'console', 'return {' + ['initGridWebGL', '_lmGridForget', '_lmGridMarkLost', '_lmGridRetire', '_lmGlDispose', '_lmGlStReset'].map((n) => diff.method(src, n)).join(',\n') + '};')(doc, { log() { }, warn() { }, error() { } });
+        Object.assign(o, {
+            canvas: main, gl: mainGl, _lmGlGen: 7, _lmGlStMain: { main: true },
+            _lmGlSets: {
+                grid: ['gridGl', 'gridGlProgram', 'gridGlZoneProgram', 'gridGlVAO', 'gridGlZoneVAO', 'gridGlVBO'], retry: ['_gridHelperRingFail', '_elMapMaterialFail'],
+                rings: ['_gridHelperRingContext', 'gridGlSolidRingProgram'], elMap: ['_elMapMaterialContext', 'gridGlMapFoodProgram'], elMapLoc: ['grid_u_elMap_viewCenter'], elMapBytes: ['_elMapFoodGpuBytes']
+            },
+            _lmGlslGrid() { return { vs: 'v', fs: 'f' }; }, _lmGlVao() { },
+            _lmGlLinkProgram() { links++; if (links === opt.lostAtLink)
+                lost = true; if (links === opt.failLink)
+                throw new Error('link'); return { prog: links }; },
+            ensureGridHelperRings() { if (opt.ringThrow)
+                throw new Error('rings'); this._gridHelperRingContext = gl; this.gridGlSolidRingProgram = {}; return true; },
+            ensureLegendWorldMapMaterialWebGL() { this._elMapMaterialContext = gl; this.gridGlMapFoodProgram = {}; this._lmFoodGl = { gl, s: [] }; return true; },
+            initOverlayCanvas() { overlay++; }, resizeCanvas() { }
+        });
+        const fire = (c, k) => { let prevented = 0; (c.listeners[k] || []).forEach((f) => f({ preventDefault() { prevented++; } })); return prevented; };
+        const ret = o.initGridWebGL();
+        const mainKept = o.gl === mainGl && o._lmGlGen === 7 && !!o._lmGlStMain;
+        const owned = () => ['gridGl', 'gridGlVBO', 'gridGlProgram', 'gridGlZoneVAO', '_gridHelperRingContext', 'gridGlSolidRingProgram', '_elMapMaterialContext', 'gridGlMapFoodProgram', '_lmFoodGl', '_lmGlStGrid'].filter((k) => o[k] != null);
+        return { o, ret, made, parent, gl, fire, mainKept, owned, setLost(v) { lost = v; }, get loseCalls() { return loseCalls; }, get links() { return links; }, get overlay() { return overlay; } };
+    };
+    const ok = grid({});
+    const again = ok.o.initGridWebGL();
+    check('PX-GRID-RECOVERY: a healthy grid: built once (2 links), visible, again() is ready without a rebuild', ok.ret === true && again === true && ok.links === 2 && ok.made.length === 1 && ok.made[0].style.display === '' && ok.mainKept);
+    const retired = [grid({ failLink: 2 }), grid({ ringThrow: true }), grid({ nullBuf: true }), grid({ nullVao: 2 })];
+    check('PX-GRID-RECOVERY: a failed build in a live context (zone link, optional ring build throwing, null VBO, null zone VAO): false, canvas removed and its context let go once, every grid / ring / land / food owner dropped, main gl untouched', retired.every((r) => r.ret === false && r.o.gridCanvas === null && r.parent.children.length === 1 && r.loseCalls === 1 && r.owned().length === 0 && r.mainKept));
+    const noGl = grid({ noGl: true });
+    check('PX-GRID-RECOVERY: no WebGL2: the grid canvas removed, nothing forced lost', noGl.ret === false && noGl.o.gridCanvas === null && noGl.parent.children.length === 1 && noGl.loseCalls === 0);
+    const lostInit = grid({ lostAtInit: true }), lc = lostInit.made[0];
+    const prevented = lostInit.fire(lc, 'webglcontextlost') + lostInit.fire(lc, 'webglcontextlost');
+    check('PX-GRID-RECOVERY: lost at init and two loss events: the canvas kept hidden for its restore, handles dropped, the events prevented, no forced loss', lostInit.ret === false && lostInit.o.gridCanvas === lc && lc.style.display === 'none' && lostInit.o._lmGridLostCanvas === lc && prevented === 2 &&
+        lostInit.owned().length === 0 && lostInit.loseCalls === 0 && lostInit.mainKept);
+    /* a healthy grid lost and restored (twice each): one rebuild, one overlay / resize */
+    const rl = grid({}), rc = rl.made[0];
+    rl.setLost(true);
+    rl.fire(rc, 'webglcontextlost');
+    rl.fire(rc, 'webglcontextlost');
+    const droppedOnLoss = rl.owned().length === 0 && rc.style.display === 'none';
+    rl.setLost(false);
+    rl.fire(rc, 'webglcontextrestored');
+    rl.fire(rc, 'webglcontextrestored');
+    check('PX-GRID-RECOVERY: loss then restore, each twice: owners dropped once, one rebuild (4 links), one overlay setup, the grid shown again, main untouched', droppedOnLoss && rl.links === 4 && rl.overlay === 1 && rc.style.display === '' && !!rl.o.gridGlProgram && rl.o._lmGridLostCanvas === null && rl.mainKept);
+    const midLost = grid({ lostAtLink: 1 });
+    check('PX-GRID-RECOVERY: lost while built: no success, the canvas kept hidden for its restore, no forced loss', midLost.ret === false && midLost.o.gridCanvas === midLost.made[0] && midLost.made[0].style.display === 'none' && midLost.loseCalls === 0 && midLost.owned().length === 0);
+    const late = retired[0], linksBefore = late.links;
+    late.fire(late.made[0], 'webglcontextrestored');
+    check('PX-GRID-RECOVERY: a restore of a retired canvas is ignored (no link, no overlay setup)', late.links === linksBefore && late.overlay === 0 && late.mainKept);
+}
 /* ---- RD-3: gridGl composes like Canvas2D ---- */
 {
     const ctxAt = src.indexOf('this.gridCanvas.getContext(');

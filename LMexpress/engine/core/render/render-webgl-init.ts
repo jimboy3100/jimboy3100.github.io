@@ -261,6 +261,52 @@
                 };
         },
 
+        /* Grid context recovery (independent of the main gl: its context, generation and skin,
+         * text and cell resources are never touched here). _lmGridForget drops every gridGl
+         * member of a lost or retired context (no delete calls: those objects are gone or go with
+         * the context): grid / zone pipeline, retry latches, helper rings, Expanding Land map and
+         * food, the food list slots and the grid GL state cache. */
+        _lmGridForget() {
+            var S = this._lmGlSets;
+            this._lmGlDispose(null, S.grid);
+            this._lmGlDispose(null, S.retry);
+            this._lmGlDispose(null, S.rings);
+            this._lmGlDispose(null, S.elMap, S.elMapBytes);
+            this._lmGlDispose(null, S.elMapLoc);
+            this._lmFoodGl = null;
+            this._lmGlStGrid = null;
+        },
+        /* the grid canvas c lost its context: forget its members once per loss (a repeated loss
+         * event or poll is ignored), hide it and keep it for its restore. false: not the grid canvas */
+        _lmGridMarkLost(c) {
+            if (!c || this.gridCanvas !== c) return false;
+            if (this._lmGridLostCanvas !== c) {
+                this._lmGridLostCanvas = c;
+                this._lmGridForget();
+                c.style.display = 'none';
+                console.warn('[LegendMod Grid WebGL] Context lost');
+            }
+            return true;
+        },
+        /* a grid build that failed in a context that is not lost: the canvas is retired (members
+         * forgotten, removed from the page, its own context let go); Canvas2D draws what it drew.
+         * Never the main gl or a PixiJS context. */
+        _lmGridRetire(c, gl) {
+            if (!c || this.gridCanvas !== c) return;
+            (this as unknown as { gridCanvas: HTMLCanvasElement | null }).gridCanvas = null;
+            this._lmGridLostCanvas = null;
+            this._lmGridForget();
+            try {
+                c.style.display = 'none';
+                if (c.parentNode) c.parentNode.removeChild(c);
+            } catch (e) { }
+            try {
+                if (gl && !gl.isContextLost()) {
+                    var ext = gl.getExtension('WEBGL_lose_context');
+                    if (ext) ext.loseContext();
+                }
+            } catch (e) { }
+        },
         initGridWebGL() {
             /*
              * ============================================================
@@ -323,39 +369,14 @@
                     var self =
                         this;
 
+                    /* one loss and one restore per real loss: repeated events are ignored; a canvas
+                     * let go for PixiJS (_lmPixiAdopt) or retired is not this.gridCanvas: nothing to do */
                     gridCanvas.addEventListener(
                         'webglcontextlost',
                         function (event) {
-                            /* a canvas let go for PixiJS (_lmPixiAdopt): nothing to do */
                             if (gridCanvas !== self.gridCanvas) return;
                             event.preventDefault();
-
-                            console.warn(
-                                '[LegendMod Grid WebGL] Context lost'
-                            );
-
-                            self._lmGlDispose(null, self._lmGlSets.grid);
-
-                            /* lazy builds that failed in the lost context are tried again */
-                            self._lmGlDispose(null, self._lmGlSets.retry);
-
-                            /* food list buffers of the lost context (_lmFoodSlot) */
-                            self._lmFoodGl =
-                                null;
-
-                            /* Helper ring pipeline — rebuilt lazily by ensureGridHelperRings() */
-                            self._lmGlDispose(null, self._lmGlSets.rings);
-
-                            /*
-                             * =================================================
-                             * EXPANDING LAND MAP-MATERIAL PIPELINE
-                             * =================================================
-                             *
-                             * All WebGL objects belong to the lost gridGl
-                             * context. Never reuse them after restoration.
-                             */
-                            self._lmGlDispose(null, self._lmGlSets.elMap, self._lmGlSets.elMapBytes);
-                            self._lmGlDispose(null, self._lmGlSets.elMapLoc);
+                            self._lmGridMarkLost(gridCanvas);
                         },
                         false
                     );
@@ -363,25 +384,28 @@
                     gridCanvas.addEventListener(
                         'webglcontextrestored',
                         function () {
-                            if (gridCanvas !== self.gridCanvas) return;
+                            if (gridCanvas !== self.gridCanvas || self._lmGridLostCanvas !== gridCanvas) return;
                             console.log(
                                 '[LegendMod Grid WebGL] Context restored'
                             );
-
-                            /* the failed lazy builds are tried again; the grid pipeline is made again below */
-                            self._lmGlDispose(null, self._lmGlSets.retry);
-                            self._lmGlDispose(null, self._lmGlSets.grid);
-
-                            self.initGridWebGL();
-                            self.initOverlayCanvas();
-                            self.resizeCanvas();
+                            if (self.initGridWebGL()) {
+                                self.initOverlayCanvas();
+                                self.resizeCanvas();
+                            }
                         },
                         false
                     );
                 }
 
+                /* a context found lost here (its event not seen yet): wait for its restore */
+                if (this.gridGl && this.gridGl.isContextLost()) {
+                    this._lmGridMarkLost(this.gridCanvas);
+                    return false;
+                }
+
                 if (
                     this.gridGl &&
+                    this.gridGlVBO &&
                     this.gridGlProgram &&
                     this.gridGlVAO &&
                     this.gridGlZoneProgram &&
@@ -405,10 +429,15 @@
                     );
 
                 if (!gl) {
+                    this._lmGridRetire(this.gridCanvas, null);
                     console.error(
                         '[LegendMod Grid WebGL] WebGL2 unavailable'
                     );
 
+                    return false;
+                }
+                if (gl.isContextLost()) {
+                    this._lmGridMarkLost(this.gridCanvas);
                     return false;
                 }
 
@@ -496,6 +525,7 @@
 
                 this.gridGlVBO =
                     gl.createBuffer();
+                if (!this.gridGlVBO) throw new Error('Grid VBO allocation failed');
 
                 gl.bindBuffer(
                     gl.ARRAY_BUFFER,
@@ -510,6 +540,7 @@
 
                 this.gridGlVAO =
                     gl.createVertexArray();
+                if (!this.gridGlVAO) throw new Error('Grid VAO allocation failed');
 
                 this._lmGlVao(gl, this.gridGlVAO);
 
@@ -923,6 +954,7 @@
                  */
                 this.gridGlZoneVAO =
                     gl.createVertexArray();
+                if (!this.gridGlZoneVAO) throw new Error('Grid zone VAO allocation failed');
 
                 this._lmGlVao(gl, this.gridGlZoneVAO);
 
@@ -969,6 +1001,13 @@
                 this.ensureGridHelperRings();
                 this.ensureLegendWorldMapMaterialWebGL();
 
+                /* lost while it was built: no success, its restore builds it again */
+                if (gl.isContextLost()) {
+                    this._lmGridMarkLost(this.gridCanvas);
+                    return false;
+                }
+                this._lmGridLostCanvas = null;
+                this.gridCanvas.style.display = '';
                 return true;
             }
             catch (error) {
@@ -977,20 +1016,11 @@
                     error
                 );
 
-                this.gridGl =
-                    null;
-
-                this.gridGlProgram =
-                    null;
-
-                this.gridGlZoneProgram =
-                    null;
-
-                this.gridGlVAO =
-                    null;
-
-                this.gridGlZoneVAO =
-                    null;
+                /* lost: wait for the restore; else the failed grid canvas and its context are
+                 * retired (Canvas2D draws the grid layers) */
+                var failedGl = this.gridGl;
+                if (failedGl && failedGl.isContextLost()) this._lmGridMarkLost(this.gridCanvas);
+                else this._lmGridRetire(this.gridCanvas, failedGl);
 
                 return false;
             }

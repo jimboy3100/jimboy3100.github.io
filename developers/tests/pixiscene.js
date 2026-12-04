@@ -104,6 +104,9 @@ const init = R('LMexpress/engine/core/render/render-webgl-init.js');
 /* _lmGlOff of render-webgl-init.js (WebGL acceleration off on the page: the setting or ?renderer=canvas) */
 const glOffAt = init.indexOf('        _lmGlOff() {');
 const glOffSrc = glOffAt < 0 ? '' : init.slice(glOffAt, init.indexOf('\n        },\n', glOffAt) + 10);
+/* _lmGridForget of render-webgl-init.js (the gridGl members dropped at PixiJS adoption) */
+const gridForgetAt = init.indexOf('        _lmGridForget() {');
+const gridForgetSrc = gridForgetAt < 0 ? '' : init.slice(gridForgetAt, init.indexOf('\n        },\n', gridForgetAt) + 10);
 /* a fresh page: window, document with #canvas in a parent, the render-pixi files merged and _lmGlOff */
 function page(query, storage, settings) {
     const parent = el('div'), main = el('canvas');
@@ -124,6 +127,8 @@ function page(query, storage, settings) {
         vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
     if (glOffSrc)
         vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + glOffSrc + '});', ctx);
+    if (gridForgetSrc)
+        vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + gridForgetSrc + '});', ctx);
     return { win, ctx, dr: win.drawRender, main, parent, ls, notes };
 }
 /* the choice */

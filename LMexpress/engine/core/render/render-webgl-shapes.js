@@ -123,8 +123,9 @@
                 return false;
             }
             /*
-             * Context restoration creates a NEW WebGL context object.
-             * Rebuild lazily when that happens.
+             * A restored context can be the same JS object as the lost one: the
+             * loss (_lmGridMarkLost) drops these members, so a pipeline present
+             * for the exact current gridGl belongs to its live generation.
              */
             if (this._gridHelperRingContext === gl &&
                 this.gridGlSolidRingProgram &&

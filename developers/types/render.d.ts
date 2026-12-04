@@ -1735,6 +1735,13 @@ interface DrawRender {
     setCanvas(): void;
     _lmGlslGrid(): LmGlslPair;
     initGridWebGL(): boolean;
+    /* grid context recovery: the gridGl members of a lost / retired context dropped; a lost grid
+     * canvas (once per loss, kept for its restore); a failed build's canvas and context retired */
+    _lmGridForget(): void;
+    _lmGridMarkLost(c: HTMLCanvasElement | null | undefined): boolean;
+    _lmGridRetire(c: HTMLCanvasElement | null | undefined, gl: WebGL2RenderingContext | null | undefined): void;
+    /* the grid canvas whose context is lost (null: none) */
+    _lmGridLostCanvas: HTMLCanvasElement | null;
     initOverlayCanvas(): void;
     /* padding: world units around the view (none: 250) */
     _isCellInsideFrame(cell: LmCell | null | undefined, padding?: number): boolean;
