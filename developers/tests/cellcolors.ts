@@ -1702,14 +1702,55 @@ function ccRecheckNode(): void {
         k12 === '3.1|#ff00ff|X' && nm12 === 'X' && s.p.color === '#00ee00' && s.q.color === '#00ee00', [k12, nm12, s.p.color, s.q.color]);
     const sub12: string[] = [];
     for (const [what, f, want] of [['the same name later', (q: MateLookCell) => { q._lmSrvName = 'X'; }, '3.1|#ff00ff|X'], ['another name', (q: MateLookCell) => { q._lmSrvName = 'Y'; }, '3.1|#ff00ff|Y'],
-        ['another server colour', (q: MateLookCell) => { q._lmServerColor = '#00ffff'; }, '3.1|#00ffff|'], ['a new socket', (q: MateLookCell) => { q._lmGen = 2; }, '3.2|#ff00ff|'],
-        ['the registry emptied', (_q: MateLookCell, x: CcLooksVm) => { x.lmMbLooksReset(); }, '3.1|#ff00ff|']] as Array<[string, (q: MateLookCell, x: CcLooksVm) => void, string]>) {
+        /* FM-C01-A: with no split group of its own there it has no look (not the bare nameless one) */
+        ['another server colour', (q: MateLookCell) => { q._lmServerColor = '#00ffff'; }, null], ['a new socket', (q: MateLookCell) => { q._lmGen = 2; }, null],
+        ['the registry emptied', (_q: MateLookCell, x: CcLooksVm) => { x.lmMbLooksReset(); }, null]] as Array<[string, (q: MateLookCell, x: CcLooksVm) => void, string | null]>) {
         s = cc12();
         f(s.q, s.x);
         s.x._lmMbLookSet(s.q, false);
         if (keyOf(s.q) !== want) sub12.push(what + ': ' + keyOf(s.q));
+        /* (a piece that left the player's look takes none of its later colours) */
+        if (!want) {
+            const was = s.q.color;
+            s.x.lmMbLookPut(3, 1, '#ff00ff', 'X', '#00ee00', true);
+            if (s.q.color !== was) sub12.push(what + ': took the player\'s next colour ' + s.q.color);
+        }
     }
     check('CC-12: ... until its server name, another server colour, a new socket or an emptied registry says otherwise', !sub12.length, sub12);
+    /* FM-C01-A: nameless pieces without a split group (none given, the registry emptied, an older
+     * caller's bare nameless look) never share the bare look of their server colour at the share
+     * step; a piece in a live group keeps it (also its cached key) and a piece moved to another
+     * group of that colour takes that one */
+    {
+        const x = ccLooks(), a = x.c(6, '#123123', '#aa0000', '', 0), b = x.c(6, '#123123', '#bb0000', '', 5000);
+        const ea = x._lmMbLookSet(a, false), eb = x._lmMbLookSet(b, false);
+        const bare = x.lmMbLookPut(6, 1, '#123123', '', '#cc0000', false);
+        const o = x.c(6, '#123123', '#dd0000', '', 9000);
+        x.lmMbApplyLook(o, bare);
+        const eo = x._lmMbLookSet(o, false);
+        const g1 = x.c(6, '#123123', '#123123', '', 0), g2 = x.c(6, '#123123', '#123123', '', 20000);
+        x.put(g1, '');
+        x.put(g2, '');
+        const k1 = keyOf(g1), s1 = x._lmMbLookSet(g1, false), s2 = x._lmMbLookSet(g1, false);
+        x.lmMbApplyLook(g1, g2._lmMbLookE!);
+        const s3 = x._lmMbLookSet(g1, false);
+        check('FM-C01-A: nameless pieces with no split group take no shared look at the share step (not the bare one of their colour); a group look is kept and followed',
+            !ea && !eb && a.color === '#aa0000' && b.color === '#bb0000' && !!bare && !eo && keyOf(o) === null && o.color === '#cc0000' &&
+            !!k1 && k1.indexOf('\u0001') > 0 && !!s1 && s1.k === k1 && s2 === s1 && !!s3 && s3 === g2._lmMbLookE && s3.k !== k1,
+            [!!ea, !!eb, a.color, b.color, !!eo, keyOf(o), o.color, k1, s1 && s1.k, s3 && s3.k]);
+        /* the copy-only share of a piece in a group with a copy that has none: the group takes the
+         * older colour at once; the copy without a group spreads nothing to other pieces */
+        const y = ccLooks(), h = y.c(7, '#456456', '#456456', '', 0), sib = y.c(7, '#456456', '#456456', '', 150), other = y.c(7, '#456456', '#456456', '', 9000);
+        y.put(h, '');
+        y.put(sib, '');
+        y.put(other, '');
+        const d = y.c(8, '#789789', '#0000ee', '', 0);
+        d._lmMbLookT = 1;
+        y._lmMbSameCell = () => true;
+        y.lmMbShareLook(h, d);
+        check('FM-C01-A: a copy without a group shares its older colour with the matched copy, whose split group takes it at once; other nameless players keep theirs',
+            h.color === '#0000ee' && sib.color === '#0000ee' && other.color === '#456456' && keyOf(d) === null, [h.color, sib.color, other.color, keyOf(d)]);
+    }
     /* CC-13: a nameless piece in reach of two nameless groups of its colour took the nearest (on a
      * tie the first listed) for good; it gets a group of its own unless one group is in reach */
     const grp = (rev: boolean, nx: number): string => {

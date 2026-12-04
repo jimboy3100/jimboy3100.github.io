@@ -696,6 +696,10 @@ function lmMbShareLook(hidden, drawn) {
         }
         if (n._lmMbLookT !== o._lmMbLookT)
             n._lmMbLookT = o._lmMbLookT;
+        /* (FM-C01-A: a copy with its own player's look stores the colour it took now, as its next
+         * store would: its split group takes it at once; the copy without one spreads nothing) */
+        if (n === hidden ? eh : ed)
+            _lmMbLookSet(n, false);
         return;
     }
     /* (the same colour with another authority: the newer authority goes over too, CC-16) */
@@ -1052,11 +1056,12 @@ function _lmMbLookSet(c, force) {
      * profile colour (force) passes only a look set by one (CC-15: it stayed a plain look). The
      * player is the one the parsers take (lmMbLookName, CC-12): a nameless piece that took its
      * named player's look keeps it (it was moved to the nameless look of its colour, and left its
-     * player's next colour). */
+     * player's next colour). The piece still has that look (FM-C01-A: one it left or was moved
+     * from, or an older caller's bare nameless look, is not passed). */
     var raw = c._lmServerColor || c._lmRawColor, src = c.spectator > 0 ? c.spectator : 0, gen = c._lmGen;
     var nm = lmMbLookName(c, src, gen, raw), se = c._lmMbLookSE;
     if (c._lmMbLookSC === c.color && c._lmMbLookST === c._lmMbLookT && c._lmMbLookSR === raw &&
-        c._lmMbLookSN === nm && c._lmMbLookSS === src && c._lmMbLookSG === gen && se && (!force || se.f)) {
+        c._lmMbLookSN === nm && c._lmMbLookSS === src && c._lmMbLookSG === gen && se && se === c._lmMbLookE && (!force || se.f)) {
         if (se.ep === _lmMbLooksEp)
             return se;
         if (_lmMbLooks.get(c._lmMbLookSK) === se) {
@@ -1069,9 +1074,24 @@ function _lmMbLookSet(c, force) {
     var k = c._lmMbLookSK !== undefined && c._lmMbLookSS === src && c._lmMbLookSG === gen && c._lmMbLookSR === raw &&
         c._lmMbLookSN === nm ? c._lmMbLookSK : _lmMbLookKey(src, gen, raw, nm);
     /* a nameless piece: the look of its split group (lmMbLookPut), not of every nameless piece of
-     * that server colour */
-    if (k && !nm && c._lmMbLookE && c._lmMbLookE.k && c._lmMbLookE.k.lastIndexOf(k + '\u0001', 0) === 0)
-        k = c._lmMbLookE.k;
+     * that server colour. FM-C01-A: with no live split group of this connection, socket and
+     * server colour (none given or refused, the registry emptied, another colour or socket) it
+     * has no look here, not the bare nameless one: that joined unrelated nameless players of one
+     * server colour. The piece leaves the look it no longer belongs to; its copies share their
+     * colour only (lmMbShareLook's copy-only step) until a record gives it a group. (k is the
+     * last store's key: the group's own key while it is the same group.) */
+    if (k && !nm) {
+        var grp = c._lmMbLookE, gk = grp ? grp.k : '';
+        if (k !== gk && k.indexOf('\u0001') >= 0)
+            k = _lmMbLookKey(src, gen, raw, nm);
+        if (grp && gk && k && (k === gk ? k.indexOf('\u0001') >= 0 : gk.lastIndexOf(k + '\u0001', 0) === 0) && _lmMbLooks.get(gk) === grp)
+            k = gk;
+        else {
+            if (grp)
+                lmMbLookLeave(c);
+            k = null;
+        }
+    }
     c._lmMbLookSR = raw;
     c._lmMbLookSN = nm;
     c._lmMbLookSS = src;
