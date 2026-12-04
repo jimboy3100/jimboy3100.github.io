@@ -268,8 +268,9 @@ interface GlPixiState {
     fxMissWhy?: string;
     fxMissBy?: Record<string, number> | null;
     fx?: Array<{ pools: Record<string, unknown[]>; tgt: { segs: unknown[] }; groups: unknown[] }>;
-    /* the live suffix route (C2: set by _lmPixiBuild once the gate passes; V1-19, V1-20 set it) */
+    /* the live suffix route and its native publication (C2: set by _lmPixiBuild once the gate passes; V1-19, V1-20 set both) */
     liveJellyRasterProbe?: boolean;
+    liveJellyNativeProbe?: boolean;
 }
 interface GlPageCell {
     id?: number;
@@ -435,7 +436,13 @@ interface GlRenderer {
     preDrawCellsColors(col: string): void;
     _lmPixiSuffixBand(c: GlPageCell, st: GlCanvas2D, x: number, y: number, r: number, col: string): boolean;
     _lmPixiSuffixBarrier(c: GlPageCell): void;
-    _lmPixiSuffixJelly(c: GlPageCell, st: GlCanvas2D, lw: number, col: string, contour: boolean, flag: boolean): boolean;
+    _lmPixiSuffixJelly(c: GlPageCell, st: GlCanvas2D, lw: number, col: string, contour: boolean, flag: boolean, rasterBacked?: boolean): boolean;
+    /* V1-19: Cell.draw's raster-backed jelly route (a jelly body with a canvas skin while the live probe is on) */
+    _lmPixiJellyRasterProbeEnabled(): boolean;
+    _lmPixiConfirmJellyRasterBody(c: GlPageCell, st: GlCanvas2D): void;
+    _lmPixiRasterTx(c: GlPageCell): unknown;
+    _lmPixiSuffixJellySkinRaster(c: GlPageCell, st: GlCanvas2D, sk: GlCanvas, x: number, y: number, w: number, h: number, lw: number, col: string): unknown;
+    _lmPixiRasterConfirm(ticket: unknown, ok: boolean): void;
     _lmPixiSuffixContour(c: GlPageCell, st: GlCanvas2D, x: number, y: number, r: number, lw: number, col: string, flag: boolean): boolean;
     _lmPixiSuffixBody(c: GlPageCell, st: GlCanvas2D, tex: GlCanvas, x: number, y: number, r: number, col: string, flag: boolean): boolean;
     _lmPixiSuffixSkin(c: GlPageCell, st: GlCanvas2D, sk: GlCanvas, x: number, y: number, w: number, h: number): boolean;
@@ -526,6 +533,8 @@ interface GlEnv {
         playSound(): void;
         _lmSkinCacheKey?: (u: string) => string;
         getCachedSkin?: (c: Record<string, unknown>, k: string) => unknown;
+        /* V1-19: the game's check that a jelly skin is its own finished skin (the native jelly skin publication) */
+        _lmIsFinishedGameSkin?: (img: unknown) => boolean;
         selectedProfile?: number;
     };
     defaultSettings: Record<string, unknown>;
@@ -2915,6 +2924,14 @@ function pageLib() {
                         } else {
                             ctx.fillStyle = live.color; ctx.fill();
                         }
+                        /* V1-19 (skin 'jelly'): Cell.draw's jelly skin, clipped to the perimeter, then its stroke */
+                        if (cfg.skin === 'jelly') {
+                            var jlw = Math.max(~~(r / 50), 10);
+                            ctx.save(); ctx.clip();
+                            ctx.drawImage(rawSkin, live.x - r - jlw, live.y - r - jlw, 2 * r + 2 * jlw, 2 * r + 2 * jlw);
+                            ctx.lineWidth = jlw; ctx.strokeStyle = live.color; ctx.stroke();
+                            ctx.restore();
+                        }
                     } else if (cfg.contour) {
                         ctx.beginPath(); ctx.arc(live.x, live.y, r, 0, Math.PI * 2);
                         ctx.lineWidth = 20; ctx.strokeStyle = live.color; ctx.stroke();
@@ -2989,7 +3006,9 @@ function pageLib() {
                 var pCells = mkSceneCells(envP), live = pCells[1];
                 if (cfg.special) { Rb._frameSeconds = cfg.sec == null ? 30 : cfg.sec; liveSpecials(envP.window, Rb, fxMap, [live!], [cfg.special]); }
                 /* V1-19: the live suffix route on (C2 turns it on in production) */
-                if (cfg.probe) P.liveJellyRasterProbe = true;
+                if (cfg.probe) P.liveJellyRasterProbe = P.liveJellyNativeProbe = true;
+                /* (skin 'jelly': the test skin is the game's finished skin, as the cached skin of a player is) */
+                if (cfg.skin === 'jelly') envP.application._lmIsFinishedGameSkin = function (img: unknown) { return img === rawSkin; };
                 var origCellPack = Rb._lmCellPack, origJellyPack = Rb._lmJellyPack;
                 Rb._lmCellPack = function (_cells: GlPageCell[], data: unknown, max: number, noSkin: boolean) {
                     var sub = [pCells[0], pCells[2]];
@@ -3055,6 +3074,36 @@ function pageLib() {
                                     st.beginPath();
                                     for (var j2 = 0; j2 < live.points.length; j2++) { var p2 = live.points[j2]; if (j2) st.lineTo(p2.x, p2.y); else st.moveTo(p2.x, p2.y); }
                                     st.closePath(); st.stroke();
+                                }
+                            } else if (cfg.skin === 'jelly') {
+                                /* V1-19: Cell.draw's jelly body with a skin: while the live probe is on, the raster-backed
+                                 * fill (confirmed after it is painted), then the skin clipped to the perimeter through
+                                 * _lmPixiSuffixJellySkinRaster, so a later special effect can join the same transaction */
+                                st.fillStyle = live.color;
+                                st.beginPath();
+                                for (var j4 = 0; j4 < live.points.length; j4++) { var p4 = live.points[j4]; if (j4) st.lineTo(p4.x, p4.y); else st.moveTo(p4.x, p4.y); }
+                                st.closePath();
+                                if (Rb._lmPixiJellyRasterProbeEnabled() && Rb._lmPixiSuffixJelly(live, st, 0, live.color, false, true, true)) {
+                                    st.fill();
+                                    Rb._lmPixiConfirmJellyRasterBody(live, st);
+                                } else {
+                                    Rb._lmPixiSuffixBarrier(live);
+                                    st.fill();
+                                }
+                                var jr2 = live.size, jlw2 = Math.max(~~(jr2 / 50), 10), jsT: unknown = null;
+                                if (Rb._lmPixiJellyRasterProbeEnabled() && Rb._lmPixiRasterTx(live)) {
+                                    jsT = Rb._lmPixiSuffixJellySkinRaster(live, st, rawSkin, live.x - jr2 - jlw2, live.y - jr2 - jlw2, 2 * jr2 + 2 * jlw2, 2 * jr2 + 2 * jlw2, jlw2, live.color);
+                                }
+                                if (!jsT) Rb._lmPixiSuffixBarrier(live);
+                                st.save();
+                                try {
+                                    st.clip();
+                                    st.drawImage(rawSkin, live.x - jr2 - jlw2, live.y - jr2 - jlw2, 2 * jr2 + 2 * jlw2, 2 * jr2 + 2 * jlw2);
+                                    st.globalCompositeOperation = 'source-over';
+                                    st.lineWidth = jlw2; st.strokeStyle = live.color; st.stroke();
+                                } finally {
+                                    st.restore();
+                                    if (jsT) Rb._lmPixiRasterConfirm(jsT, true);
                                 }
                             } else {
                                 st.fillStyle = live.color;
@@ -3367,7 +3416,7 @@ function pageLib() {
                 await R._lmPixiStart();
                 var P = R._lmPixi;
                 if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
-                if (cfg.probe) P.liveJellyRasterProbe = true;
+                if (cfg.probe) P.liveJellyRasterProbe = P.liveJellyNativeProbe = true;
                 if (cfg.specials) R._frameSeconds = 30;
                 var g = P.renderer.gl, live: Record<string, Set<unknown>> = {};
                 /* the live GL objects of the context: every create adds, every delete removes */
@@ -4882,11 +4931,15 @@ async function main(): Promise<void> {
                 { name: 'ordered live suffix: transparent cell contour, shadow, MB ring and nick', scale: 1, contour: true, shadow: true, cellAlpha: 0.65, ring: true, labels: true, nativeExpected: true, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
                 { name: 'ordered live suffix: dynamic jelly fill and MB ring (unskinned)', scale: 1, jelly: true, ring: true, nativeExpected: true },
                 { name: 'ordered live suffix barrier: jelly and clipped non-circular skin fallback', scale: 1, jelly: true, skin: 'clipped', ring: true, nativeExpected: false },
-                /* V1-19: a live Gladiator (its hue filter) on the slot: with the probe off a barrier (the slot
-                 * canvas uploaded), with the live suffix route on (C2) drawn natively; both = Canvas2D */
+                /* V1-19: a live Gladiator (its hue filter) on the slot, = Canvas2D in every case. With the probe off a
+                 * barrier (the slot canvas uploaded). With the live suffix route on (C2) the special effect joins
+                 * Cell.draw's raster-backed transaction, which only a jelly body with a canvas skin opens
+                 * (_lmPixiSuffixJelly rasterBacked, _lmPixiSuffixJellySkinRaster): there it is drawn natively; on
+                 * a plain or unskinned jelly body it stays a barrier (a per-cell slot, D6) */
                 { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Hat), probe off (barrier)', scale: 1, special: 'Gladiator;Hat', sec: 30, nativeExpected: false },
-                { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Hat), the live suffix route on (C2)', scale: 1, special: 'Gladiator;Hat', sec: 30, probe: true, nativeExpected: true },
-                { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Smoke) on a jelly body, the live suffix route on (C2)', scale: 1, jelly: true, special: 'Gladiator;Smoke', sec: 45, probe: true, nativeExpected: true }
+                { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Hat), the live suffix route on (C2), plain body (barrier)', scale: 1, special: 'Gladiator;Hat', sec: 30, probe: true, nativeExpected: false },
+                { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Smoke), the live suffix route on (C2), unskinned jelly body (barrier)', scale: 1, jelly: true, special: 'Gladiator;Smoke', sec: 45, probe: true, nativeExpected: false },
+                { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Smoke), the live suffix route on (C2), jelly body with a skin (native)', scale: 1, jelly: true, skin: 'jelly', special: 'Gladiator;Smoke', sec: 45, probe: true, nativeExpected: true }
             ]) {
                 if (ONLY && ls.name.indexOf(ONLY) < 0) continue;
                 const r = await evaluate<PixiLiveSuffixRes>('__glb.pixiLiveSuffixCompare(__glbNew, __glbDefaults, ' + JSON.stringify(ls) + ')');
