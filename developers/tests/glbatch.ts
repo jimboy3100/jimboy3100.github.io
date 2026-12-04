@@ -805,21 +805,9 @@ const HELPERS = ['lmTextTexBudget', 'lmTextCacheEvict', 'lmMassDue', 'lmMassLag'
     'lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMultiboxRingColor', 'lmMbSlotColor', 'lmMultiboxRing', 'lmUnitCellsInto',
     'lmJellyFanIndices', 'lmJellyBandIndices', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages', 'lmTextAtlasBankCap', 'lmTextAtlasUnit',
     'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgKeepTheme', 'lmBgAlpha',
-    'pickPlayerCellBySize', 'lmLabelFamily', '_lmBorderColorNow', 'virusGlowShift'];
+    'pickPlayerCellBySize', 'lmLabelFamily', '_lmBorderColorNow'];
 const VARS = ['LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_SIZE', '_lmMbRingOut', '_lmColorIntCache', '_lmDl', '_lmDlVirus', '_lmDlThr', 'LM_BG_FADE_MS', 'LM_BG_BACK_FADE_MS',
-    'lmPhysicsRules', 'glowShiftAt', 'chatMeasureCtx'];
-
-/* File-level helpers of the render files (after their method block, which the rebuilt source of
- * source-paths leaves out): the PixiJS cell pass calls virusGlowShift (#74 C1) and measures chat
- * lines with chatMeasureCtx (#74 C4). Read from the generated files, the indentation dropped. */
-let fileLevelSrc: string | null = null;
-function fileLevel(): string {
-    if (fileLevelSrc === null) {
-        fileLevelSrc = ['render-pixi-cells'].map((n) => fs.readFileSync(path.join(sourcePaths.ROOT, 'LMexpress', 'engine', 'core', 'render', n + '.js'), 'utf8')
-            .replace(/\r\n/g, '\n').replace(/^    /gm, '')).join('\n');
-    }
-    return fileLevelSrc;
-}
+    'lmPhysicsRules'];
 
 function rendererFactory(src: string): RendererBundle {
     src = src.replace(/\r\n/g, '\n');
@@ -831,8 +819,8 @@ function rendererFactory(src: string): RendererBundle {
     if (!endM) throw new Error('end of window.drawRender not found');
     const lit = src.slice(start + '    window.drawRender = '.length, start + endM.index + endM[0].indexOf('}') + 1);
     const parts: string[] = [];
-    for (const n of HELPERS) { const f = grabFn(src, n) || grabFn(fileLevel(), n); if (f) parts.push(f); }
-    for (const n of VARS) { const v = grabVar(src, n) || grabVar(fileLevel(), n); if (v) parts.push(v); }
+    for (const n of HELPERS) { const f = grabFn(src, n); if (f) parts.push(f); }
+    for (const n of VARS) { const v = grabVar(src, n); if (v) parts.push(v); }
     const settings = (name: string): string => block(src, src.indexOf('var ' + name + ' = {') + ('var ' + name + ' = ').length);
     return {
         defaults: '{ defaultSettings: ' + settings('defaultSettings') + ',\n defaultmapsettings: ' + settings('defaultmapsettings') + ' }',
