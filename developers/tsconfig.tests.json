@@ -25,6 +25,7 @@
     "tests/bot-update-check.test.cts",
     "tests/boundaries.ts",
     "tests/ccremoved.ts",
+    "tests/change-inventory.ts",
     "tests/crlf.ts",
     "tests/duplication.ts",
     "tests/generated.ts",
