@@ -175,6 +175,7 @@
     "tests/bots.ts",
     "tests/mbdeath.ts",
     "tests/reconnect.ts",
+    "tests/overlayfx.ts",
     "tests/lib/bench-client.ts",
     "tests/lib/differential.ts",
     "tests/lib/fakedom.ts",
