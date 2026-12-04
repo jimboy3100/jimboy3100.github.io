@@ -16,7 +16,7 @@ for the git history:
 | `agarscripts-old/` | The icon of the 2017 userscripts; the two userscripts (`legendmod.user.js`, `goodoldlegendmod.user.js`) were retired on 2026-12-04 and stay in the Git history (`developers/audit/manifest.json`). |
 | `ogario-legacy/` | Notes of the old `ogario/` folder. |
 | `old-misc/` | Two old patch files. |
-| `server-side/` | Source of the small servers behind the site, kept as reference for redeploying them. |
+| `server-side/` | Source of the deployed settings store and player relay (`server-side/lm-server/`) and the older PHP settings store (`server-side/lmsettings-master/`); the archived map server (`socket-master/`), Legend Clan server and extension (`lc/`) and settings example client were deleted on 2026-12-05 and stay in the Git history (`developers/audit/manifest.json`). |
 
 A file found to be live moves back out to its public address, and its references are checked again:
 `extras/legendffa.html` (help.expanding.land shows it) moved back on 2026-11-30. Still to sort out: the

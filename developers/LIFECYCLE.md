@@ -19,7 +19,7 @@ All paths are relative to the repository root.
 | Gameplay extras | LMexpress/utils/ (dyinglight.js, legendhelper.js, buffer.js) and other feature entry points | Active/compatibility; inspect individually |
 | Legacy website | extras/website/ | Public legacy redirects and pages; inspect individually |
 | Userscript integrations | ExampleScripts/, LMexpress/addons/ (the 2017 agarscripts userscripts were retired on 2026-12-04; Git history) | Active and compatibility; installed clients may update directly |
-| Server deployment source | quarantine/server-side/ (moved from server-side/ on 2026-11-29) | Source of the deployed servers and older reference implementations; still published, preserve its deploy paths |
+| Server deployment source | quarantine/server-side/ (moved from server-side/ on 2026-11-29) | Source of the deployed settings store and relay (lm-server/) and the older PHP settings store; still published, preserve its deploy paths. The archived map server, Legend Clan server and extension and the settings example client were deleted on 2026-12-05 (Git history) |
 | Public legal documents | privacy.html, terms.html | Public |
 | Developer documentation | developers/ | Development |
 | Build implementations | developers/tools/packaging/, developers/loader/ | Development |
