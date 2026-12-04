@@ -107,6 +107,7 @@ interface LmFxDrawContext extends LmFxPathContext {
     _gradA0: number; _gradA1: number; _gradGX: number; _gradGY: number; _gradX: number; _gradY: number; _radX: number; _radY: number; _radR: number; _radK: number;
     _rectTmp?: {p: number[]; sub: LmFxSubpath[]};
     _borderAxes?: Float64Array; _borderLens?: Float64Array; _borderBoxes?: Float64Array;
+    _borderSegs?: Float64Array; _borderPoly?: Float64Array;
     _b(kind: LmPixiFxKind, key: number): LmPixiFxBatch;
     _room(b: LmPixiFxBatch, n: number): Float32Array;
     _close(): void;
@@ -131,6 +132,7 @@ interface LmFxDrawContext extends LmFxPathContext {
     fillRect(x: number, y: number, w: number, h: number): void;
     strokeRect(x: number, y: number, w: number, h: number): void;
     _lmBorderShadow(x0: number, y0: number, x1: number, y1: number): boolean;
+    _lmBorderPolyGlow(s: LmFxSubpath, hw: number, sh: number[], a: number, blur: number): boolean;
     _lmRemovedSkinLook(cell: LmCell): LmRemovedLook | null;
     _lmBorderStroke(): boolean;
     _lmRemovedPictureGlow(entry: LmFxPictureGlow | null | undefined, x: number, y: number, w: number, h: number): void;
@@ -799,7 +801,7 @@ interface LmPixiWorldDrawState { readonly data: number; }
 interface LmPixiWorldProgram { readonly name: string; }
 interface LmPixiWorldShader { readonly glProgram: LmPixiWorldProgram; }
 interface LmPixiWorldUniformGroup<U> { uniforms: U; update(): void; }
-type LmPixiWorldUniformDefs = Record<string, { value: Float32Array | number; type: string }>;
+type LmPixiWorldUniformDefs = Record<string, { value: Float32Array | number; type: string; size?: number }>;
 type LmPixiWorldUniformValues<D extends LmPixiWorldUniformDefs> = { [K in keyof D]: NonNullable<D[K]>['value'] };
 interface LmPixiWorldApi {
     Buffer: new <T extends LmPixiWorldData>(options: { data: T; usage: number }) => LmPixiWorldBuffer<T>;
@@ -957,7 +959,7 @@ interface LmPixiOrderedState {
 /* Typed FX buffer ownership, independent of the legacy drawing context.
  * The mesh, its private buffers, and the camera uniform groups share the
  * renderer lifetime; an indexed batch additionally owns its index array. */
-type LmPixiFxKind = 'line' | 'gline' | 'ring' | 'disc' | 'sdisc' | 'tri' | 'bub' | 'ann' | 'danger' | 'bglow';
+type LmPixiFxKind = 'line' | 'gline' | 'ring' | 'disc' | 'sdisc' | 'tri' | 'bub' | 'ann' | 'danger' | 'bglow' | 'bstrip';
 interface LmPixiFxCamera { x: number; y: number; scale: number; w: number; h: number; cw: number }
 interface LmPixiFxLineUniforms {
     u_halfLineWidth: number; u_dashed: number; u_dashLength: number; u_gapLength: number; u_lmHw: number;
@@ -2077,7 +2079,9 @@ interface DrawRender {
     _lmPixiCanvasLine(fs: string): string;
     _lmGlslWaveAnnulus(): LmGlslPair;
     _lmGlslDangerRect(): LmGlslPair;
+    _lmGlslBorderBlur(): string;
     _lmGlslBorderShadow(): LmGlslPair;
+    _lmGlslBorderStrip(): LmGlslPair;
     _lmGlslAlphaBlur(clamped: boolean): string;
     _lmGlslGhostBlur(): LmGlslGhostPair;
     _lmPixiRemovedShadowSpec(px: number): LmRemovedShadowSpec | null;
@@ -2095,6 +2099,7 @@ interface DrawRender {
     _lmPixiBorderCtx(x0: number, y0: number, x1: number, y1: number, color: string, lw: number): LmPixiCtx2D | null;
     _lmPixiRemovedCtx(list: ArrayLike<LmCell | null | undefined> | null | undefined): LmPixiCtx2D | null;
     _lmBorderStrips(x0: number, y0: number, x1: number, y1: number, p: number, out: Float64Array): number;
+    _lmBorderPolyStrips(p: ArrayLike<number>, start: number, end: number, pad: number, segs: Float64Array, out: Float64Array): number;
     _lmPxArcs?: Map<string, HTMLCanvasElement>;
     _lmPxRing1?: Float32Array;
     _lmGhostRectTmp?: Float64Array;

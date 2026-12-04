@@ -171,8 +171,11 @@ and is removed.
   before they paint) and stay in the layer (painters with GPU routes elsewhere, as the helper rings,
   wrap their 2D parts). A picture WebGL may not read (no CORS) PixiJS cannot show at all: counted, the
   rest of its feature stays native. Ghosts keep their own route. Waves and Battle Royale have native routes when their preflight
-  succeeds. Standard rectangular and undeformed circular border glow (blur up to 40, the theme slider maximum) is native;
-  wider or deformed glow retains the original Canvas2D path. Overlapping ghost discs use one GPU
+  succeeds. Standard rectangular, undeformed circular and deformed Expanding Land border glow (blur up to 40, the theme
+  slider maximum) is native: the deformed border (a closed polyline of up to 64 segments) in strips that do not overlap,
+  one per segment between the rays from its centre through its ends (`_lmBorderPolyStrips`), each summing the blurred
+  segments that reach it (`_lmGlslBorderStrip`, the same segment blur as `_lmGlslBorderShadow`; #74 O8). Wider glow,
+  and a polyline the strips cannot take, retain the original Canvas2D path in the map layer (`_lmPxRasterIn`). Overlapping ghost discs use one GPU
   union mask and separable blur; an allocation/size rejection finishes the already reconciled ghost
   pass on Canvas2D, preserving skin and label order. Removed fades share the original
   Cell.moveCell/draw/tick/paint path. Simple bodies are analytical discs through 128 physical
@@ -272,7 +275,7 @@ and is removed.
   residency beyond the shared source owner. Over-budget lists fall back before ink.
   Circular map borders use the same centred hard-annulus primitive as removed contours,
   avoiding the selected-player ring's intentional half-device-pixel offset. Imported
-  border blur above 40 and deformed Expanding Land paths retain Canvas2D.
+  border blur above 40 retains Canvas2D (deformed Expanding Land borders: strips, #74 O8).
   Removed viruses retain the original independent body/stroke alpha, colour and mass state.
   Circular paths reuse analytical discs/annuli and validated glow/shadow parameters. The original
   static spike coordinate generator feeds Path2D and the native polygon path, including integer

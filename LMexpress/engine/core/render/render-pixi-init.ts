@@ -1661,7 +1661,7 @@
             return S.list;
         },
         /* instance (or vertex) floats per kind of the batches below */
-        _lmPxStride: { line: 8, gline: 8, ring: 9, disc: 7, sdisc: 13, tri: 6, bub: 9, ann: 14, danger: 11, bglow: 4 },
+        _lmPxStride: { line: 8, gline: 8, ring: 9, disc: 7, sdisc: 13, tri: 6, bub: 9, ann: 14, danger: 11, bglow: 4, bstrip: 10 },
         /* one mesh of a kind (depth: tested LEQUAL without writes, as the WebGL ring pass) */
         _lmPixiFxMesh(P, kind, depth) {
             var X = window.PIXI as LmPixiCellApi, st = this._lmPxStride[kind], data = new Float32Array(st * 64);
@@ -1699,6 +1699,15 @@
                 };
                 for (var bi = 0; bi < 8; bi++) bSpec['u_seg' + bi] = { value: new Float32Array(4), type: 'vec4<f32>' };
                 shadowU = new X.UniformGroup(bSpec);
+                res = { lmDisc: P.fxDisc, lmBorder: shadowU };
+            } else if (kind === 'bstrip') {
+                /* #74 O8: the polyline border glow strips (_lmGlslBorderStrip), up to 64 segments */
+                attrs = { a_unitPos: q, a_a: at(0, 'float32x4'), a_b: at(16, 'float32x4'), a_range: at(32, 'float32x2') };
+                shadowU = new X.UniformGroup({
+                    u_border: { value: new Float32Array(4), type: 'vec4<f32>' },
+                    u_shadow: { value: new Float32Array(4), type: 'vec4<f32>' },
+                    u_segs: { value: new Float32Array(256), type: 'vec4<f32>', size: 64 }
+                });
                 res = { lmDisc: P.fxDisc, lmBorder: shadowU };
             } else {
                 attrs = { a_position: at(0, 'float32x2'), a_color: at(8, 'float32x4') };

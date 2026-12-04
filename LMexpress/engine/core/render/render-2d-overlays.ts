@@ -447,7 +447,7 @@
             B.fxQuad = new X.Buffer({ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), usage: X.BufferUsage.VERTEX });
             const L = this._lmGlslLine(), Rg = this._lmGlslMbRing(), F = this._lmGlslFood(), Sd = this._lmGlslSoftDisc(),
                 T = this._lmGlslElMap(), Bb = this._lmGlslBubble(), An = this._lmGlslWaveAnnulus(), Dn = this._lmGlslDangerRect(),
-                Bg = this._lmGlslBorderShadow();
+                Bg = this._lmGlslBorderShadow(), Bs = this._lmGlslBorderStrip();
             B.fxProg = {
                 line: new X.GlProgram({ vertex: L.vs, fragment: this._lmPixiCanvasLine(L.fs), name: 'lm-fx-line' }),
                 gline: new X.GlProgram({ vertex: L.vs, fragment: L.fs, name: 'lm-fx-gline' }),
@@ -458,7 +458,8 @@
                 bub: new X.GlProgram({ vertex: Bb.vs, fragment: Bb.fs, name: 'lm-fx-bubble' }),
                 ann: new X.GlProgram({ vertex: An.vs, fragment: An.fs, name: 'lm-fx-ann' }),
                 danger: new X.GlProgram({ vertex: Dn.vs, fragment: Dn.fs, name: 'lm-fx-danger' }),
-                bglow: new X.GlProgram({ vertex: Bg.vs, fragment: Bg.fs, name: 'lm-fx-bglow' })
+                bglow: new X.GlProgram({ vertex: Bg.vs, fragment: Bg.fs, name: 'lm-fx-bglow' }),
+                bstrip: new X.GlProgram({ vertex: Bs.vs, fragment: Bs.fs, name: 'lm-fx-bstrip' })
             };
             B.fxView = new X.UniformGroup({
                 u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
@@ -1097,6 +1098,8 @@
                 if (!(a > 0)) return true;
                 if (this._subN === 1) {
                     var s = this._sub[0], cir = s && s.circ;
+                    /* #74 O8: a closed polyline (the deformed Expanding Land border) */
+                    if (s && !cir && s.closed) return this._lmBorderPolyGlow(s, hw, sh, a, blur);
                     if (!cir || !s.only || !cir[3] || !(cir[2] > 0)) return false;
                     var b = this._b('sdisc', 0), d = this._room(b, 1), o = b.n * 13;
                     d[o] = cir[0]; d[o + 1] = cir[1]; d[o + 2] = cir[2] + hw;
@@ -1155,6 +1158,40 @@
                     data[p + 2] = (boxes[p + 2] - boxes[p]) * 0.5;
                     data[p + 3] = (boxes[p + 3] - boxes[p + 1]) * 0.5;
                 }
+                B.n = n;
+                this._close();
+                return true;
+            };
+            /* #74 O8: the glow of a closed polyline in strips along it that do not overlap
+             * (_lmBorderPolyStrips), each summing the blurred segments that reach it
+             * (_lmGlslBorderStrip); false (nothing drawn): not a polyline it can take */
+            LP._lmBorderPolyGlow = function (this: LmFxDrawContext, s: LmFxSubpath, hw: number, sh: number[], a: number, blur: number): boolean {
+                var R = this.R, P = R._lmPixi;
+                if (!P || !P.fxProg || !P.fxProg.bstrip) return false;
+                var cw = P.canvas && P.canvas.width ? P.canvas.width : (R.canvasWidth || 1);
+                var dw = R.canvasWidth || cw || 1;
+                var px = (R.scale || 1) * (cw / dw);
+                if (!(px > 0 && Number.isFinite(px))) return false;
+                this._lmArcPoints(s);
+                var sigma = blur * 0.5 / px, inv = sigma > 0 ? 1 / (sigma * Math.SQRT2) : 0;
+                var pad = 4 * hw + 4 * sigma + 2 / px;
+                var segs = this._borderSegs || (this._borderSegs = new Float64Array(256));
+                var strips = this._borderPoly || (this._borderPoly = new Float64Array(640));
+                var n = R._lmBorderPolyStrips(this._p, s.s, s.e, pad, segs, strips);
+                if (!n) return false;
+                this._close();
+                var B = this._b('bstrip', 0);
+                if (!B.shadowU) {
+                    this._close();
+                    return false;
+                }
+                var U = B.shadowU.uniforms, us = U.u_segs;
+                for (var i = 0; i < n * 4; i++) us[i] = segs[i];
+                U.u_border[0] = hw; U.u_border[1] = sigma; U.u_border[2] = inv; U.u_border[3] = n;
+                U.u_shadow[0] = sh[0]; U.u_shadow[1] = sh[1]; U.u_shadow[2] = sh[2]; U.u_shadow[3] = a;
+                B.shadowU.update();
+                var data = this._room(B, n);
+                for (var j = 0; j < n * 10; j++) data[j] = strips[j];
                 B.n = n;
                 this._close();
                 return true;
@@ -1824,6 +1861,98 @@
             else { add(L, T, R, t); add(L, b, R, B); add(L, t, l, b); add(r, t, R, b); }
             return n;
         },
+        /* #74 O8: the strips of a closed polyline's glow (points p[start..end), x y pairs; pad:
+         * how far the glow reaches in world units). Each segment gets the strip between the rays
+         * from the centre (the mean of the points) through its ends, from inside the nearest point
+         * to outside the farthest point by pad (an annulus sector, the outer chord moved out so
+         * that it stays past it), so the strips cover all the glow and do not overlap. segs: start
+         * xy, end xy of each segment; out (10 per strip): start ray inner xy and outer xy, end ray
+         * inner xy and outer xy, the first segment that reaches the strip and their number (a
+         * circular run). 0: not a polyline the strips can take (fewer than 3 or more than 64
+         * segments, not finite, not star-shaped round the centre, a segment turning a right angle
+         * or more round it). */
+        _lmBorderPolyStrips(p: ArrayLike<number>, start: number, end: number, pad: number, segs: Float64Array, out: Float64Array): number {
+            var n = 0, cx = 0, cy = 0, i: number, j: number;
+            if (!(pad >= 0 && Number.isFinite(pad))) return 0;
+            var same = function (a: number, b: number): boolean {
+                return Math.abs(p[a] - p[b]) + Math.abs(p[a + 1] - p[b + 1]) <= 1e-9 * (1 + Math.abs(p[a]) + Math.abs(p[a + 1]));
+            };
+            /* (the closing point on the first, as drawMapBorders draws it: no segment) */
+            while (end - start >= 4 && same(end - 2, start)) end -= 2;
+            for (i = start; i + 1 < end; i += 2) {
+                var x = p[i], y = p[i + 1];
+                if (!Number.isFinite(x) || !Number.isFinite(y)) return 0;
+                /* (a point on the one before it: no segment) */
+                if (i > start && same(i, i - 2)) continue;
+                if (n >= 64) return 0;
+                segs[n * 4] = x; segs[n * 4 + 1] = y;
+                cx += x; cy += y;
+                n++;
+            }
+            if (n < 3) return 0;
+            cx /= n; cy /= n;
+            for (i = 0; i < n; i++) {
+                j = i + 1 < n ? i + 1 : 0;
+                segs[i * 4 + 2] = segs[j * 4]; segs[i * 4 + 3] = segs[j * 4 + 1];
+            }
+            /* the turn of each segment round the centre: one sign, under a right angle, one turn in all */
+            var turn = 0, sign = 0, rMax = 0, rMin = Infinity;
+            var turns = new Float64Array(n);
+            for (i = 0; i < n; i++) {
+                var ax = segs[i * 4] - cx, ay = segs[i * 4 + 1] - cy, bx = segs[i * 4 + 2] - cx, by = segs[i * 4 + 3] - cy;
+                var ra = Math.hypot(ax, ay);
+                if (!(ra > 0)) return 0;
+                var t = Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+                if (!(Math.abs(t) > 0 && Math.abs(t) < Math.PI / 2)) return 0;
+                if (!sign) sign = t > 0 ? 1 : -1;
+                else if ((t > 0 ? 1 : -1) !== sign) return 0;
+                turns[i] = Math.abs(t);
+                turn += t;
+                if (ra > rMax) rMax = ra;
+                /* the nearest point of the segment to the centre */
+                var dx = bx - ax, dy = by - ay, ll = dx * dx + dy * dy;
+                var f = ll > 0 ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / ll)) : 0;
+                var rs = Math.hypot(ax + dx * f, ay + dy * f);
+                if (rs < rMin) rMin = rs;
+            }
+            if (Math.abs(Math.abs(turn) - 2 * Math.PI) > 1e-6) return 0;
+            var rIn = Math.max(0, rMin - pad), rOut = rMax + pad;
+            for (i = 0; i < n; i++) {
+                var prev = i ? i - 1 : n - 1;
+                var vx = segs[i * 4] - cx, vy = segs[i * 4 + 1] - cy, rv = Math.hypot(vx, vy);
+                var ux = vx / rv, uy = vy / rv;
+                var ro = rOut / Math.cos(Math.max(turns[i], turns[prev]) * 0.5);
+                var ix = cx + ux * rIn, iy = cy + uy * rIn, ox = cx + ux * ro, oy = cy + uy * ro;
+                /* the start ray of strip i and the end ray of strip prev: the same corners */
+                var o = i * 10, q = prev * 10 + 4;
+                out[o] = out[q] = ix; out[o + 1] = out[q + 1] = iy;
+                out[o + 2] = out[q + 2] = ox; out[o + 3] = out[q + 3] = oy;
+            }
+            /* the segments that reach each strip (their box grown by pad meets the strip's box):
+             * all but the longest circular run of those that do not */
+            for (i = 0; i < n; i++) {
+                var so = i * 10, l = Infinity, tp = Infinity, r = -Infinity, b = -Infinity;
+                for (var c = 0; c < 8; c += 2) {
+                    var qx = out[so + c], qy = out[so + c + 1];
+                    if (qx < l) l = qx; if (qx > r) r = qx;
+                    if (qy < tp) tp = qy; if (qy > b) b = qy;
+                }
+                var gap = 0, run = 0, gapEnd = 0;
+                for (var k = 0; k < 2 * n; k++) {
+                    var g = k % n, g4 = g * 4;
+                    var reach = Math.min(segs[g4], segs[g4 + 2]) - pad <= r && Math.max(segs[g4], segs[g4 + 2]) + pad >= l &&
+                        Math.min(segs[g4 + 1], segs[g4 + 3]) - pad <= b && Math.max(segs[g4 + 1], segs[g4 + 3]) + pad >= tp;
+                    if (reach) run = 0;
+                    else if (++run > gap && run <= n) {
+                        gap = run;
+                        gapEnd = g;
+                    }
+                }
+                out[so + 8] = gap ? (gapEnd + 1) % n : 0;
+                out[so + 9] = n - gap;
+            }
+            return n;
+        },
         /* PX-15B G1/G2: preflight native border-glow eligibility before drawMapBorders runs */
         _lmPixiBorderCtx(x0: number, y0: number, x1: number, y1: number, color: string, lw: number): LmPixiCtx2D | null {
             var P = this._lmPixi, lm = window.legendmod;
@@ -1839,7 +1968,8 @@
             }
             if (![x0, y0, x1, y1].every(Number.isFinite) || x1 - x0 < 1000 || y1 - y0 < 1000) return null;
             if (lm && lm.isLegendWorld) {
-                if (this.isLegendWorldMapDeformationVisible && this.isLegendWorldMapDeformationVisible()) return null;
+                /* the deformed border: a polyline, its glow in strips (#74 O8) */
+                if (this.isLegendWorldMapDeformationVisible && this.isLegendWorldMapDeformationVisible() && !P.fxProg.bstrip) return null;
             } else if (!P.fxProg.bglow || x1 - x0 <= 4 * lw || y1 - y0 <= 4 * lw) {
                 return null;
             }
@@ -3840,6 +3970,8 @@
                     ctx.shadowColor = defaultSettings.borderGlowColor || ctx.strokeStyle;
                     if (typeof _pxBorder._lmBorderShadow === 'function' && !_pxBorder._lmBorderShadow(text, x1, x0, y0)) {
                         ctx.shadowBlur = 0;
+                        /* PixiJS: in the map layer all the same (_lmPxRasterIn), not on the bridge over it */
+                        if (this._lmPixi && this._lmPxRasterIn(1, (bc) => this.drawMapBorders(bc, macros, text, x1, x0, y0, radius, canvas))) return;
                         if (this.ctx) return this.drawMapBorders(this.ctx, macros, text, x1, x0, y0, radius, canvas);
                         return;
                     }

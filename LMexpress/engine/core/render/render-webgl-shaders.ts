@@ -802,6 +802,30 @@
                 }`
             };
         },
+        /* PX-15B + PX-21: the blurred coverage of one butt stroke segment (axis: start and unit
+         * direction, len: its length; u_border: half width, sigma, 1 / (sigma * sqrt 2)), shared by
+         * the rectangular border glow and the polyline strips (#74 O8) */
+        _lmGlslBorderBlur(): string {
+            return `float lmErf(float x) {
+                    float t = x * x;
+                    return sign(x) * sqrt(max(0.0, 1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t))));
+                }
+                float lmRectBlurAxis(vec4 axis, float len) {
+                    if (len <= 0.0) return 0.0;
+                    vec2 d = v_world - axis.xy, u = axis.zw, n = vec2(-u.y, u.x);
+                    float t = dot(d, u), s = dot(d, n), hw = u_border.x, sg = u_border.y;
+                    if (sg <= 0.000001) {
+                        float edge = min(min(t, len - t), hw - abs(s));
+                        return clamp(edge * u_px + 0.5, 0.0, 1.0);
+                    }
+                    float pad = 4.0 * sg;
+                    if (t < -pad || t > len + pad || abs(s) > hw + pad) return 0.0;
+                    float k = u_border.z;
+                    float along = 0.5 * (lmErf((len - t) * k) - lmErf(-t * k));
+                    float across = 0.5 * (lmErf((hw - s) * k) - lmErf((-hw - s) * k));
+                    return along * across;
+                }`;
+        },
         /* PX-15B + PX-21: disjoint border strip shadow shader with precomputed axes & lengths */
         _lmGlslBorderShadow(): LmGlslPair {
             return {
@@ -824,30 +848,63 @@
                 uniform vec4 u_seg0, u_seg1, u_seg2, u_seg3, u_seg4, u_seg5, u_seg6, u_seg7;
                 uniform float u_px;
                 out vec4 fragColor;
-                float lmErf(float x) {
-                    float t = x * x;
-                    return sign(x) * sqrt(max(0.0, 1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t))));
-                }
-                float lmRectBlurAxis(vec4 axis, float len) {
-                    if (len <= 0.0) return 0.0;
-                    vec2 d = v_world - axis.xy, u = axis.zw, n = vec2(-u.y, u.x);
-                    float t = dot(d, u), s = dot(d, n), hw = u_border.x, sg = u_border.y;
-                    if (sg <= 0.000001) {
-                        float edge = min(min(t, len - t), hw - abs(s));
-                        return clamp(edge * u_px + 0.5, 0.0, 1.0);
-                    }
-                    float pad = 4.0 * sg;
-                    if (t < -pad || t > len + pad || abs(s) > hw + pad) return 0.0;
-                    float k = u_border.z;
-                    float along = 0.5 * (lmErf((len - t) * k) - lmErf(-t * k));
-                    float across = 0.5 * (lmErf((hw - s) * k) - lmErf((-hw - s) * k));
-                    return along * across;
-                }
+                ${this._lmGlslBorderBlur()}
                 void main() {
                     float a = lmRectBlurAxis(u_seg0, u_len0.x) + lmRectBlurAxis(u_seg1, u_len0.y)
                             + lmRectBlurAxis(u_seg2, u_len0.z) + lmRectBlurAxis(u_seg3, u_len0.w)
                             + lmRectBlurAxis(u_seg4, u_len1.x) + lmRectBlurAxis(u_seg5, u_len1.y)
                             + lmRectBlurAxis(u_seg6, u_len1.z) + lmRectBlurAxis(u_seg7, u_len1.w);
+                    float outA = u_shadow.a * clamp(a, 0.0, 1.0);
+                    if (outA < 0.001) discard;
+                    fragColor = vec4(u_shadow.rgb, outA);
+                }`
+            };
+        },
+        /* #74 O8: the glow of a closed polyline border (deformed Expanding Land), the same blurred
+         * segments summed, in strips that do not overlap (_lmBorderPolyStrips): one strip per
+         * segment between the rays from the centre through its ends, inner and outer corners
+         * (a_a: start, a_b: end, each inner xy and outer xy), a_range: the first segment and the
+         * number of segments that reach the strip (u_segs: start xy, end xy; u_border.w: their
+         * count) */
+        _lmGlslBorderStrip(): LmGlslPair {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                in vec4 a_a;
+                in vec4 a_b;
+                in vec2 a_range;
+                uniform vec2 u_viewCenter, u_viewScale;
+                out vec2 v_world;
+                flat out vec2 v_range;
+                void main() {
+                    vec4 e = a_unitPos.x < 0.0 ? a_a : a_b;
+                    v_world = a_unitPos.y < 0.0 ? e.xy : e.zw;
+                    v_range = a_range;
+                    vec2 p = (v_world - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_world;
+                flat in vec2 v_range;
+                uniform vec4 u_border;
+                uniform vec4 u_shadow;
+                uniform vec4 u_segs[64];
+                uniform float u_px;
+                out vec4 fragColor;
+                ${this._lmGlslBorderBlur()}
+                void main() {
+                    int first = int(v_range.x + 0.5), cnt = int(v_range.y + 0.5), n = int(u_border.w + 0.5);
+                    float a = 0.0;
+                    for (int k = 0; k < 64; k++) {
+                        if (k >= cnt) break;
+                        int i = first + k;
+                        if (i >= n) i -= n;
+                        vec4 g = u_segs[i];
+                        vec2 d = g.zw - g.xy;
+                        float len = length(d);
+                        if (len > 0.0) a += lmRectBlurAxis(vec4(g.xy, d / len), len);
+                    }
                     float outA = u_shadow.a * clamp(a, 0.0, 1.0);
                     if (outA < 0.001) discard;
                     fragColor = vec4(u_shadow.rgb, outA);
