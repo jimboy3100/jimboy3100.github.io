@@ -3746,5 +3746,95 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     R.dpr = 1;
 }
 
+/* O3 (#74 PX-15B): the removed-cell planner (_lmPixiRemovedCtx of render-2d-overlays.js) admits
+ * replays without a colour filter, Expanding Land without its jelly deformation, opponent-colour
+ * viruses (their band with the cell shadow) and the Dying Light virus picture on a circle virus;
+ * the cases it cannot draw keep the whole list on the Canvas2D bridge (null). */
+{
+    const vm = require('vm') as typeof import('vm');
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', 'render-2d-overlays.js'), 'utf8').replace(/\r\n/g, '\n');
+    const pick = (name: string): string => {
+        const a = src.indexOf('\n        ' + name + '(');
+        const b = src.indexOf('\n        },\n', a);
+        if (a < 0 || b < 0) throw new Error('method not found: ' + name);
+        return src.slice(a + 9, b + 11);
+    };
+    const ms: Record<string, unknown> = {}, ds: Record<string, unknown> = {};
+    const LMo: Record<string, unknown> = {};
+    let dlPicture: Record<string, unknown> | null = null;
+    const app = { customSkinsCache: {}, getCachedSkin() { return dlPicture; } };
+    const sb: Record<string, unknown> = {
+        window: { legendmod: LMo, application: app }, defaultmapsettings: ms, defaultSettings: ds, ogario: { viewScale: 1 },
+        _lmDlVirus: null, Math, Number, Map, Infinity, NaN,
+        lmSkinsShown() { return false; }, lmMbShadowColor() { return null; }, lmBodyColorOverride() { return ''; }, lmColorInt() { return 1; }
+    };
+    const R = vm.runInNewContext('({' + pick('_lmPixiRemovedCtx') + pick('_lmPixiRgba') + pick('_lmPixiRemovedShadowSpec') + '})', sb) as Record<string, unknown> & {
+        _lmPixiRemovedCtx(list: unknown[]): unknown;
+    };
+    let replayMatrix: number[] | null = null, deformVisible = false, oppBand: string | null = null, discs = 0;
+    const ctx: Record<string, unknown> = { L: { spriteN: 0, virusGraphicN: 0 }, shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0 };
+    Object.assign(R, {
+        scale: 1, canvasWidth: 800, canvasHeight: 600, _lmPixi: { canvas: { width: 800, height: 600 } },
+        _lmPixiIdentityCtx() { return ctx; },
+        _lmPixiReplayMatrix() { return replayMatrix; },
+        isLegendWorldMapDeformationVisible() { return deformVisible; },
+        _lmPaintOppColor(cell: Record<string, unknown>) { return cell.isVirus ? oppBand : null; },
+        _lmPaintBodyColor() { return '#ff0000'; },
+        _lmRemovedShadowCost() { return 1000; },
+        _lmRemovedPaintRadiusBound(_a: unknown, r: number) { return r; },
+        _lmMkClean(img: Record<string, unknown>) { return !img.tainted; },
+        _lmPixiDiscImg() { discs++; return {}; },
+        _lmPixiFxSprite() { return {}; },
+        _lmPixiRemovedGraphic() { return {}; },
+        _lmPixiPolygonShadowMark() { return 0; },
+        _lmPixiPolygonShadowRollback() { },
+        _lmPixiPublishRemovedEffectBudget() { }
+    });
+    Object.assign(ds, { virusStrokeSize: 4, virusColor: '#33ff33', virusStrokeColor: '#2ca52c', cellShadowBlur: 20, cellShadowColor: '#00000059', foodSize: 5 });
+    const body = () => ({ removed: true, x: 10, y: 20, size: 60, nick: '', color: '#ff0000' });
+    const virus = () => ({ removed: true, isVirus: true, x: 10, y: 20, size: 100, nick: '' });
+    const route = (...cells: unknown[]): boolean => { ctx._removedShadow = null; return R._lmPixiRemovedCtx(cells) === ctx; };
+    const base = route(body()) && route(virus());
+    LMo._isReplay = true;
+    const replayPlain = route(body(), virus());
+    replayMatrix = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const replayFilter = !route(body());
+    replayMatrix = null; LMo._isReplay = false;
+    LMo.isLegendWorld = true;
+    const elPlain = route(body(), virus());
+    ms.jellyPhisycs = true; deformVisible = false;
+    const elJellyStill = route(body());
+    deformVisible = true;
+    const elJellyDeformed = !route(body());
+    ms.jellyPhisycs = false; deformVisible = false; LMo.isLegendWorld = false;
+    check('O3: removed fades in a replay without its colour filter and in Expanding Land are native; a replay filter or a jelly deformation keeps the Canvas2D list',
+        base && replayPlain && replayFilter && elPlain && elJellyStill && elJellyDeformed, JSON.stringify({ base, replayPlain, replayFilter, elPlain, elJellyStill, elJellyDeformed }));
+    ms.oppColors = true; oppBand = '#ff8800';
+    const oppPlain = route(virus());
+    ms.showCellShadows = true;
+    const oppShadow = route(virus()) && !!ctx._removedShadow;
+    oppBand = 'not a colour';
+    const oppBad = !route(virus());
+    oppBand = '#ff8800';
+    const oppHuge = !route(Object.assign(virus(), { size: 600 }));
+    ms.oppColors = false; ms.showCellShadows = false; oppBand = null;
+    check('O3: an opponent-colour virus fade is native (its band with the cell shadow prepared); a band colour that is no colour or too large keeps Canvas2D',
+        oppPlain && oppShadow && oppBad && oppHuge, JSON.stringify({ oppPlain, oppShadow, oppBad, oppHuge }));
+    sb._lmDlVirus = 'dl-virus-key';
+    dlPicture = { naturalWidth: 256, naturalHeight: 256 };
+    discs = 0;
+    const dlCircle = route(virus(), virus()) && discs === 1;
+    ms.virusSpikes = true;
+    const dlSpikes = !route(virus());
+    ms.virusSpikes = false;
+    dlPicture = { naturalWidth: 256, naturalHeight: 256, tainted: true };
+    const dlTainted = !route(virus());
+    dlPicture = null;
+    const dlNone = route(virus());
+    sb._lmDlVirus = null;
+    check('O3: a Dying Light virus fade on a circle virus is native (its picture disc prepared once); spikes or a tainted picture keep Canvas2D; no picture yet draws none',
+        dlCircle && dlSpikes && dlTainted && dlNone, JSON.stringify({ dlCircle, dlSpikes, dlTainted, dlNone }));
+}
+
 console.log(failed ? failed + ' overlay check(s) FAILED' : 'overlayfx ok');
 process.exit(failed ? 1 : 0);

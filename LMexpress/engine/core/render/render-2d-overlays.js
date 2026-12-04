@@ -2138,7 +2138,16 @@
          * The painter consumes exactly the prepared skin lookup and reserved sprite. */
         _lmPixiRemovedCtx(list) {
             var ms = defaultmapsettings, ds = defaultSettings, lm = window.legendmod;
-            if (!list || !list.length || !lm || lm._isReplay || lm.isLegendWorld)
+            if (!list || !list.length || !lm)
+                return null;
+            /* O3 (PX-15B): replays and Expanding Land as elsewhere, except a replay colour filter
+             * (Cell.paint sets it as a CSS filter, which the stand-in does not draw) and Expanding
+             * Land's jelly deformation (drawLegendWorldDeformedCanvasCell translates the context; the
+             * reserved pictures are placed in world units without it) */
+            if (lm._isReplay && typeof this._lmPixiReplayMatrix === 'function' && this._lmPixiReplayMatrix())
+                return null;
+            if (lm.isLegendWorld && ms.jellyPhisycs &&
+                (typeof this.isLegendWorldMapDeformationVisible !== 'function' || this.isLegendWorldMapDeformationVisible()))
                 return null;
             var c = this._lmPixiIdentityCtx(3);
             if (!c)
@@ -2156,6 +2165,8 @@
             var req = c._removedRequests || (c._removedRequests = []);
             var n = 0, shadow = null, needShadow = false, marker = null, polygonPixels = 0, virusLabels = 0;
             var specialBudget = null, shadowPixels = 0, polySlots = 0, polyPixels = 0;
+            /* O3: the Dying Light virus picture (lmDlVirusDraw: clipped to the virus circle) */
+            var dlVirus = null, dlVirusN = 0;
             function request(slot) {
                 var r = req[slot] || (req[slot] = { index: 0, virus: false, polyFill: false, polyStroke: false, glow: null,
                     physical: 0, color: "", skin: false, special: false, pictureGlow: null, radius: 0, mark: false, large: false,
@@ -2191,9 +2202,7 @@
                 /* Virus admission is separate from ordinary bodies: Cell.paint does
                  * not draw skins or teammate badges on its virus return path. */
                 if (a.isVirus) {
-                    if (a.isFood || a.isEjected || a.isPlayerCell || a.isPlayerCellMulti ||
-                        (typeof _lmDlVirus !== 'undefined' && _lmDlVirus) ||
-                        ms.oppColors && this._lmPaintOppColor(a))
+                    if (a.isFood || a.isEjected || a.isPlayerCell || a.isPlayerCellMulti)
                         return null;
                     var width = +ds.virusStrokeSize;
                     /* Dynamic colours are resolved by the original painter at the moved
@@ -2213,6 +2222,41 @@
                         return null;
                     if (poly && maxR > 256)
                         return null;
+                    /* O3: an opponent-colour virus: its band (a disc of radius + 10 behind the body,
+                     * _lmRemovedBand, with the cell shadow) */
+                    var vBand = ms.oppColors ? this._lmPaintOppColor(a) : null;
+                    if (vBand) {
+                        var bandOuter = (maxR + 10) * px;
+                        if (!this._lmPixiRgba(vBand) || !Number.isFinite(bandOuter) || bandOuter > 512)
+                            return null;
+                        if (ms.showCellShadows) {
+                            if (!shadow)
+                                shadow = this._lmPixiRemovedShadowSpec(px);
+                            if (!shadow)
+                                return null;
+                            shadowPixels += this._lmRemovedShadowCost(shadow, (minR + 10) * px, bandOuter, 1);
+                            if (shadowPixels > 4 * 1024 * 1024)
+                                return null;
+                            needShadow = true;
+                        }
+                    }
+                    /* O3: the Dying Light picture is clipped to the body path: a circle only (the
+                     * stand-in clips to one full circle); no picture yet: none drawn, as Canvas2D */
+                    if (typeof _lmDlVirus !== 'undefined' && _lmDlVirus) {
+                        if (poly)
+                            return null;
+                        if (!dlVirusN++) {
+                            var dlApp = window.application;
+                            var dlNode = dlApp && dlApp.customSkinsCache ? dlApp.getCachedSkin(dlApp.customSkinsCache, _lmDlVirus) : null;
+                            if (dlNode) {
+                                var dlW = dlNode.naturalWidth || dlNode.width || 0, dlH = dlNode.naturalHeight || dlNode.height || 0;
+                                if (dlNode._failed || dlNode.readyState !== undefined || !(dlW > 0 && dlH > 0) ||
+                                    !this._lmMkClean(dlNode))
+                                    return null;
+                                dlVirus = dlNode;
+                            }
+                        }
+                    }
                     if (ms.showCellShadows) {
                         if (!shadow)
                             shadow = this._lmPixiRemovedShadowSpec(px);
@@ -2398,6 +2442,9 @@
             }
             var Ly = c.L, app = window.application;
             if (!Ly || typeof this._lmPixiFxSprite !== 'function')
+                return null;
+            /* the disc of the Dying Light picture the clipped drawImage takes (_lmPixiDiscImg, cached) */
+            if (dlVirus && !this._lmPixiDiscImg(dlVirus))
                 return null;
             if (virusLabels) {
                 try {
