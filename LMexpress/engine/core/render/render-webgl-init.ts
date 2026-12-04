@@ -2026,8 +2026,11 @@
                     }
                 }
 
-                /* (PixiJS ordered mode: a soft disc under each body, _lmPixiOrdAdd) */
-                if ((_glShadows && !cell.isEjected && !_ord) || (_glShadowVir && cell.isVirus)) {
+                /* (PixiJS ordered mode: a soft disc under each body, _lmPixiOrdAdd; the virus glow
+                 * moved by the shadow offsets, u_glowShift of _lmGlslCell, #74 B40.6/B40.7 C1:
+                 * circle bodies only, the jelly glow has no shift) */
+                if ((_glShadows && !cell.isEjected && !_ord) ||
+                    (_glShadowVir && cell.isVirus && !(_ord && !defaultmapsettings.jellyPhisycs))) {
                     this._lmGlFallback = 'cellShadows';
                     return this._lmNoGL(this.GLW.SHADOWS);
                 }

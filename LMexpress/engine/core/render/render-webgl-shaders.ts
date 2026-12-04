@@ -1192,6 +1192,13 @@
                 uniform float u_glowPass;
 
                 /*
+                 * The virus glow is the shadow of its stroke: moved by the cell shadow
+                 * offsets when Cell shadows are on (world units; 0 otherwise, also for the
+                 * WebGL batch, which never sets it). The quad of a virus grows by it.
+                 */
+                uniform vec2 u_glowShift;
+
+                /*
                  * Cell contours: x = half the Canvas2D line width (0 = off), y = how
                  * far the quad of an ordinary cell grows for the outer half and its
                  * antialiased edge.
@@ -1215,7 +1222,7 @@
                     float quadRadius =
                         a_radius +
                         isVirus *
-                        u_virusExtraRadius +
+                        (u_virusExtraRadius + length(u_glowShift)) +
                         (1.0 - isVirus) *
                         u_contour.y;
 
@@ -1297,6 +1304,8 @@
                 uniform vec3 u_virusGlowColor;
 
                 uniform float u_glowPass;
+
+                uniform vec2 u_glowShift;
 
                 uniform vec2 u_contour;
 
@@ -1581,6 +1590,20 @@
                             if (
                                 hasVirusGlow
                             ) {
+                                /* the stroke's shadow, moved by the shadow offsets (u_glowShift) */
+                                vec2 glowLocal =
+                                    v_localWorld -
+                                    u_glowShift;
+                                float glowDistance =
+                                    abs(
+                                        length(
+                                            glowLocal
+                                        ) -
+                                        virusStarRadius(
+                                            glowLocal,
+                                            v_radius
+                                        )
+                                    );
                                 glowCoverage =
                                     (
                                         1.0 -
@@ -1588,7 +1611,7 @@
                                             halfStroke,
                                             halfStroke +
                                                 u_virusGlowSize,
-                                            strokeDistance
+                                            glowDistance
                                         )
                                     ) *
                                     (

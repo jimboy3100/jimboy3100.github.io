@@ -1,8 +1,6 @@
 /* PixiJS cell renderer: fixed and jelly geometry, ordered runs, replay filters and raster slots. Shared packing with WebGL. */
 (function () {
     var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {}) as DrawRender;
-    /* the 2D context that measures a chat line before its first draw (_lmPixiSlotBounds) */
-    var chatMeasureCtx: CanvasRenderingContext2D | null = null;
 
     window._lmMergeDescriptors(drawRender, {
         _lmPixiLargeSpecialName(name: string): LmLargeSpecialName | undefined {
@@ -46,7 +44,8 @@
                 u_virusSpikesSize: { value: 0, type: 'f32' },
                 u_virusGlowEnabled: { value: 0, type: 'f32' },
                 u_virusGlowSize: { value: 0, type: 'f32' },
-                u_virusGlowColor: { value: new Float32Array(3), type: 'vec3<f32>' }
+                u_virusGlowColor: { value: new Float32Array(3), type: 'vec3<f32>' },
+                u_glowShift: { value: new Float32Array(2), type: 'vec2<f32>' }
             });
             var mesh = function (glow: boolean) {
                 var pass = new X.UniformGroup({ u_glowPass: { value: glow ? 1 : 0, type: 'f32' } });
@@ -438,6 +437,11 @@
                 r = d[o + 2];
                 vir = d[o + 7] < -1.5;
                 R = r + (vir ? U.virusExtraRadius : Math.max(0, U.contour[1]));
+                /* the glow moved by the shadow offsets reaches that much further (C1) */
+                if (vir) {
+                    virusGlowShift(glowShiftAt, O.px);
+                    R += Math.sqrt(glowShiftAt[0] * glowShiftAt[0] + glowShiftAt[1] * glowShiftAt[1]);
+                }
             }
             /* jelly: also every vertex it is packed with (spikes, contour, glow reach past R) */
             var x0 = x - R, y0 = y - R, x1 = x + R, y1 = y + R;
@@ -1081,6 +1085,8 @@
             u.u_virusGlowColor[0] = U.virusGlowRGB[0];
             u.u_virusGlowColor[1] = U.virusGlowRGB[1];
             u.u_virusGlowColor[2] = U.virusGlowRGB[2];
+            /* (u_glowShift: _lmPixiCellsBuild's uniform group, the C1 glow shift of _lmGlslCell) */
+            virusGlowShift((u as LmPixiCellUniforms & { u_glowShift: Float32Array }).u_glowShift, s * (P.canvas.width / (this.canvasWidth || P.canvas.width)));
             P.cellU.update();
             /* the skin arrays as the two samplers of both meshes (a placeholder while there is none) */
             var ss = this._lmSkinSrc, s0 = (ss && ss[0]) || P.skinNone, s1 = (ss && ss[1]) || s0;
@@ -3316,5 +3322,23 @@
             }
         }
     });
+    /* the 2D context that measures a chat line before its first draw (_lmPixiSlotBounds) */
+    var chatMeasureCtx: CanvasRenderingContext2D | null = null;
+    /* The virus glow's shift (#74 B40.6/B40.7 C1): Cell.draw strokes a virus with the glow as the
+     * stroke's shadow, so with Cell shadows on it is moved by the cell shadow offsets (canvas
+     * pixels; a non-finite one counts 0, as on a canvas). In world units at px canvas pixels per
+     * world unit (the ordered shadows' O.px), into out; 0 0 otherwise. */
+    var glowShiftAt = [0, 0];
+    function virusGlowShift(out: number[] | Float32Array, px: number): void {
+        var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
+        var ds = typeof defaultSettings !== 'undefined' ? defaultSettings : null;
+        var ox = 0, oy = 0;
+        if (ms && ds && ms.showCellShadows && ms.virusGlow && px > 0 && Number.isFinite(px)) {
+            ox = +(ds.cellShadowOffsetX || 0) / px;
+            oy = +(ds.cellShadowOffsetY || 0) / px;
+        }
+        out[0] = Number.isFinite(ox) ? ox : 0;
+        out[1] = Number.isFinite(oy) ? oy : 0;
+    }
     window._lmCore_render_pixi_cells = true;
 })();

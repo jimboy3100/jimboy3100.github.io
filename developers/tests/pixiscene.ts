@@ -2048,6 +2048,26 @@ OD._lmPxBoxPut(bl, 0, un, 0, 0, 10, 10);
 OD._lmPxBoxPut(bl, 1, un, 100, 100, 110, 110);
 check('ordered mode: a body reaching a box of the run starts a new run, one between the boxes does not',
     OD._lmPxBoxHit(bl, 2, un, 5, 5, 20, 20) && !OD._lmPxBoxHit(bl, 2, un, 50, 50, 60, 60) && !OD._lmPxBoxHit(bl, 0, un, 5, 5, 20, 20));
+/* C1 (B40.6/B40.7): Virus glow with Cell shadows and shadow offsets. Cell.draw strokes a virus with
+ * the glow as the stroke's shadow, moved by the offsets; the cell GLSL moves its glow by u_glowShift
+ * (0 for the WebGL batch, which never sets it; the quad of a virus grows by it), PixiJS sets it from
+ * the offsets in canvas pixels, and canUseWebGLScene admits such a frame as an ordered PixiJS frame
+ * (circle bodies; the jelly glow has no shift) instead of sending it whole to Canvas2D */
+{
+    const g1 = method(shaders, '_lmGlslCell'), g1f = g1.indexOf('fs: `');
+    const G1 = { vs: g1.slice(0, g1f), fs: g1.slice(g1f) };
+    check('C1: the cell GLSL moves the virus glow by u_glowShift (both stages), its quad grows by it',
+        /uniform vec2 u_glowShift;/.test(G1.vs) && /uniform vec2 u_glowShift;/.test(G1.fs) &&
+        /\(u_virusExtraRadius \+ length\(u_glowShift\)\)/.test(G1.vs.replace(/\s+/g, ' ')) &&
+        /vec2 glowLocal = v_localWorld - u_glowShift;/.test(G1.fs.replace(/\s+/g, ' ')) &&
+        /smoothstep\( halfStroke, halfStroke \+ u_virusGlowSize, glowDistance \)/.test(G1.fs.replace(/\s+/g, ' ')));
+    check('C1: PixiJS gives the body meshes u_glowShift and sets it each frame from the shadow offsets (canvas pixels to world)',
+        /u_glowShift: \{ value: new Float32Array\(2\), type: 'vec2<f32>' \}/.test(pcells) &&
+        /virusGlowShift\(u\.u_glowShift, s \* \(P\.canvas\.width \/ \(this\.canvasWidth \|\| P\.canvas\.width\)\)\);/.test(pcells) &&
+        /ms\.showCellShadows && ms\.virusGlow && px > 0/.test(pcells));
+    check('C1: canUseWebGLScene keeps a shifted virus glow on Canvas2D only outside the PixiJS ordered circle mode',
+        /\(_glShadowVir && cell\.isVirus && !\(_ord && !defaultmapsettings\.jellyPhisycs\)\)/.test(init));
+}
 const wlm = OD;
 check('ordered mode: the replay colour filter only in a replay, the CSS grayscale / sepia / hue-rotate(90deg) matrices',
     (function (): boolean {
