@@ -72,6 +72,398 @@
       "owner": "themes",
       "reason": "Modernizr 2.6.2 custom build (MIT & BSD) minified release; third-party feature-detection library of the 2018 theme gallery template, added on 2018-03-22 and never edited since; nothing in this repository loads it since themes/index.html dropped its startup dependencies (c919ad8f4), the public URL stays for older or outside copies of the page; no first-party script calls Modernizr (the page used only its feature-detection classes)",
       "evidence": "banner \"/* Modernizr 2.6.2 (Custom Build) | MIT & BSD\"; git log: one commit 348966ff2 (2018-03-22)"
+    },
+    {
+      "path": "ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js",
+      "blob": "c79faf22d51274710750c4ca8afb311b5a84153c",
+      "kind": "external-compatibility",
+      "owner": "compatibility-copies",
+      "reason": "Kept copy at the old address of the third-party AgarPacketSniffer v2 userscript (StrikerJS) for installed copies. Byte-pinned for installed userscripts and old addresses: not converted or modified.",
+      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
+    },
+    {
+      "path": "ExampleScripts/AgarPacketSniffer/socket.io_agar.js",
+      "blob": "2d4b617935f67454be914fc836152a6df1bb6dbf",
+      "kind": "external-compatibility",
+      "owner": "compatibility-copies",
+      "reason": "Kept copy at the @require address of installed AgarPacketSniffer v2 userscripts (socket.io client bundle). Byte-pinned for installed userscripts and old addresses: not converted or modified.",
+      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
+    },
+    {
+      "path": "ExampleScripts/LMtoAgartool.js",
+      "blob": "3c989bcbf31c81edb0727c7ae41673f1a9990977",
+      "kind": "external-compatibility",
+      "owner": "compatibility-copies",
+      "reason": "Kept copy at the script.src address of installed LMtoAgartool.user.js 1.1; obfuscated pre-source compatibility script with no source to convert. Byte-pinned for installed userscripts and old addresses: not converted or modified.",
+      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
+    },
+    {
+      "path": "ExampleScripts/Neoprivate.js",
+      "blob": "4bf87c020bb1568444451db872303afba9d3af0e",
+      "kind": "external-compatibility",
+      "owner": "compatibility-copies",
+      "reason": "Kept copy at the @updateURL, @downloadURL and @require address of installed Neoprivate 4.1 userscripts (third-party author). Byte-pinned for installed userscripts and old addresses: not converted or modified.",
+      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
+    },
+    {
+      "path": "ExampleScripts/socket-io.min.js",
+      "blob": "dcd947638ea60697b93dc66302b732dd4b7f1219",
+      "kind": "external-compatibility",
+      "owner": "compatibility-copies",
+      "reason": "Kept copy at the socketIoURL address of the pre-bd316285e AgarTool bridge (socket.io client bundle). Byte-pinned for installed userscripts and old addresses: not converted or modified.",
+      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
+    },
+    {
+      "path": "LMexpress/addons/compatibility/LMtoAgartool.js",
+      "blob": "3c989bcbf31c81edb0727c7ae41673f1a9990977",
+      "kind": "external-compatibility",
+      "owner": "compatibility-copies",
+      "reason": "Canonical copy of the obfuscated pre-source AgarTool compatibility script; developers/tests/agartool.js checks it equals ExampleScripts/LMtoAgartool.js. Byte-pinned for installed userscripts and old addresses: not converted or modified.",
+      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
+    },
+    {
+      "path": "LMexpress/addons/compatibility/Neoprivate.js",
+      "blob": "4bf87c020bb1568444451db872303afba9d3af0e",
+      "kind": "external-compatibility",
+      "owner": "compatibility-copies",
+      "reason": "Third-party Neoprivate userscript loaded by the /neo mode of LMexpress.user.js (developers/tests/extension.js); same content as ExampleScripts/Neoprivate.js. Byte-pinned for installed userscripts and old addresses: not converted or modified.",
+      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
+    },
+    {
+      "path": "LMexpress/addons/compatibility/socket-io.min.js",
+      "blob": "dcd947638ea60697b93dc66302b732dd4b7f1219",
+      "kind": "external-compatibility",
+      "owner": "compatibility-copies",
+      "reason": "socket.io client bundle of the AgarTool bridge; same bytes as ExampleScripts/socket-io.min.js (developers/tests/repo-integrity.js legacy/canonical pair). Byte-pinned for installed userscripts and old addresses: not converted or modified.",
+      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
+    },
+    {
+      "path": "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js",
+      "blob": "e4744a0ab4d3e6fe32e453ec4e16137f10f7b702",
+      "kind": "external-compatibility",
+      "owner": "compatibility-copies",
+      "reason": "Third-party AgarPacketSniffer v2 userscript (StrikerJS), canonical copy of the ExampleScripts address. Byte-pinned for installed userscripts and old addresses: not converted or modified.",
+      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
+    },
+    {
+      "path": "LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js",
+      "blob": "2d4b617935f67454be914fc836152a6df1bb6dbf",
+      "kind": "external-compatibility",
+      "owner": "compatibility-copies",
+      "reason": "socket.io client bundle required by AgarPacketSniffer; same bytes as the ExampleScripts copy (developers/tests/repo-integrity.js legacy/canonical pair). Byte-pinned for installed userscripts and old addresses: not converted or modified.",
+      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
+    },
+    {
+      "path": "LMexpress/vendor/DisMojiPicker.js",
+      "blob": "ed92adaefca5a8daba1163034f00e04e32f45410",
+      "kind": "vendor",
+      "owner": "vendor",
+      "reason": "DisMojiPicker jQuery emoji picker plugin; loaded by play.html, LMexpress/LMexpress.html and nicks/emoji/index.html; nicks/symbols.ts keeps the extracted catalogue as TypeScript. Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
+    },
+    {
+      "path": "LMexpress/vendor/TweenMax.min.js",
+      "blob": "20f778c77eb0721bf9d0d17e4b98f4aa9b26691d",
+      "kind": "vendor",
+      "owner": "vendor",
+      "reason": "GreenSock TweenMax minified build (licence header in the file). Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
+    },
+    {
+      "path": "LMexpress/vendor/bootstrap-3.4.1.min.js",
+      "blob": "15525f86fa2f1c1d41532ddaf15b5e94af8141e2",
+      "kind": "vendor",
+      "owner": "vendor",
+      "reason": "Bootstrap 3.4.1 minified build (licence header in the file). Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
+    },
+    {
+      "path": "LMexpress/vendor/bootstrap-colorpicker.min.js",
+      "blob": "d4977df62e23b18375f614d5e8687d95f8e79eb8",
+      "kind": "vendor",
+      "owner": "vendor",
+      "reason": "bootstrap-colorpicker minified build (licence header in the file). Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
+    },
+    {
+      "path": "LMexpress/vendor/context-menu.min.js",
+      "blob": "972b7e8df3905504ceeb796da08c4054a9994068",
+      "kind": "vendor",
+      "owner": "vendor",
+      "reason": "jQuery context menu plugin, minified upstream build. Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
+    },
+    {
+      "path": "LMexpress/vendor/fingerprintjs-3.4.1.min.js",
+      "blob": "c308d80f6413b8b813a56ee088d29897f38796e8",
+      "kind": "vendor",
+      "owner": "vendor",
+      "reason": "FingerprintJS 3.4.1 minified UMD build. Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
+    },
+    {
+      "path": "LMexpress/vendor/jquery-ui-1.13.3-draggable.js",
+      "blob": "54e7227d701db1e2261103d8827cec350ef79f48",
+      "kind": "vendor",
+      "owner": "vendor",
+      "reason": "jQuery UI 1.13.3 custom build (Draggable only; header in the file). Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
+    },
+    {
+      "path": "LMexpress/vendor/perfect-scrollbar.jquery.min.js",
+      "blob": "11094650176d1af65fb3629b630a4744d5c10018",
+      "kind": "vendor",
+      "owner": "vendor",
+      "reason": "perfect-scrollbar v0.6.12 minified build with the one documented Legend Mod touch-speed change in its header. Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
+    },
+    {
+      "path": "LMexpress/vendor/pixi-8.23.0.min.js",
+      "blob": "3a11a5184566be1727053d1c57ee4c140c5630f9",
+      "kind": "vendor",
+      "owner": "vendor",
+      "reason": "PixiJS 8.23.0 minified build (licence header in the file). Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
+    },
+    {
+      "path": "LMexpress/vendor/protobuf.min.js",
+      "blob": "6d1d7c7a5e2c85b307efbcacf283cc8a735b4d0e",
+      "kind": "vendor",
+      "owner": "vendor",
+      "reason": "protobuf.js minified build (licence header in the file). Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
+    },
+    {
+      "path": "LMexpress/vendor/rangeslider.min.js",
+      "blob": "10350bc9774a7ffa044ef5f19a58f01e1c5e1763",
+      "kind": "vendor",
+      "owner": "vendor",
+      "reason": "rangeslider.js v2.2.1 minified build (MIT header in the file). Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
+    },
+    {
+      "path": "LMexpress/vendor/switchery.min.js",
+      "blob": "03cfefc4b2fdbf52b58ddba66824728a9238d9e9",
+      "kind": "vendor",
+      "owner": "vendor",
+      "reason": "Switchery toggle library, minified upstream build. Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
+    },
+    {
+      "path": "LMexpress/vendor/toastr.min.js",
+      "blob": "25546c63e50a4f843a28b18292d60b6cb5178dcf",
+      "kind": "vendor",
+      "owner": "vendor",
+      "reason": "toastr notification library, minified upstream build. Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
+    },
+    {
+      "path": "agario/agario.core.js",
+      "blob": "f3194ee75b696534ceb522819ba6a8a69f02425a",
+      "kind": "vendor",
+      "owner": "agario-reference",
+      "reason": "Official agar.io client copy kept as protocol and behaviour reference (agario/README.md: replace with newer copies from agar.io, do not edit); Legend Mod does not load it; developers/tests/probes/keys-held.js reads bundle_start.js.",
+      "evidence": "agario/README.md and developers/audit/exceptions.json DEVELOPMENT rules for these exact paths; developers/REPOSITORY.md deletion rule 5 keeps the maintained upstream references."
+    },
+    {
+      "path": "agario/bundle_commons.js",
+      "blob": "5812202d87958967606298b0e6b48ec0f84c6617",
+      "kind": "vendor",
+      "owner": "agario-reference",
+      "reason": "Official agar.io client copy kept as protocol and behaviour reference (agario/README.md: replace with newer copies from agar.io, do not edit); Legend Mod does not load it; developers/tests/probes/keys-held.js reads bundle_start.js.",
+      "evidence": "agario/README.md and developers/audit/exceptions.json DEVELOPMENT rules for these exact paths; developers/REPOSITORY.md deletion rule 5 keeps the maintained upstream references."
+    },
+    {
+      "path": "agario/bundle_end.js",
+      "blob": "6ea4e9e8d6185c3800eb7e622cb6ddd429207c47",
+      "kind": "vendor",
+      "owner": "agario-reference",
+      "reason": "Official agar.io client copy kept as protocol and behaviour reference (agario/README.md: replace with newer copies from agar.io, do not edit); Legend Mod does not load it; developers/tests/probes/keys-held.js reads bundle_start.js.",
+      "evidence": "agario/README.md and developers/audit/exceptions.json DEVELOPMENT rules for these exact paths; developers/REPOSITORY.md deletion rule 5 keeps the maintained upstream references."
+    },
+    {
+      "path": "agario/bundle_start.js",
+      "blob": "2bc52b678cf32758f27b534b899d5e6fb1fbe8f2",
+      "kind": "vendor",
+      "owner": "agario-reference",
+      "reason": "Official agar.io client copy kept as protocol and behaviour reference (agario/README.md: replace with newer copies from agar.io, do not edit); Legend Mod does not load it; developers/tests/probes/keys-held.js reads bundle_start.js.",
+      "evidence": "agario/README.md and developers/audit/exceptions.json DEVELOPMENT rules for these exact paths; developers/REPOSITORY.md deletion rule 5 keeps the maintained upstream references."
+    },
+    {
+      "path": "agario/environment.js",
+      "blob": "2e248e7c12899ac54c8e604beb7e3106913f2f6c",
+      "kind": "vendor",
+      "owner": "agario-reference",
+      "reason": "Official agar.io client copy kept as protocol and behaviour reference (agario/README.md: replace with newer copies from agar.io, do not edit); Legend Mod does not load it; developers/tests/probes/keys-held.js reads bundle_start.js.",
+      "evidence": "agario/README.md and developers/audit/exceptions.json DEVELOPMENT rules for these exact paths; developers/REPOSITORY.md deletion rule 5 keeps the maintained upstream references."
+    },
+    {
+      "path": "agario/mc/agario.js",
+      "blob": "ce70c24f09e2b133aa47c374859f5ffc21b2506a",
+      "kind": "vendor",
+      "owner": "agario-reference",
+      "reason": "Official agar.io client copy kept as protocol and behaviour reference (agario/README.md: replace with newer copies from agar.io, do not edit); Legend Mod does not load it; developers/tests/probes/keys-held.js reads bundle_start.js.",
+      "evidence": "agario/README.md and developers/audit/exceptions.json DEVELOPMENT rules for these exact paths; developers/REPOSITORY.md deletion rule 5 keeps the maintained upstream references."
+    },
+    {
+      "path": "lib/jquery-3.7.1.min.js",
+      "blob": "7f37b5d99122b4928505d1e0ac5ca7279edd56ed",
+      "kind": "vendor",
+      "owner": "vendor",
+      "reason": "jQuery 3.7.1 minified build (OpenJS Foundation header); the one shared copy of lib/README.md. Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
+    },
+    {
+      "path": "quarantine/server-side/server-side/lc/chrome/app.js",
+      "blob": "8eecaa114874353405ccb30c198a61a937aedad1",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/lc/chrome/background.js",
+      "blob": "24150767af0430c26c4632e03c53ceedde356516",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/lc/chrome/contentScript.js",
+      "blob": "f1a3b09b56024feaa636b35f5bb2ca582b090673",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/lc/node/modules/players.js",
+      "blob": "865351b56dd2aaa716d7cc032e245f94d24580f7",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/lc/node/server.js",
+      "blob": "9006b62090de591f11e61d2baaf75d4377617976",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/lc/web/app.js",
+      "blob": "6a6f23f54bf0ee76a5560ee3af5b9772dea42c1f",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/lc/web/client.js",
+      "blob": "b4d91e88a32d6a854052e23858c9fea5835bcbe6",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/lm-server/server.js",
+      "blob": "17921f875c873affea5128e5a9f0e80e42c825e2",
+      "kind": "external-compatibility",
+      "owner": "server-side",
+      "reason": "First-party Node source of the deployed settings store and player relay (runs on its own host, not GitHub Pages); maintained in place (0c59ffe6e, 9aafe072e) and named by developers/EXTENSION-RELEASE.md and developers/LIFECYCLE.md (\"preserve its deploy paths\"); the home page links the folder. Must stay; a TypeScript conversion needs a server build and deployment parity check and is outstanding owner work, not part of the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; LIFECYCLE.md row \"Server deployment source\"; git log shows relay fixes on 2026-12-01."
+    },
+    {
+      "path": "quarantine/server-side/server-side/lmsettings-master/example/example.js",
+      "blob": "d095939e6a0a33e2983ece81b0f1ed56b6024ff8",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/socket-master/socket/BinaryReader.js",
+      "blob": "aa4bb950e2ce847fe14663f046242a97dc124d07",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/socket-master/socket/BinaryWriter.js",
+      "blob": "c869407b3bc448590a2d39721e6e7eaac439f539",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/socket-master/socket/Decoder.js",
+      "blob": "923822541130de1bbd71c63f05e3479ea5bec7ca",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/socket-master/socket/Misc.js",
+      "blob": "dfb6c8a42343e1d245e429c182b40dae67cfdcc4",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/socket-master/socket/eventify.js",
+      "blob": "904951e340cf07b9d1ce683db536f806c7556685",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/socket-master/socket/formatDuration.js",
+      "blob": "17c4e5b4e044be0ba259ec817db7ad4a8ac329b0",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/socket-master/socket/index.js",
+      "blob": "876d47040886feb45ca14814009fbef18f3d8051",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/socket-master/socket/server.js",
+      "blob": "ee81ae756c3e89054ed34f6607939cd9a28e708c",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "quarantine/server-side/server-side/socket-master/socket/views/monitor.js",
+      "blob": "08a4a6434dbb8c3160fcf7003130e50fcc5bf655",
+      "kind": "historical",
+      "owner": "server-side",
+      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
+      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
+    },
+    {
+      "path": "skins/jquery.lazyload.min.js",
+      "blob": "54961065e16683b180b80b896b66e1e493ccffc3",
+      "kind": "vendor",
+      "owner": "vendor",
+      "reason": "jQuery Lazy Load 1.9.7 (MIT header, Mika Tuupola). Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
     }
   ]
 }
