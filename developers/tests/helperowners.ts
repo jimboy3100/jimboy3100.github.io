@@ -946,4 +946,97 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
     const pre = promo(1, 'mainUI._lmShowPromoBadgeHooked = true;');
     check('promo hook: an already hooked showPromoBadge is not wrapped again', pre.delays.length === 1 && pre.out.length === 0);
 }
+/* store/daily-deals.js (#114 AJ): typed without `any`, it keeps its recovery order (login, 750 ms cooldown,
+ * stored callback, preserved Vue promoCallback, Core.ui.mainUI._badgeButton from the global Core or
+ * window.Core, Core.services.promo with canShowOfferBadge/isOfferActive, Vue child, DOM button), the
+ * receivers of the official callbacks, the promotion it records and its load-once window/LM.store API. */
+{
+    const fixture = `var trace = [], timers = [], nodes = {};
+        var W = { LM: { auth: { isLoggedIn: function () { return mode !== 'logout'; } }, store: {} }, toastr: {},
+            agarApp: { API: { playSound: function (s) { trace.push(['sound', s]); } } } };
+        function call(label, self, fail) { return function () { var a = [label, this === self];
+            for (var i = 0; i < arguments.length; i++) a.push(typeof arguments[i] === 'object' ? 'object' : arguments[i]);
+            trace.push(a); if (fail) throw Error(label); }; }
+        var stored = { offerId: 'prior' }; stored.callback = call('stored', stored, mode === 'stored-fails');
+        var vue = { promoId: 'vue', promoConfig: {} }; vue.promoCallback = call('vue', vue, mode === 'vue-fails');
+        var child = { promoId: 'child', promoConfig: {} }; child.promoCallback = call('child', child);
+        child.onPromoClick = choice ? call('clickVue', child) : undefined;
+        var button = { id: 'button_fixture', parentElement: { id: 'parent' }, dispatchEvent: call('dom', null, mode === 'dom-fails') };
+        var badge = { get_offerId: function () { return 'badge'; }, system: { isOfferActive: function () { return choice; } },
+            getBadgeConfiguration: function () { return { badgeConfiguration: { marker: 1 } }; } };
+        badge.executeCallback = call('badge', badge, mode === 'badge-fails');
+        var system = { getActiveOffers: function () { return [null, { offerName: '' }, { offerName: 'denied' }, { offerName: 'allowed' }]; },
+            isOfferActive: function (id) { trace.push(['active', id, this === system]); return mode !== 'inactive'; } };
+        var delegate = { canShowOfferBadge: function (id, s) { trace.push(['canShow', id, s === system, this === delegate]); return id !== 'denied'; } };
+        delegate.badgeButtonPressed = call('delegate', delegate, mode === 'delegate-fails');
+        var client = { get_gameDelegate: function () { return delegate; },
+            getNextShowableBadgeOfferId: function () { return choice ? 'direct' : null; } };
+        var service = { getActivePromotionSystem: function () { if (mode === 'lookup-fails') throw Error('lookup'); return system; },
+            getActivePromotionClient: function () { return client; } };
+        var core = null;
+        if (mode === 'stored' || mode === 'stored-fails') W._lmOfficialPromotion = stored;
+        if (mode === 'cooldown') W._lmDailyDealOpening = true;
+        if (mode === 'vue' || mode === 'vue-fails') nodes['mainui-offers'] = { __vue__: vue };
+        if (mode === 'child' || mode === 'parent') { var host = { __vue__: { $children: [child] }, parentElement: null };
+            nodes['mainui-offers'] = mode === 'child' ? host : { parentElement: host }; }
+        if (['badge', 'badge-fails', 'badge-window'].indexOf(mode) !== -1) core = { ui: { mainUI: { _badgeButton: badge } } };
+        if (['delegate', 'delegate-fails', 'inactive', 'lookup-fails', 'badge-fails'].indexOf(mode) !== -1) {
+            core = core || {}; core.services = { promo: service }; }
+        if (mode === 'badge-window') W.Core = core; else this.Core = core;
+        if (['badge-fails', 'delegate-fails', 'dom', 'dom-fails'].indexOf(mode) !== -1) nodes.prefix = button;
+        this.window = W;
+        this.document = { getElementById: function (id) { return nodes[id] || null; }, querySelectorAll: function () { return []; },
+            querySelector: function (s) { return s.indexOf('button[id^=') !== -1 ? nodes.prefix || null : null; } };
+        this.console = { log: function (m) { trace.push(['log', m]); }, warn: function (m) { trace.push(['warn', m]); },
+            error: function (m) { trace.push(['error', m]); } };
+        this.toastr = { error: function (s) { trace.push(['toastError', s]); }, info: function (s) { trace.push(['toastInfo', s]); } };
+        this.setTimeout = function (fn, ms) { trace.push(['timer', ms]); timers.push(fn); };
+        this.Date = { now: function () { return 1700000000000; } };
+        this.MouseEvent = function (type, opts) { this.type = type; this.opts = opts; };`;
+    interface DealRun { trace: unknown[][]; outcome: Array<boolean | string>; cooldown: boolean; aliases: boolean; once: boolean;
+        p: { id: unknown; config: unknown; source?: string; callback: string } | null; }
+    const deals = (mode: string, choice: boolean, repeat: boolean): DealRun => {
+        const dc: Record<string, unknown> = { mode, choice, repeat };
+        vm.createContext(dc);
+        vm.runInContext(fixture, dc);
+        const code = rd('LMexpress/modules/store/daily-deals.js');
+        vm.runInContext(code, dc);
+        vm.runInContext('var first = window.openDailyDealsModal;', dc);
+        vm.runInContext(code, dc);
+        return JSON.parse(vm.runInContext(`(function () {
+            var outcome = [];
+            function open() { try { outcome.push(W.openDailyDealsModal()); } catch (e) { outcome.push(e.name); } }
+            open(); if (repeat) { open(); while (timers.length) timers.shift()(); open(); }
+            var p = W._lmOfficialPromotion;
+            return JSON.stringify({ trace: trace, outcome: outcome, cooldown: W._lmDailyDealOpening, once: W.openDailyDealsModal === first,
+                aliases: W.LM.store.openDailyDealsModal === first && W.showDailyDealsCarouselModal === W.LM.store.showDailyDealsCarouselModal,
+                p: p ? { id: p.offerId, config: p.config, source: p.source, callback: typeof p.callback } : null });
+        })()`, dc) as string) as DealRun;
+    };
+    const has = (r: DealRun, entry: unknown[]): boolean => r.trace.some((t) => JSON.stringify(t) === JSON.stringify(entry));
+    const want: Record<string, boolean> = { logout: false, cooldown: false, stored: true, 'stored-fails': false, vue: true, 'vue-fails': false,
+        delegate: true, 'delegate-fails': true, inactive: false, 'lookup-fails': false, child: true, parent: true, dom: true, 'dom-fails': false, none: false };
+    const wrong: string[] = [];
+    for (const mode of Object.keys(want)) if (deals(mode, true, false).outcome[0] !== want[mode]) wrong.push(mode);
+    for (const mode of ['badge', 'badge-window']) for (const choice of [false, true]) if (deals(mode, choice, false).outcome[0] !== choice) wrong.push(mode + '/' + choice);
+    check('daily deals: each recovery path opens or refuses as before' + (wrong.length ? ': ' + wrong.join(', ') : ''), wrong.length === 0);
+    const stored = deals('stored', false, true);
+    check('daily deals: loads once (window and LM.store API), the stored callback runs on its receiver, 750 ms cooldown blocks a second open',
+        stored.once && stored.aliases && JSON.stringify(stored.outcome) === '[true,false,true]' && has(stored, ['stored', true]) &&
+        has(stored, ['timer', 750]) && has(stored, ['sound', 'sfxClick']) && stored.cooldown === true);
+    const vue = deals('vue', false, false);
+    check('daily deals: the preserved Vue promoCallback is recovered into _lmOfficialPromotion and called on the component',
+        has(vue, ['vue', true]) && vue.p !== null && vue.p.id === 'vue' && vue.p.callback === 'function' && vue.p.source === undefined);
+    const badge = deals('badge-window', true, false);
+    check('daily deals: window.Core badge runs executeCallback on the badge and records its offer, config and source',
+        has(badge, ['badge', true]) && JSON.stringify(badge.p) === JSON.stringify({ id: 'badge', config: { marker: 1 }, source: 'Core.ui.mainUI._badgeButton', callback: 'function' }));
+    const scan = deals('badge-fails', false, false), direct = deals('delegate', true, false);
+    check('daily deals: a failing badge falls to the promotion client, which skips empty and refused offers and keeps the delegate receiver',
+        scan.outcome[0] === true && has(scan, ['canShow', 'denied', true, true]) && has(scan, ['active', 'allowed', true]) &&
+        has(scan, ['delegate', true, 'allowed', 'object']) && scan.p !== null && scan.p.source === 'Core.services.promo' &&
+        has(direct, ['delegate', true, 'direct', 'object']) && !has(direct, ['canShow', 'denied', true, true]));
+    const domFall = deals('delegate-fails', false, false), clickVue = deals('child', true, false), childCb = deals('parent', false, false);
+    check('daily deals: a failing delegate falls to the DOM button; the Vue child takes onPromoClick, else promoCallback',
+        has(domFall, ['dom', false, 'object']) && has(clickVue, ['clickVue', true]) && !has(clickVue, ['child', true]) && has(childCb, ['child', true]));
+}
 process.exit(fail ? 1 : 0);
