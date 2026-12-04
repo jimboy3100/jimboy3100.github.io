@@ -830,6 +830,25 @@ function dropRelease(then) {
             then(problem);
     });
 }
+function dropReleaseIfSame(failedRelease, pageUrl, then) {
+    if (!failedRelease) {
+        dropRelease(then);
+        return;
+    }
+    extensionCall((done) => chrome.storage.local.get({ [CACHE_KEY]: null }, done), 10000, (res, problem) => {
+        if (problem) {
+            dropRelease(then);
+            return;
+        }
+        const cur = res ? res[CACHE_KEY] : undefined;
+        if (cur && lmxUsableRelease(cur, pageUrl) && !lmxSameRelease(cur, failedRelease)) {
+            if (then)
+                then('', true);
+            return;
+        }
+        dropRelease(then);
+    });
+}
 /*
  * Fetch a page through background.js and write it over agar.io; a failed download is tried once more.
  * The Legend page has the release cache, as the userscript's: a download that answers within
@@ -1120,7 +1139,7 @@ function writeLegendPage(html, source, boot) {
                     location.reload();
                     return;
                 }
-                dropRelease((problem) => {
+                dropReleaseIfSame(boot && boot.release, legendPage, (problem) => {
                     if (postWriteRoot && document.documentElement !== postWriteRoot)
                         return;
                     if (problem) {
@@ -1132,7 +1151,7 @@ function writeLegendPage(html, source, boot) {
                 return;
             }
             if (!preserveReplacement)
-                dropRelease();
+                dropReleaseIfSame(boot && boot.release, legendPage);
         }
         go('FAILED', lmxInitFailureReason());
     };

@@ -833,6 +833,20 @@ function dropRelease(then) {
             then(problem);
     });
 }
+function dropReleaseIfSame(failedRelease, then) {
+    if (!failedRelease) {
+        dropRelease(then);
+        return;
+    }
+    store.get(CACHE_KEY, function (cur) {
+        if (cur && lmxUsableRelease(cur, legendPage) && !lmxSameRelease(cur, failedRelease)) {
+            if (then)
+                then('', true);
+            return;
+        }
+        dropRelease(then);
+    });
+}
 function peekSyncRelease() {
     try {
         if (typeof GM_getValue === 'function')
@@ -1318,7 +1332,7 @@ function writeLegendPage(html, source, boot) {
                 go('FAILED', lmxInitFailureReason());
                 return;
             }
-            dropRelease(function (problem) {
+            dropReleaseIfSame(boot && boot.release, function (problem) {
                 if (gen !== writeGen || (postWriteRoot && document.documentElement !== postWriteRoot))
                     return;
                 if (problem) {

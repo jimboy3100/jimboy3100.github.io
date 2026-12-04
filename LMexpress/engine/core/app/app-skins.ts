@@ -650,7 +650,7 @@
                 var isCorsBlocked = !isOfficialCustom && (_netHost === 'agario.miniclippt.com' || _netHost.endsWith('.agario.miniclippt.com'));
                 var lmNoReferrer = netUrl.includes('imgur.com');
 
-                var fallbackToImageTag = function (noCorsFallback?: boolean) {
+                var fallbackToImageTag = function () {
                     if (isResolved || (img && img[url])) { onDone(); return; }
                     if (window._lmBlankSkins[url]) { onDone(); candidateFailed(); return; }
                     if (isVideo) {
@@ -665,7 +665,7 @@
                      */
                     var directImage = /** @type {LmSkinImage} */ ((img[url]) as LmSkinImage); /* the image just made above */
 
-                    if (isCorsBlocked || noCorsFallback) {
+                    if (isCorsBlocked) {
                         directImage.referrerPolicy =
                             'no-referrer';
                     } else {
@@ -1030,10 +1030,10 @@
                          * non-cache abort falls through to a single bounded direct Image attempt
                          * (anonymous CORS + no-referrer for official drawings, never tainted no-CORS).
                          */
-                        fallbackToImageTag(false);
+                        fallbackToImageTag();
                     });
                 } else {
-                    fallbackToImageTag(false);
+                    fallbackToImageTag();
                 }
             };
 

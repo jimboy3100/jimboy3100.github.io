@@ -267,7 +267,11 @@ function run(pathname: string, stored: Record<string, string> | null, enabled: b
             },
             storage: {
                 local: {
-                    get: (d, cb) => { if (o.storageThrows) throw Error('Extension context invalidated'); cbState.storageCb = cb; asked = Object.keys(d); },
+                    get: (d, cb) => {
+                        if (o.storageThrows) throw Error('Extension context invalidated');
+                        if ('enabled' in d) { cbState.storageCb = cb; asked = Object.keys(d); }
+                        else cb(o.storageError ? undefined : { 'release-2': o.release === undefined ? null : o.release });
+                    },
                     set: (obj) => { if ('release-2' in obj) { log.push('save'); saved = obj as Record<string, ReleaseRecord>; } },
                     remove: (_k, cb) => { log.push('drop'); if (o.removeThrows) throw Error('Storage unavailable'); if (cb && !o.removeSilent) cb(); }
                 }
@@ -1856,6 +1860,7 @@ async function verifyWorker(): Promise<void> {
         !!(await send({ type: 'syncRules' }, { id: 'other', url: sender.url })).error && requests.length === 1);
 }
 /* #81 Comments 8 & 9: release-cache identity ownership & stale-fetch race in both loaders */
+const asyncDeferChecks: Array<() => Promise<void>> = [];
 {
     const extSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'extension', 'content.js'), 'utf8');
     const usSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'LMexpress.user.js'), 'utf8');
@@ -2014,6 +2019,7 @@ async function verifyWorker(): Promise<void> {
         };
         return {
             ss, msgQueue, log,
+            setExternal: (v: ReleaseRecord) => { stored = v; },
             emitStorage: (v: ReleaseRecord) => { stored = v; storageListeners.slice().forEach((fn) => fn({ 'release-2': { newValue: v } }, 'local')); },
             swapRoot: () => { ctx.document.documentElement = { attrs: {}, getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; }, appendChild() { }, removeAttribute() { } }; },
             stored: () => stored, sets: () => sets, removes: () => removes, written: () => written,
@@ -2069,7 +2075,7 @@ async function verifyWorker(): Promise<void> {
         exLate.removes() === 1 && exLate.stored() === null && exLate.sets() === setsBeforeFail);
 
     /* Userscript equivalents */
-    const runUsDeferred = (initSaved: ReleaseRecord | null, ssInit: Record<string, string> = {}, opts: { writeFailAfter?: number; syncPeekVal?: ReleaseRecord } = {}) => {
+    const runUsDeferred = (initSaved: ReleaseRecord | null, ssInit: Record<string, string> = {}, opts: { writeFailAfter?: number; syncPeekVal?: ReleaseRecord; gmAsyncOnly?: boolean } = {}) => {
         let timerId = 0;
         let stored: ReleaseRecord | null = initSaved;
         let sets = 0;
@@ -2110,10 +2116,16 @@ async function verifyWorker(): Promise<void> {
             clearTimeout(id: number): void;
             addEventListener?: (t: string, fn: () => void) => void;
             removeEventListener?: (t: string, fn: () => void) => void;
-            GM_info: { script: { version: string; handler: string } };
-            GM_getValue: () => ReleaseRecord | null;
-            GM_setValue: (_k: string, v: ReleaseRecord) => void;
-            GM_deleteValue: () => void;
+            GM_info?: { script: { version: string; handler: string } };
+            GM_getValue?: () => ReleaseRecord | null;
+            GM_setValue?: (_k: string, v: ReleaseRecord) => void;
+            GM_deleteValue?: () => void;
+            GM?: {
+                info: { script: { version: string; handler: string } };
+                getValue: () => Promise<ReleaseRecord | null>;
+                setValue: (_k: string, v: ReleaseRecord) => Promise<void>;
+                deleteValue: () => Promise<void>;
+            };
             GM_addValueChangeListener: (k: string, fn: (k: string, o: ReleaseRecord, n: ReleaseRecord, remote: boolean) => void) => number;
             GM_removeValueChangeListener: (id: number) => void;
             GM_xmlhttpRequest: (o: UsReq) => void;
@@ -2145,10 +2157,21 @@ async function verifyWorker(): Promise<void> {
             console: { log() { }, warn() { }, error() { } },
             setTimeout(fn, ms) { const id = ++timerId; timers.push({ id, fn, ms }); return id; },
             clearTimeout(id) { const t = timers.find((x) => x.id === id); if (t) t.fn = null; },
-            GM_info: { script: { version: '1.9.2', handler: 'TM' } },
-            GM_getValue: () => (opts.syncPeekVal !== undefined ? opts.syncPeekVal : stored),
-            GM_setValue: (_k, v) => { sets++; stored = v; },
-            GM_deleteValue: () => { deletes++; stored = null; },
+            ...(opts.gmAsyncOnly
+                ? {
+                    GM: {
+                        info: { script: { version: '1.9.2', handler: 'GM4' } },
+                        getValue: () => Promise.resolve(stored),
+                        setValue: (_k, v) => { sets++; stored = v; return Promise.resolve(); },
+                        deleteValue: () => { deletes++; stored = null; return Promise.resolve(); }
+                    }
+                }
+                : {
+                    GM_info: { script: { version: '1.9.2', handler: 'TM' } },
+                    GM_getValue: () => (opts.syncPeekVal !== undefined ? opts.syncPeekVal : stored),
+                    GM_setValue: (_k, v) => { sets++; stored = v; },
+                    GM_deleteValue: () => { deletes++; stored = null; }
+                }),
             GM_addValueChangeListener: (k, fn) => { const id = ++gmCid; (gmWatchers[k] = gmWatchers[k] || {})[id] = fn; return id; },
             GM_removeValueChangeListener: (id) => { for (const k in gmWatchers) delete gmWatchers[k][id]; },
             GM_xmlhttpRequest: (o) => { xhrReqs.push(o); },
@@ -2284,6 +2307,32 @@ async function verifyWorker(): Promise<void> {
     check('userscript #81 c11: same-A refresh does not mask externalSaved B when A fails',
         usExtMask.deletes() === 0 && !!usExtMask.stored() && usExtMask.stored()!.sum === relB.sum && usExtMask.log.includes('reload'));
 
+    const exExtNoNotify = runExtDeferred(relA);
+    exExtNoNotify.tickFresh();
+    exExtNoNotify.setExternal(relB);
+    exExtNoNotify.fire('lmx-init-missing');
+    check('extension #81 c11: external B saved without onChanged notification is preserved when A fails',
+        exExtNoNotify.removes() === 0 && !!exExtNoNotify.stored() && exExtNoNotify.stored()!.sum === relB.sum && exExtNoNotify.log.includes('reload'));
+
+    const usExtNoNotify = runUsDeferred(relA);
+    usExtNoNotify.tickFresh();
+    usExtNoNotify.setExternal(relB);
+    usExtNoNotify.fire('lmx-init-missing');
+    check('userscript #81 c11: external B saved without value-change notification is preserved when A fails',
+        usExtNoNotify.deletes() === 0 && !!usExtNoNotify.stored() && usExtNoNotify.stored()!.sum === relB.sum && usExtNoNotify.log.includes('reload'));
+
+    const usAsyncNoNotify = runUsDeferred(relA, {}, { gmAsyncOnly: true });
+    /* Async GM.getValue resolves in a microtask inside verifyWorker below. */
+    asyncDeferChecks.push(async (): Promise<void> => {
+        await Promise.resolve();
+        usAsyncNoNotify.tickFresh();
+        usAsyncNoNotify.setExternal(relB);
+        usAsyncNoNotify.fire('lmx-init-missing');
+        await new Promise((resolve) => setImmediate(resolve));
+        check('userscript #81 c11: async GM manager external B without notification is preserved when A fails',
+            usAsyncNoNotify.deletes() === 0 && !!usAsyncNoNotify.stored() && usAsyncNoNotify.stored()!.sum === relB.sum && usAsyncNoNotify.log.includes('reload'));
+    });
+
     const exStaleRoot = runExtDeferred(relA);
     exStaleRoot.tickFresh();
     exStaleRoot.swapRoot();
@@ -2307,6 +2356,7 @@ async function verifyWorker(): Promise<void> {
         exBarrierTimeout.boot().info === 'required-resource-failed' && !!barrierFailedRec && barrierFailedRec.sum === relA.sum);
 }
 verifyWorker().then(async () => {
+    for (const runAsyncCheck of asyncDeferChecks) await runAsyncCheck();
     const usDropReject = runUs('/', null, { saved: savedRelease('CACHEDPAGE'), data: '<html>bad</html>', noDeleteSync: true, gmAsyncDelete: true, gmDeleteReject: true });
     usDropReject.fire('lmx-init-missing');
     await new Promise((resolve) => setImmediate(resolve));

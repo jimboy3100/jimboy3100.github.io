@@ -22,6 +22,71 @@ text, package locations, invocation arguments and MCP stdio protocol remain unch
 Do not run packaging or IndexNow merely to check the folder layout. Use the existing
 extension, bots and loader checks when their underlying functionality changes.
 
+## Multibox Tab-switch diagnostic (#95)
+
+[mb-tab-trace.js](mb-tab-trace.js) is a manually installed, developer-only
+console recorder. It is not part of the engine boot list, is not shipped as
+an automatic runtime hook, and sends nothing over the network. On the game
+page with two playing clients (preferably original Agar.io, Full Map off on
+the first run), open DevTools Console in the game page's main context and run
+the reviewed contents of the file. Do not fetch/eval arbitrary remote code.
+Return focus to the game, move normally, and press Tab to switch players.
+The recorder keeps the last 30 frames before the first focus change and up
+to 90 frames afterward. It stops automatically after that window or 45 s.
+Repeat on another capture if the intermittent symptom did not occur.
+
+When the duplicate appears, note the selected slot, active backend, whether
+Full Map and jelly are enabled, and if possible retain a screenshot/video.
+Back in the console, run:
+
+```js
+copy(JSON.stringify(window.__lmMbTabTrace.stop()))
+```
+
+Save the copied JSON locally and share it with the maintainer only after
+review. `status()` reports whether it is armed and how many frames it has
+retained; `report()` returns null before it has stopped. Re-run the reviewed
+script for a fresh capture. All original function properties are restored
+when it stops; if a hook was replaced externally, it is left alone. A full
+page reload also removes this temporary diagnostic. Do not use the recorder
+for performance benchmarking: its bounded scans and allocations run only
+while manually armed.
+
+Trace interpretation:
+- `ref` = [source number, local id, socket generation, per-capture object id];
+  raw IDs across official sockets do not establish physical-cell identity.
+- Cells include current owned pieces and nearby non-food bodies, including
+  removal candidates. `position`, `target`, `start`, `matchPosition`,
+  ages, velocities, twin/proxy references and visibility are sampled directly
+  after the reconciliation pass, before draw-list compaction. Transform
+  revision, rotation and source packet age are also recorded. The matching
+  position uses the existing engine helper and its last build time.
+- `gpu` entries report accepted circular instance records (10 floats,
+  including body RGB/alpha, texture layer, skin alpha and depth) or jelly
+  packing indices. `keys` records the actual skin resolver's results using
+  trace-local aliases and the jelly layer decision. A negative pack result
+  means the batch aborted. `backend` is the renderer's final world-path
+  decision, not a guarantee of successful presentation on screen.
+- `canvas` entries describe calls and draw-counter changes, distinguish
+  GPU-owned overlay calls from non-GPU candidates, and identify a removed
+  context supporting the native-disc path. They do not prove that the body
+  or every texture pixel was actually submitted. No comparator internals
+  are changed, and there is no assertion of identity based on proximity.
+- Empty strings use alias 0; nonempty names and skin keys use independent
+  capture-local integer namespaces, and -1 means the alias limit was reached.
+  Raw nicknames, URLs, account IDs, authentication and chat content are not
+  exported. Cell identifiers and coordinates are included for correlation.
+- All frame, event, scan, key and source limits are reported. Any nonzero
+  `truncated` counter, missing `sampled`, omitted optional hooks, or
+  `restoreFailures` makes the relevant part incomplete. A scene with more
+  than 48 owned pieces is intentionally truncated. This is diagnostic
+  evidence only; it is not a GPU readback, packet capture or proof that two
+  observations represent the same cell.
+
+Focused verification: `node developers/tests/mbtabtrace.js` (recorder
+contract with a renderer test double) and `node developers/tests/mbtwin.js`
+(actual reconciliation pass and synthetic static-offset trace).
+
 ## Release archive
 
 Run the release generator after a version commit in a full-history checkout. It

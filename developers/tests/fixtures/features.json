@@ -13,7 +13,7 @@
   },
   "multibox": {
    "paths": ["LMexpress/engine/core/multibox/**", "LMexpress/engine/spect.js", "LMexpress/engine/core/input/**", "developers/tests/lib/mbplayers.js", "developers/tests/lib/lifecycle-cover.js"],
-   "tests": ["mbswap", "mbdeath", "mbring", "mbtwin", "linesplit", "mainflush", "ingamespect", "spectcoords", "playgate", "x16sound", "mboffscreen"]
+   "tests": ["mbswap", "mbdeath", "mbring", "mbtabtrace", "mbtwin", "linesplit", "mainflush", "ingamespect", "spectcoords", "playgate", "x16sound", "mboffscreen"]
   },
   "fullmap": {
    "paths": ["LMexpress/engine/core/multibox/mb-ghosts.js", "LMexpress/engine/core/multibox/mb-food-dedup.js", "LMexpress/engine/core/render/render-el-map.js", "LMexpress/engine/spect.js", "developers/tests/lib/fullmap-*-live.json"],

@@ -163,6 +163,7 @@
     "tests/phoneextras.ts",
     "tests/loader-contract.ts",
     "tests/mbswap.ts",
+    "tests/mbtabtrace.ts",
     "tests/mbtwin.ts",
     "tests/mergetimer.ts",
     "tests/profiles.ts",

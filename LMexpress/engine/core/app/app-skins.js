@@ -535,7 +535,7 @@
                 var _netHost = (netUrl.replace(/^[a-z]+:\/\/([^/:?#]+).*$/i, '$1') || '').toLowerCase();
                 var isCorsBlocked = !isOfficialCustom && (_netHost === 'agario.miniclippt.com' || _netHost.endsWith('.agario.miniclippt.com'));
                 var lmNoReferrer = netUrl.includes('imgur.com');
-                var fallbackToImageTag = function (noCorsFallback) {
+                var fallbackToImageTag = function () {
                     if (isResolved || (img && img[url])) {
                         onDone();
                         return;
@@ -556,7 +556,7 @@
                      * Another concurrent candidate may later replace img[url].
                      */
                     var directImage = /** @type {LmSkinImage} */ (img[url]); /* the image just made above */
-                    if (isCorsBlocked || noCorsFallback) {
+                    if (isCorsBlocked) {
                         directImage.referrerPolicy =
                             'no-referrer';
                     }
@@ -820,11 +820,11 @@
                          * non-cache abort falls through to a single bounded direct Image attempt
                          * (anonymous CORS + no-referrer for official drawings, never tainted no-CORS).
                          */
-                        fallbackToImageTag(false);
+                        fallbackToImageTag();
                     });
                 }
                 else {
-                    fallbackToImageTag(false);
+                    fallbackToImageTag();
                 }
             };
             /* Dropped from the queue before it started (see _skinLoadQueue): the URL is no

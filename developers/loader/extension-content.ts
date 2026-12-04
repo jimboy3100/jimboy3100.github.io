@@ -336,6 +336,18 @@ function dropRelease(then?: (problem: string) => void): void {
         if (then) then(problem);
     });
 }
+function dropReleaseIfSame(failedRelease: LmxRelease | null | undefined, pageUrl: string, then?: (problem: string, preserved?: boolean) => void): void {
+    if (!failedRelease) { dropRelease(then); return; }
+    extensionCall<LmxExtStorageGetResult>((done) => chrome.storage.local.get({ [CACHE_KEY]: null }, done), 10000, (res, problem) => {
+        if (problem) { dropRelease(then); return; }
+        const cur = res ? res[CACHE_KEY] : undefined;
+        if (cur && lmxUsableRelease(cur, pageUrl) && !lmxSameRelease(cur, failedRelease)) {
+            if (then) then('', true);
+            return;
+        }
+        dropRelease(then);
+    });
+}
 
 /*
  * Fetch a page through background.js and write it over agar.io; a failed download is tried once more.
@@ -576,14 +588,14 @@ function writeLegendPage(html: string, source: string, boot: LmxExtBootCallbacks
                     location.reload();
                     return;
                 }
-                dropRelease((problem) => {
+                dropReleaseIfSame(boot && boot.release, legendPage, (problem) => {
                     if (postWriteRoot && document.documentElement !== postWriteRoot) return;
                     if (problem) { go('FAILED', 'cache removal unavailable'); return; }
                     location.reload();
                 });
                 return;
             }
-            if (!preserveReplacement) dropRelease();
+            if (!preserveReplacement) dropReleaseIfSame(boot && boot.release, legendPage);
         }
         go('FAILED', lmxInitFailureReason());
     };

@@ -1641,6 +1641,61 @@ for (const mode of ['two-main', 'two-owners', 'three-owners', 'unique', 'account
         cells.reverse();
     }
 }
+/* #95 developer trace on the real hide step: distinguish a transient unmatched
+ * body from a texture-only failure. The renderer is a test double here. */
+{
+    interface HideTraceFrame {
+        trigger?: boolean;
+        cells: Array<{ hidden: boolean; skin: number; matchPosition: [number | null, number | null] | null }>;
+    }
+    interface HideTraceHandle {
+        stop(): { frames: HideTraceFrame[] };
+    }
+    interface TraceWinExt {
+        lmMbFrameHide?: () => void;
+        lmWorldSkinKey?: (c: TwinCell, k: string) => string;
+        _lmMbPosAt?: (c: TwinCell, t: number, o: { x: number; y: number }) => { x: number; y: number };
+        _lmMbBuildT?: number;
+        performance?: { now: () => number };
+        setTimeout?: () => number;
+        clearTimeout?: () => void;
+        lmMbPlayers?: { focusSeq: number };
+        drawRender?: {
+            _lmCellPack: () => number;
+            _lmJellyPack: () => number;
+            drawLegendWorldDeformedCanvasCell: () => void;
+            renderFrame: () => void;
+        };
+    }
+    const ctx = proven(env(1)), w = ctx.window as typeof ctx.window & TraceWinExt, LM = w.legendmod;
+    const ctxFns = ctx as TwinCtx & {
+        lmMbFrameHide: () => void;
+        _lmMbPosAt: (c: TwinCell, t: number, o: { x: number; y: number }) => { x: number; y: number };
+        _lmMbBuildT: number;
+    };
+    const own = adopt(ctx, cell({ spectator: 1, isPlayerCellMulti: true, isPlayerCell: true, size: 30, targetSize: 30, _lmSrvName: 'TraceName', targetNick: 'TraceName', skin: '', _lmProfileSkin: true, targetX: 1000, targetY: 1000 }));
+    const copy = cell({ spectator: 0, x: 1002, size: 30, targetSize: 30, _lmSrvName: 'TraceName', targetNick: 'TraceName', skin: 'trace-secret.png', targetX: 1002, targetY: 1000 });
+    LM.cells = [own, copy]; LM.playerCellsMulti = [own]; LM.indexedCells[own.id] = own; LM.indexedCells[copy.id] = copy;
+    w.lmMbFrameHide = ctxFns.lmMbFrameHide; w.lmWorldSkinKey = (_c, k) => k; w._lmMbPosAt = ctxFns._lmMbPosAt;
+    Object.defineProperty(w, '_lmMbBuildT', { get: () => ctxFns._lmMbBuildT });
+    w.performance = { now: () => LM.time }; w.setTimeout = () => 1; w.clearTimeout = () => { }; w.lmMbPlayers = { focusSeq: 0 };
+    w.drawRender = {
+        _lmCellPack: () => 0,
+        _lmJellyPack: () => 0,
+        drawLegendWorldDeformedCanvasCell() { },
+        renderFrame() { LM.time++; LM._lmLastWorldUpdate = Date.now(); ctx.window.spects[0].time = Date.now(); w.lmMbFrameHide!(); }
+    };
+    const installTrace = require('../tools/mb-tab-trace') as (win: object) => HideTraceHandle;
+    const trace = installTrace(w);
+    w.drawRender.renderFrame();
+    w.multiboxPlayerEnabled = 1; w.lmMbPlayers.focusSeq++; copy.x = copy.targetX = 1018; ctx._lmMbPktRev++; w.drawRender.renderFrame();
+    copy.x = copy.targetX = 1002; ctx._lmMbPktRev++; w.drawRender.renderFrame();
+    const r = trace.stop(), counts = r.frames.map((f) => f.cells.filter((c) => !c.hidden).length);
+    check('#95 trace captures real hide-step 1 -> 2 -> 1 static offset',
+        JSON.stringify(counts) === '[1,2,1]' && !!r.frames[1].trigger && r.frames[1].cells[1].matchPosition![0] === 1018 && r.frames[1].cells[1].skin > 0);
+    check('#95 trace releases real hide-step hook and exports no original names/URLs',
+        w.lmMbFrameHide === ctxFns.lmMbFrameHide && !JSON.stringify(r).includes('TraceName') && !JSON.stringify(r).includes('trace-secret.png'));
+}
 if (failed) {
     console.log(failed + ' check(s) failed');
     process.exit(1);

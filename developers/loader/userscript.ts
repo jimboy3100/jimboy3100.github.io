@@ -302,6 +302,16 @@ function dropRelease(then?: (problem: string) => void): void {
         if (then) then(problem);
     });
 }
+function dropReleaseIfSame(failedRelease: LmxRelease | null | undefined, then?: (problem: string, preserved?: boolean) => void): void {
+    if (!failedRelease) { dropRelease(then); return; }
+    store.get(CACHE_KEY, function (cur) {
+        if (cur && lmxUsableRelease(cur, legendPage) && !lmxSameRelease(cur, failedRelease)) {
+            if (then) then('', true);
+            return;
+        }
+        dropRelease(then);
+    });
+}
 function peekSyncRelease(): unknown {
     try { if (typeof GM_getValue === 'function') return GM_getValue(CACHE_KEY, null); } catch (e) { }
     if (gmObj && typeof gmObj.getValue === 'function' && typeof GM_deleteValue !== 'function') return undefined;
@@ -663,7 +673,7 @@ function writeLegendPage(html: string, source: string, boot: LmxLegendBootCallba
                 go('FAILED', lmxInitFailureReason());
                 return;
             }
-            dropRelease(function (problem) {
+            dropReleaseIfSame(boot && boot.release, function (problem) {
                 if (gen !== writeGen || (postWriteRoot && document.documentElement !== postWriteRoot)) return;
                 if (problem) { go('FAILED', problem); return; }
                 if (guardedCacheReload()) return;
