@@ -5216,6 +5216,49 @@ b = adopted();
         }
     }
 }
+/* PX-31b: the ghost arc-label raster cache keys every state the raster depends on (alignment,
+ * baseline, direction, line join / cap / miter / dash, exact radius and q), copies them into the
+ * raster, reuses it for an alpha-only change and keeps its 48-entry LRU */
+{
+    const made: Array<Record<string, unknown>> = [];
+    const doc = {
+        createElement() {
+            const st: Record<string, unknown> = { dash: [] as number[] };
+            const o = new Proxy(st, { get(t, k) { if (k === 'setLineDash') return (d: number[]) => { t.dash = d.slice(); }; return typeof k === 'string' && k in t ? t[k] : () => undefined; }, set(t, k, v) { if (typeof k === 'string') t[k] = v; return true; } });
+            const cv = { width: 0, height: 0, getContext() { return o; }, st };
+            made.push(st);
+            return cv;
+        }
+    };
+    function Lp(this: Record<string, unknown>) {
+        Object.assign(this, { font: '20px Ubuntu', fillStyle: '#ffffff', strokeStyle: '#000000', lineWidth: 2, textAlign: 'center', textBaseline: 'middle', direction: 'ltr',
+            lineJoin: 'miter', lineCap: 'butt', miterLimit: 10, lineDashOffset: 0, _dash: [] as number[], globalAlpha: 1, draws: 0 });
+    }
+    (Lp.prototype as { drawImage(): void }).drawImage = function (this: { draws: number }) { this.draws++; };
+    const arcR = vm.runInNewContext('({' + method(pfx, '_lmPixiArcText') + '})', { document: doc, Map, Math, Number, JSON }) as Record<string, unknown> & { _lmPixiArcText(...a: unknown[]): void };
+    Object.assign(arcR, { scale: 1, dpr: 1, _lmPixiCtxClass() { return Lp; } });
+    const orig = function (this: unknown, o: Record<string, unknown>) { (o as { drawn?: number }).drawn = 1; };
+    const ctx = new (Lp as unknown as new () => Record<string, unknown> & { draws: number })();
+    const draw = (r: number) => arcR._lmPixiArcText(orig, ctx, 'Ghost|1', 100, 100, r, 1.2, true);
+    draw(100.01); draw(100.01);
+    const reuse = made.length === 1 && ctx.draws === 2;
+    ctx.globalAlpha = 0.4; draw(100.01);
+    const alphaReuse = made.length === 1;
+    ctx.textBaseline = 'alphabetic'; draw(100.01);
+    ctx.textAlign = 'left'; draw(100.01);
+    ctx.direction = 'rtl'; draw(100.01);
+    ctx.lineJoin = 'round'; draw(100.01);
+    ctx._dash = [4, 2]; ctx.lineDashOffset = 1; draw(100.01);
+    draw(100.04);
+    const last = made[made.length - 1];
+    const copied = last.direction === 'rtl' && last.textAlign === 'left' && last.textBaseline === 'alphabetic' && last.lineJoin === 'round' &&
+        last.lineCap === 'butt' && last.miterLimit === 10 && last.lineDashOffset === 1 && JSON.stringify(last.dash) === '[4,2]';
+    const madeN = made.length;
+    for (let i = 0; i < 60; i++) draw(200 + i);
+    const lru = (arcR._lmPxArcs as Map<string, unknown>).size === 48;
+    check('PX-31b: the arc-label raster is reused for the same state and an alpha-only change, made again for each changed alignment, baseline, direction, join, dash and exact radius (copied into the raster), LRU 48',
+        reuse && alphaReuse && madeN === 7 && copied && lru, JSON.stringify({ made: madeN, reuse, alphaReuse, copied, lru }));
+}
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e: unknown) => { check('async checks ran', false, String((e as { stack?: string })?.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
     process.exit(failed ? 1 : 0);

@@ -91,7 +91,11 @@
                 return;
             var fs = typeof ctx.fillStyle === 'string' ? ctx.fillStyle : '';
             var ss = typeof ctx.strokeStyle === 'string' ? ctx.strokeStyle : '';
-            var key = str + '\u0001' + ctx.font + '|' + radius.toFixed(1) + '|' + angle + '|' + (stroke ? 1 : 0) + '|' + fs + '|' + ss + '|' + ctx.lineWidth + '|' + q.toFixed(3);
+            /* the key holds every state the raster depends on, radius and q exactly (the raster is
+             * drawn with them); globalAlpha stays out (drawImage applies it) */
+            var key = JSON.stringify([str, ctx.font, radius, angle, !!stroke, fs, ss, ctx.lineWidth, q,
+                ctx.textAlign, ctx.textBaseline, ctx.direction, ctx.lineJoin, ctx.lineCap, ctx.miterLimit,
+                ctx.lineDashOffset, ctx._dash]);
             var cache = this._lmPxArcs || (this._lmPxArcs = new Map()), cv = cache.get(key);
             if (!cv) {
                 cv = document.createElement('canvas');
@@ -110,6 +114,13 @@
                     o.lineWidth = ctx.lineWidth;
                     o.textAlign = ctx.textAlign;
                     o.textBaseline = ctx.textBaseline;
+                    o.direction = ctx.direction;
+                    o.lineJoin = ctx.lineJoin;
+                    o.lineCap = ctx.lineCap;
+                    o.miterLimit = ctx.miterLimit;
+                    o.lineDashOffset = ctx.lineDashOffset;
+                    if (ctx._dash && ctx._dash.length)
+                        o.setLineDash(ctx._dash);
                     orig.call(this, o, str, 0, 0, radius, angle, stroke);
                 }
                 finally {
