@@ -301,7 +301,7 @@ for (const fx of CONTRACT_FIXTURES) {
     }
 }
 if (fell.length)
-    console.log('improvement:' + fell.length + ' file(s) with fewer `any` than the baseline (' + fell.slice(0, 6).join(', ') + '); lower it: node developers/tests/unsafetypes.js --update');
+    console.log('improvement: ' + fell.length + ' file(s) with fewer `any` than the baseline (' + fell.slice(0, 6).join(', ') + '); lower it: node developers/tests/unsafetypes.js --update');
 if (fail)
     process.exit(1);
 console.log('unsafetypes ok');

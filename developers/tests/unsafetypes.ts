@@ -303,6 +303,6 @@ for (const fx of CONTRACT_FIXTURES) {
         check('typed contract ' + fx.name + ' compiled', false, e instanceof Error ? e.message : String(e));
     }
 }
-if (fell.length) console.log('improvement:' + fell.length + ' file(s) with fewer `any` than the baseline (' + fell.slice(0, 6).join(', ') + '); lower it: node developers/tests/unsafetypes.js --update');
+if (fell.length) console.log('improvement: ' + fell.length + ' file(s) with fewer `any` than the baseline (' + fell.slice(0, 6).join(', ') + '); lower it: node developers/tests/unsafetypes.js --update');
 if (fail) process.exit(1);
 console.log('unsafetypes ok');
