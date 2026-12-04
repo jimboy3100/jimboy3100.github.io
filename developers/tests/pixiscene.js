@@ -5095,6 +5095,68 @@ b = adopted();
     const lru = arcR._lmPxArcs.size === 48;
     check('PX-31b: the arc-label raster is reused for the same state and an alpha-only change, made again for each changed alignment, baseline, direction, join, dash and exact radius (copied into the raster), LRU 48', reuse && alphaReuse && madeN === 7 && copied && lru, JSON.stringify({ made: madeN, reuse, alphaReuse, copied, lru }));
 }
+/* PX-59: _lmPixiGridPlace publishes P.gridInRT only after all four layers moved: a throw at any of the
+ * remove / add steps leaves it unknown, and the next frame with the same wish finishes the move */
+{
+    const gp = vm.runInNewContext('({' + method(R('LMexpress/engine/core/render/render-pixi-world.js'), '_lmPixiGridPlace') + '})');
+    let ops = 0, failAt = -1;
+    const step = () => { if (ops++ === failAt)
+        throw new Error('injected'); };
+    const box = (name) => ({
+        name, parent: null, children: [],
+        removeChild(c) { step(); this.children.splice(this.children.indexOf(c), 1); c.parent = null; },
+        addChild(c) { step(); this.children.push(c); c.parent = this; },
+        addChildAt(c, i) { step(); this.children.splice(i, 0, c); c.parent = this; },
+        getChildIndex(c) { return this.children.indexOf(c); }
+    });
+    const KEYS = ['grid', 'rings', 'food', 'debris'];
+    const scene = (rt) => {
+        const stage = box('stage'), G = box('group'), layers = {};
+        const bg = box('bg'), sprite = box('sprite'), body = box('body');
+        sprite.visible = true;
+        for (const n of [bg, sprite]) {
+            stage.children.push(n);
+            n.parent = stage;
+        }
+        for (const k of KEYS) {
+            layers[k] = box(k);
+            const p0 = rt ? G : stage;
+            p0.children.push(layers[k]);
+            layers[k].parent = p0;
+        }
+        stage.children.push(body);
+        body.parent = stage;
+        return { stage, gridGroup: G, layers, gridSprite: sprite, gridInRT: rt };
+    };
+    const placed = (P, rt) => {
+        const names = (b) => b.children.map((c) => c.name).join();
+        return P.gridInRT === rt && (rt ? names(P.gridGroup) === KEYS.join() && names(P.stage) === 'bg,sprite,body'
+            : names(P.gridGroup) === '' && names(P.stage) === 'bg,sprite,' + KEYS.join() + ',body' && P.gridSprite.visible === false);
+    };
+    let good = 0, total = 0;
+    for (const to of [true, false]) {
+        for (let f = -1; f < 8; f++) {
+            total++;
+            const P = scene(!to);
+            ops = 0;
+            failAt = f;
+            let threw = false;
+            try {
+                gp._lmPixiGridPlace(P, to);
+            }
+            catch (e) {
+                threw = true;
+            }
+            const unknownAfterThrow = !threw || P.gridInRT === null;
+            ops = 0;
+            failAt = -1;
+            gp._lmPixiGridPlace(P, to);
+            if (unknownAfterThrow && placed(P, to))
+                good++;
+        }
+    }
+    check('PX-59: grid layer placement straight <-> render texture recovers after a throw at any of its 8 moves (flag unknown until done, then right parents and order)', good === total && total === 18, good + '/' + total);
+}
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e?.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
     process.exit(failed ? 1 : 0);

@@ -48,7 +48,9 @@
         /* the gridGl layers into the render texture's group (rt) or straight on the stage after the sprite */
         _lmPixiGridPlace(P, rt) {
             if (P.gridInRT === rt) return;
-            P.gridInRT = rt;
+            /* unknown (null) until all four layers are in their parent and order: a throw on the way
+             * leaves it unknown, so the next frame moves them again */
+            P.gridInRT = null;
             var at = P.stage.getChildIndex(P.gridSprite) + 1, G = P.gridGroup;
             (['grid', 'rings', 'food', 'debris'] as const).forEach(function (k, i) {
                 var L = P.layers[k];
@@ -57,6 +59,7 @@
                 else P.stage.addChildAt(L, at + i);
             });
             if (!rt) P.gridSprite.visible = false;
+            P.gridInRT = rt;
         },
         /* helper rings of more device pixels than this many canvases: through the texture */
         _lmPixiRingRtAt: 2,

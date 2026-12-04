@@ -805,7 +805,7 @@ interface LmPixiWorldState extends LmPixiState {
     stage: LmPixiWorldContainer;
     layers: Record<'bg' | 'grid' | 'rings' | 'food' | 'debris', LmPixiWorldContainer>;
     gridGroup: LmPixiWorldContainer; gridRT: LmPixiWorldTexture; gridSprite: LmPixiWorldSprite;
-    gridInRT: boolean; msaa: boolean; backend: string; gridRTFrames?: number;
+    gridInRT: boolean | null; msaa: boolean; backend: string; gridRTFrames?: number;
     parts: (LmPixiWorldNode & { _lmPxRT?: boolean })[];
     grid: LmPixiWorldMesh; gridU: LmPixiWorldUniformGroup<LmPixiWorldGridUniforms>;
     food: LmPixiWorldFoodBatch[]; foodK?: number; foodProg: LmPixiWorldProgram;
