@@ -3481,362 +3481,40 @@
                     this._lmProtoUserStats(r.uncompressedData.userStatsResponseField);
                     break;
                 case 101:
-                    // Claim gifts response
-                    try {
-                        var cg = r.uncompressedData.claimGiftsResponseField;
-                        if (cg && cg.productUpdates) {
-                            // productUpdates is singular in this response (not repeated)
-                            var puArr = Array.isArray(cg.productUpdates) ? cg.productUpdates : [cg.productUpdates];
-                            this.updateProducts(puArr);
-                            toastr.success(_lmG2Tag('server') + lmT('game2.giftClaimed') + ' &#x2714;');
-                        }
-                    } catch (cgErr) { console.warn("[LM] Error parsing claim gifts response:", cgErr); }
+                    this._lmProtoClaimGifts(r.uncompressedData.claimGiftsResponseField);
                     break;
                 case 103:
-                    // Consume gift requests response (echo-back confirmation)
-                    try {
-                        var cgr = r.uncompressedData.consumeRequestsField;
-                        console.log("[LM] Consume Gift Requests confirmed", cgr);
-                        toastr.info(_lmG2Tag('server') + lmT('game2.giftConsumed'));
-                    } catch (cgrErr) { console.warn("[LM] Error parsing consume requests:", cgrErr); }
+                    this._lmProtoConsumeGifts(r.uncompressedData.consumeRequestsField);
                     break;
                 case 104:
-                    // Request gifts response (echo-back confirmation)
-                    try {
-                        var rgr = r.uncompressedData.requestGiftsField;
-                        console.log("[LM] Request Gifts confirmed", rgr);
-                        toastr.info(_lmG2Tag('server') + lmT('game2.giftSent'));
-                    } catch (rgrErr) { console.warn("[LM] Error parsing request gifts:", rgrErr); }
+                    this._lmProtoRequestGifts(r.uncompressedData.requestGiftsField);
                     break;
                 case 105:
-                    // Facebook invitation reward updates
-                    try {
-                        var fbr = r.uncompressedData.facebookInvitationRewardUpdatesField;
-                        if (fbr) {
-                            console.log("[LM] Facebook Invitation Reward Update received");
-                            if (fbr.productUpdates) {
-                                var puArr = Array.isArray(fbr.productUpdates) ? fbr.productUpdates : [fbr.productUpdates];
-                                this.updateProducts(puArr);
-                                toastr.success(_lmG2Tag('server') + lmT('game2.inviteReward') + ' &#x1F381;');
-                            }
-                        }
-                    } catch (fbrErr) {
-                        console.warn("[LM] Error parsing FB invitation reward:", fbrErr);
-                    }
+                    this._lmProtoInviteReward(r.uncompressedData.facebookInvitationRewardUpdatesField);
                     break;
                 case 111:
-                    // Timed event response (free coins, daily rewards)
-                    try {
-                        var te = r.uncompressedData.activateTimedEventResponseField;
-                        if (te) {
-                            if (te.productUpdates && te.productUpdates.length) {
-                                this.updateProducts(te.productUpdates);
-                            }
-                            if (te.userTimedEvent) {
-                                this.updateEvents([te.userTimedEvent]);
-                                var nextIn = te.userTimedEvent.nextAvailableInSeconds || 0;
-                                var mins = Math.floor(nextIn / 60);
-                                console.log('[LM] Reward claimed! Next available in ' + mins + ' min');
-                            } else {
-                                console.log('[LM] Timed event reward claimed!');
-                            }
-                            /* the claim was silent for the player (console only) */
-                            if (te.productUpdates && te.productUpdates.length && window.toastr) {
-                                var _lmNext = te.userTimedEvent ? Math.floor((te.userTimedEvent.nextAvailableInSeconds || 0) / 60) : 0;
-                                toastr.success(_lmG2Tag('reward') + _lmTH('rewardCollected', '') + (_lmNext > 0 ? ' ' + _lmTH('nextInMin', '').replace('{0}', _lmNext) : ''));
-                            }
-                            this._lmRefreshPurchaseUi(true);
-                        }
-                    } catch (teErr) {
-                        console.warn("[LM] Error parsing timed event response:", teErr);
-                    }
+                    this._lmProtoTimedEvent(r.uncompressedData.activateTimedEventResponseField);
                     break;
                 case 113:
-                    // Boost activation response
-                    try {
-                        window._lmBoostPending = {}; /* reply arrived: USE may be pressed again */
-                        var ba = r.uncompressedData.activateBoostResponseField;
-                        if (ba) {
-                            if (ba.productUpdates && ba.productUpdates.length) {
-                                this.updateProducts(ba.productUpdates);
-                            }
-                            var newBoost = ba.userBoostItem;
-                            var newBoostSecs = newBoost ? (Number(newBoost.expiresInSeconds) || 0) : 0;
-                            if (!newBoost || !newBoost.productId || newBoostSecs <= 0) {
-                                /* Official handleUserBoostUpdate: no product or no time left = useProductFailed. */
-                                toastr.error(_lmG2Tag('server') + lmT('game2.boostFailed'));
-                            } else {
-                                /* Official client keeps the other active boosts and only replaces the one
-                                 * of the same category; this used to clear every other active boost. */
-                                var newBoostId = String(newBoost.productId);
-                                var newBoostInfo = typeof window.getAgarBoostInfo === 'function' ? window.getAgarBoostInfo(newBoostId) : null;
-                                var newBoostType = newBoostInfo && newBoostInfo.type ? String(newBoostInfo.type).toLowerCase() : '';
-                                var prevBoosts = window._lmActiveBoosts || {};
-                                var mergedBoosts = [];
-                                var boostNow = Date.now();
-                                for (var prevBoostId in prevBoosts) {
-                                    var prevBoost = prevBoosts[prevBoostId];
-                                    if (!prevBoost || prevBoostId === newBoostId) continue;
-                                    if (newBoostType && prevBoost.type === newBoostType) continue;
-                                    var prevBoostLeft = Math.ceil(((Number(prevBoost.expiresAt) || 0) - boostNow) / 1000);
-                                    if (prevBoostLeft > 0) mergedBoosts.push({ productId: prevBoostId, expiresInSeconds: prevBoostLeft, _lmExpiresAt: Number(prevBoost.expiresAt) });
-                                }
-                                mergedBoosts.push(newBoost);
-                                this.displayActiveBoosts(mergedBoosts);
-                                var expMins = Math.floor(newBoostSecs / 60);
-                                toastr.success(_lmG2Tag('server') + _lmTH('boostActivated', '') + ' &#x1F680; ' + _lmTH('expiresInMin', '').replace('{0}', expMins));
-                            }
-                            this._lmRefreshPurchaseUi(false);
-                        }
-                    } catch (baErr) {
-                        console.warn("[LM] Error parsing boost response:", baErr);
-                    }
+                    this._lmProtoBoost(r.uncompressedData.activateBoostResponseField);
                     break;
                 case 115:
-                    // Quest activation response
-                    try {
-                        var qa = r.uncompressedData.activateQuestResponseField;
-                        if (qa) {
-                            if (qa.productUpdates && qa.productUpdates.length) {
-                                this.updateProducts(qa.productUpdates);
-                            }
-                            /* The activation item is used up; allow the next one. A refused activation
-                             * (Expanding Land: goal 0) keeps the guard, or every re-sent login profile
-                             * (after 204 / a potion) triggered the same refused request again. */
-                            var _qaRefused = qa.userQuest && !(Number(qa.userQuest.goal) > 0);
-                            if (!_qaRefused) this._questActivationSent = {};
-                            /* No toasts: the activation runs on its own (also after a server change);
-                             * the quest shows in the quests panel. */
-                            if (_qaRefused) {
-                                /* Expanding Land answers a refused activation (no activation item) with goal 0. */
-                                console.warn('[LM] Quest activation refused');
-                            } else if (qa.userQuest) {
-                                this.displayActiveQuests([qa.userQuest]);
-                            }
-                            this._lmRefreshPurchaseUi(false);
-                        }
-                    } catch (qaErr) {
-                        console.warn("[LM] Error parsing quest response:", qaErr);
-                    }
+                    this._lmProtoQuest(r.uncompressedData.activateQuestResponseField);
                     break;
                 case 116:
-                    // Timed event updates (passive timer sync from server)
-                    try {
-                        var teu = r.uncompressedData.userTimedEventUpdatesField;
-                        if (teu && teu.userTimedEvents && teu.userTimedEvents.length) {
-                            this.updateEvents(teu.userTimedEvents);
-                            console.log("[LM] Timed Event Updates — " + teu.userTimedEvents.length + " events synced");
-                            // Update free coins timer display if visible
-                            for (var tei = 0; tei < teu.userTimedEvents.length; tei++) {
-                                var evt = teu.userTimedEvents[tei];
-                                if (evt.eventId === 'hourlyBonus' && evt.nextAvailableInSeconds > 0) {
-                                    var mins = Math.floor(evt.nextAvailableInSeconds / 60);
-                                    var secs = evt.nextAvailableInSeconds % 60;
-                                    console.log('[LM] Hourly bonus next in: ' + mins + 'm ' + secs + 's');
-                                }
-                            }
-                        } else {
-                            console.log("[LM] Timed Event Updates — no events in payload");
-                        }
-                    } catch (teuErr) {
-                        console.warn("[LM] Error parsing timed event updates:", teuErr);
-                    }
+                    this._lmProtoTimedEventUpdates(r.uncompressedData.userTimedEventUpdatesField);
                     break;
                 case 121:
-                    // Open potion for product response
-                    try {
-                        var oppr = r.uncompressedData.openPotionForProductResponseField;
-                        if (oppr) {
-                            console.log("[LM] Open Potion (Product) Response");
-                            if (oppr.productUpdates && oppr.productUpdates.length) {
-                                this.updateProducts(oppr.productUpdates);
-                            }
-                            /* The schema (and the official proto) is result/productId/productUpdates:
-                             * there is no userPotions/newUserPotion here, so report by result. */
-                            var opprResult = Number(oppr.result) || 0;
-                            if (opprResult === 1) {
-                                /* Official getPotionRewards shows the rewards dialog with the
-                                 * response's product updates: reuse the slot-open reveal. */
-                                var opprRewards = [];
-                                for (var opri = 0; opri < (oppr.productUpdates || []).length; opri++) {
-                                    var opu = oppr.productUpdates[opri];
-                                    if (opu && opu.userWalletItem && Number(opu.deltaAmount) > 0) {
-                                        opprRewards.push({
-                                            productId: opu.userWalletItem.productId || '',
-                                            amount: Number(opu.deltaAmount) || 0,
-                                            type: Number(opu.userWalletItem.type) || 0,
-                                            origin: Number(opu.origin) || 0
-                                        });
-                                    }
-                                }
-                                if (opprRewards.length) {
-                                    try {
-                                        document.dispatchEvent(new CustomEvent('lm-potion-reward', {
-                                            detail: { rewards: opprRewards }
-                                        }));
-                                    } catch (opprEvtErr) {
-                                        toastr.success(_lmG2Tag('server') + _lmTH('potionOpened', '') + ' &#x1F9EA;');
-                                    }
-                                } else {
-                                    toastr.success(_lmG2Tag('server') + _lmTH('potionOpened', '') + ' &#x1F9EA;');
-                                }
-                            } else if (opprResult === 2) {
-                                toastr.error(_lmG2Tag('server') + lmT('game2.potionNoFunds'));
-                            } else {
-                                toastr.warning(_lmG2Tag('server') + lmT('game2.potionCode', [opprResult]));
-                            }
-                        }
-                    } catch (opprErr) {
-                        console.warn("[LM] Error parsing open potion (product) response:", opprErr);
-                    }
+                    this._lmProtoOpenPotionForProduct(r.uncompressedData.openPotionForProductResponseField);
                     break;
                 case 123:
-                    // Brew potion response
-                    try {
-                        var u = r.uncompressedData.brewPotionForSlotResponseField;
-                        if (u) {
-                            var brewResult = Number(u.result) || 0;
-                            if (brewResult === 1 && u.userPotions && u.userPotions.length) {
-                                /* Success */
-                                this.updatePotions(u.userPotions);
-                                if (typeof window._lmSyncOfficialPotionSlots === 'function') window._lmSyncOfficialPotionSlots(u.userPotions);
-                                if (window.toastr) toastr.success(_lmG2Tag('potion') + _lmTH('brewingStarted', '') + ' \u2615');
-                                /* Official onStartBrewing: activate the potionSkipBrew timed event
-                                 * once the brew is running (skip-brew price timer). */
-                                if (window.application && typeof window.application.activateTimedEvent === 'function') {
-                                    window.application.activateTimedEvent('potionSkipBrew');
-                                }
-                            } else if (brewResult === 3) {
-                                /* Already brewing another slot */
-                                if (window.toastr) toastr.warning(_lmG2Tag('potion') + lmT('game2.potionBusy'));
-                            } else if (brewResult === 2) {
-                                /* Not collected / unavailable */
-                                if (window.toastr) toastr.warning(_lmG2Tag('potion') + lmT('game2.potionNotBrewable'));
-                            } else if (u.userPotions && u.userPotions.length) {
-                                /* Unknown result but has potions — update anyway */
-                                this.updatePotions(u.userPotions);
-                            }
-                        }
-                    } catch (brewErr) {
-                        console.warn("[LM] Error parsing brew potion response:", brewErr);
-                    }
+                    this._lmProtoBrewPotion(r.uncompressedData.brewPotionForSlotResponseField);
                     break;
                 case 125:
-                    // Open potion response
-                    try {
-                        var u = r.uncompressedData.openPotionForSlotResponseField;
-                        if (u) {
-                            if (u.productUpdates && u.productUpdates.length) {
-                                this.updateProducts(u.productUpdates);
-                            }
-                            /* Official Result_enum: 1 success, 2 potion_not_ready. Only a
-                             * successful open carries the slot list; a failed one must not
-                             * be read as "every slot is empty". */
-                            var openResult = Number(u.result) || 0;
-                            if (openResult !== 1) {
-                                window._userInitiatedPotionOpen = false;
-                                if (window.toastr) {
-                                    toastr.warning(openResult === 2
-                                        ? _lmG2Tag('potion') + lmT('game2.potionNotReady')
-                                        : _lmG2Tag('potion') + lmT('game2.potionCode', [openResult]));
-                                }
-                                /* An expired brew is promoted to 3 locally (the server sends no
-                                 * status change); receive delay or rounding can leave it brewing on
-                                 * the server. Put that slot back to brewing for a short, growing
-                                 * delay so the brew timer offers/opens it again instead of keeping
-                                 * a dead OPEN. */
-                                try {
-                                    var lastOpen = window._lmLastPotionOpen;
-                                    var potStates = this.user && this.user.potionsStatus;
-                                    var failedPot = lastOpen && potStates && potStates['potion' + lastOpen.slot];
-                                    if (openResult === 2 && failedPot && Number(failedPot.status) === 3 &&
-                                        Date.now() - lastOpen.at < 15000) {
-                                        window._lmPotionNotReady = window._lmPotionNotReady || {};
-                                        var notReadyCount = (window._lmPotionNotReady[lastOpen.slot] || 0) + 1;
-                                        window._lmPotionNotReady[lastOpen.slot] = notReadyCount;
-                                        var retrySecs = Math.min(60, 5 * Math.pow(2, notReadyCount - 1));
-                                        var revertList = [];
-                                        for (var rpn = 1; rpn <= 3; rpn++) {
-                                            var rpv = potStates['potion' + rpn];
-                                            if (!rpv) continue;
-                                            var rpStatus = Number(rpv.status) || 0;
-                                            var rpSecs = rpStatus === 2
-                                                ? Math.max(0, Math.ceil((Number(rpv.readyAt) - Date.now()) / 1000)) : 0;
-                                            if (rpn === lastOpen.slot) { rpStatus = 2; rpSecs = retrySecs; }
-                                            revertList.push({ slot: rpn, status: rpStatus, secondsRemaining: rpSecs, productId: rpv.productId || rpv.type || '' });
-                                        }
-                                        this.updatePotions(revertList);
-                                    }
-                                } catch (notReadyErr) {
-                                    console.warn('[LM] Potion not-ready revert failed:', notReadyErr);
-                                }
-                                try {
-                                    document.dispatchEvent(new CustomEvent('lm-potions-updated', {
-                                        detail: (this.user && this.user.potionsStatus) || {}
-                                    }));
-                                } catch (openFailEvtErr) { }
-                                break;
-                            }
-                            /* The response carries the full slot list: an empty list means
-                             * every slot is now empty (opening the last potion). */
-                            window._lmPotionNotReady = {};
-                            this.updatePotions(Array.from(u.userPotions || []));
-                            if (typeof window._lmSyncOfficialPotionSlots === 'function') window._lmSyncOfficialPotionSlots(u.userPotions);
-                            if (window._userInitiatedPotionOpen) {
-                                window._userInitiatedPotionOpen = false;
-
-                                /* Dispatch reward event for the UI modal */
-                                try {
-                                    var rewardItems = [];
-                                    if (u.productUpdates && u.productUpdates.length) {
-                                        /* Official getProductUpdatesForProductOrigin(updates, 14):
-                                         * the rewards are the potion_opened (origin 14) updates with
-                                         * a positive deltaAmount; userWalletItem.amount is the new
-                                         * wallet balance, not what the potion gave. */
-                                        for (var ri = 0; ri < u.productUpdates.length; ri++) {
-                                            var pu = u.productUpdates[ri];
-                                            if (pu && pu.userWalletItem &&
-                                                Number(pu.origin) === 14 && Number(pu.deltaAmount) > 0) {
-                                                rewardItems.push({
-                                                    productId: pu.userWalletItem.productId || '',
-                                                    amount: Number(pu.deltaAmount) || 0,
-                                                    type: Number(pu.userWalletItem.type) || 0,
-                                                    origin: Number(pu.origin) || 0
-                                                });
-                                            }
-                                        }
-                                    }
-                                    document.dispatchEvent(
-                                        new CustomEvent('lm-potion-reward', {
-                                            detail: { rewards: rewardItems }
-                                        })
-                                    );
-                                } catch (rewardEvtErr) {
-                                    console.warn('[LM] Potion reward event error:', rewardEvtErr);
-                                }
-                            }
-                            this._lmRefreshPurchaseUi(false);
-                        }
-                    } catch (openPErr) {
-                        console.warn("[LM] Error parsing open potion response:", openPErr);
-                    }
+                    this._lmProtoOpenPotion(r.uncompressedData.openPotionForSlotResponseField);
                     break;
                 case 118:
-                    // Bulk user rewards activation response
-                    try {
-                        var urr = r.uncompressedData.activateUserRewardsResponseField;
-                        if (urr) {
-                            if (urr.productUpdates && urr.productUpdates.length) {
-                                this.updateProducts(urr.productUpdates);
-                            }
-                            if (urr.userTimedEvents && urr.userTimedEvents.length) {
-                                this.updateEvents(urr.userTimedEvents);
-                            }
-                            try { document.dispatchEvent(new CustomEvent('userRewardsActivated', { detail: urr })); } catch (e) { }
-                        }
-                    } catch (urrErr) {
-                        console.warn("[LM] Error parsing bulk user rewards response:", urrErr);
-                    }
+                    this._lmProtoUserRewards(r.uncompressedData.activateUserRewardsResponseField);
                     break;
                 case 131:
                     // Leagues info response — classify and store the complete official response
@@ -3981,21 +3659,7 @@
                     }
                     break;
                 case 147:
-                    // Friend list update response
-                    try {
-                        var flu = r.uncompressedData.userFriendListUpdateField;
-                        if (flu) {
-                            console.log("[LM] Friend List Update received:", flu);
-                            var friendArr = flu.userFriends || flu.friends || [];
-                            var totalOnline = flu.totalOnlineFriends || 0;
-                            window._friendListData = { friends: friendArr, totalOnline: totalOnline };
-                            /* this.user is created by the login response; do not let an early push skip the event */
-                            if (this.user) this.user.friendList = friendArr;
-                            try { document.dispatchEvent(new CustomEvent('friendListUpdate', { detail: { friends: friendArr, totalOnline: totalOnline } })); } catch (e) { }
-                        }
-                    } catch (fluErr) {
-                        console.warn("[LM] Error parsing friend list update:", fluErr);
-                    }
+                    this._lmProtoFriendList(r.uncompressedData.userFriendListUpdateField);
                     break;
                 case 66:
                     /* Battle Royale current safe area. The original client's type is 66 (there is
@@ -4788,6 +4452,381 @@
                     }
                 }
             } catch (stErr) { console.warn("[LM] Error parsing user stats response:", stErr); }
+        },
+        /* #80 C4: claim gifts response (unpackageMessage case 101) */
+        _lmProtoClaimGifts(cg) {
+            // Claim gifts response
+            try {
+                if (cg && cg.productUpdates) {
+                    // productUpdates is singular in this response (not repeated)
+                    var puArr = Array.isArray(cg.productUpdates) ? cg.productUpdates : [cg.productUpdates];
+                    this.updateProducts(puArr);
+                    toastr.success(_lmG2Tag('server') + lmT('game2.giftClaimed') + ' &#x2714;');
+                }
+            } catch (cgErr) { console.warn("[LM] Error parsing claim gifts response:", cgErr); }
+        },
+        /* #80 C4: consume gift requests confirmation (unpackageMessage case 103) */
+        _lmProtoConsumeGifts(cgr) {
+            // Consume gift requests response (echo-back confirmation)
+            try {
+                console.log("[LM] Consume Gift Requests confirmed", cgr);
+                toastr.info(_lmG2Tag('server') + lmT('game2.giftConsumed'));
+            } catch (cgrErr) { console.warn("[LM] Error parsing consume requests:", cgrErr); }
+        },
+        /* #80 C4: request gifts confirmation (unpackageMessage case 104) */
+        _lmProtoRequestGifts(rgr) {
+            // Request gifts response (echo-back confirmation)
+            try {
+                console.log("[LM] Request Gifts confirmed", rgr);
+                toastr.info(_lmG2Tag('server') + lmT('game2.giftSent'));
+            } catch (rgrErr) { console.warn("[LM] Error parsing request gifts:", rgrErr); }
+        },
+        /* #80 C4: invitation reward updates (unpackageMessage case 105) */
+        _lmProtoInviteReward(fbr) {
+            // Facebook invitation reward updates
+            try {
+                if (fbr) {
+                    console.log("[LM] Facebook Invitation Reward Update received");
+                    if (fbr.productUpdates) {
+                        var puArr = Array.isArray(fbr.productUpdates) ? fbr.productUpdates : [fbr.productUpdates];
+                        this.updateProducts(puArr);
+                        toastr.success(_lmG2Tag('server') + lmT('game2.inviteReward') + ' &#x1F381;');
+                    }
+                }
+            } catch (fbrErr) {
+                console.warn("[LM] Error parsing FB invitation reward:", fbrErr);
+            }
+        },
+        /* #80 C4: timed event response (unpackageMessage case 111) */
+        _lmProtoTimedEvent(te) {
+            // Timed event response (free coins, daily rewards)
+            try {
+                if (te) {
+                    if (te.productUpdates && te.productUpdates.length) {
+                        this.updateProducts(te.productUpdates);
+                    }
+                    if (te.userTimedEvent) {
+                        this.updateEvents([te.userTimedEvent]);
+                        var nextIn = te.userTimedEvent.nextAvailableInSeconds || 0;
+                        var mins = Math.floor(nextIn / 60);
+                        console.log('[LM] Reward claimed! Next available in ' + mins + ' min');
+                    } else {
+                        console.log('[LM] Timed event reward claimed!');
+                    }
+                    /* the claim was silent for the player (console only) */
+                    if (te.productUpdates && te.productUpdates.length && window.toastr) {
+                        var _lmNext = te.userTimedEvent ? Math.floor((te.userTimedEvent.nextAvailableInSeconds || 0) / 60) : 0;
+                        toastr.success(_lmG2Tag('reward') + _lmTH('rewardCollected', '') + (_lmNext > 0 ? ' ' + _lmTH('nextInMin', '').replace('{0}', _lmNext) : ''));
+                    }
+                    this._lmRefreshPurchaseUi(true);
+                }
+            } catch (teErr) {
+                console.warn("[LM] Error parsing timed event response:", teErr);
+            }
+        },
+        /* #80 C4: boost activation response (unpackageMessage case 113) */
+        _lmProtoBoost(ba) {
+            // Boost activation response
+            try {
+                window._lmBoostPending = {}; /* reply arrived: USE may be pressed again */
+                if (ba) {
+                    if (ba.productUpdates && ba.productUpdates.length) {
+                        this.updateProducts(ba.productUpdates);
+                    }
+                    var newBoost = ba.userBoostItem;
+                    var newBoostSecs = newBoost ? (Number(newBoost.expiresInSeconds) || 0) : 0;
+                    if (!newBoost || !newBoost.productId || newBoostSecs <= 0) {
+                        /* Official handleUserBoostUpdate: no product or no time left = useProductFailed. */
+                        toastr.error(_lmG2Tag('server') + lmT('game2.boostFailed'));
+                    } else {
+                        /* Official client keeps the other active boosts and only replaces the one
+                         * of the same category; this used to clear every other active boost. */
+                        var newBoostId = String(newBoost.productId);
+                        var newBoostInfo = typeof window.getAgarBoostInfo === 'function' ? window.getAgarBoostInfo(newBoostId) : null;
+                        var newBoostType = newBoostInfo && newBoostInfo.type ? String(newBoostInfo.type).toLowerCase() : '';
+                        var prevBoosts = window._lmActiveBoosts || {};
+                        var mergedBoosts = [];
+                        var boostNow = Date.now();
+                        for (var prevBoostId in prevBoosts) {
+                            var prevBoost = prevBoosts[prevBoostId];
+                            if (!prevBoost || prevBoostId === newBoostId) continue;
+                            if (newBoostType && prevBoost.type === newBoostType) continue;
+                            var prevBoostLeft = Math.ceil(((Number(prevBoost.expiresAt) || 0) - boostNow) / 1000);
+                            if (prevBoostLeft > 0) mergedBoosts.push({ productId: prevBoostId, expiresInSeconds: prevBoostLeft, _lmExpiresAt: Number(prevBoost.expiresAt) });
+                        }
+                        mergedBoosts.push(newBoost);
+                        this.displayActiveBoosts(mergedBoosts);
+                        var expMins = Math.floor(newBoostSecs / 60);
+                        toastr.success(_lmG2Tag('server') + _lmTH('boostActivated', '') + ' &#x1F680; ' + _lmTH('expiresInMin', '').replace('{0}', expMins));
+                    }
+                    this._lmRefreshPurchaseUi(false);
+                }
+            } catch (baErr) {
+                console.warn("[LM] Error parsing boost response:", baErr);
+            }
+        },
+        /* #80 C4: quest activation response (unpackageMessage case 115) */
+        _lmProtoQuest(qa) {
+            // Quest activation response
+            try {
+                if (qa) {
+                    if (qa.productUpdates && qa.productUpdates.length) {
+                        this.updateProducts(qa.productUpdates);
+                    }
+                    /* The activation item is used up; allow the next one. A refused activation
+                     * (Expanding Land: goal 0) keeps the guard, or every re-sent login profile
+                     * (after 204 / a potion) triggered the same refused request again. */
+                    var _qaRefused = qa.userQuest && !(Number(qa.userQuest.goal) > 0);
+                    if (!_qaRefused) this._questActivationSent = {};
+                    /* No toasts: the activation runs on its own (also after a server change);
+                     * the quest shows in the quests panel. */
+                    if (_qaRefused) {
+                        /* Expanding Land answers a refused activation (no activation item) with goal 0. */
+                        console.warn('[LM] Quest activation refused');
+                    } else if (qa.userQuest) {
+                        this.displayActiveQuests([qa.userQuest]);
+                    }
+                    this._lmRefreshPurchaseUi(false);
+                }
+            } catch (qaErr) {
+                console.warn("[LM] Error parsing quest response:", qaErr);
+            }
+        },
+        /* #80 C4: timed event updates (unpackageMessage case 116) */
+        _lmProtoTimedEventUpdates(teu) {
+            // Timed event updates (passive timer sync from server)
+            try {
+                if (teu && teu.userTimedEvents && teu.userTimedEvents.length) {
+                    this.updateEvents(teu.userTimedEvents);
+                    console.log("[LM] Timed Event Updates — " + teu.userTimedEvents.length + " events synced");
+                    // Update free coins timer display if visible
+                    for (var tei = 0; tei < teu.userTimedEvents.length; tei++) {
+                        var evt = teu.userTimedEvents[tei];
+                        if (evt.eventId === 'hourlyBonus' && evt.nextAvailableInSeconds > 0) {
+                            var mins = Math.floor(evt.nextAvailableInSeconds / 60);
+                            var secs = evt.nextAvailableInSeconds % 60;
+                            console.log('[LM] Hourly bonus next in: ' + mins + 'm ' + secs + 's');
+                        }
+                    }
+                } else {
+                    console.log("[LM] Timed Event Updates — no events in payload");
+                }
+            } catch (teuErr) {
+                console.warn("[LM] Error parsing timed event updates:", teuErr);
+            }
+        },
+        /* #80 C4: bulk user rewards response (unpackageMessage case 118) */
+        _lmProtoUserRewards(urr) {
+            // Bulk user rewards activation response
+            try {
+                if (urr) {
+                    if (urr.productUpdates && urr.productUpdates.length) {
+                        this.updateProducts(urr.productUpdates);
+                    }
+                    if (urr.userTimedEvents && urr.userTimedEvents.length) {
+                        this.updateEvents(urr.userTimedEvents);
+                    }
+                    try { document.dispatchEvent(new CustomEvent('userRewardsActivated', { detail: urr })); } catch (e) { }
+                }
+            } catch (urrErr) {
+                console.warn("[LM] Error parsing bulk user rewards response:", urrErr);
+            }
+        },
+        /* #80 C4: open potion for product response (unpackageMessage case 121) */
+        _lmProtoOpenPotionForProduct(oppr) {
+            // Open potion for product response
+            try {
+                if (oppr) {
+                    console.log("[LM] Open Potion (Product) Response");
+                    if (oppr.productUpdates && oppr.productUpdates.length) {
+                        this.updateProducts(oppr.productUpdates);
+                    }
+                    /* The schema (and the official proto) is result/productId/productUpdates:
+                     * there is no userPotions/newUserPotion here, so report by result. */
+                    var opprResult = Number(oppr.result) || 0;
+                    if (opprResult === 1) {
+                        /* Official getPotionRewards shows the rewards dialog with the
+                         * response's product updates: reuse the slot-open reveal. */
+                        var opprRewards = [];
+                        for (var opri = 0; opri < (oppr.productUpdates || []).length; opri++) {
+                            var opu = oppr.productUpdates[opri];
+                            if (opu && opu.userWalletItem && Number(opu.deltaAmount) > 0) {
+                                opprRewards.push({
+                                    productId: opu.userWalletItem.productId || '',
+                                    amount: Number(opu.deltaAmount) || 0,
+                                    type: Number(opu.userWalletItem.type) || 0,
+                                    origin: Number(opu.origin) || 0
+                                });
+                            }
+                        }
+                        if (opprRewards.length) {
+                            try {
+                                document.dispatchEvent(new CustomEvent('lm-potion-reward', {
+                                    detail: { rewards: opprRewards }
+                                }));
+                            } catch (opprEvtErr) {
+                                toastr.success(_lmG2Tag('server') + _lmTH('potionOpened', '') + ' &#x1F9EA;');
+                            }
+                        } else {
+                            toastr.success(_lmG2Tag('server') + _lmTH('potionOpened', '') + ' &#x1F9EA;');
+                        }
+                    } else if (opprResult === 2) {
+                        toastr.error(_lmG2Tag('server') + lmT('game2.potionNoFunds'));
+                    } else {
+                        toastr.warning(_lmG2Tag('server') + lmT('game2.potionCode', [opprResult]));
+                    }
+                }
+            } catch (opprErr) {
+                console.warn("[LM] Error parsing open potion (product) response:", opprErr);
+            }
+        },
+        /* #80 C4: brew potion response (unpackageMessage case 123) */
+        _lmProtoBrewPotion(u) {
+            // Brew potion response
+            try {
+                if (u) {
+                    var brewResult = Number(u.result) || 0;
+                    if (brewResult === 1 && u.userPotions && u.userPotions.length) {
+                        /* Success */
+                        this.updatePotions(u.userPotions);
+                        if (typeof window._lmSyncOfficialPotionSlots === 'function') window._lmSyncOfficialPotionSlots(u.userPotions);
+                        if (window.toastr) toastr.success(_lmG2Tag('potion') + _lmTH('brewingStarted', '') + ' \u2615');
+                        /* Official onStartBrewing: activate the potionSkipBrew timed event
+                         * once the brew is running (skip-brew price timer). */
+                        if (window.application && typeof window.application.activateTimedEvent === 'function') {
+                            window.application.activateTimedEvent('potionSkipBrew');
+                        }
+                    } else if (brewResult === 3) {
+                        /* Already brewing another slot */
+                        if (window.toastr) toastr.warning(_lmG2Tag('potion') + lmT('game2.potionBusy'));
+                    } else if (brewResult === 2) {
+                        /* Not collected / unavailable */
+                        if (window.toastr) toastr.warning(_lmG2Tag('potion') + lmT('game2.potionNotBrewable'));
+                    } else if (u.userPotions && u.userPotions.length) {
+                        /* Unknown result but has potions — update anyway */
+                        this.updatePotions(u.userPotions);
+                    }
+                }
+            } catch (brewErr) {
+                console.warn("[LM] Error parsing brew potion response:", brewErr);
+            }
+        },
+        /* #80 C4: open potion response (unpackageMessage case 125) */
+        _lmProtoOpenPotion(u) {
+            // Open potion response
+            try {
+                if (u) {
+                    if (u.productUpdates && u.productUpdates.length) {
+                        this.updateProducts(u.productUpdates);
+                    }
+                    /* Official Result_enum: 1 success, 2 potion_not_ready. Only a
+                     * successful open carries the slot list; a failed one must not
+                     * be read as "every slot is empty". */
+                    var openResult = Number(u.result) || 0;
+                    if (openResult !== 1) {
+                        window._userInitiatedPotionOpen = false;
+                        if (window.toastr) {
+                            toastr.warning(openResult === 2
+                                ? _lmG2Tag('potion') + lmT('game2.potionNotReady')
+                                : _lmG2Tag('potion') + lmT('game2.potionCode', [openResult]));
+                        }
+                        /* An expired brew is promoted to 3 locally (the server sends no
+                         * status change); receive delay or rounding can leave it brewing on
+                         * the server. Put that slot back to brewing for a short, growing
+                         * delay so the brew timer offers/opens it again instead of keeping
+                         * a dead OPEN. */
+                        try {
+                            var lastOpen = window._lmLastPotionOpen;
+                            var potStates = this.user && this.user.potionsStatus;
+                            var failedPot = lastOpen && potStates && potStates['potion' + lastOpen.slot];
+                            if (openResult === 2 && failedPot && Number(failedPot.status) === 3 &&
+                                Date.now() - lastOpen.at < 15000) {
+                                window._lmPotionNotReady = window._lmPotionNotReady || {};
+                                var notReadyCount = (window._lmPotionNotReady[lastOpen.slot] || 0) + 1;
+                                window._lmPotionNotReady[lastOpen.slot] = notReadyCount;
+                                var retrySecs = Math.min(60, 5 * Math.pow(2, notReadyCount - 1));
+                                var revertList = [];
+                                for (var rpn = 1; rpn <= 3; rpn++) {
+                                    var rpv = potStates['potion' + rpn];
+                                    if (!rpv) continue;
+                                    var rpStatus = Number(rpv.status) || 0;
+                                    var rpSecs = rpStatus === 2
+                                        ? Math.max(0, Math.ceil((Number(rpv.readyAt) - Date.now()) / 1000)) : 0;
+                                    if (rpn === lastOpen.slot) { rpStatus = 2; rpSecs = retrySecs; }
+                                    revertList.push({ slot: rpn, status: rpStatus, secondsRemaining: rpSecs, productId: rpv.productId || rpv.type || '' });
+                                }
+                                this.updatePotions(revertList);
+                            }
+                        } catch (notReadyErr) {
+                            console.warn('[LM] Potion not-ready revert failed:', notReadyErr);
+                        }
+                        try {
+                            document.dispatchEvent(new CustomEvent('lm-potions-updated', {
+                                detail: (this.user && this.user.potionsStatus) || {}
+                            }));
+                        } catch (openFailEvtErr) { }
+                        return;
+                    }
+                    /* The response carries the full slot list: an empty list means
+                     * every slot is now empty (opening the last potion). */
+                    window._lmPotionNotReady = {};
+                    this.updatePotions(Array.from(u.userPotions || []));
+                    if (typeof window._lmSyncOfficialPotionSlots === 'function') window._lmSyncOfficialPotionSlots(u.userPotions);
+                    if (window._userInitiatedPotionOpen) {
+                        window._userInitiatedPotionOpen = false;
+
+                        /* Dispatch reward event for the UI modal */
+                        try {
+                            var rewardItems = [];
+                            if (u.productUpdates && u.productUpdates.length) {
+                                /* Official getProductUpdatesForProductOrigin(updates, 14):
+                                 * the rewards are the potion_opened (origin 14) updates with
+                                 * a positive deltaAmount; userWalletItem.amount is the new
+                                 * wallet balance, not what the potion gave. */
+                                for (var ri = 0; ri < u.productUpdates.length; ri++) {
+                                    var pu = u.productUpdates[ri];
+                                    if (pu && pu.userWalletItem &&
+                                        Number(pu.origin) === 14 && Number(pu.deltaAmount) > 0) {
+                                        rewardItems.push({
+                                            productId: pu.userWalletItem.productId || '',
+                                            amount: Number(pu.deltaAmount) || 0,
+                                            type: Number(pu.userWalletItem.type) || 0,
+                                            origin: Number(pu.origin) || 0
+                                        });
+                                    }
+                                }
+                            }
+                            document.dispatchEvent(
+                                new CustomEvent('lm-potion-reward', {
+                                    detail: { rewards: rewardItems }
+                                })
+                            );
+                        } catch (rewardEvtErr) {
+                            console.warn('[LM] Potion reward event error:', rewardEvtErr);
+                        }
+                    }
+                    this._lmRefreshPurchaseUi(false);
+                }
+            } catch (openPErr) {
+                console.warn("[LM] Error parsing open potion response:", openPErr);
+            }
+        },
+        /* #80 C4: friend list update (unpackageMessage case 147) */
+        _lmProtoFriendList(flu) {
+            // Friend list update response
+            try {
+                if (flu) {
+                    console.log("[LM] Friend List Update received:", flu);
+                    var friendArr = flu.userFriends || flu.friends || [];
+                    var totalOnline = flu.totalOnlineFriends || 0;
+                    window._friendListData = { friends: friendArr, totalOnline: totalOnline };
+                    /* this.user is created by the login response; do not let an early push skip the event */
+                    if (this.user) this.user.friendList = friendArr;
+                    try { document.dispatchEvent(new CustomEvent('friendListUpdate', { detail: { friends: friendArr, totalOnline: totalOnline } })); } catch (e) { }
+                }
+            } catch (fluErr) {
+                console.warn("[LM] Error parsing friend list update:", fluErr);
+            }
         }
     });
     window._lmCore_packet_dispatcher = true;

@@ -82,6 +82,19 @@ interface LmConnection {
     _lmProtoConfigChange(cc: LmProtoFields | null | undefined): void;
     _lmProtoUserSettings(u: LmProtoFields | null | undefined): void;
     _lmProtoUserStats(st: LmProtoFields | null | undefined): void;
+    _lmProtoClaimGifts(cg: LmProtoFields | null | undefined): void;
+    _lmProtoConsumeGifts(cgr: LmProtoFields | null | undefined): void;
+    _lmProtoRequestGifts(rgr: LmProtoFields | null | undefined): void;
+    _lmProtoInviteReward(fbr: LmProtoFields | null | undefined): void;
+    _lmProtoTimedEvent(te: LmProtoFields | null | undefined): void;
+    _lmProtoBoost(ba: LmProtoFields | null | undefined): void;
+    _lmProtoQuest(qa: LmProtoFields | null | undefined): void;
+    _lmProtoTimedEventUpdates(teu: LmProtoFields | null | undefined): void;
+    _lmProtoUserRewards(urr: LmProtoFields | null | undefined): void;
+    _lmProtoOpenPotionForProduct(oppr: LmProtoFields | null | undefined): void;
+    _lmProtoBrewPotion(u: LmProtoFields | null | undefined): void;
+    _lmProtoOpenPotion(u: LmProtoFields | null | undefined): void;
+    _lmProtoFriendList(flu: LmProtoFields | null | undefined): void;
     /* Fields only the dispatcher writes, each with the connection (_connectSeq || 0) it belongs to.
      * the last whole leaderboard (opcode 53 / 54): spectator/spect-controller.js _lmFullMapCrowdCheck */
     _lmLbSeq?: ConnectionGeneration | 0;
