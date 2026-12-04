@@ -20,7 +20,6 @@ import path = require('path');
 import I = require('./lib');
 
 type TranslationAreas = ReturnType<typeof I.readAll>;
-type TranslationEntry = TranslationAreas[string][string];
 type LanguageCode = typeof I.CODES[number];
 type TextDictionary = Record<string, string>;
 type LanguageProducts = Record<string, string>;
@@ -36,6 +35,21 @@ function dictLines(dict: TextDictionary): string {
 
 /* JSON.stringify leaves U+2028/2029 raw, which older engines reject inside a script string */
 const safe = (s: string): string => s.split(String.fromCharCode(0x2028)).join('\\u2028').split(String.fromCharCode(0x2029)).join('\\u2029');
+
+/* index of a marker that must occur exactly once (a missing or second copy is an error, not a guess) */
+function uniqueLiteral(text: string, marker: string, name: string): number {
+    const i = text.indexOf(marker);
+    if (!marker || i < 0 || text.lastIndexOf(marker) !== i) {
+        throw new Error(name + ': missing or duplicate marker: ' + marker);
+    }
+    return i;
+}
+
+/* literal replacement of that one marker: $&, $`, $' and $$ in the replacement are copied as they are */
+function replaceUniqueLiteral(text: string, marker: string, replacement: string, name: string): string {
+    const i = uniqueLiteral(text, marker, name);
+    return text.slice(0, i) + replacement + text.slice(i + marker.length);
+}
 
 function build(): LanguageProducts {
     const all = I.readAll();
@@ -70,7 +84,7 @@ function build(): LanguageProducts {
     const runtime = fs.readFileSync(path.join(__dirname, 'runtime.js'), 'utf8').replace(/\r\n/g, '\n');
     if (/[^\x00-\x7f]/.test(runtime)) throw new Error('developers/i18n/runtime.js must be ASCII (write \\u escapes)');
     const aliasSrc = 'var ALIASES = ' + JSON.stringify(aliases, Object.keys(aliases).sort()).replace(/","/g, '",\n        "') + '; /* old global -> key */';
-    const mark = (s: string, from: string, to: string): string => { if (s.indexOf(from) < 0) throw new Error('runtime.js: marker missing: ' + from); return s.replace(from, to); };
+    const mark = (s: string, from: string, to: string): string => replaceUniqueLiteral(s, from, to, 'runtime.js');
     files['languages/lm-i18n.js'] = HEADER + mark(runtime, 'var ALIASES = {}; /* @ALIASES@ */', aliasSrc);
     // Only the website runtime reads per-area revisions from its script tag.
     // The game runtime and old pack URLs remain byte-for-byte unchanged.
@@ -127,23 +141,49 @@ function shim(c: LanguageCode): string {
         '})();\n';
 }
 
+/* the one boot.loading row of all areas (a missing or second row is an error) */
+function bootLoadingRow(all: TranslationAreas): Readonly<Record<string, unknown>> {
+    const rows: unknown[] = [];
+    for (const area of Object.keys(all)) {
+        if (Object.prototype.hasOwnProperty.call(all[area], 'boot.loading')) {
+            rows.push(all[area]['boot.loading']);
+        }
+    }
+    if (rows.length !== 1) {
+        throw new Error('Expected exactly one boot.loading row; found ' + rows.length);
+    }
+    const row = rows[0];
+    if (typeof row !== 'object' || row === null || Array.isArray(row)) {
+        throw new Error('Invalid boot.loading row');
+    }
+    const entry = row as Record<string, unknown>;
+    if (typeof entry.en !== 'string' || entry.en.length === 0) {
+        throw new Error('Missing boot.loading English fallback');
+    }
+    return entry;
+}
+
+/* a JS string literal for an inline <script>: ASCII only and no literal '<', so no translated text can
+ * end the script or switch the HTML tokenizer (</script>, <!-- <script>); the string value is unchanged */
+function inlineAsciiString(text: string): string {
+    return JSON.stringify(text)
+        .replace(/</g, '\\u003c')
+        .replace(/[^\x00-\x7f]/g, (ch) => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'));
+}
+
 /* play.html's loading screen runs before any file: its "Loading..." texts are a generated native source
  * (no HTML access here: the classic TypeScript build owns play.html and composes this file into it) */
 function bootLoadingSource(all: TranslationAreas): string {
-    /* the last area that has boot.loading wins, as before */
-    let entry: TranslationEntry | undefined;
-    for (const area of Object.keys(all)) {
-        const candidate = all[area]['boot.loading'];
-        if (candidate) entry = candidate;
-    }
-    if (!entry || typeof entry.en !== 'string') throw new Error('Missing boot.loading English fallback');
-    const selected = entry;
-    const list = I.CODES.map((code) => {
-        const text = selected[code] || selected.en;
-        if (typeof text !== 'string') throw new Error('Invalid boot.loading: ' + code);
-        return JSON.stringify(text)
-            .replace(/[^\x00-\x7f]/g, (ch) => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'))
-            .replace(/</g, '\\u003c');
+    const entry = bootLoadingRow(all);
+    const english = entry.en;
+    if (typeof english !== 'string') throw new Error('Invalid boot.loading.en');
+    const list = I.CODES.map((code: LanguageCode) => {
+        const value = entry[code];
+        if (value !== undefined && value !== null && typeof value !== 'string') {
+            throw new Error('Invalid boot.loading translation: ' + code);
+        }
+        /* a missing or empty translation shows the English text, as before */
+        return inlineAsciiString(value || english);
     });
     return '/* GENERATED from developers/i18n/src (boot.loading) by developers/i18n/build.js; do not edit. */\n' +
         'var _lmBootLoadingTexts: readonly string[] = [' + list.join(', ') + '];\n';
@@ -168,7 +208,7 @@ function run(check: boolean): { files: LanguageProducts; stale: string[] } {
     return { files, stale };
 }
 
-export = { build, run };
+export = { build, run, uniqueLiteral, replaceUniqueLiteral, bootLoadingRow, inlineAsciiString, bootLoadingSource };
 
 if (require.main === module) {
     const check = process.argv.indexOf('--check') >= 0;

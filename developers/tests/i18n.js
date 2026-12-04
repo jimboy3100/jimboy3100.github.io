@@ -93,6 +93,54 @@ console.log('generated: ' + Object.keys(files).length + ' files' + (stale.length
     const selected = entry;
     ok(!!selected && JSON.stringify(vm.runInContext('_lmBootLoadingTexts', dataCtx)) === JSON.stringify(I.CODES.map((c) => tx(selected, c))), 'play.html: the served boot texts are boot.loading in every language, in list order');
 }
+/* the generator's marker and boot-text boundaries: a runtime.js anchor occurs exactly once and is replaced
+ * literally; boot.loading is exactly one row of valid strings, written as an ASCII literal without '<' */
+{
+    const throws = (fn, re) => {
+        try {
+            fn();
+        }
+        catch (e) {
+            return !re || re.test(String(e instanceof Error ? e.message : e));
+        }
+        return false;
+    };
+    ok(build.uniqueLiteral('a X b', 'X', 'fixture') === 2, 'uniqueLiteral: index of a unique marker');
+    ok(throws(() => build.uniqueLiteral('a', 'X', 'fixture'), /missing or duplicate/), 'uniqueLiteral: a missing marker is an error');
+    ok(throws(() => build.uniqueLiteral('', '', 'fixture')), 'uniqueLiteral: an empty marker is an error');
+    ok(throws(() => build.uniqueLiteral('X X', 'X', 'fixture')), 'uniqueLiteral: a duplicate marker is an error');
+    ok(build.replaceUniqueLiteral('before X after', 'X', "$& $` $' $$", 'fixture') === "before $& $` $' $$ after", 'replaceUniqueLiteral: replacement patterns are copied literally');
+    ok(throws(() => build.replaceUniqueLiteral('no', 'X', 'Y', 'runtime')) && throws(() => build.replaceUniqueLiteral('X X', 'X', 'Y', 'runtime')), 'replaceUniqueLiteral: a missing or duplicate runtime marker is an error');
+    ok(build.inlineAsciiString('Loading... please wait') === JSON.stringify('Loading... please wait'), 'inlineAsciiString: plain ASCII text is unchanged');
+    const hazards = [['Greek', 'Φόρτωση'], ['non-BMP', '😀'],
+        ['closing script', '</ScRiPt >'], ['comment and script', '<!-- <script>'], ['quotes and backslashes', '"\'\\'],
+        ['line separators', '  '], ['control characters', '\0\r\n\t'], ['lone surrogate', '\ud800'],
+        ['composer marker', '<!-- lm-boot-texts:end -->']];
+    for (const [name, text] of hazards) {
+        const out = build.inlineAsciiString(text);
+        ok(out.indexOf('<') < 0 && !/[^\x00-\x7f]/.test(out) && JSON.parse(out) === text, 'inlineAsciiString: ' + name + ' is a safe literal of the same text');
+    }
+    const fixture = (row) => ({ boot: { 'boot.loading': row } });
+    const served = (all) => {
+        const src = build.bootLoadingSource(all);
+        return JSON.parse(src.slice(src.indexOf('= [') + 2, src.lastIndexOf('];') + 1));
+    };
+    const ordered = {};
+    I.CODES.forEach((c) => { ordered[c] = c; });
+    ok(JSON.stringify(served(fixture(ordered))) === JSON.stringify(I.CODES), 'bootLoadingSource: one text per language, in list order');
+    ok(JSON.stringify(served(fixture({ en: 'Loading', el: null, es: '', fr: 'FR' })).slice(0, 5)) ===
+        JSON.stringify(['Loading', 'Loading', 'Loading', 'Loading', 'FR']), 'bootLoadingSource: a null, empty or missing text shows English');
+    const hazardous = build.bootLoadingSource(fixture({ en: '<!-- <script>' }));
+    ok(hazardous.slice(hazardous.indexOf('= [')).indexOf('<') < 0 && served(fixture({ en: '<!-- <script>' }))[0] === '<!-- <script>', 'bootLoadingSource: a text with HTML tokenizer sequences keeps its value without a literal <');
+    ok(throws(() => build.bootLoadingRow({ boot: {} }), /exactly one/), 'bootLoadingRow: a missing row is an error');
+    ok(throws(() => build.bootLoadingRow({ boot: { 'boot.loading': { en: 'a' } }, core: { 'boot.loading': { en: 'b' } } }), /exactly one/), 'bootLoadingRow: a second row is an error (no last-one-wins)');
+    for (const bad of [null, [], 42, { en: '' }, { en: 42 }, {}]) {
+        ok(throws(() => build.bootLoadingSource(fixture(bad))), 'bootLoadingSource: invalid row ' + JSON.stringify(bad) + ' is an error');
+    }
+    for (const bad of [false, 0, [], {}]) {
+        ok(throws(() => build.bootLoadingSource(fixture({ en: 'ok', el: bad })), /Invalid boot.loading translation/), 'bootLoadingSource: invalid translation ' + JSON.stringify(bad) + ' is an error');
+    }
+}
 /* a text not translated yet is left out of that language's file, so the runtime falls back to English
  * (an empty string there would show nothing) */
 Object.keys(files).forEach((rel) => {

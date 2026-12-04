@@ -22,9 +22,11 @@ The web pages on www.legendmod.ml use the same packs.
 | `languages/lm-i18n.js` | generated: runtime for the mod (+ the table of old global names) |
 | `lib/lm-i18n.js` | generated: runtime for the web pages (language picker, Theme Bridge language) |
 | `languages/LanguagePack<Name>.js` | generated: the old addresses, small loaders that switch the old globals |
-| `LMexpress/modules/boot/inline/boot-loading-text.ts` | generated: the loading-screen text (`boot.loading`) as a native source; `node developers/tools/build-typescript.js --write` then composes it into `play.html` (region `lm-boot-texts`, before the `lm-boot-screen` controller) |
+| `LMexpress/modules/boot/inline/boot-loading-text.ts` | generated: the loading-screen text (`boot.loading`) as a native source; `node developers/tools/build-typescript.js --write` then composes it into `play.html` (region `lm-boot-texts`, before the `lm-boot-screen` controller); `boot.loading` must be exactly one row with a non-empty English text and string (or empty/null) translations, else the build fails, and every text is written ASCII-only without a literal `<` |
 
 Generated files are committed (the site has no build step) and must never be edited by hand.
+The build replaces each `runtime.js` anchor (`@ALIASES@`, `@SITE@`, the original `urlFor`) literally and fails
+when an anchor is missing or occurs twice.
 
 Areas today: `core` (lmT's old table, bare keys, plus `core.*`), `packs` (the old
 LanguagePack variables, `pack.*`, the old name in `"global"`), `settings` (settings/theme/hotkey
