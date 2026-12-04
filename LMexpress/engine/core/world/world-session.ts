@@ -126,6 +126,17 @@
                 if (typeof lmObsResetAll === 'function') lmObsResetAll();
                 this.viruses = [];
             }
+            /* The main observation store was replaced above; invalidate published viewport coverage
+             * immediately instead of letting the previous bounding box linger until the next frame. */
+            if (this === window.legendmod) {
+                this.srvViewMinX = this.srvViewMinY = this.srvViewMaxX = this.srvViewMaxY = NaN;
+                if (typeof _lmFoodBox !== 'undefined') {
+                    _lmFoodBox.arr = null;
+                    _lmFoodBox.len = 0;
+                    _lmFoodBox.ok = false;
+                    _lmFoodBox.rev++;
+                }
+            }
             this.removedCells = [];
             /* Only a connection-level flush resets the multibox units. A ClearAll packet or
              * the Expanding Land respawn flush keeps their sockets, so their own-cell IDs

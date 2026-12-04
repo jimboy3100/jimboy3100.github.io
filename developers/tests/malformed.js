@@ -722,6 +722,70 @@ function same(kind, pre, bad) {
     }
     check('opcode 252: every truncation keeps the previous ghost cells and owner names' + (cut252.length ? ' (not at ' + cut252.slice(0, 6).join(', ') + ')' : ''), cut252.length === 0);
 }
+/* ---- 5c. #113: DataView packet-window bounds and viewport-transition food removal ---- */
+{
+    /* A2: sub-view DataView passes exact (buffer, byteOffset, byteLength) to both updateCells and _lmCellIdentityScan */
+    const rawDisp = _lmReadSource(srcFile).replace(/\r\n/g, '\n');
+    const cFrom = rawDisp.indexOf('case 16: //2020');
+    const cTo = rawDisp.indexOf('case 64:', cFrom);
+    check('#113: opcode 16 sub-view case exists', cFrom >= 0 && cTo > cFrom);
+    if (cFrom >= 0 && cTo > cFrom) {
+        const runCase = vm.runInNewContext('(function(window,data,s){switch(16){' + rawDisp.slice(cFrom, cTo) + '}})');
+        function PacketBuffer(buf, off, len) {
+            return new Uint8Array(buf, off, len);
+        }
+        let winOk = true;
+        for (const gate of [false, true]) {
+            const bytes = Uint8Array.from([99, 98, 16, 0, 0, 0, 0, 0, 0, 0, 0, 97]);
+            const dv = new DataView(bytes.buffer, 2, 9);
+            const calls = [];
+            const rec = {
+                _spawnTransitGate: gate,
+                _lmCellIdentity: new Map(),
+                updateCells(b, s) { calls.push(['apply', Array.from(b), s]); },
+                _lmCellIdentityScan(b, s) { calls.push(['identity', Array.from(b), s]); },
+                countPps() { }
+            };
+            runCase.call(rec, { buffer: { Buffer: PacketBuffer } }, dv, 1);
+            const expected = [gate ? 'identity' : 'apply', Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)), 1];
+            if (JSON.stringify(calls) !== JSON.stringify([expected]))
+                winOk = false;
+        }
+        check('#113: plain opcode-16 DataView forwards only byteOffset..byteLength window', winOk);
+    }
+    /* A3: viewport-transition fixture (center -> #1 follow removals & atomic truncation) */
+    const center = [
+        { id: 701, x: 10, y: 20, size: 12, food: true, color: [20, 40, 60] },
+        { id: 702, x: 30, y: 40, size: 12, food: true, color: [60, 40, 20] }
+    ];
+    const next = [{ id: 703, x: 4200, y: 3800, size: 12, food: true, color: [80, 90, 100] }];
+    const initial = world([], center, [], false);
+    const move = world([], next, [701], false);
+    const allGone = world([], [], [702], false);
+    const ids = () => Object.keys(L.indexedCells).map(Number).sort((a, b) => a - b).join(',');
+    const foodIds = () => Array.from(L.food, c => c.id).sort((a, b) => a - b).join(',');
+    for (const pack of [(p) => p, compressed]) {
+        const label = pack === compressed ? 'LZ4' : 'plain';
+        reset(L, 'agario');
+        feed(pack(initial));
+        check('#113 ' + label + ': center snapshot', ids() === '701,702' && foodIds() === '701,702');
+        feed(pack(move));
+        check('#113 ' + label + ': departed pellet removed; overlap preserved', ids() === '702,703' && foodIds() === '702,703');
+        feed(pack(allGone));
+        check('#113 ' + label + ': only new viewport remains', ids() === '703' && foodIds() === '703');
+        let atomOk = true;
+        for (let cut = 1; cut < move.length; cut++) {
+            reset(L, 'agario');
+            feed(pack(initial));
+            feed(pack(move.slice(0, cut)));
+            if (ids() !== '701,702' || foodIds() !== '701,702') {
+                atomOk = false;
+                break;
+            }
+        }
+        check('#113 ' + label + ': truncated transitions stay atomic', atomOk);
+    }
+}
 /* ---- 6. bounded fuzz: mutated golden packets never throw, the world stays bounded ---- */
 {
     let seed = 0x5eed1e55;

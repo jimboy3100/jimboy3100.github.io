@@ -98,6 +98,7 @@ interface FmCell {
     _lmJellyCX?: number;
     _lmJellyCY?: number;
     _lmEaten?: boolean;
+    _lmFoodEaten?: boolean;
     _lmAnchored?: { rawX: number };
     accID?: number;
     points: Array<{ x: number; y?: number; rl?: number }>;
@@ -292,6 +293,7 @@ interface FmGlobalCtx extends Record<string, unknown> {
         _lmTrail?: Array<{ x: number; y: number }>;
     };
     dr6h?: { calMinMax(): void } | undefined;
+    dr113?: { calMinMax(): void } | undefined;
 }
 
 const g = globalContext<Record<string, unknown>>({ console: { log() { }, warn() { }, error: console.error }, Date, Math, JSON, Buffer, Map, Set, Array, Float64Array, Int32Array }) as unknown as FmGlobalCtx;
@@ -791,6 +793,70 @@ reset();
     LM.viewXTrue = LM.viewYTrue = undefined;
     Object.assign(LM, { srvViewMinX: NaN, srvViewMinY: NaN, srvViewMaxX: NaN, srvViewMaxY: NaN });
     delete g.dr6h;
+}
+/* 6i. #113 center -> follow #1: source-specific departure and food bounds */
+reset();
+{
+    const old = mainFood(8101, -100, -100);
+    const overlap = mainFood(8102, 100, 100);
+    const tile = spect(1);
+    tile.updateCells(packet([], [{ id: 8101, x: -100, y: -100 }], []), 0);
+    const aux = LM.foodMulti.find(c => c.spectator === 1 && c.x === -100 && c.y === -100);
+    check('113: auxiliary copy exists', !!aux);
+    check('113: initial physical pellets deduplicated', drawList().length === 2);
+
+    old.removeCell(false);
+    const next = mainFood(8103, 4200, 3800);
+    let list = drawList();
+    check('113: departing main observation gone',
+        old.removed && LM.indexedCells[8101] === undefined && !LM.food.includes(old) && !list.includes(old));
+    check('113: overlap observation retained', LM.indexedCells[8102] === overlap && list.includes(overlap));
+    check('113: independent tile still draws its own observation', !!aux && !aux.removed && list.includes(aux));
+    check('113: new viewport pellet drawn', list.includes(next));
+    check('113: departure never marks the other copy eaten', !!aux && !aux._lmFoodEaten);
+
+    overlap.removeCell(false);
+    list = drawList();
+    check('113: only new main pellet and independent tile remain',
+        LM.food.length === 1 && LM.food[0] === next && list.length === 2 && !!aux && list.includes(aux) && list.includes(next));
+    check('113: list ownership intact after swap removal', LM.food.every((c, i) => c._foodIdx === i));
+}
+/* 6j. #113 ClearAll must synchronously retire coverage, before rendering */
+reset();
+{
+    const a = src.indexOf('        calMinMax() {');
+    const b = src.indexOf('        drawFood() {', a);
+    if (a < 0 || b <= a) throw new Error('calMinMax not found');
+    vm.runInContext('this.dr113 = {' + src.slice(a, b).trim().replace(/,$/, '') + '};', g);
+    Object.assign(LM, { viewXTrue: 0, viewYTrue: 0, camMinX: NaN, camMinY: NaN, camMaxX: NaN, camMaxY: NaN });
+    const center = mainFood(8201, -500, -500);
+    mainFood(8202, 500, 500);
+    g.dr113!.calMinMax();
+    const before = vm.runInContext('_lmFoodBox.rev', g) as number;
+    check('113: initial coverage finite', Number.isFinite(LM.srvViewMinX));
+
+    const tile = spect(1);
+    tile.updateCells(packet([], [{ id: 8203, x: -2000, y: -2000 }], []), 0);
+    const aux = LM.foodMulti.find(c => c.spectator === 1);
+
+    LM.flushCellsData(false);
+    check('113: coverage retired before calMinMax',
+        [LM.srvViewMinX, LM.srvViewMinY, LM.srvViewMaxX, LM.srvViewMaxY].every(Number.isNaN));
+    check('113: previous cache discarded synchronously',
+        (vm.runInContext('_lmFoodBox.arr === null && !_lmFoodBox.ok', g) as boolean) && (vm.runInContext('_lmFoodBox.rev', g) as number) > before);
+    check('113: main food gone, independent tile retained',
+        LM.food.length === 0 && !drawList().includes(center) && !!aux && drawList().includes(aux));
+
+    mainFood(8211, 4200, 3700);
+    mainFood(8212, 4600, 4100);
+    LM.viewXTrue = 4400;
+    LM.viewYTrue = 3900;
+    g.dr113!.calMinMax();
+    check('113: new bounds do not union center and new view',
+        LM.srvViewMinX! > 4100 && LM.srvViewMaxX! < 4700 && LM.srvViewMinY! > 3600 && LM.srvViewMaxY! < 4200);
+    delete g.dr113;
+    LM.viewXTrue = LM.viewYTrue = undefined;
+    Object.assign(LM, { srvViewMinX: NaN, srvViewMinY: NaN, srvViewMaxX: NaN, srvViewMaxY: NaN });
 }
 /* 6b (named cells colours). */
 reset();
