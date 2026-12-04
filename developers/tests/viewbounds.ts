@@ -183,7 +183,11 @@ g.fullSpectator = false; g.multiboxPlayerEnabled = false;
     vm.runInContext('var SpecialEffectPlayers; var _EAT_PULSE_MAGNITUDE = 0.08;\n' + block('var lmPhysicsRules = {') + ';', g);
     const dms = g.defaultmapsettings!, ds = g.defaultSettings!;
     dms.noNames = false; dms.autoHideNames = false; ds.namesScale = 1;
-    const pass = vm.runInContext('(function (LM) { var out = []; ' + src.slice(a, b) + ' out.push(drawCell); } return out; })', g) as (cam: unknown) => ViewCell[];
+    /* the cut ends inside the loop body; the loop runs in a try whose finally puts the PixiJS slot
+     * context and inkClip back (PX-FRAME-STATE-BOUNDARY, render-frame.js): each try the cut opens
+     * is closed (nothing of the PixiJS state is set here) */
+    const passSrc = src.slice(a, b), passTries = (passSrc.match(/\btry \{/g) || []).length;
+    const pass = vm.runInContext('(function (LM) { var out = []; ' + passSrc + ' out.push(drawCell); }' + ' } finally { }'.repeat(passTries) + ' return out; })', g) as (cam: unknown) => ViewCell[];
     /* the cull itself: drawRender._lmCellCullFrame / _lmCellOffScreen (the GL jelly batch uses them too) */
     const cull = vm.runInContext('({' + block('        _lmDeformCullPad() {') + ',' + block('        _lmCellCullFrame() {') + ',' +
         block('        _lmCellOffScreen(cell, st) {') + ',' + block('        _lmCullNickReach(cell) {') + ',' + block('        _lmSpFxReach(raw) {') + '})', g) as Record<string, unknown>;
