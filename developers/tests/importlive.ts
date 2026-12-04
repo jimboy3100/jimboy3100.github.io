@@ -442,6 +442,57 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     check('R9-2: the main import is written: the plugin of a slot it switched off stops, once', offs.join('|') === '4', offs);
 }
 
+/* #80 BC2/BC3: the raw rollback restores in place. A refused write changed nothing, so its key is never
+ * removed to be "restored"; keys the import created go first; a refused rollback step is reported
+ * (fullNoRestore), never a false "all changes rolled back" */
+{
+    interface BcCtx extends vm.Context {
+        $: (sel: string) => { blur(): void; val(): string; prop(): boolean; text(t: string): { html(): string } };
+        window: Record<string, unknown>;
+        app: { importSettings(): void; _lmImportLive(): string[]; _lmImportDone(): void };
+    }
+    const OLDH = '{"old":"key"}';
+    const runBc = (init: Record<string, string>, file: Record<string, unknown>, refuse: (op: string, k: string, ops: string[]) => boolean) => {
+        const st: Record<string, string> = Object.assign({}, init);
+        const ops: string[] = [], shown: string[] = [];
+        let live = 0;
+        const ls = {
+            getItem: (k: string) => (k in st ? st[k] : null),
+            setItem: (k: string, v: unknown) => { if (refuse('set', k, ops)) { ops.push('set! ' + k); throw new Error('QuotaExceededError'); } ops.push('set ' + k); st[k] = String(v); },
+            removeItem: (k: string) => { if (refuse('rm', k, ops)) { ops.push('rm! ' + k); throw new Error('blocked'); } ops.push('rm ' + k); delete st[k]; }
+        };
+        const c = {
+            JSON, Object, Array, clearTimeout() { }, toastr: { error: (m: string) => shown.push(m) }, _lmG1tag: (_t: string, k: string, v?: string[]) => k + ':' + (v || []).join(),
+            lmFoldLegacySettings() { }, lmSettingValue: (_k: string, v: unknown) => v, lmThemeValue: (_k: string, v: unknown) => v, lmImportExtras() { }
+        } as unknown as BcCtx;
+        c.$ = (sel) => ({ blur() { }, val: () => JSON.stringify(file), prop: () => sel.indexOf('#import-') === 0, text(t) { return { html: () => t }; } });
+        c.window = { localStorage: ls, LM: { settings: { importTx: () => null } } };
+        vm.createContext(c);
+        vm.runInContext(g1e + '\nthis.app = { ' + imp + ' };', c);
+        c.app._lmImportLive = () => { live++; return []; };
+        c.app._lmImportDone = () => { };
+        c.app.importSettings();
+        return { st, ops, shown, live };
+    };
+    let r = runBc({ ogarioCommands: OLDH }, { ogarioCommands: { a: 'b' } }, (op, k) => op === 'set' && k === 'ogarioCommands');
+    check('BC2: a refused write of a stored key: the key is kept as it was, never removed to be restored, "rolled back" shown',
+        r.st.ogarioCommands === OLDH && r.ops.join() === 'set! ogarioCommands' && r.shown.join() === 'game1.import.fullRolledBack:ogarioCommands' && r.live === 0, r);
+    /* ogarioCommands is new, ogarioHotkeys replaced, then the known-commands list is refused */
+    const file = { ogarioCommands: { a: 'b' }, ogarioHotkeys: { x: 'y' }, ogarioHotkeysKnown: ['x'] };
+    r = runBc({ ogarioHotkeys: OLDH }, file, (op, k) => op === 'set' && k === 'ogarioHotkeysKnown');
+    check('BC3: rollback: the created key is removed first, the replaced one written back in place (no removal), all as before',
+        JSON.stringify(r.st) === JSON.stringify({ ogarioHotkeys: OLDH }) &&
+        r.ops.join() === 'set ogarioCommands,set ogarioHotkeys,set! ogarioHotkeysKnown,rm ogarioCommands,set ogarioHotkeys' &&
+        r.shown.join() === 'game1.import.fullRolledBack:ogarioHotkeys' && r.live === 0, r);
+    r = runBc({ ogarioHotkeys: OLDH }, file, (op, k) => (op === 'set' && k === 'ogarioHotkeysKnown') || (op === 'rm' && k === 'ogarioCommands'));
+    check('BC3: removing a created key is refused: reported as not restored (fullNoRestore), the replaced key still written back',
+        r.st.ogarioHotkeys === OLDH && r.st.ogarioCommands === '{"a":"b"}' && r.shown.join() === 'game1.import.fullNoRestore:ogarioCommands' && r.live === 0, r);
+    r = runBc({ ogarioHotkeys: OLDH }, file, (op, k, ops) => (op === 'set' && k === 'ogarioHotkeysKnown') || (op === 'set' && k === 'ogarioHotkeys' && ops.indexOf('set ogarioHotkeys') >= 0));
+    check('BC3: writing a replaced key back is refused: reported (fullNoRestore), its current value stays instead of going missing',
+        r.st.ogarioHotkeys === '{"x":"y"}' && !('ogarioCommands' in r.st) && r.ops.indexOf('rm ogarioHotkeys') < 0 &&
+        r.shown.join() === 'game1.import.fullNoRestore:ogarioHotkeys' && r.live === 0, r);
+}
+
 /* double click on Import */
 {
     const st: Record<string, string> = { languagemod: '1', note1: 'old', Userscripttexture2: 'two()', UserscriptEnabled2: '1' };
