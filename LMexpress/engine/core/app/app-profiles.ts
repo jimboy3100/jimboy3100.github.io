@@ -268,8 +268,12 @@
             var n = defaultmapsettings.profileNumber;
             if (!Array.isArray(profiles) || !profiles.length || profiles.length === n) return;
             if (!(n >= 10 && n <= 54) || n !== Math.floor(n)) return;
-            var transactional = !this._lmImporting && !this._lmBatchSave && !this._lmImportSlotsPending;
-            if ($('#nick').length) this.saveProfileFields(transactional);
+            /* one transaction of the partition, the selection and the stored count, also for an
+             * import or a batch of settings (a preset's Undo) (#80 BJ7.1): their stored count may
+             * be the imported one already (an equal record is not written again), and the slots and
+             * selected pair an import brings are its own (its adoption saves them), so they stay out */
+            var slotsOwned = !!this._lmImportSlotsPending;
+            if ($('#nick').length) this.saveProfileFields(true);
             /* MB-01: the profiles the open units play before the cut (the slots are emptied below,
              * before ensureMbSlots sees them): a unit whose profile changes shows the new one now */
             var mbWas = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null;
@@ -286,28 +290,28 @@
             };
             /** @type {LmProfileWrite[]} */ var tail: LmProfileWrite[] = [];
             /** @type {{partition: Parameters<LmProfilePartitionStage> | null}} */ var staged: { partition: Parameters<LmProfilePartitionStage> | null } = { partition: null };
-            /** @type {LmProfilePartitionStage | undefined} */ var stage: LmProfilePartitionStage | undefined;
-            if (transactional) {
-                if (this._lmProfileWriteBlocked || this._lmSettingsReadBlocked) { revertCount(); return; }
-                try {
-                    ['ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots', 'ogarioSettings'].forEach(function (key) {
-                        tail.push({ key: key, raw: window.localStorage.getItem(key), text: '' });
-                    });
-                    // Keep unrelated persisted settings intact until their normal delayed save.
-                    var stored = tail[3].raw === null ? {} : JSON.parse(tail[3].raw);
-                    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) throw new Error('Invalid settings record');
-                    stored.profileNumber = n;
-                    tail[3].text = JSON.stringify(stored);
-                } catch (e) {
-                    // A subsequent slider save must not overwrite inaccessible settings.
-                    if (tail.length >= 3) this._lmSettingsReadBlocked = true;
-                    this._lmProfileStorageFailed(); revertCount(); return;
-                }
-                stage = function (next, extra, visibleRaw, extraRaw, extraChanged, hiddenFirst) {
-                    staged.partition = [next, extra, visibleRaw, extraRaw, extraChanged, hiddenFirst];
-                    return true;
-                };
+            if (this._lmProfileWriteBlocked || this._lmSettingsReadBlocked) { revertCount(); return; }
+            /** @type {LmProfileWrite | null} */ var settingsWrite: LmProfileWrite | null = null;
+            try {
+                (slotsOwned ? [] : ['ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots']).forEach(function (key) {
+                    tail.push({ key: key, raw: window.localStorage.getItem(key), text: '' });
+                });
+                settingsWrite = { key: 'ogarioSettings', raw: window.localStorage.getItem('ogarioSettings'), text: '' };
+                // Keep unrelated persisted settings intact until their normal delayed save.
+                var stored = settingsWrite.raw === null ? {} : JSON.parse(settingsWrite.raw);
+                if (!stored || typeof stored !== 'object' || Array.isArray(stored)) throw new Error('Invalid settings record');
+                stored.profileNumber = n;
+                settingsWrite.text = JSON.stringify(stored);
+                tail.push(settingsWrite);
+            } catch (e) {
+                // A subsequent slider save must not overwrite inaccessible settings.
+                if (settingsWrite || tail.length >= 3) this._lmSettingsReadBlocked = true;
+                this._lmProfileStorageFailed(); revertCount(); return;
             }
+            /** @type {LmProfilePartitionStage} */ var stage: LmProfilePartitionStage = function (next, extra, visibleRaw, extraRaw, extraChanged, hiddenFirst) {
+                staged.partition = [next, extra, visibleRaw, extraRaw, extraChanged, hiddenFirst];
+                return true;
+            };
             if (this._lmFitProfiles(n, undefined, stage) === false) { revertCount(); return; }
             var hid = this._lmHiddenSel;
             if (hid && (this.selectedProfile !== hid.fp || this.selectedOldProfile !== hid.fo)) {
@@ -334,27 +338,27 @@
             /* the multibox slots follow: P1 / P2 from the selection again (ensureMbSlots), P3 on
              * keep their profile while it is still in the list */
             this.mbSlots = (Array.isArray(this.mbSlots) ? this.mbSlots : []).map(function (v, i) { return i >= 2 && /** @type {number} null compares as 0: an empty slot stays empty */ ((v) as number) >= 0 && /** @type {number} */ ((v) as number) < n ? v : null; });
-            if (transactional) {
-                var committed = false;
-                try {
-                    this.ensureMbSlots(true);
+            var committed = false;
+            try {
+                this.ensureMbSlots(true);
+                if (!slotsOwned) {
                     tail[0].text = JSON.stringify(this.selectedProfile);
                     tail[1].text = JSON.stringify(this.selectedOldProfile);
                     tail[2].text = JSON.stringify(lmMbSlotsPack(this.mbSlots));
-                    if (staged.partition) committed = this._lmCommitProfilePartition(...staged.partition, tail);
-                } finally {
-                    if (!committed) {
-                        profiles.splice(0, profiles.length, ...oldProfiles);
-                        this.selectedProfile = oldPair[0];
-                        this.selectedOldProfile = oldPair[1];
-                        this.mbSlots = oldSlots;
-                        if (oldHidden === undefined) delete this._lmHiddenSel;
-                        else this._lmHiddenSel = oldHidden;
-                        revertCount();
-                    }
                 }
-                if (!committed) return;
+                if (staged.partition) committed = this._lmCommitProfilePartition(...staged.partition, tail);
+            } finally {
+                if (!committed) {
+                    profiles.splice(0, profiles.length, ...oldProfiles);
+                    this.selectedProfile = oldPair[0];
+                    this.selectedOldProfile = oldPair[1];
+                    this.mbSlots = oldSlots;
+                    if (oldHidden === undefined) delete this._lmHiddenSel;
+                    else this._lmHiddenSel = oldHidden;
+                    revertCount();
+                }
             }
+            if (!committed) return;
             var list = $('#skins');
             if (list.length) {
                 for (var i = n; i < old; i++) $('#profile-' + i).closest('.skin-box').remove();
@@ -366,7 +370,7 @@
             /* ensureMbSlots (setProfile) compares with these, not with the slots emptied above */
             var previousWas = this._lmMbWas;
             this._lmMbWas = mbWas;
-            try { this.setProfile(transactional); } finally {
+            try { this.setProfile(true); } finally {
                 if (previousWas === undefined) delete this._lmMbWas;
                 else this._lmMbWas = previousWas;
             }

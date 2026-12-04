@@ -438,7 +438,8 @@
                                  * so setSettings gives no second message for it */
                                 app._lmImporting = true;
                                 app.setSettings(k, sv[k]);
-                                if (k === 'profileNumber' && !importedProfiles && app._lmProfileWriteBlocked)
+                                /* the count's transaction (setProfileCount) refused: the count stays as it was */
+                                if (k === 'profileNumber' && !importedProfiles && (app._lmProfileWriteBlocked || defaultmapsettings.profileNumber !== lmSettingValue('profileNumber', sv[k])))
                                     fail(k);
                             }
                             catch (e) {

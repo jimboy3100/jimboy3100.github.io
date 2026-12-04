@@ -619,7 +619,7 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
             _lmImportLive(v: Record<string, unknown>, sel: (k: string) => boolean, b: Record<string, string | null>, t: string[], f: string[]): string[];
         };
     }
-    const runImp = (settings: Record<string, unknown>, impProfiles: ProfItem[] | null, impSlots?: { v: number; slots: number[] }) => {
+    const runImp = (settings: Record<string, unknown>, impProfiles: ProfItem[] | null, impSlots?: { v: number; slots: number[] }, fault?: string, sel0?: [number, number]) => {
         const ls = mem();
         const c = { console: { log() { }, warn() { }, error: console.error }, lmT: (k: string) => k, Math, Date, JSON, Object, Array, Number, Map, Set, parseInt, isFinite, localStorage: ls, setTimeout() { }, clearTimeout() { } } as unknown as A5Ctx;
         c.window = c; vm.createContext(c);
@@ -635,7 +635,8 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         const a = c.application;
         ls.setItem('ogarioPlayerProfiles', J(c.profiles));
         ls.setItem('ogarioPlayerProfilesExtra', J([{ nick: 'deviceHidden' }]));
-        ls.setItem('ogarioSelectedProfile', '0'); ls.setItem('ogarioSelectedOldProfile', '1');
+        if (sel0) { a.selectedProfile = sel0[0]; a.selectedOldProfile = sel0[1]; }
+        ls.setItem('ogarioSelectedProfile', J(a.selectedProfile)); ls.setItem('ogarioSelectedOldProfile', J(a.selectedOldProfile));
         a.setProfile();
         const impObj: Record<string, unknown> = { ogarioSettings: settings };
         const touched: string[] = [], backup: Record<string, string | null> = {};
@@ -643,9 +644,17 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         put('ogarioSettings', J(settings));
         if (impProfiles) { impObj.ogarioPlayerProfiles = impProfiles; put('ogarioPlayerProfiles', J(impProfiles)); put('ogarioPlayerProfilesExtra', null); }
         if (impSlots) { impObj.lmMbProfileSlots = impSlots; put('lmMbProfileSlots', J(impSlots)); }
+        const writes: string[] = [], realSetItem = ls.setItem;
+        ls.setItem = (k: string, v: unknown) => { if (k === fault) throw new Error('QuotaExceededError'); writes.push(k); return realSetItem(k, v); };
         const failed: string[] = [];
         a._lmImportLive(impObj, (k) => k === 'ogarioSettings' || (k === 'ogarioPlayerProfiles' && !!impProfiles), backup, touched, failed);
-        return { seen: c._seen ? JSON.parse(c._seen) as ProfItem[] : null, extra: c._seenExtra, slots: ls.getItem('lmMbProfileSlots'), sel: [a.selectedProfile, a.selectedOldProfile], failed };
+        const list = (k: string) => { const t = ls.getItem(k); return t === null ? null : JSON.parse(t) as ProfItem[]; };
+        const dm = (c as unknown as { defaultmapsettings: { profileNumber: number } }).defaultmapsettings;
+        return {
+            seen: c._seen ? JSON.parse(c._seen) as ProfItem[] : null, extra: c._seenExtra, slots: ls.getItem('lmMbProfileSlots'), sel: [a.selectedProfile, a.selectedOldProfile], failed,
+            live: [dm.profileNumber, c.profiles.length], visible: list('ogarioPlayerProfiles'), hidden: list('ogarioPlayerProfilesExtra'), writes,
+            storedSel: [ls.getItem('ogarioSelectedProfile'), ls.getItem('ogarioSelectedOldProfile')], storedCount: (JSON.parse(ls.getItem('ogarioSettings') || '{}') as { profileNumber?: number }).profileNumber
+        };
     };
     const impP = (n: number): ProfItem[] => { const o: ProfItem[] = []; for (let i = 0; i < n; i++) o.push({ nick: 'imported' + i, clanTag: '', skinURL: 'https://x/' + i + '.png', color: '#222' }); return o; };
     const r1 = runImp({ profileNumber: 30 }, impP(30));
@@ -659,6 +668,21 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
     const r4 = runImp({ multiboxAmount: 4, profileNumber: 30 }, impP(30), { v: 1, slots: [20, 21, 22, 23] });
     check('    ... with the profile count 15 -> 30 too: slots on the new profiles (20..23) kept, the imported profiles loaded', r4.slots === '{"v":1,"slots":[20,21,22,23]}' && J(r4.sel) === '[20,21]' &&
         !!r4.seen && r4.seen[0].nick === 'imported0', r4);
+    /* #80 BJ7.1: a settings-only import changes the count through the count's transaction */
+    const r5 = runImp({ profileNumber: 10 }, null);
+    check('#80 BJ7.1: settings-only import 15 -> 10: the partition, the pair and the count committed together, no failure',
+        J(r5.live) === '[10,10]' && !!r5.visible && r5.visible.length === 10 && !!r5.hidden && r5.hidden.length === 6 && r5.hidden[0].nick === 'device10' && r5.hidden[5].nick === 'deviceHidden' &&
+        J(r5.storedSel) === '["0","1"]' && r5.storedCount === 10 && !r5.failed.length && r5.writes.indexOf('ogarioPlayerProfilesExtra') < r5.writes.indexOf('ogarioPlayerProfiles'), r5);
+    const r6 = runImp({ profileNumber: 10 }, null, undefined, 'ogarioPlayerProfilesExtra');
+    check('#80 BJ7.1: ...the hidden profiles refused: nothing of the cut written, the count stays 15 and is reported',
+        J(r6.live) === '[15,15]' && !!r6.visible && r6.visible.length === 15 && !!r6.hidden && r6.hidden.length === 1 && r6.failed.indexOf('profileNumber') !== -1 &&
+        r6.writes.indexOf('ogarioPlayerProfiles') === -1, r6);
+    const r8 = runImp({ profileNumber: 10 }, null, undefined, 'ogarioSelectedProfile', [12, 1]);
+    check('#80 BJ7.1: ...the selected pair refused: the partition written before it is put back, the count stays 15 and is reported',
+        J(r8.live) === '[15,15]' && !!r8.visible && r8.visible.length === 15 && r8.visible[14].nick === 'device14' && !!r8.hidden && r8.hidden.length === 1 && r8.failed.indexOf('profileNumber') !== -1 && J(r8.sel) === '[12,1]' && J(r8.storedSel) === '["12","1"]', r8);
+    const r7 = runImp({ profileNumber: 10, multiboxAmount: 4 }, null, { v: 1, slots: [5, 6, 7, 8] });
+    check('#80 BJ7.1: ...with the players\' profiles imported: the partition follows the count, the imported slots and pair are the import\'s (adopted, not overwritten)',
+        J(r7.live) === '[10,10]' && !!r7.visible && r7.visible.length === 10 && r7.slots === '{"v":1,"slots":[5,6,7,8]}' && J(r7.sel) === '[5,6]' && !r7.failed.length, r7);
 }
 
 /* M9 */
