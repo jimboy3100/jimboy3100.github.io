@@ -1068,3 +1068,7 @@ developers/tests/reconnect.ts text eol=lf
 developers/tests/reconnect.js text eol=lf
 developers/tests/overlayfx.ts text eol=lf
 developers/tests/overlayfx.js text eol=lf
+developers/tests/pixiscene.ts text eol=lf
+developers/tests/pixiscene.js text eol=lf
+developers/tests/ingamespect.ts text eol=lf
+developers/tests/ingamespect.js text eol=lf

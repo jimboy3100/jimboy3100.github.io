@@ -1,0 +1,3840 @@
+/* The PixiJS renderer (the default): its choice, its lazy load beside WebGL, the hand-over and the
+ * fallback to WebGL (quick, no Chrome, no PixiJS run). Checks
+ * - the vendored bundle (LMexpress/vendor/pixi-8.23.0.min.js: pinned bytes, no source map line,
+ *   its MIT notice) is loaded by no <script> tag, only by L.load('pixi') in _lmPixiStart, and the
+ *   render-pixi-*.js files are in every load list in the same place (between render-webgl-cells.js
+ *   and render-frame.js);
+ * - the choice: PixiJS by default, the Settings switch (pixiRenderer) read live, ?renderer=pixi /
+ *   webgl / canvas over it for its page only (not stored; an old stored lmRenderer counts once);
+ * - setCanvas always sets up WebGL; PixiJS waits on a hidden canvas (taps pass: pointer-events none),
+ *   loads with WebGL acceleration on, and is adopted at a frame start (WebGL contexts lost, canvases
+ *   removed, their GL objects and caches dropped, that frame drawn by PixiJS);
+ * - the gate reasons (_lmPixiCan, GLW ids), the frame start (layers hidden), the present (#canvas seen
+ *   through the bridge only while PixiJS draws), the #canvas ink counter;
+ * - back to WebGL: the switch (no reload), a lost context not restored within 5 s of frames (time in
+ *   the background not counted), a failed load or init (one console note, not tried again on the page);
+ * - one instance writer and one shader for both backends (_lmCellPack, _lmGlslCell / Grid / Food).
+ * node developers/tests/pixiscene.js */
+import fs = require('fs');
+import path = require('path');
+import vm = require('vm');
+import crypto = require('crypto');
+import sourceAstMod = require('./lib/source-ast');
+
+const root = path.join(__dirname, '..', '..');
+const R = (p: string): string => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+let failed = 0;
+const check = (name: string, ok: unknown, extra?: unknown): void => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  (' + String(extra) + ')' : '')); if (!ok) failed++; };
+
+/* ---- the vendored bundle ---- */
+const VENDOR = 'LMexpress/vendor/pixi-8.23.0.min.js';
+/* (as committed and served: LF line ends; a checkout with core.autocrlf has CRLF in the working tree) */
+const bundle = Buffer.from(fs.readFileSync(path.join(root, VENDOR)).toString('latin1').replace(/\r\n/g, '\n'), 'latin1');
+/* dist/pixi.min.js of pixi.js@8.23.0 (npm integrity sha512-RkWSwo+mAR0d...) without its last line
+ * "//# sourceMappingURL=pixi.min.js.map" */
+check('vendored PixiJS 8.23.0: the pinned bytes', crypto.createHash('sha256').update(bundle).digest('hex') === '53b3b4e1f362ab1d4a3ba3cc0c09c225ca7169e7e570d6ce82937a94fab8477e');
+/* its top level: the esbuild helpers mL, L2, gL, _L, $2, k2 (also page globals of a classic script)
+ * and var PIXI = (function (d) { ... })({}) */
+const head = bundle.toString('latin1').slice(0, bundle.toString('latin1').indexOf('var PIXI=(function(d){'));
+/* (the head only defines those helpers: run alone, it leaves them in an empty context) */
+const headCtx = vm.createContext({ Object: Object });
+vm.runInContext(head, headCtx);
+const tops = Object.keys(headCtx).filter((k) => k !== 'Object');
+check('vendored PixiJS: no source map line; its globals PIXI and the 6 bundler helpers', !/sourceMappingURL/.test(bundle.toString('latin1')) && head.length > 0 && head.length < 700 &&
+    JSON.stringify(tops) === JSON.stringify(['mL', 'L2', 'gL', '_L', '$2', 'k2']), tops.join(' '));
+/* no Legend Mod script uses those names (a page global of LM would be overwritten when PixiJS loads) */
+const lmJs = [];
+(function walk(d) {
+    for (const f of fs.readdirSync(path.join(root, d), { withFileTypes: true })) {
+        const p = d + '/' + f.name;
+        if (f.isDirectory()) { if (!/^(vendor|bots|node_modules)$/.test(f.name)) walk(p); } else if (/\.js$/.test(f.name) && !/\.min\.js$/.test(f.name)) lmJs.push(p);
+    }
+})('LMexpress');
+const clash = lmJs.filter((p) => /(^|[^\w$.'"])(mL|L2|gL|_L|\$2|k2)\s*(=[^=]|\()/.test(R(p)));
+check('no Legend Mod script defines or calls those helper names', clash.length === 0, clash.join(' '));
+/* PM-8: PixiJS is the default renderer, not a branch: no comment still names the old branch */
+{
+    const BR = /branch\s+(\*\s+)?pixi-renderer/i, docs = lmJs.slice();
+    for (const d of ['developers/types', 'developers/tests', 'developers/tests/lib']) {
+        for (const f of fs.readdirSync(path.join(root, d))) if (/\.(js|ts)$/.test(f)) docs.push(d + '/' + f);
+    }
+    const stale = docs.filter((p) => BR.test(R(p)));
+    check('PM-8: no comment in the scripts, tests and types names the old PixiJS branch', stale.length === 0, stale.join(' '));
+}
+
+const lic = R('LMexpress/vendor/pixi-8.23.0.LICENSE.txt');
+check('its MIT notice is shipped', /The MIT License/.test(lic) && /Copyright \(c\) 2013-2023 Mathew Groves, Chad Engler/.test(lic));
+check('lib/README lists it', /pixi-8\.23\.0\.min\.js/.test(R('lib/README.md')));
+
+/* ---- load lists ---- */
+const FILES = ['render-webgl-cells.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js', 'render-frame.js'];
+for (const page of ['play.html', 'LMexpress/LMexpress.html', 'LMexpress/engine/ogario.v4.js']) {
+    const s = R(page);
+    const at = FILES.map((f) => s.indexOf('render/' + f));
+    check(page + ': render-pixi-init, -cells, -text, -world, -fx between render-webgl-cells.js and render-frame.js', at.every((v, i) => v > 0 && (i === 0 || v > at[i - 1])));
+    check(page + ': no <script> tag for the PixiJS bundle (lazy only)', s.indexOf('pixi-8.23.0') < 0);
+}
+
+/* ---- the lazy load: only _lmPixiStart, through the feature loader, on the first frame ---- */
+const fl = R('LMexpress/engine/core/loader/feature-loaders.js');
+const pinit = R('LMexpress/engine/core/render/render-pixi-init.js');
+check('PixiJS is loaded only by _lmPixiStart through the feature loader (L.load(\'pixi\')), not at boot by feature-loaders.js',
+    fl.indexOf("'pixi'") < 0 && pinit.split("L.load('pixi', self._lmPixiUrl)").length === 2);
+
+/* ---- the render-pixi-*.js methods in a stand-in drawRender ---- */
+interface StorageMock {
+    getItem(k: string): string | null;
+    setItem(k: string, v: string): void;
+    removeItem(k: string): void;
+    _m?: Map<string, string>;
+}
+type StorageMapMock = StorageMock & { _m: Map<string, string> };
+interface ElCtxMock {
+    canvas?: ElNode | { width: number; height: number; getContext?: () => ElCtxMock };
+    shadowBlur?: number;
+    shadowOffsetX?: number;
+    shadowOffsetY?: number;
+    globalCompositeOperation?: string;
+    filter?: string;
+    _lmPxInk?: boolean;
+    _wrappedClear?: boolean;
+    _clip?: boolean;
+    fill?: (...a: unknown[]) => unknown;
+    drawImage?: (...a: unknown[]) => unknown;
+    setTransform?: (...a: unknown[]) => unknown;
+    clearRect?: (...a: unknown[]) => unknown;
+    getTransform?: () => Record<string, number>;
+    getImageData?: (...a: unknown[]) => unknown;
+    [k: string]: unknown;
+}
+interface ElStyleMock {
+    cssText: string;
+    filter: string;
+    display: string;
+    zIndex?: string;
+    [k: string]: unknown;
+}
+interface ElNode {
+    tagName: string;
+    id?: string;
+    style: ElStyleMock;
+    children: ElNode[];
+    parentNode: ElNode | null;
+    nextElementSibling?: ElNode | null;
+    listeners: Record<string, Array<(e: unknown) => void>>;
+    _ctx?: ElCtxMock;
+    width: number;
+    height: number;
+    appendChild(c: ElNode): ElNode;
+    removeChild(c: ElNode): void;
+    addEventListener(k: string, f: (e: unknown) => void): void;
+    removeEventListener?(k: string, f: (e: unknown) => void): void;
+    getContext(k?: string): ElCtxMock | null;
+}
+interface PixiPartMock {
+    visible: boolean;
+    c?: unknown;
+    sprites?: unknown[];
+    tiles?: unknown[];
+    spriteN?: number;
+    tileN?: number;
+    virusGraphics?: unknown[];
+    virusGraphicN?: number;
+    [k: string]: unknown;
+}
+interface PixiRendererMock {
+    render(o?: unknown): void;
+    resize(w?: number, h?: number): void;
+    destroy?(arg?: unknown): void;
+    [k: string]: unknown;
+}
+interface PixiSlotMock {
+    cw: number;
+    ch: number;
+    uw: number;
+    uh: number;
+    src: { up?: number; updates?: number; [k: string]: unknown };
+    sprite: { visible: boolean; [k: string]: unknown };
+    ctx: ElCtxMock & { clearRect: (...a: unknown[]) => unknown };
+    canvas?: Record<string, unknown>;
+    [k: string]: unknown;
+}
+interface PixiStateMock {
+    state?: string;
+    canvas: ElNode;
+    renderer?: PixiRendererMock | undefined;
+    parts: PixiPartMock[];
+    layers?: Record<string, unknown> | null;
+    stage?: { destroy?: (o?: unknown) => void; addChildAt?: (...a: unknown[]) => unknown; removeChild?: (...a: unknown[]) => unknown; children?: unknown[]; [k: string]: unknown } | null;
+    bridge?: { sprite: { visible: boolean; parent?: unknown; [k: string]: unknown }; [k: string]: unknown } | null;
+    cells?: { visible?: boolean; [k: string]: unknown } | null;
+    lost?: boolean;
+    ink?: number;
+    inkOff?: number;
+    inkClip?: boolean;
+    inkCtx?: ElCtxMock | null;
+    frameN?: number;
+    fxOk?: boolean;
+    fx?: Array<PixiPartMock | null>;
+    extras?: Map<unknown, { tex: { dead?: boolean; [k: string]: unknown }; sprite: { visible: boolean; destroyed?: boolean; [k: string]: unknown }; [k: string]: unknown }> | null | undefined;
+    text?: unknown;
+    textTo?: unknown;
+    textOwner?: unknown;
+    textBadFrame?: number;
+    textOwnPreparing?: boolean;
+    textOwnRetire?: unknown[];
+    textSegs?: unknown[];
+    textOwnSegs?: unknown[] | null;
+    videoScratch?: unknown | null;
+    textPool?: Record<string, unknown> & { children: unknown[]; _lmPxN?: number; addChildAt?: (...a: unknown[]) => unknown; removeChild?: (...a: unknown[]) => unknown };
+    textEpochF?: number;
+    textEpochError?: number;
+    bigTex?: Map<unknown, unknown> | null | undefined;
+    bigTexRetire?: unknown;
+    bigTexAt?: number;
+    removedTex?: Map<unknown, unknown>;
+    removedTexBytes?: number;
+    removedHue?: { uniforms: { uniforms: { uHueR: Float32Array; [k: string]: unknown }; [k: string]: unknown }; [k: string]: unknown } | null | undefined;
+    removedGlow?: unknown;
+    gridRT?: ({ resized?: unknown; resize?: (a: number, b: number) => void; destroy?: (arg?: unknown) => void; source?: { pixelWidth: number; pixelHeight: number; resized?: boolean; resize?: (a: number, b: number) => void; dead?: boolean; destroy?: () => void }; [k: string]: unknown }) | null | undefined;
+    fxView?: { uniforms: { u_viewCenter?: Float32Array; u_viewScale?: Float32Array; u_px?: Float32Array; [k: string]: unknown }; [k: string]: unknown } | null;
+    fxViewCam?: Record<string, unknown>;
+    fxViewF?: number;
+    gl?: Record<string, unknown> | null;
+    rawGl?: Record<string, unknown> | null;
+    linkFail?: number | boolean;
+    unwatchLink?: (() => void) | null;
+    unwatchLoss?: (() => void) | null;
+    resolve?: unknown;
+    all?: unknown;
+    slots?: PixiSlotMock[];
+    liveSuffixJournal?: Set<unknown> | Map<unknown, unknown> | unknown[];
+    frames?: number;
+    band?: unknown;
+    jellyBand?: unknown;
+    jellyFill?: unknown;
+    mbRing?: unknown;
+    food?: Array<{ S: { n: number; data: unknown; ver?: number }; buf: { data: unknown; update: () => void }; geom: { instanceCount: number }; mesh: { visible: boolean }; [k: string]: unknown }>;
+    foodU?: Record<string, unknown>;
+    fxDisc?: unknown;
+    skins?: unknown;
+    gridGroup?: unknown;
+    gridSprite?: { destroyed?: boolean; texture?: ({ destroy?: (all?: boolean) => void } | NonNullable<PixiStateMock['gridRT']>) | undefined; destroy?: (arg?: unknown) => void; [k: string]: unknown } | null | undefined;
+    landSegs?: unknown[];
+    landN?: number | number[];
+    [k: string]: unknown;
+}
+interface DrawRenderMock {
+    GLW: Record<string, number>;
+    GLW_IDS?: string[];
+    canvas?: ElNode | null;
+    glCanvas?: ElNode | null;
+    gridCanvas?: ElNode | null;
+    pixiCanvas?: ElNode | null;
+    gl?: Record<string, unknown> | null;
+    gridGl?: Record<string, unknown> | null;
+    glCellProgram?: unknown;
+    glSkinArray?: unknown;
+    glSkinArray2?: unknown;
+    glSkinMap?: Record<string, unknown>;
+    glSkinNodeMap?: unknown;
+    glTextCache?: Map<unknown, unknown>;
+    glTextAtlasData?: unknown;
+    glTextAtlasBanks?: unknown;
+    glJellyDrawCapacity?: number;
+    glJellyDrawCounts?: unknown;
+    glJellyIndexCapacity?: number;
+    glJellyIndexData?: unknown;
+    glJellyStrokeIdxStarts?: unknown;
+    glJellyStrokeIndexCapacity?: number;
+    glJellyStrokeVertexCapacity?: number;
+    glJellyVAO?: unknown;
+    glJellyVertexCapacity?: number;
+    glJellyVertexData?: unknown;
+    _glSkinFrame?: number;
+    _glSkinLayers?: unknown;
+    _glJellyIdxCells?: number;
+    _gpuSceneActive?: boolean;
+    _webglDisabledUntil?: number;
+    _lmGlWhy?: number;
+    _lmGlLost?: boolean;
+    _lmGlSets?: Record<string, string[]>;
+    _lmGlDispose?: (gl: unknown, names: string[]) => void;
+    _lmGlSkinRelease?: () => void;
+    _lmPixi?: PixiStateMock | null | undefined;
+    _lmPixiWait?: PixiStateMock | null | undefined;
+    _lmPixiInitFlight?: PixiStateMock | null | undefined;
+    _lmPixiOff?: boolean;
+    _lmSkinPut?: unknown;
+    _lmSkinPutGl?: unknown;
+    _lmTextAtlas?: unknown;
+    _lmTextAtlasOff?: boolean;
+    _lmPixiWanted(): boolean;
+    _lmPixiSettingChanged(): void;
+    _lmGlOff?: () => boolean;
+    _lmNoGL?: (why: number) => boolean;
+    canUseWebGLScene: (...a: unknown[]) => boolean;
+    _lmPixiTick(t: number): void;
+    _lmPixiCan(): number;
+    _lmPixiPresent(): boolean;
+    _lmPixiSetCanvas(): void;
+    _lmPixiStart(): Promise<unknown> | void;
+    _lmPixiBuild?: (P: PixiStateMock) => void;
+    _lmPixiInk(P: Partial<PixiStateMock>): void;
+    _lmPixiBridgeSync?: () => void;
+    _lmPixiActive?: () => boolean;
+    _lmPxSettle?: () => void;
+    _lmPixiExtras?: () => void;
+    _lmPixiFxSprite(ly: unknown, im: unknown, ...rest: unknown[]): { texture: { source: Record<string, unknown> & { dead?: boolean; destroyed?: boolean; update?: () => void; destroy?: () => void; resize?: (a: number, b: number) => void; pixelWidth?: number; pixelHeight?: number; style?: Record<string, unknown>; resource?: unknown }; destroyed?: boolean; destroy: (all?: boolean) => void }; [k: string]: unknown } | null;
+    _lmAbortCellBatch(...a: unknown[]): number;
+    _lmBorderStrips(...a: unknown[]): number;
+    _lmDropSkinJob(...a: unknown[]): unknown;
+    _lmFoodInst(...a: unknown[]): number;
+    _lmFoodPrep?: (...a: unknown[]) => unknown;
+    _lmFoodFill?: (...a: unknown[]) => boolean;
+    _lmFoodMain?: boolean;
+    _lmGhostMaskRect(...a: unknown[]): boolean;
+    _lmGlSkinArrayMake(...a: unknown[]): unknown;
+    _lmJellyBuildIndices(...a: unknown[]): Uint32Array & { fillFrom?: number; strokeFrom?: number };
+    _lmPixiAbortCellScene(...a: unknown[]): unknown;
+    _lmPixiBattleCtx(...a: unknown[]): ElCtxMock | null;
+    _lmPixiBigTexSweep(...a: unknown[]): unknown;
+    _lmPixiBorderCtx(...a: unknown[]): boolean | null;
+    _lmPixiBridgeFree(...a: unknown[]): unknown;
+    _lmPixiCanScene(...a: unknown[]): boolean;
+    _lmPixiCtxClass(...a: unknown[]): new (...a: unknown[]) => ElCtxMock;
+    _lmPixiDiscImg(...a: unknown[]): unknown;
+    _lmPixiDrop(...a: unknown[]): unknown;
+    _lmPixiFail(...a: unknown[]): unknown;
+    _lmPixiFoodMesh?: (...a: unknown[]) => unknown;
+    _lmPixiFrameEffectBudget(): Record<string, number>;
+    _lmPixiFrameStart(...a: unknown[]): unknown;
+    _lmPixiFxFrame(...a: unknown[]): unknown;
+    _lmPixiFxSubmit(...a: unknown[]): unknown;
+    _lmPixiFxTrim(...a: unknown[]): unknown;
+    _lmPixiFxUsage(...a: unknown[]): unknown;
+    _lmPixiFxView(...a: unknown[]): unknown;
+    _lmPixiGridDraw(...a: unknown[]): unknown;
+    _lmPixiJellySnapshot(...a: unknown[]): unknown;
+    _lmPixiJellyUpload(...a: unknown[]): unknown;
+    _lmPixiLandFlush(...a: unknown[]): unknown;
+    _lmPixiJellySubmit(...a: unknown[]): unknown;
+    _lmJellyU?: (...a: unknown[]) => unknown;
+    _lmPixiLinkWatch(...a: unknown[]): unknown;
+    _lmPixiLossWatch(...a: unknown[]): unknown;
+    _lmPixiOrdAdd(...a: unknown[]): unknown;
+    _lmPixiOrdBegin(...a: unknown[]): unknown;
+    _lmPixiOrdFlush(...a: unknown[]): unknown;
+    _lmPixiOrdPass(...a: unknown[]): unknown;
+    _lmPixiOrdText(...a: unknown[]): unknown;
+    _lmPixiOwnRetire(...a: unknown[]): unknown;
+    _lmPixiPinRaster(...a: unknown[]): unknown;
+    _lmPixiPlanOpShadow(...a: unknown[]): { valid: boolean; [k: string]: unknown };
+    _lmPixiPolygonShadowMark(...a: unknown[]): unknown;
+    _lmPixiPublishRemovedEffectBudget(...a: unknown[]): unknown;
+    _lmPixiRemovedCtx(...a: unknown[]): unknown;
+    _lmPixiRemovedFiltersFree(...a: unknown[]): unknown;
+    _lmPixiRemovedGlowFilters(...a: unknown[]): Array<Record<string, unknown>> | null;
+    _lmPixiRemovedGlowReserve(...a: unknown[]): unknown;
+    _lmPixiRemovedGraphic(...a: unknown[]): unknown;
+    _lmPixiRemovedHue(...a: unknown[]): Record<string, unknown> | null;
+    _lmPixiRemovedReserve(...a: unknown[]): unknown;
+    _lmPixiRgba(...a: unknown[]): unknown;
+    _lmPixiSlotAdd(...a: unknown[]): unknown;
+    _lmPixiSlotBounds(...a: unknown[]): boolean;
+    _lmPixiSlotFree(...a: unknown[]): unknown;
+    _lmPixiSlotOf(...a: unknown[]): unknown;
+    _lmPixiSlotsSync(...a: unknown[]): unknown;
+    _lmPixiSuffixBand(...a: unknown[]): unknown;
+    _lmPixiSuffixBarrier(...a: unknown[]): unknown;
+    _lmPixiSuffixBody(...a: unknown[]): unknown;
+    _lmPixiSuffixFinish(...a: unknown[]): unknown;
+    _lmPixiSuffixJelly(...a: unknown[]): unknown;
+    _lmPixiSuffixLabel(...a: unknown[]): unknown;
+    _lmPixiSuffixRing(...a: unknown[]): unknown;
+    _lmPixiSuffixSkin(...a: unknown[]): unknown;
+    _lmPixiTexArray(...a: unknown[]): unknown;
+    _lmPixiTextBeginOnce(...a: unknown[]): boolean;
+    _lmPixiVideoLayer(...a: unknown[]): unknown;
+    _lmPxArenaPut(...a: unknown[]): unknown;
+    _lmPxArenaReset(...a: unknown[]): unknown;
+    _lmPxBoxHit(...a: unknown[]): boolean;
+    _lmPxBoxPut(...a: unknown[]): unknown;
+    _lmQueueSkinUpload(...a: unknown[]): unknown;
+    _lmSkinBankAdd(...a: unknown[]): unknown;
+    _lmSkinLayerOwned(...a: unknown[]): unknown;
+    _lmSkinLayerStore(...a: unknown[]): unknown;
+    _lmSkinPurge(...a: unknown[]): unknown;
+    _lmSkinReady?: unknown[];
+    _lmTextAtlasBank(...a: unknown[]): unknown;
+    _lmTextAtlasBankOf(...a: unknown[]): unknown;
+    _lmTextCached(...a: unknown[]): unknown;
+    _lmTextIdle(...a: unknown[]): unknown;
+    _lmTextOwnFree(...a: unknown[]): unknown;
+    _lmTextPassCells(...a: unknown[]): unknown;
+    _lmTextRecoverStage(...a: unknown[]): unknown;
+    _lmTextStageFlush(...a: unknown[]): unknown;
+    _lmVideoCrop(...a: unknown[]): unknown;
+    _lmLabelBase?: ((...a: unknown[]) => unknown) | undefined;
+    _lmMkClean?: (...a: unknown[]) => boolean;
+    _lmTeammatesIndImage?: ((...a: unknown[]) => unknown) | undefined;
+    drawBattleArea(...a: unknown[]): unknown;
+    drawPixiFood(...a: unknown[]): unknown;
+    drawPixiTextPass(...a: unknown[]): unknown;
+    drawWaves(...a: unknown[]): unknown;
+    drawWebGLCellText(...a: unknown[]): unknown;
+    ensureWebGLJellyCapacity(...a: unknown[]): boolean;
+    render(...a: unknown[]): unknown;
+    canvasWidth?: number;
+    canvasHeight?: number;
+    dpr?: number;
+    scale?: number;
+    camX?: number;
+    camY?: number;
+    ctx?: ElCtxMock;
+    _foregroundCtx?: ElCtxMock | Record<string, unknown>;
+    _textCanvas?: ElNode | null;
+    _lmFrameGL?: boolean;
+    _lmExtW?: number;
+    _lmExtH?: number;
+    _lmPxO?: Record<string, unknown>;
+    _lmPxOrd?: boolean;
+    _lmPxOrdOn?: boolean;
+    _lmPxSlots?: unknown;
+    _lmPxStride?: Record<string, number>;
+    _lmSkinQBytes?: number;
+    _lmSkinQueueBytesMax?: number;
+    _lmSkinBmpN?: number;
+    _lmTextBatchN?: number;
+    _lmTextBatchOn?: boolean;
+    _lmTextBytes?: number;
+    _lmTextOk(...a: unknown[]): boolean;
+    _lmTextPassAt?: number;
+    _lmTextStageBad?: { slots: Set<unknown>; [k: string]: unknown } | null;
+    _lmTextIdleTimer?: unknown;
+    _lmRingGlDone?: boolean;
+    indicator?: unknown;
+    fps?: number;
+    now?: number;
+    renderTime?: number;
+    renderingDelay?: number;
+    lastRenderingDelay?: number;
+    counterTime?: number;
+    renderStarted?: boolean;
+    cellsColored?: Record<string, unknown>;
+    initWebGL?: () => void;
+    initGridWebGL?: () => void;
+    initOverlayCanvas?: () => void;
+    resizeCanvas?: () => void;
+    _lmPixiResize?: () => void;
+    _lmPixiIdentityCtx?: (...a: unknown[]) => unknown;
+    [k: string]: unknown;
+}
+interface WinMock {
+    localStorage: StorageMock;
+    WebGLProgram: new () => FakeProgram;
+    getParameterByName2(n: string): string;
+    drawRender: DrawRenderMock;
+    _lmMergeDescriptors(t: object, s: object): object;
+    __sc?: (this: DrawRenderMock) => void;
+    _lmLoader?: { load: (k: string) => Promise<unknown> };
+    HTMLCanvasElement?: unknown;
+    PIXI?: Record<string, unknown>;
+    application?: Record<string, unknown>;
+    legendmod?: Record<string, unknown>;
+    videoSkinPlayer?: Record<string, unknown>;
+    performance?: { now: () => number };
+    requestAnimationFrame?: (fn: (t: number) => void) => number;
+    clientProfiler?: Record<string, unknown>;
+    _lmAfterFrame?: unknown;
+    lmPlayGate?: unknown;
+    lmLabelFamily?: (f?: string) => string;
+    LM_DPR?: number;
+    [k: string]: unknown;
+}
+interface VmCtxMock extends vm.Context {
+    window: WinMock;
+    document: { createElement: (tag: string) => ElNode; getElementById: (id: string) => ElNode | null };
+    localStorage: StorageMock;
+    defaultmapsettings: Record<string, unknown>;
+    defaultSettings?: Record<string, unknown>;
+    console: { warn: (...a: unknown[]) => void; error: (...a: unknown[]) => void; log: () => void };
+    Promise: PromiseConstructor;
+    performance: { now: () => number };
+    LM: Record<string, unknown>;
+    WeakMap: WeakMapConstructor;
+    Map: MapConstructor;
+    setTimeout?: (fn: (...a: unknown[]) => void, ms?: number) => number;
+    clearTimeout?: (id: number) => void;
+    requestAnimationFrame?: (fn: (t: number) => void) => number;
+    drawRender?: DrawRenderMock;
+    application?: Record<string, unknown>;
+    ogario?: Record<string, unknown>;
+    Path2D?: new () => unknown;
+    irenderfromagario?: new () => { setTxt(t: string): void; drawTxt(): { _lmDrawn?: number; [k: string]: unknown }; txtCtx: { ogarioCtx: boolean; [k: string]: unknown }; txtCanvas: unknown; [k: string]: unknown };
+    lmLabelFamily?: (f?: string) => string;
+    lmPlayGate?: unknown;
+    clientProfiler?: Record<string, unknown>;
+    L?: unknown;
+    [k: string]: unknown;
+}
+interface PageHandle {
+    win: WinMock;
+    ctx: VmCtxMock;
+    dr: DrawRenderMock;
+    main: ElNode;
+    parent: ElNode;
+    ls: StorageMock;
+    notes: string[];
+}
+interface WebglPageHandle {
+    pg: PageHandle;
+    D: DrawRenderMock;
+    calls: string[];
+    lost: string[];
+    starts: number[];
+    notes: string[];
+}
+
+function makeStorage(init?: Record<string, string>): StorageMapMock {
+    const m = new Map<string, string>(Object.entries(init || {}));
+    return { getItem: (k: string) => (m.has(k) ? m.get(k)! : null), setItem: (k: string, v: string) => { m.set(k, String(v)); }, removeItem: (k: string) => { m.delete(k); }, _m: m };
+}
+function el(tag: string): ElNode {
+    const e: ElNode = { tagName: tag.toUpperCase(), style: { cssText: '', filter: '', display: '' }, children: [], parentNode: null, listeners: {},
+        appendChild(c: ElNode): ElNode { c.parentNode = e; e.children.push(c); return c; },
+        removeChild(c: ElNode): void { e.children.splice(e.children.indexOf(c), 1); c.parentNode = null; },
+        addEventListener(k: string, f: (ev: unknown) => void): void { (e.listeners[k] = e.listeners[k] || []).push(f); },
+        getContext(): ElCtxMock | null { return e._ctx || (e._ctx = Object.assign(Object.create({ fill() { }, drawImage() { }, setTransform() { }, clearRect() { } }) as ElCtxMock, { canvas: e })); }, width: 0, height: 0 };
+    return e;
+}
+/* (a WebGL class of the page, for _lmPixiGlDrop) */
+class FakeProgram { }
+const init = R('LMexpress/engine/core/render/render-webgl-init.js');
+/* _lmGlOff of render-webgl-init.js (WebGL acceleration off on the page: the setting or ?renderer=canvas) */
+const glOffAt = init.indexOf('        _lmGlOff() {');
+const glOffSrc = glOffAt < 0 ? '' : init.slice(glOffAt, init.indexOf('\n        },\n', glOffAt) + 10);
+/* a fresh page: window, document with #canvas in a parent, the render-pixi files merged and _lmGlOff */
+function page(query: string, storage?: StorageMock | null, settings?: Record<string, unknown>): PageHandle {
+    const parent = el('div'), main = el('canvas');
+    main.id = 'canvas';
+    parent.appendChild(main);
+    const ls = storage || makeStorage();
+    const win: WinMock = {
+        localStorage: ls, WebGLProgram: FakeProgram,
+        getParameterByName2: (n: string): string => { const m = new RegExp('[?&]' + n + '=([^&#]*)').exec(query || ''); return m ? m[1] : ''; },
+        drawRender: {} as DrawRenderMock,
+        _lmMergeDescriptors: (t: object, s: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
+    };
+    const notes: string[] = [];
+    const ctx = vm.createContext({ window: win, document: { createElement: el, getElementById: (id: string) => (id === 'canvas' ? main : null) }, localStorage: ls,
+        defaultmapsettings: Object.assign({ webgl2Acceleration: true, glAntialias: true, pixiRenderer: true }, settings || {}),
+        console: { warn: (...a: unknown[]) => { notes.push(a.join(' ')); }, error: (...a: unknown[]) => { notes.push(a.join(' ')); }, log() { } }, Promise, performance: { now: () => 0 }, LM: {}, WeakMap, Map }) as VmCtxMock;
+    for (const f of ['render-webgl-shaders.js', 'render-2d-overlays.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
+    if (glOffSrc) vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + glOffSrc + '});', ctx);
+    return { win, ctx, dr: win.drawRender, main, parent, ls, notes };
+}
+
+/* the choice */
+let p = page('');
+check('no query, nothing remembered: PixiJS (the default renderer)', p.dr._lmPixiWanted() === true);
+p = page('', null, { pixiRenderer: false });
+check('the Settings switch off: WebGL', p.dr._lmPixiWanted() === false);
+p.ctx.defaultmapsettings.pixiRenderer = true;
+check('the switch is read live (no reload)', p.dr._lmPixiWanted() === true);
+/* PM-4: ?renderer= chooses for its page only (never stored: it does not override the switch later) */
+const ls = makeStorage();
+p = page('?renderer=webgl', ls);
+check('PM-4: ?renderer=webgl: WebGL over the setting, for this page only (nothing stored)', p.dr._lmPixiWanted() === false && ls._m.size === 0);
+p = page('', ls);
+check('PM-4: next page without a query: the setting (PixiJS) again', p.dr._lmPixiWanted() === true);
+p = page('?renderer=webgl', ls);
+p.dr._lmPixiWanted();
+p.dr._lmPixiSettingChanged();
+check('the Settings switch changed: it decides over the query of the page', p.dr._lmPixiWanted() === true && ls._m.size === 0);
+p = page('?renderer=canvas', ls);
+check('PM-4: ?renderer=canvas: not PixiJS, nothing stored', p.dr._lmPixiWanted() === false && ls._m.size === 0);
+p = page('?renderer=pixi', ls, { pixiRenderer: false });
+check('PM-4: ?renderer=pixi: PixiJS over the setting, nothing stored', p.dr._lmPixiWanted() === true && ls._m.size === 0);
+p = page('?renderer=PIXI&x=1', ls, { pixiRenderer: false });
+check('?renderer= read in any case; an unknown value: the setting', p.dr._lmPixiWanted() === true && page('?renderer=gpu', ls, { pixiRenderer: false }).dr._lmPixiWanted() === false);
+/* a choice an older version stored: honoured for one page, then removed (nobody stays stuck on it) */
+const oldLs = makeStorage({ lmRenderer: 'webgl' });
+p = page('', oldLs);
+check('PM-4: an old stored localStorage.lmRenderer=webgl: WebGL for that page once, then removed', p.dr._lmPixiWanted() === false && oldLs.getItem('lmRenderer') === null);
+check('PM-4: the page after it: the setting (PixiJS)', page('', oldLs).dr._lmPixiWanted() === true);
+const oldLs2 = makeStorage({ lmRenderer: 'webgl' });
+p = page('?renderer=pixi', oldLs2);
+check('PM-4: an old stored value under a query: the query decides, the old value removed', p.dr._lmPixiWanted() === true && oldLs2._m.size === 0);
+const badLs = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
+check('storage blocked: the query decides, else the setting', page('?renderer=webgl', badLs).dr._lmPixiWanted() === false && page('', badLs).dr._lmPixiWanted() === true &&
+    page('', badLs, { pixiRenderer: false }).dr._lmPixiWanted() === false);
+
+/* setCanvas: the real method of render-webgl-init.js with stand-ins for what it calls */
+const scA = init.indexOf('        setCanvas() {'), scB = init.indexOf('\n        },\n', scA);
+const setCanvasSrc = init.slice(scA + 8, scB + 10);
+function runSetCanvas(query: string): { pg: PageHandle; calls: string[] } {
+    const pg = page(query, makeStorage());
+    const calls: string[] = [];
+    ['initWebGL', 'initGridWebGL', 'initOverlayCanvas', 'resetDeathScreen'].forEach((k) => { pg.dr[k] = () => calls.push(k); });
+    vm.runInContext('window.__sc = ({' + setCanvasSrc + '}).setCanvas;', pg.ctx);
+    pg.win.__sc!.call(pg.dr);
+    return { pg, calls };
+}
+let r = runSetCanvas('');
+check('setCanvas: the WebGL renderer always (it draws until PixiJS is ready), no PixiJS canvas yet',
+    r.calls.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resetDeathScreen' && !r.pg.dr._lmPixi && !r.pg.dr._lmPixiWait && !r.pg.dr.pixiCanvas && r.pg.parent.children.length === 1);
+
+/* PM-3: ?renderer=canvas is a Canvas2D page: canUseWebGLScene (render-webgl-init.js) gives OFF as with
+ * WebGL acceleration off, the saved webgl2Acceleration is not changed, PixiJS is not loaded */
+{
+    const ast = sourceAstMod, ts = ast.loadCompiler();
+    const sfInit = ast.sourceAst(ts, init, 'render-webgl-init.js');
+    const canUseSrc = ast.slice(sfInit, ast.unique(ast.all(ts, sfInit, n => ts.isMethodDeclaration(n) && ast.ident(ts, n.name, 'canUseWebGLScene')), 'canUseWebGLScene'));
+    const glwIds = vm.runInNewContext('({' + init.slice(init.indexOf('        GLW: {'), init.indexOf('        _lmNoGL(why) {')) + '})');
+    const canvasPage = (query: string) => {
+        const pg = page(query, makeStorage()), D3 = pg.dr, loads: string[] = [];
+        const M = vm.runInContext('({' + canUseSrc + '})', pg.ctx) as Record<string, unknown>;
+        Object.defineProperties(D3, Object.getOwnPropertyDescriptors(M));
+        D3.GLW = glwIds.GLW;
+        D3._lmNoGL = function (this: DrawRenderMock, why: number) { this._lmGlWhy = why; return false; };
+        D3.canvas = pg.main;
+        pg.win._lmLoader = { load: (k: string) => { loads.push(k); return new Promise(() => { }); } };
+        pg.ctx.setTimeout = () => 0;
+        let gate: string;
+        try { gate = D3.canUseWebGLScene([]) + ' ' + D3._lmGlWhy; } catch (_e) { gate = 'threw'; }
+        D3._lmPixiTick(0);
+        D3._lmPixiTick(16);
+        return { pg, D3, gate, loads, off: typeof D3._lmGlOff === 'function' ? D3._lmGlOff() : 'none' };
+    };
+    const cv = canvasPage('?renderer=canvas');
+    check('PM-3: ?renderer=canvas: canUseWebGLScene gives OFF (Canvas2D frames), the saved webgl2Acceleration still on, PixiJS neither loaded nor given a canvas',
+        cv.gate === 'false ' + glwIds.GLW.OFF && cv.off === true && cv.pg.ctx.defaultmapsettings.webgl2Acceleration === true &&
+        cv.loads.length === 0 && !cv.D3._lmPixiWait && cv.pg.parent.children.length === 1, cv.gate + ' / ' + cv.off);
+    check('PM-3: no query, ?renderer=webgl or =pixi: WebGL acceleration as the setting says',
+        canvasPage('').off === false && canvasPage('?renderer=webgl').off === false && canvasPage('?renderer=pixi').off === false);
+    check('PM-3: every "acceleration off" test of the renderer files asks _lmGlOff (the setting itself read only there)',
+        ['render-frame.js', 'render-webgl-shaders.js', 'render-webgl-land.js', 'render-2d-overlays.js', 'render-pixi-init.js'].every((f) => {
+            const s = R('LMexpress/engine/core/render/' + f);
+            return /this\._lmGlOff\(\)/.test(s) && !/webgl2Acceleration/.test(s);
+        }));
+}
+
+/* the context-loss cooldown listener of initWebGL (render-webgl-shaders.js), run alone on a page:
+ * (cooldown(pg)).call(D) registers it as initWebGL does for D.glCanvas */
+const shadersSrc = R('LMexpress/engine/core/render/render-webgl-shaders.js');
+const cdAt = shadersSrc.indexOf('this._glCooldownListenerAdded = true;');
+const cdEnd = '}, false);\n                }';
+const cooldownSrc = '(function () { var self = this;\n' + shadersSrc.slice(shadersSrc.lastIndexOf('                if (', cdAt), shadersSrc.indexOf(cdEnd, cdAt) + cdEnd.length) + '\n})';
+const cooldown = (pg: PageHandle) => vm.runInContext(cooldownSrc, pg.ctx) as (this: DrawRenderMock) => void;
+/* a canvas's listeners of kind k called, as the browser does */
+const fire = (c: ElNode, k: string): void => (c.listeners[k] || []).forEach((f) => f({ preventDefault() { } }));
+/* a page with the WebGL renderer running: glCanvas and gridCanvas with their contexts (initWebGL's
+ * cooldown listener on glCanvas); loseContext fires webglcontextlost on its canvas, as the browser does */
+function webglPage(query?: string, settings?: Record<string, unknown>): WebglPageHandle {
+    const pg = page(query || '', makeStorage(), settings);
+    const D = pg.dr, calls: string[] = [], lost: string[] = [];
+    const ctxOf = (n: string, c: ElNode): Record<string, unknown> => ({ getExtension: (x: string) => (x === 'WEBGL_lose_context' ? { loseContext: () => { lost.push(n); fire(c, 'webglcontextlost'); } } : null) });
+    D.canvas = pg.main;
+    D.glCanvas = pg.parent.appendChild(el('canvas'));
+    D.gridCanvas = pg.parent.appendChild(el('canvas'));
+    D.gl = ctxOf('gl', D.glCanvas);
+    D.gridGl = ctxOf('gridGl', D.gridCanvas);
+    cooldown(pg).call(D);
+    D.glSkinArray = { id: 'webgl skins' };
+    D.glCellProgram = new FakeProgram();
+    D._lmGlSets = { grid: ['gridGl', 'gridGlProgram'], retry: [], rings: [], elMap: [], elMapLoc: [], elMapBytes: [] };
+    D._lmGlDispose = function (this: DrawRenderMock, _gl: unknown, names: string[]) { names.forEach((n) => { this[n] = null; }); };
+    D._lmGlSkinRelease = function (this: DrawRenderMock) { calls.push('skinRelease'); this.glSkinArray = null; };
+    D._lmPixiBuild = (P: PixiStateMock) => { calls.push('build'); P.parts = [{ visible: true }]; };
+    (['initWebGL', 'initGridWebGL', 'initOverlayCanvas', 'resizeCanvas', '_lmPixiResize'] as const).forEach((k) => { D[k] = () => calls.push(k); });
+    const starts: number[] = [];
+    D._lmPixiStart = function (this: DrawRenderMock) { starts.push(1); this._lmPixiWait!.state = 'loading'; };
+    return { pg, D, calls, lost, starts, notes: pg.notes };
+}
+let w = webglPage('', { webgl2Acceleration: false });
+w.D._lmPixiTick(1000);
+w.D._lmPixiTick(1016);
+check('PM-5: frames with WebGL acceleration off: PixiJS not loaded and no PixiJS canvas added; WebGL untouched',
+    !w.D._lmPixiWait && w.starts.length === 0 && w.pg.parent.children.length === 3 && !w.D._lmPixi && !!w.D.gl);
+w.pg.ctx.defaultmapsettings.webgl2Acceleration = true;
+w.D._lmPixiTick(1032);
+let W = w.D._lmPixiWait!;
+w.D._lmPixiTick(1040);
+check('acceleration on: the PixiJS canvas added hidden (taps pass) and loaded once (the WebGL renderer still draws meanwhile)',
+    W && w.starts.length === 1 && W.state === 'loading' && /display:none/.test(W.canvas.style.cssText) && /pointer-events:none/.test(W.canvas.style.cssText) &&
+    w.D.glCanvas !== W.canvas && !w.D._lmPixi && !!w.D.gl);
+/* PM-5: no WebGL2 (old iOS / Android): the WebGL renderer made no context; a scratch canvas asked once */
+{
+    const pn = page('', makeStorage()), Dn = pn.dr, probes: Array<string | undefined> = [];
+    let starts = 0;
+    pn.ctx.document.createElement = (tag: string) => { const e = el(tag); e.getContext = (k?: string) => { probes.push(k); return null; }; return e; };
+    Dn.canvas = pn.main;
+    Dn._lmPixiStart = () => { starts++; };
+    for (let t = 0; t < 5; t++) Dn._lmPixiTick(t * 16);
+    check('PM-5: no WebGL2: PixiJS not loaded, no PixiJS canvas added; WebGL2 asked of a scratch canvas once per page',
+        starts === 0 && !Dn._lmPixiWait && pn.parent.children.length === 1 && probes.join() === 'webgl2', probes.join());
+    Dn.gl = {};
+    Dn._lmPixiTick(100);
+    check('PM-5: a WebGL2 context made by the WebGL renderer: PixiJS loads (no scratch canvas asked)', starts === 1 && !!Dn._lmPixiWait && probes.length === 1);
+}
+/* its init done: the next frame start adopts it */
+const oldGl = w.D.glCanvas!, oldGrid = w.D.gridCanvas!;
+W.renderer = { render() { }, resize() { }, destroy() { } };
+W.state = 'made';
+w.D._lmPixiTick(1048);
+const D = w.D, P = D._lmPixi!;
+check('adopted at a frame start: PixiJS is glCanvas (shown), both WebGL contexts lost and their canvases removed, gl / gridGl gone, the stage built, this frame drawn by it',
+    P === W && P.state === 'ready' && D.glCanvas === W.canvas && D.pixiCanvas === W.canvas && W.canvas.style.display === '' && !D._lmPixiWait &&
+    !D.gl && !D.gridGl && !D.gridCanvas && w.lost.join() === 'gl,gridGl' && !oldGl.parentNode && !oldGrid.parentNode && w.pg.parent.children.length === 2 &&
+    w.calls.slice(0, 2).join() === 'skinRelease,build' && w.calls.indexOf('initOverlayCanvas') > 0 && w.calls.indexOf('initWebGL') < 0 && P.parts.every((m) => !m.visible));
+check('adopted: every GL object of the WebGL contexts dropped (WebGL classes), the caches of their skins and labels empty',
+    D.glCellProgram === null && D.glSkinArray === null && D._lmSkinPut === null && D._lmTextAtlas === null && D.glTextCache instanceof w.pg.ctx.Map);
+/* PM-1: loseContext fired webglcontextlost on the old glCanvas; its cooldown listener (5 s of Canvas2D
+ * frames, for a GPU reset) sees a canvas that is no longer glCanvas */
+check('PM-1: adopting PixiJS: the loss of the old glCanvas (loseContext) starts no WebGL cooldown (_webglDisabledUntil), no Canvas2D frames',
+    (oldGl.listeners.webglcontextlost || []).length === 1 && !D._webglDisabledUntil && D._gpuSceneActive === undefined, String(D._webglDisabledUntil));
+
+/* the gate reasons and the GLW ids */
+const glw = vm.runInNewContext('({' + init.slice(init.indexOf('        GLW: {'), init.indexOf('        _lmNoGL(why) {')) + '})') as { GLW: Record<string, number>; GLW_IDS: string[] };
+check('GLW: PIXI_LOADING, PIXI, PIXI_TODO named (pixiLoading, pixi, pixiTodo), every id one name',
+    glw.GLW_IDS[glw.GLW.PIXI_LOADING] === 'pixiLoading' && glw.GLW_IDS[glw.GLW.PIXI] === 'pixi' && glw.GLW_IDS[glw.GLW.PIXI_TODO] === 'pixiTodo' &&
+    Object.keys(glw.GLW).every((k) => typeof glw.GLW_IDS[glw.GLW[k]] === 'string') && new Set(glw.GLW_IDS).size === glw.GLW_IDS.length && glw.GLW_IDS.length <= 31);
+D.GLW = glw.GLW;
+P.state = 'loading';
+check('gate: loading -> pixiLoading', D._lmPixiCan() === glw.GLW.PIXI_LOADING);
+P.state = 'ready';
+check('gate: ready without the body mesh -> notReady', D._lmPixiCan() === glw.GLW.NOT_READY);
+P.cells = {};
+check('gate: ready -> 0 (the rules of canUseWebGLScene decide)', D._lmPixiCan() === 0);
+P.lost = true;
+check('gate: context lost -> contextLost', D._lmPixiCan() === glw.GLW.LOST);
+P.lost = false;
+P.parts = [{ visible: true }, { visible: true }];
+D._lmPixiTick(1064);
+check('frame start: every layer hidden until drawn', P.parts.every((m) => !m.visible));
+
+/* present: #canvas through the bridge only while PixiJS draws */
+const renders: Array<string | { container?: unknown; clear?: boolean }> = [];
+P.renderer = { render: (o?: unknown) => renders.push(o as { container?: unknown; clear?: boolean }), resize() { } };
+P.bridge = { sprite: { visible: true } };
+D._lmPixiBridgeSync = () => renders.push('sync');
+D.canvas = w.pg.main;
+P.state = 'loading';
+D._lmPixiPresent();
+check('present while loading: nothing drawn, #canvas shown as it is', renders.length === 0 && D.canvas.style.filter === '');
+P.state = 'ready';
+/* (a frame that drew on #canvas) */
+P.ink = 3;
+D._lmPixiPresent();
+check('present when ready: bridge then one stage render; #canvas seen through the bridge (filter opacity(0), taps kept)',
+    renders.length === 2 && renders[0] === 'sync' && typeof renders[1] === 'object' && renders[1].container === P.stage && renders[1].clear === true && D.canvas.style.filter === 'opacity(0)');
+w.pg.ctx.defaultmapsettings.webgl2Acceleration = false;
+D._lmPixiPresent();
+check('present with WebGL acceleration off: #canvas shown again', renders.length === 2 && D.canvas.style.filter === '');
+w.pg.ctx.defaultmapsettings.webgl2Acceleration = true;
+P.ink = 0;
+D._lmPixiPresent();
+check('present of a frame that drew nothing on #canvas (it is cleared at the frame start): no upload, the bridge hidden, one stage render',
+    renders.length === 3 && typeof renders[2] === 'object' && renders[2].container === P.stage && P.bridge.sprite.visible === false && D.canvas.style.filter === 'opacity(0)');
+
+/* the #canvas counter: a drawImage of an off-screen cell (P.inkClip) that covers no canvas pixel is
+ * not ink; anything that may reach the canvas still is (part inside, shadow, rotation, other calls) */
+{
+    const IP: Partial<PixiStateMock> = {}, M = { a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 };
+    const ic: ElCtxMock & { drawImage: (...a: unknown[]) => unknown; fill: () => void } = {
+        shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, globalCompositeOperation: 'source-over', filter: 'none',
+        getTransform: () => M, drawImage() { }, fill() { }
+    };
+    const cv = { width: 200, height: 100, getContext: () => ic };
+    ic.canvas = cv;
+    D._lmPixiInk.call(Object.assign(Object.create(D), { canvas: cv }) as DrawRenderMock, IP);
+    const img = { width: 10, height: 10 };
+    const ink = (fn: () => void): string => { IP.ink = 0; IP.inkOff = 0; fn(); return String(IP.ink) + '/' + String(IP.inkOff); };
+    const res = [
+        ink(() => { IP.inkClip = true; ic.drawImage(img, -20, 5, 10, 10); }),
+        ink(() => { IP.inkClip = false; ic.drawImage(img, -20, 5, 10, 10); }),
+        ink(() => { IP.inkClip = true; ic.drawImage(img, -8, 5, 10, 10); }),
+        ink(() => { IP.inkClip = true; ic.drawImage(img, 101, 5); }),
+        ink(() => { IP.inkClip = true; ic.drawImage(img, 0, 0, 10, 10, 50, 51, 10, 10); }),
+        ink(() => { IP.inkClip = true; ic.drawImage(img, -12, 5, 10, 10); }),
+        ink(() => { IP.inkClip = true; ic.shadowBlur = 4; ic.drawImage(img, -12, 5, 10, 10); ic.shadowBlur = 0; }),
+        ink(() => { IP.inkClip = true; ic.shadowBlur = 4; ic.drawImage(img, -20, 5, 10, 10); ic.shadowBlur = 0; }),
+        ink(() => { IP.inkClip = true; ic.shadowOffsetX = 30; ic.drawImage(img, -20, 5, 10, 10); ic.shadowOffsetX = 0; }),
+        ink(() => { IP.inkClip = true; ic.globalCompositeOperation = 'copy'; ic.drawImage(img, -20, 5, 10, 10); ic.globalCompositeOperation = 'source-over'; }),
+        ink(() => { IP.inkClip = true; M.c = 4; ic.drawImage(img, -20, 5, 10, 10); M.c = 0; }),
+        ink(() => { IP.inkClip = true; ic.fill(); })
+    ].join(' ');
+    check('#canvas ink: a drawImage off the canvas while P.inkClip is not counted; partly inside, without the flag, a shadow or composite reaching it, a rotation onto it, a fill are',
+        res === '0/1 1/0 1/0 0/1 0/1 0/1 1/0 0/1 1/0 1/0 1/0 1/0', res);
+}
+/* the transform read once per change (the calls that change it are counted), and a drawImage found off
+ * the canvas is not made when its source cannot throw (a canvas with pixels, a decoded image) */
+{
+    const IP: Partial<PixiStateMock> = {};
+    let M: Record<string, number> = { a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 }, reads = 0;
+    const stack: Array<Record<string, number>> = [], drawn: string[] = [];
+    const ic: ElCtxMock & { drawImage: (...a: unknown[]) => unknown; fill: () => void; setTransform: (...a: unknown[]) => void; resetTransform: () => void; transform: () => void; translate: (x: number, y: number) => void; scale: () => void; rotate: () => void; save: () => void; restore: () => void } = {
+        shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, globalCompositeOperation: 'source-over', filter: 'none',
+        getTransform: () => (reads++, M), drawImage: (i: unknown) => drawn.push((i as { id: string }).id), fill() { },
+        setTransform: (a: unknown, b?: unknown, c?: unknown, d?: unknown, e?: unknown, f?: unknown) => { M = { a: a as number, b: b as number, c: c as number, d: d as number, e: e as number, f: f as number }; }, resetTransform: () => { M = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }; },
+        transform() { }, translate: (x: number, y: number) => { M = Object.assign({}, M, { e: M.e + M.a * x, f: M.f + M.d * y }); }, scale() { }, rotate() { },
+        save: () => stack.push(M), restore: () => { if (stack.length) M = stack.pop()!; }
+    };
+    const cv = { width: 200, height: 100, getContext: () => ic };
+    ic.canvas = cv;
+    const D2 = Object.assign(Object.create(D), { canvas: cv }) as DrawRenderMock;
+    D2._lmPixiInk(IP);
+    class Cv { width: number; height: number; id: string; constructor(w: number, h: number, id: string) { this.width = w; this.height = h; this.id = id; } }
+    const win = w.pg.win, had = win.HTMLCanvasElement;
+    win.HTMLCanvasElement = Cv;
+    const img = new Cv(10, 10, 'c'), empty = new Cv(0, 10, 'e'), plain = { width: 10, height: 10, id: 'p' };
+    const ink = (fn: () => void): string => { IP.ink = 0; IP.inkOff = 0; IP.inkClip = true; fn(); IP.inkClip = false; return String(IP.ink) + '/' + String(IP.inkOff); };
+    const res = [
+        ink(() => { ic.drawImage(img, -20, 5, 10, 10); ic.drawImage(img, -30, 5, 10, 10); ic.drawImage(img, 120, 5, 10, 10); }),
+        /* (a translate: read again; save / restore without a change in between: the same) */
+        ink(() => { ic.translate(30, 0); ic.drawImage(img, -20, 5, 10, 10); ic.save(); ic.restore(); ic.drawImage(img, -45, 5, 10, 10); }),
+        /* (a restore after a change: read again, back where save was) */
+        ink(() => { ic.save(); ic.setTransform(1, 0, 0, 1, 0, 0); ic.drawImage(img, -20, 5, 10, 10); ic.restore(); ic.drawImage(img, -20, 5, 10, 10); }),
+        /* (the canvas a new size: read again) */
+        ink(() => { cv.width = 300; ic.drawImage(img, -45, 5, 10, 10); cv.width = 200; }),
+        /* (a source that would throw, or of another kind: drawn) */
+        ink(() => { ic.drawImage(empty, -45, 5, 10, 10); ic.drawImage(plain, -45, 5, 10, 10); })
+    ].join(' ');
+    const r1 = reads;
+    IP.inkClip = true;
+    reads = 0;
+    D2._lmPixiFrameStart.call(Object.assign(Object.create(D2), { _lmPixi: Object.assign(IP, { parts: [] }) }));
+    IP.inkClip = true;
+    ic.drawImage(img, -45, 5, 10, 10);
+    IP.inkClip = false;
+    win.HTMLCanvasElement = had;
+    check('#canvas ink: the transform read once per change (translate, setTransform, a restore after a change, a new canvas size, a new frame), not per drawImage; off-canvas canvases with pixels not drawn, a 0-size canvas and other sources still drawn',
+        res === '0/3 1/1 1/1 0/1 0/2' && r1 === 6 && reads === 1 && drawn.join() === 'c,c,e,p', res + ' reads ' + r1 + '/' + reads + ' drawn ' + drawn.join());
+}
+
+/* back to WebGL: the switch, a lost context not restored, a failed load */
+function adopted(settings?: Record<string, unknown>): WebglPageHandle {
+    const a = webglPage('', settings);
+    a.D._lmPixiTick(0);
+    a.D._lmPixiWait!.renderer = { render() { }, resize() { }, destroy: () => a.calls.push('destroy') };
+    a.D._lmPixiWait!.state = 'made';
+    a.D._lmPixiTick(16);
+    a.calls.length = 0;
+    return a;
+}
+let b = adopted();
+let bc = b.D.pixiCanvas!;
+b.pg.ctx.defaultmapsettings.pixiRenderer = false;
+b.D._lmPixiTick(32);
+check('the switch set to WebGL: at the next frame PixiJS goes (skins freed, renderer destroyed, canvas removed) and WebGL is set up as setCanvas does, no reload',
+    !b.D._lmPixi && !b.D.pixiCanvas && !bc.parentNode && b.calls.join() === 'skinRelease,destroy,initWebGL,initGridWebGL,initOverlayCanvas,resizeCanvas' && b.notes.length === 0);
+b.calls.length = 0;
+b.D._lmPixiTick(48);
+check('and stays WebGL while the switch says so (no new PixiJS canvas)', !b.D._lmPixiWait && !b.D._lmPixi && b.calls.length === 0);
+b.pg.ctx.defaultmapsettings.pixiRenderer = true;
+b.D._lmPixiTick(64);
+check('switched back to PixiJS: it loads again beside WebGL', !!b.D._lmPixiWait && b.starts.length === 2);
+
+/* PM-1: the WebGL canvas made after a PixiJS drop (initWebGL makes a new glCanvas) gets its own cooldown
+ * listener: a GPU reset on it gives the 5 s of Canvas2D frames, as on master */
+b = adopted();
+{
+    let made: ElNode | null = null;
+    b.D.initWebGL = function (this: DrawRenderMock) { made = this.glCanvas = b.pg.parent.appendChild(el('canvas')); cooldown(b.pg).call(this); };
+    b.pg.ctx.defaultmapsettings.pixiRenderer = false;
+    b.D._lmPixiTick(32);
+    const n = made ? ((made as ElNode).listeners.webglcontextlost || []).length : -1;
+    if (made) fire(made, 'webglcontextlost');
+    check('PM-1: the WebGL canvas made after _lmPixiDrop has its own cooldown listener; its loss starts the 5 s cooldown',
+        n === 1 && (b.D._webglDisabledUntil || 0) > 0 && b.D._gpuSceneActive === false, 'listeners ' + n);
+}
+
+b = adopted();
+b.D._lmPixi!.lost = true;
+for (let t = 1000; t <= 5900; t += 100) b.D._lmPixiTick(t);
+check('context lost: frames wait for its restore (Canvas2D meanwhile)', b.D._lmPixi && b.calls.indexOf('initWebGL') < 0);
+/* a phone app in the background: no frames for a minute, then back */
+b.D._lmPixiTick(65000);
+b.D._lmPixiTick(65100);
+check('time without frames (app or tab in the background) is not counted', b.D._lmPixi && b.calls.indexOf('initWebGL') < 0);
+b.D._lmPixi!.lost = false;
+b.D._lmPixiTick(65200);
+b.D._lmPixi!.lost = true;
+for (let t = 65300; t <= 70400; t += 100) b.D._lmPixiTick(t);
+check('lost and not restored within 5 s of frames: the WebGL renderer for the rest of the page, one console note',
+    !b.D._lmPixi && b.calls.indexOf('initWebGL') >= 0 && b.notes.length === 1 && /not available, the WebGL renderer draws: WebGL context lost/.test(b.notes[0]));
+b.D._lmPixiTick(70500);
+check('not tried again on this page', !b.D._lmPixiWait && !b.D._lmPixi);
+b.D._lmPixiSettingChanged();
+b.D._lmPixiTick(70600);
+check('unless the player changes the switch', !!b.D._lmPixiWait);
+
+/* PX-2: back to WebGL after PixiJS drew: nothing of it is left for the WebGL renderer (the #canvas
+ * counter wrappers, the stage, skin layers and upload program of its context, label atlas state) */
+b = adopted();
+{
+    const ctx2d = b.D.canvas!.getContext('2d')!, protoFill = ctx2d.fill, P2 = b.D._lmPixi!;
+    b.D._lmPixiInk(P2);
+    const wrapped = ctx2d.fill !== protoFill && ctx2d._lmPxInk === true;
+    P2.stage = { destroy: (o?: unknown) => b.calls.push('stage ' + JSON.stringify(o)) };
+    b.D.glSkinMap = { k: 3 }; b.D._lmSkinPut = {}; b.D._lmSkinPutGl = {}; b.D._lmTextAtlasOff = true; b.D._lmTextAtlas = {};
+    b.pg.ctx.defaultmapsettings.pixiRenderer = false;
+    b.D._lmPixiTick(32);
+    check('back to WebGL: #canvas 2D methods unwrapped, the stage destroyed, skin layers / upload program / label atlas of the PixiJS context gone',
+        wrapped && ctx2d.fill === protoFill && !Object.prototype.hasOwnProperty.call(ctx2d, 'fill') && !ctx2d._lmPxInk &&
+        b.calls.indexOf('stage {"children":true}') >= 0 && JSON.stringify(b.D.glSkinMap) === '{}' && b.D._lmSkinPut === null && b.D._lmSkinPutGl === null &&
+        (b.D._lmTextAtlasOff as boolean) === false && b.D._lmTextAtlas === null && b.calls.indexOf('initWebGL') > b.calls.indexOf('stage {"children":true}'), b.calls.join());
+}
+
+/* PX-3: a canvas a module puts right after #canvas at its z-index (Practice, Replay Studio overlays) is
+ * shown in the stage above the #canvas bridge and under the cells, as with WebGL (above gridCanvas and
+ * #canvas, under glCanvas); PixiJS's grid, food and sectors no longer cover it */
+b = adopted();
+{
+    const P3 = b.D._lmPixi!, ups: Array<string | undefined> = [];
+    class CanvasSourceMock { resource!: ElNode; constructor(o: Record<string, unknown>) { Object.assign(this, o); } update() { ups.push(this.resource.id); } }
+    class TextureMock { source: unknown; dead?: boolean; destroyed?: boolean; constructor(o: { source: unknown }) { this.source = o.source; } destroy() { this.dead = this.destroyed = true; } }
+    class SpriteMock { texture: unknown; parent: unknown; visible: boolean; destroyed?: boolean; constructor(t: unknown) { this.texture = t; this.parent = null; this.visible = true; } destroy() { this.destroyed = true; } }
+    b.pg.win.PIXI = {
+        CanvasSource: CanvasSourceMock,
+        Texture: TextureMock,
+        Sprite: SpriteMock
+    };
+    const layer = { children: [] as Array<Record<string, unknown>>, getChildIndex(c: Record<string, unknown>) { return this.children.indexOf(c); },
+        addChildAt(c: Record<string, unknown>, i: number) { c.parent = this; this.children.splice(i, 0, c); return c; }, removeChild(c: Record<string, unknown>) { this.children.splice(this.children.indexOf(c), 1); c.parent = null; } };
+    P3.layers = { bridge: layer };
+    P3.bridge = { sprite: { parent: layer, visible: false } };
+    layer.children.push(P3.bridge.sprite);
+    P3.renderer!.render = () => { };
+    b.D.canvasWidth = 800; b.D.canvasHeight = 600;
+    b.D.canvas!.style.zIndex = '12';
+    const parent = b.pg.parent, ov = el('canvas'), other = el('canvas');
+    ov.id = 'lm-pr-overlay'; ov.width = 1600; ov.height = 1200; ov.style.zIndex = '12';
+    other.id = 'x'; other.width = 10; other.height = 10; other.style.zIndex = '30';
+    /* after #canvas: the overlay, then a canvas at another z */
+    parent.children.splice(parent.children.indexOf(b.D.canvas!) + 1, 0, ov, other);
+    ov.parentNode = other.parentNode = parent;
+    parent.children.forEach((c, i) => { c.nextElementSibling = parent.children[i + 1] || null; });
+    b.D._lmPixiPresent();
+    const E = P3.extras && P3.extras.get(ov);
+    const exTex = E && E.tex, exSp = E && E.sprite;
+    check('PX-3: the Practice / Replay Studio overlay canvas shown in the stage right above the #canvas bridge (under the cells), uploaded, its element opacity(0); a canvas at another z left alone',
+        !!E && layer.children[1] === E.sprite && E.sprite.visible && ups.join() === 'lm-pr-overlay' && ov.style.filter === 'opacity(0)' && P3.extras!.size === 1 && other.style.filter === '');
+    /* the module removes its overlay (Practice ends) */
+    parent.children.splice(parent.children.indexOf(ov), 1); ov.parentNode = null;
+    parent.children.forEach((c, i) => { c.nextElementSibling = parent.children[i + 1] || null; });
+    b.D._lmPixiPresent();
+    check('PX-3: an overlay that left the page leaves the stage (its texture freed, its element as it was)', P3.extras!.size === 0 && layer.children.length === 1 && exTex!.dead === true && exSp!.destroyed === true && ov.style.filter === '');
+    parent.children.splice(parent.children.indexOf(b.D.canvas!) + 1, 0, ov); ov.parentNode = parent;
+    parent.children.forEach((c, i) => { c.nextElementSibling = parent.children[i + 1] || null; });
+    b.D._lmPixiPresent();
+    b.pg.ctx.defaultmapsettings.pixiRenderer = false;
+    b.D._lmPixiTick(48);
+    check('PX-3: back to WebGL: the overlay element shown again', ov.style.filter === '' && !b.D._lmPixi);
+}
+
+/* PX-4: every food list of a frame shows: with multibox food the units' pellets, then a not yet verified
+ * unit's draw-only list (two lists that are not LM.food); gridGl drew each at once */
+b = adopted();
+{
+    const P4 = b.D._lmPixi!, mk = () => ({ S: { n: 0, data: null as Float32Array | null }, buf: { data: null as Float32Array | null, update() { } }, geom: { instanceCount: 0 }, mesh: { visible: false } });
+    P4.food = [mk(), mk()];
+    P4.canvas.width = 1000;
+    P4.foodU = { uniforms: { u_viewCenter: [0, 0], u_viewScale: [0, 0] }, update() { } };
+    Object.assign(b.D, { canvasWidth: 1000, canvasHeight: 500, scale: 1, camX: 0, camY: 0 });
+    b.D._lmPixiFoodMesh = () => mk();
+    const LMfood: unknown[] = [];
+    b.D._lmFoodPrep = (list: unknown) => { b.D._lmFoodMain = list === LMfood; return { list }; };
+    b.D._lmFoodFill = (T: unknown, S: unknown) => { const sr = S as { n: number; data: Float32Array | null }; sr.n = (T as { list: unknown[] }).list.length; sr.data = new Float32Array(sr.n * 7); return true; };
+    const shown = () => P4.food!.reduce((n, F) => n + (F.mesh.visible ? F.geom.instanceCount : 0), 0);
+    b.D.drawPixiFood(new Array(900).fill(0));
+    b.D.drawPixiFood(new Array(12).fill(0));
+    const f1 = shown();
+    P4.parts = P4.food!.map((F) => F.mesh);
+    b.D._lmPixiTick(40);
+    b.D.drawPixiFood(new Array(900).fill(0));
+    b.D.drawPixiFood(new Array(12).fill(0));
+    check('PX-4: two food lists that are not LM.food in a frame: both drawn (900 + 12 pellets), again in the next frame (no mesh more)',
+        f1 === 912 && shown() === 912 && P4.food!.length === 3, f1 + ' / ' + shown() + ' / ' + P4.food!.length);
+}
+
+/* PX-5: a shader PixiJS cannot link (it only logs and draws nothing): WebGL immediately from the next frame */
+b = adopted();
+{
+    const P5 = b.D._lmPixi!, gl = { LINK_STATUS: 0x8B82, isContextLost: () => false, linkProgram(_p: { ok?: boolean }) { }, getProgramParameter: (p: { ok?: boolean }) => p.ok, getProgramInfoLog: () => 'ERROR: 0:12: syntax error' };
+    P5.gl = gl;
+    P5.bridge = { sprite: { visible: false } };
+    P5.renderer!.render = () => { gl.linkProgram({ ok: true }); gl.linkProgram({ ok: false }); };
+    if (typeof b.D._lmPixiLinkWatch === 'function') b.D._lmPixiLinkWatch(P5);
+    b.D._lmPixiPresent();
+    check('PX-5: a PixiJS shader that does not link: fails fast to the WebGL renderer on the first error, one console note naming it',
+        !b.D._lmPixi && b.calls.indexOf('initWebGL') >= 0 && b.notes.length === 1 && /shader link failed: ERROR: 0:12/.test(b.notes[0]), b.notes.join(' | '));
+}
+
+/* PX-6: the canvas of an ordered-mode slot follows the box it needs: one made full screen (a chat line not
+ * laid out yet) is made small again, so the frames after it do not upload the whole screen; slots not
+ * used for a while are let go */
+{
+    const p6 = page('', makeStorage()), D6 = p6.dr, made: Array<{ width: number; height: number; up?: number; dead?: boolean }> = [];
+    class CanvasSource6 { width = 0; height = 0; up?: number; dead?: boolean; destroyed?: boolean; constructor(o: Record<string, unknown>) { Object.assign(this, o); made.push(this); } update() { this.up = this.width * this.height; } destroy() { this.dead = this.destroyed = true; } }
+    class Texture6 { source: { destroy: () => void }; destroyed?: boolean; constructor(o: { source: { destroy: () => void } }) { this.source = o.source; } destroy(all?: boolean) { this.destroyed = true; if (all && this.source) this.source.destroy(); } }
+    class Sprite6 { texture: Texture6; destroyed?: boolean; constructor(t: Texture6) { this.texture = t; } destroy() { this.destroyed = true; } }
+    p6.win.PIXI = {
+        CanvasSource: CanvasSource6,
+        Texture: Texture6,
+        Sprite: Sprite6
+    };
+    const cv6 = el('canvas'); cv6.width = 2160; cv6.height = 1080;
+    const P6: PixiStateMock = { canvas: cv6, parts: [], textPool: { children: [], addChild() { }, removeChild() { } } };
+    D6._lmPixi = P6;
+    Object.assign(D6, { canvasWidth: 1080, canvasHeight: 540, scale: 1, _glSkinFrame: 1, _lmPixiOrdFlush() { }, _lmSpFxReach: () => 1,
+        _lmLabelExt2D() { D6._lmExtW = 0; D6._lmExtH = 0; } });
+    const pxO6 = { t: { a: 2, b: 0, c: 0, d: 2, e: 1080, f: 540 }, slotN: 0, px: 2 };
+    D6._lmPxO = pxO6;
+    const cell: { x: number; y: number; size: number; targetNick: string; lmChatLine: (() => { time: number }) | null; _lmChatAt: number; _lmChatW: number; _lmChatDy?: number; _lmChatH?: number } =
+        { x: 0, y: 0, size: 40, targetNick: 'a', lmChatLine: () => ({ time: 5 }), _lmChatAt: 0, _lmChatW: 0 };
+    D6._lmPixiSlotAdd(cell);
+    const S = P6.slots![0], big = S.cw * S.ch;
+    const unpaintedHidden = S.sprite.visible === false;
+    let clears = 0;
+    const wrapCtx = (slot: PixiSlotMock): void => {
+        const raw = slot.ctx;
+        if (!raw || raw._wrappedClear) return;
+        raw._wrappedClear = true;
+        const origClear = raw.clearRect.bind(raw);
+        raw.clearRect = (...a: unknown[]) => { clears++; return origClear(...a); };
+    };
+    wrapCtx(S);
+    D6._lmPixiSlotsSync(P6);
+    check('PX-6 / B25: unpainted reserved slot stays hidden with zero clear or texture upload',
+        unpaintedHidden && clears === 0 && !S.src.up);
+    cell._lmChatAt = 5; cell._lmChatW = 60; cell._lmChatDy = -60; cell._lmChatH = 20;
+    let up = 0;
+    for (let f = 2; f < 5; f++) {
+        pxO6.slotN = 0; D6._glSkinFrame = f;
+        D6._lmPixiSlotAdd(cell);
+        wrapCtx(S);
+        const beforeClears = clears;
+        const slotCtx1 = D6._lmPixiSlotOf(cell);
+        const slotCtx2 = D6._lmPixiSlotOf(cell);
+        if (!(slotCtx1 && slotCtx2 === slotCtx1 && S.sprite.visible === true && clears === beforeClears + 1)) {
+            check('PX-6 / B25: first acquisition clears full backing once and exposes sprite', false);
+        }
+        D6._lmPixiSlotsSync(P6);
+        up = S.src.up || 0;
+    }
+    check('PX-6: first acquisition clears once and a slot canvas made full screen shrinks for a small box',
+        clears >= 3 && big >= 2160 * 1080 && S.cw * S.ch * 4 <= big && up === S.cw * S.ch && S.cw >= S.uw && S.ch >= S.uh,
+        big + ' -> ' + S.cw + 'x' + S.ch + ' (box ' + S.uw + 'x' + S.uh + ')');
+    /* B25: affine projection and current-frame vs stale dynamic jelly point expansion (without jellySync). */
+    {
+        const box = new Float64Array(4);
+        let syncCalls = 0;
+        const jCell = { x: 0, y: 0, size: 40, targetNick: '', points: [{ x: 300, y: 0 }, { x: -40, y: 20 }, { x: 0, y: -40 }],
+            _jellyFrameId: 4, jellySync() { syncCalls++; return 3; } };
+        D6._jellyFrameId = 4;
+        const origJelly = p6.ctx.defaultmapsettings.jellyPhisycs;
+        p6.ctx.defaultmapsettings.jellyPhisycs = true;
+        const origT = pxO6.t;
+        pxO6.t = { a: 0, b: 1, c: -1, d: 0, e: 1080, f: 540 };
+        const affOk = D6._lmPixiSlotBounds(Object.assign({}, cell, { lmChatLine: null }), P6, pxO6, box) &&
+            box[0] < 1080 && box[2] > 1080 && box[1] < 540 && box[3] > 540;
+        pxO6.t = { a: 1, b: 0, c: 0, d: 1, e: 1080, f: 540 };
+        D6._lmPixiSlotBounds(jCell, P6, pxO6, box);
+        const curRight = box[2];
+        jCell._jellyFrameId = 3;
+        D6._lmPixiSlotBounds(jCell, P6, pxO6, box);
+        const staleRight = box[2];
+        pxO6.t = origT;
+        p6.ctx.defaultmapsettings.jellyPhisycs = origJelly;
+        check('PX-6 / B25: affine transform & current vs stale dynamic jelly points expand bounds without calling jellySync',
+            affOk && syncCalls === 0 && curRight > staleRight + 100);
+    }
+    /* a second slot used once, then not for a long time: let go while S stays */
+    pxO6.slotN = 1; D6._glSkinFrame = 9;
+    const c2 = Object.assign({}, cell, { x: 100 });
+    D6._lmPixiSlotAdd(c2);
+    D6._lmPixiSlotOf(c2);
+    D6._lmPixiSlotsSync(P6);
+    const S2 = P6.slots![1], s2Src = S2.src, s2Tex = S2.sprite.texture as Texture6, s2Sp = S2.sprite as unknown as Sprite6;
+    for (let f = 10; f < 400; f++) { pxO6.slotN = 0; D6._glSkinFrame = f; D6._lmPixiSlotAdd(cell); D6._lmPixiSlotOf(cell); D6._lmPixiSlotsSync(P6); }
+    const keptActive = P6.slots!.length === 1 && s2Src.dead === true && s2Tex.destroyed === true && s2Sp.destroyed === true && P6.slots![0] === S;
+    /* even with _lmPxO = null (no ordered pass for >300 frames), remaining stale trailing slots are still freed */
+    delete D6._lmPxO;
+    for (let f = 401; f < 750; f++) { D6._glSkinFrame = f; D6._lmPixiSlotsSync(P6); }
+    check('PX-6: stale trailing slot is released after >300 idle frames (with and without _lmPxO)',
+        keptActive && P6.slots!.length === 0 && S.src === null, keptActive + ' / len=' + P6.slots!.length);
+}
+
+/* PX-7: the textures of big pictures (a background or Dying Light scene, a fog pattern) shown once are let go */
+{
+    const p7 = page('', makeStorage()), D7 = p7.dr, made: Array<{ dead?: boolean }> = [];
+    class ImageSource7 { style: Record<string, unknown> = {}; dead?: boolean; constructor(o: Record<string, unknown>) { Object.assign(this, o); made.push(this); } destroy() { this.dead = true; } }
+    class Texture7 { source: ImageSource7; destroyed?: boolean; constructor(o: { source: ImageSource7 }) { this.source = o.source; } destroy(all?: boolean) { this.destroyed = true; if (all) this.source.destroy(); } }
+    class Sprite7 { texture: Texture7; constructor(t: Texture7) { this.texture = t; } }
+    class TilingSprite7 { texture: Texture7; constructor(o: { texture: Texture7 }) { this.texture = o.texture; } }
+    p7.win.PIXI = { ImageSource: ImageSource7, Texture: Texture7, Sprite: Sprite7, TilingSprite: TilingSprite7 };
+    const P7: PixiStateMock = { canvas: el('canvas'), parts: [] };
+    D7._lmPixi = P7;
+    const Ly = { sprites: [], tiles: [], spriteN: 0, tileN: 0 }, pics: Array<{ naturalWidth: number; naturalHeight: number; width: number; height: number }> = [];
+    for (let i = 0; i < 12; i++) {
+        pics.push({ naturalWidth: 1920, naturalHeight: 1080, width: 1920, height: 1080 });
+        D7._glSkinFrame = 10 * (i + 1);
+        Ly.spriteN = 0;
+        D7._lmPixiFxSprite(Ly, pics[i], false);
+        if (typeof D7._lmPixiBigTexSweep === 'function') D7._lmPixiBigTexSweep(P7);
+    }
+    D7._glSkinFrame = 300;
+    if (typeof D7._lmPixiBigTexSweep === 'function') D7._lmPixiBigTexSweep(P7);
+    const kept = made.filter((s) => !s.dead).length;
+    Ly.spriteN = 0;
+    const again = D7._lmPixiFxSprite(Ly, pics[11], false);
+    check('PX-7: 12 big pictures shown one after the other: the textures not drawn for 120 frames are destroyed (GPU memory freed); one drawn again is uploaded again',
+        kept === 0 && made.length === 13 && again && again.texture.source === (made[12] as unknown), 'kept ' + kept + ' of ' + made.length);
+}
+
+/* PX-8: a restored PixiJS context may make the label atlas again (an atlas bank out of memory in the lost
+ * context turned it off: labels then took their own textures, which send the frame to Canvas2D) */
+b = adopted();
+{
+    const P8 = b.D._lmPixi!, c8 = P8.canvas;
+    if (typeof b.D._lmPixiLossWatch === 'function') b.D._lmPixiLossWatch(P8);
+    const fire8 = (k: string) => (c8.listeners[k] || []).forEach((f) => f({ preventDefault() { } }));
+    fire8('webglcontextlost');
+    b.D._lmTextAtlasOff = true;
+    fire8('webglcontextrestored');
+    check('PX-8: PixiJS context restored: the label atlas may be made again (_lmTextAtlasOff reset), not lost any more', (P8.lost as boolean) === false && (b.D._lmTextAtlasOff as boolean) === false && (b.D._lmGlLost as boolean) === false);
+}
+
+/* PX-9: Settings > Anti-aliasing under PixiJS: its context's state, not "reload" every time */
+{
+    const ms = R('LMexpress/engine/core/settings/map-settings.js');
+    const aaSrc = ms.slice(ms.indexOf('function lmGlAAState()'), ms.indexOf('function lmGlAAPending()'));
+    const aaRun = (dr: Record<string, unknown>, want: boolean) => { const c = vm.createContext({ window: { drawRender: dr }, defaultmapsettings: { glAntialias: want } }); vm.runInContext(aaSrc, c); return vm.runInContext('lmGlAAState()', c); };
+    const px = (aa: boolean, got: boolean) => ({ gl: null, _lmPixi: { renderer: {}, aa, aaGot: got } });
+    const res = [aaRun(px(true, true), true), aaRun(px(true, true), false), aaRun(px(false, false), true), aaRun(px(true, false), true),
+        aaRun({ gl: {}, _lmGlAA: true, _lmGlAAGot: true }, true), aaRun({ gl: null, _lmPixi: null }, true)].join(',');
+    check('PX-9: Anti-aliasing with PixiJS: applied as made, reload when changed, refused when the GPU gave none; WebGL as before',
+        res === ',reload,reload,refused,,reload' && /P\.aa = aa;/.test(pinit) && /P\.aaGot = ca\.antialias/.test(pinit), res);
+}
+
+/* PX-10: the PixiJS library not loaded in 15 s (a request that stalls): let go, WebGL keeps drawing */
+{
+    const p10 = page('', makeStorage()), D10 = p10.dr, timers: Array<[() => void, number]> = [];
+    p10.ctx.setTimeout = (f: (...a: unknown[]) => void, ms?: number) => { timers.push([f as () => void, ms || 0]); return timers.length; };
+    p10.win._lmLoader = { load: () => new Promise(() => { }) };
+    D10.canvas = p10.main;
+    D10.gl = {};
+    D10._lmPixiSetCanvas();
+    const W10 = D10._lmPixiWait!;
+    D10._lmPixiStart();
+    timers.filter((t) => t[1] < 15000).forEach((t) => t[0]());
+    const early = W10.state;
+    timers.filter((t) => t[1] === 15000).forEach((t) => t[0]());
+    check('PX-10: the PixiJS library not loaded within 15 s (request stalled): its canvas let go, not tried again on the page, one console note; WebGL untouched',
+        early === 'loading' && W10.state === 'failed' && !D10._lmPixiWait && !W10.canvas.parentNode && D10._lmPixiOff === true && p10.notes.length === 1 &&
+        /not loaded within 15 s/.test(p10.notes[0]), p10.notes.join(' | '));
+}
+
+/* W-1 (phones): the gridGl layers' render texture after the canvas changed size (a phone turned 915x412 ->
+ * 412x915): a texture of the new size, not the old one resized (it drew the grid, food and rings squashed
+ * into the old rows) */
+{
+    const pw = page('', makeStorage()), DW = pw.dr;
+    interface RtMock { source: { pixelWidth: number; pixelHeight: number; resized?: boolean; resize(a: number, b2: number): void }; dead?: boolean; destroy(): void; [k: string]: unknown }
+    const rts: RtMock[] = [];
+    const mkRT = (w: number, h: number): RtMock => { const T: RtMock = { source: { pixelWidth: w, pixelHeight: h, resize(a: number, b2: number) { this.pixelWidth = a; this.pixelHeight = b2; this.resized = true; } }, destroy() { this.dead = true; } }; rts.push(T); return T; };
+    pw.win.PIXI = { RenderTexture: { create: (o: { width: number; height: number }) => mkRT(o.width, o.height) } };
+    const targets: unknown[] = [];
+    const cvW = el('canvas'); cvW.width = 1830; cvW.height = 824;
+    const PW: PixiStateMock = { msaa: true, ringPx: 1e9, parts: [], canvas: cvW, gridInRT: true, gridGroup: {},
+        gridSprite: { visible: false, texture: null as unknown as { destroy?: (all?: boolean) => void }, scale: { x: 1, y: 1, set(this: { x: number; y: number }, x: number, y: number) { this.x = x; this.y = y; } } },
+        renderer: { render: (o?: unknown) => targets.push((o as { target?: unknown }).target), resize() { } } };
+    PW.gridRT = mkRT(1830, 824);
+    PW.gridSprite!.texture = PW.gridRT;
+    Object.assign(DW, { canvasWidth: 915, canvasHeight: 412, _lmPixiGridPlace() { } });
+    DW._lmPixiGridDraw(PW);
+    const first = PW.gridRT!;
+    PW.canvas.width = 824; PW.canvas.height = 1830; DW.canvasWidth = 412; DW.canvasHeight = 915;
+    DW._lmPixiGridDraw(PW);
+    const T2 = PW.gridRT!;
+    check('W-1: phone turned: the gridGl layers go into a new render texture of the new size (the sprite shows it, the old one freed), not the old one resized',
+        T2 !== first && T2.source!.pixelWidth === 824 && T2.source!.pixelHeight === 1830 && !first.source!.resized && first.dead === true &&
+        PW.gridSprite!.texture === T2 && targets[1] === T2);
+    /* FM-1: a big multisampled canvas (a desktop at DPR 2) draws the grid through the texture: the grid
+     * and rings on every sample of 5.8 M pixels kept the GPU behind the frames (Full Map 16 sockets:
+     * bufferSubData waited 0.5-4 s). Phones, DPR 1 desktops, a canvas without the grid or without
+     * multisampling stay straight (few rings) */
+    const rtOf = (w: number, h: number, grid: boolean, msaa: boolean, ringPx?: number) => {
+        let got: unknown = null;
+        const cvQ = el('canvas'); cvQ.width = w; cvQ.height = h;
+        const Q = Object.assign({}, PW, { msaa: msaa, ringPx: ringPx || 0, canvas: cvQ, grid: { visible: grid }, gridInRT: null, parts: [] });
+        Q.gridRT = mkRT(w, h);
+        DW._lmPixiGridPlace = (_P: unknown, rt: unknown) => { got = rt; };
+        DW._lmPixiGridDraw(Q);
+        return got;
+    };
+    check('FM-1: grid through the render texture on a multisampled canvas over _lmPixiGridRtPx (3200x1800, 3840x2160); straight at 1830x824, 1600x900, 2560x1440, without the grid or MSAA',
+        rtOf(3200, 1800, true, true) === true && rtOf(3840, 2160, true, true) === true && rtOf(1830, 824, true, true) === false && rtOf(1600, 900, true, true) === false &&
+        rtOf(2560, 1440, true, true) === false && rtOf(3200, 1800, false, true) === false && rtOf(3200, 1800, true, false) === false &&
+        rtOf(1830, 824, true, true, 3 * 1830 * 824) === true);
+}
+
+/* W-4: a restored PixiJS context: the PixiJS sources of the lost one (label atlas banks, skin arrays) are
+ * destroyed, not only dropped (PixiJS's texture list grew by 6 at each restore) */
+b = adopted();
+{
+    const P9 = b.D._lmPixi!, c9 = P9.canvas, dead: string[] = [];
+    b.D._lmPixiLossWatch(P9);
+    P9.text = true; P9.skins = true;
+    b.D._lmTextAtlas = { banks: [{ src: { destroy: () => dead.push('bank0') } }, { src: { destroy: () => dead.push('bank1') } }] };
+    b.D._lmSkinSrc = [{ destroy: () => dead.push('skin0') }, { destroy: () => dead.push('skin1') }];
+    const fire9 = (k: string) => (c9.listeners[k] || []).forEach((f) => f({ preventDefault() { } }));
+    fire9('webglcontextlost');
+    fire9('webglcontextrestored');
+    check('W-4: PixiJS context restored: the label atlas banks and skin arrays of the lost context destroyed (not left in PixiJS\'s texture list), caches empty',
+        dead.sort().join() === 'bank0,bank1,skin0,skin1' && b.D._lmTextAtlas === null && b.D._lmSkinSrc === null, dead.join());
+}
+
+/* W-6: no WebGL2: PixiJS builds no renderer at all (autoDetectRenderer made a WebGL1 / WebGPU / canvas one
+ * and it was destroyed); with WebGL2 the WebGLRenderer gets that context (async: checked at the end) */
+const asyncChecks: Array<Promise<void>> = [];
+{
+    const p11 = page('', makeStorage()), D11 = p11.dr;
+    let built = 0;
+    const inits: Array<{ context: unknown }> = [];
+    class WebGLRenderer11 { name: string; context?: unknown; gl?: unknown; constructor() { built++; this.name = 'webgl'; } init(o: { context: unknown }) { inits.push(o); this.context = { webGLVersion: 2 }; this.gl = o.context; return Promise.resolve(); } destroy() { } }
+    p11.win.PIXI = {
+        VERSION: '8.23.0',
+        WebGLRenderer: WebGLRenderer11,
+        autoDetectRenderer: () => { built++; return Promise.resolve({ name: 'webgl', context: { webGLVersion: 1 }, destroy() { } }); }
+    };
+    p11.ctx.setTimeout = () => 0;
+    D11.canvas = p11.main; D11.gl = {};
+    D11._lmPixiSetCanvas();
+    const W11 = D11._lmPixiWait!;
+    W11.canvas.getContext = () => null;
+    asyncChecks.push((D11._lmPixiStart() as Promise<unknown>).then(() => {
+        check('W-6: no WebGL2: no PixiJS renderer built at all, let go with one note naming it', built === 0 && W11.state === 'failed' && p11.notes.length === 1 && /no WebGL2/.test(p11.notes[0]), built + ' ' + p11.notes.join(' | '));
+        /* with WebGL2: the WebGLRenderer on that context, with the attributes PixiJS asks for */
+        D11._lmPixiOff = false;
+        const ctx2 = { getContextAttributes: () => ({ antialias: true }) };
+        let attrs: [string, Record<string, unknown>] | null = null;
+        D11._lmPixiSetCanvas();
+        const W12 = D11._lmPixiWait!;
+        W12.canvas.getContext = (k?: string, a?: unknown) => { attrs = [k || '', a as Record<string, unknown>]; return ctx2 as unknown as ElCtxMock; };
+        return (D11._lmPixiStart() as Promise<unknown>).then(() => {
+            check('W-6: WebGL2: the PixiJS WebGLRenderer made on a webgl2 context (alpha, premultiplied, stencil, antialias as set)',
+                built === 1 && W12.state === 'made' && inits[0].context === ctx2 && attrs![0] === 'webgl2' && attrs![1].stencil === true && attrs![1].antialias === true && attrs![1].premultipliedAlpha === true);
+        });
+    }));
+}
+
+/* PM-6: a window.PIXI already on the page (a userscript's) is used only when it is our version; another
+ * version is left as it is (ours is not loaded over it) and the WebGL renderer draws */
+{
+    const pinitSrc = R('LMexpress/engine/core/render/render-pixi-init.js');
+    const pmPage = (theirs: string | null, onLoad?: string) => {
+        const pg = page('', makeStorage()), D6 = pg.dr, loads: string[] = [];
+        let built = 0;
+        class PmWebGLRenderer { name: string; context?: unknown; gl?: unknown; constructor() { built++; this.name = 'webgl'; } init(o: { context: unknown }) { this.context = { webGLVersion: 2 }; this.gl = o.context; return Promise.resolve(); } destroy() { } }
+        const mk = (v: string) => ({ VERSION: v, WebGLRenderer: PmWebGLRenderer });
+        if (theirs) pg.win.PIXI = mk(theirs);
+        pg.win._lmLoader = { load: (k: string) => { loads.push(k); if (onLoad) pg.win.PIXI = mk(onLoad); return Promise.resolve(); } };
+        pg.ctx.setTimeout = () => 0;
+        D6.canvas = pg.main; D6.gl = {};
+        D6._lmPixiSetCanvas();
+        const W6 = D6._lmPixiWait!, before = pg.win.PIXI;
+        W6.canvas.getContext = () => ({ getContextAttributes: () => ({ antialias: true }) }) as unknown as ElCtxMock;
+        return (D6._lmPixiStart() as Promise<unknown>).then(() => ({ pg, W6, loads, built: () => built, before }));
+    };
+    asyncChecks.push(Promise.all([pmPage('7.4.2'), pmPage('8.23.0'), pmPage(null, '8.23.0'), pmPage(null, '8.1.0')]).then(([o, s, n, x]) => {
+        check('PM-6: another PixiJS version on the page: not used, ours not loaded over it (window.PIXI still theirs), the WebGL renderer draws, one note',
+            o.W6.state === 'failed' && o.loads.length === 0 && o.built() === 0 && o.pg.win.PIXI === o.before && o.pg.win.PIXI!.VERSION === '7.4.2' &&
+            o.pg.notes.length === 1 && /another PixiJS on the page \(7\.4\.2\)/.test(o.pg.notes[0]), o.W6.state + ' ' + o.loads.length + ' ' + o.pg.notes.join(' | '));
+        check('PM-6: PixiJS 8.23.0 already on the page: used as it is (nothing loaded)', s.W6.state === 'made' && s.loads.length === 0 && s.built() === 1 && s.pg.win.PIXI === s.before);
+        check('PM-6: no PIXI on the page: ours loaded and used', n.W6.state === 'made' && n.loads.join() === 'pixi' && n.built() === 1);
+        check('PM-6: a PIXI of another version after our load: not used, the WebGL renderer draws', x.W6.state === 'failed' && x.built() === 0 && /8\.1\.0/.test(x.pg.notes.join()));
+    }));
+    check('PM-6: the version accepted is the one of the vendored bundle (_lmPixiVer in _lmPixiUrl and the file name)',
+        /_lmPixiVer: '8\.23\.0'/.test(pinitSrc) && /_lmPixiUrl: '[^']*\/pixi-8\.23\.0\.min\.js'/.test(pinitSrc) && VENDOR === 'LMexpress/vendor/pixi-8.23.0.min.js');
+}
+
+/* PX-1 / PX-FRAME-RECOVERY / PX-CONTEXT-RECOVERY:
+ * Non-loss submission failure falls back immediately from the next frame; lost context keeps Canvas fallback without destructive drop until 5s timeout */
+b = adopted();
+{
+    const P1 = b.D._lmPixi!;
+    P1.bridge = { sprite: { visible: false } };
+    const foodS: { n: number; data: unknown; ver?: number } = { n: 0, data: null, ver: 9 };
+    P1.food = [{ S: foodS, buf: { data: null, update() { } }, geom: { instanceCount: 0 }, mesh: { visible: false } }];
+    b.D._glJellyIdxCells = 4;
+    let isLost = true, renders = 0;
+    P1.gl = { isContextLost: () => isLost };
+    P1.renderer!.render = () => { renders++; isLost = true; };
+    b.D._lmPixiPresent();
+    const skippedLost = renders === 0 && P1.lost === true && b.D.canvas!.style.filter === '' && b.notes.length === 0;
+    isLost = false; P1.lost = false;
+    P1.renderer!.render = () => { renders++; isLost = true; };
+    b.D._lmPixiPresent();
+    const midLossOk = renders === 1 && !!b.D._lmPixi && (P1.lost as boolean) === true && foodS.ver === -1 &&
+        b.D._glJellyIdxCells === 0 && b.notes.length === 0;
+    isLost = false; P1.lost = false;
+    P1.renderer!.render = () => { throw new Error('draw failed'); };
+    b.D._lmPixiPresent();
+    check('PX-1 / PX-FRAME-RECOVERY: context loss avoids destructive drop & resets upload caches; non-loss GPU throw fails fast once',
+        skippedLost && midLossOk && !b.D._lmPixi && b.calls.indexOf('initWebGL') >= 0 && b.D.canvas!.style.filter === '' &&
+        b.notes.length === 1 && /draw failed/.test(b.notes[0]) && b.D._lmPixiOff === true,
+        b.notes.join(' | '));
+}
+
+/* the library does not load (blocked, offline) or its init throws: WebGL keeps drawing, nothing to set up again */
+b = webglPage('');
+b.D._lmPixiTick(0);
+const wc = b.D._lmPixiWait!.canvas;
+b.D._lmPixiFail(new Error('script load failed'));
+check('PixiJS fails while WebGL draws: its waiting canvas removed, WebGL untouched (no setup again), one console note',
+    !b.D._lmPixiWait && !b.D._lmPixi && !wc.parentNode && !!b.D.gl && b.calls.length === 0 && b.notes.length === 1);
+
+/* no WebGL running (a test page, or none could be made): PixiJS adopted at once; failing, WebGL is set up */
+{
+    const pg = page('', makeStorage());
+    const D2 = pg.dr, calls: string[] = [];
+    D2.canvas = pg.main;
+    (['initWebGL', 'initGridWebGL', 'initOverlayCanvas', 'resizeCanvas'] as const).forEach((k) => { D2[k] = () => calls.push(k); });
+    D2._lmPixiSetCanvas();
+    D2._lmPixiFail(new Error('PixiJS gave no WebGL2 renderer'));
+    check('PixiJS fails with no WebGL renderer running: its canvas removed, glCanvas free, the WebGL renderer set up',
+        !D2._lmPixi && !D2._lmPixiWait && !D2.glCanvas && pg.parent.children.length === 1 && calls.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resizeCanvas');
+}
+
+/* ---- one implementation: shaders and instance writers shared ---- */
+const cells = R('LMexpress/engine/core/render/render-webgl-cells.js'), pcells = R('LMexpress/engine/core/render/render-pixi-cells.js');
+const pworld = R('LMexpress/engine/core/render/render-pixi-world.js'), shaders = R('LMexpress/engine/core/render/render-webgl-shaders.js');
+const land = R('LMexpress/engine/core/render/render-webgl-land.js');
+check('the WebGL batch and the PixiJS scene use the one instance writer (_lmCellPack)',
+    /this\._lmCellPack\(cellsArray, data, this\.glCellMaxInstances, false\)/.test(cells) && /this\._lmCellPack\(cellsArray, P\.cellData, P\.cellMax, /.test(pcells));
+check('the same GLSL: initWebGL and the body mesh (_lmGlslCell), initGridWebGL and the grid quad (_lmGlslGrid), the food program and the food mesh (_lmGlslFood)',
+    /this\._lmGlslCell\(\)\.vs/.test(shaders) && /this\._lmGlslCell\(\)/.test(pcells) && /this\._lmGlslGrid\(\)\.vs/.test(init) && /this\._lmGlslGrid\(\)/.test(pworld) &&
+    /self\._lmGlslFood\(\)\.vs/.test(land) && /this\._lmGlslFood\(\)/.test(pworld) && !/#version 300 es/.test(pcells + pworld));
+check('the same grid uniforms (_lmGridUniforms) and food instances (_lmFoodPrep / _lmFoodFill)',
+    /var U = this\._lmGridUniforms\(\);/.test(shaders) && /this\._lmGridUniforms\(\)/.test(pworld) &&
+    /this\._lmFoodPrep\(list\)/.test(land) && /this\._lmFoodFill\(T, S\)/.test(land) && /this\._lmFoodPrep\(list\)/.test(pworld) && /this\._lmFoodFill\(T, S\)/.test(pworld));
+check('the render-pixi files touch PIXI only inside methods (nothing at load time)',
+    [R('LMexpress/engine/core/render/render-pixi-init.js'), pcells, pworld, R('LMexpress/engine/core/render/render-pixi-text.js')].every((s) => !/^\s{0,4}(var|const|let)?\s*\w*\s*=?\s*(window\.)?PIXI\b/m.test(s)));
+
+/* ---- P3: the labels and marks ---- */
+const text = R('LMexpress/engine/core/render/render-webgl-text.js'), ptext = R('LMexpress/engine/core/render/render-pixi-text.js');
+check('labels: one atlas GLSL (_lmGlslTextAtlas) and one cell pass (_lmTextPassCells) for both backends',
+    /var glsl = this\._lmGlslTextAtlas\(banks\)/.test(text) && /this\._lmGlslTextAtlas\(banks\)/.test(ptext) &&
+    (text.match(/this\._lmTextPassCells\(cells\)/g) || []).length === 1 && /this\._lmTextPassCells\(cellsArray\)/.test(ptext) && !/#version 300 es/.test(ptext));
+/* _lmTextGl / _lmTextOk / _lmTextFlush of render-webgl-text.js on stand-ins */
+const method = (s: string, name: string): string => { const a = s.indexOf('        ' + name + '('), bEnd = s.indexOf('\n        },\n', a); return s.slice(a + 8, bEnd + 10); };
+interface TMock extends DrawRenderMock {
+    glTextProgram?: Record<string, unknown> | null;
+    _lmTextGl(peek?: boolean): unknown;
+    _lmTextOk(): boolean;
+    _lmTextFlush(a?: number): void;
+    _lmPixiTextSeg(n: number, al: number): void;
+    _lmSkinGl(peek?: boolean): unknown;
+    _lmSkinSrc?: Array<{ n?: number; destroy: () => void }> | null;
+    glSkinMaxLayers?: number;
+}
+const T = vm.runInNewContext('({' + [method(text, '_lmTextGl'), method(text, '_lmTextOk'), method(text, '_lmTextFlush'), method(text, '_lmTextStageFlush'), method(text, '_lmTextAtlasBankOf')].join(',') + '})',
+    { defaultSettings: {}, lmTextAtlasUnit: (bk: unknown) => bk, lmClockMs: () => 0 }) as TMock;
+const fakeGl = { id: 'gl' };
+T.gl = fakeGl; T.glTextProgram = {};
+check('labels, default renderer: the atlas lives on gl, the text program decides (unchanged)', T._lmTextGl() === fakeGl && T._lmTextOk() === true && (T.glTextProgram = null, T._lmTextOk() === false));
+T.gl = null; T.glTextProgram = null;
+check('labels, no renderer: no context, no labels', T._lmTextGl() === null && T._lmTextOk() === false);
+const segs: Array<[number, number]> = [];
+T._lmPixi = { text: true, lost: false, gl: { id: 'pixi' } } as unknown as PixiStateMock;
+T._lmPixiTextSeg = (n: number, al: number) => { segs.push([n, al]); };
+T._lmPixi.rawGl = false as unknown as Record<string, unknown>;
+check('labels, PixiJS: asking for the context only (peek: queries, the frame begin, a quad) marks no state reset', T._lmTextGl(true) === T._lmPixi.gl && (T._lmPixi.rawGl as unknown) === false);
+check('labels, PixiJS: the atlas on its context (marked for a state reset before PixiJS draws)', T._lmTextGl() === T._lmPixi.gl && (T._lmPixi.rawGl as unknown) === true && T._lmTextOk() === true);
+check('labels / skins, PixiJS: the per-frame callers only peek (atlas lookup, frame begin, atlas check, quads, skin layer lookup, decoded skin check)',
+    /_lmTextAtlasGet\(\) \{\n\s+var gl = this\._lmTextGl\(true\);/.test(text) && /_lmTextQuadAt\([^)]*\) \{\n\s+var gl = this\._lmTextGl\(true\);/.test(text) &&
+    (text.match(/this\._lmTextGl\(true\)/g) || []).length === 4 && /if \(!this\._lmSkinGl\(true\) \|\| !this\.glSkinArray \|\| !sourceNode\)\s+return -1;/.test(R('LMexpress/engine/core/render/render-webgl-shaders.js')));
+T._lmTextBatchN = 3;
+T._lmTextFlush(0.5);
+check('labels, PixiJS: a flushed batch becomes a label mesh of the frame (nothing drawn on a raw program)', JSON.stringify(segs) === '[[3,0.5]]' && T._lmTextBatchN === 0);
+/* the staged labels (the text pass draws new ones on the atlas's staging canvas) go into the atlas on
+ * PixiJS's context before its batch is drawn: one upload, one GPU copy per label */
+{
+    const calls: string[] = [], pg = Object.assign({}, T._lmPixi.gl, {
+        TEXTURE1: 1, TEXTURE0: 0, TEXTURE_2D: 2, TEXTURE_2D_ARRAY: 3, READ_FRAMEBUFFER: 4, RGBA: 5, UNSIGNED_BYTE: 6, NEAREST: 7, TEXTURE_MIN_FILTER: 8, TEXTURE_MAG_FILTER: 9, COLOR_ATTACHMENT0: 10,
+        activeTexture() { }, createTexture: () => ({}), bindTexture() { }, texImage2D() { }, texParameteri() { }, createFramebuffer: () => ({}), bindFramebuffer() { }, framebufferTexture2D() { },
+        texSubImage2D: () => calls.push('upload'), copyTexSubImage3D: () => calls.push('copy'), isContextLost: () => false });
+    T._lmPixi.gl = pg;
+    const bank = { tex: {}, start: 0 };
+    T._lmTextAtlas = { gl: pg, banks: [bank], code: [0], stage: { canvas: { width: 1024, height: 512 }, tex: null, fb: null, x: 30, y: 0, rowH: 12, w: 30, n: 2, cost: 0,
+        list: [{ slot: { page: 0, x: 0, y: 0 }, x: 0, y: 0, w: 15, h: 12 }, { slot: { page: 0, x: 20, y: 0 }, x: 15, y: 0, w: 15, h: 12 }] } };
+    T._lmTextBatchN = 1;
+    segs.length = 0;
+    T._lmTextFlush(0.5);
+    check('labels, PixiJS: the staged labels go into the atlas on PixiJS\'s context before the batch (one upload, a copy each)',
+        calls.join() === 'upload,copy,copy' && (T._lmTextAtlas as { stage: { n: number } }).stage.n === 0 && (T._lmPixi.rawGl as unknown) === true && JSON.stringify(segs) === '[[1,0.5]]', calls.join());
+    T._lmTextAtlas = null;
+}
+T._lmPixi.lost = true;
+check('labels, PixiJS with its context lost: none', T._lmTextGl() === null && T._lmTextOk() === false);
+check('labels, PixiJS: own textures render cleanly or mark miss when unavailable; the pass resets PixiJS state after its raw uploads',
+    /this\._lmPixiTextOwnQuad\(/.test(text) && /if \(this\._lmPixi\)\s+this\._lmPixiTextMiss = true;/.test(text) && /P\.renderer\.resetState\(\)/.test(ptext) && /if \(this\._lmPixiTextReady\(\) && !this\.drawPixiTextPass\(cellsArray(, ordJ)?\)\)/.test(pcells));
+
+/* ---- P5: the helper rings ---- */
+const shapes = R('LMexpress/engine/core/render/render-webgl-shapes.js');
+check('helper rings: one GLSL (_lmGlslHelperRings) and one instance writer (_lmRingsPack) for gridGl and PixiJS',
+    /var ringGlsl = this\._lmGlslHelperRings\(\)/.test(shapes) && /this\._lmGlslHelperRings\(\)/.test(pworld) &&
+    /var count = this\._lmRingsPack\(data, 5000,/.test(shapes) && /this\._lmRingsPack\(P\.ringData, 5000,/.test(pworld));
+check('helper rings: drawn by PixiJS under the food while it draws (food can stay on it), else gridGl / Canvas2D as before',
+    /if \(this\._lmPixi && this\._lmPixi\.rings && this\._lmPixiActive\(\)\) \{\n\s+return this\.drawPixiRings\(/.test(shapes.replace(/\r\n/g, '\n')) &&
+    /\['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over'\]/.test(R('LMexpress/engine/core/render/render-pixi-init.js')));
+check('gridGl layers (grid, rings, food, debris): each mesh with its blend (premultiplied gridGl, _lmGlBlend 1: normal-npm) into one render texture shown premultiplied (normal)',
+    /'grid', 'rings', 'food', 'debris'\]\.forEach/.test(pworld) && (pworld.match(/blendMode = 'normal-npm'/g) || []).length === 5 &&
+    /sp\.blendMode = 'normal';/.test(pworld) && /RenderTexture\.create/.test(pworld) && !/blendMode = 'lm-|blendModesMap/.test(pworld));
+/* ---- P2: the skins ---- */
+const S2 = vm.runInNewContext('({' + [method(shaders, '_lmSkinGl'), method(shaders, '_lmGlSkinArrayMake'), method(shaders, '_lmGlSkinRelease')].join(',') + '})', { lmSkinLayersNew: (n: number) => ({ max: n }), WeakMap }) as TMock;
+const glCalls: string[] = [];
+const fakeGl2 = new Proxy({ TEXTURE_2D_ARRAY: 1, RGBA8: 2, TEXTURE_MIN_FILTER: 3, TEXTURE_MAG_FILTER: 4, TEXTURE_WRAP_S: 5, TEXTURE_WRAP_T: 6, LINEAR: 7, CLAMP_TO_EDGE: 8 } as Record<string, unknown>,
+    { get: (t, k: string) => (k in t ? t[k] : (..._a: unknown[]) => { glCalls.push(k); return k === 'createTexture' ? { raw: true } : undefined; }) });
+S2.gl = fakeGl2;
+check('skins, default renderer: the arrays on gl, made with texStorage3D (unchanged)', S2._lmSkinGl() === fakeGl2 &&
+    (S2._lmGlSkinArrayMake(fakeGl2), glCalls.includes('texStorage3D') && (S2.glSkinArray as { raw?: boolean }).raw === true && S2.glSkinMaxLayers === 128));
+S2.gl = null;
+glCalls.length = 0;
+const destroyed: number[] = [];
+S2._lmPixi = { skins: true, lost: false, gl: fakeGl2 } as unknown as PixiStateMock;
+S2._lmPixiTexArray = (w: unknown, h: unknown, n: unknown) => ({ src: { w, h, n, destroy() { destroyed.push(n as number); } }, tex: { pixi: true } });
+S2._lmGlSkinArrayMake(S2._lmSkinGl());
+check('skins, PixiJS: the first array a PixiJS texture array source (its GL texture, no texStorage3D), marked for a state reset',
+    (S2.glSkinArray as { pixi?: boolean }).pixi === true && !glCalls.includes('texStorage3D') && S2._lmSkinSrc![0].n === 128 && (S2._lmPixi.rawGl as unknown) === true);
+S2._lmGlSkinRelease!();
+check('skins, PixiJS: released by PixiJS (the source destroyed), the maps emptied', destroyed.join() === '128' && S2.glSkinArray === null && S2._lmSkinSrc === null);
+check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmCellPack, both samplers bound to the sources)',
+    /this\._lmCellPack\(cellsArray, P\.cellData, P\.cellMax, !this\.glSkinArray\)/.test(pcells) && /res\.u_skinArray = s0/.test(pcells) && /res\.u_skinArray2 = s1/.test(pcells));
+/* ---- P4: jelly ---- */
+check('jelly: one GLSL (_lmGlslJelly) and one vertex/index writer (_lmJellyPack) for the WebGL submit and the PixiJS meshes',
+    /var jellyVS = this\._lmGlslJelly\(\)\.fillVs;/.test(cells) && /var jellyN = this\._lmJellyPack\(cellsArray\);/.test(cells) &&
+    /this\._lmGlslJelly\(\)/.test(pcells) && /var jn = this\._lmJellyPack\(cellsArray\);/.test(pcells) && !/#version 300 es/.test(pcells));
+check('jelly: CPU capacity changes without raw GL calls on Pixi; raw GL resizes its own buffers',
+    /var gl =\s+this\.gl;\s+if \(\s*!gl && !this\._lmPixi\s*\)/.test(cells.replace(/\r\n/g, '\n')) &&
+    /if \(gl\) \{\s*gl\.bindBuffer\(\s*gl\.ARRAY_BUFFER[\s\S]*?gl\.bufferData\(/.test(method(cells,'ensureWebGLJellyCapacity')));
+check('jelly: PixiJS draws it with LEQUAL around its meshes and the bands without depth writes',
+    /depthFunc\(r\.gl\.LEQUAL\)[\s\S]*P\.jellyFill = make\(false\)[\s\S]*depthFunc\(r\.gl\.LESS\)/.test(pcells) && /st\.depthMask = !stroke;/.test(pcells));
+/* ---- the opponent-colour bands off #canvas ---- */
+const cm = R('LMexpress/engine/core/world/cell-model.js');
+check('opponent bands: one rule (_lmOppBand) for Cell.draw and the PixiJS band mesh; Cell.draw leaves them out in a frame PixiJS drew them',
+    /var _lmBand = drawRender\._lmOppBand\(this\);\s+if \(_lmBand && drawRender\._lmOppBandsAt !== drawRender\._glSkinFrame\)/.test(cm) &&
+    /var col = this\._lmOppBand\(c\);/.test(pcells) && /this\._lmOppBandsAt = frame;/.test(pcells) && !/oppColors && !defaultmapsettings\.oppRings && !this\.isFood && !defaultmapsettings\.cellContours && LM\.gameMode != ":teams" && this\.oppColor\) \{\s+style\.save\(\);\s+style\.beginPath\(\);\s+style\.arc\(this\.x, this\.y, y \+ 5/.test(cm));
+/* ---- P5 / P6 / P8: what Canvas2D drew around the cells, the background and the land ---- */
+const pfx = R('LMexpress/engine/core/render/render-pixi-fx.js'), ov = R('LMexpress/engine/core/render/render-2d-overlays.js'), fxOwners = pfx + ov, frameSrc = R('LMexpress/engine/core/render/render-frame.js');
+check('one GLSL for both backends: the line (_lmGlslLine), bubble (_lmGlslBubble), multibox ring (_lmGlslMbRing) and land material (_lmGlslElMap) programs',
+    /var lineGlsl = this\._lmGlslLine\(\)/.test(shaders) && /var bubbleGlsl = this\._lmGlslBubble\(\)/.test(shaders) && /var glsl = this\._lmGlslMbRing\(\)/.test(shapes) &&
+    /var materialGlsl = self\._lmGlslElMap\(\)/.test(land) && ['_lmGlslLine', '_lmGlslMbRing', '_lmGlslFood', '_lmGlslElMap', '_lmGlslBubble'].every((g) => ov.indexOf('this.' + g + '()') > 0) &&
+    [ '_lmGlslSoftDisc', '_lmGlslWaveAnnulus', '_lmGlslDangerRect', '_lmGlslBorderShadow', '_lmGlslGhostBlur' ].every(g => shadersSrc.includes(g+'() {') && !fxOwners.includes(g+'() {') && fxOwners.includes('this.'+g+'()')));
+check('one instance writer for both backends: cursor bubbles (_lmBubblePack), lines (_lmLinePack), multibox rings (buildWebGLMultiboxRingData / _lmMbRingPut)',
+    /var count = this\._lmBubblePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 2000\);/.test(shapes) && /this\._lmBubblePack\(players, /.test(pfx) &&
+    /var count = this\._lmLinePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 200\);/.test(shapes) && /this\._lmLinePack\(players, /.test(pfx) &&
+    /this\.buildWebGLMultiboxRingData\(lists, B\.data, max\)/.test(pfx) && /this\._lmMbRingPut\(cell, (B\.data|one), 0\)/.test(pfx));
+check('the WebGL batches route to PixiJS only when it is chosen (bubbles, lines, the label pass ring)',
+    /if \(this\._lmPixi\)\s+return !!\(players && players\.length\) && this\.drawPixiBubbles\(/.test(shapes) && /if \(this\._lmPixi\)\s+return !!\(players && players\.length\) && this\.drawPixiLines\(/.test(shapes) &&
+    /if \(!gl && this\._lmPixi\) \{\s+this\._lmPixiRingOne\(cell\);/.test(text));
+check('renderFrame: the callers of #canvas under the cells and over the cells (P8: the spawn burst) draw on the stand-in contexts when PixiJS draws (else as before)',
+    /this\.drawSectors\(\s*_pxU \|\| this\.ctx,/.test(frameSrc) && /defaultmapsettings\.borderGlow[\s\S]{0,220}this\._lmPixiBorderCtx\([\s\S]{0,260}this\.drawMapBorders\(\s*_bBorderCtx \|\| this\.ctx,/.test(frameSrc) && /this\.drawVirusesRange\(_pxU \|\| this\.ctx, LM\.viruses\)/.test(frameSrc) &&
+    /if \(!\(_pxU && this\._lmPixiWith\(2, 'drawHelpers'\)\)\)\s+this\.drawHelpers\(\);/.test(frameSrc) && /if \(!\(_pxU && this\._lmPixiGhosts\(\)\)\)\s+this\.drawGhostCells\(\);/.test(frameSrc) &&
+    /if \(_pxO\)\s+_lmFxCtx = _pxO;/.test(frameSrc) && /this\.drawSpawnEffect\(_pxO \|\| _lmFxReal\);/.test(frameSrc));
+/* PM-7: the team pie and the Expanding Land death cinematic stay on overlayCanvas (base z + 4, over the
+ * marks Cell.draw puts there) under PixiJS as under WebGL (master's order), not in its layer (z + 3) */
+{
+    const ov = frameSrc.slice(frameSrc.indexOf('            if (this.overlayCanvas) {\n                var oCtx'));
+    check('PM-7: under PixiJS the team pie and the death cinematic are drawn on overlayCanvas as with WebGL (no PixiJS route for them)',
+        !/\b_pxS\b|_lmPixiScreen|_lmPixiPie/.test(frameSrc) && !/_lmPixiPie|P\.pieDirty|drawPieChart/.test(pfx) &&
+        /oCtx\.drawImage\(this\.pieChart, _lmPieX\(/.test(ov) && /_drawExpandingLandDeathSnapshotCell\(oCtx, pCell, curX, curY, curR, alpha\);/.test(ov) &&
+        /oCtx\.drawImage\(blob, ptX - ptR, ptY - ptR, ptR \* 2, ptR \* 2\);/.test(ov) && /this\._lmOverlayFxShown = true;/.test(ov));
+}
+/* PX-3: the background picture is never moved into the PixiJS canvas (it would cover Dying Light's side
+ * figures above backgroundCanvas and the overlays at #canvas's place, Practice and Replay Studio) */
+check('PixiJS: the background picture stays on backgroundCanvas (no PixiJS background route)',
+    !/_lmPixiBackground|_pxBgOk|_lmBgPx/.test(frameSrc + R('LMexpress/engine/core/render/render-pixi-fx.js') + R('LMexpress/engine/core/render/render-pixi-init.js')) &&
+    /if \(\s*this\.backgroundCtx &&\s+\/\* the same background drawCustomBackgrounds draws/.test(frameSrc));
+/* the stand-in 2D context on stand-ins of its batches (no PixiJS) */
+const fxPage = page('?renderer=pixi', makeStorage());
+const FD = fxPage.dr, batches: Array<{ kind: string; data: Float32Array; n: number; mesh: Record<string, unknown> }> = [], groups: Array<{ a: number; children: unknown[]; addChild(m: unknown): void }> = [], quads: Array<[number, number, number, number, unknown, { premul?: boolean; font?: string; h: number }]> = [];
+Object.assign(FD, { scale: 1, dpr: 1, camX: 0, camY: 0, canvasWidth: 800, canvasHeight: 600, _lmPixi: { fxMiss: 0 } });
+FD._lmPixiFxBatch = (_L: unknown, kind: unknown) => { const bk = { kind: kind as string, data: new Float32Array(64), n: 0, mesh: { kind } }; batches.push(bk); return bk; };
+FD._lmPixiFxSubmit = () => { };
+FD._lmPixiFxGroup = (_L: unknown, a: unknown) => { const g = { a: a as number, children: [] as unknown[], addChild(m: unknown) { this.children.push(m); } }; groups.push(g); return g; };
+FD._textCtx = { font: '', textAlign: 'center', textBaseline: 'middle', measureText(this: { textAlign: string; textBaseline: string }, t: string) {
+    /* 10 px per letter, ascent 8 / descent 2 around the alphabetic baseline */
+    const ln = t.length * 10, al = this.textAlign, bl = this.textBaseline;
+    return { width: ln, actualBoundingBoxLeft: al === 'center' ? ln / 2 : al === 'end' || al === 'right' ? ln : 0, actualBoundingBoxAscent: bl === 'middle' ? 5 : bl === 'top' ? 0 : 8 };
+} };
+FD.getOrCreateTextTexture = (t: string, font: string, fill: string, stroke: string, sw: number) => ({ w: t.length * 10 + 2, h: 14, slot: { x: 0, y: 0, page: 0 }, font, fill, stroke, sw });
+/* the stand-in's own text entries (premultiplied texels); h as _lmRasterText makes it (1.4 x the font size) */
+FD._lmPixiTextBeginOnce = () => true;
+FD._lmTextOk = () => true;
+FD._lmTextCached = (_key: unknown, _s: unknown, t: unknown, font: unknown, fill: unknown, stroke: unknown, sw: unknown, premul: unknown) => ({ w: String(t).length * 10 + 2, h: Math.ceil(1.4 * +/(\d+)px/.exec(String(font))![1]), slot: { x: 0, y: 0, page: 0 }, font, fill, stroke, sw, premul });
+FD._lmTextQuadAt = (e: { fill: unknown; premul?: boolean; font?: string; h: number }, x: number, y: number, hw: number, hh: number) => { quads.push([x, y, hw, hh, e.fill, e]); return true; };
+/* where the label rasterizer puts the alphabetic baseline: its own method (render-webgl-text.js) */
+const lbSrc = /\n {8}_lmLabelBase\(px\) \{[\s\S]*?\n {8}\},/.exec(R('LMexpress/engine/core/render/render-webgl-text.js'));
+FD._lmLabelBase = lbSrc ? (vm.runInNewContext('({' + lbSrc[0].slice(0, -1) + '})') as { _lmLabelBase: (...a: unknown[]) => unknown })._lmLabelBase : undefined;
+check('render-webgl-text.js: _lmLabelBase found', !!FD._lmLabelBase);
+FD._lmTextFlush = () => { FD._lmTextBatchN = 0; };
+interface FakePixiCtx2D extends ElCtxMock {
+    L: unknown;
+    lineWidth: number;
+    strokeStyle: string;
+    fillStyle: unknown;
+    globalAlpha: number;
+    shadowColor: string;
+    shadowBlur: number;
+    textAlign: string;
+    textBaseline: string;
+    font: string;
+    m: number[];
+    _close(): void;
+    beginPath(): void;
+    arc(...a: unknown[]): void;
+    closePath(): void;
+    stroke(): void;
+    moveTo(x: number, y: number): void;
+    lineTo(x: number, y: number): void;
+    setLineDash(a: number[]): void;
+    fill(): void;
+    save(): void;
+    restore(): void;
+    translate(x: number, y: number): void;
+    rotate(a: number): void;
+    createLinearGradient(x0: number, y0: number, x1: number, y1: number): { addColorStop(o: number, c: string): void };
+    fillText(t: string, x: number, y: number): void;
+}
+const Ctx = FD._lmPixiCtxClass() as unknown as new (dr: DrawRenderMock, k: number) => FakePixiCtx2D, fxL = { c: { kids: [] as unknown[], addChild(m: unknown) { this.kids.push(m); } }, tgt: { segs: [], n: 0 } };
+const cx = new Ctx(FD, 1);
+cx.L = fxL;
+const near = (a: number, b0: number, e?: number): boolean => Math.abs(a - b0) <= (e || 1e-3);
+/* a full circle stroke: one ring instance, edges half a device pixel out as buildWebGLSelectedRingData */
+cx.lineWidth = 20; cx.strokeStyle = '#ffffff'; cx.globalAlpha = 0.75;
+cx.beginPath(); cx.arc(100, 50, 90, 0, Math.PI * 2, false); cx.closePath(); cx.stroke(); cx._close();
+let rb = batches[batches.length - 1];
+check('stand-in: a full circle stroke (drawRing) is one ring instance: centre, outer r + w/2 + 0.5 px, inner ratio, colour x alpha',
+    rb.kind === 'ring' && rb.n === 1 && rb.data[0] === 100 && rb.data[1] === 50 && near(rb.data[2], 100.5) && near(rb.data[3], 80.5 / 100.5) && near(rb.data[7], 0.75));
+/* a closed rectangle: four segments, each lengthened by w/2 at both miter joints */
+cx.globalAlpha = 1; cx.lineWidth = 10; cx.strokeStyle = '#ff0000';
+cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(100, 0); cx.lineTo(100, 50); cx.lineTo(0, 50); cx.closePath(); cx.stroke(); cx._close();
+rb = batches[batches.length - 1];
+check('stand-in: a closed rectangle stroke is 4 line instances, miter joints closed (each end lengthened by w/2)',
+    rb.kind === 'line' && rb.n === 4 && near(rb.data[0], -5) && near(rb.data[2], 105) && near(rb.data[4], 1) && near(rb.data[5], 0));
+/* dashes along the whole path, as Canvas2D: [8, 6] over 30 units */
+cx.setLineDash([8, 6]); cx.lineWidth = 2;
+cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(30, 0); cx.stroke(); cx._close();
+rb = batches[batches.length - 1];
+check('stand-in: a dashed line [8, 6] of 30 units: dashes 0-8, 14-22, 28-30', rb.n === 3 && near(rb.data[0], 0) && near(rb.data[2], 8) && near(rb.data[8], 14) && near(rb.data[10], 22) && near(rb.data[16], 28) && near(rb.data[18], 30));
+cx.setLineDash([]);
+/* virus ranges: several circles in one path at alpha 0.1, filled once (their union) */
+cx.fillStyle = '#33ff33'; cx.globalAlpha = 0.1;
+cx.beginPath(); cx.moveTo(110, 0); cx.arc(0, 0, 110, 0, Math.PI * 2); cx.moveTo(150, 0); cx.arc(50, 0, 100, 0, Math.PI * 2); cx.fill(); cx._close();
+rb = batches[batches.length - 1];
+check('stand-in: a fill of several circles at alpha 0.1 is drawn once into a group at that alpha (Canvas2D fills the union), the discs at full alpha',
+    groups.length === 1 && near(groups[0].a, 0.1) && rb.kind === 'disc' && rb.n === 2 && rb.data[2] === 110 && near(rb.data[6], 1) && groups[0].children[0] === rb.mesh);
+/* ghosts: moveTo(centre) + arc, with a shadow of the same colour */
+cx.globalAlpha = 0.3; cx.fillStyle = '#ffffff'; cx.shadowColor = '#ffffff'; cx.shadowBlur = 40;
+cx.beginPath(); cx.moveTo(0, 0); cx.arc(0, 0, 200, 0, Math.PI * 2); cx.fill(); cx._close(); cx.shadowBlur = 0;
+rb = batches[batches.length - 1];
+check('stand-in: a ghost (moveTo its centre, arc, shadow) is one soft disc with that blur, alpha 0.3, no gradient',
+    rb.kind === 'sdisc' && rb.n === 1 && rb.data[2] === 200 && near(rb.data[6], 0.3) && rb.data[7] === 40 && rb.data[11] === 1 && rb.data[12] === 1);
+/* a gradient bubble as _lmDrawGradBubble draws it: alpha 1 at the top of the disc, 0 at the bottom */
+cx.globalAlpha = 0.75;
+cx.save(); cx.translate(500, 300); cx.rotate(0);
+const grad = cx.createLinearGradient(0, -90, 0, 60 - 90); grad.addColorStop(0, '#00e6ff'); grad.addColorStop(1, '#00e6ff00');
+cx.fillStyle = grad; cx.beginPath(); cx.arc(0, -60, 30, 0, Math.PI * 2, false); cx.fill(); cx.restore(); cx._close();
+rb = batches[batches.length - 1];
+const gAt = (dy: number): number => rb.data[11] + (rb.data[12] - rb.data[11]) * Math.min(1, Math.max(0, dy * rb.data[9] + rb.data[10]));
+check('stand-in: a two-stop linear gradient fill of a disc (opponent / cursor bubble, FB arrow): soft disc, alpha 1 at its top, 0.5 at its centre, 0 at its bottom',
+    rb.kind === 'sdisc' && rb.data[0] === 500 && rb.data[1] === 240 && near(gAt(-30), 1) && near(gAt(0), 0.5) && near(gAt(30), 0) && cx.m[4] === 0);
+/* text: the label raster centred, its alphabetic baseline (_lmLabelBase below its middle) moved to where
+ * Canvas2D puts the alphabetic baseline for this align and baseline */
+cx.globalAlpha = 1; cx.fillStyle = '#ffffff'; cx.font = '64px sans-serif'; cx.textAlign = 'end'; cx.textBaseline = 'top';
+cx.fillText('Viewport', 1000, 500); cx._close();
+const q = quads[quads.length - 1];
+check('stand-in: fillText (align end, baseline top) is one atlas quad left of x, its baseline below y (text metrics of its font)', q && near(q[0], 1000 - 40) && near(q[1], 500 + 8 - (FD._lmLabelBase!(64) as number)) && q[4] === '#ffffff');
+check('stand-in: its text rasters are kept with premultiplied texels (filtered as Canvas2D filters them)', q && q[5].premul === true);
+/* zoom standing still: the raster at the whole pixel size of the text on screen, its baseline on a pixel row */
+FD._lmPixi!.zoomStill = true; FD.scale = 0.984; cx.font = '100px sans-serif'; cx.textBaseline = 'top';
+cx.fillText('Abc', 0, 500); cx._close();
+const qs = quads[quads.length - 1], qk = 98.4 / 98, qrb = Math.round(qs[5].h / 2 + (FD._lmLabelBase!(98) as number)), dev = qs[1] * 0.984 + 300 - (qs[5].h / 2 - qrb) * qk;
+check('stand-in: while the zoom stands still, text is rastered at its whole pixel size (98 px for 98.4) with its baseline on a pixel row',
+    qs[5].font === '98px sans-serif' && Math.abs(dev - Math.round(dev)) < 1e-6 && Math.round(dev) === Math.round(500 * 0.984 + 300 + 8 * 0.984));
+FD._lmPixi!.zoomStill = false; FD.scale = 1; cx.font = '64px sans-serif'; cx.textBaseline = 'top';
+const miss0 = FD._lmPixi!.fxMiss as number, nq0 = quads.length;
+cx.save(); cx.rotate(0.5); cx.fillText('x', 0, 0); cx.restore();
+check('stand-in: what it cannot draw (rotated text) is counted, not drawn', FD._lmPixi!.fxMiss === miss0 + 1 && quads.length === nq0);
+check('stand-in: save / restore keep the transform and the styles', (cx.save(), cx.translate(5, 6), cx.fillStyle = '#123456', cx.restore(), cx.m[4] === 0 && cx.fillStyle === '#ffffff'));
+check('stand-in: colours with their alpha (#rrggbbaa, rgba())', JSON.stringify((FD._lmPixiRgba('#ff000080') as number[]).map((v) => Math.round(v * 100))) === '[100,0,0,50]' &&
+    JSON.stringify((FD._lmPixiRgba('rgba(0, 230, 255, 0.4)') as number[]).map((v) => Math.round(v * 100))) === '[0,90,100,40]');
+/* the land (P6): the triangles of the material / debris flushed into a mesh of its layer */
+const LD = page('?renderer=pixi', makeStorage()).dr;
+const upd: number[] = [];
+const fakeSeg = () => ({ buf: { data: new Float32Array(64), update(bn: number) { upd.push(bn); } }, ib: { data: new Uint32Array(64) }, geom: { indexCount: 0 }, mesh: { visible: false } });
+Object.assign(LD, { scale: 1, camX: 0, camY: 0, canvasWidth: 800, canvasHeight: 600 });
+LD._lmPixi = { canvas: el('canvas'), parts: [], land: true, landSegs: [[fakeSeg()], [fakeSeg()]], landN: [0, 0], landTo: 1, landU: { uniforms: { u_viewCenter: [0, 0], u_viewScale: [0, 0] }, update() { } } } as PixiStateMock;
+LD._elMapTriangleData = new Float32Array([1, 2, 1, 0, 0, 1, 3, 4, 0, 1, 0, 1, 5, 6, 0, 0, 1, 1]);
+LD._elMapTriangleWrite = 18;
+LD._lmPixiLandFlush();
+const landSegs2 = LD._lmPixi.landSegs as Array<Array<ReturnType<typeof fakeSeg>>>;
+const ls2 = landSegs2[1][0];
+check('land: a flush of the material / debris triangles copies them into the next mesh of its layer (debris), indexCount = vertices',
+    (LD._lmPixi.landN as number[])[1] === 1 && ls2.buf.data[12] === 5 && ls2.geom.indexCount === 3 && ls2.mesh.visible === true && upd[0] === 72 && (LD._lmPixi.landN as number[])[0] === 0);
+check('land: ensureLegendWorldMapMaterialWebGL / _flushLegendWorldMapTriangleBatch / _drawLegendWorldMapFoodInstances go to PixiJS when it is chosen',
+    /ensureLegendWorldMapMaterialWebGL\(\) \{\s+\/\*[^*]*\*\/\s+if \(this\._lmPixi\)\s+return this\._lmPixiLandReady\(\);/.test(land) && /if \(this\._lmPixi\)\s+return this\._lmPixiLandFlush\(\);/.test(land) &&
+    /if \(this\._lmPixi\)\s+return this\._lmPixiElFood\(instanceCount\);/.test(land));
+/* JI-1: the jelly index lists go up from where they changed (master's bufferSubData from fillFrom /
+ * strokeFrom), the vertices whole; a pack whose frame went to Canvas2D builds all lists again */
+const JD = page('?renderer=pixi', makeStorage()).dr, jup: string[] = [];
+const jbuf = (name: string, data: Float32Array | Uint32Array) => ({ data, update(n: number, o: number) { jup.push(name + ':' + n + '@' + o); } });
+const jpart = (vb: ReturnType<typeof jbuf>, ib: ReturnType<typeof jbuf>) => ({ vb, ib, geom: { indexCount: 0 }, mesh: { visible: false, shader: { resources: {} } } });
+const jfv = new Float32Array(64), jfi = new Uint32Array(64), jsv = new Float32Array(64), jsi = new Uint32Array(64);
+const JP = { jellyFill: jpart(jbuf('fv', jfv), jbuf('fi', jfi)), jellyBand: jpart(jbuf('sv', jsv), jbuf('si', jsi)), skinNone: {},
+    jellyU: { uniforms: { u_viewCenter: [0, 0], u_viewScale: [0, 0] }, update() { } } };
+const jellyU = { idx: { fillFrom: 12, fillTo: 30, strokeFrom: 6, strokeTo: 18, fillTotal: 30, strokeTotal: 18 }, viewScale: 1, draws: 4 };
+Object.assign(JD, { scale: 1, camX: 0, camY: 0, canvasWidth: 800, canvasHeight: 600, _lmSkinSrc: null,
+    glJellyVertexData: jfv, glJellyIndexData: jfi, glJellyStrokeVertexData: jsv, glJellyStrokeIndexData: jsi,
+    glJellyStride: 11, glJellyStrokeStride: 7, _glJellyVertexCount: 2, _glJellyStrokeVertexCount: 3,
+    _lmJellyU: jellyU });
+JD._lmPixiJellySubmit(JP, false);
+const ji1 = jup.join(' ');
+jup.length = 0;
+jellyU.idx = { fillFrom: 30, fillTo: 30, strokeFrom: 18, strokeTo: 18, fillTotal: 30, strokeTotal: 18 };
+JD._lmPixiJellySubmit(JP, false);
+const ji2 = jup.join(' ');
+jup.length = 0;
+JD.glJellyIndexData = new Uint32Array(128);
+jellyU.idx = { fillFrom: 0, fillTo: 40, strokeFrom: 18, strokeTo: 18, fillTotal: 40, strokeTotal: 18 };
+JD._lmPixiJellySubmit(JP, false);
+check('JI-1: jelly index lists uploaded from fillFrom / strokeFrom to fillTo / strokeTo only (Buffer.update(size, offset)), none when unchanged, a new array whole; vertices from 0',
+    ji1 === 'fv:88@0 fi:72@48 sv:84@0 si:48@24' && ji2 === 'fv:88@0 sv:84@0' && jup.join(' ') === 'fv:88@0 sv:84@0' && JP.jellyFill.ib.data === JD.glJellyIndexData &&
+    JP.jellyFill.geom.indexCount === 40 && JD._glJellyIdxCells === 4,
+    ji1 + ' | ' + ji2 + ' | ' + jup.join(' '));
+check('JI-1: a jelly pack whose labels send the frame to Canvas2D (PIXI_TODO) is not submitted: every index list is built and uploaded again next frame',
+    /var jn = this\._lmJellyPack\(cellsArray\);[\s\S]{0,500}?this\._lmGlWhy = this\.GLW\.PIXI_TODO;\s+(?:\/\*[^*]*\*\/\s+)?this\._glJellyIdxCells = 0;\s+return false;\s+\}\s+if \(jn > 0\)\s+this\._lmPixiJellySubmit\(P, ordJ\);/.test(pcells));
+/* the ordered mode (P7, render-pixi-cells.js): tried only for the reasons of the cell order */
+const OD = page('?renderer=pixi', makeStorage()).dr;
+OD.GLW = { ALPHA: 8, CONTOURS: 6, REPLAY: 9, SHADOWS: 27, COVERED: 14, COVER_TEAM: 22, COVER_LABELS: 26, MB_SHADOW: 11, MERGE: 13, CHAT_NEW: 15, OWN_LABEL: 16, CINEMATIC: 18 };
+const tries: boolean[] = [];
+const gate = (first: number): boolean => { OD.canUseWebGLScene = function (this: DrawRenderMock) { tries.push(!!this._lmPxOrd); if (this._lmPxOrd) return true; this._lmGlWhy = first; return false; }; tries.length = 0; return OD._lmPixiCanScene([]); };
+OD._lmPixiOrdOk = () => true;
+check('ordered mode: a frame kept on Canvas2D for transparency is checked again as an ordered one, and drawn so',
+    gate(8) === true && JSON.stringify(tries) === '[false,true]' && OD._lmPxOrd === true);
+check('ordered mode: also for shadows, the replay filter and the overlay marks (COVER_*, MB_SHADOW, MERGE, CHAT_NEW, OWN_LABEL, CINEMATIC)',
+    [27, 9, 14, 22, 26, 11, 13, 15, 16, 18].every((wv) => gate(wv) === true));
+check('ordered mode: not for another reason (cell contours)', gate(6) === false && JSON.stringify(tries) === '[false]' && OD._lmPxOrd === false);
+OD._lmPixiOrdOk = () => false;
+check('ordered mode: not where it cannot draw (jelly, labels not ready)', gate(8) === false && JSON.stringify(tries) === '[false]');
+const bl = new Float64Array(8), un = [0, 0, 0, 0];
+OD._lmPxBoxPut(bl, 0, un, 0, 0, 10, 10);
+OD._lmPxBoxPut(bl, 1, un, 100, 100, 110, 110);
+check('ordered mode: a body reaching a box of the run starts a new run, one between the boxes does not',
+    OD._lmPxBoxHit(bl, 2, un, 5, 5, 20, 20) && !OD._lmPxBoxHit(bl, 2, un, 50, 50, 60, 60) && !OD._lmPxBoxHit(bl, 0, un, 5, 5, 20, 20));
+const wlm = OD;
+check('ordered mode: the replay colour filter only in a replay, the CSS grayscale / sepia / hue-rotate(90deg) matrices',
+    (function (): boolean {
+        const g = vm.createContext({ window: { legendmod: { _isReplay: false }, replayGreyScale: true } }) as vm.Context & { window: { legendmod: { _isReplay: boolean }; replayGreyScale: boolean; replaySepia?: boolean } };
+        const fn = vm.runInContext('(' + String(wlm._lmPixiReplayMatrix).replace(/^_lmPixiReplayMatrix/, 'function') + ')', g) as () => number[] | null;
+        if (fn.call({}) !== null) return false;
+        g.window.legendmod._isReplay = true;
+        const m = fn.call({});
+        g.window.replayGreyScale = false; g.window.replaySepia = true;
+        const sp = fn.call({});
+        return !!(m && Math.abs(m[0] + m[1] + m[2] - 1) < 1e-9 && sp && sp[0] === 0.393 && sp[8] === 0.131);
+    })());
+check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint split, draw calls both',
+    /this\.tick\(cellMoved\);\n\s+this\.paint\(style, cellMoved\);/.test(cm) &&
+    /this\.tick = [^\n]*function \(cellMoved\) \{\n\s+this\.redrawed\+\+;\n\s+if \(cellMoved\) \{\n\s+this\.moveCell\(\);/.test(cm));
+
+/* PX-14A: _lmPixiPresent runs resetState AFTER fxClose/slotsSync and BEFORE gridDraw/render */
+{
+    const bp = adopted(), Dp = bp.D, P = Dp._lmPixi!, seq: string[] = [];
+    P.rawGl = false as unknown as Record<string, unknown>;
+    P.fx = true as unknown as PixiPartMock[];
+    P.slots = true as unknown as PixiSlotMock[];
+    P.gridGroup = true;
+    P.bridge = { sprite: { visible: false } };
+    P.renderer!.resetState = () => { seq.push('reset'); };
+    Dp._lmPixiFxClose = () => { seq.push('close'); P.rawGl = true as unknown as Record<string, unknown>; };
+    Dp._lmPixiSlotsSync = () => { seq.push('slots'); };
+    Dp._lmPxSettle = () => { seq.push('settle:' + P.rawGl); };
+    Dp._lmPixiGridDraw = () => { seq.push('grid:' + P.rawGl); };
+    Dp._lmPixiExtras = () => { };
+    P.renderer!.render = () => { seq.push('render:' + P.rawGl); };
+    Dp._lmPixiPresent();
+    check('PX-14A: _lmPixiPresent runs resetState after fxClose/slotsSync and before settle/grid/render',
+        JSON.stringify(seq) === JSON.stringify(['close', 'slots', 'reset', 'settle:false', 'grid:false', 'render:false']),
+        JSON.stringify(seq));
+}
+
+/* PX-14B: drawPixiTextPass finally clears batch flags even when _lmTextStageFlush throws */
+{
+    const tp = page('?renderer=pixi', makeStorage()), Dt = tp.dr;
+    Dt._lmPixi = { canvas: el('canvas'), parts: [], textPool: { children: [], n: 0 }, fxView: { uniforms: {} }, textSegs: [] } as unknown as PixiStateMock;
+    Dt._lmPixiTextReady = () => true;
+    Dt._lmPxRestart = () => { };
+    Dt._lmTextFrameBegin = () => { };
+    Dt._lmTextPassCells = () => { Dt._lmTextBatchN = 4; };
+    Dt._lmTextFlush = () => { };
+    Dt._lmTextStageFlush = () => { throw new Error('upload failed'); };
+    let caught = '';
+    try { Dt.drawPixiTextPass([], false); } catch (e: unknown) { caught = (e as Error).message; }
+    check('PX-14B: drawPixiTextPass clears _lmTextBatchOn/_lmTextBatchN/_lmPxOrdOn even if _lmTextStageFlush throws',
+        caught === 'upload failed' && Dt._lmTextBatchOn === false && Dt._lmTextBatchN === 0 && Dt._lmPxOrdOn === false,
+        JSON.stringify({ caught, on: Dt._lmTextBatchOn, n: Dt._lmTextBatchN, ord: Dt._lmPxOrdOn }));
+}
+
+/* PX-13B: _lmPixiDiscImg fail-then-retry same size, cache hit, resize invalidation */
+{
+    const dp = page('?renderer=pixi', makeStorage()), Dd = dp.dr;
+    let shouldFail = true, restores = 0, draws = 0;
+    const realCreate = dp.ctx.document.createElement;
+    dp.ctx.document.createElement = (tag: string) => {
+        const node = realCreate(tag);
+        if (tag === 'canvas') {
+            node.getContext = () => ({
+                save() { },
+                restore() { restores++; },
+                beginPath() { },
+                arc() { },
+                clip() { },
+                drawImage() { if (shouldFail) throw new Error('decode err'); draws++; }
+            });
+        }
+        return node;
+    };
+    const img = { naturalWidth: 64, naturalHeight: 64, src: 'https://legendmod.ml/skin.png', _lmDrawn: 1 };
+    const rFail = Dd._lmPixiDiscImg(img);
+    shouldFail = false;
+    const rRetry = Dd._lmPixiDiscImg(img) as { _lmDrawn?: number } | null;
+    const drawn1 = rRetry && rRetry._lmDrawn;
+    const rHit = Dd._lmPixiDiscImg(img);
+    img.naturalWidth = 128;
+    const rResize = Dd._lmPixiDiscImg(img) as { _lmDrawn?: number } | null;
+    check('PX-13B: _lmPixiDiscImg recovers on retry after failed drawImage, hits cache cleanly, and redraws on size change',
+        rFail === null && !!rRetry && rHit === rRetry && draws === 2 && drawn1 === 1 && rResize!._lmDrawn === 2 && restores === 3,
+        JSON.stringify({ rFail, draws, drawn1, r2: rResize && rResize._lmDrawn, restores }));
+}
+
+/* PX-13C: _lmPixiInk / _lmPixiInkOff detaches P.inkCtx cleanly after canvas swap */
+{
+    const ip = page('?renderer=pixi', makeStorage()), Di = ip.dr;
+    const mkCtx = () => {
+        let origCount = 0;
+        const c: ElCtxMock & { origCount: () => number } = {
+            globalCompositeOperation: 'source-over', filter: 'none', shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0,
+            fillRect() { origCount++; }, stroke() {}, fill() {}, strokeRect() {}, fillText() {}, strokeText() {}, drawImage() {}, putImageData() {},
+            setTransform() {}, resetTransform() {}, transform() {}, translate() {}, scale() {}, rotate() {}, save() {}, restore() {},
+            getTransform() { return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }; },
+            origCount: () => origCount
+        };
+        return c;
+    };
+    const ctxA = mkCtx(), ctxB = mkCtx();
+    const cvA = el('canvas'), cvB = el('canvas');
+    cvA.getContext = () => ctxA; cvB.getContext = () => ctxB;
+    ctxA.canvas = cvA; ctxB.canvas = cvB;
+    const P: PixiStateMock = { ink: 0, parts: [], extras: null, stage: null, canvas: el('canvas') };
+    Di.canvas = cvA;
+    Di._lmPixi = P;
+    Di._lmPixiInk(P);
+    (ctxA.fillRect as (x: number, y: number, w: number, h: number) => void)(0, 0, 10, 10);
+    Di.canvas = cvB; /* canvas swapped before drop */
+    Di.initWebGL = () => {}; Di.initGridWebGL = () => {}; Di.initOverlayCanvas = () => {}; Di.resizeCanvas = () => {};
+    Di._lmPixiDrop();
+    Di.canvas = cvA;
+    const Q: PixiStateMock = { ink: 0, canvas: el('canvas'), parts: [] };
+    Di._lmPixi = Q;
+    Di._lmPixiInk(Q);
+    (ctxA.fillRect as (x: number, y: number, w: number, h: number) => void)(0, 0, 10, 10);
+    check('PX-13C: _lmPixiInkOff(P) detaches old P.inkCtx after canvas swap so canvas A reuse attaches cleanly to Q',
+        P.ink === 1 && Q.ink === 1 && ctxA.origCount() === 2 && P.inkCtx === null,
+        JSON.stringify({ pInk: P.ink, qInk: Q.ink, orig: ctxA.origCount(), inkCtx: P.inkCtx }));
+}
+
+/* PX-13D: setLineDash rejects invalid lists & _poly terminates cleanly under singular transform and zero dashes */
+{
+    cx.setLineDash([8, 6]);
+    cx.setLineDash([-2, 4]);
+    const keepNeg = JSON.stringify((cx as unknown as { getLineDash: () => number[] }).getLineDash());
+    cx.setLineDash([NaN]);
+    const keepNan = JSON.stringify((cx as unknown as { getLineDash: () => number[] }).getLineDash());
+    cx.setLineDash([0, 0]);
+    const allZero = JSON.stringify((cx as unknown as { getLineDash: () => number[] }).getLineDash());
+    const batchBefore = batches.length, missBefore = FD._lmPixi!.fxMiss as number;
+    cx.save();
+    (cx as unknown as { scale: (x: number, y: number) => void }).scale(1, 0);
+    cx.setLineDash([8, 6]);
+    cx.lineWidth = 2;
+    cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(30, 0); cx.stroke();
+    cx.restore();
+    const afterSing = batches.length, missAfter = FD._lmPixi!.fxMiss as number;
+    const b0Zero = batches.length;
+    cx.setLineDash([0, 6]);
+    cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(18, 0); cx.stroke(); cx._close();
+    const zeroEntryN = batches.length === b0Zero ? 0 : batches[batches.length - 1].n;
+    cx.setLineDash([]);
+    check('PX-13D: setLineDash rejects negative/NaN, singular scale(1,0) avoids hang and emits no partial batch, [0,6] progresses cleanly',
+        keepNeg === '[8,6]' && keepNan === '[8,6]' && allZero === '[]' && afterSing === batchBefore && missAfter === missBefore + 1 && zeroEntryN === 0,
+        JSON.stringify({ keepNeg, keepNan, allZero, batchBefore, afterSing, missBefore, missAfter, zeroEntryN }));
+}
+
+/* PX-14D & PX-14E: drawWaves (ann) and drawBattleArea (danger + dashed safe circle) native routing + Canvas fallback */
+{
+    const wg = page('?renderer=pixi', makeStorage()), Dw = wg.dr;
+    const ovSrc = R('LMexpress/engine/core/render/render-2d-overlays.js');
+    wg.ctx.defaultSettings = { splitRangeColor: '#00e6ff', dangerAreaColor: '#ff0000', safeAreaColor: '#00ff00', darkTheme: false };
+    wg.ctx.application = wg.win.application = {};
+    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' +
+        ['drawWaves', 'drawDangerArea', 'drawSafeArea', 'drawDashedCircle', 'drawBattleArea'].map((n) => method(ovSrc, n).replace(/,\s*$/, '')).join(',\n') +
+        '});', wg.ctx);
+    const fxBatches: Array<{ kind: string; data: Float32Array; n: number; mesh: { kind: string; visible: boolean } }> = [];
+    Object.assign(Dw, {
+        scale: 1, dpr: 1, camX: 0, camY: 0, canvasWidth: 800, canvasHeight: 600, pi2: Math.PI * 2,
+        ctx: { globalAlpha: 1, strokeCalls: 0, save() {}, restore() {}, beginPath() {}, closePath() {}, rect() {}, moveTo() {}, arc() {}, clip() {}, fill() {}, stroke(this: { strokeCalls: number }) { this.strokeCalls++; }, setLineDash() {}, createRadialGradient() { return { addColorStop() {} }; } },
+        deformWorldPoint: (x: number, y: number, out: { x: number; y: number }) => { out.x = x; out.y = y; return out; },
+        _elMapScratch: { x: 0, y: 0 },
+        _lmPixi: { state: 'on', gl: { isContextLost: () => false }, ready: true, text: true, fxOk: true, ink: 0, frameN: 1, fxProg: { ann: {}, danger: {} }, canvas: { width: 800, height: 600 }, parts: [] }
+    });
+    Dw._lmPixiActive = () => true;
+    Dw._lmPixiFxBatch = (_L: unknown, kind: unknown) => { const bk = { kind: kind as string, data: new Float32Array(128), n: 0, mesh: { kind: kind as string, visible: true } }; fxBatches.push(bk); return bk; };
+    Dw._lmPixiFxSubmit = () => {};
+    Dw._lmPxAdd = () => {};
+    Dw._lmPixiRgba = (c: unknown) => (typeof c === 'string' && c.charAt(0) === '#' ? [1, 0.5, 0, 1] : c === 'rgba(0,0,0,0)' ? [0, 0, 0, 0] : null);
+    const C2 = Dw._lmPixiCtxClass() as unknown as new (dr: DrawRenderMock, k: number) => FakePixiCtx2D;
+    const ly1 = { c: {}, tgt: { segs: [], n: 0 }, ctx: new C2(Dw, 1), frame: 0, open: false };
+    ly1.ctx.L = ly1;
+    Dw._lmPixi!.fx = [null, ly1 as unknown as PixiPartMock];
+    const tNow = Date.now();
+    wg.ctx.LM.Waves = [
+        { x: 100, y: 200, time: tNow - 1000, wavelength: 1000, color: '#ff00aa', _lmTeam: 1 },
+        { x: 50, y: 60, time: tNow - 4000, wavelength: 1000, color: '#00ff00', _lmTeam: 1 } /* expired */
+    ];
+    const waveStats = { rendered: 0, expired: 0 };
+    wg.ctx.application!._lmWaveStats = waveStats;
+    Dw.drawWaves();
+    ly1.ctx._close();
+    const annB = fxBatches.find((bx) => bx.kind === 'ann');
+    const waveOk = !!(annB && annB.n === 2 && Dw.ctx!.strokeCalls === 0 && (wg.ctx.LM.Waves as unknown[]).length === 1 &&
+        waveStats.rendered === 1 && waveStats.expired === 1 && ly1.ctx.globalAlpha === 1);
+
+    /* Invalid wave color falls back cleanly to Canvas2D once and resets globalAlpha */
+    wg.ctx.LM.Waves = [{ x: 10, y: 20, time: tNow - 400, wavelength: 1000, color: 'not-a-color' }];
+    Dw.drawWaves();
+    const waveFallbackOk = Dw.ctx!.strokeCalls === 2 && Dw.ctx!.globalAlpha === 1;
+
+    /* Battle Royale: active danger + safe circle via _lmPixiBattleCtx */
+    wg.win.legendmod = wg.ctx.LM;
+    wg.ctx.LM.battleRoyale = { state: 1, x: 100, y: 200, radius: 3000, maxRadius: 7071, targetX: 120, targetY: 220, targetRadius: 1500 };
+    wg.ctx.LM.mapMinX = -7071; wg.ctx.LM.mapMinY = -7071; wg.ctx.LM.mapMaxX = 7071; wg.ctx.LM.mapMaxY = 7071;
+    const brCtx = Dw._lmPixiBattleCtx() as FakePixiCtx2D;
+    Dw.drawBattleArea(brCtx);
+    brCtx._close();
+    const danB = fxBatches.find((bx) => bx.kind === 'danger');
+    const lineB = fxBatches.find((bx) => bx.kind === 'line');
+    const brOk = !!(danB && danB.n === 1 && danB.data[0] === 0 && danB.data[1] === 0 &&
+        danB.data[2] === 7071 && danB.data[3] === 7071 && danB.data[4] === 100 && danB.data[5] === 200 && danB.data[6] === 3000 &&
+        Math.abs(danB.data[10] - 0.25) < 1e-6 && lineB && lineB.n > 10);
+    check('PX-14D/E: native waves (ann) and Battle Royale (danger + dashed safe line) emit exact batches and preserve Canvas fallback',
+        waveOk && waveFallbackOk && brOk,
+        JSON.stringify({ waveOk, waveFallbackOk, brOk, annN: annB && annB.n, danN: danB && danB.n, lineN: lineB && lineB.n, strokes: Dw.ctx!.strokeCalls }));
+}
+
+/* PX-01 / PX-FRAME-RECOVERY: outer RAF render() timing + transactional presentation + RAF liveness */
+{
+    const gt = page('?renderer=pixi', makeStorage()), Dt = gt.dr;
+    gt.ctx.drawRender = Dt;
+    const frSrc = R('LMexpress/engine/core/render/render-frame.js');
+    const ovSrc = R('LMexpress/engine/core/render/render-2d-overlays.js');
+    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' +
+        ['_lmFinishRenderTiming'].map((n) => method(frSrc, n).replace(/,\s*$/, '')).join(',\n') + ',\n' +
+        method(ovSrc, 'render').replace(/,\s*$/, '') +
+        '});', gt.ctx);
+    let nowT = 1000, rafs = 0, fails = 0;
+    const recorded: number[] = [], seq: string[] = [];
+    gt.ctx.performance = gt.win.performance = { now: () => nowT };
+    gt.win.requestAnimationFrame = () => { rafs++; return rafs; };
+    gt.ctx.requestAnimationFrame = gt.win.requestAnimationFrame;
+    gt.win.clientProfiler = gt.ctx.clientProfiler = { recordFrame: (ms: number) => { seq.push('rec:' + ms); recorded.push(ms); } };
+    gt.ctx.defaultmapsettings = { fpsLimit: 0 };
+    Dt.countFps = () => {};
+    Dt._lmPixiFail = () => { fails++; };
+    Dt._lmPixi = { state: 'ready', lost: false, canvas: el('canvas'), parts: [] };
+    Dt._lmPixiPresent = () => { nowT += 5; seq.push('present'); return true; };
+    gt.win._lmAfterFrame = () => { seq.push('after'); };
+    Dt.renderStarted = 0 as unknown as boolean; Dt.renderingDelay = 0; Dt.lastRenderingDelay = 0; Dt.renderTime = 0; Dt.counterTime = 0; Dt.fps = 60;
+    Dt.renderFrame = () => { Dt.renderStarted = nowT as unknown as boolean; nowT += 3; seq.push('frame'); };
+    Dt.render(0);
+    const seqOk = seq.join(',') === 'frame,present,rec:8,after' && Dt.lastRenderingDelay === 8 && Dt.counterTime === 1 && !Dt._lmOuterTiming;
+
+    /* Thrown renderFrame skips _lmPixiPresent() and _lmFinishRenderTiming, increments prepareErr; 3 failures invoke _lmPixiFail */
+    seq.length = 0;
+    Dt.renderFrame = () => { Dt.renderStarted = 900 as unknown as boolean; nowT += 4; throw new Error('boom'); };
+    Dt.render(0);
+    const throwOk = seq.join(',') === 'after' && Dt.counterTime === 1 && recorded.length === 1 && !Dt._lmOuterTiming && Dt._lmPixi.prepareErr === 1 && fails === 0;
+    Dt.render(0); Dt.render(0);
+    const threePrepFails = Dt._lmPixi.prepareErr === 3 && fails === 1;
+
+    /* Throwing lmPlayGate & unexpected _lmPixiPresent throw must still schedule RAF & trigger _lmPixiFail */
+    const appObj = { _lmTouchNow: 123 };
+    gt.win.application = gt.ctx.application = appObj;
+    gt.win.lmPlayGate = gt.ctx.lmPlayGate = () => { throw new Error('gate boom'); };
+    Dt.renderFrame = () => { Dt.renderStarted = nowT as unknown as boolean; seq.push('frame'); };
+    Dt._lmPixiPresent = () => { throw new Error('present boom'); };
+    const r0 = rafs;
+    Dt.render(0);
+    const livenessOk = rafs === r0 + 1 && appObj._lmTouchNow === 0 && fails === 2;
+    /* Returning false from _lmPixiPresent (discarded GPU submission) skips _lmFinishRenderTiming */
+    gt.win.lmPlayGate = gt.ctx.lmPlayGate = null;
+    const recBeforeFalse = recorded.length, cntBeforeFalse = Dt.counterTime;
+    Dt._lmPixiPresent = () => false;
+    Dt.render(0);
+    const discardedNoTiming = recorded.length === recBeforeFalse && Dt.counterTime === cntBeforeFalse && !Dt._lmOuterTiming;
+    check('PX-01 / PX-FRAME-RECOVERY: timing preserves prepare-skip, 3-prep fallback, discarded-present skip, present fail-fast & RAF liveness',
+        seqOk && throwOk && threePrepFails && livenessOk && discardedNoTiming,
+        JSON.stringify({ seqOk, throwOk, threePrepFails, livenessOk, discardedNoTiming, seq, err: Dt._lmPixi.prepareErr, fails }));
+}
+
+/* PX-11A: bridge extras reorder existing siblings, preserve/guard CSS filters, and present failure hides stale P.canvas */
+b = adopted();
+{
+    const P11a = b.D._lmPixi!;
+    class CanvasSource11a { constructor(o: Record<string, unknown>) { Object.assign(this, o); } update() {} }
+    class Texture11a { source: unknown; dead?: boolean; destroyed?: boolean; constructor(o: { source: unknown }) { this.source = o.source; } destroy() { this.dead = this.destroyed = true; } }
+    class Sprite11a { texture: unknown; parent: unknown = null; visible = true; destroyed?: boolean; constructor(t: unknown) { this.texture = t; } destroy() { this.destroyed = true; } }
+    b.pg.win.PIXI = { CanvasSource: CanvasSource11a, Texture: Texture11a, Sprite: Sprite11a };
+    const reorders: number[] = [];
+    const layer = {
+        children: [] as Array<Record<string, unknown>>,
+        getChildIndex(c: Record<string, unknown>) { return this.children.indexOf(c); },
+        addChildAt(c: Record<string, unknown>, i: number) { c.parent = this; this.children.splice(i, 0, c); return c; },
+        setChildIndex(c: Record<string, unknown>, i: number) {
+            const cur = this.children.indexOf(c);
+            if (cur >= 0) this.children.splice(cur, 1);
+            this.children.splice(i, 0, c);
+            reorders.push(i);
+        },
+        removeChild(c: Record<string, unknown>) { const idx = this.children.indexOf(c); if (idx >= 0) this.children.splice(idx, 1); c.parent = null; }
+    };
+    P11a.layers = { bridge: layer };
+    P11a.bridge = { sprite: { parent: layer, visible: false } };
+    layer.children.push(P11a.bridge.sprite);
+    let failRender = false;
+    P11a.renderer!.render = () => { if (failRender) throw new Error('boom'); };
+    b.D.canvas!.style.zIndex = '12';
+    const parent = b.pg.parent;
+    const cA = el('canvas'), cB = el('canvas'), cFilt = el('canvas');
+    cA.id = 'ovA'; cB.id = 'ovB'; cFilt.id = 'ovF';
+    [cA, cB, cFilt].forEach((cx0) => { cx0.width = 400; cx0.height = 300; cx0.style.zIndex = '12'; cx0.parentNode = parent; });
+    cFilt.style.filter = 'brightness(0.7)';
+    const setOrder = (arr: ElNode[]) => {
+        parent.children = [b.D.canvas!].concat(arr);
+        parent.children.forEach((cx0, i) => { cx0.nextElementSibling = parent.children[i + 1] || null; });
+    };
+    setOrder([cA, cB, cFilt]);
+    b.D._lmPixiPresent();
+    const sA = P11a.extras!.get(cA)!.sprite, sB = P11a.extras!.get(cB)!.sprite;
+    const firstOrder = layer.children[1] === sA && layer.children[2] === sB && !P11a.extras!.has(cFilt) && cFilt.style.filter === 'brightness(0.7)';
+    setOrder([cB, cA, cFilt]);
+    b.D._lmPixiPresent();
+    const swapOrder = layer.children[1] === sB && layer.children[2] === sA && reorders.length > 0;
+    /* External filter mutation while hidden detaches sibling instead of overwriting */
+    cA.style.filter = 'blur(4px)';
+    b.D._lmPixiPresent();
+    const extFilterOk = !P11a.extras!.has(cA) && cA.style.filter === 'blur(4px)';
+    /* Temporary context loss hides stale P.canvas & restores extras CSS, then recovers cleanly */
+    P11a.lost = true;
+    b.D._lmPixiPresent();
+    const hidOnLoss = P11a.canvas.style.display === 'none' && b.D.canvas!.style.filter === '' && cB.style.filter === '';
+    P11a.lost = false;
+    b.D._lmPixiPresent();
+    const recOnOk = P11a.canvas.style.display === '' && b.D.canvas!.style.filter === 'opacity(0)' && cB.style.filter === 'opacity(0)';
+    /* Non-loss present error fails fast and cleans up bridge */
+    failRender = true;
+    b.D._lmPixiPresent();
+    const failDropped = !b.D._lmPixi && P11a.canvas.style.display === 'none' && cB.style.filter === '';
+    check('PX-11A: bridge extras reorder siblings, protect external CSS filters, hide/restore around loss, and restore on fail-fast',
+        firstOrder && swapOrder && extFilterOk && hidOnLoss && recOnOk && failDropped,
+        JSON.stringify({ firstOrder, swapOrder, extFilterOk, hidOnLoss, recOnOk, failDropped }));
+}
+
+/* PX-11B / PX-INIT-OWNERSHIP: glOff cancels W.state==='made', pending async init settles before disposal & releases owned context */
+{
+    const pb = page('?renderer=pixi', makeStorage()), Db = pb.dr;
+    let destroyed = 0, adoptedCalled = 0, rejInit: ((e: unknown) => void) | null = null;
+    Db.canvas = pb.main;
+    Db._lmPixiAdopt = () => { adoptedCalled++; };
+    Db._lmPixiSetCanvas();
+    const Wb = Db._lmPixiWait!;
+    Wb.renderer = { render() { }, resize() { }, destroy() { destroyed++; } };
+    Wb.state = 'made';
+    pb.ctx.defaultmapsettings.webgl2Acceleration = false;
+    Db._lmPixiTick(100);
+    const madeCancelOk = !Db._lmPixiWait && Wb.state === 'off' && destroyed === 1 && adoptedCalled === 0 && !Db._lmPixiOff;
+
+    pb.ctx.defaultmapsettings.webgl2Acceleration = true;
+    Db.gl = {};
+    let candDestroyed = 0, ctxLost = 0, initStarted!: () => void;
+    const waitInit = new Promise<void>((r) => { initStarted = r; });
+    class WebGLRenderer11b { name = 'webgl'; context?: unknown; gl?: unknown; init(o: { context: unknown }) { this.context = { webGLVersion: 2 }; this.gl = o.context; return new Promise((_, r) => { rejInit = r; initStarted(); }); } destroy() { candDestroyed++; } }
+    pb.win.PIXI = { VERSION: '8.23.0', WebGLRenderer: WebGLRenderer11b };
+    pb.ctx.setTimeout = () => 99;
+    pb.ctx.clearTimeout = () => {};
+    Db._lmPixiSetCanvas();
+    const Wc = Db._lmPixiWait!;
+    Wc.canvas.getContext = () => ({
+        isContextLost: () => false,
+        getExtension: (n: string) => (n === 'WEBGL_lose_context' ? { loseContext() { ctxLost++; } } : null),
+        getContextAttributes: () => ({ antialias: true })
+    }) as unknown as ElCtxMock;
+    const pInit = Db._lmPixiStart() as Promise<unknown>;
+    asyncChecks.push(waitInit.then(() => {
+        pb.ctx.defaultmapsettings.webgl2Acceleration = false;
+        Db._lmPixiTick(200);
+        const beforeSettle = candDestroyed === 0 && ctxLost === 0 && Db._lmPixiInitFlight === Wc;
+        /* Re-enable immediately while old flight still unsettled: single-flight guard blocks second canvas/init */
+        pb.ctx.defaultmapsettings.webgl2Acceleration = true;
+        Db._lmPixiTick(210);
+        const gatedFlight = !Db._lmPixiWait;
+        pb.ctx.defaultmapsettings.webgl2Acceleration = false;
+        if (rejInit) (rejInit as (e: unknown) => void)(new Error('late reject'));
+        return pInit.then(() => ({ beforeSettle, gatedFlight }));
+    }).then(({ beforeSettle, gatedFlight }) => {
+        check('PX-11B / PX-INIT-OWNERSHIP: single-flight init serializes retry, defers destroy until settlement, and loses owned waiting ctx',
+            madeCancelOk && beforeSettle && gatedFlight && candDestroyed === 1 && ctxLost === 1 && !Db._lmPixiInitFlight && !Db._lmPixiOff && !Db._lmPixiWait,
+            JSON.stringify({ madeCancelOk, beforeSettle, gatedFlight, candDestroyed, ctxLost, flight: !!Db._lmPixiInitFlight, off: Db._lmPixiOff, wait: !!Db._lmPixiWait }));
+    }));
+}
+
+/* PX-11C: P.bigTex tracks dimensions/version/URL without touching DOM img and retires swapped textures cleanly */
+{
+    const pc = page('?renderer=pixi', makeStorage()), Dc = pc.dr;
+    const updates: unknown[] = [];
+    class ImageSource11c { style: Record<string, unknown> = {}; resource: unknown; width = 0; height = 0; dead?: boolean; constructor(o: Record<string, unknown>) { Object.assign(this, o); } update() { updates.push(this.resource); } destroy() { this.dead = true; } }
+    class Texture11c { source: ImageSource11c; destroyed?: boolean; constructor(o: { source: ImageSource11c }) { this.source = o.source; } destroy(all?: boolean) { this.destroyed = true; if (all && this.source) this.source.destroy(); } }
+    class Sprite11c { texture: Texture11c; constructor(t: Texture11c) { this.texture = t; } }
+    class TilingSprite11c { texture: Texture11c; constructor(o: { texture: Texture11c }) { this.texture = o.texture; } }
+    pc.win.PIXI = {
+        ImageSource: ImageSource11c,
+        Texture: Texture11c,
+        Sprite: Sprite11c,
+        TilingSprite: TilingSprite11c
+    };
+    const Pc: PixiStateMock = { canvas: el('canvas'), bridge: { sprite: { visible: false } }, renderer: { render() {}, resize() {} }, state: 'ready', parts: [], layers: {}, textTo: null };
+    Dc._lmPixi = Pc;
+    Dc.canvas = pc.main;
+    Dc._lmPixiActive = () => true;
+    Dc._lmPxSettle = () => {};
+    Dc._lmPixiExtras = () => {};
+    const Lyc = { sprites: [], tiles: [], spriteN: 0, tileN: 0 };
+    const im = { naturalWidth: 200, naturalHeight: 100, src: 'a.png', _lmDrawn: 0 };
+    const sp1 = Dc._lmPixiFxSprite(Lyc, im, false)!;
+    const t1 = sp1.texture;
+    im._lmDrawn = 1;
+    Lyc.spriteN = 0;
+    const sp2 = Dc._lmPixiFxSprite(Lyc, im, false)!;
+    const sameReuse = sp2.texture === t1 && updates.length === 1 && !('_lmPxTex' in im);
+    im.src = 'b.png';
+    im.naturalHeight = 200;
+    Lyc.spriteN = 0;
+    const sp3 = Dc._lmPixiFxSprite(Lyc, im, false)!;
+    const deferredBeforePresent = t1.destroyed !== true && sp3.texture !== t1;
+    Dc._lmPixiPresent();
+    const freedAfterPresent = t1.destroyed === true && t1.source.dead === true;
+    check('PX-11C: _lmPixiFxSprite tracks size/src/_lmDrawn on P.bigTex, calls source.update(), and retires swapped texture after present',
+        sameReuse && deferredBeforePresent && freedAfterPresent,
+        JSON.stringify({ sameReuse, deferredBeforePresent, freedAfterPresent }));
+    /* B15: the real typed picture owner handles partial allocations without
+     * consuming a slot or bypassing the extra residency cap. */
+    const origSprite15 = Sprite11c, origTex15 = Texture11c, origSrc15 = ImageSource11c;
+    const P15: PixiStateMock = Dc._lmPixi = { canvas: el('canvas'), parts: [], bigTex: new Map() };
+    const L15 = { sprites: [], tiles: [], spriteN: 0, tileN: 0 };
+    const failedPic15 = { width: 1024, height: 1024 };
+    class FailSprite15 { constructor() { throw Error('sprite allocation failed'); } }
+    pc.win.PIXI.Sprite = FailSprite15;
+    check('B15: failed sprite allocation retains charged texture but consumes no slot',
+        !Dc._lmPixiRemovedReserve(L15, failedPic15) && L15.spriteN === 0 &&
+        P15.bigTex!.has(failedPic15) && P15.removedTexBytes === 4 * 1024 * 1024 && P15.removedTex!.size === 1);
+    const retained15 = (P15.bigTex!.get(failedPic15) as { tex: unknown }).tex;
+    pc.win.PIXI.Sprite = origSprite15;
+    check('B15: successful retry reuses retained texture and charges only once',
+        (Dc._lmPixiRemovedReserve(L15, failedPic15) as { texture: unknown }).texture === retained15 && L15.spriteN === 1 && P15.removedTexBytes === 4 * 1024 * 1024);
+    let freedSource15 = 0;
+    class FailSrc15 extends origSrc15 { override destroy() { freedSource15++; super.destroy(); } }
+    class FailTex15 { constructor() { throw Error('texture allocation failed'); } }
+    pc.win.PIXI.ImageSource = FailSrc15;
+    pc.win.PIXI.Texture = FailTex15;
+    const nextPic15 = { width: 32, height: 32 };
+    check('B15: failed texture allocation frees source, no cache entry/slot/charge',
+        !Dc._lmPixiRemovedReserve(L15, nextPic15) && freedSource15 === 1 && !P15.bigTex!.has(nextPic15) &&
+        !P15.removedTex!.has(nextPic15) && P15.removedTexBytes === 4 * 1024 * 1024 && L15.spriteN === 1);
+    pc.win.PIXI.Texture = origTex15; pc.win.PIXI.ImageSource = origSrc15;
+    const failedGraphics15 = { virusGraphicN: 0 };
+    class FailGraphics15 { constructor() { throw Error('graphics allocation failed'); } }
+    class OkGraphics15 { }
+    pc.win.PIXI.Graphics = FailGraphics15;
+    check('B15: failed graphics constructor does not consume reservation slot',
+        !Dc._lmPixiRemovedGraphic(failedGraphics15, false) && failedGraphics15.virusGraphicN === 0);
+    pc.win.PIXI.Graphics = OkGraphics15;
+    check('B15: graphics reservation succeeds on retry',
+        !!Dc._lmPixiRemovedGraphic(failedGraphics15, false) && failedGraphics15.virusGraphicN === 1);
+    const dpr15 = Dc._lmPixi!;
+    let disposed15 = 0;
+    const program15 = { destroy() { disposed15++; } }, filter15 = { destroy() { disposed15++; throw Error('test disposal'); } };
+    dpr15.removedHue = { program: program15, filter: filter15 } as unknown as PixiStateMock['removedHue'];
+    dpr15.removedGlow = { program: { destroy() { disposed15++; } }, h: { filter: { destroy() { disposed15++; } } }, slots: [{ filter: { destroy() { disposed15++; } } }] };
+    Dc._lmPixiRemovedFiltersFree(dpr15); Dc._lmPixiRemovedFiltersFree(dpr15);
+    check('B15: failed filter disposal cannot skip other resources, repeated teardown is harmless',
+        disposed15 === 5 && dpr15.removedHue === null && dpr15.removedGlow === null);
+    /* F7: the same texture is reused within a decoded epoch. A new serial,
+     * seek epoch or fallback media clock updates exactly once. */
+    Dc._lmPixi = { canvas: el('canvas'), parts: [], bigTex: new Map() }; // independent of the preceding presentation/retirement fixture
+    const vid = { tagName: 'VIDEO', videoWidth: 320, videoHeight: 180, src: 'clip.webm' };
+    const clock = {}, rev = { clock, kind: 'decoded', stamp: 3, epoch: 1 };
+    const n0 = updates.length;
+    const a = Dc._lmPixiFxSprite(Lyc, vid, false, rev)!.texture;
+    const b0 = Dc._lmPixiFxSprite(Lyc, vid, false, rev)!.texture;
+    const c = Dc._lmPixiFxSprite(Lyc, vid, false, { ...rev, stamp: 4 })!.texture;
+    const d = Dc._lmPixiFxSprite(Lyc, vid, false, { ...rev, epoch: 2, stamp: 4 })!.texture;
+    const e = Dc._lmPixiFxSprite(Lyc, vid, false, { clock: null, kind: 'time', stamp: .5, epoch: 0 })!.texture;
+    check('PX-15B F7: video frame revision, seek epoch and fallback clock share one texture and update once per change',
+        a === b0 && b0 === c && c === d && d === e && updates.length - n0 === 3 && a.source.resource === vid && a.source.width === 320 && a.source.height === 180, JSON.stringify({ same: a === b0 && b0 === c && c === d && d === e, updates: updates.length - n0, resource: a.source.resource === vid, width: a.source.width, height: a.source.height }));
+}
+
+/* PX-12A & PX-13A: shared P.textOwner across interleaved FX layers + fillRect/strokeRect path preservation */
+{
+    const pm = page('?renderer=pixi', makeStorage()), Dm = pm.dr;
+    const flushes: Array<[string, number | undefined]> = [];
+    const Pm: PixiStateMock = { canvas: el('canvas'), parts: [], textTo: null, textOwner: null, fx: [] };
+    Dm._lmPixi = Pm;
+    Dm.scale = 1; Dm.dpr = 1; Dm.canvasWidth = 800; Dm.canvasHeight = 600; Dm.camX = 0; Dm.camY = 0;
+    Dm._lmPixiRgba = (c: unknown) => (c === '#ff0000' ? [1, 0, 0, 1] : [0, 0, 0, 1]);
+    Dm._lmTextFlush = () => { if (Pm.textTo) flushes.push([(Pm.textTo as { id: string }).id, Dm._lmTextBatchN]); };
+    Dm._lmPixiFxBatch = () => ({ data: new Float32Array(128), n: 0, mesh: { visible: false } });
+    Dm._lmPixiFxSubmit = () => {};
+    Dm._lmPxAdd = () => {};
+    interface PmCtx extends FakePixiCtx2D {
+        _p: number[];
+        _pn: number;
+        _subN: number;
+        _sub: Array<{ closed: boolean }>;
+        _b(k: string, t: number): void;
+        fillRect(x: number, y: number, w: number, h: number): void;
+        strokeRect(x: number, y: number, w: number, h: number): void;
+    }
+    const Cm = Dm._lmPixiCtxClass() as unknown as new (dr: DrawRenderMock, k: number) => PmCtx;
+    const la = { id: 'A', c: {}, tgt: { id: 'A', segs: [], n: 0 } };
+    const lb = { id: 'B', c: {}, tgt: { id: 'B', segs: [], n: 0 } };
+    const ca = new Cm(Dm, 0); ca.L = la;
+    const cb = new Cm(Dm, 1); cb.L = lb;
+    ca._b('text', 0); Dm._lmTextBatchN = 1;
+    cb._b('text', 0); Dm._lmTextBatchN = 1;
+    ca._b('text', 0); Dm._lmTextBatchN = 1;
+    ca._close(); cb._close();
+    const textOwnerInterleaveOk = JSON.stringify(flushes) === '[["A",1],["B",1],["A",1]]' && Pm.textOwner === null && Pm.textTo === null;
+
+    flushes.length = 0;
+    ca._b('text', 0); Dm._lmTextBatchN = 2;
+    cb._b('line', 1); cb._close();
+    const crossKindCloseOk = JSON.stringify(flushes) === '[["A",2]]' && Pm.textOwner === null;
+
+    /* PX-13A: fillRect / strokeRect keep open subpath intact, even when paint throws */
+    ca.beginPath(); ca.moveTo(1, 2); ca.lineTo(3, 4);
+    ca.fillStyle = '#ff0000'; ca.strokeStyle = '#ff0000';
+    ca.fillRect(10, 20, 30, 40);
+    ca.strokeRect(10, 20, 30, 40);
+    ca.lineTo(5, 6);
+    const keepPts = ca._p.slice(0, ca._pn).join(',');
+    const singleSub = ca._subN === 1 && !ca._sub[0].closed && keepPts === '1,2,3,4,5,6';
+    const origFill = ca.fill;
+    let rectCaught = false;
+    ca.fill = () => { throw new Error('paint fail'); };
+    try { ca.fillRect(9, 9, 9, 9); } catch (e: unknown) { rectCaught = (e as Error).message === 'paint fail'; }
+    ca.fill = origFill;
+    const restoreOnThrowOk = rectCaught && ca._subN === 1 && ca._pn === 6 && ca._p.slice(0, 6).join(',') === '1,2,3,4,5,6';
+    check('PX-12A & PX-13A: interleaved FX text batches flush per-owner cleanly and fillRect/strokeRect preserve open paths',
+        textOwnerInterleaveOk && crossKindCloseOk && singleSub && restoreOnThrowOk,
+        JSON.stringify({ textOwnerInterleaveOk, crossKindCloseOk, singleSub, restoreOnThrowOk, flushes, keepPts }));
+}
+
+/* PX-12B, PX-12C & PX-12E: cell scene abort rollback, single-epoch atlas begin, and shifted _lmPixiOrdText box */
+{
+    const pb2 = page('?renderer=pixi', makeStorage()), Db2 = pb2.dr;
+    let restarted = false, gridTouched = false;
+    const Pb2 = {
+        canvas: el('canvas'),
+        parts: [],
+        frameN: 5, textTo: { id: 'leftover' }, textOwner: {},
+        textPool: { children: ['partial'] },
+        slots: [{ used: true }, { used: false }],
+        cells: { visible: true }, cellsGlow: { visible: true },
+        jellyFill: { mesh: { visible: true } }, jellyBand: { mesh: { visible: true } },
+        bands: { visible: true }, mbRing: { mesh: { visible: true } },
+        layers: { grid: { mark() { gridTouched = true; } }, text: { filters: ['f'] }, bands: { filters: ['f'] } }
+    };
+    Db2._lmPxRestart = (_: unknown, pool: unknown) => { if (pool === Pb2.textPool) { restarted = true; (pool as { children: unknown[] }).children.length = 0; } };
+    Db2._lmPxOrdOn = true; Db2._lmPxOrd = true; Db2._lmPxSlots = true; Db2._lmPxFlip = true;
+    Db2._lmTextBatchOn = true; Db2._lmTextBatchN = 3; Db2._glJellyIdxCells = 9;
+    Db2._glSkinFrame = 7; Db2._lmOppBandsAt = 7;
+    Db2._lmPixiAbortCellScene(Pb2);
+    const abortOk = restarted && !gridTouched && Pb2.textPool.children.length === 0 && !Pb2.slots[0].used &&
+        !Pb2.cells.visible && !Pb2.cellsGlow.visible && !Pb2.jellyFill.mesh.visible && !Pb2.jellyBand.mesh.visible &&
+        !Pb2.bands.visible && !Pb2.mbRing.mesh.visible && !Pb2.layers.text.filters && !Pb2.layers.bands.filters &&
+        !Db2._lmPxOrdOn && !Db2._lmPxOrd && !Db2._lmPxSlots && !Db2._lmPxFlip &&
+        !Db2._lmTextBatchOn && Db2._lmTextBatchN === 0 && Pb2.textTo === null && Db2._glJellyIdxCells === 0 && Db2._lmOppBandsAt === 0;
+
+    /* PX-45 (supersedes PX-12C): _lmPixiTextBeginOnce invokes maintenance once per P.frameN even if _glSkinFrame changes */
+    let begins = 0;
+    Db2._lmPixi = Pb2 as unknown as PixiStateMock;
+    Pb2.frameN = 1;
+    (Pb2 as Record<string, unknown>).textEpochF = -1;
+    (Pb2 as Record<string, unknown>).textEpochError = null;
+    Db2._lmPixiTextReady = () => true;
+    Db2._lmTextFrameBegin = () => { begins++; };
+    Db2._lmTextStageFlush = () => {};
+    Db2._lmTextPassCells = () => {};
+    Db2._lmTextFlush = () => {};
+    Db2._lmPixiTextBeginOnce();
+    Db2._glSkinFrame = 8;
+    Db2.drawPixiTextPass([], false);
+    const sameFrameOne = begins === 1;
+    Pb2.frameN = 2;
+    Db2.drawPixiTextPass([], false);
+    const nextFrameTwo = begins === 2;
+
+    /* PX-12E: _lmPixiOrdText uses centerY + offsetY with conservative pixel pad */
+    Db2._lmTextBatchN = 1;
+    Db2.glTextAtlasData = new Float32Array([100, 100, 10, 5, 50, 0, 0, 0, 0, 0, 0]);
+    const O5 = { tb: new Float64Array(16), tn: 0, tu: [0, 0, 0, 0], px: 2 };
+    Db2._lmPixiOrdText(O5, 0);
+    const noFalseHit = !Db2._lmPxBoxHit(O5.tb, O5.tn, O5.tu, 95, 50, 105, 60);
+    const realHit = Db2._lmPxBoxHit(O5.tb, O5.tn, O5.tu, 95, 145, 105, 154);
+    check('PX-12B/C/E: abort rolls back partial cell scene cleanly, text maintenance runs once per epoch, and OrdText shifts offsetY',
+        abortOk && sameFrameOne && nextFrameTwo && noFalseHit && realHit,
+        JSON.stringify({ abortOk, sameFrameOne, nextFrameTwo, noFalseHit, realHit, box: Array.from(O5.tb.subarray(0, 4)) }));
+}
+
+/* PX-13E: preculled single-color food fast path is bit-exact against slow path across sizes */
+{
+    const pf = page('?renderer=pixi', makeStorage()), Df = pf.dr;
+    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' +
+        method(land, '_lmFoodInst').replace(/,\s*$/, '') + '});', pf.ctx);
+    let bitExact = true;
+    for (const cnt of [0, 1, 16, 1500, 10000]) {
+        const Tf = {
+            n: cnt, px: new Float64Array(cnt), py: new Float64Array(cnt),
+            pr: new Float32Array(cnt), pg: new Int32Array(cnt),
+            cols: [[0.2, 0.6, 0.9]], visibleOnly: true, bx0: -500, by0: -500, bx1: 500, by1: 500
+        };
+        for (let i = 0; i < cnt; i++) {
+            Tf.px[i] = (i % 900) - 450;
+            Tf.py[i] = ((i * 7) % 900) - 450;
+            Tf.pr[i] = 10 + (i % 5);
+        }
+        const S1 = { data: null as unknown as Float32Array }, S2 = { data: null as unknown as Float32Array };
+        const n1 = Df._lmFoodInst(Tf, S1, -500, -500, 500, 500);
+        Tf.visibleOnly = false;
+        const n2 = Df._lmFoodInst(Tf, S2, -500, -500, 500, 500);
+        if (n1 !== n2 || n1 !== cnt) { bitExact = false; break; }
+        for (let i = 0; i < n1 * 7; i++) {
+            if (S1.data[i] !== S2.data[i]) { bitExact = false; break; }
+        }
+        if (!bitExact) break;
+    }
+    check('PX-13E: preculled single-color _lmFoodInst fast path matches slow path bit-for-bit across 0..10000 pellets', bitExact);
+}
+
+/* PX-11D / PX-31 / PX-OWNED-DRAWS: _lmPixiDrop disposes owned draws once without shared-buffer cascade or external texture release, plus context recovery */
+{
+    const pd = page('?renderer=pixi', makeStorage()), Dd = pd.dr;
+    const calls: Array<[string, unknown]> = [];
+    interface ResNode {
+        destroyed: boolean;
+        destroy(arg?: unknown): void;
+        buffers?: ResNode[];
+        texture?: unknown;
+        _lmVirusAlpha?: unknown;
+        filters?: unknown[] | null;
+        mask?: unknown;
+        [k: string]: unknown;
+    }
+    function mkRes(name: string, kind: string, extra?: Record<string, unknown>): ResNode {
+        return Object.assign({
+            destroyed: false,
+            destroy(this: ResNode, arg?: unknown) {
+                if (this.destroyed && kind !== 'geometry') throw new Error('double destroy ' + name);
+                calls.push([name, arg]);
+                if (kind === 'geometry' && arg && this.buffers) this.buffers.forEach((bx) => bx.destroy());
+                if (kind !== 'geometry') this.destroyed = true;
+            }
+        }, extra || {});
+    }
+    const gGroup = mkRes('gridGroup', 'group'), gRt = mkRes('gridRT', 'tex'), brTex = mkRes('bridgeTex', 'tex'), brSp = mkRes('bridgeSp', 'node');
+    const slSrc = mkRes('slotSrc', 'tex'), slTex = { destroyed: false, destroy(a?: unknown) { calls.push(['slotTex', a]); this.destroyed = true; if (a) slSrc.destroy(); } };
+    const slSp = mkRes('slotSp', 'node', { texture: slTex }), sNone = mkRes('skinNone', 'tex');
+    const quad = mkRes('cellQuad', 'buffer'), inst = mkRes('cellBuf', 'buffer');
+    const geom = mkRes('bodyGeom', 'geometry', { buffers: [quad, inst] });
+    const arena = mkRes('arenaGeom', 'geometry', { buffers: [quad, inst] });
+    const shader = mkRes('bodyShader', 'shader'), mesh = mkRes('bodyMesh', 'mesh', { geometry: geom, shader });
+    const ordRc = mkRes('orderedRun', 'node'), textRc = mkRes('textRun', 'node'), textSh = mkRes('textSh', 'shader');
+    const ownRc = mkRes('ownTextRun', 'node'), ownSh = mkRes('ownTextShader', 'shader');
+    const fxOwnRc = mkRes('fxOwnTextRun', 'node'), fxOwnSh = mkRes('fxOwnTextShader', 'shader');
+    const scratch = { width: 512, height: 512 };
+    const fxGeom = mkRes('fxGeom', 'geometry', { buffers: [quad] }), fxIb = mkRes('fxIb', 'buffer'), fxSh = mkRes('fxShader', 'shader');
+    const fxMesh = mkRes('fxMesh', 'mesh', { geometry: fxGeom, shader: fxSh }), fxC = mkRes('fxC', 'group');
+    const foreign = mkRes('foreignTex', 'tex'), fxSp = mkRes('fxSp', 'node', { texture: foreign });
+    const virusAlpha = mkRes('virusAlpha', 'filter'), virusFill = mkRes('virusFill', 'node'), virusOutline = mkRes('virusOutline', 'node', { _lmVirusAlpha: virusAlpha, filters: [virusAlpha] });
+    fxSp.mask = virusFill;
+    const hueFilter = mkRes('removedHueFilter', 'filter'), hueProgram = mkRes('removedHueProgram', 'shader'); fxSp.filters = [hueFilter];
+    const glowH = mkRes('removedGlowH', 'filter'), glowV1 = mkRes('removedGlowV1', 'filter'), glowV2 = mkRes('removedGlowV2', 'filter'), glowProgram = mkRes('removedGlowProgram', 'shader');
+    const exCanvas = { style: { filter: 'opacity(0)' }, parentNode: null }, exTex = mkRes('extraTex', 'tex'), exSp = mkRes('extraSp', 'node');
+    const extrasMap = new Map([[exCanvas, { filterOwned: true, beforeFilter: '', sprite: exSp, tex: exTex }]]);
+    const gmMaskRt = mkRes('gmMaskRT', 'tex'), gmHRt = mkRes('gmHRT', 'tex');
+    const gmHProg = mkRes('gmHProg', 'shader'), gmFProg = mkRes('gmFProg', 'shader');
+    const gmHMesh = mkRes('gmHMesh', 'mesh', { geometry: mkRes('gmHGeom', 'geometry', { buffers: [quad] }), shader: mkRes('gmHSh', 'shader') });
+    const gmFMesh = mkRes('gmFMesh', 'mesh', { geometry: mkRes('gmFGeom', 'geometry', { buffers: [quad] }), shader: mkRes('gmFSh', 'shader') });
+    const gmMaskB = { geom: mkRes('gmBGeom', 'geometry', { buffers: [quad, inst] }), buf: inst, mesh: mkRes('gmBMesh', 'mesh') };
+    const gmMC = mkRes('gmMC', 'group'), gmHC = mkRes('gmHC', 'group');
+    const st = mkRes('stage', 'group'), ren = mkRes('renderer', 'ren');
+    Dd._lmPixi = {
+        state: 'ready', stage: st, renderer: ren as unknown as PixiRendererMock, canvas: { style: { cssText: '', filter: '', display: '' }, parentNode: null } as unknown as ElNode,
+        extras: extrasMap as unknown as PixiStateMock['extras'], bigTexRetire: null, bigTex: null, removedHue: { filter: hueFilter, program: hueProgram } as unknown as PixiStateMock['removedHue'], removedGlow: { h: { filter: glowH }, slots: [{ filter: glowV1 }, { filter: glowV2 }], program: glowProgram },
+        gridGroup: gGroup, gridRT: gRt as unknown as PixiStateMock['gridRT'], gridSprite: mkRes('gridSprite', 'node') as unknown as PixiStateMock['gridSprite'],
+        bridge: { tex: brTex, sprite: brSp as unknown as { visible: boolean; parent?: unknown; [k: string]: unknown } },
+        slots: [{ canvas: { width: 64, height: 64 }, src: slSrc, sprite: slSp }] as unknown as PixiSlotMock[], skinNone: sNone,
+        cells: mesh, cellGeom: geom, cellQuad: quad, cellBuf: inst,
+        arenas: { a: { geom: arena, buf: inst, own: false } },
+        ordSegs: [{ body: { A: { geom: arena }, shader, rc: ordRc } }],
+        textSegs: [{ shader: textSh, rc: textRc }],
+        textOwnSegs: [{ shader: ownSh, rc: ownRc, A: { geom: arena } }], videoScratch: scratch,
+        fx: [{ pools: { tri: [{ geom: fxGeom, buf: quad, ib: fxIb, mesh: fxMesh }] }, sprites: [fxSp], tiles: [], removedMasked: [fxSp], removedFiltered: [fxSp], virusGraphics: [virusFill, virusOutline], c: fxC, tgt: { ownSegs: [{ shader: fxOwnSh, rc: fxOwnRc, A: { geom: arena } }] } }] as unknown as PixiPartMock[],
+        ghostMask: { readyFrame: 3, maskRT: gmMaskRt, hRT: gmHRt, hProg: gmHProg, fProg: gmFProg, hMesh: gmHMesh, fMesh: gmFMesh, maskB: gmMaskB, maskContainer: gmMC, hContainer: gmHC, fbCanvas: { width: 64, height: 64 } },
+        pxSeq: [fxC], parts: [mesh as unknown as PixiPartMock], mbRing: { mesh: mkRes('mbMesh', 'mesh'), geom: mkRes('mbGeom', 'geometry', { buffers: [] }), buf: mkRes('mbBuf', 'buffer') },
+        grid: mkRes('gridMesh', 'mesh'), replayF: mkRes('replayF', 'tex'),
+        bandGeom: mkRes('bandGeom', 'geometry', { buffers: [quad] }), bandBuf: mkRes('bandBuf', 'buffer'), fxQuad: quad
+    };
+    Dd.initWebGL = () => {}; Dd.initGridWebGL = () => {}; Dd.initOverlayCanvas = () => {}; Dd.resizeCanvas = () => {};
+    const retired = Dd._lmPixi!;
+    Dd._lmPixiDrop();
+    const count = (n: string) => calls.filter((cx0) => cx0[0] === n).length;
+    check('PX-11D / PX-OWNED-DRAWS: _lmPixiDrop frees slots/extras/draws/ghostMask once without shared-buffer cascade or foreign texture loss',
+        Dd._lmPixi === null && !exCanvas.style.filter && count('cellQuad') === 1 && count('cellBuf') === 1 &&
+        count('bodyGeom') === 1 && count('arenaGeom') === 1 && count('bodyMesh') === 1 && count('orderedRun') === 1 &&
+        count('textRun') === 1 && count('slotTex') === 1 && count('slotSrc') === 1 && count('extraTex') === 1 &&
+        count('extraSp') === 1 && count('foreignTex') === 0 && count('gmMaskRT') === 1 && count('gmHRT') === 1 &&
+        count('gmHProg') === 1 && count('gmFProg') === 1 && gmMaskRt.destroyed && gmHRt.destroyed &&
+        calls.find((cx0) => cx0[0] === 'bodyGeom')![1] === false,
+        JSON.stringify({ quad: count('cellQuad'), buf: count('cellBuf'), foreign: count('foreignTex'), slotTex: count('slotTex') }));
+
+    check('retirement: both private text draw pools release their shaders and containers without double-freeing geometry',
+        count('ownTextRun') === 1 && count('ownTextShader') === 1 && count('fxOwnTextRun') === 1 && count('fxOwnTextShader') === 1 &&
+        count('arenaGeom') === 1 && retired.textOwnSegs === null);
+    check('retirement: all shared alpha-glow filter passes and private program destroyed once', count('removedGlowH') === 1 && count('removedGlowV1') === 1 && count('removedGlowV2') === 1 && count('removedGlowProgram') === 1 && retired.removedGlow === null);
+    check('retirement: shared hue program/filter destroyed once and sprite detached', count('removedHueFilter') === 1 && count('removedHueProgram') === 1 && fxSp.filters === null);
+    check('retirement: detached virus polygon contexts and alpha filter destroyed once', count('virusAlpha') === 1 && count('virusFill') === 1 && count('virusOutline') === 1 && virusOutline.filters === null && virusOutline._lmVirusAlpha === null && fxSp.mask === null);
+    check('retirement: private video scratch backing store and context references released',
+        scratch.width === 0 && scratch.height === 0 && retired.videoScratch === null && retired.gl === null && retired.layers === null);
+
+    /* PX-CONTEXT-RECOVERY: silent isContextLost, duplicate loss, premature/throwing restore, obsolete renderer */
+    const pr = page('?renderer=pixi', makeStorage()), Dr = pr.dr;
+    let lostFlag = false, tResets = 0, sResets = 0, throwText = false, rFails = 0;
+    const evL: Record<string, (ev?: unknown) => void> = {}, cvR = { style: {}, addEventListener(t: string, f: (ev?: unknown) => void) { evL[t] = f; } };
+    const Pr: PixiStateMock = { state: 'ready', lost: false, text: true, skins: true, parts: [], canvas: cvR as unknown as ElNode, gl: { isContextLost: () => lostFlag }, food: [{ S: { n: 0, data: null, ver: 5 }, buf: { data: null, update() { } }, geom: { instanceCount: 0 }, mesh: { visible: false } }] };
+    Dr._lmPixi = Pr;
+    Dr._lmGlGen = 10;
+    Dr._lmPixiTextReset = () => { tResets++; if (throwText) throw new Error('text reset boom'); };
+    Dr._lmPixiSkinsReset = () => { sResets++; };
+    Dr._lmPixiFail = () => { rFails++; };
+    Dr._lmPixiFrameStart = () => {};
+    Dr._lmPixiLossWatch(Pr);
+    lostFlag = true;
+    Dr._lmPixiTick(100);
+    const silentLost = Pr.lost === true && Dr._lmGlLost === true && Dr._lmGlGen === 11;
+    let prevDef = 0;
+    evL.webglcontextlost({ preventDefault() { prevDef++; } });
+    const dupLostOk = prevDef === 1 && Dr._lmGlGen === 11;
+    evL.webglcontextrestored();
+    const prematureOk = Pr.lost === true && tResets === 0 && Dr._lmGlGen === 11;
+    lostFlag = false; throwText = true;
+    evL.webglcontextrestored();
+    const throwRestoreOk = Pr.lost === true && sResets === 0 && rFails === 1;
+    throwText = false; Pr._lmTestGen = Dr._lmGlGen;
+    evL.webglcontextrestored();
+    evL.webglcontextrestored();
+    const healthyRestoreOk = Pr.lost === false && Dr._lmGlLost === false && tResets === 2 && sResets === 1 && (Pr.rawGl as unknown) === true && (Pr.food![0].S as { ver?: number }).ver === -1;
+    Dr._lmPixi = { state: 'ready', canvas: el('canvas'), parts: [] };
+    evL.webglcontextlost({ preventDefault() { prevDef++; } });
+    const staleIgnored = prevDef === 1 && Dr._lmPixi.lost !== true;
+    check('PX-CONTEXT-RECOVERY: poll loss, deduped lost events, premature/failing restore safety, and stale-renderer guard pass',
+        silentLost && dupLostOk && prematureOk && throwRestoreOk && healthyRestoreOk && staleIgnored,
+        JSON.stringify({ silentLost, dupLostOk, prematureOk, throwRestoreOk, healthyRestoreOk, staleIgnored }));
+}
+
+/* Resource lifecycle fault injection: no live server or GPU driver required. */
+{
+    const p = page('', makeStorage()), D = p.dr;
+    const c = el('canvas');
+    c.removeEventListener = (name: string, fn: (ev: unknown) => void) => { c.listeners[name] = (c.listeners[name] || []).filter((f) => f !== fn); };
+    const link = (_p?: unknown) => {};
+    const gl: Record<string, unknown> = { linkProgram: link, isContextLost: () => false, getProgramParameter: () => false, getProgramInfoLog: () => 'fixture' };
+    const P: PixiStateMock = { canvas: c, gl, state: 'ready', lost: false, parts: [] };
+    D._lmPixi = P;
+    D._lmPixiLossWatch(P); D._lmPixiLossWatch(P);
+    const oldLost = c.listeners.webglcontextlost[0];
+    check('retirement: loss watcher is registered once per renderer', c.listeners.webglcontextlost.length === 1 && c.listeners.webglcontextrestored.length === 1);
+    D._lmPixiLinkWatch(P);
+    const wrapper = gl.linkProgram as (p: unknown) => void, oldUnlink = P.unwatchLink!, oldUnwatch = P.unwatchLoss!;
+    P.unwatchLoss!(); P.unwatchLink!();
+    oldLost({ preventDefault() { throw Error('obsolete loss'); } }); wrapper({});
+    check('retirement: detach both context listeners and restore original link function, obsolete callbacks inert',
+        c.listeners.webglcontextlost.length === 0 && c.listeners.webglcontextrestored.length === 0 && gl.linkProgram === link && !P.lost && !P.linkFail);
+    D._lmPixiLossWatch(P); D._lmPixiLinkWatch(P);
+    const newUnwatch = P.unwatchLoss, newUnlink = P.unwatchLink;
+    oldUnwatch(); oldUnlink(); oldLost({ preventDefault() { throw Error('obsolete loss'); } }); wrapper({});
+    check('retirement: old disposers cannot detach a reinstalled listener or link wrapper on the same state',
+        P.unwatchLoss === newUnwatch && P.unwatchLink === newUnlink && !P.lost && !P.linkFail);
+    P.unwatchLoss!();
+    const foreign = () => {}; gl.linkProgram = foreign; P.unwatchLink!();
+    check('retirement: externally replaced link wrapper is not overwritten', gl.linkProgram === foreign);
+    let freed = 0;
+    const source = { destroyed: false, destroy() { this.destroyed = true; freed++; } };
+    const B = { canvas: c, src: source, tex: { destroy() { throw Error('fixture'); } }, sprite: { destroyed: false, destroy() { this.destroyed = true; } } };
+    D._lmPixiBridgeFree(B); D._lmPixiBridgeFree(B);
+    check('retirement: bridge cleanup releases source after texture destruction throws, once', freed === 1 && B.canvas === null && B.sprite === null && B.src === null);
+    const canvas = { width: 64, height: 64 }, slotSource = { destroyed: false, destroy() { this.destroyed = true; freed++; } };
+    const S = { canvas, src: slotSource, sprite: { texture: { destroy() { throw Error('fixture'); } }, destroyed: false, destroy() { this.destroyed = true; } }, used: true };
+    D._lmPixiSlotFree(S); D._lmPixiSlotFree(S);
+    check('retirement: slot cleanup releases source and backing store after texture failure', freed === 2 && canvas.width === 0 && canvas.height === 0 && S.canvas === null && !S.used);
+    const made: Array<{ destroyed?: boolean }> = [];
+    class TextureSource2370 { destroyed?: boolean; constructor() { made.push(this); } destroy() { this.destroyed = true; } }
+    p.win.PIXI = { TextureSource: TextureSource2370 };
+    P.renderer = { render() { }, resize() { }, texture: { getGlSource() { throw Error('allocation fixture'); } } };
+    let rejected = false; try { D._lmPixiTexArray(1, 1, 1); } catch (_e) { rejected = true; }
+    check('allocation: failed Pixi texture source creation path releases source', rejected && !!made[0].destroyed && (P.rawGl as unknown) === true);
+    (P.renderer.texture as { getGlSource: () => unknown }).getGlSource = () => ({ texture: null });
+    rejected = false; try { D._lmPixiTexArray(1, 1, 1); } catch (_e) { rejected = true; }
+    check('allocation: missing GPU handle releases created source', rejected && !!made[1].destroyed);
+}
+{
+    const Ds = vm.runInNewContext('({' + ['_lmSkinGl', '_lmGlSkinArrayMake', '_lmGlSkinRelease', '_lmSkinBankAdd'].map((n) => method(shaders, n)).join(',') + '})',
+        { lmSkinLayersNew: (n: number) => ({ max: n }), WeakMap }) as TMock & { _lmSkinBankAdd(): boolean; _lmSkinBankNo?: boolean };
+    let failure = true;
+    const destroyed: unknown[] = [], binds: unknown[] = [];
+    const gl = { TEXTURE_2D_ARRAY: 1, createTexture() { return {}; }, bindTexture(_t: unknown, x: unknown) { binds.push(x); }, texStorage3D() {}, texParameteri() { if (failure) throw Error('fixture'); },
+        deleteTexture(x: unknown) { destroyed.push(x); }, isContextLost: () => false };
+    Ds.gl = gl;
+    let rejected = false; try { Ds._lmGlSkinArrayMake(gl); } catch (_e) { rejected = true; }
+    check('allocation: first-bank failure releases raw texture and leaves ownership unpublished', rejected && destroyed.length === 1 && !Ds.glSkinArray && binds[binds.length - 1] === null);
+    failure = false; Ds._lmGlSkinArrayMake(gl); const first = Ds.glSkinArray;
+    failure = true;
+    check('allocation: second-bank failure preserves first bank and deletes failed raw texture', !Ds._lmSkinBankAdd() && Ds.glSkinArray === first && !Ds.glSkinArray2 && destroyed.length === 2 && binds[binds.length - 1] === null);
+    Ds._lmGlSkinRelease!();
+    Ds.gl = null; Ds._lmPixi = { skins: true, lost: false, gl, canvas: el('canvas'), parts: [] }; Ds._lmSkinBankNo = false;
+    const sources: Array<{ destroyed?: boolean }> = [];
+    Ds._lmPixiTexArray = () => { const src = { destroyed: false, destroy() { this.destroyed = true; } }; sources.push(src); return { src, tex: {} }; };
+    failure = false; Ds._lmGlSkinArrayMake(gl);
+    failure = true;
+    check('allocation: failed Pixi second bank releases only its new source', !Ds._lmSkinBankAdd() && !!sources[1].destroyed && !sources[0].destroyed && Ds._lmSkinSrc![1] === null);
+    let firstFreed = false;
+    Ds._lmSkinSrc = [{ destroy() { firstFreed = true; } }, { destroy() { throw Error('fixture'); } }];
+    Ds._lmGlSkinRelease!();
+    check('retirement: one failing source destructor cannot prevent releasing the other bank and maps', firstFreed && Ds._lmSkinSrc === null && Ds.glSkinArray === null && Ds.glSkinArray2 === null && Ds._glSkinLayers === null);
+}
+
+/* PX-45..49 + PX-18B + PX-34/38/40/15A/15B regression checks */
+{
+    const pb = page('?renderer=pixi', makeStorage()), Db = pb.dr;
+    vm.runInContext(
+        'var lmClockMs = function(){ return 0; }, lmTextAtlasFree = function(al, sl){ if (sl) sl.freed = true; };' +
+        'window._lmMergeDescriptors(window.drawRender, {' + [
+            method(shapes, '_lmTextCached'),
+            method(text, '_lmTextGl'),
+            method(text, '_lmTextAtlasBank'),
+            method(text, '_lmTextAtlasBankOf'),
+            method(text, '_lmTextStageFlush'),
+            method(text, '_lmTextStageQuarantine'),
+            method(text, '_lmTextRecoverStage'),
+            method(land, '_lmFoodInst')
+        ].map((s) => s.replace(/,\s*$/, '')).join(',\n') + '});',
+        pb.ctx
+    );
+
+    /* PX-46 + PX-47: premul text skips straight stage; failed store never caches zombie entry */
+    const stageArgs: boolean[] = [];
+    Db.glTextCache = new Map();
+    Db._lmTextAtlasGet = () => ({ stage: true });
+    Db._lmTextBatchOn = true;
+    Db._lmRasterText = (_t: unknown, _f: unknown, _fill: unknown, _sc: unknown, _sw: unknown, st: unknown) => { stageArgs.push(!!st); return [16, 16]; };
+    Db._lmTextStore = () => false;
+    const missPremul = Db._lmTextCached('pm', null, 'Hi', '10px sans-serif', '#fff', null, 0, true);
+    const missStraight = Db._lmTextCached('st', null, 'Hi', '10px sans-serif', '#fff', null, 0, false);
+    check('PX-46/47: premul bypasses straight stage and failed _lmTextStore publishes nothing',
+        missPremul === null && missStraight === null && stageArgs[0] === false && stageArgs[1] === true && (Db.glTextCache as Map<unknown, unknown>).size === 0,
+        JSON.stringify({ stageArgs, size: (Db.glTextCache as Map<unknown, unknown>).size }));
+
+    /* PX-48 + PX-49: transactional atlas bank + quarantine & recovery */
+    let delTex = 0;
+    const mockGl: {
+        TEXTURE1: number; TEXTURE0: number; TEXTURE_2D: number; TEXTURE_2D_ARRAY: number; READ_FRAMEBUFFER: number; COLOR_ATTACHMENT0: number;
+        RGBA: number; UNSIGNED_BYTE: number; RGBA8: number; NEAREST: number; LINEAR: number; CLAMP_TO_EDGE: number;
+        TEXTURE_MIN_FILTER: number; TEXTURE_MAG_FILTER: number; TEXTURE_WRAP_S: number; TEXTURE_WRAP_T: number;
+        UNPACK_PREMULTIPLY_ALPHA_WEBGL: number;
+        activeTexture(): void; bindTexture(): void; texStorage3D(): void;
+        texParameteri(): void; createTexture: () => { id: string }; deleteTexture: () => void;
+        isContextLost: () => boolean;
+        createFramebuffer?: () => unknown; texImage2D?: () => void;
+    } = {
+        TEXTURE1: 1, TEXTURE0: 0, TEXTURE_2D: 2, TEXTURE_2D_ARRAY: 3, READ_FRAMEBUFFER: 4, COLOR_ATTACHMENT0: 5,
+        RGBA: 6, UNSIGNED_BYTE: 7, RGBA8: 8, NEAREST: 9, LINEAR: 10, CLAMP_TO_EDGE: 11,
+        TEXTURE_MIN_FILTER: 12, TEXTURE_MAG_FILTER: 13, TEXTURE_WRAP_S: 14, TEXTURE_WRAP_T: 15,
+        UNPACK_PREMULTIPLY_ALPHA_WEBGL: 16,
+        activeTexture() {}, bindTexture() {}, texStorage3D() { throw new Error('oom'); },
+        texParameteri() {}, createTexture: () => ({ id: 't' }), deleteTexture: () => { delTex++; },
+        isContextLost: () => false
+    };
+    Db.gl = mockGl;
+    Db.glTextAtlasBanks = 4;
+    const atl: { gl: typeof mockGl; layers: number; w: number; h: number; banks: Array<Record<string, unknown>>; code: number[]; alloc: Record<string, unknown>; stage?: Record<string, unknown> } = { gl: mockGl, layers: 1, w: 2048, h: 1024, banks: [{ start: 0, n: 1, tex: {} }], code: [0], alloc: { maxPages: 4, pages: [{}], freed: 0 } };
+    const bankOk = Db._lmTextAtlasBank(atl, 2);
+    check('PX-48/49: failed bank allocation cleans candidate without mutating atlas; invalid page returns null',
+        bankOk === false && atl.layers === 1 && delTex === 1 && Db._lmTextAtlasBankOf(atl, 5) === null && Db._lmTextAtlasBankOf(atl, 0) === atl.banks[0]);
+
+    /* PX-49 stage quarantine & recover */
+    let freedSlots = 0;
+    const fakeSlot = { page: 0, x: 0, y: 0, freed: false };
+    Db._lmTextAtlas = atl;
+    Db._textCanvas = null;
+    Db._lmTextStageBad = null;
+    const px49 = { frameN: 7, textBadFrame: -1 } as unknown as PixiStateMock;
+    Db._lmPixi = px49;
+    Db.gl = null;
+    px49.text = true; px49.lost = false; px49.gl = mockGl;
+    atl.gl = mockGl;
+    atl.stage = { canvas: { width: 64, height: 64 }, tex: null, fb: null, x: 0, y: 0, rowH: 10, w: 10, n: 1, list: [{ slot: fakeSlot, x: 0, y: 0, w: 10, h: 10 }] };
+    mockGl.createFramebuffer = () => null;
+    mockGl.texImage2D = () => {};
+    let threw = false;
+    try { Db._lmTextStageFlush(); } catch (_e: unknown) { threw = true; }
+    const stageBad = Db._lmTextStageBad as { slots: Set<unknown> } | null;
+    const quarantined = threw && stageBad && stageBad.slots.has(fakeSlot) && px49.textBadFrame === 7;
+    Db._lmTextRelease = (e: unknown) => { const e0 = e as { slot: unknown }; if (e0.slot) freedSlots++; e0.slot = null; };
+    Db.glTextCache = new Map([['q', { atlas: atl, slot: fakeSlot, bytes: 64, w: 4, h: 4, frame: 1, tex: null }]]);
+    Db._lmTextBytes = 64;
+    Db._lmTextRecoverStage();
+    check('PX-49: stage flush failure quarantines slots and recovers cleanly on next frame',
+        quarantined && !Db._lmTextStageBad && Db.glTextCache.size === 0 && Db._lmTextBytes === 0 && freedSlots === 1);
+
+    /* PX-18B: deferred retire during prepare, immediate outside prepare */
+    let destroyed = 0;
+    const src1 = { destroyed: false, destroy() { destroyed++; this.destroyed = true; } };
+    const src2 = { destroyed: false, destroy() { destroyed++; this.destroyed = true; } };
+    Db._lmGlGen = 3;
+    const px18 = { frameN: 5, textOwnPreparing: true, textOwnRetire: [] as unknown[] } as unknown as PixiStateMock;
+    Db._lmPixi = px18;
+    Db._lmTextOwnFree({ pxSrc: src1, pxGen: 3, pxPinned: 5, tex: {} });
+    const deferOk = destroyed === 0 && px18.textOwnRetire!.length === 1;
+    Db._lmPixiOwnRetire(px18);
+    px18.textOwnPreparing = false;
+    Db._lmTextOwnFree({ pxSrc: src2, pxGen: 3, pxPinned: 5, tex: {} });
+    check('PX-18B: standalone Pixi sources defer retire during active prepare and destroy immediately when idle or retired',
+        deferOk && destroyed === 2 && px18.textOwnRetire!.length === 0);
+
+    /* PX-34 non-preculled G===1 food fast path */
+    const Tfood = {
+        n: 4, visibleOnly: false,
+        px: new Float64Array([0, 500, 10, 20]), py: new Float64Array([0, 0, 10, -20]),
+        pr: new Float32Array([5, 5, 6, 7]), pg: new Int32Array([0, 0, 0, 0]),
+        cols: [[0.25, 0.5, 0.75]]
+    };
+    const Sf: { ver: number; n: number; data: Float32Array | Float64Array | null } = { ver: 1, n: 0, data: null };
+    const fn = Db._lmFoodInst(Tfood, Sf, -100, -100, 100, 100);
+    check('PX-34: single-colour non-preculled food packs visible instances cleanly',
+        fn === 3 && Sf.data![0] === 0 && Sf.data![7] === 10 && Sf.data![14] === 20 && Sf.data![3] === 0.25);
+
+    /* PX-38 / PX-40: lazy circle materialization and closed continuation */
+    interface LazyCtxMock extends ElCtxMock {
+        _cur: { lazyN: number; circ: unknown; closed?: boolean; s: number; e: number };
+        _pn: number;
+        _p: Float64Array | number[];
+        _subN: number;
+        beginPath(): void;
+        arc(...a: unknown[]): void;
+        quadraticCurveTo(...a: unknown[]): void;
+        moveTo(...a: unknown[]): void;
+        lineTo(...a: unknown[]): void;
+        closePath(): void;
+    }
+    const ctx = new (Db._lmPixiCtxClass())(Db, 0) as LazyCtxMock;
+    ctx.beginPath(); ctx.arc(100, 200, 50, 0, Math.PI * 2, false);
+    const lazySet = ctx._cur && ctx._cur.lazyN > 0 && ctx._cur.circ && ctx._pn === ctx._cur.e;
+    ctx.quadraticCurveTo(120, 210, 140, 220);
+    const materializedOk = ctx._cur.lazyN === 0 && Number.isFinite(ctx._p[ctx._cur.s]);
+    ctx.beginPath(); ctx.moveTo(10, 20); ctx.lineTo(30, 20); ctx.lineTo(20, 40); ctx.closePath();
+    ctx.quadraticCurveTo(50, 60, 70, 80);
+    const resumedClosedOk = ctx._subN === 2 && !ctx._cur.closed && ctx._p[ctx._cur.s] === 10 && ctx._p[ctx._cur.s + 1] === 20;
+    check('PX-38/PX-40: lazy circles reserve indices until polygon consumers and closed curve resumes at subpath start',
+        lazySet && materializedOk && resumedClosedOk);
+
+    /* PX-15A / PX-15B source guards + runtime ink-owner gate */
+    const landSrc = R('LMexpress/engine/core/render/render-webgl-land.js');
+    const cellSrc = R('LMexpress/engine/core/render/render-webgl-cells.js');
+    check('PX-15A/15B: _lmFoodGpuOk checks ink owner for waves/BR and early raw-map video veto removed',
+        /!ink\._lmPxInk \|\| ink\._lmPxInkOwner !== P/.test(landSrc) && !/_vsUrl/.test(cellSrc));
+
+    /* PX-41..44 + PX-18C + PX-19: native video layer, ownership, purge, raw GPU put, jelly sentinel */
+    const shSrc = R('LMexpress/engine/core/render/render-webgl-shaders.js');
+    const cSrc = R('LMexpress/engine/core/render/render-webgl-cells.js');
+    vm.runInContext(
+        'var lmClockMs = function(){ return 1000; }, checkVideos = function(){ return true; }, _lmVideoSkins = { frameClock: function(u, v){ return v._clk || null; } };' +
+        'window.videoSkinPlayer = window.videoSkinPlayer || {}; window.legendmod = { gameMode: ":ffa" };' +
+        'var lmSkinLayerPick = window.lmSkinLayerPick = function(){ return 2; };' +
+        'var lmSkinLayersGrow = window.lmSkinLayersGrow = function(){};' +
+        'var lmSkinLayersNew = window.lmSkinLayersNew = function(m){ return { max: m, next: 0, used: [], owner: new Array(m).fill(null) }; };' +
+        'var lmSkinLayerTake = window.lmSkinLayerTake = function(st, l, o){ var old = st.owner[l]; st.owner[l] = o; return old; };' +
+        'var lmSkinLayerTouch = window.lmSkinLayerTouch = function(){};' +
+        'window._lmMergeDescriptors(window.drawRender, {' + [
+            method(shSrc, '_lmSkinLayerOwned'),
+            method(shSrc, '_lmSkinLayerStore'),
+            method(shSrc, '_lmSkinLayers'),
+            method(shSrc, '_lmPixiVideoCan'),
+            method(shSrc, '_lmVideoCrop'),
+            method(shSrc, '_lmPixiVideoLayer'),
+            method(shSrc, '_lmVideoJobCurrent'),
+            method(shSrc, '_lmUploadVideoJob'),
+            method(shSrc, '_lmDropSkinJob'),
+            method(shSrc, '_lmSkinPurge'),
+            method(shSrc, '_lmSkinStale')
+        ].map((s) => s.replace(/,\s*$/, '')).join(',\n') + '});',
+        pb.ctx
+    );
+    Db.gl = null;
+    Db._lmGlGen = 4;
+    Db._glSkinFrame = 10;
+    Db.glSkinArray = { id: 'arr' };
+    Db._lmSkinPut = {};
+    Db._lmPixi = { state: 'ready', lost: false, skins: true } as unknown as PixiStateMock;
+    Db._lmPixiActive = () => true;
+    Db._lmScheduleSkinUploads = () => {};
+    pb.ctx.defaultmapsettings = { videoSkins: true, jellyPhisycs: false, videoDestorted: true };
+    const vidEl = { readyState: 3, seeking: false, videoWidth: 1920, videoHeight: 1080, currentSrc: 'clip.mp4', currentTime: 1.5, _clk: { presented: true, serial: 5 } };
+    pb.ctx.window.videoSkinPlayer!['clip.mp4'] = vidEl;
+    Db._lmSkinReady = [];
+    const reqLayer1 = Db._lmPixiVideoLayer('clip.mp4', { targetNick: 'v1' }, false);
+    const reqLayer2 = Db._lmPixiVideoLayer('clip.mp4', { targetNick: 'v1' }, false);
+    const cropOut = new Float64Array(4);
+    Db._lmVideoCrop(1920, 1080, true, cropOut);
+    Db.glSkinMap = { 'clip.mp4': 2 };
+    Db.glSkinNodeMap = new WeakMap([[vidEl, 2]]);
+    Db._lmSkinLayerStore(2, vidEl, ['clip.mp4']);
+    const ownsClip = Db._lmSkinLayerOwned(2, vidEl, 'clip.mp4');
+    const ownsOther = Db._lmSkinLayerOwned(2, vidEl, 'other.mp4');
+    check('PX-41/18C: native video deduplicates queued job, computes centered cover crop, and checks allocator ownership',
+        reqLayer1 === -1 && reqLayer2 === -1 && Db._lmSkinReady.length === 1 && cropOut[0] === 420 && cropOut[2] === 1080 &&
+        ownsClip && !ownsOther && /bool video = v_skinAlpha == -2\.0;/.test(cSrc));
+    Db._lmGlGen = 5;
+    Db._lmSkinPurge(Db._lmSkinReady);
+    check('PX-43: _lmSkinPurge evicts old-generation pending video job immediately', Db._lmSkinReady.length === 0);
+
+    /* PX-15B (G1/G2 + PX-21) & PX-15B (F1) & PX-35 (ghost rect & analytic vs union mask + raster fallback) */
+    const pfx = page('?renderer=pixi', makeStorage()), Dfx = pfx.dr;
+    const fxRaw = R('LMexpress/engine/core/render/render-pixi-fx.js');
+    vm.runInContext(
+        'var _EAT_PULSE_MAGNITUDE = .08; var defaultSettings = { bordersColor: "#ff0000", borderGlowColor: "#00ff00", borderGlowSize: 15, foodSize: 5, cellShadowBlur: 100 };' +
+        'var defaultmapsettings = { cellContours: false, showCellShadows: false, multiBoxShadow: false };' +
+        'var window = window || globalThis; window.legendmod = { isLegendWorld: false, _isReplay: false };' +
+        'function lmSkinsShown() { return false; } function lmMbShadowColor(a) { return a.glow || null; } function lmBodyColorOverride() { return ""; } function lmColorInt() { return 1; }' +
+        'window._lmMergeDescriptors(window.drawRender, {' + [
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiRgba'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiCtxClass'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiInstallPath'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiInstallDraw'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiInstallAdapters'),
+            method(fxRaw, '_lmPixiInstallGhost'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmBorderStrips'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiBorderCtx'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiRemovedCtx'),
+            method(shadersSrc, '_lmPixiRemovedReserve'),
+            method(shadersSrc, '_lmPixiRemovedGraphic'),
+            method(shadersSrc, '_lmPixiRemovedVideoFrame'),
+            method(shadersSrc, '_lmPixiRemovedRawRevision'),
+            method(shadersSrc, '_lmPixiRemovedHue'),
+            method(shadersSrc, '_lmGlslAlphaBlur'),
+            method(shadersSrc, '_lmPixiRemovedGlowOwner'),
+            method(shadersSrc, '_lmPixiRemovedGlowPass'),
+            method(shadersSrc, '_lmPixiRemovedGlowFilters'),
+            method(shadersSrc, '_lmPixiPolygonShadowPlan'),
+            method(shadersSrc, '_lmPixiRemovedVirusShadowPair'),
+            method(shadersSrc, '_lmPixiPolygonShadowMark'),
+            method(shadersSrc, '_lmPixiPolygonShadowRollback'),
+            method(shadersSrc, '_lmPixiShadowSlotReserve'),
+            method(shadersSrc, '_lmPixiPolygonShadowReserve'),
+            method(shadersSrc, '_lmPixiPolygonShadowDraw'),
+            method(shadersSrc, '_lmPixiRemovedGlowReserve'),
+            method(shadersSrc, '_lmPixiRemovedSpecial'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiRemovedShadowSpec'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmRemovedPaintRadiusBound'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmRemovedShadowCost'),
+            method(shadersSrc, '_lmPixiBigTexSweep'),
+            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmGhostMaskRect'),
+            method(fxRaw, '_lmPixiGhostRaster'),
+            method(fxRaw, '_lmPixiGhostMaskQueue')
+        ].map((s) => s.replace(/,\s*$/, '')).join(',\n') + '});',
+        pfx.ctx
+    );
+    const bOut = new Float64Array(16);
+    const nBig = Dfx._lmBorderStrips(-500, -500, 500, 500, 10, bOut);
+    const nOverlap = Dfx._lmBorderStrips(0, 0, 100, 100, 50, bOut);
+    check('PX-15B G1/G2: _lmBorderStrips packs 4 non-overlapping strips or 1 collapsed rect', nBig === 4 && nOverlap === 1 && /lmRectBlurAxis/.test(shadersSrc));
+
+    Dfx.scale = 1; Dfx.camX = 0; Dfx.camY = 0;
+    Dfx.canvasWidth = 1600; Dfx.canvasHeight = 900;
+    Dfx._lmPixi = { fxOk: true, fxProg: { bglow: {} }, ink: 0, canvas: { width: 1600, height: 900 } as ElNode, frameN: 2, layers: {} } as unknown as PixiStateMock;
+    Dfx._lmPixiActive = () => true;
+    Dfx._lmPaintBodyColor = (a: { color?: unknown; _lmFadeLook?: { bodyColor?: unknown } }) => a._lmFadeLook ? a._lmFadeLook.bodyColor || a.color : a.color;
+    Dfx._lmPaintOppColor = (a: { oppColor?: unknown }) => a.oppColor || null;
+    interface RemovedLookMock {
+        node?: unknown;
+        skinSprite?: { src: unknown; slot: number };
+        skinMask?: unknown;
+        video?: unknown;
+        videoMask?: unknown;
+        bodySprite?: { src: unknown };
+        virus?: boolean;
+        glow?: { blur: number; ox: number };
+        mark?: unknown;
+        markSprite?: { src: unknown };
+        badge?: unknown;
+        badgeSprite?: { src: unknown };
+        skinPrepared?: boolean;
+        special?: Map<string, { img: unknown }>;
+        skinGlow?: { sp: { src: unknown } };
+        virusFill?: unknown;
+        virusStroke?: { _lmVirusAlpha: { options: Record<string, unknown> } };
+        polygonShadow?: { shape: unknown };
+        polygonFillShadow?: { shape: unknown };
+        [k: string]: unknown;
+    }
+    interface RemovedLayerCtxMock {
+        id: string;
+        L: { spriteN: number; virusGraphicN: number; virusGraphics: unknown[]; [k: string]: unknown };
+        _removedLooks: Map<unknown, RemovedLookMock>;
+        _removedShadow: { blur: number; ox: number } | null;
+        _lmRemovedDone(): void;
+    }
+    const removedLayerCtx = { id: 'under' } as RemovedLayerCtxMock;
+    const gate16 = Dfx._lmPixiIdentityCtx!, ctx16: { m: number[]; globalCompositeOperation: string; filter: string; _clip?: boolean } = { m: [1, 0, 0, 1, 0, 0], globalCompositeOperation: 'source-over', filter: 'none' };
+    Dfx._lmPixiCtxFor = () => ctx16;
+    check('B16 typed identity gate: unchanged identity source-over context admitted', gate16.call(Dfx, 3) === ctx16);
+    ctx16.m[4] = 1;
+    const transform16 = gate16.call(Dfx, 3) === null; ctx16.m[4] = 0; ctx16._clip = true;
+    const clip16 = gate16.call(Dfx, 3) === null; ctx16._clip = false; ctx16.filter = 'blur(1px)';
+    const filter16 = gate16.call(Dfx, 3) === null; ctx16.filter = 'none'; ctx16.globalCompositeOperation = 'multiply';
+    const composite16 = gate16.call(Dfx, 3) === null; ctx16.globalCompositeOperation = 'source-over'; Dfx._lmPixi!.ink = 1;
+    const ink16 = gate16.call(Dfx, 3) === null; Dfx._lmPixi!.ink = 0;
+    check('B16 typed identity gate: transform, clip, filter, composite and prior ink reject', transform16 && clip16 && filter16 && composite16 && ink16);
+    Dfx._lmPixiIdentityCtx = (k: unknown) => k === 1 ? { _dash: [], lineCap: 'butt', shadowOffsetX: 0, shadowOffsetY: 0 } : k === 3 ? removedLayerCtx : null;
+    Dfx._lmPixiRgba = (c: unknown) => (typeof c === 'string' && c.startsWith('#')) ? [1, 0, 0, 1] : null;
+    const bCtxOk = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
+    vm.runInContext('defaultSettings.borderGlowSize = 50;', pfx.ctx);
+    const bCtxWide = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
+    vm.runInContext('defaultSettings.borderGlowSize = 40;', pfx.ctx);
+    const bCtxMax = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
+    vm.runInContext('defaultSettings.borderGlowSize = 15;', pfx.ctx);
+    check('PX-15B: theme maximum 40px border is native, imported wide border retains fallback', bCtxWide === null && !!bCtxMax);
+    pfx.ctx.window.legendmod!.isLegendWorld = true;
+    Dfx.isLegendWorldMapDeformationVisible = () => true;
+    const bCtxDeform = Dfx._lmPixiBorderCtx(-5000, -5000, 5000, 5000, '#ff0000', 20);
+    pfx.ctx.window.legendmod!.isLegendWorld = false;
+    const removed = (more?: Record<string, unknown>) => Object.assign({ removed: true, x: 1, y: 2, size: 20, targetSize: 20, nick: '', color: '#ff0000' }, more);
+    const route = (...cells: unknown[]) => !!Dfx._lmPixiRemovedCtx(cells);
+    check('PX-15B G1/F2: border defers deformed EL; ordinary larger fades and shrink-to-zero are eligible',
+        !!bCtxOk && bCtxDeform === null && route(removed()) &&
+        route(removed({ size: 90, targetSize: 0, targetNick: 'Enemy' })) &&
+        route(removed({ targetSize: 60 })) && !route(removed({ isVirus: true, isFood: true })));
+    check('PX-15B: removed fade preflight uses captured body colour and rejects an invalid visible member',
+        !route(removed(), removed({ _lmFadeLook: { bodyColor: 'transparent' } })) &&
+        route(removed(), removed({ invisible: true, isVirus: true })) &&
+        route(removed({ isPlayerCellMulti: true })) && !route(removed({ size: 129 })) &&
+        !route(removed({ startSize: 129 })) && !route(removed({ targetSize: NaN })) && !route(removed({ targetX: Infinity })));
+    vm.runInContext('lmSkinsShown = function () { return true; };', pfx.ctx);
+    check('PX-15B F2: skins on accepts only guaranteed tiny unnamed fades, including food/ejects and zero target',
+        route(removed({ isFood: true, targetSize: 0 }), removed({ isEjected: true })) &&
+        !route(removed({ size: 39 })) && !route(removed({ startSize: 60 })) &&
+        !route(removed({ targetSize: 60 })) && !route(removed({ targetNick: 'Enemy' })) &&
+        !route(removed({ nick: 'Old' })) && !route(removed({ isPlayerCell: true })));
+    vm.runInContext('lmSkinsShown = function () { return false; }; defaultmapsettings.teammatesInd = true; window.teammatenicks = ["Mate"]; window._lmTeammateNickSet = new Set(window.teammatenicks);', pfx.ctx);
+    // The full page fixture now loads the actual typed overlay owner. Exercise
+    // the absent-helper branch explicitly rather than depending on a missing file.
+    const realMarker16 = Dfx._lmTeammatesIndImage;
+    Dfx._lmTeammatesIndImage = undefined;
+    check('PX-15B F2: named enemies eligible, missing marker helper rejects mixed list',
+        route(removed({ size: 80, targetNick: 'Enemy' })) && !route(removed(), removed({ size: 80, targetNick: 'Mate' })));
+    Dfx._lmTeammatesIndImage = realMarker16;
+    vm.runInContext('defaultmapsettings.teammatesInd = false; defaultmapsettings.showCellShadows = true; defaultmapsettings.multiBoxShadow = true;', pfx.ctx);
+    check('PX-15B F2: enabled shadows do not disqualify food/ejects with no shadow draw',
+        route(removed({ isFood: true }), removed({ isEjected: true })) &&
+        !route(removed({ isFood: true }), removed()) && route(removed({ isFood: true, size: 70 })));
+    vm.runInContext('defaultmapsettings.showCellShadows = false; defaultmapsettings.multiBoxShadow = false;', pfx.ctx);
+    Dfx._lmPixi!.canvas.width = 3200;
+    check('PX-15B F2: projected radius limit includes physical DPR',
+        route(removed({ size: 64 })) && !route(removed({ size: 65 })));
+    Dfx._lmPixi!.canvas.width = 1600;
+
+    /* F3 resource admission: the real preflight and resource budget, mocked sprite allocation. */
+    removedLayerCtx.L = { spriteN: 7 } as RemovedLayerCtxMock['L'];
+    removedLayerCtx._lmRemovedDone = function () { if (this._removedLooks) this._removedLooks.clear(); this._removedShadow = null; };
+    interface SkinMock { width: number; height: number; _lmCircle?: boolean; tainted?: boolean; [k: string]: unknown }
+    const skinA: SkinMock = { width: 512, height: 512, _lmCircle: true }, skinB: SkinMock = { width: 512, height: 512, _lmCircle: true }, raw: SkinMock = { width: 512, height: 512 };
+    let cached: SkinMock | null = skinA, failSrc: unknown = null, lookups = 0;
+    pfx.ctx.window.application = { customSkinsCache: {}, getCachedSkin: function () { lookups++; return cached; } };
+    vm.runInContext('function lmWorldSkinKey(cell,key){return key;} lmSkinsShown=function(){return true;}; defaultmapsettings.customSkins=true;', pfx.ctx);
+    Dfx._lmPixi!.bigTex = new Map();
+    Dfx._lmPixiFxSprite = (ly: unknown, src: unknown) => {
+        if (src === failSrc) return null;
+        const t = { src, slot: (ly as { spriteN: number }).spriteN++ };
+        Dfx._lmPixi!.bigTex!.set(src, { at: 0, tex: { destroy() {} } }); return t as unknown as NonNullable<ReturnType<DrawRenderMock['_lmPixiFxSprite']>>;
+    };
+    Dfx._lmMkClean = (img: unknown) => !(img as SkinMock).tainted;
+    Dfx.cellsColored = {};
+    Dfx.preDrawCellsColors = (color: unknown) => { const c0 = String(color); Dfx.cellsColored![c0] = { width: 256, height: 256, color: c0 }; };
+    const named = (more?: Record<string, unknown>) => removed(Object.assign({ size: 90, targetNick: 'Enemy', lmPaintNormalSkinKey() { return 'static'; } }, more));
+    const a3 = named();
+    check('PX-15B F3: cached circle skin planned once, sprite reserved without painting',
+        route(a3) && lookups === 1 && removedLayerCtx._removedLooks.get(a3)!.node === skinA &&
+        removedLayerCtx._removedLooks.get(a3)!.skinSprite!.src === skinA && removedLayerCtx.L.spriteN === 8);
+    cached = raw;
+    const beforeRaw = removedLayerCtx.L.spriteN;
+    const origGraphic = Dfx._lmPixiRemovedGraphic;
+    Dfx._lmPixiRemovedGraphic = () => null;
+    check('PX-15B F7: raw skin mask allocation failure leaves no plan or consumed sprite slots',
+        !route(named()) && removedLayerCtx._removedLooks.size === 0 && removedLayerCtx.L.spriteN === beforeRaw);
+    const rawMask = { id: 'mask' };
+    Dfx._lmPixiRemovedGraphic = () => rawMask;
+    const rawCell = named();
+    check('PX-15B F7: raw image reserves its exact texture and native clipping mask',
+        route(rawCell) && removedLayerCtx._removedLooks.get(rawCell)!.skinMask === rawMask &&
+        removedLayerCtx._removedLooks.get(rawCell)!.skinSprite!.src === raw);
+    Dfx._lmPixiRemovedGraphic = origGraphic;
+    cached = skinA;
+    vm.runInContext('defaultmapsettings.videoSkins=true;', pfx.ctx);
+    cached = null;
+    check('PX-15B F7: pending video and unsupported visible members reject before allocation',
+        !route(named({ lmPaintNormalSkinKey() { return 'clip.mp4'; } })) && !route(named(), removed({ isVirus: true, isFood: true })));
+    const readyVid = { tagName: 'VIDEO', videoWidth: 320, videoHeight: 180, readyState: 2, currentTime: 1, seeking: false };
+    pfx.ctx.window.videoSkinPlayer = { 'clip.mp4': readyVid };
+    Dfx._lmPixiRemovedGraphic = () => rawMask;
+    const vc = named({ lmPaintNormalSkinKey() { return 'clip.mp4'; } });
+    check('PX-15B F7: ready video reserves original element, not a playback or canvas copy',
+        route(vc) && removedLayerCtx._removedLooks.get(vc)!.video === readyVid &&
+        removedLayerCtx._removedLooks.get(vc)!.videoMask === rawMask);
+    readyVid.seeking = true;
+    check('PX-15B F7: seeking video remains on legacy route', !route(vc));
+    readyVid.seeking = false;
+    Dfx._lmPixiRemovedGraphic = origGraphic;
+    delete pfx.ctx.window.videoSkinPlayer;
+    vm.runInContext('defaultmapsettings.videoSkins=false;', pfx.ctx);
+    cached = skinB; failSrc = skinB;
+    const beforeFail = removedLayerCtx.L.spriteN;
+    check('PX-15B F3: resource allocation failure rolls reservation slots and lookups back',
+        !route(named()) && removedLayerCtx._removedLooks.size === 0 && removedLayerCtx.L.spriteN === beforeFail);
+    failSrc = null; cached = null;
+    const noSkin = named();
+    check('PX-15B F3: pending skin lookup is retained once, ordinary body is not hidden',
+        route(noSkin) && removedLayerCtx._removedLooks.get(noSkin)!.skinPrepared && removedLayerCtx._removedLooks.get(noSkin)!.node === null);
+    vm.runInContext('lmSkinsShown=function(){return false;}; defaultmapsettings.showCellShadows=false;', pfx.ctx);
+    const big = named({ size: 400 });
+    check('PX-15B F3: enlarged body uses original colour raster; invalid projected size stays legacy',
+        route(big) && removedLayerCtx._removedLooks.get(big)!.bodySprite!.src === Dfx.cellsColored[big.color] && !route(named({ size: 8193 })));
+    vm.runInContext('defaultmapsettings.showCellShadows=true; defaultSettings.cellShadowColor="#123456"; defaultSettings.cellShadowBlur=20; defaultSettings.cellShadowOffsetX=13; defaultSettings.cellShadowOffsetY=-7;', pfx.ctx);
+    check('PX-15B F3: default cell shadows admitted and bounded',
+        route(named()) && removedLayerCtx._removedShadow!.blur === 20 && removedLayerCtx._removedShadow!.ox === 13 && route(big) && !route(named({ size: 513 })));
+    vm.runInContext('defaultSettings.cellShadowBlur=100;', pfx.ctx);
+    check('PX-15B F10: wide shadows admit stable geometry and reject tiny/shrinking endpoints', route(named({ size: 95, startSize: 95, targetSize: 95 })) && !route(named({ size: 95, targetSize: 0 })) && !route(named({ size: 12 })));
+    check('PX-15B F10: expanded shadow coverage budget rejects a dense list', !route(...Array.from({ length: 20 }, () => named({ size: 200, startSize: 200, targetSize: 200 }))));
+    vm.runInContext('defaultmapsettings.showCellShadows=false; defaultmapsettings.cellContours=true;', pfx.ctx);
+    const beforeContour = removedLayerCtx.L.spriteN;
+    check('PX-15B F4: large contour remains analytical and does not reserve a body bitmap',
+        route(big) && removedLayerCtx.L.spriteN === beforeContour && !route(named({ size: 503 })));
+    Dfx.scale = .04;
+    check('PX-15B F4: subpixel contour width remains legacy', !route(named()));
+    Dfx.scale = 1;
+    vm.runInContext('defaultmapsettings.cellContours=false; defaultmapsettings.multiBoxShadow=true;', pfx.ctx);
+    check('PX-15B F4/F9: own and unit death fades route; glow without any image needs no filter',
+        route(named({ isPlayerCell: true, _deathSlowMo: true }), named({ isPlayerCellMulti: true, spectator: 2 })) &&
+        route(named({ isPlayerCell: true, glow: '#ffffff' })) && !route(named({ _lmOwnProxy: {} })));
+    cached = skinA;
+    vm.runInContext('lmSkinsShown=function(){return true;};', pfx.ctx);
+    const noFilter9 = Dfx._lmPixiRemovedGlowFilters;
+    Dfx._lmPixiRemovedGlowFilters = () => null;
+    const beforeFilter9 = removedLayerCtx.L.spriteN;
+    check('PX-15B F9: real glowing skin without filter capability rejects before ink and rolls back',
+        !route(named({ isPlayerCell: true, glow: '#ffffff' })) && removedLayerCtx.L.spriteN === beforeFilter9);
+    Dfx._lmPixiRemovedGlowFilters = noFilter9;
+    cached = null;
+    vm.runInContext('lmSkinsShown=function(){return false;};', pfx.ctx);
+    vm.runInContext('defaultmapsettings.multiBoxShadow=false; defaultmapsettings.showCellShadows=true; defaultSettings.cellShadowBlur=20;', pfx.ctx);
+    check('PX-15B F4: opponent band shadow bound includes the extra radius',
+        route(named({ size: 118, oppColor: '#ff0000' })) && !route(named({ size: 503, oppColor: '#ff0000' })) &&
+        !route(named({ oppColor: 'invalid-color' })));
+    vm.runInContext('defaultmapsettings.showCellShadows=false;', pfx.ctx);
+    /* F5: image reservation is atomic with skins and the rest of the removed list. */
+    const badge = { width: 128, height: 128 }, marker: SkinMock = { width: 90, height: 50 }, mate = named({ targetNick: 'Mate' });
+    Dfx.indicator = marker; Dfx._lmTeammatesIndImage = () => marker;
+    vm.runInContext('defaultmapsettings.teammatesInd=true;', pfx.ctx);
+    const beforeMark = removedLayerCtx.L.spriteN;
+    check('PX-15B F5: teammate mark has its own prepared image and sprite',
+        route(mate) && removedLayerCtx._removedLooks.get(mate)!.mark === marker &&
+        removedLayerCtx._removedLooks.get(mate)!.markSprite!.src === marker && removedLayerCtx.L.spriteN === beforeMark + 1);
+    marker.tainted = true;
+    const beforeTaint = removedLayerCtx.L.spriteN;
+    check('PX-15B F5: tainted mark rejects the entire list before drawing',
+        !route(named(), mate) && removedLayerCtx._removedLooks.size === 0 && removedLayerCtx.L.spriteN === beforeTaint);
+    marker.tainted = false;
+    vm.runInContext('lmSkinsShown=function(){return true;}; defaultmapsettings.FBTracking=true;', pfx.ctx);
+    cached = skinA;
+    let badges = 0; mate.lmFbBadge = () => { badges++; return badge; };
+    check('PX-15B F5: skin, badge and mark reserve distinct ordered sprites and one badge lookup',
+        route(mate) && badges === 1 && removedLayerCtx._removedLooks.get(mate)!.badgeSprite!.src === badge &&
+        new Set(['skinSprite', 'badgeSprite', 'markSprite'].map(k => (removedLayerCtx._removedLooks.get(mate)![k] as { slot: number }).slot)).size === 3);
+    failSrc = badge;
+    const beforeBadgeFail = removedLayerCtx.L.spriteN;
+    check('PX-15B F5: failed badge allocation rolls back earlier skin sprite slots',
+        !route(mate) && removedLayerCtx._removedLooks.size === 0 && removedLayerCtx.L.spriteN === beforeBadgeFail);
+    failSrc = null; cached = null;
+    const priorBadges = badges;
+    check('PX-15B F5: missing skin does not resolve a badge or hide teammate mark',
+        route(mate) && badges === priorBadges && removedLayerCtx._removedLooks.get(mate)!.badge === null &&
+        removedLayerCtx._removedLooks.get(mate)!.markSprite!.src === marker);
+    vm.runInContext('lmSkinsShown=function(){return false;}; defaultmapsettings.FBTracking=false; defaultmapsettings.teammatesInd=false;', pfx.ctx);
+    /* F6: admission, shared polygon reservation, shadow/label gates and failure rollback. */
+    vm.runInContext('defaultmapsettings.jellyPhisycs=false; defaultmapsettings.virusSpikes=false; defaultmapsettings.virusGlow=false; defaultmapsettings.virColors=false; defaultmapsettings.showMass=false; defaultSettings.virusColor="#33ff33"; defaultSettings.virusStrokeColor="#2ca52c"; defaultSettings.virusStrokeSize=11; defaultSettings.virusSpikesSize=6; defaultSettings.virusSpikesRatio=.46; defaultSettings.virusGlowColor="#abcdef"; defaultSettings.virusGlowSize=14; defaultSettings.virMassScale=3;', pfx.ctx);
+    const vir = (more?: Record<string, unknown>) => removed(Object.assign({ isVirus: true, size: 95, startSize: 95, targetSize: 95, lmVirusSpikePath() {} }, more));
+    const v6 = vir();
+    check('PX-15B F6: circle virus admitted independently of ordinary cell body colour',
+        route(v6) && removedLayerCtx._removedLooks.get(v6)!.virus && route(vir({ color: 'transparent' })));
+    vm.runInContext('defaultmapsettings.showCellShadows=true; defaultSettings.cellShadowBlur=15; defaultmapsettings.virusGlow=true;', pfx.ctx);
+    check('PX-15B F6: glow overrides the circular stroke shadow but keeps inherited offsets',
+        route(v6) && removedLayerCtx._removedLooks.get(v6)!.glow!.blur === 14 &&
+        removedLayerCtx._removedLooks.get(v6)!.glow!.ox === 13 && removedLayerCtx._removedShadow!.blur === 15);
+    vm.runInContext('defaultmapsettings.showCellShadows=false; defaultmapsettings.virusGlow=false; defaultmapsettings.showMass=true;', pfx.ctx);
+    pfx.ctx.ogario = { viewScale: 1 };
+    Dfx._lmPixiTextBeginOnce = () => true;
+    const label = { width: 100, height: 40 }, withLabel = vir({ massCanvas: { txtCanvas: label }, virMassSize: 26, drawMass() {} });
+    check('PX-15B F6: existing clean virus mass source may use the atlas; missing source stays legacy',
+        route(withLabel) && !route(v6) && !route(vir({ massCanvas: { txtCanvas: label }, virMassSize: 500, drawMass() {} })));
+    Dfx._lmPixiTextBeginOnce = () => false;
+    check('PX-15B F6: unavailable text atlas rejects before reservation', !route(withLabel));
+    Dfx._lmPixiTextBeginOnce = () => true;
+    vm.runInContext('defaultmapsettings.showMass=false; defaultmapsettings.jellyPhisycs=true; defaultmapsettings.virusSpikes=true;', pfx.ctx);
+    const savedPixi = pfx.ctx.window.PIXI!;
+    let filterFail = false, filtersMade = 0, filtersDestroyed = 0;
+    pfx.ctx.window.PIXI = { Graphics: class {}, AlphaFilter: class { options: unknown; constructor(o: unknown) { this.options = o; filtersMade++; } destroy() { filtersDestroyed++; } },
+        Rectangle: class { constructor() { if (filterFail) throw Error('test rectangle failure'); } } };
+    const ly6 = removedLayerCtx.L; ly6.virusGraphicN = 0; ly6.virusGraphics = [];
+    filterFail = true;
+    check('PX-15B F6: partial polygon-filter allocation rolls back slots and disposes the filter',
+        !route(v6) && ly6.virusGraphicN === 0 && removedLayerCtx._removedLooks.size === 0 && filtersDestroyed === 1);
+    filterFail = false;
+    check('PX-15B F6: polygon body and stroke reserve different objects with multisampled union coverage',
+        route(v6) && ly6.virusGraphicN === 2 && removedLayerCtx._removedLooks.get(v6)!.virusFill !== removedLayerCtx._removedLooks.get(v6)!.virusStroke &&
+        removedLayerCtx._removedLooks.get(v6)!.virusStroke!._lmVirusAlpha.options.antialias === 'on');
+    const allocated = ly6.virusGraphics.length; ly6.virusGraphicN = 0;
+    check('PX-15B F6: polygon objects are reused, unsafe inverted spikes and excess filter area reject',
+        route(v6) && ly6.virusGraphics.length === allocated && !route(vir({ targetSize: 0 })) &&
+        !route(...Array.from({ length: 64 }, () => vir({ size: 200, startSize: 200, targetSize: 200 }))));
+    vm.runInContext('defaultmapsettings.virusGlow=true;', pfx.ctx);
+    check('PX-15B F6: polygon glow rejects when PIXI Filter API is unavailable', !route(v6));
+    pfx.ctx.window.PIXI = savedPixi;
+    /* F11 & F12: static spike stroke shadow/glow + jelly fill & outline shadows. */
+    {
+        let f11Fail = false;
+        const makeGraphics = () => ({ destroyed: false, clear() { return this; }, moveTo() { return this; }, lineTo() { return this; }, closePath() { return this; }, fill() { return this; }, stroke() { return this; } });
+        pfx.ctx.window.PIXI = {
+            defaultFilterVert: 'fixture',
+            Graphics: class { constructor() { if (f11Fail) throw Error('graphics fail'); Object.assign(this, makeGraphics()); } },
+            AlphaFilter: class { options: unknown; constructor(o: unknown) { this.options = o; } destroy() {} },
+            Rectangle: class { x: number; y: number; width: number; height: number; constructor(x: number, y: number, w: number, h: number) { this.x = x; this.y = y; this.width = w; this.height = h; } },
+            GlProgram: class { o: unknown; constructor(o: unknown) { this.o = o; } destroy() {} },
+            UniformGroup: class { uniforms: Record<string, unknown>; constructor(spec: Record<string, { value: unknown }>) { this.uniforms = Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, v.value])); } update() {} },
+            Filter: class { constructor(o: Record<string, unknown>) { Object.assign(this, o); } destroy() {} }
+        };
+        const lyPoly = removedLayerCtx.L;
+        lyPoly.virusGraphicN = 0; lyPoly.virusGraphics = [];
+        Dfx._lmPixi!.removedGlow = null;
+        vm.runInContext('defaultmapsettings.jellyPhisycs=false; defaultmapsettings.virusSpikes=true; defaultmapsettings.virusGlow=true; defaultmapsettings.showCellShadows=false; defaultSettings.virusGlowSize=14;', pfx.ctx);
+        const f11a = vir();
+        const ok11 = route(f11a) && !!removedLayerCtx._removedLooks.get(f11a)!.polygonShadow && !removedLayerCtx._removedLooks.get(f11a)!.polygonFillShadow;
+        vm.runInContext('defaultSettings.virusGlowSize=40; defaultmapsettings.showCellShadows=true; defaultSettings.cellShadowBlur=15;', pfx.ctx);
+        const f11b = vir({ size: 20 });
+        const smallBlur40Reject = !route(f11b);
+        vm.runInContext('defaultmapsettings.jellyPhisycs=true; defaultmapsettings.virusGlow=false; defaultmapsettings.showCellShadows=true; defaultSettings.cellShadowBlur=15;', pfx.ctx);
+        const f12a = vir();
+        const look12 = route(f12a) && removedLayerCtx._removedLooks.get(f12a);
+        const ok12 = !!(look12 && look12.polygonFillShadow && look12.polygonShadow && look12.polygonFillShadow.shape !== look12.polygonShadow.shape);
+        const before12 = lyPoly.virusGraphicN;
+        const mark12 = Dfx._lmPixiPolygonShadowMark(Dfx._lmPixi);
+        f11Fail = true;
+        const rb12 = !route(vir(), vir()) && lyPoly.virusGraphicN === before12 && Dfx._lmPixiPolygonShadowMark(Dfx._lmPixi) === mark12;
+        f11Fail = false;
+        vm.runInContext('defaultmapsettings.showMass=true; defaultmapsettings.showCellShadows=true;', pfx.ctx);
+        const massLabelFallback = !route(vir({ massCanvas: { txtCanvas: label }, virMassSize: 26, drawMass() {} }));
+        vm.runInContext('defaultmapsettings.showMass=false; defaultmapsettings.showCellShadows=false; defaultmapsettings.virusGlow=false; defaultmapsettings.jellyPhisycs=false; defaultmapsettings.virusSpikes=false;', pfx.ctx);
+        Dfx._lmPixi!.removedGlow = null;
+        pfx.ctx.window.PIXI = savedPixi;
+        check('PX-15B F11/F12: static spike & jelly fill/outline shadows admit, roll back, and keep shadowed virus mass fallback',
+            ok11 && smallBlur40Reject && ok12 && rb12 && massLabelFallback);
+    }
+    /* F8: read-only selected assets, bounded picture/filter resources, no ink. */
+    vm.runInContext('lmSkinsShown=function(){return true;}; defaultmapsettings.customSkins=true; defaultmapsettings.showMass=false; var SpecialEffectPlayers={Enemy:"Hat"};', pfx.ctx);
+    cached = null;
+    const icon8: SkinMock = { width: 64, height: 64 }, fx8 = named({ drawSpecialSkin(st: { filter?: unknown }, r: number, visit: (...a: unknown[]) => void) { visit('hat', icon8, r, r, st.filter); } });
+    check('PX-15B F8: selected icon reserved with ordinary skin plan', route(fx8) && removedLayerCtx._removedLooks.get(fx8)!.special!.get('hat')!.img === icon8);
+    const at8 = removedLayerCtx.L.spriteN;
+    const unsupported = named({ drawSpecialSkin(_st: unknown, r: number, visit: (...a: unknown[]) => void) { visit('hat', icon8, r, r, 'none'); visit(null, null, 0, 0, 'none'); } });
+    check('PX-15B F8: late unsupported effect rolls back all sprite reservations',
+        !route(fx8, unsupported) && removedLayerCtx._removedLooks.size === 0 && removedLayerCtx.L.spriteN === at8);
+    icon8.tainted = true;
+    check('PX-15B F8: tainted selected icon cannot enter native pass', !route(fx8));
+    delete icon8.tainted;
+    const X8 = pfx.ctx.window.PIXI!;
+    let made8 = 0, freed8 = 0, fail8 = true;
+    pfx.ctx.window.PIXI = { defaultFilterVert: 'fixture', GlProgram: class { constructor() { made8++; } destroy() { freed8++; } },
+        UniformGroup: class { uniforms: Record<string, unknown>; constructor(spec: Record<string, { value: unknown }>) { this.uniforms = Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, v.value])); } update() {} },
+        Filter: class { constructor() { if (fail8) throw Error('allocation failure'); } } };
+    check('PX-15B F8: failed hue filter construction releases private program', !Dfx._lmPixiRemovedHue('hue-rotate(-0.25turn)') && made8 === 1 && freed8 === 1);
+    fail8 = false;
+    const h8 = Dfx._lmPixiRemovedHue('hue-rotate(-0.25turn)');
+    check('PX-15B F8: shared filter cannot mutate an already prepared frame', h8 && Dfx._lmPixiRemovedHue('hue-rotate(-0.25turn)') === h8 &&
+        !Dfx._lmPixiRemovedHue('hue-rotate(-0.5turn)') && made8 === 2);
+    Dfx._lmPixi!.frameN!++;
+    const oldR8 = Array.from(Dfx._lmPixi!.removedHue!.uniforms.uniforms.uHueR);
+    check('PX-15B F8: new frame changes hue on same program/filter', Dfx._lmPixiRemovedHue('hue-rotate(-0.5turn)') === h8 &&
+        JSON.stringify(oldR8) !== JSON.stringify(Array.from(Dfx._lmPixi!.removedHue!.uniforms.uniforms.uHueR)) && made8 === 2);
+    pfx.ctx.window.PIXI = X8;
+    vm.runInContext('SpecialEffectPlayers={}; defaultmapsettings.multiBoxShadow=true; lmSkinsShown=function(){return true;};', pfx.ctx);
+    cached = skinA;
+    let glowProgramN = 0, glowDestroyed = 0, glowFilterN = 0, glowFail = true;
+    pfx.ctx.window.PIXI = { defaultFilterVert: 'fixture',
+        GlProgram: class { constructor() { glowProgramN++; } destroy() { glowDestroyed++; } },
+        UniformGroup: class { uniforms: Record<string, unknown>; constructor(spec: Record<string, { value: unknown }>) { this.uniforms = Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, v.value])); } update() {} },
+        Filter: class { constructor(o: Record<string, unknown>) { if (glowFail) throw Error('allocation failure'); Object.assign(this, o); glowFilterN++; } } };
+    const rgba = [.1, .3, 1, .7];
+    check('PX-15B F9: failed alpha-glow construction releases private program',
+        !Dfx._lmPixiRemovedGlowFilters(rgba, 1) && glowProgramN === 1 && glowDestroyed === 1);
+    glowFail = false;
+    const glow1 = Dfx._lmPixiRemovedGlowFilters(rgba, 1);
+    const glow2 = Dfx._lmPixiRemovedGlowFilters([1, .2, 0, 1], 1);
+    check('PX-15B F9: one horizontal filter, independent vertical colours, half physical resolution',
+        glow1 && glow2 && glow1[0] === glow2[0] && glow1[1] !== glow2[1] && glow1[0].resolution === .5 &&
+        glow1[0].padding === 64 && glow1[1].padding === 0 && glow1[0].clipToViewport === false &&
+        Dfx._lmPixiRemovedGlowFilters(rgba, 1) === glow1 && glowProgramN === 2 && glowFilterN === 3);
+    check('PX-15B F9: same-frame DPR changes reject; six colour slots bounded',
+        !Dfx._lmPixiRemovedGlowFilters(rgba, 2) && [1, 2, 3, 4].every(n => Dfx._lmPixiRemovedGlowFilters([n / 10, 0, 0, 1], 1)) &&
+        !Dfx._lmPixiRemovedGlowFilters([.9, .9, .9, 1], 1));
+    Dfx._lmPixi!.frameN!++;
+    const reusedGlow = Dfx._lmPixiRemovedGlowFilters([0, 1, 0, 1], 2);
+    check('PX-15B F9: new frame safely reuses colour slots and rescales padding',
+        reusedGlow === glow1 && reusedGlow![0].resolution === 1 && reusedGlow![0].padding === 32 &&
+        reusedGlow![1].resolution === 1 && glowProgramN === 2 && glowFilterN === 7);
+    Dfx._lmPixi!.frameN!++;
+    const own9 = named({ isPlayerCell: true, glow: '#ffffff' });
+    const before9 = removedLayerCtx.L.spriteN;
+    const eligible9 = route(own9), plan9 = removedLayerCtx._removedLooks.get(own9)!;
+    check('PX-15B F9: glow reserves one extra sprite with the same original texture source',
+        eligible9 && plan9.skinGlow && plan9.skinGlow.sp.src === plan9.skinSprite!.src && plan9.skinGlow.sp !== plan9.skinSprite &&
+        removedLayerCtx.L.spriteN === before9 + 2);
+    const after9 = removedLayerCtx.L.spriteN;
+    check('PX-15B F9: excess filtered coverage rolls back the whole removed list',
+        !route(...Array.from({ length: 9 }, () => named({ isPlayerCell: true, glow: '#ffffff' }))) &&
+        removedLayerCtx.L.spriteN === after9 && removedLayerCtx._removedLooks.size === 0);
+    const bu9 = { pixels: 4 * 1024 * 1024 - 1 };
+    check('PX-15B F9: image glow and prior hue/polygon coverage share the same budget',
+        !Dfx._lmPixiRemovedGlowReserve(removedLayerCtx.L, skinA, 40, 40, rgba, bu9, 1) && bu9.pixels === 4 * 1024 * 1024 - 1);
+    pfx.ctx.window.PIXI = X8;
+    vm.runInContext('defaultmapsettings.multiBoxShadow=false; SpecialEffectPlayers={}; lmSkinsShown=function(){return false;};', pfx.ctx);
+    const budgetP = Dfx._lmPixi!;
+    budgetP.bigTex = new Map(); budgetP.removedTex = new Map(); budgetP.removedTexBytes = 0;
+    const fourMB = () => ({ width: 1024, height: 1024 });
+    const owned = Array.from({ length: 8 }, fourMB);
+    const budgetLy = { spriteN: 0 };
+    check('PX-15B F3: 32 MiB extra texture budget reuses existing sources, rejects ninth',
+        owned.every(src => Dfx._lmPixiRemovedReserve(budgetLy, src)) && budgetP.removedTexBytes === 32 * 1024 * 1024 &&
+        Dfx._lmPixiRemovedReserve(budgetLy, owned[0]) && !Dfx._lmPixiRemovedReserve(budgetLy, fourMB()));
+    Dfx._glSkinFrame = 200;
+    Dfx._lmPixiBigTexSweep(budgetP);
+    check('PX-15B F3: shared sweep retires budget records and permits new source',
+        budgetP.removedTex.size === 0 && budgetP.removedTexBytes === 0 && !!Dfx._lmPixiRemovedReserve(budgetLy, fourMB()));
+
+    /* LP helpers runtime validation: _lmBorderShadow fail-before-emit, _lmRemovedBody, _lmGhostFill disjoint vs overlap */
+    const emitted: Array<{ kind: string; [k: string]: unknown }> = [];
+    Dfx._lmPixiFxBatch = (_ly: unknown, kind: string) => { const b = { kind, n: 0, data: new Float32Array(256), key: 0, mesh: { visible: false }, u: null, shadowU: kind === 'bglow' ? { uniforms: { u_border: new Float32Array(4), u_shadow: new Float32Array(4), u_len0: new Float32Array(4), u_len1: new Float32Array(4), u_seg0: new Float32Array(4), u_seg1: new Float32Array(4), u_seg2: new Float32Array(4), u_seg3: new Float32Array(4), u_seg4: new Float32Array(4), u_seg5: new Float32Array(4), u_seg6: new Float32Array(4), u_seg7: new Float32Array(4) }, update() {} } : null }; emitted.push(b); return b; };
+    Dfx._lmPixiFxSubmit = () => {};
+    Dfx._lmPxAdd = () => {};
+    let maskQueueCalls = 0;
+    Dfx._lmPixiGhostMaskQueue = () => { maskQueueCalls++; return true; };
+    const lp = new (Dfx._lmPixiCtxClass())(Dfx, 3) as ElCtxMock & { L: unknown; lineWidth: number; strokeStyle: string; shadowColor: string; shadowBlur: number; lineCap: string; fillStyle: string; globalAlpha: number; _lmBorderShadow(...a: unknown[]): boolean; _lmRemovedBody(...a: unknown[]): boolean; _lmGhostFill(...a: unknown[]): boolean; beginPath(): void; arc(...a: unknown[]): void; moveTo(...a: unknown[]): void; _close(): void };
+    lp.L = { name: 'under', c: {}, pools: {}, used: {}, tgt: { n: 0, segs: [] } };
+    lp.lineWidth = 20; lp.strokeStyle = '#ff0000'; lp.shadowColor = '#00ff00'; lp.shadowBlur = 15;
+    lp.lineCap = 'round';
+    const bsRound = lp._lmBorderShadow(-5000, -5000, 5000, 5000);
+    lp.lineCap = 'butt';
+    lp.beginPath(); lp.arc(0, 0, 5000, 0, Math.PI * 2, false);
+    const bsCircle = lp._lmBorderShadow(-5000, -5000, 5000, 5000);
+    const remFbFalse = lp._lmRemovedBody(10, 20, 15, '#ff0000', true);
+    lp.shadowBlur = 0;
+    const remBodyOk = lp._lmRemovedBody(10, 20, 15, '#ff0000', false);
+    lp.fillStyle = '#ffffff'; lp.shadowColor = '#ffffff'; lp.shadowBlur = 40; lp.globalAlpha = 0.3;
+    lp.beginPath();
+    lp.moveTo(-1000, 0); lp.arc(-1000, 0, 50, 0, Math.PI * 2, false);
+    lp.moveTo(1000, 0); lp.arc(1000, 0, 50, 0, Math.PI * 2, false);
+    lp._lmGhostFill();
+    lp._close();
+    const disjointMaskN = maskQueueCalls;
+    lp.beginPath();
+    lp.moveTo(0, 0); lp.arc(0, 0, 50, 0, Math.PI * 2, false);
+    lp.moveTo(20, 0); lp.arc(20, 0, 50, 0, Math.PI * 2, false);
+    lp._lmGhostFill();
+    lp._close();
+    const overlapMaskN = maskQueueCalls;
+    Dfx._lmPixiGhostMaskQueue = () => false;
+    const priorBatches = emitted.length;
+    const rejected = lp._lmGhostFill();
+    check('PX-35: rejected mask returns false before emitting another body', rejected === false && emitted.length === priorBatches);
+    check('PX-15B/35 LP: _lmBorderShadow, _lmRemovedBody, and _lmGhostFill enforce gates and route analytic vs union mask',
+        bsRound === false && bsCircle === true && remFbFalse === false && remBodyOk === true &&
+        disjointMaskN === 0 && overlapMaskN === 1 && emitted.some((b) => b.kind === 'disc') && emitted.some((b) => b.kind === 'sdisc'));
+
+    const gOut = new Float64Array(4);
+    const r1 = Dfx._lmGhostMaskRect([{ circ: [0, 0, 50, 1] }], 1, 40, gOut) && JSON.stringify(Array.from(gOut)) === '[640,256,320,384]';
+    Dfx._lmPixi!.canvas = { width: 3200, height: 1800 } as ElNode;
+    const r2 = Dfx._lmGhostMaskRect([{ circ: [0, 0, 50, 1] }], 1, 40, gOut) && JSON.stringify(Array.from(gOut)) === '[1408,704,384,384]';
+    Dfx._lmPixi!.canvas = { width: 1600, height: 900 } as ElNode;
+    const r3 = Dfx._lmGhostMaskRect([{ circ: [-850, 0, 20, 1] }], 1, 40, gOut) && JSON.stringify(Array.from(gOut)) === '[-128,320,192,256]';
+    const r4 = Dfx._lmGhostMaskRect([{ circ: [3000, 0, 50, 1] }], 1, 40, gOut) === false;
+    const beforeInvalid16 = Array.from(gOut).join(',');
+    check('B16 ghost geometry rejects invalid radius, coordinates, blur and fractional count without writing output',
+        !Dfx._lmGhostMaskRect([{ circ: [0, 0, -1, 1] }], 1, 40, gOut) &&
+        !Dfx._lmGhostMaskRect([{ circ: [NaN, 0, 50, 1] }], 1, 40, gOut) &&
+        !Dfx._lmGhostMaskRect([{ circ: [0, 0, 50, 1] }], 1, NaN, gOut) &&
+        !Dfx._lmGhostMaskRect([{ circ: [0, 0, 50, 1] }], .5, 40, gOut) &&
+        Array.from(gOut).join(',') === beforeInvalid16);
+    check('PX-35: _lmGhostMaskRect matches DPR1/DPR2/offscreen-shadow/invisible physical bounds', r1 && r2 && r3 && r4,
+        JSON.stringify({ r1, r2, r3, r4, last: Array.from(gOut) }));
+}
+
+/* PX-PRESENT-LOSS (C96): discarded Pixi present clears GPU + cell ownership and rejects known loss when GPU prepared */
+{
+    const bp = adopted(), Dp = bp.D, P = Dp._lmPixi!;
+    let fails = 0, ctxLostFlag = false;
+    P.gl = { isContextLost: () => ctxLostFlag };
+    P.bridge = { sprite: { visible: false } };
+    P.cells = { visible: true };
+    P.renderer!.render = () => {};
+    Dp._lmPixiExtras = () => {};
+    Dp._lmPxSettle = () => {};
+    Dp._lmPixiOwnRetire = () => {};
+    const origFail = Dp._lmPixiFail;
+    Dp._lmPixiFail = function (e: unknown) { fails++; return origFail.call(this, e); };
+    const mkGpuCell = (idx: number, z: number) => ({ _webglRendered: true as boolean | undefined, _webglCellIdx: idx as number | undefined, _webglZ: z as number | undefined });
+    const resetPrepared = () => {
+        const c0 = mkGpuCell(0, 0.5), c1 = mkGpuCell(1, 0.4);
+        bp.pg.win.legendmod = { cells: [c0, c1] };
+        Dp._lmFrameGL = true;
+        Dp._gpuSceneActive = true;
+        Dp._lmRingGlDone = true;
+        Dp._foregroundCtx = { id: 'fg' };
+        Dp._lmPxOrd = true;
+        Dp._lmPxSlots = true;
+        Dp._glJellyIdxCells = 2;
+        P.cells!.visible = true;
+        return [c0, c1];
+    };
+    const cleared = (cs: Array<ReturnType<typeof mkGpuCell>>) => !Dp._lmFrameGL && !Dp._gpuSceneActive && !Dp._lmRingGlDone && !Dp._foregroundCtx &&
+        !Dp._lmPxOrd && !Dp._lmPxSlots && Dp._glJellyIdxCells === 0 && (!P.cells || !P.cells.visible) &&
+        cs.every((c) => !c._webglRendered && c._webglCellIdx === undefined && c._webglZ === undefined);
+
+    /* 1) Already-reported P.lost with prepared GPU bodies returns false, keeps 5s restore owner, clears ownership */
+    const csKnown = resetPrepared();
+    P.lost = true; ctxLostFlag = true;
+    const g0 = (Dp._lmGlGen as number) || 0, f0 = P.frames || 0;
+    const knownLossRes = Dp._lmPixiPresent();
+    const knownLossOk = knownLossRes === false && Dp._lmPixi === P && fails === 0 && (P.frames || 0) === f0 && cleared(csKnown);
+
+    /* 2) Already-lost Canvas fallback frame (preparedGPU false) still returns true */
+    Dp._lmFrameGL = false;
+    const canvasFallbackOk = Dp._lmPixiPresent() === true;
+
+    /* 3) Context lost mid-present during renderer.render rejects submission, increments gen, preserves P, clears ownership */
+    P.lost = false; ctxLostFlag = false;
+    const csMid = resetPrepared();
+    P.renderer!.render = () => { ctxLostFlag = true; };
+    const midLossRes = Dp._lmPixiPresent();
+    const midLossOk = midLossRes === false && Dp._lmPixi === P && P.lost && ((Dp._lmGlGen as number) || 0) === g0 + 1 && fails === 0 && cleared(csMid);
+
+    /* 4) Non-loss present throw invokes _lmPixiFail, rejects submission, and clears ownership */
+    P.lost = false; ctxLostFlag = false;
+    const csThrow = resetPrepared();
+    P.renderer!.render = () => { throw new Error('present submit boom'); };
+    const throwRes = Dp._lmPixiPresent();
+    const throwOk = throwRes === false && fails === 1 && Dp._lmPixi === null && cleared(csThrow);
+
+    check('PX-PRESENT-LOSS: _lmPixiPresent discards prepared GPU/cell ownership on known loss, mid-present loss, and throw while preserving Canvas fallback',
+        knownLossOk && canvasFallbackOk && midLossOk && throwOk,
+        JSON.stringify({ knownLossOk, canvasFallbackOk, midLossOk, throwOk }));
+}
+
+/* PX-LABEL-ATOMIC (C97/C98/C99): thrown or required-null labels abort Pixi text pass while preserving legacy best effort and mass budget deferrals */
+{
+    const ast = sourceAstMod, ts = ast.loadCompiler();
+    const dueSrc = ast.functionSource(ts, ast.sourceAst(ts, R('LMexpress/engine/core/app/app-helpers.js'), 'app-helpers.js'), 'lmMassTexDue');
+    const pt = page('?renderer=pixi', makeStorage()), Dt = pt.dr;
+    vm.runInContext(
+        dueSrc + '\n' +
+        'var defaultSettings = { namesColor: "#ffffff", massColor: "#ffffff", namesStrokeColor: "#000000", massStrokeColor: "#000000", namesFontFamily: "Ubuntu", massFontFamily: "Ubuntu", massScale: 3 };' +
+        'var defaultmapsettings = { noNames: false, showMass: false, namesStroke: false, massStroke: false, autoHideNames: false, autoHideMass: false, hideMyName: false, hideMyMass: false, hideEnemiesMass: false, hideTeammatesNames: false, hideOwnSkin: false, shortMass: false, virMassShots: false };' +
+        'var application = { setAutoHideCellInfo: function () { return false; }, isTeamPlayer: function () { return false; } };' +
+        'var legendmod5 = { mergeTimer: false };' +
+        'function lmLabelFamily(f) { return f || "Ubuntu"; }' +
+        'window._lmMergeDescriptors(window.drawRender, {' + [
+            method(pcells, '_lmPixiOrdPass'),
+            method(text, '_lmTextPassCells'),
+            method(text, '_lmLabelBase'),
+            method(text, 'drawWebGLCellText'),
+            method(text, '_lmMassTexture')
+        ].map((s) => s.replace(/,\s*$/, '')).join(',\n') + '});',
+        pt.ctx
+    );
+
+    /* 1) _lmTextPassCells + _lmPixiOrdPass atomicity on exception */
+    const mkCells = () => [{ _webglRendered: true, _webglZ: 0.5, id: 1 }, { _webglRendered: true, _webglZ: 0.4, id: 2 }, { _webglRendered: true, _webglZ: 0.3, id: 3 }];
+    Dt._lmLabelsOnFg = () => false;
+    Dt._glSkinFrame = 0;
+    Dt._lmGlMarks = () => {};
+    Dt._lmPixiOrdBegin = () => ({ fl: 0 });
+    Dt._lmPixiOrdAdd = () => {};
+    Dt._lmPixiOrdText = () => {};
+    Dt._lmPixiOrdFlush = () => {};
+    const tried: number[] = [];
+    Dt.drawWebGLCellText = (c: unknown) => { const c0 = c as { id: number }; tried.push(c0.id); if (c0.id === 2) throw new Error('glyph fail'); };
+    Dt.gl = null; Dt._lmPixi = { textSegs: [] } as unknown as PixiStateMock; Dt._lmPixiTextMiss = false;
+    Dt._lmTextPassCells(mkCells());
+    const pixiOrdAbort = Dt._lmPixiTextMiss === true && tried.join() === '1,2';
+    tried.length = 0; Dt._lmPixiTextMiss = false;
+    Dt._lmPixiOrdPass(mkCells());
+    const pixiOrderedMiss = Dt._lmPixiTextMiss === true && tried.join() === '1,2,3';
+    tried.length = 0; Dt.gl = {}; Dt._lmPixi = null; Dt._lmPixiTextMiss = false;
+    Dt._lmTextPassCells(mkCells());
+    const legacyBestEffort = Dt._lmPixiTextMiss === false && tried.join() === '1,2,3';
+
+    /* 2) drawWebGLCellText sets _lmPixiTextMiss when required nickname entry is null in Pixi */
+    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + method(text, 'drawWebGLCellText').replace(/,\s*$/, '') + '});', pt.ctx);
+    Dt._lmTextOk = () => true;
+    Dt.scale = 1;
+    Dt._lmNickFont = () => '700 20px Ubuntu';
+    Dt.getOrCreateTextTexture = () => null;
+    let quadCalls = 0;
+    Dt.drawWebGLTextQuad = () => { quadCalls++; };
+    const nickCell = { x: 0, y: 0, size: 80, targetNick: 'RequiredNick', _webglRendered: true, _webglZ: 0.5 };
+    Dt.gl = null; Dt._lmPixi = { frameN: 1 } as unknown as PixiStateMock; Dt._lmPixiTextMiss = false;
+    Dt.drawWebGLCellText(nickCell);
+    const pixiNickNullMiss = Dt._lmPixiTextMiss === true && quadCalls === 0;
+    Dt.gl = {}; Dt._lmPixi = null; Dt._lmPixiTextMiss = false;
+    Dt.drawWebGLCellText(nickCell);
+    const legacyNickNullOk = Dt._lmPixiTextMiss === false && quadCalls === 0;
+
+    /* 3) _lmMassTexture distinguishes intentional budget deferral from scheduled raster failure */
+    let massResults = true;
+    for (const isPixi of [false, true]) {
+        for (const kind of ['deferred', 'new raster failure', 'cached raster failure']) {
+            let calls = 0;
+            const c = {}, entry = { tex: {}, txt: '80', style: 'old', due: 0, frame: 1, bytes: 32 };
+            const Mt: { _lmMassTexture: (...a: unknown[]) => unknown; _lmPixiTextMiss: boolean; _lmMassDeferred: number; [k: string]: unknown } = Object.assign({ _lmMassTexture: Dt._lmMassTexture as (...a: unknown[]) => unknown }, {
+                gl: isPixi ? null : {}, _lmPixi: isPixi ? {} : null, _lmPixiTextMiss: false,
+                _lmTextOk: () => true,
+                _lmMassTex: new Map(kind === 'cached raster failure' ? [[c, entry]] : []),
+                _lmMassSpent: kind === 'deferred' ? 3 : 0, _lmMassForced: kind === 'deferred' ? 6 : 0,
+                _lmTextFrame: 2, _lmMassDeferred: 0,
+                _lmRasterText() { calls++; return null; }, _lmTextAdopt: () => {}
+            });
+            const r = Mt._lmMassTexture(c, '81', '100px sans-serif', '#fff', '#000', 0);
+            const deferred = kind === 'deferred', cached = kind === 'cached raster failure';
+            if (!(calls === (deferred ? 0 : 1) && Mt._lmPixiTextMiss === (isPixi && !deferred) &&
+                r === (cached && !isPixi ? entry : null) && (!deferred || Mt._lmMassDeferred === 1))) {
+                massResults = false;
+            }
+        }
+    }
+    check('PX-LABEL-ATOMIC: label exception, null required nick, and scheduled mass raster failures reject Pixi cleanly while preserving legacy and budget deferrals',
+        pixiOrdAbort && pixiOrderedMiss && legacyBestEffort && pixiNickNullMiss && legacyNickNullOk && massResults,
+        JSON.stringify({ pixiOrdAbort, pixiOrderedMiss, legacyBestEffort, pixiNickNullMiss, legacyNickNullOk, massResults }));
+}
+
+/* Async decode accounting and text-bank retirement with controlled completion. */
+{
+    class ImageFixture {
+        _lmBlob?: unknown;
+        _lmBmpFail?: boolean;
+        complete?: boolean;
+        naturalWidth?: number;
+        naturalHeight?: number;
+        width?: number;
+        height?: number;
+    }
+    interface DecodeReq { from: unknown; resolve: (v: unknown) => void; reject: (e: unknown) => void }
+    const requests: DecodeReq[] = [];
+    const c = { HTMLImageElement: ImageFixture, WeakMap, createImageBitmap(from: unknown) {
+        return new Promise((resolve, reject) => requests.push({ from, resolve, reject }));
+    } };
+    const D = vm.runInNewContext('({' + ['_lmQueueSkinUpload', '_lmDropSkinJob', '_lmSkinStale', '_lmSkinPurge'].map(n => method(shaders, n)).join(',') + '})', c) as DrawRenderMock & {
+        _lmSkinPend: { nodes: WeakMap<object, unknown> };
+        _lmSkinReady: unknown[];
+        _lmSkinQBytes: number;
+        _lmSkinBmpN: number;
+    };
+    Object.assign(D, { _lmGlGen: 1, _glSkinFrame: 1, _lmSkinBmpMax: 8, _lmSkinQueueBytesMax: 1048576,
+        _lmSkinGl: () => ({}), _lmScheduleSkinUploads() {} });
+    const node = Object.assign(new ImageFixture(), { complete: true, naturalWidth: 512, naturalHeight: 512, width: 512, height: 512 });
+    const tick = () => new Promise<void>(r => setImmediate(r));
+    asyncChecks.push((async () => {
+        D._lmQueueSkinUpload(node, 'first', false);
+        const old = D._lmSkinPend.nodes.get(node);
+        (D._lmGlGen as number)++;
+        D._lmDropSkinJob(old);
+        D._lmQueueSkinUpload(node, 'second', false);
+        check('decode: abandoned in-flight job keeps byte reservation until settlement',
+            D._lmSkinQBytes === 1048576 && D._lmSkinBmpN === 1 && requests.length === 1 && !D._lmSkinPend.nodes.get(node));
+        const obsolete = { closed: 0, close() { this.closed++; } };
+        requests[0].resolve(obsolete); await tick();
+        check('decode: obsolete bitmap closed and reservation released exactly once',
+            obsolete.closed === 1 && D._lmSkinQBytes === 0 && D._lmSkinBmpN === 0);
+        D._lmDropSkinJob(old);
+        check('decode: repeated drop does not double-debit reservation', D._lmSkinQBytes === 0);
+
+        D._lmSkinQueueBytesMax = 32 * 1048576;
+        node._lmBlob = { fixture: true };
+        D._lmQueueSkinUpload(node, 'blob', false);
+        const blobJob = D._lmSkinPend.nodes.get(node);
+        (D._lmGlGen as number)++; D._lmDropSkinJob(blobJob);
+        delete node._lmBlob;
+        D._lmQueueSkinUpload(node, 'replacement', false);
+        const current = D._lmSkinPend.nodes.get(node);
+        requests[1].reject(Error('obsolete blob')); await tick();
+        check('decode: obsolete blob rejection does not retry or poison replacement image',
+            requests.length === 3 && !node._lmBmpFail && D._lmSkinPend.nodes.get(node) === current && D._lmSkinQBytes === 1048576);
+        const bitmap = { closed: 0, close() { this.closed++; } };
+        requests[2].resolve(bitmap); await tick();
+        check('decode: current completion retains reservation while bitmap waits for upload',
+            D._lmSkinReady.length === 1 && D._lmSkinReady[0] === current && D._lmSkinQBytes === 1048576);
+        (D._lmGlGen as number)++; D._lmSkinPurge(D._lmSkinReady);
+        check('decode: context retirement releases ready bitmap and mapping immediately',
+            bitmap.closed === 1 && D._lmSkinReady.length === 0 && D._lmSkinQBytes === 0 && !D._lmSkinPend.nodes.get(node));
+
+        D._lmQueueSkinUpload(node, 'current-failure', false);
+        requests[3].reject(Error('current failure')); await tick();
+        check('decode: genuine current failure retains synchronous upload fallback',
+            node._lmBmpFail === true && D._lmSkinBmpN === 0 && D._lmSkinQBytes === 0 && !D._lmSkinPend.nodes.get(node));
+    })());
+}
+{
+    const callbacks: Array<() => void> = [], gl = { isContextLost: () => true };
+    const D = vm.runInNewContext('({' + ['_lmTextIdle', '_lmTextAtlasDrop', '_lmTextBankFree'].map(n => method(text, n)).join(',') + '})', {
+        lmClockMs: () => 1000, setTimeout(fn: () => void) { callbacks.push(fn); return callbacks.length; }
+    }) as DrawRenderMock;
+    let count = 0;
+    Object.assign(D, { _lmTextGl: () => gl, glTextCache: new Map([['label', {}]]), _lmTextPassAt: 1000 });
+    D._lmTextIdle(); D._lmTextIdle(); callbacks[0]();
+    check('text idle: superseded timer cannot replace current idle timer', D._lmTextIdleTimer === 2 && callbacks.length === 2);
+    D.glTextCache!.clear(); D._lmTextPassAt = -5000;
+    D._lmTextAtlas = { gl, banks: [{ start: 0, src: { destroy() { count++; } } }, { start: 1, src: { destroy() { throw Error('fixture'); } } }],
+        layers: 2, code: [0, 1], alloc: { pages: [{}, {}] } };
+    callbacks[1]();
+    check('text idle: lost context still releases Pixi sources, one failure cannot prevent other bank cleanup',
+        count === 1 && D._lmTextAtlas === null && D._lmTextIdleTimer === 0);
+}
+/* CPU decode results may outlive their URL reservation as well. */
+{
+    const appSource = R('LMexpress/engine/core/app/app-skins.js');
+    const A = vm.runInNewContext('({' + ['_lmSkinJobDropOne', '_lmSkinJobRun'].map(n => method(appSource, n)).join(',') + '})') as {
+        _lmSkinDecodeWait: unknown[];
+        _lmSkinJobs: unknown[];
+        _lmSkinJobMap: Map<string, unknown>;
+        _pendingSkinLoads: Set<string>;
+        _lmSkinCanvases: (u: string) => void;
+        _lmSkinJobDropOne: (j: unknown) => void;
+        _lmSkinJobRun: (j: unknown) => void;
+    };
+    const url = 'fixture', cache: Record<string, unknown> = {}, old = { url, img: cache, obj: { old: true } }, current = { url, img: cache, obj: { current: true } };
+    const made: unknown[] = [];
+    Object.assign(A, { _lmSkinDecodeWait: [old], _lmSkinJobs: [current], _lmSkinJobMap: new Map([[url, current]]),
+        _pendingSkinLoads: new Set([url]), _lmSkinCanvases: (u: string) => made.push(u) });
+    A._lmSkinJobDropOne(old);
+    check('CPU decode: obsolete removal cannot clear replacement URL reservation',
+        A._lmSkinDecodeWait.length === 0 && A._lmSkinJobMap.get(url) === current && A._pendingSkinLoads.has(url));
+    A._lmSkinJobRun(old);
+    check('CPU decode: obsolete ready job cannot publish an image or enqueue its canvases',
+        !cache[url] && made.length === 0 && A._pendingSkinLoads.has(url));
+    A._lmSkinJobRun(current);
+    check('CPU decode: current job publishes once and releases reservation',
+        cache[url] === current.obj && made.join() === url && !A._pendingSkinLoads.has(url) && !A._lmSkinJobMap.has(url));
+}
+/* Memory pressure must affect only cold, privately owned resources. */
+{
+    const D = page('', makeStorage()).dr;
+    const stride = 11, base = stride * 256;
+    const make = (own: boolean) => {
+        const data = new Float32Array(base * 16);
+        return { stride, data, buf: { data, unloaded: 0, unload() { this.unloaded++; } }, geom: { unloaded: 0, unload() { this.unloaded++; } }, own, n: 64, dirty: false };
+    };
+    const A = make(true), borrowed = make(false), capacity = A.data.length;
+    for (let i = 0; i < 599; i++) { A.n = 64; D._lmPxArenaReset(A); }
+    check('arena retention: no shrink before 600 low-use frames', A.data.length === capacity);
+    A.n = 64; D._lmPxArenaReset(A);
+    check('arena retention: sustained low use shrinks private array and its buffer together',
+        A.data.length === base && A.buf.data === A.data && A.buf.unloaded === 1 && A.geom.unloaded === 1 && A.n === 0);
+    const input = Float32Array.from({ length: stride * 700 }, (_, i) => i);
+    D._lmPxArenaPut(A, input, 0, 700);
+    check('arena retention: subsequent burst regrows and preserves instance bytes',
+        A.n === 700 && A.data.length >= input.length && input.every((x, i) => A.data[i] === x));
+    for (let i = 0; i < 700; i++) { borrowed.n = 0; D._lmPxArenaReset(borrowed); }
+    check('arena retention: borrowed cell buffers are never shrunk', borrowed.data.length === capacity && borrowed.buf.unloaded === 0 && borrowed.geom.unloaded === 0);
+    const busy = make(true);
+    for (let i = 0; i < 1200; i++) { busy.n = i % 300 === 299 ? 2000 : 32; D._lmPxArenaReset(busy); }
+    check('arena retention: periodic busy frames prevent shrink churn', busy.data.length === capacity);
+    const peak = make(true);
+    for (let i = 0; i < 600; i++) { peak.n = i === 50 ? 800 : 64; D._lmPxArenaReset(peak); }
+    check('arena retention: shrink target preserves twice recent peak, not only last frame',
+        peak.data.length === 800 * stride * 2);
+}
+{
+    const D = page('', makeStorage()).dr;
+    const entries: unknown[] = [], B = new Map<object, unknown>();
+    const P: { bigTex: Map<object, unknown>; removedTex?: Map<object, number>; removedTexBytes?: number; bigTexAt?: number } = { bigTex: B };
+    const make = (at: number, w: number, h: number) => {
+        const src = { destroyed: false, destroy() { this.destroyed = true; } };
+        const tex = { destroyed: false, destroy(all?: boolean) { this.destroyed = true; if (all) src.destroy(); } };
+        const img = {}, e = { at, w, h, src, tex };
+        B.set(img, e); entries.push(e); return e;
+    };
+    // 5 x 64 MiB = 320 MiB, oldest expired by normal age.
+    const expired = make(1, 4096, 4096), cold1 = make(40, 4096, 4096), cold2 = make(70, 4096, 4096),
+        recent = make(145, 4096, 4096), active = make(160, 4096, 4096);
+    const imgs = Array.from(B.keys()); P.removedTex = new Map([[imgs[0], 4], [imgs[1], 8], [imgs[2], 16], [imgs[3], 32]]);
+    P.removedTexBytes = 60;
+    D._glSkinFrame = 160; D._lmPixiBigTexSweep(P);
+    check('large textures: expiry plus cold pressure reduces 320 MiB to protected 128 MiB',
+        B.size === 2 && expired.src.destroyed && cold1.src.destroyed && cold2.src.destroyed && !recent.src.destroyed && !active.src.destroyed);
+    check('removed source accounting follows both age and pressure eviction', P.removedTexBytes === 32 && P.removedTex.size === 1 && P.removedTex.has(imgs[3]));
+    const hot = make(160, 4096, 4096);
+    D._glSkinFrame = 161; P.bigTexAt = 0; D._lmPixiBigTexSweep(P);
+    check('large textures: soft limit never evicts recent working set even over budget', B.size === 3 && !hot.src.destroyed);
+    D._glSkinFrame = 221; D._lmPixiBigTexSweep(P);
+    check('large textures: later sweep evicts oldest cold resource first',
+        B.size === 2 && recent.src.destroyed && !active.src.destroyed && !hot.src.destroyed);
+}
+{
+    const D = page('', makeStorage()).dr;
+    D._glSkinFrame = 100;
+    const make = (at: number) => ({ canvas: { width: 2048, height: 2048 }, cw: 2048, ch: 2048, lastF: at, used: false });
+    const live = make(100), idle = make(10), tail = make(20), P = { slots: [live, idle, tail] };
+    const freed: unknown[] = [];
+    D._lmPixiSlotFree = (s: unknown) => freed.push(s);
+    D._lmPixiSlotsSync(P);
+    check('raster retention: under pressure releases only cold trailing slots until 64 MiB',
+        P.slots.length === 2 && P.slots[0] === live && P.slots[1] === idle && freed.length === 1 && freed[0] === tail);
+    const recent = make(90); P.slots.push(recent);
+    D._lmPixiSlotsSync(P);
+    check('raster retention: recently used trailing slot is protected even over soft limit',
+        P.slots.length === 3 && freed.length === 1);
+}
+/* FX capacity and camera snapshots: private meshes retain their identity. */
+{
+    const D = page('', makeStorage()).dr;
+    const mkBuf = (data: Float32Array | Uint32Array) => ({ data, unloaded: 0, updates: [] as unknown[], unload() { this.unloaded++; }, update(...args: unknown[]) { this.updates.push(args); } });
+    interface FxBatch { kind: 'tri' | 'disc'; data: Float32Array; idx: Uint32Array | null; buf: ReturnType<typeof mkBuf>; ib: ReturnType<typeof mkBuf> | null; geom: { unloaded: number; indexCount?: number; unload(): void }; mesh: { shader: { resources: Record<string, unknown> } }; pooled: boolean; n: number; trimAt?: number }
+    const make = (kind: 'tri' | 'disc', cap: number, pooled = true): FxBatch => {
+        const data = new Float32Array(D._lmPxStride![kind] * cap);
+        const idx = kind === 'tri' ? Uint32Array.from({ length: cap }, (_, i) => i) : null;
+        const geom: FxBatch['geom'] = { unloaded: 0, unload() { this.unloaded++; } };
+        return { kind, data, idx, buf: mkBuf(data), ib: idx ? mkBuf(idx) : null, geom, mesh: { shader: { resources: {} } }, pooled, n: 0 };
+    };
+    const B = make('tri', 4096), C = make('disc', 4096);
+    const Ly = { pools: { tri: [B], disc: [C] }, used: { tri: 1, disc: 1 }, c: {}, tgt: {}, ctx: {} };
+    const P = { fx: [Ly], frameN: 1, mbRing: { mesh: {} }, fxView: {}, fxViewF: {} } as unknown as PixiStateMock;
+    D._lmPixi = P; D._lmPxRestart = () => {};
+    B.n = 100; D._lmPixiFxSubmit(B);
+    C.n = 2000; D._lmPixiFxSubmit(C);
+    P.frameN = 600; D._lmPixiFxFrame(P);
+    check('FX retention: before elapsed window no vertex or index retirement', B.data.length === 4096 * D._lmPxStride!.tri && B.idx!.length === 4096);
+    P.frameN = 660; D._lmPixiFxFrame(P);
+    check('FX retention: cold indexed batch trims both allocations with one VAO invalidation',
+        B.data.length === 200 * D._lmPxStride!.tri && B.idx!.length === 200 && B.buf.data === B.data && B.ib!.data === B.idx &&
+        B.geom.unloaded === 1 && B.buf.unloaded === 1 && B.ib!.unloaded === 1 && B.idx!.every((v, i) => v === i));
+    check('FX retention: unused busy batch returns to baseline without replacing mesh', C.data.length === 64 * D._lmPxStride!.disc && Ly.pools.disc[0] === C);
+    B.n = 300; B.data = new Float32Array(400 * D._lmPxStride!.tri); D._lmPixiFxSubmit(B);
+    check('FX retention: subsequent large submission regrows index buffer and retains draw count',
+        B.geom.indexCount === 300 && B.idx!.length >= 300 && B.idx!.every((v, i) => v === i));
+    const hot = make('tri', 1024); P.frameN = 1000; hot.n = 700; D._lmPixiFxSubmit(hot);
+    for (let i = 1100; i <= 2000; i += 100) { P.frameN = i; hot.n = i % 300 === 0 ? 400 : 32; D._lmPixiFxSubmit(hot); D._lmPixiFxTrim(hot, i); }
+    check('FX retention: repeated busy submissions prevent shrinking', hot.idx!.length === 1024 && hot.geom.unloaded === 0);
+    const unsubmitted = make('tri', 1024); D._lmPixiFxUsage(unsubmitted, 1, 1);
+    unsubmitted.data = new Float32Array(2048 * D._lmPxStride!.tri);
+    D._lmPixiFxTrim(unsubmitted, 900);
+    check('FX retention: unsubmitted growth starts a new observation window', unsubmitted.trimAt === 900 && unsubmitted.data.length === 2048 * D._lmPxStride!.tri);
+    const foreign = make('disc', 1024, false); foreign.n = 10; D._lmPixiFxSubmit(foreign);
+    check('FX retention: nonpool standalone mesh does not enter tracking', foreign.trimAt === undefined);
+}
+{
+    const D = page('', makeStorage()).dr;
+    const uniform = (): { uniforms: { u_viewCenter: Float32Array; u_viewScale: Float32Array; u_px?: number }; updates: number; update(): void } => ({ uniforms: { u_viewCenter: new Float32Array(2), u_viewScale: new Float32Array(2) }, updates: 0, update() { this.updates++; } });
+    const P: { canvas: { width: number }; fxView: ReturnType<typeof uniform>; fxDisc: ReturnType<typeof uniform>; fxViewF: ReturnType<typeof uniform>; fxDiscF: ReturnType<typeof uniform>; fxViewCam?: unknown } = { canvas: { width: 1600 }, fxView: uniform(), fxDisc: uniform(), fxViewF: uniform(), fxDiscF: uniform() };
+    Object.assign(D, { camX: 1, camY: 2, scale: 0.5, canvasWidth: 800, canvasHeight: 600, _glSkinFrame: 7 });
+    D._lmPixiFxView(P); const snapshot = P.fxViewCam;
+    for (let i = 0; i < 100; i++) D._lmPixiFxView(P);
+    check('FX camera: identical batch lookup reuses snapshot and skips uniform writes', P.fxViewCam === snapshot && P.fxView.updates === 1);
+    D.camY = 3; D._lmPixiFxView(P);
+    check('FX camera: same-frame camera changes update both normal and flipped view', P.fxView.updates === 2 && P.fxViewF.uniforms.u_viewCenter[1] === 3);
+    P.canvas.width = 2000; D._lmPixiFxView(P);
+    check('FX camera: backing width change recomputes pixel scale without new snapshot', P.fxViewCam === snapshot && P.fxDisc.uniforms.u_px === 1.25);
+    D._glSkinFrame!++; D._lmPixiFxView(P);
+    check('FX camera: new frame retains original uniform update cadence', P.fxView.updates === 4);
+    const data = new Uint32Array(100), calls: unknown[][] = [], buf = { data, update(...args: unknown[]) { calls.push(args); } };
+    D._lmPixiJellyUpload(buf, data, 5, 10);
+    D._lmPixiJellyUpload(buf, data, 10, 10);
+    const replacement = new Uint32Array(200);
+    D._lmPixiJellyUpload(buf, replacement, 0, 200);
+    check('jelly upload: unchanged index range is skipped, changed range uses exact byte offset and replacement gets full upload',
+        calls.length === 1 && calls[0].join() === '20,20' && buf.data === replacement);
+}
+/* Shared jelly capacity: both backends use the same policy and prefix invalidation. */
+{
+    const cells = R('LMexpress/engine/core/render/render-webgl-cells.js');
+    const D = vm.runInNewContext('({' + ['_lmJellyCapacityTarget', 'ensureWebGLJellyCapacity'].map(n => method(cells, n)).join(',') + '})',
+        { console: { error() {} } }) as DrawRenderMock;
+    Object.assign(D, { _lmPixi: {}, glJellyStride: 11, glJellyStrokeStride: 7, glJellyVertexCapacity: 0, glJellyStrokeVertexCapacity: 0,
+        glJellyIndexCapacity: 0, glJellyStrokeIndexCapacity: 0, glJellyDrawCapacity: 0, _glSkinFrame: 1 });
+    const need = (f: number, s: number, d: number, fi: number, si: number, observe = true) => D.ensureWebGLJellyCapacity(f, s, d, fi, si, observe);
+    check('jelly retention: initialization retains original five capacity floors', need(1, 1, 1, 1, 1, false) &&
+        D.glJellyVertexCapacity === 65536 && D.glJellyStrokeVertexCapacity === 131072 && D.glJellyDrawCapacity === 8192 &&
+        D.glJellyIndexCapacity === 196608 && D.glJellyStrokeIndexCapacity === 393216);
+    check('jelly retention: burst grows each storage group independently', need(65537, 131073, 8193, 196609, 393217) &&
+        D.glJellyVertexCapacity === 131072 && D.glJellyStrokeVertexCapacity === 262144 && D.glJellyDrawCapacity === 16384 &&
+        D.glJellyIndexCapacity === 393216 && D.glJellyStrokeIndexCapacity === 786432);
+    const old = D.glJellyIndexData;
+    for (let i = 2; i <= 600; i++) { D._glSkinFrame = i; need(1000, 1000, 100, 3000, 6000); }
+    check('jelly retention: 599 low-use frames and duplicate call do not trim', need(1000, 1000, 100, 3000, 6000) && D.glJellyIndexData === old);
+    D._glJellyIdxCells = 50; D._glSkinFrame = 601; need(1000, 1000, 100, 3000, 6000);
+    check('jelly retention: all five groups shrink to floors and invalidate uploaded prefix',
+        D.glJellyVertexCapacity === 65536 && D.glJellyStrokeVertexCapacity === 131072 && D.glJellyDrawCapacity === 8192 &&
+        D.glJellyIndexCapacity === 196608 && D.glJellyStrokeIndexCapacity === 393216 && D._glJellyIdxCells === 0 &&
+        D.glJellyIndexData !== old && (D.glJellyDrawCounts as Int32Array).length === 8192 && (D.glJellyStrokeIdxStarts as Int32Array).length === 8192);
+    need(65537, 1, 1, 1, 1); const grown = D.glJellyVertexData;
+    D._glSkinFrame = 602; need(1, 1, 1, 1, 1);
+    D._glSkinFrame = 1300; need(1, 1, 1, 1, 1);
+    check('jelly retention: inactive frame gap resets observation window', D.glJellyVertexData === grown);
+    for (let i = 1301; i <= 2000; i++) { D._glSkinFrame = i; need(i % 300 === 0 ? 50000 : 1, 1, 1, 1, 1); }
+    check('jelly retention: busy fill frames prevent capacity churn', D.glJellyVertexData === grown);
+    const logs: unknown[][] = [], gl: { ARRAY_BUFFER: number; ELEMENT_ARRAY_BUFFER: number; DYNAMIC_DRAW: number; bindBuffer: (...a: unknown[]) => void; bufferData: (...a: unknown[]) => void } = { ARRAY_BUFFER: 1, ELEMENT_ARRAY_BUFFER: 2, DYNAMIC_DRAW: 3,
+        bindBuffer(...a: unknown[]) { logs.push(a); }, bufferData(...a: unknown[]) { logs.push(a); throw Error('fixture'); } };
+    D.gl = gl; D._lmGlVao = (_g: unknown, v: unknown) => logs.push(['vao', v]); D.glJellyVAO = {};
+    const oldCap = D.glJellyIndexCapacity!, oldIdx = D.glJellyIndexData; D._glJellyIdxCells = 10;
+    check('jelly allocation: failed raw index resize leaves old array/capacity and clears prefix and VAO',
+        !need(1, 1, 1, oldCap + 1, 1, false) && D.glJellyIndexCapacity === oldCap && D.glJellyIndexData === oldIdx &&
+        D._glJellyIdxCells === 0 && logs[logs.length - 1][0] === 'vao' && logs[logs.length - 1][1] === null);
+    gl.bufferData = (...a: unknown[]) => logs.push(a);
+    check('jelly allocation: next call retries and successfully publishes new storage',
+        need(1, 1, 1, oldCap + 1, 1, false) && D.glJellyIndexCapacity === oldCap * 2 && (D.glJellyIndexData as Uint32Array).length === oldCap * 2);
+}
+{
+    const D = page('', makeStorage()).dr;
+    const calls: unknown[] = [], geom = { unload() { calls.push('vao'); } }, buf = { data: new Uint32Array(512), unload() { calls.push('buffer'); }, update(...args: unknown[]) { calls.push(args); } };
+    const small = new Uint32Array(64); D._lmPixiJellyUpload(buf, small, 0, 64, geom);
+    check('jelly retention: Pixi shrink unloads shared geometry before its private buffer', calls.join() === 'vao,buffer' && buf.data === small);
+    D._lmPixiJellyUpload(buf, small, 3, 7, geom);
+    check('jelly retention: unchanged storage keeps incremental range update', (calls[2] as unknown[]).join() === '16,12');
+    const larger = new Uint32Array(128); D._lmPixiJellyUpload(buf, larger, 0, 128, geom);
+    check('jelly retention: ordinary growth does not unload geometry or buffer', calls.length === 3 && buf.data === larger);
+}
+/* Shared cell pack CPU reductions: compare exact vertex/index bytes and
+ * the number of normal calculations, without relying on a timing threshold. */
+{
+    const cells = R('LMexpress/engine/core/render/render-webgl-cells.js');
+    let roots = 0;
+    const countedMath = Object.create(Math);
+    countedMath.sqrt = (x: number) => { roots++; return Math.sqrt(x); };
+    const D = vm.runInNewContext('({' + method(cells, 'writeWebGLJellyStrokeBand') + '})', { Math: countedMath, isFinite });
+    interface CellPackMock { glJellyVertexData: Float32Array; glJellyStrokeVertexData: Float32Array; glJellyStride: number; glJellyStrokeStride: number; _glJellyVertexCount: number; _glJellyStrokeVertexCount: number; _glJellyOffX: number; _glJellyOffY: number; writeWebGLJellyStrokeBand: (...a: unknown[]) => void }
+    const init = (): CellPackMock => Object.assign(Object.create(D), {
+        glJellyVertexData: new Float32Array(2048), glJellyStrokeVertexData: new Float32Array(2048),
+        glJellyStride: 11, glJellyStrokeStride: 7, _glJellyVertexCount: 0, _glJellyStrokeVertexCount: 0,
+        _glJellyOffX: 4.5, _glJellyOffY: -7.25
+    });
+    const pack = (A: CellPackMock, cell: Record<string, unknown>, points: Float64Array, fill: boolean, reuse?: boolean) => {
+        A.writeWebGLJellyStrokeBand(cell, points, 2, 8, 0.2, 0.4, 0.7, 0.45, 0, 0.33, fill);
+        A.writeWebGLJellyStrokeBand(cell, points, -3, 3, 0.1, 0.9, 0.3, 1, 1, 0.33, false, reuse);
+    };
+    const exact = (a: Float32Array, b: Float32Array) => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+    for (const virus of [true, false]) {
+        const n = 100, cell = { x: 100, y: -50, isVirus: virus, points: new Array(n) };
+        const points = new Float64Array(n * 3);
+        for (let i = 0; i < n; i++) {
+            const angle = 2 * Math.PI * i / n, r = virus && i % 2 === 0 ? 112 : 100;
+            points[i * 3] = cell.x + r * Math.cos(angle); points[i * 3 + 1] = cell.y + r * Math.sin(angle); points[i * 3 + 2] = r;
+        }
+        const baseline = init(), fast = init();
+        roots = 0; pack(baseline, cell, points, !virus, false); const oldRoots = roots;
+        roots = 0; pack(fast, cell, points, !virus, true); const newRoots = roots;
+        check('cell CPU: ' + (virus ? 'virus glow + outline' : 'contour + skin outline') + ' vertices remain bit-identical with half the normal square roots',
+            exact(baseline.glJellyVertexData, fast.glJellyVertexData) && exact(baseline.glJellyStrokeVertexData, fast.glJellyStrokeVertexData) &&
+            baseline._glJellyVertexCount === fast._glJellyVertexCount && baseline._glJellyStrokeVertexCount === fast._glJellyStrokeVertexCount &&
+            oldRoots === 200 && newRoots === 100, oldRoots + ' -> ' + newRoots);
+        const changed = points.slice(); changed[0] += 17;
+        const fresh = init(); fresh.writeWebGLJellyStrokeBand(cell, changed, 2, 8, 0.2, 0.4, 0.7, 0.45, 0, 0.33, !virus);
+        fast._glJellyVertexCount = fast._glJellyStrokeVertexCount = 0;
+        fast.glJellyVertexData.fill(0); fast.glJellyStrokeVertexData.fill(0);
+        fast.writeWebGLJellyStrokeBand(cell, changed, 2, 8, 0.2, 0.4, 0.7, 0.45, 0, 0.33, !virus);
+        check('cell CPU: default band call recomputes normals on changed perimeter (' + (virus ? 'virus' : 'cell') + ')',
+            exact(fresh.glJellyVertexData, fast.glJellyVertexData) && exact(fresh.glJellyStrokeVertexData, fast.glJellyStrokeVertexData));
+    }
+}
+{
+    const cells=R('LMexpress/engine/core/render/render-webgl-cells.js');
+    const helpers=R('LMexpress/engine/core/app/app-helpers.js');
+    const fn = (n: string) => {const a=helpers.indexOf('function '+n+'(');return helpers.slice(a,helpers.indexOf('\n}',a)+2);};
+    const ctx=vm.createContext({});
+    vm.runInContext(fn('lmJellyFanIndices')+'\n'+fn('lmJellyBandIndices'),ctx);
+    const D=vm.runInContext('({'+['_lmJellyBuildIndices','_lmAbortCellBatch'].map(n=>method(cells,n)).join(',')+'})',ctx);
+    Object.assign(D,{glJellyDrawCounts:Int32Array.from([3,5]),glJellyDrawBands:Int32Array.from([1,0]),
+        glJellyDrawStarts:Int32Array.from([0,4]),glJellyDrawStrokeStarts:Int32Array.from([0,6]),glJellyDrawRings:new Int32Array(2),
+        glJellyFillIdxStarts:new Int32Array(2),glJellyStrokeIdxStarts:new Int32Array(2),
+        glJellyIndexData:new Uint32Array(64),glJellyStrokeIndexData:new Uint32Array(64),_glJellyIdxCells:2});
+    const first=D._lmJellyBuildIndices(0,2), snapshot=JSON.stringify(first);
+    const standalone=D._lmJellyBuildIndices(1,2);
+    check('cell CPU: standalone index builder still returns independent range objects',first!==standalone&&JSON.stringify(first)===snapshot);
+    const reusable=D._lmJellyBuildIndices(1,2,first);
+    check('cell CPU: frame-owned index range reused with exact partial offsets and totals',
+        reusable===first&&JSON.stringify(reusable)===JSON.stringify(standalone)&&reusable.fillFrom===9&&reusable.strokeFrom===18);
+    const entries=[{_webglRendered:true,_webglZ:.45,_webglCellIdx:0},null,{_webglRendered:true,_webglZ:.12}];
+    check('cell CPU: shared abort clears partial draw flags and preserves supplied valid prefix',
+        D._lmAbortCellBatch(entries,1)===-1&&D._glJellyIdxCells===1&&entries.filter((c): c is NonNullable<typeof c> => Boolean(c)).every(c=>!c._webglRendered&&c._webglZ===undefined&&c._webglCellIdx===undefined));
+    check('cell CPU: preflight/fixed batch abort without prefix retains previously uploaded prefix',
+        D._lmAbortCellBatch(entries)===-1&&D._glJellyIdxCells===1);
+}
+/* PX-B26-B31: live-cell ordered suffix composition, shared budget, COW pin & barriers */
+{
+    const ast = sourceAstMod, ts = ast.loadCompiler();
+    const txtCtorSrc = ast.functionSource(ts, ast.sourceAst(ts, R('LMexpress/engine/core/world/cell-model.js'), 'cell-model.js'), 'irenderfromagario');
+    const ab = adopted(), D = ab.D, P = D._lmPixi!, pg = ab.pg, win = pg.win, ctx = pg.ctx;
+    ctx.Path2D = class {
+        ops: unknown[];
+        constructor() { this.ops = []; }
+        moveTo(x: number, y: number) { this.ops.push(['m', x, y]); }
+        lineTo(x: number, y: number) { this.ops.push(['l', x, y]); }
+        arc(x: number, y: number, r: number) { this.ops.push(['a', x, y, r]); }
+        closePath() { this.ops.push(['c']); }
+    };
+    const mkMock2d = () => ({
+        ogarioCtx: false,
+        font: '700 16px Ubuntu',
+        globalAlpha: 1,
+        lineWidth: 1,
+        lineCap: 'butt',
+        lineJoin: 'miter',
+        miterLimit: 10,
+        strokeStyle: '#000',
+        fillStyle: '#fff',
+        shadowBlur: 0,
+        shadowColor: 'rgba(0,0,0,0)',
+        shadowOffsetX: 0,
+        shadowOffsetY: 0,
+        globalCompositeOperation: 'source-over',
+        filter: 'none',
+        imageSmoothingEnabled: true,
+        imageSmoothingQuality: 'low',
+        saves: 0, fills: 0, strokes: 0, draws: 0,
+        _m: { a: 1, b: 0, c: 0, d: 1, e: 400, f: 300 },
+        getLineDash() { return [] as number[]; },
+        getTransform() { return Object.assign({}, this._m); },
+        setTransform(a: number | { a: number; b: number; c: number; d: number; e: number; f: number }, b?: number, c?: number, d?: number, e?: number, f?: number) {
+            this._m = typeof a === 'object' && a !== null
+                ? { a: a.a, b: a.b, c: a.c, d: a.d, e: a.e, f: a.f }
+                : { a, b: b!, c: c!, d: d!, e: e!, f: f! };
+        },
+        scale() {},
+        measureText(t: unknown) { return { width: String(t || '').length * 6 }; },
+        strokeText() {},
+        fillText() {},
+        save() { this.saves++; },
+        restore() {},
+        beginPath() {},
+        closePath() {},
+        fill() { this.fills++; },
+        stroke() { this.strokes++; },
+        drawImage() { this.draws++; },
+        getImageData() { return { data: new Uint8ClampedArray(4) }; }
+    });
+    let failCowCtx = false;
+    const origCreateElement = ctx.document.createElement;
+    ctx.document.createElement = function (tag: string) {
+        const node = origCreateElement(tag);
+        if (String(tag).toLowerCase() === 'canvas') {
+            node.getContext = function () { return (failCowCtx ? null : mkMock2d()) as unknown as ElCtxMock | null; };
+        }
+        return node;
+    };
+    win.lmLabelFamily = ctx.lmLabelFamily = (f?: string) => f || 'Ubuntu';
+    ctx.drawRender = D;
+    win.LM_DPR = 1;
+    vm.runInContext(
+        txtCtorSrc + '\nwindow._lmMergeDescriptors(window.drawRender, {' +
+        method(R('LMexpress/engine/core/render/render-webgl-text.js'), '_lmMkClean').replace(/,\s*$/, '') +
+        '});',
+        ctx
+    );
+    win.PIXI = {
+        defaultFilterVert: 'fixture',
+        GlProgram: class { constructor(_o?: unknown) {} destroy() {} },
+        UniformGroup: class { uniforms: Record<string, unknown>; constructor(spec: Record<string, { value: unknown }>) { this.uniforms = Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, v.value])); } update() {} },
+        Filter: class { constructor(o: Record<string, unknown>) { Object.assign(this, o); } destroy() {} },
+        AlphaFilter: class { constructor(o: Record<string, unknown>) { Object.assign(this, o); } destroy() {} },
+        Rectangle: class { x: number; y: number; width: number; height: number; constructor(x: number, y: number, w: number, h: number) { this.x = x; this.y = y; this.width = w; this.height = h; } },
+        ImageSource: class { style: Record<string, unknown>; destroyed?: boolean; constructor(o: Record<string, unknown>) { Object.assign(this, o); this.style = {}; } update() {} destroy() { this.destroyed = true; } },
+        Texture: class { source: unknown; destroyed?: boolean; constructor(o: { source: unknown }) { this.source = o.source; } destroy() { this.destroyed = true; } },
+        Sprite: class { texture: unknown; visible: boolean; parent: unknown; destroyed?: boolean; constructor(t: unknown) { this.texture = t; this.visible = true; this.parent = null; } destroy() { this.destroyed = true; } },
+        TilingSprite: class { texture: unknown; visible: boolean; destroyed?: boolean; constructor(o: { texture: unknown }) { this.texture = o.texture; this.visible = true; } destroy() { this.destroyed = true; } },
+        Graphics: class {
+            visible: boolean; parent: unknown; ops: unknown[]; destroyed?: boolean;
+            constructor() { this.visible = true; this.parent = null; this.ops = []; }
+            clear() { this.ops.length = 0; }
+            circle(x: number, y: number, r: number) { this.ops.push(['circle', x, y, r]); }
+            moveTo(x: number, y: number) { this.ops.push(['moveTo', x, y]); }
+            lineTo(x: number, y: number) { this.ops.push(['lineTo', x, y]); }
+            closePath() { this.ops.push(['closePath']); }
+            fill() { this.ops.push(['fill']); }
+            stroke() { this.ops.push(['stroke']); }
+            destroy() { this.destroyed = true; }
+        }
+    };
+    win.legendmod = ctx.LM = { _isReplay: false, isLegendWorld: false };
+    Object.assign(ctx.defaultmapsettings, { jellyPhisycs: false, virusGlow: false, customSkins: true, mbRingsP1: true, mbRingsP2: false, noNames: false, showMass: false });
+    P.fxOk = true;
+    P.renderer = { render() {}, resize() {} };
+    P.canvas = { width: 800, height: 600 } as ElNode;
+    D.canvasWidth = 800; D.canvasHeight = 600; D.dpr = 1;
+    D._lmPxO = { px: 1, slotN: 1 };
+    P.frameN = 10; D._glSkinFrame = 10;
+    const layer3 = { c: { removeChildren() {} }, sprites: [], tiles: [], spriteN: 0, tileN: 0, virusGraphics: [], virusGraphicN: 0 } as unknown as PixiPartMock;
+    P.fx = [null, null, null, layer3];
+    const anchor: { visible: boolean; parent: unknown; x: number; y: number; width: number; height: number; alpha: number } = { visible: true, parent: null, x: 0, y: 0, width: 0, height: 0, alpha: 1 };
+    P.textPool = {
+        children: [anchor], _lmPxN: 1,
+        addChildAt(ch: unknown, idx: unknown) { const c0 = ch as { parent?: { removeChild?: (c: unknown) => void } | null }; if (c0.parent && c0.parent.removeChild) c0.parent.removeChild(c0); c0.parent = this; this.children.splice(idx as number, 0, c0); },
+        removeChild(ch: unknown) { const c0 = ch as { parent?: unknown }; const k = this.children.indexOf(c0); if (k >= 0) this.children.splice(k, 1); c0.parent = null; }
+    };
+    anchor.parent = P.textPool;
+
+    // 1. Shared budget publication + polySlots exhaustion gate
+    D._lmPixiPublishRemovedEffectBudget({ n: 2, glows: 1, glowPixels: 1000, pixels: 50000 }, 20000, 2, 20000);
+    const b26 = D._lmPixiFrameEffectBudget();
+    const budgetOk = !!b26 && b26.n === 2 && b26.glows === 3 && b26.glowPixels === 1000 && b26.pixels === 70000 && b26.polySlots === 2 && b26.polyPixels === 20000;
+    b26.polySlots = 8;
+    const stSh = { a: 1, b: 0, c: 0, d: 1, e: 400, f: 300, globalAlpha: 1, shadowBlur: 15, shadowColor: 'rgba(0,0,0,0.5)', shadowOffsetX: 4, shadowOffsetY: 4, globalCompositeOperation: 'source-over', filter: 'none', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', miterLimit: 10, imageSmoothingEnabled: true, imageSmoothingQuality: 'low' };
+    const overSlotReject = !D._lmPixiPlanOpShadow({ kind: 'band', x: 0, y: 0, r: 60, width: 0, color: '#112233', rgba: [0.06, 0.13, 0.2, 1], state: stSh }, 1, 1, b26).valid;
+    b26.polySlots = 0; b26.n = 0; b26.glows = 0; b26.pixels = 0; b26.polyPixels = 0;
+
+    // 2. Real irenderfromagario drawTxt COW pin + context-failure preservation
+    const rt = new ctx.irenderfromagario!();
+    rt.setTxt('COWLabel');
+    const c0 = rt.drawTxt();
+    const firstDrawn = c0 && c0._lmDrawn === 1;
+    D._lmPixiPinRaster(c0);
+    rt.setTxt('COWUpdated');
+    const c1 = rt.drawTxt();
+    const cowRotatedOk = c1 && c1 !== c0 && c0._lmDrawn === 1 && c1._lmDrawn === 1 && rt.txtCtx.ogarioCtx === true;
+    D._lmPixiPinRaster(c1);
+    rt.setTxt('COWFail');
+    const keepCtx = rt.txtCtx;
+    failCowCtx = true;
+    let cowThrew = false;
+    try { rt.drawTxt(); } catch (e: unknown) { cowThrew = /Pinned raster COW 2D context unavailable/.test(String(e)); }
+    failCowCtx = false;
+    const cowFailPreserveOk = cowThrew && rt.txtCanvas === c1 && rt.txtCtx === keepCtx;
+
+    // 3. Full 7-op ordered journal commit + placeholder hide + zero slot upload in _lmPixiSlotsSync
+    const fakeCtx = mkMock2d();
+    const slotSrc = { updates: 0, update() { this.updates++; } };
+    const S = { used: true, lastF: 10, paintF: 10, bodyAcquireF: 10, nativeBodyF: 0, sprite: anchor, ctx: fakeCtx, src: slotSrc, canvas: {}, cw: 200, ch: 200, ox: 0, oy: 0, scale: 1 };
+    P.slots = [S as unknown as PixiSlotMock];
+    const cell: { id: number; x: number; y: number; size: number; _lmPxSlotF: number; _lmPxSlotK: number; targetNick: string; points: Array<{ x: number; y: number }>; _lmJp?: Float64Array; _lmJa?: unknown; _lmJn?: number; _jellyFrameId?: number } = { id: 1, x: 0, y: 0, size: 80, _lmPxSlotF: 10, _lmPxSlotK: 0, targetNick: 'Live7', points: [] };
+    const mkPic = (w: number, h: number, circle: boolean) => ({ width: w, height: h, naturalWidth: w, naturalHeight: h, src: 'data:image/png;base64,' + w + 'x' + h + (circle ? 'c' : ''), _lmDrawn: 1, _lmCircle: !!circle, getContext() { return null; } });
+    const bodyPic = mkPic(256, 256, false);
+    D.cellsColored = { '#ff4400': bodyPic };
+    const tBand = D._lmPixiSuffixBand(cell, fakeCtx, 0, 0, 90, '#112233');
+    const tBody = D._lmPixiSuffixBody(cell, fakeCtx, bodyPic, 0, 0, 80, '#ff4400', true);
+    const tSkin = D._lmPixiSuffixSkin(cell, fakeCtx, mkPic(128, 128, true), -80, -80, 160, 160);
+    const tRing = D._lmPixiSuffixRing(cell, fakeCtx, 0, 0, 80, { color: '#00ff88', width: 4 });
+    const tNick = D._lmPixiSuffixLabel(cell, fakeCtx, 'nick', mkPic(80, 24, false), -40, -12, 80, 24);
+    const tMass = D._lmPixiSuffixLabel(cell, fakeCtx, 'mass', mkPic(60, 20, false), -30, 14, 60, 20);
+    const tChat = D._lmPixiSuffixLabel(cell, fakeCtx, 'chat', mkPic(90, 22, false), -45, -36, 90, 22);
+    const opsOk = tBand && tBody && tSkin && tRing && tNick && tMass && tChat;
+    D._lmPixiSuffixFinish(cell);
+    const nativeHideOk = opsOk && S.nativeBodyF === 10 && anchor.visible === false && P.textPool!._lmPxN === 8 && (P.liveSuffixJournal as Map<unknown, unknown>).size === 0;
+    D._lmPixiSlotsSync(P);
+    const zeroUploadOk = slotSrc.updates === 0 && !P.linkFail;
+
+    // 4. Jelly snapshot simple radial proof + barrier replay with Path2D preservation + native fill commit
+    ctx.defaultmapsettings.jellyPhisycs = true;
+    D._jellyFrameId = 77;
+    P.frameN = 11; D._glSkinFrame = 11; cell._lmPxSlotF = 11;
+    P.textPool!.children = [anchor]; P.textPool!._lmPxN = 1; anchor.parent = P.textPool;
+    layer3.spriteN = 0; layer3.tileN = 0; layer3.virusGraphicN = 0;
+    S.used = true; S.lastF = 11; S.paintF = 11; S.bodyAcquireF = 11; S.nativeBodyF = 0; anchor.visible = true;
+    cell.points = [];
+    cell._lmJp = new Float64Array(24 * 3);
+    for (let k = 0; k < 24; k++) {
+        const ang = (k / 24) * Math.PI * 2;
+        const px = Math.cos(ang) * 70, py = Math.sin(ang) * 70;
+        cell.points.push({ x: px, y: py });
+        cell._lmJp[k * 3] = px; cell._lmJp[k * 3 + 1] = py; cell._lmJp[k * 3 + 2] = 70;
+    }
+    cell._lmJa = cell.points; cell._lmJn = 24; cell._jellyFrameId = 77;
+    const radialOk = !!D._lmPixiJellySnapshot(cell);
+    const badPts = [{ x: 20, y: 0 }, { x: 10, y: 20 }, { x: 15, y: -5 }, { x: -20, y: 0 }];
+    const badJp = new Float64Array(4 * 3);
+    badPts.forEach((pt, idx) => { badJp[idx * 3] = pt.x; badJp[idx * 3 + 1] = pt.y; badJp[idx * 3 + 2] = 20; });
+    const badCell = { x: 0, y: 0, points: badPts, _lmJp: badJp, _lmJa: badPts, _lmJn: 4, _jellyFrameId: 77 };
+    const crossedRejectOk = D._lmPixiJellySnapshot(badCell) === null;
+    fakeCtx.fills = 0; fakeCtx.strokes = 0; fakeCtx.draws = 0;
+    const jJelly = D._lmPixiSuffixJelly(cell, fakeCtx, 8, '#ffffff', true, true);
+    const jNick = D._lmPixiSuffixLabel(cell, fakeCtx, 'nick', mkPic(80, 24, false), -40, -12, 80, 24);
+    const jPrefixOk = jJelly && jNick;
+    D._lmPixiSuffixBarrier(cell);
+    D._lmPixiSuffixFinish(cell);
+    const barrierReplayOk = jPrefixOk && anchor.visible === true && S.nativeBodyF !== 11 && fakeCtx.strokes === 1 && fakeCtx.draws === 1;
+    D._lmPixiSlotsSync(P);
+    const fallbackUploadOk = slotSrc.updates === 1 && !P.linkFail;
+    P.frameN = 12; D._glSkinFrame = 12; cell._lmPxSlotF = 12;
+    P.textPool!.children = [anchor]; P.textPool!._lmPxN = 1; anchor.parent = P.textPool;
+    layer3.spriteN = 0; layer3.tileN = 0; layer3.virusGraphicN = 0;
+    S.used = true; S.lastF = 12; S.paintF = 12; S.bodyAcquireF = 12; S.nativeBodyF = 0; anchor.visible = true;
+    const j2Jelly = D._lmPixiSuffixJelly(cell, fakeCtx, 0, '#ff5500', false, true);
+    const j2Ring = D._lmPixiSuffixRing(cell, fakeCtx, 0, 0, 70, { color: '#00ff88', width: 4 });
+    const jellyNativeOk = j2Jelly && j2Ring;
+    D._lmPixiSuffixFinish(cell);
+    const jellyCommitOk = jellyNativeOk && S.nativeBodyF === 12 && (anchor.visible as boolean) === false;
+    D._lmPixiSlotsSync(P);
+    const jellyZeroUploadOk = slotSrc.updates === 1 && !P.linkFail;
+    ctx.document.createElement = origCreateElement;
+    check('PX-B26-B31: budget publication, COW raster pins, 7-op ordered suffix commit, zero slot upload, jelly radial check, and barrier Path2D replay',
+        budgetOk && overSlotReject && firstDrawn && cowRotatedOk && cowFailPreserveOk && nativeHideOk && zeroUploadOk && radialOk && crossedRejectOk && barrierReplayOk && fallbackUploadOk && jellyCommitOk && jellyZeroUploadOk,
+        JSON.stringify({ budgetOk, overSlotReject, firstDrawn, cowRotatedOk, cowFailPreserveOk, nativeHideOk, zeroUploadOk, radialOk, crossedRejectOk, barrierReplayOk, jJelly, jNick, strokes: fakeCtx.strokes, draws: fakeCtx.draws, fallbackUploadOk, jellyCommitOk, j2Jelly, j2Ring, pxN: P.textPool!._lmPxN, nativeBodyF: S.nativeBodyF, jellyZeroUploadOk, linkFail: P.linkFail || '' }));
+}
+Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e: unknown) => { check('async checks ran', false, String((e as { stack?: string })?.stack || e)); }).then(() => {
+    console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
+    process.exit(failed ? 1 : 0);
+});
