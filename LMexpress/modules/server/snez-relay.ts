@@ -113,48 +113,9 @@
             userlastname: '',
             skinURL: ''
         };
-        /* Consent covers the exact displayed name, not future mutations of the profile object. */
-        var  nameConsent: { profile: unknown, first: string, last: string } | null = null,  nameCheckbox: HTMLInputElement | null = null;
         function currentNameProfile() {
             var m = window.master, p = m && m._lmMonitorProfile;
             return p && m.accessToken && p.token === m.accessToken && p.provider === m.context && (p.first || p.last) ? p : null;
-        }
-        function syncNamePermission() {
-            var p = currentNameProfile();
-            if (!p || !nameConsent || nameConsent.profile !== p ||
-                nameConsent.first !== (p.first || '') || nameConsent.last !== (p.last || '')) nameConsent = null;
-            if (nameCheckbox) {
-                nameCheckbox.disabled = !p;
-                nameCheckbox.checked = !!nameConsent;
-            }
-            return nameConsent ? p : null;
-        }
-        function installNamePermission() {
-            var anchor = document.getElementById('UserProfileName');
-            if (anchor && nameCheckbox && anchor.contains(nameCheckbox)) return;
-            // A removed or replaced control cannot continue to authorize sharing invisibly.
-            nameConsent = null;
-            if (nameCheckbox && nameCheckbox.parentElement) nameCheckbox.parentElement.remove();
-            nameCheckbox = null;
-            if (!anchor) return;
-            var label = document.createElement('label');
-            label.style.display = 'block';
-            label.style.fontSize = '11px';
-            label.style.fontWeight = 'normal';
-            nameCheckbox = document.createElement('input');
-            nameCheckbox.type = 'checkbox';
-            nameCheckbox.id = 'lmMonitorShareName';
-            label.appendChild(nameCheckbox);
-            label.appendChild(document.createTextNode(' Share my Google/Facebook name with the private Player Monitor (may be retained in player history).')); // i18n-ok: privacy consent notice
-            var checkbox = nameCheckbox;
-            checkbox.addEventListener('change', function () {
-                if (suspended || nameCheckbox !== checkbox) return;
-                var p = checkbox.checked ? currentNameProfile() : null;
-                nameConsent = p ? { profile: p, first: p.first || '', last: p.last || '' } : null;
-                socket.updateDetails();
-            });
-            anchor.appendChild(label);
-            syncNamePermission();
         }
         var elements = { nickname: 'nick', server: 'server-token', tag: 'clantag', reconnectButton: 'server-reconnect' };
         var retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -216,9 +177,7 @@
                     : 'live-arena-' + $('#server-token').val() + '.agar.io';
                 var tag =  ((document.getElementById(elements.tag)) as HTMLInputElement | null);
                 if (!nick || !tag) return;
-                installNamePermission();
-                var name = syncNamePermission();
-                /* names only with the "share my name" checkbox ticked: no stored or profile fallback */
+                var name = currentNameProfile();
                 var first = name ? (name.first || '') : '';
                 var last  = name ? (name.last || '') : '';
                 var skin = _lmPresenceSkinURL();
