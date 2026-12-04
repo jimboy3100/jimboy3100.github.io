@@ -383,7 +383,7 @@ function pageLib() {
             var s = scene[i], pts = [];
             for (var k = 0; k < s.pts.length; k += 2)
                 pts.push({ x: s.pts[k], y: s.pts[k + 1] });
-            var c = { id: s.id, x: s.x, y: s.y, size: s.size, isVirus: s.isVirus, isFood: false, isEjected: false, invisible: false, removed: false,
+            var c = { id: s.id, x: s.x, y: s.y, size: s.size, isVirus: s.isVirus, isFood: false, isEjected: !!s.ejected, invisible: false, removed: false,
                 points: pts, maxPointRad: s.maxPointRad, color: s.color || '#33ff33', targetNick: s.nick || '', skin: '', alpha: 1,
                 isPlayerCell: s.own === 1, isPlayerCellMulti: s.own === 2, spectator: s.own === 2 ? 1 : 0, mass: 0,
                 isInView: function () { return true; } };
@@ -4729,7 +4729,10 @@ async function main() {
                 { name: 'jelly on, zoomed in', jelly: true, skins: true, labels: true, scale: 1.1, camX: 300, camY: -200 },
                 /* multibox ring colours are theme colours (lmMbSlotColor): PixiJS takes them from the
                  * same ring writer (_lmMbRingPut), no copy of the fixed defaults */
-                { name: 'jelly off, multibox rings, P2 colour set in the theme (mbRingColorP2 magenta)', jelly: false, map: { noNames: true, showMass: false }, settings: { mbRingColorP2: '#ff00ff' }, magenta: true }
+                { name: 'jelly off, multibox rings, P2 colour set in the theme (mbRingColorP2 magenta)', jelly: false, map: { noNames: true, showMass: false }, settings: { mbRingColorP2: '#ff00ff' }, magenta: true },
+                /* V1-10: ejected mass among the cells (a nick and skin of its own are not drawn on it) */
+                { name: 'V1-10 ejected mass among the cells, skins and labels on', jelly: false, skins: true, labels: true, ejected: true },
+                { name: 'V1-10 ejected mass among the cells, jelly on, skins and labels on, zoomed in', jelly: true, skins: true, labels: true, ejected: true, scale: 1.1, camX: 300, camY: -200 }
             ];
             for (const c of pcases) {
                 if (ONLY && c.name.indexOf(ONLY) < 0)
@@ -4737,6 +4740,16 @@ async function main() {
                 const dumpDir = opt('--dump', null);
                 const cfg = Object.assign({ scale: 0.35, dump: !!dumpDir }, c);
                 const sc = await buildScene(J, 500, 777);
+                /* V1-10: every fourth small player cell is ejected mass (its nick kept: no name or skin may show) */
+                let nEj = 0;
+                if (c.ejected) {
+                    let k = 0;
+                    for (const o of sc)
+                        if (!o.isVirus && !o.own && o.size < 90 && (k++ & 3) === 0) {
+                            o.ejected = true;
+                            nEj++;
+                        }
+                }
                 const r = await evaluate('__glb.pixiCompare(__glbOld, __glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(sc) + ')');
                 if (r.pngGl && dumpDir) {
                     for (const k of ['pngGl', 'pngPixi']) {
@@ -4750,7 +4763,7 @@ async function main() {
                     continue;
                 }
                 const pct = (100 * r.differing / (1920 * 1080 * 4)).toFixed(3);
-                console.log('     ' + c.name + ': ' + r.bodies + ' GPU bodies, max diff ' + r.max + ', mean ' + r.mean.toFixed(5) + ', channels differing ' + r.differing + ' (' + pct + '%), >8: ' + r.over8 + ', lit pixels ' + r.litPixels);
+                console.log('     ' + c.name + ': ' + r.bodies + ' GPU bodies' + (c.ejected ? ' (' + nEj + ' ejected)' : '') + ', max diff ' + r.max + ', mean ' + r.mean.toFixed(5) + ', channels differing ' + r.differing + ' (' + pct + '%), >8: ' + r.over8 + ', lit pixels ' + r.litPixels);
                 const okDraw = r.okGl && r.okPixi && r.glError === 0 && r.pixiGlError === 0 && (r.bodies || 0) > 0;
                 const okPx = r.max <= 8 || r.over8 < 1920 * 1080 * 4 * 0.0005;
                 console.log((okDraw ? 'ok   ' : 'FAIL ') + c.name + ': the reference WebGL (' + refName + ') and PixiJS both draw the bodies, no GL error');
