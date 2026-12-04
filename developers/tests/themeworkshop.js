@@ -278,5 +278,12 @@ check('My themes store: every theme, its sound and its version show in the works
     res.push(sctx.saveSounds());
     check('Theme Workshop sounds: saved only when the save neither throws nor returns false; Keep reports it', fs0 > 0 && J(res) === J([true, false, false, false]) && /if \(p\.sounds\.length && !saveSounds\(\)\)\s*ok = false;/.test(mod));
 }
+// ── #80 F4.2: the one theme value equality (theme-presets.js), the workshop and the import use it
+{
+    const eq = ctx.lmThemeValueEqual;
+    const appMenu = _lmReadSource('LMexpress/engine/core/app/app-menu.js');
+    check('theme value equality: one owner, numbers within 1e-9, NaN never, -0 = 0, objects by reference; no local copies', !!eq && eq(0.1 + 0.2, 0.3) && !eq(1, 1 + 1e-9) && !eq(NaN, NaN) && eq(-0, 0) && eq(Infinity, Infinity) && !eq('1', 1) && !eq({}, {}) && eq('#fff', '#fff') &&
+        /var same = W\.lmThemeValueEqual;/.test(mod) && !/function same\(/.test(mod) && /var same = lmThemeValueEqual;/.test(appMenu));
+}
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);

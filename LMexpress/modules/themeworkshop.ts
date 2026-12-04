@@ -82,8 +82,9 @@
     function isObj(v: unknown): v is Record<string, unknown> { return !!v && typeof v === 'object' && !Array.isArray(v); }
     /** @template T @param {T} v @returns {T} */
     function clone<T>(v: T): T { return v == null ? v : JSON.parse(JSON.stringify(v)); }
-    /** @param {unknown} a @param {unknown} b */
-    function same(a: unknown, b: unknown) { return a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9); }
+    /* the theme value equality of the core (theme-presets.js: loaded before this file, which the
+     * engine's feature loader loads) */
+    var same = W.lmThemeValueEqual;
     /* JSON with sorted keys, to compare two themes */
     /** @param {unknown} v @returns {string} */
     function stable(v: unknown): string {

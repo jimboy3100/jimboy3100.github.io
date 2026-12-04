@@ -544,10 +544,6 @@
    "LMexpress/engine/gamepad.js",
    "LMexpress/engine/senpa_module.js"
   ],
-  "same": [
-   "LMexpress/modules/hudeditor.js",
-   "LMexpress/modules/themeworkshop.js"
-  ],
   "sample": [
    "LMexpress/modules/analytics.js",
    "LMexpress/modules/practice-sim.js"

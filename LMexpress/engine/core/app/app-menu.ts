@@ -289,8 +289,8 @@
                 try { now = window.localStorage.getItem(k); } catch (e) { }
                 return now !== backup[k];
             };
-            /** @param {unknown} a @param {unknown} b */
-            var same = function (a: unknown, b: unknown) { return a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9); };
+            /* the theme / settings value equality (theme-presets.js) */
+            var same = lmThemeValueEqual;
             /** @param {unknown} o @param {string} k */
             var own = function (o: unknown, k: string) { return !!o && Object.prototype.hasOwnProperty.call(o, k); };
             clearTimeout(this._lmSettingsSaveT);
@@ -1869,6 +1869,10 @@
                 $('#og-options').before(box);
                 /** @type {number | null} */
                 var timer: number | null = null;
+                /* the same accent and case folding as the skin shop's search (shop/skin-shop-core.js
+                 * _lmSkinFold); two copies on purpose (#80 F4.3): no low-level owner is sure to be
+                 * loaded on both paths: the standalone shop page has no engine, and the engine runs
+                 * without the LMexpress utils too (as _lmG1e's own escaping) */
                 /** @param {string | null | undefined} s */
                 var norm = function (s: string | null | undefined) {
                     s = String(s || '');

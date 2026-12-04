@@ -161,6 +161,8 @@ function extractVar(srcText, name, openCh = '{', closeCh = '}') {
 /* the core import */
 const imp = extractMethod(appMenuSrc, 'importSettings');
 const liveMethod = extractMethod(appMenuSrc, '_lmImportLive');
+/* the theme / settings value equality the live import uses (theme-presets.js) */
+const themeEqSrc = extractFn(themePresetsSrc, 'lmThemeValueEqual');
 const doneMethod = extractMethod(appMenuSrc, '_lmImportDone');
 check('importSettings found', imp.length > 0);
 check('import: writes everything first, then applies it live', imp.includes("var importKeys = ['ogarioCommands', 'ogarioHotkeys', 'ogarioPlayerProfiles', 'ogarioSettings', 'ogarioThemeSettings'];") &&
@@ -201,7 +203,7 @@ check('extras: an older export without the Multibox players\' profiles leaves th
 /* inactive players & high DPI folds */
 {
     const helpers = ['lmSchemaDecimals', 'lmSchemaFit', 'lmSchemaBoolean', 'lmSchemaNumber', 'lmSettingValue', 'lmFoldVideoVolume',
-        'lmFoldLegacySettings', 'lmFoldMbInactive', 'lmMbInactiveMoves', 'lmMbInactiveMode', 'lmFoldClickFollow', 'lmFoldHiDpiOn'].map((n) => extractFn(mapSettingsSrc, n));
+        'lmFoldLegacySettings', 'lmFoldMbInactive', 'lmMbInactiveMoves', 'lmMbInactiveMode', 'lmFoldClickFollow', 'lmFoldHiDpiOn'].map((n) => extractFn(mapSettingsSrc, n)).concat([themeEqSrc]);
     const impAt = imp.indexOf("if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings')");
     const impLoop = impAt >= 0 ? imp.slice(impAt, scanBalancedEnd(imp, imp.indexOf('{', impAt))) : '';
     const liveSrc = liveMethod;
@@ -516,7 +518,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     c2.window.lmGlAAPending = c2.lmGlAAPending;
     c2.window.localStorage = { getItem: () => null, setItem() { }, removeItem() { } };
     vm.createContext(c2);
-    vm.runInContext('this.app = { ' + liveSrc + ', saveSettings() { },' +
+    vm.runInContext(themeEqSrc + '\nthis.app = { ' + liveSrc + ', saveSettings() { },' +
         ' setSettings(id, checked) { var _lmSame = defaultmapsettings[id] === checked; defaultmapsettings[id] = checked; if (id === "glAntialias") {' + caseSrc + '} } };', c2);
     check('live import: the real methods found', liveSrc.length > 100 && caseSrc.indexOf('aaReload') > 0);
     const need = c2.app._lmImportLive({ ogarioSettings: { glAntialias: false, jellyPhisycs: false } }, (k) => k === 'ogarioSettings', {}, []);
@@ -573,7 +575,7 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         vm.runInContext(defSettings, c);
         vm.runInContext(mapSettingsBase, c);
         vm.runInContext(ev, c);
-        vm.runInContext(rls + '\nvar ogario = {}; var LM = {}; window.legendmod = LM; defaultmapsettings.profileNumber = 15; defaultmapsettings.multiboxAmount = 2;\n' +
+        vm.runInContext(rls + '\n' + themeEqSrc + '\nvar ogario = {}; var LM = {}; window.legendmod = LM; defaultmapsettings.profileNumber = 15; defaultmapsettings.multiboxAmount = 2;\n' +
             'var profiles = []; for (var i = 0; i < 15; i++) profiles.push({ nick: "device" + i, clanTag: "", skinURL: "", color: "#111" });\n' +
             'function $(sel) { var o = { length: 0, val: function () { return o; }, text: function () { return o; }, colorpicker: function () { return o; }, removeClass: function () { return o; }, addClass: function () { return o; }, css: function () { return o; }, closest: function () { return o; }, remove: function () { return o; }, append: function () { return o; } }; return o; }\n' +
             'var application = window.application = { selectedProfile: 0, selectedOldProfile: 1, mbSlots: [], _lmSliderCb: { profileNumber: "setProfileCount", multiboxAmount: null }, _lmOptionUi() { }, _lmSliderKnob() { }, setSkinPreview() { }, profiling() { },\n' +
@@ -703,7 +705,7 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         app: {}
     };
     vm.createContext(c);
-    vm.runInContext('this.app = { ' + liveSrc + ', saveSettings() { } };', c);
+    vm.runInContext(themeEqSrc + '\nthis.app = { ' + liveSrc + ', saveSettings() { } };', c);
     const run = (touched, backup) => { calls.length = 0; return c.app._lmImportLive({ ogarioSettings: {} }, (k) => k === 'ogarioSettings', backup, touched, []); };
     let need = run(['lmNotificationPrefs'], { lmNotificationPrefs: '{"muted":{"party":true}}' });
     check('live import: changed muted notification categories are read again by the centre, no Reload', calls.join() === 'nf' && need.indexOf('lmNotificationPrefs') === -1, { calls, need });
@@ -764,7 +766,7 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         app: {}
     };
     vm.createContext(c);
-    vm.runInContext('this.app = { ' + liveSrc + ', saveSettings() { }, _lmImportCommandsLive() { } };', c);
+    vm.runInContext(themeEqSrc + '\nthis.app = { ' + liveSrc + ', saveSettings() { }, _lmImportCommandsLive() { } };', c);
     c.app._lmImportLive({ ogarioThemeSettings: {} }, (k) => k === 'ogarioThemeSettings', {}, [], []);
     const keepTimerOnUnrelated = cleared.length === 0 && hs._lmSaveT === 77;
     c.app._lmImportLive({ ogarioHotkeys: {} }, (k) => k === 'ogarioHotkeys', {}, [], []);
@@ -784,7 +786,7 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         app: {}
     };
     vm.createContext(c);
-    vm.runInContext('this.app = { ' + liveMethod + ', saveSettings() { },' +
+    vm.runInContext(themeEqSrc + '\nthis.app = { ' + liveMethod + ', saveSettings() { },' +
         ' _lmImportProfilesLive() { calls++; if (result === "throw") throw new Error("x"); return result; }, _lmProfileStorageFailed() { latched++; } };', c);
     const run = (result) => {
         c.result = result;

@@ -1012,6 +1012,13 @@ function lmThemeValue(key: string, value: unknown): unknown {
     if (typeof def === 'boolean') return lmSchemaBoolean(value);
     return typeof value === typeof def ? value : undefined;
 }
+/* The one equality of theme / settings values (the import's unchanged-value skip in app-menu.js,
+ * the Theme workshop's differences and preview): the same value, or two numbers less than 1e-9
+ * apart (a slider's 0.30000000000000004). Not a deep equality: objects compare by reference;
+ * NaN is never equal, -0 equals 0. */
+function lmThemeValueEqual(a: unknown, b: unknown): boolean {
+    return a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9);
+}
 /* with CORS (www.legendmod.ml sends Access-Control-Allow-Origin: *): untainted, so the WebGL
  * text pass can draw the effects that use them (_lmGlFg, _lmMkClean) */
 cimg2 = new Image;

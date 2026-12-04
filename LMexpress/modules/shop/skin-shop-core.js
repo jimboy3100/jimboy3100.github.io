@@ -88,7 +88,9 @@
          * Load More calls this too, so it cannot operate on an empty/stale
          * global skinShopFiltered cache.
          */
-        /* search ignores accents and case: "pokemon" finds "Pokémon" */
+        /* search ignores accents and case: "pokemon" finds "Pokémon". The settings search folds the
+         * same way (app-menu.js norm): a copy on purpose, as the standalone shop page loads no engine
+         * (#80 F4.3) */
         function _lmSkinFold(s) {
             s = String(s || '');
             try {
