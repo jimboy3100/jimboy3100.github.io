@@ -262,18 +262,44 @@
          * textures) start empty, and the PixiJS canvas is glCanvas. A stage that cannot be built:
          * _lmPixiFail (WebGL again). */
         _lmPixiAdopt(P) {
-            if (this._lmPixiWait !== P || !P.renderer || this._lmGlOff() || !this._lmPixiWanted()) {
+            if (this._lmPixiWait !== P || P.state !== 'made' || !P.renderer || this._lmGlOff() || !this._lmPixiWanted()) {
                 if (this._lmPixiWait === P && (!this._lmPixiWanted() || this._lmGlOff())) this._lmPixiWaitEnd(P);
                 return;
             }
-            this._lmPixiWait = null;
             var oc = this.glCanvas, og = this.gridCanvas, gl = this.gl, gg = this.gridGl;
-            try { if (gl && this.glSkinArray) this._lmGlSkinRelease(); } catch (e) { }
-            this._lmPixiCachesReset();
+            /* preflight while the WebGL renderer still draws: the candidate's context and its canvas
+             * beside #canvas (a candidate that lost them is let go, nothing of WebGL retired) */
+            var pg: WebGL2RenderingContext | null | undefined;
+            try {
+                pg = P.renderer.gl;
+                if (!pg || (pg.isContextLost && pg.isContextLost())) throw new Error('PixiJS context unavailable before adoption');
+                if (!this.canvas || !this.canvas.parentNode || P.canvas.parentNode !== this.canvas.parentNode)
+                    throw new Error('PixiJS canvas is no longer attached to the game');
+            } catch (e) {
+                this._lmPixiFail(e);
+                return;
+            }
+            /* the stage is built on the shared caches, not beside a live WebGL stage: P owns the
+             * failure (_lmPixiFail drops it, WebGL set up again) before the first retirement step;
+             * it stays hidden and not ready until its stage and size are done */
+            this._lmPixiWait = null;
+            this._lmPixi = P;
+            P.state = 'adopting';
+            P.canvas.style.display = 'none';
+            var firstError: unknown = null, self = this;
+            /* every retirement step runs; the first error refuses the adoption afterwards */
+            var step = function (fn: () => void) {
+                try { fn(); } catch (e) {
+                    if (!firstError) firstError = e || new Error('PixiJS adoption cleanup failed');
+                }
+            };
+            step(function () { if (gl && self.glSkinArray) self._lmGlSkinRelease(); });
+            step(function () { self._lmPixiCachesReset(); });
             /* every gridGl member (render-webgl-init.js), and no lost grid canvas waits for a restore */
-            this._lmGridForget();
+            if (this._lmGlSets) step(function () { self._lmGridForget(); });
+            else this._lmFoodGl = null;
             this._lmGridLostCanvas = null;
-            this._lmPixiGlDrop();
+            step(function () { self._lmPixiGlDrop(); });
             /* the state caches and the legacy completed / lost stamps name the retired contexts */
             this._lmGlStMain = this._lmGlStGrid = null;
             this._lmLegacyMainReady = this._lmLegacyLostCanvas = null;
@@ -286,15 +312,17 @@
                 var c = (cg[0]) as HTMLCanvasElement | null | undefined, g = (cg[1]) as WebGL2RenderingContext | null | undefined;
                 if (!c || c === P.canvas) return;
                 try { var x = g && g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); } catch (e) { }
-                if (c.parentNode) c.parentNode.removeChild(c);
+                /* (a canvas that cannot be removed is at least not seen) */
+                step(function () {
+                    if (c!.style) c!.style.display = 'none';
+                    if (c!.parentNode) c!.parentNode.removeChild(c!);
+                });
             });
-            P.canvas.style.display = '';
             this.pixiCanvas = this.glCanvas = P.canvas;
-            this._lmPixi = P;
             this._lmGlHidden = false;
             try {
+                if (firstError) throw firstError;
                 this._lmPixiBuild(P);
-                P.state = 'ready';
                 P.w = P.h = P.res = 0;
                 /* the layers' z order and sizes, as setCanvas and resizeCanvas set them for glCanvas
                  * (a page without WebGL canvases, a test page: its sizes as they are) */
@@ -302,9 +330,15 @@
                     this.initOverlayCanvas();
                     this.resizeCanvas();
                 }
+                /* (a resize owner may have let PixiJS go already) */
+                if (this._lmPixi !== P) return;
                 this._lmPixiResize();
+                if (this._lmPixi !== P) return;
+                if (pg.isContextLost && pg.isContextLost()) throw new Error('PixiJS context lost during adoption');
+                P.state = 'ready';
+                P.canvas.style.display = '';
             } catch (e) {
-                this._lmPixiFail(e);
+                if (this._lmPixi === P) this._lmPixiFail(e);
             }
         },
         /* the caches of what lived in the GPU context that goes away: skin layers and upload program,
@@ -1174,7 +1208,16 @@
             if (!P || !P.renderer) return;
             var w = Math.max(1, this.canvasWidth || window.innerWidth), h = Math.max(1, this.canvasHeight || window.innerHeight), d = this.dpr || 1;
             if (P.w === w && P.h === h && P.res === d) return;
-            P.renderer.resize(w, h, d);
+            /* a resize that throws: during the adoption its owner fails it; outside it (window,
+             * phone, settings) PixiJS is let go, never drawn at sizes it does not have */
+            try {
+                P.renderer.resize(w, h, d);
+            } catch (e) {
+                if (P.state === 'adopting') throw e;
+                if (this._lmPixi === P) this._lmPixiFail(e);
+                return;
+            }
+            if (this._lmPixi !== P) return;
             P.w = w;
             P.h = h;
             P.res = d;

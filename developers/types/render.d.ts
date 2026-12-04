@@ -674,7 +674,7 @@ interface LmPixiState {
     zoomStill?: boolean;
     textTo?: LmPixiTextTarget | null;
     textOwner?: LmFxTextOwner | null;
-    state: 'idle' | 'loading' | 'made' | 'ready' | 'failed' | 'off';
+    state: 'idle' | 'loading' | 'made' | 'adopting' | 'ready' | 'failed' | 'off';
     canvas: HTMLCanvasElement;
     lost: boolean;
     renderer: unknown;

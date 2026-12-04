@@ -272,7 +272,7 @@ check('acceleration on: the PixiJS canvas added hidden (taps pass) and loaded on
 }
 /* its init done: the next frame start adopts it */
 const oldGl = w.D.glCanvas, oldGrid = w.D.gridCanvas;
-W.renderer = { render() { }, resize() { }, destroy() { } };
+W.renderer = { gl: { isContextLost: () => false }, render() { }, resize() { }, destroy() { } };
 W.state = 'made';
 w.D._lmPixiTick(1048);
 const D = w.D, P = D._lmPixi;
@@ -400,11 +400,97 @@ check('present of a frame that drew nothing on #canvas (it is cleared at the fra
 function adopted(settings) {
     const a = webglPage('', settings);
     a.D._lmPixiTick(0);
-    a.D._lmPixiWait.renderer = { render() { }, resize() { }, destroy: () => a.calls.push('destroy') };
+    a.D._lmPixiWait.renderer = { gl: { isContextLost: () => false }, render() { }, resize() { }, destroy: () => a.calls.push('destroy') };
     a.D._lmPixiWait.state = 'made';
     a.D._lmPixiTick(16);
     a.calls.length = 0;
     return a;
+}
+/* PX-ADOPT-TRANSACTION: the candidate is checked while WebGL still draws (its context, its canvas
+ * beside #canvas); then it owns the failure before the first retirement step, every step runs, and
+ * it is shown and ready only after its stage and size. A failure: _lmPixiFail, WebGL set up again */
+{
+    const realResize = page('', makeStorage()).dr._lmPixiResize;
+    for (const mode of ['ok', 'lost', 'detached', 'cache', 'glset', 'dom', 'build', 'resize', 'lostDuring']) {
+        const a = webglPage('');
+        a.D._lmPixiTick(0);
+        const Wa = a.D._lmPixiWait, oldGl = a.D.gl, oldCanvas = a.D.glCanvas, oldGrid = a.D.gridCanvas;
+        let destroyed = 0, glLost = mode === 'lost', hiddenBuild = false, inBuild = false, failAt = '';
+        Wa.renderer = { gl: { isContextLost: () => glLost }, destroy() { destroyed++; }, render() { },
+            resize() { if (mode === 'resize')
+                throw new Error('resize failure'); } };
+        Wa.state = 'made';
+        if (mode === 'detached')
+            a.pg.parent.removeChild(Wa.canvas);
+        if (mode === 'cache')
+            a.D._lmPixiCachesReset = () => { throw new Error('cache reset'); };
+        const S = a.D._lmGlSets, disposed = [], dispose = a.D._lmGlDispose;
+        a.D._lmGlDispose = function (g, names) {
+            const k = Object.keys(S).find((n) => S[n] === names) || '?';
+            disposed.push(k);
+            if (mode === 'glset' && k === 'grid')
+                throw new Error('dispose failure');
+            dispose.call(this, g, names);
+        };
+        if (mode === 'dom')
+            oldCanvas.parentNode = { removeChild() { throw new Error('remove failure'); } };
+        const build = a.D._lmPixiBuild;
+        a.D._lmPixiBuild = (P) => {
+            hiddenBuild = P.state === 'adopting' && a.D._lmPixi === P && P.canvas.style.display === 'none';
+            inBuild = true;
+            if (mode === 'build')
+                throw new Error('build failure');
+            build(P);
+            if (mode === 'lostDuring')
+                glLost = true;
+        };
+        a.D._lmPixiResize = realResize;
+        a.D.canvasWidth = 640;
+        a.D.canvasHeight = 400;
+        a.D.dpr = 1;
+        const fail = a.D._lmPixiFail;
+        a.D._lmPixiFail = function (e) { failAt = Wa.state + '/' + Wa.canvas.style.display; return fail.call(this, e); };
+        a.D._lmPixiTick(16);
+        const info = JSON.stringify({ destroyed, hiddenBuild, inBuild, failAt, state: Wa.state, calls: a.calls, lost: a.lost, disposed });
+        if (mode === 'ok') {
+            check('PX-ADOPT-TRANSACTION: adopted hidden and not ready while its stage is built, then ready and shown (size as asked)', a.D._lmPixi === Wa && Wa.state === 'ready' && Wa.canvas.style.display === '' && hiddenBuild && !failAt && Wa.w === 640 &&
+                disposed.join() === 'grid,retry,rings,elMap,elMapLoc' && !oldCanvas.parentNode && !oldGrid.parentNode, info);
+            continue;
+        }
+        const preflight = mode === 'lost' || mode === 'detached';
+        const base = !a.D._lmPixi && !a.D._lmPixiWait && Wa.state === 'failed' && destroyed === 1 && !Wa.canvas.parentNode && a.D._lmPixiOff === true;
+        check('PX-ADOPT-TRANSACTION: ' + mode + (preflight ? ': the candidate let go, the WebGL renderer untouched' : ': no throw escapes, every retirement step runs, WebGL set up again'), base && (preflight ?
+            a.D.gl === oldGl && !!oldCanvas.parentNode && !!oldGrid.parentNode && !inBuild && !a.lost.length && !disposed.length && a.calls.indexOf('skinRelease') < 0 && a.calls.indexOf('initWebGL') < 0 :
+            failAt === 'adopting/none' && a.lost.join() === 'gl,gridGl' && disposed.join() === 'grid,retry,rings,elMap,elMapLoc' &&
+                (mode === 'dom' ? oldCanvas.style.display === 'none' && !oldGrid.parentNode : !oldCanvas.parentNode && !oldGrid.parentNode) &&
+                a.calls.indexOf('initWebGL') >= 0 && a.calls.indexOf('initGridWebGL') >= 0 && a.calls.indexOf('resizeCanvas') >= 0 &&
+                (mode === 'cache' || mode === 'glset' || mode === 'dom' ? !inBuild : hiddenBuild)), info);
+    }
+}
+/* PX-ADOPT-TRANSACTION: a resize outside the adoption (window, phone, settings) that throws: PixiJS
+ * let go with the sizes it had, never kept at sizes it does not have; a good one is recorded */
+{
+    const p = page('?renderer=pixi', makeStorage()), D = p.dr;
+    D.canvas = p.main;
+    const c = p.parent.appendChild(el('canvas'));
+    let bad = true;
+    const P = { state: 'ready', canvas: c, parts: [], w: 1, h: 1, res: 1,
+        renderer: { render() { }, resize() { if (bad)
+                throw new Error('device resize'); }, destroy() { } } };
+    D._lmPixi = P;
+    D.glCanvas = c;
+    D.canvasWidth = 640;
+    D.canvasHeight = 400;
+    D.dpr = 1;
+    const calls = [];
+    ['initWebGL', 'initGridWebGL', 'initOverlayCanvas', 'resizeCanvas'].forEach((k) => { D[k] = () => calls.push(k); });
+    bad = false;
+    D._lmPixiResize();
+    const okSize = P.w === 640 && P.h === 400 && D._lmPixi === P;
+    bad = true;
+    D.canvasWidth = 800;
+    D._lmPixiResize();
+    check('PX-ADOPT-TRANSACTION: a resize outside the adoption: recorded when done; one that throws lets PixiJS go (sizes not recorded) and sets WebGL up', okSize && !D._lmPixi && P.w === 640 && !c.parentNode && calls.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resizeCanvas', JSON.stringify({ okSize, w: P.w, calls }));
 }
 let b = adopted();
 let bc = b.D.pixiCanvas;

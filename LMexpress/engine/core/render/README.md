@@ -78,7 +78,9 @@ and is removed.
   (`L.load('pixi')`, never at boot, only with WebGL acceleration on and WebGL2, `_lmGl2Ok`: else the
   bundle is not downloaded and no PixiJS canvas added) on a hidden canvas beside it;
   once its async init is done, the start of the next frame hands over (`_lmPixiAdopt`: the WebGL
-  contexts lost and their canvases removed, their GL objects and skin / label caches dropped), and
+  contexts lost and their canvases removed, their GL objects and skin / label caches dropped; the
+  PixiJS context and canvas are checked first, a cleanup step that throws does not stop the others,
+  and the PixiJS canvas is shown and ready only after its stage and size), and
   that frame is drawn by PixiJS: no blank frame. If the library does not load (or not within 15 s),
   its init throws, the GPU gives no WebGL2, a shader does not link (`_lmPixiLinkWatch`), a frame
   throws (`_lmPixiPresent`), or its context is lost and not restored within 5 s of frames (time with a
