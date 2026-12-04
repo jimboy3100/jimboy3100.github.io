@@ -15,6 +15,14 @@ type CellId = LmBrand<number, 'CellId'>;
  * (null: the main). */
 type ConnectionId = LmBrand<number, 'ConnectionId'>;
 
+/* cell.spectator: the main parser writes false; spect.js connections write their ConnectionId
+ * (spect.js gives a pellet it returns to its pool 0); the constructor and renew write undefined
+ * until the next observation. Not a number: a positive check needs typeof, a key needs the raw value. */
+type LmCellSpectator = ConnectionId | false | undefined;
+/* cell._lmSrc: the connection the last observation came from (0: the main), undefined before one.
+ * Unrelated to the skin image's _lmSrc. */
+type LmCellSource = ConnectionId | undefined;
+
 /* An index into the profiles list (map-settings.js `profiles`): application.selectedProfile,
  * selectedOldProfile, the entries of application.mbSlots, lmMbProfileIdx (-1: none assigned). */
 type ProfileId = LmBrand<number, 'ProfileId'>;

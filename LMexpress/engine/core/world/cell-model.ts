@@ -164,8 +164,8 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     _lmOwnIdx: number;
     _lmOwner: LmMbUnit | null;
     /* Compatibility boundary fields shared with world, multibox, and spectator consumers. */
-    spectator: any;
-    _lmSrc: any;
+    spectator: LmCellSpectator;
+    _lmSrc: LmCellSource;
     _lmGen: ConnectionGeneration | 0 | undefined;
     _lmRawId: number | undefined;
     _lmRawColor: string | null | undefined;
