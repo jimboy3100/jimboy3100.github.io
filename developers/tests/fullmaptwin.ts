@@ -1197,6 +1197,56 @@ for (const mode of ['sameSource', 'reverse', 'rival', 'threeForks', 'preCorrupt'
     check('FM-C02-C canonical rematch ' + mode, ok, JSON.stringify(r));
 }
 
+/* FM-PATCH-04 hardening: an exception inside the same-source repair (a key allocation that throws)
+ * leaves no cell in the per-source scratch maps (finally); the next frame repairs normally; the
+ * scratch maps stay one per source number over repeated reconnects (numbers are reused) */
+{
+    const ctx = fresh(3);
+    const LM = ctx.window.legendmod;
+    Object.assign(LM, { integrity: true, serverType: 'agario', time: 1000 });
+    const wall = Date.now();
+    const sps = ctx.window.spects as Array<TwinSpect & { player?: boolean; connectionGeneration?: number }>;
+    for (const sp of sps) {
+        sp.player = false; sp.connectionGeneration = 1;
+        sp._lmFeedOk = () => true; sp._lmWorldStamp = () => wall; sp._lmCoverageOk = () => true;
+        sp._lmServerViewDisplay = (out) => { out[0] = out[1] = -10000; out[2] = out[3] = 10000; return out; };
+    }
+    type RepCell = TwinCell & { _lmCanonId?: number | undefined; _cellsIdx?: number };
+    const mk = (s: number, raw: number, x: number): RepCell => {
+        const id = s * 4294967296 + raw;
+        const c: RepCell = {
+            id, spectator: s, _lmGen: 1, x, y: 0, targetX: x, targetY: 0, size: 40, targetSize: 40, updateTime: 1000, _lmVX: 0, _lmVY: 0,
+            _lmSrvName: 'same', color: '#112233', _lmRawColor: '#112233', removed: false, invisible: false, isFood: false, isVirus: false,
+            isEjected: false, isPlayerCell: false, isPlayerCellMulti: false, _cellsIdx: LM.cells.length
+        };
+        LM.cells.push(c); LM.indexedCells[id] = c;
+        return c;
+    };
+    const a = mk(1, 1, 0), c = mk(1, 2, 3000);
+    a._lmCanonId = c._lmCanonId = 41;
+    const scratchEmpty = (): boolean => vm.runInContext('_lmMbCanonBySource.every(function (m) { return !m || m.size === 0; })', ctx) as boolean;
+    const orig = vm.runInContext('lmCellIdentity', ctx) as (c: unknown) => number;
+    vm.runInContext('lmCellIdentity = function () { throw new Error("allocation failed"); }', ctx);
+    let threw = false;
+    try { vm.runInContext('lmMbFrameHide()', ctx); } catch (e) { threw = String(e).indexOf('allocation failed') >= 0; }
+    const emptyAfterThrow = scratchEmpty();
+    (ctx as unknown as Record<string, unknown>).lmCellIdentity = orig;
+    LM.time += 16;
+    vm.runInContext('lmMbFrameHide()', ctx);
+    /* (the fork had already dropped the shared key of the copy it forks: no two drawn cells share one key) */
+    const repaired = a._lmCanonId === 41 && c._lmCanonId !== 41 && scratchEmpty();
+    for (let gen = 2; gen <= 6; gen++) {
+        for (const sp of sps) sp.connectionGeneration = gen;
+        for (const o of LM.cells) o._lmGen = gen;
+        LM.time += 16;
+        vm.runInContext('lmMbFrameHide()', ctx);
+    }
+    const maps = vm.runInContext('_lmMbCanonBySource.length', ctx) as number;
+    check('FM-PATCH-04 repair that throws leaves its scratch maps empty (finally), no shared key afterwards, maps stay one per source number over reconnects',
+        threw && emptyAfterThrow && repaired && maps <= sps.length + 1 && scratchEmpty(),
+        JSON.stringify({ threw, emptyAfterThrow, repaired, a: a._lmCanonId, c: c._lmCanonId, maps }));
+}
+
 if (failed) {
     console.log(failed + ' check(s) failed');
     process.exit(1);
