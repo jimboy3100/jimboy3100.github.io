@@ -114,7 +114,7 @@ console.log('generated: ' + Object.keys(files).length + ' files' + (stale.length
     ok(build.inlineAsciiString('Loading... please wait') === JSON.stringify('Loading... please wait'), 'inlineAsciiString: plain ASCII text is unchanged');
     const hazards = [['Greek', 'Φόρτωση'], ['non-BMP', '😀'],
         ['closing script', '</ScRiPt >'], ['comment and script', '<!-- <script>'], ['quotes and backslashes', '"\'\\'],
-        ['line separators', '  '], ['control characters', '\0\r\n\t'], ['lone surrogate', '\ud800'],
+        ['line separators', '\u2028\u2029'], ['control characters', '\0\r\n\t'], ['lone surrogate', '\ud800'],
         ['composer marker', '<!-- lm-boot-texts:end -->']];
     for (const [name, text] of hazards) {
         const out = build.inlineAsciiString(text);
